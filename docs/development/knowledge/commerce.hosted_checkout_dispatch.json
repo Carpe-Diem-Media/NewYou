@@ -1,13 +1,13 @@
 {
   "schema_version": 1,
   "capability_id": "commerce.hosted_checkout_dispatch",
-  "purpose": "Bind an accepted standalone Plan in local DEV or TEST to one durable Paystack TEST Hosted Redirect Initialize.",
+  "purpose": "Bind an accepted standalone Plan to one durable Paystack TEST Hosted Redirect Initialize in local DEV, with loopback-only proof in the TEST build.",
   "implementing_tickets": [
     "WELL-218",
     "WELL-190"
   ],
   "implementation_revision": {
-    "git_sha": "564937fc8ab7254287724d697eb4f02d1c717334",
+    "git_sha": "4497a74dbefa5b8415a204da9efa89544839d134",
     "semantics": "WELL-190 allows local DEV execution for an exact operator-approved Plan and current self-payer. HostedCheckout alone builds and runs Initialize after independently observing its newly committed dispatch claim. TEST fixture isolation, runtime activation, request redaction and no-retry behavior are verified locally."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -156,7 +156,7 @@
         "Commit and independently observe one durable claim before the HTTP/1 POST. Encrypt a matching capability against the attempt binding before presentation."
       ],
       "caller_constraints": [
-        "Local DEV or TEST with explicit runtime approval. Requires an approved exact attempt, restricted TEST key, designated checkout inbox, private capability key and outermost dispatch boundary."
+        "Actual provider activation is DEV-only and requires an approved exact attempt, restricted TEST key, designated checkout inbox, private capability key and outermost dispatch boundary. The TEST build requires an explicitly configured certificate-pinned loopback listener."
       ],
       "source_ids": [
         "checkout",
@@ -303,7 +303,7 @@
       ]
     },
     {
-      "summary": "Actual Paystack TEST Initialize compiles in DEV and TEST. Synthetic fixtures remain TEST-only. Production cannot activate either mode. The real integration has a fixed HTTPS origin. Its local seam pins the exact loopback certificate. Fixture credentials, origins, retention and Verify schedules cannot cross into provider scope.",
+      "summary": "Only DEV compiles environment-based provider activation and the fixed external HTTPS origin. The TEST build denies external activation and its provider proof accepts only an explicitly configured, certificate-pinned loopback listener. Production cannot activate either mode.",
       "source_ids": [
         "adapter",
         "checkout",
@@ -409,7 +409,8 @@
         "F-01/F-02 exact snapshot, actor and authority denials",
         "F-08/F-09 evidence isolation and compatibility",
         "E1a exact TEST wire payload, encrypted retention, fresh BEAM, unsafe telemetry denial, concurrent lost-response fence",
-        "MG-02 runtime provider branch requires exact source and actor, rejects raw observer, and never retries a 503 or follows a redirect from pinned TLS receiver",
+        "MG-02 pinned TEST TLS receiver rejects raw observers, never retries a 503 and never follows a redirect",
+        "The TEST checkout rejects external runtime activation without creating a dispatch record",
         "MG-02 removes public Initialize builders and counts zero requests for missing preparation, an unauthorized payer and an outer transaction, with one request after a committed claim and zero on replay",
         "MG-04 kills the initializing process after a valid provider response is encrypted and before persistence, then proves fresh-BEAM ambiguity with the original claim and no replay POST"
       ],
@@ -481,7 +482,8 @@
     {
       "path": "test/proof/well218_provider_disabled.exs",
       "cases": [
-        "MG-01 DEV activation with regular database pool and no fixture transport or scheduler",
+        "MG-01 DEV activation without fixture transport or scheduler",
+        "DEV-only runtime activation validates the exact attempt, credential, email and encryption key and redacts inspection",
         "MG-02 production compile exclusion"
       ],
       "proves": "The DEV build accepts only runtime provider settings, references no Sandbox API, and excludes fixture ingress and execution. Production remains disabled even with valid fake runtime activation.",
@@ -495,10 +497,10 @@
     {
       "path": "test/new_you/commerce/paystack_test_integration_test.exs",
       "cases": [
-        "MG-02 exact runtime activation and inspected setting redaction",
+        "TEST rejects valid-looking external runtime activation and an external listener",
         "MG-02 explicit provider and fixture configuration collision"
       ],
-      "proves": "The same environment inputs used by DEV and TEST reject disabled, missing, mismatched and invalid values and produce redacted settings.",
+      "proves": "The TEST build rejects environment credentials even with the enable flag set. Its provider proof accepts only a configured pinned loopback listener.",
       "limits": "Fake credential and capability values only.",
       "source_ids": [
         "test_integration",
@@ -581,7 +583,7 @@
       "id": "dev_proof",
       "path": "test/proof/well190_dev_checkout.exs",
       "symbol": "defmodule NewYou.Proof.DevelopmentCheckout",
-      "sha256": "38d89c8b7ffa306f2afb6efc5259014a2b274b065973b7807e9aa29d455c7c04"
+      "sha256": "3b21eb0d41195fb6d7d3fda0432242bcc645a8193ec09d7d70c862cf887c1302"
     },
     {
       "id": "dev_proof_runner",
@@ -599,7 +601,7 @@
       "id": "checkout",
       "path": "lib/new_you/commerce/hosted_checkout.ex",
       "symbol": "defmodule NewYou.Commerce.HostedCheckout",
-      "sha256": "5ceb615c34a28afb27b2bca627084be81407a0a480be99ed7cacbbf7c8054695"
+      "sha256": "af28a7d7f2722e73fd6a66e93e1a9df5cea0432a3befdcc311e991563a5a49a4"
     },
     {
       "id": "dispatch",
@@ -647,7 +649,7 @@
       "id": "binding_test",
       "path": "test/new_you/commerce/hosted_checkout_test.exs",
       "symbol": "defmodule NewYou.Commerce.HostedCheckoutTest",
-      "sha256": "b0583ac287e0f9216f477b1a5c65bb86d67f597e05cd37c50cf3d195c6ce7b4e"
+      "sha256": "b6715f8d0b56f67d8192b87bf0d4c9ea700577a9dc64fcd3557157306e6684e9"
     },
     {
       "id": "recovery_test",
@@ -671,7 +673,7 @@
       "id": "disabled_test",
       "path": "test/proof/well218_provider_disabled.exs",
       "symbol": "WELL-190 checkout build boundary passed",
-      "sha256": "fd8f279f023cbb633163d33d3a86f137cc13c9fd5c279bfa733ee05886f57514"
+      "sha256": "858e2b26f0cca1f1e2808dc0d351a41034ffd6b264ebe92bc4be97ced9331d3d"
     },
     {
       "id": "receiver",
@@ -701,7 +703,7 @@
       "id": "test_integration",
       "path": "lib/new_you/commerce/paystack_test_integration.ex",
       "symbol": "defmodule NewYou.Commerce.PaystackTestIntegration",
-      "sha256": "258c7e9e105bc6a556d96d1d5802a82d5ceed91ee1b9b617d874c3963c93f16a"
+      "sha256": "f7f33aa41abf3159d7077ddf3827593ea09bd66c190935222fa37c57886651a9"
     },
     {
       "id": "provider_schema",
@@ -736,8 +738,8 @@
     {
       "id": "runtime_test",
       "path": "test/new_you/commerce/paystack_test_integration_test.exs",
-      "symbol": "test \"the real runtime path validates exact activation",
-      "sha256": "ae94fd12a051a4cbd00e4aee90f1738ea0b9c9a8711209a460cd8d3952207e9e"
+      "symbol": "test \"enabled external runtime settings are rejected in TEST",
+      "sha256": "60c79c60bb97ada8f2679649053e3f8a680892f7eb640ad79aa86546dedc68aa"
     }
   ]
 }

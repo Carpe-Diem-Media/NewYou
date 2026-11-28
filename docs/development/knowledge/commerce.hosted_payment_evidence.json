@@ -6,7 +6,7 @@
     "WELL-219"
   ],
   "implementation_revision": {
-    "git_sha": "b5844d25ea9ae75715ad3f7a0a4006c4362f4a0d",
+    "git_sha": "4497a74dbefa5b8415a204da9efa89544839d134",
     "semantics": "Provider-disabled payment evidence and authenticated known-reference recovery for the existing standalone Plan."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -589,7 +589,7 @@
       "id": "checkout",
       "path": "lib/new_you/commerce/hosted_checkout.ex",
       "symbol": "defp claim(",
-      "sha256": "5ceb615c34a28afb27b2bca627084be81407a0a480be99ed7cacbbf7c8054695"
+      "sha256": "af28a7d7f2722e73fd6a66e93e1a9df5cea0432a3befdcc311e991563a5a49a4"
     },
     {
       "id": "dispatch",
@@ -703,7 +703,7 @@
       "id": "disabled",
       "path": "test/proof/well218_provider_disabled.exs",
       "symbol": "WELL-219 fixture ingress, Verify and settlement exclusion passed",
-      "sha256": "fd8f279f023cbb633163d33d3a86f137cc13c9fd5c279bfa733ee05886f57514"
+      "sha256": "858e2b26f0cca1f1e2808dc0d351a41034ffd6b264ebe92bc4be97ced9331d3d"
     },
     {
       "id": "migration_test",
