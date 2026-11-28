@@ -1,0 +1,255 @@
+defmodule NewYou.Proof.DevelopmentCheckout do
+  @moduledoc false
+
+  alias NewYou.Commerce.{HostedCheckout, HostedDispatch, OfferAdmission, OfferCatalogue}
+  alias NewYou.{Identity, Privacy, Repo}
+
+  @host ~c"api.paystack.co"
+  @scope %{provider: :paystack, integration: :voelgoedwinkel, environment: :test, channel: :card}
+  @checkout_url "https://checkout.paystack.com/dev-proof-canary"
+
+  def run(directory) do
+    :dev = Mix.env()
+    "true" = System.fetch_env!("GITHUB_ACTIONS")
+    marker = System.fetch_env!("P815_JOB_DATABASE")
+    true = byte_size(marker) > 0
+
+    # Use the DEV build and its ordinary pool against this job's disposable database.
+    repo = Application.fetch_env!(:new_you, Repo)
+
+    Application.put_env(
+      :new_you,
+      Repo,
+      Keyword.merge(repo, NewYou.LocalConfig.repo(:test) ++ [log: false])
+    )
+
+    Application.put_env(:new_you, Oban, testing: :manual, repo: Repo)
+    Application.put_env(:new_you, :identity_registration_expiry_enabled, false)
+    Application.put_env(:new_you, :identity_token_signing_secret, :crypto.strong_rand_bytes(48))
+
+    Application.put_env(:new_you, :identity_registration_binding_keys, %{
+      active_version: "dev-checkout-proof",
+      keys: %{"dev-checkout-proof" => :crypto.strong_rand_bytes(32)}
+    })
+
+    Application.put_env(:new_you, :communications_keyring, %{
+      active: "dev-checkout-proof",
+      keys: %{"dev-checkout-proof" => :crypto.strong_rand_bytes(32)}
+    })
+
+    {:ok, _} = Application.ensure_all_started(:new_you)
+
+    DBConnection.ConnectionPool = Keyword.get(Repo.config(), :pool, DBConnection.ConnectionPool)
+
+    %{rows: [["new_you_test", "new_you_test", ^marker]]} =
+      Repo.query!("SELECT current_database(), current_user, current_setting('newyou.p815_job')")
+
+    :ok = :inet_db.set_lookup([:file])
+    :ok = :inet_db.add_host({127, 0, 0, 1}, [@host])
+    {:ok, {127, 0, 0, 1}} = :inet.getaddr(@host, :inet)
+    {:error, _} = :inet.getaddr(@host, :inet6)
+
+    server = start_receiver(directory)
+
+    try do
+      prove_checkout()
+    after
+      Supervisor.stop(server)
+    end
+
+    IO.puts("WELL-190 DEV purchase, committed dispatch and encrypted recovery passed")
+  end
+
+  defp prove_checkout do
+    %{account_id: payer, credentials: credentials} = register_payer()
+    operation = Ecto.UUID.generate()
+    offer = Ecto.UUID.generate()
+    disclosure = Ecto.UUID.generate()
+
+    System.put_env(
+      "NEW_YOU_PAYSTACK_DEV_PLAN_APPROVAL",
+      Jason.encode!(%{
+        payer_id: payer,
+        operation_id: operation,
+        offer_id: offer,
+        approval_id: Ecto.UUID.generate(),
+        disclosure_en_id: disclosure,
+        disclosure_af_id: Ecto.UUID.generate()
+      })
+    )
+
+    authority = %{credentials: credentials}
+    request = %{product: :plan, language: :en}
+    {:error, :offer_unavailable} = OfferCatalogue.prepare_development_plan(%{})
+
+    {:ok, %{offer_id: ^offer, amount_minor: 39_900}} =
+      OfferCatalogue.prepare_development_plan(credentials)
+
+    {:error, :purchase_unavailable} = OfferAdmission.quote(authority, request)
+    :ok = Privacy.register_development_checkout_subject(credentials)
+
+    {:ok, %{operation_id: ^operation, disclosure_id: ^disclosure} = quote} =
+      OfferAdmission.quote(authority, request)
+
+    acceptance = Map.take(quote, [:operation_id, :quote_id, :disclosure_fingerprint])
+
+    {:ok, %{payer_id: ^payer, recipient_id: ^payer, attempt_id: attempt_id} = accepted} =
+      OfferAdmission.accept(authority, acceptance)
+
+    {:ok, ^accepted} = OfferAdmission.snapshot(credentials, accepted.purchase_id)
+    configure_checkout(attempt_id)
+
+    changed = put_in(accepted.terms.amount_minor, 1)
+    {:error, :checkout_unavailable} = HostedCheckout.prepare(credentials, changed, @scope)
+
+    {:ok, %{status: :prepared, reference: reference}} =
+      HostedCheckout.prepare(credentials, accepted, @scope)
+
+    {:ok, {:error, :checkout_unavailable}} =
+      Repo.transaction(fn -> HostedCheckout.initialize(credentials, accepted, @scope) end)
+
+    assert_quiet()
+
+    {:ok,
+     %{status: :retained, reference: ^reference, authorization_url: @checkout_url} = retained} =
+      HostedCheckout.initialize(credentials, accepted, @scope)
+
+    receive do
+      {:initialize, ^reference, backend, claim_id}
+      when is_integer(backend) and is_binary(claim_id) ->
+        %{claim_id: ^claim_id, provider_capability: ciphertext} =
+          Ash.get!(HostedDispatch, attempt_id, authorize?: false)
+
+        true = is_binary(ciphertext) and not String.contains?(ciphertext, @checkout_url)
+    after
+      2_000 -> raise "DEV proof receiver did not observe Initialize"
+    end
+
+    {:ok, ^retained} = HostedCheckout.recover(credentials, accepted, @scope)
+    {:ok, ^retained} = HostedCheckout.initialize(credentials, accepted, @scope)
+    assert_quiet()
+    :ok = Identity.revoke_session(credentials)
+    {:error, :checkout_unavailable} = HostedCheckout.recover(credentials, accepted, @scope)
+  end
+
+  defp register_payer do
+    id = Ecto.UUID.generate()
+    email = "checkout-#{id}@example.test"
+    password = Base.url_encode64(:crypto.strong_rand_bytes(32), padding: false)
+    legal = Application.fetch_env!(:new_you, :identity_registration_legal_versions)
+
+    input =
+      Map.merge(legal, %{
+        operation_id: id,
+        first_name: "Proof",
+        surname: "Participant",
+        email: email,
+        password: password,
+        preferred_language: :en,
+        confirmed_age_18?: true
+      })
+
+    {:ok, registration} = Identity.register(input)
+    {:ok, :verified} = Identity.verify_email(registration.verification_proof)
+    {:ok, credentials} = Identity.authenticate_password(email, password)
+    %{account_id: registration.account_id, credentials: credentials}
+  end
+
+  defp configure_checkout(attempt_id) do
+    System.put_env(%{
+      "NEW_YOU_PAYSTACK_TEST_ENABLED" => "true",
+      "NEW_YOU_PAYSTACK_TEST_APPROVED_ATTEMPT_ID" => attempt_id,
+      "NEW_YOU_PAYSTACK_TEST_RESTRICTED_KEY" => "rk_test_dev_proof_canary",
+      "NEW_YOU_PAYSTACK_TEST_EMAIL" => "checkout-dev-proof@example.test",
+      "NEW_YOU_PAYSTACK_TEST_CAPABILITY_KEY" => Base.encode64(:crypto.strong_rand_bytes(32))
+    })
+  end
+
+  defp start_receiver(directory) do
+    san = {:Extension, {2, 5, 29, 17}, false, [{:dNSName, @host}]}
+
+    %{cert: certificate, key: key} =
+      :public_key.pkix_test_root_cert(@host, extensions: [san])
+
+    trust = Path.join(directory, "receiver.pem")
+    File.write!(trust, :public_key.pem_encode([{:Certificate, certificate, :not_encrypted}]))
+    :ok = :public_key.cacerts_load(String.to_charlist(trust))
+    encoded_key = {elem(key, 0), :public_key.der_encode(elem(key, 0), key)}
+
+    {:ok, server} =
+      Bandit.start_link(
+        plug: {__MODULE__, self()},
+        scheme: :https,
+        ip: {127, 0, 0, 1},
+        port: 443,
+        startup_log: false,
+        thousand_island_options: [transport_options: [cert: certificate, key: encoded_key]]
+      )
+
+    server
+  end
+
+  def init(owner), do: owner
+
+  def call(
+        %Plug.Conn{
+          method: "POST",
+          request_path: "/transaction/initialize",
+          host: "api.paystack.co"
+        } = conn,
+        owner
+      ) do
+    ["Bearer rk_test_dev_proof_canary"] = Plug.Conn.get_req_header(conn, "authorization")
+    {:ok, body, conn} = Plug.Conn.read_body(conn)
+    %{"reference" => reference} = payload = Jason.decode!(body)
+
+    true =
+      payload == %{
+        "amount" => 39_900,
+        "currency" => "ZAR",
+        "channels" => ["card"],
+        "email" => "checkout-dev-proof@example.test",
+        "reference" => reference
+      }
+
+    # This request handler is a separate process, using a regular pool checkout.
+    %{rows: [[backend, claim_id]]} =
+      Repo.query!(
+        "SELECT pg_backend_pid(), claim_id::text FROM commerce_hosted_dispatches WHERE reference = $1",
+        [reference],
+        log: false
+      )
+
+    send(owner, {:initialize, reference, backend, claim_id})
+
+    Plug.Conn.send_resp(
+      conn,
+      200,
+      Jason.encode!(%{
+        status: true,
+        data: %{
+          reference: reference,
+          access_code: "dev-proof-canary",
+          authorization_url: @checkout_url
+        }
+      })
+    )
+  end
+
+  def call(conn, owner) do
+    send(owner, :unexpected_http_request)
+    Plug.Conn.send_resp(conn, 400, "")
+  end
+
+  defp assert_quiet do
+    receive do
+      {:initialize, _, _, _} -> raise "unexpected Initialize"
+      :unexpected_http_request -> raise "unexpected HTTP request"
+    after
+      100 -> :ok
+    end
+  end
+end
+
+[directory] = System.argv()
+NewYou.Proof.DevelopmentCheckout.run(directory)

@@ -326,6 +326,7 @@ defmodule NewYou.Commerce.HostedCheckout do
            request <- provider_initialize_request(terms, attempt.reference, settings),
            {:ok, url} <- initialize_request(request, attempt.reference, attempt.integration),
            encrypted <- PaystackTestIntegration.seal(attempt, url, settings.capability_key),
+           :ok <- checkpoint(:provider_capability_encrypted),
            {:ok, _} <-
              Repo.without_query_telemetry(fn ->
                Ash.update(

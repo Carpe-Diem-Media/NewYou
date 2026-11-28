@@ -354,6 +354,83 @@ defmodule NewYou.Commerce.HostedCheckoutTest do
     end)
   end
 
+  test "process death after a successful provider response leaves the committed claim ambiguous" do
+    P805.with_fixture(fn ->
+      {payer, _, accepted} = accept(:plan, %{})
+
+      response = fn conn, payload ->
+        Receiver.json(conn, 200, %{
+          status: true,
+          data: %{
+            reference: payload["reference"],
+            access_code: "provider-checkout-canary",
+            authorization_url: @provider_url
+          }
+        })
+      end
+
+      Receiver.with_bound_receiver(response, fn listener, observed ->
+        with_provider_settings(accepted, listener, fn ->
+          assert {:ok, %{status: :prepared, reference: reference}} =
+                   HostedCheckout.prepare(payer.credentials, accepted, @provider_scope)
+
+          parent = self()
+          handler = make_ref()
+
+          :ok =
+            :telemetry.attach(
+              handler,
+              [:new_you, :commerce, :hosted_checkout, :checkpoint],
+              fn _, _, metadata, observer ->
+                if metadata.stage == :provider_capability_encrypted do
+                  send(observer, {:provider_capability_encrypted, self()})
+
+                  receive do
+                    :release -> :ok
+                  end
+                end
+              end,
+              parent
+            )
+
+          {pid, monitor} =
+            spawn_monitor(fn ->
+              Sandbox.unboxed_run(Repo, fn ->
+                HostedCheckout.initialize(payer.credentials, accepted, @provider_scope)
+              end)
+            end)
+
+          try do
+            assert_receive {^observed, "POST", "/transaction/initialize", _,
+                            %{"reference" => ^reference}},
+                           5_000
+
+            assert_receive {:provider_capability_encrypted, ^pid}, 5_000
+
+            assert %{claim_id: claim, reference: ^reference, provider_capability: nil} =
+                     attempt!(accepted)
+
+            assert is_binary(claim)
+
+            Process.exit(pid, :kill)
+            assert_receive {:DOWN, ^monitor, :process, ^pid, :killed}, 5_000
+
+            fresh_provider_recovery!(payer.credentials, accepted, reference, listener, :ambiguous)
+
+            assert %{claim_id: ^claim, reference: ^reference, provider_capability: nil} =
+                     attempt!(accepted)
+
+            refute_receive {^observed, _, _, _, _}
+            assert_no_financial_effects(accepted.purchase_id)
+          after
+            if Process.alive?(pid), do: Process.exit(pid, :kill)
+            :telemetry.detach(handler)
+          end
+        end)
+      end)
+    end)
+  end
+
   defp with_provider_settings(accepted, listener, run) do
     Application.put_env(:new_you, :paystack_test_checkout, %{
       attempt_id: accepted.attempt_id,
@@ -370,7 +447,7 @@ defmodule NewYou.Commerce.HostedCheckoutTest do
     end
   end
 
-  defp fresh_provider_recovery!(credentials, accepted, reference, listener) do
+  defp fresh_provider_recovery!(credentials, accepted, reference, listener, status \\ :retained) do
     {program, args} =
       FreshMix.command(["run", "--no-compile", "test/proof/well218_hosted_checkout_restart.exs"])
 
@@ -384,8 +461,8 @@ defmodule NewYou.Commerce.HostedCheckoutTest do
         purchase_id: accepted.purchase_id,
         attempt_id: accepted.attempt_id,
         reference: reference,
-        status: :retained,
-        url: @provider_url,
+        status: status,
+        url: if(status == :retained, do: @provider_url),
         integration: :voelgoedwinkel,
         capability_key: Base.encode64(settings.capability_key),
         certificate: Base.encode64(listener.certificate),
