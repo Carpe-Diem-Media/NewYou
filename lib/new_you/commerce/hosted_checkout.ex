@@ -3,6 +3,7 @@ defmodule NewYou.Commerce.HostedCheckout do
   Commerce's non-production checkout boundary for Paystack TEST. It binds an accepted standalone Plan
   and commits one dispatch claim before Paystack Hosted Redirect Initialize.
   A committed claim never expires into permission to send again.
+  Initialize requests are built and executed privately after the committed-claim check.
   """
 
   @derive {Inspect, only: [:status]}
@@ -322,7 +323,7 @@ defmodule NewYou.Commerce.HostedCheckout do
 
     defp send_to_provider(attempt, terms, settings) do
       with true <- PaystackTestIntegration.transport_observers_safe?(),
-           request <- PaystackCheckout.build_provider(terms, attempt.reference, settings),
+           request <- provider_initialize_request(terms, attempt.reference, settings),
            {:ok, url} <- initialize_request(request, attempt.reference, attempt.integration),
            encrypted <- PaystackTestIntegration.seal(attempt, url, settings.capability_key),
            {:ok, _} <-
@@ -340,9 +341,63 @@ defmodule NewYou.Commerce.HostedCheckout do
 
     if Mix.env() == :test do
       defp initialize_fixture(terms, reference, port) do
-        request = PaystackCheckout.build(terms, reference, port)
+        payload = initialize_payload(terms, reference, "checkout-fixture@example.com")
+
+        request =
+          initialize_post(
+            PaystackCheckout.loopback_connection(port),
+            [{"authorization", "Bearer rk_test_fixture_well218"}],
+            [json: payload],
+            500
+          )
+
         initialize_request(request, reference, :local_fixture)
       end
+    end
+
+    defp provider_initialize_request(terms, reference, settings) do
+      payload = initialize_payload(terms, reference, settings.email)
+
+      settings.listener
+      |> provider_connection()
+      |> initialize_post([], [], 6_000)
+      |> Req.Request.prepend_request_steps(
+        paystack_payload: fn request ->
+          # Materialize credentials and the payload only after the final observer check.
+          unless PaystackTestIntegration.transport_observers_safe?(),
+            do: raise("Paystack transport telemetry is unavailable")
+
+          request
+          |> Req.Request.put_header("authorization", "Bearer " <> settings.restricted_key)
+          |> Req.Request.merge_options(json: payload)
+        end
+      )
+    end
+
+    defp provider_connection(:paystack),
+      do: {"https://api.paystack.co", [transport_opts: [verify: :verify_peer]]}
+
+    if Mix.env() == :test do
+      defp provider_connection(%{port: _, certificate: _} = listener),
+        do: PaystackCheckout.loopback_connection(listener)
+    end
+
+    defp initialize_payload(%{amount_minor: amount, currency: "ZAR"}, reference, email)
+         when is_integer(amount) and amount > 0 and is_binary(reference) do
+      %{amount: amount, currency: "ZAR", reference: reference, email: email, channels: ["card"]}
+    end
+
+    defp initialize_post({origin, connect_options}, headers, options, timeout) do
+      {transport, collect} = PaystackCheckout.transport_options(connect_options, timeout)
+
+      Req.Request.new(
+        method: :post,
+        url: origin <> "/transaction/initialize",
+        headers: headers,
+        options: options ++ transport
+      )
+      |> Req.Steps.attach()
+      |> Map.replace!(:into, collect)
     end
 
     defp initialize_request(request, reference, integration) do

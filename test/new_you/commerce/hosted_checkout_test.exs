@@ -64,16 +64,9 @@ defmodule NewYou.Commerce.HostedCheckoutTest do
                  HostedCheckout.prepare(payer.credentials, accepted, @provider_scope)
 
         assert {:ok, configured} = PaystackTestIntegration.settings(accepted.attempt_id)
-        request = PaystackCheckout.build_provider(accepted.terms, reference, configured)
-        assert request.method == :post
-        assert URI.to_string(request.url) == "https://api.paystack.co/transaction/initialize"
-        assert request.options.retry == false
-        assert request.options.redirect == false
-        assert request.options.connect_options[:protocols] == [:http1]
-        assert request.options.connect_options[:transport_opts][:verify] == :verify_peer
 
         for private <- [key, email, reference, capability_key] do
-          refute inspect(request) =~ private
+          refute inspect(configured) =~ private
         end
 
         assert {:ok, ^prepared} =
@@ -434,9 +427,56 @@ defmodule NewYou.Commerce.HostedCheckoutTest do
     end)
   end
 
-  test "the adapter has no independent wire entry around Commerce admission" do
-    assert Code.ensure_loaded?(NewYou.Commerce.PaystackCheckout)
-    refute function_exported?(NewYou.Commerce.PaystackCheckout, :initialize, 3)
+  test "only Commerce can send Initialize after a committed claim" do
+    P805.with_fixture(fn ->
+      {payer, recipient, accepted} = accept(:plan, %{})
+
+      Receiver.with_bound_receiver(fn conn, _ -> Plug.Conn.send_resp(conn, 503, "") end, fn
+        listener, observed ->
+          with_provider_settings(accepted, listener, fn ->
+            assert {:error, :checkout_unavailable} =
+                     HostedCheckout.initialize(payer.credentials, accepted, @provider_scope)
+
+            assert {:ok, nil} =
+                     Ash.get(HostedDispatch, accepted.attempt_id,
+                       authorize?: false,
+                       error?: false
+                     )
+
+            assert {:ok, %{status: :prepared, reference: reference}} =
+                     HostedCheckout.prepare(payer.credentials, accepted, @provider_scope)
+
+            assert {:error, :checkout_unavailable} =
+                     HostedCheckout.initialize(recipient.credentials, accepted, @provider_scope)
+
+            assert {:ok, {:error, :checkout_unavailable}} =
+                     Repo.transaction(fn ->
+                       HostedCheckout.initialize(payer.credentials, accepted, @provider_scope)
+                     end)
+
+            assert %{claim_id: nil} = attempt!(accepted)
+            refute_receive {^observed, _, _, _, _}
+
+            assert {:ok, %{status: :ambiguous, reference: ^reference}} =
+                     HostedCheckout.initialize(payer.credentials, accepted, @provider_scope)
+
+            assert_receive {^observed, "POST", "/transaction/initialize", _,
+                            %{"reference" => ^reference}}
+
+            assert %{claim_id: claim} = attempt!(accepted)
+            assert is_binary(claim)
+
+            assert {:ok, %{status: :ambiguous, reference: ^reference}} =
+                     HostedCheckout.initialize(payer.credentials, accepted, @provider_scope)
+
+            refute_receive {^observed, _, _, _, _}
+          end)
+      end)
+    end)
+
+    assert Code.ensure_loaded?(PaystackCheckout)
+    refute function_exported?(PaystackCheckout, :build_provider, 3)
+    refute function_exported?(PaystackCheckout, :build, 3)
   end
 
   test "rejects changed terms, attempt, disclosure and provider scope without consuming the claim" do

@@ -24,6 +24,7 @@ System.put_env(%{
 true = Code.ensure_loaded?(PaystackCheckout)
 true = Code.ensure_loaded?(PaystackTestIntegration)
 false = function_exported?(PaystackCheckout, :build, 3)
+false = function_exported?(PaystackCheckout, :build_provider, 3)
 false = function_exported?(PaystackCheckout, :build_verify, 2)
 {:error, :provider_disabled} = HostedCheckout.initialize(%{}, %{}, fixture_scope, 1)
 nil = Process.whereis(NewYou.Repo)
@@ -44,7 +45,6 @@ case Mix.env() do
       :beam_lib.chunks(:code.which(HostedCheckout), [:imports])
 
     false = Enum.any?(imports, fn {module, _, _} -> module == Ecto.Adapters.SQL.Sandbox end)
-    true = function_exported?(PaystackCheckout, :build_provider, 3)
     {:error, :checkout_unavailable} = HostedCheckout.prepare(%{}, %{}, scope)
 
     approval_key = "NEW_YOU_PAYSTACK_DEV_PLAN_APPROVAL"
@@ -67,7 +67,6 @@ case Mix.env() do
   :prod ->
     System.put_env("NEW_YOU_PAYSTACK_TEST_ENABLED", "true")
     false = function_exported?(PaystackTestIntegration, :settings, 1)
-    false = function_exported?(PaystackCheckout, :build_provider, 3)
     {:error, :provider_disabled} = HostedCheckout.prepare(%{}, %{}, scope)
     {:error, :provider_disabled} = HostedCheckout.initialize(%{}, %{}, scope)
     {:error, :provider_disabled} = HostedCheckout.recover(%{}, %{}, scope)

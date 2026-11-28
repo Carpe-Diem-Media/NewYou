@@ -1,8 +1,8 @@
 defmodule NewYou.Commerce.PaystackCheckout do
   @moduledoc false
 
-  # Compile only into TEST. The provider integration has a fixed origin.
-  # The test seam connects only to a separately pinned loopback listener.
+  # Initialize is private to HostedCheckout. The remaining request builders
+  # are TEST-only and connect to a separately pinned loopback listener.
   if Mix.env() in [:dev, :test] do
     @response_limit 16_384
     @known_codes ~w(duplicate_reference transaction_not_found invalid_params)
@@ -13,58 +13,6 @@ defmodule NewYou.Commerce.PaystackCheckout do
       @doc false
       def fixture_url(code), do: @fixture_origin <> code
 
-      @doc false
-      def build(%{amount_minor: amount, currency: "ZAR"}, reference, listener)
-          when is_integer(amount) and amount > 0 and is_binary(reference) do
-        # Adapt the Store Initialize envelope and restricted, non-retrying POST.
-        # The local fixture has no callback, participant contact data or metadata.
-        payload = %{
-          amount: amount,
-          currency: "ZAR",
-          reference: reference,
-          email: "checkout-fixture@example.com",
-          channels: ["card"]
-        }
-
-        loopback_request(:post, listener, "/transaction/initialize", json: payload)
-      end
-    end
-
-    def build_provider(%{amount_minor: amount, currency: "ZAR"}, reference, settings)
-        when is_integer(amount) and amount > 0 and is_binary(reference) do
-      payload = %{
-        amount: amount,
-        currency: "ZAR",
-        reference: reference,
-        email: settings.email,
-        channels: ["card"]
-      }
-
-      {origin, connect_options} = provider_connection(settings.listener)
-
-      request(
-        :post,
-        origin <> "/transaction/initialize",
-        [],
-        [],
-        connect_options,
-        6_000
-      )
-      |> Req.Request.prepend_request_steps(
-        paystack_payload: fn request ->
-          # Keep canary and real secrets out of the constructed request's Inspect.
-          # Add them only when execution starts with no raw transport observer.
-          unless NewYou.Commerce.PaystackTestIntegration.transport_observers_safe?(),
-            do: raise("Paystack transport telemetry is unavailable")
-
-          request
-          |> Req.Request.put_header("authorization", "Bearer " <> settings.restricted_key)
-          |> Req.Request.merge_options(json: payload)
-        end
-      )
-    end
-
-    if Mix.env() == :test do
       def build_verify(reference, %{port: port, certificate: certificate} = listener)
           when is_binary(reference) and port in 1..65_535 and is_binary(certificate) do
         loopback_request(:get, listener, "/transaction/verify/" <> reference, [])
@@ -99,49 +47,23 @@ defmodule NewYou.Commerce.PaystackCheckout do
         # Finch's transparent retry on a draining HTTP/2 pool.
         {origin, connect_options} = loopback_connection(listener)
 
-        request(
-          method,
-          origin <> path,
-          [{"authorization", "Bearer " <> @fixture_key}],
-          options,
-          connect_options,
-          500
+        {transport, collect} = transport_options(connect_options, 500)
+
+        Req.Request.new(
+          method: method,
+          url: origin <> path,
+          headers: [{"authorization", "Bearer " <> @fixture_key}],
+          options: options ++ transport
         )
+        |> Req.Steps.attach()
+        |> Map.replace!(:into, collect)
       end
-    end
 
-    defp request(method, url, headers, options, connect_options, timeout) do
-      Req.Request.new(
-        method: method,
-        url: url,
-        headers: headers,
-        options:
-          options ++
-            [
-              retry: false,
-              redirect: false,
-              raw: true,
-              connect_options: [timeout: timeout, protocols: [:http1]] ++ connect_options,
-              pool_timeout: timeout,
-              receive_timeout: timeout,
-              request_timeout: 2 * timeout
-            ]
-      )
-      |> Req.Steps.attach()
-      |> Map.replace!(:into, &collect_body/2)
-    end
-
-    defp provider_connection(:paystack),
-      do: {"https://api.paystack.co", [transport_opts: [verify: :verify_peer]]}
-
-    if Mix.env() == :test do
-      defp provider_connection(%{port: _, certificate: _} = listener),
-        do: loopback_connection(listener)
-
-      defp loopback_connection(port) when port in 1..65_535,
+      @doc false
+      def loopback_connection(port) when port in 1..65_535,
         do: {"http://127.0.0.1:#{port}", []}
 
-      defp loopback_connection(%{port: port, certificate: certificate}) do
+      def loopback_connection(%{port: port, certificate: certificate}) do
         # Authenticate the pinned peer on the same connection before sending HTTP.
         # A closed or reassigned port must never receive a payment reference.
         tls_options = [
@@ -161,8 +83,19 @@ defmodule NewYou.Commerce.PaystackCheckout do
       defp verify_listener(_, _, :valid, pin), do: {:valid, pin}
       defp verify_listener(_, pin, :valid_peer, pin), do: {:valid, pin}
       defp verify_listener(_, _, :valid_peer, _), do: {:fail, :unexpected_fixture_certificate}
-    else
-      defp provider_connection(_), do: raise(ArgumentError, "invalid provider listener")
+    end
+
+    @doc false
+    def transport_options(connect_options, timeout) do
+      {[
+         retry: false,
+         redirect: false,
+         raw: true,
+         connect_options: [timeout: timeout, protocols: [:http1]] ++ connect_options,
+         pool_timeout: timeout,
+         receive_timeout: timeout,
+         request_timeout: 2 * timeout
+       ], &collect_body/2}
     end
 
     defp collect_body({:data, chunk}, {request, response}) do
