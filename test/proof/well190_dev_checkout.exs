@@ -23,7 +23,9 @@ defmodule NewYou.Proof.DevelopmentCheckout do
       Keyword.merge(repo, NewYou.LocalConfig.repo(:test) ++ [log: false])
     )
 
-    Application.put_env(:new_you, Oban, testing: :manual, repo: Repo)
+    oban = Application.fetch_env!(:new_you, Oban)
+    Application.put_env(:new_you, Oban, Keyword.put(oban, :testing, :manual))
+    Application.put_env(:tidewave, :project_name, "new_you")
     Application.put_env(:new_you, :identity_registration_expiry_enabled, false)
     Application.put_env(:new_you, :identity_token_signing_secret, :crypto.strong_rand_bytes(48))
 
