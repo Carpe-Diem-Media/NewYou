@@ -10,7 +10,6 @@ defmodule NewYou.Commerce.HostedCheckoutTest do
     HostedDispatch,
     OfferAdmission,
     PaystackCheckout,
-    PaystackTestIntegration,
     PaymentConsequence,
     Purchase,
     SyntheticCorrections,
@@ -33,9 +32,9 @@ defmodule NewYou.Commerce.HostedCheckoutTest do
   @provider_scope %{@scope | integration: :voelgoedwinkel}
   @provider_url "https://checkout.paystack.com/provider-checkout-canary"
 
-  test "runtime activation still requires the current payer and exact accepted source" do
+  test "TEST checkout ignores otherwise valid external activation and creates no dispatch" do
     P805.with_fixture(fn ->
-      {payer, recipient, accepted} = accept(:plan, %{})
+      {payer, _, accepted} = accept(:plan, %{})
       key = "rk_test_runtime_credential_canary"
       email = "runtime-email-canary@example.test"
       capability_key = Base.encode64(:binary.copy(<<113>>, 32))
@@ -50,58 +49,13 @@ defmodule NewYou.Commerce.HostedCheckoutTest do
 
       with_environment(settings, fn ->
         assert {:error, :checkout_unavailable} =
-                 HostedCheckout.prepare(recipient.credentials, accepted, @provider_scope)
-
-        altered = put_in(accepted.terms.amount_minor, accepted.terms.amount_minor + 1)
+                 HostedCheckout.prepare(payer.credentials, accepted, @provider_scope)
 
         assert {:error, :checkout_unavailable} =
-                 HostedCheckout.prepare(payer.credentials, altered, @provider_scope)
+                 HostedCheckout.initialize(payer.credentials, accepted, @provider_scope)
 
         assert {:ok, nil} =
                  Ash.get(HostedDispatch, accepted.attempt_id, authorize?: false, error?: false)
-
-        assert {:ok, %{status: :prepared, reference: reference} = prepared} =
-                 HostedCheckout.prepare(payer.credentials, accepted, @provider_scope)
-
-        assert {:ok, configured} = PaystackTestIntegration.settings(accepted.attempt_id)
-
-        for private <- [key, email, reference, capability_key] do
-          refute inspect(configured) =~ private
-        end
-
-        assert {:ok, ^prepared} =
-                 HostedCheckout.recover(payer.credentials, accepted, @provider_scope)
-
-        refute inspect(prepared) =~ reference
-
-        observer = self()
-        handler = make_ref()
-
-        :ok =
-          :telemetry.attach_many(
-            handler,
-            [[:finch, :send, :start], [:finch, :recv, :stop]],
-            fn event, _, _, pid -> send(pid, {:raw_transport_event, event}) end,
-            observer
-          )
-
-        try do
-          log =
-            ExUnit.CaptureLog.capture_log(fn ->
-              assert {:error, :checkout_unavailable} =
-                       HostedCheckout.initialize(payer.credentials, accepted, @provider_scope)
-            end)
-
-          for canary <- [key, email, capability_key, reference] do
-            refute log =~ canary
-          end
-
-          refute_received {:raw_transport_event, _}
-        after
-          :telemetry.detach(handler)
-        end
-
-        assert %{claim_id: nil, verify_after: nil, provider_capability: nil} = attempt!(accepted)
       end)
     end)
   end

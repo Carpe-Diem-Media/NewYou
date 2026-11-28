@@ -375,12 +375,12 @@ defmodule NewYou.Commerce.HostedCheckout do
       )
     end
 
-    defp provider_connection(:paystack),
-      do: {"https://api.paystack.co", [transport_opts: [verify: :verify_peer]]}
-
     if Mix.env() == :test do
       defp provider_connection(%{port: _, certificate: _} = listener),
         do: PaystackCheckout.loopback_connection(listener)
+    else
+      defp provider_connection(:paystack),
+        do: {"https://api.paystack.co", [transport_opts: [verify: :verify_peer]]}
     end
 
     defp initialize_payload(%{amount_minor: amount, currency: "ZAR"}, reference, email)

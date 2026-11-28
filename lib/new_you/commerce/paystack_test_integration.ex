@@ -51,9 +51,6 @@ defmodule NewYou.Commerce.PaystackTestIntegration do
       defp configuration do
         case {System.get_env("NEW_YOU_PAYSTACK_TEST_ENABLED"),
               Application.get_env(:new_you, :paystack_test_checkout)} do
-          {_, nil} ->
-            approved_configuration()
-
           {enabled, %{listener: %{port: port, certificate: certificate}} = fixture}
           when enabled != "true" and port in 1..65_535 and
                  is_binary(certificate) and byte_size(certificate) in 1..8192 ->
@@ -64,21 +61,20 @@ defmodule NewYou.Commerce.PaystackTestIntegration do
         end
       end
     else
-      defp configuration, do: approved_configuration()
-    end
-
-    defp approved_configuration do
-      with "true" <- System.get_env("NEW_YOU_PAYSTACK_TEST_ENABLED"),
-           {:ok, key} <- Base.decode64(System.get_env("NEW_YOU_PAYSTACK_TEST_CAPABILITY_KEY", "")) do
-        %{
-          attempt_id: System.get_env("NEW_YOU_PAYSTACK_TEST_APPROVED_ATTEMPT_ID"),
-          restricted_key: System.get_env("NEW_YOU_PAYSTACK_TEST_RESTRICTED_KEY"),
-          email: System.get_env("NEW_YOU_PAYSTACK_TEST_EMAIL"),
-          capability_key: key,
-          listener: :paystack
-        }
-      else
-        _ -> :disabled
+      defp configuration do
+        with "true" <- System.get_env("NEW_YOU_PAYSTACK_TEST_ENABLED"),
+             {:ok, key} <-
+               Base.decode64(System.get_env("NEW_YOU_PAYSTACK_TEST_CAPABILITY_KEY", "")) do
+          %{
+            attempt_id: System.get_env("NEW_YOU_PAYSTACK_TEST_APPROVED_ATTEMPT_ID"),
+            restricted_key: System.get_env("NEW_YOU_PAYSTACK_TEST_RESTRICTED_KEY"),
+            email: System.get_env("NEW_YOU_PAYSTACK_TEST_EMAIL"),
+            capability_key: key,
+            listener: :paystack
+          }
+        else
+          _ -> :disabled
+        end
       end
     end
   end

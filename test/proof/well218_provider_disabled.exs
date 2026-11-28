@@ -34,7 +34,34 @@ case Mix.env() do
     System.delete_env("NEW_YOU_PAYSTACK_TEST_ENABLED")
     {:error, :checkout_unavailable} = PaystackTestIntegration.settings(attempt)
     System.put_env("NEW_YOU_PAYSTACK_TEST_ENABLED", "true")
-    {:ok, %{listener: :paystack}} = PaystackTestIntegration.settings(attempt)
+    {:ok, %{listener: :paystack} = settings} = PaystackTestIntegration.settings(attempt)
+    {:error, :checkout_unavailable} = PaystackTestIntegration.settings(Ecto.UUID.generate())
+
+    for value <- [attempt, settings.restricted_key, settings.email, settings.capability_key] do
+      false = String.contains?(inspect(settings), value)
+    end
+
+    for {suffix, invalid} <- [
+          {"ENABLED", "false"},
+          {"APPROVED_ATTEMPT_ID", nil},
+          {"RESTRICTED_KEY", nil},
+          {"RESTRICTED_KEY", "rk_live_canary"},
+          {"RESTRICTED_KEY", "sk_test_unrestricted_canary"},
+          {"RESTRICTED_KEY", "rk_test_x y"},
+          {"EMAIL", nil},
+          {"EMAIL", "invalid\nemail"},
+          {"EMAIL", "email@."},
+          {"EMAIL", "noncanonical@example.TEST"},
+          {"CAPABILITY_KEY", nil},
+          {"CAPABILITY_KEY", "invalid*base64"},
+          {"CAPABILITY_KEY", Base.encode64(<<0>>)}
+        ] do
+      name = "NEW_YOU_PAYSTACK_TEST_" <> suffix
+      previous = System.fetch_env!(name)
+      if is_nil(invalid), do: System.delete_env(name), else: System.put_env(name, invalid)
+      {:error, :checkout_unavailable} = PaystackTestIntegration.settings(attempt)
+      System.put_env(name, previous)
+    end
 
     false = Code.ensure_loaded?(NewYouWeb.FixtureWebhook)
     false = Code.ensure_loaded?(NewYou.Commerce.Workers.VerifyFixtureReference)

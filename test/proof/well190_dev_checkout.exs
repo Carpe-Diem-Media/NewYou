@@ -101,6 +101,9 @@ defmodule NewYou.Proof.DevelopmentCheckout do
     {:ok, ^accepted} = OfferAdmission.snapshot(credentials, accepted.purchase_id)
     configure_checkout(attempt_id)
 
+    invalid_session = Map.put(credentials, :token, "invalid-proof-token")
+    {:error, :checkout_unavailable} = HostedCheckout.prepare(invalid_session, accepted, @scope)
+
     changed = put_in(accepted.terms.amount_minor, 1)
     {:error, :checkout_unavailable} = HostedCheckout.prepare(credentials, changed, @scope)
 

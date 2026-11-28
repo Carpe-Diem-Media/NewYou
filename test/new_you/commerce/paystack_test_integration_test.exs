@@ -36,43 +36,14 @@ defmodule NewYou.Commerce.PaystackTestIntegrationTest do
       end
     end)
 
-    %{valid: valid}
+    :ok
   end
 
-  test "the real runtime path validates exact activation and redacts its values", %{valid: valid} do
-    assert {:ok, settings} = PaystackTestIntegration.settings(@attempt)
-    assert settings.listener == :paystack
-    assert settings.restricted_key == @credential
-    assert settings.email == @email
-    assert settings.capability_key == @key
+  test "enabled external runtime settings are rejected in TEST" do
+    assert {:error, :checkout_unavailable} = PaystackTestIntegration.settings(@attempt)
 
-    for secret <- [@credential, @email, @attempt, @key, Base.encode64(@key)] do
-      refute inspect(settings) =~ secret
-    end
-
-    assert {:error, :checkout_unavailable} =
-             PaystackTestIntegration.settings("3dce6b9f-686f-4e86-a424-e5018e8110b0")
-
-    for {setting, invalid} <- [
-          {@enabled, nil},
-          {@enabled, "false"},
-          {@approved, nil},
-          {@restricted, nil},
-          {@restricted, "rk_live_canary"},
-          {@restricted, "sk_test_unrestricted_canary"},
-          {@restricted, "rk_test_x y"},
-          {@email_setting, nil},
-          {@email_setting, "invalid\nemail"},
-          {@email_setting, "email@."},
-          {@email_setting, "noncanonical@example.TEST"},
-          {@capability, nil},
-          {@capability, "invalid*base64"},
-          {@capability, Base.encode64(<<0>>)}
-        ] do
-      restore(setting, invalid)
-      assert {:error, :checkout_unavailable} = PaystackTestIntegration.settings(@attempt)
-      System.put_env(setting, Map.fetch!(valid, setting))
-    end
+    Application.put_env(:new_you, :paystack_test_checkout, %{listener: :paystack})
+    assert {:error, :checkout_unavailable} = PaystackTestIntegration.settings(@attempt)
   end
 
   test "a fixture listener and explicit provider activation cannot share configuration" do
