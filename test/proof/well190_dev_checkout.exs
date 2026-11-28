@@ -110,13 +110,18 @@ defmodule NewYou.Proof.DevelopmentCheckout do
 
     assert_quiet()
 
-    {:ok,
-     %{status: :retained, reference: ^reference, authorization_url: @checkout_url} = retained} =
-      HostedCheckout.initialize(credentials, accepted, @scope)
+    {caller_backend,
+     {:ok,
+      %{status: :retained, reference: ^reference, authorization_url: @checkout_url} = retained}} =
+      Repo.checkout(fn ->
+        %{rows: [[backend]]} = Repo.query!("SELECT pg_backend_pid()")
+        false = Repo.in_transaction?()
+        {backend, HostedCheckout.initialize(credentials, accepted, @scope)}
+      end)
 
     receive do
       {:initialize, ^reference, backend, claim_id}
-      when is_integer(backend) and is_binary(claim_id) ->
+      when is_integer(backend) and backend != caller_backend and is_binary(claim_id) ->
         %{claim_id: ^claim_id, provider_capability: ciphertext} =
           Ash.get!(HostedDispatch, attempt_id, authorize?: false)
 
@@ -168,13 +173,18 @@ defmodule NewYou.Proof.DevelopmentCheckout do
   defp start_receiver(directory) do
     san = {:Extension, {2, 5, 29, 17}, false, [{:dNSName, @host}]}
 
-    %{cert: certificate, key: key} =
-      :public_key.pkix_test_root_cert(@host, extensions: [san])
+    signature = [key: {:namedCurve, {1, 2, 840, 10_045, 3, 1, 7}}, digest: :sha256]
+    ca = :public_key.pkix_test_root_cert(~c"NewYou DEV checkout proof CA", signature)
+
+    %{server_config: server_config} =
+      :public_key.pkix_test_data(%{
+        server_chain: %{root: ca, intermediates: [], peer: signature ++ [extensions: [san]]},
+        client_chain: %{root: ca, intermediates: [], peer: signature}
+      })
 
     trust = Path.join(directory, "receiver.pem")
-    File.write!(trust, :public_key.pem_encode([{:Certificate, certificate, :not_encrypted}]))
+    File.write!(trust, :public_key.pem_encode([{:Certificate, ca.cert, :not_encrypted}]))
     :ok = :public_key.cacerts_load(String.to_charlist(trust))
-    encoded_key = {elem(key, 0), :public_key.der_encode(elem(key, 0), key)}
 
     {:ok, server} =
       Bandit.start_link(
@@ -183,7 +193,7 @@ defmodule NewYou.Proof.DevelopmentCheckout do
         ip: {127, 0, 0, 1},
         port: 443,
         startup_log: false,
-        thousand_island_options: [transport_options: [cert: certificate, key: encoded_key]]
+        thousand_island_options: [transport_options: Keyword.take(server_config, [:cert, :key])]
       )
 
     server
