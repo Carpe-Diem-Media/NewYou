@@ -7,8 +7,8 @@
     "WELL-190"
   ],
   "implementation_revision": {
-    "git_sha": "70ab560c8041024d7055712c33c65f621edec407",
-    "semantics": "WELL-190 allows local DEV execution for an exact operator-approved Plan and current self-payer, preserves TEST fixture isolation and proves runtime activation, request redaction and no retry locally."
+    "git_sha": "624a4905fec3a5054353be9b7f1cd1d7abc4b1fb",
+    "semantics": "WELL-190 allows local DEV execution for an exact operator-approved Plan and current self-payer. HostedCheckout alone builds and runs Initialize after independently observing its newly committed dispatch claim. TEST fixture isolation, runtime activation, request redaction and no-retry behavior are verified locally."
   },
   "authoritative_domain": "NewYou.Commerce",
   "collaborating_domains": [
@@ -359,6 +359,14 @@
       ]
     },
     {
+      "summary": "Initialize request construction and execution are private to HostedCheckout's post-commit path. PaystackCheckout exposes transport options, response decoding and TEST-only non-Initialize fixture operations.",
+      "source_ids": [
+        "checkout",
+        "adapter",
+        "binding_test"
+      ]
+    },
+    {
       "summary": "Req uses HTTP/1, disables retries and redirects, bounds pool/connect/receive and best-effort exchange times, and caps the response body at 16 KiB.",
       "source_ids": [
         "adapter",
@@ -401,7 +409,8 @@
         "F-01/F-02 exact snapshot, actor and authority denials",
         "F-08/F-09 evidence isolation and compatibility",
         "E1a exact TEST wire payload, encrypted retention, fresh BEAM, unsafe telemetry denial, concurrent lost-response fence",
-        "MG-02 runtime provider branch requires exact source and actor, rejects raw observer, and never retries a 503 or follows a redirect from pinned TLS receiver"
+        "MG-02 runtime provider branch requires exact source and actor, rejects raw observer, and never retries a 503 or follows a redirect from pinned TLS receiver",
+        "MG-02 removes public Initialize builders and counts zero requests for missing preparation, an unauthorized payer and an outer transaction, with one request after a committed claim and zero on replay"
       ],
       "proves": "Exact accepted money, wrong source and scope denial, revoked and suppressed actor denial, quote-less and closed exclusions, zero local payments and rights, and preserved admission interlock.",
       "limits": "Signed synthetic P1, S1 and E2a inputs remain TEST fixtures.",
@@ -557,7 +566,7 @@
       "id": "checkout",
       "path": "lib/new_you/commerce/hosted_checkout.ex",
       "symbol": "defmodule NewYou.Commerce.HostedCheckout",
-      "sha256": "482ce98989e4d19fb4b8a479383f0aac67824bf9a50562f980a3b0abc8a574f1"
+      "sha256": "8968d763efc5203d64b938f918a13d9571804b616f4c64f0b104fa6131d2df6f"
     },
     {
       "id": "dispatch",
@@ -569,7 +578,7 @@
       "id": "adapter",
       "path": "lib/new_you/commerce/paystack_checkout.ex",
       "symbol": "defmodule NewYou.Commerce.PaystackCheckout",
-      "sha256": "67e52ec5123c0b758f7bd7fdd0b371ed7a2db92735d908f10448ba949aa9b55c"
+      "sha256": "8d570ac0ea05d0aa871b8a03bfa731234ef012f174b742d047996195c6801c0e"
     },
     {
       "id": "purchase",
@@ -605,7 +614,7 @@
       "id": "binding_test",
       "path": "test/new_you/commerce/hosted_checkout_test.exs",
       "symbol": "defmodule NewYou.Commerce.HostedCheckoutTest",
-      "sha256": "47b5ecf527fdf62c8fd21b4d83f0f8506708ae442f6fdae2aabd70d46fd1ce6f"
+      "sha256": "d9b0829e7f4a2f0bd5745b171184931578afaf6e1e8dbbe129679f3e928f9482"
     },
     {
       "id": "recovery_test",
@@ -629,7 +638,7 @@
       "id": "disabled_test",
       "path": "test/proof/well218_provider_disabled.exs",
       "symbol": "WELL-190 checkout build boundary passed",
-      "sha256": "cc48e9484159b632f263b76bd4ffc9fb1eef7913321f908a91075b723017f18d"
+      "sha256": "fd8f279f023cbb633163d33d3a86f137cc13c9fd5c279bfa733ee05886f57514"
     },
     {
       "id": "receiver",
