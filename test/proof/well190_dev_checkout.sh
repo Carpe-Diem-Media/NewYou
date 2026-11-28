@@ -4,24 +4,44 @@ umask 077
 trap 'printf "DEV checkout launcher stopped in %s at line %s (exit %s)\n" "$phase" "$LINENO" "$?" >&2' ERR
 phase="${1:-missing-mode}"
 
+require_private_namespace() {
+  local current
+  current="$(readlink /proc/self/ns/net)"
+  if [[ "$1" != net:\[*\] || "$current" != net:\[*\] || "$current" == "$1" ]]; then
+    echo 'DEV checkout proof requires a network namespace distinct from the job host.' >&2
+    exit 1
+  fi
+}
+
 # The outer process can connect only to this job's disposable PostgreSQL service.
-# The BEAM and TLS receiver run together with loopback as their only interface.
+# The BEAM and TLS receiver run together with loopback as their only enabled interface.
 if [[ "$1" == --isolated ]]; then
   directory="$2"
+  host_namespace="$3"
+  require_private_namespace "$host_namespace"
   echo 'Configuring the DEV proof network namespace.'
+  interfaces="$(ip -j link show | jq -r '.[] | select(.ifname != "lo" and (.flags | index("UP"))) | .ifname')"
+  if [[ -n "$interfaces" ]]; then
+    while IFS= read -r interface; do
+      ip link set dev "$interface" down
+    done <<< "$interfaces"
+  fi
   ip link set lo up
   sysctl -q -w net.ipv4.ip_unprivileged_port_start=0
   if [[ -n "${SUDO_UID:-}" ]]; then
-    exec setpriv --reuid "$SUDO_UID" --regid "${SUDO_GID:?missing sudo group}" --clear-groups bash "$0" --run "$directory"
+    exec setpriv --reuid "$SUDO_UID" --regid "${SUDO_GID:?missing sudo group}" --clear-groups bash "$0" --run "$directory" "$host_namespace"
   fi
-  exec bash "$0" --run "$directory"
+  exec bash "$0" --run "$directory" "$host_namespace"
 fi
 
 if [[ "$1" == --run ]]; then
   directory="$2"
-  interfaces="$(ip -o link show)"
-  if [[ "$interfaces" == *$'\n'* || "$interfaces" != *': lo:'* ]]; then
-    echo 'Expected loopback as the sole DEV proof network interface.' >&2
+  require_private_namespace "$3"
+  if ! ip -j link show | jq -e '
+    map(select(.flags | index("UP"))) | length == 1 and
+    .[0].ifname == "lo" and (.[0].flags | index("LOOPBACK") != null)
+  ' >/dev/null; then
+    echo 'Expected loopback as the sole enabled DEV proof network interface.' >&2
     exit 1
   fi
   if ip -4 route get 192.0.2.1 >/dev/null 2>&1 || ip -6 route get 2001:db8::1 >/dev/null 2>&1; then
@@ -57,6 +77,7 @@ fi
 
 [[ "$1" == --ci && "${GITHUB_ACTIONS:-}" == true && -n "${P815_JOB_DATABASE:-}" ]]
 [[ "$TEST_DATABASE_HOST" == 127.0.0.1 && "$TEST_DATABASE_PORT" == 55433 ]]
+host_namespace="$(readlink /proc/self/ns/net)"
 directory="$(mktemp -d)"
 setsid socat "UNIX-LISTEN:$directory/postgres.sock,mode=0600,fork" TCP4:127.0.0.1:55433 &
 relay=$!
@@ -80,9 +101,9 @@ fi
 if unshare --user --map-root-user --net --pid --fork --kill-child --mount-proc true 2>/dev/null; then
   echo 'Starting the DEV proof in an unprivileged network namespace.'
   unshare --user --map-root-user --net --pid --fork --kill-child --mount-proc \
-    bash "$0" --isolated "$directory"
+    bash "$0" --isolated "$directory" "$host_namespace"
 else
   echo 'Starting the DEV proof in a privileged network namespace, then dropping privileges.'
   sudo --non-interactive --preserve-env=PATH,GITHUB_ACTIONS,P815_JOB_DATABASE,TEST_DATABASE_HOST,TEST_DATABASE_PORT,TEST_DATABASE_USERNAME,TEST_DATABASE_NAME,TEST_DATABASE_PASSWORD \
-    unshare --net --pid --fork --kill-child --mount-proc bash "$0" --isolated "$directory"
+    unshare --net --pid --fork --kill-child --mount-proc bash "$0" --isolated "$directory" "$host_namespace"
 fi
