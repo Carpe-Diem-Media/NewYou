@@ -9,7 +9,7 @@ if [[ "$1" == --isolated ]]; then
   ip link set lo up
   sysctl -q -w net.ipv4.ip_unprivileged_port_start=0
   if [[ -n "${SUDO_UID:-}" ]]; then
-    exec setpriv --reuid "$SUDO_UID" --regid "$SUDO_GID" --clear-groups bash "$0" --run "$directory"
+    exec setpriv --reuid "$SUDO_UID" --regid "${SUDO_GID:?missing sudo group}" --clear-groups bash "$0" --run "$directory"
   fi
   exec bash "$0" --run "$directory"
 fi
@@ -23,7 +23,7 @@ if [[ "$1" == --run ]]; then
   fi
   test -S "$directory/postgres.sock"
   socat TCP4-LISTEN:55433,bind=127.0.0.1,reuseaddr,fork "UNIX-CONNECT:$directory/postgres.sock" &
-  for attempt in {1..40}; do
+  for _ in {1..40}; do
     [[ -z "$(ss -ltnH 'sport = :55433')" ]] || break
     sleep 0.05
   done
@@ -51,7 +51,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-for attempt in {1..40}; do
+for _ in {1..40}; do
   [[ ! -S "$directory/postgres.sock" ]] || break
   sleep 0.05
 done
