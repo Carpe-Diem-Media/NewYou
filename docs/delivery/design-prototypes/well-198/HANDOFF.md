@@ -2,6 +2,26 @@
 
 [Plane WELL-198](https://app.plane.so/symphony-development/browse/WELL-198) · FP-002 S2 design reference. Download this directory and open the HTML file locally.
 
+## Phoenix LiveView preview
+
+From the repository root, run:
+
+```sh
+mise exec -- devcore-project run test -- mix run --no-start docs/delivery/design-prototypes/well-198/live/preview.exs
+```
+
+Open http://localhost:4198. Set `CHECKOUT_PREVIEW_PORT` if the port is occupied. The loopback preview starts its own endpoint, compiles the canonical NewYou tokens and form/component styles with Tailwind, and uses NewYou’s shared button, field and checkbox components. The first Tailwind build may install the pinned compiler. Stop the preview with Ctrl+C. The endpoint and fixture state are isolated from the application router and business services. A full browser reload starts a fresh fixture session. In-page status checks reread the current fixture. Persistence and reload recovery remain production integration work.
+
+The implementation reference is `live/checkout.ex` and its `live/pages/` HEEx templates. They cover offer selection, cart, details, review, hosted handoff and status. `live/copy.json` carries the bilingual draft strings. The HTML prototype and its screenshots below capture the earlier offline design pass.
+
+Run the LiveView event tests from the repository root:
+
+```sh
+mise exec -- devcore-project run test -- mix test test/new_you_web/checkout_design_prototype_test.exs
+```
+
+## Earlier offline prototype
+
 Open `index.html` directly in Chrome. Choose an offer and use `alex@example.test` at checkout. Expand **Prototype controls** in the footer to withdraw a selected offer or select a purchase-status fixture. The Afrikaans switch is available on every screen. Switching languages or editing checkout details preserves the exact sample email and review checkbox for the current offer. Other typed input is discarded. Reload preserves the status fixture and entry path through the local URL fragment. Earlier screens restart at the empty cart.
 
 ## What to review
@@ -35,3 +55,9 @@ From this folder, `node --check prototype.js` passed. `node check.cjs` passed in
 Hallmark prototype mode used the repository palette, a capped app layout and the shared purchase summary. `node ~/.agents/skills/hallmark/scripts/sloplint.mjs index.html prototype.css tokens.css --scope app --genre modern-minimal --render` yielded 0 FAIL, 0 REFLEX and 0 WARN. Hallmark captured the entry screen at five desktop/mobile sizes. Prototype mode skips the Finish tier. WCAG contrast calculations gave 5.31:1 for primary button text, 5.73:1 for muted text on canvas, 7.72:1 for errors, 11.39:1 for summary text, 4.17:1 for the input border on white and 12.18:1 for the focus indicator on canvas. Screen-reader and cross-browser testing remain open. Application and integration gates are outside this design-only pass.
 
 Updated PNGs are under `screenshots/`, including the order review screen.
+
+## LiveView verification
+
+Two isolated LiveView tests passed with Elixir 1.20.5 and Erlang/OTP 29.1.2. The connected Chrome check passed at 1440px and 375px for Tailwind layout and canvas tokens, Enter activation, invalid submission focus, payment interruption and status fixtures. With the preview running, reproduce it using `node docs/delivery/design-prototypes/well-198/live/check.cjs http://localhost:4198/`.
+
+Hallmark render command from `live/`: `node ~/.agents/skills/hallmark/scripts/sloplint.mjs preview.css --url http://localhost:4198 --scope app --render`. The preview returned 0 FAIL and 0 WARN. The imported token stylesheet retains its existing waiver for numerical font-weight tokens being counted as font families.

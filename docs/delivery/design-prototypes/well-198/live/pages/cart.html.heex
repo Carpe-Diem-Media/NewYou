@@ -1,0 +1,40 @@
+<section :if={!@offer} class="space-y-6 py-8">
+  <h1
+    tabindex="-1"
+    phx-mounted={Phoenix.LiveView.JS.focus()}
+    class="break-words text-4xl font-design-bold"
+  >
+    {text(@locale, "empty")}
+  </h1>
+  <.primary_button id="browse" phx-click="browse">{text(@locale, "explore")}</.primary_button>
+</section>
+<div :if={@offer} class="grid gap-6 md:grid-cols-[minmax(0,5fr)_minmax(0,4fr)]">
+  <section class="space-y-4">
+    <h1
+      tabindex="-1"
+      phx-mounted={Phoenix.LiveView.JS.focus()}
+      class="break-words text-4xl font-design-bold"
+    >
+      {text(@locale, "cart")}
+    </h1>
+    <h2 class="text-xl">{text(@locale, elem(@offer, 0))}</h2>
+    <p :if={elem(@offer, 0) == "bundle"}>{text(@locale, "allocation")}</p>
+    <p :if={!@available} role="status">{text(@locale, "unavailable")}</p>
+    <div class="flex flex-wrap gap-3">
+      <.primary_button :if={purchasable?(assigns)} id="checkout" phx-click="checkout">
+        {text(@locale, "checkout")}
+      </.primary_button>
+      <.secondary_button id="remove" phx-click="remove">{text(@locale, "remove")}</.secondary_button>
+      <.secondary_button id="change-offer" phx-click="browse">{text(@locale, "changeOffer")}</.secondary_button>
+    </div>
+    <details>
+      <summary class="cursor-pointer py-3 focus-visible:outline-2 focus-visible:outline-design-primary">
+        {text(@locale, "fixtures")}
+      </summary>
+      <.secondary_button :if={@available} id="withdraw" phx-click="withdraw">
+        {text(@locale, "fixtureUnavailable")}
+      </.secondary_button>
+    </details>
+  </section>
+  <.summary {assigns} />
+</div>
