@@ -7,7 +7,7 @@
     "WELL-190"
   ],
   "implementation_revision": {
-    "git_sha": "624a4905fec3a5054353be9b7f1cd1d7abc4b1fb",
+    "git_sha": "b5844d25ea9ae75715ad3f7a0a4006c4362f4a0d",
     "semantics": "WELL-190 allows local DEV execution for an exact operator-approved Plan and current self-payer. HostedCheckout alone builds and runs Initialize after independently observing its newly committed dispatch claim. TEST fixture isolation, runtime activation, request redaction and no-retry behavior are verified locally."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -410,7 +410,8 @@
         "F-08/F-09 evidence isolation and compatibility",
         "E1a exact TEST wire payload, encrypted retention, fresh BEAM, unsafe telemetry denial, concurrent lost-response fence",
         "MG-02 runtime provider branch requires exact source and actor, rejects raw observer, and never retries a 503 or follows a redirect from pinned TLS receiver",
-        "MG-02 removes public Initialize builders and counts zero requests for missing preparation, an unauthorized payer and an outer transaction, with one request after a committed claim and zero on replay"
+        "MG-02 removes public Initialize builders and counts zero requests for missing preparation, an unauthorized payer and an outer transaction, with one request after a committed claim and zero on replay",
+        "MG-04 kills the initializing process after a valid provider response is encrypted and before persistence, then proves fresh-BEAM ambiguity with the original claim and no replay POST"
       ],
       "proves": "Exact accepted money, wrong source and scope denial, revoked and suppressed actor denial, quote-less and closed exclusions, zero local payments and rights, and preserved admission interlock.",
       "limits": "Signed synthetic P1, S1 and E2a inputs remain TEST fixtures.",
@@ -461,6 +462,20 @@
         "migration_test",
         "schema",
         "provider_schema"
+      ]
+    },
+    {
+      "path": "test/proof/well190_dev_checkout.exs",
+      "cases": [
+        "MG-03 DEV Plan approval, authenticated self-purchase, Privacy revalidation, exact accepted snapshot, ordinary pool commitment, one HTTPS Initialize and encrypted recovery"
+      ],
+      "proves": "The DEV build uses its configured runtime activation and normal pool. A separate local TLS receiver observes the committed claim before releasing a response. Commerce retains the capability, repeats no Initialize and denies recovery after session revocation.",
+      "limits": "Uses a job-local disposable database, synthetic runtime credentials, process-local TLS trust, and network isolation. No Paystack contacts or provider certification.",
+      "source_ids": [
+        "dev_proof",
+        "dev_proof_runner",
+        "dev_proof_ci",
+        "checkout"
       ]
     },
     {
@@ -563,10 +578,28 @@
   ],
   "sources": [
     {
+      "id": "dev_proof",
+      "path": "test/proof/well190_dev_checkout.exs",
+      "symbol": "defmodule NewYou.Proof.DevelopmentCheckout",
+      "sha256": "75cfe8b7a852c1b78cd3f94e93ea571cec4bac1a024aaa526ce7701c80ecc525"
+    },
+    {
+      "id": "dev_proof_runner",
+      "path": "test/proof/well190_dev_checkout.sh",
+      "symbol": "DEV checkout proof has no external IPv4 or IPv6 route.",
+      "sha256": "8d8842c46ddecce5ca4e2b67d6a6a9ee2143226df634068a260dee71188b2ae8"
+    },
+    {
+      "id": "dev_proof_ci",
+      "path": ".github/workflows/application-ci.yml",
+      "symbol": "Prove DEV checkout in the disposable database with external egress closed",
+      "sha256": "fe74c839daeb98e44e74f7f9c4f7eef65f7d8dbc43adb047a5426050588b192a"
+    },
+    {
       "id": "checkout",
       "path": "lib/new_you/commerce/hosted_checkout.ex",
       "symbol": "defmodule NewYou.Commerce.HostedCheckout",
-      "sha256": "8968d763efc5203d64b938f918a13d9571804b616f4c64f0b104fa6131d2df6f"
+      "sha256": "5ceb615c34a28afb27b2bca627084be81407a0a480be99ed7cacbbf7c8054695"
     },
     {
       "id": "dispatch",
@@ -614,7 +647,7 @@
       "id": "binding_test",
       "path": "test/new_you/commerce/hosted_checkout_test.exs",
       "symbol": "defmodule NewYou.Commerce.HostedCheckoutTest",
-      "sha256": "d9b0829e7f4a2f0bd5745b171184931578afaf6e1e8dbbe129679f3e928f9482"
+      "sha256": "b0583ac287e0f9216f477b1a5c65bb86d67f597e05cd37c50cf3d195c6ce7b4e"
     },
     {
       "id": "recovery_test",

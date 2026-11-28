@@ -6,7 +6,7 @@
     "WELL-219"
   ],
   "implementation_revision": {
-    "git_sha": "624a4905fec3a5054353be9b7f1cd1d7abc4b1fb",
+    "git_sha": "b5844d25ea9ae75715ad3f7a0a4006c4362f4a0d",
     "semantics": "Provider-disabled payment evidence and authenticated known-reference recovery for the existing standalone Plan."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -589,7 +589,7 @@
       "id": "checkout",
       "path": "lib/new_you/commerce/hosted_checkout.ex",
       "symbol": "defp claim(",
-      "sha256": "8968d763efc5203d64b938f918a13d9571804b616f4c64f0b104fa6131d2df6f"
+      "sha256": "5ceb615c34a28afb27b2bca627084be81407a0a480be99ed7cacbbf7c8054695"
     },
     {
       "id": "dispatch",
