@@ -90,6 +90,8 @@ defmodule NewYou.Proof.DevelopmentCheckout do
         Ash.get!(HostedDispatch, paid_attempt, authorize?: false)
 
       prove_checkout(:webhook_commit_failure, approved_plan)
+      prove_checkout(:webhook_first, approved_plan)
+      prove_checkout(:concurrent_confirmation, approved_plan)
       prove_checkout(:unattended_recovery, approved_plan)
     after
       Supervisor.stop(server)
@@ -293,6 +295,63 @@ defmodule NewYou.Proof.DevelopmentCheckout do
     )
   end
 
+  defp prove_payment(accepted, reference, order)
+       when order in [:webhook_first, :concurrent_confirmation] do
+    {raw, signature} = signed_webhook(reference)
+    200 = post_webhook(raw, signature)
+    200 = post_webhook(raw, signature)
+    [1, 0, 0, 0, 0] = webhook_counts(accepted, reference)
+
+    %{rows: [[receipt_id]]} =
+      Repo.query!(
+        "SELECT id::text FROM commerce_hosted_payment_receipts WHERE source = 'webhook' AND reference = $1 AND state = 'pending'",
+        [reference],
+        log: false
+      )
+
+    receipt_count =
+      case order do
+        :webhook_first ->
+          :ok = Commerce.apply_hosted_payment_evidence(receipt_id)
+          :ok = HostedPaymentEvidence.verify_due(accepted.attempt_id)
+          "webhook" = applied_source(accepted.purchase_id)
+          1
+
+        :concurrent_confirmation ->
+          run_concurrent_confirmation(accepted, receipt_id)
+          assert_verify_seen(reference)
+
+          %{rows: [["applied", 1], ["replayed", 1]]} =
+            Repo.query!(
+              """
+              SELECT classification, count(*) FROM commerce_hosted_payment_receipts
+              WHERE reference = $1 AND state = 'qualified'
+              GROUP BY classification ORDER BY classification
+              """,
+              [reference],
+              log: false
+            )
+
+          2
+      end
+
+    {:ok, [consequence]} = Commerce.open_plan_payment_consequences(accepted.purchase_id)
+
+    {:ok, %{id: right_id, state: :held_unconsumed}} =
+      Commerce.deliver_plan_payment_consequence(consequence)
+
+    :ok = Commerce.apply_hosted_payment_evidence(receipt_id)
+    :ok = HostedPaymentEvidence.verify_due(accepted.attempt_id)
+
+    {:ok, %{id: ^right_id, state: :held_unconsumed}} =
+      Commerce.deliver_plan_payment_consequence(consequence)
+
+    [^receipt_count, 1, 1, 1, 0] = webhook_counts(accepted, reference)
+    true = fulfilled_plan_right?(accepted.purchase_id)
+    assert_quiet()
+    IO.puts("DEV #{order} confirmation produced one payment, consequence and Plan right")
+  end
+
   defp prove_payment(accepted, reference, recovery) do
     id = accepted.attempt_id
     purchase_id = accepted.purchase_id
@@ -322,11 +381,8 @@ defmodule NewYou.Proof.DevelopmentCheckout do
     # No browser return or webhook has supplied evidence for the original attempt.
     perform_due_verify(id)
 
-    receive do
-      {:verify, ^reference} -> :ok
-    after
-      1_000 -> raise "DEV reconciliation did not reach the TLS receiver"
-    end
+    assert_verify_seen(reference)
+    "verify" = applied_source(purchase_id)
 
     :ok = HostedPaymentEvidence.verify_due(id)
     assert_quiet()
@@ -381,6 +437,102 @@ defmodule NewYou.Proof.DevelopmentCheckout do
 
     System.put_env("NEW_YOU_PAYSTACK_TEST_APPROVED_ATTEMPT_ID", approved_attempt)
     System.put_env("NEW_YOU_PAYSTACK_DEV_PLAN_APPROVAL", approved_source)
+  end
+
+  defp run_concurrent_confirmation(accepted, receipt_id) do
+    attempt = Ash.get!(HostedDispatch, accepted.attempt_id, authorize?: false)
+
+    Ash.update!(
+      attempt,
+      %{verify_round: 0, verify_after: DateTime.add(DateTime.utc_now(), -1)},
+      action: :defer_verify,
+      authorize?: false
+    )
+
+    job = queue_due_verify(accepted.attempt_id)
+    observer = self()
+
+    {:ok, {webhook, verify}} =
+      Repo.transaction(fn ->
+        %{rows: [[locker]]} =
+          Repo.query!(
+            "SELECT pg_backend_pid() FROM commerce_plan_purchases WHERE id = $1 FOR UPDATE",
+            [Ecto.UUID.dump!(accepted.purchase_id)],
+            log: false
+          )
+
+        webhook =
+          start_confirmation(observer, :webhook, fn ->
+            Commerce.apply_hosted_payment_evidence(receipt_id)
+          end)
+
+        verify = start_confirmation(observer, :verify, fn -> @verify_worker.perform(job) end)
+        webhook_backend = confirmation_backend(:webhook)
+        verify_backend = confirmation_backend(:verify)
+        true = MapSet.size(MapSet.new([locker, webhook_backend, verify_backend])) == 3
+
+        # Both real workers must contend for the accepted purchase before release.
+        wait_for!(
+          fn ->
+            %{rows: [[both_waiting]]} =
+              Repo.query!(
+                "SELECT cardinality(pg_blocking_pids($1)) > 0 AND cardinality(pg_blocking_pids($2)) > 0",
+                [webhook_backend, verify_backend],
+                log: false
+              )
+
+            both_waiting
+          end,
+          5_000
+        )
+
+        {webhook, verify}
+      end)
+
+    :ok = Task.await(webhook, 8_000)
+    :ok = Task.await(verify, 8_000)
+    :ok = Oban.cancel_job(job.id)
+  end
+
+  defp start_confirmation(observer, source, work) do
+    Task.async(fn ->
+      Repo.checkout(fn ->
+        %{rows: [[backend]]} = Repo.query!("SELECT pg_backend_pid()", [], log: false)
+        send(observer, {:confirmation_backend, source, backend})
+        work.()
+      end)
+    end)
+  end
+
+  defp confirmation_backend(source) do
+    receive do
+      {:confirmation_backend, ^source, backend} -> backend
+    after
+      2_000 -> raise "independent confirmation connection was not acquired"
+    end
+  end
+
+  defp applied_source(purchase_id) do
+    %{rows: [[source]]} =
+      Repo.query!(
+        """
+        SELECT r.source FROM commerce_verified_payments p
+        JOIN commerce_hosted_payment_receipts r ON r.id = p.provider_receipt_id
+        WHERE p.purchase_id = $1 AND r.classification = 'applied'
+        """,
+        [Ecto.UUID.dump!(purchase_id)],
+        log: false
+      )
+
+    source
+  end
+
+  defp assert_verify_seen(reference) do
+    receive do
+      {:verify, ^reference} -> :ok
+    after
+      1_000 -> raise "DEV reconciliation did not reach the TLS receiver"
+    end
   end
 
   defp webhook_counts(accepted, reference) do
@@ -524,8 +676,16 @@ defmodule NewYou.Proof.DevelopmentCheckout do
   defp transaction_id(:legacy), do: @transaction - 1
   defp transaction_id(:webhook_commit_failure), do: @transaction - 2
   defp transaction_id(:unattended_recovery), do: @transaction - 3
+  defp transaction_id(:webhook_first), do: @transaction - 4
+  defp transaction_id(:concurrent_confirmation), do: @transaction - 5
 
   defp perform_due_verify(attempt_id) do
+    job = queue_due_verify(attempt_id)
+    :ok = Task.await(Task.async(fn -> @verify_worker.perform(job) end), 8_000)
+    :ok = Oban.cancel_job(job.id)
+  end
+
+  defp queue_due_verify(attempt_id) do
     scheduler = NewYou.Commerce.Schedulers.VerifyPaystackTestReference
     worker = NewYou.Commerce.Workers.VerifyPaystackTestReference
     :ok = scheduler.perform(%Oban.Job{args: %{}})
@@ -540,9 +700,7 @@ defmodule NewYou.Proof.DevelopmentCheckout do
         log: false
       )
 
-    job = Repo.get!(Oban.Job, job_id)
-    :ok = Task.await(Task.async(fn -> worker.perform(job) end), 8_000)
-    :ok = Oban.cancel_job(job.id)
+    Repo.get!(Oban.Job, job_id)
   end
 
   defp post_webhook(raw, signature) do

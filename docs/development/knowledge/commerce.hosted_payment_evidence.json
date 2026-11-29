@@ -534,7 +534,8 @@
         "Exhausted reference remains discoverable across approved attempt/source change; queued Verify succeeds without browser or webhook, then a persisted receipt replays after the scope change",
         "Claims are scheduled while reconciliation is disabled. The data migration schedules an older unscheduled claim, excludes a paid zero-round claim, and lets the generated scheduler discover the restored work.",
         "A scoped receipt insert failure at DEV ingress returns 503 with no durable effects, then a signed retry and replay converge to one receipt and Plan right.",
-        "Normal Oban cron rediscovers a due Verify after interruption of the application PostgreSQL pool, completes the Plan delivery, and remains idempotent at a later tick."
+        "Normal Oban cron rediscovers a due Verify after interruption of the application PostgreSQL pool, completes the Plan delivery, and remains idempotent at a later tick.",
+        "DEV webhook-first and Verify-first confirmations converge. When both overlap, PostgreSQL shows independent workers waiting for the same purchase, followed by one applied receipt and one replayed receipt."
       ],
       "proves": "The DEV fixture program asserts one payment, one consequence, one held Plan right and zero Assessment credits.",
       "limits": "Uses local provider doubles in the CI network namespace. Actual hosted card payment and signature mode require separate evidence.",
@@ -813,7 +814,7 @@
       "id": "actual_dev_proof",
       "path": "test/proof/well190_dev_checkout.exs",
       "symbol": "defp prove_payment",
-      "sha256": "a530a9d6a8ae3cb9dc54970c85d49f2216b2197d7fcf9c17c5e853343bc50e52"
+      "sha256": "578ed2a5723b4895a10a88f9a4240390bb7cb1f16a2cff4e67c4e9bd35cf4795"
     },
     {
       "id": "actual_signature_test",
