@@ -107,6 +107,7 @@ defmodule NewYou.Proof.DevelopmentCheckout do
     prove_checkout(:concurrent_confirmation, approved_plan)
     prove_checkout(:restart_recovery, approved_plan)
     prove_checkout(:temporary_verify_failures, approved_plan)
+    prove_checkout(:verify_worker_exit, approved_plan)
     prove_checkout(:unattended_recovery, approved_plan)
   end
 
@@ -275,34 +276,44 @@ defmodule NewYou.Proof.DevelopmentCheckout do
       end
 
       ^oban = Oban.whereis(Oban)
-
-      receive do
-        {:verify, ^reference} -> :ok
-      after
-        90_000 -> raise "unattended Oban Verify did not reach the TLS receiver"
-      end
-
-      wait_for!(
-        fn ->
-          webhook_counts(accepted, reference) == [1, 1, 1, 1, 0] and
-            completed_verify_jobs(accepted.attempt_id) == 1 and
-            fulfilled_plan_right?(accepted.purchase_id)
-        end,
-        90_000
-      )
-
-      %{verify_after: nil} = Ash.get!(HostedDispatch, attempt.attempt_id, authorize?: false)
-      ticks = completed_scheduler_jobs()
-      wait_for!(fn -> completed_scheduler_jobs() > ticks end, 90_000)
-
-      [1, 1, 1, 1, 0] = webhook_counts(accepted, reference)
-      1 = completed_verify_jobs(accepted.attempt_id)
-      assert_quiet()
+      await_unattended_payment(accepted, reference)
     end)
 
     IO.puts(
       "DEV Oban cron recovered after PostgreSQL pool interruption without a webhook or manual enqueue"
     )
+  end
+
+  defp prove_payment(accepted, reference, :verify_worker_exit) do
+    id = accepted.attempt_id
+    %{claim_id: claim, reference: ^reference} = Ash.get!(HostedDispatch, id, authorize?: false)
+    [0, 0, 0, 0, 0] = webhook_counts(accepted, reference)
+
+    with_normal_oban(fn ->
+      {job_id, job_pid} = interrupt_verify_worker(id, reference)
+
+      wait_for!(
+        fn -> match?(%Oban.Job{state: "discarded"}, Repo.get(Oban.Job, job_id)) end,
+        5_000
+      )
+
+      %{claim_id: ^claim, reference: ^reference, verify_round: 1, verify_after: due} =
+        Ash.get!(HostedDispatch, id, authorize?: false)
+
+      true = DateTime.after?(due, DateTime.utc_now())
+      false = Process.alive?(job_pid)
+      [0, 0, 0, 0, 0] = webhook_counts(accepted, reference)
+      assert_quiet()
+
+      await_unattended_payment(accepted, reference)
+
+      %{claim_id: ^claim, reference: ^reference, verify_round: 2, verify_after: nil} =
+        Ash.get!(HostedDispatch, id, authorize?: false)
+
+      "verify" = applied_source(accepted.purchase_id)
+    end)
+
+    IO.puts("DEV Oban cron recovered from a discarded Verify worker after its in-flight TLS GET")
   end
 
   defp prove_payment(accepted, reference, :restart_recovery) do
@@ -788,22 +799,104 @@ defmodule NewYou.Proof.DevelopmentCheckout do
   end
 
   defp with_normal_oban(proof) do
-    :ok = Supervisor.terminate_child(NewYou.Supervisor, Oban)
-    :ok = Supervisor.delete_child(NewYou.Supervisor, Oban)
-
-    settings =
-      AshOban.config(
-        Application.fetch_env!(:new_you, :ash_domains),
-        Application.fetch_env!(:new_you, Oban) |> Keyword.delete(:testing)
-      )
-
-    {:ok, _} = Supervisor.start_child(NewYou.Supervisor, {Oban, settings})
+    manual = Application.fetch_env!(:new_you, Oban)
+    replace_oban(Keyword.delete(manual, :testing))
 
     try do
       proof.()
     after
-      :ok = Supervisor.terminate_child(NewYou.Supervisor, Oban)
+      replace_oban(manual)
     end
+  end
+
+  defp replace_oban(options) do
+    :ok = Supervisor.terminate_child(NewYou.Supervisor, Oban)
+    :ok = Supervisor.delete_child(NewYou.Supervisor, Oban)
+    settings = AshOban.config(Application.fetch_env!(:new_you, :ash_domains), options)
+    {:ok, _} = Supervisor.start_child(NewYou.Supervisor, {Oban, settings})
+  end
+
+  defp interrupt_verify_worker(attempt_id, reference) do
+    handler = {__MODULE__, make_ref()}
+    worker = inspect(@verify_worker)
+
+    :ok =
+      :telemetry.attach(
+        handler,
+        [:oban, :job, :start],
+        &observe_verify_worker/4,
+        {self(), worker, attempt_id}
+      )
+
+    System.put_env("NEWYOU_DEV_PROOF_HELD_VERIFY", reference)
+
+    try do
+      make_verify_due(attempt_id)
+
+      receive do
+        {:verify_worker_started, job_id, worker_pid} ->
+          receive do
+            {:held_verify, ^reference, receiver} ->
+              stop_held_verify(worker_pid, receiver, reference)
+              {job_id, worker_pid}
+          after
+            5_000 -> raise "Verify worker did not reach the held TLS response"
+          end
+      after
+        90_000 -> raise "Oban did not start the initially due Verify worker"
+      end
+    after
+      System.delete_env("NEWYOU_DEV_PROOF_HELD_VERIFY")
+      :ok = :telemetry.detach(handler)
+    end
+  end
+
+  defp stop_held_verify(worker, receiver, reference) do
+    monitor = Process.monitor(worker)
+    Process.exit(worker, :kill)
+
+    try do
+      receive do
+        {:DOWN, ^monitor, :process, ^worker, :killed} -> :ok
+      after
+        2_000 -> raise "Verify worker did not exit while the TLS response was held"
+      end
+    after
+      send(receiver, {:release_verify, reference})
+    end
+  end
+
+  def observe_verify_worker(_, _, %{job: job}, {owner, worker, attempt_id}) do
+    if job.worker == worker and job.args["primary_key"]["attempt_id"] == attempt_id do
+      send(owner, {:verify_worker_started, job.id, self()})
+    end
+  end
+
+  defp await_unattended_payment(accepted, reference) do
+    id = accepted.attempt_id
+
+    receive do
+      {:verify, ^reference} -> :ok
+    after
+      90_000 -> raise "unattended Oban Verify did not reach the TLS receiver"
+    end
+
+    wait_for!(
+      fn ->
+        webhook_counts(accepted, reference) == [1, 1, 1, 1, 0] and
+          completed_verify_jobs(id) == 1 and
+          fulfilled_plan_right?(accepted.purchase_id)
+      end,
+      90_000
+    )
+
+    %{verify_after: nil} = Ash.get!(HostedDispatch, id, authorize?: false)
+    ticks = completed_scheduler_jobs()
+    wait_for!(fn -> completed_scheduler_jobs() > ticks end, 90_000)
+
+    [1, 1, 1, 1, 0] = webhook_counts(accepted, reference)
+    1 = completed_verify_jobs(id)
+    assert_quiet()
   end
 
   defp completed_scheduler_jobs do
@@ -964,6 +1057,7 @@ defmodule NewYou.Proof.DevelopmentCheckout do
   defp transaction_id(:concurrent_confirmation), do: @transaction - 5
   defp transaction_id(:restart_recovery), do: @transaction - 6
   defp transaction_id(:temporary_verify_failures), do: @transaction - 7
+  defp transaction_id(:verify_worker_exit), do: @transaction - 8
 
   defp make_verify_due(id) do
     attempt = Ash.get!(HostedDispatch, id, authorize?: false)
@@ -1134,8 +1228,29 @@ defmodule NewYou.Proof.DevelopmentCheckout do
         owner
       ) do
     ["Bearer rk_test_dev_proof_canary"] = Plug.Conn.get_req_header(conn, "authorization")
-    send(owner, {:verify, reference})
 
+    if System.get_env("NEWYOU_DEV_PROOF_HELD_VERIFY") == reference do
+      send(owner, {:held_verify, reference, self()})
+
+      receive do
+        {:release_verify, ^reference} -> :ok
+      after
+        5_000 -> :ok
+      end
+
+      Plug.Conn.send_resp(conn, 503, "")
+    else
+      send(owner, {:verify, reference})
+      verify_response(conn, reference)
+    end
+  end
+
+  def call(conn, owner) do
+    send(owner, :unexpected_http_request)
+    Plug.Conn.send_resp(conn, 400, "")
+  end
+
+  defp verify_response(conn, reference) do
     case System.get_env("NEWYOU_DEV_PROOF_VERIFY_RESPONSE") do
       "404" ->
         Plug.Conn.send_resp(conn, 404, "")
@@ -1155,11 +1270,6 @@ defmodule NewYou.Proof.DevelopmentCheckout do
     end
   end
 
-  def call(conn, owner) do
-    send(owner, :unexpected_http_request)
-    Plug.Conn.send_resp(conn, 400, "")
-  end
-
   defp payment_data(reference) do
     %{
       id: System.fetch_env!("NEWYOU_DEV_PROOF_TRANSACTION") |> String.to_integer(),
@@ -1177,6 +1287,7 @@ defmodule NewYou.Proof.DevelopmentCheckout do
     receive do
       {:initialize, _, _, _} -> raise "unexpected Initialize"
       {:verify, _} -> raise "unexpected Verify"
+      {:held_verify, _, _} -> raise "unexpected held Verify"
       :unexpected_http_request -> raise "unexpected HTTP request"
     after
       100 -> :ok
