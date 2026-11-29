@@ -66,7 +66,32 @@ case Mix.env() do
     false = Code.ensure_loaded?(NewYouWeb.FixtureWebhook)
     false = Code.ensure_loaded?(NewYou.Commerce.Workers.VerifyFixtureReference)
     nil = Ash.Resource.Info.action(NewYou.Commerce.HostedDispatch, :verify_fixture_reference)
-    [] = AshOban.Info.oban_triggers_and_scheduled_actions(NewYou.Commerce.HostedDispatch)
+
+    [
+      %{
+        name: :verify_paystack_test_reference,
+        worker: NewYou.Commerce.Workers.VerifyPaystackTestReference
+      }
+    ] =
+      AshOban.Info.oban_triggers_and_scheduled_actions(NewYou.Commerce.HostedDispatch)
+
+    [
+      %{
+        name: :process_paystack_test_receipt,
+        worker: NewYou.Commerce.Workers.ProcessPaystackTestReceipt
+      }
+    ] =
+      AshOban.Info.oban_triggers_and_scheduled_actions(NewYou.Commerce.HostedPaymentReceipt)
+
+    true = Code.ensure_loaded?(NewYouWeb.PaystackTestWebhook)
+
+    flag = "NEW_YOU_PAYSTACK_TEST_RECONCILIATION_ENABLED"
+    System.delete_env(flag)
+    {:error, :unavailable} = NewYou.Commerce.HostedPaymentEvidence.verify_due(attempt)
+    :error = PaystackTestIntegration.webhook_settings()
+    System.put_env(flag, "true")
+    {:error, :unavailable} = NewYou.Commerce.HostedPaymentEvidence.verify_due("fixture-only")
+    System.delete_env(flag)
 
     {:ok, {HostedCheckout, [imports: imports]}} =
       :beam_lib.chunks(:code.which(HostedCheckout), [:imports])
@@ -93,10 +118,21 @@ case Mix.env() do
 
   :prod ->
     System.put_env("NEW_YOU_PAYSTACK_TEST_ENABLED", "true")
+    System.put_env("NEW_YOU_PAYSTACK_TEST_RECONCILIATION_ENABLED", "true")
     false = function_exported?(PaystackTestIntegration, :settings, 1)
     {:error, :provider_disabled} = HostedCheckout.prepare(%{}, %{}, scope)
     {:error, :provider_disabled} = HostedCheckout.initialize(%{}, %{}, scope)
     {:error, :provider_disabled} = HostedCheckout.recover(%{}, %{}, scope)
+    false = Code.ensure_loaded?(NewYouWeb.PaystackTestWebhook)
+    false = Code.ensure_loaded?(NewYou.Commerce.Workers.VerifyPaystackTestReference)
+    false = Code.ensure_loaded?(NewYou.Commerce.Workers.ProcessPaystackTestReceipt)
+    [] = AshOban.Info.oban_triggers_and_scheduled_actions(NewYou.Commerce.HostedDispatch)
+    [] = AshOban.Info.oban_triggers_and_scheduled_actions(NewYou.Commerce.HostedPaymentReceipt)
+
+    {:error, :provider_disabled} =
+      NewYou.Commerce.HostedPaymentEvidence.verify_due("fixture-only")
+
+    {:error, :unavailable} = NewYou.Commerce.apply_hosted_payment_evidence("fixture-only")
 end
 
 IO.puts("WELL-190 checkout build boundary passed for #{Mix.env()}")
@@ -107,7 +143,5 @@ false = Code.ensure_loaded?(NewYou.Identity.SyntheticPurchaseParties)
 false = Code.ensure_loaded?(NewYou.Proof.PlanPaymentObservation)
 false = Code.ensure_loaded?(NewYou.Commerce.Workers.VerifyFixtureReference)
 false = Code.ensure_loaded?(NewYou.Commerce.Workers.ProcessFixtureReceipt)
-{:error, :provider_disabled} = NewYou.Commerce.HostedPaymentEvidence.verify_due("fixture-only")
-{:error, :unavailable} = NewYou.Commerce.apply_hosted_payment_evidence("fixture-only")
 
 IO.puts("WELL-219 fixture ingress, Verify and settlement exclusion passed for #{Mix.env()}")
