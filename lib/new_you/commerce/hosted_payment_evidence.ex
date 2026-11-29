@@ -1,71 +1,133 @@
 defmodule NewYou.Commerce.HostedPaymentEvidence do
   @moduledoc false
 
-  if Mix.env() == :test do
-    alias Ecto.Adapters.SQL.Sandbox
+  if Mix.env() in [:dev, :test] do
     alias NewYou.Commerce
-    alias NewYou.Commerce.{HostedDispatch, HostedPaymentReceipt, PaystackCheckout}
+
+    alias NewYou.Commerce.{
+      HostedDispatch,
+      HostedPaymentReceipt,
+      PaystackCheckout,
+      PaystackPaymentObservation,
+      PaystackTestIntegration
+    }
+
     alias NewYou.Repo
 
     require Ash.Query
 
     @body_limit 8_192
-    @max_amount_minor 9_223_372_036_854_775_807
+    if Mix.env() == :test do
+      @max_amount_minor 9_223_372_036_854_775_807
 
-    @spec ingest(binary(), [binary()]) ::
-            :ok | {:error, :unauthenticated | :unsupported | :unavailable}
-    def ingest(raw, [signature]) when byte_size(raw) <= @body_limit do
-      key = Application.get_env(:new_you, :fixture_webhook_key)
+      @spec ingest(binary(), [binary()]) ::
+              :ok | {:error, :unauthenticated | :unsupported | :unavailable}
+      def ingest(raw, [signature]) when byte_size(raw) <= @body_limit do
+        key = Application.get_env(:new_you, :fixture_webhook_key)
 
-      with true <- is_binary(key) and byte_size(key) >= 32,
-           {:ok, decoded} when byte_size(decoded) == 64 <- Base.decode16(signature, case: :lower),
-           true <- Plug.Crypto.secure_compare(decoded, :crypto.mac(:hmac, :sha512, key, raw)) do
-        result = persist_webhook(raw)
+        with true <- is_binary(key) and byte_size(key) >= 32,
+             {:ok, decoded} when byte_size(decoded) == 64 <-
+               Base.decode16(signature, case: :lower),
+             true <- Plug.Crypto.secure_compare(decoded, :crypto.mac(:hmac, :sha512, key, raw)) do
+          result = persist_webhook(raw)
+          emit(:receipt, if(result == :ok, do: :accepted, else: elem(result, 1)))
+          result
+        else
+          _ -> rejected()
+        end
+      end
+
+      def ingest(_, _), do: rejected()
+
+      defp rejected do
+        emit(:receipt, :unauthenticated)
+        {:error, :unauthenticated}
+      end
+
+      defp persist_webhook(raw) do
+        case Jason.decode(raw) do
+          {:ok, %{"event" => event, "data" => data} = envelope}
+          when event in ["charge.success", "charge.pending", "charge.excess"] and
+                 map_size(envelope) == 2 ->
+            record_webhook(raw, data, event)
+
+          {:ok, %{"event" => "refund." <> _ = event, "data" => data} = envelope}
+          when map_size(envelope) == 2 ->
+            NewYou.Commerce.FixtureRefundEvidence.receive_webhook(raw, event, data)
+
+          {:ok, %{"event" => "fixture.dispute", "data" => data} = envelope}
+          when map_size(envelope) == 2 ->
+            NewYou.Commerce.FixtureDisputeEvidence.receive_webhook(raw, data)
+
+          _ ->
+            {:error, :unsupported}
+        end
+      end
+
+      defp record_webhook(raw, data, event) do
+        case normalize(data) do
+          %{reference: _} = observation ->
+            outcome = event_outcome(event, observation.outcome)
+
+            Repo.without_query_telemetry(fn ->
+              commit_webhook(raw, %{observation | outcome: outcome})
+            end)
+
+          _ ->
+            {:error, :unsupported}
+        end
+      end
+
+      defp event_outcome("charge.success", :pending), do: :invalid_event
+      defp event_outcome("charge.pending", :succeeded), do: :invalid_event
+      defp event_outcome("charge.excess", :succeeded), do: :excess
+      defp event_outcome("charge.excess", :pending), do: :invalid_event
+      defp event_outcome(_, outcome), do: outcome
+    end
+
+    if Mix.env() == :dev do
+      @doc """
+      Authenticate an exact raw Paystack TEST notification and acknowledge only after
+      the durable receipt is independently visible. No business outcome is accepted
+      from an unauthenticated payload.
+      """
+      @spec ingest_paystack_test(binary(), [binary()], [binary()]) ::
+              :ok | {:error, :unauthenticated | :unsupported | :unavailable}
+      def ingest_paystack_test(raw, new_headers, legacy_headers)
+          when byte_size(raw) <= @body_limit do
+        result =
+          with {:ok, settings} <- PaystackTestIntegration.webhook_settings(),
+               true <-
+                 PaystackPaymentObservation.authenticated?(
+                   raw,
+                   new_headers,
+                   legacy_headers,
+                   settings,
+                   System.system_time(:second)
+                 ) do
+            persist_paystack_webhook(raw)
+          else
+            _ -> {:error, :unauthenticated}
+          end
+
         emit(:receipt, if(result == :ok, do: :accepted, else: elem(result, 1)))
         result
-      else
-        _ -> rejected()
       end
-    end
 
-    def ingest(_, _), do: rejected()
+      def ingest_paystack_test(_, _, _), do: {:error, :unauthenticated}
 
-    defp rejected do
-      emit(:receipt, :unauthenticated)
-      {:error, :unauthenticated}
-    end
-
-    defp persist_webhook(raw) do
-      case Jason.decode(raw) do
-        {:ok, %{"event" => event, "data" => data} = envelope}
-        when event in ["charge.success", "charge.pending", "charge.excess"] and
-               map_size(envelope) == 2 ->
-          record_webhook(raw, data, event)
-
-        {:ok, %{"event" => "refund." <> _ = event, "data" => data} = envelope}
-        when map_size(envelope) == 2 ->
-          NewYou.Commerce.FixtureRefundEvidence.receive_webhook(raw, event, data)
-
-        {:ok, %{"event" => "fixture.dispute", "data" => data} = envelope}
-        when map_size(envelope) == 2 ->
-          NewYou.Commerce.FixtureDisputeEvidence.receive_webhook(raw, data)
-
-        _ ->
-          {:error, :unsupported}
-      end
-    end
-
-    defp record_webhook(raw, data, event) do
-      case normalize(data) do
-        %{reference: _} = observation ->
-          outcome = event_outcome(event, observation.outcome)
+      defp persist_paystack_webhook(raw) do
+        with {:ok, %{"event" => "charge.success", "data" => data}} <- Jason.decode(raw),
+             %{reference: _} = observation <- PaystackPaymentObservation.normalize(data) do
+          outcome =
+            if observation.outcome == :pending, do: :invalid_event, else: observation.outcome
 
           Repo.without_query_telemetry(fn ->
             commit_webhook(raw, %{observation | outcome: outcome})
           end)
-
-        _ ->
-          {:error, :unsupported}
+        else
+          _ -> {:error, :unsupported}
+        end
       end
     end
 
@@ -79,14 +141,6 @@ defmodule NewYou.Commerce.HostedPaymentEvidence do
         _ -> {:error, :unavailable}
       end
     end
-
-    defp event_outcome("charge.success", :pending), do: :invalid_event
-    defp event_outcome("charge.pending", :succeeded), do: :invalid_event
-    # A separately authenticated local fixture event for verified excess.
-    # Ordinary charge-success conflicts keep the original WELL-219 treatment.
-    defp event_outcome("charge.excess", :succeeded), do: :excess
-    defp event_outcome("charge.excess", :pending), do: :invalid_event
-    defp event_outcome(_, outcome), do: outcome
 
     # SQL Sandbox can return a row still inside its implicit outer transaction.
     # Require independent visibility before acknowledging even a duplicate.
@@ -113,9 +167,11 @@ defmodule NewYou.Commerce.HostedPaymentEvidence do
     end
 
     defp observe_commit(read) do
-      Sandbox.unboxed_run(Repo, fn ->
+      if Mix.env() == :test do
+        Ecto.Adapters.SQL.Sandbox.unboxed_run(Repo, fn -> Repo.without_query_telemetry(read) end)
+      else
         Repo.without_query_telemetry(read)
-      end)
+      end
     rescue
       _ -> false
     end
@@ -124,7 +180,8 @@ defmodule NewYou.Commerce.HostedPaymentEvidence do
     def verify_due(id), do: Repo.without_query_telemetry(fn -> run_due_verify(id) end)
 
     defp run_due_verify(id) do
-      with false <- Ash.DataLayer.in_transaction?(HostedDispatch),
+      with true <- verify_enabled?(id),
+           false <- Ash.DataLayer.in_transaction?(HostedDispatch),
            {:ok, attempt} <- Ash.transact(HostedDispatch, fn -> reserve_verify(id) end) do
         case attempt do
           %HostedDispatch{} -> verify_committed_reservation(attempt)
@@ -132,6 +189,15 @@ defmodule NewYou.Commerce.HostedPaymentEvidence do
         end
       else
         _ -> {:error, :unavailable}
+      end
+    end
+
+    defp verify_enabled?(id) do
+      if Mix.env() == :test do
+        true
+      else
+        PaystackTestIntegration.reconciliation_enabled?() and
+          match?({:ok, %{listener: :paystack}}, PaystackTestIntegration.settings(id))
       end
     end
 
@@ -156,10 +222,21 @@ defmodule NewYou.Commerce.HostedPaymentEvidence do
     defp reserve_verify(id) do
       now = DateTime.utc_now()
 
-      case HostedDispatch
-           |> Ash.Query.filter(
-             attempt_id == ^id and not is_nil(fixture_certificate) and verify_after <= ^now
-           )
+      eligible =
+        if Mix.env() == :test do
+          Ash.Query.filter(
+            HostedDispatch,
+            integration == :local_fixture and not is_nil(fixture_certificate)
+          )
+        else
+          Ash.Query.filter(
+            HostedDispatch,
+            integration == :voelgoedwinkel and not is_nil(claim_id) and verify_round < 6
+          )
+        end
+
+      case eligible
+           |> Ash.Query.filter(attempt_id == ^id and verify_after <= ^now)
            |> Ash.Query.lock(:for_update)
            |> Ash.read_one(authorize?: false) do
         {:ok, %HostedDispatch{} = attempt} -> defer_verify(attempt, DateTime.utc_now())
@@ -186,7 +263,7 @@ defmodule NewYou.Commerce.HostedPaymentEvidence do
       {raw, observation, retry_after} = observe(attempt)
 
       :telemetry.execute(
-        [:new_you, :commerce, :fixture_payment, :verify],
+        [:new_you, :commerce, evidence_event(), :verify],
         %{duration: System.monotonic_time() - started_at, retry_after: retry_after},
         %{outcome: observation.outcome}
       )
@@ -216,14 +293,7 @@ defmodule NewYou.Commerce.HostedPaymentEvidence do
     end
 
     defp observe(attempt) do
-      response =
-        attempt.reference
-        |> PaystackCheckout.build_verify(%{
-          port: attempt.fixture_port,
-          certificate: attempt.fixture_certificate
-        })
-        |> Req.Request.run_request()
-        |> elem(1)
+      response = verify_request(attempt)
 
       case response do
         %Req.Response{status: 200, body: body} when is_binary(body) ->
@@ -251,6 +321,27 @@ defmodule NewYou.Commerce.HostedPaymentEvidence do
       _ -> {"unavailable", %{outcome: :unavailable}, 0}
     end
 
+    if Mix.env() == :test do
+      defp verify_request(attempt) do
+        attempt.reference
+        |> PaystackCheckout.build_verify(%{
+          port: attempt.fixture_port,
+          certificate: attempt.fixture_certificate
+        })
+        |> Req.Request.run_request()
+        |> elem(1)
+      end
+    else
+      defp verify_request(attempt) do
+        with {:ok, %{listener: :paystack} = settings} <-
+               PaystackTestIntegration.settings(attempt.attempt_id) do
+          PaystackCheckout.verify_paystack_test(attempt.reference, settings)
+        end
+      end
+
+      defp normalize(data), do: PaystackPaymentObservation.normalize(data)
+    end
+
     defp retry_delay(response) do
       with [header] <- Req.Response.get_header(response, "retry-after"),
            true <- byte_size(header) <= 10,
@@ -261,72 +352,58 @@ defmodule NewYou.Commerce.HostedPaymentEvidence do
       end
     end
 
-    defp normalize(
-           %{
-             "reference" => reference,
-             "id" => id,
-             "amount" => amount,
-             "currency" => currency,
-             "status" => status,
-             "provider" => provider,
-             "integration" => integration,
-             "environment" => environment
-           } = data
-         )
-         when map_size(data) == 8 and is_binary(reference) and byte_size(reference) == 32 and
-                is_integer(amount) and amount in 1..@max_amount_minor and is_binary(currency) and
-                byte_size(currency) == 3 do
-      with true <- reference =~ ~r/\A[0-9a-f]{32}\z/,
-           true <- currency =~ ~r/\A[A-Z]{3}\z/,
-           {:ok, transaction_id} <- lossless_id(id) do
-        %{
-          reference: reference,
-          transaction_id: transaction_id,
-          amount_minor: amount,
-          currency: currency,
-          outcome: outcome(provider, integration, environment, status)
-        }
-      else
-        _ -> %{outcome: :unknown}
+    if Mix.env() == :test do
+      defp normalize(
+             %{
+               "reference" => reference,
+               "id" => id,
+               "amount" => amount,
+               "currency" => currency,
+               "status" => status,
+               "provider" => provider,
+               "integration" => integration,
+               "environment" => environment
+             } = data
+           )
+           when map_size(data) == 8 and is_binary(reference) and byte_size(reference) == 32 and
+                  is_integer(amount) and amount in 1..@max_amount_minor and is_binary(currency) and
+                  byte_size(currency) == 3 do
+        with true <- reference =~ ~r/\A[0-9a-f]{32}\z/,
+             true <- currency =~ ~r/\A[A-Z]{3}\z/,
+             {:ok, transaction_id} <- lossless_id(id) do
+          %{
+            reference: reference,
+            transaction_id: transaction_id,
+            amount_minor: amount,
+            currency: currency,
+            outcome: outcome(provider, integration, environment, status)
+          }
+        else
+          _ -> %{outcome: :unknown}
+        end
       end
-    end
 
-    defp normalize(_), do: %{outcome: :unknown}
+      defp normalize(_), do: %{outcome: :unknown}
+
+      defp outcome("paystack", "local_fixture", "test", status) do
+        case status do
+          "success" -> :succeeded
+          "pending" -> :pending
+          _ -> :unknown
+        end
+      end
+
+      defp outcome(_, _, _, _), do: :scope_mismatch
+    end
 
     @doc false
-    @spec lossless_id(term()) :: {:ok, String.t()} | :error
-    def lossless_id(id) when is_integer(id) and id in 1..18_446_744_073_709_551_615,
-      do: {:ok, Integer.to_string(id)}
-
-    def lossless_id(id) when is_binary(id) and byte_size(id) in 1..20 do
-      case Integer.parse(id) do
-        {value, ""} ->
-          case lossless_id(value) do
-            {:ok, ^id} -> {:ok, id}
-            _ -> :error
-          end
-
-        _ ->
-          :error
-      end
-    end
-
-    def lossless_id(_), do: :error
-
-    defp outcome("paystack", "local_fixture", "test", status) do
-      case status do
-        "success" -> :succeeded
-        "pending" -> :pending
-        _ -> :unknown
-      end
-    end
-
-    defp outcome(_, _, _, _), do: :scope_mismatch
+    defdelegate lossless_id(id), to: PaystackPaymentObservation
 
     defp record(source, raw, requested_reference, observation) do
       attrs =
         Map.merge(observation, %{
           source: source,
+          integration: if(Mix.env() == :dev, do: :voelgoedwinkel, else: :local_fixture),
           digest: :crypto.hash(:sha256, raw),
           requested_reference: requested_reference
         })
@@ -334,8 +411,11 @@ defmodule NewYou.Commerce.HostedPaymentEvidence do
       Ash.create(HostedPaymentReceipt, attrs, action: :receive_evidence, authorize?: false)
     end
 
+    defp evidence_event,
+      do: if(Mix.env() == :dev, do: :paystack_test_payment, else: :fixture_payment)
+
     defp emit(event, outcome) do
-      :telemetry.execute([:new_you, :commerce, :fixture_payment, event], %{count: 1}, %{
+      :telemetry.execute([:new_you, :commerce, evidence_event(), event], %{count: 1}, %{
         outcome: outcome
       })
     end

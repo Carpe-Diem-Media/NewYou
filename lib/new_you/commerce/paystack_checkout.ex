@@ -1,11 +1,35 @@
 defmodule NewYou.Commerce.PaystackCheckout do
   @moduledoc false
 
-  # Initialize is private to HostedCheckout. The remaining request builders
-  # are TEST-only and connect to a separately pinned loopback listener.
+  # Initialize remains private to HostedCheckout. Fixture builders are TEST-only.
   if Mix.env() in [:dev, :test] do
     @response_limit 16_384
     @known_codes ~w(duplicate_reference transaction_not_found invalid_params)
+
+    if Mix.env() == :dev do
+      @doc false
+      def verify_paystack_test(reference, settings) do
+        with %NewYou.Commerce.PaystackTestIntegration{listener: :paystack} <- settings,
+             {:ok, ^settings} <-
+               NewYou.Commerce.PaystackTestIntegration.settings(settings.attempt_id),
+             true <- NewYou.Commerce.PaystackTestIntegration.transport_observers_safe?(),
+             true <- reference =~ ~r/\A[0-9a-f]{32}\z/ do
+          {transport, collect} =
+            transport_options([transport_opts: [verify: :verify_peer]], 3_000)
+
+          Req.Request.new(
+            method: :get,
+            url: "https://api.paystack.co/transaction/verify/" <> reference,
+            headers: [{"authorization", "Bearer " <> settings.restricted_key}],
+            options: transport
+          )
+          |> Req.Steps.attach()
+          |> Map.replace!(:into, collect)
+          |> Req.Request.run_request()
+          |> elem(1)
+        end
+      end
+    end
 
     if Mix.env() == :test do
       @fixture_origin "https://checkout.paystack.invalid/"

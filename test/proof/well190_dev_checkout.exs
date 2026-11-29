@@ -1,12 +1,21 @@
 defmodule NewYou.Proof.DevelopmentCheckout do
   @moduledoc false
 
-  alias NewYou.Commerce.{HostedCheckout, HostedDispatch, OfferAdmission, OfferCatalogue}
-  alias NewYou.{Identity, Privacy, Repo}
+  alias NewYou.Commerce.{
+    HostedCheckout,
+    HostedDispatch,
+    HostedPaymentEvidence,
+    OfferAdmission,
+    OfferCatalogue
+  }
+
+  alias NewYou.{Commerce, Identity, Privacy, Repo}
 
   @host ~c"api.paystack.co"
   @scope %{provider: :paystack, integration: :voelgoedwinkel, environment: :test, channel: :card}
   @checkout_url "https://checkout.paystack.com/dev-proof-canary"
+  @signing_key "whsec_offline_dev_proof_canary"
+  @transaction 18_446_744_073_709_551_615
 
   def run(directory) do
     :dev = Mix.env()
@@ -138,8 +147,85 @@ defmodule NewYou.Proof.DevelopmentCheckout do
     {:ok, ^retained} = HostedCheckout.recover(credentials, accepted, @scope)
     {:ok, ^retained} = HostedCheckout.initialize(credentials, accepted, @scope)
     assert_quiet()
+    prove_payment(accepted, reference)
     :ok = Identity.revoke_session(credentials)
     {:error, :checkout_unavailable} = HostedCheckout.recover(credentials, accepted, @scope)
+  end
+
+  defp prove_payment(accepted, reference) do
+    id = accepted.attempt_id
+    purchase_id = accepted.purchase_id
+
+    %{verify_after: %DateTime{} = scheduled} =
+      attempt =
+      Ash.get!(HostedDispatch, id, authorize?: false)
+
+    true = DateTime.after?(scheduled, DateTime.utc_now())
+
+    Ash.update!(attempt, %{verify_after: DateTime.add(DateTime.utc_now(), -1)},
+      action: :defer_verify,
+      authorize?: false
+    )
+
+    :ok = HostedPaymentEvidence.verify_due(id)
+
+    receive do
+      {:verify, ^reference} -> :ok
+    after
+      1_000 -> raise "DEV reconciliation did not reach the TLS receiver"
+    end
+
+    :ok = HostedPaymentEvidence.verify_due(id)
+    assert_quiet()
+
+    raw = Jason.encode!(%{event: "charge.success", data: payment_data(reference)})
+    timestamp = Integer.to_string(System.system_time(:second))
+    digest = :crypto.mac(:hmac, :sha512, @signing_key, [timestamp, ".", raw])
+    signature = "t=" <> timestamp <> ",v1=key:" <> Base.encode16(digest, case: :lower)
+
+    401 = post_webhook(raw <> " ", signature)
+    200 = post_webhook(raw, signature)
+    200 = post_webhook(raw, signature)
+
+    %{rows: [[receipt_id]]} =
+      Repo.query!(
+        "SELECT id::text FROM commerce_hosted_payment_receipts WHERE source = 'webhook' AND reference = $1",
+        [reference],
+        log: false
+      )
+
+    :ok = Commerce.apply_hosted_payment_evidence(receipt_id)
+    :ok = Commerce.apply_hosted_payment_evidence(receipt_id)
+    {:ok, [consequence]} = Commerce.open_plan_payment_consequences(purchase_id)
+
+    {:ok, %{state: :held_unconsumed} = right} =
+      Commerce.deliver_plan_payment_consequence(consequence)
+
+    {:ok, ^right} = Commerce.deliver_plan_payment_consequence(consequence)
+
+    %{rows: [[1, 1, 1, 0]]} =
+      Repo.query!(
+        """
+        SELECT (SELECT count(*) FROM commerce_verified_payments WHERE purchase_id = $1 AND provider_receipt_id IS NOT NULL),
+               (SELECT count(*) FROM commerce_payment_consequences WHERE purchase_id = $1),
+               (SELECT count(*) FROM entitlements_plan_rights WHERE purchase_id = $1 AND state = 'held_unconsumed'),
+               (SELECT count(*) FROM entitlements_assessment_credit_evidence WHERE recipient_id = $2)
+        """,
+        [Ecto.UUID.dump!(purchase_id), Ecto.UUID.dump!(accepted.recipient_id)],
+        log: false
+      )
+
+    IO.puts(
+      "DEV scheduled Verify and signed replay yielded one payment, consequence and Plan right"
+    )
+  end
+
+  defp post_webhook(raw, signature) do
+    Plug.Test.conn("POST", "/api/webhooks/paystack", raw)
+    |> Plug.Conn.put_req_header("content-type", "application/json")
+    |> Plug.Conn.put_req_header("paystack-signature", signature)
+    |> NewYouWeb.Endpoint.call([])
+    |> Map.fetch!(:status)
   end
 
   defp register_payer do
@@ -171,6 +257,9 @@ defmodule NewYou.Proof.DevelopmentCheckout do
       "NEW_YOU_PAYSTACK_TEST_APPROVED_ATTEMPT_ID" => attempt_id,
       "NEW_YOU_PAYSTACK_TEST_RESTRICTED_KEY" => "rk_test_dev_proof_canary",
       "NEW_YOU_PAYSTACK_TEST_EMAIL" => "checkout-dev-proof@example.test",
+      "NEW_YOU_PAYSTACK_TEST_RECONCILIATION_ENABLED" => "true",
+      "NEW_YOU_PAYSTACK_TEST_WEBHOOK_MODE" => "v1",
+      "NEW_YOU_PAYSTACK_TEST_WEBHOOK_SIGNING_SECRET" => @signing_key,
       "NEW_YOU_PAYSTACK_TEST_CAPABILITY_KEY" => Base.encode64(:crypto.strong_rand_bytes(32))
     })
   end
@@ -251,14 +340,37 @@ defmodule NewYou.Proof.DevelopmentCheckout do
     )
   end
 
+  def call(
+        %Plug.Conn{method: "GET", path_info: ["transaction", "verify", reference]} = conn,
+        owner
+      ) do
+    ["Bearer rk_test_dev_proof_canary"] = Plug.Conn.get_req_header(conn, "authorization")
+    send(owner, {:verify, reference})
+    Plug.Conn.send_resp(conn, 200, Jason.encode!(%{status: true, data: payment_data(reference)}))
+  end
+
   def call(conn, owner) do
     send(owner, :unexpected_http_request)
     Plug.Conn.send_resp(conn, 400, "")
   end
 
+  defp payment_data(reference) do
+    %{
+      id: @transaction,
+      domain: "test",
+      status: "success",
+      reference: reference,
+      amount: 39_900,
+      requested_amount: 39_900,
+      currency: "ZAR",
+      channel: "card"
+    }
+  end
+
   defp assert_quiet do
     receive do
       {:initialize, _, _, _} -> raise "unexpected Initialize"
+      {:verify, _} -> raise "unexpected Verify"
       :unexpected_http_request -> raise "unexpected HTTP request"
     after
       100 -> :ok

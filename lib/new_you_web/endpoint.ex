@@ -24,6 +24,11 @@ defmodule NewYouWeb.Endpoint do
       longpoll: [connect_info: [], check_origin: :conn]
   end
 
+  # Authenticate the raw TEST webhook before development plugs or telemetry.
+  if Mix.env() == :dev do
+    plug NewYouWeb.PaystackTestWebhook
+  end
+
   # Serve at "/" the static files from "priv/static" directory.
   #
   # When code reloading is disabled (e.g., in production),

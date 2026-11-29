@@ -26,6 +26,42 @@ defmodule NewYou.Commerce.PaystackTestIntegration do
 
     def settings(_), do: {:error, :checkout_unavailable}
 
+    def reconciliation_enabled?,
+      do:
+        Mix.env() == :dev and
+          System.get_env("NEW_YOU_PAYSTACK_TEST_RECONCILIATION_ENABLED") == "true"
+
+    if Mix.env() == :dev do
+      def webhook_settings do
+        with true <- reconciliation_enabled?(),
+             {:ok, %{listener: :paystack}} <-
+               settings(System.get_env("NEW_YOU_PAYSTACK_TEST_APPROVED_ATTEMPT_ID")) do
+          case System.get_env("NEW_YOU_PAYSTACK_TEST_WEBHOOK_MODE") do
+            "v1" ->
+              current = System.get_env("NEW_YOU_PAYSTACK_TEST_WEBHOOK_SIGNING_SECRET", "")
+              previous = System.get_env("NEW_YOU_PAYSTACK_TEST_WEBHOOK_PREVIOUS_SECRET")
+              keys = if is_nil(previous), do: [current], else: [current, previous]
+
+              if Enum.all?(keys, &Regex.match?(~r/\Awhsec_[A-Za-z0-9_-]{16,128}\z/, &1)),
+                do: {:ok, {:v1, keys}},
+                else: :error
+
+            "legacy" ->
+              key = System.get_env("NEW_YOU_PAYSTACK_TEST_WEBHOOK_LEGACY_KEY", "")
+
+              if key =~ ~r/\Ask_test_[A-Za-z0-9_-]{16,128}\z/,
+                do: {:ok, {:legacy, key}},
+                else: :error
+
+            _ ->
+              :error
+          end
+        else
+          _ -> :error
+        end
+      end
+    end
+
     # Finch can expose raw requests through telemetry and eagerly open the
     # ambient TLS key-log path when it initializes its default pool settings.
     def transport_observers_safe? do

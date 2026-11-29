@@ -94,7 +94,12 @@ defmodule NewYou.Commerce.HostedCheckout do
     def initialize(credentials, snapshot, scope) when scope == @provider_scope do
       with {:ok, settings} <- checkout_settings(scope, snapshot),
            true <- PaystackTestIntegration.transport_observers_safe?() do
-        dispatch(credentials, snapshot, scope, %{}, settings, fn attempt ->
+        schedule =
+          if settings.listener == :paystack and PaystackTestIntegration.reconciliation_enabled?(),
+            do: %{verify_after: DateTime.add(DateTime.utc_now(), 30)},
+            else: %{}
+
+        dispatch(credentials, snapshot, scope, schedule, settings, fn attempt ->
           send_to_provider(attempt, snapshot.terms, settings)
         end)
       else

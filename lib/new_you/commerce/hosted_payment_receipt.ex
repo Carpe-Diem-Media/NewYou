@@ -14,7 +14,8 @@ defmodule NewYou.Commerce.HostedPaymentReceipt do
 
     check_constraints do
       check_constraint [:provider, :integration, :environment], "hosted_payment_receipt_scope",
-        check: "provider = 'paystack' AND integration = 'local_fixture' AND environment = 'test'"
+        check:
+          "provider = 'paystack' AND integration IN ('local_fixture', 'voelgoedwinkel') AND environment = 'test'"
 
       check_constraint [:digest, :source, :state, :requested_reference],
                        "hosted_payment_receipt_shape",
@@ -35,13 +36,30 @@ defmodule NewYou.Commerce.HostedPaymentReceipt do
       triggers do
         trigger :process_fixture_receipt do
           action :process_fixture_receipt
-          where expr(state == :pending)
+          where expr(state == :pending and integration == :local_fixture)
           scheduler_cron "* * * * *"
           queue :commerce_fixture
           log_errors? false
           log_final_error? false
           worker_module_name NewYou.Commerce.Workers.ProcessFixtureReceipt
           scheduler_module_name NewYou.Commerce.Schedulers.ProcessFixtureReceipt
+        end
+      end
+    end
+  end
+
+  if Mix.env() == :dev do
+    oban do
+      triggers do
+        trigger :process_paystack_test_receipt do
+          action :process_paystack_test_receipt
+          where expr(state == :pending and integration == :voelgoedwinkel)
+          scheduler_cron "* * * * *"
+          queue :commerce
+          log_errors? false
+          log_final_error? false
+          worker_module_name NewYou.Commerce.Workers.ProcessPaystackTestReceipt
+          scheduler_module_name NewYou.Commerce.Schedulers.ProcessPaystackTestReceipt
         end
       end
     end
@@ -63,6 +81,7 @@ defmodule NewYou.Commerce.HostedPaymentReceipt do
 
       accept [
         :source,
+        :integration,
         :digest,
         :requested_reference,
         :reference,
@@ -90,10 +109,16 @@ defmodule NewYou.Commerce.HostedPaymentReceipt do
       argument :primary_key, :map, allow_nil?: false
       run NewYou.Commerce.ProcessFixtureReceipt
     end
+
+    action :process_paystack_test_receipt do
+      public? false
+      argument :primary_key, :map, allow_nil?: false, sensitive?: true
+      run NewYou.Commerce.ProcessPaystackTestReceipt
+    end
   end
 
   policies do
-    policy action([:read, :process_fixture_receipt]) do
+    policy action([:read, :process_fixture_receipt, :process_paystack_test_receipt]) do
       authorize_if AshOban.Checks.AshObanInteraction
     end
   end

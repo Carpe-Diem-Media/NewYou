@@ -37,7 +37,8 @@ defmodule NewYou.Commerce.HostedDispatch do
                        (fixture_port IS NULL OR (fixture_port BETWEEN 1 AND 65535 AND claim_id IS NOT NULL)) AND
                        (fixture_certificate IS NULL OR
                          (fixture_port IS NOT NULL AND octet_length(fixture_certificate) BETWEEN 1 AND 8192)) AND
-                       (verify_after IS NULL OR fixture_port IS NOT NULL)
+                       (verify_after IS NULL OR fixture_port IS NOT NULL OR
+                         (integration = 'voelgoedwinkel' AND claim_id IS NOT NULL))
                        """
 
       check_constraint [:provider, :integration, :environment, :channel],
@@ -52,7 +53,7 @@ defmodule NewYou.Commerce.HostedDispatch do
                        check: """
                        (integration = 'local_fixture' AND provider_capability IS NULL) OR
                        (integration = 'voelgoedwinkel' AND fixture_code IS NULL AND fixture_port IS NULL AND
-                         fixture_certificate IS NULL AND verify_after IS NULL AND verify_round = 0 AND
+                         fixture_certificate IS NULL AND
                          (provider_capability IS NULL OR
                            (claim_id IS NOT NULL AND length(provider_capability) <= 504 AND provider_capability ~ '^XCP[.][A-Za-z0-9_-]+$')))
                        """
@@ -81,6 +82,27 @@ defmodule NewYou.Commerce.HostedDispatch do
           log_final_error? false
           worker_module_name NewYou.Commerce.Workers.VerifyFixtureReference
           scheduler_module_name NewYou.Commerce.Schedulers.VerifyFixtureReference
+        end
+      end
+    end
+  end
+
+  if Mix.env() == :dev do
+    oban do
+      triggers do
+        trigger :verify_paystack_test_reference do
+          action :verify_paystack_test_reference
+
+          where expr(
+                  integration == :voelgoedwinkel and verify_after <= now() and verify_round < 6
+                )
+
+          scheduler_cron "* * * * *"
+          queue :commerce
+          log_errors? false
+          log_final_error? false
+          worker_module_name NewYou.Commerce.Workers.VerifyPaystackTestReference
+          scheduler_module_name NewYou.Commerce.Schedulers.VerifyPaystackTestReference
         end
       end
     end
@@ -116,7 +138,7 @@ defmodule NewYou.Commerce.HostedDispatch do
 
       accept if(Mix.env() == :test,
                do: [:fixture_port, :fixture_certificate, :verify_after],
-               else: []
+               else: [:verify_after]
              )
 
       argument :claim_id, :uuid, allow_nil?: false
@@ -124,7 +146,7 @@ defmodule NewYou.Commerce.HostedDispatch do
       change set_attribute(:claim_id, arg(:claim_id))
     end
 
-    if Mix.env() == :test do
+    if Mix.env() in [:dev, :test] do
       update :defer_verify do
         public? false
         accept [:verify_after, :verify_round]
@@ -144,7 +166,17 @@ defmodule NewYou.Commerce.HostedDispatch do
         accept []
         change set_attribute(:verify_after, nil)
       end
+    end
 
+    if Mix.env() == :dev do
+      action :verify_paystack_test_reference do
+        public? false
+        argument :primary_key, :map, allow_nil?: false, sensitive?: true
+        run NewYou.Commerce.VerifyPaystackTestReference
+      end
+    end
+
+    if Mix.env() == :test do
       action :verify_fixture_reference do
         public? false
         argument :primary_key, :map, allow_nil?: false
@@ -184,8 +216,14 @@ defmodule NewYou.Commerce.HostedDispatch do
         authorize_if AshOban.Checks.AshObanInteraction
       end
     else
-      policy always() do
-        forbid_if always()
+      if Mix.env() == :dev do
+        policy action([:read, :verify_paystack_test_reference]) do
+          authorize_if AshOban.Checks.AshObanInteraction
+        end
+      else
+        policy always() do
+          forbid_if always()
+        end
       end
     end
   end
