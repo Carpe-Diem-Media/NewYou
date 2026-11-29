@@ -250,11 +250,20 @@ defmodule NewYou.Proof.DevelopmentCheckout do
     attempt = Ash.get!(HostedDispatch, accepted.attempt_id, authorize?: false)
     [0, 0, 0, 0, 0] = webhook_counts(accepted, reference)
 
+    # Keep this fixture out of the scheduler's 90-second warm-up window.
+    attempt =
+      Ash.update!(attempt, %{verify_after: DateTime.add(DateTime.utc_now(), 120)},
+        action: :defer_verify,
+        authorize?: false
+      )
+
     with_normal_oban(fn ->
       # Dynamic supervision returns before Oban's database-backed startup callbacks finish.
       # Observe a real cron job before taking the pool offline.
       ticks = completed_scheduler_jobs()
       wait_for!(fn -> completed_scheduler_jobs() > ticks end, 90_000)
+      [0, 0, 0, 0, 0] = webhook_counts(accepted, reference)
+      assert_quiet()
 
       # Put the due time in PostgreSQL while NewYou can still reach it. Keep
       # Oban up while stopping and restarting only the application's pool.
