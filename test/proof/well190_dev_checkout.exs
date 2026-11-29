@@ -63,8 +63,15 @@ defmodule NewYou.Proof.DevelopmentCheckout do
     server = start_receiver(directory)
 
     try do
-      prove_checkout(:exhausted)
-      prove_checkout(:legacy)
+      approved_plan = %{
+        offer_id: Ecto.UUID.generate(),
+        approval_id: Ecto.UUID.generate(),
+        disclosure_en_id: Ecto.UUID.generate(),
+        disclosure_af_id: Ecto.UUID.generate()
+      }
+
+      prove_checkout(:exhausted, approved_plan)
+      prove_checkout(:legacy, approved_plan)
     after
       Supervisor.stop(server)
     end
@@ -72,23 +79,15 @@ defmodule NewYou.Proof.DevelopmentCheckout do
     IO.puts("WELL-190 DEV purchase, committed dispatch and encrypted recovery passed")
   end
 
-  defp prove_checkout(recovery) do
+  defp prove_checkout(recovery, approved_plan) do
     System.put_env("NEWYOU_DEV_PROOF_TRANSACTION", Integer.to_string(transaction_id(recovery)))
     %{account_id: payer, credentials: credentials} = register_payer()
     operation = Ecto.UUID.generate()
-    offer = Ecto.UUID.generate()
-    disclosure = Ecto.UUID.generate()
+    %{offer_id: offer, disclosure_en_id: disclosure} = approved_plan
 
     System.put_env(
       "NEW_YOU_PAYSTACK_DEV_PLAN_APPROVAL",
-      Jason.encode!(%{
-        payer_id: payer,
-        operation_id: operation,
-        offer_id: offer,
-        approval_id: Ecto.UUID.generate(),
-        disclosure_en_id: disclosure,
-        disclosure_af_id: Ecto.UUID.generate()
-      })
+      Jason.encode!(Map.merge(approved_plan, %{payer_id: payer, operation_id: operation}))
     )
 
     authority = %{credentials: credentials}
