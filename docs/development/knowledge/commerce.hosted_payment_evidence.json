@@ -456,8 +456,9 @@
       ]
     },
     {
-      "summary": "The sixth Verify reservation commits a 900-second cooldown on the existing known reference. It remains discoverable after cooldown, and the next reservation starts a new bounded burst. Closing the schedule requires qualified payment. Disabling the integration pauses provider reads without discarding durable work. Changing the approved Initialize attempt leaves earlier due references and receipts eligible. A claimed Paystack dispatch records its first due time even when reconciliation is disabled. A targeted Verify can recover an older zero-round claim without a due time after checking that a primary payment does not already exist.",
+      "summary": "The sixth Verify reservation commits a 900-second cooldown on the existing known reference. It remains discoverable after cooldown, and the next reservation starts a new bounded burst. Closing the schedule requires qualified payment. Disabling the integration pauses provider reads without discarding durable work. Changing the approved Initialize attempt leaves earlier due references and receipts eligible. A claimed Paystack dispatch records its first due time even when reconciliation is disabled. A one-time migration assigns a due time to older unscheduled, claimed, zero-round Paystack TEST dispatches with no primary payment. The existing scheduler picks them up normally. The rollback preserves the restored work.",
       "source_ids": [
+        "legacy_verify_backfill",
         "dispatch",
         "evidence",
         "transport",
@@ -531,7 +532,7 @@
       "cases": [
         "DEV hostname-verified local TLS Verify, signed raw ingress replay and durable Commerce and Entitlements result",
         "Exhausted reference remains discoverable across approved attempt/source change; queued Verify succeeds without browser or webhook, then a persisted receipt replays after the scope change",
-        "Claims are scheduled while reconciliation is disabled and a targeted Verify recovers an older unscheduled claim"
+        "Claims are scheduled while reconciliation is disabled. The data migration schedules an older unscheduled claim, excludes a paid zero-round claim, and lets the generated scheduler discover the restored work."
       ],
       "proves": "The DEV fixture program asserts one payment, one consequence, one held Plan right and zero Assessment credits.",
       "limits": "Uses local provider doubles in the CI network namespace. Actual hosted card payment and signature mode require separate evidence.",
@@ -632,6 +633,12 @@
     "WELL-176"
   ],
   "sources": [
+    {
+      "id": "legacy_verify_backfill",
+      "path": "priv/repo/migrations/20261129140000_schedule_legacy_paystack_test_claims.exs",
+      "symbol": "def up",
+      "sha256": "a3295a01177d8d14637f9e49ccc2ce51284146c47e6acc5893dba37a808307c1"
+    },
     {
       "id": "commerce",
       "path": "lib/new_you/commerce.ex",
@@ -804,7 +811,7 @@
       "id": "actual_dev_proof",
       "path": "test/proof/well190_dev_checkout.exs",
       "symbol": "defp prove_payment",
-      "sha256": "cfee5facc75d1200196f88f7dd8f4529fecb3c52b23ed93ca602b3bd5680c369"
+      "sha256": "cddea6fff19c5ce1184aa62e094ec05226cf6c480c0ac9adc87bcdc4adc40303"
     },
     {
       "id": "actual_signature_test",

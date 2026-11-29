@@ -16,6 +16,8 @@ defmodule NewYou.Proof.DevelopmentCheckout do
   @checkout_url "https://checkout.paystack.com/dev-proof-canary"
   @signing_key "whsec_offline_dev_proof_canary"
   @transaction 18_446_744_073_709_551_615
+  @backfill_version 20_261_129_140_000
+  @backfill NewYou.Repo.Migrations.ScheduleLegacyPaystackTestClaims
 
   def run(directory) do
     :dev = Mix.env()
@@ -70,8 +72,20 @@ defmodule NewYou.Proof.DevelopmentCheckout do
         disclosure_af_id: Ecto.UUID.generate()
       }
 
-      prove_checkout(:exhausted, approved_plan)
+      paid_attempt = prove_checkout(:exhausted, approved_plan)
+
+      # Exercise the stored layout of a payment qualified before its first Verify.
+      %{num_rows: 1} =
+        Repo.query!(
+          "UPDATE commerce_hosted_dispatches SET verify_round = 0 WHERE attempt_id = $1 AND verify_after IS NULL",
+          [Ecto.UUID.dump!(paid_attempt)],
+          log: false
+        )
+
       prove_checkout(:legacy, approved_plan)
+
+      %{verify_round: 0, verify_after: nil} =
+        Ash.get!(HostedDispatch, paid_attempt, authorize?: false)
     after
       Supervisor.stop(server)
     end
@@ -152,6 +166,7 @@ defmodule NewYou.Proof.DevelopmentCheckout do
     prove_payment(accepted, reference, recovery)
     :ok = Identity.revoke_session(credentials)
     {:error, :checkout_unavailable} = HostedCheckout.recover(credentials, accepted, @scope)
+    attempt_id
   end
 
   defp prove_payment(accepted, reference, recovery) do
@@ -181,10 +196,7 @@ defmodule NewYou.Proof.DevelopmentCheckout do
     System.put_env("NEW_YOU_PAYSTACK_DEV_PLAN_APPROVAL", next_source)
 
     # No browser return or webhook has supplied evidence for the original attempt.
-    case recovery do
-      :exhausted -> perform_due_verify(id)
-      :legacy -> :ok = HostedPaymentEvidence.verify_due(id)
-    end
+    perform_due_verify(id)
 
     receive do
       {:verify, ^reference} -> :ok
@@ -264,6 +276,18 @@ defmodule NewYou.Proof.DevelopmentCheckout do
     # Reproduce the stored shape of a claim made before schedules were unconditional.
     %{verify_round: 0, verify_after: nil} =
       Ash.update!(attempt, %{}, action: :close_verify, authorize?: false)
+
+    scheduler = NewYou.Commerce.Schedulers.VerifyPaystackTestReference
+    id = attempt.attempt_id
+    false = Enum.any?(scheduler.stream(HostedDispatch, nil, nil), &(&1.attempt_id == id))
+
+    Code.require_file(
+      "priv/repo/migrations/20261129140000_schedule_legacy_paystack_test_claims.exs"
+    )
+
+    # The disposable job database has already run every migration.
+    :ok = Ecto.Migrator.down(Repo, @backfill_version, @backfill, log: false)
+    :ok = Ecto.Migrator.up(Repo, @backfill_version, @backfill, log: false)
   end
 
   defp transaction_id(:exhausted), do: @transaction
