@@ -7,7 +7,7 @@
     "WELL-191"
   ],
   "implementation_revision": {
-    "git_sha": "3652e8c56803f531f31c592849b298a32de5373e",
+    "git_sha": "5682c44b09fd2a6a767928d8ca10dba74d6bd27d",
     "semantics": "WELL-219 fixture receipt and known-reference recovery with a DEV-only Voelgoedwinkel Paystack TEST adapter."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -332,7 +332,7 @@
           "Due time matches a claimable dispatch"
         ],
         "side_effects": [
-          "Reserve the next attempt and check its visibility independently before HTTP. Backoff grows from 30 seconds to a 900-second cap. The fixture accepts one integer Retry-After value, clamps it to 60–900 seconds and only extends the current due time. Other forms use a 60-second fallback. Actual provider rate limiting is outside this fixture policy."
+          "Reserve the next attempt and check its visibility independently before HTTP. Backoff grows from 30 seconds to a 900-second cap. The fixture accepts one integer Retry-After value, clamps it to 60\u2013900 seconds and only extends the current due time. Other forms use a 60-second fallback. Actual provider rate limiting is outside this fixture policy."
         ],
         "terminal": false,
         "source_ids": [
@@ -827,7 +827,7 @@
       "id": "actual_dev_proof",
       "path": "test/proof/well190_dev_checkout.exs",
       "symbol": "defp prove_payment",
-      "sha256": "c7dd96867a239ddc43f45e372b8945b99640e42024acb1bb8ca8944ab08e34f7"
+      "sha256": "8528870f126d4488cca7ff01e1cf8a7208dbd02a7bcfaae9cdac7e5a6af19191"
     },
     {
       "id": "actual_signature_test",

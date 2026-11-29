@@ -7,7 +7,7 @@
     "WELL-190"
   ],
   "implementation_revision": {
-    "git_sha": "3652e8c56803f531f31c592849b298a32de5373e",
+    "git_sha": "5682c44b09fd2a6a767928d8ca10dba74d6bd27d",
     "semantics": "WELL-190 allows local DEV execution for an exact operator-approved Plan and current self-payer. HostedCheckout alone builds and runs Initialize after independently observing its newly committed dispatch claim. TEST fixture isolation, runtime activation, request redaction and no-retry behavior are verified locally."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -586,7 +586,7 @@
       "id": "dev_proof",
       "path": "test/proof/well190_dev_checkout.exs",
       "symbol": "defmodule NewYou.Proof.DevelopmentCheckout",
-      "sha256": "c7dd96867a239ddc43f45e372b8945b99640e42024acb1bb8ca8944ab08e34f7"
+      "sha256": "8528870f126d4488cca7ff01e1cf8a7208dbd02a7bcfaae9cdac7e5a6af19191"
     },
     {
       "id": "dev_proof_runner",
