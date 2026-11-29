@@ -181,9 +181,10 @@ defmodule NewYou.Proof.DevelopmentCheckout do
     System.put_env("NEW_YOU_PAYSTACK_TEST_APPROVED_ATTEMPT_ID", next_attempt)
     System.put_env("NEW_YOU_PAYSTACK_DEV_PLAN_APPROVAL", next_source)
 
-    true =
-      NewYou.Commerce.Schedulers.VerifyPaystackTestReference.stream(HostedDispatch, nil, nil)
-      |> Enum.any?(&(&1.attempt_id == id and &1.verify_round == 6))
+    %{verify_round: 6, verify_after: due_at} =
+      Ash.get!(HostedDispatch, id, authorize?: false)
+
+    true = DateTime.before?(due_at, DateTime.utc_now())
 
     # No browser return or webhook has supplied evidence for the original attempt.
     perform_due_verify(id)
