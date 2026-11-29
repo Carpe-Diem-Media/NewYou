@@ -127,8 +127,10 @@ defmodule NewYou.Commerce.HostedCheckoutTest do
                    "reference" => reference
                  }
 
+          attempt = attempt!(accepted)
+
           assert %{fixture_code: nil, verify_after: nil, provider_capability: ciphertext} =
-                   attempt!(accepted)
+                   attempt
 
           assert is_binary(ciphertext)
           refute ciphertext =~ "provider-checkout-canary"
@@ -139,6 +141,18 @@ defmodule NewYou.Commerce.HostedCheckoutTest do
           fresh_provider_recovery!(payer.credentials, accepted, reference, listener)
 
           settings = Application.fetch_env!(:new_you, :paystack_test_checkout)
+
+          for altered <- [
+                %{attempt | claim_id: uuid()},
+                %{attempt | reference: String.duplicate("0", 32)},
+                %{attempt | provider_capability: ciphertext <> "A"}
+              ] do
+            assert :error =
+                     NewYou.Commerce.PaystackTestIntegration.unseal(
+                       altered,
+                       settings.capability_key
+                     )
+          end
 
           Application.put_env(:new_you, :paystack_test_checkout, %{
             settings
@@ -153,6 +167,36 @@ defmodule NewYou.Commerce.HostedCheckoutTest do
         after
           Application.delete_env(:new_you, :paystack_test_checkout)
         end
+      end)
+    end)
+  end
+
+  test "the provider fixture rejects a substituted TLS certificate before writing HTTP" do
+    P805.with_fixture(fn ->
+      {payer, _, accepted} = accept(:plan, %{})
+
+      Receiver.with_bound_receiver(&Receiver.success/2, fn original, original_requests ->
+        Receiver.with_bound_receiver(&Receiver.success/2, fn substitute, substitute_requests ->
+          refute original.certificate == substitute.certificate
+
+          with_provider_settings(accepted, %{original | port: substitute.port}, fn ->
+            assert {:ok, %{status: :prepared, reference: reference}} =
+                     HostedCheckout.prepare(payer.credentials, accepted, @provider_scope)
+
+            assert {:ok, %{status: :ambiguous, reference: ^reference}} =
+                     HostedCheckout.initialize(payer.credentials, accepted, @provider_scope)
+
+            assert %{claim_id: claim, provider_capability: nil} = attempt!(accepted)
+            assert is_binary(claim)
+
+            assert {:ok, %{status: :ambiguous, reference: ^reference}} =
+                     HostedCheckout.initialize(payer.credentials, accepted, @provider_scope)
+
+            assert %{claim_id: ^claim} = attempt!(accepted)
+            refute_receive {^original_requests, _, _, _, _}
+            refute_receive {^substitute_requests, _, _, _, _}
+          end)
+        end)
       end)
     end)
   end
