@@ -7,7 +7,7 @@
     "WELL-191"
   ],
   "implementation_revision": {
-    "git_sha": "280cb030b915a0a55f2e0d2426c6674d6f2a9002",
+    "git_sha": "3652e8c56803f531f31c592849b298a32de5373e",
     "semantics": "WELL-219 fixture receipt and known-reference recovery with a DEV-only Voelgoedwinkel Paystack TEST adapter."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -332,7 +332,7 @@
           "Due time matches a claimable dispatch"
         ],
         "side_effects": [
-          "Reserve the next attempt and check its visibility independently before HTTP. Backoff grows from 30 seconds to a 900-second cap. The fixture accepts one integer Retry-After value, clamps it to 60\u2013900 seconds and only extends the current due time. Other forms use a 60-second fallback. Actual provider rate limiting is outside this fixture policy."
+          "Reserve the next attempt and check its visibility independently before HTTP. Backoff grows from 30 seconds to a 900-second cap. The fixture accepts one integer Retry-After value, clamps it to 60–900 seconds and only extends the current due time. Other forms use a 60-second fallback. Actual provider rate limiting is outside this fixture policy."
         ],
         "terminal": false,
         "source_ids": [
@@ -383,7 +383,7 @@
       ]
     },
     {
-      "summary": "The DEV webhook verifies the raw body before logging or parsing and requires an explicitly enabled TEST attempt. The timestamped mode may accept current and previous TEST signing secrets. Legacy is opt-in and will not accept a request carrying the new header. Neither signature, raw body nor reusable authorization is retained.",
+      "summary": "The DEV webhook verifies the raw body before logging or parsing and requires an explicitly enabled Paystack TEST integration. Commerce matches the original committed claim and accepted disclosure and checks current Privacy without relying on the active Initialize selection. Timestamped mode permits configured key overlap; legacy is opt-in and cannot take over a request carrying the new header. Neither signature, raw body nor reusable authorization is retained.",
       "source_ids": [
         "actual_ingress",
         "actual_observation",
@@ -456,7 +456,7 @@
       ]
     },
     {
-      "summary": "A genuine TEST claim starts durable known-reference work when reconciliation is enabled. The bounded DEV job reuses the independently visible reservation and transport controls, respects Retry-After and leaves exhausted references visible instead of marking them unpaid or payable for replacement.",
+      "summary": "The sixth Verify reservation commits a 900-second cooldown on the existing known reference. It remains discoverable after cooldown, and the next reservation starts a new bounded burst. Closing the schedule requires qualified payment. Disabling the integration pauses provider reads without discarding durable work. Changing the approved Initialize attempt leaves earlier due references and receipts eligible.",
       "source_ids": [
         "dispatch",
         "evidence",
@@ -529,7 +529,8 @@
     {
       "path": "test/proof/well190_dev_checkout.exs",
       "cases": [
-        "DEV hostname-verified local TLS Verify, signed raw ingress replay and durable Commerce and Entitlements result"
+        "DEV hostname-verified local TLS Verify, signed raw ingress replay and durable Commerce and Entitlements result",
+        "Exhausted reference remains discoverable across approved attempt/source change; queued Verify succeeds without browser or webhook, then a persisted receipt replays after the scope change"
       ],
       "proves": "The DEV fixture program asserts one payment, one consequence, one held Plan right and zero Assessment credits.",
       "limits": "Uses local provider doubles in the CI network namespace. Actual hosted card payment and signature mode require separate evidence.",
@@ -544,7 +545,7 @@
   ],
   "safe_extensions": [
     {
-      "summary": "For the isolated DEV application only, use the exact approved attempt configuration from the dispatch map and set NEW_YOU_PAYSTACK_TEST_RECONCILIATION_ENABLED=true before Initialize. Keep the same private source approval, key and capability configuration available to the DEV worker after restart. The claim schedules its first bounded Verify. The authenticated webhook at /api/webhooks/paystack separately requires NEW_YOU_PAYSTACK_TEST_WEBHOOK_MODE and its matching TEST signing secret. Only the existing Commerce payment consequence can lead to a Plan right.",
+      "summary": "For the isolated DEV application only, enable the Voelgoedwinkel Paystack TEST integration with its restricted credential and set NEW_YOU_PAYSTACK_TEST_RECONCILIATION_ENABLED=true. Initialize stays attempt-scoped. Reconciliation follows prior committed and scheduled dispatches even when the approved Initialize attempt and source change. The authenticated webhook at /api/webhooks/paystack requires NEW_YOU_PAYSTACK_TEST_WEBHOOK_MODE and its matching TEST signing secret. Only the existing Commerce payment consequence can lead to a Plan right.",
       "source_ids": [
         "actual_settings",
         "actual_ingress",
@@ -634,7 +635,7 @@
       "id": "commerce",
       "path": "lib/new_you/commerce.ex",
       "symbol": "def apply_hosted_payment_evidence(id)",
-      "sha256": "9fb2ac9aafd506005cdd1730cd9a407b3d8ec8cfe3668088ece90eeb1ef2a1ee"
+      "sha256": "d94d470269e155fe82e2018692b5b6bef431206ee4e9883b4eee34a587d3c629"
     },
     {
       "id": "checkout",
@@ -646,13 +647,13 @@
       "id": "dispatch",
       "path": "lib/new_you/commerce/hosted_dispatch.ex",
       "symbol": "trigger :verify_fixture_reference",
-      "sha256": "6eed92fb1bca3ed71f7a806617b1c168c6228be8cd998deb28f5c6ba226d6cd3"
+      "sha256": "de66e0fc21d9ea32f6654ab657df6f53c4dcfc55f6f21ed25ddd2cc8069e99ff"
     },
     {
       "id": "evidence",
       "path": "lib/new_you/commerce/hosted_payment_evidence.ex",
       "symbol": "def verify_due(id)",
-      "sha256": "a157309d3850517d32e73c9efe17cd8a2f0b5a667e0a5f61fa104e0e6da4924a"
+      "sha256": "57354494b716dac25d3e922e4a4a793720f92f19dda4810467f71ddaf8d94640"
     },
     {
       "id": "receipt",
@@ -694,13 +695,13 @@
       "id": "accepted_source",
       "path": "lib/new_you/commerce/offer_admission.ex",
       "symbol": "def bound_snapshot(purchase)",
-      "sha256": "7587b19b15d06b899404afbc903774462b0f369f313c6b65c23304cff5d06fed"
+      "sha256": "19cae1bd5e1a99ff3d925e65f24b3399b58f3da34e4ba57694927d715b0af7a8"
     },
     {
       "id": "transport",
       "path": "lib/new_you/commerce/paystack_checkout.ex",
       "symbol": "def build_verify(reference",
-      "sha256": "5fa730b835cd909f7240639f1fe3a1644da047cdb848dbcd18fa4fa2668c9cf8"
+      "sha256": "b460902f3de9bd9b57b839c852f22a9e61def7904584448e568b36bdd3df3ada"
     },
     {
       "id": "endpoint",
@@ -796,13 +797,13 @@
       "id": "actual_settings",
       "path": "lib/new_you/commerce/paystack_test_integration.ex",
       "symbol": "def webhook_settings",
-      "sha256": "7cdd31491e1bd6e2434f993abf79caf90ad2ef6eefdd5c2dc00a81c09e09983f"
+      "sha256": "6805d480ac63ee209c573f1a6fe09a81799735aecb64547fecfce5caab533b4f"
     },
     {
       "id": "actual_dev_proof",
       "path": "test/proof/well190_dev_checkout.exs",
       "symbol": "defp prove_payment",
-      "sha256": "22c76365cac1d7bbbf92db88ecef62fe05d869e4f2acfb5557f6f89f828546c4"
+      "sha256": "c04bfa380c401c3b159b3c6aadcfb68380741a91e3f7d7e56baa58f98d582472"
     },
     {
       "id": "actual_signature_test",

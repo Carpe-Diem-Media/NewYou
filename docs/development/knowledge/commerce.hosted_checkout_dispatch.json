@@ -7,7 +7,7 @@
     "WELL-190"
   ],
   "implementation_revision": {
-    "git_sha": "280cb030b915a0a55f2e0d2426c6674d6f2a9002",
+    "git_sha": "3652e8c56803f531f31c592849b298a32de5373e",
     "semantics": "WELL-190 allows local DEV execution for an exact operator-approved Plan and current self-payer. HostedCheckout alone builds and runs Initialize after independently observing its newly committed dispatch claim. TEST fixture isolation, runtime activation, request redaction and no-retry behavior are verified locally."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -586,7 +586,7 @@
       "id": "dev_proof",
       "path": "test/proof/well190_dev_checkout.exs",
       "symbol": "defmodule NewYou.Proof.DevelopmentCheckout",
-      "sha256": "22c76365cac1d7bbbf92db88ecef62fe05d869e4f2acfb5557f6f89f828546c4"
+      "sha256": "c04bfa380c401c3b159b3c6aadcfb68380741a91e3f7d7e56baa58f98d582472"
     },
     {
       "id": "dev_proof_runner",
@@ -610,13 +610,13 @@
       "id": "dispatch",
       "path": "lib/new_you/commerce/hosted_dispatch.ex",
       "symbol": "update :claim",
-      "sha256": "6eed92fb1bca3ed71f7a806617b1c168c6228be8cd998deb28f5c6ba226d6cd3"
+      "sha256": "de66e0fc21d9ea32f6654ab657df6f53c4dcfc55f6f21ed25ddd2cc8069e99ff"
     },
     {
       "id": "adapter",
       "path": "lib/new_you/commerce/paystack_checkout.ex",
       "symbol": "defmodule NewYou.Commerce.PaystackCheckout",
-      "sha256": "5fa730b835cd909f7240639f1fe3a1644da047cdb848dbcd18fa4fa2668c9cf8"
+      "sha256": "b460902f3de9bd9b57b839c852f22a9e61def7904584448e568b36bdd3df3ada"
     },
     {
       "id": "purchase",
@@ -628,13 +628,13 @@
       "id": "quote",
       "path": "lib/new_you/commerce/offer_admission.ex",
       "symbol": "def bound_snapshot",
-      "sha256": "7587b19b15d06b899404afbc903774462b0f369f313c6b65c23304cff5d06fed"
+      "sha256": "19cae1bd5e1a99ff3d925e65f24b3399b58f3da34e4ba57694927d715b0af7a8"
     },
     {
       "id": "payment",
       "path": "lib/new_you/commerce.ex",
       "symbol": "def apply_payment_observation",
-      "sha256": "9fb2ac9aafd506005cdd1730cd9a407b3d8ec8cfe3668088ece90eeb1ef2a1ee"
+      "sha256": "d94d470269e155fe82e2018692b5b6bef431206ee4e9883b4eee34a587d3c629"
     },
     {
       "id": "identity",
@@ -706,7 +706,7 @@
       "id": "test_integration",
       "path": "lib/new_you/commerce/paystack_test_integration.ex",
       "symbol": "defmodule NewYou.Commerce.PaystackTestIntegration",
-      "sha256": "7cdd31491e1bd6e2434f993abf79caf90ad2ef6eefdd5c2dc00a81c09e09983f"
+      "sha256": "6805d480ac63ee209c573f1a6fe09a81799735aecb64547fecfce5caab533b4f"
     },
     {
       "id": "provider_schema",
@@ -736,7 +736,7 @@
       "id": "development_privacy",
       "path": "lib/new_you/privacy.ex",
       "symbol": "def register_development_checkout_subject",
-      "sha256": "98dd997a89126995f2ec66e9d86ab935fd8af9d0ed211f1bd6fb2218a1d6ba8e"
+      "sha256": "983da0eb9fd7a44f82af6240729be24fc1c485ea3e62f1f6db28ca2d1152ea9c"
     },
     {
       "id": "runtime_test",
