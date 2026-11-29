@@ -7,7 +7,7 @@
     "WELL-190"
   ],
   "implementation_revision": {
-    "git_sha": "4497a74dbefa5b8415a204da9efa89544839d134",
+    "git_sha": "811c44db5cde68f6a97400911c64cb074b4f2a2d",
     "semantics": "WELL-190 allows local DEV execution for an exact operator-approved Plan and current self-payer. HostedCheckout alone builds and runs Initialize after independently observing its newly committed dispatch claim. TEST fixture isolation, runtime activation, request redaction and no-retry behavior are verified locally."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -411,6 +411,8 @@
         "E1a exact TEST wire payload, encrypted retention, fresh BEAM, unsafe telemetry denial, concurrent lost-response fence",
         "MG-02 pinned TEST TLS receiver rejects raw observers, never retries a 503 and never follows a redirect",
         "The TEST checkout rejects external runtime activation without creating a dispatch record",
+        "A substituted TLS certificate produces zero receiver-observed requests and preserves the ambiguity fence",
+        "Ciphertext alteration or a different claim or reference fails authenticated capability recovery",
         "MG-02 removes public Initialize builders and counts zero requests for missing preparation, an unauthorized payer and an outer transaction, with one request after a committed claim and zero on replay",
         "MG-04 kills the initializing process after a valid provider response is encrypted and before persistence, then proves fresh-BEAM ambiguity with the original claim and no replay POST"
       ],
@@ -649,7 +651,7 @@
       "id": "binding_test",
       "path": "test/new_you/commerce/hosted_checkout_test.exs",
       "symbol": "defmodule NewYou.Commerce.HostedCheckoutTest",
-      "sha256": "b6715f8d0b56f67d8192b87bf0d4c9ea700577a9dc64fcd3557157306e6684e9"
+      "sha256": "a0628b8cda6ad084180e6996c788e8f620c259c60fe539b7ac7008fdee893db9"
     },
     {
       "id": "recovery_test",
