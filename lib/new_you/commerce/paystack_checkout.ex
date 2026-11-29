@@ -8,12 +8,13 @@ defmodule NewYou.Commerce.PaystackCheckout do
 
     if Mix.env() == :dev do
       @doc false
-      def verify_paystack_test(reference, settings) do
+      def verify_paystack_test(reference, settings, gate) do
         with %NewYou.Commerce.PaystackTestIntegration{listener: :paystack} <- settings,
              {:ok, ^settings} <-
                NewYou.Commerce.PaystackTestIntegration.reconciliation_settings(),
              true <- NewYou.Commerce.PaystackTestIntegration.transport_observers_safe?(),
-             true <- reference =~ ~r/\A[0-9a-f]{32}\z/ do
+             true <- reference =~ ~r/\A[0-9a-f]{32}\z/,
+             true <- NewYou.Commerce.PaystackVerifyGate.ready?(gate) do
           {transport, collect} =
             transport_options([transport_opts: [verify: :verify_peer]], 3_000)
 

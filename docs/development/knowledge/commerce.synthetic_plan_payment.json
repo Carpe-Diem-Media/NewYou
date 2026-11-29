@@ -1077,7 +1077,7 @@
       "id": "commerce",
       "path": "lib/new_you/commerce.ex",
       "symbol": "defmodule NewYou.Commerce",
-      "sha256": "d94d470269e155fe82e2018692b5b6bef431206ee4e9883b4eee34a587d3c629"
+      "sha256": "5b8b2552f3434eeb71e235b8eda04b7d42d3a4a84826ff0016a5456e43257b03"
     },
     {
       "id": "purchase",

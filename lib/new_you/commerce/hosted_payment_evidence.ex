@@ -180,12 +180,8 @@ defmodule NewYou.Commerce.HostedPaymentEvidence do
 
     defp run_due_verify(id) do
       with true <- verify_enabled?(id),
-           false <- Ash.DataLayer.in_transaction?(HostedDispatch),
-           {:ok, attempt} <- Ash.transact(HostedDispatch, fn -> reserve_verify(id) end) do
-        case attempt do
-          %HostedDispatch{} -> verify_committed_reservation(attempt)
-          :not_due -> :ok
-        end
+           false <- Ash.DataLayer.in_transaction?(HostedDispatch) do
+        admit_verify(id)
       else
         _ -> {:error, :unavailable}
       end
@@ -193,17 +189,46 @@ defmodule NewYou.Commerce.HostedPaymentEvidence do
 
     if Mix.env() == :test do
       defp verify_enabled?(_), do: true
+      defp admit_verify(id), do: reserve_and_verify(id, nil)
+      defp finish_read(attempt, _gate, delay), do: respect_retry_after(attempt, delay)
     else
+      alias NewYou.Commerce.PaystackVerifyGate
+
       defp verify_enabled?(id) do
         match?({:ok, _}, Ecto.UUID.cast(id)) and
           match?({:ok, _}, NewYou.Commerce.PaystackTestIntegration.reconciliation_settings())
+      end
+
+      defp admit_verify(id) do
+        case PaystackVerifyGate.acquire() do
+          {:ok, gate} -> reserve_and_verify(id, gate)
+          :paused -> :ok
+          {:error, _} -> {:error, :unavailable}
+        end
+      end
+
+      defp finish_read(_attempt, gate, delay), do: PaystackVerifyGate.complete(gate, delay)
+    end
+
+    defp reserve_and_verify(id, gate) do
+      case Ash.transact(HostedDispatch, fn -> reserve_verify(id) end) do
+        {:ok, %HostedDispatch{} = attempt} ->
+          verify_committed_reservation(attempt, gate)
+
+        {:ok, :not_due} ->
+          finish_read(nil, gate, 0)
+
+        {:error, _} ->
+          finish_read(nil, gate, 0)
+          {:error, :unavailable}
       end
     end
 
     # An Ash transaction can release a savepoint in the implicit Sandbox transaction.
     # Confirm the exact reservation from a separate connection before sending HTTP.
     defp verify_committed_reservation(
-           %HostedDispatch{attempt_id: id, verify_after: due, verify_round: round} = attempt
+           %HostedDispatch{attempt_id: id, verify_after: due, verify_round: round} = attempt,
+           gate
          ) do
       visible? =
         independently_visible?(fn ->
@@ -213,9 +238,12 @@ defmodule NewYou.Commerce.HostedPaymentEvidence do
           )
         end)
 
-      if visible? and DateTime.after?(due, DateTime.utc_now()),
-        do: verify(attempt),
-        else: {:error, :unavailable}
+      if visible? and DateTime.after?(due, DateTime.utc_now()) do
+        verify(attempt, gate)
+      else
+        finish_read(attempt, gate, 0)
+        {:error, :unavailable}
+      end
     end
 
     defp reserve_verify(id) do
@@ -288,9 +316,13 @@ defmodule NewYou.Commerce.HostedPaymentEvidence do
     defp next_round(%{integration: :voelgoedwinkel, verify_round: 6}), do: 1
     defp next_round(%{verify_round: round}), do: min(round + 1, 6)
 
-    defp verify(attempt) do
+    defp verify(attempt, gate) do
       started_at = System.monotonic_time()
-      {raw, observation, retry_after} = observe(attempt)
+      {raw, observation, retry_after} = observe(attempt, gate)
+
+      # Publish a 429 fence before emitting events or processing evidence.
+      # If persistence fails, the shared lease remains unavailable until it expires.
+      finished = finish_read(attempt, gate, retry_after)
 
       :telemetry.execute(
         [:new_you, :commerce, evidence_event(), :verify],
@@ -298,7 +330,7 @@ defmodule NewYou.Commerce.HostedPaymentEvidence do
         %{outcome: observation.outcome}
       )
 
-      with :ok <- respect_retry_after(attempt, retry_after),
+      with :ok <- finished,
            {:ok, receipt} <- record(:verify, raw, attempt.reference, observation) do
         emit(:verify_checkpoint, :evidence_committed)
         Commerce.apply_hosted_payment_evidence(receipt.id)
@@ -307,23 +339,25 @@ defmodule NewYou.Commerce.HostedPaymentEvidence do
       end
     end
 
-    defp respect_retry_after(_, 0), do: :ok
+    if Mix.env() == :test do
+      defp respect_retry_after(_, 0), do: :ok
 
-    defp respect_retry_after(attempt, delay) do
-      until = DateTime.add(DateTime.utc_now(), delay)
+      defp respect_retry_after(attempt, delay) do
+        until = DateTime.add(DateTime.utc_now(), delay)
 
-      case Ash.update(attempt, %{retry_after: until},
-             action: :respect_retry_after,
-             authorize?: false
-           ) do
-        {:ok, _} -> :ok
-        {:error, %Ash.Error.Invalid{errors: [%Ash.Error.Changes.StaleRecord{}]}} -> :ok
-        _ -> {:error, :unavailable}
+        case Ash.update(attempt, %{retry_after: until},
+               action: :respect_retry_after,
+               authorize?: false
+             ) do
+          {:ok, _} -> :ok
+          {:error, %Ash.Error.Invalid{errors: [%Ash.Error.Changes.StaleRecord{}]}} -> :ok
+          _ -> {:error, :unavailable}
+        end
       end
     end
 
-    defp observe(attempt) do
-      response = verify_request(attempt)
+    defp observe(attempt, gate) do
+      response = verify_request(attempt, gate)
 
       case response do
         %Req.Response{status: 200, body: body} when is_binary(body) ->
@@ -352,7 +386,7 @@ defmodule NewYou.Commerce.HostedPaymentEvidence do
     end
 
     if Mix.env() == :test do
-      defp verify_request(attempt) do
+      defp verify_request(attempt, _gate) do
         attempt.reference
         |> PaystackCheckout.build_verify(%{
           port: attempt.fixture_port,
@@ -362,23 +396,28 @@ defmodule NewYou.Commerce.HostedPaymentEvidence do
         |> elem(1)
       end
     else
-      defp verify_request(attempt) do
+      defp verify_request(attempt, gate) do
         with {:ok, %{listener: :paystack} = settings} <-
                NewYou.Commerce.PaystackTestIntegration.reconciliation_settings() do
-          PaystackCheckout.verify_paystack_test(attempt.reference, settings)
+          PaystackCheckout.verify_paystack_test(attempt.reference, settings, gate)
         end
       end
 
       defp normalize(data), do: PaystackPaymentObservation.normalize(data)
     end
 
-    defp retry_delay(response) do
-      with [header] <- Req.Response.get_header(response, "retry-after"),
-           true <- byte_size(header) <= 10,
-           {seconds, ""} <- Integer.parse(header) do
-        max(60, min(seconds, 900))
-      else
-        _ -> 60
+    if Mix.env() == :dev do
+      defp retry_delay(response),
+        do: PaystackPaymentObservation.verify_retry_delay(response, DateTime.utc_now())
+    else
+      defp retry_delay(response) do
+        with [header] <- Req.Response.get_header(response, "retry-after"),
+             true <- byte_size(header) <= 10,
+             {seconds, ""} <- Integer.parse(header) do
+          max(60, min(seconds, 900))
+        else
+          _ -> 60
+        end
       end
     end
 

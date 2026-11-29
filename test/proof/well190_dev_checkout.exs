@@ -9,7 +9,8 @@ defmodule NewYou.Proof.DevelopmentCheckout do
     OfferCatalogue,
     PaymentRecoveryMetrics,
     PaystackCheckout,
-    PaystackTestIntegration
+    PaystackTestIntegration,
+    PaystackVerifyGate
   }
 
   alias NewYou.{Commerce, Entitlements, Identity, Privacy, Repo}
@@ -112,8 +113,103 @@ defmodule NewYou.Proof.DevelopmentCheckout do
     prove_checkout(:concurrent_confirmation, approved_plan)
     prove_checkout(:restart_recovery, approved_plan)
     prove_checkout(:temporary_verify_failures, approved_plan)
+    prove_shared_verify_cooldown(approved_plan)
     prove_checkout(:verify_worker_exit, approved_plan)
     prove_checkout(:unattended_recovery, approved_plan)
+  end
+
+  defp prove_shared_verify_cooldown(approved_plan) do
+    {first, first_reference} = prove_checkout(:cooldown_first, approved_plan)
+    {second, second_reference} = prove_checkout(:cooldown_second, approved_plan)
+    make_verify_due(first.attempt_id)
+    second_before = make_verify_due(second.attempt_id)
+
+    System.put_env("NEWYOU_DEV_PROOF_VERIFY_RESPONSE", "429")
+    System.put_env("NEWYOU_DEV_PROOF_HELD_VERIFY", first_reference)
+    before_read = DateTime.utc_now()
+
+    try do
+      worker = Task.async(fn -> perform_due_verify(first.attempt_id) end)
+
+      receive do
+        {:held_verify, ^first_reference, receiver} ->
+          try do
+            :ok = HostedPaymentEvidence.verify_due(second.attempt_id)
+            ^second_before = Ash.get!(HostedDispatch, second.attempt_id, authorize?: false)
+            assert_quiet()
+          after
+            send(receiver, {:release_verify, first_reference})
+          end
+      after
+        5_000 -> raise "first Verify never entered the TLS receiver"
+      end
+
+      :ok = Task.await(worker, 8_000)
+    after
+      System.delete_env("NEWYOU_DEV_PROOF_VERIFY_RESPONSE")
+      System.delete_env("NEWYOU_DEV_PROOF_HELD_VERIFY")
+    end
+
+    after_read = DateTime.utc_now()
+    assert_verify_cooldown(before_read, after_read, 3_600)
+    [1, 0, 0, 0, 0] = webhook_counts(first, first_reference)
+    [0, 0, 0, 0, 0] = webhook_counts(second, second_reference)
+
+    fresh_dev_process("cooldown_verify", second.attempt_id, second_reference, 0)
+    %{verify_round: 0, verify_after: second_due} = second_before
+
+    %{verify_round: 0, verify_after: ^second_due} =
+      Ash.get!(HostedDispatch, second.attempt_id, authorize?: false)
+
+    assert_quiet()
+    assert_verify_cooldown(before_read, after_read, 3_600)
+    expire_verify_gate()
+
+    for {accepted, reference, transaction, receipts} <- [
+          {first, first_reference, :cooldown_first, 2},
+          {second, second_reference, :cooldown_second, 1}
+        ] do
+      System.put_env(
+        "NEWYOU_DEV_PROOF_TRANSACTION",
+        Integer.to_string(transaction_id(transaction))
+      )
+
+      make_verify_due(accepted.attempt_id)
+      perform_due_verify(accepted.attempt_id)
+      assert_verify_seen(reference)
+      {:ok, [consequence]} = Commerce.open_plan_payment_consequences(accepted.purchase_id)
+
+      {:ok, %{id: right, state: :held_unconsumed}} =
+        Commerce.deliver_plan_payment_consequence(consequence)
+
+      {:ok, %{id: ^right, state: :held_unconsumed}} =
+        Commerce.deliver_plan_payment_consequence(consequence)
+
+      [^receipts, 1, 1, 1, 0] = webhook_counts(accepted, reference)
+      assert_verify_not_scheduled(accepted.attempt_id)
+    end
+
+    IO.puts(
+      "DEV shared Verify cooldown blocked a second due reference in flight and after restart"
+    )
+  end
+
+  defp assert_verify_cooldown(before_read, after_read, delay) do
+    %{token: nil, unavailable_until: until} =
+      Ash.get!(PaystackVerifyGate, :voelgoedwinkel_test_verify, authorize?: false)
+
+    true = DateTime.compare(until, DateTime.add(before_read, delay)) in [:eq, :gt]
+    true = DateTime.compare(until, DateTime.add(after_read, delay)) in [:eq, :lt]
+  end
+
+  defp expire_verify_gate do
+    # Emulate window expiry only in CI's disposable database.
+    %{num_rows: 1} =
+      Repo.query!(
+        "UPDATE commerce_paystack_verify_gates SET unavailable_until = CURRENT_TIMESTAMP WHERE scope = 'voelgoedwinkel_test_verify' AND token IS NULL",
+        [],
+        log: false
+      )
   end
 
   defp prove_checkout(recovery, approved_plan) do
@@ -202,14 +298,69 @@ defmodule NewYou.Proof.DevelopmentCheckout do
           System.delete_env("NEWYOU_DEV_PROOF_VERIFY_AUTHORIZATION")
         end
 
+      recovery when recovery in [:cooldown_first, :cooldown_second] ->
+        :ok
+
       _ ->
         proof.()
     end
 
     :ok = Identity.revoke_session(credentials)
     {:error, :checkout_unavailable} = HostedCheckout.recover(credentials, accepted, @scope)
-    attempt_id
+
+    if recovery in [:cooldown_first, :cooldown_second],
+      do: {accepted, reference},
+      else: attempt_id
   end
+
+  defp assert_recovery_poller do
+    [{_, poller, _, _}] = Supervisor.which_children(NewYouWeb.Telemetry)
+    true = {PaymentRecoveryMetrics, :publish, []} in :telemetry_poller.list_measurements(poller)
+  end
+
+  defp recovery_sample(verify_count, plan_count) do
+    handler = {__MODULE__, make_ref()}
+
+    :ok =
+      :telemetry.attach(
+        handler,
+        [:new_you, :commerce, :payment_recovery, :sample],
+        &__MODULE__.observe_recovery_sample/4,
+        self()
+      )
+
+    try do
+      :ok = PaymentRecoveryMetrics.publish()
+
+      receive do
+        {:recovery_sample, sample, metadata} ->
+          true = map_size(metadata) == 0
+
+          %{
+            verify_open_count: ^verify_count,
+            plan_open_count: ^plan_count,
+            verify_oldest_age_seconds: verify_age,
+            plan_oldest_age_seconds: plan_age
+          } = sample
+
+          4 = map_size(sample)
+          true = is_integer(verify_age) and verify_age >= 0
+          true = is_integer(plan_age) and plan_age >= 0
+          true = verify_count != 0 or verify_age == 0
+          true = plan_count != 0 or plan_age == 0
+          sample
+      after
+        0 -> raise "Commerce recovery metrics did not publish a sample"
+      end
+    after
+      :ok = :telemetry.detach(handler)
+    end
+  end
+
+  def observe_recovery_sample(_, sample, metadata, owner) when owner == self(),
+    do: send(owner, {:recovery_sample, sample, metadata})
+
+  def observe_recovery_sample(_, _, _, _), do: :ok
 
   defp prove_payment(accepted, reference, :webhook_commit_failure) do
     {raw, signature} = signed_webhook(reference)
@@ -481,7 +632,7 @@ defmodule NewYou.Proof.DevelopmentCheckout do
             Enum.with_index(
               [
                 {"404", "not_found", 30},
-                {"429", "rate_limited", 900},
+                {"429", "rate_limited", 60},
                 {"503", "unavailable", 120}
               ],
               1
@@ -512,6 +663,11 @@ defmodule NewYou.Proof.DevelopmentCheckout do
 
         [^round, 0, 0, 0, 0] = webhook_counts(accepted, reference)
         assert_verify_not_scheduled(id)
+
+        if response == "429" do
+          assert_verify_cooldown(before_read, after_read, 3_600)
+          expire_verify_gate()
+        end
       end
     after
       System.delete_env("NEWYOU_DEV_PROOF_VERIFY_RESPONSE")
@@ -547,55 +703,6 @@ defmodule NewYou.Proof.DevelopmentCheckout do
     IO.puts("DEV scheduled Verify recovered after HTTP 404, bounded 429 and 503")
     IO.puts("DEV recovery metrics tracked unpaid checkout, undelivered Plan and replay")
   end
-
-  defp assert_recovery_poller do
-    [{_, poller, _, _}] = Supervisor.which_children(NewYouWeb.Telemetry)
-    true = {PaymentRecoveryMetrics, :publish, []} in :telemetry_poller.list_measurements(poller)
-  end
-
-  defp recovery_sample(verify_count, plan_count) do
-    handler = {__MODULE__, make_ref()}
-
-    :ok =
-      :telemetry.attach(
-        handler,
-        [:new_you, :commerce, :payment_recovery, :sample],
-        &__MODULE__.observe_recovery_sample/4,
-        self()
-      )
-
-    try do
-      :ok = PaymentRecoveryMetrics.publish()
-
-      receive do
-        {:recovery_sample, sample, metadata} ->
-          true = map_size(metadata) == 0
-
-          %{
-            verify_open_count: ^verify_count,
-            plan_open_count: ^plan_count,
-            verify_oldest_age_seconds: verify_age,
-            plan_oldest_age_seconds: plan_age
-          } = sample
-
-          4 = map_size(sample)
-          true = is_integer(verify_age) and verify_age >= 0
-          true = is_integer(plan_age) and plan_age >= 0
-          true = verify_count != 0 or verify_age == 0
-          true = plan_count != 0 or plan_age == 0
-          sample
-      after
-        0 -> raise "Commerce recovery metrics did not publish a sample"
-      end
-    after
-      :ok = :telemetry.detach(handler)
-    end
-  end
-
-  def observe_recovery_sample(_, sample, metadata, owner) when owner == self(),
-    do: send(owner, {:recovery_sample, sample, metadata})
-
-  def observe_recovery_sample(_, _, _, _), do: :ok
 
   defp prove_payment(accepted, reference, recovery) do
     id = accepted.attempt_id
@@ -689,6 +796,11 @@ defmodule NewYou.Proof.DevelopmentCheckout do
     restart_stage(stage, purchase, reference)
   end
 
+  defp restart_stage("cooldown_verify", attempt_id, _reference) do
+    perform_due_verify(attempt_id)
+    IO.puts("DEV_RESTART_VERIFY_COOLDOWN_RESPECTED")
+  end
+
   defp restart_stage("receive", _purchase, reference) do
     {raw, signature} = signed_webhook(reference)
     200 = post_webhook(raw, signature)
@@ -761,6 +873,7 @@ defmodule NewYou.Proof.DevelopmentCheckout do
         "receive" -> "DEV_RESTART_RECEIPT_COMMITTED"
         "grant" -> "DEV_RESTART_PLAN_RIGHT_COMMITTED"
         "acknowledge" -> "DEV_RESTART_CONSEQUENCE_ACKNOWLEDGED"
+        "cooldown_verify" -> "DEV_RESTART_VERIFY_COOLDOWN_RESPECTED"
       end
 
     unless status == expected_status and marker in String.split(output, "\n") do
@@ -1121,13 +1234,14 @@ defmodule NewYou.Proof.DevelopmentCheckout do
 
   defp prove_verify_observer_rejection(reference) do
     handler = {__MODULE__, make_ref()}
+    {:ok, gate} = PaystackVerifyGate.acquire()
 
     :ok =
       :telemetry.attach(handler, [:finch, :request, :stop], &__MODULE__.count_transport/4, self())
 
     try do
       {:ok, settings} = PaystackTestIntegration.reconciliation_settings()
-      false = PaystackCheckout.verify_paystack_test(reference, settings)
+      false = PaystackCheckout.verify_paystack_test(reference, settings, gate)
 
       receive do
         :authorization_transport_event -> raise "Verify ran with a Finch observer attached"
@@ -1138,6 +1252,7 @@ defmodule NewYou.Proof.DevelopmentCheckout do
       assert_quiet()
     after
       :ok = :telemetry.detach(handler)
+      :ok = PaystackVerifyGate.complete(gate, 0)
     end
   end
 
@@ -1260,6 +1375,8 @@ defmodule NewYou.Proof.DevelopmentCheckout do
   defp transaction_id(:restart_recovery), do: @transaction - 6
   defp transaction_id(:temporary_verify_failures), do: @transaction - 7
   defp transaction_id(:verify_worker_exit), do: @transaction - 8
+  defp transaction_id(:cooldown_first), do: @transaction - 9
+  defp transaction_id(:cooldown_second), do: @transaction - 10
 
   defp make_verify_due(id) do
     attempt = Ash.get!(HostedDispatch, id, authorize?: false)
@@ -1440,7 +1557,9 @@ defmodule NewYou.Proof.DevelopmentCheckout do
         5_000 -> :ok
       end
 
-      Plug.Conn.send_resp(conn, 503, "")
+      if System.get_env("NEWYOU_DEV_PROOF_VERIFY_RESPONSE") == "429",
+        do: verify_response(conn, reference),
+        else: Plug.Conn.send_resp(conn, 503, "")
     else
       send(owner, {:verify, reference})
       verify_response(conn, reference)
@@ -1458,7 +1577,10 @@ defmodule NewYou.Proof.DevelopmentCheckout do
         Plug.Conn.send_resp(conn, 404, "")
 
       "429" ->
-        conn |> Plug.Conn.put_resp_header("retry-after", "3600") |> Plug.Conn.send_resp(429, "")
+        conn
+        |> Plug.Conn.put_resp_header("x-ratelimit-reset", "3600")
+        |> Plug.Conn.put_resp_header("retry-after", "120")
+        |> Plug.Conn.send_resp(429, "")
 
       "503" ->
         Plug.Conn.send_resp(conn, 503, "")

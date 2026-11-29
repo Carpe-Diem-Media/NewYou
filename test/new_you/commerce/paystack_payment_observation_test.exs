@@ -7,6 +7,27 @@ defmodule NewYou.Commerce.PaystackPaymentObservationTest do
   @now 1_800_000_000
   @secret "whsec_offline_synthetic_signing_key"
 
+  test "Verify keeps the longest valid provider pause without the local retry cap" do
+    now = DateTime.from_unix!(@now)
+    future = DateTime.add(now, 7_200)
+
+    for {headers, delay} <- [
+          {[], 60},
+          {[{"x-ratelimit-reset", "invalid"}], 60},
+          {[{"x-ratelimit-reset", Integer.to_string(@now - 1)}], 60},
+          {[{"x-ratelimit-reset", "120"}], 120},
+          {[{"x-ratelimit-reset", Integer.to_string(@now + 240)}], 240},
+          {[{"x-ratelimit-reset", "120"}, {"retry-after", "3600"}], 3_600},
+          {[{"x-ratelimit-reset", "120"}, {"retry-after", Req.Utils.format_http_date(future)}],
+           7_200},
+          {[{"x-ratelimit-reset", "-1"}, {"retry-after", "invalid"}], 60},
+          {[{"x-ratelimit-reset", "120"}, {"x-ratelimit-reset", "240"}], 60}
+        ] do
+      response = Req.Response.new(status: 429, headers: headers)
+      assert PaystackPaymentObservation.verify_retry_delay(response, now) == delay
+    end
+  end
+
   test "authenticates raw timestamped payloads across signing-key rotation" do
     header = sign(@raw, @now, @secret)
 

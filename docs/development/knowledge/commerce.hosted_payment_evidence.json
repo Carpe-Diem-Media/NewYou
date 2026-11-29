@@ -541,7 +541,8 @@
         "DEV scheduled Verify preserves the original claim through HTTP 404, bounded 429 and 503. Each response leaves no payment effect and a durable future due time. A later success applies one payment and closes the schedule.",
         "A running DEV Oban Verify worker is killed while the TLS receiver holds its response. The job is discarded, the saved Verify due time survives and normal cron rediscovers the same reference without a manual enqueue.",
         "Successful DEV webhook and Verify payments discard distinct reusable authorization canaries. The proof checks disposable payment tables, Oban records, captured logs and NewYou evidence and Repo telemetry. Verify refuses to send with a Finch observer attached.",
-        "The DEV poller reports claimed unpaid checkouts and undelivered Paystack TEST Plan consequences, with oldest age per stage. A failed Verify increases the observed age, payment moves the purchase to delivery, and delivery/replay clears both counts. The sample has four integer measurements and no metadata."
+        "The DEV poller reports claimed unpaid checkouts and undelivered Paystack TEST Plan consequences, with oldest age per stage. A failed Verify increases the observed age, payment moves the purchase to delivery, and delivery/replay clears both counts. The sample has four integer measurements and no metadata.",
+        "A 429 publishes a durable integration-wide TEST Verify window before evidence processing. Two due DEV references cannot overlap Verify during the leased read. The second also remains unsent in a fresh BEAM while the 429 window is active. Both payments settle once after fixture expiry."
       ],
       "proves": "The DEV fixture program asserts one payment, one consequence, one held Plan right and zero Assessment credits.",
       "limits": "Uses local provider doubles in the CI network namespace. Actual hosted card payment and signature mode require separate evidence.",
@@ -552,7 +553,9 @@
         "commerce",
         "consequence",
         "recovery_metrics",
-        "recovery_poller"
+        "recovery_poller",
+        "shared_verify_gate",
+        "verify_gate_migration"
       ]
     }
   ],
@@ -654,7 +657,7 @@
       "id": "commerce",
       "path": "lib/new_you/commerce.ex",
       "symbol": "def apply_hosted_payment_evidence(id)",
-      "sha256": "d94d470269e155fe82e2018692b5b6bef431206ee4e9883b4eee34a587d3c629"
+      "sha256": "5b8b2552f3434eeb71e235b8eda04b7d42d3a4a84826ff0016a5456e43257b03"
     },
     {
       "id": "checkout",
@@ -672,7 +675,7 @@
       "id": "evidence",
       "path": "lib/new_you/commerce/hosted_payment_evidence.ex",
       "symbol": "def verify_due(id)",
-      "sha256": "e4fa70ecb88dcee655c7af03e62ba5063e18ac57dc2d1ee248f2176822521a74"
+      "sha256": "f8e058eed06310d1cdae0f5348cc4bb2bcd04d132deaa6671c41315b815065f1"
     },
     {
       "id": "receipt",
@@ -720,7 +723,7 @@
       "id": "transport",
       "path": "lib/new_you/commerce/paystack_checkout.ex",
       "symbol": "def build_verify(reference",
-      "sha256": "b460902f3de9bd9b57b839c852f22a9e61def7904584448e568b36bdd3df3ada"
+      "sha256": "47414bc581f084ce2e7f8ec49a706fed2dbf3b4e35cb9a4c7728d3c5552375f4"
     },
     {
       "id": "endpoint",
@@ -810,7 +813,7 @@
       "id": "actual_observation",
       "path": "lib/new_you/commerce/paystack_payment_observation.ex",
       "symbol": "defmodule NewYou.Commerce.PaystackPaymentObservation",
-      "sha256": "6387dec950cb8a9cce5e1b7c243e6b9f98c19f65fe5d117a76d33c3f878d19b4"
+      "sha256": "cce5bd45015e7343b1ddb55b7bc8cac3a7423015a2a47a30709898a1f82ea5b9"
     },
     {
       "id": "actual_settings",
@@ -822,13 +825,13 @@
       "id": "actual_dev_proof",
       "path": "test/proof/well190_dev_checkout.exs",
       "symbol": "defp prove_payment",
-      "sha256": "0bca1c45ca29fbd0723fee0fed59511c580220192ad8e7e35761babe7d2eceb5"
+      "sha256": "050a2021e657503c72bcd05f2f859d044485609b4336b87283ac365249f7bdd1"
     },
     {
       "id": "actual_signature_test",
       "path": "test/new_you/commerce/paystack_payment_observation_test.exs",
       "symbol": "defmodule NewYou.Commerce.PaystackPaymentObservationTest",
-      "sha256": "6ed0457be10f0d2350cda4a42a78d7f84af8280bfc2c910be3302c456074ff53"
+      "sha256": "dbe2d934ded729eced09311e425a2f120ab027d0968c41a7bed2c153cf2517a9"
     },
     {
       "id": "actual_migration",
@@ -847,6 +850,24 @@
       "path": "lib/new_you_web/telemetry.ex",
       "symbol": "defp periodic_measurements",
       "sha256": "6392e3a9e5b15d0a467635405b7053eaf3712a0dbe80820f09f0d2503587a38d"
+    },
+    {
+      "id": "shared_verify_gate",
+      "path": "lib/new_you/commerce/paystack_verify_gate.ex",
+      "symbol": "def complete",
+      "sha256": "43dccda3d31ad706f68144222fb64739f3f75b678b0165c6c63a8992b5b360a4"
+    },
+    {
+      "id": "verify_gate_migration",
+      "path": "priv/repo/migrations/20261129210504_well191_paystack_verify_gate.exs",
+      "symbol": "def up",
+      "sha256": "cdf6ece1a023c8b1e7d712d6223bb8080b1f1bef27fb5db42619d9b59f85ab58"
+    },
+    {
+      "id": "verify_gate_test",
+      "path": "test/new_you/commerce/paystack_verify_gate_test.exs",
+      "symbol": "only the owning lease",
+      "sha256": "17fcf698c16c5dc8154a808418d2dfccb3c3b97bfe8d115fe1f5018fbb9e9033"
     }
   ]
 }
