@@ -147,8 +147,13 @@ defmodule NewYou.Proof.DevelopmentCheckout do
     first_payment = Map.merge(first_data, %{customer: same_customer, new_optional_field: nil})
     %{id: receipt_id} = qualify_webhook(first_payment, :qualified, :applied)
 
-    {:error, %Ash.Error.Forbidden{}} =
-      Ash.get(NewYou.Commerce.HostedPaymentReceipt, receipt_id, authorize?: true)
+    # The privileged read in qualify_webhook/3 found this exact receipt.
+    # Ash filters it out of the anonymous read.
+    {:ok, nil} =
+      Ash.get(NewYou.Commerce.HostedPaymentReceipt, receipt_id,
+        authorize?: true,
+        not_found_error?: false
+      )
 
     first_right = deliver_to_accepted_recipient(first)
 
