@@ -7,7 +7,7 @@
     "WELL-191"
   ],
   "implementation_revision": {
-    "git_sha": "76eadeabd2f02e68380c02d06fa899514102e09d",
+    "git_sha": "1ea93e36c34cba83ba55864a9193298085cbe355",
     "semantics": "WELL-219 fixture receipt and known-reference recovery with a DEV-only Voelgoedwinkel Paystack TEST adapter."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -332,7 +332,7 @@
           "Due time matches a claimable dispatch"
         ],
         "side_effects": [
-          "Reserve the next attempt and check its visibility independently before HTTP. Backoff grows from 30 seconds to a 900-second cap. The fixture accepts one integer Retry-After value, clamps it to 60–900 seconds and only extends the current due time. Other forms use a 60-second fallback. Actual provider rate limiting is outside this fixture policy."
+          "Reserve the next attempt and check its visibility independently before HTTP. Backoff grows from 30 seconds to a 900-second cap. The fixture accepts one integer Retry-After value, clamps it to 60\u2013900 seconds and only extends the current due time. Other forms use a 60-second fallback. Actual provider rate limiting is outside this fixture policy."
         ],
         "terminal": false,
         "source_ids": [
@@ -790,13 +790,13 @@
       "id": "actual_observation",
       "path": "lib/new_you/commerce/paystack_payment_observation.ex",
       "symbol": "defmodule NewYou.Commerce.PaystackPaymentObservation",
-      "sha256": "551d5a4d4456837ee709b92476b0026af142fd5041a35894b477943314279247"
+      "sha256": "6387dec950cb8a9cce5e1b7c243e6b9f98c19f65fe5d117a76d33c3f878d19b4"
     },
     {
       "id": "actual_settings",
       "path": "lib/new_you/commerce/paystack_test_integration.ex",
       "symbol": "def webhook_settings",
-      "sha256": "dffe37a62e04af26efe0e77f5837e25febc8f1bbe526009ec6955a4bf2e0fece"
+      "sha256": "7cdd31491e1bd6e2434f993abf79caf90ad2ef6eefdd5c2dc00a81c09e09983f"
     },
     {
       "id": "actual_dev_proof",
