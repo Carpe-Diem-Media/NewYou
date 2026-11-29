@@ -532,7 +532,8 @@
       "cases": [
         "DEV hostname-verified local TLS Verify, signed raw ingress replay and durable Commerce and Entitlements result",
         "Exhausted reference remains discoverable across approved attempt/source change; queued Verify succeeds without browser or webhook, then a persisted receipt replays after the scope change",
-        "Claims are scheduled while reconciliation is disabled. The data migration schedules an older unscheduled claim, excludes a paid zero-round claim, and lets the generated scheduler discover the restored work."
+        "Claims are scheduled while reconciliation is disabled. The data migration schedules an older unscheduled claim, excludes a paid zero-round claim, and lets the generated scheduler discover the restored work.",
+        "A scoped receipt insert failure at DEV ingress returns 503 with no durable effects, then a signed retry and replay converge to one receipt and Plan right."
       ],
       "proves": "The DEV fixture program asserts one payment, one consequence, one held Plan right and zero Assessment credits.",
       "limits": "Uses local provider doubles in the CI network namespace. Actual hosted card payment and signature mode require separate evidence.",
@@ -811,7 +812,7 @@
       "id": "actual_dev_proof",
       "path": "test/proof/well190_dev_checkout.exs",
       "symbol": "defp prove_payment",
-      "sha256": "cddea6fff19c5ce1184aa62e094ec05226cf6c480c0ac9adc87bcdc4adc40303"
+      "sha256": "af1e5349da1efd7198fdfa59bbf1dd1d251f93514720143f925393c2614affad"
     },
     {
       "id": "actual_signature_test",

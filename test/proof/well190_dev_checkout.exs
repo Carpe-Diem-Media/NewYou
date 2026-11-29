@@ -86,6 +86,8 @@ defmodule NewYou.Proof.DevelopmentCheckout do
 
       %{verify_round: 0, verify_after: nil} =
         Ash.get!(HostedDispatch, paid_attempt, authorize?: false)
+
+      prove_checkout(:webhook_commit_failure, approved_plan)
     after
       Supervisor.stop(server)
     end
@@ -169,6 +171,65 @@ defmodule NewYou.Proof.DevelopmentCheckout do
     attempt_id
   end
 
+  defp prove_payment(accepted, reference, :webhook_commit_failure) do
+    {raw, signature} = signed_webhook(reference)
+    true = Regex.match?(~r/\A[0-9a-f]{32}\z/, reference)
+
+    Repo.query!(
+      """
+      ALTER TABLE commerce_hosted_payment_receipts
+      ADD CONSTRAINT dev_proof_reject_receipt CHECK (reference <> '#{reference}') NOT VALID
+      """,
+      [],
+      log: false
+    )
+
+    try do
+      503 = post_webhook(raw, signature)
+      [0, 0, 0, 0, 0] = webhook_counts(accepted, reference)
+    after
+      Repo.query!(
+        "ALTER TABLE commerce_hosted_payment_receipts DROP CONSTRAINT dev_proof_reject_receipt",
+        [],
+        log: false
+      )
+    end
+
+    assert_quiet()
+    200 = post_webhook(raw, signature)
+    [1, 0, 0, 0, 0] = webhook_counts(accepted, reference)
+
+    %{rows: [[receipt_id]]} =
+      Repo.query!(
+        "SELECT id::text FROM commerce_hosted_payment_receipts WHERE source = 'webhook' AND reference = $1 AND state = 'pending'",
+        [reference],
+        log: false
+      )
+
+    :ok = Commerce.apply_hosted_payment_evidence(receipt_id)
+
+    %{state: :qualified, classification: :applied} =
+      Ash.get!(NewYou.Commerce.HostedPaymentReceipt, receipt_id, authorize?: false)
+
+    {:ok, [consequence]} = Commerce.open_plan_payment_consequences(accepted.purchase_id)
+
+    {:ok, %{id: right_id, state: :held_unconsumed}} =
+      Commerce.deliver_plan_payment_consequence(consequence)
+
+    200 = post_webhook(raw, signature)
+    :ok = Commerce.apply_hosted_payment_evidence(receipt_id)
+
+    {:ok, %{id: ^right_id, state: :held_unconsumed}} =
+      Commerce.deliver_plan_payment_consequence(consequence)
+
+    [1, 1, 1, 1, 0] = webhook_counts(accepted, reference)
+    assert_quiet()
+
+    IO.puts(
+      "DEV v1 receipt insert failure returned 503; retry created exactly one payment, consequence and Plan right"
+    )
+  end
+
   defp prove_payment(accepted, reference, recovery) do
     id = accepted.attempt_id
     purchase_id = accepted.purchase_id
@@ -207,10 +268,7 @@ defmodule NewYou.Proof.DevelopmentCheckout do
     :ok = HostedPaymentEvidence.verify_due(id)
     assert_quiet()
 
-    raw = Jason.encode!(%{event: "charge.success", data: payment_data(reference)})
-    timestamp = Integer.to_string(System.system_time(:second))
-    digest = :crypto.mac(:hmac, :sha512, @signing_key, [timestamp, ".", raw])
-    signature = "t=" <> timestamp <> ",v1=key:" <> Base.encode16(digest, case: :lower)
+    {raw, signature} = signed_webhook(reference)
 
     System.put_env("NEW_YOU_PAYSTACK_TEST_APPROVED_ATTEMPT_ID", approved_attempt)
     System.put_env("NEW_YOU_PAYSTACK_DEV_PLAN_APPROVAL", approved_source)
@@ -262,6 +320,34 @@ defmodule NewYou.Proof.DevelopmentCheckout do
     System.put_env("NEW_YOU_PAYSTACK_DEV_PLAN_APPROVAL", approved_source)
   end
 
+  defp webhook_counts(accepted, reference) do
+    %{rows: [counts]} =
+      Repo.query!(
+        """
+        SELECT (SELECT count(*) FROM commerce_hosted_payment_receipts WHERE reference = $3 OR requested_reference = $3),
+               (SELECT count(*) FROM commerce_verified_payments WHERE purchase_id = $1),
+               (SELECT count(*) FROM commerce_payment_consequences WHERE purchase_id = $1),
+               (SELECT count(*) FROM entitlements_plan_rights WHERE purchase_id = $1),
+               (SELECT count(*) FROM entitlements_assessment_credit_evidence WHERE recipient_id = $2)
+        """,
+        [
+          Ecto.UUID.dump!(accepted.purchase_id),
+          Ecto.UUID.dump!(accepted.recipient_id),
+          reference
+        ],
+        log: false
+      )
+
+    counts
+  end
+
+  defp signed_webhook(reference) do
+    raw = Jason.encode!(%{event: "charge.success", data: payment_data(reference)})
+    timestamp = Integer.to_string(System.system_time(:second))
+    digest = :crypto.mac(:hmac, :sha512, @signing_key, [timestamp, ".", raw])
+    {raw, "t=" <> timestamp <> ",v1=key:" <> Base.encode16(digest, case: :lower)}
+  end
+
   defp prepare_verify_recovery(attempt, :exhausted) do
     %{verify_round: 6, verify_after: due_at} =
       Ash.update!(attempt, %{verify_round: 6, verify_after: DateTime.add(DateTime.utc_now(), -1)},
@@ -292,6 +378,7 @@ defmodule NewYou.Proof.DevelopmentCheckout do
 
   defp transaction_id(:exhausted), do: @transaction
   defp transaction_id(:legacy), do: @transaction - 1
+  defp transaction_id(:webhook_commit_failure), do: @transaction - 2
 
   defp perform_due_verify(attempt_id) do
     scheduler = NewYou.Commerce.Schedulers.VerifyPaystackTestReference
