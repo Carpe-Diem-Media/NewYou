@@ -537,7 +537,8 @@
         "Normal Oban cron rediscovers a due Verify after interruption of the application PostgreSQL pool, completes the Plan delivery, and remains idempotent at a later tick.",
         "DEV webhook-first and Verify-first confirmations converge. When both overlap, PostgreSQL shows independent workers waiting for the same purchase, followed by one applied receipt and one replayed receipt.",
         "Fresh DEV BEAMs recover after signed receipt commit and after Plan grant before delivery acknowledgement. Receipt, payment, consequence, right and claim identities remain stable.",
-        "DEV signed amount mismatches are quarantined before payment. The reusable authorization canary is absent from the rejected receipts and captured logs. Later valid evidence and replay produce one Plan right."
+        "DEV signed amount mismatches are quarantined before payment. The reusable authorization canary is absent from the rejected receipts and captured logs. Later valid evidence and replay produce one Plan right.",
+        "DEV scheduled Verify preserves the original claim through HTTP 404, bounded 429 and 503. Each response leaves no payment effect and a durable future due time. A later success applies one payment and closes the schedule."
       ],
       "proves": "The DEV fixture program asserts one payment, one consequence, one held Plan right and zero Assessment credits.",
       "limits": "Uses local provider doubles in the CI network namespace. Actual hosted card payment and signature mode require separate evidence.",
@@ -816,7 +817,7 @@
       "id": "actual_dev_proof",
       "path": "test/proof/well190_dev_checkout.exs",
       "symbol": "defp prove_payment",
-      "sha256": "5ed56ecc17e216355056050f7c26c523b4e2cff72c2f9a805dd9f31fad34a2bb"
+      "sha256": "5998985931bdbdf2c3b3ff9e143bb1a70abc76080eabd8fc786818c8cd17e871"
     },
     {
       "id": "actual_signature_test",

@@ -106,6 +106,7 @@ defmodule NewYou.Proof.DevelopmentCheckout do
     prove_checkout(:webhook_first, approved_plan)
     prove_checkout(:concurrent_confirmation, approved_plan)
     prove_checkout(:restart_recovery, approved_plan)
+    prove_checkout(:temporary_verify_failures, approved_plan)
     prove_checkout(:unattended_recovery, approved_plan)
   end
 
@@ -408,6 +409,76 @@ defmodule NewYou.Proof.DevelopmentCheckout do
 
     assert_quiet()
     IO.puts("DEV #{order} confirmation produced one payment, consequence and Plan right")
+  end
+
+  defp prove_payment(accepted, reference, :temporary_verify_failures) do
+    id = accepted.attempt_id
+    %{claim_id: claim, reference: ^reference} = Ash.get!(HostedDispatch, id, authorize?: false)
+    [0, 0, 0, 0, 0] = webhook_counts(accepted, reference)
+
+    # The clock advances only in the disposable fixture. The worker owns each new due time.
+    try do
+      for {{response, outcome, delay}, round} <-
+            Enum.with_index(
+              [
+                {"404", "not_found", 30},
+                {"429", "rate_limited", 900},
+                {"503", "unavailable", 120}
+              ],
+              1
+            ) do
+        System.put_env("NEWYOU_DEV_PROOF_VERIFY_RESPONSE", response)
+        make_verify_due(id)
+        before_read = DateTime.utc_now()
+        perform_due_verify(id)
+        assert_verify_seen(reference)
+        after_read = DateTime.utc_now()
+
+        %{claim_id: ^claim, reference: ^reference, verify_round: ^round, verify_after: due} =
+          Ash.get!(HostedDispatch, id, authorize?: false)
+
+        true = DateTime.compare(due, DateTime.add(before_read, delay)) in [:eq, :gt]
+        true = DateTime.compare(due, DateTime.add(after_read, delay)) in [:eq, :lt]
+
+        %{rows: [[1]]} =
+          Repo.query!(
+            """
+            SELECT count(*) FROM commerce_hosted_payment_receipts
+            WHERE source = 'verify' AND requested_reference = $1
+              AND state = 'unresolved' AND classification = $2
+            """,
+            [reference, outcome],
+            log: false
+          )
+
+        [^round, 0, 0, 0, 0] = webhook_counts(accepted, reference)
+        assert_verify_not_scheduled(id)
+      end
+    after
+      System.delete_env("NEWYOU_DEV_PROOF_VERIFY_RESPONSE")
+    end
+
+    make_verify_due(id)
+    perform_due_verify(id)
+    assert_verify_seen(reference)
+    "verify" = applied_source(accepted.purchase_id)
+
+    {:ok, [consequence]} = Commerce.open_plan_payment_consequences(accepted.purchase_id)
+
+    {:ok, %{id: right, state: :held_unconsumed}} =
+      Commerce.deliver_plan_payment_consequence(consequence)
+
+    {:ok, %{id: ^right, state: :held_unconsumed}} =
+      Commerce.deliver_plan_payment_consequence(consequence)
+
+    [4, 1, 1, 1, 0] = webhook_counts(accepted, reference)
+    true = fulfilled_plan_right?(accepted.purchase_id)
+
+    %{claim_id: ^claim, reference: ^reference, verify_after: nil} =
+      Ash.get!(HostedDispatch, id, authorize?: false)
+
+    assert_verify_not_scheduled(id)
+    IO.puts("DEV scheduled Verify recovered after HTTP 404, bounded 429 and 503")
   end
 
   defp prove_payment(accepted, reference, recovery) do
@@ -892,6 +963,25 @@ defmodule NewYou.Proof.DevelopmentCheckout do
   defp transaction_id(:webhook_first), do: @transaction - 4
   defp transaction_id(:concurrent_confirmation), do: @transaction - 5
   defp transaction_id(:restart_recovery), do: @transaction - 6
+  defp transaction_id(:temporary_verify_failures), do: @transaction - 7
+
+  defp make_verify_due(id) do
+    attempt = Ash.get!(HostedDispatch, id, authorize?: false)
+
+    Ash.update!(
+      attempt,
+      %{verify_round: attempt.verify_round, verify_after: DateTime.add(DateTime.utc_now(), -1)},
+      action: :defer_verify,
+      authorize?: false
+    )
+  end
+
+  defp assert_verify_not_scheduled(attempt_id) do
+    :ok = @verify_scheduler.perform(%Oban.Job{args: %{}})
+    [] = available_verify_jobs(attempt_id)
+    :ok = HostedPaymentEvidence.verify_due(attempt_id)
+    assert_quiet()
+  end
 
   defp perform_due_verify(attempt_id) do
     job = queue_due_verify(attempt_id)
@@ -900,21 +990,23 @@ defmodule NewYou.Proof.DevelopmentCheckout do
   end
 
   defp queue_due_verify(attempt_id) do
-    scheduler = NewYou.Commerce.Schedulers.VerifyPaystackTestReference
-    worker = NewYou.Commerce.Workers.VerifyPaystackTestReference
-    :ok = scheduler.perform(%Oban.Job{args: %{}})
+    :ok = @verify_scheduler.perform(%Oban.Job{args: %{}})
+    [[job_id]] = available_verify_jobs(attempt_id)
+    Repo.get!(Oban.Job, job_id)
+  end
 
-    %{rows: [[job_id]]} =
+  defp available_verify_jobs(attempt_id) do
+    %{rows: rows} =
       Repo.query!(
         """
         SELECT id FROM oban_jobs WHERE worker = $1 AND state = 'available'
           AND args->'primary_key'->>'attempt_id' = $2
         """,
-        [inspect(worker), attempt_id],
+        [inspect(@verify_worker), attempt_id],
         log: false
       )
 
-    Repo.get!(Oban.Job, job_id)
+    rows
   end
 
   defp post_webhook(raw, signature) do
@@ -1043,7 +1135,24 @@ defmodule NewYou.Proof.DevelopmentCheckout do
       ) do
     ["Bearer rk_test_dev_proof_canary"] = Plug.Conn.get_req_header(conn, "authorization")
     send(owner, {:verify, reference})
-    Plug.Conn.send_resp(conn, 200, Jason.encode!(%{status: true, data: payment_data(reference)}))
+
+    case System.get_env("NEWYOU_DEV_PROOF_VERIFY_RESPONSE") do
+      "404" ->
+        Plug.Conn.send_resp(conn, 404, "")
+
+      "429" ->
+        conn |> Plug.Conn.put_resp_header("retry-after", "3600") |> Plug.Conn.send_resp(429, "")
+
+      "503" ->
+        Plug.Conn.send_resp(conn, 503, "")
+
+      nil ->
+        Plug.Conn.send_resp(
+          conn,
+          200,
+          Jason.encode!(%{status: true, data: payment_data(reference)})
+        )
+    end
   end
 
   def call(conn, owner) do
