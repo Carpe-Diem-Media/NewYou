@@ -139,6 +139,7 @@ defmodule NewYou.Commerce.HostedPaymentEvidenceTest do
   } do
     P805.with_fixture(fn ->
       with_checkout(fn accepted, recipient, reference, _observed ->
+        assert accepted.terms.amount_minor == 47_500
         base = data(reference)
 
         for wrong <- [
@@ -160,6 +161,10 @@ defmodule NewYou.Commerce.HostedPaymentEvidenceTest do
                  quarantined: 6,
                  unresolved: 1
                }
+
+        assert Enum.any?(evidence(reference), fn receipt ->
+                 receipt.amount_minor == 39_900 and receipt.classification == :source_mismatch
+               end)
 
         assert [] == payments(accepted)
         assert {:ok, []} == Entitlements.plan_rights(recipient.credentials)

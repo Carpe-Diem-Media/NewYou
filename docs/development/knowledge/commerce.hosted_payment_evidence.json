@@ -536,7 +536,8 @@
         "A scoped receipt insert failure at DEV ingress returns 503 with no durable effects, then a signed retry and replay converge to one receipt and Plan right.",
         "Normal Oban cron rediscovers a due Verify after interruption of the application PostgreSQL pool, completes the Plan delivery, and remains idempotent at a later tick.",
         "DEV webhook-first and Verify-first confirmations converge. When both overlap, PostgreSQL shows independent workers waiting for the same purchase, followed by one applied receipt and one replayed receipt.",
-        "Fresh DEV BEAMs recover after signed receipt commit and after Plan grant before delivery acknowledgement. Receipt, payment, consequence, right and claim identities remain stable."
+        "Fresh DEV BEAMs recover after signed receipt commit and after Plan grant before delivery acknowledgement. Receipt, payment, consequence, right and claim identities remain stable.",
+        "DEV signed amount mismatches are quarantined before payment. The reusable authorization canary is absent from the rejected receipts and captured logs. Later valid evidence and replay produce one Plan right."
       ],
       "proves": "The DEV fixture program asserts one payment, one consequence, one held Plan right and zero Assessment credits.",
       "limits": "Uses local provider doubles in the CI network namespace. Actual hosted card payment and signature mode require separate evidence.",
@@ -737,7 +738,7 @@
       "id": "test",
       "path": "test/new_you/commerce/hosted_payment_evidence_test.exs",
       "symbol": "defmodule NewYou.Commerce.HostedPaymentEvidenceTest",
-      "sha256": "f6ec59c035b189a8b9ce58c245227632944e152c1e504b4da09deb783960f0f9"
+      "sha256": "8a6c0f894e7e4358783a61c649516668589129314b4ac13524fce29e94bc9c6b"
     },
     {
       "id": "fixture_cleanup",
@@ -815,7 +816,7 @@
       "id": "actual_dev_proof",
       "path": "test/proof/well190_dev_checkout.exs",
       "symbol": "defp prove_payment",
-      "sha256": "99d4de2a6962e0ddeaa59ebdedc1519e7cc6280b30556ef2e2e3453fa3ab02cd"
+      "sha256": "5ed56ecc17e216355056050f7c26c523b4e2cff72c2f9a805dd9f31fad34a2bb"
     },
     {
       "id": "actual_signature_test",

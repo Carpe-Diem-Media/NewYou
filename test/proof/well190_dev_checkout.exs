@@ -335,10 +335,26 @@ defmodule NewYou.Proof.DevelopmentCheckout do
 
   defp prove_payment(accepted, reference, order)
        when order in [:webhook_first, :concurrent_confirmation] do
+    %{claim_id: claim, reference: ^reference, verify_after: due} =
+      Ash.get!(HostedDispatch, accepted.attempt_id, authorize?: false)
+
+    prior_receipts =
+      if order == :webhook_first do
+        prove_rejected_amounts(accepted, reference)
+
+        %{claim_id: ^claim, reference: ^reference, verify_after: ^due} =
+          Ash.get!(HostedDispatch, accepted.attempt_id, authorize?: false)
+
+        2
+      else
+        0
+      end
+
     {raw, signature} = signed_webhook(reference)
     200 = post_webhook(raw, signature)
     200 = post_webhook(raw, signature)
-    [1, 0, 0, 0, 0] = webhook_counts(accepted, reference)
+    pending_count = prior_receipts + 1
+    [^pending_count, 0, 0, 0, 0] = webhook_counts(accepted, reference)
 
     %{rows: [[receipt_id]]} =
       Repo.query!(
@@ -353,7 +369,7 @@ defmodule NewYou.Proof.DevelopmentCheckout do
           :ok = Commerce.apply_hosted_payment_evidence(receipt_id)
           :ok = HostedPaymentEvidence.verify_due(accepted.attempt_id)
           "webhook" = applied_source(accepted.purchase_id)
-          1
+          pending_count
 
         :concurrent_confirmation ->
           run_concurrent_confirmation(accepted, receipt_id)
@@ -386,6 +402,10 @@ defmodule NewYou.Proof.DevelopmentCheckout do
 
     [^receipt_count, 1, 1, 1, 0] = webhook_counts(accepted, reference)
     true = fulfilled_plan_right?(accepted.purchase_id)
+
+    %{claim_id: ^claim, reference: ^reference, verify_after: nil} =
+      Ash.get!(HostedDispatch, accepted.attempt_id, authorize?: false)
+
     assert_quiet()
     IO.puts("DEV #{order} confirmation produced one payment, consequence and Plan right")
   end
@@ -777,8 +797,61 @@ defmodule NewYou.Proof.DevelopmentCheckout do
     end
   end
 
-  defp signed_webhook(reference) do
-    raw = Jason.encode!(%{event: "charge.success", data: payment_data(reference)})
+  defp prove_rejected_amounts(accepted, reference) do
+    {:ok, _} = Application.ensure_all_started(:ex_unit)
+    canary = "offline_reusable_authorization_canary"
+
+    payload =
+      Map.put(payment_data(reference), :authorization, %{
+        reusable: true,
+        authorization_code: canary
+      })
+
+    cases = [
+      {%{payload | amount: 39_899, requested_amount: 39_899}, "source_mismatch"},
+      {%{payload | amount: 39_899}, "amount_mismatch"}
+    ]
+
+    for {{data, reason}, count} <- Enum.with_index(cases, 1) do
+      {raw, signature} = sign_payment_data(data)
+
+      logs =
+        ExUnit.CaptureLog.capture_log(fn ->
+          200 = post_webhook(raw, signature)
+
+          %{rows: [[receipt_id]]} =
+            Repo.query!(
+              "SELECT id::text FROM commerce_hosted_payment_receipts WHERE reference = $1 AND source = 'webhook' AND state = 'pending'",
+              [reference],
+              log: false
+            )
+
+          :ok = Commerce.apply_hosted_payment_evidence(receipt_id)
+
+          %{rows: [["quarantined", ^reason, false]]} =
+            Repo.query!(
+              """
+              SELECT state, classification, strpos(to_jsonb(receipt)::text, $2) > 0
+              FROM commerce_hosted_payment_receipts AS receipt WHERE id = $1
+              """,
+              [Ecto.UUID.dump!(receipt_id), canary],
+              log: false
+            )
+        end)
+
+      false = String.contains?(logs, canary)
+      [^count, 0, 0, 0, 0] = webhook_counts(accepted, reference)
+    end
+
+    IO.puts(
+      "DEV signed wrong amounts were quarantined without payment or authorization retention"
+    )
+  end
+
+  defp signed_webhook(reference), do: sign_payment_data(payment_data(reference))
+
+  defp sign_payment_data(data) do
+    raw = Jason.encode!(%{event: "charge.success", data: data})
     timestamp = Integer.to_string(System.system_time(:second))
     digest = :crypto.mac(:hmac, :sha512, @signing_key, [timestamp, ".", raw])
     {raw, "t=" <> timestamp <> ",v1=key:" <> Base.encode16(digest, case: :lower)}
