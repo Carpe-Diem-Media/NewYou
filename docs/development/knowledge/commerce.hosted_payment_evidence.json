@@ -6,7 +6,7 @@
     "WELL-219"
   ],
   "implementation_revision": {
-    "git_sha": "4497a74dbefa5b8415a204da9efa89544839d134",
+    "git_sha": "6afab194065e33dcf75a43c1c63c57bd7fb404b0",
     "semantics": "Provider-disabled payment evidence and authenticated known-reference recovery for the existing standalone Plan."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -649,7 +649,7 @@
       "id": "transport",
       "path": "lib/new_you/commerce/paystack_checkout.ex",
       "symbol": "def build_verify(reference",
-      "sha256": "8d570ac0ea05d0aa871b8a03bfa731234ef012f174b742d047996195c6801c0e"
+      "sha256": "7bdf099898d6603dff2f60a72ff4106bf6f099c2611210d780fe931633d7542f"
     },
     {
       "id": "endpoint",

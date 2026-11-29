@@ -7,7 +7,7 @@
     "WELL-190"
   ],
   "implementation_revision": {
-    "git_sha": "811c44db5cde68f6a97400911c64cb074b4f2a2d",
+    "git_sha": "6afab194065e33dcf75a43c1c63c57bd7fb404b0",
     "semantics": "WELL-190 allows local DEV execution for an exact operator-approved Plan and current self-payer. HostedCheckout alone builds and runs Initialize after independently observing its newly committed dispatch claim. TEST fixture isolation, runtime activation, request redaction and no-retry behavior are verified locally."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -413,6 +413,7 @@
         "The TEST checkout rejects external runtime activation without creating a dispatch record",
         "A substituted TLS certificate produces zero receiver-observed requests and preserves the ambiguity fence",
         "Ciphertext alteration or a different claim or reference fails authenticated capability recovery",
+        "An ambient SSLKEYLOGFILE creates no key-log artifact during the synthetic TLS request",
         "MG-02 removes public Initialize builders and counts zero requests for missing preparation, an unauthorized payer and an outer transaction, with one request after a committed claim and zero on replay",
         "MG-04 kills the initializing process after a valid provider response is encrypted and before persistence, then proves fresh-BEAM ambiguity with the original claim and no replay POST"
       ],
@@ -615,7 +616,7 @@
       "id": "adapter",
       "path": "lib/new_you/commerce/paystack_checkout.ex",
       "symbol": "defmodule NewYou.Commerce.PaystackCheckout",
-      "sha256": "8d570ac0ea05d0aa871b8a03bfa731234ef012f174b742d047996195c6801c0e"
+      "sha256": "7bdf099898d6603dff2f60a72ff4106bf6f099c2611210d780fe931633d7542f"
     },
     {
       "id": "purchase",
@@ -651,7 +652,7 @@
       "id": "binding_test",
       "path": "test/new_you/commerce/hosted_checkout_test.exs",
       "symbol": "defmodule NewYou.Commerce.HostedCheckoutTest",
-      "sha256": "a0628b8cda6ad084180e6996c788e8f620c259c60fe539b7ac7008fdee893db9"
+      "sha256": "a3f1a5ab8401230ec8852e43cba5adf5208d2d8b026963e699bca90470b63495"
     },
     {
       "id": "recovery_test",
@@ -705,7 +706,7 @@
       "id": "test_integration",
       "path": "lib/new_you/commerce/paystack_test_integration.ex",
       "symbol": "defmodule NewYou.Commerce.PaystackTestIntegration",
-      "sha256": "f7f33aa41abf3159d7077ddf3827593ea09bd66c190935222fa37c57886651a9"
+      "sha256": "ebda17463fcabb3804f4d7d7590bc968f006496509c6537444d256df1188d116"
     },
     {
       "id": "provider_schema",

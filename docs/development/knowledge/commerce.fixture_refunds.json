@@ -6,7 +6,7 @@
     "WELL-221"
   ],
   "implementation_revision": {
-    "git_sha": "624a4905fec3a5054353be9b7f1cd1d7abc4b1fb",
+    "git_sha": "6afab194065e33dcf75a43c1c63c57bd7fb404b0",
     "semantics": "Provider-disabled refund dispatch, recoverable capped reads, source-qualified excess, durable provider ID conflict classification and privacy-safe Entitlements convergence."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -851,7 +851,7 @@
       "id": "transport",
       "path": "lib/new_you/commerce/paystack_checkout.ex",
       "symbol": "def build_refund(",
-      "sha256": "8d570ac0ea05d0aa871b8a03bfa731234ef012f174b742d047996195c6801c0e"
+      "sha256": "7bdf099898d6603dff2f60a72ff4106bf6f099c2611210d780fe931633d7542f"
     },
     {
       "id": "ingress",
