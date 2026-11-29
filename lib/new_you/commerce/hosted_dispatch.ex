@@ -93,9 +93,7 @@ defmodule NewYou.Commerce.HostedDispatch do
         trigger :verify_paystack_test_reference do
           action :verify_paystack_test_reference
 
-          where expr(
-                  integration == :voelgoedwinkel and verify_after <= now() and verify_round < 6
-                )
+          where expr(integration == :voelgoedwinkel and verify_after <= now())
 
           scheduler_cron "* * * * *"
           queue :commerce

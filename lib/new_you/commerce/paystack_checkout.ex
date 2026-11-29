@@ -11,7 +11,7 @@ defmodule NewYou.Commerce.PaystackCheckout do
       def verify_paystack_test(reference, settings) do
         with %NewYou.Commerce.PaystackTestIntegration{listener: :paystack} <- settings,
              {:ok, ^settings} <-
-               NewYou.Commerce.PaystackTestIntegration.settings(settings.attempt_id),
+               NewYou.Commerce.PaystackTestIntegration.reconciliation_settings(),
              true <- NewYou.Commerce.PaystackTestIntegration.transport_observers_safe?(),
              true <- reference =~ ~r/\A[0-9a-f]{32}\z/ do
           {transport, collect} =

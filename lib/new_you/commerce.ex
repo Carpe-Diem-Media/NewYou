@@ -231,8 +231,7 @@ defmodule NewYou.Commerce do
       AssessmentAdmissions,
       HostedDispatch,
       HostedPaymentReceipt,
-      OfferAdmission,
-      PaystackTestIntegration
+      OfferAdmission
     }
 
     if Mix.env() == :test do
@@ -281,12 +280,11 @@ defmodule NewYou.Commerce do
 
     defp process_fixture_evidence(id) do
       case HostedPaymentReceipt
-           |> Ash.Query.filter(id == ^id)
+           |> Ash.Query.filter(id == ^id and integration == ^hosted_evidence_integration())
            |> Ash.Query.lock(:for_update)
            |> Ash.read_one(authorize?: false) do
         {:ok, %HostedPaymentReceipt{state: :pending} = receipt} ->
-          with true <- receipt.integration == hosted_evidence_integration(),
-               {:ok, state, reason} <- qualify_fixture_receipt(receipt),
+          with {:ok, state, reason} <- qualify_fixture_receipt(receipt),
                {:ok, _} <-
                  Ash.update(receipt, %{state: state, classification: reason},
                    action: :classify,
@@ -327,16 +325,24 @@ defmodule NewYou.Commerce do
 
     defp qualify_fixture_receipt(%{outcome: reason}), do: {:ok, :quarantined, reason}
 
-    defp authorize_hosted_receipt(%{integration: :voelgoedwinkel, attempt_id: id}) do
-      with true <- PaystackTestIntegration.reconciliation_enabled?(),
-           {:ok, %{listener: :paystack}} <- PaystackTestIntegration.settings(id) do
-        :ok
-      else
-        _ -> {:error, :unavailable}
+    if Mix.env() == :dev do
+      defp authorize_hosted_receipt(%{integration: :voelgoedwinkel}) do
+        case NewYou.Commerce.PaystackTestIntegration.reconciliation_settings() do
+          {:ok, _} -> :ok
+          :error -> {:error, :unavailable}
+        end
       end
-    end
 
-    defp authorize_hosted_receipt(%{integration: :local_fixture}), do: :ok
+      defp reconciliation_snapshot(purchase),
+        do: OfferAdmission.bound_reconciliation_snapshot(purchase)
+
+      defp reconciliation_privacy(purchase),
+        do: OfferAdmission.current_reconciliation_privacy(purchase)
+    else
+      defp authorize_hosted_receipt(%{integration: :local_fixture}), do: :ok
+      defp reconciliation_snapshot(purchase), do: OfferAdmission.bound_snapshot(purchase)
+      defp reconciliation_privacy(purchase), do: OfferAdmission.current_parties_privacy(purchase)
+    end
 
     defp classify_bound_fixture_receipt(%{outcome: :pending}, _purchase, _attempt),
       do: {:ok, :unresolved, :pending}
@@ -358,7 +364,7 @@ defmodule NewYou.Commerce do
       do: {:ok, :quarantined, :source_mismatch}
 
     defp classify_bound_fixture_receipt(receipt, purchase, attempt) do
-      with :ok <- OfferAdmission.current_parties_privacy(purchase),
+      with :ok <- reconciliation_privacy(purchase),
            {:ok, prior} <- fixture_payment_history(purchase, receipt) do
         apply_fixture_payment(prior, purchase, attempt, receipt)
       end
@@ -395,7 +401,7 @@ defmodule NewYou.Commerce do
           with true <-
                  purchase.amount_minor == receipt.amount_minor and
                    purchase.currency == receipt.currency,
-               %{terms: %{product: :plan}} = snapshot <- OfferAdmission.bound_snapshot(purchase),
+               %{terms: %{product: :plan}} = snapshot <- reconciliation_snapshot(purchase),
                true <- HostedDispatch.source_digest(snapshot) == attempt.source_digest do
             {:ok, purchase}
           else

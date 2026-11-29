@@ -162,12 +162,31 @@ defmodule NewYou.Proof.DevelopmentCheckout do
 
     true = DateTime.after?(scheduled, DateTime.utc_now())
 
-    Ash.update!(attempt, %{verify_after: DateTime.add(DateTime.utc_now(), -1)},
+    Ash.update!(attempt, %{verify_round: 6, verify_after: DateTime.add(DateTime.utc_now(), -1)},
       action: :defer_verify,
       authorize?: false
     )
 
-    :ok = HostedPaymentEvidence.verify_due(id)
+    approved_attempt = System.fetch_env!("NEW_YOU_PAYSTACK_TEST_APPROVED_ATTEMPT_ID")
+    approved_source = System.fetch_env!("NEW_YOU_PAYSTACK_DEV_PLAN_APPROVAL")
+
+    next_attempt = Ecto.UUID.generate()
+
+    next_source =
+      approved_source
+      |> Jason.decode!()
+      |> Map.new(fn {field, _} -> {field, Ecto.UUID.generate()} end)
+      |> Jason.encode!()
+
+    System.put_env("NEW_YOU_PAYSTACK_TEST_APPROVED_ATTEMPT_ID", next_attempt)
+    System.put_env("NEW_YOU_PAYSTACK_DEV_PLAN_APPROVAL", next_source)
+
+    true =
+      NewYou.Commerce.Schedulers.VerifyPaystackTestReference.stream(HostedDispatch, nil, nil)
+      |> Enum.any?(&(&1.attempt_id == id and &1.verify_round == 6))
+
+    # No browser return or webhook has supplied evidence for the original attempt.
+    perform_due_verify(id)
 
     receive do
       {:verify, ^reference} -> :ok
@@ -183,8 +202,13 @@ defmodule NewYou.Proof.DevelopmentCheckout do
     digest = :crypto.mac(:hmac, :sha512, @signing_key, [timestamp, ".", raw])
     signature = "t=" <> timestamp <> ",v1=key:" <> Base.encode16(digest, case: :lower)
 
+    System.put_env("NEW_YOU_PAYSTACK_TEST_APPROVED_ATTEMPT_ID", approved_attempt)
+    System.put_env("NEW_YOU_PAYSTACK_DEV_PLAN_APPROVAL", approved_source)
     401 = post_webhook(raw <> " ", signature)
     200 = post_webhook(raw, signature)
+
+    System.put_env("NEW_YOU_PAYSTACK_TEST_APPROVED_ATTEMPT_ID", next_attempt)
+    System.put_env("NEW_YOU_PAYSTACK_DEV_PLAN_APPROVAL", next_source)
     200 = post_webhook(raw, signature)
 
     %{rows: [[receipt_id]]} =
@@ -196,12 +220,19 @@ defmodule NewYou.Proof.DevelopmentCheckout do
 
     :ok = Commerce.apply_hosted_payment_evidence(receipt_id)
     :ok = Commerce.apply_hosted_payment_evidence(receipt_id)
+
+    %{state: :qualified, classification: :replayed} =
+      Ash.get!(NewYou.Commerce.HostedPaymentReceipt, receipt_id, authorize?: false)
+
     {:ok, [consequence]} = Commerce.open_plan_payment_consequences(purchase_id)
 
-    {:ok, %{state: :held_unconsumed} = right} =
+    {:ok,
+     %{id: right_id, payment_id: payment_id, purchase_id: ^purchase_id, state: :held_unconsumed}} =
       Commerce.deliver_plan_payment_consequence(consequence)
 
-    {:ok, ^right} = Commerce.deliver_plan_payment_consequence(consequence)
+    {:ok,
+     %{id: ^right_id, payment_id: ^payment_id, purchase_id: ^purchase_id, state: :held_unconsumed}} =
+      Commerce.deliver_plan_payment_consequence(consequence)
 
     %{rows: [[1, 1, 1, 0]]} =
       Repo.query!(
@@ -216,8 +247,31 @@ defmodule NewYou.Proof.DevelopmentCheckout do
       )
 
     IO.puts(
-      "DEV scheduled Verify and signed replay yielded one payment, consequence and Plan right"
+      "DEV exhausted reference survived scope change and yielded one payment, consequence and Plan right"
     )
+
+    System.put_env("NEW_YOU_PAYSTACK_TEST_APPROVED_ATTEMPT_ID", approved_attempt)
+    System.put_env("NEW_YOU_PAYSTACK_DEV_PLAN_APPROVAL", approved_source)
+  end
+
+  defp perform_due_verify(attempt_id) do
+    scheduler = NewYou.Commerce.Schedulers.VerifyPaystackTestReference
+    worker = NewYou.Commerce.Workers.VerifyPaystackTestReference
+    :ok = scheduler.perform(%Oban.Job{args: %{}})
+
+    %{rows: [[job_id]]} =
+      Repo.query!(
+        """
+        SELECT id FROM oban_jobs WHERE worker = $1 AND state = 'available'
+          AND args->'primary_key'->>'attempt_id' = $2
+        """,
+        [inspect(worker), attempt_id],
+        log: false
+      )
+
+    job = Repo.get!(Oban.Job, job_id)
+    :ok = Task.await(Task.async(fn -> worker.perform(job) end), 8_000)
+    :ok = Oban.cancel_job(job.id)
   end
 
   defp post_webhook(raw, signature) do

@@ -8,8 +8,7 @@ defmodule NewYou.Commerce.HostedPaymentEvidence do
       HostedDispatch,
       HostedPaymentReceipt,
       PaystackCheckout,
-      PaystackPaymentObservation,
-      PaystackTestIntegration
+      PaystackPaymentObservation
     }
 
     alias NewYou.Repo
@@ -96,7 +95,7 @@ defmodule NewYou.Commerce.HostedPaymentEvidence do
       def ingest_paystack_test(raw, new_headers, legacy_headers)
           when byte_size(raw) <= @body_limit do
         result =
-          with {:ok, settings} <- PaystackTestIntegration.webhook_settings(),
+          with {:ok, settings} <- NewYou.Commerce.PaystackTestIntegration.webhook_settings(),
                true <-
                  PaystackPaymentObservation.authenticated?(
                    raw,
@@ -192,12 +191,12 @@ defmodule NewYou.Commerce.HostedPaymentEvidence do
       end
     end
 
-    defp verify_enabled?(id) do
-      if Mix.env() == :test do
-        true
-      else
-        PaystackTestIntegration.reconciliation_enabled?() and
-          match?({:ok, %{listener: :paystack}}, PaystackTestIntegration.settings(id))
+    if Mix.env() == :test do
+      defp verify_enabled?(_), do: true
+    else
+      defp verify_enabled?(id) do
+        match?({:ok, _}, Ecto.UUID.cast(id)) and
+          match?({:ok, _}, NewYou.Commerce.PaystackTestIntegration.reconciliation_settings())
       end
     end
 
@@ -231,7 +230,7 @@ defmodule NewYou.Commerce.HostedPaymentEvidence do
         else
           Ash.Query.filter(
             HostedDispatch,
-            integration == :voelgoedwinkel and not is_nil(claim_id) and verify_round < 6
+            integration == :voelgoedwinkel and not is_nil(claim_id)
           )
         end
 
@@ -246,7 +245,7 @@ defmodule NewYou.Commerce.HostedPaymentEvidence do
     end
 
     defp defer_verify(attempt, now) do
-      round = min(attempt.verify_round + 1, 6)
+      round = next_round(attempt)
       delay = min(30 * Integer.pow(2, round - 1), 900)
 
       case Ash.update(attempt, %{verify_round: round, verify_after: DateTime.add(now, delay)},
@@ -257,6 +256,11 @@ defmodule NewYou.Commerce.HostedPaymentEvidence do
         error -> error
       end
     end
+
+    # The last round reserves the existing 900-second cooldown before the
+    # next burst. Keeping that due time on the attempt survives process loss.
+    defp next_round(%{integration: :voelgoedwinkel, verify_round: 6}), do: 1
+    defp next_round(%{verify_round: round}), do: min(round + 1, 6)
 
     defp verify(attempt) do
       started_at = System.monotonic_time()
@@ -334,7 +338,7 @@ defmodule NewYou.Commerce.HostedPaymentEvidence do
     else
       defp verify_request(attempt) do
         with {:ok, %{listener: :paystack} = settings} <-
-               PaystackTestIntegration.settings(attempt.attempt_id) do
+               NewYou.Commerce.PaystackTestIntegration.reconciliation_settings() do
           PaystackCheckout.verify_paystack_test(attempt.reference, settings)
         end
       end

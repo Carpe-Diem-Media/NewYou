@@ -55,8 +55,15 @@ defmodule NewYou.Privacy do
 
     @doc false
     def require_development_checkout_subject_locked(id) do
+      case NewYou.LocalConfig.paystack_development_plan() do
+        {:ok, %{"payer_id" => ^id}} -> require_development_reconciliation_subject_locked(id)
+        _ -> {:error, :purchase_unavailable}
+      end
+    end
+
+    @doc false
+    def require_development_reconciliation_subject_locked(id) do
       with true <- Ash.DataLayer.in_transaction?(SyntheticDeletionScope),
-           {:ok, %{"payer_id" => ^id}} <- NewYou.LocalConfig.paystack_development_plan(),
            {:ok, %{suppressed?: false}} <- locked_development_subject(id) do
         :ok
       else

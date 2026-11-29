@@ -32,13 +32,24 @@ defmodule NewYou.Commerce.PaystackTestIntegration do
           System.get_env("NEW_YOU_PAYSTACK_TEST_RECONCILIATION_ENABLED") == "true"
 
     if Mix.env() == :dev do
-      def webhook_settings do
-        with true <- reconciliation_enabled?(),
-             {:ok, %{listener: :paystack}} <-
-               settings(System.get_env("NEW_YOU_PAYSTACK_TEST_APPROVED_ATTEMPT_ID")) do
-          webhook_mode(System.get_env("NEW_YOU_PAYSTACK_TEST_WEBHOOK_MODE"))
+      # Initialize remains attempt-scoped. Reconciliation uses this integration's
+      # TEST credential and a previously committed Commerce claim.
+      def reconciliation_settings do
+        key = System.get_env("NEW_YOU_PAYSTACK_TEST_RESTRICTED_KEY", "")
+
+        if reconciliation_enabled?() and
+             System.get_env("NEW_YOU_PAYSTACK_TEST_ENABLED") == "true" and
+             key =~ ~r/\Ark_test_[a-zA-Z0-9_-]+\z/ do
+          {:ok, %__MODULE__{restricted_key: key, listener: :paystack}}
         else
-          _ -> :error
+          :error
+        end
+      end
+
+      def webhook_settings do
+        case reconciliation_settings() do
+          {:ok, _} -> webhook_mode(System.get_env("NEW_YOU_PAYSTACK_TEST_WEBHOOK_MODE"))
+          :error -> :error
         end
       end
 
