@@ -599,7 +599,7 @@ defmodule NewYou.Proof.DevelopmentCheckout do
       end
 
       ^oban = Oban.whereis(Oban)
-      await_unattended_payment(accepted, reference)
+      await_unattended_payment(accepted, reference, due)
     end)
 
     IO.puts(
@@ -623,12 +623,14 @@ defmodule NewYou.Proof.DevelopmentCheckout do
       %{claim_id: ^claim, reference: ^reference, verify_round: 1, verify_after: due} =
         Ash.get!(HostedDispatch, id, authorize?: false)
 
+      %{unavailable_until: lease_deadline} = verify_gate()
       true = DateTime.after?(due, DateTime.utc_now())
+      true = DateTime.after?(lease_deadline, due)
       false = Process.alive?(job_pid)
       [0, 0, 0, 0, 0] = webhook_counts(accepted, reference)
       assert_quiet()
 
-      await_unattended_payment(accepted, reference, 150_000)
+      await_unattended_payment(accepted, reference, lease_deadline, 150_000)
 
       %{claim_id: ^claim, reference: ^reference, verify_round: 2, verify_after: nil} =
         Ash.get!(HostedDispatch, id, authorize?: false)
@@ -1224,7 +1226,7 @@ defmodule NewYou.Proof.DevelopmentCheckout do
     end
   end
 
-  defp await_unattended_payment(accepted, reference, receive_timeout \\ 90_000) do
+  defp await_unattended_payment(accepted, reference, earliest_read, receive_timeout \\ 90_000) do
     id = accepted.attempt_id
 
     receive do
@@ -1236,7 +1238,7 @@ defmodule NewYou.Proof.DevelopmentCheckout do
     wait_for!(
       fn ->
         webhook_counts(accepted, reference) == [1, 1, 1, 1, 0] and
-          completed_verify_jobs(id) == 1 and
+          completed_verify_jobs_since(id, earliest_read) == 1 and
           fulfilled_plan_right?(accepted.purchase_id)
       end,
       90_000
@@ -1247,7 +1249,7 @@ defmodule NewYou.Proof.DevelopmentCheckout do
     wait_for!(fn -> completed_scheduler_jobs() > ticks end, 90_000)
 
     [1, 1, 1, 1, 0] = webhook_counts(accepted, reference)
-    1 = completed_verify_jobs(id)
+    1 = completed_verify_jobs_since(id, earliest_read)
     assert_quiet()
   end
 
@@ -1262,14 +1264,17 @@ defmodule NewYou.Proof.DevelopmentCheckout do
     count
   end
 
-  defp completed_verify_jobs(attempt_id) do
+  # A cron job can finish during the shared pause without making a request.
+  # The recovered job must start after the applicable durable deadline.
+  defp completed_verify_jobs_since(attempt_id, earliest_read) do
     %{rows: [[count]]} =
       Repo.query!(
         """
         SELECT count(*) FROM oban_jobs
         WHERE worker = $1 AND state = 'completed' AND args->'primary_key'->>'attempt_id' = $2
+          AND attempted_at >= $3
         """,
-        [inspect(@verify_worker), attempt_id],
+        [inspect(@verify_worker), attempt_id, DateTime.to_naive(earliest_read)],
         log: false
       )
 
