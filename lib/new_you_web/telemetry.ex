@@ -80,14 +80,23 @@ defmodule NewYouWeb.Telemetry do
       summary("vm.total_run_queue_lengths.total"),
       summary("vm.total_run_queue_lengths.cpu"),
       summary("vm.total_run_queue_lengths.io")
-    ]
+    ] ++ payment_recovery_metrics()
   end
 
-  defp periodic_measurements do
-    [
-      # A module, function and arguments to be invoked periodically.
-      # This function must call :telemetry.execute/3 and a metric must be added above.
-      # {NewYouWeb, :count_users, []}
-    ]
+  if Mix.env() == :dev do
+    defp periodic_measurements, do: [{NewYou.Commerce.PaymentRecoveryMetrics, :publish, []}]
+
+    defp payment_recovery_metrics do
+      [
+        last_value("new_you.commerce.payment_recovery.sample.verify_open_count"),
+        last_value("new_you.commerce.payment_recovery.sample.verify_oldest_age_seconds"),
+        last_value("new_you.commerce.payment_recovery.sample.plan_open_count"),
+        last_value("new_you.commerce.payment_recovery.sample.plan_oldest_age_seconds"),
+        last_value("new_you.commerce.payment_recovery.status.available")
+      ]
+    end
+  else
+    defp periodic_measurements, do: []
+    defp payment_recovery_metrics, do: []
   end
 end

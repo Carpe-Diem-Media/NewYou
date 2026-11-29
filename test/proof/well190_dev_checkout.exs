@@ -7,6 +7,7 @@ defmodule NewYou.Proof.DevelopmentCheckout do
     HostedPaymentEvidence,
     OfferAdmission,
     OfferCatalogue,
+    PaymentRecoveryMetrics,
     PaystackCheckout,
     PaystackTestIntegration
   }
@@ -471,6 +472,8 @@ defmodule NewYou.Proof.DevelopmentCheckout do
     id = accepted.attempt_id
     %{claim_id: claim, reference: ^reference} = Ash.get!(HostedDispatch, id, authorize?: false)
     [0, 0, 0, 0, 0] = webhook_counts(accepted, reference)
+    assert_recovery_poller()
+    %{verify_oldest_age_seconds: initial_age} = recovery_sample(1, 0)
 
     # The clock advances only in the disposable fixture. The worker owns each new due time.
     try do
@@ -514,12 +517,18 @@ defmodule NewYou.Proof.DevelopmentCheckout do
       System.delete_env("NEWYOU_DEV_PROOF_VERIFY_RESPONSE")
     end
 
+    Process.sleep(1_100)
+    %{verify_oldest_age_seconds: later_age} = recovery_sample(1, 0)
+    true = later_age > initial_age
+
     make_verify_due(id)
     perform_due_verify(id)
     assert_verify_seen(reference)
     "verify" = applied_source(accepted.purchase_id)
 
     {:ok, [consequence]} = Commerce.open_plan_payment_consequences(accepted.purchase_id)
+    [4, 1, 1, 0, 0] = webhook_counts(accepted, reference)
+    recovery_sample(0, 1)
 
     {:ok, %{id: right, state: :held_unconsumed}} =
       Commerce.deliver_plan_payment_consequence(consequence)
@@ -528,6 +537,7 @@ defmodule NewYou.Proof.DevelopmentCheckout do
       Commerce.deliver_plan_payment_consequence(consequence)
 
     [4, 1, 1, 1, 0] = webhook_counts(accepted, reference)
+    recovery_sample(0, 0)
     true = fulfilled_plan_right?(accepted.purchase_id)
 
     %{claim_id: ^claim, reference: ^reference, verify_after: nil} =
@@ -535,7 +545,57 @@ defmodule NewYou.Proof.DevelopmentCheckout do
 
     assert_verify_not_scheduled(id)
     IO.puts("DEV scheduled Verify recovered after HTTP 404, bounded 429 and 503")
+    IO.puts("DEV recovery metrics tracked unpaid checkout, undelivered Plan and replay")
   end
+
+  defp assert_recovery_poller do
+    [{_, poller, _, _}] = Supervisor.which_children(NewYouWeb.Telemetry)
+    true = {PaymentRecoveryMetrics, :publish, []} in :telemetry_poller.list_measurements(poller)
+  end
+
+  defp recovery_sample(verify_count, plan_count) do
+    handler = {__MODULE__, make_ref()}
+
+    :ok =
+      :telemetry.attach(
+        handler,
+        [:new_you, :commerce, :payment_recovery, :sample],
+        &__MODULE__.observe_recovery_sample/4,
+        self()
+      )
+
+    try do
+      :ok = PaymentRecoveryMetrics.publish()
+
+      receive do
+        {:recovery_sample, sample, metadata} ->
+          true = map_size(metadata) == 0
+
+          %{
+            verify_open_count: ^verify_count,
+            plan_open_count: ^plan_count,
+            verify_oldest_age_seconds: verify_age,
+            plan_oldest_age_seconds: plan_age
+          } = sample
+
+          4 = map_size(sample)
+          true = is_integer(verify_age) and verify_age >= 0
+          true = is_integer(plan_age) and plan_age >= 0
+          true = verify_count != 0 or verify_age == 0
+          true = plan_count != 0 or plan_age == 0
+          sample
+      after
+        0 -> raise "Commerce recovery metrics did not publish a sample"
+      end
+    after
+      :ok = :telemetry.detach(handler)
+    end
+  end
+
+  def observe_recovery_sample(_, sample, metadata, owner) when owner == self(),
+    do: send(owner, {:recovery_sample, sample, metadata})
+
+  def observe_recovery_sample(_, _, _, _), do: :ok
 
   defp prove_payment(accepted, reference, recovery) do
     id = accepted.attempt_id

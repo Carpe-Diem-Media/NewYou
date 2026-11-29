@@ -586,7 +586,7 @@
       "id": "dev_proof",
       "path": "test/proof/well190_dev_checkout.exs",
       "symbol": "defmodule NewYou.Proof.DevelopmentCheckout",
-      "sha256": "f2f7490bf1d729099eafc147010ba8cbb78c3fa488d037054ff3a93d9e40ecaa"
+      "sha256": "0bca1c45ca29fbd0723fee0fed59511c580220192ad8e7e35761babe7d2eceb5"
     },
     {
       "id": "dev_proof_runner",
@@ -676,7 +676,7 @@
       "id": "disabled_test",
       "path": "test/proof/well218_provider_disabled.exs",
       "symbol": "WELL-190 checkout build boundary passed",
-      "sha256": "29b2aa4f447d4a5480d55055ceebb460758ac8f738ea5534e2a12c0cfcc70b89"
+      "sha256": "b722ab122620409d35be094aef8fb404e2b857156f2e2694dc8cf824062bb1e5"
     },
     {
       "id": "receiver",

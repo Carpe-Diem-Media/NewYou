@@ -540,7 +540,8 @@
         "DEV signed amount mismatches are quarantined before payment. The reusable authorization canary is absent from the rejected receipts and captured logs. Later valid evidence and replay produce one Plan right.",
         "DEV scheduled Verify preserves the original claim through HTTP 404, bounded 429 and 503. Each response leaves no payment effect and a durable future due time. A later success applies one payment and closes the schedule.",
         "A running DEV Oban Verify worker is killed while the TLS receiver holds its response. The job is discarded, the saved Verify due time survives and normal cron rediscovers the same reference without a manual enqueue.",
-        "Successful DEV webhook and Verify payments discard distinct reusable authorization canaries. The proof checks disposable payment tables, Oban records, captured logs and NewYou evidence and Repo telemetry. Verify refuses to send with a Finch observer attached."
+        "Successful DEV webhook and Verify payments discard distinct reusable authorization canaries. The proof checks disposable payment tables, Oban records, captured logs and NewYou evidence and Repo telemetry. Verify refuses to send with a Finch observer attached.",
+        "The DEV poller reports claimed unpaid checkouts and undelivered Paystack TEST Plan consequences, with oldest age per stage. A failed Verify increases the observed age, payment moves the purchase to delivery, and delivery/replay clears both counts. The sample has four integer measurements and no metadata."
       ],
       "proves": "The DEV fixture program asserts one payment, one consequence, one held Plan right and zero Assessment credits.",
       "limits": "Uses local provider doubles in the CI network namespace. Actual hosted card payment and signature mode require separate evidence.",
@@ -549,7 +550,9 @@
         "actual_ingress",
         "evidence",
         "commerce",
-        "consequence"
+        "consequence",
+        "recovery_metrics",
+        "recovery_poller"
       ]
     }
   ],
@@ -771,7 +774,7 @@
       "id": "disabled",
       "path": "test/proof/well218_provider_disabled.exs",
       "symbol": "WELL-219 fixture ingress, Verify and settlement exclusion passed",
-      "sha256": "29b2aa4f447d4a5480d55055ceebb460758ac8f738ea5534e2a12c0cfcc70b89"
+      "sha256": "b722ab122620409d35be094aef8fb404e2b857156f2e2694dc8cf824062bb1e5"
     },
     {
       "id": "migration_test",
@@ -819,7 +822,7 @@
       "id": "actual_dev_proof",
       "path": "test/proof/well190_dev_checkout.exs",
       "symbol": "defp prove_payment",
-      "sha256": "f2f7490bf1d729099eafc147010ba8cbb78c3fa488d037054ff3a93d9e40ecaa"
+      "sha256": "0bca1c45ca29fbd0723fee0fed59511c580220192ad8e7e35761babe7d2eceb5"
     },
     {
       "id": "actual_signature_test",
@@ -832,6 +835,18 @@
       "path": "priv/repo/migrations/20261129065320_well191_paystack_test_reconciliation.exs",
       "symbol": "defmodule NewYou.Repo.Migrations.Well191PaystackTestReconciliation",
       "sha256": "95e6785b63d6449b92d69679dfa3227fadde56e184513e1714c36b6de2b38d65"
+    },
+    {
+      "id": "recovery_metrics",
+      "path": "lib/new_you/commerce/payment_recovery_metrics.ex",
+      "symbol": "def publish",
+      "sha256": "1b206b3fb7eff6ee0b0a572a3a9830ea0511a2851fe448a4db85c36332834ce4"
+    },
+    {
+      "id": "recovery_poller",
+      "path": "lib/new_you_web/telemetry.ex",
+      "symbol": "defp periodic_measurements",
+      "sha256": "6392e3a9e5b15d0a467635405b7053eaf3712a0dbe80820f09f0d2503587a38d"
     }
   ]
 }

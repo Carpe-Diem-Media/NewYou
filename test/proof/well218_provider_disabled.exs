@@ -126,6 +126,8 @@ case Mix.env() do
     false = Code.ensure_loaded?(NewYouWeb.PaystackTestWebhook)
     false = Code.ensure_loaded?(NewYou.Commerce.Workers.VerifyPaystackTestReference)
     false = Code.ensure_loaded?(NewYou.Commerce.Workers.ProcessPaystackTestReceipt)
+    true = Code.ensure_loaded?(NewYou.Commerce.PaymentRecoveryMetrics)
+    false = function_exported?(NewYou.Commerce.PaymentRecoveryMetrics, :publish, 0)
     [] = AshOban.Info.oban_triggers_and_scheduled_actions(NewYou.Commerce.HostedDispatch)
     [] = AshOban.Info.oban_triggers_and_scheduled_actions(NewYou.Commerce.HostedPaymentReceipt)
 
