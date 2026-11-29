@@ -18,6 +18,8 @@ defmodule NewYou.Proof.DevelopmentCheckout do
   @transaction 18_446_744_073_709_551_615
   @backfill_version 20_261_129_140_000
   @backfill NewYou.Repo.Migrations.ScheduleLegacyPaystackTestClaims
+  @verify_scheduler NewYou.Commerce.Schedulers.VerifyPaystackTestReference
+  @verify_worker NewYou.Commerce.Workers.VerifyPaystackTestReference
 
   def run(directory) do
     :dev = Mix.env()
@@ -88,6 +90,7 @@ defmodule NewYou.Proof.DevelopmentCheckout do
         Ash.get!(HostedDispatch, paid_attempt, authorize?: false)
 
       prove_checkout(:webhook_commit_failure, approved_plan)
+      prove_checkout(:unattended_recovery, approved_plan)
     after
       Supervisor.stop(server)
     end
@@ -230,6 +233,66 @@ defmodule NewYou.Proof.DevelopmentCheckout do
     )
   end
 
+  defp prove_payment(accepted, reference, :unattended_recovery) do
+    attempt = Ash.get!(HostedDispatch, accepted.attempt_id, authorize?: false)
+    [0, 0, 0, 0, 0] = webhook_counts(accepted, reference)
+
+    with_normal_oban(fn ->
+      # Put the due time in PostgreSQL while NewYou can still reach it. Keep
+      # Oban up while stopping and restarting only the application's pool.
+      due = DateTime.add(DateTime.utc_now(), 3)
+
+      Ash.update!(attempt, %{verify_round: 0, verify_after: due},
+        action: :defer_verify,
+        authorize?: false
+      )
+
+      oban = Oban.whereis(Oban)
+      true = is_pid(oban)
+      :ok = Supervisor.terminate_child(NewYou.Supervisor, Repo)
+
+      try do
+        nil = Process.whereis(Repo)
+        true = DateTime.before?(DateTime.utc_now(), due)
+        Process.sleep(max(0, DateTime.diff(due, DateTime.utc_now(), :millisecond)) + 300)
+        true = DateTime.after?(DateTime.utc_now(), due)
+        nil = Process.whereis(Repo)
+        assert_quiet()
+      after
+        {:ok, _} = Supervisor.restart_child(NewYou.Supervisor, Repo)
+      end
+
+      ^oban = Oban.whereis(Oban)
+
+      receive do
+        {:verify, ^reference} -> :ok
+      after
+        90_000 -> raise "unattended Oban Verify did not reach the TLS receiver"
+      end
+
+      wait_for!(
+        fn ->
+          webhook_counts(accepted, reference) == [1, 1, 1, 1, 0] and
+            completed_verify_jobs(accepted.attempt_id) == 1 and
+            fulfilled_plan_right?(accepted.purchase_id)
+        end,
+        90_000
+      )
+
+      %{verify_after: nil} = Ash.get!(HostedDispatch, attempt.attempt_id, authorize?: false)
+      ticks = completed_scheduler_jobs()
+      wait_for!(fn -> completed_scheduler_jobs() > ticks end, 90_000)
+
+      [1, 1, 1, 1, 0] = webhook_counts(accepted, reference)
+      1 = completed_verify_jobs(accepted.attempt_id)
+      assert_quiet()
+    end)
+
+    IO.puts(
+      "DEV Oban cron recovered after PostgreSQL pool interruption without a webhook or manual enqueue"
+    )
+  end
+
   defp prove_payment(accepted, reference, recovery) do
     id = accepted.attempt_id
     purchase_id = accepted.purchase_id
@@ -341,6 +404,87 @@ defmodule NewYou.Proof.DevelopmentCheckout do
     counts
   end
 
+  defp with_normal_oban(proof) do
+    :ok = Supervisor.terminate_child(NewYou.Supervisor, Oban)
+    :ok = Supervisor.delete_child(NewYou.Supervisor, Oban)
+
+    settings =
+      AshOban.config(
+        Application.fetch_env!(:new_you, :ash_domains),
+        Application.fetch_env!(:new_you, Oban) |> Keyword.delete(:testing)
+      )
+
+    {:ok, _} = Supervisor.start_child(NewYou.Supervisor, {Oban, settings})
+
+    try do
+      proof.()
+    after
+      :ok = Supervisor.terminate_child(NewYou.Supervisor, Oban)
+    end
+  end
+
+  defp completed_scheduler_jobs do
+    %{rows: [[count]]} =
+      Repo.query!(
+        "SELECT count(*) FROM oban_jobs WHERE worker = $1 AND state = 'completed'",
+        [inspect(@verify_scheduler)],
+        log: false
+      )
+
+    count
+  end
+
+  defp completed_verify_jobs(attempt_id) do
+    %{rows: [[count]]} =
+      Repo.query!(
+        """
+        SELECT count(*) FROM oban_jobs
+        WHERE worker = $1 AND state = 'completed' AND args->'primary_key'->>'attempt_id' = $2
+        """,
+        [inspect(@verify_worker), attempt_id],
+        log: false
+      )
+
+    count
+  end
+
+  defp fulfilled_plan_right?(purchase_id) do
+    %{rows: [[true_or_false]]} =
+      Repo.query!(
+        """
+        SELECT EXISTS (
+          SELECT 1 FROM commerce_payment_consequences c
+          JOIN entitlements_plan_rights r ON r.payment_id = c.payment_id
+          WHERE c.purchase_id = $1 AND r.purchase_id = $1
+            AND c.fulfilled_at IS NOT NULL AND r.state = 'held_unconsumed'
+        )
+        """,
+        [Ecto.UUID.dump!(purchase_id)],
+        log: false
+      )
+
+    true_or_false
+  end
+
+  defp wait_for!(check, timeout) do
+    deadline = System.monotonic_time(:millisecond) + timeout
+    await_observation!(check, deadline)
+  end
+
+  defp await_observation!(check, deadline) do
+    cond do
+      check.() ->
+        :ok
+
+      System.monotonic_time(:millisecond) >= deadline ->
+        raise "timed out observing Oban recovery"
+
+      true ->
+        Process.sleep(250)
+        await_observation!(check, deadline)
+    end
+  end
+
   defp signed_webhook(reference) do
     raw = Jason.encode!(%{event: "charge.success", data: payment_data(reference)})
     timestamp = Integer.to_string(System.system_time(:second))
@@ -379,6 +523,7 @@ defmodule NewYou.Proof.DevelopmentCheckout do
   defp transaction_id(:exhausted), do: @transaction
   defp transaction_id(:legacy), do: @transaction - 1
   defp transaction_id(:webhook_commit_failure), do: @transaction - 2
+  defp transaction_id(:unattended_recovery), do: @transaction - 3
 
   defp perform_due_verify(attempt_id) do
     scheduler = NewYou.Commerce.Schedulers.VerifyPaystackTestReference
