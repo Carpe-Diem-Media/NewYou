@@ -543,7 +543,8 @@
         "Successful DEV webhook and Verify payments discard distinct reusable authorization canaries. The proof checks disposable payment tables, Oban records, captured logs and NewYou evidence and Repo telemetry. Verify refuses to send with a Finch observer attached.",
         "The DEV poller reports claimed unpaid checkouts and undelivered Paystack TEST Plan consequences, with oldest age per stage. A failed Verify increases the observed age, payment moves the purchase to delivery, and delivery/replay clears both counts. The sample has four integer measurements and no metadata.",
         "A 429 publishes a durable integration-wide TEST Verify window before evidence processing. Two due DEV references cannot overlap Verify during the leased read. The second also remains unsent in a fresh BEAM while the 429 window is active. Both payments settle once after fixture expiry.",
-        "If the reset write fails after a 429, the already committed 90-second lease retains at least one TEST window under the bounded HTTP budget. Fixture expiry allows a new owner, and stale completion cannot shorten the new pause. Active-gate rollback is rejected and an inactive round trip leaves payment records intact."
+        "If the reset write fails after a 429, the already committed 90-second lease retains at least one TEST window under the bounded HTTP budget. Fixture expiry allows a new owner, and stale completion cannot shorten the new pause. Active-gate rollback is rejected and an inactive round trip leaves payment records intact.",
+        "DEV rejects unsupported signed events and quarantines incomplete or unknown success evidence. Missing requested_amount is not inferred from amount. Additive fields are tolerated. A changed provider customer can replay the same transaction, a shared provider customer cannot merge two accepted purchases, and transaction/reference conflicts cannot redirect a Plan right. An unauthenticated Ash read of the qualified receipt is denied."
       ],
       "proves": "The DEV fixture program asserts one payment, one consequence, one held Plan right and zero Assessment credits.",
       "limits": "Uses local provider doubles in the CI network namespace. Actual hosted card payment and signature mode require separate evidence.",
@@ -676,7 +677,7 @@
       "id": "evidence",
       "path": "lib/new_you/commerce/hosted_payment_evidence.ex",
       "symbol": "def verify_due(id)",
-      "sha256": "f8e058eed06310d1cdae0f5348cc4bb2bcd04d132deaa6671c41315b815065f1"
+      "sha256": "aa468741d25c675b0f8153c43e83a994f4954efe969d5041bc7c744ab3d91c38"
     },
     {
       "id": "receipt",
@@ -814,7 +815,7 @@
       "id": "actual_observation",
       "path": "lib/new_you/commerce/paystack_payment_observation.ex",
       "symbol": "defmodule NewYou.Commerce.PaystackPaymentObservation",
-      "sha256": "cce5bd45015e7343b1ddb55b7bc8cac3a7423015a2a47a30709898a1f82ea5b9"
+      "sha256": "f041eaba5b236a2bacb080eb7f0211353c0ade74e0e87ce38b5b3d8664ce2ec8"
     },
     {
       "id": "actual_settings",
@@ -826,13 +827,13 @@
       "id": "actual_dev_proof",
       "path": "test/proof/well190_dev_checkout.exs",
       "symbol": "defp prove_payment",
-      "sha256": "9b4263594ac2b57ef09b140d49830597b83916bbbf67c30e9119ef6c666d19e7"
+      "sha256": "c7dd96867a239ddc43f45e372b8945b99640e42024acb1bb8ca8944ab08e34f7"
     },
     {
       "id": "actual_signature_test",
       "path": "test/new_you/commerce/paystack_payment_observation_test.exs",
       "symbol": "defmodule NewYou.Commerce.PaystackPaymentObservationTest",
-      "sha256": "dbe2d934ded729eced09311e425a2f120ab027d0968c41a7bed2c153cf2517a9"
+      "sha256": "4c6fcb71dc069546a1300ccc00187553dd9e2dbdb783dc1db67eb4b554383129"
     },
     {
       "id": "actual_migration",

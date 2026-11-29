@@ -116,16 +116,19 @@ defmodule NewYou.Commerce.HostedPaymentEvidence do
       def ingest_paystack_test(_, _, _), do: {:error, :unauthenticated}
 
       defp persist_paystack_webhook(raw) do
-        with {:ok, %{"event" => "charge.success", "data" => data}} <- Jason.decode(raw),
-             %{reference: _} = observation <- PaystackPaymentObservation.normalize(data) do
-          outcome =
-            if observation.outcome == :pending, do: :invalid_event, else: observation.outcome
+        case Jason.decode(raw) do
+          {:ok, %{"event" => "charge.success", "data" => data}} when is_map(data) ->
+            observation = PaystackPaymentObservation.normalize(data)
 
-          Repo.without_query_telemetry(fn ->
-            commit_webhook(raw, %{observation | outcome: outcome})
-          end)
-        else
-          _ -> {:error, :unsupported}
+            outcome =
+              if observation.outcome == :pending, do: :invalid_event, else: observation.outcome
+
+            Repo.without_query_telemetry(fn ->
+              commit_webhook(raw, %{observation | outcome: outcome})
+            end)
+
+          _ ->
+            {:error, :unsupported}
         end
       end
     end

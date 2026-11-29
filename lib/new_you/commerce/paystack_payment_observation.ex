@@ -131,9 +131,16 @@ defmodule NewYou.Commerce.PaystackPaymentObservation do
          "success",
          amount
        ) do
-    if Map.get(data, "requested_amount", amount) == amount,
-      do: :succeeded,
-      else: :amount_mismatch
+    case Map.fetch(data, "requested_amount") do
+      {:ok, ^amount} ->
+        :succeeded
+
+      {:ok, requested} when is_integer(requested) and requested in 1..@max_amount ->
+        :amount_mismatch
+
+      _ ->
+        :unknown
+    end
   end
 
   defp outcome(%{"domain" => "test", "currency" => "ZAR"}, status, _)

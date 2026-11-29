@@ -104,6 +104,14 @@ defmodule NewYou.Commerce.PaystackPaymentObservationTest do
     assert %{outcome: :amount_mismatch} =
              PaystackPaymentObservation.normalize(%{data | "requested_amount" => 42_001})
 
+    assert %{outcome: :unknown} =
+             PaystackPaymentObservation.normalize(Map.delete(data, "requested_amount"))
+
+    for requested <- [nil, "42000", 42_000.0, 0] do
+      assert %{outcome: :unknown} =
+               PaystackPaymentObservation.normalize(%{data | "requested_amount" => requested})
+    end
+
     assert %{outcome: :pending} =
              PaystackPaymentObservation.normalize(%{data | "status" => "abandoned"})
 

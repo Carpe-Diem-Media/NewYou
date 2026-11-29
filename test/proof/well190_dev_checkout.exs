@@ -116,8 +116,144 @@ defmodule NewYou.Proof.DevelopmentCheckout do
     prove_checkout(:restart_recovery, approved_plan)
     prove_checkout(:temporary_verify_failures, approved_plan)
     prove_shared_verify_cooldown(approved_plan)
+    prove_provider_identity_and_schema(approved_plan)
     prove_checkout(:verify_worker_exit, approved_plan)
     prove_checkout(:unattended_recovery, approved_plan)
+  end
+
+  defp prove_provider_identity_and_schema(approved_plan) do
+    {first, first_reference} = prove_checkout(:provider_identity_first, approved_plan)
+    {second, second_reference} = prove_checkout(:provider_identity_second, approved_plan)
+    true = first.recipient_id != second.recipient_id
+
+    %{email: other_email} =
+      Ash.get!(NewYou.Identity.Account, second.recipient_id, authorize?: false)
+
+    same_customer = %{
+      id: 701,
+      email: to_string(other_email),
+      customer_code: "provider-only-customer"
+    }
+
+    first_data = %{payment_data(first_reference) | id: transaction_id(:provider_identity_first)}
+
+    second_data = %{
+      payment_data(second_reference)
+      | id: transaction_id(:provider_identity_second)
+    }
+
+    prove_schema_evolution(first, first_reference, first_data)
+
+    first_payment = Map.merge(first_data, %{customer: same_customer, new_optional_field: nil})
+    %{id: receipt_id} = qualify_webhook(first_payment, :qualified, :applied)
+
+    {:error, %Ash.Error.Forbidden{}} =
+      Ash.get(NewYou.Commerce.HostedPaymentReceipt, receipt_id, authorize?: true)
+
+    first_right = deliver_to_accepted_recipient(first)
+
+    changed_customer = %{same_customer | id: 702, email: "changed-provider@example.test"}
+    qualify_webhook(%{first_payment | customer: changed_customer}, :qualified, :replayed)
+
+    %{recipient_id: first_recipient} =
+      Ash.get!(Entitlements.PlanRight, first_right, authorize?: false)
+
+    true = first_recipient == first.recipient_id
+
+    qualify_webhook(
+      %{first_payment | id: transaction_id(:provider_identity_second)},
+      :quarantined,
+      :payment_conflict
+    )
+
+    duplicated_transaction =
+      Map.put(%{first_data | reference: second_reference}, :customer, same_customer)
+
+    qualify_webhook(duplicated_transaction, :quarantined, :payment_conflict)
+    [1, 0, 0, 0, 0] = webhook_counts(second, second_reference)
+
+    qualify_webhook(Map.put(second_data, :customer, same_customer), :qualified, :applied)
+    second_right = deliver_to_accepted_recipient(second)
+    true = first_right != second_right
+    [_, 1, 1, 1, 0] = webhook_counts(first, first_reference)
+    [2, 1, 1, 1, 0] = webhook_counts(second, second_reference)
+    assert_provider_value_absent_from_database(same_customer.customer_code)
+    assert_provider_value_absent_from_database(changed_customer.email)
+    assert_quiet()
+
+    IO.puts(
+      "DEV provider customer and transaction collisions preserved accepted purchase ownership"
+    )
+  end
+
+  defp prove_schema_evolution(accepted, reference, data) do
+    {unsupported, signature} = sign_payment_data(data, "charge.future_unsupported_event")
+    400 = post_webhook(unsupported, signature)
+    [] = webhook_receipt_by_digest(unsupported)
+
+    for insufficient <- [
+          %{data | status: "unknown_future_status"},
+          Map.delete(data, :amount),
+          Map.delete(data, :reference),
+          Map.delete(data, :requested_amount),
+          %{data | requested_amount: nil}
+        ] do
+      qualify_webhook(insufficient, :quarantined, :unknown)
+    end
+
+    System.put_env("NEWYOU_DEV_PROOF_TRANSACTION", Integer.to_string(data.id))
+    System.put_env("NEWYOU_DEV_PROOF_VERIFY_RESPONSE", "missing_requested_amount")
+
+    try do
+      make_verify_due(accepted.attempt_id)
+      perform_due_verify(accepted.attempt_id)
+      assert_verify_seen(reference)
+    after
+      System.delete_env("NEWYOU_DEV_PROOF_VERIFY_RESPONSE")
+    end
+
+    %{rows: [[1]]} =
+      Repo.query!(
+        """
+        SELECT count(*) FROM commerce_hosted_payment_receipts
+        WHERE requested_reference = $1 AND source = 'verify' AND state = 'quarantined'
+          AND classification = 'unknown'
+        """,
+        [reference],
+        log: false
+      )
+
+    [_, 0, 0, 0, 0] = webhook_counts(accepted, reference)
+    assert_quiet()
+    IO.puts("DEV unknown event and incomplete payment evidence produced no payment effects")
+  end
+
+  defp qualify_webhook(data, state, classification) do
+    {raw, signature} = sign_payment_data(data)
+    200 = post_webhook(raw, signature)
+    [[receipt_id]] = webhook_receipt_by_digest(raw)
+    :ok = Commerce.apply_hosted_payment_evidence(receipt_id)
+
+    %{state: ^state, classification: ^classification} =
+      Ash.get!(NewYou.Commerce.HostedPaymentReceipt, receipt_id, authorize?: false)
+  end
+
+  defp webhook_receipt_by_digest(raw) do
+    Repo.query!(
+      "SELECT id::text FROM commerce_hosted_payment_receipts WHERE source = 'webhook' AND digest = $1",
+      [:crypto.hash(:sha256, raw)],
+      log: false
+    ).rows
+  end
+
+  defp deliver_to_accepted_recipient(accepted) do
+    %{purchase_id: purchase, recipient_id: recipient} = accepted
+    {:ok, [consequence]} = Commerce.open_plan_payment_consequences(purchase)
+
+    {:ok, %{id: right, recipient_id: ^recipient, purchase_id: ^purchase, state: :held_unconsumed}} =
+      Commerce.deliver_plan_payment_consequence(consequence)
+
+    right
   end
 
   defp prove_shared_verify_cooldown(approved_plan) do
@@ -420,7 +556,12 @@ defmodule NewYou.Proof.DevelopmentCheckout do
   end
 
   defp run_checkout_proof(accepted, reference, recovery)
-       when recovery in [:cooldown_first, :cooldown_second],
+       when recovery in [
+              :cooldown_first,
+              :cooldown_second,
+              :provider_identity_first,
+              :provider_identity_second
+            ],
        do: {accepted, reference}
 
   defp run_checkout_proof(accepted, reference, recovery) do
@@ -1433,7 +1574,7 @@ defmodule NewYou.Proof.DevelopmentCheckout do
     true = :counters.get(counters, 1) > 0
     0 = :counters.get(counters, 2)
     false = String.contains?(logs, canary)
-    assert_authorization_absent_from_database(canary)
+    assert_provider_value_absent_from_database(canary)
     IO.puts("DEV #{checkpoint} successful payment discarded reusable authorization")
   end
 
@@ -1445,7 +1586,7 @@ defmodule NewYou.Proof.DevelopmentCheckout do
     end
   end
 
-  defp assert_authorization_absent_from_database(canary) do
+  defp assert_provider_value_absent_from_database(canary) do
     # The launcher has already verified this is the isolated CI job database.
     %{rows: [[true]]} =
       Repo.without_query_telemetry(fn ->
@@ -1470,8 +1611,8 @@ defmodule NewYou.Proof.DevelopmentCheckout do
       end)
   end
 
-  defp sign_payment_data(data) do
-    raw = Jason.encode!(%{event: "charge.success", data: data})
+  defp sign_payment_data(data, event \\ "charge.success") do
+    raw = Jason.encode!(%{event: event, data: data})
     timestamp = Integer.to_string(System.system_time(:second))
     digest = :crypto.mac(:hmac, :sha512, @signing_key, [timestamp, ".", raw])
     {raw, "t=" <> timestamp <> ",v1=key:" <> Base.encode16(digest, case: :lower)}
@@ -1516,6 +1657,8 @@ defmodule NewYou.Proof.DevelopmentCheckout do
   defp transaction_id(:verify_worker_exit), do: @transaction - 8
   defp transaction_id(:cooldown_first), do: @transaction - 9
   defp transaction_id(:cooldown_second), do: @transaction - 10
+  defp transaction_id(:provider_identity_first), do: @transaction - 11
+  defp transaction_id(:provider_identity_second), do: @transaction - 12
 
   defp make_verify_due(id) do
     attempt = Ash.get!(HostedDispatch, id, authorize?: false)
@@ -1723,6 +1866,10 @@ defmodule NewYou.Proof.DevelopmentCheckout do
 
       "503" ->
         Plug.Conn.send_resp(conn, 503, "")
+
+      "missing_requested_amount" ->
+        data = reference |> payment_data() |> Map.delete(:requested_amount)
+        Plug.Conn.send_resp(conn, 200, Jason.encode!(%{status: true, data: data}))
 
       nil ->
         data =
