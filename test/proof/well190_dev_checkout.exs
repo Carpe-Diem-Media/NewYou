@@ -282,6 +282,17 @@ defmodule NewYou.Proof.DevelopmentCheckout do
     {:ok, ^retained} = HostedCheckout.initialize(credentials, accepted, @scope)
     assert_quiet()
     :ok = System.put_env("NEW_YOU_PAYSTACK_TEST_RECONCILIATION_ENABLED", "true")
+    result = run_checkout_proof(accepted, reference, recovery)
+    :ok = Identity.revoke_session(credentials)
+    {:error, :checkout_unavailable} = HostedCheckout.recover(credentials, accepted, @scope)
+    result
+  end
+
+  defp run_checkout_proof(accepted, reference, recovery)
+       when recovery in [:cooldown_first, :cooldown_second],
+       do: {accepted, reference}
+
+  defp run_checkout_proof(accepted, reference, recovery) do
     proof = fn -> prove_payment(accepted, reference, recovery) end
 
     case recovery do
@@ -298,19 +309,11 @@ defmodule NewYou.Proof.DevelopmentCheckout do
           System.delete_env("NEWYOU_DEV_PROOF_VERIFY_AUTHORIZATION")
         end
 
-      recovery when recovery in [:cooldown_first, :cooldown_second] ->
-        :ok
-
       _ ->
         proof.()
     end
 
-    :ok = Identity.revoke_session(credentials)
-    {:error, :checkout_unavailable} = HostedCheckout.recover(credentials, accepted, @scope)
-
-    if recovery in [:cooldown_first, :cooldown_second],
-      do: {accepted, reference},
-      else: attempt_id
+    accepted.attempt_id
   end
 
   defp assert_recovery_poller do
