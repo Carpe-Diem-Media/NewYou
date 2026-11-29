@@ -6,7 +6,9 @@ defmodule NewYou.Proof.DevelopmentCheckout do
     HostedDispatch,
     HostedPaymentEvidence,
     OfferAdmission,
-    OfferCatalogue
+    OfferCatalogue,
+    PaystackCheckout,
+    PaystackTestIntegration
   }
 
   alias NewYou.{Commerce, Entitlements, Identity, Privacy, Repo}
@@ -20,6 +22,8 @@ defmodule NewYou.Proof.DevelopmentCheckout do
   @backfill NewYou.Repo.Migrations.ScheduleLegacyPaystackTestClaims
   @verify_scheduler NewYou.Commerce.Schedulers.VerifyPaystackTestReference
   @verify_worker NewYou.Commerce.Workers.VerifyPaystackTestReference
+  @webhook_authorization "offline_success_webhook_authorization_canary"
+  @verify_authorization "offline_success_verify_authorization_canary"
 
   def run(directory) do
     boot!()
@@ -181,7 +185,26 @@ defmodule NewYou.Proof.DevelopmentCheckout do
     {:ok, ^retained} = HostedCheckout.initialize(credentials, accepted, @scope)
     assert_quiet()
     :ok = System.put_env("NEW_YOU_PAYSTACK_TEST_RECONCILIATION_ENABLED", "true")
-    prove_payment(accepted, reference, recovery)
+    proof = fn -> prove_payment(accepted, reference, recovery) end
+
+    case recovery do
+      :webhook_first ->
+        prove_authorization_containment(@webhook_authorization, :receipt_checkpoint, proof)
+
+      :temporary_verify_failures ->
+        prove_verify_observer_rejection(reference)
+        System.put_env("NEWYOU_DEV_PROOF_VERIFY_AUTHORIZATION", @verify_authorization)
+
+        try do
+          prove_authorization_containment(@verify_authorization, :verify_checkpoint, proof)
+        after
+          System.delete_env("NEWYOU_DEV_PROOF_VERIFY_AUTHORIZATION")
+        end
+
+      _ ->
+        proof.()
+    end
+
     :ok = Identity.revoke_session(credentials)
     {:error, :checkout_unavailable} = HostedCheckout.recover(credentials, accepted, @scope)
     attempt_id
@@ -376,7 +399,15 @@ defmodule NewYou.Proof.DevelopmentCheckout do
         0
       end
 
-    {raw, signature} = signed_webhook(reference)
+    {raw, signature} =
+      if order == :webhook_first do
+        reference
+        |> payment_data_with_authorization(@webhook_authorization)
+        |> sign_payment_data()
+      else
+        signed_webhook(reference)
+      end
+
     200 = post_webhook(raw, signature)
     200 = post_webhook(raw, signature)
     pending_count = prior_receipts + 1
@@ -1028,6 +1059,103 @@ defmodule NewYou.Proof.DevelopmentCheckout do
 
   defp signed_webhook(reference), do: sign_payment_data(payment_data(reference))
 
+  defp prove_verify_observer_rejection(reference) do
+    handler = {__MODULE__, make_ref()}
+
+    :ok =
+      :telemetry.attach(handler, [:finch, :request, :stop], &__MODULE__.count_transport/4, self())
+
+    try do
+      {:ok, settings} = PaystackTestIntegration.reconciliation_settings()
+      false = PaystackCheckout.verify_paystack_test(reference, settings)
+
+      receive do
+        :authorization_transport_event -> raise "Verify ran with a Finch observer attached"
+      after
+        0 -> :ok
+      end
+
+      assert_quiet()
+    after
+      :ok = :telemetry.detach(handler)
+    end
+  end
+
+  def count_transport(_, _, _, owner), do: send(owner, :authorization_transport_event)
+
+  defp prove_authorization_containment(canary, checkpoint, proof) do
+    {:ok, _} = Application.ensure_all_started(:ex_unit)
+    handler = {__MODULE__, make_ref()}
+    counters = :counters.new(2, [])
+    prefix = [:new_you, :commerce, :paystack_test_payment]
+    checkpoint_event = prefix ++ [checkpoint]
+
+    events = [
+      prefix ++ [:receipt],
+      prefix ++ [:receipt_checkpoint],
+      prefix ++ [:verify],
+      prefix ++ [:verify_checkpoint],
+      [:new_you, :repo, :query]
+    ]
+
+    :ok =
+      :telemetry.attach_many(
+        handler,
+        events,
+        &__MODULE__.inspect_evidence_event/4,
+        {canary, checkpoint_event, counters}
+      )
+
+    logs =
+      try do
+        ExUnit.CaptureLog.capture_log(
+          [formatter: Logger.default_formatter(metadata: :all)],
+          proof
+        )
+      after
+        :ok = :telemetry.detach(handler)
+      end
+
+    true = :counters.get(counters, 1) > 0
+    0 = :counters.get(counters, 2)
+    false = String.contains?(logs, canary)
+    assert_authorization_absent_from_database(canary)
+    IO.puts("DEV #{checkpoint} successful payment discarded reusable authorization")
+  end
+
+  def inspect_evidence_event(event, measurements, metadata, {canary, checkpoint, counters}) do
+    if event == checkpoint, do: :counters.add(counters, 1, 1)
+
+    if :binary.match(:erlang.term_to_binary({measurements, metadata}), canary) != :nomatch do
+      :counters.add(counters, 2, 1)
+    end
+  end
+
+  defp assert_authorization_absent_from_database(canary) do
+    # The launcher has already verified this is the isolated CI job database.
+    %{rows: [[true]]} =
+      Repo.without_query_telemetry(fn ->
+        Repo.query!(
+          """
+          SELECT NOT EXISTS (
+            SELECT 1 FROM (
+              SELECT to_jsonb(r) AS payload FROM commerce_hosted_payment_receipts r
+              UNION ALL SELECT to_jsonb(d) FROM commerce_hosted_dispatches d
+              UNION ALL SELECT to_jsonb(p) FROM commerce_plan_purchases p
+              UNION ALL SELECT to_jsonb(p) FROM commerce_verified_payments p
+              UNION ALL SELECT to_jsonb(c) FROM commerce_payment_consequences c
+              UNION ALL SELECT to_jsonb(r) FROM entitlements_plan_rights r
+              UNION ALL SELECT to_jsonb(e) FROM entitlements_assessment_credit_evidence e
+              UNION ALL SELECT to_jsonb(j) FROM oban_jobs j
+            ) retained WHERE strpos(payload::text, $1) > 0
+          )
+          """,
+          [canary],
+          log: false
+        )
+      end)
+  end
+
   defp sign_payment_data(data) do
     raw = Jason.encode!(%{event: "charge.success", data: data})
     timestamp = Integer.to_string(System.system_time(:second))
@@ -1276,10 +1404,16 @@ defmodule NewYou.Proof.DevelopmentCheckout do
         Plug.Conn.send_resp(conn, 503, "")
 
       nil ->
+        data =
+          case System.get_env("NEWYOU_DEV_PROOF_VERIFY_AUTHORIZATION") do
+            nil -> payment_data(reference)
+            canary -> payment_data_with_authorization(reference, canary)
+          end
+
         Plug.Conn.send_resp(
           conn,
           200,
-          Jason.encode!(%{status: true, data: payment_data(reference)})
+          Jason.encode!(%{status: true, data: data})
         )
     end
   end
@@ -1295,6 +1429,10 @@ defmodule NewYou.Proof.DevelopmentCheckout do
       currency: "ZAR",
       channel: "card"
     }
+  end
+
+  defp payment_data_with_authorization(reference, canary) do
+    Map.put(payment_data(reference), :authorization, %{reusable: true, authorization_code: canary})
   end
 
   defp assert_quiet do
