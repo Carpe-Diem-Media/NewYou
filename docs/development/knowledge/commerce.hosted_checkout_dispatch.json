@@ -586,7 +586,7 @@
       "id": "dev_proof",
       "path": "test/proof/well190_dev_checkout.exs",
       "symbol": "defmodule NewYou.Proof.DevelopmentCheckout",
-      "sha256": "2721a2399dc50a665e6b32a1abc76a01656e1571f36b6cbf7dae5d168bd8c926"
+      "sha256": "0a53d6d24029b468956f044830cb4a06e9cd53ca06c637da2ad626d7f826593c"
     },
     {
       "id": "dev_proof_runner",
@@ -604,13 +604,13 @@
       "id": "checkout",
       "path": "lib/new_you/commerce/hosted_checkout.ex",
       "symbol": "defmodule NewYou.Commerce.HostedCheckout",
-      "sha256": "fc09a3e3f907f167fa0011cd8a017c11cf12d7dbea1770809b670094cfb1c3d8"
+      "sha256": "3025937a248c0559a08fb32cd365b1c60cff5fdfd7733351c846e65757fcb3fb"
     },
     {
       "id": "dispatch",
       "path": "lib/new_you/commerce/hosted_dispatch.ex",
       "symbol": "update :claim",
-      "sha256": "de66e0fc21d9ea32f6654ab657df6f53c4dcfc55f6f21ed25ddd2cc8069e99ff"
+      "sha256": "cf91a83fdb4697cca7777fa9bfeccbf5b1dc6f2ca5d09d9e3dd604a67ea79c57"
     },
     {
       "id": "adapter",

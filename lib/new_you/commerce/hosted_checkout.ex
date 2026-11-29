@@ -95,7 +95,7 @@ defmodule NewYou.Commerce.HostedCheckout do
       with {:ok, settings} <- checkout_settings(scope, snapshot),
            true <- PaystackTestIntegration.transport_observers_safe?() do
         schedule =
-          if settings.listener == :paystack and PaystackTestIntegration.reconciliation_enabled?(),
+          if settings.listener == :paystack,
             do: %{verify_after: DateTime.add(DateTime.utc_now(), 30)},
             else: %{}
 

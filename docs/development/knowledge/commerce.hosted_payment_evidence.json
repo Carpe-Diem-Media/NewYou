@@ -456,7 +456,7 @@
       ]
     },
     {
-      "summary": "The sixth Verify reservation commits a 900-second cooldown on the existing known reference. It remains discoverable after cooldown, and the next reservation starts a new bounded burst. Closing the schedule requires qualified payment. Disabling the integration pauses provider reads without discarding durable work. Changing the approved Initialize attempt leaves earlier due references and receipts eligible.",
+      "summary": "The sixth Verify reservation commits a 900-second cooldown on the existing known reference. It remains discoverable after cooldown, and the next reservation starts a new bounded burst. Closing the schedule requires qualified payment. Disabling the integration pauses provider reads without discarding durable work. Changing the approved Initialize attempt leaves earlier due references and receipts eligible. A claimed Paystack dispatch records its first due time even when reconciliation is disabled. A targeted Verify can recover an older zero-round claim without a due time after checking that a primary payment does not already exist.",
       "source_ids": [
         "dispatch",
         "evidence",
@@ -530,7 +530,8 @@
       "path": "test/proof/well190_dev_checkout.exs",
       "cases": [
         "DEV hostname-verified local TLS Verify, signed raw ingress replay and durable Commerce and Entitlements result",
-        "Exhausted reference remains discoverable across approved attempt/source change; queued Verify succeeds without browser or webhook, then a persisted receipt replays after the scope change"
+        "Exhausted reference remains discoverable across approved attempt/source change; queued Verify succeeds without browser or webhook, then a persisted receipt replays after the scope change",
+        "Claims are scheduled while reconciliation is disabled and a targeted Verify recovers an older unscheduled claim"
       ],
       "proves": "The DEV fixture program asserts one payment, one consequence, one held Plan right and zero Assessment credits.",
       "limits": "Uses local provider doubles in the CI network namespace. Actual hosted card payment and signature mode require separate evidence.",
@@ -641,19 +642,19 @@
       "id": "checkout",
       "path": "lib/new_you/commerce/hosted_checkout.ex",
       "symbol": "defp claim(",
-      "sha256": "fc09a3e3f907f167fa0011cd8a017c11cf12d7dbea1770809b670094cfb1c3d8"
+      "sha256": "3025937a248c0559a08fb32cd365b1c60cff5fdfd7733351c846e65757fcb3fb"
     },
     {
       "id": "dispatch",
       "path": "lib/new_you/commerce/hosted_dispatch.ex",
       "symbol": "trigger :verify_fixture_reference",
-      "sha256": "de66e0fc21d9ea32f6654ab657df6f53c4dcfc55f6f21ed25ddd2cc8069e99ff"
+      "sha256": "cf91a83fdb4697cca7777fa9bfeccbf5b1dc6f2ca5d09d9e3dd604a67ea79c57"
     },
     {
       "id": "evidence",
       "path": "lib/new_you/commerce/hosted_payment_evidence.ex",
       "symbol": "def verify_due(id)",
-      "sha256": "57354494b716dac25d3e922e4a4a793720f92f19dda4810467f71ddaf8d94640"
+      "sha256": "e4fa70ecb88dcee655c7af03e62ba5063e18ac57dc2d1ee248f2176822521a74"
     },
     {
       "id": "receipt",
@@ -803,7 +804,7 @@
       "id": "actual_dev_proof",
       "path": "test/proof/well190_dev_checkout.exs",
       "symbol": "defp prove_payment",
-      "sha256": "2721a2399dc50a665e6b32a1abc76a01656e1571f36b6cbf7dae5d168bd8c926"
+      "sha256": "0a53d6d24029b468956f044830cb4a06e9cd53ca06c637da2ad626d7f826593c"
     },
     {
       "id": "actual_signature_test",

@@ -235,14 +235,40 @@ defmodule NewYou.Commerce.HostedPaymentEvidence do
         end
 
       case eligible
-           |> Ash.Query.filter(attempt_id == ^id and verify_after <= ^now)
+           |> due_for_verify(now)
+           |> Ash.Query.filter(attempt_id == ^id)
            |> Ash.Query.lock(:for_update)
            |> Ash.read_one(authorize?: false) do
-        {:ok, %HostedDispatch{} = attempt} -> defer_verify(attempt, DateTime.utc_now())
+        {:ok, %HostedDispatch{} = attempt} -> reserve_unsettled_verify(attempt)
         {:ok, nil} -> :not_due
         error -> error
       end
     end
+
+    if Mix.env() == :dev do
+      defp due_for_verify(query, now) do
+        Ash.Query.filter(
+          query,
+          verify_after <= ^now or (is_nil(verify_after) and verify_round == 0)
+        )
+      end
+
+      # Older claims could be committed while reconciliation was disabled.
+      # A nil schedule at round zero can also mean an early webhook closed it.
+      defp reserve_unsettled_verify(%HostedDispatch{verify_after: nil, attempt_id: id} = attempt) do
+        case NewYou.Commerce.VerifiedPayment
+             |> Ash.Query.filter(purchase.attempt_id == ^id and collection_kind == :primary)
+             |> Ash.exists(authorize?: false) do
+          {:ok, false} -> defer_verify(attempt, DateTime.utc_now())
+          {:ok, true} -> :not_due
+          error -> error
+        end
+      end
+    else
+      defp due_for_verify(query, now), do: Ash.Query.filter(query, verify_after <= ^now)
+    end
+
+    defp reserve_unsettled_verify(attempt), do: defer_verify(attempt, DateTime.utc_now())
 
     defp defer_verify(attempt, now) do
       round = next_round(attempt)

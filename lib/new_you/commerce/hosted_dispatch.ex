@@ -148,7 +148,18 @@ defmodule NewYou.Commerce.HostedDispatch do
       update :defer_verify do
         public? false
         accept [:verify_after, :verify_round]
-        change filter(expr(not is_nil(verify_after)))
+
+        if Mix.env() == :dev do
+          change filter(
+                   expr(
+                     not is_nil(verify_after) or
+                       (integration == :voelgoedwinkel and not is_nil(claim_id) and
+                          verify_round == 0)
+                   )
+                 )
+        else
+          change filter(expr(not is_nil(verify_after)))
+        end
       end
 
       update :respect_retry_after do

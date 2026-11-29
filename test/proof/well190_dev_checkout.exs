@@ -63,7 +63,8 @@ defmodule NewYou.Proof.DevelopmentCheckout do
     server = start_receiver(directory)
 
     try do
-      prove_checkout()
+      prove_checkout(:exhausted)
+      prove_checkout(:legacy)
     after
       Supervisor.stop(server)
     end
@@ -71,7 +72,8 @@ defmodule NewYou.Proof.DevelopmentCheckout do
     IO.puts("WELL-190 DEV purchase, committed dispatch and encrypted recovery passed")
   end
 
-  defp prove_checkout do
+  defp prove_checkout(recovery) do
+    System.put_env("NEWYOU_DEV_PROOF_TRANSACTION", Integer.to_string(transaction_id(recovery)))
     %{account_id: payer, credentials: credentials} = register_payer()
     operation = Ecto.UUID.generate()
     offer = Ecto.UUID.generate()
@@ -147,12 +149,13 @@ defmodule NewYou.Proof.DevelopmentCheckout do
     {:ok, ^retained} = HostedCheckout.recover(credentials, accepted, @scope)
     {:ok, ^retained} = HostedCheckout.initialize(credentials, accepted, @scope)
     assert_quiet()
-    prove_payment(accepted, reference)
+    :ok = System.put_env("NEW_YOU_PAYSTACK_TEST_RECONCILIATION_ENABLED", "true")
+    prove_payment(accepted, reference, recovery)
     :ok = Identity.revoke_session(credentials)
     {:error, :checkout_unavailable} = HostedCheckout.recover(credentials, accepted, @scope)
   end
 
-  defp prove_payment(accepted, reference) do
+  defp prove_payment(accepted, reference, recovery) do
     id = accepted.attempt_id
     purchase_id = accepted.purchase_id
 
@@ -162,10 +165,7 @@ defmodule NewYou.Proof.DevelopmentCheckout do
 
     true = DateTime.after?(scheduled, DateTime.utc_now())
 
-    Ash.update!(attempt, %{verify_round: 6, verify_after: DateTime.add(DateTime.utc_now(), -1)},
-      action: :defer_verify,
-      authorize?: false
-    )
+    prepare_verify_recovery(attempt, recovery)
 
     approved_attempt = System.fetch_env!("NEW_YOU_PAYSTACK_TEST_APPROVED_ATTEMPT_ID")
     approved_source = System.fetch_env!("NEW_YOU_PAYSTACK_DEV_PLAN_APPROVAL")
@@ -181,13 +181,11 @@ defmodule NewYou.Proof.DevelopmentCheckout do
     System.put_env("NEW_YOU_PAYSTACK_TEST_APPROVED_ATTEMPT_ID", next_attempt)
     System.put_env("NEW_YOU_PAYSTACK_DEV_PLAN_APPROVAL", next_source)
 
-    %{verify_round: 6, verify_after: due_at} =
-      Ash.get!(HostedDispatch, id, authorize?: false)
-
-    true = DateTime.before?(due_at, DateTime.utc_now())
-
     # No browser return or webhook has supplied evidence for the original attempt.
-    perform_due_verify(id)
+    case recovery do
+      :exhausted -> perform_due_verify(id)
+      :legacy -> :ok = HostedPaymentEvidence.verify_due(id)
+    end
 
     receive do
       {:verify, ^reference} -> :ok
@@ -247,13 +245,30 @@ defmodule NewYou.Proof.DevelopmentCheckout do
         log: false
       )
 
-    IO.puts(
-      "DEV exhausted reference survived scope change and yielded one payment, consequence and Plan right"
-    )
+    IO.puts("DEV #{recovery} reference yielded one payment, consequence and Plan right")
 
     System.put_env("NEW_YOU_PAYSTACK_TEST_APPROVED_ATTEMPT_ID", approved_attempt)
     System.put_env("NEW_YOU_PAYSTACK_DEV_PLAN_APPROVAL", approved_source)
   end
+
+  defp prepare_verify_recovery(attempt, :exhausted) do
+    %{verify_round: 6, verify_after: due_at} =
+      Ash.update!(attempt, %{verify_round: 6, verify_after: DateTime.add(DateTime.utc_now(), -1)},
+        action: :defer_verify,
+        authorize?: false
+      )
+
+    true = DateTime.before?(due_at, DateTime.utc_now())
+  end
+
+  defp prepare_verify_recovery(attempt, :legacy) do
+    # Reproduce the stored shape of a claim made before schedules were unconditional.
+    %{verify_round: 0, verify_after: nil} =
+      Ash.update!(attempt, %{}, action: :close_verify, authorize?: false)
+  end
+
+  defp transaction_id(:exhausted), do: @transaction
+  defp transaction_id(:legacy), do: @transaction - 1
 
   defp perform_due_verify(attempt_id) do
     scheduler = NewYou.Commerce.Schedulers.VerifyPaystackTestReference
@@ -312,7 +327,7 @@ defmodule NewYou.Proof.DevelopmentCheckout do
       "NEW_YOU_PAYSTACK_TEST_APPROVED_ATTEMPT_ID" => attempt_id,
       "NEW_YOU_PAYSTACK_TEST_RESTRICTED_KEY" => "rk_test_dev_proof_canary",
       "NEW_YOU_PAYSTACK_TEST_EMAIL" => "checkout-dev-proof@example.test",
-      "NEW_YOU_PAYSTACK_TEST_RECONCILIATION_ENABLED" => "true",
+      "NEW_YOU_PAYSTACK_TEST_RECONCILIATION_ENABLED" => "false",
       "NEW_YOU_PAYSTACK_TEST_WEBHOOK_MODE" => "v1",
       "NEW_YOU_PAYSTACK_TEST_WEBHOOK_SIGNING_SECRET" => @signing_key,
       "NEW_YOU_PAYSTACK_TEST_CAPABILITY_KEY" => Base.encode64(:crypto.strong_rand_bytes(32))
@@ -411,7 +426,7 @@ defmodule NewYou.Proof.DevelopmentCheckout do
 
   defp payment_data(reference) do
     %{
-      id: @transaction,
+      id: System.fetch_env!("NEWYOU_DEV_PROOF_TRANSACTION") |> String.to_integer(),
       domain: "test",
       status: "success",
       reference: reference,
