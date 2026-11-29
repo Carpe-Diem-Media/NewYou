@@ -21,14 +21,34 @@ defmodule NewYou.Repo.Migrations.Well191PaystackVerifyGate do
            )
 
     execute("""
-    INSERT INTO #{inspect(prefix() || "public")}.commerce_paystack_verify_gates (scope, unavailable_until)
+    INSERT INTO #{gate_table()} (scope, unavailable_until)
     VALUES ('voelgoedwinkel_test_verify', CURRENT_TIMESTAMP)
     """)
   end
 
   def down do
+    # Prevent admission from racing the check and dropping the current fence.
+    table = gate_table()
+
+    execute("LOCK TABLE #{table} IN ACCESS EXCLUSIVE MODE")
+
+    execute("""
+    DO $$
+    BEGIN
+      IF EXISTS (SELECT 1 FROM #{table} WHERE unavailable_until > clock_timestamp()) THEN
+        RAISE EXCEPTION 'An active Paystack TEST Verify fence prevents rollback'
+          USING ERRCODE = '55000';
+      END IF;
+    END $$
+    """)
+
     drop_if_exists constraint(:commerce_paystack_verify_gates, :paystack_verify_gate_scope)
 
     drop table(:commerce_paystack_verify_gates)
+  end
+
+  defp gate_table do
+    schema = String.replace(prefix() || "public", "\"", "\"\"")
+    ~s("#{schema}".commerce_paystack_verify_gates)
   end
 end

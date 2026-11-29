@@ -28,14 +28,14 @@ defmodule NewYou.Commerce.PaystackVerifyGate do
       argument :token, :uuid, allow_nil?: false
       change filter(expr(unavailable_until <= now()))
       change set_attribute(:token, arg(:token))
-      change atomic_update(:unavailable_until, expr(datetime_add(now(), 30, :second)))
+      change atomic_update(:unavailable_until, expr(datetime_add(now(), 90, :second)))
     end
 
     update :complete do
       public? false
       argument :expected_token, :uuid, allow_nil?: false
       argument :delay, :integer, allow_nil?: false, constraints: [min: 0]
-      change filter(expr(token == ^arg(:expected_token)))
+      change filter(expr(token == ^arg(:expected_token) and unavailable_until > now()))
       change atomic_update(:token, nil)
       change atomic_update(:unavailable_until, expr(datetime_add(now(), ^arg(:delay), :second)))
     end
@@ -67,15 +67,16 @@ defmodule NewYou.Commerce.PaystackVerifyGate do
     end
   end
 
-  # Leave enough lease time for the bounded HTTP exchange after observing the
-  # committed reservation. Worker loss leaves a finite fence in PostgreSQL.
+  # Reserve one TEST window (60 s) beyond the maximum HTTP exchange budget
+  # (12 s) before sending. Loss before persisting a response leaves this fence,
+  # even though it cannot preserve an arbitrary hint that never committed.
   @doc false
   def ready?(%__MODULE__{token: token, unavailable_until: until}) when is_binary(token) do
     not Ash.DataLayer.in_transaction?(__MODULE__) and
       match?(
         {:ok, %__MODULE__{token: ^token, unavailable_until: ^until}},
         Ash.get(__MODULE__, @scope, authorize?: false, timeout: 1_000)
-      ) and DateTime.diff(until, DateTime.utc_now(), :millisecond) >= 12_000
+      ) and DateTime.diff(until, DateTime.utc_now(), :millisecond) >= 72_000
   end
 
   def ready?(_), do: false

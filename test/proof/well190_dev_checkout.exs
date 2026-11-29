@@ -22,6 +22,8 @@ defmodule NewYou.Proof.DevelopmentCheckout do
   @transaction 18_446_744_073_709_551_615
   @backfill_version 20_261_129_140_000
   @backfill NewYou.Repo.Migrations.ScheduleLegacyPaystackTestClaims
+  @verify_gate_migration NewYou.Repo.Migrations.Well191PaystackVerifyGate
+  @verify_gate_version 20_261_129_210_504
   @verify_scheduler NewYou.Commerce.Schedulers.VerifyPaystackTestReference
   @verify_worker NewYou.Commerce.Workers.VerifyPaystackTestReference
   @webhook_authorization "offline_success_webhook_authorization_canary"
@@ -123,13 +125,21 @@ defmodule NewYou.Proof.DevelopmentCheckout do
     {second, second_reference} = prove_checkout(:cooldown_second, approved_plan)
     make_verify_due(first.attempt_id)
 
+    updated = make_verify_due(second.attempt_id)
+    second_before = Ash.get!(HostedDispatch, second.attempt_id, authorize?: false)
+
+    different_fields =
+      Enum.filter(Map.keys(updated), &(Map.fetch!(updated, &1) != Map.fetch!(second_before, &1)))
+
+    IO.puts("DEV Ash update versus fresh read differs on fields: #{inspect(different_fields)}")
+
     %{
       reference: ^second_reference,
       claim_id: second_claim,
       verify_round: 0,
-      verify_after: second_due
-    } =
-      make_verify_due(second.attempt_id)
+      verify_after: second_due,
+      provider_capability: second_capability
+    } = second_before
 
     System.put_env("NEWYOU_DEV_PROOF_VERIFY_RESPONSE", "429")
     System.put_env("NEWYOU_DEV_PROOF_HELD_VERIFY", first_reference)
@@ -147,7 +157,8 @@ defmodule NewYou.Proof.DevelopmentCheckout do
               reference: ^second_reference,
               claim_id: ^second_claim,
               verify_round: 0,
-              verify_after: ^second_due
+              verify_after: ^second_due,
+              provider_capability: ^second_capability
             } =
               Ash.get!(HostedDispatch, second.attempt_id, authorize?: false)
 
@@ -176,13 +187,16 @@ defmodule NewYou.Proof.DevelopmentCheckout do
       reference: ^second_reference,
       claim_id: ^second_claim,
       verify_round: 0,
-      verify_after: ^second_due
+      verify_after: ^second_due,
+      provider_capability: ^second_capability
     } =
       Ash.get!(HostedDispatch, second.attempt_id, authorize?: false)
 
     assert_quiet()
     assert_verify_cooldown(before_read, after_read, 3_600)
+    assert_active_verify_gate_rollback_denied()
     expire_verify_gate()
+    prove_verify_cooldown_write_failure(first, second, second_reference)
 
     for {accepted, reference, transaction, receipts} <- [
           {first, first_reference, :cooldown_first, 2},
@@ -208,10 +222,108 @@ defmodule NewYou.Proof.DevelopmentCheckout do
       assert_verify_not_scheduled(accepted.attempt_id)
     end
 
+    :ok = Ecto.Migrator.down(Repo, @verify_gate_version, @verify_gate_migration, log: false)
+    :ok = Ecto.Migrator.up(Repo, @verify_gate_version, @verify_gate_migration, log: false)
+    %{token: nil, unavailable_until: seeded} = verify_gate()
+    true = DateTime.compare(seeded, DateTime.utc_now()) in [:eq, :lt]
+    [2, 1, 1, 1, 0] = webhook_counts(first, first_reference)
+    [1, 1, 1, 1, 0] = webhook_counts(second, second_reference)
+
     IO.puts(
       "DEV shared Verify cooldown blocked a second due reference in flight and after restart"
     )
   end
+
+  defp assert_active_verify_gate_rollback_denied do
+    Code.require_file("priv/repo/migrations/20261129210504_well191_paystack_verify_gate.exs")
+    %{token: nil, unavailable_until: deadline} = verify_gate()
+
+    try do
+      Ecto.Migrator.down(Repo, @verify_gate_version, @verify_gate_migration, log: false)
+      raise "active Verify fence was lost on rollback"
+    rescue
+      error in Postgrex.Error ->
+        %{code: :object_not_in_prerequisite_state} = error.postgres
+    end
+
+    %{token: nil, unavailable_until: ^deadline} = verify_gate()
+  end
+
+  defp prove_verify_cooldown_write_failure(first, second, reference) do
+    handler = {__MODULE__, make_ref()}
+
+    :ok =
+      :telemetry.attach(
+        handler,
+        [:new_you, :commerce, :paystack_test_payment, :verify],
+        &__MODULE__.observe_verify_rate_limit/4,
+        self()
+      )
+
+    Repo.query!(
+      """
+      ALTER TABLE commerce_paystack_verify_gates ADD CONSTRAINT dev_reject_verify_reset
+        CHECK (unavailable_until < CURRENT_TIMESTAMP + INTERVAL '120 seconds') NOT VALID
+      """,
+      [],
+      log: false
+    )
+
+    System.put_env("NEWYOU_DEV_PROOF_VERIFY_RESPONSE", "429")
+
+    try do
+      make_verify_due(second.attempt_id)
+      {:error, :unavailable} = HostedPaymentEvidence.verify_due(second.attempt_id)
+      assert_verify_seen(reference)
+
+      receive do
+        :verify_rate_limit_received -> :ok
+      after
+        0 -> raise "the Verify worker did not observe the 429 reset"
+      end
+    after
+      System.delete_env("NEWYOU_DEV_PROOF_VERIFY_RESPONSE")
+      :ok = :telemetry.detach(handler)
+
+      Repo.query!(
+        "ALTER TABLE commerce_paystack_verify_gates DROP CONSTRAINT dev_reject_verify_reset",
+        [],
+        log: false
+      )
+    end
+
+    %{token: token, unavailable_until: deadline} = interrupted = verify_gate()
+    true = is_binary(token)
+    true = DateTime.diff(deadline, DateTime.utc_now(), :millisecond) >= 60_000
+    [0, 0, 0, 0, 0] = webhook_counts(second, reference)
+    make_verify_due(first.attempt_id)
+    :ok = HostedPaymentEvidence.verify_due(first.attempt_id)
+    assert_quiet()
+
+    Repo.query!(
+      "UPDATE commerce_paystack_verify_gates SET unavailable_until = CURRENT_TIMESTAMP WHERE token = $1",
+      [Ecto.UUID.dump!(token)],
+      log: false
+    )
+
+    {:error, :unavailable} = PaystackVerifyGate.complete(interrupted, 0)
+    {:ok, successor} = PaystackVerifyGate.acquire()
+    {:error, :unavailable} = PaystackVerifyGate.complete(interrupted, 0)
+    true = PaystackVerifyGate.ready?(successor)
+    :ok = PaystackVerifyGate.complete(successor, 3_600)
+    {:error, :unavailable} = PaystackVerifyGate.complete(interrupted, 0)
+    :paused = PaystackVerifyGate.acquire()
+    expire_verify_gate()
+    IO.puts("DEV failed 429 persistence preserved fallback and fenced the expired owner")
+  end
+
+  def observe_verify_rate_limit(_, %{retry_after: 3_600}, %{outcome: :rate_limited}, owner),
+    do: send(owner, :verify_rate_limit_received)
+
+  def observe_verify_rate_limit(_, _, _, _), do: :ok
+
+  defp verify_gate,
+    do: Ash.get!(PaystackVerifyGate, :voelgoedwinkel_test_verify, authorize?: false)
 
   defp assert_verify_cooldown(before_read, after_read, delay) do
     %{token: nil, unavailable_until: until} =
@@ -516,7 +628,7 @@ defmodule NewYou.Proof.DevelopmentCheckout do
       [0, 0, 0, 0, 0] = webhook_counts(accepted, reference)
       assert_quiet()
 
-      await_unattended_payment(accepted, reference)
+      await_unattended_payment(accepted, reference, 150_000)
 
       %{claim_id: ^claim, reference: ^reference, verify_round: 2, verify_after: nil} =
         Ash.get!(HostedDispatch, id, authorize?: false)
@@ -1112,13 +1224,13 @@ defmodule NewYou.Proof.DevelopmentCheckout do
     end
   end
 
-  defp await_unattended_payment(accepted, reference) do
+  defp await_unattended_payment(accepted, reference, receive_timeout \\ 90_000) do
     id = accepted.attempt_id
 
     receive do
       {:verify, ^reference} -> :ok
     after
-      90_000 -> raise "unattended Oban Verify did not reach the TLS receiver"
+      receive_timeout -> raise "unattended Oban Verify did not reach the TLS receiver"
     end
 
     wait_for!(

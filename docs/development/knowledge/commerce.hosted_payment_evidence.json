@@ -542,7 +542,8 @@
         "A running DEV Oban Verify worker is killed while the TLS receiver holds its response. The job is discarded, the saved Verify due time survives and normal cron rediscovers the same reference without a manual enqueue.",
         "Successful DEV webhook and Verify payments discard distinct reusable authorization canaries. The proof checks disposable payment tables, Oban records, captured logs and NewYou evidence and Repo telemetry. Verify refuses to send with a Finch observer attached.",
         "The DEV poller reports claimed unpaid checkouts and undelivered Paystack TEST Plan consequences, with oldest age per stage. A failed Verify increases the observed age, payment moves the purchase to delivery, and delivery/replay clears both counts. The sample has four integer measurements and no metadata.",
-        "A 429 publishes a durable integration-wide TEST Verify window before evidence processing. Two due DEV references cannot overlap Verify during the leased read. The second also remains unsent in a fresh BEAM while the 429 window is active. Both payments settle once after fixture expiry."
+        "A 429 publishes a durable integration-wide TEST Verify window before evidence processing. Two due DEV references cannot overlap Verify during the leased read. The second also remains unsent in a fresh BEAM while the 429 window is active. Both payments settle once after fixture expiry.",
+        "If the reset write fails after a 429, the already committed 90-second lease retains at least one TEST window under the bounded HTTP budget. Fixture expiry allows a new owner, and stale completion cannot shorten the new pause. Active-gate rollback is rejected and an inactive round trip leaves payment records intact."
       ],
       "proves": "The DEV fixture program asserts one payment, one consequence, one held Plan right and zero Assessment credits.",
       "limits": "Uses local provider doubles in the CI network namespace. Actual hosted card payment and signature mode require separate evidence.",
@@ -825,7 +826,7 @@
       "id": "actual_dev_proof",
       "path": "test/proof/well190_dev_checkout.exs",
       "symbol": "defp prove_payment",
-      "sha256": "7a92002a89c47df770191c7305a10eb796fee145cc28b722833e226ecee7df5a"
+      "sha256": "37b4401de08a242462e566f12023935e6535f93d6f4daa9915bde918c5bb3448"
     },
     {
       "id": "actual_signature_test",
@@ -855,19 +856,19 @@
       "id": "shared_verify_gate",
       "path": "lib/new_you/commerce/paystack_verify_gate.ex",
       "symbol": "def complete",
-      "sha256": "43dccda3d31ad706f68144222fb64739f3f75b678b0165c6c63a8992b5b360a4"
+      "sha256": "63a1721f50710edd772e7a1b8ccc1297ae550024e342937381b8b92459247f5a"
     },
     {
       "id": "verify_gate_migration",
       "path": "priv/repo/migrations/20261129210504_well191_paystack_verify_gate.exs",
       "symbol": "def up",
-      "sha256": "cdf6ece1a023c8b1e7d712d6223bb8080b1f1bef27fb5db42619d9b59f85ab58"
+      "sha256": "c44603607207b381352f82a0196070418cf69a8d7e31f9ce389781f2cd3da2b0"
     },
     {
       "id": "verify_gate_test",
       "path": "test/new_you/commerce/paystack_verify_gate_test.exs",
       "symbol": "only the owning lease",
-      "sha256": "17fcf698c16c5dc8154a808418d2dfccb3c3b97bfe8d115fe1f5018fbb9e9033"
+      "sha256": "b8e454cc67d675f8694e09cc47e815c2d8a08ad81263913a1724623ea3052fac"
     }
   ]
 }
