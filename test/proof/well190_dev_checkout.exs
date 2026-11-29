@@ -251,6 +251,11 @@ defmodule NewYou.Proof.DevelopmentCheckout do
     [0, 0, 0, 0, 0] = webhook_counts(accepted, reference)
 
     with_normal_oban(fn ->
+      # Dynamic supervision returns before Oban's database-backed startup callbacks finish.
+      # Observe a real cron job before taking the pool offline.
+      ticks = completed_scheduler_jobs()
+      wait_for!(fn -> completed_scheduler_jobs() > ticks end, 90_000)
+
       # Put the due time in PostgreSQL while NewYou can still reach it. Keep
       # Oban up while stopping and restarting only the application's pool.
       due = DateTime.add(DateTime.utc_now(), 3)
