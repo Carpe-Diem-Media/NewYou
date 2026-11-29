@@ -122,7 +122,14 @@ defmodule NewYou.Proof.DevelopmentCheckout do
     {first, first_reference} = prove_checkout(:cooldown_first, approved_plan)
     {second, second_reference} = prove_checkout(:cooldown_second, approved_plan)
     make_verify_due(first.attempt_id)
-    second_before = make_verify_due(second.attempt_id)
+
+    %{
+      reference: ^second_reference,
+      claim_id: second_claim,
+      verify_round: 0,
+      verify_after: second_due
+    } =
+      make_verify_due(second.attempt_id)
 
     System.put_env("NEWYOU_DEV_PROOF_VERIFY_RESPONSE", "429")
     System.put_env("NEWYOU_DEV_PROOF_HELD_VERIFY", first_reference)
@@ -135,7 +142,15 @@ defmodule NewYou.Proof.DevelopmentCheckout do
         {:held_verify, ^first_reference, receiver} ->
           try do
             :ok = HostedPaymentEvidence.verify_due(second.attempt_id)
-            ^second_before = Ash.get!(HostedDispatch, second.attempt_id, authorize?: false)
+
+            %{
+              reference: ^second_reference,
+              claim_id: ^second_claim,
+              verify_round: 0,
+              verify_after: ^second_due
+            } =
+              Ash.get!(HostedDispatch, second.attempt_id, authorize?: false)
+
             assert_quiet()
           after
             send(receiver, {:release_verify, first_reference})
@@ -156,9 +171,13 @@ defmodule NewYou.Proof.DevelopmentCheckout do
     [0, 0, 0, 0, 0] = webhook_counts(second, second_reference)
 
     fresh_dev_process("cooldown_verify", second.attempt_id, second_reference, 0)
-    %{verify_round: 0, verify_after: second_due} = second_before
 
-    %{verify_round: 0, verify_after: ^second_due} =
+    %{
+      reference: ^second_reference,
+      claim_id: ^second_claim,
+      verify_round: 0,
+      verify_after: ^second_due
+    } =
       Ash.get!(HostedDispatch, second.attempt_id, authorize?: false)
 
     assert_quiet()
