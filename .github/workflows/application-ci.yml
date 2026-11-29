@@ -103,7 +103,7 @@ jobs:
           cache: restore
       - name: Run canonical static obligations
         run: mix check.static
-      - name: Prove TEST dispute fixtures are absent in DEV
+      - name: Prove TEST fixtures are absent in DEV
         env:
           MIX_ENV: dev
         run: |
@@ -113,7 +113,25 @@ jobs:
             Mix.start()
             Application.put_all_env(Config.Reader.read!("config/config.exs", env: Mix.env(), target: Mix.target()))
             Code.require_file("test/proof/well223_provider_disabled.exs")
+            Code.require_file("test/proof/well218_provider_disabled.exs")
           '
+      - name: Prove production checkout remains disabled
+        env:
+          MIX_ENV: prod
+        run: |
+          mix compile
+          elixir -pa '_build/prod/lib/*/ebin' -e '
+            Mix.start()
+            Code.require_file("test/proof/well218_provider_disabled.exs")
+          '
+      - name: Prove DEV checkout in the disposable database with external egress closed
+        run: |
+          if ! command -v socat >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y socat
+          fi
+          mix ecto.migrate --quiet
+          bash test/proof/well190_dev_checkout.sh --ci
       - name: Verify actual pinned ExUnit event contract
         run: python3 -m unittest tests.test_exunit_ci_events tests.test_exunit_timing
 
