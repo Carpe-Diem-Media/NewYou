@@ -7,7 +7,7 @@
     "WELL-191"
   ],
   "implementation_revision": {
-    "git_sha": "1ea93e36c34cba83ba55864a9193298085cbe355",
+    "git_sha": "280cb030b915a0a55f2e0d2426c6674d6f2a9002",
     "semantics": "WELL-219 fixture receipt and known-reference recovery with a DEV-only Voelgoedwinkel Paystack TEST adapter."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -754,7 +754,7 @@
       "id": "disabled",
       "path": "test/proof/well218_provider_disabled.exs",
       "symbol": "WELL-219 fixture ingress, Verify and settlement exclusion passed",
-      "sha256": "858e2b26f0cca1f1e2808dc0d351a41034ffd6b264ebe92bc4be97ced9331d3d"
+      "sha256": "29b2aa4f447d4a5480d55055ceebb460758ac8f738ea5534e2a12c0cfcc70b89"
     },
     {
       "id": "migration_test",
