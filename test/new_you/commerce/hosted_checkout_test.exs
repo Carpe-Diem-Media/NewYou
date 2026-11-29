@@ -201,6 +201,40 @@ defmodule NewYou.Commerce.HostedCheckoutTest do
     end)
   end
 
+  test "provider TLS never creates an ambient SSL key log" do
+    directory = Path.join(System.tmp_dir!(), "well190-#{uuid()}")
+    File.mkdir!(directory)
+    on_exit(fn -> File.rm_rf!(directory) end)
+    key_log = Path.join(directory, "tls.keys")
+
+    P805.with_fixture(fn ->
+      {payer, _, accepted} = accept(:plan, %{})
+
+      Receiver.with_bound_receiver(fn conn, _ -> Plug.Conn.send_resp(conn, 503, "") end, fn
+        listener, observed ->
+          with_provider_settings(accepted, listener, fn ->
+            assert {:ok, %{status: :prepared}} =
+                     HostedCheckout.prepare(payer.credentials, accepted, @provider_scope)
+
+            with_environment(%{"SSLKEYLOGFILE" => key_log}, fn ->
+              assert {:error, :checkout_unavailable} =
+                       HostedCheckout.initialize(payer.credentials, accepted, @provider_scope)
+            end)
+
+            refute_receive {^observed, _, _, _, _}
+            assert %{claim_id: nil} = attempt!(accepted)
+            refute File.exists?(key_log)
+
+            assert {:ok, %{status: :ambiguous}} =
+                     HostedCheckout.initialize(payer.credentials, accepted, @provider_scope)
+
+            assert_receive {^observed, "POST", "/transaction/initialize", _, _}
+            refute File.exists?(key_log)
+          end)
+      end)
+    end)
+  end
+
   test "a raw HTTP event handler blocks dispatch before the durable claim is consumed" do
     P805.with_fixture(fn ->
       {payer, _, accepted} = accept(:plan, %{})

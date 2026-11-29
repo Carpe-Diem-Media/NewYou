@@ -26,9 +26,12 @@ defmodule NewYou.Commerce.PaystackTestIntegration do
 
     def settings(_), do: {:error, :checkout_unavailable}
 
-    # Finch can expose the raw request in event metadata. The owning checkout
-    # emits a separate event containing only transport timing and classification.
-    def transport_observers_safe?, do: :telemetry.list_handlers([:finch]) == []
+    # Finch can expose raw requests through telemetry and eagerly open the
+    # ambient TLS key-log path when it initializes its default pool settings.
+    def transport_observers_safe? do
+      :telemetry.list_handlers([:finch]) == [] and
+        String.trim(System.get_env("SSLKEYLOGFILE", "")) == ""
+    end
 
     def seal(%HostedDispatch{} = attempt, url, key),
       do: MessageEncryptor.encrypt(url, capability_context(attempt), key, "")

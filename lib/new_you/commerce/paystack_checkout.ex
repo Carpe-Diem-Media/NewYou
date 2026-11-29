@@ -87,11 +87,20 @@ defmodule NewYou.Commerce.PaystackCheckout do
 
     @doc false
     def transport_options(connect_options, timeout) do
+      connect_options = [timeout: timeout, protocols: [:http1]] ++ connect_options
+
+      # Finch otherwise inherits SSLKEYLOGFILE at pool creation. An explicit
+      # empty value overrides that fallback and normalizes to no key log.
+      finch_options =
+        %{connect_options: connect_options}
+        |> Req.Finch.pool_options()
+        |> Keyword.update!(:conn_opts, &Keyword.put(&1, :ssl_key_log_file, ""))
+
       {[
          retry: false,
          redirect: false,
          raw: true,
-         connect_options: [timeout: timeout, protocols: [:http1]] ++ connect_options,
+         finch: finch_options,
          pool_timeout: timeout,
          receive_timeout: timeout,
          request_timeout: 2 * timeout
