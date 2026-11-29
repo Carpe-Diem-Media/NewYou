@@ -13,14 +13,7 @@ defmodule NewYou.Commerce.PaystackPaymentObservation do
          true <- timestamp =~ ~r/\A[0-9]{1,12}\z/,
          time <- String.to_integer(timestamp),
          true <- abs(time - now) <= 300 do
-      Enum.any?(secrets, fn key ->
-        expected = :crypto.mac(:hmac, :sha512, key, [timestamp, ".", raw])
-
-        Enum.any?(signatures, fn
-          [kid, digest] when byte_size(kid) in 1..128 -> matches?(digest, expected)
-          _ -> false
-        end)
-      end)
+      Enum.any?(secrets, &valid_v1?(&1, signatures, timestamp, raw))
     else
       _ -> false
     end
@@ -30,6 +23,15 @@ defmodule NewYou.Commerce.PaystackPaymentObservation do
     do: matches?(signature, :crypto.mac(:hmac, :sha512, key, raw))
 
   def authenticated?(_, _, _, _, _), do: false
+
+  defp valid_v1?(key, signatures, timestamp, raw) do
+    expected = :crypto.mac(:hmac, :sha512, key, [timestamp, ".", raw])
+
+    Enum.any?(signatures, fn
+      [kid, digest] when byte_size(kid) in 1..128 -> matches?(digest, expected)
+      _ -> false
+    end)
+  end
 
   defp matches?(hex, expected) when byte_size(hex) == 128 do
     case Base.decode16(hex, case: :lower) do

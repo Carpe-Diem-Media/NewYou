@@ -36,30 +36,31 @@ defmodule NewYou.Commerce.PaystackTestIntegration do
         with true <- reconciliation_enabled?(),
              {:ok, %{listener: :paystack}} <-
                settings(System.get_env("NEW_YOU_PAYSTACK_TEST_APPROVED_ATTEMPT_ID")) do
-          case System.get_env("NEW_YOU_PAYSTACK_TEST_WEBHOOK_MODE") do
-            "v1" ->
-              current = System.get_env("NEW_YOU_PAYSTACK_TEST_WEBHOOK_SIGNING_SECRET", "")
-              previous = System.get_env("NEW_YOU_PAYSTACK_TEST_WEBHOOK_PREVIOUS_SECRET")
-              keys = if is_nil(previous), do: [current], else: [current, previous]
-
-              if Enum.all?(keys, &Regex.match?(~r/\Awhsec_[A-Za-z0-9_-]{16,128}\z/, &1)),
-                do: {:ok, {:v1, keys}},
-                else: :error
-
-            "legacy" ->
-              key = System.get_env("NEW_YOU_PAYSTACK_TEST_WEBHOOK_LEGACY_KEY", "")
-
-              if key =~ ~r/\Ask_test_[A-Za-z0-9_-]{16,128}\z/,
-                do: {:ok, {:legacy, key}},
-                else: :error
-
-            _ ->
-              :error
-          end
+          webhook_mode(System.get_env("NEW_YOU_PAYSTACK_TEST_WEBHOOK_MODE"))
         else
           _ -> :error
         end
       end
+
+      defp webhook_mode("v1") do
+        current = System.get_env("NEW_YOU_PAYSTACK_TEST_WEBHOOK_SIGNING_SECRET", "")
+        previous = System.get_env("NEW_YOU_PAYSTACK_TEST_WEBHOOK_PREVIOUS_SECRET")
+        keys = if is_nil(previous), do: [current], else: [current, previous]
+
+        if Enum.all?(keys, &Regex.match?(~r/\Awhsec_[A-Za-z0-9_-]{16,128}\z/, &1)),
+          do: {:ok, {:v1, keys}},
+          else: :error
+      end
+
+      defp webhook_mode("legacy") do
+        key = System.get_env("NEW_YOU_PAYSTACK_TEST_WEBHOOK_LEGACY_KEY", "")
+
+        if key =~ ~r/\Ask_test_[A-Za-z0-9_-]{16,128}\z/,
+          do: {:ok, {:legacy, key}},
+          else: :error
+      end
+
+      defp webhook_mode(_), do: :error
     end
 
     # Finch can expose raw requests through telemetry and eagerly open the
