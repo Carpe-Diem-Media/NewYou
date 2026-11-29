@@ -9,7 +9,7 @@ defmodule NewYou.Proof.DevelopmentCheckout do
     OfferCatalogue
   }
 
-  alias NewYou.{Commerce, Identity, Privacy, Repo}
+  alias NewYou.{Commerce, Entitlements, Identity, Privacy, Repo}
 
   @host ~c"api.paystack.co"
   @scope %{provider: :paystack, integration: :voelgoedwinkel, environment: :test, channel: :card}
@@ -22,6 +22,25 @@ defmodule NewYou.Proof.DevelopmentCheckout do
   @verify_worker NewYou.Commerce.Workers.VerifyPaystackTestReference
 
   def run(directory) do
+    boot!()
+
+    :ok = :inet_db.set_lookup([:file])
+    :ok = :inet_db.add_host({127, 0, 0, 1}, [@host])
+    {:ok, {127, 0, 0, 1}} = :inet.getaddr(@host, :inet)
+    {:error, _} = :inet.getaddr(@host, :inet6)
+
+    server = start_receiver(directory)
+
+    try do
+      prove_checkouts()
+    after
+      Supervisor.stop(server)
+    end
+
+    IO.puts("WELL-190 DEV purchase, committed dispatch and encrypted recovery passed")
+  end
+
+  defp boot! do
     :dev = Mix.env()
     "true" = System.fetch_env!("GITHUB_ACTIONS")
     marker = System.fetch_env!("P815_JOB_DATABASE")
@@ -58,46 +77,36 @@ defmodule NewYou.Proof.DevelopmentCheckout do
 
     %{rows: [["new_you_test", "new_you_test", ^marker]]} =
       Repo.query!("SELECT current_database(), current_user, current_setting('newyou.p815_job')")
+  end
 
-    :ok = :inet_db.set_lookup([:file])
-    :ok = :inet_db.add_host({127, 0, 0, 1}, [@host])
-    {:ok, {127, 0, 0, 1}} = :inet.getaddr(@host, :inet)
-    {:error, _} = :inet.getaddr(@host, :inet6)
+  defp prove_checkouts do
+    approved_plan = %{
+      offer_id: Ecto.UUID.generate(),
+      approval_id: Ecto.UUID.generate(),
+      disclosure_en_id: Ecto.UUID.generate(),
+      disclosure_af_id: Ecto.UUID.generate()
+    }
 
-    server = start_receiver(directory)
+    paid_attempt = prove_checkout(:exhausted, approved_plan)
 
-    try do
-      approved_plan = %{
-        offer_id: Ecto.UUID.generate(),
-        approval_id: Ecto.UUID.generate(),
-        disclosure_en_id: Ecto.UUID.generate(),
-        disclosure_af_id: Ecto.UUID.generate()
-      }
+    # Exercise the stored layout of a payment qualified before its first Verify.
+    %{num_rows: 1} =
+      Repo.query!(
+        "UPDATE commerce_hosted_dispatches SET verify_round = 0 WHERE attempt_id = $1 AND verify_after IS NULL",
+        [Ecto.UUID.dump!(paid_attempt)],
+        log: false
+      )
 
-      paid_attempt = prove_checkout(:exhausted, approved_plan)
+    prove_checkout(:legacy, approved_plan)
 
-      # Exercise the stored layout of a payment qualified before its first Verify.
-      %{num_rows: 1} =
-        Repo.query!(
-          "UPDATE commerce_hosted_dispatches SET verify_round = 0 WHERE attempt_id = $1 AND verify_after IS NULL",
-          [Ecto.UUID.dump!(paid_attempt)],
-          log: false
-        )
+    %{verify_round: 0, verify_after: nil} =
+      Ash.get!(HostedDispatch, paid_attempt, authorize?: false)
 
-      prove_checkout(:legacy, approved_plan)
-
-      %{verify_round: 0, verify_after: nil} =
-        Ash.get!(HostedDispatch, paid_attempt, authorize?: false)
-
-      prove_checkout(:webhook_commit_failure, approved_plan)
-      prove_checkout(:webhook_first, approved_plan)
-      prove_checkout(:concurrent_confirmation, approved_plan)
-      prove_checkout(:unattended_recovery, approved_plan)
-    after
-      Supervisor.stop(server)
-    end
-
-    IO.puts("WELL-190 DEV purchase, committed dispatch and encrypted recovery passed")
+    prove_checkout(:webhook_commit_failure, approved_plan)
+    prove_checkout(:webhook_first, approved_plan)
+    prove_checkout(:concurrent_confirmation, approved_plan)
+    prove_checkout(:restart_recovery, approved_plan)
+    prove_checkout(:unattended_recovery, approved_plan)
   end
 
   defp prove_checkout(recovery, approved_plan) do
@@ -295,6 +304,35 @@ defmodule NewYou.Proof.DevelopmentCheckout do
     )
   end
 
+  defp prove_payment(accepted, reference, :restart_recovery) do
+    id = accepted.attempt_id
+    %{claim_id: claim, reference: ^reference} = Ash.get!(HostedDispatch, id, authorize?: false)
+    [0, 0, 0, 0, 0] = webhook_counts(accepted, reference)
+
+    fresh_dev_process("receive", accepted.purchase_id, reference, 70)
+    [{receipt_id, "pending", nil, nil, nil, nil}] = restart_snapshot(reference)
+    [1, 0, 0, 0, 0] = webhook_counts(accepted, reference)
+
+    fresh_dev_process("grant", accepted.purchase_id, reference, 71)
+    [{^receipt_id, "qualified", payment, consequence, right, nil}] = restart_snapshot(reference)
+    true = Enum.all?([payment, consequence, right], &is_binary/1)
+    [1, 1, 1, 1, 0] = webhook_counts(accepted, reference)
+
+    fresh_dev_process("acknowledge", accepted.purchase_id, reference, 0)
+
+    [{^receipt_id, "qualified", ^payment, ^consequence, ^right, %DateTime{}}] =
+      restart_snapshot(reference)
+
+    [1, 1, 1, 1, 0] = webhook_counts(accepted, reference)
+    true = fulfilled_plan_right?(accepted.purchase_id)
+
+    %{claim_id: ^claim, reference: ^reference, verify_after: nil} =
+      Ash.get!(HostedDispatch, id, authorize?: false)
+
+    assert_quiet()
+    IO.puts("DEV fresh BEAMs recovered the original receipt, payment, consequence and Plan right")
+  end
+
   defp prove_payment(accepted, reference, order)
        when order in [:webhook_first, :concurrent_confirmation] do
     {raw, signature} = signed_webhook(reference)
@@ -437,6 +475,108 @@ defmodule NewYou.Proof.DevelopmentCheckout do
 
     System.put_env("NEW_YOU_PAYSTACK_TEST_APPROVED_ATTEMPT_ID", approved_attempt)
     System.put_env("NEW_YOU_PAYSTACK_DEV_PLAN_APPROVAL", approved_source)
+  end
+
+  def run_restart_stage(stage, purchase, reference) do
+    boot!()
+    restart_stage(stage, purchase, reference)
+  end
+
+  defp restart_stage("receive", _purchase, reference) do
+    {raw, signature} = signed_webhook(reference)
+    200 = post_webhook(raw, signature)
+    IO.puts("DEV_RESTART_RECEIPT_COMMITTED")
+    System.halt(70)
+  end
+
+  defp restart_stage("grant", purchase, reference) do
+    resource = NewYou.Commerce.HostedPaymentReceipt
+
+    %{rows: [[receipt_id]]} =
+      Repo.query!(
+        "SELECT id::text FROM commerce_hosted_payment_receipts WHERE reference = $1 AND source = 'webhook'",
+        [reference],
+        log: false
+      )
+
+    [receipt] =
+      NewYou.Commerce.Schedulers.ProcessPaystackTestReceipt.stream(resource, nil, nil)
+      |> Enum.filter(&(&1.id == receipt_id))
+
+    %{id: job_id} = AshOban.run_trigger(receipt, :process_paystack_test_receipt)
+    :ok = NewYou.Commerce.Workers.ProcessPaystackTestReceipt.perform(Repo.get!(Oban.Job, job_id))
+    :ok = Oban.cancel_job(job_id)
+
+    {:ok, [consequence]} = Commerce.open_plan_payment_consequences(purchase)
+    {:ok, %{state: :held_unconsumed}} = Entitlements.grant_paid_plan(consequence)
+    IO.puts("DEV_RESTART_PLAN_RIGHT_COMMITTED")
+    System.halt(71)
+  end
+
+  defp restart_stage("acknowledge", purchase, _reference) do
+    {:ok, [consequence]} = Commerce.open_plan_payment_consequences(purchase)
+    {:ok, %{state: :held_unconsumed}} = Commerce.deliver_plan_payment_consequence(consequence)
+    {:ok, []} = Commerce.open_plan_payment_consequences(purchase)
+    IO.puts("DEV_RESTART_CONSEQUENCE_ACKNOWLEDGED")
+  end
+
+  defp fresh_dev_process(stage, purchase, reference, expected_status) do
+    {output, status} =
+      System.cmd(
+        "timeout",
+        [
+          "-k",
+          "2s",
+          "25s",
+          System.find_executable("elixir"),
+          "--erl",
+          "+S 2:2",
+          "-pa",
+          "_build/dev/lib/*/ebin",
+          "-e",
+          """
+          Mix.start()
+          Mix.env(:dev)
+          Application.put_all_env(Config.Reader.read!("config/config.exs", env: :dev, target: Mix.target()))
+          Code.require_file("test/proof/well190_dev_checkout.exs")
+          """,
+          "--",
+          "restart",
+          stage,
+          purchase,
+          reference
+        ],
+        stderr_to_stdout: true
+      )
+
+    marker =
+      case stage do
+        "receive" -> "DEV_RESTART_RECEIPT_COMMITTED"
+        "grant" -> "DEV_RESTART_PLAN_RIGHT_COMMITTED"
+        "acknowledge" -> "DEV_RESTART_CONSEQUENCE_ACKNOWLEDGED"
+      end
+
+    unless status == expected_status and marker in String.split(output, "\n") do
+      raise "DEV restart stage #{stage} failed with exit #{status}"
+    end
+  end
+
+  defp restart_snapshot(reference) do
+    %{rows: rows} =
+      Repo.query!(
+        """
+        SELECT r.id::text, r.state, p.id::text, c.id::text, pr.id::text, c.fulfilled_at
+        FROM commerce_hosted_payment_receipts r
+        LEFT JOIN commerce_verified_payments p ON p.provider_receipt_id = r.id
+        LEFT JOIN commerce_payment_consequences c ON c.payment_id = p.id
+        LEFT JOIN entitlements_plan_rights pr ON pr.payment_id = p.id
+        WHERE r.reference = $1 AND r.source = 'webhook'
+        """,
+        [reference],
+        log: false
+      )
+
+    Enum.map(rows, &List.to_tuple/1)
   end
 
   defp run_concurrent_confirmation(accepted, receipt_id) do
@@ -678,6 +818,7 @@ defmodule NewYou.Proof.DevelopmentCheckout do
   defp transaction_id(:unattended_recovery), do: @transaction - 3
   defp transaction_id(:webhook_first), do: @transaction - 4
   defp transaction_id(:concurrent_confirmation), do: @transaction - 5
+  defp transaction_id(:restart_recovery), do: @transaction - 6
 
   defp perform_due_verify(attempt_id) do
     job = queue_due_verify(attempt_id)
@@ -861,5 +1002,10 @@ defmodule NewYou.Proof.DevelopmentCheckout do
   end
 end
 
-[directory] = System.argv()
-NewYou.Proof.DevelopmentCheckout.run(directory)
+case System.argv() do
+  [directory] ->
+    NewYou.Proof.DevelopmentCheckout.run(directory)
+
+  ["restart", stage, purchase, reference] ->
+    NewYou.Proof.DevelopmentCheckout.run_restart_stage(stage, purchase, reference)
+end
