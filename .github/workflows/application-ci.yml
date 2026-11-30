@@ -88,7 +88,6 @@ jobs:
   static:
     name: Static application checks
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
-    # The sequential Commerce recovery proof exceeds the old budget. WELL-226 will replace this topology.
     timeout-minutes: 15
     services: *isolated_services
     steps:
