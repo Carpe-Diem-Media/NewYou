@@ -10,11 +10,11 @@
     },
     "lib/new_you_web/router.ex": {
       "name": "Phoenix routes",
-      "description": "Connects registration, account recovery and legal URLs to their handlers."
+      "description": "Declares account and legal routes and compiles the design system routes only in DEV/TEST."
     },
     "lib/new_you_web/controllers/registration_controller.ex": {
       "name": "Registration pages",
-      "description": "Shows the registration form, handles submissions and forwards requests to Identity."
+      "description": "Serves legal pages and gates browser registration and verification resend on bounded development entry."
     },
     "lib/new_you/identity.ex": {
       "name": "Identity actions",

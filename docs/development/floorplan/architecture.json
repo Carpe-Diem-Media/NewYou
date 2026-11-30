@@ -331,18 +331,6 @@
       "from": "lib/new_you/audit.ex"
     },
     {
-      "to": "lib/new_you/audit/evidence_obligation.ex",
-      "label": "NewYou.Audit.EvidenceObligation",
-      "kind": "import",
-      "from": "lib/new_you/audit.ex"
-    },
-    {
-      "to": "lib/new_you/audit/evidence_record.ex",
-      "label": "NewYou.Audit.EvidenceRecord",
-      "kind": "import",
-      "from": "lib/new_you/audit.ex"
-    },
-    {
       "to": "lib/new_you/audit/evidence_record.ex",
       "label": "NewYou.Audit.EvidenceRecord",
       "kind": "import",
@@ -393,12 +381,6 @@
     {
       "to": "lib/new_you/commerce/fixture_dispute_receipt.ex",
       "label": "NewYou.Commerce.FixtureDisputeReceipt",
-      "kind": "import",
-      "from": "lib/new_you/commerce.ex"
-    },
-    {
-      "to": "lib/new_you/commerce/fixture_refund.ex",
-      "label": "NewYou.Commerce.FixtureRefund",
       "kind": "import",
       "from": "lib/new_you/commerce.ex"
     },
@@ -787,12 +769,6 @@
       "from": "lib/new_you/communications/executor.ex"
     },
     {
-      "to": "lib/new_you/communications.ex",
-      "label": "NewYou.Communications",
-      "kind": "import",
-      "from": "lib/new_you/communications/executor.ex"
-    },
-    {
       "to": "lib/new_you/content/magic_login_message.ex",
       "label": "NewYou.Content.MagicLoginMessage",
       "kind": "import",
@@ -937,12 +913,6 @@
       "from": "lib/new_you/identity.ex"
     },
     {
-      "to": "lib/new_you/identity/reconciliation_case.ex",
-      "label": "NewYou.Identity.ReconciliationCase",
-      "kind": "import",
-      "from": "lib/new_you/identity.ex"
-    },
-    {
       "to": "lib/new_you/identity/recovery.ex",
       "label": "NewYou.Identity.Recovery",
       "kind": "import",
@@ -1039,22 +1009,10 @@
       "from": "lib/new_you/identity/delivery_eligibility.ex"
     },
     {
-      "to": "lib/new_you/identity.ex",
-      "label": "NewYou.Identity",
-      "kind": "import",
-      "from": "lib/new_you/identity/delivery_eligibility.ex"
-    },
-    {
       "to": "lib/new_you/repo.ex",
       "label": "NewYou.Repo",
       "kind": "import",
       "from": "lib/new_you/identity/delivery_eligibility.ex"
-    },
-    {
-      "to": "lib/new_you/communications.ex",
-      "label": "NewYou.Communications",
-      "kind": "import",
-      "from": "lib/new_you/identity/magic_login.ex"
     },
     {
       "to": "lib/new_you/communications.ex",
@@ -1105,18 +1063,6 @@
       "from": "lib/new_you/identity/password_reset.ex"
     },
     {
-      "to": "lib/new_you/communications.ex",
-      "label": "NewYou.Communications",
-      "kind": "import",
-      "from": "lib/new_you/identity/password_reset.ex"
-    },
-    {
-      "to": "lib/new_you/identity.ex",
-      "label": "NewYou.Identity",
-      "kind": "import",
-      "from": "lib/new_you/identity/password_reset.ex"
-    },
-    {
       "to": "lib/new_you/identity.ex",
       "label": "NewYou.Identity",
       "kind": "import",
@@ -1131,12 +1077,6 @@
     {
       "to": "lib/new_you/audit.ex",
       "label": "NewYou.Audit",
-      "kind": "import",
-      "from": "lib/new_you/identity/password_session.ex"
-    },
-    {
-      "to": "lib/new_you/identity.ex",
-      "label": "NewYou.Identity",
       "kind": "import",
       "from": "lib/new_you/identity/password_session.ex"
     },
@@ -1171,20 +1111,8 @@
       "from": "lib/new_you/identity/primary_email_change.ex"
     },
     {
-      "to": "lib/new_you/communications.ex",
-      "label": "NewYou.Communications",
-      "kind": "import",
-      "from": "lib/new_you/identity/primary_email_change.ex"
-    },
-    {
       "to": "lib/new_you/content/primary_email_change_message.ex",
       "label": "NewYou.Content.PrimaryEmailChangeMessage",
-      "kind": "import",
-      "from": "lib/new_you/identity/primary_email_change.ex"
-    },
-    {
-      "to": "lib/new_you/identity.ex",
-      "label": "NewYou.Identity",
       "kind": "import",
       "from": "lib/new_you/identity/primary_email_change.ex"
     },
@@ -1215,12 +1143,6 @@
     {
       "to": "lib/new_you/audit.ex",
       "label": "NewYou.Audit",
-      "kind": "import",
-      "from": "lib/new_you/identity/privileged_access.ex"
-    },
-    {
-      "to": "lib/new_you/identity.ex",
-      "label": "NewYou.Identity",
       "kind": "import",
       "from": "lib/new_you/identity/privileged_access.ex"
     },
@@ -1287,12 +1209,6 @@
     {
       "to": "lib/new_you/audit.ex",
       "label": "NewYou.Audit",
-      "kind": "import",
-      "from": "lib/new_you/identity/security_hold.ex"
-    },
-    {
-      "to": "lib/new_you/identity.ex",
-      "label": "NewYou.Identity",
       "kind": "import",
       "from": "lib/new_you/identity/security_hold.ex"
     },
@@ -2254,7 +2170,8 @@
       "to": "lib/new_you_web/controllers/registration_controller.ex",
       "label": "GET / \u2192 new",
       "kind": "http",
-      "from": "lib/new_you_web/router.ex"
+      "from": "lib/new_you_web/router.ex",
+      "description": "The controller requires bounded development browser entry."
     },
     {
       "to": "lib/new_you_web/controllers/registration_controller.ex",
@@ -2272,31 +2189,36 @@
       "to": "lib/new_you_web/controllers/registration_controller.ex",
       "label": "GET /register \u2192 new",
       "kind": "http",
-      "from": "lib/new_you_web/router.ex"
+      "from": "lib/new_you_web/router.ex",
+      "description": "The controller requires bounded development browser entry."
     },
     {
       "to": "lib/new_you_web/controllers/registration_controller.ex",
       "label": "POST /register \u2192 create",
       "kind": "http",
-      "from": "lib/new_you_web/router.ex"
+      "from": "lib/new_you_web/router.ex",
+      "description": "The controller requires bounded development browser entry."
     },
     {
       "to": "lib/new_you_web/controllers/registration_controller.ex",
       "label": "POST /verification/resend \u2192 resend",
       "kind": "http",
-      "from": "lib/new_you_web/router.ex"
+      "from": "lib/new_you_web/router.ex",
+      "description": "The controller requires bounded development browser entry."
     },
     {
       "to": "lib/new_you_web/live/design_system_live.ex",
       "label": "LIVE /dev/design-system \u2192 index",
       "kind": "http",
-      "from": "lib/new_you_web/router.ex"
+      "from": "lib/new_you_web/router.ex",
+      "description": "Phoenix compiles this route only in DEV/TEST."
     },
     {
       "to": "lib/new_you_web/live/design_system_live.ex",
       "label": "LIVE /dev/design-system/preview \u2192 preview",
       "kind": "http",
-      "from": "lib/new_you_web/router.ex"
+      "from": "lib/new_you_web/router.ex",
+      "description": "Phoenix compiles this route only in DEV/TEST."
     },
     {
       "to": "lib/new_you_web/development_entry.ex",
@@ -2320,15 +2242,15 @@
   "flows": [
     {
       "id": "registration",
-      "title": "Registration and verification email",
+      "title": "Development registration and verification email",
       "steps": [
         {
           "node": "lib/new_you_web/router.ex",
-          "note": "Routes POST /register to the registration controller."
+          "note": "Declares POST /register and directs requests to the registration controller."
         },
         {
           "node": "lib/new_you_web/controllers/registration_controller.ex",
-          "note": "Passes the submitted registration to Identity."
+          "note": "Passes the submission to Identity when bounded development browser entry is enabled."
         },
         {
           "node": "lib/new_you/identity.ex",
