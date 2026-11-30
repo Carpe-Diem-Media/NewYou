@@ -1,0 +1,2344 @@
+{
+  "audience": "developers",
+  "project": {
+    "name": "NewYou",
+    "summary": "Phoenix serves the participant web application. Ash domains own business actions and persist their records in PostgreSQL.",
+    "entrypoints": [
+      "lib/new_you/application.ex",
+      "lib/new_you_web/router.ex"
+    ]
+  },
+  "nodes": [
+    {
+      "id": "web",
+      "label": "Phoenix web",
+      "kind": "ui",
+      "summary": "Renders participant journeys and routes requests to their handlers.",
+      "paths": [
+        "lib/new_you_web/**",
+        "lib/new_you_web.ex",
+        "assets/**"
+      ]
+    },
+    {
+      "id": "web.routing",
+      "label": "Request routing",
+      "kind": "ui",
+      "summary": "Defines the Phoenix endpoint and routes.",
+      "paths": [
+        "lib/new_you_web/{endpoint,router}.ex"
+      ],
+      "parent": "web"
+    },
+    {
+      "id": "web.controllers",
+      "label": "Participant requests",
+      "kind": "ui",
+      "summary": "Handles form submissions, account links and legal pages.",
+      "paths": [
+        "lib/new_you_web/controllers/**"
+      ],
+      "parent": "web"
+    },
+    {
+      "id": "web.ui",
+      "label": "Page components",
+      "kind": "ui",
+      "summary": "Renders shared layouts, design system components and LiveViews.",
+      "paths": [
+        "lib/new_you_web/{components,live}/**"
+      ],
+      "parent": "web"
+    },
+    {
+      "id": "web.assets",
+      "label": "Browser assets",
+      "kind": "ui",
+      "summary": "Loads client hooks, styles and Phoenix LiveView.",
+      "paths": [
+        "assets/**"
+      ],
+      "parent": "web"
+    },
+    {
+      "id": "domains",
+      "label": "Application domains",
+      "kind": "service",
+      "summary": "Owns business actions and records through Ash.",
+      "paths": [
+        "lib/new_you/**",
+        "lib/new_you.ex"
+      ],
+      "exclude": [
+        "lib/new_you/{application,local_config,secrets,repo}.ex"
+      ]
+    },
+    {
+      "id": "domains.identity",
+      "label": "Identity",
+      "kind": "feature",
+      "summary": "Manages registration, verification, sessions and account recovery.",
+      "paths": [
+        "lib/new_you/identity/**",
+        "lib/new_you/identity.ex"
+      ],
+      "parent": "domains"
+    },
+    {
+      "id": "domains.communications",
+      "label": "Communications",
+      "kind": "feature",
+      "summary": "Records delivery intent and protects message contents.",
+      "paths": [
+        "lib/new_you/communications/**",
+        "lib/new_you/communications.ex"
+      ],
+      "parent": "domains"
+    },
+    {
+      "id": "domains.commerce",
+      "label": "Commerce",
+      "kind": "feature",
+      "summary": "Handles purchase admission, payment verification and refund or dispute workflows.",
+      "paths": [
+        "lib/new_you/commerce/**",
+        "lib/new_you/commerce.ex"
+      ],
+      "parent": "domains"
+    },
+    {
+      "id": "domains.entitlements",
+      "label": "Entitlements",
+      "kind": "feature",
+      "summary": "Records whether a member has access to a purchased capability.",
+      "paths": [
+        "lib/new_you/entitlements/**",
+        "lib/new_you/entitlements.ex"
+      ],
+      "parent": "domains"
+    },
+    {
+      "id": "domains.audit",
+      "label": "Audit",
+      "kind": "feature",
+      "summary": "Records evidence for governed actions.",
+      "paths": [
+        "lib/new_you/audit/**",
+        "lib/new_you/audit.ex"
+      ],
+      "parent": "domains"
+    },
+    {
+      "id": "domains.privacy",
+      "label": "Privacy",
+      "kind": "feature",
+      "summary": "Tracks privacy requests and their processing.",
+      "paths": [
+        "lib/new_you/privacy/**",
+        "lib/new_you/privacy.ex"
+      ],
+      "parent": "domains"
+    },
+    {
+      "id": "domains.analytics",
+      "label": "Analytics",
+      "kind": "feature",
+      "summary": "Records permitted analytics observations.",
+      "paths": [
+        "lib/new_you/analytics/**",
+        "lib/new_you/analytics.ex"
+      ],
+      "parent": "domains"
+    },
+    {
+      "id": "domains.temperament",
+      "label": "Temperament",
+      "kind": "feature",
+      "summary": "Owns temperament assessment activity.",
+      "paths": [
+        "lib/new_you/temperament/**",
+        "lib/new_you/temperament.ex"
+      ],
+      "parent": "domains"
+    },
+    {
+      "id": "domains.content",
+      "label": "Content",
+      "kind": "feature",
+      "summary": "Resolves participant copy and public legal content.",
+      "paths": [
+        "lib/new_you/content/**"
+      ],
+      "parent": "domains"
+    },
+    {
+      "id": "runtime",
+      "label": "Application startup",
+      "kind": "infra",
+      "summary": "Starts the endpoint, database connection and background processing.",
+      "paths": [
+        "lib/new_you/{application,local_config,secrets}.ex",
+        "mix.exs",
+        "config/**",
+        ".formatter.exs",
+        ".credo.exs"
+      ]
+    },
+    {
+      "id": "data",
+      "label": "Data storage",
+      "kind": "data",
+      "summary": "Defines the data access adapter and schema migrations.",
+      "paths": [
+        "lib/new_you/repo.ex",
+        "priv/**"
+      ]
+    },
+    {
+      "id": "postgres",
+      "label": "PostgreSQL",
+      "kind": "external",
+      "summary": "Stores durable Ash records and background jobs.",
+      "paths": []
+    },
+    {
+      "id": "paystack",
+      "label": "Paystack",
+      "kind": "external",
+      "summary": "Hosts checkout and supplies payment verification in the test integration.",
+      "paths": [],
+      "hosts": [
+        "checkout.paystack.com",
+        "checkout.paystack.com:443",
+        "api.paystack.co"
+      ]
+    },
+    {
+      "id": "tests",
+      "label": "Verification",
+      "kind": "test",
+      "summary": "Exercises application behavior, browser behavior and delivery checks.",
+      "paths": [
+        "test/**",
+        "tests/**"
+      ]
+    },
+    {
+      "id": "tests.domain",
+      "label": "Domain tests",
+      "kind": "test",
+      "summary": "Verifies domain behavior or provides its fixtures.",
+      "paths": [
+        "test/new_you/**"
+      ],
+      "parent": "tests"
+    },
+    {
+      "id": "tests.web",
+      "label": "Web tests",
+      "kind": "test",
+      "summary": "Verifies web behavior or provides its fixtures.",
+      "paths": [
+        "test/{new_you_web,assets}/**"
+      ],
+      "parent": "tests"
+    },
+    {
+      "id": "tests.proof",
+      "label": "Delivery proofs",
+      "kind": "test",
+      "summary": "Verifies delivery proofs behavior or provides its fixtures.",
+      "paths": [
+        "test/proof/**",
+        "docs/{delivery,development}/**"
+      ],
+      "parent": "tests"
+    },
+    {
+      "id": "tests.support",
+      "label": "Test support",
+      "kind": "test",
+      "summary": "Verifies test support behavior or provides its fixtures.",
+      "paths": [
+        "test/support/**"
+      ],
+      "parent": "tests"
+    },
+    {
+      "id": "tests.governance",
+      "label": "Governance tests",
+      "kind": "test",
+      "summary": "Verifies governance behavior or provides its fixtures.",
+      "paths": [
+        "tests/**"
+      ],
+      "parent": "tests"
+    },
+    {
+      "id": "tools",
+      "label": "Engineering tools",
+      "kind": "script",
+      "summary": "Runs repository checks, development commands and evidence validation.",
+      "paths": [
+        "tools/**",
+        "lib/mix/**",
+        ".agents/**",
+        "dev"
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "to": "postgres",
+      "label": "Stores records",
+      "kind": "data",
+      "from": "data"
+    },
+    {
+      "to": "data",
+      "label": "Persists Ash resources",
+      "kind": "data",
+      "from": "domains"
+    },
+    {
+      "to": "paystack",
+      "label": "Hosted test checkout and payment verification",
+      "kind": "http",
+      "from": "domains.commerce"
+    },
+    {
+      "to": "lib/new_you/analytics/p817_privacy_projection.ex",
+      "label": "NewYou.Analytics.P817PrivacyProjection",
+      "kind": "import",
+      "from": "lib/new_you/analytics.ex"
+    },
+    {
+      "to": "lib/new_you/privacy.ex",
+      "label": "NewYou.Privacy",
+      "kind": "import",
+      "from": "lib/new_you/analytics.ex"
+    },
+    {
+      "to": "lib/new_you_web/endpoint.ex",
+      "label": "NewYouWeb.Endpoint",
+      "kind": "import",
+      "from": "lib/new_you/application.ex"
+    },
+    {
+      "to": "lib/new_you/audit/evidence_obligation.ex",
+      "label": "NewYou.Audit.EvidenceObligation",
+      "kind": "import",
+      "from": "lib/new_you/audit.ex"
+    },
+    {
+      "to": "lib/new_you/audit/evidence_obligation.ex",
+      "label": "NewYou.Audit.EvidenceObligation",
+      "kind": "import",
+      "from": "lib/new_you/audit.ex"
+    },
+    {
+      "to": "lib/new_you/audit/evidence_record.ex",
+      "label": "NewYou.Audit.EvidenceRecord",
+      "kind": "import",
+      "from": "lib/new_you/audit.ex"
+    },
+    {
+      "to": "lib/new_you/audit/evidence_record.ex",
+      "label": "NewYou.Audit.EvidenceRecord",
+      "kind": "import",
+      "from": "lib/new_you/audit.ex"
+    },
+    {
+      "to": "lib/new_you/audit/fixture_dispute_disclosure.ex",
+      "label": "NewYou.Audit.FixtureDisputeDisclosure",
+      "kind": "import",
+      "from": "lib/new_you/audit.ex"
+    },
+    {
+      "to": "lib/new_you/audit/privileged_evidence.ex",
+      "label": "NewYou.Audit.PrivilegedEvidence",
+      "kind": "import",
+      "from": "lib/new_you/audit.ex"
+    },
+    {
+      "to": "lib/new_you/audit.ex",
+      "label": "NewYou.Audit",
+      "kind": "import",
+      "from": "lib/new_you/audit/actions/materialize_registration_evidence.ex"
+    },
+    {
+      "to": "lib/new_you/audit.ex",
+      "label": "NewYou.Audit",
+      "kind": "import",
+      "from": "lib/new_you/audit/changes/fulfill_evidence_obligation.ex"
+    },
+    {
+      "to": "lib/new_you/audit.ex",
+      "label": "NewYou.Audit",
+      "kind": "import",
+      "from": "lib/new_you/audit/privileged_evidence.ex"
+    },
+    {
+      "to": "lib/new_you/commerce/assessment_admission.ex",
+      "label": "NewYou.Commerce.AssessmentAdmission",
+      "kind": "import",
+      "from": "lib/new_you/commerce.ex"
+    },
+    {
+      "to": "lib/new_you/commerce/fixture_dispute.ex",
+      "label": "NewYou.Commerce.FixtureDispute",
+      "kind": "import",
+      "from": "lib/new_you/commerce.ex"
+    },
+    {
+      "to": "lib/new_you/commerce/fixture_dispute_receipt.ex",
+      "label": "NewYou.Commerce.FixtureDisputeReceipt",
+      "kind": "import",
+      "from": "lib/new_you/commerce.ex"
+    },
+    {
+      "to": "lib/new_you/commerce/fixture_refund.ex",
+      "label": "NewYou.Commerce.FixtureRefund",
+      "kind": "import",
+      "from": "lib/new_you/commerce.ex"
+    },
+    {
+      "to": "lib/new_you/commerce/fixture_refund.ex",
+      "label": "NewYou.Commerce.FixtureRefund",
+      "kind": "import",
+      "from": "lib/new_you/commerce.ex"
+    },
+    {
+      "to": "lib/new_you/commerce/fixture_refund_receipt.ex",
+      "label": "NewYou.Commerce.FixtureRefundReceipt",
+      "kind": "import",
+      "from": "lib/new_you/commerce.ex"
+    },
+    {
+      "to": "lib/new_you/commerce/hosted_dispatch.ex",
+      "label": "NewYou.Commerce.HostedDispatch",
+      "kind": "import",
+      "from": "lib/new_you/commerce.ex"
+    },
+    {
+      "to": "lib/new_you/commerce/hosted_payment_receipt.ex",
+      "label": "NewYou.Commerce.HostedPaymentReceipt",
+      "kind": "import",
+      "from": "lib/new_you/commerce.ex"
+    },
+    {
+      "to": "lib/new_you/commerce/offer_version.ex",
+      "label": "NewYou.Commerce.OfferVersion",
+      "kind": "import",
+      "from": "lib/new_you/commerce.ex"
+    },
+    {
+      "to": "lib/new_you/commerce/paystack_test_integration.ex",
+      "label": "NewYou.Commerce.PaystackTestIntegration",
+      "kind": "import",
+      "from": "lib/new_you/commerce.ex"
+    },
+    {
+      "to": "lib/new_you/commerce/paystack_verify_gate.ex",
+      "label": "NewYou.Commerce.PaystackVerifyGate",
+      "kind": "import",
+      "from": "lib/new_you/commerce.ex"
+    },
+    {
+      "to": "lib/new_you/commerce/purchase_quote.ex",
+      "label": "NewYou.Commerce.PurchaseQuote",
+      "kind": "import",
+      "from": "lib/new_you/commerce.ex"
+    },
+    {
+      "to": "lib/new_you/commerce/synthetic_collection.ex",
+      "label": "NewYou.Commerce.SyntheticCollection",
+      "kind": "import",
+      "from": "lib/new_you/commerce.ex"
+    },
+    {
+      "to": "lib/new_you/commerce/synthetic_collection_receipt.ex",
+      "label": "NewYou.Commerce.SyntheticCollectionReceipt",
+      "kind": "import",
+      "from": "lib/new_you/commerce.ex"
+    },
+    {
+      "to": "lib/new_you/commerce/synthetic_correction.ex",
+      "label": "NewYou.Commerce.SyntheticCorrection",
+      "kind": "import",
+      "from": "lib/new_you/commerce.ex"
+    },
+    {
+      "to": "lib/new_you/commerce/synthetic_correction_receipt.ex",
+      "label": "NewYou.Commerce.SyntheticCorrectionReceipt",
+      "kind": "import",
+      "from": "lib/new_you/commerce.ex"
+    },
+    {
+      "to": "lib/new_you/commerce/synthetic_excess_claim.ex",
+      "label": "NewYou.Commerce.SyntheticExcessClaim",
+      "kind": "import",
+      "from": "lib/new_you/commerce.ex"
+    },
+    {
+      "to": "lib/new_you/commerce/synthetic_order.ex",
+      "label": "NewYou.Commerce.SyntheticOrder",
+      "kind": "import",
+      "from": "lib/new_you/commerce.ex"
+    },
+    {
+      "to": "lib/new_you/entitlements.ex",
+      "label": "NewYou.Entitlements",
+      "kind": "import",
+      "from": "lib/new_you/commerce.ex"
+    },
+    {
+      "to": "lib/new_you/identity.ex",
+      "label": "NewYou.Identity",
+      "kind": "import",
+      "from": "lib/new_you/commerce.ex"
+    },
+    {
+      "to": "lib/new_you/repo.ex",
+      "label": "NewYou.Repo",
+      "kind": "import",
+      "from": "lib/new_you/commerce.ex"
+    },
+    {
+      "to": "lib/new_you/commerce.ex",
+      "label": "NewYou.Commerce",
+      "kind": "import",
+      "from": "lib/new_you/commerce/assessment_admissions.ex"
+    },
+    {
+      "to": "lib/new_you/commerce/offer_catalogue.ex",
+      "label": "NewYou.Commerce.OfferCatalogue",
+      "kind": "import",
+      "from": "lib/new_you/commerce/assessment_admissions.ex"
+    },
+    {
+      "to": "lib/new_you/commerce.ex",
+      "label": "NewYou.Commerce",
+      "kind": "import",
+      "from": "lib/new_you/commerce/deliver_plan_payment.ex"
+    },
+    {
+      "to": "lib/new_you/commerce.ex",
+      "label": "NewYou.Commerce",
+      "kind": "import",
+      "from": "lib/new_you/commerce/hosted_checkout.ex"
+    },
+    {
+      "to": "lib/new_you/commerce/offer_admission.ex",
+      "label": "NewYou.Commerce.OfferAdmission",
+      "kind": "import",
+      "from": "lib/new_you/commerce/hosted_checkout.ex"
+    },
+    {
+      "to": "lib/new_you/commerce/paystack_response.ex",
+      "label": "NewYou.Commerce.PaystackResponse",
+      "kind": "import",
+      "from": "lib/new_you/commerce/hosted_checkout.ex"
+    },
+    {
+      "to": "lib/new_you/local_config.ex",
+      "label": "NewYou.LocalConfig",
+      "kind": "import",
+      "from": "lib/new_you/commerce/hosted_checkout.ex"
+    },
+    {
+      "to": "lib/new_you/commerce/paystack_response.ex",
+      "label": "NewYou.Commerce.PaystackResponse",
+      "kind": "import",
+      "from": "lib/new_you/commerce/hosted_dispatch.ex"
+    },
+    {
+      "to": "lib/new_you/commerce.ex",
+      "label": "NewYou.Commerce",
+      "kind": "import",
+      "from": "lib/new_you/commerce/hosted_payment_evidence.ex"
+    },
+    {
+      "to": "lib/new_you/commerce/paystack_response.ex",
+      "label": "NewYou.Commerce.PaystackResponse",
+      "kind": "import",
+      "from": "lib/new_you/commerce/hosted_payment_evidence.ex"
+    },
+    {
+      "to": "lib/new_you/commerce/paystack_test_integration.ex",
+      "label": "NewYou.Commerce.PaystackTestIntegration",
+      "kind": "import",
+      "from": "lib/new_you/commerce/hosted_payment_evidence.ex"
+    },
+    {
+      "to": "lib/new_you/commerce/paystack_verify_gate.ex",
+      "label": "NewYou.Commerce.PaystackVerifyGate",
+      "kind": "import",
+      "from": "lib/new_you/commerce/hosted_payment_evidence.ex"
+    },
+    {
+      "to": "lib/new_you/repo.ex",
+      "label": "NewYou.Repo",
+      "kind": "import",
+      "from": "lib/new_you/commerce/hosted_payment_evidence.ex"
+    },
+    {
+      "to": "lib/new_you/commerce/paystack_response.ex",
+      "label": "NewYou.Commerce.PaystackResponse",
+      "kind": "import",
+      "from": "lib/new_you/commerce/hosted_payment_receipt.ex"
+    },
+    {
+      "to": "lib/new_you/commerce.ex",
+      "label": "NewYou.Commerce",
+      "kind": "import",
+      "from": "lib/new_you/commerce/offer_admission.ex"
+    },
+    {
+      "to": "lib/new_you/identity.ex",
+      "label": "NewYou.Identity",
+      "kind": "import",
+      "from": "lib/new_you/commerce/offer_admission.ex"
+    },
+    {
+      "to": "lib/new_you/local_config.ex",
+      "label": "NewYou.LocalConfig",
+      "kind": "import",
+      "from": "lib/new_you/commerce/offer_admission.ex"
+    },
+    {
+      "to": "lib/new_you/privacy.ex",
+      "label": "NewYou.Privacy",
+      "kind": "import",
+      "from": "lib/new_you/commerce/offer_admission.ex"
+    },
+    {
+      "to": "lib/new_you/repo.ex",
+      "label": "NewYou.Repo",
+      "kind": "import",
+      "from": "lib/new_you/commerce/offer_admission.ex"
+    },
+    {
+      "to": "lib/new_you/commerce/offer_version.ex",
+      "label": "NewYou.Commerce.OfferVersion",
+      "kind": "import",
+      "from": "lib/new_you/commerce/offer_catalogue.ex"
+    },
+    {
+      "to": "lib/new_you/repo.ex",
+      "label": "NewYou.Repo",
+      "kind": "import",
+      "from": "lib/new_you/commerce/offer_catalogue.ex"
+    },
+    {
+      "to": "lib/new_you/commerce.ex",
+      "label": "NewYou.Commerce",
+      "kind": "import",
+      "from": "lib/new_you/commerce/payment_recovery_metrics.ex"
+    },
+    {
+      "to": "lib/new_you/commerce/paystack_test_integration.ex",
+      "label": "NewYou.Commerce.PaystackTestIntegration",
+      "kind": "import",
+      "from": "lib/new_you/commerce/paystack_checkout.ex"
+    },
+    {
+      "to": "lib/new_you/commerce/paystack_verify_gate.ex",
+      "label": "NewYou.Commerce.PaystackVerifyGate",
+      "kind": "import",
+      "from": "lib/new_you/commerce/paystack_checkout.ex"
+    },
+    {
+      "to": "lib/new_you/identity.ex",
+      "label": "NewYou.Identity",
+      "kind": "import",
+      "from": "lib/new_you/commerce/paystack_development_source.ex"
+    },
+    {
+      "to": "lib/new_you/local_config.ex",
+      "label": "NewYou.LocalConfig",
+      "kind": "import",
+      "from": "lib/new_you/commerce/paystack_development_source.ex"
+    },
+    {
+      "to": "lib/new_you/commerce/paystack_response.ex",
+      "label": "NewYou.Commerce.PaystackResponse",
+      "kind": "import",
+      "from": "lib/new_you/commerce/paystack_payment_observation.ex"
+    },
+    {
+      "to": "lib/new_you/commerce/hosted_dispatch.ex",
+      "label": "NewYou.Commerce.HostedDispatch",
+      "kind": "import",
+      "from": "lib/new_you/commerce/paystack_test_integration.ex"
+    },
+    {
+      "to": "lib/new_you/identity/email.ex",
+      "label": "NewYou.Identity.Email",
+      "kind": "import",
+      "from": "lib/new_you/commerce/paystack_test_integration.ex"
+    },
+    {
+      "to": "lib/new_you/commerce.ex",
+      "label": "NewYou.Commerce",
+      "kind": "import",
+      "from": "lib/new_you/commerce/process_fixture_receipt.ex"
+    },
+    {
+      "to": "lib/new_you/commerce.ex",
+      "label": "NewYou.Commerce",
+      "kind": "import",
+      "from": "lib/new_you/commerce/process_paystack_test_receipt.ex"
+    },
+    {
+      "to": "lib/new_you/commerce/hosted_payment_evidence.ex",
+      "label": "NewYou.Commerce.HostedPaymentEvidence",
+      "kind": "import",
+      "from": "lib/new_you/commerce/verify_fixture_reference.ex"
+    },
+    {
+      "to": "lib/new_you/commerce/hosted_payment_evidence.ex",
+      "label": "NewYou.Commerce.HostedPaymentEvidence",
+      "kind": "import",
+      "from": "lib/new_you/commerce/verify_paystack_test_reference.ex"
+    },
+    {
+      "to": "lib/new_you/communications/delivery_attempt.ex",
+      "label": "NewYou.Communications.DeliveryAttempt",
+      "kind": "import",
+      "from": "lib/new_you/communications.ex"
+    },
+    {
+      "to": "lib/new_you/communications/envelope_crypto.ex",
+      "label": "NewYou.Communications.EnvelopeCrypto",
+      "kind": "import",
+      "from": "lib/new_you/communications.ex"
+    },
+    {
+      "to": "lib/new_you/communications/executor.ex",
+      "label": "NewYou.Communications.Executor",
+      "kind": "import",
+      "from": "lib/new_you/communications.ex"
+    },
+    {
+      "to": "lib/new_you/content/magic_login_message.ex",
+      "label": "NewYou.Content.MagicLoginMessage",
+      "kind": "import",
+      "from": "lib/new_you/communications.ex"
+    },
+    {
+      "to": "lib/new_you/content/password_reset_message.ex",
+      "label": "NewYou.Content.PasswordResetMessage",
+      "kind": "import",
+      "from": "lib/new_you/communications.ex"
+    },
+    {
+      "to": "lib/new_you/content/primary_email_change_message.ex",
+      "label": "NewYou.Content.PrimaryEmailChangeMessage",
+      "kind": "import",
+      "from": "lib/new_you/communications.ex"
+    },
+    {
+      "to": "lib/new_you/content/recovery_message.ex",
+      "label": "NewYou.Content.RecoveryMessage",
+      "kind": "import",
+      "from": "lib/new_you/communications.ex"
+    },
+    {
+      "to": "lib/new_you/identity.ex",
+      "label": "NewYou.Identity",
+      "kind": "import",
+      "from": "lib/new_you/communications.ex"
+    },
+    {
+      "to": "lib/new_you/repo.ex",
+      "label": "NewYou.Repo",
+      "kind": "import",
+      "from": "lib/new_you/communications.ex"
+    },
+    {
+      "to": "lib/new_you/communications.ex",
+      "label": "NewYou.Communications",
+      "kind": "import",
+      "from": "lib/new_you/communications/actions/execute_delivery.ex"
+    },
+    {
+      "to": "lib/new_you/communications/delivery_attempt.ex",
+      "label": "NewYou.Communications.DeliveryAttempt",
+      "kind": "import",
+      "from": "lib/new_you/communications/delivery_provider.ex"
+    },
+    {
+      "to": "lib/new_you/communications/delivery_payload.ex",
+      "label": "NewYou.Communications.DeliveryPayload",
+      "kind": "import",
+      "from": "lib/new_you/communications/delivery_provider.ex"
+    },
+    {
+      "to": "lib/new_you/communications/protected_envelope.ex",
+      "label": "NewYou.Communications.ProtectedEnvelope",
+      "kind": "import",
+      "from": "lib/new_you/communications/envelope_crypto.ex"
+    },
+    {
+      "to": "lib/new_you/communications.ex",
+      "label": "NewYou.Communications",
+      "kind": "import",
+      "from": "lib/new_you/communications/executor.ex"
+    },
+    {
+      "to": "lib/new_you/communications.ex",
+      "label": "NewYou.Communications",
+      "kind": "import",
+      "from": "lib/new_you/communications/executor.ex"
+    },
+    {
+      "to": "lib/new_you/content/magic_login_message.ex",
+      "label": "NewYou.Content.MagicLoginMessage",
+      "kind": "import",
+      "from": "lib/new_you/communications/executor.ex"
+    },
+    {
+      "to": "lib/new_you/content/password_reset_message.ex",
+      "label": "NewYou.Content.PasswordResetMessage",
+      "kind": "import",
+      "from": "lib/new_you/communications/executor.ex"
+    },
+    {
+      "to": "lib/new_you/content/recovery_message.ex",
+      "label": "NewYou.Content.RecoveryMessage",
+      "kind": "import",
+      "from": "lib/new_you/communications/executor.ex"
+    },
+    {
+      "to": "lib/new_you/content/verification_message.ex",
+      "label": "NewYou.Content.VerificationMessage",
+      "kind": "import",
+      "from": "lib/new_you/communications/executor.ex"
+    },
+    {
+      "to": "lib/new_you/identity.ex",
+      "label": "NewYou.Identity",
+      "kind": "import",
+      "from": "lib/new_you/communications/executor.ex"
+    },
+    {
+      "to": "lib/new_you/identity/delivery_eligibility.ex",
+      "label": "NewYou.Identity.DeliveryEligibility",
+      "kind": "import",
+      "from": "lib/new_you/communications/executor.ex"
+    },
+    {
+      "to": "lib/new_you/repo.ex",
+      "label": "NewYou.Repo",
+      "kind": "import",
+      "from": "lib/new_you/communications/executor.ex"
+    },
+    {
+      "to": "lib/new_you/content/product_authority.ex",
+      "label": "NewYou.Content.ProductAuthority",
+      "kind": "import",
+      "from": "lib/new_you/content/magic_login_message.ex"
+    },
+    {
+      "to": "lib/new_you/content/product_authority.ex",
+      "label": "NewYou.Content.ProductAuthority",
+      "kind": "import",
+      "from": "lib/new_you/content/password_reset_message.ex"
+    },
+    {
+      "to": "lib/new_you/content/product_authority.ex",
+      "label": "NewYou.Content.ProductAuthority",
+      "kind": "import",
+      "from": "lib/new_you/content/primary_email_change_message.ex"
+    },
+    {
+      "to": "lib/new_you/content/product_authority.ex",
+      "label": "NewYou.Content.ProductAuthority",
+      "kind": "import",
+      "from": "lib/new_you/content/recovery_browser_copy.ex"
+    },
+    {
+      "to": "lib/new_you/content/product_authority.ex",
+      "label": "NewYou.Content.ProductAuthority",
+      "kind": "import",
+      "from": "lib/new_you/content/recovery_message.ex"
+    },
+    {
+      "to": "lib/new_you/commerce.ex",
+      "label": "NewYou.Commerce",
+      "kind": "import",
+      "from": "lib/new_you/entitlements.ex"
+    },
+    {
+      "to": "lib/new_you/identity.ex",
+      "label": "NewYou.Identity",
+      "kind": "import",
+      "from": "lib/new_you/entitlements.ex"
+    },
+    {
+      "to": "lib/new_you/repo.ex",
+      "label": "NewYou.Repo",
+      "kind": "import",
+      "from": "lib/new_you/entitlements.ex"
+    },
+    {
+      "to": "lib/new_you/communications.ex",
+      "label": "NewYou.Communications",
+      "kind": "import",
+      "from": "lib/new_you/identity.ex"
+    },
+    {
+      "to": "lib/new_you/content/registration.ex",
+      "label": "NewYou.Content.Registration",
+      "kind": "import",
+      "from": "lib/new_you/identity.ex"
+    },
+    {
+      "to": "lib/new_you/identity/device_assurance.ex",
+      "label": "NewYou.Identity.DeviceAssurance",
+      "kind": "import",
+      "from": "lib/new_you/identity.ex"
+    },
+    {
+      "to": "lib/new_you/identity/magic_login.ex",
+      "label": "NewYou.Identity.MagicLogin",
+      "kind": "import",
+      "from": "lib/new_you/identity.ex"
+    },
+    {
+      "to": "lib/new_you/identity/password_reset.ex",
+      "label": "NewYou.Identity.PasswordReset",
+      "kind": "import",
+      "from": "lib/new_you/identity.ex"
+    },
+    {
+      "to": "lib/new_you/identity/password_session.ex",
+      "label": "NewYou.Identity.PasswordSession",
+      "kind": "import",
+      "from": "lib/new_you/identity.ex"
+    },
+    {
+      "to": "lib/new_you/identity/primary_email_change.ex",
+      "label": "NewYou.Identity.PrimaryEmailChange",
+      "kind": "import",
+      "from": "lib/new_you/identity.ex"
+    },
+    {
+      "to": "lib/new_you/identity/privileged_access.ex",
+      "label": "NewYou.Identity.PrivilegedAccess",
+      "kind": "import",
+      "from": "lib/new_you/identity.ex"
+    },
+    {
+      "to": "lib/new_you/identity/reconciliation_case.ex",
+      "label": "NewYou.Identity.ReconciliationCase",
+      "kind": "import",
+      "from": "lib/new_you/identity.ex"
+    },
+    {
+      "to": "lib/new_you/identity/reconciliation_case.ex",
+      "label": "NewYou.Identity.ReconciliationCase",
+      "kind": "import",
+      "from": "lib/new_you/identity.ex"
+    },
+    {
+      "to": "lib/new_you/identity/recovery.ex",
+      "label": "NewYou.Identity.Recovery",
+      "kind": "import",
+      "from": "lib/new_you/identity.ex"
+    },
+    {
+      "to": "lib/new_you/identity/recovery_case.ex",
+      "label": "NewYou.Identity.RecoveryCase",
+      "kind": "import",
+      "from": "lib/new_you/identity.ex"
+    },
+    {
+      "to": "lib/new_you/identity/resend_operation.ex",
+      "label": "NewYou.Identity.ResendOperation",
+      "kind": "import",
+      "from": "lib/new_you/identity.ex"
+    },
+    {
+      "to": "lib/new_you/identity/security_hold.ex",
+      "label": "NewYou.Identity.SecurityHold",
+      "kind": "import",
+      "from": "lib/new_you/identity.ex"
+    },
+    {
+      "to": "lib/new_you/identity/session.ex",
+      "label": "NewYou.Identity.Session",
+      "kind": "import",
+      "from": "lib/new_you/identity.ex"
+    },
+    {
+      "to": "lib/new_you/identity/support_lookup.ex",
+      "label": "NewYou.Identity.SupportLookup",
+      "kind": "import",
+      "from": "lib/new_you/identity.ex"
+    },
+    {
+      "to": "lib/new_you/audit.ex",
+      "label": "NewYou.Audit",
+      "kind": "import",
+      "from": "lib/new_you/identity/actions/accept_registration.ex"
+    },
+    {
+      "to": "lib/new_you/communications.ex",
+      "label": "NewYou.Communications",
+      "kind": "import",
+      "from": "lib/new_you/identity/actions/accept_registration.ex"
+    },
+    {
+      "to": "lib/new_you/identity.ex",
+      "label": "NewYou.Identity",
+      "kind": "import",
+      "from": "lib/new_you/identity/actions/accept_registration.ex"
+    },
+    {
+      "to": "lib/new_you/identity/magic_login.ex",
+      "label": "NewYou.Identity.MagicLogin",
+      "kind": "import",
+      "from": "lib/new_you/identity/actions/authenticate_magic_link.ex"
+    },
+    {
+      "to": "lib/new_you/identity.ex",
+      "label": "NewYou.Identity",
+      "kind": "import",
+      "from": "lib/new_you/identity/actions/confirm_email.ex"
+    },
+    {
+      "to": "lib/new_you/identity/recovery.ex",
+      "label": "NewYou.Identity.Recovery",
+      "kind": "import",
+      "from": "lib/new_you/identity/actions/recovery.ex"
+    },
+    {
+      "to": "lib/new_you/identity/password_reset.ex",
+      "label": "NewYou.Identity.PasswordReset",
+      "kind": "import",
+      "from": "lib/new_you/identity/actions/reset_password.ex"
+    },
+    {
+      "to": "lib/new_you/audit.ex",
+      "label": "NewYou.Audit",
+      "kind": "import",
+      "from": "lib/new_you/identity/changes/invalidate_grant_assurance.ex"
+    },
+    {
+      "to": "lib/new_you/identity.ex",
+      "label": "NewYou.Identity",
+      "kind": "import",
+      "from": "lib/new_you/identity/changes/invalidate_grant_assurance.ex"
+    },
+    {
+      "to": "lib/new_you/identity.ex",
+      "label": "NewYou.Identity",
+      "kind": "import",
+      "from": "lib/new_you/identity/delivery_eligibility.ex"
+    },
+    {
+      "to": "lib/new_you/identity.ex",
+      "label": "NewYou.Identity",
+      "kind": "import",
+      "from": "lib/new_you/identity/delivery_eligibility.ex"
+    },
+    {
+      "to": "lib/new_you/repo.ex",
+      "label": "NewYou.Repo",
+      "kind": "import",
+      "from": "lib/new_you/identity/delivery_eligibility.ex"
+    },
+    {
+      "to": "lib/new_you/communications.ex",
+      "label": "NewYou.Communications",
+      "kind": "import",
+      "from": "lib/new_you/identity/magic_login.ex"
+    },
+    {
+      "to": "lib/new_you/communications.ex",
+      "label": "NewYou.Communications",
+      "kind": "import",
+      "from": "lib/new_you/identity/magic_login.ex"
+    },
+    {
+      "to": "lib/new_you/identity.ex",
+      "label": "NewYou.Identity",
+      "kind": "import",
+      "from": "lib/new_you/identity/magic_login.ex"
+    },
+    {
+      "to": "lib/new_you/repo.ex",
+      "label": "NewYou.Repo",
+      "kind": "import",
+      "from": "lib/new_you/identity/magic_login.ex"
+    },
+    {
+      "to": "lib/new_you/audit.ex",
+      "label": "NewYou.Audit",
+      "kind": "import",
+      "from": "lib/new_you/identity/manual_recovery.ex"
+    },
+    {
+      "to": "lib/new_you/identity.ex",
+      "label": "NewYou.Identity",
+      "kind": "import",
+      "from": "lib/new_you/identity/manual_recovery.ex"
+    },
+    {
+      "to": "lib/new_you/audit.ex",
+      "label": "NewYou.Audit",
+      "kind": "import",
+      "from": "lib/new_you/identity/password_reset.ex"
+    },
+    {
+      "to": "lib/new_you/audit/evidence_obligation.ex",
+      "label": "NewYou.Audit.EvidenceObligation",
+      "kind": "import",
+      "from": "lib/new_you/identity/password_reset.ex"
+    },
+    {
+      "to": "lib/new_you/communications.ex",
+      "label": "NewYou.Communications",
+      "kind": "import",
+      "from": "lib/new_you/identity/password_reset.ex"
+    },
+    {
+      "to": "lib/new_you/communications.ex",
+      "label": "NewYou.Communications",
+      "kind": "import",
+      "from": "lib/new_you/identity/password_reset.ex"
+    },
+    {
+      "to": "lib/new_you/identity.ex",
+      "label": "NewYou.Identity",
+      "kind": "import",
+      "from": "lib/new_you/identity/password_reset.ex"
+    },
+    {
+      "to": "lib/new_you/identity.ex",
+      "label": "NewYou.Identity",
+      "kind": "import",
+      "from": "lib/new_you/identity/password_reset.ex"
+    },
+    {
+      "to": "lib/new_you/repo.ex",
+      "label": "NewYou.Repo",
+      "kind": "import",
+      "from": "lib/new_you/identity/password_reset.ex"
+    },
+    {
+      "to": "lib/new_you/audit.ex",
+      "label": "NewYou.Audit",
+      "kind": "import",
+      "from": "lib/new_you/identity/password_session.ex"
+    },
+    {
+      "to": "lib/new_you/identity.ex",
+      "label": "NewYou.Identity",
+      "kind": "import",
+      "from": "lib/new_you/identity/password_session.ex"
+    },
+    {
+      "to": "lib/new_you/identity.ex",
+      "label": "NewYou.Identity",
+      "kind": "import",
+      "from": "lib/new_you/identity/password_session.ex"
+    },
+    {
+      "to": "lib/new_you/identity/trusted_devices.ex",
+      "label": "NewYou.Identity.TrustedDevices",
+      "kind": "import",
+      "from": "lib/new_you/identity/password_session.ex"
+    },
+    {
+      "to": "lib/new_you/audit.ex",
+      "label": "NewYou.Audit",
+      "kind": "import",
+      "from": "lib/new_you/identity/primary_email_change.ex"
+    },
+    {
+      "to": "lib/new_you/audit/evidence_obligation.ex",
+      "label": "NewYou.Audit.EvidenceObligation",
+      "kind": "import",
+      "from": "lib/new_you/identity/primary_email_change.ex"
+    },
+    {
+      "to": "lib/new_you/communications.ex",
+      "label": "NewYou.Communications",
+      "kind": "import",
+      "from": "lib/new_you/identity/primary_email_change.ex"
+    },
+    {
+      "to": "lib/new_you/communications.ex",
+      "label": "NewYou.Communications",
+      "kind": "import",
+      "from": "lib/new_you/identity/primary_email_change.ex"
+    },
+    {
+      "to": "lib/new_you/content/primary_email_change_message.ex",
+      "label": "NewYou.Content.PrimaryEmailChangeMessage",
+      "kind": "import",
+      "from": "lib/new_you/identity/primary_email_change.ex"
+    },
+    {
+      "to": "lib/new_you/identity.ex",
+      "label": "NewYou.Identity",
+      "kind": "import",
+      "from": "lib/new_you/identity/primary_email_change.ex"
+    },
+    {
+      "to": "lib/new_you/identity.ex",
+      "label": "NewYou.Identity",
+      "kind": "import",
+      "from": "lib/new_you/identity/primary_email_change.ex"
+    },
+    {
+      "to": "lib/new_you/identity/recovery.ex",
+      "label": "NewYou.Identity.Recovery",
+      "kind": "import",
+      "from": "lib/new_you/identity/primary_email_change.ex"
+    },
+    {
+      "to": "lib/new_you/privacy.ex",
+      "label": "NewYou.Privacy",
+      "kind": "import",
+      "from": "lib/new_you/identity/primary_email_change.ex"
+    },
+    {
+      "to": "lib/new_you/repo.ex",
+      "label": "NewYou.Repo",
+      "kind": "import",
+      "from": "lib/new_you/identity/primary_email_change.ex"
+    },
+    {
+      "to": "lib/new_you/audit.ex",
+      "label": "NewYou.Audit",
+      "kind": "import",
+      "from": "lib/new_you/identity/privileged_access.ex"
+    },
+    {
+      "to": "lib/new_you/identity.ex",
+      "label": "NewYou.Identity",
+      "kind": "import",
+      "from": "lib/new_you/identity/privileged_access.ex"
+    },
+    {
+      "to": "lib/new_you/identity.ex",
+      "label": "NewYou.Identity",
+      "kind": "import",
+      "from": "lib/new_you/identity/privileged_access.ex"
+    },
+    {
+      "to": "lib/new_you/commerce.ex",
+      "label": "NewYou.Commerce",
+      "kind": "import",
+      "from": "lib/new_you/identity/reconciliation.ex"
+    },
+    {
+      "to": "lib/new_you/entitlements.ex",
+      "label": "NewYou.Entitlements",
+      "kind": "import",
+      "from": "lib/new_you/identity/reconciliation.ex"
+    },
+    {
+      "to": "lib/new_you/identity.ex",
+      "label": "NewYou.Identity",
+      "kind": "import",
+      "from": "lib/new_you/identity/reconciliation.ex"
+    },
+    {
+      "to": "lib/new_you/temperament.ex",
+      "label": "NewYou.Temperament",
+      "kind": "import",
+      "from": "lib/new_you/identity/reconciliation.ex"
+    },
+    {
+      "to": "lib/new_you/identity.ex",
+      "label": "NewYou.Identity",
+      "kind": "import",
+      "from": "lib/new_you/identity/recovery.ex"
+    },
+    {
+      "to": "lib/new_you/identity/email.ex",
+      "label": "NewYou.Identity.Email",
+      "kind": "import",
+      "from": "lib/new_you/identity/recovery.ex"
+    },
+    {
+      "to": "lib/new_you/identity/manual_recovery.ex",
+      "label": "NewYou.Identity.ManualRecovery",
+      "kind": "import",
+      "from": "lib/new_you/identity/recovery.ex"
+    },
+    {
+      "to": "lib/new_you/repo.ex",
+      "label": "NewYou.Repo",
+      "kind": "import",
+      "from": "lib/new_you/identity/recovery.ex"
+    },
+    {
+      "to": "lib/new_you/identity.ex",
+      "label": "NewYou.Identity",
+      "kind": "import",
+      "from": "lib/new_you/identity/registration_operation_expiry.ex"
+    },
+    {
+      "to": "lib/new_you/audit.ex",
+      "label": "NewYou.Audit",
+      "kind": "import",
+      "from": "lib/new_you/identity/security_hold.ex"
+    },
+    {
+      "to": "lib/new_you/identity.ex",
+      "label": "NewYou.Identity",
+      "kind": "import",
+      "from": "lib/new_you/identity/security_hold.ex"
+    },
+    {
+      "to": "lib/new_you/identity.ex",
+      "label": "NewYou.Identity",
+      "kind": "import",
+      "from": "lib/new_you/identity/security_hold.ex"
+    },
+    {
+      "to": "lib/new_you/identity.ex",
+      "label": "NewYou.Identity",
+      "kind": "import",
+      "from": "lib/new_you/identity/session_revocation.ex"
+    },
+    {
+      "to": "lib/new_you/identity.ex",
+      "label": "NewYou.Identity",
+      "kind": "import",
+      "from": "lib/new_you/identity/support_lookup.ex"
+    },
+    {
+      "to": "lib/new_you/identity/email.ex",
+      "label": "NewYou.Identity.Email",
+      "kind": "import",
+      "from": "lib/new_you/identity/support_lookup.ex"
+    },
+    {
+      "to": "lib/new_you/audit.ex",
+      "label": "NewYou.Audit",
+      "kind": "import",
+      "from": "lib/new_you/identity/trusted_devices.ex"
+    },
+    {
+      "to": "lib/new_you/identity/device_assurance.ex",
+      "label": "NewYou.Identity.DeviceAssurance",
+      "kind": "import",
+      "from": "lib/new_you/identity/trusted_devices.ex"
+    },
+    {
+      "to": "lib/new_you/identity.ex",
+      "label": "NewYou.Identity",
+      "kind": "import",
+      "from": "lib/new_you/privacy.ex"
+    },
+    {
+      "to": "lib/new_you/local_config.ex",
+      "label": "NewYou.LocalConfig",
+      "kind": "import",
+      "from": "lib/new_you/privacy.ex"
+    },
+    {
+      "to": "lib/new_you/privacy/fixture_dispute_purpose_authority.ex",
+      "label": "NewYou.Privacy.FixtureDisputePurposeAuthority",
+      "kind": "import",
+      "from": "lib/new_you/privacy.ex"
+    },
+    {
+      "to": "lib/new_you/privacy/fixture_dispute_purpose_event.ex",
+      "label": "NewYou.Privacy.FixtureDisputePurposeEvent",
+      "kind": "import",
+      "from": "lib/new_you/privacy.ex"
+    },
+    {
+      "to": "lib/new_you/privacy/synthetic_deletion_scope.ex",
+      "label": "NewYou.Privacy.SyntheticDeletionScope",
+      "kind": "import",
+      "from": "lib/new_you/privacy.ex"
+    },
+    {
+      "to": "lib/new_you/repo.ex",
+      "label": "NewYou.Repo",
+      "kind": "import",
+      "from": "lib/new_you/privacy.ex"
+    },
+    {
+      "to": "lib/new_you/temperament/assessment_delivery_evidence.ex",
+      "label": "NewYou.Temperament.AssessmentDeliveryEvidence",
+      "kind": "import",
+      "from": "lib/new_you/temperament.ex"
+    },
+    {
+      "to": "lib/new_you_web/components/core_components.ex",
+      "label": "NewYouWeb.CoreComponents",
+      "kind": "import",
+      "from": "lib/new_you_web.ex"
+    },
+    {
+      "to": "lib/new_you_web/components/design/button.ex",
+      "label": "NewYouWeb.Components.Design.Button",
+      "kind": "import",
+      "from": "lib/new_you_web.ex"
+    },
+    {
+      "to": "lib/new_you_web/components/layouts.ex",
+      "label": "NewYouWeb.Layouts",
+      "kind": "import",
+      "from": "lib/new_you_web.ex"
+    },
+    {
+      "to": "lib/new_you_web.ex",
+      "label": "NewYouWeb",
+      "kind": "import",
+      "from": "lib/new_you_web/components/layouts.ex"
+    },
+    {
+      "to": "lib/new_you_web.ex",
+      "label": "NewYouWeb",
+      "kind": "import",
+      "from": "lib/new_you_web/components/sign_in_components.ex"
+    },
+    {
+      "to": "lib/new_you_web/copy_registry.ex",
+      "label": "NewYouWeb.CopyRegistry",
+      "kind": "import",
+      "from": "lib/new_you_web/components/sign_in_components.ex"
+    },
+    {
+      "to": "lib/new_you/identity.ex",
+      "label": "NewYou.Identity",
+      "kind": "import",
+      "from": "lib/new_you_web/controllers/email_verification_controller.ex"
+    },
+    {
+      "to": "lib/new_you_web.ex",
+      "label": "NewYouWeb",
+      "kind": "import",
+      "from": "lib/new_you_web/controllers/email_verification_controller.ex"
+    },
+    {
+      "to": "lib/new_you_web/verification_copy.ex",
+      "label": "NewYouWeb.VerificationCopy",
+      "kind": "import",
+      "from": "lib/new_you_web/controllers/email_verification_controller.ex"
+    },
+    {
+      "to": "lib/new_you_web.ex",
+      "label": "NewYouWeb",
+      "kind": "import",
+      "from": "lib/new_you_web/controllers/email_verification_html.ex"
+    },
+    {
+      "to": "lib/new_you_web/verification_copy.ex",
+      "label": "NewYouWeb.VerificationCopy",
+      "kind": "import",
+      "from": "lib/new_you_web/controllers/email_verification_html.ex"
+    },
+    {
+      "to": "lib/new_you_web.ex",
+      "label": "NewYouWeb",
+      "kind": "import",
+      "from": "lib/new_you_web/controllers/error_html.ex"
+    },
+    {
+      "to": "lib/new_you/identity.ex",
+      "label": "NewYou.Identity",
+      "kind": "import",
+      "from": "lib/new_you_web/controllers/magic_login_controller.ex"
+    },
+    {
+      "to": "lib/new_you_web.ex",
+      "label": "NewYouWeb",
+      "kind": "import",
+      "from": "lib/new_you_web/controllers/magic_login_controller.ex"
+    },
+    {
+      "to": "lib/new_you_web.ex",
+      "label": "NewYouWeb",
+      "kind": "import",
+      "from": "lib/new_you_web/controllers/magic_login_html.ex"
+    },
+    {
+      "to": "lib/new_you_web/components/sign_in_components.ex",
+      "label": "NewYouWeb.SignInComponents",
+      "kind": "import",
+      "from": "lib/new_you_web/controllers/magic_login_html.ex"
+    },
+    {
+      "to": "lib/new_you_web/sign_in_copy.ex",
+      "label": "NewYouWeb.SignInCopy",
+      "kind": "import",
+      "from": "lib/new_you_web/controllers/magic_login_html.ex"
+    },
+    {
+      "to": "lib/new_you/identity.ex",
+      "label": "NewYou.Identity",
+      "kind": "import",
+      "from": "lib/new_you_web/controllers/ordinary_primary_email_change_controller.ex"
+    },
+    {
+      "to": "lib/new_you_web.ex",
+      "label": "NewYouWeb",
+      "kind": "import",
+      "from": "lib/new_you_web/controllers/ordinary_primary_email_change_controller.ex"
+    },
+    {
+      "to": "lib/new_you_web.ex",
+      "label": "NewYouWeb",
+      "kind": "import",
+      "from": "lib/new_you_web/controllers/page_controller.ex"
+    },
+    {
+      "to": "lib/new_you_web.ex",
+      "label": "NewYouWeb",
+      "kind": "import",
+      "from": "lib/new_you_web/controllers/page_html.ex"
+    },
+    {
+      "to": "lib/new_you/content/password_reset_browser_copy.ex",
+      "label": "NewYou.Content.PasswordResetBrowserCopy",
+      "kind": "import",
+      "from": "lib/new_you_web/controllers/password_reset_controller.ex"
+    },
+    {
+      "to": "lib/new_you/content/password_reset_message.ex",
+      "label": "NewYou.Content.PasswordResetMessage",
+      "kind": "import",
+      "from": "lib/new_you_web/controllers/password_reset_controller.ex"
+    },
+    {
+      "to": "lib/new_you/identity.ex",
+      "label": "NewYou.Identity",
+      "kind": "import",
+      "from": "lib/new_you_web/controllers/password_reset_controller.ex"
+    },
+    {
+      "to": "lib/new_you_web.ex",
+      "label": "NewYouWeb",
+      "kind": "import",
+      "from": "lib/new_you_web/controllers/password_reset_controller.ex"
+    },
+    {
+      "to": "lib/new_you_web/development_entry.ex",
+      "label": "NewYouWeb.DevelopmentEntry",
+      "kind": "import",
+      "from": "lib/new_you_web/controllers/password_reset_controller.ex"
+    },
+    {
+      "to": "lib/new_you_web.ex",
+      "label": "NewYouWeb",
+      "kind": "import",
+      "from": "lib/new_you_web/controllers/password_reset_html.ex"
+    },
+    {
+      "to": "lib/new_you_web/components/sign_in_components.ex",
+      "label": "NewYouWeb.SignInComponents",
+      "kind": "import",
+      "from": "lib/new_you_web/controllers/password_reset_html.ex"
+    },
+    {
+      "to": "lib/new_you_web/password_reset_copy.ex",
+      "label": "NewYouWeb.PasswordResetCopy",
+      "kind": "import",
+      "from": "lib/new_you_web/controllers/password_reset_html.ex"
+    },
+    {
+      "to": "lib/new_you/content/primary_email_change_browser_copy.ex",
+      "label": "NewYou.Content.PrimaryEmailChangeBrowserCopy",
+      "kind": "import",
+      "from": "lib/new_you_web/controllers/password_session_controller.ex"
+    },
+    {
+      "to": "lib/new_you/content/session_management_copy.ex",
+      "label": "NewYou.Content.SessionManagementCopy",
+      "kind": "import",
+      "from": "lib/new_you_web/controllers/password_session_controller.ex"
+    },
+    {
+      "to": "lib/new_you/identity.ex",
+      "label": "NewYou.Identity",
+      "kind": "import",
+      "from": "lib/new_you_web/controllers/password_session_controller.ex"
+    },
+    {
+      "to": "lib/new_you_web.ex",
+      "label": "NewYouWeb",
+      "kind": "import",
+      "from": "lib/new_you_web/controllers/password_session_controller.ex"
+    },
+    {
+      "to": "lib/new_you_web.ex",
+      "label": "NewYouWeb",
+      "kind": "import",
+      "from": "lib/new_you_web/controllers/password_session_html.ex"
+    },
+    {
+      "to": "lib/new_you_web/components/design/button.ex",
+      "label": "NewYouWeb.Components.Design.Button",
+      "kind": "import",
+      "from": "lib/new_you_web/controllers/password_session_html.ex"
+    },
+    {
+      "to": "lib/new_you_web/components/sign_in_components.ex",
+      "label": "NewYouWeb.SignInComponents",
+      "kind": "import",
+      "from": "lib/new_you_web/controllers/password_session_html.ex"
+    },
+    {
+      "to": "lib/new_you_web/sign_in_copy.ex",
+      "label": "NewYouWeb.SignInCopy",
+      "kind": "import",
+      "from": "lib/new_you_web/controllers/password_session_html.ex"
+    },
+    {
+      "to": "lib/new_you/content/primary_email_change_message.ex",
+      "label": "NewYou.Content.PrimaryEmailChangeMessage",
+      "kind": "import",
+      "from": "lib/new_you_web/controllers/primary_email_change_controller.ex"
+    },
+    {
+      "to": "lib/new_you/identity.ex",
+      "label": "NewYou.Identity",
+      "kind": "import",
+      "from": "lib/new_you_web/controllers/primary_email_change_controller.ex"
+    },
+    {
+      "to": "lib/new_you_web.ex",
+      "label": "NewYouWeb",
+      "kind": "import",
+      "from": "lib/new_you_web/controllers/primary_email_change_controller.ex"
+    },
+    {
+      "to": "lib/new_you_web.ex",
+      "label": "NewYouWeb",
+      "kind": "import",
+      "from": "lib/new_you_web/controllers/primary_email_change_html.ex"
+    },
+    {
+      "to": "lib/new_you_web/components/sign_in_components.ex",
+      "label": "NewYouWeb.SignInComponents",
+      "kind": "import",
+      "from": "lib/new_you_web/controllers/primary_email_change_html.ex"
+    },
+    {
+      "to": "lib/new_you_web/copy_registry.ex",
+      "label": "NewYouWeb.CopyRegistry",
+      "kind": "import",
+      "from": "lib/new_you_web/controllers/primary_email_change_html.ex"
+    },
+    {
+      "to": "lib/new_you/identity.ex",
+      "label": "NewYou.Identity",
+      "kind": "import",
+      "from": "lib/new_you_web/controllers/reconciliation_controller.ex"
+    },
+    {
+      "to": "lib/new_you_web.ex",
+      "label": "NewYouWeb",
+      "kind": "import",
+      "from": "lib/new_you_web/controllers/reconciliation_controller.ex"
+    },
+    {
+      "to": "lib/new_you_web/controllers/reconciliation_html.ex",
+      "label": "NewYouWeb.ReconciliationHTML",
+      "kind": "import",
+      "from": "lib/new_you_web/controllers/reconciliation_controller.ex"
+    },
+    {
+      "to": "lib/new_you_web/development_entry.ex",
+      "label": "NewYouWeb.DevelopmentEntry",
+      "kind": "import",
+      "from": "lib/new_you_web/controllers/reconciliation_controller.ex"
+    },
+    {
+      "to": "lib/new_you_web.ex",
+      "label": "NewYouWeb",
+      "kind": "import",
+      "from": "lib/new_you_web/controllers/reconciliation_html.ex"
+    },
+    {
+      "to": "lib/new_you_web/components/design/button.ex",
+      "label": "NewYouWeb.Components.Design.Button",
+      "kind": "import",
+      "from": "lib/new_you_web/controllers/reconciliation_html.ex"
+    },
+    {
+      "to": "lib/new_you_web/components/sign_in_components.ex",
+      "label": "NewYouWeb.SignInComponents",
+      "kind": "import",
+      "from": "lib/new_you_web/controllers/reconciliation_html.ex"
+    },
+    {
+      "to": "lib/new_you/content/recovery_browser_copy.ex",
+      "label": "NewYou.Content.RecoveryBrowserCopy",
+      "kind": "import",
+      "from": "lib/new_you_web/controllers/recovery_controller.ex"
+    },
+    {
+      "to": "lib/new_you/identity.ex",
+      "label": "NewYou.Identity",
+      "kind": "import",
+      "from": "lib/new_you_web/controllers/recovery_controller.ex"
+    },
+    {
+      "to": "lib/new_you_web.ex",
+      "label": "NewYouWeb",
+      "kind": "import",
+      "from": "lib/new_you_web/controllers/recovery_controller.ex"
+    },
+    {
+      "to": "lib/new_you_web/development_entry.ex",
+      "label": "NewYouWeb.DevelopmentEntry",
+      "kind": "import",
+      "from": "lib/new_you_web/controllers/recovery_controller.ex"
+    },
+    {
+      "to": "lib/new_you_web.ex",
+      "label": "NewYouWeb",
+      "kind": "import",
+      "from": "lib/new_you_web/controllers/recovery_html.ex"
+    },
+    {
+      "to": "lib/new_you_web/copy_registry.ex",
+      "label": "NewYouWeb.CopyRegistry",
+      "kind": "import",
+      "from": "lib/new_you_web/controllers/recovery_html.ex"
+    },
+    {
+      "to": "lib/new_you_web/recovery_copy.ex",
+      "label": "NewYouWeb.RecoveryCopy",
+      "kind": "import",
+      "from": "lib/new_you_web/controllers/recovery_html.ex"
+    },
+    {
+      "to": "lib/new_you/content/entry_copy.ex",
+      "label": "NewYou.Content.EntryCopy",
+      "kind": "import",
+      "from": "lib/new_you_web/controllers/registration_controller.ex"
+    },
+    {
+      "to": "lib/new_you/content/registration.ex",
+      "label": "NewYou.Content.Registration",
+      "kind": "import",
+      "from": "lib/new_you_web/controllers/registration_controller.ex"
+    },
+    {
+      "to": "lib/new_you/identity.ex",
+      "label": "NewYou.Identity",
+      "kind": "import",
+      "from": "lib/new_you_web/controllers/registration_controller.ex"
+    },
+    {
+      "to": "lib/new_you/identity/registration_result.ex",
+      "label": "NewYou.Identity.RegistrationResult",
+      "kind": "import",
+      "from": "lib/new_you_web/controllers/registration_controller.ex"
+    },
+    {
+      "to": "lib/new_you_web.ex",
+      "label": "NewYouWeb",
+      "kind": "import",
+      "from": "lib/new_you_web/controllers/registration_controller.ex"
+    },
+    {
+      "to": "lib/new_you_web/controllers/registration_html.ex",
+      "label": "NewYouWeb.RegistrationHTML",
+      "kind": "import",
+      "from": "lib/new_you_web/controllers/registration_controller.ex"
+    },
+    {
+      "to": "lib/new_you_web/development_entry.ex",
+      "label": "NewYouWeb.DevelopmentEntry",
+      "kind": "import",
+      "from": "lib/new_you_web/controllers/registration_controller.ex"
+    },
+    {
+      "to": "lib/new_you_web.ex",
+      "label": "NewYouWeb",
+      "kind": "import",
+      "from": "lib/new_you_web/controllers/registration_html.ex"
+    },
+    {
+      "to": "lib/new_you_web/copy_registry.ex",
+      "label": "NewYouWeb.CopyRegistry",
+      "kind": "import",
+      "from": "lib/new_you_web/controllers/registration_html.ex"
+    },
+    {
+      "to": "lib/new_you/content/session_management_copy.ex",
+      "label": "NewYou.Content.SessionManagementCopy",
+      "kind": "import",
+      "from": "lib/new_you_web/controllers/session_management_controller.ex"
+    },
+    {
+      "to": "lib/new_you/identity.ex",
+      "label": "NewYou.Identity",
+      "kind": "import",
+      "from": "lib/new_you_web/controllers/session_management_controller.ex"
+    },
+    {
+      "to": "lib/new_you_web.ex",
+      "label": "NewYouWeb",
+      "kind": "import",
+      "from": "lib/new_you_web/controllers/session_management_controller.ex"
+    },
+    {
+      "to": "lib/new_you_web/sign_in_copy.ex",
+      "label": "NewYouWeb.SignInCopy",
+      "kind": "import",
+      "from": "lib/new_you_web/controllers/session_management_controller.ex"
+    },
+    {
+      "to": "lib/new_you_web.ex",
+      "label": "NewYouWeb",
+      "kind": "import",
+      "from": "lib/new_you_web/controllers/session_management_html.ex"
+    },
+    {
+      "to": "lib/new_you_web/components/sign_in_components.ex",
+      "label": "NewYouWeb.SignInComponents",
+      "kind": "import",
+      "from": "lib/new_you_web/controllers/session_management_html.ex"
+    },
+    {
+      "to": "lib/new_you/identity.ex",
+      "label": "NewYou.Identity",
+      "kind": "import",
+      "from": "lib/new_you_web/controllers/support_lookup_controller.ex"
+    },
+    {
+      "to": "lib/new_you_web.ex",
+      "label": "NewYouWeb",
+      "kind": "import",
+      "from": "lib/new_you_web/controllers/support_lookup_controller.ex"
+    },
+    {
+      "to": "lib/new_you_web/controllers/support_lookup_html.ex",
+      "label": "NewYouWeb.SupportLookupHTML",
+      "kind": "import",
+      "from": "lib/new_you_web/controllers/support_lookup_controller.ex"
+    },
+    {
+      "to": "lib/new_you_web/development_entry.ex",
+      "label": "NewYouWeb.DevelopmentEntry",
+      "kind": "import",
+      "from": "lib/new_you_web/controllers/support_lookup_controller.ex"
+    },
+    {
+      "to": "lib/new_you_web.ex",
+      "label": "NewYouWeb",
+      "kind": "import",
+      "from": "lib/new_you_web/controllers/support_lookup_html.ex"
+    },
+    {
+      "to": "lib/new_you_web/components/sign_in_components.ex",
+      "label": "NewYouWeb.SignInComponents",
+      "kind": "import",
+      "from": "lib/new_you_web/controllers/support_lookup_html.ex"
+    },
+    {
+      "to": "lib/new_you/content/entry_copy.ex",
+      "label": "NewYou.Content.EntryCopy",
+      "kind": "import",
+      "from": "lib/new_you_web/copy_registry.ex"
+    },
+    {
+      "to": "lib/new_you_web.ex",
+      "label": "NewYouWeb",
+      "kind": "import",
+      "from": "lib/new_you_web/design_system_boundary.ex"
+    },
+    {
+      "to": "lib/new_you/content/entry_copy.ex",
+      "label": "NewYou.Content.EntryCopy",
+      "kind": "import",
+      "from": "lib/new_you_web/development_entry.ex"
+    },
+    {
+      "to": "lib/new_you/content/registration.ex",
+      "label": "NewYou.Content.Registration",
+      "kind": "import",
+      "from": "lib/new_you_web/development_entry.ex"
+    },
+    {
+      "to": "lib/new_you_web.ex",
+      "label": "NewYouWeb",
+      "kind": "import",
+      "from": "lib/new_you_web/endpoint.ex"
+    },
+    {
+      "to": "lib/new_you_web/privacy_telemetry.ex",
+      "label": "NewYouWeb.PrivacyTelemetry",
+      "kind": "import",
+      "from": "lib/new_you_web/endpoint.ex"
+    },
+    {
+      "to": "lib/new_you_web/registration_boundary.ex",
+      "label": "NewYouWeb.RegistrationBoundary",
+      "kind": "import",
+      "from": "lib/new_you_web/endpoint.ex"
+    },
+    {
+      "to": "lib/new_you/commerce/hosted_payment_evidence.ex",
+      "label": "NewYou.Commerce.HostedPaymentEvidence",
+      "kind": "import",
+      "from": "lib/new_you_web/fixture_webhook.ex"
+    },
+    {
+      "to": "lib/new_you_web/components/design/button.ex",
+      "label": "NewYouWeb.Components.Design.Button",
+      "kind": "import",
+      "from": "lib/new_you_web/live/design_system_borders.ex"
+    },
+    {
+      "to": "lib/new_you_web/components/design/card.ex",
+      "label": "NewYouWeb.Components.Design.Card",
+      "kind": "import",
+      "from": "lib/new_you_web/live/design_system_borders.ex"
+    },
+    {
+      "to": "lib/new_you_web/components/design/field.ex",
+      "label": "NewYouWeb.Components.Design.Field",
+      "kind": "import",
+      "from": "lib/new_you_web/live/design_system_borders.ex"
+    },
+    {
+      "to": "lib/new_you_web/live/design_system_components.ex",
+      "label": "NewYouWeb.DesignSystemComponents",
+      "kind": "import",
+      "from": "lib/new_you_web/live/design_system_borders.ex"
+    },
+    {
+      "to": "lib/new_you_web/components/design/card.ex",
+      "label": "NewYouWeb.Components.Design.Card",
+      "kind": "import",
+      "from": "lib/new_you_web/live/design_system_content.ex"
+    },
+    {
+      "to": "lib/new_you_web/components/design/link.ex",
+      "label": "NewYouWeb.Components.Design.Link",
+      "kind": "import",
+      "from": "lib/new_you_web/live/design_system_content.ex"
+    },
+    {
+      "to": "lib/new_you_web/live/design_system_components.ex",
+      "label": "NewYouWeb.DesignSystemComponents",
+      "kind": "import",
+      "from": "lib/new_you_web/live/design_system_content.ex"
+    },
+    {
+      "to": "lib/new_you_web/components/design/field.ex",
+      "label": "NewYouWeb.Components.Design.Field",
+      "kind": "import",
+      "from": "lib/new_you_web/live/design_system_forms.ex"
+    },
+    {
+      "to": "lib/new_you_web/components/design/link.ex",
+      "label": "NewYouWeb.Components.Design.Link",
+      "kind": "import",
+      "from": "lib/new_you_web/live/design_system_forms.ex"
+    },
+    {
+      "to": "lib/new_you_web/live/design_system_components.ex",
+      "label": "NewYouWeb.DesignSystemComponents",
+      "kind": "import",
+      "from": "lib/new_you_web/live/design_system_layouts.ex"
+    },
+    {
+      "to": "lib/new_you_web.ex",
+      "label": "NewYouWeb",
+      "kind": "import",
+      "from": "lib/new_you_web/live/design_system_live.ex"
+    },
+    {
+      "to": "lib/new_you_web/components/design/button.ex",
+      "label": "NewYouWeb.Components.Design.Button",
+      "kind": "import",
+      "from": "lib/new_you_web/live/design_system_live.ex"
+    },
+    {
+      "to": "lib/new_you_web/components/design/card.ex",
+      "label": "NewYouWeb.Components.Design.Card",
+      "kind": "import",
+      "from": "lib/new_you_web/live/design_system_live.ex"
+    },
+    {
+      "to": "lib/new_you_web/components/design/icon.ex",
+      "label": "NewYouWeb.Components.Design.Icon",
+      "kind": "import",
+      "from": "lib/new_you_web/live/design_system_live.ex"
+    },
+    {
+      "to": "lib/new_you_web/components/design/link.ex",
+      "label": "NewYouWeb.Components.Design.Link",
+      "kind": "import",
+      "from": "lib/new_you_web/live/design_system_live.ex"
+    },
+    {
+      "to": "lib/new_you_web/live/design_system_borders.ex",
+      "label": "NewYouWeb.DesignSystemBorders",
+      "kind": "import",
+      "from": "lib/new_you_web/live/design_system_live.ex"
+    },
+    {
+      "to": "lib/new_you_web/live/design_system_components.ex",
+      "label": "NewYouWeb.DesignSystemComponents",
+      "kind": "import",
+      "from": "lib/new_you_web/live/design_system_live.ex"
+    },
+    {
+      "to": "lib/new_you_web/live/design_system_content.ex",
+      "label": "NewYouWeb.DesignSystemContent",
+      "kind": "import",
+      "from": "lib/new_you_web/live/design_system_live.ex"
+    },
+    {
+      "to": "lib/new_you_web/live/design_system_contracts.ex",
+      "label": "NewYouWeb.DesignSystemContracts",
+      "kind": "import",
+      "from": "lib/new_you_web/live/design_system_live.ex"
+    },
+    {
+      "to": "lib/new_you_web/live/design_system_forms.ex",
+      "label": "NewYouWeb.DesignSystemForms",
+      "kind": "import",
+      "from": "lib/new_you_web/live/design_system_live.ex"
+    },
+    {
+      "to": "lib/new_you_web/live/design_system_layouts.ex",
+      "label": "NewYouWeb.DesignSystemLayouts",
+      "kind": "import",
+      "from": "lib/new_you_web/live/design_system_live.ex"
+    },
+    {
+      "to": "lib/new_you_web/live/design_system_surfaces.ex",
+      "label": "NewYouWeb.DesignSystemSurfaces",
+      "kind": "import",
+      "from": "lib/new_you_web/live/design_system_live.ex"
+    },
+    {
+      "to": "lib/new_you_web/live/design_system_typography.ex",
+      "label": "NewYouWeb.DesignSystemTypography",
+      "kind": "import",
+      "from": "lib/new_you_web/live/design_system_live.ex"
+    },
+    {
+      "to": "lib/new_you_web/components/design/card.ex",
+      "label": "NewYouWeb.Components.Design.Card",
+      "kind": "import",
+      "from": "lib/new_you_web/live/design_system_surfaces.ex"
+    },
+    {
+      "to": "lib/new_you_web/components/design/link.ex",
+      "label": "NewYouWeb.Components.Design.Link",
+      "kind": "import",
+      "from": "lib/new_you_web/live/design_system_surfaces.ex"
+    },
+    {
+      "to": "lib/new_you_web/components/design/surface.ex",
+      "label": "NewYouWeb.Components.Design.Surface",
+      "kind": "import",
+      "from": "lib/new_you_web/live/design_system_surfaces.ex"
+    },
+    {
+      "to": "lib/new_you_web/components/design/button.ex",
+      "label": "NewYouWeb.Components.Design.Button",
+      "kind": "import",
+      "from": "lib/new_you_web/live/design_system_typography.ex"
+    },
+    {
+      "to": "lib/new_you_web/live/design_system_components.ex",
+      "label": "NewYouWeb.DesignSystemComponents",
+      "kind": "import",
+      "from": "lib/new_you_web/live/design_system_typography.ex"
+    },
+    {
+      "to": "lib/new_you_web/sign_in_copy.ex",
+      "label": "NewYouWeb.SignInCopy",
+      "kind": "import",
+      "from": "lib/new_you_web/magic_login_copy.ex"
+    },
+    {
+      "to": "lib/new_you/content/password_reset_browser_copy.ex",
+      "label": "NewYou.Content.PasswordResetBrowserCopy",
+      "kind": "import",
+      "from": "lib/new_you_web/password_reset_copy.ex"
+    },
+    {
+      "to": "lib/new_you_web/copy_registry.ex",
+      "label": "NewYouWeb.CopyRegistry",
+      "kind": "import",
+      "from": "lib/new_you_web/password_reset_copy.ex"
+    },
+    {
+      "to": "lib/new_you/commerce/hosted_payment_evidence.ex",
+      "label": "NewYou.Commerce.HostedPaymentEvidence",
+      "kind": "import",
+      "from": "lib/new_you_web/paystack_test_webhook.ex"
+    },
+    {
+      "to": "lib/new_you/commerce/paystack_test_integration.ex",
+      "label": "NewYou.Commerce.PaystackTestIntegration",
+      "kind": "import",
+      "from": "lib/new_you_web/paystack_test_webhook.ex"
+    },
+    {
+      "to": "lib/new_you_web/password_reset_copy.ex",
+      "label": "NewYouWeb.PasswordResetCopy",
+      "kind": "import",
+      "from": "lib/new_you_web/recovery_copy.ex"
+    },
+    {
+      "to": "lib/new_you/repo.ex",
+      "label": "NewYou.Repo",
+      "kind": "import",
+      "from": "lib/new_you_web/registration_boundary.ex"
+    },
+    {
+      "to": "lib/new_you_web/controllers/email_verification_controller.ex",
+      "label": "NewYouWeb.EmailVerificationController",
+      "kind": "import",
+      "from": "lib/new_you_web/registration_boundary.ex"
+    },
+    {
+      "to": "lib/new_you_web/controllers/magic_login_controller.ex",
+      "label": "NewYouWeb.MagicLoginController",
+      "kind": "import",
+      "from": "lib/new_you_web/registration_boundary.ex"
+    },
+    {
+      "to": "lib/new_you_web/controllers/password_session_controller.ex",
+      "label": "NewYouWeb.PasswordSessionController",
+      "kind": "import",
+      "from": "lib/new_you_web/registration_boundary.ex"
+    },
+    {
+      "to": "lib/new_you_web/controllers/primary_email_change_controller.ex",
+      "label": "NewYouWeb.PrimaryEmailChangeController",
+      "kind": "import",
+      "from": "lib/new_you_web/registration_boundary.ex"
+    },
+    {
+      "to": "lib/new_you_web/controllers/registration_controller.ex",
+      "label": "NewYouWeb.RegistrationController",
+      "kind": "import",
+      "from": "lib/new_you_web/registration_boundary.ex"
+    },
+    {
+      "to": "lib/new_you_web/design_system_boundary.ex",
+      "label": "NewYouWeb.DesignSystemBoundary",
+      "kind": "import",
+      "from": "lib/new_you_web/registration_boundary.ex"
+    },
+    {
+      "to": "lib/new_you_web.ex",
+      "label": "NewYouWeb",
+      "kind": "import",
+      "from": "lib/new_you_web/router.ex"
+    },
+    {
+      "to": "lib/new_you_web/controllers/email_verification_controller.ex",
+      "label": "GET /verification/confirm \u2192 show",
+      "kind": "http",
+      "from": "lib/new_you_web/router.ex"
+    },
+    {
+      "to": "lib/new_you_web/controllers/email_verification_controller.ex",
+      "label": "POST /verification/confirm \u2192 confirm",
+      "kind": "http",
+      "from": "lib/new_you_web/router.ex"
+    },
+    {
+      "to": "lib/new_you_web/controllers/magic_login_controller.ex",
+      "label": "GET /login/magic \u2192 new",
+      "kind": "http",
+      "from": "lib/new_you_web/router.ex"
+    },
+    {
+      "to": "lib/new_you_web/controllers/magic_login_controller.ex",
+      "label": "GET /login/magic/confirm \u2192 show",
+      "kind": "http",
+      "from": "lib/new_you_web/router.ex"
+    },
+    {
+      "to": "lib/new_you_web/controllers/magic_login_controller.ex",
+      "label": "POST /login/magic \u2192 request",
+      "kind": "http",
+      "from": "lib/new_you_web/router.ex"
+    },
+    {
+      "to": "lib/new_you_web/controllers/magic_login_controller.ex",
+      "label": "POST /login/magic/confirm \u2192 confirm",
+      "kind": "http",
+      "from": "lib/new_you_web/router.ex"
+    },
+    {
+      "to": "lib/new_you_web/controllers/password_reset_controller.ex",
+      "label": "GET /password/reset \u2192 new",
+      "kind": "http",
+      "from": "lib/new_you_web/router.ex"
+    },
+    {
+      "to": "lib/new_you_web/controllers/password_reset_controller.ex",
+      "label": "GET /password/reset/confirm \u2192 show",
+      "kind": "http",
+      "from": "lib/new_you_web/router.ex"
+    },
+    {
+      "to": "lib/new_you_web/controllers/password_reset_controller.ex",
+      "label": "POST /password/reset \u2192 request",
+      "kind": "http",
+      "from": "lib/new_you_web/router.ex"
+    },
+    {
+      "to": "lib/new_you_web/controllers/password_reset_controller.ex",
+      "label": "POST /password/reset/confirm \u2192 confirm",
+      "kind": "http",
+      "from": "lib/new_you_web/router.ex"
+    },
+    {
+      "to": "lib/new_you_web/controllers/primary_email_change_controller.ex",
+      "label": "GET /primary-email-change/confirm \u2192 show",
+      "kind": "http",
+      "from": "lib/new_you_web/router.ex"
+    },
+    {
+      "to": "lib/new_you_web/controllers/primary_email_change_controller.ex",
+      "label": "POST /primary-email-change/confirm \u2192 confirm",
+      "kind": "http",
+      "from": "lib/new_you_web/router.ex"
+    },
+    {
+      "to": "lib/new_you_web/controllers/recovery_controller.ex",
+      "label": "GET /recovery \u2192 new",
+      "kind": "http",
+      "from": "lib/new_you_web/router.ex"
+    },
+    {
+      "to": "lib/new_you_web/controllers/recovery_controller.ex",
+      "label": "GET /recovery/confirm \u2192 show",
+      "kind": "http",
+      "from": "lib/new_you_web/router.ex"
+    },
+    {
+      "to": "lib/new_you_web/controllers/recovery_controller.ex",
+      "label": "POST /recovery \u2192 request",
+      "kind": "http",
+      "from": "lib/new_you_web/router.ex"
+    },
+    {
+      "to": "lib/new_you_web/controllers/recovery_controller.ex",
+      "label": "POST /recovery/cancel \u2192 cancel",
+      "kind": "http",
+      "from": "lib/new_you_web/router.ex"
+    },
+    {
+      "to": "lib/new_you_web/controllers/recovery_controller.ex",
+      "label": "POST /recovery/complete \u2192 complete",
+      "kind": "http",
+      "from": "lib/new_you_web/router.ex"
+    },
+    {
+      "to": "lib/new_you_web/controllers/recovery_controller.ex",
+      "label": "POST /recovery/confirm \u2192 confirm",
+      "kind": "http",
+      "from": "lib/new_you_web/router.ex"
+    },
+    {
+      "to": "lib/new_you_web/controllers/registration_controller.ex",
+      "label": "GET / \u2192 new",
+      "kind": "http",
+      "from": "lib/new_you_web/router.ex"
+    },
+    {
+      "to": "lib/new_you_web/controllers/registration_controller.ex",
+      "label": "GET /legal/privacy \u2192 privacy",
+      "kind": "http",
+      "from": "lib/new_you_web/router.ex"
+    },
+    {
+      "to": "lib/new_you_web/controllers/registration_controller.ex",
+      "label": "GET /legal/terms \u2192 terms",
+      "kind": "http",
+      "from": "lib/new_you_web/router.ex"
+    },
+    {
+      "to": "lib/new_you_web/controllers/registration_controller.ex",
+      "label": "GET /register \u2192 new",
+      "kind": "http",
+      "from": "lib/new_you_web/router.ex"
+    },
+    {
+      "to": "lib/new_you_web/controllers/registration_controller.ex",
+      "label": "POST /register \u2192 create",
+      "kind": "http",
+      "from": "lib/new_you_web/router.ex"
+    },
+    {
+      "to": "lib/new_you_web/controllers/registration_controller.ex",
+      "label": "POST /verification/resend \u2192 resend",
+      "kind": "http",
+      "from": "lib/new_you_web/router.ex"
+    },
+    {
+      "to": "lib/new_you_web/live/design_system_live.ex",
+      "label": "LIVE /dev/design-system \u2192 index",
+      "kind": "http",
+      "from": "lib/new_you_web/router.ex"
+    },
+    {
+      "to": "lib/new_you_web/live/design_system_live.ex",
+      "label": "LIVE /dev/design-system/preview \u2192 preview",
+      "kind": "http",
+      "from": "lib/new_you_web/router.ex"
+    },
+    {
+      "to": "lib/new_you_web/development_entry.ex",
+      "label": "NewYouWeb.DevelopmentEntry",
+      "kind": "import",
+      "from": "lib/new_you_web/verification_copy.ex"
+    },
+    {
+      "to": "web",
+      "label": "Starts Phoenix endpoint",
+      "kind": "call",
+      "from": "runtime"
+    },
+    {
+      "to": "domains",
+      "label": "Calls domain actions",
+      "kind": "call",
+      "from": "web"
+    }
+  ],
+  "flows": [
+    {
+      "id": "registration",
+      "title": "Registration and verification email",
+      "steps": [
+        {
+          "node": "lib/new_you_web/router.ex",
+          "note": "Routes POST /register to the registration controller."
+        },
+        {
+          "node": "lib/new_you_web/controllers/registration_controller.ex",
+          "note": "Passes the submitted registration to Identity."
+        },
+        {
+          "node": "lib/new_you/identity.ex",
+          "note": "Establishes the registration and requests verification delivery."
+        },
+        {
+          "node": "lib/new_you/communications.ex",
+          "note": "Records the verification delivery intent and protects its contents."
+        }
+      ]
+    }
+  ]
+}

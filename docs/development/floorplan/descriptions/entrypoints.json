@@ -1,0 +1,40 @@
+{
+  "files": {
+    "lib/new_you/application.ex": {
+      "name": "Application supervisor",
+      "description": "Starts Phoenix, PostgreSQL access, background jobs and authentication supervision."
+    },
+    "lib/new_you_web/endpoint.ex": {
+      "name": "Phoenix endpoint",
+      "description": "Runs the web plug stack and forwards requests to the router."
+    },
+    "lib/new_you_web/router.ex": {
+      "name": "Phoenix routes",
+      "description": "Connects registration, account recovery and legal URLs to their handlers."
+    },
+    "lib/new_you_web/controllers/registration_controller.ex": {
+      "name": "Registration pages",
+      "description": "Shows the registration form, handles submissions and forwards requests to Identity."
+    },
+    "lib/new_you/identity.ex": {
+      "name": "Identity actions",
+      "description": "Exposes registration, verification, session and account recovery operations."
+    },
+    "lib/new_you/communications.ex": {
+      "name": "Message delivery intent",
+      "description": "Records verification and recovery delivery intent and manages protected message contents."
+    },
+    "lib/new_you/commerce.ex": {
+      "name": "Commerce actions",
+      "description": "Coordinates purchase admission, authoritative payment verification, refunds and disputes."
+    },
+    "lib/new_you/entitlements.ex": {
+      "name": "Capability access",
+      "description": "Owns entitlement records and operations that establish or adjust access."
+    },
+    "lib/new_you/repo.ex": {
+      "name": "PostgreSQL adapter",
+      "description": "Configures the AshPostgres repository used by the application."
+    }
+  }
+}
