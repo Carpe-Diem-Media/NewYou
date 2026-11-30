@@ -24,6 +24,20 @@ defmodule NewYou.Commerce.HostedDispatch do
     end
 
     check_constraints do
+      check_constraint :latest_verify_reason, "hosted_dispatch_latest_verify_reason",
+        check: """
+        latest_verify_reason IS NULL OR (integration = 'voelgoedwinkel' AND claim_id IS NOT NULL
+          AND latest_verify_reason IN ('awaiting_payment_evidence', 'payment_failed',
+                                       'insufficient_funds', 'checkout_abandoned'))
+        """
+
+      check_constraint :initialize_diagnostic, "hosted_dispatch_initialize_diagnostic",
+        check: """
+        initialize_diagnostic IS NULL OR (integration = 'voelgoedwinkel' AND claim_id IS NOT NULL
+          AND jsonb_typeof(initialize_diagnostic) = 'object' AND initialize_diagnostic @> '{"version":1}'
+          AND octet_length(initialize_diagnostic::text) <= 1024)
+        """
+
       check_constraint [
                          :fixture_port,
                          :fixture_certificate,
@@ -157,6 +171,8 @@ defmodule NewYou.Commerce.HostedDispatch do
                           verify_round == 0)
                    )
                  )
+
+          change set_attribute(:latest_verify_reason, :awaiting_payment_evidence)
         else
           change filter(expr(not is_nil(verify_after)))
         end
@@ -178,6 +194,18 @@ defmodule NewYou.Commerce.HostedDispatch do
     end
 
     if Mix.env() == :dev do
+      update :retain_verify_reason do
+        public? false
+        accept [:latest_verify_reason]
+
+        argument :reservation_due, AshPostgres.TimestamptzUsec, allow_nil?: false
+        validate present(:latest_verify_reason)
+
+        change filter(
+                 expr(integration == :voelgoedwinkel and verify_after == ^arg(:reservation_due))
+               )
+      end
+
       action :verify_paystack_test_reference do
         public? false
         argument :primary_key, :map, allow_nil?: false, sensitive?: true
@@ -200,6 +228,20 @@ defmodule NewYou.Commerce.HostedDispatch do
         change filter(expr(claim_id == ^arg(:expected_claim_id) and is_nil(fixture_code)))
         validate present(:fixture_code)
       end
+    end
+
+    update :retain_initialize_failure do
+      public? false
+      accept [:initialize_diagnostic]
+      argument :expected_claim_id, :uuid, allow_nil?: false
+      validate present(:initialize_diagnostic)
+
+      change filter(
+               expr(
+                 integration == :voelgoedwinkel and claim_id == ^arg(:expected_claim_id) and
+                   is_nil(initialize_diagnostic) and is_nil(provider_capability)
+               )
+             )
     end
 
     update :retain_provider_capability do
@@ -249,9 +291,24 @@ defmodule NewYou.Commerce.HostedDispatch do
     attribute :environment, :atom, allow_nil?: false, constraints: [one_of: [:test]]
     attribute :channel, :atom, allow_nil?: false, constraints: [one_of: [:card]]
     attribute :claim_id, :uuid
+
+    attribute :initialize_diagnostic, :map,
+      sensitive?: true,
+      constraints: [fields: NewYou.Commerce.PaystackResponse.fields()]
+
     attribute :fixture_port, :integer, constraints: [min: 1, max: 65_535]
     attribute :fixture_certificate, :binary, sensitive?: true
     attribute :verify_after, AshPostgres.TimestamptzUsec
+
+    attribute :latest_verify_reason, :atom,
+      constraints: [
+        one_of: [
+          :awaiting_payment_evidence,
+          :payment_failed,
+          :insufficient_funds,
+          :checkout_abandoned
+        ]
+      ]
 
     attribute :verify_round, :integer,
       default: 0,

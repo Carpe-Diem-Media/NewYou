@@ -353,12 +353,72 @@ defmodule NewYou.Commerce.HostedPaymentEvidence do
       )
 
       with :ok <- finished,
-           {:ok, receipt} <- record(:verify, raw, attempt.reference, observation) do
-        emit(:verify_checkpoint, :evidence_committed)
-        Commerce.apply_hosted_payment_evidence(receipt.id)
+           {:ok, receipt} <- record(:verify, raw, attempt.reference, observation),
+           :ok <- apply_verify_receipt(receipt.id) do
+        retain_verify_reason(attempt, receipt.id, observation)
       else
         _ -> {:error, :unavailable}
       end
+    end
+
+    defp apply_verify_receipt(id) do
+      emit(:verify_checkpoint, :evidence_committed)
+      Commerce.apply_hosted_payment_evidence(id)
+    end
+
+    if Mix.env() == :dev do
+      # Reservation clears the prior reason before HTTP. Only this reservation
+      # can publish a specific reason, even if receipt processing finishes late.
+      defp retain_verify_reason(attempt, receipt_id, %{outcome: outcome} = observation)
+           when outcome in [:failed, :abandoned] do
+        case Ash.get(HostedPaymentReceipt, receipt_id, authorize?: false) do
+          {:ok, receipt} -> update_verify_reason(attempt, verify_reason(receipt, observation))
+          _ -> {:error, :unavailable}
+        end
+      end
+
+      defp retain_verify_reason(_, _, _), do: :ok
+
+      defp update_verify_reason(_, nil), do: :ok
+
+      defp update_verify_reason(attempt, reason) do
+        case Ash.update(
+               attempt,
+               %{reservation_due: attempt.verify_after, latest_verify_reason: reason},
+               action: :retain_verify_reason,
+               authorize?: false
+             ) do
+          {:ok, _} -> :ok
+          {:error, %Ash.Error.Invalid{errors: [%Ash.Error.Changes.StaleRecord{}]}} -> :ok
+          _ -> {:error, :unavailable}
+        end
+      end
+
+      defp verify_reason(
+             %{state: :unresolved, classification: :failed},
+             %{outcome: :failed} = obs
+           ) do
+        # A historical receipt can lack a diagnostic. Use the fresh observation
+        # only after the receipt's source has qualified.
+        case obs.diagnostic do
+          %{"processor_class" => "insufficient_funds", "gateway" => gateway}
+          when gateway in ["absent", "insufficient_funds"] ->
+            :insufficient_funds
+
+          %{"processor_class" => "absent", "gateway" => "insufficient_funds"} ->
+            :insufficient_funds
+
+          _ ->
+            :payment_failed
+        end
+      end
+
+      defp verify_reason(%{state: :unresolved, classification: :abandoned}, %{outcome: :abandoned}),
+           do: :checkout_abandoned
+
+      defp verify_reason(_, _), do: nil
+    else
+      defp retain_verify_reason(_, _, _), do: :ok
     end
 
     if Mix.env() == :test do
@@ -378,33 +438,75 @@ defmodule NewYou.Commerce.HostedPaymentEvidence do
       end
     end
 
-    defp observe(attempt, gate) do
-      response = verify_request(attempt, gate)
+    if Mix.env() == :dev do
+      alias NewYou.Commerce.PaystackResponse
 
-      case response do
-        %Req.Response{status: 200, body: body} when is_binary(body) ->
-          observation =
-            case Jason.decode(body) do
-              {:ok, %{"status" => true, "data" => data}} -> normalize(data)
-              _ -> %{outcome: :unknown}
-            end
-
-          {body, observation, 0}
-
-        %Req.Response{status: 429} = response ->
-          {"rate_limited", %{outcome: :rate_limited}, retry_delay(response)}
-
-        %Req.Response{status: 404} ->
-          {"not_found", %{outcome: :not_found}, 0}
-
-        %{reason: reason} when reason in [:timeout, :request_timeout] ->
-          {"timeout", %{outcome: :timeout}, 0}
-
-        _ ->
-          {"unavailable", %{outcome: :unavailable}, 0}
+      defp observe(attempt, gate) do
+        response = verify_request(attempt, gate)
+        observe_paystack_response(response)
+      rescue
+        _ -> observe_paystack_response(nil)
       end
-    rescue
-      _ -> {"unavailable", %{outcome: :unavailable}, 0}
+
+      defp observe_paystack_response(%Req.Response{status: status, body: body} = response) do
+        envelope = PaystackResponse.decode_envelope(body)
+        diagnostic = PaystackResponse.http(status, envelope)
+        {observation, delay} = classify_verify(status, envelope, response)
+        diagnostic = Map.merge(diagnostic, Map.get(observation, :diagnostic, %{}))
+
+        {evidence_bytes(status, body, diagnostic), Map.put(observation, :diagnostic, diagnostic),
+         delay}
+      end
+
+      defp observe_paystack_response(error) do
+        diagnostic = PaystackResponse.transport(error)
+        outcome = if diagnostic["transport"] == "timeout", do: :timeout, else: :unavailable
+        {:erlang.term_to_binary(diagnostic), %{outcome: outcome, diagnostic: diagnostic}, 0}
+      end
+
+      defp classify_verify(200, %{"status" => true, "data" => data}, _),
+        do: {PaystackPaymentObservation.normalize(data), 0}
+
+      defp classify_verify(200, %{"status" => false}, _), do: {%{outcome: :api_error}, 0}
+      defp classify_verify(200, _, _), do: {%{outcome: :unknown}, 0}
+      defp classify_verify(404, _, _), do: {%{outcome: :not_found}, 0}
+
+      defp classify_verify(429, _, response),
+        do: {%{outcome: :rate_limited}, retry_delay(response)}
+
+      defp classify_verify(_, _, _), do: {%{outcome: :unavailable}, 0}
+
+      defp evidence_bytes(200, body, _) when is_binary(body), do: body
+      defp evidence_bytes(_, body, diagnostic), do: :erlang.term_to_binary({diagnostic, body})
+    else
+      defp observe(attempt, gate) do
+        response = verify_request(attempt, gate)
+
+        case response do
+          %Req.Response{status: 200, body: body} when is_binary(body) ->
+            observation =
+              case Jason.decode(body) do
+                {:ok, %{"status" => true, "data" => data}} -> normalize(data)
+                _ -> %{outcome: :unknown}
+              end
+
+            {body, observation, 0}
+
+          %Req.Response{status: 429} = response ->
+            {"rate_limited", %{outcome: :rate_limited}, retry_delay(response)}
+
+          %Req.Response{status: 404} ->
+            {"not_found", %{outcome: :not_found}, 0}
+
+          %{reason: reason} when reason in [:timeout, :request_timeout] ->
+            {"timeout", %{outcome: :timeout}, 0}
+
+          _ ->
+            {"unavailable", %{outcome: :unavailable}, 0}
+        end
+      rescue
+        _ -> {"unavailable", %{outcome: :unavailable}, 0}
+      end
     end
 
     if Mix.env() == :test do
@@ -424,8 +526,6 @@ defmodule NewYou.Commerce.HostedPaymentEvidence do
           PaystackCheckout.verify_paystack_test(attempt.reference, settings, gate)
         end
       end
-
-      defp normalize(data), do: PaystackPaymentObservation.normalize(data)
     end
 
     if Mix.env() == :dev do

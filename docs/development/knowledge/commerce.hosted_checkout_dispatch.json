@@ -7,7 +7,7 @@
     "WELL-190"
   ],
   "implementation_revision": {
-    "git_sha": "d74f6b7815b18382585f91968ab72d6541f508e6",
+    "git_sha": "c1ffe6854b2b654de029b4c2b29f4e8f7c1be084",
     "semantics": "WELL-190 allows local DEV execution for an exact operator-approved Plan and current self-payer. HostedCheckout alone builds and runs Initialize after independently observing its newly committed dispatch claim. TEST fixture isolation, runtime activation, request redaction and no-retry behavior are verified locally."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -487,7 +487,8 @@
       "cases": [
         "MG-01 DEV activation without fixture transport or scheduler",
         "DEV-only runtime activation validates the exact attempt, credential, email and encryption key and redacts inspection",
-        "MG-02 production compile exclusion"
+        "MG-02 production compile exclusion",
+        "PF-07 production excludes Req-dependent Initialize and Verify diagnostics"
       ],
       "proves": "The DEV build accepts only runtime provider settings, references no Sandbox API, and excludes fixture ingress and execution. Production remains disabled even with valid fake runtime activation.",
       "limits": "Uses compiled modules without starting the application. The existing runner contract checks that both standalone WELL-218 proof scripts stay out of ExUnit discovery.",
@@ -586,7 +587,7 @@
       "id": "dev_proof",
       "path": "test/proof/well190_dev_checkout.exs",
       "symbol": "defmodule NewYou.Proof.DevelopmentCheckout",
-      "sha256": "c30399a7dfb975d806616f4461170c1ab6bc18de881b8d6ffb29eda1bb120427"
+      "sha256": "4945ae5d1366ab937c8f5e00443163dd04557611e2425654be0653cd9d0925ca"
     },
     {
       "id": "dev_proof_runner",
@@ -604,13 +605,13 @@
       "id": "checkout",
       "path": "lib/new_you/commerce/hosted_checkout.ex",
       "symbol": "defmodule NewYou.Commerce.HostedCheckout",
-      "sha256": "3025937a248c0559a08fb32cd365b1c60cff5fdfd7733351c846e65757fcb3fb"
+      "sha256": "e922f5d7a5ff725b6736bec4a2febcb668674d64fc0a63334f69ec84ba7a2f86"
     },
     {
       "id": "dispatch",
       "path": "lib/new_you/commerce/hosted_dispatch.ex",
       "symbol": "update :claim",
-      "sha256": "cf91a83fdb4697cca7777fa9bfeccbf5b1dc6f2ca5d09d9e3dd604a67ea79c57"
+      "sha256": "2d6874cff2ff71e0650691af8a289bb37ca250ab013d8e1a48ede3e8be7b023e"
     },
     {
       "id": "adapter",
@@ -634,7 +635,7 @@
       "id": "payment",
       "path": "lib/new_you/commerce.ex",
       "symbol": "def apply_payment_observation",
-      "sha256": "5b8b2552f3434eeb71e235b8eda04b7d42d3a4a84826ff0016a5456e43257b03"
+      "sha256": "9e8daf2aeb19658f8ed5d1768d9d4971a4b908190389a4b1eacc74c31aaa7777"
     },
     {
       "id": "identity",
@@ -676,7 +677,7 @@
       "id": "disabled_test",
       "path": "test/proof/well218_provider_disabled.exs",
       "symbol": "WELL-190 checkout build boundary passed",
-      "sha256": "b722ab122620409d35be094aef8fb404e2b857156f2e2694dc8cf824062bb1e5"
+      "sha256": "e746abe6c3e87ca3ca203f52c5440d4a8b709ec9530190a3c9a65be78b830917"
     },
     {
       "id": "receiver",

@@ -329,7 +329,8 @@ defmodule NewYou.Commerce.HostedCheckout do
     defp send_to_provider(attempt, terms, settings) do
       with true <- PaystackTestIntegration.transport_observers_safe?(),
            request <- provider_initialize_request(terms, attempt.reference, settings),
-           {:ok, url} <- initialize_request(request, attempt.reference, attempt.integration),
+           {:ok, url} <-
+             initialize_request(request, attempt.reference, attempt.integration, attempt),
            encrypted <- PaystackTestIntegration.seal(attempt, url, settings.capability_key),
            :ok <- checkpoint(:provider_capability_encrypted),
            {:ok, _} <-
@@ -357,7 +358,7 @@ defmodule NewYou.Commerce.HostedCheckout do
             500
           )
 
-        initialize_request(request, reference, :local_fixture)
+        initialize_request(request, reference, :local_fixture, nil)
       end
     end
 
@@ -406,12 +407,19 @@ defmodule NewYou.Commerce.HostedCheckout do
       |> Map.replace!(:into, collect)
     end
 
-    defp initialize_request(request, reference, integration) do
+    defp initialize_request(request, reference, integration, attempt) do
       started_at = System.monotonic_time()
       checkpoint(:initialize_attempted)
 
+      response = request_once(request)
+
       {result, http_status, classification} =
-        request |> request_once() |> PaystackCheckout.decode(reference, integration)
+        PaystackCheckout.decode(response, reference, integration)
+
+      case retain_initialize_failure(attempt, result, response, classification) do
+        :ok -> :ok
+        :error -> emit_initialize_diagnostic_failure()
+      end
 
       :telemetry.execute(
         [:new_you, :commerce, :hosted_checkout, :http],
@@ -420,6 +428,37 @@ defmodule NewYou.Commerce.HostedCheckout do
       )
 
       result
+    end
+
+    defp retain_initialize_failure(%HostedDispatch{} = attempt, :unresolved, response, reason) do
+      diagnostic = NewYou.Commerce.PaystackResponse.initialize_failure(response, reason)
+
+      result =
+        Repo.without_query_telemetry(fn ->
+          Ash.update(
+            attempt,
+            %{expected_claim_id: attempt.claim_id, initialize_diagnostic: diagnostic},
+            action: :retain_initialize_failure,
+            authorize?: false
+          )
+        end)
+
+      case result do
+        {:ok, _} -> :ok
+        {:error, _} -> :error
+      end
+    rescue
+      _ -> :error
+    end
+
+    defp retain_initialize_failure(_, _, _, _), do: :ok
+
+    defp emit_initialize_diagnostic_failure do
+      :telemetry.execute(
+        [:new_you, :commerce, :hosted_checkout, :initialize_diagnostic],
+        %{count: 1},
+        %{outcome: :persistence_failed}
+      )
     end
 
     defp request_once(request) do

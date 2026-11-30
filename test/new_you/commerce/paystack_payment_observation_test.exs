@@ -112,7 +112,7 @@ defmodule NewYou.Commerce.PaystackPaymentObservationTest do
                PaystackPaymentObservation.normalize(%{data | "requested_amount" => requested})
     end
 
-    assert %{outcome: :pending} =
+    assert %{outcome: :abandoned} =
              PaystackPaymentObservation.normalize(%{data | "status" => "abandoned"})
 
     assert %{outcome: :unknown} =

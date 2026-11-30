@@ -119,6 +119,11 @@ case Mix.env() do
   :prod ->
     System.put_env("NEW_YOU_PAYSTACK_TEST_ENABLED", "true")
     System.put_env("NEW_YOU_PAYSTACK_TEST_RECONCILIATION_ENABLED", "true")
+    false = Code.ensure_loaded?(Req.Response)
+    true = Code.ensure_loaded?(NewYou.Commerce.PaystackResponse)
+    true = Code.ensure_loaded?(NewYou.Commerce.PaystackPaymentObservation)
+    false = function_exported?(NewYou.Commerce.PaystackResponse, :initialize_failure, 2)
+    false = function_exported?(NewYou.Commerce.PaystackPaymentObservation, :verify_retry_delay, 2)
     false = function_exported?(PaystackTestIntegration, :settings, 1)
     {:error, :provider_disabled} = HostedCheckout.prepare(%{}, %{}, scope)
     {:error, :provider_disabled} = HostedCheckout.initialize(%{}, %{}, scope)

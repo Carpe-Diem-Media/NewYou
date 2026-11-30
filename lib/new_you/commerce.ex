@@ -309,7 +309,7 @@ defmodule NewYou.Commerce do
       do: if(Mix.env() == :dev, do: :paystack_test_payment, else: :fixture_payment)
 
     defp qualify_fixture_receipt(%{outcome: outcome} = receipt)
-         when outcome in [:succeeded, :pending, :excess] do
+         when outcome in [:succeeded, :pending, :excess, :failed, :abandoned] do
       with {:ok, attempt} <- find_fixture_attempt(receipt),
            :ok <- authorize_hosted_receipt(attempt),
            {:ok, purchase} <- lock_fixture_purchase(attempt, receipt) do
@@ -321,7 +321,7 @@ defmodule NewYou.Commerce do
     end
 
     defp qualify_fixture_receipt(%{outcome: reason})
-         when reason in [:not_found, :timeout, :rate_limited, :unavailable],
+         when reason in [:not_found, :timeout, :rate_limited, :unavailable, :api_error],
          do: {:ok, :unresolved, reason}
 
     defp qualify_fixture_receipt(%{outcome: reason}), do: {:ok, :quarantined, reason}
@@ -345,8 +345,9 @@ defmodule NewYou.Commerce do
       defp reconciliation_privacy(purchase), do: OfferAdmission.current_parties_privacy(purchase)
     end
 
-    defp classify_bound_fixture_receipt(%{outcome: :pending}, _purchase, _attempt),
-      do: {:ok, :unresolved, :pending}
+    defp classify_bound_fixture_receipt(%{outcome: outcome}, _purchase, _attempt)
+         when outcome in [:pending, :failed, :abandoned],
+         do: {:ok, :unresolved, outcome}
 
     if Mix.env() == :test do
       defp classify_bound_fixture_receipt(
@@ -609,6 +610,79 @@ defmodule NewYou.Commerce do
     @doc "Fixture evidence processing is disabled outside TEST."
     @spec apply_hosted_payment_evidence(Ecto.UUID.t()) :: {:error, :unavailable}
     def apply_hosted_payment_evidence(_id), do: {:error, :unavailable}
+  end
+
+  @doc """
+  Read the current payer's Paystack TEST payment status for a bound purchase.
+
+  The reason is diagnostic. Only a verified Commerce payment produces
+  `:verified`; the unresolved result authorizes no replacement or dispatch.
+  """
+  @spec paystack_test_payment_status(map(), Ecto.UUID.t()) ::
+          {:ok, %{status: :verified | :unresolved, reason: atom(), next_action: atom()}}
+          | {:error, :purchase_unavailable}
+  if Mix.env() == :dev do
+    alias NewYou.Commerce.{HostedDispatch, OfferAdmission}
+
+    def paystack_test_payment_status(credentials, purchase_id) do
+      with {:ok, ^purchase_id} <- Ecto.UUID.cast(purchase_id),
+           {:ok, {:ok, status}} <- paystack_status_transaction(credentials, purchase_id) do
+        {:ok, status}
+      else
+        _ -> {:error, :purchase_unavailable}
+      end
+    end
+
+    defp paystack_status_transaction(credentials, purchase_id) do
+      NewYou.Repo.without_query_telemetry(fn ->
+        Ash.transact(Purchase, fn -> read_paystack_status(credentials, purchase_id) end)
+      end)
+    end
+
+    defp read_paystack_status(credentials, purchase_id) do
+      with {:ok, %Purchase{payer_id: payer, attempt_id: attempt_id} = purchase} <-
+             Purchase
+             |> Ash.Query.filter(id == ^purchase_id)
+             |> Ash.Query.lock(:for_update)
+             |> Ash.read_one(authorize?: false),
+           {:ok, %{account_id: ^payer}} <-
+             NewYou.Identity.authorize_canonical_session(credentials),
+           :ok <- OfferAdmission.current_parties_privacy(purchase),
+           {:ok, %HostedDispatch{integration: :voelgoedwinkel, environment: :test} = attempt} <-
+             Ash.get(HostedDispatch, attempt_id, authorize?: false),
+           {:ok, paid?} <-
+             VerifiedPayment
+             |> Ash.Query.filter(purchase_id == ^purchase_id and collection_kind == :primary)
+             |> Ash.exists(authorize?: false) do
+        project_paystack_status(paid?, attempt)
+      else
+        _ -> {:error, :purchase_unavailable}
+      end
+    end
+
+    defp project_paystack_status(true, _),
+      do: {:ok, %{status: :verified, reason: :verified, next_action: :none}}
+
+    defp project_paystack_status(false, attempt) do
+      {:ok,
+       %{
+         status: :unresolved,
+         reason: paystack_status_reason(attempt),
+         next_action: :await_reconciliation
+       }}
+    end
+
+    defp paystack_status_reason(%{latest_verify_reason: reason})
+         when is_atom(reason) and not is_nil(reason),
+         do: reason
+
+    defp paystack_status_reason(%{initialize_diagnostic: diagnostic})
+         when is_map(diagnostic),
+         do: :initialize_unresolved
+
+    defp paystack_status_reason(_), do: :awaiting_payment_evidence
+  else
+    def paystack_test_payment_status(_, _), do: {:error, :purchase_unavailable}
   end
 
   @doc """

@@ -1,62 +1,66 @@
 defmodule NewYou.Commerce.PaystackPaymentObservation do
   @moduledoc false
 
+  alias NewYou.Commerce.PaystackResponse
+
   @max_amount 9_223_372_036_854_775_807
-  @unix_seconds_floor 1_000_000_000
+  if Mix.env() in [:dev, :test] do
+    @unix_seconds_floor 1_000_000_000
 
-  @doc """
-  Return a conservative Verify cooldown for a rate-limited response.
+    @doc """
+    Return a conservative Verify cooldown for a rate-limited response.
 
-  Paystack documents reset seconds without an example that distinguishes a
-  Unix timestamp from a relative delay. Treat Unix-shaped integers as epoch
-  seconds and smaller integers as relative seconds. The longest valid hint
-  wins. Allow at least one documented TEST rate-limit window if hints are
-  missing, invalid or stale.
-  """
-  @spec verify_retry_delay(Req.Response.t(), DateTime.t()) :: non_neg_integer()
-  def verify_retry_delay(response, now) do
-    Enum.max([
-      60,
-      reset_delay(Req.Response.get_header(response, "x-ratelimit-reset"), now),
-      retry_after_delay(Req.Response.get_header(response, "retry-after"), now)
-    ])
-  end
-
-  defp reset_delay([value], now) do
-    case seconds(value) do
-      number when is_integer(number) and number >= @unix_seconds_floor ->
-        max(number - DateTime.to_unix(now), 0)
-
-      number ->
-        number || 0
+    Paystack documents reset seconds without an example that distinguishes a
+    Unix timestamp from a relative delay. Treat Unix-shaped integers as epoch
+    seconds and smaller integers as relative seconds. The longest valid hint
+    wins. Allow at least one documented TEST rate-limit window if hints are
+    missing, invalid or stale.
+    """
+    @spec verify_retry_delay(Req.Response.t(), DateTime.t()) :: non_neg_integer()
+    def verify_retry_delay(response, now) do
+      Enum.max([
+        60,
+        reset_delay(Req.Response.get_header(response, "x-ratelimit-reset"), now),
+        retry_after_delay(Req.Response.get_header(response, "retry-after"), now)
+      ])
     end
-  end
 
-  defp reset_delay(_, _), do: 0
+    defp reset_delay([value], now) do
+      case seconds(value) do
+        number when is_integer(number) and number >= @unix_seconds_floor ->
+          max(number - DateTime.to_unix(now), 0)
 
-  defp retry_after_delay([value], now) when byte_size(value) <= 64 do
-    case seconds(value) do
-      nil ->
-        case Req.Utils.parse_http_date(value) do
-          {:ok, date} ->
-            max(DateTime.diff(date, now, :millisecond), 0) |> then(&div(&1 + 999, 1_000))
-
-          {:error, _} ->
-            0
-        end
-
-      delay ->
-        delay
+        number ->
+          number || 0
+      end
     end
+
+    defp reset_delay(_, _), do: 0
+
+    defp retry_after_delay([value], now) when byte_size(value) <= 64 do
+      case seconds(value) do
+        nil ->
+          case Req.Utils.parse_http_date(value) do
+            {:ok, date} ->
+              max(DateTime.diff(date, now, :millisecond), 0) |> then(&div(&1 + 999, 1_000))
+
+            {:error, _} ->
+              0
+          end
+
+        delay ->
+          delay
+      end
+    end
+
+    defp retry_after_delay(_, _), do: 0
+
+    defp seconds(value) when byte_size(value) in 1..10 do
+      if value =~ ~r/\A[0-9]+\z/, do: String.to_integer(value)
+    end
+
+    defp seconds(_), do: nil
   end
-
-  defp retry_after_delay(_, _), do: 0
-
-  defp seconds(value) when byte_size(value) in 1..10 do
-    if value =~ ~r/\A[0-9]+\z/, do: String.to_integer(value)
-  end
-
-  defp seconds(_), do: nil
 
   @doc false
   def authenticated?(raw, [header], _, {:v1, secrets}, now) when byte_size(header) <= 2048 do
@@ -109,6 +113,8 @@ defmodule NewYou.Commerce.PaystackPaymentObservation do
       )
       when is_binary(reference) and byte_size(reference) == 32 and is_integer(amount) and
              amount in 1..@max_amount and is_binary(currency) and byte_size(currency) == 3 do
+    diagnostic = PaystackResponse.transaction(data)
+
     with true <- reference =~ ~r/\A[0-9a-f]{32}\z/,
          true <- currency =~ ~r/\A[A-Z]{3}\z/,
          {:ok, transaction_id} <- lossless_id(id) do
@@ -117,23 +123,27 @@ defmodule NewYou.Commerce.PaystackPaymentObservation do
         transaction_id: transaction_id,
         amount_minor: amount,
         currency: currency,
-        outcome: outcome(data, status, amount)
+        outcome: outcome(data, status, amount, diagnostic),
+        diagnostic: diagnostic
       }
     else
-      _ -> %{outcome: :unknown}
+      _ -> %{outcome: :unknown, diagnostic: diagnostic}
     end
   end
 
-  def normalize(_), do: %{outcome: :unknown}
+  def normalize(data), do: %{outcome: :unknown, diagnostic: PaystackResponse.transaction(data)}
 
   defp outcome(
          %{"domain" => "test", "channel" => "card", "currency" => "ZAR"} = data,
          "success",
-         amount
+         amount,
+         diagnostic
        ) do
     case Map.fetch(data, "requested_amount") do
       {:ok, ^amount} ->
-        :succeeded
+        if PaystackResponse.compatible_success?(diagnostic),
+          do: :succeeded,
+          else: :inconsistent_response
 
       {:ok, requested} when is_integer(requested) and requested in 1..@max_amount ->
         :amount_mismatch
@@ -143,14 +153,25 @@ defmodule NewYou.Commerce.PaystackPaymentObservation do
     end
   end
 
-  defp outcome(%{"domain" => "test", "currency" => "ZAR"}, status, _)
-       when status in ~w(abandoned failed ongoing pending processing queued),
+  defp outcome(%{"domain" => "test", "channel" => "card", "currency" => "ZAR"}, "failed", _, _),
+    do: :failed
+
+  defp outcome(
+         %{"domain" => "test", "channel" => "card", "currency" => "ZAR"},
+         "abandoned",
+         _,
+         _
+       ),
+       do: :abandoned
+
+  defp outcome(%{"domain" => "test", "channel" => "card", "currency" => "ZAR"}, status, _, _)
+       when status in ~w(ongoing pending processing queued),
        do: :pending
 
-  defp outcome(%{"domain" => "test", "channel" => "card", "currency" => "ZAR"}, _, _),
+  defp outcome(%{"domain" => "test", "channel" => "card", "currency" => "ZAR"}, _, _, _),
     do: :unknown
 
-  defp outcome(_, _, _), do: :scope_mismatch
+  defp outcome(_, _, _, _), do: :scope_mismatch
 
   @doc false
   def lossless_id(id) when is_integer(id) and id in 1..18_446_744_073_709_551_615,
