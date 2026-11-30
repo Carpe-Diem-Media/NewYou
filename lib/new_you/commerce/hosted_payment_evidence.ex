@@ -353,12 +353,74 @@ defmodule NewYou.Commerce.HostedPaymentEvidence do
       )
 
       with :ok <- finished,
-           {:ok, receipt} <- record(:verify, raw, attempt.reference, observation) do
-        emit(:verify_checkpoint, :evidence_committed)
-        Commerce.apply_hosted_payment_evidence(receipt.id)
+           {:ok, receipt} <- record(:verify, raw, attempt.reference, observation),
+           :ok <- apply_verify_receipt(receipt.id) do
+        retain_verify_reason(attempt, receipt.id, observation)
       else
         _ -> {:error, :unavailable}
       end
+    end
+
+    defp apply_verify_receipt(id) do
+      emit(:verify_checkpoint, :evidence_committed)
+      Commerce.apply_hosted_payment_evidence(id)
+    end
+
+    if Mix.env() == :dev do
+      # Reservation clears the prior reason before HTTP. Only this reservation
+      # can publish a specific reason, even if receipt processing finishes late.
+      defp retain_verify_reason(attempt, receipt_id, %{outcome: outcome} = observation)
+           when outcome in [:failed, :abandoned] do
+        with {:ok, receipt} <- Ash.get(HostedPaymentReceipt, receipt_id, authorize?: false) do
+          case verify_reason(receipt, observation) do
+            nil -> :ok
+            reason -> update_verify_reason(attempt, reason)
+          end
+        else
+          _ -> {:error, :unavailable}
+        end
+      end
+
+      defp retain_verify_reason(_, _, _), do: :ok
+
+      defp update_verify_reason(attempt, reason) do
+        case Ash.update(
+               attempt,
+               %{reservation_due: attempt.verify_after, latest_verify_reason: reason},
+               action: :retain_verify_reason,
+               authorize?: false
+             ) do
+          {:ok, _} -> :ok
+          {:error, %Ash.Error.Invalid{errors: [%Ash.Error.Changes.StaleRecord{}]}} -> :ok
+          _ -> {:error, :unavailable}
+        end
+      end
+
+      defp verify_reason(
+             %{state: :unresolved, classification: :failed},
+             %{outcome: :failed} = obs
+           ) do
+        # A historical receipt can lack a diagnostic. Use the fresh observation
+        # only after the receipt's source has qualified.
+        case obs.diagnostic do
+          %{"processor_class" => "insufficient_funds", "gateway" => gateway}
+          when gateway in ["absent", "insufficient_funds"] ->
+            :insufficient_funds
+
+          %{"processor_class" => "absent", "gateway" => "insufficient_funds"} ->
+            :insufficient_funds
+
+          _ ->
+            :payment_failed
+        end
+      end
+
+      defp verify_reason(%{state: :unresolved, classification: :abandoned}, %{outcome: :abandoned}),
+           do: :checkout_abandoned
+
+      defp verify_reason(_, _), do: nil
+    else
+      defp retain_verify_reason(_, _, _), do: :ok
     end
 
     if Mix.env() == :test do

@@ -622,7 +622,7 @@ defmodule NewYou.Commerce do
           {:ok, %{status: :verified | :unresolved, reason: atom(), next_action: atom()}}
           | {:error, :purchase_unavailable}
   if Mix.env() == :dev do
-    alias NewYou.Commerce.{HostedDispatch, HostedPaymentReceipt, OfferAdmission}
+    alias NewYou.Commerce.{HostedDispatch, OfferAdmission}
 
     def paystack_test_payment_status(credentials, purchase_id) do
       with {:ok, ^purchase_id} <- Ecto.UUID.cast(purchase_id),
@@ -655,6 +655,8 @@ defmodule NewYou.Commerce do
              |> Ash.Query.filter(purchase_id == ^purchase_id and collection_kind == :primary)
              |> Ash.exists(authorize?: false) do
         project_paystack_status(paid?, attempt)
+      else
+        _ -> {:error, :purchase_unavailable}
       end
     end
 
@@ -662,46 +664,23 @@ defmodule NewYou.Commerce do
       do: {:ok, %{status: :verified, reason: :verified, next_action: :none}}
 
     defp project_paystack_status(false, attempt) do
-      with {:ok, receipt} <-
-             HostedPaymentReceipt
-             |> Ash.Query.filter(
-               integration == :voelgoedwinkel and environment == :test and
-                 source == :verify and requested_reference == ^attempt.reference and
-                 reference == ^attempt.reference and state == :unresolved
-             )
-             |> Ash.Query.sort(received_at: :desc, id: :desc)
-             |> Ash.Query.limit(1)
-             |> Ash.read_one(authorize?: false) do
-        {:ok,
-         %{
-           status: :unresolved,
-           reason: paystack_status_reason(receipt, attempt),
-           next_action: :await_reconciliation
-         }}
-      end
+      {:ok,
+       %{
+         status: :unresolved,
+         reason: paystack_status_reason(attempt),
+         next_action: :await_reconciliation
+       }}
     end
 
-    defp paystack_status_reason(%{classification: :failed, diagnostic: diagnostic}, _) do
-      case diagnostic do
-        %{processor_class: "insufficient_funds", gateway: gateway}
-        when gateway in ["absent", "insufficient_funds"] ->
-          :insufficient_funds
+    defp paystack_status_reason(%{latest_verify_reason: reason})
+         when is_atom(reason) and not is_nil(reason),
+         do: reason
 
-        %{processor_class: "absent", gateway: "insufficient_funds"} ->
-          :insufficient_funds
-
-        _ ->
-          :payment_failed
-      end
-    end
-
-    defp paystack_status_reason(%{classification: :abandoned}, _), do: :checkout_abandoned
-
-    defp paystack_status_reason(nil, %{initialize_diagnostic: diagnostic})
+    defp paystack_status_reason(%{initialize_diagnostic: diagnostic})
          when is_map(diagnostic),
          do: :initialize_unresolved
 
-    defp paystack_status_reason(_, _), do: :awaiting_payment_evidence
+    defp paystack_status_reason(_), do: :awaiting_payment_evidence
   else
     def paystack_test_payment_status(_, _), do: {:error, :purchase_unavailable}
   end

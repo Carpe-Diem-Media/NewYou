@@ -28,12 +28,15 @@ defmodule NewYou.Proof.DevelopmentCheckout do
     {20_261_130_071_751, NewYou.Repo.Migrations.Well224PaystackFailureEvidence,
      "priv/repo/migrations/20261130071751_well224_paystack_failure_evidence.exs"},
     {20_261_130_071_928, NewYou.Repo.Migrations.Well224InitializeFailure,
-     "priv/repo/migrations/20261130071928_well224_initialize_failure.exs"}
+     "priv/repo/migrations/20261130071928_well224_initialize_failure.exs"},
+    {20_261_130_084_448, NewYou.Repo.Migrations.Well224LatestVerifyReason,
+     "priv/repo/migrations/20261130084448_well224_latest_verify_reason.exs"}
   ]
   @verify_scheduler NewYou.Commerce.Schedulers.VerifyPaystackTestReference
   @verify_worker NewYou.Commerce.Workers.VerifyPaystackTestReference
   @webhook_authorization "offline_success_webhook_authorization_canary"
   @verify_authorization "offline_success_verify_authorization_canary"
+  @initialize_failure_event [:new_you, :commerce, :hosted_checkout, :initialize_diagnostic]
 
   def run(directory) do
     boot!()
@@ -130,6 +133,7 @@ defmodule NewYou.Proof.DevelopmentCheckout do
     prove_checkout(:unattended_recovery, approved_plan)
     # Keep the unresolved Initialize fixture out of the preceding real cron runs.
     prove_checkout(:initialize_failure, approved_plan)
+    prove_checkout(:initialize_write_failure, approved_plan)
   end
 
   defp prove_diagnostic_migration_roundtrip do
@@ -605,8 +609,14 @@ defmodule NewYou.Proof.DevelopmentCheckout do
     System.put_env("NEWYOU_DEV_PROOF_INITIALIZE_ERROR", "true")
 
     try do
-      {:ok, %{status: :ambiguous, reference: ^reference, authorization_url: nil}} =
-        HostedCheckout.initialize(credentials, accepted, @scope)
+      prove_authorization_containment(
+        "initialize-response-private-canary",
+        [:new_you, :commerce, :hosted_checkout, :http],
+        fn ->
+          {:ok, %{status: :ambiguous, reference: ^reference, authorization_url: nil}} =
+            HostedCheckout.initialize(credentials, accepted, @scope)
+        end
+      )
     after
       System.delete_env("NEWYOU_DEV_PROOF_INITIALIZE_ERROR")
     end
@@ -637,6 +647,36 @@ defmodule NewYou.Proof.DevelopmentCheckout do
     assert_quiet()
     assert_diagnostic_rollback_denied(1, "Cannot remove retained Paystack Initialize diagnostics")
     IO.puts("DEV retained Initialize diagnostics without resending or granting")
+  end
+
+  defp prove_initialized_checkout(:initialize_write_failure, accepted, reference, credentials) do
+    Repo.query!(
+      "ALTER TABLE commerce_hosted_dispatches ADD CONSTRAINT dev_reject_initialize_diagnostic CHECK (initialize_diagnostic IS NULL) NOT VALID",
+      [],
+      log: false
+    )
+
+    try do
+      prove_failed_initialize_write(accepted, reference, credentials)
+    after
+      Repo.query!(
+        "ALTER TABLE commerce_hosted_dispatches DROP CONSTRAINT dev_reject_initialize_diagnostic",
+        [],
+        log: false
+      )
+    end
+
+    System.put_env("NEW_YOU_PAYSTACK_TEST_RECONCILIATION_ENABLED", "true")
+    make_verify_due(accepted.attempt_id)
+    perform_due_verify(accepted.attempt_id)
+    assert_verify_seen(reference)
+    deliver_to_accepted_recipient(accepted)
+    [1, 1, 1, 1, 0] = webhook_counts(accepted, reference)
+    assert_quiet()
+
+    IO.puts(
+      "DEV Initialize diagnostic write rejection preserved the claim and scheduled recovery"
+    )
   end
 
   defp prove_initialized_checkout(recovery, accepted, reference, credentials) do
@@ -672,21 +712,52 @@ defmodule NewYou.Proof.DevelopmentCheckout do
       else: run_checkout_proof(accepted, reference, recovery)
   end
 
+  defp prove_failed_initialize_write(accepted, reference, credentials) do
+    System.put_env("NEWYOU_DEV_PROOF_INITIALIZE_ERROR", "true")
+
+    try do
+      prove_authorization_containment(
+        "initialize-response-private-canary",
+        {@initialize_failure_event, %{outcome: :persistence_failed}},
+        fn ->
+          {:ok, %{status: :ambiguous, reference: ^reference, authorization_url: nil}} =
+            HostedCheckout.initialize(credentials, accepted, @scope)
+        end
+      )
+    after
+      System.delete_env("NEWYOU_DEV_PROOF_INITIALIZE_ERROR")
+    end
+
+    receive do
+      {:initialize, ^reference, _, claim} ->
+        %{claim_id: ^claim, initialize_diagnostic: nil, verify_after: %DateTime{}} =
+          Ash.get!(HostedDispatch, accepted.attempt_id, authorize?: false)
+    after
+      2_000 -> raise "Initialize failure never reached the TLS receiver"
+    end
+
+    {:ok, %{status: :ambiguous, reference: ^reference}} =
+      HostedCheckout.initialize(credentials, accepted, @scope)
+
+    [0, 0, 0, 0, 0] = webhook_counts(accepted, reference)
+    assert_quiet()
+  end
+
   defp prove_failure_evidence(accepted, reference, credentials) do
     purchase = accepted.purchase_id
     attempt = accepted.attempt_id
     %{claim_id: claim} = Ash.get!(HostedDispatch, attempt, authorize?: false)
     {:error, :purchase_unavailable} = Commerce.paystack_test_payment_status(%{}, purchase)
+    %{credentials: other_credentials} = register_payer()
+    {:ok, %{account_id: other}} = Identity.authorize_canonical_session(other_credentials)
+    true = other != accepted.payer_id
 
-    System.put_env("NEWYOU_DEV_PROOF_VERIFY_RESPONSE", "insufficient_funds")
+    {:error, :purchase_unavailable} =
+      Commerce.paystack_test_payment_status(other_credentials, purchase)
 
-    try do
-      make_verify_due(attempt)
-      perform_due_verify(attempt)
-      assert_verify_seen(reference)
-    after
-      System.delete_env("NEWYOU_DEV_PROOF_VERIFY_RESPONSE")
-    end
+    prove_authorization_containment("failure-response-private-canary", :verify, fn ->
+      verify_observation(attempt, reference, "insufficient_funds")
+    end)
 
     [1, 0, 0, 0, 0] = webhook_counts(accepted, reference)
 
@@ -696,14 +767,43 @@ defmodule NewYou.Proof.DevelopmentCheckout do
     {:ok, %{status: :unresolved, reason: :insufficient_funds, next_action: :await_reconciliation}} =
       Commerce.paystack_test_payment_status(credentials, purchase)
 
-    [[failure_id]] =
+    [[failure_id, received_at]] =
       Repo.query!(
-        "SELECT id::text FROM commerce_hosted_payment_receipts WHERE requested_reference = $1 AND classification = 'failed'",
+        "SELECT id::text, received_at FROM commerce_hosted_payment_receipts WHERE requested_reference = $1 AND classification = 'failed'",
         [reference],
         log: false
       ).rows
 
-    assert_provider_value_absent_from_database("failure-response-private-canary")
+    verify_observation(attempt, reference, "404")
+    assert_unresolved_reason(credentials, purchase, :awaiting_payment_evidence)
+
+    # Reproduce a pre-diagnostic row in the disposable database. The same
+    # provider bytes must leave the historical row intact and refresh the reason.
+    %{num_rows: 1} =
+      Repo.query!(
+        "UPDATE commerce_hosted_payment_receipts SET diagnostic = NULL WHERE id = $1",
+        [Ecto.UUID.dump!(failure_id)],
+        log: false
+      )
+
+    verify_observation(attempt, reference, "insufficient_funds")
+    assert_unresolved_reason(credentials, purchase, :insufficient_funds)
+    [2, 0, 0, 0, 0] = webhook_counts(accepted, reference)
+
+    %{rows: [[^received_at, nil]]} =
+      Repo.query!(
+        "SELECT received_at, diagnostic FROM commerce_hosted_payment_receipts WHERE id = $1",
+        [Ecto.UUID.dump!(failure_id)],
+        log: false
+      )
+
+    verify_observation(attempt, reference, "missing_requested_amount")
+    assert_unresolved_reason(credentials, purchase, :awaiting_payment_evidence)
+    [3, 0, 0, 0, 0] = webhook_counts(accepted, reference)
+
+    prove_late_verify_processing(attempt, reference)
+    assert_unresolved_reason(credentials, purchase, :awaiting_payment_evidence)
+    [3, 0, 0, 0, 0] = webhook_counts(accepted, reference)
 
     make_verify_due(attempt)
     perform_due_verify(attempt)
@@ -712,13 +812,90 @@ defmodule NewYou.Proof.DevelopmentCheckout do
 
     :ok = Commerce.apply_hosted_payment_evidence(failure_id)
     assert_diagnostic_rollback_denied(0, "Cannot remove retained Paystack response diagnostics")
-    [2, 1, 1, 1, 0] = webhook_counts(accepted, reference)
+    [4, 1, 1, 1, 0] = webhook_counts(accepted, reference)
 
     {:ok, %{status: :verified, reason: :verified, next_action: :none}} =
       Commerce.paystack_test_payment_status(credentials, purchase)
 
+    suppress_status_privacy(accepted.payer_id)
+    {:ok, %{account_id: payer}} = Identity.authorize_canonical_session(credentials)
+    true = payer == accepted.payer_id
+    {:error, :purchase_unavailable} = Commerce.paystack_test_payment_status(credentials, purchase)
+
     assert_quiet()
     IO.puts("DEV persisted bounded failure evidence and recovered the same reference once")
+  end
+
+  defp suppress_status_privacy(payer) do
+    NewYou.Privacy.SyntheticDeletionScope
+    |> Ash.get!(payer, authorize?: false)
+    |> Ash.update!(%{}, action: :suppress, authorize?: false)
+  end
+
+  defp prove_late_verify_processing(attempt, reference) do
+    :ok =
+      :telemetry.attach(
+        {__MODULE__, :late_verify},
+        [:new_you, :commerce, :paystack_test_payment, :verify_checkpoint],
+        &__MODULE__.pause_older_verify/4,
+        self()
+      )
+
+    System.put_env("NEWYOU_DEV_PROOF_VERIFY_RESPONSE", "insufficient_funds")
+    make_verify_due(attempt)
+
+    older =
+      Task.async(fn ->
+        Process.put({__MODULE__, :pause_older_verify}, true)
+        HostedPaymentEvidence.verify_due(attempt)
+      end)
+
+    try do
+      assert_verify_seen(reference)
+
+      receive do
+        {:older_receipt_committed, pid} when pid == older.pid -> :ok
+      after
+        5_000 -> raise "older Verify never committed its receipt"
+      end
+
+      verify_observation(attempt, reference, "404")
+      send(older.pid, :finish_older_verify)
+      :ok = Task.await(older, 5_000)
+    after
+      Task.shutdown(older, :brutal_kill)
+      System.delete_env("NEWYOU_DEV_PROOF_VERIFY_RESPONSE")
+      :ok = :telemetry.detach({__MODULE__, :late_verify})
+    end
+  end
+
+  def pause_older_verify(_, _, %{outcome: :evidence_committed}, owner) do
+    if Process.get({__MODULE__, :pause_older_verify}) do
+      send(owner, {:older_receipt_committed, self()})
+
+      receive do
+        :finish_older_verify -> :ok
+      after
+        15_000 -> :ok
+      end
+    end
+  end
+
+  defp verify_observation(attempt, reference, response) do
+    System.put_env("NEWYOU_DEV_PROOF_VERIFY_RESPONSE", response)
+
+    try do
+      make_verify_due(attempt)
+      perform_due_verify(attempt)
+      assert_verify_seen(reference)
+    after
+      System.delete_env("NEWYOU_DEV_PROOF_VERIFY_RESPONSE")
+    end
+  end
+
+  defp assert_unresolved_reason(credentials, purchase, reason) do
+    {:ok, %{status: :unresolved, reason: ^reason, next_action: :await_reconciliation}} =
+      Commerce.paystack_test_payment_status(credentials, purchase)
   end
 
   defp run_checkout_proof(accepted, reference, recovery)
@@ -1709,13 +1886,21 @@ defmodule NewYou.Proof.DevelopmentCheckout do
     handler = {__MODULE__, make_ref()}
     counters = :counters.new(2, [])
     prefix = [:new_you, :commerce, :paystack_test_payment]
-    checkpoint_event = prefix ++ [checkpoint]
+
+    expected =
+      case checkpoint do
+        {event, metadata} -> {event, metadata}
+        event when is_list(event) -> {event, %{}}
+        event -> {prefix ++ [event], %{}}
+      end
 
     events = [
       prefix ++ [:receipt],
       prefix ++ [:receipt_checkpoint],
       prefix ++ [:verify],
       prefix ++ [:verify_checkpoint],
+      [:new_you, :commerce, :hosted_checkout, :http],
+      @initialize_failure_event,
       [:new_you, :repo, :query]
     ]
 
@@ -1724,7 +1909,7 @@ defmodule NewYou.Proof.DevelopmentCheckout do
         handler,
         events,
         &__MODULE__.inspect_evidence_event/4,
-        {canary, checkpoint_event, counters}
+        {canary, expected, counters}
       )
 
     logs =
@@ -1741,11 +1926,16 @@ defmodule NewYou.Proof.DevelopmentCheckout do
     0 = :counters.get(counters, 2)
     false = String.contains?(logs, canary)
     assert_provider_value_absent_from_database(canary)
-    IO.puts("DEV #{checkpoint} successful payment discarded reusable authorization")
   end
 
-  def inspect_evidence_event(event, measurements, metadata, {canary, checkpoint, counters}) do
-    if event == checkpoint, do: :counters.add(counters, 1, 1)
+  def inspect_evidence_event(
+        event,
+        measurements,
+        metadata,
+        {canary, {checkpoint, expected}, counters}
+      ) do
+    if event == checkpoint and Map.take(metadata, Map.keys(expected)) == expected,
+      do: :counters.add(counters, 1, 1)
 
     if :binary.match(:erlang.term_to_binary({measurements, metadata}), canary) != :nomatch do
       :counters.add(counters, 2, 1)
@@ -1827,6 +2017,7 @@ defmodule NewYou.Proof.DevelopmentCheckout do
   defp transaction_id(:provider_identity_second), do: @transaction - 12
   defp transaction_id(:failure_evidence), do: @transaction - 13
   defp transaction_id(:initialize_failure), do: @transaction - 14
+  defp transaction_id(:initialize_write_failure), do: @transaction - 15
 
   defp make_verify_due(id) do
     attempt = Ash.get!(HostedDispatch, id, authorize?: false)

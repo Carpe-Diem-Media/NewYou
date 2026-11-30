@@ -416,7 +416,10 @@ defmodule NewYou.Commerce.HostedCheckout do
       {result, http_status, classification} =
         PaystackCheckout.decode(response, reference, integration)
 
-      retain_initialize_failure(attempt, result, response, classification)
+      case retain_initialize_failure(attempt, result, response, classification) do
+        :ok -> :ok
+        :error -> emit_initialize_diagnostic_failure()
+      end
 
       :telemetry.execute(
         [:new_you, :commerce, :hosted_checkout, :http],
@@ -430,17 +433,33 @@ defmodule NewYou.Commerce.HostedCheckout do
     defp retain_initialize_failure(%HostedDispatch{} = attempt, :unresolved, response, reason) do
       diagnostic = NewYou.Commerce.PaystackResponse.initialize_failure(response, reason)
 
-      Repo.without_query_telemetry(fn ->
-        Ash.update(
-          attempt,
-          %{expected_claim_id: attempt.claim_id, initialize_diagnostic: diagnostic},
-          action: :retain_initialize_failure,
-          authorize?: false
-        )
-      end)
+      result =
+        Repo.without_query_telemetry(fn ->
+          Ash.update(
+            attempt,
+            %{expected_claim_id: attempt.claim_id, initialize_diagnostic: diagnostic},
+            action: :retain_initialize_failure,
+            authorize?: false
+          )
+        end)
+
+      case result do
+        {:ok, _} -> :ok
+        {:error, _} -> :error
+      end
+    rescue
+      _ -> :error
     end
 
     defp retain_initialize_failure(_, _, _, _), do: :ok
+
+    defp emit_initialize_diagnostic_failure do
+      :telemetry.execute(
+        [:new_you, :commerce, :hosted_checkout, :initialize_diagnostic],
+        %{count: 1},
+        %{outcome: :persistence_failed}
+      )
+    end
 
     defp request_once(request) do
       {_request, result} = Req.Request.run_request(request)

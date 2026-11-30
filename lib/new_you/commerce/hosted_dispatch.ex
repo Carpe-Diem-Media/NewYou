@@ -24,6 +24,13 @@ defmodule NewYou.Commerce.HostedDispatch do
     end
 
     check_constraints do
+      check_constraint :latest_verify_reason, "hosted_dispatch_latest_verify_reason",
+        check: """
+        latest_verify_reason IS NULL OR (integration = 'voelgoedwinkel' AND claim_id IS NOT NULL
+          AND latest_verify_reason IN ('awaiting_payment_evidence', 'payment_failed',
+                                       'insufficient_funds', 'checkout_abandoned'))
+        """
+
       check_constraint :initialize_diagnostic, "hosted_dispatch_initialize_diagnostic",
         check: """
         initialize_diagnostic IS NULL OR (integration = 'voelgoedwinkel' AND claim_id IS NOT NULL
@@ -164,6 +171,8 @@ defmodule NewYou.Commerce.HostedDispatch do
                           verify_round == 0)
                    )
                  )
+
+          change set_attribute(:latest_verify_reason, :awaiting_payment_evidence)
         else
           change filter(expr(not is_nil(verify_after)))
         end
@@ -185,6 +194,18 @@ defmodule NewYou.Commerce.HostedDispatch do
     end
 
     if Mix.env() == :dev do
+      update :retain_verify_reason do
+        public? false
+        accept [:latest_verify_reason]
+
+        argument :reservation_due, AshPostgres.TimestamptzUsec, allow_nil?: false
+        validate present(:latest_verify_reason)
+
+        change filter(
+                 expr(integration == :voelgoedwinkel and verify_after == ^arg(:reservation_due))
+               )
+      end
+
       action :verify_paystack_test_reference do
         public? false
         argument :primary_key, :map, allow_nil?: false, sensitive?: true
@@ -278,6 +299,16 @@ defmodule NewYou.Commerce.HostedDispatch do
     attribute :fixture_port, :integer, constraints: [min: 1, max: 65_535]
     attribute :fixture_certificate, :binary, sensitive?: true
     attribute :verify_after, AshPostgres.TimestamptzUsec
+
+    attribute :latest_verify_reason, :atom,
+      constraints: [
+        one_of: [
+          :awaiting_payment_evidence,
+          :payment_failed,
+          :insufficient_funds,
+          :checkout_abandoned
+        ]
+      ]
 
     attribute :verify_round, :integer,
       default: 0,
