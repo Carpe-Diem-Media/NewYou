@@ -114,21 +114,7 @@ defmodule NewYou.Proof.DevelopmentCheckout do
       timed(:verify_worker_exit, fn -> prove_checkout(:verify_worker_exit, approved_plan) end)
     end
 
-    if group in ["full", "postgres", "repo-exit"] do
-      with_normal_oban(fn ->
-        if group in ["full", "postgres"] do
-          timed(:unattended_recovery, fn ->
-            prove_checkout(:unattended_recovery, approved_plan)
-          end)
-        end
-
-        if group in ["full", "repo-exit"] do
-          timed(:unexpected_repo_exit, fn ->
-            prove_checkout(:unexpected_repo_exit, approved_plan)
-          end)
-        end
-      end)
-    end
+    prove_recovery_checkouts(group, approved_plan)
 
     if group in ["full", "fast"] do
       # Keep the unresolved Initialize fixture out of the real cron runs.
@@ -138,6 +124,24 @@ defmodule NewYou.Proof.DevelopmentCheckout do
         prove_checkout(:initialize_write_failure, approved_plan)
       end)
     end
+  end
+
+  defp prove_recovery_checkouts(group, approved_plan) do
+    scenarios =
+      case group do
+        "full" -> [:unattended_recovery, :unexpected_repo_exit]
+        "postgres" -> [:unattended_recovery]
+        "repo-exit" -> [:unexpected_repo_exit]
+        _ -> []
+      end
+
+    if scenarios != [] do
+      with_normal_oban(fn -> Enum.each(scenarios, &prove_timed_checkout(&1, approved_plan)) end)
+    end
+  end
+
+  defp prove_timed_checkout(scenario, approved_plan) do
+    timed(scenario, fn -> prove_checkout(scenario, approved_plan) end)
   end
 
   defp timed(name, proof) do
