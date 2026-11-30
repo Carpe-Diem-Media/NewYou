@@ -6,8 +6,11 @@ defmodule NewYou.BootstrapTest do
     assert Process.whereis(NewYou.Supervisor)
     assert Process.whereis(NewYou.Repo)
 
+    assert {NewYou.Persistence, persistence_pid, :supervisor, [NewYou.Persistence]} =
+             List.keyfind(Supervisor.which_children(NewYou.Supervisor), NewYou.Persistence, 0)
+
     assert {Oban, oban_pid, :supervisor, [Oban]} =
-             List.keyfind(Supervisor.which_children(NewYou.Supervisor), Oban, 0)
+             List.keyfind(Supervisor.which_children(persistence_pid), Oban, 0)
 
     assert is_pid(oban_pid)
     assert Application.fetch_env!(:new_you, :ecto_repos) == [NewYou.Repo]
