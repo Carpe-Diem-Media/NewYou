@@ -8,7 +8,7 @@
     "WELL-224"
   ],
   "implementation_revision": {
-    "git_sha": "c4c671e6a3c2ec43ea87e64cb8bc9b5ae3c592b9",
+    "git_sha": "c1ffe6854b2b654de029b4c2b29f4e8f7c1be084",
     "semantics": "WELL-219 fixture receipt, WELL-191 DEV-only Voelgoedwinkel Paystack TEST recovery, and WELL-224 bounded failure diagnostics."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -547,7 +547,8 @@
         "A 429 publishes a durable integration-wide TEST Verify window before evidence processing. Two due DEV references cannot overlap Verify during the leased read. The second also remains unsent in a fresh BEAM while the 429 window is active. Both payments settle once after fixture expiry.",
         "If the reset write fails after a 429, the already committed 90-second lease retains at least one TEST window under the bounded HTTP budget. Fixture expiry allows a new owner, and stale completion cannot shorten the new pause. Active-gate rollback is rejected and an inactive round trip leaves payment records intact.",
         "DEV retains signed unknown direct TEST charge events as a digest, reference and unknown outcome, then quarantines them without changing the Verify schedule. Refund and dispute events are excluded. Incomplete success evidence is quarantined. Missing requested_amount is not inferred from amount. Additive fields are tolerated. A changed provider customer can replay the same transaction, a shared provider customer cannot merge two accepted purchases, and transaction/reference conflicts cannot redirect a Plan right. An unauthenticated Ash read of the qualified receipt is denied.",
-        "PF-03/PF-05 DEV diagnostics survive rollback refusal. Initialize failure retains the original claim without a second send. Failed Verify and later success on the same reference produce one payment, consequence and right, and stale failure replay cannot undo them."
+        "PF-03/PF-05 DEV diagnostics survive rollback refusal. Initialize failure retains the original claim without a second send. Failed Verify and later success on the same reference produce one payment, consequence and right, and stale failure replay cannot undo them.",
+        "A repeated Verify can refresh the current display reason without mutating its historical receipt. A newer inconclusive reservation and late worker ordering leave the correct conservative status. The DEV proof verifies status authorization and rejects an Initialize diagnostic write before recovering through the scheduler."
       ],
       "proves": "The DEV fixture program asserts one payment, one consequence, one held Plan right and zero Assessment credits.",
       "limits": "Uses local provider doubles in the CI network namespace. Actual hosted card payment and signature mode require separate evidence.",
@@ -563,6 +564,7 @@
         "verify_gate_migration",
         "receipt_diagnostic_migration",
         "initialize_diagnostic_migration",
+        "verify_reason_migration",
         "response_catalogue"
       ]
     },
@@ -594,7 +596,7 @@
       ]
     },
     {
-      "summary": "WELL-198 can consume the payer-authorized Commerce.paystack_test_payment_status/2 in approved TEST scope. Returned reason keys are diagnostic and contain no upstream fields. A verified Commerce payment takes priority over stale observations. Unresolved status leaves the existing same-reference schedule in control.",
+      "summary": "WELL-198 can consume the payer-authorized Commerce.paystack_test_payment_status/2 in approved TEST scope. Returned reason keys are diagnostic and contain no upstream fields. Only the current Verify reservation can refresh its bounded display reason. A verified Commerce payment takes priority. Unresolved status leaves the existing same-reference schedule in control.",
       "source_ids": [
         "commerce",
         "response_catalogue",
@@ -690,25 +692,25 @@
       "id": "commerce",
       "path": "lib/new_you/commerce.ex",
       "symbol": "def apply_hosted_payment_evidence(id)",
-      "sha256": "55a3f119156aa381d78177dbed295ba2c82bb57068650f40f95bb775610f0bed"
+      "sha256": "9e8daf2aeb19658f8ed5d1768d9d4971a4b908190389a4b1eacc74c31aaa7777"
     },
     {
       "id": "checkout",
       "path": "lib/new_you/commerce/hosted_checkout.ex",
       "symbol": "defp claim(",
-      "sha256": "1b3e4e4734b128ebc4f5e82fcc19d53336d63c641dcfa454d51b88c323c6805c"
+      "sha256": "e922f5d7a5ff725b6736bec4a2febcb668674d64fc0a63334f69ec84ba7a2f86"
     },
     {
       "id": "dispatch",
       "path": "lib/new_you/commerce/hosted_dispatch.ex",
       "symbol": "trigger :verify_fixture_reference",
-      "sha256": "fbea9e7a715596f38b796eab2a719160aa08776c14e3315e870b3e639d023afa"
+      "sha256": "2d6874cff2ff71e0650691af8a289bb37ca250ab013d8e1a48ede3e8be7b023e"
     },
     {
       "id": "evidence",
       "path": "lib/new_you/commerce/hosted_payment_evidence.ex",
       "symbol": "def verify_due(id)",
-      "sha256": "3391b49f1ba02597a499a53498eb73055aed55bfb8fa4a58f3ed87e7d2f1cc39"
+      "sha256": "f1bf783f8669e3b94f41e15173ea7802521881649e41d9dd88891b280da8d3a4"
     },
     {
       "id": "receipt",
@@ -858,7 +860,7 @@
       "id": "actual_dev_proof",
       "path": "test/proof/well190_dev_checkout.exs",
       "symbol": "defp prove_payment",
-      "sha256": "6556cbb260f233c7645240081dfbc7e3eb2b0c9d861b72dad4092040673d7254"
+      "sha256": "4945ae5d1366ab937c8f5e00443163dd04557611e2425654be0653cd9d0925ca"
     },
     {
       "id": "actual_signature_test",
@@ -918,13 +920,19 @@
       "id": "response_matrix",
       "path": "docs/development/paystack-payment-response-matrix.md",
       "symbol": "Paystack payment response matrix",
-      "sha256": "d189953bc09d4fcbe27ce59780528d74c91c99f179ad6c87693dd9065763a092"
+      "sha256": "79ed6ae9053b21100efc69fa8bc5e8e7c9cce96e61699cc4b3d7e282c59c3e6f"
     },
     {
       "id": "receipt_diagnostic_migration",
       "path": "priv/repo/migrations/20261130071751_well224_paystack_failure_evidence.exs",
       "symbol": "defmodule NewYou.Repo.Migrations.Well224PaystackFailureEvidence",
       "sha256": "304a597537f0d657f507d8f22b661a100e04db7726c3fb6699afeb1970dd1762"
+    },
+    {
+      "id": "verify_reason_migration",
+      "path": "priv/repo/migrations/20261130084448_well224_latest_verify_reason.exs",
+      "symbol": "defmodule NewYou.Repo.Migrations.Well224LatestVerifyReason",
+      "sha256": "0efff297b5b4f78d3a27bf9a054c92c238f4113c8d693ccf0f1086fd8d79db0b"
     },
     {
       "id": "initialize_diagnostic_migration",

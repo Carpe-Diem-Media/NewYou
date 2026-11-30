@@ -6,7 +6,7 @@
     "WELL-221"
   ],
   "implementation_revision": {
-    "git_sha": "ab0fa07ff9ed4c4a3e767219e8837f97e9dcb252",
+    "git_sha": "c1ffe6854b2b654de029b4c2b29f4e8f7c1be084",
     "semantics": "Provider-disabled refund dispatch, recoverable capped reads, source-qualified excess, durable provider ID conflict classification and privacy-safe Entitlements convergence."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -791,7 +791,7 @@
       "id": "commerce",
       "path": "lib/new_you/commerce.ex",
       "symbol": "def dispatch_fixture_refund",
-      "sha256": "55a3f119156aa381d78177dbed295ba2c82bb57068650f40f95bb775610f0bed"
+      "sha256": "9e8daf2aeb19658f8ed5d1768d9d4971a4b908190389a4b1eacc74c31aaa7777"
     },
     {
       "id": "refund",
@@ -833,7 +833,7 @@
       "id": "excess",
       "path": "lib/new_you/commerce.ex",
       "symbol": "defp apply_excess_fixture_payment",
-      "sha256": "55a3f119156aa381d78177dbed295ba2c82bb57068650f40f95bb775610f0bed"
+      "sha256": "9e8daf2aeb19658f8ed5d1768d9d4971a4b908190389a4b1eacc74c31aaa7777"
     },
     {
       "id": "allocation",
@@ -857,7 +857,7 @@
       "id": "ingress",
       "path": "lib/new_you/commerce/hosted_payment_evidence.ex",
       "symbol": "def ingest(raw",
-      "sha256": "3391b49f1ba02597a499a53498eb73055aed55bfb8fa4a58f3ed87e7d2f1cc39"
+      "sha256": "f1bf783f8669e3b94f41e15173ea7802521881649e41d9dd88891b280da8d3a4"
     },
     {
       "id": "entitlements",
