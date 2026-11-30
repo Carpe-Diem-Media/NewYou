@@ -380,6 +380,14 @@
       "sha256": "84fbac70adec68617a0bc7366b71637c536f7a3fb800115ac1d1b284095eed3e",
       "contract_type": "content_evidence",
       "status": "OWNER_APPROVED_EXACT_EN_AF_WORDING_ONLY; REQUIRED_FP002_OFFER_COPY_REFERENCE; SPECIALIST_GATES_OPEN; NO_CLASS_A_DEVELOPMENT_OR_RELEASE_AUTHORITY"
+    },
+    {
+      "document_id": "FP002_S2_CHECKOUT_BROWSER_COPY_APPROVED",
+      "canonical_filename": "FP002_S2_CHECKOUT_BROWSER_COPY_APPROVED_v0.2.0.json",
+      "repository_path": "docs/delivery/content-evidence/copy/evidence/FP002_S2_CHECKOUT_BROWSER_COPY_APPROVED_v0.2.0.json",
+      "sha256": "05bd083893e90ada04611ebcabb102ad61e00472a88c3becba430c0863c32bd9",
+      "contract_type": "content_evidence",
+      "status": "OWNER_APPROVED_BOUNDED_NONPRODUCTION_BROWSER_COPY; CONDITIONAL_ON_VERIFIED_INTEGRATION_AND_INDEPENDENT_READY; NO_RUNTIME_OR_RELEASE_AUTHORITY"
     }
   ]
 }
