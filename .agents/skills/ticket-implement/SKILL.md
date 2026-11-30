@@ -69,6 +69,34 @@ When Ash-backed behaviour or durable state is involved, **REQUIRED SUB-SKILL:** 
 
 Use Igniter first where it safely supports structural or package changes.
 
+### Floorplan-assisted codebase discovery
+
+For unfamiliar, substantial, cross-module or cross-Domain changes:
+
+1. Confirm the repository, active worktree, branch and HEAD. Check whether the graph covers the relevant current source, including material uncommitted changes.
+2. Query the relevant area with `overview`, `find`, `show` or `path` where the installed version supports them.
+3. Identify the owning Domain, entry points, existing implementation, public interfaces, likely callers, downstream consumers, related tests and mapped business flows.
+4. Consult the relevant canonical capability maps under `docs/development/knowledge/` for documented implementation semantics.
+5. Verify material findings against source, tests, migrations and framework behaviour. Use targeted searches, Mix xref, Phoenix routes and Ash introspection where applicable. Missing graph edges do not establish the absence of dependencies or affected consumers.
+6. Look for functionality to reuse, extend or compose before adding implementation.
+7. Record material findings in the existing implementation plan and Behaviour and Proof Matrix.
+
+Skip graph exploration for trivial, already-understood changes. If Floorplan is unavailable or stale, refresh it only when worthwhile and possible. Continue with direct source inspection otherwise.
+
+Use the following examples selectively, where the scripts and targets exist. Follow the DevCore readiness procedure in `AGENTS.md` before running commands that need the project environment.
+
+```sh
+node floorplan/query.mjs overview
+node floorplan/query.mjs find "payment"
+node floorplan/query.mjs show lib/new_you/commerce.ex
+
+mise exec -- devcore-project run dev -- mix xref callers NewYou.Commerce
+mise exec -- devcore-project run dev -- mix xref graph --sink lib/new_you/commerce.ex
+mise exec -- devcore-project run dev -- mix xref graph --source lib/new_you/commerce.ex
+mise exec -- devcore-project run dev -- mix xref trace lib/new_you/commerce.ex
+mise exec -- devcore-project run dev -- mix phx.routes
+```
+
 ## 3. Establish the implementation contract
 
 Before coding, state a concise working plan containing:
@@ -86,6 +114,12 @@ For material behaviour, derive the TDD skill's proportionate Behaviour and Proof
 Create or maintain the required canonical capability JSON in the same implementation PR. Do not author a duplicate Markdown handoff. Record the implementation SHA, link real source symbols and tests, and distinguish observed evidence from future obligations. Material follow-up changes maintain the existing map. Apply prospectively after WELL-96 integration; do not retroactively block completed work or already-active WELL-7. These maps are descriptive, never governing or live execution authority.
 
 Do not wait for human approval of ordinary compliant implementation choices. Continue unless an unresolved choice meets the escalation threshold in `AGENTS.md`.
+
+### Change-impact assessment
+
+For material changes, identify affected public interfaces, direct and indirect consumers, the owning Domain, persistence boundaries and relevant existing tests. Use Floorplan and canonical capability maps for discovery. Verify the boundaries through current source, native dependency analysis and framework introspection where applicable.
+
+Consider Ash actions, policies, relationships, lifecycle behaviour, generated interfaces, workers, migrations and cross-Domain consequences even where graph coverage is incomplete. Keep the assessment proportional to consequence and record it in the existing implementation plan.
 
 ## 4. Classify discoveries correctly
 
@@ -207,6 +241,19 @@ Preserve local verification → optional OCR → required exact-head hosted CI �
 TDD owns focused test-first development. `ticket-implement` coordinates implementation, consumer discovery and stable-candidate preparation; it does not independently execute final broad gates. `code-change-verification` owns applicable final verification and handoff. The independent Master Gate separately inspects actual code, authority, tests, the exact PR diff and CI evidence.
 
 Preserve local verification → optional OCR → required exact-head hosted CI → required independent Master Gate. The verification skill selects the authorised executor, including the existing WELL-125 helper where installed and applicable. Do not run broad checks here and then invoke that workflow to repeat them. Reuse proof only under its input-validity rules; focused development runs do not automatically satisfy final committed-candidate obligations.
+
+### Derived codebase intelligence maintenance
+
+When a ticket materially changes module responsibilities, public interfaces, Domain interactions, routes, Resources or implemented business flows:
+
+- Review the final Git diff for affected graph descriptions, relationships and flow annotations.
+- Refresh the affected Floorplan index with the installed refresh mechanism where available and useful.
+- Reuse source-verified canonical capability knowledge for business semantics.
+- Verify that generated graph artifacts stay local to the active worktree and contain no secrets or sensitive payloads.
+
+Maintain required canonical capability maps under the existing implementation handoff standard. Floorplan maintenance is best-effort developer tooling. Continue through required verification if Floorplan is absent or incomplete. Keep graph work within ticket scope and avoid rerunning unrelated verification for it.
+
+### Stable-candidate verification
 
 At minimum:
 
