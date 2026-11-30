@@ -116,38 +116,40 @@ defmodule NewYou.Commerce.HostedPaymentEvidence do
       def ingest_paystack_test(_, _, _), do: {:error, :unauthenticated}
 
       defp persist_paystack_webhook(raw) do
-        case Jason.decode(raw) do
-          {:ok, %{"event" => "charge.success", "data" => data}} when is_map(data) ->
-            observation = PaystackPaymentObservation.normalize(data)
-
-            outcome =
-              if observation.outcome == :pending, do: :invalid_event, else: observation.outcome
-
-            commit_paystack_webhook(raw, %{observation | outcome: outcome})
-
-          {:ok,
-           %{
-             "event" => "charge." <> kind,
-             "data" => %{"domain" => "test", "reference" => reference}
-           }}
-          when kind != "dispute" and byte_size(kind) in 1..64 and
-                 is_binary(reference) and byte_size(reference) == 32 ->
-            # Only direct charge events enter this adapter. The unknown event
-            # can identify a reference but cannot supply financial evidence.
-            if kind =~ ~r/\A[a-z][a-z0-9_]*\z/ and reference =~ ~r/\A[0-9a-f]{32}\z/ do
-              commit_paystack_webhook(raw, %{reference: reference, outcome: :unknown})
-            else
-              {:error, :unsupported}
-            end
-
-          _ ->
-            {:error, :unsupported}
+        with {:ok, event} <- Jason.decode(raw),
+             {:ok, observation} <- paystack_webhook_observation(event) do
+          Repo.without_query_telemetry(fn -> commit_webhook(raw, observation) end)
+        else
+          _ -> {:error, :unsupported}
         end
       end
 
-      defp commit_paystack_webhook(raw, observation) do
-        Repo.without_query_telemetry(fn -> commit_webhook(raw, observation) end)
+      defp paystack_webhook_observation(%{"event" => "charge.success", "data" => data})
+           when is_map(data) do
+        observation = PaystackPaymentObservation.normalize(data)
+
+        outcome =
+          if observation.outcome == :pending, do: :invalid_event, else: observation.outcome
+
+        {:ok, %{observation | outcome: outcome}}
       end
+
+      defp paystack_webhook_observation(%{
+             "event" => "charge." <> kind,
+             "data" => %{"domain" => "test", "reference" => reference}
+           })
+           when kind != "dispute" and byte_size(kind) in 1..64 and
+                  is_binary(reference) and byte_size(reference) == 32 do
+        # Only direct charge events enter this adapter. The unknown event
+        # can identify a reference but cannot supply financial evidence.
+        if kind =~ ~r/\A[a-z][a-z0-9_]*\z/ and reference =~ ~r/\A[0-9a-f]{32}\z/ do
+          {:ok, %{reference: reference, outcome: :unknown}}
+        else
+          {:error, :unsupported}
+        end
+      end
+
+      defp paystack_webhook_observation(_), do: {:error, :unsupported}
     end
 
     defp commit_webhook(raw, observation) do
