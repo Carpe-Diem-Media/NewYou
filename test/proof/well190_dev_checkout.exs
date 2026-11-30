@@ -126,9 +126,10 @@ defmodule NewYou.Proof.DevelopmentCheckout do
     prove_shared_verify_cooldown(approved_plan)
     prove_provider_identity_and_schema(approved_plan)
     prove_checkout(:failure_evidence, approved_plan)
-    prove_checkout(:initialize_failure, approved_plan)
     prove_checkout(:verify_worker_exit, approved_plan)
     prove_checkout(:unattended_recovery, approved_plan)
+    # Keep the unresolved Initialize fixture out of the preceding real cron runs.
+    prove_checkout(:initialize_failure, approved_plan)
   end
 
   defp prove_diagnostic_migration_roundtrip do
