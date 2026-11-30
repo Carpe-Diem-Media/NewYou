@@ -130,12 +130,14 @@ defmodule NewYou.Commerce.OfferAdmission do
 
   @doc false
   @spec accepted_terms(Purchase.t()) :: {:ok, terms()} | {:error, :purchase_unavailable}
-  def accepted_terms(%Purchase{quote_id: id} = purchase) when not is_nil(id) do
+  def accepted_terms(purchase), do: accepted_terms(purchase, &checkout_offer/1)
+
+  defp accepted_terms(%Purchase{quote_id: id} = purchase, validate_offer) when not is_nil(id) do
     with {:ok, %PurchaseQuote{state: :accepted} = quote} <-
            Ash.get(PurchaseQuote, id, authorize?: false),
          true <- same_parties?(quote, purchase),
          true <- quote.operation_id == purchase.operation_id,
-         {:ok, offer} <- checkout_offer(fetch_offer(quote, nil)),
+         {:ok, offer} <- validate_offer.(fetch_offer(quote, nil)),
          true <-
            offer.price_version == purchase.price_version and
              offer.amount_minor == purchase.amount_minor and
@@ -146,7 +148,7 @@ defmodule NewYou.Commerce.OfferAdmission do
     end
   end
 
-  def accepted_terms(_), do: {:error, :purchase_unavailable}
+  defp accepted_terms(_, _), do: {:error, :purchase_unavailable}
 
   @doc false
   @spec accepted_component_minor(terms(), atom()) :: pos_integer() | nil
@@ -242,18 +244,38 @@ defmodule NewYou.Commerce.OfferAdmission do
     with {:ok, terms} <- accepted_terms(purchase), do: snapshot_for(purchase, terms)
   end
 
+  if Mix.env() == :dev do
+    @doc false
+    def bound_reconciliation_snapshot(purchase) do
+      # The owning caller checks the original committed dispatch digest.
+      # A newer operator approval does not change an accepted disclosure.
+      with {:ok, terms} <- accepted_terms(purchase, &Function.identity/1),
+           do: snapshot_for(purchase, terms)
+    end
+
+    @doc false
+    def current_reconciliation_privacy(purchase) do
+      check_parties_privacy(
+        purchase,
+        &NewYou.Privacy.require_development_reconciliation_subject_locked/1
+      )
+    end
+  end
+
   @doc false
   @spec current_parties_privacy(%{
           required(:payer_id) => Ecto.UUID.t(),
           required(:recipient_id) => Ecto.UUID.t(),
           optional(atom()) => term()
         }) :: :ok | {:error, :purchase_unavailable}
-  def current_parties_privacy(%{payer_id: payer, recipient_id: recipient}) do
+  def current_parties_privacy(purchase), do: check_parties_privacy(purchase, &current_privacy/1)
+
+  defp check_parties_privacy(%{payer_id: payer, recipient_id: recipient}, check) do
     [payer, recipient]
     |> Enum.uniq()
     |> Enum.sort()
     |> Enum.reduce_while(:ok, fn id, :ok ->
-      case current_privacy(id) do
+      case check.(id) do
         :ok -> {:cont, :ok}
         error -> {:halt, error}
       end

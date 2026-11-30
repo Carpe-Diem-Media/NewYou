@@ -13,11 +13,20 @@ defmodule NewYou.Commerce.VerifiedPayment do
 
     references do
       reference :fixture_receipt, on_delete: :restrict
+      reference :provider_receipt, on_delete: :restrict
     end
 
     identity_wheres_to_sql purchase: "collection_kind = 'primary'"
 
     check_constraints do
+      check_constraint [:provider_receipt_id, :provider_transaction_id],
+                       "verified_payment_provider_source",
+                       check: """
+                       (provider_receipt_id IS NULL AND provider_transaction_id IS NULL) OR
+                       (provider_receipt_id IS NOT NULL AND provider_transaction_id IS NOT NULL AND
+                         provider_transaction_id ~ '^[1-9][0-9]{0,19}$' AND fixture_receipt_id IS NULL)
+                       """
+
       check_constraint [:fixture_receipt_id, :fixture_transaction_id],
                        "verified_payment_fixture_source",
                        check: """
@@ -43,7 +52,14 @@ defmodule NewYou.Commerce.VerifiedPayment do
 
     create :apply do
       public? false
-      accept [:purchase_id, :fixture_receipt_id, :fixture_transaction_id]
+
+      accept [
+        :purchase_id,
+        :fixture_receipt_id,
+        :fixture_transaction_id,
+        :provider_receipt_id,
+        :provider_transaction_id
+      ]
     end
 
     if Mix.env() == :test do
@@ -66,11 +82,16 @@ defmodule NewYou.Commerce.VerifiedPayment do
     uuid_v7_primary_key :id
     create_timestamp :verified_at
     attribute :fixture_transaction_id, :string, sensitive?: true
+    attribute :provider_transaction_id, :string, sensitive?: true
     attribute :collection_kind, :atom, default: :primary, allow_nil?: false
   end
 
   relationships do
     belongs_to :fixture_receipt, NewYou.Commerce.HostedPaymentReceipt do
+      attribute_writable? true
+    end
+
+    belongs_to :provider_receipt, NewYou.Commerce.HostedPaymentReceipt do
       attribute_writable? true
     end
 
@@ -83,5 +104,6 @@ defmodule NewYou.Commerce.VerifiedPayment do
   identities do
     identity :purchase, [:purchase_id], where: expr(collection_kind == :primary)
     identity :fixture_transaction, [:fixture_transaction_id]
+    identity :provider_transaction, [:provider_transaction_id]
   end
 end

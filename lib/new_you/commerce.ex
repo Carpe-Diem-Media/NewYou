@@ -16,6 +16,7 @@ defmodule NewYou.Commerce do
     resource Purchase
     resource NewYou.Commerce.HostedDispatch
     resource NewYou.Commerce.HostedPaymentReceipt
+    resource NewYou.Commerce.PaystackVerifyGate
     resource NewYou.Commerce.OfferVersion
     resource NewYou.Commerce.PurchaseQuote
     resource NewYou.Commerce.AssessmentAdmission
@@ -226,31 +227,33 @@ defmodule NewYou.Commerce do
   """
   @spec apply_payment_observation(term()) ::
           {:ok, VerifiedPayment.t()} | {:error, :payment_unavailable}
-  if Mix.env() == :test do
+  if Mix.env() in [:dev, :test] do
     alias NewYou.Commerce.{
       AssessmentAdmissions,
-      FixtureRefunds,
       HostedDispatch,
       HostedPaymentReceipt,
-      OfferAdmission,
-      SyntheticCollectionLedger
+      OfferAdmission
     }
 
-    def apply_payment_observation(observation) do
-      with {:ok, %{status: :succeeded, integration: :synthetic, environment: :test} = fields} <-
-             NewYou.Proof.PlanPaymentObservation.verify(observation),
-           {:ok, %VerifiedPayment{} = payment} <-
-             Ash.transact(Purchase, fn ->
-               apply_qualified(fields)
-             end) do
-        {:ok, payment}
-      else
-        _ -> {:error, :payment_unavailable}
+    if Mix.env() == :test do
+      def apply_payment_observation(observation) do
+        with {:ok, %{status: :succeeded, integration: :synthetic, environment: :test} = fields} <-
+               NewYou.Proof.PlanPaymentObservation.verify(observation),
+             {:ok, %VerifiedPayment{} = payment} <-
+               Ash.transact(Purchase, fn ->
+                 apply_qualified(fields)
+               end) do
+          {:ok, payment}
+        else
+          _ -> {:error, :payment_unavailable}
+        end
       end
+    else
+      def apply_payment_observation(_), do: {:error, :payment_unavailable}
     end
 
     @doc """
-    Process persisted TEST fixture evidence through the Commerce owner. The id
+    Process persisted non-production hosted payment evidence through the Commerce owner. The id
     identifies an authenticated receipt or a server Verify observation. Exact
     replay is safe. Qualification, payment, and its consequence commit together.
     """
@@ -262,9 +265,9 @@ defmodule NewYou.Commerce do
         end)
 
       case result do
-        {:ok, classification} ->
+        {:ok, classification} when is_atom(classification) ->
           :telemetry.execute(
-            [:new_you, :commerce, :fixture_payment, :classification],
+            [:new_you, :commerce, hosted_evidence_event(), :classification],
             %{count: 1},
             %{outcome: classification}
           )
@@ -278,7 +281,7 @@ defmodule NewYou.Commerce do
 
     defp process_fixture_evidence(id) do
       case HostedPaymentReceipt
-           |> Ash.Query.filter(id == ^id)
+           |> Ash.Query.filter(id == ^id and integration == ^hosted_evidence_integration())
            |> Ash.Query.lock(:for_update)
            |> Ash.read_one(authorize?: false) do
         {:ok, %HostedPaymentReceipt{state: :pending} = receipt} ->
@@ -299,9 +302,16 @@ defmodule NewYou.Commerce do
       end
     end
 
+    defp hosted_evidence_integration,
+      do: if(Mix.env() == :dev, do: :voelgoedwinkel, else: :local_fixture)
+
+    defp hosted_evidence_event,
+      do: if(Mix.env() == :dev, do: :paystack_test_payment, else: :fixture_payment)
+
     defp qualify_fixture_receipt(%{outcome: outcome} = receipt)
          when outcome in [:succeeded, :pending, :excess] do
       with {:ok, attempt} <- find_fixture_attempt(receipt),
+           :ok <- authorize_hosted_receipt(attempt),
            {:ok, purchase} <- lock_fixture_purchase(attempt, receipt) do
         classify_bound_fixture_receipt(receipt, purchase, attempt)
       else
@@ -316,17 +326,38 @@ defmodule NewYou.Commerce do
 
     defp qualify_fixture_receipt(%{outcome: reason}), do: {:ok, :quarantined, reason}
 
+    if Mix.env() == :dev do
+      defp authorize_hosted_receipt(%{integration: :voelgoedwinkel}) do
+        case NewYou.Commerce.PaystackTestIntegration.reconciliation_settings() do
+          {:ok, _} -> :ok
+          :error -> {:error, :unavailable}
+        end
+      end
+
+      defp reconciliation_snapshot(purchase),
+        do: OfferAdmission.bound_reconciliation_snapshot(purchase)
+
+      defp reconciliation_privacy(purchase),
+        do: OfferAdmission.current_reconciliation_privacy(purchase)
+    else
+      defp authorize_hosted_receipt(%{integration: :local_fixture}), do: :ok
+      defp reconciliation_snapshot(purchase), do: OfferAdmission.bound_snapshot(purchase)
+      defp reconciliation_privacy(purchase), do: OfferAdmission.current_parties_privacy(purchase)
+    end
+
     defp classify_bound_fixture_receipt(%{outcome: :pending}, _purchase, _attempt),
       do: {:ok, :unresolved, :pending}
 
-    defp classify_bound_fixture_receipt(
-           %{outcome: :excess, source: :webhook} = receipt,
-           purchase,
-           _
-         ) do
-      with :ok <- OfferAdmission.current_parties_privacy(purchase),
-           {:ok, prior} <- fixture_payment_history(purchase, receipt) do
-        apply_excess_fixture_payment(prior, purchase, receipt)
+    if Mix.env() == :test do
+      defp classify_bound_fixture_receipt(
+             %{outcome: :excess, source: :webhook} = receipt,
+             purchase,
+             _
+           ) do
+        with :ok <- OfferAdmission.current_parties_privacy(purchase),
+             {:ok, prior} <- fixture_payment_history(purchase, receipt) do
+          apply_excess_fixture_payment(prior, purchase, receipt)
+        end
       end
     end
 
@@ -334,7 +365,7 @@ defmodule NewYou.Commerce do
       do: {:ok, :quarantined, :source_mismatch}
 
     defp classify_bound_fixture_receipt(receipt, purchase, attempt) do
-      with :ok <- OfferAdmission.current_parties_privacy(purchase),
+      with :ok <- reconciliation_privacy(purchase),
            {:ok, prior} <- fixture_payment_history(purchase, receipt) do
         apply_fixture_payment(prior, purchase, attempt, receipt)
       end
@@ -371,7 +402,7 @@ defmodule NewYou.Commerce do
           with true <-
                  purchase.amount_minor == receipt.amount_minor and
                    purchase.currency == receipt.currency,
-               %{terms: %{product: :plan}} = snapshot <- OfferAdmission.bound_snapshot(purchase),
+               %{terms: %{product: :plan}} = snapshot <- reconciliation_snapshot(purchase),
                true <- HostedDispatch.source_digest(snapshot) == attempt.source_digest do
             {:ok, purchase}
           else
@@ -386,6 +417,15 @@ defmodule NewYou.Commerce do
       end
     end
 
+    defp fixture_payment_history(purchase, %{integration: :voelgoedwinkel} = receipt) do
+      VerifiedPayment
+      |> Ash.Query.filter(
+        (purchase_id == ^purchase.id and collection_kind == :primary) or
+          provider_transaction_id == ^receipt.transaction_id
+      )
+      |> Ash.read(authorize?: false)
+    end
+
     defp fixture_payment_history(purchase, receipt) do
       VerifiedPayment
       |> Ash.Query.filter(
@@ -396,7 +436,14 @@ defmodule NewYou.Commerce do
     end
 
     defp apply_fixture_payment([], purchase, attempt, receipt) do
-      source = %{fixture_receipt_id: receipt.id, fixture_transaction_id: receipt.transaction_id}
+      source =
+        case receipt.integration do
+          :voelgoedwinkel ->
+            %{provider_receipt_id: receipt.id, provider_transaction_id: receipt.transaction_id}
+
+          :local_fixture ->
+            %{fixture_receipt_id: receipt.id, fixture_transaction_id: receipt.transaction_id}
+        end
 
       with %VerifiedPayment{} <- commit_payment(nil, purchase, :plan, source),
            {:ok, _} <- Ash.update(attempt, %{}, action: :close_verify, authorize?: false) do
@@ -418,107 +465,127 @@ defmodule NewYou.Commerce do
          ),
          do: {:ok, :qualified, :replayed}
 
+    defp apply_fixture_payment(
+           [
+             %VerifiedPayment{
+               purchase_id: id,
+               collection_kind: :primary,
+               provider_transaction_id: transaction_id
+             }
+           ],
+           %{id: id},
+           _,
+           %{integration: :voelgoedwinkel, transaction_id: transaction_id}
+         ),
+         do: {:ok, :qualified, :replayed}
+
     defp apply_fixture_payment(_, _, _, _), do: {:ok, :quarantined, :payment_conflict}
 
-    defp apply_excess_fixture_payment(prior, purchase, receipt) do
-      original =
-        Enum.find(
-          prior,
-          &(&1.collection_kind == :primary and
-              &1.purchase_id == purchase.id and not is_nil(&1.fixture_receipt_id))
-        )
+    if Mix.env() == :test do
+      defp apply_excess_fixture_payment(prior, purchase, receipt) do
+        original =
+          Enum.find(
+            prior,
+            &(&1.collection_kind == :primary and
+                &1.purchase_id == purchase.id and not is_nil(&1.fixture_receipt_id))
+          )
 
-      same_transaction = Enum.find(prior, &(&1.fixture_transaction_id == receipt.transaction_id))
+        same_transaction =
+          Enum.find(prior, &(&1.fixture_transaction_id == receipt.transaction_id))
 
-      case {original, same_transaction} do
-        {nil, nil} when prior == [] ->
-          # The existing receipt worker will revisit this source prerequisite.
-          {:ok, :pending, :awaiting_primary}
+        case {original, same_transaction} do
+          {nil, nil} when prior == [] ->
+            # The existing receipt worker will revisit this source prerequisite.
+            {:ok, :pending, :awaiting_primary}
 
-        {%VerifiedPayment{}, nil} ->
-          attrs = %{
-            purchase_id: purchase.id,
-            fixture_receipt_id: receipt.id,
-            fixture_transaction_id: receipt.transaction_id
-          }
+          {%VerifiedPayment{}, nil} ->
+            attrs = %{
+              purchase_id: purchase.id,
+              fixture_receipt_id: receipt.id,
+              fixture_transaction_id: receipt.transaction_id
+            }
 
-          with {:ok, collection} <-
-                 Ash.create(VerifiedPayment, attrs, action: :record_excess, authorize?: false),
-               %NewYou.Commerce.FixtureRefund{} <-
-                 FixtureRefunds.establish_excess_locked(purchase, collection) do
-            {:ok, :qualified, :excess_recorded}
-          end
+            with {:ok, collection} <-
+                   Ash.create(VerifiedPayment, attrs, action: :record_excess, authorize?: false),
+                 %NewYou.Commerce.FixtureRefund{} <-
+                   NewYou.Commerce.FixtureRefunds.establish_excess_locked(purchase, collection) do
+              {:ok, :qualified, :excess_recorded}
+            end
 
-        {%VerifiedPayment{}, %VerifiedPayment{purchase_id: id, collection_kind: :excess}}
-        when id == purchase.id ->
-          {:ok, :qualified, :replayed}
+          {%VerifiedPayment{}, %VerifiedPayment{purchase_id: id, collection_kind: :excess}}
+          when id == purchase.id ->
+            {:ok, :qualified, :replayed}
 
-        _ ->
-          {:ok, :quarantined, :payment_conflict}
+          _ ->
+            {:ok, :quarantined, :payment_conflict}
+        end
       end
-    end
 
-    defp apply_qualified(
-           %{
-             purchase_id: purchase_id,
-             attempt_id: attempt_id,
-             amount_minor: amount_minor,
-             currency: currency
-           } = fields
-         ) do
-      with {:ok,
-            %Purchase{attempt_id: ^attempt_id, amount_minor: ^amount_minor, currency: ^currency} =
-              purchase} <-
-             Purchase
-             |> Ash.Query.filter(id == ^purchase_id)
-             |> Ash.Query.lock(:for_update)
-             |> Ash.read_one(authorize?: false),
-           {:ok, nil} <-
-             Ash.get(HostedDispatch, attempt_id, authorize?: false, error?: false),
-           {:ok, delivery} <- payment_scope(purchase, fields),
-           {:ok, prior} <-
-             VerifiedPayment
-             |> Ash.Query.filter(purchase_id == ^purchase_id and collection_kind == :primary)
-             |> Ash.read_one(authorize?: false),
-           :ok <- record_collection(fields, purchase, prior) do
-        commit_payment(prior, purchase, delivery, %{})
-      else
-        _ -> {:error, :payment_unavailable}
+      defp apply_qualified(
+             %{
+               purchase_id: purchase_id,
+               attempt_id: attempt_id,
+               amount_minor: amount_minor,
+               currency: currency
+             } = fields
+           ) do
+        with {:ok,
+              %Purchase{attempt_id: ^attempt_id, amount_minor: ^amount_minor, currency: ^currency} =
+                purchase} <-
+               Purchase
+               |> Ash.Query.filter(id == ^purchase_id)
+               |> Ash.Query.lock(:for_update)
+               |> Ash.read_one(authorize?: false),
+             {:ok, nil} <-
+               Ash.get(HostedDispatch, attempt_id, authorize?: false, error?: false),
+             {:ok, delivery} <- payment_scope(purchase, fields),
+             {:ok, prior} <-
+               VerifiedPayment
+               |> Ash.Query.filter(purchase_id == ^purchase_id and collection_kind == :primary)
+               |> Ash.read_one(authorize?: false),
+             :ok <- record_collection(fields, purchase, prior) do
+          commit_payment(prior, purchase, delivery, %{})
+        else
+          _ -> {:error, :payment_unavailable}
+        end
       end
-    end
 
-    defp apply_qualified(_), do: {:error, :payment_unavailable}
+      defp apply_qualified(_), do: {:error, :payment_unavailable}
 
-    defp payment_scope(%Purchase{quote_id: nil}, fields) do
-      if Map.get(fields, :scope) == :s1_payment,
-        do: {:error, :payment_unavailable},
-        else: {:ok, :plan}
-    end
-
-    defp payment_scope(%Purchase{quote_id: id} = purchase, %{
-           scope: :s1_payment,
-           quote_id: id,
-           collection_id: _,
-           receipt_id: _
-         }) do
-      with {:ok, terms} <- OfferAdmission.accepted_terms(purchase),
-           :ok <- AssessmentAdmissions.check_payable(purchase, terms.product) do
-        {:ok, :s1_fixture}
+      defp payment_scope(%Purchase{quote_id: nil}, fields) do
+        if Map.get(fields, :scope) == :s1_payment,
+          do: {:error, :payment_unavailable},
+          else: {:ok, :plan}
       end
-    end
 
-    defp payment_scope(_, _), do: {:error, :payment_unavailable}
-
-    defp record_collection(fields, purchase, prior)
-         when is_map_key(fields, :collection_id) or is_map_key(fields, :receipt_id) do
-      with {:ok, _} <- SyntheticCollectionLedger.record(purchase, fields, is_nil(prior)) do
-        :ok
+      defp payment_scope(%Purchase{quote_id: id} = purchase, %{
+             scope: :s1_payment,
+             quote_id: id,
+             collection_id: _,
+             receipt_id: _
+           }) do
+        with {:ok, terms} <- OfferAdmission.accepted_terms(purchase),
+             :ok <- AssessmentAdmissions.check_payable(purchase, terms.product) do
+          {:ok, :s1_fixture}
+        end
       end
+
+      defp payment_scope(_, _), do: {:error, :payment_unavailable}
+
+      defp record_collection(fields, purchase, prior)
+           when is_map_key(fields, :collection_id) or is_map_key(fields, :receipt_id) do
+        with {:ok, _} <-
+               NewYou.Commerce.SyntheticCollectionLedger.record(purchase, fields, is_nil(prior)) do
+          :ok
+        end
+      end
+
+      defp record_collection(_fields, _purchase, _prior), do: :ok
     end
 
-    defp record_collection(_fields, _purchase, _prior), do: :ok
-
-    defp commit_payment(%VerifiedPayment{} = prior, _purchase, _delivery, _source), do: prior
+    if Mix.env() == :test do
+      defp commit_payment(%VerifiedPayment{} = prior, _purchase, _delivery, _source), do: prior
+    end
 
     defp commit_payment(nil, %Purchase{id: purchase_id} = purchase, delivery, source) do
       with {:ok, payment} <-
@@ -568,7 +635,10 @@ defmodule NewYou.Commerce do
   if Mix.env() == :test do
     defp eligible_plan_payment?(_payment), do: true
   else
-    defp eligible_plan_payment?(payment), do: is_nil(payment.fixture_receipt_id)
+    defp eligible_plan_payment?(payment) do
+      is_nil(payment.fixture_receipt_id) and
+        (is_nil(payment.provider_receipt_id) or Mix.env() == :dev)
+    end
   end
 
   @doc """

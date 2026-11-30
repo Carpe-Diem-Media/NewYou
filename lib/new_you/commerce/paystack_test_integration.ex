@@ -26,6 +26,54 @@ defmodule NewYou.Commerce.PaystackTestIntegration do
 
     def settings(_), do: {:error, :checkout_unavailable}
 
+    def reconciliation_enabled?,
+      do:
+        Mix.env() == :dev and
+          System.get_env("NEW_YOU_PAYSTACK_TEST_RECONCILIATION_ENABLED") == "true"
+
+    if Mix.env() == :dev do
+      # Initialize remains attempt-scoped. Reconciliation uses this integration's
+      # TEST credential and a previously committed Commerce claim.
+      def reconciliation_settings do
+        key = System.get_env("NEW_YOU_PAYSTACK_TEST_RESTRICTED_KEY", "")
+
+        if reconciliation_enabled?() and
+             System.get_env("NEW_YOU_PAYSTACK_TEST_ENABLED") == "true" and
+             key =~ ~r/\Ark_test_[a-zA-Z0-9_-]+\z/ do
+          {:ok, %__MODULE__{restricted_key: key, listener: :paystack}}
+        else
+          :error
+        end
+      end
+
+      def webhook_settings do
+        case reconciliation_settings() do
+          {:ok, _} -> webhook_mode(System.get_env("NEW_YOU_PAYSTACK_TEST_WEBHOOK_MODE"))
+          :error -> :error
+        end
+      end
+
+      defp webhook_mode("v1") do
+        current = System.get_env("NEW_YOU_PAYSTACK_TEST_WEBHOOK_SIGNING_SECRET", "")
+        previous = System.get_env("NEW_YOU_PAYSTACK_TEST_WEBHOOK_PREVIOUS_SECRET")
+        keys = if is_nil(previous), do: [current], else: [current, previous]
+
+        if Enum.all?(keys, &Regex.match?(~r/\Awhsec_[A-Za-z0-9_-]{16,128}\z/, &1)),
+          do: {:ok, {:v1, keys}},
+          else: :error
+      end
+
+      defp webhook_mode("legacy") do
+        key = System.get_env("NEW_YOU_PAYSTACK_TEST_WEBHOOK_LEGACY_KEY", "")
+
+        if key =~ ~r/\Ask_test_[A-Za-z0-9_-]{16,128}\z/,
+          do: {:ok, {:legacy, key}},
+          else: :error
+      end
+
+      defp webhook_mode(_), do: :error
+    end
+
     # Finch can expose raw requests through telemetry and eagerly open the
     # ambient TLS key-log path when it initializes its default pool settings.
     def transport_observers_safe? do
