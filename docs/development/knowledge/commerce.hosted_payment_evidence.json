@@ -7,7 +7,7 @@
     "WELL-191"
   ],
   "implementation_revision": {
-    "git_sha": "d74f6b7815b18382585f91968ab72d6541f508e6",
+    "git_sha": "5a4114875a89fc5c1574cb05ee61bf2db4c52460",
     "semantics": "WELL-219 fixture receipt and known-reference recovery with a DEV-only Voelgoedwinkel Paystack TEST adapter."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -677,7 +677,7 @@
       "id": "evidence",
       "path": "lib/new_you/commerce/hosted_payment_evidence.ex",
       "symbol": "def verify_due(id)",
-      "sha256": "e3188a86a8177cb5fdf182ac1d33c62970c213c6bd8b49012e6fe1354b881bfd"
+      "sha256": "fd5ffd86d8641b6587e2e3e8b9a5d2128e94dbfb12e13b36532ad648f4e81d4a"
     },
     {
       "id": "receipt",
