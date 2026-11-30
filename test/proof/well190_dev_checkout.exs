@@ -192,9 +192,37 @@ defmodule NewYou.Proof.DevelopmentCheckout do
   end
 
   defp prove_schema_evolution(accepted, reference, data) do
-    {unsupported, signature} = sign_payment_data(data, "charge.future_unsupported_event")
-    400 = post_webhook(unsupported, signature)
-    [] = webhook_receipt_by_digest(unsupported)
+    %{verify_after: due, verify_round: round, claim_id: claim} =
+      Ash.get!(HostedDispatch, accepted.attempt_id, authorize?: false)
+
+    true = not is_nil(due)
+    {unknown, signature} = sign_payment_data(data, "charge.future_unsupported_event")
+    200 = post_webhook(unknown, signature)
+    [[receipt_id]] = webhook_receipt_by_digest(unknown)
+    200 = post_webhook(unknown, signature)
+    [[^receipt_id]] = webhook_receipt_by_digest(unknown)
+    :ok = Commerce.apply_hosted_payment_evidence(receipt_id)
+
+    %{
+      state: :quarantined,
+      classification: :unknown,
+      reference: ^reference,
+      transaction_id: nil,
+      amount_minor: nil,
+      currency: nil
+    } = Ash.get!(NewYou.Commerce.HostedPaymentReceipt, receipt_id, authorize?: false)
+
+    %{verify_after: ^due, verify_round: ^round, claim_id: ^claim} =
+      Ash.get!(HostedDispatch, accepted.attempt_id, authorize?: false)
+
+    [1, 0, 0, 0, 0] = webhook_counts(accepted, reference)
+    assert_quiet()
+
+    for event <- ["refund.future_unsupported_event", "charge.dispute.create"] do
+      {unsupported, signature} = sign_payment_data(data, event)
+      400 = post_webhook(unsupported, signature)
+      [] = webhook_receipt_by_digest(unsupported)
+    end
 
     for insufficient <- [
           %{data | status: "unknown_future_status"},
@@ -230,7 +258,7 @@ defmodule NewYou.Proof.DevelopmentCheckout do
 
     [_, 0, 0, 0, 0] = webhook_counts(accepted, reference)
     assert_quiet()
-    IO.puts("DEV unknown event and incomplete payment evidence produced no payment effects")
+    IO.puts("DEV unknown charge receipt retained minimally without payment or Verify changes")
   end
 
   defp qualify_webhook(data, state, classification) do
