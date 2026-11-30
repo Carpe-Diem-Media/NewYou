@@ -110,6 +110,8 @@ defmodule NewYou.Commerce.PaystackPaymentObservation do
       )
       when is_binary(reference) and byte_size(reference) == 32 and is_integer(amount) and
              amount in 1..@max_amount and is_binary(currency) and byte_size(currency) == 3 do
+    diagnostic = PaystackResponse.transaction(data)
+
     with true <- reference =~ ~r/\A[0-9a-f]{32}\z/,
          true <- currency =~ ~r/\A[A-Z]{3}\z/,
          {:ok, transaction_id} <- lossless_id(id) do
@@ -118,24 +120,25 @@ defmodule NewYou.Commerce.PaystackPaymentObservation do
         transaction_id: transaction_id,
         amount_minor: amount,
         currency: currency,
-        outcome: outcome(data, status, amount),
-        diagnostic: PaystackResponse.transaction(data)
+        outcome: outcome(data, status, amount, diagnostic),
+        diagnostic: diagnostic
       }
     else
-      _ -> %{outcome: :unknown}
+      _ -> %{outcome: :unknown, diagnostic: diagnostic}
     end
   end
 
-  def normalize(_), do: %{outcome: :unknown}
+  def normalize(data), do: %{outcome: :unknown, diagnostic: PaystackResponse.transaction(data)}
 
   defp outcome(
          %{"domain" => "test", "channel" => "card", "currency" => "ZAR"} = data,
          "success",
-         amount
+         amount,
+         diagnostic
        ) do
     case Map.fetch(data, "requested_amount") do
       {:ok, ^amount} ->
-        if PaystackResponse.compatible_success?(PaystackResponse.transaction(data)),
+        if PaystackResponse.compatible_success?(diagnostic),
           do: :succeeded,
           else: :inconsistent_response
 
@@ -147,20 +150,25 @@ defmodule NewYou.Commerce.PaystackPaymentObservation do
     end
   end
 
-  defp outcome(%{"domain" => "test", "channel" => "card", "currency" => "ZAR"}, "failed", _),
+  defp outcome(%{"domain" => "test", "channel" => "card", "currency" => "ZAR"}, "failed", _, _),
     do: :failed
 
-  defp outcome(%{"domain" => "test", "channel" => "card", "currency" => "ZAR"}, "abandoned", _),
-    do: :abandoned
+  defp outcome(
+         %{"domain" => "test", "channel" => "card", "currency" => "ZAR"},
+         "abandoned",
+         _,
+         _
+       ),
+       do: :abandoned
 
-  defp outcome(%{"domain" => "test", "channel" => "card", "currency" => "ZAR"}, status, _)
+  defp outcome(%{"domain" => "test", "channel" => "card", "currency" => "ZAR"}, status, _, _)
        when status in ~w(ongoing pending processing queued),
        do: :pending
 
-  defp outcome(%{"domain" => "test", "channel" => "card", "currency" => "ZAR"}, _, _),
+  defp outcome(%{"domain" => "test", "channel" => "card", "currency" => "ZAR"}, _, _, _),
     do: :unknown
 
-  defp outcome(_, _, _), do: :scope_mismatch
+  defp outcome(_, _, _, _), do: :scope_mismatch
 
   @doc false
   def lossless_id(id) when is_integer(id) and id in 1..18_446_744_073_709_551_615,

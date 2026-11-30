@@ -21,6 +21,8 @@ defmodule NewYou.Repo.Migrations.Well224PaystackFailureEvidence do
   end
 
   def down do
+    execute "LOCK TABLE commerce_hosted_payment_receipts IN ACCESS EXCLUSIVE MODE"
+
     execute """
     DO $$ BEGIN
       IF EXISTS (SELECT 1 FROM commerce_hosted_payment_receipts WHERE diagnostic IS NOT NULL) THEN

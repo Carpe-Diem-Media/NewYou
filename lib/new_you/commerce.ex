@@ -625,14 +625,17 @@ defmodule NewYou.Commerce do
     alias NewYou.Commerce.{HostedDispatch, HostedPaymentReceipt, OfferAdmission}
 
     def paystack_test_payment_status(credentials, purchase_id) do
+      with {:ok, ^purchase_id} <- Ecto.UUID.cast(purchase_id),
+           {:ok, {:ok, status}} <- paystack_status_transaction(credentials, purchase_id) do
+        {:ok, status}
+      else
+        _ -> {:error, :purchase_unavailable}
+      end
+    end
+
+    defp paystack_status_transaction(credentials, purchase_id) do
       NewYou.Repo.without_query_telemetry(fn ->
-        with {:ok, ^purchase_id} <- Ecto.UUID.cast(purchase_id),
-             {:ok, {:ok, status}} <-
-               Ash.transact(Purchase, fn -> read_paystack_status(credentials, purchase_id) end) do
-          {:ok, status}
-        else
-          _ -> {:error, :purchase_unavailable}
-        end
+        Ash.transact(Purchase, fn -> read_paystack_status(credentials, purchase_id) end)
       end)
     end
 

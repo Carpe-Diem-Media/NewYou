@@ -22,6 +22,8 @@ defmodule NewYou.Repo.Migrations.Well224InitializeFailure do
   end
 
   def down do
+    execute "LOCK TABLE commerce_hosted_dispatches IN ACCESS EXCLUSIVE MODE"
+
     execute """
     DO $$ BEGIN
       IF EXISTS (SELECT 1 FROM commerce_hosted_dispatches WHERE initialize_diagnostic IS NOT NULL) THEN

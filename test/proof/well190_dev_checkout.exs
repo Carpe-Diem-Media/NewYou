@@ -24,6 +24,12 @@ defmodule NewYou.Proof.DevelopmentCheckout do
   @backfill NewYou.Repo.Migrations.ScheduleLegacyPaystackTestClaims
   @verify_gate_migration NewYou.Repo.Migrations.Well191PaystackVerifyGate
   @verify_gate_version 20_261_129_210_504
+  @diagnostic_migrations [
+    {20_261_130_071_751, NewYou.Repo.Migrations.Well224PaystackFailureEvidence,
+     "priv/repo/migrations/20261130071751_well224_paystack_failure_evidence.exs"},
+    {20_261_130_071_928, NewYou.Repo.Migrations.Well224InitializeFailure,
+     "priv/repo/migrations/20261130071928_well224_initialize_failure.exs"}
+  ]
   @verify_scheduler NewYou.Commerce.Schedulers.VerifyPaystackTestReference
   @verify_worker NewYou.Commerce.Workers.VerifyPaystackTestReference
   @webhook_authorization "offline_success_webhook_authorization_canary"
@@ -88,6 +94,8 @@ defmodule NewYou.Proof.DevelopmentCheckout do
   end
 
   defp prove_checkouts do
+    prove_diagnostic_migration_roundtrip()
+
     approved_plan = %{
       offer_id: Ecto.UUID.generate(),
       approval_id: Ecto.UUID.generate(),
@@ -118,8 +126,31 @@ defmodule NewYou.Proof.DevelopmentCheckout do
     prove_shared_verify_cooldown(approved_plan)
     prove_provider_identity_and_schema(approved_plan)
     prove_checkout(:failure_evidence, approved_plan)
+    prove_checkout(:initialize_failure, approved_plan)
     prove_checkout(:verify_worker_exit, approved_plan)
     prove_checkout(:unattended_recovery, approved_plan)
+  end
+
+  defp prove_diagnostic_migration_roundtrip do
+    for {version, migration, path} <- Enum.reverse(@diagnostic_migrations) do
+      Code.require_file(path)
+      :ok = Ecto.Migrator.down(Repo, version, migration, log: false)
+    end
+
+    for {version, migration, _} <- @diagnostic_migrations do
+      :ok = Ecto.Migrator.up(Repo, version, migration, log: false)
+    end
+  end
+
+  defp assert_diagnostic_rollback_denied(index, message) do
+    {version, migration, _} = Enum.at(@diagnostic_migrations, index)
+
+    try do
+      Ecto.Migrator.down(Repo, version, migration, log: false)
+      raise "rollback removed retained diagnostics"
+    rescue
+      error in Postgrex.Error -> %{message: ^message} = error.postgres
+    end
   end
 
   defp prove_provider_identity_and_schema(approved_plan) do
@@ -559,6 +590,57 @@ defmodule NewYou.Proof.DevelopmentCheckout do
 
     assert_quiet()
 
+    result = prove_initialized_checkout(recovery, accepted, reference, credentials)
+    :ok = Identity.revoke_session(credentials)
+    {:error, :checkout_unavailable} = HostedCheckout.recover(credentials, accepted, @scope)
+
+    {:error, :purchase_unavailable} =
+      Commerce.paystack_test_payment_status(credentials, accepted.purchase_id)
+
+    result
+  end
+
+  defp prove_initialized_checkout(:initialize_failure, accepted, reference, credentials) do
+    System.put_env("NEWYOU_DEV_PROOF_INITIALIZE_ERROR", "true")
+
+    try do
+      {:ok, %{status: :ambiguous, reference: ^reference, authorization_url: nil}} =
+        HostedCheckout.initialize(credentials, accepted, @scope)
+    after
+      System.delete_env("NEWYOU_DEV_PROOF_INITIALIZE_ERROR")
+    end
+
+    receive do
+      {:initialize, ^reference, _, claim} when is_binary(claim) ->
+        %{
+          claim_id: ^claim,
+          initialize_diagnostic: %{
+            http_status: 400,
+            api_status: "error",
+            api_type: "validation_error",
+            api_code: "invalid_params"
+          }
+        } = Ash.get!(HostedDispatch, accepted.attempt_id, authorize?: false)
+    after
+      2_000 -> raise "Initialize failure never reached the TLS receiver"
+    end
+
+    {:ok, %{status: :ambiguous, reference: ^reference, authorization_url: nil}} =
+      HostedCheckout.initialize(credentials, accepted, @scope)
+
+    {:ok,
+     %{status: :unresolved, reason: :initialize_unresolved, next_action: :await_reconciliation}} =
+      Commerce.paystack_test_payment_status(credentials, accepted.purchase_id)
+
+    [0, 0, 0, 0, 0] = webhook_counts(accepted, reference)
+    assert_quiet()
+    assert_diagnostic_rollback_denied(1, "Cannot remove retained Paystack Initialize diagnostics")
+    IO.puts("DEV retained Initialize diagnostics without resending or granting")
+  end
+
+  defp prove_initialized_checkout(recovery, accepted, reference, credentials) do
+    attempt_id = accepted.attempt_id
+
     {caller_backend,
      {:ok,
       %{status: :retained, reference: ^reference, authorization_url: @checkout_url} = retained}} =
@@ -584,14 +666,9 @@ defmodule NewYou.Proof.DevelopmentCheckout do
     assert_quiet()
     :ok = System.put_env("NEW_YOU_PAYSTACK_TEST_RECONCILIATION_ENABLED", "true")
 
-    result =
-      if recovery == :failure_evidence,
-        do: prove_failure_evidence(accepted, reference, credentials),
-        else: run_checkout_proof(accepted, reference, recovery)
-
-    :ok = Identity.revoke_session(credentials)
-    {:error, :checkout_unavailable} = HostedCheckout.recover(credentials, accepted, @scope)
-    result
+    if recovery == :failure_evidence,
+      do: prove_failure_evidence(accepted, reference, credentials),
+      else: run_checkout_proof(accepted, reference, recovery)
   end
 
   defp prove_failure_evidence(accepted, reference, credentials) do
@@ -633,6 +710,7 @@ defmodule NewYou.Proof.DevelopmentCheckout do
     deliver_to_accepted_recipient(accepted)
 
     :ok = Commerce.apply_hosted_payment_evidence(failure_id)
+    assert_diagnostic_rollback_denied(0, "Cannot remove retained Paystack response diagnostics")
     [2, 1, 1, 1, 0] = webhook_counts(accepted, reference)
 
     {:ok, %{status: :verified, reason: :verified, next_action: :none}} =
@@ -1747,6 +1825,7 @@ defmodule NewYou.Proof.DevelopmentCheckout do
   defp transaction_id(:provider_identity_first), do: @transaction - 11
   defp transaction_id(:provider_identity_second), do: @transaction - 12
   defp transaction_id(:failure_evidence), do: @transaction - 13
+  defp transaction_id(:initialize_failure), do: @transaction - 14
 
   defp make_verify_due(id) do
     attempt = Ash.get!(HostedDispatch, id, authorize?: false)
@@ -1898,18 +1977,7 @@ defmodule NewYou.Proof.DevelopmentCheckout do
 
     send(owner, {:initialize, reference, backend, claim_id})
 
-    Plug.Conn.send_resp(
-      conn,
-      200,
-      Jason.encode!(%{
-        status: true,
-        data: %{
-          reference: reference,
-          access_code: "dev-proof-canary",
-          authorization_url: @checkout_url
-        }
-      })
-    )
+    initialize_response(conn, reference, System.get_env("NEWYOU_DEV_PROOF_INITIALIZE_ERROR"))
   end
 
   def call(
@@ -1939,6 +2007,34 @@ defmodule NewYou.Proof.DevelopmentCheckout do
   def call(conn, owner) do
     send(owner, :unexpected_http_request)
     Plug.Conn.send_resp(conn, 400, "")
+  end
+
+  defp initialize_response(conn, _reference, "true") do
+    Plug.Conn.send_resp(
+      conn,
+      400,
+      Jason.encode!(%{
+        status: false,
+        type: "validation_error",
+        code: "invalid_params",
+        message: "initialize-response-private-canary"
+      })
+    )
+  end
+
+  defp initialize_response(conn, reference, nil) do
+    Plug.Conn.send_resp(
+      conn,
+      200,
+      Jason.encode!(%{
+        status: true,
+        data: %{
+          reference: reference,
+          access_code: "dev-proof-canary",
+          authorization_url: @checkout_url
+        }
+      })
+    )
   end
 
   defp verify_response(conn, reference) do
