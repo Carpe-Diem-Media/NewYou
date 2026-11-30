@@ -51,7 +51,8 @@ def capture_paystack(directory, lane):
                 match = re.fullmatch(r"WELL226_SCENARIO ([a-z_]+) ([0-9]+)\n", line)
                 require(match is not None, "malformed scenario result")
                 scenarios.append({"name": match[1], "milliseconds": int(match[2])})
-        require(process.wait() == 0, "Paystack proof failed")
+        status = process.wait()
+        require(status == 0, f"Paystack proof launcher exited with status {status}")
     finally:
         if process.poll() is None:
             os.killpg(process.pid, signal.SIGTERM)

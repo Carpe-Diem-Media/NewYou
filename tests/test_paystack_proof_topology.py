@@ -3,11 +3,57 @@
 from pathlib import Path
 import os
 import subprocess
+import sys
+from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 from tools import exunit_ci
 
 
 class PaystackProofTopologyTests(unittest.TestCase):
+    def test_success_marker_cannot_override_nonzero_launcher_exit(self):
+        original_popen = subprocess.Popen
+
+        def launcher(_argv, **options):
+            return original_popen([sys.executable, '-c',
+                                   "print('WELL226_SCENARIO verify_worker_exit 1'); raise SystemExit(42)"],
+                                  **options)
+
+        with TemporaryDirectory() as root, patch.object(exunit_ci, 'candidate', return_value={}), \
+                patch.object(exunit_ci.subprocess, 'Popen', side_effect=launcher):
+            directory = Path(root) / 'evidence'
+            with self.assertRaisesRegex(ValueError, 'Paystack proof launcher exited with status 42'):
+                exunit_ci.capture_paystack(directory, 'worker')
+            self.assertEqual(list(directory.iterdir()), [])
+
+    def test_successful_launcher_with_complete_marker_writes_evidence(self):
+        original_popen = subprocess.Popen
+
+        def launcher(_argv, **options):
+            return original_popen([sys.executable, '-c',
+                                   "print('WELL226_SCENARIO verify_worker_exit 1')"], **options)
+
+        env = {'RUNNER_NAME': 'synthetic', 'CI_TEST_DATABASE_ID': 'allocation',
+               'CI_TEST_CACHE_RESULT': 'cold'}
+        with TemporaryDirectory() as root, patch.object(exunit_ci, 'candidate', return_value={}), \
+                patch.dict(os.environ, env), patch.object(exunit_ci.subprocess, 'Popen', side_effect=launcher):
+            directory = Path(root) / 'evidence'
+            exunit_ci.capture_paystack(directory, 'worker')
+            self.assertEqual({path.name for path in directory.iterdir()}, {'job.json', 'scenarios.json'})
+
+    def test_zero_exit_without_scenario_cannot_write_evidence(self):
+        original_popen = subprocess.Popen
+
+        def launcher(_argv, **options):
+            return original_popen([sys.executable, '-c', 'pass'], **options)
+
+        with TemporaryDirectory() as root, patch.object(exunit_ci, 'candidate', return_value={}), \
+                patch.object(exunit_ci.subprocess, 'Popen', side_effect=launcher):
+            directory = Path(root) / 'evidence'
+            with self.assertRaisesRegex(ValueError, 'wrong scenario evidence'):
+                exunit_ci.capture_paystack(directory, 'worker')
+            self.assertEqual(list(directory.iterdir()), [])
+
     def test_invalid_selector_is_rejected_before_database_access(self):
         env = dict(os.environ, GITHUB_ACTIONS='true', P815_JOB_DATABASE='marker',
                    TEST_DATABASE_HOST='127.0.0.1', TEST_DATABASE_PORT='55433')
