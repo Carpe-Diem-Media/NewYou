@@ -6,7 +6,7 @@
     "WELL-223"
   ],
   "implementation_revision": {
-    "git_sha": "c1ffe6854b2b654de029b4c2b29f4e8f7c1be084",
+    "git_sha": "d77d30f9391c96fcfb0f76545178f658ba3e6dd7",
     "semantics": "Provider-disabled dispute intake, receipt and case recovery, source-specific correction, and local disclosure under independent revocable Finance and Audit grants."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -1428,7 +1428,7 @@
       "id": "application_ci",
       "path": ".github/workflows/application-ci.yml",
       "symbol": "Prove TEST fixtures are absent in DEV",
-      "sha256": "fe74c839daeb98e44e74f7f9c4f7eef65f7d8dbc43adb047a5426050588b192a"
+      "sha256": "e5197eadc48bc6236a15a95de46b2144719f227ce33688a8e2f468d37a90f442"
     },
     {
       "id": "receipt_restart_test",
