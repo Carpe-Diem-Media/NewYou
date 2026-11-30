@@ -84,6 +84,9 @@ class TrustedPublicationTests(unittest.TestCase):
                 for name in ["Foundation Integrity", "Application CI / Verify application coverage",
                              "Application CI / Discover application tests",
                              "Application CI / Static application checks",
+                             *(f"Application CI / {name}" for name in ("DEV environment exclusion",
+                               "PROD environment exclusion", "Paystack fast proof", "Paystack worker recovery",
+                               "Paystack PostgreSQL recovery")),
                              *(f"Application CI / Test shard {n}" for n in range(1, 9))]]
 
         def api(path):

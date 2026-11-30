@@ -29,9 +29,9 @@ if [[ "$1" == --isolated ]]; then
   ip link set lo up
   sysctl -q -w net.ipv4.ip_unprivileged_port_start=0
   if [[ -n "${SUDO_UID:-}" ]]; then
-    exec setpriv --reuid "$SUDO_UID" --regid "${SUDO_GID:?missing sudo group}" --clear-groups bash "$0" --run "$directory" "$host_namespace"
+    exec setpriv --reuid "$SUDO_UID" --regid "${SUDO_GID:?missing sudo group}" --clear-groups bash "$0" --run "$directory" "$host_namespace" "$4"
   fi
-  exec bash "$0" --run "$directory" "$host_namespace"
+  exec bash "$0" --run "$directory" "$host_namespace" "$4"
 fi
 
 if [[ "$1" == --run ]]; then
@@ -67,15 +67,21 @@ if [[ "$1" == --run ]]; then
   fi
   echo 'DEV checkout proof has no external IPv4 or IPv6 route.'
   unset PHX_SERVER
+  group="$4"
+  args=("$directory")
+  [[ "$group" == full ]] || args+=("$group")
   exec elixir -pa '_build/dev/lib/*/ebin' -e '
     Mix.start()
     Mix.env(:dev)
     Application.put_all_env(Config.Reader.read!("config/config.exs", env: :dev, target: Mix.target()))
     Code.require_file("test/proof/well190_dev_checkout.exs")
-  ' -- "$directory"
+  ' -- "${args[@]}"
 fi
 
 [[ "$1" == --ci && "${GITHUB_ACTIONS:-}" == true && -n "${P815_JOB_DATABASE:-}" ]]
+[[ $# -le 2 ]]
+group="${2:-full}"
+case "$group" in full|fast|worker|postgres) ;; *) echo 'Invalid DEV proof group.' >&2; exit 1 ;; esac
 [[ "$TEST_DATABASE_HOST" == 127.0.0.1 && "$TEST_DATABASE_PORT" == 55433 ]]
 host_namespace="$(readlink /proc/self/ns/net)"
 directory="$(mktemp -d)"
@@ -101,9 +107,9 @@ fi
 if unshare --user --map-root-user --net --pid --fork --kill-child --mount-proc true 2>/dev/null; then
   echo 'Starting the DEV proof in an unprivileged network namespace.'
   unshare --user --map-root-user --net --pid --fork --kill-child --mount-proc \
-    bash "$0" --isolated "$directory" "$host_namespace"
+    bash "$0" --isolated "$directory" "$host_namespace" "$group"
 else
   echo 'Starting the DEV proof in a privileged network namespace, then dropping privileges.'
   sudo --non-interactive --preserve-env=PATH,GITHUB_ACTIONS,P815_JOB_DATABASE,TEST_DATABASE_HOST,TEST_DATABASE_PORT,TEST_DATABASE_USERNAME,TEST_DATABASE_NAME,TEST_DATABASE_PASSWORD \
-    unshare --net --pid --fork --kill-child --mount-proc bash "$0" --isolated "$directory" "$host_namespace"
+    unshare --net --pid --fork --kill-child --mount-proc bash "$0" --isolated "$directory" "$host_namespace" "$group"
 fi

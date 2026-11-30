@@ -31,6 +31,25 @@ def evidence():
 
 
 class CandidateAttestationTest(unittest.TestCase):
+    def test_application_proof_jobs_are_required_if_application_ci_ran(self):
+        data = evidence()
+        names = ['Discover application tests', 'Static application checks',
+                 'DEV environment exclusion', 'PROD environment exclusion', 'Paystack fast proof',
+                 'Paystack worker recovery', 'Paystack PostgreSQL recovery',
+                 *(f'Test shard {n}' for n in range(1, 9)), 'Verify application coverage']
+        jobs = [dict(name='Application CI / ' + name, status='completed', conclusion='success')
+                for name in names]
+        data['jobs'] = jobs
+        verify_candidate(data)
+        for name in names:
+            with self.subTest(missing=name), self.assertRaises(AttestationError):
+                verify_candidate(dict(data, jobs=[j for j in jobs if j['name'] != 'Application CI / ' + name]))
+        for status in ('failure', 'skipped', 'cancelled'):
+            changed = copy.deepcopy(jobs)
+            changed[2]['conclusion'] = status
+            with self.subTest(status=status), self.assertRaises(AttestationError):
+                verify_candidate(dict(data, jobs=changed))
+
     def test_review_record_requires_independent_review_reference_and_exact_head(self):
         from tools.ci_attestation import validate_review_record
         record = {"reviewed_head": "a" * 40, "reviewer": "reviewer",
