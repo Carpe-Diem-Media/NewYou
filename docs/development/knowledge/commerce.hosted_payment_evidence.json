@@ -8,7 +8,7 @@
     "WELL-224"
   ],
   "implementation_revision": {
-    "git_sha": "e46a43b75140af575d83ebc7504c7e08d2113295",
+    "git_sha": "dfc5da305d01956e63832ffa761def48d2b26383",
     "semantics": "WELL-219 fixture receipt, WELL-191 DEV-only Voelgoedwinkel Paystack TEST recovery, and WELL-224 bounded failure diagnostics."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -551,7 +551,7 @@
         "A repeated Verify can refresh the current display reason without mutating its historical receipt. A newer inconclusive reservation and late worker ordering leave the correct conservative status. The DEV proof verifies status authorization and rejects an Initialize diagnostic write before recovering through the scheduler."
       ],
       "proves": "The DEV fixture program asserts one payment, one consequence, one held Plan right and zero Assessment credits.",
-      "limits": "Uses local provider doubles in the CI network namespace. Actual hosted card payment and signature mode require separate evidence.",
+      "limits": "Fast, discarded-worker, and PostgreSQL-interruption lanes use separate disposable databases and local provider doubles in isolated CI network namespaces. The full invocation retains the original ordering. Actual hosted card payment and signature mode require separate evidence.",
       "source_ids": [
         "actual_dev_proof",
         "actual_ingress",
@@ -860,7 +860,7 @@
       "id": "actual_dev_proof",
       "path": "test/proof/well190_dev_checkout.exs",
       "symbol": "defp prove_payment",
-      "sha256": "4945ae5d1366ab937c8f5e00443163dd04557611e2425654be0653cd9d0925ca"
+      "sha256": "2e953071929d360fec88a97ee4633482d411e01b539d8616bc677537e4af1f56"
     },
     {
       "id": "actual_signature_test",
