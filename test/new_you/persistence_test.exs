@@ -42,7 +42,8 @@ defmodule NewYou.PersistenceTest do
     on_exit(fn -> Ecto.Adapters.SQL.Sandbox.mode(NewYou.Repo, :manual) end)
 
     # Let restart accounting from the other tests expire before injecting four faults.
-    Process.sleep(5_100)
+    # OTP timestamps restarts in whole seconds and includes the boundary second.
+    Process.sleep(6_000)
 
     # Repeated failures exceed the group's restart budget of three restarts in five seconds.
     group_ref = Process.monitor(persistence)
