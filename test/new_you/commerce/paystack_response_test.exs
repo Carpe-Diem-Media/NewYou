@@ -86,6 +86,31 @@ defmodule NewYou.Commerce.PaystackResponseTest do
     end
   end
 
+  test "keeps recognized HTTP codes, error types and API codes in their own fields" do
+    for http <- [200, 201, 400, 401, 404, 429, 500, 503],
+        type <- ~w(api_error validation_error processor_error),
+        code <- ~w(duplicate_reference transaction_not_found invalid_params) do
+      assert %{"http_status" => ^http, "api_type" => ^type, "api_code" => ^code} =
+               PaystackResponse.http(http, %{"status" => false, "code" => code, "type" => type})
+    end
+
+    assert %{"transport" => "timeout"} = PaystackResponse.transport(%{reason: :timeout})
+    assert %{"transport" => "unavailable"} = PaystackResponse.transport(:closed)
+
+    assert %{"api_status" => "malformed", "api_type" => "absent", "api_code" => "absent"} =
+             PaystackResponse.http(200, %{"status" => "true"})
+  end
+
+  test "retains documented transaction vocabulary even when payment binding is incomplete" do
+    for status <- ~w(abandoned failed ongoing pending processing queued reversed success timeout) do
+      assert %{outcome: :unknown, diagnostic: %{"transaction_status" => ^status}} =
+               PaystackPaymentObservation.normalize(%{"status" => status})
+    end
+
+    assert %{outcome: :scope_mismatch} =
+             PaystackPaymentObservation.normalize(Map.put(@payment, "channel", "bank"))
+  end
+
   test "failed and abandoned status are distinct non-success observations" do
     assert %{outcome: :failed, diagnostic: %{"processor_class" => "insufficient_funds"}} =
              PaystackPaymentObservation.normalize(
