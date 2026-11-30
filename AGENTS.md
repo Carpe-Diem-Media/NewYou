@@ -34,6 +34,20 @@ Durable governance is read-only during ordinary implementation. Amend it only fo
 
 Prefer deep, cohesive modules with small, stable public interfaces. Keep related behaviour together, hide implementation complexity, and split code only when there is a meaningful responsibility or technical boundary. Prove correctness through risk-appropriate automated tests.
 
+### Codebase intelligence and navigation
+
+Use the most targeted available mechanism to understand existing implementation before making changes.
+
+- Floorplan is a derived, non-authoritative codebase navigation index. When available and sufficiently current, prefer targeted queries for unfamiliar, cross-module or cross-Domain work before broad repository exploration.
+- Consult relevant canonical implementation knowledge maps under `docs/development/knowledge/`. Use Floorplan to find related implementation without duplicating the maps' semantic descriptions.
+- Verify material graph-derived assumptions against current source, tests, migrations and framework behaviour in the active worktree.
+- Use native Elixir tooling, targeted searches, Phoenix route inspection and Ash introspection where graph coverage is incomplete. Missing entries establish nothing about callers, actions, policies, routes, lifecycle transitions or dependencies.
+- Query only the relevant implementation area. Keep generated graph artifacts worktree-local and free of secrets and sensitive data. Refresh affected information after meaningful changes where useful.
+- Prefer native tooling and Igniter for supported source transformations. Use direct Sourceror automation only for a concrete lower-level AST manipulation need.
+- If Floorplan is unavailable, stale or incomplete, continue with direct source inspection. Floorplan availability and freshness are outside the execution and merge gates.
+
+Treat navigation indexes, generated descriptions and automated findings as discovery aids. Use governing sources for authority and executable checks for proof.
+
 ## Delivery modes
 
 NewYou has two distinct delivery modes.
