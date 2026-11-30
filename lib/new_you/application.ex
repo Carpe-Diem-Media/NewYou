@@ -17,8 +17,7 @@ defmodule NewYou.Application do
     children =
       [
         NewYouWeb.Telemetry,
-        NewYou.Repo,
-        {Oban,
+        {NewYou.Persistence,
          AshOban.config(
            Application.fetch_env!(:new_you, :ash_domains),
            Application.fetch_env!(:new_you, Oban)
