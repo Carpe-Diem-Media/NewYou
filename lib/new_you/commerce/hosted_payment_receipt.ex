@@ -13,6 +13,12 @@ defmodule NewYou.Commerce.HostedPaymentReceipt do
     repo NewYou.Repo
 
     check_constraints do
+      check_constraint :diagnostic, "hosted_payment_receipt_diagnostic",
+        check: """
+        diagnostic IS NULL OR (integration = 'voelgoedwinkel' AND jsonb_typeof(diagnostic) = 'object'
+          AND diagnostic @> '{"version":1}' AND octet_length(diagnostic::text) <= 1024)
+        """
+
       check_constraint [:provider, :integration, :environment], "hosted_payment_receipt_scope",
         check:
           "provider = 'paystack' AND integration IN ('local_fixture', 'voelgoedwinkel') AND environment = 'test'"
@@ -88,7 +94,8 @@ defmodule NewYou.Commerce.HostedPaymentReceipt do
         :transaction_id,
         :amount_minor,
         :currency,
-        :outcome
+        :outcome,
+        :diagnostic
       ]
 
       upsert? true
@@ -136,6 +143,11 @@ defmodule NewYou.Commerce.HostedPaymentReceipt do
     attribute :amount_minor, :integer
     attribute :currency, :string
     attribute :outcome, :atom, allow_nil?: false
+
+    attribute :diagnostic, :map,
+      sensitive?: true,
+      constraints: [fields: NewYou.Commerce.PaystackResponse.fields()]
+
     attribute :classification, :atom
     attribute :state, :atom, allow_nil?: false, default: :pending
     create_timestamp :received_at

@@ -117,6 +117,7 @@ defmodule NewYou.Proof.DevelopmentCheckout do
     prove_checkout(:temporary_verify_failures, approved_plan)
     prove_shared_verify_cooldown(approved_plan)
     prove_provider_identity_and_schema(approved_plan)
+    prove_checkout(:failure_evidence, approved_plan)
     prove_checkout(:verify_worker_exit, approved_plan)
     prove_checkout(:unattended_recovery, approved_plan)
   end
@@ -582,10 +583,63 @@ defmodule NewYou.Proof.DevelopmentCheckout do
     {:ok, ^retained} = HostedCheckout.initialize(credentials, accepted, @scope)
     assert_quiet()
     :ok = System.put_env("NEW_YOU_PAYSTACK_TEST_RECONCILIATION_ENABLED", "true")
-    result = run_checkout_proof(accepted, reference, recovery)
+
+    result =
+      if recovery == :failure_evidence,
+        do: prove_failure_evidence(accepted, reference, credentials),
+        else: run_checkout_proof(accepted, reference, recovery)
+
     :ok = Identity.revoke_session(credentials)
     {:error, :checkout_unavailable} = HostedCheckout.recover(credentials, accepted, @scope)
     result
+  end
+
+  defp prove_failure_evidence(accepted, reference, credentials) do
+    purchase = accepted.purchase_id
+    attempt = accepted.attempt_id
+    %{claim_id: claim} = Ash.get!(HostedDispatch, attempt, authorize?: false)
+    {:error, :purchase_unavailable} = Commerce.paystack_test_payment_status(%{}, purchase)
+
+    System.put_env("NEWYOU_DEV_PROOF_VERIFY_RESPONSE", "insufficient_funds")
+
+    try do
+      make_verify_due(attempt)
+      perform_due_verify(attempt)
+      assert_verify_seen(reference)
+    after
+      System.delete_env("NEWYOU_DEV_PROOF_VERIFY_RESPONSE")
+    end
+
+    [1, 0, 0, 0, 0] = webhook_counts(accepted, reference)
+
+    %{claim_id: ^claim, reference: ^reference, verify_after: %DateTime{}} =
+      Ash.get!(HostedDispatch, attempt, authorize?: false)
+
+    {:ok, %{status: :unresolved, reason: :insufficient_funds, next_action: :await_reconciliation}} =
+      Commerce.paystack_test_payment_status(credentials, purchase)
+
+    [[failure_id]] =
+      Repo.query!(
+        "SELECT id::text FROM commerce_hosted_payment_receipts WHERE requested_reference = $1 AND classification = 'failed'",
+        [reference],
+        log: false
+      ).rows
+
+    assert_provider_value_absent_from_database("failure-response-private-canary")
+
+    make_verify_due(attempt)
+    perform_due_verify(attempt)
+    assert_verify_seen(reference)
+    deliver_to_accepted_recipient(accepted)
+
+    :ok = Commerce.apply_hosted_payment_evidence(failure_id)
+    [2, 1, 1, 1, 0] = webhook_counts(accepted, reference)
+
+    {:ok, %{status: :verified, reason: :verified, next_action: :none}} =
+      Commerce.paystack_test_payment_status(credentials, purchase)
+
+    assert_quiet()
+    IO.puts("DEV persisted bounded failure evidence and recovered the same reference once")
   end
 
   defp run_checkout_proof(accepted, reference, recovery)
@@ -1692,6 +1746,7 @@ defmodule NewYou.Proof.DevelopmentCheckout do
   defp transaction_id(:cooldown_second), do: @transaction - 10
   defp transaction_id(:provider_identity_first), do: @transaction - 11
   defp transaction_id(:provider_identity_second), do: @transaction - 12
+  defp transaction_id(:failure_evidence), do: @transaction - 13
 
   defp make_verify_due(id) do
     attempt = Ash.get!(HostedDispatch, id, authorize?: false)
@@ -1902,6 +1957,19 @@ defmodule NewYou.Proof.DevelopmentCheckout do
 
       "missing_requested_amount" ->
         data = reference |> payment_data() |> Map.delete(:requested_amount)
+        Plug.Conn.send_resp(conn, 200, Jason.encode!(%{status: true, data: data}))
+
+      "insufficient_funds" ->
+        data =
+          reference
+          |> payment_data()
+          |> Map.merge(%{
+            status: "failed",
+            gateway_response_code: "insufficient_funds",
+            response_code: "51",
+            gateway_response: "failure-response-private-canary"
+          })
+
         Plug.Conn.send_resp(conn, 200, Jason.encode!(%{status: true, data: data}))
 
       nil ->

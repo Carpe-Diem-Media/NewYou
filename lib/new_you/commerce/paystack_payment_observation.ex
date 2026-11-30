@@ -1,4 +1,5 @@
 defmodule NewYou.Commerce.PaystackPaymentObservation do
+  alias NewYou.Commerce.PaystackResponse
   @moduledoc false
 
   @max_amount 9_223_372_036_854_775_807
@@ -117,7 +118,8 @@ defmodule NewYou.Commerce.PaystackPaymentObservation do
         transaction_id: transaction_id,
         amount_minor: amount,
         currency: currency,
-        outcome: outcome(data, status, amount)
+        outcome: outcome(data, status, amount),
+        diagnostic: PaystackResponse.transaction(data)
       }
     else
       _ -> %{outcome: :unknown}
@@ -133,7 +135,9 @@ defmodule NewYou.Commerce.PaystackPaymentObservation do
        ) do
     case Map.fetch(data, "requested_amount") do
       {:ok, ^amount} ->
-        :succeeded
+        if PaystackResponse.compatible_success?(PaystackResponse.transaction(data)),
+          do: :succeeded,
+          else: :inconsistent_response
 
       {:ok, requested} when is_integer(requested) and requested in 1..@max_amount ->
         :amount_mismatch
@@ -143,8 +147,14 @@ defmodule NewYou.Commerce.PaystackPaymentObservation do
     end
   end
 
-  defp outcome(%{"domain" => "test", "currency" => "ZAR"}, status, _)
-       when status in ~w(abandoned failed ongoing pending processing queued),
+  defp outcome(%{"domain" => "test", "channel" => "card", "currency" => "ZAR"}, "failed", _),
+    do: :failed
+
+  defp outcome(%{"domain" => "test", "channel" => "card", "currency" => "ZAR"}, "abandoned", _),
+    do: :abandoned
+
+  defp outcome(%{"domain" => "test", "channel" => "card", "currency" => "ZAR"}, status, _)
+       when status in ~w(ongoing pending processing queued),
        do: :pending
 
   defp outcome(%{"domain" => "test", "channel" => "card", "currency" => "ZAR"}, _, _),

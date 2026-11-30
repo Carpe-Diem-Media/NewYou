@@ -378,33 +378,75 @@ defmodule NewYou.Commerce.HostedPaymentEvidence do
       end
     end
 
-    defp observe(attempt, gate) do
-      response = verify_request(attempt, gate)
+    if Mix.env() == :dev do
+      alias NewYou.Commerce.PaystackResponse
 
-      case response do
-        %Req.Response{status: 200, body: body} when is_binary(body) ->
-          observation =
-            case Jason.decode(body) do
-              {:ok, %{"status" => true, "data" => data}} -> normalize(data)
-              _ -> %{outcome: :unknown}
-            end
-
-          {body, observation, 0}
-
-        %Req.Response{status: 429} = response ->
-          {"rate_limited", %{outcome: :rate_limited}, retry_delay(response)}
-
-        %Req.Response{status: 404} ->
-          {"not_found", %{outcome: :not_found}, 0}
-
-        %{reason: reason} when reason in [:timeout, :request_timeout] ->
-          {"timeout", %{outcome: :timeout}, 0}
-
-        _ ->
-          {"unavailable", %{outcome: :unavailable}, 0}
+      defp observe(attempt, gate) do
+        response = verify_request(attempt, gate)
+        observe_paystack_response(response)
+      rescue
+        _ -> observe_paystack_response(nil)
       end
-    rescue
-      _ -> {"unavailable", %{outcome: :unavailable}, 0}
+
+      defp observe_paystack_response(%Req.Response{status: status, body: body} = response) do
+        envelope = PaystackResponse.decode_envelope(body)
+        diagnostic = PaystackResponse.http(status, envelope)
+        {observation, delay} = classify_verify(status, envelope, response)
+        diagnostic = Map.merge(diagnostic, Map.get(observation, :diagnostic, %{}))
+
+        {evidence_bytes(status, body, diagnostic), Map.put(observation, :diagnostic, diagnostic),
+         delay}
+      end
+
+      defp observe_paystack_response(error) do
+        diagnostic = PaystackResponse.transport(error)
+        outcome = if diagnostic["transport"] == "timeout", do: :timeout, else: :unavailable
+        {:erlang.term_to_binary(diagnostic), %{outcome: outcome, diagnostic: diagnostic}, 0}
+      end
+
+      defp classify_verify(200, %{"status" => true, "data" => data}, _),
+        do: {PaystackPaymentObservation.normalize(data), 0}
+
+      defp classify_verify(200, %{"status" => false}, _), do: {%{outcome: :api_error}, 0}
+      defp classify_verify(200, _, _), do: {%{outcome: :unknown}, 0}
+      defp classify_verify(404, _, _), do: {%{outcome: :not_found}, 0}
+
+      defp classify_verify(429, _, response),
+        do: {%{outcome: :rate_limited}, retry_delay(response)}
+
+      defp classify_verify(_, _, _), do: {%{outcome: :unavailable}, 0}
+
+      defp evidence_bytes(200, body, _) when is_binary(body), do: body
+      defp evidence_bytes(_, body, diagnostic), do: :erlang.term_to_binary({diagnostic, body})
+    else
+      defp observe(attempt, gate) do
+        response = verify_request(attempt, gate)
+
+        case response do
+          %Req.Response{status: 200, body: body} when is_binary(body) ->
+            observation =
+              case Jason.decode(body) do
+                {:ok, %{"status" => true, "data" => data}} -> normalize(data)
+                _ -> %{outcome: :unknown}
+              end
+
+            {body, observation, 0}
+
+          %Req.Response{status: 429} = response ->
+            {"rate_limited", %{outcome: :rate_limited}, retry_delay(response)}
+
+          %Req.Response{status: 404} ->
+            {"not_found", %{outcome: :not_found}, 0}
+
+          %{reason: reason} when reason in [:timeout, :request_timeout] ->
+            {"timeout", %{outcome: :timeout}, 0}
+
+          _ ->
+            {"unavailable", %{outcome: :unavailable}, 0}
+        end
+      rescue
+        _ -> {"unavailable", %{outcome: :unavailable}, 0}
+      end
     end
 
     if Mix.env() == :test do
@@ -424,8 +466,6 @@ defmodule NewYou.Commerce.HostedPaymentEvidence do
           PaystackCheckout.verify_paystack_test(attempt.reference, settings, gate)
         end
       end
-
-      defp normalize(data), do: PaystackPaymentObservation.normalize(data)
     end
 
     if Mix.env() == :dev do

@@ -24,6 +24,13 @@ defmodule NewYou.Commerce.HostedDispatch do
     end
 
     check_constraints do
+      check_constraint :initialize_diagnostic, "hosted_dispatch_initialize_diagnostic",
+        check: """
+        initialize_diagnostic IS NULL OR (integration = 'voelgoedwinkel' AND claim_id IS NOT NULL
+          AND jsonb_typeof(initialize_diagnostic) = 'object' AND initialize_diagnostic @> '{"version":1}'
+          AND octet_length(initialize_diagnostic::text) <= 1024)
+        """
+
       check_constraint [
                          :fixture_port,
                          :fixture_certificate,
@@ -202,6 +209,20 @@ defmodule NewYou.Commerce.HostedDispatch do
       end
     end
 
+    update :retain_initialize_failure do
+      public? false
+      accept [:initialize_diagnostic]
+      argument :expected_claim_id, :uuid, allow_nil?: false
+      validate present(:initialize_diagnostic)
+
+      change filter(
+               expr(
+                 integration == :voelgoedwinkel and claim_id == ^arg(:expected_claim_id) and
+                   is_nil(initialize_diagnostic) and is_nil(provider_capability)
+               )
+             )
+    end
+
     update :retain_provider_capability do
       public? false
       accept [:provider_capability]
@@ -249,6 +270,11 @@ defmodule NewYou.Commerce.HostedDispatch do
     attribute :environment, :atom, allow_nil?: false, constraints: [one_of: [:test]]
     attribute :channel, :atom, allow_nil?: false, constraints: [one_of: [:card]]
     attribute :claim_id, :uuid
+
+    attribute :initialize_diagnostic, :map,
+      sensitive?: true,
+      constraints: [fields: NewYou.Commerce.PaystackResponse.fields()]
+
     attribute :fixture_port, :integer, constraints: [min: 1, max: 65_535]
     attribute :fixture_certificate, :binary, sensitive?: true
     attribute :verify_after, AshPostgres.TimestamptzUsec

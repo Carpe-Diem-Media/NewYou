@@ -309,7 +309,7 @@ defmodule NewYou.Commerce do
       do: if(Mix.env() == :dev, do: :paystack_test_payment, else: :fixture_payment)
 
     defp qualify_fixture_receipt(%{outcome: outcome} = receipt)
-         when outcome in [:succeeded, :pending, :excess] do
+         when outcome in [:succeeded, :pending, :excess, :failed, :abandoned] do
       with {:ok, attempt} <- find_fixture_attempt(receipt),
            :ok <- authorize_hosted_receipt(attempt),
            {:ok, purchase} <- lock_fixture_purchase(attempt, receipt) do
@@ -321,7 +321,7 @@ defmodule NewYou.Commerce do
     end
 
     defp qualify_fixture_receipt(%{outcome: reason})
-         when reason in [:not_found, :timeout, :rate_limited, :unavailable],
+         when reason in [:not_found, :timeout, :rate_limited, :unavailable, :api_error],
          do: {:ok, :unresolved, reason}
 
     defp qualify_fixture_receipt(%{outcome: reason}), do: {:ok, :quarantined, reason}
@@ -345,8 +345,9 @@ defmodule NewYou.Commerce do
       defp reconciliation_privacy(purchase), do: OfferAdmission.current_parties_privacy(purchase)
     end
 
-    defp classify_bound_fixture_receipt(%{outcome: :pending}, _purchase, _attempt),
-      do: {:ok, :unresolved, :pending}
+    defp classify_bound_fixture_receipt(%{outcome: outcome}, _purchase, _attempt)
+         when outcome in [:pending, :failed, :abandoned],
+         do: {:ok, :unresolved, outcome}
 
     if Mix.env() == :test do
       defp classify_bound_fixture_receipt(
@@ -609,6 +610,97 @@ defmodule NewYou.Commerce do
     @doc "Fixture evidence processing is disabled outside TEST."
     @spec apply_hosted_payment_evidence(Ecto.UUID.t()) :: {:error, :unavailable}
     def apply_hosted_payment_evidence(_id), do: {:error, :unavailable}
+  end
+
+  @doc """
+  Read the current payer's Paystack TEST payment status for a bound purchase.
+
+  The reason is diagnostic. Only a verified Commerce payment produces
+  `:verified`; the unresolved result authorizes no replacement or dispatch.
+  """
+  @spec paystack_test_payment_status(map(), Ecto.UUID.t()) ::
+          {:ok, %{status: :verified | :unresolved, reason: atom(), next_action: atom()}}
+          | {:error, :purchase_unavailable}
+  if Mix.env() == :dev do
+    alias NewYou.Commerce.{HostedDispatch, HostedPaymentReceipt, OfferAdmission}
+
+    def paystack_test_payment_status(credentials, purchase_id) do
+      NewYou.Repo.without_query_telemetry(fn ->
+        with {:ok, ^purchase_id} <- Ecto.UUID.cast(purchase_id),
+             {:ok, {:ok, status}} <-
+               Ash.transact(Purchase, fn -> read_paystack_status(credentials, purchase_id) end) do
+          {:ok, status}
+        else
+          _ -> {:error, :purchase_unavailable}
+        end
+      end)
+    end
+
+    defp read_paystack_status(credentials, purchase_id) do
+      with {:ok, %Purchase{payer_id: payer, attempt_id: attempt_id} = purchase} <-
+             Purchase
+             |> Ash.Query.filter(id == ^purchase_id)
+             |> Ash.Query.lock(:for_update)
+             |> Ash.read_one(authorize?: false),
+           {:ok, %{account_id: ^payer}} <-
+             NewYou.Identity.authorize_canonical_session(credentials),
+           :ok <- OfferAdmission.current_parties_privacy(purchase),
+           {:ok, %HostedDispatch{integration: :voelgoedwinkel, environment: :test} = attempt} <-
+             Ash.get(HostedDispatch, attempt_id, authorize?: false),
+           {:ok, paid?} <-
+             VerifiedPayment
+             |> Ash.Query.filter(purchase_id == ^purchase_id and collection_kind == :primary)
+             |> Ash.exists(authorize?: false) do
+        project_paystack_status(paid?, attempt)
+      end
+    end
+
+    defp project_paystack_status(true, _),
+      do: {:ok, %{status: :verified, reason: :verified, next_action: :none}}
+
+    defp project_paystack_status(false, attempt) do
+      with {:ok, receipt} <-
+             HostedPaymentReceipt
+             |> Ash.Query.filter(
+               integration == :voelgoedwinkel and environment == :test and
+                 source == :verify and requested_reference == ^attempt.reference and
+                 reference == ^attempt.reference and state == :unresolved
+             )
+             |> Ash.Query.sort(received_at: :desc, id: :desc)
+             |> Ash.Query.limit(1)
+             |> Ash.read_one(authorize?: false) do
+        {:ok,
+         %{
+           status: :unresolved,
+           reason: paystack_status_reason(receipt, attempt),
+           next_action: :await_reconciliation
+         }}
+      end
+    end
+
+    defp paystack_status_reason(%{classification: :failed, diagnostic: diagnostic}, _) do
+      case diagnostic do
+        %{processor_class: "insufficient_funds", gateway: gateway}
+        when gateway in ["absent", "insufficient_funds"] ->
+          :insufficient_funds
+
+        %{processor_class: "absent", gateway: "insufficient_funds"} ->
+          :insufficient_funds
+
+        _ ->
+          :payment_failed
+      end
+    end
+
+    defp paystack_status_reason(%{classification: :abandoned}, _), do: :checkout_abandoned
+
+    defp paystack_status_reason(nil, %{initialize_diagnostic: diagnostic})
+         when is_map(diagnostic),
+         do: :initialize_unresolved
+
+    defp paystack_status_reason(_, _), do: :awaiting_payment_evidence
+  else
+    def paystack_test_payment_status(_, _), do: {:error, :purchase_unavailable}
   end
 
   @doc """
