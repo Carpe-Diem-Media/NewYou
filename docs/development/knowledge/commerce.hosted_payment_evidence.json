@@ -8,7 +8,7 @@
     "WELL-224"
   ],
   "implementation_revision": {
-    "git_sha": "f752fae539ec27433fec9cac875408b96e9763c5",
+    "git_sha": "863c50c4d9890e5183d0fbee5661d0de76535dc6",
     "semantics": "WELL-219 fixture receipt, WELL-191 DEV-only Voelgoedwinkel Paystack TEST recovery, and WELL-224 bounded failure diagnostics."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -861,7 +861,7 @@
       "id": "actual_dev_proof",
       "path": "test/proof/well190_dev_checkout.exs",
       "symbol": "defp prove_payment",
-      "sha256": "345cc58149aa5c55d14cf640865d54f50354a811d7160baa1652536ea7b55808"
+      "sha256": "befa4de72be9c53ead16dda04a61415a7b9ab4df0b0294e469332b23d7617200"
     },
     {
       "id": "actual_signature_test",
