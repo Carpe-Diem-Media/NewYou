@@ -371,17 +371,15 @@ defmodule NewYou.Commerce.HostedPaymentEvidence do
       # can publish a specific reason, even if receipt processing finishes late.
       defp retain_verify_reason(attempt, receipt_id, %{outcome: outcome} = observation)
            when outcome in [:failed, :abandoned] do
-        with {:ok, receipt} <- Ash.get(HostedPaymentReceipt, receipt_id, authorize?: false) do
-          case verify_reason(receipt, observation) do
-            nil -> :ok
-            reason -> update_verify_reason(attempt, reason)
-          end
-        else
+        case Ash.get(HostedPaymentReceipt, receipt_id, authorize?: false) do
+          {:ok, receipt} -> update_verify_reason(attempt, verify_reason(receipt, observation))
           _ -> {:error, :unavailable}
         end
       end
 
       defp retain_verify_reason(_, _, _), do: :ok
+
+      defp update_verify_reason(_, nil), do: :ok
 
       defp update_verify_reason(attempt, reason) do
         case Ash.update(
