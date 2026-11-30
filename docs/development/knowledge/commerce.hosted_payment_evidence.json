@@ -7,7 +7,7 @@
     "WELL-191"
   ],
   "implementation_revision": {
-    "git_sha": "5682c44b09fd2a6a767928d8ca10dba74d6bd27d",
+    "git_sha": "d74f6b7815b18382585f91968ab72d6541f508e6",
     "semantics": "WELL-219 fixture receipt and known-reference recovery with a DEV-only Voelgoedwinkel Paystack TEST adapter."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -544,7 +544,7 @@
         "The DEV poller reports claimed unpaid checkouts and undelivered Paystack TEST Plan consequences, with oldest age per stage. A failed Verify increases the observed age, payment moves the purchase to delivery, and delivery/replay clears both counts. The sample has four integer measurements and no metadata.",
         "A 429 publishes a durable integration-wide TEST Verify window before evidence processing. Two due DEV references cannot overlap Verify during the leased read. The second also remains unsent in a fresh BEAM while the 429 window is active. Both payments settle once after fixture expiry.",
         "If the reset write fails after a 429, the already committed 90-second lease retains at least one TEST window under the bounded HTTP budget. Fixture expiry allows a new owner, and stale completion cannot shorten the new pause. Active-gate rollback is rejected and an inactive round trip leaves payment records intact.",
-        "DEV rejects unsupported signed events and quarantines incomplete or unknown success evidence. Missing requested_amount is not inferred from amount. Additive fields are tolerated. A changed provider customer can replay the same transaction, a shared provider customer cannot merge two accepted purchases, and transaction/reference conflicts cannot redirect a Plan right. An unauthenticated Ash read of the qualified receipt is denied."
+        "DEV retains signed unknown direct TEST charge events as a digest, reference and unknown outcome, then quarantines them without changing the Verify schedule. Refund and dispute events are excluded. Incomplete success evidence is quarantined. Missing requested_amount is not inferred from amount. Additive fields are tolerated. A changed provider customer can replay the same transaction, a shared provider customer cannot merge two accepted purchases, and transaction/reference conflicts cannot redirect a Plan right. An unauthenticated Ash read of the qualified receipt is denied."
       ],
       "proves": "The DEV fixture program asserts one payment, one consequence, one held Plan right and zero Assessment credits.",
       "limits": "Uses local provider doubles in the CI network namespace. Actual hosted card payment and signature mode require separate evidence.",
@@ -677,7 +677,7 @@
       "id": "evidence",
       "path": "lib/new_you/commerce/hosted_payment_evidence.ex",
       "symbol": "def verify_due(id)",
-      "sha256": "aa468741d25c675b0f8153c43e83a994f4954efe969d5041bc7c744ab3d91c38"
+      "sha256": "e3188a86a8177cb5fdf182ac1d33c62970c213c6bd8b49012e6fe1354b881bfd"
     },
     {
       "id": "receipt",
@@ -827,7 +827,7 @@
       "id": "actual_dev_proof",
       "path": "test/proof/well190_dev_checkout.exs",
       "symbol": "defp prove_payment",
-      "sha256": "8528870f126d4488cca7ff01e1cf8a7208dbd02a7bcfaae9cdac7e5a6af19191"
+      "sha256": "c30399a7dfb975d806616f4461170c1ab6bc18de881b8d6ffb29eda1bb120427"
     },
     {
       "id": "actual_signature_test",
