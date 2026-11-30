@@ -7,7 +7,7 @@
     "WELL-190"
   ],
   "implementation_revision": {
-    "git_sha": "dfc5da305d01956e63832ffa761def48d2b26383",
+    "git_sha": "d77d30f9391c96fcfb0f76545178f658ba3e6dd7",
     "semantics": "WELL-190 allows local DEV execution for an exact operator-approved Plan and current self-payer. HostedCheckout alone builds and runs Initialize after independently observing its newly committed dispatch claim. TEST fixture isolation, runtime activation, request redaction and no-retry behavior are verified locally."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -474,7 +474,7 @@
         "MG-03 DEV Plan approval, authenticated self-purchase, Privacy revalidation, exact accepted snapshot, ordinary pool commitment, one HTTPS Initialize and encrypted recovery"
       ],
       "proves": "The DEV build uses its configured runtime activation and normal pool. A separate local TLS receiver observes the committed claim before releasing a response. Commerce retains the capability, repeats no Initialize and denies recovery after session revocation.",
-      "limits": "The fast and recovery CI lanes use independent job-local disposable databases, synthetic runtime credentials, process-local TLS trust, and network isolation. The full local invocation retains the ordered combined proof. No Paystack contacts or provider certification.",
+      "limits": "Uses a job-local disposable database, synthetic runtime credentials, process-local TLS trust, and network isolation. No Paystack contacts or provider certification.",
       "source_ids": [
         "dev_proof",
         "dev_proof_runner",
@@ -587,19 +587,19 @@
       "id": "dev_proof",
       "path": "test/proof/well190_dev_checkout.exs",
       "symbol": "defmodule NewYou.Proof.DevelopmentCheckout",
-      "sha256": "2e953071929d360fec88a97ee4633482d411e01b539d8616bc677537e4af1f56"
+      "sha256": "f39016f4da3b6e98dea44e6390645df0becffc6db0df366e1d895a5c81f92af3"
     },
     {
       "id": "dev_proof_runner",
       "path": "test/proof/well190_dev_checkout.sh",
       "symbol": "DEV checkout proof has no external IPv4 or IPv6 route.",
-      "sha256": "8f37f62f3c096195d90bce45d4b7ba53600017446035afcc6e91837d8f6d86d0"
+      "sha256": "8f1d3b670cc4b1855d8b4b0ee4835c5bd9cf131e668eefd6dcec4c4f65aaba43"
     },
     {
       "id": "dev_proof_ci",
       "path": ".github/workflows/application-ci.yml",
-      "symbol": "Run isolated Paystack proof",
-      "sha256": "b043b2f2c69e3eca2331ca06921f4dd0531b4a19aa9b46d47f0878be0872c208"
+      "symbol": "Prove DEV checkout in the disposable database with external egress closed",
+      "sha256": "e5197eadc48bc6236a15a95de46b2144719f227ce33688a8e2f468d37a90f442"
     },
     {
       "id": "checkout",

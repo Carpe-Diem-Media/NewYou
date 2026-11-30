@@ -81,7 +81,7 @@ fi
 [[ "$1" == --ci && "${GITHUB_ACTIONS:-}" == true && -n "${P815_JOB_DATABASE:-}" ]]
 [[ $# -le 2 ]]
 group="${2:-full}"
-case "$group" in full|fast|worker|postgres) ;; *) echo 'Invalid DEV proof group.' >&2; exit 1 ;; esac
+case "$group" in full|fast|worker|postgres|repo-exit) ;; *) echo 'Invalid DEV proof group.' >&2; exit 1 ;; esac
 [[ "$TEST_DATABASE_HOST" == 127.0.0.1 && "$TEST_DATABASE_PORT" == 55433 ]]
 host_namespace="$(readlink /proc/self/ns/net)"
 directory="$(mktemp -d)"

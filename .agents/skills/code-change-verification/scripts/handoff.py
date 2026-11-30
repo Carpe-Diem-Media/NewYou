@@ -142,7 +142,7 @@ def validate_ci(evidence, binding, *, application, deep, hex_audit):
                          CAPACITY + 'Static application checks',
                          *(CAPACITY + name for name in ('DEV environment exclusion',
                              'PROD environment exclusion', 'Paystack fast proof',
-                             'Paystack worker recovery', 'Paystack PostgreSQL recovery')),
+                             'Paystack worker recovery', 'Paystack PostgreSQL recovery', 'Paystack unexpected Repo recovery')),
                          *(CAPACITY + f'Test shard {n}' for n in range(1, SHARDS + 1)),
                          CAPACITY + 'Verify application coverage'])
     if deep:

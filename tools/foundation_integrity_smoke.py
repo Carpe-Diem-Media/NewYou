@@ -714,7 +714,7 @@ def run_smoke_audit(
     coverage = coverage_match.group(1) if coverage_match else ""
     application_needs = re.search(r"(?m)^    needs: \[([^\]]+)\]$", coverage)
     required_application = {"discover", "static", "shards", "dev-exclusion", "prod-exclusion",
-                            "paystack-fast", "paystack-worker", "paystack-postgres"}
+                            "paystack-fast", "paystack-worker", "paystack-postgres", "paystack-repo-exit"}
     actual_application = ({item.strip() for item in application_needs.group(1).split(",")}
                           if application_needs else set())
     topology_ok = (

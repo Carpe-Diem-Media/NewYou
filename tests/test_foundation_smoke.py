@@ -471,7 +471,7 @@ class SmokeJobConditionTests(unittest.TestCase):
             root = self._fixture(directory)
             workflow = root / '.github/workflows/application-ci.yml'
             original = workflow.read_text()
-            workflow.write_text(original.replace('paystack-fast, paystack-worker, paystack-postgres]',
+            workflow.write_text(original.replace('paystack-fast, paystack-worker, paystack-postgres, paystack-repo-exit]',
                                                  'paystack-fast, paystack-postgres]'))
             report = run_smoke_audit(root)
             topology = next(check for check in report['checks'] if check['name'] == 'smoke_merge_gate_topology')

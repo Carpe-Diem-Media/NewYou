@@ -36,7 +36,7 @@ class FoundationMergeGateTopologyTests(unittest.TestCase):
         self.assertIn("run: mix check.deep", workflow)
         self.assertIn("if: inputs.deep_application_changes", workflow)
         coverage = workflow.split("  coverage:\n", 1)[1]
-        self.assertIn("needs: [discover, static, shards, dev-exclusion, prod-exclusion, paystack-fast, paystack-worker, paystack-postgres]", coverage)
+        self.assertIn("needs: [discover, static, shards, dev-exclusion, prod-exclusion, paystack-fast, paystack-worker, paystack-postgres, paystack-repo-exit]", coverage)
         self.assertIn("if: always()", coverage)
         self.assertIn("Verify independent inventory", coverage)
 

@@ -8,7 +8,7 @@
     "WELL-224"
   ],
   "implementation_revision": {
-    "git_sha": "dfc5da305d01956e63832ffa761def48d2b26383",
+    "git_sha": "44889c4286efe426767b206ef323104d45dcec04",
     "semantics": "WELL-219 fixture receipt, WELL-191 DEV-only Voelgoedwinkel Paystack TEST recovery, and WELL-224 bounded failure diagnostics."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -536,7 +536,8 @@
         "Exhausted reference remains discoverable across approved attempt/source change; queued Verify succeeds without browser or webhook, then a persisted receipt replays after the scope change",
         "Claims are scheduled while reconciliation is disabled. The data migration schedules an older unscheduled claim, excludes a paid zero-round claim, and lets the generated scheduler discover the restored work.",
         "A scoped receipt insert failure at DEV ingress returns 503 with no durable effects, then a signed retry and replay converge to one receipt and Plan right.",
-        "Normal Oban cron rediscovers a due Verify after interruption of the application PostgreSQL pool, completes the Plan delivery, and remains idempotent at a later tick.",
+        "Normal Oban cron rediscovers the original claim after a coordinated outage across the Verify deadline. The proof stops Oban before Repo and starts Repo before Oban.",
+        "A separate normal-Oban scenario kills the live Repo and observes automatic Repo and Oban replacement while the root and telemetry supervisors stay up. Cron recovers the original attempt, claim and reference to one payment, fulfilled consequence and held Plan right, with no extra Assessment credits or duplicate effects on a subsequent tick.",
         "DEV webhook-first and Verify-first confirmations converge. When both overlap, PostgreSQL shows independent workers waiting for the same purchase, followed by one applied receipt and one replayed receipt.",
         "Fresh DEV BEAMs recover after signed receipt commit and after Plan grant before delivery acknowledgement. Receipt, payment, consequence, right and claim identities remain stable.",
         "DEV signed amount mismatches are quarantined before payment. The reusable authorization canary is absent from the rejected receipts and captured logs. Later valid evidence and replay produce one Plan right.",
@@ -551,7 +552,7 @@
         "A repeated Verify can refresh the current display reason without mutating its historical receipt. A newer inconclusive reservation and late worker ordering leave the correct conservative status. The DEV proof verifies status authorization and rejects an Initialize diagnostic write before recovering through the scheduler."
       ],
       "proves": "The DEV fixture program asserts one payment, one consequence, one held Plan right and zero Assessment credits.",
-      "limits": "Fast, discarded-worker, and PostgreSQL-interruption lanes use separate disposable databases and local provider doubles in isolated CI network namespaces. The full invocation retains the original ordering. Actual hosted card payment and signature mode require separate evidence.",
+      "limits": "Uses local provider doubles in the CI network namespace. Actual hosted card payment and signature mode require separate evidence.",
       "source_ids": [
         "actual_dev_proof",
         "actual_ingress",
@@ -860,7 +861,7 @@
       "id": "actual_dev_proof",
       "path": "test/proof/well190_dev_checkout.exs",
       "symbol": "defp prove_payment",
-      "sha256": "2e953071929d360fec88a97ee4633482d411e01b539d8616bc677537e4af1f56"
+      "sha256": "f39016f4da3b6e98dea44e6390645df0becffc6db0df366e1d895a5c81f92af3"
     },
     {
       "id": "actual_signature_test",

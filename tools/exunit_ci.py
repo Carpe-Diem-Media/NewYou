@@ -25,9 +25,11 @@ PAYSTACK_SCENARIOS = {
              "failure_evidence", "initialize_failure", "initialize_write_failure"],
     "worker": ["verify_worker_exit"],
     "postgres": ["unattended_recovery"],
+    "repo-exit": ["unexpected_repo_exit"],
 }
 PAYSTACK_JOBS = {"fast": "Paystack fast proof", "worker": "Paystack worker recovery",
-                 "postgres": "Paystack PostgreSQL recovery"}
+                 "postgres": "Paystack PostgreSQL recovery",
+                 "repo-exit": "Paystack unexpected Repo recovery"}
 
 
 def verify_paystack_scenarios(expected, observed):

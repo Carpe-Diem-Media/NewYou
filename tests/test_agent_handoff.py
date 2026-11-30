@@ -32,7 +32,7 @@ APPLICATION_JOBS = ('Application CI / Discover application tests',
                     'Application CI / Static application checks',
                     *(f'Application CI / {name}' for name in ('DEV environment exclusion',
                        'PROD environment exclusion', 'Paystack fast proof',
-                       'Paystack worker recovery', 'Paystack PostgreSQL recovery')),
+                       'Paystack worker recovery', 'Paystack PostgreSQL recovery', 'Paystack unexpected Repo recovery')),
                     *(f'Application CI / Test shard {n}' for n in range(1, 9)),
                     'Application CI / Verify application coverage')
 DEEP_JOB = 'Application CI / mix check.deep'

@@ -35,7 +35,7 @@ class CandidateAttestationTest(unittest.TestCase):
         data = evidence()
         names = ['Discover application tests', 'Static application checks',
                  'DEV environment exclusion', 'PROD environment exclusion', 'Paystack fast proof',
-                 'Paystack worker recovery', 'Paystack PostgreSQL recovery',
+                 'Paystack worker recovery', 'Paystack PostgreSQL recovery', 'Paystack unexpected Repo recovery',
                  *(f'Test shard {n}' for n in range(1, 9)), 'Verify application coverage']
         jobs = [dict(name='Application CI / ' + name, status='completed', conclusion='success')
                 for name in names]

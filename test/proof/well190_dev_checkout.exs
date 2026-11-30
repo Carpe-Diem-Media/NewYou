@@ -38,7 +38,8 @@ defmodule NewYou.Proof.DevelopmentCheckout do
   @verify_authorization "offline_success_verify_authorization_canary"
   @initialize_failure_event [:new_you, :commerce, :hosted_checkout, :initialize_diagnostic]
 
-  def run(directory, group \\ "full") when group in ["full", "fast", "worker", "postgres"] do
+  def run(directory, group \\ "full")
+      when group in ["full", "fast", "worker", "postgres", "repo-exit"] do
     boot!()
 
     :ok = :inet_db.set_lookup([:file])
@@ -113,8 +114,20 @@ defmodule NewYou.Proof.DevelopmentCheckout do
       timed(:verify_worker_exit, fn -> prove_checkout(:verify_worker_exit, approved_plan) end)
     end
 
-    if group in ["full", "postgres"] do
-      timed(:unattended_recovery, fn -> prove_checkout(:unattended_recovery, approved_plan) end)
+    if group in ["full", "postgres", "repo-exit"] do
+      with_normal_oban(fn ->
+        if group in ["full", "postgres"] do
+          timed(:unattended_recovery, fn ->
+            prove_checkout(:unattended_recovery, approved_plan)
+          end)
+        end
+
+        if group in ["full", "repo-exit"] do
+          timed(:unexpected_repo_exit, fn ->
+            prove_checkout(:unexpected_repo_exit, approved_plan)
+          end)
+        end
+      end)
     end
 
     if group in ["full", "fast"] do
@@ -1073,56 +1086,48 @@ defmodule NewYou.Proof.DevelopmentCheckout do
     )
   end
 
-  defp prove_payment(accepted, reference, :unattended_recovery) do
-    attempt = Ash.get!(HostedDispatch, accepted.attempt_id, authorize?: false)
+  defp prove_payment(accepted, reference, recovery)
+       when recovery in [:unattended_recovery, :unexpected_repo_exit] do
+    id = accepted.attempt_id
+
+    %{attempt_id: ^id, claim_id: claim, reference: ^reference} =
+      attempt =
+      Ash.get!(HostedDispatch, id, authorize?: false)
+
+    true = is_binary(claim)
     [0, 0, 0, 0, 0] = webhook_counts(accepted, reference)
 
-    # Keep this fixture out of the scheduler's 90-second warm-up window.
-    attempt =
+    if recovery == :unattended_recovery do
+      # Keep the fixture out of the warm-up tick before the coordinated outage.
       Ash.update!(attempt, %{verify_after: DateTime.add(DateTime.utc_now(), 120)},
         action: :defer_verify,
         authorize?: false
       )
 
-    with_normal_oban(fn ->
-      # Dynamic supervision returns before Oban's database-backed startup callbacks finish.
-      # Observe a real cron job before taking the pool offline.
       ticks = completed_scheduler_jobs()
       wait_for!(fn -> completed_scheduler_jobs() > ticks end, 90_000)
-      [0, 0, 0, 0, 0] = webhook_counts(accepted, reference)
-      assert_quiet()
+    end
 
-      # Put the due time in PostgreSQL while NewYou can still reach it. Keep
-      # Oban up while stopping and restarting only the application's pool.
-      due = DateTime.add(DateTime.utc_now(), 3)
+    [0, 0, 0, 0, 0] = webhook_counts(accepted, reference)
+    assert_quiet()
+    due = DateTime.add(DateTime.utc_now(), 3)
 
-      Ash.update!(attempt, %{verify_round: 0, verify_after: due},
-        action: :defer_verify,
-        authorize?: false
-      )
-
-      oban = Oban.whereis(Oban)
-      true = is_pid(oban)
-      :ok = Supervisor.terminate_child(NewYou.Supervisor, Repo)
-
-      try do
-        nil = Process.whereis(Repo)
-        true = DateTime.before?(DateTime.utc_now(), due)
-        Process.sleep(max(0, DateTime.diff(due, DateTime.utc_now(), :millisecond)) + 300)
-        true = DateTime.after?(DateTime.utc_now(), due)
-        nil = Process.whereis(Repo)
-        assert_quiet()
-      after
-        {:ok, _} = Supervisor.restart_child(NewYou.Supervisor, Repo)
-      end
-
-      ^oban = Oban.whereis(Oban)
-      await_unattended_payment(accepted, reference, due)
-    end)
-
-    IO.puts(
-      "DEV Oban cron recovered after PostgreSQL pool interruption without a webhook or manual enqueue"
+    Ash.update!(attempt, %{verify_round: 0, verify_after: due},
+      action: :defer_verify,
+      authorize?: false
     )
+
+    case recovery do
+      :unattended_recovery -> interrupt_persistence_until_due(due)
+      :unexpected_repo_exit -> kill_live_repo()
+    end
+
+    await_unattended_payment(accepted, reference, due)
+
+    %{attempt_id: ^id, claim_id: ^claim, reference: ^reference, verify_after: nil} =
+      Ash.get!(HostedDispatch, id, authorize?: false)
+
+    IO.puts("DEV Oban cron recovered #{recovery} without a webhook or manual enqueue")
   end
 
   defp prove_payment(accepted, reference, :verify_worker_exit) do
@@ -1682,10 +1687,10 @@ defmodule NewYou.Proof.DevelopmentCheckout do
   end
 
   defp replace_oban(options) do
-    :ok = Supervisor.terminate_child(NewYou.Supervisor, Oban)
-    :ok = Supervisor.delete_child(NewYou.Supervisor, Oban)
+    :ok = Supervisor.terminate_child(NewYou.Persistence, Oban)
+    :ok = Supervisor.delete_child(NewYou.Persistence, Oban)
     settings = AshOban.config(Application.fetch_env!(:new_you, :ash_domains), options)
-    {:ok, _} = Supervisor.start_child(NewYou.Supervisor, {Oban, settings})
+    {:ok, _} = Supervisor.start_child(NewYou.Persistence, {Oban, settings})
   end
 
   defp interrupt_verify_worker(attempt_id, reference) do
@@ -1741,6 +1746,64 @@ defmodule NewYou.Proof.DevelopmentCheckout do
   def observe_verify_worker(_, _, %{job: job}, {owner, worker, attempt_id}) do
     if job.worker == worker and job.args["primary_key"]["attempt_id"] == attempt_id do
       send(owner, {:verify_worker_started, job.id, self()})
+    end
+  end
+
+  defp interrupt_persistence_until_due(due) do
+    oban = Oban.whereis(Oban)
+    true = is_pid(oban)
+    :ok = Supervisor.terminate_child(NewYou.Persistence, Oban)
+    :ok = Supervisor.terminate_child(NewYou.Persistence, Repo)
+
+    try do
+      nil = Process.whereis(Repo)
+      nil = Oban.whereis(Oban)
+      true = DateTime.before?(DateTime.utc_now(), due)
+      Process.sleep(max(0, DateTime.diff(due, DateTime.utc_now(), :millisecond)) + 300)
+      true = DateTime.after?(DateTime.utc_now(), due)
+      nil = Process.whereis(Repo)
+      nil = Oban.whereis(Oban)
+      assert_quiet()
+    after
+      {:ok, _} = Supervisor.restart_child(NewYou.Persistence, Repo)
+      {:ok, _} = Supervisor.restart_child(NewYou.Persistence, Oban)
+    end
+
+    restarted = Oban.whereis(Oban)
+    true = is_pid(restarted) and restarted != oban
+  end
+
+  defp kill_live_repo do
+    root = Process.whereis(NewYou.Supervisor)
+    telemetry = Process.whereis(NewYouWeb.Telemetry)
+    persistence = Process.whereis(NewYou.Persistence)
+    repo = Process.whereis(Repo)
+    oban = Oban.whereis(Oban)
+    true = Enum.all?([root, telemetry, persistence, repo, oban], &is_pid/1)
+    repo_monitor = Process.monitor(repo)
+    oban_monitor = Process.monitor(oban)
+
+    Process.exit(repo, :kill)
+
+    await_process_exit(repo, repo_monitor, :killed)
+    await_process_exit(oban, oban_monitor, :shutdown)
+
+    # A supervisor call waits for the restart callback to finish.
+    children = Supervisor.which_children(persistence)
+    {Repo, new_repo, :supervisor, _} = List.keyfind(children, Repo, 0)
+    {Oban, new_oban, :supervisor, _} = List.keyfind(children, Oban, 0)
+    true = is_pid(new_repo) and new_repo != repo
+    true = is_pid(new_oban) and new_oban != oban
+    ^root = Process.whereis(NewYou.Supervisor)
+    ^telemetry = Process.whereis(NewYouWeb.Telemetry)
+    %{rows: [[1]]} = Repo.query!("SELECT 1", [], log: false)
+  end
+
+  defp await_process_exit(pid, monitor, reason) do
+    receive do
+      {:DOWN, ^monitor, :process, ^pid, ^reason} -> :ok
+    after
+      5_000 -> raise "expected persistence child to exit with #{inspect(reason)}"
     end
   end
 
@@ -2052,6 +2115,7 @@ defmodule NewYou.Proof.DevelopmentCheckout do
   defp transaction_id(:failure_evidence), do: @transaction - 13
   defp transaction_id(:initialize_failure), do: @transaction - 14
   defp transaction_id(:initialize_write_failure), do: @transaction - 15
+  defp transaction_id(:unexpected_repo_exit), do: @transaction - 16
 
   defp make_verify_due(id) do
     attempt = Ash.get!(HostedDispatch, id, authorize?: false)
@@ -2342,7 +2406,7 @@ case System.argv() do
   [directory] ->
     NewYou.Proof.DevelopmentCheckout.run(directory)
 
-  [directory, group] when group in ["fast", "worker", "postgres"] ->
+  [directory, group] when group in ["fast", "worker", "postgres", "repo-exit"] ->
     NewYou.Proof.DevelopmentCheckout.run(directory, group)
 
   ["restart", stage, purchase, reference] ->

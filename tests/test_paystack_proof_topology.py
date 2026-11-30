@@ -76,7 +76,7 @@ class PaystackProofTopologyTests(unittest.TestCase):
     def test_required_proofs_have_independent_blocking_lanes(self):
         workflow = Path('.github/workflows/application-ci.yml').read_text()
         for job in ('Paystack fast proof', 'Paystack worker recovery',
-                    'Paystack PostgreSQL recovery', 'DEV environment exclusion',
+                    'Paystack PostgreSQL recovery', 'Paystack unexpected Repo recovery', 'DEV environment exclusion',
                     'PROD environment exclusion'):
             with self.subTest(job=job):
                 self.assertIn('name: ' + job, workflow)
@@ -90,6 +90,7 @@ class PaystackProofTopologyTests(unittest.TestCase):
                      'initialize_write_failure'],
             'worker': ['verify_worker_exit'],
             'postgres': ['unattended_recovery'],
+            'repo-exit': ['unexpected_repo_exit'],
         })
 
 

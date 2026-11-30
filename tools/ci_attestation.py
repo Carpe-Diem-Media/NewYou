@@ -101,7 +101,7 @@ def verify_candidate(e: dict) -> None:
         require(len(by_name) == len(application), "duplicate application jobs")
         names = ("Discover application tests", "Static application checks", "DEV environment exclusion",
                  "PROD environment exclusion", "Paystack fast proof", "Paystack worker recovery",
-                 "Paystack PostgreSQL recovery", *(f"Test shard {n}" for n in range(1, 9)),
+                 "Paystack PostgreSQL recovery", "Paystack unexpected Repo recovery", *(f"Test shard {n}" for n in range(1, 9)),
                  "Verify application coverage")
         for name in names:
             job = by_name.get("Application CI / " + name, {})
@@ -109,7 +109,8 @@ def verify_candidate(e: dict) -> None:
                     f"missing or unsuccessful application job: {name}")
         require({name for name in by_name if name.startswith("Application CI / Paystack ")}
                 == {"Application CI / Paystack fast proof", "Application CI / Paystack worker recovery",
-                    "Application CI / Paystack PostgreSQL recovery"}, "unexpected Paystack job")
+                    "Application CI / Paystack PostgreSQL recovery",
+                    "Application CI / Paystack unexpected Repo recovery"}, "unexpected Paystack job")
     verify_trust_mode(e.get("trust_mode"), e.get("repository", {}), e.get("branch", {}),
                       e.get("ruleset"), e.get("effective_rules"))
 
