@@ -68,30 +68,13 @@ defmodule NewYou.Commerce.HostedPaymentEvidence do
           %{reference: _} = observation ->
             outcome = event_outcome(event, observation.outcome)
 
-            commit_paystack_webhook(raw, %{observation | outcome: outcome})
-
-          {:ok,
-           %{
-             "event" => "charge." <> kind,
-             "data" => %{"domain" => "test", "reference" => reference}
-           }}
-          when kind != "dispute" and byte_size(kind) in 1..64 and
-                 is_binary(reference) and byte_size(reference) == 32 ->
-            # Only direct charge events enter this adapter. The unknown event
-            # can identify a reference but cannot supply financial evidence.
-            if kind =~ ~r/\A[a-z][a-z0-9_]*\z/ and reference =~ ~r/\A[0-9a-f]{32}\z/ do
-              commit_paystack_webhook(raw, %{reference: reference, outcome: :unknown})
-            else
-              {:error, :unsupported}
-            end
+            Repo.without_query_telemetry(fn ->
+              commit_webhook(raw, %{observation | outcome: outcome})
+            end)
 
           _ ->
             {:error, :unsupported}
         end
-      end
-
-      defp commit_paystack_webhook(raw, observation) do
-        Repo.without_query_telemetry(fn -> commit_webhook(raw, observation) end)
       end
 
       defp event_outcome("charge.success", :pending), do: :invalid_event
@@ -140,13 +123,30 @@ defmodule NewYou.Commerce.HostedPaymentEvidence do
             outcome =
               if observation.outcome == :pending, do: :invalid_event, else: observation.outcome
 
-            Repo.without_query_telemetry(fn ->
-              commit_webhook(raw, %{observation | outcome: outcome})
-            end)
+            commit_paystack_webhook(raw, %{observation | outcome: outcome})
+
+          {:ok,
+           %{
+             "event" => "charge." <> kind,
+             "data" => %{"domain" => "test", "reference" => reference}
+           }}
+          when kind != "dispute" and byte_size(kind) in 1..64 and
+                 is_binary(reference) and byte_size(reference) == 32 ->
+            # Only direct charge events enter this adapter. The unknown event
+            # can identify a reference but cannot supply financial evidence.
+            if kind =~ ~r/\A[a-z][a-z0-9_]*\z/ and reference =~ ~r/\A[0-9a-f]{32}\z/ do
+              commit_paystack_webhook(raw, %{reference: reference, outcome: :unknown})
+            else
+              {:error, :unsupported}
+            end
 
           _ ->
             {:error, :unsupported}
         end
+      end
+
+      defp commit_paystack_webhook(raw, observation) do
+        Repo.without_query_telemetry(fn -> commit_webhook(raw, observation) end)
       end
     end
 
