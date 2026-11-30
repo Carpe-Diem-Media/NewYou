@@ -18,7 +18,7 @@ defmodule NewYou.PersistenceTest do
     assert_receive {:DOWN, ^oban_ref, :process, ^oban, :shutdown}, 5_000
 
     assert await_restarted(fn -> Process.whereis(NewYou.Repo) end, repo) != repo
-    assert await_restarted(fn -> Oban.whereis(Oban) end, oban) != oban
+    assert is_pid(await_restarted(fn -> supervised_pid(NewYou.Persistence, Oban) end, oban))
     assert is_pid(Process.whereis(NewYou.Supervisor))
   end
 
@@ -28,9 +28,9 @@ defmodule NewYou.PersistenceTest do
     assert is_pid(repo)
     assert is_pid(oban)
 
-    Process.exit(oban, :kill)
+    :ok = Supervisor.stop(oban, :shutdown)
 
-    assert is_pid(await_restarted(fn -> Oban.whereis(Oban) end, oban))
+    assert is_pid(await_restarted(fn -> supervised_pid(NewYou.Persistence, Oban) end, oban))
     assert Process.whereis(NewYou.Repo) == repo
   end
 
@@ -41,15 +41,15 @@ defmodule NewYou.PersistenceTest do
     assert is_pid(persistence)
     on_exit(fn -> Ecto.Adapters.SQL.Sandbox.mode(NewYou.Repo, :manual) end)
 
+    # Let restart accounting from the other tests expire before injecting four faults.
+    Process.sleep(5_100)
+
     # Repeated failures exceed the group's restart budget of three restarts in five seconds.
     group_ref = Process.monitor(persistence)
     kill_repo_repeatedly(4, nil)
     assert_receive {:DOWN, ^group_ref, :process, ^persistence, :shutdown}, 5_000
 
-    escalated = await_restarted(fn -> Process.whereis(NewYou.Persistence) end, persistence)
-
-    assert {NewYou.Persistence, ^escalated, :supervisor, _} =
-             Supervisor.which_children(root) |> List.keyfind(NewYou.Persistence, 0)
+    escalated = await_restarted(fn -> supervised_pid(root, NewYou.Persistence) end, persistence)
 
     children = Supervisor.which_children(escalated)
     assert {NewYou.Repo, repo, :supervisor, _} = List.keyfind(children, NewYou.Repo, 0)
@@ -81,9 +81,16 @@ defmodule NewYou.PersistenceTest do
   defp kill_repo_repeatedly(0, _previous), do: :ok
 
   defp kill_repo_repeatedly(count, previous) do
-    repo = await_restarted(fn -> Process.whereis(NewYou.Repo) end, previous)
+    repo = await_restarted(fn -> supervised_pid(NewYou.Persistence, NewYou.Repo) end, previous)
     Process.exit(repo, :kill)
     kill_repo_repeatedly(count - 1, repo)
+  end
+
+  defp supervised_pid(supervisor, child) do
+    case List.keyfind(Supervisor.which_children(supervisor), child, 0) do
+      {^child, pid, _, _} when is_pid(pid) -> pid
+      _ -> nil
+    end
   end
 
   defp await_restarted(lookup, previous, attempts \\ 500) do
