@@ -130,8 +130,12 @@ defmodule NewYou.Proof.DevelopmentCheckout do
     prove_provider_identity_and_schema(approved_plan)
     prove_checkout(:failure_evidence, approved_plan)
     prove_checkout(:verify_worker_exit, approved_plan)
-    prove_checkout(:unattended_recovery, approved_plan)
-    prove_checkout(:unexpected_repo_exit, approved_plan)
+
+    with_normal_oban(fn ->
+      prove_checkout(:unattended_recovery, approved_plan)
+      prove_checkout(:unexpected_repo_exit, approved_plan)
+    end)
+
     # Keep the unresolved Initialize fixture out of the preceding real cron runs.
     prove_checkout(:initialize_failure, approved_plan)
     prove_checkout(:initialize_write_failure, approved_plan)
@@ -1051,38 +1055,36 @@ defmodule NewYou.Proof.DevelopmentCheckout do
     true = is_binary(claim)
     [0, 0, 0, 0, 0] = webhook_counts(accepted, reference)
 
-    # Keep this fixture out of the scheduler's 90-second warm-up window.
-    attempt =
+    if recovery == :unattended_recovery do
+      # Keep the fixture out of the warm-up tick. The following unexpected-exit
+      # scenario starts with the same normal Oban after this proof's final tick.
       Ash.update!(attempt, %{verify_after: DateTime.add(DateTime.utc_now(), 120)},
         action: :defer_verify,
         authorize?: false
       )
 
-    with_normal_oban(fn ->
-      # Dynamic supervision returns before Oban's database-backed startup callbacks finish.
-      # Observe a real cron job before taking the pool offline.
       ticks = completed_scheduler_jobs()
       wait_for!(fn -> completed_scheduler_jobs() > ticks end, 90_000)
-      [0, 0, 0, 0, 0] = webhook_counts(accepted, reference)
-      assert_quiet()
+    end
 
-      due = DateTime.add(DateTime.utc_now(), 3)
+    [0, 0, 0, 0, 0] = webhook_counts(accepted, reference)
+    assert_quiet()
+    due = DateTime.add(DateTime.utc_now(), 3)
 
-      Ash.update!(attempt, %{verify_round: 0, verify_after: due},
-        action: :defer_verify,
-        authorize?: false
-      )
+    Ash.update!(attempt, %{verify_round: 0, verify_after: due},
+      action: :defer_verify,
+      authorize?: false
+    )
 
-      case recovery do
-        :unattended_recovery -> interrupt_persistence_until_due(due)
-        :unexpected_repo_exit -> kill_live_repo()
-      end
+    case recovery do
+      :unattended_recovery -> interrupt_persistence_until_due(due)
+      :unexpected_repo_exit -> kill_live_repo()
+    end
 
-      await_unattended_payment(accepted, reference, due)
+    await_unattended_payment(accepted, reference, due)
 
-      %{attempt_id: ^id, claim_id: ^claim, reference: ^reference, verify_after: nil} =
-        Ash.get!(HostedDispatch, id, authorize?: false)
-    end)
+    %{attempt_id: ^id, claim_id: ^claim, reference: ^reference, verify_after: nil} =
+      Ash.get!(HostedDispatch, id, authorize?: false)
 
     IO.puts("DEV Oban cron recovered #{recovery} without a webhook or manual enqueue")
   end
