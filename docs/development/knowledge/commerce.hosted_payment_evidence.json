@@ -8,7 +8,7 @@
     "WELL-224"
   ],
   "implementation_revision": {
-    "git_sha": "0bce7f9bea24dbe414e71ee11b41c4d277a8c669",
+    "git_sha": "c4c671e6a3c2ec43ea87e64cb8bc9b5ae3c592b9",
     "semantics": "WELL-219 fixture receipt, WELL-191 DEV-only Voelgoedwinkel Paystack TEST recovery, and WELL-224 bounded failure diagnostics."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -506,7 +506,8 @@
     {
       "path": "test/proof/well218_provider_disabled.exs",
       "cases": [
-        "F-01/F-02/F-07 non-TEST build disallows fixture operations"
+        "F-01/F-02/F-07 non-TEST build disallows fixture operations",
+        "PF-07 production excludes Req-dependent Initialize and Verify diagnostics"
       ],
       "proves": "The TEST ingress, workers and Verify builder are absent from non-TEST bytecode and the owner APIs deny fixture execution.",
       "limits": "Build and bytecode assertion. No production release or provider call.",
@@ -809,7 +810,7 @@
       "id": "disabled",
       "path": "test/proof/well218_provider_disabled.exs",
       "symbol": "WELL-219 fixture ingress, Verify and settlement exclusion passed",
-      "sha256": "b722ab122620409d35be094aef8fb404e2b857156f2e2694dc8cf824062bb1e5"
+      "sha256": "e746abe6c3e87ca3ca203f52c5440d4a8b709ec9530190a3c9a65be78b830917"
     },
     {
       "id": "migration_test",
@@ -845,7 +846,7 @@
       "id": "actual_observation",
       "path": "lib/new_you/commerce/paystack_payment_observation.ex",
       "symbol": "defmodule NewYou.Commerce.PaystackPaymentObservation",
-      "sha256": "8e5fc9d6e034a188cab390e716939a7bc0869a156c4580de1605199e782e9c78"
+      "sha256": "4cdd7a512b4cc7696c27ae203685eec167dbb15c84053b166a8031957a8c0cc8"
     },
     {
       "id": "actual_settings",
@@ -905,7 +906,7 @@
       "id": "response_catalogue",
       "path": "lib/new_you/commerce/paystack_response.ex",
       "symbol": "defmodule NewYou.Commerce.PaystackResponse",
-      "sha256": "f4ce2ca243384b480970b5505d8e3cdb18512946caebd2d6b89e8a0913706011"
+      "sha256": "a1639efcac793aee51d7775bfebfa9eba53e4d934fb54565168fcd68bdda9c2c"
     },
     {
       "id": "response_catalogue_test",

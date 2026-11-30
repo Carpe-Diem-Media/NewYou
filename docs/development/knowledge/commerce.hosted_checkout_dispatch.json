@@ -7,7 +7,7 @@
     "WELL-190"
   ],
   "implementation_revision": {
-    "git_sha": "f2c6d263bbe979d2078455a77d044273bc839a3f",
+    "git_sha": "c4c671e6a3c2ec43ea87e64cb8bc9b5ae3c592b9",
     "semantics": "WELL-190 allows local DEV execution for an exact operator-approved Plan and current self-payer. HostedCheckout alone builds and runs Initialize after independently observing its newly committed dispatch claim. TEST fixture isolation, runtime activation, request redaction and no-retry behavior are verified locally."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -487,7 +487,8 @@
       "cases": [
         "MG-01 DEV activation without fixture transport or scheduler",
         "DEV-only runtime activation validates the exact attempt, credential, email and encryption key and redacts inspection",
-        "MG-02 production compile exclusion"
+        "MG-02 production compile exclusion",
+        "PF-07 production excludes Req-dependent Initialize and Verify diagnostics"
       ],
       "proves": "The DEV build accepts only runtime provider settings, references no Sandbox API, and excludes fixture ingress and execution. Production remains disabled even with valid fake runtime activation.",
       "limits": "Uses compiled modules without starting the application. The existing runner contract checks that both standalone WELL-218 proof scripts stay out of ExUnit discovery.",
@@ -676,7 +677,7 @@
       "id": "disabled_test",
       "path": "test/proof/well218_provider_disabled.exs",
       "symbol": "WELL-190 checkout build boundary passed",
-      "sha256": "b722ab122620409d35be094aef8fb404e2b857156f2e2694dc8cf824062bb1e5"
+      "sha256": "e746abe6c3e87ca3ca203f52c5440d4a8b709ec9530190a3c9a65be78b830917"
     },
     {
       "id": "receiver",
