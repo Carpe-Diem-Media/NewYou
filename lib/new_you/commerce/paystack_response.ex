@@ -181,19 +181,21 @@ defmodule NewYou.Commerce.PaystackResponse do
 
   def transport(_), do: %{"version" => 1, "transport" => "unavailable"}
 
-  @doc false
-  def initialize_failure(%Req.Response{status: status, body: body}, reason) do
-    outcome =
-      bounded(
-        to_string(reason),
-        ~w(oversized_response unrecognized_response invalid_binding invalid_capability),
-        64
-      )
+  if Mix.env() in [:dev, :test] do
+    @doc false
+    def initialize_failure(%Req.Response{status: status, body: body}, reason) do
+      outcome =
+        bounded(
+          to_string(reason),
+          ~w(oversized_response unrecognized_response invalid_binding invalid_capability),
+          64
+        )
 
-    http(status, decode_envelope(body)) |> Map.put("initialize_result", outcome)
+      http(status, decode_envelope(body)) |> Map.put("initialize_result", outcome)
+    end
+
+    def initialize_failure(error, _), do: transport(error)
   end
-
-  def initialize_failure(error, _), do: transport(error)
 
   @doc "Classify the transaction status and both provider card response fields."
   @spec transaction(term()) :: map()

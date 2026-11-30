@@ -1,63 +1,66 @@
 defmodule NewYou.Commerce.PaystackPaymentObservation do
-  alias NewYou.Commerce.PaystackResponse
   @moduledoc false
 
+  alias NewYou.Commerce.PaystackResponse
+
   @max_amount 9_223_372_036_854_775_807
-  @unix_seconds_floor 1_000_000_000
+  if Mix.env() in [:dev, :test] do
+    @unix_seconds_floor 1_000_000_000
 
-  @doc """
-  Return a conservative Verify cooldown for a rate-limited response.
+    @doc """
+    Return a conservative Verify cooldown for a rate-limited response.
 
-  Paystack documents reset seconds without an example that distinguishes a
-  Unix timestamp from a relative delay. Treat Unix-shaped integers as epoch
-  seconds and smaller integers as relative seconds. The longest valid hint
-  wins. Allow at least one documented TEST rate-limit window if hints are
-  missing, invalid or stale.
-  """
-  @spec verify_retry_delay(Req.Response.t(), DateTime.t()) :: non_neg_integer()
-  def verify_retry_delay(response, now) do
-    Enum.max([
-      60,
-      reset_delay(Req.Response.get_header(response, "x-ratelimit-reset"), now),
-      retry_after_delay(Req.Response.get_header(response, "retry-after"), now)
-    ])
-  end
-
-  defp reset_delay([value], now) do
-    case seconds(value) do
-      number when is_integer(number) and number >= @unix_seconds_floor ->
-        max(number - DateTime.to_unix(now), 0)
-
-      number ->
-        number || 0
+    Paystack documents reset seconds without an example that distinguishes a
+    Unix timestamp from a relative delay. Treat Unix-shaped integers as epoch
+    seconds and smaller integers as relative seconds. The longest valid hint
+    wins. Allow at least one documented TEST rate-limit window if hints are
+    missing, invalid or stale.
+    """
+    @spec verify_retry_delay(Req.Response.t(), DateTime.t()) :: non_neg_integer()
+    def verify_retry_delay(response, now) do
+      Enum.max([
+        60,
+        reset_delay(Req.Response.get_header(response, "x-ratelimit-reset"), now),
+        retry_after_delay(Req.Response.get_header(response, "retry-after"), now)
+      ])
     end
-  end
 
-  defp reset_delay(_, _), do: 0
+    defp reset_delay([value], now) do
+      case seconds(value) do
+        number when is_integer(number) and number >= @unix_seconds_floor ->
+          max(number - DateTime.to_unix(now), 0)
 
-  defp retry_after_delay([value], now) when byte_size(value) <= 64 do
-    case seconds(value) do
-      nil ->
-        case Req.Utils.parse_http_date(value) do
-          {:ok, date} ->
-            max(DateTime.diff(date, now, :millisecond), 0) |> then(&div(&1 + 999, 1_000))
-
-          {:error, _} ->
-            0
-        end
-
-      delay ->
-        delay
+        number ->
+          number || 0
+      end
     end
+
+    defp reset_delay(_, _), do: 0
+
+    defp retry_after_delay([value], now) when byte_size(value) <= 64 do
+      case seconds(value) do
+        nil ->
+          case Req.Utils.parse_http_date(value) do
+            {:ok, date} ->
+              max(DateTime.diff(date, now, :millisecond), 0) |> then(&div(&1 + 999, 1_000))
+
+            {:error, _} ->
+              0
+          end
+
+        delay ->
+          delay
+      end
+    end
+
+    defp retry_after_delay(_, _), do: 0
+
+    defp seconds(value) when byte_size(value) in 1..10 do
+      if value =~ ~r/\A[0-9]+\z/, do: String.to_integer(value)
+    end
+
+    defp seconds(_), do: nil
   end
-
-  defp retry_after_delay(_, _), do: 0
-
-  defp seconds(value) when byte_size(value) in 1..10 do
-    if value =~ ~r/\A[0-9]+\z/, do: String.to_integer(value)
-  end
-
-  defp seconds(_), do: nil
 
   @doc false
   def authenticated?(raw, [header], _, {:v1, secrets}, now) when byte_size(header) <= 2048 do
