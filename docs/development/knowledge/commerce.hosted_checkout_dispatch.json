@@ -7,7 +7,7 @@
     "WELL-190"
   ],
   "implementation_revision": {
-    "git_sha": "d74f6b7815b18382585f91968ab72d6541f508e6",
+    "git_sha": "ab0fa07ff9ed4c4a3e767219e8837f97e9dcb252",
     "semantics": "WELL-190 allows local DEV execution for an exact operator-approved Plan and current self-payer. HostedCheckout alone builds and runs Initialize after independently observing its newly committed dispatch claim. TEST fixture isolation, runtime activation, request redaction and no-retry behavior are verified locally."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -586,7 +586,7 @@
       "id": "dev_proof",
       "path": "test/proof/well190_dev_checkout.exs",
       "symbol": "defmodule NewYou.Proof.DevelopmentCheckout",
-      "sha256": "c30399a7dfb975d806616f4461170c1ab6bc18de881b8d6ffb29eda1bb120427"
+      "sha256": "17f26c1b96c73b6bc973b83d7ea0851d7cba81dc8428aba01f5264b0a9d3c4b9"
     },
     {
       "id": "dev_proof_runner",
@@ -604,13 +604,13 @@
       "id": "checkout",
       "path": "lib/new_you/commerce/hosted_checkout.ex",
       "symbol": "defmodule NewYou.Commerce.HostedCheckout",
-      "sha256": "3025937a248c0559a08fb32cd365b1c60cff5fdfd7733351c846e65757fcb3fb"
+      "sha256": "1b3e4e4734b128ebc4f5e82fcc19d53336d63c641dcfa454d51b88c323c6805c"
     },
     {
       "id": "dispatch",
       "path": "lib/new_you/commerce/hosted_dispatch.ex",
       "symbol": "update :claim",
-      "sha256": "cf91a83fdb4697cca7777fa9bfeccbf5b1dc6f2ca5d09d9e3dd604a67ea79c57"
+      "sha256": "fbea9e7a715596f38b796eab2a719160aa08776c14e3315e870b3e639d023afa"
     },
     {
       "id": "adapter",
@@ -634,7 +634,7 @@
       "id": "payment",
       "path": "lib/new_you/commerce.ex",
       "symbol": "def apply_payment_observation",
-      "sha256": "5b8b2552f3434eeb71e235b8eda04b7d42d3a4a84826ff0016a5456e43257b03"
+      "sha256": "55a3f119156aa381d78177dbed295ba2c82bb57068650f40f95bb775610f0bed"
     },
     {
       "id": "identity",
