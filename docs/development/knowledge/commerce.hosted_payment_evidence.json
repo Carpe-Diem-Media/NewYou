@@ -9,7 +9,7 @@
     "WELL-198"
   ],
   "implementation_revision": {
-    "git_sha": "8384160a05a08ad3672b34074036ee44ff6bf90f",
+    "git_sha": "896bd0bad97232579cc76ef61b954b25e1c0d0a4",
     "semantics": "WELL-219 fixture receipt, WELL-191 DEV-only Voelgoedwinkel Paystack TEST recovery, and WELL-224 bounded failure diagnostics. WELL-198 adds three-product local TEST checkout, exact component recovery and scoped browser status. The live TEST checkout adapts draft PR #339\u2019s responsive review and status layout and uses the canonical approval packet. A current unexpired Verify reservation supplies the active verification phase. The Chromium proof runs the owning scheduled Verify after handoff and reconnects to the original result. The payer projection classifies a transient Verify read failure without issuing a new payment request. The proof covers actor and session denial, ambiguous handoff, receipt-correction messages, Chromium accessibility semantics and bounded status reads. Master Gate corrections bind the display reason to the current Verify reservation, gate all checkout status and actions on the approved accepted fixture, and allow localized handoff without changing accepted disclosure identity. The founder-approved review places the complete disclosure before acceptance in document and visual order."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -507,6 +507,7 @@
         "F-01/F-03/F-06 signed and synthetic isolation, duplicate and reordered evidence",
         "F-02 raw body and an actual Bandit-to-Phoenix request",
         "F-04/F-05 counted loopback Verify, rate limit, timeout, mismatch, missing and exhausted job",
+        "WELL-232: the TEST scheduler discovers the owned due reference and Oban discards the exact job at the receipt-insert fault. Independent fixture cleanup removes the owned dispatch, receipts and jobs while a foreign due unscheduled dispatch and a foreign queued job remain untouched.",
         "F-06 two fresh BEAMs, independent connections, single held right",
         "F-05/F-07 stopped and replaced loopback listener with no payment HTTP delivery to an unrelated service",
         "MG-219-01 / F-05 and F-07: implicit Sandbox rollback and explicit transaction send zero GETs; Bandit reads the committed reservation independently; two workers race for one due GET",
@@ -514,7 +515,7 @@
         "MG-219-03 / F-07: a signed unknown-reference receipt is quarantined; repeated P805 teardown removes its registered digest and receipt job while preserving a same-reference sentinel with a different digest and its job"
       ],
       "proves": "Exact authenticated receipt before acknowledgement and one source-qualified payment, consequence and right for a non-R399 Plan. Invalid and nonfinal evidence produces zero effects.",
-      "limits": "Synthetic fixture data and an isolated loopback listener. The test simulates arrival of future due times after asserting real persisted backoff, and explicitly invokes the production scheduler code via AshOban testing helpers.",
+      "limits": "Synthetic fixture data and an isolated loopback listener. The proof invokes the generated TEST scheduler synchronously with an attempt-scoped read and drains the resulting job on a fixture-owned queue. It makes the owned attempt due only after asserting real persisted backoff. P805 fixture ownership is process/VM scoped. Use the disposable TEST workflow in .devcore/README.md for concurrent worktrees or independent BEAMs.",
       "source_ids": [
         "test",
         "restart",
@@ -774,7 +775,7 @@
       "id": "commerce",
       "path": "lib/new_you/commerce.ex",
       "symbol": "def apply_hosted_payment_evidence(id)",
-      "sha256": "9b5227dc9c2055bbeacfaa2b249c947868034e595d1de16594eca468c0957752"
+      "sha256": "107c27d0f69eedced766fd875f105857da9387e1844ef5bd100e2b3e905cf4ad"
     },
     {
       "id": "checkout",
@@ -786,19 +787,19 @@
       "id": "dispatch",
       "path": "lib/new_you/commerce/hosted_dispatch.ex",
       "symbol": "trigger :verify_fixture_reference",
-      "sha256": "236fbee0bed626241e33620faca6ada437f7868c2c9301884ecb402b6c2471b0"
+      "sha256": "38cb44dd4ee8320353896a597c2cc4a3a432966319fb80c040347cdf06e9ada7"
     },
     {
       "id": "evidence",
       "path": "lib/new_you/commerce/hosted_payment_evidence.ex",
       "symbol": "def verify_due(id)",
-      "sha256": "c385588f35438566dce4108b07595a53dd86e5409b3bd5996f5940d9899a347c"
+      "sha256": "d9e0f3fe2ebe860fe0276f2ebac172c0405fcef7183ee218ed6a19e714178d23"
     },
     {
       "id": "receipt",
       "path": "lib/new_you/commerce/hosted_payment_receipt.ex",
       "symbol": "identity :source_evidence",
-      "sha256": "d60637ed34c85b43100c4636833b53c470b45d59286ff8be58e2a38bb78e1eda"
+      "sha256": "2b97dc50e4f858dede05ee01e64f6a3a361f5c9bf6b267380cf37dd09c5bcd64"
     },
     {
       "id": "receipt_action",
@@ -864,7 +865,7 @@
       "id": "test",
       "path": "test/new_you/commerce/hosted_payment_evidence_test.exs",
       "symbol": "defmodule NewYou.Commerce.HostedPaymentEvidenceTest",
-      "sha256": "eacca1e35d5d92efc53fa259544177969cc02e0a88b2034e8d40ee52fcbb0eb1"
+      "sha256": "d5029c615fd6de8bcd25352a0c3f58bee9321ef0cc9e0bd650790477b28b63f7"
     },
     {
       "id": "fixture_cleanup",
@@ -900,7 +901,7 @@
       "id": "migration_test",
       "path": "test/new_you/commerce/migration_roundtrip_test.exs",
       "symbol": "payment evidence migration preserves legacy rows",
-      "sha256": "4a888fd6fe28a6698c2639168c81fbefe83c6ebfc9d391272538df24ce0d093e"
+      "sha256": "e5894ffb6a38afcb1979aa602958f0afe627f7259cb40c1a885c6bbf0533a935"
     },
     {
       "id": "audit_pattern",

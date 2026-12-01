@@ -8,7 +8,7 @@
     "WELL-198"
   ],
   "implementation_revision": {
-    "git_sha": "06968f36b4691825b818dbc8a15f002f85a9e27f",
+    "git_sha": "799e1d5d3685125f8b16049cd617a3f3b1075994",
     "semantics": "WELL-190 allows local DEV execution for an exact operator-approved Plan and current self-payer. HostedCheckout alone builds and runs Initialize after independently observing its newly committed dispatch claim. TEST fixture isolation, runtime activation, request redaction and no-retry behavior are verified locally. WELL-198 composes the same owner boundary for the exact locale-approved quote and original hosted attempt in the provider-disabled TEST fixture. In local TEST, this composition supports eligible Assessment, Plan and bundle."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -613,7 +613,7 @@
       "id": "dispatch",
       "path": "lib/new_you/commerce/hosted_dispatch.ex",
       "symbol": "update :claim",
-      "sha256": "236fbee0bed626241e33620faca6ada437f7868c2c9301884ecb402b6c2471b0"
+      "sha256": "38cb44dd4ee8320353896a597c2cc4a3a432966319fb80c040347cdf06e9ada7"
     },
     {
       "id": "adapter",
@@ -637,7 +637,7 @@
       "id": "payment",
       "path": "lib/new_you/commerce.ex",
       "symbol": "def apply_payment_observation",
-      "sha256": "9b5227dc9c2055bbeacfaa2b249c947868034e595d1de16594eca468c0957752"
+      "sha256": "107c27d0f69eedced766fd875f105857da9387e1844ef5bd100e2b3e905cf4ad"
     },
     {
       "id": "identity",
@@ -673,7 +673,7 @@
       "id": "migration_test",
       "path": "test/new_you/commerce/migration_roundtrip_test.exs",
       "symbol": "hosted dispatch migration preserves adjacent-version rows",
-      "sha256": "4a888fd6fe28a6698c2639168c81fbefe83c6ebfc9d391272538df24ce0d093e"
+      "sha256": "e5894ffb6a38afcb1979aa602958f0afe627f7259cb40c1a885c6bbf0533a935"
     },
     {
       "id": "disabled_test",
@@ -703,7 +703,7 @@
       "id": "test_discovery",
       "path": "mix.exs",
       "symbol": "test_ignore_filters",
-      "sha256": "70ae14aee4818b2d86fcc0a1fe6cb56e4544c17c9e7b7a1acd2d6b94a3e89a84"
+      "sha256": "a873d44d2b3c191ff6a0687aca0ce4e8c44a81aa9a10ce903d605884f3e0780b"
     },
     {
       "id": "test_integration",
