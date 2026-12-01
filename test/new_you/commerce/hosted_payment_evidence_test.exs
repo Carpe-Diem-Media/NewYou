@@ -922,7 +922,7 @@ defmodule NewYou.Commerce.HostedPaymentEvidenceTest do
         {:ok, {_, port}} = ThousandIsland.listener_info(server)
 
         try do
-          for {product, locale} <- [assessment: "en", plan: "af", bundle: "af"] do
+          for {product, locale} <- [assessment: "en", plan: "af", bundle: "af", bundle: "en"] do
             browser_purchase(product, locale, port)
           end
         after

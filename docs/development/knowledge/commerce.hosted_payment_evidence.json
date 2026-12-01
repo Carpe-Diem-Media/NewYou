@@ -10,7 +10,7 @@
   ],
   "implementation_revision": {
     "git_sha": "fed1c9bcc90a67e07eded9d18ced72718fcd56fb",
-    "semantics": "WELL-219 fixture receipt, WELL-191 DEV-only Voelgoedwinkel Paystack TEST recovery, and WELL-224 bounded failure diagnostics. WELL-198 adds three-product local TEST checkout, exact component recovery and scoped browser status. The live TEST checkout adapts draft PR #339\u2019s responsive review and status layout and uses the canonical approval packet. A current unexpired Verify reservation supplies the active verification phase. The Chromium proof runs the owning scheduled Verify after handoff and reconnects to the original result. The payer projection classifies a transient Verify read failure without issuing a new payment request. The proof covers actor and session denial, ambiguous handoff, receipt-correction messages, Chromium accessibility semantics and bounded status reads. Master Gate corrections bind the display reason to the current Verify reservation, gate all checkout status and actions on the approved accepted fixture, and allow localized handoff without changing accepted disclosure identity."
+    "semantics": "WELL-219 fixture receipt, WELL-191 DEV-only Voelgoedwinkel Paystack TEST recovery, and WELL-224 bounded failure diagnostics. WELL-198 adds three-product local TEST checkout, exact component recovery and scoped browser status. The live TEST checkout adapts draft PR #339’s responsive review and status layout and uses the canonical approval packet. A current unexpired Verify reservation supplies the active verification phase. The Chromium proof runs the owning scheduled Verify after handoff and reconnects to the original result. The payer projection classifies a transient Verify read failure without issuing a new payment request. The proof covers actor and session denial, ambiguous handoff, receipt-correction messages, Chromium accessibility semantics and bounded status reads. Master Gate corrections bind the display reason to the current Verify reservation, gate all checkout status and actions on the approved accepted fixture, and allow localized handoff without changing accepted disclosure identity. The founder-approved review places the complete disclosure before acceptance in document and visual order."
   },
   "authoritative_domain": "NewYou.Commerce",
   "collaborating_domains": [
@@ -357,7 +357,7 @@
           "Due time matches a claimable dispatch"
         ],
         "side_effects": [
-          "Reserve the next attempt and check its visibility independently before HTTP. Backoff grows from 30 seconds to a 900-second cap. The fixture accepts one integer Retry-After value, clamps it to 60\u2013900 seconds and only extends the current due time. Other forms use a 60-second fallback. Actual provider rate limiting is outside this fixture policy."
+          "Reserve the next attempt and check its visibility independently before HTTP. Backoff grows from 30 seconds to a 900-second cap. The fixture accepts one integer Retry-After value, clamps it to 60–900 seconds and only extends the current due time. Other forms use a 60-second fallback. Actual provider rate limiting is outside this fixture policy."
         ],
         "terminal": false,
         "source_ids": [
@@ -637,14 +637,16 @@
         "Identical Verify observation after a different observation",
         "Stale and interrupted Verify completion",
         "Status denies wrong disclosure, terms and source scope",
-        "Both handoff language switches"
+        "Both handoff language switches",
+        "Review disclosure before acceptance at desktop and narrow widths"
       ],
       "proves": "One verified primary payment and the accepted component set per original TEST source. Browser selection, sign in, handoff and rights use real Phoenix and PostgreSQL. Chromium replays the first accepted purchase after dropping its acknowledgement and confirms protected status on the original source. Phoenix rejects expired review bindings and withholds provider redirect capabilities from a foreign session. Revoked and expired Identity sessions fail closed. The browser accessibility tree exposes the status landmark and named control. Qualified Verify transport failures show approved degraded guidance. An ambiguous Initialize keeps the original reference without exposing a handoff action or issuing another Initialize.",
       "limits": "The opt-in local Chromium proof uses loopback and intercepts the reserved .invalid provider host. Remaining browser cases, Hallmark and hosted CI are tracked in the proof matrix.",
       "source_ids": [
         "test",
         "s2_browser",
-        "s2_matrix"
+        "s2_matrix",
+        "s2_review_layout"
       ]
     },
     {
@@ -860,7 +862,7 @@
       "id": "test",
       "path": "test/new_you/commerce/hosted_payment_evidence_test.exs",
       "symbol": "defmodule NewYou.Commerce.HostedPaymentEvidenceTest",
-      "sha256": "3b12b4631779cddfc4e4a55b65a54148f08791f526e63b199dc409a890fb4792"
+      "sha256": "eacca1e35d5d92efc53fa259544177969cc02e0a88b2034e8d40ee52fcbb0eb1"
     },
     {
       "id": "fixture_cleanup",
@@ -1040,13 +1042,13 @@
       "id": "s2_browser",
       "path": "test/proof/well198_checkout_browser.mjs",
       "symbol": "const capture =",
-      "sha256": "1dcfac0bda9adf1b28b24fdfa25f72b7d93d1e443bc0c4d45f0a576c0876cf90"
+      "sha256": "b3894b0c810f0a19ca64562c2d61f2e823dd28788a865589fa977f67d16006ee"
     },
     {
       "id": "s2_matrix",
       "path": "docs/delivery/proof/fp-002/WELL-198-behaviour-and-proof.md",
       "symbol": "## Acceptance criteria",
-      "sha256": "7530d6256363fde2eb3fde3e09d65a18b8bcc9fe409e1c8ea8c03c04458fc89c"
+      "sha256": "a6832e4ca4cb391573c4ba8a9e653b666f3db175f8897222755859f6d68ab929"
     },
     {
       "id": "s2_correction_status",
@@ -1059,6 +1061,12 @@
       "path": "priv/repo/migrations/20261201085521_well198_fixture_verify_observations.exs",
       "symbol": "def down do",
       "sha256": "8415934e403e04c6e32a2dc60151d3ed031fe8002e1522bb0a842481d8286afe"
+    },
+    {
+      "id": "s2_review_layout",
+      "path": "lib/new_you_web/controllers/checkout_status_html/review.html.heex",
+      "symbol": "data-checkout-review",
+      "sha256": "5e02eea5013b86b4dcfcf93c3cdcb60a61c9009621df60417270277e59223bdb"
     }
   ]
 }

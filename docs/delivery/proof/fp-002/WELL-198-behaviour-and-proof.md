@@ -98,3 +98,9 @@ The reviewed head was `b109fc6c0826ffc84ab738da319a360ac6927461`. Its 22 require
 ### Remaining human accessibility check
 
 Use a provider-disabled fixture in each locale. With a screen reader and keyboard, review the offer and allocation, accept the order, switch language on status, activate the hosted boundary, return to status and resume the same attempt. Check headings and focus on navigation, control names and language, and pending, degraded and verified status announcements. Record browser, screen reader, versions, viewport, observed behavior and any findings. The opt-in Chromium proof covers the keyboard resume action and the polite live status role. It does not substitute for the human evidence required by Frontend Experience System §9. OCR remains `NOT_RUN`.
+
+## Founder-approved review order
+
+Plane comment `d8bb0adb-8c38-4e37-a16d-a123cec5acff` authorizes this presentation correction. The existing review summary now contains the native acceptance form after the selected offer, total and complete allocation. The heading and parties precede the summary. Desktop retains its 5fr/4fr grid and narrow screens stack in source order.
+
+The Chromium regression first failed on the original review. It passes after the correction and exercises both bundle locales and the three products. It verifies DOM and visual order, one column at 320px and two at 1440px, keyboard focus, and reflow at the effective viewport of 200% desktop zoom. Before and after screenshots were captured at both widths in EN and AF. Human screen-reader order, keyboard interaction and actual browser zoom still require the founder's observation on this corrected head. The stylesheet was unchanged. Existing Hallmark baseline findings and the earlier failure history remain applicable.

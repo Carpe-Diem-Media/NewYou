@@ -115,7 +115,39 @@ try {
       input.locale === 'af' ? 1 : 2
     );
     await capture('review');
-    assert(await page.$eval('main', main => main.scrollWidth <= document.documentElement.clientWidth));
+    result.stage = 'disclosure_before_accept';
+    const viewport = page.viewport();
+    for (const width of [1440, 320]) {
+      await page.setViewport({...viewport, width});
+      assert(await page.evaluate(width => {
+        const heading = document.querySelector('#checkout-review-heading');
+        const columns = getComputedStyle(heading.closest('.grid')).gridTemplateColumns;
+        const summary = document.querySelector('[aria-labelledby="checkout-review-product"]');
+        const disclosure = summary.querySelector('p:last-of-type');
+        const action = document.querySelector('form[action$="/accept"] button');
+        return columns.split(' ').length === (width === 320 ? 1 : 2)
+          && Boolean(disclosure.compareDocumentPosition(action) & Node.DOCUMENT_POSITION_FOLLOWING)
+          && disclosure.getBoundingClientRect().bottom <= action.getBoundingClientRect().top
+          && document.documentElement.scrollWidth <= innerWidth;
+      }, width));
+      if (process.env.WELL198_REVIEW_SHOTS) {
+        await page.evaluate(() => document.fonts.ready);
+        await page.screenshot({path: join(process.env.WELL198_REVIEW_SHOTS, `${input.product}-${input.locale}-${width}.png`), fullPage: true});
+      }
+    }
+    await page.setViewport(viewport);
+    result.stage = 'review_keyboard_focus';
+    for (let step = 0; step < 8; step++) {
+      await page.keyboard.press('Tab');
+      if (await page.evaluate(() => document.activeElement.matches('form[action$="/accept"] button:focus-visible'))) break;
+    }
+    assert(await page.evaluate(() => document.activeElement.matches('form[action$="/accept"] button:focus-visible')));
+    result.stage = 'review_zoom_reflow';
+    // 200% browser zoom on a 1440px desktop leaves a 720 CSS-pixel viewport.
+    // The human review also checks actual browser zoom.
+    await page.setViewport({...viewport, width: 720, deviceScaleFactor: 2});
+    assert(await page.$eval('main', main => main.scrollWidth <= main.clientWidth));
+    await page.setViewport(viewport);
     result.stage = 'accept';
     const reviewForm = await page.$eval('form[action$="/accept"]', form => ({
       path: form.getAttribute('action'),

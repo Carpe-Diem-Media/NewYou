@@ -3,7 +3,6 @@
     <section aria-labelledby="checkout-review-heading" class="space-y-design-base">
       <h1
         id="checkout-review-heading"
-        tabindex="-1"
         class="break-words px-design-base text-design-heading-md font-design-bold"
       >
         {@heading}
@@ -12,10 +11,6 @@
         <p>{@payer}</p>
         <p>{@recipient}</p>
       </div>
-      <.form for={%{}} data-checkout-review action={"/checkout/#{@locale}/accept"}>
-        <input type="hidden" name="review" value={@token} />
-        <.primary_button type="submit" adaptive>{@accept}</.primary_button>
-      </.form>
     </section>
 
     <aside
@@ -27,6 +22,10 @@
       </h2>
       <p class="border-y border-design-hairline py-design-base font-design-bold">{@total}</p>
       <p :for={line <- @allocation}>{line}</p>
+      <.form class="pt-design-sm" for={%{}} data-checkout-review action={"/checkout/#{@locale}/accept"}>
+        <input type="hidden" name="review" value={@token} />
+        <.primary_button type="submit" adaptive>{@accept}</.primary_button>
+      </.form>
     </aside>
   </div>
 </.checkout_frame>
