@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "capability_id": "commerce.hosted_payment_evidence",
-  "purpose": "Qualify and recover hosted payment evidence for the original claim. Commerce commits the payment and consequence together. Entitlements applies the accepted components, including Assessment and bundle in the local TEST fixture.",
+  "purpose": "Qualify and recover evidence for the original hosted claim. Eligible Assessment, Plan and bundle use provider-disabled local TEST. Genuine DEV Paystack TEST recovery is operation-scoped and standalone Plan-only. Commerce owns payment qualification and its durable consequence. Entitlements owns component effects.",
   "implementing_tickets": [
     "WELL-219",
     "WELL-191",
@@ -9,7 +9,7 @@
     "WELL-198"
   ],
   "implementation_revision": {
-    "git_sha": "c544f7c725794015deaa649745de37d49630c13f",
+    "git_sha": "8b2ce33b1363e2733ff7ed3aad889e527042d919",
     "semantics": "WELL-219 fixture receipt, WELL-191 DEV-only Voelgoedwinkel Paystack TEST recovery, and WELL-224 bounded failure diagnostics. WELL-198 adds three-product local TEST checkout, exact component recovery and scoped browser status. The live TEST checkout adapts draft PR #339\u2019s responsive review and status layout and uses the canonical approval packet. A current unexpired Verify reservation supplies the active verification phase. The Chromium proof runs the owning scheduled Verify after handoff and reconnects to the original result. The payer projection classifies a transient Verify read failure without issuing a new payment request. The proof covers actor and session denial, ambiguous handoff, receipt-correction messages, Chromium accessibility semantics and bounded status reads. Master Gate corrections bind the display reason to the current Verify reservation, gate all checkout status and actions on the approved accepted fixture, and allow localized handoff without changing accepted disclosure identity. The founder-approved review places the complete disclosure before acceptance in document and visual order."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -138,10 +138,10 @@
         "Success on a non-due attempt or classified observation, or retryable worker error."
       ],
       "side_effects": [
-        "Commits the next due time and independently confirms the exact due time and round before a bounded loopback GET on a TLS connection authenticated to the original listener. Persists and processes the observation."
+        "Commits the next due time and independently confirms the exact due time and round before the scoped Verify GET. Persists and applies immutable evidence, then retains the relevant current observation only while the reservation fence still matches."
       ],
       "caller_constraints": [
-        "TEST only. The persisted claim selects the original reference, port and certificate. Verify requires a certificate and a committed reservation outside any enclosing transaction."
+        "Provider-disabled local TEST uses the original reference, loopback listener port and pinned certificate for eligible Assessment, Plan and bundle. Genuine DEV Verify requires reconciliation authority for the existing standalone Plan claim and the shared provider gate. Both paths require an independently visible committed reservation outside any enclosing transaction."
       ],
       "source_ids": [
         "dispatch",
@@ -165,7 +165,7 @@
         "Locks and classifies evidence. Ordinary charge success can establish one primary payment and consequence. A qualified excess observation stays scheduled while awaiting its primary. Once the primary qualifies it can establish one distinct collection and payer obligation."
       ],
       "caller_constraints": [
-        "TEST only. The owner rechecks the exact scope, purchase binding, money, original reference and current party privacy."
+        "Provider-disabled local TEST admits eligible Assessment, Plan and bundle. Genuine DEV admits only authorised standalone Plan evidence. Commerce rechecks scope, purchase binding, amount, currency, original reference and current party Privacy."
       ],
       "source_ids": [
         "commerce",
@@ -295,10 +295,10 @@
         "from_state": "receipt_pending",
         "to_state": "receipt_qualified",
         "guards": [
-          "Claimed standalone Plan, original scope and reference, exact amount and currency, lossless transaction ID, current party privacy"
+          "Claimed eligible Assessment, Plan or bundle in local TEST, or an authorised standalone Plan in genuine DEV. Match the original scope and reference, exact accepted amount and currency, lossless transaction ID and current party Privacy."
         ],
         "side_effects": [
-          "Commit or replay the single payment and its consequence."
+          "Commit or replay one verified primary payment and its durable consequence for the immutable accepted component set. Entitlements separately applies those components."
         ],
         "terminal": true,
         "source_ids": [
@@ -310,7 +310,7 @@
         "from_state": "receipt_pending",
         "to_state": "receipt_unresolved",
         "guards": [
-          "Structured pending evidence matches the claimed attempt, immutable Plan amount and currency, and original reference. Transport-only not-found, timeout, throttling and unavailable outcomes have no provider observation to qualify."
+          "Structured pending evidence matches the claimed attempt, immutable accepted purchase amount and currency, and original reference. Transport-only not-found, timeout, throttling and unavailable outcomes have no provider observation to qualify."
         ],
         "side_effects": [
           "Record the bounded reason. The known reference remains open."
@@ -342,7 +342,7 @@
           "Existing dispatch claim commits"
         ],
         "side_effects": [
-          "Bind the loopback port, exact DER certificate and first due time to the original reference."
+          "A Verify-enabled local TEST claim binds the loopback port, exact DER certificate and first due time. Authorised genuine DEV scheduling retains the original standalone Plan reference and commits its first due time."
         ],
         "terminal": false,
         "source_ids": [
@@ -357,7 +357,8 @@
           "Due time matches a claimable dispatch"
         ],
         "side_effects": [
-          "Reserve the next attempt and check its visibility independently before HTTP. Backoff grows from 30 seconds to a 900-second cap. The fixture accepts one integer Retry-After value, clamps it to 60\u2013900 seconds and only extends the current due time. Other forms use a 60-second fallback. Actual provider rate limiting is outside this fixture policy."
+          "Reserve the next attempt and check its visibility independently before HTTP. Backoff grows from 30 seconds to a 900-second cap. The fixture accepts one integer Retry-After value, clamps it to 60\u2013900 seconds and only extends the current due time. Other forms use a 60-second fallback. Actual provider rate limiting is outside this fixture policy.",
+          "In local TEST the current unexpired reservation supplies active verification status. Apply immutable receipt evidence before retaining a current reason, even when the receipt was deduplicated. Stale completions cannot replace a newer reason. Historical pending evidence alone does not report active Verify. Genuine DEV retains its existing bounded reason set."
         ],
         "terminal": false,
         "source_ids": [
@@ -369,7 +370,7 @@
         "from_state": "verify_open",
         "to_state": "verify_closed",
         "guards": [
-          "A qualified fixture payment commits"
+          "A primary verified payment commits for the original attempt. Verified payment takes precedence over any unresolved observation."
         ],
         "side_effects": [
           "Clear the next due time in the same transaction as payment, consequence and receipt classification."
@@ -675,7 +676,7 @@
       ]
     },
     {
-      "summary": "WELL-198 can consume the payer-authorized Commerce.paystack_test_payment_status/2 in approved TEST scope. Returned reason keys are diagnostic and contain no upstream fields. Only the current Verify reservation can refresh its bounded display reason. A verified Commerce payment takes priority. Unresolved status leaves the existing same-reference schedule in control.",
+      "summary": "The payer-authorized Commerce.fixture_purchase_payment_status/2 is the local TEST commercial projection for eligible Assessment, Plan and bundle. Commerce.paystack_test_payment_status/2 remains the separate genuine DEV standalone Plan diagnostic read. The current Verify reservation fences reason retention. Verified payment takes priority and unresolved status leaves the same-reference schedule in control.",
       "source_ids": [
         "commerce",
         "response_catalogue",
@@ -750,11 +751,11 @@
     }
   ],
   "proof_limitations": [
-    "WELL-219 proof covers the standalone TEST payment foundation. WELL-221's separate Commerce refund obligation and qualification are described in commerce.fixture_refunds.json. Provider and release gates still apply.",
+    "WELL-219 proof covers the earlier standalone Plan fixture foundation. WELL-198 adds provider-disabled checkout and component recovery proof for eligible Assessment, Plan and bundle. WELL-221 refund qualification remains separately documented in commerce.fixture_refunds.json.",
     "The evidence records keep normalized fields and digests for the fixture lifetime. Tests that commit webhook receipts outside a purchase register the exact digest before ingress, so scoped P805 teardown can remove those receipts and their work. Raw bytestream capture or production retention policies require separate authority.",
     "A legacy claim without an authenticated listener pin remains visible and cannot send a Verify request. Qualified signed evidence can still settle it. A failed TLS handshake can reach a reused loopback socket before HTTP begins.",
     "The real provider fields and foreign key are separate from fixture payment fields. The migration refuses rollback when genuine receipts, payments or scheduled obligations would be lost.",
-    "WELL-198 browser proof is local TEST only. The linked acceptance matrix marks source, proof and final review gaps. Genuine DEV transport stays Plan-only."
+    "WELL-198 browser and component-recovery proof applies only to provider-disabled local TEST. Genuine DEV remains standalone Plan-only within existing operation-specific authority. The linked acceptance matrix preserves separate provider and release obligations, Hallmark baseline findings and intermittent failure history. WELL-198 does not authorize production or public release."
   ],
   "follow_up_tickets": [
     "WELL-191",

@@ -1,15 +1,15 @@
 {
   "schema_version": 1,
   "capability_id": "commerce.hosted_checkout_dispatch",
-  "purpose": "Bind an accepted standalone Plan to one durable Paystack TEST Hosted Redirect Initialize in local DEV, with loopback-only proof in the TEST build.",
+  "purpose": "Bind one immutable accepted purchase to one Hosted Redirect Initialize. Provider-disabled local TEST supports eligible Assessment, Plan and bundle. Genuine DEV Paystack TEST transport is limited to an operation-approved standalone Plan.",
   "implementing_tickets": [
     "WELL-218",
     "WELL-190",
     "WELL-198"
   ],
   "implementation_revision": {
-    "git_sha": "fed1c9bcc90a67e07eded9d18ced72718fcd56fb",
-    "semantics": "WELL-190 allows local DEV execution for an exact operator-approved Plan and current self-payer. HostedCheckout alone builds and runs Initialize after independently observing its newly committed dispatch claim. TEST fixture isolation, runtime activation, request redaction and no-retry behavior are verified locally. WELL-198 composes the same owner boundary for the exact locale-approved quote and original hosted attempt in the provider-disabled TEST fixture."
+    "git_sha": "8b2ce33b1363e2733ff7ed3aad889e527042d919",
+    "semantics": "WELL-190 allows local DEV execution for an exact operator-approved Plan and current self-payer. HostedCheckout alone builds and runs Initialize after independently observing its newly committed dispatch claim. TEST fixture isolation, runtime activation, request redaction and no-retry behavior are verified locally. WELL-198 composes the same owner boundary for the exact locale-approved quote and original hosted attempt in the provider-disabled TEST fixture. In local TEST, this composition supports eligible Assessment, Plan and bundle."
   },
   "authoritative_domain": "NewYou.Commerce",
   "collaborating_domains": [
@@ -83,7 +83,7 @@
         "Bind one random reference and a digest of the accepted snapshot."
       ],
       "caller_constraints": [
-        "Local DEV or TEST. The fixture scope is TEST-only. Requires the current payer, allowed Privacy scopes and an unpaid standalone Plan."
+        "Requires the current payer, current Privacy clearance, the exact accepted snapshot, applicable Assessment admission and no verified payment. Local fixture scope is TEST-only and admits eligible Assessment, Plan and bundle. Genuine DEV scope requires an operation-approved standalone Plan."
       ],
       "source_ids": [
         "checkout",
@@ -108,7 +108,7 @@
         "Commit the sole claim, prove it is visible independently and perform at most one loopback POST. Retain a matching fixture capability."
       ],
       "caller_constraints": [
-        "TEST only. Requires the original prepared binding and an outermost commit boundary."
+        "Provider-disabled local TEST only. Requires an eligible Assessment, Plan or bundle, the original prepared binding and an outermost commit boundary."
       ],
       "source_ids": [
         "checkout",
@@ -133,7 +133,7 @@
         "Read the current dispatch outcome and apply existing Identity session checks without HTTP."
       ],
       "caller_constraints": [
-        "Local DEV or TEST. The fixture scope is TEST-only. Requires the current payer and unchanged source."
+        "Requires the current payer, an unchanged payable source and the original scoped dispatch. TEST fixture recovery supports all three eligible products. Genuine DEV recovery is limited to the authorised standalone Plan."
       ],
       "source_ids": [
         "checkout",
@@ -157,7 +157,7 @@
         "Commit and independently observe one durable claim before the HTTP/1 POST. Encrypt a matching capability against the attempt binding before presentation."
       ],
       "caller_constraints": [
-        "Actual provider activation is DEV-only and requires an approved exact attempt, restricted TEST key, designated checkout inbox, private capability key and outermost dispatch boundary. The TEST build requires an explicitly configured certificate-pinned loopback listener."
+        "Genuine provider activation is DEV-only and standalone Plan-only and requires an approved exact attempt, restricted TEST key, designated checkout inbox, private capability key and outermost dispatch boundary. The TEST build requires an explicitly configured certificate-pinned loopback listener."
       ],
       "source_ids": [
         "checkout",
@@ -240,8 +240,9 @@
         "from_state": "unbound",
         "to_state": "prepared",
         "guards": [
-          "Exact S1 standalone Plan",
+          "Exact accepted S1 snapshot. Provider-disabled local TEST admits eligible Assessment, Plan and bundle. Genuine DEV Paystack requires the specifically authorised standalone Plan.",
           "Current accepted payer",
+          "Current Privacy clearance and applicable Assessment purchase interlock",
           "Exact integration and environment. A provider attempt requires runtime approval bound to this attempt ID.",
           "No applied payment"
         ],
@@ -576,9 +577,9 @@
     }
   ],
   "proof_limitations": [
-    "HIGH proof covers binding, actor authority, request and durable-effect counts, recovery, redaction and migration. Provider reconciliation, browser rendering, financial settlement, entitlement application and release remain separate.",
+    "Dispatch proofs cover binding, actor authority, request and durable-effect counts, recovery, redaction and migration. WELL-198 additionally proves the three eligible products through provider-disabled TEST checkout. Payment reconciliation and entitlement application are owned separately and require their own proof.",
     "NewYou exercises actual-stack HTTPS against an independently counted local receiver. Master Gate correction tests stayed closed to external egress. The prior R399 operation remains an earlier exact-source receipt. E1a-07 operational qualification and E1a-09 stage obligations remain open for WELL-176 and later integration proof, subject to explicit scope disposition; no empirical PASS follows.",
-    "Standalone Plan has no new unpaid terminality rule. Existing paid or corrected sources remain ineligible. All Assessment and bundle dispatch stays disabled."
+    "An unresolved dispatch does not establish irreversible nonpayability or authorize a replacement attempt. Existing paid or corrected sources remain ineligible. Assessment and bundle dispatch is supported in provider-disabled local TEST and excluded from genuine DEV Paystack. WELL-198 does not authorize production or public release."
   ],
   "follow_up_tickets": [
     "WELL-176"
