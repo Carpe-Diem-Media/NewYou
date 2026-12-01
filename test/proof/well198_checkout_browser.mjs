@@ -21,7 +21,8 @@ const result = {passed: false};
 
 try {
   const page = await browser.newPage();
-  await page.setViewport({width: input.locale === 'af' ? 375 : 1440, height: 900});
+  await page.setViewport({width: input.locale === 'af' ? 320 : 1440, height: 900});
+  await page.emulateMediaFeatures([{name: 'prefers-reduced-motion', value: 'reduce'}]);
   await page.setRequestInterception(true);
   let retainedRedirect = false;
   page.on('request', request => {
@@ -61,6 +62,11 @@ try {
     const response = await page.goto(input.origin + input.path);
     assert.equal(response.status(), 200);
     await capture("status");
+    assert(await page.$eval('[role="status"]', node => node.textContent.trim().length > 0));
+    assert(await page.evaluate(() =>
+      matchMedia('(prefers-reduced-motion: reduce)').matches &&
+      document.documentElement.scrollWidth <= innerWidth
+    ));
     for (const message of input.messages) {
       assert(await page.evaluate(value => document.body.textContent.includes(value), message));
     }
@@ -79,10 +85,41 @@ try {
     await capture('review');
     assert(await page.$eval('main', main => main.scrollWidth <= document.documentElement.clientWidth));
     result.stage = 'accept';
-    await submit('button[type=submit]');
+    const reviewForm = await page.$eval('form[action$="/accept"]', form => ({
+      path: form.getAttribute('action'),
+      fields: [...new FormData(form)]
+    }));
+    const otherTab = await browser.newPage();
+    await otherTab.setRequestInterception(true);
+    otherTab.on('request', request => new URL(request.url()).origin === input.origin
+      ? request.continue() : request.abort());
+    await otherTab.goto(`${input.origin}/checkout/${input.locale}`);
+
+    const [, replay] = await Promise.all([
+      submit('button[type=submit]'),
+      otherTab.evaluate(async ({path, fields}) => {
+        const response = await fetch(path, {method: 'POST', body: new URLSearchParams(fields)});
+        return {status: response.status, path: new URL(response.url).pathname};
+      }, reviewForm)
+    ]);
     const path = new URL(page.url()).pathname;
+    assert.equal(replay.status, 200);
+    assert.equal(replay.path, path);
+    await otherTab.close();
     assert.match(path, /^\/checkout\/(en|af)\/status\/[a-f0-9-]+$/u);
     result.stage = 'handoff';
+    await submit('form[action$="/handoff"] button');
+    assert(retainedRedirect);
+
+    result.stage = 'unresolved';
+    assert.equal((await page.goto(input.origin + path + '?status=success')).status(), 404);
+    assert.equal((await page.goto(input.origin + path)).status(), 200);
+    assert(await page.$('main [role="status"]'));
+    await page.focus('form[action$="/handoff"] button');
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Shift+Tab');
+    assert(await page.$eval('form[action$="/handoff"] button', button => button.matches(':focus-visible')));
+    retainedRedirect = false;
     await submit('form[action$="/handoff"] button');
     assert(retainedRedirect);
     result.path = path;

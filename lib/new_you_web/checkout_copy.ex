@@ -88,6 +88,13 @@ if Mix.env() == :test do
 
     def eligible_disclosure?(_, _), do: false
 
+    @doc false
+    def amount(minor, locale) when is_integer(minor) and minor >= 0 and locale in ["en", "af"] do
+      separator = if locale == "af", do: ",", else: "."
+      fractional = minor |> rem(100) |> Integer.to_string() |> String.pad_leading(2, "0")
+      "#{@currency} #{div(minor, 100)}#{separator}#{fractional}"
+    end
+
     @tokens ~r/\{\{([a-z_]+)\}\}/
 
     @doc false

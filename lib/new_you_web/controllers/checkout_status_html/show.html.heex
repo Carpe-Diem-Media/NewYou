@@ -3,7 +3,8 @@
     <h1 id="checkout-status" class="break-words text-design-heading-md font-design-bold">
       {@heading}
     </h1>
-    <div :if={@messages != []} role="status" class="space-y-design-sm">
+    <div :if={@receipt_amount || @messages != []} role="status" class="space-y-design-sm">
+      <p :if={@receipt_amount}>{@receipt_amount}</p>
       <p :for={message <- @messages}>{message}</p>
     </div>
     <.form :if={@handoff} for={%{}} action={@handoff.path} class="space-y-design-sm">

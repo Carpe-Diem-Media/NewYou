@@ -806,7 +806,12 @@ defmodule NewYou.Commerce.HostedCheckoutTest do
       assessment = accept_purchase(payer, recipient, :assessment)
 
       assert {:error, :checkout_unavailable} =
+               HostedCheckout.prepare(payer.credentials, assessment, @provider_scope)
+
+      assert {:ok, %{status: :prepared}} =
                HostedCheckout.prepare(payer.credentials, assessment, @scope)
+
+      assert_no_financial_effects(assessment.purchase_id)
 
       assert {:ok, _} = HostedCheckout.prepare(payer.credentials, accepted, @scope)
       s1_evidence = payment(accepted)

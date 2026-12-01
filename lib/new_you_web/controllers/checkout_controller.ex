@@ -39,7 +39,7 @@ if Mix.env() == :test do
             CheckoutCopy.eligible_disclosure?(terms, locale) do
           %{
             label: text!("commerce.product.#{key}.title", locale),
-            amount: amount(terms.amount_minor, locale),
+            amount: CheckoutCopy.amount(terms.amount_minor, locale),
             product: key
           }
         end
@@ -88,14 +88,19 @@ if Mix.env() == :test do
              Map.take(quote, [:operation_id, :quote_id, :disclosure_fingerprint])}
           )
 
+        label = if locale == "en", do: "You", else: "Jy"
+
         render(conn, :review,
           locale: locale,
+          payer: text!("commerce.checkout.review.payer", locale, %{"payer_label" => label}),
+          recipient:
+            text!("commerce.checkout.review.recipient", locale, %{"recipient_label" => label}),
           token: token,
           heading: text!("commerce.checkout.review.title", locale),
           product: text!("commerce.product.#{key}.title", locale),
           total:
             text!("commerce.checkout.review.total", locale, %{
-              "active_price" => amount(quote.amount_minor, locale)
+              "active_price" => CheckoutCopy.amount(quote.amount_minor, locale)
             }),
           allocation: allocation(quote, locale),
           accept: text!("commerce.checkout.accept.action", locale)
@@ -154,6 +159,7 @@ if Mix.env() == :test do
       |> render(:show,
         heading: text!("commerce.checkout.review.changed", locale),
         messages: [],
+        receipt_amount: nil,
         handoff: nil,
         refresh: nil
       )
@@ -180,24 +186,19 @@ if Mix.env() == :test do
         text!("commerce.product.bundle.allocation.intro", locale),
         text!("commerce.product.bundle.allocation.assessment", locale, %{
           "assessment_component_amount" =>
-            amount(quote.components.assessment.amount_minor, locale)
+            CheckoutCopy.amount(quote.components.assessment.amount_minor, locale)
         }),
         text!("commerce.product.bundle.allocation.plan", locale, %{
-          "plan_component_amount" => amount(quote.components.plan.amount_minor, locale)
+          "plan_component_amount" =>
+            CheckoutCopy.amount(quote.components.plan.amount_minor, locale)
         }),
         text!("commerce.product.catalogue.price.saving", locale, %{
-          "bundle_saving" => amount(quote.discount_minor, locale)
+          "bundle_saving" => CheckoutCopy.amount(quote.discount_minor, locale)
         })
       ]
     end
 
     defp allocation(_, _), do: []
-
-    defp amount(minor, locale) do
-      separator = if locale == "af", do: ",", else: "."
-
-      "ZAR #{div(minor, 100)}#{separator}#{String.pad_leading(Integer.to_string(rem(minor, 100)), 2, "0")}"
-    end
 
     defp text!(key, locale, tokens \\ %{}) do
       {:ok, value} = CheckoutCopy.fetch(key, locale, tokens)

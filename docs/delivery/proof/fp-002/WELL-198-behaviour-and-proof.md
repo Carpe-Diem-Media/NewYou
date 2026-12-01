@@ -41,6 +41,10 @@ The Chromium test is enabled with `WELL198_BROWSER_PROOF=1`. Run it through `mis
 
 An earlier three-suite run passed 40/41. Its fresh-BEAM subprocess exited before reporting startup. The isolated test and subsequent 41-test run passed. Cause remains unconfirmed. Capture sanitized startup and supervision evidence if it recurs.
 
+## Hallmark and design-system evidence
+
+NewYou design lint passed after replacing default spacing, typography and breakpoints with repository tokens. Hallmark ran with `--scope app --render` on nine sanitized Phoenix captures for Assessment, Plan and bundle offers, review and status, with the compiled application CSS and the local font. The introducing review-control wrap failures at 320px cleared after using the existing narrow spacing token and keeping the approved text. The final capture run reported 90 FAIL, 10 REFLEX and 32 WARN. FAIL and REFLEX findings point to shared compiled CSS, including vendor transition and palette rules and existing design tokens. They are outside the checkout change. The checkout preserves the existing design system and does not alter those declarations. No introduced FAIL or REFLEX remained in the captured screens. This records the render evidence, with screen-reader and broader accessibility verification tracked above.
+
 ## Store disposition
 
 Store Blueprint Hardening was inspected at `949821ac589addb6e595f6333370ed65cf8d5ef7`.

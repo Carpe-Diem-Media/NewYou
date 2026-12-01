@@ -331,6 +331,18 @@ defmodule NewYou.Commerce.HostedPaymentEvidenceTest do
       assert {:ok, accepted} = OfferAdmission.accept(authority, acceptance(quote))
       settle_fixture_purchase(payer, accepted, key)
 
+      assert {:ok, %{rights: %{}, outstanding?: true}} =
+               Entitlements.fixture_purchase_access(recipient.credentials, accepted.purchase_id)
+
+      assert {:error, :rights_unavailable} =
+               Entitlements.fixture_purchase_access(payer.credentials, accepted.purchase_id)
+
+      assert {:error, :purchase_unavailable} =
+               Commerce.fixture_purchase_payment_status(
+                 recipient.credentials,
+                 accepted.purchase_id
+               )
+
       account = Ash.get!(NewYou.Identity.Account, recipient.account_id, authorize?: false)
 
       held =
@@ -403,6 +415,8 @@ defmodule NewYou.Commerce.HostedPaymentEvidenceTest do
       assert review.resp_body =~ "ZAR 200,00"
       assert review.resp_body =~ "ZAR 349,00"
       assert review.resp_body =~ "ZAR 549,00"
+      assert review.resp_body =~ "Betaler: Jy"
+      assert review.resp_body =~ "Aankoop vir: Jy"
       [_, token] = Regex.run(~r/name="review" value="([^"]+)"/, review.resp_body)
       params = %{"review" => token, "_csrf_token" => csrf}
 
@@ -470,6 +484,9 @@ defmodule NewYou.Commerce.HostedPaymentEvidenceTest do
 
             assert {:ok, %{assessment: :available_unused, plan: :held_unconsumed}} =
                      Entitlements.fixture_purchase_rights(payer.credentials, id)
+
+            status = checkout_request(payer, :get, path, %{}, csrf_state)
+            assert status.resp_body =~ "Bedrag betaal: ZAR 549,00"
 
             next_offers = checkout_request(payer, :get, "/checkout/af", %{}, csrf_state)
             assert next_offers.status == 200
@@ -608,6 +625,7 @@ defmodule NewYou.Commerce.HostedPaymentEvidenceTest do
           if is_binary(result["operation"]), do: P805.track_operation(result["operation"])
           assert result["passed"] == true, "Chromium checkout stopped at #{result["stage"]}"
           assert_receive {^tag, "POST", "/transaction/initialize", _, payload}
+          refute_receive {^tag, "POST", "/transaction/initialize", _, _}, 0
           reference = payload["reference"]
 
           send_webhook(key, %{
@@ -630,6 +648,26 @@ defmodule NewYou.Commerce.HostedPaymentEvidenceTest do
                      [],
                      %{}
                    )
+
+          assert [%{id: payment_id}] =
+                   VerifiedPayment
+                   |> Ash.Query.filter(purchase_id == ^id)
+                   |> Ash.read!(authorize?: false)
+
+          rights =
+            Entitlements.PlanRight
+            |> Ash.Query.filter(purchase_id == ^id and payment_id == ^payment_id)
+            |> Ash.read!(authorize?: false)
+
+          expected =
+            case product do
+              :assessment -> [:assessment]
+              :plan -> [:plan]
+              :bundle -> [:assessment, :plan]
+            end
+
+          assert Enum.sort(Enum.map(rights, & &1.component)) == expected
+          assert Enum.all?(rights, &(&1.recipient_id == payer.account_id))
 
           keys =
             ["commerce.payment.reason.verified"] ++

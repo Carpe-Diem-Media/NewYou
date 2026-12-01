@@ -3,6 +3,8 @@
   <section class="space-y-design-sm px-design-base">
     <h2 class="text-design-heading-sm font-design-bold">{@product}</h2>
     <p>{@total}</p>
+    <p>{@payer}</p>
+    <p>{@recipient}</p>
     <p :for={line <- @allocation}>{line}</p>
   </section>
   <.form for={%{}} data-checkout-review action={"/checkout/#{@locale}/accept"}>

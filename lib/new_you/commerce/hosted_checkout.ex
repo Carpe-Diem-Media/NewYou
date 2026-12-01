@@ -38,6 +38,7 @@ defmodule NewYou.Commerce.HostedCheckout do
 
   if Mix.env() in [:dev, :test] do
     alias NewYou.Commerce.{
+      AssessmentAdmissions,
       HostedDispatch,
       OfferAdmission,
       PaystackCheckout,
@@ -221,6 +222,7 @@ defmodule NewYou.Commerce.HostedCheckout do
            :ok <- OfferAdmission.current_parties_privacy(purchase),
            %{terms: %{product: product}} = accepted <- OfferAdmission.bound_snapshot(purchase),
            true <- product_allowed?(scope, product),
+           :ok <- AssessmentAdmissions.check_payable(purchase, product),
            true <- development_source_allowed?(purchase, accepted),
            true <- snapshot === accepted,
            {:ok, false} <-

@@ -35,7 +35,10 @@ if Mix.env() == :test do
       payment = Commerce.fixture_purchase_payment_status(credentials, id)
       rights = Entitlements.fixture_purchase_access(credentials, id)
 
-      conn = assign(conn, :handoff, handoff(payment, credentials, id, locale))
+      conn =
+        conn
+        |> assign(:handoff, handoff(payment, credentials, id, locale))
+        |> assign(:receipt_amount, receipt_amount(payment, credentials, id, locale))
 
       payment = payment_after_access(payment, rights)
 
@@ -44,6 +47,27 @@ if Mix.env() == :test do
         keys -> render_keys(conn, locale, :ok, keys ++ ["commerce.checkout.status.refresh"])
       end
     end
+
+    defp receipt_amount({:ok, state}, credentials, id, locale)
+         when state in [:verified, :verified_grant_pending] do
+      with {:ok, snapshot} <- OfferAdmission.snapshot(credentials, id),
+           true <- CheckoutCopy.eligible_offer?(snapshot.terms),
+           true <-
+             CheckoutCopy.eligible_disclosure?(
+               snapshot.terms,
+               Atom.to_string(snapshot.terms.language)
+             ),
+           {:ok, text} <-
+             CheckoutCopy.fetch("commerce.payment.receipt.amount", locale, %{
+               "active_price" => CheckoutCopy.amount(snapshot.terms.amount_minor, locale)
+             }) do
+        text
+      else
+        _ -> nil
+      end
+    end
+
+    defp receipt_amount(_, _, _, _), do: nil
 
     defp handoff({:ok, state}, _credentials, id, locale) when state in [:accepted, :prepared] do
       if Application.get_env(:new_you, :s2_checkout_fixture_listener) do
@@ -82,6 +106,7 @@ if Mix.env() == :test do
         |> render(:show,
           heading: heading,
           handoff: conn.assigns[:handoff],
+          receipt_amount: conn.assigns[:receipt_amount],
           messages: messages,
           refresh: refresh
         )
