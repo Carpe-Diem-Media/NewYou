@@ -23,7 +23,7 @@
       <p class="border-y border-design-hairline py-design-base font-design-bold">{@total}</p>
       <p :for={line <- @allocation}>{line}</p>
       <.form
-        class="pt-design-sm"
+        class="grid pt-design-sm design-tablet:justify-items-start"
         for={%{}}
         data-checkout-review
         action={"/checkout/#{@locale}/accept"}

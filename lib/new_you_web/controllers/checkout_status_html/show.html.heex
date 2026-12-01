@@ -11,11 +11,16 @@
       <div :if={@messages != []} role="status" class="space-y-design-sm">
         <p :for={message <- @messages}>{message}</p>
       </div>
-      <.form :if={@handoff} for={%{}} action={@handoff.path} class="space-y-design-sm">
+      <.form
+        :if={@handoff}
+        for={%{}}
+        action={@handoff.path}
+        class="grid gap-design-sm design-tablet:justify-items-start"
+      >
         <p>{@handoff.body}</p>
         <.primary_button type="submit" adaptive>{@handoff.action}</.primary_button>
       </.form>
-      <form :if={@refresh} method="get">
+      <form :if={@refresh} method="get" class="grid design-tablet:justify-items-start">
         <.secondary_button type="submit">{@refresh}</.secondary_button>
       </form>
     </section>

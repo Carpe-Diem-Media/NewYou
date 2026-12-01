@@ -10,7 +10,7 @@
   ],
   "implementation_revision": {
     "git_sha": "c544f7c725794015deaa649745de37d49630c13f",
-    "semantics": "WELL-219 fixture receipt, WELL-191 DEV-only Voelgoedwinkel Paystack TEST recovery, and WELL-224 bounded failure diagnostics. WELL-198 adds three-product local TEST checkout, exact component recovery and scoped browser status. The live TEST checkout adapts draft PR #339\u2019s responsive review and status layout and uses the canonical approval packet. A current unexpired Verify reservation supplies the active verification phase. The Chromium proof runs the owning scheduled Verify after handoff and reconnects to the original result. The payer projection classifies a transient Verify read failure without issuing a new payment request. The proof covers actor and session denial, ambiguous handoff, receipt-correction messages, Chromium accessibility semantics and bounded status reads. Master Gate corrections bind the display reason to the current Verify reservation, gate all checkout status and actions on the approved accepted fixture, and allow localized handoff without changing accepted disclosure identity. The founder-approved review places the complete disclosure before acceptance in document and visual order."
+    "semantics": "WELL-219 fixture receipt, WELL-191 DEV-only Voelgoedwinkel Paystack TEST recovery, and WELL-224 bounded failure diagnostics. WELL-198 adds three-product local TEST checkout, exact component recovery and scoped browser status. The live TEST checkout adapts draft PR #339’s responsive review and status layout and uses the canonical approval packet. A current unexpired Verify reservation supplies the active verification phase. The Chromium proof runs the owning scheduled Verify after handoff and reconnects to the original result. The payer projection classifies a transient Verify read failure without issuing a new payment request. The proof covers actor and session denial, ambiguous handoff, receipt-correction messages, Chromium accessibility semantics and bounded status reads. Master Gate corrections bind the display reason to the current Verify reservation, gate all checkout status and actions on the approved accepted fixture, and allow localized handoff without changing accepted disclosure identity. The founder-approved review places the complete disclosure before acceptance in document and visual order. The native offer presentation orders the eligible bundle, Plan and Assessment in that sequence, with approved bundle saving copy and full-width mobile actions."
   },
   "authoritative_domain": "NewYou.Commerce",
   "collaborating_domains": [
@@ -357,7 +357,7 @@
           "Due time matches a claimable dispatch"
         ],
         "side_effects": [
-          "Reserve the next attempt and check its visibility independently before HTTP. Backoff grows from 30 seconds to a 900-second cap. The fixture accepts one integer Retry-After value, clamps it to 60\u2013900 seconds and only extends the current due time. Other forms use a 60-second fallback. Actual provider rate limiting is outside this fixture policy."
+          "Reserve the next attempt and check its visibility independently before HTTP. Backoff grows from 30 seconds to a 900-second cap. The fixture accepts one integer Retry-After value, clamps it to 60–900 seconds and only extends the current due time. Other forms use a 60-second fallback. Actual provider rate limiting is outside this fixture policy."
         ],
         "terminal": false,
         "source_ids": [
@@ -638,7 +638,8 @@
         "Stale and interrupted Verify completion",
         "Status denies wrong disclosure, terms and source scope",
         "Both handoff language switches",
-        "Review disclosure before acceptance at desktop and narrow widths"
+        "Review disclosure before acceptance at desktop and narrow widths",
+        "Ordered native offer cards and full-width offer actions at 320 and 1440 CSS pixels"
       ],
       "proves": "One verified primary payment and the accepted component set per original TEST source. Browser selection, sign in, handoff and rights use real Phoenix and PostgreSQL. Chromium replays the first accepted purchase after dropping its acknowledgement and confirms protected status on the original source. Phoenix rejects expired review bindings and withholds provider redirect capabilities from a foreign session. Revoked and expired Identity sessions fail closed. The browser accessibility tree exposes the status landmark and named control. Qualified Verify transport failures show approved degraded guidance. An ambiguous Initialize keeps the original reference without exposing a handoff action or issuing another Initialize.",
       "limits": "The opt-in local Chromium proof uses loopback and intercepts the reserved .invalid provider host. Remaining browser cases, Hallmark and hosted CI are tracked in the proof matrix.",
@@ -646,7 +647,9 @@
         "test",
         "s2_browser",
         "s2_matrix",
-        "s2_review_layout"
+        "s2_review_layout",
+        "s2_offer_cards",
+        "s2_status_layout"
       ]
     },
     {
@@ -862,7 +865,7 @@
       "id": "test",
       "path": "test/new_you/commerce/hosted_payment_evidence_test.exs",
       "symbol": "defmodule NewYou.Commerce.HostedPaymentEvidenceTest",
-      "sha256": "eacca1e35d5d92efc53fa259544177969cc02e0a88b2034e8d40ee52fcbb0eb1"
+      "sha256": "a77a8f47407084cd19f3aafb75d0a3b3c244b33ce0634ba4a1dd7558ce76aaa0"
     },
     {
       "id": "fixture_cleanup",
@@ -1024,7 +1027,7 @@
       "id": "s2_checkout",
       "path": "lib/new_you_web/controllers/checkout_controller.ex",
       "symbol": "def handoff(",
-      "sha256": "600c8e1b10031549a81065b1342932a794d88b599a29d074d379c729362ba144"
+      "sha256": "a78d0b613f40164da3176595fc478386b361e9fd54d167626e5785626a65347c"
     },
     {
       "id": "s2_copy",
@@ -1042,7 +1045,7 @@
       "id": "s2_browser",
       "path": "test/proof/well198_checkout_browser.mjs",
       "symbol": "const capture =",
-      "sha256": "b3894b0c810f0a19ca64562c2d61f2e823dd28788a865589fa977f67d16006ee"
+      "sha256": "2452d4e6ab412ffed66a33c033cf3bdd3fe597361197a783b2f177009564a3cc"
     },
     {
       "id": "s2_matrix",
@@ -1066,7 +1069,19 @@
       "id": "s2_review_layout",
       "path": "lib/new_you_web/controllers/checkout_status_html/review.html.heex",
       "symbol": "data-checkout-review",
-      "sha256": "2db8cf85cab3aa02188e8b948f9282a9bbf1b3064640fc1ce34e13f325bd8d00"
+      "sha256": "6422e995957fe13777e302289ab9f85f022adbc0272fa14ceb3161b95e3a8255"
+    },
+    {
+      "id": "s2_offer_cards",
+      "path": "lib/new_you_web/controllers/checkout_status_html/offers.html.heex",
+      "symbol": "offer.saving",
+      "sha256": "45c1e80aabbb8bbfa77e8e0a499f4669bcfb8228dd27b78d42edf1eec58d836b"
+    },
+    {
+      "id": "s2_status_layout",
+      "path": "lib/new_you_web/controllers/checkout_status_html/show.html.heex",
+      "symbol": "design-tablet:justify-items-start",
+      "sha256": "fc3d5e4b87462af042b67b58db71304418e080b700bd2416c9f8d7e4c9491239"
     }
   ]
 }

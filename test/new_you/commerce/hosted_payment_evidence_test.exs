@@ -543,6 +543,12 @@ defmodule NewYou.Commerce.HostedPaymentEvidenceTest do
       csrf_state = Plug.CSRFProtection.dump_state()
       offers = checkout_request(payer, :get, "/checkout/af", %{}, csrf_state)
       assert offers.status == 200
+
+      assert Regex.scan(~r/name="product" value="([^"]+)"/, offers.resp_body,
+               capture: :all_but_first
+             ) ==
+               [["bundle"], ["plan"], ["assessment"]]
+
       [_, csrf] = Regex.run(~r/name="_csrf_token"[^>]*value="([^"]+)"/, offers.resp_body)
       [_, operation] = Regex.run(~r/name="operation" value="([^"]+)"/, offers.resp_body)
       P805.track_operation(operation)
