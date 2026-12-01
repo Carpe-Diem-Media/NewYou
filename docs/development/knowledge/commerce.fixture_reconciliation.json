@@ -6,7 +6,7 @@
     "WELL-235"
   ],
   "implementation_revision": {
-    "git_sha": "230cb4885d66fc433c3f5605dec00715b2cf8581",
+    "git_sha": "06968f36b4691825b818dbc8a15f002f85a9e27f",
     "semantics": "TEST-only synthetic feeds, fenced transactional intake and immutable evidence, separate owner qualification, due recovery and per-window completeness."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -494,7 +494,8 @@
       "proves": "F-06 non-TEST isolation.",
       "limits": "Direct DEV no-start probe of the non-TEST code path.",
       "source_ids": [
-        "isolation"
+        "isolation",
+        "discovery"
       ]
     }
   ],
@@ -631,6 +632,12 @@
       "path": "test/proof/well235_provider_disabled.exs",
       "symbol": "WELL235_PROVIDER_DISABLED",
       "sha256": "8bb8fa6bf5e54241a3336f5dbca30b3dc3b68d2e07eebb3218bec6c8f45d7c9d"
+    },
+    {
+      "id": "discovery",
+      "path": "mix.exs",
+      "symbol": "well235_reconciliation_restart",
+      "sha256": "70ae14aee4818b2d86fcc0a1fe6cb56e4544c17c9e7b7a1acd2d6b94a3e89a84"
     },
     {
       "id": "roundtrip",
