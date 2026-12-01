@@ -9,8 +9,8 @@
     "WELL-198"
   ],
   "implementation_revision": {
-    "git_sha": "060d416c38525be862e211d507599a5603b0736d",
-    "semantics": "WELL-219 fixture receipt, WELL-191 DEV-only Voelgoedwinkel Paystack TEST recovery, and WELL-224 bounded failure diagnostics. WELL-198 adds three-product local TEST checkout, exact component recovery and scoped browser status. The live TEST checkout adapts draft PR #339’s responsive review and status layout and uses the canonical approval packet."
+    "git_sha": "fd52b620b829174e5821480e2ac47610f3dbaa99",
+    "semantics": "WELL-219 fixture receipt, WELL-191 DEV-only Voelgoedwinkel Paystack TEST recovery, and WELL-224 bounded failure diagnostics. WELL-198 adds three-product local TEST checkout, exact component recovery and scoped browser status. The live TEST checkout adapts draft PR #339’s responsive review and status layout and uses the canonical approval packet. A persisted pending Verify receipt supplies the active verification phase. The Chromium proof runs the owning scheduled Verify after handoff and reconnects to the original result."
   },
   "authoritative_domain": "NewYou.Commerce",
   "collaborating_domains": [
@@ -732,7 +732,7 @@
       "id": "commerce",
       "path": "lib/new_you/commerce.ex",
       "symbol": "def apply_hosted_payment_evidence(id)",
-      "sha256": "d3c37beeeb211a2b078107c9992c2f45ce0ce6327248553f49b2d5b61f7f777a"
+      "sha256": "4d092884b8a2569377bc842bf35ff5500ebcc707a1681d2994171fe0adca3511"
     },
     {
       "id": "checkout",
@@ -822,7 +822,7 @@
       "id": "test",
       "path": "test/new_you/commerce/hosted_payment_evidence_test.exs",
       "symbol": "defmodule NewYou.Commerce.HostedPaymentEvidenceTest",
-      "sha256": "1c8fdb485611e3fca833f7cf141bd715e24c6acf9bf1ec23ca1ab1f1dac65a3e"
+      "sha256": "0749e1b742e1eb15f23fc5c20f12be5400fc40164fd11cbeb0f0213bef4e3d10"
     },
     {
       "id": "fixture_cleanup",
@@ -996,7 +996,7 @@
       "id": "s2_status",
       "path": "lib/new_you_web/controllers/checkout_status_controller.ex",
       "symbol": "def show(",
-      "sha256": "1a9fdfe6f67f2f9b092a7027ea57615946ce42a81f8186ac28b97fdebc7666e2"
+      "sha256": "5e05a108e05bc94e7dfcf614fd89d77c39af32ae57cb5f2ee6a39d0c12aa8a72"
     },
     {
       "id": "s2_browser",
@@ -1008,7 +1008,7 @@
       "id": "s2_matrix",
       "path": "docs/delivery/proof/fp-002/WELL-198-behaviour-and-proof.md",
       "symbol": "## Acceptance criteria",
-      "sha256": "422d59d69fd4b72659b66ead3ff1f4caab986910214946457f5bc4084c9af541"
+      "sha256": "6f3af14851332acfed890139af1ba9027e9e59770aa39dbf0fef93aa5b761e67"
     }
   ]
 }
