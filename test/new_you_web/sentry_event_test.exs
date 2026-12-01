@@ -114,7 +114,7 @@ defmodule NewYouWeb.SentryEventTest do
     {output, status} =
       System.cmd(
         System.find_executable("elixir"),
-        ["--erl", "+S 2:2"] ++ code_paths ++ ["test/proof/sentry_capture.exs"],
+        ["--erl", "+S 2:2"] ++ code_paths ++ ["test/support/proof/sentry_capture.exs"],
         env: env,
         stderr_to_stdout: true
       )
