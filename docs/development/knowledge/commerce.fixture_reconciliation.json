@@ -6,7 +6,7 @@
     "WELL-235"
   ],
   "implementation_revision": {
-    "git_sha": "8384160a05a08ad3672b34074036ee44ff6bf90f",
+    "git_sha": "fd7eafa4bc4d3230b78a2cc5e3a85f79406b98d9",
     "semantics": "TEST-only synthetic feeds, fenced transactional intake and immutable evidence, separate owner qualification, due recovery and per-window completeness."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -401,7 +401,7 @@
       ]
     },
     {
-      "summary": "Source-backed AshOban selectors run with finite record limits. A discarded job cannot remove due work. Backoff caps the round at six, adds deterministic jitter and honours supported synthetic retry hints.",
+      "summary": "Source-backed AshOban selectors run with finite record limits on a two-worker TEST queue dedicated to reconciliation. Known-reference work uses its existing queue. A discarded job cannot remove due work. Backoff caps the round at six, adds deterministic jitter and honours supported synthetic retry hints.",
       "source_ids": [
         "runner",
         "window",
@@ -449,7 +449,7 @@
         "Independent SQL qualification peers",
         "Three-feed duplicate replay and early dispute",
         "Unclaimed refund denial",
-        "Both bundle component corrections after repricing"
+        "Both bundle component corrections after repricing via generated qualification work"
       ],
       "proves": "F-03 and F-04 through the original owner APIs.",
       "limits": "Existing dispute attribution rules still limit component effects.",
@@ -558,13 +558,13 @@
       "id": "window",
       "path": "lib/new_you/commerce/reconciliation_window.ex",
       "symbol": "defmodule NewYou.Commerce.ReconciliationWindow",
-      "sha256": "0a5f2302dbdde9deb5582e7cc65e50a6a5242448e9035e651820bbcabb06c894"
+      "sha256": "2e212e4f8a9ab67d257e67266f391360a9d35554ff42462ae45c4f851ffc57a0"
     },
     {
       "id": "observation",
       "path": "lib/new_you/commerce/reconciliation_observation.ex",
       "symbol": "defmodule NewYou.Commerce.ReconciliationObservation",
-      "sha256": "fd40e253923c882eb7acfb487f4d93e80a0c924904adc5c830bab57cfad61211"
+      "sha256": "9804d2ad57eb96d356ebd867aabe06c944795c96c37911cdcc33c7604ae012cb"
     },
     {
       "id": "worker",
@@ -606,19 +606,19 @@
       "id": "pagination",
       "path": "test/new_you/commerce/fixture_reconciliation_test.exs",
       "symbol": "terminal?: true",
-      "sha256": "90066935f67d2f10f7842333c232ee671ad3e0abc7313c9e004b37c44e39d7e1"
+      "sha256": "db467febfb4a520929e8dd708b33f2ad14cefac89dba6219ac3ee4660908ca88"
     },
     {
       "id": "effects",
       "path": "test/new_you/commerce/fixture_reconciliation_effect_test.exs",
       "symbol": "qualify_concurrently",
-      "sha256": "323ad5c1fc380e052bcecababbd5d3e8eef21bc74e0e77867d9f26ee85d5a267"
+      "sha256": "55c53fb4d73b653689f3562a3c48cd20b2995d9566410200b49a93c973ba49b3"
     },
     {
       "id": "recovery",
       "path": "test/new_you/commerce/fixture_reconciliation_recovery_test.exs",
       "symbol": "defp count_queries",
-      "sha256": "9f740313f6d8e969732c50bb53f9eecb261f1df73e0bf3bf7dd919b4e4c7f513"
+      "sha256": "e40d8a897f7200ff37757d4417294cb3647d7163d870e3b86ea891d529d3a0a1"
     },
     {
       "id": "fresh",
