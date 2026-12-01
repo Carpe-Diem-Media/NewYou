@@ -9,8 +9,8 @@
     "WELL-198"
   ],
   "implementation_revision": {
-    "git_sha": "6c625a4841218dcdf58647d7496509f76a430b97",
-    "semantics": "WELL-219 fixture receipt, WELL-191 DEV-only Voelgoedwinkel Paystack TEST recovery, and WELL-224 bounded failure diagnostics. WELL-198 adds three-product local TEST checkout, exact component recovery and scoped browser status."
+    "git_sha": "060d416c38525be862e211d507599a5603b0736d",
+    "semantics": "WELL-219 fixture receipt, WELL-191 DEV-only Voelgoedwinkel Paystack TEST recovery, and WELL-224 bounded failure diagnostics. WELL-198 adds three-product local TEST checkout, exact component recovery and scoped browser status. The live TEST checkout adapts draft PR #339’s responsive review and status layout and uses the canonical approval packet."
   },
   "authoritative_domain": "NewYou.Commerce",
   "collaborating_domains": [
@@ -738,7 +738,7 @@
       "id": "checkout",
       "path": "lib/new_you/commerce/hosted_checkout.ex",
       "symbol": "defp claim(",
-      "sha256": "e60cc74962d906111fba85e77709f898c811c1cabefb2ad9d36fd734e7a452f1"
+      "sha256": "d222e8b080a0a559a9e77a0b458956d0ac992e037e7938df6ff42c2d7c1a3599"
     },
     {
       "id": "dispatch",
@@ -822,7 +822,7 @@
       "id": "test",
       "path": "test/new_you/commerce/hosted_payment_evidence_test.exs",
       "symbol": "defmodule NewYou.Commerce.HostedPaymentEvidenceTest",
-      "sha256": "1dee161c5021b7e3662bac14d8da536f62825bc039d20b14d990fecfc52caded"
+      "sha256": "1c8fdb485611e3fca833f7cf141bd715e24c6acf9bf1ec23ca1ab1f1dac65a3e"
     },
     {
       "id": "fixture_cleanup",
@@ -984,31 +984,31 @@
       "id": "s2_checkout",
       "path": "lib/new_you_web/controllers/checkout_controller.ex",
       "symbol": "def handoff(",
-      "sha256": "9b19b0ab16b6e2dad28bdfd759c89e3364027c544bd01c78a973c35a2838105a"
+      "sha256": "367ffaa89169178920f4c6f3bd58e577f38850f1020cf63685672405a038de73"
     },
     {
       "id": "s2_copy",
       "path": "lib/new_you_web/checkout_copy.ex",
       "symbol": "def eligible_disclosure?(",
-      "sha256": "522ef62513857a22894a41a9d919f7c45c48c9393382e84ec6b365ef933be172"
+      "sha256": "0de31db6c38c8392d1fe4f451839dbaf5df717301b6db8b6935dba3e2a0be3b0"
     },
     {
       "id": "s2_status",
       "path": "lib/new_you_web/controllers/checkout_status_controller.ex",
       "symbol": "def show(",
-      "sha256": "aa141668a8ee17b26e5479d709d8989d0ff2958f4bea99f023ef22aa9ba1db92"
+      "sha256": "1a9fdfe6f67f2f9b092a7027ea57615946ce42a81f8186ac28b97fdebc7666e2"
     },
     {
       "id": "s2_browser",
       "path": "test/proof/well198_checkout_browser.mjs",
       "symbol": "const capture =",
-      "sha256": "e7dd53b2a8171c165344677a756a0db7835429fa1e2c98a29d7229da51baa2ef"
+      "sha256": "6a49ca7e1ef8395a8aad83ab5fd23e622902fc0f0f05458ceb054e394f35d578"
     },
     {
       "id": "s2_matrix",
       "path": "docs/delivery/proof/fp-002/WELL-198-behaviour-and-proof.md",
       "symbol": "## Acceptance criteria",
-      "sha256": "36ccec2eefe6eb773415c20ec0ba5f81c2ddbe44d6e6f9f53c90cac163fd62a4"
+      "sha256": "422d59d69fd4b72659b66ead3ff1f4caab986910214946457f5bc4084c9af541"
     }
   ]
 }
