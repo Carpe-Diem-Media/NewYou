@@ -1,0 +1,15 @@
+# Runtime report
+
+Record profile, selected capabilities, execution ID, exact revision and dirty inputs, environment and toolchain, time window, fixture and provider mode, workload and limits. List exact commands and outcomes. For each selected check record PASS, FAIL, INCOMPLETE, BLOCKED or N/A, with evidence or a concrete reason. Report totals and separate excluded capabilities from missing evidence.
+
+For each material finding record consequence, reproduction, affected owner interface, observed evidence, competing explanations, confidence and Plane disposition. Separate intentionally triggered failures from unexpected failures. Keep diagnostic references scoped and omit sensitive payloads.
+
+| Overall | Meaning |
+| --- | --- |
+| PASS | All selected applicable checks passed. |
+| PASS_WITH_FINDINGS | All selected applicable checks passed and non-blocking findings remain. |
+| FAIL | At least one applicable required check failed. |
+| INCOMPLETE | Evidence could not establish the selected coverage, including an interrupted run. |
+| BLOCKED | Safety, authority or prerequisites prevented the selected execution. |
+
+Preserve all individual results when more than one condition applies. A runtime report covers the selected execution and cannot certify a release or PR.

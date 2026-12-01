@@ -12,6 +12,8 @@ metadata:
 
 - [igniter](references/igniter/igniter.md)
 
+For Sentry install or upgrade, check whether the pinned SDK offers a supported Igniter installer and preview its patch before use. Preserve the [NewYou runtime and privacy boundaries](../../../docs/development/observability-runbook.md). Apply a scoped manual change if the installer cannot express them.
+
 ## Searching Documentation
 
 ```sh
