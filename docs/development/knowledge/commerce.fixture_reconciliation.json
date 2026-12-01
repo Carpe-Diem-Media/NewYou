@@ -6,7 +6,7 @@
     "WELL-235"
   ],
   "implementation_revision": {
-    "git_sha": "fd7eafa4bc4d3230b78a2cc5e3a85f79406b98d9",
+    "git_sha": "909a8fb7dd101a5d1dd73f80fcd8ddb6d33f92e7",
     "semantics": "TEST-only synthetic feeds, fenced transactional intake and immutable evidence, separate owner qualification, due recovery and per-window completeness."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -552,7 +552,7 @@
       "id": "runner",
       "path": "lib/new_you/commerce/fixture_reconciliation.ex",
       "symbol": "defmodule NewYou.Commerce.FixtureReconciliation",
-      "sha256": "bbd5864e5fa064a6ba37e162f37926056ad3568944704169a64db3fd74fab739"
+      "sha256": "73ee729321d96129f1afae63ffd6366fe790b096dc508a7b695cb53ff3191742"
     },
     {
       "id": "window",
@@ -612,13 +612,13 @@
       "id": "effects",
       "path": "test/new_you/commerce/fixture_reconciliation_effect_test.exs",
       "symbol": "qualify_concurrently",
-      "sha256": "55c53fb4d73b653689f3562a3c48cd20b2995d9566410200b49a93c973ba49b3"
+      "sha256": "03e87aa6dcd8df21005535fab925ac820da5d628a24258a112a43ff70bdf366c"
     },
     {
       "id": "recovery",
       "path": "test/new_you/commerce/fixture_reconciliation_recovery_test.exs",
       "symbol": "defp count_queries",
-      "sha256": "e40d8a897f7200ff37757d4417294cb3647d7163d870e3b86ea891d529d3a0a1"
+      "sha256": "5d9e05ee79194b805d582163f7d4da959b53a099e8da8f342d9df61201224a21"
     },
     {
       "id": "fresh",
