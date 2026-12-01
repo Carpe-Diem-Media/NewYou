@@ -9,7 +9,7 @@
     "WELL-198"
   ],
   "implementation_revision": {
-    "git_sha": "896bd0bad97232579cc76ef61b954b25e1c0d0a4",
+    "git_sha": "c9378315f60ce5271978b1282ec331f14c4674f8",
     "semantics": "WELL-219 fixture receipt, WELL-191 DEV-only Voelgoedwinkel Paystack TEST recovery, and WELL-224 bounded failure diagnostics. WELL-198 adds three-product local TEST checkout, exact component recovery and scoped browser status. The live TEST checkout adapts draft PR #339\u2019s responsive review and status layout and uses the canonical approval packet. A current unexpired Verify reservation supplies the active verification phase. The Chromium proof runs the owning scheduled Verify after handoff and reconnects to the original result. The payer projection classifies a transient Verify read failure without issuing a new payment request. The proof covers actor and session denial, ambiguous handoff, receipt-correction messages, Chromium accessibility semantics and bounded status reads. Master Gate corrections bind the display reason to the current Verify reservation, gate all checkout status and actions on the approved accepted fixture, and allow localized handoff without changing accepted disclosure identity. The founder-approved review places the complete disclosure before acceptance in document and visual order."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -775,7 +775,7 @@
       "id": "commerce",
       "path": "lib/new_you/commerce.ex",
       "symbol": "def apply_hosted_payment_evidence(id)",
-      "sha256": "107c27d0f69eedced766fd875f105857da9387e1844ef5bd100e2b3e905cf4ad"
+      "sha256": "9b5227dc9c2055bbeacfaa2b249c947868034e595d1de16594eca468c0957752"
     },
     {
       "id": "checkout",
@@ -793,13 +793,13 @@
       "id": "evidence",
       "path": "lib/new_you/commerce/hosted_payment_evidence.ex",
       "symbol": "def verify_due(id)",
-      "sha256": "d9e0f3fe2ebe860fe0276f2ebac172c0405fcef7183ee218ed6a19e714178d23"
+      "sha256": "c385588f35438566dce4108b07595a53dd86e5409b3bd5996f5940d9899a347c"
     },
     {
       "id": "receipt",
       "path": "lib/new_you/commerce/hosted_payment_receipt.ex",
       "symbol": "identity :source_evidence",
-      "sha256": "2b97dc50e4f858dede05ee01e64f6a3a361f5c9bf6b267380cf37dd09c5bcd64"
+      "sha256": "d60637ed34c85b43100c4636833b53c470b45d59286ff8be58e2a38bb78e1eda"
     },
     {
       "id": "receipt_action",
@@ -901,7 +901,7 @@
       "id": "migration_test",
       "path": "test/new_you/commerce/migration_roundtrip_test.exs",
       "symbol": "payment evidence migration preserves legacy rows",
-      "sha256": "e5894ffb6a38afcb1979aa602958f0afe627f7259cb40c1a885c6bbf0533a935"
+      "sha256": "91b99ffda905534a43414423afe3b41e3c9349fd53dfcd0da7f3588b536e9373"
     },
     {
       "id": "audit_pattern",

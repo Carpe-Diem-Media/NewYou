@@ -6,7 +6,7 @@
     "WELL-221"
   ],
   "implementation_revision": {
-    "git_sha": "8384160a05a08ad3672b34074036ee44ff6bf90f",
+    "git_sha": "c9378315f60ce5271978b1282ec331f14c4674f8",
     "semantics": "Provider-disabled refund dispatch, recoverable capped reads, source-qualified excess, durable provider ID conflict classification and privacy-safe Entitlements convergence."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -906,7 +906,7 @@
       "id": "roundtrip",
       "path": "test/new_you/commerce/migration_roundtrip_test.exs",
       "symbol": "refund migrations roundtrip",
-      "sha256": "4a888fd6fe28a6698c2639168c81fbefe83c6ebfc9d391272538df24ce0d093e"
+      "sha256": "91b99ffda905534a43414423afe3b41e3c9349fd53dfcd0da7f3588b536e9373"
     },
     {
       "id": "migration_1",

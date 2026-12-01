@@ -6,8 +6,8 @@
     "WELL-235"
   ],
   "implementation_revision": {
-    "git_sha": "06968f36b4691825b818dbc8a15f002f85a9e27f",
-    "semantics": "TEST-only synthetic feeds, fenced transactional intake and immutable evidence, separate owner qualification, due recovery and per-window completeness."
+    "git_sha": "c9378315f60ce5271978b1282ec331f14c4674f8",
+    "semantics": "TEST-only fenced page intake, explicit continuation of exhausted segments, immutable discovery observations, and source-bound qualification and retry through the existing Commerce owners."
   },
   "authoritative_domain": "NewYou.Commerce",
   "collaborating_domains": [
@@ -151,6 +151,30 @@
         "runner",
         "observation"
       ]
+    },
+    {
+      "module": "NewYou.Commerce.FixtureReconciliation",
+      "function": "resume",
+      "arity": 2,
+      "visibility": "internal",
+      "arguments": [
+        "window_id",
+        "now"
+      ],
+      "returns": [
+        "Ok for a committed resume. Bounded error for a non-exhausted or unavailable window."
+      ],
+      "side_effects": [
+        "Resume an exhausted segment at the stored position in the same fixed window, preserving captured evidence."
+      ],
+      "caller_constraints": [
+        "Trusted TEST fixture runner with the original feed ordering."
+      ],
+      "source_ids": [
+        "runner",
+        "window",
+        "pagination"
+      ]
     }
   ],
   "persistence": [
@@ -174,6 +198,19 @@
       ],
       "source_ids": [
         "migration",
+        "roundtrip"
+      ]
+    },
+    {
+      "migration": "priv/repo/migrations/20261201192042_well235_reconciliation_recovery.exs",
+      "tables": [
+        "commerce_reconciliation_windows"
+      ],
+      "constraints": [
+        "reconciliation_window_shape"
+      ],
+      "source_ids": [
+        "continuation_migration",
         "roundtrip"
       ]
     }
@@ -213,7 +250,8 @@
       "intake_terminal",
       "observation_unresolved",
       "observation_resolved",
-      "reconciliation_complete"
+      "reconciliation_complete",
+      "exhausted"
     ],
     "transitions": [
       {
@@ -337,6 +375,54 @@
           "runner",
           "observation"
         ]
+      },
+      {
+        "from_state": "claimed",
+        "to_state": "exhausted",
+        "guards": [
+          "A valid nonterminal page reaches a 1,000-page segment boundary under the current fence."
+        ],
+        "side_effects": [
+          "Commit that page and its observations, retain the exact position and clear the next read time."
+        ],
+        "terminal": false,
+        "source_ids": [
+          "runner",
+          "window",
+          "pagination"
+        ]
+      },
+      {
+        "from_state": "exhausted",
+        "to_state": "due",
+        "guards": [
+          "The trusted TEST caller requests resume and a row lock confirms that the window is exhausted."
+        ],
+        "side_effects": [
+          "Schedule the next segment without changing its bounds or position. Superseded jobs do not advance the position."
+        ],
+        "terminal": false,
+        "source_ids": [
+          "runner",
+          "window",
+          "continuation_migration"
+        ]
+      },
+      {
+        "from_state": "observation_unresolved",
+        "to_state": "observation_unresolved",
+        "guards": [
+          "An owner transaction returns an error and the original observation remains due after rollback."
+        ],
+        "side_effects": [
+          "Under a fresh lock, retain a bounded owner_failure reason and a backoff due time. A concurrent completed qualification is preserved."
+        ],
+        "terminal": false,
+        "source_ids": [
+          "runner",
+          "qualification",
+          "effects"
+        ]
       }
     ]
   },
@@ -372,6 +458,14 @@
         "observation",
         "pagination"
       ]
+    },
+    {
+      "summary": "A structurally eligible unsupported dispute retains a normalized identifier and revision with an unknown outcome. Only an exact original payment, reference and amount plus a current nonconflicting owner case covering the observed revision resolves it. This confirmation creates no receipt or financial effect.",
+      "source_ids": [
+        "qualification",
+        "binding",
+        "effects"
+      ]
     }
   ],
   "concurrency": [
@@ -384,6 +478,14 @@
     },
     {
       "summary": "Independent observation workers serialize on the observation row. Cross-window replay uses existing receipt identities and original Commerce lifecycle locks.",
+      "source_ids": [
+        "runner",
+        "qualification",
+        "effects"
+      ]
+    },
+    {
+      "summary": "Independent PostgreSQL sessions for discovery, signed webhook processing and known-reference Verify converge under the owning Purchase lock. Distinct discovery observations use distinct IDs and digests. The proof checks PostgreSQL blocker chains and records connection checkout plus probe time.",
       "source_ids": [
         "runner",
         "qualification",
@@ -427,6 +529,15 @@
         "binding",
         "effects"
       ]
+    },
+    {
+      "summary": "Exhausted segments wait for explicit continuation at the stored page position. A failed owner write rolls back before retry disposition is committed, and the scheduler rediscovers the retriable observation from the stored due time.",
+      "source_ids": [
+        "runner",
+        "window",
+        "effects",
+        "continuation_migration"
+      ]
     }
   ],
   "tests": [
@@ -435,7 +546,8 @@
       "cases": [
         "All three feed shapes, overlap and late backfill",
         "Explicit short and empty terminal pages",
-        "Independent feed progress during outage and timeout, intermediate throttle and malformed evidence redaction"
+        "Independent feed progress during outage and timeout, intermediate throttle and malformed evidence redaction",
+        "Actual page 1,000 exhaustion, explicit resume and rejection of repeated, backward and cyclic continuations"
       ],
       "proves": "F-01 and the page/diagnostic aspects of F-03 and F-06.",
       "limits": "Fixture ordering and late-arrival scenarios are finite.",
@@ -449,12 +561,18 @@
         "Independent SQL qualification peers",
         "Three-feed duplicate replay and early dispute",
         "Unclaimed refund denial",
-        "Both bundle component corrections after repricing via generated qualification work; 20 and 40 observation backlogs drained through the worker"
+        "Both bundle component corrections after repricing via generated qualification work; 20 and 40 observation backlogs drained through the worker",
+        "Identifiable unsupported dispute settles only against an exact current owner case; foreign and newer cases stay unresolved",
+        "Owner SQL fault rolls back and persists a minimized retry; scheduler requalifies and proof inspects Logger and telemetry",
+        "Fresh BEAM scheduler qualifies committed payment, dispute and refund observations and recovers the original right and acknowledgement versions",
+        "Independent PostgreSQL contention across distinct discovery, signed webhook and known-reference Verify",
+        "Terminal loss, stale restore, refund and completed deletion preserve the original financial history and prevent right reconstruction"
       ],
-      "proves": "F-03 and F-04 through the original owner APIs.",
-      "limits": "Existing dispute attribution rules still limit component effects.",
+      "proves": "F-02, F-03, F-04, F-05 and F-06 through the existing owner actions and generated work.",
+      "limits": "Controlled TEST workload. Pool samples include checkout and backend identification. The contention sample measures time to observe both blocker chains.",
       "source_ids": [
-        "effects"
+        "effects",
+        "fresh"
       ]
     },
     {
@@ -477,13 +595,15 @@
       "cases": [
         "Legacy receipt preservation",
         "Invalid window rejection",
-        "Rollback refusal with retained work"
+        "Rollback refusal with retained work",
+        "Continuation shape rejects early exhaustion and rollback refuses retained segment progress"
       ],
       "proves": "F-05 and F-06 schema evidence.",
       "limits": "Uses only a disposable transaction-scoped schema.",
       "source_ids": [
         "roundtrip",
-        "migration"
+        "migration",
+        "continuation_migration"
       ]
     },
     {
@@ -543,7 +663,8 @@
   "proof_limitations": [
     "Synthetic EV-043, EV-044 and EV-055 analogues only. WELL-196 owns actual-provider qualification and empirical proof.",
     "The source selects and orders the bounded fixture window and supplies a trustworthy terminal marker. Across passes, recover late inserts within the rerun window or explicit backfill. Finite overlap gives no promise about arbitrary later inserts.",
-    "Correction recovery composes existing guarded refund and dispute semantics. Unidentifiable malformed evidence requires investigation and keeps the affected window incomplete."
+    "Correction recovery composes existing guarded refund and dispute semantics. Unidentifiable malformed evidence requires investigation and keeps the affected window incomplete.",
+    "Resuming a segment assumes the same stable synthetic feed ordering and half-open window. An exhausted window is incomplete until explicit terminal intake and resolution of all retained observations."
   ],
   "follow_up_tickets": [
     "WELL-196"
@@ -553,19 +674,19 @@
       "id": "runner",
       "path": "lib/new_you/commerce/fixture_reconciliation.ex",
       "symbol": "defmodule NewYou.Commerce.FixtureReconciliation",
-      "sha256": "73ee729321d96129f1afae63ffd6366fe790b096dc508a7b695cb53ff3191742"
+      "sha256": "58b68b8d8383a7f2e10dfa6ec0cfbae8e6d4df728f8a8b6e0bafb96560a7f5f9"
     },
     {
       "id": "window",
       "path": "lib/new_you/commerce/reconciliation_window.ex",
       "symbol": "defmodule NewYou.Commerce.ReconciliationWindow",
-      "sha256": "2e212e4f8a9ab67d257e67266f391360a9d35554ff42462ae45c4f851ffc57a0"
+      "sha256": "b3b9b9d923ae16d87a5456e56d825e66784a8a632c6dbd1a921f86f4b99d266b"
     },
     {
       "id": "observation",
       "path": "lib/new_you/commerce/reconciliation_observation.ex",
       "symbol": "defmodule NewYou.Commerce.ReconciliationObservation",
-      "sha256": "9804d2ad57eb96d356ebd867aabe06c944795c96c37911cdcc33c7604ae012cb"
+      "sha256": "48d7503e5d401ea175d13fe82e03d5c3a7ee013d6045efc65d47f9e014f57461"
     },
     {
       "id": "worker",
@@ -577,13 +698,13 @@
       "id": "qualification",
       "path": "test/support/commerce/fixture_reconciliation_evidence.ex",
       "symbol": "def apply(:payment, observation)",
-      "sha256": "fa89b2c452d85662eae874f26304814f81fad251139125eb30d43f5557ce5379"
+      "sha256": "5cd64b01cb8ebef1fea447c46713e52c10deec0b8f2f6d0ed078b75a768f2193"
     },
     {
       "id": "binding",
       "path": "test/support/commerce/fixture_dispute_evidence.ex",
       "symbol": "def record_discovery(digest, observation)",
-      "sha256": "c99a62636016cc4bdb356d9eb87e60614b0e7620c62cea3197b388710ba517ff"
+      "sha256": "3dc1df1aa5a04c987f5abe3b702621011ca3202a780d83ea8cfe9728eacc6f71"
     },
     {
       "id": "payment",
@@ -607,13 +728,13 @@
       "id": "pagination",
       "path": "test/new_you/commerce/fixture_reconciliation_test.exs",
       "symbol": "terminal?: true",
-      "sha256": "a90069dec3fb92448296e0e83a36313d22f96103ec4b084432b273b9ea45a58c"
+      "sha256": "bc2ef7fc512a08c177764f31900a1de76d4a18371bc90099ed21581fd6404a46"
     },
     {
       "id": "effects",
       "path": "test/new_you/commerce/fixture_reconciliation_effect_test.exs",
       "symbol": "qualify_concurrently",
-      "sha256": "1a6a5bb4c979aa1b394a83feda0cd6f7723953ec085c13a64d12da9197707567"
+      "sha256": "0104c5db7438585c9118bae1d71ac4523cbf72f7a2e1a3962fe1f758958a71cd"
     },
     {
       "id": "recovery",
@@ -625,13 +746,13 @@
       "id": "fresh",
       "path": "test/proof/well235_reconciliation_restart.exs",
       "symbol": "WELL235_COMPLETED",
-      "sha256": "30bdfc6e71237317cc2c126d1c6ac3404ac1ac9ccff85a49ce35d65d9577707d"
+      "sha256": "eaeb352f4fd24343ce0ea66230f43748c002ae68f0ef2df7f228a4ce1c05aa67"
     },
     {
       "id": "isolation",
       "path": "test/proof/well235_provider_disabled.exs",
       "symbol": "WELL235_PROVIDER_DISABLED",
-      "sha256": "8bb8fa6bf5e54241a3336f5dbca30b3dc3b68d2e07eebb3218bec6c8f45d7c9d"
+      "sha256": "25eddc0ea209fe4b5e12d23c34ba2f00dd093bd9e740b7ec1bdb96c0bfa056b4"
     },
     {
       "id": "discovery",
@@ -643,7 +764,13 @@
       "id": "roundtrip",
       "path": "test/new_you/commerce/migration_roundtrip_test.exs",
       "symbol": "reconciliation migration preserves existing receipts",
-      "sha256": "4a888fd6fe28a6698c2639168c81fbefe83c6ebfc9d391272538df24ce0d093e"
+      "sha256": "91b99ffda905534a43414423afe3b41e3c9349fd53dfcd0da7f3588b536e9373"
+    },
+    {
+      "id": "continuation_migration",
+      "path": "priv/repo/migrations/20261201192042_well235_reconciliation_recovery.exs",
+      "symbol": "defmodule NewYou.Repo.Migrations.Well235ReconciliationRecovery",
+      "sha256": "762a124828c08d1c7f598e2580844f45ee4bd643aeda63e1ecad45df26bc6d22"
     }
   ]
 }
