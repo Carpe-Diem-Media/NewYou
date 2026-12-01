@@ -42,7 +42,27 @@ defmodule NewYou.Commerce.FixtureDisputeEvidence do
   end
 
   @doc false
-  def normalize_discovery(data), do: normalize(data)
+  def normalize_discovery(data), do: normalize(data, :discovery)
+
+  @doc false
+  def confirm_discovery(observation) do
+    with {:ok, %VerifiedPayment{} = payment} <- discovery_payment(observation),
+         {:ok, existing} <- FixtureDisputes.read_identity(observation.dispute_id) do
+      if current_disposition?(existing, payment, observation),
+        do: {:ok, :resolved},
+        else: {:ok, :owner_unresolved}
+    else
+      {:error, :unsupported} -> {:ok, :awaiting_source}
+      error -> error
+    end
+  end
+
+  defp current_disposition?(nil, _, _), do: false
+
+  defp current_disposition?(dispute, payment, observation) do
+    valid_identity?(dispute, payment, observation) and not dispute.conflict? and
+      dispute.state != :unresolved and dispute.revision >= observation.revision
+  end
 
   @doc false
   def record_discovery(digest, observation) do
@@ -59,10 +79,7 @@ defmodule NewYou.Commerce.FixtureDisputeEvidence do
     do: bind_observation(:crypto.hash(:sha256, raw), observation, :webhook)
 
   defp bind_observation(digest, observation, source) do
-    with {:ok, payment} <- original_payment(observation.transaction),
-         {:ok, %Purchase{} = purchase} <-
-           FixtureCorrectionSource.lock_purchase(payment.purchase_id),
-         :ok <- validate_source(purchase, payment, observation),
+    with {:ok, %VerifiedPayment{} = payment} <- discovery_payment(observation),
          {:ok, existing} <- FixtureDisputes.read_identity(observation.dispute_id),
          true <- valid_identity?(existing, payment, observation),
          {:ok, receipt} <- record_digest(digest, observation, payment.id, source, nil) do
@@ -72,6 +89,18 @@ defmodule NewYou.Commerce.FixtureDisputeEvidence do
       {:error, :unsupported} -> :unsupported
       {:error, _} -> @unavailable
       _ -> :unsupported
+    end
+  end
+
+  defp discovery_payment(observation) do
+    with {:ok, payment} <- original_payment(observation.transaction),
+         {:ok, %Purchase{} = purchase} <-
+           FixtureCorrectionSource.lock_purchase(payment.purchase_id),
+         :ok <- validate_source(purchase, payment, observation) do
+      {:ok, payment}
+    else
+      {:ok, nil} -> {:error, :unsupported}
+      error -> error
     end
   end
 
@@ -197,6 +226,8 @@ defmodule NewYou.Commerce.FixtureDisputeEvidence do
     end
   end
 
+  defp normalize(data), do: normalize(data, :receipt)
+
   defp normalize(
          %{
            "scope" => "newyou_dispute_fixture",
@@ -207,15 +238,17 @@ defmodule NewYou.Commerce.FixtureDisputeEvidence do
            "currency" => "ZAR",
            "revision" => revision,
            "outcome" => status
-         } = data
+         } = data,
+         provenance
        )
        when map_size(data) == 8 and is_binary(reference) and byte_size(reference) == 32 and
-              is_integer(amount) and amount in 1..@max_amount and is_integer(revision) and
+              is_integer(amount) and amount in 1..@max_amount and is_binary(status) and
+              is_integer(revision) and
               revision in 1..2_147_483_647 do
     with true <- reference =~ ~r/\A[0-9a-f]{32}\z/,
          {:ok, transaction} <- HostedPaymentEvidence.lossless_id(transaction_id),
          {:ok, dispute} <- HostedPaymentEvidence.lossless_id(dispute_id),
-         {:ok, outcome} <- Map.fetch(@outcomes, status) do
+         {:ok, outcome} <- normalize_outcome(status, provenance) do
       {:ok,
        %{
          reference: reference,
@@ -231,7 +264,10 @@ defmodule NewYou.Commerce.FixtureDisputeEvidence do
     end
   end
 
-  defp normalize(_), do: :error
+  defp normalize(_, _), do: :error
+
+  defp normalize_outcome(status, :discovery), do: {:ok, Map.get(@outcomes, status, :unknown)}
+  defp normalize_outcome(status, :receipt), do: Map.fetch(@outcomes, status)
 
   defp emit(stage) do
     :telemetry.execute([:new_you, :commerce, :fixture_dispute, :checkpoint], %{count: 1}, %{

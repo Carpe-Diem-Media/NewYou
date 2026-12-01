@@ -18,6 +18,7 @@ id = Ecto.UUID.generate()
     raise "non-TEST release called the fixture feed"
   end)
 
+{:error, :provider_disabled} = FixtureReconciliation.resume(id, now)
 {:error, :provider_disabled} = FixtureReconciliation.qualify(id, now)
 {:error, :provider_disabled} = FixtureReconciliation.status(id)
 

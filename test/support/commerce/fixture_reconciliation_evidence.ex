@@ -67,8 +67,18 @@ defmodule NewYou.Commerce.FixtureReconciliationEvidence do
   end
 
   def apply(:dispute, observation) do
+    attrs = payload(observation)
+
+    if attrs.outcome == :unknown do
+      FixtureDisputeEvidence.confirm_discovery(attrs)
+    else
+      apply_dispute(observation.digest, attrs)
+    end
+  end
+
+  defp apply_dispute(digest, attrs) do
     with {:ok, %FixtureDisputeReceipt{} = receipt} <-
-           FixtureDisputeEvidence.record_discovery(observation.digest, payload(observation)),
+           FixtureDisputeEvidence.record_discovery(digest, attrs),
          :ok <- Commerce.apply_fixture_dispute_receipt(receipt.id),
          {:ok, current} <- Ash.get(FixtureDisputeReceipt, receipt.id, authorize?: false) do
       dispute_disposition(current)

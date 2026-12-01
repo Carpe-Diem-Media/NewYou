@@ -149,6 +149,80 @@ defmodule NewYou.Commerce.FixtureReconciliationTest do
              Scan.status(payment.id)
   end
 
+  test "the last permitted nonterminal page commits and pauses until explicit resume" do
+    now = DateTime.utc_now()
+    assert {:ok, window} = Scan.open(:payment, DateTime.add(now, -60), now, now)
+    Ash.update!(window, %{position: 999}, action: :progress, authorize?: false)
+    row = slot(:payment, 1)
+
+    assert :ok = Scan.read_page(window.id, now, fn _, _, _, 999 -> {:ok, [row], 1000} end)
+
+    assert {:ok,
+            %{
+              position: 1000,
+              terminal?: false,
+              complete?: false,
+              retry_at: nil,
+              reason: :exhausted,
+              unresolved: 1
+            }} = Scan.status(window.id)
+
+    assert observed(window.id) == MapSet.new([digest(:payment, 1)])
+
+    owner = self()
+    later = DateTime.add(now, 3600)
+    assert :ok = Scan.read_page(window.id, later, fn _, _, _, _ -> send(owner, :futile_read) end)
+    refute_received :futile_read
+
+    assert :ok = Scan.resume(window.id, later)
+
+    assert :ok =
+             Scan.read_page(window.id, later, fn _, _, _, 1000 ->
+               {:ok, [row, slot(:payment, 2)], :terminal}
+             end)
+
+    assert {:ok, %{position: 1001, terminal?: true, complete?: false, unresolved: 2}} =
+             Scan.status(window.id)
+
+    assert observed(window.id) == MapSet.new([digest(:payment, 1), digest(:payment, 2)])
+    assert {:error, :unavailable} = Scan.resume(window.id, later)
+  end
+
+  test "repeated or backward continuations cannot commit a cycle or lose a page" do
+    now = DateTime.utc_now()
+    assert {:ok, window} = Scan.open(:payment, DateTime.add(now, -60), now, now)
+
+    assert :ok =
+             Scan.read_page(window.id, now, fn _, _, _, 0 -> {:ok, [slot(:payment, 1)], 1} end)
+
+    assert :ok =
+             Scan.read_page(window.id, DateTime.add(now, 6), fn _, _, _, 1 ->
+               {:ok, [slot(:payment, 2)], 2}
+             end)
+
+    time = DateTime.add(now, 12)
+
+    retry =
+      Enum.reduce([2, 1, 0], time, fn next, due ->
+        assert :ok =
+                 Scan.read_page(window.id, due, fn _, _, _, 2 ->
+                   {:ok, [slot(:payment, 3)], next}
+                 end)
+
+        assert {:ok, %{reason: :invalid_page, position: 2, unresolved: 2, retry_at: retry_at}} =
+                 Scan.status(window.id)
+
+        retry_at
+      end)
+
+    assert :ok =
+             Scan.read_page(window.id, retry, fn _, _, _, 2 ->
+               {:ok, [slot(:payment, 3)], :terminal}
+             end)
+
+    assert observed(window.id) == MapSet.new(1..3, &digest(:payment, &1))
+  end
+
   defp slot(feed, id) do
     base = %{
       "id" => Integer.to_string(id),

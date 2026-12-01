@@ -17,8 +17,11 @@ defmodule NewYou.Commerce.ReconciliationWindow do
                        "reconciliation_window_shape",
                        check: """
                        feed IN ('payment', 'refund', 'dispute') AND from_at < until_at AND
-                       until_at - from_at <= interval '1 day' AND position BETWEEN 0 AND 1000 AND fence >= 0 AND
-                       ((terminal AND due_at IS NULL) OR (NOT terminal AND due_at IS NOT NULL)) AND
+                       until_at - from_at <= interval '1 day' AND position >= 0 AND fence >= 0 AND
+                       CASE WHEN terminal THEN due_at IS NULL AND reason IS NULL
+                            WHEN reason = 'exhausted' THEN
+                              due_at IS NULL AND position > 0 AND mod(position, 1000) = 0
+                            ELSE due_at IS NOT NULL END AND
                        failures BETWEEN 0 AND 6
                        """
     end
@@ -100,6 +103,6 @@ defmodule NewYou.Commerce.ReconciliationWindow do
     attribute :failures, :integer, allow_nil?: false, default: 0
 
     attribute :reason, :atom,
-      constraints: [one_of: [:timeout, :unavailable, :rate_limited, :invalid_page]]
+      constraints: [one_of: [:timeout, :unavailable, :rate_limited, :invalid_page, :exhausted]]
   end
 end

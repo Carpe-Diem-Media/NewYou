@@ -168,6 +168,70 @@ defmodule NewYou.Commerce.MigrationRoundtripTest do
     end)
   end
 
+  test "continuation migration preserves due windows and refuses to erase a paused checkpoint" do
+    migration = {
+      20_261_201_192_042,
+      "priv/repo/migrations/20261201192042_well235_reconciliation_recovery.exs",
+      NewYou.Repo.Migrations.Well235ReconciliationRecovery
+    }
+
+    load_migrations([migration])
+    schema = "well235_continuation_" <> String.replace(Ecto.UUID.generate(), "-", "")
+    table = "#{schema}.commerce_reconciliation_windows"
+
+    Sandbox.unboxed_run(Repo, fn ->
+      assert {:error, :probe_complete} =
+               Repo.transaction(fn ->
+                 Repo.query!("CREATE SCHEMA #{schema}")
+
+                 Repo.query!(
+                   "CREATE TABLE #{table} (LIKE public.commerce_reconciliation_windows INCLUDING ALL)"
+                 )
+
+                 run_migration(migration, :down, schema)
+
+                 Repo.query!("""
+                 INSERT INTO #{table} (feed, from_at, until_at, due_at, position)
+                 VALUES ('dispute', now() - interval '1 hour', now(), now(), 999)
+                 """)
+
+                 run_migration(migration, :up, schema)
+
+                 assert [[999, true, false]] =
+                          Repo.query!(
+                            "SELECT position, due_at IS NOT NULL, terminal FROM #{table}"
+                          ).rows
+
+                 assert {:error,
+                         %Postgrex.Error{postgres: %{constraint: "reconciliation_window_shape"}}} =
+                          Repo.query(
+                            "UPDATE #{table} SET due_at = NULL, reason = 'exhausted'",
+                            [],
+                            mode: :savepoint
+                          )
+
+                 Repo.query!(
+                   "UPDATE #{table} SET due_at = NULL, reason = 'exhausted', position = 1000"
+                 )
+
+                 Repo.query!("SAVEPOINT retain_continuation")
+
+                 assert_raise Postgrex.Error,
+                              ~r/Cannot remove retained reconciliation continuation/,
+                              fn ->
+                                run_migration(migration, :down, schema)
+                              end
+
+                 Repo.query!("ROLLBACK TO SAVEPOINT retain_continuation")
+
+                 assert [[1000, nil, false, "exhausted"]] =
+                          Repo.query!("SELECT position, due_at, terminal, reason FROM #{table}").rows
+
+                 Repo.rollback(:probe_complete)
+               end)
+    end)
+  end
+
   test "TEST provider migration preserves fixture state and refuses to discard a real provider claim" do
     base = @migrations ++ @correction_migrations ++ @offer_migrations ++ [@dispatch_migration]
     load_migrations(base ++ @refund_base ++ [@provider_dispatch_migration])

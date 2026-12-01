@@ -107,7 +107,15 @@ defmodule NewYou.Commerce.ReconciliationObservation do
       constraints: [one_of: [:unresolved, :resolved]]
 
     attribute :reason, :atom,
-      constraints: [one_of: [:pending, :invalid_observation, :awaiting_source, :owner_unresolved]]
+      constraints: [
+        one_of: [
+          :pending,
+          :invalid_observation,
+          :awaiting_source,
+          :owner_unresolved,
+          :owner_failure
+        ]
+      ]
 
     attribute :attempts, :integer, allow_nil?: false, default: 0
     attribute :due_at, :utc_datetime_usec

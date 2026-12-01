@@ -5,8 +5,9 @@ defmodule NewYou.Commerce.FixtureReconciliation do
   performs no network operations.
 
   Each feed returns pages of at most 20 bounded objects for a fixed, half-open
-  one-day-or-shorter window, with at most 1,000 pages. Split a window
-  into smaller passes if this limit is reached. Positions are zero-based page numbers. A nonempty
+  one-day-or-shorter window, with at most 1,000 pages per scheduled segment.
+  An exhausted segment pauses until an explicit resume from its committed
+  position, within the same window. Positions are zero-based page numbers. A nonempty
   page may advance exactly one position. Only the fixture's explicit terminal
   marker closes intake. The fixture must provide stable ordering for a read
   pass, including a source identity tie-breaker. Use a new pass over an
@@ -93,6 +94,28 @@ defmodule NewYou.Commerce.FixtureReconciliation do
       end
     end
 
+    @doc """
+    Resume an exhausted TEST window from its committed position in the same
+    fixture feed. A caller must retain the original window and ordering contract.
+    """
+    @spec resume(Ecto.UUID.t(), DateTime.t()) :: :ok | {:error, atom()}
+    def resume(id, now) do
+      case transact(ReconciliationWindow, fn -> resume_locked(id, now) end) do
+        {:ok, %ReconciliationWindow{}} -> :ok
+        _ -> @unavailable
+      end
+    end
+
+    defp resume_locked(id, now) do
+      case locked(ReconciliationWindow, id) do
+        {:ok, %ReconciliationWindow{reason: :exhausted} = window} ->
+          Ash.update(window, %{due_at: now, reason: nil}, action: :progress, authorize?: false)
+
+        _ ->
+          @unavailable
+      end
+    end
+
     defp claim(id, now) do
       with {:ok, window} <- locked(ReconciliationWindow, id) do
         if due?(window.due_at, now) do
@@ -141,7 +164,7 @@ defmodule NewYou.Commerce.FixtureReconciliation do
          when is_list(rows) and length(rows) <= @page_limit do
       position = window.position + 1
 
-      if (next == :terminal or (rows != [] and next == position and position < @max_pages)) and
+      if (next == :terminal or (rows != [] and next == position)) and
            Enum.all?(rows, &(:erlang.external_size(&1) <= 2_048)) do
         {:page, Enum.map(rows, &capture_attrs(window, &1, now)), next == :terminal}
       else
@@ -172,14 +195,17 @@ defmodule NewYou.Commerce.FixtureReconciliation do
       with :ok <- capture(observations) do
         checkpoint(:before_checkpoint)
 
+        position = window.position + 1
+        exhausted? = not terminal? and rem(position, @max_pages) == 0
+
         Ash.update(
           window,
           %{
-            position: window.position + 1,
+            position: position,
             terminal?: terminal?,
-            due_at: if(terminal?, do: nil, else: now),
+            due_at: if(terminal? or exhausted?, do: nil, else: now),
             failures: 0,
-            reason: nil
+            reason: if(exhausted?, do: :exhausted)
           },
           action: :progress,
           authorize?: false
@@ -215,7 +241,7 @@ defmodule NewYou.Commerce.FixtureReconciliation do
     def qualify(id, now) do
       case transact(ReconciliationObservation, fn -> classify_due(id, now) end) do
         {:ok, _} -> :ok
-        _ -> @unavailable
+        {:error, _} -> retry_after_owner_failure(id, now)
       end
     end
 
@@ -238,15 +264,38 @@ defmodule NewYou.Commerce.FixtureReconciliation do
             classify(observation, %{state: :resolved, due_at: nil, reason: nil})
 
           reason when reason in [:awaiting_source, :owner_unresolved] ->
-            {attempts, delay} = backoff(observation.id, observation.attempts)
-
-            classify(observation, %{
-              due_at: DateTime.add(now, delay),
-              attempts: attempts,
-              reason: reason
-            })
+            defer_observation(observation, now, reason)
         end
       end
+    end
+
+    # A failed owner SQL write can abort the transaction. Persist the retry
+    # only after rollback, then recheck that a competing worker left it due.
+    defp retry_after_owner_failure(id, now) do
+      case transact(ReconciliationObservation, fn -> defer_if_due(id, now) end) do
+        {:ok, _} -> :ok
+        _ -> @unavailable
+      end
+    end
+
+    defp defer_if_due(id, now) do
+      with {:ok, observation} <- locked(ReconciliationObservation, id) do
+        if due?(observation.due_at, now) do
+          defer_observation(observation, now, :owner_failure)
+        else
+          {:ok, :idle}
+        end
+      end
+    end
+
+    defp defer_observation(observation, now, reason) do
+      {attempts, delay} = backoff(observation.id, observation.attempts)
+
+      classify(observation, %{
+        due_at: DateTime.add(now, delay),
+        attempts: attempts,
+        reason: reason
+      })
     end
 
     defp classify(observation, attrs),
@@ -354,5 +403,9 @@ defmodule NewYou.Commerce.FixtureReconciliation do
     """
     @spec status(Ecto.UUID.t()) :: result(map())
     def status(_), do: {:error, :provider_disabled}
+
+    @doc false
+    @spec resume(Ecto.UUID.t(), DateTime.t()) :: {:error, :provider_disabled}
+    def resume(_, _), do: {:error, :provider_disabled}
   end
 end
