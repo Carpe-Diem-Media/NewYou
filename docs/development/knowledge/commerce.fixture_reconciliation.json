@@ -1,0 +1,642 @@
+{
+  "schema_version": 1,
+  "capability_id": "commerce.fixture_reconciliation",
+  "purpose": "Discover synthetic payment, refund and dispute observations missed by receipt ingress or known-reference recovery. Persist replayable evidence and route financial effects to the existing Commerce and Entitlements owners.",
+  "implementing_tickets": [
+    "WELL-235"
+  ],
+  "implementation_revision": {
+    "git_sha": "8384160a05a08ad3672b34074036ee44ff6bf90f",
+    "semantics": "TEST-only synthetic feeds, fenced transactional intake and immutable evidence, separate owner qualification, due recovery and per-window completeness."
+  },
+  "authoritative_domain": "NewYou.Commerce",
+  "collaborating_domains": [
+    {
+      "domain": "NewYou.Entitlements",
+      "interface": "Existing source-specific grants and correction consequences",
+      "ownership": "Creates or updates access only through the existing owner interfaces, with current lifecycle, scope and privacy guards.",
+      "source_ids": [
+        "payment",
+        "right",
+        "effects"
+      ]
+    }
+  ],
+  "ash": [
+    {
+      "domain": "NewYou.Commerce",
+      "resource": "NewYou.Commerce.ReconciliationWindow",
+      "actions": [
+        "open",
+        "progress",
+        "due",
+        "read_page"
+      ],
+      "caller_boundary": "Private actions. Oban context gates due enumeration and generated work. Only TEST compiles the actions.",
+      "source_ids": [
+        "window",
+        "runner",
+        "worker"
+      ]
+    },
+    {
+      "domain": "NewYou.Commerce",
+      "resource": "NewYou.Commerce.ReconciliationObservation",
+      "actions": [
+        "capture",
+        "classify",
+        "due",
+        "qualify"
+      ],
+      "caller_boundary": "Private actions. Oban context gates due enumeration and generated work. Only TEST compiles the actions.",
+      "source_ids": [
+        "observation",
+        "runner",
+        "worker"
+      ]
+    }
+  ],
+  "interfaces": [
+    {
+      "module": "NewYou.Commerce.FixtureReconciliation",
+      "function": "open",
+      "arity": 4,
+      "visibility": "internal",
+      "arguments": [
+        "feed",
+        "from_at",
+        "until_at",
+        "now"
+      ],
+      "returns": [
+        "Window or bounded error."
+      ],
+      "side_effects": [
+        "Persist a due fixed window for one feed."
+      ],
+      "caller_constraints": [
+        "Only the trusted TEST fixture runner or its workers call this interface."
+      ],
+      "source_ids": [
+        "runner",
+        "window"
+      ]
+    },
+    {
+      "module": "NewYou.Commerce.FixtureReconciliation",
+      "function": "read_page",
+      "arity": 3,
+      "visibility": "internal",
+      "arguments": [
+        "window_id",
+        "now",
+        "reader"
+      ],
+      "returns": [
+        "Ok for committed progress, pause, stale or non-due work. Bounded error on failed persistence or in-transaction entry."
+      ],
+      "side_effects": [
+        "Commit a claim, read outside SQL, then atomically record the page and intake progress."
+      ],
+      "caller_constraints": [
+        "Only the trusted TEST fixture runner or its workers call this interface."
+      ],
+      "source_ids": [
+        "runner",
+        "window",
+        "observation"
+      ]
+    },
+    {
+      "module": "NewYou.Commerce.FixtureReconciliation",
+      "function": "qualify",
+      "arity": 2,
+      "visibility": "internal",
+      "arguments": [
+        "observation_id",
+        "now"
+      ],
+      "returns": [
+        "Ok for resolved, durably retried or non-due work. Bounded error for transient write failures."
+      ],
+      "side_effects": [
+        "Check the original Commerce binding and classify or retry under the observation lock."
+      ],
+      "caller_constraints": [
+        "Only the trusted TEST fixture runner or its workers call this interface."
+      ],
+      "source_ids": [
+        "runner",
+        "qualification"
+      ]
+    },
+    {
+      "module": "NewYou.Commerce.FixtureReconciliation",
+      "function": "status",
+      "arity": 1,
+      "visibility": "internal",
+      "arguments": [
+        "window_id"
+      ],
+      "returns": [
+        "Position, terminal flag, unresolved count and oldest timestamp, retry date and completeness flag."
+      ],
+      "side_effects": [
+        "Read aggregate operational progress without exposing raw provider data."
+      ],
+      "caller_constraints": [
+        "Only the trusted TEST fixture runner or its workers call this interface."
+      ],
+      "source_ids": [
+        "runner",
+        "observation"
+      ]
+    }
+  ],
+  "persistence": [
+    {
+      "migration": "priv/repo/migrations/20261201175223_well235_fixture_reconciliation.exs",
+      "tables": [
+        "commerce_reconciliation_windows",
+        "commerce_reconciliation_observations",
+        "commerce_hosted_payment_receipts",
+        "commerce_fixture_refund_receipts",
+        "commerce_fixture_dispute_receipts"
+      ],
+      "constraints": [
+        "reconciliation_window_shape",
+        "reconciliation_observation_shape",
+        "reconciliation_window_due",
+        "reconciliation_observation_due",
+        "reconciliation_observation_unresolved",
+        "commerce_reconciliation_observations_evidence_index",
+        "commerce_reconciliation_observations_window_id_fkey"
+      ],
+      "source_ids": [
+        "migration",
+        "roundtrip"
+      ]
+    }
+  ],
+  "request_flow": [
+    {
+      "summary": "The TEST-only adapter reads one fixed half-open window at a time. A monotone page position and explicit terminal marker bound intake. A new overlapping pass or explicit backfill is needed for arrivals behind an earlier position.",
+      "source_ids": [
+        "runner",
+        "pagination"
+      ]
+    },
+    {
+      "summary": "One committed fence precedes the read. Retained normalized observations and intake position commit together under a current fence. Independent owner qualification starts from durable observations.",
+      "source_ids": [
+        "runner",
+        "window",
+        "observation",
+        "recovery"
+      ]
+    },
+    {
+      "summary": "Completion requires terminal intake and no unresolved observation. Commerce separately owns financial truth and Entitlements owns resulting rights. A qualified Commerce consequence can still await delivery.",
+      "source_ids": [
+        "runner",
+        "qualification",
+        "payment",
+        "right"
+      ]
+    }
+  ],
+  "lifecycle": {
+    "states": [
+      "due",
+      "claimed",
+      "paused",
+      "intake_terminal",
+      "observation_unresolved",
+      "observation_resolved",
+      "reconciliation_complete"
+    ],
+    "transitions": [
+      {
+        "from_state": "due",
+        "to_state": "claimed",
+        "guards": [
+          "The window is non-terminal and due."
+        ],
+        "side_effects": [
+          "Increment the fence and commit a 30-second lease."
+        ],
+        "terminal": false,
+        "source_ids": [
+          "runner",
+          "window"
+        ]
+      },
+      {
+        "from_state": "claimed",
+        "to_state": "due",
+        "guards": [
+          "A nonempty page has exactly the next position and every record can be accounted for. The fence still matches."
+        ],
+        "side_effects": [
+          "Commit immutable observations and advance the intake position atomically."
+        ],
+        "terminal": false,
+        "source_ids": [
+          "runner",
+          "observation"
+        ]
+      },
+      {
+        "from_state": "claimed",
+        "to_state": "paused",
+        "guards": [
+          "The current fence sees timeout, unavailability, rate limiting or inconsistent page evidence."
+        ],
+        "side_effects": [
+          "Retain the previous position and persist the next read time and bounded reason."
+        ],
+        "terminal": false,
+        "source_ids": [
+          "runner",
+          "window"
+        ]
+      },
+      {
+        "from_state": "paused",
+        "to_state": "claimed",
+        "guards": [
+          "The next read is due or the former lease expired."
+        ],
+        "side_effects": [
+          "Take a fresh fenced claim. A former worker cannot append to the new claim."
+        ],
+        "terminal": false,
+        "source_ids": [
+          "runner",
+          "recovery"
+        ]
+      },
+      {
+        "from_state": "claimed",
+        "to_state": "intake_terminal",
+        "guards": [
+          "The bounded reader returns an explicit terminal marker and all page objects are accounted for."
+        ],
+        "side_effects": [
+          "Persist terminal intake. Outstanding observations remain independently visible."
+        ],
+        "terminal": true,
+        "source_ids": [
+          "runner",
+          "pagination"
+        ]
+      },
+      {
+        "from_state": "observation_unresolved",
+        "to_state": "observation_resolved",
+        "guards": [
+          "Existing Commerce qualification accepts or replays exact-source evidence, or current qualified truth settles an identifiable earlier observation."
+        ],
+        "side_effects": [
+          "Persist disposition, keep historical payload and digest immutable, and clear the due time."
+        ],
+        "terminal": true,
+        "source_ids": [
+          "runner",
+          "qualification",
+          "effects"
+        ]
+      },
+      {
+        "from_state": "observation_unresolved",
+        "to_state": "observation_unresolved",
+        "guards": [
+          "A source is missing or Commerce cannot confirm the observation."
+        ],
+        "side_effects": [
+          "Leave recoverable evidence due after bounded backoff. Unidentifiable malformed objects keep a digest and visible disposition without a read loop."
+        ],
+        "terminal": false,
+        "source_ids": [
+          "runner",
+          "observation",
+          "qualification"
+        ]
+      },
+      {
+        "from_state": "intake_terminal",
+        "to_state": "reconciliation_complete",
+        "guards": [
+          "Every retained observation is resolved."
+        ],
+        "side_effects": [
+          "Expose completion for this window and read pass."
+        ],
+        "terminal": true,
+        "source_ids": [
+          "runner",
+          "observation"
+        ]
+      }
+    ]
+  },
+  "security_invariants": [
+    {
+      "summary": "The scanner, schedulers and qualification adapter exist only in TEST. No adapter runs in DEV or PROD. The non-TEST hosted payment action cannot cast discovery provenance.",
+      "source_ids": [
+        "runner",
+        "window",
+        "observation",
+        "isolation"
+      ]
+    },
+    {
+      "summary": "List evidence retains its own source discriminator. It has no webhook authentication claim, Verify binding or reserved-read token. A dispute must bind the persisted original verified collection and exact reference before first application.",
+      "source_ids": [
+        "qualification",
+        "binding",
+        "effects"
+      ]
+    },
+    {
+      "summary": "Refund discovery can only process a claimed original Commerce obligation. The receipt processor still checks reference, amount, transaction, currency and provider refund identity. Discovery never reserves or dispatches a refund.",
+      "source_ids": [
+        "qualification",
+        "effects"
+      ]
+    },
+    {
+      "summary": "Only fixture fields accepted by strict shape parsers are retained. Malformed input retains a digest when it fits the page size budget. SQL telemetry is suppressed for evidence values and checkpoint events contain only a fixed stage.",
+      "source_ids": [
+        "runner",
+        "observation",
+        "pagination"
+      ]
+    }
+  ],
+  "concurrency": [
+    {
+      "summary": "A PostgreSQL row lock arbitrates each lease and checkpoint. The short lease transaction commits before the read. A second transaction rechecks the fence before recording evidence.",
+      "source_ids": [
+        "runner",
+        "recovery"
+      ]
+    },
+    {
+      "summary": "Independent observation workers serialize on the observation row. Cross-window replay uses existing receipt identities and original Commerce lifecycle locks.",
+      "source_ids": [
+        "runner",
+        "qualification",
+        "effects"
+      ]
+    }
+  ],
+  "idempotency_retry": [
+    {
+      "summary": "The immutable per-window digest index deduplicates overlapping pages. Owner receipt identities and exact-state guards deduplicate across passes and normal ingress.",
+      "source_ids": [
+        "observation",
+        "qualification",
+        "effects"
+      ]
+    },
+    {
+      "summary": "Source-backed AshOban selectors run with finite record limits. A discarded job cannot remove due work. Backoff caps the round at six, adds deterministic jitter and honours supported synthetic retry hints.",
+      "source_ids": [
+        "runner",
+        "window",
+        "observation",
+        "fresh"
+      ]
+    }
+  ],
+  "failure_recovery": [
+    {
+      "summary": "A crash before checkpoint rolls back page intake. A crash after checkpoint keeps the next position and all observations. A fresh scheduler recovers either cut from independently committed database state.",
+      "source_ids": [
+        "runner",
+        "recovery",
+        "fresh"
+      ]
+    },
+    {
+      "summary": "A correction arriving before its source stays retryable with the original digest and normalized evidence. A mismatched or unclaimed source cannot create a financial effect.",
+      "source_ids": [
+        "observation",
+        "qualification",
+        "binding",
+        "effects"
+      ]
+    }
+  ],
+  "tests": [
+    {
+      "path": "test/new_you/commerce/fixture_reconciliation_test.exs",
+      "cases": [
+        "All three feed shapes, overlap and late backfill",
+        "Explicit short and empty terminal pages",
+        "Intermediate throttle and malformed data redaction"
+      ],
+      "proves": "F-01 and the page/diagnostic aspects of F-03 and F-06.",
+      "limits": "Fixture ordering and late-arrival scenarios are finite.",
+      "source_ids": [
+        "pagination"
+      ]
+    },
+    {
+      "path": "test/new_you/commerce/fixture_reconciliation_effect_test.exs",
+      "cases": [
+        "Independent SQL qualification peers",
+        "Three-feed duplicate replay and early dispute",
+        "Unclaimed refund denial",
+        "Both bundle component corrections after repricing"
+      ],
+      "proves": "F-03 and F-04 through the original owner APIs.",
+      "limits": "Existing dispute attribution rules still limit component effects.",
+      "source_ids": [
+        "effects"
+      ]
+    },
+    {
+      "path": "test/new_you/commerce/fixture_reconciliation_recovery_test.exs",
+      "cases": [
+        "Independent claimant fencing",
+        "Fresh BEAM at each checkpoint cut",
+        "Discarded job recovery",
+        "Two controlled page workloads"
+      ],
+      "proves": "F-02 and F-05.",
+      "limits": "The workload measures local fixture page intake, not live-provider capacity.",
+      "source_ids": [
+        "recovery",
+        "fresh"
+      ]
+    },
+    {
+      "path": "test/new_you/commerce/migration_roundtrip_test.exs",
+      "cases": [
+        "Legacy receipt preservation",
+        "Invalid window rejection",
+        "Rollback refusal with retained work"
+      ],
+      "proves": "F-05 and F-06 schema evidence.",
+      "limits": "Uses only a disposable transaction-scoped schema.",
+      "source_ids": [
+        "roundtrip",
+        "migration"
+      ]
+    },
+    {
+      "path": "test/proof/well235_provider_disabled.exs",
+      "cases": [
+        "Non-TEST entrypoint, resource and worker denial"
+      ],
+      "proves": "F-06 non-TEST isolation.",
+      "limits": "Direct DEV no-start probe of the non-TEST code path.",
+      "source_ids": [
+        "isolation"
+      ]
+    }
+  ],
+  "safe_extensions": [
+    {
+      "summary": "Add automation for selecting bounded windows only after source ordering and lateness are known. Preserve owner qualification, the fence and the terminal-versus-complete distinction.",
+      "source_ids": [
+        "runner",
+        "window",
+        "qualification"
+      ]
+    }
+  ],
+  "reuse": [
+    {
+      "summary": "REUSE the original Commerce qualification, immutable allocation and Entitlements consequence mechanisms. COMPOSE the existing per-object fixture normalizers; EXTEND TEST receipt provenance and dispute first binding. INTRODUCE durable scan windows and unresolved observations.",
+      "source_ids": [
+        "payment",
+        "right",
+        "qualification",
+        "binding",
+        "window",
+        "observation"
+      ]
+    },
+    {
+      "summary": "Store Blueprint Hardening 949821ac589addb6e595f6333370ed65cf8d5ef7 Payments recoverable_pending_provider_setup_candidates/1 and AccessEffect timestamp/id selection inform bounded due reads only. NewYou keeps its own Ash owners and SQL fence.",
+      "source_ids": [
+        "runner",
+        "window",
+        "observation"
+      ]
+    }
+  ],
+  "prohibited_shortcuts": [
+    {
+      "summary": "Never treat an unread or malformed page as complete, emulate an authenticated webhook or reserved read, infer a refund obligation or apply a right directly from the scanner.",
+      "source_ids": [
+        "runner",
+        "qualification",
+        "right"
+      ]
+    }
+  ],
+  "proof_limitations": [
+    "Synthetic EV-043, EV-044 and EV-055 analogues only. WELL-196 owns actual-provider qualification and empirical proof.",
+    "The source selects and orders the bounded fixture window and supplies a trustworthy terminal marker. Across passes, recover late inserts within the rerun window or explicit backfill. Finite overlap gives no promise about arbitrary later inserts.",
+    "Correction recovery composes existing guarded refund and dispute semantics. Unidentifiable malformed evidence requires investigation and keeps the affected window incomplete."
+  ],
+  "follow_up_tickets": [
+    "WELL-196"
+  ],
+  "sources": [
+    {
+      "id": "runner",
+      "path": "lib/new_you/commerce/fixture_reconciliation.ex",
+      "symbol": "defmodule NewYou.Commerce.FixtureReconciliation",
+      "sha256": "bbd5864e5fa064a6ba37e162f37926056ad3568944704169a64db3fd74fab739"
+    },
+    {
+      "id": "window",
+      "path": "lib/new_you/commerce/reconciliation_window.ex",
+      "symbol": "defmodule NewYou.Commerce.ReconciliationWindow",
+      "sha256": "0a5f2302dbdde9deb5582e7cc65e50a6a5242448e9035e651820bbcabb06c894"
+    },
+    {
+      "id": "observation",
+      "path": "lib/new_you/commerce/reconciliation_observation.ex",
+      "symbol": "defmodule NewYou.Commerce.ReconciliationObservation",
+      "sha256": "fd40e253923c882eb7acfb487f4d93e80a0c924904adc5c830bab57cfad61211"
+    },
+    {
+      "id": "worker",
+      "path": "test/support/commerce/fixture_reconciliation_work.ex",
+      "symbol": "def run(input, opts, _context)",
+      "sha256": "406d82a21eb1ac3580c65dc5b5beb8bc50c86b5bbbd6dce5e7b0b48e3944ea8b"
+    },
+    {
+      "id": "qualification",
+      "path": "test/support/commerce/fixture_reconciliation_evidence.ex",
+      "symbol": "def apply(:payment, observation)",
+      "sha256": "fa89b2c452d85662eae874f26304814f81fad251139125eb30d43f5557ce5379"
+    },
+    {
+      "id": "binding",
+      "path": "test/support/commerce/fixture_dispute_evidence.ex",
+      "symbol": "def record_discovery(digest, observation)",
+      "sha256": "c99a62636016cc4bdb356d9eb87e60614b0e7620c62cea3197b388710ba517ff"
+    },
+    {
+      "id": "payment",
+      "path": "lib/new_you/commerce.ex",
+      "symbol": "def apply_hosted_payment_evidence(id)",
+      "sha256": "9b5227dc9c2055bbeacfaa2b249c947868034e595d1de16594eca468c0957752"
+    },
+    {
+      "id": "right",
+      "path": "lib/new_you/entitlements.ex",
+      "symbol": "def grant_paid_plan(consequence_id)",
+      "sha256": "5129d7a8412c596575118f5975b61a1d56e8d59b2128cbab95227fa03e12847d"
+    },
+    {
+      "id": "migration",
+      "path": "priv/repo/migrations/20261201175223_well235_fixture_reconciliation.exs",
+      "symbol": "defmodule NewYou.Repo.Migrations.Well235FixtureReconciliation",
+      "sha256": "c98c10330b84da16a5437b25c532f8bde0375c3c304c776b8ca0b1f72ce50888"
+    },
+    {
+      "id": "pagination",
+      "path": "test/new_you/commerce/fixture_reconciliation_test.exs",
+      "symbol": "terminal?: true",
+      "sha256": "90066935f67d2f10f7842333c232ee671ad3e0abc7313c9e004b37c44e39d7e1"
+    },
+    {
+      "id": "effects",
+      "path": "test/new_you/commerce/fixture_reconciliation_effect_test.exs",
+      "symbol": "qualify_concurrently",
+      "sha256": "323ad5c1fc380e052bcecababbd5d3e8eef21bc74e0e77867d9f26ee85d5a267"
+    },
+    {
+      "id": "recovery",
+      "path": "test/new_you/commerce/fixture_reconciliation_recovery_test.exs",
+      "symbol": "defp count_queries",
+      "sha256": "9f740313f6d8e969732c50bb53f9eecb261f1df73e0bf3bf7dd919b4e4c7f513"
+    },
+    {
+      "id": "fresh",
+      "path": "test/proof/well235_reconciliation_restart.exs",
+      "symbol": "WELL235_COMPLETED",
+      "sha256": "30bdfc6e71237317cc2c126d1c6ac3404ac1ac9ccff85a49ce35d65d9577707d"
+    },
+    {
+      "id": "isolation",
+      "path": "test/proof/well235_provider_disabled.exs",
+      "symbol": "WELL235_PROVIDER_DISABLED",
+      "sha256": "8bb8fa6bf5e54241a3336f5dbca30b3dc3b68d2e07eebb3218bec6c8f45d7c9d"
+    },
+    {
+      "id": "roundtrip",
+      "path": "test/new_you/commerce/migration_roundtrip_test.exs",
+      "symbol": "reconciliation migration preserves existing receipts",
+      "sha256": "4a888fd6fe28a6698c2639168c81fbefe83c6ebfc9d391272538df24ce0d093e"
+    }
+  ]
+}
