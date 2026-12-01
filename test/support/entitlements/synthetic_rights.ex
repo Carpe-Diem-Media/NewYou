@@ -234,7 +234,7 @@ defmodule NewYou.Entitlements.SyntheticRights do
     with {:ok, credit} when credit in [:none, :consumed] <-
            NewYou.Entitlements.ordinary_assessment_credit(source.recipient_id),
          {:ok, right} <-
-           apply_component(Map.put(source, :ended_components, MapSet.new()), :assessment) do
+           grant_component(source, :assessment) do
       {:ok, right.id}
     else
       _ -> {:error, :grant_unavailable}
@@ -251,7 +251,7 @@ defmodule NewYou.Entitlements.SyntheticRights do
           {:error, :grant_unavailable}
 
         available when available in [:available, :restore] ->
-          apply_component(Map.put(source, :ended_components, MapSet.new()), :plan)
+          grant_component(source, :plan)
       end
     end
   end
@@ -290,13 +290,17 @@ defmodule NewYou.Entitlements.SyntheticRights do
     if MapSet.member?(scope.ended_components, component) do
       end_component(scope, component)
     else
-      attrs = Map.take(scope, [:purchase_id, :payment_id, :recipient_id])
-
-      Ash.create(PlanRight, Map.put(attrs, :component, component),
-        action: :grant,
-        authorize?: false
-      )
+      grant_component(scope, component)
     end
+  end
+
+  defp grant_component(scope, component) do
+    attrs = Map.take(scope, [:purchase_id, :payment_id, :recipient_id])
+
+    Ash.create(PlanRight, Map.put(attrs, :component, component),
+      action: :grant,
+      authorize?: false
+    )
   end
 
   defp end_component(scope, component) do

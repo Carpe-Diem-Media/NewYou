@@ -117,7 +117,7 @@ defmodule NewYou.Commerce.HostedPaymentEvidenceTest do
                    )
 
           make_due(accepted)
-          assert :ok = HostedPaymentEvidence.verify_due(accepted.attempt_id)
+          verify_while_status_is_active(accepted, payer)
 
           assert {:ok, :insufficient_funds} =
                    Commerce.fixture_purchase_payment_status(
@@ -569,7 +569,7 @@ defmodule NewYou.Commerce.HostedPaymentEvidenceTest do
 
   if System.get_env("WELL198_BROWSER_PROOF") == "1" do
     @tag timeout: 180_000
-    test "Chromium completes all three fixture checkouts through Phoenix", %{key: key} do
+    test "Chromium completes all three fixture checkouts through Phoenix" do
       P805.with_fixture(fn ->
         Application.put_env(:new_you, :fp001_development_entry, true)
         for product <- [:assessment, :plan, :bundle], do: publish_browser_offer!(product)
@@ -587,7 +587,7 @@ defmodule NewYou.Commerce.HostedPaymentEvidenceTest do
 
         try do
           for {product, locale} <- [assessment: "en", plan: "af", bundle: "af"] do
-            browser_purchase(product, locale, port, key)
+            browser_purchase(product, locale, port)
           end
         after
           Supervisor.stop(server)
@@ -596,7 +596,7 @@ defmodule NewYou.Commerce.HostedPaymentEvidenceTest do
       end)
     end
 
-    defp browser_purchase(product, locale, port, key) do
+    defp browser_purchase(product, locale, port) do
       input = P805.request()
       assert {:ok, registration} = NewYou.Identity.register(input)
       assert {:ok, :verified} = NewYou.Identity.verify_email(registration.verification_proof)
@@ -616,8 +616,22 @@ defmodule NewYou.Commerce.HostedPaymentEvidenceTest do
         password: input.password
       }
 
-      HostedCheckoutReceiver.with_bound_receiver(&HostedCheckoutReceiver.success/2, fn listener,
-                                                                                       tag ->
+      assert {:ok, terms} = Commerce.OfferCatalogue.effective(product)
+      transaction_id = String.to_integer(large_provider_id())
+
+      receiver = fn
+        %{method: "POST"} = conn, payload ->
+          HostedCheckoutReceiver.success(conn, payload)
+
+        %{method: "GET", path_info: ["transaction", "verify", reference]} = conn, _ ->
+          verify_reply(conn, %{
+            data(reference)
+            | "amount" => terms.amount_minor,
+              "id" => transaction_id
+          })
+      end
+
+      HostedCheckoutReceiver.with_bound_receiver(receiver, fn listener, tag ->
         Application.put_env(:new_you, :s2_checkout_fixture_listener, listener)
 
         try do
@@ -631,14 +645,13 @@ defmodule NewYou.Commerce.HostedPaymentEvidenceTest do
           refute_receive {^tag, "POST", "/transaction/initialize", _, _}, 0
           reference = payload["reference"]
 
-          send_webhook(key, %{
-            data(reference)
-            | "amount" => payload["amount"],
-              "id" => String.to_integer(large_provider_id())
-          })
-
-          process_receipts(reference)
           id = Path.basename(result["path"])
+          assert [] == evidence(reference)
+          purchase = Ash.get!(Commerce.Purchase, id, authorize?: false)
+          make_due(purchase)
+          schedule_verify()
+          assert_verify(tag, reference)
+          assert [%{source: :verify, state: :qualified}] = evidence(reference)
 
           [consequence] =
             PaymentConsequence
@@ -1508,6 +1521,50 @@ defmodule NewYou.Commerce.HostedPaymentEvidenceTest do
         proceed.()
       end
     )
+  end
+
+  defp verify_while_status_is_active(accepted, payer) do
+    observer = self()
+    checkpoint = make_ref()
+
+    :ok =
+      :telemetry.attach(
+        checkpoint,
+        [:new_you, :commerce, :fixture_payment, :verify_checkpoint],
+        fn
+          _, _, %{outcome: :evidence_committed}, _ ->
+            send(observer, {:verify_observed, checkpoint, self()})
+
+            receive do
+              {:apply_verify, ^checkpoint} -> :ok
+            after
+              5_000 -> raise "verification checkpoint was not released"
+            end
+
+          _, _, _, _ ->
+            :ok
+        end,
+        nil
+      )
+
+    worker = independent(fn -> HostedPaymentEvidence.verify_due(accepted.attempt_id) end)
+
+    try do
+      assert_receive {:verify_observed, ^checkpoint, worker_pid}, 5_000
+      assert worker_pid == worker.pid
+
+      assert {:ok, :verifying} =
+               Commerce.fixture_purchase_payment_status(payer.credentials, accepted.purchase_id)
+
+      conn = browser_status(payer.credentials, accepted.purchase_id, "en")
+      assert conn.status == 200
+      assert conn.resp_body =~ "Verifying your payment"
+    after
+      send(worker.pid, {:apply_verify, checkpoint})
+      :telemetry.detach(checkpoint)
+    end
+
+    assert {:ok, _, :ok} = Task.await(worker)
   end
 
   defp fresh_recovery(accepted, phase) do

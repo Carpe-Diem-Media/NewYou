@@ -637,6 +637,7 @@ defmodule NewYou.Commerce do
           | :prepared
           | :unresolved
           | :initialize_unresolved
+          | :verifying
           | :payment_failed
           | :insufficient_funds
           | :checkout_abandoned
@@ -659,6 +660,7 @@ defmodule NewYou.Commerce do
                :prepared,
                :unresolved,
                :initialize_unresolved,
+               :verifying,
                :payment_failed,
                :insufficient_funds,
                :checkout_abandoned,
@@ -720,8 +722,8 @@ defmodule NewYou.Commerce do
       query =
         NewYou.Commerce.HostedPaymentReceipt
         |> Ash.Query.filter(
-          requested_reference == ^reference and integration == :local_fixture and
-            environment == :test and source == :verify
+          provider == :paystack and integration == :local_fixture and environment == :test and
+            source == :verify and requested_reference == ^reference
         )
         |> Ash.Query.sort(received_at: :desc, id: :desc)
         |> Ash.Query.limit(1)
@@ -732,6 +734,9 @@ defmodule NewYou.Commerce do
 
         {:ok, nil} ->
           :unresolved
+
+        {:ok, %{state: :pending}} ->
+          :verifying
 
         {:ok, receipt} ->
           NewYou.Commerce.HostedPaymentEvidence.qualified_verify_reason(receipt, receipt) ||
