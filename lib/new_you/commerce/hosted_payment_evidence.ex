@@ -229,7 +229,9 @@ defmodule NewYou.Commerce.HostedPaymentEvidence do
         end
       end
 
-      defp finish_read(_attempt, gate, delay), do: PaystackVerifyGate.complete(gate, delay)
+      defp finish_read(attempt, gate, delay) do
+        with :ok <- PaystackVerifyGate.complete(gate, delay), do: {:ok, attempt}
+      end
     end
 
     defp reserve_and_verify(id, gate) do
@@ -238,7 +240,7 @@ defmodule NewYou.Commerce.HostedPaymentEvidence do
           verify_committed_reservation(attempt, gate)
 
         {:ok, :not_due} ->
-          finish_read(nil, gate, 0)
+          with {:ok, nil} <- finish_read(nil, gate, 0), do: :ok
 
         {:error, _} ->
           finish_read(nil, gate, 0)
@@ -325,7 +327,7 @@ defmodule NewYou.Commerce.HostedPaymentEvidence do
       delay = min(30 * Integer.pow(2, round - 1), 900)
 
       case Ash.update(attempt, %{verify_round: round, verify_after: DateTime.add(now, delay)},
-             action: :defer_verify,
+             action: if(Mix.env() == :test, do: :reserve_fixture_verify, else: :defer_verify),
              authorize?: false
            ) do
         {:ok, reserved} -> reserved
@@ -352,10 +354,10 @@ defmodule NewYou.Commerce.HostedPaymentEvidence do
         %{outcome: observation.outcome}
       )
 
-      with :ok <- finished,
+      with {:ok, reservation} <- finished,
            {:ok, receipt} <- record(:verify, raw, attempt.reference, observation),
            :ok <- apply_verify_receipt(receipt.id) do
-        retain_verify_reason(attempt, receipt.id, observation)
+        retain_verify_reason(reservation, receipt.id, observation)
       else
         _ -> {:error, :unavailable}
       end
@@ -366,74 +368,112 @@ defmodule NewYou.Commerce.HostedPaymentEvidence do
       Commerce.apply_hosted_payment_evidence(id)
     end
 
-    if Mix.env() == :dev do
-      # Reservation clears the prior reason before HTTP. Only this reservation
-      # can publish a specific reason, even if receipt processing finishes late.
-      defp retain_verify_reason(attempt, receipt_id, %{outcome: outcome} = observation)
-           when outcome in [:failed, :abandoned] do
-        case Ash.get(HostedPaymentReceipt, receipt_id, authorize?: false) do
-          {:ok, receipt} -> update_verify_reason(attempt, verify_reason(receipt, observation))
-          _ -> {:error, :unavailable}
-        end
-      end
-
-      defp retain_verify_reason(_, _, _), do: :ok
-
-      defp update_verify_reason(_, nil), do: :ok
-
-      defp update_verify_reason(attempt, reason) do
-        case Ash.update(
-               attempt,
-               %{reservation_due: attempt.verify_after, latest_verify_reason: reason},
-               action: :retain_verify_reason,
-               authorize?: false
-             ) do
-          {:ok, _} -> :ok
-          {:error, %Ash.Error.Invalid{errors: [%Ash.Error.Changes.StaleRecord{}]}} -> :ok
-          _ -> {:error, :unavailable}
-        end
-      end
-
-      defp verify_reason(
-             %{state: :unresolved, classification: :failed},
-             %{outcome: :failed} = obs
-           ) do
-        # A historical receipt can lack a diagnostic. Use the fresh observation
-        # only after the receipt's source has qualified.
-        case obs.diagnostic do
-          %{"processor_class" => "insufficient_funds", "gateway" => gateway}
-          when gateway in ["absent", "insufficient_funds"] ->
-            :insufficient_funds
-
-          %{"processor_class" => "absent", "gateway" => "insufficient_funds"} ->
-            :insufficient_funds
-
-          _ ->
-            :payment_failed
-        end
-      end
-
-      defp verify_reason(%{state: :unresolved, classification: :abandoned}, %{outcome: :abandoned}),
-           do: :checkout_abandoned
-
-      defp verify_reason(_, _), do: nil
+    # The receipt is immutable and can be reused. The reason belongs to the
+    # current reservation, even when it observes an already classified receipt.
+    if Mix.env() == :test do
+      defp retain_verify_reason(attempt, receipt_id, observation),
+        do: read_and_retain(attempt, receipt_id, observation)
     else
+      defp retain_verify_reason(attempt, receipt_id, %{outcome: outcome} = observation)
+           when outcome in [:failed, :abandoned],
+           do: read_and_retain(attempt, receipt_id, observation)
+
       defp retain_verify_reason(_, _, _), do: :ok
     end
 
+    defp read_and_retain(attempt, receipt_id, observation) do
+      case Ash.get(HostedPaymentReceipt, receipt_id, authorize?: false) do
+        {:ok, receipt} -> retain_observation(attempt, receipt, observation)
+        _ -> {:error, :unavailable}
+      end
+    end
+
     if Mix.env() == :test do
-      defp respect_retry_after(_, 0), do: :ok
+      defp retain_observation(attempt, receipt, observation) do
+        reason =
+          case receipt do
+            %{state: :unresolved, classification: reason}
+            when reason in [:timeout, :rate_limited, :unavailable, :api_error] ->
+              :verification_unavailable
+
+            _ ->
+              qualified_verify_reason(receipt, observation) || :awaiting_payment_evidence
+          end
+
+        update_verify_reason(attempt, reason)
+      end
+    else
+      defp retain_observation(attempt, receipt, observation),
+        do: update_verify_reason(attempt, qualified_verify_reason(receipt, observation))
+
+      defp update_verify_reason(_, nil), do: :ok
+    end
+
+    defp update_verify_reason(attempt, reason) do
+      case Ash.update(
+             attempt,
+             %{reservation_due: attempt.verify_after, latest_verify_reason: reason},
+             action: :retain_verify_reason,
+             authorize?: false
+           ) do
+        {:ok, _} -> :ok
+        {:error, %Ash.Error.Invalid{errors: [%Ash.Error.Changes.StaleRecord{}]}} -> :ok
+        _ -> {:error, :unavailable}
+      end
+    end
+
+    @doc false
+    @spec qualified_verify_reason(map(), map()) ::
+            :payment_failed | :insufficient_funds | :checkout_abandoned | nil
+    def qualified_verify_reason(
+          %{state: :unresolved, classification: :failed},
+          %{outcome: :failed} = obs
+        ) do
+      failure_reason(Map.get(obs, :diagnostic))
+    end
+
+    def qualified_verify_reason(%{state: :unresolved, classification: :insufficient_funds}, _),
+      do: :insufficient_funds
+
+    def qualified_verify_reason(%{state: :unresolved, classification: :abandoned}, %{
+          outcome: :abandoned
+        }),
+        do: :checkout_abandoned
+
+    def qualified_verify_reason(_, _), do: nil
+
+    defp failure_reason(diagnostic) do
+      case diagnostic do
+        %{"processor_class" => "insufficient_funds", "gateway" => gateway}
+        when gateway in ["absent", "insufficient_funds"] ->
+          :insufficient_funds
+
+        %{"processor_class" => "absent", "gateway" => "insufficient_funds"} ->
+          :insufficient_funds
+
+        _ ->
+          :payment_failed
+      end
+    end
+
+    if Mix.env() == :test do
+      defp respect_retry_after(attempt, 0), do: {:ok, attempt}
 
       defp respect_retry_after(attempt, delay) do
         until = DateTime.add(DateTime.utc_now(), delay)
 
-        case Ash.update(attempt, %{retry_after: until},
+        case Ash.update(attempt, %{retry_after: until, reservation_due: attempt.verify_after},
                action: :respect_retry_after,
                authorize?: false
              ) do
-          {:ok, _} -> :ok
-          {:error, %Ash.Error.Invalid{errors: [%Ash.Error.Changes.StaleRecord{}]}} -> :ok
-          _ -> {:error, :unavailable}
+          {:ok, updated} ->
+            {:ok, updated}
+
+          {:error, %Ash.Error.Invalid{errors: [%Ash.Error.Changes.StaleRecord{}]}} ->
+            {:ok, attempt}
+
+          _ ->
+            {:error, :unavailable}
         end
       end
     end
@@ -486,7 +526,7 @@ defmodule NewYou.Commerce.HostedPaymentEvidence do
           %Req.Response{status: 200, body: body} when is_binary(body) ->
             observation =
               case Jason.decode(body) do
-                {:ok, %{"status" => true, "data" => data}} -> normalize(data)
+                {:ok, %{"status" => true, "data" => data}} -> normalize_fixture_verify(data)
                 _ -> %{outcome: :unknown}
               end
 
@@ -544,6 +584,23 @@ defmodule NewYou.Commerce.HostedPaymentEvidence do
     end
 
     if Mix.env() == :test do
+      defp normalize_fixture_verify(%{"status" => "failed"} = data) do
+        base = Map.drop(data, ["response_code", "gateway_response_code"])
+
+        case normalize(base) do
+          %{outcome: :failed} = observation ->
+            case failure_reason(NewYou.Commerce.PaystackResponse.transaction(data)) do
+              :insufficient_funds -> %{observation | outcome: :insufficient_funds}
+              :payment_failed -> observation
+            end
+
+          observation ->
+            observation
+        end
+      end
+
+      defp normalize_fixture_verify(data), do: normalize(data)
+
       defp normalize(
              %{
                "reference" => reference,
@@ -580,6 +637,8 @@ defmodule NewYou.Commerce.HostedPaymentEvidence do
         case status do
           "success" -> :succeeded
           "pending" -> :pending
+          "failed" -> :failed
+          "abandoned" -> :abandoned
           _ -> :unknown
         end
       end

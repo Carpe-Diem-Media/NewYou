@@ -371,6 +371,21 @@ defmodule NewYou.Commerce.FixtureRefunds do
   end
 
   @doc false
+  def processed_component_refund(%{purchase_id: purchase, payment_id: payment}, component)
+      when component in [:assessment, :plan] do
+    if Ash.DataLayer.in_transaction?(Purchase) do
+      FixtureRefund
+      |> Ash.Query.filter(
+        purchase_id == ^purchase and payment_id == ^payment and allocation == ^component and
+          state == :processed
+      )
+      |> Ash.read_one(authorize?: false)
+    else
+      @unavailable
+    end
+  end
+
+  @doc false
   @spec plan_ended?(map()) :: {:ok, boolean()} | {:error, term()}
   def plan_ended?(%{purchase_id: purchase, payment_id: payment}) do
     if Ash.DataLayer.in_transaction?(Purchase) do

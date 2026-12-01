@@ -5,6 +5,27 @@ defmodule NewYou.Identity.SyntheticPurchaseParties do
   alias NewYou.Proof.PlanPaymentObservation
 
   @doc false
+  def self_purchase(credentials, operation_id) do
+    with {:ok, ^operation_id} <- Ecto.UUID.cast(operation_id),
+         {:ok, %{account_id: id}} <- Identity.authorize_canonical_session(credentials) do
+      {:ok,
+       %{
+         payer: credentials,
+         recipient: credentials,
+         authorization:
+           PlanPaymentObservation.produce(%{
+             scope: :s1_purchase_parties,
+             operation_id: operation_id,
+             payer_id: id,
+             recipient_id: id
+           })
+       }}
+    else
+      _ -> {:error, :purchase_unavailable}
+    end
+  end
+
+  @doc false
   @spec authorize(map()) :: {:ok, map()} | {:error, :purchase_unavailable}
   def authorize(%{payer: payer, recipient: recipient, authorization: evidence}) do
     with {:ok,

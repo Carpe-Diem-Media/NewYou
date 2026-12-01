@@ -1,0 +1,29 @@
+<.checkout_frame language_path={assigns[:language_path]} other_language={assigns[:other_language]}>
+  <div class="grid gap-design-lg design-tablet:grid-cols-[minmax(0,5fr)_minmax(0,4fr)]">
+    <section aria-labelledby="checkout-status" class="space-y-design-base">
+      <h1
+        id="checkout-status"
+        tabindex="-1"
+        class="break-words text-design-heading-md font-design-bold"
+      >
+        {@heading}
+      </h1>
+      <div :if={@messages != []} role="status" class="space-y-design-sm">
+        <p :for={message <- @messages}>{message}</p>
+      </div>
+      <.form :if={@handoff} for={%{}} action={@handoff.path} class="space-y-design-sm">
+        <p>{@handoff.body}</p>
+        <.primary_button type="submit" adaptive>{@handoff.action}</.primary_button>
+      </.form>
+      <form :if={@refresh} method="get">
+        <.secondary_button type="submit">{@refresh}</.secondary_button>
+      </form>
+    </section>
+    <aside
+      :if={@receipt_amount}
+      class="border-t border-design-hairline bg-design-surface px-design-base py-design-lg design-tablet:border-l design-tablet:border-t-0 design-tablet:px-design-lg"
+    >
+      <p class="font-design-bold">{@receipt_amount}</p>
+    </aside>
+  </div>
+</.checkout_frame>

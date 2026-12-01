@@ -49,6 +49,39 @@ defmodule NewYou.Commerce.OfferAdmission do
           | {:assessment_unavailable, %{product: :plan, price_version: String.t()}}
 
   @doc """
+  Read the current effective offer and eligibility of a verified synthetic
+  self-purchaser. Acceptance independently revalidates all admission facts.
+  """
+  @spec fixture_offer(map(), OfferCatalogue.product()) ::
+          {:ok, OfferCatalogue.terms()} | {:error, term()}
+  if Mix.env() == :test do
+    def fixture_offer(credentials, product) when product in [:assessment, :plan, :bundle] do
+      transaction(fn -> current_fixture_offer(credentials, product) end)
+    end
+
+    def fixture_offer(_, _), do: {:error, :offer_unavailable}
+
+    defp current_fixture_offer(credentials, product) do
+      with {:ok, %{account_id: id}} <- Identity.authorize_canonical_session(credentials),
+           :ok <- current_privacy(id),
+           {:ok, offer} <- OfferCatalogue.current(product, "FOR SHARE") do
+        case eligible(%{recipient_id: id}, offer) do
+          :ok ->
+            Map.merge(
+              OfferCatalogue.terms(offer),
+              Map.take(offer, [:disclosure_en_id, :disclosure_af_id])
+            )
+
+          {:denied, cause} ->
+            {:refused, cause}
+        end
+      end
+    end
+  else
+    def fixture_offer(_, _), do: {:error, :offer_unavailable}
+  end
+
+  @doc """
   Quote an effective version in EN or AF. Only the signed operation's verified
   payer and recipient can obtain the quote. Repeating the operation returns its
   original terms if the product and language match.
@@ -99,6 +132,48 @@ defmodule NewYou.Commerce.OfferAdmission do
   @spec snapshot(map(), Ecto.UUID.t()) :: {:ok, snapshot()} | {:error, :purchase_unavailable}
   def snapshot(credentials, purchase_id),
     do: read_as_party(Purchase, credentials, purchase_id, &bound_snapshot/1)
+
+  if Mix.env() == :test do
+    @doc """
+    Read a party-authorized immutable snapshot in the local hosted fixture scope.
+    An unprepared purchase has no dispatch. A prepared purchase must match its
+    original bound source and the provider-disabled fixture scope.
+    """
+    @spec fixture_checkout_snapshot(map(), Ecto.UUID.t()) ::
+            {:ok, snapshot()} | {:error, :purchase_unavailable}
+    def fixture_checkout_snapshot(credentials, purchase_id) do
+      read_as_party(Purchase, credentials, purchase_id, &fixture_checkout_source/1)
+    end
+
+    defp fixture_checkout_source(purchase) do
+      alias NewYou.Commerce.HostedDispatch
+
+      with %{attempt_id: attempt_id} = snapshot <- bound_snapshot(purchase),
+           {:ok, dispatch} <-
+             Ash.get(HostedDispatch, attempt_id, authorize?: false, error?: false),
+           true <- local_fixture_source?(dispatch, HostedDispatch.source_digest(snapshot)) do
+        snapshot
+      else
+        _ -> {:error, :purchase_unavailable}
+      end
+    end
+
+    defp local_fixture_source?(nil, _), do: true
+
+    defp local_fixture_source?(
+           %{
+             provider: :paystack,
+             integration: :local_fixture,
+             environment: :test,
+             channel: :card,
+             source_digest: digest
+           },
+           digest
+         ),
+         do: true
+
+    defp local_fixture_source?(_, _), do: false
+  end
 
   @doc """
   Read the admission finding with a TEST owner grant for this exact quote and
