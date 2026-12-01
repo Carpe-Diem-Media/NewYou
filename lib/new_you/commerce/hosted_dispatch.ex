@@ -29,6 +29,9 @@ defmodule NewYou.Commerce.HostedDispatch do
         latest_verify_reason IS NULL OR (integration = 'voelgoedwinkel' AND claim_id IS NOT NULL
           AND latest_verify_reason IN ('awaiting_payment_evidence', 'payment_failed',
                                        'insufficient_funds', 'checkout_abandoned'))
+        OR (integration = 'local_fixture' AND claim_id IS NOT NULL AND latest_verify_reason IN
+          ('awaiting_payment_evidence', 'payment_failed', 'insufficient_funds', 'checkout_abandoned',
+           'verifying', 'verification_unavailable'))
         """
 
       check_constraint :initialize_diagnostic, "hosted_dispatch_initialize_diagnostic",
@@ -178,11 +181,27 @@ defmodule NewYou.Commerce.HostedDispatch do
         end
       end
 
+      if Mix.env() == :test do
+        update :reserve_fixture_verify do
+          public? false
+          accept [:verify_after, :verify_round]
+          change filter(expr(integration == :local_fixture and not is_nil(claim_id)))
+          change set_attribute(:latest_verify_reason, :verifying)
+        end
+      end
+
       update :respect_retry_after do
         public? false
         accept []
         argument :retry_after, AshPostgres.TimestamptzUsec, allow_nil?: false
-        change filter(expr(verify_after < ^arg(:retry_after)))
+        argument :reservation_due, AshPostgres.TimestamptzUsec, allow_nil?: false
+
+        change filter(
+                 expr(
+                   verify_after == ^arg(:reservation_due) and verify_after < ^arg(:retry_after)
+                 )
+               )
+
         change set_attribute(:verify_after, arg(:retry_after))
       end
 
@@ -193,7 +212,9 @@ defmodule NewYou.Commerce.HostedDispatch do
       end
     end
 
-    if Mix.env() == :dev do
+    if Mix.env() in [:dev, :test] do
+      @reason_integration if(Mix.env() == :test, do: :local_fixture, else: :voelgoedwinkel)
+
       update :retain_verify_reason do
         public? false
         accept [:latest_verify_reason]
@@ -202,10 +223,14 @@ defmodule NewYou.Commerce.HostedDispatch do
         validate present(:latest_verify_reason)
 
         change filter(
-                 expr(integration == :voelgoedwinkel and verify_after == ^arg(:reservation_due))
+                 expr(
+                   integration == @reason_integration and verify_after == ^arg(:reservation_due)
+                 )
                )
       end
+    end
 
+    if Mix.env() == :dev do
       action :verify_paystack_test_reference do
         public? false
         argument :primary_key, :map, allow_nil?: false, sensitive?: true
@@ -306,7 +331,9 @@ defmodule NewYou.Commerce.HostedDispatch do
           :awaiting_payment_evidence,
           :payment_failed,
           :insufficient_funds,
-          :checkout_abandoned
+          :checkout_abandoned,
+          :verifying,
+          :verification_unavailable
         ]
       ]
 

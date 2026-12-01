@@ -720,33 +720,23 @@ defmodule NewYou.Commerce do
 
     defp fixture_attempt_status(_, _), do: {:error, :purchase_unavailable}
 
-    defp fixture_unresolved_status(%{reference: reference, fixture_code: code}) do
-      query =
-        NewYou.Commerce.HostedPaymentReceipt
-        |> Ash.Query.filter(
-          provider == :paystack and integration == :local_fixture and environment == :test and
-            source == :verify and requested_reference == ^reference
-        )
-        |> Ash.Query.sort(received_at: :desc, id: :desc)
-        |> Ash.Query.limit(1)
-
-      with {:ok, receipt} <- Ash.read_one(query, authorize?: false) do
-        fixture_verify_status(receipt, code)
-      end
+    defp fixture_unresolved_status(%{latest_verify_reason: :verifying, verify_after: due}) do
+      if due && DateTime.after?(due, DateTime.utc_now()), do: :verifying, else: :unresolved
     end
 
-    defp fixture_verify_status(nil, nil), do: :initialize_unresolved
-    defp fixture_verify_status(nil, _code), do: :unresolved
-    defp fixture_verify_status(%{state: :pending}, _code), do: :verifying
+    defp fixture_unresolved_status(%{latest_verify_reason: reason})
+         when reason in [
+                :payment_failed,
+                :insufficient_funds,
+                :checkout_abandoned,
+                :verification_unavailable
+              ],
+         do: reason
 
-    defp fixture_verify_status(%{state: :unresolved, classification: reason}, _code)
-         when reason in [:timeout, :rate_limited, :unavailable, :api_error],
-         do: :verification_unavailable
+    defp fixture_unresolved_status(%{latest_verify_reason: nil, fixture_code: nil}),
+      do: :initialize_unresolved
 
-    defp fixture_verify_status(receipt, _code) do
-      NewYou.Commerce.HostedPaymentEvidence.qualified_verify_reason(receipt, receipt) ||
-        :unresolved
-    end
+    defp fixture_unresolved_status(_), do: :unresolved
 
     defp fixture_grant_status(purchase_id) do
       case PaymentConsequence

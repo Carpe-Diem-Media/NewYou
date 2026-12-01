@@ -137,9 +137,8 @@ if Mix.env() == :test do
       credentials = credentials(conn)
 
       with {:ok, ^id} <- Ecto.UUID.cast(id),
-           {:ok, snapshot} <- OfferAdmission.snapshot(credentials, id),
-           true <- CheckoutCopy.eligible_offer?(snapshot.terms),
-           true <- CheckoutCopy.eligible_disclosure?(snapshot.terms, locale),
+           {:ok, snapshot} <- OfferAdmission.fixture_checkout_snapshot(credentials, id),
+           true <- CheckoutCopy.eligible_accepted?(snapshot.terms, locale),
            {:ok, %{status: :retained, authorization_url: url}} <-
              recover_or_start(credentials, snapshot) do
         conn |> put_resp_header("location", url) |> send_resp(303, "")

@@ -963,7 +963,7 @@
       "id": "admission",
       "path": "lib/new_you/commerce/offer_admission.ex",
       "symbol": "defmodule NewYou.Commerce.OfferAdmission",
-      "sha256": "fbb2e4ab01ac18d16beb03d8a03744a8d9f2de611d5f72b6723965ba2ca44481"
+      "sha256": "6325f50290393a1caf8f9f4d3fcbeaa94f79ab562c7828bda52ad66beba37e7c"
     },
     {
       "id": "quote",
@@ -993,7 +993,7 @@
       "id": "payment",
       "path": "lib/new_you/commerce.ex",
       "symbol": "def apply_payment_observation",
-      "sha256": "c9cdf2e15f19f711c1a4be0ab5f9d64ca095e3a07cb237617c6ffaf4584cd382"
+      "sha256": "107c27d0f69eedced766fd875f105857da9387e1844ef5bd100e2b3e905cf4ad"
     },
     {
       "id": "consequence",

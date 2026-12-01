@@ -146,7 +146,79 @@ defmodule NewYou.Commerce.HostedRefundTest do
     )
   end
 
-  defp assert_recipient_status(recipient, purchase_id, suffix) do
+  defp assert_unrelated_status_denied(recipient, purchase_id) do
+    for locale <- ["en", "af"] do
+      response =
+        :get
+        |> Plug.Test.conn("/checkout/#{locale}/status/#{purchase_id}")
+        |> Plug.Test.init_test_session(%{
+          identity_session_id: recipient.credentials.session_id,
+          identity_token: recipient.credentials.token
+        })
+        |> NewYouWeb.Endpoint.call([])
+
+      assert response.status == 404
+    end
+  end
+
+  test "approved checkout shows recipient correction status in both locales" do
+    for terminal <- ["restored", "lost"] do
+      P805.with_fixture(fn ->
+        payer = verified_party()
+        recipient = verified_party()
+
+        publish = fn ->
+          {:ok, draft} = draft_offer(:plan)
+
+          {:ok, _} =
+            Commerce.OfferCatalogue.approve(
+              approval(draft, %{
+                disclosure_en_id: NewYouWeb.CheckoutCopy.disclosure_id(:plan, "en"),
+                disclosure_af_id: NewYouWeb.CheckoutCopy.disclosure_id(:plan, "af")
+              })
+            )
+        end
+
+        with_checkout(
+          payer,
+          recipient,
+          large_provider_id(),
+          &default_refund_reply/2,
+          fn accepted, reference, _, tag ->
+            assert :ok = HostedPaymentEvidence.verify_due(accepted.attempt_id)
+            assert_receive {^tag, "GET", "/transaction/verify/" <> ^reference, _, _}
+            purchase_id = accepted.purchase_id
+
+            assert [payment] =
+                     VerifiedPayment
+                     |> Ash.Query.filter(purchase_id == ^purchase_id)
+                     |> Ash.read!(authorize?: false)
+
+            assert {:ok, [grant]} = Commerce.open_plan_payment_consequences(purchase_id)
+            assert {:ok, _} = Commerce.deliver_plan_payment_consequence(grant)
+
+            with_signing_key(fn key ->
+              data = %{dispute_data(payment) | amount: accepted.terms.amount_minor}
+              assert 202 == send_event(key, "fixture.dispute", data)
+              dispute = apply_dispute_receipts(payment)
+              assert :ok = Commerce.deliver_fixture_dispute(dispute.id)
+              assert_approved_correction_status(recipient, purchase_id, "suspended")
+
+              assert 202 ==
+                       send_event(key, "fixture.dispute", %{data | revision: 2, outcome: terminal})
+
+              dispute = apply_dispute_receipts(payment)
+              assert :ok = Commerce.deliver_fixture_dispute(dispute.id)
+              assert_approved_correction_status(recipient, purchase_id, terminal)
+            end)
+          end,
+          publish
+        )
+      end)
+    end
+  end
+
+  defp assert_approved_correction_status(recipient, purchase_id, suffix) do
     for locale <- ["en", "af"] do
       assert {:ok, message} =
                NewYouWeb.CheckoutCopy.fetch("commerce.entitlement.plan.#{suffix}", locale)
@@ -161,7 +233,10 @@ defmodule NewYou.Commerce.HostedRefundTest do
         |> NewYouWeb.Endpoint.call([])
 
       assert response.status == 200
-      assert response.resp_body =~ Phoenix.HTML.safe_to_string(Phoenix.HTML.html_escape(message))
+      escaped = Phoenix.HTML.safe_to_string(Phoenix.HTML.html_escape(message))
+
+      assert String.contains?(response.resp_body, escaped),
+             "missing #{suffix} in #{locale} status"
     end
   end
 
@@ -228,7 +303,7 @@ defmodule NewYou.Commerce.HostedRefundTest do
           assert %{state: :suspended} =
                    Ash.get!(NewYou.Entitlements.PlanRight, original, authorize?: false)
 
-          assert_recipient_status(recipient, accepted.purchase_id, "suspended")
+          assert_unrelated_status_denied(recipient, accepted.purchase_id)
 
           assert 202 ==
                    send_event(key, "fixture.dispute", %{
@@ -252,7 +327,7 @@ defmodule NewYou.Commerce.HostedRefundTest do
           assert %{state: :restored} = apply_dispute_receipts(payment)
           assert :ok = Commerce.deliver_fixture_dispute(dispute.id)
           assert [%{id: ^original}] = plan_rights(recipient)
-          assert_recipient_status(recipient, accepted.purchase_id, "restored")
+          assert_unrelated_status_denied(recipient, accepted.purchase_id)
           assert 202 == send_event(key, "fixture.dispute", %{data | revision: 5, outcome: "lost"})
           assert %{state: :restored, conflict?: true} = apply_dispute_receipts(payment)
           assert :ok = Commerce.deliver_fixture_dispute(dispute.id)
@@ -717,8 +792,7 @@ defmodule NewYou.Commerce.HostedRefundTest do
             assert %{state: ^right_state} =
                      Ash.get!(NewYou.Entitlements.PlanRight, right_id, authorize?: false)
 
-            suffix = if terminal == :restored, do: "restored", else: "lost"
-            assert_recipient_status(recipient, accepted.purchase_id, suffix)
+            assert_unrelated_status_denied(recipient, accepted.purchase_id)
 
             assert 202 ==
                      send_event(key, "fixture.dispute", %{data | revision: 3, outcome: opposite})
@@ -3193,8 +3267,15 @@ defmodule NewYou.Commerce.HostedRefundTest do
     end)
   end
 
-  defp with_checkout(payer, recipient, transaction, refund_reply, fun) do
-    publish!(:plan, %{amount_minor: @amount, plan_list_minor: @amount})
+  defp with_checkout(
+         payer,
+         recipient,
+         transaction,
+         refund_reply,
+         fun,
+         publish \\ fn -> publish!(:plan, %{amount_minor: @amount, plan_list_minor: @amount}) end
+       ) do
+    publish.()
     authority = parties(payer, recipient)
     quote = quote!(authority, :plan)
     assert {:ok, accepted} = OfferAdmission.accept(authority, acceptance(quote))
@@ -3233,7 +3314,7 @@ defmodule NewYou.Commerce.HostedRefundTest do
             data: %{
               reference: reference,
               id: transaction,
-              amount: @amount,
+              amount: accepted.terms.amount_minor,
               currency: "ZAR",
               status: "success",
               provider: "paystack",

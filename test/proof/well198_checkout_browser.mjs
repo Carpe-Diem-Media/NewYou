@@ -24,12 +24,12 @@ try {
   await page.setViewport({width: input.locale === 'af' ? 320 : 1440, height: 900});
   await page.emulateMediaFeatures([{name: 'prefers-reduced-motion', value: 'reduce'}]);
   await page.setRequestInterception(true);
-  let retainedRedirect = false;
+  let retainedRedirect;
   page.on('request', request => {
     const url = new URL(request.url());
     if (url.origin === input.origin) return request.continue();
     if (url.origin === 'https://checkout.paystack.invalid' && request.isNavigationRequest()) {
-      retainedRedirect = true;
+      retainedRedirect = request.url();
       return request.respond({status: 200, contentType: 'text/html', body: '<main>Fixture</main>'});
     }
     return request.abort();
@@ -171,14 +171,26 @@ try {
     assert(result.samePurchase);
     await otherTab.close();
     assert.match(path, /^\/checkout\/(en|af)\/status\/[a-f0-9-]+$/u);
+    const switchedLocale = input.locale === 'en' ? 'af' : 'en';
+    const switchedPath = path.replace(`/checkout/${input.locale}/`, `/checkout/${switchedLocale}/`);
+    const switchLanguage = async () => {
+      await submit(`a[hreflang="${switchedLocale}"]`);
+      assert.equal(new URL(page.url()).pathname, switchedPath);
+      assert.equal(await page.$eval('html', node => node.lang), switchedLocale);
+    };
+    result.stage = 'switch_before_handoff';
+    await switchLanguage();
     result.stage = 'handoff';
     await submit('form[action$="/handoff"] button');
     assert(retainedRedirect);
+    const originalRedirect = retainedRedirect;
 
     result.stage = 'unresolved';
     assert.equal((await page.goto(input.origin + path + '?status=success')).status(), 404);
     assert.equal((await page.goto(input.origin + path)).status(), 200);
     assert(await page.$('main [role="status"]'));
+    result.stage = 'switch_before_resume';
+    await switchLanguage();
     result.stage = 'resume_focus';
     const resume = 'form[action$="/handoff"] button';
     const focused = () => page.evaluate(selector =>
@@ -188,9 +200,9 @@ try {
     }
     assert(await focused());
     result.stage = 'resume';
-    retainedRedirect = false;
+    retainedRedirect = undefined;
     await Promise.all([page.waitForNavigation(), page.keyboard.press('Enter')]);
-    assert(retainedRedirect);
+    assert.equal(retainedRedirect, originalRedirect);
     result.path = path;
   }
 

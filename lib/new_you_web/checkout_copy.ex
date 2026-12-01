@@ -53,15 +53,47 @@ if Mix.env() == :test do
     @allocation @scope["allocation_minor"]
 
     @doc false
-    def eligible_offer?(%{currency: @currency, product: product, amount_minor: amount} = terms) do
-      @prices[product] == amount and
-        (product != :bundle or
-           (terms.discount_minor == @scope["saving_minor"] and
-              terms.components.assessment.amount_minor == @allocation["assessment"] and
-              terms.components.plan.amount_minor == @allocation["plan"]))
+    def eligible_offer?(%{
+          currency: @currency,
+          product: product,
+          amount_minor: amount,
+          discount_minor: discount,
+          components: components
+        }) do
+      case product do
+        :bundle ->
+          amount == @prices.bundle and discount == @scope["saving_minor"] and
+            components == %{
+              assessment: component(:assessment, @allocation["assessment"]),
+              plan: component(:plan, @allocation["plan"])
+            }
+
+        product when product in [:assessment, :plan] ->
+          amount == @prices[product] and discount == 0 and
+            components == %{product => component(product, amount)}
+
+        _ ->
+          false
+      end
     end
 
     def eligible_offer?(_), do: false
+
+    defp component(product, amount) do
+      %{
+        amount_minor: amount,
+        list_minor: @prices[product],
+        discount_minor: @prices[product] - amount
+      }
+    end
+
+    @doc false
+    def eligible_accepted?(%{language: language} = terms, locale)
+        when language in [:en, :af] and locale in ["en", "af"] do
+      eligible_offer?(terms) and eligible_disclosure?(terms, Atom.to_string(language))
+    end
+
+    def eligible_accepted?(_, _), do: false
 
     @doc false
     def disclosure_id(product, locale)

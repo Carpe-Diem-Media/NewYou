@@ -84,7 +84,7 @@ defmodule NewYou.Commerce.HostedPaymentEvidenceTest do
   test "fixture status reports only qualified primary payment", %{key: key} do
     P805.with_fixture(fn ->
       payer = verified_party()
-      publish!(:plan, %{amount_minor: @amount, plan_list_minor: @amount})
+      publish_browser_offer!(:plan)
       authority = parties(payer, payer)
       quote = quote!(authority, :plan)
       assert {:ok, accepted} = OfferAdmission.accept(authority, acceptance(quote))
@@ -103,16 +103,20 @@ defmodule NewYou.Commerce.HostedPaymentEvidenceTest do
             :counters.add(verify_reads, 1, 1)
 
             case :counters.get(verify_reads, 1) do
-              1 ->
-                verify_reply(conn, %{data(reference) | "status" => "failed"})
+              round when round in [1, 3] ->
+                verify_reply(conn, %{data(reference) | "status" => "failed", "amount" => 39_900})
 
               2 ->
                 Plug.Conn.send_resp(conn, 429, "")
 
-              3 ->
+              4 ->
                 verify_reply(
                   conn,
-                  Map.merge(data(reference), %{"status" => "failed", "response_code" => "51"})
+                  Map.merge(data(reference), %{
+                    "status" => "failed",
+                    "response_code" => "51",
+                    "amount" => 39_900
+                  })
                 )
             end
         end,
@@ -120,7 +124,7 @@ defmodule NewYou.Commerce.HostedPaymentEvidenceTest do
           assert {:ok, %{status: :retained}} =
                    HostedCheckout.initialize(payer.credentials, accepted, @scope, listener)
 
-          send_webhook(key, %{data(reference) | "amount" => 39_900})
+          send_webhook(key, data(reference))
           process_receipts(reference)
 
           assert {:ok, :unresolved} =
@@ -133,7 +137,8 @@ defmodule NewYou.Commerce.HostedPaymentEvidenceTest do
 
           for reason <- [
                 "commerce.payment.reason.payment_failed",
-                "commerce.checkout.status.degraded"
+                "commerce.checkout.status.degraded",
+                "commerce.payment.reason.payment_failed"
               ] do
             make_due(accepted)
             assert :ok = HostedPaymentEvidence.verify_due(accepted.attempt_id)
@@ -146,6 +151,8 @@ defmodule NewYou.Commerce.HostedPaymentEvidenceTest do
 
             assert [] = payments(accepted)
           end
+
+          assert Enum.count(evidence(reference), &(&1.source == :verify)) == 2
 
           make_due(accepted)
           verify_while_status_is_active(accepted, payer)
@@ -161,7 +168,7 @@ defmodule NewYou.Commerce.HostedPaymentEvidenceTest do
             "commerce.payment.pending.do_not_pay_again"
           ])
 
-          send_webhook(key, data(reference))
+          send_webhook(key, %{data(reference) | "amount" => 39_900})
           process_receipts(reference)
 
           assert {:ok, :verified_grant_pending} =
@@ -174,12 +181,99 @@ defmodule NewYou.Commerce.HostedPaymentEvidenceTest do
     end)
   end
 
+  test "interrupted and stale Verify workers cannot project a historical receipt" do
+    for completion <- [:interrupted, :stale] do
+      P805.with_fixture(fn ->
+        payer = verified_party()
+        publish_browser_offer!(:plan)
+        authority = parties(payer, payer)
+
+        assert {:ok, accepted} =
+                 OfferAdmission.accept(authority, acceptance(quote!(authority, :plan)))
+
+        assert {:ok, %{reference: reference}} =
+                 HostedCheckout.prepare(payer.credentials, accepted, @scope)
+
+        reads = :counters.new(1, [])
+
+        HostedCheckoutReceiver.with_bound_receiver(
+          fn
+            %{method: "POST"} = conn, payload ->
+              HostedCheckoutReceiver.success(conn, payload)
+
+            %{method: "GET"} = conn, _ ->
+              :counters.add(reads, 1, 1)
+
+              if :counters.get(reads, 1) == 1 do
+                verify_reply(
+                  conn,
+                  Map.merge(data(reference), %{
+                    "status" => "failed",
+                    "response_code" => "51",
+                    "amount" => 39_900
+                  })
+                )
+              else
+                Plug.Conn.send_resp(conn, 429, "")
+              end
+          end,
+          fn listener, observed ->
+            assert {:ok, %{status: :retained}} =
+                     HostedCheckout.initialize(payer.credentials, accepted, @scope, listener)
+
+            make_due(accepted)
+
+            with_paused_verify(accepted, fn worker, checkpoint ->
+              assert_verify(observed, reference)
+              assert [%{id: receipt_id, state: :pending}] = evidence(reference)
+
+              assert {:ok, :verifying} =
+                       Commerce.fixture_purchase_payment_status(
+                         payer.credentials,
+                         accepted.purchase_id
+                       )
+
+              if completion == :interrupted,
+                do: assert(Task.shutdown(worker, :brutal_kill) == nil)
+
+              make_due(accepted)
+
+              assert {:ok, :unresolved} =
+                       Commerce.fixture_purchase_payment_status(
+                         payer.credentials,
+                         accepted.purchase_id
+                       )
+
+              assert :ok = HostedPaymentEvidence.verify_due(accepted.attempt_id)
+              assert_verify(observed, reference)
+
+              if completion == :stale do
+                send(worker.pid, {:apply_verify, checkpoint})
+                assert {:ok, _, :ok} = Task.await(worker)
+              else
+                assert :ok = Commerce.apply_hosted_payment_evidence(receipt_id)
+              end
+
+              assert {:ok, :verification_unavailable} =
+                       Commerce.fixture_purchase_payment_status(
+                         payer.credentials,
+                         accepted.purchase_id
+                       )
+
+              assert [] = payments(accepted)
+            end)
+          end
+        )
+      end)
+    end
+  end
+
   test "qualified fixture collections recover the exact accepted components", %{key: key} do
     P805.with_fixture(fn ->
       for product <- [:assessment, :plan, :bundle] do
         payer = verified_party()
         establish_clear_eligibility(payer)
-        publish!(product)
+        publish_browser_offer!(product)
         authority = parties(payer, payer)
         quote = quote!(authority, product)
         assert {:ok, accepted} = OfferAdmission.accept(authority, acceptance(quote))
@@ -245,7 +339,7 @@ defmodule NewYou.Commerce.HostedPaymentEvidenceTest do
         assert {:ok, ^expected} =
                  Entitlements.fixture_purchase_rights(payer.credentials, accepted.purchase_id)
 
-        statement_budget = %{assessment: 54, plan: 55, bundle: 56}[product]
+        statement_budget = %{assessment: 55, plan: 56, bundle: 57}[product]
 
         for locale <- ["en", "af"] do
           {conn, statements} =
@@ -531,6 +625,11 @@ defmodule NewYou.Commerce.HostedPaymentEvidenceTest do
             assert {"cache-control", "no-store"} in headers
             assert {"referrer-policy", "no-referrer"} in headers
             assert [] == Plug.Conn.get_resp_header(launch, "location")
+            assert launch.body_params == %{}
+            assert launch.private == %{}
+            assert launch.req_headers == []
+            assert launch.req_cookies == %{}
+            assert launch.resp_cookies == %{}
             assert URI.parse(provider_url).host == "checkout.paystack.invalid"
             assert_receive {^observed, "POST", "/transaction/initialize", _, payload}
             assert payload["amount"] == 54_900
@@ -689,6 +788,76 @@ defmodule NewYou.Commerce.HostedPaymentEvidenceTest do
     end)
   end
 
+  test "status and handoff deny purchases outside the approved checkout context" do
+    P805.with_fixture(fn ->
+      payer = verified_party()
+      csrf = Plug.CSRFProtection.get_csrf_token()
+      csrf_state = Plug.CSRFProtection.dump_state()
+
+      for scenario <- [
+            :unapproved_disclosure,
+            :unsupported_terms,
+            :foreign_source,
+            :legacy_fixture
+          ] do
+        purchase_id =
+          case scenario do
+            :legacy_fixture ->
+              Ash.create!(
+                Commerce.Purchase,
+                %{
+                  operation_id: operation(),
+                  payer_id: payer.account_id,
+                  recipient_id: payer.account_id,
+                  price_version: "synthetic-plan-v1",
+                  amount_minor: 39_900,
+                  currency: "ZAR"
+                },
+                action: :accept,
+                authorize?: false
+              ).id
+
+            scenario ->
+              case scenario do
+                :unapproved_disclosure ->
+                  publish!(:plan)
+
+                :unsupported_terms ->
+                  publish_browser_offer!(:plan, %{amount_minor: 39_901, plan_list_minor: 39_901})
+
+                :foreign_source ->
+                  publish_browser_offer!(:plan)
+              end
+
+              authority = parties(payer, payer)
+              quote = quote!(authority, :plan)
+              assert {:ok, accepted} = OfferAdmission.accept(authority, acceptance(quote))
+              if scenario == :foreign_source, do: bind_outside_fixture_scope(accepted)
+              accepted.purchase_id
+          end
+
+        for locale <- ["en", "af"] do
+          path = "/checkout/#{locale}/status/#{purchase_id}"
+          status = browser_status(payer.credentials, purchase_id, locale)
+          assert status.status == 404
+          assert status.resp_body == ""
+
+          handoff =
+            checkout_request(
+              payer,
+              :post,
+              path <> "/handoff",
+              %{"_csrf_token" => csrf},
+              csrf_state
+            )
+
+          assert {302, headers, _} = Plug.Test.sent_resp(handoff)
+          assert {"location", ^path} = List.keyfind(headers, "location", 0)
+        end
+      end
+    end)
+  end
+
   test "ambiguous hosted handoff preserves the original attempt without a redirect" do
     P805.with_fixture(fn ->
       payer = verified_party()
@@ -817,6 +986,15 @@ defmodule NewYou.Commerce.HostedPaymentEvidenceTest do
           id = Path.basename(result["path"])
           assert [] == evidence(reference)
           purchase = Ash.get!(Commerce.Purchase, id, authorize?: false)
+          assert {:ok, accepted} = OfferAdmission.snapshot(payer.credentials, id)
+          assert Atom.to_string(accepted.terms.language) == locale
+          assert accepted.terms.quote_id == purchase.quote_id
+
+          assert accepted.terms.disclosure_id ==
+                   NewYouWeb.CheckoutCopy.disclosure_id(product, locale)
+
+          assert %{reference: ^reference, source_digest: digest} = dispatch(accepted)
+          assert digest == HostedDispatch.source_digest(accepted)
           make_due(purchase)
           schedule_verify()
           assert_verify(tag, reference)
@@ -1602,8 +1780,20 @@ defmodule NewYou.Commerce.HostedPaymentEvidenceTest do
     end)
   end
 
-  defp publish_browser_offer!(product) do
-    {:ok, offer} = draft_offer(product)
+  defp bind_outside_fixture_scope(accepted) do
+    attributes =
+      Map.merge(@scope, %{
+        attempt_id: accepted.attempt_id,
+        integration: :voelgoedwinkel,
+        source_digest: HostedDispatch.source_digest(accepted),
+        reference: Base.encode16(:crypto.strong_rand_bytes(16), case: :lower)
+      })
+
+    Ash.create!(HostedDispatch, attributes, action: :bind, authorize?: false)
+  end
+
+  defp publish_browser_offer!(product, overrides \\ %{}) do
+    {:ok, offer} = draft_offer(product, overrides)
 
     {:ok, published} =
       Commerce.OfferCatalogue.approve(
@@ -1759,6 +1949,19 @@ defmodule NewYou.Commerce.HostedPaymentEvidenceTest do
   end
 
   defp verify_while_status_is_active(accepted, payer) do
+    with_paused_verify(accepted, fn worker, checkpoint ->
+      assert {:ok, :verifying} =
+               Commerce.fixture_purchase_payment_status(payer.credentials, accepted.purchase_id)
+
+      conn = browser_status(payer.credentials, accepted.purchase_id, "en")
+      assert conn.status == 200
+      assert conn.resp_body =~ "Verifying your payment"
+      send(worker.pid, {:apply_verify, checkpoint})
+      assert {:ok, _, :ok} = Task.await(worker)
+    end)
+  end
+
+  defp with_paused_verify(accepted, callback) do
     observer = self()
     checkpoint = make_ref()
 
@@ -1766,8 +1969,8 @@ defmodule NewYou.Commerce.HostedPaymentEvidenceTest do
       :telemetry.attach(
         checkpoint,
         [:new_you, :commerce, :fixture_payment, :verify_checkpoint],
-        fn
-          _, _, %{outcome: :evidence_committed}, _ ->
+        fn _, _, metadata, _ ->
+          if metadata.outcome == :evidence_committed and Process.get(checkpoint) do
             send(observer, {:verify_observed, checkpoint, self()})
 
             receive do
@@ -1775,31 +1978,25 @@ defmodule NewYou.Commerce.HostedPaymentEvidenceTest do
             after
               5_000 -> raise "verification checkpoint was not released"
             end
-
-          _, _, _, _ ->
-            :ok
+          end
         end,
         nil
       )
 
-    worker = independent(fn -> HostedPaymentEvidence.verify_due(accepted.attempt_id) end)
+    worker =
+      independent(fn ->
+        Process.put(checkpoint, true)
+        HostedPaymentEvidence.verify_due(accepted.attempt_id)
+      end)
 
     try do
       assert_receive {:verify_observed, ^checkpoint, worker_pid}, 5_000
       assert worker_pid == worker.pid
-
-      assert {:ok, :verifying} =
-               Commerce.fixture_purchase_payment_status(payer.credentials, accepted.purchase_id)
-
-      conn = browser_status(payer.credentials, accepted.purchase_id, "en")
-      assert conn.status == 200
-      assert conn.resp_body =~ "Verifying your payment"
+      callback.(worker, checkpoint)
     after
-      send(worker.pid, {:apply_verify, checkpoint})
       :telemetry.detach(checkpoint)
+      if Process.alive?(worker.pid), do: Task.shutdown(worker, :brutal_kill)
     end
-
-    assert {:ok, _, :ok} = Task.await(worker)
   end
 
   defp fresh_recovery(accepted, phase) do

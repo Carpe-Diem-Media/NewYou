@@ -133,6 +133,48 @@ defmodule NewYou.Commerce.OfferAdmission do
   def snapshot(credentials, purchase_id),
     do: read_as_party(Purchase, credentials, purchase_id, &bound_snapshot/1)
 
+  if Mix.env() == :test do
+    @doc """
+    Read a party-authorized immutable snapshot in the local hosted fixture scope.
+    An unprepared purchase has no dispatch. A prepared purchase must match its
+    original bound source and the provider-disabled fixture scope.
+    """
+    @spec fixture_checkout_snapshot(map(), Ecto.UUID.t()) ::
+            {:ok, snapshot()} | {:error, :purchase_unavailable}
+    def fixture_checkout_snapshot(credentials, purchase_id) do
+      read_as_party(Purchase, credentials, purchase_id, &fixture_checkout_source/1)
+    end
+
+    defp fixture_checkout_source(purchase) do
+      alias NewYou.Commerce.HostedDispatch
+
+      with %{attempt_id: attempt_id} = snapshot <- bound_snapshot(purchase),
+           {:ok, dispatch} <-
+             Ash.get(HostedDispatch, attempt_id, authorize?: false, error?: false),
+           true <- local_fixture_source?(dispatch, HostedDispatch.source_digest(snapshot)) do
+        snapshot
+      else
+        _ -> {:error, :purchase_unavailable}
+      end
+    end
+
+    defp local_fixture_source?(nil, _), do: true
+
+    defp local_fixture_source?(
+           %{
+             provider: :paystack,
+             integration: :local_fixture,
+             environment: :test,
+             channel: :card,
+             source_digest: digest
+           },
+           digest
+         ),
+         do: true
+
+    defp local_fixture_source?(_, _), do: false
+  end
+
   @doc """
   Read the admission finding with a TEST owner grant for this exact quote and
   current account. The projection carries no parties, source data or history.

@@ -778,7 +778,7 @@
     }
   ],
   "proof_limitations": [
-    "All execution evidence is TEST-local. Provider-stage EV-010/011/024\u2013029/048/051/053 and actual-stack activation remain with the existing gated tickets.",
+    "All execution evidence is TEST-local. Provider-stage EV-010/011/024–029/048/051/053 and actual-stack activation remain with the existing gated tickets.",
     "Hosted Assessment and bundle checkout remain outside this slice. Bundle attribution uses the existing qualified synthetic fixtures."
   ],
   "follow_up_tickets": [
@@ -791,7 +791,7 @@
       "id": "commerce",
       "path": "lib/new_you/commerce.ex",
       "symbol": "def dispatch_fixture_refund",
-      "sha256": "c9cdf2e15f19f711c1a4be0ab5f9d64ca095e3a07cb237617c6ffaf4584cd382"
+      "sha256": "107c27d0f69eedced766fd875f105857da9387e1844ef5bd100e2b3e905cf4ad"
     },
     {
       "id": "refund",
@@ -833,13 +833,13 @@
       "id": "excess",
       "path": "lib/new_you/commerce.ex",
       "symbol": "defp apply_excess_fixture_payment",
-      "sha256": "c9cdf2e15f19f711c1a4be0ab5f9d64ca095e3a07cb237617c6ffaf4584cd382"
+      "sha256": "107c27d0f69eedced766fd875f105857da9387e1844ef5bd100e2b3e905cf4ad"
     },
     {
       "id": "allocation",
       "path": "lib/new_you/commerce/offer_admission.ex",
       "symbol": "def accepted_component_minor",
-      "sha256": "fbb2e4ab01ac18d16beb03d8a03744a8d9f2de611d5f72b6723965ba2ca44481"
+      "sha256": "6325f50290393a1caf8f9f4d3fcbeaa94f79ab562c7828bda52ad66beba37e7c"
     },
     {
       "id": "evidence",
@@ -857,7 +857,7 @@
       "id": "ingress",
       "path": "lib/new_you/commerce/hosted_payment_evidence.ex",
       "symbol": "def ingest(raw",
-      "sha256": "695ad706ddf010463928a511459a6a99c32f9a30f6dc3f9421f601eeb695af70"
+      "sha256": "d9e0f3fe2ebe860fe0276f2ebac172c0405fcef7183ee218ed6a19e714178d23"
     },
     {
       "id": "entitlements",
@@ -887,7 +887,7 @@
       "id": "test",
       "path": "test/new_you/commerce/hosted_refund_test.exs",
       "symbol": "defmodule NewYou.Commerce.HostedRefundTest",
-      "sha256": "e16bc9f33408f87139b31757c912892a2ca839e79932384f1a524e6915a1438d"
+      "sha256": "281c54ad7908edc35b3641730299de0ab9fdbec7baf4a132ac09945b486baa41"
     },
     {
       "id": "fresh",

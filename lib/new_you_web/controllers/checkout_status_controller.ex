@@ -32,13 +32,22 @@ if Mix.env() == :test do
       do: conn |> put_resp_header("cache-control", "no-store") |> send_resp(404, "")
 
     defp render_status(conn, credentials, id, locale) do
+      with {:ok, snapshot} <- OfferAdmission.fixture_checkout_snapshot(credentials, id),
+           true <- CheckoutCopy.eligible_accepted?(snapshot.terms, locale) do
+        render_eligible_status(conn, credentials, snapshot, locale)
+      else
+        _ -> send_resp(conn, 404, "")
+      end
+    end
+
+    defp render_eligible_status(conn, credentials, %{purchase_id: id} = snapshot, locale) do
       payment = Commerce.fixture_purchase_payment_status(credentials, id)
       rights = Entitlements.fixture_purchase_access(credentials, id)
 
       conn =
         conn
-        |> assign(:handoff, handoff(payment, credentials, id, locale))
-        |> assign(:receipt_amount, receipt_amount(payment, credentials, id, locale))
+        |> assign(:handoff, handoff(payment, credentials, snapshot, locale))
+        |> assign(:receipt_amount, receipt_amount(payment, snapshot.terms, locale))
 
       payment = payment_after_access(payment, rights)
 
@@ -56,40 +65,32 @@ if Mix.env() == :test do
       end
     end
 
-    defp receipt_amount({:ok, state}, credentials, id, locale)
+    defp receipt_amount({:ok, state}, terms, locale)
          when state in [:verified, :verified_grant_pending] do
-      with {:ok, snapshot} <- OfferAdmission.snapshot(credentials, id),
-           true <- CheckoutCopy.eligible_offer?(snapshot.terms),
-           true <-
-             CheckoutCopy.eligible_disclosure?(
-               snapshot.terms,
-               Atom.to_string(snapshot.terms.language)
-             ),
-           {:ok, text} <-
-             CheckoutCopy.fetch("commerce.payment.receipt.amount", locale, %{
-               "active_price" => CheckoutCopy.amount(snapshot.terms.amount_minor, locale)
-             }) do
-        text
-      else
+      case CheckoutCopy.fetch("commerce.payment.receipt.amount", locale, %{
+             "active_price" => CheckoutCopy.amount(terms.amount_minor, locale)
+           }) do
+        {:ok, text} -> text
         _ -> nil
       end
     end
 
-    defp receipt_amount(_, _, _, _), do: nil
+    defp receipt_amount(_, _, _), do: nil
 
-    defp handoff({:ok, state}, _credentials, id, locale) when state in [:accepted, :prepared] do
+    defp handoff({:ok, state}, _credentials, %{purchase_id: id}, locale)
+         when state in [:accepted, :prepared] do
       if Application.get_env(:new_you, :s2_checkout_fixture_listener) do
         handoff_copy(id, locale, "commerce.checkout.redirect.action")
       end
     end
 
-    defp handoff({:ok, :unresolved}, credentials, id, locale) do
-      with {:ok, snapshot} <- OfferAdmission.snapshot(credentials, id),
-           true <- CheckoutCopy.eligible_offer?(snapshot.terms),
-           {:ok, %{status: :retained}} <- HostedCheckout.recover(credentials, snapshot, @scope) do
-        handoff_copy(id, locale, "commerce.checkout.redirect.resume")
-      else
-        _ -> nil
+    defp handoff({:ok, :unresolved}, credentials, %{purchase_id: id} = snapshot, locale) do
+      case HostedCheckout.recover(credentials, snapshot, @scope) do
+        {:ok, %{status: :retained}} ->
+          handoff_copy(id, locale, "commerce.checkout.redirect.resume")
+
+        _ ->
+          nil
       end
     end
 
