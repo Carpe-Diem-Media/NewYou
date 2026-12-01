@@ -206,16 +206,17 @@ defmodule NewYou.Commerce.FixtureReconciliationRecoveryTest do
     :ok = :telemetry.attach(handler, @checkpoint, &__MODULE__.pause/4, {owner, stage})
     on_exit(fn -> :telemetry.detach(handler) end)
 
-    {pid, ref} =
-      spawn_monitor(fn ->
-        Sandbox.unboxed_run(Repo, fn ->
-          Process.put({__MODULE__, :pause}, true)
-          FixtureReconciliation.read_page(id, now, fn _, _, _, 0 -> result end)
-        end)
-      end)
+    {pid, ref} = spawn_monitor(fn -> read_at_checkpoint(id, now, result) end)
 
     assert_receive {:checkpoint, ^pid, ^stage}, 2_000
     {pid, ref, handler}
+  end
+
+  defp read_at_checkpoint(id, now, result) do
+    Sandbox.unboxed_run(Repo, fn ->
+      Process.put({__MODULE__, :pause}, true)
+      FixtureReconciliation.read_page(id, now, fn _, _, _, 0 -> result end)
+    end)
   end
 
   def pause(_name, _measurements, %{stage: stage}, {owner, stage}) do

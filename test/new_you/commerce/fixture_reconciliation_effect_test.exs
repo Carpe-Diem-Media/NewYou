@@ -280,19 +280,7 @@ defmodule NewYou.Commerce.FixtureReconciliationEffectTest do
   defp qualify_concurrently(id, now) do
     owner = self()
 
-    workers =
-      for _ <- 1..2 do
-        spawn_monitor(fn ->
-          Sandbox.unboxed_run(Repo, fn ->
-            [[backend]] = Repo.query!("SELECT pg_backend_pid()").rows
-            send(owner, {:ready, self(), backend})
-
-            receive do
-              :start -> assert :ok = FixtureReconciliation.qualify(id, now)
-            end
-          end)
-        end)
-      end
+    workers = for _ <- 1..2, do: spawn_monitor(fn -> run_qualifier(owner, id, now) end)
 
     backends =
       for {worker, _} <- workers do
@@ -306,6 +294,17 @@ defmodule NewYou.Commerce.FixtureReconciliationEffectTest do
     for {worker, monitor} <- workers do
       assert_receive {:DOWN, ^monitor, :process, ^worker, :normal}, 2_000
     end
+  end
+
+  defp run_qualifier(owner, id, now) do
+    Sandbox.unboxed_run(Repo, fn ->
+      [[backend]] = Repo.query!("SELECT pg_backend_pid()").rows
+      send(owner, {:ready, self(), backend})
+
+      receive do
+        :start -> assert :ok = FixtureReconciliation.qualify(id, now)
+      end
+    end)
   end
 
   defp checkout(product, callback) do

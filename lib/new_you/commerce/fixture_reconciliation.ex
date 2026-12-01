@@ -121,13 +121,8 @@ defmodule NewYou.Commerce.FixtureReconciliation do
 
       result =
         transact(ReconciliationWindow, fn ->
-          with {:ok, window} <- locked(ReconciliationWindow, claim.id) do
-            if window.fence == claim.fence do
-              commit_page(window, prepared, now)
-            else
-              {:ok, :stale}
-            end
-          end
+          with {:ok, window} <- locked(ReconciliationWindow, claim.id),
+               do: commit_current_page(window, claim.fence, prepared, now)
         end)
 
       case result do
@@ -136,6 +131,11 @@ defmodule NewYou.Commerce.FixtureReconciliation do
         _ -> @unavailable
       end
     end
+
+    defp commit_current_page(%{fence: fence} = window, fence, prepared, now),
+      do: commit_page(window, prepared, now)
+
+    defp commit_current_page(_window, _fence, _prepared, _now), do: {:ok, :stale}
 
     defp prepare(window, {:ok, rows, next}, now)
          when is_list(rows) and length(rows) <= @page_limit do
@@ -295,14 +295,14 @@ defmodule NewYou.Commerce.FixtureReconciliation do
     end
 
     defp transact(resource, operation) do
-      Repo.without_query_telemetry(fn ->
-        Ash.transact(resource, fn ->
-          case operation.() do
-            {:ok, result} -> result
-            error -> error
-          end
-        end)
-      end)
+      callback = fn ->
+        case operation.() do
+          {:ok, result} -> result
+          error -> error
+        end
+      end
+
+      Repo.without_query_telemetry(fn -> Ash.transact(resource, callback) end)
     end
 
     defp due?(nil, _), do: false
