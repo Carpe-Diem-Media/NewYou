@@ -728,7 +728,7 @@ def run_smoke_audit(
         and aggregate_needs == {"route", "foundation-smoke", "application-ci", "hex-security-audit"}
         and actual_application == required_application
         and all(f'"${name}" != success' in coverage
-                for name in ("DISCOVERY", "STATIC", "SHARDS", "DEV", "PROD", "FAST", "WORKER", "POSTGRES"))
+                for name in ("DISCOVERY", "STATIC", "SHARDS", "DEV", "PROD", "FAST", "WORKER", "POSTGRES", "REPO_EXIT"))
         and "python3 -m tools.exunit_ci verify evidence report.json" in coverage
         and "workflow_call:" in full
         and "workflow_dispatch:" not in full

@@ -477,6 +477,20 @@ class SmokeJobConditionTests(unittest.TestCase):
             topology = next(check for check in report['checks'] if check['name'] == 'smoke_merge_gate_topology')
             self.assertEqual('FAIL', topology['status'])
 
+    def test_missing_repo_exit_coverage_guard_fails_topology(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = self._fixture(directory)
+            workflow = root / ".github/workflows/application-ci.yml"
+            original = workflow.read_text()
+            guard = ' || "$REPO_EXIT" != success'
+            self.assertIn(guard, original)
+            workflow.write_text(original.replace(guard, "", 1))
+
+            report = run_smoke_audit(root)
+            topology = next(check for check in report["checks"]
+                            if check["name"] == "smoke_merge_gate_topology")
+            self.assertEqual("FAIL", topology["status"])
+
     def test_parser_step_may_be_conditional_but_smoke_job_must_always_run(self):
         with tempfile.TemporaryDirectory() as directory:
             root = self._fixture(directory)
