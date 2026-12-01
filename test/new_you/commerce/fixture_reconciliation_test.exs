@@ -1,0 +1,153 @@
+defmodule NewYou.Commerce.FixtureReconciliationTest do
+  use NewYou.DataCase, async: true
+
+  alias NewYou.Commerce.FixtureReconciliation, as: Scan
+  require Ash.Query
+
+  test "only accounted pages and explicit exhaustion advance intake; unresolved evidence keeps the window open" do
+    now = DateTime.utc_now()
+    from = DateTime.add(now, -60)
+    assert {:ok, run} = Scan.open(:payment, from, now, now)
+
+    assert :ok = Scan.read_page(run.id, now, fn _, _, _, _ -> {:ok, [], 1} end)
+    assert {:ok, %{position: 0, terminal?: false, complete?: false}} = Scan.status(run.id)
+
+    retry = DateTime.add(now, 600)
+
+    assert :ok =
+             Scan.read_page(run.id, retry, fn :payment, ^from, ^now, 0 ->
+               {:ok, [%{unexpected: "malformed"}], :terminal}
+             end)
+
+    assert {:ok, %{position: 1, terminal?: true, complete?: false, unresolved: 1}} =
+             Scan.status(run.id)
+  end
+
+  for feed <- [:payment, :refund, :dispute] do
+    test "#{feed} discovery preserves identities across full pages, overlap and late backfill" do
+      feed = unquote(feed)
+      now = DateTime.utc_now()
+      beginning = DateTime.add(now, -3_600)
+      assert {:ok, run} = Scan.open(feed, beginning, now, now)
+
+      first = Enum.map(1..20, &slot(feed, &1))
+      second = Enum.map(20..39, &slot(feed, &1))
+
+      assert :ok =
+               Scan.read_page(run.id, now, fn ^feed, ^beginning, ^now, 0 -> {:ok, first, 1} end)
+
+      assert :ok =
+               Scan.read_page(run.id, DateTime.add(now, 1), fn ^feed, _, _, 1 ->
+                 {:rate_limited, 120}
+               end)
+
+      assert {:ok, %{position: 1, reason: :rate_limited, retry_at: retry_at, unresolved: 20}} =
+               Scan.status(run.id)
+
+      assert DateTime.diff(retry_at, now) >= 121
+
+      assert :ok =
+               Scan.read_page(run.id, DateTime.add(now, 2), fn _, _, _, _ ->
+                 flunk("a rate-limited feed issued an early read")
+               end)
+
+      assert :ok = Scan.read_page(run.id, retry_at, fn ^feed, _, _, 1 -> {:ok, second, 2} end)
+      later = DateTime.add(retry_at, 1)
+
+      assert :ok =
+               Scan.read_page(run.id, later, fn ^feed, _, _, 2 ->
+                 {:ok, [slot(feed, 40)], :terminal}
+               end)
+
+      assert {:ok, %{position: 3, terminal?: true, unresolved: 40}} = Scan.status(run.id)
+      assert observed(run.id) == MapSet.new(1..40, &digest(feed, &1))
+
+      # A separate read pass over the prior window catches an insertion that
+      # arrived after the first traversal. Source identity breaks fixture ties.
+      assert {:ok, overlap} = Scan.open(feed, beginning, now, later)
+
+      assert :ok =
+               Scan.read_page(overlap.id, later, fn ^feed, _, _, 0 ->
+                 {:ok, [slot(feed, 20), slot(feed, 41)], 1}
+               end)
+
+      assert :ok =
+               Scan.read_page(overlap.id, DateTime.add(later, 1), fn ^feed, _, _, 1 ->
+                 {:ok, [], :terminal}
+               end)
+
+      assert {:ok, %{position: 2, terminal?: true, unresolved: 2}} = Scan.status(overlap.id)
+      assert observed(overlap.id) == MapSet.new([digest(feed, 20), digest(feed, 41)])
+    end
+  end
+
+  test "scope failures retain only an evidence digest and no SQL query metadata" do
+    now = DateTime.utc_now()
+    assert {:ok, run} = Scan.open(:payment, DateTime.add(now, -60), now, now)
+    marker = "well235-restricted-" <> Ecto.UUID.generate()
+    invalid = Map.put(slot(:payment, 1), "integration", marker)
+    handler = {__MODULE__, make_ref()}
+    event = [:new_you, :repo, :query]
+
+    :ok =
+      :telemetry.attach(handler, event, &__MODULE__.collect_restricted_query/4, {self(), marker})
+
+    try do
+      assert :ok = Scan.read_page(run.id, now, fn _, _, _, _ -> {:ok, [invalid], :terminal} end)
+      assert {:ok, %{complete?: false, unresolved: 1}} = Scan.status(run.id)
+      refute_received :restricted_query
+    after
+      :telemetry.detach(handler)
+    end
+
+    assert [%{payload: nil, reason: :invalid_observation, due_at: nil}] =
+             NewYou.Commerce.ReconciliationObservation
+             |> Ash.Query.filter(window_id == ^run.id)
+             |> Ash.read!(authorize?: false)
+  end
+
+  def collect_restricted_query(_, _, metadata, {owner, marker}) do
+    if :binary.match(:erlang.term_to_binary(metadata), marker) != :nomatch do
+      send(owner, :restricted_query)
+    end
+  end
+
+  defp slot(feed, id) do
+    base = %{
+      "id" => Integer.to_string(id),
+      "reference" => String.pad_leading(Integer.to_string(id, 16), 32, "0") |> String.downcase(),
+      "amount" => 39_900,
+      "currency" => "ZAR"
+    }
+
+    scope = %{"provider" => "paystack", "integration" => "local_fixture", "environment" => "test"}
+
+    case feed do
+      :payment ->
+        base |> Map.merge(scope) |> Map.put("status", "success")
+
+      :refund ->
+        base
+        |> Map.merge(scope)
+        |> Map.merge(%{"transaction" => Integer.to_string(id + 100), "status" => "processed"})
+
+      :dispute ->
+        Map.merge(base, %{
+          "transaction" => Integer.to_string(id + 100),
+          "revision" => 1,
+          "outcome" => "contested",
+          "scope" => "newyou_dispute_fixture"
+        })
+    end
+  end
+
+  defp digest(feed, id),
+    do: :crypto.hash(:sha256, :erlang.term_to_binary(slot(feed, id), [:deterministic]))
+
+  defp observed(id) do
+    NewYou.Commerce.ReconciliationObservation
+    |> Ash.Query.filter(window_id == ^id)
+    |> Ash.read!(authorize?: false)
+    |> MapSet.new(& &1.digest)
+  end
+end

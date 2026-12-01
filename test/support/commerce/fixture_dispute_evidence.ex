@@ -41,14 +41,31 @@ defmodule NewYou.Commerce.FixtureDisputeEvidence do
     end
   end
 
-  defp record_webhook(raw, observation) do
+  @doc false
+  def normalize_discovery(data), do: normalize(data)
+
+  @doc false
+  def record_discovery(digest, observation) do
+    case FixtureCorrectionSource.transact(fn ->
+           bind_observation(digest, observation, :discovery)
+         end) do
+      {:ok, %FixtureDisputeReceipt{} = receipt} -> {:ok, receipt}
+      {:ok, :unsupported} -> {:ok, :awaiting_source}
+      _ -> @unavailable
+    end
+  end
+
+  defp record_webhook(raw, observation),
+    do: bind_observation(:crypto.hash(:sha256, raw), observation, :webhook)
+
+  defp bind_observation(digest, observation, source) do
     with {:ok, payment} <- original_payment(observation.transaction),
          {:ok, %Purchase{} = purchase} <-
            FixtureCorrectionSource.lock_purchase(payment.purchase_id),
          :ok <- validate_source(purchase, payment, observation),
          {:ok, existing} <- FixtureDisputes.read_identity(observation.dispute_id),
          true <- valid_identity?(existing, payment, observation),
-         {:ok, receipt} <- record(raw, observation, payment.id, :webhook, nil) do
+         {:ok, receipt} <- record_digest(digest, observation, payment.id, source, nil) do
       emit(:receipt_written)
       receipt
     else
@@ -86,10 +103,13 @@ defmodule NewYou.Commerce.FixtureDisputeEvidence do
   defp valid_identity?(dispute, payment, observation),
     do: dispute.payment_id == payment.id and dispute.amount_minor == observation.amount_minor
 
-  defp record(raw, observation, payment_id, source, read_token) do
+  defp record(raw, observation, payment_id, source, read_token),
+    do: record_digest(:crypto.hash(:sha256, raw), observation, payment_id, source, read_token)
+
+  defp record_digest(digest, observation, payment_id, source, read_token) do
     attrs =
       Map.merge(Map.take(observation, [:dispute_id, :amount_minor, :revision, :outcome]), %{
-        digest: :crypto.hash(:sha256, raw),
+        digest: digest,
         payment_id: payment_id,
         source: source,
         read_token: read_token
