@@ -169,7 +169,7 @@ class FoundationSmokeTests(unittest.TestCase):
             ROOT / ".github/workflows/foundation-integrity.yml",
             root / ".github/workflows/foundation-integrity.yml",
         )
-        for workflow in ("foundation-full.yml", "nightly-hardening.yml"):
+        for workflow in ("application-ci.yml", "foundation-full.yml", "nightly-hardening.yml"):
             shutil.copy2(
                 ROOT / ".github/workflows" / workflow,
                 root / ".github/workflows" / workflow,
@@ -465,6 +465,31 @@ if __name__ == "__main__":
 
 class SmokeJobConditionTests(unittest.TestCase):
     _fixture = FoundationSmokeTests._fixture
+
+    def test_missing_paystack_prerequisite_fails_topology(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = self._fixture(directory)
+            workflow = root / '.github/workflows/application-ci.yml'
+            original = workflow.read_text()
+            workflow.write_text(original.replace('paystack-fast, paystack-worker, paystack-postgres, paystack-repo-exit]',
+                                                 'paystack-fast, paystack-postgres]'))
+            report = run_smoke_audit(root)
+            topology = next(check for check in report['checks'] if check['name'] == 'smoke_merge_gate_topology')
+            self.assertEqual('FAIL', topology['status'])
+
+    def test_missing_repo_exit_coverage_guard_fails_topology(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = self._fixture(directory)
+            workflow = root / ".github/workflows/application-ci.yml"
+            original = workflow.read_text()
+            guard = ' || "$REPO_EXIT" != success'
+            self.assertIn(guard, original)
+            workflow.write_text(original.replace(guard, "", 1))
+
+            report = run_smoke_audit(root)
+            topology = next(check for check in report["checks"]
+                            if check["name"] == "smoke_merge_gate_topology")
+            self.assertEqual("FAIL", topology["status"])
 
     def test_parser_step_may_be_conditional_but_smoke_job_must_always_run(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -38,7 +38,8 @@ defmodule NewYou.Proof.DevelopmentCheckout do
   @verify_authorization "offline_success_verify_authorization_canary"
   @initialize_failure_event [:new_you, :commerce, :hosted_checkout, :initialize_diagnostic]
 
-  def run(directory) do
+  def run(directory, group \\ "full")
+      when group in ["full", "fast", "worker", "postgres", "repo-exit"] do
     boot!()
 
     :ok = :inet_db.set_lookup([:file])
@@ -49,7 +50,7 @@ defmodule NewYou.Proof.DevelopmentCheckout do
     server = start_receiver(directory)
 
     try do
-      prove_checkouts()
+      prove_checkouts(group)
     after
       Supervisor.stop(server)
     end
@@ -96,9 +97,7 @@ defmodule NewYou.Proof.DevelopmentCheckout do
       Repo.query!("SELECT current_database(), current_user, current_setting('newyou.p815_job')")
   end
 
-  defp prove_checkouts do
-    prove_diagnostic_migration_roundtrip()
-
+  defp prove_checkouts(group) do
     approved_plan = %{
       offer_id: Ecto.UUID.generate(),
       approval_id: Ecto.UUID.generate(),
@@ -106,7 +105,55 @@ defmodule NewYou.Proof.DevelopmentCheckout do
       disclosure_af_id: Ecto.UUID.generate()
     }
 
-    paid_attempt = prove_checkout(:exhausted, approved_plan)
+    if group in ["full", "fast"] do
+      timed(:diagnostic_migration, fn -> prove_diagnostic_migration_roundtrip() end)
+      prove_fast_before_recovery(approved_plan)
+    end
+
+    if group in ["full", "worker"] do
+      timed(:verify_worker_exit, fn -> prove_checkout(:verify_worker_exit, approved_plan) end)
+    end
+
+    prove_recovery_checkouts(group, approved_plan)
+
+    if group in ["full", "fast"] do
+      # Keep the unresolved Initialize fixture out of the real cron runs.
+      timed(:initialize_failure, fn -> prove_checkout(:initialize_failure, approved_plan) end)
+
+      timed(:initialize_write_failure, fn ->
+        prove_checkout(:initialize_write_failure, approved_plan)
+      end)
+    end
+  end
+
+  defp prove_recovery_checkouts(group, approved_plan) do
+    scenarios =
+      case group do
+        "full" -> [:unattended_recovery, :unexpected_repo_exit]
+        "postgres" -> [:unattended_recovery]
+        "repo-exit" -> [:unexpected_repo_exit]
+        _ -> []
+      end
+
+    if scenarios != [] do
+      with_normal_oban(fn -> Enum.each(scenarios, &prove_timed_checkout(&1, approved_plan)) end)
+    end
+  end
+
+  defp prove_timed_checkout(scenario, approved_plan) do
+    timed(scenario, fn -> prove_checkout(scenario, approved_plan) end)
+  end
+
+  defp timed(name, proof) do
+    started = System.monotonic_time(:millisecond)
+    result = proof.()
+    elapsed = System.monotonic_time(:millisecond) - started
+    IO.puts("WELL226_SCENARIO #{name} #{elapsed}")
+    result
+  end
+
+  defp prove_fast_before_recovery(approved_plan) do
+    paid_attempt = timed(:exhausted, fn -> prove_checkout(:exhausted, approved_plan) end)
 
     # Exercise the stored layout of a payment qualified before its first Verify.
     %{num_rows: 1} =
@@ -116,29 +163,28 @@ defmodule NewYou.Proof.DevelopmentCheckout do
         log: false
       )
 
-    prove_checkout(:legacy, approved_plan)
+    timed(:legacy, fn -> prove_checkout(:legacy, approved_plan) end)
 
     %{verify_round: 0, verify_after: nil} =
       Ash.get!(HostedDispatch, paid_attempt, authorize?: false)
 
-    prove_checkout(:webhook_commit_failure, approved_plan)
-    prove_checkout(:webhook_first, approved_plan)
-    prove_checkout(:concurrent_confirmation, approved_plan)
-    prove_checkout(:restart_recovery, approved_plan)
-    prove_checkout(:temporary_verify_failures, approved_plan)
-    prove_shared_verify_cooldown(approved_plan)
-    prove_provider_identity_and_schema(approved_plan)
-    prove_checkout(:failure_evidence, approved_plan)
-    prove_checkout(:verify_worker_exit, approved_plan)
+    for scenario <- [
+          :webhook_commit_failure,
+          :webhook_first,
+          :concurrent_confirmation,
+          :restart_recovery,
+          :temporary_verify_failures
+        ] do
+      timed(scenario, fn -> prove_checkout(scenario, approved_plan) end)
+    end
 
-    with_normal_oban(fn ->
-      prove_checkout(:unattended_recovery, approved_plan)
-      prove_checkout(:unexpected_repo_exit, approved_plan)
+    timed(:shared_verify_cooldown, fn -> prove_shared_verify_cooldown(approved_plan) end)
+
+    timed(:provider_identity_and_schema, fn ->
+      prove_provider_identity_and_schema(approved_plan)
     end)
 
-    # Keep the unresolved Initialize fixture out of the preceding real cron runs.
-    prove_checkout(:initialize_failure, approved_plan)
-    prove_checkout(:initialize_write_failure, approved_plan)
+    timed(:failure_evidence, fn -> prove_checkout(:failure_evidence, approved_plan) end)
   end
 
   defp prove_diagnostic_migration_roundtrip do
@@ -1056,8 +1102,7 @@ defmodule NewYou.Proof.DevelopmentCheckout do
     [0, 0, 0, 0, 0] = webhook_counts(accepted, reference)
 
     if recovery == :unattended_recovery do
-      # Keep the fixture out of the warm-up tick. The following unexpected-exit
-      # scenario starts with the same normal Oban after this proof's final tick.
+      # Keep the fixture out of the warm-up tick before the coordinated outage.
       Ash.update!(attempt, %{verify_after: DateTime.add(DateTime.utc_now(), 120)},
         action: :defer_verify,
         authorize?: false
@@ -2364,6 +2409,9 @@ end
 case System.argv() do
   [directory] ->
     NewYou.Proof.DevelopmentCheckout.run(directory)
+
+  [directory, group] when group in ["fast", "worker", "postgres", "repo-exit"] ->
+    NewYou.Proof.DevelopmentCheckout.run(directory, group)
 
   ["restart", stage, purchase, reference] ->
     NewYou.Proof.DevelopmentCheckout.run_restart_stage(stage, purchase, reference)
