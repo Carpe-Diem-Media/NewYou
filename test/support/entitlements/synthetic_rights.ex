@@ -195,6 +195,67 @@ defmodule NewYou.Entitlements.SyntheticRights do
     end
   end
 
+  @doc false
+  def apply_hosted_components(id) do
+    with {:ok, %{components: components, consequence: %{fulfilled_at: nil}} = source} <-
+           NewYou.Commerce.locked_hosted_component_source(id),
+         {:ok, :allowed} <- NewYou.Identity.locked_fixture_recipient(source.recipient_id),
+         {:ok, :allowed} <- SyntheticSuppression.locked_status(source.recipient_id),
+         {:ok, assessment_id} <- apply_hosted_component(source, :assessment),
+         :ok <- maybe_apply_hosted_plan(source, components) do
+      {:ok, assessment_id}
+    else
+      _ -> {:error, :grant_unavailable}
+    end
+  end
+
+  defp maybe_apply_hosted_plan(source, components) do
+    if :plan in components do
+      with {:ok, _} <- apply_hosted_component(source, :plan), do: :ok
+    else
+      :ok
+    end
+  end
+
+  defp apply_hosted_component(source, component) do
+    case FixtureRefunds.processed_component_refund(source, component) do
+      {:ok, nil} ->
+        grant_hosted_component(source, component)
+
+      {:ok, refund} ->
+        with {:ok, _} <- end_component(source, component), do: {:ok, refund.id}
+
+      error ->
+        error
+    end
+  end
+
+  defp grant_hosted_component(source, :assessment) do
+    with {:ok, credit} when credit in [:none, :consumed] <-
+           NewYou.Entitlements.ordinary_assessment_credit(source.recipient_id),
+         {:ok, right} <-
+           apply_component(Map.put(source, :ended_components, MapSet.new()), :assessment) do
+      {:ok, right.id}
+    else
+      _ -> {:error, :grant_unavailable}
+    end
+  end
+
+  defp grant_hosted_component(source, :plan) do
+    with {:ok, effect} <- NewYou.Commerce.FixtureDisputes.right_effect(source.payment_id, :plan) do
+      case effect do
+        :end ->
+          end_component(source, :plan)
+
+        :suspend ->
+          {:error, :grant_unavailable}
+
+        available when available in [:available, :restore] ->
+          apply_component(Map.put(source, :ended_components, MapSet.new()), :plan)
+      end
+    end
+  end
+
   defp converge_locked(scope) do
     with :ok <- allow_eligible_plan_component(scope),
          {:ok, :allowed} <- SyntheticSuppression.locked_status(scope.recipient_id) do

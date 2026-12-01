@@ -1,7 +1,8 @@
 defmodule NewYou.Commerce.HostedCheckout do
   @moduledoc """
-  Commerce's non-production checkout boundary for Paystack TEST. It binds an accepted standalone Plan
-  and commits one dispatch claim before Paystack Hosted Redirect Initialize.
+  Commerce's non-production checkout boundary. It binds the accepted purchase
+  and commits one dispatch claim before Hosted Redirect Initialize. Genuine
+  Paystack TEST checkout is restricted to standalone Plan.
   A committed claim never expires into permission to send again.
   Initialize requests are built and executed privately after the committed-claim check.
   """
@@ -218,7 +219,8 @@ defmodule NewYou.Commerce.HostedCheckout do
              |> Ash.read_one(authorize?: false),
            {:ok, %{account_id: ^payer_id}} <- Identity.authorize_canonical_session(credentials),
            :ok <- OfferAdmission.current_parties_privacy(purchase),
-           %{terms: %{product: :plan}} = accepted <- OfferAdmission.bound_snapshot(purchase),
+           %{terms: %{product: product}} = accepted <- OfferAdmission.bound_snapshot(purchase),
+           true <- product_allowed?(scope, product),
            true <- development_source_allowed?(purchase, accepted),
            true <- snapshot === accepted,
            {:ok, false} <-
@@ -235,6 +237,13 @@ defmodule NewYou.Commerce.HostedCheckout do
         _ -> {:error, :checkout_unavailable}
       end
     end
+
+    if Mix.env() == :test do
+      defp product_allowed?(@scope, product), do: product in [:assessment, :plan, :bundle]
+    end
+
+    defp product_allowed?(@provider_scope, :plan), do: true
+    defp product_allowed?(_, _), do: false
 
     if Mix.env() == :dev do
       defp development_source_allowed?(

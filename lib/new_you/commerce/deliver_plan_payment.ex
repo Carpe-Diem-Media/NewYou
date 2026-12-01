@@ -13,8 +13,14 @@ defmodule NewYou.Commerce.DeliverPlanPayment do
 
   defp deliver(id) do
     case NewYou.Commerce.deliver_plan_payment_consequence(id) do
-      {:ok, _right} -> :ok
-      {:error, _reason} -> {:error, "Payment consequence remains open"}
+      {:ok, _right} ->
+        :ok
+
+      {:error, _reason} ->
+        case NewYou.Commerce.deliver_fixture_components(id) do
+          :ok -> :ok
+          {:error, _} -> {:error, "Payment consequence remains open"}
+        end
     end
   end
 end

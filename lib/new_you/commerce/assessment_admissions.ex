@@ -212,6 +212,32 @@ defmodule NewYou.Commerce.AssessmentAdmissions do
   end
 
   @doc false
+  @spec acknowledge_hosted_components(map(), Ecto.UUID.t()) :: :ok | {:error, term()}
+  if Mix.env() == :test do
+    def acknowledge_hosted_components(
+          %{admission: %{state: :paid} = admission, consequence: %{fulfilled_at: nil} = open},
+          resolution_id
+        ) do
+      with true <- Ash.DataLayer.in_transaction?(Purchase),
+           :ok <- resolve(admission, resolution_id, :acknowledge_credit),
+           {:ok, _} <-
+             Ash.update(open, %{fulfilled_at: DateTime.utc_now()},
+               action: :acknowledge,
+               authorize?: false
+             ) do
+        :ok
+      else
+        false -> {:error, :reconciliation_unavailable}
+        error -> error
+      end
+    end
+
+    def acknowledge_hosted_components(_, _), do: {:error, :reconciliation_unavailable}
+  else
+    def acknowledge_hosted_components(_, _), do: {:error, :reconciliation_unavailable}
+  end
+
+  @doc false
   @spec locked_paid_source(Ecto.UUID.t()) :: {:ok, map()} | {:error, :source_unavailable}
   def locked_paid_source(consequence_id) do
     with true <- Ash.DataLayer.in_transaction?(Purchase),

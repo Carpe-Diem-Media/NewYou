@@ -1,0 +1,12 @@
+<main class="mx-auto w-full max-w-2xl space-y-design-lg px-design-xxs py-design-lg text-design-ink design-tablet:px-design-lg">
+  <h1 class="px-design-base text-design-heading-md font-design-bold">{@heading}</h1>
+  <section class="space-y-design-sm px-design-base">
+    <h2 class="text-design-heading-sm font-design-bold">{@product}</h2>
+    <p>{@total}</p>
+    <p :for={line <- @allocation}>{line}</p>
+  </section>
+  <.form for={%{}} data-checkout-review action={"/checkout/#{@locale}/accept"}>
+    <input type="hidden" name="review" value={@token} />
+    <.primary_button type="submit" adaptive>{@accept}</.primary_button>
+  </.form>
+</main>

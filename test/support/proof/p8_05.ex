@@ -1484,7 +1484,8 @@ defmodule NewYou.Proof.P805 do
   transaction; the callback may start transactions. Temporary function/sequence
   dependencies also remove the owned trigger if that connection terminates.
   """
-  def with_rejected_insert(table, callback) when table in @fault_tables do
+  def with_rejected_insert(table, callback, occurrence \\ 1)
+      when table in @fault_tables and is_integer(occurrence) and occurrence > 0 do
     if Repo.in_transaction?(), do: raise("proof insertion cut requires no enclosing transaction")
 
     # Keep the SQL client checked out throughout the callback. DBConnection's
@@ -1506,8 +1507,10 @@ defmodule NewYou.Proof.P805 do
         Repo.query!("""
         CREATE FUNCTION pg_temp.#{name}() RETURNS trigger LANGUAGE plpgsql AS $$
         BEGIN
-          PERFORM nextval('pg_temp.#{name}');
-          RAISE EXCEPTION 'bounded proof insertion cut' USING ERRCODE = '23514';
+          IF nextval('pg_temp.#{name}') = #{occurrence} THEN
+            RAISE EXCEPTION 'bounded proof insertion cut' USING ERRCODE = '23514';
+          END IF;
+          RETURN NEW;
         END; $$
         """)
 
@@ -1517,7 +1520,9 @@ defmodule NewYou.Proof.P805 do
           "CREATE TRIGGER #{name} BEFORE INSERT ON #{table} FOR EACH ROW WHEN (current_setting('newyou.proof_cut', true) = '#{name}') EXECUTE FUNCTION pg_temp.#{name}()"
         )
 
-        callback.(fn -> scalar("SELECT is_called FROM pg_temp.#{name}") end)
+        callback.(fn ->
+          scalar("SELECT is_called AND last_value >= #{occurrence} FROM pg_temp.#{name}")
+        end)
       after
         Repo.query!("DROP TRIGGER IF EXISTS #{name} ON #{table}")
         Repo.query!("DROP FUNCTION IF EXISTS pg_temp.#{name}()")

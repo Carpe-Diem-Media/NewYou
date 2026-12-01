@@ -1,0 +1,17 @@
+<main class="mx-auto w-full max-w-2xl px-design-base py-design-lg text-design-ink design-tablet:px-design-lg design-tablet:py-design-xl">
+  <section aria-labelledby="checkout-status" class="space-y-design-base">
+    <h1 id="checkout-status" class="break-words text-design-heading-md font-design-bold">
+      {@heading}
+    </h1>
+    <div :if={@messages != []} role="status" class="space-y-design-sm">
+      <p :for={message <- @messages}>{message}</p>
+    </div>
+    <.form :if={@handoff} for={%{}} action={@handoff.path} class="space-y-design-sm">
+      <p>{@handoff.body}</p>
+      <.primary_button type="submit" adaptive>{@handoff.action}</.primary_button>
+    </.form>
+    <form :if={@refresh} method="get">
+      <.secondary_button type="submit">{@refresh}</.secondary_button>
+    </form>
+  </section>
+</main>

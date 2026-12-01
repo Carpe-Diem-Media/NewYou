@@ -49,6 +49,39 @@ defmodule NewYou.Commerce.OfferAdmission do
           | {:assessment_unavailable, %{product: :plan, price_version: String.t()}}
 
   @doc """
+  Read the current effective offer and eligibility of a verified synthetic
+  self-purchaser. Acceptance independently revalidates all admission facts.
+  """
+  @spec fixture_offer(map(), OfferCatalogue.product()) ::
+          {:ok, OfferCatalogue.terms()} | {:error, term()}
+  if Mix.env() == :test do
+    def fixture_offer(credentials, product) when product in [:assessment, :plan, :bundle] do
+      transaction(fn -> current_fixture_offer(credentials, product) end)
+    end
+
+    def fixture_offer(_, _), do: {:error, :offer_unavailable}
+
+    defp current_fixture_offer(credentials, product) do
+      with {:ok, %{account_id: id}} <- Identity.authorize_canonical_session(credentials),
+           :ok <- current_privacy(id),
+           {:ok, offer} <- OfferCatalogue.current(product, "FOR SHARE") do
+        case eligible(%{recipient_id: id}, offer) do
+          :ok ->
+            Map.merge(
+              OfferCatalogue.terms(offer),
+              Map.take(offer, [:disclosure_en_id, :disclosure_af_id])
+            )
+
+          {:denied, cause} ->
+            {:refused, cause}
+        end
+      end
+    end
+  else
+    def fixture_offer(_, _), do: {:error, :offer_unavailable}
+  end
+
+  @doc """
   Quote an effective version in EN or AF. Only the signed operation's verified
   payer and recipient can obtain the quote. Repeating the operation returns its
   original terms if the product and language match.

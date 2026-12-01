@@ -77,6 +77,16 @@ defmodule NewYou.Entitlements do
       else: grant_current_plan(consequence_id)
   end
 
+  @doc false
+  @spec apply_hosted_fixture_components(Ecto.UUID.t()) ::
+          {:ok, Ecto.UUID.t()} | {:error, :grant_unavailable}
+  if Mix.env() == :test do
+    def apply_hosted_fixture_components(id),
+      do: NewYou.Entitlements.SyntheticRights.apply_hosted_components(id)
+  else
+    def apply_hosted_fixture_components(_), do: {:error, :grant_unavailable}
+  end
+
   @doc """
   Apply the exact component ending authorized by a committed TEST refund.
   Entitlements resolves the source through Commerce under current Privacy
@@ -140,6 +150,110 @@ defmodule NewYou.Entitlements do
 
     defp scope_visible?(_), do: {:ok, true}
     defp visible_plan_rights(rights), do: rights
+  end
+
+  @doc """
+  Read the current recipient's component rights for one accepted fixture
+  purchase. Only committed owner rights can produce an available credit or a
+  held Plan right. The result carries no payment or other account details.
+  """
+  @spec fixture_purchase_rights(map(), Ecto.UUID.t()) ::
+          {:ok, %{optional(:assessment | :plan) => atom()}} | {:error, :rights_unavailable}
+  def fixture_purchase_rights(credentials, id) do
+    with {:ok, %{rights: rights}} <- fixture_purchase_access(credentials, id), do: {:ok, rights}
+  end
+
+  @doc """
+  Read source-bound recipient rights and whether the verified original
+  purchase still has an open grant obligation. This projection grants no
+  permission to read delivered content.
+  """
+  @spec fixture_purchase_access(map(), Ecto.UUID.t()) ::
+          {:ok, %{rights: %{optional(:assessment | :plan) => atom()}, outstanding?: boolean()}}
+          | {:error, :rights_unavailable}
+  if Mix.env() == :test do
+    def fixture_purchase_access(credentials, id) do
+      case Ash.transact(PlanRight, fn -> fixture_rights(credentials, id) end) do
+        {:ok, states} when is_map(states) -> {:ok, states}
+        _ -> {:error, :rights_unavailable}
+      end
+    end
+
+    defp fixture_rights(credentials, id) do
+      with {:ok, %{account_id: recipient}} <- Identity.authorize_canonical_session(credentials),
+           {:ok, %{recipient_id: ^recipient, terms: %{components: components}}} <-
+             NewYou.Commerce.OfferAdmission.snapshot(credentials, id),
+           {:ok, source} <- NewYou.Commerce.fixture_recipient_grant_source(id),
+           {:ok, rights} <-
+             PlanRight
+             |> Ash.Query.filter(purchase_id == ^id and recipient_id == ^recipient)
+             |> Ash.read(authorize?: false),
+           states when is_map(states) <-
+             Enum.reduce_while(rights, %{}, &accumulate_fixture_right/2) do
+        project_fixture_access(id, source, Map.keys(components), states)
+      else
+        _ -> {:error, :rights_unavailable}
+      end
+    end
+
+    defp project_fixture_access(_, nil, _, rights), do: %{rights: rights, outstanding?: false}
+
+    defp project_fixture_access(id, source, components, rights) do
+      scope = %{purchase_id: id, payment_id: source.payment_id}
+      missing = components -- Map.keys(rights)
+
+      case Enum.reduce_while(missing, rights, &apply_missing_fixture_right(&1, &2, scope)) do
+        states when is_map(states) ->
+          %{
+            rights: states,
+            outstanding?: source.outstanding? and components -- Map.keys(states) != []
+          }
+
+        error ->
+          error
+      end
+    end
+
+    defp apply_missing_fixture_right(component, states, scope) do
+      case NewYou.Commerce.FixtureRefunds.processed_component_refund(scope, component) do
+        {:ok, nil} -> {:cont, states}
+        {:ok, _} -> {:cont, Map.put(states, component, :ended)}
+        error -> {:halt, error}
+      end
+    end
+
+    defp accumulate_fixture_right(right, states) do
+      case fixture_right_state(right) do
+        {:ok, state} -> {:cont, Map.put(states, right.component, state)}
+        error -> {:halt, error}
+      end
+    end
+
+    defp fixture_right_state(%PlanRight{state: :ended}), do: {:ok, :ended}
+
+    defp fixture_right_state(%PlanRight{component: component} = right) do
+      with {:ok, refund} <-
+             NewYou.Commerce.FixtureRefunds.processed_component_refund(right, component) do
+        if refund, do: {:ok, :ended}, else: fixture_uncorrected_state(right)
+      end
+    end
+
+    defp fixture_uncorrected_state(%PlanRight{component: :assessment, state: :held_unconsumed}),
+      do: {:ok, :available_unused}
+
+    defp fixture_uncorrected_state(%PlanRight{component: :plan} = right) do
+      case NewYou.Commerce.FixtureDisputes.right_effect(right.payment_id, :plan) do
+        {:ok, :end} -> {:ok, :ended}
+        {:ok, :suspend} -> {:ok, :suspended}
+        {:ok, :restore} when right.state == :held_unconsumed -> {:ok, :restored}
+        {:ok, _} -> {:ok, right.state}
+        error -> error
+      end
+    end
+
+    defp fixture_uncorrected_state(_), do: {:error, :rights_unavailable}
+  else
+    def fixture_purchase_access(_, _), do: {:error, :rights_unavailable}
   end
 
   @doc """

@@ -1,6 +1,6 @@
 defmodule NewYou.Commerce.HostedPaymentEvidenceTest do
   use ExUnit.Case, async: false
-  use Oban.Testing, repo: NewYou.Repo
+  use AshOban.Test, repo: NewYou.Repo
 
   alias Ecto.Adapters.SQL.Sandbox
   alias NewYou.{Commerce, Entitlements, Repo}
@@ -43,6 +43,714 @@ defmodule NewYou.Commerce.HostedPaymentEvidenceTest do
     end)
 
     %{key: key}
+  end
+
+  test "Assessment-bearing checkout prepares only the original fixture attempt" do
+    P805.with_fixture(fn ->
+      for product <- [:assessment, :bundle] do
+        payer = verified_party()
+        recipient = verified_party()
+        establish_clear_eligibility(recipient)
+        publish!(product)
+        authority = parties(payer, recipient)
+        quote = quote!(authority, product, :af)
+        assert {:ok, accepted} = OfferAdmission.accept(authority, acceptance(quote))
+
+        assert {:ok, :accepted} =
+                 Commerce.fixture_purchase_payment_status(payer.credentials, accepted.purchase_id)
+
+        assert {:ok, %{status: :prepared, attempt_id: attempt_id} = prepared} =
+                 HostedCheckout.prepare(payer.credentials, accepted, @scope)
+
+        assert attempt_id == accepted.attempt_id
+
+        assert {:ok, :prepared} =
+                 Commerce.fixture_purchase_payment_status(payer.credentials, accepted.purchase_id)
+
+        assert {:error, :purchase_unavailable} =
+                 Commerce.fixture_purchase_payment_status(
+                   recipient.credentials,
+                   accepted.purchase_id
+                 )
+
+        assert {:ok, ^prepared} = HostedCheckout.prepare(payer.credentials, accepted, @scope)
+
+        assert {:error, :checkout_unavailable} =
+                 HostedCheckout.prepare(recipient.credentials, accepted, @scope)
+      end
+    end)
+  end
+
+  test "fixture status reports only qualified primary payment", %{key: key} do
+    P805.with_fixture(fn ->
+      payer = verified_party()
+      publish!(:plan, %{amount_minor: @amount, plan_list_minor: @amount})
+      authority = parties(payer, payer)
+      quote = quote!(authority, :plan)
+      assert {:ok, accepted} = OfferAdmission.accept(authority, acceptance(quote))
+
+      assert {:ok, %{reference: reference}} =
+               HostedCheckout.prepare(payer.credentials, accepted, @scope)
+
+      HostedCheckoutReceiver.with_bound_receiver(
+        fn
+          %{method: "POST"} = conn, payload ->
+            HostedCheckoutReceiver.success(conn, payload)
+
+          %{method: "GET"} = conn, _ ->
+            verify_reply(
+              conn,
+              Map.merge(data(reference), %{"status" => "failed", "response_code" => "51"})
+            )
+        end,
+        fn listener, _observed ->
+          assert {:ok, %{status: :retained}} =
+                   HostedCheckout.initialize(payer.credentials, accepted, @scope, listener)
+
+          send_webhook(key, %{data(reference) | "amount" => 39_900})
+          process_receipts(reference)
+
+          assert {:ok, :unresolved} =
+                   Commerce.fixture_purchase_payment_status(
+                     payer.credentials,
+                     accepted.purchase_id
+                   )
+
+          make_due(accepted)
+          assert :ok = HostedPaymentEvidence.verify_due(accepted.attempt_id)
+
+          assert {:ok, :insufficient_funds} =
+                   Commerce.fixture_purchase_payment_status(
+                     payer.credentials,
+                     accepted.purchase_id
+                   )
+
+          send_webhook(key, data(reference))
+          process_receipts(reference)
+
+          assert {:ok, :verified_grant_pending} =
+                   Commerce.fixture_purchase_payment_status(
+                     payer.credentials,
+                     accepted.purchase_id
+                   )
+        end
+      )
+    end)
+  end
+
+  test "qualified fixture collections recover the exact accepted components", %{key: key} do
+    P805.with_fixture(fn ->
+      for product <- [:assessment, :plan, :bundle] do
+        payer = verified_party()
+        establish_clear_eligibility(payer)
+        publish!(product)
+        authority = parties(payer, payer)
+        quote = quote!(authority, product)
+        assert {:ok, accepted} = OfferAdmission.accept(authority, acceptance(quote))
+
+        settle_fixture_purchase(payer, accepted, key)
+
+        assert [payment] = payments(accepted)
+
+        assert [consequence] =
+                 PaymentConsequence
+                 |> Ash.Query.filter(purchase_id == ^accepted.purchase_id)
+                 |> Ash.read!(authorize?: false)
+
+        assert {:ok, %{}} ==
+                 Entitlements.fixture_purchase_rights(
+                   payer.credentials,
+                   accepted.purchase_id
+                 )
+
+        assert_would_schedule(consequence, :deliver_plan_payment)
+
+        worker = fn ->
+          NewYou.Commerce.DeliverPlanPayment.run(
+            %{arguments: %{primary_key: %{id: consequence.id}}},
+            [],
+            %{}
+          )
+        end
+
+        if product == :bundle do
+          P805.with_rejected_insert(
+            "entitlements_plan_rights",
+            fn reached? ->
+              assert {:error, _} = worker.()
+              assert reached?.()
+
+              assert {:ok, %{}} =
+                       Entitlements.fixture_purchase_rights(
+                         payer.credentials,
+                         accepted.purchase_id
+                       )
+
+              assert %{fulfilled_at: nil} =
+                       Ash.get!(PaymentConsequence, consequence.id, authorize?: false)
+            end,
+            2
+          )
+        end
+
+        recoveries = [independent(worker), independent(worker)]
+
+        assert [{:ok, backend_one, :ok}, {:ok, backend_two, :ok}] =
+                 Enum.map(recoveries, &Task.await/1)
+
+        assert backend_one != backend_two
+
+        expected =
+          Map.take(
+            %{assessment: :available_unused, plan: :held_unconsumed},
+            Map.keys(quote.components)
+          )
+
+        assert {:ok, ^expected} =
+                 Entitlements.fixture_purchase_rights(payer.credentials, accepted.purchase_id)
+
+        for locale <- ["en", "af"] do
+          conn = browser_status(payer.credentials, accepted.purchase_id, locale)
+          assert conn.status == 200
+          assert Plug.Conn.get_resp_header(conn, "cache-control") == ["no-store"]
+          assert conn.resp_body =~ ~s(lang="#{locale}")
+
+          {:ok, verified_copy} =
+            NewYouWeb.CheckoutCopy.fetch("commerce.payment.reason.verified", locale)
+
+          assert conn.resp_body =~ verified_copy
+        end
+
+        foreign = verified_party()
+
+        assert {:error, :rights_unavailable} =
+                 Entitlements.fixture_purchase_rights(foreign.credentials, accepted.purchase_id)
+
+        assert browser_status(foreign.credentials, accepted.purchase_id, "en").status == 404
+
+        rights =
+          Entitlements.PlanRight
+          |> Ash.Query.filter(purchase_id == ^accepted.purchase_id)
+          |> Ash.read!(authorize?: false)
+
+        assert Enum.sort(Enum.map(rights, & &1.component)) ==
+                 Enum.sort(Map.keys(quote.components))
+
+        assert Enum.all?(
+                 rights,
+                 &(&1.payment_id == payment.id and
+                     &1.recipient_id == payer.account_id and &1.state == :held_unconsumed)
+               )
+
+        assert %DateTime{} =
+                 Ash.get!(PaymentConsequence, consequence.id, authorize?: false).fulfilled_at
+      end
+    end)
+  end
+
+  test "deletion after hosted bundle payment prevents recipient access and late grants", %{
+    key: key
+  } do
+    P805.with_fixture(fn ->
+      payer = verified_party()
+      recipient = verified_party()
+      establish_clear_eligibility(recipient)
+      publish!(:bundle)
+      authority = parties(payer, recipient)
+      quote = quote!(authority, :bundle)
+      assert {:ok, accepted} = OfferAdmission.accept(authority, acceptance(quote))
+      settle_fixture_purchase(payer, accepted, key)
+      assert [_] = payments(accepted)
+
+      assert {:error, :rights_unavailable} =
+               Entitlements.fixture_purchase_rights(payer.credentials, accepted.purchase_id)
+
+      assert {:ok, id} =
+               Commerce.AssessmentAdmissions.open_credit_consequence(accepted.purchase_id)
+
+      deletion = proof(%{scope: :completed_deletion, subject_id: recipient.account_id})
+      assert :ok = NewYou.Privacy.SyntheticSuppression.suppress(deletion)
+      assert {:error, :delivery_unavailable} = Commerce.deliver_fixture_components(id)
+
+      assert {:error, :rights_unavailable} =
+               Entitlements.fixture_purchase_rights(recipient.credentials, accepted.purchase_id)
+
+      assert {:ok, false} =
+               Ash.exists(
+                 Ash.Query.filter(Entitlements.PlanRight, purchase_id == ^accepted.purchase_id),
+                 authorize?: false
+               )
+    end)
+  end
+
+  test "bundle recovery racing a qualified component refund cannot resurrect the credit", %{
+    key: key
+  } do
+    P805.with_fixture(fn ->
+      payer = verified_party()
+      establish_clear_eligibility(payer)
+      publish!(:bundle)
+      authority = parties(payer, payer)
+      quote = quote!(authority, :bundle)
+      assert {:ok, accepted} = OfferAdmission.accept(authority, acceptance(quote))
+
+      settle_fixture_purchase(payer, accepted, key, fn ->
+        assert [payment] = payments(accepted)
+
+        assert {:ok, consequence} =
+                 Commerce.AssessmentAdmissions.open_credit_consequence(accepted.purchase_id)
+
+        refund = reserve_assessment_refund(payer, accepted, payment)
+        receipt = assessment_refund_receipt(refund, key)
+
+        correction = independent(fn -> Commerce.apply_fixture_refund_receipt(receipt.id) end)
+        grant = independent(fn -> Commerce.deliver_fixture_components(consequence) end)
+        assert {:ok, correction_backend, :ok} = Task.await(correction)
+        assert {:ok, grant_backend, :ok} = Task.await(grant)
+        assert correction_backend != grant_backend
+        assert :ok = Commerce.deliver_fixture_refund(refund.id)
+        assert :ok = Commerce.deliver_fixture_components(consequence)
+
+        assert {:ok, %{plan: :held_unconsumed} = rights} =
+                 Entitlements.fixture_purchase_rights(payer.credentials, accepted.purchase_id)
+
+        assert Map.get(rights, :assessment) in [nil, :ended]
+        assert [^payment] = payments(accepted)
+      end)
+    end)
+  end
+
+  test "hosted bundle recovery rechecks current recipient authority", %{key: key} do
+    P805.with_fixture(fn ->
+      payer = verified_party()
+      recipient = verified_party()
+      establish_clear_eligibility(recipient)
+      publish!(:bundle)
+      authority = parties(payer, recipient)
+      quote = quote!(authority, :bundle)
+      assert {:ok, accepted} = OfferAdmission.accept(authority, acceptance(quote))
+      settle_fixture_purchase(payer, accepted, key)
+
+      account = Ash.get!(NewYou.Identity.Account, recipient.account_id, authorize?: false)
+
+      held =
+        Ash.update!(account, %{expected_hold_version: account.hold_version},
+          action: :place_security_hold,
+          authorize?: false
+        )
+
+      assert {:ok, id} =
+               Commerce.AssessmentAdmissions.open_credit_consequence(accepted.purchase_id)
+
+      assert {:error, :delivery_unavailable} = Commerce.deliver_fixture_components(id)
+
+      assert {:ok, ^id} =
+               Commerce.AssessmentAdmissions.open_credit_consequence(accepted.purchase_id)
+
+      assert {:error, :rights_unavailable} =
+               Entitlements.fixture_purchase_rights(recipient.credentials, accepted.purchase_id)
+
+      Ash.update!(
+        held,
+        %{
+          expected_hold_version: held.hold_version,
+          hold_version: held.hold_version + 1,
+          security_version: held.security_version + 1
+        },
+        action: :release_security_hold,
+        authorize?: false
+      )
+
+      assert :ok = Commerce.deliver_fixture_components(id)
+      assert :ok = Commerce.deliver_fixture_components(id)
+      assert [payment] = payments(accepted)
+
+      assert 2 ==
+               Entitlements.PlanRight
+               |> Ash.Query.filter(payment_id == ^payment.id)
+               |> Ash.count!(authorize?: false)
+    end)
+  end
+
+  test "bilingual bundle review accepts and dispatches exactly one durable order through Phoenix",
+       %{key: key} do
+    P805.with_fixture(fn ->
+      payer = verified_party()
+      foreign = verified_party()
+      establish_clear_eligibility(payer)
+      publish_browser_offer!(:bundle)
+      publish_browser_offer!(:assessment)
+      plan_offer = publish_browser_offer!(:plan)
+
+      _ = Plug.CSRFProtection.get_csrf_token()
+      csrf_state = Plug.CSRFProtection.dump_state()
+      offers = checkout_request(payer, :get, "/checkout/af", %{}, csrf_state)
+      assert offers.status == 200
+      [_, csrf] = Regex.run(~r/name="_csrf_token"[^>]*value="([^"]+)"/, offers.resp_body)
+      [_, operation] = Regex.run(~r/name="operation" value="([^"]+)"/, offers.resp_body)
+      P805.track_operation(operation)
+
+      review =
+        checkout_request(
+          payer,
+          :post,
+          "/checkout/af/review",
+          %{"operation" => operation, "product" => "bundle", "_csrf_token" => csrf},
+          csrf_state
+        )
+
+      assert review.status == 200
+      assert review.resp_body =~ "ZAR 200,00"
+      assert review.resp_body =~ "ZAR 349,00"
+      assert review.resp_body =~ "ZAR 549,00"
+      [_, token] = Regex.run(~r/name="review" value="([^"]+)"/, review.resp_body)
+      params = %{"review" => token, "_csrf_token" => csrf}
+
+      assert checkout_request(foreign, :post, "/checkout/af/accept", params, csrf_state).status ==
+               404
+
+      assert checkout_request(
+               payer,
+               :post,
+               "/checkout/af/accept",
+               %{"review" => token},
+               csrf_state
+             ).status == 403
+
+      submit = fn -> checkout_request(payer, :post, "/checkout/af/accept", params, csrf_state) end
+      tasks = [independent(submit), independent(submit)]
+
+      assert [{:ok, first_backend, first}, {:ok, second_backend, replay}] =
+               Enum.map(tasks, &Task.await/1)
+
+      assert first_backend != second_backend
+      assert first.status == 302
+      assert replay.status == 302
+      assert [path] = Plug.Conn.get_resp_header(first, "location")
+      assert [^path] = Plug.Conn.get_resp_header(replay, "location")
+      assert checkout_request(payer, :get, path, %{}, csrf_state).status == 200
+
+      HostedCheckoutReceiver.with_bound_receiver(
+        &HostedCheckoutReceiver.success/2,
+        fn listener, observed ->
+          Application.put_env(:new_you, :s2_checkout_fixture_listener, listener)
+
+          try do
+            handoff = path <> "/handoff"
+            params = %{"_csrf_token" => csrf}
+            launch = checkout_request(payer, :post, handoff, params, csrf_state)
+            assert {303, headers, ""} = Plug.Test.sent_resp(launch)
+            assert {"location", provider_url} = List.keyfind(headers, "location", 0)
+            assert [] == Plug.Conn.get_resp_header(launch, "location")
+            assert URI.parse(provider_url).host == "checkout.paystack.invalid"
+            assert_receive {^observed, "POST", "/transaction/initialize", _, payload}
+            assert payload["amount"] == 54_900
+
+            replay = checkout_request(payer, :post, handoff, params, csrf_state)
+            assert {303, headers, ""} = Plug.Test.sent_resp(replay)
+            assert {"location", ^provider_url} = List.keyfind(headers, "location", 0)
+            refute_receive {^observed, "POST", "/transaction/initialize", _, _}, 0
+
+            id = Path.basename(path)
+
+            assert checkout_request(payer, :get, path <> "?status=success", %{}, csrf_state).status ==
+                     404
+
+            assert {:ok, :unresolved} =
+                     Commerce.fixture_purchase_payment_status(payer.credentials, id)
+
+            send_webhook(key, %{data(payload["reference"]) | "amount" => 54_900})
+            process_receipts(payload["reference"])
+
+            assert {:ok, :verified_grant_pending} =
+                     Commerce.fixture_purchase_payment_status(payer.credentials, id)
+
+            assert {:ok, consequence} = Commerce.AssessmentAdmissions.open_credit_consequence(id)
+            assert :ok = Commerce.deliver_fixture_components(consequence)
+
+            assert {:ok, %{assessment: :available_unused, plan: :held_unconsumed}} =
+                     Entitlements.fixture_purchase_rights(payer.credentials, id)
+
+            next_offers = checkout_request(payer, :get, "/checkout/af", %{}, csrf_state)
+            assert next_offers.status == 200
+            assert next_offers.resp_body =~ ~s(name="product" value="plan")
+            refute next_offers.resp_body =~ ~s(name="product" value="bundle")
+            refute next_offers.resp_body =~ ~s(name="product" value="assessment")
+
+            {:ok, credit_body} =
+              NewYouWeb.CheckoutCopy.fetch(
+                "commerce.product.eligibility.already_have_credit.body",
+                "af"
+              )
+
+            assert next_offers.resp_body =~ credit_body
+
+            assert {:ok, _} = Commerce.OfferCatalogue.withdraw(withdrawal(plan_offer))
+            blocked = checkout_request(payer, :get, "/checkout/af", %{}, csrf_state)
+            refute blocked.resp_body =~ credit_body
+            refute blocked.resp_body =~ ~s(name="product" value="plan")
+
+            assert :ok = NewYou.Identity.revoke_session(payer.credentials)
+            assert checkout_request(payer, :get, path, %{}, csrf_state).status == 401
+
+            assert checkout_request(
+                     payer,
+                     :post,
+                     "/checkout/af/accept",
+                     %{"review" => token, "_csrf_token" => csrf},
+                     csrf_state
+                   ).status == 404
+          after
+            Application.delete_env(:new_you, :s2_checkout_fixture_listener)
+          end
+        end
+      )
+    end)
+  end
+
+  test "approval-bound checkout rejects a stale quote after repricing" do
+    P805.with_fixture(fn ->
+      payer = verified_party()
+      publish_browser_offer!(:plan)
+      operation = operation()
+      _ = Plug.CSRFProtection.get_csrf_token()
+      state = Plug.CSRFProtection.dump_state()
+      offers = checkout_request(payer, :get, "/checkout/en", %{}, state)
+      [_, csrf] = Regex.run(~r/name="_csrf_token"[^>]*value="([^"]+)"/, offers.resp_body)
+
+      review =
+        checkout_request(
+          payer,
+          :post,
+          "/checkout/en/review",
+          %{"operation" => operation, "product" => "plan", "_csrf_token" => csrf},
+          state
+        )
+
+      assert review.status == 200
+      [_, token] = Regex.run(~r/name="review" value="([^"]+)"/, review.resp_body)
+      publish_browser_offer!(:plan)
+
+      denied =
+        checkout_request(
+          payer,
+          :post,
+          "/checkout/en/accept",
+          %{"review" => token, "_csrf_token" => csrf},
+          state
+        )
+
+      assert denied.status == 409
+      assert denied.resp_body =~ "Please review the current offer before continuing."
+
+      assert {:ok, false} =
+               Ash.exists(Ash.Query.filter(Commerce.Purchase, operation_id == ^operation),
+                 authorize?: false
+               )
+    end)
+  end
+
+  if System.get_env("WELL198_BROWSER_PROOF") == "1" do
+    @tag timeout: 180_000
+    test "Chromium completes all three fixture checkouts through Phoenix", %{key: key} do
+      P805.with_fixture(fn ->
+        Application.put_env(:new_you, :fp001_development_entry, true)
+        for product <- [:assessment, :plan, :bundle], do: publish_browser_offer!(product)
+
+        reference = make_ref()
+
+        {:ok, server} =
+          Bandit.start_link(
+            plug: {__MODULE__.BrowserEndpoint, {self(), reference}},
+            ip: {127, 0, 0, 1},
+            port: 0
+          )
+
+        {:ok, {_, port}} = ThousandIsland.listener_info(server)
+
+        try do
+          for {product, locale} <- [assessment: "en", plan: "af", bundle: "af"] do
+            browser_purchase(product, locale, port, key)
+          end
+        after
+          Supervisor.stop(server)
+          track_browser_operations(reference)
+        end
+      end)
+    end
+
+    defp browser_purchase(product, locale, port, key) do
+      input = P805.request()
+      assert {:ok, registration} = NewYou.Identity.register(input)
+      assert {:ok, :verified} = NewYou.Identity.verify_email(registration.verification_proof)
+
+      assert {:ok, credentials} =
+               NewYou.Identity.authenticate_password(input.email, input.password)
+
+      payer = %{account_id: registration.account_id, credentials: credentials}
+      :ok = NewYou.Privacy.SyntheticSuppression.register(credentials)
+      establish_clear_eligibility(payer)
+
+      browser_input = %{
+        origin: "http://127.0.0.1:#{port}",
+        locale: locale,
+        product: product,
+        email: input.email,
+        password: input.password
+      }
+
+      HostedCheckoutReceiver.with_bound_receiver(&HostedCheckoutReceiver.success/2, fn listener,
+                                                                                       tag ->
+        Application.put_env(:new_you, :s2_checkout_fixture_listener, listener)
+
+        try do
+          result = run_browser_checkout(browser_input)
+          if is_binary(result["operation"]), do: P805.track_operation(result["operation"])
+          assert result["passed"] == true, "Chromium checkout stopped at #{result["stage"]}"
+          assert_receive {^tag, "POST", "/transaction/initialize", _, payload}
+          reference = payload["reference"]
+
+          send_webhook(key, %{
+            data(reference)
+            | "amount" => payload["amount"],
+              "id" => String.to_integer(large_provider_id())
+          })
+
+          process_receipts(reference)
+          id = Path.basename(result["path"])
+
+          [consequence] =
+            PaymentConsequence
+            |> Ash.Query.filter(purchase_id == ^id)
+            |> Ash.read!(authorize?: false)
+
+          assert :ok =
+                   NewYou.Commerce.DeliverPlanPayment.run(
+                     %{arguments: %{primary_key: %{id: consequence.id}}},
+                     [],
+                     %{}
+                   )
+
+          keys =
+            ["commerce.payment.reason.verified"] ++
+              if(product in [:assessment, :bundle],
+                do: ["commerce.entitlement.assessment.available"],
+                else: []
+              ) ++
+              if(product in [:plan, :bundle], do: ["commerce.entitlement.plan.held"], else: [])
+
+          messages =
+            Enum.map(keys, fn key ->
+              {:ok, message} = NewYouWeb.CheckoutCopy.fetch(key, locale)
+              message
+            end)
+
+          assert %{"passed" => true} =
+                   run_browser_checkout(
+                     Map.merge(browser_input, %{path: result["path"], messages: messages})
+                   )
+        after
+          Application.delete_env(:new_you, :s2_checkout_fixture_listener)
+        end
+      end)
+    end
+
+    defp track_browser_operations(reference) do
+      receive do
+        {^reference, :checkout_operation, id} ->
+          P805.track_operation(id)
+          track_browser_operations(reference)
+      after
+        0 -> :ok
+      end
+    end
+
+    defp run_browser_checkout(input) do
+      NewYou.Proof.P805Browser.run_port(
+        System.find_executable("node"),
+        Path.expand("../../proof/well198_checkout_browser.mjs", __DIR__),
+        Jason.encode!(input)
+      )
+    end
+
+    defmodule BrowserEndpoint do
+      @moduledoc false
+      def init(opts), do: opts
+
+      def call(conn, {parent, reference}) do
+        conn =
+          Plug.Conn.register_before_send(conn, fn response ->
+            with ["checkout", _, "review"] <- response.path_info,
+                 %{"operation" => id} <- response.body_params,
+                 {:ok, ^id} <- Ecto.UUID.cast(id) do
+              send(parent, {reference, :checkout_operation, id})
+            end
+
+            response
+          end)
+
+        Ecto.Adapters.SQL.Sandbox.unboxed_run(NewYou.Repo, fn ->
+          NewYouWeb.Endpoint.call(conn, NewYouWeb.Endpoint.init([]))
+        end)
+      end
+    end
+  end
+
+  test "a fresh BEAM recovers Assessment-bearing sources without return or webhook" do
+    P805.with_fixture(fn ->
+      for product <- [:assessment, :bundle] do
+        payer = verified_party()
+        establish_clear_eligibility(payer)
+        publish!(product)
+        authority = parties(payer, payer)
+        quote = quote!(authority, product)
+        assert {:ok, accepted} = OfferAdmission.accept(authority, acceptance(quote))
+
+        assert {:ok, %{reference: reference}} =
+                 HostedCheckout.prepare(payer.credentials, accepted, @scope)
+
+        transaction_id = String.to_integer(large_provider_id())
+
+        HostedCheckoutReceiver.with_bound_receiver(
+          fn
+            %{method: "POST"} = conn, request ->
+              HostedCheckoutReceiver.success(conn, request)
+
+            %{method: "GET"} = conn, _ ->
+              verify_reply(conn, %{
+                data(reference)
+                | "amount" => quote.amount_minor,
+                  "id" => transaction_id
+              })
+          end,
+          fn listener, observed ->
+            assert {:ok, %{status: :retained}} =
+                     HostedCheckout.initialize(payer.credentials, accepted, @scope, listener)
+
+            assert_receive {^observed, "POST", "/transaction/initialize", _, _}
+            assert [] == evidence(reference)
+            make_due(accepted)
+
+            fresh_recovery(accepted, :hosted_components)
+            assert_verify(observed, reference)
+            assert [%{source: :verify, state: :qualified}] = evidence(reference)
+            assert [payment] = payments(accepted)
+
+            rights =
+              Entitlements.PlanRight
+              |> Ash.Query.filter(
+                purchase_id == ^accepted.purchase_id and payment_id == ^payment.id
+              )
+              |> Ash.read!(authorize?: false)
+
+            assert Enum.sort(Enum.map(rights, & &1.component)) ==
+                     Enum.sort(Map.keys(quote.components))
+
+            refute_receive {^observed, _, _, _, _}, 0
+          end
+        )
+      end
+    end)
   end
 
   test "the endpoint authenticates exact raw bytes before interpreting the body", %{key: key} do
@@ -651,6 +1359,114 @@ defmodule NewYou.Commerce.HostedPaymentEvidenceTest do
         refute_receive {^observed, _, _, _, _}, 0
       end)
     end)
+  end
+
+  defp publish_browser_offer!(product) do
+    {:ok, offer} = draft_offer(product)
+
+    {:ok, published} =
+      Commerce.OfferCatalogue.approve(
+        approval(offer, %{
+          disclosure_en_id: NewYouWeb.CheckoutCopy.disclosure_id(product, "en"),
+          disclosure_af_id: NewYouWeb.CheckoutCopy.disclosure_id(product, "af")
+        })
+      )
+
+    published
+  end
+
+  defp checkout_request(party, method, path, params, csrf_state) do
+    method
+    |> Plug.Test.conn(path, params)
+    |> Plug.Test.init_test_session(%{
+      "_csrf_token" => csrf_state,
+      identity_session_id: party.credentials.session_id,
+      identity_token: party.credentials.token
+    })
+    |> Plug.Conn.put_private(:plug_skip_csrf_protection, false)
+    |> NewYouWeb.Endpoint.call([])
+  end
+
+  defp browser_status(credentials, id, locale) do
+    :get
+    |> Plug.Test.conn("/checkout/#{locale}/status/#{id}")
+    |> Plug.Test.init_test_session(%{
+      identity_session_id: credentials.session_id,
+      identity_token: credentials.token
+    })
+    |> NewYouWeb.Endpoint.call([])
+  end
+
+  defp reserve_assessment_refund(payer, accepted, payment) do
+    authorization =
+      proof(%{
+        scope: :hosted_refund_authorization,
+        purchase_id: accepted.purchase_id,
+        quote_id: accepted.terms.quote_id,
+        payment_id: payment.id,
+        transaction_id: payment.fixture_transaction_id,
+        payer_id: payer.account_id,
+        recipient_id: payer.account_id,
+        amount_minor: accepted.terms.components.assessment.amount_minor,
+        currency: "ZAR",
+        allocation: :assessment
+      })
+
+    assert {:ok, refund} = Commerce.authorize_fixture_refund(payer.credentials, authorization)
+    assert {:ok, _} = Commerce.reserve_fixture_refund(payer.credentials, refund.id)
+    assert {:ok, _} = Commerce.dispatch_fixture_refund(payer.credentials, refund.id)
+    refund
+  end
+
+  defp assessment_refund_receipt(refund, key) do
+    raw =
+      Jason.encode!(%{
+        event: "refund.processed",
+        data: %{
+          reference: refund.reference,
+          transaction: refund.transaction_id,
+          id: large_provider_id(refund.reference),
+          amount: refund.amount_minor,
+          currency: "ZAR",
+          provider: "paystack",
+          integration: "local_fixture",
+          environment: "test",
+          status: "processed"
+        }
+      })
+
+    P805.track_webhook_receipt_digest(:crypto.hash(:sha256, raw))
+    assert post(raw, signature(key, raw)).status == 202
+
+    Ash.read_one!(
+      Ash.Query.filter(Commerce.FixtureRefundReceipt, reference == ^refund.reference),
+      authorize?: false
+    )
+  end
+
+  defp settle_fixture_purchase(payer, accepted, key, proceed \\ fn -> :ok end) do
+    assert {:ok, %{reference: reference}} =
+             HostedCheckout.prepare(payer.credentials, accepted, @scope)
+
+    HostedCheckoutReceiver.with_bound_receiver(
+      fn
+        %{path_info: ["refund"]} = conn, _ -> Plug.Conn.send_resp(conn, 409, "")
+        conn, payload -> HostedCheckoutReceiver.success(conn, payload)
+      end,
+      fn listener, _ ->
+        assert {:ok, %{status: :retained}} =
+                 HostedCheckout.initialize(payer.credentials, accepted, @scope, listener)
+
+        send_webhook(key, %{
+          data(reference)
+          | "amount" => accepted.terms.amount_minor,
+            "id" => String.to_integer(large_provider_id())
+        })
+
+        process_receipts(reference)
+        proceed.()
+      end
+    )
   end
 
   defp fresh_recovery(accepted, phase) do

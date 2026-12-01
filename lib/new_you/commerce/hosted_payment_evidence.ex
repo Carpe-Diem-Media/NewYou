@@ -372,8 +372,11 @@ defmodule NewYou.Commerce.HostedPaymentEvidence do
       defp retain_verify_reason(attempt, receipt_id, %{outcome: outcome} = observation)
            when outcome in [:failed, :abandoned] do
         case Ash.get(HostedPaymentReceipt, receipt_id, authorize?: false) do
-          {:ok, receipt} -> update_verify_reason(attempt, verify_reason(receipt, observation))
-          _ -> {:error, :unavailable}
+          {:ok, receipt} ->
+            update_verify_reason(attempt, qualified_verify_reason(receipt, observation))
+
+          _ ->
+            {:error, :unavailable}
         end
       end
 
@@ -393,32 +396,42 @@ defmodule NewYou.Commerce.HostedPaymentEvidence do
           _ -> {:error, :unavailable}
         end
       end
-
-      defp verify_reason(
-             %{state: :unresolved, classification: :failed},
-             %{outcome: :failed} = obs
-           ) do
-        # A historical receipt can lack a diagnostic. Use the fresh observation
-        # only after the receipt's source has qualified.
-        case obs.diagnostic do
-          %{"processor_class" => "insufficient_funds", "gateway" => gateway}
-          when gateway in ["absent", "insufficient_funds"] ->
-            :insufficient_funds
-
-          %{"processor_class" => "absent", "gateway" => "insufficient_funds"} ->
-            :insufficient_funds
-
-          _ ->
-            :payment_failed
-        end
-      end
-
-      defp verify_reason(%{state: :unresolved, classification: :abandoned}, %{outcome: :abandoned}),
-           do: :checkout_abandoned
-
-      defp verify_reason(_, _), do: nil
     else
       defp retain_verify_reason(_, _, _), do: :ok
+    end
+
+    @doc false
+    @spec qualified_verify_reason(map(), map()) ::
+            :payment_failed | :insufficient_funds | :checkout_abandoned | nil
+    def qualified_verify_reason(
+          %{state: :unresolved, classification: :failed},
+          %{outcome: :failed} = obs
+        ) do
+      failure_reason(obs.diagnostic)
+    end
+
+    def qualified_verify_reason(%{state: :unresolved, classification: :insufficient_funds}, _),
+      do: :insufficient_funds
+
+    def qualified_verify_reason(%{state: :unresolved, classification: :abandoned}, %{
+          outcome: :abandoned
+        }),
+        do: :checkout_abandoned
+
+    def qualified_verify_reason(_, _), do: nil
+
+    defp failure_reason(diagnostic) do
+      case diagnostic do
+        %{"processor_class" => "insufficient_funds", "gateway" => gateway}
+        when gateway in ["absent", "insufficient_funds"] ->
+          :insufficient_funds
+
+        %{"processor_class" => "absent", "gateway" => "insufficient_funds"} ->
+          :insufficient_funds
+
+        _ ->
+          :payment_failed
+      end
     end
 
     if Mix.env() == :test do
@@ -486,7 +499,7 @@ defmodule NewYou.Commerce.HostedPaymentEvidence do
           %Req.Response{status: 200, body: body} when is_binary(body) ->
             observation =
               case Jason.decode(body) do
-                {:ok, %{"status" => true, "data" => data}} -> normalize(data)
+                {:ok, %{"status" => true, "data" => data}} -> normalize_fixture_verify(data)
                 _ -> %{outcome: :unknown}
               end
 
@@ -544,6 +557,23 @@ defmodule NewYou.Commerce.HostedPaymentEvidence do
     end
 
     if Mix.env() == :test do
+      defp normalize_fixture_verify(%{"status" => "failed"} = data) do
+        base = Map.drop(data, ["response_code", "gateway_response_code"])
+
+        case normalize(base) do
+          %{outcome: :failed} = observation ->
+            case failure_reason(NewYou.Commerce.PaystackResponse.transaction(data)) do
+              :insufficient_funds -> %{observation | outcome: :insufficient_funds}
+              :payment_failed -> observation
+            end
+
+          observation ->
+            observation
+        end
+      end
+
+      defp normalize_fixture_verify(data), do: normalize(data)
+
       defp normalize(
              %{
                "reference" => reference,
@@ -580,6 +610,8 @@ defmodule NewYou.Commerce.HostedPaymentEvidence do
         case status do
           "success" -> :succeeded
           "pending" -> :pending
+          "failed" -> :failed
+          "abandoned" -> :abandoned
           _ -> :unknown
         end
       end
