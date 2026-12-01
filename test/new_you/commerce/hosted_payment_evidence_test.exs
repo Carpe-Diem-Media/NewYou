@@ -623,7 +623,10 @@ defmodule NewYou.Commerce.HostedPaymentEvidenceTest do
         try do
           result = run_browser_checkout(browser_input)
           if is_binary(result["operation"]), do: P805.track_operation(result["operation"])
-          assert result["passed"] == true, "Chromium checkout stopped at #{result["stage"]}"
+
+          assert result["passed"] == true,
+                 "Chromium checkout stopped at #{result["stage"]} with duplicate response #{inspect(result["acceptStatus"])} and matching purchase #{inspect(result["samePurchase"])}"
+
           assert_receive {^tag, "POST", "/transaction/initialize", _, payload}
           refute_receive {^tag, "POST", "/transaction/initialize", _, _}, 0
           reference = payload["reference"]

@@ -2,6 +2,10 @@
 
 [Plane WELL-198](https://app.plane.so/symphony-development/browse/WELL-198) · FP-002 S2 design reference. Download this directory and open the HTML file locally.
 
+## Authenticated TEST implementation
+
+The application checkout uses the LiveView prototype's canvas, masthead, offer rows and responsive review/status summary grid. In the real journey, Phoenix forms submit to the owning Commerce interfaces, and status reads come from Commerce and Entitlements. The integrated checkout approval packet supplies the participant wording. The prototype below remains an isolated record of the design and its draft copy. [Behaviour and proof matrix](../../proof/fp-002/WELL-198-behaviour-and-proof.md)
+
 ## Phoenix LiveView preview
 
 From the repository root, run:

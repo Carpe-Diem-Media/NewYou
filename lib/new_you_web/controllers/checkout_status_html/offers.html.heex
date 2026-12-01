@@ -1,22 +1,26 @@
-<main class="mx-auto w-full max-w-2xl space-y-design-lg px-design-base py-design-lg text-design-ink design-tablet:px-design-lg">
-  <h1 class="text-design-heading-md font-design-bold">{@heading}</h1>
-  <p :if={@offers == []}>{@unavailable}</p>
-  <section :if={@credit_heading} class="space-y-design-sm">
-    <h2 class="text-design-heading-sm font-design-bold">{@credit_heading}</h2>
-    <p :if={@credit_body}>{@credit_body}</p>
-  </section>
-  <div
-    :for={offer <- @offers}
-    class="flex flex-wrap items-center justify-between gap-design-base border-b border-design-ink-muted pb-design-base"
-  >
-    <p>{offer.amount}</p>
-    <.form for={%{}} action={"/checkout/#{@locale}/review"}>
-      <input type="hidden" name="product" value={offer.product} />
-      <input type="hidden" name="operation" value={@operation} />
-      <.primary_button type="submit" adaptive>
-        {offer.label}
-        <span :if={offer.product == "plan" && @alternative_action}>{@alternative_action}</span>
-      </.primary_button>
-    </.form>
+<.checkout_frame brand_heading language_path={@language_path} other_language={@other_language}>
+  <div class="space-y-design-lg">
+    <p :if={@offers == []}>{@unavailable}</p>
+    <section :if={@credit_heading} class="space-y-design-sm">
+      <h2 class="text-design-heading-sm font-design-bold">{@credit_heading}</h2>
+      <p :if={@credit_body}>{@credit_body}</p>
+    </section>
+    <ul :if={@offers != []}>
+      <li
+        :for={offer <- @offers}
+        class="flex flex-wrap items-center justify-between gap-design-base border-t border-design-hairline py-design-base"
+      >
+        <p>{offer.amount}</p>
+        <.form for={%{}} action={"/checkout/#{@locale}/review"}>
+          <input type="hidden" name="product" value={offer.product} />
+          <input type="hidden" name="operation" value={@operation} />
+          <.primary_button type="submit" adaptive>
+            {if offer.product == "plan" && @alternative_action,
+              do: @alternative_action,
+              else: offer.label}
+          </.primary_button>
+        </.form>
+      </li>
+    </ul>
   </div>
-</main>
+</.checkout_frame>

@@ -82,6 +82,11 @@ try {
     result.stage = "review";
     await submit(`${selector} button[type=submit]`);
     assert(await page.$('input[name="review"]'));
+    assert.equal(
+      await page.$eval('#checkout-review-heading', heading =>
+        getComputedStyle(heading.closest('.grid')).gridTemplateColumns.split(' ').length),
+      input.locale === 'af' ? 1 : 2
+    );
     await capture('review');
     assert(await page.$eval('main', main => main.scrollWidth <= document.documentElement.clientWidth));
     result.stage = 'accept';
@@ -94,6 +99,7 @@ try {
     otherTab.on('request', request => new URL(request.url()).origin === input.origin
       ? request.continue() : request.abort());
     await otherTab.goto(`${input.origin}/checkout/${input.locale}`);
+    await page.bringToFront();
 
     const [, replay] = await Promise.all([
       submit('button[type=submit]'),
@@ -103,8 +109,10 @@ try {
       }, reviewForm)
     ]);
     const path = new URL(page.url()).pathname;
+    result.acceptStatus = replay.status;
+    result.samePurchase = replay.path === path;
     assert.equal(replay.status, 200);
-    assert.equal(replay.path, path);
+    assert(result.samePurchase);
     await otherTab.close();
     assert.match(path, /^\/checkout\/(en|af)\/status\/[a-f0-9-]+$/u);
     result.stage = 'handoff';
@@ -115,12 +123,17 @@ try {
     assert.equal((await page.goto(input.origin + path + '?status=success')).status(), 404);
     assert.equal((await page.goto(input.origin + path)).status(), 200);
     assert(await page.$('main [role="status"]'));
-    await page.focus('form[action$="/handoff"] button');
-    await page.keyboard.press('Tab');
-    await page.keyboard.press('Shift+Tab');
-    assert(await page.$eval('form[action$="/handoff"] button', button => button.matches(':focus-visible')));
+    result.stage = 'resume_focus';
+    const resume = 'form[action$="/handoff"] button';
+    const focused = () => page.evaluate(selector =>
+      document.activeElement.matches(selector + ':focus-visible'), resume);
+    for (let step = 0; step < 8 && !(await focused()); step++) {
+      await page.keyboard.press('Tab');
+    }
+    assert(await focused());
+    result.stage = 'resume';
     retainedRedirect = false;
-    await submit('form[action$="/handoff"] button');
+    await Promise.all([page.waitForNavigation(), page.keyboard.press('Enter')]);
     assert(retainedRedirect);
     result.path = path;
   }

@@ -43,8 +43,16 @@ if Mix.env() == :test do
       payment = payment_after_access(payment, rights)
 
       case Enum.uniq(payment_keys(payment) ++ access_keys(rights)) do
-        [] -> render_keys(conn, locale, :not_found, ["commerce.checkout.status.unavailable"])
-        keys -> render_keys(conn, locale, :ok, keys ++ ["commerce.checkout.status.refresh"])
+        [] ->
+          render_keys(conn, locale, :not_found, ["commerce.checkout.status.unavailable"])
+
+        keys ->
+          other = if locale == "en", do: "af", else: "en"
+
+          conn
+          |> assign(:language_path, "/checkout/#{other}/status/#{id}")
+          |> assign(:other_language, other)
+          |> render_keys(locale, :ok, keys ++ ["commerce.checkout.status.refresh"])
       end
     end
 

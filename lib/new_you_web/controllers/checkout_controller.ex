@@ -53,7 +53,8 @@ if Mix.env() == :test do
         locale: locale,
         offers: offers,
         operation: Ecto.UUID.generate(),
-        heading: NewYou.platform_name(),
+        language_path: if(locale == "en", do: "/checkout/af", else: "/checkout/en"),
+        other_language: if(locale == "en", do: "af", else: "en"),
         unavailable: text!("commerce.checkout.review.unavailable", locale),
         credit_heading:
           credit_denied? &&
