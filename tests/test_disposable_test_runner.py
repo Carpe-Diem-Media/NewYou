@@ -1,0 +1,124 @@
+"""Exercise the provisioning receipt without access to Docker or PostgreSQL."""
+
+import json
+import os
+import re
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+CONTAINER_ID = "a" * 64
+
+DOCKER_SHIM = """import json
+import os
+import signal
+import sys
+from pathlib import Path
+
+args = sys.argv[3:]
+observation = Path(os.environ["DISPOSABLE_TEST_OBSERVATION"])
+container_id = "a" * 64
+
+if args[0] == "create":
+    mount = args[args.index("--mount") + 1]
+    directory = Path(mount.split(",")[1].removeprefix("src=")).parent
+    receipt = directory / "allocation.log"
+    observation.write_text(json.dumps({
+        "before_create": receipt.read_text() if receipt.exists() else None,
+        "name": args[args.index("--name") + 1],
+        "execution": args[args.index("--label") + 1].split("=", 1)[1],
+        "publish": args[args.index("--publish") + 1],
+        "removed": [],
+    }))
+    mode = os.environ["DISPOSABLE_TEST_MODE"]
+    if mode == "interrupt":
+        os.kill(os.getpgrp(), signal.SIGTERM)
+        sys.exit(1)
+    print(container_id)
+    sys.exit(1 if mode == "failed-create" else 0)
+
+state = json.loads(observation.read_text())
+if args[0] == "start":
+    sys.exit(1)
+if args[0] == "inspect":
+    label = "foreign" if os.environ["DISPOSABLE_TEST_MODE"] == "unknown-owner" else state["execution"]
+    print(container_id, label)
+elif args[0] == "rm":
+    state["removed"].append(args[-1])
+    observation.write_text(json.dumps(state))
+elif args[0] != "logs":
+    sys.exit(91)
+"""
+
+
+class DisposableTestRunnerTests(unittest.TestCase):
+    def run_failure(self, mode, expected_status):
+        with tempfile.TemporaryDirectory() as scratch:
+            directory = Path(scratch)
+            shim = directory / "docker"
+            shim.write_text(f"#!{sys.executable}\n" + DOCKER_SHIM)
+            shim.chmod(0o700)
+            observed = directory / "observed.json"
+            with socket.socket() as probe:
+                probe.bind(("127.0.0.1", 0))
+                port = probe.getsockname()[1]
+
+            result = subprocess.run(
+                ["bash", str(ROOT / "tools/disposable_test.sh"), str(port), "--", "mix", "check"],
+                cwd=ROOT,
+                env={
+                    **os.environ,
+                    "PATH": str(directory) + os.pathsep + os.environ["PATH"],
+                    "DISPOSABLE_TEST_MODE": mode,
+                    "DISPOSABLE_TEST_OBSERVATION": str(observed),
+                },
+                start_new_session=True,
+                capture_output=True,
+                text=True,
+                timeout=15,
+                check=False,
+            )
+            match = re.search(r"^Disposable TEST diagnostics: (.+)$", result.stderr, re.M)
+            self.assertIsNotNone(match, result.stderr)
+            evidence = Path(match[1])
+            self.addCleanup(shutil.rmtree, evidence)
+            self.assertEqual(expected_status, result.returncode, result.stderr)
+            state = json.loads(observed.read_text())
+            expected = (
+                f"execution={state['execution']}\n"
+                f"name={state['name']}\n"
+                f"port={port}\n"
+            )
+            self.assertEqual(f"newyou-test-{state['execution']}", state["name"])
+            self.assertEqual(f"127.0.0.1:{port}:5432", state["publish"])
+            self.assertEqual(expected, state["before_create"])
+            self.assertEqual(0o700, evidence.stat().st_mode & 0o777)
+            self.assertFalse((evidence / "admin-password").exists())
+            receipt = evidence / "allocation.log"
+            self.assertEqual(0o600, receipt.stat().st_mode & 0o777)
+            return expected, receipt.read_text(), state["removed"]
+
+    def test_interrupted_create_preserves_intent_without_unsafe_cleanup(self):
+        expected, receipt, removed = self.run_failure("interrupt", 143)
+        self.assertEqual(expected, receipt)
+        self.assertEqual([], removed)
+
+    def test_failed_create_does_not_trust_its_output_as_a_container_id(self):
+        expected, receipt, removed = self.run_failure("failed-create", 1)
+        self.assertEqual(expected, receipt)
+        self.assertEqual([], removed)
+
+    def test_failed_start_preserves_reported_id_and_cleans_the_verified_container(self):
+        expected, receipt, removed = self.run_failure("failed-start", 1)
+        self.assertEqual(expected + f"container={CONTAINER_ID}\n", receipt)
+        self.assertEqual([CONTAINER_ID], removed)
+
+    def test_failed_start_leaves_container_with_an_unverified_label_untouched(self):
+        expected, receipt, removed = self.run_failure("unknown-owner", 1)
+        self.assertEqual(expected + f"container={CONTAINER_ID}\n", receipt)
+        self.assertEqual([], removed)

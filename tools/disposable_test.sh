@@ -35,6 +35,7 @@ with socket.socket() as probe:
 PY
 
 run_id=$(openssl rand -hex 16)
+container_name="newyou-test-$run_id"
 evidence=$(mktemp -d /tmp/newyou-disposable-test.XXXXXXXX)
 container=
 cleanup() {
@@ -65,12 +66,16 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
+# Docker may create a container even when its response is lost. Record the
+# intended name and label before asking the daemon to create anything.
+printf 'execution=%s\nname=%s\nport=%s\n' "$run_id" "$container_name" "$port" >"$evidence/allocation.log"
+
 openssl rand -hex 24 >"$evidence/admin-password"
 test_password=$(openssl rand -hex 24)
 
 # Match hosted TEST's version and restricted role on an execution-owned server.
-container=$("${docker[@]}" create \
-  --name "newyou-test-$run_id" \
+created_id=$("${docker[@]}" create \
+  --name "$container_name" \
   --label "io.newyou.disposable-test=$run_id" \
   --publish "127.0.0.1:$port:5432" \
   --tmpfs /var/lib/postgresql \
@@ -78,8 +83,9 @@ container=$("${docker[@]}" create \
   --env POSTGRES_PASSWORD_FILE=/run/admin-password \
   postgres:18.6-alpine)
 
-[[ $container =~ ^[0-9a-f]{64}$ ]] || die 'Docker did not return an exact container ID.'
-printf 'execution=%s\nport=%s\ncontainer=%s\n' "$run_id" "$port" "$container" >"$evidence/allocation.log"
+[[ $created_id =~ ^[0-9a-f]{64}$ ]] || die 'Docker did not return an exact container ID.'
+container=$created_id
+printf 'container=%s\n' "$container" >>"$evidence/allocation.log"
 "${docker[@]}" start "$container" >/dev/null
 [[ $("${docker[@]}" port "$container" 5432/tcp) == "127.0.0.1:$port" ]] ||
   die 'The disposable server did not bind to the selected loopback address.'
