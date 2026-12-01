@@ -812,23 +812,7 @@ defmodule NewYou.Commerce.HostedPaymentEvidenceTest do
           refute_receive {^tag, "POST", "/transaction/initialize", _, _}, 0
           reference = payload["reference"]
 
-          if product == :bundle do
-            foreign = P805.request()
-            assert {:ok, registration} = NewYou.Identity.register(foreign)
-
-            assert {:ok, :verified} =
-                     NewYou.Identity.verify_email(registration.verification_proof)
-
-            assert %{"passed" => true} =
-                     run_browser_checkout(%{
-                       origin: browser_input.origin,
-                       locale: locale,
-                       path: result["path"],
-                       denied: true,
-                       email: foreign.email,
-                       password: foreign.password
-                     })
-          end
+          assert_foreign_browser_status(product, browser_input, result["path"])
 
           id = Path.basename(result["path"])
           assert [] == evidence(reference)
@@ -893,6 +877,24 @@ defmodule NewYou.Commerce.HostedPaymentEvidenceTest do
         end
       end)
     end
+
+    defp assert_foreign_browser_status(:bundle, input, path) do
+      foreign = P805.request()
+      assert {:ok, registration} = NewYou.Identity.register(foreign)
+      assert {:ok, :verified} = NewYou.Identity.verify_email(registration.verification_proof)
+
+      assert %{"passed" => true} =
+               run_browser_checkout(%{
+                 origin: input.origin,
+                 locale: input.locale,
+                 path: path,
+                 denied: true,
+                 email: foreign.email,
+                 password: foreign.password
+               })
+    end
+
+    defp assert_foreign_browser_status(_, _, _), do: :ok
 
     defp track_browser_operations(reference) do
       receive do

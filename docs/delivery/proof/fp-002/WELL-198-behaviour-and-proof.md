@@ -83,3 +83,5 @@ Focused verification after reconciling the proof passed all 27 selected tests, i
 The earlier full local run on `c774735abcbe096bae7f8ed3cf03414e30671af7` passed 1,341 of 1,342 tests. The known-reference backoff test observed a Verify receipt at the first insertion fault cut, where it expected no receipt. The focused hosted-evidence suite passed later, including the unchanged fault-cut assertion. The cause remains unconfirmed. If it recurs, record the worker and receipt timing, fixture job scope, connection ownership and insertion-cut observation.
 
 The final focused selection exercised the opt-in Chromium driver, hosted evidence, both correction endpoint cases, Repo/Oban supervision, route reachability and copy eligibility. All 34 selected tests passed.
+
+The first local gate on `9676cceecc34aefcaa84d5ee5f02cb56211e84c1` stopped at Credo because of browser fixture setup complexity. Moving the foreign-session scenario into its own helper passed targeted Credo and the actual Chromium journey without changing the proof.
