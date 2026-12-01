@@ -638,6 +638,7 @@ defmodule NewYou.Commerce do
           | :unresolved
           | :initialize_unresolved
           | :verifying
+          | :verification_unavailable
           | :payment_failed
           | :insufficient_funds
           | :checkout_abandoned
@@ -661,6 +662,7 @@ defmodule NewYou.Commerce do
                :unresolved,
                :initialize_unresolved,
                :verifying,
+               :verification_unavailable,
                :payment_failed,
                :insufficient_funds,
                :checkout_abandoned,
@@ -736,6 +738,10 @@ defmodule NewYou.Commerce do
     defp fixture_verify_status(nil, nil), do: :initialize_unresolved
     defp fixture_verify_status(nil, _code), do: :unresolved
     defp fixture_verify_status(%{state: :pending}, _code), do: :verifying
+
+    defp fixture_verify_status(%{state: :unresolved, classification: reason}, _code)
+         when reason in [:timeout, :rate_limited, :unavailable, :api_error],
+         do: :verification_unavailable
 
     defp fixture_verify_status(receipt, _code) do
       NewYou.Commerce.HostedPaymentEvidence.qualified_verify_reason(receipt, receipt) ||

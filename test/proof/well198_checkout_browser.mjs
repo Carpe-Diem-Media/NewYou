@@ -35,6 +35,16 @@ try {
     return request.abort();
   });
 
+  const exposedAccessibilityRoles = async () => {
+    const session = await page.createCDPSession();
+    try {
+      const {nodes} = await session.send('Accessibility.getFullAXTree');
+      return nodes.filter(node => !node.ignored);
+    } finally {
+      await session.detach();
+    }
+  };
+
   const capture = async stage => {
     const directory = process.env.WELL198_HALLMARK_DIR;
     if (!directory) return;
@@ -47,6 +57,12 @@ try {
     writeFileSync(join(directory, `${input.product}-${input.locale}-${stage}.html`), html, {mode: 0o600});
   };
 
+  if (input.denied) {
+    const anonymous = await page.goto(input.origin + input.path);
+    assert.equal(anonymous.status(), 401);
+    assert.equal(anonymous.headers()['cache-control'], 'no-store');
+  }
+
   result.stage = 'login_page';
   await page.goto(`${input.origin}/login?locale=${input.locale}`);
   await page.type('[name=email]', input.email);
@@ -58,11 +74,22 @@ try {
   await submit('button[type=submit]');
 
   result.stage = input.path ? "status" : "offers";
-  if (input.path) {
+  if (input.denied) {
+    const foreign = await page.goto(input.origin + input.path);
+    assert.equal(foreign.status(), 404);
+    assert.equal(foreign.headers()['cache-control'], 'no-store');
+    assert.equal(await page.$('form[action$="/handoff"]'), null);
+  } else if (input.path) {
     const response = await page.goto(input.origin + input.path);
     assert.equal(response.status(), 200);
     await capture("status");
     assert(await page.$eval('[role="status"]', node => node.textContent.trim().length > 0));
+    const accessible = await exposedAccessibilityRoles();
+    assert(accessible.some(node => node.role?.value === 'main'));
+    const liveStatus = accessible.find(node => node.role?.value === 'status');
+    assert(liveStatus?.properties?.some(property =>
+      property.name === 'live' && property.value.value === 'polite'));
+    assert(accessible.some(node => node.role?.value === 'button' && node.name?.value?.trim()));
     assert(await page.evaluate(() =>
       matchMedia('(prefers-reduced-motion: reduce)').matches &&
       document.documentElement.scrollWidth <= innerWidth

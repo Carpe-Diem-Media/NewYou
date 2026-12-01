@@ -166,6 +166,13 @@ if Mix.env() == :test do
            "commerce.payment.pending.do_not_pay_again"
          ]
 
+    defp payment_keys({:ok, :verification_unavailable}),
+      do: [
+        "commerce.payment.pending.title",
+        "commerce.checkout.status.degraded",
+        "commerce.payment.pending.do_not_pay_again"
+      ]
+
     defp payment_keys({:ok, :verifying}),
       do: ["commerce.payment.verifying", "commerce.payment.pending.do_not_pay_again"]
 

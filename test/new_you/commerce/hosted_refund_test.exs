@@ -146,6 +146,25 @@ defmodule NewYou.Commerce.HostedRefundTest do
     )
   end
 
+  defp assert_recipient_status(recipient, purchase_id, suffix) do
+    for locale <- ["en", "af"] do
+      assert {:ok, message} =
+               NewYouWeb.CheckoutCopy.fetch("commerce.entitlement.plan.#{suffix}", locale)
+
+      response =
+        :get
+        |> Plug.Test.conn("/checkout/#{locale}/status/#{purchase_id}")
+        |> Plug.Test.init_test_session(%{
+          identity_session_id: recipient.credentials.session_id,
+          identity_token: recipient.credentials.token
+        })
+        |> NewYouWeb.Endpoint.call([])
+
+      assert response.status == 200
+      assert response.resp_body =~ Phoenix.HTML.safe_to_string(Phoenix.HTML.html_escape(message))
+    end
+  end
+
   test "qualified disputes fence refund dispatch and converge the original right" do
     P805.with_fixture(fn ->
       with_paid_plan(fn accepted, payment, payer, recipient, _listener, tag ->
@@ -209,6 +228,8 @@ defmodule NewYou.Commerce.HostedRefundTest do
           assert %{state: :suspended} =
                    Ash.get!(NewYou.Entitlements.PlanRight, original, authorize?: false)
 
+          assert_recipient_status(recipient, accepted.purchase_id, "suspended")
+
           assert 202 ==
                    send_event(key, "fixture.dispute", %{
                      data
@@ -231,6 +252,7 @@ defmodule NewYou.Commerce.HostedRefundTest do
           assert %{state: :restored} = apply_dispute_receipts(payment)
           assert :ok = Commerce.deliver_fixture_dispute(dispute.id)
           assert [%{id: ^original}] = plan_rights(recipient)
+          assert_recipient_status(recipient, accepted.purchase_id, "restored")
           assert 202 == send_event(key, "fixture.dispute", %{data | revision: 5, outcome: "lost"})
           assert %{state: :restored, conflict?: true} = apply_dispute_receipts(payment)
           assert :ok = Commerce.deliver_fixture_dispute(dispute.id)
@@ -694,6 +716,9 @@ defmodule NewYou.Commerce.HostedRefundTest do
 
             assert %{state: ^right_state} =
                      Ash.get!(NewYou.Entitlements.PlanRight, right_id, authorize?: false)
+
+            suffix = if terminal == :restored, do: "restored", else: "lost"
+            assert_recipient_status(recipient, accepted.purchase_id, suffix)
 
             assert 202 ==
                      send_event(key, "fixture.dispute", %{data | revision: 3, outcome: opposite})

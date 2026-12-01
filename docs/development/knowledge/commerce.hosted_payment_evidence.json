@@ -10,7 +10,7 @@
   ],
   "implementation_revision": {
     "git_sha": "a9e28ad1954ad3b6787fcaec887b622c8eeb6b4c",
-    "semantics": "WELL-219 fixture receipt, WELL-191 DEV-only Voelgoedwinkel Paystack TEST recovery, and WELL-224 bounded failure diagnostics. WELL-198 adds three-product local TEST checkout, exact component recovery and scoped browser status. The live TEST checkout adapts draft PR #339’s responsive review and status layout and uses the canonical approval packet. A persisted pending Verify receipt supplies the active verification phase. The Chromium proof runs the owning scheduled Verify after handoff and reconnects to the original result."
+    "semantics": "WELL-219 fixture receipt, WELL-191 DEV-only Voelgoedwinkel Paystack TEST recovery, and WELL-224 bounded failure diagnostics. WELL-198 adds three-product local TEST checkout, exact component recovery and scoped browser status. The live TEST checkout adapts draft PR #339’s responsive review and status layout and uses the canonical approval packet. A persisted pending Verify receipt supplies the active verification phase. The Chromium proof runs the owning scheduled Verify after handoff and reconnects to the original result. The payer projection classifies a transient Verify read failure without issuing a new payment request. The proof covers actor and session denial, ambiguous handoff, receipt-correction messages, Chromium accessibility semantics and bounded status reads."
   },
   "authoritative_domain": "NewYou.Commerce",
   "collaborating_domains": [
@@ -613,14 +613,35 @@
         "Recipient hold and deletion",
         "Correction after qualification",
         "Fresh BEAM no-return recovery",
-        "Real Chromium forms and status"
+        "Real Chromium forms and status",
+        "First acceptance response dropped before concurrent replay",
+        "Anonymous and foreign browser status denial",
+        "Expired review and foreign handoff denial",
+        "Bilingual failed, rate-limited and insufficient-funds status",
+        "Chromium accessibility tree",
+        "No capability after ambiguous Initialize",
+        "Bounded status database calls"
       ],
-      "proves": "One verified primary payment and the accepted component set per original TEST source. Browser selection, sign in, handoff and rights use real Phoenix and PostgreSQL.",
+      "proves": "One verified primary payment and the accepted component set per original TEST source. Browser selection, sign in, handoff and rights use real Phoenix and PostgreSQL. Chromium replays the first accepted purchase after dropping its acknowledgement and confirms protected status on the original source. Phoenix rejects expired review bindings and withholds provider redirect capabilities from a foreign session. Revoked and expired Identity sessions fail closed. The browser accessibility tree exposes the status landmark and named control. Qualified Verify transport failures show approved degraded guidance. An ambiguous Initialize keeps the original reference without exposing a handoff action or issuing another Initialize.",
       "limits": "The opt-in local Chromium proof uses loopback and intercepts the reserved .invalid provider host. Remaining browser cases, Hallmark and hosted CI are tracked in the proof matrix.",
       "source_ids": [
         "test",
         "s2_browser",
         "s2_matrix"
+      ]
+    },
+    {
+      "path": "test/new_you/commerce/hosted_refund_test.exs",
+      "cases": [
+        "Qualified source suspension",
+        "Restore the original Plan right",
+        "Final loss remains after fresh process replay"
+      ],
+      "proves": "Recipient-authorized Phoenix status renders approved English and Afrikaans correction messages after actual Commerce and Entitlements transitions.",
+      "limits": "Provider-disabled TEST scope only.",
+      "source_ids": [
+        "s2_correction_status",
+        "s2_status"
       ]
     }
   ],
@@ -732,7 +753,7 @@
       "id": "commerce",
       "path": "lib/new_you/commerce.ex",
       "symbol": "def apply_hosted_payment_evidence(id)",
-      "sha256": "799da183f51be12cbec7d89551159f2408a1c76b1aab76c8f81dbe389af6bf8d"
+      "sha256": "c9cdf2e15f19f711c1a4be0ab5f9d64ca095e3a07cb237617c6ffaf4584cd382"
     },
     {
       "id": "checkout",
@@ -822,7 +843,7 @@
       "id": "test",
       "path": "test/new_you/commerce/hosted_payment_evidence_test.exs",
       "symbol": "defmodule NewYou.Commerce.HostedPaymentEvidenceTest",
-      "sha256": "0749e1b742e1eb15f23fc5c20f12be5400fc40164fd11cbeb0f0213bef4e3d10"
+      "sha256": "0724af71bbb9af1b4ad78d816b4f9bdc829741e5dcfa70c14fe52fc39e1f8d33"
     },
     {
       "id": "fixture_cleanup",
@@ -996,19 +1017,25 @@
       "id": "s2_status",
       "path": "lib/new_you_web/controllers/checkout_status_controller.ex",
       "symbol": "def show(",
-      "sha256": "5e05a108e05bc94e7dfcf614fd89d77c39af32ae57cb5f2ee6a39d0c12aa8a72"
+      "sha256": "f3994dac56c1279211f6e8d68be9e8e582a375d7a714cf4bc3af41315bfbdbf6"
     },
     {
       "id": "s2_browser",
       "path": "test/proof/well198_checkout_browser.mjs",
       "symbol": "const capture =",
-      "sha256": "6a49ca7e1ef8395a8aad83ab5fd23e622902fc0f0f05458ceb054e394f35d578"
+      "sha256": "e8ae1e0cd2f8a000e29e5eefb4d4bfd965172b3cf654ef90cb393061c6251618"
     },
     {
       "id": "s2_matrix",
       "path": "docs/delivery/proof/fp-002/WELL-198-behaviour-and-proof.md",
       "symbol": "## Acceptance criteria",
-      "sha256": "11ca0fcab875d5180441b5feb680dc004f2e7dc92d3b03fb7b6efa95ebabd5d4"
+      "sha256": "7f556fa6c00173fee721e5673ff15f7a80a97d8464e6b095412fe734485a0b40"
+    },
+    {
+      "id": "s2_correction_status",
+      "path": "test/new_you/commerce/hosted_refund_test.exs",
+      "symbol": "defp assert_recipient_status(",
+      "sha256": "e16bc9f33408f87139b31757c912892a2ca839e79932384f1a524e6915a1438d"
     }
   ]
 }

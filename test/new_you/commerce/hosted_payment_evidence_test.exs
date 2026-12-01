@@ -92,18 +92,31 @@ defmodule NewYou.Commerce.HostedPaymentEvidenceTest do
       assert {:ok, %{reference: reference}} =
                HostedCheckout.prepare(payer.credentials, accepted, @scope)
 
+      verify_reads = :counters.new(1, [])
+
       HostedCheckoutReceiver.with_bound_receiver(
         fn
           %{method: "POST"} = conn, payload ->
             HostedCheckoutReceiver.success(conn, payload)
 
           %{method: "GET"} = conn, _ ->
-            verify_reply(
-              conn,
-              Map.merge(data(reference), %{"status" => "failed", "response_code" => "51"})
-            )
+            :counters.add(verify_reads, 1, 1)
+
+            case :counters.get(verify_reads, 1) do
+              1 ->
+                verify_reply(conn, %{data(reference) | "status" => "failed"})
+
+              2 ->
+                Plug.Conn.send_resp(conn, 429, "")
+
+              3 ->
+                verify_reply(
+                  conn,
+                  Map.merge(data(reference), %{"status" => "failed", "response_code" => "51"})
+                )
+            end
         end,
-        fn listener, _observed ->
+        fn listener, observed ->
           assert {:ok, %{status: :retained}} =
                    HostedCheckout.initialize(payer.credentials, accepted, @scope, listener)
 
@@ -116,6 +129,24 @@ defmodule NewYou.Commerce.HostedPaymentEvidenceTest do
                      accepted.purchase_id
                    )
 
+          assert_status_copy(payer, accepted, ["commerce.payment.pending.do_not_pay_again"])
+
+          for reason <- [
+                "commerce.payment.reason.payment_failed",
+                "commerce.checkout.status.degraded"
+              ] do
+            make_due(accepted)
+            assert :ok = HostedPaymentEvidence.verify_due(accepted.attempt_id)
+            assert_verify(observed, reference)
+
+            assert_status_copy(payer, accepted, [
+              reason,
+              "commerce.payment.pending.do_not_pay_again"
+            ])
+
+            assert [] = payments(accepted)
+          end
+
           make_due(accepted)
           verify_while_status_is_active(accepted, payer)
 
@@ -124,6 +155,11 @@ defmodule NewYou.Commerce.HostedPaymentEvidenceTest do
                      payer.credentials,
                      accepted.purchase_id
                    )
+
+          assert_status_copy(payer, accepted, [
+            "commerce.payment.reason.insufficient_funds",
+            "commerce.payment.pending.do_not_pay_again"
+          ])
 
           send_webhook(key, data(reference))
           process_receipts(reference)
@@ -209,8 +245,15 @@ defmodule NewYou.Commerce.HostedPaymentEvidenceTest do
         assert {:ok, ^expected} =
                  Entitlements.fixture_purchase_rights(payer.credentials, accepted.purchase_id)
 
+        statement_budget = %{assessment: 54, plan: 55, bundle: 56}[product]
+
         for locale <- ["en", "af"] do
-          conn = browser_status(payer.credentials, accepted.purchase_id, locale)
+          {conn, statements} =
+            count_status_statements(fn ->
+              browser_status(payer.credentials, accepted.purchase_id, locale)
+            end)
+
+          assert statements in 1..statement_budget
           assert conn.status == 200
           assert Plug.Conn.get_resp_header(conn, "cache-control") == ["no-store"]
           assert conn.resp_body =~ ~s(lang="#{locale}")
@@ -387,7 +430,15 @@ defmodule NewYou.Commerce.HostedPaymentEvidenceTest do
   test "bilingual bundle review accepts and dispatches exactly one durable order through Phoenix",
        %{key: key} do
     P805.with_fixture(fn ->
-      payer = verified_party()
+      payer_input = P805.request()
+      assert {:ok, registration} = NewYou.Identity.register(payer_input)
+      assert {:ok, :verified} = NewYou.Identity.verify_email(registration.verification_proof)
+
+      assert {:ok, credentials} =
+               NewYou.Identity.authenticate_password(payer_input.email, payer_input.password)
+
+      :ok = NewYou.Privacy.SyntheticSuppression.register(credentials)
+      payer = %{account_id: registration.account_id, credentials: credentials}
       foreign = verified_party()
       establish_clear_eligibility(payer)
       publish_browser_offer!(:bundle)
@@ -431,6 +482,22 @@ defmodule NewYou.Commerce.HostedPaymentEvidenceTest do
                csrf_state
              ).status == 403
 
+      assert {:ok, review_binding} =
+               Phoenix.Token.verify(NewYouWeb.Endpoint, "checkout review", token, max_age: 900)
+
+      expired =
+        Phoenix.Token.sign(NewYouWeb.Endpoint, "checkout review", review_binding,
+          signed_at: System.os_time(:second) - 901
+        )
+
+      assert checkout_request(
+               payer,
+               :post,
+               "/checkout/af/accept",
+               %{params | "review" => expired},
+               csrf_state
+             ).status == 404
+
       submit = fn -> checkout_request(payer, :post, "/checkout/af/accept", params, csrf_state) end
       tasks = [independent(submit), independent(submit)]
 
@@ -452,9 +519,17 @@ defmodule NewYou.Commerce.HostedPaymentEvidenceTest do
           try do
             handoff = path <> "/handoff"
             params = %{"_csrf_token" => csrf}
+            denied = checkout_request(foreign, :post, handoff, params, csrf_state)
+            assert denied.status == 302
+            assert {302, denied_headers, _} = Plug.Test.sent_resp(denied)
+            assert {"location", ^path} = List.keyfind(denied_headers, "location", 0)
+            refute_receive {^observed, "POST", "/transaction/initialize", _, _}, 0
+
             launch = checkout_request(payer, :post, handoff, params, csrf_state)
             assert {303, headers, ""} = Plug.Test.sent_resp(launch)
             assert {"location", provider_url} = List.keyfind(headers, "location", 0)
+            assert {"cache-control", "no-store"} in headers
+            assert {"referrer-policy", "no-referrer"} in headers
             assert [] == Plug.Conn.get_resp_header(launch, "location")
             assert URI.parse(provider_url).host == "checkout.paystack.invalid"
             assert_receive {^observed, "POST", "/transaction/initialize", _, payload}
@@ -507,6 +582,32 @@ defmodule NewYou.Commerce.HostedPaymentEvidenceTest do
             refute blocked.resp_body =~ credit_body
             refute blocked.resp_body =~ ~s(name="product" value="plan")
 
+            assert {:ok, expiring} =
+                     NewYou.Identity.authenticate_password(
+                       payer_input.email,
+                       payer_input.password
+                     )
+
+            Repo.without_query_telemetry(fn ->
+              Repo.query!(
+                "UPDATE sessions SET expires_at = now() - interval '1 second' WHERE id = $1",
+                [
+                  Ecto.UUID.dump!(expiring.session_id)
+                ]
+              )
+            end)
+
+            expired_party = %{payer | credentials: expiring}
+            assert checkout_request(expired_party, :get, path, %{}, csrf_state).status == 401
+
+            assert {302, expired_headers, _} =
+                     Plug.Test.sent_resp(
+                       checkout_request(expired_party, :post, handoff, params, csrf_state)
+                     )
+
+            assert {"location", ^path} = List.keyfind(expired_headers, "location", 0)
+            refute_receive {^observed, "POST", "/transaction/initialize", _, _}, 0
+
             assert :ok = NewYou.Identity.revoke_session(payer.credentials)
             assert checkout_request(payer, :get, path, %{}, csrf_state).status == 401
 
@@ -546,7 +647,7 @@ defmodule NewYou.Commerce.HostedPaymentEvidenceTest do
 
       assert review.status == 200
       [_, token] = Regex.run(~r/name="review" value="([^"]+)"/, review.resp_body)
-      publish_browser_offer!(:plan)
+      replacement = publish_browser_offer!(:plan)
 
       denied =
         checkout_request(
@@ -560,10 +661,76 @@ defmodule NewYou.Commerce.HostedPaymentEvidenceTest do
       assert denied.status == 409
       assert denied.resp_body =~ "Please review the current offer before continuing."
 
+      assert checkout_request(
+               payer,
+               :post,
+               "/checkout/en/review",
+               %{"operation" => operation, "product" => "unsupported", "_csrf_token" => csrf},
+               state
+             ).status == 404
+
+      assert {:ok, _} = Commerce.OfferCatalogue.withdraw(withdrawal(replacement))
+
+      after_withdrawal = checkout_request(payer, :get, "/checkout/en", %{}, state)
+      refute after_withdrawal.resp_body =~ ~s(name="product" value="plan")
+
+      assert checkout_request(
+               payer,
+               :post,
+               "/checkout/en/accept",
+               %{"review" => token, "_csrf_token" => csrf},
+               state
+             ).status == 409
+
       assert {:ok, false} =
                Ash.exists(Ash.Query.filter(Commerce.Purchase, operation_id == ^operation),
                  authorize?: false
                )
+    end)
+  end
+
+  test "ambiguous hosted handoff preserves the original attempt without a redirect" do
+    P805.with_fixture(fn ->
+      payer = verified_party()
+      publish_browser_offer!(:plan)
+      authority = parties(payer, payer)
+      quote = quote!(authority, :plan)
+      assert {:ok, accepted} = OfferAdmission.accept(authority, acceptance(quote))
+
+      HostedCheckoutReceiver.with_bound_receiver(
+        fn conn, _ -> Plug.Conn.send_resp(conn, 503, "") end,
+        fn listener, observed ->
+          Application.put_env(:new_you, :s2_checkout_fixture_listener, listener)
+
+          try do
+            csrf = Plug.CSRFProtection.get_csrf_token()
+            state = Plug.CSRFProtection.dump_state()
+            path = "/checkout/en/status/#{accepted.purchase_id}"
+
+            handoff = fn ->
+              checkout_request(payer, :post, path <> "/handoff", %{"_csrf_token" => csrf}, state)
+            end
+
+            assert {302, headers, _} = Plug.Test.sent_resp(handoff.())
+            assert {"location", ^path} = List.keyfind(headers, "location", 0)
+            assert_receive {^observed, "POST", "/transaction/initialize", _, _}
+
+            assert_status_copy(payer, accepted, [
+              "commerce.payment.reason.initialize_unresolved",
+              "commerce.payment.pending.do_not_pay_again"
+            ])
+
+            status = browser_status(payer.credentials, accepted.purchase_id, "en")
+            refute status.resp_body =~ path <> "/handoff"
+            assert {302, replay_headers, _} = Plug.Test.sent_resp(handoff.())
+            assert {"location", ^path} = List.keyfind(replay_headers, "location", 0)
+            refute_receive {^observed, "POST", "/transaction/initialize", _, _}, 0
+            assert [] = payments(accepted)
+          after
+            Application.delete_env(:new_you, :s2_checkout_fixture_listener)
+          end
+        end
+      )
     end)
   end
 
@@ -644,6 +811,24 @@ defmodule NewYou.Commerce.HostedPaymentEvidenceTest do
           assert_receive {^tag, "POST", "/transaction/initialize", _, payload}
           refute_receive {^tag, "POST", "/transaction/initialize", _, _}, 0
           reference = payload["reference"]
+
+          if product == :bundle do
+            foreign = P805.request()
+            assert {:ok, registration} = NewYou.Identity.register(foreign)
+
+            assert {:ok, :verified} =
+                     NewYou.Identity.verify_email(registration.verification_proof)
+
+            assert %{"passed" => true} =
+                     run_browser_checkout(%{
+                       origin: browser_input.origin,
+                       locale: locale,
+                       path: result["path"],
+                       denied: true,
+                       email: foreign.email,
+                       password: foreign.password
+                     })
+          end
 
           id = Path.basename(result["path"])
           assert [] == evidence(reference)
@@ -1439,6 +1624,54 @@ defmodule NewYou.Commerce.HostedPaymentEvidenceTest do
     })
     |> Plug.Conn.put_private(:plug_skip_csrf_protection, false)
     |> NewYouWeb.Endpoint.call([])
+  end
+
+  # Trace arities only so this proof can count database statements without
+  # enabling query telemetry or collecting statement parameters.
+  defp count_status_statements(request) do
+    caller = self()
+    collector = spawn(fn -> collect_statement_count(caller, 0) end)
+    session = :trace.session_create(:checkout_status_budget, collector, [])
+
+    try do
+      for action <- [:prepare_execute, :execute] do
+        assert 1 == :trace.function(session, {DBConnection, action, 4}, true, [])
+      end
+
+      assert 1 == :trace.process(session, caller, true, [:call, :arity])
+      response = request.()
+      delivered = :trace.delivered(session, caller)
+      assert_receive {:trace_delivered, ^caller, ^delivered}
+      send(collector, :report)
+      assert_receive {:statement_count, ^collector, count}
+      {response, count}
+    after
+      :trace.session_destroy(session)
+      Process.exit(collector, :kill)
+    end
+  end
+
+  defp collect_statement_count(caller, count) do
+    receive do
+      {:trace, ^caller, :call, {DBConnection, _, 4}} ->
+        collect_statement_count(caller, count + 1)
+
+      :report ->
+        send(caller, {:statement_count, self(), count})
+    end
+  end
+
+  defp assert_status_copy(payer, accepted, keys) do
+    for locale <- ["en", "af"] do
+      status = browser_status(payer.credentials, accepted.purchase_id, locale)
+      assert status.status == 200
+
+      for key <- keys do
+        assert {:ok, message} = NewYouWeb.CheckoutCopy.fetch(key, locale)
+        escaped = Phoenix.HTML.safe_to_string(Phoenix.HTML.html_escape(message))
+        assert String.contains?(status.resp_body, escaped), "missing #{key} in #{locale} status"
+      end
+    end
   end
 
   defp browser_status(credentials, id, locale) do
