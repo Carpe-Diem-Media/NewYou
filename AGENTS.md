@@ -369,6 +369,8 @@ If `.devcore/project.conf` exists:
    - `mise exec -- devcore-project run dev -- <command>`
    - `mise exec -- devcore-project run test -- <command>`
 
+When a proof requires disposable TEST, use the [explicit DevCore workflow](.devcore/README.md#disposable-test-on-demand). Select a free loopback port. The wrapper invokes Mise, verifies its own database and cleans up only its execution-owned resources. Shared DEV and TEST remain the defaults.
+
 If doctor passes initially, proceed without render. Rendering is allowed automatically only for the missing/stale local-file case above; a healthy worktree needs no recovery.
 
 `devcore-project activate` is a provisioning operation, not routine worktree setup or a generic doctor-failure repair. Use it only for separately authorised workstation provisioning, never as an automatic fallback in agent startup.
