@@ -1,15 +1,16 @@
 {
   "schema_version": 1,
   "capability_id": "commerce.hosted_payment_evidence",
-  "purpose": "Persist authenticated non-production hosted payment evidence and recover the original claimed reference. Commerce qualifies the evidence, commits payment and its consequence together, and Entitlements owns the Plan right.",
+  "purpose": "Qualify and recover hosted payment evidence for the original claim. Commerce commits the payment and consequence together. Entitlements applies the accepted components, including Assessment and bundle in the local TEST fixture.",
   "implementing_tickets": [
     "WELL-219",
     "WELL-191",
-    "WELL-224"
+    "WELL-224",
+    "WELL-198"
   ],
   "implementation_revision": {
-    "git_sha": "863c50c4d9890e5183d0fbee5661d0de76535dc6",
-    "semantics": "WELL-219 fixture receipt, WELL-191 DEV-only Voelgoedwinkel Paystack TEST recovery, and WELL-224 bounded failure diagnostics."
+    "git_sha": "6c625a4841218dcdf58647d7496509f76a430b97",
+    "semantics": "WELL-219 fixture receipt, WELL-191 DEV-only Voelgoedwinkel Paystack TEST recovery, and WELL-224 bounded failure diagnostics. WELL-198 adds three-product local TEST checkout, exact component recovery and scoped browser status."
   },
   "authoritative_domain": "NewYou.Commerce",
   "collaborating_domains": [
@@ -238,6 +239,16 @@
         "consequence",
         "entitlements"
       ]
+    },
+    {
+      "summary": "The TEST Phoenix page shows the effective authorized offer with the canonical bilingual copy. A scoped review token binds the actor, locale and immutable quote. The handoff recovers the original claim or starts it through Commerce and emits only the retained capability in the response header. Status reads current payer payment and recipient Entitlements separately.",
+      "source_ids": [
+        "s2_checkout",
+        "s2_copy",
+        "s2_status",
+        "commerce",
+        "entitlements"
+      ]
     }
   ],
   "lifecycle": {
@@ -333,7 +344,7 @@
           "Due time matches a claimable dispatch"
         ],
         "side_effects": [
-          "Reserve the next attempt and check its visibility independently before HTTP. Backoff grows from 30 seconds to a 900-second cap. The fixture accepts one integer Retry-After value, clamps it to 60\u2013900 seconds and only extends the current due time. Other forms use a 60-second fallback. Actual provider rate limiting is outside this fixture policy."
+          "Reserve the next attempt and check its visibility independently before HTTP. Backoff grows from 30 seconds to a 900-second cap. The fixture accepts one integer Retry-After value, clamps it to 60–900 seconds and only extends the current due time. Other forms use a 60-second fallback. Actual provider rate limiting is outside this fixture policy."
         ],
         "terminal": false,
         "source_ids": [
@@ -407,6 +418,14 @@
       "source_ids": [
         "dispatch",
         "evidence",
+        "test"
+      ]
+    },
+    {
+      "summary": "An Assessment-bearing TEST payment creates one recoverable consequence for the immutable component set. Entitlements rechecks current recipient and correction facts and applies the components under the purchase lock. The component transaction and its acknowledgement roll back together.",
+      "source_ids": [
+        "commerce",
+        "entitlements",
         "test"
       ]
     }
@@ -584,6 +603,25 @@
         "actual_observation",
         "response_matrix"
       ]
+    },
+    {
+      "path": "test/new_you/commerce/hosted_payment_evidence_test.exs",
+      "cases": [
+        "Three original purchases",
+        "Second component rollback",
+        "Independent recovery connections",
+        "Recipient hold and deletion",
+        "Correction after qualification",
+        "Fresh BEAM no-return recovery",
+        "Real Chromium forms and status"
+      ],
+      "proves": "One verified primary payment and the accepted component set per original TEST source. Browser selection, sign in, handoff and rights use real Phoenix and PostgreSQL.",
+      "limits": "The opt-in local Chromium proof uses loopback and intercepts the reserved .invalid provider host. Remaining browser cases, Hallmark and hosted CI are tracked in the proof matrix.",
+      "source_ids": [
+        "test",
+        "s2_browser",
+        "s2_matrix"
+      ]
     }
   ],
   "safe_extensions": [
@@ -675,7 +713,8 @@
     "WELL-219 proof covers the standalone TEST payment foundation. WELL-221's separate Commerce refund obligation and qualification are described in commerce.fixture_refunds.json. Provider and release gates still apply.",
     "The evidence records keep normalized fields and digests for the fixture lifetime. Tests that commit webhook receipts outside a purchase register the exact digest before ingress, so scoped P805 teardown can remove those receipts and their work. Raw bytestream capture or production retention policies require separate authority.",
     "A legacy claim without an authenticated listener pin remains visible and cannot send a Verify request. Qualified signed evidence can still settle it. A failed TLS handshake can reach a reused loopback socket before HTTP begins.",
-    "The real provider fields and foreign key are separate from fixture payment fields. The migration refuses rollback when genuine receipts, payments or scheduled obligations would be lost."
+    "The real provider fields and foreign key are separate from fixture payment fields. The migration refuses rollback when genuine receipts, payments or scheduled obligations would be lost.",
+    "WELL-198 browser proof is local TEST only. The linked acceptance matrix marks source, proof and final review gaps. Genuine DEV transport stays Plan-only."
   ],
   "follow_up_tickets": [
     "WELL-191",
@@ -693,13 +732,13 @@
       "id": "commerce",
       "path": "lib/new_you/commerce.ex",
       "symbol": "def apply_hosted_payment_evidence(id)",
-      "sha256": "9e8daf2aeb19658f8ed5d1768d9d4971a4b908190389a4b1eacc74c31aaa7777"
+      "sha256": "d3c37beeeb211a2b078107c9992c2f45ce0ce6327248553f49b2d5b61f7f777a"
     },
     {
       "id": "checkout",
       "path": "lib/new_you/commerce/hosted_checkout.ex",
       "symbol": "defp claim(",
-      "sha256": "e922f5d7a5ff725b6736bec4a2febcb668674d64fc0a63334f69ec84ba7a2f86"
+      "sha256": "e60cc74962d906111fba85e77709f898c811c1cabefb2ad9d36fd734e7a452f1"
     },
     {
       "id": "dispatch",
@@ -711,7 +750,7 @@
       "id": "evidence",
       "path": "lib/new_you/commerce/hosted_payment_evidence.ex",
       "symbol": "def verify_due(id)",
-      "sha256": "313ebd43a48fbdd3060c5b5ce87b22201e260651361c3b5771bc589e52a27c52"
+      "sha256": "695ad706ddf010463928a511459a6a99c32f9a30f6dc3f9421f601eeb695af70"
     },
     {
       "id": "receipt",
@@ -741,19 +780,19 @@
       "id": "consequence",
       "path": "lib/new_you/commerce/payment_consequence.ex",
       "symbol": "trigger :deliver_plan_payment",
-      "sha256": "44a101fb38ae82e93279cfcfe0df4295050000703dc0cdc942c79afa84d5eff8"
+      "sha256": "bff72b929bbfc24e96ca99a421e379ecd23641bf7aef6be0764a63c0bdb74133"
     },
     {
       "id": "entitlements",
       "path": "lib/new_you/entitlements.ex",
       "symbol": "def grant_paid_plan(consequence_id)",
-      "sha256": "fd7b8f396f7e810ac5f1a285f74a08f4015e6c21617d014933ba2cc56fc36e76"
+      "sha256": "5129d7a8412c596575118f5975b61a1d56e8d59b2128cbab95227fa03e12847d"
     },
     {
       "id": "accepted_source",
       "path": "lib/new_you/commerce/offer_admission.ex",
       "symbol": "def bound_snapshot(purchase)",
-      "sha256": "19cae1bd5e1a99ff3d925e65f24b3399b58f3da34e4ba57694927d715b0af7a8"
+      "sha256": "fbb2e4ab01ac18d16beb03d8a03744a8d9f2de611d5f72b6723965ba2ca44481"
     },
     {
       "id": "transport",
@@ -783,13 +822,13 @@
       "id": "test",
       "path": "test/new_you/commerce/hosted_payment_evidence_test.exs",
       "symbol": "defmodule NewYou.Commerce.HostedPaymentEvidenceTest",
-      "sha256": "8a6c0f894e7e4358783a61c649516668589129314b4ac13524fce29e94bc9c6b"
+      "sha256": "1dee161c5021b7e3662bac14d8da536f62825bc039d20b14d990fecfc52caded"
     },
     {
       "id": "fixture_cleanup",
       "path": "test/support/proof/p8_05.ex",
       "symbol": "defp cleanup_hosted_fixture_evidence(",
-      "sha256": "5438d41d47aa28e858124fb8fc39492eda62fa5c72c8a635d72d3aeb736f1967"
+      "sha256": "c21036c309f404ab8f643b42890216a20d1cdb0df932acf312b4d488be2132a5"
     },
     {
       "id": "fixture_ownership",
@@ -807,7 +846,7 @@
       "id": "restart",
       "path": "test/proof/well219_payment_restart.exs",
       "symbol": "E1BF_COMPLETED",
-      "sha256": "633409dafaa0b9de35629da563e788311c667a8c279f1c30f2bcddfe503658f3"
+      "sha256": "7ff4e5c9931471fd43d1624ff0aea1bd4413c1796479ca1bad0c1d176b85d296"
     },
     {
       "id": "disabled",
@@ -940,6 +979,36 @@
       "path": "priv/repo/migrations/20261130071928_well224_initialize_failure.exs",
       "symbol": "defmodule NewYou.Repo.Migrations.Well224InitializeFailure",
       "sha256": "8ab5f045259d92db271d7bf206a882759184819aaeed461cc9d5154ab64eac80"
+    },
+    {
+      "id": "s2_checkout",
+      "path": "lib/new_you_web/controllers/checkout_controller.ex",
+      "symbol": "def handoff(",
+      "sha256": "9b19b0ab16b6e2dad28bdfd759c89e3364027c544bd01c78a973c35a2838105a"
+    },
+    {
+      "id": "s2_copy",
+      "path": "lib/new_you_web/checkout_copy.ex",
+      "symbol": "def eligible_disclosure?(",
+      "sha256": "522ef62513857a22894a41a9d919f7c45c48c9393382e84ec6b365ef933be172"
+    },
+    {
+      "id": "s2_status",
+      "path": "lib/new_you_web/controllers/checkout_status_controller.ex",
+      "symbol": "def show(",
+      "sha256": "aa141668a8ee17b26e5479d709d8989d0ff2958f4bea99f023ef22aa9ba1db92"
+    },
+    {
+      "id": "s2_browser",
+      "path": "test/proof/well198_checkout_browser.mjs",
+      "symbol": "const capture =",
+      "sha256": "e7dd53b2a8171c165344677a756a0db7835429fa1e2c98a29d7229da51baa2ef"
+    },
+    {
+      "id": "s2_matrix",
+      "path": "docs/delivery/proof/fp-002/WELL-198-behaviour-and-proof.md",
+      "symbol": "## Acceptance criteria",
+      "sha256": "37811dc81c66d486185630fab7f929997346c9694a5d2607574d02703cfe95c5"
     }
   ]
 }

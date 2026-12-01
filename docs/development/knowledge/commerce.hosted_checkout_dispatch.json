@@ -4,11 +4,12 @@
   "purpose": "Bind an accepted standalone Plan to one durable Paystack TEST Hosted Redirect Initialize in local DEV, with loopback-only proof in the TEST build.",
   "implementing_tickets": [
     "WELL-218",
-    "WELL-190"
+    "WELL-190",
+    "WELL-198"
   ],
   "implementation_revision": {
-    "git_sha": "da01bfb3f868b25f2cfb28ea44ce7dd29c34620e",
-    "semantics": "WELL-190 allows local DEV execution for an exact operator-approved Plan and current self-payer. HostedCheckout alone builds and runs Initialize after independently observing its newly committed dispatch claim. TEST fixture isolation, runtime activation, request redaction and no-retry behavior are verified locally."
+    "git_sha": "6c625a4841218dcdf58647d7496509f76a430b97",
+    "semantics": "WELL-190 allows local DEV execution for an exact operator-approved Plan and current self-payer. HostedCheckout alone builds and runs Initialize after independently observing its newly committed dispatch claim. TEST fixture isolation, runtime activation, request redaction and no-retry behavior are verified locally. WELL-198 composes the same owner boundary for the exact locale-approved quote and original hosted attempt in the provider-disabled TEST fixture."
   },
   "authoritative_domain": "NewYou.Commerce",
   "collaborating_domains": [
@@ -605,7 +606,7 @@
       "id": "checkout",
       "path": "lib/new_you/commerce/hosted_checkout.ex",
       "symbol": "defmodule NewYou.Commerce.HostedCheckout",
-      "sha256": "e922f5d7a5ff725b6736bec4a2febcb668674d64fc0a63334f69ec84ba7a2f86"
+      "sha256": "e60cc74962d906111fba85e77709f898c811c1cabefb2ad9d36fd734e7a452f1"
     },
     {
       "id": "dispatch",
@@ -629,13 +630,13 @@
       "id": "quote",
       "path": "lib/new_you/commerce/offer_admission.ex",
       "symbol": "def bound_snapshot",
-      "sha256": "19cae1bd5e1a99ff3d925e65f24b3399b58f3da34e4ba57694927d715b0af7a8"
+      "sha256": "fbb2e4ab01ac18d16beb03d8a03744a8d9f2de611d5f72b6723965ba2ca44481"
     },
     {
       "id": "payment",
       "path": "lib/new_you/commerce.ex",
       "symbol": "def apply_payment_observation",
-      "sha256": "9e8daf2aeb19658f8ed5d1768d9d4971a4b908190389a4b1eacc74c31aaa7777"
+      "sha256": "d3c37beeeb211a2b078107c9992c2f45ce0ce6327248553f49b2d5b61f7f777a"
     },
     {
       "id": "identity",

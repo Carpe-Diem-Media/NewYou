@@ -3,11 +3,12 @@
   "capability_id": "commerce.versioned_offer_admission",
   "purpose": "Offer and accept an exact versioned Assessment, Plan or bundle in TEST. Preserve component allocations and prevent a competing ordinary Assessment sale while credit or the accepted obligation blocks admission. Local DEV also supports one explicitly configured R399 self-purchase for Paystack TEST.",
   "implementing_tickets": [
-    "WELL-197"
+    "WELL-197",
+    "WELL-198"
   ],
   "implementation_revision": {
-    "git_sha": "c1ffe6854b2b654de029b4c2b29f4e8f7c1be084",
-    "semantics": "WELL-197 S1 with Master Gate corrections for terminal Assessment reconciliation and integrated Identity owner reviews. WELL-190 adds explicit local DEV approval for one synthetic self-payer and exact versioned Plan. It leaves Assessment, bundle, fixture-only authorities and production activation excluded from DEV."
+    "git_sha": "6c625a4841218dcdf58647d7496509f76a430b97",
+    "semantics": "WELL-197 S1 with Master Gate corrections for terminal Assessment reconciliation and integrated Identity owner reviews. WELL-190 adds explicit local DEV approval for one synthetic self-payer and exact versioned Plan. It leaves Assessment, bundle, fixture-only authorities and production activation excluded from DEV. WELL-198 composes the same owner boundary for the exact locale-approved quote and original hosted attempt in the provider-disabled TEST fixture."
   },
   "authoritative_domain": "NewYou.Commerce",
   "collaborating_domains": [
@@ -962,7 +963,7 @@
       "id": "admission",
       "path": "lib/new_you/commerce/offer_admission.ex",
       "symbol": "defmodule NewYou.Commerce.OfferAdmission",
-      "sha256": "19cae1bd5e1a99ff3d925e65f24b3399b58f3da34e4ba57694927d715b0af7a8"
+      "sha256": "fbb2e4ab01ac18d16beb03d8a03744a8d9f2de611d5f72b6723965ba2ca44481"
     },
     {
       "id": "quote",
@@ -980,7 +981,7 @@
       "id": "assessment",
       "path": "lib/new_you/commerce/assessment_admissions.ex",
       "symbol": "defmodule NewYou.Commerce.AssessmentAdmissions",
-      "sha256": "45dc19c8d61300ef779ca40a5017bd19618274ffe31815a3419b71abf247442e"
+      "sha256": "5fda75f75eb71b918ed8479b47da6f802a3c1503b886aca9940ce0f297864c55"
     },
     {
       "id": "claim",
@@ -992,19 +993,19 @@
       "id": "payment",
       "path": "lib/new_you/commerce.ex",
       "symbol": "def apply_payment_observation",
-      "sha256": "9e8daf2aeb19658f8ed5d1768d9d4971a4b908190389a4b1eacc74c31aaa7777"
+      "sha256": "d3c37beeeb211a2b078107c9992c2f45ce0ce6327248553f49b2d5b61f7f777a"
     },
     {
       "id": "consequence",
       "path": "lib/new_you/commerce/payment_consequence.ex",
       "symbol": "defmodule NewYou.Commerce.PaymentConsequence",
-      "sha256": "44a101fb38ae82e93279cfcfe0df4295050000703dc0cdc942c79afa84d5eff8"
+      "sha256": "bff72b929bbfc24e96ca99a421e379ecd23641bf7aef6be0764a63c0bdb74133"
     },
     {
       "id": "parties",
       "path": "test/support/identity/synthetic_purchase_parties.ex",
       "symbol": "def authorize(",
-      "sha256": "728bf02107725d78f9922782a3c7f406c5081571d50e0c7ad38314b74e762622"
+      "sha256": "7dc19e1bc3550ff83a5b1eae14a9a7fd87dd58e196cafbb9e8339e8059013deb"
     },
     {
       "id": "identity_review",
@@ -1022,7 +1023,7 @@
       "id": "credit",
       "path": "lib/new_you/entitlements.ex",
       "symbol": "def ordinary_assessment_credit",
-      "sha256": "fd7b8f396f7e810ac5f1a285f74a08f4015e6c21617d014933ba2cc56fc36e76"
+      "sha256": "5129d7a8412c596575118f5975b61a1d56e8d59b2128cbab95227fa03e12847d"
     },
     {
       "id": "credit_resource",
