@@ -6,7 +6,7 @@
     "WELL-235"
   ],
   "implementation_revision": {
-    "git_sha": "909a8fb7dd101a5d1dd73f80fcd8ddb6d33f92e7",
+    "git_sha": "230cb4885d66fc433c3f5605dec00715b2cf8581",
     "semantics": "TEST-only synthetic feeds, fenced transactional intake and immutable evidence, separate owner qualification, due recovery and per-window completeness."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -435,7 +435,7 @@
       "cases": [
         "All three feed shapes, overlap and late backfill",
         "Explicit short and empty terminal pages",
-        "Intermediate throttle and malformed data redaction"
+        "Independent feed progress during outage and timeout, intermediate throttle and malformed evidence redaction"
       ],
       "proves": "F-01 and the page/diagnostic aspects of F-03 and F-06.",
       "limits": "Fixture ordering and late-arrival scenarios are finite.",
@@ -449,7 +449,7 @@
         "Independent SQL qualification peers",
         "Three-feed duplicate replay and early dispute",
         "Unclaimed refund denial",
-        "Both bundle component corrections after repricing via generated qualification work"
+        "Both bundle component corrections after repricing via generated qualification work; 20 and 40 observation backlogs drained through the worker"
       ],
       "proves": "F-03 and F-04 through the original owner APIs.",
       "limits": "Existing dispute attribution rules still limit component effects.",
@@ -466,7 +466,7 @@
         "Two controlled page workloads"
       ],
       "proves": "F-02 and F-05.",
-      "limits": "The workload measures local fixture page intake, not live-provider capacity.",
+      "limits": "The workloads measure local fixture page intake and scheduled qualification only.",
       "source_ids": [
         "recovery",
         "fresh"
@@ -606,13 +606,13 @@
       "id": "pagination",
       "path": "test/new_you/commerce/fixture_reconciliation_test.exs",
       "symbol": "terminal?: true",
-      "sha256": "db467febfb4a520929e8dd708b33f2ad14cefac89dba6219ac3ee4660908ca88"
+      "sha256": "a90069dec3fb92448296e0e83a36313d22f96103ec4b084432b273b9ea45a58c"
     },
     {
       "id": "effects",
       "path": "test/new_you/commerce/fixture_reconciliation_effect_test.exs",
       "symbol": "qualify_concurrently",
-      "sha256": "03e87aa6dcd8df21005535fab925ac820da5d628a24258a112a43ff70bdf366c"
+      "sha256": "1a6a5bb4c979aa1b394a83feda0cd6f7723953ec085c13a64d12da9197707567"
     },
     {
       "id": "recovery",
