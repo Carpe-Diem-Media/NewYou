@@ -46,7 +46,7 @@ defmodule NewYou.Commerce.FixtureDisputeEvidence do
 
   @doc false
   def confirm_discovery(observation) do
-    with {:ok, %VerifiedPayment{} = payment} <- discovery_payment(observation),
+    with {:ok, %VerifiedPayment{} = payment} <- locked_original_payment(observation),
          {:ok, existing} <- FixtureDisputes.read_identity(observation.dispute_id) do
       if current_disposition?(existing, payment, observation),
         do: {:ok, :resolved},
@@ -79,7 +79,7 @@ defmodule NewYou.Commerce.FixtureDisputeEvidence do
     do: bind_observation(:crypto.hash(:sha256, raw), observation, :webhook)
 
   defp bind_observation(digest, observation, source) do
-    with {:ok, %VerifiedPayment{} = payment} <- discovery_payment(observation),
+    with {:ok, %VerifiedPayment{} = payment} <- locked_original_payment(observation),
          {:ok, existing} <- FixtureDisputes.read_identity(observation.dispute_id),
          true <- valid_identity?(existing, payment, observation),
          {:ok, receipt} <- record_digest(digest, observation, payment.id, source, nil) do
@@ -92,7 +92,7 @@ defmodule NewYou.Commerce.FixtureDisputeEvidence do
     end
   end
 
-  defp discovery_payment(observation) do
+  defp locked_original_payment(observation) do
     with {:ok, payment} <- original_payment(observation.transaction),
          {:ok, %Purchase{} = purchase} <-
            FixtureCorrectionSource.lock_purchase(payment.purchase_id),

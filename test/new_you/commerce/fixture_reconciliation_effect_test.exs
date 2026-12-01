@@ -245,11 +245,10 @@ defmodule NewYou.Commerce.FixtureReconciliationEffectTest do
 
     assert [%{id: ^right_id, state: :ended}] = rights(payment)
 
-    assert %{id: ^case_id, state: :lost, effect_version: version} =
+    assert %{id: ^case_id, state: :lost, effect_version: 3, acknowledged_version: 3} =
              final =
              restart_dispute(payment, restored, now)
 
-    assert version >= 2
     assert ^final = restart_dispute(payment, restored, now)
     assert [%{id: ^right_id, state: :ended}] = rights(payment)
   end
