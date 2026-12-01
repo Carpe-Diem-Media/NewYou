@@ -116,7 +116,7 @@ defmodule NewYou.Commerce.FixtureReconciliationRecoveryTest do
                 assert :ok =
                          FixtureReconciliation.read_page(
                            id,
-                           DateTime.add(retry_at, offset),
+                           DateTime.add(retry_at, 6 * offset),
                            reader
                          )
               end

@@ -42,7 +42,7 @@ defmodule NewYou.Commerce.ReconciliationObservation do
           action :qualify
           where expr(not is_nil(due_at) and due_at <= now())
           scheduler_cron "* * * * *"
-          queue :commerce_fixture
+          queue :commerce_fixture_reconciliation
           read_action :due
           record_limit 50
           log_errors? false

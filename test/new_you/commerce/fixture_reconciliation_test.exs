@@ -52,7 +52,7 @@ defmodule NewYou.Commerce.FixtureReconciliationTest do
                end)
 
       assert :ok = Scan.read_page(run.id, retry_at, fn ^feed, _, _, 1 -> {:ok, second, 2} end)
-      later = DateTime.add(retry_at, 1)
+      later = DateTime.add(retry_at, 6)
 
       assert :ok =
                Scan.read_page(run.id, later, fn ^feed, _, _, 2 ->
@@ -72,7 +72,7 @@ defmodule NewYou.Commerce.FixtureReconciliationTest do
                end)
 
       assert :ok =
-               Scan.read_page(overlap.id, DateTime.add(later, 1), fn ^feed, _, _, 1 ->
+               Scan.read_page(overlap.id, DateTime.add(later, 6), fn ^feed, _, _, 1 ->
                  {:ok, [], :terminal}
                end)
 

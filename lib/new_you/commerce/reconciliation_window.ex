@@ -35,7 +35,7 @@ defmodule NewYou.Commerce.ReconciliationWindow do
           action :read_page
           where expr(not terminal? and due_at <= now())
           scheduler_cron "* * * * *"
-          queue :commerce_fixture
+          queue :commerce_fixture_reconciliation
           read_action :due
           record_limit 20
           log_errors? false

@@ -54,7 +54,7 @@ defmodule NewYou.Commerce.FixtureReconciliationEffectTest do
           })
 
         with_window(:dispute, now, [dispute, dispute], fn dispute_run, [discovery] ->
-          assert :ok = FixtureReconciliation.qualify(discovery.id, now)
+          assert :ok = FixtureReconciliation.qualify(discovery.id, discovery.due_at)
 
           assert %{reason: :awaiting_source} =
                    Ash.get!(ReconciliationObservation, discovery.id, authorize?: false)
@@ -65,15 +65,15 @@ defmodule NewYou.Commerce.FixtureReconciliationEffectTest do
           unsupported = Map.put(payment, "status", "unsupported")
 
           with_window(:payment, now, [unsupported, payment, payment], fn payment_run, evidence ->
-            assert %{id: unresolved_id} =
+            assert %{id: unresolved_id, due_at: unresolved_due} =
                      Enum.find(evidence, &(&1.payload["outcome"] == "unknown"))
 
-            assert %{id: payment_id} =
+            assert %{id: payment_id, due_at: payment_due} =
                      Enum.find(evidence, &(&1.payload["outcome"] == "succeeded"))
 
-            assert :ok = FixtureReconciliation.qualify(unresolved_id, now)
+            assert :ok = FixtureReconciliation.qualify(unresolved_id, unresolved_due)
             assert [] == payments(accepted)
-            qualify_concurrently(payment_id, now)
+            qualify_concurrently(payment_id, payment_due)
 
             assert {:ok, %{complete?: false, unresolved: 1}} =
                      FixtureReconciliation.status(payment_run)
@@ -107,7 +107,9 @@ defmodule NewYou.Commerce.FixtureReconciliationEffectTest do
               })
 
             with_window(:refund, now, [refund_row], fn refund_run, [refund_evidence] ->
-              assert :ok = FixtureReconciliation.qualify(refund_evidence.id, now)
+              assert :ok =
+                       FixtureReconciliation.qualify(refund_evidence.id, refund_evidence.due_at)
+
               assert {:ok, %{complete?: false}} = FixtureReconciliation.status(refund_run)
 
               assert %{claim_id: nil, state: :reserved} =
@@ -150,15 +152,15 @@ defmodule NewYou.Commerce.FixtureReconciliationEffectTest do
               assert :ok = Commerce.deliver_fixture_refund(refund.id)
 
               with_window(:payment, later, [payment], fn _, [replay] ->
-                assert :ok = FixtureReconciliation.qualify(replay.id, later)
+                assert :ok = FixtureReconciliation.qualify(replay.id, replay.due_at)
               end)
 
               with_window(:refund, later, [refund_row], fn _, [replay] ->
-                assert :ok = FixtureReconciliation.qualify(replay.id, later)
+                assert :ok = FixtureReconciliation.qualify(replay.id, replay.due_at)
               end)
 
               with_window(:dispute, later, [dispute], fn _, [replay] ->
-                assert :ok = FixtureReconciliation.qualify(replay.id, later)
+                assert :ok = FixtureReconciliation.qualify(replay.id, replay.due_at)
               end)
 
               assert [^collection] = payments(accepted)
@@ -199,7 +201,7 @@ defmodule NewYou.Commerce.FixtureReconciliationEffectTest do
             })
 
           with_window(:payment, now, [payment], fn _, [row] ->
-            assert :ok = FixtureReconciliation.qualify(row.id, now)
+            assert :ok = FixtureReconciliation.qualify(row.id, row.due_at)
           end)
 
           assert [collection] = payments(accepted)
@@ -239,15 +241,17 @@ defmodule NewYou.Commerce.FixtureReconciliationEffectTest do
             })
 
           with_window(:refund, now, [%{refund | "amount" => updated_amount}], fn id, [mismatch] ->
-            assert :ok = FixtureReconciliation.qualify(mismatch.id, now)
+            assert :ok = FixtureReconciliation.qualify(mismatch.id, mismatch.due_at)
             assert {:ok, %{complete?: false, unresolved: 1}} = FixtureReconciliation.status(id)
 
             assert %{state: :unresolved, provider_refund_id: nil} =
                      Ash.get!(FixtureRefund, owed.id, authorize?: false)
           end)
 
-          with_window(:refund, now, [refund, refund], fn id, [row] ->
-            assert :ok = FixtureReconciliation.qualify(row.id, now)
+          with_window(:refund, now, [refund, refund], fn id, [_row] ->
+            assert %{failure: 0, discard: 0, queues_not_drained: []} =
+                     AshOban.Test.schedule_and_run_triggers({ReconciliationObservation, :qualify})
+
             assert {:ok, %{complete?: true}} = FixtureReconciliation.status(id)
           end)
 
@@ -349,13 +353,20 @@ defmodule NewYou.Commerce.FixtureReconciliationEffectTest do
 
       callback.(run.id, observations)
     after
-      Repo.query!("DELETE FROM commerce_reconciliation_observations WHERE window_id = $1", [
-        Ecto.UUID.dump!(run.id)
-      ])
+      id = Ecto.UUID.dump!(run.id)
 
-      Repo.query!("DELETE FROM commerce_reconciliation_windows WHERE id = $1", [
-        Ecto.UUID.dump!(run.id)
-      ])
+      Repo.query!(
+        """
+        DELETE FROM oban_jobs
+        WHERE args->'primary_key'->>'id' IN (
+          SELECT id::text FROM commerce_reconciliation_observations WHERE window_id = $1
+        )
+        """,
+        [id]
+      )
+
+      Repo.query!("DELETE FROM commerce_reconciliation_observations WHERE window_id = $1", [id])
+      Repo.query!("DELETE FROM commerce_reconciliation_windows WHERE id = $1", [id])
     end
   end
 
