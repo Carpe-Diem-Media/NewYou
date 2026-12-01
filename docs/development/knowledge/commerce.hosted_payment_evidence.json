@@ -10,7 +10,7 @@
   ],
   "implementation_revision": {
     "git_sha": "cb674be988f13302cfa056d41a341a7ea0f99589",
-    "semantics": "WELL-219 fixture receipt, WELL-191 DEV-only Voelgoedwinkel Paystack TEST recovery, and WELL-224 bounded failure diagnostics. WELL-198 adds three-product local TEST checkout, exact component recovery and scoped browser status. The live TEST checkout adapts draft PR #339\u2019s responsive review and status layout and uses the canonical approval packet. A current unexpired Verify reservation supplies the active verification phase. The Chromium proof runs the owning scheduled Verify after handoff and reconnects to the original result. The payer projection classifies a transient Verify read failure without issuing a new payment request. The proof covers actor and session denial, ambiguous handoff, receipt-correction messages, Chromium accessibility semantics and bounded status reads. Master Gate corrections bind the display reason to the current Verify reservation, gate all checkout status and actions on the approved accepted fixture, and allow localized handoff without changing accepted disclosure identity. The founder-approved review places the complete disclosure before acceptance in document and visual order. The native offer presentation orders the eligible bundle, Plan and Assessment in that sequence, with approved bundle saving copy and full-width mobile actions."
+    "semantics": "WELL-219 fixture receipt, WELL-191 DEV-only Voelgoedwinkel Paystack TEST recovery, and WELL-224 bounded failure diagnostics. WELL-198 adds three-product local TEST checkout, exact component recovery and scoped browser status. The live TEST checkout adapts draft PR #339’s responsive review and status layout and uses the canonical approval packet. A current unexpired Verify reservation supplies the active verification phase. The Chromium proof runs the owning scheduled Verify after handoff and reconnects to the original result. The payer projection classifies a transient Verify read failure without issuing a new payment request. The proof covers actor and session denial, ambiguous handoff, receipt-correction messages, Chromium accessibility semantics and bounded status reads. Master Gate corrections bind the display reason to the current Verify reservation, gate all checkout status and actions on the approved accepted fixture, and allow localized handoff without changing accepted disclosure identity. The founder-approved review places the complete disclosure before acceptance in document and visual order. The native offer presentation orders the eligible bundle, Plan and Assessment in that sequence, with approved bundle saving copy and full-width mobile actions."
   },
   "authoritative_domain": "NewYou.Commerce",
   "collaborating_domains": [
@@ -357,7 +357,7 @@
           "Due time matches a claimable dispatch"
         ],
         "side_effects": [
-          "Reserve the next attempt and check its visibility independently before HTTP. Backoff grows from 30 seconds to a 900-second cap. The fixture accepts one integer Retry-After value, clamps it to 60\u2013900 seconds and only extends the current due time. Other forms use a 60-second fallback. Actual provider rate limiting is outside this fixture policy."
+          "Reserve the next attempt and check its visibility independently before HTTP. Backoff grows from 30 seconds to a 900-second cap. The fixture accepts one integer Retry-After value, clamps it to 60–900 seconds and only extends the current due time. Other forms use a 60-second fallback. Actual provider rate limiting is outside this fixture policy."
         ],
         "terminal": false,
         "source_ids": [
@@ -1075,13 +1075,19 @@
       "id": "s2_offer_cards",
       "path": "lib/new_you_web/controllers/checkout_status_html/offers.html.heex",
       "symbol": "offer.saving",
-      "sha256": "45c1e80aabbb8bbfa77e8e0a499f4669bcfb8228dd27b78d42edf1eec58d836b"
+      "sha256": "b97f09ff9972c800b45895e0a427a35e8dcc95b022b9190c122313e120c92e62"
     },
     {
       "id": "s2_status_layout",
       "path": "lib/new_you_web/controllers/checkout_status_html/show.html.heex",
       "symbol": "design-tablet:justify-items-start",
       "sha256": "fc3d5e4b87462af042b67b58db71304418e080b700bd2416c9f8d7e4c9491239"
+    },
+    {
+      "id": "s2_checkout_button_spacing",
+      "path": "assets/css/app.css",
+      "symbol": "[data-checkout-offer] .ds-design-button",
+      "sha256": "510ae79240a1072034cdc9b7438c662b4e5347f1bc76f35402c768a47c97fd84"
     }
   ]
 }
