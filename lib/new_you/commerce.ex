@@ -728,23 +728,18 @@ defmodule NewYou.Commerce do
         |> Ash.Query.sort(received_at: :desc, id: :desc)
         |> Ash.Query.limit(1)
 
-      case Ash.read_one(query, authorize?: false) do
-        {:ok, nil} when is_nil(code) ->
-          :initialize_unresolved
-
-        {:ok, nil} ->
-          :unresolved
-
-        {:ok, %{state: :pending}} ->
-          :verifying
-
-        {:ok, receipt} ->
-          NewYou.Commerce.HostedPaymentEvidence.qualified_verify_reason(receipt, receipt) ||
-            :unresolved
-
-        error ->
-          error
+      with {:ok, receipt} <- Ash.read_one(query, authorize?: false) do
+        fixture_verify_status(receipt, code)
       end
+    end
+
+    defp fixture_verify_status(nil, nil), do: :initialize_unresolved
+    defp fixture_verify_status(nil, _code), do: :unresolved
+    defp fixture_verify_status(%{state: :pending}, _code), do: :verifying
+
+    defp fixture_verify_status(receipt, _code) do
+      NewYou.Commerce.HostedPaymentEvidence.qualified_verify_reason(receipt, receipt) ||
+        :unresolved
     end
 
     defp fixture_grant_status(purchase_id) do
