@@ -13,5 +13,13 @@ Use the current [knowledge maps](../../../../docs/development/knowledge/README.m
 9. Exercise allowed and denied synthetic access, safe data handling and diagnostic minimisation. Use repository-supported checks for security evidence.
 10. Compare selected workloads with governing budgets or comparable baselines. Record sample size and limitations; avoid inventing thresholds.
 11. Use approved restart, recovery and fault harnesses only within the Deep profile isolation and authorisation checks.
-12. Correlate local Telemetry and applicable Sentry observations with the execution, accounting for intentional failures and sampling. Reproduce material anomalies with focused proof.
+12. Follow the diagnostic workflow below and reproduce material anomalies with focused proof.
 13. Reconcile findings in Plane and publish the report. Mark unexercised checks explicitly.
+
+
+## Diagnostic workflow
+
+- Use native Elixir/OTP, Ash, Ecto, PostgreSQL, Telemetry and Oban for direct observations and focused verification. These checks remain available when either external diagnostic connection is unavailable.
+- Use Tidewave for applicable inspection and interactive diagnosis of the verified live DEV application.
+- With approved Sentry read access, inspect relevant sanitised captured errors before, during and after an authorised DEV assessment. Establish the historical baseline, observe errors within the execution window and correlate issues afterward. The current exporter captures errors only. Use native diagnostics for logs, traces and metrics.
+- Bind observations to the exact revision, environment and execution window. Corroborate Sentry issue or event references with native evidence and distinguish intentional failures from unexpected ones. Use [elixir-runtime-debugging](../../elixir-runtime-debugging/SKILL.md) for unexplained anomalies and the [observability runbook](../../../../docs/development/observability-runbook.md) for access and exporter details.
