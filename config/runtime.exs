@@ -21,7 +21,9 @@ if config_env() != :test and System.get_env("PHX_SERVER") do
 end
 
 if config_env() in [:dev, :test] do
-  config :new_you, NewYou.Repo, NewYou.LocalConfig.repo(config_env())
+  repo_config = NewYou.LocalConfig.repo(config_env())
+  if config_env() == :test, do: NewYou.LocalConfig.verify_disposable_test!(repo_config)
+  config :new_you, NewYou.Repo, repo_config
 end
 
 if config_env() == :dev do
