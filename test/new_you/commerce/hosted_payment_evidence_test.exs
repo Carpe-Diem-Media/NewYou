@@ -19,9 +19,11 @@ defmodule NewYou.Commerce.HostedPaymentEvidenceTest do
     VerifiedPayment
   }
 
+  alias NewYou.Commerce.Schedulers.VerifyFixtureReference, as: VerifyFixtureScheduler
   alias NewYou.Commerce.Workers.{ProcessFixtureReceipt, VerifyFixtureReference}
   alias NewYou.Proof.{FreshMix, P805, P815Port}
 
+  import Ecto.Query, only: [from: 2]
   import NewYou.Commerce.OfferFixtures
 
   require Ash.Query
@@ -996,7 +998,7 @@ defmodule NewYou.Commerce.HostedPaymentEvidenceTest do
           assert %{reference: ^reference, source_digest: digest} = dispatch(accepted)
           assert digest == HostedDispatch.source_digest(accepted)
           make_due(purchase)
-          schedule_verify()
+          schedule_verify(accepted)
           assert_verify(tag, reference)
           assert [%{source: :verify, state: :qualified}] = evidence(reference)
 
@@ -1515,109 +1517,108 @@ defmodule NewYou.Commerce.HostedPaymentEvidenceTest do
 
   test "known reference scheduling survives missing and exhausted work and honors backoff" do
     P805.with_fixture(fn ->
-      replies = :counters.new(1, [:atomics])
+      retained = with_due_checkout()
+      queued = with_due_checkout()
+      retained_dispatch = dispatch(retained)
+      queued_dispatch = dispatch(queued)
 
-      with_checkout(
-        fn conn, reference ->
-          :counters.add(replies, 1, 1)
+      assert [] == verify_jobs(retained.attempt_id)
 
-          case :counters.get(replies, 1) do
-            round when round in [1, 2] ->
-              Plug.Conn.send_resp(conn, 404, "")
+      assert %Oban.Job{id: foreign_job_id, state: "available", attempt: 0} =
+               AshOban.run_trigger(queued_dispatch, :verify_fixture_reference)
 
-            3 ->
-              conn
-              |> Plug.Conn.put_resp_header("retry-after", "150")
-              |> Plug.Conn.send_resp(429, "")
+      foreign_job = Repo.get!(Oban.Job, foreign_job_id)
+      owned = P805.independent_fixture_task(&prove_reference_recovery/0)
+      {owned_attempt, owned_reference} = Task.await(owned, 10_000)
 
-            4 ->
-              verify_reply(conn, data(foreign_reference(reference)))
+      assert nil ==
+               Ash.get!(HostedDispatch, owned_attempt, authorize?: false, not_found_error?: false)
 
-            5 ->
-              Process.sleep(750)
-              verify_reply(conn, data(reference))
+      assert [] == verify_jobs(owned_attempt)
+      assert [] == evidence(owned_reference)
 
-            6 ->
-              verify_reply(conn, %{data(reference) | "amount" => 39_900})
-
-            7 ->
-              verify_reply(conn, %{data(reference) | "currency" => "USD"})
-
-            8 ->
-              verify_reply(conn, %{data(reference) | "environment" => "production"})
-
-            9 ->
-              verify_reply(conn, %{data(reference) | "status" => "future_status"})
-
-            10 ->
-              verify_reply(conn, data(reference))
-          end
-        end,
-        fn accepted, recipient, reference, observed ->
-          args = %{"primary_key" => %{"attempt_id" => accepted.attempt_id}}
-          refute_enqueued(worker: VerifyFixtureReference, args: args)
-
-          P805.with_rejected_insert("commerce_hosted_payment_receipts", fn reached? ->
-            assert %{discard: 1, queues_not_drained: []} =
-                     AshOban.Test.schedule_and_run_triggers(
-                       {HostedDispatch, :verify_fixture_reference}
-                     )
-
-            assert_verify(observed, reference)
-            assert reached?.()
-            assert [] == evidence(reference)
-          end)
-
-          assert [[1, 1]] =
-                   Repo.query!(
-                     """
-                     SELECT attempt, max_attempts FROM oban_jobs
-                     WHERE worker = 'NewYou.Commerce.Workers.VerifyFixtureReference'
-                       AND state = 'discarded' AND args->'primary_key'->>'attempt_id' = $1
-                     """,
-                     [accepted.attempt_id]
-                   ).rows
-
-          assert %DateTime{} = dispatch(accepted).verify_after
-          make_due(accepted)
-
-          for {attempt_number, classification, min_delay} <- [
-                {2, :not_found, 60},
-                {3, :rate_limited, 150},
-                {4, :source_mismatch, 240},
-                {5, :timeout, 480},
-                {6, :source_mismatch, 900},
-                {7, :source_mismatch, 900},
-                {8, :scope_mismatch, 900},
-                {9, :unknown, 900}
-              ] do
-            prior_ids = MapSet.new(evidence(reference), & &1.id)
-            now = DateTime.utc_now()
-            schedule_verify()
-            assert_verify(observed, reference)
-            assert :counters.get(replies, 1) == attempt_number
-
-            assert [%{classification: ^classification}] =
-                     Enum.reject(evidence(reference), &MapSet.member?(prior_ids, &1.id))
-
-            assert DateTime.diff(dispatch(accepted).verify_after, now, :second) >= min_delay - 1
-            assert [] == payments(accepted)
-            assert {:ok, []} == Entitlements.plan_rights(recipient.credentials)
-            schedule_verify()
-            refute_receive {^observed, _, _, _, _}, 0
-            make_due(accepted)
-          end
-
-          schedule_verify()
-          assert_verify(observed, reference)
-          [payment] = payments(accepted)
-          assert source_right(accepted, recipient, payment.id)
-          assert %{verify_after: nil} = dispatch(accepted)
-          schedule_verify()
-          refute_receive {^observed, _, _, _, _}, 0
-        end
-      )
+      assert dispatch(retained) == retained_dispatch
+      assert dispatch(queued) == queued_dispatch
+      assert [] == evidence(retained_dispatch.reference)
+      assert [] == evidence(queued_dispatch.reference)
+      assert [] == verify_jobs(retained.attempt_id)
+      assert [^foreign_job] = verify_jobs(queued.attempt_id)
     end)
+  end
+
+  defp with_due_checkout do
+    with_checkout(fn accepted, _, _, _ ->
+      make_due(accepted)
+      accepted
+    end)
+  end
+
+  defp prove_reference_recovery do
+    replies = :counters.new(1, [:atomics])
+
+    with_checkout(
+      fn conn, reference ->
+        :counters.add(replies, 1, 1)
+
+        recovery_verify_reply(:counters.get(replies, 1), conn, reference)
+      end,
+      fn accepted, recipient, reference, observed ->
+        args = %{"primary_key" => %{"attempt_id" => accepted.attempt_id}}
+        refute_enqueued(worker: VerifyFixtureReference, args: args)
+
+        P805.with_rejected_insert("commerce_hosted_payment_receipts", fn reached? ->
+          assert %{discard: 1, failure: 0, success: 0} = drain_verify(accepted)
+
+          assert_verify(observed, reference)
+          assert reached?.()
+          assert [] == evidence(reference)
+        end)
+
+        assert [%Oban.Job{id: job_id, state: "discarded", attempt: 1, max_attempts: 1}] =
+                 verify_jobs(accepted.attempt_id)
+
+        assert is_integer(job_id)
+        assert %DateTime{} = dispatch(accepted).verify_after
+        make_due(accepted)
+
+        for {attempt_number, classification, min_delay} <- [
+              {2, :not_found, 60},
+              {3, :rate_limited, 150},
+              {4, :source_mismatch, 240},
+              {5, :timeout, 480},
+              {6, :source_mismatch, 900},
+              {7, :source_mismatch, 900},
+              {8, :scope_mismatch, 900},
+              {9, :unknown, 900}
+            ] do
+          prior_ids = MapSet.new(evidence(reference), & &1.id)
+          now = DateTime.utc_now()
+          schedule_verify(accepted)
+          assert_verify(observed, reference)
+          assert :counters.get(replies, 1) == attempt_number
+
+          assert [%{classification: ^classification}] =
+                   Enum.reject(evidence(reference), &MapSet.member?(prior_ids, &1.id))
+
+          assert DateTime.diff(dispatch(accepted).verify_after, now, :second) >= min_delay - 1
+          assert [] == payments(accepted)
+          assert {:ok, []} == Entitlements.plan_rights(recipient.credentials)
+          assert :not_due = drain_verify(accepted)
+          refute_receive {^observed, _, _, _, _}, 0
+          make_due(accepted)
+        end
+
+        schedule_verify(accepted)
+        assert_verify(observed, reference)
+        [payment] = payments(accepted)
+        assert source_right(accepted, recipient, payment.id)
+        assert %{verify_after: nil} = dispatch(accepted)
+        assert :not_due = drain_verify(accepted)
+        refute_receive {^observed, _, _, _, _}, 0
+
+        {accepted.attempt_id, reference}
+      end
+    )
   end
 
   test "Verify leaves the original reference unresolved when another receiver reuses its port" do
@@ -1627,7 +1628,7 @@ defmodule NewYou.Commerce.HostedPaymentEvidenceTest do
           {accepted, recipient, reference, dispatch(accepted).fixture_port}
         end)
 
-      schedule_verify()
+      schedule_verify(accepted)
       assert [%{classification: :unavailable}] = evidence(reference)
       assert [] == payments(accepted)
       assert %{verify_round: 1} = dispatch(accepted)
@@ -1643,7 +1644,7 @@ defmodule NewYou.Commerce.HostedPaymentEvidenceTest do
         start_receiver.(
           fn conn, _ -> verify_reply(conn, data(reference)) end,
           fn _listener, observed ->
-            schedule_verify()
+            schedule_verify(accepted)
             refute_receive {^observed, _, _, _, _}, 0
             assert [] == payments(accepted)
             assert {:ok, []} == Entitlements.plan_rights(recipient.credentials)
@@ -2166,9 +2167,82 @@ defmodule NewYou.Commerce.HostedPaymentEvidenceTest do
     )
   end
 
-  defp schedule_verify do
-    assert %{failure: 0, discard: 0, queues_not_drained: []} =
-             AshOban.Test.schedule_and_run_triggers({HostedDispatch, :verify_fixture_reference})
+  defp recovery_verify_reply(round, conn, _reference) when round in [1, 2],
+    do: Plug.Conn.send_resp(conn, 404, "")
+
+  defp recovery_verify_reply(3, conn, _reference) do
+    conn
+    |> Plug.Conn.put_resp_header("retry-after", "150")
+    |> Plug.Conn.send_resp(429, "")
+  end
+
+  defp recovery_verify_reply(4, conn, reference),
+    do: verify_reply(conn, data(foreign_reference(reference)))
+
+  defp recovery_verify_reply(5, conn, reference) do
+    Process.sleep(750)
+    verify_reply(conn, data(reference))
+  end
+
+  defp recovery_verify_reply(6, conn, reference),
+    do: verify_reply(conn, %{data(reference) | "amount" => 39_900})
+
+  defp recovery_verify_reply(7, conn, reference),
+    do: verify_reply(conn, %{data(reference) | "currency" => "USD"})
+
+  defp recovery_verify_reply(8, conn, reference),
+    do: verify_reply(conn, %{data(reference) | "environment" => "production"})
+
+  defp recovery_verify_reply(9, conn, reference),
+    do: verify_reply(conn, %{data(reference) | "status" => "future_status"})
+
+  defp recovery_verify_reply(10, conn, reference), do: verify_reply(conn, data(reference))
+
+  defp schedule_verify(accepted) do
+    assert %{success: 1, failure: 0, discard: 0} = drain_verify(accepted)
+  end
+
+  defp drain_verify(%{attempt_id: attempt_id}) do
+    scope = {HostedDispatch, :verify_fixture_attempt}
+    nil = Process.put(scope, attempt_id)
+
+    try do
+      assert :ok = perform_job(VerifyFixtureScheduler, %{})
+    after
+      Process.delete(scope)
+    end
+
+    case Enum.filter(
+           verify_jobs(attempt_id),
+           &match?(%{queue: "commerce_fixture", state: "available"}, &1)
+         ) do
+      [] ->
+        :not_due
+
+      [job] ->
+        # Oban drains by queue. Move only the resolved job into the current
+        # P805 fixture's private queue and retain its durable execution state.
+        "p817_test_" <> suffix = P805.analytics_projection_key()
+        queue = "p818_" <> suffix
+        assert {:ok, isolated} = Oban.update_job(job, %{queue: queue})
+
+        try do
+          Oban.drain_queue(queue: queue)
+        after
+          assert {:ok, _} = Oban.update_job(isolated, %{queue: job.queue})
+        end
+    end
+  end
+
+  defp verify_jobs(attempt_id) do
+    worker = Oban.Worker.to_string(VerifyFixtureReference)
+
+    Repo.all(
+      from job in Oban.Job,
+        where: job.worker == ^worker,
+        where: fragment("?->'primary_key'->>'attempt_id' = ?", job.args, ^attempt_id),
+        order_by: job.id
+    )
   end
 
   defp assert_verify(observed, reference) do

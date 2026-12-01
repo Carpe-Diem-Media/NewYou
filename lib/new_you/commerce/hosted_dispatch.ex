@@ -1,6 +1,8 @@
 defmodule NewYou.Commerce.HostedDispatch do
   @moduledoc false
 
+  require Ash.Query
+
   use Ash.Resource,
     otp_app: :new_you,
     domain: NewYou.Commerce,
@@ -92,6 +94,8 @@ defmodule NewYou.Commerce.HostedDispatch do
       triggers do
         trigger :verify_fixture_reference do
           action :verify_fixture_reference
+          read_action :read_fixture_verify_candidates
+          worker_read_action :read
           where expr(not is_nil(fixture_certificate) and verify_after <= now())
           scheduler_cron "* * * * *"
           queue :commerce_fixture
@@ -131,6 +135,26 @@ defmodule NewYou.Commerce.HostedDispatch do
       pagination do
         keyset? true
         required? false
+      end
+    end
+
+    if Mix.env() == :test do
+      read :read_fixture_verify_candidates do
+        public? false
+
+        pagination do
+          keyset? true
+          required? false
+        end
+
+        # The proof invokes the real scheduler synchronously. Limit its read
+        # only in the process holding the owned fixture attempt.
+        prepare fn query, _ ->
+          case Process.get({__MODULE__, :verify_fixture_attempt}) do
+            nil -> query
+            attempt_id -> Ash.Query.filter(query, attempt_id == ^attempt_id)
+          end
+        end
       end
     end
 
@@ -288,7 +312,7 @@ defmodule NewYou.Commerce.HostedDispatch do
 
   policies do
     if Mix.env() == :test do
-      policy action([:read, :verify_fixture_reference]) do
+      policy action([:read, :read_fixture_verify_candidates, :verify_fixture_reference]) do
         authorize_if AshOban.Checks.AshObanInteraction
       end
     else
