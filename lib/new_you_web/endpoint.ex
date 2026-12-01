@@ -1,5 +1,6 @@
 defmodule NewYouWeb.Endpoint do
   use Phoenix.Endpoint, otp_app: :new_you
+  use Sentry.PlugCapture
 
   # The browser carries the Identity token in an encrypted, authenticated cookie.
   @session_options [
