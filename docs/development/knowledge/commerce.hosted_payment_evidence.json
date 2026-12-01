@@ -9,7 +9,7 @@
     "WELL-198"
   ],
   "implementation_revision": {
-    "git_sha": "fd52b620b829174e5821480e2ac47610f3dbaa99",
+    "git_sha": "a9e28ad1954ad3b6787fcaec887b622c8eeb6b4c",
     "semantics": "WELL-219 fixture receipt, WELL-191 DEV-only Voelgoedwinkel Paystack TEST recovery, and WELL-224 bounded failure diagnostics. WELL-198 adds three-product local TEST checkout, exact component recovery and scoped browser status. The live TEST checkout adapts draft PR #339’s responsive review and status layout and uses the canonical approval packet. A persisted pending Verify receipt supplies the active verification phase. The Chromium proof runs the owning scheduled Verify after handoff and reconnects to the original result."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -732,7 +732,7 @@
       "id": "commerce",
       "path": "lib/new_you/commerce.ex",
       "symbol": "def apply_hosted_payment_evidence(id)",
-      "sha256": "4d092884b8a2569377bc842bf35ff5500ebcc707a1681d2994171fe0adca3511"
+      "sha256": "799da183f51be12cbec7d89551159f2408a1c76b1aab76c8f81dbe389af6bf8d"
     },
     {
       "id": "checkout",
@@ -1008,7 +1008,7 @@
       "id": "s2_matrix",
       "path": "docs/delivery/proof/fp-002/WELL-198-behaviour-and-proof.md",
       "symbol": "## Acceptance criteria",
-      "sha256": "6f3af14851332acfed890139af1ba9027e9e59770aa39dbf0fef93aa5b761e67"
+      "sha256": "11ca0fcab875d5180441b5feb680dc004f2e7dc92d3b03fb7b6efa95ebabd5d4"
     }
   ]
 }
