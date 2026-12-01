@@ -5,13 +5,22 @@
       <h2 class="text-design-heading-sm font-design-bold">{@credit_heading}</h2>
       <p :if={@credit_body}>{@credit_body}</p>
     </section>
-    <ul :if={@offers != []}>
+    <ul :if={@offers != []} class="grid grid-cols-1 gap-design-base design-desktop:grid-cols-3">
       <li
         :for={offer <- @offers}
-        class="flex flex-wrap items-center justify-between gap-design-base border-t border-design-hairline py-design-base"
+        class="flex min-w-0 flex-col gap-design-base border border-design-hairline bg-design-surface p-design-sm design-tablet:p-design-base"
       >
-        <p>{offer.amount}</p>
-        <.form for={%{}} action={"/checkout/#{@locale}/review"}>
+        <h2 class="break-words text-design-heading-sm font-design-bold">{offer.label}</h2>
+        <p class="font-design-bold">{offer.amount}</p>
+        <p :if={offer.saving} class="border-s-2 border-design-primary ps-design-sm">
+          {offer.saving}
+        </p>
+        <.form
+          for={%{}}
+          action={"/checkout/#{@locale}/review"}
+          class="mt-auto grid"
+          data-checkout-offer
+        >
           <input type="hidden" name="product" value={offer.product} />
           <input type="hidden" name="operation" value={@operation} />
           <.primary_button type="submit" adaptive>

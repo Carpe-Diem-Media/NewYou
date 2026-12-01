@@ -33,14 +33,19 @@ if Mix.env() == :test do
         end)
 
       offers =
-        for key <- ["assessment", "plan", "bundle"],
+        for key <- ["bundle", "plan", "assessment"],
             {:ok, terms} <- [results[key]],
             CheckoutCopy.eligible_offer?(terms),
             CheckoutCopy.eligible_disclosure?(terms, locale) do
           %{
             label: text!("commerce.product.#{key}.title", locale),
             amount: CheckoutCopy.amount(terms.amount_minor, locale),
-            product: key
+            product: key,
+            saving:
+              key == "bundle" &&
+                text!("commerce.product.catalogue.price.saving", locale, %{
+                  "bundle_saving" => CheckoutCopy.amount(terms.discount_minor, locale)
+                })
           }
         end
 

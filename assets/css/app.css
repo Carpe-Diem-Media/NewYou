@@ -117,8 +117,9 @@
 
 /* Preserve the approved long checkout label at narrow widths. */
 @layer utilities {
+  [data-checkout-offer] .ds-design-button,
   [data-checkout-review] .ds-design-button {
-    @variant max-design-tablet {
+    @variant max-design-desktop {
       padding-inline: var(--space-xs);
     }
   }

@@ -101,6 +101,25 @@ try {
     const response = await page.goto(`${input.origin}/checkout/${input.locale}`);
     assert.equal(response.status(), 200);
     assert.equal(await page.$eval('html', element => element.lang), input.locale);
+    result.stage = 'offer_card_order';
+    const offersViewport = page.viewport();
+    for (const width of [320, 1440]) {
+      await page.setViewport({...offersViewport, width});
+      assert(await page.evaluate(width => {
+        const cards = [...document.querySelectorAll('form:has(input[name="product"])')];
+        const products = cards.map(form => form.querySelector('input[name="product"]').value);
+        const columns = getComputedStyle(cards[0].closest('ul')).gridTemplateColumns.split(' ');
+        return products.join(',') === 'bundle,plan,assessment'
+          && columns.length === (width === 320 ? 1 : 3)
+          && document.documentElement.scrollWidth <= innerWidth
+          && cards.every(form => Math.abs(form.clientWidth - form.querySelector('button').clientWidth) <= 2);
+      }, width));
+      if (process.env.WELL198_OFFER_SHOTS) {
+        await page.evaluate(() => document.fonts.ready);
+        await page.screenshot({path: join(process.env.WELL198_OFFER_SHOTS, `offers-${input.locale}-${width}.png`), fullPage: true});
+      }
+    }
+    await page.setViewport(offersViewport);
     await capture('offers');
     const selector = `form:has(input[name="product"][value="${input.product}"])`;
     const operation = await page.$eval(`${selector} input[name="operation"]`, field => field.value);
