@@ -1,0 +1,144 @@
+if Mix.env() == :test do
+  defmodule NewYouWeb.CheckoutCopy do
+    @moduledoc false
+
+    @directory Path.expand("../../docs/delivery/content-evidence/copy/evidence", __DIR__)
+    @packet Path.join(@directory, "FP002_S2_CHECKOUT_BROWSER_COPY_APPROVED_v0.2.0.json")
+    @external_resource @packet
+    @bytes File.read!(@packet)
+    @digest "05bd083893e90ada04611ebcabb102ad61e00472a88c3becba430c0863c32bd9"
+    if Base.encode16(:crypto.hash(:sha256, @bytes), case: :lower) != @digest do
+      raise "Checkout copy approval digest mismatch"
+    end
+
+    @approval Jason.decode!(@bytes)
+    @reuse @approval["scoped_product_copy_reuse"]
+    @owner_packet Path.join(@directory, @reuse["filename"])
+    @external_resource @owner_packet
+    @owner_bytes File.read!(@owner_packet)
+    if Base.encode16(:crypto.hash(:sha256, @owner_bytes), case: :lower) != @reuse["sha256"] do
+      raise "Product copy approval digest mismatch"
+    end
+
+    @source Jason.decode!(@owner_bytes)["source"]
+    @source_path Path.expand(@source["repository_path"], Path.expand("../..", __DIR__))
+    @external_resource @source_path
+    @source_bytes File.read!(@source_path)
+    if Base.encode16(:crypto.hash(:sha256, @source_bytes), case: :lower) != @source["sha256"] do
+      raise "Product copy source digest mismatch"
+    end
+
+    @product_rows Map.new(Jason.decode!(@source_bytes)["copy_items"], &{&1["key"], &1})
+    @approved_rows (for row <- @approval["checkout_copy_items"] ++ @reuse["copy_items"],
+                        locale <- ["en", "af"],
+                        into: %{} do
+                      key = row["key"]
+                      value = row[locale] || Map.fetch!(@product_rows, key)[locale]["text"]
+
+                      if Base.encode16(:crypto.hash(:sha256, value), case: :lower) !=
+                           row[locale <> "_sha256"] do
+                        raise "Checkout locale digest mismatch for #{key}"
+                      end
+
+                      {{key, locale}, value}
+                    end)
+
+    @scope @approval["synthetic_proof_scope"]
+    @currency @scope["currency"]
+    @prices %{
+      assessment: @scope["assessment_minor"],
+      plan: @scope["plan_minor"],
+      bundle: @scope["bundle_minor"]
+    }
+    @allocation @scope["allocation_minor"]
+
+    @doc false
+    def eligible_offer?(%{
+          currency: @currency,
+          product: product,
+          amount_minor: amount,
+          discount_minor: discount,
+          components: components
+        }) do
+      case product do
+        :bundle ->
+          amount == @prices.bundle and discount == @scope["saving_minor"] and
+            components == %{
+              assessment: component(:assessment, @allocation["assessment"]),
+              plan: component(:plan, @allocation["plan"])
+            }
+
+        product when product in [:assessment, :plan] ->
+          amount == @prices[product] and discount == 0 and
+            components == %{product => component(product, amount)}
+
+        _ ->
+          false
+      end
+    end
+
+    def eligible_offer?(_), do: false
+
+    defp component(product, amount) do
+      %{
+        amount_minor: amount,
+        list_minor: @prices[product],
+        discount_minor: @prices[product] - amount
+      }
+    end
+
+    @doc false
+    def eligible_accepted?(%{language: language} = terms, locale)
+        when language in [:en, :af] and locale in ["en", "af"] do
+      eligible_offer?(terms) and eligible_disclosure?(terms, Atom.to_string(language))
+    end
+
+    def eligible_accepted?(_, _), do: false
+
+    @doc false
+    def disclosure_id(product, locale)
+        when product in [:assessment, :plan, :bundle] and locale in ["en", "af"] do
+      bytes = :crypto.hash(:sha256, "#{@digest}:#{product}:#{locale}")
+      {:ok, id} = Ecto.UUID.load(binary_part(bytes, 0, 16))
+      id
+    end
+
+    @doc false
+    def eligible_disclosure?(%{product: product, disclosure_id: id, language: language}, locale)
+        when product in [:assessment, :plan, :bundle] and locale in ["en", "af"] do
+      Atom.to_string(language) == locale and disclosure_id(product, locale) == id
+    end
+
+    def eligible_disclosure?(
+          %{product: product, disclosure_en_id: en, disclosure_af_id: af},
+          locale
+        )
+        when product in [:assessment, :plan, :bundle] and locale in ["en", "af"] do
+      actual = if locale == "en", do: en, else: af
+      disclosure_id(product, locale) == actual
+    end
+
+    def eligible_disclosure?(_, _), do: false
+
+    @doc false
+    def amount(minor, locale) when is_integer(minor) and minor >= 0 and locale in ["en", "af"] do
+      separator = if locale == "af", do: ",", else: "."
+      fractional = minor |> rem(100) |> Integer.to_string() |> String.pad_leading(2, "0")
+      "#{@currency} #{div(minor, 100)}#{separator}#{fractional}"
+    end
+
+    @tokens ~r/\{\{([a-z_]+)\}\}/
+
+    @doc false
+    def fetch(key, locale, tokens \\ %{}) do
+      with {:ok, value} <- Map.fetch(@approved_rows, {key, locale}),
+           expected <- Enum.map(Regex.scan(@tokens, value), fn [_, token] -> token end),
+           true <- MapSet.new(expected) == MapSet.new(Map.keys(tokens)),
+           true <- Enum.all?(Map.values(tokens), &(is_binary(&1) and &1 != "")) do
+        {:ok, Regex.replace(@tokens, value, fn _, token -> Map.fetch!(tokens, token) end)}
+      else
+        _ -> :error
+      end
+    end
+  end
+end

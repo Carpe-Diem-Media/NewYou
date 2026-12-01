@@ -1,15 +1,16 @@
 {
   "schema_version": 1,
   "capability_id": "commerce.hosted_payment_evidence",
-  "purpose": "Persist authenticated non-production hosted payment evidence and recover the original claimed reference. Commerce qualifies the evidence, commits payment and its consequence together, and Entitlements owns the Plan right.",
+  "purpose": "Qualify and recover evidence for the original hosted claim. Eligible Assessment, Plan and bundle use provider-disabled local TEST. Genuine DEV Paystack TEST recovery is operation-scoped and standalone Plan-only. Commerce owns payment qualification and its durable consequence. Entitlements owns component effects.",
   "implementing_tickets": [
     "WELL-219",
     "WELL-191",
-    "WELL-224"
+    "WELL-224",
+    "WELL-198"
   ],
   "implementation_revision": {
-    "git_sha": "863c50c4d9890e5183d0fbee5661d0de76535dc6",
-    "semantics": "WELL-219 fixture receipt, WELL-191 DEV-only Voelgoedwinkel Paystack TEST recovery, and WELL-224 bounded failure diagnostics."
+    "git_sha": "8b2ce33b1363e2733ff7ed3aad889e527042d919",
+    "semantics": "WELL-219 fixture receipt, WELL-191 DEV-only Voelgoedwinkel Paystack TEST recovery, and WELL-224 bounded failure diagnostics. WELL-198 adds three-product local TEST checkout, exact component recovery and scoped browser status. The live TEST checkout adapts draft PR #339\u2019s responsive review and status layout and uses the canonical approval packet. A current unexpired Verify reservation supplies the active verification phase. The Chromium proof runs the owning scheduled Verify after handoff and reconnects to the original result. The payer projection classifies a transient Verify read failure without issuing a new payment request. The proof covers actor and session denial, ambiguous handoff, receipt-correction messages, Chromium accessibility semantics and bounded status reads. Master Gate corrections bind the display reason to the current Verify reservation, gate all checkout status and actions on the approved accepted fixture, and allow localized handoff without changing accepted disclosure identity. The founder-approved review places the complete disclosure before acceptance in document and visual order."
   },
   "authoritative_domain": "NewYou.Commerce",
   "collaborating_domains": [
@@ -137,10 +138,10 @@
         "Success on a non-due attempt or classified observation, or retryable worker error."
       ],
       "side_effects": [
-        "Commits the next due time and independently confirms the exact due time and round before a bounded loopback GET on a TLS connection authenticated to the original listener. Persists and processes the observation."
+        "Commits the next due time and independently confirms the exact due time and round before the scoped Verify GET. Persists and applies immutable evidence, then retains the relevant current observation only while the reservation fence still matches."
       ],
       "caller_constraints": [
-        "TEST only. The persisted claim selects the original reference, port and certificate. Verify requires a certificate and a committed reservation outside any enclosing transaction."
+        "Provider-disabled local TEST uses the original reference, loopback listener port and pinned certificate for eligible Assessment, Plan and bundle. Genuine DEV Verify requires reconciliation authority for the existing standalone Plan claim and the shared provider gate. Both paths require an independently visible committed reservation outside any enclosing transaction."
       ],
       "source_ids": [
         "dispatch",
@@ -164,7 +165,7 @@
         "Locks and classifies evidence. Ordinary charge success can establish one primary payment and consequence. A qualified excess observation stays scheduled while awaiting its primary. Once the primary qualifies it can establish one distinct collection and payer obligation."
       ],
       "caller_constraints": [
-        "TEST only. The owner rechecks the exact scope, purchase binding, money, original reference and current party privacy."
+        "Provider-disabled local TEST admits eligible Assessment, Plan and bundle. Genuine DEV admits only authorised standalone Plan evidence. Commerce rechecks scope, purchase binding, amount, currency, original reference and current party Privacy."
       ],
       "source_ids": [
         "commerce",
@@ -211,6 +212,19 @@
         "dispatch",
         "migration_test"
       ]
+    },
+    {
+      "migration": "priv/repo/migrations/20261201085521_well198_fixture_verify_observations.exs",
+      "tables": [
+        "commerce_hosted_dispatches"
+      ],
+      "constraints": [
+        "hosted_dispatch_latest_verify_reason"
+      ],
+      "source_ids": [
+        "s2_verify_observation_migration",
+        "dispatch"
+      ]
     }
   ],
   "request_flow": [
@@ -236,6 +250,16 @@
         "commerce",
         "payment",
         "consequence",
+        "entitlements"
+      ]
+    },
+    {
+      "summary": "The TEST Phoenix page shows the effective authorized offer with the canonical bilingual copy. A scoped review token binds the actor, locale and immutable quote. The handoff recovers the original claim or starts it through Commerce and emits only the retained capability in the response header. Status reads current payer payment and recipient Entitlements separately.",
+      "source_ids": [
+        "s2_checkout",
+        "s2_copy",
+        "s2_status",
+        "commerce",
         "entitlements"
       ]
     }
@@ -271,10 +295,10 @@
         "from_state": "receipt_pending",
         "to_state": "receipt_qualified",
         "guards": [
-          "Claimed standalone Plan, original scope and reference, exact amount and currency, lossless transaction ID, current party privacy"
+          "Claimed eligible Assessment, Plan or bundle in local TEST, or an authorised standalone Plan in genuine DEV. Match the original scope and reference, exact accepted amount and currency, lossless transaction ID and current party Privacy."
         ],
         "side_effects": [
-          "Commit or replay the single payment and its consequence."
+          "Commit or replay one verified primary payment and its durable consequence for the immutable accepted component set. Entitlements separately applies those components."
         ],
         "terminal": true,
         "source_ids": [
@@ -286,7 +310,7 @@
         "from_state": "receipt_pending",
         "to_state": "receipt_unresolved",
         "guards": [
-          "Structured pending evidence matches the claimed attempt, immutable Plan amount and currency, and original reference. Transport-only not-found, timeout, throttling and unavailable outcomes have no provider observation to qualify."
+          "Structured pending evidence matches the claimed attempt, immutable accepted purchase amount and currency, and original reference. Transport-only not-found, timeout, throttling and unavailable outcomes have no provider observation to qualify."
         ],
         "side_effects": [
           "Record the bounded reason. The known reference remains open."
@@ -318,7 +342,7 @@
           "Existing dispatch claim commits"
         ],
         "side_effects": [
-          "Bind the loopback port, exact DER certificate and first due time to the original reference."
+          "A Verify-enabled local TEST claim binds the loopback port, exact DER certificate and first due time. Authorised genuine DEV scheduling retains the original standalone Plan reference and commits its first due time."
         ],
         "terminal": false,
         "source_ids": [
@@ -333,7 +357,8 @@
           "Due time matches a claimable dispatch"
         ],
         "side_effects": [
-          "Reserve the next attempt and check its visibility independently before HTTP. Backoff grows from 30 seconds to a 900-second cap. The fixture accepts one integer Retry-After value, clamps it to 60\u2013900 seconds and only extends the current due time. Other forms use a 60-second fallback. Actual provider rate limiting is outside this fixture policy."
+          "Reserve the next attempt and check its visibility independently before HTTP. Backoff grows from 30 seconds to a 900-second cap. The fixture accepts one integer Retry-After value, clamps it to 60\u2013900 seconds and only extends the current due time. Other forms use a 60-second fallback. Actual provider rate limiting is outside this fixture policy.",
+          "In local TEST the current unexpired reservation supplies active verification status. Apply immutable receipt evidence before retaining a current reason, even when the receipt was deduplicated. Stale completions cannot replace a newer reason. Historical pending evidence alone does not report active Verify. Genuine DEV retains its existing bounded reason set."
         ],
         "terminal": false,
         "source_ids": [
@@ -345,7 +370,7 @@
         "from_state": "verify_open",
         "to_state": "verify_closed",
         "guards": [
-          "A qualified fixture payment commits"
+          "A primary verified payment commits for the original attempt. Verified payment takes precedence over any unresolved observation."
         ],
         "side_effects": [
           "Clear the next due time in the same transaction as payment, consequence and receipt classification."
@@ -407,6 +432,14 @@
       "source_ids": [
         "dispatch",
         "evidence",
+        "test"
+      ]
+    },
+    {
+      "summary": "An Assessment-bearing TEST payment creates one recoverable consequence for the immutable component set. Entitlements rechecks current recipient and correction facts and applies the components under the purchase lock. The component transaction and its acknowledgement roll back together.",
+      "source_ids": [
+        "commerce",
+        "entitlements",
         "test"
       ]
     }
@@ -584,6 +617,52 @@
         "actual_observation",
         "response_matrix"
       ]
+    },
+    {
+      "path": "test/new_you/commerce/hosted_payment_evidence_test.exs",
+      "cases": [
+        "Three original purchases",
+        "Second component rollback",
+        "Independent recovery connections",
+        "Recipient hold and deletion",
+        "Correction after qualification",
+        "Fresh BEAM no-return recovery",
+        "Real Chromium forms and status",
+        "First acceptance response dropped before concurrent replay",
+        "Anonymous and foreign browser status denial",
+        "Expired review and foreign handoff denial",
+        "Bilingual failed, rate-limited and insufficient-funds status",
+        "Chromium accessibility tree",
+        "No capability after ambiguous Initialize",
+        "Bounded status database calls",
+        "Identical Verify observation after a different observation",
+        "Stale and interrupted Verify completion",
+        "Status denies wrong disclosure, terms and source scope",
+        "Both handoff language switches",
+        "Review disclosure before acceptance at desktop and narrow widths"
+      ],
+      "proves": "One verified primary payment and the accepted component set per original TEST source. Browser selection, sign in, handoff and rights use real Phoenix and PostgreSQL. Chromium replays the first accepted purchase after dropping its acknowledgement and confirms protected status on the original source. Phoenix rejects expired review bindings and withholds provider redirect capabilities from a foreign session. Revoked and expired Identity sessions fail closed. The browser accessibility tree exposes the status landmark and named control. Qualified Verify transport failures show approved degraded guidance. An ambiguous Initialize keeps the original reference without exposing a handoff action or issuing another Initialize.",
+      "limits": "The opt-in local Chromium proof uses loopback and intercepts the reserved .invalid provider host. Remaining browser cases, Hallmark and hosted CI are tracked in the proof matrix.",
+      "source_ids": [
+        "test",
+        "s2_browser",
+        "s2_matrix",
+        "s2_review_layout"
+      ]
+    },
+    {
+      "path": "test/new_you/commerce/hosted_refund_test.exs",
+      "cases": [
+        "Qualified source suspension",
+        "Restore the original Plan right",
+        "Final loss remains after fresh process replay"
+      ],
+      "proves": "Recipient-authorized Phoenix status renders approved English and Afrikaans correction messages after actual Commerce and Entitlements transitions.",
+      "limits": "Provider-disabled TEST scope only.",
+      "source_ids": [
+        "s2_correction_status",
+        "s2_status"
+      ]
     }
   ],
   "safe_extensions": [
@@ -597,7 +676,7 @@
       ]
     },
     {
-      "summary": "WELL-198 can consume the payer-authorized Commerce.paystack_test_payment_status/2 in approved TEST scope. Returned reason keys are diagnostic and contain no upstream fields. Only the current Verify reservation can refresh its bounded display reason. A verified Commerce payment takes priority. Unresolved status leaves the existing same-reference schedule in control.",
+      "summary": "The payer-authorized Commerce.fixture_purchase_payment_status/2 is the local TEST commercial projection for eligible Assessment, Plan and bundle. Commerce.paystack_test_payment_status/2 remains the separate genuine DEV standalone Plan diagnostic read. The current Verify reservation fences reason retention. Verified payment takes priority and unresolved status leaves the same-reference schedule in control.",
       "source_ids": [
         "commerce",
         "response_catalogue",
@@ -672,10 +751,11 @@
     }
   ],
   "proof_limitations": [
-    "WELL-219 proof covers the standalone TEST payment foundation. WELL-221's separate Commerce refund obligation and qualification are described in commerce.fixture_refunds.json. Provider and release gates still apply.",
+    "WELL-219 proof covers the earlier standalone Plan fixture foundation. WELL-198 adds provider-disabled checkout and component recovery proof for eligible Assessment, Plan and bundle. WELL-221 refund qualification remains separately documented in commerce.fixture_refunds.json.",
     "The evidence records keep normalized fields and digests for the fixture lifetime. Tests that commit webhook receipts outside a purchase register the exact digest before ingress, so scoped P805 teardown can remove those receipts and their work. Raw bytestream capture or production retention policies require separate authority.",
     "A legacy claim without an authenticated listener pin remains visible and cannot send a Verify request. Qualified signed evidence can still settle it. A failed TLS handshake can reach a reused loopback socket before HTTP begins.",
-    "The real provider fields and foreign key are separate from fixture payment fields. The migration refuses rollback when genuine receipts, payments or scheduled obligations would be lost."
+    "The real provider fields and foreign key are separate from fixture payment fields. The migration refuses rollback when genuine receipts, payments or scheduled obligations would be lost.",
+    "WELL-198 browser and component-recovery proof applies only to provider-disabled local TEST. Genuine DEV remains standalone Plan-only within existing operation-specific authority. The linked acceptance matrix preserves separate provider and release obligations, Hallmark baseline findings and intermittent failure history. WELL-198 does not authorize production or public release."
   ],
   "follow_up_tickets": [
     "WELL-191",
@@ -693,25 +773,25 @@
       "id": "commerce",
       "path": "lib/new_you/commerce.ex",
       "symbol": "def apply_hosted_payment_evidence(id)",
-      "sha256": "9e8daf2aeb19658f8ed5d1768d9d4971a4b908190389a4b1eacc74c31aaa7777"
+      "sha256": "107c27d0f69eedced766fd875f105857da9387e1844ef5bd100e2b3e905cf4ad"
     },
     {
       "id": "checkout",
       "path": "lib/new_you/commerce/hosted_checkout.ex",
       "symbol": "defp claim(",
-      "sha256": "e922f5d7a5ff725b6736bec4a2febcb668674d64fc0a63334f69ec84ba7a2f86"
+      "sha256": "d222e8b080a0a559a9e77a0b458956d0ac992e037e7938df6ff42c2d7c1a3599"
     },
     {
       "id": "dispatch",
       "path": "lib/new_you/commerce/hosted_dispatch.ex",
       "symbol": "trigger :verify_fixture_reference",
-      "sha256": "2d6874cff2ff71e0650691af8a289bb37ca250ab013d8e1a48ede3e8be7b023e"
+      "sha256": "236fbee0bed626241e33620faca6ada437f7868c2c9301884ecb402b6c2471b0"
     },
     {
       "id": "evidence",
       "path": "lib/new_you/commerce/hosted_payment_evidence.ex",
       "symbol": "def verify_due(id)",
-      "sha256": "313ebd43a48fbdd3060c5b5ce87b22201e260651361c3b5771bc589e52a27c52"
+      "sha256": "d9e0f3fe2ebe860fe0276f2ebac172c0405fcef7183ee218ed6a19e714178d23"
     },
     {
       "id": "receipt",
@@ -741,19 +821,19 @@
       "id": "consequence",
       "path": "lib/new_you/commerce/payment_consequence.ex",
       "symbol": "trigger :deliver_plan_payment",
-      "sha256": "44a101fb38ae82e93279cfcfe0df4295050000703dc0cdc942c79afa84d5eff8"
+      "sha256": "bff72b929bbfc24e96ca99a421e379ecd23641bf7aef6be0764a63c0bdb74133"
     },
     {
       "id": "entitlements",
       "path": "lib/new_you/entitlements.ex",
       "symbol": "def grant_paid_plan(consequence_id)",
-      "sha256": "fd7b8f396f7e810ac5f1a285f74a08f4015e6c21617d014933ba2cc56fc36e76"
+      "sha256": "5129d7a8412c596575118f5975b61a1d56e8d59b2128cbab95227fa03e12847d"
     },
     {
       "id": "accepted_source",
       "path": "lib/new_you/commerce/offer_admission.ex",
       "symbol": "def bound_snapshot(purchase)",
-      "sha256": "19cae1bd5e1a99ff3d925e65f24b3399b58f3da34e4ba57694927d715b0af7a8"
+      "sha256": "6325f50290393a1caf8f9f4d3fcbeaa94f79ab562c7828bda52ad66beba37e7c"
     },
     {
       "id": "transport",
@@ -783,13 +863,13 @@
       "id": "test",
       "path": "test/new_you/commerce/hosted_payment_evidence_test.exs",
       "symbol": "defmodule NewYou.Commerce.HostedPaymentEvidenceTest",
-      "sha256": "8a6c0f894e7e4358783a61c649516668589129314b4ac13524fce29e94bc9c6b"
+      "sha256": "eacca1e35d5d92efc53fa259544177969cc02e0a88b2034e8d40ee52fcbb0eb1"
     },
     {
       "id": "fixture_cleanup",
       "path": "test/support/proof/p8_05.ex",
       "symbol": "defp cleanup_hosted_fixture_evidence(",
-      "sha256": "5438d41d47aa28e858124fb8fc39492eda62fa5c72c8a635d72d3aeb736f1967"
+      "sha256": "c21036c309f404ab8f643b42890216a20d1cdb0df932acf312b4d488be2132a5"
     },
     {
       "id": "fixture_ownership",
@@ -807,7 +887,7 @@
       "id": "restart",
       "path": "test/proof/well219_payment_restart.exs",
       "symbol": "E1BF_COMPLETED",
-      "sha256": "633409dafaa0b9de35629da563e788311c667a8c279f1c30f2bcddfe503658f3"
+      "sha256": "7ff4e5c9931471fd43d1624ff0aea1bd4413c1796479ca1bad0c1d176b85d296"
     },
     {
       "id": "disabled",
@@ -940,6 +1020,54 @@
       "path": "priv/repo/migrations/20261130071928_well224_initialize_failure.exs",
       "symbol": "defmodule NewYou.Repo.Migrations.Well224InitializeFailure",
       "sha256": "8ab5f045259d92db271d7bf206a882759184819aaeed461cc9d5154ab64eac80"
+    },
+    {
+      "id": "s2_checkout",
+      "path": "lib/new_you_web/controllers/checkout_controller.ex",
+      "symbol": "def handoff(",
+      "sha256": "600c8e1b10031549a81065b1342932a794d88b599a29d074d379c729362ba144"
+    },
+    {
+      "id": "s2_copy",
+      "path": "lib/new_you_web/checkout_copy.ex",
+      "symbol": "def eligible_disclosure?(",
+      "sha256": "70bc5049993c1f46102c10de4b8f3b2ab37b51f918ace48a3ed165778f5e4e23"
+    },
+    {
+      "id": "s2_status",
+      "path": "lib/new_you_web/controllers/checkout_status_controller.ex",
+      "symbol": "def show(",
+      "sha256": "11669feafa589b8415fd62d1b0c3970d1a1e2a672ea129116d296c532c70f45f"
+    },
+    {
+      "id": "s2_browser",
+      "path": "test/proof/well198_checkout_browser.mjs",
+      "symbol": "const capture =",
+      "sha256": "b3894b0c810f0a19ca64562c2d61f2e823dd28788a865589fa977f67d16006ee"
+    },
+    {
+      "id": "s2_matrix",
+      "path": "docs/delivery/proof/fp-002/WELL-198-behaviour-and-proof.md",
+      "symbol": "## Acceptance criteria",
+      "sha256": "a6832e4ca4cb391573c4ba8a9e653b666f3db175f8897222755859f6d68ab929"
+    },
+    {
+      "id": "s2_correction_status",
+      "path": "test/new_you/commerce/hosted_refund_test.exs",
+      "symbol": "defp assert_approved_correction_status(",
+      "sha256": "281c54ad7908edc35b3641730299de0ab9fdbec7baf4a132ac09945b486baa41"
+    },
+    {
+      "id": "s2_verify_observation_migration",
+      "path": "priv/repo/migrations/20261201085521_well198_fixture_verify_observations.exs",
+      "symbol": "def down do",
+      "sha256": "8415934e403e04c6e32a2dc60151d3ed031fe8002e1522bb0a842481d8286afe"
+    },
+    {
+      "id": "s2_review_layout",
+      "path": "lib/new_you_web/controllers/checkout_status_html/review.html.heex",
+      "symbol": "data-checkout-review",
+      "sha256": "2db8cf85cab3aa02188e8b948f9282a9bbf1b3064640fc1ce34e13f325bd8d00"
     }
   ]
 }

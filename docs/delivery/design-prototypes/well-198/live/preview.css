@@ -1,0 +1,13 @@
+/* Hallmark · theme: NewYou locked tokens · shape: app screen · scope: app · v2.0.0 */
+/* Critique: the order summary shares the checkout grid and stacks on narrow screens. */
+@import "tailwindcss" source(none);
+@import "../../../../../assets/css/design-tokens.css";
+@import "../../../../../assets/css/tokens.css";
+@import "../../../../../assets/css/design-components.css";
+@import "../../../../../assets/css/design-system.css";
+@import "../../../../../assets/css/design-forms.css";
+@source "./pages";
+@source "./checkout.ex";
+@source "../../../../../lib/new_you_web/components/design";
+
+html, body { overflow-x: clip; }

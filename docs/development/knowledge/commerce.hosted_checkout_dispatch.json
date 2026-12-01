@@ -1,14 +1,15 @@
 {
   "schema_version": 1,
   "capability_id": "commerce.hosted_checkout_dispatch",
-  "purpose": "Bind an accepted standalone Plan to one durable Paystack TEST Hosted Redirect Initialize in local DEV, with loopback-only proof in the TEST build.",
+  "purpose": "Bind one immutable accepted purchase to one Hosted Redirect Initialize. Provider-disabled local TEST supports eligible Assessment, Plan and bundle. Genuine DEV Paystack TEST transport is limited to an operation-approved standalone Plan.",
   "implementing_tickets": [
     "WELL-218",
-    "WELL-190"
+    "WELL-190",
+    "WELL-198"
   ],
   "implementation_revision": {
-    "git_sha": "da01bfb3f868b25f2cfb28ea44ce7dd29c34620e",
-    "semantics": "WELL-190 allows local DEV execution for an exact operator-approved Plan and current self-payer. HostedCheckout alone builds and runs Initialize after independently observing its newly committed dispatch claim. TEST fixture isolation, runtime activation, request redaction and no-retry behavior are verified locally."
+    "git_sha": "8b2ce33b1363e2733ff7ed3aad889e527042d919",
+    "semantics": "WELL-190 allows local DEV execution for an exact operator-approved Plan and current self-payer. HostedCheckout alone builds and runs Initialize after independently observing its newly committed dispatch claim. TEST fixture isolation, runtime activation, request redaction and no-retry behavior are verified locally. WELL-198 composes the same owner boundary for the exact locale-approved quote and original hosted attempt in the provider-disabled TEST fixture. In local TEST, this composition supports eligible Assessment, Plan and bundle."
   },
   "authoritative_domain": "NewYou.Commerce",
   "collaborating_domains": [
@@ -82,7 +83,7 @@
         "Bind one random reference and a digest of the accepted snapshot."
       ],
       "caller_constraints": [
-        "Local DEV or TEST. The fixture scope is TEST-only. Requires the current payer, allowed Privacy scopes and an unpaid standalone Plan."
+        "Requires the current payer, current Privacy clearance, the exact accepted snapshot, applicable Assessment admission and no verified payment. Local fixture scope is TEST-only and admits eligible Assessment, Plan and bundle. Genuine DEV scope requires an operation-approved standalone Plan."
       ],
       "source_ids": [
         "checkout",
@@ -107,7 +108,7 @@
         "Commit the sole claim, prove it is visible independently and perform at most one loopback POST. Retain a matching fixture capability."
       ],
       "caller_constraints": [
-        "TEST only. Requires the original prepared binding and an outermost commit boundary."
+        "Provider-disabled local TEST only. Requires an eligible Assessment, Plan or bundle, the original prepared binding and an outermost commit boundary."
       ],
       "source_ids": [
         "checkout",
@@ -132,7 +133,7 @@
         "Read the current dispatch outcome and apply existing Identity session checks without HTTP."
       ],
       "caller_constraints": [
-        "Local DEV or TEST. The fixture scope is TEST-only. Requires the current payer and unchanged source."
+        "Requires the current payer, an unchanged payable source and the original scoped dispatch. TEST fixture recovery supports all three eligible products. Genuine DEV recovery is limited to the authorised standalone Plan."
       ],
       "source_ids": [
         "checkout",
@@ -156,7 +157,7 @@
         "Commit and independently observe one durable claim before the HTTP/1 POST. Encrypt a matching capability against the attempt binding before presentation."
       ],
       "caller_constraints": [
-        "Actual provider activation is DEV-only and requires an approved exact attempt, restricted TEST key, designated checkout inbox, private capability key and outermost dispatch boundary. The TEST build requires an explicitly configured certificate-pinned loopback listener."
+        "Genuine provider activation is DEV-only and standalone Plan-only and requires an approved exact attempt, restricted TEST key, designated checkout inbox, private capability key and outermost dispatch boundary. The TEST build requires an explicitly configured certificate-pinned loopback listener."
       ],
       "source_ids": [
         "checkout",
@@ -239,8 +240,9 @@
         "from_state": "unbound",
         "to_state": "prepared",
         "guards": [
-          "Exact S1 standalone Plan",
+          "Exact accepted S1 snapshot. Provider-disabled local TEST admits eligible Assessment, Plan and bundle. Genuine DEV Paystack requires the specifically authorised standalone Plan.",
           "Current accepted payer",
+          "Current Privacy clearance and applicable Assessment purchase interlock",
           "Exact integration and environment. A provider attempt requires runtime approval bound to this attempt ID.",
           "No applied payment"
         ],
@@ -575,9 +577,9 @@
     }
   ],
   "proof_limitations": [
-    "HIGH proof covers binding, actor authority, request and durable-effect counts, recovery, redaction and migration. Provider reconciliation, browser rendering, financial settlement, entitlement application and release remain separate.",
+    "Dispatch proofs cover binding, actor authority, request and durable-effect counts, recovery, redaction and migration. WELL-198 additionally proves the three eligible products through provider-disabled TEST checkout. Payment reconciliation and entitlement application are owned separately and require their own proof.",
     "NewYou exercises actual-stack HTTPS against an independently counted local receiver. Master Gate correction tests stayed closed to external egress. The prior R399 operation remains an earlier exact-source receipt. E1a-07 operational qualification and E1a-09 stage obligations remain open for WELL-176 and later integration proof, subject to explicit scope disposition; no empirical PASS follows.",
-    "Standalone Plan has no new unpaid terminality rule. Existing paid or corrected sources remain ineligible. All Assessment and bundle dispatch stays disabled."
+    "An unresolved dispatch does not establish irreversible nonpayability or authorize a replacement attempt. Existing paid or corrected sources remain ineligible. Assessment and bundle dispatch is supported in provider-disabled local TEST and excluded from genuine DEV Paystack. WELL-198 does not authorize production or public release."
   ],
   "follow_up_tickets": [
     "WELL-176"
@@ -605,13 +607,13 @@
       "id": "checkout",
       "path": "lib/new_you/commerce/hosted_checkout.ex",
       "symbol": "defmodule NewYou.Commerce.HostedCheckout",
-      "sha256": "e922f5d7a5ff725b6736bec4a2febcb668674d64fc0a63334f69ec84ba7a2f86"
+      "sha256": "d222e8b080a0a559a9e77a0b458956d0ac992e037e7938df6ff42c2d7c1a3599"
     },
     {
       "id": "dispatch",
       "path": "lib/new_you/commerce/hosted_dispatch.ex",
       "symbol": "update :claim",
-      "sha256": "2d6874cff2ff71e0650691af8a289bb37ca250ab013d8e1a48ede3e8be7b023e"
+      "sha256": "236fbee0bed626241e33620faca6ada437f7868c2c9301884ecb402b6c2471b0"
     },
     {
       "id": "adapter",
@@ -629,13 +631,13 @@
       "id": "quote",
       "path": "lib/new_you/commerce/offer_admission.ex",
       "symbol": "def bound_snapshot",
-      "sha256": "19cae1bd5e1a99ff3d925e65f24b3399b58f3da34e4ba57694927d715b0af7a8"
+      "sha256": "6325f50290393a1caf8f9f4d3fcbeaa94f79ab562c7828bda52ad66beba37e7c"
     },
     {
       "id": "payment",
       "path": "lib/new_you/commerce.ex",
       "symbol": "def apply_payment_observation",
-      "sha256": "9e8daf2aeb19658f8ed5d1768d9d4971a4b908190389a4b1eacc74c31aaa7777"
+      "sha256": "107c27d0f69eedced766fd875f105857da9387e1844ef5bd100e2b3e905cf4ad"
     },
     {
       "id": "identity",
@@ -653,7 +655,7 @@
       "id": "binding_test",
       "path": "test/new_you/commerce/hosted_checkout_test.exs",
       "symbol": "defmodule NewYou.Commerce.HostedCheckoutTest",
-      "sha256": "a3f1a5ab8401230ec8852e43cba5adf5208d2d8b026963e699bca90470b63495"
+      "sha256": "45e9a6c3c08ca4bb0fcb8bbfca88796e2621387ea2c0fc45439cbb16492669e4"
     },
     {
       "id": "recovery_test",

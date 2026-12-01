@@ -1,0 +1,14 @@
+<aside class="border-t border-design-hairline bg-design-surface p-6 md:border-l md:border-t-0">
+  <h2 class="mb-4 text-xl font-design-bold">{text(@locale, "summary")}</h2>
+  <div class="flex flex-wrap justify-between gap-2 border-y border-design-hairline py-4">
+    <div>
+      <strong>{text(@locale, elem(@offer, 0))}</strong>
+      <p class="text-sm">{text(@locale, "onceOff")}</p>
+    </div>
+    <span>{money(@locale, elem(@offer, 1))}</span>
+  </div>
+  <div class="flex flex-wrap justify-between gap-2 pt-4 text-lg font-design-bold">
+    <span>{text(@locale, if(purchasable?(assigns), do: "total", else: "example"))}</span>
+    <span>{money(@locale, elem(@offer, 1))}</span>
+  </div>
+</aside>
