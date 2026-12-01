@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import re
+import signal
 import subprocess
 import sys
 
@@ -17,6 +18,53 @@ SHARDS = 8
 CAPACITY = "Application CI / "
 BOOTSTRAP = Path("tools/ci/exunit-bootstrap.json")
 TEST_FILE = re.compile(r"test/(?:[\w.-]+/)*[\w.-]+_test\.exs", re.ASCII)
+PAYSTACK_SCENARIOS = {
+    "fast": ["diagnostic_migration", "exhausted", "legacy", "webhook_commit_failure",
+             "webhook_first", "concurrent_confirmation", "restart_recovery",
+             "temporary_verify_failures", "shared_verify_cooldown", "provider_identity_and_schema",
+             "failure_evidence", "initialize_failure", "initialize_write_failure"],
+    "worker": ["verify_worker_exit"],
+    "postgres": ["unattended_recovery"],
+    "repo-exit": ["unexpected_repo_exit"],
+}
+PAYSTACK_JOBS = {"fast": "Paystack fast proof", "worker": "Paystack worker recovery",
+                 "postgres": "Paystack PostgreSQL recovery",
+                 "repo-exit": "Paystack unexpected Repo recovery"}
+
+
+def verify_paystack_scenarios(expected, observed):
+    require(set(observed) == set(expected), "wrong Paystack proof lanes")
+    for lane, names in expected.items():
+        require(observed[lane] == names, f"{lane}: wrong scenario evidence or ordering")
+    return True
+
+
+def capture_paystack(directory, lane):
+    require(lane in PAYSTACK_SCENARIOS, "invalid Paystack proof lane")
+    binding = candidate()
+    directory.mkdir()
+    process = subprocess.Popen(["bash", "test/proof/well190_dev_checkout.sh", "--ci", lane],
+                               stdout=subprocess.PIPE, text=True, bufsize=1, start_new_session=True)
+    scenarios = []
+    try:
+        for line in process.stdout:
+            print(line, end="", flush=True)
+            if line.startswith("WELL226_SCENARIO "):
+                match = re.fullmatch(r"WELL226_SCENARIO ([a-z_]+) ([0-9]+)\n", line)
+                require(match is not None, "malformed scenario result")
+                scenarios.append({"name": match[1], "milliseconds": int(match[2])})
+        status = process.wait()
+        require(status == 0, f"Paystack proof launcher exited with status {status}")
+    finally:
+        if process.poll() is None:
+            os.killpg(process.pid, signal.SIGTERM)
+            process.wait()
+        process.stdout.close()
+    verify_paystack_scenarios({lane: PAYSTACK_SCENARIOS[lane]},
+                              {lane: [row["name"] for row in scenarios]})
+    (directory / "job.json").write_text(json.dumps({**binding, "runner": os.environ["RUNNER_NAME"],
+        "allocation": os.environ["CI_TEST_DATABASE_ID"], "cache_result": os.environ["CI_TEST_CACHE_RESULT"]}))
+    (directory / "scenarios.json").write_text(json.dumps(scenarios))
 
 
 def require(condition, message):
@@ -222,6 +270,40 @@ def verify(directory, report):
             == ("success", run, attempt, binding["head"]), "static checks absent or stale")
     artifacts = unique(github(f"{api}/artifacts?per_page=100")["artifacts"], "name")
     suffix = f"-attempt-{attempt}"
+    expected_proof_artifacts = {f"paystack-proof-{lane}" + suffix for lane in PAYSTACK_JOBS}
+    require({name for name in artifacts if name.startswith("paystack-proof-") and name.endswith(suffix)}
+            == expected_proof_artifacts, "wrong Paystack artifact set")
+    require({name for name in jobs if name.startswith(CAPACITY + "Paystack ")}
+            == {CAPACITY + name for name in PAYSTACK_JOBS.values()}, "wrong Paystack job set")
+    proof_results = {}
+    proof_allocations = set()
+    proof_timings = {}
+    for lane, name in PAYSTACK_JOBS.items():
+        path, job, env = verified_job(directory, jobs, artifacts, name,
+                                      f"paystack-proof-{lane}" + suffix, binding)
+        require(env["allocation"] not in proof_allocations, "reused Paystack database allocation")
+        proof_allocations.add(env["allocation"])
+        rows = json.loads((path / "scenarios.json").read_text())
+        require(isinstance(rows, list) and all(isinstance(row, dict)
+                and set(row) == {"name", "milliseconds"} and type(row["milliseconds"]) is int
+                and row["milliseconds"] >= 0 for row in rows), "invalid Paystack scenario evidence")
+        proof_results[lane] = [row["name"] for row in rows]
+        steps = {step["name"]: step for step in job["steps"]}
+        require(len(steps) == len(job["steps"]), "duplicate proof step names")
+        def phase_seconds(name):
+            step = steps[name]
+            return seconds(step["started_at"], step["completed_at"])
+        proof_timings[lane] = {"scenarios": rows, "cache_result": env["cache_result"],
+                               "queue_seconds": seconds(job["created_at"], job["started_at"]),
+                               "runner_seconds": seconds(job["started_at"], job["completed_at"]),
+                               "prepare_seconds": phase_seconds("Prepare isolated test environment"),
+                               "compile_seconds": phase_seconds("Compile DEV candidate"),
+                               "proof_seconds": phase_seconds("Run isolated Paystack proof")}
+    verify_paystack_scenarios(PAYSTACK_SCENARIOS, proof_results)
+    for name in ("DEV environment exclusion", "PROD environment exclusion"):
+        job = jobs.get(CAPACITY + name, {})
+        require((job.get("conclusion"), job.get("run_id"), job.get("run_attempt"), job.get("head_sha"))
+                == ("success", run, attempt, binding["head"]), f"{name}: missing or stale job")
     path, discovery, _ = verified_job(directory, jobs, artifacts, "Discover application tests",
                                       "application-evidence-plan" + suffix, binding)
     manifest = json.loads((path / "plan.json").read_text())
@@ -235,7 +317,7 @@ def verify(directory, report):
             "assignment does not cover each declared file exactly once")
     require({name for name in jobs if name.startswith(CAPACITY + "Test shard ")}
             == {CAPACITY + f"Test shard {n}" for n in range(1, SHARDS + 1)}, "wrong shard job set")
-    allocations = set()
+    allocations = set(proof_allocations)
     union = Counter()
     micros = {}
     summaries = []
@@ -271,7 +353,8 @@ def verify(directory, report):
               "timing_generated_at": manifest["timing_generated_at"],
               "files": {file: {"blob": blob, "us": max(1, micros[file])}
                         for file, blob in manifest["files"].items()},
-              "shards": summaries, "fastest_seconds": min(elapsed), "slowest_seconds": max(elapsed),
+              "shards": summaries, "paystack": proof_timings,
+              "fastest_seconds": min(elapsed), "slowest_seconds": max(elapsed),
               "runner_minutes": round(sum(elapsed) / 60, 2),
               "discovery_seconds": seconds(discovery["started_at"], discovery["completed_at"])}
     report.write_text(json.dumps(result, sort_keys=True))
@@ -302,11 +385,16 @@ def main():
     check = sub.add_parser("verify")
     check.add_argument("directory", type=Path)
     check.add_argument("report", type=Path)
+    proof = sub.add_parser("paystack")
+    proof.add_argument("directory", type=Path)
+    proof.add_argument("lane", choices=PAYSTACK_SCENARIOS)
     args = parser.parse_args()
     if args.command == "plan":
         plan(args.directory, args.seed)
     elif args.command == "execute":
         capture(args.directory, "execute", args.seed, args.files)
+    elif args.command == "paystack":
+        capture_paystack(args.directory, args.lane)
     else:
         verify(args.directory, args.report)
 

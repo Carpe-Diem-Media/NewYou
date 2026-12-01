@@ -6,7 +6,7 @@
     "WELL-223"
   ],
   "implementation_revision": {
-    "git_sha": "e805118190ad1dc8b22f7b92eb6a4ac475eaf091",
+    "git_sha": "da01bfb3f868b25f2cfb28ea44ce7dd29c34620e",
     "semantics": "Provider-disabled dispute intake, receipt and case recovery, source-specific correction, and local disclosure under independent revocable Finance and Audit grants."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -1248,7 +1248,7 @@
       "id": "commerce",
       "path": "lib/new_you/commerce.ex",
       "symbol": "def apply_fixture_dispute_receipt",
-      "sha256": "25a69d39290bf645780e736f8128723d230e3f2cf04177b888aabddde01da86b"
+      "sha256": "9e8daf2aeb19658f8ed5d1768d9d4971a4b908190389a4b1eacc74c31aaa7777"
     },
     {
       "id": "ingress",
@@ -1290,7 +1290,7 @@
       "id": "transport",
       "path": "lib/new_you/commerce/paystack_checkout.ex",
       "symbol": "def build_dispute_read",
-      "sha256": "2882d9b53d706e7098bfab8084d26ef37c61a7d4403f52915697639a0796042c"
+      "sha256": "47414bc581f084ce2e7f8ec49a706fed2dbf3b4e35cb9a4c7728d3c5552375f4"
     },
     {
       "id": "rights",
@@ -1356,7 +1356,7 @@
       "id": "roundtrip",
       "path": "test/new_you/commerce/migration_roundtrip_test.exs",
       "symbol": "test \"dispute migration roundtrips",
-      "sha256": "3ffe09e6877ebb3994e3c616a5b61820b2bd8d5a60c3a52d92edcbd7f513fa36"
+      "sha256": "e5894ffb6a38afcb1979aa602958f0afe627f7259cb40c1a885c6bbf0533a935"
     },
     {
       "id": "migration",
@@ -1380,7 +1380,7 @@
       "id": "discovery",
       "path": "mix.exs",
       "symbol": "well223_dispute_restart",
-      "sha256": "cb6c35a15a509049b6a5156b0c949cae31e3ce735adcb4f986dea0d657020e50"
+      "sha256": "a873d44d2b3c191ff6a0687aca0ce4e8c44a81aa9a10ce903d605884f3e0780b"
     },
     {
       "id": "privacy_telemetry",
@@ -1427,8 +1427,8 @@
     {
       "id": "application_ci",
       "path": ".github/workflows/application-ci.yml",
-      "symbol": "Prove TEST dispute fixtures are absent in DEV",
-      "sha256": "b730c71131849108496223b9ed7a6d2ade7ecc3e8a24b5ff300e2d343379e83a"
+      "symbol": "Prove TEST fixtures are absent in DEV",
+      "sha256": "4697265370d8b44a5662bf85fd623be70f560f0d681dd769a93826e8958bedba"
     },
     {
       "id": "receipt_restart_test",

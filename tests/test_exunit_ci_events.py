@@ -112,6 +112,16 @@ class ExUnitEventTests(unittest.TestCase):
                 "timing_generated_at": None,
             }))
             job("Static application checks")
+            job("DEV environment exclusion")
+            job("PROD environment exclusion")
+            for lane, name in ci.PAYSTACK_JOBS.items():
+                proof = job(name, f"paystack-proof-{lane}", [])
+                jobs[-1]['steps'].extend([
+                    {'name': step, 'started_at': stamp, 'completed_at': stamp}
+                    for step in ('Compile DEV candidate', 'Run isolated Paystack proof')])
+                (proof / "scenarios.json").write_text(json.dumps([
+                    {"name": scenario, "milliseconds": 1}
+                    for scenario in ci.PAYSTACK_SCENARIOS[lane]]))
             for index, group in enumerate(groups, 1):
                 subset = [row for row in completed[:-1]
                           if (row["identity"][0] if "identity" in row else row["file"]) in group]
@@ -123,6 +133,39 @@ class ExUnitEventTests(unittest.TestCase):
                   patch.dict(os.environ, GITHUB_REPOSITORY_ID="2", CI_HEAD_REPOSITORY="2")):
                 ci.verify(root, report)
             self.assertEqual(json.loads(report.read_text())["tests"], 48)
+
+            # Each failure changes only one otherwise valid proof input.
+            proof_job = next(row for row in jobs if row['name'] == ci.CAPACITY + ci.PAYSTACK_JOBS['worker'])
+            artifact = next(row for row in artifacts if row['name'] == 'paystack-proof-worker-attempt-2')
+            for field, value in [('conclusion', 'cancelled'), ('run_attempt', 1), ('head_sha', 'stale')]:
+                original = proof_job[field]
+                proof_job[field] = value
+                with (patch.object(ci, 'candidate', return_value=binding),
+                      patch.object(ci, 'github', side_effect=[{'jobs': jobs}, {'artifacts': artifacts}]),
+                      patch.dict(os.environ, GITHUB_REPOSITORY_ID='2', CI_HEAD_REPOSITORY='2'),
+                      self.assertRaises(ValueError)):
+                    ci.verify(root, report)
+                proof_job[field] = original
+            artifacts.remove(artifact)
+            with (patch.object(ci, 'candidate', return_value=binding),
+                  patch.object(ci, 'github', side_effect=[{'jobs': jobs}, {'artifacts': artifacts}]),
+                  patch.dict(os.environ, GITHUB_REPOSITORY_ID='2', CI_HEAD_REPOSITORY='2'),
+                  self.assertRaises(ValueError)):
+                ci.verify(root, report)
+            artifacts.append(artifact)
+            proof_path = root / 'paystack-proof-worker-attempt-2'
+            metadata_path = proof_path / 'job.json'
+            original_metadata = metadata_path.read_text()
+            for key, value in [('attempt', 1), ('sha', 'other-candidate'), ('runner', 'other-runner')]:
+                metadata = json.loads(original_metadata)
+                metadata[key] = value
+                metadata_path.write_text(json.dumps(metadata))
+                with (patch.object(ci, 'candidate', return_value=binding),
+                      patch.object(ci, 'github', side_effect=[{'jobs': jobs}, {'artifacts': artifacts}]),
+                      patch.dict(os.environ, GITHUB_REPOSITORY_ID='2', CI_HEAD_REPOSITORY='2'),
+                      self.assertRaises(ValueError)):
+                    ci.verify(root, report)
+            metadata_path.write_text(original_metadata)
 
             shard = root / "application-evidence-8-attempt-2/events.jsonl"
             rows = ci.read_events(shard)

@@ -708,6 +708,15 @@ def run_smoke_audit(
         if "uses: ./.github/workflows/foundation-full.yml"
         in candidate.read_text(encoding="utf-8")
     ]
+    application_path = root / ".github/workflows/application-ci.yml"
+    application = application_path.read_text(encoding="utf-8") if application_path.is_file() else ""
+    coverage_match = re.search(r"(?ms)^  coverage:\n(.*?)(?=^  [a-zA-Z0-9_-]+:\n|\Z)", application)
+    coverage = coverage_match.group(1) if coverage_match else ""
+    application_needs = re.search(r"(?m)^    needs: \[([^\]]+)\]$", coverage)
+    required_application = {"discover", "static", "shards", "dev-exclusion", "prod-exclusion",
+                            "paystack-fast", "paystack-worker", "paystack-postgres", "paystack-repo-exit"}
+    actual_application = ({item.strip() for item in application_needs.group(1).split(",")}
+                          if application_needs else set())
     topology_ok = (
         smoke_match is not None
         and re.search(r"(?m)^    if:", smoke_match.group(1)) is None
@@ -717,6 +726,10 @@ def run_smoke_audit(
         and "AUDIT_RESULT: ${{ needs.hex-security-audit.result }}" in workflow
         and "application-ci:" in workflow
         and aggregate_needs == {"route", "foundation-smoke", "application-ci", "hex-security-audit"}
+        and actual_application == required_application
+        and all(f'"${name}" != success' in coverage
+                for name in ("DISCOVERY", "STATIC", "SHARDS", "DEV", "PROD", "FAST", "WORKER", "POSTGRES", "REPO_EXIT"))
+        and "python3 -m tools.exunit_ci verify evidence report.json" in coverage
         and "workflow_call:" in full
         and "workflow_dispatch:" not in full
         and "workflow_dispatch:" not in nightly
