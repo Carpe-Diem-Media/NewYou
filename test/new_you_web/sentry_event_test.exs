@@ -87,6 +87,39 @@ defmodule NewYouWeb.SentryEventTest do
     assert conn.status == 404
   end
 
+  test "the configured endpoint exports a sanitized envelope to an offline failing transport" do
+    code_paths = Enum.flat_map(:code.get_path(), &["-pa", to_string(&1)])
+
+    env = [
+      {"NEWYOU_SENTRY_DSN", "https://synthetic@example.invalid/1"},
+      {"SENTRY_DSN", "https://conventional@example.invalid/2"},
+      {"NEW_YOU_PORT", if(File.regular?(".git"), do: "4239", else: "4220")},
+      {"PLATFORM_NAME", "Synthetic Sentry Proof"},
+      {"DATABASE_URL", "ecto://synthetic@127.0.0.1/unused"},
+      {"SECRET_KEY_BASE", "synthetic-config-evaluation-only"},
+      {"DEV_DATABASE_HOST", "127.0.0.1"},
+      {"DEV_DATABASE_PORT", "55432"},
+      {"DEV_DATABASE_USERNAME", "new_you_dev"},
+      {"DEV_DATABASE_NAME", "new_you_dev"},
+      {"DEV_DATABASE_PASSWORD", "synthetic-config-evaluation-only"},
+      {"TEST_DATABASE_HOST", "127.0.0.1"},
+      {"TEST_DATABASE_PORT", "55433"},
+      {"TEST_DATABASE_USERNAME", "new_you_test"},
+      {"TEST_DATABASE_NAME", "new_you_test"},
+      {"TEST_DATABASE_PASSWORD", "synthetic-config-evaluation-only"}
+    ]
+
+    {output, status} =
+      System.cmd(
+        System.find_executable("elixir"),
+        ["--erl", "+S 2:2"] ++ code_paths ++ ["test/proof/sentry_capture.exs"],
+        env: env,
+        stderr_to_stdout: true
+      )
+
+    assert status == 0, output
+  end
+
   test "drops events that have no exception" do
     refute NewYouWeb.SentryEvent.sanitize(%Event{event_id: "event-id", timestamp: 123})
   end

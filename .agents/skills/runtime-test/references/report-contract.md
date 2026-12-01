@@ -1,6 +1,6 @@
 # Runtime report
 
-Record profile, selected capabilities, execution ID, exact revision and dirty inputs, environment and toolchain, time window, fixture and provider mode, workload and limits. List exact commands and outcomes. For each selected check record PASS, FAIL, INCOMPLETE, BLOCKED or N/A, with evidence or a concrete reason. Report totals and separate excluded capabilities from missing evidence.
+Record profile, selected capabilities, execution ID, exact revision and dirty inputs, environment and toolchain, time window, fixture and provider mode, workload and limits. List exact commands and outcomes. For each selected check record PASS, FAIL, INCOMPLETE, BLOCKED or N/A, with evidence or a concrete reason. Inventory discovered implemented capabilities, selected applicable checks, exclusions with reasons, blocked checks and unverified coverage. For Full, account for every applicable capability in the requested scope. An unexecuted required check prevents a Full PASS.
 
 For each material finding record consequence, reproduction, affected owner interface, observed evidence, competing explanations, confidence and Plane disposition. Separate intentionally triggered failures from unexpected failures. Keep diagnostic references scoped and omit sensitive payloads.
 
