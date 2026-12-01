@@ -94,6 +94,35 @@ try {
       path: form.getAttribute('action'),
       fields: [...new FormData(form)]
     }));
+    result.stage = 'lost_accept_acknowledgement';
+    // Drop the response after Phoenix has processed the POST, then replay from the
+    // original browser session. Intercepting the request would skip admission.
+    const session = await page.createCDPSession();
+    await session.send('Fetch.enable', {
+      patterns: [{urlPattern: '*checkout/*/accept', requestStage: 'Response'}]
+    });
+    let droppedResponse;
+    session.on('Fetch.requestPaused', async event => {
+      droppedResponse = {
+        status: event.responseStatusCode,
+        location: event.responseHeaders.find(header => header.name.toLowerCase() === 'location')?.value
+      };
+      await session.send('Fetch.failRequest', {
+        requestId: event.requestId, errorReason: 'ConnectionClosed'
+      });
+    });
+    const lost = await page.evaluate(async ({path, fields}) => {
+      try {
+        await fetch(path, {method: 'POST', body: new URLSearchParams(fields)});
+        return false;
+      } catch {
+        return true;
+      }
+    }, reviewForm);
+    await session.detach();
+    assert(lost);
+    assert.equal(droppedResponse.status, 302);
+    result.stage = 'concurrent_accept_replay';
     const otherTab = await browser.newPage();
     await otherTab.setRequestInterception(true);
     otherTab.on('request', request => new URL(request.url()).origin === input.origin
@@ -110,7 +139,7 @@ try {
     ]);
     const path = new URL(page.url()).pathname;
     result.acceptStatus = replay.status;
-    result.samePurchase = replay.path === path;
+    result.samePurchase = replay.path === path && droppedResponse.location === path;
     assert.equal(replay.status, 200);
     assert(result.samePurchase);
     await otherTab.close();
