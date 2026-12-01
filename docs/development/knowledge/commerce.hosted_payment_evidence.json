@@ -8,7 +8,7 @@
     "WELL-224"
   ],
   "implementation_revision": {
-    "git_sha": "863c50c4d9890e5183d0fbee5661d0de76535dc6",
+    "git_sha": "2ec85751d8af05f100f9f465e31b9d021c4fb76b",
     "semantics": "WELL-219 fixture receipt, WELL-191 DEV-only Voelgoedwinkel Paystack TEST recovery, and WELL-224 bounded failure diagnostics."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -765,7 +765,7 @@
       "id": "endpoint",
       "path": "lib/new_you_web/endpoint.ex",
       "symbol": "plug NewYouWeb.FixtureWebhook",
-      "sha256": "78765108758d2c5439cdd438f74f422429c5019c8e8337e77002a87c13a6ee8e"
+      "sha256": "41b09c06fd8fe829af7bf5d12e8236c5f8ba26bd79b32a6f2c163d5d9e9fefff"
     },
     {
       "id": "ingress",
