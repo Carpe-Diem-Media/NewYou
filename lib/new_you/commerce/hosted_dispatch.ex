@@ -1,6 +1,8 @@
 defmodule NewYou.Commerce.HostedDispatch do
   @moduledoc false
 
+  require Ash.Query
+
   use Ash.Resource,
     otp_app: :new_you,
     domain: NewYou.Commerce,
@@ -29,6 +31,9 @@ defmodule NewYou.Commerce.HostedDispatch do
         latest_verify_reason IS NULL OR (integration = 'voelgoedwinkel' AND claim_id IS NOT NULL
           AND latest_verify_reason IN ('awaiting_payment_evidence', 'payment_failed',
                                        'insufficient_funds', 'checkout_abandoned'))
+        OR (integration = 'local_fixture' AND claim_id IS NOT NULL AND latest_verify_reason IN
+          ('awaiting_payment_evidence', 'payment_failed', 'insufficient_funds', 'checkout_abandoned',
+           'verifying', 'verification_unavailable'))
         """
 
       check_constraint :initialize_diagnostic, "hosted_dispatch_initialize_diagnostic",
@@ -89,6 +94,8 @@ defmodule NewYou.Commerce.HostedDispatch do
       triggers do
         trigger :verify_fixture_reference do
           action :verify_fixture_reference
+          read_action :read_fixture_verify_candidates
+          worker_read_action :read
           where expr(not is_nil(fixture_certificate) and verify_after <= now())
           scheduler_cron "* * * * *"
           queue :commerce_fixture
@@ -128,6 +135,26 @@ defmodule NewYou.Commerce.HostedDispatch do
       pagination do
         keyset? true
         required? false
+      end
+    end
+
+    if Mix.env() == :test do
+      read :read_fixture_verify_candidates do
+        public? false
+
+        pagination do
+          keyset? true
+          required? false
+        end
+
+        # The proof invokes the real scheduler synchronously. Limit its read
+        # only in the process holding the owned fixture attempt.
+        prepare fn query, _ ->
+          case Process.get({__MODULE__, :verify_fixture_attempt}) do
+            nil -> query
+            attempt_id -> Ash.Query.filter(query, attempt_id == ^attempt_id)
+          end
+        end
       end
     end
 
@@ -178,11 +205,27 @@ defmodule NewYou.Commerce.HostedDispatch do
         end
       end
 
+      if Mix.env() == :test do
+        update :reserve_fixture_verify do
+          public? false
+          accept [:verify_after, :verify_round]
+          change filter(expr(integration == :local_fixture and not is_nil(claim_id)))
+          change set_attribute(:latest_verify_reason, :verifying)
+        end
+      end
+
       update :respect_retry_after do
         public? false
         accept []
         argument :retry_after, AshPostgres.TimestamptzUsec, allow_nil?: false
-        change filter(expr(verify_after < ^arg(:retry_after)))
+        argument :reservation_due, AshPostgres.TimestamptzUsec, allow_nil?: false
+
+        change filter(
+                 expr(
+                   verify_after == ^arg(:reservation_due) and verify_after < ^arg(:retry_after)
+                 )
+               )
+
         change set_attribute(:verify_after, arg(:retry_after))
       end
 
@@ -193,7 +236,9 @@ defmodule NewYou.Commerce.HostedDispatch do
       end
     end
 
-    if Mix.env() == :dev do
+    if Mix.env() in [:dev, :test] do
+      @reason_integration if(Mix.env() == :test, do: :local_fixture, else: :voelgoedwinkel)
+
       update :retain_verify_reason do
         public? false
         accept [:latest_verify_reason]
@@ -202,10 +247,14 @@ defmodule NewYou.Commerce.HostedDispatch do
         validate present(:latest_verify_reason)
 
         change filter(
-                 expr(integration == :voelgoedwinkel and verify_after == ^arg(:reservation_due))
+                 expr(
+                   integration == @reason_integration and verify_after == ^arg(:reservation_due)
+                 )
                )
       end
+    end
 
+    if Mix.env() == :dev do
       action :verify_paystack_test_reference do
         public? false
         argument :primary_key, :map, allow_nil?: false, sensitive?: true
@@ -263,7 +312,7 @@ defmodule NewYou.Commerce.HostedDispatch do
 
   policies do
     if Mix.env() == :test do
-      policy action([:read, :verify_fixture_reference]) do
+      policy action([:read, :read_fixture_verify_candidates, :verify_fixture_reference]) do
         authorize_if AshOban.Checks.AshObanInteraction
       end
     else
@@ -306,7 +355,9 @@ defmodule NewYou.Commerce.HostedDispatch do
           :awaiting_payment_evidence,
           :payment_failed,
           :insufficient_funds,
-          :checkout_abandoned
+          :checkout_abandoned,
+          :verifying,
+          :verification_unavailable
         ]
       ]
 

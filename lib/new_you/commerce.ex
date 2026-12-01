@@ -309,11 +309,11 @@ defmodule NewYou.Commerce do
       do: if(Mix.env() == :dev, do: :paystack_test_payment, else: :fixture_payment)
 
     defp qualify_fixture_receipt(%{outcome: outcome} = receipt)
-         when outcome in [:succeeded, :pending, :excess, :failed, :abandoned] do
+         when outcome in [:succeeded, :pending, :excess, :failed, :abandoned, :insufficient_funds] do
       with {:ok, attempt} <- find_fixture_attempt(receipt),
            :ok <- authorize_hosted_receipt(attempt),
-           {:ok, purchase} <- lock_fixture_purchase(attempt, receipt) do
-        classify_bound_fixture_receipt(receipt, purchase, attempt)
+           {:ok, purchase, product} <- lock_fixture_purchase(attempt, receipt) do
+        classify_bound_fixture_receipt(receipt, purchase, attempt, product)
       else
         {:error, :mismatch} -> {:ok, :quarantined, :source_mismatch}
         error -> error
@@ -345,14 +345,15 @@ defmodule NewYou.Commerce do
       defp reconciliation_privacy(purchase), do: OfferAdmission.current_parties_privacy(purchase)
     end
 
-    defp classify_bound_fixture_receipt(%{outcome: outcome}, _purchase, _attempt)
-         when outcome in [:pending, :failed, :abandoned],
+    defp classify_bound_fixture_receipt(%{outcome: outcome}, _purchase, _attempt, _product)
+         when outcome in [:pending, :failed, :abandoned, :insufficient_funds],
          do: {:ok, :unresolved, outcome}
 
     if Mix.env() == :test do
       defp classify_bound_fixture_receipt(
              %{outcome: :excess, source: :webhook} = receipt,
              purchase,
+             _,
              _
            ) do
         with :ok <- OfferAdmission.current_parties_privacy(purchase),
@@ -362,13 +363,13 @@ defmodule NewYou.Commerce do
       end
     end
 
-    defp classify_bound_fixture_receipt(%{outcome: :excess}, _, _),
+    defp classify_bound_fixture_receipt(%{outcome: :excess}, _, _, _),
       do: {:ok, :quarantined, :source_mismatch}
 
-    defp classify_bound_fixture_receipt(receipt, purchase, attempt) do
+    defp classify_bound_fixture_receipt(receipt, purchase, attempt, product) do
       with :ok <- reconciliation_privacy(purchase),
            {:ok, prior} <- fixture_payment_history(purchase, receipt) do
-        apply_fixture_payment(prior, purchase, attempt, receipt)
+        apply_fixture_payment(prior, purchase, attempt, receipt, product)
       end
     end
 
@@ -403,9 +404,10 @@ defmodule NewYou.Commerce do
           with true <-
                  purchase.amount_minor == receipt.amount_minor and
                    purchase.currency == receipt.currency,
-               %{terms: %{product: :plan}} = snapshot <- reconciliation_snapshot(purchase),
+               %{terms: %{product: product}} = snapshot <- reconciliation_snapshot(purchase),
+               true <- receipt_product_allowed?(receipt.integration, product),
                true <- HostedDispatch.source_digest(snapshot) == attempt.source_digest do
-            {:ok, purchase}
+            {:ok, purchase, product}
           else
             _ -> {:error, :mismatch}
           end
@@ -417,6 +419,15 @@ defmodule NewYou.Commerce do
           error
       end
     end
+
+    defp receipt_product_allowed?(:voelgoedwinkel, :plan), do: true
+
+    if Mix.env() == :test do
+      defp receipt_product_allowed?(:local_fixture, product),
+        do: product in [:assessment, :plan, :bundle]
+    end
+
+    defp receipt_product_allowed?(_, _), do: false
 
     defp fixture_payment_history(purchase, %{integration: :voelgoedwinkel} = receipt) do
       VerifiedPayment
@@ -436,7 +447,7 @@ defmodule NewYou.Commerce do
       |> Ash.read(authorize?: false)
     end
 
-    defp apply_fixture_payment([], purchase, attempt, receipt) do
+    defp apply_fixture_payment([], purchase, attempt, receipt, product) do
       source =
         case receipt.integration do
           :voelgoedwinkel ->
@@ -446,7 +457,9 @@ defmodule NewYou.Commerce do
             %{fixture_receipt_id: receipt.id, fixture_transaction_id: receipt.transaction_id}
         end
 
-      with %VerifiedPayment{} <- commit_payment(nil, purchase, :plan, source),
+      with :ok <- AssessmentAdmissions.check_payable(purchase, product),
+           delivery = if(product == :plan, do: :plan, else: :s1_fixture),
+           %VerifiedPayment{} <- commit_payment(nil, purchase, delivery, source),
            {:ok, _} <- Ash.update(attempt, %{}, action: :close_verify, authorize?: false) do
         {:ok, :qualified, :applied}
       end
@@ -462,7 +475,8 @@ defmodule NewYou.Commerce do
            ],
            %{id: purchase_id},
            _attempt,
-           %{transaction_id: transaction_id}
+           %{transaction_id: transaction_id},
+           _
          ),
          do: {:ok, :qualified, :replayed}
 
@@ -476,11 +490,12 @@ defmodule NewYou.Commerce do
            ],
            %{id: id},
            _,
-           %{integration: :voelgoedwinkel, transaction_id: transaction_id}
+           %{integration: :voelgoedwinkel, transaction_id: transaction_id},
+           _
          ),
          do: {:ok, :qualified, :replayed}
 
-    defp apply_fixture_payment(_, _, _, _), do: {:ok, :quarantined, :payment_conflict}
+    defp apply_fixture_payment(_, _, _, _, _), do: {:ok, :quarantined, :payment_conflict}
 
     if Mix.env() == :test do
       defp apply_excess_fixture_payment(prior, purchase, receipt) do
@@ -613,6 +628,163 @@ defmodule NewYou.Commerce do
   end
 
   @doc """
+  Read commercial payment status for the current payer of an accepted TEST
+  fixture purchase. This read exposes no redirect capability, makes no
+  provider request, and authorizes no collection or entitlement.
+  """
+  @type fixture_payment_status ::
+          :accepted
+          | :prepared
+          | :unresolved
+          | :initialize_unresolved
+          | :verifying
+          | :verification_unavailable
+          | :payment_failed
+          | :insufficient_funds
+          | :checkout_abandoned
+          | :verified_grant_pending
+          | :verified
+
+  @spec fixture_purchase_payment_status(map(), Ecto.UUID.t()) ::
+          {:ok, fixture_payment_status()}
+          | {:error, :purchase_unavailable}
+  if Mix.env() == :test do
+    alias NewYou.Commerce.{HostedDispatch, OfferAdmission}
+
+    def fixture_purchase_payment_status(credentials, purchase_id) do
+      with {:ok, id} <- Ecto.UUID.cast(purchase_id),
+           {:ok, status} <-
+             fixture_status_transaction(credentials, id),
+           true <-
+             status in [
+               :accepted,
+               :prepared,
+               :unresolved,
+               :initialize_unresolved,
+               :verifying,
+               :verification_unavailable,
+               :payment_failed,
+               :insufficient_funds,
+               :checkout_abandoned,
+               :verified_grant_pending,
+               :verified
+             ] do
+        {:ok, status}
+      else
+        _ -> {:error, :purchase_unavailable}
+      end
+    end
+
+    defp fixture_status_transaction(credentials, id) do
+      NewYou.Repo.without_query_telemetry(fn ->
+        Ash.transact(Purchase, fn -> fixture_status(credentials, id) end)
+      end)
+    end
+
+    defp fixture_status(credentials, id) do
+      with {:ok, %{account_id: payer_id}} <-
+             NewYou.Identity.authorize_canonical_session(credentials),
+           {:ok, %Purchase{attempt_id: attempt_id} = purchase} <-
+             Purchase
+             |> Ash.Query.filter(id == ^id and payer_id == ^payer_id)
+             |> Ash.read_one(authorize?: false),
+           :ok <- OfferAdmission.current_parties_privacy(purchase),
+           %{terms: _} <- OfferAdmission.bound_snapshot(purchase),
+           {:ok, attempt} <- Ash.get(HostedDispatch, attempt_id, authorize?: false, error?: false) do
+        fixture_attempt_status(attempt, id)
+      else
+        _ -> {:error, :purchase_unavailable}
+      end
+    end
+
+    defp fixture_attempt_status(nil, _), do: :accepted
+
+    defp fixture_attempt_status(%HostedDispatch{integration: :local_fixture, claim_id: nil}, _),
+      do: :prepared
+
+    defp fixture_attempt_status(
+           %HostedDispatch{integration: :local_fixture} = attempt,
+           purchase_id
+         ) do
+      case VerifiedPayment
+           |> Ash.Query.filter(
+             purchase_id == ^purchase_id and collection_kind == :primary and
+               not is_nil(fixture_receipt_id)
+           )
+           |> Ash.exists(authorize?: false) do
+        {:ok, true} -> fixture_grant_status(purchase_id)
+        {:ok, false} -> fixture_unresolved_status(attempt)
+        error -> error
+      end
+    end
+
+    defp fixture_attempt_status(_, _), do: {:error, :purchase_unavailable}
+
+    defp fixture_unresolved_status(%{latest_verify_reason: :verifying, verify_after: due}) do
+      if due && DateTime.after?(due, DateTime.utc_now()), do: :verifying, else: :unresolved
+    end
+
+    defp fixture_unresolved_status(%{latest_verify_reason: reason})
+         when reason in [
+                :payment_failed,
+                :insufficient_funds,
+                :checkout_abandoned,
+                :verification_unavailable
+              ],
+         do: reason
+
+    defp fixture_unresolved_status(%{latest_verify_reason: nil, fixture_code: nil}),
+      do: :initialize_unresolved
+
+    defp fixture_unresolved_status(_), do: :unresolved
+
+    defp fixture_grant_status(purchase_id) do
+      case PaymentConsequence
+           |> Ash.Query.filter(purchase_id == ^purchase_id)
+           |> Ash.read_one(authorize?: false) do
+        {:ok, %PaymentConsequence{fulfilled_at: nil}} -> :verified_grant_pending
+        {:ok, %PaymentConsequence{}} -> :verified
+        _ -> {:error, :purchase_unavailable}
+      end
+    end
+  else
+    def fixture_purchase_payment_status(_, _), do: {:error, :purchase_unavailable}
+  end
+
+  @doc false
+  @spec fixture_recipient_grant_source(Ecto.UUID.t()) ::
+          {:ok, %{payment_id: Ecto.UUID.t(), outstanding?: boolean()} | nil}
+          | {:error, :purchase_unavailable}
+  if Mix.env() == :test do
+    def fixture_recipient_grant_source(id) do
+      with true <- Ash.DataLayer.in_transaction?(Purchase),
+           {:ok, payment} <-
+             VerifiedPayment
+             |> Ash.Query.filter(
+               purchase_id == ^id and collection_kind == :primary and
+                 not is_nil(fixture_receipt_id)
+             )
+             |> Ash.read_one(authorize?: false) do
+        fixture_grant_source_for(payment, id)
+      else
+        _ -> {:error, :purchase_unavailable}
+      end
+    end
+
+    defp fixture_grant_source_for(nil, _), do: {:ok, nil}
+
+    defp fixture_grant_source_for(%VerifiedPayment{id: payment_id}, purchase_id) do
+      case fixture_grant_status(purchase_id) do
+        :verified_grant_pending -> {:ok, %{payment_id: payment_id, outstanding?: true}}
+        :verified -> {:ok, %{payment_id: payment_id, outstanding?: false}}
+        _ -> {:error, :purchase_unavailable}
+      end
+    end
+  else
+    def fixture_recipient_grant_source(_), do: {:error, :purchase_unavailable}
+  end
+
+  @doc """
   Read the current payer's Paystack TEST payment status for a bound purchase.
 
   The reason is diagnostic. Only a verified Commerce payment produces
@@ -732,6 +904,54 @@ defmodule NewYou.Commerce do
       {:ok, consequences} -> {:ok, Enum.map(consequences, & &1.id)}
       _ -> {:error, :source_unavailable}
     end
+  end
+
+  @doc """
+  Apply the accepted components of a hosted Assessment-bearing TEST purchase.
+  The purchase lock serializes recovery with corrections. Entitlements and the
+  consequence acknowledgement commit together or roll back together.
+  """
+  @spec deliver_fixture_components(Ecto.UUID.t()) :: :ok | {:error, :delivery_unavailable}
+  if Mix.env() == :test do
+    def deliver_fixture_components(id) do
+      case Ash.transact(Purchase, fn -> deliver_fixture_components_locked(id) end) do
+        {:ok, :ok} -> :ok
+        _ -> {:error, :delivery_unavailable}
+      end
+    end
+
+    defp deliver_fixture_components_locked(id) do
+      with {:ok, source} <- locked_hosted_component_source(id),
+           do: apply_hosted_components(id, source)
+    end
+
+    defp apply_hosted_components(_, %{consequence: %{fulfilled_at: %DateTime{}}}), do: :ok
+
+    defp apply_hosted_components(id, source) do
+      with {:ok, resolution_id} <- Entitlements.apply_hosted_fixture_components(id) do
+        NewYou.Commerce.AssessmentAdmissions.acknowledge_hosted_components(source, resolution_id)
+      end
+    end
+
+    @doc false
+    @spec locked_hosted_component_source(Ecto.UUID.t()) ::
+            {:ok, map()} | {:error, :delivery_unavailable}
+    def locked_hosted_component_source(id) do
+      with {:ok, %{purchase_id: purchase_id, payment_id: payment_id} = source} <-
+             NewYou.Commerce.AssessmentAdmissions.locked_paid_source(id),
+           {:ok, %VerifiedPayment{fixture_receipt_id: receipt_id, collection_kind: :primary}}
+           when not is_nil(receipt_id) <-
+             Ash.get(VerifiedPayment, payment_id, authorize?: false),
+           {:ok, purchase} <- Ash.get(Purchase, purchase_id, authorize?: false),
+           {:ok, %{components: %{assessment: _} = components}} <-
+             NewYou.Commerce.OfferAdmission.accepted_terms(purchase) do
+        {:ok, Map.put(source, :components, Map.keys(components))}
+      else
+        _ -> {:error, :delivery_unavailable}
+      end
+    end
+  else
+    def deliver_fixture_components(_), do: {:error, :delivery_unavailable}
   end
 
   @doc """

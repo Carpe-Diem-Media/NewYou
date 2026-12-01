@@ -162,6 +162,9 @@ class MixedAndUnknownRoutingTests(unittest.TestCase):
         decision = _route(["lib/new_you/accounts.ex", "docs/history/02_OPEN_WORK_v1.2.90.md"])
         self.assertEqual({"application_changes": True}, decision)
 
+    def test_disposable_test_runner_selects_application_ci(self):
+        self.assertEqual({"application_changes": True}, _route(["tools/disposable_test.sh"]))
+
     def test_unknown_paths_fail_closed_without_selecting_full(self):
         for path in ["new-surface/authority.md", "tools/unclassified.py", "vendor/blob.bin"]:
             with self.subTest(path=path):

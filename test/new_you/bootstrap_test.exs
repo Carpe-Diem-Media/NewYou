@@ -30,9 +30,15 @@ defmodule NewYou.BootstrapTest do
   test "the real connection uses the TEST cluster, role and database without CREATEDB" do
     assert Mix.env() == :test
     config = NewYou.Repo.config()
+    disposable_id = System.get_env("NEWYOU_DISPOSABLE_TEST_ID")
+
+    expected_port =
+      if disposable_id,
+        do: String.to_integer(System.fetch_env!("TEST_DATABASE_PORT")),
+        else: 55433
 
     assert {config[:hostname], config[:port], config[:username], config[:database]} ==
-             {"127.0.0.1", 55433, "new_you_test", "new_you_test"}
+             {"127.0.0.1", expected_port, "new_you_test", "new_you_test"}
 
     refute config[:url]
 
@@ -50,6 +56,16 @@ defmodule NewYou.BootstrapTest do
     assert result.rows == [
              ["new_you_test", "new_you_test", 5432, false, false, false, false, false]
            ]
+
+    if disposable_id do
+      marker =
+        NewYou.Repo.query!(
+          "SELECT shobj_description(oid, 'pg_database') FROM pg_database WHERE datname = current_database()",
+          []
+        )
+
+      assert marker.rows == [["newyou-disposable:" <> disposable_id]]
+    end
   end
 
   test "the generated Ash functions migration has been applied" do

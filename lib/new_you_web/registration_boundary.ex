@@ -249,6 +249,55 @@ defmodule NewYouWeb.RegistrationBoundary do
     end
   end
 
+  if Mix.env() == :test do
+    defp dispatch(
+           %Plug.Conn{method: "GET", path_info: ["checkout", locale], query_string: ""} = conn,
+           _
+         ) do
+      fixture_checkout_request(conn, :offers, %{"locale" => locale})
+    end
+
+    defp dispatch(
+           %Plug.Conn{method: "POST", path_info: ["checkout", locale, action], query_string: ""} =
+             conn,
+           _
+         )
+         when action in ["review", "accept"] do
+      action = if action == "review", do: :review, else: :accept
+      fixture_checkout_request(conn, action, %{"locale" => locale})
+    end
+
+    defp dispatch(
+           %Plug.Conn{
+             method: "POST",
+             path_info: ["checkout", locale, "status", id, "handoff"],
+             query_string: ""
+           } = conn,
+           _
+         ) do
+      response = fixture_checkout_request(conn, :handoff, %{"locale" => locale, "id" => id})
+
+      # Location has already been sent. Stop metadata must not retain the capability.
+      %{response | resp_headers: Enum.reject(response.resp_headers, &(elem(&1, 0) == "location"))}
+    end
+
+    defp dispatch(
+           %Plug.Conn{
+             method: "GET",
+             path_info: ["checkout", locale, "status", id],
+             query_string: ""
+           } = conn,
+           _opts
+         ) do
+      conn = %{conn | params: %{"locale" => locale, "id" => id}}
+
+      NewYou.Repo.without_query_telemetry(fn ->
+        dispatch_browser_request(conn, :show, NewYouWeb.CheckoutStatusController)
+      end)
+      |> scrub_support_response()
+    end
+  end
+
   # Every current browser route is dispatched above. A Router fallback would
   # expose session-bearing connections through dispatch or error telemetry.
   defp dispatch(%Plug.Conn{} = conn, _opts), do: fail_closed_response(conn, 404)
@@ -272,6 +321,17 @@ defmodule NewYouWeb.RegistrationBoundary do
           resp_headers: Enum.reject(conn.resp_headers, fn {name, _} -> name == "set-cookie" end),
           secret_key_base: nil
       }
+    end
+  end
+
+  if Mix.env() == :test do
+    defp fixture_checkout_request(conn, action, path) do
+      conn = %{conn | params: Map.merge(conn.body_params, path)}
+
+      NewYou.Repo.without_query_telemetry(fn ->
+        dispatch_browser_request(conn, action, NewYouWeb.CheckoutController)
+      end)
+      |> scrub_support_response()
     end
   end
 

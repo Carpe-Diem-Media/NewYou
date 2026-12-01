@@ -369,6 +369,8 @@ If `.devcore/project.conf` exists:
    - `mise exec -- devcore-project run dev -- <command>`
    - `mise exec -- devcore-project run test -- <command>`
 
+When a proof requires disposable TEST, use the [explicit DevCore workflow](.devcore/README.md#disposable-test-on-demand). Select a free loopback port. The wrapper invokes Mise, verifies its own database and cleans up only its execution-owned resources. Shared DEV and TEST remain the defaults.
+
 If doctor passes initially, proceed without render. Rendering is allowed automatically only for the missing/stale local-file case above; a healthy worktree needs no recovery.
 
 `devcore-project activate` is a provisioning operation, not routine worktree setup or a generic doctor-failure repair. Use it only for separately authorised workstation provisioning, never as an automatic fallback in agent startup.
@@ -490,9 +492,7 @@ Handoffs describe implementation at a recorded Git SHA. Future agents must verif
 
 ## Verification, review and merge
 
-`mise exec -- devcore-project run test -- mix check` is the canonical fast engineering gate.
-
-`mise exec -- devcore-project run test -- mix check.deep` is the slower engineering gate.
+The `mix check` alias is the canonical fast engineering gate. `mix check.deep` is the slower engineering gate. Both can run through ordinary Mise-pinned DevCore TEST or the supported [disposable TEST wrapper](.devcore/README.md#disposable-test-on-demand). Use the documented wrapper when isolation is needed. The selected environment does not change the required checks.
 
 Foundation Smoke runs on every PR and validates current routing and merge-gate topology.
 
@@ -525,7 +525,7 @@ When a broad verification command fails, diagnose the failure before repeating t
 
 Never blindly rerun an expensive suite on unchanged inputs. An unchanged-input retry needs a documented diagnostic reason, such as a suspected transient infrastructure failure. A successful retry does not resolve the original failure; investigate it. Do not weaken tests, assertions, security checks or timeouts to hide failures.
 
-Final candidate proof checks the complete applicable repository obligations. For a stable candidate with application code or executable engineering changes, run `mise exec -- devcore-project run test -- mix check` once under normal circumstances. It includes architecture validation. Run `mise exec -- devcore-project run test -- mix check.deep` for application code, dependencies or architecture-rule changes, plus applicable checks not included by those aliases. Focused tests do not replace final integration proof. Material corrections invalidate affected evidence and require fresh verification; there is no artificial retry limit after actual changes.
+Final candidate proof checks the complete applicable repository obligations. For a stable candidate with application code or executable engineering changes, run `mix check` once in either supported TEST environment under normal circumstances. It includes architecture validation. Run `mix check.deep` in the same supported environment for application code, dependencies or architecture-rule changes, plus applicable checks not included by those aliases. Focused tests do not replace final integration proof. Material corrections invalidate affected evidence and require fresh verification; there is no artificial retry limit after actual changes.
 
 For proven non-executable documentation, inspect the complete diff and actual consumers. Run directly relevant documentation, instruction, router, knowledge and provenance checks; verify security and workflow requirements remain intact. File extensions alone do not establish an exemption. A Markdown build input still needs its applicable engineering gates. OCR is optional advisory evidence. Do not require the full Elixir suite solely because a file is Markdown.
 
