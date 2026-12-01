@@ -277,6 +277,81 @@ defmodule NewYou.Commerce.FixtureReconciliationEffectTest do
     end
   end
 
+  test "bounded scheduled qualification drains recovered backlogs without repeating payment truth" do
+    P805.with_fixture(fn ->
+      checkout(:plan, fn accepted, _payer, reference, _tag ->
+        transaction = large_provider_id()
+
+        row =
+          Map.merge(@evidence, %{
+            "id" => transaction,
+            "reference" => reference,
+            "amount" => @amount,
+            "currency" => "ZAR",
+            "status" => "success"
+          })
+
+        first = scheduled_backlog(row, 20)
+        second = scheduled_backlog(row, 40)
+        assert first == 0 and second == 0
+        assert [%{fixture_transaction_id: ^transaction}] = payments(accepted)
+
+        assert {:ok, [_one_consequence]} =
+                 Commerce.open_plan_payment_consequences(accepted.purchase_id)
+      end)
+    end)
+  end
+
+  defp scheduled_backlog(row, size) do
+    now = DateTime.add(DateTime.utc_now(), -180)
+    windows = Enum.map(1..size, fn _ -> open_window(:payment, now) end)
+
+    try do
+      Enum.each(windows, fn window ->
+        assert :ok =
+                 FixtureReconciliation.read_page(window.id, now, fn _, _, _, _ ->
+                   {:rate_limited, 120}
+                 end)
+
+        assert {:ok, %{retry_at: due}} = FixtureReconciliation.status(window.id)
+
+        assert :ok =
+                 FixtureReconciliation.read_page(window.id, due, fn _, _, _, _ ->
+                   {:ok, [row], :terminal}
+                 end)
+      end)
+
+      before = Enum.map(windows, &unresolved_count/1)
+      assert before == List.duplicate(1, size)
+
+      {elapsed, result} =
+        :timer.tc(fn ->
+          AshOban.Test.schedule_and_run_triggers({ReconciliationObservation, :qualify})
+        end)
+
+      assert %{failure: 0, discard: 0, queues_not_drained: []} = result
+      assert result.success >= size
+
+      remaining = windows |> Enum.map(&unresolved_count/1) |> Enum.sum()
+
+      IO.puts(
+        "WELL235 qualification backlog rows=#{size} remaining=#{remaining} elapsed_us=#{elapsed}"
+      )
+
+      remaining
+    after
+      Enum.each(windows, &cleanup_window/1)
+    end
+  end
+
+  defp unresolved_count(window) do
+    assert {:ok, %{terminal?: true, unresolved: count, oldest_unresolved_at: oldest}} =
+             FixtureReconciliation.status(window.id)
+
+    assert is_nil(oldest) == (count == 0)
+    count
+  end
+
   defp qualify_concurrently(id, now) do
     owner = self()
 
@@ -336,8 +411,13 @@ defmodule NewYou.Commerce.FixtureReconciliationEffectTest do
     )
   end
 
-  defp with_window(feed, now, rows, callback) do
+  defp open_window(feed, now) do
     assert {:ok, run} = FixtureReconciliation.open(feed, DateTime.add(now, -60), now, now)
+    run
+  end
+
+  defp with_window(feed, now, rows, callback) do
+    run = open_window(feed, now)
 
     try do
       assert :ok =
@@ -352,21 +432,25 @@ defmodule NewYou.Commerce.FixtureReconciliationEffectTest do
 
       callback.(run.id, observations)
     after
-      id = Ecto.UUID.dump!(run.id)
-
-      Repo.query!(
-        """
-        DELETE FROM oban_jobs
-        WHERE args->'primary_key'->>'id' IN (
-          SELECT id::text FROM commerce_reconciliation_observations WHERE window_id = $1
-        )
-        """,
-        [id]
-      )
-
-      Repo.query!("DELETE FROM commerce_reconciliation_observations WHERE window_id = $1", [id])
-      Repo.query!("DELETE FROM commerce_reconciliation_windows WHERE id = $1", [id])
+      cleanup_window(run)
     end
+  end
+
+  defp cleanup_window(run) do
+    id = Ecto.UUID.dump!(run.id)
+
+    Repo.query!(
+      """
+      DELETE FROM oban_jobs
+      WHERE args->'primary_key'->>'id' IN (
+        SELECT id::text FROM commerce_reconciliation_observations WHERE window_id = $1
+      )
+      """,
+      [id]
+    )
+
+    Repo.query!("DELETE FROM commerce_reconciliation_observations WHERE window_id = $1", [id])
+    Repo.query!("DELETE FROM commerce_reconciliation_windows WHERE id = $1", [id])
   end
 
   defp payments(accepted) do

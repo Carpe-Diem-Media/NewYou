@@ -112,6 +112,43 @@ defmodule NewYou.Commerce.FixtureReconciliationTest do
     end
   end
 
+  test "outage and timeout leave one feed due while the other feeds reach exhaustion" do
+    now = DateTime.utc_now()
+    from = DateTime.add(now, -60)
+    assert {:ok, payment} = Scan.open(:payment, from, now, now)
+    assert {:ok, refund} = Scan.open(:refund, from, now, now)
+    assert {:ok, dispute} = Scan.open(:dispute, from, now, now)
+
+    assert :ok =
+             Scan.read_page(payment.id, now, fn :payment, _, _, 0 -> {:error, :unavailable} end)
+
+    assert {:ok, %{position: 0, reason: :unavailable, retry_at: first_retry, complete?: false}} =
+             Scan.status(payment.id)
+
+    assert :ok = Scan.read_page(refund.id, now, fn :refund, _, _, 0 -> {:ok, [], :terminal} end)
+    assert :ok = Scan.read_page(dispute.id, now, fn :dispute, _, _, 0 -> {:ok, [], :terminal} end)
+    assert {:ok, %{position: 1, complete?: true}} = Scan.status(refund.id)
+    assert {:ok, %{position: 1, complete?: true}} = Scan.status(dispute.id)
+
+    assert :ok =
+             Scan.read_page(payment.id, first_retry, fn :payment, _, _, 0 ->
+               {:error, :timeout}
+             end)
+
+    assert {:ok, %{position: 0, reason: :timeout, retry_at: second_retry, unresolved: 0}} =
+             Scan.status(payment.id)
+
+    assert DateTime.diff(second_retry, first_retry) >= 60
+
+    assert :ok =
+             Scan.read_page(payment.id, second_retry, fn :payment, _, _, 0 ->
+               {:ok, [], :terminal}
+             end)
+
+    assert {:ok, %{position: 1, terminal?: true, complete?: true, unresolved: 0}} =
+             Scan.status(payment.id)
+  end
+
   defp slot(feed, id) do
     base = %{
       "id" => Integer.to_string(id),
