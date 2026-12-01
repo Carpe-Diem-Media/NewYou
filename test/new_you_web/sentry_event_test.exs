@@ -90,7 +90,9 @@ defmodule NewYouWeb.SentryEventTest do
   test "the configured endpoint exports a sanitized envelope to an offline failing transport" do
     code_paths = Enum.flat_map(:code.get_path(), &["-pa", to_string(&1)])
 
+    # This child evaluates configuration with synthetic values and never starts Repo.
     env = [
+      {"NEWYOU_DISPOSABLE_TEST_ID", nil},
       {"NEWYOU_SENTRY_DSN", "https://synthetic@example.invalid/1"},
       {"SENTRY_DSN", "https://conventional@example.invalid/2"},
       {"NEW_YOU_PORT", if(File.regular?(".git"), do: "4239", else: "4220")},
