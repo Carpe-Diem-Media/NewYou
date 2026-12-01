@@ -1560,37 +1560,7 @@ defmodule NewYou.Commerce.HostedPaymentEvidenceTest do
       fn conn, reference ->
         :counters.add(replies, 1, 1)
 
-        case :counters.get(replies, 1) do
-          round when round in [1, 2] ->
-            Plug.Conn.send_resp(conn, 404, "")
-
-          3 ->
-            conn
-            |> Plug.Conn.put_resp_header("retry-after", "150")
-            |> Plug.Conn.send_resp(429, "")
-
-          4 ->
-            verify_reply(conn, data(foreign_reference(reference)))
-
-          5 ->
-            Process.sleep(750)
-            verify_reply(conn, data(reference))
-
-          6 ->
-            verify_reply(conn, %{data(reference) | "amount" => 39_900})
-
-          7 ->
-            verify_reply(conn, %{data(reference) | "currency" => "USD"})
-
-          8 ->
-            verify_reply(conn, %{data(reference) | "environment" => "production"})
-
-          9 ->
-            verify_reply(conn, %{data(reference) | "status" => "future_status"})
-
-          10 ->
-            verify_reply(conn, data(reference))
-        end
+        recovery_verify_reply(:counters.get(replies, 1), conn, reference)
       end,
       fn accepted, recipient, reference, observed ->
         args = %{"primary_key" => %{"attempt_id" => accepted.attempt_id}}
@@ -2196,6 +2166,37 @@ defmodule NewYou.Commerce.HostedPaymentEvidenceTest do
       authorize?: false
     )
   end
+
+  defp recovery_verify_reply(round, conn, _reference) when round in [1, 2],
+    do: Plug.Conn.send_resp(conn, 404, "")
+
+  defp recovery_verify_reply(3, conn, _reference) do
+    conn
+    |> Plug.Conn.put_resp_header("retry-after", "150")
+    |> Plug.Conn.send_resp(429, "")
+  end
+
+  defp recovery_verify_reply(4, conn, reference),
+    do: verify_reply(conn, data(foreign_reference(reference)))
+
+  defp recovery_verify_reply(5, conn, reference) do
+    Process.sleep(750)
+    verify_reply(conn, data(reference))
+  end
+
+  defp recovery_verify_reply(6, conn, reference),
+    do: verify_reply(conn, %{data(reference) | "amount" => 39_900})
+
+  defp recovery_verify_reply(7, conn, reference),
+    do: verify_reply(conn, %{data(reference) | "currency" => "USD"})
+
+  defp recovery_verify_reply(8, conn, reference),
+    do: verify_reply(conn, %{data(reference) | "environment" => "production"})
+
+  defp recovery_verify_reply(9, conn, reference),
+    do: verify_reply(conn, %{data(reference) | "status" => "future_status"})
+
+  defp recovery_verify_reply(10, conn, reference), do: verify_reply(conn, data(reference))
 
   defp schedule_verify(accepted) do
     assert %{success: 1, failure: 0, discard: 0} = drain_verify(accepted)
