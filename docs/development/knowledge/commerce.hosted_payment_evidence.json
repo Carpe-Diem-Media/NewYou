@@ -9,7 +9,7 @@
     "WELL-198"
   ],
   "implementation_revision": {
-    "git_sha": "896bd0bad97232579cc76ef61b954b25e1c0d0a4",
+    "git_sha": "18274ed22647b0e284f1b7efd721d817a1a8111c",
     "semantics": "WELL-219 fixture receipt, WELL-191 DEV-only Voelgoedwinkel Paystack TEST recovery, and WELL-224 bounded failure diagnostics. WELL-198 adds three-product local TEST checkout, exact component recovery and scoped browser status. The live TEST checkout adapts draft PR #339\u2019s responsive review and status layout and uses the canonical approval packet. A current unexpired Verify reservation supplies the active verification phase. The Chromium proof runs the owning scheduled Verify after handoff and reconnects to the original result. The payer projection classifies a transient Verify read failure without issuing a new payment request. The proof covers actor and session denial, ambiguous handoff, receipt-correction messages, Chromium accessibility semantics and bounded status reads. Master Gate corrections bind the display reason to the current Verify reservation, gate all checkout status and actions on the approved accepted fixture, and allow localized handoff without changing accepted disclosure identity. The founder-approved review places the complete disclosure before acceptance in document and visual order."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -846,7 +846,7 @@
       "id": "endpoint",
       "path": "lib/new_you_web/endpoint.ex",
       "symbol": "plug NewYouWeb.FixtureWebhook",
-      "sha256": "78765108758d2c5439cdd438f74f422429c5019c8e8337e77002a87c13a6ee8e"
+      "sha256": "41b09c06fd8fe829af7bf5d12e8236c5f8ba26bd79b32a6f2c163d5d9e9fefff"
     },
     {
       "id": "ingress",

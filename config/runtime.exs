@@ -1,4 +1,12 @@
 import Config
+# Enable only in DEV for the approved synthetic error verification.
+config :sentry,
+  dsn: if(config_env() == :dev, do: System.get_env("NEWYOU_SENTRY_DSN")),
+  environment_name: "development",
+  in_app_module_allow_list: [NewYouWeb],
+  release: nil,
+  send_client_reports: false,
+  before_send: {NewYouWeb.SentryEvent, :sanitize}
 
 # config/runtime.exs is executed for all environments, including
 # during releases. It is executed after compilation and before the

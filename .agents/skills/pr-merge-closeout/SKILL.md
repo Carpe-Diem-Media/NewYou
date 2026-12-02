@@ -115,6 +115,8 @@ python3 -m tools.ci_attestation native-result \
 
 Require an exit code of zero and independently check that the native result binds the **actual** resulting `main` SHA to the merge commit, its **ordered parents** to reviewed base then approved head, and its **tree** to the tested candidate tree. This is not a new `main` CI run; do not mislabel reused PR-tested candidate evidence. If main drift or any proof mismatch occurs, stop and document the exact discrepancy instead of marking success.
 
+If release observability already exists and is relevant, preserve the release identifier and verify it maps to the resulting deployed revision when deployment evidence exists. Record any gap in the existing handoff. This adds no merge requirement.
+
 ## Phase 4 — Plane closeout and handback
 
 Only after a successful native-result:
