@@ -152,7 +152,9 @@ defmodule NewYou.Proof.P815RestartRequest do
 
   defp measured_request(input) do
     call = fn ->
-      Identity.request_recovery(input["email"], input["locale"], input["operation_id"])
+      first_use(fn ->
+        Identity.request_recovery(input["email"], input["locale"], input["operation_id"])
+      end)
     end
 
     case input do
@@ -171,6 +173,31 @@ defmodule NewYou.Proof.P815RestartRequest do
         call.()
     end
   end
+
+  # Reports the modules the child's first Recovery request loads, excluding
+  # TEST seams that Recovery calls only in the test build. Application
+  # readiness should leave none. Later requests in the child are not reported.
+  defp first_use(call) do
+    if :persistent_term.get({__MODULE__, :first_use}, false) do
+      call.()
+    else
+      :persistent_term.put({__MODULE__, :first_use}, true)
+      before = MapSet.new(:erlang.loaded())
+      result = call.()
+
+      loaded =
+        :erlang.loaded()
+        |> Enum.reject(&(MapSet.member?(before, &1) or proof_seam?(&1)))
+        |> Enum.sort()
+
+      IO.puts("P815_FIRST_USE #{length(loaded)}")
+      Enum.each(Enum.take(loaded, 20), &IO.puts("P815_FIRST_USE_MODULE #{&1}"))
+      result
+    end
+  end
+
+  defp proof_seam?(module),
+    do: String.starts_with?(Atom.to_string(module), "Elixir.NewYou.Proof.")
 
   defp current_state(input) do
     Sandbox.unboxed_run(Repo, fn ->
