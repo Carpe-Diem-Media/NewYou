@@ -6,8 +6,8 @@
     "WELL-237"
   ],
   "implementation_revision": {
-    "git_sha": "3aae710c9b317e96886db08a95a4d507ff47f1e9",
-    "semantics": "TEST commercial authority with decision-bound Audit, provider-disabled component refunds, existing verified-excess recognition, and retention-safe migration rollback."
+    "git_sha": "5d6205a3852265e6e971ca07196a4d1e6eeea3cb",
+    "semantics": "TEST commercial authority with decision-bound Audit, provider-disabled component refunds, existing verified-excess recognition, and retention-safe migration rollback. Purchase projection covers all refund collections and first closure rechecks the identified collection."
   },
   "authoritative_domain": "NewYou.Commerce",
   "collaborating_domains": [
@@ -361,6 +361,15 @@
         "refund",
         "test_decisions"
       ]
+    },
+    {
+      "summary": "Aggregate correction status and owing minor units across the purchase without deriving any right effect. A first operational close rechecks current dispute and pending receipt truth for the exact refund collection under the purchase lock. Later evidence leaves the committed historical close intact.",
+      "source_ids": [
+        "visibility",
+        "refund",
+        "workflow",
+        "test_decisions"
+      ]
     }
   ],
   "lifecycle": {
@@ -596,9 +605,11 @@
         "distinct approved proposals compete for the same immutable source allocation",
         "payer refund authority and approved staff apply obey both Purchase lock orderings",
         "explicit proposal withdrawal and staff apply obey both Purchase lock orderings",
-        "staff recognises the verified excess and reconciles existing owner evidence without dispatch"
+        "staff recognises the verified excess and reconciles existing owner evidence without dispatch",
+        "operational closure waits for current qualified correction evidence on the same collection",
+        "operational closure and competing evidence serialize in both Purchase lock orderings"
       ],
-      "proves": "F03\u2013F08 independent review and apply, exact deadline, stale authority, original allocations, current scoped reconciliation, rollback, independent races and both recovery cuts. Mixed outstanding status remains independent of unresolved dispute overlap.",
+      "proves": "F03\u2013F08 independent review and apply, exact deadline, stale authority, original allocations, current scoped reconciliation, rollback, independent races and both recovery cuts. Mixed outstanding status remains independent of unresolved dispute overlap. Exact four-view projection covers verified excess and mixed collection states. Closure tests distinguish applicable evidence from unrelated collections and preserve prior closure under both lock orderings.",
       "limits": "New staff paths perform no transport. Existing fixture checkout and payer-authorised excess settlement use a pinned loopback receiver.",
       "source_ids": [
         "test_decisions",
@@ -679,13 +690,13 @@
       "id": "workflow",
       "path": "test/support/commerce/fixture_commercial_decisions.ex",
       "symbol": "def apply_approval",
-      "sha256": "1f39d9662eff74a5a1624d58e630cc501e62aafd18682b0ca51b7f9690b3e4b0"
+      "sha256": "b935614ccdcfb305e467a07d59a9a484d52366d1fd50cf71b5a35473656ae5dc"
     },
     {
       "id": "visibility",
       "path": "test/support/commerce/fixture_commercial_cases.ex",
       "symbol": "defp project",
-      "sha256": "ed34c63c2c353785dd7b306fb980c6d014bd8ca4db8c097e9db5e358ec7dc866"
+      "sha256": "cc92451de1c4d440b1c41357b26ab9a73f8cd6bc478dc6403c83670e283ceb80"
     },
     {
       "id": "identity",
@@ -727,7 +738,7 @@
       "id": "refund",
       "path": "test/support/commerce/fixture_refunds.ex",
       "symbol": "def receive_commercial_settlement",
-      "sha256": "df169b02a5cccfe76a85f31e9ee2ff9e6d30362bb3bd3ff7f3a6bb4585473330"
+      "sha256": "81ac8d88256501137d0b674164b5a188bf5d9c81a9c35f6139fd24fd67583e7e"
     },
     {
       "id": "refund_resource",
@@ -763,7 +774,7 @@
       "id": "test_decisions",
       "path": "test/new_you/commerce/hosted_refund_test.exs",
       "symbol": "uses the accepted bundle allocation and recovers without staff authority",
-      "sha256": "813751f59f2f63d0274cb0de7bd6f50c13bf850d4526856f4673bd9e706d11e2"
+      "sha256": "ac070adee40a63ecab148a012fd55acabe5e081451789026b2a4821b270a1590"
     },
     {
       "id": "restart",
