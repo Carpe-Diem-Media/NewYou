@@ -162,6 +162,17 @@ class ColdStartValidationTests(unittest.TestCase):
         self.assertTrue(summary["valid"], summary["invalid"])
         self.assertEqual(len(summary["unexpected_effects"]), 1)
 
+    def test_paired_difference_median_keeps_negative_values(self):
+        cases = {"mixed": ([(200000, 300000), (250000, 300000), (400000, 300000)], -50000),
+                 "all_negative": ([(100000, 300000), (200000, 300000), (250000, 300000)], -100000)}
+        for name, (timings, expected) in cases.items():
+            with self.subTest(name):
+                rows = [child(lease=[lease(1, cold_us), lease(2, warm_us)])
+                        for cold_us, warm_us in timings * 2]
+                summary = self.check(rows + [child("request")] + samples())
+                self.assertTrue(summary["valid"], summary["invalid"])
+                self.assertEqual(summary["median_cold_minus_warm_us"], expected)
+
 
 if __name__ == "__main__":
     unittest.main()

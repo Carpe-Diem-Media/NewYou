@@ -94,8 +94,9 @@ def _pair(child, index, invalid):
             "status": child.get("status")}
 
 
-def _median(values):
-    values = [value for value in values if isinstance(value, int) and value >= 0]
+def _median(values, signed=False):
+    # Durations are nonnegative; a paired cold-minus-warm difference is signed.
+    values = [value for value in values if isinstance(value, int) and (signed or value >= 0)]
     return statistics.median(values) if values else None
 
 
@@ -151,7 +152,7 @@ def validate(records_text, events_text, arm):
         "median_warm_us": _median([pair["warm_us"] for pair in complete]),
         "median_cold_minus_warm_us": _median([
             pair["cold_us"] - pair["warm_us"] for pair in complete
-            if isinstance(pair["cold_us"], int) and isinstance(pair["warm_us"], int)]),
+            if isinstance(pair["cold_us"], int) and isinstance(pair["warm_us"], int)], signed=True),
         "median_startup_us": _median([report.get("startup_us") for report in prepared]),
         "median_guard_us": _median([report.get("guard_us") for report in prepared]),
         "median_preload_us": _median([report.get("preload_us") for report in prepared]),
