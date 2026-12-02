@@ -106,6 +106,8 @@ Secondary:
   Recovery effect on ordinal 1 stays on record as an outcome and does not drop
   ordinal 2;
 - the workload exit status. Failing to preserve it fails the diagnostic step;
+- for every child, the bounded `P815Port` failure class, phases and database
+  failure categories, and whether it was a deliberate fault-injection child;
 - ExUnit failures and any `P815_RESTART_FAILED` diagnostics.
 
 ## Decision rules
@@ -113,7 +115,13 @@ Secondary:
 1. Control reproduction: Control A reproduces the problem if any replicate has a
    Recovery checkout deadline (`checkout_deadline` closure, or a P8.15 restart
    failure attributed to the Recovery transaction) outside the deliberate
-   expiry, check-in and contended controls.
+   expiry, check-in and contended controls. The summary lists explicit
+   deadline closures as `unexpected_deadlines` and every failed child as
+   `restart_failures`, with fault-injection children marked `deliberate`. An
+   empty deadline list is not evidence of no reproduction while
+   `restart_failures` is non-empty: each listed failure is attributed from the
+   preserved `P815_RESTART_FAILED` diagnostics and job log before rule 1 or
+   rule 4 is decided, and any it cannot attribute is reported as unresolved.
 2. If no control replicate reproduces it, the failure result is recorded as
    inconclusive. The experiment is not repeated to obtain a failure. The
    cold/warm timing comparison is still reported.
@@ -142,7 +150,9 @@ assertions are unchanged in both arms.
   guard or load failed, any child ended in a harness status (timeout, startup
   failure, harness failure or output overflow) or unconfirmed cleanup, the six
   characterization children are not all present, any of them lacks its ordinal
-  1 and 2 lease and budget reports, or the twelve budget samples are not each
+  1 and 2 lease and budget reports, either ordinal's `callback_to_result_us` is
+  missing, not an integer or the `-1` missing-endpoint value, or the twelve
+  budget samples are not each
   present exactly once. A harness timeout is never read as a Recovery deadline.
   Recovery deadlines, child exit statuses and unexpected durable effects in a
   complete replicate are outcomes, not invalidity. Invalid

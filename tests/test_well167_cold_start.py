@@ -28,7 +28,8 @@ _attempts = iter(range(1, 10**6))
 def child(mode="sample_budget", arm="treatment", **override):
     pair = mode == "sample_budget"
     row = {"kind": "child", "attempt": next(_attempts), "mode": mode, "probe": None, "status": "ok",
-           "cleanup": "confirmed", "preparation": prep(arm),
+           "cleanup": "confirmed", "preparation": prep(arm), "interrupt": False,
+           "rollback_once": False, "failure_class": None, "phases": [], "database_failures": [],
            "lease": [lease(1, 300000), lease(2, 200000)] if pair else [],
            "budget": [{"ordinal": 1}, {"ordinal": 2}] if pair else []}
     row.update(override)
@@ -172,6 +173,33 @@ class ColdStartValidationTests(unittest.TestCase):
                 summary = self.check(rows + [child("request")] + samples())
                 self.assertTrue(summary["valid"], summary["invalid"])
                 self.assertEqual(summary["median_cold_minus_warm_us"], expected)
+
+    def test_missing_or_invalid_timing_is_invalid(self):
+        for cold_us in (-1, None, "300000", True):
+            with self.subTest(cold_us=cold_us):
+                broken = child(lease=[lease(1, cold_us), lease(2, 300000)])
+                summary = self.check(complete()[1:] + [broken])
+                self.assertIn("incomplete_timing", " ".join(summary["invalid"]))
+
+    def test_transaction_failure_without_deadline_closure_is_reported(self):
+        failed = child("request", status="exit_1", failure_class="connection",
+                       phases=["transaction_entered", "transaction_exception"],
+                       database_failures=["checkout_failed"])
+        summary = self.check(complete(extra=[failed]))
+        self.assertTrue(summary["valid"], summary["invalid"])
+        self.assertEqual(summary["unexpected_deadlines"], [])
+        self.assertEqual(len(summary["restart_failures"]), 1)
+        self.assertFalse(summary["restart_failures"][0]["deliberate"])
+        self.assertEqual(summary["restart_failures"][0]["database_failures"], ["checkout_failed"])
+
+    def test_failed_fault_injection_child_is_reported_as_deliberate(self):
+        interrupted = child("request", interrupt=True, status="exit_1",
+                            phases=["transaction_exception"])
+        summary = self.check(complete(extra=[interrupted]))
+        self.assertEqual([failure["deliberate"] for failure in summary["restart_failures"]], [True])
+
+    def test_successful_children_report_no_restart_failures(self):
+        self.assertEqual(self.check(complete())["restart_failures"], [])
 
 
 if __name__ == "__main__":

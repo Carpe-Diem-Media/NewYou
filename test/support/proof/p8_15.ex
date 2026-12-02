@@ -1819,7 +1819,13 @@ defmodule NewYou.Proof.P815 do
       attempt: attempt,
       mode: fields.mode,
       probe: Map.get(fields, :lease_probe),
+      interrupt: Map.get(fields, :interrupt_request, false),
+      rollback_once: Map.get(fields, :rollback_request_once, false),
       status: cold_status(diagnostic.status),
+      # Bounded classifications from P815Port, never child output.
+      failure_class: diagnostic.failure_class,
+      phases: Enum.uniq(diagnostic.phases),
+      database_failures: diagnostic.database_failures,
       marker: diagnostic.marker,
       cleanup: diagnostic.cleanup,
       elapsed_ms: diagnostic.elapsed_ms,
