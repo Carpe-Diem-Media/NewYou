@@ -3617,19 +3617,7 @@ defmodule NewYou.Commerce.HostedRefundTest do
   defp race_staff_invalidation(resource, invalidate, apply) do
     parent = self()
 
-    revoker =
-      Task.async(fn ->
-        Sandbox.unboxed_run(Repo, fn ->
-          Ash.transact(resource, fn ->
-            invalidate.()
-            send(parent, :invalidation_written)
-
-            receive do
-              :commit_invalidation -> :ok
-            end
-          end)
-        end)
-      end)
+    revoker = Task.async(fn -> hold_invalidation(parent, resource, invalidate) end)
 
     assert_receive :invalidation_written, 3_000
 
@@ -3647,6 +3635,19 @@ defmodule NewYou.Commerce.HostedRefundTest do
     send(revoker.pid, :commit_invalidation)
     assert {:ok, :ok} = Task.await(revoker)
     Task.await(applier)
+  end
+
+  defp hold_invalidation(parent, resource, invalidate) do
+    Sandbox.unboxed_run(Repo, fn ->
+      Ash.transact(resource, fn ->
+        invalidate.()
+        send(parent, :invalidation_written)
+
+        receive do
+          :commit_invalidation -> :ok
+        end
+      end)
+    end)
   end
 
   defp assert_applier_blocked(backend) do
@@ -3672,19 +3673,7 @@ defmodule NewYou.Commerce.HostedRefundTest do
   defp race_staff_apply(apply) do
     parent = self()
 
-    tasks =
-      for _ <- 1..2 do
-        Task.async(fn ->
-          Sandbox.unboxed_run(Repo, fn ->
-            %{rows: [[backend]]} = Repo.query!("SELECT pg_backend_pid()")
-            send(parent, {:apply_ready, self(), backend})
-
-            receive do
-              :apply -> apply.()
-            end
-          end)
-        end)
-      end
+    tasks = Enum.map(1..2, fn _ -> Task.async(fn -> wait_to_apply(parent, apply) end) end)
 
     backends =
       for task <- tasks do
@@ -3696,6 +3685,17 @@ defmodule NewYou.Commerce.HostedRefundTest do
     assert length(Enum.uniq(backends)) == 2
     Enum.each(tasks, &send(&1.pid, :apply))
     Task.await_many(tasks, 10_000)
+  end
+
+  defp wait_to_apply(parent, apply) do
+    Sandbox.unboxed_run(Repo, fn ->
+      %{rows: [[backend]]} = Repo.query!("SELECT pg_backend_pid()")
+      send(parent, {:apply_ready, self(), backend})
+
+      receive do
+        :apply -> apply.()
+      end
+    end)
   end
 
   defp recover_commercial_refund(:assessment, refund_id) do

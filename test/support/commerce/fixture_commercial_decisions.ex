@@ -328,9 +328,8 @@ defmodule NewYou.Commerce.FixtureCommercialDecisions do
   end
 
   defp require_purpose(purchase) do
-    with :ok <- OfferAdmission.current_parties_privacy(purchase),
-         :ok <- FixtureCommercialPurposes.require_current_locked(purchase.payer_id, purchase.id) do
-      :ok
+    with :ok <- OfferAdmission.current_parties_privacy(purchase) do
+      FixtureCommercialPurposes.require_current_locked(purchase.payer_id, purchase.id)
     end
   end
 

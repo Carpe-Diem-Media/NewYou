@@ -21,17 +21,21 @@ defmodule NewYou.Privacy.FixtureCommercialPurposes do
   end
 
   def withdraw(subject_id, case_id) do
-    Repo.without_query_telemetry(fn ->
-      case Ash.transact(FixtureCommercialPurpose, fn ->
-             with {:ok, %FixtureCommercialPurpose{} = purpose} <- lock(subject_id, case_id),
-                  {:ok, _} <- Ash.update(purpose, %{}, action: :withdraw, authorize?: false) do
-               :ok
-             end
-           end) do
-        {:ok, :ok} -> :ok
-        _ -> @unavailable
-      end
-    end)
+    result =
+      Repo.without_query_telemetry(fn ->
+        Ash.transact(FixtureCommercialPurpose, fn -> withdraw_locked(subject_id, case_id) end)
+      end)
+
+    case result do
+      {:ok, :ok} -> :ok
+      _ -> @unavailable
+    end
+  end
+
+  defp withdraw_locked(subject_id, case_id) do
+    with {:ok, %FixtureCommercialPurpose{} = purpose} <- lock(subject_id, case_id),
+         {:ok, _} <- Ash.update(purpose, %{}, action: :withdraw, authorize?: false),
+         do: :ok
   end
 
   def require_current_locked(subject_id, case_id) do

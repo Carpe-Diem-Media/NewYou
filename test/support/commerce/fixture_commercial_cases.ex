@@ -69,9 +69,8 @@ defmodule NewYou.Commerce.FixtureCommercialCases do
   defp authorize_view_locked(credentials, purchase, role) when role in [:payer, :recipient] do
     party = if role == :payer, do: purchase.payer_id, else: purchase.recipient_id
 
-    with {:ok, %{account_id: ^party}} <- Identity.authorize_canonical_session(credentials) do
-      {:ok, role, party, nil}
-    else
+    case Identity.authorize_canonical_session(credentials) do
+      {:ok, %{account_id: ^party}} -> {:ok, role, party, nil}
       _ -> @unavailable
     end
   end

@@ -140,16 +140,11 @@ defmodule NewYou.Identity.FixtureCommercialGrants do
   end
 
   defp transact(fun) do
-    Repo.without_query_telemetry(fn ->
-      case Ash.transact([Account, IdentityGrant], fn ->
-             case fun.() do
-               {:ok, grant} -> grant
-               _ -> Ash.DataLayer.rollback(IdentityGrant, :commercial_grant_unavailable)
-             end
-           end) do
-        {:ok, %IdentityGrant{} = grant} -> {:ok, grant}
-        _ -> @unavailable
-      end
-    end)
+    result = Repo.without_query_telemetry(fn -> Ash.transact([Account, IdentityGrant], fun) end)
+
+    case result do
+      {:ok, {:ok, %IdentityGrant{} = grant}} -> {:ok, grant}
+      _ -> @unavailable
+    end
   end
 end

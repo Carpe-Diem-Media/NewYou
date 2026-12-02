@@ -52,7 +52,8 @@ defmodule NewYou.Repo.Migrations.Well237FixtureCommercialAuthority do
             type: :uuid,
             prefix: "public",
             on_delete: :delete_all
-          ), null: false
+          ),
+          null: false
     end
 
     create unique_index(:privacy_fixture_commercial_purposes, [:subject_id, :case_id],
@@ -86,7 +87,8 @@ defmodule NewYou.Repo.Migrations.Well237FixtureCommercialAuthority do
             type: :uuid,
             prefix: "public",
             on_delete: :delete_all
-          ), null: false
+          ),
+          null: false
     end
 
     create constraint(:commerce_fixture_commercial_decisions, :fixture_commercial_decision_state,
