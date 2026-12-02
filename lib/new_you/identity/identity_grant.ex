@@ -184,6 +184,10 @@ defmodule NewYou.Identity.IdentityGrant do
 
       argument :actor_id, :uuid, allow_nil?: false
 
+      if Mix.env() == :test do
+        argument :commercial_authority, :map, sensitive?: true
+      end
+
       argument :reason_code, :atom do
         allow_nil? false
         constraints one_of: [:suspected_compromise, :security_review]

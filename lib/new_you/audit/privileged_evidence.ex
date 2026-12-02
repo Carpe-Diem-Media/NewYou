@@ -176,6 +176,29 @@ defmodule NewYou.Audit.PrivilegedEvidence do
   }
   @commercial_references ~w(decision_id payment_id approval_grant_id attempted_grant_id refund_id target_grant_id attempted_decision_id checker_grant_id)
 
+  if Mix.env() == :test do
+    defp valid_commercial_context?(%{
+           evidence_type: :identity_grant_revoked,
+           case_id: case_id,
+           session_id: session_id,
+           grant_id: grant_id,
+           outcome: :succeeded,
+           commercial_context:
+             %{
+               "operation" => "revoke",
+               "role" => "commercial_grant_approver",
+               "scope" => scope,
+               "approval_grant_id" => approval_id,
+               "purpose" => "commercial_grant",
+               "policy" => "fp002_v040"
+             } = context
+         }) do
+      map_size(context) == 6 and
+        scope in ~w(approve_finance_commercial_grant approve_support_commercial_grant) and
+        Enum.all?([case_id, session_id, grant_id, approval_id], &valid_uuid?/1)
+    end
+  end
+
   defp valid_commercial_context?(%{evidence_type: type, commercial_context: context})
        when type in @fixture_security_types and is_map(context) do
     context["policy"] == "fp002_v040" and

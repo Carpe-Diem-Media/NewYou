@@ -65,10 +65,44 @@ defmodule NewYou.Identity.Changes.InvalidateGrantAssurance do
       outcome: :succeeded
     }
 
-    case NewYou.Audit.establish_identity_security_obligation(envelope) do
-      {:ok, _obligation} -> {:ok, grant}
-      {:error, _} -> {:error, "grant revocation evidence unavailable"}
+    with {:ok, envelope} <- bind_revocation_authority(envelope, changeset, grant),
+         {:ok, _obligation} <- NewYou.Audit.establish_identity_security_obligation(envelope) do
+      {:ok, grant}
+    else
+      _ -> {:error, "grant revocation evidence unavailable"}
     end
+  end
+
+  defp bind_revocation_authority(envelope, _changeset, %{commercial_case_id: nil}),
+    do: {:ok, envelope}
+
+  if Mix.env() == :test do
+    defp bind_revocation_authority(envelope, changeset, %{commercial_case_id: case_id}) do
+      # FixtureCommercialGrants supplies the current locked approver and session.
+      # The revoked grant's issuance binding is a separate historical fact.
+      case Changeset.get_argument(changeset, :commercial_authority) do
+        %{approval_grant_id: approval_grant_id, scope: scope, session_id: session_id}
+        when scope in [:approve_finance_commercial_grant, :approve_support_commercial_grant] ->
+          {:ok,
+           Map.merge(envelope, %{
+             case_id: case_id,
+             session_id: session_id,
+             commercial_context: %{
+               "operation" => "revoke",
+               "approval_grant_id" => approval_grant_id,
+               "role" => "commercial_grant_approver",
+               "scope" => Atom.to_string(scope),
+               "purpose" => "commercial_grant",
+               "policy" => "fp002_v040"
+             }
+           })}
+
+        _ ->
+          :error
+      end
+    end
+  else
+    defp bind_revocation_authority(_, _, _), do: :error
   end
 
   defp clear_sessions(account_id) do

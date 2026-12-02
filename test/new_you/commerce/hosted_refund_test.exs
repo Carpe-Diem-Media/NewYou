@@ -401,9 +401,42 @@ defmodule NewYou.Commerce.HostedRefundTest do
 
           assert :ok = Commerce.apply_fixture_refund_receipt(receipt_id)
 
-          recover_commercial_refund(component, refund_id)
+          assert denied ==
+                   Commerce.apply_fixture_commercial_correction(
+                     maker_credentials,
+                     apply_maker.id,
+                     proposal_id
+                   )
+
+          unrelated_id = grant_unrelated_plan(payer, verified_party())
+          unrelated = stored_plan_right(unrelated_id)
+          assert %{state: :held_unconsumed} = unrelated
+          rights = stored_component_rights(case_id, payment.id)
+          target = Map.fetch!(rights, component)
+          assert %{state: :held_unconsumed} = target
+
+          prepare_commercial_refund_recovery(component, refund_id, target.id)
+          run_recovery(refund_id, "acknowledge")
+
+          # Read the durable target before any direct delivery or replay. The
+          # participant projection can report :ended from processed money alone.
+          assert %{state: :processed, acknowledged_at: %DateTime{}} =
+                   recovered_refund = read_refund(refund_id)
+
+          recovered_rights = Map.put(rights, component, %{target | state: :ended})
+          assert stored_component_rights(case_id, payment.id) == recovered_rights
+          assert stored_plan_right(unrelated_id) == unrelated
+
+          assert Enum.any?(refund_delivery_jobs(refund_id), fn
+                   [_, "completed", _, _] -> true
+                   _ -> false
+                 end)
+
           assert :ok = Commerce.deliver_fixture_refund(refund_id)
           assert :ok = Commerce.deliver_fixture_components(consequence)
+          assert read_refund(refund_id) == recovered_refund
+          assert stored_component_rights(case_id, payment.id) == recovered_rights
+          assert stored_plan_right(unrelated_id) == unrelated
 
           assert {:ok, corrected_rights} =
                    Entitlements.fixture_purchase_rights(recipient.credentials, case_id)
@@ -3644,6 +3677,12 @@ defmodule NewYou.Commerce.HostedRefundTest do
                  ] = purchase_refunds(accepted)
 
           assert receipt_id == pending.id
+
+          # The scheduler can succeed with no eligible target delivery.
+          assert %{status: {:exit, 1}, cleanup: :confirmed, marker: nil} =
+                   refund_recovery_diagnostic(refund_id, "acknowledge")
+
+          assert %{acknowledged_at: nil} = read_refund(refund_id)
           assert_case_views(accepted, primary, payer, recipient, views, {:processed, 0, latest})
 
           assert {:ok, %{refund_state: :processed, closed_at: %DateTime{} = closed_at}} =
@@ -4184,13 +4223,16 @@ defmodule NewYou.Commerce.HostedRefundTest do
   end
 
   defp run_recovery(id, phase \\ "read") do
+    assert %{status: :ok, cleanup: :confirmed, marker: :well221_completed} =
+             refund_recovery_diagnostic(id, phase)
+  end
+
+  defp refund_recovery_diagnostic(id, phase) do
     {executable, arguments} =
       FreshMix.command(["run", "--no-compile", "test/proof/well221_refund_restart.exs"])
 
     payload = Jason.encode!(%{refund_id: id, phase: phase})
-
-    assert %{status: :ok, cleanup: :confirmed, marker: :well221_completed} =
-             P815Port.run(executable, arguments, payload, 60_000)
+    P815Port.run(executable, arguments, payload, 60_000)
   end
 
   defp make_refund_due(id, attrs \\ %{}) do
@@ -4674,15 +4716,54 @@ defmodule NewYou.Commerce.HostedRefundTest do
     end)
   end
 
-  defp recover_commercial_refund(:assessment, refund_id) do
-    # The right transaction committed before process loss, but its acknowledgement did not.
-    assert :ok = Entitlements.apply_fixture_refund(refund_id)
-    recover_commercial_refund(:plan, refund_id)
+  defp prepare_commercial_refund_recovery(component, refund_id, right_id) do
+    for [id, _, _, _] <- refund_delivery_jobs(refund_id), do: Oban.delete_job(id)
+    assert [] == refund_delivery_jobs(refund_id)
+    assert %{state: :processed, acknowledged_at: nil} = read_refund(refund_id)
+
+    case component do
+      :plan ->
+        # Commerce committed; the exact right has not been ended and no work exists.
+        assert %{state: :held_unconsumed} = stored_plan_right(right_id)
+
+      :assessment ->
+        # The owner ended the right before process loss prevented acknowledgement.
+        assert :ok = Entitlements.apply_fixture_refund(refund_id)
+        assert %{state: :ended} = stored_plan_right(right_id)
+        assert %{acknowledged_at: nil} = read_refund(refund_id)
+        seed_exhausted_refund_delivery(refund_id)
+    end
   end
 
-  defp recover_commercial_refund(:plan, refund_id) do
-    assert %{state: :processed, acknowledged_at: nil} = read_refund(refund_id)
-    run_recovery(refund_id, "acknowledge")
+  defp seed_exhausted_refund_delivery(refund_id) do
+    job =
+      Commerce.Workers.DeliverFixtureRefund.new(
+        %{"primary_key" => %{"id" => refund_id}},
+        max_attempts: 1
+      )
+      |> Oban.insert!()
+
+    # Seed only the persisted terminal scheduler state of this test-owned job.
+    Repo.update!(Ecto.Changeset.change(job, state: "discarded", attempt: 1))
+    assert [[job.id, "discarded", 1, 1]] == refund_delivery_jobs(refund_id)
+  end
+
+  defp stored_component_rights(purchase, payment) do
+    Entitlements.PlanRight
+    |> Ash.Query.filter(purchase_id == ^purchase and payment_id == ^payment)
+    |> Ash.read!(authorize?: false)
+    |> Map.new(&{&1.component, &1})
+  end
+
+  defp refund_delivery_jobs(refund_id) do
+    Repo.query!(
+      """
+      SELECT id, state, attempt, max_attempts FROM oban_jobs
+      WHERE worker = $1 AND args->'primary_key'->>'id' = $2
+      ORDER BY id
+      """,
+      [inspect(Commerce.Workers.DeliverFixtureRefund), refund_id]
+    ).rows
   end
 
   defp with_paid_commercial_bundle(fun) do

@@ -79,7 +79,15 @@ defmodule NewYou.Identity.FixtureCommercialGrants do
              ) do
         Ash.update(
           grant,
-          %{actor_id: authority.actor.id, reason_code: :security_review},
+          %{
+            actor_id: authority.actor.id,
+            reason_code: :security_review,
+            commercial_authority: %{
+              approval_grant_id: authority.grant.id,
+              scope: authority.grant.scope,
+              session_id: authority.session.id
+            }
+          },
           action: :revoke,
           authorize?: false
         )
