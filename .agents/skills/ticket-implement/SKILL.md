@@ -67,6 +67,9 @@ Follow the live router's deep-reference field only for exact source or identifie
 
 When Ash-backed behaviour or durable state is involved, **REQUIRED SUB-SKILL:** use `ash-framework` and relevant generated references. Verify material package/API facts from current official primary sources.
 
+For frontend components, styling, themes or browser interactions, load
+[`newyou-frontend`](../newyou-frontend/SKILL.md) during scoped discovery.
+
 Use Igniter first where it safely supports structural or package changes.
 
 ### Floorplan-assisted codebase discovery
