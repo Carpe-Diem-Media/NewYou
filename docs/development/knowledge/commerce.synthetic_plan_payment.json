@@ -7,7 +7,7 @@
     "WELL-192"
   ],
   "implementation_revision": {
-    "git_sha": "c9378315f60ce5271978b1282ec331f14c4674f8",
+    "git_sha": "40734be50039a53f7db4a7d7389fe5553060ae25",
     "semantics": "WELL-192 E2a with immutable receipt binding, fail-closed grants, terminal convergence under suppression, and rejected and unresolved correction evidence. WELL-197 preserves P1 and E2a while evolving the Purchase constraints and isolating S1 payment consequences from P1 delivery. The migration entries for WELL-189 describe the original schema. WELL-197 MG-01 reuses E2a's acknowledged Assessment end as the original S1 claim's terminal evidence. Existing P1 and E2a effect identities remain valid."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -1077,7 +1077,7 @@
       "id": "commerce",
       "path": "lib/new_you/commerce.ex",
       "symbol": "defmodule NewYou.Commerce",
-      "sha256": "9b5227dc9c2055bbeacfaa2b249c947868034e595d1de16594eca468c0957752"
+      "sha256": "67390891a8f6c0e9722d030a3f9d1ffe66a6578e2104bdae8cb859af8faf2b8d"
     },
     {
       "id": "purchase",
@@ -1101,7 +1101,7 @@
       "id": "entitlements",
       "path": "lib/new_you/entitlements.ex",
       "symbol": "def grant_paid_plan",
-      "sha256": "5129d7a8412c596575118f5975b61a1d56e8d59b2128cbab95227fa03e12847d"
+      "sha256": "5082ed1b2e924b3f41427b647a62536644606ad1a12c1a59cf87215cbc3bfdd3"
     },
     {
       "id": "right",
@@ -1113,7 +1113,7 @@
       "id": "identity",
       "path": "lib/new_you/identity.ex",
       "symbol": "def authorize_canonical_session",
-      "sha256": "50a71d13d85167bbcd71cbe42e8fe089edcd0f5c83146cfad05b216fc0258c20"
+      "sha256": "a8dd2645773ce96fd8f544336899a09bde56180bd1447a761c14d1a90a93d4ba"
     },
     {
       "id": "review",
@@ -1185,7 +1185,7 @@
       "id": "migration_roundtrip",
       "path": "test/new_you/commerce/migration_roundtrip_test.exs",
       "symbol": "P1 migrations apply",
-      "sha256": "91b99ffda905534a43414423afe3b41e3c9349fd53dfcd0da7f3588b536e9373"
+      "sha256": "39eb17d9e9aadeb58a6c50fd43b5662d9c68bbecfb061ba4ff9456f80742f8f3"
     },
     {
       "id": "adjudication",
@@ -1329,13 +1329,13 @@
       "id": "plan_recipient",
       "path": "lib/new_you/identity.ex",
       "symbol": "def locked_plan_recipient",
-      "sha256": "50a71d13d85167bbcd71cbe42e8fe089edcd0f5c83146cfad05b216fc0258c20"
+      "sha256": "a8dd2645773ce96fd8f544336899a09bde56180bd1447a761c14d1a90a93d4ba"
     },
     {
       "id": "original_hold_test",
       "path": "test/new_you/commerce/hosted_refund_test.exs",
       "symbol": "test \"an original Plan grant without a dispute",
-      "sha256": "281c54ad7908edc35b3641730299de0ab9fdbec7baf4a132ac09945b486baa41"
+      "sha256": "4125aa8fccd60d93541ec9bba2899d46c90e6cb8efb3f93351cf82d4e8f30703"
     }
   ]
 }

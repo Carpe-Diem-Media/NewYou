@@ -25,6 +25,27 @@ defmodule NewYou.Privacy do
     resource NewYou.Privacy.SyntheticDeletionScope
     resource NewYou.Privacy.FixtureDisputePurposeAuthority
     resource NewYou.Privacy.FixtureDisputePurposeEvent
+    resource NewYou.Privacy.FixtureCommercialPurpose
+  end
+
+  @doc "Establish the commercial case purpose for an isolated synthetic TEST case."
+  @spec allow_fixture_commercial_case(Ecto.UUID.t(), Ecto.UUID.t()) ::
+          :ok | {:error, :privacy_authority_unavailable}
+  if Mix.env() == :test do
+    def allow_fixture_commercial_case(subject_id, case_id),
+      do: NewYou.Privacy.FixtureCommercialPurposes.allow(subject_id, case_id)
+  else
+    def allow_fixture_commercial_case(_, _), do: {:error, :privacy_authority_unavailable}
+  end
+
+  @doc "Withdraw the exact TEST purpose. Withdrawal is terminal for this case."
+  @spec withdraw_fixture_commercial_case(Ecto.UUID.t(), Ecto.UUID.t()) ::
+          :ok | {:error, :privacy_authority_unavailable}
+  if Mix.env() == :test do
+    def withdraw_fixture_commercial_case(subject_id, case_id),
+      do: NewYou.Privacy.FixtureCommercialPurposes.withdraw(subject_id, case_id)
+  else
+    def withdraw_fixture_commercial_case(_, _), do: {:error, :privacy_authority_unavailable}
   end
 
   @doc false
