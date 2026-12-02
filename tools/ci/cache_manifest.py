@@ -14,8 +14,8 @@ MANIFEST = Path("_build/ci-dependency-cache.json")
 ROOTS = (Path("deps"), Path("_build/test/lib"))
 
 
-def validate_roots():
-    for root in ROOTS:
+def validate_roots(roots=ROOTS):
+    for root in roots:
         if not root.is_dir() or any(path.is_symlink() for path in (root, *root.parents)):
             raise ValueError(f"missing or symlinked cache directory: {root}")
 
@@ -86,21 +86,23 @@ def describe_mismatch(expected, actual):
         print(f"Cache mismatch: {example}", file=sys.stderr)
 
 
-def snapshot():
+def snapshot(base=Path("."), roots=ROOTS):
     entries = {}
-    validate_roots()
-    for root in ROOTS:
+    paths = tuple(base / root for root in roots)
+    validate_roots(paths)
+    for root in paths:
         for directory, dirs, files in os.walk(root, followlinks=False):
             for name in sorted(dirs + files):
                 path = Path(directory) / name
+                relative = str(path.relative_to(base))
                 if path.is_symlink():
-                    entries[str(path)] = "link:" + os.readlink(path)
+                    entries[relative] = "link:" + os.readlink(path)
                 elif path.is_file():
                     digest = hashlib.sha256()
                     with path.open("rb") as source:
                         for chunk in iter(lambda: source.read(1024 * 1024), b""):
                             digest.update(chunk)
-                    entries[str(path)] = f"{path.stat().st_mode & 0o777:o}:{digest.hexdigest()}"
+                    entries[relative] = f"{path.stat().st_mode & 0o777:o}:{digest.hexdigest()}"
     return entries
 
 

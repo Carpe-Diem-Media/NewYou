@@ -37,3 +37,43 @@ Mix and its child BEAMs inherit the execution's TEST configuration. Runtime star
 The wrapper records the execution ID, intended container name and port in a private `allocation.log` before contacting Docker. After a successful create it appends the returned container ID. Automatic cleanup requires that exact ID and its matching execution label. Failed runs retain available Mix and PostgreSQL logs in the diagnostic directory. Review those logs before sharing them.
 
 If create is interrupted and no ID is recorded, inspect the local Docker daemon for the exact name in the allocation record. Verify the container name and `io.newyou.disposable-test` label against that record, and use the inspected full container ID for any authorised cleanup. A matching port alone cannot establish ownership. If Docker cannot confirm both the name and label, leave the resource untouched.
+
+## Opt-in parallel verification pilot
+
+Use a clean committed worktree based on current `origin/main`. On Linux with Mise and the
+local Docker socket, explicitly choose one, two, or four free ports from 55434 through 55437.
+Use the same seed for comparisons. Run one consenting pilot at a time on this workstation.
+
+```sh
+python3 -m tools.exunit_local --ports 55434 --seed 20601
+python3 -m tools.exunit_local --ports 55434 55435 --seed 20601
+python3 -m tools.exunit_local --ports 55434 55435 55436 55437 --seed 20601
+```
+
+The pilot runs static checks and independent discovery once before assigning complete test
+files. Each shard runs through the disposable TEST wrapper in a private checkout. Docker
+claims the exact loopback port and the application verifies the database marker before
+migrations. The pilot verifies the complete ExUnit identity set, cleanup, source tree, and
+freshness of `origin/main` before writing `result.json`. It runs the deep check when the
+candidate routes to it, or when explicitly requested with `--deep`.
+
+By default, compatible compiled dependencies are reused under
+`${XDG_CACHE_HOME:-~/.cache}/newyou/exunit-local-v1`. The cache validates its manifest and workers
+receive private copies. The first run prepares inputs, and `--cold` measures fresh preparation
+without deleting an existing compatible cache. Hex's normal download cache remains available.
+Each worker compiles the application and builds assets inside its own checkout. Local
+timing history uses complete successful results for the corresponding worker profile.
+Cache contents and timing weights carry no verification authority.
+
+The command prints the private run directory. See `plan.json` for assignments and the expected
+inventory, `result.json` for coverage and metrics, and each worker's log and database records
+for diagnostics. Run logs can contain test diagnostics and should stay private. Use Ctrl-C
+to cancel, then wait for cleanup. If ownership or cleanup remains uncertain, follow the
+allocation-record procedure above before reclaiming anything. Evict old cache and run
+directories only when no pilot is using them.
+
+For benchmarks, compare the same candidate and seed with cold and warm inputs and comparable
+workstation load. Report full elapsed time, including discovery, the slowest shard, coverage
+and cleanup. The one-worker option measures the pilot's serial control. The canonical
+`mix check` and existing handoff still govern local verification. Use those commands for
+the normal serial workflow and the existing DevCore command for focused tests.

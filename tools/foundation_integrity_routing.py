@@ -91,6 +91,7 @@ APPLICATION_FILES = frozenset(
         ".github/workflows/application-timing.yml",
         ".github/actions/application-test-setup/action.yml",
         "tools/exunit_ci.py",
+        "tools/exunit_local.py",
         "tools/disposable_test.sh",
         "tools/exunit_timing.py",
         "tools/ci/exunit-bootstrap.json",
