@@ -129,6 +129,9 @@ defmodule NewYou.Commerce.FixtureRefundEvidence do
     end
   end
 
+  @doc false
+  def normalize_discovery(data), do: normalize(data)
+
   defp normalize(
          %{
            "reference" => reference,

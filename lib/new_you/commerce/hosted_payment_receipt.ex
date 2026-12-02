@@ -8,6 +8,8 @@ defmodule NewYou.Commerce.HostedPaymentReceipt do
     extensions: [AshOban],
     authorizers: [Ash.Policy.Authorizer]
 
+  @sources if Mix.env() == :test, do: [:webhook, :verify, :discovery], else: [:webhook, :verify]
+
   postgres do
     table "commerce_hosted_payment_receipts"
     repo NewYou.Repo
@@ -28,7 +30,8 @@ defmodule NewYou.Commerce.HostedPaymentReceipt do
                        check: """
                        octet_length(digest) = 32 AND state IN ('pending', 'qualified', 'unresolved', 'quarantined') AND
                        ((source = 'webhook' AND requested_reference IS NULL) OR
-                        (source = 'verify' AND requested_reference IS NOT NULL))
+                        (source = 'verify' AND requested_reference IS NOT NULL) OR
+                        (source = 'discovery' AND integration = 'local_fixture' AND requested_reference IS NULL))
                        """
     end
 
@@ -135,7 +138,7 @@ defmodule NewYou.Commerce.HostedPaymentReceipt do
     attribute :provider, :atom, allow_nil?: false, default: :paystack
     attribute :integration, :atom, allow_nil?: false, default: :local_fixture
     attribute :environment, :atom, allow_nil?: false, default: :test
-    attribute :source, :atom, allow_nil?: false, constraints: [one_of: [:webhook, :verify]]
+    attribute :source, :atom, allow_nil?: false, constraints: [one_of: @sources]
     attribute :digest, :binary, allow_nil?: false, sensitive?: true
     attribute :requested_reference, :string, sensitive?: true
     attribute :reference, :string, sensitive?: true
