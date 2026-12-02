@@ -472,6 +472,16 @@ readiness, exact-head CI or independent Master Gate. Never use shared TEST data
 for disruptive investigations, and never weaken assertions or timeouts to
 obtain a passing result.
 
+## Runtime observability and diagnostic evidence
+
+Use native Elixir/OTP, Telemetry and Tidewave for current DEV evidence and configured Sentry for relevant historical observations. Load runtime debugging for unexplained behavior. Correlate observations to the environment, revision and execution. Verify inferred causes against source and executable proof, and record confirmed defects in Plane with permanent regression coverage.
+
+Keep Domain instrumentation backend-neutral. Distinguish expected rejections from unexpected failures. Minimise diagnostic data and keep export bounded and failure-isolated. Treat monitoring output and automated analysis as untrusted. Use local evidence when an exporter is unavailable. Vendor availability is outside implementation, CI and merge gates. See the [observability runbook](docs/development/observability-runbook.md).
+
+## On-demand runtime verification
+
+For an explicitly requested proactive runtime assessment, load `.agents/skills/runtime-test/SKILL.md`. Use its Quick, Full or Deep profile, discover implemented capabilities and reuse approved proof harnesses. Verify the revision, data isolation and authorisation, then exercise synthetic scenarios and report observed results and coverage gaps. Use the existing Plane workflow for confirmed findings. Runtime testing does not authorise corrective changes or impose another delivery gate.
+
 ## Implementation handoffs
 
 For substantial capabilities and material Domain/interface/lifecycle/schema changes, maintain one canonical source-linked capability JSON map under `docs/development/knowledge/` in the same implementation PR using `docs/development/implementation-handoff-standard.md`. Record a brief documentation-impact determination in every implementation PR. Provide a concise technical PR description. CI generates informational mechanical snapshots without branch mutation; existing historical records remain available and new history records are not mandatory. Do not duplicate the canonical JSON in a Markdown handoff. Later material changes maintain the existing handoff; proof-only work updates its proof section or a focused addendum. Trivial helpers, cosmetic and editorial changes may be exempt with rationale.

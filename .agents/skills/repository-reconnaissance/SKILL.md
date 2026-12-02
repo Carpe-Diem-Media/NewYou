@@ -24,6 +24,8 @@ Inspect only what is relevant to the requested scope:
 
 Follow references only as far as needed to resolve the current scope. Do not read the entire repository ceremonially.
 
+For an existing runtime defect or unfamiliar hotspot, use relevant historical diagnostics when they can discriminate hypotheses. Match the environment, revision and time window and verify against current source. See the [observability runbook](../../../docs/development/observability-runbook.md). Routine reconnaissance needs no vendor query.
+
 ## Rules
 
 - Live canonical state wins over chat summaries, memory, uploads, stale branches, handoff summaries, and historical snapshots.

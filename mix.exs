@@ -101,6 +101,7 @@ defmodule NewYou.MixProject do
   # Type `mix help deps` for examples and options.
   defp deps do
     [
+      {:sentry, "== 14.1.0"},
       {:ash_cloak, "== 0.4.0"},
       {:nimble_totp, "== 1.0.0"},
       {:ash_state_machine, "== 0.3.0"},
