@@ -19,6 +19,762 @@ defmodule NewYou.Commerce.HostedRefundTest do
   @scope %{provider: :paystack, integration: :local_fixture, environment: :test, channel: :card}
   @amount 47_500
 
+  test "an outstanding sibling refund keeps the mixed case open" do
+    alias NewYou.Identity.CommercialGrantFixture, as: Grants
+    alias NewYou.Proof.P813HoldFixture
+
+    P813HoldFixture.with_fixture(fn fixture ->
+      with_paid_commercial_bundle(fn accepted, payment, payer, recipient, consequence, _tag ->
+        case_id = accepted.purchase_id
+        assert :ok = Commerce.deliver_fixture_components(consequence)
+        issuer = P813HoldFixture.factor_member()
+
+        approval =
+          Grants.approve(
+            case_id,
+            payer.account_id,
+            issuer,
+            fixture.approver,
+            :approve_finance_commercial_grant
+          )
+
+        Grants.step_up!(issuer)
+        propose = Grants.issue!(issuer, approval, fixture.actor, :finance_correct_propose)
+        check = Grants.issue!(issuer, approval, fixture.reviewer, :finance_correct_approve)
+        apply = Grants.issue!(issuer, approval, fixture.actor, :finance_correct_apply)
+        inspect_grant = Grants.issue!(issuer, approval, fixture.actor, :finance_inspect)
+        maker = Grants.step_up!(fixture.actor)
+        checker = Grants.step_up!(fixture.reviewer)
+        assert :ok = NewYou.Privacy.allow_fixture_commercial_case(payer.account_id, case_id)
+
+        refunds =
+          for {component, amount} <- [plan: 34_900, assessment: 20_000] do
+            assert {:ok, %{id: decision}} =
+                     Commerce.propose_fixture_commercial_correction(maker, propose.id, %{
+                       purchase_id: case_id,
+                       payment_id: payment.id,
+                       allocation: component,
+                       amount_minor: amount,
+                       reason: :unused_component
+                     })
+
+            assert {:ok, %{state: :approved}} =
+                     Commerce.review_fixture_commercial_correction(
+                       checker,
+                       check.id,
+                       decision,
+                       :approve
+                     )
+
+            assert {:ok, %{refund_id: refund_id}} =
+                     Commerce.apply_fixture_commercial_correction(maker, apply.id, decision)
+
+            {component, read_refund(refund_id)}
+          end
+          |> Map.new()
+
+        assert %{state: :owed, claim_id: nil} = refunds.assessment
+        plan = refunds.plan
+
+        assert {:ok, receipt} =
+                 Commerce.receive_fixture_commercial_settlement(
+                   proof(%{
+                     scope: :s3_commercial_settlement,
+                     refund_id: plan.id,
+                     purchase_id: case_id,
+                     payment_id: payment.id,
+                     amount_minor: plan.amount_minor,
+                     currency: plan.currency,
+                     allocation: :plan,
+                     outcome: :processed
+                   })
+                 )
+
+        assert :ok = Commerce.apply_fixture_refund_receipt(receipt)
+        assert :ok = Commerce.deliver_fixture_refund(plan.id)
+        assert %{state: :processed} = read_refund(refunds.plan.id)
+
+        assert {:ok, finance} =
+                 Commerce.read_fixture_commercial_case(
+                   maker,
+                   case_id,
+                   {:finance, inspect_grant.id}
+                 )
+
+        assert finance.correction_status == :owed
+        assert finance.outstanding_amount_minor == refunds.assessment.amount_minor
+        assert finance.right_status == %{plan: :ended, assessment: :available_unused}
+
+        assert {:ok, %{correction_status: :owed}} =
+                 Commerce.read_fixture_commercial_case(payer.credentials, case_id, :payer)
+
+        assert {:ok, %{right_status: rights}} =
+                 Commerce.read_fixture_commercial_case(recipient.credentials, case_id, :recipient)
+
+        assert rights == finance.right_status
+
+        with_signing_key(fn key ->
+          assert 202 == send_event(key, "fixture.dispute", dispute_data(payment))
+          assert %{id: dispute_id, state: :contested} = apply_dispute_receipts(payment)
+          assert {:ok, :unresolved} = FixtureDisputes.correction_overlap(dispute_id)
+        end)
+      end)
+    end)
+  end
+
+  for {component, amount} <- [plan: 34_900, assessment: 20_000] do
+    test "staff correction of #{component} uses the accepted bundle allocation and recovers without staff authority" do
+      component = unquote(component)
+      amount = unquote(amount)
+      alias NewYou.Identity.CommercialGrantFixture
+      alias NewYou.Privacy
+      alias NewYou.Proof.P813HoldFixture
+
+      P813HoldFixture.with_fixture(fn fixture ->
+        with_paid_commercial_bundle(fn accepted, payment, payer, recipient, consequence, tag ->
+          case_id = accepted.purchase_id
+          assert :ok = Commerce.deliver_fixture_components(consequence)
+
+          assert {:ok, original_rights} =
+                   Entitlements.fixture_purchase_rights(recipient.credentials, case_id)
+
+          assert original_rights == %{plan: :held_unconsumed, assessment: :available_unused}
+
+          repriced =
+            publish!(:bundle, %{
+              amount_minor: 56_900,
+              plan_list_minor: 40_900,
+              assessment_list_minor: 25_900
+            })
+
+          refute repriced.allocation_version == accepted.terms.allocation_version
+
+          issuer = P813HoldFixture.factor_member()
+
+          approval =
+            CommercialGrantFixture.approve(
+              case_id,
+              payer.account_id,
+              issuer,
+              fixture.approver,
+              :approve_finance_commercial_grant
+            )
+
+          CommercialGrantFixture.step_up!(issuer)
+          maker = fixture.actor
+          checker = fixture.reviewer
+
+          propose =
+            CommercialGrantFixture.issue!(issuer, approval, maker, :finance_correct_propose)
+
+          check_maker =
+            CommercialGrantFixture.issue!(issuer, approval, maker, :finance_correct_approve)
+
+          check =
+            CommercialGrantFixture.issue!(issuer, approval, checker, :finance_correct_approve)
+
+          apply_maker =
+            CommercialGrantFixture.issue!(issuer, approval, maker, :finance_correct_apply)
+
+          apply_checker =
+            CommercialGrantFixture.issue!(issuer, approval, checker, :finance_correct_apply)
+
+          close = CommercialGrantFixture.issue!(issuer, approval, maker, :finance_close)
+          reconcile = CommercialGrantFixture.issue!(issuer, approval, maker, :finance_reconcile)
+          maker_credentials = CommercialGrantFixture.step_up!(maker)
+          checker_credentials = CommercialGrantFixture.step_up!(checker)
+          assert :ok = Privacy.allow_fixture_commercial_case(payer.account_id, case_id)
+
+          request = %{
+            purchase_id: case_id,
+            payment_id: payment.id,
+            allocation: component,
+            amount_minor: amount,
+            reason: :unused_component
+          }
+
+          denied = {:error, :commercial_correction_unavailable}
+
+          assert denied ==
+                   Commerce.propose_fixture_commercial_correction(
+                     maker_credentials,
+                     propose.id,
+                     %{request | amount_minor: amount + 1_000}
+                   )
+
+          {:ok, %{id: expired_id}} =
+            Commerce.propose_fixture_commercial_correction(maker_credentials, propose.id, request)
+
+          {:ok, %{expires_at: deadline}} =
+            Commerce.review_fixture_commercial_correction(
+              checker_credentials,
+              check.id,
+              expired_id,
+              :approve
+            )
+
+          assert DateTime.compare(deadline, check.expires_at) in [:lt, :eq]
+          assert DateTime.diff(deadline, DateTime.utc_now(), :second) <= 86_400
+          clock = {NewYou.Commerce.FixtureCommercialDecisions, :clock}
+          Process.put(clock, deadline)
+
+          try do
+            assert denied ==
+                     Commerce.apply_fixture_commercial_correction(
+                       maker_credentials,
+                       apply_maker.id,
+                       expired_id
+                     )
+          after
+            Process.delete(clock)
+          end
+
+          assert %{state: :expired, refund_id: nil} =
+                   Ash.get!(Commerce.FixtureCommercialDecision, expired_id, authorize?: false)
+
+          {:ok, %{id: revoked_id}} =
+            Commerce.propose_fixture_commercial_correction(maker_credentials, propose.id, request)
+
+          {:ok, %{state: :approved}} =
+            Commerce.review_fixture_commercial_correction(
+              checker_credentials,
+              check.id,
+              revoked_id,
+              :approve
+            )
+
+          assert denied ==
+                   race_staff_invalidation(
+                     NewYou.Identity.IdentityGrant,
+                     fn ->
+                       assert {:ok, %{state: :revoked}} =
+                                NewYou.Identity.revoke_fixture_commercial_grant(
+                                  issuer.credentials,
+                                  approval.id,
+                                  check.id
+                                )
+                     end,
+                     fn ->
+                       Commerce.apply_fixture_commercial_correction(
+                         maker_credentials,
+                         apply_maker.id,
+                         revoked_id
+                       )
+                     end
+                   )
+
+          assert %{state: :invalidated, refund_id: nil} =
+                   Ash.get!(Commerce.FixtureCommercialDecision, revoked_id, authorize?: false)
+
+          check =
+            CommercialGrantFixture.issue!(issuer, approval, checker, :finance_correct_approve)
+
+          checker_credentials = CommercialGrantFixture.step_up!(checker)
+
+          assert {:ok, %{id: proposal_id, state: :proposed}} =
+                   Commerce.propose_fixture_commercial_correction(
+                     maker_credentials,
+                     propose.id,
+                     request
+                   )
+
+          assert denied ==
+                   Commerce.apply_fixture_commercial_correction(
+                     maker_credentials,
+                     apply_maker.id,
+                     proposal_id
+                   )
+
+          assert denied ==
+                   Commerce.review_fixture_commercial_correction(
+                     maker_credentials,
+                     check_maker.id,
+                     proposal_id,
+                     :approve
+                   )
+
+          assert [] == purchase_refunds(accepted)
+
+          assert {:ok, %{state: :approved}} =
+                   Commerce.review_fixture_commercial_correction(
+                     checker_credentials,
+                     check.id,
+                     proposal_id,
+                     :approve
+                   )
+
+          assert denied ==
+                   Commerce.apply_fixture_commercial_correction(
+                     checker_credentials,
+                     apply_checker.id,
+                     proposal_id
+                   )
+
+          assert [] == purchase_refunds(accepted)
+
+          P805.with_rejected_insert("evidence_obligations", fn reached? ->
+            assert denied ==
+                     Commerce.apply_fixture_commercial_correction(
+                       maker_credentials,
+                       apply_maker.id,
+                       proposal_id
+                     )
+
+            assert reached?.()
+          end)
+
+          assert [] == purchase_refunds(accepted)
+
+          results =
+            race_staff_apply(fn ->
+              Commerce.apply_fixture_commercial_correction(
+                maker_credentials,
+                apply_maker.id,
+                proposal_id
+              )
+            end)
+
+          assert [denied] == Enum.filter(results, &match?({:error, _}, &1))
+
+          assert [{:ok, %{state: :applied, refund_id: refund_id}}] =
+                   Enum.filter(results, &match?({:ok, _}, &1))
+
+          assert [%{id: ^refund_id, state: :owed, amount_minor: ^amount, allocation: ^component}] =
+                   purchase_refunds(accepted)
+
+          assert denied ==
+                   Commerce.apply_fixture_commercial_correction(
+                     maker_credentials,
+                     apply_maker.id,
+                     proposal_id
+                   )
+
+          assert {:ok, %{refund_state: :owed, closed_at: nil}} =
+                   Commerce.finish_fixture_commercial_correction(
+                     maker_credentials,
+                     reconcile.id,
+                     proposal_id,
+                     :reconcile
+                   )
+
+          assert denied ==
+                   Commerce.finish_fixture_commercial_correction(
+                     maker_credentials,
+                     close.id,
+                     proposal_id,
+                     :close
+                   )
+
+          assert {:error, :refund_unavailable} =
+                   Commerce.reserve_fixture_refund(payer.credentials, refund_id)
+
+          assert {:ok, %{state: :revoked}} =
+                   NewYou.Identity.revoke_fixture_commercial_grant(
+                     issuer.credentials,
+                     approval.id,
+                     apply_maker.id
+                   )
+
+          settlement = %{
+            scope: :s3_commercial_settlement,
+            refund_id: refund_id,
+            purchase_id: case_id,
+            payment_id: payment.id,
+            amount_minor: amount,
+            currency: "ZAR",
+            allocation: component,
+            outcome: :processed
+          }
+
+          assert function_exported?(Commerce, :receive_fixture_commercial_settlement, 1)
+
+          assert {:error, :refund_unavailable} =
+                   Commerce.receive_fixture_commercial_settlement(
+                     proof(%{settlement | amount_minor: amount - 1})
+                   )
+
+          assert {:ok, receipt_id} =
+                   Commerce.receive_fixture_commercial_settlement(proof(settlement))
+
+          assert {:ok, ^receipt_id} =
+                   Commerce.receive_fixture_commercial_settlement(proof(settlement))
+
+          assert :ok = Commerce.apply_fixture_refund_receipt(receipt_id)
+
+          assert denied ==
+                   Commerce.apply_fixture_commercial_correction(
+                     maker_credentials,
+                     apply_maker.id,
+                     proposal_id
+                   )
+
+          unrelated_id = grant_unrelated_plan(payer, verified_party())
+          unrelated = stored_plan_right(unrelated_id)
+          assert %{state: :held_unconsumed} = unrelated
+          rights = stored_component_rights(case_id, payment.id)
+          target = Map.fetch!(rights, component)
+          assert %{state: :held_unconsumed} = target
+
+          prepare_commercial_refund_recovery(component, refund_id, target.id)
+          run_recovery(refund_id, "acknowledge")
+
+          # Read the durable target before any direct delivery or replay. The
+          # participant projection can report :ended from processed money alone.
+          assert %{state: :processed, acknowledged_at: %DateTime{}} =
+                   recovered_refund = read_refund(refund_id)
+
+          recovered_rights = Map.put(rights, component, %{target | state: :ended})
+          assert stored_component_rights(case_id, payment.id) == recovered_rights
+          assert stored_plan_right(unrelated_id) == unrelated
+
+          assert Enum.any?(refund_delivery_jobs(refund_id), fn
+                   [_, "completed", _, _] -> true
+                   _ -> false
+                 end)
+
+          assert :ok = Commerce.deliver_fixture_refund(refund_id)
+          assert :ok = Commerce.deliver_fixture_components(consequence)
+          assert read_refund(refund_id) == recovered_refund
+          assert stored_component_rights(case_id, payment.id) == recovered_rights
+          assert stored_plan_right(unrelated_id) == unrelated
+
+          assert {:ok, corrected_rights} =
+                   Entitlements.fixture_purchase_rights(recipient.credentials, case_id)
+
+          assert corrected_rights == Map.put(original_rights, component, :ended)
+
+          refreshed_maker = CommercialGrantFixture.step_up!(maker)
+
+          assert {:ok, %{refund_state: :processed, closed_at: %DateTime{}}} =
+                   Commerce.finish_fixture_commercial_correction(
+                     refreshed_maker,
+                     close.id,
+                     proposal_id,
+                     :close
+                   )
+
+          assert [%{id: ^refund_id, state: :processed, acknowledged_at: %DateTime{}}] =
+                   purchase_refunds(accepted)
+
+          [sibling] = Map.keys(original_rights) -- [component]
+          sibling_amount = accepted.terms.components[sibling].amount_minor
+
+          replacement =
+            CommercialGrantFixture.issue!(issuer, approval, maker, :finance_correct_apply)
+
+          {:ok, %{id: withdrawn_id}} =
+            Commerce.propose_fixture_commercial_correction(refreshed_maker, propose.id, %{
+              request
+              | allocation: sibling,
+                amount_minor: sibling_amount
+            })
+
+          {:ok, %{state: :approved}} =
+            Commerce.review_fixture_commercial_correction(
+              checker_credentials,
+              check.id,
+              withdrawn_id,
+              :approve
+            )
+
+          assert denied ==
+                   race_staff_invalidation(
+                     Privacy.FixtureCommercialPurpose,
+                     fn ->
+                       assert :ok =
+                                Privacy.withdraw_fixture_commercial_case(
+                                  payer.account_id,
+                                  case_id
+                                )
+                     end,
+                     fn ->
+                       Commerce.apply_fixture_commercial_correction(
+                         refreshed_maker,
+                         replacement.id,
+                         withdrawn_id
+                       )
+                     end
+                   )
+
+          assert %{state: :invalidated, refund_id: nil} =
+                   Ash.get!(Commerce.FixtureCommercialDecision, withdrawn_id, authorize?: false)
+
+          assert :ok =
+                   SyntheticSuppression.suppress(
+                     proof(%{scope: :completed_deletion, subject_id: recipient.account_id})
+                   )
+
+          assert :ok = Commerce.apply_hosted_payment_evidence(payment.fixture_receipt_id)
+
+          assert {:error, :rights_unavailable} =
+                   Entitlements.fixture_purchase_rights(recipient.credentials, case_id)
+
+          refute_receive {^tag, "POST", "/refund", _, _}
+          refute_receive {^tag, "GET", "/refund/" <> _, _, _}
+        end)
+      end)
+    end
+  end
+
+  test "staff apply and a competing dispute preserve the one authoritative ordering" do
+    for order <- [:dispute_first, :staff_first] do
+      NewYou.Proof.P813HoldFixture.with_fixture(fn fixture ->
+        with_paid_plan(fn accepted, payment, payer, _recipient, _listener, tag ->
+          apply = approved_staff_plan_correction(fixture, accepted, payer, payment)
+
+          with_signing_key(fn key ->
+            exercise_staff_dispute_race(order, apply, accepted, payment, key)
+
+            assert {:ok, %{dispute_statuses: [:contested]}} =
+                     Commerce.read_fixture_commercial_case(
+                       payer.credentials,
+                       accepted.purchase_id,
+                       :payer
+                     )
+
+            refute_receive {^tag, "POST", "/refund", _, _}
+          end)
+        end)
+      end)
+    end
+  end
+
+  test "distinct approved proposals compete for the same immutable source allocation" do
+    with_staff_plan(fn accepted, _payment, _payer, recipient, tag, authority, request ->
+      first = approve_staff_request(authority, request)
+      second = approve_staff_request(authority, request)
+      refute first == second
+      denied = {:error, :commercial_correction_unavailable}
+
+      assert {{:ok, %{refund_id: refund_id}}, ^denied} =
+               race_corrections(
+                 :fixture_commercial_decision,
+                 :obligation_written,
+                 fn -> apply_staff_request(authority, first) end,
+                 fn -> apply_staff_request(authority, second) end
+               )
+
+      assert %{state: :applied, refund_id: ^refund_id} = staff_decision(first)
+      assert %{state: :invalidated, refund_id: nil} = staff_decision(second)
+      assert [%{id: ^refund_id, state: :owed, dispatchable?: false}] = purchase_refunds(accepted)
+
+      assert {:ok, %{plan: :held_unconsumed}} =
+               Entitlements.fixture_purchase_rights(recipient.credentials, accepted.purchase_id)
+
+      refute_receive {^tag, "POST", "/refund", _, _}
+    end)
+  end
+
+  test "payer refund authority and approved staff apply obey both Purchase lock orderings" do
+    for order <- [:payer_first, :staff_first] do
+      with_staff_plan(fn accepted, payment, payer, recipient, tag, authority, request ->
+        decision = approve_staff_request(authority, request)
+        apply = fn -> apply_staff_request(authority, decision) end
+        payer_proof = proof(refund_fields(accepted, payment, payer, recipient))
+        admit = fn -> Commerce.authorize_fixture_refund(payer.credentials, payer_proof) end
+
+        case order do
+          :payer_first ->
+            assert {:error, :commercial_correction_unavailable} ==
+                     race_staff_invalidation(
+                       Commerce.Purchase,
+                       fn ->
+                         assert {:ok, %{dispatchable?: true}} = admit.()
+                       end,
+                       apply
+                     )
+
+            assert %{state: :invalidated, refund_id: nil} = staff_decision(decision)
+            assert [%{state: :owed, dispatchable?: true}] = purchase_refunds(accepted)
+
+          :staff_first ->
+            assert {{:ok, %{refund_id: refund_id}}, {:ok, %{id: payer_refund_id}}} =
+                     race_corrections(
+                       :fixture_commercial_decision,
+                       :obligation_written,
+                       apply,
+                       admit
+                     )
+
+            assert refund_id == payer_refund_id
+            assert %{state: :applied, refund_id: ^refund_id} = staff_decision(decision)
+
+            assert [%{id: ^refund_id, state: :owed, dispatchable?: false}] =
+                     purchase_refunds(accepted)
+
+            assert {:error, :refund_unavailable} =
+                     Commerce.dispatch_fixture_refund(payer.credentials, refund_id)
+        end
+
+        assert {:ok, %{plan: :held_unconsumed}} =
+                 Entitlements.fixture_purchase_rights(recipient.credentials, accepted.purchase_id)
+
+        refute_receive {^tag, "POST", "/refund", _, _}
+      end)
+    end
+  end
+
+  test "explicit proposal withdrawal and staff apply obey both Purchase lock orderings" do
+    for order <- [:withdraw_first, :staff_first] do
+      with_staff_plan(fn accepted, _payment, _payer, _recipient, tag, authority, request ->
+        decision = approve_staff_request(authority, request)
+        apply = fn -> apply_staff_request(authority, decision) end
+
+        withdraw = fn ->
+          Commerce.review_fixture_commercial_correction(
+            authority.maker,
+            authority.propose.id,
+            decision,
+            :withdraw
+          )
+        end
+
+        denied = {:error, :commercial_correction_unavailable}
+
+        case order do
+          :withdraw_first ->
+            assert {{:ok, %{state: :withdrawn}}, ^denied} =
+                     race_corrections(:fixture_commercial_decision, :withdrawn, withdraw, apply)
+
+            assert %{state: :withdrawn, refund_id: nil} = staff_decision(decision)
+            assert [] = purchase_refunds(accepted)
+
+          :staff_first ->
+            assert {{:ok, %{refund_id: refund_id}}, ^denied} =
+                     race_corrections(
+                       :fixture_commercial_decision,
+                       :obligation_written,
+                       apply,
+                       withdraw
+                     )
+
+            assert %{state: :applied, refund_id: ^refund_id} = staff_decision(decision)
+            assert [%{id: ^refund_id, state: :owed}] = purchase_refunds(accepted)
+        end
+
+        refute_receive {^tag, "POST", "/refund", _, _}
+      end)
+    end
+  end
+
+  test "operational closure waits for current qualified correction evidence on the same collection" do
+    with_staff_plan([:finance_close], fn accepted,
+                                         payment,
+                                         _payer,
+                                         recipient,
+                                         _tag,
+                                         authority,
+                                         request ->
+      decision = approve_staff_request(authority, request)
+      assert {:ok, %{refund_id: refund_id}} = apply_staff_request(authority, decision)
+      assert :ok = settle_plan_staff_refund(refund_id)
+      assert %{state: :processed, acknowledged_at: %DateTime{}} = read_refund(refund_id)
+
+      assert {:ok, %{plan: :ended}} =
+               Entitlements.fixture_purchase_rights(recipient.credentials, accepted.purchase_id)
+
+      with_signing_key(fn key ->
+        receipt = receive_commercial_dispute(key, payment)
+        assert :ok = Commerce.apply_fixture_dispute_receipt(receipt)
+        assert %{id: dispute_id, state: :contested} = dispute_for_payment(payment)
+        assert {:ok, :unresolved} = FixtureDisputes.correction_overlap(dispute_id)
+
+        assert {:error, :commercial_correction_unavailable} =
+                 close_staff_request(authority, decision)
+
+        assert %{closed_at: nil} = staff_decision(decision)
+
+        restored = %{dispute_data(payment) | revision: 2, outcome: "restored"}
+        assert 202 == send_event(key, "fixture.dispute", restored)
+        assert %{state: :restored} = apply_dispute_receipts(payment)
+        assert {:ok, :none} = FixtureDisputes.correction_overlap(dispute_id)
+
+        assert {:ok, %{closed_at: %DateTime{}, refund_state: :processed}} =
+                 close_staff_request(authority, decision)
+      end)
+    end)
+  end
+
+  test "operational closure and competing evidence serialize in both Purchase lock orderings" do
+    for order <- [:evidence_first, :closure_first] do
+      with_staff_plan([:finance_close], fn _accepted,
+                                           payment,
+                                           _payer,
+                                           _recipient,
+                                           _tag,
+                                           authority,
+                                           request ->
+        decision = approve_staff_request(authority, request)
+        assert {:ok, %{refund_id: refund_id}} = apply_staff_request(authority, decision)
+        assert :ok = settle_plan_staff_refund(refund_id)
+        assert %{state: :processed, acknowledged_at: %DateTime{}} = read_refund(refund_id)
+
+        with_signing_key(fn key ->
+          close = fn -> close_staff_request(authority, decision) end
+
+          dispute = fn ->
+            send_event(key, "fixture.dispute", dispute_data(payment), track?: false)
+          end
+
+          assert_close_order(order, close, dispute, decision, key, payment)
+        end)
+      end)
+    end
+  end
+
+  defp assert_close_order(:evidence_first, close, dispute, decision, _key, _payment) do
+    assert {202, {:error, :commercial_correction_unavailable}} =
+             race_corrections(:fixture_dispute, :receipt_written, dispute, close)
+
+    assert %{closed_at: nil} = staff_decision(decision)
+  end
+
+  defp assert_close_order(:closure_first, close, dispute, decision, key, payment) do
+    establish_unrelated_disputes(key, payment)
+
+    assert {{:ok, %{closed_at: %DateTime{} = closed_at}}, 202} =
+             race_corrections(:fixture_commercial_decision, :closed, close, dispute)
+
+    assert %{id: dispute_id} = apply_dispute_receipts(payment)
+    assert {:ok, :unresolved} = FixtureDisputes.correction_overlap(dispute_id)
+    assert %{closed_at: ^closed_at} = staff_decision(decision)
+    assert {:ok, %{closed_at: ^closed_at}} = close.()
+
+    assert [_] =
+             Enum.filter(
+               commercial_decision_evidence(decision),
+               &(&1.evidence_type == :fixture_commercial_correction_closed)
+             )
+  end
+
+  defp establish_unrelated_disputes(key, primary) do
+    original =
+      Ash.get!(Commerce.HostedPaymentReceipt, primary.fixture_receipt_id, authorize?: false)
+
+    excess_tx = large_provider_id()
+    assert 202 == send_event(key, "charge.excess", charge_data(original.reference, excess_tx))
+
+    assert [receipt] =
+             Enum.filter(payment_receipts(original.reference), &(&1.transaction_id == excess_tx))
+
+    assert :ok = Commerce.apply_hosted_payment_evidence(receipt.id)
+
+    excess =
+      VerifiedPayment
+      |> Ash.Query.filter(fixture_transaction_id == ^excess_tx)
+      |> Ash.read_one!(authorize?: false)
+
+    assert excess.purchase_id == primary.purchase_id
+    assert 202 == send_event(key, "fixture.dispute", dispute_data(excess))
+    assert %{state: :contested, allocation: :excess} = apply_dispute_receipts(excess)
+
+    with_paid_plan(fn other, payment, _, _, _, _ ->
+      refute other.purchase_id == primary.purchase_id
+      assert 202 == send_event(key, "fixture.dispute", dispute_data(payment))
+      assert %{state: :contested} = apply_dispute_receipts(payment)
+    end)
+  end
+
   test "an original Plan grant without a dispute waits for the recipient's security hold to clear" do
     P805.with_fixture(fn ->
       with_paid_plan(fn accepted, payment, _payer, recipient, _, _ ->
@@ -2673,6 +3429,332 @@ defmodule NewYou.Commerce.HostedRefundTest do
     end)
   end
 
+  test "staff recognises the verified excess and reconciles existing owner evidence without dispatch" do
+    NewYou.Proof.P813HoldFixture.with_fixture(fn fixture ->
+      with_paid_plan(fn accepted, primary, payer, recipient, _listener, tag ->
+        case_id = accepted.purchase_id
+        assert {:ok, [consequence]} = Commerce.open_plan_payment_consequences(case_id)
+        assert {:ok, %{id: right_id}} = Commerce.deliver_plan_payment_consequence(consequence)
+
+        authority =
+          staff_authority(fixture, accepted, payer, [
+            :finance_reconcile,
+            :finance_close,
+            :finance_inspect
+          ])
+
+        support = commercial_support_grant(fixture, authority.issuer, accepted, payer)
+        views = {authority.maker, authority.finance_inspect.id, support.id}
+
+        with_signing_key(fn key ->
+          original =
+            Ash.get!(Commerce.HostedPaymentReceipt, primary.fixture_receipt_id, authorize?: false)
+
+          request = %{
+            purchase_id: case_id,
+            payment_id: primary.id,
+            allocation: :excess,
+            amount_minor: @amount,
+            reason: :verified_excess
+          }
+
+          denied = {:error, :commercial_correction_unavailable}
+
+          assert 202 ==
+                   send_event(
+                     key,
+                     "charge.excess",
+                     charge_data(original.reference, primary.fixture_transaction_id)
+                   )
+
+          assert :ok = Commerce.apply_hosted_payment_evidence(original.id)
+          assert [] == purchase_refunds(accepted)
+
+          assert denied ==
+                   Commerce.propose_fixture_commercial_correction(
+                     authority.maker,
+                     authority.propose.id,
+                     request
+                   )
+
+          transaction = large_provider_id()
+          excess_event = charge_data(original.reference, transaction)
+          assert 202 == send_event(key, "charge.excess", excess_event)
+          assert 202 == send_event(key, "charge.excess", excess_event)
+
+          assert [receipt] =
+                   Enum.filter(
+                     payment_receipts(original.reference),
+                     &(&1.transaction_id == transaction)
+                   )
+
+          assert :ok = Commerce.apply_hosted_payment_evidence(receipt.id)
+          assert :ok = Commerce.apply_hosted_payment_evidence(receipt.id)
+
+          assert [owed] = purchase_refunds(accepted)
+
+          assert %{
+                   payer_id: payer_id,
+                   amount_minor: @amount,
+                   currency: "ZAR",
+                   state: :owed,
+                   dispatchable?: true,
+                   allocation: :excess,
+                   transaction_id: ^transaction
+                 } = owed
+
+          assert payer_id == payer.account_id
+          refute owed.payment_id == primary.id
+          assert_case_views(accepted, primary, payer, recipient, views, {:owed, @amount, nil})
+
+          decision = approve_staff_request(authority, %{request | payment_id: owed.payment_id})
+
+          assert denied ==
+                   Commerce.apply_fixture_commercial_correction(
+                     authority.checker,
+                     authority.apply.id,
+                     decision
+                   )
+
+          assert {:ok, %{refund_id: refund_id}} =
+                   Commerce.apply_fixture_commercial_correction(
+                     authority.maker,
+                     authority.apply.id,
+                     decision
+                   )
+
+          assert refund_id == owed.id
+
+          assert denied ==
+                   Commerce.apply_fixture_commercial_correction(
+                     authority.maker,
+                     authority.apply.id,
+                     decision
+                   )
+
+          assert [^owed] = purchase_refunds(accepted)
+
+          assert denied ==
+                   Commerce.finish_fixture_commercial_correction(
+                     authority.maker,
+                     authority.finance_close.id,
+                     decision,
+                     :close
+                   )
+
+          assert {:ok, %{refund_state: :owed}} =
+                   Commerce.finish_fixture_commercial_correction(
+                     authority.maker,
+                     authority.finance_reconcile.id,
+                     decision,
+                     :reconcile
+                   )
+
+          refute_receive {^tag, "POST", "/refund", _, _}
+          refute_receive {^tag, "GET", "/refund/" <> _, _, _}
+
+          assert {:ok, %{state: :revoked}} =
+                   NewYou.Identity.revoke_fixture_commercial_grant(
+                     authority.issuer.credentials,
+                     authority.approval.id,
+                     authority.apply.id
+                   )
+
+          authority = %{
+            authority
+            | maker: NewYou.Identity.CommercialGrantFixture.step_up!(fixture.actor)
+          }
+
+          views = {authority.maker, authority.finance_inspect.id, support.id}
+
+          # Only the existing payer-authorised fixture path may dispatch.
+          assert {:ok, _} = Commerce.reserve_fixture_refund(payer.credentials, refund_id)
+          assert {:ok, _} = Commerce.dispatch_fixture_refund(payer.credentials, refund_id)
+          assert_receive {^tag, "POST", "/refund", _, %{"transaction" => ^transaction}}
+
+          assert 202 == send_evidence(key, refund_data(owed), "processed")
+          assert [pending] = refund_receipts(owed.reference)
+          assert pending.state == :pending
+
+          latest = %{
+            id: decision,
+            state: :applied,
+            allocation: :excess,
+            amount_minor: @amount,
+            closed_at: nil
+          }
+
+          assert_case_views(
+            accepted,
+            primary,
+            payer,
+            recipient,
+            views,
+            {:unresolved, @amount, latest}
+          )
+
+          worker = Commerce.Workers.ProcessFixtureRefundReceipt
+          args = %{"primary_key" => %{"id" => pending.id}}
+          for job <- all_enqueued(worker: worker, args: args), do: Oban.delete_job(job.id)
+          refute_enqueued(worker: worker, args: args)
+
+          P805.with_rejected_insert("evidence_obligations", fn reached? ->
+            assert denied ==
+                     Commerce.finish_fixture_commercial_correction(
+                       authority.maker,
+                       authority.finance_reconcile.id,
+                       decision,
+                       :reconcile
+                     )
+
+            assert reached?.()
+          end)
+
+          refute_enqueued(worker: worker, args: args)
+
+          assert %{state: :pending} =
+                   Ash.get!(Commerce.FixtureRefundReceipt, pending.id, authorize?: false)
+
+          assert {:ok, %{refund_state: state}} =
+                   Commerce.finish_fixture_commercial_correction(
+                     authority.maker,
+                     authority.finance_reconcile.id,
+                     decision,
+                     :reconcile
+                   )
+
+          assert state != :processed
+          assert_enqueued(worker: worker, args: args)
+          evidence = commercial_decision_evidence(decision)
+
+          assert [applied] =
+                   Enum.filter(
+                     evidence,
+                     &(&1.evidence_type == :fixture_commercial_correction_applied)
+                   )
+
+          assert applied.source_operation_id == decision
+          assert applied.grant_id == authority.apply.id
+          assert applied.commercial_context["checker_grant_id"] == authority.check.id
+
+          assert applied.commercial_context["binding"] ==
+                   Base.encode16(staff_decision(decision).binding, case: :lower)
+
+          reconciliations =
+            Enum.filter(
+              evidence,
+              &(&1.evidence_type == :fixture_commercial_correction_reconciled)
+            )
+
+          assert length(reconciliations) == 2
+          assert length(Enum.uniq_by(reconciliations, & &1.source_operation_id)) == 2
+
+          assert Enum.all?(reconciliations, fn row ->
+                   row.case_id == case_id and row.actor_id == applied.actor_id and
+                     row.grant_id == authority.finance_reconcile.id and
+                     row.commercial_context["refund_id"] == refund_id and
+                     row.commercial_context["payment_id"] == owed.payment_id and
+                     row.commercial_context["reason"] == "verified_excess"
+                 end)
+
+          denials = Enum.filter(evidence, &(&1.outcome == :denied))
+
+          assert Enum.sort(Enum.map(denials, & &1.commercial_context["operation"])) ==
+                   ["apply", "apply", "close", "reconcile"]
+
+          assert Enum.all?(denials, &is_nil(&1.grant_id))
+
+          assert :ok = Commerce.apply_fixture_refund_receipt(pending.id)
+          assert :ok = Commerce.apply_fixture_refund_receipt(pending.id)
+
+          assert [
+                   %{
+                     id: ^refund_id,
+                     state: :processed,
+                     processed_receipt_id: receipt_id,
+                     acknowledged_at: nil
+                   }
+                 ] = purchase_refunds(accepted)
+
+          assert receipt_id == pending.id
+
+          # The scheduler can succeed with no eligible target delivery.
+          assert %{status: {:exit, 1}, cleanup: :confirmed, marker: nil} =
+                   refund_recovery_diagnostic(refund_id, "acknowledge")
+
+          assert %{acknowledged_at: nil} = read_refund(refund_id)
+          assert_case_views(accepted, primary, payer, recipient, views, {:processed, 0, latest})
+
+          assert {:ok, %{refund_state: :processed, closed_at: %DateTime{} = closed_at}} =
+                   Commerce.finish_fixture_commercial_correction(
+                     authority.maker,
+                     authority.finance_close.id,
+                     decision,
+                     :close
+                   )
+
+          assert {:error, :grant_unavailable} = Entitlements.apply_fixture_refund(refund_id)
+          assert [%{id: ^right_id, state: :held_unconsumed}] = plan_rights(recipient)
+
+          assert {:ok, %{payment_id: primary_id, state: :owed}} =
+                   Commerce.authorize_fixture_refund(
+                     payer.credentials,
+                     proof(refund_fields(accepted, primary, payer, recipient))
+                   )
+
+          assert primary_id == primary.id
+
+          assert_case_views(
+            accepted,
+            primary,
+            payer,
+            recipient,
+            views,
+            {:owed, @amount, %{latest | closed_at: closed_at}}
+          )
+
+          another_recipient = verified_party()
+
+          with_paid_plan(
+            payer,
+            another_recipient,
+            large_provider_id(),
+            &default_refund_reply/2,
+            fn other, other_payment, _, other_recipient, _, _ ->
+              assert {:ok, [effect]} = Commerce.open_plan_payment_consequences(other.purchase_id)
+              assert {:ok, %{id: other_right}} = Commerce.deliver_plan_payment_consequence(effect)
+              refute other_right == right_id
+              refute other_payment.id == owed.payment_id
+
+              assert denied ==
+                       Commerce.propose_fixture_commercial_correction(
+                         authority.maker,
+                         authority.propose.id,
+                         %{request | payment_id: other_payment.id}
+                       )
+
+              assert :ok =
+                       NewYou.Privacy.allow_fixture_commercial_case(
+                         payer.account_id,
+                         other.purchase_id
+                       )
+
+              assert {:ok, %{correction_status: :none}} =
+                       Commerce.read_fixture_commercial_case(
+                         payer.credentials,
+                         other.purchase_id,
+                         :payer
+                       )
+
+              assert [] == purchase_refunds(other)
+              assert [%{id: ^other_right, state: :held_unconsumed}] = plan_rights(other_recipient)
+            end
+          )
+        end)
+      end)
+    end)
+  end
+
   test "known-reference misses, timeouts and rate limits cap backoff with money still owed" do
     P805.with_fixture(fn ->
       calls = :counters.new(1, [:atomics])
@@ -3141,13 +4223,16 @@ defmodule NewYou.Commerce.HostedRefundTest do
   end
 
   defp run_recovery(id, phase \\ "read") do
+    assert %{status: :ok, cleanup: :confirmed, marker: :well221_completed} =
+             refund_recovery_diagnostic(id, phase)
+  end
+
+  defp refund_recovery_diagnostic(id, phase) do
     {executable, arguments} =
       FreshMix.command(["run", "--no-compile", "test/proof/well221_refund_restart.exs"])
 
     payload = Jason.encode!(%{refund_id: id, phase: phase})
-
-    assert %{status: :ok, cleanup: :confirmed, marker: :well221_completed} =
-             P815Port.run(executable, arguments, payload, 60_000)
+    P815Port.run(executable, arguments, payload, 60_000)
   end
 
   defp make_refund_due(id, attrs \\ %{}) do
@@ -3253,6 +4338,464 @@ defmodule NewYou.Commerce.HostedRefundTest do
     end)
   end
 
+  defp race_staff_invalidation(resource, invalidate, apply) do
+    parent = self()
+
+    revoker = Task.async(fn -> hold_invalidation(parent, resource, invalidate) end)
+
+    assert_receive :invalidation_written, 3_000
+
+    applier =
+      Task.async(fn ->
+        Sandbox.unboxed_run(Repo, fn ->
+          %{rows: [[backend]]} = Repo.query!("SELECT pg_backend_pid()")
+          send(parent, {:invalidation_race_backend, backend})
+          apply.()
+        end)
+      end)
+
+    assert_receive {:invalidation_race_backend, backend}, 3_000
+    assert_applier_blocked(backend)
+    send(revoker.pid, :commit_invalidation)
+    assert {:ok, :ok} = Task.await(revoker)
+    Task.await(applier)
+  end
+
+  defp hold_invalidation(parent, resource, invalidate) do
+    Sandbox.unboxed_run(Repo, fn ->
+      Ash.transact(resource, fn ->
+        invalidate.()
+        send(parent, :invalidation_written)
+
+        receive do
+          :commit_invalidation -> :ok
+        end
+      end)
+    end)
+  end
+
+  defp assert_applier_blocked(backend) do
+    deadline = System.monotonic_time(:millisecond) + 3_000
+
+    blocking = fn blocking ->
+      result = Repo.query!("SELECT cardinality(pg_blocking_pids($1))", [backend])
+
+      case result.rows do
+        [[count]] when count > 0 ->
+          :ok
+
+        [[0]] ->
+          assert System.monotonic_time(:millisecond) < deadline
+          Process.sleep(10)
+          blocking.(blocking)
+      end
+    end
+
+    blocking.(blocking)
+  end
+
+  defp race_staff_apply(apply) do
+    parent = self()
+
+    tasks = Enum.map(1..2, fn _ -> Task.async(fn -> wait_to_apply(parent, apply) end) end)
+
+    backends =
+      for task <- tasks do
+        pid = task.pid
+        assert_receive {:apply_ready, ^pid, backend}, 3_000
+        backend
+      end
+
+    assert length(Enum.uniq(backends)) == 2
+    Enum.each(tasks, &send(&1.pid, :apply))
+    Task.await_many(tasks, 10_000)
+  end
+
+  defp wait_to_apply(parent, apply) do
+    Sandbox.unboxed_run(Repo, fn ->
+      %{rows: [[backend]]} = Repo.query!("SELECT pg_backend_pid()")
+      send(parent, {:apply_ready, self(), backend})
+
+      receive do
+        :apply -> apply.()
+      end
+    end)
+  end
+
+  defp with_staff_plan(scopes \\ [], fun) do
+    NewYou.Proof.P813HoldFixture.with_fixture(fn fixture ->
+      with_paid_plan(fn accepted, payment, payer, recipient, _listener, tag ->
+        assert {:ok, [effect]} = Commerce.open_plan_payment_consequences(accepted.purchase_id)
+        assert {:ok, _} = Commerce.deliver_plan_payment_consequence(effect)
+
+        authority = staff_authority(fixture, accepted, payer, scopes)
+
+        request = %{
+          purchase_id: accepted.purchase_id,
+          payment_id: payment.id,
+          allocation: :plan,
+          amount_minor: accepted.terms.amount_minor,
+          reason: :unused_component
+        }
+
+        fun.(accepted, payment, payer, recipient, tag, authority, request)
+      end)
+    end)
+  end
+
+  defp close_staff_request(authority, decision),
+    do:
+      Commerce.finish_fixture_commercial_correction(
+        authority.maker,
+        authority.finance_close.id,
+        decision,
+        :close
+      )
+
+  defp settle_plan_staff_refund(id) do
+    refund = read_refund(id)
+
+    assert {:ok, receipt} =
+             Commerce.receive_fixture_commercial_settlement(
+               proof(%{
+                 scope: :s3_commercial_settlement,
+                 refund_id: id,
+                 purchase_id: refund.purchase_id,
+                 payment_id: refund.payment_id,
+                 amount_minor: refund.amount_minor,
+                 currency: refund.currency,
+                 allocation: :plan,
+                 outcome: :processed
+               })
+             )
+
+    assert :ok = Commerce.apply_fixture_refund_receipt(receipt)
+    Commerce.deliver_fixture_refund(id)
+  end
+
+  defp apply_staff_request(authority, decision),
+    do:
+      Commerce.apply_fixture_commercial_correction(authority.maker, authority.apply.id, decision)
+
+  defp commercial_decision_evidence(decision) do
+    NewYou.Audit.EvidenceObligation
+    |> Ash.Query.filter(
+      commercial_context[:decision_id] == ^decision or
+        commercial_context[:attempted_decision_id] == ^decision
+    )
+    |> Ash.read!(authorize?: false)
+  end
+
+  defp staff_decision(id),
+    do: Ash.get!(Commerce.FixtureCommercialDecision, id, authorize?: false)
+
+  defp commercial_support_grant(fixture, issuer, accepted, payer) do
+    alias NewYou.Identity.CommercialGrantFixture, as: Grants
+
+    approval =
+      Grants.approve(
+        accepted.purchase_id,
+        payer.account_id,
+        issuer,
+        fixture.approver,
+        :approve_support_commercial_grant
+      )
+
+    Grants.issue!(issuer, approval, fixture.actor, :support_commercial_read)
+  end
+
+  defp assert_case_views(
+         accepted,
+         primary,
+         payer,
+         recipient,
+         {staff, finance, support},
+         {status, outstanding, latest}
+       ) do
+    case_id = accepted.purchase_id
+    rights = %{plan: :held_unconsumed}
+
+    common = %{
+      case_reference: case_id,
+      product: :plan,
+      components: [:plan],
+      commercial_status: :verified,
+      correction_status: status
+    }
+
+    assert {:ok, support_view} =
+             Commerce.read_fixture_commercial_case(staff, case_id, {:support, support})
+
+    assert support_view == Map.put(common, :right_status, rights)
+
+    contract = %{
+      currency: "ZAR",
+      amount_minor: @amount,
+      allocation_version: accepted.terms.allocation_version,
+      accepted_allocation: accepted.terms.components
+    }
+
+    payer_view = Map.merge(common, contract)
+
+    assert {:ok, ^payer_view} =
+             Commerce.read_fixture_commercial_case(payer.credentials, case_id, :payer)
+
+    finance_view =
+      Map.merge(payer_view, %{
+        right_status: rights,
+        payer_id: payer.account_id,
+        recipient_id: recipient.account_id,
+        payment_id: primary.id,
+        outstanding_amount_minor: outstanding,
+        latest_decision: latest
+      })
+
+    assert {:ok, ^finance_view} =
+             Commerce.read_fixture_commercial_case(staff, case_id, {:finance, finance})
+
+    recipient_view = %{case_reference: case_id, components: [:plan], right_status: rights}
+
+    assert {:ok, ^recipient_view} =
+             Commerce.read_fixture_commercial_case(recipient.credentials, case_id, :recipient)
+  end
+
+  defp approved_staff_plan_correction(fixture, accepted, payer, payment) do
+    case_id = accepted.purchase_id
+    assert {:ok, [consequence]} = Commerce.open_plan_payment_consequences(case_id)
+    assert {:ok, _} = Commerce.deliver_plan_payment_consequence(consequence)
+    authority = staff_authority(fixture, accepted, payer)
+
+    decision =
+      approve_staff_request(authority, %{
+        purchase_id: case_id,
+        payment_id: payment.id,
+        allocation: :plan,
+        amount_minor: accepted.terms.amount_minor,
+        reason: :unused_component
+      })
+
+    fn ->
+      Commerce.apply_fixture_commercial_correction(authority.maker, authority.apply.id, decision)
+    end
+  end
+
+  defp staff_authority(fixture, accepted, payer, scopes \\ []) do
+    alias NewYou.Identity.CommercialGrantFixture, as: Grants
+
+    case_id = accepted.purchase_id
+    issuer = NewYou.Proof.P813HoldFixture.factor_member()
+
+    approval =
+      Grants.approve(
+        case_id,
+        payer.account_id,
+        issuer,
+        fixture.approver,
+        :approve_finance_commercial_grant
+      )
+
+    Grants.step_up!(issuer)
+    propose = Grants.issue!(issuer, approval, fixture.actor, :finance_correct_propose)
+    check = Grants.issue!(issuer, approval, fixture.reviewer, :finance_correct_approve)
+    apply = Grants.issue!(issuer, approval, fixture.actor, :finance_correct_apply)
+    optional = Map.new(scopes, &{&1, Grants.issue!(issuer, approval, fixture.actor, &1)})
+    maker = Grants.step_up!(fixture.actor)
+    checker = Grants.step_up!(fixture.reviewer)
+    assert :ok = NewYou.Privacy.allow_fixture_commercial_case(payer.account_id, case_id)
+
+    Map.merge(optional, %{
+      issuer: issuer,
+      approval: approval,
+      propose: propose,
+      check: check,
+      apply: apply,
+      maker: maker,
+      checker: checker
+    })
+  end
+
+  defp approve_staff_request(authority, request) do
+    assert {:ok, %{id: decision}} =
+             Commerce.propose_fixture_commercial_correction(
+               authority.maker,
+               authority.propose.id,
+               request
+             )
+
+    assert {:ok, %{state: :approved}} =
+             Commerce.review_fixture_commercial_correction(
+               authority.checker,
+               authority.check.id,
+               decision,
+               :approve
+             )
+
+    decision
+  end
+
+  defp exercise_staff_dispute_race(:dispute_first, apply, accepted, payment, key) do
+    receipt = receive_commercial_dispute(key, payment)
+
+    assert {:error, :commercial_correction_unavailable} =
+             race_staff_invalidation(
+               Commerce.Purchase,
+               fn -> assert :ok = Commerce.apply_fixture_dispute_receipt(receipt) end,
+               apply
+             )
+
+    assert %{state: :contested} = dispute_for_payment(payment)
+    assert [] == purchase_refunds(accepted)
+  end
+
+  defp exercise_staff_dispute_race(:staff_first, apply, accepted, payment, key) do
+    parent = self()
+    data = dispute_data(payment)
+
+    :ok =
+      P805.track_webhook_receipt_digest(
+        :crypto.hash(:sha256, Jason.encode!(%{event: "fixture.dispute", data: data}))
+      )
+
+    hook = {:staff_apply_race, make_ref()}
+
+    :ok =
+      :telemetry.attach(
+        hook,
+        [:new_you, :commerce, :fixture_commercial_decision, :checkpoint],
+        &hold_staff_obligation/4,
+        parent
+      )
+
+    applier = Task.async(fn -> Sandbox.unboxed_run(Repo, apply) end)
+
+    try do
+      pid = applier.pid
+      assert_receive {:staff_obligation_written, ^pid}, 3_000
+      dispute = Task.async(fn -> classify_competing_dispute(parent, key, payment, data) end)
+      assert_receive {:invalidation_race_backend, backend}, 3_000
+
+      refute Task.yield(dispute, 300),
+             "dispute completed before the staff transaction released its lock"
+
+      assert_applier_blocked(backend)
+      send(applier.pid, :commit_staff_apply)
+      assert {:ok, %{state: :applied, refund_id: refund_id}} = Task.await(applier)
+      assert :ok = Task.await(dispute)
+      assert [%{id: ^refund_id, state: :owed, claim_id: nil}] = purchase_refunds(accepted)
+      assert %{state: :contested, id: dispute_id} = dispute_for_payment(payment)
+      assert {:ok, :refund_owed} = FixtureDisputes.correction_overlap(dispute_id)
+    after
+      send(applier.pid, :commit_staff_apply)
+      :telemetry.detach(hook)
+    end
+  end
+
+  defp receive_commercial_dispute(key, payment) do
+    assert 202 == send_event(key, "fixture.dispute", dispute_data(payment))
+    assert [%{id: receipt, state: :pending}] = dispute_receipts(payment)
+    receipt
+  end
+
+  defp hold_staff_obligation(_, _, %{stage: :obligation_written}, parent) do
+    send(parent, {:staff_obligation_written, self()})
+
+    receive do
+      :commit_staff_apply -> :ok
+    end
+  end
+
+  defp hold_staff_obligation(_, _, _, _), do: :ok
+
+  defp classify_competing_dispute(parent, key, payment, data) do
+    Sandbox.unboxed_run(Repo, fn ->
+      %{rows: [[backend]]} = Repo.query!("SELECT pg_backend_pid()")
+      send(parent, {:invalidation_race_backend, backend})
+      assert 202 == send_event(key, "fixture.dispute", data, track?: false)
+      assert [%{id: receipt, state: :pending}] = dispute_receipts(payment)
+      Commerce.apply_fixture_dispute_receipt(receipt)
+    end)
+  end
+
+  defp prepare_commercial_refund_recovery(component, refund_id, right_id) do
+    for [id, _, _, _] <- refund_delivery_jobs(refund_id), do: Oban.delete_job(id)
+    assert [] == refund_delivery_jobs(refund_id)
+    assert %{state: :processed, acknowledged_at: nil} = read_refund(refund_id)
+
+    case component do
+      :plan ->
+        # Commerce committed; the exact right has not been ended and no work exists.
+        assert %{state: :held_unconsumed} = stored_plan_right(right_id)
+
+      :assessment ->
+        # The owner ended the right before process loss prevented acknowledgement.
+        assert :ok = Entitlements.apply_fixture_refund(refund_id)
+        assert %{state: :ended} = stored_plan_right(right_id)
+        assert %{acknowledged_at: nil} = read_refund(refund_id)
+        seed_exhausted_refund_delivery(refund_id)
+    end
+  end
+
+  defp seed_exhausted_refund_delivery(refund_id) do
+    job =
+      Commerce.Workers.DeliverFixtureRefund.new(
+        %{"primary_key" => %{"id" => refund_id}},
+        max_attempts: 1
+      )
+      |> Oban.insert!()
+
+    # Seed only the persisted terminal scheduler state of this test-owned job.
+    Repo.update!(Ecto.Changeset.change(job, state: "discarded", attempt: 1))
+    assert [[job.id, "discarded", 1, 1]] == refund_delivery_jobs(refund_id)
+  end
+
+  defp stored_component_rights(purchase, payment) do
+    Entitlements.PlanRight
+    |> Ash.Query.filter(purchase_id == ^purchase and payment_id == ^payment)
+    |> Ash.read!(authorize?: false)
+    |> Map.new(&{&1.component, &1})
+  end
+
+  defp refund_delivery_jobs(refund_id) do
+    Repo.query!(
+      """
+      SELECT id, state, attempt, max_attempts FROM oban_jobs
+      WHERE worker = $1 AND args->'primary_key'->>'id' = $2
+      ORDER BY id
+      """,
+      [inspect(Commerce.Workers.DeliverFixtureRefund), refund_id]
+    ).rows
+  end
+
+  defp with_paid_commercial_bundle(fun) do
+    payer = verified_party()
+    recipient = verified_party()
+    establish_clear_eligibility(recipient)
+    transaction = large_provider_id()
+
+    with_checkout(
+      payer,
+      recipient,
+      transaction,
+      &default_refund_reply/2,
+      fn accepted, reference, _listener, tag ->
+        assert :ok = HostedPaymentEvidence.verify_due(accepted.attempt_id)
+        assert_receive {^tag, "GET", "/transaction/verify/" <> ^reference, _, _}
+
+        assert [payment] =
+                 VerifiedPayment
+                 |> Ash.Query.filter(purchase_id == ^accepted.purchase_id)
+                 |> Ash.read!(authorize?: false)
+
+        assert {:ok, consequence} =
+                 Commerce.AssessmentAdmissions.open_credit_consequence(accepted.purchase_id)
+
+        fun.(accepted, payment, payer, recipient, consequence, tag)
+      end,
+      fn -> publish!(:bundle) end,
+      :bundle
+    )
+  end
+
   defp with_unpaid_plan(fun) do
     payer = verified_party()
     recipient = verified_party()
@@ -3273,11 +4816,12 @@ defmodule NewYou.Commerce.HostedRefundTest do
          transaction,
          refund_reply,
          fun,
-         publish \\ fn -> publish!(:plan, %{amount_minor: @amount, plan_list_minor: @amount}) end
+         publish \\ fn -> publish!(:plan, %{amount_minor: @amount, plan_list_minor: @amount}) end,
+         product \\ :plan
        ) do
     publish.()
     authority = parties(payer, recipient)
-    quote = quote!(authority, :plan)
+    quote = quote!(authority, product)
     assert {:ok, accepted} = OfferAdmission.accept(authority, acceptance(quote))
 
     assert {:ok, %{reference: reference}} =

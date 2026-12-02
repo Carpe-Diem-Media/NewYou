@@ -339,9 +339,10 @@ defmodule NewYou.Commerce.FixtureDisputes do
   defp classify_overlap(id) do
     with {:ok, %{payment_id: payment_id}, _} <- locked_case(id),
          {:ok, blocking?} <- blocking_case?(payment_id),
-         {:ok, %{status: status}} <- FixtureRefunds.payment_correction(payment_id) do
+         {:ok, %{status: status, processed?: processed?}} <-
+           FixtureRefunds.payment_correction(payment_id) do
       cond do
-        status == :unresolved or (blocking? and status == :processed) -> :unresolved
+        status == :unresolved or (blocking? and processed?) -> :unresolved
         blocking? and status == :owed -> :refund_owed
         true -> :none
       end

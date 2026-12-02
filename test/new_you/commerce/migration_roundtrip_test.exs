@@ -96,6 +96,176 @@ defmodule NewYou.Commerce.MigrationRoundtripTest do
     NewYou.Repo.Migrations.Well190PaystackTestInitialize
   }
 
+  test "commercial authority rollback preserves prior rows and refuses retained purpose or local refunds" do
+    migration = {
+      20_261_202_093_616,
+      "priv/repo/migrations/20261202093616_well237_fixture_commercial_authority.exs",
+      NewYou.Repo.Migrations.Well237FixtureCommercialAuthority
+    }
+
+    load_migrations([migration])
+    schema = "well237_" <> String.replace(Ecto.UUID.generate(), "-", "")
+
+    Sandbox.unboxed_run(Repo, fn ->
+      assert {:error, :probe_complete} =
+               Repo.transaction(fn ->
+                 Repo.query!("CREATE SCHEMA #{schema}")
+
+                 for table <-
+                       ~w(accounts commerce_plan_purchases evidence_obligations commerce_fixture_refund_receipts commerce_fixture_refunds identity_grants) do
+                   Repo.query!(
+                     "CREATE TABLE #{schema}.#{table} (LIKE public.#{table} INCLUDING ALL)"
+                   )
+                 end
+
+                 Repo.query!(
+                   "ALTER TABLE #{schema}.identity_grants DROP COLUMN commercial_case_id"
+                 )
+
+                 Repo.query!(
+                   "ALTER TABLE #{schema}.evidence_obligations DROP COLUMN IF EXISTS commercial_context"
+                 )
+
+                 Repo.query!(
+                   "ALTER TABLE #{schema}.commerce_fixture_refunds DROP COLUMN dispatchable"
+                 )
+
+                 Repo.query!("""
+                 INSERT INTO #{schema}.commerce_fixture_refund_receipts (source, digest, outcome)
+                 VALUES ('webhook', decode(repeat('11', 32), 'hex'), 'unqualified')
+                 """)
+
+                 run_migration(migration, :up, schema)
+                 run_migration(migration, :down, schema)
+                 run_migration(migration, :up, schema)
+
+                 assert [["webhook"]] =
+                          Repo.query!(
+                            "SELECT source FROM #{schema}.commerce_fixture_refund_receipts"
+                          ).rows
+
+                 Repo.query!("SAVEPOINT local_refund")
+
+                 Repo.query!("""
+                 INSERT INTO #{schema}.commerce_fixture_refunds
+                   (payer_id, payment_id, purchase_id, quote_id, transaction_id, reference,
+                    fingerprint, amount_minor, currency, allocation, dispatchable)
+                 VALUES (gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), gen_random_uuid(),
+                         '111', repeat('a', 32), decode(repeat('22', 32), 'hex'),
+                         100, 'ZAR', 'plan', false)
+                 """)
+
+                 Repo.query!("SAVEPOINT retain_local_refund")
+
+                 assert_raise Postgrex.Error,
+                              ~r/Cannot remove retained fixture commercial authority/,
+                              fn ->
+                                run_migration(migration, :down, schema)
+                              end
+
+                 Repo.query!("ROLLBACK TO SAVEPOINT retain_local_refund")
+
+                 assert [[false, "owed"]] =
+                          Repo.query!(
+                            "SELECT dispatchable, state FROM #{schema}.commerce_fixture_refunds"
+                          ).rows
+
+                 Repo.query!("ROLLBACK TO SAVEPOINT local_refund")
+
+                 # Seed only retention history, without a decision, grant or Audit row.
+                 # The fixture schema has no account rows; remove only its FK for this probe.
+                 Repo.query!("""
+                 ALTER TABLE #{schema}.privacy_fixture_commercial_purposes
+                   DROP CONSTRAINT privacy_fixture_commercial_purposes_subject_id_fkey
+                 """)
+
+                 Repo.query!("""
+                 INSERT INTO #{schema}.privacy_fixture_commercial_purposes
+                   (case_id, subject_id, "withdrawn?")
+                 VALUES (gen_random_uuid(), gen_random_uuid(), true)
+                 """)
+
+                 Repo.query!("""
+                 ALTER TABLE #{schema}.privacy_fixture_commercial_purposes
+                   ADD CONSTRAINT privacy_fixture_commercial_purposes_subject_id_fkey
+                   FOREIGN KEY (subject_id) REFERENCES #{schema}.accounts (id) NOT VALID
+                 """)
+
+                 Repo.query!("SAVEPOINT retain_commercial_purpose")
+
+                 assert_raise Postgrex.Error,
+                              ~r/Cannot remove retained fixture commercial authority/,
+                              fn ->
+                                run_migration(migration, :down, schema)
+                              end
+
+                 Repo.query!("ROLLBACK TO SAVEPOINT retain_commercial_purpose")
+
+                 assert [[true]] =
+                          Repo.query!(
+                            ~s(SELECT "withdrawn?" FROM #{schema}.privacy_fixture_commercial_purposes)
+                          ).rows
+
+                 Repo.rollback(:probe_complete)
+               end)
+    end)
+  end
+
+  test "commercial Audit binding rollback preserves retained evidence" do
+    migration = {
+      20_261_202_114_347,
+      "priv/repo/migrations/20261202114347_well237_commercial_audit_binding.exs",
+      NewYou.Repo.Migrations.Well237CommercialAuditBinding
+    }
+
+    load_migrations([migration])
+    schema = "well237_audit_" <> String.replace(Ecto.UUID.generate(), "-", "")
+
+    Sandbox.unboxed_run(Repo, fn ->
+      assert {:error, :probe_complete} =
+               Repo.transaction(fn ->
+                 Repo.query!("CREATE SCHEMA #{schema}")
+
+                 Repo.query!(
+                   "CREATE TABLE #{schema}.evidence_obligations (LIKE public.evidence_obligations INCLUDING ALL)"
+                 )
+
+                 Repo.query!(
+                   "ALTER TABLE #{schema}.evidence_obligations DROP COLUMN commercial_context"
+                 )
+
+                 run_migration(migration, :up, schema)
+                 run_migration(migration, :down, schema)
+                 run_migration(migration, :up, schema)
+
+                 Repo.query!("""
+                 INSERT INTO #{schema}.evidence_obligations
+                   (source_operation_id, source_occurred_at, evidence_type, actor_id, target_id,
+                    outcome, commercial_context)
+                 VALUES (gen_random_uuid(), now(), 'fixture_commercial_privileged_denied',
+                         gen_random_uuid(), gen_random_uuid(), 'denied', '{"operation":"apply"}')
+                 """)
+
+                 Repo.query!("SAVEPOINT retain_commercial_evidence")
+
+                 assert_raise Postgrex.Error,
+                              ~r/Cannot remove retained fixture commercial Audit binding/,
+                              fn ->
+                                run_migration(migration, :down, schema)
+                              end
+
+                 Repo.query!("ROLLBACK TO SAVEPOINT retain_commercial_evidence")
+
+                 assert [["apply"]] =
+                          Repo.query!(
+                            "SELECT commercial_context->>'operation' FROM #{schema}.evidence_obligations"
+                          ).rows
+
+                 Repo.rollback(:probe_complete)
+               end)
+    end)
+  end
+
   test "reconciliation migration preserves existing receipts and refuses to drop retained progress" do
     migration = {
       20_261_201_175_223,

@@ -131,6 +131,7 @@ jobs:
             Application.put_all_env(Config.Reader.read!("config/config.exs", env: Mix.env(), target: Mix.target()))
             Code.require_file("test/proof/well223_provider_disabled.exs")
             Code.require_file("test/proof/well218_provider_disabled.exs")
+            Code.require_file("test/proof/well237_provider_disabled.exs")
           '
 
   prod-exclusion:
@@ -155,6 +156,7 @@ jobs:
           elixir -pa '_build/prod/lib/*/ebin' -e '
             Mix.start()
             Code.require_file("test/proof/well218_provider_disabled.exs")
+            Code.require_file("test/proof/well237_provider_disabled.exs")
           '
 
   paystack-fast:
