@@ -8,6 +8,7 @@ from pathlib import Path
 import signal
 import socket
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -61,6 +62,44 @@ class LocalCoverageTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "first exited 37"):
                 local.run_commands(commands)
             self.assertTrue((root / "peer.log").exists())
+
+    def test_supervisor_reaps_exited_adopted_children_while_worker_runs(self):
+        # A terminated proof child can be adopted by the supervisor while the
+        # worker is still checking that the original process group is gone.
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            worker = root / "worker.py"
+            worker.write_text("""
+import os
+import subprocess
+import sys
+import time
+
+pid = int(subprocess.check_output([sys.executable, "-c",
+    "import os; pid=os.fork(); os._exit(0) if pid == 0 else print(pid, flush=True)"]))
+for _ in range(100):
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        sys.exit(0)
+    time.sleep(0.02)
+sys.exit(39)
+""")
+            supervisor = """
+import ctypes
+import os
+from pathlib import Path
+import sys
+from tools import exunit_local as local
+
+assert ctypes.CDLL(None).prctl(36, 1, 0, 0, 0) == 0
+root = Path(sys.argv[1])
+local.run_commands([("worker", [sys.executable, str(root / "worker.py")],
+    root, os.environ, root / "worker.log")], lambda: None)
+"""
+            result = subprocess.run([sys.executable, "-c", supervisor, str(root)],
+                                    capture_output=True, text=True, timeout=12)
+            self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_cancellation_is_observed_after_process_launch_is_owned(self):
         try:

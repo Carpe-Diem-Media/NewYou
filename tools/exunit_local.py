@@ -191,14 +191,20 @@ def stop_group(child):
             pass
 
 
-def orphan_children():
-    # Subreaper adopts proof processes that used their own process groups.
-    try:
-        while os.waitpid(-1, os.WNOHANG)[0]:
-            pass
-    except ChildProcessError:
-        return []
-    return [int(pid) for pid in Path("/proc/thread-self/children").read_text().split()]
+def orphan_children(workers=()):
+    # Reap exited adopted descendants promptly. Their proof owners may still be
+    # checking whether the original process group is gone. Popen owns the
+    # individual exit statuses of our direct workers.
+    remaining = []
+    for value in Path("/proc/thread-self/children").read_text().split():
+        pid = int(value)
+        if pid not in workers:
+            try:
+                if os.waitpid(pid, os.WNOHANG)[0] == 0:
+                    remaining.append(pid)
+            except ChildProcessError:
+                pass
+    return remaining
 
 
 def drain_orphans():
@@ -230,10 +236,12 @@ def run_commands(commands, observe=None):
                                            stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
             children.append((name, process, logfile))
         pending = list(children)
+        worker_pids = {process.pid for _, process, _ in children}
         while pending:
             check_cancelled()
             if observe is not None:
                 observe()
+                orphan_children(worker_pids)
             for item in pending[:]:
                 name, child, logfile = item
                 status = child.poll()
@@ -241,7 +249,7 @@ def run_commands(commands, observe=None):
                     ci.require(status == 0, f"{name} exited {status}. See {logfile}")
                     pending.remove(item)
             if pending:
-                time.sleep(0.2)
+                time.sleep(0.05)
         check_cancelled()
         if observe is not None and orphan_children():
             raise ValueError("worker left an owned child process after exit")
