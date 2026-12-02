@@ -8,14 +8,18 @@ defmodule NewYou.Audit.FixtureCommercialDenials do
   # supplied. A denial must not resolve those references or expose existence.
   def record(credentials, reference, grant_id, operation, view \\ nil) do
     unless Ash.DataLayer.in_transaction?(EvidenceObligation) do
-      Repo.without_query_telemetry(fn ->
-        Ash.transact(EvidenceObligation, fn ->
-          record_locked(credentials, uuid(reference), uuid(grant_id), operation, view)
-        end)
-      end)
+      record_in_transaction(credentials, uuid(reference), uuid(grant_id), operation, view)
     end
 
     :ok
+  end
+
+  defp record_in_transaction(credentials, id, grant_id, operation, view) do
+    Repo.without_query_telemetry(fn ->
+      Ash.transact(EvidenceObligation, fn ->
+        record_locked(credentials, id, grant_id, operation, view)
+      end)
+    end)
   end
 
   defp record_locked(credentials, id, grant_id, operation, view) do

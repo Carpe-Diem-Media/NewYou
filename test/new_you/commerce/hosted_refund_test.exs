@@ -112,6 +112,12 @@ defmodule NewYou.Commerce.HostedRefundTest do
                  Commerce.read_fixture_commercial_case(recipient.credentials, case_id, :recipient)
 
         assert rights == finance.right_status
+
+        with_signing_key(fn key ->
+          assert 202 == send_event(key, "fixture.dispute", dispute_data(payment))
+          assert %{id: dispute_id, state: :contested} = apply_dispute_receipts(payment)
+          assert {:ok, :unresolved} = FixtureDisputes.correction_overlap(dispute_id)
+        end)
       end)
     end)
   end

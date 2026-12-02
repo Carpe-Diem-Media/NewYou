@@ -152,10 +152,12 @@ defmodule NewYou.Identity.FixtureCommercialGrants do
   end
 
   defp transact(credentials, id, grant_id, operation, fun) do
-    with {:ok, {:ok, %IdentityGrant{} = grant}} <-
-           Repo.without_query_telemetry(fn -> Ash.transact([Account, IdentityGrant], fun) end) do
-      {:ok, grant}
-    else
+    result = Repo.without_query_telemetry(fn -> Ash.transact([Account, IdentityGrant], fun) end)
+
+    case result do
+      {:ok, {:ok, %IdentityGrant{} = grant}} ->
+        {:ok, grant}
+
       _ ->
         Audit.FixtureCommercialDenials.record(credentials, id, grant_id, operation)
         @unavailable

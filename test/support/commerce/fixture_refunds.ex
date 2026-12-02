@@ -483,14 +483,16 @@ defmodule NewYou.Commerce.FixtureRefunds do
            FixtureRefundReceipt
            |> Ash.Query.filter(state == :pending and reference == ^reference)
            |> Ash.read(authorize?: false) do
-      Enum.reduce_while(receipts, :ok, fn receipt, :ok ->
-        case receipt |> AshOban.build_trigger(:process) |> Oban.insert() do
-          {:ok, _} -> {:cont, :ok}
-          {:error, _} -> {:halt, @unavailable}
-        end
-      end)
+      Enum.reduce_while(receipts, :ok, &schedule_evidence/2)
     else
       _ -> @unavailable
+    end
+  end
+
+  defp schedule_evidence(receipt, :ok) do
+    case receipt |> AshOban.build_trigger(:process) |> Oban.insert() do
+      {:ok, _} -> {:cont, :ok}
+      {:error, _} -> {:halt, @unavailable}
     end
   end
 
@@ -500,7 +502,12 @@ defmodule NewYou.Commerce.FixtureRefunds do
   Callers changing a correction or right must hold the Purchase lock.
   """
   @spec payment_correction(Ecto.UUID.t()) ::
-          {:ok, %{status: :none | :owed | :unresolved | :processed, plan_ended?: boolean()}}
+          {:ok,
+           %{
+             status: :none | :owed | :unresolved | :processed,
+             processed?: boolean(),
+             plan_ended?: boolean()
+           }}
           | {:error, term()}
   def payment_correction(payment_id) do
     with {:ok, refunds} <-
@@ -518,7 +525,12 @@ defmodule NewYou.Commerce.FixtureRefunds do
           true -> :none
         end
 
-      {:ok, %{status: status, plan_ended?: Enum.any?(processed, &(&1.allocation == :plan))}}
+      {:ok,
+       %{
+         status: status,
+         processed?: processed != [],
+         plan_ended?: Enum.any?(processed, &(&1.allocation == :plan))
+       }}
     end
   end
 
