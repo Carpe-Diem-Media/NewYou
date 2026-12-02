@@ -244,6 +244,12 @@ defmodule NewYou.Commerce.FixtureCommercialDecisions do
          {:ok, digest} <- binding(purchase, decision),
          true <- decision.binding == digest do
       with {:ok, refund} <- FixtureRefunds.commit_staff_refund_locked(purchase, decision),
+           :ok <-
+             :telemetry.execute(
+               [:new_you, :commerce, :fixture_commercial_apply],
+               %{count: 1},
+               %{}
+             ),
            {:ok, applied} <-
              Ash.update(decision, %{refund_id: refund.id}, action: :consume, authorize?: false),
            {:ok, _} <- evidence(applied, authority, :fixture_commercial_correction_applied) do

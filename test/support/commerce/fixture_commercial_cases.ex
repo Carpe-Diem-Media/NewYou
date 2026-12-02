@@ -3,7 +3,7 @@ defmodule NewYou.Commerce.FixtureCommercialCases do
 
   alias NewYou.{Audit, Entitlements, Identity}
   alias NewYou.Commerce.{FixtureCommercialDecisions, FixtureCorrectionSource, FixtureRefunds}
-  alias NewYou.Commerce.{HostedDispatch, OfferAdmission}
+  alias NewYou.Commerce.{FixtureDispute, FixtureDisputeReceipt, HostedDispatch, OfferAdmission}
   alias NewYou.Commerce.{Purchase, VerifiedPayment}
   alias NewYou.Identity.FixtureCommercialGrants
   alias NewYou.Privacy.FixtureCommercialPurposes
@@ -40,10 +40,11 @@ defmodule NewYou.Commerce.FixtureCommercialCases do
              purchase.recipient_id,
              Map.keys(terms.components)
            ),
-         {:ok, details} <- role_details(role, purchase, payment),
+         {:ok, details} <- role_details(role, purchase),
+         {:ok, dispute_status} <- dispute_status(role, payment),
          {:ok, _} <- record_disclosure(purchase, actor, grant) do
       projection = project(role, purchase, terms, payment, status, correction_status, rights)
-      {:ok, Map.merge(projection, details)}
+      {:ok, projection |> Map.merge(details) |> Map.merge(dispute_status)}
     else
       _ -> @unavailable
     end
@@ -139,22 +140,48 @@ defmodule NewYou.Commerce.FixtureCommercialCases do
 
   defp component_labels(terms), do: Enum.sort(Map.keys(terms.components))
 
-  defp role_details(:finance, purchase, payment) do
+  defp role_details(:finance, purchase) do
     with {:ok, decision} <- FixtureCommercialDecisions.latest_locked(purchase.id),
-         {:ok, amount} <- outstanding_minor(payment) do
+         {:ok, amount} <- outstanding_minor(purchase.id) do
       {:ok, %{latest_decision: decision, outstanding_amount_minor: amount}}
     end
   end
 
-  defp role_details(_, _, _), do: {:ok, %{}}
+  defp role_details(_, _), do: {:ok, %{}}
 
-  defp outstanding_minor(nil), do: {:ok, 0}
-
-  defp outstanding_minor(payment) do
+  defp outstanding_minor(purchase_id) do
     NewYou.Commerce.FixtureRefund
-    |> Ash.Query.filter(payment_id == ^payment.id and state != :processed)
+    |> Ash.Query.filter(purchase_id == ^purchase_id and state != :processed)
     |> Ash.sum(:amount_minor, default: 0, authorize?: false)
   end
+
+  defp dispute_status(:recipient, _), do: {:ok, %{}}
+  defp dispute_status(_, nil), do: {:ok, %{}}
+
+  defp dispute_status(_, %{id: payment_id}) do
+    disputes = Ash.Query.filter(FixtureDispute, payment_id == ^payment_id)
+
+    receipts =
+      Ash.Query.filter(FixtureDisputeReceipt, payment_id == ^payment_id and state == :pending)
+
+    with {:ok, pending?} <- Ash.exists(receipts, authorize?: false),
+         {:ok, cases} <-
+           disputes
+           |> Ash.Query.select([:state, :conflict?])
+           |> Ash.Query.distinct([:state, :conflict?])
+           |> Ash.read(authorize?: false) do
+      states = Enum.map(cases, &disclosed_dispute_state/1)
+      states = if pending?, do: [:unresolved | states], else: states
+
+      {:ok, disclosed_dispute_status(states)}
+    end
+  end
+
+  defp disclosed_dispute_state(%{conflict?: true}), do: :unresolved
+  defp disclosed_dispute_state(%{state: state}), do: state
+
+  defp disclosed_dispute_status([]), do: %{}
+  defp disclosed_dispute_status(states), do: %{dispute_statuses: Enum.sort(Enum.uniq(states))}
 
   defp record_disclosure(purchase, actor, grant) do
     Audit.establish_identity_security_obligation(%{

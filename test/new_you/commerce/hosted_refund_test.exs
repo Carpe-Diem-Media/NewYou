@@ -380,6 +380,29 @@ defmodule NewYou.Commerce.HostedRefundTest do
     end
   end
 
+  test "staff apply and a competing dispute preserve the one authoritative ordering" do
+    for order <- [:dispute_first, :staff_first] do
+      NewYou.Proof.P813HoldFixture.with_fixture(fn fixture ->
+        with_paid_plan(fn accepted, payment, payer, _recipient, _listener, tag ->
+          apply = approved_staff_plan_correction(fixture, accepted, payer, payment)
+
+          with_signing_key(fn key ->
+            exercise_staff_dispute_race(order, apply, accepted, payment, key)
+
+            assert {:ok, %{dispute_statuses: [:contested]}} =
+                     Commerce.read_fixture_commercial_case(
+                       payer.credentials,
+                       accepted.purchase_id,
+                       :payer
+                     )
+
+            refute_receive {^tag, "POST", "/refund", _, _}
+          end)
+        end)
+      end)
+    end
+  end
+
   test "an original Plan grant without a dispute waits for the recipient's security hold to clear" do
     P805.with_fixture(fn ->
       with_paid_plan(fn accepted, payment, _payer, recipient, _, _ ->
@@ -3695,6 +3718,127 @@ defmodule NewYou.Commerce.HostedRefundTest do
       receive do
         :apply -> apply.()
       end
+    end)
+  end
+
+  defp approved_staff_plan_correction(fixture, accepted, payer, payment) do
+    alias NewYou.Identity.CommercialGrantFixture, as: Grants
+
+    case_id = accepted.purchase_id
+    assert {:ok, [consequence]} = Commerce.open_plan_payment_consequences(case_id)
+    assert {:ok, _} = Commerce.deliver_plan_payment_consequence(consequence)
+    issuer = NewYou.Proof.P813HoldFixture.factor_member()
+
+    approval =
+      Grants.approve(
+        case_id,
+        payer.account_id,
+        issuer,
+        fixture.approver,
+        :approve_finance_commercial_grant
+      )
+
+    Grants.step_up!(issuer)
+    propose = Grants.issue!(issuer, approval, fixture.actor, :finance_correct_propose)
+    check = Grants.issue!(issuer, approval, fixture.reviewer, :finance_correct_approve)
+    apply = Grants.issue!(issuer, approval, fixture.actor, :finance_correct_apply)
+    maker = Grants.step_up!(fixture.actor)
+    checker = Grants.step_up!(fixture.reviewer)
+    assert :ok = NewYou.Privacy.allow_fixture_commercial_case(payer.account_id, case_id)
+
+    assert {:ok, %{id: decision}} =
+             Commerce.propose_fixture_commercial_correction(maker, propose.id, %{
+               purchase_id: case_id,
+               payment_id: payment.id,
+               allocation: :plan,
+               amount_minor: accepted.terms.amount_minor,
+               reason: :unused_component
+             })
+
+    assert {:ok, %{state: :approved}} =
+             Commerce.review_fixture_commercial_correction(checker, check.id, decision, :approve)
+
+    fn -> Commerce.apply_fixture_commercial_correction(maker, apply.id, decision) end
+  end
+
+  defp exercise_staff_dispute_race(:dispute_first, apply, accepted, payment, key) do
+    receipt = receive_commercial_dispute(key, payment)
+
+    assert {:error, :commercial_correction_unavailable} =
+             race_staff_invalidation(
+               Commerce.Purchase,
+               fn -> assert :ok = Commerce.apply_fixture_dispute_receipt(receipt) end,
+               apply
+             )
+
+    assert %{state: :contested} = dispute_for_payment(payment)
+    assert [] == purchase_refunds(accepted)
+  end
+
+  defp exercise_staff_dispute_race(:staff_first, apply, accepted, payment, key) do
+    parent = self()
+    data = dispute_data(payment)
+
+    :ok =
+      P805.track_webhook_receipt_digest(
+        :crypto.hash(:sha256, Jason.encode!(%{event: "fixture.dispute", data: data}))
+      )
+
+    hook = {:staff_apply_race, make_ref()}
+
+    :ok =
+      :telemetry.attach(
+        hook,
+        [:new_you, :commerce, :fixture_commercial_apply],
+        &hold_staff_obligation/4,
+        parent
+      )
+
+    applier = Task.async(fn -> Sandbox.unboxed_run(Repo, apply) end)
+
+    try do
+      pid = applier.pid
+      assert_receive {:staff_obligation_written, ^pid}, 3_000
+      dispute = Task.async(fn -> classify_competing_dispute(parent, key, payment, data) end)
+      assert_receive {:invalidation_race_backend, backend}, 3_000
+
+      refute Task.yield(dispute, 300),
+             "dispute completed before the staff transaction released its lock"
+
+      assert_applier_blocked(backend)
+      send(applier.pid, :commit_staff_apply)
+      assert {:ok, %{state: :applied, refund_id: refund_id}} = Task.await(applier)
+      assert :ok = Task.await(dispute)
+      assert [%{id: ^refund_id, state: :owed, claim_id: nil}] = purchase_refunds(accepted)
+      assert %{state: :contested, id: dispute_id} = dispute_for_payment(payment)
+      assert {:ok, :refund_owed} = FixtureDisputes.correction_overlap(dispute_id)
+    after
+      send(applier.pid, :commit_staff_apply)
+      :telemetry.detach(hook)
+    end
+  end
+
+  defp receive_commercial_dispute(key, payment) do
+    assert 202 == send_event(key, "fixture.dispute", dispute_data(payment))
+    assert [%{id: receipt, state: :pending}] = dispute_receipts(payment)
+    receipt
+  end
+
+  defp hold_staff_obligation(_, _, _, parent) do
+    send(parent, {:staff_obligation_written, self()})
+
+    receive do
+      :commit_staff_apply -> :ok
+    end
+  end
+
+  defp classify_competing_dispute(parent, key, payment, data) do
+    Sandbox.unboxed_run(Repo, fn ->
+      %{rows: [[backend]]} = Repo.query!("SELECT pg_backend_pid()")
+      send(parent, {:invalidation_race_backend, backend})
+      assert 202 == send_event(key, "fixture.dispute", data, track?: false)
+      assert [%{id: receipt, state: :pending}] = dispute_receipts(payment)
+      Commerce.apply_fixture_dispute_receipt(receipt)
     end)
   end
 
