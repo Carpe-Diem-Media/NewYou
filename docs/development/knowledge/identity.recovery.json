@@ -1058,7 +1058,7 @@
       ]
     },
     {
-      "summary": "Before any child starts or a request is admitted, DEV and TEST application start loads the measured Recovery request modules with native BEAM loading. A load failure stops startup and reports a count and at most five module/reason pairs. Readiness runs no query, lock or write and creates no case, Token or message intent. An embedded release already loads these modules from its boot script.",
+      "summary": "Before any child starts or a request is admitted, DEV and TEST application start loads the measured Recovery request modules with native BEAM loading. A load failure stops startup and reports a count and at most five module/reason pairs. prepare/0 calls only the native loader: it makes no Recovery call, query, lock or write. The list was measured on the resumed proof_pending and held request paths; other paths are not claimed. An embedded release already loads these modules from its boot script.",
       "source_ids": [
         "readiness",
         "application",
@@ -1256,8 +1256,8 @@
         "Application start leaves every declared module loaded. The declared modules are unique, have BEAM files, exclude TEST proof seams and declare no on_load hook.",
         "A module that cannot load fails readiness with a bounded diagnostic. Readiness emits no Repo query telemetry."
       ],
-      "proves": "Startup readiness is complete, bounded and free of database effects.",
-      "limits": "The fresh-BEAM first-request proof lives in the concurrency test; the module list is a measured set and must be remeasured when the Recovery request path changes.",
+      "proves": "Every declared module is loaded after application start, the declared list carries no TEST seam or on_load hook, a load failure returns a bounded diagnostic, and calling prepare/0 after start emits no Repo query telemetry.",
+      "limits": "It checks the declared list, not whether that list covers every Recovery request path, and its telemetry check runs after the modules are already loaded. The fresh-BEAM first-request check in the concurrency test covers the resumed proof_pending path only. The list is a measured set and must be remeasured when the Recovery request path changes.",
       "source_ids": [
         "readiness_test",
         "readiness"
