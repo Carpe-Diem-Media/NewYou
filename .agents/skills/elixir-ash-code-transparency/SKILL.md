@@ -46,6 +46,8 @@ Do not invoke it merely because an unrelated `.ex` file changed.
 - Phoenix must not become a second domain layer.
 - Prefer current Ash semantics for the project's installed version; verify version-sensitive behaviour against authoritative docs or installed dependency source.
 
+Keep material operation boundaries and unexpected failures diagnosable through bounded operational evidence. Exclude business payloads from diagnostics and preserve expected rejection semantics.
+
 ## Verification
 
 Follow `AGENTS.md` and the existing

@@ -115,6 +115,12 @@ Create or maintain the required canonical capability JSON in the same implementa
 
 Do not wait for human approval of ordinary compliant implementation choices. Continue unless an unresolved choice meets the escalation threshold in `AGENTS.md`.
 
+### Runtime evidence in the proof matrix
+
+For material runtime changes, record how existing instrumentation diagnoses unexpected failures, correlates execution across requests, actions and jobs, and exposes important latency, retry growth or unresolved obligations. Check what the diagnostics could disclose. Extend instrumentation only for a demonstrated gap, using the [observability runbook](../../../docs/development/observability-runbook.md).
+
+Use the applicable description in the same proof matrix: `NOT_APPLICABLE`, `EXISTING_COVERAGE`, `EXTENDED_COVERAGE`, `INVESTIGATION_REQUIRED`, or `UNAVAILABLE`. Use runtime debugging for material unexplained anomalies and record alternative proof and limits when diagnostics are unavailable. These descriptions do not change Plane state or verification gates.
+
 ### Change-impact assessment
 
 For material changes, identify affected public interfaces, direct and indirect consumers, the owning Domain, persistence boundaries and relevant existing tests. Use Floorplan and canonical capability maps for discovery. Verify the boundaries through current source, native dependency analysis and framework introspection where applicable.
