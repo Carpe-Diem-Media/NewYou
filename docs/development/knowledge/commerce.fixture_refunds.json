@@ -6,7 +6,7 @@
     "WELL-221"
   ],
   "implementation_revision": {
-    "git_sha": "bfb78b24e1a2862035e35a00a61f38173f0504a8",
+    "git_sha": "3aae710c9b317e96886db08a95a4d507ff47f1e9",
     "semantics": "Provider-disabled refund dispatch, recoverable capped reads, source-qualified excess, durable provider ID conflict classification and privacy-safe Entitlements convergence."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -812,25 +812,25 @@
       "id": "requests",
       "path": "test/support/commerce/fixture_refunds.ex",
       "symbol": "def authorize(credentials, proof)",
-      "sha256": "d0021e1746b3d65a7c56db63c4b3dfc95c2692a0c3f9207b0db7b05097fda6af"
+      "sha256": "df169b02a5cccfe76a85f31e9ee2ff9e6d30362bb3bd3ff7f3a6bb4585473330"
     },
     {
       "id": "claim",
       "path": "test/support/commerce/fixture_refunds.ex",
       "symbol": "defp committed_claim?",
-      "sha256": "d0021e1746b3d65a7c56db63c4b3dfc95c2692a0c3f9207b0db7b05097fda6af"
+      "sha256": "df169b02a5cccfe76a85f31e9ee2ff9e6d30362bb3bd3ff7f3a6bb4585473330"
     },
     {
       "id": "owner_read",
       "path": "test/support/commerce/fixture_refunds.ex",
       "symbol": "def read_due",
-      "sha256": "d0021e1746b3d65a7c56db63c4b3dfc95c2692a0c3f9207b0db7b05097fda6af"
+      "sha256": "df169b02a5cccfe76a85f31e9ee2ff9e6d30362bb3bd3ff7f3a6bb4585473330"
     },
     {
       "id": "qualification",
       "path": "test/support/commerce/fixture_refunds.ex",
       "symbol": "defp qualify_progress",
-      "sha256": "d0021e1746b3d65a7c56db63c4b3dfc95c2692a0c3f9207b0db7b05097fda6af"
+      "sha256": "df169b02a5cccfe76a85f31e9ee2ff9e6d30362bb3bd3ff7f3a6bb4585473330"
     },
     {
       "id": "excess",
@@ -890,7 +890,7 @@
       "id": "test",
       "path": "test/new_you/commerce/hosted_refund_test.exs",
       "symbol": "defmodule NewYou.Commerce.HostedRefundTest",
-      "sha256": "7d863b2be7d76b02f5f7db8a659f6f6d4ae4d6301df278436d8533b0f2abb6be"
+      "sha256": "813751f59f2f63d0274cb0de7bd6f50c13bf850d4526856f4673bd9e706d11e2"
     },
     {
       "id": "fresh",

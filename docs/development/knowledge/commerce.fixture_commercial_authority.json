@@ -6,7 +6,7 @@
     "WELL-237"
   ],
   "implementation_revision": {
-    "git_sha": "bfb78b24e1a2862035e35a00a61f38173f0504a8",
+    "git_sha": "3aae710c9b317e96886db08a95a4d507ff47f1e9",
     "semantics": "TEST commercial authority with decision-bound Audit, provider-disabled component refunds, existing verified-excess recognition, and retention-safe migration rollback."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -598,7 +598,7 @@
         "explicit proposal withdrawal and staff apply obey both Purchase lock orderings",
         "staff recognises the verified excess and reconciles existing owner evidence without dispatch"
       ],
-      "proves": "F03\u2013F08 independent review and apply, exact deadline, stale authority, original allocations, current scoped reconciliation, rollback, independent races and both recovery cuts.",
+      "proves": "F03\u2013F08 independent review and apply, exact deadline, stale authority, original allocations, current scoped reconciliation, rollback, independent races and both recovery cuts. Mixed outstanding status remains independent of unresolved dispute overlap.",
       "limits": "New staff paths perform no transport. Existing fixture checkout and payer-authorised excess settlement use a pinned loopback receiver.",
       "source_ids": [
         "test_decisions",
@@ -697,7 +697,7 @@
       "id": "grants",
       "path": "test/support/identity/fixture_commercial_grants.ex",
       "symbol": "def authorize_locked",
-      "sha256": "051da44b2462084324d092bddb693b14df719134cf8da2fc79ca73501b90fe9b"
+      "sha256": "98eaa8746b2507ee971d69be9b35734ce2fc3eb4c589e5cab532ec058c77280e"
     },
     {
       "id": "authority",
@@ -721,13 +721,13 @@
       "id": "denials",
       "path": "test/support/audit/fixture_commercial_denials.ex",
       "symbol": "def record",
-      "sha256": "f0beb5d621625bc5de92895a336ab9259f56a27c1ae6b66ba08016b301364b18"
+      "sha256": "7edabbd34023f8e926d5fcdec6b908031c8e5a56bd1a575b2d5a2081ae94e3c6"
     },
     {
       "id": "refund",
       "path": "test/support/commerce/fixture_refunds.ex",
       "symbol": "def receive_commercial_settlement",
-      "sha256": "d0021e1746b3d65a7c56db63c4b3dfc95c2692a0c3f9207b0db7b05097fda6af"
+      "sha256": "df169b02a5cccfe76a85f31e9ee2ff9e6d30362bb3bd3ff7f3a6bb4585473330"
     },
     {
       "id": "refund_resource",
@@ -763,7 +763,7 @@
       "id": "test_decisions",
       "path": "test/new_you/commerce/hosted_refund_test.exs",
       "symbol": "uses the accepted bundle allocation and recovers without staff authority",
-      "sha256": "7d863b2be7d76b02f5f7db8a659f6f6d4ae4d6301df278436d8533b0f2abb6be"
+      "sha256": "813751f59f2f63d0274cb0de7bd6f50c13bf850d4526856f4673bd9e706d11e2"
     },
     {
       "id": "restart",
