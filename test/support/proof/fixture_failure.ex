@@ -35,6 +35,18 @@ defmodule NewYou.Proof.FixtureFailure do
     WithClauseError
   ]
 
+  @erlang_categories %{
+    badarg: "ArgumentError",
+    badarith: "ArithmeticError",
+    badfun: "BadFunctionError",
+    badmatch: "MatchError",
+    case_clause: "CaseClauseError",
+    cond_clause: "CondClauseError",
+    function_clause: "FunctionClauseError",
+    undef: "UndefinedFunctionError",
+    with_clause: "WithClauseError"
+  }
+
   @impl true
   def message(%__MODULE__{phase: phase, category: category, scope: nil}) do
     "P8-05 fixture #{phase} failed (#{category})"
@@ -58,21 +70,29 @@ defmodule NewYou.Proof.FixtureFailure do
   end
 
   def caught(phase, kind, reason, stacktrace) do
-    frames = Enum.map(stacktrace, &safe_frame/1)
-    normal = Exception.normalize(kind, reason, frames)
-    {category, scope} = details(kind, normal)
+    # Some Erlang exception normalizers inspect the original argument.
+    {category, scope} = details(kind, reason)
     failure = %__MODULE__{phase: phase, category: category, scope: scope}
-    {:raised, kind, failure, frames}
+    {:raised, kind, failure, Enum.map(stacktrace, &safe_frame/1)}
   end
 
-  defp details(:error, %KeyError{key: scope}) when scope in @scopes, do: {"KeyError", scope}
-  defp details(:error, %KeyError{}), do: {"KeyError", nil}
+  defp details(:error, %KeyError{key: key}), do: missing_key(key)
+  defp details(:error, {:badkey, key, _term}), do: missing_key(key)
+  defp details(:error, {:badkey, key}), do: missing_key(key)
 
   defp details(:error, %{__struct__: category}) when category in @categories,
     do: {inspect(category), nil}
 
+  defp details(:error, {tag, _}) when is_atom(tag), do: details(:error, tag)
+
+  defp details(:error, tag) when is_atom(tag),
+    do: {Map.get(@erlang_categories, tag, "exception"), nil}
+
   defp details(:error, _), do: {"exception", nil}
   defp details(kind, _), do: {Atom.to_string(kind), nil}
+
+  defp missing_key(scope) when scope in @scopes, do: {"KeyError", scope}
+  defp missing_key(_), do: {"KeyError", nil}
 
   # Error metadata and frame arguments may hold the same private input as the
   # exception. Keep only the information used to locate the failing call.

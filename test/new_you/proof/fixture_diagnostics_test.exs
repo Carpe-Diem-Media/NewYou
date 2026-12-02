@@ -35,8 +35,9 @@ defmodule NewYou.Proof.FixtureDiagnosticsTest do
           {"MatchError", fn -> raise MatchError, term: {:error, @canaries} end},
           {"AssertionError", fn -> assert_ok({:error, @canaries}) end},
           {"RuntimeError", fn -> raise inspect(@canaries) end},
-          {"UndefinedFunctionError", fn -> apply(Atom, :well238_missing, [@canaries]) end},
-          {"ArgumentError", &raise_with_frame_arguments/0}
+          {"UndefinedFunctionError", fn -> raise_with_frame_arguments(:undef) end},
+          {"ArgumentError", &raise_with_frame_arguments/0},
+          {"ArgumentError", fn -> raise_with_frame_arguments({:badarg, @canaries}) end}
         ] do
       {output, log} =
         ExUnit.CaptureLog.with_log(fn -> diagnostic(fn -> P805.with_fixture(callback) end) end)
@@ -129,21 +130,19 @@ defmodule NewYou.Proof.FixtureDiagnosticsTest do
 
   defp assert_ok(result), do: assert({:ok, _} = result)
 
-  defp raise_with_frame_arguments do
-    :erlang.raise(:error, %ArgumentError{}, [
+  defp raise_with_frame_arguments(reason \\ %ArgumentError{}) do
+    :erlang.raise(:error, reason, [
       {__MODULE__, :raise_with_frame_arguments, [@canaries],
        file: ~c"fixture_diagnostics_test.exs", line: __ENV__.line}
     ])
   end
 
   defp diagnostic(fun) do
-    try do
-      fun.()
-    catch
-      kind, reason -> Exception.format(kind, reason, __STACKTRACE__)
-    else
-      _ -> flunk("expected fixture failure")
-    end
+    fun.()
+  catch
+    kind, reason -> Exception.format(kind, reason, __STACKTRACE__)
+  else
+    _ -> flunk("expected fixture failure")
   end
 
   defp assert_safe(output, log, details) do
