@@ -493,7 +493,8 @@ defmodule NewYou.Proof.P815Port do
       rollback_checkpoint?: "P815_ROLLBACK_CHECKPOINT" in lines,
       failure_class: failure_class(lines),
       phases: phases(lines),
-      first_use: first_use(lines)
+      first_use: first_use(lines),
+      uncommitted_attempts: Enum.count(lines, &(&1 == "P815_REQUEST_UNCOMMITTED"))
     }
   end
 

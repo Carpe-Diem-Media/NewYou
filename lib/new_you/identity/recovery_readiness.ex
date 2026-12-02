@@ -12,8 +12,9 @@ defmodule NewYou.Identity.RecoveryReadiness do
   embedded release has already loaded every module from its boot script, and
   the call then only confirms that.
 
-  The list is the set that the first resumed Recovery request loaded in a fresh
-  TEST runtime, without the TEST-only `NewYou.Proof` seams. None of these
+  The list is the union of the modules that the first resumed and the first
+  held Recovery request loaded in a fresh TEST runtime, without the TEST-only
+  `NewYou.Proof` seams. None of these
   modules has an `on_load` hook. When Recovery is compiled out, outside DEV and
   TEST or without verification fixtures, the list is empty and preparation does
   nothing.

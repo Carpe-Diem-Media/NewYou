@@ -1228,7 +1228,10 @@ defmodule NewYou.Proof.P815 do
             Base.encode64(Application.fetch_env!(:new_you, :identity_token_signing_secret))
         })
 
+      # The child measures only its first attempt, so that attempt must be the
+      # one that commits.
       assert %{status: :ok, cleanup: :confirmed, marker: :requested} = diagnostic
+      assert diagnostic.uncommitted_attempts == 0
       assert diagnostic.first_use == %{count: 0, modules: []}
       assert_resumed_request(fixture)
       :ok
