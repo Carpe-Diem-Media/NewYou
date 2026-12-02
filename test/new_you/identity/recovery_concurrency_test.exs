@@ -549,6 +549,10 @@ defmodule NewYou.Identity.RecoveryConcurrencyTest do
                  end
   end
 
+  test "the first request in a fresh BEAM after application readiness loads no further code" do
+    assert P815.first_request_after_readiness() == :ok
+  end
+
   test "recovery delivery and completion receipts survive fresh BEAM processes" do
     assert P815.restart_proof() == :ok
   end
