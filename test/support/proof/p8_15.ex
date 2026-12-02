@@ -1433,7 +1433,9 @@ defmodule NewYou.Proof.P815 do
         assert report_ordinal == ordinal
         {transaction, timing} = Map.pop!(timing, :transaction)
         {success_count, timing} = Map.pop!(timing, :account_success_count)
-        effect = budget_effect(fixture, scenario, transaction, lease)
+        # WELL-167: record the sample before judging its durable effect, so an
+        # unexpected Recovery outcome stays on record as an outcome.
+        {effect, failure} = judged_effect(fixture, scenario, transaction, lease)
 
         sample = %{
           scenario: scenario,
@@ -1446,13 +1448,28 @@ defmodule NewYou.Proof.P815 do
           lease: lease
         }
 
-        IO.puts(:stderr, "P815_BUDGET_SAMPLE " <> Jason.encode!(sample))
-        cold_record(Map.put(sample, :kind, :budget_sample))
+        record_sample(sample, failure)
 
         assert scenario != :replay or effect == :replayed
         assert scenario != :contended or lease.closure == :checkout_deadline
       end)
     end)
+  end
+
+  defp record_sample(sample, failure) do
+    IO.puts(:stderr, "P815_BUDGET_SAMPLE " <> Jason.encode!(sample))
+    cold_record(Map.put(sample, :kind, :budget_sample))
+
+    case failure do
+      nil -> :ok
+      {error, stacktrace} -> reraise error, stacktrace
+    end
+  end
+
+  defp judged_effect(fixture, scenario, transaction, lease) do
+    {budget_effect(fixture, scenario, transaction, lease), nil}
+  rescue
+    error -> {:unexpected, {error, __STACKTRACE__}}
   end
 
   defp budget_input(fixture, scenario, ordinal \\ 0) do
@@ -1777,21 +1794,27 @@ defmodule NewYou.Proof.P815 do
       RecoveryLease.verify_fixture!(fields.case_id, fields.operation_id)
     end
 
+    attempt = System.unique_integer([:positive, :monotonic])
+    cold_record(%{kind: :start, attempt: attempt, mode: fields.mode})
+
     System.find_executable("mix")
     |> NewYou.Proof.P815Port.run(["run", "test/proof/p8_15_restart.exs"], Jason.encode!(fields))
-    |> report_preparation(fields)
+    |> report_preparation(fields, attempt)
   end
 
   # WELL-167 cold-start experiment only. Writes nothing unless the temporary
-  # diagnostic job sets P815_COLD_EVIDENCE. Every attempted child gets one
-  # record, including children with no preparation line, so the job can reject
-  # incomplete measurements. Every value comes from P815Port's fixed parsers.
-  defp report_preparation(diagnostic, fields) do
+  # diagnostic job sets P815_COLD_EVIDENCE. Every attempted child gets a start
+  # record before launch and a completion record after it, including children
+  # with no preparation line. A missing completion therefore stays visible and
+  # the job can reject incomplete measurements. Every value comes from
+  # P815Port's fixed parsers.
+  defp report_preparation(diagnostic, fields, attempt) do
     cold_record(%{
       kind: :child,
+      attempt: attempt,
       mode: fields.mode,
       probe: Map.get(fields, :lease_probe),
-      status: diagnostic.status,
+      status: cold_status(diagnostic.status),
       marker: diagnostic.marker,
       cleanup: diagnostic.cleanup,
       elapsed_ms: diagnostic.elapsed_ms,
@@ -1802,6 +1825,9 @@ defmodule NewYou.Proof.P815 do
 
     diagnostic
   end
+
+  defp cold_status({:exit, code}), do: "exit_#{code}"
+  defp cold_status(status), do: status
 
   # Records are short single writes in append mode, so concurrent tests cannot
   # splice them.

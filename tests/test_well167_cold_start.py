@@ -22,15 +22,35 @@ def lease(ordinal, us, closure="none"):
     return {"ordinal": ordinal, "closure": closure, "callback_to_result_us": us}
 
 
+_attempts = iter(range(1, 10**6))
+
+
 def child(mode="sample_budget", arm="treatment", **override):
-    row = {"kind": "child", "mode": mode, "probe": None, "status": "ok", "preparation": prep(arm),
-           "lease": [lease(1, 300000), lease(2, 200000)] if mode == "sample_budget" else []}
+    pair = mode == "sample_budget"
+    row = {"kind": "child", "attempt": next(_attempts), "mode": mode, "probe": None, "status": "ok",
+           "cleanup": "confirmed", "preparation": prep(arm),
+           "lease": [lease(1, 300000), lease(2, 200000)] if pair else [],
+           "budget": [{"ordinal": 1}, {"ordinal": 2}] if pair else []}
     row.update(override)
     return row
 
 
+def sample(scenario, replicate, ordinal, effect="issued"):
+    return {"kind": "budget_sample", "scenario": scenario, "replicate": replicate,
+            "ordinal": ordinal, "effect": effect}
+
+
+def samples():
+    return [sample(*identity) for identity in sorted(cold.BUDGET_SAMPLES)]
+
+
 def records(rows):
-    return "\n".join(json.dumps(row) for row in rows) + "\n"
+    lines = []
+    for row in rows:
+        if row.get("kind") == "child" and not row.pop("_unstarted", False):
+            lines.append({"kind": "start", "attempt": row["attempt"], "mode": row["mode"]})
+        lines.append(row)
+    return "\n".join(json.dumps(row) for row in lines) + "\n"
 
 
 def events(seed=cold.SEED, max_cases=cold.MAX_CASES, finished=True, suite=True):
@@ -40,11 +60,11 @@ def events(seed=cold.SEED, max_cases=cold.MAX_CASES, finished=True, suite=True):
         rows.append({"kind": "finished", "identity": identity, "status": "passed", "us": 1})
     if suite:
         rows.append({"kind": "suite", "mode": "execute", "seed": seed, "max_cases": max_cases})
-    return records(rows)
+    return "\n".join(json.dumps(row) for row in rows) + "\n"
 
 
 def complete(arm="treatment", extra=()):
-    return [child(arm=arm) for _ in range(6)] + [child("request", arm)] + list(extra)
+    return [child(arm=arm) for _ in range(6)] + [child("request", arm)] + list(extra) + samples()
 
 
 class ColdStartValidationTests(unittest.TestCase):
@@ -104,6 +124,43 @@ class ColdStartValidationTests(unittest.TestCase):
         self.assertIn("records:1:malformed", summary["invalid"])
         self.assertIn("records:no_children", summary["invalid"])
         self.assertFalse(cold.validate("", events(), "warm")["valid"])
+
+    def test_child_without_completion_record_is_invalid(self):
+        text = records(complete()) + json.dumps({"kind": "start", "attempt": -1, "mode": "request"}) + "\n"
+        self.assertIn("records:unmatched_attempts", cold.validate(text, events(), "treatment")["invalid"])
+
+    def test_completion_without_start_record_is_invalid(self):
+        orphan = child("request", _unstarted=True)
+        self.assertIn("records:unmatched_attempts", self.check(complete(extra=[orphan]))["invalid"])
+
+    def test_harness_status_or_unconfirmed_cleanup_is_invalid(self):
+        for override in ({"status": "timeout"}, {"status": "harness_failure"},
+                         {"cleanup": "unconfirmed"}):
+            with self.subTest(override=override):
+                summary = self.check(complete(extra=[child("request", **override)]))
+                self.assertIn("harness", " ".join(summary["invalid"]))
+
+    def test_child_exit_status_is_an_outcome(self):
+        summary = self.check(complete(extra=[child("request", status="exit_1")]))
+        self.assertTrue(summary["valid"], summary["invalid"])
+
+    def test_missing_or_duplicate_budget_samples_are_invalid(self):
+        rows = complete()
+        missing = [row for row in rows if row != sample("known", 1, 1)]
+        self.assertIn("budget_samples:incomplete", self.check(missing)["invalid"])
+        self.assertIn("budget_samples:incomplete",
+                      self.check(complete(extra=[sample("known", 1, 1)]))["invalid"])
+
+    def test_missing_budget_report_in_child_is_invalid(self):
+        partial = child(budget=[{"ordinal": 1}])
+        summary = self.check(complete()[1:] + [partial])
+        self.assertIn("incomplete_pair", " ".join(summary["invalid"]))
+
+    def test_unexpected_effect_with_complete_pairs_is_an_outcome(self):
+        rows = [row for row in complete() if row != sample("known", 2, 1)] + [sample("known", 2, 1, "unexpected")]
+        summary = self.check(rows)
+        self.assertTrue(summary["valid"], summary["invalid"])
+        self.assertEqual(len(summary["unexpected_effects"]), 1)
 
 
 if __name__ == "__main__":

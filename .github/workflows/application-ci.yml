@@ -523,8 +523,11 @@ jobs:
           set -uo pipefail
           out=cold-start-evidence
           cp "$RUNNER_TEMP/cold-start-exit-status" "$out/exit_status"
-          python3 tests/well167_cold_start.py "$out/records.jsonl" "$out/events.jsonl" "$ARM" "$out/summary.json" | tee -a "$GITHUB_STEP_SUMMARY"
-          exit "${PIPESTATUS[0]}"
+          python3 tests/well167_cold_start.py "$out/records.jsonl" "$out/events.jsonl" "$ARM" "$out/summary.json" > "$out/validation.txt"
+          valid=$?
+          cat "$out/validation.txt"
+          cat "$out/validation.txt" >> "$GITHUB_STEP_SUMMARY" || { echo "step summary write failed"; exit 1; }
+          exit "$valid"
       - name: Preserve cold-start evidence
         if: always()
         uses: actions/upload-artifact@v4

@@ -18,8 +18,14 @@ MAX_CASES = 8
 ARMS = {"control", "treatment"}
 # P815_CHARACTERIZE_BUDGET=account: known and unknown, three pairs each.
 CHARACTERIZATION_CHILDREN = 6
+# Every characterization child yields one budget sample per ordinal.
+BUDGET_SAMPLES = {(scenario, replicate, ordinal) for scenario in ("known", "unknown")
+                  for replicate in (1, 2, 3) for ordinal in (1, 2)}
 # Deliberate lease controls whose deadlines are expected.
 DELIBERATE_PROBES = {"expiry", "checkin"}
+# Child statuses that mean the harness, not Recovery, failed. A treatment-only
+# timeout would otherwise bias the arm comparison.
+HARNESS_STATUSES = {"timeout", "startup_failure", "harness_failure", "output_overflow"}
 
 
 def _jsonl(text, where, invalid):
@@ -77,7 +83,9 @@ def _preparation(child, arm, invalid, index):
 
 def _pair(child, index, invalid):
     lease = {row.get("ordinal"): row for row in child.get("lease") or [] if isinstance(row, dict)}
-    if set(lease) != {1, 2} or len(child.get("lease")) != 2:
+    budget = {row.get("ordinal") for row in child.get("budget") or [] if isinstance(row, dict)}
+    if (set(lease) != {1, 2} or len(child.get("lease")) != 2
+            or budget != {1, 2} or len(child.get("budget")) != 2):
         invalid.append(f"child:{index}:incomplete_pair")
         return None
     cold, warm = lease[1], lease[2]
@@ -98,12 +106,23 @@ def validate(records_text, events_text, arm):
     records = _jsonl(records_text, "records", invalid)
     events = _jsonl(events_text, "events", invalid)
     tests = _suite(events, invalid)
+    starts = [row for row in records if row.get("kind") == "start"]
     children = [row for row in records if row.get("kind") == "child"]
     samples = [row for row in records if row.get("kind") == "budget_sample"]
-    if len(children) + len(samples) != len(records):
+    if len(starts) + len(children) + len(samples) != len(records):
         invalid.append("records:unknown_kind")
     if not children:
         invalid.append("records:no_children")
+    started = Counter(row.get("attempt") for row in starts)
+    completed = Counter(row.get("attempt") for row in children)
+    if any(count != 1 for count in started.values()) or started != completed:
+        invalid.append("records:unmatched_attempts")
+    for index, child in enumerate(children):
+        if child.get("status") in HARNESS_STATUSES or child.get("cleanup") != "confirmed":
+            invalid.append(f"child:{index}:harness:{child.get('status')}:{child.get('cleanup')}")
+    identities = Counter((row.get("scenario"), row.get("replicate"), row.get("ordinal")) for row in samples)
+    if set(identities) != BUDGET_SAMPLES or any(count != 1 for count in identities.values()):
+        invalid.append("budget_samples:incomplete")
     preparations = [_preparation(child, arm, invalid, index) for index, child in enumerate(children)]
     characterization = [(index, child) for index, child in enumerate(children)
                         if child.get("mode") == "sample_budget"]
@@ -136,6 +155,7 @@ def validate(records_text, events_text, arm):
         "median_startup_us": _median([report.get("startup_us") for report in prepared]),
         "median_guard_us": _median([report.get("guard_us") for report in prepared]),
         "median_preload_us": _median([report.get("preload_us") for report in prepared]),
+        "unexpected_effects": [row for row in samples if row.get("effect") == "unexpected"],
         "budget_samples": samples,
     }
 
@@ -147,7 +167,7 @@ def main(argv):
                        events_path.read_text() if events_path.is_file() else "", arm)
     Path(output).write_text(json.dumps(summary, indent=2, sort_keys=True))
     print(json.dumps({key: value for key, value in summary.items()
-                      if key not in {"pairs", "budget_samples"}}, sort_keys=True))
+                      if key not in {"pairs", "budget_samples", "unexpected_effects"}}, sort_keys=True))
     return 0 if summary["valid"] else 1
 
 

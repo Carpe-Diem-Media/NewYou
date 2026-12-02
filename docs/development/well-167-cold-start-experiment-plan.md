@@ -27,8 +27,10 @@ without changing Recovery?
   default, 2 × schedulers. The validator reads it from the formatter's suite
   event and rejects any replicate where it is not 8.
 - CI isolation: the job is temporary and lives in `application-ci.yml`, outside
-  coverage. It uses job-level `continue-on-error`, so its result cannot change
-  the workflow conclusion or the required Foundation Integrity aggregate.
+  coverage. It uses job-level `continue-on-error`, so an ordinary job failure
+  does not fail the workflow or the required Foundation Integrity aggregate.
+  GitHub documents this for failures. Behavior on cancellation or a runner
+  limit is not established and is checked from the hosted run's conclusions.
 - Child BEAMs keep `MIX_ENV=test` and `ERL_FLAGS="+S 2:2"` from `P815Port`.
 - `P815_CHARACTERIZE_BUDGET=account` is set in both arms. Each fresh child
   issues a cold request (ordinal 1) and then a warm request (ordinal 2), so
@@ -96,8 +98,12 @@ Secondary:
 - the `RecoveryBudget` stage durations for both ordinals;
 - `startup_us`, `guard_us` and `preload_us` from `P815_PREPARE`, kept separate
   from the transaction interval;
-- one structured record per attempted P8.15 restart child, including the hosted
-  fresh-child tests, written to a dedicated evidence file rather than the log;
+- a start record before each P8.15 restart child launches and a completion
+  record after it returns, including the hosted fresh-child tests, written to a
+  dedicated evidence file rather than the log;
+- the budget sample for every characterization ordinal. Each is recorded before
+  its durable effect is judged, so an unexpected Recovery effect stays on
+  record as an outcome;
 - ExUnit failures and any `P815_RESTART_FAILED` diagnostics.
 
 ## Decision rules
@@ -129,11 +135,15 @@ assertions are unchanged in both arms.
 - One workflow run for the exact diagnostic head. No unchanged-input reruns.
 - `tests/well167_cold_start.py` validates each replicate. It is invalid if the
   suite did not complete, any declared test did not finish, the seed or
-  `max_cases` differs, any child record lacks exactly one valid preparation
-  report for its arm, a treatment guard or load failed, the six
-  characterization children are not all present, or any of them lacks its
-  ordinal 1 and 2 lease reports (for example after output overflow). Recovery
-  failures in a complete replicate are outcomes, not invalidity. Invalid
+  `max_cases` differs, a start record has no matching completion record, any
+  child lacks exactly one valid preparation report for its arm, a treatment
+  guard or load failed, any child ended in a harness status (timeout, startup
+  failure, harness failure or output overflow) or unconfirmed cleanup, the six
+  characterization children are not all present, any of them lacks its ordinal
+  1 and 2 lease and budget reports, or the twelve budget samples are not each
+  present exactly once. A harness timeout is never read as a Recovery deadline.
+  Recovery deadlines, child exit statuses and unexpected durable effects in a
+  complete replicate are outcomes, not invalidity. Invalid
   replicates are reported, not replaced.
 - A source change to the diagnostic head invalidates earlier results for this
   plan.
