@@ -20,10 +20,25 @@ defmodule NewYou.Commerce.FixtureCommercialCases do
       {:ok, result}
     else
       _ ->
-        Audit.FixtureCommercialDenials.record(credentials, id, :fixture_commercial_case_denied)
+        {attempted_view, attempted_grant} = attempted_view(view)
+
+        Audit.FixtureCommercialDenials.record(
+          credentials,
+          id,
+          attempted_grant,
+          :read,
+          attempted_view
+        )
+
         @unavailable
     end
   end
+
+  defp attempted_view({view, grant}) when view in [:finance, :support],
+    do: {Atom.to_string(view), grant}
+
+  defp attempted_view(view) when view in [:payer, :recipient], do: {Atom.to_string(view), nil}
+  defp attempted_view(_), do: {nil, nil}
 
   defp read_locked(credentials, id, view) do
     with {:ok, %Purchase{} = purchase} <- FixtureCorrectionSource.lock_purchase(id),
@@ -42,7 +57,7 @@ defmodule NewYou.Commerce.FixtureCommercialCases do
            ),
          {:ok, details} <- role_details(role, purchase),
          {:ok, dispute_status} <- dispute_status(role, payment),
-         {:ok, _} <- record_disclosure(purchase, actor, grant) do
+         {:ok, _} <- record_disclosure(purchase, actor, grant, role) do
       projection = project(role, purchase, terms, payment, status, correction_status, rights)
       {:ok, projection |> Map.merge(details) |> Map.merge(dispute_status)}
     else
@@ -183,7 +198,7 @@ defmodule NewYou.Commerce.FixtureCommercialCases do
   defp disclosed_dispute_status([]), do: %{}
   defp disclosed_dispute_status(states), do: %{dispute_statuses: Enum.sort(Enum.uniq(states))}
 
-  defp record_disclosure(purchase, actor, grant) do
+  defp record_disclosure(purchase, actor, grant, role) do
     Audit.establish_identity_security_obligation(%{
       source_operation_id: Ash.UUID.generate(),
       source_occurred_at: DateTime.utc_now(),
@@ -192,6 +207,12 @@ defmodule NewYou.Commerce.FixtureCommercialCases do
       target_id: purchase.payer_id,
       grant_id: grant,
       case_id: purchase.id,
+      commercial_context: %{
+        "operation" => "read",
+        "view" => Atom.to_string(role),
+        "purpose" => "commercial_case",
+        "policy" => "fp002_v040"
+      },
       outcome: :succeeded
     })
   end

@@ -13,7 +13,7 @@ defmodule NewYou.Commerce.FixtureCommercialDecisions do
   require Ash.Query
 
   def propose(credentials, grant_id, %{purchase_id: id} = request) do
-    run(fn ->
+    run(credentials, id, grant_id, :propose, fn ->
       with {:ok, id} <- Ecto.UUID.cast(id),
            {:ok, %Purchase{} = purchase} <- FixtureCorrectionSource.lock_purchase(id),
            {:ok, authority} <-
@@ -36,10 +36,10 @@ defmodule NewYou.Commerce.FixtureCommercialDecisions do
     end)
   end
 
-  def propose(_, _, _), do: @unavailable
+  def propose(credentials, grant_id, _), do: deny(credentials, nil, grant_id, :propose)
 
   def review(credentials, grant_id, id, action) when action in [:approve, :reject] do
-    run(fn ->
+    run(credentials, id, grant_id, action, fn ->
       with {:ok, %FixtureCommercialDecision{state: :proposed} = decision, purchase} <-
              lock_decision(id),
            {:ok, authority} <-
@@ -57,7 +57,7 @@ defmodule NewYou.Commerce.FixtureCommercialDecisions do
   end
 
   def review(credentials, grant_id, id, :withdraw) do
-    run(fn ->
+    run(credentials, id, grant_id, :withdraw, fn ->
       with {:ok, %{state: state} = decision, purchase} when state in [:proposed, :approved] <-
              lock_decision(id),
            {:ok, authority} <-
@@ -65,6 +65,7 @@ defmodule NewYou.Commerce.FixtureCommercialDecisions do
            true <- decision.maker_id == authority.actor.id,
            :ok <- require_purpose(purchase),
            {:ok, withdrawn} <- Ash.update(decision, %{}, action: :withdraw, authorize?: false),
+           :ok <- checkpoint(:withdrawn),
            {:ok, _} <- evidence(withdrawn, authority, :fixture_commercial_correction_withdrawn) do
         {:ok, withdrawn}
       else
@@ -76,7 +77,7 @@ defmodule NewYou.Commerce.FixtureCommercialDecisions do
   def review(_, _, _, _), do: @unavailable
 
   def apply_approval(credentials, grant_id, id) do
-    run(fn ->
+    run(credentials, id, grant_id, :apply, fn ->
       with {:ok, %FixtureCommercialDecision{state: :approved} = decision, purchase} <-
              lock_decision(id),
            checker_id = decision.review["reviewer_id"],
@@ -100,7 +101,7 @@ defmodule NewYou.Commerce.FixtureCommercialDecisions do
            end) do
       {:ok, state}
     else
-      _ -> @unavailable
+      _ -> deny(credentials, id, grant_id, action)
     end
   end
 
@@ -121,8 +122,9 @@ defmodule NewYou.Commerce.FixtureCommercialDecisions do
     end
   end
 
-  defp finish_action(:reconcile, decision, _refund, authority) do
-    with {:ok, _} <-
+  defp finish_action(:reconcile, decision, refund, authority) do
+    with :ok <- FixtureRefunds.schedule_known_evidence_locked(refund),
+         {:ok, _} <-
            evidence(
              decision,
              authority,
@@ -244,12 +246,7 @@ defmodule NewYou.Commerce.FixtureCommercialDecisions do
          {:ok, digest} <- binding(purchase, decision),
          true <- decision.binding == digest do
       with {:ok, refund} <- FixtureRefunds.commit_staff_refund_locked(purchase, decision),
-           :ok <-
-             :telemetry.execute(
-               [:new_you, :commerce, :fixture_commercial_apply],
-               %{count: 1},
-               %{}
-             ),
+           :ok <- checkpoint(:obligation_written),
            {:ok, applied} <-
              Ash.update(decision, %{refund_id: refund.id}, action: :consume, authorize?: false),
            {:ok, _} <- evidence(applied, authority, :fixture_commercial_correction_applied) do
@@ -352,18 +349,52 @@ defmodule NewYou.Commerce.FixtureCommercialDecisions do
       grant_id: authority.grant.id,
       session_id: authority.session.id,
       case_id: decision.purchase_id,
+      commercial_context: commercial_context(decision, authority),
       outcome:
         if(event == :fixture_commercial_correction_invalidated, do: :denied, else: :succeeded)
     })
   end
 
-  defp run(operation) do
+  defp commercial_context(decision, authority) do
+    context = %{
+      "decision_id" => decision.id,
+      "decision_state" => Atom.to_string(decision.state),
+      "payment_id" => decision.payment_id,
+      "binding" => Base.encode16(decision.binding, case: :lower),
+      "reason" => Atom.to_string(decision.reason),
+      "role" => Atom.to_string(authority.grant.role),
+      "scope" => Atom.to_string(authority.grant.scope),
+      "approval_grant_id" => authority.grant.approval_grant_id,
+      "checker_grant_id" => decision.review && decision.review["grant_id"],
+      "refund_id" => decision.refund_id,
+      "policy" => "fp002_v040",
+      "purpose" => "commercial_case"
+    }
+
+    Map.reject(context, fn {_, value} -> is_nil(value) end)
+  end
+
+  defp run(credentials, id, grant_id, intent, operation) do
     with false <- Ash.DataLayer.in_transaction?(Purchase),
          {:ok, {:ok, decision}} <- FixtureCorrectionSource.transact(operation) do
       {:ok, Map.take(decision, [:id, :state, :expires_at, :refund_id])}
     else
-      _ -> @unavailable
+      {:ok, :denied} -> @unavailable
+      _ -> deny(credentials, id, grant_id, intent)
     end
+  end
+
+  defp deny(credentials, id, grant_id, intent) do
+    Audit.FixtureCommercialDenials.record(credentials, id, grant_id, intent)
+    @unavailable
+  end
+
+  defp checkpoint(stage) do
+    :telemetry.execute(
+      [:new_you, :commerce, :fixture_commercial_decision, :checkpoint],
+      %{count: 1},
+      %{stage: stage}
+    )
   end
 
   defp now, do: Process.get({__MODULE__, :clock}, DateTime.utc_now())

@@ -14,7 +14,7 @@ defmodule NewYou.Identity.FixtureCommercialGrants do
         scope: scope,
         expires_at: %DateTime{} = expiry
       }) do
-    transact(fn ->
+    transact(credentials, case_id, approval_id, :issue, fn ->
       with {:ok, case_id} <- Ecto.UUID.cast(case_id),
            {:ok, subject_id} <- Ecto.UUID.cast(subject_id),
            {:ok, target_id} <- Ecto.UUID.cast(target_id),
@@ -57,10 +57,13 @@ defmodule NewYou.Identity.FixtureCommercialGrants do
     end)
   end
 
-  def issue(_, _, _), do: @unavailable
+  def issue(credentials, approval_id, _) do
+    Audit.FixtureCommercialDenials.record(credentials, nil, approval_id, :issue)
+    @unavailable
+  end
 
   def revoke(credentials, approval_id, grant_id) do
-    transact(fn ->
+    transact(credentials, grant_id, approval_id, :revoke, fn ->
       with {:ok, grant_id} <- Ecto.UUID.cast(grant_id),
            {:ok, %IdentityGrant{commercial_case_id: case_id} = grant} when is_binary(case_id) <-
              Ash.get(IdentityGrant, grant_id, authorize?: false),
@@ -135,16 +138,27 @@ defmodule NewYou.Identity.FixtureCommercialGrants do
       session_id: session_id,
       case_id: grant.commercial_case_id,
       reason_code: grant.reason_code,
+      commercial_context: %{
+        "operation" => "issue",
+        "role" => Atom.to_string(grant.role),
+        "scope" => Atom.to_string(grant.scope),
+        "approval_grant_id" => grant.approval_grant_id,
+        "policy" => "fp002_v040",
+        "purpose" => "commercial_grant",
+        "reason" => "security_review"
+      },
       outcome: :succeeded
     })
   end
 
-  defp transact(fun) do
-    result = Repo.without_query_telemetry(fn -> Ash.transact([Account, IdentityGrant], fun) end)
-
-    case result do
-      {:ok, {:ok, %IdentityGrant{} = grant}} -> {:ok, grant}
-      _ -> @unavailable
+  defp transact(credentials, id, grant_id, operation, fun) do
+    with {:ok, {:ok, %IdentityGrant{} = grant}} <-
+           Repo.without_query_telemetry(fn -> Ash.transact([Account, IdentityGrant], fun) end) do
+      {:ok, grant}
+    else
+      _ ->
+        Audit.FixtureCommercialDenials.record(credentials, id, grant_id, operation)
+        @unavailable
     end
   end
 end

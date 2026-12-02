@@ -201,6 +201,37 @@ defmodule NewYou.Repo.Migrations.Well237FixtureCommercialAuthority do
   end
 
   def down do
+    # Refuse before DDL while writes are excluded. Losing a purpose tombstone
+    # could recreate disclosure authority, and dropping the dispatch fence
+    # could convert an owed local obligation into a dispatchable obligation.
+    schema = String.replace(prefix() || "public", "\"", "\"\"")
+    purposes = ~s("#{schema}".privacy_fixture_commercial_purposes)
+    decisions = ~s("#{schema}".commerce_fixture_commercial_decisions)
+    grants = ~s("#{schema}".identity_grants)
+    evidence = ~s("#{schema}".evidence_obligations)
+    refunds = ~s("#{schema}".commerce_fixture_refunds)
+    receipts = ~s("#{schema}".commerce_fixture_refund_receipts)
+
+    execute(
+      "LOCK TABLE #{decisions}, #{purposes}, #{grants}, #{evidence}, #{refunds}, #{receipts} " <>
+        "IN ACCESS EXCLUSIVE MODE"
+    )
+
+    execute("""
+    DO $$
+    BEGIN
+      IF EXISTS (SELECT 1 FROM #{decisions})
+        OR EXISTS (SELECT 1 FROM #{purposes})
+        OR EXISTS (SELECT 1 FROM #{grants} WHERE commercial_case_id IS NOT NULL)
+        OR EXISTS (SELECT 1 FROM #{evidence} WHERE evidence_type LIKE 'fixture_commercial_%')
+        OR EXISTS (SELECT 1 FROM #{refunds} WHERE NOT dispatchable)
+        OR EXISTS (SELECT 1 FROM #{receipts} WHERE source = 'commercial_fixture') THEN
+        RAISE EXCEPTION 'Cannot remove retained fixture commercial authority';
+      END IF;
+    END;
+    $$;
+    """)
+
     drop_if_exists constraint(:identity_grants, :identity_grants_scope)
 
     drop_if_exists constraint(:identity_grants, :identity_grants_role)

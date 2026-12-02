@@ -474,6 +474,26 @@ defmodule NewYou.Commerce.FixtureRefunds do
     end
   end
 
+  # Receipt processing takes the receipt lock before the Purchase lock.
+  # Reconciliation already holds Purchase, so renew only the existing owner
+  # work here. Its worker qualifies the exact evidence after commit.
+  def schedule_known_evidence_locked(%FixtureRefund{reference: reference}) do
+    with true <- Ash.DataLayer.in_transaction?(Purchase),
+         {:ok, receipts} <-
+           FixtureRefundReceipt
+           |> Ash.Query.filter(state == :pending and reference == ^reference)
+           |> Ash.read(authorize?: false) do
+      Enum.reduce_while(receipts, :ok, fn receipt, :ok ->
+        case receipt |> AshOban.build_trigger(:process) |> Oban.insert() do
+          {:ok, _} -> {:cont, :ok}
+          {:error, _} -> {:halt, @unavailable}
+        end
+      end)
+    else
+      _ -> @unavailable
+    end
+  end
+
   @doc """
   Read the refund owner's correction state for an exact collection. An
   unresolved POST claim remains fenced until qualified processed evidence.
@@ -493,8 +513,8 @@ defmodule NewYou.Commerce.FixtureRefunds do
       status =
         cond do
           Enum.any?(open, &(not is_nil(&1.claim_id))) -> :unresolved
-          processed != [] -> :processed
           open != [] -> :owed
+          processed != [] -> :processed
           true -> :none
         end
 

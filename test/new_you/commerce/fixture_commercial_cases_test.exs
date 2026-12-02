@@ -4,9 +4,12 @@ defmodule NewYou.Commerce.FixtureCommercialCasesTest do
   import NewYou.Commerce.OfferFixtures
 
   alias NewYou.{Commerce, Identity, Privacy}
+  alias NewYou.Audit.EvidenceObligation
   alias NewYou.Commerce.OfferAdmission
   alias NewYou.Identity.IdentityGrant
   alias NewYou.Proof.P813HoldFixture
+
+  require Ash.Query
 
   test "Support can read an assigned, purpose-authorised case with a restricted field set" do
     P813HoldFixture.with_fixture(fn fixture ->
@@ -77,6 +80,25 @@ defmodule NewYou.Commerce.FixtureCommercialCasesTest do
 
       assert denied ==
                Commerce.read_fixture_commercial_case(recipient.credentials, case_id, :payer)
+
+      disclosures =
+        EvidenceObligation
+        |> Ash.Query.filter(
+          case_id == ^case_id and evidence_type == :fixture_commercial_case_disclosed
+        )
+        |> Ash.read!(authorize?: false)
+
+      assert Enum.sort(Enum.map(disclosures, & &1.commercial_context["view"])) ==
+               ~w(finance payer recipient support)
+
+      assert Enum.all?(disclosures, fn row ->
+               row.commercial_context == %{
+                 "operation" => "read",
+                 "view" => row.commercial_context["view"],
+                 "policy" => "fp002_v040",
+                 "purpose" => "commercial_case"
+               }
+             end)
 
       assert :ok = Privacy.withdraw_fixture_commercial_case(payer.account_id, case_id)
       assert denied == Commerce.read_fixture_commercial_case(credentials, case_id, support_view)
