@@ -74,6 +74,6 @@ directories only when no pilot is using them.
 
 For benchmarks, compare the same candidate and seed with cold and warm inputs and comparable
 workstation load. Report full elapsed time, including discovery, the slowest shard, coverage
-and cleanup. The one-worker option measures the pilot's serial control. The canonical
-`mix check` and existing handoff still govern local verification. Use those commands for
-the normal serial workflow and the existing DevCore command for focused tests.
+and cleanup. The one-worker option measures the pilot's serial control. For the canonical
+serial check, run `mise exec -- devcore-project run test -- mix check` through the existing
+handoff. Use the DevCore TEST profile above for focused tests.
