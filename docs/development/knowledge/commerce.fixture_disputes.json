@@ -6,7 +6,7 @@
     "WELL-223"
   ],
   "implementation_revision": {
-    "git_sha": "18274ed22647b0e284f1b7efd721d817a1a8111c",
+    "git_sha": "1e97c7e07f3919a70db53f4151695661b2f3065b",
     "semantics": "Provider-disabled dispute intake, receipt and case recovery, source-specific correction, and local disclosure under independent revocable Finance and Audit grants."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -1236,7 +1236,8 @@
     "Actual Paystack account configuration, dispute status and deadline vocabulary, Finance operations and release certification remain out of scope.",
     "The local fixture records unresolved overlapping corrections and does not decide cancellation, netting or external adjudication.",
     "Ash Signals and Temporal Resources were considered. The existing versioned Commerce consequence and immutable receipts provide scoped durable recovery and historical evidence without process-local authority or new dependencies.",
-    "Product Law section 15.1A and DEC-320 allow synthetic Domain approval roles to prove reader grant issuance and independent revocation in TEST. Finance and Audit scopes confer no production capability. Fixture revisions order local observations only."
+    "Product Law section 15.1A and DEC-320 allow synthetic Domain approval roles to prove reader grant issuance and independent revocation in TEST. Finance and Audit scopes confer no production capability. Fixture revisions order local observations only.",
+    "WELL-235 adds fixture discovery first binding through the same original verified collection checks as signed ingress. Discovery is not a reserved read and cannot clear a terminal evidence conflict through reserved-read rules. See commerce.fixture_reconciliation."
   ],
   "follow_up_tickets": [
     "WELL-195",
@@ -1248,13 +1249,13 @@
       "id": "commerce",
       "path": "lib/new_you/commerce.ex",
       "symbol": "def apply_fixture_dispute_receipt",
-      "sha256": "107c27d0f69eedced766fd875f105857da9387e1844ef5bd100e2b3e905cf4ad"
+      "sha256": "9b5227dc9c2055bbeacfaa2b249c947868034e595d1de16594eca468c0957752"
     },
     {
       "id": "ingress",
       "path": "test/support/commerce/fixture_dispute_evidence.ex",
       "symbol": "def receive_webhook",
-      "sha256": "ddcbe2a6bc6e98083d92e80cceb60ebd13d22260ddb683c4c6d3b6bb8fc5def5"
+      "sha256": "3dc1df1aa5a04c987f5abe3b702621011ca3202a780d83ea8cfe9728eacc6f71"
     },
     {
       "id": "dispute",
@@ -1266,13 +1267,13 @@
       "id": "receipt",
       "path": "lib/new_you/commerce/fixture_dispute_receipt.ex",
       "symbol": "identity :evidence",
-      "sha256": "c8b792efb6751c10ba69a445c599a6c3ba0c6cebf3383b748ca5a2f97f0983ac"
+      "sha256": "94133a6dcd6bf3f3612d6735a7c3bde1cc17836397c91c57cc1cbdd97ea056fc"
     },
     {
       "id": "lifecycle",
       "path": "test/support/commerce/fixture_disputes.ex",
       "symbol": "def locked_effect",
-      "sha256": "4e92c5ab82fa8a821de5e7e21b2fb643ee42b436e2e1ccef4279c9e7d7399573"
+      "sha256": "a94967b9d45c9c3055be931c93558836893df44ec91db90704a8ff1d7b8c5e50"
     },
     {
       "id": "fence",
@@ -1356,7 +1357,7 @@
       "id": "roundtrip",
       "path": "test/new_you/commerce/migration_roundtrip_test.exs",
       "symbol": "test \"dispute migration roundtrips",
-      "sha256": "e5894ffb6a38afcb1979aa602958f0afe627f7259cb40c1a885c6bbf0533a935"
+      "sha256": "91b99ffda905534a43414423afe3b41e3c9349fd53dfcd0da7f3588b536e9373"
     },
     {
       "id": "migration",
@@ -1380,7 +1381,7 @@
       "id": "discovery",
       "path": "mix.exs",
       "symbol": "well223_dispute_restart",
-      "sha256": "bec4126c9e39aafa2f5a1379d9ec165e5ddde5fad0928ba99192169ec19125a3"
+      "sha256": "cd5218d8090574fca0637ec3de39697c773cbf7fe2d210510863006712c90326"
     },
     {
       "id": "privacy_telemetry",

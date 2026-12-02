@@ -60,7 +60,7 @@ defmodule NewYou.Commerce.FixtureDisputes do
   defp qualify(receipt, purchase, payment) do
     with {:ok, dispute} <- read_identity(receipt.dispute_id) do
       case {dispute, receipt.source} do
-        {nil, :webhook} -> bind(receipt, purchase, payment)
+        {nil, source} when source in [:webhook, :discovery] -> bind(receipt, purchase, payment)
         {nil, :read} -> {:ok, :quarantined}
         {dispute, _} -> advance(dispute, receipt)
       end
@@ -163,7 +163,8 @@ defmodule NewYou.Commerce.FixtureDisputes do
   defp advance_qualified(dispute, receipt),
     do: qualify_outcome(dispute, receipt, dispute.conflict?)
 
-  defp qualify_terminal(%{conflict?: true}, %{source: :webhook}), do: {:ok, :conflict}
+  defp qualify_terminal(%{conflict?: true}, %{source: source}) when source != :read,
+    do: {:ok, :conflict}
 
   defp qualify_terminal(%{conflict?: true} = dispute, receipt) do
     case competing_terminal?(receipt) do
