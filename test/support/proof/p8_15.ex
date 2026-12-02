@@ -1426,43 +1426,48 @@ defmodule NewYou.Proof.P815 do
       assert length(diagnostic.budget_reports) == 2
       assert length(diagnostic.lease_reports) == 2
 
+      # WELL-167: judge and record both ordinals before reraising a failure, so
+      # an unexpected Recovery effect on ordinal 1 cannot drop ordinal 2.
       Enum.zip([fixtures, diagnostic.budget_reports, diagnostic.lease_reports])
       |> Enum.with_index(1)
-      |> Enum.each(fn {{fixture, timing, lease}, ordinal} ->
+      |> Enum.map(fn {{fixture, timing, lease}, ordinal} ->
         {report_ordinal, timing} = Map.pop!(timing, :ordinal)
         assert report_ordinal == ordinal
         {transaction, timing} = Map.pop!(timing, :transaction)
         {success_count, timing} = Map.pop!(timing, :account_success_count)
-        # WELL-167: record the sample before judging its durable effect, so an
-        # unexpected Recovery outcome stays on record as an outcome.
         {effect, failure} = judged_effect(fixture, scenario, transaction, lease)
 
-        sample = %{
-          scenario: scenario,
-          replicate: replicate,
-          ordinal: ordinal,
-          effect: effect,
-          transaction: transaction,
-          account_success_count: success_count,
-          timing_us: timing,
-          lease: lease
-        }
-
-        record_sample(sample, failure)
-
-        assert scenario != :replay or effect == :replayed
-        assert scenario != :contended or lease.closure == :checkout_deadline
+        {%{
+           scenario: scenario,
+           replicate: replicate,
+           ordinal: ordinal,
+           effect: effect,
+           transaction: transaction,
+           account_success_count: success_count,
+           timing_us: timing,
+           lease: lease
+         }, failure}
+      end)
+      |> record_samples()
+      |> Enum.each(fn sample ->
+        assert scenario != :replay or sample.effect == :replayed
+        assert scenario != :contended or sample.lease.closure == :checkout_deadline
       end)
     end)
   end
 
-  defp record_sample(sample, failure) do
-    IO.puts(:stderr, "P815_BUDGET_SAMPLE " <> Jason.encode!(sample))
-    cold_record(Map.put(sample, :kind, :budget_sample))
+  @doc false
+  # WELL-167 diagnostic. Records every sample, then reraises the first failure.
+  # Exposed for a focused test of that order.
+  def record_samples(judged) do
+    Enum.each(judged, fn {sample, _failure} ->
+      IO.puts(:stderr, "P815_BUDGET_SAMPLE " <> Jason.encode!(sample))
+      cold_record(Map.put(sample, :kind, :budget_sample))
+    end)
 
-    case failure do
-      nil -> :ok
-      {error, stacktrace} -> reraise error, stacktrace
+    case Enum.find(judged, &elem(&1, 1)) do
+      nil -> Enum.map(judged, &elem(&1, 0))
+      {_sample, {error, stacktrace}} -> reraise error, stacktrace
     end
   end
 

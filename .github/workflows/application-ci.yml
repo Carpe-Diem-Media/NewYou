@@ -514,15 +514,17 @@ jobs:
           export P815_COLD_EVIDENCE="$RUNNER_TEMP/cold-start-records.jsonl"
           : > "$P815_COLD_EVIDENCE"
           python3 -m tools.exunit_ci execute cold-start-evidence "$SEED" "$FILES"
-          echo "$?" > "$RUNNER_TEMP/cold-start-exit-status"
-          mv "$P815_COLD_EVIDENCE" cold-start-evidence/records.jsonl
+          status=$?
+          # A nonzero workload status is an outcome; losing it is not.
+          echo "$status" > "$RUNNER_TEMP/cold-start-exit-status" || { echo "exit status write failed"; exit 1; }
+          mv "$P815_COLD_EVIDENCE" cold-start-evidence/records.jsonl || { echo "records move failed"; exit 1; }
       - name: Validate replicate and summarize
         env:
           ARM: ${{ matrix.arm }}
         run: |
           set -uo pipefail
           out=cold-start-evidence
-          cp "$RUNNER_TEMP/cold-start-exit-status" "$out/exit_status"
+          cp "$RUNNER_TEMP/cold-start-exit-status" "$out/exit_status" || { echo "exit status copy failed"; exit 1; }
           python3 tests/well167_cold_start.py "$out/records.jsonl" "$out/events.jsonl" "$ARM" "$out/summary.json" > "$out/validation.txt"
           valid=$?
           cat "$out/validation.txt"

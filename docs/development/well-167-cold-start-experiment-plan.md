@@ -101,9 +101,11 @@ Secondary:
 - a start record before each P8.15 restart child launches and a completion
   record after it returns, including the hosted fresh-child tests, written to a
   dedicated evidence file rather than the log;
-- the budget sample for every characterization ordinal. Each is recorded before
-  its durable effect is judged, so an unexpected Recovery effect stays on
-  record as an outcome;
+- the budget sample for every characterization ordinal. Both ordinals of a
+  child are judged and recorded before any failure is raised, so an unexpected
+  Recovery effect on ordinal 1 stays on record as an outcome and does not drop
+  ordinal 2;
+- the workload exit status. Failing to preserve it fails the diagnostic step;
 - ExUnit failures and any `P815_RESTART_FAILED` diagnostics.
 
 ## Decision rules
