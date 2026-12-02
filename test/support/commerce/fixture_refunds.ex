@@ -517,20 +517,48 @@ defmodule NewYou.Commerce.FixtureRefunds do
            |> Ash.read(authorize?: false) do
       {processed, open} = Enum.split_with(refunds, &(&1.state == :processed))
 
-      status =
-        cond do
-          Enum.any?(open, &(not is_nil(&1.claim_id))) -> :unresolved
-          open != [] -> :owed
-          processed != [] -> :processed
-          true -> :none
-        end
-
       {:ok,
        %{
-         status: status,
+         status: correction_status(processed, open),
          processed?: processed != [],
          plan_ended?: Enum.any?(processed, &(&1.allocation == :plan))
        }}
+    end
+  end
+
+  @doc """
+  Read purchase-wide financial correction status and outstanding minor units
+  from all owned obligations. This projection determines no right effect.
+  """
+  @spec purchase_correction(Ecto.UUID.t()) ::
+          {:ok,
+           %{
+             status: :none | :owed | :unresolved | :processed,
+             outstanding_minor: non_neg_integer()
+           }}
+          | {:error, term()}
+  def purchase_correction(purchase_id) do
+    with {:ok, refunds} <-
+           FixtureRefund
+           |> Ash.Query.filter(purchase_id == ^purchase_id)
+           |> Ash.Query.select([:state, :claim_id, :amount_minor])
+           |> Ash.read(authorize?: false) do
+      {processed, open} = Enum.split_with(refunds, &(&1.state == :processed))
+
+      {:ok,
+       %{
+         status: correction_status(processed, open),
+         outstanding_minor: Enum.sum_by(open, & &1.amount_minor)
+       }}
+    end
+  end
+
+  defp correction_status(processed, open) do
+    cond do
+      Enum.any?(open, &(not is_nil(&1.claim_id))) -> :unresolved
+      open != [] -> :owed
+      processed != [] -> :processed
+      true -> :none
     end
   end
 

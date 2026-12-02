@@ -48,17 +48,17 @@ defmodule NewYou.Commerce.FixtureCommercialCases do
          {:ok, terms} <- OfferAdmission.accepted_terms(purchase),
          {:ok, payment} <- primary_payment(purchase.id),
          {:ok, status} <- payment_status(purchase, payment),
-         {:ok, correction_status} <- correction_status(payment),
+         {:ok, correction} <- FixtureRefunds.purchase_correction(purchase.id),
          {:ok, %{rights: rights}} <-
            Entitlements.fixture_commercial_right_status_locked(
              purchase.id,
              purchase.recipient_id,
              Map.keys(terms.components)
            ),
-         {:ok, details} <- role_details(role, purchase),
+         {:ok, details} <- role_details(role, purchase, correction),
          {:ok, dispute_status} <- dispute_status(role, payment),
          {:ok, _} <- record_disclosure(purchase, actor, grant, role) do
-      projection = project(role, purchase, terms, payment, status, correction_status, rights)
+      projection = project(role, purchase, terms, payment, status, correction.status, rights)
       {:ok, projection |> Map.merge(details) |> Map.merge(dispute_status)}
     else
       _ -> @unavailable
@@ -110,13 +110,6 @@ defmodule NewYou.Commerce.FixtureCommercialCases do
   end
 
   defp payment_status(_, _), do: @unavailable
-  defp correction_status(nil), do: {:ok, :none}
-
-  defp correction_status(payment) do
-    with {:ok, %{status: status}} <- FixtureRefunds.payment_correction(payment.id) do
-      {:ok, status}
-    end
-  end
 
   defp project(:recipient, purchase, terms, _, _, _, rights) do
     %{case_reference: purchase.id, components: component_labels(terms), right_status: rights}
@@ -155,20 +148,13 @@ defmodule NewYou.Commerce.FixtureCommercialCases do
 
   defp component_labels(terms), do: Enum.sort(Map.keys(terms.components))
 
-  defp role_details(:finance, purchase) do
-    with {:ok, decision} <- FixtureCommercialDecisions.latest_locked(purchase.id),
-         {:ok, amount} <- outstanding_minor(purchase.id) do
-      {:ok, %{latest_decision: decision, outstanding_amount_minor: amount}}
+  defp role_details(:finance, purchase, correction) do
+    with {:ok, decision} <- FixtureCommercialDecisions.latest_locked(purchase.id) do
+      {:ok, %{latest_decision: decision, outstanding_amount_minor: correction.outstanding_minor}}
     end
   end
 
-  defp role_details(_, _), do: {:ok, %{}}
-
-  defp outstanding_minor(purchase_id) do
-    NewYou.Commerce.FixtureRefund
-    |> Ash.Query.filter(purchase_id == ^purchase_id and state != :processed)
-    |> Ash.sum(:amount_minor, default: 0, authorize?: false)
-  end
+  defp role_details(_, _, _), do: {:ok, %{}}
 
   defp dispute_status(:recipient, _), do: {:ok, %{}}
   defp dispute_status(_, nil), do: {:ok, %{}}

@@ -3,7 +3,7 @@ defmodule NewYou.Commerce.FixtureCommercialDecisions do
 
   alias NewYou.{Audit, Entitlements}
   alias NewYou.Commerce.{FixtureCommercialDecision, FixtureCorrectionSource, FixtureRefunds}
-  alias NewYou.Commerce.{FixtureRefund, OfferAdmission, Purchase}
+  alias NewYou.Commerce.{FixtureDisputes, FixtureRefund, OfferAdmission, Purchase}
   alias NewYou.Identity.{FixtureCommercialGrants, PrivilegedAccess}
   alias NewYou.Privacy.FixtureCommercialPurposes
 
@@ -140,13 +140,20 @@ defmodule NewYou.Commerce.FixtureCommercialDecisions do
     if decision.closed_at do
       {:ok, decision}
     else
-      with {:ok, closed} <-
+      # The receipt and dispute owners serialize their changes on this Purchase.
+      # Recheck the exact collection before the first close, preserving an
+      # already committed close as historical operational evidence.
+      with {:ok, true} <- FixtureDisputes.refund_clear?(refund.payment_id),
+           {:ok, closed} <-
              Ash.update(decision, %{closed_at: DateTime.utc_now()},
                action: :close,
                authorize?: false
              ),
-           {:ok, _} <- evidence(closed, authority, :fixture_commercial_correction_closed) do
+           {:ok, _} <- evidence(closed, authority, :fixture_commercial_correction_closed),
+           :ok <- checkpoint(:closed) do
         {:ok, closed}
+      else
+        _ -> @unavailable
       end
     end
   end
