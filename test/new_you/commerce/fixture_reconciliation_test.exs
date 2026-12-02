@@ -1,13 +1,19 @@
 defmodule NewYou.Commerce.FixtureReconciliationTest do
-  use NewYou.DataCase, async: true
+  use ExUnit.Case, async: true
 
+  alias Ecto.Adapters.SQL.Sandbox
   alias NewYou.Commerce.FixtureReconciliation, as: Scan
+  alias NewYou.Repo
   require Ash.Query
+
+  setup do
+    Sandbox.checkout(Repo, sandbox: false)
+  end
 
   test "only accounted pages and explicit exhaustion advance intake; unresolved evidence keeps the window open" do
     now = DateTime.utc_now()
     from = DateTime.add(now, -60)
-    assert {:ok, run} = Scan.open(:payment, from, now, now)
+    assert {:ok, run} = open_window(:payment, from, now, now)
 
     assert :ok = Scan.read_page(run.id, now, fn _, _, _, _ -> {:ok, [], 1} end)
     assert {:ok, %{position: 0, terminal?: false, complete?: false}} = Scan.status(run.id)
@@ -28,7 +34,7 @@ defmodule NewYou.Commerce.FixtureReconciliationTest do
       feed = unquote(feed)
       now = DateTime.utc_now()
       beginning = DateTime.add(now, -3_600)
-      assert {:ok, run} = Scan.open(feed, beginning, now, now)
+      assert {:ok, run} = open_window(feed, beginning, now, now)
 
       first = Enum.map(1..20, &slot(feed, &1))
       second = Enum.map(20..39, &slot(feed, &1))
@@ -64,7 +70,7 @@ defmodule NewYou.Commerce.FixtureReconciliationTest do
 
       # A separate read pass over the prior window catches an insertion that
       # arrived after the first traversal. Source identity breaks fixture ties.
-      assert {:ok, overlap} = Scan.open(feed, beginning, now, later)
+      assert {:ok, overlap} = open_window(feed, beginning, now, later)
 
       assert :ok =
                Scan.read_page(overlap.id, later, fn ^feed, _, _, 0 ->
@@ -83,7 +89,7 @@ defmodule NewYou.Commerce.FixtureReconciliationTest do
 
   test "scope failures retain only an evidence digest and no SQL query metadata" do
     now = DateTime.utc_now()
-    assert {:ok, run} = Scan.open(:payment, DateTime.add(now, -60), now, now)
+    assert {:ok, run} = open_window(:payment, DateTime.add(now, -60), now, now)
     marker = "well235-restricted-" <> Ecto.UUID.generate()
     invalid = Map.put(slot(:payment, 1), "integration", marker)
     handler = {__MODULE__, make_ref()}
@@ -115,9 +121,9 @@ defmodule NewYou.Commerce.FixtureReconciliationTest do
   test "outage and timeout leave one feed due while the other feeds reach exhaustion" do
     now = DateTime.utc_now()
     from = DateTime.add(now, -60)
-    assert {:ok, payment} = Scan.open(:payment, from, now, now)
-    assert {:ok, refund} = Scan.open(:refund, from, now, now)
-    assert {:ok, dispute} = Scan.open(:dispute, from, now, now)
+    assert {:ok, payment} = open_window(:payment, from, now, now)
+    assert {:ok, refund} = open_window(:refund, from, now, now)
+    assert {:ok, dispute} = open_window(:dispute, from, now, now)
 
     assert :ok =
              Scan.read_page(payment.id, now, fn :payment, _, _, 0 -> {:error, :unavailable} end)
@@ -151,7 +157,7 @@ defmodule NewYou.Commerce.FixtureReconciliationTest do
 
   test "the last permitted nonterminal page commits and pauses until explicit resume" do
     now = DateTime.utc_now()
-    assert {:ok, window} = Scan.open(:payment, DateTime.add(now, -60), now, now)
+    assert {:ok, window} = open_window(:payment, DateTime.add(now, -60), now, now)
     Ash.update!(window, %{position: 999}, action: :progress, authorize?: false)
     row = slot(:payment, 1)
 
@@ -190,7 +196,7 @@ defmodule NewYou.Commerce.FixtureReconciliationTest do
 
   test "repeated or backward continuations cannot commit a cycle or lose a page" do
     now = DateTime.utc_now()
-    assert {:ok, window} = Scan.open(:payment, DateTime.add(now, -60), now, now)
+    assert {:ok, window} = open_window(:payment, DateTime.add(now, -60), now, now)
 
     assert :ok =
              Scan.read_page(window.id, now, fn _, _, _, 0 -> {:ok, [slot(:payment, 1)], 1} end)
@@ -221,6 +227,20 @@ defmodule NewYou.Commerce.FixtureReconciliationTest do
              end)
 
     assert observed(window.id) == MapSet.new(1..3, &digest(:payment, &1))
+  end
+
+  defp open_window(feed, from, until_at, now) do
+    assert {:ok, window} = Scan.open(feed, from, until_at, now)
+
+    on_exit(fn ->
+      Sandbox.unboxed_run(Repo, fn ->
+        id = Ecto.UUID.dump!(window.id)
+        Repo.query!("DELETE FROM commerce_reconciliation_observations WHERE window_id = $1", [id])
+        Repo.query!("DELETE FROM commerce_reconciliation_windows WHERE id = $1", [id])
+      end)
+    end)
+
+    {:ok, window}
   end
 
   defp slot(feed, id) do

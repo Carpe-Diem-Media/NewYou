@@ -2,13 +2,72 @@ defmodule NewYou.Commerce.FixtureReconciliationRecoveryTest do
   use ExUnit.Case, async: false
 
   alias Ecto.Adapters.SQL.Sandbox
-  alias NewYou.Commerce.{FixtureReconciliation, ReconciliationObservation}
+  alias NewYou.Commerce.{FixtureReconciliation, ReconciliationObservation, ReconciliationWindow}
   alias NewYou.Proof.{FreshMix, P815Port}
   alias NewYou.Repo
 
   require Ash.Query
 
   @checkpoint [:new_you, :commerce, :fixture_reconciliation, :checkpoint]
+
+  test "page reader requires the exact independently committed claim" do
+    with_window(fn id, now ->
+      owner = self()
+      initial = Ash.get!(ReconciliationWindow, id, authorize?: false)
+      denied_reader = fn _, _, _, _ -> send(owner, :unexpected_read) end
+
+      sandboxed =
+        Task.async(fn ->
+          assert :ok = Sandbox.checkout(Repo)
+
+          try do
+            refute Ash.DataLayer.in_transaction?(ReconciliationWindow)
+            result = FixtureReconciliation.read_page(id, now, denied_reader)
+            {result, Ash.get!(ReconciliationWindow, id, authorize?: false)}
+          after
+            Sandbox.checkin(Repo)
+          end
+        end)
+
+      {result, rolled_back} = Task.await(sandboxed)
+      refute_received :unexpected_read
+      assert {:error, :unavailable} = result
+      assert rolled_back.fence == initial.fence + 1
+      assert rolled_back.position == initial.position
+      assert rolled_back.due_at == DateTime.add(now, 30)
+      assert initial == Ash.get!(ReconciliationWindow, id, authorize?: false)
+
+      assert {:error, :rollback} =
+               Repo.transaction(fn ->
+                 assert Ash.DataLayer.in_transaction?(ReconciliationWindow)
+
+                 assert {:error, :unavailable} =
+                          FixtureReconciliation.read_page(id, now, denied_reader)
+
+                 Repo.rollback(:rollback)
+               end)
+
+      refute_received :unexpected_read
+      assert initial == Ash.get!(ReconciliationWindow, id, authorize?: false)
+
+      assert :ok =
+               FixtureReconciliation.read_page(id, now, fn :payment, _, _, position ->
+                 claim =
+                   Sandbox.unboxed_run(Repo, fn ->
+                     Ash.get!(ReconciliationWindow, id, authorize?: false)
+                   end)
+
+                 send(owner, {:visible_claim, position, claim})
+                 page(1, :terminal)
+               end)
+
+      assert_receive {:visible_claim, position, claim}
+      assert claim.position == position and position == initial.position
+      assert claim.fence == initial.fence + 1
+      assert claim.due_at == DateTime.add(now, 30)
+      assert %{position: 1, unresolved: 1, terminal?: true} = status(id)
+    end)
+  end
 
   test "fresh schedulers recover each checkpoint cut from independently committed progress" do
     with_window(fn id, now ->

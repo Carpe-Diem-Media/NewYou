@@ -25,6 +25,7 @@ defmodule NewYou.Commerce.FixtureReconciliation do
 
   if Mix.env() == :test do
     alias NewYou.Commerce.{
+      FixtureCorrectionSource,
       FixtureReconciliationEvidence,
       ReconciliationObservation,
       ReconciliationWindow
@@ -58,9 +59,9 @@ defmodule NewYou.Commerce.FixtureReconciliation do
     end
 
     @doc """
-    Claim and read one due page outside SQL locks. A fenced transaction commits
-    the observations and intake position together. A delayed or stale worker
-    cannot advance progress. Repeated jobs are safe.
+    Claim one due page and verify the lease on an independent connection before
+    reading outside SQL locks. A fenced transaction commits observations and
+    intake position together. A delayed or stale worker cannot advance progress.
     """
     @spec read_page(Ecto.UUID.t(), DateTime.t(), reader()) :: :ok | {:error, atom()}
     def read_page(id, now, reader) when is_function(reader, 4) do
@@ -74,17 +75,7 @@ defmodule NewYou.Commerce.FixtureReconciliation do
     defp claim_and_read(id, now, reader) do
       case transact(ReconciliationWindow, fn -> claim(id, now) end) do
         {:ok, %ReconciliationWindow{} = claimed} ->
-          started = System.monotonic_time(:millisecond)
-          task = Task.async(fn -> read(reader, claimed) end)
-
-          page =
-            case Task.yield(task, @read_timeout_ms) || Task.shutdown(task, :brutal_kill) do
-              {:ok, response} -> response
-              _ -> {:error, :timeout}
-            end
-
-          elapsed = System.monotonic_time(:millisecond) - started
-          finish_page(claimed, page, DateTime.add(now, elapsed, :millisecond))
+          read_committed_claim(claimed, now, reader)
 
         {:ok, :idle} ->
           :ok
@@ -92,6 +83,41 @@ defmodule NewYou.Commerce.FixtureReconciliation do
         _ ->
           @unavailable
       end
+    end
+
+    defp read_committed_claim(claim, now, reader) do
+      started = System.monotonic_time(:millisecond)
+
+      if committed_claim?(claim) and DateTime.after?(claim.due_at, elapsed_at(now, started)) do
+        task = Task.async(fn -> read(reader, claim) end)
+
+        page =
+          case Task.yield(task, @read_timeout_ms) || Task.shutdown(task, :brutal_kill) do
+            {:ok, response} -> response
+            _ -> {:error, :timeout}
+          end
+
+        finish_page(claim, page, elapsed_at(now, started))
+      else
+        @unavailable
+      end
+    end
+
+    defp elapsed_at(now, started),
+      do: DateTime.add(now, System.monotonic_time(:millisecond) - started, :millisecond)
+
+    defp committed_claim?(claim) do
+      FixtureCorrectionSource.independently_visible?(fn ->
+        result =
+          ReconciliationWindow
+          |> Ash.Query.filter(
+            id == ^claim.id and fence == ^claim.fence and position == ^claim.position and
+              due_at == ^claim.due_at and not terminal?
+          )
+          |> Ash.exists(authorize?: false)
+
+        result == {:ok, true}
+      end)
     end
 
     @doc """
