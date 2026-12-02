@@ -1435,20 +1435,19 @@ defmodule NewYou.Proof.P815 do
         {success_count, timing} = Map.pop!(timing, :account_success_count)
         effect = budget_effect(fixture, scenario, transaction, lease)
 
-        IO.puts(
-          :stderr,
-          "P815_BUDGET_SAMPLE " <>
-            Jason.encode!(%{
-              scenario: scenario,
-              replicate: replicate,
-              ordinal: ordinal,
-              effect: effect,
-              transaction: transaction,
-              account_success_count: success_count,
-              timing_us: timing,
-              lease: lease
-            })
-        )
+        sample = %{
+          scenario: scenario,
+          replicate: replicate,
+          ordinal: ordinal,
+          effect: effect,
+          transaction: transaction,
+          account_success_count: success_count,
+          timing_us: timing,
+          lease: lease
+        }
+
+        IO.puts(:stderr, "P815_BUDGET_SAMPLE " <> Jason.encode!(sample))
+        cold_record(Map.put(sample, :kind, :budget_sample))
 
         assert scenario != :replay or effect == :replayed
         assert scenario != :contended or lease.closure == :checkout_deadline
@@ -1780,31 +1779,38 @@ defmodule NewYou.Proof.P815 do
 
     System.find_executable("mix")
     |> NewYou.Proof.P815Port.run(["run", "test/proof/p8_15_restart.exs"], Jason.encode!(fields))
-    |> report_preparation(fields.mode)
+    |> report_preparation(fields)
   end
 
-  # WELL-167 cold-start experiment only. Prints nothing unless the temporary
-  # diagnostic job sets P815_COLD_ARM. Every value comes from P815Port's fixed
-  # parsers.
-  defp report_preparation(%{preparation_reports: [_ | _]} = diagnostic, mode) do
-    IO.puts(
-      :stderr,
-      "P815_PREPARATION_SAMPLE " <>
-        Jason.encode!(%{
-          mode: mode,
-          status: diagnostic.status,
-          marker: diagnostic.marker,
-          elapsed_ms: diagnostic.elapsed_ms,
-          preparation: diagnostic.preparation_reports,
-          budget: diagnostic.budget_reports,
-          lease: diagnostic.lease_reports
-        })
-    )
+  # WELL-167 cold-start experiment only. Writes nothing unless the temporary
+  # diagnostic job sets P815_COLD_EVIDENCE. Every attempted child gets one
+  # record, including children with no preparation line, so the job can reject
+  # incomplete measurements. Every value comes from P815Port's fixed parsers.
+  defp report_preparation(diagnostic, fields) do
+    cold_record(%{
+      kind: :child,
+      mode: fields.mode,
+      probe: Map.get(fields, :lease_probe),
+      status: diagnostic.status,
+      marker: diagnostic.marker,
+      cleanup: diagnostic.cleanup,
+      elapsed_ms: diagnostic.elapsed_ms,
+      preparation: diagnostic.preparation_reports,
+      budget: diagnostic.budget_reports,
+      lease: diagnostic.lease_reports
+    })
 
     diagnostic
   end
 
-  defp report_preparation(diagnostic, _mode), do: diagnostic
+  # Records are short single writes in append mode, so concurrent tests cannot
+  # splice them.
+  defp cold_record(record) do
+    case System.get_env("P815_COLD_EVIDENCE") do
+      nil -> :ok
+      path -> File.write!(path, Jason.encode!(record) <> "\n", [:append])
+    end
+  end
 
   defp restart_call(fields) do
     case run_restart(fields) do

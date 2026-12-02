@@ -24,8 +24,11 @@ without changing Recovery?
   hosted runner gate are unchanged.
 - Workload: `python3 -m tools.exunit_ci execute` with seed 308063 and the
   recovered ordered 16-file selection below. ExUnit max_cases is the runner
-  default, 2 × schedulers. The job records it and rejects any replicate where it
-  is not 8.
+  default, 2 × schedulers. The validator reads it from the formatter's suite
+  event and rejects any replicate where it is not 8.
+- CI isolation: the job is temporary and lives in `application-ci.yml`, outside
+  coverage. It uses job-level `continue-on-error`, so its result cannot change
+  the workflow conclusion or the required Foundation Integrity aggregate.
 - Child BEAMs keep `MIX_ENV=test` and `ERL_FLAGS="+S 2:2"` from `P815Port`.
 - `P815_CHARACTERIZE_BUDGET=account` is set in both arms. Each fresh child
   issues a cold request (ordinal 1) and then a warm request (ordinal 2), so
@@ -57,7 +60,7 @@ Selected files, in order:
 | Arm | `P815_COLD_ARM` | Child preparation before the Recovery operation |
 | --- | --- | --- |
 | Control A | `control` | None. Prints startup duration only. |
-| Treatment B | `treatment` | `Code.ensure_all_loaded/1` on the declared modules of 13 applications. Prints startup and preload durations separately. |
+| Treatment B | `treatment` | A pre-load guard, then `Code.ensure_all_loaded/1` on the declared modules of 13 applications. Prints startup, guard and preload durations separately. |
 
 The treatment applications are `ash`, `ash_authentication`, `ash_postgres`,
 `ash_sql`, `ash_state_machine`, `db_connection`, `ecto`, `ecto_sql`, `elixir`,
@@ -69,9 +72,12 @@ blanket preload's 123 failures were all Hex modules returning `:nofile`,
 because the Hex archive was not on the active code path.
 
 The treatment runs no Recovery request, query, lock, business write, proof
-issuance or message establishment. It adds no sleep or retry. A treatment child
-with any load failure prints the failure count and aborts, so it cannot be
-counted as prepared. The test BEAM itself is never prepared, and the treatment
+issuance or message establishment. It adds no sleep or retry. Before loading,
+the guard reads each selected BEAM file without loading it. The child aborts
+with one fixed `P815_PREPARE_INVALID` category when an application is not
+loaded or declares no modules, a module has no BEAM file, the abstract code is
+unreadable, or a module declares an `on_load` hook. A load failure aborts the
+child the same way. An aborted child cannot be counted as prepared. The test BEAM itself is never prepared, and the treatment
 applies only inside P8.15 restart children.
 
 Replicates: three per arm, six jobs in all, one run attempt. The arms run on
@@ -88,10 +94,10 @@ Primary, per characterization child:
 Secondary:
 
 - the `RecoveryBudget` stage durations for both ordinals;
-- `startup_us` and `preload_us` from `P815_PREPARE`, kept separate from the
-  transaction interval;
-- `P815_PREPARATION_SAMPLE` lines from every other P8.15 restart child,
-  including the hosted fresh-child tests;
+- `startup_us`, `guard_us` and `preload_us` from `P815_PREPARE`, kept separate
+  from the transaction interval;
+- one structured record per attempted P8.15 restart child, including the hosted
+  fresh-child tests, written to a dedicated evidence file rather than the log;
 - ExUnit failures and any `P815_RESTART_FAILED` diagnostics.
 
 ## Decision rules
@@ -121,9 +127,14 @@ assertions are unchanged in both arms.
 ## Stopping conditions
 
 - One workflow run for the exact diagnostic head. No unchanged-input reruns.
-- A replicate is invalid if `max_cases` is not 8, a treatment child reports a
-  load failure, or a preparation line is missing from a P8.15 restart child.
-  Invalid replicates are reported, not replaced.
+- `tests/well167_cold_start.py` validates each replicate. It is invalid if the
+  suite did not complete, any declared test did not finish, the seed or
+  `max_cases` differs, any child record lacks exactly one valid preparation
+  report for its arm, a treatment guard or load failed, the six
+  characterization children are not all present, or any of them lacks its
+  ordinal 1 and 2 lease reports (for example after output overflow). Recovery
+  failures in a complete replicate are outcomes, not invalidity. Invalid
+  replicates are reported, not replaced.
 - A source change to the diagnostic head invalidates earlier results for this
   plan.
 

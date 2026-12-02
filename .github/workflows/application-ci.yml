@@ -461,12 +461,14 @@ jobs:
 
   # TEMPORARY WELL-167 cold-start experiment. Master Gate authorized it as a
   # diagnostic-only job (docs/development/well-167-cold-start-experiment-plan.md).
-  # It stays outside coverage and required checks, and it is removed before
-  # final integration review. Test failures are recorded as data, not as job
-  # failures. Only invalid replicates fail the job.
+  # It is outside coverage, and job-level continue-on-error keeps its result
+  # out of this workflow's conclusion and the required Foundation Integrity
+  # aggregate. It is removed before final integration review. Recovery test
+  # failures are outcomes. Only an invalid replicate fails the job.
   well-167-cold-start:
     name: WELL-167 cold-start ${{ matrix.arm }} ${{ matrix.replicate }}
     runs-on: blacksmith-4vcpu-ubuntu-2404
+    continue-on-error: true
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -477,6 +479,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with: *candidate_checkout
+      - name: Verify replicate validator
+        run: python3 -m unittest tests.test_well167_cold_start
       - name: Prepare isolated test environment
         uses: ./.github/actions/application-test-setup
         with:
@@ -507,33 +511,20 @@ jobs:
         run: |
           set -uo pipefail
           [[ "$P815_BLACKSMITH_RUNNER" == true ]] || { echo "unsupported runner profile"; exit 1; }
-          python3 -m tools.exunit_ci execute cold-start-evidence "$SEED" "$FILES" 2>&1 | tee "$RUNNER_TEMP/cold-start.log"
-          echo "${PIPESTATUS[0]}" > cold-start-evidence/exit_status
-      - name: Extract fixed-category diagnostics
-        if: always()
+          export P815_COLD_EVIDENCE="$RUNNER_TEMP/cold-start-records.jsonl"
+          : > "$P815_COLD_EVIDENCE"
+          python3 -m tools.exunit_ci execute cold-start-evidence "$SEED" "$FILES"
+          echo "$?" > "$RUNNER_TEMP/cold-start-exit-status"
+          mv "$P815_COLD_EVIDENCE" cold-start-evidence/records.jsonl
+      - name: Validate replicate and summarize
         env:
           ARM: ${{ matrix.arm }}
         run: |
-          set -euo pipefail
-          log="$RUNNER_TEMP/cold-start.log"
+          set -uo pipefail
           out=cold-start-evidence
-          # Formatter dots share stdout with these stderr lines, so match unanchored.
-          grep -oE 'P815_(PREPARATION_SAMPLE|BUDGET_SAMPLE) \{.*' "$log" > "$out/samples.jsonl" || true
-          grep -oE 'P815_RESTART_FAILED .{0,2000}' "$log" > "$out/restart_failures.txt" || true
-          grep -E '^Running ExUnit with seed: [0-9]+, max_cases: [0-9]+$|^Result: |^[0-9]+ tests?, [0-9]+ failures?' "$log" > "$out/exunit.txt" || true
-          {
-            echo "### WELL-167 cold-start $ARM ${{ matrix.replicate }}"
-            echo '```'
-            cat "$out/exunit.txt"
-            echo "exit_status=$(cat "$out/exit_status" 2>/dev/null || echo missing)"
-            echo "samples=$(wc -l < "$out/samples.jsonl") restart_failures=$(wc -l < "$out/restart_failures.txt")"
-            echo '```'
-          } | tee -a "$GITHUB_STEP_SUMMARY"
-          grep -qx 'Running ExUnit with seed: 308063, max_cases: 8' "$out/exunit.txt" || { echo "invalid replicate: seed or max_cases"; exit 1; }
-          grep -q '^P815_PREPARATION_SAMPLE ' "$out/samples.jsonl" || { echo "invalid replicate: no preparation samples"; exit 1; }
-          if grep '^P815_PREPARATION_SAMPLE ' "$out/samples.jsonl" | grep -vq "\"arm\":\"$ARM\""; then
-            echo "invalid replicate: arm mismatch"; exit 1
-          fi
+          cp "$RUNNER_TEMP/cold-start-exit-status" "$out/exit_status"
+          python3 tests/well167_cold_start.py "$out/records.jsonl" "$out/events.jsonl" "$ARM" "$out/summary.json" | tee -a "$GITHUB_STEP_SUMMARY"
+          exit "${PIPESTATUS[0]}"
       - name: Preserve cold-start evidence
         if: always()
         uses: actions/upload-artifact@v4
