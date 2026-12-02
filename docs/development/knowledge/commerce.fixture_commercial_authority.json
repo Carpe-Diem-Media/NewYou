@@ -6,8 +6,8 @@
     "WELL-237"
   ],
   "implementation_revision": {
-    "git_sha": "5d6205a3852265e6e971ca07196a4d1e6eeea3cb",
-    "semantics": "TEST commercial authority with decision-bound Audit, provider-disabled component refunds, existing verified-excess recognition, and retention-safe migration rollback. Purchase projection covers all refund collections and first closure rechecks the identified collection."
+    "git_sha": "40734be50039a53f7db4a7d7389fe5553060ae25",
+    "semantics": "TEST commercial authority with decision-bound Audit, provider-disabled component refunds, existing verified-excess recognition, and retention-safe migration rollback. Purchase projection covers all refund collections and first closure rechecks the identified collection. Commercial revocation records the current locked approval authority and session within the Identity transaction."
   },
   "authoritative_domain": "NewYou.Commerce",
   "collaborating_domains": [
@@ -551,11 +551,20 @@
         "refund",
         "test_decisions"
       ]
+    },
+    {
+      "summary": "Commercial revocation Audit evidence binds the current approver, approval grant, session and case. Failure rolls back the grant, Account security version and Session assurance. Replay preserves one committed revocation and one Audit obligation.",
+      "source_ids": [
+        "revocation_evidence",
+        "audit",
+        "grants",
+        "test_grants"
+      ]
     }
   ],
   "failure_recovery": [
     {
-      "summary": "Pre-commit Audit failure rolls back consumption and refund. Qualified component work is durable across BEAM restart, including after an effect commits before acknowledgement.",
+      "summary": "Pre-commit Audit failure rolls back consumption and refund. With staff authority revoked, a fresh BEAM rediscovers missing Plan work and exhausted Assessment work. Tests read the exact persisted entitlement and refund acknowledgement before replay.",
       "source_ids": [
         "workflow",
         "refund",
@@ -576,12 +585,14 @@
     {
       "path": "test/new_you/identity/fixture_commercial_grants_test.exs",
       "cases": [
-        "Finance grant approval is case-bound and cannot approve Support or the approver's own grant"
+        "Finance grant approval is case-bound and cannot approve Support or the approver's own grant",
+        "commercial revocation records the current approver and rolls back without Audit evidence"
       ],
-      "proves": "F01 independent Finance issuance, case, expiry and Support separation.",
+      "proves": "F01 independent Finance issuance, case, expiry and Support separation. F07 current independent revoker provenance, no commercial-context bypass, atomic failure rollback, credential-safe diagnostics and exact replay.",
       "limits": "Synthetic TEST Accounts and grants only.",
       "source_ids": [
-        "test_grants"
+        "test_grants",
+        "revocation_evidence"
       ]
     },
     {
@@ -609,7 +620,7 @@
         "operational closure waits for current qualified correction evidence on the same collection",
         "operational closure and competing evidence serialize in both Purchase lock orderings"
       ],
-      "proves": "F03\u2013F08 independent review and apply, exact deadline, stale authority, original allocations, current scoped reconciliation, rollback, independent races and both recovery cuts. Mixed outstanding status remains independent of unresolved dispute overlap. Exact four-view projection covers verified excess and mixed collection states. Closure tests distinguish applicable evidence from unrelated collections and preserve prior closure under both lock orderings.",
+      "proves": "F03\u2013F08 independent review and apply, exact deadline, stale authority, original allocations, current scoped reconciliation, rollback, independent races and both recovery cuts. Mixed outstanding status remains independent of unresolved dispute overlap. Exact four-view projection covers verified excess and mixed collection states. Closure tests distinguish applicable evidence from unrelated collections and preserve prior closure under both lock orderings. Both recovery cuts assert target money, stored rights, acknowledgement and a completed target delivery before replay. A scheduler-only success for an ineligible excess target cannot satisfy acknowledgement.",
       "limits": "New staff paths perform no transport. Existing fixture checkout and payer-authorised excess settlement use a pinned loopback receiver.",
       "source_ids": [
         "test_decisions",
@@ -708,7 +719,7 @@
       "id": "grants",
       "path": "test/support/identity/fixture_commercial_grants.ex",
       "symbol": "def authorize_locked",
-      "sha256": "98eaa8746b2507ee971d69be9b35734ce2fc3eb4c589e5cab532ec058c77280e"
+      "sha256": "613d468dad9e11d8853cb984bd11aadfe09a4170d2477631a5c15de0fa3d7b9e"
     },
     {
       "id": "authority",
@@ -726,7 +737,7 @@
       "id": "audit",
       "path": "lib/new_you/audit/privileged_evidence.ex",
       "symbol": "def establish_outcome",
-      "sha256": "c69017468b8c280c3cd5068240dd3fc4d6b5a86910d6d7c037f2bc61dde8e64a"
+      "sha256": "b798fbe77884540d705d1ba21fd5747b43a88e9a94c8157a273b26744e3d7894"
     },
     {
       "id": "denials",
@@ -762,7 +773,7 @@
       "id": "test_grants",
       "path": "test/new_you/identity/fixture_commercial_grants_test.exs",
       "symbol": "Finance grant approval is case-bound",
-      "sha256": "5b2d94eda3fff76563bafc7ec0bb92c32f7972187dc915b42108a34677efbd45"
+      "sha256": "fb76636932de9b9d11d7f85cf53a7a2de911dbfc220f7afd83af8a4d4b0bce17"
     },
     {
       "id": "test_views",
@@ -774,13 +785,13 @@
       "id": "test_decisions",
       "path": "test/new_you/commerce/hosted_refund_test.exs",
       "symbol": "uses the accepted bundle allocation and recovers without staff authority",
-      "sha256": "ac070adee40a63ecab148a012fd55acabe5e081451789026b2a4821b270a1590"
+      "sha256": "4125aa8fccd60d93541ec9bba2899d46c90e6cb8efb3f93351cf82d4e8f30703"
     },
     {
       "id": "restart",
       "path": "test/proof/well221_refund_restart.exs",
       "symbol": "schedule_and_run_triggers",
-      "sha256": "8b7d63cc7dfe0586cd92e37ad64564379c6161f4021fbbec67230b7764cb89da"
+      "sha256": "2e6f48b9817b9fa3180880aee95f96b80863bacbcc01482f2544939d32ff2321"
     },
     {
       "id": "build_fence",
@@ -799,6 +810,12 @@
       "path": "test/new_you/commerce/migration_roundtrip_test.exs",
       "symbol": "commercial authority rollback preserves prior rows",
       "sha256": "39eb17d9e9aadeb58a6c50fd43b5662d9c68bbecfb061ba4ff9456f80742f8f3"
+    },
+    {
+      "id": "revocation_evidence",
+      "path": "lib/new_you/identity/changes/invalidate_grant_assurance.ex",
+      "symbol": "defp bind_revocation_authority",
+      "sha256": "8da70054bbe1b9c9918b2551b42a1b865a5675930c115fa67af824b25ac2965e"
     }
   ]
 }

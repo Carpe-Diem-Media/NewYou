@@ -8,7 +8,7 @@
     "WELL-189"
   ],
   "implementation_revision": {
-    "git_sha": "054fb54281bc8e9140436622d25175fb4e3a01c9",
+    "git_sha": "40734be50039a53f7db4a7d7389fe5553060ae25",
     "semantics": "Preserves the existing P8-14 owner actions and adds private DEV/TEST browser access, guarded case status, case-bound control evidence and apply confirmation. The Master Gate proof correction exercises the controller's existing control-token guards with real scoped fixtures. WELL-189 binds the empty-scope Commerce and Entitlements reviews. Earlier approvals need fresh review before apply. WELL-210 refreshes the shared browser proof source reference after the Recovery packet path moved to v0.3.0. The mapped behavior is unchanged. WELL-210 reconciles source evidence from integrated main b7e0e1fb6f600d6ad9fddf5b41633b1e19a46c14 and draft 63e4224811e3e0ac3de83b51f3c97c6db0b7858c. WELL-197 makes Commerce review either party and requires empty Entitlements credit and Temperament delivery scopes. An unapplied approval from the prior owner set requires fresh review. MG-02 proves prior-owner approval denial, fresh empty-scope review and post-approval history guards through Identity's apply interface."
   },
   "authoritative_domain": "NewYou.Identity",
@@ -701,7 +701,7 @@
       "id": "grant",
       "path": "lib/new_you/identity/identity_grant.ex",
       "symbol": ":identity_reconciliation",
-      "sha256": "f75883ed8f01b872301e710f54831c7cab4d5d5fb63230d36261fe0ce9a9987f"
+      "sha256": "9bccd89b788dd7cfe780d2fbd5436018c73730c7f51695bcc5241d38f9f90ac0"
     },
     {
       "id": "audit",

@@ -7,7 +7,7 @@
     "WELL-173"
   ],
   "implementation_revision": {
-    "git_sha": "054fb54281bc8e9140436622d25175fb4e3a01c9",
+    "git_sha": "40734be50039a53f7db4a7d7389fe5553060ae25",
     "semantics": "WELL-173 adds the private DEV/TEST operator browser workflow around the existing Identity lookup. The owning interface, grant lifecycle and standard Audit selection are preserved. The review correction clears form values and diagnostics on pagehide and navigate-replaces persisted restorations with an authorized GET. WELL-174 wraps private parsing and dispatch so response scrubbing covers parser failures and removes Set-Cookie from returned telemetry metadata. WELL-189 refreshes shared source references. The mapped behavior is unchanged. WELL-210 refreshes the shared browser proof source reference after the Recovery packet path moved to v0.3.0. The mapped behavior is unchanged."
   },
   "authoritative_domain": "NewYou.Identity",
@@ -377,7 +377,7 @@
       "id": "grant",
       "path": "lib/new_you/identity/identity_grant.ex",
       "symbol": "identity_lookup",
-      "sha256": "f75883ed8f01b872301e710f54831c7cab4d5d5fb63230d36261fe0ce9a9987f"
+      "sha256": "9bccd89b788dd7cfe780d2fbd5436018c73730c7f51695bcc5241d38f9f90ac0"
     },
     {
       "id": "privilege",
