@@ -1,6 +1,9 @@
 """Exercise the production verifier with the real pinned ExUnit event manager."""
 
 from collections import Counter
+from contextlib import redirect_stdout
+from datetime import datetime, timezone
+from io import StringIO
 import json
 import os
 from pathlib import Path
@@ -70,7 +73,7 @@ class ExUnitEventTests(unittest.TestCase):
             ci.observe(execution, "execute", 17)
 
 
-    def test_complete_eight_shard_verifier_uses_real_events_and_rejects_a_missing_completion(self):
+    def test_complete_verifier_separates_optional_timing_from_required_evidence(self):
         names = [f"case{n}" for n in range(1, 9)]
         declared = self.events("discover", "pass", 0, ",".join(names))
         completed = self.events("execute", "pass", 0, ",".join(names))
@@ -127,56 +130,126 @@ class ExUnitEventTests(unittest.TestCase):
                           if (row["identity"][0] if "identity" in row else row["file"]) in group]
                 job(f"Test shard {index}", f"application-evidence-{index}", [*subset, completed[-1]])
             report = root / "report.json"
-            with (patch.object(ci, "candidate", return_value=binding),
-                  patch.object(ci, "fingerprint", return_value=files),
-                  patch.object(ci, "github", side_effect=[{"jobs": jobs}, {"artifacts": artifacts}]),
-                  patch.dict(os.environ, GITHUB_REPOSITORY_ID="2", CI_HEAD_REPOSITORY="2")):
-                ci.verify(root, report)
-            self.assertEqual(json.loads(report.read_text())["tests"], 48)
+            def verify(*job_snapshots):
+                responses = [{"jobs": rows} for rows in job_snapshots or (jobs,)]
+                responses.append({"artifacts": artifacts})
+                output = StringIO()
+                with (patch.object(ci, "candidate", return_value=binding),
+                      patch.object(ci, "fingerprint", return_value=files),
+                      patch.object(ci, "github", side_effect=responses) as api,
+                      patch("time.sleep") as wait,
+                      patch.dict(os.environ, GITHUB_REPOSITORY_ID="2", CI_HEAD_REPOSITORY="2"),
+                      redirect_stdout(output)):
+                    ci.verify(root, report)
+                return json.loads(report.read_text()), output.getvalue(), api, wait
+
+            complete, _, _, wait = verify()
+            self.assertEqual(complete["tests"], 48)
+            wait.assert_not_called()
+
+            proof_job = next(row for row in jobs if row["name"] == ci.CAPACITY + ci.PAYSTACK_JOBS["worker"])
+            proof_steps = {step["name"]: step for step in proof_job["steps"]}
+            proof_steps["Run isolated Paystack proof"]["completed_at"] = None
+            self.assertIsNone(verify()[0]["paystack"]["worker"]["proof_seconds"])
+            proof_steps["Prepare isolated test environment"].pop("completed_at")
+            proof_steps["Compile DEV candidate"]["completed_at"] = "2026-11-24T10:00:12Z"
+
+            postgres = next(row for row in jobs if row["name"] == ci.CAPACITY + ci.PAYSTACK_JOBS["postgres"])
+            postgres["steps"][0]["completed_at"] = "not a timestamp"
+            first_shard = next(row for row in jobs if row["name"] == ci.CAPACITY + "Test shard 1")
+            first_shard["steps"][0]["completed_at"] = "2026-11-24T09:59:59Z"
+            first_shard.pop("created_at")
+            second_shard = next(row for row in jobs if row["name"] == ci.CAPACITY + "Test shard 2")
+            second_shard.pop("steps")
+
+            partial, summary, _, wait = verify()
+            wait.assert_not_called()
+            self.assertEqual(partial["verdict"], "complete")
+            self.assertEqual(partial["tests"], complete["tests"])
+            self.assertIsNone(partial["paystack"]["worker"]["proof_seconds"])
+            self.assertIsNone(partial["paystack"]["worker"]["prepare_seconds"])
+            self.assertEqual(partial["paystack"]["worker"]["compile_seconds"], 12)
+            self.assertIsNone(partial["paystack"]["postgres"]["prepare_seconds"])
+            self.assertIsNone(partial["shards"][0]["prepare_seconds"])
+            self.assertIsNone(partial["shards"][0]["queue_seconds"])
+            self.assertIsNone(partial["shards"][1]["prepare_seconds"])
+            self.assertEqual(partial["shards"][2]["prepare_seconds"], 0)
+            self.assertIn("| unavailable | unavailable | cold |", summary)
+            self.assertIn("Complete coverage: 48 tests", summary)
+            snapshot = ci.timing.observe_success(
+                None, partial, {"sha": "main", "run": 3, "attempt": 1},
+                datetime.now(timezone.utc).isoformat(),
+            )
+            self.assertEqual(snapshot["files"], {
+                path: {"blob": row["blob"], "samples": [row["us"]]}
+                for path, row in complete["files"].items()
+            })
+
+            incomplete_worker = {**proof_job, "conclusion": None, "completed_at": None}
+            first_read = [row for row in jobs if row is not proof_job]
+            second_read = [*first_read, incomplete_worker]
+            retried, _, api, wait = verify(first_read, second_read, jobs)
+            self.assertEqual(retried, partial)
+            self.assertEqual([call.args[0] for call in api.call_args_list[:3]],
+                             ["repos/owner/project/actions/runs/1/attempts/2/jobs?per_page=100"] * 3)
+            self.assertEqual(wait.call_count, 2)
+            with self.assertRaisesRegex(ValueError, "incomplete exact-attempt job metadata"):
+                verify(*([second_read] * 4))
 
             # Each failure changes only one otherwise valid proof input.
-            proof_job = next(row for row in jobs if row['name'] == ci.CAPACITY + ci.PAYSTACK_JOBS['worker'])
-            artifact = next(row for row in artifacts if row['name'] == 'paystack-proof-worker-attempt-2')
-            for field, value in [('conclusion', 'cancelled'), ('run_attempt', 1), ('head_sha', 'stale')]:
-                original = proof_job[field]
-                proof_job[field] = value
-                with (patch.object(ci, 'candidate', return_value=binding),
-                      patch.object(ci, 'github', side_effect=[{'jobs': jobs}, {'artifacts': artifacts}]),
-                      patch.dict(os.environ, GITHUB_REPOSITORY_ID='2', CI_HEAD_REPOSITORY='2'),
-                      self.assertRaises(ValueError)):
-                    ci.verify(root, report)
-                proof_job[field] = original
+            artifact = next(row for row in artifacts if row["name"] == "paystack-proof-worker-attempt-2")
+            for field, value in [
+                ("conclusion", "cancelled"), ("run_attempt", 1), ("head_sha", "stale"),
+                ("run_id", 99), ("started_at", "not a timestamp"),
+                ("completed_at", "2026-11-24T09:59:59Z"),
+            ]:
+                with self.subTest(field=field, value=value):
+                    original = proof_job[field]
+                    proof_job[field] = value
+                    with self.assertRaisesRegex(ValueError, "job (metadata|execution window)|failed or stale job"):
+                        verify()
+                    proof_job[field] = original
+            with self.assertRaisesRegex(ValueError, "duplicate name metadata"):
+                verify([*jobs, proof_job])
+
             artifacts.remove(artifact)
-            with (patch.object(ci, 'candidate', return_value=binding),
-                  patch.object(ci, 'github', side_effect=[{'jobs': jobs}, {'artifacts': artifacts}]),
-                  patch.dict(os.environ, GITHUB_REPOSITORY_ID='2', CI_HEAD_REPOSITORY='2'),
-                  self.assertRaises(ValueError)):
-                ci.verify(root, report)
+            with self.assertRaisesRegex(ValueError, "wrong Paystack artifact set"):
+                verify()
             artifacts.append(artifact)
-            proof_path = root / 'paystack-proof-worker-attempt-2'
-            metadata_path = proof_path / 'job.json'
+            for invalid in (None, "not a timestamp", "2026-11-24T09:59:59Z", "2026-11-24T10:00:01Z"):
+                with self.subTest(created_at=invalid):
+                    original = artifact["created_at"]
+                    artifact["created_at"] = invalid
+                    with self.assertRaisesRegex(ValueError, "artifact.*wrong origin"):
+                        verify()
+                    artifact["created_at"] = original
+
+            proof_path = root / "paystack-proof-worker-attempt-2"
+            metadata_path = proof_path / "job.json"
             original_metadata = metadata_path.read_text()
-            for key, value in [('attempt', 1), ('sha', 'other-candidate'), ('runner', 'other-runner')]:
-                metadata = json.loads(original_metadata)
-                metadata[key] = value
-                metadata_path.write_text(json.dumps(metadata))
-                with (patch.object(ci, 'candidate', return_value=binding),
-                      patch.object(ci, 'github', side_effect=[{'jobs': jobs}, {'artifacts': artifacts}]),
-                      patch.dict(os.environ, GITHUB_REPOSITORY_ID='2', CI_HEAD_REPOSITORY='2'),
-                      self.assertRaises(ValueError)):
-                    ci.verify(root, report)
+            for key, value in [("attempt", 1), ("sha", "other-candidate"), ("runner", "other-runner")]:
+                with self.subTest(key=key):
+                    metadata = json.loads(original_metadata)
+                    metadata[key] = value
+                    metadata_path.write_text(json.dumps(metadata))
+                    with self.assertRaisesRegex(ValueError, "wrong execution binding"):
+                        verify()
             metadata_path.write_text(original_metadata)
+
+            scenarios = proof_path / "scenarios.json"
+            original_scenarios = scenarios.read_text()
+            scenarios.write_text("[]")
+            with self.assertRaisesRegex(ValueError, "wrong scenario evidence or ordering"):
+                verify()
+            scenarios.write_text(original_scenarios)
 
             shard = root / "application-evidence-8-attempt-2/events.jsonl"
             rows = ci.read_events(shard)
             rows.remove(next(row for row in rows if row["kind"] == "finished"))
             shard.write_text("\n".join(map(json.dumps, rows)))
-            with (patch.object(ci, "candidate", return_value=binding),
-                  patch.object(ci, "fingerprint", return_value=files),
-                  patch.object(ci, "github", side_effect=[{"jobs": jobs}, {"artifacts": artifacts}]),
-                  patch.dict(os.environ, GITHUB_REPOSITORY_ID="2", CI_HEAD_REPOSITORY="2")):
-                with self.assertRaisesRegex(ValueError, "execution differs"):
-                    ci.verify(root, report)
+            with self.assertRaisesRegex(ValueError, "execution differs"):
+                verify()
+
 
 
 if __name__ == "__main__":
