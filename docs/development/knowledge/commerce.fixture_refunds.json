@@ -6,7 +6,7 @@
     "WELL-221"
   ],
   "implementation_revision": {
-    "git_sha": "53fd35897949ba08f58c01f12b9312e9978bca59",
+    "git_sha": "683a0eb911a62cbdbb0abcd54a9c995a046925dc",
     "semantics": "Provider-disabled refund dispatch, recoverable capped reads, source-qualified excess, durable provider ID conflict classification and privacy-safe Entitlements convergence."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -884,13 +884,13 @@
       "id": "cleanup",
       "path": "test/support/proof/p8_05.ex",
       "symbol": "defp cleanup_fixture_refunds",
-      "sha256": "f083210d26d5f9fd9819b07b7d499ed2fb4a1493c41946a8286e5082c5e6af3c"
+      "sha256": "721daa7579496243456cfe71be33cbdc6be4e22d2221e62cec18237353d89f92"
     },
     {
       "id": "test",
       "path": "test/new_you/commerce/hosted_refund_test.exs",
       "symbol": "defmodule NewYou.Commerce.HostedRefundTest",
-      "sha256": "290cbb128b45a25451ef97f52369d887ff164a5d0396371d7a294df510a42767"
+      "sha256": "cb5c917e9ee207fff1ecaa67d3427578b2730f4c3ef1a76b565e196a5ce697a7"
     },
     {
       "id": "fresh",
