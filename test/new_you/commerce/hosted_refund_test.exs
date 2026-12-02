@@ -776,7 +776,7 @@ defmodule NewYou.Commerce.HostedRefundTest do
   end
 
   test "an original Plan grant without a dispute waits for the recipient's security hold to clear" do
-    P805.with_fixture(fn ->
+    P805.with_credential_fixture(fn ->
       with_paid_plan(fn accepted, payment, _payer, recipient, _, _ ->
         assert {:ok, [grant]} = Commerce.open_plan_payment_consequences(accepted.purchase_id)
         assert is_nil(dispute_for_payment(payment))
@@ -812,7 +812,7 @@ defmodule NewYou.Commerce.HostedRefundTest do
 
   test "late grants and dispute delivery both wait for the recipient's security hold to clear" do
     for order <- [:grant_first, :dispute_first] do
-      P805.with_fixture(fn ->
+      P805.with_credential_fixture(fn ->
         with_paid_plan(fn accepted, payment, _payer, recipient, _, _ ->
           assert {:ok, [grant]} = Commerce.open_plan_payment_consequences(accepted.purchase_id)
 
@@ -919,7 +919,7 @@ defmodule NewYou.Commerce.HostedRefundTest do
 
   test "approved checkout shows recipient correction status in both locales" do
     for terminal <- ["restored", "lost"] do
-      P805.with_fixture(fn ->
+      P805.with_credential_fixture(fn ->
         payer = verified_party()
         recipient = verified_party()
 
@@ -997,7 +997,7 @@ defmodule NewYou.Commerce.HostedRefundTest do
   end
 
   test "qualified disputes fence refund dispatch and converge the original right" do
-    P805.with_fixture(fn ->
+    P805.with_credential_fixture(fn ->
       with_paid_plan(fn accepted, payment, payer, recipient, _listener, tag ->
         assert {:ok, [grant]} = Commerce.open_plan_payment_consequences(accepted.purchase_id)
         assert {:ok, _} = Commerce.deliver_plan_payment_consequence(grant)
@@ -1097,7 +1097,7 @@ defmodule NewYou.Commerce.HostedRefundTest do
   end
 
   test "an outstanding grant uses current dispute truth and cannot resurrect a lost right" do
-    P805.with_fixture(fn ->
+    P805.with_credential_fixture(fn ->
       with_paid_plan(fn accepted, payment, _payer, recipient, _, _ ->
         with_signing_key(fn key ->
           data = dispute_data(payment)
@@ -1142,7 +1142,7 @@ defmodule NewYou.Commerce.HostedRefundTest do
   end
 
   test "partial loss retains financial evidence without inferring a component" do
-    P805.with_fixture(fn ->
+    P805.with_credential_fixture(fn ->
       with_paid_plan(fn accepted, payment, payer, recipient, _, _ ->
         assert {:ok, [grant]} = Commerce.open_plan_payment_consequences(accepted.purchase_id)
         assert {:ok, %{id: id}} = Commerce.deliver_plan_payment_consequence(grant)
@@ -1185,7 +1185,7 @@ defmodule NewYou.Commerce.HostedRefundTest do
 
   test "payment restoration rechecks a verified refund, deletion and current access posture" do
     for block <- [:refund, :ambiguous_refund, :deletion, :security_hold] do
-      P805.with_fixture(fn ->
+      P805.with_credential_fixture(fn ->
         with_paid_plan(fn accepted, payment, payer, recipient, _, _ ->
           assert {:ok, [grant]} = Commerce.open_plan_payment_consequences(accepted.purchase_id)
           assert {:ok, %{id: id}} = Commerce.deliver_plan_payment_consequence(grant)
@@ -1268,7 +1268,7 @@ defmodule NewYou.Commerce.HostedRefundTest do
   end
 
   test "dispute receipt and consequence telemetry exclude source canaries on committed and failed SQL paths" do
-    P805.with_fixture(fn ->
+    P805.with_credential_fixture(fn ->
       with_paid_plan(fn _accepted, payment, _payer, _, _, _ ->
         with_signing_key(fn key ->
           data = dispute_data(payment)
@@ -1323,7 +1323,7 @@ defmodule NewYou.Commerce.HostedRefundTest do
   end
 
   test "known dispute read recovers missing work after a capped reservation and evidence failure" do
-    P805.with_fixture(fn ->
+    P805.with_credential_fixture(fn ->
       reply_data = start_supervised!({Agent, fn -> nil end})
 
       reply = fn conn, _ ->
@@ -1392,7 +1392,7 @@ defmodule NewYou.Commerce.HostedRefundTest do
 
   test "refund and dispute serialize both orders on independent PostgreSQL writers" do
     for winner <- [:dispute, :refund] do
-      P805.with_fixture(fn ->
+      P805.with_credential_fixture(fn ->
         with_paid_plan(fn accepted, payment, payer, recipient, _, tag ->
           assert {:ok, refund} =
                    request(
@@ -1451,7 +1451,7 @@ defmodule NewYou.Commerce.HostedRefundTest do
           {:restored, :lost, :held_unconsumed},
           {:lost, :restored, :ended}
         ] do
-      P805.with_fixture(fn ->
+      P805.with_credential_fixture(fn ->
         with_paid_plan(reply, fn accepted, payment, payer, recipient, _, tag ->
           assert {:ok, [grant]} = Commerce.open_plan_payment_consequences(accepted.purchase_id)
           assert {:ok, %{id: right_id}} = Commerce.deliver_plan_payment_consequence(grant)
@@ -1585,7 +1585,7 @@ defmodule NewYou.Commerce.HostedRefundTest do
     reply_data = start_supervised!({Agent, fn -> nil end})
     reply = fn conn, _ -> dispute_read_response(conn, Agent.get(reply_data, & &1)) end
 
-    P805.with_fixture(fn ->
+    P805.with_credential_fixture(fn ->
       with_paid_plan(reply, fn accepted, payment, _, recipient, _, tag ->
         assert {:ok, [grant]} = Commerce.open_plan_payment_consequences(accepted.purchase_id)
         assert {:ok, %{id: right_id}} = Commerce.deliver_plan_payment_consequence(grant)
@@ -1657,7 +1657,7 @@ defmodule NewYou.Commerce.HostedRefundTest do
     reply = fn conn, _ -> dispute_read_response(conn, Agent.get(reply_data, & &1)) end
 
     for initial <- [:under_review, :unbound], first <- [:lost, :restored] do
-      P805.with_fixture(fn ->
+      P805.with_credential_fixture(fn ->
         with_paid_plan(reply, fn accepted, payment, _, recipient, _, _ ->
           assert {:ok, [grant]} = Commerce.open_plan_payment_consequences(accepted.purchase_id)
           assert {:ok, %{id: right_id}} = Commerce.deliver_plan_payment_consequence(grant)
@@ -1738,7 +1738,7 @@ defmodule NewYou.Commerce.HostedRefundTest do
     reply = fn conn, _ -> dispute_read_response(conn, Agent.get(reply_data, & &1)) end
     expected = {outcome, opposite, right_state, refund_clear?}
 
-    P805.with_fixture(fn ->
+    P805.with_credential_fixture(fn ->
       with_paid_plan(reply, fn accepted, payment, _, _, _, tag ->
         with_signing_key(
           &exercise_terminal_retry(&1, accepted, payment, tag, reply_data, expected)
@@ -1842,7 +1842,7 @@ defmodule NewYou.Commerce.HostedRefundTest do
     reply = fn conn, _ -> dispute_read_response(conn, Agent.get(response, & &1)) end
     expected = {outcome, opposite, interim_right, final_right}
 
-    P805.with_fixture(fn ->
+    P805.with_credential_fixture(fn ->
       with_paid_plan(reply, fn accepted, payment, _, _, _, tag ->
         with_signing_key(
           &exercise_retained_revision_floor(&1, response, accepted, payment, tag, expected)
@@ -1923,7 +1923,7 @@ defmodule NewYou.Commerce.HostedRefundTest do
 
   test "claimed refunds and restoration serialize in both Purchase lock orders" do
     for first <- [:refund, :restoration] do
-      P805.with_fixture(fn ->
+      P805.with_credential_fixture(fn ->
         with_paid_plan(fn accepted, payment, payer, recipient, _, tag ->
           with_signing_key(
             &exercise_restoration_overlap(&1, {accepted, payment, payer, recipient, tag}, first)
@@ -2021,7 +2021,7 @@ defmodule NewYou.Commerce.HostedRefundTest do
   end
 
   test "a refund claim rediscovers a fully acknowledged restoration in a fresh BEAM" do
-    P805.with_fixture(fn ->
+    P805.with_credential_fixture(fn ->
       with_paid_plan(fn accepted, payment, payer, recipient, _, tag ->
         with_signing_key(
           &exercise_claim_after_restoration(&1, {accepted, payment, payer, recipient, tag})
@@ -2087,7 +2087,7 @@ defmodule NewYou.Commerce.HostedRefundTest do
   end
 
   test "a claim between restoration commit and acknowledgement leaves a discoverable effect" do
-    P805.with_fixture(fn ->
+    P805.with_credential_fixture(fn ->
       with_paid_plan(fn accepted, payment, payer, recipient, _, tag ->
         with_signing_key(
           &exercise_claim_before_restoration_ack(&1, {accepted, payment, payer, recipient, tag})
@@ -2227,7 +2227,7 @@ defmodule NewYou.Commerce.HostedRefundTest do
       )
 
     reader =
-      Task.async(fn -> Sandbox.unboxed_run(Repo, operation) end)
+      fixture_task(fn -> Sandbox.unboxed_run(Repo, operation) end)
 
     try do
       assert_receive {:dispute_checkpoint_reached, pid}, 3_000
@@ -2257,7 +2257,7 @@ defmodule NewYou.Commerce.HostedRefundTest do
   end
 
   test "known reads count one request across contenders and retain a retry after miss and throttle" do
-    P805.with_fixture(fn ->
+    P805.with_credential_fixture(fn ->
       response = start_supervised!({Agent, fn -> :miss end})
       reply = fn conn, _ -> dispute_read_response(conn, Agent.get(response, & &1)) end
 
@@ -2300,7 +2300,7 @@ defmodule NewYou.Commerce.HostedRefundTest do
   end
 
   test "known-dispute GET sends no request to a replacement TLS listener on the original port" do
-    P805.with_fixture(fn ->
+    P805.with_credential_fixture(fn ->
       {case_id, pin} =
         with_paid_plan(fn _, payment, _, _, listener, _ ->
           with_signing_key(fn key ->
@@ -2335,7 +2335,7 @@ defmodule NewYou.Commerce.HostedRefundTest do
   end
 
   defp recover_webhook_receipt(queue_state) do
-    P805.with_fixture(fn ->
+    P805.with_credential_fixture(fn ->
       with_paid_plan(fn _, payment, _, _, _, tag ->
         with_signing_key(&assert_receipt_recovery(&1, payment, tag, queue_state))
       end)
@@ -2403,7 +2403,7 @@ defmodule NewYou.Commerce.HostedRefundTest do
   test "two workers running the scheduled receipt job bind one dispute consequence" do
     worker = NewYou.Commerce.Workers.ProcessFixtureDisputeReceipt
 
-    P805.with_fixture(fn ->
+    P805.with_credential_fixture(fn ->
       with_paid_plan(fn accepted, payment, _, _, _, _ ->
         assert {:ok, [grant]} = Commerce.open_plan_payment_consequences(accepted.purchase_id)
         assert {:ok, %{id: original_right}} = Commerce.deliver_plan_payment_consequence(grant)
@@ -2464,7 +2464,7 @@ defmodule NewYou.Commerce.HostedRefundTest do
 
     with_unrelated_dispute_receipt_job(fn ->
       {case_id, receipt_id, job_id} =
-        P805.with_fixture(fn ->
+        P805.with_credential_fixture(fn ->
           with_paid_plan(fn _, payment, _, _, _, _ ->
             with_signing_key(fn key ->
               assert 202 == send_event(key, "fixture.dispute", dispute_data(payment))
@@ -2544,12 +2544,12 @@ defmodule NewYou.Commerce.HostedRefundTest do
       )
 
     try do
-      winner = Task.async(fn -> run_contender(parent, winning_operation) end)
+      winner = fixture_task(fn -> run_contender(parent, winning_operation) end)
       assert_receive {:contender, first, backend_a}
       send(first, :go)
       assert_receive {:locked_correction, ^first}
 
-      competitor = Task.async(fn -> run_contender(parent, competing_operation) end)
+      competitor = fixture_task(fn -> run_contender(parent, competing_operation) end)
       assert_receive {:contender, second, backend_b}
       refute backend_a == backend_b
       send(second, :go)
@@ -2626,7 +2626,7 @@ defmodule NewYou.Commerce.HostedRefundTest do
   end
 
   test "only qualified authorization of the immutable hosted source establishes owed money" do
-    P805.with_fixture(fn ->
+    P805.with_credential_fixture(fn ->
       with_paid_plan(fn accepted, payment, payer, recipient, _listener, _tag ->
         fields = refund_fields(accepted, payment, payer, recipient)
 
@@ -2681,7 +2681,7 @@ defmodule NewYou.Commerce.HostedRefundTest do
   end
 
   test "independent PostgreSQL dispatch contenders commit one immutable claim before POST" do
-    P805.with_fixture(fn ->
+    P805.with_credential_fixture(fn ->
       with_paid_plan(fn accepted, payment, payer, recipient, _listener, tag ->
         assert function_exported?(Commerce, :dispatch_fixture_refund, 2)
         fields = refund_fields(accepted, payment, payer, recipient)
@@ -2704,7 +2704,7 @@ defmodule NewYou.Commerce.HostedRefundTest do
         refute_received {^tag, "POST", "/refund", _, _}
 
         assert {:error, :refund_unavailable} =
-                 Task.async(fn ->
+                 fixture_task(fn ->
                    :ok = Sandbox.checkout(Repo)
 
                    try do
@@ -2746,7 +2746,7 @@ defmodule NewYou.Commerce.HostedRefundTest do
   end
 
   test "the same payer can have distinct equal-value purchases and independently bounded refunds" do
-    P805.with_fixture(fn ->
+    P805.with_credential_fixture(fn ->
       with_paid_plan(fn first, original, payer, recipient, _, _ ->
         first_fields = refund_fields(first, original, payer, recipient)
         assert {:ok, first_owed} = request(payer.credentials, proof(first_fields))
@@ -2808,7 +2808,7 @@ defmodule NewYou.Commerce.HostedRefundTest do
   defp start_independent_contenders(funs) do
     parent = self()
 
-    contenders = for fun <- funs, do: Task.async(fn -> run_contender(parent, fun) end)
+    contenders = for fun <- funs, do: fixture_task(fn -> run_contender(parent, fun) end)
 
     assert_receive {:contender, first, backend1}
     assert_receive {:contender, second, backend2}
@@ -2820,7 +2820,7 @@ defmodule NewYou.Commerce.HostedRefundTest do
   end
 
   test "provider refund identity bound to one claim quarantines a second claimant's receipt" do
-    P805.with_fixture(fn ->
+    P805.with_credential_fixture(fn ->
       with_two_claims(fn first, second, recipient ->
         with_signing_key(fn key ->
           provider_id = large_provider_id()
@@ -2836,7 +2836,7 @@ defmodule NewYou.Commerce.HostedRefundTest do
   end
 
   test "competing SQL claims sharing a provider refund ID converge on one effect and quarantine" do
-    P805.with_fixture(fn ->
+    P805.with_credential_fixture(fn ->
       with_two_claims(fn first, second, recipient ->
         with_signing_key(fn key ->
           provider_id = large_provider_id()
@@ -2981,7 +2981,7 @@ defmodule NewYou.Commerce.HostedRefundTest do
   end
 
   test "process loss before and after commit never leaves another POST opportunity" do
-    P805.with_fixture(fn ->
+    P805.with_credential_fixture(fn ->
       with_paid_plan(fn accepted, payment, payer, recipient, _listener, tag ->
         fields = refund_fields(accepted, payment, payer, recipient)
         assert {:ok, owed} = request(payer.credentials, proof(fields))
@@ -3009,7 +3009,7 @@ defmodule NewYou.Commerce.HostedRefundTest do
   end
 
   test "a replacement listener on the original port receives neither refund POST nor read" do
-    P805.with_fixture(fn ->
+    P805.with_credential_fixture(fn ->
       {refund, actor, listener} =
         with_paid_plan(fn accepted, payment, payer, recipient, listener, _ ->
           fields = refund_fields(accepted, payment, payer, recipient)
@@ -3058,7 +3058,7 @@ defmodule NewYou.Commerce.HostedRefundTest do
         spawn_monitor(fn ->
           Process.put({__MODULE__, :cut_refund}, true)
 
-          Sandbox.unboxed_run(Repo, work)
+          FixtureFailure.protect(:worker, fn -> Sandbox.unboxed_run(Repo, work) end)
         end)
 
       assert_receive {:DOWN, ^monitor, :process, ^pid, :killed}, 3_000
@@ -3073,7 +3073,7 @@ defmodule NewYou.Commerce.HostedRefundTest do
   end
 
   test "durable authenticated evidence is distinct from the single processed effect" do
-    P805.with_fixture(fn ->
+    P805.with_credential_fixture(fn ->
       with_paid_plan(fn accepted, payment, payer, recipient, _listener, tag ->
         fields = refund_fields(accepted, payment, payer, recipient)
         assert {:ok, owed} = request(payer.credentials, proof(fields))
@@ -3174,7 +3174,7 @@ defmodule NewYou.Commerce.HostedRefundTest do
   end
 
   test "fresh owning work reads only the original reference after a committed POST loses its response" do
-    P805.with_fixture(fn ->
+    P805.with_credential_fixture(fn ->
       provider_id = large_provider_id()
       transaction = large_provider_id()
 
@@ -3277,7 +3277,7 @@ defmodule NewYou.Commerce.HostedRefundTest do
   end
 
   test "independent webhook and pinned-read workers converge on one processed effect" do
-    P805.with_fixture(fn ->
+    P805.with_credential_fixture(fn ->
       parent = self()
       transaction = large_provider_id()
 
@@ -3318,12 +3318,12 @@ defmodule NewYou.Commerce.HostedRefundTest do
         make_refund_due(owed.id)
 
         read =
-          Task.async(fn ->
+          fixture_task(fn ->
             run_contender(parent, fn -> NewYou.Commerce.FixtureRefunds.read_due(owed.id) end)
           end)
 
         webhook =
-          Task.async(fn ->
+          fixture_task(fn ->
             run_contender(parent, fn -> Commerce.apply_fixture_refund_receipt(receipt.id) end)
           end)
 
@@ -3348,7 +3348,7 @@ defmodule NewYou.Commerce.HostedRefundTest do
   end
 
   test "a separately qualified excess collection creates one exact payer claim and leaves the paid right" do
-    P805.with_fixture(fn ->
+    P805.with_credential_fixture(fn ->
       with_paid_plan(fn accepted, payment, payer, recipient, _listener, tag ->
         assert {:ok, [consequence]} =
                  Commerce.open_plan_payment_consequences(accepted.purchase_id)
@@ -3756,7 +3756,7 @@ defmodule NewYou.Commerce.HostedRefundTest do
   end
 
   test "known-reference misses, timeouts and rate limits cap backoff with money still owed" do
-    P805.with_fixture(fn ->
+    P805.with_credential_fixture(fn ->
       calls = :counters.new(1, [:atomics])
 
       reply = fn
@@ -3855,7 +3855,7 @@ defmodule NewYou.Commerce.HostedRefundTest do
   end
 
   test "signed excess seen before the primary remains recoverable through its existing worker" do
-    P805.with_fixture(fn ->
+    P805.with_credential_fixture(fn ->
       with_unpaid_plan(fn accepted, payer, recipient, reference, transaction, tag ->
         with_signing_key(fn key ->
           excess = charge_data(reference, large_provider_id())
@@ -3911,7 +3911,7 @@ defmodule NewYou.Commerce.HostedRefundTest do
   end
 
   test "concurrent primary and excess receipts preserve one benefit and reject genuine conflicts" do
-    P805.with_fixture(fn ->
+    P805.with_credential_fixture(fn ->
       with_unpaid_plan(fn accepted, payer, recipient, reference, transaction, tag ->
         with_signing_key(fn key ->
           primary = charge_data(reference, transaction)
@@ -3994,7 +3994,7 @@ defmodule NewYou.Commerce.HostedRefundTest do
 
       try do
         {owned, owned_job} =
-          P805.with_fixture(fn ->
+          P805.with_credential_fixture(fn ->
             observation = put_unknown_receipt(key, true)
             assert :ok = Commerce.apply_fixture_refund_receipt(observation.id)
 
@@ -4018,13 +4018,13 @@ defmodule NewYou.Commerce.HostedRefundTest do
           assert Repo.get(Oban.Job, sentinel_job.id)
         end)
       after
-        P805.with_fixture(fn -> P805.track_webhook_receipt_digest(sentinel.digest) end)
+        P805.with_credential_fixture(fn -> P805.track_webhook_receipt_digest(sentinel.digest) end)
       end
     end)
   end
 
   test "refund correction and retry-after queries keep restricted values out of telemetry" do
-    P805.with_fixture(fn ->
+    P805.with_credential_fixture(fn ->
       reply = fn
         %{method: "GET"} = conn, _ ->
           conn
@@ -4338,19 +4338,19 @@ defmodule NewYou.Commerce.HostedRefundTest do
     end)
   end
 
-  defp staff_task(callback) do
+  defp fixture_task(callback) do
     Task.async(fn -> FixtureFailure.protect(:worker, callback) end)
   end
 
   defp race_staff_invalidation(resource, invalidate, apply) do
     parent = self()
 
-    revoker = staff_task(fn -> hold_invalidation(parent, resource, invalidate) end)
+    revoker = fixture_task(fn -> hold_invalidation(parent, resource, invalidate) end)
 
     assert_receive :invalidation_written, 3_000
 
     applier =
-      staff_task(fn ->
+      fixture_task(fn ->
         Sandbox.unboxed_run(Repo, fn ->
           %{rows: [[backend]]} = Repo.query!("SELECT pg_backend_pid()")
           send(parent, {:invalidation_race_backend, backend})
@@ -4401,7 +4401,7 @@ defmodule NewYou.Commerce.HostedRefundTest do
   defp race_staff_apply(apply) do
     parent = self()
 
-    tasks = Enum.map(1..2, fn _ -> staff_task(fn -> wait_to_apply(parent, apply) end) end)
+    tasks = Enum.map(1..2, fn _ -> fixture_task(fn -> wait_to_apply(parent, apply) end) end)
 
     backends =
       for task <- tasks do
@@ -4671,12 +4671,12 @@ defmodule NewYou.Commerce.HostedRefundTest do
         parent
       )
 
-    applier = staff_task(fn -> Sandbox.unboxed_run(Repo, apply) end)
+    applier = fixture_task(fn -> Sandbox.unboxed_run(Repo, apply) end)
 
     try do
       pid = applier.pid
       assert_receive {:staff_obligation_written, ^pid}, 3_000
-      dispute = staff_task(fn -> classify_competing_dispute(parent, key, payment, data) end)
+      dispute = fixture_task(fn -> classify_competing_dispute(parent, key, payment, data) end)
       assert_receive {:invalidation_race_backend, backend}, 3_000
 
       refute Task.yield(dispute, 300),

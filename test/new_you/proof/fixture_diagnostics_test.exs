@@ -40,7 +40,9 @@ defmodule NewYou.Proof.FixtureDiagnosticsTest do
           {"ArgumentError", fn -> raise_with_frame_arguments({:badarg, @canaries}) end}
         ] do
       {output, log} =
-        ExUnit.CaptureLog.with_log(fn -> diagnostic(fn -> P805.with_fixture(callback) end) end)
+        ExUnit.CaptureLog.with_log(fn ->
+          diagnostic(fn -> P805.with_credential_fixture(callback) end)
+        end)
 
       assert_safe(output, log, [category, "callback", "fixture_diagnostics_test.exs:"])
     end
@@ -53,7 +55,7 @@ defmodule NewYou.Proof.FixtureDiagnosticsTest do
       {output, log} =
         ExUnit.CaptureLog.with_log(fn ->
           diagnostic(fn ->
-            P805.with_fixture(fn ->
+            P805.with_credential_fixture(fn ->
               task = P805.independent_fixture_task(&raise_with_frame_arguments/0)
               pid = task.pid
               assert {:exit, {reason, frames}} = Task.yield(task, 5_000)
@@ -76,7 +78,7 @@ defmodule NewYou.Proof.FixtureDiagnosticsTest do
     {output, log} =
       ExUnit.CaptureLog.with_log(fn ->
         diagnostic(fn ->
-          P805.with_fixture(fn ->
+          P805.with_credential_fixture(fn ->
             guardian = Process.get({P805, :guardian})
             monitor = Process.monitor(guardian)
             send(guardian, {:track, self(), make_ref(), :unsupported, @canaries})
@@ -96,7 +98,7 @@ defmodule NewYou.Proof.FixtureDiagnosticsTest do
   if System.get_env("NEWYOU_WELL238_CHILD") == "1" do
     @tag :well238_child
     test "child reports a real failing ExUnit assertion" do
-      P805.with_fixture(fn -> assert_ok({:error, @canaries}) end)
+      P805.with_credential_fixture(fn -> assert_ok({:error, @canaries}) end)
     end
   else
     @tag timeout: 120_000

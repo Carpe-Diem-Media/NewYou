@@ -123,7 +123,7 @@ defmodule NewYou.Proof.FixtureConnectionTest do
     on_exit(fn -> Process.delete({P805, :fixture_cleanup_hook}) end)
 
     assert_raise FixtureFailure, "P8-05 fixture callback failed (RuntimeError)", fn ->
-      P805.with_fixture(fn ->
+      P805.with_credential_fixture(fn ->
         projection_key = P805.analytics_projection_key()
         assert :ok = NewYou.Analytics.rebuild_p817_privacy_projection()
 
@@ -165,7 +165,7 @@ defmodule NewYou.Proof.FixtureConnectionTest do
     on_exit(fn -> Process.delete({P805, :fixture_cleanup_hook}) end)
 
     assert_raise RuntimeError, "P8-05 fixture cleanup unconfirmed", fn ->
-      P805.with_fixture(fn -> :callback_completed end)
+      P805.with_credential_fixture(fn -> :callback_completed end)
     end
 
     assert_receive {:fixture_cleanup_attempt, 1}, 5_000
@@ -175,7 +175,7 @@ defmodule NewYou.Proof.FixtureConnectionTest do
     assert fixture.phase == :quarantined
 
     assert_raise RuntimeError, "P8-05 fixture already active or quarantined", fn ->
-      P805.with_fixture(fn -> :unexpected end)
+      P805.with_credential_fixture(fn -> :unexpected end)
     end
 
     :atomics.put(recoverable, 1, 1)
@@ -197,7 +197,9 @@ defmodule NewYou.Proof.FixtureConnectionTest do
 
       try do
         assert_raise FixtureFailure, "P8-05 fixture setup failed (RuntimeError)", fn ->
-          P805.with_fixture(fn -> flunk("fixture callback ran after setup failure") end)
+          P805.with_credential_fixture(fn ->
+            flunk("fixture callback ran after setup failure")
+          end)
         end
 
         assert Application.fetch_env(:new_you, :identity_token_signing_secret) == previous_secret
