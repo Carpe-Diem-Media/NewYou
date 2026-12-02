@@ -63,7 +63,6 @@ APPLICATION_FILES = frozenset(
         "tools/capability_knowledge.py",
         "tools/knowledge_capture.py",
         "tools/knowledge_symbols.exs",
-        ".codex/config.toml",
         ".github/CODEOWNERS",
         "tests/test_capability_knowledge.py",
         "tools/hex_security_audit.py",

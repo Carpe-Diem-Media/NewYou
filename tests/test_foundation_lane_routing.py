@@ -46,15 +46,6 @@ class ApplicationAndEngineeringRoutingTests(unittest.TestCase):
                 self.assertEqual("application", classify_path(path))
                 self.assertEqual({"application_changes": True}, _route([path]))
 
-    def test_codex_project_config_runs_application_ci_without_deep_or_hex_audit(self):
-        path = ".codex/config.toml"
-        self.assertEqual("application", classify_path(path))
-        self.assertEqual({"application_changes": True}, _route(["AGENTS.md", path]))
-        self.assertFalse(classify_deep_application_changes([path]))
-        self.assertFalse(classify_hex_audit_changes([path]))
-        with self.assertRaisesRegex(ValueError, "unclassified changed path"):
-            _route([".codex/unknown.toml"])
-
     def test_known_engineering_document_paths_run_application_ci_without_full(self):
         for path in [
             "docs/development/example.md",

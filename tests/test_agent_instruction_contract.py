@@ -124,6 +124,26 @@ class AgentInstructionContractTests(unittest.TestCase):
             self.assertIn(term, implementation)
         self.assertIn('Do not restart feature planning', discovery)
 
+    def test_frontend_routing_uses_project_authority_and_existing_verification(self):
+        skill_path = '.agents/skills/newyou-frontend/SKILL.md'
+        self.assertIn(f']({skill_path})', self.agents)
+        self.assertIn('](../newyou-frontend/SKILL.md)', self.ticket)
+        skill = (ROOT / skill_path).read_text()
+        for link in ('../../../DESIGN.md', '../../../docs/governance/CURRENT_GOVERNANCE_ROUTER.json',
+                     '../../../lib/new_you_web/components/design', '../../../assets/css/design-tokens.css',
+                     '../../../test/assets', '../code-change-verification/SKILL.md'):
+            with self.subTest(link=link):
+                self.assertIn(f']({link})', skill)
+                self.assertTrue(((ROOT / skill_path).parent / link).exists())
+
+    def test_hallmark_policy_preserves_explicit_tickets_and_project_checks(self):
+        guide = (ROOT / 'docs/development/design_system.md').read_text()
+        policy = guide.split('## Hallmark\n', 1)[1].split('\n## ', 1)[0]
+        for contract in ('optional specialist tool', 'findings are advisory',
+                         'explicitly requires it, including WELL-144',
+                         'browser and engineering verification remain required independently of Hallmark'):
+            self.assertIn(contract, policy)
+
     def test_fitness_choices_allow_justified_introduction_and_cohesion(self):
         for choice in ('REUSE', 'EXTEND', 'COMPOSE', 'INTRODUCE', 'REPLACE'):
             self.assertIn(f'`{choice}`', self.ticket)

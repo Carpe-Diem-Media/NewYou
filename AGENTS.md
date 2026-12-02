@@ -30,12 +30,6 @@ Durable governance is read-only during ordinary implementation. Amend it only fo
 - Do not merge unless explicitly authorised under the applicable governing merge procedure. For eligible founder-development PRs, the authenticated exact-head `APPROVED` review described under **Founder-development merge** constitutes standing merge authorisation.
 - After merge and local sync, leave the repository clean and ready for the next agent.
 
-## Frontend development
-
-Before implementing or changing frontend components, layouts or styles, consult both `mishka-chelekom` and `daisyui-gitmcp` from [the project MCP configuration](.codex/config.toml). Use Chelekom for Phoenix/LiveView component APIs and interaction patterns. Use daisyUI for reference and for understanding existing daisyUI usage.
-
-Apply the `frontend-design` and `tailwind-design-system` skills where relevant. Build with the existing NewYou components and approved Tailwind token utilities from [DESIGN.md](DESIGN.md) and [design-tokens.css](assets/css/design-tokens.css). Adapt MCP examples to those rules. Keep the existing freeze on new daisyUI and default Tailwind visual styling, and follow the applicable Hallmark checks. If either MCP is unavailable, report which one and what you could not verify.
-
 ## Codebase and Modules
 
 Prefer deep, cohesive modules with small, stable public interfaces. Keep related behaviour together, hide implementation complexity, and split code only when there is a meaningful responsibility or technical boundary. Prove correctness through risk-appropriate automated tests.
@@ -335,6 +329,11 @@ Before implementing a Ready ticket use:
 `.agents/skills/ticket-implement/SKILL.md`
 
 Before implementation involving Ash-backed behaviour or durable state, load the relevant Ash skill/reference.
+
+For frontend components, styling, themes or browser interactions, load
+[`newyou-frontend`](.agents/skills/newyou-frontend/SKILL.md). NewYou's visual
+authority governs generic design advice. Use installed source and
+version-matched official documentation for framework API behaviour.
 
 Before handoff or merge recommendation use:
 
