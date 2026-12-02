@@ -194,21 +194,23 @@ defmodule NewYou.Proof.P805Test do
     alias Ecto.Adapters.SQL.Sandbox
     parent = self()
 
-    assert_raise RuntimeError, "synthetic browser result lost", fn ->
-      P805.with_fixture(fn ->
-        input = P805.request()
-        browser_operation_id = Ecto.UUID.generate()
+    assert_raise NewYou.Proof.FixtureFailure,
+                 "P8-05 fixture callback failed (RuntimeError)",
+                 fn ->
+                   P805.with_fixture(fn ->
+                     input = P805.request()
+                     browser_operation_id = Ecto.UUID.generate()
 
-        {:ok, registration} =
-          NewYou.Identity.register(%{input | operation_id: browser_operation_id})
+                     {:ok, registration} =
+                       NewYou.Identity.register(%{input | operation_id: browser_operation_id})
 
-        pmr = P805.account!(registration.account_id).pmr
-        snapshot = capture_fixture(browser_operation_id, input.email)
-        assert fixture_rows(snapshot) == List.duplicate(1, 8)
-        send(parent, {:committed_fixture, snapshot, pmr})
-        raise "synthetic browser result lost"
-      end)
-    end
+                     pmr = P805.account!(registration.account_id).pmr
+                     snapshot = capture_fixture(browser_operation_id, input.email)
+                     assert fixture_rows(snapshot) == List.duplicate(1, 8)
+                     send(parent, {:committed_fixture, snapshot, pmr})
+                     raise "synthetic browser result lost"
+                   end)
+                 end
 
     assert_receive {:committed_fixture, snapshot, pmr}
 

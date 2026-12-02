@@ -3,7 +3,7 @@ defmodule NewYou.Proof.FixtureConnectionTest do
 
   alias Ecto.Adapters.SQL.Sandbox
   alias NewYou.{Identity, Repo}
-  alias NewYou.Proof.P805
+  alias NewYou.Proof.{FixtureFailure, P805}
   import ExUnit.CaptureLog
 
   test "fixture teardown survives a borrowed connection being disconnected" do
@@ -122,7 +122,7 @@ defmodule NewYou.Proof.FixtureConnectionTest do
     Process.put({P805, :fixture_cleanup_hook}, hook)
     on_exit(fn -> Process.delete({P805, :fixture_cleanup_hook}) end)
 
-    assert_raise RuntimeError, "original fixture failure", fn ->
+    assert_raise FixtureFailure, "P8-05 fixture callback failed (RuntimeError)", fn ->
       P805.with_fixture(fn ->
         projection_key = P805.analytics_projection_key()
         assert :ok = NewYou.Analytics.rebuild_p817_privacy_projection()
@@ -183,30 +183,41 @@ defmodule NewYou.Proof.FixtureConnectionTest do
     assert P805.fixture_status() == :available
   end
 
-  test "setup failure before checkout restores fixture process and environment state" do
-    previous_key = Process.get({NewYou.Analytics, :p817_test_projection_key}, :missing)
-    previous_secret = Application.fetch_env(:new_you, :identity_token_signing_secret)
-    Process.put({NewYou.Analytics, :p817_test_projection_key}, "preexisting-test-key")
-    Process.put({P805, :setup_checkpoint}, fn :configured -> raise "synthetic setup failure" end)
+  for stage <- [:configured, :sandbox_checked_out] do
+    test "setup failure at #{stage} restores fixture process and environment state" do
+      previous_key = Process.get({NewYou.Analytics, :p817_test_projection_key}, :missing)
+      previous_secret = Application.fetch_env(:new_you, :identity_token_signing_secret)
+      Process.put({NewYou.Analytics, :p817_test_projection_key}, "preexisting-test-key")
+      stage = unquote(stage)
 
-    on_exit(fn ->
-      Process.delete({P805, :setup_checkpoint})
+      Process.put({P805, :setup_checkpoint}, fn
+        ^stage -> raise "synthetic setup failure"
+        _ -> :ok
+      end)
 
-      if previous_key == :missing do
-        Process.delete({NewYou.Analytics, :p817_test_projection_key})
-      else
-        Process.put({NewYou.Analytics, :p817_test_projection_key}, previous_key)
+      try do
+        assert_raise FixtureFailure, "P8-05 fixture setup failed (RuntimeError)", fn ->
+          P805.with_fixture(fn -> flunk("fixture callback ran after setup failure") end)
+        end
+
+        assert Application.fetch_env(:new_you, :identity_token_signing_secret) == previous_secret
+
+        assert Process.get({NewYou.Analytics, :p817_test_projection_key}) ==
+                 "preexisting-test-key"
+
+        assert P805.fixture_status() == :available
+        refute Process.get({P805, :guardian})
+        refute Process.get({P805, :fixture_checked_out})
+      after
+        Process.delete({P805, :setup_checkpoint})
+
+        if previous_key == :missing do
+          Process.delete({NewYou.Analytics, :p817_test_projection_key})
+        else
+          Process.put({NewYou.Analytics, :p817_test_projection_key}, previous_key)
+        end
       end
-    end)
-
-    assert_raise RuntimeError, "synthetic setup failure", fn ->
-      P805.with_fixture(fn -> flunk("fixture callback ran after setup failure") end)
     end
-
-    assert Application.fetch_env(:new_you, :identity_token_signing_secret) == previous_secret
-    assert Process.get({NewYou.Analytics, :p817_test_projection_key}) == "preexisting-test-key"
-    refute Process.get({P805, :guardian})
-    refute Process.get({P805, :fixture_checked_out})
   end
 
   test "P8-18 reports persistent fixture cleanup failure" do

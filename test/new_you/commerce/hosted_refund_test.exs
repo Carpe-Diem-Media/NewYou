@@ -8,7 +8,7 @@ defmodule NewYou.Commerce.HostedRefundTest do
   alias NewYou.Commerce.{HostedCheckout, HostedCheckoutReceiver, HostedPaymentEvidence}
   alias NewYou.Commerce.{FixtureDispute, FixtureDisputeReceipt, FixtureDisputes}
   alias NewYou.Commerce.{OfferAdmission, VerifiedPayment}
-  alias NewYou.Proof.{FreshMix, P805, P815Port}
+  alias NewYou.Proof.{FixtureFailure, FreshMix, P805, P815Port}
   alias NewYou.Privacy.SyntheticSuppression
   alias Ecto.Adapters.SQL.Sandbox
 
@@ -3444,7 +3444,7 @@ defmodule NewYou.Commerce.HostedRefundTest do
           ])
 
         support = commercial_support_grant(fixture, authority.issuer, accepted, payer)
-        views = {authority.maker, authority.finance_inspect.id, support.id}
+        views = {authority.maker, authority.grants.finance_inspect.id, support.id}
 
         with_signing_key(fn key ->
           original =
@@ -3537,7 +3537,7 @@ defmodule NewYou.Commerce.HostedRefundTest do
           assert denied ==
                    Commerce.finish_fixture_commercial_correction(
                      authority.maker,
-                     authority.finance_close.id,
+                     authority.grants.finance_close.id,
                      decision,
                      :close
                    )
@@ -3545,7 +3545,7 @@ defmodule NewYou.Commerce.HostedRefundTest do
           assert {:ok, %{refund_state: :owed}} =
                    Commerce.finish_fixture_commercial_correction(
                      authority.maker,
-                     authority.finance_reconcile.id,
+                     authority.grants.finance_reconcile.id,
                      decision,
                      :reconcile
                    )
@@ -3565,7 +3565,7 @@ defmodule NewYou.Commerce.HostedRefundTest do
             | maker: NewYou.Identity.CommercialGrantFixture.step_up!(fixture.actor)
           }
 
-          views = {authority.maker, authority.finance_inspect.id, support.id}
+          views = {authority.maker, authority.grants.finance_inspect.id, support.id}
 
           # Only the existing payer-authorised fixture path may dispatch.
           assert {:ok, _} = Commerce.reserve_fixture_refund(payer.credentials, refund_id)
@@ -3602,7 +3602,7 @@ defmodule NewYou.Commerce.HostedRefundTest do
             assert denied ==
                      Commerce.finish_fixture_commercial_correction(
                        authority.maker,
-                       authority.finance_reconcile.id,
+                       authority.grants.finance_reconcile.id,
                        decision,
                        :reconcile
                      )
@@ -3618,7 +3618,7 @@ defmodule NewYou.Commerce.HostedRefundTest do
           assert {:ok, %{refund_state: state}} =
                    Commerce.finish_fixture_commercial_correction(
                      authority.maker,
-                     authority.finance_reconcile.id,
+                     authority.grants.finance_reconcile.id,
                      decision,
                      :reconcile
                    )
@@ -3651,7 +3651,7 @@ defmodule NewYou.Commerce.HostedRefundTest do
 
           assert Enum.all?(reconciliations, fn row ->
                    row.case_id == case_id and row.actor_id == applied.actor_id and
-                     row.grant_id == authority.finance_reconcile.id and
+                     row.grant_id == authority.grants.finance_reconcile.id and
                      row.commercial_context["refund_id"] == refund_id and
                      row.commercial_context["payment_id"] == owed.payment_id and
                      row.commercial_context["reason"] == "verified_excess"
@@ -3688,7 +3688,7 @@ defmodule NewYou.Commerce.HostedRefundTest do
           assert {:ok, %{refund_state: :processed, closed_at: %DateTime{} = closed_at}} =
                    Commerce.finish_fixture_commercial_correction(
                      authority.maker,
-                     authority.finance_close.id,
+                     authority.grants.finance_close.id,
                      decision,
                      :close
                    )
@@ -4338,15 +4338,19 @@ defmodule NewYou.Commerce.HostedRefundTest do
     end)
   end
 
+  defp staff_task(callback) do
+    Task.async(fn -> FixtureFailure.protect(:worker, callback) end)
+  end
+
   defp race_staff_invalidation(resource, invalidate, apply) do
     parent = self()
 
-    revoker = Task.async(fn -> hold_invalidation(parent, resource, invalidate) end)
+    revoker = staff_task(fn -> hold_invalidation(parent, resource, invalidate) end)
 
     assert_receive :invalidation_written, 3_000
 
     applier =
-      Task.async(fn ->
+      staff_task(fn ->
         Sandbox.unboxed_run(Repo, fn ->
           %{rows: [[backend]]} = Repo.query!("SELECT pg_backend_pid()")
           send(parent, {:invalidation_race_backend, backend})
@@ -4397,7 +4401,7 @@ defmodule NewYou.Commerce.HostedRefundTest do
   defp race_staff_apply(apply) do
     parent = self()
 
-    tasks = Enum.map(1..2, fn _ -> Task.async(fn -> wait_to_apply(parent, apply) end) end)
+    tasks = Enum.map(1..2, fn _ -> staff_task(fn -> wait_to_apply(parent, apply) end) end)
 
     backends =
       for task <- tasks do
@@ -4447,7 +4451,7 @@ defmodule NewYou.Commerce.HostedRefundTest do
     do:
       Commerce.finish_fixture_commercial_correction(
         authority.maker,
-        authority.finance_close.id,
+        authority.grants.finance_close.id,
         decision,
         :close
       )
@@ -4603,7 +4607,8 @@ defmodule NewYou.Commerce.HostedRefundTest do
     checker = Grants.step_up!(fixture.reviewer)
     assert :ok = NewYou.Privacy.allow_fixture_commercial_case(payer.account_id, case_id)
 
-    Map.merge(optional, %{
+    %{
+      grants: optional,
       issuer: issuer,
       approval: approval,
       propose: propose,
@@ -4611,7 +4616,7 @@ defmodule NewYou.Commerce.HostedRefundTest do
       apply: apply,
       maker: maker,
       checker: checker
-    })
+    }
   end
 
   defp approve_staff_request(authority, request) do
@@ -4666,12 +4671,12 @@ defmodule NewYou.Commerce.HostedRefundTest do
         parent
       )
 
-    applier = Task.async(fn -> Sandbox.unboxed_run(Repo, apply) end)
+    applier = staff_task(fn -> Sandbox.unboxed_run(Repo, apply) end)
 
     try do
       pid = applier.pid
       assert_receive {:staff_obligation_written, ^pid}, 3_000
-      dispute = Task.async(fn -> classify_competing_dispute(parent, key, payment, data) end)
+      dispute = staff_task(fn -> classify_competing_dispute(parent, key, payment, data) end)
       assert_receive {:invalidation_race_backend, backend}, 3_000
 
       refute Task.yield(dispute, 300),

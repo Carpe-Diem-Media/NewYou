@@ -107,7 +107,12 @@ defmodule NewYou.Proof.FixtureConsequenceObservationTest do
         end
 
         if outcome == :raise,
-          do: assert_raise(RuntimeError, "owned fixture interrupted", run),
+          do:
+            assert_raise(
+              NewYou.Proof.FixtureFailure,
+              "P8-05 fixture callback failed (RuntimeError)",
+              run
+            ),
           else: assert(:ok == run.())
       end
     end)

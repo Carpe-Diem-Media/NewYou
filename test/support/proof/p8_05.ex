@@ -6,7 +6,9 @@ defmodule NewYou.Proof.P805 do
   """
   alias Ecto.Adapters.SQL.Sandbox
   alias NewYou.{Audit, Communications, Identity, Repo}
+
   alias NewYou.Proof.{CutPoints, Scenario, SelfTest, RegistrationSeam, P805Fixture}
+  alias NewYou.Proof.FixtureFailure
 
   require Ash.Query
 
@@ -51,9 +53,9 @@ defmodule NewYou.Proof.P805 do
         Process.put({__MODULE__, :fixture_checked_out}, true)
         fixture_setup_checkpoint(:sandbox_checked_out)
         Process.put({__MODULE__, :consequence_baseline}, capture_consequence_ids())
-        {:returned, callback.()}
+        FixtureFailure.capture(:callback, callback)
       catch
-        kind, reason -> {:raised, kind, reason, __STACKTRACE__}
+        kind, reason -> FixtureFailure.caught(:setup, kind, reason, __STACKTRACE__)
       end
 
     cleanup_result =
@@ -282,7 +284,7 @@ defmodule NewYou.Proof.P805 do
       Task.async(fn ->
         receive do
           {^owner, ^reference} ->
-            run_independent_fixture(fixture, callback)
+            FixtureFailure.protect(:worker, fn -> run_independent_fixture(fixture, callback) end)
         end
       end)
 
@@ -374,7 +376,7 @@ defmodule NewYou.Proof.P805 do
         ports: %{}
       }
 
-      fixture_guardian(state)
+      FixtureFailure.protect(:guardian, fn -> fixture_guardian(state) end)
     end)
   end
 
