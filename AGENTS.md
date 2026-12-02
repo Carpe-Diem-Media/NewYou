@@ -330,6 +330,11 @@ Before implementing a Ready ticket use:
 
 Before implementation involving Ash-backed behaviour or durable state, load the relevant Ash skill/reference.
 
+For frontend components, styling, themes or browser interactions, load
+[`newyou-frontend`](.agents/skills/newyou-frontend/SKILL.md). NewYou's visual
+authority governs generic design advice. Use installed source and
+version-matched official documentation for framework API behaviour.
+
 Before handoff or merge recommendation use:
 
 `.agents/skills/code-change-verification/SKILL.md`
