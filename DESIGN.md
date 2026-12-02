@@ -228,10 +228,13 @@ Use this document for approved NewYou visual decisions. The [governance router](
 locates the Frontend Experience System. [The implementation guide](docs/development/design_system.md)
 locates the executable components, runtime token aliases and proof.
 
-- Use the approved canvas, ink and white surface roles. Use the catalogue's blue
-  primary fill for the primary CTA and the defined enterprise band. Reserve
-  `colors.primary-deep` for the primary CTA's explicit hover or pressed state.
-  The secondary action remains neutral. Palette specimens do not grant new uses.
+- Use the canonical canvas for the page floor, charcoal ink for headings and
+  body text, and white for the specified surface roles. Keep the catalogue's
+  black `colors.on-canvas` in its specified input-value role.
+- Reserve the catalogue's blue primary fill for the primary CTA and the defined
+  enterprise band. Limit fills using `colors.primary-deep` to the primary CTA's
+  explicit hover or pressed state. The secondary action remains neutral.
+  Palette specimens do not grant new uses.
 - Body and display use the shared Inter configuration. The catalogue records the
   current family and existing sizes, weights and geometry. The runtime font roles
   control selection and inheritance.
@@ -240,26 +243,27 @@ locates the executable components, runtime token aliases and proof.
   within the approved opt-in contracts below.
 - Use the existing 1280px content cap and composition breakpoints at 744px,
   1128px and 1441px. Keep responsive behaviour tied to the actual layout.
-- The 58px input height maps to `--spacing-design-input-height`. Use the
-  approved visible boundary for each field contract. The general participant
-  input specification uses `colors.ink-muted`. The registration pilot and shared
-  control contract resolve the approved `ink-meta` boundary where specified below.
-  Keep the 3:1 boundary contrast floor independently of any linter.
-- Keep existing dark-mode and validation/error styling for grandfathered
-  compatibility. Canonical dark, validation and status roles need approved
-  foreground/background, boundary and focus pairings before expanded use.
+- The 58px input height maps to `--spacing-design-input-height` as a component
+  alias within the existing scale. Use the approved visible boundary for each
+  field contract. The general participant input specification uses
+  `colors.ink-muted`. The registration pilot and shared control contract
+  resolve the approved `ink-meta` boundary where specified below. Keep the
+  3:1 boundary contrast floor independently of any linter.
+- Keep existing dark-mode and validation/error styling as temporary
+  compatibility for states this document leaves undefined. Canonical dark,
+  validation and status roles need approved foreground/background, boundary
+  and focus pairings before expanded use.
   Existing DaisyUI and default Tailwind visual styling is frozen against new use.
-- Apply approved roles and components to ordinary layout, CSS calculations and
-  interaction work as JIT engineering. Changes to locked visual decisions such
-  as the palette, typography direction, theme semantics or action hierarchy
-  require the corresponding authority update.
+- New implementation primitives and reusable components are JIT engineering
+  when they preserve approved visual roles, values and behaviour. New visual
+  values, roles or treatments require an explicit design authority decision.
 
 ## Source reference
 
 The [Headspace extraction in repository history](https://github.com/Carpe-Diem-Media/NewYou/blob/3ea5fb6e28ad3ad7945825b83219ffb17d408b33/DESIGN.md)
 records the original inspiration. Its brand-specific type, copy, illustrations
-and page compositions are historical reference. Use approved NewYou assets,
-content and layouts for application work.
+and page compositions are historical reference. NewYou's catalogue and the
+project decisions in this document govern application work.
 
 ### Editable token contract and development reference
 

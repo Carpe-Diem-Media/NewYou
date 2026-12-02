@@ -31,9 +31,9 @@ for recipes, theme compatibility and proof. Inspect the affected
   generated CSS and hooks, keyboard and focus behaviour, LiveView updates and
   accessible states before adoption. Evaluate sources as needed. Neither
   Chelekom nor DaisyUI requires an MCP server.
-- Make routine layout, token-derived calculation and interaction choices within
-  approved contracts. Escalate changes to brand values, unapproved theme or
-  feedback roles, action hierarchy, or other visual decisions that need authority.
+- Apply the [JIT boundary in DESIGN.md](../../../DESIGN.md#project-authority-note)
+  when adding components or choosing layout, CSS calculations and interaction
+  behaviour within approved contracts.
 
 Use the generated Phoenix skill when working with Phoenix or LiveView APIs.
 Use the generated Ash skill for Ash-backed work. Verify material API behaviour
