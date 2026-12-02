@@ -9,8 +9,8 @@
     "WELL-198"
   ],
   "implementation_revision": {
-    "git_sha": "1e97c7e07f3919a70db53f4151695661b2f3065b",
-    "semantics": "WELL-219 fixture receipt, WELL-191 DEV-only Voelgoedwinkel Paystack TEST recovery, and WELL-224 bounded failure diagnostics. WELL-198 adds three-product local TEST checkout, exact component recovery and scoped browser status. The live TEST checkout adapts draft PR #339\u2019s responsive review and status layout and uses the canonical approval packet. A current unexpired Verify reservation supplies the active verification phase. The Chromium proof runs the owning scheduled Verify after handoff and reconnects to the original result. The payer projection classifies a transient Verify read failure without issuing a new payment request. The proof covers actor and session denial, ambiguous handoff, receipt-correction messages, Chromium accessibility semantics and bounded status reads. Master Gate corrections bind the display reason to the current Verify reservation, gate all checkout status and actions on the approved accepted fixture, and allow localized handoff without changing accepted disclosure identity. The founder-approved review places the complete disclosure before acceptance in document and visual order."
+    "git_sha": "054fb54281bc8e9140436622d25175fb4e3a01c9",
+    "semantics": "WELL-219 fixture receipt, WELL-191 DEV-only Voelgoedwinkel Paystack TEST recovery, and WELL-224 bounded failure diagnostics. WELL-198 adds three-product local TEST checkout, exact component recovery and scoped browser status. The live TEST checkout adapts draft PR #339’s responsive review and status layout and uses the canonical approval packet. A current unexpired Verify reservation supplies the active verification phase. The Chromium proof runs the owning scheduled Verify after handoff and reconnects to the original result. The payer projection classifies a transient Verify read failure without issuing a new payment request. The proof covers actor and session denial, ambiguous handoff, receipt-correction messages, Chromium accessibility semantics and bounded status reads. Master Gate corrections bind the display reason to the current Verify reservation, gate all checkout status and actions on the approved accepted fixture, and allow localized handoff without changing accepted disclosure identity. The founder-approved review places the complete disclosure before acceptance in document and visual order."
   },
   "authoritative_domain": "NewYou.Commerce",
   "collaborating_domains": [
@@ -357,7 +357,7 @@
           "Due time matches a claimable dispatch"
         ],
         "side_effects": [
-          "Reserve the next attempt and check its visibility independently before HTTP. Backoff grows from 30 seconds to a 900-second cap. The fixture accepts one integer Retry-After value, clamps it to 60\u2013900 seconds and only extends the current due time. Other forms use a 60-second fallback. Actual provider rate limiting is outside this fixture policy.",
+          "Reserve the next attempt and check its visibility independently before HTTP. Backoff grows from 30 seconds to a 900-second cap. The fixture accepts one integer Retry-After value, clamps it to 60–900 seconds and only extends the current due time. Other forms use a 60-second fallback. Actual provider rate limiting is outside this fixture policy.",
           "In local TEST the current unexpired reservation supplies active verification status. Apply immutable receipt evidence before retaining a current reason, even when the receipt was deduplicated. Stale completions cannot replace a newer reason. Historical pending evidence alone does not report active Verify. Genuine DEV retains its existing bounded reason set."
         ],
         "terminal": false,
@@ -775,7 +775,7 @@
       "id": "commerce",
       "path": "lib/new_you/commerce.ex",
       "symbol": "def apply_hosted_payment_evidence(id)",
-      "sha256": "9b5227dc9c2055bbeacfaa2b249c947868034e595d1de16594eca468c0957752"
+      "sha256": "67390891a8f6c0e9722d030a3f9d1ffe66a6578e2104bdae8cb859af8faf2b8d"
     },
     {
       "id": "checkout",
@@ -829,7 +829,7 @@
       "id": "entitlements",
       "path": "lib/new_you/entitlements.ex",
       "symbol": "def grant_paid_plan(consequence_id)",
-      "sha256": "5129d7a8412c596575118f5975b61a1d56e8d59b2128cbab95227fa03e12847d"
+      "sha256": "5082ed1b2e924b3f41427b647a62536644606ad1a12c1a59cf87215cbc3bfdd3"
     },
     {
       "id": "accepted_source",
@@ -907,7 +907,7 @@
       "id": "audit_pattern",
       "path": "lib/new_you/audit/evidence_obligation.ex",
       "symbol": "scheduler rediscovers open rows",
-      "sha256": "a80826d8477de70da00a8fa9e8d456ff31ac6103a9bc28959e842a5d9daeb2e2"
+      "sha256": "5fc19a9a4856b933a383b46e69f14e0f901802d87044527b5810880a25bff92d"
     },
     {
       "id": "plan",
@@ -1057,7 +1057,7 @@
       "id": "s2_correction_status",
       "path": "test/new_you/commerce/hosted_refund_test.exs",
       "symbol": "defp assert_approved_correction_status(",
-      "sha256": "281c54ad7908edc35b3641730299de0ab9fdbec7baf4a132ac09945b486baa41"
+      "sha256": "28f02efc6f67a5afdfd5161ec09054d83047bba955675ffee2fe263379e64c91"
     },
     {
       "id": "s2_verify_observation_migration",

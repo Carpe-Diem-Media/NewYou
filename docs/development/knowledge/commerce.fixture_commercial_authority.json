@@ -1,0 +1,727 @@
+{
+  "schema_version": 1,
+  "capability_id": "commerce.fixture_commercial_authority",
+  "purpose": "Prove case-scoped Finance corrections and Support visibility through the owning Domains with provider I/O disabled.",
+  "implementing_tickets": [
+    "WELL-237"
+  ],
+  "implementation_revision": {
+    "git_sha": "054fb54281bc8e9140436622d25175fb4e3a01c9",
+    "semantics": "TEST commercial grants, restricted projections and independently approved correction decisions with offline settlement."
+  },
+  "authoritative_domain": "NewYou.Commerce",
+  "collaborating_domains": [
+    {
+      "domain": "NewYou.Identity",
+      "interface": "issue_fixture_commercial_grant/3, revoke_fixture_commercial_grant/3 and PrivilegedAccess",
+      "ownership": "Canonical sessions, MFA, current scoped grants and independent issuance and revocation.",
+      "source_ids": [
+        "identity",
+        "grants",
+        "authority"
+      ]
+    },
+    {
+      "domain": "NewYou.Privacy",
+      "interface": "allow_fixture_commercial_case/2, withdraw_fixture_commercial_case/2 and FixtureCommercialPurposes",
+      "ownership": "Current case purpose and existing participant suppression.",
+      "source_ids": [
+        "privacy",
+        "visibility"
+      ]
+    },
+    {
+      "domain": "NewYou.Entitlements",
+      "interface": "fixture_commercial_right_status_locked/3 and apply_fixture_refund/1",
+      "ownership": "Owns component access status and the idempotent effect of a qualified refund.",
+      "source_ids": [
+        "rights",
+        "refund"
+      ]
+    },
+    {
+      "domain": "NewYou.Audit",
+      "interface": "establish_identity_security_obligation/1",
+      "ownership": "Owns minimal attributable evidence and its durable recovery.",
+      "source_ids": [
+        "audit",
+        "denials"
+      ]
+    }
+  ],
+  "ash": [
+    {
+      "domain": "NewYou.Commerce",
+      "resource": "NewYou.Commerce.FixtureCommercialDecision",
+      "actions": [
+        "propose",
+        "approve",
+        "reject",
+        "withdraw",
+        "invalidate",
+        "consume",
+        "close"
+      ],
+      "caller_boundary": "Only TEST actions under Commerce authority and the purchase lock. No provider transport.",
+      "source_ids": [
+        "decision",
+        "workflow"
+      ]
+    },
+    {
+      "domain": "NewYou.Commerce",
+      "resource": "NewYou.Commerce.FixtureRefund",
+      "actions": [
+        "establish",
+        "satisfy_commercial_fixture",
+        "deliver"
+      ],
+      "caller_boundary": "A staff component refund is provider-disabled. Independent signed synthetic evidence is qualified before effect delivery.",
+      "source_ids": [
+        "refund",
+        "refund_resource"
+      ]
+    },
+    {
+      "domain": "NewYou.Identity",
+      "resource": "NewYou.Identity.IdentityGrant",
+      "actions": [
+        "provision_fixture_commercial_approver",
+        "approve_fixture_commercial_grant",
+        "revoke"
+      ],
+      "caller_boundary": "Valid approver and scope bindings. TEST seeding can establish approver fixtures only.",
+      "source_ids": [
+        "identity",
+        "grants"
+      ]
+    },
+    {
+      "domain": "NewYou.Privacy",
+      "resource": "NewYou.Privacy.FixtureCommercialPurpose",
+      "actions": [
+        "allow",
+        "withdraw"
+      ],
+      "caller_boundary": "Private TEST actions establish one purpose and withdraw it under lock.",
+      "source_ids": [
+        "privacy",
+        "migration"
+      ]
+    }
+  ],
+  "interfaces": [
+    {
+      "module": "NewYou.Commerce",
+      "function": "read_fixture_commercial_case",
+      "arity": 3,
+      "visibility": "internal",
+      "arguments": [
+        "Credentials",
+        "Purchase UUID",
+        "View and optional grant"
+      ],
+      "returns": [
+        "Allowlisted case view or commercial_case_unavailable."
+      ],
+      "side_effects": [
+        "Commit protected disclosure evidence before returning."
+      ],
+      "caller_constraints": [
+        "Isolated TEST only. Owner guards apply on every call."
+      ],
+      "source_ids": [
+        "commerce",
+        "visibility"
+      ]
+    },
+    {
+      "module": "NewYou.Commerce",
+      "function": "propose_fixture_commercial_correction",
+      "arity": 3,
+      "visibility": "internal",
+      "arguments": [
+        "Credentials",
+        "Proposal grant UUID",
+        "Exact correction request"
+      ],
+      "returns": [
+        "Proposed decision or commercial_correction_unavailable."
+      ],
+      "side_effects": [
+        "Persist the immutable request binding and attributable evidence."
+      ],
+      "caller_constraints": [
+        "Isolated TEST only. Owner guards apply on every call."
+      ],
+      "source_ids": [
+        "commerce",
+        "workflow"
+      ]
+    },
+    {
+      "module": "NewYou.Commerce",
+      "function": "review_fixture_commercial_correction",
+      "arity": 4,
+      "visibility": "internal",
+      "arguments": [
+        "Credentials",
+        "Grant UUID",
+        "Decision UUID",
+        "Approve, reject or withdraw"
+      ],
+      "returns": [
+        "Current decision result or commercial_correction_unavailable."
+      ],
+      "side_effects": [
+        "Record a bounded approval, rejection or maker withdrawal and evidence."
+      ],
+      "caller_constraints": [
+        "Isolated TEST only. Owner guards apply on every call."
+      ],
+      "source_ids": [
+        "commerce",
+        "workflow"
+      ]
+    },
+    {
+      "module": "NewYou.Commerce",
+      "function": "apply_fixture_commercial_correction",
+      "arity": 3,
+      "visibility": "internal",
+      "arguments": [
+        "Credentials",
+        "Apply grant UUID",
+        "Decision UUID"
+      ],
+      "returns": [
+        "Applied decision or neutral conflict."
+      ],
+      "side_effects": [
+        "Atomically consume approval and establish or recognise the exact refund obligation."
+      ],
+      "caller_constraints": [
+        "Isolated TEST only. Owner guards apply on every call."
+      ],
+      "source_ids": [
+        "commerce",
+        "workflow",
+        "refund"
+      ]
+    },
+    {
+      "module": "NewYou.Commerce",
+      "function": "finish_fixture_commercial_correction",
+      "arity": 4,
+      "visibility": "internal",
+      "arguments": [
+        "Credentials",
+        "Grant UUID",
+        "Decision UUID",
+        "Reconcile or close"
+      ],
+      "returns": [
+        "Qualified refund state or commercial_correction_unavailable."
+      ],
+      "side_effects": [
+        "Record reconciliation evidence or close once required effect is acknowledged."
+      ],
+      "caller_constraints": [
+        "Isolated TEST only. Owner guards apply on every call."
+      ],
+      "source_ids": [
+        "commerce",
+        "workflow"
+      ]
+    },
+    {
+      "module": "NewYou.Commerce",
+      "function": "receive_fixture_commercial_settlement",
+      "arity": 1,
+      "visibility": "internal",
+      "arguments": [
+        "Signed offline observation"
+      ],
+      "returns": [
+        "Durable receipt UUID or refund_unavailable."
+      ],
+      "side_effects": [
+        "Record one retry-safe, exact synthetic settlement receipt."
+      ],
+      "caller_constraints": [
+        "Isolated TEST only. Owner guards apply on every call."
+      ],
+      "source_ids": [
+        "commerce",
+        "refund"
+      ]
+    },
+    {
+      "module": "NewYou.Identity",
+      "function": "issue_fixture_commercial_grant",
+      "arity": 3,
+      "visibility": "internal",
+      "arguments": [
+        "Credentials",
+        "Approver grant UUID",
+        "Exact grant request"
+      ],
+      "returns": [
+        "Current assignment or commercial_grant_unavailable."
+      ],
+      "side_effects": [
+        "Materialise a case grant with independent issuance evidence."
+      ],
+      "caller_constraints": [
+        "Isolated TEST only. Owner guards apply on every call."
+      ],
+      "source_ids": [
+        "identity",
+        "grants"
+      ]
+    }
+  ],
+  "persistence": [
+    {
+      "migration": "priv/repo/migrations/20261202093616_well237_fixture_commercial_authority.exs",
+      "tables": [
+        "identity_grants",
+        "privacy_fixture_commercial_purposes",
+        "commerce_fixture_commercial_decisions",
+        "commerce_fixture_refunds",
+        "commerce_fixture_refund_receipts",
+        "evidence_obligations"
+      ],
+      "constraints": [
+        "identity_grants_scope",
+        "identity_grants_one_active_commercial_scope_index",
+        "fixture_commercial_decision_state",
+        "fixture_refund_dispatch_fence",
+        "fixture_refund_receipt_shape"
+      ],
+      "source_ids": [
+        "migration",
+        "decision",
+        "refund_resource"
+      ]
+    }
+  ],
+  "request_flow": [
+    {
+      "summary": "Resolve the exact canonical case, actor and case grant. Check current Privacy purpose and accepted source.",
+      "source_ids": [
+        "visibility",
+        "grants",
+        "privacy"
+      ]
+    },
+    {
+      "summary": "Bind accepted terms, payment, claimant, amount, reason and applicable source facts to a proposal and independent approval.",
+      "source_ids": [
+        "decision",
+        "workflow",
+        "refund"
+      ]
+    },
+    {
+      "summary": "Under the purchase lock, revalidate approval and scopes, record the exact obligation and its Audit evidence, and consume approval once.",
+      "source_ids": [
+        "workflow",
+        "refund",
+        "audit"
+      ]
+    },
+    {
+      "summary": "Qualify the independent offline receipt, then reuse existing Entitlements delivery and separate Commerce acknowledgement.",
+      "source_ids": [
+        "refund",
+        "refund_resource",
+        "rights"
+      ]
+    }
+  ],
+  "lifecycle": {
+    "states": [
+      "proposed",
+      "approved",
+      "rejected",
+      "withdrawn",
+      "expired",
+      "invalidated",
+      "applied",
+      "closed"
+    ],
+    "transitions": [
+      {
+        "from_state": "proposed",
+        "to_state": "approved",
+        "guards": [
+          "Current scoped checker differs from maker, binding still matches and purpose is current."
+        ],
+        "side_effects": [
+          "Record checker provenance and expiry capped at 24 hours and earlier current authority."
+        ],
+        "terminal": false,
+        "source_ids": [
+          "decision",
+          "workflow"
+        ]
+      },
+      {
+        "from_state": "proposed",
+        "to_state": "rejected",
+        "guards": [
+          "Current independent checker and case purpose."
+        ],
+        "side_effects": [
+          "Record decision and evidence."
+        ],
+        "terminal": true,
+        "source_ids": [
+          "decision",
+          "workflow"
+        ]
+      },
+      {
+        "from_state": "proposed",
+        "to_state": "withdrawn",
+        "guards": [
+          "Current maker proposal scope and case purpose."
+        ],
+        "side_effects": [
+          "Record withdrawal and evidence."
+        ],
+        "terminal": true,
+        "source_ids": [
+          "decision",
+          "workflow"
+        ]
+      },
+      {
+        "from_state": "approved",
+        "to_state": "withdrawn",
+        "guards": [
+          "Current maker proposal scope and case purpose."
+        ],
+        "side_effects": [
+          "Preserve review provenance and record withdrawal."
+        ],
+        "terminal": true,
+        "source_ids": [
+          "decision",
+          "workflow"
+        ]
+      },
+      {
+        "from_state": "approved",
+        "to_state": "expired",
+        "guards": [
+          "Current applier cannot apply at or beyond the approval deadline."
+        ],
+        "side_effects": [
+          "Record expiry and denial evidence."
+        ],
+        "terminal": true,
+        "source_ids": [
+          "decision",
+          "workflow"
+        ]
+      },
+      {
+        "from_state": "approved",
+        "to_state": "invalidated",
+        "guards": [
+          "Recorded checker, binding, qualifying owner state or Privacy purpose invalidates."
+        ],
+        "side_effects": [
+          "Record invalidation and denial evidence without a refund."
+        ],
+        "terminal": true,
+        "source_ids": [
+          "decision",
+          "workflow"
+        ]
+      },
+      {
+        "from_state": "approved",
+        "to_state": "applied",
+        "guards": [
+          "Current applier differs from checker; exact unused approval, purpose and financial grounds are current."
+        ],
+        "side_effects": [
+          "Commit the selected obligation and approval consumption atomically."
+        ],
+        "terminal": false,
+        "source_ids": [
+          "decision",
+          "workflow"
+        ]
+      },
+      {
+        "from_state": "applied",
+        "to_state": "closed",
+        "guards": [
+          "Qualified refund is processed, with any required component effect acknowledged."
+        ],
+        "side_effects": [
+          "Record operational closure without rewriting financial history."
+        ],
+        "terminal": true,
+        "source_ids": [
+          "decision",
+          "workflow"
+        ]
+      }
+    ]
+  },
+  "security_invariants": [
+    {
+      "summary": "Distinct Finance and Support grant approval scopes, current role/scope, MFA and case binding. No staff title or existing dispute lookup grants authority.",
+      "source_ids": [
+        "grants",
+        "authority"
+      ]
+    },
+    {
+      "summary": "Support sees a single restricted status projection. Payer, recipient and Finance views preserve field boundaries.",
+      "source_ids": [
+        "visibility",
+        "privacy"
+      ]
+    },
+    {
+      "summary": "Protected positive decisions and reads fail closed on required evidence failure. Selected authenticated read denials carry only opaque case and actor linkage.",
+      "source_ids": [
+        "audit",
+        "denials"
+      ]
+    }
+  ],
+  "concurrency": [
+    {
+      "summary": "Purchase lock orders competing decisions and existing correction flows; Identity Account and grant locks order revocation; Privacy purpose row orders withdrawal.",
+      "source_ids": [
+        "workflow",
+        "grants",
+        "privacy",
+        "test_decisions"
+      ]
+    }
+  ],
+  "idempotency_retry": [
+    {
+      "summary": "One winning apply commits one bound refund. Approval replay denies; exact signed receipt replay returns the original identity. Owner delivery may replay.",
+      "source_ids": [
+        "workflow",
+        "refund",
+        "test_decisions"
+      ]
+    }
+  ],
+  "failure_recovery": [
+    {
+      "summary": "Pre-commit Audit failure rolls back consumption and refund. Qualified component work is durable across BEAM restart, including after an effect commits before acknowledgement.",
+      "source_ids": [
+        "workflow",
+        "refund",
+        "restart",
+        "test_decisions"
+      ]
+    }
+  ],
+  "tests": [
+    {
+      "path": "test/new_you/identity/fixture_commercial_grants_test.exs",
+      "cases": [
+        "Finance grant approval is case-bound and cannot approve Support or the approver's own grant"
+      ],
+      "proves": "F01 independent Finance issuance, case, expiry and Support separation.",
+      "limits": "Synthetic TEST Accounts and grants only.",
+      "source_ids": [
+        "test_grants"
+      ]
+    },
+    {
+      "path": "test/new_you/commerce/fixture_commercial_cases_test.exs",
+      "cases": [
+        "Support can read an assigned, purpose-authorised case with a restricted field set"
+      ],
+      "proves": "F02/F07 case-scoped reads, four view boundaries, withdrawn purpose and evidence failure.",
+      "limits": "No case-linked notification source is exercised.",
+      "source_ids": [
+        "test_views"
+      ]
+    },
+    {
+      "path": "test/new_you/commerce/hosted_refund_test.exs",
+      "cases": [
+        "staff correction of plan uses the accepted bundle allocation and recovers without staff authority",
+        "staff correction of assessment uses the accepted bundle allocation and recovers without staff authority"
+      ],
+      "proves": "F03–F08 independent review and apply, exact deadline, stale authority, original allocations, current scoped reconciliation, rollback, independent races and both recovery cuts.",
+      "limits": "Transport stays offline for new correction work. Existing fixture checkout setup uses a pinned loopback receiver. Existing refund/dispute tests provide competing provider fixture proof.",
+      "source_ids": [
+        "test_decisions",
+        "restart",
+        "build_fence"
+      ]
+    }
+  ],
+  "safe_extensions": [
+    {
+      "summary": "Keep future protected actions behind current purpose and separate owner-specific scopes. Extend selected evidence through Audit.",
+      "source_ids": [
+        "workflow",
+        "audit"
+      ]
+    }
+  ],
+  "reuse": [
+    {
+      "summary": "Reuse existing TEST session assurance, Identity revocation, Commerce purchase serialization, refund identity and qualified Entitlements delivery. No new dependency or worker queue.",
+      "source_ids": [
+        "authority",
+        "grants",
+        "refund",
+        "rights"
+      ]
+    }
+  ],
+  "prohibited_shortcuts": [
+    {
+      "summary": "No approval via staff title, broad lookups, payer-only authority or provider discovery. No provider dispatch for a staff-created obligation.",
+      "source_ids": [
+        "visibility",
+        "workflow",
+        "refund"
+      ]
+    }
+  ],
+  "proof_limitations": [
+    "No provider transport, commercial release, actual staff assignment or operator UI.",
+    "Only the unused component and verified excess bases are represented. Qualified owner evidence remains required before any component effect.",
+    "The staff tests exercise duplicate apply, checker revocation and purpose withdrawal races. The existing refund/dispute suite supplies competing fixture correction proof.",
+    "Hosted CI and independent exact-head certification are separate evidence."
+  ],
+  "follow_up_tickets": [
+    "WELL-199",
+    "WELL-195",
+    "WELL-196"
+  ],
+  "sources": [
+    {
+      "id": "commerce",
+      "path": "lib/new_you/commerce.ex",
+      "symbol": "def propose_fixture_commercial_correction",
+      "sha256": "67390891a8f6c0e9722d030a3f9d1ffe66a6578e2104bdae8cb859af8faf2b8d"
+    },
+    {
+      "id": "decision",
+      "path": "lib/new_you/commerce/fixture_commercial_decision.ex",
+      "symbol": "defmodule NewYou.Commerce.FixtureCommercialDecision",
+      "sha256": "52da05bff790fef6531854a39bbc45b81b9f11ce34905a60519175692858c17f"
+    },
+    {
+      "id": "workflow",
+      "path": "test/support/commerce/fixture_commercial_decisions.ex",
+      "symbol": "def apply_approval",
+      "sha256": "f19e7d3eda07d9b4f115e20c0a3eee9cd82db004f9b8ee8bae5d7756069036c7"
+    },
+    {
+      "id": "visibility",
+      "path": "test/support/commerce/fixture_commercial_cases.ex",
+      "symbol": "defp project",
+      "sha256": "8e57bfcaa9837baf28d9bb7fffda56b503d50a4063b54dd9f89d9ce08a6cc4a2"
+    },
+    {
+      "id": "identity",
+      "path": "lib/new_you/identity.ex",
+      "symbol": "def issue_fixture_commercial_grant",
+      "sha256": "a8dd2645773ce96fd8f544336899a09bde56180bd1447a761c14d1a90a93d4ba"
+    },
+    {
+      "id": "grants",
+      "path": "test/support/identity/fixture_commercial_grants.ex",
+      "symbol": "def authorize_locked",
+      "sha256": "7e2ac495cc72c6a5ee385eae0fd5bd54a09a80df8238750862eb2f5aa7e87e88"
+    },
+    {
+      "id": "authority",
+      "path": "lib/new_you/identity/privileged_access.ex",
+      "symbol": "def authorize_recorded_locked",
+      "sha256": "bbad02f1336c943c7ae73dedc87deff517a440f7a6578219879a1d2db81d7695"
+    },
+    {
+      "id": "privacy",
+      "path": "test/support/privacy/fixture_commercial_purposes.ex",
+      "symbol": "def require_current_locked",
+      "sha256": "66008c151e4c5cc802b6337be839bf6935ce6caa5d5acb2132e87d6d7d66f530"
+    },
+    {
+      "id": "audit",
+      "path": "lib/new_you/audit/privileged_evidence.ex",
+      "symbol": "def establish_outcome",
+      "sha256": "59c55f2f49983ec9893cf8f1d562f17b1c329cb93201205339527fc1ebfd2ff3"
+    },
+    {
+      "id": "denials",
+      "path": "test/support/audit/fixture_commercial_denials.ex",
+      "symbol": "def record",
+      "sha256": "025d81eab95c69d4ce02aeaa712cbe013096d4d6075c1f9532a5bcb9765d2b7a"
+    },
+    {
+      "id": "refund",
+      "path": "test/support/commerce/fixture_refunds.ex",
+      "symbol": "def receive_commercial_settlement",
+      "sha256": "aa5a225030abdf74ae0ef4dcaf3cbcd2c73444cb45a4e2dc414e7a043cd6e22e"
+    },
+    {
+      "id": "refund_resource",
+      "path": "lib/new_you/commerce/fixture_refund.ex",
+      "symbol": "update :satisfy_commercial_fixture",
+      "sha256": "004b2758b4c5833e4898ff2520937db68c260faef0095fca947a9c2952906dab"
+    },
+    {
+      "id": "rights",
+      "path": "lib/new_you/entitlements.ex",
+      "symbol": "def fixture_commercial_right_status_locked",
+      "sha256": "5082ed1b2e924b3f41427b647a62536644606ad1a12c1a59cf87215cbc3bfdd3"
+    },
+    {
+      "id": "migration",
+      "path": "priv/repo/migrations/20261202093616_well237_fixture_commercial_authority.exs",
+      "symbol": "def up",
+      "sha256": "000d9baed7a061dc2d008c063b38fb31bac5517d2b3ff4742fbf64f8f9a4f139"
+    },
+    {
+      "id": "test_grants",
+      "path": "test/new_you/identity/fixture_commercial_grants_test.exs",
+      "symbol": "Finance grant approval is case-bound",
+      "sha256": "de17111f538c15bd5665359ca4a8def9bea6bb3c3887f03c828107bd44149a45"
+    },
+    {
+      "id": "test_views",
+      "path": "test/new_you/commerce/fixture_commercial_cases_test.exs",
+      "symbol": "Support can read an assigned",
+      "sha256": "95685410962625e1d6a1c4e4f476d4ff13e8e4f6765270f8f242e939def7a38d"
+    },
+    {
+      "id": "test_decisions",
+      "path": "test/new_you/commerce/hosted_refund_test.exs",
+      "symbol": "uses the accepted bundle allocation and recovers without staff authority",
+      "sha256": "28f02efc6f67a5afdfd5161ec09054d83047bba955675ffee2fe263379e64c91"
+    },
+    {
+      "id": "restart",
+      "path": "test/proof/well221_refund_restart.exs",
+      "symbol": "schedule_and_run_triggers",
+      "sha256": "8b7d63cc7dfe0586cd92e37ad64564379c6161f4021fbbec67230b7764cb89da"
+    },
+    {
+      "id": "build_fence",
+      "path": "test/proof/well237_provider_disabled.exs",
+      "symbol": "Code.ensure_loaded?",
+      "sha256": "7575102d191428492b2df1fe640b58e16a1e8d5b5f3e9f26827d383480fb9343"
+    }
+  ]
+}

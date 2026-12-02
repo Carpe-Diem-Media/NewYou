@@ -6,7 +6,7 @@
     "WELL-223"
   ],
   "implementation_revision": {
-    "git_sha": "1e97c7e07f3919a70db53f4151695661b2f3065b",
+    "git_sha": "054fb54281bc8e9140436622d25175fb4e3a01c9",
     "semantics": "Provider-disabled dispute intake, receipt and case recovery, source-specific correction, and local disclosure under independent revocable Finance and Audit grants."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -1249,7 +1249,7 @@
       "id": "commerce",
       "path": "lib/new_you/commerce.ex",
       "symbol": "def apply_fixture_dispute_receipt",
-      "sha256": "9b5227dc9c2055bbeacfaa2b249c947868034e595d1de16594eca468c0957752"
+      "sha256": "67390891a8f6c0e9722d030a3f9d1ffe66a6578e2104bdae8cb859af8faf2b8d"
     },
     {
       "id": "ingress",
@@ -1285,7 +1285,7 @@
       "id": "refund",
       "path": "test/support/commerce/fixture_refunds.ex",
       "symbol": "defp claim",
-      "sha256": "840836a1b4bcb155db0822b4f1d369805f9138e71a6780e2884be8ac5af67017"
+      "sha256": "aa5a225030abdf74ae0ef4dcaf3cbcd2c73444cb45a4e2dc414e7a043cd6e22e"
     },
     {
       "id": "transport",
@@ -1309,7 +1309,7 @@
       "id": "identity",
       "path": "lib/new_you/identity.ex",
       "symbol": "def locked_fixture_recipient",
-      "sha256": "50a71d13d85167bbcd71cbe42e8fe089edcd0f5c83146cfad05b216fc0258c20"
+      "sha256": "a8dd2645773ce96fd8f544336899a09bde56180bd1447a761c14d1a90a93d4ba"
     },
     {
       "id": "privacy",
@@ -1333,7 +1333,7 @@
       "id": "test",
       "path": "test/new_you/commerce/hosted_refund_test.exs",
       "symbol": "test \"refund and dispute serialize",
-      "sha256": "281c54ad7908edc35b3641730299de0ab9fdbec7baf4a132ac09945b486baa41"
+      "sha256": "28f02efc6f67a5afdfd5161ec09054d83047bba955675ffee2fe263379e64c91"
     },
     {
       "id": "restart",
@@ -1429,43 +1429,43 @@
       "id": "application_ci",
       "path": ".github/workflows/application-ci.yml",
       "symbol": "Prove TEST fixtures are absent in DEV",
-      "sha256": "4697265370d8b44a5662bf85fd623be70f560f0d681dd769a93826e8958bedba"
+      "sha256": "a74ff0700c7826e9e72254f5e8c82d930acb6a5fb644c5325691e77350d6bfb3"
     },
     {
       "id": "receipt_restart_test",
       "path": "test/new_you/commerce/hosted_refund_test.exs",
       "symbol": "test \"fresh scheduler processes a committed webhook receipt",
-      "sha256": "281c54ad7908edc35b3641730299de0ab9fdbec7baf4a132ac09945b486baa41"
+      "sha256": "28f02efc6f67a5afdfd5161ec09054d83047bba955675ffee2fe263379e64c91"
     },
     {
       "id": "receipt_replay_test",
       "path": "test/new_you/commerce/hosted_refund_test.exs",
       "symbol": "test \"two workers running the scheduled receipt job",
-      "sha256": "281c54ad7908edc35b3641730299de0ab9fdbec7baf4a132ac09945b486baa41"
+      "sha256": "28f02efc6f67a5afdfd5161ec09054d83047bba955675ffee2fe263379e64c91"
     },
     {
       "id": "receipt_stale_test",
       "path": "test/new_you/commerce/hosted_refund_test.exs",
       "symbol": "test \"a stale read token does not erase a committed opposing revision",
-      "sha256": "281c54ad7908edc35b3641730299de0ab9fdbec7baf4a132ac09945b486baa41"
+      "sha256": "28f02efc6f67a5afdfd5161ec09054d83047bba955675ffee2fe263379e64c91"
     },
     {
       "id": "receipt_conflict_test",
       "path": "test/new_you/commerce/hosted_refund_test.exs",
       "symbol": "test \"committed contradictory terminal receipts keep the right suspended",
-      "sha256": "281c54ad7908edc35b3641730299de0ab9fdbec7baf4a132ac09945b486baa41"
+      "sha256": "28f02efc6f67a5afdfd5161ec09054d83047bba955675ffee2fe263379e64c91"
     },
     {
       "id": "receipt_quarantine_test",
       "path": "test/new_you/commerce/hosted_refund_test.exs",
       "symbol": "test \"the same payer can have distinct equal-value purchases",
-      "sha256": "281c54ad7908edc35b3641730299de0ab9fdbec7baf4a132ac09945b486baa41"
+      "sha256": "28f02efc6f67a5afdfd5161ec09054d83047bba955675ffee2fe263379e64c91"
     },
     {
       "id": "disclosure_identity",
       "path": "lib/new_you/identity.ex",
       "symbol": "def issue_fixture_dispute_grant",
-      "sha256": "50a71d13d85167bbcd71cbe42e8fe089edcd0f5c83146cfad05b216fc0258c20"
+      "sha256": "a8dd2645773ce96fd8f544336899a09bde56180bd1447a761c14d1a90a93d4ba"
     },
     {
       "id": "disclosure_grants",
@@ -1477,7 +1477,7 @@
       "id": "grant_resource",
       "path": "lib/new_you/identity/identity_grant.ex",
       "symbol": "create :approve_fixture_dispute_disclosure",
-      "sha256": "af45f5c2992ee96a70a68bce3abeae9812c5a00d89a5cf3b05fab3a98bdbde69"
+      "sha256": "f75883ed8f01b872301e710f54831c7cab4d5d5fb63230d36261fe0ce9a9987f"
     },
     {
       "id": "grant_migration",
@@ -1495,13 +1495,13 @@
       "id": "plan_recipient",
       "path": "lib/new_you/identity.ex",
       "symbol": "def locked_plan_recipient",
-      "sha256": "50a71d13d85167bbcd71cbe42e8fe089edcd0f5c83146cfad05b216fc0258c20"
+      "sha256": "a8dd2645773ce96fd8f544336899a09bde56180bd1447a761c14d1a90a93d4ba"
     },
     {
       "id": "original_hold_test",
       "path": "test/new_you/commerce/hosted_refund_test.exs",
       "symbol": "test \"an original Plan grant without a dispute",
-      "sha256": "281c54ad7908edc35b3641730299de0ab9fdbec7baf4a132ac09945b486baa41"
+      "sha256": "28f02efc6f67a5afdfd5161ec09054d83047bba955675ffee2fe263379e64c91"
     }
   ]
 }
