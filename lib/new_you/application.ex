@@ -14,6 +14,14 @@ defmodule NewYou.Application do
 
   @impl true
   def start(_type, _args) do
+    # Recovery's code loads before any child starts or a request is admitted.
+    # A failure stops the application from starting.
+    with :ok <- NewYou.Identity.RecoveryReadiness.prepare() do
+      start_children()
+    end
+  end
+
+  defp start_children do
     children =
       [
         NewYouWeb.Telemetry,

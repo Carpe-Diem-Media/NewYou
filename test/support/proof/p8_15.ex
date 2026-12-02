@@ -1209,6 +1209,32 @@ defmodule NewYou.Proof.P815 do
     end)
   end
 
+  # A fresh child BEAM starts the application, then makes its first valid
+  # Recovery request. Application readiness must already have loaded the code
+  # that request uses, so the request itself loads none.
+  def first_request_after_readiness do
+    P805.with_fixture(fn ->
+      fixture = resumable_fixture()
+
+      diagnostic =
+        run_restart(%{
+          mode: "request",
+          email: fixture.request.email,
+          locale: "af",
+          operation_id: fixture.recovery.operation_id,
+          case_id: fixture.recovery.id,
+          expected_state: "proof_pending",
+          signing_secret:
+            Base.encode64(Application.fetch_env!(:new_you, :identity_token_signing_secret))
+        })
+
+      assert %{status: :ok, cleanup: :confirmed, marker: :requested} = diagnostic
+      assert diagnostic.first_use == %{count: 0, modules: []}
+      assert_resumed_request(fixture)
+      :ok
+    end)
+  end
+
   def restart_proof(context \\ :p8_15) do
     P805.with_fixture(fn ->
       if context == :well183, do: Application.put_env(:new_you, :fp001_development_entry, true)

@@ -492,9 +492,30 @@ defmodule NewYou.Proof.P815Port do
       load_reports: Enum.flat_map(lines, &NewYou.Proof.RecoveryLoad.parse/1),
       rollback_checkpoint?: "P815_ROLLBACK_CHECKPOINT" in lines,
       failure_class: failure_class(lines),
-      phases: phases(lines)
+      phases: phases(lines),
+      first_use: first_use(lines)
     }
   end
+
+  # The child reports how many modules its first Recovery request loaded and
+  # names at most 20 of them. Names are module atoms, never request data.
+  defp first_use(lines) do
+    Enum.find_value(lines, fn
+      "P815_FIRST_USE " <> digits -> first_use(Integer.parse(digits), lines)
+      _ -> nil
+    end)
+  end
+
+  defp first_use({count, ""}, lines) when count >= 0 do
+    modules =
+      for "P815_FIRST_USE_MODULE " <> module <- lines,
+          Regex.match?(~r/\A[A-Za-z0-9_.]{1,120}\z/, module),
+          do: module
+
+    %{count: count, modules: Enum.take(modules, 20)}
+  end
+
+  defp first_use(_parsed, _lines), do: nil
 
   defp phases(lines) do
     # Never return arbitrary child output, identifiers or exception messages.
