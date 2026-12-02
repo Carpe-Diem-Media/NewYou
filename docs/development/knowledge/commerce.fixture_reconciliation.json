@@ -6,7 +6,7 @@
     "WELL-235"
   ],
   "implementation_revision": {
-    "git_sha": "c9378315f60ce5271978b1282ec331f14c4674f8",
+    "git_sha": "444f4ffae10f549aa265c218a9c40f45e4043fd7",
     "semantics": "TEST-only fenced page intake, explicit continuation of exhausted segments, immutable discovery observations, and source-bound qualification and retry through the existing Commerce owners."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -96,7 +96,7 @@
         "Ok for committed progress, pause, stale or non-due work. Bounded error on failed persistence or in-transaction entry."
       ],
       "side_effects": [
-        "Commit a claim, read outside SQL, then atomically record the page and intake progress."
+        "Commit a claim, prove that its exact fence, position and lease are visible on an independent PostgreSQL connection, then read outside SQL and atomically record the page and intake progress."
       ],
       "caller_constraints": [
         "Only the trusted TEST fixture runner or its workers call this interface."
@@ -470,7 +470,7 @@
   ],
   "concurrency": [
     {
-      "summary": "A PostgreSQL row lock arbitrates each lease and checkpoint. The short lease transaction commits before the read. A second transaction rechecks the fence before recording evidence.",
+      "summary": "A PostgreSQL row lock arbitrates each lease and checkpoint. The reader requires independent visibility of the window, fence, position and lease deadline, with the lease still live on the caller's synthetic clock. An enclosing transaction or a savepoint-only claim cannot authorize a read. A second transaction rechecks the fence before recording evidence.",
       "source_ids": [
         "runner",
         "recovery"
@@ -578,13 +578,14 @@
     {
       "path": "test/new_you/commerce/fixture_reconciliation_recovery_test.exs",
       "cases": [
+        "Implicit Sandbox savepoint and explicit transaction denial, zero reads after rollback, and positive independent fence, position and lease visibility",
         "Independent claimant fencing",
         "Fresh BEAM at each checkpoint cut",
         "Discarded job recovery",
         "Two controlled page workloads"
       ],
       "proves": "F-02 and F-05.",
-      "limits": "The workloads measure local fixture page intake and scheduled qualification only.",
+      "limits": "The workloads measure local fixture page intake and scheduled qualification only. The intake SQL count traces the page worker and excludes its one independent claim query per acquired page.",
       "source_ids": [
         "recovery",
         "fresh"
@@ -674,7 +675,7 @@
       "id": "runner",
       "path": "lib/new_you/commerce/fixture_reconciliation.ex",
       "symbol": "defmodule NewYou.Commerce.FixtureReconciliation",
-      "sha256": "58b68b8d8383a7f2e10dfa6ec0cfbae8e6d4df728f8a8b6e0bafb96560a7f5f9"
+      "sha256": "afe6bb823f7704a196f0d8fabe9790f58ef5cdcc0fef5010c19fcb82717bd318"
     },
     {
       "id": "window",
@@ -728,7 +729,7 @@
       "id": "pagination",
       "path": "test/new_you/commerce/fixture_reconciliation_test.exs",
       "symbol": "terminal?: true",
-      "sha256": "bc2ef7fc512a08c177764f31900a1de76d4a18371bc90099ed21581fd6404a46"
+      "sha256": "a7ed69b05771c1ad81ccccb6432e0a90f38ecbda60fd39d760885135438ad6e9"
     },
     {
       "id": "effects",
@@ -740,7 +741,7 @@
       "id": "recovery",
       "path": "test/new_you/commerce/fixture_reconciliation_recovery_test.exs",
       "symbol": "defp count_queries",
-      "sha256": "5d9e05ee79194b805d582163f7d4da959b53a099e8da8f342d9df61201224a21"
+      "sha256": "71c0131676b0ed86bfaec7735bc872b790e3fb5f558205cd9e53596f48875225"
     },
     {
       "id": "fresh",
