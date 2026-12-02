@@ -6,7 +6,7 @@
     "WELL-223"
   ],
   "implementation_revision": {
-    "git_sha": "18cf216c00b607c2722fa07f2fc1b7c6b0c87ac4",
+    "git_sha": "660c48addbe69db2a2a6b9b795cdce7a466d8b6f",
     "semantics": "Provider-disabled dispute intake, receipt and case recovery, source-specific correction, and local disclosure under independent revocable Finance and Audit grants."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -1333,7 +1333,7 @@
       "id": "test",
       "path": "test/new_you/commerce/hosted_refund_test.exs",
       "symbol": "test \"refund and dispute serialize",
-      "sha256": "24be0c8fc1b98d704a7d2626ccfaa3ad49016b424509a553f99e7326aa71294d"
+      "sha256": "387c95ae5dfa6cf70d96000ab839065a8b9fee334d7eb322c30148259bd7bc0b"
     },
     {
       "id": "restart",
@@ -1435,31 +1435,31 @@
       "id": "receipt_restart_test",
       "path": "test/new_you/commerce/hosted_refund_test.exs",
       "symbol": "test \"fresh scheduler processes a committed webhook receipt",
-      "sha256": "24be0c8fc1b98d704a7d2626ccfaa3ad49016b424509a553f99e7326aa71294d"
+      "sha256": "387c95ae5dfa6cf70d96000ab839065a8b9fee334d7eb322c30148259bd7bc0b"
     },
     {
       "id": "receipt_replay_test",
       "path": "test/new_you/commerce/hosted_refund_test.exs",
       "symbol": "test \"two workers running the scheduled receipt job",
-      "sha256": "24be0c8fc1b98d704a7d2626ccfaa3ad49016b424509a553f99e7326aa71294d"
+      "sha256": "387c95ae5dfa6cf70d96000ab839065a8b9fee334d7eb322c30148259bd7bc0b"
     },
     {
       "id": "receipt_stale_test",
       "path": "test/new_you/commerce/hosted_refund_test.exs",
       "symbol": "test \"a stale read token does not erase a committed opposing revision",
-      "sha256": "24be0c8fc1b98d704a7d2626ccfaa3ad49016b424509a553f99e7326aa71294d"
+      "sha256": "387c95ae5dfa6cf70d96000ab839065a8b9fee334d7eb322c30148259bd7bc0b"
     },
     {
       "id": "receipt_conflict_test",
       "path": "test/new_you/commerce/hosted_refund_test.exs",
       "symbol": "test \"committed contradictory terminal receipts keep the right suspended",
-      "sha256": "24be0c8fc1b98d704a7d2626ccfaa3ad49016b424509a553f99e7326aa71294d"
+      "sha256": "387c95ae5dfa6cf70d96000ab839065a8b9fee334d7eb322c30148259bd7bc0b"
     },
     {
       "id": "receipt_quarantine_test",
       "path": "test/new_you/commerce/hosted_refund_test.exs",
       "symbol": "test \"the same payer can have distinct equal-value purchases",
-      "sha256": "24be0c8fc1b98d704a7d2626ccfaa3ad49016b424509a553f99e7326aa71294d"
+      "sha256": "387c95ae5dfa6cf70d96000ab839065a8b9fee334d7eb322c30148259bd7bc0b"
     },
     {
       "id": "disclosure_identity",
@@ -1501,7 +1501,7 @@
       "id": "original_hold_test",
       "path": "test/new_you/commerce/hosted_refund_test.exs",
       "symbol": "test \"an original Plan grant without a dispute",
-      "sha256": "24be0c8fc1b98d704a7d2626ccfaa3ad49016b424509a553f99e7326aa71294d"
+      "sha256": "387c95ae5dfa6cf70d96000ab839065a8b9fee334d7eb322c30148259bd7bc0b"
     }
   ]
 }
