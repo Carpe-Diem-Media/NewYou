@@ -25,6 +25,8 @@ defmodule NewYou.Commerce do
     resource NewYou.Commerce.FixtureRefundReceipt
     resource NewYou.Commerce.FixtureDispute
     resource NewYou.Commerce.FixtureDisputeReceipt
+    resource NewYou.Commerce.ReconciliationWindow
+    resource NewYou.Commerce.ReconciliationObservation
     resource PaymentConsequence
     resource NewYou.Commerce.SyntheticCollection
     resource NewYou.Commerce.SyntheticCollectionReceipt

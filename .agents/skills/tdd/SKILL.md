@@ -39,6 +39,8 @@ For each **material** behaviour record: intended outcome; test seam; valid fixtu
 
 An error-only negative test is insufficient if it could fail for the **wrong reason**. Make all unrelated prerequisites valid, prove a permitted control can traverse the boundary, change only the target condition, and inspect relevant durable effects. Assert more than one property when multiple observations are necessary for one behaviour.
 
+For a confirmed runtime defect, derive a deterministic failing test from the observed operation and invariant. For instrumentation changes, exercise the enabled signals with synthetic sentinels, expected rejections, exporter failures, duplicate capture and applicable backpressure. Keep ordinary tests offline and verify durable behavior through the owning interface.
+
 ## 3. RED → GREEN → REFACTOR, one vertical behaviour at a time
 
 1. **RED:** write a focused ExUnit test against the chosen existing seam. Run it using the pinned runtime and correct DevCore TEST profile. Confirm it fails for the **intended behavioural reason**, not setup, missing files, expired unrelated proof, or shared-fixture interference.

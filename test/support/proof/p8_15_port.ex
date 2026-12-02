@@ -16,6 +16,7 @@ defmodule NewYou.Proof.P815Port do
     "E1BF_COMPLETED" => :e1bf_completed,
     "WELL221_COMPLETED" => :well221_completed,
     "WELL223_COMPLETED" => :well223_completed,
+    "WELL235_COMPLETED" => :well235_completed,
     "E2A_COMPLETED" => :e2a_completed,
     "P814_RECONSTRUCTED" => :p814_reconstructed,
     "P814_CONFLICT_DENIED" => :p814_conflict_denied,

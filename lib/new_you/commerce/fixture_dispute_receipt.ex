@@ -21,7 +21,7 @@ defmodule NewYou.Commerce.FixtureDisputeReceipt do
         check: """
         octet_length(digest) = 32 AND
         dispute_id ~ '^[1-9][0-9]{0,19}$' AND amount_minor > 0 AND revision > 0 AND
-        ((source = 'webhook' AND read_token IS NULL) OR (source = 'read' AND read_token IS NOT NULL)) AND
+        ((source IN ('webhook', 'discovery') AND read_token IS NULL) OR (source = 'read' AND read_token IS NOT NULL)) AND
         outcome IN ('contested', 'awaiting_feedback', 'under_review', 'unresolved', 'restored', 'lost') AND
         state IN ('pending', 'applied', 'stale', 'conflict', 'quarantined')
         """
@@ -109,7 +109,11 @@ defmodule NewYou.Commerce.FixtureDisputeReceipt do
 
   attributes do
     uuid_v7_primary_key :id
-    attribute :source, :atom, allow_nil?: false, constraints: [one_of: [:webhook, :read]]
+
+    attribute :source, :atom,
+      allow_nil?: false,
+      constraints: [one_of: [:webhook, :read, :discovery]]
+
     attribute :digest, :binary, allow_nil?: false, sensitive?: true
     attribute :dispute_id, :string, allow_nil?: false, sensitive?: true
     attribute :amount_minor, :integer, allow_nil?: false

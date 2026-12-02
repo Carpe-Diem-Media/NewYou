@@ -601,6 +601,9 @@ defmodule NewYou.Commerce.HostedPaymentEvidence do
 
       defp normalize_fixture_verify(data), do: normalize(data)
 
+      @doc false
+      def normalize_discovery(data), do: normalize(data)
+
       defp normalize(
              %{
                "reference" => reference,
