@@ -23,6 +23,7 @@ defmodule NewYou.Commerce do
     resource VerifiedPayment
     resource NewYou.Commerce.FixtureRefund
     resource NewYou.Commerce.FixtureRefundReceipt
+    resource NewYou.Commerce.FixtureCommercialDecision
     resource NewYou.Commerce.FixtureDispute
     resource NewYou.Commerce.FixtureDisputeReceipt
     resource NewYou.Commerce.ReconciliationWindow
@@ -36,6 +37,92 @@ defmodule NewYou.Commerce do
     resource NewYou.Commerce.SyntheticCorrectionReceipt
   end
 
+  @doc "Propose an exact qualifying TEST correction. A proposal creates no refund or right effect."
+  @spec propose_fixture_commercial_correction(
+          NewYou.Identity.session_credentials(),
+          Ecto.UUID.t(),
+          map()
+        ) ::
+          {:ok, map()} | {:error, :commercial_correction_unavailable}
+  if Mix.env() == :test do
+    def propose_fixture_commercial_correction(credentials, grant, request),
+      do: NewYou.Commerce.FixtureCommercialDecisions.propose(credentials, grant, request)
+  else
+    def propose_fixture_commercial_correction(_, _, _),
+      do: {:error, :commercial_correction_unavailable}
+  end
+
+  @doc "Approve or reject a TEST proposal as a distinct current checker, or withdraw it as its maker."
+  @spec review_fixture_commercial_correction(
+          NewYou.Identity.session_credentials(),
+          Ecto.UUID.t(),
+          Ecto.UUID.t(),
+          :approve | :reject | :withdraw
+        ) ::
+          {:ok, map()} | {:error, :commercial_correction_unavailable}
+  if Mix.env() == :test do
+    def review_fixture_commercial_correction(credentials, grant, id, decision),
+      do: NewYou.Commerce.FixtureCommercialDecisions.review(credentials, grant, id, decision)
+  else
+    def review_fixture_commercial_correction(_, _, _, _),
+      do: {:error, :commercial_correction_unavailable}
+  end
+
+  @doc """
+  Reconcile one TEST decision to its current owner outcome, or close it after
+  the qualified refund and any required right consequence are complete.
+  Neither operation creates a monetary effect or dispatches provider work.
+  """
+  @spec finish_fixture_commercial_correction(
+          NewYou.Identity.session_credentials(),
+          Ecto.UUID.t(),
+          Ecto.UUID.t(),
+          :reconcile | :close
+        ) :: {:ok, map()} | {:error, :commercial_correction_unavailable}
+  if Mix.env() == :test do
+    def finish_fixture_commercial_correction(credentials, grant, id, action),
+      do: NewYou.Commerce.FixtureCommercialDecisions.finish(credentials, grant, id, action)
+  else
+    def finish_fixture_commercial_correction(_, _, _, _),
+      do: {:error, :commercial_correction_unavailable}
+  end
+
+  @doc """
+  Consume a current independent approval and commit its exact TEST obligation.
+  Replay or invalid authority yields a neutral conflict. No provider request
+  or direct Entitlements mutation occurs through this operation.
+  """
+  @spec apply_fixture_commercial_correction(
+          NewYou.Identity.session_credentials(),
+          Ecto.UUID.t(),
+          Ecto.UUID.t()
+        ) ::
+          {:ok, map()} | {:error, :commercial_correction_unavailable}
+  if Mix.env() == :test do
+    def apply_fixture_commercial_correction(credentials, grant, id),
+      do: NewYou.Commerce.FixtureCommercialDecisions.apply_approval(credentials, grant, id)
+  else
+    def apply_fixture_commercial_correction(_, _, _),
+      do: {:error, :commercial_correction_unavailable}
+  end
+
+  @doc """
+  Read one accepted synthetic commercial case through the current actor's view.
+  The projection requires case purpose and commits selected disclosure evidence
+  before returning. All unavailable cases use the same error.
+  """
+  @spec read_fixture_commercial_case(
+          NewYou.Identity.session_credentials(),
+          Ecto.UUID.t(),
+          :payer | :recipient | {:finance | :support, Ecto.UUID.t()}
+        ) :: {:ok, map()} | {:error, :commercial_case_unavailable}
+  if Mix.env() == :test do
+    def read_fixture_commercial_case(credentials, id, view),
+      do: NewYou.Commerce.FixtureCommercialCases.read(credentials, id, view)
+  else
+    def read_fixture_commercial_case(_, _, _), do: {:error, :commercial_case_unavailable}
+  end
+
   @doc """
   Qualify a committed TEST dispute receipt against the accepted collection.
   Repeated processing preserves the receipt and its single classification.
@@ -45,6 +132,20 @@ defmodule NewYou.Commerce do
     def apply_fixture_dispute_receipt(id), do: NewYou.Commerce.FixtureDisputes.apply_receipt(id)
   else
     def apply_fixture_dispute_receipt(_), do: {:error, :dispute_unavailable}
+  end
+
+  @doc """
+  Receive an independently signed synthetic settlement for one exact
+  provider-disabled obligation. The receipt still requires Commerce
+  qualification and cannot dispatch provider I/O.
+  """
+  @spec receive_fixture_commercial_settlement(term()) ::
+          {:ok, Ecto.UUID.t()} | {:error, :refund_unavailable}
+  if Mix.env() == :test do
+    def receive_fixture_commercial_settlement(proof),
+      do: NewYou.Commerce.FixtureRefunds.receive_commercial_settlement(proof)
+  else
+    def receive_fixture_commercial_settlement(_), do: {:error, :refund_unavailable}
   end
 
   @doc """

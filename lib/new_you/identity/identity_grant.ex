@@ -11,19 +11,22 @@ defmodule NewYou.Identity.IdentityGrant do
     table "identity_grants"
     repo NewYou.Repo
 
-    identity_wheres_to_sql one_active_assignment: "state = 'active' AND dispute_id IS NULL",
-                           one_active_disclosure: "state = 'active' AND dispute_id IS NOT NULL"
+    identity_wheres_to_sql one_active_assignment:
+                             "state = 'active' AND dispute_id IS NULL AND commercial_case_id IS NULL",
+                           one_active_disclosure: "state = 'active' AND dispute_id IS NOT NULL",
+                           one_active_commercial_scope:
+                             "state = 'active' AND commercial_case_id IS NOT NULL"
 
     check_constraints do
       check_constraint :role, "identity_grants_role",
         check: """
-        role IN ('support', 'finance', 'audit_reader', 'finance_disclosure_approver', 'audit_access_approver')
+        role IN ('support', 'finance', 'audit_reader', 'finance_disclosure_approver', 'audit_access_approver', 'commercial_grant_approver')
         """
 
       check_constraint :scope, "identity_grants_scope",
         check: """
         (
-          dispute_id IS NULL AND source_operation_id IS NULL AND approval_grant_id IS NULL
+          commercial_case_id IS NULL AND dispute_id IS NULL AND source_operation_id IS NULL AND approval_grant_id IS NULL
           AND (
             (role = 'support' AND scope IN ('security_hold_restriction', 'security_hold_review', 'security_hold_release', 'identity_reconciliation', 'identity_recovery', 'identity_lookup'))
             OR (role, scope) IN (
@@ -32,10 +35,21 @@ defmodule NewYou.Identity.IdentityGrant do
             )
           )
         ) OR (
-          dispute_id IS NOT NULL AND source_operation_id IS NOT NULL AND approval_grant_id IS NOT NULL
+          commercial_case_id IS NULL AND dispute_id IS NOT NULL AND source_operation_id IS NOT NULL AND approval_grant_id IS NOT NULL
           AND (role, scope) IN (
             ('finance', 'finance_dispute_disclosure'),
             ('audit_reader', 'audit_dispute_evidence')
+          )
+        ) OR (
+          commercial_case_id IS NOT NULL AND dispute_id IS NULL AND source_operation_id IS NULL
+          AND (
+            (approval_grant_id IS NULL AND role = 'commercial_grant_approver'
+              AND scope IN ('approve_finance_commercial_grant', 'approve_support_commercial_grant'))
+            OR (approval_grant_id IS NOT NULL AND (
+              (role = 'support' AND scope = 'support_commercial_read')
+              OR (role = 'finance' AND scope IN ('finance_inspect', 'finance_correct_propose',
+                'finance_correct_approve', 'finance_correct_apply', 'finance_reconcile', 'finance_close'))
+            ))
           )
         )
         """
@@ -81,6 +95,47 @@ defmodule NewYou.Identity.IdentityGrant do
     end
 
     if Mix.env() == :test do
+      create :provision_fixture_commercial_approver do
+        description "Seed one exact synthetic commercial grant approval scope in TEST."
+        public? false
+
+        accept [
+          :role,
+          :scope,
+          :commercial_case_id,
+          :subject_account_id,
+          :target_account_id,
+          :approver_account_id,
+          :reason_code,
+          :starts_at,
+          :expires_at
+        ]
+
+        validate attribute_equals(:role, :commercial_grant_approver)
+        validate present(:commercial_case_id)
+      end
+
+      create :approve_fixture_commercial_grant do
+        description "Materialise the independently approved scope for one commercial case."
+        public? false
+
+        accept [
+          :role,
+          :scope,
+          :commercial_case_id,
+          :subject_account_id,
+          :target_account_id,
+          :approver_account_id,
+          :approval_grant_id,
+          :reason_code,
+          :starts_at,
+          :expires_at
+        ]
+
+        validate one_of(:role, [:support, :finance])
+        validate present([:commercial_case_id, :approval_grant_id])
+      end
+
       create :provision_fixture_dispute_approver do
         description "Seed a recipient-scoped Domain approval role using isolated TEST authority."
         public? false
@@ -162,7 +217,8 @@ defmodule NewYou.Identity.IdentityGrant do
                     :finance,
                     :audit_reader,
                     :finance_disclosure_approver,
-                    :audit_access_approver
+                    :audit_access_approver,
+                    :commercial_grant_approver
                   ]
 
       public? false
@@ -181,7 +237,16 @@ defmodule NewYou.Identity.IdentityGrant do
                     :finance_dispute_disclosure,
                     :audit_dispute_evidence,
                     :approve_finance_dispute_disclosure,
-                    :approve_audit_dispute_evidence
+                    :approve_audit_dispute_evidence,
+                    :approve_finance_commercial_grant,
+                    :approve_support_commercial_grant,
+                    :finance_inspect,
+                    :finance_correct_propose,
+                    :finance_correct_approve,
+                    :finance_correct_apply,
+                    :finance_reconcile,
+                    :finance_close,
+                    :support_commercial_read
                   ]
 
       public? false
@@ -205,6 +270,7 @@ defmodule NewYou.Identity.IdentityGrant do
     attribute :revoked_at, :utc_datetime_usec, public?: false
     attribute :dispute_id, :uuid, public?: false
     attribute :source_operation_id, :uuid, public?: false
+    attribute :commercial_case_id, :uuid, public?: false
     attribute :version, :integer, allow_nil?: false, default: 1, public?: false
   end
 
@@ -240,11 +306,15 @@ defmodule NewYou.Identity.IdentityGrant do
   identities do
     identity :one_active_assignment,
              [:subject_account_id, :role, :scope, :target_account_id],
-             where: expr(state == :active and is_nil(dispute_id))
+             where: expr(state == :active and is_nil(dispute_id) and is_nil(commercial_case_id))
 
     identity :one_active_disclosure,
              [:subject_account_id, :role, :scope, :dispute_id, :source_operation_id],
              where: expr(state == :active and not is_nil(dispute_id))
+
+    identity :one_active_commercial_scope,
+             [:subject_account_id, :scope, :target_account_id, :commercial_case_id],
+             where: expr(state == :active and not is_nil(commercial_case_id))
   end
 
   # Product §15.1A fixes role/scope authority. These bounded Support scopes are
@@ -265,6 +335,11 @@ defmodule NewYou.Identity.IdentityGrant do
       do: true
 
   def permits?(%{role: :support, scope: :identity_lookup}, _capability), do: false
+
+  if Mix.env() == :test do
+    def permits?(%{commercial_case_id: case_id}, :commercial_case) when is_binary(case_id),
+      do: true
+  end
 
   @doc "Derive protected capabilities from the bounded Support role/scope catalogue. Current grant validity is checked by the owning action."
   @spec permits?(map(), atom()) :: boolean()

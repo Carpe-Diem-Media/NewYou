@@ -183,14 +183,29 @@ defmodule NewYou.Entitlements do
       with {:ok, %{account_id: recipient}} <- Identity.authorize_canonical_session(credentials),
            {:ok, %{recipient_id: ^recipient, terms: %{components: components}}} <-
              NewYou.Commerce.OfferAdmission.snapshot(credentials, id),
+           {:ok, projection} <-
+             fixture_commercial_right_status_locked(id, recipient, Map.keys(components)) do
+        projection
+      else
+        _ -> {:error, :rights_unavailable}
+      end
+    end
+
+    @doc false
+    @spec fixture_commercial_right_status_locked(Ecto.UUID.t(), Ecto.UUID.t(), [atom()]) ::
+            {:ok, map()} | {:error, :rights_unavailable}
+    def fixture_commercial_right_status_locked(id, recipient, components) do
+      with true <- Ash.DataLayer.in_transaction?(PlanRight),
            {:ok, source} <- NewYou.Commerce.fixture_recipient_grant_source(id),
            {:ok, rights} <-
              PlanRight
              |> Ash.Query.filter(purchase_id == ^id and recipient_id == ^recipient)
              |> Ash.read(authorize?: false),
            states when is_map(states) <-
-             Enum.reduce_while(rights, %{}, &accumulate_fixture_right/2) do
-        project_fixture_access(id, source, Map.keys(components), states)
+             Enum.reduce_while(rights, %{}, &accumulate_fixture_right/2),
+           projection when is_map(projection) <-
+             project_fixture_access(id, source, components, states) do
+        {:ok, projection}
       else
         _ -> {:error, :rights_unavailable}
       end

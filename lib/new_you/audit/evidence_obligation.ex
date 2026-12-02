@@ -19,7 +19,7 @@ defmodule NewYou.Audit.EvidenceObligation do
     check_constraints do
       check_constraint :evidence_type, "evidence_obligations_evidence_type",
         check:
-          "evidence_type IN ('account_registration_pmr_assignment', 'security_hold_placement', 'security_hold_review', 'security_hold_release_result', 'identity_mfa_confirmed', 'identity_session_revoked', 'identity_device_trust_granted', 'identity_device_trust_revoked', 'identity_grant_revoked', 'identity_reconciliation_result', 'identity_reconciliation_review', 'identity_password_reset', 'identity_recovery_completed', 'identity_recovery_review', 'identity_primary_email_change_requested', 'identity_primary_email_change_confirmed', 'identity_primary_email_change_applied', 'identity_primary_email_change_cancelled', 'identity_primary_email_change_expired', 'identity_primary_email_change_rejected', 'identity_primary_email_change_superseded', 'identity_primary_email_change_held', 'identity_primary_email_change_reviewed')",
+          "evidence_type IN ('account_registration_pmr_assignment', 'security_hold_placement', 'security_hold_review', 'security_hold_release_result', 'identity_mfa_confirmed', 'identity_session_revoked', 'identity_device_trust_granted', 'identity_device_trust_revoked', 'identity_grant_revoked', 'fixture_commercial_grant_approved', 'fixture_commercial_case_disclosed', 'fixture_commercial_case_denied', 'fixture_commercial_correction_proposed', 'fixture_commercial_correction_approved', 'fixture_commercial_correction_rejected', 'fixture_commercial_correction_applied', 'fixture_commercial_correction_invalidated', 'fixture_commercial_correction_withdrawn', 'fixture_commercial_correction_reconciled', 'fixture_commercial_correction_closed', 'identity_reconciliation_result', 'identity_reconciliation_review', 'identity_password_reset', 'identity_recovery_completed', 'identity_recovery_review', 'identity_primary_email_change_requested', 'identity_primary_email_change_confirmed', 'identity_primary_email_change_applied', 'identity_primary_email_change_cancelled', 'identity_primary_email_change_expired', 'identity_primary_email_change_rejected', 'identity_primary_email_change_superseded', 'identity_primary_email_change_held', 'identity_primary_email_change_reviewed')",
         message: "must be a selected evidence type"
 
       check_constraint :evidence_type, "evidence_obligations_security_shape",
@@ -131,6 +131,17 @@ defmodule NewYou.Audit.EvidenceObligation do
                     :identity_device_trust_granted,
                     :identity_device_trust_revoked,
                     :identity_grant_revoked,
+                    :fixture_commercial_grant_approved,
+                    :fixture_commercial_case_disclosed,
+                    :fixture_commercial_case_denied,
+                    :fixture_commercial_correction_proposed,
+                    :fixture_commercial_correction_approved,
+                    :fixture_commercial_correction_rejected,
+                    :fixture_commercial_correction_applied,
+                    :fixture_commercial_correction_invalidated,
+                    :fixture_commercial_correction_withdrawn,
+                    :fixture_commercial_correction_reconciled,
+                    :fixture_commercial_correction_closed,
                     :identity_reconciliation_result,
                     :identity_reconciliation_review,
                     :identity_password_reset,

@@ -1,0 +1,172 @@
+defmodule NewYou.Commerce.FixtureCommercialCases do
+  @moduledoc false
+
+  alias NewYou.{Audit, Entitlements, Identity}
+  alias NewYou.Commerce.{FixtureCommercialDecisions, FixtureCorrectionSource, FixtureRefunds}
+  alias NewYou.Commerce.{HostedDispatch, OfferAdmission}
+  alias NewYou.Commerce.{Purchase, VerifiedPayment}
+  alias NewYou.Identity.FixtureCommercialGrants
+  alias NewYou.Privacy.FixtureCommercialPurposes
+
+  require Ash.Query
+
+  @unavailable {:error, :commercial_case_unavailable}
+
+  def read(credentials, id, view) do
+    with {:ok, id} <- Ecto.UUID.cast(id),
+         false <- Ash.DataLayer.in_transaction?(Purchase),
+         {:ok, {:ok, result}} <-
+           FixtureCorrectionSource.transact(fn -> read_locked(credentials, id, view) end) do
+      {:ok, result}
+    else
+      _ ->
+        Audit.FixtureCommercialDenials.record(credentials, id, :fixture_commercial_case_denied)
+        @unavailable
+    end
+  end
+
+  defp read_locked(credentials, id, view) do
+    with {:ok, %Purchase{} = purchase} <- FixtureCorrectionSource.lock_purchase(id),
+         {:ok, role, actor, grant} <- authorize_view_locked(credentials, purchase, view),
+         :ok <- OfferAdmission.current_parties_privacy(purchase),
+         :ok <- FixtureCommercialPurposes.require_current_locked(purchase.payer_id, purchase.id),
+         {:ok, terms} <- OfferAdmission.accepted_terms(purchase),
+         {:ok, payment} <- primary_payment(purchase.id),
+         {:ok, status} <- payment_status(purchase, payment),
+         {:ok, correction_status} <- correction_status(payment),
+         {:ok, %{rights: rights}} <-
+           Entitlements.fixture_commercial_right_status_locked(
+             purchase.id,
+             purchase.recipient_id,
+             Map.keys(terms.components)
+           ),
+         {:ok, details} <- role_details(role, purchase, payment),
+         {:ok, _} <- record_disclosure(purchase, actor, grant) do
+      projection = project(role, purchase, terms, payment, status, correction_status, rights)
+      {:ok, Map.merge(projection, details)}
+    else
+      _ -> @unavailable
+    end
+  end
+
+  defp authorize_view_locked(credentials, purchase, {role, grant_id})
+       when role in [:support, :finance] do
+    scope = if role == :support, do: :support_commercial_read, else: :finance_inspect
+
+    with {:ok, %{actor: %{id: actor}, grant: %{id: grant}}} <-
+           FixtureCommercialGrants.authorize_locked(
+             credentials,
+             grant_id,
+             purchase.payer_id,
+             purchase.id,
+             scope,
+             [purchase.recipient_id]
+           ) do
+      {:ok, role, actor, grant}
+    end
+  end
+
+  defp authorize_view_locked(credentials, purchase, role) when role in [:payer, :recipient] do
+    party = if role == :payer, do: purchase.payer_id, else: purchase.recipient_id
+
+    with {:ok, %{account_id: ^party}} <- Identity.authorize_canonical_session(credentials) do
+      {:ok, role, party, nil}
+    else
+      _ -> @unavailable
+    end
+  end
+
+  defp authorize_view_locked(_, _, _), do: @unavailable
+
+  defp primary_payment(id) do
+    VerifiedPayment
+    |> Ash.Query.filter(purchase_id == ^id and collection_kind == :primary)
+    |> Ash.read_one(authorize?: false)
+  end
+
+  defp payment_status(_purchase, %VerifiedPayment{provider_receipt_id: nil}), do: {:ok, :verified}
+
+  defp payment_status(purchase, nil) do
+    case Ash.get(HostedDispatch, purchase.attempt_id, authorize?: false, error?: false) do
+      {:ok, nil} -> {:ok, :accepted}
+      {:ok, %{integration: :local_fixture}} -> {:ok, :pending}
+      _ -> @unavailable
+    end
+  end
+
+  defp payment_status(_, _), do: @unavailable
+  defp correction_status(nil), do: {:ok, :none}
+
+  defp correction_status(payment) do
+    with {:ok, %{status: status}} <- FixtureRefunds.payment_correction(payment.id) do
+      {:ok, status}
+    end
+  end
+
+  defp project(:recipient, purchase, terms, _, _, _, rights) do
+    %{case_reference: purchase.id, components: component_labels(terms), right_status: rights}
+  end
+
+  defp project(role, purchase, terms, payment, status, correction, rights) do
+    common = %{
+      case_reference: purchase.id,
+      product: terms.product,
+      components: component_labels(terms),
+      commercial_status: status,
+      correction_status: correction
+    }
+
+    case role do
+      :support ->
+        Map.put(common, :right_status, rights)
+
+      :payer ->
+        Map.merge(common, Map.take(terms, [:amount_minor, :currency, :allocation_version]))
+        |> Map.put(:accepted_allocation, terms.components)
+
+      :finance ->
+        Map.merge(common, %{
+          right_status: rights,
+          payer_id: purchase.payer_id,
+          recipient_id: purchase.recipient_id,
+          payment_id: payment && payment.id,
+          amount_minor: terms.amount_minor,
+          currency: terms.currency,
+          accepted_allocation: terms.components,
+          allocation_version: terms.allocation_version
+        })
+    end
+  end
+
+  defp component_labels(terms), do: Enum.sort(Map.keys(terms.components))
+
+  defp role_details(:finance, purchase, payment) do
+    with {:ok, decision} <- FixtureCommercialDecisions.latest_locked(purchase.id),
+         {:ok, amount} <- outstanding_minor(payment) do
+      {:ok, %{latest_decision: decision, outstanding_amount_minor: amount}}
+    end
+  end
+
+  defp role_details(_, _, _), do: {:ok, %{}}
+
+  defp outstanding_minor(nil), do: {:ok, 0}
+
+  defp outstanding_minor(payment) do
+    NewYou.Commerce.FixtureRefund
+    |> Ash.Query.filter(payment_id == ^payment.id and state != :processed)
+    |> Ash.sum(:amount_minor, default: 0, authorize?: false)
+  end
+
+  defp record_disclosure(purchase, actor, grant) do
+    Audit.establish_identity_security_obligation(%{
+      source_operation_id: Ash.UUID.generate(),
+      source_occurred_at: DateTime.utc_now(),
+      evidence_type: :fixture_commercial_case_disclosed,
+      actor_id: actor,
+      target_id: purchase.payer_id,
+      grant_id: grant,
+      case_id: purchase.id,
+      outcome: :succeeded
+    })
+  end
+end

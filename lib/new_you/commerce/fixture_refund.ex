@@ -32,14 +32,17 @@ defmodule NewYou.Commerce.FixtureRefund do
                        "fixture_refund_dispatch_fence",
                        check: """
                        verify_round BETWEEN 0 AND 6 AND
-                       ((state IN ('owed', 'reserved') AND claim_id IS NULL AND
+                       ((NOT dispatchable AND state IN ('owed', 'processed') AND claim_id IS NULL AND
+                         provider_refund_id IS NULL AND verify_after IS NULL AND verify_round = 0) OR
+                        (dispatchable AND (
+                         (state IN ('owed', 'reserved') AND claim_id IS NULL AND
                          verify_after IS NULL AND verify_round = 0) OR
-                        (state IN ('unresolved', 'pending', 'processing', 'needs_attention',
-                          'failed', 'insufficient_balance', 'processed') AND claim_id IS NOT NULL)) AND
+                         (state IN ('unresolved', 'pending', 'processing', 'needs_attention',
+                          'failed', 'insufficient_balance', 'processed') AND claim_id IS NOT NULL)))) AND
                        ((state = 'processed' AND processed_at IS NOT NULL AND
                          processed_receipt_id IS NOT NULL AND verify_after IS NULL) OR
                         (state <> 'processed' AND processed_at IS NULL AND processed_receipt_id IS NULL)) AND
-                       (state IN ('owed', 'reserved', 'unresolved') OR provider_refund_id IS NOT NULL) AND
+                       (NOT dispatchable OR state IN ('owed', 'reserved', 'unresolved') OR provider_refund_id IS NOT NULL) AND
                        (acknowledged_at IS NULL OR (state = 'processed' AND allocation <> 'excess'))
                        """
     end
@@ -111,7 +114,8 @@ defmodule NewYou.Commerce.FixtureRefund do
           :fingerprint,
           :amount_minor,
           :currency,
-          :allocation
+          :allocation,
+          :dispatchable?
         ]
       end
 
@@ -143,6 +147,14 @@ defmodule NewYou.Commerce.FixtureRefund do
         change set_attribute(:state, :processed)
         change set_attribute(:verify_after, nil)
         validate present([:provider_refund_id, :processed_receipt_id, :processed_at])
+      end
+
+      update :satisfy_commercial_fixture do
+        description "Record the separately qualified, provider-disabled TEST settlement."
+        public? false
+        accept [:processed_receipt_id, :processed_at]
+        change filter(expr(not dispatchable? and state == :owed))
+        change set_attribute(:state, :processed)
       end
 
       update :defer_read do
@@ -213,6 +225,7 @@ defmodule NewYou.Commerce.FixtureRefund do
       constraints: [one_of: [:plan, :assessment, :excess]]
 
     attribute :state, :atom, allow_nil?: false, default: :owed
+    attribute :dispatchable?, :boolean, source: :dispatchable, allow_nil?: false, default: true
     attribute :claim_id, :uuid
     attribute :verify_after, AshPostgres.TimestamptzUsec
     attribute :verify_round, :integer, default: 0, allow_nil?: false
