@@ -6,7 +6,7 @@
     "WELL-223"
   ],
   "implementation_revision": {
-    "git_sha": "3cc81429c39b0d4ea38481b64b934dca390043ad",
+    "git_sha": "bfb78b24e1a2862035e35a00a61f38173f0504a8",
     "semantics": "Provider-disabled dispute intake, receipt and case recovery, source-specific correction, and local disclosure under independent revocable Finance and Audit grants."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -1285,7 +1285,7 @@
       "id": "refund",
       "path": "test/support/commerce/fixture_refunds.ex",
       "symbol": "defp claim",
-      "sha256": "aa5a225030abdf74ae0ef4dcaf3cbcd2c73444cb45a4e2dc414e7a043cd6e22e"
+      "sha256": "d0021e1746b3d65a7c56db63c4b3dfc95c2692a0c3f9207b0db7b05097fda6af"
     },
     {
       "id": "transport",
@@ -1333,7 +1333,7 @@
       "id": "test",
       "path": "test/new_you/commerce/hosted_refund_test.exs",
       "symbol": "test \"refund and dispute serialize",
-      "sha256": "387c95ae5dfa6cf70d96000ab839065a8b9fee334d7eb322c30148259bd7bc0b"
+      "sha256": "7d863b2be7d76b02f5f7db8a659f6f6d4ae4d6301df278436d8533b0f2abb6be"
     },
     {
       "id": "restart",
@@ -1357,7 +1357,7 @@
       "id": "roundtrip",
       "path": "test/new_you/commerce/migration_roundtrip_test.exs",
       "symbol": "test \"dispute migration roundtrips",
-      "sha256": "91b99ffda905534a43414423afe3b41e3c9349fd53dfcd0da7f3588b536e9373"
+      "sha256": "39eb17d9e9aadeb58a6c50fd43b5662d9c68bbecfb061ba4ff9456f80742f8f3"
     },
     {
       "id": "migration",
@@ -1435,31 +1435,31 @@
       "id": "receipt_restart_test",
       "path": "test/new_you/commerce/hosted_refund_test.exs",
       "symbol": "test \"fresh scheduler processes a committed webhook receipt",
-      "sha256": "387c95ae5dfa6cf70d96000ab839065a8b9fee334d7eb322c30148259bd7bc0b"
+      "sha256": "7d863b2be7d76b02f5f7db8a659f6f6d4ae4d6301df278436d8533b0f2abb6be"
     },
     {
       "id": "receipt_replay_test",
       "path": "test/new_you/commerce/hosted_refund_test.exs",
       "symbol": "test \"two workers running the scheduled receipt job",
-      "sha256": "387c95ae5dfa6cf70d96000ab839065a8b9fee334d7eb322c30148259bd7bc0b"
+      "sha256": "7d863b2be7d76b02f5f7db8a659f6f6d4ae4d6301df278436d8533b0f2abb6be"
     },
     {
       "id": "receipt_stale_test",
       "path": "test/new_you/commerce/hosted_refund_test.exs",
       "symbol": "test \"a stale read token does not erase a committed opposing revision",
-      "sha256": "387c95ae5dfa6cf70d96000ab839065a8b9fee334d7eb322c30148259bd7bc0b"
+      "sha256": "7d863b2be7d76b02f5f7db8a659f6f6d4ae4d6301df278436d8533b0f2abb6be"
     },
     {
       "id": "receipt_conflict_test",
       "path": "test/new_you/commerce/hosted_refund_test.exs",
       "symbol": "test \"committed contradictory terminal receipts keep the right suspended",
-      "sha256": "387c95ae5dfa6cf70d96000ab839065a8b9fee334d7eb322c30148259bd7bc0b"
+      "sha256": "7d863b2be7d76b02f5f7db8a659f6f6d4ae4d6301df278436d8533b0f2abb6be"
     },
     {
       "id": "receipt_quarantine_test",
       "path": "test/new_you/commerce/hosted_refund_test.exs",
       "symbol": "test \"the same payer can have distinct equal-value purchases",
-      "sha256": "387c95ae5dfa6cf70d96000ab839065a8b9fee334d7eb322c30148259bd7bc0b"
+      "sha256": "7d863b2be7d76b02f5f7db8a659f6f6d4ae4d6301df278436d8533b0f2abb6be"
     },
     {
       "id": "disclosure_identity",
@@ -1501,7 +1501,7 @@
       "id": "original_hold_test",
       "path": "test/new_you/commerce/hosted_refund_test.exs",
       "symbol": "test \"an original Plan grant without a dispute",
-      "sha256": "387c95ae5dfa6cf70d96000ab839065a8b9fee334d7eb322c30148259bd7bc0b"
+      "sha256": "7d863b2be7d76b02f5f7db8a659f6f6d4ae4d6301df278436d8533b0f2abb6be"
     }
   ]
 }

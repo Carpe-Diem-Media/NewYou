@@ -6,8 +6,8 @@
     "WELL-237"
   ],
   "implementation_revision": {
-    "git_sha": "660c48addbe69db2a2a6b9b795cdce7a466d8b6f",
-    "semantics": "TEST commercial grants, restricted projections and independently approved correction decisions with offline settlement."
+    "git_sha": "bfb78b24e1a2862035e35a00a61f38173f0504a8",
+    "semantics": "TEST commercial authority with decision-bound Audit, provider-disabled component refunds, existing verified-excess recognition, and retention-safe migration rollback."
   },
   "authoritative_domain": "NewYou.Commerce",
   "collaborating_domains": [
@@ -302,7 +302,22 @@
       "source_ids": [
         "migration",
         "decision",
-        "refund_resource"
+        "refund_resource",
+        "test_migrations"
+      ]
+    },
+    {
+      "migration": "priv/repo/migrations/20261202114347_well237_commercial_audit_binding.exs",
+      "tables": [
+        "evidence_obligations"
+      ],
+      "constraints": [
+        "evidence_obligations_evidence_type"
+      ],
+      "source_ids": [
+        "migration_audit",
+        "audit",
+        "test_migrations"
       ]
     }
   ],
@@ -337,6 +352,14 @@
         "refund",
         "refund_resource",
         "rights"
+      ]
+    },
+    {
+      "summary": "A staff apply can recognise the original verified-excess obligation, preserving the existing payer dispatch fence and every valid right. Owner settlement and Finance close remain separate.",
+      "source_ids": [
+        "workflow",
+        "refund",
+        "test_decisions"
       ]
     }
   ],
@@ -490,16 +513,19 @@
       ]
     },
     {
-      "summary": "Protected positive decisions and reads fail closed on required evidence failure. Selected authenticated read denials carry only opaque case and actor linkage.",
+      "summary": "Required positive evidence commits with the protected action or disclosure. Authenticated privileged denials retain only an opaque attempted reference and canonical actor. Successful evidence links to the exact decision, binding, current grant, purpose and disclosed view where applicable.",
       "source_ids": [
         "audit",
-        "denials"
+        "denials",
+        "test_grants",
+        "test_views",
+        "test_decisions"
       ]
     }
   ],
   "concurrency": [
     {
-      "summary": "Purchase lock orders competing decisions and existing correction flows; Identity Account and grant locks order revocation; Privacy purpose row orders withdrawal.",
+      "summary": "Purchase orders distinct and duplicate approvals, payer authorisation, dispute qualification and explicit proposal withdrawal against apply. Identity grant and Privacy purpose locks order revocation and purpose withdrawal.",
       "source_ids": [
         "workflow",
         "grants",
@@ -525,6 +551,14 @@
         "workflow",
         "refund",
         "restart",
+        "test_decisions"
+      ]
+    },
+    {
+      "summary": "Finance reconciliation schedules only retained pending receipts for the exact owner refund through the existing worker. The worker qualifies after the Purchase transaction commits. Reconciliation leaves unresolved money open and requires Audit evidence before renewal commits.",
+      "source_ids": [
+        "workflow",
+        "refund",
         "test_decisions"
       ]
     }
@@ -557,14 +591,33 @@
       "cases": [
         "staff correction of plan uses the accepted bundle allocation and recovers without staff authority",
         "staff correction of assessment uses the accepted bundle allocation and recovers without staff authority",
-        "staff apply and a competing dispute preserve the one authoritative ordering"
+        "staff apply and a competing dispute preserve the one authoritative ordering",
+        "an outstanding sibling refund keeps the mixed case open",
+        "distinct approved proposals compete for the same immutable source allocation",
+        "payer refund authority and approved staff apply obey both Purchase lock orderings",
+        "explicit proposal withdrawal and staff apply obey both Purchase lock orderings",
+        "staff recognises the verified excess and reconciles existing owner evidence without dispatch"
       ],
-      "proves": "F03–F08 independent review and apply, exact deadline, stale authority, original allocations, current scoped reconciliation, rollback, independent races and both recovery cuts.",
-      "limits": "Transport stays offline for new correction work. Existing fixture checkout setup uses a pinned loopback receiver.",
+      "proves": "F03\u2013F08 independent review and apply, exact deadline, stale authority, original allocations, current scoped reconciliation, rollback, independent races and both recovery cuts.",
+      "limits": "New staff paths perform no transport. Existing fixture checkout and payer-authorised excess settlement use a pinned loopback receiver.",
       "source_ids": [
         "test_decisions",
         "restart",
         "build_fence"
+      ]
+    },
+    {
+      "path": "test/new_you/commerce/migration_roundtrip_test.exs",
+      "cases": [
+        "commercial authority rollback preserves prior rows and refuses retained purpose or local refunds",
+        "commercial Audit binding rollback preserves retained evidence"
+      ],
+      "proves": "F08 roundtrip and rollback refusal with retained purpose, provider-disabled money and Audit evidence.",
+      "limits": "Isolated PostgreSQL schemas; retained production data was not inspected.",
+      "source_ids": [
+        "test_migrations",
+        "migration",
+        "migration_audit"
       ]
     }
   ],
@@ -599,9 +652,9 @@
     }
   ],
   "proof_limitations": [
-    "No provider transport, commercial release, actual staff assignment or operator UI.",
+    "No actual provider transport, commercial release, actual staff assignment or operator UI.",
     "Only the unused component and verified excess bases are represented. Qualified owner evidence remains required before any component effect.",
-    "The staff tests exercise duplicate apply, checker revocation, purpose withdrawal, and both orderings of staff apply and dispute qualification. Existing workers own missing and exhausted job rediscovery.",
+    "Commerce reconciliation renews work for retained pending receipts. Existing workers own receipt classification and exhausted-job rediscovery.",
     "Hosted CI and independent exact-head certification are separate evidence."
   ],
   "follow_up_tickets": [
@@ -626,13 +679,13 @@
       "id": "workflow",
       "path": "test/support/commerce/fixture_commercial_decisions.ex",
       "symbol": "def apply_approval",
-      "sha256": "3f7bd53e63d89ed3c0ecf28e065e176a9b58dd0e72f5b30626407c7db1981cdb"
+      "sha256": "1f39d9662eff74a5a1624d58e630cc501e62aafd18682b0ca51b7f9690b3e4b0"
     },
     {
       "id": "visibility",
       "path": "test/support/commerce/fixture_commercial_cases.ex",
       "symbol": "defp project",
-      "sha256": "e4b6168b37e602e7c2599eaea2e8f37996ce63ac1acc315667a0154b135a39d2"
+      "sha256": "ed34c63c2c353785dd7b306fb980c6d014bd8ca4db8c097e9db5e358ec7dc866"
     },
     {
       "id": "identity",
@@ -644,7 +697,7 @@
       "id": "grants",
       "path": "test/support/identity/fixture_commercial_grants.ex",
       "symbol": "def authorize_locked",
-      "sha256": "04e21bae8e93339dc077de30cc409a3f1edc4abd93ce9067faba555fd00e5fde"
+      "sha256": "051da44b2462084324d092bddb693b14df719134cf8da2fc79ca73501b90fe9b"
     },
     {
       "id": "authority",
@@ -662,19 +715,19 @@
       "id": "audit",
       "path": "lib/new_you/audit/privileged_evidence.ex",
       "symbol": "def establish_outcome",
-      "sha256": "59c55f2f49983ec9893cf8f1d562f17b1c329cb93201205339527fc1ebfd2ff3"
+      "sha256": "c69017468b8c280c3cd5068240dd3fc4d6b5a86910d6d7c037f2bc61dde8e64a"
     },
     {
       "id": "denials",
       "path": "test/support/audit/fixture_commercial_denials.ex",
       "symbol": "def record",
-      "sha256": "77c048b737f150bda65cd3e467437fbd88ed1a4ee343cfce160a37444f7607fb"
+      "sha256": "f0beb5d621625bc5de92895a336ab9259f56a27c1ae6b66ba08016b301364b18"
     },
     {
       "id": "refund",
       "path": "test/support/commerce/fixture_refunds.ex",
       "symbol": "def receive_commercial_settlement",
-      "sha256": "aa5a225030abdf74ae0ef4dcaf3cbcd2c73444cb45a4e2dc414e7a043cd6e22e"
+      "sha256": "d0021e1746b3d65a7c56db63c4b3dfc95c2692a0c3f9207b0db7b05097fda6af"
     },
     {
       "id": "refund_resource",
@@ -692,25 +745,25 @@
       "id": "migration",
       "path": "priv/repo/migrations/20261202093616_well237_fixture_commercial_authority.exs",
       "symbol": "def up",
-      "sha256": "a5543b55ed1a894261881976bd742f34299c31144183aa298e0ee0d43a9787be"
+      "sha256": "b3c8e94e791edd3f84a8f60ffd5a547b8da8813f8978850cd6d62bd172bfb4fe"
     },
     {
       "id": "test_grants",
       "path": "test/new_you/identity/fixture_commercial_grants_test.exs",
       "symbol": "Finance grant approval is case-bound",
-      "sha256": "de17111f538c15bd5665359ca4a8def9bea6bb3c3887f03c828107bd44149a45"
+      "sha256": "5b2d94eda3fff76563bafc7ec0bb92c32f7972187dc915b42108a34677efbd45"
     },
     {
       "id": "test_views",
       "path": "test/new_you/commerce/fixture_commercial_cases_test.exs",
       "symbol": "Support can read an assigned",
-      "sha256": "95685410962625e1d6a1c4e4f476d4ff13e8e4f6765270f8f242e939def7a38d"
+      "sha256": "8614b1ee1e91983a4edc6b02243baa014b978606235c1b5f4566bd1baeb3e65c"
     },
     {
       "id": "test_decisions",
       "path": "test/new_you/commerce/hosted_refund_test.exs",
       "symbol": "uses the accepted bundle allocation and recovers without staff authority",
-      "sha256": "387c95ae5dfa6cf70d96000ab839065a8b9fee334d7eb322c30148259bd7bc0b"
+      "sha256": "7d863b2be7d76b02f5f7db8a659f6f6d4ae4d6301df278436d8533b0f2abb6be"
     },
     {
       "id": "restart",
@@ -723,6 +776,18 @@
       "path": "test/proof/well237_provider_disabled.exs",
       "symbol": "Code.ensure_loaded?",
       "sha256": "7575102d191428492b2df1fe640b58e16a1e8d5b5f3e9f26827d383480fb9343"
+    },
+    {
+      "id": "migration_audit",
+      "path": "priv/repo/migrations/20261202114347_well237_commercial_audit_binding.exs",
+      "symbol": "def down",
+      "sha256": "98de1d3f5f73d7a630669b438d025833a06a55559607004834dda8fe0082a15d"
+    },
+    {
+      "id": "test_migrations",
+      "path": "test/new_you/commerce/migration_roundtrip_test.exs",
+      "symbol": "commercial authority rollback preserves prior rows",
+      "sha256": "39eb17d9e9aadeb58a6c50fd43b5662d9c68bbecfb061ba4ff9456f80742f8f3"
     }
   ]
 }
