@@ -33,6 +33,7 @@ DOCKER = ("docker", "--host", "unix:///var/run/docker.sock")
 DEBUG_TIMES = re.compile(r"<- Ran mix ([\w.]+) in (\d+)ms")
 SHA = re.compile(r"[0-9a-f]{40}")
 ALLOCATION = re.compile(r"[0-9a-f]{32}")
+CANCELLED = False
 
 
 def output(command, cwd=None):
@@ -223,12 +224,14 @@ def run_commands(commands, observe=None):
     children = []
     try:
         for name, args, cwd, env, logfile in commands:
+            check_cancelled()
             with logfile.open("xb") as log:
                 process = subprocess.Popen(args, cwd=cwd, env=env, stdin=subprocess.DEVNULL,
                                            stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
             children.append((name, process, logfile))
         pending = list(children)
         while pending:
+            check_cancelled()
             if observe is not None:
                 observe()
             for item in pending[:]:
@@ -239,6 +242,7 @@ def run_commands(commands, observe=None):
                     pending.remove(item)
             if pending:
                 time.sleep(0.2)
+        check_cancelled()
         if observe is not None and orphan_children():
             raise ValueError("worker left an owned child process after exit")
     finally:
@@ -290,10 +294,13 @@ def prepare_cache(root, source, state, key, schedulers, evidence, cold):
             return target, result
 
 
-def command(source, work, evidence, port, schedulers, args, env):
+def command(source, work, evidence, port, schedulers, args, env, *, prepare=False):
     env = pilot_env(env, work, schedulers)
     env.update(NEWYOU_DISPOSABLE_TEST_EVIDENCE=str(evidence / "database"),
-               DESIGN_SYSTEM_BASE_SHA=source["base"], MIX_DEBUG="1")
+               NEWYOU_DISPOSABLE_TEST_PREPARE=str(prepare).lower(),
+               DESIGN_SYSTEM_BASE_SHA=source["base"])
+    if not prepare:
+        env["MIX_DEBUG"] = "1"
     return (evidence.name, ["bash", "tools/disposable_test.sh", str(port), "--", "mix", *args],
             work, env, evidence / "worker.log")
 
@@ -380,7 +387,9 @@ def pilot(root, state, evidence, source, args):
             peak_load = max(peak_load, row["load_1"])
             sampled = now
 
-    with tempfile.TemporaryDirectory(prefix="work-", dir=evidence) as scratch:
+    # Chromium puts a Unix socket below TMPDIR. It must remain short even when
+    # the developer's home directory or XDG cache path is long.
+    with tempfile.TemporaryDirectory(prefix="ny-local-", dir="/tmp") as scratch:
         scratch = Path(scratch)
         control = evidence / "control"
         control.mkdir()
@@ -410,8 +419,7 @@ def pilot(root, state, evidence, source, args):
             work = fresh_worker(root, source, scratch, cache, shard.name)
             ci.require(all((work / file).is_file() for file in group), "missing assigned test file")
             test, env = ci.event_command(shard / "events.jsonl", "execute", args.seed, group)
-            worker_args = ["do", "compile", "--warnings-as-errors", "+", "assets.build", "+", *test]
-            commands.append(command(source, work, shard, port, schedulers, worker_args, env))
+            commands.append(command(source, work, shard, port, schedulers, test, env, prepare=True))
             workers.append((work, shard, port))
         print(f"Discovered {len(expected)} identities in {len(files)} files. Starting shards.", flush=True)
         execution = time.monotonic()
@@ -433,6 +441,7 @@ def pilot(root, state, evidence, source, args):
     if cache.parent == evidence:
         shutil.rmtree(cache)
     ci.require(candidate(root) == source, "candidate or origin/main changed during the pilot")
+    check_cancelled()
     summary = {"status": "verified-pilot", "candidate": source, "seed": args.seed, "tests": len(union),
                "counts": counts, "cache": hit, "preparation_seconds": preparation, "deep": deep_required,
                "control": control_result, "execution_seconds": execution, "shards": summaries,
@@ -447,9 +456,14 @@ def pilot(root, state, evidence, source, args):
 
 
 def interrupt(_signal, _frame):
-    signal.signal(signal.SIGINT, signal.SIG_IGN)
-    signal.signal(signal.SIGTERM, signal.SIG_IGN)
-    raise KeyboardInterrupt
+    global CANCELLED
+    CANCELLED = True
+
+
+def check_cancelled():
+    # Observe cancellation only after recording newly launched processes.
+    if CANCELLED:
+        raise KeyboardInterrupt
 
 
 def main():

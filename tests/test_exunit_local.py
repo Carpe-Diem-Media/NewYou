@@ -5,6 +5,7 @@ from datetime import datetime, timedelta, timezone
 import json
 import os
 from pathlib import Path
+import signal
 import socket
 import subprocess
 import tempfile
@@ -60,6 +61,23 @@ class LocalCoverageTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "first exited 37"):
                 local.run_commands(commands)
             self.assertTrue((root / "peer.log").exists())
+
+    def test_cancellation_is_observed_after_process_launch_is_owned(self):
+        try:
+            local.interrupt(signal.SIGTERM, None)
+            with self.assertRaises(KeyboardInterrupt):
+                local.run_commands([])
+        finally:
+            local.CANCELLED = False
+
+    def test_preparation_debug_does_not_leak_into_test_children(self):
+        with tempfile.TemporaryDirectory(prefix="ny-local-", dir="/tmp") as directory:
+            root = Path(directory)
+            _, _, _, env, _ = local.command({"base": "a" * 40}, root, root, 55434, 4, ["test"],
+                                            {"MIX_DEBUG": "1", "TMPDIR": "/arbitrary/path"}, prepare=True)
+            self.assertNotIn("MIX_DEBUG", env)
+            self.assertEqual(env["NEWYOU_DISPOSABLE_TEST_PREPARE"], "true")
+            self.assertEqual(Path(env["TMPDIR"]), root / "tmp")
 
     def test_local_timing_is_reused_only_for_compatible_profiles(self):
         with tempfile.TemporaryDirectory() as directory:

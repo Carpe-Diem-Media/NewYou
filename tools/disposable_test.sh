@@ -132,6 +132,13 @@ export TEST_DATABASE_USERNAME=new_you_test TEST_DATABASE_NAME=new_you_test
 export TEST_DATABASE_PASSWORD="$test_password"
 unset test_password
 
+# The pilot measures preparation separately. Keep Mix debug output out of test
+# children, some of which verify exact or bounded CLI output.
+if [[ -n ${NEWYOU_DISPOSABLE_TEST_EVIDENCE:-} && ${NEWYOU_DISPOSABLE_TEST_PREPARE:-} == true ]]; then
+  MIX_DEBUG=1 mise exec -- mix do compile --warnings-as-errors + assets.build + ecto.migrate --quiet \
+    2>&1 | tee "$evidence/preparation.log"
+fi
+
 mise exec -- "$@" 2>&1 | tee "$evidence/mix.log"
 if [[ -n ${NEWYOU_DISPOSABLE_TEST_EVIDENCE:-} ]]; then
   printf 'mix_finished=%s\n' "$EPOCHREALTIME" >>"$evidence/timing.log"
