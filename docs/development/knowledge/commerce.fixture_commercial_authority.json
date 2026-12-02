@@ -6,7 +6,7 @@
     "WELL-237"
   ],
   "implementation_revision": {
-    "git_sha": "054fb54281bc8e9140436622d25175fb4e3a01c9",
+    "git_sha": "18cf216c00b607c2722fa07f2fc1b7c6b0c87ac4",
     "semantics": "TEST commercial grants, restricted projections and independently approved correction decisions with offline settlement."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -625,13 +625,13 @@
       "id": "workflow",
       "path": "test/support/commerce/fixture_commercial_decisions.ex",
       "symbol": "def apply_approval",
-      "sha256": "f19e7d3eda07d9b4f115e20c0a3eee9cd82db004f9b8ee8bae5d7756069036c7"
+      "sha256": "329de51e9fcc104457c445705826f7b8140786f7c998ca9a9c83e5be14190a3a"
     },
     {
       "id": "visibility",
       "path": "test/support/commerce/fixture_commercial_cases.ex",
       "symbol": "defp project",
-      "sha256": "8e57bfcaa9837baf28d9bb7fffda56b503d50a4063b54dd9f89d9ce08a6cc4a2"
+      "sha256": "5a1464248362c9b6d95dd5dd7c5a2beb4c46328783e0e066201dfe21351f883f"
     },
     {
       "id": "identity",
@@ -643,7 +643,7 @@
       "id": "grants",
       "path": "test/support/identity/fixture_commercial_grants.ex",
       "symbol": "def authorize_locked",
-      "sha256": "7e2ac495cc72c6a5ee385eae0fd5bd54a09a80df8238750862eb2f5aa7e87e88"
+      "sha256": "04e21bae8e93339dc077de30cc409a3f1edc4abd93ce9067faba555fd00e5fde"
     },
     {
       "id": "authority",
@@ -655,7 +655,7 @@
       "id": "privacy",
       "path": "test/support/privacy/fixture_commercial_purposes.ex",
       "symbol": "def require_current_locked",
-      "sha256": "66008c151e4c5cc802b6337be839bf6935ce6caa5d5acb2132e87d6d7d66f530"
+      "sha256": "a97301f53f622f4f36cac7cfe65ab9cb1f63d254f18ada59e3bef05f6ab13265"
     },
     {
       "id": "audit",
@@ -667,7 +667,7 @@
       "id": "denials",
       "path": "test/support/audit/fixture_commercial_denials.ex",
       "symbol": "def record",
-      "sha256": "025d81eab95c69d4ce02aeaa712cbe013096d4d6075c1f9532a5bcb9765d2b7a"
+      "sha256": "77c048b737f150bda65cd3e467437fbd88ed1a4ee343cfce160a37444f7607fb"
     },
     {
       "id": "refund",
@@ -691,7 +691,7 @@
       "id": "migration",
       "path": "priv/repo/migrations/20261202093616_well237_fixture_commercial_authority.exs",
       "symbol": "def up",
-      "sha256": "000d9baed7a061dc2d008c063b38fb31bac5517d2b3ff4742fbf64f8f9a4f139"
+      "sha256": "a5543b55ed1a894261881976bd742f34299c31144183aa298e0ee0d43a9787be"
     },
     {
       "id": "test_grants",
@@ -709,7 +709,7 @@
       "id": "test_decisions",
       "path": "test/new_you/commerce/hosted_refund_test.exs",
       "symbol": "uses the accepted bundle allocation and recovers without staff authority",
-      "sha256": "28f02efc6f67a5afdfd5161ec09054d83047bba955675ffee2fe263379e64c91"
+      "sha256": "24be0c8fc1b98d704a7d2626ccfaa3ad49016b424509a553f99e7326aa71294d"
     },
     {
       "id": "restart",
