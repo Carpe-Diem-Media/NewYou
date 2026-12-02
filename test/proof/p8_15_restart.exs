@@ -231,6 +231,10 @@ context =
     :p8_15
   end
 
+# WELL-167 diagnostic arm, before any Recovery operation. A no-op unless the
+# temporary cold-start CI job sets P815_COLD_ARM.
+NewYou.Proof.RecoveryPreparation.prepare()
+
 Ecto.Adapters.SQL.Sandbox.unboxed_run(NewYou.Repo, fn ->
   try do
     IO.puts("P815_OPERATION")

@@ -1778,12 +1778,33 @@ defmodule NewYou.Proof.P815 do
       RecoveryLease.verify_fixture!(fields.case_id, fields.operation_id)
     end
 
-    NewYou.Proof.P815Port.run(
-      System.find_executable("mix"),
-      ["run", "test/proof/p8_15_restart.exs"],
-      Jason.encode!(fields)
-    )
+    System.find_executable("mix")
+    |> NewYou.Proof.P815Port.run(["run", "test/proof/p8_15_restart.exs"], Jason.encode!(fields))
+    |> report_preparation(fields.mode)
   end
+
+  # WELL-167 cold-start experiment only. Prints nothing unless the temporary
+  # diagnostic job sets P815_COLD_ARM. Every value comes from P815Port's fixed
+  # parsers.
+  defp report_preparation(%{preparation_reports: [_ | _]} = diagnostic, mode) do
+    IO.puts(
+      :stderr,
+      "P815_PREPARATION_SAMPLE " <>
+        Jason.encode!(%{
+          mode: mode,
+          status: diagnostic.status,
+          marker: diagnostic.marker,
+          elapsed_ms: diagnostic.elapsed_ms,
+          preparation: diagnostic.preparation_reports,
+          budget: diagnostic.budget_reports,
+          lease: diagnostic.lease_reports
+        })
+    )
+
+    diagnostic
+  end
+
+  defp report_preparation(diagnostic, _mode), do: diagnostic
 
   defp restart_call(fields) do
     case run_restart(fields) do
