@@ -6,7 +6,7 @@
     "WELL-237"
   ],
   "implementation_revision": {
-    "git_sha": "40734be50039a53f7db4a7d7389fe5553060ae25",
+    "git_sha": "53fd35897949ba08f58c01f12b9312e9978bca59",
     "semantics": "TEST commercial authority with decision-bound Audit, provider-disabled component refunds, existing verified-excess recognition, and retention-safe migration rollback. Purchase projection covers all refund collections and first closure rechecks the identified collection. Commercial revocation records the current locked approval authority and session within the Identity transaction."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -620,7 +620,7 @@
         "operational closure waits for current qualified correction evidence on the same collection",
         "operational closure and competing evidence serialize in both Purchase lock orderings"
       ],
-      "proves": "F03\u2013F08 independent review and apply, exact deadline, stale authority, original allocations, current scoped reconciliation, rollback, independent races and both recovery cuts. Mixed outstanding status remains independent of unresolved dispute overlap. Exact four-view projection covers verified excess and mixed collection states. Closure tests distinguish applicable evidence from unrelated collections and preserve prior closure under both lock orderings. Both recovery cuts assert target money, stored rights, acknowledgement and a completed target delivery before replay. A scheduler-only success for an ineligible excess target cannot satisfy acknowledgement.",
+      "proves": "F03–F08 independent review and apply, exact deadline, stale authority, original allocations, current scoped reconciliation, rollback, independent races and both recovery cuts. Mixed outstanding status remains independent of unresolved dispute overlap. Exact four-view projection covers verified excess and mixed collection states. Closure tests distinguish applicable evidence from unrelated collections and preserve prior closure under both lock orderings. Both recovery cuts assert target money, stored rights, acknowledgement and a completed target delivery before replay. A scheduler-only success for an ineligible excess target cannot satisfy acknowledgement.",
       "limits": "New staff paths perform no transport. Existing fixture checkout and payer-authorised excess settlement use a pinned loopback receiver.",
       "source_ids": [
         "test_decisions",
@@ -785,7 +785,7 @@
       "id": "test_decisions",
       "path": "test/new_you/commerce/hosted_refund_test.exs",
       "symbol": "uses the accepted bundle allocation and recovers without staff authority",
-      "sha256": "4125aa8fccd60d93541ec9bba2899d46c90e6cb8efb3f93351cf82d4e8f30703"
+      "sha256": "290cbb128b45a25451ef97f52369d887ff164a5d0396371d7a294df510a42767"
     },
     {
       "id": "restart",
