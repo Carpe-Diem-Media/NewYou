@@ -258,7 +258,7 @@ def run_commands(commands, observe=None):
             print("Owned child processes remain. Run diagnostics retained.", file=sys.stderr)
 
 
-def prepare_cache(root, source, state, key, schedulers, evidence, cold):
+def prepare_cache(root, source, state, key, schedulers, evidence, cold, sample):
     cache = state / "cache"
     cache.mkdir(exist_ok=True)
     target = cache / key
@@ -281,7 +281,7 @@ def prepare_cache(root, source, state, key, schedulers, evidence, cold):
             run_commands([("dependency preparation",
                            [*MIX, "do", "deps.get", "--check-locked", "+", "deps.compile",
                             "--warnings-as-errors", "+", "assets.setup"],
-                           workspace, env, evidence / "prepare.log")])
+                           workspace, env, evidence / "prepare.log")], sample)
             prepared = scratch / "prepared"
             prepared.mkdir()
             for name in CACHE_ROOTS:
@@ -331,6 +331,7 @@ def wrapper_evidence(path, port):
     return {"allocation": mark, "port": port, "mix_ms": phases,
             "postgres": json.loads(stats) if stats else None,
             "startup_seconds": float(stamp["ready"]) - float(stamp["started"]),
+            "mix_seconds": float(stamp["mix_finished"]) - float(stamp["ready"]),
             "cleanup_seconds": float(result["finished"]) - float(stamp["mix_finished"])}
 
 
@@ -347,8 +348,7 @@ def resources():
             "disk_sectors_written": sum(int(row[6]) for row in io)}
 
 
-def pilot(root, state, evidence, source, args):
-    started = time.monotonic()
+def pilot(root, state, evidence, source, args, started, admission_seconds):
     ports = validate_ports(args.ports)
     probe_ports(ports)
     subprocess.run(["devcore-project", "doctor"], cwd=root, check=True)
@@ -363,15 +363,6 @@ def pilot(root, state, evidence, source, args):
     print(f"Pilot {len(ports)} worker(s), {schedulers} schedulers each. Evidence: {evidence}", flush=True)
     save(evidence / "run.json", {"candidate": source, "seed": args.seed, "ports": ports,
                                  "profile": profile, "workstation_start": before})
-    key = cache_key(root, source, runtime)
-    prepare_started = time.monotonic()
-    cache, hit = prepare_cache(root, source, state, key, schedulers, evidence, args.cold)
-    preparation = time.monotonic() - prepare_started
-    print(f"Compiled dependency cache: {hit}. Running static checks and inventory discovery.", flush=True)
-    timing_path = state / f"timing-{digest(profile)}.json"
-    timing_source = read_timing(timing_path, profile)
-    changed = git(root, "diff", "--name-only", "--no-renames", source["base"], source["head"]).splitlines()
-    deep_required = args.deep or classify_deep_application_changes(changed)
     ram_floor = before["ram_available_kib"]
     swap_floor = before["swap_free_kib"]
     peak_load = before["load_1"]
@@ -386,6 +377,16 @@ def pilot(root, state, evidence, source, args):
             swap_floor = min(swap_floor, row["swap_free_kib"])
             peak_load = max(peak_load, row["load_1"])
             sampled = now
+
+    key = cache_key(root, source, runtime)
+    prepare_started = time.monotonic()
+    cache, hit = prepare_cache(root, source, state, key, schedulers, evidence, args.cold, sample)
+    preparation = time.monotonic() - prepare_started
+    print(f"Compiled dependency cache: {hit}. Running static checks and inventory discovery.", flush=True)
+    timing_path = state / f"timing-{digest(profile)}.json"
+    timing_source = read_timing(timing_path, profile)
+    changed = git(root, "diff", "--name-only", "--no-renames", source["base"], source["head"]).splitlines()
+    deep_required = args.deep or classify_deep_application_changes(changed)
 
     # Chromium puts a Unix socket below TMPDIR. It must remain short even when
     # the developer's home directory or XDG cache path is long.
@@ -440,14 +441,18 @@ def pilot(root, state, evidence, source, args):
         ci.require(union == expected, "full execution differs from independent inventory")
     if cache.parent == evidence:
         shutil.rmtree(cache)
-    ci.require(candidate(root) == source, "candidate or origin/main changed during the pilot")
-    check_cancelled()
-    summary = {"status": "verified-pilot", "candidate": source, "seed": args.seed, "tests": len(union),
+    summary = {"candidate": source, "seed": args.seed, "tests": len(union), "admission_seconds": admission_seconds,
                "counts": counts, "cache": hit, "preparation_seconds": preparation, "deep": deep_required,
                "control": control_result, "execution_seconds": execution, "shards": summaries,
                "ram_available_floor_kib": ram_floor, "swap_free_floor_kib": swap_floor,
                "peak_load_1": peak_load, "workstation_end": resources(), "wall_seconds": time.monotonic() - started}
-    save(evidence / "result.json", summary)
+    # Keep measured performance for a completed cohort even if the freshness
+    # check rejects it. Only result.json represents successful pilot evidence.
+    save(evidence / "measurements.json", summary)
+    ci.require(candidate(root) == source, "candidate or origin/main changed during the pilot")
+    check_cancelled()
+    summary["wall_seconds"] = time.monotonic() - started
+    save(evidence / "result.json", {**summary, "status": "verified-pilot"})
     try:
         publish_timing(timing_path, profile, files, durations)
     except (OSError, ValueError) as error:
@@ -475,6 +480,7 @@ def main():
     args = parser.parse_args()
     os.umask(0o077)
     evidence = None
+    started = time.monotonic()
     try:
         root = Path.cwd()
         ci.require(Path(git(root, "rev-parse", "--show-toplevel")) == root, "run from the checkout root")
@@ -487,11 +493,12 @@ def main():
         ci.require(state.is_absolute() and state.resolve() == state and state.stat().st_uid == os.getuid()
                    and state.stat().st_mode & 0o077 == 0, "pilot state must be a private directory")
         # One pilot per checkout. Docker still owns the actual bind across checkouts.
+        admission = time.monotonic()
         with lock(state / ("checkout-" + digest(str(root)) + ".lock")):
             evidence = Path(tempfile.mkdtemp(prefix="run-", dir=state))
             signal.signal(signal.SIGINT, interrupt)
             signal.signal(signal.SIGTERM, interrupt)
-            pilot(root, state, evidence, source, args)
+            pilot(root, state, evidence, source, args, started, time.monotonic() - admission)
     except (OSError, ValueError, KeyError, subprocess.SubprocessError, KeyboardInterrupt) as error:
         print(f"Local pilot failed: {error or type(error).__name__}", file=sys.stderr)
         if evidence:
