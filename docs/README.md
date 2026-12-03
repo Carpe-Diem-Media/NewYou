@@ -14,6 +14,7 @@ Authority remains Product Law → Architecture Law → Domain Law → governing 
 The repository engineering contract is [AGENTS.md](../AGENTS.md). Foundation Smoke validates current routing and merge-gate topology on every pull request. Foundation Full checks historical provenance in the nightly hardening run, nominally at 02:00 SAST. Application CI protects implementation and applicable delivery work.
 
 For DEV diagnostics and Sentry access, see the [observability runbook](development/observability-runbook.md).
+For external API access and transport diagnostics, see the [provider API diagnostics runbook](development/provider-api-diagnostics.md).
 
 Implementation maps and their review requirements live in development documentation:
 

@@ -84,6 +84,56 @@ defmodule NewYou.Commerce.HostedCheckoutTransportTest do
     end)
   end
 
+  test "edge and provider HTTP 403 denials keep the original Initialize claim without resending" do
+    P805.with_fixture(fn ->
+      {payer, recipient} = publish_plan()
+
+      responses = [
+        {"application/problem+json",
+         Jason.encode!(%{status: 403, error_code: 1010, detail: @secret_canary})},
+        {"application/json",
+         Jason.encode!(%{
+           status: false,
+           message: "Restricted key not permitted " <> @secret_canary
+         })},
+        {"text/html", "<html>" <> @secret_canary <> "</html>"}
+      ]
+
+      observe_transport(fn metric ->
+        for {content_type, body} <- responses do
+          accepted = accept_plan(payer, recipient)
+
+          Receiver.with_receiver(
+            fn conn, _ ->
+              conn
+              |> Plug.Conn.put_resp_header("server", "cloudflare")
+              |> Plug.Conn.put_resp_header("cf-ray", "synthetic-ray")
+              |> Plug.Conn.put_resp_header("content-type", content_type)
+              |> Plug.Conn.send_resp(403, body)
+            end,
+            fn port, observed ->
+              log =
+                capture_log(fn ->
+                  expect_ambiguous(
+                    payer,
+                    accepted,
+                    port,
+                    observed,
+                    metric,
+                    403,
+                    :unrecognized_response
+                  )
+                end)
+
+              refute String.contains?(log, @secret_canary)
+              refute String.contains?(inspect(attempt!(accepted)), @secret_canary)
+            end
+          )
+        end
+      end)
+    end)
+  end
+
   test "fixture URL and code are suppressed in inspected outcomes, records and HTTP evidence" do
     P805.with_fixture(fn ->
       {payer, recipient} = publish_plan()
@@ -257,11 +307,11 @@ defmodule NewYou.Commerce.HostedCheckoutTransportTest do
     assert metadata == %{http_status: http_status, classification: classification}
     assert_receive {^observed, "POST", "/transaction/initialize", _, %{"reference" => ^reference}}
 
-    assert %{claim_id: claim, fixture_code: nil} = attempt!(accepted)
+    assert %{claim_id: claim, reference: ^reference, fixture_code: nil} = attempt!(accepted)
     assert is_binary(claim)
 
     assert {:ok, ^outcome} = HostedCheckout.initialize(payer.credentials, accepted, @scope, port)
-    assert %{claim_id: ^claim, fixture_code: nil} = attempt!(accepted)
+    assert %{claim_id: ^claim, reference: ^reference, fixture_code: nil} = attempt!(accepted)
     refute_receive {^observed, _, _, _, _}
     refute_receive {^metric, :attempted}, 0
   end
