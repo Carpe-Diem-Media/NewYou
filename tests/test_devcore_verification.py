@@ -27,13 +27,14 @@ class DevCoreVerificationTests(unittest.TestCase):
             worker = Path(temporary) / ('long-worker-directory-' * 8)
             worker.mkdir()
             with patch.dict(os.environ, TMPDIR=str(worker)):
-                with local_verification.short_worker_temp():
-                    self.assertLess(len(os.environ["TMPDIR"]), 48)
+                with local_verification.short_browser_temp():
+                    self.assertLess(len(os.environ["NEWYOU_BROWSER_TMPDIR"]), 48)
                     subprocess.run([sys.executable, "-c",
                                     "import os; from pathlib import Path; "
-                                    "(Path(os.environ['TMPDIR']) / 'child').touch()"], check=True)
+                                    "(Path(os.environ['NEWYOU_BROWSER_TMPDIR']) / 'child').touch()"], check=True)
                     self.assertTrue((worker / "child").is_file())
-                self.assertEqual(os.environ["TMPDIR"], str(worker))
+                    self.assertEqual(os.environ["TMPDIR"], str(worker))
+                self.assertNotIn("NEWYOU_BROWSER_TMPDIR", os.environ)
 
     def test_incomplete_cleanup_blocks_even_a_matching_candidate(self):
         source = {"head": "head", "tree": "tree"}

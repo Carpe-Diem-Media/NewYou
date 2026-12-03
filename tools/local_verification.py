@@ -195,15 +195,15 @@ def adapter(phase, request):
 
 
 @contextmanager
-def short_worker_temp():
+def short_browser_temp():
     """Keep Chromium socket paths short while DevCore owns the backing directory."""
-    original = os.environ["TMPDIR"]
-    descriptor = os.open(original, os.O_RDONLY | os.O_DIRECTORY)
+    descriptor = os.open(os.environ["TMPDIR"], os.O_RDONLY | os.O_DIRECTORY)
+    key = "NEWYOU_BROWSER_TMPDIR"
     try:
-        os.environ["TMPDIR"] = f"/proc/{os.getpid()}/fd/{descriptor}"
+        os.environ[key] = f"/proc/{os.getpid()}/fd/{descriptor}"
         yield
     finally:
-        os.environ["TMPDIR"] = original
+        os.environ.pop(key)
         os.close(descriptor)
 
 
@@ -211,7 +211,7 @@ def main():
     if sys.argv[1:] == ["check-install"]:
         print(f"DevCore {VERSION} verified at {executable()}")
     else:
-        with short_worker_temp():
+        with short_browser_temp():
             print(json.dumps(adapter(sys.argv[1], json.load(sys.stdin))))
 
 
