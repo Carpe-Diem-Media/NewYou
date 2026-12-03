@@ -202,7 +202,10 @@ defmodule NewYou.Proof.FixtureConnectionTest do
           end)
         end
 
-        assert Application.fetch_env(:new_you, :identity_token_signing_secret) == previous_secret
+        assert_signing_config_restored(
+          Application.fetch_env(:new_you, :identity_token_signing_secret),
+          previous_secret
+        )
 
         assert Process.get({NewYou.Analytics, :p817_test_projection_key}) ==
                  "preexisting-test-key"
@@ -220,6 +223,27 @@ defmodule NewYou.Proof.FixtureConnectionTest do
         end
       end
     end
+  end
+
+  test "signing configuration mismatch renders neither operand" do
+    current_canary = "inert-current-signing-configuration"
+    previous_canary = "inert-previous-signing-configuration"
+
+    failure =
+      assert_raise ExUnit.AssertionError, fn ->
+        assert_signing_config_restored({:ok, current_canary}, {:ok, previous_canary})
+      end
+
+    rendered = Exception.format(:error, failure, [])
+    contains_operand? = String.contains?(rendered, [current_canary, previous_canary])
+
+    refute contains_operand?, "signing configuration failure rendered a canary operand"
+    assert failure.message == "fixture did not restore identity token signing configuration"
+  end
+
+  defp assert_signing_config_restored(current, previous) do
+    restored? = current == previous
+    assert restored?, "fixture did not restore identity token signing configuration"
   end
 
   test "P8-18 reports persistent fixture cleanup failure" do
