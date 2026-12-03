@@ -714,7 +714,8 @@
       "cases": [
         "Exact scoped refund identity and ambiguous outcomes",
         "Complete bounded dual-filter retrieval, exact numeric Fetch and conflicting or repeated identities",
-        "Pinned loopback HTTP reads and one POST after a dropped response"
+        "Pinned loopback HTTP reads and one POST after a dropped response",
+        "V1 signed refund evidence authentication and matched event lifecycle"
       ],
       "proves": "Preparatory E2b-05/06 safe observation and client fault boundaries.",
       "limits": "Uses fixture requests. No genuine owner dispatch, database race, restart or external provider proof.",
@@ -973,7 +974,7 @@
       "id": "well194_observation",
       "path": "lib/new_you/commerce/paystack_refund_observation.ex",
       "symbol": "defmodule NewYou.Commerce.PaystackRefundObservation",
-      "sha256": "e5367e0c90de3d4bceeb3f747be3dd16de96796c6c4cad55779b65be27251e14"
+      "sha256": "e8b9b92d48a01c7c200389db072d06df36898441a397a3b3ea5ce1c430c2bd88"
     },
     {
       "id": "well194_lookup_fixture",
@@ -985,7 +986,7 @@
       "id": "well194_observation_proof",
       "path": "test/new_you/commerce/paystack_refund_observation_test.exs",
       "symbol": "defmodule NewYou.Commerce.PaystackRefundObservationTest",
-      "sha256": "b92d35a52dc472931b7e51e7de59fd13fddb7303a1ac7d3e3015b1a1335d8b8f"
+      "sha256": "b98feaf079b8a0863a56389f6ed31ffb88e681376055b796801adf91b7da3048"
     }
   ]
 }

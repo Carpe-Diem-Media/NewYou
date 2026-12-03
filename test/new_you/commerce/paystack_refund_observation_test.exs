@@ -147,6 +147,39 @@ defmodule NewYou.Commerce.PaystackRefundObservationTest do
     %Req.Response{status: 200, body: Jason.encode!(body)}
   end
 
+  test "requires fresh v1 authentication and matching refund event status before qualification" do
+    secret = "whsec_synthetic_refund_proof"
+    epoch = 1_800_000_000
+    raw = Jason.encode!(%{"event" => "refund.needs-attention", "data" => refund()})
+    signature = signed_header(raw, secret, epoch)
+    mode = {:v1, [secret]}
+
+    assert {:ok, %{status: :needs_attention, provider_refund_id: "9007199254740995"}} =
+             PaystackRefundObservation.signed(raw, [signature], mode, epoch, @expected)
+
+    assert {:error, :unauthenticated} =
+             PaystackRefundObservation.signed(raw <> " ", [signature], mode, epoch, @expected)
+
+    assert {:error, :unauthenticated} =
+             PaystackRefundObservation.signed(raw, [signature], mode, epoch + 301, @expected)
+
+    mismatched = Jason.encode!(%{"event" => "refund.processed", "data" => refund()})
+
+    assert {:unresolved, :event_status_mismatch} =
+             PaystackRefundObservation.signed(
+               mismatched,
+               [signed_header(mismatched, secret, epoch)],
+               mode,
+               epoch,
+               @expected
+             )
+  end
+
+  defp signed_header(raw, secret, epoch) do
+    digest = :crypto.mac(:hmac, :sha512, secret, [Integer.to_string(epoch), ".", raw])
+    "t=#{epoch},v1=key:" <> Base.encode16(digest, case: :lower)
+  end
+
   test "uses the pinned HTTP stack for exact reference, transaction and numeric lookups" do
     refund = refund()
     test_pid = self()

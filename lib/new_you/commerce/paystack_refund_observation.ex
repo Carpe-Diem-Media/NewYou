@@ -1,6 +1,9 @@
 defmodule NewYou.Commerce.PaystackRefundObservation do
   @moduledoc false
 
+  alias NewYou.Commerce.PaystackPaymentObservation
+
+  @event_limit 8_192
   @outcomes %{
     "pending" => :pending,
     "processing" => :processing,
@@ -8,6 +11,24 @@ defmodule NewYou.Commerce.PaystackRefundObservation do
     "failed" => :failed,
     "processed" => :processed
   }
+
+  def signed(raw, headers, {:v1, secrets} = mode, now, expected)
+      when is_binary(raw) and byte_size(raw) <= @event_limit and is_list(secrets) and
+             is_integer(now) do
+    if PaystackPaymentObservation.authenticated?(raw, headers, [], mode, now) do
+      case Jason.decode(raw) do
+        {:ok, %{"event" => "refund." <> status, "data" => %{"status" => status} = data}} ->
+          qualify(data, expected)
+
+        _ ->
+          {:unresolved, :event_status_mismatch}
+      end
+    else
+      {:error, :unauthenticated}
+    end
+  end
+
+  def signed(_, _, _, _, _), do: {:error, :unauthenticated}
 
   def fetch(response, expected) do
     case envelope(response) do
