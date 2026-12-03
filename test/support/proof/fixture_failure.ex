@@ -63,7 +63,7 @@ defmodule NewYou.Proof.FixtureFailure do
 
   @impl true
   def message(%__MODULE__{phase: phase, category: category, detail: detail})
-      when detail in @assertion_details or detail in @runtime_details do
+      when is_binary(detail) do
     "P8-05 fixture #{phase} failed (#{category}): #{detail}"
   end
 
@@ -114,6 +114,9 @@ defmodule NewYou.Proof.FixtureFailure do
 
   defp detail(:error, %RuntimeError{message: message}) when message in @runtime_details,
     do: message
+
+  defp detail(:error, %RuntimeError{message: message}),
+    do: NewYou.Proof.P805Browser.failure_detail(message)
 
   defp detail(_, _), do: nil
 

@@ -17,8 +17,9 @@ defmodule NewYouWeb.Well136BrowserTest do
     end)
 
     try do
-      error = assert_raise RuntimeError, fn -> NewYou.Proof.Well136Browser.run("en") end
-      assert error.message =~ "browser.evaluation; checkpoint: reset.public_entry"
+      assert_raise NewYou.Proof.FixtureFailure,
+                   "P8-05 fixture callback failed (RuntimeError): browser.evaluation; checkpoint: reset.public_entry",
+                   fn -> NewYou.Proof.Well136Browser.run("en") end
     after
       Process.delete({NewYou.Proof.Well136Browser, :setup_checkpoint})
     end

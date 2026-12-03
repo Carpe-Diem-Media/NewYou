@@ -95,6 +95,17 @@ defmodule NewYou.Proof.FixtureDiagnosticsTest do
     assert P805.fixture_status() == :available
   end
 
+  test "browser failure detail accepts only the protocol's fixed codes and checkpoints" do
+    for message <- [
+          "proof browser failed with bounded diagnostic: #{@canaries.token}",
+          "proof browser failed with bounded diagnostic: browser.evaluation; checkpoint: #{@canaries.token}"
+        ] do
+      output = diagnostic(fn -> P805.with_credential_fixture(fn -> raise message end) end)
+      assert_safe(output, "", ["callback failed (RuntimeError)"])
+      refute String.contains?(output, "checkpoint:")
+    end
+  end
+
   @recovery_canaries %{
     session: "well240-inert-session",
     bearer: "well240-inert-bearer",
