@@ -37,3 +37,19 @@ Mix and its child BEAMs inherit the execution's TEST configuration. Runtime star
 The wrapper records the execution ID, intended container name and port in a private `allocation.log` before contacting Docker. After a successful create it appends the returned container ID. Automatic cleanup requires that exact ID and its matching execution label. Failed runs retain available Mix and PostgreSQL logs in the diagnostic directory. Review those logs before sharing them.
 
 If create is interrupted and no ID is recorded, inspect the local Docker daemon for the exact name in the allocation record. Verify the container name and `io.newyou.disposable-test` label against that record, and use the inspected full container ID for any authorised cleanup. A matching port alone cannot establish ownership. If Docker cannot confirm both the name and label, leave the resource untouched.
+
+## Parallel verification
+
+The canonical handoff can opt into the reviewed DevCore 1.3.0 engine. From the clean, committed agent worktree, run:
+
+```sh
+python3 -m tools.local_verification check-install
+python3 .agents/skills/code-change-verification/scripts/handoff.py local \
+  --verification parallel --focused 'python3 -m unittest tests.test_devcore_verification'
+```
+
+Choose focused tests for the ticket. Parallel admission prefers four workers and adjusts to available capacity. Use `--workers 2` or `--workers 1` for controlled comparisons and `--seed` when pairing measurements. The same executable shares its four-worker budget across consenting worktrees. It owns disposable PostgreSQL, cache compatibility, scheduling, pressure guards and cleanup. The committed adapter owns independent ExUnit coverage, migrations, static checks and selected deep checks. The handoff alone writes the canonical receipt after validating coverage, cleanup and the exact candidate.
+
+The reviewed DevCore release is 1.3.0 at `d5a2a34f3bacdc2a563fcb58d90ccc94c1d91b07`. The approved executable SHA-256 is `82b69a6199eea49a849c014877d70cf4b290b95e96b36091e9bb61f36a238e35`. A missing, incompatible or shadowed executable blocks parallel verification. Install the reviewed release through the centrally governed DevCore installer.
+
+Explicit serial rollback uses the same command with `--verification serial`. Serial is the default until independent cutover approval. A parallel failure leaves diagnostics and no canonical receipt. The handoff does not switch backends automatically. Keep using the normal DevCore TEST profile for focused development. Hosted CI retains its independent evidence rules.

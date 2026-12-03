@@ -388,6 +388,12 @@ Redis is not used by NewYou.
 
 Both PostgreSQL roles must remain `NOCREATEDB`.
 
+## Full local verification
+
+Use the existing code-change-verification handoff executor for full local verification. Its default is serial pending WELL-241 independent operational approval. Use `local --verification parallel` for approved trials and `local --verification serial` for explicit rollback. A parallel failure requires diagnosis. The executor never switches backends to obtain a passing receipt.
+
+Before parallel verification, run `python3 -m tools.local_verification check-install` in the current worktree. Follow the [DevCore verification instructions](.devcore/README.md#parallel-verification). Focused tests continue through Mise and the normal DevCore TEST profile.
+
 ## Local Elixir toolchain execution
 
 NewYou pins Elixir and Erlang/OTP in `.tool-versions`.

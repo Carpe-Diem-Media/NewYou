@@ -181,8 +181,15 @@ def capture(directory, mode, seed, files=()):
                 "cache_key": os.environ["CI_TEST_CACHE_KEY"],
                 "cache_result": os.environ["CI_TEST_CACHE_RESULT"]}
     (directory / "job.json").write_text(json.dumps(envelope))
+    args, env = event_command(directory / "events.jsonl", mode, seed, files)
+    subprocess.run(["mix", *args], env=env, check=True,
+                   stdout=sys.stderr if mode == "discover" else None)
+
+
+def event_command(output, mode, seed, files=()):
+    require(not os.environ.get("MIX_TEST_PARTITION"), "unexpected partition environment")
     env = dict(os.environ, NEWYOU_CI_TEST_MODE=mode,
-               NEWYOU_CI_TEST_EVENTS=str(directory / "events.jsonl"))
+               NEWYOU_CI_TEST_EVENTS=str(output))
     env.pop("GH_TOKEN", None)
     args = ["--seed", str(seed), "--formatter", "ExUnit.CLIFormatter",
             "--formatter", "NewYou.CIExUnitFormatter"]
@@ -190,8 +197,7 @@ def capture(directory, mode, seed, files=()):
         args.append("--dry-run")
     else:
         require(files, "empty shard")
-    subprocess.run(["mix", "test", *args, *files], env=env, check=True,
-                   stdout=sys.stderr if mode == "discover" else None)
+    return ["test", *args, *files], env
 
 
 def fingerprint(files):

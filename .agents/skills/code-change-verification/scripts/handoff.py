@@ -22,7 +22,7 @@ from uuid import uuid4
 # Make repository modules importable when this skill script is run by path.
 sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
 
-from tools import ci_attestation, newyou_attest
+from tools import ci_attestation, local_verification, newyou_attest
 from tools.exunit_ci import CAPACITY, SHARDS
 from tools.foundation_integrity_routing import (
     classify_changed_paths,
@@ -33,6 +33,7 @@ from tools.foundation_integrity_routing import (
 REPO = 'Carpe-Diem-Media/NewYou'
 ROOT = Path.cwd()
 DEFAULT_BUDGET = 100000
+DEFAULT_VERIFICATION = 'serial'  # Change only after the independent operational cutover gate.
 EXCLUDE_REASONS = {'user_exclude', 'unsupported_ext', 'default_path', 'secret_exclude',
                    'provider_directory', 'deleted', 'binary', 'too_large'}
 
@@ -427,7 +428,8 @@ def focused_kind(argv):
     raise GateError('unsupported focused command; use ticket-scoped unittest or Mise/DevCore mix test')
 
 
-def local(state_path, binding, paths, focused, deep=False):
+def local(state_path, binding, paths, focused, deep=False, *,
+          verification=DEFAULT_VERIFICATION, seed=None, workers=None):
     """Invalidate old receipts first; record only observed successful local runs."""
     prior = []
     history_path = state_path.with_name('ocr-history.json')
@@ -454,9 +456,24 @@ def local(state_path, binding, paths, focused, deep=False):
     commands = [shlex.split(c) for c in focused]
     kinds = [focused_kind(c) for c in commands]
     require(any(k.endswith('-test') for k in kinds), 'focused verification requires an explicit repository test command')
-    commands.append(['mise', 'exec', '--', 'devcore-project', 'run', 'test', '--', 'mix', 'check'])
-    if deep or classify_deep_application_changes(paths):
-        commands.append(['mise', 'exec', '--', 'devcore-project', 'run', 'test', '--', 'mix', 'check.deep'])
+    deep = deep or classify_deep_application_changes(paths)
+    if verification == 'parallel':
+        seed = 17 if seed is None else seed
+        verify = [local_verification.executable(), 'verify', '--adapter', local_verification.ADAPTER,
+                  '--seed', str(seed)]
+        if workers is not None:
+            verify += ['--workers', str(workers)]
+        if deep:
+            verify.append('--deep')
+        commands.append(verify)
+        kinds.append('parallel')
+    else:
+        serial = ['mise', 'exec', '--', 'devcore-project', 'run', 'test', '--', 'mix', 'check']
+        if seed is not None:
+            serial += ['--seed', str(seed)]
+        commands.append(serial)
+        if deep:
+            commands.append(['mise', 'exec', '--', 'devcore-project', 'run', 'test', '--', 'mix', 'check.deep'])
     results = []
     for index, argv in enumerate(commands):
         log = state_path.parent / f'local-{index}.log'
@@ -478,7 +495,16 @@ def local(state_path, binding, paths, focused, deep=False):
                 require(re.search(r'(?m)^Result: [1-9][0-9]* passed', report),
                         f'focused command reported no tests; inspect {log}')
         require(worktree()[0] == binding, 'worktree changed during local verification')
-        results.append(dict(command=argv, exit_code=0, log=str(log)))
+        result = dict(command=argv, exit_code=0, log=str(log))
+        if index < len(kinds) and kinds[index] == 'parallel':
+            run, record = local_verification.evidence_directory(log.read_text(), ROOT)
+            verdict = local_verification.response(run / 'evidence', 'verify')
+            source = {key: binding[key] for key in ('head', 'tree')}
+            result['parallel'] = local_verification.validate_receipt(record, verdict, source,
+                                                                     binding['base'], seed, deep)
+            result['parallel']['evidence'] = str(run)
+            verify_base(binding)
+        results.append(result)
     state = dict(binding=binding, local=results, ocr_history=prior)
     write_state(state_path, state)
     return state
@@ -507,6 +533,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('stage', choices=['discover', 'discover-pr', 'local', 'preview', 'ocr', 'finish'])
     parser.add_argument('--focused', action='append', default=[], help='argv string, no shell, for ticket-scoped proof')
+    parser.add_argument('--verification', choices=('serial', 'parallel'), default=DEFAULT_VERIFICATION,
+                        help='select the local verification backend')
+    parser.add_argument('--seed', type=int, help='explicit ExUnit seed for local verification')
+    parser.add_argument('--workers', type=int, choices=(1, 2, 4), help='upper bound for local parallel admission')
     parser.add_argument('--deep', action='store_true', help='also run check.deep for locally applicable scope')
     parser.add_argument('--pr', type=int, help='optional disambiguation; ordinarily discovered from the worktree')
     parser.add_argument('--budget', type=int, default=DEFAULT_BUDGET, help='soft aggregate OCR token budget')
@@ -541,7 +571,11 @@ def main():
             state_path = directory / 'state.json'
             if args.stage == 'local':
                 verify_base(binding)
-                local(state_path, binding, paths, args.focused, args.deep)
+                require(args.seed is None or 0 <= args.seed <= 1_000_000, 'invalid ExUnit seed')
+                require(args.workers is None or args.verification == 'parallel',
+                        '--workers requires parallel verification')
+                local(state_path, binding, paths, args.focused, args.deep,
+                      verification=args.verification, seed=args.seed, workers=args.workers)
                 return 0
             state = decode(state_path.read_text()) if state_path.exists() else {}
             if args.stage == 'preview':
