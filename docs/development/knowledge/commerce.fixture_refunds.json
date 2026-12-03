@@ -974,7 +974,7 @@
       "id": "well194_observation",
       "path": "lib/new_you/commerce/paystack_refund_observation.ex",
       "symbol": "defmodule NewYou.Commerce.PaystackRefundObservation",
-      "sha256": "e8b9b92d48a01c7c200389db072d06df36898441a397a3b3ea5ce1c430c2bd88"
+      "sha256": "9923eb051bb79a322449b538a673ad3181c33b322ad788828c2988cfd81a6830"
     },
     {
       "id": "well194_lookup_fixture",
