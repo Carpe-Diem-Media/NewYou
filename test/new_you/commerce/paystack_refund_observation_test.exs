@@ -91,6 +91,8 @@ defmodule NewYou.Commerce.PaystackRefundObservationTest do
           {[], [], processed},
           {[accepted], [conflicting], processed},
           {[accepted], [accepted, conflicting], processed},
+          {[accepted], [accepted, %{other_component | "id" => "9007199254740995"}], processed},
+          {[%{accepted | "status" => "failed"}], [accepted], processed},
           {[accepted], [accepted], %{processed | "id" => conflicting["id"]}}
         ] do
       assert {:unresolved, :uncorroborated_refund} =
@@ -101,6 +103,48 @@ defmodule NewYou.Commerce.PaystackRefundObservationTest do
                  @expected
                )
     end
+  end
+
+  test "collects complete bounded pages and fences missing pages, drift and repeated identities" do
+    first = refund()
+    second = %{first | "id" => 9_007_199_254_740_996, "reference" => "second-refund"}
+    page_one = paginated(first, 1, 2)
+    page_two = paginated(second, 2, 2)
+
+    read = fn
+      1 -> page_one
+      2 -> page_two
+    end
+
+    assert {:ok, [^first, ^second]} = PaystackRefundObservation.collect(read, 1, 2)
+
+    assert {:unresolved, :collection_limit} =
+             PaystackRefundObservation.collect(fn 1 -> page_one end, 1, 1)
+
+    for invalid <- [
+          nil,
+          paginated(second, 2, 3),
+          paginated(second, 1, 2),
+          paginated(%{second | "id" => "9007199254740995"}, 2, 2),
+          paginated(%{second | "reference" => String.upcase(first["reference"])}, 2, 2)
+        ] do
+      read = fn
+        1 -> page_one
+        2 -> invalid
+      end
+
+      assert {:unresolved, _} = PaystackRefundObservation.collect(read, 1, 2)
+    end
+  end
+
+  defp paginated(row, page, total) do
+    body = %{
+      "status" => true,
+      "data" => [row],
+      "meta" => %{"page" => page, "perPage" => 1, "total" => total, "pageCount" => total}
+    }
+
+    %Req.Response{status: 200, body: Jason.encode!(body)}
   end
 
   test "uses the pinned HTTP stack for exact reference, transaction and numeric lookups" do
@@ -130,9 +174,13 @@ defmodule NewYou.Commerce.PaystackRefundObservationTest do
             {:reference, @expected.reference},
             {:transaction, @expected.transaction_id}
           ] do
-        request = PaystackCheckout.build_refund_lookup({filter, value, 1, 20}, listener)
-        assert {_, %Req.Response{} = response} = Req.Request.run_request(request)
-        assert {:ok, [^refund], nil} = PaystackRefundObservation.page(response, 1, 20)
+        read_page = fn page ->
+          request = PaystackCheckout.build_refund_lookup({filter, value, page, 20}, listener)
+          assert {_, %Req.Response{} = response} = Req.Request.run_request(request)
+          response
+        end
+
+        assert {:ok, [^refund]} = PaystackRefundObservation.collect(read_page, 20, 3)
         assert_receive {^tag, "GET", "/refund", _, %{}}
 
         query = %{Atom.to_string(filter) => value, "page" => "1", "perPage" => "20"}

@@ -59,10 +59,15 @@ defmodule NewYou.Commerce.PaystackRefundObservation do
       )
       when is_list(source_rows) do
     with true <- Enum.all?(source_rows, &source_row?(&1, source_id)),
+         {:ok, _, _} <- collect_identities(source_rows, MapSet.new(), MapSet.new()),
          [source_row] <- Enum.filter(source_rows, &(&1["reference"] == reference)),
-         {:ok, %{provider_refund_id: id}} <- qualify(reference_row, expected),
-         {:ok, %{provider_refund_id: ^id}} <- qualify(source_row, expected),
-         {:ok, %{provider_refund_id: ^id} = observation} <- fetch(fetched, expected) do
+         {:ok, %{provider_refund_id: id, status: reference_status}} <-
+           qualify(reference_row, expected),
+         {:ok, %{provider_refund_id: ^id, status: source_status}} <- qualify(source_row, expected),
+         {:ok, %{provider_refund_id: ^id, status: fetched_status} = observation} <-
+           fetch(fetched, expected),
+         true <- consistent_progress?(reference_status, source_status),
+         true <- consistent_progress?(source_status, fetched_status) do
       {:ok, observation}
     else
       _ -> {:unresolved, :uncorroborated_refund}
@@ -76,8 +81,73 @@ defmodule NewYou.Commerce.PaystackRefundObservation do
 
   defp source_row?(_, _), do: false
 
+  defp consistent_progress?(earlier, later) when earlier in [:failed, :processed],
+    do: earlier == later
+
+  defp consistent_progress?(_, _), do: true
+
+  def collect(read_page, per_page, max_pages)
+      when is_function(read_page, 1) and per_page in 1..50 and
+             is_integer(max_pages) and max_pages > 0 do
+    collect_pages(read_page, per_page, max_pages, 1, nil, {[], MapSet.new(), MapSet.new()})
+  end
+
+  defp collect_pages(read, per_page, max_pages, page, total, {chunks, ids, references}) do
+    with {:ok, rows, next, observed_total, pages} <- page_data(read.(page), page, per_page),
+         true <- is_nil(total) or total == observed_total,
+         :ok <- within_limit(pages, max_pages),
+         {:ok, ids, references} <- collect_identities(rows, ids, references) do
+      chunks = [rows | chunks]
+
+      case next do
+        nil ->
+          {:ok, chunks |> Enum.reverse() |> Enum.concat()}
+
+        next ->
+          collect_pages(
+            read,
+            per_page,
+            max_pages,
+            next,
+            observed_total,
+            {chunks, ids, references}
+          )
+      end
+    else
+      false -> {:unresolved, :pagination_changed}
+      {:unresolved, _} = error -> error
+    end
+  end
+
+  defp within_limit(pages, limit) when pages <= limit, do: :ok
+  defp within_limit(_, _), do: {:unresolved, :collection_limit}
+
+  defp collect_identities(rows, ids, references) do
+    Enum.reduce_while(rows, {:ok, ids, references}, fn
+      %{"id" => id, "reference" => reference}, {:ok, ids, references}
+      when is_binary(reference) ->
+        folded = String.downcase(reference, :ascii)
+
+        with {:ok, id} <- identifier(id),
+             true <- Regex.match?(~r/\A[A-Za-z0-9_-]{8,64}\z/, reference),
+             false <- MapSet.member?(ids, id) or MapSet.member?(references, folded) do
+          {:cont, {:ok, MapSet.put(ids, id), MapSet.put(references, folded)}}
+        else
+          _ -> {:halt, {:unresolved, :contradictory_identity}}
+        end
+
+      _, _ ->
+        {:halt, {:unresolved, :contradictory_identity}}
+    end)
+  end
+
   def page(response, page, per_page)
       when is_integer(page) and page > 0 and is_integer(per_page) and per_page > 0 do
+    with {:ok, rows, next, _, _} <- page_data(response, page, per_page),
+         do: {:ok, rows, next}
+  end
+
+  defp page_data(response, page, per_page) do
     with {:ok,
           %{
             "data" => rows,
@@ -92,7 +162,7 @@ defmodule NewYou.Commerce.PaystackRefundObservation do
          true <- pages === div(total + per_page - 1, per_page),
          true <- page <= max(pages, 1),
          true <- length(rows) == min(per_page, total - (page - 1) * per_page) do
-      {:ok, rows, if(page < pages, do: page + 1)}
+      {:ok, rows, if(page < pages, do: page + 1), total, pages}
     else
       {:unresolved, _} = error -> error
       _ -> {:unresolved, :invalid_page}
