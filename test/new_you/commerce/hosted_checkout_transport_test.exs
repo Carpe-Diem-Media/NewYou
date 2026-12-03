@@ -142,7 +142,12 @@ defmodule NewYou.Commerce.HostedCheckoutTransportTest do
 
       observe_transport(fn metric ->
         Receiver.with_receiver(
-          fn conn, payload -> Receiver.success(conn, payload, code) end,
+          fn conn, payload ->
+            conn
+            |> Plug.Conn.put_resp_header("server", "cloudflare")
+            |> Plug.Conn.put_resp_header("cf-ray", "synthetic-success-ray")
+            |> Receiver.success(payload, code)
+          end,
           fn port, observed ->
             assert {:ok, %{reference: reference}} =
                      HostedCheckout.prepare(payer.credentials, accepted, @scope)

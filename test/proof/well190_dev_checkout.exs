@@ -2352,7 +2352,42 @@ defmodule NewYou.Proof.DevelopmentCheckout do
   end
 
   defp verify_response(conn, reference) do
-    case System.get_env("NEWYOU_DEV_PROOF_VERIFY_RESPONSE") do
+    verify_response(conn, reference, System.get_env("NEWYOU_DEV_PROOF_VERIFY_RESPONSE"))
+  end
+
+  defp verify_response(conn, _reference, "edge_denial") do
+    conn
+    |> Plug.Conn.put_resp_header("server", "cloudflare")
+    |> Plug.Conn.put_resp_header("cf-ray", "synthetic-ray")
+    |> Plug.Conn.put_resp_header("content-type", "application/problem+json")
+    |> Plug.Conn.send_resp(
+      403,
+      Jason.encode!(%{status: 403, error_code: 1010, detail: @verify_denial_canary})
+    )
+  end
+
+  defp verify_response(conn, _reference, "permission_denial") do
+    conn
+    |> Plug.Conn.put_resp_header("server", "cloudflare")
+    |> Plug.Conn.put_resp_header("cf-ray", "synthetic-ray")
+    |> Plug.Conn.put_resp_header("content-type", "application/json")
+    |> Plug.Conn.send_resp(
+      403,
+      Jason.encode!(%{
+        status: false,
+        message: "Restricted key not permitted " <> @verify_denial_canary
+      })
+    )
+  end
+
+  defp verify_response(conn, _reference, "html_denial") do
+    conn
+    |> Plug.Conn.put_resp_header("content-type", "text/html")
+    |> Plug.Conn.send_resp(403, "<html>" <> @verify_denial_canary <> "</html>")
+  end
+
+  defp verify_response(conn, reference, response) do
+    case response do
       "404" ->
         Plug.Conn.send_resp(conn, 404, "")
 
@@ -2364,34 +2399,6 @@ defmodule NewYou.Proof.DevelopmentCheckout do
 
       "503" ->
         Plug.Conn.send_resp(conn, 503, "")
-
-      "edge_denial" ->
-        conn
-        |> Plug.Conn.put_resp_header("server", "cloudflare")
-        |> Plug.Conn.put_resp_header("cf-ray", "synthetic-ray")
-        |> Plug.Conn.put_resp_header("content-type", "application/problem+json")
-        |> Plug.Conn.send_resp(
-          403,
-          Jason.encode!(%{status: 403, error_code: 1010, detail: @verify_denial_canary})
-        )
-
-      "permission_denial" ->
-        conn
-        |> Plug.Conn.put_resp_header("server", "cloudflare")
-        |> Plug.Conn.put_resp_header("cf-ray", "synthetic-ray")
-        |> Plug.Conn.put_resp_header("content-type", "application/json")
-        |> Plug.Conn.send_resp(
-          403,
-          Jason.encode!(%{
-            status: false,
-            message: "Restricted key not permitted " <> @verify_denial_canary
-          })
-        )
-
-      "html_denial" ->
-        conn
-        |> Plug.Conn.put_resp_header("content-type", "text/html")
-        |> Plug.Conn.send_resp(403, "<html>" <> @verify_denial_canary <> "</html>")
 
       "missing_requested_amount" ->
         data = reference |> payment_data() |> Map.delete(:requested_amount)
