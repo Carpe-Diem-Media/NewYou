@@ -156,34 +156,79 @@ defmodule NewYou.Proof.FixtureDiagnosticsTest do
     rendered
   end
 
-  if System.get_env("NEWYOU_WELL240_CHILD") == "1" do
+  @injection_marker "WELL240_RECOVERY_OPERAND_INJECTION"
+  @early_failure_marker "WELL240_RECOVERY_EARLY_CONTROL"
+
+  if System.get_env("NEWYOU_WELL240_CHILD") in ["inject", "early_failure"] do
     @tag :well240_child
-    test "child fails after running the reset versus recovery race" do
+    test "child fails inside the reset versus recovery fixture" do
       NewYou.Proof.P815.reset_vs_recovery_race(fn race ->
+        reject_before_recovery_injection()
         assert race.()
-        assert_ok({:error, @recovery_canaries})
+        inject_recovery_operand_failure()
       end)
+    end
+
+    defp reject_before_recovery_injection do
+      if System.get_env("NEWYOU_WELL240_CHILD") == "early_failure" do
+        IO.puts(@early_failure_marker)
+        flunk("synthetic failure before Recovery operand injection")
+      end
+    end
+
+    defp inject_recovery_operand_failure do
+      IO.puts(@injection_marker)
+      assert {:ok, _} = {:error, @recovery_canaries}
     end
   else
     @tag timeout: 120_000
     test "real Recovery failure keeps credential operands out of ExUnit subprocess output" do
+      output = recovery_child_output("inject")
+
+      assert recovery_injection_reached?(output),
+             "Recovery child failed before the deliberate credential assertion"
+
+      assert_recovery_diagnostic(output, ["P8-05 fixture callback failed (ExUnit.AssertionError)"])
+    end
+
+    @tag timeout: 120_000
+    test "an earlier Recovery assertion cannot satisfy the credential disclosure proof" do
+      output = recovery_child_output("early_failure")
+
+      assert_recovery_diagnostic(output, [
+        "P8-05 fixture callback failed (ExUnit.AssertionError)",
+        @early_failure_marker
+      ])
+
+      refute recovery_injection_reached?(output)
+      refute @injection_marker in String.split(output, "\n")
+    end
+
+    defp recovery_child_output(mode) do
       {output, status} =
         System.cmd(
           System.find_executable("mix"),
           ["test", __ENV__.file, "--only", "well240_child", "--no-compile", "--no-color"],
-          env: [{"NEWYOU_WELL240_CHILD", "1"}, {"MIX_ENV", "test"}],
+          env: [{"NEWYOU_WELL240_CHILD", mode}, {"MIX_ENV", "test"}],
           stderr_to_stdout: true
         )
 
       assert status != 0, "expected the Recovery child ExUnit test to fail"
 
-      assert_recovery_diagnostic(output, [
-        "child fails after running the reset versus recovery race",
-        "Failed: 1 test",
-        "AssertionError",
-        "callback",
-        "fixture_diagnostics_test.exs:"
-      ])
+      for detail <- ["child fails inside the reset versus recovery fixture", "Failed: 1 test"] do
+        assert String.contains?(output, detail),
+               "missing Recovery child failure detail: #{detail}"
+      end
+
+      output
+    end
+
+    defp recovery_injection_reached?(output) do
+      @injection_marker in String.split(output, "\n") and
+        String.contains?(
+          output,
+          "NewYou.Proof.FixtureDiagnosticsTest.inject_recovery_operand_failure/0"
+        )
     end
   end
 
