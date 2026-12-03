@@ -1,7 +1,7 @@
 defmodule NewYou.Identity.RecoveryConcurrencyTest do
   use ExUnit.Case, async: false
 
-  alias NewYou.Proof.P815
+  alias NewYou.Proof.{FixtureFailure, P815}
 
   test "duplicate requests serialize on PostgreSQL and retain one recovery case" do
     assert P815.duplicate_request_race()
@@ -63,9 +63,11 @@ defmodule NewYou.Identity.RecoveryConcurrencyTest do
     end)
 
     try do
-      assert_raise ExUnit.AssertionError, ~r/did not commit after 3 bounded attempts/, fn ->
-        P815.unverified_restart_proof()
-      end
+      assert_raise FixtureFailure,
+                   ~r/AssertionError.*did not commit after 3 bounded attempts/,
+                   fn ->
+                     P815.unverified_restart_proof()
+                   end
 
       assert :atomics.get(attempts, 1) == 3
     after
@@ -110,9 +112,11 @@ defmodule NewYou.Identity.RecoveryConcurrencyTest do
   end
 
   test "a committed request without lease expiry cannot count as a timeout proof" do
-    assert_raise ExUnit.AssertionError, ~r/timeout not proven: transaction committed/, fn ->
-      P815.pre_checkpoint_timeout_proof(:await_proof, skip_timeout?: true)
-    end
+    assert_raise FixtureFailure,
+                 ~r/AssertionError.*timeout not proven: transaction committed/,
+                 fn ->
+                   P815.pre_checkpoint_timeout_proof(:await_proof, skip_timeout?: true)
+                 end
   end
 
   test "restarted recovery rolls back an observed checkpoint cut before retrying the same case" do
@@ -131,14 +135,23 @@ defmodule NewYou.Identity.RecoveryConcurrencyTest do
     end)
 
     try do
-      error =
-        assert_raise ExUnit.AssertionError, ~r/interruption_not_proven/, fn ->
-          P815.unverified_restart_proof(interrupt_resume?: true, skip_interrupt?: true)
-        end
+      report =
+        ExUnit.CaptureIO.capture_io(:stderr, fn ->
+          assert_raise FixtureFailure,
+                       "P8-05 fixture callback failed (ExUnit.AssertionError)",
+                       fn ->
+                         P815.unverified_restart_proof(
+                           interrupt_resume?: true,
+                           skip_interrupt?: true
+                         )
+                       end
+        end)
 
-      assert Exception.message(error) =~ "operation?: true"
-      assert Exception.message(error) =~ "checkpoint?: false"
-      assert Exception.message(error) =~ "connection_lost?: false"
+      assert report =~ "P815_RESTART_FAILED"
+      assert report =~ "interruption_not_proven"
+      assert report =~ "operation?: true"
+      assert report =~ "checkpoint?: false"
+      assert report =~ "connection_lost?: false"
 
       assert_receive {:cleanup_identifiers, [_ | _] = emails, [_ | _] = operations}
 
@@ -542,8 +555,8 @@ defmodule NewYou.Identity.RecoveryConcurrencyTest do
   end
 
   test "an already aborted request cannot prove rollback by terminating its worker" do
-    assert_raise ExUnit.AssertionError,
-                 ~r/exact transaction was no longer in progress at the cut/,
+    assert_raise FixtureFailure,
+                 ~r/AssertionError.*exact transaction was no longer in progress at the cut/,
                  fn ->
                    P815.interrupted_request(expire_before_cut?: true)
                  end

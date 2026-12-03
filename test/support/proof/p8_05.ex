@@ -19,7 +19,7 @@ defmodule NewYou.Proof.P805 do
                   ~w(commerce_hosted_payment_receipts commerce_fixture_refund_receipts commerce_fixture_dispute_receipts commerce_fixture_disputes audit_fixture_dispute_disclosures privacy_fixture_dispute_purpose_events commerce_payment_consequences commerce_synthetic_collection_receipts entitlements_plan_rights commerce_assessment_admissions)
   @environment ~w(fp001_development_entry identity_registration_binding_keys identity_token_signing_secret identity_mfa_keyring communications_keyring p8_05_browser_development_fixtures p8_07_browser_development_fixtures p8_09_browser_development_fixtures p8_08_browser_development_fixtures p8_12_browser_development_fixtures p8_15_browser_development_fixtures identity_pmr_generator)a
 
-  def run(case_id), do: with_fixture(fn -> execute(case_id) end)
+  def run(case_id), do: with_credential_fixture(fn -> execute(case_id) end)
 
   @doc false
   def with_fixture(callback) when is_function(callback, 0) do
@@ -792,7 +792,7 @@ defmodule NewYou.Proof.P805 do
       reference = make_ref()
 
       {worker, monitor} =
-        Scenario.spawn(scenario, :registration, fn ->
+        Scenario.spawn_credential(scenario, :registration, fn ->
           :ok = Sandbox.checkout(Repo, sandbox: false)
 
           try do
@@ -971,7 +971,7 @@ defmodule NewYou.Proof.P805 do
       :ok = CutPoints.arm(scenario, "transaction.after_commit", :registration, :terminate)
 
       {worker, worker_monitor} =
-        Scenario.spawn(scenario, :registration, fn ->
+        Scenario.spawn_credential(scenario, :registration, fn ->
           :ok = Sandbox.checkout(Repo, sandbox: false)
 
           try do
@@ -1001,7 +1001,7 @@ defmodule NewYou.Proof.P805 do
       consumed = CutPoints.verify_consumed(scenario)
 
       {reader, reader_monitor} =
-        Scenario.spawn(scenario, :recovery, fn ->
+        Scenario.spawn_credential(scenario, :recovery, fn ->
           :ok = Sandbox.checkout(Repo, sandbox: false)
 
           try do

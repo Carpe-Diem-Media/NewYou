@@ -2,7 +2,7 @@ defmodule NewYou.Proof.FixtureDiagnosticsTest do
   use ExUnit.Case, async: false
 
   alias NewYou.{Identity, Repo}
-  alias NewYou.Proof.{P805, P813HoldFixture}
+  alias NewYou.Proof.{P805, P813HoldFixture, P815, Scenario}
   alias Ecto.Adapters.SQL.Sandbox
 
   @canaries %{
@@ -93,6 +93,78 @@ defmodule NewYou.Proof.FixtureDiagnosticsTest do
     assert_safe(output, log, ["fixture cleanup unconfirmed"])
     assert_safe(log, "", ["guardian", "FunctionClauseError", "p8_05_fixture.ex:"])
     assert P805.fixture_status() == :available
+  end
+
+  @recovery_canaries %{
+    session: "well240-inert-session",
+    bearer: "well240-inert-bearer",
+    password: "well240-inert-password",
+    factor: "well240-inert-factor",
+    proof: "well240-inert-proof"
+  }
+
+  test "credential worker renders a bounded failure before monitor and Logger delivery" do
+    scenario = Scenario.start()
+
+    try do
+      {output, log} =
+        ExUnit.CaptureLog.with_log(fn ->
+          {worker, monitor} =
+            Scenario.spawn_credential(scenario, :recovery_worker, fn ->
+              assert_ok({:error, @recovery_canaries})
+            end)
+
+          assert_receive {:DOWN, ^monitor, :process, ^worker, {error, frames}}, 5_000
+          Exception.format(:error, error, frames)
+        end)
+
+      assert_recovery_diagnostic(output, ["worker", "AssertionError"])
+      assert_recovery_diagnostic(log, ["worker", "AssertionError"])
+    after
+      Scenario.stop(scenario)
+    end
+  end
+
+  if System.get_env("NEWYOU_WELL240_CHILD") == "1" do
+    @tag :well240_child
+    test "child fails after running the reset versus recovery race" do
+      P815.reset_vs_recovery_race(fn race ->
+        assert race.()
+        assert_ok({:error, @recovery_canaries})
+      end)
+    end
+  else
+    @tag timeout: 120_000
+    test "real Recovery failure keeps credential operands out of ExUnit subprocess output" do
+      {output, status} =
+        System.cmd(
+          System.find_executable("mix"),
+          ["test", __ENV__.file, "--only", "well240_child", "--no-compile", "--no-color"],
+          env: [{"NEWYOU_WELL240_CHILD", "1"}, {"MIX_ENV", "test"}],
+          stderr_to_stdout: true
+        )
+
+      assert status != 0, "expected the Recovery child ExUnit test to fail"
+
+      assert_recovery_diagnostic(output, [
+        "child fails after running the reset versus recovery race",
+        "Failed: 1 test",
+        "AssertionError",
+        "callback",
+        "fixture_diagnostics_test.exs:"
+      ])
+    end
+  end
+
+  defp assert_recovery_diagnostic(output, details) do
+    for canary <- Map.values(@recovery_canaries) do
+      refute String.contains?(output, canary), "Recovery diagnostic disclosed an inert marker"
+    end
+
+    for detail <- details do
+      assert String.contains?(output, detail),
+             "missing safe Recovery diagnostic detail: #{detail}"
+    end
   end
 
   if System.get_env("NEWYOU_WELL238_CHILD") == "1" do

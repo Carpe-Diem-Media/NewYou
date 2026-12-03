@@ -59,6 +59,12 @@ defmodule NewYou.Proof.Scenario do
     result
   end
 
+  @doc "Runs a credential-bearing worker with bounded crash diagnostics."
+  @spec spawn_credential(t(), worker_label(), (-> term())) :: {pid(), reference()}
+  def spawn_credential(scenario, label, fun) when is_function(fun, 0) do
+    __MODULE__.spawn(scenario, label, fn -> NewYou.Proof.FixtureFailure.protect(:worker, fun) end)
+  end
+
   @spec spawn(t(), worker_label(), (-> term())) :: {pid(), reference()}
   def spawn(%__MODULE__{} = scenario, label, fun) when is_function(fun, 0) do
     owner!(scenario)

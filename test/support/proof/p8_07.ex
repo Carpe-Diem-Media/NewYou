@@ -8,7 +8,7 @@ defmodule NewYou.Proof.P807 do
   alias NewYou.Proof.{Concurrent, CutPoints, P805, RegistrationSeam, Scenario}
 
   def run(id) do
-    P805.with_fixture(fn ->
+    P805.with_credential_fixture(fn ->
       {:ok, registration} = Identity.register(P805.request())
       before = P805.counts()
       execute(id, registration)
@@ -24,7 +24,7 @@ defmodule NewYou.Proof.P807 do
 
     try do
       {_coordinator, monitor} =
-        Scenario.spawn(scenario, :coordinator, fn ->
+        Scenario.spawn_credential(scenario, :coordinator, fn ->
           nested = Scenario.start()
 
           result =
@@ -111,7 +111,7 @@ defmodule NewYou.Proof.P807 do
       :ok = CutPoints.arm(scenario, "transaction.before_commit", :verification, :terminate)
 
       {worker, monitor} =
-        Scenario.spawn(scenario, :verification, fn ->
+        Scenario.spawn_credential(scenario, :verification, fn ->
           :ok = Sandbox.checkout(Repo, sandbox: false)
 
           Process.put(
@@ -189,7 +189,7 @@ defmodule NewYou.Proof.P807 do
 
     try do
       {_reader, monitor} =
-        Scenario.spawn(scenario, :recovery, fn ->
+        Scenario.spawn_credential(scenario, :recovery, fn ->
           Sandbox.unboxed_run(Repo, fn ->
             backend = P805.scalar("SELECT pg_backend_pid()")
             result = Identity.verify_email(registration.verification_proof)
@@ -223,10 +223,12 @@ defmodule NewYou.Proof.P807 do
   defp fresh_replay(id, registration, old_backend) do
     result =
       Task.async(fn ->
-        Sandbox.unboxed_run(Repo, fn ->
-          {P805.scalar("SELECT pg_backend_pid()"),
-           Identity.verify_email(registration.verification_proof),
-           account(registration).email_verified?}
+        NewYou.Proof.FixtureFailure.protect(:worker, fn ->
+          Sandbox.unboxed_run(Repo, fn ->
+            {P805.scalar("SELECT pg_backend_pid()"),
+             Identity.verify_email(registration.verification_proof),
+             account(registration).email_verified?}
+          end)
         end)
       end)
       |> Task.await(15_000)

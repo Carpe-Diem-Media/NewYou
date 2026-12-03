@@ -4,7 +4,7 @@ defmodule NewYou.Proof.HeldEmailChangeObservationTest do
   alias Ecto.Adapters.SQL.Sandbox
   alias NewYou.{Communications, Identity, Repo}
   alias NewYou.Communications.DeliveryAttempt
-  alias NewYou.Proof.{EmailChangeScenarios, P805}
+  alias NewYou.Proof.{EmailChangeScenarios, FixtureFailure, P805}
 
   require Ash.Query
 
@@ -32,9 +32,11 @@ defmodule NewYou.Proof.HeldEmailChangeObservationTest do
         send(self(), {reference, created.id})
       end)
 
-      assert_raise ExUnit.AssertionError, ~r/held email change created a delivery attempt/, fn ->
-        held_email_change()
-      end
+      assert_raise FixtureFailure,
+                   ~r/AssertionError.*held email change created a delivery attempt/,
+                   fn ->
+                     held_email_change()
+                   end
 
       assert_received {^reference, inserted_id}
       refute inserted_id == attempt.id
@@ -55,9 +57,11 @@ defmodule NewYou.Proof.HeldEmailChangeObservationTest do
                  )
       end)
 
-      assert_raise RuntimeError, "fixture DeliveryAttempt INSERT did not return its UUID", fn ->
-        held_email_change()
-      end
+      assert_raise FixtureFailure,
+                   ~r/RuntimeError.*fixture DeliveryAttempt INSERT did not return its UUID/,
+                   fn ->
+                     held_email_change()
+                   end
 
       assert_foreign_attempt_unchanged(attempt, 2)
     end)
