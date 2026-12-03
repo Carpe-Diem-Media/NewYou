@@ -104,7 +104,7 @@ defmodule NewYou.Commerce.HostedPaymentEvidence do
                    settings,
                    System.system_time(:second)
                  ) do
-            persist_paystack_webhook(raw)
+            persist_paystack_webhook(raw, settings)
           else
             _ -> {:error, :unauthenticated}
           end
@@ -115,12 +115,22 @@ defmodule NewYou.Commerce.HostedPaymentEvidence do
 
       def ingest_paystack_test(_, _, _), do: {:error, :unauthenticated}
 
-      defp persist_paystack_webhook(raw) do
-        with {:ok, event} <- Jason.decode(raw),
-             {:ok, observation} <- paystack_webhook_observation(event) do
-          Repo.without_query_telemetry(fn -> commit_webhook(raw, observation) end)
-        else
+      defp persist_paystack_webhook(raw, settings) do
+        case Jason.decode(raw) do
+          {:ok, event} -> persist_paystack_event(raw, event, settings)
           _ -> {:error, :unsupported}
+        end
+      end
+
+      defp persist_paystack_event(raw, %{"event" => "refund." <> _} = event, {:v1, _}),
+        do: receive_authenticated_refund(raw, event)
+
+      defp persist_paystack_event(_, %{"event" => "refund." <> _}, _),
+        do: {:error, :unauthenticated}
+
+      defp persist_paystack_event(raw, event, _) do
+        with {:ok, observation} <- paystack_webhook_observation(event) do
+          Repo.without_query_telemetry(fn -> commit_webhook(raw, observation) end)
         end
       end
 
@@ -150,6 +160,74 @@ defmodule NewYou.Commerce.HostedPaymentEvidence do
       end
 
       defp paystack_webhook_observation(_), do: {:error, :unsupported}
+    end
+
+    alias NewYou.Commerce.{PaystackRefundIntent, PaystackRefundObservation, PaystackRefundReceipt}
+
+    if Mix.env() == :test do
+      def ingest_paystack_refund_fixture(raw, headers, {:v1, _} = settings, now)
+          when is_binary(raw) and byte_size(raw) <= @body_limit do
+        if PaystackPaymentObservation.authenticated?(raw, headers, [], settings, now) do
+          case Jason.decode(raw) do
+            {:ok, event} -> receive_authenticated_refund(raw, event)
+            _ -> {:error, :unsupported}
+          end
+        else
+          {:error, :unauthenticated}
+        end
+      end
+    end
+
+    defp receive_authenticated_refund(
+           raw,
+           %{
+             "event" => "refund." <> status,
+             "data" => %{"status" => status, "reference" => ref} = data
+           }
+         )
+         when is_binary(ref) and byte_size(ref) == 32 do
+      Repo.without_query_telemetry(fn ->
+        with false <- Ash.DataLayer.in_transaction?(PaystackRefundReceipt),
+             {:ok, %PaystackRefundIntent{state: :unresolved} = intent} <-
+               PaystackRefundIntent
+               |> Ash.Query.filter(reference == ^ref)
+               |> Ash.read_one(authorize?: false),
+             {:ok, observation} <- PaystackRefundObservation.qualify(data, intent) do
+          commit_refund_receipt(raw, intent, observation)
+        else
+          true -> {:error, :unavailable}
+          {:error, _} -> {:error, :unavailable}
+          _ -> {:error, :unsupported}
+        end
+      end)
+    end
+
+    defp receive_authenticated_refund(_, _), do: {:error, :unsupported}
+
+    defp commit_refund_receipt(raw, intent, observation) do
+      attributes = %{
+        intent_id: intent.id,
+        digest: :crypto.hash(:sha256, raw),
+        provider_refund_id: observation.provider_refund_id,
+        status: observation.status
+      }
+
+      with {:ok, receipt} <-
+             Ash.create(PaystackRefundReceipt, attributes,
+               action: :receive_evidence,
+               authorize?: false
+             ),
+           true <-
+             independently_visible?(fn ->
+               match?(
+                 {:ok, %PaystackRefundReceipt{}},
+                 Ash.get(PaystackRefundReceipt, receipt.id, authorize?: false, timeout: 1_000)
+               )
+             end) do
+        :ok
+      else
+        _ -> {:error, :unavailable}
+      end
     end
 
     defp commit_webhook(raw, observation) do

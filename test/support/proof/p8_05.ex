@@ -1751,6 +1751,28 @@ defmodule NewYou.Proof.P805 do
     if operations != [] do
       Repo.query!(
         """
+        DELETE FROM commerce_paystack_refund_receipts
+        WHERE intent_id IN (
+          SELECT i.id FROM commerce_paystack_refund_intents i
+          JOIN commerce_plan_purchases p ON p.id = i.purchase_id
+          WHERE p.operation_id = ANY($1::uuid[])
+        )
+        """,
+        [operations]
+      )
+
+      Repo.query!(
+        """
+        DELETE FROM commerce_paystack_refund_intents
+        WHERE purchase_id IN (
+          SELECT id FROM commerce_plan_purchases WHERE operation_id = ANY($1::uuid[])
+        )
+        """,
+        [operations]
+      )
+
+      Repo.query!(
+        """
         DELETE FROM commerce_synthetic_collection_receipts WHERE collection_id IN (
           SELECT c.collection_id FROM commerce_synthetic_collections c WHERE c.source_id IN (
             SELECT id FROM commerce_synthetic_correction_orders WHERE operation_id = ANY($1::uuid[])

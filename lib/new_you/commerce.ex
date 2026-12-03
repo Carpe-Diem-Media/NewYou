@@ -35,6 +35,8 @@ defmodule NewYou.Commerce do
     resource NewYou.Commerce.SyntheticOrder
     resource NewYou.Commerce.SyntheticCorrection
     resource NewYou.Commerce.SyntheticCorrectionReceipt
+    resource NewYou.Commerce.PaystackRefundIntent
+    resource NewYou.Commerce.PaystackRefundReceipt
   end
 
   @doc "Propose an exact qualifying TEST correction. A proposal creates no refund or right effect."
