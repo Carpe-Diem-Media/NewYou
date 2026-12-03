@@ -7,7 +7,7 @@ Use this runbook when an external API call fails at connection, authorization or
 1. Read the current provider documentation. Confirm the environment, integration, endpoint, method, credential type and required scope. Check the credential's active state, scopes and any IP allowlist without printing or changing them.
 2. Choose the lowest-impact read that answers the open question. Obtain explicit authorization for its environment, credential purpose, endpoint, method and budget. Use the same endpoint and environment when comparing clients.
 3. Use the ticket or approved incident record as a shared request ledger. Reserve one numbered slot before sending. Count owner and agent requests together, including failures, pagination and sends whose outcome is uncertain. A script restart, key change or client change does not replenish the budget. Stop when the evidence is sufficient or the budget is exhausted.
-4. Record UTC time, client and version, endpoint template, TEST integration label, attempt number, HTTP status, bounded error classification and available correlation ID. Keep authorization headers, raw bodies, private references and payment data out of shared evidence.
+4. Record UTC time, client and version, method and endpoint template, TEST integration label, attempt number, HTTP status, bounded error classification and available correlation ID. Keep authorization headers, raw bodies, private references and payment data out of shared evidence.
 
 ## Interpret the result
 
@@ -73,6 +73,10 @@ Run this example manually with one authorized **Transaction List** slot on the i
     if type != "object" then "Unrecognized JSON"
     elif .error_code == 1010 or .type == "https://developers.cloudflare.com/support/troubleshooting/http-status-codes/cloudflare-1xxx-errors/error-1010/"
       then "Cloudflare Error 1010"
+    elif .status == false and .message == "This restricted key is not permitted to perform this action"
+      then "Paystack restricted-key permission denial"
+    elif .status == false and .message == "Invalid key"
+      then "Paystack invalid-key response"
     elif .status == true then "Paystack API success envelope"
     elif .status == false then "API error envelope, cause requires confirmation"
     else "Unrecognized JSON" end
