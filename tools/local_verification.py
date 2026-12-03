@@ -30,11 +30,11 @@ def executable():
                "reviewed user-local DevCore is missing or shadowed")
     with open(path, "rb") as handle:
         ci.require(hashlib.file_digest(handle, "sha256").hexdigest() == SHA256,
-                   "installed DevCore digest differs from reviewed v1.3.1")
-    for args, expected in [(("--version",), f"devcore-project {VERSION}"),
-                           (("verify", "--help"), f"verify")]:
-        output = subprocess.check_output([path, *args], text=True, timeout=10)
-        ci.require(expected in output.splitlines()[0], "required DevCore capability is unavailable")
+                   f"installed DevCore digest differs from reviewed v{VERSION}")
+    version = subprocess.check_output([path, "--version"], text=True, timeout=10)
+    ci.require(version.strip() == f"devcore-project {VERSION}", "required DevCore version is unavailable")
+    help_text = subprocess.check_output([path, "verify", "--help"], text=True, timeout=10)
+    ci.require(help_text.startswith("usage: devcore-project verify "), "required DevCore capability is unavailable")
     return path
 
 

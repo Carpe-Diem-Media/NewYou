@@ -11,10 +11,28 @@ class DevCoreVerificationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "candidate"):
             local_verification.validate_receipt(record, {}, source, "base", 17, False)
 
-    def test_missing_or_replaced_binary_fails_closed(self):
+    def test_missing_binary_fails_closed(self):
         with patch.object(local_verification.shutil, "which", return_value=None):
             with self.assertRaisesRegex(ValueError, "DevCore"):
                 local_verification.executable()
+
+    def test_wrong_version_fails_even_with_matching_digest_and_verify_command(self):
+        from hashlib import sha256
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+
+        with TemporaryDirectory() as home:
+            executable = Path(home) / ".local/bin/devcore-project"
+            executable.parent.mkdir(parents=True)
+            executable.write_bytes(b"test binary")
+            digest = sha256(executable.read_bytes()).hexdigest()
+            with patch.object(Path, "home", return_value=Path(home)), \
+                 patch.object(local_verification.shutil, "which", return_value=str(executable)), \
+                 patch.object(local_verification, "SHA256", digest), \
+                 patch.object(local_verification.subprocess, "check_output",
+                              side_effect=["devcore-project 1.3.10\n", "usage: devcore-project verify\n"]):
+                with self.assertRaisesRegex(ValueError, "DevCore version"):
+                    local_verification.executable()
 
     def test_short_temp_is_visible_to_children_and_keeps_worker_ownership(self):
         import os

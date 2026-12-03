@@ -531,6 +531,38 @@ class HandoffTests(unittest.TestCase):
                     gate.local(state, BINDING, [], ['python3 -m unittest tests.test_missing -q'])
             self.assertFalse(state.exists())
 
+    def test_parallel_failure_does_not_fall_back_or_leave_a_receipt(self):
+        focused = "python3 -m unittest tests.test_devcore_verification"
+        for case in ("worker failure", "rejected evidence"):
+            with self.subTest(case=case), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                state = root / "state.json"
+                state.write_text(json.dumps(dict(binding=BINDING, local=[dict(exit_code=0)])))
+
+                def run(argv, *, cwd, stdout, stderr):
+                    if argv[1:] == ["-m", "unittest", "tests.test_devcore_verification"]:
+                        stdout.write("Ran 1 test in 0.01s\n\nOK\n")
+                        return SimpleNamespace(returncode=0)
+                    self.assertEqual(argv, ["/reviewed/devcore-project", "verify", "--adapter",
+                                            ".devcore/verify", "--seed", "123", "--workers", "2"])
+                    return SimpleNamespace(returncode=int(case == "worker failure"))
+
+                with patch.object(gate, "ROOT", root), patch("builtins.print"), \
+                     patch.object(gate, "worktree", return_value=(BINDING, [])), \
+                     patch.object(gate.local_verification, "executable", return_value="/reviewed/devcore-project"), \
+                     patch.object(gate.local_verification, "evidence_directory",
+                                  side_effect=ValueError("stale evidence")), \
+                     patch.object(gate.subprocess, "run", side_effect=run) as invoke:
+                    if case == "worker failure":
+                        expected_error, message = gate.GateError, "local verification failed"
+                    else:
+                        expected_error, message = ValueError, "stale evidence"
+                    with self.assertRaisesRegex(expected_error, message):
+                        gate.local(state, BINDING, [], [focused], verification="parallel", seed=123, workers=2)
+
+                self.assertEqual(invoke.call_count, 2)
+                self.assertFalse(state.exists())
+
     def test_cli_rejects_shared_ci_before_any_tool_call(self):
         with patch.dict('os.environ', {'GITHUB_ACTIONS': 'true'}), \
              patch('sys.argv', ['handoff', 'ocr']), patch.object(gate, 'command') as cmd, \
