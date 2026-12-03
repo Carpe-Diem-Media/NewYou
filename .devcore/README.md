@@ -40,7 +40,7 @@ If create is interrupted and no ID is recorded, inspect the local Docker daemon 
 
 ## Parallel verification
 
-The canonical handoff can opt into the reviewed DevCore 1.3.0 engine. From the clean, committed agent worktree, run:
+The canonical handoff can opt into the reviewed DevCore 1.3.1 engine. From the clean, committed agent worktree, run:
 
 ```sh
 python3 -m tools.local_verification check-install
@@ -50,6 +50,6 @@ python3 .agents/skills/code-change-verification/scripts/handoff.py local \
 
 Choose focused tests for the ticket. Parallel admission prefers four workers and adjusts to available capacity. Use `--workers 2` or `--workers 1` for controlled comparisons and `--seed` when pairing measurements. The same executable shares its four-worker budget across consenting worktrees. It owns disposable PostgreSQL, cache compatibility, scheduling, pressure guards and cleanup. The committed adapter owns independent ExUnit coverage, migrations, static checks and selected deep checks. The handoff alone writes the canonical receipt after validating coverage, cleanup and the exact candidate.
 
-The reviewed DevCore release is 1.3.0 at `d5a2a34f3bacdc2a563fcb58d90ccc94c1d91b07`. The approved executable SHA-256 is `82b69a6199eea49a849c014877d70cf4b290b95e96b36091e9bb61f36a238e35`. A missing, incompatible or shadowed executable blocks parallel verification. Install the reviewed release through the centrally governed DevCore installer.
+The reviewed DevCore release is 1.3.1 at `41765e14e55a37fea8d4ed2d0c52034f698df84d`. The approved executable SHA-256 is `7ec4597f8f4ddbc1c82a17f8bea43c8c71d97fae86931ee3b8d51b50e2009406`. A missing, incompatible or shadowed executable blocks parallel verification. Install the reviewed release through the centrally governed DevCore installer.
 
 Explicit serial rollback uses the same command with `--verification serial`. Serial is the default until independent cutover approval. A parallel failure leaves diagnostics and no canonical receipt. The handoff does not switch backends automatically. Keep using the normal DevCore TEST profile for focused development. Hosted CI retains its independent evidence rules.

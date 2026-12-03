@@ -14,9 +14,9 @@ import sys
 from tools import exunit_ci as ci
 
 ADAPTER = ".devcore/verify"
-VERSION = "1.3.0"
-RELEASE = "d5a2a34f3bacdc2a563fcb58d90ccc94c1d91b07"
-SHA256 = "82b69a6199eea49a849c014877d70cf4b290b95e96b36091e9bb61f36a238e35"
+VERSION = "1.3.1"
+RELEASE = "41765e14e55a37fea8d4ed2d0c52034f698df84d"
+SHA256 = "7ec4597f8f4ddbc1c82a17f8bea43c8c71d97fae86931ee3b8d51b50e2009406"
 PROTOCOL = 1
 REGISTRY = Path(".local/state/devcore-verification-v1")
 PORTS = range(55434, 55438)
@@ -30,7 +30,7 @@ def executable():
                "reviewed user-local DevCore is missing or shadowed")
     with open(path, "rb") as handle:
         ci.require(hashlib.file_digest(handle, "sha256").hexdigest() == SHA256,
-                   "installed DevCore digest differs from reviewed v1.3.0")
+                   "installed DevCore digest differs from reviewed v1.3.1")
     for args, expected in [(("--version",), f"devcore-project {VERSION}"),
                            (("verify", "--help"), f"verify")]:
         output = subprocess.check_output([path, *args], text=True, timeout=10)
