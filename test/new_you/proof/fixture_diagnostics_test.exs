@@ -1,0 +1,171 @@
+defmodule NewYou.Proof.FixtureDiagnosticsTest do
+  use ExUnit.Case, async: false
+
+  alias NewYou.{Identity, Repo}
+  alias NewYou.Proof.{P805, P813HoldFixture}
+  alias Ecto.Adapters.SQL.Sandbox
+
+  @canaries %{
+    token: "well238-inert.header.signature",
+    password: "well238-inert-password",
+    secret: "well238-inert-factor",
+    proof: "well238-inert-proof"
+  }
+
+  test "a missing finance scope keeps fixture credentials out of failure diagnostics" do
+    {output, log} =
+      ExUnit.CaptureLog.with_log(fn ->
+        diagnostic(fn ->
+          P813HoldFixture.with_fixture(fn fixture ->
+            assert {:ok, _session} = Identity.authorize_session(fixture.actor.credentials)
+            Process.put(:well238_actor, {fixture.actor.id, fixture.actor.credentials.session_id})
+            authority = Map.put(fixture.grants, :maker, @canaries)
+            Map.fetch!(authority, :finance_close)
+          end)
+        end)
+      end)
+
+    {account_id, session_id} = Process.delete(:well238_actor)
+    assert_cleaned(account_id, session_id)
+    assert_safe(output, log, ["finance_close", "callback", "fixture_diagnostics_test.exs:"])
+  end
+
+  test "callback errors preserve category and source without rendering arbitrary values" do
+    for {category, callback} <- [
+          {"MatchError", fn -> raise MatchError, term: {:error, @canaries} end},
+          {"AssertionError", fn -> assert_ok({:error, @canaries}) end},
+          {"RuntimeError", fn -> raise inspect(@canaries) end},
+          {"UndefinedFunctionError", fn -> raise_with_frame_arguments(:undef) end},
+          {"ArgumentError", &raise_with_frame_arguments/0},
+          {"ArgumentError", fn -> raise_with_frame_arguments({:badarg, @canaries}) end}
+        ] do
+      {output, log} =
+        ExUnit.CaptureLog.with_log(fn ->
+          diagnostic(fn -> P805.with_credential_fixture(callback) end)
+        end)
+
+      assert_safe(output, log, [category, "callback", "fixture_diagnostics_test.exs:"])
+    end
+  end
+
+  test "an independent fixture worker fails before a crash report can render its arguments" do
+    previous = Process.flag(:trap_exit, true)
+
+    try do
+      {output, log} =
+        ExUnit.CaptureLog.with_log(fn ->
+          diagnostic(fn ->
+            P805.with_credential_fixture(fn ->
+              task = P805.independent_fixture_task(&raise_with_frame_arguments/0)
+              pid = task.pid
+              assert {:exit, {reason, frames}} = Task.yield(task, 5_000)
+              assert_receive {:EXIT, ^pid, _}
+              output = Exception.format(:error, reason, frames)
+
+              assert_safe(output, "", ["worker", "ArgumentError", "fixture_diagnostics_test.exs:"])
+            end)
+          end)
+        end)
+
+      assert_safe(output, log, ["fixture cleanup unconfirmed"])
+      assert_safe(log, "", ["worker", "ArgumentError", "fixture_diagnostics_test.exs:"])
+    after
+      Process.flag(:trap_exit, previous)
+    end
+  end
+
+  test "a guardian crash report retains only safe context and fixture teardown still runs" do
+    {output, log} =
+      ExUnit.CaptureLog.with_log(fn ->
+        diagnostic(fn ->
+          P805.with_credential_fixture(fn ->
+            guardian = Process.get({P805, :guardian})
+            monitor = Process.monitor(guardian)
+            send(guardian, {:track, self(), make_ref(), :unsupported, @canaries})
+
+            assert_receive {:DOWN, ^monitor, :process, ^guardian, {reason, frames}}, 5_000
+            output = Exception.format(:error, reason, frames)
+            assert_safe(output, "", ["guardian", "FunctionClauseError", "p8_05_fixture.ex:"])
+          end)
+        end)
+      end)
+
+    assert_safe(output, log, ["fixture cleanup unconfirmed"])
+    assert_safe(log, "", ["guardian", "FunctionClauseError", "p8_05_fixture.ex:"])
+    assert P805.fixture_status() == :available
+  end
+
+  if System.get_env("NEWYOU_WELL238_CHILD") == "1" do
+    @tag :well238_child
+    test "child reports a real failing ExUnit assertion" do
+      P805.with_credential_fixture(fn -> assert_ok({:error, @canaries}) end)
+    end
+  else
+    @tag timeout: 120_000
+    test "actual ExUnit subprocess output preserves failure without fixture arguments" do
+      {output, status} =
+        System.cmd(
+          System.find_executable("mix"),
+          [
+            "test",
+            __ENV__.file,
+            "--only",
+            "well238_child",
+            "--no-compile",
+            "--no-color"
+          ],
+          env: [{"NEWYOU_WELL238_CHILD", "1"}, {"MIX_ENV", "test"}],
+          stderr_to_stdout: true
+        )
+
+      assert status != 0, "expected the child ExUnit test to fail"
+
+      assert_safe(output, "", [
+        "child reports a real failing ExUnit assertion",
+        "Failed: 1 test",
+        "AssertionError",
+        "callback",
+        "fixture_diagnostics_test.exs:"
+      ])
+    end
+  end
+
+  defp assert_ok(result), do: assert({:ok, _} = result)
+
+  defp raise_with_frame_arguments(reason \\ %ArgumentError{}) do
+    :erlang.raise(:error, reason, [
+      {__MODULE__, :raise_with_frame_arguments, [@canaries],
+       file: ~c"fixture_diagnostics_test.exs", line: __ENV__.line}
+    ])
+  end
+
+  defp diagnostic(fun) do
+    fun.()
+  catch
+    kind, reason -> Exception.format(kind, reason, __STACKTRACE__)
+  else
+    _ -> flunk("expected fixture failure")
+  end
+
+  defp assert_safe(output, log, details) do
+    for {_kind, canary} <- @canaries do
+      refute String.contains?(output, canary), "fixture exception disclosed an inert marker"
+      refute String.contains?(log, canary), "fixture log disclosed an inert marker"
+    end
+
+    for detail <- details do
+      assert String.contains?(output, detail), "missing safe diagnostic detail: #{detail}"
+    end
+  end
+
+  defp assert_cleaned(account_id, session_id) do
+    account = Ecto.UUID.dump!(account_id)
+    session = Ecto.UUID.dump!(session_id)
+
+    Sandbox.unboxed_run(Repo, fn ->
+      assert P805.scalar("SELECT count(*) FROM accounts WHERE id = $1", [account]) == 0
+      assert P805.scalar("SELECT count(*) FROM sessions WHERE id = $1", [session]) == 0
+      assert P805.scalar("SELECT count(*) FROM tokens WHERE account_id = $1", [account]) == 0
+    end)
+  end
+end

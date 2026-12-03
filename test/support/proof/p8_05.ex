@@ -6,7 +6,9 @@ defmodule NewYou.Proof.P805 do
   """
   alias Ecto.Adapters.SQL.Sandbox
   alias NewYou.{Audit, Communications, Identity, Repo}
+
   alias NewYou.Proof.{CutPoints, Scenario, SelfTest, RegistrationSeam, P805Fixture}
+  alias NewYou.Proof.FixtureFailure
 
   require Ash.Query
 
@@ -21,10 +23,15 @@ defmodule NewYou.Proof.P805 do
 
   @doc false
   def with_fixture(callback) when is_function(callback, 0) do
-    NewYou.Proof.FixtureObservation.with_scope(fn -> fixture(callback) end)
+    NewYou.Proof.FixtureObservation.with_scope(fn -> fixture(callback, :standard) end)
   end
 
-  defp fixture(callback) do
+  @doc "Runs the same fixture lifecycle with credential-safe setup and callback diagnostics."
+  def with_credential_fixture(callback) when is_function(callback, 0) do
+    NewYou.Proof.FixtureObservation.with_scope(fn -> fixture(callback, :credential_safe) end)
+  end
+
+  defp fixture(callback, diagnostic_mode) do
     projection_key = "p817_test_" <> Ecto.UUID.generate()
     previous_projection_key = Process.get({NewYou.Analytics, :p817_test_projection_key}, :missing)
     cleanup_hook = Process.get({__MODULE__, :fixture_cleanup_hook})
@@ -51,9 +58,9 @@ defmodule NewYou.Proof.P805 do
         Process.put({__MODULE__, :fixture_checked_out}, true)
         fixture_setup_checkpoint(:sandbox_checked_out)
         Process.put({__MODULE__, :consequence_baseline}, capture_consequence_ids())
-        {:returned, callback.()}
+        fixture_callback(diagnostic_mode, callback)
       catch
-        kind, reason -> {:raised, kind, reason, __STACKTRACE__}
+        kind, reason -> fixture_setup_error(diagnostic_mode, kind, reason, __STACKTRACE__)
       end
 
     cleanup_result =
@@ -77,6 +84,17 @@ defmodule NewYou.Proof.P805 do
         raise "P8-05 fixture cleanup unconfirmed after callback failure"
     end
   end
+
+  defp fixture_callback(:standard, callback), do: {:returned, callback.()}
+
+  defp fixture_callback(:credential_safe, callback),
+    do: FixtureFailure.capture(:callback, callback)
+
+  defp fixture_setup_error(:standard, kind, reason, stacktrace),
+    do: {:raised, kind, reason, stacktrace}
+
+  defp fixture_setup_error(:credential_safe, kind, reason, stacktrace),
+    do: FixtureFailure.caught(:setup, kind, reason, stacktrace)
 
   defp configure do
     Application.put_env(:new_you, :identity_registration_binding_keys, %{
@@ -282,7 +300,7 @@ defmodule NewYou.Proof.P805 do
       Task.async(fn ->
         receive do
           {^owner, ^reference} ->
-            run_independent_fixture(fixture, callback)
+            FixtureFailure.protect(:worker, fn -> run_independent_fixture(fixture, callback) end)
         end
       end)
 
@@ -374,7 +392,7 @@ defmodule NewYou.Proof.P805 do
         ports: %{}
       }
 
-      fixture_guardian(state)
+      FixtureFailure.protect(:guardian, fn -> fixture_guardian(state) end)
     end)
   end
 
