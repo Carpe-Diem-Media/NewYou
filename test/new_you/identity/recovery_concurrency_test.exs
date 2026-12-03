@@ -199,12 +199,12 @@ defmodule NewYou.Identity.RecoveryConcurrencyTest do
     scenario = NewYou.Proof.Scenario.start()
 
     {owner, monitor} =
-      NewYou.Proof.Scenario.spawn(scenario, :restart_owner, fn ->
+      NewYou.Proof.Scenario.spawn_credential(scenario, :restart_owner, fn ->
         Process.put({NewYou.Proof.P805, :fixture_cleanup_hook}, fn ->
           send(parent, :fixture_cleanup_started)
         end)
 
-        NewYou.Proof.P805.with_fixture(fn ->
+        NewYou.Proof.P805.with_credential_fixture(fn ->
           request = NewYou.Proof.P805.request()
           {:ok, _} = NewYou.Identity.register(request)
           send(parent, {:fixture_email, request.email})

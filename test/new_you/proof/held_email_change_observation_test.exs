@@ -91,7 +91,7 @@ defmodule NewYou.Proof.HeldEmailChangeObservationTest do
 
     try do
       attempt =
-        P805.with_fixture(fn ->
+        P805.with_credential_fixture(fn ->
           # Register B outside the fixture's cleanup identities. A separate
           # fixture claims these exact synthetic identities in the after block.
           request = %{P805.request() | operation_id: operation_id, email: email}
