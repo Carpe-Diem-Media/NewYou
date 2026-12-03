@@ -9,7 +9,7 @@
     "WELL-198"
   ],
   "implementation_revision": {
-    "git_sha": "683a0eb911a62cbdbb0abcd54a9c995a046925dc",
+    "git_sha": "e7e15218448478ce02633f4d55972606c4c0e3f0",
     "semantics": "WELL-219 fixture receipt, WELL-191 DEV-only Voelgoedwinkel Paystack TEST recovery, and WELL-224 bounded failure diagnostics. WELL-198 adds three-product local TEST checkout, exact component recovery and scoped browser status. The live TEST checkout adapts draft PR #339’s responsive review and status layout and uses the canonical approval packet. A current unexpired Verify reservation supplies the active verification phase. The Chromium proof runs the owning scheduled Verify after handoff and reconnects to the original result. The payer projection classifies a transient Verify read failure without issuing a new payment request. The proof covers actor and session denial, ambiguous handoff, receipt-correction messages, Chromium accessibility semantics and bounded status reads. Master Gate corrections bind the display reason to the current Verify reservation, gate all checkout status and actions on the approved accepted fixture, and allow localized handoff without changing accepted disclosure identity. The founder-approved review places the complete disclosure before acceptance in document and visual order."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -506,6 +506,7 @@
       "cases": [
         "F-01/F-03/F-06 signed and synthetic isolation, duplicate and reordered evidence",
         "F-02 raw body and an actual Bandit-to-Phoenix request",
+        "WELL-239: a second signed receipt is eligible in the same queue. The proof binds the target worker, qualified receipt, verified payment and single Plan right by identity. Replaying the signed bytes preserves all four.",
         "F-04/F-05 counted loopback Verify, rate limit, timeout, mismatch, missing and exhausted job",
         "WELL-232: the TEST scheduler discovers the owned due reference and Oban discards the exact job at the receipt-insert fault. Independent fixture cleanup removes the owned dispatch, receipts and jobs while a foreign due unscheduled dispatch and a foreign queued job remain untouched.",
         "F-06 two fresh BEAMs, independent connections, single held right",
@@ -865,7 +866,7 @@
       "id": "test",
       "path": "test/new_you/commerce/hosted_payment_evidence_test.exs",
       "symbol": "defmodule NewYou.Commerce.HostedPaymentEvidenceTest",
-      "sha256": "d5029c615fd6de8bcd25352a0c3f58bee9321ef0cc9e0bd650790477b28b63f7"
+      "sha256": "457788ddf9b98117925394d0f0de35e4b50f02c7a909cdfec9decf649ea1c39c"
     },
     {
       "id": "fixture_cleanup",
@@ -1057,7 +1058,7 @@
       "id": "s2_correction_status",
       "path": "test/new_you/commerce/hosted_refund_test.exs",
       "symbol": "defp assert_approved_correction_status(",
-      "sha256": "cb5c917e9ee207fff1ecaa67d3427578b2730f4c3ef1a76b565e196a5ce697a7"
+      "sha256": "f841e9496c46ed637b9887b0f96b03326c1982ca4a058ae46c1fb474b7f4a1c9"
     },
     {
       "id": "s2_verify_observation_migration",

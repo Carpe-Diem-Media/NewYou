@@ -6,7 +6,7 @@
     "WELL-237"
   ],
   "implementation_revision": {
-    "git_sha": "683a0eb911a62cbdbb0abcd54a9c995a046925dc",
+    "git_sha": "e7e15218448478ce02633f4d55972606c4c0e3f0",
     "semantics": "TEST commercial authority with decision-bound Audit, provider-disabled component refunds, existing verified-excess recognition, and retention-safe migration rollback. Purchase projection covers all refund collections and first closure rechecks the identified collection. Commercial revocation records the current locked approval authority and session within the Identity transaction."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -785,7 +785,7 @@
       "id": "test_decisions",
       "path": "test/new_you/commerce/hosted_refund_test.exs",
       "symbol": "uses the accepted bundle allocation and recovers without staff authority",
-      "sha256": "cb5c917e9ee207fff1ecaa67d3427578b2730f4c3ef1a76b565e196a5ce697a7"
+      "sha256": "f841e9496c46ed637b9887b0f96b03326c1982ca4a058ae46c1fb474b7f4a1c9"
     },
     {
       "id": "restart",
