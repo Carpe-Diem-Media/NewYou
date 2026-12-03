@@ -8,6 +8,7 @@ OCR v1 schema verified against alibaba/open-code-review 7e5ce06, v1.13.10.
 from __future__ import annotations
 
 import argparse
+from contextlib import nullcontext
 import fcntl
 import json
 import os
@@ -22,7 +23,7 @@ from uuid import uuid4
 # Make repository modules importable when this skill script is run by path.
 sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
 
-from tools import ci_attestation, local_verification, newyou_attest
+from tools import ci_attestation, local_verification, newyou_attest, parallel_admission
 from tools.exunit_ci import CAPACITY, SHARDS
 from tools.foundation_integrity_routing import (
     classify_changed_paths,
@@ -429,7 +430,15 @@ def focused_kind(argv):
 
 
 def local(state_path, binding, paths, focused, deep=False, *,
-          verification=DEFAULT_VERIFICATION, seed=None, workers=None):
+          verification=DEFAULT_VERIFICATION, seed=None, workers=None, parallel_approved=False):
+    parallel = verification == 'parallel'
+    require(parallel_approved == parallel, 'use --approve-parallel with explicit parallel selection and owner approval')
+    require(workers is None or (parallel and workers in (1, 2)), '--workers requires parallel verification with one or two workers')
+    with parallel_admission.exclusive() if parallel else nullcontext() as lease:
+        return run_local(state_path, binding, paths, focused, deep, seed, workers, lease)
+
+
+def run_local(state_path, binding, paths, focused, deep, seed, workers, lease):
     """Invalidate old receipts first; record only observed successful local runs."""
     prior = []
     history_path = state_path.with_name('ocr-history.json')
@@ -457,16 +466,24 @@ def local(state_path, binding, paths, focused, deep=False, *,
     kinds = [focused_kind(c) for c in commands]
     require(any(k.endswith('-test') for k in kinds), 'focused verification requires an explicit repository test command')
     deep = deep or classify_deep_application_changes(paths)
-    if verification == 'parallel':
+    if lease is not None:
         seed = 17 if seed is None else seed
         verify = [local_verification.executable(), 'verify', '--adapter', local_verification.ADAPTER,
-                  '--seed', str(seed)]
-        if workers is not None:
-            verify += ['--workers', str(workers)]
+                  '--seed', str(seed), '--workers', str(workers or 2)]
         if deep:
             verify.append('--deep')
         commands.append(verify)
         kinds.append('parallel')
+        samples = []
+        preflight = state_path.with_name(f'parallel-preflight-{uuid4().hex}.json')
+        print(f'Observing workstation pressure for 120 seconds; evidence {preflight}', flush=True)
+        try:
+            parallel_admission.observe(samples)
+        except (ValueError, OSError) as exc:
+            write_state(preflight, dict(binding=binding, status='deferred', samples=samples, reason=str(exc)))
+            raise
+        write_state(preflight, dict(binding=binding, status='observed', samples=samples))
+        require(worktree()[0] == binding, 'worktree changed during parallel preflight')
     else:
         serial = ['mise', 'exec', '--', 'devcore-project', 'run', 'test', '--', 'mix', 'check']
         if seed is not None:
@@ -479,8 +496,18 @@ def local(state_path, binding, paths, focused, deep=False, *,
     for index, argv in enumerate(commands):
         log = state_path.parent / f'local-{index}.log'
         print(f'Running {shlex.join(argv)}; log {log}', flush=True)
+        options = {}
+        if index < len(kinds) and kinds[index] == 'parallel':
+            verify_base(binding)
+            try:
+                immediate = parallel_admission.recheck(samples)
+            except (ValueError, OSError) as exc:
+                write_state(preflight, dict(binding=binding, status='deferred', samples=samples, reason=str(exc)))
+                raise
+            write_state(preflight, dict(binding=binding, status='admitted', samples=samples, immediate=immediate))
+            options['pass_fds'] = (lease,)
         with private_output(log) as output:
-            process = subprocess.run(argv, cwd=ROOT, stdout=output, stderr=subprocess.STDOUT)
+            process = subprocess.run(argv, cwd=ROOT, stdout=output, stderr=subprocess.STDOUT, **options)
         require(process.returncode == 0, f'local verification failed; inspect {log}; stop before OCR/hosted CI')
         if index < len(kinds) and kinds[index].endswith('-test'):
             report = log.read_text()
@@ -506,7 +533,9 @@ def local(state_path, binding, paths, focused, deep=False, *,
             source = {key: binding[key] for key in ('head', 'tree')}
             result['parallel'] = local_verification.validate_receipt(record, verdict, source,
                                                                      binding['base'], seed, deep)
+            require(result['parallel']['workers'] <= (workers or 2), 'DevCore exceeded the approved worker limit')
             result['parallel']['evidence'] = str(run)
+            result['parallel']['preflight'] = str(preflight)
             verify_base(binding)
         results.append(result)
     state = dict(binding=binding, local=results, ocr_history=prior)
@@ -540,7 +569,9 @@ def main():
     parser.add_argument('--verification', choices=('serial', 'parallel'), default=DEFAULT_VERIFICATION,
                         help='select the local verification backend')
     parser.add_argument('--seed', type=int, help='explicit ExUnit seed for local verification')
-    parser.add_argument('--workers', type=int, choices=(1, 2, 4), help='upper bound for local parallel admission')
+    parser.add_argument('--workers', type=int, choices=(1, 2), help='upper bound for local parallel admission, default 2')
+    parser.add_argument('--approve-parallel', action='store_true',
+                        help='confirm owner approval for this opt-in invocation')
     parser.add_argument('--deep', action='store_true', help='also run check.deep for locally applicable scope')
     parser.add_argument('--pr', type=int, help='optional disambiguation; ordinarily discovered from the worktree')
     parser.add_argument('--budget', type=int, default=DEFAULT_BUDGET, help='soft aggregate OCR token budget')
@@ -552,6 +583,7 @@ def main():
     try:
         require(not any(os.environ.get(k, '').lower() not in ('', '0', 'false') for k in ('CI', 'GITHUB_ACTIONS')),
                 'local developer machine only; subscription-backed OCR is forbidden in CI')
+        require(not args.approve_parallel or args.stage == 'local', '--approve-parallel requires local verification')
         ROOT = Path(command('git', 'rev-parse', '--show-toplevel'))
         binding, paths = worktree()
         if args.stage in ('discover', 'discover-pr'):
@@ -576,10 +608,9 @@ def main():
             if args.stage == 'local':
                 verify_base(binding)
                 require(args.seed is None or 0 <= args.seed <= 1_000_000, 'invalid ExUnit seed')
-                require(args.workers is None or args.verification == 'parallel',
-                        '--workers requires parallel verification')
                 local(state_path, binding, paths, args.focused, args.deep,
-                      verification=args.verification, seed=args.seed, workers=args.workers)
+                      verification=args.verification, seed=args.seed, workers=args.workers,
+                      parallel_approved=args.approve_parallel)
                 return 0
             state = decode(state_path.read_text()) if state_path.exists() else {}
             if args.stage == 'preview':

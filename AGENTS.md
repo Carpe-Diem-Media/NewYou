@@ -390,9 +390,9 @@ Both PostgreSQL roles must remain `NOCREATEDB`.
 
 ## Full local verification
 
-Use the existing code-change-verification handoff executor for full local verification. Its default is serial pending WELL-241 independent operational approval. Use `local --verification parallel` for approved trials and `local --verification serial` for explicit rollback. A parallel failure requires diagnosis. The executor never switches backends to obtain a passing receipt.
+Use the code-change-verification handoff executor for full local verification. Serial is the canonical default. For an owner-approved opt-in invocation, follow the [DevCore verification instructions](.devcore/README.md#parallel-verification). The handoff permits one parallel invocation per user across NewYou worktrees and caps it at two workers. Diagnose any failed or deferred invocation before running another check.
 
-Before parallel verification, run `python3 -m tools.local_verification check-install` in the current worktree. Follow the [DevCore verification instructions](.devcore/README.md#parallel-verification). Focused tests continue through Mise and the normal DevCore TEST profile.
+Focused tests continue through Mise and the normal DevCore TEST profile.
 
 ## Local Elixir toolchain execution
 

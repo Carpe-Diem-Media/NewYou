@@ -20,9 +20,8 @@ If the only problem is a missing or stale Git-ignored worktree-local environment
 (`.env.dev.local` or `.env.test.local`), run `devcore-project render`, then rerun
 `devcore-project doctor`. Continue setup only when doctor passes.
 
-For the opt-in full-verification trial, run `python3 -m tools.local_verification check-install`
-from the actual worktree. See [parallel verification](.devcore/README.md#parallel-verification)
-for the handoff command and rollback option.
+For owner-approved opt-in full verification, follow the [parallel verification](.devcore/README.md#parallel-verification)
+procedure from the actual worktree. Serial is the default.
 
 For authentication, database connectivity, role or ownership, central credential,
 or shared-service failures, stop setup and report the non-secret error. Use
