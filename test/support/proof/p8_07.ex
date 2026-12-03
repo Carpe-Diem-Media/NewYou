@@ -222,13 +222,11 @@ defmodule NewYou.Proof.P807 do
 
   defp fresh_replay(id, registration, old_backend) do
     result =
-      Task.async(fn ->
-        NewYou.Proof.FixtureFailure.protect(:worker, fn ->
-          Sandbox.unboxed_run(Repo, fn ->
-            {P805.scalar("SELECT pg_backend_pid()"),
-             Identity.verify_email(registration.verification_proof),
-             account(registration).email_verified?}
-          end)
+      NewYou.Proof.FixtureFailure.async(fn ->
+        Sandbox.unboxed_run(Repo, fn ->
+          {P805.scalar("SELECT pg_backend_pid()"),
+           Identity.verify_email(registration.verification_proof),
+           account(registration).email_verified?}
         end)
       end)
       |> Task.await(15_000)

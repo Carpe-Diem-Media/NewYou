@@ -220,11 +220,9 @@ defmodule NewYou.Proof.P818 do
     original_backend = P805.scalar("SELECT pg_backend_pid()")
 
     {fresh_backend, fresh_authorization} =
-      Task.async(fn ->
-        NewYou.Proof.FixtureFailure.protect(:worker, fn ->
-          Sandbox.unboxed_run(Repo, fn ->
-            {P805.scalar("SELECT pg_backend_pid()"), Identity.authorize_session(credentials)}
-          end)
+      NewYou.Proof.FixtureFailure.async(fn ->
+        Sandbox.unboxed_run(Repo, fn ->
+          {P805.scalar("SELECT pg_backend_pid()"), Identity.authorize_session(credentials)}
         end)
       end)
       |> Task.await(10_000)

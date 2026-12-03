@@ -81,6 +81,12 @@ defmodule NewYou.Proof.FixtureFailure do
     kind, reason -> caught(phase, kind, reason, __STACKTRACE__)
   end
 
+  @doc "Starts a linked TEST task with bounded worker failure diagnostics."
+  @spec async((-> term())) :: Task.t()
+  def async(callback) when is_function(callback, 0) do
+    Task.async(fn -> protect(:worker, callback) end)
+  end
+
   def protect(phase, callback) do
     case capture(phase, callback) do
       {:returned, value} -> value

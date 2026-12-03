@@ -231,12 +231,10 @@ defmodule NewYou.Proof.P809 do
       )
 
       {backend, result} =
-        Task.async(fn ->
-          NewYou.Proof.FixtureFailure.protect(:worker, fn ->
-            Sandbox.unboxed_run(Repo, fn ->
-              {P805.scalar("SELECT pg_backend_pid()"),
-               Identity.authenticate_password(request.email, request.password)}
-            end)
+        NewYou.Proof.FixtureFailure.async(fn ->
+          Sandbox.unboxed_run(Repo, fn ->
+            {P805.scalar("SELECT pg_backend_pid()"),
+             Identity.authenticate_password(request.email, request.password)}
           end)
         end)
         |> Task.await(15_000)
@@ -307,16 +305,14 @@ defmodule NewYou.Proof.P809 do
   end
 
   defp fresh(credentials) do
-    Task.async(fn ->
-      NewYou.Proof.FixtureFailure.protect(:worker, fn ->
-        :ok = Sandbox.checkout(Repo, sandbox: false)
+    NewYou.Proof.FixtureFailure.async(fn ->
+      :ok = Sandbox.checkout(Repo, sandbox: false)
 
-        try do
-          {P805.scalar("SELECT pg_backend_pid()"), Identity.authorize_session(credentials)}
-        after
-          Sandbox.checkin(Repo)
-        end
-      end)
+      try do
+        {P805.scalar("SELECT pg_backend_pid()"), Identity.authorize_session(credentials)}
+      after
+        Sandbox.checkin(Repo)
+      end
     end)
     |> Task.await(15_000)
   end
