@@ -1,11 +1,24 @@
 defmodule NewYou.Proof.FixtureFailure do
   @moduledoc """
   Failure raised by a credential-bearing TEST fixture. Diagnostic text is
-  constructed from the fixture phase, a known exception category and, for
-  known grant scopes, the missing scope. The original failure stays private.
+  constructed from the fixture phase, a known exception category, and an
+  allowlisted missing scope or proof control. The original failure stays private.
   """
 
-  defexception [:phase, :category, :scope]
+  defexception [:phase, :category, :scope, :detail]
+
+  # These exact, value-free controls distinguish an expected proof failure
+  # from any other failure in the same phase and exception category.
+  @assertion_details [
+    "held email change created a delivery attempt",
+    "recovery fixture request did not commit after 3 bounded attempts",
+    "pre-checkpoint timeout not proven: transaction committed",
+    "the exact transaction was no longer in progress at the cut"
+  ]
+  @runtime_details [
+    "fixture DeliveryAttempt INSERT did not return its UUID",
+    "synthetic listener setup failure"
+  ]
 
   @scopes [
     :finance_inspect,
@@ -27,6 +40,7 @@ defmodule NewYou.Proof.FixtureFailure do
     Ecto.ConstraintError,
     ErlangError,
     ExUnit.AssertionError,
+    File.CopyError,
     FunctionClauseError,
     MatchError,
     Postgrex.Error,
@@ -48,6 +62,11 @@ defmodule NewYou.Proof.FixtureFailure do
   }
 
   @impl true
+  def message(%__MODULE__{phase: phase, category: category, detail: detail})
+      when is_binary(detail) do
+    "P8-05 fixture #{phase} failed (#{category}): #{detail}"
+  end
+
   def message(%__MODULE__{phase: phase, category: category, scope: nil}) do
     "P8-05 fixture #{phase} failed (#{category})"
   end
@@ -62,6 +81,12 @@ defmodule NewYou.Proof.FixtureFailure do
     kind, reason -> caught(phase, kind, reason, __STACKTRACE__)
   end
 
+  @doc "Starts a linked TEST task with bounded worker failure diagnostics."
+  @spec async((-> term())) :: Task.t()
+  def async(callback) when is_function(callback, 0) do
+    Task.async(fn -> protect(:worker, callback) end)
+  end
+
   def protect(phase, callback) do
     case capture(phase, callback) do
       {:returned, value} -> value
@@ -72,9 +97,28 @@ defmodule NewYou.Proof.FixtureFailure do
   def caught(phase, kind, reason, stacktrace) do
     # Some Erlang exception normalizers inspect the original argument.
     {category, scope} = details(kind, reason)
-    failure = %__MODULE__{phase: phase, category: category, scope: scope}
+
+    failure = %__MODULE__{
+      phase: phase,
+      category: category,
+      scope: scope,
+      detail: detail(kind, reason)
+    }
+
     {:raised, kind, failure, Enum.map(stacktrace, &safe_frame/1)}
   end
+
+  defp detail(:error, %ExUnit.AssertionError{message: message})
+       when message in @assertion_details,
+       do: message
+
+  defp detail(:error, %RuntimeError{message: message}) when message in @runtime_details,
+    do: message
+
+  defp detail(:error, %RuntimeError{message: message}),
+    do: NewYou.Proof.P805Browser.failure_detail(message)
+
+  defp detail(_, _), do: nil
 
   defp details(:error, %KeyError{key: key}), do: missing_key(key)
   defp details(:error, {:badkey, key, _term}), do: missing_key(key)
