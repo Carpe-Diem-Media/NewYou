@@ -6,7 +6,7 @@
     "WELL-221"
   ],
   "implementation_revision": {
-    "git_sha": "82f2bc77875700d943918d2785a883448a52d1a2",
+    "git_sha": "1e4501fc64a92cbf043a257f182a23f5dc095f21",
     "semantics": "Provider-disabled refund dispatch, recoverable capped reads, source-qualified excess, durable provider ID conflict classification and privacy-safe Entitlements convergence."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -780,7 +780,7 @@
     }
   ],
   "proof_limitations": [
-    "All execution evidence is TEST-local. Provider-stage EV-010/011/024–029/048/051/053 and actual-stack activation remain with the existing gated tickets.",
+    "All execution evidence is TEST-local. Provider-stage EV-010/011/024\u2013029/048/051/053 and actual-stack activation remain with the existing gated tickets.",
     "Hosted Assessment and bundle checkout remain outside this slice. Bundle attribution uses the existing qualified synthetic fixtures.",
     "WELL-235 adds fixture discovery receipts only after an existing claim is present. Refund owner qualification still checks immutable binding and does not issue a new claim. See commerce.fixture_reconciliation.",
     "The separate staff authority and provider-disabled settlement path are covered by commerce.fixture_commercial_authority."
@@ -885,7 +885,7 @@
       "id": "cleanup",
       "path": "test/support/proof/p8_05.ex",
       "symbol": "defp cleanup_fixture_refunds",
-      "sha256": "721daa7579496243456cfe71be33cbdc6be4e22d2221e62cec18237353d89f92"
+      "sha256": "523ba46a690fa65df4171a682b2c122fa5241e105d89a2ed2189f6912a7923a2"
     },
     {
       "id": "test",
