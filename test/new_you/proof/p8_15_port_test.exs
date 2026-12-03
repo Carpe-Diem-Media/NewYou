@@ -99,6 +99,35 @@ defmodule NewYou.Proof.P815PortTest do
     refute inspect(result) =~ "private-canary"
   end
 
+  test "keeps Commerce restart diagnostics limited to fixed phases and categories" do
+    result =
+      P815Port.run(
+        System.find_executable("sh"),
+        [
+          "-c",
+          """
+          printf '%s\n' P815_STARTED P815_OPERATION P815_PHASE_COMMERCE_DELIVERY \
+            P815_CHECKPOINT P815_PHASE_COMMERCE_ACK P815_PHASE_COMMERCE_private-canary \
+            P815_FAILURE_CLASS_COMMERCE_RESTART private-canary
+          exit 1
+          """
+        ],
+        "",
+        1_000
+      )
+
+    assert %{
+             status: {:exit, 1},
+             cleanup: :confirmed,
+             marker: nil,
+             checkpoint?: true,
+             phases: [:commerce_delivery, :commerce_ack],
+             failure_class: :commerce_restart
+           } = result
+
+    refute inspect(result) =~ "private-canary"
+  end
+
   test "reports a nonzero exit without retaining arbitrary output" do
     result =
       P815Port.run(System.find_executable("sh"), ["-c", "printf secret; exit 17"], "", 1_000)

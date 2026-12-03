@@ -21,7 +21,7 @@ defmodule NewYou.Commerce.HostedPaymentEvidenceTest do
 
   alias NewYou.Commerce.Schedulers.VerifyFixtureReference, as: VerifyFixtureScheduler
   alias NewYou.Commerce.Workers.{ProcessFixtureReceipt, VerifyFixtureReference}
-  alias NewYou.Proof.{FreshMix, P805, P815Port}
+  alias NewYou.Proof.{CommerceRecovery, FreshMix, P805, P815Port}
 
   import Ecto.Query, only: [from: 2]
   import NewYou.Commerce.OfferFixtures
@@ -1219,7 +1219,7 @@ defmodule NewYou.Commerce.HostedPaymentEvidenceTest do
 
   test "Bandit delivers signed raw bytes to the Phoenix endpoint and receipt jobs rediscover them",
        %{key: key} do
-    P805.with_fixture(fn ->
+    P805.with_credential_fixture(fn ->
       with_checkout(fn accepted, recipient, reference, _observed ->
         {:ok, listener} =
           Bandit.start_link(plug: __MODULE__, ip: {127, 0, 0, 1}, port: 0, startup_log: false)
@@ -1240,16 +1240,43 @@ defmodule NewYou.Commerce.HostedPaymentEvidenceTest do
                      redirect: false
                    )
 
-          assert [%{source: :webhook, state: :pending}] = evidence(reference)
+          assert [%{id: receipt_id, source: :webhook, state: :pending}] = evidence(reference)
           assert [] == payments(accepted)
+          assert [] == CommerceRecovery.jobs(ProcessFixtureReceipt, receipt_id)
 
-          assert %{success: 2, failure: 0, discard: 0} =
-                   AshOban.Test.schedule_and_run_triggers(
-                     {HostedPaymentReceipt, :process_fixture_receipt}
-                   )
+          foreign_reference = foreign_reference(reference)
+          foreign_raw = webhook(foreign_reference)
+          P805.track_webhook_receipt_digest(:crypto.hash(:sha256, foreign_raw))
+          assert post(foreign_raw, signature(key, foreign_raw)).status == 202
+          assert [%{id: foreign_id, state: :pending}] = evidence(foreign_reference)
 
-          [payment] = payments(accepted)
-          assert source_right(accepted, recipient, payment.id)
+          CommerceRecovery.drain!({HostedPaymentReceipt, :process_fixture_receipt})
+
+          assert [%{id: ^receipt_id, state: :qualified}] = evidence(reference)
+
+          assert [{_, "completed"}] =
+                   jobs = CommerceRecovery.jobs(ProcessFixtureReceipt, receipt_id)
+
+          assert [{_, "completed"}] = CommerceRecovery.jobs(ProcessFixtureReceipt, foreign_id)
+          assert [%{id: ^foreign_id, state: :quarantined}] = evidence(foreign_reference)
+
+          assert [
+                   %{
+                     id: payment_id,
+                     fixture_receipt_id: ^receipt_id,
+                     fixture_transaction_id: transaction
+                   }
+                 ] = payments(accepted)
+
+          assert transaction == Integer.to_string(@transaction)
+          right_id = source_right(accepted, recipient, payment_id)
+
+          assert post(raw, signature(key, raw)).status == 202
+          CommerceRecovery.drain!({HostedPaymentReceipt, :process_fixture_receipt})
+          assert [%{id: ^receipt_id, state: :qualified}] = evidence(reference)
+          assert ^jobs = CommerceRecovery.jobs(ProcessFixtureReceipt, receipt_id)
+          assert [%{id: ^payment_id}] = payments(accepted)
+          assert ^right_id = source_right(accepted, recipient, payment_id)
         after
           Supervisor.stop(listener)
         end
