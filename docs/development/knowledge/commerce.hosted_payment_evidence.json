@@ -9,7 +9,7 @@
     "WELL-198"
   ],
   "implementation_revision": {
-    "git_sha": "1e4501fc64a92cbf043a257f182a23f5dc095f21",
+    "git_sha": "c84f5233a13953653a9e68afd650e21a20ee1d1c",
     "semantics": "WELL-219 fixture receipt, WELL-191 DEV-only Voelgoedwinkel Paystack TEST recovery, and WELL-224 bounded failure diagnostics. WELL-198 adds three-product local TEST checkout, exact component recovery and scoped browser status. The live TEST checkout adapts draft PR #339\u2019s responsive review and status layout and uses the canonical approval packet. A current unexpired Verify reservation supplies the active verification phase. The Chromium proof runs the owning scheduled Verify after handoff and reconnects to the original result. The payer projection classifies a transient Verify read failure without issuing a new payment request. The proof covers actor and session denial, ambiguous handoff, receipt-correction messages, Chromium accessibility semantics and bounded status reads. Master Gate corrections bind the display reason to the current Verify reservation, gate all checkout status and actions on the approved accepted fixture, and allow localized handoff without changing accepted disclosure identity. The founder-approved review places the complete disclosure before acceptance in document and visual order."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -753,6 +753,7 @@
     }
   ],
   "proof_limitations": [
+    "Provider API diagnostics separates a manual control from offline proof and actual provider access. The isolated DEV Verify proof exercises structured edge denial, provider permission denial and HTML 403 responses with no payment or Entitlements effect before qualified recovery.",
     "WELL-219 proof covers the earlier standalone Plan fixture foundation. WELL-198 adds provider-disabled checkout and component recovery proof for eligible Assessment, Plan and bundle. WELL-221 refund qualification remains separately documented in commerce.fixture_refunds.json.",
     "The evidence records keep normalized fields and digests for the fixture lifetime. Tests that commit webhook receipts outside a purchase register the exact digest before ingress, so scoped P805 teardown can remove those receipts and their work. Raw bytestream capture or production retention policies require separate authority.",
     "A legacy claim without an authenticated listener pin remains visible and cannot send a Verify request. Qualified signed evidence can still settle it. A failed TLS handshake can reach a reused loopback socket before HTTP begins.",
@@ -766,6 +767,12 @@
     "WELL-176"
   ],
   "sources": [
+    {
+      "id": "provider_api_diagnostics",
+      "path": "docs/development/provider-api-diagnostics.md",
+      "symbol": "## Keep the evidence boundaries",
+      "sha256": "d6cb8933a8123c187287c751eb0414f0c4acbf538d1af02c47c7a2fbfc2be1ac"
+    },
     {
       "id": "legacy_verify_backfill",
       "path": "priv/repo/migrations/20261129140000_schedule_legacy_paystack_test_claims.exs",
@@ -944,7 +951,7 @@
       "id": "actual_dev_proof",
       "path": "test/proof/well190_dev_checkout.exs",
       "symbol": "defp prove_payment",
-      "sha256": "befa4de72be9c53ead16dda04a61415a7b9ab4df0b0294e469332b23d7617200"
+      "sha256": "8ba08f78244c5aead0cc5046d5e3f50e49020a068b51b70027b5b11c7a3328bc"
     },
     {
       "id": "actual_signature_test",
@@ -998,7 +1005,7 @@
       "id": "response_catalogue_test",
       "path": "test/new_you/commerce/paystack_response_test.exs",
       "symbol": "defmodule NewYou.Commerce.PaystackResponseTest",
-      "sha256": "7fe3b3c88efae2739b356561f5fb5da72f486ce04dd8e877a20d6f9367db3112"
+      "sha256": "72defdf8fb5ec3a0ac78d2c4e5406641907f77ae680c722804e81f269e95f547"
     },
     {
       "id": "response_matrix",

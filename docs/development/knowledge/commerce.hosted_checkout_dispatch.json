@@ -8,7 +8,7 @@
     "WELL-198"
   ],
   "implementation_revision": {
-    "git_sha": "2eec4a3b589dd4254c53f7ec0d21ac6b2c9dd792",
+    "git_sha": "c84f5233a13953653a9e68afd650e21a20ee1d1c",
     "semantics": "WELL-190 allows local DEV execution for an exact operator-approved Plan and current self-payer. HostedCheckout alone builds and runs Initialize after independently observing its newly committed dispatch claim. TEST fixture isolation, runtime activation, request redaction and no-retry behavior are verified locally. WELL-198 composes the same owner boundary for the exact locale-approved quote and original hosted attempt in the provider-disabled TEST fixture. In local TEST, this composition supports eligible Assessment, Plan and bundle."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -577,6 +577,7 @@
     }
   ],
   "proof_limitations": [
+    "Provider API diagnostics explains the authorized manual cURL control and shared request budget. Offline Initialize 403 tests prove one send and preserve the original claim. They do not qualify external Req/Finch compatibility.",
     "Dispatch proofs cover binding, actor authority, request and durable-effect counts, recovery, redaction and migration. WELL-198 additionally proves the three eligible products through provider-disabled TEST checkout. Payment reconciliation and entitlement application are owned separately and require their own proof.",
     "NewYou exercises actual-stack HTTPS against an independently counted local receiver. Master Gate correction tests stayed closed to external egress. The prior R399 operation remains an earlier exact-source receipt. E1a-07 operational qualification and E1a-09 stage obligations remain open for WELL-176 and later integration proof, subject to explicit scope disposition; no empirical PASS follows.",
     "An unresolved dispatch does not establish irreversible nonpayability or authorize a replacement attempt. Existing paid or corrected sources remain ineligible. Assessment and bundle dispatch is supported in provider-disabled local TEST and excluded from genuine DEV Paystack. WELL-198 does not authorize production or public release."
@@ -586,10 +587,16 @@
   ],
   "sources": [
     {
+      "id": "provider_api_diagnostics",
+      "path": "docs/development/provider-api-diagnostics.md",
+      "symbol": "## Keep the evidence boundaries",
+      "sha256": "d6cb8933a8123c187287c751eb0414f0c4acbf538d1af02c47c7a2fbfc2be1ac"
+    },
+    {
       "id": "dev_proof",
       "path": "test/proof/well190_dev_checkout.exs",
       "symbol": "defmodule NewYou.Proof.DevelopmentCheckout",
-      "sha256": "befa4de72be9c53ead16dda04a61415a7b9ab4df0b0294e469332b23d7617200"
+      "sha256": "8ba08f78244c5aead0cc5046d5e3f50e49020a068b51b70027b5b11c7a3328bc"
     },
     {
       "id": "dev_proof_runner",
@@ -667,7 +674,7 @@
       "id": "transport_test",
       "path": "test/new_you/commerce/hosted_checkout_transport_test.exs",
       "symbol": "defmodule NewYou.Commerce.HostedCheckoutTransportTest",
-      "sha256": "245594886636f6fa6bd0eee38bca262ac43bab86950c4d9d76ca6824cbb7da99"
+      "sha256": "40a99ed8f5c19920e4f680fb8335a3a40534031c9cebab64075fcc051484e22b"
     },
     {
       "id": "migration_test",
