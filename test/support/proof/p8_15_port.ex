@@ -522,6 +522,11 @@ defmodule NewYou.Proof.P815Port do
   defp phases(lines) do
     # Never return arbitrary child output, identifiers or exception messages.
     allowed = %{
+      "P815_PHASE_COMMERCE_READ" => :commerce_read,
+      "P815_PHASE_COMMERCE_RECEIPT" => :commerce_receipt,
+      "P815_PHASE_COMMERCE_DELIVERY" => :commerce_delivery,
+      "P815_PHASE_COMMERCE_ACK" => :commerce_ack,
+      "P815_PHASE_COMMERCE_REPLAY" => :commerce_replay,
       "P815_PHASE_TRANSACTION_ENTERED" => :transaction_entered,
       "P815_PHASE_ACCOUNT_LOCKED" => :account_locked,
       "P815_PHASE_RESUME_VERIFIED_CHANNEL" => :resume_verified_channel,
@@ -557,6 +562,7 @@ defmodule NewYou.Proof.P815Port do
   defp failure_class(lines) do
     cond do
       "P815_FAILURE_CLASS_DBConnection.ConnectionError" in lines -> :connection
+      "P815_FAILURE_CLASS_COMMERCE_RESTART" in lines -> :commerce_restart
       Enum.any?(lines, &String.starts_with?(&1, "P815_FAILURE_CLASS_")) -> :other
       true -> nil
     end

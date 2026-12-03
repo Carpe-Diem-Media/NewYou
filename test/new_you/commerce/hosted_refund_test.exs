@@ -8,7 +8,7 @@ defmodule NewYou.Commerce.HostedRefundTest do
   alias NewYou.Commerce.{HostedCheckout, HostedCheckoutReceiver, HostedPaymentEvidence}
   alias NewYou.Commerce.{FixtureDispute, FixtureDisputeReceipt, FixtureDisputes}
   alias NewYou.Commerce.{OfferAdmission, VerifiedPayment}
-  alias NewYou.Proof.{FixtureFailure, FreshMix, P805, P815Port}
+  alias NewYou.Proof.{CommerceRecovery, FixtureFailure, FreshMix, P805, P815Port}
   alias NewYou.Privacy.SyntheticSuppression
   alias Ecto.Adapters.SQL.Sandbox
 
@@ -2036,8 +2036,14 @@ defmodule NewYou.Commerce.HostedRefundTest do
     {dispute, refund, right_id} =
       prepare_restoration_and_refund(key, accepted, payment, payer, recipient)
 
-    assert %{success: 2, failure: 0, discard: 0, queues_not_drained: []} =
-             AshOban.Test.schedule_and_run_triggers({FixtureDispute, :deliver})
+    worker = NewYou.Commerce.Workers.DeliverFixtureDispute
+    before = CommerceRecovery.jobs(worker, dispute.id)
+    foreign = pending_foreign_dispute(key)
+
+    CommerceRecovery.drain!({FixtureDispute, :deliver})
+
+    assert [{_, "completed"}] = CommerceRecovery.jobs(worker, dispute.id) -- before
+    assert_foreign_dispute_delivered(foreign)
 
     assert %{effect_version: restored_version, acknowledged_version: restored_version} =
              Ash.get!(FixtureDispute, dispute.id, authorize?: false)
@@ -2064,15 +2070,28 @@ defmodule NewYou.Commerce.HostedRefundTest do
     assert {:ok, %{state: :unresolved, claim_id: ^claim}} =
              Commerce.dispatch_fixture_refund(payer.credentials, refund.id)
 
-    recover_refund_suspension(dispute.id, right_id, restored_version)
+    recover_refund_suspension(key, dispute.id, right_id, restored_version)
     assert %{state: :held_unconsumed} = stored_plan_right(unrelated)
 
     assert 202 == send_evidence(key, refund_data(refund), "processed")
     process_evidence(refund.reference)
 
-    assert %{success: 2, failure: 0, discard: 0, queues_not_drained: []} =
-             AshOban.Test.schedule_and_run_triggers({NewYou.Commerce.FixtureRefund, :deliver})
+    foreign_refund = pending_foreign_refund_delivery(key)
+    worker = Commerce.Workers.DeliverFixtureRefund
 
+    assert %{state: :processed, acknowledged_at: nil} = read_refund(refund.id)
+    assert [] = CommerceRecovery.jobs(worker, refund.id)
+    assert [] = CommerceRecovery.jobs(worker, foreign_refund.id)
+
+    CommerceRecovery.drain!({Commerce.FixtureRefund, :deliver})
+
+    assert [{_, "completed"}] = CommerceRecovery.jobs(worker, refund.id)
+    assert [{_, "completed"}] = CommerceRecovery.jobs(worker, foreign_refund.id)
+
+    assert %{state: :processed, claim_id: ^claim, acknowledged_at: %DateTime{}} =
+             read_refund(refund.id)
+
+    assert %{state: :processed, acknowledged_at: %DateTime{}} = read_refund(foreign_refund.id)
     assert %{state: :ended} = stored_plan_right(right_id)
     assert [%{id: ^unrelated}] = plan_rights(recipient)
     assert {:ok, :none} = FixtureDisputes.correction_overlap(dispute.id)
@@ -2084,6 +2103,18 @@ defmodule NewYou.Commerce.HostedRefundTest do
     assert [%{id: refund_id}] = purchase_refunds(accepted)
     assert refund_id == refund.id
     refute_received {^tag, "POST", "/refund", _, _}
+  end
+
+  defp pending_foreign_refund_delivery(key) do
+    with_paid_plan(fn accepted, payment, payer, recipient, _, tag ->
+      refund = dispatch_claim(accepted, payment, payer, recipient, tag)
+      assert 202 == send_evidence(key, refund_data(refund), "processed")
+      process_evidence(refund.reference)
+
+      assert %{state: :processed, acknowledged_at: nil} = pending = read_refund(refund.id)
+      AshOban.Test.assert_would_schedule(pending, :deliver)
+      pending
+    end)
   end
 
   test "a claim between restoration commit and acknowledgement leaves a discoverable effect" do
@@ -2130,7 +2161,7 @@ defmodule NewYou.Commerce.HostedRefundTest do
     assert %{acknowledged_version: ^previous_ack} =
              Ash.get!(FixtureDispute, dispute.id, authorize?: false)
 
-    recover_refund_suspension(dispute.id, right_id, restored_version)
+    recover_refund_suspension(key, dispute.id, right_id, restored_version)
     refute_received {^tag, "POST", "/refund", _, _}
   end
 
@@ -2165,17 +2196,16 @@ defmodule NewYou.Commerce.HostedRefundTest do
     end)
   end
 
-  defp recover_refund_suspension(id, right_id, restored_version) do
+  defp recover_refund_suspension(key, id, right_id, restored_version) do
+    foreign = pending_foreign_dispute(key)
+
     before = Ash.get!(FixtureDispute, id, authorize?: false)
 
-    {executable, arguments} =
-      FreshMix.command(["run", "--no-compile", "test/proof/well223_dispute_restart.exs"])
-
-    diagnostic =
-      P815Port.run(executable, arguments, Jason.encode!(%{id: id, phase: "effect"}), 60_000)
+    assert %{status: :ok, cleanup: :confirmed, marker: :well223_completed} =
+             run_dispute_effect(id)
 
     assert %{state: :suspended} = stored_plan_right(right_id)
-    assert %{status: :ok, cleanup: :confirmed, marker: :well223_completed} = diagnostic
+    assert_foreign_dispute_delivered(foreign)
 
     version = restored_version + 1
     assert before.effect_version == version
@@ -2188,6 +2218,79 @@ defmodule NewYou.Commerce.HostedRefundTest do
              effect_version: ^version,
              acknowledged_version: ^version
            } = Ash.get!(FixtureDispute, id, authorize?: false)
+  end
+
+  test "foreign delivery cannot certify a target whose worker is still scheduled" do
+    P805.with_credential_fixture(fn ->
+      with_paid_plan(fn accepted, payment, payer, recipient, _, _ ->
+        with_signing_key(fn key ->
+          {target, _, right_id} =
+            prepare_restoration_and_refund(key, accepted, payment, payer, recipient)
+
+          AshOban.Test.assert_would_schedule(target, :deliver)
+
+          held_job =
+            target
+            |> AshOban.build_trigger(:deliver, schedule_in: 3_600)
+            |> Oban.insert!()
+
+          foreign = pending_foreign_dispute(key)
+
+          assert %{
+                   status: {:exit, 1},
+                   cleanup: :confirmed,
+                   exit_status: 1,
+                   marker: nil,
+                   checkpoint?: true,
+                   failure_class: :commerce_restart,
+                   phases: [:commerce_delivery, :commerce_ack]
+                 } = run_dispute_effect(target.id)
+
+          assert_foreign_dispute_delivered(foreign)
+
+          assert %{state: "scheduled", attempt: 0} = Repo.get!(Oban.Job, held_job.id)
+
+          assert %{acknowledged_version: ack} =
+                   Ash.get!(FixtureDispute, target.id, authorize?: false)
+
+          assert ack == target.acknowledged_version
+          assert %{state: :suspended} = stored_plan_right(right_id)
+
+          assert :ok = Oban.delete_job(held_job)
+
+          assert %{status: :ok, cleanup: :confirmed, marker: :well223_completed} =
+                   run_dispute_effect(target.id)
+
+          assert %{state: :held_unconsumed} = stored_plan_right(right_id)
+        end)
+      end)
+    end)
+  end
+
+  defp run_dispute_effect(id) do
+    {executable, arguments} =
+      FreshMix.command(["run", "--no-compile", "test/proof/well223_dispute_restart.exs"])
+
+    P815Port.run(executable, arguments, Jason.encode!(%{id: id, phase: "effect"}), 60_000)
+  end
+
+  defp assert_foreign_dispute_delivered(foreign) do
+    version = foreign.effect_version
+
+    assert %{effect_version: ^version, acknowledged_version: ^version} =
+             Ash.get!(FixtureDispute, foreign.id, authorize?: false)
+
+    assert [{_, "completed"}] =
+             CommerceRecovery.jobs(NewYou.Commerce.Workers.DeliverFixtureDispute, foreign.id)
+  end
+
+  defp pending_foreign_dispute(key) do
+    with_paid_plan(fn _, payment, _, _, _, _ ->
+      assert 202 == send_event(key, "fixture.dispute", dispute_data(payment))
+      dispute = apply_dispute_receipts(payment)
+      AshOban.Test.assert_would_schedule(dispute, :deliver)
+      dispute
+    end)
   end
 
   defp stored_plan_right(id),
