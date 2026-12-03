@@ -291,7 +291,7 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
       refute_receive {^tag, "POST", "/refund", _, _}, 6_000
 
       assert {:ok, %{claim_id: ^claim, state: :unresolved}} = record(attrs)
-      assert_signed_receipts(persisted.id, refund)
+      assert_signed_receipts(persisted.id, refund, listener)
     end)
   end
 
@@ -316,7 +316,7 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
     |> Task.await()
   end
 
-  defp assert_signed_receipts(intent_id, refund) do
+  defp assert_signed_receipts(intent_id, refund, listener) do
     now = System.system_time(:second)
     key = :crypto.strong_rand_bytes(32)
     mode = {:v1, [key]}
@@ -364,6 +364,18 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
     assert Enum.sort(Enum.map(receipts, & &1.status)) == [:pending, :processed]
     assert Enum.map(receipts, & &1.provider_refund_id) |> Enum.uniq() == [refund["id"]]
     assert %{state: :unresolved} = Ash.get!(PaystackRefundIntent, intent_id, authorize?: false)
+
+    failed = Jason.encode!(%{event: "refund.failed", data: Map.put(refund, "status", "failed")})
+
+    assert :ok =
+             HostedPaymentEvidence.ingest_paystack_refund_fixture(
+               failed,
+               sign.(failed),
+               mode,
+               now
+             )
+
+    assert {:unresolved, :conflicting_signed_evidence} = recover(intent_id, listener)
   end
 
   defp contend(operation) do

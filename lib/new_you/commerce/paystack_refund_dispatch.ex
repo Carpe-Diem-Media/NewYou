@@ -6,11 +6,14 @@ if Mix.env() in [:dev, :test] do
       PaystackCheckout,
       PaystackRefundIntent,
       PaystackRefundObservation,
+      PaystackRefundReceipt,
       PaystackRefundSource,
       Purchase
     }
 
     alias NewYou.Repo
+
+    require Ash.Query
 
     @unavailable {:error, :refund_dispatch_unavailable}
 
@@ -57,16 +60,40 @@ if Mix.env() in [:dev, :test] do
              list_refunds(read, :reference, intent.reference),
            {:ok, %{provider_refund_id: provider_id}} <-
              PaystackRefundObservation.qualify(reference_row, intent),
-           {:ok, source_rows} <- list_refunds(read, :transaction, intent.transaction_id) do
-        PaystackRefundObservation.reconcile(
-          reference_rows,
-          source_rows,
-          read.({:id, provider_id}),
-          intent
-        )
+           {:ok, source_rows} <- list_refunds(read, :transaction, intent.transaction_id),
+           {:ok, observation} <-
+             PaystackRefundObservation.reconcile(
+               reference_rows,
+               source_rows,
+               read.({:id, provider_id}),
+               intent
+             ) do
+        corroborate_signed_receipts(intent.id, observation)
       else
         {:unresolved, _} = unresolved -> unresolved
         _ -> {:unresolved, :uncorroborated_refund}
+      end
+    end
+
+    defp corroborate_signed_receipts(
+           id,
+           %{provider_refund_id: provider_id, status: observed} = result
+         ) do
+      conflicts =
+        Repo.without_query_telemetry(fn ->
+          PaystackRefundReceipt
+          |> Ash.Query.filter(intent_id == ^id)
+          |> Ash.Query.filter(
+            provider_refund_id != ^provider_id or
+              (status in [:processed, :failed] and status != ^observed)
+          )
+          |> Ash.exists(authorize?: false)
+        end)
+
+      case conflicts do
+        {:ok, false} -> {:ok, result}
+        {:ok, true} -> {:unresolved, :conflicting_signed_evidence}
+        _ -> {:unresolved, :signed_evidence_unavailable}
       end
     end
 
