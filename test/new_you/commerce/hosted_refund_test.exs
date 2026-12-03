@@ -2076,9 +2076,22 @@ defmodule NewYou.Commerce.HostedRefundTest do
     assert 202 == send_evidence(key, refund_data(refund), "processed")
     process_evidence(refund.reference)
 
-    assert %{success: 2, failure: 0, discard: 0, queues_not_drained: []} =
-             AshOban.Test.schedule_and_run_triggers({NewYou.Commerce.FixtureRefund, :deliver})
+    foreign_refund = pending_foreign_refund_delivery(key)
+    worker = Commerce.Workers.DeliverFixtureRefund
 
+    assert %{state: :processed, acknowledged_at: nil} = read_refund(refund.id)
+    assert [] = CommerceRecovery.jobs(worker, refund.id)
+    assert [] = CommerceRecovery.jobs(worker, foreign_refund.id)
+
+    CommerceRecovery.drain!({Commerce.FixtureRefund, :deliver})
+
+    assert [{_, "completed"}] = CommerceRecovery.jobs(worker, refund.id)
+    assert [{_, "completed"}] = CommerceRecovery.jobs(worker, foreign_refund.id)
+
+    assert %{state: :processed, claim_id: ^claim, acknowledged_at: %DateTime{}} =
+             read_refund(refund.id)
+
+    assert %{state: :processed, acknowledged_at: %DateTime{}} = read_refund(foreign_refund.id)
     assert %{state: :ended} = stored_plan_right(right_id)
     assert [%{id: ^unrelated}] = plan_rights(recipient)
     assert {:ok, :none} = FixtureDisputes.correction_overlap(dispute.id)
@@ -2090,6 +2103,18 @@ defmodule NewYou.Commerce.HostedRefundTest do
     assert [%{id: refund_id}] = purchase_refunds(accepted)
     assert refund_id == refund.id
     refute_received {^tag, "POST", "/refund", _, _}
+  end
+
+  defp pending_foreign_refund_delivery(key) do
+    with_paid_plan(fn accepted, payment, payer, recipient, _, tag ->
+      refund = dispatch_claim(accepted, payment, payer, recipient, tag)
+      assert 202 == send_evidence(key, refund_data(refund), "processed")
+      process_evidence(refund.reference)
+
+      assert %{state: :processed, acknowledged_at: nil} = pending = read_refund(refund.id)
+      AshOban.Test.assert_would_schedule(pending, :deliver)
+      pending
+    end)
   end
 
   test "a claim between restoration commit and acknowledgement leaves a discoverable effect" do

@@ -1271,12 +1271,25 @@ defmodule NewYou.Commerce.HostedPaymentEvidenceTest do
           assert transaction == Integer.to_string(@transaction)
           right_id = source_right(accepted, recipient, payment_id)
 
+          assert %{id: consequence_id, payment_id: ^payment_id, fulfilled_at: %DateTime{}} =
+                   fulfilled = payment_consequence(accepted)
+
+          assert %{state: :held_unconsumed, payment_id: ^payment_id} =
+                   right = Ash.get!(Entitlements.PlanRight, right_id, authorize?: false)
+
           assert post(raw, signature(key, raw)).status == 202
           CommerceRecovery.drain!({HostedPaymentReceipt, :process_fixture_receipt})
           assert [%{id: ^receipt_id, state: :qualified}] = evidence(reference)
           assert ^jobs = CommerceRecovery.jobs(ProcessFixtureReceipt, receipt_id)
           assert [%{id: ^payment_id}] = payments(accepted)
-          assert ^right_id = source_right(accepted, recipient, payment_id)
+          assert ^fulfilled = payment_consequence(accepted)
+          assert ^right = Ash.get!(Entitlements.PlanRight, right_id, authorize?: false)
+
+          assert {:ok, [%{id: ^right_id, payment_id: ^payment_id}]} =
+                   Entitlements.plan_rights(recipient.credentials)
+
+          assert {:ok, %{id: ^right_id, state: :held_unconsumed}} =
+                   Commerce.deliver_plan_payment_consequence(consequence_id)
         after
           Supervisor.stop(listener)
         end
@@ -2078,11 +2091,7 @@ defmodule NewYou.Commerce.HostedPaymentEvidenceTest do
   end
 
   defp source_right(accepted, recipient, payment_id) do
-    assert [consequence] =
-             PaymentConsequence
-             |> Ash.Query.filter(purchase_id == ^accepted.purchase_id)
-             |> Ash.read!(authorize?: false)
-
+    consequence = payment_consequence(accepted)
     assert consequence.payment_id == payment_id
 
     assert {:ok, %{id: right_id, state: :held_unconsumed}} =
@@ -2093,6 +2102,15 @@ defmodule NewYou.Commerce.HostedPaymentEvidenceTest do
 
     assert {:ok, %{id: ^right_id}} = Commerce.deliver_plan_payment_consequence(consequence.id)
     right_id
+  end
+
+  defp payment_consequence(accepted) do
+    assert [consequence] =
+             PaymentConsequence
+             |> Ash.Query.filter(purchase_id == ^accepted.purchase_id)
+             |> Ash.read!(authorize?: false)
+
+    consequence
   end
 
   defp verify_success(conn, reference), do: verify_reply(conn, data(reference))
