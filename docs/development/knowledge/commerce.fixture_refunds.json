@@ -6,7 +6,7 @@
     "WELL-221"
   ],
   "implementation_revision": {
-    "git_sha": "e7e15218448478ce02633f4d55972606c4c0e3f0",
+    "git_sha": "82f2bc77875700d943918d2785a883448a52d1a2",
     "semantics": "Provider-disabled refund dispatch, recoverable capped reads, source-qualified excess, durable provider ID conflict classification and privacy-safe Entitlements convergence."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -672,7 +672,8 @@
         "Actual SQL telemetry canaries for direct and scheduled correction, 429 updates and receipt insert failure",
         "Competing unsupported allocations cannot increase the exact Plan obligation",
         "A same-collection unresolved refund POST fences Plan restoration in both independent Purchase lock orders until the refund owner's qualified processing",
-        "A same-payment first claim advances the restored Plan dispute consequence in the same transaction. A pre-commit cut rolls back both, and fresh BEAM delivery recovers after missing queue work without another POST."
+        "A same-payment first claim advances the restored Plan dispute consequence in the same transaction. A pre-commit cut rolls back both, and fresh BEAM delivery recovers after missing queue work without another POST.",
+        "In the same restoration journey, a second eligible refund shares the delivery queue. The proof checks the target job, acknowledgement and ended Plan right after its refund is processed."
       ],
       "proves": "F-01 through F-07 fixture behavior and scoped F-08 teardown.",
       "limits": "Hosted Checkout remains standalone Plan. Fixture fields and reply envelope are local protocol assumptions.",
@@ -890,7 +891,7 @@
       "id": "test",
       "path": "test/new_you/commerce/hosted_refund_test.exs",
       "symbol": "defmodule NewYou.Commerce.HostedRefundTest",
-      "sha256": "f841e9496c46ed637b9887b0f96b03326c1982ca4a058ae46c1fb474b7f4a1c9"
+      "sha256": "e85a4cef00586c305cc3baa8a6456c290ad56b0b0c421e1e3df71ec68568fd0f"
     },
     {
       "id": "fresh",

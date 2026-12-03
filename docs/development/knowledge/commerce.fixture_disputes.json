@@ -6,7 +6,7 @@
     "WELL-223"
   ],
   "implementation_revision": {
-    "git_sha": "e7e15218448478ce02633f4d55972606c4c0e3f0",
+    "git_sha": "82f2bc77875700d943918d2785a883448a52d1a2",
     "semantics": "Provider-disabled dispute intake, receipt and case recovery, source-specific correction, and local disclosure under independent revocable Finance and Audit grants."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -1064,7 +1064,7 @@
         "A fully acknowledged restoration receives a same-payment ambiguous claim. A pre-commit cut rolls back both writes. The fresh BEAM scheduler rediscovers suspension with no queued job and leaves an independent same-recipient right unchanged.",
         "A refund claim between Entitlements commit and Commerce acknowledgement invalidates the older version. After removal of the queued work, a fresh BEAM delivers exactly once and a second scheduler pass creates no worker. Both Purchase lock orders and qualified processed refund ending use the actual scheduler.",
         "The original outstanding grant and dispute delivery both reject a held recipient in either order. The grant remains open and no right exists until release. Replaying the original grant after release returns the same right.",
-        "WELL-239: a shared queue can complete unrelated disputes during fresh-BEAM recovery. The child checks the target job and acknowledgement version, then checks that replay creates no second target worker. A future-dated existing target job leaves the target unacknowledged even though an unrelated worker completes. The child exits with a fixed diagnostic and no completion marker.",
+        "WELL-239: a shared queue can complete unrelated disputes during fresh-BEAM recovery. The child checks the target job and acknowledgement version, then checks that replay creates no second target worker. A future-dated target job remains unacknowledged while an unrelated dispute worker completes and acknowledges its version. The foreign fixture establishes successful queue work. The child exits with a fixed diagnostic and no completion marker.",
         "Run-specific 20-digit provider identities and payment-scoped assertions preserve large numeric-ID and deliberate collision coverage in the shared TEST allocation.",
         "An independent PostgreSQL observer sees the exact pending webhook before starting the fresh BEAM. The receipt scheduler recovers after missing or exhausted work and skips the classified receipt on replay. Competing workers leave one case, consequence version and original Plan right. Scoped teardown preserves an unrelated scheduled job.",
         "A second payment can commit an authenticated receipt before the first payment binds the provider dispute identity. Processing the second receipt after the first bind quarantines it and preserves the independent right.",
@@ -1334,7 +1334,7 @@
       "id": "test",
       "path": "test/new_you/commerce/hosted_refund_test.exs",
       "symbol": "test \"refund and dispute serialize",
-      "sha256": "f841e9496c46ed637b9887b0f96b03326c1982ca4a058ae46c1fb474b7f4a1c9"
+      "sha256": "e85a4cef00586c305cc3baa8a6456c290ad56b0b0c421e1e3df71ec68568fd0f"
     },
     {
       "id": "restart",
@@ -1436,31 +1436,31 @@
       "id": "receipt_restart_test",
       "path": "test/new_you/commerce/hosted_refund_test.exs",
       "symbol": "test \"fresh scheduler processes a committed webhook receipt",
-      "sha256": "f841e9496c46ed637b9887b0f96b03326c1982ca4a058ae46c1fb474b7f4a1c9"
+      "sha256": "e85a4cef00586c305cc3baa8a6456c290ad56b0b0c421e1e3df71ec68568fd0f"
     },
     {
       "id": "receipt_replay_test",
       "path": "test/new_you/commerce/hosted_refund_test.exs",
       "symbol": "test \"two workers running the scheduled receipt job",
-      "sha256": "f841e9496c46ed637b9887b0f96b03326c1982ca4a058ae46c1fb474b7f4a1c9"
+      "sha256": "e85a4cef00586c305cc3baa8a6456c290ad56b0b0c421e1e3df71ec68568fd0f"
     },
     {
       "id": "receipt_stale_test",
       "path": "test/new_you/commerce/hosted_refund_test.exs",
       "symbol": "test \"a stale read token does not erase a committed opposing revision",
-      "sha256": "f841e9496c46ed637b9887b0f96b03326c1982ca4a058ae46c1fb474b7f4a1c9"
+      "sha256": "e85a4cef00586c305cc3baa8a6456c290ad56b0b0c421e1e3df71ec68568fd0f"
     },
     {
       "id": "receipt_conflict_test",
       "path": "test/new_you/commerce/hosted_refund_test.exs",
       "symbol": "test \"committed contradictory terminal receipts keep the right suspended",
-      "sha256": "f841e9496c46ed637b9887b0f96b03326c1982ca4a058ae46c1fb474b7f4a1c9"
+      "sha256": "e85a4cef00586c305cc3baa8a6456c290ad56b0b0c421e1e3df71ec68568fd0f"
     },
     {
       "id": "receipt_quarantine_test",
       "path": "test/new_you/commerce/hosted_refund_test.exs",
       "symbol": "test \"the same payer can have distinct equal-value purchases",
-      "sha256": "f841e9496c46ed637b9887b0f96b03326c1982ca4a058ae46c1fb474b7f4a1c9"
+      "sha256": "e85a4cef00586c305cc3baa8a6456c290ad56b0b0c421e1e3df71ec68568fd0f"
     },
     {
       "id": "disclosure_identity",
@@ -1502,7 +1502,7 @@
       "id": "original_hold_test",
       "path": "test/new_you/commerce/hosted_refund_test.exs",
       "symbol": "test \"an original Plan grant without a dispute",
-      "sha256": "f841e9496c46ed637b9887b0f96b03326c1982ca4a058ae46c1fb474b7f4a1c9"
+      "sha256": "e85a4cef00586c305cc3baa8a6456c290ad56b0b0c421e1e3df71ec68568fd0f"
     }
   ]
 }
