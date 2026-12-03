@@ -6,7 +6,7 @@
     "WELL-194"
   ],
   "implementation_revision": {
-    "git_sha": "7d8bb2d68c1ff2754691219b064176f51481725f",
+    "git_sha": "3eae7a004bbd2ebe7aa9bf513cc1438c348510a8",
     "semantics": "Internal source qualification, potentially emitted claim, bounded lookup, and signed receipt intake. Owning correction admission and settlement are pending."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -212,7 +212,7 @@
   ],
   "idempotency_retry": [
     {
-      "summary": "Replays return the current claim. The POST uses explicit retry and redirect disablement and HTTP/1. Evidence replay deduplicates by intent and raw digest.",
+      "summary": "The owning action replays the same intent only when scope, authority, reference and request digest match. A persisted claim cannot send again. The POST disables retries and redirects and uses HTTP/1. Signed receipt replay deduplicates by intent and raw digest.",
       "source_ids": [
         "dispatch",
         "transport",
@@ -236,7 +236,7 @@
       "cases": [
         "only the bound payer and qualified provider source resolve the original component allocation"
       ],
-      "proves": "Real independent PostgreSQL claim contenders, one counted TLS POST after commit, a dropped connection, fresh process same-reference recovery, and signed replay with amount mismatch rejection.",
+      "proves": "Independent PostgreSQL reservation and dispatch contenders, exact replay and changed-authority rejection, obligation rollback, one counted TLS POST after commit, a dropped connection after receiver acceptance, fresh process same-reference recovery, and signed replay with amount mismatch rejection.",
       "limits": "Synthetic E1b source, signed payloads and pinned loopback receiver. No genuine provider or Entitlements effects.",
       "source_ids": [
         "test"
@@ -300,7 +300,7 @@
       "id": "intent",
       "path": "lib/new_you/commerce/paystack_refund_intent.ex",
       "symbol": "create :record_obligation",
-      "sha256": "9bb7fa7ab59eb44448184bf21e1189ef4f24b66a0c53503e6c0bcc84224e0e27"
+      "sha256": "8b30f825e2bab94b9273e7efeb31a76ff6665b9d9b0b2e3aaba88bb574d6e8a9"
     },
     {
       "id": "receipt",
@@ -318,7 +318,7 @@
       "id": "transport",
       "path": "lib/new_you/commerce/paystack_checkout.ex",
       "symbol": "defp claimed_refund_request",
-      "sha256": "9eccde9316124975bd7c1fc2cf42df89035c8774a03efb2ccd9576d480c2ce69"
+      "sha256": "e84d46e791ca065655638449caa4aecd11ecc3bce1c3db38f143413220bfbe30"
     },
     {
       "id": "intake",
@@ -348,7 +348,7 @@
       "id": "test",
       "path": "test/new_you/commerce/paystack_refund_source_test.exs",
       "symbol": "assert_independent_claim_winner",
-      "sha256": "610ab9ecd8b882ec033e616c63086f7d2fd03e93091ac5490a8d7c911992829c"
+      "sha256": "f58ba277eaa5fa581950c5a7b9aa861dbc1a33eaa8158b94d42ac91ce629bc4d"
     }
   ]
 }
