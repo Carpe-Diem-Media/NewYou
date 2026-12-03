@@ -6,7 +6,7 @@
     "WELL-194"
   ],
   "implementation_revision": {
-    "git_sha": "3eae7a004bbd2ebe7aa9bf513cc1438c348510a8",
+    "git_sha": "975100f16c2c7be88d8232fbac2fe695ed8925fe",
     "semantics": "Internal source qualification, potentially emitted claim, bounded lookup, and signed receipt intake. Owning correction admission and settlement are pending."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -146,10 +146,11 @@
       ]
     },
     {
-      "summary": "Independently complete both List filters, require exact reference and numeric identity, and corroborate with Fetch.",
+      "summary": "Complete both List filters and corroborate exact reference and numeric identity with Fetch. An existing signed receipt with a competing provider refund ID or terminal status leaves reconciliation unresolved.",
       "source_ids": [
         "dispatch",
-        "observation"
+        "observation",
+        "receipt"
       ]
     },
     {
@@ -236,7 +237,7 @@
       "cases": [
         "only the bound payer and qualified provider source resolve the original component allocation"
       ],
-      "proves": "Independent PostgreSQL reservation and dispatch contenders, exact replay and changed-authority rejection, obligation rollback, one counted TLS POST after commit, a dropped connection after receiver acceptance, fresh process same-reference recovery, and signed replay with amount mismatch rejection.",
+      "proves": "Independent PostgreSQL reservation and dispatch contenders, exact replay and changed-authority rejection, obligation rollback, one counted TLS POST after commit, a dropped connection after receiver acceptance, fresh process same-reference recovery, and signed replay with amount mismatch rejection. A signed terminal contradiction fences the otherwise matching read.",
       "limits": "Synthetic E1b source, signed payloads and pinned loopback receiver. No genuine provider or Entitlements effects.",
       "source_ids": [
         "test"
@@ -245,7 +246,7 @@
   ],
   "safe_extensions": [
     {
-      "summary": "Wire admission to durable E2a correction authority, then add qualified settlement, scheduled recovery and source-specific Entitlements delivery.",
+      "summary": "Wire admission to durable E2a correction authority, then add qualified settlement, scheduled recovery and source-specific Entitlements delivery. Repeat the conflict check under the owning settlement transaction before any financial effect.",
       "source_ids": [
         "source",
         "intent",
@@ -312,7 +313,7 @@
       "id": "dispatch",
       "path": "lib/new_you/commerce/paystack_refund_dispatch.ex",
       "symbol": "defp dispatch_once",
-      "sha256": "3fb4ce7f09e1631e667a4a00e766eabc242a77206979e907ebdc576d8f987580"
+      "sha256": "4b1d1b7c813ef2c26ab2edf0741894b02e45e0309478391775677ad0257c371a"
     },
     {
       "id": "transport",
@@ -348,7 +349,7 @@
       "id": "test",
       "path": "test/new_you/commerce/paystack_refund_source_test.exs",
       "symbol": "assert_independent_claim_winner",
-      "sha256": "f58ba277eaa5fa581950c5a7b9aa861dbc1a33eaa8158b94d42ac91ce629bc4d"
+      "sha256": "46b7f9f1721f7b41a448e8e26327e3ae00b8238e9317d815677c852bc2ff76b5"
     }
   ]
 }
