@@ -1,0 +1,354 @@
+{
+  "schema_version": 1,
+  "capability_id": "commerce.paystack_refund_dispatch",
+  "purpose": "Bind Paystack TEST refund claims to the qualified original collection and retain evidence for exact-reference recovery.",
+  "implementing_tickets": [
+    "WELL-194"
+  ],
+  "implementation_revision": {
+    "git_sha": "7d8bb2d68c1ff2754691219b064176f51481725f",
+    "semantics": "Internal source qualification, potentially emitted claim, bounded lookup, and signed receipt intake. Owning correction admission and settlement are pending."
+  },
+  "authoritative_domain": "NewYou.Commerce",
+  "collaborating_domains": [
+    {
+      "domain": "NewYou.Identity",
+      "interface": "authorize_canonical_session/1",
+      "ownership": "Resolves the current payer session.",
+      "source_ids": [
+        "source"
+      ]
+    },
+    {
+      "domain": "NewYou.Privacy",
+      "interface": "OfferAdmission.current_reconciliation_privacy/1",
+      "ownership": "Supplies the current development privacy boundary under the owning transaction.",
+      "source_ids": [
+        "source"
+      ]
+    }
+  ],
+  "ash": [
+    {
+      "domain": "NewYou.Commerce",
+      "resource": "NewYou.Commerce.PaystackRefundIntent",
+      "actions": [
+        "record_obligation",
+        "claim"
+      ],
+      "caller_boundary": "Private DEV and TEST writes under the Purchase lock. The current caller must supply lawful correction authority.",
+      "source_ids": [
+        "intent"
+      ]
+    },
+    {
+      "domain": "NewYou.Commerce",
+      "resource": "NewYou.Commerce.PaystackRefundReceipt",
+      "actions": [
+        "receive_evidence"
+      ],
+      "caller_boundary": "Private receipt write after signature and scope qualification.",
+      "source_ids": [
+        "receipt"
+      ]
+    }
+  ],
+  "interfaces": [
+    {
+      "module": "NewYou.Commerce.PaystackRefundDispatch",
+      "function": "dispatch",
+      "arity": 2,
+      "visibility": "internal",
+      "arguments": [
+        "Canonical payer session",
+        "Approved internal refund intent UUID"
+      ],
+      "returns": [
+        "Existing or newly fenced claim, or dispatch unavailable."
+      ],
+      "side_effects": [
+        "The committed winner can attempt one provider POST."
+      ],
+      "caller_constraints": [
+        "DEV only. Requires an exact configured intent and TEST reconciliation settings."
+      ],
+      "source_ids": [
+        "dispatch",
+        "transport"
+      ]
+    },
+    {
+      "module": "NewYou.Commerce.PaystackRefundDispatch",
+      "function": "reconcile",
+      "arity": 1,
+      "visibility": "internal",
+      "arguments": [
+        "Approved internal refund intent UUID"
+      ],
+      "returns": [
+        "Corroborated refund observation or an unresolved reason."
+      ],
+      "side_effects": [
+        "Bounded merchant-reference and source-transaction Lists followed by a numeric Fetch."
+      ],
+      "caller_constraints": [
+        "DEV only. Requires a committed claim and exact approved TEST settings."
+      ],
+      "source_ids": [
+        "dispatch",
+        "observation"
+      ]
+    }
+  ],
+  "persistence": [
+    {
+      "migration": "priv/repo/migrations/20261203194839_well194_paystack_refund_intent.exs",
+      "tables": [
+        "commerce_paystack_refund_intents"
+      ],
+      "constraints": [
+        "paystack_refund_intent_binding",
+        "paystack_refund_intent_claim",
+        "commerce_paystack_refund_intents_allocation_index"
+      ],
+      "source_ids": [
+        "intent_migration"
+      ]
+    },
+    {
+      "migration": "priv/repo/migrations/20261203195738_well194_paystack_refund_receipt.exs",
+      "tables": [
+        "commerce_paystack_refund_receipts"
+      ],
+      "constraints": [
+        "paystack_refund_receipt_shape",
+        "commerce_paystack_refund_receipts_body_index"
+      ],
+      "source_ids": [
+        "receipt_migration"
+      ]
+    }
+  ],
+  "request_flow": [
+    {
+      "summary": "Under the Purchase lock, read the E1b-qualified original transaction, claimed checkout, and accepted component allocation. Record the exact binding and request bytes digest.",
+      "source_ids": [
+        "source",
+        "intent",
+        "transport"
+      ]
+    },
+    {
+      "summary": "Commit a single-purpose claim and verify it on another connection before building or sending HTTP. The winner sends an explicit ZAR minor-unit amount.",
+      "source_ids": [
+        "dispatch",
+        "transport"
+      ]
+    },
+    {
+      "summary": "Independently complete both List filters, require exact reference and numeric identity, and corroborate with Fetch.",
+      "source_ids": [
+        "dispatch",
+        "observation"
+      ]
+    },
+    {
+      "summary": "Authenticate v1 events, qualify exact TEST fields, and acknowledge only a minimal independently visible receipt.",
+      "source_ids": [
+        "intake",
+        "receipt"
+      ]
+    }
+  ],
+  "lifecycle": {
+    "states": [
+      "owed",
+      "unresolved"
+    ],
+    "transitions": [
+      {
+        "from_state": "owed",
+        "to_state": "unresolved",
+        "guards": [
+          "Current bound payer, qualified purchase and unused atomic claim."
+        ],
+        "side_effects": [
+          "Commit claim ID and fence any subsequent send. Only the winner proceeds after independent visibility."
+        ],
+        "terminal": false,
+        "source_ids": [
+          "dispatch",
+          "intent"
+        ]
+      }
+    ]
+  },
+  "security_invariants": [
+    {
+      "summary": "Require current payer and privacy authority for dispatch. Restrict provider operations to DEV or pinned loopback TEST. Production excludes the transport.",
+      "source_ids": [
+        "source",
+        "dispatch",
+        "transport"
+      ]
+    },
+    {
+      "summary": "Persist only minimal authenticated refund evidence. Receipt events carry no authority to change rights.",
+      "source_ids": [
+        "intake",
+        "receipt"
+      ]
+    }
+  ],
+  "concurrency": [
+    {
+      "summary": "Serialize reservations on their parent Purchase and use an atomic one-way claim filter. Enforce uniqueness by payment and component, separate from the merchant reference.",
+      "source_ids": [
+        "intent",
+        "dispatch",
+        "test"
+      ]
+    }
+  ],
+  "idempotency_retry": [
+    {
+      "summary": "Replays return the current claim. The POST uses explicit retry and redirect disablement and HTTP/1. Evidence replay deduplicates by intent and raw digest.",
+      "source_ids": [
+        "dispatch",
+        "transport",
+        "receipt"
+      ]
+    }
+  ],
+  "failure_recovery": [
+    {
+      "summary": "The claim survives response loss and remains recoverable by the original reference. Incomplete or contradictory results leave the obligation unresolved.",
+      "source_ids": [
+        "dispatch",
+        "observation",
+        "test"
+      ]
+    }
+  ],
+  "tests": [
+    {
+      "path": "test/new_you/commerce/paystack_refund_source_test.exs",
+      "cases": [
+        "only the bound payer and qualified provider source resolve the original component allocation"
+      ],
+      "proves": "Real independent PostgreSQL claim contenders, one counted TLS POST after commit, a dropped connection, fresh process same-reference recovery, and signed replay with amount mismatch rejection.",
+      "limits": "Synthetic E1b source, signed payloads and pinned loopback receiver. No genuine provider or Entitlements effects.",
+      "source_ids": [
+        "test"
+      ]
+    }
+  ],
+  "safe_extensions": [
+    {
+      "summary": "Wire admission to durable E2a correction authority, then add qualified settlement, scheduled recovery and source-specific Entitlements delivery.",
+      "source_ids": [
+        "source",
+        "intent",
+        "dispatch",
+        "receipt"
+      ]
+    }
+  ],
+  "reuse": [
+    {
+      "summary": "ADAPT Store 949821ac589addb6e595f6333370ed65cf8d5ef7 lib/store/payments/refund.ex, refund_attempt.ex and refunds.ex plus priv/repo/migrations/20260225093000_phase_12_refund_semantics.exs. Retain separate attempt evidence, scoped identity and source locking through the private Ash record_obligation and claim actions. Store test/store/governance/refund_semantics_test.exs covers scoped identity replay, refundable bounds and contention. NewYou exercises contention with an independent counted receiver.",
+      "source_ids": [
+        "intent",
+        "receipt",
+        "test"
+      ]
+    },
+    {
+      "summary": "COMPOSE the evidence separation from Store 949821ac589addb6e595f6333370ed65cf8d5ef7 lib/store/orders/refund_adjustment.ex and payment_application.ex. NewYou binds original payment, purchase and accepted quote independently from provider evidence. Source-specific entitlement delivery remains separate work within WELL-194.",
+      "source_ids": [
+        "source",
+        "intent",
+        "receipt"
+      ]
+    }
+  ],
+  "prohibited_shortcuts": [
+    {
+      "summary": "Do not import Store Repo business writes, admin authorization, order adjustments or provider dispatch. Do not create a new reference to recover an ambiguous request.",
+      "source_ids": [
+        "dispatch",
+        "intent",
+        "test"
+      ]
+    }
+  ],
+  "proof_limitations": [
+    "A qualified source and session do not authorize a refund. Genuine correction admission, durable provider lifecycle settlement, queued recovery, Entitlements delivery and Finance failure handling remain open.",
+    "A fresh test process and controlled HTTP receiver establish local transport behavior. Provider TEST operations and release proof remain separately authorized."
+  ],
+  "follow_up_tickets": [
+    "WELL-194"
+  ],
+  "sources": [
+    {
+      "id": "source",
+      "path": "lib/new_you/commerce/paystack_refund_source.ex",
+      "symbol": "def bound_locked",
+      "sha256": "bf22e815a03c4fb42e809c558c84d61afefb33c262cda3027adbcb1184cc1726"
+    },
+    {
+      "id": "intent",
+      "path": "lib/new_you/commerce/paystack_refund_intent.ex",
+      "symbol": "create :record_obligation",
+      "sha256": "9bb7fa7ab59eb44448184bf21e1189ef4f24b66a0c53503e6c0bcc84224e0e27"
+    },
+    {
+      "id": "receipt",
+      "path": "lib/new_you/commerce/paystack_refund_receipt.ex",
+      "symbol": "create :receive_evidence",
+      "sha256": "603a32e1630a99fdf740443d26c682d903d9a62a19e84fd839a597e30fa0765e"
+    },
+    {
+      "id": "dispatch",
+      "path": "lib/new_you/commerce/paystack_refund_dispatch.ex",
+      "symbol": "defp dispatch_once",
+      "sha256": "3fb4ce7f09e1631e667a4a00e766eabc242a77206979e907ebdc576d8f987580"
+    },
+    {
+      "id": "transport",
+      "path": "lib/new_you/commerce/paystack_checkout.ex",
+      "symbol": "defp claimed_refund_request",
+      "sha256": "9eccde9316124975bd7c1fc2cf42df89035c8774a03efb2ccd9576d480c2ce69"
+    },
+    {
+      "id": "intake",
+      "path": "lib/new_you/commerce/hosted_payment_evidence.ex",
+      "symbol": "defp receive_authenticated_refund",
+      "sha256": "2a5e3eb033c21009049db12268adc13e099a4d1c9d232fa8c7248795174f61ee"
+    },
+    {
+      "id": "observation",
+      "path": "lib/new_you/commerce/paystack_refund_observation.ex",
+      "symbol": "def reconcile",
+      "sha256": "9923eb051bb79a322449b538a673ad3181c33b322ad788828c2988cfd81a6830"
+    },
+    {
+      "id": "intent_migration",
+      "path": "priv/repo/migrations/20261203194839_well194_paystack_refund_intent.exs",
+      "symbol": "create table",
+      "sha256": "965e06cb42e2789ce86b5ea91b2ebbb81ed6e3c5a09f8898dba99f4a28c30fa2"
+    },
+    {
+      "id": "receipt_migration",
+      "path": "priv/repo/migrations/20261203195738_well194_paystack_refund_receipt.exs",
+      "symbol": "create table",
+      "sha256": "50bf80c43b63355bcecb2656f35f1c22cee58f4b77e6988f0c5d44f8c938cda4"
+    },
+    {
+      "id": "test",
+      "path": "test/new_you/commerce/paystack_refund_source_test.exs",
+      "symbol": "assert_independent_claim_winner",
+      "sha256": "610ab9ecd8b882ec033e616c63086f7d2fd03e93091ac5490a8d7c911992829c"
+    }
+  ]
+}
