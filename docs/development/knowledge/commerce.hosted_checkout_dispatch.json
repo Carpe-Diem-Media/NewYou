@@ -8,7 +8,7 @@
     "WELL-198"
   ],
   "implementation_revision": {
-    "git_sha": "c84f5233a13953653a9e68afd650e21a20ee1d1c",
+    "git_sha": "875c047af397a9a7ab63812ede670adec589ad88",
     "semantics": "WELL-190 allows local DEV execution for an exact operator-approved Plan and current self-payer. HostedCheckout alone builds and runs Initialize after independently observing its newly committed dispatch claim. TEST fixture isolation, runtime activation, request redaction and no-retry behavior are verified locally. WELL-198 composes the same owner boundary for the exact locale-approved quote and original hosted attempt in the provider-disabled TEST fixture. In local TEST, this composition supports eligible Assessment, Plan and bundle."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -596,7 +596,7 @@
       "id": "dev_proof",
       "path": "test/proof/well190_dev_checkout.exs",
       "symbol": "defmodule NewYou.Proof.DevelopmentCheckout",
-      "sha256": "8ba08f78244c5aead0cc5046d5e3f50e49020a068b51b70027b5b11c7a3328bc"
+      "sha256": "cc178cdf67f17533cc90eeb830947d42a31b7e7237cfa1996092adcbca4cdc65"
     },
     {
       "id": "dev_proof_runner",
@@ -674,7 +674,7 @@
       "id": "transport_test",
       "path": "test/new_you/commerce/hosted_checkout_transport_test.exs",
       "symbol": "defmodule NewYou.Commerce.HostedCheckoutTransportTest",
-      "sha256": "40a99ed8f5c19920e4f680fb8335a3a40534031c9cebab64075fcc051484e22b"
+      "sha256": "82bc9d475b58266024d6046a863d9453219fc902e972e99e96d6a5414d6a02c6"
     },
     {
       "id": "migration_test",
