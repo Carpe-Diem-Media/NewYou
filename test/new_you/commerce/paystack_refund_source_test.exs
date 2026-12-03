@@ -113,24 +113,31 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
       assert {:error, :refund_source_unavailable} =
                PaystackRefundSource.locked(payer.credentials, payment.id, :plan)
 
-      assert {:error, _} =
-               Ash.transact(Purchase, fn ->
-                 assert_claim_fence(source)
-                 Ash.DataLayer.rollback(Purchase, :discard_synthetic_intent)
-               end)
-
-      assert {:ok, false} =
-               PaystackRefundIntent
-               |> Ash.Query.filter(payment_id == ^payment.id)
-               |> Ash.exists(authorize?: false)
-
+      assert_rolled_back_intent(source)
       assert_independent_claim_winner(source, payer, recipient)
     end)
   end
 
-  defp assert_claim_fence(source) do
-    {:ok, attributes, body} = intent_attributes(source)
+  defp assert_rolled_back_intent(source) do
+    {:ok, attrs, _} = intent_attributes(source)
+    cut = make_ref()
 
+    assert {:error, _} =
+             Ash.transact(Purchase, fn ->
+               assert {:ok, %{state: :owed}} = record(attrs)
+               send(self(), cut)
+               Ash.DataLayer.rollback(Purchase, :discard_synthetic_intent)
+             end)
+
+    assert_received ^cut
+
+    assert {:ok, false} =
+             PaystackRefundIntent
+             |> Ash.Query.filter(payment_id == ^source.payment_id)
+             |> Ash.exists(authorize?: false)
+  end
+
+  defp assert_intent_binding(source, attributes, body, intent) do
     assert Jason.decode!(body) == %{
              "transaction" => source.transaction_id,
              "reference" => attributes.reference,
@@ -140,12 +147,6 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
 
     assert {:error, _} =
              Ash.create(PaystackRefundIntent, %{attributes | request_digest: <<0::256>>},
-               action: :record_obligation,
-               authorize?: false
-             )
-
-    assert {:ok, %{state: :owed, claim_id: nil} = intent} =
-             Ash.create(PaystackRefundIntent, attributes,
                action: :record_obligation,
                authorize?: false
              )
@@ -162,32 +163,28 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
                authorize?: false
              )
 
-    assert {:error, _} =
+    assert {:ok, replayed} =
              Ash.create(PaystackRefundIntent, attributes,
                action: :record_obligation,
                authorize?: false
              )
 
-    claim_id = uuid()
+    assert replayed.id == intent.id
 
-    assert {:ok, %{state: :unresolved, claim_id: ^claim_id} = winner} =
-             Ash.update(intent, %{claim_id: claim_id}, action: :claim, authorize?: false)
-
-    assert winner.reference == attributes.reference
-    assert winner.request_digest == attributes.request_digest
-
-    assert {:error, _} =
-             Ash.update(intent, %{claim_id: uuid()}, action: :claim, authorize?: false)
-
-    assert %{claim_id: ^claim_id, state: :unresolved} =
-             Ash.get!(PaystackRefundIntent, intent.id, authorize?: false)
+    different_authority = %{attributes | authority_digest: <<1::256>>}
+    assert {:error, _} = record(different_authority)
   end
 
   defp assert_independent_claim_winner(source, payer, recipient) do
-    {:ok, attrs, _} = intent_attributes(source)
-    assert {:ok, %{state: :owed} = persisted} = record(attrs)
+    {:ok, attrs, body} = intent_attributes(source)
+
+    assert [{:ok, %{id: id, state: :owed} = persisted}, {:ok, %{id: id, state: :owed}}] =
+             contend(fn -> record(attrs) end)
+
+    assert_intent_binding(source, attrs, body, persisted)
 
     parent = self()
+    provider = start_supervised!({Agent, fn -> nil end})
 
     refund = %{
       "id" => large_provider_id(),
@@ -200,7 +197,17 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
     }
 
     reply = fn
-      %{method: "POST", request_path: "/refund"} = conn, _ ->
+      %{method: "POST", request_path: "/refund"} = conn, payload ->
+        accepted = %{
+          refund
+          | "reference" => Map.fetch!(payload, "reference"),
+            "transaction" => %{"id" => Map.fetch!(payload, "transaction")},
+            "amount" => Map.fetch!(payload, "amount"),
+            "currency" => Map.fetch!(payload, "currency")
+        }
+
+        Agent.update(provider, fn _ -> accepted end)
+
         observed =
           Sandbox.unboxed_run(Repo, fn ->
             Ash.get!(PaystackRefundIntent, persisted.id, authorize?: false)
@@ -216,19 +223,10 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
 
       %{method: "GET", request_path: "/refund"} = conn, _ ->
         query = URI.decode_query(conn.query_string)
+        accepted = Agent.get(provider, & &1)
 
         rows =
-          case query do
-            %{"page" => "1", "perPage" => "10", "reference" => ref} when ref == attrs.reference ->
-              [refund]
-
-            %{"page" => "1", "perPage" => "10", "transaction" => txn}
-            when txn == attrs.transaction_id ->
-              [refund]
-
-            _ ->
-              []
-          end
+          list_accepted_refund(query, accepted)
 
         HostedCheckoutReceiver.json(conn, 200, %{
           status: true,
@@ -238,7 +236,7 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
 
       %{method: "GET", path_info: ["refund", provider_id]} = conn, _
       when provider_id == :erlang.map_get("id", refund) ->
-        HostedCheckoutReceiver.json(conn, 200, %{status: true, data: refund})
+        HostedCheckoutReceiver.json(conn, 200, %{status: true, data: Agent.get(provider, & &1)})
     end
 
     HostedCheckoutReceiver.with_bound_receiver(reply, fn listener, tag ->
@@ -258,6 +256,7 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
                end)
 
       refute_received {^tag, "POST", "/refund", _, _}
+      assert is_nil(Agent.get(provider, & &1))
 
       results =
         contend(fn ->
@@ -291,9 +290,24 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
       assert_receive {^tag, "GET", "/refund/" <> ^provider_id, _, _}
       refute_receive {^tag, "POST", "/refund", _, _}, 6_000
 
+      assert {:ok, %{claim_id: ^claim, state: :unresolved}} = record(attrs)
       assert_signed_receipts(persisted.id, refund)
     end)
   end
+
+  defp list_accepted_refund(
+         %{"page" => "1", "perPage" => "10", "reference" => ref},
+         %{"reference" => ref} = accepted
+       ),
+       do: [accepted]
+
+  defp list_accepted_refund(
+         %{"page" => "1", "perPage" => "10", "transaction" => id},
+         %{"transaction" => %{"id" => id}} = accepted
+       ),
+       do: [accepted]
+
+  defp list_accepted_refund(_, _), do: []
 
   defp recover(id, listener) do
     Task.async(fn ->

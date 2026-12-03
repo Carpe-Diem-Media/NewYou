@@ -62,6 +62,12 @@ defmodule NewYou.Commerce.PaystackRefundIntent do
           :allocation
         ]
 
+        upsert? true
+        upsert_identity :allocation
+        upsert_fields []
+        upsert_condition expr(false)
+        return_skipped_upsert? true
+
         change fn changeset, _ ->
           Ash.Changeset.before_action(changeset, &validate_reservation/1)
         end
@@ -153,14 +159,35 @@ defmodule NewYou.Commerce.PaystackRefundIntent do
            true <-
              :crypto.hash(:sha256, body) ==
                Ash.Changeset.get_attribute(changeset, :request_digest),
-           {:ok, admitted} <-
-             __MODULE__
-             |> Ash.Query.filter(payment_id == ^id)
-             |> Ash.sum(:amount_minor, authorize?: false, default: 0),
-           true <- admitted + source.amount_minor <= purchase.amount_minor do
+           true <- reserve_or_replay?(changeset, source, purchase.amount_minor) do
         changeset
       else
         _ -> Ash.Changeset.add_error(changeset, field: :allocation, message: "is unavailable")
+      end
+    end
+
+    defp reserve_or_replay?(changeset, source, paid_minor) do
+      %{payment_id: payment, allocation: allocation} = source
+      payment_claims = Ash.Query.filter(__MODULE__, payment_id == ^payment)
+
+      case payment_claims
+           |> Ash.Query.filter(allocation == ^allocation)
+           |> Ash.read_one(authorize?: false) do
+        {:ok, nil} ->
+          case Ash.sum(payment_claims, :amount_minor, authorize?: false, default: 0) do
+            {:ok, reserved} -> reserved + source.amount_minor <= paid_minor
+            _ -> false
+          end
+
+        {:ok, intent} ->
+          binding_fields = [:reference, :authority_digest, :request_digest | Map.keys(source)]
+
+          Enum.all?(binding_fields, fn field ->
+            Map.fetch!(intent, field) == Ash.Changeset.get_attribute(changeset, field)
+          end)
+
+        _ ->
+          false
       end
     end
   end

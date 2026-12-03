@@ -32,26 +32,37 @@ defmodule NewYou.Commerce.PaystackCheckout do
 
     def refund_request_body(_), do: {:error, :invalid_refund_request}
 
-    defp refund_lookup({:id, id}), do: {"/refund/" <> id, []}
-
-    defp refund_lookup({filter, value, page, per_page}) do
-      {"/refund", [{filter, value}, {:page, page}, {:perPage, per_page}]}
+    defp refund_lookup({:id, id}) when is_binary(id) do
+      if Regex.match?(~r/\A[1-9][0-9]{0,19}\z/, id), do: {:ok, "/refund/" <> id, []}
     end
 
-    defp read_refund(lookup, origin, key, connect_options) do
-      {path, query} = refund_lookup(lookup)
-      {options, collect} = transport_options(connect_options, 3_000)
+    defp refund_lookup({filter, value, page, per_page})
+         when filter in [:reference, :transaction] and is_binary(value) and
+                is_integer(page) and page > 0 and per_page in 1..50 do
+      pattern = if filter == :reference, do: ~r/\A[0-9a-f]{32}\z/, else: ~r/\A[1-9][0-9]{0,19}\z/
 
-      Req.Request.new(
-        method: :get,
-        url: origin <> path,
-        headers: [{"authorization", "Bearer " <> key}],
-        options: [params: query] ++ options
-      )
-      |> Req.Steps.attach()
-      |> Map.replace!(:into, collect)
-      |> Req.Request.run_request()
-      |> elem(1)
+      if Regex.match?(pattern, value) do
+        {:ok, "/refund", [{filter, value}, {:page, page}, {:perPage, per_page}]}
+      end
+    end
+
+    defp refund_lookup(_), do: nil
+
+    defp read_refund(lookup, origin, key, connect_options) do
+      with {:ok, path, query} <- refund_lookup(lookup) do
+        {options, collect} = transport_options(connect_options, 3_000)
+
+        Req.Request.new(
+          method: :get,
+          url: origin <> path,
+          headers: [{"authorization", "Bearer " <> key}],
+          options: [params: query] ++ options
+        )
+        |> Req.Steps.attach()
+        |> Map.replace!(:into, collect)
+        |> Req.Request.run_request()
+        |> elem(1)
+      end
     end
 
     defp claimed_refund_request(
