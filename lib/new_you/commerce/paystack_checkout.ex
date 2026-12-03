@@ -61,6 +61,26 @@ defmodule NewYou.Commerce.PaystackCheckout do
         loopback_request(:get, listener, "/refund/" <> reference, [])
       end
 
+      def build_refund_lookup({:id, id}, %{port: port, certificate: certificate} = listener)
+          when is_binary(id) and port in 1..65_535 and is_binary(certificate) do
+        if Regex.match?(~r/\A[1-9][0-9]{0,19}\z/, id) do
+          loopback_request(:get, listener, "/refund/" <> id, [])
+        else
+          {:error, :invalid_refund_id}
+        end
+      end
+
+      def build_refund_lookup(
+            {filter, value, page, per_page},
+            %{port: port, certificate: certificate} = listener
+          )
+          when filter in [:reference, :transaction] and is_binary(value) and
+                 is_integer(page) and page > 0 and per_page in 1..50 and
+                 port in 1..65_535 and is_binary(certificate) do
+        params = [{filter, value}, {:page, page}, {:perPage, per_page}]
+        loopback_request(:get, listener, "/refund", params: params)
+      end
+
       @doc false
       def build_dispute_read(dispute_id, %{port: port, certificate: certificate} = listener)
           when is_binary(dispute_id) and port in 1..65_535 and is_binary(certificate) do

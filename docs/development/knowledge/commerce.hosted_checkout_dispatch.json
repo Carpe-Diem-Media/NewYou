@@ -619,7 +619,7 @@
       "id": "adapter",
       "path": "lib/new_you/commerce/paystack_checkout.ex",
       "symbol": "defmodule NewYou.Commerce.PaystackCheckout",
-      "sha256": "47414bc581f084ce2e7f8ec49a706fed2dbf3b4e35cb9a4c7728d3c5552375f4"
+      "sha256": "3e78764fd1fdec97e68b9c86b7e138cebbfaf0f538293693faf71254d40565b8"
     },
     {
       "id": "purchase",
