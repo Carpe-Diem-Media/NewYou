@@ -15,3 +15,28 @@ class DevCoreVerificationTests(unittest.TestCase):
         with patch.object(local_verification.shutil, "which", return_value=None):
             with self.assertRaisesRegex(ValueError, "DevCore"):
                 local_verification.executable()
+
+    def test_short_temp_is_visible_to_children_and_keeps_worker_ownership(self):
+        import os
+        from pathlib import Path
+        import subprocess
+        import sys
+        from tempfile import TemporaryDirectory
+
+        with TemporaryDirectory() as temporary:
+            worker = Path(temporary) / ('long-worker-directory-' * 8)
+            worker.mkdir()
+            with patch.dict(os.environ, TMPDIR=str(worker)):
+                with local_verification.short_worker_temp():
+                    self.assertLess(len(os.environ["TMPDIR"]), 48)
+                    subprocess.run([sys.executable, "-c",
+                                    "import os; from pathlib import Path; "
+                                    "(Path(os.environ['TMPDIR']) / 'child').touch()"], check=True)
+                    self.assertTrue((worker / "child").is_file())
+                self.assertEqual(os.environ["TMPDIR"], str(worker))
+
+    def test_incomplete_cleanup_blocks_even_a_matching_candidate(self):
+        source = {"head": "head", "tree": "tree"}
+        state = {"source": source, "state": "completed", "cleanup": "quarantined"}
+        with self.assertRaisesRegex(ValueError, "cleanup"):
+            local_verification.validate_receipt(state, {}, source, "base", 17, False)

@@ -1,13 +1,13 @@
 """NewYou's DevCore protocol and local execution evidence validation."""
 
 from collections import Counter
+from contextlib import contextmanager
 import hashlib
 import json
 import os
 from pathlib import Path
 import re
 import shutil
-import stat
 import subprocess
 import sys
 
@@ -68,9 +68,7 @@ def verify_inventory(discovery, shards, allocations, units, results, source, gen
                        shard=index, allocation=allocation, units=files, status="executed")
         ci.require(all(result.get(key) == value for key, value in binding.items()),
                    "stale or mismatched shard evidence")
-        completed, durations, _ = ci.observe(result["events"], "execute", seed)
-        ci.require(completed == Counter({test: count for test, count in expected.items() if test[0] in files}),
-                   "shard identities differ from independent inventory")
+        completed, durations, _ = ci.observe_shard(result["events"], seed, expected, files, index)
         observed.update(completed)
         timings.update({file: max(1, duration) for file, duration in durations.items()})
     ci.require(observed == expected, "execution identities differ from independent inventory")
@@ -192,11 +190,25 @@ def adapter(phase, request):
     return result
 
 
+@contextmanager
+def short_worker_temp():
+    """Keep Chromium socket paths short while DevCore owns the backing directory."""
+    original = os.environ["TMPDIR"]
+    descriptor = os.open(original, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.environ["TMPDIR"] = f"/proc/{os.getpid()}/fd/{descriptor}"
+        yield
+    finally:
+        os.environ["TMPDIR"] = original
+        os.close(descriptor)
+
+
 def main():
     if sys.argv[1:] == ["check-install"]:
         print(f"DevCore {VERSION} verified at {executable()}")
     else:
-        print(json.dumps(adapter(sys.argv[1], json.load(sys.stdin))))
+        with short_worker_temp():
+            print(json.dumps(adapter(sys.argv[1], json.load(sys.stdin))))
 
 
 if __name__ == "__main__":

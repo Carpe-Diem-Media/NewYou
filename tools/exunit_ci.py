@@ -142,6 +142,13 @@ def observe(rows, mode, seed):
     return declared, file_times, suite
 
 
+def observe_shard(rows, seed, expected, files, number):
+    observed, durations, suite = observe(rows, "execute", seed)
+    require(observed == Counter({key: count for key, count in expected.items() if key[0] in files}),
+            f"shard {number}: executed identities differ from assignment")
+    return observed, durations, suite
+
+
 def candidate():
     sha = git("rev-parse", "HEAD")
     require(sha == os.environ["GITHUB_SHA"], "checkout differs from workflow candidate")
@@ -398,9 +405,7 @@ def verify(directory, report):
         require(env["seed"] == seed and env["allocation"] not in allocations,
                 "wrong seed or reused database allocation")
         allocations.add(env["allocation"])
-        observed, durations, suite = observe(read_events(path / "events.jsonl"), "execute", seed)
-        require(observed == Counter({key: value for key, value in expected.items() if key[0] in files}),
-                f"shard {n}: executed identities differ from assignment")
+        observed, durations, suite = observe_shard(read_events(path / "events.jsonl"), seed, expected, files, n)
         union.update(observed)
         micros.update(durations)
         profiles.append(compatibility(env["profile"], suite["max_cases"]))
