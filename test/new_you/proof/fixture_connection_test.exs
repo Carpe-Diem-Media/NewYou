@@ -9,7 +9,7 @@ defmodule NewYou.Proof.FixtureConnectionTest do
   test "fixture teardown survives a borrowed connection being disconnected" do
     capture_log(fn ->
       assert :callback_completed =
-               P805.with_fixture(fn ->
+               P805.with_credential_fixture(fn ->
                  guardian = Process.get({P805, :guardian})
 
                  on_exit(fn ->
@@ -51,7 +51,7 @@ defmodule NewYou.Proof.FixtureConnectionTest do
   test "a timed out bounded worker does not disconnect the fixture owner" do
     {{worker_pid, error}, log} =
       with_log(fn ->
-        P805.with_fixture(fn ->
+        P805.with_credential_fixture(fn ->
           parent = self()
           reference = make_ref()
           {:ok, registration} = Identity.register(P805.request())

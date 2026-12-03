@@ -9,8 +9,8 @@
     "WELL-198"
   ],
   "implementation_revision": {
-    "git_sha": "82f2bc77875700d943918d2785a883448a52d1a2",
-    "semantics": "WELL-219 fixture receipt, WELL-191 DEV-only Voelgoedwinkel Paystack TEST recovery, and WELL-224 bounded failure diagnostics. WELL-198 adds three-product local TEST checkout, exact component recovery and scoped browser status. The live TEST checkout adapts draft PR #339’s responsive review and status layout and uses the canonical approval packet. A current unexpired Verify reservation supplies the active verification phase. The Chromium proof runs the owning scheduled Verify after handoff and reconnects to the original result. The payer projection classifies a transient Verify read failure without issuing a new payment request. The proof covers actor and session denial, ambiguous handoff, receipt-correction messages, Chromium accessibility semantics and bounded status reads. Master Gate corrections bind the display reason to the current Verify reservation, gate all checkout status and actions on the approved accepted fixture, and allow localized handoff without changing accepted disclosure identity. The founder-approved review places the complete disclosure before acceptance in document and visual order."
+    "git_sha": "1e4501fc64a92cbf043a257f182a23f5dc095f21",
+    "semantics": "WELL-219 fixture receipt, WELL-191 DEV-only Voelgoedwinkel Paystack TEST recovery, and WELL-224 bounded failure diagnostics. WELL-198 adds three-product local TEST checkout, exact component recovery and scoped browser status. The live TEST checkout adapts draft PR #339\u2019s responsive review and status layout and uses the canonical approval packet. A current unexpired Verify reservation supplies the active verification phase. The Chromium proof runs the owning scheduled Verify after handoff and reconnects to the original result. The payer projection classifies a transient Verify read failure without issuing a new payment request. The proof covers actor and session denial, ambiguous handoff, receipt-correction messages, Chromium accessibility semantics and bounded status reads. Master Gate corrections bind the display reason to the current Verify reservation, gate all checkout status and actions on the approved accepted fixture, and allow localized handoff without changing accepted disclosure identity. The founder-approved review places the complete disclosure before acceptance in document and visual order."
   },
   "authoritative_domain": "NewYou.Commerce",
   "collaborating_domains": [
@@ -357,7 +357,7 @@
           "Due time matches a claimable dispatch"
         ],
         "side_effects": [
-          "Reserve the next attempt and check its visibility independently before HTTP. Backoff grows from 30 seconds to a 900-second cap. The fixture accepts one integer Retry-After value, clamps it to 60–900 seconds and only extends the current due time. Other forms use a 60-second fallback. Actual provider rate limiting is outside this fixture policy.",
+          "Reserve the next attempt and check its visibility independently before HTTP. Backoff grows from 30 seconds to a 900-second cap. The fixture accepts one integer Retry-After value, clamps it to 60\u2013900 seconds and only extends the current due time. Other forms use a 60-second fallback. Actual provider rate limiting is outside this fixture policy.",
           "In local TEST the current unexpired reservation supplies active verification status. Apply immutable receipt evidence before retaining a current reason, even when the receipt was deduplicated. Stale completions cannot replace a newer reason. Historical pending evidence alone does not report active Verify. Genuine DEV retains its existing bounded reason set."
         ],
         "terminal": false,
@@ -872,7 +872,7 @@
       "id": "fixture_cleanup",
       "path": "test/support/proof/p8_05.ex",
       "symbol": "defp cleanup_hosted_fixture_evidence(",
-      "sha256": "721daa7579496243456cfe71be33cbdc6be4e22d2221e62cec18237353d89f92"
+      "sha256": "523ba46a690fa65df4171a682b2c122fa5241e105d89a2ed2189f6912a7923a2"
     },
     {
       "id": "fixture_ownership",

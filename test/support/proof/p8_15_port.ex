@@ -43,7 +43,11 @@ defmodule NewYou.Proof.P815Port do
 
         receive do
           {^reference, :start} ->
-            diagnostic = run_child(executable, args, payload, timeout, started)
+            diagnostic =
+              NewYou.Proof.FixtureFailure.protect(:worker, fn ->
+                run_child(executable, args, payload, timeout, started)
+              end)
+
             send(owner, {reference, diagnostic})
             if diagnostic.cleanup == :unconfirmed, do: exit(:cleanup_unconfirmed)
 

@@ -88,7 +88,7 @@ defmodule NewYou.Proof.RecoverySeam do
 
     try do
       {worker, monitor} =
-        Scenario.spawn(scenario, :fixture_request, fn ->
+        Scenario.spawn_credential(scenario, :fixture_request, fn ->
           receive do
             {^reference, :run} ->
               if is_function(observer, 1), do: observe(observer)

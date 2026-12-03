@@ -6,7 +6,7 @@
     "WELL-178"
   ],
   "implementation_revision": {
-    "git_sha": "bfb78b24e1a2862035e35a00a61f38173f0504a8",
+    "git_sha": "e5b316659a4f028a6d52d9337bc5192d0f817181",
     "semantics": "WELL-178 extends the existing private DeviceAssurance Resource and Session management page with participant-owned device trust. Master Gate corrections bound the trusted set and use eligible copy. A scoped Audit insert fault proves grant rollback and cookie suppression. WELL-189 refreshes shared source references. The mapped behavior is unchanged."
   },
   "authoritative_domain": "NewYou.Identity",
@@ -469,7 +469,7 @@
       "id": "browser_proof",
       "path": "test/new_you_web/controllers/session_management_controller_test.exs",
       "symbol": "Chromium can consent",
-      "sha256": "434541242461025b5b9b8a04ab0a2461bd0aafe5e50ce58acfa9cd882ea31314"
+      "sha256": "4fd57d83d539287fecc112da1d6dd255a9f2bd539e39d12dea90b0254465c9d0"
     },
     {
       "id": "hold_proof",

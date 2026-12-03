@@ -13,7 +13,7 @@ defmodule NewYouWeb.SessionManagementControllerTest do
   @endpoint NewYouWeb.Endpoint
 
   test "explicit EN/AF device consent uses a private cookie and removal leaves the Session active" do
-    P805.with_fixture(fn ->
+    P805.with_credential_fixture(fn ->
       input = verified_input()
 
       for locale <- ["en", "af"] do
@@ -61,7 +61,7 @@ defmodule NewYouWeb.SessionManagementControllerTest do
   end
 
   test "an Audit insertion rejection leaves neither device state nor a cookie" do
-    P805.with_fixture(fn ->
+    P805.with_credential_fixture(fn ->
       input = verified_input()
       origin = login(input, "en")
       session = session(get_session(origin, :identity_session_id))
@@ -151,7 +151,7 @@ defmodule NewYouWeb.SessionManagementControllerTest do
     })
 
     try do
-      P805.with_fixture(fn ->
+      P805.with_credential_fixture(fn ->
         input = verified_input()
         origin = login(input, "af")
         target = login(input, "af")
@@ -299,7 +299,7 @@ defmodule NewYouWeb.SessionManagementControllerTest do
     @locale locale
     @tag timeout: 120_000
     test "Chromium signs out every Session and reconciles with a new sign-in in #{@locale}" do
-      P805.with_fixture(fn ->
+      P805.with_credential_fixture(fn ->
         input = verified_input()
 
         result =
@@ -315,7 +315,7 @@ defmodule NewYouWeb.SessionManagementControllerTest do
 
   @tag timeout: 120_000
   test "Chromium reconciles an interrupted global sign-out response by signing in again" do
-    P805.with_fixture(fn ->
+    P805.with_credential_fixture(fn ->
       input = verified_input()
 
       result =
@@ -370,7 +370,7 @@ defmodule NewYouWeb.SessionManagementControllerTest do
   for locale <- ["en", "af"] do
     @locale locale
     test "global POST distinguishes rollback from an unconfirmed commit in #{@locale}" do
-      P805.with_fixture(fn ->
+      P805.with_credential_fixture(fn ->
         input = verified_input()
         origin = login(input, @locale)
         target = login(input, @locale)
@@ -436,7 +436,7 @@ defmodule NewYouWeb.SessionManagementControllerTest do
     end
 
     test "shows approved rollback and uncertain outcomes without reporting success in #{@locale}" do
-      P805.with_fixture(fn ->
+      P805.with_credential_fixture(fn ->
         input = verified_input()
 
         actor = login(input, @locale)
@@ -486,7 +486,7 @@ defmodule NewYouWeb.SessionManagementControllerTest do
 
     @tag timeout: 120_000
     test "Chromium can consent, name and remove a trusted device in #{@locale}" do
-      P805.with_fixture(fn ->
+      P805.with_credential_fixture(fn ->
         input = verified_input()
         result = run_browser(input, @locale, SignInJourney.Endpoint, %{trusted_devices: true})
 
@@ -499,7 +499,7 @@ defmodule NewYouWeb.SessionManagementControllerTest do
 
     @tag timeout: 120_000
     test "two independent Chromium Sessions complete individual revocation in #{@locale}" do
-      P805.with_fixture(fn ->
+      P805.with_credential_fixture(fn ->
         input = verified_input()
         result = run_browser(input, @locale, SignInJourney.Endpoint)
 
@@ -512,7 +512,7 @@ defmodule NewYouWeb.SessionManagementControllerTest do
 
     @tag timeout: 120_000
     test "fresh browser navigation reconciles a lost committed revocation in #{@locale}" do
-      P805.with_fixture(fn ->
+      P805.with_credential_fixture(fn ->
         input = verified_input()
         unrelated = login(input, @locale)
         unrelated_id = get_session(unrelated, :identity_session_id)

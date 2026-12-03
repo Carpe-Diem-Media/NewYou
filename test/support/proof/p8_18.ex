@@ -13,22 +13,22 @@ defmodule NewYou.Proof.P818 do
   @doc "Execute one fixed P8-18 source-authority negative proof case."
   @spec run(String.t()) :: :ok
   def run("p818.provider_observation" = id),
-    do: P805.with_fixture(fn -> provider_observation(id) end)
+    do: P805.with_credential_fixture(fn -> provider_observation(id) end)
 
   def run("p818.stale_browser_authority" = id),
-    do: P805.with_fixture(fn -> stale_browser_authority(id) end)
+    do: P805.with_credential_fixture(fn -> stale_browser_authority(id) end)
 
   def run("p818.audit_evidence_non_authority" = id),
-    do: P805.with_fixture(fn -> audit_evidence_non_authority(id) end)
+    do: P805.with_credential_fixture(fn -> audit_evidence_non_authority(id) end)
 
   def run("p818.executor_state_non_authority" = id),
-    do: P805.with_fixture(fn -> executor_state_non_authority(id) end)
+    do: P805.with_credential_fixture(fn -> executor_state_non_authority(id) end)
 
   def run("p818.signals_coordination_non_authority" = id),
-    do: P805.with_fixture(fn -> signals_coordination_non_authority(id) end)
+    do: P805.with_credential_fixture(fn -> signals_coordination_non_authority(id) end)
 
   def run("p818.analytics_projection" = id),
-    do: P805.with_fixture(fn -> analytics_projection(id) end)
+    do: P805.with_credential_fixture(fn -> analytics_projection(id) end)
 
   def run("p818.arc_029_enforcement" = id), do: arc_029_enforcement(id)
 
@@ -220,7 +220,7 @@ defmodule NewYou.Proof.P818 do
     original_backend = P805.scalar("SELECT pg_backend_pid()")
 
     {fresh_backend, fresh_authorization} =
-      Task.async(fn ->
+      NewYou.Proof.FixtureFailure.async(fn ->
         Sandbox.unboxed_run(Repo, fn ->
           {P805.scalar("SELECT pg_backend_pid()"), Identity.authorize_session(credentials)}
         end)

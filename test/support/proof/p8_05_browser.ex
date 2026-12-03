@@ -312,6 +312,23 @@ defmodule NewYou.Proof.P805Browser do
     result
   end
 
+  @doc false
+  @spec failure_detail(String.t()) :: String.t() | nil
+  def failure_detail("proof browser failed with bounded diagnostic: " <> detail) do
+    case String.split(detail, "; checkpoint: ", parts: 2) do
+      [code] when code in @failure_codes ->
+        code
+
+      [code, checkpoint] when code in @failure_codes and checkpoint in @failure_checkpoints ->
+        detail
+
+      _ ->
+        nil
+    end
+  end
+
+  def failure_detail(_message), do: nil
+
   defp collect_sessions(reference, sessions) do
     receive do
       {^reference, :session_safe, safe} -> collect_sessions(reference, [safe | sessions])
