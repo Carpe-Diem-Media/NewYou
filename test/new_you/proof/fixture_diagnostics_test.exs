@@ -2,7 +2,7 @@ defmodule NewYou.Proof.FixtureDiagnosticsTest do
   use ExUnit.Case, async: false
 
   alias NewYou.{Identity, Repo}
-  alias NewYou.Proof.{P805, P813HoldFixture, P815, Scenario}
+  alias NewYou.Proof.{P805, P813HoldFixture, Scenario}
   alias Ecto.Adapters.SQL.Sandbox
 
   @canaries %{
@@ -106,29 +106,49 @@ defmodule NewYou.Proof.FixtureDiagnosticsTest do
   test "credential worker renders a bounded failure before monitor and Logger delivery" do
     scenario = Scenario.start()
 
+    {formatter, config} = Logger.default_formatter()
+
     try do
-      {output, log} =
-        ExUnit.CaptureLog.with_log(fn ->
-          {worker, monitor} =
-            Scenario.spawn_credential(scenario, :recovery_worker, fn ->
-              assert_ok({:error, @recovery_canaries})
-            end)
+      ExUnit.CaptureLog.with_log([formatter: {__MODULE__, {self(), formatter, config}}], fn ->
+        {worker, monitor} =
+          Scenario.spawn_credential(scenario, :recovery_worker, fn ->
+            assert_ok({:error, @recovery_canaries})
+          end)
 
-          assert_receive {:DOWN, ^monitor, :process, ^worker, {error, frames}}, 5_000
-          Exception.format(:error, error, frames)
-        end)
+        assert_receive {:DOWN, ^monitor, :process, ^worker, {error, frames}}, 5_000
+        assert_receive {:formatted_crash, ^worker, log}, 5_000
 
-      assert_recovery_diagnostic(output, ["worker", "AssertionError"])
-      assert_recovery_diagnostic(log, ["worker", "AssertionError"])
+        assert_recovery_diagnostic(Exception.format(:error, error, frames), [
+          "worker",
+          "AssertionError"
+        ])
+
+        assert_recovery_diagnostic(log, ["worker", "AssertionError"])
+      end)
     after
-      Scenario.stop(scenario)
+      assert Scenario.stop(scenario) == {:error, [:worker_failed]}
     end
+  end
+
+  @doc false
+  def format(event, {owner, formatter, config}) do
+    rendered = formatter.format(event, config)
+
+    case event do
+      %{level: :error, meta: %{pid: pid}} ->
+        send(owner, {:formatted_crash, pid, IO.chardata_to_string(rendered)})
+
+      _ ->
+        :ok
+    end
+
+    rendered
   end
 
   if System.get_env("NEWYOU_WELL240_CHILD") == "1" do
     @tag :well240_child
     test "child fails after running the reset versus recovery race" do
-      P815.reset_vs_recovery_race(fn race ->
+      NewYou.Proof.P815.reset_vs_recovery_race(fn race ->
         assert race.()
         assert_ok({:error, @recovery_canaries})
       end)
