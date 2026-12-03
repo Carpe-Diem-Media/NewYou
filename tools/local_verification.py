@@ -123,6 +123,10 @@ def base():
 
 
 def mix(args, env=None):
+    # Proof fixtures can create synthetic Git commits. The private worker has
+    # no access to the workstation signing agent, and makes no delivery commits.
+    env = dict(os.environ if env is None else env, GIT_CONFIG_COUNT="1",
+               GIT_CONFIG_KEY_0="commit.gpgsign", GIT_CONFIG_VALUE_0="false")
     subprocess.run(["mise", "exec", "--", "mix", *args], env=env, stdout=sys.stderr, check=True)
 
 

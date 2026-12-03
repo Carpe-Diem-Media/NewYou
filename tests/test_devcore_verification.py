@@ -40,3 +40,13 @@ class DevCoreVerificationTests(unittest.TestCase):
         state = {"source": source, "state": "completed", "cleanup": "quarantined"}
         with self.assertRaisesRegex(ValueError, "cleanup"):
             local_verification.validate_receipt(state, {}, source, "base", 17, False)
+
+    def test_mix_does_not_require_host_signing_for_private_proof_fixtures(self):
+        import os
+
+        with patch.object(local_verification.subprocess, "run") as run:
+            local_verification.mix(["test"], {"MIX_ENV": "test"})
+        env = run.call_args.kwargs["env"]
+        self.assertEqual((env["GIT_CONFIG_KEY_0"], env["GIT_CONFIG_VALUE_0"]), ("commit.gpgsign", "false"))
+        self.assertEqual(env["MIX_ENV"], "test")
+        self.assertNotEqual(os.environ.get("GIT_CONFIG_KEY_0"), "commit.gpgsign")
