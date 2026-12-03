@@ -5,7 +5,7 @@ Use this runbook when an external API call fails at connection, authorization or
 ## Before sending a control request
 
 1. Read the current provider documentation. Confirm the environment, integration, endpoint, method, credential type and required scope. Check the credential's active state, scopes and any IP allowlist without printing or changing them.
-2. Choose the lowest-impact read that answers the open question. Obtain explicit authorization for its environment, credential purpose, endpoint, method and budget. Use the same endpoint and environment when comparing clients.
+2. Choose the lowest-impact read that answers the open question. Confirm the authorization covers its environment, credential purpose, endpoint, method, network route and budget. An authorized campaign covers each read within its scope and remaining budget without per-request approval. Use the same endpoint and environment when comparing clients.
 3. Use the ticket or approved incident record as a shared request ledger. Reserve one numbered slot before sending. Count owner and agent requests together, including failures, pagination and sends whose outcome is uncertain. A script restart, key change or client change does not replenish the budget. Stop when the evidence is sufficient or the budget is exhausted.
 4. Record UTC time, client and version, method and endpoint template, TEST integration label, attempt number, HTTP status, bounded error classification and available correlation ID. Keep authorization headers, raw bodies, private references and payment data out of shared evidence.
 
@@ -25,12 +25,27 @@ Escalate unexplained denial to the provider with the sanitized record. Keep the 
 
 [Paystack's API-key guide](https://paystack.com/docs/developer-tools/api-keys/) documents restricted backend keys and scope. [The Transaction API](https://paystack.com/docs/api/transaction/) documents List and Verify as distinct reads. Refund scopes and refund evidence are separate. The TEST webhook signing secret is separate from the API credential. [Paystack restricted keys and webhook signing](https://support.paystack.com/en/articles/11633026)
 
-Run this example manually with one authorized **Transaction List** slot on the isolated TEST integration. It uses Bash, jq and cURL 8.4.0 or later so the transfer limit applies to responses of unknown size. Check the installed version before reserving the slot. The key goes through standard input to cURL. The temporary response is private and removed on exit. [cURL options](https://curl.se/docs/manpage.html#--max-filesize)
+Use this example only for an authorized **direct HTTPS Transaction List** read on the isolated TEST integration. If organizational policy requires a proxy, stop before running it and use the approved route under the campaign's authorization. The example disables ambient proxies and TLS session-key logging while retaining certificate validation. It checks for jq and cURL 8.4.0 or later before prompting for a key or sending a request. That cURL version enforces the transfer limit even when the response size is unknown. The key goes through standard input and the private temporary response is removed on exit. [cURL proxy options](https://curl.se/docs/manpage.html#--proxy) · [cURL environment variables](https://curl.se/docs/manpage.html#ENVIRONMENT) · [cURL response limit](https://curl.se/docs/manpage.html#--max-filesize)
 
 ~~~bash
 (
   set +x
   set +a
+  unset SSLKEYLOGFILE || exit 1
+  command -v jq >/dev/null 2>&1 || {
+    printf 'jq is required. No request sent.\n'
+    exit 1
+  }
+
+  curl_version=$(curl -q --version 2>/dev/null) || curl_version=
+  curl_banner=${curl_version%%$'\n'*}
+  if [[ ! $curl_banner =~ ^curl[[:space:]]+([0-9]{1,3})\.([0-9]{1,3})\.[0-9]{1,3}([[:space:]]|$) ]] ||
+    ((10#${BASH_REMATCH[1]} < 8 || (10#${BASH_REMATCH[1]} == 8 && 10#${BASH_REMATCH[2]} < 4)))
+  then
+    printf 'cURL 8.4.0 or later is required. No request sent.\n'
+    exit 1
+  fi
+
   umask 077
   diagnostic_dir=$(mktemp -d) || exit 1
   trap 'rm -rf -- "$diagnostic_dir"' EXIT
@@ -43,9 +58,9 @@ Run this example manually with one authorized **Transaction List** slot on the i
   }
 
   date -u '+UTC %Y-%m-%dT%H:%M:%SZ'
-  curl -q --version | head -n 1
+  printf '%s\n' "$curl_banner"
   if printf 'Authorization: Bearer %s\nAccept: application/json\n' "$diagnostic_key" |
-    curl -q --header @- --silent --proto '=https' --retry 0 --max-redirs 0 \
+    curl -q --header @- --proxy '' --noproxy '*' --silent --proto '=https' --retry 0 --max-redirs 0 \
       --connect-timeout 5 --max-time 15 --max-filesize 16384 \
       --output "$diagnostic_dir/body" \
       --write-out '%{http_code}\n%{content_type}\n%header{cf-ray}\n' \
