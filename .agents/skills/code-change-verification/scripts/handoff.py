@@ -472,6 +472,7 @@ def local(state_path, binding, paths, focused, deep=False, *,
         if seed is not None:
             serial += ['--seed', str(seed)]
         commands.append(serial)
+        kinds.append('serial')
         if deep:
             commands.append(['mise', 'exec', '--', 'devcore-project', 'run', 'test', '--', 'mix', 'check.deep'])
     results = []
@@ -496,6 +497,9 @@ def local(state_path, binding, paths, focused, deep=False, *,
                         f'focused command reported no tests; inspect {log}')
         require(worktree()[0] == binding, 'worktree changed during local verification')
         result = dict(command=argv, exit_code=0, log=str(log))
+        if index < len(kinds) and kinds[index] == 'serial':
+            require(re.search(r'(?m)^Result: [1-9][0-9]* passed$', log.read_text()),
+                    f'serial verification did not report a complete ExUnit result; inspect {log}')
         if index < len(kinds) and kinds[index] == 'parallel':
             run, record = local_verification.evidence_directory(log.read_text(), ROOT)
             verdict = local_verification.response(run / 'evidence', 'verify')

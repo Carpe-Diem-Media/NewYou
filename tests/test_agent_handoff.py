@@ -188,8 +188,8 @@ class HandoffTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             report = 'Ran 3 tests in 0.001s\nOK (skipped=1, expected failures=1)\n'
-            def passed(_argv, **kwargs):
-                kwargs['stdout'].write(report)
+            def passed(argv, **kwargs):
+                kwargs['stdout'].write(report if argv[0] == 'python3' else 'Result: 2 passed\n')
                 return SimpleNamespace(returncode=0)
             with patch.object(gate, 'ROOT', root), \
                  patch.object(gate, 'worktree', return_value=(BINDING, [])), \
@@ -530,6 +530,31 @@ class HandoffTests(unittest.TestCase):
                 with self.assertRaisesRegex(gate.GateError, 'local verification failed'):
                     gate.local(state, BINDING, [], ['python3 -m unittest tests.test_missing -q'])
             self.assertFalse(state.exists())
+
+    def test_serial_zero_exit_requires_a_complete_exunit_result(self):
+        focused = "python3 -m unittest tests.test_devcore_verification"
+        for summary in ("", "Result: 1/2 passed\nFailed: 1 test\n", "Result: 2 passed\n"):
+            with self.subTest(summary=summary), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                state = root / "state.json"
+
+                def run(argv, *, cwd, stdout, stderr):
+                    if argv[1:] == ["-m", "unittest", "tests.test_devcore_verification"]:
+                        stdout.write("Ran 1 test in 0.01s\n\nOK\n")
+                    else:
+                        stdout.write(summary)
+                    return SimpleNamespace(returncode=0)
+
+                with patch.object(gate, "ROOT", root), patch("builtins.print"), \
+                     patch.object(gate, "worktree", return_value=(BINDING, [])), \
+                     patch.object(gate.subprocess, "run", side_effect=run):
+                    if summary == "Result: 2 passed\n":
+                        gate.local(state, BINDING, [], [focused])
+                        self.assertTrue(state.exists())
+                    else:
+                        with self.assertRaisesRegex(gate.GateError, "complete ExUnit result"):
+                            gate.local(state, BINDING, [], [focused])
+                        self.assertFalse(state.exists())
 
     def test_parallel_failure_does_not_fall_back_or_leave_a_receipt(self):
         focused = "python3 -m unittest tests.test_devcore_verification"
