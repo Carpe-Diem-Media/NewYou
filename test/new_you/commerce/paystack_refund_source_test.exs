@@ -185,6 +185,7 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
 
     parent = self()
     provider = start_supervised!({Agent, fn -> nil end})
+    before_fetch = start_supervised!({Agent, fn -> fn -> :ok end end}, id: :before_fetch)
 
     refund = %{
       "id" => large_provider_id(),
@@ -236,6 +237,8 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
 
       %{method: "GET", path_info: ["refund", provider_id]} = conn, _
       when provider_id == :erlang.map_get("id", refund) ->
+        callback = Agent.get_and_update(before_fetch, &{&1, fn -> :ok end})
+        callback.()
         HostedCheckoutReceiver.json(conn, 200, %{status: true, data: Agent.get(provider, & &1)})
     end
 
@@ -298,13 +301,17 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
                recover(persisted.id, listener)
 
       assert provider_id == refund["id"]
+
+      assert [%{provider_refund_id: ^provider_id, status: :processed}] =
+               refund_receipts(persisted.id, :reconciliation)
+
       assert_receive {^tag, "GET", "/refund", _, _}
       assert_receive {^tag, "GET", "/refund", _, _}
       assert_receive {^tag, "GET", "/refund/" <> ^provider_id, _, _}
       refute_receive {^tag, "POST", "/refund", _, _}, 6_000
 
       assert {:ok, %{claim_id: ^claim, state: :unresolved}} = record(attrs)
-      assert_signed_receipts(persisted.id, refund, listener)
+      assert_signed_receipts(persisted.id, refund, listener, before_fetch)
     end)
   end
 
@@ -329,7 +336,7 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
     |> Task.await()
   end
 
-  defp assert_signed_receipts(intent_id, refund, listener) do
+  defp assert_signed_receipts(intent_id, refund, listener, before_fetch) do
     now = System.system_time(:second)
     key = :crypto.strong_rand_bytes(32)
     mode = {:v1, [key]}
@@ -369,10 +376,7 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
                HostedPaymentEvidence.ingest_paystack_refund_fixture(body, sign.(body), mode, now)
     end
 
-    receipts =
-      PaystackRefundReceipt
-      |> Ash.Query.filter(intent_id == ^intent_id)
-      |> Ash.read!(authorize?: false)
+    receipts = refund_receipts(intent_id, :webhook)
 
     assert Enum.sort(Enum.map(receipts, & &1.status)) == [:pending, :processed]
     assert Enum.map(receipts, & &1.provider_refund_id) |> Enum.uniq() == [refund["id"]]
@@ -380,15 +384,33 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
 
     failed = Jason.encode!(%{event: "refund.failed", data: Map.put(refund, "status", "failed")})
 
-    assert :ok =
-             HostedPaymentEvidence.ingest_paystack_refund_fixture(
-               failed,
-               sign.(failed),
-               mode,
-               now
-             )
+    parent = self()
+    header = sign.(failed)
+
+    callback = fn ->
+      result =
+        Sandbox.unboxed_run(Repo, fn ->
+          HostedPaymentEvidence.ingest_paystack_refund_fixture(failed, header, mode, now)
+        end)
+
+      send(parent, {:conflicting_receipt, result})
+    end
+
+    Agent.update(before_fetch, fn _ -> callback end)
 
     assert {:unresolved, :conflicting_signed_evidence} = recover(intent_id, listener)
+    assert_received {:conflicting_receipt, :ok}
+
+    assert Enum.sort(Enum.map(refund_receipts(intent_id, :webhook), & &1.status)) ==
+             [:failed, :pending, :processed]
+
+    assert [%{status: :processed}] = refund_receipts(intent_id, :reconciliation)
+  end
+
+  defp refund_receipts(intent_id, source) do
+    PaystackRefundReceipt
+    |> Ash.Query.filter(intent_id == ^intent_id and source == ^source)
+    |> Ash.read!(authorize?: false)
   end
 
   defp contend(operation) do

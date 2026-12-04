@@ -33,7 +33,7 @@ defmodule NewYou.Commerce.PaystackRefundReceipt do
     if Mix.env() in [:dev, :test] do
       create :receive_evidence do
         public? false
-        accept [:intent_id, :digest, :provider_refund_id, :status]
+        accept [:intent_id, :digest, :provider_refund_id, :status, :source]
 
         upsert? true
         upsert_identity :body
@@ -54,6 +54,11 @@ defmodule NewYou.Commerce.PaystackRefundReceipt do
     uuid_v7_primary_key :id
     attribute :digest, :binary, allow_nil?: false, sensitive?: true
     attribute :provider_refund_id, :string, allow_nil?: false, sensitive?: true
+
+    attribute :source, :atom,
+      allow_nil?: false,
+      default: :webhook,
+      constraints: [one_of: [:webhook, :reconciliation]]
 
     attribute :status, :atom,
       allow_nil?: false,

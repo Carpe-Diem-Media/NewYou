@@ -7,8 +7,6 @@ defmodule NewYou.Commerce.PaystackRefundIntent do
     data_layer: AshPostgres.DataLayer,
     authorizers: [Ash.Policy.Authorizer]
 
-  require Ash.Query
-
   postgres do
     table "commerce_paystack_refund_intents"
     repo NewYou.Repo
@@ -43,7 +41,9 @@ defmodule NewYou.Commerce.PaystackRefundIntent do
       public? false
     end
 
-    if Mix.env() in [:dev, :test] do
+    # Digest-only obligations exist solely for the loopback proof. Genuine
+    # dispatch requires an independently retained Commerce correction.
+    if Mix.env() == :test do
       create :record_obligation do
         public? false
 
@@ -140,7 +140,9 @@ defmodule NewYou.Commerce.PaystackRefundIntent do
     identity :reference, [:reference]
   end
 
-  if Mix.env() in [:dev, :test] do
+  if Mix.env() == :test do
+    require Ash.Query
+
     defp validate_reservation(changeset) do
       id = Ash.Changeset.get_attribute(changeset, :payment_id)
       allocation = Ash.Changeset.get_attribute(changeset, :allocation)

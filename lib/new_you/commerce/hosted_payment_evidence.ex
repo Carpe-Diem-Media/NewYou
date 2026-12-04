@@ -208,7 +208,7 @@ defmodule NewYou.Commerce.HostedPaymentEvidence do
     end
 
     defp record_locked_refund(raw, reference, data) do
-      with {:ok, %PaystackRefundIntent{state: :unresolved} = intent} <-
+      with {:ok, %PaystackRefundIntent{claim_id: claim} = intent} when is_binary(claim) <-
              PaystackRefundIntent
              |> Ash.Query.filter(reference == ^reference)
              |> Ash.Query.lock(:for_update)
