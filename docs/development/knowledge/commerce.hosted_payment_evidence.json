@@ -9,7 +9,7 @@
     "WELL-198"
   ],
   "implementation_revision": {
-    "git_sha": "185f246313839a16bacaaf1e0af4e755c1332f21",
+    "git_sha": "06c73c45fa9446652f8d20c2b86208a92e6cd683",
     "semantics": "WELL-219 fixture receipt, WELL-191 DEV-only Voelgoedwinkel Paystack TEST recovery, and WELL-224 bounded failure diagnostics. WELL-198 adds three-product local TEST checkout, exact component recovery and scoped browser status. The live TEST checkout adapts draft PR #339\u2019s responsive review and status layout and uses the canonical approval packet. A current unexpired Verify reservation supplies the active verification phase. The Chromium proof runs the owning scheduled Verify after handoff and reconnects to the original result. The payer projection classifies a transient Verify read failure without issuing a new payment request. The proof covers actor and session denial, ambiguous handoff, receipt-correction messages, Chromium accessibility semantics and bounded status reads. Master Gate corrections bind the display reason to the current Verify reservation, gate all checkout status and actions on the approved accepted fixture, and allow localized handoff without changing accepted disclosure identity. The founder-approved review places the complete disclosure before acceptance in document and visual order."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -789,7 +789,7 @@
       "id": "checkout",
       "path": "lib/new_you/commerce/hosted_checkout.ex",
       "symbol": "defp claim(",
-      "sha256": "d222e8b080a0a559a9e77a0b458956d0ac992e037e7938df6ff42c2d7c1a3599"
+      "sha256": "5390653b329f014fdc371229dd7258996f06a73ecb3899c3746aa5fe98d28355"
     },
     {
       "id": "dispatch",
@@ -903,7 +903,7 @@
       "id": "disabled",
       "path": "test/proof/well218_provider_disabled.exs",
       "symbol": "WELL-219 fixture ingress, Verify and settlement exclusion passed",
-      "sha256": "1a1965e633d70d53f9c256f79a46e933f68b60cba85bfd4bde7f83a2d76cd983"
+      "sha256": "d27941b9c2cdbaf7c2eb5b784d09e2351159a06940314a3fa291f10c8f49f4cc"
     },
     {
       "id": "migration_test",
@@ -945,7 +945,7 @@
       "id": "actual_settings",
       "path": "lib/new_you/commerce/paystack_test_integration.ex",
       "symbol": "def webhook_settings",
-      "sha256": "6805d480ac63ee209c573f1a6fe09a81799735aecb64547fecfce5caab533b4f"
+      "sha256": "4bd04e75b60f76c4ca441256f45f3739776f16428cb281a1ba8ed92eea7134d9"
     },
     {
       "id": "actual_dev_proof",

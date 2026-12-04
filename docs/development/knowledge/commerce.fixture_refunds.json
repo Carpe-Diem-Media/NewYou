@@ -6,7 +6,7 @@
     "WELL-221"
   ],
   "implementation_revision": {
-    "git_sha": "185f246313839a16bacaaf1e0af4e755c1332f21",
+    "git_sha": "06c73c45fa9446652f8d20c2b86208a92e6cd683",
     "semantics": "Provider-disabled refund dispatch, recoverable capped reads, source-qualified excess, durable provider ID conflict classification and privacy-safe Entitlements convergence."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -986,7 +986,7 @@
       "id": "well194_observation_proof",
       "path": "test/new_you/commerce/paystack_refund_observation_test.exs",
       "symbol": "defmodule NewYou.Commerce.PaystackRefundObservationTest",
-      "sha256": "c2231879700c2828b4240b8801fbc4417351d714b33070dfb750e46c9d0ea782"
+      "sha256": "66743504d20d78ac06b831b3185ad9ca554bed427011a92bfa9420b467f49499"
     }
   ]
 }

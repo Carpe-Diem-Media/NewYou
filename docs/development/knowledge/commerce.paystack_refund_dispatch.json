@@ -6,8 +6,8 @@
     "WELL-194"
   ],
   "implementation_revision": {
-    "git_sha": "185f246313839a16bacaaf1e0af4e755c1332f21",
-    "semantics": "Internal source qualification, potentially emitted claim, bounded lookup, and signed receipt intake. Owning correction admission and settlement are pending."
+    "git_sha": "06c73c45fa9446652f8d20c2b86208a92e6cd683",
+    "semantics": "Commerce-owned excess refunds and TEST-only approved component refunds, with bounded transport, recovery and signed evidence. Separately scoped secondary Initialize and Verify preserve the accepted purchase."
   },
   "authoritative_domain": "NewYou.Commerce",
   "collaborating_domains": [
@@ -124,6 +124,31 @@
         "dispatch",
         "intent",
         "excess"
+      ]
+    },
+    {
+      "module": "NewYou.Commerce.HostedCheckout",
+      "function": "initialize_excess",
+      "arity": 2,
+      "visibility": "internal",
+      "arguments": [
+        "Retained secondary binding UUID",
+        "Independently approved Initialize operation UUID"
+      ],
+      "returns": [
+        "One retained encrypted checkout capability or an ambiguous outcome for the original reference."
+      ],
+      "side_effects": [
+        "Claims the binding before one bounded TEST Initialize POST. Replays do not perform HTTP."
+      ],
+      "caller_constraints": [
+        "DEV requires the restricted TEST integration, a current eligible source and NEW_YOU_PAYSTACK_TEST_APPROVED_EXCESS_INITIALIZE equal to binding UUID, a colon and operation UUID. The TEST path uses pinned loopback TLS. Production disables the entry point."
+      ],
+      "source_ids": [
+        "excess_initialize",
+        "excess_binding",
+        "excess_initialize_schema",
+        "excess_initialize_scope"
       ]
     }
   ],
@@ -358,15 +383,19 @@
         "settlement commits before contradictory signed evidence",
         "contradictory signed evidence commits before settlement",
         "a pending dispute fences settlement and retains the processed provider observation",
-        "a corroborated provider failure leaves the approved refund owed",
+        "a pending refund that fails still leaves the approved refund owed",
         "a verified bound second collection records and settles only its own make-whole debt",
         "a contradictory bound Verify fences dispatch without cancelling the excess debt",
         "a contradictory collection after dispatch withholds settlement and retains evidence",
         "a qualified Paystack failure preserves the exact excess debt and purchased right",
         "one approved secondary Verify admits and settles only the bound excess debt",
-        "secondary Verify retains an exact response mismatch without admitting excess money"
+        "secondary Verify retains an exact response mismatch without admitting excess money",
+        "a needs-attention refund remains owed and cannot deliver a correction",
+        "a provider rejection and empty lookup preserve the exact owed refund",
+        "secondary Initialize consumes one committed claim and replays the retained checkout",
+        "secondary Initialize stays fenced after the receiver drops the response"
       ],
-      "proves": "The owning TEST approval and apply interfaces authorize the exact Plan obligation. Independent PostgreSQL contenders reserve and dispatch once. A fresh BEAM reconciles the accepted POST after a lost response. Independent signed receipt and settlement transactions in both orderings preserve evidence and financial history. Entitlements ends the exact source idempotently. Finance sees the authoritative outstanding amount. A pending dispute committed during Fetch leaves the amount owed and the right held, with the processed provider observation retained. The fresh BEAM has no read job before scheduler reconstruction. Completed work is no longer eligible. An unresolved final read exhausts the schedule and leaves the obligation owed. A failed outcome keeps the full amount owed. The authorized Finance view identifies exhausted recovery only while the exact obligation is still owed. Independent due readers compete for each of six TEST rounds. A held Fetch prevents work from being replaced in the former eligibility window. Killing the worker after its committed reservation and before HTTP preserves the next due read. A separate manual reconciliation leaves the automatic counter intact. Concurrent owner binding, qualification of the same provider collection and transport reservation converge. Unbound and invalid observations leave valid work eligible. A second otherwise qualifying Verify identity for the same bound reference fences dispatch and settlement. Qualified processed observations stay retained while the debt is owed. Late conflicts stay visible while the linked Paystack settlement receipt and the original Plan right remain intact. Repricing leaves the accepted excess amount intact. The independent Plan purchase of the same payer remains held after excess settlement. A pinned TLS Verify reaches the exact secondary reference once across independent contenders. Reusing its durable operation claim sends no second request. One bound excess debt can settle on the counted refund path. A mismatched Verify stays quarantined without admitting excess money.",
+      "proves": "The owning TEST approval and apply interfaces authorize the exact Plan obligation. Independent PostgreSQL contenders reserve and dispatch once. A fresh BEAM reconciles the accepted POST after a lost response. Independent signed receipt and settlement transactions in both orderings preserve evidence and financial history. Entitlements ends the exact source idempotently. Finance sees the authoritative outstanding amount. A pending dispute committed during Fetch leaves the amount owed and the right held, with the processed provider observation retained. The fresh BEAM has no read job before scheduler reconstruction. Completed work is no longer eligible. An unresolved final read exhausts the schedule and leaves the obligation owed. A failed outcome keeps the full amount owed. The authorized Finance view identifies exhausted recovery only while the exact obligation is still owed. Independent due readers compete for each of six TEST rounds. A held Fetch prevents work from being replaced in the former eligibility window. Killing the worker after its committed reservation and before HTTP preserves the next due read. A separate manual reconciliation leaves the automatic counter intact. Concurrent owner binding, qualification of the same provider collection and transport reservation converge. Unbound and invalid observations leave valid work eligible. A second otherwise qualifying Verify identity for the same bound reference fences dispatch and settlement. Qualified processed observations stay retained while the debt is owed. Late conflicts stay visible while the linked Paystack settlement receipt and the original Plan right remain intact. Repricing leaves the accepted excess amount intact. The independent Plan purchase of the same payer remains held after excess settlement. A pinned TLS Verify reaches the exact secondary reference once across independent contenders. Reusing its durable operation claim sends no second request. One bound excess debt can settle on the counted refund path. A mismatched Verify stays quarantined without admitting excess money. Secondary Initialize checks the operation scope, sends the exact accepted ZAR amount and reference, and makes the claim visible to an independent SQL transaction at the receiver. Changed payloads and replacement operations cannot send. TCP response loss leaves the same Initialize fenced. The provider-shaped secondary Verify requires the committed Initialize and uses the same reference. The shared owner-refund claim admits a single concurrent winner. Scoped Finance continues to see the exact debt after pending transitions to failed, needs-attention, and rejection with an empty lookup.",
       "limits": "Synthetic accounts and a qualified TEST payment setup with a pinned loopback receiver. The fresh BEAM reconstructs and runs scheduled reads. The loopback receiver remains running. Provider execution and production scheduling are outside this proof.",
       "source_ids": [
         "test",
@@ -374,7 +403,10 @@
         "excess",
         "excess_settlement",
         "excess_verify",
-        "excess_verify_migration"
+        "excess_verify_migration",
+        "excess_initialize",
+        "excess_initialize_schema",
+        "owner_claim"
       ]
     },
     {
@@ -402,7 +434,7 @@
   ],
   "reuse": [
     {
-      "summary": "ADAPT Store 949821ac589addb6e595f6333370ed65cf8d5ef7 lib/store/payments/refund.ex, refund_attempt.ex and refunds.ex plus priv/repo/migrations/20260225093000_phase_12_refund_semantics.exs. Retain separate attempt evidence, scoped identity and source locking through the private Ash record_obligation and claim actions. Store test/store/governance/refund_semantics_test.exs covers scoped identity replay, refundable bounds and contention. NewYou exercises contention with an independent counted receiver.",
+      "summary": "EXTEND the invariants from Store 949821ac589addb6e595f6333370ed65cf8d5ef7 lib/store/payments/refund.ex, refund_attempt.ex and refunds.ex plus priv/repo/migrations/20260225093000_phase_12_refund_semantics.exs. Retain separate attempt evidence, scoped identity and source locking through the private Ash record_obligation and claim actions. Store test/store/governance/refund_semantics_test.exs covers scoped identity replay, refundable bounds and contention. NewYou exercises contention with an independent counted receiver.",
       "source_ids": [
         "intent",
         "receipt",
@@ -410,11 +442,20 @@
       ]
     },
     {
-      "summary": "COMPOSE the evidence separation from Store 949821ac589addb6e595f6333370ed65cf8d5ef7 lib/store/orders/refund_adjustment.ex and payment_application.ex. NewYou binds original payment, purchase and accepted quote independently from provider evidence. Source-specific entitlement delivery remains separate work within WELL-194.",
+      "summary": "COMPOSE the evidence separation from Store 949821ac589addb6e595f6333370ed65cf8d5ef7 lib/store/orders/refund_adjustment.ex and payment_application.ex. NewYou binds original payment, purchase and accepted quote independently from provider evidence. WELL-194 uses the Entitlements owning interface for approved component correction and preserves the purchased right after excess settlement.",
       "source_ids": [
         "source",
         "intent",
         "receipt"
+      ]
+    },
+    {
+      "summary": "COMPOSE the exact-source convergence invariant from Store 949821ac589addb6e595f6333370ed65cf8d5ef7 lib/store/entitlements/source_convergence.ex and test/store/entitlements/source_convergence_test.exs. NewYou keeps independent purchase and component identity, verifies the intended source under its owning lock and delegates TEST component correction to Entitlements. Store subscription revocation and grant-projection semantics do not apply.",
+      "source_ids": [
+        "source",
+        "excess_settlement",
+        "test",
+        "component_contention_test"
       ]
     }
   ],
@@ -429,7 +470,7 @@
     }
   ],
   "proof_limitations": [
-    "DEV can reserve a reference, perform separately scoped secondary Verify, and admit, claim, settle and reconcile a bound excess obligation. Secondary Initialize has no execution path. DEV Create and automatic reads require separate exact operation scopes and the restricted TEST integration. The isolated tests exercise provider-shaped secondary Verify responses and the owner refund lifecycle through a pinned loopback stack. Genuine Paystack execution, DEV scheduled network proof, customer component eligibility and remaining stage-specific E2b proof are open. The runtime needs owning Plan generation or Assessment answer evidence for unused-component eligibility, or verified delivery-failure evidence for that correction category."
+    "DEV secondary Initialize, secondary Verify, Refund Create, and automatic refund reads require separate exact scopes and the restricted TEST integration. Pinned TLS tests exercise secondary Initialize through owning excess refund settlement and preserve the primary right. Genuine Paystack delivery, DEV scheduled network proof, remaining stage-specific evidence and customer component eligibility are open. The runtime needs owning Plan generation, first submitted Assessment answer or verified delivery-failure facts for the applicable correction."
   ],
   "follow_up_tickets": [
     "WELL-194"
@@ -457,7 +498,7 @@
       "id": "dispatch",
       "path": "lib/new_you/commerce/paystack_refund_dispatch.ex",
       "symbol": "defp dispatch_once",
-      "sha256": "e62fbe55c63b41cef17a1fffd88bc6b5cfaf78d0aa485e45d6f14ffe826f000f"
+      "sha256": "afe978e90efddd12e7d36529b76ca1ae01eaa44b11d8cccf0b5b6f0a98c7c3dd"
     },
     {
       "id": "transport",
@@ -493,7 +534,7 @@
       "id": "test",
       "path": "test/new_you/commerce/paystack_refund_source_test.exs",
       "symbol": "assert_independent_claim_winner",
-      "sha256": "c890c6f4438b4fa9d542a79419d00a7e1b0b9d4cca2a2a7f350d8c19dc88c784"
+      "sha256": "ace482a4bd72d36d3d91e08e38806277b2dfc51d44c933d44a202542ff9c3c24"
     },
     {
       "id": "schedule_migration",
@@ -511,13 +552,13 @@
       "id": "excess",
       "path": "lib/new_you/commerce/paystack_excess.ex",
       "symbol": "def source_locked",
-      "sha256": "915a9ad4ca2bdfde7a36f609ef45946bf259d23f4ddbbb59346161495515d034"
+      "sha256": "94c55379d83e6e344aa61a8c317fe985bfb72f4373e3d346ccba097011e8a228"
     },
     {
       "id": "excess_binding",
       "path": "lib/new_you/commerce/paystack_excess_binding.ex",
       "symbol": "identity :primary_payment",
-      "sha256": "dc02937c54b85579bfe33c2cbfb4a0cf749be5aba4a5755ded3055eca95e0ddf"
+      "sha256": "b344f62c1392a5b713e73e8db449c3b148f7cf0a783aa838807b524a5f6d946f"
     },
     {
       "id": "excess_migration",
@@ -560,6 +601,30 @@
       "path": "priv/repo/migrations/20261204082315_well194_excess_verify_claim.exs",
       "symbol": "commerce_paystack_excess_verify_claims_binding_id_fkey",
       "sha256": "277687221b719c055f8994d50f64a7982b3182e8d8ad425402bb72ff27e9499b"
+    },
+    {
+      "id": "excess_initialize",
+      "path": "lib/new_you/commerce/hosted_checkout.ex",
+      "symbol": "def initialize_excess(binding_id, operation_id)",
+      "sha256": "5390653b329f014fdc371229dd7258996f06a73ecb3899c3746aa5fe98d28355"
+    },
+    {
+      "id": "excess_initialize_schema",
+      "path": "priv/repo/migrations/20261204085935_well194_secondary_initialize.exs",
+      "symbol": "commerce_paystack_excess_initialize_claim",
+      "sha256": "5ebb443236f996cacc24011837f4f000076e33c72ec3dd78dd97d41e716a6ac6"
+    },
+    {
+      "id": "excess_initialize_scope",
+      "path": "lib/new_you/commerce/paystack_test_integration.ex",
+      "symbol": "def excess_initialize_settings",
+      "sha256": "4bd04e75b60f76c4ca441256f45f3739776f16428cb281a1ba8ed92eea7134d9"
+    },
+    {
+      "id": "owner_claim",
+      "path": "lib/new_you/commerce/paystack_refund_dispatch.ex",
+      "symbol": "defp dispatch_owner",
+      "sha256": "afe978e90efddd12e7d36529b76ca1ae01eaa44b11d8cccf0b5b6f0a98c7c3dd"
     }
   ]
 }
