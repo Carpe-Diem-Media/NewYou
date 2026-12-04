@@ -32,33 +32,29 @@ defmodule NewYou.CampaignConnection do
   @doc "Verifies a newly connected pool connection, terminating the callback on rejection."
   @spec after_connect!(DBConnection.t(), map()) :: :ok
   def after_connect!(connection, binding) do
-    try do
-      verify!(connection, binding)
-    rescue
-      _ -> Process.exit(self(), :kill)
-    end
+    verify!(connection, binding)
+  rescue
+    _ -> Process.exit(self(), :kill)
   end
 
   @doc "Verifies the connection against the supplied campaign binding or raises a static error."
   @spec verify!(DBConnection.t(), map()) :: :ok
   def verify!(connection, binding) do
-    try do
-      validate_binding!(binding, System.system_time(:second))
+    validate_binding!(binding, System.system_time(:second))
 
-      result =
-        Postgrex.query(
-          connection,
-          @identity_query,
-          [binding.database, binding.runtime_role, binding.expected_owner, binding.marker],
-          timeout: @timeout
-        )
+    result =
+      Postgrex.query(
+        connection,
+        @identity_query,
+        [binding.database, binding.runtime_role, binding.expected_owner, binding.marker],
+        timeout: @timeout
+      )
 
-      verify_result!(binding, result, System.system_time(:second))
-    rescue
-      _ -> reject!()
-    catch
-      _, _ -> reject!()
-    end
+    verify_result!(binding, result, System.system_time(:second))
+  rescue
+    _ -> reject!()
+  catch
+    _, _ -> reject!()
   end
 
   @doc false
@@ -81,11 +77,11 @@ defmodule NewYou.CampaignConnection do
          },
          now
        )
-       when is_binary(database) and byte_size(database) > 0 and is_binary(role) and
-              byte_size(role) > 0 and is_binary(owner) and byte_size(owner) > 0 and
-              is_binary(marker) and byte_size(marker) > 0 and is_integer(expires_at) and
-              is_integer(now) and now < expires_at,
-       do: :ok
+       when is_integer(expires_at) and is_integer(now) and now < expires_at do
+    if Enum.all?([database, role, owner, marker], &(is_binary(&1) and byte_size(&1) > 0)),
+      do: :ok,
+      else: reject!()
+  end
 
   defp validate_binding!(_, _), do: reject!()
 

@@ -154,28 +154,49 @@ defmodule NewYou.CampaignBinding do
   defp valid_manifest?(manifest, verified_at, now, password_path) when is_map(manifest) do
     allocation = manifest["allocation_id"]
     generation = manifest["generation"]
-    issued_at = manifest["issued_at"]
-    expires_at = manifest["expires_at"]
 
     Enum.sort(Map.keys(manifest)) == Enum.sort(@manifest_fields) and
       manifest["version"] == 1 and hex?(allocation, 32) and hex?(generation, 32) and
-      allocation != generation and is_integer(issued_at) and is_integer(expires_at) and
-      is_integer(verified_at) and issued_at <= verified_at and verified_at <= now and
-      now < expires_at and
-      Enum.all?(~w(devcore_source project_source project_tree), &hex?(manifest[&1], 40)) and
-      hex?(manifest["executable_sha256"], 64) and
-      image_id?(manifest["image_id"]) and
-      Enum.all?(~w(devcore_root project_root admin_file), &absolute?(manifest[&1])) and
-      manifest["container_name"] == "devcore-campaign-" <> generation and
-      manifest["volume_name"] == "devcore-campaign-" <> allocation and
-      manifest["port"] === 55_438 and manifest["database"] == "new_you_campaign" and
-      manifest["runtime_role"] == "new_you_campaign_app" and
-      manifest["expected_owner"] == "devcore_campaign_admin" and
-      manifest["marker"] == "newyou-campaign:" <> allocation and
-      manifest["app_file"] == password_path and manifest["admin_file"] != password_path
+      allocation != generation and
+      valid_window?(manifest["issued_at"], verified_at, now, manifest["expires_at"]) and
+      valid_source_fields?(manifest) and
+      valid_target?(manifest, allocation, generation, password_path)
   end
 
   defp valid_manifest?(_, _, _, _), do: false
+
+  defp valid_source_fields?(manifest) do
+    Enum.all?(~w(devcore_source project_source project_tree), &hex?(manifest[&1], 40)) and
+      hex?(manifest["executable_sha256"], 64) and
+      image_id?(manifest["image_id"]) and
+      Enum.all?(~w(devcore_root project_root admin_file), &absolute?(manifest[&1]))
+  end
+
+  defp valid_target?(
+         %{
+           "port" => 55_438,
+           "database" => "new_you_campaign",
+           "runtime_role" => "new_you_campaign_app",
+           "expected_owner" => "devcore_campaign_admin",
+           "app_file" => password_path
+         } = manifest,
+         allocation,
+         generation,
+         password_path
+       ) do
+    manifest["container_name"] == "devcore-campaign-" <> generation and
+      manifest["volume_name"] == "devcore-campaign-" <> allocation and
+      manifest["marker"] == "newyou-campaign:" <> allocation and
+      manifest["admin_file"] != password_path
+  end
+
+  defp valid_target?(_, _, _, _), do: false
+
+  defp valid_window?(issued, verified, now, expires)
+       when is_integer(issued) and is_integer(verified) and is_integer(expires),
+       do: issued <= verified and verified <= now and now < expires
+
+  defp valid_window?(_, _, _, _), do: false
 
   defp approved_run?(
          %{
@@ -193,20 +214,20 @@ defmodule NewYou.CampaignBinding do
            "intent_sha256" => intent_digest,
            "verified_at" => verified
          },
-         manifest,
+         %{"allocation_id" => allocation, "generation" => generation} = manifest,
          digest,
          now
        ) do
-    map_size(intent) == 7 and allocation == manifest["allocation_id"] and
-      generation == manifest["generation"] and absolute?(program) and
+    map_size(intent) == 7 and absolute?(program) and
       Enum.all?(intent["argv"], &(is_binary(&1) and byte_size(&1) > 0)) and
-      is_integer(expires) and is_integer(verified) and manifest["issued_at"] <= verified and
-      verified <= now and now < expires and expires <= manifest["expires_at"] and
-      is_binary(url) and Regex.match?(@approval_url, url) and
+      valid_window?(manifest["issued_at"], verified, now, expires) and
+      expires <= manifest["expires_at"] and valid_approval_url?(url) and
       intent_digest == manifest_digest(intent)
   end
 
   defp approved_run?(_, _, _, _, _), do: false
+
+  defp valid_approval_url?(url), do: is_binary(url) and Regex.match?(@approval_url, url)
 
   defp private_directory?(path, uid) do
     case File.lstat(path) do
@@ -220,17 +241,7 @@ defmodule NewYou.CampaignBinding do
            File.lstat(path),
          true <- (mode &&& 0o7777) == 0o600 and size in 1..limit,
          {:ok, {:ok, bytes}} <-
-           File.open(path, [:read, :binary], fn file ->
-             case :file.read_file_info(file) do
-               {:ok,
-                {:file_info, ^size, :regular, _, _, _, _, ^mode, 1, device, _, inode, ^uid, _}}
-               when device == stat.major_device and inode == stat.inode ->
-                 {:ok, IO.binread(file, limit + 1)}
-
-               _ ->
-                 :error
-             end
-           end),
+           File.open(path, [:read, :binary], &read_checked_file(&1, stat, limit)),
          true <- is_binary(bytes) and byte_size(bytes) == size,
          {:ok, %{inode: inode, major_device: device, uid: ^uid, links: 1, mode: ^mode}} <-
            File.lstat(path),
@@ -238,6 +249,18 @@ defmodule NewYou.CampaignBinding do
       {:ok, bytes}
     else
       _ -> :error
+    end
+  end
+
+  defp read_checked_file(file, stat, limit) do
+    %File.Stat{uid: uid, size: size, mode: mode, major_device: device, inode: inode} = stat
+
+    case :file.read_file_info(file) do
+      {:ok, {:file_info, ^size, :regular, _, _, _, _, ^mode, 1, ^device, _, ^inode, ^uid, _}} ->
+        {:ok, IO.binread(file, limit + 1)}
+
+      _ ->
+        :error
     end
   end
 
