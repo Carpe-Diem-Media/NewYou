@@ -112,6 +112,54 @@ class ParallelAdmissionTests(unittest.TestCase):
         with self.assertRaisesRegex(admission.AdmissionError, "memory PSI changed"):
             admission.check_window(rows)
 
+    def test_effective_headroom_uses_nested_current_usage_and_mount(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            proc = root/"proc"
+            (proc/"self").mkdir(parents=True)
+            mount = root/"cgroup mount"
+            agent = mount/"user.slice/agent.scope"
+            agent.mkdir(parents=True)
+            (proc/"self/cgroup").write_text("0::/user.slice/agent.scope\n")
+            escaped = str(mount).replace(" ", r"\040")
+            (proc/"self/mountinfo").write_text(f"10 9 0:30 / {escaped} rw - cgroup2 cgroup rw\n")
+            for scope, maximum, high, current in (
+                (mount, "max", "max", 0),
+                (agent.parent, str(12*1024**3), str(10*1024**3), 4*1024**3),
+                (agent, str(9*1024**3), "max", 1*1024**3),
+            ):
+                (scope/"memory.max").write_text(maximum)
+                (scope/"memory.high").write_text(high)
+                (scope/"memory.current").write_text(str(current))
+            self.assertEqual(admission.cgroup_headroom(proc), 6*1024**3)
+            (agent.parent/"memory.current").unlink()
+            with self.assertRaises(FileNotFoundError):
+                admission.cgroup_headroom(proc)
+
+    def test_post_admission_check_rejects_stale_or_changed_resources(self):
+        first, immediate = self.samples()[::24]
+        current = dict(immediate, at=121)
+        admission.check_execution_start(first, immediate, current)
+        cases = (
+            (dict(current, at=126), "expired"),
+            (dict(current, swap_out_bytes=4096), "swapped out"),
+            (dict(current, available_bytes=admission.MIN_AVAILABLE-1), "available"),
+        )
+        for changed, message in cases:
+            with self.subTest(message=message), self.assertRaisesRegex(admission.AdmissionError, message):
+                admission.check_execution_start(first, immediate, changed)
+
+    def test_adapter_describe_checks_post_admission_before_returning_cache_settings(self):
+        request = dict(protocol=1, generation="generation", source={"head": "h", "tree": "t"},
+                       seed=17, evidence="/unused", deep=False)
+        with patch.dict("os.environ", DEVCORE_VERIFY_GENERATION="generation"), \
+             patch.object(local_verification.ci, "git", side_effect=["h", "t"]), \
+             patch.object(admission, "authorize_execution_start", create=True,
+                          side_effect=admission.AdmissionError("preflight expired")) as gate:
+            with self.assertRaisesRegex(admission.AdmissionError, "preflight expired"):
+                local_verification.adapter("describe", request)
+            gate.assert_called_once_with(request)
+
     def test_lock_excludes_other_worktrees_until_engine_descriptor_closes(self):
         with TemporaryDirectory() as directory:
             path = Path(directory)

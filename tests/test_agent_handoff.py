@@ -621,14 +621,15 @@ class HandoffTests(unittest.TestCase):
                         return SimpleNamespace(returncode=0)
                     self.assertEqual(options, {"pass_fds": (7,)})
                     self.assertEqual(argv, ["/reviewed/devcore-project", "verify", "--adapter",
-                                            ".devcore/verify", "--seed", "123", "--workers", "2"])
+                                            ".devcore/verify", "--seed", "123", "--wait", "1", "--workers", "2"])
                     return SimpleNamespace(returncode=int(case == "worker failure"))
 
                 with patch.object(gate, "ROOT", root), patch("builtins.print"), \
                      patch.object(gate, "worktree", return_value=(BINDING, [])), \
                      patch.object(gate, "verify_base"), \
                      patch.object(gate.parallel_admission, "exclusive", return_value=nullcontext(7)), \
-                     patch.object(gate.parallel_admission, "observe"), \
+                     patch.object(gate.parallel_admission, "observe", side_effect=lambda samples: samples.append({})), \
+                     patch.object(gate.parallel_admission, "bind_launch"), \
                      patch.object(gate.parallel_admission, "recheck", return_value={}), \
                      patch.object(gate.local_verification, "executable", return_value="/reviewed/devcore-project"), \
                      patch.object(gate.local_verification, "evidence_directory",
@@ -655,7 +656,7 @@ class HandoffTests(unittest.TestCase):
                 def run(argv, *, cwd, stdout, stderr, **options):
                     if options:
                         self.assertEqual(options, {"pass_fds": (7,)})
-                        self.assertEqual(argv[-2:], ["--workers", "2"])
+                        self.assertEqual(argv[-4:], ["--wait", "1", "--workers", "2"])
                     else:
                         self.assertEqual(argv, focused[0].split())
                         stdout.write("Ran 1 test in 0.01s\n\nOK\n")
@@ -666,7 +667,8 @@ class HandoffTests(unittest.TestCase):
                 with patch.object(gate, "ROOT", root), patch("builtins.print"), \
                      patch.object(gate, "worktree", return_value=(BINDING, [])), patch.object(gate, "verify_base"), \
                      patch.object(gate.parallel_admission, "exclusive", return_value=nullcontext(7)), \
-                     patch.object(gate.parallel_admission, "observe"), \
+                     patch.object(gate.parallel_admission, "observe", side_effect=lambda samples: samples.append({})), \
+                     patch.object(gate.parallel_admission, "bind_launch"), \
                      patch.object(gate.parallel_admission, "recheck", return_value={"available_bytes": 9*1024**3}), \
                      patch.object(gate.local_verification, "executable", return_value="/reviewed/devcore-project"), \
                      patch.object(gate.local_verification, "evidence_directory", return_value=(execution, record)), \

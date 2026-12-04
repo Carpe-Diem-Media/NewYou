@@ -469,7 +469,8 @@ def run_local(state_path, binding, paths, focused, deep, seed, workers, lease):
     if lease is not None:
         seed = 17 if seed is None else seed
         verify = [local_verification.executable(), 'verify', '--adapter', local_verification.ADAPTER,
-                  '--seed', str(seed), '--workers', str(workers or 2)]
+                  '--seed', str(seed), '--wait', str(parallel_admission.ADMISSION_WAIT_SECONDS),
+                  '--workers', str(workers or 2)]
         if deep:
             verify.append('--deep')
         commands.append(verify)
@@ -501,6 +502,8 @@ def run_local(state_path, binding, paths, focused, deep, seed, workers, lease):
             verify_base(binding)
             try:
                 immediate = parallel_admission.recheck(samples)
+                source = {key: binding[key] for key in ('head', 'tree')}
+                parallel_admission.bind_launch(lease, source, seed, deep, samples[0], immediate)
             except (ValueError, OSError) as exc:
                 write_state(preflight, dict(binding=binding, status='deferred', samples=samples, reason=str(exc)))
                 raise

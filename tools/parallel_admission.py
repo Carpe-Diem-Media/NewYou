@@ -3,6 +3,7 @@
 from collections import defaultdict, deque
 from contextlib import contextmanager
 import fcntl
+import json
 import os
 from pathlib import Path
 import pwd
@@ -15,6 +16,7 @@ MIN_AVAILABLE = 7 * 1024 ** 3
 MAX_SWAP_OUT = 16 * MIB
 WINDOW_SECONDS = 120
 SAMPLE_SECONDS = 5
+ADMISSION_WAIT_SECONDS = 1
 MAX_MEMORY_SPREAD = 1536 * MIB
 MAX_WORKLOAD_SPREAD = 512 * MIB
 PSI_LIMITS = {"cpu": ("some", 1.0), "memory": ("full", 0.10), "io": ("full", 0.50)}
@@ -45,6 +47,7 @@ def exclusive():
             fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError as exc:
             raise AdmissionError("another NewYou parallel handoff is active") from exc
+        os.ftruncate(fd, 0)
         yield fd
     finally:
         # DevCore inherits the descriptor, so a dead handoff does not unlock a live engine.
@@ -73,6 +76,41 @@ def workload_pss(proc):
     return {group: groups[group] for group in ("BEAM", "browser", "agent")}
 
 
+def cgroup_headroom(proc):
+    """Limit host headroom by each visible cgroup v2 memory boundary."""
+    membership = next((line[3:] for line in (proc / "self/cgroup").read_text().splitlines()
+                       if line.startswith("0::")), None)
+    path = Path(membership or "")
+    if not path.is_absolute() or ".." in path.parts:
+        raise AdmissionError("effective cgroup v2 membership is unavailable")
+    for line in (proc / "self/mountinfo").read_text().splitlines():
+        fields, _, filesystem = line.partition(" - ")
+        if filesystem.startswith("cgroup2 ") and fields.split()[3] == "/":
+            mount = Path(re.sub(r"\\([0-7]{3})", lambda m: chr(int(m[1], 8)), fields.split()[4]))
+            leaf = mount / path.relative_to("/")
+            if leaf.is_dir():
+                break
+    else:
+        raise AdmissionError("effective cgroup v2 hierarchy is unavailable")
+
+    headroom = None
+    for group in (leaf, *leaf.parents):
+        if group == mount:
+            break  # The v2 root has no memory controller limits.
+        limits = []
+        for name in ("memory.max", "memory.high"):
+            try:
+                value = (group / name).read_text().strip()
+            except FileNotFoundError:
+                continue  # A level without a memory controller inherits ancestor limits.
+            if value != "max":
+                limits.append(int(value))
+        if limits:
+            available = max(0, min(limits) - int((group / "memory.current").read_text()))
+            headroom = available if headroom is None else min(available, headroom)
+    return headroom
+
+
 def sample(proc=Path("/proc")):
     mem = re.search(r"(?m)^MemAvailable:[ \t]+(\d+) kB$", (proc / "meminfo").read_text())
     swap = re.search(r"(?m)^pswpout (\d+)$", (proc / "vmstat").read_text())
@@ -85,7 +123,11 @@ def sample(proc=Path("/proc")):
         if not line:
             raise AdmissionError(f"Linux {resource} PSI is unavailable")
         pressure[resource] = (float(line[1]), int(line[2]))
-    return dict(available_bytes=int(mem[1]) * 1024, swap_out_bytes=int(swap[1]) * os.sysconf("SC_PAGE_SIZE"),
+    host_available = int(mem[1]) * 1024
+    cgroup_available = cgroup_headroom(proc)
+    available = host_available if cgroup_available is None else min(host_available, cgroup_available)
+    return dict(available_bytes=available, host_available_bytes=host_available,
+                cgroup_available_bytes=cgroup_available, swap_out_bytes=int(swap[1]) * os.sysconf("SC_PAGE_SIZE"),
                 pressure=pressure, pss=workload_pss(proc), at=time.monotonic())
 
 
@@ -136,9 +178,7 @@ def observe(samples):
     check_window(samples)
 
 
-def recheck(samples):
-    first, last = samples[0], samples[-1]
-    current = sample()
+def check_change(first, last, current):
     check_resources(first, current)
     if current["swap_out_bytes"] != last["swap_out_bytes"]:
         raise AdmissionError("parallel verification deferred: host swapped out after preflight")
@@ -150,4 +190,53 @@ def recheck(samples):
     for resource, (_, limit) in PSI_LIMITS.items():
         if abs(current["pressure"][resource][0] - last["pressure"][resource][0]) > limit:
             raise AdmissionError(f"parallel verification deferred: {resource} PSI changed after preflight")
+
+
+def recheck(samples):
+    current = sample()
+    check_change(samples[0], samples[-1], current)
     return current
+
+
+def check_execution_start(first, immediate, current):
+    if not 0 <= current["at"] - immediate["at"] <= SAMPLE_SECONDS:
+        raise AdmissionError("parallel preflight expired before preparation")
+    check_change(first, immediate, current)
+
+
+def process_stat(pid):
+    return Path(f"/proc/{pid}/stat").read_text().rpartition(")")[2].split()
+
+
+def process_identity(pid):
+    boot = Path("/proc/sys/kernel/random/boot_id").read_text().strip()
+    return [boot, pid, process_stat(pid)[19]]
+
+
+def bind_launch(fd, source, seed, deep, first, immediate):
+    record = dict(fd=fd, handoff=process_identity(os.getpid()), source=source, seed=seed,
+                  deep=deep, first=first, immediate=immediate)
+    payload = json.dumps(record).encode()
+    if os.pwrite(fd, payload, 0) != len(payload):
+        raise AdmissionError("could not bind parallel preflight to DevCore")
+    os.ftruncate(fd, len(payload))
+
+
+def authorize_execution_start(request):
+    """Use DevCore's post-admission describe phase before any preparation."""
+    lock = state_directory() / "parallel.lock"
+    try:
+        with lock.open() as descriptor:
+            approval = json.load(descriptor)
+            engine = os.getppid()
+            handoff = int(process_stat(engine)[1])
+            inherited = Path(f"/proc/{engine}/fd/{approval['fd']}")
+            if (approval["handoff"] != process_identity(handoff)
+                    or not os.path.samestat(os.fstat(descriptor.fileno()), inherited.stat())
+                    or any(approval[key] != request[key] for key in ("source", "seed", "deep"))):
+                raise AdmissionError("parallel preflight does not belong to this invocation")
+    except AdmissionError:
+        raise
+    except (OSError, ValueError, TypeError, KeyError, IndexError) as exc:
+        raise AdmissionError("parallel verification requires a bound canonical handoff preflight") from exc
+    check_execution_start(approval["first"], approval["immediate"], sample())
