@@ -219,7 +219,7 @@ defmodule NewYou.CampaignBinding do
          now
        ) do
     map_size(intent) == 7 and absolute?(program) and
-      Enum.all?(intent["argv"], &(is_binary(&1) and byte_size(&1) > 0)) and
+      Enum.all?(intent["argv"], &campaign_string?/1) and
       valid_window?(manifest["issued_at"], verified, now, expires) and
       expires <= manifest["expires_at"] and valid_approval_url?(url) and
       intent_digest == manifest_digest(intent)
@@ -236,6 +236,9 @@ defmodule NewYou.CampaignBinding do
     end
   end
 
+  # Paths are fixed under UID-owned private directories. Check the opened inode
+  # before reading and confirm the path still identifies it after the read.
+  # sobelow_skip ["Traversal.FileModule"]
   defp private_file(path, uid, limit) do
     with {:ok, stat = %File.Stat{type: :regular, uid: ^uid, mode: mode, links: 1, size: size}} <-
            File.lstat(path),
@@ -286,11 +289,15 @@ defmodule NewYou.CampaignBinding do
     end
   end
 
+  # SHA-1 reproduces this repository's Git blob identifiers. The independent
+  # proposal and run approval digests use SHA-256.
+  # sobelow_skip ["Crypto.WeakHash"]
   defp matches_blob?(root, entry) do
     with [metadata, relative] <- String.split(entry, "\t", parts: 2),
          [mode, "blob", expected] <- String.split(metadata, " "),
          true <- Path.type(relative) == :relative and ".." not in Path.split(relative),
          path = Path.join(root, relative),
+         true <- checkout_directory?(root, Path.dirname(path)),
          {:ok, stat} <- File.lstat(path),
          {:ok, bytes} <- blob_bytes(path, mode, stat) do
       blob = :crypto.hash(:sha, ["blob ", Integer.to_string(byte_size(bytes)), <<0>>, bytes])
@@ -300,8 +307,21 @@ defmodule NewYou.CampaignBinding do
     end
   end
 
+  defp checkout_directory?(root, root), do: true
+  defp checkout_directory?(_root, "/"), do: false
+
+  defp checkout_directory?(root, path) do
+    case File.lstat(path) do
+      {:ok, %File.Stat{type: :directory}} -> checkout_directory?(root, Path.dirname(path))
+      _ -> false
+    end
+  end
+
   defp blob_bytes(path, "120000", %File.Stat{type: :symlink}), do: File.read_link(path)
 
+  # The path comes from the approved Git tree and its parent directories were
+  # checked inside the checkout. Only regular files reach File.read/1 here.
+  # sobelow_skip ["Traversal.FileModule"]
   defp blob_bytes(path, mode, %File.Stat{type: :regular, mode: permissions})
        when mode in ["100644", "100755"] do
     executable? = (permissions &&& 0o100) != 0
@@ -333,7 +353,10 @@ defmodule NewYou.CampaignBinding do
   defp image_id?("sha256:" <> digest), do: hex?(digest, 64)
   defp image_id?(_), do: false
 
-  defp absolute?(value), do: is_binary(value) and Path.type(value) == :absolute
+  defp absolute?(value), do: campaign_string?(value) and Path.type(value) == :absolute
+
+  defp campaign_string?(value),
+    do: is_binary(value) and byte_size(value) > 0 and not Regex.match?(~r/[\x00-\x1F]/, value)
 
   defp hex?(value, length),
     do: is_binary(value) and byte_size(value) == length and Regex.match?(~r/\A[0-9a-f]+\z/, value)

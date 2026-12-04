@@ -240,6 +240,21 @@ defmodule NewYou.CampaignBindingTest do
     end
   end
 
+  test "rejects an approved command containing a control byte", context do
+    intent = %{context.envelope["run_intent"] | "argv" => ["/usr/bin/mix", "a\x1fb"]}
+
+    envelope =
+      context.envelope
+      |> Map.put("run_intent", intent)
+      |> put_in(["run_approval", "intent_sha256"], digest(intent))
+
+    write_envelope!(context.path, envelope)
+
+    assert_raise ArgumentError, fn ->
+      CampaignBinding.load!(:dev, opts(context.env, context.root))
+    end
+  end
+
   test "matches the producer's compact UTF-8 digest for Unicode paths" do
     assert CampaignBinding.manifest_digest(%{
              "project_root" => "/tmp/é/雪/😀",
