@@ -51,11 +51,19 @@ defmodule NewYou.Commerce.FixtureDisputeReceipt do
   end
 
   actions do
-    if Mix.env() in [:dev, :test] do
+    if Mix.env() == :test do
       read :read do
         primary? true
         public? false
         pagination keyset?: true, required?: false
+      end
+    end
+
+    if Mix.env() in [:dev, :test] do
+      read :blocking_refund do
+        public? false
+        argument :payment_id, :uuid, allow_nil?: false
+        filter expr(payment_id == ^arg(:payment_id) and state == :pending)
       end
     end
 
@@ -96,13 +104,11 @@ defmodule NewYou.Commerce.FixtureDisputeReceipt do
   end
 
   policies do
-    if Mix.env() in [:dev, :test] do
+    if Mix.env() == :test do
       policy action_type(:read) do
         authorize_if AshOban.Checks.AshObanInteraction
       end
-    end
 
-    if Mix.env() == :test do
       policy action(:process) do
         authorize_if AshOban.Checks.AshObanInteraction
       end
