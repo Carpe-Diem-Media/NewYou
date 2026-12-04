@@ -4,6 +4,7 @@ if Mix.env() in [:dev, :test] do
 
     alias NewYou.Commerce.{
       PaystackCheckout,
+      PaystackCampaignTransport,
       FixtureDispute,
       PaystackExcess,
       PaystackRefundIntent,
@@ -71,35 +72,44 @@ if Mix.env() in [:dev, :test] do
         do: approved_operation_settings(@create_scope, id, digest)
 
       defp approved_create_request(intent) do
-        with {:ok, settings} <- approved_create_settings(intent.id, intent.request_digest) do
-          claimed_refund_request(intent, @origin, settings.restricted_key, @tls_options)
+        with {:ok, settings} <- approved_create_settings(intent.id, intent.request_digest),
+             {:ok, request} <-
+               claimed_refund_request(intent, @origin, settings.restricted_key, @tls_options) do
+          {:ok, PaystackCampaignTransport.attach(request, :refund_create)}
         end
       end
 
       def reconcile_manual(id) do
-        with {:ok, _} <- approved_refund_settings(id) do
+        with {:ok, _} <- approved_refund_settings(id),
+             :ok <- PaystackCampaignTransport.open_round(:manual) do
           reconcile_claim(id, &read_approved_refund(id, &1))
         end
       end
 
       defp read_approved_refund(id, lookup) do
         with {:ok, settings} <- approved_refund_settings(id) do
-          read_refund(lookup, @origin, settings.restricted_key, @tls_options)
+          read_refund(lookup, @origin, settings.restricted_key, @tls_options, :manual)
         end
       end
 
       defp run_bounded_read(intent, deadline) do
-        reconcile_claim(intent.id, fn lookup ->
-          with true <- time_for_lookup?(deadline),
-               {:ok, settings} <-
-                 approved_operation_settings(
-                   @automatic_read_scope,
-                   intent.id,
-                   intent.request_digest
-                 ) do
-            read_refund(lookup, @origin, settings.restricted_key, @tls_options)
-          end
-        end)
+        with :ok <- PaystackCampaignTransport.open_round(:scheduled) do
+          result = reconcile_claim(intent.id, &read_scheduled_refund(intent, deadline, &1))
+          PaystackCampaignTransport.finish_scheduled()
+          result
+        end
+      end
+
+      defp read_scheduled_refund(intent, deadline, lookup) do
+        with true <- time_for_lookup?(deadline),
+             {:ok, settings} <-
+               approved_operation_settings(
+                 @automatic_read_scope,
+                 intent.id,
+                 intent.request_digest
+               ) do
+          read_refund(lookup, @origin, settings.restricted_key, @tls_options, :scheduled)
+        end
       end
     end
 
@@ -174,7 +184,7 @@ if Mix.env() in [:dev, :test] do
              {:ok, %{fixture_port: ^port, fixture_certificate: ^certificate}} <-
                Ash.get(PaystackRefundIntent, id, authorize?: false) do
           {origin, options} = PaystackCheckout.loopback_connection(listener)
-          reconcile_claim(id, &read_refund(&1, origin, @fixture_key, options))
+          reconcile_claim(id, &read_refund(&1, origin, @fixture_key, options, nil))
         else
           _ -> {:unresolved, :uncorroborated_refund}
         end
@@ -188,7 +198,8 @@ if Mix.env() in [:dev, :test] do
           })
 
         read = fn lookup ->
-          if time_for_lookup?(deadline), do: read_refund(lookup, origin, @fixture_key, options)
+          if time_for_lookup?(deadline),
+            do: read_refund(lookup, origin, @fixture_key, options, nil)
         end
 
         Ecto.Adapters.SQL.Sandbox.unboxed_run(Repo, fn ->
@@ -273,10 +284,20 @@ if Mix.env() in [:dev, :test] do
 
     if Mix.env() == :dev do
       defp reserve_authorized_read(intent) do
-        if operation_authorized?(@automatic_read_scope, intent.id, intent.request_digest) do
-          reserve_due_round(intent)
-        else
-          with :ok <- close_schedule(intent), do: :not_due
+        campaign? = not is_nil(Application.get_env(:new_you, :campaign_binding))
+
+        cond do
+          not operation_authorized?(@automatic_read_scope, intent.id, intent.request_digest) ->
+            with :ok <- close_schedule(intent), do: :not_due
+
+          campaign? and intent.reconcile_round != 0 ->
+            with :ok <- close_schedule(intent), do: :not_due
+
+          PaystackCampaignTransport.scheduled_ready?() ->
+            reserve_due_round(intent)
+
+          true ->
+            :not_due
         end
       end
     else
@@ -325,7 +346,7 @@ if Mix.env() in [:dev, :test] do
 
     defp refund_lookup(_), do: nil
 
-    defp read_refund(lookup, origin, key, connect_options) do
+    defp read_refund(lookup, origin, key, connect_options, round) do
       with {:ok, path, query} <- refund_lookup(lookup) do
         {options, collect} = PaystackCheckout.transport_options(connect_options, 3_000)
 
@@ -337,6 +358,7 @@ if Mix.env() in [:dev, :test] do
         )
         |> Req.Steps.attach()
         |> Map.replace!(:into, collect)
+        |> PaystackCampaignTransport.attach(round)
         |> Req.Request.run_request()
         |> elem(1)
       end

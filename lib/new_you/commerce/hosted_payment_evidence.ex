@@ -7,6 +7,7 @@ defmodule NewYou.Commerce.HostedPaymentEvidence do
     alias NewYou.Commerce.{
       HostedDispatch,
       HostedPaymentReceipt,
+      PaystackCampaignTransport,
       PaystackCheckout,
       PaystackExcess,
       PaystackExcessVerifyClaim,
@@ -401,6 +402,7 @@ defmodule NewYou.Commerce.HostedPaymentEvidence do
         )
         |> Req.Steps.attach()
         |> Map.replace!(:into, collect)
+        |> PaystackCampaignTransport.attach(:secondary_verify)
         |> Req.Request.run_request()
         |> elem(1)
       end

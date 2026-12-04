@@ -41,6 +41,7 @@ defmodule NewYou.Commerce.HostedCheckout do
       AssessmentAdmissions,
       HostedDispatch,
       OfferAdmission,
+      PaystackCampaignTransport,
       PaystackCheckout,
       PaystackExcess,
       PaystackExcessBinding,
@@ -73,6 +74,7 @@ defmodule NewYou.Commerce.HostedCheckout do
           attempt, _ ->
             outcome(attempt, settings)
         end)
+        |> release_checkout(:primary)
       end
     end
 
@@ -206,7 +208,10 @@ defmodule NewYou.Commerce.HostedCheckout do
              Ash.transact(Purchase, fn -> excess_still_dispatchable?(binding) end),
            {:ok, ^settings} <- PaystackTestIntegration.excess_initialize_settings(id, operation),
            true <- PaystackTestIntegration.transport_observers_safe?() do
-        request = provider_initialize_request(payload, settings)
+        request =
+          payload
+          |> provider_initialize_request(settings)
+          |> PaystackCampaignTransport.attach(:secondary_initialize)
 
         with {:ok, url} <- initialize_request(request, binding.reference, :voelgoedwinkel, nil),
              encrypted <- PaystackTestIntegration.seal(binding, url, settings.capability_key),
@@ -261,13 +266,16 @@ defmodule NewYou.Commerce.HostedCheckout do
           :error -> {:ambiguous, nil}
         end
 
-      {:ok,
-       %__MODULE__{
-         attempt_id: binding.initialize_operation_id,
-         reference: binding.reference,
-         status: status,
-         authorization_url: url
-       }}
+      release_checkout(
+        {:ok,
+         %__MODULE__{
+           attempt_id: binding.initialize_operation_id,
+           reference: binding.reference,
+           status: status,
+           authorization_url: url
+         }},
+        :secondary
+      )
     end
 
     if Mix.env() == :test do
@@ -308,7 +316,7 @@ defmodule NewYou.Commerce.HostedCheckout do
         send_once.(attempt)
         recover(credentials, snapshot, scope)
       else
-        {:ok, %__MODULE__{}} = replay -> replay
+        {:ok, %__MODULE__{}} = replay -> release_checkout(replay, :primary)
         _ -> {:error, :checkout_unavailable}
       end
     end
@@ -338,10 +346,21 @@ defmodule NewYou.Commerce.HostedCheckout do
           nil, _ -> {:error, :checkout_unavailable}
           attempt, _ -> outcome(attempt, settings)
         end)
+        |> release_checkout(:primary)
       end
     end
 
     def recover(_, _, _), do: {:error, :checkout_unavailable}
+
+    defp release_checkout({:ok, %{authorization_url: url} = checkout} = result, source)
+         when is_binary(url) do
+      case PaystackCampaignTransport.reserve_hosted_completion(source) do
+        :ok -> result
+        _ -> {:ok, %{checkout | authorization_url: nil}}
+      end
+    end
+
+    defp release_checkout(result, _source), do: result
 
     if Mix.env() == :test do
       defp checkout_settings(@scope, _), do: {:ok, nil}
@@ -502,7 +521,10 @@ defmodule NewYou.Commerce.HostedCheckout do
 
     defp send_to_provider(attempt, terms, settings) do
       with true <- PaystackTestIntegration.transport_observers_safe?(),
-           request <- provider_initialize_request(terms, attempt.reference, settings),
+           request <-
+             terms
+             |> provider_initialize_request(attempt.reference, settings)
+             |> PaystackCampaignTransport.attach(:primary_initialize),
            {:ok, url} <-
              initialize_request(request, attempt.reference, attempt.integration, attempt),
            encrypted <- PaystackTestIntegration.seal(attempt, url, settings.capability_key),

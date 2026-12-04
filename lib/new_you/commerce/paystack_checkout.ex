@@ -52,6 +52,7 @@ defmodule NewYou.Commerce.PaystackCheckout do
           )
           |> Req.Steps.attach()
           |> Map.replace!(:into, collect)
+          |> NewYou.Commerce.PaystackCampaignTransport.attach(:primary_verify)
           |> Req.Request.run_request()
           |> elem(1)
         end
