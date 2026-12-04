@@ -51,6 +51,10 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
     exercise_refund_order(:provider_rejected)
   end
 
+  test "an insufficient provider balance preserves the original owed refund for Finance" do
+    exercise_refund_order(:provider_insufficient_balance)
+  end
+
   test "a verified bound second collection records and settles only its own make-whole debt" do
     exercise_refund_order(:excess_conflict_after)
   end
@@ -946,7 +950,10 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
       )
 
       assert_receive {^tag, "GET", "/refund", _, _}
-      if order != :provider_rejected, do: assert_receive({^tag, "GET", "/refund", _, _})
+
+      if order not in [:provider_rejected, :provider_insufficient_balance],
+        do: assert_receive({^tag, "GET", "/refund", _, _})
+
       refute_receive {^tag, "POST", "/refund", _, _}, 6_000
       assert_finance_outstanding(source, finance, order)
 
@@ -960,6 +967,13 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
 
   defp simulated_refund_response(:provider_rejected, conn, _provider, _accepted) do
     HostedCheckoutReceiver.json(conn, 400, %{status: false, code: "invalid_params"})
+  end
+
+  defp simulated_refund_response(:provider_insufficient_balance, conn, _provider, _accepted) do
+    HostedCheckoutReceiver.json(conn, 400, %{
+      status: false,
+      message: "Insufficient balance to fulfill this refund. Please top up."
+    })
   end
 
   defp simulated_refund_response(_, conn, provider, accepted) do
@@ -1059,13 +1073,17 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
   end
 
   defp assert_settlement_order(order, source, refund_id, intent_id, _, listener, _, _)
-       when order in [:provider_needs_attention, :provider_rejected] do
+       when order in [
+              :provider_needs_attention,
+              :provider_rejected,
+              :provider_insufficient_balance
+            ] do
     case order do
       :provider_needs_attention ->
         assert {:ok, %{status: :needs_attention}} = recover(intent_id, listener)
         assert [%{status: :needs_attention}] = refund_receipts(intent_id, :reconciliation)
 
-      :provider_rejected ->
+      _ ->
         assert {:unresolved, :uncorroborated_refund} = recover(intent_id, listener)
         assert [] = refund_receipts(intent_id, :reconciliation)
     end
