@@ -559,6 +559,27 @@ defmodule NewYou.Commerce.FixtureRefunds do
     end
   end
 
+  def exhausted_paystack_work?(purchase_id) do
+    with true <- Ash.DataLayer.in_transaction?(Purchase),
+         {:ok, intents} <-
+           PaystackRefundIntent
+           |> Ash.Query.filter(
+             purchase_id == ^purchase_id and reconcile_round == 6 and is_nil(reconcile_after)
+           )
+           |> Ash.Query.select([:reference])
+           |> Ash.read(authorize?: false) do
+      references = Enum.map(intents, & &1.reference)
+
+      FixtureRefund
+      |> Ash.Query.filter(
+        purchase_id == ^purchase_id and state == :owed and reference in ^references
+      )
+      |> Ash.exists(authorize?: false)
+    else
+      _ -> @unavailable
+    end
+  end
+
   defp correction_status(processed, open) do
     cond do
       Enum.any?(open, &(not is_nil(&1.claim_id))) -> :unresolved

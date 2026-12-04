@@ -37,6 +37,10 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
     exercise_refund_order(:dispute_first)
   end
 
+  test "a corroborated provider failure leaves the approved refund owed" do
+    exercise_refund_order(:provider_failed)
+  end
+
   defp exercise_refund_order(order) do
     P813HoldFixture.with_fixture(fn fixture ->
       payer = verified_party()
@@ -280,7 +284,7 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
       "domain" => "test",
       "currency" => "ZAR",
       "amount" => attrs.amount_minor,
-      "status" => "processed"
+      "status" => if(order == :provider_failed, do: "failed", else: "processed")
     }
 
     reply = fn
@@ -461,6 +465,21 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
     assert_last_recovery_round(intent_id, refund_id)
   end
 
+  defp assert_settlement_order(
+         :provider_failed,
+         source,
+         refund_id,
+         intent_id,
+         _refund,
+         listener,
+         _before_fetch
+       ) do
+    assert {:ok, %{status: :failed}} = recover(intent_id, listener)
+    assert [%{status: :failed}] = refund_receipts(intent_id, :reconciliation)
+    assert %{state: :owed, processed_receipt_id: nil} = read_obligation(refund_id)
+    assert_source_right(source, :held_unconsumed)
+  end
+
   defp assert_last_recovery_round(intent_id, refund_id) do
     intent = Ash.get!(PaystackRefundIntent, intent_id, authorize?: false)
 
@@ -518,6 +537,12 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
 
     assert view.outstanding_amount_minor ==
              if(order == :settlement_first, do: 0, else: source.amount_minor)
+
+    if order == :dispute_first do
+      assert view.refund_recovery == :automatic_reads_exhausted
+    else
+      refute Map.has_key?(view, :refund_recovery)
+    end
   end
 
   defp read_obligation(id), do: Ash.get!(Commerce.FixtureRefund, id, authorize?: false)

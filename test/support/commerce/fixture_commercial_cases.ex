@@ -157,8 +157,18 @@ defmodule NewYou.Commerce.FixtureCommercialCases do
   defp component_labels(terms), do: Enum.sort(Map.keys(terms.components))
 
   defp role_details(:finance, purchase, correction) do
-    with {:ok, decision} <- FixtureCommercialDecisions.latest_locked(purchase.id) do
-      {:ok, %{latest_decision: decision, outstanding_amount_minor: correction.outstanding_minor}}
+    with {:ok, decision} <- FixtureCommercialDecisions.latest_locked(purchase.id),
+         {:ok, exhausted?} <- FixtureRefunds.exhausted_paystack_work?(purchase.id) do
+      details = %{
+        latest_decision: decision,
+        outstanding_amount_minor: correction.outstanding_minor
+      }
+
+      {:ok,
+       if(exhausted?,
+         do: Map.put(details, :refund_recovery, :automatic_reads_exhausted),
+         else: details
+       )}
     end
   end
 
