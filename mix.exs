@@ -215,6 +215,9 @@ defmodule NewYou.MixProject do
   end
 
   defp campaign_requested? do
-    Enum.any?(System.get_env(), fn {name, _} -> String.starts_with?(name, "DEVCORE_CAMPAIGN_") end)
+    Enum.any?(System.get_env(), fn {name, _} ->
+      String.starts_with?(name, "DEVCORE_CAMPAIGN_") or
+        String.starts_with?(name, "NEWYOU_CAMPAIGN_")
+    end)
   end
 end

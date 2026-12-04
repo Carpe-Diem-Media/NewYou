@@ -4,13 +4,11 @@ defmodule NewYou.CampaignBindingTest do
   alias NewYou.CampaignBinding
 
   @now 2_000_000_000
-  @authorization "https://github.com/Carpe-Diem-Media/devcore-project/issues/123#issuecomment-456"
   @allocation String.duplicate("a", 32)
   @generation String.duplicate("b", 32)
   @commit String.duplicate("c", 40)
   @tree String.duplicate("d", 40)
   @password String.duplicate("e", 64)
-  @variables ~w(DEVCORE_CAMPAIGN_MANIFEST_PATH DEVCORE_CAMPAIGN_MANIFEST_SHA256 DEVCORE_CAMPAIGN_PASSWORD_FILE DEVCORE_CAMPAIGN_AUTHORIZATION_ID)
 
   setup do
     root =
@@ -22,95 +20,35 @@ defmodule NewYou.CampaignBindingTest do
     File.mkdir_p!(root)
     File.chmod!(root, 0o700)
     on_exit(fn -> File.rm_rf!(root) end)
-
-    secret_root = Path.join(root, "campaign-secrets-" <> @allocation)
-    File.mkdir!(secret_root)
-    File.chmod!(secret_root, 0o700)
-    password_file = Path.join(secret_root, "app-password")
+    password_file = Path.join(root, "password")
     private_write!(password_file, @password)
 
-    manifest = %{
+    record = %{
       "version" => 1,
       "allocation_id" => @allocation,
       "generation" => @generation,
-      "issued_at" => @now - 60,
       "expires_at" => @now + 600,
-      "devcore_source" => String.duplicate("f", 40),
-      "devcore_root" => "/tmp/devcore-project",
       "project_source" => @commit,
       "project_tree" => @tree,
       "project_root" => root,
-      "executable_sha256" => String.duplicate("1", 64),
-      "image_id" => "sha256:" <> String.duplicate("2", 64),
-      "container_name" => "devcore-campaign-" <> @generation,
-      "volume_name" => "devcore-campaign-" <> @allocation,
+      "host" => "127.0.0.1",
       "port" => 55438,
-      "admin_file" => Path.join(secret_root, "admin-password"),
-      "app_file" => password_file,
+      "password_file" => password_file,
       "expected_owner" => "devcore_campaign_admin",
       "database" => "new_you_campaign",
       "runtime_role" => "new_you_campaign_app",
       "marker" => "newyou-campaign:" <> @allocation
     }
 
-    envelope = %{
-      "version" => 1,
-      "state" => "in_use",
-      "manifest" => manifest,
-      "manifest_sha256" => digest(manifest),
-      "approval" => %{
-        "author" => "JCSchoeman96",
-        "url" => @authorization,
-        "verified_at" => @now - 10
-      }
-    }
-
-    run_intent = %{
-      "version" => 1,
-      "action" => "run",
-      "manifest_sha256" => digest(manifest),
-      "allocation_id" => @allocation,
-      "generation" => @generation,
-      "argv" => ["/usr/bin/mix", "ecto.migrate"],
-      "expires_at" => @now + 120
-    }
-
-    envelope =
-      Map.merge(envelope, %{
-        "run_intent" => run_intent,
-        "run_approval" => %{
-          "author" => "JCSchoeman96",
-          "url" => @authorization <> "7",
-          "intent_sha256" => digest(run_intent),
-          "verified_at" => @now - 5
-        }
-      })
-
-    path = Path.join(root, "campaign-registry.json")
-    write_envelope!(path, envelope)
-
-    env = %{
-      "DEVCORE_CAMPAIGN_MANIFEST_PATH" => path,
-      "DEVCORE_CAMPAIGN_MANIFEST_SHA256" => digest(manifest),
-      "DEVCORE_CAMPAIGN_PASSWORD_FILE" => password_file,
-      "DEVCORE_CAMPAIGN_AUTHORIZATION_ID" => @authorization,
-      "DEVCORE_VERIFY_GENERATION" => @generation
-    }
-
-    %{
-      root: root,
-      path: path,
-      password_file: password_file,
-      manifest: manifest,
-      envelope: envelope,
-      env: env
-    }
+    path = Path.join(root, "record.json")
+    env = write_record!(path, record)
+    %{root: root, path: path, password_file: password_file, record: record, env: env}
   end
 
-  test "returns nil only when the campaign variables are absent", %{root: root, env: env} do
+  test "only complete new DEV opt-in is accepted", %{root: root, env: env} do
     assert CampaignBinding.load!(:dev, opts(%{}, root)) == nil
 
-    for variable <- @variables do
+    for variable <- Map.keys(env) do
       assert_raise ArgumentError, fn ->
         CampaignBinding.load!(:dev, opts(Map.delete(env, variable), root))
       end
@@ -119,21 +57,46 @@ defmodule NewYou.CampaignBindingTest do
     for environment <- [:test, :prod] do
       assert_raise ArgumentError, fn -> CampaignBinding.load!(environment, opts(env, root)) end
     end
+
+    for variable <-
+          ~w(DEVCORE_CAMPAIGN_MANIFEST_PATH DEVCORE_CAMPAIGN_MANIFEST_SHA256 DEVCORE_CAMPAIGN_PASSWORD_FILE DEVCORE_CAMPAIGN_AUTHORIZATION_ID) do
+      assert_raise ArgumentError, fn ->
+        CampaignBinding.load!(:dev, opts(Map.put(env, variable, "old"), root))
+      end
+
+      assert_raise ArgumentError, fn ->
+        CampaignBinding.load!(:dev, opts(%{variable => "old"}, root))
+      end
+    end
   end
 
-  test "projects the approved test binding", %{root: root, env: env} do
+  test "projects the exact binding", %{root: root, env: env} do
     assert CampaignBinding.load!(:dev, opts(env, root)) == %{
+             allocation_id: @allocation,
+             ledger_directory: Path.join(root, "paystack-ledger-" <> @allocation),
              database: "new_you_campaign",
              runtime_role: "new_you_campaign_app",
              expected_owner: "devcore_campaign_admin",
              marker: "newyou-campaign:" <> @allocation,
-             expires_at: @now + 120,
+             expires_at: @now + 600,
              password: @password,
              port: 55438
            }
   end
 
-  test "requires private regular single-link envelope and password files", context do
+  test "copying the approved record cannot give the allocation a fresh request ledger", context do
+    other = Path.join(context.root, "other")
+    File.mkdir!(other)
+    File.chmod!(other, 0o700)
+    copy = Path.join(other, "record.json")
+    private_write!(copy, File.read!(context.path))
+    env = Map.put(context.env, "NEWYOU_CAMPAIGN_RECORD", copy)
+
+    assert %{ledger_directory: directory} = CampaignBinding.load!(:dev, opts(env, context.root))
+    assert directory == Path.join(context.root, "paystack-ledger-" <> @allocation)
+  end
+
+  test "requires private regular single-link record and password files", context do
     for file <- [context.path, context.password_file] do
       File.chmod!(file, 0o644)
 
@@ -142,7 +105,6 @@ defmodule NewYou.CampaignBindingTest do
       end
 
       File.chmod!(file, 0o600)
-
       link = file <> ".link"
       File.ln!(file, link)
 
@@ -153,67 +115,56 @@ defmodule NewYou.CampaignBindingTest do
       File.rm!(link)
     end
 
-    for {variable, file} <- [
-          {"DEVCORE_CAMPAIGN_MANIFEST_PATH", context.path},
-          {"DEVCORE_CAMPAIGN_PASSWORD_FILE", context.password_file}
-        ] do
-      link = file <> ".symlink"
-      File.ln_s!(file, link)
-      env = Map.put(context.env, variable, link)
-      assert_raise ArgumentError, fn -> CampaignBinding.load!(:dev, opts(env, context.root)) end
-    end
-  end
+    link = context.password_file <> ".symlink"
+    File.ln_s!(context.password_file, link)
+    env = write_record!(context.path, Map.put(context.record, "password_file", link))
+    assert_raise ArgumentError, fn -> CampaignBinding.load!(:dev, opts(env, context.root)) end
+    write_record!(context.path, context.record)
 
-  test "rejects mismatched projection, authorization and manifest digest", context do
-    for {key, value} <- [
-          {"DEVCORE_CAMPAIGN_PASSWORD_FILE", Path.join(context.root, "other")},
-          {"DEVCORE_VERIFY_GENERATION", @allocation},
-          {"DEVCORE_CAMPAIGN_AUTHORIZATION_ID", @authorization <> "0"},
-          {"DEVCORE_CAMPAIGN_MANIFEST_SHA256", String.duplicate("0", 64)}
-        ] do
-      env = Map.put(context.env, key, value)
-      assert_raise ArgumentError, fn -> CampaignBinding.load!(:dev, opts(env, context.root)) end
-    end
-
-    write_envelope!(
-      context.path,
-      Map.put(context.envelope, "manifest_sha256", String.duplicate("0", 64))
-    )
+    File.chmod!(context.root, 0o755)
 
     assert_raise ArgumentError, fn ->
       CampaignBinding.load!(:dev, opts(context.env, context.root))
     end
+
+    File.chmod!(context.root, 0o700)
+    link = context.path <> ".symlink"
+    File.ln_s!(context.path, link)
+
+    assert_raise ArgumentError, fn ->
+      CampaignBinding.load!(
+        :dev,
+        opts(Map.put(context.env, "NEWYOU_CAMPAIGN_RECORD", link), context.root)
+      )
+    end
   end
 
-  test "rejects a different port and invalid or expired envelope", context do
-    for {key, value} <- [{"port", 55439}, {"expires_at", @now}, {"issued_at", @now + 1}] do
-      manifest = Map.put(context.manifest, key, value)
+  test "rejects tampered bytes and invalid fields even with a matching digest", context do
+    File.write!(context.path, Jason.encode!(context.record) <> " ")
 
-      envelope = %{
-        context.envelope
-        | "manifest" => manifest,
-          "manifest_sha256" => digest(manifest)
-      }
+    assert_raise ArgumentError, fn ->
+      CampaignBinding.load!(:dev, opts(context.env, context.root))
+    end
 
-      write_envelope!(context.path, envelope)
-      env = Map.put(context.env, "DEVCORE_CAMPAIGN_MANIFEST_SHA256", digest(manifest))
+    for {key, value} <- [
+          {"port", 55439},
+          {"host", "localhost"},
+          {"expires_at", @now},
+          {"generation", @allocation},
+          {"marker", "wrong"},
+          {"database", "other"},
+          {"runtime_role", "other"},
+          {"expected_owner", "other"},
+          {"password_file", "relative"},
+          {"version", 2},
+          {"extra", "value"}
+        ] do
+      env = write_record!(context.path, Map.put(context.record, key, value))
       assert_raise ArgumentError, fn -> CampaignBinding.load!(:dev, opts(env, context.root)) end
     end
-
-    for envelope <- [
-          %{context.envelope | "state" => "available"},
-          Map.update!(context.envelope, "approval", &Map.put(&1, "verified_at", @now + 1)),
-          Map.update!(context.envelope, "approval", &Map.put(&1, "author", "other"))
-        ] do
-      write_envelope!(context.path, envelope)
-
-      assert_raise ArgumentError, fn ->
-        CampaignBinding.load!(:dev, opts(context.env, context.root))
-      end
-    end
   end
 
-  test "requires the exact clean project source", %{root: root, env: env} do
+  test "requires exact clean project source", %{root: root, env: env} do
     for source <- [
           nil,
           {root, String.duplicate("0", 40), @tree},
@@ -224,43 +175,6 @@ defmodule NewYou.CampaignBindingTest do
         CampaignBinding.load!(:dev, Keyword.put(opts(env, root), :source, source))
       end
     end
-  end
-
-  test "requires a matching unexpired run receipt", context do
-    for envelope <- [
-          Map.delete(context.envelope, "run_approval"),
-          put_in(context.envelope, ["run_approval", "intent_sha256"], String.duplicate("0", 64)),
-          update_in(context.envelope, ["run_intent"], &Map.put(&1, "expires_at", @now))
-        ] do
-      write_envelope!(context.path, envelope)
-
-      assert_raise ArgumentError, fn ->
-        CampaignBinding.load!(:dev, opts(context.env, context.root))
-      end
-    end
-  end
-
-  test "rejects an approved command containing a control byte", context do
-    intent = %{context.envelope["run_intent"] | "argv" => ["/usr/bin/mix", "a\x1fb"]}
-
-    envelope =
-      context.envelope
-      |> Map.put("run_intent", intent)
-      |> put_in(["run_approval", "intent_sha256"], digest(intent))
-
-    write_envelope!(context.path, envelope)
-
-    assert_raise ArgumentError, fn ->
-      CampaignBinding.load!(:dev, opts(context.env, context.root))
-    end
-  end
-
-  test "matches the producer's compact UTF-8 digest for Unicode paths" do
-    assert CampaignBinding.manifest_digest(%{
-             "project_root" => "/tmp/é/雪/😀",
-             "generation" => "synthetic",
-             "argv" => ["/tmp/misé", "ecto.migrate"]
-           }) == "02e3edbed655fc02e57a494e61ee61e8f3c058c7a757c51e241f07b548267b7c"
   end
 
   test "checks tracked bytes without executing a configured Git clean filter", %{root: root} do
@@ -294,10 +208,11 @@ defmodule NewYou.CampaignBindingTest do
   end
 
   test "Mix passes migration override flags to the campaign guard" do
-    for task <- ["ecto.migrate", "ecto.rollback"] do
+    for task <- ["ecto.migrate", "ecto.rollback"],
+        variable <- ["NEWYOU_CAMPAIGN_RECORD", "DEVCORE_CAMPAIGN_MANIFEST_PATH"] do
       {output, status} =
         System.cmd("mix", [task, "--migrations-path", "priv/repo/migrations"],
-          env: [{"DEVCORE_CAMPAIGN_MANIFEST_PATH", "/nonexistent"}],
+          env: [{variable, "/nonexistent"}],
           stderr_to_stdout: true
         )
 
@@ -306,20 +221,18 @@ defmodule NewYou.CampaignBindingTest do
     end
   end
 
-  defp opts(env, root) do
-    [get_env: &Map.get(env, &1), now: @now, source: {root, @commit, @tree}, state_root: root]
-  end
+  defp opts(env, root),
+    do: [get_env: &Map.get(env, &1), now: @now, source: {root, @commit, @tree}]
 
-  defp digest(manifest) do
-    manifest
-    |> Enum.sort()
-    |> Jason.OrderedObject.new()
-    |> Jason.encode!()
-    |> then(&:crypto.hash(:sha256, &1))
-    |> Base.encode16(case: :lower)
-  end
+  defp write_record!(path, record) do
+    bytes = Jason.encode!(record)
+    private_write!(path, bytes)
 
-  defp write_envelope!(path, envelope), do: private_write!(path, Jason.encode!(envelope))
+    %{
+      "NEWYOU_CAMPAIGN_RECORD" => path,
+      "NEWYOU_CAMPAIGN_RECORD_SHA256" => Base.encode16(:crypto.hash(:sha256, bytes), case: :lower)
+    }
+  end
 
   defp private_write!(path, contents) do
     File.write!(path, contents)

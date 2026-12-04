@@ -1,35 +1,32 @@
 defmodule NewYou.CampaignBinding do
   @moduledoc """
-  Validates the DevCore owner-approved retained campaign registry for DEV.
+  Validates an owner-pinned private campaign record before DEV database access.
 
-  DevCore verifies the owner receipt before issuing the process-local inputs.
-  This reader checks that the active registry, approval and clean checkout
-  agree before any credentials reach the Repo. The workstation owner and the
-  DevCore supervisor are the local trust boundary.
+  The record binds the exact checkout, database identity and expiry. The owner
+  supplies the SHA-256 of its exact bytes independently through the environment.
   """
   import Bitwise
 
-  @inputs ~w(DEVCORE_CAMPAIGN_MANIFEST_PATH DEVCORE_CAMPAIGN_MANIFEST_SHA256
-             DEVCORE_CAMPAIGN_PASSWORD_FILE DEVCORE_CAMPAIGN_AUTHORIZATION_ID)
-  @manifest_fields ~w(version allocation_id generation issued_at expires_at devcore_source
-                      devcore_root project_source project_tree project_root executable_sha256
-                      image_id container_name volume_name port admin_file app_file expected_owner
-                      database runtime_role marker)
-  @approval_url ~r/\Ahttps:\/\/github\.com\/Carpe-Diem-Media\/devcore-project\/(?:pull|issues)\/[1-9][0-9]*#issuecomment-[1-9][0-9]*\z/
+  @inputs ~w(NEWYOU_CAMPAIGN_RECORD NEWYOU_CAMPAIGN_RECORD_SHA256)
+  @legacy_inputs ~w(DEVCORE_CAMPAIGN_MANIFEST_PATH DEVCORE_CAMPAIGN_MANIFEST_SHA256
+                    DEVCORE_CAMPAIGN_PASSWORD_FILE DEVCORE_CAMPAIGN_AUTHORIZATION_ID)
+  @record_fields ~w(version allocation_id generation expires_at project_root project_source
+                    project_tree database runtime_role expected_owner host port marker password_file)
 
-  @doc "Returns the exact approved campaign binding or rejects a partial or invalid opt-in."
+  @doc "Returns the campaign binding or rejects an incomplete or invalid opt-in."
   def load!(env, opts \\ []) do
     get_env = Keyword.get(opts, :get_env, &System.get_env/1)
 
-    case Enum.map(@inputs, get_env) do
-      [nil, nil, nil, nil] ->
-        nil
+    legacy? =
+      Enum.any?(@legacy_inputs, &(not is_nil(get_env.(&1)))) or
+        Enum.any?(System.get_env(), fn {name, _} ->
+          String.starts_with?(name, "DEVCORE_CAMPAIGN_")
+        end)
 
-      [registry, digest, password_path, authorization] when env == :dev ->
-        read_binding!(registry, digest, password_path, authorization, opts)
-
-      _ ->
-        reject!()
+    case {legacy?, Enum.map(@inputs, get_env)} do
+      {false, [nil, nil]} -> nil
+      {false, [record, digest]} when env == :dev -> read_binding!(record, digest, opts)
+      _ -> reject!()
     end
   end
 
@@ -91,59 +88,35 @@ defmodule NewYou.CampaignBinding do
     end
   end
 
-  defp read_binding!(registry, digest, password_path, authorization, opts) do
+  defp read_binding!(path, digest, opts) do
     now = Keyword.get_lazy(opts, :now, fn -> System.system_time(:second) end)
-    get_env = Keyword.get(opts, :get_env, &System.get_env/1)
 
-    state_root =
-      Keyword.get_lazy(opts, :state_root, fn ->
-        Path.join(System.user_home!(), ".local/state/devcore-verification-v1")
-      end)
-
-    with true <- registry == Path.join(state_root, "campaign-registry.json"),
-         true <- absolute?(password_path),
-         true <- hex?(digest, 64),
-         true <- is_binary(authorization) and Regex.match?(@approval_url, authorization),
+    with true <- absolute?(path) and hex?(digest, 64),
          {uid, 0} <- System.cmd("id", ["-u"]),
          {uid, ""} <- Integer.parse(String.trim(uid)),
-         true <- private_directory?(state_root, uid),
-         {:ok, json} <- private_file(registry, uid, 65_536),
-         {:ok,
-          %{
-            "version" => 1,
-            "state" => "in_use",
-            "manifest" => manifest,
-            "manifest_sha256" => ^digest,
-            "run_intent" => run_intent,
-            "run_approval" => run_approval,
-            "approval" => %{
-              "author" => "JCSchoeman96",
-              "url" => ^authorization,
-              "verified_at" => verified_at
-            }
-          }} <- Jason.decode(json),
-         true <- valid_manifest?(manifest, verified_at, now, password_path),
-         true <- manifest["generation"] == get_env.("DEVCORE_VERIFY_GENERATION"),
-         true <- approved_run?(run_intent, run_approval, manifest, digest, now),
-         secret_root = Path.join(state_root, "campaign-secrets-" <> manifest["allocation_id"]),
-         true <- private_directory?(secret_root, uid),
-         true <- manifest["admin_file"] == Path.join(secret_root, "admin-password"),
-         true <- password_path == Path.join(secret_root, "app-password"),
-         true <- manifest_digest(manifest) == digest,
+         true <- private_directory?(Path.dirname(path), uid),
+         {:ok, json} <- private_file(path, uid, 65_536),
+         true <- Base.encode16(:crypto.hash(:sha256, json), case: :lower) == digest,
+         {:ok, record} <- Jason.decode(json),
+         true <- valid_record?(record, now),
          {root, head, tree} <-
            Keyword.get_lazy(opts, :source, fn -> source_identity(File.cwd!()) end),
-         %{"project_root" => ^root, "project_source" => ^head, "project_tree" => ^tree} <-
-           manifest,
+         %{"project_root" => ^root, "project_source" => ^head, "project_tree" => ^tree} <- record,
+         password_path = record["password_file"],
+         true <- private_directory?(Path.dirname(password_path), uid),
          {:ok, bytes} <- private_file(password_path, uid, 256),
          password = String.trim_trailing(bytes, "\n"),
          true <- Regex.match?(~r/\A[0-9a-f]{48,128}\z/, password) do
       %{
-        database: manifest["database"],
-        runtime_role: manifest["runtime_role"],
-        expected_owner: manifest["expected_owner"],
-        marker: manifest["marker"],
-        expires_at: run_intent["expires_at"],
-        port: manifest["port"],
+        allocation_id: record["allocation_id"],
+        ledger_directory:
+          Path.join(Path.dirname(password_path), "paystack-ledger-" <> record["allocation_id"]),
+        database: record["database"],
+        runtime_role: record["runtime_role"],
+        expected_owner: record["expected_owner"],
+        marker: record["marker"],
+        expires_at: record["expires_at"],
+        port: record["port"],
         password: password
       }
     else
@@ -151,83 +124,29 @@ defmodule NewYou.CampaignBinding do
     end
   end
 
-  defp valid_manifest?(manifest, verified_at, now, password_path) when is_map(manifest) do
-    allocation = manifest["allocation_id"]
-    generation = manifest["generation"]
-
-    Enum.sort(Map.keys(manifest)) == Enum.sort(@manifest_fields) and
-      manifest["version"] == 1 and hex?(allocation, 32) and hex?(generation, 32) and
-      allocation != generation and
-      valid_window?(manifest["issued_at"], verified_at, now, manifest["expires_at"]) and
-      valid_source_fields?(manifest) and
-      valid_target?(manifest, allocation, generation, password_path)
-  end
-
-  defp valid_manifest?(_, _, _, _), do: false
-
-  defp valid_source_fields?(manifest) do
-    Enum.all?(~w(devcore_source project_source project_tree), &hex?(manifest[&1], 40)) and
-      hex?(manifest["executable_sha256"], 64) and
-      image_id?(manifest["image_id"]) and
-      Enum.all?(~w(devcore_root project_root admin_file), &absolute?(manifest[&1]))
-  end
-
-  defp valid_target?(
+  defp valid_record?(
          %{
+           "version" => 1,
+           "host" => "127.0.0.1",
            "port" => 55_438,
            "database" => "new_you_campaign",
            "runtime_role" => "new_you_campaign_app",
            "expected_owner" => "devcore_campaign_admin",
-           "app_file" => password_path
-         } = manifest,
-         allocation,
-         generation,
-         password_path
-       ) do
-    manifest["container_name"] == "devcore-campaign-" <> generation and
-      manifest["volume_name"] == "devcore-campaign-" <> allocation and
-      manifest["marker"] == "newyou-campaign:" <> allocation and
-      manifest["admin_file"] != password_path
-  end
-
-  defp valid_target?(_, _, _, _), do: false
-
-  defp valid_window?(issued, verified, now, expires)
-       when is_integer(issued) and is_integer(verified) and is_integer(expires),
-       do: issued <= verified and verified <= now and now < expires
-
-  defp valid_window?(_, _, _, _), do: false
-
-  defp approved_run?(
-         %{
-           "version" => 1,
-           "action" => "run",
-           "manifest_sha256" => digest,
            "allocation_id" => allocation,
            "generation" => generation,
-           "argv" => [program | _],
-           "expires_at" => expires
-         } = intent,
-         %{
-           "author" => "JCSchoeman96",
-           "url" => url,
-           "intent_sha256" => intent_digest,
-           "verified_at" => verified
-         },
-         %{"allocation_id" => allocation, "generation" => generation} = manifest,
-         digest,
+           "expires_at" => expiry
+         } = record,
          now
-       ) do
-    map_size(intent) == 7 and absolute?(program) and
-      Enum.all?(intent["argv"], &campaign_string?/1) and
-      valid_window?(manifest["issued_at"], verified, now, expires) and
-      expires <= manifest["expires_at"] and valid_approval_url?(url) and
-      intent_digest == manifest_digest(intent)
+       )
+       when is_integer(expiry) and now < expiry do
+    Enum.sort(Map.keys(record)) == Enum.sort(@record_fields) and
+      allocation != generation and Enum.all?([allocation, generation], &hex?(&1, 32)) and
+      Enum.all?(~w(project_source project_tree), &hex?(record[&1], 40)) and
+      Enum.all?(~w(project_root password_file), &absolute?(record[&1])) and
+      record["marker"] == "newyou-campaign:" <> allocation
   end
 
-  defp approved_run?(_, _, _, _, _), do: false
-
-  defp valid_approval_url?(url), do: is_binary(url) and Regex.match?(@approval_url, url)
+  defp valid_record?(_, _), do: false
 
   defp private_directory?(path, uid) do
     case File.lstat(path) do
@@ -268,12 +187,6 @@ defmodule NewYou.CampaignBinding do
   end
 
   @doc false
-  def manifest_digest(manifest) do
-    canonical = manifest |> Enum.sort() |> Jason.OrderedObject.new() |> Jason.encode!()
-    :crypto.hash(:sha256, canonical) |> Base.encode16(case: :lower)
-  end
-
-  @doc false
   def source_identity(root) do
     with {top, 0} <- git(root, ["rev-parse", "--show-toplevel"]),
          true <- String.trim(top) == root,
@@ -289,8 +202,7 @@ defmodule NewYou.CampaignBinding do
     end
   end
 
-  # SHA-1 reproduces this repository's Git blob identifiers. The independent
-  # proposal and run approval digests use SHA-256.
+  # SHA-1 reproduces this repository's Git blob identifiers. The record digest uses SHA-256.
   # sobelow_skip ["Crypto.WeakHash"]
   defp matches_blob?(root, entry) do
     with [metadata, relative] <- String.split(entry, "\t", parts: 2),
@@ -349,9 +261,6 @@ defmodule NewYou.CampaignBinding do
       stderr_to_stdout: true
     )
   end
-
-  defp image_id?("sha256:" <> digest), do: hex?(digest, 64)
-  defp image_id?(_), do: false
 
   defp absolute?(value), do: campaign_string?(value) and Path.type(value) == :absolute
 

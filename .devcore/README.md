@@ -38,24 +38,49 @@ The wrapper records the execution ID, intended container name and port in a priv
 
 If create is interrupted and no ID is recorded, inspect the local Docker daemon for the exact name in the allocation record. Verify the container name and `io.newyou.disposable-test` label against that record, and use the inspected full container ID for any authorised cleanup. A matching port alone cannot establish ownership. If Docker cannot confirm both the name and label, leave the resource untouched.
 
-## Retained campaign DEV binding
+## Owner-pinned campaign DEV binding
 
-The `newyou-retained-campaign-v1` declaration identifies the DEV consumer of the
-separately reviewed DevCore campaign runner. Only that runner supplies the private
-registry path, proposal digest, credential path, verified create-approval URL and
-generation token. Approval also binds the exact command and run deadline in the
-registry. The NewYou checkout must be clean and match the approved path, commit
-and tree. The retained database is at `127.0.0.1:55438`; normal DEV and TEST
-continue to use their existing allocations.
+The owner supplies `NEWYOU_CAMPAIGN_RECORD` as an absolute path to a private
+record and `NEWYOU_CAMPAIGN_RECORD_SHA256` as the lowercase SHA-256 of its exact
+bytes, pinned independently. Both are required. The record and password file
+must be regular files owned by the current user, mode `0600`, with one link.
+Each must have an owner-owned mode `0700` parent directory. The record uses
+these exact JSON keys:
+
+```json
+{"version":1,"allocation_id":"<32 lowercase hex>","generation":"<distinct 32 lowercase hex>","expires_at":0,"project_root":"<absolute checkout path>","project_source":"<40 lowercase hex commit>","project_tree":"<40 lowercase hex tree>","database":"new_you_campaign","runtime_role":"new_you_campaign_app","expected_owner":"devcore_campaign_admin","host":"127.0.0.1","port":55438,"marker":"newyou-campaign:<allocation_id>","password_file":"<absolute private file path>"}
+```
+
+The expiration is an epoch second in the future. The checkout must match the
+recorded root, commit and tree and contain no tracked changes or non-ignored untracked
+files. The runtime verifies tracked bytes directly without Git clean filters.
+Legacy `DEVCORE_CAMPAIGN_*` inputs are rejected. A partial opt-in fails closed.
 
 The runtime probes the exact PostgreSQL 18.6 identity before boot. Every Repo
 connection, including temporary migration pools and reconnects, must pass the
 same database, marker, owner and restricted-role checks. The BEAM stops at the
-approved run deadline and retains the allocation. Migrate uses the committed
-migration path. Storage creation, deletion, structure dump/load and Ash reset
-are outside the campaign runtime. DevCore owns allocation and cleanup.
+record deadline. Migrations use the committed migration path. Storage creation,
+deletion, structure dump/load and Ash reset are unavailable in campaign mode.
 
-The campaign BEAM is headless. Its Oban instance supports explicitly selected
-work with no automatic queues or periodic plugins. Signing and receiver
-activation require their own reviewed runtime binding and operation approval.
-Neither the declaration nor a running database grants provider authority.
+The campaign BEAM is headless and has no automatic queues or periodic plugins.
+The record grants no provider authority. Allocation, cleanup and any external
+operation require their own authorization.
+
+Before the authorized run, the owner prepares the mode `0700` ledger directory
+`paystack-ledger-<allocation_id>` beside the record's pinned password file. Keep that directory
+with the retained database across BEAM exits. Never reset it after an uncertain
+outcome. Each approved request reserves its slot at the Req adapter before
+Finch runs. A spent slot stays spent after process or response loss.
+
+The three POST slots cover primary Initialize, secondary Initialize and the
+excess Refund Create. The 16 GET slots cover the two collection Verifies, one
+scheduled reconciliation and one optional manual reconciliation. Each round
+allows three pages per exact Refund List filter and one numeric Fetch. The
+application releases each hosted capability once. The operator controls the
+actual browser completion and stops on an uncertain result.
+
+Scheduled reads open only after the Refund Create attempt returns, including
+a normal transport error. The manual round follows the scheduled round. If a
+process dies before recording the end of either phase, retain the spent slots
+and owning obligation. The bounded campaign stops there for an exact recovery
+decision. A missing end marker cannot release the original mutation fence.
