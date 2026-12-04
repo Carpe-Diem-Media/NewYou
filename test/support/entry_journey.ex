@@ -12,7 +12,7 @@ defmodule NewYou.Proof.EntryJourney do
   def run(locale) when locale in ["en", "af"] do
     Mix.Task.run("assets.build")
 
-    P805.with_fixture(fn ->
+    P805.with_credential_fixture(fn ->
       input = P805.request(%{preferred_language: String.to_existing_atom(locale)})
       previous = save_flags()
       enable_entry_only()

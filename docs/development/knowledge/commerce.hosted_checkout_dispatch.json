@@ -8,7 +8,7 @@
     "WELL-198"
   ],
   "implementation_revision": {
-    "git_sha": "bfb78b24e1a2862035e35a00a61f38173f0504a8",
+    "git_sha": "534633b7ad8325554214875d42f22436147a8ad6",
     "semantics": "WELL-190 allows local DEV execution for an exact operator-approved Plan and current self-payer. HostedCheckout alone builds and runs Initialize after independently observing its newly committed dispatch claim. TEST fixture isolation, runtime activation, request redaction and no-retry behavior are verified locally. WELL-198 composes the same owner boundary for the exact locale-approved quote and original hosted attempt in the provider-disabled TEST fixture. In local TEST, this composition supports eligible Assessment, Plan and bundle."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -577,6 +577,7 @@
     }
   ],
   "proof_limitations": [
+    "Provider API diagnostics explains the authorized manual cURL control and shared request budget. Offline Initialize 403 tests prove one send and preserve the original claim. They do not qualify external Req/Finch compatibility.",
     "Dispatch proofs cover binding, actor authority, request and durable-effect counts, recovery, redaction and migration. WELL-198 additionally proves the three eligible products through provider-disabled TEST checkout. Payment reconciliation and entitlement application are owned separately and require their own proof.",
     "NewYou exercises actual-stack HTTPS against an independently counted local receiver. Master Gate correction tests stayed closed to external egress. The prior R399 operation remains an earlier exact-source receipt. E1a-07 operational qualification and E1a-09 stage obligations remain open for WELL-176 and later integration proof, subject to explicit scope disposition; no empirical PASS follows.",
     "An unresolved dispatch does not establish irreversible nonpayability or authorize a replacement attempt. Existing paid or corrected sources remain ineligible. Assessment and bundle dispatch is supported in provider-disabled local TEST and excluded from genuine DEV Paystack. WELL-198 does not authorize production or public release."
@@ -586,10 +587,16 @@
   ],
   "sources": [
     {
+      "id": "provider_api_diagnostics",
+      "path": "docs/development/provider-api-diagnostics.md",
+      "symbol": "## Keep the evidence boundaries",
+      "sha256": "f0187fe2bdef1c0fb7da8a8cb508a31aecfb17bb268ed76aa5922f2118e9f544"
+    },
+    {
       "id": "dev_proof",
       "path": "test/proof/well190_dev_checkout.exs",
       "symbol": "defmodule NewYou.Proof.DevelopmentCheckout",
-      "sha256": "befa4de72be9c53ead16dda04a61415a7b9ab4df0b0294e469332b23d7617200"
+      "sha256": "cc178cdf67f17533cc90eeb830947d42a31b7e7237cfa1996092adcbca4cdc65"
     },
     {
       "id": "dev_proof_runner",
@@ -667,7 +674,7 @@
       "id": "transport_test",
       "path": "test/new_you/commerce/hosted_checkout_transport_test.exs",
       "symbol": "defmodule NewYou.Commerce.HostedCheckoutTransportTest",
-      "sha256": "245594886636f6fa6bd0eee38bca262ac43bab86950c4d9d76ca6824cbb7da99"
+      "sha256": "82bc9d475b58266024d6046a863d9453219fc902e972e99e96d6a5414d6a02c6"
     },
     {
       "id": "migration_test",
@@ -703,7 +710,7 @@
       "id": "test_discovery",
       "path": "mix.exs",
       "symbol": "test_ignore_filters",
-      "sha256": "8a6bc06fb6f9e51c08e7021ac0fb8133e871d55832292c0ec01272de26890d44"
+      "sha256": "71f88432b75aa61da770ebd883cbc0d1d1016d2e34422afa65b5c062a60a8de0"
     },
     {
       "id": "test_integration",

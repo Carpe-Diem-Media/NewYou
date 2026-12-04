@@ -11,11 +11,13 @@ import re
 import signal
 import subprocess
 import sys
+import time
 
 from tools import exunit_timing as timing
 
 SHARDS = 8
 CAPACITY = "Application CI / "
+JOB_METADATA_RETRY_DELAYS = (2, 4, 8)
 BOOTSTRAP = Path("tools/ci/exunit-bootstrap.json")
 TEST_FILE = re.compile(r"test/(?:[\w.-]+/)*[\w.-]+_test\.exs", re.ASCII)
 PAYSTACK_SCENARIOS = {
@@ -237,8 +239,77 @@ def plan(directory, seed):
     print("matrix=" + json.dumps(matrix, separators=(",", ":")))
 
 
+def timestamp(value):
+    if not isinstance(value, str):
+        return None
+    try:
+        parsed = datetime.fromisoformat(value)
+    except ValueError:
+        return None
+    return parsed if parsed.tzinfo is not None else None
+
+
 def seconds(start, finish):
-    return (datetime.fromisoformat(finish) - datetime.fromisoformat(start)).total_seconds()
+    start, finish = timestamp(start), timestamp(finish)
+    if start is None or finish is None or finish < start:
+        return None
+    return (finish - start).total_seconds()
+
+
+def phase_seconds(steps, name):
+    step = steps.get(name, {})
+    return seconds(step.get("started_at"), step.get("completed_at"))
+
+
+def format_seconds(value):
+    return "unavailable" if value is None else f"{value:.0f}"
+
+
+def exact_attempt_jobs(api, binding):
+    """Wait briefly for missing job fields using complete snapshots of one attempt."""
+    endpoint = f"{api}/attempts/{binding['attempt']}/jobs?per_page=100"
+    proof_jobs = {*PAYSTACK_JOBS.values(), "Discover application tests",
+                  *(f"Test shard {n}" for n in range(1, SHARDS + 1))}
+    required_jobs = proof_jobs | {"Static application checks", "DEV environment exclusion",
+                                  "PROD environment exclusion"}
+    expected = {"conclusion": "success", "run_id": binding["run"],
+                "run_attempt": binding["attempt"], "head_sha": binding["head"]}
+    for delay in (*JOB_METADATA_RETRY_DELAYS, None):
+        jobs = unique(github(endpoint)["jobs"], "name")
+        incomplete = []
+        for name in sorted(required_jobs):
+            job = jobs.get(CAPACITY + name, {})
+            missing = []
+            for field, value in expected.items():
+                observed = job.get(field)
+                if observed is None:
+                    missing.append(field)
+                else:
+                    require(type(observed) is type(value) and observed == value,
+                            f"{name}: failed or stale job ({field})")
+            if name in proof_jobs:
+                for field, valid in (
+                    ("id", lambda value: type(value) is int and value > 0),
+                    ("runner_name", lambda value: isinstance(value, str) and bool(value)),
+                    ("started_at", lambda value: timestamp(value) is not None),
+                    ("completed_at", lambda value: timestamp(value) is not None),
+                ):
+                    observed = job.get(field)
+                    if observed is None:
+                        missing.append(field)
+                    else:
+                        require(valid(observed), f"{name}: invalid job metadata ({field})")
+                if job.get("started_at") is not None and job.get("completed_at") is not None:
+                    require(seconds(job["started_at"], job["completed_at"]) is not None,
+                            f"{name}: invalid job execution window")
+            if missing:
+                incomplete.append(f"{name} ({', '.join(missing)})")
+        if not incomplete:
+            return jobs
+        # Never combine jobs across reads or accept a different attempt.
+        require(delay is not None,
+                "incomplete exact-attempt job metadata: " + "; ".join(incomplete))
+        time.sleep(delay)
 
 
 def verified_job(evidence, jobs, artifacts, name, key, binding):
@@ -251,11 +322,15 @@ def verified_job(evidence, jobs, artifacts, name, key, binding):
     artifact = artifacts.get(key)
     require(artifact is not None, f"{name}: missing artifact {key}. {rerun}")
     origin = artifact["workflow_run"]
+    started = timestamp(job.get("started_at"))
+    completed = timestamp(job.get("completed_at"))
+    created = timestamp(artifact.get("created_at"))
     require(origin["id"] == binding["run"] and origin["head_sha"] == binding["head"]
             and origin["repository_id"] == int(os.environ["GITHUB_REPOSITORY_ID"])
             and origin["head_repository_id"] == int(os.environ["CI_HEAD_REPOSITORY"])
-            and not artifact["expired"]
-            and job["started_at"] <= artifact["created_at"] <= job["completed_at"],
+            and artifact.get("expired") is False
+            and started is not None and completed is not None and created is not None
+            and started <= created <= completed,
             f"{name}: artifact is stale or has the wrong origin")
     path = evidence / key
     metadata = path / "job.json"
@@ -276,10 +351,7 @@ def verify(directory, report):
     binding = candidate()
     repo, run, attempt = (binding[k] for k in ("repository", "run", "attempt"))
     api = f"repos/{repo}/actions/runs/{run}"
-    jobs = unique(github(f"{api}/attempts/{attempt}/jobs?per_page=100")["jobs"], "name")
-    static = jobs[CAPACITY + "Static application checks"]
-    require((static["conclusion"], static["run_id"], static["run_attempt"], static["head_sha"])
-            == ("success", run, attempt, binding["head"]), "static checks absent or stale")
+    jobs = exact_attempt_jobs(api, binding)
     artifacts = unique(github(f"{api}/artifacts?per_page=100")["artifacts"], "name")
     suffix = f"-attempt-{attempt}"
     expected_proof_artifacts = {f"paystack-proof-{lane}" + suffix for lane in PAYSTACK_JOBS}
@@ -300,22 +372,14 @@ def verify(directory, report):
                 and set(row) == {"name", "milliseconds"} and type(row["milliseconds"]) is int
                 and row["milliseconds"] >= 0 for row in rows), "invalid Paystack scenario evidence")
         proof_results[lane] = [row["name"] for row in rows]
-        steps = {step["name"]: step for step in job["steps"]}
-        require(len(steps) == len(job["steps"]), "duplicate proof step names")
-        def phase_seconds(name):
-            step = steps[name]
-            return seconds(step["started_at"], step["completed_at"])
+        steps = unique(job.get("steps") or [], "name")
         proof_timings[lane] = {"scenarios": rows, "cache_result": env["cache_result"],
-                               "queue_seconds": seconds(job["created_at"], job["started_at"]),
+                               "queue_seconds": seconds(job.get("created_at"), job["started_at"]),
                                "runner_seconds": seconds(job["started_at"], job["completed_at"]),
-                               "prepare_seconds": phase_seconds("Prepare isolated test environment"),
-                               "compile_seconds": phase_seconds("Compile DEV candidate"),
-                               "proof_seconds": phase_seconds("Run isolated Paystack proof")}
+                               "prepare_seconds": phase_seconds(steps, "Prepare isolated test environment"),
+                               "compile_seconds": phase_seconds(steps, "Compile DEV candidate"),
+                               "proof_seconds": phase_seconds(steps, "Run isolated Paystack proof")}
     verify_paystack_scenarios(PAYSTACK_SCENARIOS, proof_results)
-    for name in ("DEV environment exclusion", "PROD environment exclusion"):
-        job = jobs.get(CAPACITY + name, {})
-        require((job.get("conclusion"), job.get("run_id"), job.get("run_attempt"), job.get("head_sha"))
-                == ("success", run, attempt, binding["head"]), f"{name}: missing or stale job")
     path, discovery, _ = verified_job(directory, jobs, artifacts, "Discover application tests",
                                       "application-evidence-plan" + suffix, binding)
     manifest = json.loads((path / "plan.json").read_text())
@@ -344,15 +408,14 @@ def verify(directory, report):
         union.update(observed)
         micros.update(durations)
         profiles.append(compatibility(env["profile"], suite["max_cases"]))
-        steps = job["steps"]
-        prepare = next(step for step in steps if step["name"] == "Prepare isolated test environment")
+        steps = unique(job.get("steps") or [], "name")
         summaries.append({"shard": n, "job": job["id"],
                           "predicted_us": manifest["predicted"][n - 1],
                           "actual_us": sum(durations.values()),
                           "execution_us": suite["timings"]["run"],
-                          "queue_seconds": seconds(job["created_at"], job["started_at"]),
+                          "queue_seconds": seconds(job.get("created_at"), job["started_at"]),
                           "runner_seconds": seconds(job["started_at"], job["completed_at"]),
-                          "prepare_seconds": seconds(prepare["started_at"], prepare["completed_at"]),
+                          "prepare_seconds": phase_seconds(steps, "Prepare isolated test environment"),
                           "cache_key": env["cache_key"], "cache_result": env["cache_result"]})
     require(union == expected, "full execution differs from independent inventory")
     elapsed = [s["runner_seconds"] for s in summaries]
@@ -378,8 +441,8 @@ def verify(directory, report):
         "| --- | ---: | ---: | ---: | ---: | ---: | --- |",
     ]
     lines.extend(f"| {s['shard']} | {s['predicted_us']/1e6:.1f} | {s['actual_us']/1e6:.1f} "
-                 f"| {s['execution_us']/1e6:.1f} | {s['queue_seconds']:.0f} "
-                 f"| {s['prepare_seconds']:.0f} | {s['cache_result']} |" for s in summaries)
+                 f"| {s['execution_us']/1e6:.1f} | {format_seconds(s['queue_seconds'])} "
+                 f"| {format_seconds(s['prepare_seconds'])} | {s['cache_result']} |" for s in summaries)
     print("\n".join(lines))
 
 

@@ -6,7 +6,7 @@ defmodule NewYou.Proof.Well183Browser do
   alias NewYou.Proof.{P805, P805Browser, RecoveryScenarios}
 
   def run(locale) do
-    P805.with_fixture(fn ->
+    P805.with_credential_fixture(fn ->
       Application.put_env(:new_you, :fp001_development_entry, true)
       Application.put_env(:new_you, :p8_15_browser_development_fixtures, false)
 

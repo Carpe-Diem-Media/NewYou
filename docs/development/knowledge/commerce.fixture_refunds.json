@@ -6,7 +6,7 @@
     "WELL-221"
   ],
   "implementation_revision": {
-    "git_sha": "40734be50039a53f7db4a7d7389fe5553060ae25",
+    "git_sha": "1e4501fc64a92cbf043a257f182a23f5dc095f21",
     "semantics": "Provider-disabled refund dispatch, recoverable capped reads, source-qualified excess, durable provider ID conflict classification and privacy-safe Entitlements convergence."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -672,7 +672,8 @@
         "Actual SQL telemetry canaries for direct and scheduled correction, 429 updates and receipt insert failure",
         "Competing unsupported allocations cannot increase the exact Plan obligation",
         "A same-collection unresolved refund POST fences Plan restoration in both independent Purchase lock orders until the refund owner's qualified processing",
-        "A same-payment first claim advances the restored Plan dispute consequence in the same transaction. A pre-commit cut rolls back both, and fresh BEAM delivery recovers after missing queue work without another POST."
+        "A same-payment first claim advances the restored Plan dispute consequence in the same transaction. A pre-commit cut rolls back both, and fresh BEAM delivery recovers after missing queue work without another POST.",
+        "In the same restoration journey, a second eligible refund shares the delivery queue. The proof checks the target job, acknowledgement and ended Plan right after its refund is processed."
       ],
       "proves": "F-01 through F-07 fixture behavior and scoped F-08 teardown.",
       "limits": "Hosted Checkout remains standalone Plan. Fixture fields and reply envelope are local protocol assumptions.",
@@ -884,13 +885,13 @@
       "id": "cleanup",
       "path": "test/support/proof/p8_05.ex",
       "symbol": "defp cleanup_fixture_refunds",
-      "sha256": "c21036c309f404ab8f643b42890216a20d1cdb0df932acf312b4d488be2132a5"
+      "sha256": "523ba46a690fa65df4171a682b2c122fa5241e105d89a2ed2189f6912a7923a2"
     },
     {
       "id": "test",
       "path": "test/new_you/commerce/hosted_refund_test.exs",
       "symbol": "defmodule NewYou.Commerce.HostedRefundTest",
-      "sha256": "4125aa8fccd60d93541ec9bba2899d46c90e6cb8efb3f93351cf82d4e8f30703"
+      "sha256": "e85a4cef00586c305cc3baa8a6456c290ad56b0b0c421e1e3df71ec68568fd0f"
     },
     {
       "id": "fresh",

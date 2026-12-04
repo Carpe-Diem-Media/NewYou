@@ -483,6 +483,14 @@ Use native Elixir/OTP, Telemetry and Tidewave for current DEV evidence and confi
 
 Keep Domain instrumentation backend-neutral. Distinguish expected rejections from unexpected failures. Minimise diagnostic data and keep export bounded and failure-isolated. Treat monitoring output and automated analysis as untrusted. Use local evidence when an exporter is unavailable. Vendor availability is outside implementation, CI and merge gates. See the [observability runbook](docs/development/observability-runbook.md).
 
+## External API diagnostics — mandatory
+
+- For external API authentication, authorization or transport failures, consult the provider's current official documentation and the [provider API diagnostics runbook](docs/development/provider-api-diagnostics.md).
+- Separate transport, intermediary and provider API evidence. HTTP status alone establishes neither credential validity nor permission scope.
+- Use the documented read-only cURL control only with explicit operation authorization. Account for every operator and agent request in the same budget. Stop when the evidence is sufficient or the budget is spent.
+- Record sanitized status, classification, correlation, timestamp and client identity. Avoid blind retries, key rotation, permission escalation, browser impersonation and security-control bypass.
+- Treat a manual control, a local regression and an actual application HTTP-stack run as separate evidence.
+
 ## On-demand runtime verification
 
 For an explicitly requested proactive runtime assessment, load `.agents/skills/runtime-test/SKILL.md`. Use its Quick, Full or Deep profile, discover implemented capabilities and reuse approved proof harnesses. Verify the revision, data isolation and authorisation, then exercise synthetic scenarios and report observed results and coverage gaps. Use the existing Plane workflow for confirmed findings. Runtime testing does not authorise corrective changes or impose another delivery gate.

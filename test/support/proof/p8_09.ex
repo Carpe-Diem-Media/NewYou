@@ -5,7 +5,7 @@ defmodule NewYou.Proof.P809 do
   alias NewYou.Proof.{FixtureObservation, P805, Scenario, CutPoints, RegistrationSeam}
 
   def run(id) do
-    P805.with_fixture(fn ->
+    P805.with_credential_fixture(fn ->
       request = P805.request()
       {:ok, registration} = Identity.register(request)
       {:ok, :verified} = Identity.verify_email(registration.verification_proof)
@@ -90,7 +90,7 @@ defmodule NewYou.Proof.P809 do
 
     try do
       {_worker, login_monitor} =
-        Scenario.spawn(scenario, :login, fn ->
+        Scenario.spawn_credential(scenario, :login, fn ->
           :ok = Sandbox.checkout(Repo, sandbox: false)
           Process.put(RegistrationSeam, {:pause, parent, reference})
 
@@ -113,7 +113,7 @@ defmodule NewYou.Proof.P809 do
         end
 
       {_holder, holder_monitor} =
-        Scenario.spawn(scenario, :holder, fn ->
+        Scenario.spawn_credential(scenario, :holder, fn ->
           :ok = Sandbox.checkout(Repo, sandbox: false)
 
           try do
@@ -189,7 +189,7 @@ defmodule NewYou.Proof.P809 do
       :ok = CutPoints.arm(scenario, "transaction.before_commit", :login, :terminate)
 
       {worker, monitor} =
-        Scenario.spawn(scenario, :login, fn ->
+        Scenario.spawn_credential(scenario, :login, fn ->
           :ok = Sandbox.checkout(Repo, sandbox: false)
 
           Process.put(
@@ -231,7 +231,7 @@ defmodule NewYou.Proof.P809 do
       )
 
       {backend, result} =
-        Task.async(fn ->
+        NewYou.Proof.FixtureFailure.async(fn ->
           Sandbox.unboxed_run(Repo, fn ->
             {P805.scalar("SELECT pg_backend_pid()"),
              Identity.authenticate_password(request.email, request.password)}
@@ -305,7 +305,7 @@ defmodule NewYou.Proof.P809 do
   end
 
   defp fresh(credentials) do
-    Task.async(fn ->
+    NewYou.Proof.FixtureFailure.async(fn ->
       :ok = Sandbox.checkout(Repo, sandbox: false)
 
       try do

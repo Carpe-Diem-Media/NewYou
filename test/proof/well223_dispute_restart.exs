@@ -1,59 +1,111 @@
 alias Ecto.Adapters.SQL.Sandbox
 alias NewYou.Commerce.{FixtureDispute, FixtureDisputeReceipt}
+
+alias NewYou.Commerce.Workers.{
+  DeliverFixtureDispute,
+  ProcessFixtureDisputeReceipt,
+  ReadFixtureDispute
+}
+
+alias NewYou.Proof.{CommerceRecovery, FixtureFailure}
 alias NewYou.Repo
 
-%{"id" => id} = payload = IO.gets("") |> Jason.decode!()
-terminal = if payload["terminal"] == "lost", do: :lost, else: :restored
-effect_only? = payload["phase"] == "effect"
-:ok = Sandbox.checkout(Repo, sandbox: false)
-IO.puts("P815_STARTED")
+require Ash.Query
 
-try do
-  IO.puts("P815_OPERATION")
+result =
+  FixtureFailure.capture(:commerce_restart, fn ->
+    %{"id" => id} = payload = IO.gets("") |> Jason.decode!()
+    terminal = if payload["terminal"] == "lost", do: :lost, else: :restored
+    effect_only? = payload["phase"] == "effect"
+    :ok = Sandbox.checkout(Repo, sandbox: false)
 
-  if payload["phase"] == "receipt" do
-    %{state: :pending, source: :webhook} =
-      Ash.get!(FixtureDisputeReceipt, id, authorize?: false)
+    try do
+      IO.puts("P815_STARTED")
+      IO.puts("P815_OPERATION")
 
-    %{success: processed, failure: 0, discard: 0, queues_not_drained: []} =
-      AshOban.Test.schedule_and_run_triggers({FixtureDisputeReceipt, :process})
+      if payload["phase"] == "receipt" do
+        %{state: :pending, source: :webhook, payment_id: payment_id} =
+          Ash.get!(FixtureDisputeReceipt, id, authorize?: false)
 
-    IO.puts("P815_CHECKPOINT")
-    true = processed >= 2
-    %{state: :applied} = receipt = Ash.get!(FixtureDisputeReceipt, id, authorize?: false)
-    AshOban.Test.refute_would_schedule(receipt, :process)
+        worker = ProcessFixtureDisputeReceipt
+        before = CommerceRecovery.jobs(worker, id)
+        CommerceRecovery.drain!({FixtureDisputeReceipt, :process})
+        IO.puts("P815_CHECKPOINT")
+        IO.puts("P815_PHASE_COMMERCE_RECEIPT")
 
-    %{failure: 0, discard: 0, queues_not_drained: []} =
-      AshOban.Test.schedule_and_run_triggers({FixtureDisputeReceipt, :process})
-  else
-    %FixtureDispute{} = Ash.get!(FixtureDispute, id, authorize?: false)
+        [{_, "completed"}] = jobs = CommerceRecovery.jobs(worker, id) -- before
 
-    unless effect_only? do
-      %{success: reads, failure: 0, discard: 0, queues_not_drained: []} =
-        AshOban.Test.schedule_and_run_triggers({FixtureDispute, :read_due})
+        %{state: :applied, payment_id: ^payment_id, dispute_id: dispute_id} =
+          receipt = Ash.get!(FixtureDisputeReceipt, id, authorize?: false)
 
-      true = reads > 0
+        %{state: :contested, effect_version: 1} =
+          FixtureDispute
+          |> Ash.Query.filter(payment_id == ^payment_id and dispute_id == ^dispute_id)
+          |> Ash.read_one!(authorize?: false)
+
+        IO.puts("P815_PHASE_COMMERCE_REPLAY")
+        AshOban.Test.refute_would_schedule(receipt, :process)
+        CommerceRecovery.drain!({FixtureDisputeReceipt, :process})
+        ^jobs = CommerceRecovery.jobs(worker, id) -- before
+      else
+        %FixtureDispute{} = Ash.get!(FixtureDispute, id, authorize?: false)
+
+        unless effect_only? do
+          IO.puts("P815_PHASE_COMMERCE_READ")
+          before = CommerceRecovery.jobs(ReadFixtureDispute, id)
+          CommerceRecovery.drain!({FixtureDispute, :read_due})
+          [{_, "completed"}] = CommerceRecovery.jobs(ReadFixtureDispute, id) -- before
+        end
+
+        %{state: ^terminal, effect_version: version, acknowledged_version: ack} =
+          Ash.get!(FixtureDispute, id, authorize?: false)
+
+        true = ack < version
+        before = CommerceRecovery.jobs(DeliverFixtureDispute, id)
+
+        # An already queued worker may complete in place.
+        completed_before = Enum.filter(before, fn {_, state} -> state == "completed" end)
+        IO.puts("P815_PHASE_COMMERCE_DELIVERY")
+        CommerceRecovery.drain!({FixtureDispute, :deliver})
+        IO.puts("P815_CHECKPOINT")
+        IO.puts("P815_PHASE_COMMERCE_ACK")
+
+        %{
+          state: ^terminal,
+          conflict?: false,
+          effect_version: ^version,
+          acknowledged_version: ^version
+        } = dispute = Ash.get!(FixtureDispute, id, authorize?: false)
+
+        jobs = CommerceRecovery.jobs(DeliverFixtureDispute, id)
+
+        [{_, "completed"}] =
+          Enum.filter(jobs, fn {_, state} -> state == "completed" end) -- completed_before
+
+        IO.puts("P815_PHASE_COMMERCE_REPLAY")
+        AshOban.Test.refute_would_schedule(dispute, :deliver)
+
+        if effect_only? do
+          CommerceRecovery.drain!({FixtureDispute, :deliver})
+          ^jobs = CommerceRecovery.jobs(DeliverFixtureDispute, id)
+        end
+      end
+
+      :ok
+    after
+      :ok = Sandbox.checkin(Repo)
     end
+  end)
 
-    %{state: ^terminal} = Ash.get!(FixtureDispute, id, authorize?: false)
+case result do
+  {:returned, :ok} ->
+    IO.puts("WELL223_COMPLETED")
 
-    %{success: effects, failure: 0, discard: 0, queues_not_drained: []} =
-      AshOban.Test.schedule_and_run_triggers({FixtureDispute, :deliver})
+  {:raised, _, %FixtureFailure{category: "DBConnection.ConnectionError"}, _} ->
+    IO.puts("P815_FAILURE_CLASS_DBConnection.ConnectionError")
+    System.halt(1)
 
-    IO.puts("P815_CHECKPOINT")
-    true = if effect_only?, do: effects == 2, else: effects > 0
-
-    %{state: ^terminal, conflict?: false, effect_version: version, acknowledged_version: version} =
-      Ash.get!(FixtureDispute, id, authorize?: false)
-
-    if effect_only? do
-      # The scheduler itself succeeds, but it must enqueue no second delivery.
-      %{success: 1, failure: 0, discard: 0, queues_not_drained: []} =
-        AshOban.Test.schedule_and_run_triggers({FixtureDispute, :deliver})
-    end
-  end
-
-  IO.puts("WELL223_COMPLETED")
-after
-  Sandbox.checkin(Repo)
+  {:raised, _, _, _} ->
+    IO.puts("P815_FAILURE_CLASS_COMMERCE_RESTART")
+    System.halt(1)
 end

@@ -109,7 +109,7 @@ defmodule NewYouWeb.OrdinaryPasswordResetTest do
   end
 
   test "confirmation rejects proof locale tampering without consuming it" do
-    NewYou.Proof.P805.with_fixture(fn ->
+    NewYou.Proof.P805.with_credential_fixture(fn ->
       request = NewYou.Proof.P805.request()
       {:ok, registration} = NewYou.Identity.register(request)
       assert {:ok, :verified} = NewYou.Identity.verify_email(registration.verification_proof)
@@ -147,7 +147,7 @@ defmodule NewYouWeb.OrdinaryPasswordResetTest do
   end
 
   test "unconfirmed reset exceptions render the approved uncertain result" do
-    NewYou.Proof.P805.with_fixture(fn ->
+    NewYou.Proof.P805.with_credential_fixture(fn ->
       request = NewYou.Proof.P805.request()
       {:ok, registration} = NewYou.Identity.register(request)
       {:ok, :verified} = NewYou.Identity.verify_email(registration.verification_proof)
