@@ -34,6 +34,8 @@ if Mix.env() in [:dev, :test] do
 
       @origin "https://api.paystack.co"
       @tls_options [transport_opts: [verify: :verify_peer]]
+      @create_scope "NEW_YOU_PAYSTACK_TEST_APPROVED_REFUND_CREATE"
+      @automatic_read_scope "NEW_YOU_PAYSTACK_TEST_APPROVED_REFUND_AUTOMATIC_READS"
 
       def dispatch_owned_excess(id, digest) when is_binary(id) and byte_size(digest) == 32 do
         with {:ok, _} <- approved_create_settings(id, digest) do
@@ -64,9 +66,6 @@ if Mix.env() in [:dev, :test] do
         scope = id <> ":" <> Base.encode16(digest, case: :lower)
         System.get_env(operation) == scope
       end
-
-      @create_scope "NEW_YOU_PAYSTACK_TEST_APPROVED_REFUND_CREATE"
-      @automatic_read_scope "NEW_YOU_PAYSTACK_TEST_APPROVED_REFUND_AUTOMATIC_READS"
 
       defp approved_create_settings(id, digest),
         do: approved_operation_settings(@create_scope, id, digest)
