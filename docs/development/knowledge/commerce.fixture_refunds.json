@@ -6,7 +6,7 @@
     "WELL-221"
   ],
   "implementation_revision": {
-    "git_sha": "2c1582918db598cadd7a0aa007a877afeb546caa",
+    "git_sha": "b97eb2b2281dba0ea5e434e44b1a90afbfcac57c",
     "semantics": "Provider-disabled refund dispatch, recoverable capped reads, source-qualified excess, durable provider ID conflict classification and privacy-safe Entitlements convergence."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -872,13 +872,13 @@
       "id": "transport",
       "path": "lib/new_you/commerce/paystack_checkout.ex",
       "symbol": "def build_refund(",
-      "sha256": "06d887eb1e93bd73d5d7362e703de3adda18392ce84d53adf6af8b4134f5ec3d"
+      "sha256": "46b356a4df22fe3535cf0250cddc87280cc75fef29312985faab45131ac81ab4"
     },
     {
       "id": "ingress",
       "path": "lib/new_you/commerce/hosted_payment_evidence.ex",
       "symbol": "def ingest(raw",
-      "sha256": "e61ec1abb0943eb7a0f41071ca9dd1956a2fcbf0b2b316bcee7cf6c8a21e686b"
+      "sha256": "54c2a332d49f59ab00325818f1c90d61fcaa2c6826c73bef73ce4030bb73ae39"
     },
     {
       "id": "entitlements",
@@ -980,7 +980,7 @@
       "id": "well194_lookup_fixture",
       "path": "lib/new_you/commerce/paystack_checkout.ex",
       "symbol": "def build_refund_lookup",
-      "sha256": "06d887eb1e93bd73d5d7362e703de3adda18392ce84d53adf6af8b4134f5ec3d"
+      "sha256": "46b356a4df22fe3535cf0250cddc87280cc75fef29312985faab45131ac81ab4"
     },
     {
       "id": "well194_observation_proof",

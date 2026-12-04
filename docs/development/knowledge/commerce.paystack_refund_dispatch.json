@@ -7,8 +7,8 @@
     "WELL-256"
   ],
   "implementation_revision": {
-    "git_sha": "2e241b2006fecaa1a89088f980bdc63fa8791c6c",
-    "semantics": "Commerce-owned excess refunds and TEST-only approved component refunds. Secondary Verify evidence retains the exact operation and initialized secondary binding. Rollback preserves a claimed Initialize even without a checkout capability. WELL-256 adds the guarded headless retained DEV runtime. The binding grants no Paystack execution authority."
+    "git_sha": "b97eb2b2281dba0ea5e434e44b1a90afbfcac57c",
+    "semantics": "Commerce-owned excess refunds and TEST-only approved component refunds. Secondary Verify evidence retains the exact operation and initialized secondary binding. Rollback preserves a claimed Initialize even without a checkout capability. WELL-256 binds the headless DEV runtime to the owner-pinned private record. WELL-194 reserves each campaign exchange at the Req Finch adapter. The binding grants no Paystack execution authority."
   },
   "authoritative_domain": "NewYou.Commerce",
   "collaborating_domains": [
@@ -339,11 +339,17 @@
       ]
     },
     {
-      "summary": "The retained DEV runtime requires an approved DevCore registry and exact source. Runtime boot and every physical Repo connection verify PostgreSQL identity. Campaign mode suppresses the endpoint listener, automatic queue execution and provider pollers.",
+      "summary": "The retained DEV runtime requires an exact owner-pinned private record and matching clean source. Runtime boot and every physical Repo connection verify PostgreSQL identity. Campaign mode suppresses the endpoint listener, automatic queues and provider pollers.",
       "source_ids": [
         "campaign_binding",
         "campaign_connection",
         "campaign_runtime"
+      ]
+    },
+    {
+      "summary": "The campaign adapter verifies the final origin, method, route, page, retry and HTTP/1 TLS configuration before an exclusive synced reservation and one Finch invocation. The password path pinned in the allocation record determines the ledger location across processes.",
+      "source_ids": [
+        "campaign_transport"
       ]
     }
   ],
@@ -382,6 +388,13 @@
         "excess",
         "dispatch",
         "test"
+      ]
+    },
+    {
+      "summary": "A transport error completes the attempt for bounded read-only recovery. If the process dies before writing a finish marker, later rounds stay closed pending an exact recovery assessment. The operation reservation and Commerce mutation fence remain spent.",
+      "source_ids": [
+        "campaign_transport",
+        "dispatch"
       ]
     }
   ],
@@ -448,12 +461,12 @@
     {
       "path": "test/new_you/campaign_binding_test.exs",
       "cases": [
-        "Reject invalid registry and run receipt",
-        "Match the DevCore UTF-8 digest",
-        "Inspect tracked bytes without executing Git filters"
+        "Reject partial or legacy opt-ins and altered private records",
+        "Preserve the same ledger when the record is copied",
+        "Inspect tracked bytes without running Git filters"
       ],
       "proves": "Checks the private binding and clean-source admission.",
-      "limits": "Synthetic registry, without provider or retained allocation use.",
+      "limits": "Synthetic private record, without provider or retained allocation use.",
       "source_ids": [
         "campaign_binding_test",
         "campaign_binding"
@@ -470,6 +483,21 @@
       "source_ids": [
         "campaign_connection_test",
         "campaign_connection"
+      ]
+    },
+    {
+      "path": "test/new_you/commerce/paystack_campaign_transport_test.exs",
+      "cases": [
+        "Count three POSTs and sixteen GETs at a pinned TLS receiver",
+        "Reject competing sends and restart replay after response loss",
+        "Fence redirect, retry, alternate transport and out-of-order recovery",
+        "Reserve each hosted capability release once"
+      ],
+      "proves": "The production module adapter uses the pinned Req and Finch path and the receiver sees reservations before requests. Two hosted slots cover application capability release.",
+      "limits": "Controlled loopback receiver. Paystack-hosted interaction and business effects require their own proof.",
+      "source_ids": [
+        "campaign_transport_test",
+        "campaign_transport"
       ]
     }
   ],
@@ -524,7 +552,7 @@
   "proof_limitations": [
     "DEV secondary Initialize, secondary Verify, Refund Create, and automatic refund reads require separate exact scopes and the restricted TEST integration. Pinned TLS tests exercise secondary Initialize through owning excess refund settlement and preserve the primary right. Genuine Paystack delivery, DEV scheduled network proof, remaining stage-specific evidence and customer component eligibility are open. The runtime needs owning Plan generation, first submitted Assessment answer or verified delivery-failure facts for the applicable correction.",
     "Bound secondary ownership requires the persisted Verify operation on the same initialized binding. Generic receipts remain observational. The local rehearsal does not establish provider delivery, live funds safety or customer-facing component eligibility.",
-    "The guarded WELL-256 DEV mode runs headlessly. A signed receiver needs its own approved binding. The exact DevCore-supervised retained run, full migrations with the separate restricted role, approval and provisioning remain independently gated."
+    "The owner-pinned retained DEV binding runs headlessly. Actual restricted-role migrations and restart on the retained allocation, signed receiver activation, and genuine provider execution remain separately gated."
   ],
   "follow_up_tickets": [
     "WELL-194"
@@ -552,19 +580,19 @@
       "id": "dispatch",
       "path": "lib/new_you/commerce/paystack_refund_dispatch.ex",
       "symbol": "defp dispatch_once",
-      "sha256": "70b8d13a3da642a0ce56a17ee5de86769e78be0cbe1997e680c93ed47988386b"
+      "sha256": "b16968059e0af76e1e81dc669c5f07b80c1594e2baad5b2b5ef8c7a976f81c3d"
     },
     {
       "id": "transport",
       "path": "lib/new_you/commerce/paystack_checkout.ex",
       "symbol": "def transport_options",
-      "sha256": "06d887eb1e93bd73d5d7362e703de3adda18392ce84d53adf6af8b4134f5ec3d"
+      "sha256": "46b356a4df22fe3535cf0250cddc87280cc75fef29312985faab45131ac81ab4"
     },
     {
       "id": "intake",
       "path": "lib/new_you/commerce/hosted_payment_evidence.ex",
       "symbol": "defp receive_authenticated_refund",
-      "sha256": "e61ec1abb0943eb7a0f41071ca9dd1956a2fcbf0b2b316bcee7cf6c8a21e686b"
+      "sha256": "54c2a332d49f59ab00325818f1c90d61fcaa2c6826c73bef73ce4030bb73ae39"
     },
     {
       "id": "observation",
@@ -648,7 +676,7 @@
       "id": "excess_verify",
       "path": "lib/new_you/commerce/hosted_payment_evidence.ex",
       "symbol": "def verify_excess(binding_id, operation_id)",
-      "sha256": "e61ec1abb0943eb7a0f41071ca9dd1956a2fcbf0b2b316bcee7cf6c8a21e686b"
+      "sha256": "54c2a332d49f59ab00325818f1c90d61fcaa2c6826c73bef73ce4030bb73ae39"
     },
     {
       "id": "excess_verify_migration",
@@ -660,7 +688,7 @@
       "id": "excess_initialize",
       "path": "lib/new_you/commerce/hosted_checkout.ex",
       "symbol": "def initialize_excess(binding_id, operation_id)",
-      "sha256": "80cd1d85597bd23799d4c8eb95d007e7d751adb8b82a87703665a41047734098"
+      "sha256": "78df3412e351a30859e53f541e7d25d2828d03dc12f8eced85058e0ec45f8b1c"
     },
     {
       "id": "excess_initialize_schema",
@@ -678,7 +706,7 @@
       "id": "owner_claim",
       "path": "lib/new_you/commerce/paystack_refund_dispatch.ex",
       "symbol": "defp dispatch_owner",
-      "sha256": "70b8d13a3da642a0ce56a17ee5de86769e78be0cbe1997e680c93ed47988386b"
+      "sha256": "b16968059e0af76e1e81dc669c5f07b80c1594e2baad5b2b5ef8c7a976f81c3d"
     },
     {
       "id": "verify_receipt_fk",
@@ -696,7 +724,7 @@
       "id": "campaign_binding",
       "path": "lib/new_you/campaign_binding.ex",
       "symbol": "def load!",
-      "sha256": "4e19ef7fed787b19a2308a9b0bd4147ef43b86941e1544e1f767c6c33487872c"
+      "sha256": "55a14d5abdca6a8b7d068fabe2bdb69c9777b6cf7946f0709139b5bc8ea73b0d"
     },
     {
       "id": "campaign_connection",
@@ -713,14 +741,26 @@
     {
       "id": "campaign_binding_test",
       "path": "test/new_you/campaign_binding_test.exs",
-      "symbol": "compact UTF-8 digest",
-      "sha256": "4ea842a9d60337b49b5a8509a365b260c87007fedf8e1289e2077181f00e984c"
+      "symbol": "only complete new DEV opt-in is accepted",
+      "sha256": "942de45c8ce389e9d2f2012900410c67bfd4716743ebf665a76b504c19f88c8f"
     },
     {
       "id": "campaign_connection_test",
       "path": "test/new_you/campaign_connection_test.exs",
       "symbol": "storage and alternative targets",
       "sha256": "7e7502f8a596c6ee4135e08b790323332338a19744c2868376828e24ec790f77"
+    },
+    {
+      "id": "campaign_transport",
+      "path": "lib/new_you/commerce/paystack_campaign_transport.ex",
+      "symbol": "def run(request)",
+      "sha256": "731df093fc468666b8a145be0e2244f7fd63f879e01f3adc3438af4ff3317fac"
+    },
+    {
+      "id": "campaign_transport_test",
+      "path": "test/new_you/commerce/paystack_campaign_transport_test.exs",
+      "symbol": "counts the exact 19 exchanges in Finch",
+      "sha256": "7b7af5df3dd767650ccf90c3e0766bace6060311ff30e6d8a6351d6df4369612"
     }
   ]
 }
