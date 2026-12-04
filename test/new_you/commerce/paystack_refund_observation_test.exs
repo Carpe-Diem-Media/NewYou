@@ -105,6 +105,21 @@ defmodule NewYou.Commerce.PaystackRefundObservationTest do
     end
   end
 
+  test "never fetches a refund on the strength of one filter" do
+    accepted = refund()
+    fetch = fn _ -> flunk("sent uncorroborated numeric Fetch") end
+
+    for source <- [[], [%{accepted | "id" => "9007199254740996"}]] do
+      assert {:unresolved, :uncorroborated_refund} =
+               PaystackRefundObservation.reconcile_with_fetch(
+                 [accepted],
+                 source,
+                 @expected,
+                 fetch
+               )
+    end
+  end
+
   test "collects complete bounded pages and fences missing pages, drift and repeated identities" do
     first = refund()
     second = %{first | "id" => 9_007_199_254_740_996, "reference" => "second-refund"}

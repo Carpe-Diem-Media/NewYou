@@ -240,6 +240,19 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
     end
 
     HostedCheckoutReceiver.with_bound_receiver(reply, fn listener, tag ->
+      refute function_exported?(PaystackCheckout, :build_claimed_refund_fixture, 2)
+      refute function_exported?(PaystackCheckout, :read_claimed_refund_fixture, 2)
+
+      forged = %{persisted | state: :unresolved, claim_id: uuid()}
+
+      assert {:error, :refund_dispatch_unavailable} =
+               PaystackRefundDispatch.dispatch(payer.credentials, forged, listener)
+
+      assert {:unresolved, :uncorroborated_refund} =
+               PaystackRefundDispatch.reconcile({persisted.id, {:id, refund["id"]}}, listener)
+
+      refute_received {^tag, "GET", _, _, _}
+
       assert {:error, :refund_dispatch_unavailable} =
                PaystackRefundDispatch.dispatch(recipient.credentials, persisted.id, listener)
 

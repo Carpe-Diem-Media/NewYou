@@ -77,12 +77,16 @@ if Mix.env() in [:dev, :test] do
 
     def qualify(_, _), do: {:unresolved, :unqualified_refund}
 
-    # The caller must finish paginating both filters before corroborating a refund.
-    def reconcile(
+    def reconcile(reference_rows, source_rows, fetched, expected) do
+      reconcile_with_fetch(reference_rows, source_rows, expected, fn _ -> fetched end)
+    end
+
+    # A numeric Fetch is scoped by both complete Lists before performing I/O.
+    def reconcile_with_fetch(
           [reference_row],
           source_rows,
-          fetched,
-          %{reference: reference, transaction_id: source_id} = expected
+          %{reference: reference, transaction_id: source_id} = expected,
+          fetch_refund
         )
         when is_list(source_rows) do
       with true <- Enum.all?(source_rows, &source_row?(&1, source_id)),
@@ -92,9 +96,9 @@ if Mix.env() in [:dev, :test] do
              qualify(reference_row, expected),
            {:ok, %{provider_refund_id: ^id, status: source_status}} <-
              qualify(source_row, expected),
-           {:ok, %{provider_refund_id: ^id, status: fetched_status} = observation} <-
-             fetch(fetched, expected),
            true <- consistent_progress?(reference_status, source_status),
+           {:ok, %{provider_refund_id: ^id, status: fetched_status} = observation} <-
+             fetch(fetch_refund.(id), expected),
            true <- consistent_progress?(source_status, fetched_status) do
         {:ok, observation}
       else
@@ -102,7 +106,7 @@ if Mix.env() in [:dev, :test] do
       end
     end
 
-    def reconcile(_, _, _, _), do: {:unresolved, :uncorroborated_refund}
+    def reconcile_with_fetch(_, _, _, _), do: {:unresolved, :uncorroborated_refund}
 
     defp source_row?(%{"domain" => "test", "transaction" => transaction}, source_id),
       do: transaction_id(transaction) == {:ok, source_id}

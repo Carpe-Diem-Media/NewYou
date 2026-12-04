@@ -32,96 +32,7 @@ defmodule NewYou.Commerce.PaystackCheckout do
 
     def refund_request_body(_), do: {:error, :invalid_refund_request}
 
-    defp refund_lookup({:id, id}) when is_binary(id) do
-      if Regex.match?(~r/\A[1-9][0-9]{0,19}\z/, id), do: {:ok, "/refund/" <> id, []}
-    end
-
-    defp refund_lookup({filter, value, page, per_page})
-         when filter in [:reference, :transaction] and is_binary(value) and
-                is_integer(page) and page > 0 and per_page in 1..50 do
-      pattern = if filter == :reference, do: ~r/\A[0-9a-f]{32}\z/, else: ~r/\A[1-9][0-9]{0,19}\z/
-
-      if Regex.match?(pattern, value) do
-        {:ok, "/refund", [{filter, value}, {:page, page}, {:perPage, per_page}]}
-      end
-    end
-
-    defp refund_lookup(_), do: nil
-
-    defp read_refund(lookup, origin, key, connect_options) do
-      with {:ok, path, query} <- refund_lookup(lookup) do
-        {options, collect} = transport_options(connect_options, 3_000)
-
-        Req.Request.new(
-          method: :get,
-          url: origin <> path,
-          headers: [{"authorization", "Bearer " <> key}],
-          options: [params: query] ++ options
-        )
-        |> Req.Steps.attach()
-        |> Map.replace!(:into, collect)
-        |> Req.Request.run_request()
-        |> elem(1)
-      end
-    end
-
-    defp claimed_refund_request(
-           %{state: :unresolved, claim_id: claim, request_digest: digest} = intent,
-           origin,
-           key,
-           connection_options
-         )
-         when is_binary(claim) do
-      with {:ok, body} <- refund_request_body(intent),
-           true <- :crypto.hash(:sha256, body) == digest do
-        {options, collect} = transport_options(connection_options, 3_000)
-
-        request =
-          Req.Request.new(
-            method: :post,
-            url: origin <> "/refund",
-            headers: [{"authorization", "Bearer " <> key}, {"content-type", "application/json"}],
-            body: body,
-            options: options
-          )
-          |> Req.Steps.attach()
-          |> Map.replace!(:into, collect)
-
-        {:ok, request}
-      else
-        _ -> {:error, :refund_dispatch_unavailable}
-      end
-    end
-
     if Mix.env() == :dev do
-      def approved_refund_settings(id) when is_binary(id) do
-        with ^id <- System.get_env("NEW_YOU_PAYSTACK_TEST_APPROVED_REFUND_ID"),
-             true <- NewYou.Commerce.PaystackTestIntegration.transport_observers_safe?(),
-             {:ok, settings} <- NewYou.Commerce.PaystackTestIntegration.reconciliation_settings() do
-          {:ok, settings}
-        else
-          _ -> {:error, :refund_dispatch_unavailable}
-        end
-      end
-
-      def approved_refund_settings(_), do: {:error, :refund_dispatch_unavailable}
-
-      def build_paystack_test_refund(%NewYou.Commerce.PaystackRefundIntent{id: id} = intent) do
-        with {:ok, settings} <- approved_refund_settings(id) do
-          claimed_refund_request(intent, "https://api.paystack.co", settings.restricted_key,
-            transport_opts: [verify: :verify_peer]
-          )
-        end
-      end
-
-      def read_paystack_test_refund(id, lookup) do
-        with {:ok, settings} <- approved_refund_settings(id) do
-          read_refund(lookup, "https://api.paystack.co", settings.restricted_key,
-            transport_opts: [verify: :verify_peer]
-          )
-        end
-      end
-
       @doc false
       def verify_paystack_test(reference, settings, gate) do
         with %NewYou.Commerce.PaystackTestIntegration{listener: :paystack} <- settings,
@@ -152,20 +63,6 @@ defmodule NewYou.Commerce.PaystackCheckout do
       @fixture_key "rk_test_fixture_well218"
       @doc false
       def fixture_url(code), do: @fixture_origin <> code
-
-      def build_claimed_refund_fixture(
-            %NewYou.Commerce.PaystackRefundIntent{} = intent,
-            %{port: port, certificate: certificate} = listener
-          )
-          when port in 1..65_535 and is_binary(certificate) do
-        {origin, options} = loopback_connection(listener)
-        claimed_refund_request(intent, origin, @fixture_key, options)
-      end
-
-      def read_claimed_refund_fixture(lookup, listener) do
-        {origin, options} = loopback_connection(listener)
-        read_refund(lookup, origin, @fixture_key, options)
-      end
 
       def build_verify(reference, %{port: port, certificate: certificate} = listener)
           when is_binary(reference) and port in 1..65_535 and is_binary(certificate) do

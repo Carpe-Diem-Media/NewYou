@@ -187,47 +187,60 @@ defmodule NewYou.Commerce.HostedPaymentEvidence do
          )
          when is_binary(ref) and byte_size(ref) == 32 do
       Repo.without_query_telemetry(fn ->
-        with false <- Ash.DataLayer.in_transaction?(PaystackRefundReceipt),
-             {:ok, %PaystackRefundIntent{state: :unresolved} = intent} <-
-               PaystackRefundIntent
-               |> Ash.Query.filter(reference == ^ref)
-               |> Ash.read_one(authorize?: false),
-             {:ok, observation} <- PaystackRefundObservation.qualify(data, intent) do
-          commit_refund_receipt(raw, intent, observation)
-        else
-          true -> {:error, :unavailable}
-          {:error, _} -> {:error, :unavailable}
-          _ -> {:error, :unsupported}
-        end
+        persist_signed_refund(raw, ref, data)
       end)
     end
 
     defp receive_authenticated_refund(_, _), do: {:error, :unsupported}
 
-    defp commit_refund_receipt(raw, intent, observation) do
-      attributes = %{
-        intent_id: intent.id,
-        digest: :crypto.hash(:sha256, raw),
-        provider_refund_id: observation.provider_refund_id,
-        status: observation.status
-      }
-
-      with {:ok, receipt} <-
-             Ash.create(PaystackRefundReceipt, attributes,
-               action: :receive_evidence,
-               authorize?: false
-             ),
-           true <-
-             independently_visible?(fn ->
-               match?(
-                 {:ok, %PaystackRefundReceipt{}},
-                 Ash.get(PaystackRefundReceipt, receipt.id, authorize?: false, timeout: 1_000)
-               )
-             end) do
+    defp persist_signed_refund(raw, reference, data) do
+      with false <- Ash.DataLayer.in_transaction?(PaystackRefundReceipt),
+           {:ok, %PaystackRefundReceipt{} = receipt} <-
+             Ash.transact(PaystackRefundIntent, fn ->
+               record_locked_refund(raw, reference, data)
+             end),
+           true <- committed_refund_receipt?(receipt.id) do
         :ok
       else
+        {:ok, :unsupported} -> {:error, :unsupported}
         _ -> {:error, :unavailable}
       end
+    end
+
+    defp record_locked_refund(raw, reference, data) do
+      with {:ok, %PaystackRefundIntent{state: :unresolved} = intent} <-
+             PaystackRefundIntent
+             |> Ash.Query.filter(reference == ^reference)
+             |> Ash.Query.lock(:for_update)
+             |> Ash.read_one(authorize?: false),
+           {:ok, observation} <- PaystackRefundObservation.qualify(data, intent) do
+        attributes = %{
+          intent_id: intent.id,
+          digest: :crypto.hash(:sha256, raw),
+          provider_refund_id: observation.provider_refund_id,
+          status: observation.status
+        }
+
+        case Ash.create(PaystackRefundReceipt, attributes,
+               action: :receive_evidence,
+               authorize?: false
+             ) do
+          {:ok, receipt} -> receipt
+          error -> error
+        end
+      else
+        {:error, _} = error -> error
+        _ -> :unsupported
+      end
+    end
+
+    defp committed_refund_receipt?(id) do
+      independently_visible?(fn ->
+        match?(
+          {:ok, %PaystackRefundReceipt{}},
+          Ash.get(PaystackRefundReceipt, id, authorize?: false, timeout: 1_000)
+        )
+      end)
     end
 
     defp commit_webhook(raw, observation) do

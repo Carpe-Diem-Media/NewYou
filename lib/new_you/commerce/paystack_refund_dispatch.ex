@@ -18,34 +18,120 @@ if Mix.env() in [:dev, :test] do
     @unavailable {:error, :refund_dispatch_unavailable}
 
     if Mix.env() == :dev do
+      defp approved_refund_settings(id) when is_binary(id) do
+        with ^id <- System.get_env("NEW_YOU_PAYSTACK_TEST_APPROVED_REFUND_ID"),
+             true <- NewYou.Commerce.PaystackTestIntegration.transport_observers_safe?(),
+             {:ok, settings} <- NewYou.Commerce.PaystackTestIntegration.reconciliation_settings() do
+          {:ok, settings}
+        else
+          _ -> {:error, :refund_dispatch_unavailable}
+        end
+      end
+
+      defp approved_refund_settings(_), do: {:error, :refund_dispatch_unavailable}
+
+      @origin "https://api.paystack.co"
+      @tls_options [transport_opts: [verify: :verify_peer]]
+
       def dispatch(credentials, id) do
-        with {:ok, _} <- PaystackCheckout.approved_refund_settings(id) do
-          dispatch_once(credentials, id, &PaystackCheckout.build_paystack_test_refund/1)
+        with {:ok, _} <- approved_refund_settings(id) do
+          dispatch_once(credentials, id, &build_approved_refund/1)
+        end
+      end
+
+      def reconcile(id) do
+        with {:ok, _} <- approved_refund_settings(id) do
+          reconcile_claim(id, &read_approved_refund(id, &1))
+        end
+      end
+
+      defp build_approved_refund(%PaystackRefundIntent{id: id} = intent) do
+        with {:ok, settings} <- approved_refund_settings(id) do
+          claimed_refund_request(intent, @origin, settings.restricted_key, @tls_options)
+        end
+      end
+
+      defp read_approved_refund(id, lookup) do
+        with {:ok, settings} <- approved_refund_settings(id) do
+          read_refund(lookup, @origin, settings.restricted_key, @tls_options)
         end
       end
     end
 
     if Mix.env() == :test do
+      @fixture_key "rk_test_fixture_well218"
+
       def dispatch(credentials, id, %{port: port, certificate: certificate} = listener)
           when port in 1..65_535 and is_binary(certificate) do
-        dispatch_once(
-          credentials,
-          id,
-          &PaystackCheckout.build_claimed_refund_fixture(&1, listener)
-        )
+        {origin, options} = PaystackCheckout.loopback_connection(listener)
+        dispatch_once(credentials, id, &claimed_refund_request(&1, origin, @fixture_key, options))
       end
 
       def reconcile(id, %{port: port, certificate: certificate} = listener)
           when port in 1..65_535 and is_binary(certificate) do
-        reconcile_claim(id, &PaystackCheckout.read_claimed_refund_fixture(&1, listener))
+        {origin, options} = PaystackCheckout.loopback_connection(listener)
+        reconcile_claim(id, &read_refund(&1, origin, @fixture_key, options))
       end
     end
 
-    if Mix.env() == :dev do
-      def reconcile(id) do
-        with {:ok, _} <- PaystackCheckout.approved_refund_settings(id) do
-          reconcile_claim(id, &PaystackCheckout.read_paystack_test_refund(id, &1))
-        end
+    defp refund_lookup({:id, id}) when is_binary(id) do
+      if Regex.match?(~r/\A[1-9][0-9]{0,19}\z/, id), do: {:ok, "/refund/" <> id, []}
+    end
+
+    defp refund_lookup({filter, value, page, per_page})
+         when filter in [:reference, :transaction] and is_binary(value) and
+                is_integer(page) and page > 0 and per_page in 1..50 do
+      pattern = if filter == :reference, do: ~r/\A[0-9a-f]{32}\z/, else: ~r/\A[1-9][0-9]{0,19}\z/
+
+      if Regex.match?(pattern, value) do
+        {:ok, "/refund", [{filter, value}, {:page, page}, {:perPage, per_page}]}
+      end
+    end
+
+    defp refund_lookup(_), do: nil
+
+    defp read_refund(lookup, origin, key, connect_options) do
+      with {:ok, path, query} <- refund_lookup(lookup) do
+        {options, collect} = PaystackCheckout.transport_options(connect_options, 3_000)
+
+        Req.Request.new(
+          method: :get,
+          url: origin <> path,
+          headers: [{"authorization", "Bearer " <> key}],
+          options: [params: query] ++ options
+        )
+        |> Req.Steps.attach()
+        |> Map.replace!(:into, collect)
+        |> Req.Request.run_request()
+        |> elem(1)
+      end
+    end
+
+    defp claimed_refund_request(
+           %{state: :unresolved, claim_id: claim, request_digest: digest} = intent,
+           origin,
+           key,
+           connection_options
+         )
+         when is_binary(claim) do
+      with {:ok, body} <- PaystackCheckout.refund_request_body(intent),
+           true <- :crypto.hash(:sha256, body) == digest do
+        {options, collect} = PaystackCheckout.transport_options(connection_options, 3_000)
+
+        request =
+          Req.Request.new(
+            method: :post,
+            url: origin <> "/refund",
+            headers: [{"authorization", "Bearer " <> key}, {"content-type", "application/json"}],
+            body: body,
+            options: options
+          )
+          |> Req.Steps.attach()
+          |> Map.replace!(:into, collect)
+
+        {:ok, request}
+      else
+        _ -> {:error, :refund_dispatch_unavailable}
       end
     end
 
@@ -54,19 +140,18 @@ if Mix.env() in [:dev, :test] do
 
     defp reconcile_claim(id, read) do
       with false <- Ash.DataLayer.in_transaction?(Purchase),
+           {:ok, id} <- Ecto.UUID.cast(id),
            {:ok, %PaystackRefundIntent{state: :unresolved, claim_id: claim} = intent}
            when is_binary(claim) <- Ash.get(PaystackRefundIntent, id, authorize?: false),
-           {:ok, [reference_row] = reference_rows} <-
+           {:ok, [_] = reference_rows} <-
              list_refunds(read, :reference, intent.reference),
-           {:ok, %{provider_refund_id: provider_id}} <-
-             PaystackRefundObservation.qualify(reference_row, intent),
            {:ok, source_rows} <- list_refunds(read, :transaction, intent.transaction_id),
            {:ok, observation} <-
-             PaystackRefundObservation.reconcile(
+             PaystackRefundObservation.reconcile_with_fetch(
                reference_rows,
                source_rows,
-               read.({:id, provider_id}),
-               intent
+               intent,
+               &read.({:id, &1})
              ) do
         corroborate_signed_receipts(intent.id, observation)
       else
