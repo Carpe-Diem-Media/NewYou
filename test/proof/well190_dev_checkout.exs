@@ -17,6 +17,7 @@ defmodule NewYou.Proof.DevelopmentCheckout do
 
   @host ~c"api.paystack.co"
   @scope %{provider: :paystack, integration: :voelgoedwinkel, environment: :test, channel: :card}
+  @verify_denial_canary "verify-denial-private-canary"
   @checkout_url "https://checkout.paystack.com/dev-proof-canary"
   @signing_key "whsec_offline_dev_proof_canary"
   @transaction 18_446_744_073_709_551_615
@@ -1290,21 +1291,32 @@ defmodule NewYou.Proof.DevelopmentCheckout do
     %{verify_oldest_age_seconds: initial_age} = recovery_sample(1, 0)
 
     # The clock advances only in the disposable fixture. The worker owns each new due time.
+    failures = [
+      {"404", 404, "not_found", "absent", 30},
+      {"429", 429, "rate_limited", "absent", 60},
+      {"503", 503, "unavailable", "absent", 120},
+      {"edge_denial", 403, "unavailable", "malformed", 240},
+      {"permission_denial", 403, "unavailable", "error", 480},
+      {"html_denial", 403, "unavailable", "absent", 900}
+    ]
+
     try do
-      for {{response, outcome, delay}, round} <-
-            Enum.with_index(
-              [
-                {"404", "not_found", 30},
-                {"429", "rate_limited", 60},
-                {"503", "unavailable", 120}
-              ],
-              1
-            ) do
+      for {{response, status, outcome, api_status, delay}, round} <-
+            Enum.with_index(failures, 1) do
         System.put_env("NEWYOU_DEV_PROOF_VERIFY_RESPONSE", response)
         make_verify_due(id)
         before_read = DateTime.utc_now()
-        perform_due_verify(id)
+
+        if status == 403 do
+          prove_authorization_containment(@verify_denial_canary, :verify, fn ->
+            perform_due_verify(id)
+          end)
+        else
+          perform_due_verify(id)
+        end
+
         assert_verify_seen(reference)
+        assert_quiet()
         after_read = DateTime.utc_now()
 
         %{claim_id: ^claim, reference: ^reference, verify_round: ^round, verify_after: due} =
@@ -1313,16 +1325,19 @@ defmodule NewYou.Proof.DevelopmentCheckout do
         true = DateTime.compare(due, DateTime.add(before_read, delay)) in [:eq, :gt]
         true = DateTime.compare(due, DateTime.add(after_read, delay)) in [:eq, :lt]
 
-        %{rows: [[1]]} =
+        %{rows: [["unresolved", ^outcome, diagnostic]]} =
           Repo.query!(
             """
-            SELECT count(*) FROM commerce_hosted_payment_receipts
+            SELECT state, classification, diagnostic FROM commerce_hosted_payment_receipts
             WHERE source = 'verify' AND requested_reference = $1
-              AND state = 'unresolved' AND classification = $2
+            ORDER BY received_at DESC LIMIT 1
             """,
-            [reference, outcome],
+            [reference],
             log: false
           )
+
+        %{"http_status" => ^status, "api_status" => ^api_status} = diagnostic
+        false = String.contains?(inspect(diagnostic), @verify_denial_canary)
 
         [^round, 0, 0, 0, 0] = webhook_counts(accepted, reference)
         assert_verify_not_scheduled(id)
@@ -1346,7 +1361,8 @@ defmodule NewYou.Proof.DevelopmentCheckout do
     "verify" = applied_source(accepted.purchase_id)
 
     {:ok, [consequence]} = Commerce.open_plan_payment_consequences(accepted.purchase_id)
-    [4, 1, 1, 0, 0] = webhook_counts(accepted, reference)
+    receipt_count = length(failures) + 1
+    [^receipt_count, 1, 1, 0, 0] = webhook_counts(accepted, reference)
     recovery_sample(0, 1)
 
     {:ok, %{id: right, state: :held_unconsumed}} =
@@ -1355,7 +1371,7 @@ defmodule NewYou.Proof.DevelopmentCheckout do
     {:ok, %{id: ^right, state: :held_unconsumed}} =
       Commerce.deliver_plan_payment_consequence(consequence)
 
-    [4, 1, 1, 1, 0] = webhook_counts(accepted, reference)
+    [^receipt_count, 1, 1, 1, 0] = webhook_counts(accepted, reference)
     recovery_sample(0, 0)
     true = fulfilled_plan_right?(accepted.purchase_id)
 
@@ -1363,7 +1379,11 @@ defmodule NewYou.Proof.DevelopmentCheckout do
       Ash.get!(HostedDispatch, id, authorize?: false)
 
     assert_verify_not_scheduled(id)
-    IO.puts("DEV scheduled Verify recovered after HTTP 404, bounded 429 and 503")
+
+    IO.puts(
+      "DEV scheduled Verify recovered after HTTP 404, bounded 429, 503 and three 403 responses"
+    )
+
     IO.puts("DEV recovery metrics tracked unpaid checkout, undelivered Plan and replay")
   end
 
@@ -2332,7 +2352,42 @@ defmodule NewYou.Proof.DevelopmentCheckout do
   end
 
   defp verify_response(conn, reference) do
-    case System.get_env("NEWYOU_DEV_PROOF_VERIFY_RESPONSE") do
+    verify_response(conn, reference, System.get_env("NEWYOU_DEV_PROOF_VERIFY_RESPONSE"))
+  end
+
+  defp verify_response(conn, _reference, "edge_denial") do
+    conn
+    |> Plug.Conn.put_resp_header("server", "cloudflare")
+    |> Plug.Conn.put_resp_header("cf-ray", "synthetic-ray")
+    |> Plug.Conn.put_resp_header("content-type", "application/problem+json")
+    |> Plug.Conn.send_resp(
+      403,
+      Jason.encode!(%{status: 403, error_code: 1010, detail: @verify_denial_canary})
+    )
+  end
+
+  defp verify_response(conn, _reference, "permission_denial") do
+    conn
+    |> Plug.Conn.put_resp_header("server", "cloudflare")
+    |> Plug.Conn.put_resp_header("cf-ray", "synthetic-ray")
+    |> Plug.Conn.put_resp_header("content-type", "application/json")
+    |> Plug.Conn.send_resp(
+      403,
+      Jason.encode!(%{
+        status: false,
+        message: "Restricted key not permitted " <> @verify_denial_canary
+      })
+    )
+  end
+
+  defp verify_response(conn, _reference, "html_denial") do
+    conn
+    |> Plug.Conn.put_resp_header("content-type", "text/html")
+    |> Plug.Conn.send_resp(403, "<html>" <> @verify_denial_canary <> "</html>")
+  end
+
+  defp verify_response(conn, reference, response) do
+    case response do
       "404" ->
         Plug.Conn.send_resp(conn, 404, "")
 
