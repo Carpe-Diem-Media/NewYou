@@ -119,7 +119,21 @@ case Mix.env() do
   :prod ->
     System.put_env("NEW_YOU_PAYSTACK_TEST_ENABLED", "true")
     System.put_env("NEW_YOU_PAYSTACK_TEST_RECONCILIATION_ENABLED", "true")
-    false = Code.ensure_loaded?(Req.Response)
+    # AshAuthentication uses Req. Prove the compiled Commerce modules have no
+    # provider HTTP imports even when the HTTP libraries are installed.
+    for module <- [HostedCheckout, PaystackCheckout, NewYou.Commerce.HostedPaymentEvidence] do
+      {:ok, {^module, [imports: imports]}} = :beam_lib.chunks(:code.which(module), [:imports])
+
+      false =
+        Enum.any?(imports, fn {imported, _, _} ->
+          [namespace | _] = String.split(inspect(imported), ".", parts: 2)
+          namespace in ["Req", "Finch", "Mint"]
+        end)
+    end
+
+    false = Code.ensure_loaded?(NewYou.Commerce.PaystackRefundDispatch)
+    false = function_exported?(PaystackCheckout, :verify_paystack_test, 3)
+    false = function_exported?(PaystackCheckout, :transport_options, 2)
     true = Code.ensure_loaded?(NewYou.Commerce.PaystackResponse)
     true = Code.ensure_loaded?(NewYou.Commerce.PaystackPaymentObservation)
     false = function_exported?(NewYou.Commerce.PaystackResponse, :initialize_failure, 2)
