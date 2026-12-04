@@ -6,7 +6,7 @@
     "WELL-194"
   ],
   "implementation_revision": {
-    "git_sha": "deacc6da4d301888598184f9f097ef78262f1f67",
+    "git_sha": "8cb2ff78250237af6205e96b5a745c2ff3ef5b70",
     "semantics": "Internal source qualification, potentially emitted claim, bounded lookup, and signed receipt intake. Owning correction admission and settlement are pending."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -80,7 +80,7 @@
     },
     {
       "module": "NewYou.Commerce.PaystackRefundDispatch",
-      "function": "reconcile",
+      "function": "reconcile_manual",
       "arity": 1,
       "visibility": "internal",
       "arguments": [
@@ -94,7 +94,7 @@
         "Retains a corroborated observation with reconciliation provenance under the intent lock."
       ],
       "caller_constraints": [
-        "DEV only. Requires a committed claim and exact approved TEST settings."
+        "DEV only. Requires separately authorized read scope for the exact configured intent. Manual reads do not consume automatic rounds."
       ],
       "source_ids": [
         "dispatch",
@@ -176,7 +176,7 @@
       ]
     },
     {
-      "summary": "A TEST-only AshOban scheduler recreates due read work from the committed claim and pinned loopback listener. Reserve each of six bounded rounds before reading. Settlement clears due work in the same transaction that records the financial outcome. Exhaustion stops scheduling and preserves the owed obligation.",
+      "summary": "The TEST AshOban scheduler reconstructs missing work. The reserve action derives each round from the locked durable intent and has no writable counter input. Each read batch has a 60-second deadline and its next retry is at least 90 seconds away. A crash after reservation leaves the next round recoverable. Settlement clears due work in its owning transaction, and the sixth unresolved round exhausts automatic recovery.",
       "source_ids": [
         "intent",
         "dispatch",
@@ -263,7 +263,7 @@
         "a pending dispute fences settlement and retains the processed provider observation",
         "a corroborated provider failure leaves the approved refund owed"
       ],
-      "proves": "The owning TEST approval and apply interfaces authorize the exact Plan obligation. Independent PostgreSQL contenders reserve and dispatch once. A fresh BEAM reconciles the accepted POST after a lost response. Independent signed receipt and settlement transactions in both orderings preserve evidence and financial history. Entitlements ends the exact source idempotently. Finance sees the authoritative outstanding amount. A pending dispute committed during Fetch leaves the amount owed and the right held, with the processed provider observation retained. The fresh BEAM has no read job before scheduler reconstruction. Completed work is no longer eligible. An unresolved final read exhausts the schedule and leaves the obligation owed. A failed outcome keeps the full amount owed. The authorized Finance view identifies exhausted recovery only while the exact obligation is still owed.",
+      "proves": "The owning TEST approval and apply interfaces authorize the exact Plan obligation. Independent PostgreSQL contenders reserve and dispatch once. A fresh BEAM reconciles the accepted POST after a lost response. Independent signed receipt and settlement transactions in both orderings preserve evidence and financial history. Entitlements ends the exact source idempotently. Finance sees the authoritative outstanding amount. A pending dispute committed during Fetch leaves the amount owed and the right held, with the processed provider observation retained. The fresh BEAM has no read job before scheduler reconstruction. Completed work is no longer eligible. An unresolved final read exhausts the schedule and leaves the obligation owed. A failed outcome keeps the full amount owed. The authorized Finance view identifies exhausted recovery only while the exact obligation is still owed. Independent due readers compete for each of six TEST rounds. A held Fetch prevents work from being replaced in the former eligibility window. Killing the worker after its committed reservation and before HTTP preserves the next due read. A separate manual reconciliation leaves the automatic counter intact.",
       "limits": "Synthetic accounts and a qualified TEST payment setup with a pinned loopback receiver. The fresh BEAM reconstructs and runs scheduled reads. The loopback receiver remains running. Provider execution and production scheduling are outside this proof.",
       "source_ids": [
         "test",
@@ -311,7 +311,7 @@
     }
   ],
   "proof_limitations": [
-    "The TEST Plan path uses retained E2a approval and bounded scheduled recovery. DEV has no scheduled reads, Create or genuine authority writer. Genuine excess collections, cumulative provider-backed component contention and remaining Finance evidence stay open."
+    "DEV has separately authorized manual reads and no Create or automatic read route. The retained E2a grant issuer and approval writer are synthetic TEST only. Genuine provider authority and the remaining excess, cumulative and Finance proof are open."
   ],
   "follow_up_tickets": [
     "WELL-194"
@@ -327,7 +327,7 @@
       "id": "intent",
       "path": "lib/new_you/commerce/paystack_refund_intent.ex",
       "symbol": "create :record_obligation",
-      "sha256": "d3aec7b06013ebdb4f2ad303eacd43ced4d836f0be13d3ce9e893dc5b7c8eab7"
+      "sha256": "c9660371431b65320ca2f61bcf11257eaf6f45a2765ad3db1f5dbf3d34c76cc4"
     },
     {
       "id": "receipt",
@@ -339,7 +339,7 @@
       "id": "dispatch",
       "path": "lib/new_you/commerce/paystack_refund_dispatch.ex",
       "symbol": "defp dispatch_once",
-      "sha256": "16b30b0d055a8c6c4a234e20b2ffb89f63cdd335d0ef0545a431b064a4cc5539"
+      "sha256": "664465105e173763eebeae7f29b7e7b657720ba48bd32dbb8c2fe3c1bff22dd6"
     },
     {
       "id": "transport",
@@ -375,7 +375,7 @@
       "id": "test",
       "path": "test/new_you/commerce/paystack_refund_source_test.exs",
       "symbol": "assert_independent_claim_winner",
-      "sha256": "9faf27091e9368940141d88000bd3c426fd60e82c5a7345c3588faaae8bd4870"
+      "sha256": "5bc295f0e1b28bf0b64e9e85e116be93ac0d46c478b0f27dacd7c4e947b1a243"
     },
     {
       "id": "schedule_migration",
