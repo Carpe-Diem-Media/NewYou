@@ -121,7 +121,8 @@ defmodule NewYou.MixProject do
       {:dialyxir, "== 1.4.9", only: [:dev, :test], runtime: false},
       {:phoenix, "~> 1.8.17"},
       {:phoenix_ecto, "~> 4.5"},
-      {:ecto_sql, "~> 3.13"},
+      # 3.15.0 drops the target-row join from Oban's retry update.
+      {:ecto_sql, "~> 3.14.0"},
       {:postgrex, ">= 0.0.0"},
       {:phoenix_html, "== 4.4.0"},
       {:phoenix_live_reload, "~> 1.2", only: :dev},
