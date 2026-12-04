@@ -6,7 +6,7 @@
     "WELL-194"
   ],
   "implementation_revision": {
-    "git_sha": "8cb2ff78250237af6205e96b5a745c2ff3ef5b70",
+    "git_sha": "7084ca2c5a8803db54ab91e1d0cc96e425183043",
     "semantics": "Internal source qualification, potentially emitted claim, bounded lookup, and signed receipt intake. Owning correction admission and settlement are pending."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -142,6 +142,21 @@
       "source_ids": [
         "schedule_migration"
       ]
+    },
+    {
+      "migration": "priv/repo/migrations/20261204062624_well194_bound_paystack_excess.exs",
+      "tables": [
+        "commerce_paystack_excess_bindings",
+        "commerce_verified_payments"
+      ],
+      "constraints": [
+        "commerce_paystack_excess_bindings_primary_payment_index",
+        "commerce_paystack_excess_bindings_reference_index",
+        "verified_payment_collection_kind"
+      ],
+      "source_ids": [
+        "excess_migration"
+      ]
     }
   ],
   "request_flow": [
@@ -181,6 +196,14 @@
         "intent",
         "dispatch",
         "schedule_migration"
+      ]
+    },
+    {
+      "summary": "Commerce reserves one secondary provider reference against an already-qualified primary payment. The exact independently verified additional collection establishes one WELL-221 make-whole obligation for the payer. Transport admission derives amount and stable refund reference from that owner obligation. Excess settlement does not create or end a right.",
+      "source_ids": [
+        "excess",
+        "excess_binding",
+        "excess_migration"
       ]
     }
   ],
@@ -261,9 +284,10 @@
         "settlement commits before contradictory signed evidence",
         "contradictory signed evidence commits before settlement",
         "a pending dispute fences settlement and retains the processed provider observation",
-        "a corroborated provider failure leaves the approved refund owed"
+        "a corroborated provider failure leaves the approved refund owed",
+        "a verified bound second collection records and settles only its own make-whole debt"
       ],
-      "proves": "The owning TEST approval and apply interfaces authorize the exact Plan obligation. Independent PostgreSQL contenders reserve and dispatch once. A fresh BEAM reconciles the accepted POST after a lost response. Independent signed receipt and settlement transactions in both orderings preserve evidence and financial history. Entitlements ends the exact source idempotently. Finance sees the authoritative outstanding amount. A pending dispute committed during Fetch leaves the amount owed and the right held, with the processed provider observation retained. The fresh BEAM has no read job before scheduler reconstruction. Completed work is no longer eligible. An unresolved final read exhausts the schedule and leaves the obligation owed. A failed outcome keeps the full amount owed. The authorized Finance view identifies exhausted recovery only while the exact obligation is still owed. Independent due readers compete for each of six TEST rounds. A held Fetch prevents work from being replaced in the former eligibility window. Killing the worker after its committed reservation and before HTTP preserves the next due read. A separate manual reconciliation leaves the automatic counter intact.",
+      "proves": "The owning TEST approval and apply interfaces authorize the exact Plan obligation. Independent PostgreSQL contenders reserve and dispatch once. A fresh BEAM reconciles the accepted POST after a lost response. Independent signed receipt and settlement transactions in both orderings preserve evidence and financial history. Entitlements ends the exact source idempotently. Finance sees the authoritative outstanding amount. A pending dispute committed during Fetch leaves the amount owed and the right held, with the processed provider observation retained. The fresh BEAM has no read job before scheduler reconstruction. Completed work is no longer eligible. An unresolved final read exhausts the schedule and leaves the obligation owed. A failed outcome keeps the full amount owed. The authorized Finance view identifies exhausted recovery only while the exact obligation is still owed. Independent due readers compete for each of six TEST rounds. A held Fetch prevents work from being replaced in the former eligibility window. Killing the worker after its committed reservation and before HTTP preserves the next due read. A separate manual reconciliation leaves the automatic counter intact. Concurrent owner binding, qualification of the same provider collection and transport reservation converge. Unbound and conflicting excess references stay quarantined. Loopback excess settlement leaves the original Plan right held.",
       "limits": "Synthetic accounts and a qualified TEST payment setup with a pinned loopback receiver. The fresh BEAM reconstructs and runs scheduled reads. The loopback receiver remains running. Provider execution and production scheduling are outside this proof.",
       "source_ids": [
         "test",
@@ -311,7 +335,7 @@
     }
   ],
   "proof_limitations": [
-    "DEV has separately authorized manual reads and no Create or automatic read route. The retained E2a grant issuer and approval writer are synthetic TEST only. Genuine provider authority and the remaining excess, cumulative and Finance proof are open."
+    "DEV can bind, qualify retained Verify evidence and admit the exact excess obligation and transport intent. The primary must already be qualified. Current scope is one additional bound collection. DEV Create and scheduled external reads remain disabled. The isolated tests stage provider-shaped Verify observations and settle via the pinned loopback stack. Genuine provider execution, bundle contention and the remaining E2b proof are open."
   ],
   "follow_up_tickets": [
     "WELL-194"
@@ -321,13 +345,13 @@
       "id": "source",
       "path": "lib/new_you/commerce/paystack_refund_source.ex",
       "symbol": "def bound_locked",
-      "sha256": "bf22e815a03c4fb42e809c558c84d61afefb33c262cda3027adbcb1184cc1726"
+      "sha256": "84d8feae816188b9892a3aa997770e9fe7d206693b3e779c9a9301a6590053f0"
     },
     {
       "id": "intent",
       "path": "lib/new_you/commerce/paystack_refund_intent.ex",
       "symbol": "create :record_obligation",
-      "sha256": "c9660371431b65320ca2f61bcf11257eaf6f45a2765ad3db1f5dbf3d34c76cc4"
+      "sha256": "924564650258c1e752fb3254d24a175c3fadd6d39d15d4278109a486f037a2ff"
     },
     {
       "id": "receipt",
@@ -375,7 +399,7 @@
       "id": "test",
       "path": "test/new_you/commerce/paystack_refund_source_test.exs",
       "symbol": "assert_independent_claim_winner",
-      "sha256": "5bc295f0e1b28bf0b64e9e85e116be93ac0d46c478b0f27dacd7c4e947b1a243"
+      "sha256": "6a4224aa3f8ec024b39a37121b0263e6ca0fa14042003ea57aaa10e531ec1c4a"
     },
     {
       "id": "schedule_migration",
@@ -388,6 +412,24 @@
       "path": "test/proof/well221_refund_restart.exs",
       "symbol": "paystack_reconciliation",
       "sha256": "3620d352a6423c4766b82b510cdf242aea788257a3655fb4f9b5595089c0143f"
+    },
+    {
+      "id": "excess",
+      "path": "lib/new_you/commerce/paystack_excess.ex",
+      "symbol": "def source_locked",
+      "sha256": "288650fac8baef498044926536b943ce26ed91ce3d5bc06148b912527c89ae29"
+    },
+    {
+      "id": "excess_binding",
+      "path": "lib/new_you/commerce/paystack_excess_binding.ex",
+      "symbol": "identity :primary_payment",
+      "sha256": "dc02937c54b85579bfe33c2cbfb4a0cf749be5aba4a5755ded3055eca95e0ddf"
+    },
+    {
+      "id": "excess_migration",
+      "path": "priv/repo/migrations/20261204062624_well194_bound_paystack_excess.exs",
+      "symbol": "commerce_paystack_excess_bindings_primary_payment_index",
+      "sha256": "63ee15c7090df1c573bbc126fdd325226d73cdccd2e722b6e5a8831b5c76770e"
     }
   ]
 }
