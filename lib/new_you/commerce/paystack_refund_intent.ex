@@ -39,7 +39,9 @@ defmodule NewYou.Commerce.PaystackRefundIntent do
                        check: """
                        reconcile_round BETWEEN 0 AND 6 AND
                          ((fixture_port IS NULL AND fixture_certificate IS NULL AND
-                           reconcile_after IS NULL AND reconcile_round = 0) OR
+                           ((reconcile_after IS NULL AND reconcile_round = 0) OR
+                            (allocation = 'excess' AND claim_id IS NOT NULL AND
+                             (reconcile_round < 6 OR reconcile_after IS NULL)))) OR
                           (claim_id IS NOT NULL AND fixture_port BETWEEN 1 AND 65535
                            AND fixture_port IS NOT NULL AND fixture_certificate IS NOT NULL
                            AND octet_length(fixture_certificate) BETWEEN 1 AND 8192
@@ -54,14 +56,16 @@ defmodule NewYou.Commerce.PaystackRefundIntent do
     end
   end
 
-  if Mix.env() == :test do
+  if Mix.env() in [:dev, :test] do
+    @read_queue if Mix.env() == :test, do: :commerce_paystack_refund, else: :commerce
+
     oban do
       triggers do
         trigger :read_due do
           action :read_due
           where expr(reconcile_after <= now())
           scheduler_cron "* * * * *"
-          queue :commerce_paystack_refund
+          queue @read_queue
           max_attempts 1
           log_errors? false
           log_final_error? false
@@ -92,6 +96,54 @@ defmodule NewYou.Commerce.PaystackRefundIntent do
         change fn changeset, _ ->
           Ash.Changeset.before_action(changeset, &NewYou.Commerce.PaystackExcess.bind_transport/1)
         end
+      end
+
+      update :complete_reconciliation do
+        public? false
+        accept []
+        change set_attribute(:reconcile_after, nil)
+      end
+
+      update :reserve_reconciliation do
+        public? false
+        accept []
+        require_atomic? false
+
+        change fn changeset, _ ->
+          Ash.Changeset.before_action(changeset, &reserve_due_round/1)
+        end
+      end
+
+      action :read_due do
+        public? false
+        argument :primary_key, :map, allow_nil?: false
+
+        run fn input, _ ->
+          NewYou.Commerce.PaystackRefundDispatch.read_due(input.arguments.primary_key["id"])
+        end
+      end
+    end
+
+    if Mix.env() in [:dev, :test] do
+      update :claim_owned_excess do
+        public? false
+        accept []
+        require_atomic? true
+
+        change filter(expr(allocation == :excess and state == :owed and is_nil(claim_id)))
+        argument :claim_id, :uuid, allow_nil?: false
+        argument :reconcile_after, AshPostgres.TimestamptzUsec
+
+        if Mix.env() == :test do
+          argument :fixture_port, :integer, allow_nil?: false, constraints: [min: 1, max: 65_535]
+          argument :fixture_certificate, :binary, allow_nil?: false
+          change set_attribute(:fixture_port, arg(:fixture_port))
+          change set_attribute(:fixture_certificate, arg(:fixture_certificate))
+        end
+
+        change set_attribute(:claim_id, arg(:claim_id))
+        change set_attribute(:state, :unresolved)
+        change set_attribute(:reconcile_after, arg(:reconcile_after))
       end
     end
 
@@ -144,33 +196,11 @@ defmodule NewYou.Commerce.PaystackRefundIntent do
         change set_attribute(:fixture_certificate, arg(:fixture_certificate))
         change set_attribute(:reconcile_after, arg(:reconcile_after))
       end
-
-      update :reserve_reconciliation do
-        public? false
-        accept []
-        require_atomic? false
-
-        change fn changeset, _ ->
-          Ash.Changeset.before_action(changeset, &reserve_due_round/1)
-        end
-      end
-
-      update :complete_reconciliation do
-        public? false
-        accept []
-        change set_attribute(:reconcile_after, nil)
-      end
-
-      action :read_due do
-        public? false
-        argument :primary_key, :map, allow_nil?: false
-        run {NewYou.Commerce.FixtureRefundWork, operation: :read_paystack_due}
-      end
     end
   end
 
   policies do
-    if Mix.env() == :test do
+    if Mix.env() in [:dev, :test] do
       policy action([:read, :read_due]) do
         authorize_if AshOban.Checks.AshObanInteraction
       end
@@ -232,10 +262,14 @@ defmodule NewYou.Commerce.PaystackRefundIntent do
     identity :reference, [:reference]
   end
 
-  if Mix.env() == :test do
+  if Mix.env() in [:dev, :test] do
     require Ash.Query
 
-    def recovery_now, do: Process.get({__MODULE__, :recovery_clock}, DateTime.utc_now())
+    if Mix.env() == :test do
+      def recovery_now, do: Process.get({__MODULE__, :recovery_clock}, DateTime.utc_now())
+    else
+      def recovery_now, do: DateTime.utc_now()
+    end
 
     defp reserve_due_round(changeset) do
       id = changeset.data.id
@@ -257,6 +291,10 @@ defmodule NewYou.Commerce.PaystackRefundIntent do
         _ -> Ash.Changeset.add_error(changeset, field: :reconcile_after, message: "is not due")
       end
     end
+  end
+
+  if Mix.env() == :test do
+    require Ash.Query
 
     defp validate_reservation(changeset) do
       id = Ash.Changeset.get_attribute(changeset, :payment_id)

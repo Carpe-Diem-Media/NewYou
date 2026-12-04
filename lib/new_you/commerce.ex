@@ -421,6 +421,22 @@ defmodule NewYou.Commerce do
       end
     end
 
+    @doc false
+    def paystack_excess_reconciliation(payment_id) do
+      with {:ok, id} <- Ecto.UUID.cast(payment_id),
+           {:ok, result} <-
+             excess_transaction(fn ->
+               NewYou.Commerce.PaystackExcess.reconciliation_locked(%{
+                 allocation: :excess,
+                 payment_id: id
+               })
+             end) do
+        result
+      else
+        _ -> {:error, :unavailable}
+      end
+    end
+
     defp record_excess_intent(payment_id) do
       Ash.create(NewYou.Commerce.PaystackRefundIntent, %{payment_id: payment_id},
         action: :record_owned_excess,

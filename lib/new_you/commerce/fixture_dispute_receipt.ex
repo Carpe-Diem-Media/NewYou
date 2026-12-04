@@ -51,7 +51,7 @@ defmodule NewYou.Commerce.FixtureDisputeReceipt do
   end
 
   actions do
-    if Mix.env() == :test do
+    if Mix.env() in [:dev, :test] do
       read :read do
         primary? true
         public? false
@@ -96,11 +96,13 @@ defmodule NewYou.Commerce.FixtureDisputeReceipt do
   end
 
   policies do
-    if Mix.env() == :test do
+    if Mix.env() in [:dev, :test] do
       policy action_type(:read) do
         authorize_if AshOban.Checks.AshObanInteraction
       end
+    end
 
+    if Mix.env() == :test do
       policy action(:process) do
         authorize_if AshOban.Checks.AshObanInteraction
       end

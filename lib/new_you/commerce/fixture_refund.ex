@@ -14,6 +14,7 @@ defmodule NewYou.Commerce.FixtureRefund do
 
     references do
       reference :payment, on_delete: :restrict
+      reference :paystack_processed_receipt, on_delete: :restrict
       reference :purchase, on_delete: :restrict
       reference :quote, on_delete: :restrict
     end
@@ -39,9 +40,12 @@ defmodule NewYou.Commerce.FixtureRefund do
                          verify_after IS NULL AND verify_round = 0) OR
                          (state IN ('unresolved', 'pending', 'processing', 'needs_attention',
                           'failed', 'insufficient_balance', 'processed') AND claim_id IS NOT NULL)))) AND
-                       ((state = 'processed' AND processed_at IS NOT NULL AND
-                         processed_receipt_id IS NOT NULL AND verify_after IS NULL) OR
-                        (state <> 'processed' AND processed_at IS NULL AND processed_receipt_id IS NULL)) AND
+                       ((state = 'processed' AND processed_at IS NOT NULL AND verify_after IS NULL AND
+                         ((processed_receipt_id IS NOT NULL AND paystack_processed_receipt_id IS NULL) OR
+                          (processed_receipt_id IS NULL AND paystack_processed_receipt_id IS NOT NULL AND
+                           NOT dispatchable AND allocation = 'excess'))) OR
+                        (state <> 'processed' AND processed_at IS NULL AND processed_receipt_id IS NULL AND
+                         paystack_processed_receipt_id IS NULL)) AND
                        (NOT dispatchable OR state IN ('owed', 'reserved', 'unresolved') OR provider_refund_id IS NOT NULL) AND
                        (acknowledged_at IS NULL OR (state = 'processed' AND allocation <> 'excess'))
                        """
@@ -117,6 +121,22 @@ defmodule NewYou.Commerce.FixtureRefund do
         upsert_fields []
         upsert_condition expr(false)
         return_skipped_upsert? true
+      end
+
+      update :satisfy_paystack_excess do
+        public? false
+        require_atomic? false
+        accept []
+        argument :evidence_id, :uuid, allow_nil?: false
+
+        change filter(expr(state == :owed and allocation == :excess and not dispatchable?))
+
+        change fn changeset, _ ->
+          Ash.Changeset.before_action(
+            changeset,
+            &NewYou.Commerce.PaystackExcess.bind_settlement/1
+          )
+        end
       end
     end
 
@@ -274,11 +294,14 @@ defmodule NewYou.Commerce.FixtureRefund do
     belongs_to :processed_receipt, NewYou.Commerce.FixtureRefundReceipt do
       attribute_writable? true
     end
+
+    belongs_to :paystack_processed_receipt, NewYou.Commerce.PaystackRefundReceipt
   end
 
   identities do
     identity :allocation, [:payment_id, :allocation]
     identity :reference, [:reference]
     identity :provider_refund, [:provider_refund_id]
+    identity :paystack_settlement, [:paystack_processed_receipt_id]
   end
 end

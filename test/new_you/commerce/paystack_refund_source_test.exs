@@ -42,7 +42,19 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
   end
 
   test "a verified bound second collection records and settles only its own make-whole debt" do
-    exercise_refund_order(:excess)
+    exercise_refund_order(:excess_conflict_after)
+  end
+
+  test "a contradictory bound Verify fences dispatch without cancelling the excess debt" do
+    exercise_refund_order(:excess_conflict_before)
+  end
+
+  test "a contradictory collection after dispatch withholds settlement and retains evidence" do
+    exercise_refund_order(:excess_conflict_before_settlement)
+  end
+
+  test "a qualified Paystack failure preserves the exact excess debt and purchased right" do
+    exercise_refund_order(:excess_provider_failed)
   end
 
   defp exercise_refund_order(order) do
@@ -50,97 +62,122 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
       payer = verified_party()
       recipient = verified_party()
       publish!(:plan)
-      authority = parties(payer, recipient)
+      source = qualified_plan_source(payer, recipient)
 
-      assert {:ok, accepted} =
-               OfferAdmission.accept(authority, acceptance(quote!(authority, :plan)))
-
-      purchase = Ash.get!(Purchase, accepted.purchase_id, authorize?: false)
-      transaction_id = large_provider_id()
-      reference = Base.encode16(:crypto.strong_rand_bytes(16), case: :lower)
-
-      attempt =
-        Ash.create!(
-          HostedDispatch,
-          %{
-            attempt_id: purchase.attempt_id,
-            reference: reference,
-            source_digest: HostedDispatch.source_digest(OfferAdmission.bound_snapshot(purchase)),
-            provider: :paystack,
-            integration: :voelgoedwinkel,
-            environment: :test,
-            channel: :card
-          },
-          action: :bind,
-          authorize?: false
-        )
-
-      Ash.update!(attempt, %{claim_id: uuid()}, action: :claim, authorize?: false)
-
-      receipt =
-        Ash.create!(
-          HostedPaymentReceipt,
-          %{
-            source: :verify,
-            integration: :voelgoedwinkel,
-            digest: :crypto.hash(:sha256, reference),
-            requested_reference: reference,
-            reference: reference,
-            transaction_id: transaction_id,
-            amount_minor: 39_900,
-            currency: "ZAR",
-            outcome: :succeeded
-          },
-          action: :receive_evidence,
-          authorize?: false
-        )
-
-      payment =
-        Ash.create!(
-          VerifiedPayment,
-          %{
-            purchase_id: purchase.id,
-            provider_receipt_id: receipt.id,
-            provider_transaction_id: transaction_id
-          },
-          action: :apply,
-          authorize?: false
-        )
-
-      refute_source(payer.credentials, payment.id, :plan)
-
-      Ash.update!(receipt, %{state: :qualified, classification: :applied},
-        action: :classify,
-        authorize?: false
-      )
-
-      assert {:ok, source} = lookup(payer.credentials, payment.id, :plan)
-
-      assert source == %{
-               purchase_id: purchase.id,
-               quote_id: purchase.quote_id,
-               payment_id: payment.id,
-               payer_id: payer.account_id,
-               recipient_id: recipient.account_id,
-               transaction_id: transaction_id,
-               allocation: :plan,
-               amount_minor: 39_900,
-               currency: "ZAR"
-             }
-
-      refute_source(payer.credentials, payment.id, :assessment)
-      refute_source(recipient.credentials, payment.id, :plan)
-
-      assert {:error, :refund_source_unavailable} =
-               PaystackRefundSource.locked(payer.credentials, payment.id, :plan)
+      independent =
+        if order == :excess_conflict_after do
+          other = qualified_plan_source(payer, verified_party())
+          grant_original_plan(other)
+          assert other.payment_id != source.payment_id and other.payer_id == source.payer_id
+          other
+        end
 
       finish_order(order, source, payer, recipient, fixture)
+
+      if independent, do: assert_source_right(independent, :held_unconsumed)
     end)
   end
 
-  defp finish_order(:excess, source, payer, _recipient, _) do
+  defp qualified_plan_source(payer, recipient) do
+    authority = parties(payer, recipient)
+
+    assert {:ok, accepted} =
+             OfferAdmission.accept(authority, acceptance(quote!(authority, :plan)))
+
+    purchase = Ash.get!(Purchase, accepted.purchase_id, authorize?: false)
+    transaction_id = large_provider_id()
+    reference = Base.encode16(:crypto.strong_rand_bytes(16), case: :lower)
+
+    attempt =
+      Ash.create!(
+        HostedDispatch,
+        %{
+          attempt_id: purchase.attempt_id,
+          reference: reference,
+          source_digest: HostedDispatch.source_digest(OfferAdmission.bound_snapshot(purchase)),
+          provider: :paystack,
+          integration: :voelgoedwinkel,
+          environment: :test,
+          channel: :card
+        },
+        action: :bind,
+        authorize?: false
+      )
+
+    Ash.update!(attempt, %{claim_id: uuid()}, action: :claim, authorize?: false)
+
+    receipt =
+      Ash.create!(
+        HostedPaymentReceipt,
+        %{
+          source: :verify,
+          integration: :voelgoedwinkel,
+          digest: :crypto.hash(:sha256, reference),
+          requested_reference: reference,
+          reference: reference,
+          transaction_id: transaction_id,
+          amount_minor: 39_900,
+          currency: "ZAR",
+          outcome: :succeeded
+        },
+        action: :receive_evidence,
+        authorize?: false
+      )
+
+    payment =
+      Ash.create!(
+        VerifiedPayment,
+        %{
+          purchase_id: purchase.id,
+          provider_receipt_id: receipt.id,
+          provider_transaction_id: transaction_id
+        },
+        action: :apply,
+        authorize?: false
+      )
+
+    refute_source(payer.credentials, payment.id, :plan)
+
+    Ash.update!(receipt, %{state: :qualified, classification: :applied},
+      action: :classify,
+      authorize?: false
+    )
+
+    assert {:ok, source} = lookup(payer.credentials, payment.id, :plan)
+
+    assert source == %{
+             purchase_id: purchase.id,
+             quote_id: purchase.quote_id,
+             payment_id: payment.id,
+             payer_id: payer.account_id,
+             recipient_id: recipient.account_id,
+             transaction_id: transaction_id,
+             allocation: :plan,
+             amount_minor: 39_900,
+             currency: "ZAR"
+           }
+
+    refute_source(payer.credentials, payment.id, :assessment)
+    refute_source(recipient.credentials, payment.id, :plan)
+
+    assert {:error, :refund_source_unavailable} =
+             PaystackRefundSource.locked(payer.credentials, payment.id, :plan)
+
+    source
+  end
+
+  defp finish_order(order, source, payer, _recipient, _)
+       when order in [
+              :excess_conflict_before,
+              :excess_conflict_before_settlement,
+              :excess_conflict_after,
+              :excess_provider_failed
+            ] do
     grant_original_plan(source)
     assert {:error, :refund_unavailable} = Commerce.reserve_paystack_excess(source.payment_id)
+
+    repriced = publish!(:plan, %{amount_minor: 41_900, plan_list_minor: 41_900})
+    refute repriced.amount_minor == source.amount_minor
 
     assert [{:ok, binding}, {:ok, replay}] =
              contend(fn -> Commerce.bind_paystack_excess_reference(source.payment_id) end)
@@ -164,9 +201,6 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
 
     assert {:ok, :qualified} = Commerce.apply_paystack_excess_evidence(first.id)
 
-    conflicting = excess_receipt(source, binding.reference, large_provider_id(), 4)
-    assert {:ok, :quarantined} = Commerce.apply_paystack_excess_evidence(conflicting.id)
-
     assert [%{id: id, provider_transaction_id: ^transaction}] =
              VerifiedPayment
              |> Ash.Query.filter(
@@ -180,14 +214,34 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
     assert intent.id == replayed.id
     assert intent.payer_id == source.payer_id and intent.amount_minor == source.amount_minor
     assert intent.allocation == :excess
-    settle_excess(intent, payer)
 
-    assert [%{state: :processed, allocation: :excess, payer_id: payer_id}] =
-             Commerce.FixtureRefund
-             |> Ash.Query.filter(payment_id == ^id)
-             |> Ash.read!(authorize?: false)
+    invalid =
+      excess_receipt(%{source | amount_minor: 1}, binding.reference, large_provider_id(), 4)
 
-    assert payer_id == source.payer_id
+    assert {:ok, :quarantined} = Commerce.apply_paystack_excess_evidence(invalid.id)
+    primary = excess_receipt(source, binding.reference, source.transaction_id, 6)
+    assert {:ok, :quarantined} = Commerce.apply_paystack_excess_evidence(primary.id)
+    assert {:ok, :clear} = Commerce.paystack_excess_reconciliation(id)
+
+    conflict = fn ->
+      second_id = large_provider_id()
+      receipt = excess_receipt(source, binding.reference, second_id, 5)
+      assert {:ok, :collection_identity_unresolved} = Commerce.paystack_excess_reconciliation(id)
+      assert {:ok, :quarantined} = Commerce.apply_paystack_excess_evidence(receipt.id)
+
+      assert %{
+               state: :quarantined,
+               classification: :collection_identity_conflict,
+               transaction_id: ^second_id
+             } =
+               Ash.get!(HostedPaymentReceipt, receipt.id, authorize?: false)
+
+      assert {:ok, :collection_identity_unresolved} = Commerce.paystack_excess_reconciliation(id)
+    end
+
+    assert_excess_order(order, intent, payer, conflict)
+
+    assert excess_debt(id).payer_id == source.payer_id
     assert_source_right(source, :held_unconsumed)
     assert {:ok, []} = Commerce.open_plan_payment_consequences(source.purchase_id)
   end
@@ -205,6 +259,84 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
       approve_refund(fixture, source),
       order
     )
+  end
+
+  defp assert_excess_order(:excess_conflict_before, intent, payer, conflict) do
+    conflict.()
+    original = excess_debt(intent.payment_id)
+    assert original.state == :owed
+
+    HostedCheckoutReceiver.with_bound_receiver(
+      fn conn, _ -> HostedCheckoutReceiver.json(conn, 200, %{status: true}) end,
+      fn listener, tag ->
+        assert {:error, :refund_dispatch_unavailable} =
+                 PaystackRefundDispatch.dispatch(payer.credentials, intent.id, listener)
+
+        refute_received {^tag, "POST", "/refund", _, _}
+      end
+    )
+
+    assert %{claim_id: nil, state: :owed} =
+             Ash.get!(PaystackRefundIntent, intent.id, authorize?: false)
+
+    assert original == excess_debt(intent.payment_id)
+  end
+
+  defp assert_excess_order(:excess_conflict_before_settlement, intent, payer, conflict) do
+    original = excess_debt(intent.payment_id)
+
+    assert {:unresolved, :collection_identity_unresolved} = settle_excess(intent, payer, conflict)
+    assert original.state == :owed
+    assert original == excess_debt(intent.payment_id)
+
+    assert [%{source: :reconciliation, status: :processed}] =
+             PaystackRefundReceipt
+             |> Ash.Query.filter(intent_id == ^intent.id)
+             |> Ash.read!(authorize?: false)
+  end
+
+  defp assert_excess_order(:excess_conflict_after, intent, payer, conflict) do
+    after_settlement = fn ->
+      settled = excess_debt(intent.payment_id)
+      assert settled.state == :processed
+
+      assert [%{id: evidence_id, source: :reconciliation, status: :processed}] =
+               PaystackRefundReceipt
+               |> Ash.Query.filter(intent_id == ^intent.id)
+               |> Ash.read!(authorize?: false)
+
+      assert settled.paystack_processed_receipt_id == evidence_id
+      conflict.()
+      assert settled == excess_debt(intent.payment_id)
+    end
+
+    assert {:ok, %{status: :processed}} =
+             settle_excess(intent, payer, fn -> :ok end, after_settlement)
+  end
+
+  defp assert_excess_order(:excess_provider_failed, intent, payer, _conflict) do
+    original = excess_debt(intent.payment_id)
+
+    assert {:ok, %{status: :failed}} =
+             settle_excess(intent, payer, fn -> :ok end, fn -> :ok end, "failed")
+
+    assert original.state == :owed
+    assert original == excess_debt(intent.payment_id)
+    assert original.amount_minor == intent.amount_minor
+
+    assert [%{source: :reconciliation, status: :failed}] =
+             PaystackRefundReceipt
+             |> Ash.Query.filter(intent_id == ^intent.id)
+             |> Ash.read!(authorize?: false)
+  end
+
+  defp excess_debt(payment_id) do
+    [debt] =
+      Commerce.FixtureRefund
+      |> Ash.Query.filter(payment_id == ^payment_id and allocation == :excess)
+      |> Ash.read!(authorize?: false)
+
+    debt
   end
 
   defp excess_receipt(source, reference, transaction_id, sequence) do
@@ -226,7 +358,13 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
     )
   end
 
-  defp settle_excess(intent, payer) do
+  defp settle_excess(
+         intent,
+         payer,
+         after_dispatch,
+         after_reconciliation \\ fn -> :ok end,
+         status \\ "processed"
+       ) do
     data = %{
       "id" => large_provider_id(),
       "reference" => intent.reference,
@@ -234,7 +372,7 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
       "domain" => "test",
       "currency" => intent.currency,
       "amount" => intent.amount_minor,
-      "status" => "processed"
+      "status" => status
     }
 
     reply = fn
@@ -254,9 +392,13 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
 
     HostedCheckoutReceiver.with_bound_receiver(reply, fn listener, tag ->
       assert {:ok, _} = PaystackRefundDispatch.dispatch(payer.credentials, intent.id, listener)
-      assert {:ok, %{status: :processed}} = recover(intent.id, listener)
+      after_dispatch.()
+      result = recover(intent.id, listener)
+      after_reconciliation.()
+      assert {:ok, _} = PaystackRefundDispatch.dispatch(payer.credentials, intent.id, listener)
       assert_receive {^tag, "POST", "/refund", _, _}
       refute_received {^tag, "POST", "/refund", _, _}
+      result
     end)
   end
 

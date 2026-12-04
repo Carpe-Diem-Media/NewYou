@@ -4,6 +4,8 @@ if Mix.env() in [:dev, :test] do
 
     alias NewYou.Commerce.{
       PaystackCheckout,
+      FixtureDispute,
+      PaystackExcess,
       PaystackRefundIntent,
       PaystackRefundObservation,
       PaystackRefundReceipt,
@@ -15,7 +17,7 @@ if Mix.env() in [:dev, :test] do
 
     require Ash.Query
 
-    if Mix.env() == :test, do: @unavailable({:error, :refund_dispatch_unavailable})
+    @unavailable {:error, :refund_dispatch_unavailable}
 
     if Mix.env() == :dev do
       defp approved_refund_settings(id) when is_binary(id) do
@@ -33,6 +35,80 @@ if Mix.env() in [:dev, :test] do
       @origin "https://api.paystack.co"
       @tls_options [transport_opts: [verify: :verify_peer]]
 
+      def dispatch_owned_excess(id, digest) when is_binary(id) and byte_size(digest) == 32 do
+        with {:ok, ^id} <- Ecto.UUID.cast(id),
+             {:ok, _} <- approved_create_settings(id, digest),
+             false <- Ash.DataLayer.in_transaction?(Purchase),
+             {:ok, decision} <- Ash.transact(Purchase, fn -> claim_owned_excess(id, digest) end) do
+          after_commit(decision, &owner_dispatch_clear?/1, &approved_create_request/1)
+        else
+          _ -> @unavailable
+        end
+      end
+
+      def dispatch_owned_excess(_, _), do: @unavailable
+
+      # The operation scope is separate from the owed-money decision. A manual
+      # read authorization cannot admit a claim or enable Create.
+      defp approved_operation_settings(operation, id, digest) do
+        with true <- operation_authorized?(operation, id, digest),
+             true <- NewYou.Commerce.PaystackTestIntegration.transport_observers_safe?(),
+             {:ok, settings} <- NewYou.Commerce.PaystackTestIntegration.reconciliation_settings() do
+          {:ok, settings}
+        else
+          _ -> @unavailable
+        end
+      end
+
+      defp operation_authorized?(operation, id, digest) do
+        scope = id <> ":" <> Base.encode16(digest, case: :lower)
+        System.get_env(operation) == scope
+      end
+
+      @create_scope "NEW_YOU_PAYSTACK_TEST_APPROVED_REFUND_CREATE"
+      @automatic_read_scope "NEW_YOU_PAYSTACK_TEST_APPROVED_REFUND_AUTOMATIC_READS"
+
+      defp approved_create_settings(id, digest),
+        do: approved_operation_settings(@create_scope, id, digest)
+
+      defp claim_owned_excess(id, digest) do
+        with {:ok, %PaystackRefundIntent{allocation: :excess, request_digest: ^digest} = intent} <-
+               Ash.get(PaystackRefundIntent, id, authorize?: false),
+             {:ok, source, _} <- PaystackRefundSource.bound_locked(intent.payment_id, :excess),
+             {:ok, current} <- Ash.get(PaystackRefundIntent, id, authorize?: false),
+             true <- Map.take(current, Map.keys(source)) == source do
+          claim_owned(current)
+        else
+          _ -> @unavailable
+        end
+      end
+
+      defp claim_owned(%PaystackRefundIntent{claim_id: id} = intent) when is_binary(id),
+        do: {:existing, intent}
+
+      defp claim_owned(%PaystackRefundIntent{} = intent) do
+        due =
+          if operation_authorized?(@automatic_read_scope, intent.id, intent.request_digest),
+            do: DateTime.utc_now()
+
+        with true <- owner_dispatch_clear?(intent),
+             {:ok, claimed} <-
+               Ash.update(intent, %{claim_id: Ash.UUID.generate(), reconcile_after: due},
+                 action: :claim_owned_excess,
+                 authorize?: false
+               ) do
+          {:claimed, claimed}
+        else
+          _ -> @unavailable
+        end
+      end
+
+      defp approved_create_request(intent) do
+        with {:ok, settings} <- approved_create_settings(intent.id, intent.request_digest) do
+          claimed_refund_request(intent, @origin, settings.restricted_key, @tls_options)
+        end
+      end
+
       def reconcile_manual(id) do
         with {:ok, _} <- approved_refund_settings(id) do
           reconcile_claim(id, &read_approved_refund(id, &1))
@@ -43,6 +119,20 @@ if Mix.env() in [:dev, :test] do
         with {:ok, settings} <- approved_refund_settings(id) do
           read_refund(lookup, @origin, settings.restricted_key, @tls_options)
         end
+      end
+
+      defp run_bounded_read(intent, deadline) do
+        reconcile_claim(intent.id, fn lookup ->
+          with true <- time_for_lookup?(deadline),
+               {:ok, settings} <-
+                 approved_operation_settings(
+                   @automatic_read_scope,
+                   intent.id,
+                   intent.request_digest
+                 ) do
+            read_refund(lookup, @origin, settings.restricted_key, @tls_options)
+          end
+        end)
       end
     end
 
@@ -104,78 +194,95 @@ if Mix.env() in [:dev, :test] do
         end
       end
 
-      # The next due time is at least 90 seconds away. Stop the read batch
-      # within 60 seconds measured from before the reservation.
-      @round_budget_ms 60_000
-      @request_safety_margin_ms 12_000
-
-      def read_due(id) do
-        deadline = System.monotonic_time(:millisecond) + @round_budget_ms
-
-        with false <- Ash.DataLayer.in_transaction?(PaystackRefundIntent),
-             {:ok, id} <- Ecto.UUID.cast(id),
-             {:ok, reserved} <- Ash.transact(PaystackRefundIntent, fn -> reserve_read(id) end) do
-          read_reserved(reserved, deadline)
-        else
-          _ -> {:error, "Refund reconciliation reservation unavailable"}
-        end
-      end
-
-      defp reserve_read(id) do
-        now = PaystackRefundIntent.recovery_now()
-
-        case PaystackRefundIntent
-             |> Ash.Query.filter(id == ^id and reconcile_after <= ^now and reconcile_round < 6)
-             |> Ash.Query.lock(:for_update)
-             |> Ash.read_one(authorize?: false) do
-          {:ok, %PaystackRefundIntent{} = intent} ->
-            with {:ok, reserved} <-
-                   Ash.update(intent, %{}, action: :reserve_reconciliation, authorize?: false) do
-              reserved
-            end
-
-          {:ok, nil} ->
-            :not_due
-
-          error ->
-            error
-        end
-      end
-
-      defp read_reserved(:not_due, _), do: :ok
-
-      defp read_reserved(%PaystackRefundIntent{} = intent, deadline) do
-        :telemetry.execute([:new_you, :commerce, :paystack_refund, :read_reserved], %{count: 1})
-
-        task = Task.async(fn -> run_bounded_read(intent, deadline) end)
-        remaining = max(deadline - System.monotonic_time(:millisecond), 0)
-
-        case Task.yield(task, remaining) do
-          nil -> Task.shutdown(task, :brutal_kill)
-          _ -> :ok
-        end
-
-        :ok
-      end
-
       defp run_bounded_read(intent, deadline) do
-        Ecto.Adapters.SQL.Sandbox.unboxed_run(Repo, fn ->
-          {origin, options} =
-            PaystackCheckout.loopback_connection(%{
-              port: intent.fixture_port,
-              certificate: intent.fixture_certificate
-            })
+        {origin, options} =
+          PaystackCheckout.loopback_connection(%{
+            port: intent.fixture_port,
+            certificate: intent.fixture_certificate
+          })
 
-          reconcile_claim(intent.id, &bounded_lookup(&1, origin, options, deadline))
+        read = fn lookup ->
+          if time_for_lookup?(deadline), do: read_refund(lookup, origin, @fixture_key, options)
+        end
+
+        Ecto.Adapters.SQL.Sandbox.unboxed_run(Repo, fn ->
+          reconcile_claim(intent.id, read)
         end)
       end
+    end
 
-      defp bounded_lookup(lookup, origin, options, deadline) do
-        if System.monotonic_time(:millisecond) + @request_safety_margin_ms < deadline do
-          read_refund(lookup, origin, @fixture_key, options)
-        end
+    # The next due time is at least 90 seconds away. Stop the read batch
+    # within 60 seconds measured from before the reservation.
+    @round_budget_ms 60_000
+    @request_safety_margin_ms 12_000
+
+    def read_due(id) do
+      deadline = System.monotonic_time(:millisecond) + @round_budget_ms
+
+      with false <- Ash.DataLayer.in_transaction?(PaystackRefundIntent),
+           {:ok, id} <- Ecto.UUID.cast(id),
+           {:ok, reserved} <- Ash.transact(PaystackRefundIntent, fn -> reserve_read(id) end) do
+        read_reserved(reserved, deadline)
+      else
+        _ -> {:error, "Refund reconciliation reservation unavailable"}
       end
     end
+
+    defp reserve_read(id) do
+      now = PaystackRefundIntent.recovery_now()
+
+      case PaystackRefundIntent
+           |> Ash.Query.filter(id == ^id and reconcile_after <= ^now and reconcile_round < 6)
+           |> Ash.Query.lock(:for_update)
+           |> Ash.read_one(authorize?: false) do
+        {:ok, %PaystackRefundIntent{} = intent} ->
+          reserve_authorized_read(intent)
+
+        {:ok, nil} ->
+          :not_due
+
+        error ->
+          error
+      end
+    end
+
+    if Mix.env() == :dev do
+      defp reserve_authorized_read(intent) do
+        if operation_authorized?(@automatic_read_scope, intent.id, intent.request_digest) do
+          reserve_due_round(intent)
+        else
+          with :ok <- close_schedule(intent), do: :not_due
+        end
+      end
+    else
+      defp reserve_authorized_read(intent), do: reserve_due_round(intent)
+    end
+
+    defp reserve_due_round(intent) do
+      with {:ok, reserved} <-
+             Ash.update(intent, %{}, action: :reserve_reconciliation, authorize?: false) do
+        reserved
+      end
+    end
+
+    defp read_reserved(:not_due, _), do: :ok
+
+    defp read_reserved(%PaystackRefundIntent{} = intent, deadline) do
+      :telemetry.execute([:new_you, :commerce, :paystack_refund, :read_reserved], %{count: 1})
+
+      task = Task.async(fn -> run_bounded_read(intent, deadline) end)
+      remaining = max(deadline - System.monotonic_time(:millisecond), 0)
+
+      case Task.yield(task, remaining) do
+        nil -> Task.shutdown(task, :brutal_kill)
+        _ -> :ok
+      end
+
+      :ok
+    end
+
+    defp time_for_lookup?(deadline),
+      do: System.monotonic_time(:millisecond) + @request_safety_margin_ms < deadline
 
     defp refund_lookup({:id, id}) when is_binary(id) do
       if Regex.match?(~r/\A[1-9][0-9]{0,19}\z/, id), do: {:ok, "/refund/" <> id, []}
@@ -210,33 +317,31 @@ if Mix.env() in [:dev, :test] do
       end
     end
 
-    if Mix.env() == :test do
-      defp claimed_refund_request(
-             %{state: :unresolved, claim_id: claim, request_digest: digest} = intent,
-             origin,
-             key,
-             connection_options
-           )
-           when is_binary(claim) do
-        with {:ok, body} <- PaystackCheckout.refund_request_body(intent),
-             true <- :crypto.hash(:sha256, body) == digest do
-          {options, collect} = PaystackCheckout.transport_options(connection_options, 3_000)
+    defp claimed_refund_request(
+           %{state: :unresolved, claim_id: claim, request_digest: digest} = intent,
+           origin,
+           key,
+           connection_options
+         )
+         when is_binary(claim) do
+      with {:ok, body} <- PaystackCheckout.refund_request_body(intent),
+           true <- :crypto.hash(:sha256, body) == digest do
+        {options, collect} = PaystackCheckout.transport_options(connection_options, 3_000)
 
-          request =
-            Req.Request.new(
-              method: :post,
-              url: origin <> "/refund",
-              headers: [{"authorization", "Bearer " <> key}, {"content-type", "application/json"}],
-              body: body,
-              options: options
-            )
-            |> Req.Steps.attach()
-            |> Map.replace!(:into, collect)
+        request =
+          Req.Request.new(
+            method: :post,
+            url: origin <> "/refund",
+            headers: [{"authorization", "Bearer " <> key}, {"content-type", "application/json"}],
+            body: body,
+            options: options
+          )
+          |> Req.Steps.attach()
+          |> Map.replace!(:into, collect)
 
-          {:ok, request}
-        else
-          _ -> {:error, :refund_dispatch_unavailable}
-        end
+        {:ok, request}
+      else
+        _ -> {:error, :refund_dispatch_unavailable}
       end
     end
 
@@ -292,12 +397,25 @@ if Mix.env() in [:dev, :test] do
            true <- Map.take(current, Map.keys(source)) == source,
            {:ok, conflict?} <- conflict?(current.id, observation),
            {:ok, evidence} <- record_observation(current.id, observation),
+           {:ok, :clear} <- PaystackExcess.reconciliation_locked(source),
            :ok <- settle_if_approved(source, current, evidence, conflict?) do
         {:observed, conflict?}
       else
+        {:ok, :collection_identity_unresolved} -> {:blocked, :collection_identity_unresolved}
         # A competing correction withholds settlement. Retain the observation.
         {:blocked, :competing_dispute} = blocked -> blocked
         _ -> {:error, :refund_evidence_unavailable}
+      end
+    end
+
+    defp settle_if_approved(
+           %{allocation: :excess} = source,
+           intent,
+           %{status: :processed, id: id},
+           false
+         ) do
+      with :ok <- PaystackExcess.settle_locked(source, id) do
+        close_schedule(intent)
       end
     end
 
@@ -305,10 +423,8 @@ if Mix.env() in [:dev, :test] do
       defp settle_if_approved(source, intent, %{status: :processed, id: id}, false) do
         case NewYou.Commerce.FixtureRefunds.approved_paystack_refund_locked(source) do
           {:ok, _, _} ->
-            with :ok <- NewYou.Commerce.FixtureRefunds.settle_approved_paystack_locked(id),
-                 {:ok, _} <-
-                   Ash.update(intent, %{}, action: :complete_reconciliation, authorize?: false) do
-              :ok
+            with :ok <- NewYou.Commerce.FixtureRefunds.settle_approved_paystack_locked(id) do
+              close_schedule(intent)
             end
 
           _ ->
@@ -318,6 +434,13 @@ if Mix.env() in [:dev, :test] do
     end
 
     defp settle_if_approved(_, _, _, _), do: :ok
+
+    defp close_schedule(intent) do
+      with {:ok, _} <-
+             Ash.update(intent, %{}, action: :complete_reconciliation, authorize?: false) do
+        :ok
+      end
+    end
 
     defp conflict?(id, %{provider_refund_id: provider_id, status: observed}) do
       PaystackRefundReceipt
@@ -366,7 +489,7 @@ if Mix.env() in [:dev, :test] do
              {:ok, id} <- Ecto.UUID.cast(id),
              {:ok, decision} <-
                Ash.transact(Purchase, fn -> claim_locked(credentials, id, listener) end) do
-          after_commit(decision, build_request)
+          after_commit(decision, &claim_scope_clear?/1, build_request)
         else
           _ -> @unavailable
         end
@@ -388,6 +511,9 @@ if Mix.env() in [:dev, :test] do
 
       defp dispatch_scope_clear?(_, %{claim_id: id}) when is_binary(id), do: true
 
+      defp dispatch_scope_clear?(%{allocation: :excess}, intent),
+        do: owner_dispatch_clear?(intent)
+
       defp dispatch_scope_clear?(source, intent) do
         case NewYou.Commerce.FixtureRefunds.approved_paystack_refund_locked(source) do
           {:ok, refund, binding} ->
@@ -401,6 +527,8 @@ if Mix.env() in [:dev, :test] do
       end
 
       defp claim(%PaystackRefundIntent{claim_id: nil, state: :owed} = intent, listener) do
+        action = if intent.allocation == :excess, do: :claim_owned_excess, else: :claim
+
         with {:ok, claimed} <-
                Ash.update(
                  intent,
@@ -410,7 +538,7 @@ if Mix.env() in [:dev, :test] do
                    fixture_certificate: listener.certificate,
                    reconcile_after: DateTime.utc_now()
                  },
-                 action: :claim,
+                 action: action,
                  authorize?: false
                ) do
           {:claimed, claimed}
@@ -419,53 +547,75 @@ if Mix.env() in [:dev, :test] do
 
       defp claim(%PaystackRefundIntent{} = intent, _), do: {:existing, intent}
 
-      defp after_commit({:existing, intent}, _build_request), do: {:ok, intent}
-
-      defp after_commit({:claimed, intent}, build_request) do
-        with {:ok, committed} <- independently_committed(intent),
-             {:ok, request} <- build_request.(committed) do
-          # Silence is ambiguous. Only qualified observations can advance the claim.
-          _result = Req.Request.run_request(request)
-          {:ok, committed}
-        else
-          _ -> @unavailable
+      defp claim_scope_clear?(intent) do
+        with {:ok, source, _} <-
+               PaystackRefundSource.bound_locked(intent.payment_id, intent.allocation) do
+          dispatch_scope_clear?(source, %{intent | claim_id: nil})
         end
       end
+    end
 
-      defp independently_committed(intent) do
-        observer = Task.async(fn -> observe_claim(intent) end)
-
-        case Task.yield(observer, 2_000) do
-          {:ok, matching} ->
-            matching
-
-          nil ->
-            Task.shutdown(observer, :brutal_kill)
-            @unavailable
-        end
+    defp owner_dispatch_clear?(intent) do
+      with {:ok, source, _} <- PaystackRefundSource.bound_locked(intent.payment_id, :excess),
+           true <- Map.take(intent, Map.keys(source)) == source,
+           {:ok, refund, binding} <- PaystackExcess.owned_refund_locked(source),
+           true <- refund.state == :owed and refund.reference == intent.reference,
+           true <- binding == intent.authority_digest,
+           {:ok, :clear} <- PaystackExcess.reconciliation_locked(source),
+           {:ok, true} <- FixtureDispute.refund_clear_locked?(source.payment_id) do
+        true
+      else
+        _ -> false
       end
+    end
 
-      defp observe_claim(intent) do
-        if Mix.env() == :test do
-          Ecto.Adapters.SQL.Sandbox.unboxed_run(Repo, fn -> read_claim(intent) end)
-        else
-          read_claim(intent)
-        end
-      rescue
+    defp after_commit({:existing, intent}, _source_clear?, _build_request), do: {:ok, intent}
+
+    defp after_commit({:claimed, intent}, source_clear?, build_request) do
+      with {:ok, committed} <- independently_committed(intent),
+           {:ok, true} <- Ash.transact(Purchase, fn -> source_clear?.(committed) end),
+           {:ok, request} <- build_request.(committed) do
+        # Silence is ambiguous. Only qualified observations can advance the claim.
+        _result = Req.Request.run_request(request)
+        {:ok, committed}
+      else
         _ -> @unavailable
       end
+    end
 
-      defp read_claim(%{id: id, claim_id: claim_id, request_digest: digest}) do
-        Repo.without_query_telemetry(fn ->
-          case Ash.get(PaystackRefundIntent, id, authorize?: false, timeout: 1_000) do
-            {:ok, %{state: :unresolved, claim_id: ^claim_id, request_digest: ^digest}} = matching ->
-              matching
+    defp independently_committed(intent) do
+      observer = Task.async(fn -> observe_claim(intent) end)
 
-            _ ->
-              @unavailable
-          end
-        end)
+      case Task.yield(observer, 2_000) do
+        {:ok, matching} ->
+          matching
+
+        nil ->
+          Task.shutdown(observer, :brutal_kill)
+          @unavailable
       end
+    end
+
+    defp observe_claim(intent) do
+      if Mix.env() == :test do
+        Ecto.Adapters.SQL.Sandbox.unboxed_run(Repo, fn -> read_claim(intent) end)
+      else
+        read_claim(intent)
+      end
+    rescue
+      _ -> @unavailable
+    end
+
+    defp read_claim(%{id: id, claim_id: claim_id, request_digest: digest}) do
+      Repo.without_query_telemetry(fn ->
+        case Ash.get(PaystackRefundIntent, id, authorize?: false, timeout: 1_000) do
+          {:ok, %{state: :unresolved, claim_id: ^claim_id, request_digest: ^digest}} = matching ->
+            matching
+
+          _ ->
+            @unavailable
+        end
+      end)
     end
   end
 end
