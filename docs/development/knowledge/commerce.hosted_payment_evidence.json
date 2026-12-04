@@ -9,7 +9,7 @@
     "WELL-198"
   ],
   "implementation_revision": {
-    "git_sha": "7084ca2c5a8803db54ab91e1d0cc96e425183043",
+    "git_sha": "2983a19a920cdfe5ceb908bf30a93360411bdba2",
     "semantics": "WELL-219 fixture receipt, WELL-191 DEV-only Voelgoedwinkel Paystack TEST recovery, and WELL-224 bounded failure diagnostics. WELL-198 adds three-product local TEST checkout, exact component recovery and scoped browser status. The live TEST checkout adapts draft PR #339\u2019s responsive review and status layout and uses the canonical approval packet. A current unexpired Verify reservation supplies the active verification phase. The Chromium proof runs the owning scheduled Verify after handoff and reconnects to the original result. The payer projection classifies a transient Verify read failure without issuing a new payment request. The proof covers actor and session denial, ambiguous handoff, receipt-correction messages, Chromium accessibility semantics and bounded status reads. Master Gate corrections bind the display reason to the current Verify reservation, gate all checkout status and actions on the approved accepted fixture, and allow localized handoff without changing accepted disclosure identity. The founder-approved review places the complete disclosure before acceptance in document and visual order."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -783,7 +783,7 @@
       "id": "commerce",
       "path": "lib/new_you/commerce.ex",
       "symbol": "def apply_hosted_payment_evidence(id)",
-      "sha256": "a10c4a50037af348962d03a55ed1943978696e2ee58368727613f07a34a53a06"
+      "sha256": "5f55effade37c5fe06c7c187fb11840a15d8b5de2103ff0d3d1389ea05675bba"
     },
     {
       "id": "checkout",
@@ -1065,7 +1065,7 @@
       "id": "s2_correction_status",
       "path": "test/new_you/commerce/hosted_refund_test.exs",
       "symbol": "defp assert_approved_correction_status(",
-      "sha256": "e85a4cef00586c305cc3baa8a6456c290ad56b0b0c421e1e3df71ec68568fd0f"
+      "sha256": "a581142afd4151d8f36701267b89277b36dd619ee1b7e024be0f88fe9824ba4c"
     },
     {
       "id": "s2_verify_observation_migration",

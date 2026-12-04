@@ -6,7 +6,7 @@
     "WELL-221"
   ],
   "implementation_revision": {
-    "git_sha": "7084ca2c5a8803db54ab91e1d0cc96e425183043",
+    "git_sha": "2983a19a920cdfe5ceb908bf30a93360411bdba2",
     "semantics": "Provider-disabled refund dispatch, recoverable capped reads, source-qualified excess, durable provider ID conflict classification and privacy-safe Entitlements convergence."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -812,13 +812,13 @@
       "id": "commerce",
       "path": "lib/new_you/commerce.ex",
       "symbol": "def dispatch_fixture_refund",
-      "sha256": "a10c4a50037af348962d03a55ed1943978696e2ee58368727613f07a34a53a06"
+      "sha256": "5f55effade37c5fe06c7c187fb11840a15d8b5de2103ff0d3d1389ea05675bba"
     },
     {
       "id": "refund",
       "path": "lib/new_you/commerce/fixture_refund.ex",
       "symbol": "defmodule NewYou.Commerce.FixtureRefund",
-      "sha256": "73d2925c0350727366751e477a97755cc02a43a33d770bef76820437a4788011"
+      "sha256": "d4ef92795e240e2ed74c808e1da1460fc21be7bf9f91aa01caee02f7679a9f30"
     },
     {
       "id": "receipt",
@@ -854,7 +854,7 @@
       "id": "excess",
       "path": "lib/new_you/commerce.ex",
       "symbol": "defp apply_excess_fixture_payment",
-      "sha256": "a10c4a50037af348962d03a55ed1943978696e2ee58368727613f07a34a53a06"
+      "sha256": "5f55effade37c5fe06c7c187fb11840a15d8b5de2103ff0d3d1389ea05675bba"
     },
     {
       "id": "allocation",
@@ -908,7 +908,7 @@
       "id": "test",
       "path": "test/new_you/commerce/hosted_refund_test.exs",
       "symbol": "defmodule NewYou.Commerce.HostedRefundTest",
-      "sha256": "e85a4cef00586c305cc3baa8a6456c290ad56b0b0c421e1e3df71ec68568fd0f"
+      "sha256": "a581142afd4151d8f36701267b89277b36dd619ee1b7e024be0f88fe9824ba4c"
     },
     {
       "id": "fresh",

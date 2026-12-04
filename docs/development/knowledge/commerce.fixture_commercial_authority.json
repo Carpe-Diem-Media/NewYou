@@ -6,7 +6,7 @@
     "WELL-237"
   ],
   "implementation_revision": {
-    "git_sha": "7084ca2c5a8803db54ab91e1d0cc96e425183043",
+    "git_sha": "2983a19a920cdfe5ceb908bf30a93360411bdba2",
     "semantics": "TEST commercial authority with decision-bound Audit, provider-disabled component refunds, existing verified-excess recognition, and retention-safe migration rollback. Purchase projection covers all refund collections and first closure rechecks the identified collection. Commercial revocation records the current locked approval authority and session within the Identity transaction."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -612,7 +612,7 @@
         "staff correction of plan uses the accepted bundle allocation and recovers without staff authority",
         "staff correction of assessment uses the accepted bundle allocation and recovers without staff authority",
         "staff apply and a competing dispute preserve the one authoritative ordering",
-        "an outstanding sibling refund keeps the mixed case open",
+        "contending bundle reservations respect principal and an outstanding sibling keeps the case open",
         "distinct approved proposals compete for the same immutable source allocation",
         "payer refund authority and approved staff apply obey both Purchase lock orderings",
         "explicit proposal withdrawal and staff apply obey both Purchase lock orderings",
@@ -689,7 +689,7 @@
       "id": "commerce",
       "path": "lib/new_you/commerce.ex",
       "symbol": "def propose_fixture_commercial_correction",
-      "sha256": "a10c4a50037af348962d03a55ed1943978696e2ee58368727613f07a34a53a06"
+      "sha256": "5f55effade37c5fe06c7c187fb11840a15d8b5de2103ff0d3d1389ea05675bba"
     },
     {
       "id": "decision",
@@ -755,7 +755,7 @@
       "id": "refund_resource",
       "path": "lib/new_you/commerce/fixture_refund.ex",
       "symbol": "update :satisfy_commercial_fixture",
-      "sha256": "73d2925c0350727366751e477a97755cc02a43a33d770bef76820437a4788011"
+      "sha256": "d4ef92795e240e2ed74c808e1da1460fc21be7bf9f91aa01caee02f7679a9f30"
     },
     {
       "id": "rights",
@@ -785,7 +785,7 @@
       "id": "test_decisions",
       "path": "test/new_you/commerce/hosted_refund_test.exs",
       "symbol": "uses the accepted bundle allocation and recovers without staff authority",
-      "sha256": "e85a4cef00586c305cc3baa8a6456c290ad56b0b0c421e1e3df71ec68568fd0f"
+      "sha256": "a581142afd4151d8f36701267b89277b36dd619ee1b7e024be0f88fe9824ba4c"
     },
     {
       "id": "restart",
