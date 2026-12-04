@@ -162,6 +162,13 @@ defmodule NewYou.MixProject do
   defp aliases do
     [
       setup: ["deps.get", "ecto.migrate", "assets.setup", "assets.build"],
+      "ecto.create": [&reject_campaign_storage!/1, "ecto.create"],
+      "ecto.drop": [&reject_campaign_storage!/1, "ecto.drop"],
+      "ecto.load": [&reject_campaign_storage!/1, "ecto.load"],
+      "ecto.dump": [&reject_campaign_storage!/1, "ecto.dump"],
+      "ash.reset": [&reject_campaign_storage!/1, "ash.reset"],
+      "ecto.migrate": [&reject_campaign_migration_override!/1, "ecto.migrate"],
+      "ecto.rollback": [&reject_campaign_migration_override!/1, "ecto.rollback"],
       test: ["ecto.migrate --quiet", "test --warnings-as-errors"],
       "assets.setup": ["tailwind.install --if-missing", "esbuild.install --if-missing"],
       "assets.build": ["compile", "tailwind new_you", "esbuild new_you"],
@@ -186,5 +193,26 @@ defmodule NewYou.MixProject do
       "check.deep": ["dialyzer --format dialyxir"],
       "check.architecture": ["run --no-start tools/architecture/check_ash_writes.exs"]
     ]
+  end
+
+  defp reject_campaign_storage!(_args) do
+    if campaign_requested?() do
+      Mix.raise("Storage lifecycle commands are unavailable in DevCore campaign mode")
+    end
+  end
+
+  defp reject_campaign_migration_override!(args) do
+    if campaign_requested?() and Enum.any?(args, &campaign_migration_override?/1) do
+      Mix.raise("Alternate migration targets are unavailable in DevCore campaign mode")
+    end
+  end
+
+  defp campaign_migration_override?(arg) do
+    flag = arg |> String.split("=", parts: 2) |> hd()
+    flag in ["--repo", "-r", "--migrations-path", "--prefix"]
+  end
+
+  defp campaign_requested? do
+    Enum.any?(System.get_env(), fn {name, _} -> String.starts_with?(name, "DEVCORE_CAMPAIGN_") end)
   end
 end

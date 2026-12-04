@@ -37,3 +37,25 @@ Mix and its child BEAMs inherit the execution's TEST configuration. Runtime star
 The wrapper records the execution ID, intended container name and port in a private `allocation.log` before contacting Docker. After a successful create it appends the returned container ID. Automatic cleanup requires that exact ID and its matching execution label. Failed runs retain available Mix and PostgreSQL logs in the diagnostic directory. Review those logs before sharing them.
 
 If create is interrupted and no ID is recorded, inspect the local Docker daemon for the exact name in the allocation record. Verify the container name and `io.newyou.disposable-test` label against that record, and use the inspected full container ID for any authorised cleanup. A matching port alone cannot establish ownership. If Docker cannot confirm both the name and label, leave the resource untouched.
+
+## Retained campaign DEV binding
+
+The `newyou-retained-campaign-v1` declaration identifies the DEV consumer of the
+separately reviewed DevCore campaign runner. Only that runner supplies the private
+registry path, proposal digest, credential path, verified create-approval URL and
+generation token. Approval also binds the exact command and run deadline in the
+registry. The NewYou checkout must be clean and match the approved path, commit
+and tree. The retained database is at `127.0.0.1:55438`; normal DEV and TEST
+continue to use their existing allocations.
+
+The runtime probes the exact PostgreSQL 18.6 identity before boot. Every Repo
+connection, including temporary migration pools and reconnects, must pass the
+same database, marker, owner and restricted-role checks. The BEAM stops at the
+approved run deadline and retains the allocation. Migrate uses the committed
+migration path. Storage creation, deletion, structure dump/load and Ash reset
+are outside the campaign runtime. DevCore owns allocation and cleanup.
+
+The campaign BEAM is headless. Its Oban instance supports explicitly selected
+work with no automatic queues or periodic plugins. Signing and receiver
+activation require their own reviewed runtime binding and operation approval.
+Neither the declaration nor a running database grants provider authority.
