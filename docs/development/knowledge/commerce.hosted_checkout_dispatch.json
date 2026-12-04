@@ -8,7 +8,7 @@
     "WELL-198"
   ],
   "implementation_revision": {
-    "git_sha": "2983a19a920cdfe5ceb908bf30a93360411bdba2",
+    "git_sha": "ab397a0094d7506cf9da2f634fe42db2f601e94c",
     "semantics": "WELL-190 allows local DEV execution for an exact operator-approved Plan and current self-payer. HostedCheckout alone builds and runs Initialize after independently observing its newly committed dispatch claim. TEST fixture isolation, runtime activation, request redaction and no-retry behavior are verified locally. WELL-198 composes the same owner boundary for the exact locale-approved quote and original hosted attempt in the provider-disabled TEST fixture. In local TEST, this composition supports eligible Assessment, Plan and bundle."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -492,7 +492,7 @@
         "MG-02 production compile exclusion",
         "PF-07 production excludes Req-dependent Initialize and Verify diagnostics"
       ],
-      "proves": "The DEV build accepts only runtime provider settings, references no Sandbox API, and excludes fixture ingress and execution. Production remains disabled even with valid fake runtime activation.",
+      "proves": "The DEV build accepts only runtime provider settings, references no Sandbox API, and excludes fixture ingress and execution. Production remains disabled even with valid fake runtime activation. The production proof checks that compiled Commerce modules have no Req, Finch or Mint imports, even with Req installed for AshAuthentication.",
       "limits": "Uses compiled modules without starting the application. The existing runner contract checks that both standalone WELL-218 proof scripts stay out of ExUnit discovery.",
       "source_ids": [
         "disabled_test",
@@ -686,7 +686,7 @@
       "id": "disabled_test",
       "path": "test/proof/well218_provider_disabled.exs",
       "symbol": "WELL-190 checkout build boundary passed",
-      "sha256": "e746abe6c3e87ca3ca203f52c5440d4a8b709ec9530190a3c9a65be78b830917"
+      "sha256": "76f3f292b808460d9f630ce76fb81c2ceb3ec84d562e8c1287325747d858c6ba"
     },
     {
       "id": "receiver",
@@ -710,7 +710,7 @@
       "id": "test_discovery",
       "path": "mix.exs",
       "symbol": "test_ignore_filters",
-      "sha256": "71f88432b75aa61da770ebd883cbc0d1d1016d2e34422afa65b5c062a60a8de0"
+      "sha256": "e403eb71d222cbfea450e9bb03af5e3b5c07afdd67f0eee8847345ca080d4a67"
     },
     {
       "id": "test_integration",

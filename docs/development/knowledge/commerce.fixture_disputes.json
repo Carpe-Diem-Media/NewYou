@@ -6,7 +6,7 @@
     "WELL-223"
   ],
   "implementation_revision": {
-    "git_sha": "50d25c9e5e0c35c9d586316e6984c22fcec24781",
+    "git_sha": "ab397a0094d7506cf9da2f634fe42db2f601e94c",
     "semantics": "Provider-disabled dispute intake, receipt and case recovery, source-specific correction, and local disclosure under independent revocable Finance and Audit grants."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -1383,7 +1383,7 @@
       "id": "discovery",
       "path": "mix.exs",
       "symbol": "well223_dispute_restart",
-      "sha256": "71f88432b75aa61da770ebd883cbc0d1d1016d2e34422afa65b5c062a60a8de0"
+      "sha256": "e403eb71d222cbfea450e9bb03af5e3b5c07afdd67f0eee8847345ca080d4a67"
     },
     {
       "id": "privacy_telemetry",
