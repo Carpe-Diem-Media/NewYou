@@ -6,7 +6,7 @@
     "WELL-221"
   ],
   "implementation_revision": {
-    "git_sha": "9d1972dc0357edc836f342ac25c240ebe30ca1b6",
+    "git_sha": "6e4d7b28ade3d89a8e99dca15ee48db58fe3c1b4",
     "semantics": "Provider-disabled refund dispatch, recoverable capped reads, source-qualified excess, durable provider ID conflict classification and privacy-safe Entitlements convergence."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -830,25 +830,25 @@
       "id": "requests",
       "path": "test/support/commerce/fixture_refunds.ex",
       "symbol": "def authorize(credentials, proof)",
-      "sha256": "444b0058824759b6b3b0b293af73189df8a07d53e578f90da5d3d6a6dc4db298"
+      "sha256": "48f00b4873afae97e123c0146f8621ed1fb4251092966f0760ed9de8f9a12a2f"
     },
     {
       "id": "claim",
       "path": "test/support/commerce/fixture_refunds.ex",
       "symbol": "defp committed_claim?",
-      "sha256": "444b0058824759b6b3b0b293af73189df8a07d53e578f90da5d3d6a6dc4db298"
+      "sha256": "48f00b4873afae97e123c0146f8621ed1fb4251092966f0760ed9de8f9a12a2f"
     },
     {
       "id": "owner_read",
       "path": "test/support/commerce/fixture_refunds.ex",
       "symbol": "def read_due",
-      "sha256": "444b0058824759b6b3b0b293af73189df8a07d53e578f90da5d3d6a6dc4db298"
+      "sha256": "48f00b4873afae97e123c0146f8621ed1fb4251092966f0760ed9de8f9a12a2f"
     },
     {
       "id": "qualification",
       "path": "test/support/commerce/fixture_refunds.ex",
       "symbol": "defp qualify_progress",
-      "sha256": "444b0058824759b6b3b0b293af73189df8a07d53e578f90da5d3d6a6dc4db298"
+      "sha256": "48f00b4873afae97e123c0146f8621ed1fb4251092966f0760ed9de8f9a12a2f"
     },
     {
       "id": "excess",

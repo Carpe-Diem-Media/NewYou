@@ -6,7 +6,7 @@
     "WELL-194"
   ],
   "implementation_revision": {
-    "git_sha": "9d1972dc0357edc836f342ac25c240ebe30ca1b6",
+    "git_sha": "6e4d7b28ade3d89a8e99dca15ee48db58fe3c1b4",
     "semantics": "Internal source qualification, potentially emitted claim, bounded lookup, and signed receipt intake. Owning correction admission and settlement are pending."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -148,7 +148,7 @@
       ]
     },
     {
-      "summary": "Corroborate both filtered Lists and numeric Fetch. Lock Purchase then refund intent and preserve read evidence. An eligible processed refund settles the same WELL-221 obligation while the lock still excludes contradictory signed evidence.",
+      "summary": "Corroborate both filtered Lists and numeric Fetch. Lock Purchase then refund intent and preserve read evidence. An eligible processed refund settles the same WELL-221 obligation while the lock still excludes contradictory signed evidence. A pending competing dispute blocks settlement while the reconciliation receipt remains durable.",
       "source_ids": [
         "dispatch",
         "observation",
@@ -238,9 +238,10 @@
       "path": "test/new_you/commerce/paystack_refund_source_test.exs",
       "cases": [
         "settlement commits before contradictory signed evidence",
-        "contradictory signed evidence commits before settlement"
+        "contradictory signed evidence commits before settlement",
+        "a pending dispute fences settlement and retains the processed provider observation"
       ],
-      "proves": "The owning TEST approval and apply interfaces authorize the exact Plan obligation. Independent PostgreSQL contenders reserve and dispatch once. A fresh BEAM reconciles the accepted POST after a lost response. Independent signed receipt and settlement transactions in both orderings preserve evidence and financial history. Entitlements ends the exact source idempotently. Finance sees the authoritative outstanding amount.",
+      "proves": "The owning TEST approval and apply interfaces authorize the exact Plan obligation. Independent PostgreSQL contenders reserve and dispatch once. A fresh BEAM reconciles the accepted POST after a lost response. Independent signed receipt and settlement transactions in both orderings preserve evidence and financial history. Entitlements ends the exact source idempotently. Finance sees the authoritative outstanding amount. A pending dispute committed during Fetch leaves the amount owed and the right held, with the processed provider observation retained.",
       "limits": "Synthetic accounts and a qualified TEST payment setup with a pinned loopback receiver. Recovery invokes the owning reconciliation entry point in a fresh BEAM. Missing-job reconstruction and real Paystack operations are outside this proof.",
       "source_ids": [
         "test"
@@ -315,7 +316,7 @@
       "id": "dispatch",
       "path": "lib/new_you/commerce/paystack_refund_dispatch.ex",
       "symbol": "defp dispatch_once",
-      "sha256": "81b5cd03210d24b453519769f636ff234cd1088979b8431ce30eae47d84c5742"
+      "sha256": "d44378dd246190ee829c9eac210446cd1901ccb565cab617d05ac85948034cc6"
     },
     {
       "id": "transport",
@@ -351,7 +352,7 @@
       "id": "test",
       "path": "test/new_you/commerce/paystack_refund_source_test.exs",
       "symbol": "assert_independent_claim_winner",
-      "sha256": "1e5cd378c820ba7f5a7117ff8de5885cd60c0182d81bc3b7d63fd763a62c9029"
+      "sha256": "f11b971474540313a4f82aa482c7cba1d6cb4f43c46db03f35c1b64af72a2383"
     }
   ]
 }
