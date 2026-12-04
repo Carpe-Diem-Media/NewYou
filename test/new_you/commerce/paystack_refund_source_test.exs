@@ -33,6 +33,10 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
     exercise_refund_order(:receipt_first)
   end
 
+  test "a pending dispute fences settlement and retains the processed provider observation" do
+    exercise_refund_order(:dispute_first)
+  end
+
   defp exercise_refund_order(order) do
     P813HoldFixture.with_fixture(fn fixture ->
       payer = verified_party()
@@ -437,6 +441,48 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
     assert %{state: :owed, processed_receipt_id: nil} = read_obligation(refund_id)
     assert {:error, :refund_unavailable} = Commerce.deliver_fixture_refund(refund_id)
     assert_source_right(source, :held_unconsumed)
+  end
+
+  defp assert_settlement_order(
+         :dispute_first,
+         source,
+         refund_id,
+         intent_id,
+         _refund,
+         listener,
+         before_fetch
+       ) do
+    Agent.update(before_fetch, fn _ -> fn -> record_pending_dispute(source) end end)
+
+    assert {:unresolved, :competing_dispute} = recover(intent_id, listener)
+    assert [%{status: :processed}] = refund_receipts(intent_id, :reconciliation)
+    assert %{state: :owed, processed_receipt_id: nil} = read_obligation(refund_id)
+    assert_source_right(source, :held_unconsumed)
+  end
+
+  defp record_pending_dispute(source) do
+    Sandbox.unboxed_run(Repo, fn ->
+      assert {:ok, _} =
+               Ash.transact(Purchase, fn ->
+                 assert {:ok, _} =
+                          Commerce.FixtureCorrectionSource.lock_purchase(source.purchase_id)
+
+                 Ash.create!(
+                   Commerce.FixtureDisputeReceipt,
+                   %{
+                     source: :discovery,
+                     payment_id: source.payment_id,
+                     digest: :crypto.strong_rand_bytes(32),
+                     dispute_id: large_provider_id(),
+                     amount_minor: source.amount_minor,
+                     revision: 1,
+                     outcome: :contested
+                   },
+                   action: :receive,
+                   authorize?: false
+                 )
+               end)
+    end)
   end
 
   defp assert_finance_outstanding(source, {_refund_id, credentials, grant}, order) do

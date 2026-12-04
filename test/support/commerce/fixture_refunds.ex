@@ -768,7 +768,7 @@ defmodule NewYou.Commerce.FixtureRefunds do
     with {:ok, %{reference: reference} = refund, binding} <-
            approved_paystack_refund_locked(source),
          true <- reference == intent.reference and binding == intent.authority_digest,
-         {:ok, true} <- FixtureDisputes.refund_clear?(refund.payment_id),
+         :ok <- paystack_settlement_clear(refund.payment_id),
          {:ok, false} <-
            PaystackRefundReceipt
            |> Ash.Query.filter(
@@ -778,7 +778,16 @@ defmodule NewYou.Commerce.FixtureRefunds do
            |> Ash.exists(authorize?: false) do
       settle_retained_paystack(refund, evidence.id)
     else
+      {:blocked, :competing_dispute} = blocked -> blocked
       _ -> @unavailable
+    end
+  end
+
+  defp paystack_settlement_clear(payment_id) do
+    case FixtureDisputes.refund_clear?(payment_id) do
+      {:ok, true} -> :ok
+      {:ok, false} -> {:blocked, :competing_dispute}
+      error -> error
     end
   end
 

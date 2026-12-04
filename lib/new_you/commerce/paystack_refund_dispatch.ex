@@ -188,6 +188,7 @@ if Mix.env() in [:dev, :test] do
         end)
 
       case result do
+        {:ok, {:blocked, reason}} -> {:unresolved, reason}
         {:ok, {:observed, true}} -> {:unresolved, :conflicting_signed_evidence}
         {:ok, {:observed, false}} -> {:ok, observation}
         _ -> {:unresolved, :signed_evidence_unavailable}
@@ -210,6 +211,8 @@ if Mix.env() in [:dev, :test] do
            :ok <- settle_if_approved(source, evidence, conflict?) do
         {:observed, conflict?}
       else
+        # A competing correction withholds settlement. Retain the observation.
+        {:blocked, :competing_dispute} = blocked -> blocked
         _ -> {:error, :refund_evidence_unavailable}
       end
     end
