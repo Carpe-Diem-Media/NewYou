@@ -6,7 +6,7 @@
     "WELL-194"
   ],
   "implementation_revision": {
-    "git_sha": "e3d22885d8a6a4a4eeef1253e46e9d03d75f5ac7",
+    "git_sha": "d70eb9b9e663e53864edf7135bd0310c2f8dcdc8",
     "semantics": "Internal source qualification, potentially emitted claim, bounded lookup, and signed receipt intake. Owning correction admission and settlement are pending."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -57,20 +57,21 @@
     {
       "module": "NewYou.Commerce.PaystackRefundDispatch",
       "function": "dispatch",
-      "arity": 2,
+      "arity": 3,
       "visibility": "internal",
       "arguments": [
         "Canonical payer session",
-        "Approved internal refund intent UUID"
+        "Approved internal refund intent UUID",
+        "Pinned loopback listener"
       ],
       "returns": [
         "Existing or newly fenced claim, or dispatch unavailable."
       ],
       "side_effects": [
-        "The committed winner can attempt one provider POST."
+        "The committed winner can send one loopback POST."
       ],
       "caller_constraints": [
-        "DEV only. Requires an exact configured intent and TEST reconciliation settings."
+        "TEST compile only. Digest-only reservations and Create remain confined to loopback until Commerce retains genuine correction authority."
       ],
       "source_ids": [
         "dispatch",
@@ -89,7 +90,8 @@
         "Corroborated refund observation or an unresolved reason."
       ],
       "side_effects": [
-        "Bounded merchant-reference and source-transaction Lists followed by a numeric Fetch."
+        "Bounded merchant-reference and source-transaction Lists followed by a numeric Fetch.",
+        "Retains a corroborated observation with reconciliation provenance under the intent lock."
       ],
       "caller_constraints": [
         "DEV only. Requires a committed claim and exact approved TEST settings."
@@ -146,7 +148,7 @@
       ]
     },
     {
-      "summary": "The dispatch owner completes both filtered Lists and requires agreement on exact scope before issuing a numeric Fetch. Competing provider IDs and terminal signed states keep reconciliation unresolved.",
+      "summary": "Complete both filtered Lists and match exact scope before numeric Fetch. Take the Purchase lock, then the refund intent lock. Check signed and earlier reconciliation evidence for contradictions and retain the scoped observation with read provenance.",
       "source_ids": [
         "dispatch",
         "observation",
@@ -154,7 +156,7 @@
       ]
     },
     {
-      "summary": "Authenticate v1 events, qualify exact TEST fields, and acknowledge only a minimal independently visible receipt.",
+      "summary": "Authenticate v1 events, take the intent lock, and retain qualified evidence for a claimed intent. Acknowledge only after the receipt is independently visible.",
       "source_ids": [
         "intake",
         "receipt"
@@ -237,7 +239,7 @@
       "cases": [
         "only the bound payer and qualified provider source resolve the original component allocation"
       ],
-      "proves": "Independent PostgreSQL reservation and dispatch contenders, exact replay and changed-authority rejection, obligation rollback, one counted TLS POST after commit, a dropped connection after receiver acceptance, fresh process same-reference recovery, and signed replay with amount mismatch rejection. A signed terminal contradiction fences the otherwise matching read. Fabricated claim inputs and caller-supplied lookup tuples cannot enter the transport. A single filtered List cannot authorize numeric Fetch.",
+      "proves": "Independent PostgreSQL reservation and dispatch contenders, exact replay and changed-authority rejection, obligation rollback, one counted TLS POST after commit, a dropped connection after receiver acceptance, fresh process same-reference recovery, and signed replay with amount mismatch rejection. A signed terminal contradiction fences the otherwise matching read. Fabricated claim inputs and caller-supplied lookup tuples cannot enter the transport. A single filtered List cannot authorize numeric Fetch. A contradictory receipt commits on a separate connection while Fetch is in flight, and the following locked evidence transaction preserves both facts and returns unresolved.",
       "limits": "Synthetic E1b source, signed payloads and pinned loopback receiver. No genuine provider or Entitlements effects.",
       "source_ids": [
         "test"
@@ -284,7 +286,7 @@
     }
   ],
   "proof_limitations": [
-    "A qualified source and session do not authorize a refund. Genuine correction admission, durable provider lifecycle settlement, queued recovery, Entitlements delivery and Finance failure handling remain open.",
+    "DEV has no Create or digest-only admission action. The locked evidence commit records provider facts. Genuine correction admission, monetary settlement, scheduled recovery, Entitlements delivery and Finance recovery remain open.",
     "A fresh test process and controlled HTTP receiver establish local transport behavior. Provider TEST operations and release proof remain separately authorized."
   ],
   "follow_up_tickets": [
@@ -301,19 +303,19 @@
       "id": "intent",
       "path": "lib/new_you/commerce/paystack_refund_intent.ex",
       "symbol": "create :record_obligation",
-      "sha256": "8b30f825e2bab94b9273e7efeb31a76ff6665b9d9b0b2e3aaba88bb574d6e8a9"
+      "sha256": "4c01d300901b69c7df216d6dcd5f2373317c32010a1488a94b91d2b5e80c455c"
     },
     {
       "id": "receipt",
       "path": "lib/new_you/commerce/paystack_refund_receipt.ex",
       "symbol": "create :receive_evidence",
-      "sha256": "603a32e1630a99fdf740443d26c682d903d9a62a19e84fd839a597e30fa0765e"
+      "sha256": "ed394eddb765aa25bdf587b9e59604c30febd11afffe3cbc6069ee7403874c3e"
     },
     {
       "id": "dispatch",
       "path": "lib/new_you/commerce/paystack_refund_dispatch.ex",
       "symbol": "defp dispatch_once",
-      "sha256": "5da98547b6fc6af4cef58d40c23a850d27206b6bb00f462b305e700b9fc71508"
+      "sha256": "73102361bf74dd8e37b708561bac2dc7fcacac26c83635e32e273eea9300cc48"
     },
     {
       "id": "transport",
@@ -325,7 +327,7 @@
       "id": "intake",
       "path": "lib/new_you/commerce/hosted_payment_evidence.ex",
       "symbol": "defp receive_authenticated_refund",
-      "sha256": "88d242aa2dd90ff71f7cb94241e5e05e013b450c324ef48e7f49eb8da263c7e5"
+      "sha256": "8c7ab3891507455e988e7d9ff15b379f136992964d41601f605bb0d64f9cdff9"
     },
     {
       "id": "observation",
@@ -349,7 +351,7 @@
       "id": "test",
       "path": "test/new_you/commerce/paystack_refund_source_test.exs",
       "symbol": "assert_independent_claim_winner",
-      "sha256": "7e730ee5fb99894f584839cbf2dc08297216db4fcf4669f0c35a9a274eb78f60"
+      "sha256": "42c4ade6472aecbaebe229771ae12b869a8e2a80fe1c2f8e5a3f20c57fe103b8"
     }
   ]
 }
