@@ -131,8 +131,12 @@ defmodule NewYou.Commerce.PaystackRefundIntent do
 
       update :reserve_reconciliation do
         public? false
-        accept [:reconcile_after, :reconcile_round]
-        change filter(expr(reconcile_after <= now() and reconcile_round < 6))
+        accept []
+        require_atomic? false
+
+        change fn changeset, _ ->
+          Ash.Changeset.before_action(changeset, &reserve_due_round/1)
+        end
       end
 
       update :complete_reconciliation do
@@ -214,6 +218,29 @@ defmodule NewYou.Commerce.PaystackRefundIntent do
 
   if Mix.env() == :test do
     require Ash.Query
+
+    def recovery_now, do: Process.get({__MODULE__, :recovery_clock}, DateTime.utc_now())
+
+    defp reserve_due_round(changeset) do
+      id = changeset.data.id
+      now = recovery_now()
+
+      with true <- Ash.DataLayer.in_transaction?(__MODULE__),
+           {:ok, %__MODULE__{reconcile_round: current}} <-
+             __MODULE__
+             |> Ash.Query.filter(id == ^id and reconcile_after <= ^now and reconcile_round < 6)
+             |> Ash.Query.lock(:for_update)
+             |> Ash.read_one(authorize?: false) do
+        round = current + 1
+        next = if round < 6, do: DateTime.add(now, 90 * Integer.pow(2, round - 1))
+
+        changeset
+        |> Ash.Changeset.force_change_attribute(:reconcile_round, round)
+        |> Ash.Changeset.force_change_attribute(:reconcile_after, next)
+      else
+        _ -> Ash.Changeset.add_error(changeset, field: :reconcile_after, message: "is not due")
+      end
+    end
 
     defp validate_reservation(changeset) do
       id = Ash.Changeset.get_attribute(changeset, :payment_id)

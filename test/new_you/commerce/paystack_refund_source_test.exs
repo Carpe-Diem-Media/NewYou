@@ -462,7 +462,7 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
     assert [%{status: :processed}] = refund_receipts(intent_id, :reconciliation)
     assert %{state: :owed, processed_receipt_id: nil} = read_obligation(refund_id)
     assert_source_right(source, :held_unconsumed)
-    assert_last_recovery_round(intent_id, refund_id)
+    assert_all_recovery_rounds(intent_id, refund_id, before_fetch)
   end
 
   defp assert_settlement_order(
@@ -474,25 +474,83 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
          listener,
          _before_fetch
        ) do
+    assert_reservation_crash(intent_id)
     assert {:ok, %{status: :failed}} = recover(intent_id, listener)
+    assert %{reconcile_round: 2} = Ash.get!(PaystackRefundIntent, intent_id, authorize?: false)
     assert [%{status: :failed}] = refund_receipts(intent_id, :reconciliation)
     assert %{state: :owed, processed_receipt_id: nil} = read_obligation(refund_id)
     assert_source_right(source, :held_unconsumed)
   end
 
-  defp assert_last_recovery_round(intent_id, refund_id) do
+  defp assert_reservation_crash(intent_id) do
+    before = Ash.get!(PaystackRefundIntent, intent_id, authorize?: false)
+
+    {pid, monitor} =
+      spawn_monitor(fn ->
+        receive do
+          :start ->
+            Sandbox.unboxed_run(Repo, fn -> read_at(intent_id, before.reconcile_after) end)
+        end
+      end)
+
+    handler = {__MODULE__, make_ref()}
+
+    :ok =
+      :telemetry.attach(
+        handler,
+        [:new_you, :commerce, :paystack_refund, :read_reserved],
+        fn _, _, _, crashed ->
+          if self() == crashed, do: Process.exit(self(), :kill)
+        end,
+        pid
+      )
+
+    try do
+      send(pid, :start)
+      assert_receive {:DOWN, ^monitor, :process, ^pid, :killed}, 3_000
+    after
+      :telemetry.detach(handler)
+    end
+
+    assert [] = refund_receipts(intent_id, :reconciliation)
+
+    assert %{reconcile_round: 1, reconcile_after: next} =
+             Ash.get!(PaystackRefundIntent, intent_id, authorize?: false)
+
+    assert DateTime.compare(next, before.reconcile_after) == :gt
+    assert :ok = read_at(intent_id, next)
+    assert %{reconcile_round: 2} = Ash.get!(PaystackRefundIntent, intent_id, authorize?: false)
+  end
+
+  defp assert_all_recovery_rounds(intent_id, refund_id, before_fetch) do
     intent = Ash.get!(PaystackRefundIntent, intent_id, authorize?: false)
 
-    # Place this synthetic obligation on the final due round.
-    assert {:ok, _} =
-             Ash.update(
-               intent,
-               %{reconcile_round: 5, reconcile_after: DateTime.add(DateTime.utc_now(), -1)},
+    assert {:error, _} =
+             Ash.update(intent, %{reconcile_round: 5, reconcile_after: nil},
                action: :reserve_reconciliation,
                authorize?: false
              )
 
-    assert :ok = PaystackRefundDispatch.read_due(intent_id)
+    for round <- 1..6 do
+      due = Ash.get!(PaystackRefundIntent, intent_id, authorize?: false).reconcile_after
+
+      if round == 1 do
+        assert_slow_round_is_not_replaced(intent_id, before_fetch, due)
+      else
+        assert automatic_fetches(intent_id, before_fetch, due) == [:ok, :ok]
+      end
+
+      assert_received :automatic_fetch
+      refute_received :automatic_fetch
+
+      assert %{reconcile_round: ^round} =
+               Ash.get!(PaystackRefundIntent, intent_id, authorize?: false)
+    end
+
+    assert automatic_fetches(intent_id, before_fetch, DateTime.add(DateTime.utc_now(), 86_400)) ==
+             [:ok, :ok]
+
+    refute_received :automatic_fetch
 
     assert %{reconcile_round: 6, reconcile_after: nil} =
              exhausted =
@@ -500,6 +558,53 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
 
     AshOban.Test.refute_would_schedule(exhausted, :read_due)
     assert %{state: :owed, processed_receipt_id: nil} = read_obligation(refund_id)
+  end
+
+  defp assert_slow_round_is_not_replaced(intent_id, before_fetch, due) do
+    parent = self()
+
+    callback = fn ->
+      send(parent, {:held_fetch, self()})
+
+      receive do
+        :finish_fetch -> send(parent, :automatic_fetch)
+      after
+        1_000 -> flunk("the controlled Fetch was not released")
+      end
+    end
+
+    Agent.update(before_fetch, fn _ -> callback end)
+    worker = Task.async(fn -> contend(fn -> read_at(intent_id, due) end) end)
+
+    assert_receive {:held_fetch, receiver}, 1_000
+
+    try do
+      assert :ok = read_at(intent_id, DateTime.add(due, 60))
+      assert %{reconcile_round: 1} = Ash.get!(PaystackRefundIntent, intent_id, authorize?: false)
+    after
+      send(receiver, :finish_fetch)
+    end
+
+    assert [:ok, :ok] = Task.await(worker)
+  end
+
+  defp automatic_fetches(intent_id, before_fetch, due) do
+    parent = self()
+
+    Agent.update(before_fetch, fn _ -> fn -> send(parent, :automatic_fetch) end end)
+
+    contend(fn -> read_at(intent_id, due) end)
+  end
+
+  defp read_at(intent_id, now) do
+    key = {PaystackRefundIntent, :recovery_clock}
+    Process.put(key, now)
+
+    try do
+      PaystackRefundDispatch.read_due(intent_id)
+    after
+      Process.delete(key)
+    end
   end
 
   defp record_pending_dispute(source) do

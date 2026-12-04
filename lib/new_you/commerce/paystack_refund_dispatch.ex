@@ -33,7 +33,7 @@ if Mix.env() in [:dev, :test] do
       @origin "https://api.paystack.co"
       @tls_options [transport_opts: [verify: :verify_peer]]
 
-      def reconcile(id) do
+      def reconcile_manual(id) do
         with {:ok, _} <- approved_refund_settings(id) do
           reconcile_claim(id, &read_approved_refund(id, &1))
         end
@@ -104,56 +104,76 @@ if Mix.env() in [:dev, :test] do
         end
       end
 
+      # The next due time is at least 90 seconds away. Stop the read batch
+      # within 60 seconds measured from before the reservation.
+      @round_budget_ms 60_000
+      @request_safety_margin_ms 12_000
+
       def read_due(id) do
+        deadline = System.monotonic_time(:millisecond) + @round_budget_ms
+
         with false <- Ash.DataLayer.in_transaction?(PaystackRefundIntent),
              {:ok, id} <- Ecto.UUID.cast(id),
              {:ok, reserved} <- Ash.transact(PaystackRefundIntent, fn -> reserve_read(id) end) do
-          read_reserved(reserved)
+          read_reserved(reserved, deadline)
         else
           _ -> {:error, "Refund reconciliation reservation unavailable"}
         end
       end
 
       defp reserve_read(id) do
-        now = DateTime.utc_now()
+        now = PaystackRefundIntent.recovery_now()
 
-        with {:ok, %PaystackRefundIntent{} = intent} <-
-               PaystackRefundIntent
-               |> Ash.Query.filter(id == ^id and reconcile_after <= ^now and reconcile_round < 6)
-               |> Ash.Query.lock(:for_update)
-               |> Ash.read_one(authorize?: false),
-             round = intent.reconcile_round + 1,
-             {:ok, reserved} <-
-               Ash.update(
-                 intent,
-                 %{reconcile_round: round, reconcile_after: next_read(now, round)},
-                 action: :reserve_reconciliation,
-                 authorize?: false
-               ) do
-          reserved
-        else
-          {:ok, nil} -> :not_due
-          error -> error
+        case PaystackRefundIntent
+             |> Ash.Query.filter(id == ^id and reconcile_after <= ^now and reconcile_round < 6)
+             |> Ash.Query.lock(:for_update)
+             |> Ash.read_one(authorize?: false) do
+          {:ok, %PaystackRefundIntent{} = intent} ->
+            with {:ok, reserved} <-
+                   Ash.update(intent, %{}, action: :reserve_reconciliation, authorize?: false) do
+              reserved
+            end
+
+          {:ok, nil} ->
+            :not_due
+
+          error ->
+            error
         end
       end
 
-      defp next_read(_, 6), do: nil
-      defp next_read(now, round), do: DateTime.add(now, 30 * Integer.pow(2, round - 1))
+      defp read_reserved(:not_due, _), do: :ok
 
-      defp read_reserved(:not_due), do: :ok
+      defp read_reserved(%PaystackRefundIntent{} = intent, deadline) do
+        :telemetry.execute([:new_you, :commerce, :paystack_refund, :read_reserved], %{count: 1})
 
-      defp read_reserved(%PaystackRefundIntent{fixture_port: port, fixture_certificate: cert})
-           when is_nil(port) or is_nil(cert),
-           do: {:error, "Refund reconciliation has no pinned listener"}
+        task = Task.async(fn -> run_bounded_read(intent, deadline) end)
+        remaining = max(deadline - System.monotonic_time(:millisecond), 0)
 
-      defp read_reserved(%PaystackRefundIntent{} = intent) do
-        _observation =
-          reconcile(intent.id, %{
-            port: intent.fixture_port,
-            certificate: intent.fixture_certificate
-          })
+        case Task.yield(task, remaining) do
+          nil -> Task.shutdown(task, :brutal_kill)
+          _ -> :ok
+        end
 
         :ok
+      end
+
+      defp run_bounded_read(intent, deadline) do
+        Ecto.Adapters.SQL.Sandbox.unboxed_run(Repo, fn ->
+          {origin, options} =
+            PaystackCheckout.loopback_connection(%{
+              port: intent.fixture_port,
+              certificate: intent.fixture_certificate
+            })
+
+          reconcile_claim(intent.id, &bounded_lookup(&1, origin, options, deadline))
+        end)
+      end
+
+      defp bounded_lookup(lookup, origin, options, deadline) do
+        if System.monotonic_time(:millisecond) + @request_safety_margin_ms < deadline do
+          read_refund(lookup, origin, @fixture_key, options)
+        end
       end
     end
 
