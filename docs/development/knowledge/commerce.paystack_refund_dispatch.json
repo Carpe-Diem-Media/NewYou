@@ -6,7 +6,7 @@
     "WELL-194"
   ],
   "implementation_revision": {
-    "git_sha": "06c73c45fa9446652f8d20c2b86208a92e6cd683",
+    "git_sha": "cd8fed58071287e2cd5f88ea222c6fcf3ed9e337",
     "semantics": "Commerce-owned excess refunds and TEST-only approved component refunds, with bounded transport, recovery and signed evidence. Separately scoped secondary Initialize and Verify preserve the accepted purchase."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -498,7 +498,7 @@
       "id": "dispatch",
       "path": "lib/new_you/commerce/paystack_refund_dispatch.ex",
       "symbol": "defp dispatch_once",
-      "sha256": "afe978e90efddd12e7d36529b76ca1ae01eaa44b11d8cccf0b5b6f0a98c7c3dd"
+      "sha256": "18e168e29e69c528039652ea4bb31e0774de4ccbb1c25b58b5d8edf1f477db98"
     },
     {
       "id": "transport",
@@ -624,7 +624,7 @@
       "id": "owner_claim",
       "path": "lib/new_you/commerce/paystack_refund_dispatch.ex",
       "symbol": "defp dispatch_owner",
-      "sha256": "afe978e90efddd12e7d36529b76ca1ae01eaa44b11d8cccf0b5b6f0a98c7c3dd"
+      "sha256": "18e168e29e69c528039652ea4bb31e0774de4ccbb1c25b58b5d8edf1f477db98"
     }
   ]
 }
