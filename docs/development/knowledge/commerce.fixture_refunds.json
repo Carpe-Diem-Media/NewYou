@@ -6,7 +6,7 @@
     "WELL-221"
   ],
   "implementation_revision": {
-    "git_sha": "386a71d99e9c3fb238d528af43d6574f25d246ee",
+    "git_sha": "2c1582918db598cadd7a0aa007a877afeb546caa",
     "semantics": "Provider-disabled refund dispatch, recoverable capped reads, source-qualified excess, durable provider ID conflict classification and privacy-safe Entitlements convergence."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -968,7 +968,7 @@
       "id": "repo_telemetry",
       "path": "lib/new_you/repo.ex",
       "symbol": "@before_compile RestrictedQueryTelemetry",
-      "sha256": "a272dabe29520818fd9fa6aa8036b6b2643d0082c9493e4c9e604323e1047c8b"
+      "sha256": "c54af2e88cf0e8b3d564b820bffed682c66ee143e73db88adeb0ed449e13ed33"
     },
     {
       "id": "well194_observation",
