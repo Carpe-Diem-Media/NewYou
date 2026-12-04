@@ -36,8 +36,15 @@ PY
 
 run_id=$(openssl rand -hex 16)
 container_name="newyou-test-$run_id"
-evidence=$(mktemp -d /tmp/newyou-disposable-test.XXXXXXXX)
+started=$EPOCHREALTIME
+if [[ -n ${NEWYOU_DISPOSABLE_TEST_EVIDENCE:-} ]]; then
+  evidence=$NEWYOU_DISPOSABLE_TEST_EVIDENCE
+  mkdir -m 700 -- "$evidence"
+else
+  evidence=$(mktemp -d /tmp/newyou-disposable-test.XXXXXXXX)
+fi
 container=
+provisioned=false
 cleanup() {
   local result=$? identity=
   trap - EXIT
@@ -47,6 +54,11 @@ cleanup() {
       printf '%s\n' 'Container ownership verification failed. No cleanup was attempted.' >&2
       result=1
     else
+      if [[ -n ${NEWYOU_DISPOSABLE_TEST_EVIDENCE:-} && $provisioned == true ]]; then
+        "${docker[@]}" exec --user postgres "$container" psql -XAt -d postgres \
+          -c "SELECT json_build_object('sessions', sessions, 'temp_bytes', temp_bytes, 'blocks_read', blks_read, 'blocks_hit', blks_hit) FROM pg_stat_database WHERE datname = 'new_you_test'" \
+          >"$evidence/postgres-stats.json" 2>/dev/null || true
+      fi
       if (( result != 0 )); then
         "${docker[@]}" logs "$container" >"$evidence/postgres.log" 2>&1 || true
       fi
@@ -54,7 +66,9 @@ cleanup() {
     fi
   fi
   rm -f -- "$evidence/admin-password"
-  if (( result == 0 )); then
+  if [[ -n ${NEWYOU_DISPOSABLE_TEST_EVIDENCE:-} ]]; then
+    printf 'finished=%s\nstatus=%s\n' "$EPOCHREALTIME" "$result" >"$evidence/finished.log"
+  elif (( result == 0 )); then
     rm -f -- "$evidence/mix.log" "$evidence/provision.log" "$evidence/allocation.log"
     rmdir -- "$evidence"
   else
@@ -106,6 +120,11 @@ CREATE ROLE new_you_test LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION
 CREATE DATABASE new_you_test OWNER new_you_test;
 COMMENT ON DATABASE new_you_test IS 'newyou-disposable:$run_id';
 SQL
+provisioned=true
+
+if [[ -n ${NEWYOU_DISPOSABLE_TEST_EVIDENCE:-} ]]; then
+  printf 'started=%s\nready=%s\n' "$started" "$EPOCHREALTIME" >"$evidence/timing.log"
+fi
 
 export MIX_ENV=test NEWYOU_DISPOSABLE_TEST_ID="$run_id"
 export TEST_DATABASE_HOST=127.0.0.1 TEST_DATABASE_PORT="$port"
@@ -113,4 +132,14 @@ export TEST_DATABASE_USERNAME=new_you_test TEST_DATABASE_NAME=new_you_test
 export TEST_DATABASE_PASSWORD="$test_password"
 unset test_password
 
+# The pilot measures preparation separately. Keep Mix debug output out of test
+# children, some of which verify exact or bounded CLI output.
+if [[ -n ${NEWYOU_DISPOSABLE_TEST_EVIDENCE:-} && ${NEWYOU_DISPOSABLE_TEST_PREPARE:-} == true ]]; then
+  MIX_DEBUG=1 mise exec -- mix do compile --warnings-as-errors + assets.build + ecto.migrate --quiet \
+    2>&1 | tee "$evidence/preparation.log"
+fi
+
 mise exec -- "$@" 2>&1 | tee "$evidence/mix.log"
+if [[ -n ${NEWYOU_DISPOSABLE_TEST_EVIDENCE:-} ]]; then
+  printf 'mix_finished=%s\n' "$EPOCHREALTIME" >>"$evidence/timing.log"
+fi

@@ -138,19 +138,22 @@ def observe_success(previous, report, publisher, generated_at):
           and len(report["shards"]) == 8
           and {row["shard"] for row in report["shards"]} == set(range(1, 9)),
           "missing, failed or incomparable coverage cohort")
-    prior = previous["files"] if previous and previous["profile"] == report["profile"] else {}
+    return snapshot(previous, report["profile"], report["files"], generated_at,
+                    f"trusted main {publisher['sha']} from verified run {report['run']} "
+                    f"attempt {report['attempt']}", publisher=publisher)
+
+
+def snapshot(previous, profile, observations, generated_at, provenance, **metadata):
+    prior = previous["files"] if previous and previous["profile"] == profile else {}
     rows = {}
-    for path, item in report["files"].items():
+    for path, item in observations.items():
         check(bounded(item["us"]), "invalid duration observation")
         history = prior.get(path, {})
         samples = history["samples"] if history.get("blob") == item["blob"] else []
         rows[path] = {"blob": item["blob"], "samples": [*samples, item["us"]][-HISTORY:]}
     check(rows, "empty timing cohort")
-    snapshot = {"version": 1, "generated_at": generated_at, "publisher": publisher,
-                "profile": report["profile"], "provenance": f"trusted main {publisher['sha']} "
-                f"from verified run {report['run']} attempt {report['attempt']}",
-                "files": rows}
-    return validate(snapshot, LIFETIME)
+    return validate({"version": 1, "generated_at": generated_at, "profile": profile,
+                     "provenance": provenance, "files": rows, **metadata}, LIFETIME)
 
 
 def integrated_report(gh, repo, sha, base, head, tree):

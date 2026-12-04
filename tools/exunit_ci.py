@@ -142,6 +142,13 @@ def observe(rows, mode, seed):
     return declared, file_times, suite
 
 
+def observe_shard(rows, seed, expected, files, number):
+    observed, durations, suite = observe(rows, "execute", seed)
+    require(observed == Counter({key: count for key, count in expected.items() if key[0] in files}),
+            f"shard {number}: executed identities differ from assignment")
+    return observed, durations, suite
+
+
 def candidate():
     sha = git("rev-parse", "HEAD")
     require(sha == os.environ["GITHUB_SHA"], "checkout differs from workflow candidate")
@@ -170,8 +177,21 @@ def compatibility(machine, max_cases):
             "graph": hashlib.sha256(Path("mix.lock").read_bytes()).hexdigest()}
 
 
-def capture(directory, mode, seed, files=()):
+def event_command(output, mode, seed, files=()):
     require(not os.environ.get("MIX_TEST_PARTITION"), "unexpected partition environment")
+    env = dict(os.environ, NEWYOU_CI_TEST_MODE=mode,
+               NEWYOU_CI_TEST_EVENTS=str(output))
+    env.pop("GH_TOKEN", None)
+    args = ["--seed", str(seed), "--formatter", "ExUnit.CLIFormatter",
+            "--formatter", "NewYou.CIExUnitFormatter"]
+    if mode == "discover":
+        args.append("--dry-run")
+    else:
+        require(files, "empty shard")
+    return ["test", *args, *files], env
+
+
+def capture(directory, mode, seed, files=()):
     require(os.environ.get("MIX_ENV") == "test", "CI requires MIX_ENV=test")
     require(all(test_file(file) and Path(file).is_file() for file in files),
             "invalid shard files")
@@ -181,16 +201,8 @@ def capture(directory, mode, seed, files=()):
                 "cache_key": os.environ["CI_TEST_CACHE_KEY"],
                 "cache_result": os.environ["CI_TEST_CACHE_RESULT"]}
     (directory / "job.json").write_text(json.dumps(envelope))
-    env = dict(os.environ, NEWYOU_CI_TEST_MODE=mode,
-               NEWYOU_CI_TEST_EVENTS=str(directory / "events.jsonl"))
-    env.pop("GH_TOKEN", None)
-    args = ["--seed", str(seed), "--formatter", "ExUnit.CLIFormatter",
-            "--formatter", "NewYou.CIExUnitFormatter"]
-    if mode == "discover":
-        args.append("--dry-run")
-    else:
-        require(files, "empty shard")
-    subprocess.run(["mix", "test", *args, *files], env=env, check=True,
+    args, env = event_command(directory / "events.jsonl", mode, seed, files)
+    subprocess.run(["mix", *args], env=env, check=True,
                    stdout=sys.stderr if mode == "discover" else None)
 
 
@@ -392,9 +404,7 @@ def verify(directory, report):
         require(env["seed"] == seed and env["allocation"] not in allocations,
                 "wrong seed or reused database allocation")
         allocations.add(env["allocation"])
-        observed, durations, suite = observe(read_events(path / "events.jsonl"), "execute", seed)
-        require(observed == Counter({key: value for key, value in expected.items() if key[0] in files}),
-                f"shard {n}: executed identities differ from assignment")
+        observed, durations, suite = observe_shard(read_events(path / "events.jsonl"), seed, expected, files, n)
         union.update(observed)
         micros.update(durations)
         profiles.append(compatibility(env["profile"], suite["max_cases"]))

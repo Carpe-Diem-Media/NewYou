@@ -87,6 +87,7 @@ jobs:
         run: |
           python -m unittest tests.test_agent_instruction_contract -v
           python -m unittest tests.test_disposable_test_runner -v
+          python -m unittest tests.test_exunit_local -v
       - name: Verify local handoff state machine without subscription calls
         run: python -m unittest tests.test_agent_handoff -v
       - name: Run dependency cache recovery tests
