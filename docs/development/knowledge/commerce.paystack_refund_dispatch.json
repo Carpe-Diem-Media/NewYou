@@ -7,7 +7,7 @@
     "WELL-256"
   ],
   "implementation_revision": {
-    "git_sha": "65674c7dd6fdd8d8836a39e8e9791066ed5ca23c",
+    "git_sha": "ce7bc98657c73523887e03471636d29e84ca8d7d",
     "semantics": "Commerce-owned excess refunds and TEST-only approved component refunds. Secondary Verify evidence retains the exact operation and initialized secondary binding. Rollback preserves a claimed Initialize even without a checkout capability. WELL-256 adds the guarded headless retained DEV runtime. The binding grants no Paystack execution authority."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -714,7 +714,7 @@
       "id": "campaign_binding_test",
       "path": "test/new_you/campaign_binding_test.exs",
       "symbol": "compact UTF-8 digest",
-      "sha256": "c0ff371eb12cd0b0ea030a005b1a71b2303531f4a035ec9fb7eff1710e0fed0f"
+      "sha256": "4ea842a9d60337b49b5a8509a365b260c87007fedf8e1289e2077181f00e984c"
     },
     {
       "id": "campaign_connection_test",
