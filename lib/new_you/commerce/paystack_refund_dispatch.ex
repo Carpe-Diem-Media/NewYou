@@ -599,6 +599,10 @@ if Mix.env() in [:dev, :test] do
     defp after_commit({:claimed, intent}, source_clear?, build_request) do
       with {:ok, committed} <- independently_committed(intent),
            {:ok, true} <- Ash.transact(Purchase, fn -> source_clear?.(committed) end),
+           :ok <-
+             :telemetry.execute([:new_you, :commerce, :paystack_refund, :dispatch_claimed], %{
+               count: 1
+             }),
            {:ok, request} <- build_request.(committed) do
         # Silence is ambiguous. Only qualified observations can advance the claim.
         _result = Req.Request.run_request(request)

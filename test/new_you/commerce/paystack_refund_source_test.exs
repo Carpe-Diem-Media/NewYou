@@ -71,6 +71,10 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
     exercise_refund_order(:excess_provider_failed)
   end
 
+  test "a crash after the committed excess claim leaves the original mutation fenced" do
+    exercise_refund_order(:excess_crash_after_claim)
+  end
+
   test "one approved secondary Verify admits and settles only the bound excess debt" do
     exercise_refund_order(:excess_verify)
   end
@@ -308,7 +312,8 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
               :excess_conflict_before,
               :excess_conflict_before_settlement,
               :excess_conflict_after,
-              :excess_provider_failed
+              :excess_provider_failed,
+              :excess_crash_after_claim
             ] do
     grant_original_plan(source)
     assert {:error, :refund_unavailable} = Commerce.reserve_paystack_excess(source.payment_id)
@@ -569,6 +574,39 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
              Ash.get!(PaystackRefundIntent, intent.id, authorize?: false)
 
     assert original == excess_debt(intent.payment_id)
+  end
+
+  defp assert_excess_order(:excess_crash_after_claim, intent, _payer, _conflict) do
+    HostedCheckoutReceiver.with_bound_receiver(
+      fn conn, _ ->
+        HostedCheckoutReceiver.json(conn, 200, %{
+          status: true,
+          data: [],
+          meta: %{page: 1, perPage: 10, total: 0, pageCount: 0}
+        })
+      end,
+      fn listener, tag ->
+        dispatch = fn ->
+          PaystackRefundDispatch.dispatch_owned_excess(intent.id, intent.request_digest, listener)
+        end
+
+        crash_at_refund_checkpoint(:dispatch_claimed, dispatch)
+        persisted = Ash.get!(PaystackRefundIntent, intent.id, authorize?: false)
+        assert persisted.state == :unresolved
+        assert is_binary(persisted.claim_id)
+        assert persisted.reference == intent.reference
+        assert persisted.request_digest == intent.request_digest
+        assert {:ok, %{claim_id: claim}} = dispatch.()
+        assert claim == persisted.claim_id
+        refute_receive {^tag, "POST", "/refund", _, _}
+
+        assert {:unresolved, :uncorroborated_refund} = recover(intent.id, listener)
+        assert_receive {^tag, "GET", "/refund", _, _}
+
+        assert %{state: :owed, paystack_processed_receipt_id: nil} =
+                 excess_debt(intent.payment_id)
+      end
+    )
   end
 
   defp assert_excess_order(:excess_conflict_before_settlement, intent, payer, conflict) do
@@ -1096,11 +1134,26 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
   defp assert_reservation_crash(intent_id) do
     before = Ash.get!(PaystackRefundIntent, intent_id, authorize?: false)
 
+    crash_at_refund_checkpoint(:read_reserved, fn ->
+      read_at(intent_id, before.reconcile_after)
+    end)
+
+    assert [] = refund_receipts(intent_id, :reconciliation)
+
+    assert %{reconcile_round: 1, reconcile_after: next} =
+             Ash.get!(PaystackRefundIntent, intent_id, authorize?: false)
+
+    assert DateTime.compare(next, before.reconcile_after) == :gt
+    assert :ok = read_at(intent_id, next)
+    assert %{reconcile_round: 2} = Ash.get!(PaystackRefundIntent, intent_id, authorize?: false)
+  end
+
+  defp crash_at_refund_checkpoint(event, operation) do
     {pid, monitor} =
       spawn_monitor(fn ->
         receive do
           :start ->
-            Sandbox.unboxed_run(Repo, fn -> read_at(intent_id, before.reconcile_after) end)
+            Sandbox.unboxed_run(Repo, operation)
         end
       end)
 
@@ -1109,7 +1162,7 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
     :ok =
       :telemetry.attach(
         handler,
-        [:new_you, :commerce, :paystack_refund, :read_reserved],
+        [:new_you, :commerce, :paystack_refund, event],
         fn _, _, _, crashed ->
           if self() == crashed, do: Process.exit(self(), :kill)
         end,
@@ -1122,15 +1175,6 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
     after
       :telemetry.detach(handler)
     end
-
-    assert [] = refund_receipts(intent_id, :reconciliation)
-
-    assert %{reconcile_round: 1, reconcile_after: next} =
-             Ash.get!(PaystackRefundIntent, intent_id, authorize?: false)
-
-    assert DateTime.compare(next, before.reconcile_after) == :gt
-    assert :ok = read_at(intent_id, next)
-    assert %{reconcile_round: 2} = Ash.get!(PaystackRefundIntent, intent_id, authorize?: false)
   end
 
   defp assert_all_recovery_rounds(intent_id, refund_id, before_fetch) do
