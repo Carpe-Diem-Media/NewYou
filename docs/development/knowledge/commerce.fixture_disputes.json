@@ -6,7 +6,7 @@
     "WELL-223"
   ],
   "implementation_revision": {
-    "git_sha": "2983a19a920cdfe5ceb908bf30a93360411bdba2",
+    "git_sha": "50d25c9e5e0c35c9d586316e6984c22fcec24781",
     "semantics": "Provider-disabled dispute intake, receipt and case recovery, source-specific correction, and local disclosure under independent revocable Finance and Audit grants."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -1238,7 +1238,8 @@
     "The local fixture records unresolved overlapping corrections and does not decide cancellation, netting or external adjudication.",
     "Ash Signals and Temporal Resources were considered. The existing versioned Commerce consequence and immutable receipts provide scoped durable recovery and historical evidence without process-local authority or new dependencies.",
     "Product Law section 15.1A and DEC-320 allow synthetic Domain approval roles to prove reader grant issuance and independent revocation in TEST. Finance and Audit scopes confer no production capability. Fixture revisions order local observations only.",
-    "WELL-235 adds fixture discovery first binding through the same original verified collection checks as signed ingress. Discovery is not a reserved read and cannot clear a terminal evidence conflict through reserved-read rules. See commerce.fixture_reconciliation."
+    "WELL-235 adds fixture discovery first binding through the same original verified collection checks as signed ingress. Discovery is not a reserved read and cannot clear a terminal evidence conflict through reserved-read rules. See commerce.fixture_reconciliation.",
+    "DEV refund settlement may query only blocking dispute evidence for one payment through a private named read. Generic fixture reads, dispute writers and fixture workers remain TEST-only."
   ],
   "follow_up_tickets": [
     "WELL-195",
@@ -1262,13 +1263,13 @@
       "id": "dispute",
       "path": "lib/new_you/commerce/fixture_dispute.ex",
       "symbol": "identity :provider_dispute",
-      "sha256": "27abb36b655b55e3be821499e98384210caf23483cb00ba8d5a4bda4c4ee8896"
+      "sha256": "dde1adf2530ae5f18b79c8ddf886c257c892b7bd8a1532428edf0b4836b57966"
     },
     {
       "id": "receipt",
       "path": "lib/new_you/commerce/fixture_dispute_receipt.ex",
       "symbol": "identity :evidence",
-      "sha256": "ce1c3e58931e72a4a34f2745f13628254b5a6ddbdb4e578fe7022d67584c8210"
+      "sha256": "b4ecd04a1d151f500267cd39a0556c671713750b54af88310030b6748e26d756"
     },
     {
       "id": "lifecycle",
@@ -1394,7 +1395,7 @@
       "id": "non_test",
       "path": "test/proof/well223_provider_disabled.exs",
       "symbol": "AshOban.build_context",
-      "sha256": "454e79737a562b17c4180326699896e80530804edd55175920a6470160b05685"
+      "sha256": "656f82c5b340f8f14972d32c5acb101ebbb1ee4f535615777832664d8a1a9e67"
     },
     {
       "id": "late_grant",
