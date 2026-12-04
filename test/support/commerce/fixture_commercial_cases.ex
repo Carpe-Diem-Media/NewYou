@@ -101,6 +101,14 @@ defmodule NewYou.Commerce.FixtureCommercialCases do
 
   defp payment_status(_purchase, %VerifiedPayment{provider_receipt_id: nil}), do: {:ok, :verified}
 
+  defp payment_status(purchase, %VerifiedPayment{provider_receipt_id: id} = payment)
+       when is_binary(id) do
+    case NewYou.Commerce.PaystackRefundSource.bound_locked(payment.id, :plan) do
+      {:ok, %{purchase_id: purchase_id}, _} when purchase_id == purchase.id -> {:ok, :verified}
+      _ -> @unavailable
+    end
+  end
+
   defp payment_status(purchase, nil) do
     case Ash.get(HostedDispatch, purchase.attempt_id, authorize?: false, error?: false) do
       {:ok, nil} -> {:ok, :accepted}

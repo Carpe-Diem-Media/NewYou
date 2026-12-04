@@ -55,6 +55,37 @@ if Mix.env() in [:dev, :test] do
         dispatch_once(credentials, id, &claimed_refund_request(&1, origin, @fixture_key, options))
       end
 
+      def reserve_approved(credentials, payment_id, allocation) do
+        with false <- Ash.DataLayer.in_transaction?(Purchase),
+             {:ok, {:ok, intent}} <-
+               Ash.transact(Purchase, fn ->
+                 admit_approved(credentials, payment_id, allocation)
+               end) do
+          {:ok, intent}
+        else
+          _ -> @unavailable
+        end
+      end
+
+      defp admit_approved(credentials, payment_id, allocation) do
+        with {:ok, source} <- PaystackRefundSource.locked(credentials, payment_id, allocation),
+             {:ok, refund, authority} <-
+               NewYou.Commerce.FixtureRefunds.approved_paystack_refund_locked(source),
+             {:ok, body} <-
+               PaystackCheckout.refund_request_body(Map.put(source, :reference, refund.reference)) do
+          Ash.create(
+            PaystackRefundIntent,
+            Map.merge(source, %{
+              reference: refund.reference,
+              authority_digest: authority,
+              request_digest: :crypto.hash(:sha256, body)
+            }),
+            action: :record_obligation,
+            authorize?: false
+          )
+        end
+      end
+
       def reconcile(id, %{port: port, certificate: certificate} = listener)
           when port in 1..65_535 and is_binary(certificate) do
         {origin, options} = PaystackCheckout.loopback_connection(listener)
@@ -175,12 +206,24 @@ if Mix.env() in [:dev, :test] do
            %PaystackRefundIntent{} <- current,
            true <- Map.take(current, Map.keys(source)) == source,
            {:ok, conflict?} <- conflict?(current.id, observation),
-           {:ok, _} <- record_observation(current.id, observation) do
+           {:ok, evidence} <- record_observation(current.id, observation),
+           :ok <- settle_if_approved(source, evidence, conflict?) do
         {:observed, conflict?}
       else
         _ -> {:error, :refund_evidence_unavailable}
       end
     end
+
+    if Mix.env() == :test do
+      defp settle_if_approved(source, %{status: :processed, id: id}, false) do
+        case NewYou.Commerce.FixtureRefunds.approved_paystack_refund_locked(source) do
+          {:ok, _, _} -> NewYou.Commerce.FixtureRefunds.settle_approved_paystack_locked(id)
+          _ -> :ok
+        end
+      end
+    end
+
+    defp settle_if_approved(_, _, _), do: :ok
 
     defp conflict?(id, %{provider_refund_id: provider_id, status: observed}) do
       PaystackRefundReceipt
@@ -240,10 +283,25 @@ if Mix.env() in [:dev, :test] do
              {:ok, source} <- PaystackRefundSource.locked(credentials, payment, allocation),
              {:ok, %PaystackRefundIntent{} = current} <-
                Ash.get(PaystackRefundIntent, id, authorize?: false),
-             true <- Map.take(current, Map.keys(source)) == source do
+             true <- Map.take(current, Map.keys(source)) == source,
+             true <- dispatch_scope_clear?(source, current) do
           claim(current)
         else
           _ -> @unavailable
+        end
+      end
+
+      defp dispatch_scope_clear?(_, %{claim_id: id}) when is_binary(id), do: true
+
+      defp dispatch_scope_clear?(source, intent) do
+        case NewYou.Commerce.FixtureRefunds.approved_paystack_refund_locked(source) do
+          {:ok, refund, binding} ->
+            refund.state == :owed and refund.reference == intent.reference and
+              binding == intent.authority_digest and
+              NewYou.Commerce.FixtureDisputes.refund_clear?(source.payment_id) == {:ok, true}
+
+          _ ->
+            false
         end
       end
 
