@@ -79,6 +79,22 @@ defmodule NewYou.Commerce.PaystackRefundIntent do
       pagination keyset?: true, required?: false
     end
 
+    if Mix.env() in [:dev, :test] do
+      create :record_owned_excess do
+        public? false
+        accept [:payment_id]
+        upsert? true
+        upsert_identity :allocation
+        upsert_fields []
+        upsert_condition expr(false)
+        return_skipped_upsert? true
+
+        change fn changeset, _ ->
+          Ash.Changeset.before_action(changeset, &NewYou.Commerce.PaystackExcess.bind_transport/1)
+        end
+      end
+    end
+
     # Digest-only obligations exist solely for the loopback proof. Genuine
     # dispatch requires an independently retained Commerce correction.
     if Mix.env() == :test do

@@ -100,6 +100,26 @@ defmodule NewYou.Commerce.FixtureRefund do
       end
     end
 
+    if Mix.env() in [:dev, :test] do
+      create :establish_paystack_excess do
+        public? false
+        accept [:payment_id]
+
+        change fn changeset, _ ->
+          Ash.Changeset.before_action(
+            changeset,
+            &NewYou.Commerce.PaystackExcess.bind_obligation/1
+          )
+        end
+
+        upsert? true
+        upsert_identity :allocation
+        upsert_fields []
+        upsert_condition expr(false)
+        return_skipped_upsert? true
+      end
+    end
+
     if Mix.env() == :test do
       create :establish do
         public? false

@@ -744,6 +744,9 @@ defmodule NewYou.Commerce.FixtureRefunds do
 
   defp staff_fields(_, _, _, _, _), do: @unavailable
 
+  def approved_paystack_refund_locked(%{allocation: :excess} = source),
+    do: NewYou.Commerce.PaystackExcess.owned_refund_locked(source)
+
   def approved_paystack_refund_locked(source) do
     scope = Map.put(source, :scope, :hosted_refund_authorization)
     fingerprint = HostedDispatch.source_digest(scope)

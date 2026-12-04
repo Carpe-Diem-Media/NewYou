@@ -18,7 +18,8 @@ if Mix.env() in [:dev, :test] do
 
     # Resolve admission inputs under the Purchase lock. An exact source and
     # authenticated payer do not establish that a correction is owed.
-    def locked(credentials, payment_id, component) when component in [:plan, :assessment] do
+    def locked(credentials, payment_id, component)
+        when component in [:plan, :assessment, :excess] do
       with {:ok, %{payer_id: payer_id} = source, purchase} <- bound_locked(payment_id, component),
            {:ok, %{account_id: ^payer_id}} <- Identity.authorize_canonical_session(credentials),
            :ok <- current_privacy(purchase) do
@@ -29,6 +30,9 @@ if Mix.env() in [:dev, :test] do
     end
 
     def locked(_, _, _), do: @unavailable
+
+    def bound_locked(payment_id, :excess),
+      do: NewYou.Commerce.PaystackExcess.source_locked(payment_id)
 
     def bound_locked(payment_id, component) do
       with true <- Ash.DataLayer.in_transaction?(Purchase),

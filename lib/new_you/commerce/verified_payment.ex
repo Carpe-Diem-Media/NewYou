@@ -35,11 +35,11 @@ defmodule NewYou.Commerce.VerifiedPayment do
                          fixture_transaction_id ~ '^[1-9][0-9]{0,19}$')
                        """
 
-      check_constraint [:collection_kind, :fixture_receipt_id],
+      check_constraint [:collection_kind, :fixture_receipt_id, :provider_receipt_id],
                        "verified_payment_collection_kind",
                        check: """
                        collection_kind = 'primary' OR
-                         (collection_kind = 'excess' AND fixture_receipt_id IS NOT NULL)
+                         (collection_kind = 'excess' AND (fixture_receipt_id IS NOT NULL OR provider_receipt_id IS NOT NULL))
                        """
     end
   end
@@ -60,6 +60,15 @@ defmodule NewYou.Commerce.VerifiedPayment do
         :provider_receipt_id,
         :provider_transaction_id
       ]
+    end
+
+    if Mix.env() in [:dev, :test] do
+      create :record_paystack_excess do
+        public? false
+        accept [:purchase_id, :provider_receipt_id, :provider_transaction_id]
+        validate present([:provider_receipt_id, :provider_transaction_id])
+        change set_attribute(:collection_kind, :excess)
+      end
     end
 
     if Mix.env() == :test do

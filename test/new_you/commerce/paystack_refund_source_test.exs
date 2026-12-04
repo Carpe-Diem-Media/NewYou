@@ -41,6 +41,10 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
     exercise_refund_order(:provider_failed)
   end
 
+  test "a verified bound second collection records and settles only its own make-whole debt" do
+    exercise_refund_order(:excess)
+  end
+
   defp exercise_refund_order(order) do
     P813HoldFixture.with_fixture(fn fixture ->
       payer = verified_party()
@@ -130,22 +134,133 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
       assert {:error, :refund_source_unavailable} =
                PaystackRefundSource.locked(payer.credentials, payment.id, :plan)
 
-      assert_rolled_back_intent(source)
-
-      assert {:error, :refund_dispatch_unavailable} =
-               PaystackRefundDispatch.reserve_approved(payer.credentials, payment.id, :plan)
-
-      assert_independent_claim_winner(
-        source,
-        payer,
-        recipient,
-        approve_refund(fixture, source),
-        order
-      )
+      finish_order(order, source, payer, recipient, fixture)
     end)
   end
 
-  defp approve_refund(fixture, source) do
+  defp finish_order(:excess, source, payer, _recipient, _) do
+    grant_original_plan(source)
+    assert {:error, :refund_unavailable} = Commerce.reserve_paystack_excess(source.payment_id)
+
+    assert [{:ok, binding}, {:ok, replay}] =
+             contend(fn -> Commerce.bind_paystack_excess_reference(source.payment_id) end)
+
+    assert binding.id == replay.id
+
+    unmatched =
+      excess_receipt(source, Commerce.PaystackExcess.new_reference(), large_provider_id(), 1)
+
+    assert {:ok, :quarantined} = Commerce.apply_paystack_excess_evidence(unmatched.id)
+
+    transaction = large_provider_id()
+    first = excess_receipt(source, binding.reference, transaction, 2)
+    duplicate = excess_receipt(source, binding.reference, transaction, 3)
+
+    assert [{:ok, :qualified}, {:ok, :qualified}] =
+             contend_pair(
+               fn -> Commerce.apply_paystack_excess_evidence(first.id) end,
+               fn -> Commerce.apply_paystack_excess_evidence(duplicate.id) end
+             )
+
+    assert {:ok, :qualified} = Commerce.apply_paystack_excess_evidence(first.id)
+
+    conflicting = excess_receipt(source, binding.reference, large_provider_id(), 4)
+    assert {:ok, :quarantined} = Commerce.apply_paystack_excess_evidence(conflicting.id)
+
+    assert [%{id: id, provider_transaction_id: ^transaction}] =
+             VerifiedPayment
+             |> Ash.Query.filter(
+               purchase_id == ^source.purchase_id and collection_kind == :excess
+             )
+             |> Ash.read!(authorize?: false)
+
+    assert [{:ok, intent}, {:ok, replayed}] =
+             contend(fn -> Commerce.reserve_paystack_excess(id) end)
+
+    assert intent.id == replayed.id
+    assert intent.payer_id == source.payer_id and intent.amount_minor == source.amount_minor
+    assert intent.allocation == :excess
+    settle_excess(intent, payer)
+
+    assert [%{state: :processed, allocation: :excess, payer_id: payer_id}] =
+             Commerce.FixtureRefund
+             |> Ash.Query.filter(payment_id == ^id)
+             |> Ash.read!(authorize?: false)
+
+    assert payer_id == source.payer_id
+    assert_source_right(source, :held_unconsumed)
+    assert {:ok, []} = Commerce.open_plan_payment_consequences(source.purchase_id)
+  end
+
+  defp finish_order(order, source, payer, recipient, fixture) do
+    assert_rolled_back_intent(source)
+
+    assert {:error, :refund_dispatch_unavailable} =
+             PaystackRefundDispatch.reserve_approved(payer.credentials, source.payment_id, :plan)
+
+    assert_independent_claim_winner(
+      source,
+      payer,
+      recipient,
+      approve_refund(fixture, source),
+      order
+    )
+  end
+
+  defp excess_receipt(source, reference, transaction_id, sequence) do
+    Ash.create!(
+      HostedPaymentReceipt,
+      %{
+        source: :verify,
+        integration: :voelgoedwinkel,
+        digest: :crypto.hash(:sha256, <<sequence>>),
+        requested_reference: reference,
+        reference: reference,
+        transaction_id: transaction_id,
+        amount_minor: source.amount_minor,
+        currency: source.currency,
+        outcome: :succeeded
+      },
+      action: :receive_evidence,
+      authorize?: false
+    )
+  end
+
+  defp settle_excess(intent, payer) do
+    data = %{
+      "id" => large_provider_id(),
+      "reference" => intent.reference,
+      "transaction" => intent.transaction_id,
+      "domain" => "test",
+      "currency" => intent.currency,
+      "amount" => intent.amount_minor,
+      "status" => "processed"
+    }
+
+    reply = fn
+      %{method: "POST"} = conn, _ ->
+        HostedCheckoutReceiver.json(conn, 200, %{status: true})
+
+      %{request_path: "/refund"} = conn, _ ->
+        HostedCheckoutReceiver.json(conn, 200, %{
+          status: true,
+          data: [data],
+          meta: %{page: 1, perPage: 10, total: 1, pageCount: 1}
+        })
+
+      conn, _ ->
+        HostedCheckoutReceiver.json(conn, 200, %{status: true, data: data})
+    end
+
+    HostedCheckoutReceiver.with_bound_receiver(reply, fn listener, tag ->
+      assert {:ok, _} = PaystackRefundDispatch.dispatch(payer.credentials, intent.id, listener)
+      assert {:ok, %{status: :processed}} = recover(intent.id, listener)
+      assert_receive {^tag, "POST", "/refund", _, _}
+      refute_received {^tag, "POST", "/refund", _, _}
+    end)
+  end
+
+  defp grant_original_plan(source) do
     assert {:ok, consequence} =
              Ash.create(
                Commerce.PaymentConsequence,
@@ -155,6 +270,10 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
              )
 
     assert {:ok, _} = Commerce.deliver_plan_payment_consequence(consequence.id)
+  end
+
+  defp approve_refund(fixture, source) do
+    grant_original_plan(source)
 
     issuer = P813HoldFixture.factor_member()
 
@@ -777,10 +896,12 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
     |> Ash.read!(authorize?: false)
   end
 
-  defp contend(operation) do
+  defp contend(operation), do: contend_pair(operation, operation)
+
+  defp contend_pair(first_action, second_action) do
     parent = self()
 
-    tasks = [start_contender(parent, operation), start_contender(parent, operation)]
+    tasks = [start_contender(parent, first_action), start_contender(parent, second_action)]
 
     assert_receive {:ready, first, first_backend}, 2_000
     assert_receive {:ready, second, second_backend}, 2_000

@@ -1,0 +1,269 @@
+if Mix.env() in [:dev, :test] do
+  defmodule NewYou.Commerce.PaystackExcess do
+    @moduledoc false
+
+    alias NewYou.Commerce.{
+      FixtureRefund,
+      HostedDispatch,
+      HostedPaymentReceipt,
+      OfferAdmission,
+      PaystackExcessBinding,
+      PaystackRefundSource,
+      Purchase,
+      VerifiedPayment
+    }
+
+    require Ash.Query
+
+    @unavailable {:error, :excess_unavailable}
+
+    def new_reference, do: "excess-" <> Base.encode16(:crypto.strong_rand_bytes(16), case: :lower)
+
+    # Only reserve a distinct reference for an existing, qualified primary.
+    # This creates no checkout and grants no provider-operation authority.
+    def validate_binding(changeset) do
+      id = Ash.Changeset.get_attribute(changeset, :primary_payment_id)
+
+      case primary_scope_locked(id) do
+        {:ok, _, _} ->
+          changeset
+
+        _ ->
+          Ash.Changeset.add_error(changeset,
+            field: :primary_payment_id,
+            message: "is unavailable"
+          )
+      end
+    end
+
+    def qualify_locked(id) do
+      with true <- Ash.DataLayer.in_transaction?(Purchase),
+           {:ok, %HostedPaymentReceipt{} = receipt} <-
+             HostedPaymentReceipt
+             |> Ash.Query.filter(id == ^id)
+             |> Ash.Query.lock(:for_update)
+             |> Ash.read_one(authorize?: false) do
+        qualify_receipt(receipt)
+      else
+        _ -> @unavailable
+      end
+    end
+
+    defp qualify_receipt(%{state: state, reference: "excess-" <> _})
+         when state in [:qualified, :quarantined],
+         do: state
+
+    defp qualify_receipt(%{state: :pending, reference: "excess-" <> _} = receipt) do
+      case bound_receipt_locked(receipt) do
+        {:ok, primary, purchase} -> settle_collection(receipt, primary, purchase)
+        {:error, :source_mismatch} -> classify(receipt, :quarantined, :source_mismatch)
+        _ -> @unavailable
+      end
+    end
+
+    defp qualify_receipt(_), do: @unavailable
+
+    defp settle_collection(receipt, primary, purchase) do
+      case known_collection(purchase.id, receipt.transaction_id) do
+        {:ok, nil} ->
+          record_collection(receipt, purchase)
+
+        {:ok,
+         %VerifiedPayment{purchase_id: id, collection_kind: :excess, provider_transaction_id: txn}}
+        when id == primary.purchase_id and txn == receipt.transaction_id ->
+          classify(receipt, :qualified, :replayed)
+
+        {:ok, _} ->
+          classify(receipt, :quarantined, :payment_conflict)
+
+        _ ->
+          @unavailable
+      end
+    end
+
+    defp known_collection(purchase_id, transaction_id) do
+      VerifiedPayment
+      |> Ash.Query.filter(
+        provider_transaction_id == ^transaction_id or
+          (purchase_id == ^purchase_id and collection_kind == :excess and
+             not is_nil(provider_receipt_id))
+      )
+      |> Ash.read_one(authorize?: false)
+    end
+
+    defp record_collection(receipt, purchase) do
+      with {:ok, payment} <-
+             Ash.create(
+               VerifiedPayment,
+               %{
+                 purchase_id: purchase.id,
+                 provider_receipt_id: receipt.id,
+                 provider_transaction_id: receipt.transaction_id
+               },
+               action: :record_paystack_excess,
+               authorize?: false
+             ),
+           :qualified <- classify(receipt, :qualified, :excess_recorded),
+           {:ok, %FixtureRefund{}} <-
+             Ash.create(FixtureRefund, %{payment_id: payment.id},
+               action: :establish_paystack_excess,
+               authorize?: false
+             ) do
+        :qualified
+      else
+        _ -> @unavailable
+      end
+    end
+
+    def owned_refund_locked(source) do
+      fingerprint = HostedDispatch.source_digest({:verified_paystack_excess, source})
+
+      case FixtureRefund
+           |> Ash.Query.filter(payment_id == ^source.payment_id and allocation == :excess)
+           |> Ash.read_one(authorize?: false) do
+        {:ok,
+         %FixtureRefund{purchase_id: id, fingerprint: ^fingerprint, dispatchable?: false} = refund}
+        when id == source.purchase_id ->
+          {:ok, refund, fingerprint}
+
+        _ ->
+          @unavailable
+      end
+    end
+
+    def bind_transport(changeset) do
+      id = Ash.Changeset.get_attribute(changeset, :payment_id)
+
+      with {:ok, source, _} <- source_locked(id),
+           {:ok, %FixtureRefund{reference: reference}, authority} <- owned_refund_locked(source),
+           {:ok, body} <-
+             NewYou.Commerce.PaystackCheckout.refund_request_body(
+               Map.put(source, :reference, reference)
+             ) do
+        attributes =
+          Map.merge(source, %{
+            reference: reference,
+            authority_digest: authority,
+            request_digest: :crypto.hash(:sha256, body)
+          })
+
+        Ash.Changeset.force_change_attributes(changeset, attributes)
+      else
+        _ ->
+          Ash.Changeset.add_error(changeset,
+            field: :payment_id,
+            message: "has no retained refund obligation"
+          )
+      end
+    end
+
+    def bind_obligation(changeset) do
+      payment_id = Ash.Changeset.get_attribute(changeset, :payment_id)
+
+      case source_locked(payment_id) do
+        {:ok, source, _purchase} ->
+          attributes =
+            source
+            |> Map.drop([:recipient_id])
+            |> Map.merge(%{
+              reference: Base.encode16(:crypto.strong_rand_bytes(16), case: :lower),
+              fingerprint: HostedDispatch.source_digest({:verified_paystack_excess, source}),
+              dispatchable?: false
+            })
+
+          Ash.Changeset.force_change_attributes(changeset, attributes)
+
+        _ ->
+          Ash.Changeset.add_error(changeset,
+            field: :payment_id,
+            message: "has no verified excess"
+          )
+      end
+    end
+
+    def source_locked(payment_id) do
+      with true <- Ash.DataLayer.in_transaction?(Purchase),
+           {:ok, %VerifiedPayment{collection_kind: :excess} = payment} <-
+             Ash.get(VerifiedPayment, payment_id, authorize?: false),
+           {:ok,
+            %HostedPaymentReceipt{state: :qualified, classification: :excess_recorded} = receipt} <-
+             Ash.get(HostedPaymentReceipt, payment.provider_receipt_id, authorize?: false),
+           {:ok, _, purchase} <- bound_receipt_locked(receipt),
+           true <-
+             payment.purchase_id == purchase.id and
+               payment.provider_transaction_id == receipt.transaction_id do
+        {:ok,
+         %{
+           purchase_id: purchase.id,
+           quote_id: purchase.quote_id,
+           payment_id: payment.id,
+           payer_id: purchase.payer_id,
+           recipient_id: purchase.recipient_id,
+           transaction_id: receipt.transaction_id,
+           amount_minor: receipt.amount_minor,
+           currency: purchase.currency,
+           allocation: :excess
+         }, purchase}
+      else
+        _ -> @unavailable
+      end
+    end
+
+    defp bound_receipt_locked(
+           %HostedPaymentReceipt{
+             reference: reference,
+             source: :verify,
+             requested_reference: reference,
+             provider: :paystack,
+             integration: :voelgoedwinkel,
+             environment: :test,
+             outcome: :succeeded,
+             transaction_id: transaction,
+             currency: "ZAR"
+           } = receipt
+         )
+         when is_binary(transaction) do
+      with {:ok, %PaystackExcessBinding{} = binding} <-
+             PaystackExcessBinding
+             |> Ash.Query.filter(reference == ^reference)
+             |> Ash.read_one(authorize?: false),
+           {:ok, primary, purchase} <- primary_scope_locked(binding.primary_payment_id),
+           true <-
+             primary.provider_transaction_id != transaction and
+               purchase.amount_minor == receipt.amount_minor do
+        {:ok, primary, purchase}
+      else
+        {:error, _} = error -> error
+        _ -> {:error, :source_mismatch}
+      end
+    end
+
+    defp bound_receipt_locked(_), do: {:error, :source_mismatch}
+
+    defp primary_scope_locked(id) do
+      with {:ok, _, purchase} <- PaystackRefundSource.bound_locked(id, :plan),
+           :ok <- current_privacy(purchase),
+           {:ok, %VerifiedPayment{} = payment} <- Ash.get(VerifiedPayment, id, authorize?: false) do
+        {:ok, payment, purchase}
+      else
+        _ -> @unavailable
+      end
+    end
+
+    if Mix.env() == :dev do
+      defp current_privacy(purchase), do: OfferAdmission.current_reconciliation_privacy(purchase)
+    else
+      defp current_privacy(purchase), do: OfferAdmission.current_parties_privacy(purchase)
+    end
+
+    defp classify(receipt, state, classification) do
+      with {:ok, _} <-
+             Ash.update(receipt, %{state: state, classification: classification},
+               action: :classify,
+               authorize?: false
+             ) do
+        state
+      end
+    end
+  end
+end
