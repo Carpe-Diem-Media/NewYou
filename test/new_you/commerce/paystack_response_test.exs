@@ -60,6 +60,29 @@ defmodule NewYou.Commerce.PaystackResponseTest do
              })
   end
 
+  test "bounds HTTP 403 evidence without inferring a credential or permission error from status" do
+    canary = "private-denial-canary"
+
+    bodies = [
+      {Jason.encode!(%{status: 403, error_code: 1010, type: canary, detail: canary}), "malformed",
+       "unrecognized"},
+      {Jason.encode!(%{status: false, message: "Restricted key not permitted " <> canary}),
+       "error", "absent"},
+      {"<html>" <> canary <> "</html>", "absent", "absent"}
+    ]
+
+    for {body, api_status, api_type} <- bodies do
+      assert %{
+               "version" => 1,
+               "transport" => "http",
+               "http_status" => 403,
+               "api_status" => api_status,
+               "api_type" => api_type,
+               "api_code" => "absent"
+             } == PaystackResponse.http(403, PaystackResponse.decode_envelope(body))
+    end
+  end
+
   test "only compatible card diagnostics may accompany an otherwise qualified success" do
     assert %{outcome: :succeeded} = PaystackPaymentObservation.normalize(@payment)
 
