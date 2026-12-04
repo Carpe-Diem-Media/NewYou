@@ -9,7 +9,7 @@
     "WELL-198"
   ],
   "implementation_revision": {
-    "git_sha": "bed78d59ceea072e5de23e821f9cb130a8403050",
+    "git_sha": "185f246313839a16bacaaf1e0af4e755c1332f21",
     "semantics": "WELL-219 fixture receipt, WELL-191 DEV-only Voelgoedwinkel Paystack TEST recovery, and WELL-224 bounded failure diagnostics. WELL-198 adds three-product local TEST checkout, exact component recovery and scoped browser status. The live TEST checkout adapts draft PR #339\u2019s responsive review and status layout and uses the canonical approval packet. A current unexpired Verify reservation supplies the active verification phase. The Chromium proof runs the owning scheduled Verify after handoff and reconnects to the original result. The payer projection classifies a transient Verify read failure without issuing a new payment request. The proof covers actor and session denial, ambiguous handoff, receipt-correction messages, Chromium accessibility semantics and bounded status reads. Master Gate corrections bind the display reason to the current Verify reservation, gate all checkout status and actions on the approved accepted fixture, and allow localized handoff without changing accepted disclosure identity. The founder-approved review places the complete disclosure before acceptance in document and visual order."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -783,7 +783,7 @@
       "id": "commerce",
       "path": "lib/new_you/commerce.ex",
       "symbol": "def apply_hosted_payment_evidence(id)",
-      "sha256": "5f55effade37c5fe06c7c187fb11840a15d8b5de2103ff0d3d1389ea05675bba"
+      "sha256": "6fec3362f5e936d520236f3513a9a383428d7e68426f646362a3a4bf58236c4a"
     },
     {
       "id": "checkout",
@@ -801,7 +801,7 @@
       "id": "evidence",
       "path": "lib/new_you/commerce/hosted_payment_evidence.ex",
       "symbol": "def verify_due(id)",
-      "sha256": "8c7ab3891507455e988e7d9ff15b379f136992964d41601f605bb0d64f9cdff9"
+      "sha256": "629a74cd0ae834b4390e4b4908a766ea152b70b93b61565145770ad88be74dfb"
     },
     {
       "id": "receipt",
@@ -879,7 +879,7 @@
       "id": "fixture_cleanup",
       "path": "test/support/proof/p8_05.ex",
       "symbol": "defp cleanup_hosted_fixture_evidence(",
-      "sha256": "09300ea316703a82c5463d8e3a5a9283ef1324d6617f1c8a2df4ec8971120b15"
+      "sha256": "82685a9d7f5f2e5119f9c8c8894d13d604ec435ecc8d50d459c8e389b0148f25"
     },
     {
       "id": "fixture_ownership",
@@ -903,7 +903,7 @@
       "id": "disabled",
       "path": "test/proof/well218_provider_disabled.exs",
       "symbol": "WELL-219 fixture ingress, Verify and settlement exclusion passed",
-      "sha256": "76f3f292b808460d9f630ce76fb81c2ceb3ec84d562e8c1287325747d858c6ba"
+      "sha256": "1a1965e633d70d53f9c256f79a46e933f68b60cba85bfd4bde7f83a2d76cd983"
     },
     {
       "id": "migration_test",
