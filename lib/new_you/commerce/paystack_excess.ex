@@ -10,6 +10,7 @@ if Mix.env() in [:dev, :test] do
       HostedPaymentReceipt,
       OfferAdmission,
       PaystackExcessBinding,
+      PaystackExcessVerifyClaim,
       PaystackRefundIntent,
       PaystackRefundReceipt,
       PaystackRefundSource,
@@ -47,17 +48,21 @@ if Mix.env() in [:dev, :test] do
              |> Ash.Query.filter(id == ^id)
              |> Ash.Query.lock(:for_update)
              |> Ash.read_one(authorize?: false) do
-        qualify_receipt(receipt)
+        qualify_receipt(receipt, receipt.requested_reference || receipt.reference)
       else
         _ -> @unavailable
       end
     end
 
-    defp qualify_receipt(%{state: state, reference: "excess-" <> _})
-         when state in [:qualified, :quarantined],
+    defp qualify_receipt(%{state: state}, "excess-" <> _)
+         when state in [:qualified, :quarantined, :unresolved],
          do: state
 
-    defp qualify_receipt(%{state: :pending, reference: "excess-" <> _} = receipt) do
+    defp qualify_receipt(%{state: :pending, outcome: outcome} = receipt, "excess-" <> _)
+         when outcome in [:not_found, :timeout, :rate_limited, :unavailable, :api_error, :pending],
+         do: classify(receipt, :unresolved, outcome)
+
+    defp qualify_receipt(%{state: :pending} = receipt, "excess-" <> _) do
       case bound_receipt_locked(receipt) do
         {:ok, primary, purchase} -> settle_collection(receipt, primary, purchase)
         {:error, :source_mismatch} -> classify(receipt, :quarantined, :source_mismatch)
@@ -65,7 +70,31 @@ if Mix.env() in [:dev, :test] do
       end
     end
 
-    defp qualify_receipt(_), do: @unavailable
+    defp qualify_receipt(_, _), do: @unavailable
+
+    def reserve_verify(binding_id, operation_id) do
+      with {:ok, reference} <- verify_reference_locked(binding_id),
+           {:ok, %PaystackExcessVerifyClaim{}} <-
+             Ash.create(PaystackExcessVerifyClaim, %{id: operation_id, binding_id: binding_id},
+               action: :claim,
+               authorize?: false
+             ) do
+        {:ok, reference}
+      else
+        _ -> @unavailable
+      end
+    end
+
+    def verify_reference_locked(binding_id) do
+      with true <- Ash.DataLayer.in_transaction?(Purchase),
+           {:ok, %PaystackExcessBinding{} = binding} <-
+             Ash.get(PaystackExcessBinding, binding_id, authorize?: false),
+           {:ok, _, _} <- primary_scope_locked(binding.primary_payment_id) do
+        {:ok, binding.reference}
+      else
+        _ -> @unavailable
+      end
+    end
 
     defp settle_collection(receipt, primary, purchase) do
       case known_collection(purchase.id, receipt.transaction_id) do

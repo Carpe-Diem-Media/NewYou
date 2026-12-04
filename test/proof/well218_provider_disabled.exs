@@ -153,6 +153,8 @@ case Mix.env() do
     {:error, :provider_disabled} =
       NewYou.Commerce.HostedPaymentEvidence.verify_due("fixture-only")
 
+    false = function_exported?(NewYou.Commerce.HostedPaymentEvidence, :verify_excess, 2)
+    false = function_exported?(NewYou.Commerce.HostedPaymentEvidence, :verify_excess, 3)
     {:error, :unavailable} = NewYou.Commerce.apply_hosted_payment_evidence("fixture-only")
 end
 

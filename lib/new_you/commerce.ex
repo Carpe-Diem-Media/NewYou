@@ -36,6 +36,7 @@ defmodule NewYou.Commerce do
     resource NewYou.Commerce.SyntheticCorrection
     resource NewYou.Commerce.SyntheticCorrectionReceipt
     resource NewYou.Commerce.PaystackExcessBinding
+    resource NewYou.Commerce.PaystackExcessVerifyClaim
     resource NewYou.Commerce.PaystackRefundIntent
     resource NewYou.Commerce.PaystackRefundReceipt
   end
@@ -453,6 +454,10 @@ defmodule NewYou.Commerce do
            |> Ash.Query.filter(id == ^id and integration == ^hosted_evidence_integration())
            |> Ash.Query.lock(:for_update)
            |> Ash.read_one(authorize?: false) do
+        {:ok,
+         %HostedPaymentReceipt{state: :pending, requested_reference: "excess-" <> _} = receipt} ->
+          NewYou.Commerce.PaystackExcess.qualify_locked(receipt.id)
+
         {:ok, %HostedPaymentReceipt{state: :pending, reference: "excess-" <> _} = receipt} ->
           NewYou.Commerce.PaystackExcess.qualify_locked(receipt.id)
 

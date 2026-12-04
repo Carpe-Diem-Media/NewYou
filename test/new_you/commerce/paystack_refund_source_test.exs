@@ -57,6 +57,14 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
     exercise_refund_order(:excess_provider_failed)
   end
 
+  test "one approved secondary Verify admits and settles only the bound excess debt" do
+    exercise_refund_order(:excess_verify)
+  end
+
+  test "secondary Verify retains an exact response mismatch without admitting excess money" do
+    exercise_refund_order(:excess_verify_mismatch)
+  end
+
   defp exercise_refund_order(order) do
     P813HoldFixture.with_fixture(fn fixture ->
       payer = verified_party()
@@ -167,6 +175,74 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
   end
 
   defp finish_order(order, source, payer, _recipient, _)
+       when order in [:excess_verify, :excess_verify_mismatch] do
+    grant_original_plan(source)
+    {:ok, binding} = Commerce.bind_paystack_excess_reference(source.payment_id)
+    operation = uuid()
+    transaction = large_provider_id()
+    path = "/transaction/verify/" <> binding.reference
+
+    {response_reference, state} =
+      case order do
+        :excess_verify -> {binding.reference, :qualified}
+        :excess_verify_mismatch -> {Commerce.PaystackExcess.new_reference(), :quarantined}
+      end
+
+    reply = fn conn, _ ->
+      HostedCheckoutReceiver.json(conn, 200, %{
+        status: true,
+        data: %{
+          id: transaction,
+          reference: response_reference,
+          domain: "test",
+          channel: "card",
+          currency: source.currency,
+          amount: source.amount_minor,
+          requested_amount: source.amount_minor,
+          status: "success"
+        }
+      })
+    end
+
+    HostedCheckoutReceiver.with_bound_receiver(reply, fn listener, tag ->
+      scope = "NEW_YOU_PAYSTACK_TEST_APPROVED_EXCESS_VERIFY"
+      previous = System.get_env(scope)
+      System.put_env(scope, binding.id <> ":" <> operation)
+
+      try do
+        assert {:error, :unavailable} =
+                 HostedPaymentEvidence.verify_excess(binding.id, uuid(), listener)
+
+        refute_received {^tag, _, _, _, _}
+
+        assert [{:error, :unavailable}, {:ok, ^state}] =
+                 contend(fn ->
+                   HostedPaymentEvidence.verify_excess(binding.id, operation, listener)
+                 end)
+                 |> Enum.sort()
+
+        assert_receive {^tag, "GET", ^path, _, _}
+
+        assert {:error, :unavailable} =
+                 HostedPaymentEvidence.verify_excess(binding.id, operation, listener)
+
+        refute_received {^tag, _, _, _, _}
+      after
+        if previous, do: System.put_env(scope, previous), else: System.delete_env(scope)
+      end
+    end)
+
+    receipts = Ash.Query.filter(HostedPaymentReceipt, requested_reference == ^binding.reference)
+
+    assert [%{reference: ^response_reference, state: ^state}] =
+             Ash.read!(receipts, authorize?: false)
+
+    assert_secondary_verify_effect(state, source, transaction, payer)
+    assert_source_right(source, :held_unconsumed)
+    assert {:ok, []} = Commerce.open_plan_payment_consequences(source.purchase_id)
+  end
+
+  defp finish_order(order, source, payer, _recipient, _)
        when order in [
               :excess_conflict_before,
               :excess_conflict_before_settlement,
@@ -259,6 +335,34 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
       approve_refund(fixture, source),
       order
     )
+  end
+
+  defp assert_secondary_verify_effect(:qualified, source, transaction, payer) do
+    assert [%{id: excess_id, provider_transaction_id: ^transaction}] =
+             VerifiedPayment
+             |> Ash.Query.filter(
+               purchase_id == ^source.purchase_id and collection_kind == :excess
+             )
+             |> Ash.read!(authorize?: false)
+
+    assert %{state: :owed, amount_minor: amount, payer_id: payer_id} = excess_debt(excess_id)
+    assert amount == source.amount_minor
+    assert payer_id == source.payer_id
+
+    assert {:ok, intent} = Commerce.reserve_paystack_excess(excess_id)
+    assert {:ok, %{status: :processed}} = settle_excess(intent, payer, fn -> :ok end)
+
+    assert %{state: :processed, amount_minor: ^amount, payer_id: ^payer_id} =
+             excess_debt(excess_id)
+  end
+
+  defp assert_secondary_verify_effect(:quarantined, source, _transaction, _payer) do
+    assert [] ==
+             VerifiedPayment
+             |> Ash.Query.filter(
+               purchase_id == ^source.purchase_id and collection_kind == :excess
+             )
+             |> Ash.read!(authorize?: false)
   end
 
   defp assert_excess_order(:excess_conflict_before, intent, payer, conflict) do
