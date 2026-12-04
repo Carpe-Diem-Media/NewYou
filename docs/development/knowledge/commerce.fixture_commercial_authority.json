@@ -6,7 +6,7 @@
     "WELL-237"
   ],
   "implementation_revision": {
-    "git_sha": "0cb5856c85bd443807df711e3fdc4e1811574b37",
+    "git_sha": "deacc6da4d301888598184f9f097ef78262f1f67",
     "semantics": "TEST commercial authority with decision-bound Audit, provider-disabled component refunds, existing verified-excess recognition, and retention-safe migration rollback. Purchase projection covers all refund collections and first closure rechecks the identified collection. Commercial revocation records the current locked approval authority and session within the Identity transaction."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -707,7 +707,7 @@
       "id": "visibility",
       "path": "test/support/commerce/fixture_commercial_cases.ex",
       "symbol": "defp project",
-      "sha256": "85a1b2db0d5b05f4e0a078534683334c574680002901628477bd2f66de6c81df"
+      "sha256": "4a52bd9981ade950e73880864b230537e0a02b6409d3cdb7ddc31b780193b717"
     },
     {
       "id": "identity",
@@ -749,7 +749,7 @@
       "id": "refund",
       "path": "test/support/commerce/fixture_refunds.ex",
       "symbol": "def receive_commercial_settlement",
-      "sha256": "48f00b4873afae97e123c0146f8621ed1fb4251092966f0760ed9de8f9a12a2f"
+      "sha256": "e69561ed11eb4a5794d904cc0ed25f51a9f6bf4ae6ef3c61da5769715d5b87c7"
     },
     {
       "id": "refund_resource",
