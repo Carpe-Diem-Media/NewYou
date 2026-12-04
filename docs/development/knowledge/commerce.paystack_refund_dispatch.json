@@ -6,7 +6,7 @@
     "WELL-194"
   ],
   "implementation_revision": {
-    "git_sha": "cd8fed58071287e2cd5f88ea222c6fcf3ed9e337",
+    "git_sha": "7fd937d1e3427959f105bc5cfce7a02e44b39af0",
     "semantics": "Commerce-owned excess refunds and TEST-only approved component refunds, with bounded transport, recovery and signed evidence. Separately scoped secondary Initialize and Verify preserve the accepted purchase."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -606,7 +606,7 @@
       "id": "excess_initialize",
       "path": "lib/new_you/commerce/hosted_checkout.ex",
       "symbol": "def initialize_excess(binding_id, operation_id)",
-      "sha256": "5390653b329f014fdc371229dd7258996f06a73ecb3899c3746aa5fe98d28355"
+      "sha256": "80cd1d85597bd23799d4c8eb95d007e7d751adb8b82a87703665a41047734098"
     },
     {
       "id": "excess_initialize_schema",
