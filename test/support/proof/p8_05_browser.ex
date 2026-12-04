@@ -280,7 +280,8 @@ defmodule NewYou.Proof.P805Browser do
         :binary,
         :exit_status,
         :use_stdio,
-        args: [script]
+        args: [script],
+        env: browser_temp_environment()
       ])
 
     Port.command(port, payload <> "\n")
@@ -328,6 +329,13 @@ defmodule NewYou.Proof.P805Browser do
   end
 
   def failure_detail(_message), do: nil
+
+  defp browser_temp_environment do
+    case System.get_env("NEWYOU_BROWSER_TMPDIR") do
+      nil -> []
+      directory -> [{~c"TMPDIR", String.to_charlist(directory)}]
+    end
+  end
 
   defp collect_sessions(reference, sessions) do
     receive do

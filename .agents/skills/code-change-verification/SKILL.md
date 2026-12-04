@@ -15,6 +15,8 @@ Preserve local verification → optional OCR → required exact-head hosted CI �
 
 Do not automatically rerun already-valid focused proof or broad gates merely because another skill was loaded. Evidence reuse requires unchanged relevant source, exact inputs, environment, scope and comparison base, and must satisfy the authorised executor's validation. Iterative development tests and final committed-candidate proof are different obligations; the helper's required focused run is not automatically redundant. Do not add receipt caching, arbitrary evidence adoption or a second runner. Changed inputs invalidate affected proof; changed final heads require fresh exact-head CI and independent review. Preserve every applicable final gate.
 
+Serial is the canonical default. For an owner-approved opt-in invocation, use `local --verification parallel --approve-parallel` as documented in the [DevCore contract](../../../.devcore/README.md#parallel-verification). The handoff checks the installed executable, requires a stable workstation preflight, and issues a receipt after candidate-bound coverage, required gates and cleanup pass. Use `local --verification serial` for explicit rollback. Preserve failed or deferred evidence and diagnose it before choosing another invocation. Default adoption requires independent approval after three comparable passing serial/parallel pairs, at least 20% end-to-end improvement and real two-agent acceptance.
+
 ## Final candidate checks
 
 1. **Review the exact diff.** Run `git diff --stat origin/main...HEAD` and read the full diff. Confirm every changed path is in ticket scope.

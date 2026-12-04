@@ -75,6 +75,8 @@ class ApplicationAndEngineeringRoutingTests(unittest.TestCase):
             "mix.lock",
             ".credo.exs",
             "tools/architecture/ash_write_boundary.ex",
+            "tools/local_verification.py",
+            "tools/parallel_admission.py",
             ".github/workflows/application-ci.yml",
             "config/test.exs",
             "priv/repo/migrations/20261022104847_initialize_extensions_1.exs",
