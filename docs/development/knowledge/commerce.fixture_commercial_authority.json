@@ -6,7 +6,7 @@
     "WELL-237"
   ],
   "implementation_revision": {
-    "git_sha": "7d8bb2d68c1ff2754691219b064176f51481725f",
+    "git_sha": "9d1972dc0357edc836f342ac25c240ebe30ca1b6",
     "semantics": "TEST commercial authority with decision-bound Audit, provider-disabled component refunds, existing verified-excess recognition, and retention-safe migration rollback. Purchase projection covers all refund collections and first closure rechecks the identified collection. Commercial revocation records the current locked approval authority and session within the Identity transaction."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -707,7 +707,7 @@
       "id": "visibility",
       "path": "test/support/commerce/fixture_commercial_cases.ex",
       "symbol": "defp project",
-      "sha256": "cc92451de1c4d440b1c41357b26ab9a73f8cd6bc478dc6403c83670e283ceb80"
+      "sha256": "85a1b2db0d5b05f4e0a078534683334c574680002901628477bd2f66de6c81df"
     },
     {
       "id": "identity",
@@ -749,7 +749,7 @@
       "id": "refund",
       "path": "test/support/commerce/fixture_refunds.ex",
       "symbol": "def receive_commercial_settlement",
-      "sha256": "81ac8d88256501137d0b674164b5a188bf5d9c81a9c35f6139fd24fd67583e7e"
+      "sha256": "444b0058824759b6b3b0b293af73189df8a07d53e578f90da5d3d6a6dc4db298"
     },
     {
       "id": "refund_resource",
@@ -791,7 +791,7 @@
       "id": "restart",
       "path": "test/proof/well221_refund_restart.exs",
       "symbol": "schedule_and_run_triggers",
-      "sha256": "2e6f48b9817b9fa3180880aee95f96b80863bacbcc01482f2544939d32ff2321"
+      "sha256": "6426763cccd73708b25e1331220505efabd0a225dc86247825d55039b7270723"
     },
     {
       "id": "build_fence",

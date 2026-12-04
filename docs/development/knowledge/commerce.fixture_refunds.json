@@ -6,7 +6,7 @@
     "WELL-221"
   ],
   "implementation_revision": {
-    "git_sha": "d70eb9b9e663e53864edf7135bd0310c2f8dcdc8",
+    "git_sha": "9d1972dc0357edc836f342ac25c240ebe30ca1b6",
     "semantics": "Provider-disabled refund dispatch, recoverable capped reads, source-qualified excess, durable provider ID conflict classification and privacy-safe Entitlements convergence."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -830,25 +830,25 @@
       "id": "requests",
       "path": "test/support/commerce/fixture_refunds.ex",
       "symbol": "def authorize(credentials, proof)",
-      "sha256": "81ac8d88256501137d0b674164b5a188bf5d9c81a9c35f6139fd24fd67583e7e"
+      "sha256": "444b0058824759b6b3b0b293af73189df8a07d53e578f90da5d3d6a6dc4db298"
     },
     {
       "id": "claim",
       "path": "test/support/commerce/fixture_refunds.ex",
       "symbol": "defp committed_claim?",
-      "sha256": "81ac8d88256501137d0b674164b5a188bf5d9c81a9c35f6139fd24fd67583e7e"
+      "sha256": "444b0058824759b6b3b0b293af73189df8a07d53e578f90da5d3d6a6dc4db298"
     },
     {
       "id": "owner_read",
       "path": "test/support/commerce/fixture_refunds.ex",
       "symbol": "def read_due",
-      "sha256": "81ac8d88256501137d0b674164b5a188bf5d9c81a9c35f6139fd24fd67583e7e"
+      "sha256": "444b0058824759b6b3b0b293af73189df8a07d53e578f90da5d3d6a6dc4db298"
     },
     {
       "id": "qualification",
       "path": "test/support/commerce/fixture_refunds.ex",
       "symbol": "defp qualify_progress",
-      "sha256": "81ac8d88256501137d0b674164b5a188bf5d9c81a9c35f6139fd24fd67583e7e"
+      "sha256": "444b0058824759b6b3b0b293af73189df8a07d53e578f90da5d3d6a6dc4db298"
     },
     {
       "id": "excess",
@@ -914,7 +914,7 @@
       "id": "fresh",
       "path": "test/proof/well221_refund_restart.exs",
       "symbol": "WELL221_COMPLETED",
-      "sha256": "2e6f48b9817b9fa3180880aee95f96b80863bacbcc01482f2544939d32ff2321"
+      "sha256": "6426763cccd73708b25e1331220505efabd0a225dc86247825d55039b7270723"
     },
     {
       "id": "bundle",

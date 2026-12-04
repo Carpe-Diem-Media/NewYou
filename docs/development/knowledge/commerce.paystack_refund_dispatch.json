@@ -6,7 +6,7 @@
     "WELL-194"
   ],
   "implementation_revision": {
-    "git_sha": "d70eb9b9e663e53864edf7135bd0310c2f8dcdc8",
+    "git_sha": "9d1972dc0357edc836f342ac25c240ebe30ca1b6",
     "semantics": "Internal source qualification, potentially emitted claim, bounded lookup, and signed receipt intake. Owning correction admission and settlement are pending."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -71,7 +71,7 @@
         "The committed winner can send one loopback POST."
       ],
       "caller_constraints": [
-        "TEST compile only. Digest-only reservations and Create remain confined to loopback until Commerce retains genuine correction authority."
+        "TEST only, pinned loopback. The claimant and transport reference must match a retained applied Commerce correction and its WELL-221 refund obligation."
       ],
       "source_ids": [
         "dispatch",
@@ -133,7 +133,7 @@
   ],
   "request_flow": [
     {
-      "summary": "Under the Purchase lock, read the E1b-qualified original transaction, claimed checkout, and accepted component allocation. Record the exact binding and request bytes digest.",
+      "summary": "The Commerce proposal, independent approval and apply interfaces bind an exact claimant and accepted Plan allocation. The WELL-221 obligation retains the authoritative reserved amount. The transport owner derives its immutable reference and authority binding from that applied decision.",
       "source_ids": [
         "source",
         "intent",
@@ -148,7 +148,7 @@
       ]
     },
     {
-      "summary": "Complete both filtered Lists and match exact scope before numeric Fetch. Take the Purchase lock, then the refund intent lock. Check signed and earlier reconciliation evidence for contradictions and retain the scoped observation with read provenance.",
+      "summary": "Corroborate both filtered Lists and numeric Fetch. Lock Purchase then refund intent and preserve read evidence. An eligible processed refund settles the same WELL-221 obligation while the lock still excludes contradictory signed evidence.",
       "source_ids": [
         "dispatch",
         "observation",
@@ -237,10 +237,11 @@
     {
       "path": "test/new_you/commerce/paystack_refund_source_test.exs",
       "cases": [
-        "only the bound payer and qualified provider source resolve the original component allocation"
+        "settlement commits before contradictory signed evidence",
+        "contradictory signed evidence commits before settlement"
       ],
-      "proves": "Independent PostgreSQL reservation and dispatch contenders, exact replay and changed-authority rejection, obligation rollback, one counted TLS POST after commit, a dropped connection after receiver acceptance, fresh process same-reference recovery, and signed replay with amount mismatch rejection. A signed terminal contradiction fences the otherwise matching read. Fabricated claim inputs and caller-supplied lookup tuples cannot enter the transport. A single filtered List cannot authorize numeric Fetch. A contradictory receipt commits on a separate connection while Fetch is in flight, and the following locked evidence transaction preserves both facts and returns unresolved.",
-      "limits": "Synthetic E1b source, signed payloads and pinned loopback receiver. No genuine provider or Entitlements effects.",
+      "proves": "The owning TEST approval and apply interfaces authorize the exact Plan obligation. Independent PostgreSQL contenders reserve and dispatch once. A fresh BEAM reconciles the accepted POST after a lost response. Independent signed receipt and settlement transactions in both orderings preserve evidence and financial history. Entitlements ends the exact source idempotently. Finance sees the authoritative outstanding amount.",
+      "limits": "Synthetic accounts and a qualified TEST payment setup with a pinned loopback receiver. Recovery invokes the owning reconciliation entry point in a fresh BEAM. Missing-job reconstruction and real Paystack operations are outside this proof.",
       "source_ids": [
         "test"
       ]
@@ -286,8 +287,7 @@
     }
   ],
   "proof_limitations": [
-    "DEV has no Create or digest-only admission action. The locked evidence commit records provider facts. Genuine correction admission, monetary settlement, scheduled recovery, Entitlements delivery and Finance recovery remain open.",
-    "A fresh test process and controlled HTTP receiver establish local transport behavior. Provider TEST operations and release proof remain separately authorized."
+    "The TEST Plan path uses retained E2a approval. DEV has no Create or corresponding genuine authority writer. Excess collections, scheduled missing-job recovery, and remaining cumulative and Finance proofs stay open."
   ],
   "follow_up_tickets": [
     "WELL-194"
@@ -315,7 +315,7 @@
       "id": "dispatch",
       "path": "lib/new_you/commerce/paystack_refund_dispatch.ex",
       "symbol": "defp dispatch_once",
-      "sha256": "73102361bf74dd8e37b708561bac2dc7fcacac26c83635e32e273eea9300cc48"
+      "sha256": "81b5cd03210d24b453519769f636ff234cd1088979b8431ce30eae47d84c5742"
     },
     {
       "id": "transport",
@@ -351,7 +351,7 @@
       "id": "test",
       "path": "test/new_you/commerce/paystack_refund_source_test.exs",
       "symbol": "assert_independent_claim_winner",
-      "sha256": "42c4ade6472aecbaebe229771ae12b869a8e2a80fe1c2f8e5a3f20c57fe103b8"
+      "sha256": "1e5cd378c820ba7f5a7117ff8de5885cd60c0182d81bc3b7d63fd763a62c9029"
     }
   ]
 }
