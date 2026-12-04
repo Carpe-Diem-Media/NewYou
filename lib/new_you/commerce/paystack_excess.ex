@@ -87,13 +87,36 @@ if Mix.env() in [:dev, :test] do
 
     def verify_reference_locked(binding_id) do
       with true <- Ash.DataLayer.in_transaction?(Purchase),
-           {:ok, %PaystackExcessBinding{} = binding} <-
+           {:ok, %PaystackExcessBinding{initialize_operation_id: operation_id} = binding}
+           when is_binary(operation_id) <-
              Ash.get(PaystackExcessBinding, binding_id, authorize?: false),
            {:ok, _, _} <- primary_scope_locked(binding.primary_payment_id) do
         {:ok, binding.reference}
       else
         _ -> @unavailable
       end
+    end
+
+    def initialize_source_locked(binding_id) do
+      with true <- Ash.DataLayer.in_transaction?(Purchase),
+           {:ok, %PaystackExcessBinding{primary_payment_id: payment_id}} <-
+             Ash.get(PaystackExcessBinding, binding_id, authorize?: false),
+           {:ok, _, purchase} <- primary_scope_locked(payment_id),
+           {:ok, %PaystackExcessBinding{} = binding} <-
+             PaystackExcessBinding
+             |> Ash.Query.filter(id == ^binding_id)
+             |> Ash.Query.lock(:for_update)
+             |> Ash.read_one(authorize?: false) do
+        {:ok, binding, purchase}
+      else
+        _ -> @unavailable
+      end
+    end
+
+    def secondary_observed?(reference) do
+      HostedPaymentReceipt
+      |> Ash.Query.filter(requested_reference == ^reference and outcome == :succeeded)
+      |> Ash.exists(authorize?: false)
     end
 
     defp settle_collection(receipt, primary, purchase) do

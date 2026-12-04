@@ -31,11 +31,27 @@ nil = Process.whereis(NewYou.Repo)
 
 case Mix.env() do
   :dev ->
+    System.delete_env("NEW_YOU_PAYSTACK_TEST_APPROVED_EXCESS_INITIALIZE")
     System.delete_env("NEW_YOU_PAYSTACK_TEST_ENABLED")
     {:error, :checkout_unavailable} = PaystackTestIntegration.settings(attempt)
     System.put_env("NEW_YOU_PAYSTACK_TEST_ENABLED", "true")
     {:ok, %{listener: :paystack} = settings} = PaystackTestIntegration.settings(attempt)
     {:error, :checkout_unavailable} = PaystackTestIntegration.settings(Ecto.UUID.generate())
+    operation = Ecto.UUID.generate()
+    {:error, :checkout_unavailable} = HostedCheckout.initialize_excess(attempt, operation)
+
+    System.put_env(
+      "NEW_YOU_PAYSTACK_TEST_APPROVED_EXCESS_INITIALIZE",
+      attempt <> ":" <> operation
+    )
+
+    {:ok, %{listener: :paystack, attempt_id: ^operation}} =
+      PaystackTestIntegration.excess_initialize_settings(attempt, operation)
+
+    {:error, :checkout_unavailable} =
+      HostedCheckout.initialize_excess(Ecto.UUID.generate(), operation)
+
+    System.delete_env("NEW_YOU_PAYSTACK_TEST_APPROVED_EXCESS_INITIALIZE")
 
     for value <- [attempt, settings.restricted_key, settings.email, settings.capability_key] do
       false = String.contains?(inspect(settings), value)
@@ -141,6 +157,8 @@ case Mix.env() do
     false = function_exported?(PaystackTestIntegration, :settings, 1)
     {:error, :provider_disabled} = HostedCheckout.prepare(%{}, %{}, scope)
     {:error, :provider_disabled} = HostedCheckout.initialize(%{}, %{}, scope)
+    {:error, :provider_disabled} = HostedCheckout.initialize_excess(attempt, attempt)
+    false = function_exported?(PaystackTestIntegration, :excess_initialize_settings, 2)
     {:error, :provider_disabled} = HostedCheckout.recover(%{}, %{}, scope)
     false = Code.ensure_loaded?(NewYouWeb.PaystackTestWebhook)
     false = Code.ensure_loaded?(NewYou.Commerce.Workers.VerifyPaystackTestReference)

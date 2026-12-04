@@ -2,19 +2,34 @@ defmodule NewYou.Commerce.PaystackTestIntegration do
   @moduledoc false
 
   if Mix.env() in [:dev, :test] do
-    alias NewYou.Commerce.HostedDispatch
+    alias NewYou.Commerce.{HostedDispatch, PaystackExcessBinding}
     alias Plug.Crypto.MessageEncryptor
 
     @derive {Inspect, only: []}
     defstruct [:attempt_id, :restricted_key, :email, :capability_key, :listener]
 
     def settings(attempt_id) when is_binary(attempt_id) do
+      checkout_settings(attempt_id, configuration())
+    end
+
+    def settings(_), do: {:error, :checkout_unavailable}
+
+    def excess_initialize_settings(binding_id, operation_id) do
+      if System.get_env("NEW_YOU_PAYSTACK_TEST_APPROVED_EXCESS_INITIALIZE") ==
+           binding_id <> ":" <> operation_id do
+        checkout_settings(operation_id, excess_configuration(operation_id))
+      else
+        {:error, :checkout_unavailable}
+      end
+    end
+
+    defp checkout_settings(attempt_id, config) do
       with %{
              attempt_id: ^attempt_id,
              restricted_key: credential,
              email: email,
              capability_key: <<_::256>>
-           } = config <- configuration(),
+           } <- config,
            true <-
              is_binary(credential) and Regex.match?(~r/\Ark_test_[a-zA-Z0-9_-]+\z/, credential),
            {:ok, ^email} <- NewYou.Identity.Email.canonicalize(email) do
@@ -23,8 +38,6 @@ defmodule NewYou.Commerce.PaystackTestIntegration do
         _ -> {:error, :checkout_unavailable}
       end
     end
-
-    def settings(_), do: {:error, :checkout_unavailable}
 
     def reconciliation_enabled?,
       do:
@@ -84,13 +97,28 @@ defmodule NewYou.Commerce.PaystackTestIntegration do
     def seal(%HostedDispatch{} = attempt, url, key),
       do: MessageEncryptor.encrypt(url, capability_context(attempt), key, "")
 
+    def seal(%PaystackExcessBinding{} = binding, url, key),
+      do: MessageEncryptor.encrypt(url, capability_context(binding), key, "")
+
     def unseal(%HostedDispatch{provider_capability: ciphertext} = attempt, key)
         when is_binary(ciphertext),
         do: MessageEncryptor.decrypt(ciphertext, capability_context(attempt), key, "")
 
+    def unseal(%PaystackExcessBinding{initialize_capability: ciphertext} = binding, key)
+        when is_binary(ciphertext),
+        do: MessageEncryptor.decrypt(ciphertext, capability_context(binding), key, "")
+
     def unseal(_, _), do: :error
 
-    defp capability_context(attempt) do
+    defp capability_context(%PaystackExcessBinding{} = binding) do
+      :erlang.term_to_binary(
+        {:paystack_excess_checkout_v1, binding.id, binding.reference,
+         binding.initialize_operation_id, binding.initialize_digest},
+        [:deterministic]
+      )
+    end
+
+    defp capability_context(%HostedDispatch{} = attempt) do
       :erlang.term_to_binary(
         {:paystack_hosted_checkout_v1, attempt.integration, attempt.environment,
          attempt.attempt_id, attempt.claim_id, attempt.reference, attempt.source_digest},
@@ -99,6 +127,8 @@ defmodule NewYou.Commerce.PaystackTestIntegration do
     end
 
     if Mix.env() == :test do
+      defp excess_configuration(_operation_id), do: configuration()
+
       defp configuration do
         case {System.get_env("NEW_YOU_PAYSTACK_TEST_ENABLED"),
               Application.get_env(:new_you, :paystack_test_checkout)} do
@@ -112,12 +142,17 @@ defmodule NewYou.Commerce.PaystackTestIntegration do
         end
       end
     else
-      defp configuration do
+      defp configuration,
+        do: development_configuration(System.get_env("NEW_YOU_PAYSTACK_TEST_APPROVED_ATTEMPT_ID"))
+
+      defp excess_configuration(operation_id), do: development_configuration(operation_id)
+
+      defp development_configuration(attempt_id) do
         with "true" <- System.get_env("NEW_YOU_PAYSTACK_TEST_ENABLED"),
              {:ok, key} <-
                Base.decode64(System.get_env("NEW_YOU_PAYSTACK_TEST_CAPABILITY_KEY", "")) do
           %{
-            attempt_id: System.get_env("NEW_YOU_PAYSTACK_TEST_APPROVED_ATTEMPT_ID"),
+            attempt_id: attempt_id,
             restricted_key: System.get_env("NEW_YOU_PAYSTACK_TEST_RESTRICTED_KEY"),
             email: System.get_env("NEW_YOU_PAYSTACK_TEST_EMAIL"),
             capability_key: key,

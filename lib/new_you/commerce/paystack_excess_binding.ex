@@ -14,6 +14,16 @@ defmodule NewYou.Commerce.PaystackExcessBinding do
     references do
       reference :primary_payment, on_delete: :restrict
     end
+
+    check_constraints do
+      check_constraint [:initialize_operation_id, :initialize_digest, :initialize_capability],
+                       "commerce_paystack_excess_initialize_claim",
+                       check: """
+                       (initialize_operation_id IS NULL AND initialize_digest IS NULL AND initialize_capability IS NULL)
+                       OR (initialize_operation_id IS NOT NULL AND initialize_digest IS NOT NULL
+                           AND octet_length(initialize_digest) = 32)
+                       """
+    end
   end
 
   actions do
@@ -41,6 +51,24 @@ defmodule NewYou.Commerce.PaystackExcessBinding do
         upsert_condition expr(false)
         return_skipped_upsert? true
       end
+
+      update :claim_initialize do
+        public? false
+        accept [:initialize_operation_id, :initialize_digest]
+        filter expr(is_nil(initialize_operation_id))
+      end
+
+      update :retain_initialize do
+        public? false
+        accept [:initialize_capability]
+        argument :operation_id, :uuid, allow_nil?: false
+        argument :digest, :binary, allow_nil?: false, sensitive?: true
+
+        filter expr(
+                 initialize_operation_id == ^arg(:operation_id) and
+                   initialize_digest == ^arg(:digest) and is_nil(initialize_capability)
+               )
+      end
     end
   end
 
@@ -53,6 +81,9 @@ defmodule NewYou.Commerce.PaystackExcessBinding do
   attributes do
     uuid_v7_primary_key :id
     attribute :reference, :string, allow_nil?: false, sensitive?: true
+    attribute :initialize_operation_id, :uuid
+    attribute :initialize_digest, :binary, sensitive?: true
+    attribute :initialize_capability, :binary, sensitive?: true
     create_timestamp :bound_at
   end
 
@@ -66,5 +97,6 @@ defmodule NewYou.Commerce.PaystackExcessBinding do
   identities do
     identity :primary_payment, [:primary_payment_id]
     identity :reference, [:reference]
+    identity :initialize_operation, [:initialize_operation_id]
   end
 end

@@ -6,12 +6,14 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
   alias NewYou.Identity.CommercialGrantFixture, as: Grants
 
   alias NewYou.Commerce.{
+    HostedCheckout,
     HostedCheckoutReceiver,
     HostedDispatch,
     HostedPaymentEvidence,
     HostedPaymentReceipt,
     OfferAdmission,
     PaystackCheckout,
+    PaystackExcessBinding,
     PaystackRefundDispatch,
     PaystackRefundIntent,
     PaystackRefundReceipt,
@@ -37,8 +39,16 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
     exercise_refund_order(:dispute_first)
   end
 
-  test "a corroborated provider failure leaves the approved refund owed" do
+  test "a pending refund that fails still leaves the approved refund owed" do
     exercise_refund_order(:provider_failed)
+  end
+
+  test "a needs-attention refund remains owed and cannot deliver a correction" do
+    exercise_refund_order(:provider_needs_attention)
+  end
+
+  test "a provider rejection and empty lookup preserve the exact owed refund" do
+    exercise_refund_order(:provider_rejected)
   end
 
   test "a verified bound second collection records and settles only its own make-whole debt" do
@@ -63,6 +73,14 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
 
   test "secondary Verify retains an exact response mismatch without admitting excess money" do
     exercise_refund_order(:excess_verify_mismatch)
+  end
+
+  test "secondary Initialize consumes one committed claim and replays the retained checkout" do
+    exercise_refund_order(:excess_initialize)
+  end
+
+  test "secondary Initialize stays fenced after the receiver drops the response" do
+    exercise_refund_order(:excess_initialize_lost)
   end
 
   defp exercise_refund_order(order) do
@@ -174,6 +192,28 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
     source
   end
 
+  defp finish_order(mode, source, _payer, _recipient, _)
+       when mode in [:excess_initialize, :excess_initialize_lost] do
+    grant_original_plan(source)
+    {:ok, binding} = Commerce.bind_paystack_excess_reference(source.payment_id)
+    operation = uuid()
+    url = "https://checkout.paystack.com/secondary-fixture"
+    parent = self()
+
+    reply = secondary_initialize_reply(mode, binding, operation, parent, url)
+
+    HostedCheckoutReceiver.with_bound_receiver(reply, fn listener, tag ->
+      with_secondary_initialize_settings(binding, operation, listener, fn scope, settings ->
+        assert_secondary_initialize(mode, binding, operation, tag, url)
+        assert_changed_initialize_denied(binding, operation, scope, settings)
+        refute_receive {^tag, _, _, _, _}
+      end)
+    end)
+
+    assert_source_right(source, :held_unconsumed)
+    assert {:ok, []} = Commerce.open_plan_payment_consequences(source.purchase_id)
+  end
+
   defp finish_order(order, source, payer, _recipient, _)
        when order in [:excess_verify, :excess_verify_mismatch] do
     grant_original_plan(source)
@@ -188,20 +228,31 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
         :excess_verify_mismatch -> {Commerce.PaystackExcess.new_reference(), :quarantined}
       end
 
-    reply = fn conn, _ ->
-      HostedCheckoutReceiver.json(conn, 200, %{
-        status: true,
-        data: %{
-          id: transaction,
-          reference: response_reference,
-          domain: "test",
-          channel: "card",
-          currency: source.currency,
-          amount: source.amount_minor,
-          requested_amount: source.amount_minor,
-          status: "success"
-        }
-      })
+    reply = fn
+      %{method: "POST"} = conn, %{"reference" => reference} ->
+        HostedCheckoutReceiver.json(conn, 200, %{
+          status: true,
+          data: %{
+            reference: reference,
+            authorization_url: "https://checkout.paystack.com/secondary-fixture",
+            access_code: "secondary-fixture"
+          }
+        })
+
+      conn, _ ->
+        HostedCheckoutReceiver.json(conn, 200, %{
+          status: true,
+          data: %{
+            id: transaction,
+            reference: response_reference,
+            domain: "test",
+            channel: "card",
+            currency: source.currency,
+            amount: source.amount_minor,
+            requested_amount: source.amount_minor,
+            status: "success"
+          }
+        })
     end
 
     HostedCheckoutReceiver.with_bound_receiver(reply, fn listener, tag ->
@@ -210,6 +261,12 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
       System.put_env(scope, binding.id <> ":" <> operation)
 
       try do
+        assert {:error, :unavailable} =
+                 HostedPaymentEvidence.verify_excess(binding.id, operation, listener)
+
+        refute_received {^tag, _, _, _, _}
+        initialize_secondary_fixture(binding, listener, tag)
+
         assert {:error, :unavailable} =
                  HostedPaymentEvidence.verify_excess(binding.id, uuid(), listener)
 
@@ -335,6 +392,130 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
       approve_refund(fixture, source),
       order
     )
+  end
+
+  defp secondary_initialize_reply(:excess_initialize_lost, _, _, _, _) do
+    fn _conn, _ -> Process.exit(self(), :kill) end
+  end
+
+  defp secondary_initialize_reply(:excess_initialize, binding, operation, parent, url) do
+    fn conn, _ ->
+      send(
+        parent,
+        {:secondary_claim_at_receiver, observe_initialize_claim(binding.id, operation)}
+      )
+
+      HostedCheckoutReceiver.json(conn, 200, %{
+        status: true,
+        data: %{
+          reference: binding.reference,
+          authorization_url: url,
+          access_code: "secondary-fixture"
+        }
+      })
+    end
+  end
+
+  defp observe_initialize_claim(binding_id, operation) do
+    Sandbox.unboxed_run(Repo, fn ->
+      Ash.transact(
+        Purchase,
+        fn ->
+          match?(
+            {:ok, %PaystackExcessBinding{initialize_operation_id: ^operation}, _},
+            Commerce.PaystackExcess.initialize_source_locked(binding_id)
+          )
+        end,
+        timeout: 1_000
+      )
+    end)
+  end
+
+  defp assert_secondary_initialize(mode, binding, operation, tag, url) do
+    assert {:error, :checkout_unavailable} = HostedCheckout.initialize_excess(binding.id, uuid())
+    refute_received {^tag, _, _, _, _}
+
+    {status, expected_url} =
+      if mode == :excess_initialize, do: {:retained, url}, else: {:ambiguous, nil}
+
+    initialize = fn -> HostedCheckout.initialize_excess(binding.id, operation) end
+    results = contend(initialize)
+
+    assert Enum.any?(
+             results,
+             &match?({:ok, %{status: ^status, authorization_url: ^expected_url}}, &1)
+           )
+
+    reference = binding.reference
+
+    assert_receive {^tag, "POST", "/transaction/initialize", ["Bearer rk_test_fixture_well218"],
+                    %{
+                      "reference" => ^reference,
+                      "currency" => "ZAR",
+                      "amount" => "39900",
+                      "channels" => ["card"],
+                      "email" => "checkout-fixture@example.com"
+                    } = payload}
+
+    assert map_size(payload) == 5
+
+    if mode == :excess_initialize, do: assert_receive({:secondary_claim_at_receiver, {:ok, true}})
+    assert {:ok, %{status: ^status, authorization_url: ^expected_url}} = initialize.()
+  end
+
+  defp assert_changed_initialize_denied(binding, operation, scope, settings) do
+    Application.put_env(:new_you, :paystack_test_checkout, %{
+      settings
+      | email: "changed@example.com"
+    })
+
+    assert {:error, :checkout_unavailable} =
+             HostedCheckout.initialize_excess(binding.id, operation)
+
+    replacement = uuid()
+    Application.put_env(:new_you, :paystack_test_checkout, %{settings | attempt_id: replacement})
+    System.put_env(scope, binding.id <> ":" <> replacement)
+
+    assert {:error, :checkout_unavailable} =
+             HostedCheckout.initialize_excess(binding.id, replacement)
+  end
+
+  defp initialize_secondary_fixture(binding, listener, tag) do
+    operation = uuid()
+
+    with_secondary_initialize_settings(binding, operation, listener, fn _, _ ->
+      assert {:ok, %{status: :retained}} = HostedCheckout.initialize_excess(binding.id, operation)
+      ref = binding.reference
+      assert_receive {^tag, "POST", "/transaction/initialize", _, %{"reference" => ^ref}}
+    end)
+  end
+
+  defp with_secondary_initialize_settings(binding, operation, listener, run) do
+    scope = "NEW_YOU_PAYSTACK_TEST_APPROVED_EXCESS_INITIALIZE"
+    key = :paystack_test_checkout
+    previous_scope = System.get_env(scope)
+    previous_settings = Application.get_env(:new_you, key)
+
+    settings = %{
+      attempt_id: operation,
+      restricted_key: "rk_test_fixture_well218",
+      email: "checkout-fixture@example.com",
+      capability_key: :crypto.strong_rand_bytes(32),
+      listener: listener
+    }
+
+    System.put_env(scope, binding.id <> ":" <> operation)
+    Application.put_env(:new_you, key, settings)
+
+    try do
+      run.(scope, settings)
+    after
+      if previous_scope, do: System.put_env(scope, previous_scope), else: System.delete_env(scope)
+
+      if previous_settings,
+        do: Application.put_env(:new_you, key, previous_settings),
+        else: Application.delete_env(:new_you, key)
+    end
   end
 
   defp assert_secondary_verify_effect(:qualified, source, transaction, payer) do
@@ -464,7 +645,7 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
 
   defp settle_excess(
          intent,
-         payer,
+         _payer,
          after_dispatch,
          after_reconciliation \\ fn -> :ok end,
          status \\ "processed"
@@ -495,11 +676,18 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
     end
 
     HostedCheckoutReceiver.with_bound_receiver(reply, fn listener, tag ->
-      assert {:ok, _} = PaystackRefundDispatch.dispatch(payer.credentials, intent.id, listener)
+      assert {:error, :refund_dispatch_unavailable} =
+               PaystackRefundDispatch.dispatch_owned_excess(intent.id, <<0::256>>, listener)
+
+      dispatch = fn ->
+        PaystackRefundDispatch.dispatch_owned_excess(intent.id, intent.request_digest, listener)
+      end
+
+      assert [{:ok, %{claim_id: claim}}, {:ok, %{claim_id: claim}}] = contend(dispatch)
       after_dispatch.()
       result = recover(intent.id, listener)
       after_reconciliation.()
-      assert {:ok, _} = PaystackRefundDispatch.dispatch(payer.credentials, intent.id, listener)
+      assert {:ok, %{claim_id: ^claim}} = dispatch.()
       assert_receive {^tag, "POST", "/refund", _, _}
       refute_received {^tag, "POST", "/refund", _, _}
       result
@@ -649,7 +837,7 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
       "domain" => "test",
       "currency" => "ZAR",
       "amount" => attrs.amount_minor,
-      "status" => if(order == :provider_failed, do: "failed", else: "processed")
+      "status" => initial_refund_status(order)
     }
 
     reply = fn
@@ -662,8 +850,6 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
             "currency" => Map.fetch!(payload, "currency")
         }
 
-        Agent.update(provider, fn _ -> accepted end)
-
         observed =
           Sandbox.unboxed_run(Repo, fn ->
             Ash.get!(PaystackRefundIntent, persisted.id, authorize?: false)
@@ -671,11 +857,7 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
 
         send(parent, {:claim_at_wire, observed.state, observed.claim_id, observed.request_digest})
 
-        # Close the actual connection after reading the entire request and before
-        # sending headers. The following reads model the receiver's durable record.
-        {Bandit.Adapter, %{transport: %Bandit.HTTP1.Socket{socket: socket}}} = conn.adapter
-        :ok = ThousandIsland.Socket.close(socket)
-        Plug.Conn.halt(%{conn | state: :sent})
+        simulated_refund_response(order, conn, provider, accepted)
 
       %{method: "GET", request_path: "/refund"} = conn, _ ->
         query = URI.decode_query(conn.query_string)
@@ -759,16 +941,33 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
         persisted.id,
         refund,
         listener,
-        before_fetch
+        before_fetch,
+        provider
       )
 
       assert_receive {^tag, "GET", "/refund", _, _}
-      assert_receive {^tag, "GET", "/refund", _, _}
+      if order != :provider_rejected, do: assert_receive({^tag, "GET", "/refund", _, _})
       refute_receive {^tag, "POST", "/refund", _, _}, 6_000
       assert_finance_outstanding(source, finance, order)
 
       assert {:ok, %{claim_id: ^claim, state: :unresolved}} = record(attrs)
     end)
+  end
+
+  defp initial_refund_status(:provider_failed), do: "pending"
+  defp initial_refund_status(:provider_needs_attention), do: "needs-attention"
+  defp initial_refund_status(_), do: "processed"
+
+  defp simulated_refund_response(:provider_rejected, conn, _provider, _accepted) do
+    HostedCheckoutReceiver.json(conn, 400, %{status: false, code: "invalid_params"})
+  end
+
+  defp simulated_refund_response(_, conn, provider, accepted) do
+    Agent.update(provider, fn _ -> accepted end)
+    # Cut the TLS connection after reading all request bytes and before sending headers.
+    {Bandit.Adapter, %{transport: %Bandit.HTTP1.Socket{socket: socket}}} = conn.adapter
+    :ok = ThousandIsland.Socket.close(socket)
+    Plug.Conn.halt(%{conn | state: :sent})
   end
 
   defp assert_settlement_order(
@@ -778,7 +977,8 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
          intent_id,
          refund,
          listener,
-         before_fetch
+         before_fetch,
+         _provider
        ) do
     assert %{status: :ok, cleanup: :confirmed, marker: :well221_completed} =
              recover_in_fresh_beam(refund_id, intent_id)
@@ -804,7 +1004,8 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
          intent_id,
          refund,
          listener,
-         before_fetch
+         before_fetch,
+         _provider
        ) do
     assert_signed_receipts(intent_id, refund, listener, before_fetch)
     assert %{state: :owed, processed_receipt_id: nil} = read_obligation(refund_id)
@@ -819,7 +1020,8 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
          intent_id,
          _refund,
          listener,
-         before_fetch
+         before_fetch,
+         _provider
        ) do
     Agent.update(before_fetch, fn _ -> fn -> record_pending_dispute(source) end end)
 
@@ -837,13 +1039,39 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
          intent_id,
          _refund,
          listener,
-         _before_fetch
+         _before_fetch,
+         provider
        ) do
     assert_reservation_crash(intent_id)
+    assert {:ok, %{status: :pending, provider_refund_id: id}} = recover(intent_id, listener)
+    assert %{state: :owed, processed_receipt_id: nil} = read_obligation(refund_id)
+    Agent.update(provider, &Map.put(&1, "status", "failed"))
     assert {:ok, %{status: :failed}} = recover(intent_id, listener)
     assert %{reconcile_round: 2} = Ash.get!(PaystackRefundIntent, intent_id, authorize?: false)
-    assert [%{status: :failed}] = refund_receipts(intent_id, :reconciliation)
+
+    assert MapSet.new(
+             refund_receipts(intent_id, :reconciliation),
+             &{&1.provider_refund_id, &1.status}
+           ) == MapSet.new([{id, :pending}, {id, :failed}])
+
     assert %{state: :owed, processed_receipt_id: nil} = read_obligation(refund_id)
+    assert_source_right(source, :held_unconsumed)
+  end
+
+  defp assert_settlement_order(order, source, refund_id, intent_id, _, listener, _, _)
+       when order in [:provider_needs_attention, :provider_rejected] do
+    case order do
+      :provider_needs_attention ->
+        assert {:ok, %{status: :needs_attention}} = recover(intent_id, listener)
+        assert [%{status: :needs_attention}] = refund_receipts(intent_id, :reconciliation)
+
+      :provider_rejected ->
+        assert {:unresolved, :uncorroborated_refund} = recover(intent_id, listener)
+        assert [] = refund_receipts(intent_id, :reconciliation)
+    end
+
+    assert %{state: :owed, processed_receipt_id: nil} = read_obligation(refund_id)
+    assert {:error, :refund_unavailable} = Commerce.deliver_fixture_refund(refund_id)
     assert_source_right(source, :held_unconsumed)
   end
 
@@ -1084,6 +1312,9 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
     wrong_amount =
       Jason.encode!(%{event: "refund.processed", data: Map.update!(refund, "amount", &(&1 + 1))})
 
+    wrong_environment =
+      Jason.encode!(%{event: "refund.processed", data: Map.put(refund, "domain", "live")})
+
     assert {:error, :unauthenticated} =
              HostedPaymentEvidence.ingest_paystack_refund_fixture(
                processed,
@@ -1092,18 +1323,28 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
                now
              )
 
-    assert {:error, :unsupported} =
+    for body <- [wrong_amount, wrong_environment] do
+      assert {:error, :unsupported} =
+               HostedPaymentEvidence.ingest_paystack_refund_fixture(body, sign.(body), mode, now)
+    end
+
+    assert [:ok, :ok] =
+             contend(fn ->
+               HostedPaymentEvidence.ingest_paystack_refund_fixture(
+                 processed,
+                 sign.(processed),
+                 mode,
+                 now
+               )
+             end)
+
+    assert :ok =
              HostedPaymentEvidence.ingest_paystack_refund_fixture(
-               wrong_amount,
-               sign.(wrong_amount),
+               pending,
+               sign.(pending),
                mode,
                now
              )
-
-    for body <- [processed, processed, pending] do
-      assert :ok =
-               HostedPaymentEvidence.ingest_paystack_refund_fixture(body, sign.(body), mode, now)
-    end
 
     receipts = refund_receipts(intent_id, :webhook)
 

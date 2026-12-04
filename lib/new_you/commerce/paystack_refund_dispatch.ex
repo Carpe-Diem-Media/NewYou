@@ -36,13 +36,13 @@ if Mix.env() in [:dev, :test] do
       @tls_options [transport_opts: [verify: :verify_peer]]
 
       def dispatch_owned_excess(id, digest) when is_binary(id) and byte_size(digest) == 32 do
-        with {:ok, ^id} <- Ecto.UUID.cast(id),
-             {:ok, _} <- approved_create_settings(id, digest),
-             false <- Ash.DataLayer.in_transaction?(Purchase),
-             {:ok, decision} <- Ash.transact(Purchase, fn -> claim_owned_excess(id, digest) end) do
-          after_commit(decision, &owner_dispatch_clear?/1, &approved_create_request/1)
-        else
-          _ -> @unavailable
+        with {:ok, _} <- approved_create_settings(id, digest) do
+          fields =
+            if operation_authorized?(@automatic_read_scope, id, digest),
+              do: %{reconcile_after: DateTime.utc_now()},
+              else: %{}
+
+          dispatch_owner(id, digest, fields, &approved_create_request/1)
         end
       end
 
@@ -70,38 +70,6 @@ if Mix.env() in [:dev, :test] do
 
       defp approved_create_settings(id, digest),
         do: approved_operation_settings(@create_scope, id, digest)
-
-      defp claim_owned_excess(id, digest) do
-        with {:ok, %PaystackRefundIntent{allocation: :excess, request_digest: ^digest} = intent} <-
-               Ash.get(PaystackRefundIntent, id, authorize?: false),
-             {:ok, source, _} <- PaystackRefundSource.bound_locked(intent.payment_id, :excess),
-             {:ok, current} <- Ash.get(PaystackRefundIntent, id, authorize?: false),
-             true <- Map.take(current, Map.keys(source)) == source do
-          claim_owned(current)
-        else
-          _ -> @unavailable
-        end
-      end
-
-      defp claim_owned(%PaystackRefundIntent{claim_id: id} = intent) when is_binary(id),
-        do: {:existing, intent}
-
-      defp claim_owned(%PaystackRefundIntent{} = intent) do
-        due =
-          if operation_authorized?(@automatic_read_scope, intent.id, intent.request_digest),
-            do: DateTime.utc_now()
-
-        with true <- owner_dispatch_clear?(intent),
-             {:ok, claimed} <-
-               Ash.update(intent, %{claim_id: Ash.UUID.generate(), reconcile_after: due},
-                 action: :claim_owned_excess,
-                 authorize?: false
-               ) do
-          {:claimed, claimed}
-        else
-          _ -> @unavailable
-        end
-      end
 
       defp approved_create_request(intent) do
         with {:ok, settings} <- approved_create_settings(intent.id, intent.request_digest) do
@@ -138,6 +106,25 @@ if Mix.env() in [:dev, :test] do
 
     if Mix.env() == :test do
       @fixture_key "rk_test_fixture_well218"
+
+      def dispatch_owned_excess(id, digest, %{port: port, certificate: certificate} = listener)
+          when is_binary(id) and byte_size(digest) == 32 and port in 1..65_535 and
+                 is_binary(certificate) do
+        {origin, options} = PaystackCheckout.loopback_connection(listener)
+
+        fields = %{
+          fixture_port: port,
+          fixture_certificate: certificate,
+          reconcile_after: DateTime.utc_now()
+        }
+
+        dispatch_owner(
+          id,
+          digest,
+          fields,
+          &claimed_refund_request(&1, origin, @fixture_key, options)
+        )
+      end
 
       def dispatch(credentials, id, %{port: port, certificate: certificate} = listener)
           when port in 1..65_535 and is_binary(certificate) do
@@ -208,6 +195,45 @@ if Mix.env() in [:dev, :test] do
         Ecto.Adapters.SQL.Sandbox.unboxed_run(Repo, fn ->
           reconcile_claim(intent.id, read)
         end)
+      end
+    end
+
+    defp dispatch_owner(id, digest, fields, build_request) do
+      with {:ok, ^id} <- Ecto.UUID.cast(id),
+           false <- Ash.DataLayer.in_transaction?(Purchase),
+           {:ok, decision} <-
+             Ash.transact(Purchase, fn -> claim_owned_excess(id, digest, fields) end) do
+        after_commit(decision, &owner_dispatch_clear?/1, build_request)
+      else
+        _ -> @unavailable
+      end
+    end
+
+    defp claim_owned_excess(id, digest, fields) do
+      with {:ok, %PaystackRefundIntent{allocation: :excess, request_digest: ^digest} = intent} <-
+             Ash.get(PaystackRefundIntent, id, authorize?: false),
+           {:ok, source, _} <- PaystackRefundSource.bound_locked(intent.payment_id, :excess),
+           {:ok, current} <- Ash.get(PaystackRefundIntent, id, authorize?: false),
+           true <- Map.take(current, Map.keys(source)) == source do
+        claim_owned(current, fields)
+      else
+        _ -> @unavailable
+      end
+    end
+
+    defp claim_owned(%PaystackRefundIntent{claim_id: id} = intent, _) when is_binary(id),
+      do: {:existing, intent}
+
+    defp claim_owned(%PaystackRefundIntent{} = intent, fields) do
+      with true <- owner_dispatch_clear?(intent),
+           {:ok, claimed} <-
+             Ash.update(intent, Map.put(fields, :claim_id, Ash.UUID.generate()),
+               action: :claim_owned_excess,
+               authorize?: false
+             ) do
+        {:claimed, claimed}
+      else
+        _ -> @unavailable
       end
     end
 

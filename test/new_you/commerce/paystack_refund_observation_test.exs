@@ -255,7 +255,9 @@ defmodule NewYou.Commerce.PaystackRefundObservationTest do
 
     receiver =
       Task.async(fn ->
-        {:ok, socket} = :gen_tcp.accept(listener, 1_000)
+        # The client owns the connection deadline and Task.await bounds the
+        # assertion. Do not start a second deadline before the request starts.
+        {:ok, socket} = :gen_tcp.accept(listener)
         {headers, body} = read_request(socket, "")
         :ok = :gen_tcp.close(socket)
         {headers, Jason.decode!(body), :gen_tcp.accept(listener, 600)}
