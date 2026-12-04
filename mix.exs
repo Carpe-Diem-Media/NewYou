@@ -167,8 +167,8 @@ defmodule NewYou.MixProject do
       "ecto.load": [&reject_campaign_storage!/1, "ecto.load"],
       "ecto.dump": [&reject_campaign_storage!/1, "ecto.dump"],
       "ash.reset": [&reject_campaign_storage!/1, "ash.reset"],
-      "ecto.migrate": [&reject_campaign_migration_override!/1, "ecto.migrate"],
-      "ecto.rollback": [&reject_campaign_migration_override!/1, "ecto.rollback"],
+      "ecto.migrate": &run_campaign_migration!("ecto.migrate", &1),
+      "ecto.rollback": &run_campaign_migration!("ecto.rollback", &1),
       test: ["ecto.migrate --quiet", "test --warnings-as-errors"],
       "assets.setup": ["tailwind.install --if-missing", "esbuild.install --if-missing"],
       "assets.build": ["compile", "tailwind new_you", "esbuild new_you"],
@@ -201,10 +201,12 @@ defmodule NewYou.MixProject do
     end
   end
 
-  defp reject_campaign_migration_override!(args) do
+  defp run_campaign_migration!(task, args) do
     if campaign_requested?() and Enum.any?(args, &campaign_migration_override?/1) do
       Mix.raise("Alternate migration targets are unavailable in DevCore campaign mode")
     end
+
+    Mix.Task.run(task, args)
   end
 
   defp campaign_migration_override?(arg) do

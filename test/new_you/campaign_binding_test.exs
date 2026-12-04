@@ -293,6 +293,19 @@ defmodule NewYou.CampaignBindingTest do
     refute File.exists?(Path.join(checkout, "filter-ran"))
   end
 
+  test "Mix passes migration override flags to the campaign guard" do
+    for task <- ["ecto.migrate", "ecto.rollback"] do
+      {output, status} =
+        System.cmd("mix", [task, "--migrations-path", "priv/repo/migrations"],
+          env: [{"DEVCORE_CAMPAIGN_MANIFEST_PATH", "/nonexistent"}],
+          stderr_to_stdout: true
+        )
+
+      assert status != 0
+      assert output =~ "Alternate migration targets are unavailable in DevCore campaign mode"
+    end
+  end
+
   defp opts(env, root) do
     [get_env: &Map.get(env, &1), now: @now, source: {root, @commit, @tree}, state_root: root]
   end
