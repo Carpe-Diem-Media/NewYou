@@ -6,7 +6,7 @@
     "WELL-194"
   ],
   "implementation_revision": {
-    "git_sha": "6e4d7b28ade3d89a8e99dca15ee48db58fe3c1b4",
+    "git_sha": "0cb5856c85bd443807df711e3fdc4e1811574b37",
     "semantics": "Internal source qualification, potentially emitted claim, bounded lookup, and signed receipt intake. Owning correction admission and settlement are pending."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -129,6 +129,19 @@
       "source_ids": [
         "receipt_migration"
       ]
+    },
+    {
+      "migration": "priv/repo/migrations/20261204055600_well194_refund_read_recovery.exs",
+      "tables": [
+        "commerce_paystack_refund_intents"
+      ],
+      "constraints": [
+        "paystack_refund_schedule_shape",
+        "paystack_refund_read_due"
+      ],
+      "source_ids": [
+        "schedule_migration"
+      ]
     }
   ],
   "request_flow": [
@@ -160,6 +173,14 @@
       "source_ids": [
         "intake",
         "receipt"
+      ]
+    },
+    {
+      "summary": "A TEST-only AshOban scheduler recreates due read work from the committed claim and pinned loopback listener. Reserve each of six bounded rounds before reading. Settlement clears due work in the same transaction that records the financial outcome. Exhaustion stops scheduling and preserves the owed obligation.",
+      "source_ids": [
+        "intent",
+        "dispatch",
+        "schedule_migration"
       ]
     }
   ],
@@ -241,10 +262,11 @@
         "contradictory signed evidence commits before settlement",
         "a pending dispute fences settlement and retains the processed provider observation"
       ],
-      "proves": "The owning TEST approval and apply interfaces authorize the exact Plan obligation. Independent PostgreSQL contenders reserve and dispatch once. A fresh BEAM reconciles the accepted POST after a lost response. Independent signed receipt and settlement transactions in both orderings preserve evidence and financial history. Entitlements ends the exact source idempotently. Finance sees the authoritative outstanding amount. A pending dispute committed during Fetch leaves the amount owed and the right held, with the processed provider observation retained.",
-      "limits": "Synthetic accounts and a qualified TEST payment setup with a pinned loopback receiver. Recovery invokes the owning reconciliation entry point in a fresh BEAM. Missing-job reconstruction and real Paystack operations are outside this proof.",
+      "proves": "The owning TEST approval and apply interfaces authorize the exact Plan obligation. Independent PostgreSQL contenders reserve and dispatch once. A fresh BEAM reconciles the accepted POST after a lost response. Independent signed receipt and settlement transactions in both orderings preserve evidence and financial history. Entitlements ends the exact source idempotently. Finance sees the authoritative outstanding amount. A pending dispute committed during Fetch leaves the amount owed and the right held, with the processed provider observation retained. The fresh BEAM has no read job before scheduler reconstruction. Completed work is no longer eligible. An unresolved final read exhausts the schedule and leaves the obligation owed.",
+      "limits": "Synthetic accounts and a qualified TEST payment setup with a pinned loopback receiver. The fresh BEAM reconstructs and runs scheduled reads. The loopback receiver remains running. Provider execution and production scheduling are outside this proof.",
       "source_ids": [
-        "test"
+        "test",
+        "restart"
       ]
     }
   ],
@@ -288,7 +310,7 @@
     }
   ],
   "proof_limitations": [
-    "The TEST Plan path uses retained E2a approval. DEV has no Create or corresponding genuine authority writer. Excess collections, scheduled missing-job recovery, and remaining cumulative and Finance proofs stay open."
+    "The TEST Plan path uses retained E2a approval and bounded scheduled recovery. DEV has no scheduled reads, Create or genuine authority writer. Genuine excess collections, cumulative provider-backed component contention and remaining Finance evidence stay open."
   ],
   "follow_up_tickets": [
     "WELL-194"
@@ -304,7 +326,7 @@
       "id": "intent",
       "path": "lib/new_you/commerce/paystack_refund_intent.ex",
       "symbol": "create :record_obligation",
-      "sha256": "4c01d300901b69c7df216d6dcd5f2373317c32010a1488a94b91d2b5e80c455c"
+      "sha256": "d3aec7b06013ebdb4f2ad303eacd43ced4d836f0be13d3ce9e893dc5b7c8eab7"
     },
     {
       "id": "receipt",
@@ -316,7 +338,7 @@
       "id": "dispatch",
       "path": "lib/new_you/commerce/paystack_refund_dispatch.ex",
       "symbol": "defp dispatch_once",
-      "sha256": "d44378dd246190ee829c9eac210446cd1901ccb565cab617d05ac85948034cc6"
+      "sha256": "16b30b0d055a8c6c4a234e20b2ffb89f63cdd335d0ef0545a431b064a4cc5539"
     },
     {
       "id": "transport",
@@ -352,7 +374,19 @@
       "id": "test",
       "path": "test/new_you/commerce/paystack_refund_source_test.exs",
       "symbol": "assert_independent_claim_winner",
-      "sha256": "f11b971474540313a4f82aa482c7cba1d6cb4f43c46db03f35c1b64af72a2383"
+      "sha256": "d8a4f6370d697a8f128e2b0b0e0dd47b37e6a79fe42f700ccc63c673ff24c87f"
+    },
+    {
+      "id": "schedule_migration",
+      "path": "priv/repo/migrations/20261204055600_well194_refund_read_recovery.exs",
+      "symbol": "paystack_refund_schedule_shape",
+      "sha256": "a81a78e4d3bccd7841c89feb279186c156ea6a0401f11aa285f18dd5c2019d9d"
+    },
+    {
+      "id": "restart",
+      "path": "test/proof/well221_refund_restart.exs",
+      "symbol": "paystack_reconciliation",
+      "sha256": "3620d352a6423c4766b82b510cdf242aea788257a3655fb4f9b5595089c0143f"
     }
   ]
 }
