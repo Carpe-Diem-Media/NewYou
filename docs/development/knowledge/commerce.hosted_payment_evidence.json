@@ -9,7 +9,7 @@
     "WELL-198"
   ],
   "implementation_revision": {
-    "git_sha": "534633b7ad8325554214875d42f22436147a8ad6",
+    "git_sha": "aaadbe9fcf8a2234352d3a17693a440ba0a2d7bf",
     "semantics": "WELL-219 fixture receipt, WELL-191 DEV-only Voelgoedwinkel Paystack TEST recovery, and WELL-224 bounded failure diagnostics. WELL-198 adds three-product local TEST checkout, exact component recovery and scoped browser status. The live TEST checkout adapts draft PR #339\u2019s responsive review and status layout and uses the canonical approval packet. A current unexpired Verify reservation supplies the active verification phase. The Chromium proof runs the owning scheduled Verify after handoff and reconnects to the original result. The payer projection classifies a transient Verify read failure without issuing a new payment request. The proof covers actor and session denial, ambiguous handoff, receipt-correction messages, Chromium accessibility semantics and bounded status reads. Master Gate corrections bind the display reason to the current Verify reservation, gate all checkout status and actions on the approved accepted fixture, and allow localized handoff without changing accepted disclosure identity. The founder-approved review places the complete disclosure before acceptance in document and visual order."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -783,7 +783,7 @@
       "id": "commerce",
       "path": "lib/new_you/commerce.ex",
       "symbol": "def apply_hosted_payment_evidence(id)",
-      "sha256": "67390891a8f6c0e9722d030a3f9d1ffe66a6578e2104bdae8cb859af8faf2b8d"
+      "sha256": "0fbdbfa0dbd6b5d9b52e9e4df7e56e49eec58a85cd25bfb43085ca381d290e55"
     },
     {
       "id": "checkout",
@@ -801,7 +801,7 @@
       "id": "evidence",
       "path": "lib/new_you/commerce/hosted_payment_evidence.ex",
       "symbol": "def verify_due(id)",
-      "sha256": "c385588f35438566dce4108b07595a53dd86e5409b3bd5996f5940d9899a347c"
+      "sha256": "8c7ab3891507455e988e7d9ff15b379f136992964d41601f605bb0d64f9cdff9"
     },
     {
       "id": "receipt",
@@ -849,7 +849,7 @@
       "id": "transport",
       "path": "lib/new_you/commerce/paystack_checkout.ex",
       "symbol": "def build_verify(reference",
-      "sha256": "47414bc581f084ce2e7f8ec49a706fed2dbf3b4e35cb9a4c7728d3c5552375f4"
+      "sha256": "06d887eb1e93bd73d5d7362e703de3adda18392ce84d53adf6af8b4134f5ec3d"
     },
     {
       "id": "endpoint",
@@ -879,7 +879,7 @@
       "id": "fixture_cleanup",
       "path": "test/support/proof/p8_05.ex",
       "symbol": "defp cleanup_hosted_fixture_evidence(",
-      "sha256": "523ba46a690fa65df4171a682b2c122fa5241e105d89a2ed2189f6912a7923a2"
+      "sha256": "5ccf6e06855c727fae473f5860321395f425b7d846dc7a2a4a5d61924ec18f96"
     },
     {
       "id": "fixture_ownership",
