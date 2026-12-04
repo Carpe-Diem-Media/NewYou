@@ -38,7 +38,7 @@ defmodule NewYou.CampaignConnection do
   end
 
   @doc "Verifies the connection against the supplied campaign binding or raises a static error."
-  @spec verify!(DBConnection.t(), map()) :: :ok
+  @spec verify!(Postgrex.conn(), map()) :: :ok
   def verify!(connection, binding) do
     validate_binding!(binding, System.system_time(:second))
 
