@@ -6,7 +6,7 @@
     "WELL-194"
   ],
   "implementation_revision": {
-    "git_sha": "975100f16c2c7be88d8232fbac2fe695ed8925fe",
+    "git_sha": "e3d22885d8a6a4a4eeef1253e46e9d03d75f5ac7",
     "semantics": "Internal source qualification, potentially emitted claim, bounded lookup, and signed receipt intake. Owning correction admission and settlement are pending."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -146,7 +146,7 @@
       ]
     },
     {
-      "summary": "Complete both List filters and corroborate exact reference and numeric identity with Fetch. An existing signed receipt with a competing provider refund ID or terminal status leaves reconciliation unresolved.",
+      "summary": "The dispatch owner completes both filtered Lists and requires agreement on exact scope before issuing a numeric Fetch. Competing provider IDs and terminal signed states keep reconciliation unresolved.",
       "source_ids": [
         "dispatch",
         "observation",
@@ -237,7 +237,7 @@
       "cases": [
         "only the bound payer and qualified provider source resolve the original component allocation"
       ],
-      "proves": "Independent PostgreSQL reservation and dispatch contenders, exact replay and changed-authority rejection, obligation rollback, one counted TLS POST after commit, a dropped connection after receiver acceptance, fresh process same-reference recovery, and signed replay with amount mismatch rejection. A signed terminal contradiction fences the otherwise matching read.",
+      "proves": "Independent PostgreSQL reservation and dispatch contenders, exact replay and changed-authority rejection, obligation rollback, one counted TLS POST after commit, a dropped connection after receiver acceptance, fresh process same-reference recovery, and signed replay with amount mismatch rejection. A signed terminal contradiction fences the otherwise matching read. Fabricated claim inputs and caller-supplied lookup tuples cannot enter the transport. A single filtered List cannot authorize numeric Fetch.",
       "limits": "Synthetic E1b source, signed payloads and pinned loopback receiver. No genuine provider or Entitlements effects.",
       "source_ids": [
         "test"
@@ -246,7 +246,7 @@
   ],
   "safe_extensions": [
     {
-      "summary": "Wire admission to durable E2a correction authority, then add qualified settlement, scheduled recovery and source-specific Entitlements delivery. Repeat the conflict check under the owning settlement transaction before any financial effect.",
+      "summary": "Wire admission to durable E2a correction authority, then add qualified settlement, scheduled recovery and source-specific Entitlements delivery. Repeat the conflict check under the owning settlement transaction before any financial effect. Signed intake now locks the refund intent before writing. Settlement must use that same lock.",
       "source_ids": [
         "source",
         "intent",
@@ -313,25 +313,25 @@
       "id": "dispatch",
       "path": "lib/new_you/commerce/paystack_refund_dispatch.ex",
       "symbol": "defp dispatch_once",
-      "sha256": "4b1d1b7c813ef2c26ab2edf0741894b02e45e0309478391775677ad0257c371a"
+      "sha256": "5da98547b6fc6af4cef58d40c23a850d27206b6bb00f462b305e700b9fc71508"
     },
     {
       "id": "transport",
       "path": "lib/new_you/commerce/paystack_checkout.ex",
-      "symbol": "defp claimed_refund_request",
-      "sha256": "e84d46e791ca065655638449caa4aecd11ecc3bce1c3db38f143413220bfbe30"
+      "symbol": "def transport_options",
+      "sha256": "06d887eb1e93bd73d5d7362e703de3adda18392ce84d53adf6af8b4134f5ec3d"
     },
     {
       "id": "intake",
       "path": "lib/new_you/commerce/hosted_payment_evidence.ex",
       "symbol": "defp receive_authenticated_refund",
-      "sha256": "2a5e3eb033c21009049db12268adc13e099a4d1c9d232fa8c7248795174f61ee"
+      "sha256": "88d242aa2dd90ff71f7cb94241e5e05e013b450c324ef48e7f49eb8da263c7e5"
     },
     {
       "id": "observation",
       "path": "lib/new_you/commerce/paystack_refund_observation.ex",
       "symbol": "def reconcile",
-      "sha256": "9923eb051bb79a322449b538a673ad3181c33b322ad788828c2988cfd81a6830"
+      "sha256": "dbfb9d4ee9f884f92b74d71884ea6fb93a90407f915ac4b4b1c77345ad113b15"
     },
     {
       "id": "intent_migration",
@@ -349,7 +349,7 @@
       "id": "test",
       "path": "test/new_you/commerce/paystack_refund_source_test.exs",
       "symbol": "assert_independent_claim_winner",
-      "sha256": "46b7f9f1721f7b41a448e8e26327e3ae00b8238e9317d815677c852bc2ff76b5"
+      "sha256": "7e730ee5fb99894f584839cbf2dc08297216db4fcf4669f0c35a9a274eb78f60"
     }
   ]
 }

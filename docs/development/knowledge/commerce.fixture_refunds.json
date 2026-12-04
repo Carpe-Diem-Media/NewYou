@@ -6,7 +6,7 @@
     "WELL-221"
   ],
   "implementation_revision": {
-    "git_sha": "3eae7a004bbd2ebe7aa9bf513cc1438c348510a8",
+    "git_sha": "e3d22885d8a6a4a4eeef1253e46e9d03d75f5ac7",
     "semantics": "Provider-disabled refund dispatch, recoverable capped reads, source-qualified excess, durable provider ID conflict classification and privacy-safe Entitlements convergence."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -872,13 +872,13 @@
       "id": "transport",
       "path": "lib/new_you/commerce/paystack_checkout.ex",
       "symbol": "def build_refund(",
-      "sha256": "e84d46e791ca065655638449caa4aecd11ecc3bce1c3db38f143413220bfbe30"
+      "sha256": "06d887eb1e93bd73d5d7362e703de3adda18392ce84d53adf6af8b4134f5ec3d"
     },
     {
       "id": "ingress",
       "path": "lib/new_you/commerce/hosted_payment_evidence.ex",
       "symbol": "def ingest(raw",
-      "sha256": "2a5e3eb033c21009049db12268adc13e099a4d1c9d232fa8c7248795174f61ee"
+      "sha256": "88d242aa2dd90ff71f7cb94241e5e05e013b450c324ef48e7f49eb8da263c7e5"
     },
     {
       "id": "entitlements",
@@ -974,19 +974,19 @@
       "id": "well194_observation",
       "path": "lib/new_you/commerce/paystack_refund_observation.ex",
       "symbol": "defmodule NewYou.Commerce.PaystackRefundObservation",
-      "sha256": "9923eb051bb79a322449b538a673ad3181c33b322ad788828c2988cfd81a6830"
+      "sha256": "dbfb9d4ee9f884f92b74d71884ea6fb93a90407f915ac4b4b1c77345ad113b15"
     },
     {
       "id": "well194_lookup_fixture",
       "path": "lib/new_you/commerce/paystack_checkout.ex",
       "symbol": "def build_refund_lookup",
-      "sha256": "e84d46e791ca065655638449caa4aecd11ecc3bce1c3db38f143413220bfbe30"
+      "sha256": "06d887eb1e93bd73d5d7362e703de3adda18392ce84d53adf6af8b4134f5ec3d"
     },
     {
       "id": "well194_observation_proof",
       "path": "test/new_you/commerce/paystack_refund_observation_test.exs",
       "symbol": "defmodule NewYou.Commerce.PaystackRefundObservationTest",
-      "sha256": "b98feaf079b8a0863a56389f6ed31ffb88e681376055b796801adf91b7da3048"
+      "sha256": "c2231879700c2828b4240b8801fbc4417351d714b33070dfb750e46c9d0ea782"
     }
   ]
 }
