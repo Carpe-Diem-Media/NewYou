@@ -412,7 +412,7 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
          before_fetch
        ) do
     assert %{status: :ok, cleanup: :confirmed, marker: :well221_completed} =
-             recover_in_fresh_beam(refund_id, intent_id, listener)
+             recover_in_fresh_beam(refund_id, intent_id)
 
     assert {:ok, %{status: :processed, provider_refund_id: provider_id}} =
              recover(intent_id, listener)
@@ -458,6 +458,29 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
     assert [%{status: :processed}] = refund_receipts(intent_id, :reconciliation)
     assert %{state: :owed, processed_receipt_id: nil} = read_obligation(refund_id)
     assert_source_right(source, :held_unconsumed)
+    assert_last_recovery_round(intent_id, refund_id)
+  end
+
+  defp assert_last_recovery_round(intent_id, refund_id) do
+    intent = Ash.get!(PaystackRefundIntent, intent_id, authorize?: false)
+
+    # Place this synthetic obligation on the final due round.
+    assert {:ok, _} =
+             Ash.update(
+               intent,
+               %{reconcile_round: 5, reconcile_after: DateTime.add(DateTime.utc_now(), -1)},
+               action: :reserve_reconciliation,
+               authorize?: false
+             )
+
+    assert :ok = PaystackRefundDispatch.read_due(intent_id)
+
+    assert %{reconcile_round: 6, reconcile_after: nil} =
+             exhausted =
+             Ash.get!(PaystackRefundIntent, intent_id, authorize?: false)
+
+    AshOban.Test.refute_would_schedule(exhausted, :read_due)
+    assert %{state: :owed, processed_receipt_id: nil} = read_obligation(refund_id)
   end
 
   defp record_pending_dispute(source) do
@@ -522,7 +545,7 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
 
   defp list_accepted_refund(_, _), do: []
 
-  defp recover_in_fresh_beam(refund_id, intent_id, listener) do
+  defp recover_in_fresh_beam(refund_id, intent_id) do
     {executable, arguments} =
       NewYou.Proof.FreshMix.command([
         "run",
@@ -534,9 +557,7 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
       Jason.encode!(%{
         phase: "paystack_reconciliation",
         refund_id: refund_id,
-        intent_id: intent_id,
-        port: listener.port,
-        certificate: Base.encode64(listener.certificate)
+        intent_id: intent_id
       })
 
     NewYou.Proof.P815Port.run(executable, arguments, payload, 60_000)

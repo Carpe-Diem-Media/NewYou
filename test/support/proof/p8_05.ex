@@ -1751,6 +1751,19 @@ defmodule NewYou.Proof.P805 do
     if operations != [] do
       Repo.query!(
         """
+        DELETE FROM oban_jobs
+        WHERE worker = 'NewYou.Commerce.Workers.ReadPaystackRefund' AND
+          args->'primary_key'->>'id' IN (
+            SELECT i.id::text FROM commerce_paystack_refund_intents i
+            JOIN commerce_plan_purchases p ON p.id = i.purchase_id
+            WHERE p.operation_id = ANY($1::uuid[])
+          )
+        """,
+        [operations]
+      )
+
+      Repo.query!(
+        """
         DELETE FROM commerce_paystack_refund_receipts
         WHERE intent_id IN (
           SELECT i.id FROM commerce_paystack_refund_intents i

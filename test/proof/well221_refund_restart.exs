@@ -7,11 +7,25 @@ alias NewYou.Commerce.FixtureRefund
 
 try do
   if phase == "paystack_reconciliation" do
-    %{"intent_id" => intent_id, "port" => port, "certificate" => certificate} = payload
-    listener = %{port: port, certificate: Base.decode64!(certificate)}
+    %{"intent_id" => intent_id} = payload
+    intent_resource = NewYou.Commerce.PaystackRefundIntent
 
-    {:ok, %{status: :processed}} =
-      NewYou.Commerce.PaystackRefundDispatch.reconcile(intent_id, listener)
+    [] =
+      Oban.Testing.all_enqueued(Repo,
+        worker: NewYou.Commerce.Workers.ReadPaystackRefund,
+        args: %{"primary_key" => %{"id" => intent_id}}
+      )
+
+    %{success: successes, failure: 0, discard: 0, queues_not_drained: []} =
+      AshOban.Test.schedule_and_run_triggers({intent_resource, :read_due})
+
+    true = successes > 0
+
+    %{reconcile_after: nil, reconcile_round: 1} =
+      intent =
+      Ash.get!(intent_resource, intent_id, authorize?: false)
+
+    AshOban.Test.refute_would_schedule(intent, :read_due)
 
     %{state: :processed} = Ash.get!(FixtureRefund, id, authorize?: false)
   else

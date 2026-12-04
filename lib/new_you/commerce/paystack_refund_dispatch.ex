@@ -52,7 +52,13 @@ if Mix.env() in [:dev, :test] do
       def dispatch(credentials, id, %{port: port, certificate: certificate} = listener)
           when port in 1..65_535 and is_binary(certificate) do
         {origin, options} = PaystackCheckout.loopback_connection(listener)
-        dispatch_once(credentials, id, &claimed_refund_request(&1, origin, @fixture_key, options))
+
+        dispatch_once(
+          credentials,
+          id,
+          listener,
+          &claimed_refund_request(&1, origin, @fixture_key, options)
+        )
       end
 
       def reserve_approved(credentials, payment_id, allocation) do
@@ -88,8 +94,66 @@ if Mix.env() in [:dev, :test] do
 
       def reconcile(id, %{port: port, certificate: certificate} = listener)
           when port in 1..65_535 and is_binary(certificate) do
-        {origin, options} = PaystackCheckout.loopback_connection(listener)
-        reconcile_claim(id, &read_refund(&1, origin, @fixture_key, options))
+        with {:ok, id} <- Ecto.UUID.cast(id),
+             {:ok, %{fixture_port: ^port, fixture_certificate: ^certificate}} <-
+               Ash.get(PaystackRefundIntent, id, authorize?: false) do
+          {origin, options} = PaystackCheckout.loopback_connection(listener)
+          reconcile_claim(id, &read_refund(&1, origin, @fixture_key, options))
+        else
+          _ -> {:unresolved, :uncorroborated_refund}
+        end
+      end
+
+      def read_due(id) do
+        with false <- Ash.DataLayer.in_transaction?(PaystackRefundIntent),
+             {:ok, id} <- Ecto.UUID.cast(id),
+             {:ok, reserved} <- Ash.transact(PaystackRefundIntent, fn -> reserve_read(id) end) do
+          read_reserved(reserved)
+        else
+          _ -> {:error, "Refund reconciliation reservation unavailable"}
+        end
+      end
+
+      defp reserve_read(id) do
+        now = DateTime.utc_now()
+
+        with {:ok, %PaystackRefundIntent{} = intent} <-
+               PaystackRefundIntent
+               |> Ash.Query.filter(id == ^id and reconcile_after <= ^now and reconcile_round < 6)
+               |> Ash.Query.lock(:for_update)
+               |> Ash.read_one(authorize?: false),
+             round = intent.reconcile_round + 1,
+             {:ok, reserved} <-
+               Ash.update(
+                 intent,
+                 %{reconcile_round: round, reconcile_after: next_read(now, round)},
+                 action: :reserve_reconciliation,
+                 authorize?: false
+               ) do
+          reserved
+        else
+          {:ok, nil} -> :not_due
+          error -> error
+        end
+      end
+
+      defp next_read(_, 6), do: nil
+      defp next_read(now, round), do: DateTime.add(now, 30 * Integer.pow(2, round - 1))
+
+      defp read_reserved(:not_due), do: :ok
+
+      defp read_reserved(%PaystackRefundIntent{fixture_port: port, fixture_certificate: cert})
+           when is_nil(port) or is_nil(cert),
+           do: {:error, "Refund reconciliation has no pinned listener"}
+
+      defp read_reserved(%PaystackRefundIntent{} = intent) do
+        _observation =
+          reconcile(intent.id, %{
+            port: intent.fixture_port,
+            certificate: intent.fixture_certificate
+          })
+
+        :ok
       end
     end
 
@@ -208,7 +272,7 @@ if Mix.env() in [:dev, :test] do
            true <- Map.take(current, Map.keys(source)) == source,
            {:ok, conflict?} <- conflict?(current.id, observation),
            {:ok, evidence} <- record_observation(current.id, observation),
-           :ok <- settle_if_approved(source, evidence, conflict?) do
+           :ok <- settle_if_approved(source, current, evidence, conflict?) do
         {:observed, conflict?}
       else
         # A competing correction withholds settlement. Retain the observation.
@@ -218,15 +282,22 @@ if Mix.env() in [:dev, :test] do
     end
 
     if Mix.env() == :test do
-      defp settle_if_approved(source, %{status: :processed, id: id}, false) do
+      defp settle_if_approved(source, intent, %{status: :processed, id: id}, false) do
         case NewYou.Commerce.FixtureRefunds.approved_paystack_refund_locked(source) do
-          {:ok, _, _} -> NewYou.Commerce.FixtureRefunds.settle_approved_paystack_locked(id)
-          _ -> :ok
+          {:ok, _, _} ->
+            with :ok <- NewYou.Commerce.FixtureRefunds.settle_approved_paystack_locked(id),
+                 {:ok, _} <-
+                   Ash.update(intent, %{}, action: :complete_reconciliation, authorize?: false) do
+              :ok
+            end
+
+          _ ->
+            :ok
         end
       end
     end
 
-    defp settle_if_approved(_, _, _), do: :ok
+    defp settle_if_approved(_, _, _, _), do: :ok
 
     defp conflict?(id, %{provider_refund_id: provider_id, status: observed}) do
       PaystackRefundReceipt
@@ -270,17 +341,18 @@ if Mix.env() in [:dev, :test] do
     end
 
     if Mix.env() == :test do
-      defp dispatch_once(credentials, id, build_request) do
+      defp dispatch_once(credentials, id, listener, build_request) do
         with false <- Ash.DataLayer.in_transaction?(Purchase),
              {:ok, id} <- Ecto.UUID.cast(id),
-             {:ok, decision} <- Ash.transact(Purchase, fn -> claim_locked(credentials, id) end) do
+             {:ok, decision} <-
+               Ash.transact(Purchase, fn -> claim_locked(credentials, id, listener) end) do
           after_commit(decision, build_request)
         else
           _ -> @unavailable
         end
       end
 
-      defp claim_locked(credentials, id) do
+      defp claim_locked(credentials, id, listener) do
         with {:ok, %PaystackRefundIntent{payment_id: payment, allocation: allocation}} <-
                Ash.get(PaystackRefundIntent, id, authorize?: false),
              {:ok, source} <- PaystackRefundSource.locked(credentials, payment, allocation),
@@ -288,7 +360,7 @@ if Mix.env() in [:dev, :test] do
                Ash.get(PaystackRefundIntent, id, authorize?: false),
              true <- Map.take(current, Map.keys(source)) == source,
              true <- dispatch_scope_clear?(source, current) do
-          claim(current)
+          claim(current, listener)
         else
           _ -> @unavailable
         end
@@ -308,9 +380,16 @@ if Mix.env() in [:dev, :test] do
         end
       end
 
-      defp claim(%PaystackRefundIntent{claim_id: nil, state: :owed} = intent) do
+      defp claim(%PaystackRefundIntent{claim_id: nil, state: :owed} = intent, listener) do
         with {:ok, claimed} <-
-               Ash.update(intent, %{claim_id: Ash.UUID.generate()},
+               Ash.update(
+                 intent,
+                 %{
+                   claim_id: Ash.UUID.generate(),
+                   fixture_port: listener.port,
+                   fixture_certificate: listener.certificate,
+                   reconcile_after: DateTime.utc_now()
+                 },
                  action: :claim,
                  authorize?: false
                ) do
@@ -318,7 +397,7 @@ if Mix.env() in [:dev, :test] do
         end
       end
 
-      defp claim(%PaystackRefundIntent{} = intent), do: {:existing, intent}
+      defp claim(%PaystackRefundIntent{} = intent, _), do: {:existing, intent}
 
       defp after_commit({:existing, intent}, _build_request), do: {:ok, intent}
 

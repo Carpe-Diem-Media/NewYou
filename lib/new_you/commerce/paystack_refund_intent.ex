@@ -5,7 +5,8 @@ defmodule NewYou.Commerce.PaystackRefundIntent do
     otp_app: :new_you,
     domain: NewYou.Commerce,
     data_layer: AshPostgres.DataLayer,
-    authorizers: [Ash.Policy.Authorizer]
+    authorizers: [Ash.Policy.Authorizer],
+    extensions: [AshOban]
 
   postgres do
     table "commerce_paystack_refund_intents"
@@ -32,6 +33,42 @@ defmodule NewYou.Commerce.PaystackRefundIntent do
         (state = 'owed' AND claim_id IS NULL) OR
           (state = 'unresolved' AND claim_id IS NOT NULL)
         """
+
+      check_constraint [:fixture_port, :fixture_certificate, :reconcile_after, :reconcile_round],
+                       "paystack_refund_schedule_shape",
+                       check: """
+                       reconcile_round BETWEEN 0 AND 6 AND
+                         ((fixture_port IS NULL AND fixture_certificate IS NULL AND
+                           reconcile_after IS NULL AND reconcile_round = 0) OR
+                          (claim_id IS NOT NULL AND fixture_port BETWEEN 1 AND 65535
+                           AND fixture_port IS NOT NULL AND fixture_certificate IS NOT NULL
+                           AND octet_length(fixture_certificate) BETWEEN 1 AND 8192
+                           AND (reconcile_round < 6 OR reconcile_after IS NULL)))
+                       """
+    end
+
+    custom_indexes do
+      index [:reconcile_after],
+        where: "reconcile_after IS NOT NULL",
+        name: "paystack_refund_read_due"
+    end
+  end
+
+  if Mix.env() == :test do
+    oban do
+      triggers do
+        trigger :read_due do
+          action :read_due
+          where expr(reconcile_after <= now())
+          scheduler_cron "* * * * *"
+          queue :commerce_paystack_refund
+          max_attempts 1
+          log_errors? false
+          log_final_error? false
+          worker_module_name NewYou.Commerce.Workers.ReadPaystackRefund
+          scheduler_module_name NewYou.Commerce.Schedulers.ReadPaystackRefund
+        end
+      end
     end
   end
 
@@ -39,6 +76,7 @@ defmodule NewYou.Commerce.PaystackRefundIntent do
     read :read do
       primary? true
       public? false
+      pagination keyset?: true, required?: false
     end
 
     # Digest-only obligations exist solely for the loopback proof. Genuine
@@ -79,17 +117,43 @@ defmodule NewYou.Commerce.PaystackRefundIntent do
         require_atomic? true
 
         argument :claim_id, :uuid, allow_nil?: false
+        argument :fixture_port, :integer, allow_nil?: false, constraints: [min: 1, max: 65_535]
+        argument :fixture_certificate, :binary, allow_nil?: false
+        argument :reconcile_after, AshPostgres.TimestamptzUsec, allow_nil?: false
 
         change filter(expr(state == :owed and is_nil(claim_id)))
         change set_attribute(:claim_id, arg(:claim_id))
         change set_attribute(:state, :unresolved)
+        change set_attribute(:fixture_port, arg(:fixture_port))
+        change set_attribute(:fixture_certificate, arg(:fixture_certificate))
+        change set_attribute(:reconcile_after, arg(:reconcile_after))
+      end
+
+      update :reserve_reconciliation do
+        public? false
+        accept [:reconcile_after, :reconcile_round]
+        change filter(expr(reconcile_after <= now() and reconcile_round < 6))
+      end
+
+      update :complete_reconciliation do
+        public? false
+        accept []
+        change set_attribute(:reconcile_after, nil)
+      end
+
+      action :read_due do
+        public? false
+        argument :primary_key, :map, allow_nil?: false
+        run {NewYou.Commerce.FixtureRefundWork, operation: :read_paystack_due}
       end
     end
   end
 
   policies do
-    policy always() do
-      forbid_if always()
+    if Mix.env() == :test do
+      policy action([:read, :read_due]) do
+        authorize_if AshOban.Checks.AshObanInteraction
+      end
     end
   end
 
@@ -109,6 +173,14 @@ defmodule NewYou.Commerce.PaystackRefundIntent do
       constraints: [one_of: [:plan, :assessment, :excess]]
 
     attribute :claim_id, :uuid
+    attribute :fixture_port, :integer, constraints: [min: 1, max: 65_535]
+    attribute :fixture_certificate, :binary, sensitive?: true
+    attribute :reconcile_after, AshPostgres.TimestamptzUsec
+
+    attribute :reconcile_round, :integer,
+      allow_nil?: false,
+      default: 0,
+      constraints: [min: 0, max: 6]
 
     attribute :state, :atom,
       allow_nil?: false,

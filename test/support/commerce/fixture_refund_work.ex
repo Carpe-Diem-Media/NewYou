@@ -13,5 +13,6 @@ defmodule NewYou.Commerce.FixtureRefundWork do
 
   defp perform(:process_receipt, id), do: NewYou.Commerce.apply_fixture_refund_receipt(id)
   defp perform(:read_due, id), do: NewYou.Commerce.FixtureRefunds.read_due(id)
+  defp perform(:read_paystack_due, id), do: NewYou.Commerce.PaystackRefundDispatch.read_due(id)
   defp perform(:deliver, id), do: NewYou.Commerce.deliver_fixture_refund(id)
 end
