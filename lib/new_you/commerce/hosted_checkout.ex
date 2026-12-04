@@ -122,10 +122,10 @@ defmodule NewYou.Commerce.HostedCheckout do
     def initialize_excess(binding_id, operation_id) do
       with {:ok, ^binding_id} <- Ecto.UUID.cast(binding_id),
            {:ok, ^operation_id} <- Ecto.UUID.cast(operation_id),
-           false <- Ash.DataLayer.in_transaction?(Purchase),
            {:ok, settings} <-
              PaystackTestIntegration.excess_initialize_settings(binding_id, operation_id),
-           true <- PaystackTestIntegration.transport_observers_safe?() do
+           true <- PaystackTestIntegration.transport_observers_safe?(),
+           false <- Ash.DataLayer.in_transaction?(Purchase) do
         Repo.without_query_telemetry(fn ->
           dispatch_excess(binding_id, operation_id, settings)
         end)
