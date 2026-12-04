@@ -363,7 +363,7 @@ defmodule NewYou.Commerce.HostedPaymentEvidence do
         {raw, observation, delay} = reference |> send.() |> observe_paystack_response()
 
         with :ok <- PaystackVerifyGate.complete(gate, delay),
-             {:ok, receipt} <- record(:verify, raw, reference, observation, :voelgoedwinkel) do
+             {:ok, receipt} <- record_excess(raw, reference, observation, operation_id) do
           Commerce.apply_paystack_excess_evidence(receipt.id)
         else
           _ -> {:error, :unavailable}
@@ -870,6 +870,19 @@ defmodule NewYou.Commerce.HostedPaymentEvidence do
         })
 
       Ash.create(HostedPaymentReceipt, attrs, action: :receive_evidence, authorize?: false)
+    end
+
+    defp record_excess(raw, reference, observation, operation_id) do
+      Ash.create(
+        HostedPaymentReceipt,
+        Map.merge(observation, %{
+          digest: :crypto.hash(:sha256, raw),
+          requested_reference: reference,
+          excess_verify_operation_id: operation_id
+        }),
+        action: :receive_excess_verify,
+        authorize?: false
+      )
     end
 
     defp evidence_event,

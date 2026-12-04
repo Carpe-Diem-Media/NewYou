@@ -275,6 +275,11 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
         refute_received {^tag, _, _, _, _}
         initialize_secondary_fixture(binding, listener, tag)
 
+        if order == :excess_verify do
+          forged = excess_receipt(source, binding.reference, large_provider_id(), 9)
+          assert {:ok, :quarantined} = Commerce.apply_paystack_excess_evidence(forged.id)
+        end
+
         assert {:error, :unavailable} =
                  HostedPaymentEvidence.verify_excess(binding.id, uuid(), listener)
 
@@ -297,7 +302,11 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
       end
     end)
 
-    receipts = Ash.Query.filter(HostedPaymentReceipt, requested_reference == ^binding.reference)
+    receipts =
+      Ash.Query.filter(
+        HostedPaymentReceipt,
+        requested_reference == ^binding.reference and excess_verify_operation_id == ^operation
+      )
 
     assert [%{reference: ^response_reference, state: ^state}] =
              Ash.read!(receipts, authorize?: false)
@@ -331,9 +340,18 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
 
     assert {:ok, :quarantined} = Commerce.apply_paystack_excess_evidence(unmatched.id)
 
+    # This TEST-only setup stands in for the independently proven TLS Initialize.
+    assert {:ok, binding} =
+             Ash.update(
+               binding,
+               %{initialize_operation_id: uuid(), initialize_digest: <<0::256>>},
+               action: :claim_initialize,
+               authorize?: false
+             )
+
     transaction = large_provider_id()
-    first = excess_receipt(source, binding.reference, transaction, 2)
-    duplicate = excess_receipt(source, binding.reference, transaction, 3)
+    first = bound_excess_receipt(source, binding, transaction, 2)
+    duplicate = bound_excess_receipt(source, binding, transaction, 3)
 
     assert [{:ok, :qualified}, {:ok, :qualified}] =
              contend_pair(
@@ -358,16 +376,16 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
     assert intent.allocation == :excess
 
     invalid =
-      excess_receipt(%{source | amount_minor: 1}, binding.reference, large_provider_id(), 4)
+      bound_excess_receipt(%{source | amount_minor: 1}, binding, large_provider_id(), 4)
 
     assert {:ok, :quarantined} = Commerce.apply_paystack_excess_evidence(invalid.id)
-    primary = excess_receipt(source, binding.reference, source.transaction_id, 6)
+    primary = bound_excess_receipt(source, binding, source.transaction_id, 6)
     assert {:ok, :quarantined} = Commerce.apply_paystack_excess_evidence(primary.id)
     assert {:ok, :clear} = Commerce.paystack_excess_reconciliation(id)
 
     conflict = fn ->
       second_id = large_provider_id()
-      receipt = excess_receipt(source, binding.reference, second_id, 5)
+      receipt = bound_excess_receipt(source, binding, second_id, 5)
       assert {:ok, :collection_identity_unresolved} = Commerce.paystack_excess_reconciliation(id)
       assert {:ok, :quarantined} = Commerce.apply_paystack_excess_evidence(receipt.id)
 
@@ -669,20 +687,42 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
   defp excess_receipt(source, reference, transaction_id, sequence) do
     Ash.create!(
       HostedPaymentReceipt,
-      %{
+      Map.merge(excess_attributes(source, reference, transaction_id, sequence), %{
         source: :verify,
-        integration: :voelgoedwinkel,
-        digest: :crypto.hash(:sha256, <<sequence>>),
-        requested_reference: reference,
-        reference: reference,
-        transaction_id: transaction_id,
-        amount_minor: source.amount_minor,
-        currency: source.currency,
-        outcome: :succeeded
-      },
+        integration: :voelgoedwinkel
+      }),
       action: :receive_evidence,
       authorize?: false
     )
+  end
+
+  defp bound_excess_receipt(source, binding, transaction, sequence) do
+    operation = uuid()
+    reference = binding.reference
+
+    assert {:ok, {:ok, ^reference}} =
+             Ash.transact(Purchase, fn ->
+               Commerce.PaystackExcess.reserve_verify(binding.id, operation)
+             end)
+
+    attrs = excess_attributes(source, reference, transaction, sequence)
+
+    Ash.create!(HostedPaymentReceipt, Map.put(attrs, :excess_verify_operation_id, operation),
+      action: :receive_excess_verify,
+      authorize?: false
+    )
+  end
+
+  defp excess_attributes(source, reference, transaction, sequence) do
+    %{
+      digest: :crypto.hash(:sha256, <<sequence>>),
+      requested_reference: reference,
+      reference: reference,
+      transaction_id: transaction,
+      amount_minor: source.amount_minor,
+      currency: source.currency,
+      outcome: :succeeded
+    }
   end
 
   defp settle_excess(
@@ -1400,17 +1440,18 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
                )
              end)
 
-    assert :ok =
-             HostedPaymentEvidence.ingest_paystack_refund_fixture(
-               pending,
-               sign.(pending),
-               mode,
-               now
-             )
+    for status <- ["pending", "processing", "needs-attention"] do
+      body = Jason.encode!(%{event: "refund." <> status, data: Map.put(refund, "status", status)})
+
+      assert :ok =
+               HostedPaymentEvidence.ingest_paystack_refund_fixture(body, sign.(body), mode, now)
+    end
 
     receipts = refund_receipts(intent_id, :webhook)
 
-    assert Enum.sort(Enum.map(receipts, & &1.status)) == [:pending, :processed]
+    assert Enum.sort(Enum.map(receipts, & &1.status)) ==
+             [:needs_attention, :pending, :processed, :processing]
+
     assert Enum.map(receipts, & &1.provider_refund_id) |> Enum.uniq() == [refund["id"]]
     assert %{state: :unresolved} = Ash.get!(PaystackRefundIntent, intent_id, authorize?: false)
 
@@ -1434,7 +1475,7 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
     assert_received {:conflicting_receipt, :ok}
 
     assert Enum.sort(Enum.map(refund_receipts(intent_id, :webhook), & &1.status)) ==
-             [:failed, :pending, :processed]
+             [:failed, :needs_attention, :pending, :processed, :processing]
 
     assert [%{status: :processed}] = refund_receipts(intent_id, :reconciliation)
   end

@@ -31,6 +31,20 @@ defmodule NewYou.Repo.Migrations.Well194SecondaryInitialize do
   end
 
   def down do
+    schema = String.replace(prefix() || "public", "\"", "\"\"")
+    bindings = ~s("#{schema}".commerce_paystack_excess_bindings)
+    execute("LOCK TABLE #{bindings} IN ACCESS EXCLUSIVE MODE")
+
+    execute("""
+    DO $$
+    BEGIN
+      IF EXISTS (SELECT 1 FROM #{bindings} WHERE initialize_operation_id IS NOT NULL) THEN
+        RAISE EXCEPTION 'Cannot remove retained Paystack secondary Initialize claims';
+      END IF;
+    END;
+    $$;
+    """)
+
     drop_if_exists constraint(
                      :commerce_paystack_excess_bindings,
                      :commerce_paystack_excess_initialize_claim

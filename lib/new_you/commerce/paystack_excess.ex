@@ -340,7 +340,9 @@ if Mix.env() in [:dev, :test] do
                amount_minor: receipt.amount_minor
              )
              |> Ash.Query.filter(
-               transaction_id not in ^[receipt.transaction_id, primary.provider_transaction_id]
+               transaction_id not in ^[receipt.transaction_id, primary.provider_transaction_id] and
+                 excess_verify_operation.binding.reference == ^receipt.reference and
+                 not is_nil(excess_verify_operation.binding.initialize_operation_id)
              )
              |> Ash.Query.select([:transaction_id])
              |> Ash.read(authorize?: false) do
@@ -387,6 +389,10 @@ if Mix.env() in [:dev, :test] do
              PaystackExcessBinding
              |> Ash.Query.filter(reference == ^reference)
              |> Ash.read_one(authorize?: false),
+           true <- is_binary(binding.initialize_operation_id),
+           {:ok, %PaystackExcessVerifyClaim{binding_id: binding_id}} <-
+             read_verify_claim(receipt.excess_verify_operation_id),
+           true <- binding_id == binding.id,
            {:ok, primary, purchase} <- primary_scope_locked(binding.primary_payment_id),
            true <-
              valid_transaction?(transaction) and primary.provider_transaction_id != transaction and
@@ -399,6 +405,11 @@ if Mix.env() in [:dev, :test] do
     end
 
     defp bound_receipt_locked(_), do: {:error, :source_mismatch}
+
+    defp read_verify_claim(nil), do: {:ok, nil}
+
+    defp read_verify_claim(id),
+      do: Ash.get(PaystackExcessVerifyClaim, id, authorize?: false, error?: false)
 
     defp valid_transaction?(id), do: match?({:ok, ^id}, HostedPaymentEvidence.lossless_id(id))
 
