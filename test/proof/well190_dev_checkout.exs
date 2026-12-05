@@ -21,6 +21,8 @@ defmodule NewYou.Proof.DevelopmentCheckout do
   @verify_denial_canary "verify-denial-private-canary"
   @checkout_url "https://checkout.paystack.com/dev-proof-canary"
   @signing_key "whsec_offline_dev_proof_canary"
+  @webhook_integration "123"
+  @webhook_integration_env "NEW_YOU_PAYSTACK_TEST_WEBHOOK_INTEGRATION_ID"
   @transaction 18_446_744_073_709_551_615
   @backfill_version 20_261_129_140_000
   @backfill NewYou.Repo.Migrations.ScheduleLegacyPaystackTestClaims
@@ -2247,9 +2249,21 @@ defmodule NewYou.Proof.DevelopmentCheckout do
 
       {refund_raw, refund_signature} =
         sign_payment_data(
-          %{reference: unidentified_refund, status: "processed"},
+          %{
+            reference: unidentified_refund,
+            refund_reference: nil,
+            transaction_reference: "excess-" <> unidentified_refund,
+            integration: String.to_integer(@webhook_integration),
+            id: "123456",
+            domain: "test",
+            currency: "ZAR",
+            amount: 39_900,
+            status: "processed"
+          },
           "refund.processed"
         )
+
+      assert_unconfigured_refund_webhook(post, refund_raw, refund_signature)
 
       401 = post.(refund_raw <> " ", refund_signature)
       400 = post.(refund_raw, refund_signature)
@@ -2273,6 +2287,18 @@ defmodule NewYou.Proof.DevelopmentCheckout do
     {:error, _} = adapter.server_info(endpoint, :http)
     assert_quiet()
     IO.puts("DEV signed webhook reached the loopback listener and stopped cleanly")
+  end
+
+  defp assert_unconfigured_refund_webhook(post, raw, signature) do
+    integration = System.fetch_env!(@webhook_integration_env)
+    System.delete_env(@webhook_integration_env)
+
+    try do
+      503 = post.(raw, signature)
+      401 = post.(raw <> " ", signature)
+    after
+      System.put_env(@webhook_integration_env, integration)
+    end
   end
 
   defp post_webhook(raw, signature) do
@@ -2315,6 +2341,7 @@ defmodule NewYou.Proof.DevelopmentCheckout do
       "NEW_YOU_PAYSTACK_TEST_RECONCILIATION_ENABLED" => "false",
       "NEW_YOU_PAYSTACK_TEST_WEBHOOK_MODE" => "v1",
       "NEW_YOU_PAYSTACK_TEST_WEBHOOK_SIGNING_SECRET" => @signing_key,
+      @webhook_integration_env => @webhook_integration,
       "NEW_YOU_PAYSTACK_TEST_CAPABILITY_KEY" => Base.encode64(:crypto.strong_rand_bytes(32))
     })
   end
