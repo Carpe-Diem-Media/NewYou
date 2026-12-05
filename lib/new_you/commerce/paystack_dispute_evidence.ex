@@ -142,9 +142,8 @@ if Mix.env() in [:dev, :test] do
                authorize?: false
              ),
            {:ok, _} <- mark_applied(receipt, version),
-           :ok <- quarantine_superseded_reads(current_case, receipt.id),
-           :ok <- refresh_terminal_effect(current_case) do
-        :ok
+           :ok <- quarantine_superseded_reads(current_case, receipt.id) do
+        refresh_terminal_effect(current_case)
       end
     end
 
