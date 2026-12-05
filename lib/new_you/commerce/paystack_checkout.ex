@@ -6,6 +6,32 @@ defmodule NewYou.Commerce.PaystackCheckout do
     @response_limit 16_384
     @known_codes ~w(duplicate_reference transaction_not_found invalid_params)
 
+    @doc false
+    def refund_request_body(%{
+          transaction_id: transaction,
+          reference: reference,
+          amount_minor: amount,
+          currency: "ZAR"
+        })
+        when is_binary(transaction) and is_binary(reference) and is_integer(amount) and
+               amount > 0 and amount <= 9_223_372_036_854_775_807 do
+      if Regex.match?(~r/\A[1-9][0-9]{0,19}\z/, transaction) and
+           Regex.match?(~r/\A[0-9a-f]{32}\z/, reference) do
+        Jason.encode(
+          Jason.OrderedObject.new(
+            transaction: transaction,
+            reference: reference,
+            amount: amount,
+            currency: "ZAR"
+          )
+        )
+      else
+        {:error, :invalid_refund_request}
+      end
+    end
+
+    def refund_request_body(_), do: {:error, :invalid_refund_request}
+
     if Mix.env() == :dev do
       @doc false
       def verify_paystack_test(reference, settings, gate) do
@@ -26,6 +52,7 @@ defmodule NewYou.Commerce.PaystackCheckout do
           )
           |> Req.Steps.attach()
           |> Map.replace!(:into, collect)
+          |> NewYou.Commerce.PaystackCampaignTransport.attach(:primary_verify)
           |> Req.Request.run_request()
           |> elem(1)
         end
@@ -59,6 +86,26 @@ defmodule NewYou.Commerce.PaystackCheckout do
       def build_refund_read(reference, %{port: port, certificate: certificate} = listener)
           when port in 1..65_535 and is_binary(certificate) do
         loopback_request(:get, listener, "/refund/" <> reference, [])
+      end
+
+      def build_refund_lookup({:id, id}, %{port: port, certificate: certificate} = listener)
+          when is_binary(id) and port in 1..65_535 and is_binary(certificate) do
+        if Regex.match?(~r/\A[1-9][0-9]{0,19}\z/, id) do
+          loopback_request(:get, listener, "/refund/" <> id, [])
+        else
+          {:error, :invalid_refund_id}
+        end
+      end
+
+      def build_refund_lookup(
+            {filter, value, page, per_page},
+            %{port: port, certificate: certificate} = listener
+          )
+          when filter in [:reference, :transaction] and is_binary(value) and
+                 is_integer(page) and page > 0 and per_page in 1..50 and
+                 port in 1..65_535 and is_binary(certificate) do
+        params = [{filter, value}, {:page, page}, {:perPage, per_page}]
+        loopback_request(:get, listener, "/refund", params: params)
       end
 
       @doc false

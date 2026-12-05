@@ -7,8 +7,15 @@ defmodule NewYou.Commerce.HostedPaymentEvidence do
     alias NewYou.Commerce.{
       HostedDispatch,
       HostedPaymentReceipt,
+      PaystackCampaignTransport,
       PaystackCheckout,
-      PaystackPaymentObservation
+      PaystackExcess,
+      PaystackExcessVerifyClaim,
+      PaystackPaymentObservation,
+      PaystackResponse,
+      PaystackVerifyGate,
+      Purchase,
+      VerifiedPayment
     }
 
     alias NewYou.Repo
@@ -16,6 +23,8 @@ defmodule NewYou.Commerce.HostedPaymentEvidence do
     require Ash.Query
 
     @body_limit 8_192
+    @excess_verify_scope "NEW_YOU_PAYSTACK_TEST_APPROVED_EXCESS_VERIFY"
+
     if Mix.env() == :test do
       @max_amount_minor 9_223_372_036_854_775_807
 
@@ -104,7 +113,7 @@ defmodule NewYou.Commerce.HostedPaymentEvidence do
                    settings,
                    System.system_time(:second)
                  ) do
-            persist_paystack_webhook(raw)
+            persist_paystack_webhook(raw, settings)
           else
             _ -> {:error, :unauthenticated}
           end
@@ -115,12 +124,33 @@ defmodule NewYou.Commerce.HostedPaymentEvidence do
 
       def ingest_paystack_test(_, _, _), do: {:error, :unauthenticated}
 
-      defp persist_paystack_webhook(raw) do
-        with {:ok, event} <- Jason.decode(raw),
-             {:ok, observation} <- paystack_webhook_observation(event) do
-          Repo.without_query_telemetry(fn -> commit_webhook(raw, observation) end)
-        else
+      defp persist_paystack_webhook(raw, settings) do
+        case Jason.decode(raw) do
+          {:ok, event} -> persist_paystack_event(raw, event, settings)
           _ -> {:error, :unsupported}
+        end
+      end
+
+      defp persist_paystack_event(raw, %{"event" => "refund." <> _} = event, {:v1, _}) do
+        case Integer.parse(System.get_env("NEW_YOU_PAYSTACK_TEST_WEBHOOK_INTEGRATION_ID", "")) do
+          {integration, ""} when integration > 0 ->
+            receive_authenticated_refund(
+              raw,
+              event,
+              &qualify_provider_refund(&1, &2, integration)
+            )
+
+          _ ->
+            {:error, :unavailable}
+        end
+      end
+
+      defp persist_paystack_event(_, %{"event" => "refund." <> _}, _),
+        do: {:error, :unauthenticated}
+
+      defp persist_paystack_event(raw, event, _) do
+        with {:ok, observation} <- paystack_webhook_observation(event) do
+          Repo.without_query_telemetry(fn -> commit_webhook(raw, observation) end)
         end
       end
 
@@ -150,6 +180,149 @@ defmodule NewYou.Commerce.HostedPaymentEvidence do
       end
 
       defp paystack_webhook_observation(_), do: {:error, :unsupported}
+    end
+
+    alias NewYou.Commerce.{PaystackRefundIntent, PaystackRefundObservation, PaystackRefundReceipt}
+
+    if Mix.env() == :test do
+      def ingest_paystack_refund_fixture(
+            raw,
+            headers,
+            mode,
+            now,
+            qualify \\ &PaystackRefundObservation.qualify/2
+          )
+
+      def ingest_paystack_refund_fixture(raw, headers, {:v1, _} = settings, now, qualify)
+          when is_binary(raw) and byte_size(raw) <= @body_limit do
+        if PaystackPaymentObservation.authenticated?(raw, headers, [], settings, now) do
+          case Jason.decode(raw) do
+            {:ok, event} -> receive_authenticated_refund(raw, event, qualify)
+            _ -> {:error, :unsupported}
+          end
+        else
+          {:error, :unauthenticated}
+        end
+      end
+    end
+
+    defp receive_authenticated_refund(
+           raw,
+           %{
+             "event" => "refund." <> status,
+             "data" => %{"status" => status, "reference" => ref} = data
+           },
+           qualify
+         )
+         when is_binary(ref) and byte_size(ref) == 32 do
+      Repo.without_query_telemetry(fn ->
+        persist_signed_refund(raw, ref, data, qualify)
+      end)
+    end
+
+    defp receive_authenticated_refund(_, _, _), do: {:error, :unsupported}
+
+    defp persist_signed_refund(raw, reference, data, qualify) do
+      with false <- Ash.DataLayer.in_transaction?(PaystackRefundReceipt),
+           {:ok, %PaystackRefundReceipt{} = receipt} <-
+             Ash.transact(PaystackRefundIntent, fn ->
+               record_locked_refund(raw, reference, data, qualify)
+             end),
+           true <- committed_refund_receipt?(receipt.id) do
+        :ok
+      else
+        {:ok, :unsupported} -> {:error, :unsupported}
+        _ -> {:error, :unavailable}
+      end
+    end
+
+    defp record_locked_refund(raw, reference, data, qualify) do
+      with {:ok, %PaystackRefundIntent{claim_id: claim} = intent} when is_binary(claim) <-
+             PaystackRefundIntent
+             |> Ash.Query.filter(reference == ^reference)
+             |> Ash.Query.lock(:for_update)
+             |> Ash.read_one(authorize?: false),
+           {:ok, observation} <- qualify.(data, intent) do
+        attributes = %{
+          intent_id: intent.id,
+          digest: :crypto.hash(:sha256, raw),
+          provider_refund_id: observation.provider_refund_id,
+          status: observation.status
+        }
+
+        case Ash.create(PaystackRefundReceipt, attributes,
+               action: :receive_evidence,
+               authorize?: false
+             ) do
+          {:ok, receipt} -> receipt
+          error -> error
+        end
+      else
+        {:error, _} = error -> error
+        _ -> :unsupported
+      end
+    end
+
+    @doc false
+    def qualify_provider_refund(
+          data,
+          %PaystackRefundIntent{
+            allocation: :excess,
+            purchase_id: purchase_id,
+            transaction_id: transaction
+          } = intent,
+          integration
+        ) do
+      with {:ok,
+            %VerifiedPayment{
+              purchase_id: ^purchase_id,
+              collection_kind: :excess,
+              provider_transaction_id: ^transaction,
+              provider_receipt_id: receipt_id
+            }} <- Ash.get(VerifiedPayment, intent.payment_id, authorize?: false),
+           {:ok,
+            %HostedPaymentReceipt{
+              provider: :paystack,
+              integration: :voelgoedwinkel,
+              environment: :test,
+              source: :verify,
+              state: :qualified,
+              classification: :excess_recorded,
+              transaction_id: ^transaction,
+              reference: reference,
+              requested_reference: reference
+            }}
+           when is_binary(reference) <-
+             Ash.get(HostedPaymentReceipt, receipt_id, authorize?: false),
+           {:ok, receipts} <-
+             PaystackRefundReceipt
+             |> Ash.Query.filter(intent_id == ^intent.id and source == :reconciliation)
+             |> Ash.Query.select([:provider_refund_id])
+             |> Ash.read(authorize?: false),
+           refund_ids when length(refund_ids) <= 1 <-
+             receipts |> Enum.map(& &1.provider_refund_id) |> Enum.uniq() do
+        expected =
+          Map.merge(intent, %{
+            transaction_reference: reference,
+            provider_integration: integration,
+            provider_refund_id: List.first(refund_ids)
+          })
+
+        PaystackRefundObservation.qualify_webhook(data, expected)
+      else
+        _ -> {:unresolved, :unqualified_refund}
+      end
+    end
+
+    def qualify_provider_refund(_, _, _), do: {:unresolved, :unqualified_refund}
+
+    defp committed_refund_receipt?(id) do
+      independently_visible?(fn ->
+        match?(
+          {:ok, %PaystackRefundReceipt{}},
+          Ash.get(PaystackRefundReceipt, id, authorize?: false, timeout: 1_000)
+        )
+      end)
     end
 
     defp commit_webhook(raw, observation) do
@@ -200,6 +373,117 @@ defmodule NewYou.Commerce.HostedPaymentEvidence do
     @spec verify_due(Ecto.UUID.t()) :: :ok | {:error, :unavailable}
     def verify_due(id), do: Repo.without_query_telemetry(fn -> run_due_verify(id) end)
 
+    if Mix.env() == :dev do
+      @doc false
+      def verify_excess(binding_id, operation_id) do
+        case NewYou.Commerce.PaystackTestIntegration.reconciliation_settings() do
+          {:ok, settings} ->
+            verify_excess_once(binding_id, operation_id, &send_dev_excess_verify(&1, settings))
+
+          _ ->
+            {:error, :unavailable}
+        end
+      end
+
+      defp send_dev_excess_verify(reference, settings) do
+        with {:ok, ^settings} <-
+               NewYou.Commerce.PaystackTestIntegration.reconciliation_settings() do
+          send_excess_verify(reference, "https://api.paystack.co", settings.restricted_key,
+            transport_opts: [verify: :verify_peer]
+          )
+        end
+      end
+    else
+      @doc false
+      def verify_excess(binding_id, operation_id, %{port: port, certificate: cert} = listener)
+          when port in 1..65_535 and is_binary(cert) do
+        {origin, options} = PaystackCheckout.loopback_connection(listener)
+
+        verify_excess_once(binding_id, operation_id, fn reference ->
+          send_excess_verify(reference, origin, "rk_test_fixture_well218", options)
+        end)
+      end
+    end
+
+    defp verify_excess_once(binding_id, operation_id, send) do
+      with {:ok, ^binding_id} <- Ecto.UUID.cast(binding_id),
+           {:ok, ^operation_id} <- Ecto.UUID.cast(operation_id),
+           true <- excess_verify_approved?(binding_id, operation_id),
+           false <- Ash.DataLayer.in_transaction?(Purchase) do
+        Repo.without_query_telemetry(fn ->
+          acquire_excess_gate(binding_id, operation_id, send)
+        end)
+      else
+        _ -> {:error, :unavailable}
+      end
+    end
+
+    defp acquire_excess_gate(binding_id, operation_id, send) do
+      case PaystackVerifyGate.acquire() do
+        {:ok, gate} -> observe_excess_claim(binding_id, operation_id, gate, send)
+        _ -> {:error, :unavailable}
+      end
+    end
+
+    defp observe_excess_claim(binding_id, operation_id, gate, send) do
+      with {:ok, {:ok, reference}} <-
+             Ash.transact(Purchase, fn ->
+               PaystackExcess.reserve_verify(binding_id, operation_id)
+             end),
+           true <- excess_claim_visible?(binding_id, operation_id),
+           {:ok, {:ok, ^reference}} <-
+             Ash.transact(Purchase, fn -> PaystackExcess.verify_reference_locked(binding_id) end),
+           true <- excess_verify_approved?(binding_id, operation_id),
+           true <- PaystackVerifyGate.ready?(gate) do
+        {raw, observation, delay} = reference |> send.() |> observe_paystack_response()
+
+        with :ok <- PaystackVerifyGate.complete(gate, delay),
+             {:ok, receipt} <- record_excess(raw, reference, observation, operation_id) do
+          Commerce.apply_paystack_excess_evidence(receipt.id)
+        else
+          _ -> {:error, :unavailable}
+        end
+      else
+        _ ->
+          PaystackVerifyGate.complete(gate, 0)
+          {:error, :unavailable}
+      end
+    end
+
+    defp excess_verify_approved?(binding_id, operation_id) do
+      System.get_env(@excess_verify_scope) == binding_id <> ":" <> operation_id and
+        NewYou.Commerce.PaystackTestIntegration.transport_observers_safe?()
+    end
+
+    defp excess_claim_visible?(binding_id, operation_id) do
+      independently_visible?(fn ->
+        match?(
+          {:ok, %PaystackExcessVerifyClaim{binding_id: ^binding_id}},
+          Ash.get(PaystackExcessVerifyClaim, operation_id, authorize?: false, timeout: 1_000)
+        )
+      end)
+    end
+
+    defp send_excess_verify(reference, origin, key, connection_options) do
+      if Regex.match?(~r/\Aexcess-[0-9a-f]{32}\z/, reference) do
+        {transport, collect} = PaystackCheckout.transport_options(connection_options, 3_000)
+
+        Req.Request.new(
+          method: :get,
+          url: origin <> "/transaction/verify/" <> reference,
+          headers: [{"authorization", "Bearer " <> key}],
+          options: transport
+        )
+        |> Req.Steps.attach()
+        |> Map.replace!(:into, collect)
+        |> PaystackCampaignTransport.attach(:secondary_verify)
+        |> Req.Request.run_request()
+        |> elem(1)
+      end
+    rescue
+      _ -> nil
+    end
+
     defp run_due_verify(id) do
       with true <- verify_enabled?(id),
            false <- Ash.DataLayer.in_transaction?(HostedDispatch) do
@@ -214,8 +498,6 @@ defmodule NewYou.Commerce.HostedPaymentEvidence do
       defp admit_verify(id), do: reserve_and_verify(id, nil)
       defp finish_read(attempt, _gate, delay), do: respect_retry_after(attempt, delay)
     else
-      alias NewYou.Commerce.PaystackVerifyGate
-
       defp verify_enabled?(id) do
         match?({:ok, _}, Ecto.UUID.cast(id)) and
           match?({:ok, _}, NewYou.Commerce.PaystackTestIntegration.reconciliation_settings())
@@ -478,46 +760,46 @@ defmodule NewYou.Commerce.HostedPaymentEvidence do
       end
     end
 
-    if Mix.env() == :dev do
-      alias NewYou.Commerce.PaystackResponse
+    defp observe_paystack_response(%Req.Response{status: status, body: body} = response) do
+      envelope = PaystackResponse.decode_envelope(body)
+      diagnostic = PaystackResponse.http(status, envelope)
+      {observation, delay} = classify_verify(status, envelope, response)
+      diagnostic = Map.merge(diagnostic, Map.get(observation, :diagnostic, %{}))
 
+      {evidence_bytes(status, body, diagnostic), Map.put(observation, :diagnostic, diagnostic),
+       delay}
+    end
+
+    defp observe_paystack_response(error) do
+      diagnostic = PaystackResponse.transport(error)
+      outcome = if diagnostic["transport"] == "timeout", do: :timeout, else: :unavailable
+      {:erlang.term_to_binary(diagnostic), %{outcome: outcome, diagnostic: diagnostic}, 0}
+    end
+
+    defp classify_verify(200, %{"status" => true, "data" => data}, _),
+      do: {PaystackPaymentObservation.normalize(data), 0}
+
+    defp classify_verify(200, %{"status" => false}, _), do: {%{outcome: :api_error}, 0}
+    defp classify_verify(200, _, _), do: {%{outcome: :unknown}, 0}
+    defp classify_verify(404, _, _), do: {%{outcome: :not_found}, 0}
+
+    defp classify_verify(429, _, response),
+      do:
+        {%{outcome: :rate_limited},
+         PaystackPaymentObservation.verify_retry_delay(response, DateTime.utc_now())}
+
+    defp classify_verify(_, _, _), do: {%{outcome: :unavailable}, 0}
+
+    defp evidence_bytes(200, body, _) when is_binary(body), do: body
+    defp evidence_bytes(_, body, diagnostic), do: :erlang.term_to_binary({diagnostic, body})
+
+    if Mix.env() == :dev do
       defp observe(attempt, gate) do
         response = verify_request(attempt, gate)
         observe_paystack_response(response)
       rescue
         _ -> observe_paystack_response(nil)
       end
-
-      defp observe_paystack_response(%Req.Response{status: status, body: body} = response) do
-        envelope = PaystackResponse.decode_envelope(body)
-        diagnostic = PaystackResponse.http(status, envelope)
-        {observation, delay} = classify_verify(status, envelope, response)
-        diagnostic = Map.merge(diagnostic, Map.get(observation, :diagnostic, %{}))
-
-        {evidence_bytes(status, body, diagnostic), Map.put(observation, :diagnostic, diagnostic),
-         delay}
-      end
-
-      defp observe_paystack_response(error) do
-        diagnostic = PaystackResponse.transport(error)
-        outcome = if diagnostic["transport"] == "timeout", do: :timeout, else: :unavailable
-        {:erlang.term_to_binary(diagnostic), %{outcome: outcome, diagnostic: diagnostic}, 0}
-      end
-
-      defp classify_verify(200, %{"status" => true, "data" => data}, _),
-        do: {PaystackPaymentObservation.normalize(data), 0}
-
-      defp classify_verify(200, %{"status" => false}, _), do: {%{outcome: :api_error}, 0}
-      defp classify_verify(200, _, _), do: {%{outcome: :unknown}, 0}
-      defp classify_verify(404, _, _), do: {%{outcome: :not_found}, 0}
-
-      defp classify_verify(429, _, response),
-        do: {%{outcome: :rate_limited}, retry_delay(response)}
-
-      defp classify_verify(_, _, _), do: {%{outcome: :unavailable}, 0}
-
-      defp evidence_bytes(200, body, _) when is_binary(body), do: body
-      defp evidence_bytes(_, body, diagnostic), do: :erlang.term_to_binary({diagnostic, body})
     else
       defp observe(attempt, gate) do
         response = verify_request(attempt, gate)
@@ -568,10 +850,7 @@ defmodule NewYou.Commerce.HostedPaymentEvidence do
       end
     end
 
-    if Mix.env() == :dev do
-      defp retry_delay(response),
-        do: PaystackPaymentObservation.verify_retry_delay(response, DateTime.utc_now())
-    else
+    if Mix.env() == :test do
       defp retry_delay(response) do
         with [header] <- Req.Response.get_header(response, "retry-after"),
              true <- byte_size(header) <= 10,
@@ -653,15 +932,33 @@ defmodule NewYou.Commerce.HostedPaymentEvidence do
     defdelegate lossless_id(id), to: PaystackPaymentObservation
 
     defp record(source, raw, requested_reference, observation) do
+      integration = if Mix.env() == :dev, do: :voelgoedwinkel, else: :local_fixture
+      record(source, raw, requested_reference, observation, integration)
+    end
+
+    defp record(source, raw, requested_reference, observation, integration) do
       attrs =
         Map.merge(observation, %{
           source: source,
-          integration: if(Mix.env() == :dev, do: :voelgoedwinkel, else: :local_fixture),
+          integration: integration,
           digest: :crypto.hash(:sha256, raw),
           requested_reference: requested_reference
         })
 
       Ash.create(HostedPaymentReceipt, attrs, action: :receive_evidence, authorize?: false)
+    end
+
+    defp record_excess(raw, reference, observation, operation_id) do
+      Ash.create(
+        HostedPaymentReceipt,
+        Map.merge(observation, %{
+          digest: :crypto.hash(:sha256, raw),
+          requested_reference: reference,
+          excess_verify_operation_id: operation_id
+        }),
+        action: :receive_excess_verify,
+        authorize?: false
+      )
     end
 
     defp evidence_event,

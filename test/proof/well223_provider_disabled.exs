@@ -58,6 +58,9 @@ end
 
 for resource <- [FixtureDispute, FixtureDisputeReceipt] do
   [] = AshOban.Info.oban_triggers_and_scheduled_actions(resource)
+
+  %{public?: false, primary?: false, arguments: [%{name: :payment_id, allow_nil?: false}]} =
+    Ash.Resource.Info.action(resource, :blocking_refund)
 end
 
 for action <- [:suspend_component, :restore_component] do

@@ -6,7 +6,7 @@
     "WELL-221"
   ],
   "implementation_revision": {
-    "git_sha": "1e4501fc64a92cbf043a257f182a23f5dc095f21",
+    "git_sha": "b97eb2b2281dba0ea5e434e44b1a90afbfcac57c",
     "semantics": "Provider-disabled refund dispatch, recoverable capped reads, source-qualified excess, durable provider ID conflict classification and privacy-safe Entitlements convergence."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -708,6 +708,22 @@
         "migration_3",
         "migration_6"
       ]
+    },
+    {
+      "path": "test/new_you/commerce/paystack_refund_observation_test.exs",
+      "cases": [
+        "Exact scoped refund identity and ambiguous outcomes",
+        "Complete bounded dual-filter retrieval, exact numeric Fetch and conflicting or repeated identities",
+        "Pinned loopback HTTP reads and one POST after a dropped response",
+        "V1 signed refund evidence authentication and matched event lifecycle"
+      ],
+      "proves": "Preparatory E2b-05/06 safe observation and client fault boundaries.",
+      "limits": "Uses fixture requests. No genuine owner dispatch, database race, restart or external provider proof.",
+      "source_ids": [
+        "well194_observation",
+        "well194_lookup_fixture",
+        "well194_observation_proof"
+      ]
     }
   ],
   "safe_extensions": [
@@ -783,7 +799,8 @@
     "All execution evidence is TEST-local. Provider-stage EV-010/011/024\u2013029/048/051/053 and actual-stack activation remain with the existing gated tickets.",
     "Hosted Assessment and bundle checkout remain outside this slice. Bundle attribution uses the existing qualified synthetic fixtures.",
     "WELL-235 adds fixture discovery receipts only after an existing claim is present. Refund owner qualification still checks immutable binding and does not issue a new claim. See commerce.fixture_reconciliation.",
-    "The separate staff authority and provider-disabled settlement path are covered by commerce.fixture_commercial_authority."
+    "The separate staff authority and provider-disabled settlement path are covered by commerce.fixture_commercial_authority.",
+    "WELL-194 groundwork adds a provider observation decoder and pinned local transport probes. No genuine Commerce dispatch, persistence, signed refund intake or provider egress is enabled by those probes."
   ],
   "follow_up_tickets": [
     "WELL-194",
@@ -795,13 +812,13 @@
       "id": "commerce",
       "path": "lib/new_you/commerce.ex",
       "symbol": "def dispatch_fixture_refund",
-      "sha256": "67390891a8f6c0e9722d030a3f9d1ffe66a6578e2104bdae8cb859af8faf2b8d"
+      "sha256": "6fec3362f5e936d520236f3513a9a383428d7e68426f646362a3a4bf58236c4a"
     },
     {
       "id": "refund",
       "path": "lib/new_you/commerce/fixture_refund.ex",
       "symbol": "defmodule NewYou.Commerce.FixtureRefund",
-      "sha256": "004b2758b4c5833e4898ff2520937db68c260faef0095fca947a9c2952906dab"
+      "sha256": "d4ef92795e240e2ed74c808e1da1460fc21be7bf9f91aa01caee02f7679a9f30"
     },
     {
       "id": "receipt",
@@ -813,31 +830,31 @@
       "id": "requests",
       "path": "test/support/commerce/fixture_refunds.ex",
       "symbol": "def authorize(credentials, proof)",
-      "sha256": "81ac8d88256501137d0b674164b5a188bf5d9c81a9c35f6139fd24fd67583e7e"
+      "sha256": "540f4c65162e99b2193838822caf7fd9a4cde67fc0506a09b87fde2e3f40b0db"
     },
     {
       "id": "claim",
       "path": "test/support/commerce/fixture_refunds.ex",
       "symbol": "defp committed_claim?",
-      "sha256": "81ac8d88256501137d0b674164b5a188bf5d9c81a9c35f6139fd24fd67583e7e"
+      "sha256": "540f4c65162e99b2193838822caf7fd9a4cde67fc0506a09b87fde2e3f40b0db"
     },
     {
       "id": "owner_read",
       "path": "test/support/commerce/fixture_refunds.ex",
       "symbol": "def read_due",
-      "sha256": "81ac8d88256501137d0b674164b5a188bf5d9c81a9c35f6139fd24fd67583e7e"
+      "sha256": "540f4c65162e99b2193838822caf7fd9a4cde67fc0506a09b87fde2e3f40b0db"
     },
     {
       "id": "qualification",
       "path": "test/support/commerce/fixture_refunds.ex",
       "symbol": "defp qualify_progress",
-      "sha256": "81ac8d88256501137d0b674164b5a188bf5d9c81a9c35f6139fd24fd67583e7e"
+      "sha256": "540f4c65162e99b2193838822caf7fd9a4cde67fc0506a09b87fde2e3f40b0db"
     },
     {
       "id": "excess",
       "path": "lib/new_you/commerce.ex",
       "symbol": "defp apply_excess_fixture_payment",
-      "sha256": "67390891a8f6c0e9722d030a3f9d1ffe66a6578e2104bdae8cb859af8faf2b8d"
+      "sha256": "6fec3362f5e936d520236f3513a9a383428d7e68426f646362a3a4bf58236c4a"
     },
     {
       "id": "allocation",
@@ -855,13 +872,13 @@
       "id": "transport",
       "path": "lib/new_you/commerce/paystack_checkout.ex",
       "symbol": "def build_refund(",
-      "sha256": "47414bc581f084ce2e7f8ec49a706fed2dbf3b4e35cb9a4c7728d3c5552375f4"
+      "sha256": "46b356a4df22fe3535cf0250cddc87280cc75fef29312985faab45131ac81ab4"
     },
     {
       "id": "ingress",
       "path": "lib/new_you/commerce/hosted_payment_evidence.ex",
       "symbol": "def ingest(raw",
-      "sha256": "c385588f35438566dce4108b07595a53dd86e5409b3bd5996f5940d9899a347c"
+      "sha256": "c961d74fc2607947adee849cb10cf46ddc0511015d46e1695f97e6dc0df8acee"
     },
     {
       "id": "entitlements",
@@ -879,25 +896,25 @@
       "id": "pay",
       "path": "lib/new_you/commerce/verified_payment.ex",
       "symbol": "identity :purchase",
-      "sha256": "2a4a75a19f209273470c155da4a64763ed1aec1c581641e452119b3e3e5ced68"
+      "sha256": "20c3cb478dce92a269aa3197123cd4c8a37abe229da9ab281c9c2d5cf0aea58b"
     },
     {
       "id": "cleanup",
       "path": "test/support/proof/p8_05.ex",
       "symbol": "defp cleanup_fixture_refunds",
-      "sha256": "523ba46a690fa65df4171a682b2c122fa5241e105d89a2ed2189f6912a7923a2"
+      "sha256": "72b3ef33b713f87ee2ddf9f89f7992d0b187ddbe73e7f899c134279bcaa23154"
     },
     {
       "id": "test",
       "path": "test/new_you/commerce/hosted_refund_test.exs",
       "symbol": "defmodule NewYou.Commerce.HostedRefundTest",
-      "sha256": "e85a4cef00586c305cc3baa8a6456c290ad56b0b0c421e1e3df71ec68568fd0f"
+      "sha256": "df22fd984c52b8767a983a96fd2fc86e3ec01c45eaf29a6b63a581bc50016934"
     },
     {
       "id": "fresh",
       "path": "test/proof/well221_refund_restart.exs",
       "symbol": "WELL221_COMPLETED",
-      "sha256": "2e6f48b9817b9fa3180880aee95f96b80863bacbcc01482f2544939d32ff2321"
+      "sha256": "0ebe2cefbe4188290bc987a1e22c65b209441a0fb3e7ad44fe9901c331ffe88a"
     },
     {
       "id": "bundle",
@@ -909,7 +926,7 @@
       "id": "roundtrip",
       "path": "test/new_you/commerce/migration_roundtrip_test.exs",
       "symbol": "refund migrations roundtrip",
-      "sha256": "39eb17d9e9aadeb58a6c50fd43b5662d9c68bbecfb061ba4ff9456f80742f8f3"
+      "sha256": "af5578d163179974128041e4ade074ad68a0ed10c82c3cd2d5c2d3c3271ff049"
     },
     {
       "id": "migration_1",
@@ -951,7 +968,25 @@
       "id": "repo_telemetry",
       "path": "lib/new_you/repo.ex",
       "symbol": "@before_compile RestrictedQueryTelemetry",
-      "sha256": "a272dabe29520818fd9fa6aa8036b6b2643d0082c9493e4c9e604323e1047c8b"
+      "sha256": "c54af2e88cf0e8b3d564b820bffed682c66ee143e73db88adeb0ed449e13ed33"
+    },
+    {
+      "id": "well194_observation",
+      "path": "lib/new_you/commerce/paystack_refund_observation.ex",
+      "symbol": "defmodule NewYou.Commerce.PaystackRefundObservation",
+      "sha256": "70d2a1afb422ba41a964c0c293f0d0c62f6b28f49539491bba01ba86ed664ba8"
+    },
+    {
+      "id": "well194_lookup_fixture",
+      "path": "lib/new_you/commerce/paystack_checkout.ex",
+      "symbol": "def build_refund_lookup",
+      "sha256": "46b356a4df22fe3535cf0250cddc87280cc75fef29312985faab45131ac81ab4"
+    },
+    {
+      "id": "well194_observation_proof",
+      "path": "test/new_you/commerce/paystack_refund_observation_test.exs",
+      "symbol": "defmodule NewYou.Commerce.PaystackRefundObservationTest",
+      "sha256": "c713504da832eb588955aefc04b1a31d6ac651649a9a7366ee3499228dc6de3f"
     }
   ]
 }

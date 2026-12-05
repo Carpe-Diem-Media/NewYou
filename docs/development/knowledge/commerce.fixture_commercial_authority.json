@@ -6,7 +6,7 @@
     "WELL-237"
   ],
   "implementation_revision": {
-    "git_sha": "82f2bc77875700d943918d2785a883448a52d1a2",
+    "git_sha": "386a71d99e9c3fb238d528af43d6574f25d246ee",
     "semantics": "TEST commercial authority with decision-bound Audit, provider-disabled component refunds, existing verified-excess recognition, and retention-safe migration rollback. Purchase projection covers all refund collections and first closure rechecks the identified collection. Commercial revocation records the current locked approval authority and session within the Identity transaction."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -612,7 +612,7 @@
         "staff correction of plan uses the accepted bundle allocation and recovers without staff authority",
         "staff correction of assessment uses the accepted bundle allocation and recovers without staff authority",
         "staff apply and a competing dispute preserve the one authoritative ordering",
-        "an outstanding sibling refund keeps the mixed case open",
+        "contending bundle reservations respect principal and an outstanding sibling keeps the case open",
         "distinct approved proposals compete for the same immutable source allocation",
         "payer refund authority and approved staff apply obey both Purchase lock orderings",
         "explicit proposal withdrawal and staff apply obey both Purchase lock orderings",
@@ -620,7 +620,7 @@
         "operational closure waits for current qualified correction evidence on the same collection",
         "operational closure and competing evidence serialize in both Purchase lock orderings"
       ],
-      "proves": "F03–F08 independent review and apply, exact deadline, stale authority, original allocations, current scoped reconciliation, rollback, independent races and both recovery cuts. Mixed outstanding status remains independent of unresolved dispute overlap. Exact four-view projection covers verified excess and mixed collection states. Closure tests distinguish applicable evidence from unrelated collections and preserve prior closure under both lock orderings. Both recovery cuts assert target money, stored rights, acknowledgement and a completed target delivery before replay. A scheduler-only success for an ineligible excess target cannot satisfy acknowledgement.",
+      "proves": "F03\u2013F08 independent review and apply, exact deadline, stale authority, original allocations, current scoped reconciliation, rollback, independent races and both recovery cuts. Mixed outstanding status remains independent of unresolved dispute overlap. Exact four-view projection covers verified excess and mixed collection states. Closure tests distinguish applicable evidence from unrelated collections and preserve prior closure under both lock orderings. Both recovery cuts assert target money, stored rights, acknowledgement and a completed target delivery before replay. A scheduler-only success for an ineligible excess target cannot satisfy acknowledgement.",
       "limits": "New staff paths perform no transport. Existing fixture checkout and payer-authorised excess settlement use a pinned loopback receiver.",
       "source_ids": [
         "test_decisions",
@@ -689,7 +689,7 @@
       "id": "commerce",
       "path": "lib/new_you/commerce.ex",
       "symbol": "def propose_fixture_commercial_correction",
-      "sha256": "67390891a8f6c0e9722d030a3f9d1ffe66a6578e2104bdae8cb859af8faf2b8d"
+      "sha256": "6fec3362f5e936d520236f3513a9a383428d7e68426f646362a3a4bf58236c4a"
     },
     {
       "id": "decision",
@@ -707,7 +707,7 @@
       "id": "visibility",
       "path": "test/support/commerce/fixture_commercial_cases.ex",
       "symbol": "defp project",
-      "sha256": "cc92451de1c4d440b1c41357b26ab9a73f8cd6bc478dc6403c83670e283ceb80"
+      "sha256": "4a52bd9981ade950e73880864b230537e0a02b6409d3cdb7ddc31b780193b717"
     },
     {
       "id": "identity",
@@ -749,13 +749,13 @@
       "id": "refund",
       "path": "test/support/commerce/fixture_refunds.ex",
       "symbol": "def receive_commercial_settlement",
-      "sha256": "81ac8d88256501137d0b674164b5a188bf5d9c81a9c35f6139fd24fd67583e7e"
+      "sha256": "540f4c65162e99b2193838822caf7fd9a4cde67fc0506a09b87fde2e3f40b0db"
     },
     {
       "id": "refund_resource",
       "path": "lib/new_you/commerce/fixture_refund.ex",
       "symbol": "update :satisfy_commercial_fixture",
-      "sha256": "004b2758b4c5833e4898ff2520937db68c260faef0095fca947a9c2952906dab"
+      "sha256": "d4ef92795e240e2ed74c808e1da1460fc21be7bf9f91aa01caee02f7679a9f30"
     },
     {
       "id": "rights",
@@ -785,13 +785,13 @@
       "id": "test_decisions",
       "path": "test/new_you/commerce/hosted_refund_test.exs",
       "symbol": "uses the accepted bundle allocation and recovers without staff authority",
-      "sha256": "e85a4cef00586c305cc3baa8a6456c290ad56b0b0c421e1e3df71ec68568fd0f"
+      "sha256": "df22fd984c52b8767a983a96fd2fc86e3ec01c45eaf29a6b63a581bc50016934"
     },
     {
       "id": "restart",
       "path": "test/proof/well221_refund_restart.exs",
       "symbol": "schedule_and_run_triggers",
-      "sha256": "2e6f48b9817b9fa3180880aee95f96b80863bacbcc01482f2544939d32ff2321"
+      "sha256": "0ebe2cefbe4188290bc987a1e22c65b209441a0fb3e7ad44fe9901c331ffe88a"
     },
     {
       "id": "build_fence",
@@ -809,7 +809,7 @@
       "id": "test_migrations",
       "path": "test/new_you/commerce/migration_roundtrip_test.exs",
       "symbol": "commercial authority rollback preserves prior rows",
-      "sha256": "39eb17d9e9aadeb58a6c50fd43b5662d9c68bbecfb061ba4ff9456f80742f8f3"
+      "sha256": "af5578d163179974128041e4ade074ad68a0ed10c82c3cd2d5c2d3c3271ff049"
     },
     {
       "id": "revocation_evidence",

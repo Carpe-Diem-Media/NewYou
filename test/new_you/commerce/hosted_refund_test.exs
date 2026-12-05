@@ -19,7 +19,7 @@ defmodule NewYou.Commerce.HostedRefundTest do
   @scope %{provider: :paystack, integration: :local_fixture, environment: :test, channel: :card}
   @amount 47_500
 
-  test "an outstanding sibling refund keeps the mixed case open" do
+  test "contending bundle reservations respect principal and an outstanding sibling keeps the case open" do
     alias NewYou.Identity.CommercialGrantFixture, as: Grants
     alias NewYou.Proof.P813HoldFixture
 
@@ -47,7 +47,7 @@ defmodule NewYou.Commerce.HostedRefundTest do
         checker = Grants.step_up!(fixture.reviewer)
         assert :ok = NewYou.Privacy.allow_fixture_commercial_case(payer.account_id, case_id)
 
-        refunds =
+        approvals =
           for {component, amount} <- [plan: 34_900, assessment: 20_000] do
             assert {:ok, %{id: decision}} =
                      Commerce.propose_fixture_commercial_correction(maker, propose.id, %{
@@ -66,15 +66,33 @@ defmodule NewYou.Commerce.HostedRefundTest do
                        :approve
                      )
 
-            assert {:ok, %{refund_id: refund_id}} =
-                     Commerce.apply_fixture_commercial_correction(maker, apply.id, decision)
-
-            {component, read_refund(refund_id)}
+            {component, decision}
           end
           |> Map.new()
 
-        assert %{state: :owed, claim_id: nil} = refunds.assessment
-        plan = refunds.plan
+        apply_component = fn component ->
+          Commerce.apply_fixture_commercial_correction(maker, apply.id, approvals[component])
+        end
+
+        assert {{:ok, %{refund_id: plan_id}}, {:ok, %{refund_id: assessment_id}}} =
+                 race_corrections(
+                   :fixture_commercial_decision,
+                   :obligation_written,
+                   fn -> apply_component.(:plan) end,
+                   fn -> apply_component.(:assessment) end
+                 )
+
+        assert {:error, :commercial_correction_unavailable} = apply_component.(:plan)
+        assert {:error, :commercial_correction_unavailable} = apply_component.(:assessment)
+
+        assert [%{id: ^assessment_id}, %{id: ^plan_id}] =
+                 purchase_refunds(accepted) |> Enum.sort_by(& &1.allocation)
+
+        plan = read_refund(plan_id)
+        assessment = read_refund(assessment_id)
+        assert plan.amount_minor + assessment.amount_minor == accepted.terms.amount_minor
+        refute plan.reference == assessment.reference
+        assert %{state: :owed, claim_id: nil} = assessment
 
         assert {:ok, receipt} =
                  Commerce.receive_fixture_commercial_settlement(
@@ -92,7 +110,7 @@ defmodule NewYou.Commerce.HostedRefundTest do
 
         assert :ok = Commerce.apply_fixture_refund_receipt(receipt)
         assert :ok = Commerce.deliver_fixture_refund(plan.id)
-        assert %{state: :processed} = read_refund(refunds.plan.id)
+        assert %{state: :processed} = read_refund(plan.id)
 
         assert {:ok, finance} =
                  Commerce.read_fixture_commercial_case(
@@ -102,7 +120,7 @@ defmodule NewYou.Commerce.HostedRefundTest do
                  )
 
         assert finance.correction_status == :owed
-        assert finance.outstanding_amount_minor == refunds.assessment.amount_minor
+        assert finance.outstanding_amount_minor == assessment.amount_minor
         assert finance.right_status == %{plan: :ended, assessment: :available_unused}
 
         assert {:ok, %{correction_status: :owed}} =
@@ -2633,7 +2651,7 @@ defmodule NewYou.Commerce.HostedRefundTest do
         handler,
         [:new_you, :commerce, kind, :checkpoint],
         fn _, _, metadata, _ ->
-          if metadata.stage == stage do
+          if metadata.stage == stage and Process.get(handler) == :winner do
             send(parent, {:locked_correction, self()})
 
             receive do
@@ -2647,7 +2665,12 @@ defmodule NewYou.Commerce.HostedRefundTest do
       )
 
     try do
-      winner = fixture_task(fn -> run_contender(parent, winning_operation) end)
+      winner =
+        fixture_task(fn ->
+          Process.put(handler, :winner)
+          run_contender(parent, winning_operation)
+        end)
+
       assert_receive {:contender, first, backend_a}
       send(first, :go)
       assert_receive {:locked_correction, ^first}
@@ -3272,6 +3295,83 @@ defmodule NewYou.Commerce.HostedRefundTest do
             do: Application.put_env(:new_you, :fixture_webhook_key, previous),
             else: Application.delete_env(:new_you, :fixture_webhook_key)
         end
+      end)
+    end)
+  end
+
+  test "alternate signed charge success after a processed refund creates no payment or right" do
+    P805.with_credential_fixture(fn ->
+      with_paid_plan(fn accepted, payment, payer, recipient, _listener, tag ->
+        with_signing_key(fn key ->
+          purchase_id = accepted.purchase_id
+
+          %{reference: reference} =
+            Ash.get!(Commerce.HostedPaymentReceipt, payment.fixture_receipt_id, authorize?: false)
+
+          charge = charge_data(reference, payment.fixture_transaction_id)
+          assert 202 == send_event(key, "charge.success", charge)
+          assert [first] = Enum.filter(payment_receipts(reference), &(&1.source == :webhook))
+          assert :ok = Commerce.apply_hosted_payment_evidence(first.id)
+
+          assert {:ok, [consequence]} = Commerce.open_plan_payment_consequences(purchase_id)
+          assert {:ok, %{id: right_id}} = Commerce.deliver_plan_payment_consequence(consequence)
+
+          assert {:ok, owed} =
+                   request(
+                     payer.credentials,
+                     proof(refund_fields(accepted, payment, payer, recipient))
+                   )
+
+          assert {:ok, _} = Commerce.reserve_fixture_refund(payer.credentials, owed.id)
+
+          assert {:ok, %{state: :unresolved}} =
+                   Commerce.dispatch_fixture_refund(payer.credentials, owed.id)
+
+          assert_receive {^tag, "POST", "/refund", _, _}
+          assert_receive {:refund_at_post, _}
+
+          assert 202 == send_evidence(key, refund_data(owed), "processed")
+          process_evidence(owed.reference)
+          assert :ok = Commerce.deliver_fixture_refund(owed.id)
+          assert %{state: :ended} = ended_right = stored_plan_right(right_id)
+          assert [%{state: :processed}] = refunds = purchase_refunds(accepted)
+
+          consequences =
+            Commerce.PaymentConsequence
+            |> Ash.Query.filter(purchase_id == ^purchase_id)
+            |> Ash.read!(authorize?: false)
+
+          assert 202 ==
+                   send_event(
+                     key,
+                     "charge.success",
+                     Map.update!(charge, :id, &String.to_integer/1)
+                   )
+
+          assert [alternate] =
+                   Enum.filter(
+                     payment_receipts(reference),
+                     &(&1.source == :webhook and &1.id != first.id)
+                   )
+
+          assert alternate.digest != first.digest
+          assert :ok = Commerce.apply_hosted_payment_evidence(alternate.id)
+
+          assert [^payment] =
+                   VerifiedPayment
+                   |> Ash.Query.filter(purchase_id == ^purchase_id)
+                   |> Ash.read!(authorize?: false)
+
+          assert ^consequences =
+                   Commerce.PaymentConsequence
+                   |> Ash.Query.filter(purchase_id == ^purchase_id)
+                   |> Ash.read!(authorize?: false)
+
+          assert stored_plan_right(right_id) == ended_right
+          assert {:ok, []} = Entitlements.plan_rights(recipient.credentials)
+          assert purchase_refunds(accepted) == refunds
+          refute_received {^tag, "POST", "/refund", _, _}
+        end)
       end)
     end)
   end

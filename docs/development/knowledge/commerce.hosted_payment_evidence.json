@@ -9,7 +9,7 @@
     "WELL-198"
   ],
   "implementation_revision": {
-    "git_sha": "534633b7ad8325554214875d42f22436147a8ad6",
+    "git_sha": "b97eb2b2281dba0ea5e434e44b1a90afbfcac57c",
     "semantics": "WELL-219 fixture receipt, WELL-191 DEV-only Voelgoedwinkel Paystack TEST recovery, and WELL-224 bounded failure diagnostics. WELL-198 adds three-product local TEST checkout, exact component recovery and scoped browser status. The live TEST checkout adapts draft PR #339\u2019s responsive review and status layout and uses the canonical approval packet. A current unexpired Verify reservation supplies the active verification phase. The Chromium proof runs the owning scheduled Verify after handoff and reconnects to the original result. The payer projection classifies a transient Verify read failure without issuing a new payment request. The proof covers actor and session denial, ambiguous handoff, receipt-correction messages, Chromium accessibility semantics and bounded status reads. Master Gate corrections bind the display reason to the current Verify reservation, gate all checkout status and actions on the approved accepted fixture, and allow localized handoff without changing accepted disclosure identity. The founder-approved review places the complete disclosure before acceptance in document and visual order."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -544,7 +544,7 @@
         "F-01/F-02/F-07 non-TEST build disallows fixture operations",
         "PF-07 production excludes Req-dependent Initialize and Verify diagnostics"
       ],
-      "proves": "The TEST ingress, workers and Verify builder are absent from non-TEST bytecode and the owner APIs deny fixture execution.",
+      "proves": "The TEST ingress, workers and Verify builder are absent from non-TEST bytecode and the owner APIs deny fixture execution. The production proof checks that compiled Commerce modules have no Req, Finch or Mint imports, even with Req installed for AshAuthentication.",
       "limits": "Build and bytecode assertion. No production release or provider call.",
       "source_ids": [
         "disabled",
@@ -783,13 +783,13 @@
       "id": "commerce",
       "path": "lib/new_you/commerce.ex",
       "symbol": "def apply_hosted_payment_evidence(id)",
-      "sha256": "67390891a8f6c0e9722d030a3f9d1ffe66a6578e2104bdae8cb859af8faf2b8d"
+      "sha256": "6fec3362f5e936d520236f3513a9a383428d7e68426f646362a3a4bf58236c4a"
     },
     {
       "id": "checkout",
       "path": "lib/new_you/commerce/hosted_checkout.ex",
       "symbol": "defp claim(",
-      "sha256": "d222e8b080a0a559a9e77a0b458956d0ac992e037e7938df6ff42c2d7c1a3599"
+      "sha256": "78df3412e351a30859e53f541e7d25d2828d03dc12f8eced85058e0ec45f8b1c"
     },
     {
       "id": "dispatch",
@@ -801,13 +801,13 @@
       "id": "evidence",
       "path": "lib/new_you/commerce/hosted_payment_evidence.ex",
       "symbol": "def verify_due(id)",
-      "sha256": "c385588f35438566dce4108b07595a53dd86e5409b3bd5996f5940d9899a347c"
+      "sha256": "c961d74fc2607947adee849cb10cf46ddc0511015d46e1695f97e6dc0df8acee"
     },
     {
       "id": "receipt",
       "path": "lib/new_you/commerce/hosted_payment_receipt.ex",
       "symbol": "identity :source_evidence",
-      "sha256": "d60637ed34c85b43100c4636833b53c470b45d59286ff8be58e2a38bb78e1eda"
+      "sha256": "234a44eb4360e078fd761851f4b721fa15586e8fdcd17a04108845e1c992e248"
     },
     {
       "id": "receipt_action",
@@ -825,7 +825,7 @@
       "id": "payment",
       "path": "lib/new_you/commerce/verified_payment.ex",
       "symbol": "identity :fixture_transaction",
-      "sha256": "2a4a75a19f209273470c155da4a64763ed1aec1c581641e452119b3e3e5ced68"
+      "sha256": "20c3cb478dce92a269aa3197123cd4c8a37abe229da9ab281c9c2d5cf0aea58b"
     },
     {
       "id": "consequence",
@@ -849,7 +849,7 @@
       "id": "transport",
       "path": "lib/new_you/commerce/paystack_checkout.ex",
       "symbol": "def build_verify(reference",
-      "sha256": "47414bc581f084ce2e7f8ec49a706fed2dbf3b4e35cb9a4c7728d3c5552375f4"
+      "sha256": "46b356a4df22fe3535cf0250cddc87280cc75fef29312985faab45131ac81ab4"
     },
     {
       "id": "endpoint",
@@ -879,7 +879,7 @@
       "id": "fixture_cleanup",
       "path": "test/support/proof/p8_05.ex",
       "symbol": "defp cleanup_hosted_fixture_evidence(",
-      "sha256": "523ba46a690fa65df4171a682b2c122fa5241e105d89a2ed2189f6912a7923a2"
+      "sha256": "72b3ef33b713f87ee2ddf9f89f7992d0b187ddbe73e7f899c134279bcaa23154"
     },
     {
       "id": "fixture_ownership",
@@ -903,13 +903,13 @@
       "id": "disabled",
       "path": "test/proof/well218_provider_disabled.exs",
       "symbol": "WELL-219 fixture ingress, Verify and settlement exclusion passed",
-      "sha256": "e746abe6c3e87ca3ca203f52c5440d4a8b709ec9530190a3c9a65be78b830917"
+      "sha256": "d27941b9c2cdbaf7c2eb5b784d09e2351159a06940314a3fa291f10c8f49f4cc"
     },
     {
       "id": "migration_test",
       "path": "test/new_you/commerce/migration_roundtrip_test.exs",
       "symbol": "payment evidence migration preserves legacy rows",
-      "sha256": "39eb17d9e9aadeb58a6c50fd43b5662d9c68bbecfb061ba4ff9456f80742f8f3"
+      "sha256": "af5578d163179974128041e4ade074ad68a0ed10c82c3cd2d5c2d3c3271ff049"
     },
     {
       "id": "audit_pattern",
@@ -939,19 +939,19 @@
       "id": "actual_observation",
       "path": "lib/new_you/commerce/paystack_payment_observation.ex",
       "symbol": "defmodule NewYou.Commerce.PaystackPaymentObservation",
-      "sha256": "4cdd7a512b4cc7696c27ae203685eec167dbb15c84053b166a8031957a8c0cc8"
+      "sha256": "2bad6b57922809ec348f6104c9cbc4c269cb28c6641575dc4c3bc2f7d2e9017c"
     },
     {
       "id": "actual_settings",
       "path": "lib/new_you/commerce/paystack_test_integration.ex",
       "symbol": "def webhook_settings",
-      "sha256": "6805d480ac63ee209c573f1a6fe09a81799735aecb64547fecfce5caab533b4f"
+      "sha256": "4bd04e75b60f76c4ca441256f45f3739776f16428cb281a1ba8ed92eea7134d9"
     },
     {
       "id": "actual_dev_proof",
       "path": "test/proof/well190_dev_checkout.exs",
       "symbol": "defp prove_payment",
-      "sha256": "cc178cdf67f17533cc90eeb830947d42a31b7e7237cfa1996092adcbca4cdc65"
+      "sha256": "0a9fc003b391a5fa72a0f4e6877141d95226b7b999a32e1f6157126c85ebde8f"
     },
     {
       "id": "actual_signature_test",
@@ -999,7 +999,7 @@
       "id": "response_catalogue",
       "path": "lib/new_you/commerce/paystack_response.ex",
       "symbol": "defmodule NewYou.Commerce.PaystackResponse",
-      "sha256": "a1639efcac793aee51d7775bfebfa9eba53e4d934fb54565168fcd68bdda9c2c"
+      "sha256": "29af3d54719bd09ae2745f20adabc48ceeaa793dd72c81c7a699da3635f2bec4"
     },
     {
       "id": "response_catalogue_test",
@@ -1065,7 +1065,7 @@
       "id": "s2_correction_status",
       "path": "test/new_you/commerce/hosted_refund_test.exs",
       "symbol": "defp assert_approved_correction_status(",
-      "sha256": "e85a4cef00586c305cc3baa8a6456c290ad56b0b0c421e1e3df71ec68568fd0f"
+      "sha256": "df22fd984c52b8767a983a96fd2fc86e3ec01c45eaf29a6b63a581bc50016934"
     },
     {
       "id": "s2_verify_observation_migration",

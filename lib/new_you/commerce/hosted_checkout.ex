@@ -41,7 +41,10 @@ defmodule NewYou.Commerce.HostedCheckout do
       AssessmentAdmissions,
       HostedDispatch,
       OfferAdmission,
+      PaystackCampaignTransport,
       PaystackCheckout,
+      PaystackExcess,
+      PaystackExcessBinding,
       PaystackTestIntegration,
       Purchase,
       VerifiedPayment
@@ -71,6 +74,7 @@ defmodule NewYou.Commerce.HostedCheckout do
           attempt, _ ->
             outcome(attempt, settings)
         end)
+        |> release_checkout(:primary)
       end
     end
 
@@ -111,6 +115,169 @@ defmodule NewYou.Commerce.HostedCheckout do
 
     def initialize(_, _, _), do: {:error, :checkout_unavailable}
 
+    @doc """
+    Initialize the exact approved secondary TEST collection once. The accepted
+    purchase supplies the terms. Replay returns the retained capability or an
+    ambiguous result after the claim has committed.
+    """
+    @spec initialize_excess(Ecto.UUID.t(), Ecto.UUID.t()) :: result()
+    def initialize_excess(binding_id, operation_id) do
+      with {:ok, ^binding_id} <- Ecto.UUID.cast(binding_id),
+           {:ok, ^operation_id} <- Ecto.UUID.cast(operation_id),
+           {:ok, settings} <-
+             PaystackTestIntegration.excess_initialize_settings(binding_id, operation_id),
+           true <- PaystackTestIntegration.transport_observers_safe?(),
+           false <- Ash.DataLayer.in_transaction?(Purchase) do
+        Repo.without_query_telemetry(fn ->
+          dispatch_excess(binding_id, operation_id, settings)
+        end)
+      else
+        _ -> {:error, :checkout_unavailable}
+      end
+    end
+
+    defp dispatch_excess(id, operation, settings) do
+      case Ash.transact(Purchase, fn -> claim_excess(id, operation, settings) end) do
+        {:ok, {:dispatch, binding, payload}} ->
+          checkpoint(:claim_committed)
+          initialize_claimed_excess(binding, payload, operation, settings)
+
+        {:ok, {:replay, binding}} ->
+          excess_outcome(binding, settings)
+
+        _ ->
+          {:error, :checkout_unavailable}
+      end
+    end
+
+    defp claim_excess(id, operation, settings) do
+      with {:ok, binding, purchase} <- PaystackExcess.initialize_source_locked(id) do
+        terms = Map.take(purchase, [:amount_minor, :currency])
+
+        payload =
+          terms
+          |> initialize_payload(binding.reference, settings.email)
+          |> Map.update!(:amount, &Integer.to_string/1)
+
+        digest =
+          HostedDispatch.source_digest({
+            :paystack_secondary_initialize_v1,
+            @provider_scope,
+            purchase.id,
+            binding.primary_payment_id,
+            payload
+          })
+
+        claim_excess_binding(binding, operation, digest, payload)
+      end
+    end
+
+    defp claim_excess_binding(
+           %{initialize_operation_id: operation, initialize_digest: digest} = binding,
+           operation,
+           digest,
+           _payload
+         ),
+         do: {:replay, binding}
+
+    defp claim_excess_binding(
+           %{initialize_operation_id: nil} = binding,
+           operation,
+           digest,
+           payload
+         ) do
+      with {:ok, false} <- PaystackExcess.secondary_observed?(binding.reference),
+           {:ok, claimed} <-
+             Ash.update(binding, %{initialize_operation_id: operation, initialize_digest: digest},
+               action: :claim_initialize,
+               authorize?: false
+             ) do
+        {:dispatch, claimed, payload}
+      end
+    end
+
+    defp claim_excess_binding(_, _, _, _), do: {:error, :checkout_unavailable}
+
+    defp initialize_claimed_excess(binding, payload, operation, settings) do
+      id = binding.id
+      digest = binding.initialize_digest
+
+      with true <-
+             observe_independent_commit(fn -> excess_commit_visible?(id, operation, digest) end),
+           {:ok, {:ok, false}} <-
+             Ash.transact(Purchase, fn -> excess_still_dispatchable?(binding) end),
+           {:ok, ^settings} <- PaystackTestIntegration.excess_initialize_settings(id, operation),
+           true <- PaystackTestIntegration.transport_observers_safe?() do
+        request =
+          payload
+          |> provider_initialize_request(settings)
+          |> PaystackCampaignTransport.attach(:secondary_initialize)
+
+        with {:ok, url} <- initialize_request(request, binding.reference, :voelgoedwinkel, nil),
+             encrypted <- PaystackTestIntegration.seal(binding, url, settings.capability_key),
+             {:ok, retained} <-
+               Ash.update(
+                 binding,
+                 %{operation_id: operation, digest: digest, initialize_capability: encrypted},
+                 action: :retain_initialize,
+                 authorize?: false
+               ) do
+          excess_outcome(retained, settings)
+        else
+          _ -> excess_outcome(binding, settings)
+        end
+      else
+        _ -> {:error, :checkout_unavailable}
+      end
+    end
+
+    defp excess_still_dispatchable?(expected) do
+      with {:ok, current, _} <- PaystackExcess.initialize_source_locked(expected.id),
+           true <- current.initialize_operation_id == expected.initialize_operation_id,
+           true <- current.initialize_digest == expected.initialize_digest,
+           true <- is_nil(current.initialize_capability) do
+        PaystackExcess.secondary_observed?(current.reference)
+      else
+        _ -> {:error, :checkout_unavailable}
+      end
+    end
+
+    defp excess_commit_visible?(id, operation, digest) do
+      read_committed(fn ->
+        Repo.without_query_telemetry(fn ->
+          match?(
+            {:ok,
+             %PaystackExcessBinding{
+               initialize_operation_id: ^operation,
+               initialize_digest: ^digest
+             }},
+            Ash.get(PaystackExcessBinding, id, authorize?: false, error?: false, timeout: 1_000)
+          )
+        end)
+      end)
+    rescue
+      _ -> false
+    end
+
+    defp excess_outcome(binding, settings) do
+      {status, url} =
+        case PaystackTestIntegration.unseal(binding, settings.capability_key) do
+          {:ok, url} -> {:retained, url}
+          :error -> {:ambiguous, nil}
+        end
+
+      release_checkout(
+        {:ok,
+         %__MODULE__{
+           attempt_id: binding.initialize_operation_id,
+           reference: binding.reference,
+           status: status,
+           authorization_url: url
+         }},
+        :secondary
+      )
+    end
+
     if Mix.env() == :test do
       @doc """
       Admit one dispatch for the prepared snapshot and local fixture listener.
@@ -149,7 +316,7 @@ defmodule NewYou.Commerce.HostedCheckout do
         send_once.(attempt)
         recover(credentials, snapshot, scope)
       else
-        {:ok, %__MODULE__{}} = replay -> replay
+        {:ok, %__MODULE__{}} = replay -> release_checkout(replay, :primary)
         _ -> {:error, :checkout_unavailable}
       end
     end
@@ -179,10 +346,21 @@ defmodule NewYou.Commerce.HostedCheckout do
           nil, _ -> {:error, :checkout_unavailable}
           attempt, _ -> outcome(attempt, settings)
         end)
+        |> release_checkout(:primary)
       end
     end
 
     def recover(_, _, _), do: {:error, :checkout_unavailable}
+
+    defp release_checkout({:ok, %{authorization_url: url} = checkout} = result, source)
+         when is_binary(url) do
+      case PaystackCampaignTransport.reserve_hosted_completion(source) do
+        :ok -> result
+        _ -> {:ok, %{checkout | authorization_url: nil}}
+      end
+    end
+
+    defp release_checkout(result, _source), do: result
 
     if Mix.env() == :test do
       defp checkout_settings(@scope, _), do: {:ok, nil}
@@ -290,7 +468,11 @@ defmodule NewYou.Commerce.HostedCheckout do
            claim_id: claim_id,
            reference: reference
          }) do
-      observer = Task.async(fn -> observe_commit(id, claim_id, reference) end)
+      observe_independent_commit(fn -> observe_commit(id, claim_id, reference) end)
+    end
+
+    defp observe_independent_commit(read) do
+      observer = Task.async(read)
 
       case Task.yield(observer, 2_000) do
         {:ok, visible?} ->
@@ -339,7 +521,10 @@ defmodule NewYou.Commerce.HostedCheckout do
 
     defp send_to_provider(attempt, terms, settings) do
       with true <- PaystackTestIntegration.transport_observers_safe?(),
-           request <- provider_initialize_request(terms, attempt.reference, settings),
+           request <-
+             terms
+             |> provider_initialize_request(attempt.reference, settings)
+             |> PaystackCampaignTransport.attach(:primary_initialize),
            {:ok, url} <-
              initialize_request(request, attempt.reference, attempt.integration, attempt),
            encrypted <- PaystackTestIntegration.seal(attempt, url, settings.capability_key),
@@ -375,7 +560,10 @@ defmodule NewYou.Commerce.HostedCheckout do
 
     defp provider_initialize_request(terms, reference, settings) do
       payload = initialize_payload(terms, reference, settings.email)
+      provider_initialize_request(payload, settings)
+    end
 
+    defp provider_initialize_request(payload, settings) do
       settings.listener
       |> provider_connection()
       |> initialize_post([], [], 6_000)
@@ -523,6 +711,8 @@ defmodule NewYou.Commerce.HostedCheckout do
     def initialize(_, _, _), do: {:error, :provider_disabled}
     @doc "Disabled outside DEV and TEST. Performs no HTTP."
     def initialize(_, _, _, _), do: {:error, :provider_disabled}
+    @doc "Disabled outside DEV and TEST. Performs no HTTP."
+    def initialize_excess(_, _), do: {:error, :provider_disabled}
     @doc "Disabled outside DEV and TEST. Returns no fixture capability."
     def recover(_, _, _), do: {:error, :provider_disabled}
   end

@@ -59,6 +59,14 @@ defmodule NewYou.Commerce.FixtureDisputeReceipt do
       end
     end
 
+    if Mix.env() in [:dev, :test] do
+      read :blocking_refund do
+        public? false
+        argument :payment_id, :uuid, allow_nil?: false
+        filter expr(payment_id == ^arg(:payment_id) and state == :pending)
+      end
+    end
+
     if Mix.env() == :test do
       create :receive do
         public? false

@@ -35,6 +35,10 @@ defmodule NewYou.Commerce do
     resource NewYou.Commerce.SyntheticOrder
     resource NewYou.Commerce.SyntheticCorrection
     resource NewYou.Commerce.SyntheticCorrectionReceipt
+    resource NewYou.Commerce.PaystackExcessBinding
+    resource NewYou.Commerce.PaystackExcessVerifyClaim
+    resource NewYou.Commerce.PaystackRefundIntent
+    resource NewYou.Commerce.PaystackRefundReceipt
   end
 
   @doc "Propose an exact qualifying TEST correction. A proposal creates no refund or right effect."
@@ -382,11 +386,81 @@ defmodule NewYou.Commerce do
       end
     end
 
+    @doc false
+    def bind_paystack_excess_reference(primary_payment_id) do
+      with {:ok, id} <- Ecto.UUID.cast(primary_payment_id),
+           {:ok, {:ok, binding}} <- excess_transaction(fn -> bind_excess_reference(id) end) do
+        {:ok, binding}
+      else
+        _ -> {:error, :unavailable}
+      end
+    end
+
+    defp bind_excess_reference(id) do
+      Ash.create(NewYou.Commerce.PaystackExcessBinding, %{primary_payment_id: id},
+        action: :bind,
+        authorize?: false
+      )
+    end
+
+    @doc false
+    def apply_paystack_excess_evidence(id) do
+      case excess_transaction(fn -> NewYou.Commerce.PaystackExcess.qualify_locked(id) end) do
+        {:ok, outcome} when is_atom(outcome) -> {:ok, outcome}
+        _ -> {:error, :unavailable}
+      end
+    end
+
+    @doc false
+    def reserve_paystack_excess(payment_id) do
+      with false <- Ash.DataLayer.in_transaction?(Purchase),
+           {:ok, payment_id} <- Ecto.UUID.cast(payment_id),
+           {:ok, {:ok, intent}} <- excess_transaction(fn -> record_excess_intent(payment_id) end) do
+        {:ok, intent}
+      else
+        _ -> {:error, :refund_unavailable}
+      end
+    end
+
+    @doc false
+    def paystack_excess_reconciliation(payment_id) do
+      with {:ok, id} <- Ecto.UUID.cast(payment_id),
+           {:ok, result} <-
+             excess_transaction(fn ->
+               NewYou.Commerce.PaystackExcess.reconciliation_locked(%{
+                 allocation: :excess,
+                 payment_id: id
+               })
+             end) do
+        result
+      else
+        _ -> {:error, :unavailable}
+      end
+    end
+
+    defp record_excess_intent(payment_id) do
+      Ash.create(NewYou.Commerce.PaystackRefundIntent, %{payment_id: payment_id},
+        action: :record_owned_excess,
+        authorize?: false
+      )
+    end
+
+    defp excess_transaction(fun) do
+      NewYou.Repo.without_query_telemetry(fn -> Ash.transact(Purchase, fun) end)
+    end
+
     defp process_fixture_evidence(id) do
       case HostedPaymentReceipt
            |> Ash.Query.filter(id == ^id and integration == ^hosted_evidence_integration())
            |> Ash.Query.lock(:for_update)
            |> Ash.read_one(authorize?: false) do
+        {:ok,
+         %HostedPaymentReceipt{state: :pending, requested_reference: "excess-" <> _} = receipt} ->
+          NewYou.Commerce.PaystackExcess.qualify_locked(receipt.id)
+
+        {:ok, %HostedPaymentReceipt{state: :pending, reference: "excess-" <> _} = receipt} ->
+          NewYou.Commerce.PaystackExcess.qualify_locked(receipt.id)
+
         {:ok, %HostedPaymentReceipt{state: :pending} = receipt} ->
           with {:ok, state, reason} <- qualify_fixture_receipt(receipt),
                {:ok, _} <-

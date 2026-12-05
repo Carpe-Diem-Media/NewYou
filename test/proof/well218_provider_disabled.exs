@@ -31,11 +31,27 @@ nil = Process.whereis(NewYou.Repo)
 
 case Mix.env() do
   :dev ->
+    System.delete_env("NEW_YOU_PAYSTACK_TEST_APPROVED_EXCESS_INITIALIZE")
     System.delete_env("NEW_YOU_PAYSTACK_TEST_ENABLED")
     {:error, :checkout_unavailable} = PaystackTestIntegration.settings(attempt)
     System.put_env("NEW_YOU_PAYSTACK_TEST_ENABLED", "true")
     {:ok, %{listener: :paystack} = settings} = PaystackTestIntegration.settings(attempt)
     {:error, :checkout_unavailable} = PaystackTestIntegration.settings(Ecto.UUID.generate())
+    operation = Ecto.UUID.generate()
+    {:error, :checkout_unavailable} = HostedCheckout.initialize_excess(attempt, operation)
+
+    System.put_env(
+      "NEW_YOU_PAYSTACK_TEST_APPROVED_EXCESS_INITIALIZE",
+      attempt <> ":" <> operation
+    )
+
+    {:ok, %{listener: :paystack, attempt_id: ^operation}} =
+      PaystackTestIntegration.excess_initialize_settings(attempt, operation)
+
+    {:error, :checkout_unavailable} =
+      HostedCheckout.initialize_excess(Ecto.UUID.generate(), operation)
+
+    System.delete_env("NEW_YOU_PAYSTACK_TEST_APPROVED_EXCESS_INITIALIZE")
 
     for value <- [attempt, settings.restricted_key, settings.email, settings.capability_key] do
       false = String.contains?(inspect(settings), value)
@@ -119,7 +135,21 @@ case Mix.env() do
   :prod ->
     System.put_env("NEW_YOU_PAYSTACK_TEST_ENABLED", "true")
     System.put_env("NEW_YOU_PAYSTACK_TEST_RECONCILIATION_ENABLED", "true")
-    false = Code.ensure_loaded?(Req.Response)
+    # AshAuthentication uses Req. Prove the compiled Commerce modules have no
+    # provider HTTP imports even when the HTTP libraries are installed.
+    for module <- [HostedCheckout, PaystackCheckout, NewYou.Commerce.HostedPaymentEvidence] do
+      {:ok, {^module, [imports: imports]}} = :beam_lib.chunks(:code.which(module), [:imports])
+
+      false =
+        Enum.any?(imports, fn {imported, _, _} ->
+          [namespace | _] = String.split(inspect(imported), ".", parts: 2)
+          namespace in ["Req", "Finch", "Mint"]
+        end)
+    end
+
+    false = Code.ensure_loaded?(NewYou.Commerce.PaystackRefundDispatch)
+    false = function_exported?(PaystackCheckout, :verify_paystack_test, 3)
+    false = function_exported?(PaystackCheckout, :transport_options, 2)
     true = Code.ensure_loaded?(NewYou.Commerce.PaystackResponse)
     true = Code.ensure_loaded?(NewYou.Commerce.PaystackPaymentObservation)
     false = function_exported?(NewYou.Commerce.PaystackResponse, :initialize_failure, 2)
@@ -127,6 +157,8 @@ case Mix.env() do
     false = function_exported?(PaystackTestIntegration, :settings, 1)
     {:error, :provider_disabled} = HostedCheckout.prepare(%{}, %{}, scope)
     {:error, :provider_disabled} = HostedCheckout.initialize(%{}, %{}, scope)
+    {:error, :provider_disabled} = HostedCheckout.initialize_excess(attempt, attempt)
+    false = function_exported?(PaystackTestIntegration, :excess_initialize_settings, 2)
     {:error, :provider_disabled} = HostedCheckout.recover(%{}, %{}, scope)
     false = Code.ensure_loaded?(NewYouWeb.PaystackTestWebhook)
     false = Code.ensure_loaded?(NewYou.Commerce.Workers.VerifyPaystackTestReference)
@@ -139,6 +171,8 @@ case Mix.env() do
     {:error, :provider_disabled} =
       NewYou.Commerce.HostedPaymentEvidence.verify_due("fixture-only")
 
+    false = function_exported?(NewYou.Commerce.HostedPaymentEvidence, :verify_excess, 2)
+    false = function_exported?(NewYou.Commerce.HostedPaymentEvidence, :verify_excess, 3)
     {:error, :unavailable} = NewYou.Commerce.apply_hosted_payment_evidence("fixture-only")
 end
 

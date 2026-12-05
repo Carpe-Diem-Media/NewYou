@@ -281,25 +281,7 @@ defmodule NewYou.Commerce.FixtureDisputes do
 
   @doc false
   @spec refund_clear?(Ecto.UUID.t()) :: {:ok, boolean()} | {:error, term()}
-  def refund_clear?(payment_id) do
-    with true <- Ash.DataLayer.in_transaction?(Purchase),
-         {:ok, false} <- blocking_case?(payment_id),
-         {:ok, false} <-
-           FixtureDisputeReceipt
-           |> Ash.Query.filter(payment_id == ^payment_id and state == :pending)
-           |> Ash.exists(authorize?: false) do
-      {:ok, true}
-    else
-      {:ok, true} -> {:ok, false}
-      _ -> @unavailable
-    end
-  end
-
-  defp blocking_case?(payment_id) do
-    FixtureDispute
-    |> Ash.Query.filter(payment_id == ^payment_id and (state != :restored or conflict?))
-    |> Ash.exists(authorize?: false)
-  end
+  def refund_clear?(payment_id), do: FixtureDispute.refund_clear_locked?(payment_id)
 
   @doc """
   Advance the restored Plan consequence in the transaction that first claims
@@ -338,7 +320,7 @@ defmodule NewYou.Commerce.FixtureDisputes do
 
   defp classify_overlap(id) do
     with {:ok, %{payment_id: payment_id}, _} <- locked_case(id),
-         {:ok, blocking?} <- blocking_case?(payment_id),
+         {:ok, blocking?} <- FixtureDispute.collection_blocked?(payment_id),
          {:ok, %{status: status, processed?: processed?}} <-
            FixtureRefunds.payment_correction(payment_id) do
       cond do

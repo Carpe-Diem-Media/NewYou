@@ -14,12 +14,15 @@ defmodule NewYou.Proof.DevelopmentCheckout do
   }
 
   alias NewYou.{Commerce, Entitlements, Identity, Privacy, Repo}
+  require Ash.Query
 
   @host ~c"api.paystack.co"
   @scope %{provider: :paystack, integration: :voelgoedwinkel, environment: :test, channel: :card}
   @verify_denial_canary "verify-denial-private-canary"
   @checkout_url "https://checkout.paystack.com/dev-proof-canary"
   @signing_key "whsec_offline_dev_proof_canary"
+  @webhook_integration "123"
+  @webhook_integration_env "NEW_YOU_PAYSTACK_TEST_WEBHOOK_INTEGRATION_ID"
   @transaction 18_446_744_073_709_551_615
   @backfill_version 20_261_129_140_000
   @backfill NewYou.Repo.Migrations.ScheduleLegacyPaystackTestClaims
@@ -1224,8 +1227,14 @@ defmodule NewYou.Proof.DevelopmentCheckout do
         signed_webhook(reference)
       end
 
-    200 = post_webhook(raw, signature)
-    200 = post_webhook(raw, signature)
+    if order == :webhook_first do
+      prove_runner_source_guards()
+      prove_loopback_webhook(raw, signature)
+    else
+      200 = post_webhook(raw, signature)
+      200 = post_webhook(raw, signature)
+    end
+
     pending_count = prior_receipts + 1
     [^pending_count, 0, 0, 0, 0] = webhook_counts(accepted, reference)
 
@@ -2185,6 +2194,113 @@ defmodule NewYou.Proof.DevelopmentCheckout do
     rows
   end
 
+  defp prove_runner_source_guards do
+    alias NewYou.Commerce.PaystackCampaign
+
+    # Enable only the runner's entry guard. Invalid source identities must fail
+    # before transport, even with the DEV checkout settings already loaded.
+    nil = Application.get_env(:new_you, :campaign_binding)
+    Application.put_env(:new_you, :campaign_binding, %{proof: :invalid_source})
+
+    try do
+      {:error, _} = PaystackCampaign.qualify_primary(%{}, Ecto.UUID.generate())
+      {:error, _} = PaystackCampaign.qualify_secondary(Ecto.UUID.generate(), Ecto.UUID.generate())
+      assert_quiet()
+    after
+      Application.delete_env(:new_you, :campaign_binding)
+    end
+  end
+
+  defp prove_loopback_webhook(raw, signature) do
+    endpoint = NewYouWeb.Endpoint
+    original = Application.fetch_env!(:new_you, endpoint)
+    adapter = Bandit.PhoenixAdapter
+    {:error, _} = adapter.server_info(endpoint, :http)
+    true = Oban.config().testing == :manual
+
+    options =
+      NewYou.CampaignBinding.receiver_options(true)
+      |> Keyword.put(:http, ip: {127, 0, 0, 1}, port: 0)
+
+    :ok = Supervisor.terminate_child(NewYou.Supervisor, endpoint)
+    Application.put_env(:new_you, endpoint, Keyword.merge(original, options))
+
+    try do
+      {:ok, _} = Supervisor.restart_child(NewYou.Supervisor, endpoint)
+      {:ok, {{127, 0, 0, 1}, port}} = adapter.server_info(endpoint, :http)
+
+      post = fn body, header ->
+        {:ok, %Req.Response{status: status}} =
+          Req.post("http://127.0.0.1:#{port}/api/webhooks/paystack",
+            body: body,
+            headers: [{"content-type", "application/json"}, {"paystack-signature", header}],
+            retry: false,
+            redirect: false
+          )
+
+        status
+      end
+
+      401 = post.(raw <> " ", signature)
+      200 = post.(raw, signature)
+      200 = post.(raw, signature)
+
+      unidentified_refund = Base.encode16(:crypto.strong_rand_bytes(16), case: :lower)
+
+      {refund_raw, refund_signature} =
+        sign_payment_data(
+          %{
+            reference: unidentified_refund,
+            refund_reference: nil,
+            transaction_reference: "excess-" <> unidentified_refund,
+            integration: String.to_integer(@webhook_integration),
+            id: "123456",
+            domain: "test",
+            currency: "ZAR",
+            amount: 39_900,
+            status: "processed"
+          },
+          "refund.processed"
+        )
+
+      assert_unconfigured_refund_webhook(post, refund_raw, refund_signature)
+
+      401 = post.(refund_raw <> " ", refund_signature)
+      400 = post.(refund_raw, refund_signature)
+      400 = post.(refund_raw, refund_signature)
+
+      query =
+        Ash.Query.filter(
+          NewYou.Commerce.PaystackRefundReceipt,
+          digest == ^:crypto.hash(:sha256, refund_raw)
+        )
+
+      {:ok, false} = Ash.exists(query, authorize?: false)
+      :ok = Supervisor.terminate_child(NewYou.Supervisor, endpoint)
+      {:error, :econnrefused} = :gen_tcp.connect({127, 0, 0, 1}, port, [], 1_000)
+    after
+      Supervisor.terminate_child(NewYou.Supervisor, endpoint)
+      Application.put_env(:new_you, endpoint, original)
+      {:ok, _} = Supervisor.restart_child(NewYou.Supervisor, endpoint)
+    end
+
+    {:error, _} = adapter.server_info(endpoint, :http)
+    assert_quiet()
+    IO.puts("DEV signed webhook reached the loopback listener and stopped cleanly")
+  end
+
+  defp assert_unconfigured_refund_webhook(post, raw, signature) do
+    integration = System.fetch_env!(@webhook_integration_env)
+    System.delete_env(@webhook_integration_env)
+
+    try do
+      503 = post.(raw, signature)
+      401 = post.(raw <> " ", signature)
+    after
+      System.put_env(@webhook_integration_env, integration)
+    end
+  end
+
   defp post_webhook(raw, signature) do
     Plug.Test.conn("POST", "/api/webhooks/paystack", raw)
     |> Plug.Conn.put_req_header("content-type", "application/json")
@@ -2225,6 +2341,7 @@ defmodule NewYou.Proof.DevelopmentCheckout do
       "NEW_YOU_PAYSTACK_TEST_RECONCILIATION_ENABLED" => "false",
       "NEW_YOU_PAYSTACK_TEST_WEBHOOK_MODE" => "v1",
       "NEW_YOU_PAYSTACK_TEST_WEBHOOK_SIGNING_SECRET" => @signing_key,
+      @webhook_integration_env => @webhook_integration,
       "NEW_YOU_PAYSTACK_TEST_CAPABILITY_KEY" => Base.encode64(:crypto.strong_rand_bytes(32))
     })
   end

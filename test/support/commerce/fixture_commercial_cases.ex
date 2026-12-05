@@ -101,6 +101,14 @@ defmodule NewYou.Commerce.FixtureCommercialCases do
 
   defp payment_status(_purchase, %VerifiedPayment{provider_receipt_id: nil}), do: {:ok, :verified}
 
+  defp payment_status(purchase, %VerifiedPayment{provider_receipt_id: id} = payment)
+       when is_binary(id) do
+    case NewYou.Commerce.PaystackRefundSource.bound_locked(payment.id, :plan) do
+      {:ok, %{purchase_id: purchase_id}, _} when purchase_id == purchase.id -> {:ok, :verified}
+      _ -> @unavailable
+    end
+  end
+
   defp payment_status(purchase, nil) do
     case Ash.get(HostedDispatch, purchase.attempt_id, authorize?: false, error?: false) do
       {:ok, nil} -> {:ok, :accepted}
@@ -149,8 +157,18 @@ defmodule NewYou.Commerce.FixtureCommercialCases do
   defp component_labels(terms), do: Enum.sort(Map.keys(terms.components))
 
   defp role_details(:finance, purchase, correction) do
-    with {:ok, decision} <- FixtureCommercialDecisions.latest_locked(purchase.id) do
-      {:ok, %{latest_decision: decision, outstanding_amount_minor: correction.outstanding_minor}}
+    with {:ok, decision} <- FixtureCommercialDecisions.latest_locked(purchase.id),
+         {:ok, exhausted?} <- FixtureRefunds.exhausted_paystack_work?(purchase.id) do
+      details = %{
+        latest_decision: decision,
+        outstanding_amount_minor: correction.outstanding_minor
+      }
+
+      {:ok,
+       if(exhausted?,
+         do: Map.put(details, :refund_recovery, :automatic_reads_exhausted),
+         else: details
+       )}
     end
   end
 

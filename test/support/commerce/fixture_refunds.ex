@@ -2,6 +2,7 @@ defmodule NewYou.Commerce.FixtureRefunds do
   @moduledoc false
 
   alias NewYou.Commerce.{
+    FixtureCommercialDecision,
     FixtureCorrectionSource,
     FixtureDisputes,
     FixtureRefund,
@@ -10,6 +11,9 @@ defmodule NewYou.Commerce.FixtureRefunds do
     HostedDispatch,
     OfferAdmission,
     PaystackCheckout,
+    PaystackRefundSource,
+    PaystackRefundReceipt,
+    PaystackRefundIntent,
     Purchase,
     VerifiedPayment
   }
@@ -65,6 +69,8 @@ defmodule NewYou.Commerce.FixtureRefunds do
     binding_keys = [:purchase_id, :payment_id, :allocation, :amount_minor, :currency]
 
     with {:ok, %FixtureRefund{dispatchable?: false} = refund, _} <- lock_refund_source(id),
+         {:ok, %VerifiedPayment{provider_receipt_id: nil}} <-
+           Ash.get(VerifiedPayment, refund.payment_id, authorize?: false),
          true <- Map.take(refund, binding_keys) == Map.take(fields, binding_keys),
          {:ok, true} <- FixtureDisputes.refund_clear?(refund.payment_id) do
       Ash.create(
@@ -553,6 +559,27 @@ defmodule NewYou.Commerce.FixtureRefunds do
     end
   end
 
+  def exhausted_paystack_work?(purchase_id) do
+    with true <- Ash.DataLayer.in_transaction?(Purchase),
+         {:ok, intents} <-
+           PaystackRefundIntent
+           |> Ash.Query.filter(
+             purchase_id == ^purchase_id and reconcile_round == 6 and is_nil(reconcile_after)
+           )
+           |> Ash.Query.select([:reference])
+           |> Ash.read(authorize?: false) do
+      references = Enum.map(intents, & &1.reference)
+
+      FixtureRefund
+      |> Ash.Query.filter(
+        purchase_id == ^purchase_id and state == :owed and reference in ^references
+      )
+      |> Ash.exists(authorize?: false)
+    else
+      _ -> @unavailable
+    end
+  end
+
   defp correction_status(processed, open) do
     cond do
       Enum.any?(open, &(not is_nil(&1.claim_id))) -> :unresolved
@@ -671,29 +698,145 @@ defmodule NewYou.Commerce.FixtureRefunds do
         amount_minor: amount
       }) do
     with true <- Ash.DataLayer.in_transaction?(Purchase),
-         {:ok, %VerifiedPayment{fixture_receipt_id: receipt_id} = payment}
-         when not is_nil(receipt_id) <-
+         {:ok, %VerifiedPayment{} = payment} <-
            Ash.get(VerifiedPayment, payment_id, authorize?: false),
          {:ok, terms} <- OfferAdmission.accepted_terms(purchase),
-         fields = %{
-           scope: :hosted_refund_authorization,
-           purchase_id: purchase.id,
-           quote_id: purchase.quote_id,
-           payment_id: payment.id,
-           payer_id: purchase.payer_id,
-           recipient_id: purchase.recipient_id,
-           transaction_id: payment.fixture_transaction_id,
-           currency: purchase.currency,
-           allocation: allocation,
-           amount_minor: amount
-         },
-         true <- authorized_terms?(purchase, payment, terms, fields),
+         {:ok, fields} <- staff_fields(purchase, payment, terms, allocation, amount),
          {:ok, true} <- FixtureDisputes.refund_clear?(payment.id),
          {:ok, existing} <- read_allocation(payment.id, allocation),
          true <- eligible_staff_refund?(allocation, existing, fields),
          {:ok, %{status: status}} <- payment_correction(payment.id),
          true <- status != :unresolved do
       {:ok, fields, terms, existing}
+    else
+      _ -> @unavailable
+    end
+  end
+
+  defp staff_fields(purchase, %{provider_receipt_id: id} = payment, _, allocation, amount)
+       when is_binary(id) do
+    with {:ok, %{purchase_id: purchase_id, amount_minor: ^amount} = source, _} <-
+           PaystackRefundSource.bound_locked(payment.id, allocation),
+         true <- purchase_id == purchase.id do
+      {:ok, Map.put(source, :scope, :hosted_refund_authorization)}
+    else
+      _ -> @unavailable
+    end
+  end
+
+  defp staff_fields(purchase, %{fixture_receipt_id: id} = payment, terms, allocation, amount)
+       when is_binary(id) do
+    fields = %{
+      scope: :hosted_refund_authorization,
+      purchase_id: purchase.id,
+      quote_id: purchase.quote_id,
+      payment_id: payment.id,
+      payer_id: purchase.payer_id,
+      recipient_id: purchase.recipient_id,
+      transaction_id: payment.fixture_transaction_id,
+      currency: purchase.currency,
+      allocation: allocation,
+      amount_minor: amount
+    }
+
+    if authorized_terms?(purchase, payment, terms, fields), do: {:ok, fields}, else: @unavailable
+  end
+
+  defp staff_fields(_, _, _, _, _), do: @unavailable
+
+  def approved_paystack_refund_locked(%{allocation: :excess} = source),
+    do: NewYou.Commerce.PaystackExcess.owned_refund_locked(source)
+
+  def approved_paystack_refund_locked(source) do
+    scope = Map.put(source, :scope, :hosted_refund_authorization)
+    fingerprint = HostedDispatch.source_digest(scope)
+
+    with true <- Ash.DataLayer.in_transaction?(Purchase),
+         {:ok, %FixtureRefund{dispatchable?: false, fingerprint: ^fingerprint} = refund} <-
+           read_allocation(source.payment_id, source.allocation),
+         {:ok, %FixtureCommercialDecision{} = decision} <-
+           FixtureCommercialDecision
+           |> Ash.Query.filter(
+             refund_id == ^refund.id and state == :applied and
+               purchase_id == ^source.purchase_id and payment_id == ^source.payment_id and
+               allocation == ^source.allocation and amount_minor == ^source.amount_minor
+           )
+           |> Ash.read_one(authorize?: false) do
+      {:ok, refund, decision.binding}
+    else
+      _ -> @unavailable
+    end
+  end
+
+  def settle_approved_paystack_locked(evidence_id) do
+    with true <- Ash.DataLayer.in_transaction?(Purchase),
+         {:ok, %PaystackRefundReceipt{status: :processed, source: :reconciliation} = evidence} <-
+           Ash.get(PaystackRefundReceipt, evidence_id, authorize?: false),
+         {:ok, %PaystackRefundIntent{} = snapshot} <-
+           Ash.get(PaystackRefundIntent, evidence.intent_id, authorize?: false),
+         {:ok, source, _} <-
+           PaystackRefundSource.bound_locked(snapshot.payment_id, snapshot.allocation),
+         {:ok, %PaystackRefundIntent{} = intent} <-
+           PaystackRefundIntent
+           |> Ash.Query.filter(id == ^snapshot.id and not is_nil(claim_id))
+           |> Ash.Query.lock(:for_update)
+           |> Ash.read_one(authorize?: false),
+         true <- Map.take(intent, Map.keys(source)) == source do
+      apply_paystack_evidence(source, intent, evidence)
+    else
+      _ -> @unavailable
+    end
+  end
+
+  defp apply_paystack_evidence(source, intent, evidence) do
+    with {:ok, %{reference: reference} = refund, binding} <-
+           approved_paystack_refund_locked(source),
+         true <- reference == intent.reference and binding == intent.authority_digest,
+         :ok <- paystack_settlement_clear(refund.payment_id),
+         {:ok, false} <-
+           PaystackRefundReceipt
+           |> Ash.Query.filter(
+             intent_id == ^intent.id and
+               (provider_refund_id != ^evidence.provider_refund_id or status == :failed)
+           )
+           |> Ash.exists(authorize?: false) do
+      settle_retained_paystack(refund, evidence.id)
+    else
+      {:blocked, :competing_dispute} = blocked -> blocked
+      _ -> @unavailable
+    end
+  end
+
+  defp paystack_settlement_clear(payment_id) do
+    case FixtureDisputes.refund_clear?(payment_id) do
+      {:ok, true} -> :ok
+      {:ok, false} -> {:blocked, :competing_dispute}
+      error -> error
+    end
+  end
+
+  defp settle_retained_paystack(%FixtureRefund{state: :processed}, _), do: :ok
+
+  defp settle_retained_paystack(%FixtureRefund{state: :owed} = refund, evidence_id) do
+    with {:ok, receipt} <-
+           Ash.create(
+             FixtureRefundReceipt,
+             %{
+               source: :commercial_fixture,
+               digest: HostedDispatch.source_digest({:paystack_reconciliation, evidence_id}),
+               reference: refund.reference,
+               transaction_id: refund.transaction_id,
+               amount_minor: refund.amount_minor,
+               currency: refund.currency,
+               outcome: :processed
+             },
+             action: :receive,
+             authorize?: false
+           ),
+         {:ok, :applied} <- reconcile_commercial_settlement(refund, receipt),
+         {:ok, _} <-
+           Ash.update(receipt, %{state: :applied}, action: :classify, authorize?: false) do
+      :ok
     else
       _ -> @unavailable
     end
