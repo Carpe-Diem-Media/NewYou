@@ -676,8 +676,19 @@ defmodule NewYou.Commerce.PaystackDisputeCase do
              __MODULE__
              |> Ash.Query.filter(payment_id == ^payment_id)
              |> Ash.Query.select([:qualified_effect])
-             |> Ash.read(authorize?: false),
-           {:ok, correction_in_progress?} <-
+             |> Ash.read(authorize?: false) do
+        observed_case_effect(payment_id, cases)
+      else
+        _ -> {:error, :dispute_unavailable}
+      end
+    end
+
+    # Receipts and their case are committed together, so a payment without a
+    # case has no dispute evidence or dispute-specific correction to inspect.
+    defp observed_case_effect(_payment_id, []), do: {:ok, :available, false}
+
+    defp observed_case_effect(payment_id, cases) do
+      with {:ok, correction_in_progress?} <-
              NewYou.Commerce.PaystackDisputeFence.correction_in_progress_locked?(payment_id),
            {:ok, pending?} <-
              PaystackDisputeReceipt

@@ -359,7 +359,7 @@ defmodule NewYou.Entitlements do
              |> Ash.Query.filter(purchase_id == ^id and recipient_id == ^recipient)
              |> Ash.read(authorize?: false),
            states when is_map(states) <-
-             Enum.reduce_while(rights, %{}, &accumulate_fixture_right/2),
+             Enum.reduce_while(rights, %{}, &accumulate_fixture_right(&1, &2, source)),
            projection when is_map(projection) <-
              project_fixture_access(id, source, components, states) do
         {:ok, projection}
@@ -394,23 +394,33 @@ defmodule NewYou.Entitlements do
       end
     end
 
-    defp accumulate_fixture_right(right, states) do
-      case fixture_right_state(right) do
+    defp accumulate_fixture_right(right, states, source) do
+      case fixture_right_state(right, fixture_source?(right, source)) do
         {:ok, state} -> {:cont, Map.put(states, right.component, state)}
         error -> {:halt, error}
       end
     end
 
-    defp fixture_right_state(%PlanRight{state: :ended}), do: {:ok, :ended}
+    # The verified fixture source has a fixture receipt; its database constraint
+    # excludes the provider receipt required by Paystack dispute admission.
+    defp fixture_source?(%PlanRight{payment_id: id}, %{payment_id: id}), do: true
+    defp fixture_source?(_, _), do: false
 
-    defp fixture_right_state(%PlanRight{component: component} = right) do
+    defp fixture_right_state(%PlanRight{state: :ended}, _fixture_source?), do: {:ok, :ended}
+
+    defp fixture_right_state(%PlanRight{component: component} = right, fixture_source?) do
       with {:ok, refund} <-
              NewYou.Commerce.FixtureRefunds.processed_component_refund(right, component) do
-        if refund, do: {:ok, :ended}, else: fixture_uncorrected_state(right)
+        if refund, do: {:ok, :ended}, else: fixture_uncorrected_state(right, fixture_source?)
       end
     end
 
-    defp fixture_uncorrected_state(%PlanRight{component: component} = right)
+    defp fixture_uncorrected_state(%PlanRight{} = right, true) do
+      with {:ok, fixture_effect} <- fixture_effect(right),
+           do: fixture_effect_state(fixture_effect, right)
+    end
+
+    defp fixture_uncorrected_state(%PlanRight{component: component} = right, false)
          when component in [:plan, :assessment] and right.state in [:held_unconsumed, :suspended] do
       with {:ok, paystack_effect} <-
              NewYou.Commerce.paystack_dispute_visibility_effect(right.payment_id, component),
@@ -419,7 +429,7 @@ defmodule NewYou.Entitlements do
       end
     end
 
-    defp fixture_uncorrected_state(_), do: {:error, :rights_unavailable}
+    defp fixture_uncorrected_state(_, _), do: {:error, :rights_unavailable}
 
     defp fixture_effect_state(:end, _right), do: {:ok, :ended}
     defp fixture_effect_state(:suspend, _right), do: {:ok, :suspended}

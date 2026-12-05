@@ -310,7 +310,19 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
         assert_source_right(source, :suspended)
         current = Ash.get!(PaystackDisputeCase, dispute.id, authorize?: false)
         assert current.acknowledged_version < current.effect_version
-        assert :ok = Commerce.deliver_paystack_dispute(dispute.id)
+
+        {program, args} =
+          FreshMix.command([
+            "run",
+            "--no-compile",
+            "test/proof/well195_paystack_dispute_restart.exs"
+          ])
+
+        input = Jason.encode!(%{case_id: dispute.id, mode: "effect_only"})
+
+        assert %{status: :ok, cleanup: :confirmed, marker: :well195_completed} =
+                 P815Port.run(program, args, input, 60_000)
+
         assert_source_right(source, :suspended)
         current = Ash.get!(PaystackDisputeCase, dispute.id, authorize?: false)
         assert current.acknowledged_version == current.effect_version

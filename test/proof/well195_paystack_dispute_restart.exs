@@ -9,6 +9,20 @@ defmodule NewYou.Well195DisputeRestartProof do
   alias NewYou.Commerce.PaystackDisputeCase
   require Ash.Query
 
+  def run(%{"case_id" => id, "mode" => "effect_only"}) do
+    current = Ash.get!(PaystackDisputeCase, id, authorize?: false)
+    true = current.acknowledged_version < current.effect_version
+
+    %{success: count, failure: 0, discard: 0, queues_not_drained: []} =
+      AshOban.Test.schedule_and_run_triggers({PaystackDisputeCase, :deliver})
+
+    true = count >= 1
+    current = Ash.get!(PaystackDisputeCase, id, authorize?: false)
+    true = current.acknowledged_version == current.effect_version
+    IO.puts("WELL195_COMPLETED")
+    :ok
+  end
+
   def run(%{"case_id" => id, "port" => port, "certificate" => encoded}) do
     certificate = Base.decode64!(encoded)
     assert_case(id, :contested, 1, 1)

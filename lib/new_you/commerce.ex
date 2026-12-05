@@ -198,7 +198,10 @@ defmodule NewYou.Commerce do
   if Mix.env() in [:dev, :test] do
     def paystack_dispute_visibility_effect(payment_id, component) do
       case NewYou.Commerce.PaystackDisputeFence.component_visibility_effect(payment_id, component) do
-        {:ok, effect} when effect in [:available, :withhold, :restore] ->
+        {:ok, :available} ->
+          {:ok, :available}
+
+        {:ok, effect} when effect in [:withhold, :restore] ->
           with {:ok, restored?} <-
                  NewYou.Commerce.PaystackDisputeCase.restored_lineage?(payment_id),
                :ok <- paystack_projection_privacy_if_restored(payment_id, restored?) do
