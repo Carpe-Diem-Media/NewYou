@@ -6,7 +6,7 @@
     "WELL-195"
   ],
   "implementation_revision": {
-    "git_sha": "40f7802dc2f189c483e87e4cd5401187fce593c1",
+    "git_sha": "17c85b1d46880e5f83b335c5f39ee6db064cf68d",
     "semantics": "Known TEST dispute admission, minimized evidence, bounded reads and source-specific correction."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -509,7 +509,7 @@
       "id": "tests",
       "path": "test/new_you/commerce/paystack_refund_source_test.exs",
       "symbol": "NewYou.Commerce.PaystackRefundSourceTest",
-      "sha256": "b392e8cc67e9e508d467ef4aad4655072e7fbab4dcdade480592a4f074bb56e3"
+      "sha256": "5472aa6d2847fca88e227e01ba6ebb7fb9f19fc6a647b048f07606ac94e0ec6e"
     },
     {
       "id": "parser_tests",
