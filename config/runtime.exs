@@ -71,10 +71,12 @@ end
 
 if campaign do
   # Headless until the signed receiver has its own exact operation approval.
+  # nil replaces inherited keyword-list watchers; an empty list would merge them.
   config :new_you, NewYouWeb.Endpoint,
     server: false,
     live_reload: [],
-    watchers: []
+    watchers: nil,
+    force_watchers: false
 end
 
 if config_env() == :prod do
