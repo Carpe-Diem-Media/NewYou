@@ -86,6 +86,48 @@ if Mix.env() in [:dev, :test] do
         end
       end
 
+      @doc false
+      def reconcile_settlement_recovery(id, digest)
+          when is_binary(id) and byte_size(digest) == 32 do
+        scope = "NEW_YOU_PAYSTACK_TEST_APPROVED_SETTLEMENT_RECOVERY"
+
+        with {:ok, settings} <- approved_operation_settings(scope, id, digest),
+             {:ok,
+              %PaystackRefundIntent{
+                allocation: :excess,
+                state: :unresolved,
+                request_digest: ^digest,
+                reference: reference,
+                transaction_id: transaction,
+                reconcile_round: 1
+              }} <- Ash.get(PaystackRefundIntent, id, authorize?: false),
+             {:ok, refund_id} <- prior_refund_id(id),
+             :ok <- PaystackCampaignTransport.open_settlement_recovery() do
+          operation = {:settlement_recovery, reference, transaction, refund_id}
+
+          reconcile_claim(
+            id,
+            &read_refund(&1, @origin, settings.restricted_key, @tls_options, operation)
+          )
+        else
+          _ -> @unavailable
+        end
+      end
+
+      def reconcile_settlement_recovery(_, _), do: @unavailable
+
+      defp prior_refund_id(id) do
+        with {:ok, [%{provider_refund_id: refund_id} | _] = receipts} <-
+               PaystackRefundReceipt
+               |> Ash.Query.filter(intent_id == ^id and source == :reconciliation)
+               |> Ash.read(authorize?: false),
+             true <- Enum.all?(receipts, &(&1.provider_refund_id == refund_id)) do
+          {:ok, refund_id}
+        else
+          _ -> @unavailable
+        end
+      end
+
       defp read_approved_refund(id, lookup) do
         with {:ok, settings} <- approved_refund_settings(id) do
           read_refund(lookup, @origin, settings.restricted_key, @tls_options, :manual)

@@ -142,6 +142,68 @@ defmodule NewYou.Commerce.PaystackCampaignTransportTest do
       assert :finished = PaystackCampaignTransport.scheduled_disposition(binding)
       assert {:ok, 7} = PaystackCampaignTransport.scheduled_exchange_count(binding)
       assert drain(tag) == %{"POST" => 3, "GET" => 16}
+
+      recovery = {:settlement_recovery, @refund, "71", "91"}
+      assert :ok = PaystackCampaignTransport.open_settlement_recovery(binding)
+
+      assert {:error, :campaign_budget_unavailable} =
+               PaystackCampaignTransport.open_settlement_recovery(binding)
+
+      denied(request(listener, binding, recovery, :post, "/refund", "unexpected"))
+      denied(request(listener, binding, recovery, :get, "/refund/91", "unexpected"))
+
+      denied(
+        request(
+          listener,
+          binding,
+          recovery,
+          :get,
+          "/refund?reference=#{@refund}&page=2&perPage=10",
+          "unexpected"
+        )
+      )
+
+      denied(
+        request(
+          listener,
+          binding,
+          recovery,
+          :get,
+          "/refund?transaction=72&page=1&perPage=10",
+          "unexpected"
+        )
+      )
+
+      accepted(
+        request(
+          listener,
+          binding,
+          recovery,
+          :get,
+          "/refund?reference=#{@refund}&page=1&perPage=10",
+          "settlement_recovery_reference"
+        )
+      )
+
+      accepted(
+        request(
+          listener,
+          binding,
+          recovery,
+          :get,
+          "/refund?transaction=71&page=1&perPage=10",
+          "settlement_recovery_transaction"
+        )
+      )
+
+      denied(request(listener, binding, recovery, :get, "/refund/92", "unexpected"))
+
+      accepted(
+        request(listener, binding, recovery, :get, "/refund/91", "settlement_recovery_fetch")
+      )
+
+      denied(request(listener, binding, recovery, :get, "/refund/91", "unexpected"))
+      assert drain(tag) == %{"GET" => 3}
     end)
   end
 

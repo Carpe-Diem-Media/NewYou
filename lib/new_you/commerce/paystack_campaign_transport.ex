@@ -72,6 +72,11 @@ if Mix.env() in [:dev, :test] do
     end
 
     @doc false
+    def open_settlement_recovery(binding \\ campaign_binding()) do
+      reserve(binding, "settlement_recovery", ["scheduled_finished", "manual_fetch"])
+    end
+
+    @doc false
     def scheduled_ready?(binding \\ campaign_binding()) do
       case binding do
         nil ->
@@ -218,6 +223,32 @@ if Mix.env() in [:dev, :test] do
       if id =~ ~r/\A[1-9][0-9]{0,19}\z/ do
         {:ok, prefix <> "_fetch", [prefix <> "_reference_1", prefix <> "_transaction_1"]}
       end
+    end
+
+    defp exchange_slot(
+           %{method: :get, url: %{path: "/refund", query: query}},
+           {:settlement_recovery, reference, transaction, _}
+         )
+         when is_binary(query) do
+      case Enum.sort(URI.query_decoder(query)) do
+        [{"page", "1"}, {"perPage", "10"}, {"reference", ^reference}] ->
+          {:ok, "settlement_recovery_reference", ["settlement_recovery"]}
+
+        [{"page", "1"}, {"perPage", "10"}, {"transaction", ^transaction}] ->
+          {:ok, "settlement_recovery_transaction", ["settlement_recovery"]}
+
+        _ ->
+          @unavailable
+      end
+    end
+
+    defp exchange_slot(
+           %{method: :get, url: %{path: path, query: nil}},
+           {:settlement_recovery, _, _, refund_id}
+         )
+         when path == "/refund/" <> refund_id do
+      {:ok, "settlement_recovery_fetch",
+       ["settlement_recovery_reference", "settlement_recovery_transaction"]}
     end
 
     defp exchange_slot(_, _), do: @unavailable
