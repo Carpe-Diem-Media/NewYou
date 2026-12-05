@@ -585,7 +585,8 @@ if Mix.env() in [:dev, :test] do
            true <- Map.take(intent, Map.keys(source)) == source,
            {:ok, receipts} <- processed_reconciliation_receipts(intent.id),
            [provider_refund_id] <- receipts |> Enum.map(& &1.provider_refund_id) |> Enum.uniq(),
-           [%{id: receipt_id}] <- Enum.filter(receipts, &(&1.provider_refund_id == provider_refund_id)),
+           [%{id: receipt_id}] <-
+             Enum.filter(receipts, &(&1.provider_refund_id == provider_refund_id)),
            {:ok, false} <-
              conflict?(intent.id, %{provider_refund_id: provider_refund_id, status: :processed}),
            {:ok, :clear} <- PaystackExcess.reconciliation_locked(source),
