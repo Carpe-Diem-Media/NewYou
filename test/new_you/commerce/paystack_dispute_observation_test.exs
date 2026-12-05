@@ -216,6 +216,28 @@ defmodule NewYou.Commerce.PaystackDisputeObservationTest do
 
       assert {:error, :unsupported} = PaystackDisputeObservation.api_read(oversized)
     end
+
+    # Amounts share the persisted PostgreSQL bigint bound.
+    max_bigint = 9_223_372_036_854_775_807
+
+    assert {:ok, %{refund_amount_minor: ^max_bigint, transaction_amount_minor: ^max_bigint}} =
+             valid
+             |> Map.put("refund_amount", max_bigint)
+             |> put_in(["transaction", "amount"], max_bigint)
+             |> PaystackDisputeObservation.api_read()
+
+    for oversized <- [
+          Map.put(valid, "refund_amount", max_bigint + 1),
+          put_in(valid, ["transaction", "amount"], max_bigint + 1)
+        ] do
+      assert {:error, :unsupported} =
+               PaystackDisputeObservation.webhook(%{
+                 "event" => "charge.dispute.create",
+                 "data" => oversized
+               })
+
+      assert {:error, :unsupported} = PaystackDisputeObservation.api_read(oversized)
+    end
   end
 
   test "known dispute GET builder is read-only, bounded, and rejects path injection" do

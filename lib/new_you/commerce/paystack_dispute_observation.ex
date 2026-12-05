@@ -140,11 +140,16 @@ defmodule NewYou.Commerce.PaystackDisputeObservation do
   defp reference(value) when is_binary(value) and byte_size(value) in 1..128, do: {:ok, value}
   defp reference(_), do: :error
 
+  # Amounts are persisted as PostgreSQL bigint.
+  @max_amount 9_223_372_036_854_775_807
+
   defp optional_amount(nil), do: {:ok, nil}
-  defp optional_amount(value) when is_integer(value) and value >= 0, do: {:ok, value}
+  defp optional_amount(value) when is_integer(value) and value in 0..@max_amount, do: {:ok, value}
   defp optional_amount(_), do: :error
 
-  defp positive_amount(value) when is_integer(value) and value > 0, do: {:ok, value}
+  defp positive_amount(value) when is_integer(value) and value in 1..@max_amount,
+    do: {:ok, value}
+
   defp positive_amount(_), do: :error
 
   defp optional_currency(nil), do: {:ok, nil}
