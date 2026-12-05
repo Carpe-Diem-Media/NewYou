@@ -1109,6 +1109,15 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
           %{state: :owed, claim_id: nil} ->
             assert :contested == dispute_case(source.payment_id, "763").state
         end
+
+        dispute = dispute_case(source.payment_id, "763")
+        assert :ok = Commerce.deliver_paystack_dispute(dispute.id)
+        assert_source_right(source, :suspended)
+
+        assert [%{state: :owed}] =
+                 NewYou.Commerce.FixtureRefund
+                 |> Ash.Query.filter(payment_id == ^source.payment_id and allocation == :plan)
+                 |> Ash.read!(authorize?: false)
       end)
     after
       if is_nil(previous_key),
