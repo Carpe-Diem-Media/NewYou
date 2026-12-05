@@ -278,9 +278,39 @@ defmodule NewYou.Proof.DevelopmentCheckout do
     assert_provider_value_absent_from_database(changed_customer.email)
     assert_quiet()
 
+    dispute_data = %{
+      "id" => 739_001,
+      "status" => "pending",
+      "domain" => "test",
+      "transaction" => %{
+        "id" => Integer.to_string(first_data.id),
+        "reference" => first_reference,
+        "amount" => first_data.amount,
+        "currency" => first_data.currency,
+        "domain" => "test"
+      }
+    }
+
+    {dispute_raw, dispute_signature} =
+      sign_payment_data(dispute_data, "charge.dispute.create")
+
+    200 = post_webhook(dispute_raw, dispute_signature)
+
+    dispute_digest = :crypto.hash(:sha256, dispute_raw)
+
+    receipts =
+      NewYou.Commerce.PaystackDisputeReceipt
+      |> Ash.Query.filter(digest == ^dispute_digest)
+      |> Ash.read!(authorize?: false)
+
+    [%{source: :webhook, applied_version: version}] = receipts
+    true = is_integer(version)
+
     IO.puts(
       "DEV provider customer and transaction collisions preserved accepted purchase ownership"
     )
+
+    IO.puts("DEV signed valid dispute event committed its receipt before acknowledgement")
   end
 
   defp prove_schema_evolution(accepted, reference, data) do
