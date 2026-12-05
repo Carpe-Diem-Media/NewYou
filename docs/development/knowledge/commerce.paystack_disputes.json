@@ -6,8 +6,8 @@
     "WELL-195"
   ],
   "implementation_revision": {
-    "git_sha": "42066cebe56f67cbc986688ad79e1963d58942a1",
-    "semantics": "Known TEST dispute admission, minimized evidence, bounded restart recovery, terminal contradiction fencing, and source-specific correction. A processed refund remains evidence until Entitlements applies the right transition. Partial bundle amounts remain unresolved without qualified component adjudication."
+    "git_sha": "b1727135758595300c809c8f4fed1d3d78a5d97f",
+    "semantics": "Known TEST dispute admission, minimized evidence, bounded restart recovery, terminal contradiction fencing, and source-specific correction. Signed DEV dispute webhooks reject malformed dispute shapes as unsupported; valid events persist and independently confirm the durable receipt before acknowledgement. Entitlements applies Paystack effects through private Paystack-scoped PlanRight actions in DEV/TEST, while fixture-only suspend/restore actions remain TEST-only. A processed refund remains evidence until Entitlements applies the right transition. Partial bundle amounts remain unresolved without qualified component adjudication."
   },
   "authoritative_domain": "NewYou.Commerce",
   "collaborating_domains": [
@@ -75,6 +75,21 @@
       "source_ids": [
         "receipt",
         "evidence"
+      ]
+    },
+    {
+      "domain": "NewYou.Entitlements",
+      "resource": "NewYou.Entitlements.PlanRight",
+      "actions": [
+        "end_paystack_dispute",
+        "suspend_paystack_dispute",
+        "restore_paystack_dispute"
+      ],
+      "caller_boundary": "Private Paystack-scoped actions exist in DEV and TEST; fixture-only suspend/restore actions remain TEST-only. Entitlements applies qualified effects and checks restoration guards.",
+      "source_ids": [
+        "plan_right",
+        "entitlements",
+        "rights"
       ]
     },
     {
@@ -157,6 +172,32 @@
         "commerce",
         "reconcile",
         "case"
+      ]
+    },
+    {
+      "module": "NewYou.Commerce.HostedPaymentEvidence",
+      "function": "ingest_paystack_test",
+      "arity": 3,
+      "visibility": "internal",
+      "arguments": [
+        "exact signed raw webhook bytes",
+        "Paystack-Signature headers",
+        "legacy signature headers"
+      ],
+      "returns": [
+        "ok after durable dispute receipt confirmation",
+        "unsupported for invalid dispute shape",
+        "unavailable for failed durable processing"
+      ],
+      "side_effects": [
+        "Valid dispute events are persisted through PaystackDisputeEvidence before the webhook receives success."
+      ],
+      "caller_constraints": [
+        "DEV Paystack TEST webhook configuration and signature authentication are required."
+      ],
+      "source_ids": [
+        "webhook_ingress",
+        "evidence"
       ]
     }
   ],
@@ -434,6 +475,20 @@
       "source_ids": [
         "restart"
       ]
+    },
+    {
+      "path": "test/proof/well190_dev_checkout.exs",
+      "cases": [
+        "signed malformed dispute events return 400 without a receipt",
+        "valid signed dispute events persist a receipt before 200"
+      ],
+      "proves": "DEV webhook classification rejects invalid dispute shapes without retrying them and returns success only after a valid source-bound dispute receipt is independently visible.",
+      "limits": "The proof uses a local synthetic provider response and does not establish Paystack empirical behavior or external transport.",
+      "source_ids": [
+        "dev_webhook_proof",
+        "webhook_ingress",
+        "evidence"
+      ]
     }
   ],
   "safe_extensions": [
@@ -586,13 +641,13 @@
       "id": "rights",
       "path": "test/support/entitlements/synthetic_rights.ex",
       "symbol": "NewYou.Entitlements.SyntheticRights",
-      "sha256": "c3dc68b6f3124430b8b3e8c992d43c1e61abc0e9514a9e7508b88188b9b2a760"
+      "sha256": "2c3d382e8311ab2ba519a4a1b9976d3296de35d961b329f618777ceca5dd9b90"
     },
     {
       "id": "entitlements",
       "path": "lib/new_you/entitlements.ex",
       "symbol": "NewYou.Entitlements",
-      "sha256": "eba4da5321876000776e2285564e5a0f20197a92be22341ff7cfe09b15a7d095"
+      "sha256": "f9612c9fdf6356b9a66861505795a751541f53decedc2f8fe9fe815fc6f6fa8c"
     },
     {
       "id": "tests",
@@ -713,6 +768,24 @@
       "path": "lib/new_you/commerce.ex",
       "symbol": "NewYou.Commerce",
       "sha256": "cdfb54a1fc03bce6c7e4d00e03617f140e69c39525eed1b693c4238d181b5748"
+    },
+    {
+      "id": "webhook_ingress",
+      "path": "lib/new_you/commerce/hosted_payment_evidence.ex",
+      "symbol": "NewYou.Commerce.HostedPaymentEvidence",
+      "sha256": "344ae8703a44379173e87095ef24744c237a497c523b2cf811a15ae866880edd"
+    },
+    {
+      "id": "plan_right",
+      "path": "lib/new_you/entitlements/plan_right.ex",
+      "symbol": "NewYou.Entitlements.PlanRight",
+      "sha256": "8a4fcfefdc48a29cf8eecb308fb60a30b4dfd9bcd6b6ded96c82838dda0f608e"
+    },
+    {
+      "id": "dev_webhook_proof",
+      "path": "test/proof/well190_dev_checkout.exs",
+      "symbol": "NewYou.Proof.DevelopmentCheckout",
+      "sha256": "8fcbc31359ce94ed9d1c8a01a5c39f9d60625868f96d138cbd5cbc2fc0eb74b4"
     }
   ]
 }
