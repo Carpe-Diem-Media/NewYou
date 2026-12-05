@@ -242,7 +242,6 @@ defmodule NewYou.Entitlements do
     defp combine_right_effects(_, :end), do: :end
     defp combine_right_effects(:suspend, _), do: :suspend
     defp combine_right_effects(_, :suspend), do: :suspend
-    defp combine_right_effects(:withhold, _), do: :withhold
     defp combine_right_effects(_, :withhold), do: :withhold
     defp combine_right_effects(:restore, _), do: :restore
     defp combine_right_effects(_, :restore), do: :restore
