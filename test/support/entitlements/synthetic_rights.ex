@@ -69,13 +69,17 @@ defmodule NewYou.Entitlements.SyntheticRights do
   def apply_paystack_dispute(id) do
     with false <- Ash.DataLayer.in_transaction?(PlanRight),
          {:ok, version} <-
-           Repo.without_query_telemetry(fn ->
-             Ash.transact(PlanRight, fn -> apply_locked_paystack_dispute(id) end)
-           end) do
+           transact_paystack_dispute(id) do
       {:ok, version}
     else
       _ -> {:error, :grant_unavailable}
     end
+  end
+
+  defp transact_paystack_dispute(id) do
+    Repo.without_query_telemetry(fn ->
+      Ash.transact(PlanRight, fn -> apply_locked_paystack_dispute(id) end)
+    end)
   end
 
   defp apply_locked_paystack_dispute(id) do
@@ -123,35 +127,27 @@ defmodule NewYou.Entitlements.SyntheticRights do
              right.component
            ),
          {:ok, fixture_effect} <- fixture_dispute_effect(right) do
-      effect = combine_access_effect(effect, fixture_effect)
-
-      case effect do
-        :end ->
-          update_paystack_right(right, :end_component)
-
-        :suspend ->
-          :ok
-
-        :withhold ->
-          :ok
-
-        effect when effect in [:available, :restore] ->
-          if right.state == :suspended do
-            with {:ok, :allowed} <- Identity.locked_fixture_recipient(right.recipient_id),
-                 {:ok, :allowed} <- SyntheticSuppression.locked_status(right.recipient_id) do
-              update_paystack_right(right, :restore_component)
-            else
-              {:ok, :suppressed} -> :ok
-              _ -> {:error, :grant_unavailable}
-            end
-          else
-            :ok
-          end
-      end
+      apply_paystack_restoration(right, combine_access_effect(effect, fixture_effect))
     else
       _ -> {:error, :grant_unavailable}
     end
   end
+
+  defp apply_paystack_restoration(right, :end), do: update_paystack_right(right, :end_component)
+  defp apply_paystack_restoration(_right, effect) when effect in [:suspend, :withhold], do: :ok
+
+  defp apply_paystack_restoration(%PlanRight{state: :suspended} = right, effect)
+       when effect in [:available, :restore] do
+    with {:ok, :allowed} <- Identity.locked_fixture_recipient(right.recipient_id),
+         {:ok, :allowed} <- SyntheticSuppression.locked_status(right.recipient_id) do
+      update_paystack_right(right, :restore_component)
+    else
+      {:ok, :suppressed} -> :ok
+      _ -> {:error, :grant_unavailable}
+    end
+  end
+
+  defp apply_paystack_restoration(_right, effect) when effect in [:available, :restore], do: :ok
 
   defp fixture_dispute_effect(%PlanRight{component: :plan, payment_id: payment_id}),
     do: NewYou.Commerce.FixtureDisputes.right_effect(payment_id, :plan)

@@ -23,9 +23,7 @@ if Mix.env() in [:dev, :test] do
       with false <- Ash.DataLayer.in_transaction?(Purchase),
            {:ok, observation} <- PaystackDisputeObservation.webhook(event),
            {:ok, %PaystackDisputeReceipt{} = receipt} <-
-             Repo.without_query_telemetry(fn ->
-               Ash.transact(Purchase, fn -> persist_locked(raw, observation) end)
-             end),
+             transact(fn -> persist_locked(raw, observation) end),
            :ok <- webhook_committed_checkpoint(),
            true <- independently_visible?(receipt.id) do
         :ok
@@ -52,11 +50,7 @@ if Mix.env() in [:dev, :test] do
         when is_binary(case_id) and is_binary(token) and is_binary(raw) and is_map(data) do
       with {:ok, observation} <- PaystackDisputeObservation.api_read(data),
            {:ok, receipt_id} <-
-             Repo.without_query_telemetry(fn ->
-               Ash.transact(Purchase, fn ->
-                 persist_read_locked(case_id, token, raw, observation)
-               end)
-             end),
+             transact(fn -> persist_read_locked(case_id, token, raw, observation) end),
            true <- independently_visible?(receipt_id) do
         :ok
       else
@@ -147,9 +141,8 @@ if Mix.env() in [:dev, :test] do
                action: :apply_receipt,
                authorize?: false
              ),
-           {:ok, _} <- mark_applied(receipt, version),
-           :ok <- quarantine_superseded_reads(current_case, receipt.id) do
-        :ok
+           {:ok, _} <- mark_applied(receipt, version) do
+        quarantine_superseded_reads(current_case, receipt.id)
       end
     end
 
@@ -161,12 +154,14 @@ if Mix.env() in [:dev, :test] do
                  state == :pending and id != ^current_id
              )
              |> Ash.read(authorize?: false) do
-        Enum.reduce_while(receipts, :ok, fn receipt, :ok ->
-          case Ash.update(receipt, %{}, action: :quarantine_pending, authorize?: false) do
-            {:ok, _} -> {:cont, :ok}
-            _ -> {:halt, @unavailable}
-          end
-        end)
+        Enum.reduce_while(receipts, :ok, &quarantine_one/2)
+      end
+    end
+
+    defp quarantine_one(receipt, :ok) do
+      case Ash.update(receipt, %{}, action: :quarantine_pending, authorize?: false) do
+        {:ok, _} -> {:cont, :ok}
+        _ -> {:halt, @unavailable}
       end
     end
 
@@ -188,13 +183,17 @@ if Mix.env() in [:dev, :test] do
                dispute.dispute_id == receipt.dispute_id and
                dispute.integration == receipt.integration and
                dispute.environment == receipt.environment do
-        if terminal_disagreement?(dispute, receipt) do
-          with :ok <- record_terminal_disagreement(dispute), do: {:ok, receipt}
-        else
-          apply_qualified_webhook(dispute, receipt)
-        end
+        apply_bound_webhook(dispute, receipt)
       else
         _ -> @unavailable
+      end
+    end
+
+    defp apply_bound_webhook(dispute, receipt) do
+      if terminal_disagreement?(dispute, receipt) do
+        with :ok <- record_terminal_disagreement(dispute), do: {:ok, receipt}
+      else
+        apply_qualified_webhook(dispute, receipt)
       end
     end
 
@@ -258,19 +257,23 @@ if Mix.env() in [:dev, :test] do
     end
 
     defp source_receipt(%VerifiedPayment{provider_receipt_id: id}) do
-      with {:ok,
-            %HostedPaymentReceipt{
-              provider: :paystack,
-              integration: :voelgoedwinkel,
-              environment: :test,
-              state: :qualified,
-              outcome: :succeeded
-            } = receipt} <- Ash.get(HostedPaymentReceipt, id, authorize?: false) do
-        {:ok, receipt}
-      else
-        _ -> {:error, :unsupported}
+      case Ash.get(HostedPaymentReceipt, id, authorize?: false) do
+        {:ok,
+         %HostedPaymentReceipt{
+           provider: :paystack,
+           integration: :voelgoedwinkel,
+           environment: :test,
+           state: :qualified,
+           outcome: :succeeded
+         } = receipt} ->
+          {:ok, receipt}
+
+        _ ->
+          {:error, :unsupported}
       end
     end
+
+    defp transact(fun), do: Repo.without_query_telemetry(fn -> Ash.transact(Purchase, fun) end)
 
     defp source_matches(source, purchase, payment, observation) do
       with true <- payment.provider_transaction_id == observation.transaction_id,

@@ -35,19 +35,20 @@ if Mix.env() in [:dev, :test] do
 
     defp admit_known_authorized(payment_id, dispute_id)
          when is_binary(payment_id) and is_binary(dispute_id) do
-      if not Ash.DataLayer.in_transaction?(Purchase) do
-        case Repo.without_query_telemetry(fn ->
-               Ash.transact(Purchase, fn -> admit_known_locked(payment_id, dispute_id) end)
-             end) do
-          {:ok, {:ok, id}} -> {:ok, id}
-          _ -> @unavailable
-        end
-      else
-        @unavailable
+      case Ash.DataLayer.in_transaction?(Purchase) do
+        true -> @unavailable
+        false -> admit_known_transaction(payment_id, dispute_id)
       end
     end
 
     defp admit_known_authorized(_, _), do: @unavailable
+
+    defp admit_known_transaction(payment_id, dispute_id) do
+      case transact(fn -> admit_known_locked(payment_id, dispute_id) end) do
+        {:ok, {:ok, id}} -> {:ok, id}
+        _ -> @unavailable
+      end
+    end
 
     defp admit_known_locked(payment_id, dispute_id) do
       with {:ok, %VerifiedPayment{purchase_id: purchase_id}} <-
@@ -164,10 +165,7 @@ if Mix.env() in [:dev, :test] do
              NewYou.Commerce.PaystackRefundDispatch.reconcile_retained_processed_for_dispute(id),
            {:ok, version} <- NewYou.Entitlements.apply_paystack_dispute(id),
            :ok <- right_committed_checkpoint(),
-           {:ok, :ok} <-
-             Repo.without_query_telemetry(fn ->
-               Ash.transact(Purchase, fn -> acknowledge_effect(id, version) end)
-             end) do
+           {:ok, :ok} <- transact(fn -> acknowledge_effect(id, version) end) do
         :ok
       else
         _ -> @unavailable
@@ -198,10 +196,7 @@ if Mix.env() in [:dev, :test] do
 
     defp reserve(id) do
       with false <- Ash.DataLayer.in_transaction?(Purchase),
-           {:ok, {:ok, reservation}} <-
-             Repo.without_query_telemetry(fn ->
-               Ash.transact(Purchase, fn -> reserve_locked(id) end)
-             end),
+           {:ok, {:ok, reservation}} <- transact(fn -> reserve_locked(id) end),
            true <- independently_reserved?(reservation) do
         {:ok, reservation}
       else
@@ -253,17 +248,25 @@ if Mix.env() in [:dev, :test] do
       result == {:ok, true}
     end
 
-    defp independently(fun) do
-      if Mix.env() == :test do
-        Task.async(fn ->
-          Sandbox.unboxed_run(Repo, fn -> Repo.without_query_telemetry(fun) end)
-        end)
+    if Mix.env() == :test do
+      defp independently(fun) do
+        Task.async(fn -> independently_test(fun) end)
         |> Task.await(2_000)
-      else
-        Repo.without_query_telemetry(fun)
+      rescue
+        _ -> :error
       end
-    rescue
-      _ -> :error
+
+      defp independently_test(fun) do
+        Sandbox.unboxed_run(Repo, fn -> Repo.without_query_telemetry(fun) end)
+      end
+    else
+      defp independently(fun) do
+        Repo.without_query_telemetry(fun)
+      rescue
+        _ -> :error
+      end
     end
+
+    defp transact(fun), do: Repo.without_query_telemetry(fn -> Ash.transact(Purchase, fun) end)
   end
 end

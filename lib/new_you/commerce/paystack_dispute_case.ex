@@ -306,16 +306,17 @@ defmodule NewYou.Commerce.PaystackDisputeCase do
     end
 
     defp bind_receipt(changeset, _) do
-      with {:ok, %PaystackDisputeReceipt{source: :webhook} = receipt} <-
-             Ash.get(PaystackDisputeReceipt, Ash.Changeset.get_argument(changeset, :receipt_id),
-               authorize?: false
-             ) do
-        changeset
-        |> Ash.Changeset.force_change_attribute(:payment_id, receipt.payment_id)
-        |> Ash.Changeset.force_change_attribute(:dispute_id, receipt.dispute_id)
-        |> Ash.Changeset.force_change_attribute(:read_after, DateTime.utc_now())
-      else
-        _ -> Ash.Changeset.add_error(changeset, field: :receipt_id, message: "is unavailable")
+      case Ash.get(PaystackDisputeReceipt, Ash.Changeset.get_argument(changeset, :receipt_id),
+             authorize?: false
+           ) do
+        {:ok, %PaystackDisputeReceipt{source: :webhook} = receipt} ->
+          changeset
+          |> Ash.Changeset.force_change_attribute(:payment_id, receipt.payment_id)
+          |> Ash.Changeset.force_change_attribute(:dispute_id, receipt.dispute_id)
+          |> Ash.Changeset.force_change_attribute(:read_after, DateTime.utc_now())
+
+        _ ->
+          Ash.Changeset.add_error(changeset, field: :receipt_id, message: "is unavailable")
       end
     end
 
@@ -409,96 +410,39 @@ defmodule NewYou.Commerce.PaystackDisputeCase do
     defp apply_observation(changeset, %{last_receipt_id: id}, %{id: id}), do: changeset
 
     defp apply_observation(changeset, current, receipt) do
-      same_financial_observation? =
-        current.provider_status != "unknown" and receipt.provider_status != "unknown" and
-          current.resolution != "unknown" and receipt.resolution != "unknown" and
-          current.provider_status == receipt.provider_status and
-          current.resolution == receipt.resolution and
-          current.refund_amount_minor == receipt.refund_amount_minor and
-          current.dispute_currency == receipt.dispute_currency
-
+      same_financial_observation? = same_financial_observation?(current, receipt)
       authoritative_read? = receipt.source == :read and receipt.read_token == current.read_token
       terminal_conflict? = current.state in [:restored, :lost] and not same_financial_observation?
 
       state =
-        cond do
-          terminal_conflict? ->
-            :conflict
+        observation_state(
+          current,
+          receipt,
+          same_financial_observation?,
+          authoritative_read?,
+          terminal_conflict?
+        )
 
-          current.state in [:restored, :lost] ->
-            current.state
-
-          authoritative_read? ->
-            classify(
-              receipt.provider_status,
-              receipt.resolution,
-              receipt.refund_amount_minor,
-              receipt.transaction_amount_minor,
-              receipt.dispute_currency,
-              receipt.transaction_currency
-            )
-
-          current.state == :conflict ->
-            :conflict
-
-          is_nil(current.provider_status) ->
-            classify(
-              receipt.provider_status,
-              receipt.resolution,
-              receipt.refund_amount_minor,
-              receipt.transaction_amount_minor,
-              receipt.dispute_currency,
-              receipt.transaction_currency
-            )
-
-          same_financial_observation? ->
-            current.state
-
-          true ->
-            :conflict
-        end
-
-      qualified_effect =
-        cond do
-          terminal_conflict? and current.qualified_effect == :restore -> :suspend
-          current.qualified_effect in [:end, :restore] -> current.qualified_effect
-          state == :contested -> :suspend
-          true -> current.qualified_effect
-        end
+      qualified_effect = observation_effect(current, state, terminal_conflict?)
 
       attrs = %{
         last_receipt_id: receipt.id,
         reconcile_version: current.reconcile_version + 1,
         state: state,
         read_token:
-          if(
-            authoritative_read? or state == :conflict or
-              terminal_conflict? or not same_financial_observation?,
-            do: nil,
-            else: current.read_token
+          observation_read_token(
+            current,
+            state,
+            authoritative_read?,
+            terminal_conflict?,
+            same_financial_observation?
           ),
         read_after:
-          cond do
-            terminal_conflict? and current.read_round < 6 -> DateTime.utc_now()
-            state in [:restored, :lost] and authoritative_read? -> nil
-            state == :conflict and current.read_round < 6 -> DateTime.utc_now()
-            true -> current.read_after
-          end,
+          observation_read_after(current, state, authoritative_read?, terminal_conflict?),
         qualified_effect: qualified_effect
       }
 
-      attrs =
-        if (state == :conflict or terminal_conflict?) and not authoritative_read? do
-          attrs
-        else
-          Map.merge(attrs, %{
-            provider_status: receipt.provider_status,
-            resolution: receipt.resolution,
-            due_at: receipt.due_at,
-            refund_amount_minor: receipt.refund_amount_minor,
-            dispute_currency: receipt.dispute_currency
-          })
-        end
+      attrs = observation_evidence(attrs, receipt, state, terminal_conflict?, authoritative_read?)
 
       effect =
         if qualified_effect != current.qualified_effect,
@@ -507,6 +451,76 @@ defmodule NewYou.Commerce.PaystackDisputeCase do
 
       changeset
       |> Ash.Changeset.force_change_attributes(Map.put(attrs, :effect_version, effect))
+    end
+
+    defp observation_read_token(current, state, authoritative?, terminal_conflict?, same?) do
+      if authoritative? or state == :conflict or terminal_conflict? or not same?,
+        do: nil,
+        else: current.read_token
+    end
+
+    defp observation_read_after(current, state, authoritative?, terminal_conflict?) do
+      cond do
+        terminal_conflict? and current.read_round < 6 -> DateTime.utc_now()
+        state in [:restored, :lost] and authoritative? -> nil
+        state == :conflict and current.read_round < 6 -> DateTime.utc_now()
+        true -> current.read_after
+      end
+    end
+
+    defp same_financial_observation?(current, receipt) do
+      current.provider_status != "unknown" and receipt.provider_status != "unknown" and
+        current.resolution != "unknown" and receipt.resolution != "unknown" and
+        current.provider_status == receipt.provider_status and
+        current.resolution == receipt.resolution and
+        current.refund_amount_minor == receipt.refund_amount_minor and
+        current.dispute_currency == receipt.dispute_currency
+    end
+
+    defp observation_state(current, receipt, same?, authoritative?, terminal_conflict?) do
+      cond do
+        terminal_conflict? -> :conflict
+        current.state in [:restored, :lost] -> current.state
+        authoritative? -> classify_observation(receipt)
+        current.state == :conflict -> :conflict
+        is_nil(current.provider_status) -> classify_observation(receipt)
+        same? -> current.state
+        true -> :conflict
+      end
+    end
+
+    defp classify_observation(receipt) do
+      classify(
+        receipt.provider_status,
+        receipt.resolution,
+        receipt.refund_amount_minor,
+        receipt.transaction_amount_minor,
+        receipt.dispute_currency,
+        receipt.transaction_currency
+      )
+    end
+
+    defp observation_effect(current, state, terminal_conflict?) do
+      cond do
+        terminal_conflict? and current.qualified_effect == :restore -> :suspend
+        current.qualified_effect in [:end, :restore] -> current.qualified_effect
+        state == :contested -> :suspend
+        true -> current.qualified_effect
+      end
+    end
+
+    defp observation_evidence(attrs, receipt, state, terminal_conflict?, authoritative?) do
+      if (state == :conflict or terminal_conflict?) and not authoritative? do
+        attrs
+      else
+        Map.merge(attrs, %{
+          provider_status: receipt.provider_status,
+          resolution: receipt.resolution,
+          due_at: receipt.due_at,
+          refund_amount_minor: receipt.refund_amount_minor,
+          dispute_currency: receipt.dispute_currency
+        })
+      end
     end
 
     @doc false
@@ -568,25 +582,29 @@ defmodule NewYou.Commerce.PaystackDisputeCase do
                    state == :pending
                )
                |> Ash.read(authorize?: false) do
-          Enum.reduce_while(receipts, :ok, fn receipt, :ok ->
-            case Ash.update(receipt, %{}, action: :quarantine_pending, authorize?: false) do
-              {:ok, _} -> {:cont, :ok}
-              _ -> {:halt, {:error, :dispute_unavailable}}
-            end
-          end)
+          Enum.reduce_while(receipts, :ok, &quarantine_test_receipt/2)
+        end
+      end
+
+      defp quarantine_test_receipt(receipt, :ok) do
+        case Ash.update(receipt, %{}, action: :quarantine_pending, authorize?: false) do
+          {:ok, _} -> {:cont, :ok}
+          _ -> {:halt, {:error, :dispute_unavailable}}
         end
       end
     end
 
     defp refresh_effect(changeset) do
-      with {:ok, %__MODULE__{} = current} <- locked(changeset) do
-        Ash.Changeset.force_change_attribute(
-          changeset,
-          :effect_version,
-          current.effect_version + 1
-        )
-      else
-        _ -> Ash.Changeset.add_error(changeset, field: :id, message: "is unavailable")
+      case locked(changeset) do
+        {:ok, %__MODULE__{} = current} ->
+          Ash.Changeset.force_change_attribute(
+            changeset,
+            :effect_version,
+            current.effect_version + 1
+          )
+
+        _ ->
+          Ash.Changeset.add_error(changeset, field: :id, message: "is unavailable")
       end
     end
 
@@ -690,14 +708,16 @@ defmodule NewYou.Commerce.PaystackDisputeCase do
              __MODULE__
              |> Ash.Query.filter(payment_id == ^payment_id)
              |> Ash.read(authorize?: false) do
-        Enum.reduce_while(cases, :ok, fn current, :ok ->
-          case Ash.update(current, %{}, action: :refresh_effect, authorize?: false) do
-            {:ok, _} -> {:cont, :ok}
-            _ -> {:halt, {:error, :dispute_unavailable}}
-          end
-        end)
+        Enum.reduce_while(cases, :ok, &refresh_case_effect/2)
       else
         _ -> {:error, :dispute_unavailable}
+      end
+    end
+
+    defp refresh_case_effect(current, :ok) do
+      case Ash.update(current, %{}, action: :refresh_effect, authorize?: false) do
+        {:ok, _} -> {:cont, :ok}
+        _ -> {:halt, {:error, :dispute_unavailable}}
       end
     end
 

@@ -42,19 +42,21 @@ if Mix.env() in [:dev, :test] do
              )
              |> Ash.Query.select([:allocation])
              |> Ash.read(authorize?: false) do
-        Enum.reduce_while(claims, {:ok, false}, fn %{allocation: allocation}, {:ok, _} ->
-          case FixtureRefund
-               |> Ash.Query.filter(
-                 payment_id == ^payment_id and allocation == ^allocation and state == :owed
-               )
-               |> Ash.exists(authorize?: false) do
-            {:ok, true} -> {:halt, {:ok, true}}
-            {:ok, false} -> {:cont, {:ok, false}}
-            _ -> {:halt, @unavailable}
-          end
-        end)
+        Enum.reduce_while(claims, {:ok, false}, &claim_blocks?(&1, &2, payment_id))
       else
         _ -> @unavailable
+      end
+    end
+
+    defp claim_blocks?(%{allocation: allocation}, {:ok, _}, payment_id) do
+      case FixtureRefund
+           |> Ash.Query.filter(
+             payment_id == ^payment_id and allocation == ^allocation and state == :owed
+           )
+           |> Ash.exists(authorize?: false) do
+        {:ok, true} -> {:halt, {:ok, true}}
+        {:ok, false} -> {:cont, {:ok, false}}
+        _ -> {:halt, @unavailable}
       end
     end
 
