@@ -7,7 +7,7 @@
     "WELL-192"
   ],
   "implementation_revision": {
-    "git_sha": "c7e689271e1a8799a55ef193739e9c265fd137d4",
+    "git_sha": "8cad9c416d9b58e8fe18439ad17dd9290df83628",
     "semantics": "WELL-192 E2a with immutable receipt binding, fail-closed grants, terminal convergence under suppression, and rejected and unresolved correction evidence. WELL-197 preserves P1 and E2a while evolving the Purchase constraints and isolating S1 payment consequences from P1 delivery. The migration entries for WELL-189 describe the original schema. WELL-197 MG-01 reuses E2a's acknowledged Assessment end as the original S1 claim's terminal evidence. Existing P1 and E2a effect identities remain valid."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -1077,7 +1077,7 @@
       "id": "commerce",
       "path": "lib/new_you/commerce.ex",
       "symbol": "defmodule NewYou.Commerce",
-      "sha256": "32cd6024d5be1840077bc0d82ff1bbf54e8f7e35f2815c1481c99058a492008b"
+      "sha256": "cdfb54a1fc03bce6c7e4d00e03617f140e69c39525eed1b693c4238d181b5748"
     },
     {
       "id": "purchase",
@@ -1101,7 +1101,7 @@
       "id": "entitlements",
       "path": "lib/new_you/entitlements.ex",
       "symbol": "def grant_paid_plan",
-      "sha256": "cfb6b221ecc48d01fe489b3e23f0963813cc411913bd76db73b35162baba9860"
+      "sha256": "d1e3810321c76bd6cc9aa1fcb73c342bc219b685171787bb43d382163988a79b"
     },
     {
       "id": "right",
