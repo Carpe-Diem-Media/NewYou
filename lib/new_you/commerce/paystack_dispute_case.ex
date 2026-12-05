@@ -27,6 +27,7 @@ defmodule NewYou.Commerce.PaystackDisputeCase do
         environment = 'test' AND state IN ('unresolved', 'conflict', 'contested', 'restored', 'lost') AND
         reconcile_version >= 0 AND effect_version >= 0 AND
         acknowledged_version BETWEEN 0 AND effect_version AND read_round BETWEEN 0 AND 6 AND
+        cardinality(read_tokens) <= 6 AND array_position(read_tokens, NULL) IS NULL AND
         (read_round < 6 OR read_after IS NULL) AND
         (provider_status IS NULL OR octet_length(provider_status) BETWEEN 1 AND 64) AND
         (resolution IS NULL OR octet_length(resolution) BETWEEN 1 AND 256) AND
@@ -94,6 +95,19 @@ defmodule NewYou.Commerce.PaystackDisputeCase do
         accept []
         argument :receipt_id, :uuid, allow_nil?: false
         change &bind_receipt/2
+        upsert? true
+        upsert_identity :provider_dispute
+        upsert_fields []
+        upsert_condition expr(false)
+        return_skipped_upsert? true
+      end
+
+      create :bind_known do
+        public? false
+        accept []
+        argument :payment_id, :uuid, allow_nil?: false
+        argument :dispute_id, :string, allow_nil?: false
+        change &bind_known/2
         upsert? true
         upsert_identity :provider_dispute
         upsert_fields []
@@ -245,6 +259,31 @@ defmodule NewYou.Commerce.PaystackDisputeCase do
   if Mix.env() in [:dev, :test] do
     require Ash.Query
     alias NewYou.Commerce.{PaystackDisputeReceipt, Purchase, VerifiedPayment}
+
+    defp bind_known(changeset, _) do
+      payment_id = Ash.Changeset.get_argument(changeset, :payment_id)
+      dispute_id = Ash.Changeset.get_argument(changeset, :dispute_id)
+
+      with true <- is_binary(dispute_id) and Regex.match?(~r/\A[1-9][0-9]{0,19}\z/, dispute_id),
+           {:ok, %VerifiedPayment{provider_receipt_id: receipt_id}} when not is_nil(receipt_id) <-
+             Ash.get(VerifiedPayment, payment_id, authorize?: false),
+           {:ok,
+            %{
+              provider: :paystack,
+              integration: :voelgoedwinkel,
+              environment: :test,
+              state: :qualified,
+              outcome: :succeeded
+            }} <-
+             Ash.get(NewYou.Commerce.HostedPaymentReceipt, receipt_id, authorize?: false) do
+        changeset
+        |> Ash.Changeset.force_change_attribute(:payment_id, payment_id)
+        |> Ash.Changeset.force_change_attribute(:dispute_id, dispute_id)
+        |> Ash.Changeset.force_change_attribute(:read_after, DateTime.utc_now())
+      else
+        _ -> Ash.Changeset.add_error(changeset, field: :payment_id, message: "is unavailable")
+      end
+    end
 
     defp bind_receipt(changeset, _) do
       with {:ok, %PaystackDisputeReceipt{source: :webhook} = receipt} <-

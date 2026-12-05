@@ -121,7 +121,10 @@ defmodule NewYou.Entitlements.SyntheticRights do
            NewYou.Commerce.paystack_dispute_right_effect_locked(
              right.payment_id,
              right.component
-           ) do
+           ),
+         {:ok, fixture_effect} <- fixture_dispute_effect(right) do
+      effect = combine_access_effect(effect, fixture_effect)
+
       case effect do
         :end ->
           update_paystack_right(right, :end_component)
@@ -149,6 +152,11 @@ defmodule NewYou.Entitlements.SyntheticRights do
       _ -> {:error, :grant_unavailable}
     end
   end
+
+  defp fixture_dispute_effect(%PlanRight{component: :plan, payment_id: payment_id}),
+    do: NewYou.Commerce.FixtureDisputes.right_effect(payment_id, :plan)
+
+  defp fixture_dispute_effect(%PlanRight{}), do: {:ok, :available}
 
   defp update_paystack_right(right, action) do
     case Ash.update(right, %{}, action: action, authorize?: false) do
@@ -365,6 +373,8 @@ defmodule NewYou.Entitlements.SyntheticRights do
   defp combine_access_effect(_, :end), do: :end
   defp combine_access_effect(:suspend, _), do: :suspend
   defp combine_access_effect(_, :suspend), do: :suspend
+  defp combine_access_effect(:withhold, _), do: :withhold
+  defp combine_access_effect(_, :withhold), do: :withhold
   defp combine_access_effect(:restore, _), do: :restore
   defp combine_access_effect(_, :restore), do: :restore
   defp combine_access_effect(_, _), do: :available

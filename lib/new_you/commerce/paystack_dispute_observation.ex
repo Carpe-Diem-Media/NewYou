@@ -37,6 +37,27 @@ defmodule NewYou.Commerce.PaystackDisputeObservation do
   def api_read(data) when is_map(data), do: normalize(data, :api_read)
   def api_read(_), do: {:error, :unsupported}
 
+  @doc "Classifies a retained deadline without changing provider evidence."
+  @spec deadline_status(String.t() | nil, DateTime.t()) ::
+          :missing | :invalid | :overdue | :due | :upcoming
+  def deadline_status(nil, %DateTime{}), do: :missing
+
+  def deadline_status(value, %DateTime{} = now) when is_binary(value) do
+    case DateTime.from_iso8601(value) do
+      {:ok, deadline, _} ->
+        case DateTime.compare(deadline, now) do
+          :lt -> :overdue
+          :eq -> :due
+          :gt -> :upcoming
+        end
+
+      _ ->
+        :invalid
+    end
+  end
+
+  def deadline_status(_, %DateTime{}), do: :invalid
+
   defp normalize(
          %{
            "id" => id,

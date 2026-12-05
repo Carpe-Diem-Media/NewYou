@@ -4,6 +4,15 @@ defmodule NewYou.Commerce.PaystackDisputeObservationTest do
   alias NewYou.Commerce.PaystackDisputeObservation
   alias NewYou.Commerce.PaystackCheckout
 
+  test "deadline qualification preserves malformed evidence and distinguishes overdue deadlines" do
+    now = ~U[2026-12-08 12:00:00Z]
+    assert :missing = PaystackDisputeObservation.deadline_status(nil, now)
+    assert :invalid = PaystackDisputeObservation.deadline_status("not-a-date", now)
+    assert :overdue = PaystackDisputeObservation.deadline_status("2026-12-08T11:59:59Z", now)
+    assert :due = PaystackDisputeObservation.deadline_status("2026-12-08T12:00:00Z", now)
+    assert :upcoming = PaystackDisputeObservation.deadline_status("2026-12-08T12:00:01Z", now)
+  end
+
   test "normalizes only documented dispute identity and status as provider evidence" do
     event = %{
       "event" => "charge.dispute.resolve",

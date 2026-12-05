@@ -17,6 +17,53 @@ if Mix.env() in [:dev, :test] do
 
     @unavailable {:error, :dispute_reconciliation_unavailable}
 
+    if Mix.env() == :test do
+      @doc false
+      def admit_known(payment_id, dispute_id), do: admit_known_authorized(payment_id, dispute_id)
+    else
+      @doc false
+      def admit_known(payment_id, dispute_id)
+          when is_binary(payment_id) and is_binary(dispute_id) do
+        if System.get_env("NEW_YOU_PAYSTACK_TEST_KNOWN_DISPUTE_SCOPE") ==
+             payment_id <> ":" <> dispute_id,
+           do: admit_known_authorized(payment_id, dispute_id),
+           else: @unavailable
+      end
+
+      def admit_known(_, _), do: @unavailable
+    end
+
+    defp admit_known_authorized(payment_id, dispute_id)
+         when is_binary(payment_id) and is_binary(dispute_id) do
+      if not Ash.DataLayer.in_transaction?(Purchase) do
+        case Repo.without_query_telemetry(fn ->
+               Ash.transact(Purchase, fn -> admit_known_locked(payment_id, dispute_id) end)
+             end) do
+          {:ok, {:ok, id}} -> {:ok, id}
+          _ -> @unavailable
+        end
+      else
+        @unavailable
+      end
+    end
+
+    defp admit_known_authorized(_, _), do: @unavailable
+
+    defp admit_known_locked(payment_id, dispute_id) do
+      with {:ok, %VerifiedPayment{purchase_id: purchase_id}} <-
+             Ash.get(VerifiedPayment, payment_id, authorize?: false),
+           {:ok, %Purchase{}} <- lock_purchase(purchase_id),
+           {:ok, %PaystackDisputeCase{payment_id: ^payment_id, id: id}} <-
+             Ash.create(PaystackDisputeCase, %{payment_id: payment_id, dispute_id: dispute_id},
+               action: :bind_known,
+               authorize?: false
+             ) do
+        {:ok, id}
+      else
+        _ -> @unavailable
+      end
+    end
+
     if Mix.env() == :dev do
       @doc false
       def read_due(id) when is_binary(id) do
@@ -116,6 +163,7 @@ if Mix.env() in [:dev, :test] do
       with :ok <-
              NewYou.Commerce.PaystackRefundDispatch.reconcile_retained_processed_for_dispute(id),
            {:ok, version} <- NewYou.Entitlements.apply_paystack_dispute(id),
+           :ok <- right_committed_checkpoint(),
            {:ok, :ok} <-
              Repo.without_query_telemetry(fn ->
                Ash.transact(Purchase, fn -> acknowledge_effect(id, version) end)
@@ -124,6 +172,14 @@ if Mix.env() in [:dev, :test] do
       else
         _ -> @unavailable
       end
+    end
+
+    if Mix.env() == :test do
+      defp right_committed_checkpoint do
+        :telemetry.execute([:new_you, :commerce, :paystack_dispute, :right_committed], %{}, %{})
+      end
+    else
+      defp right_committed_checkpoint, do: :ok
     end
 
     defp acknowledge_effect(id, version) do
