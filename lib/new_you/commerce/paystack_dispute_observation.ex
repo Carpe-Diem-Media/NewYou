@@ -2,6 +2,14 @@ defmodule NewYou.Commerce.PaystackDisputeObservation do
   @moduledoc false
 
   @events ["charge.dispute.create", "charge.dispute.remind", "charge.dispute.resolve"]
+  @statuses [
+    "awaiting-merchant-feedback",
+    "awaiting-bank-feedback",
+    "pending",
+    "resolved",
+    "archived"
+  ]
+  @resolutions ["merchant-accepted", "declined"]
 
   @type evidence :: %{
           required(:event) => String.t() | :api_read,
@@ -22,7 +30,8 @@ defmodule NewYou.Commerce.PaystackDisputeObservation do
   Normalizes documented Paystack dispute fields into evidence only.
 
   This function does not decide a Commerce outcome or assign an ordering revision.
-  Provider status and resolution values remain evidence, including unknown values.
+  Recognized status and resolution codes remain evidence. Other values are
+  represented as unknown, so arbitrary provider text is not retained.
   """
   @spec webhook(map()) :: {:ok, evidence()} | {:error, :unsupported}
   def webhook(%{"event" => event, "data" => data} = envelope)
@@ -58,6 +67,19 @@ defmodule NewYou.Commerce.PaystackDisputeObservation do
 
   def deadline_status(_, %DateTime{}), do: :invalid
 
+  @doc "Return only a normalized deadline or a fixed invalid marker."
+  @spec safe_deadline(term()) :: String.t() | nil
+  def safe_deadline(nil), do: nil
+
+  def safe_deadline(value) when is_binary(value) and byte_size(value) <= 256 do
+    case DateTime.from_iso8601(value) do
+      {:ok, deadline, _} -> DateTime.to_iso8601(deadline)
+      _ -> "invalid"
+    end
+  end
+
+  def safe_deadline(_), do: "invalid"
+
   defp normalize(
          %{
            "id" => id,
@@ -81,8 +103,8 @@ defmodule NewYou.Commerce.PaystackDisputeObservation do
          {:ok, dispute_currency} <- optional_currency(data["currency"]),
          {:ok, original_amount} <- positive_amount(transaction_amount),
          {:ok, original_currency} <- required_currency(transaction_currency),
-         {:ok, due_at} <- optional_string(data["dueAt"]),
-         {:ok, resolution} <- optional_string(data["resolution"]) do
+         {:ok, due_at} <- optional_deadline(data["dueAt"]),
+         {:ok, resolution} <- optional_resolution(data["resolution"]) do
       {:ok,
        %{
          event: event,
@@ -94,7 +116,7 @@ defmodule NewYou.Commerce.PaystackDisputeObservation do
          transaction_amount_minor: original_amount,
          transaction_currency: original_currency,
          provider_domain: "test",
-         provider_status: status,
+         provider_status: if(status in @statuses, do: status, else: "unknown"),
          resolution: resolution,
          due_at: due_at
        }}
@@ -126,20 +148,30 @@ defmodule NewYou.Commerce.PaystackDisputeObservation do
 
   defp optional_currency(nil), do: {:ok, nil}
 
-  defp optional_currency(value) when is_binary(value) and byte_size(value) == 3,
-    do: {:ok, String.upcase(value)}
+  defp optional_currency(value) when is_binary(value) and byte_size(value) == 3 do
+    if Regex.match?(~r/\A[A-Za-z]{3}\z/, value), do: {:ok, String.upcase(value)}, else: :error
+  end
 
   defp optional_currency(_), do: :error
 
-  defp required_currency(value) when is_binary(value) and byte_size(value) == 3,
-    do: {:ok, String.upcase(value)}
+  defp required_currency(value) when is_binary(value) and byte_size(value) == 3 do
+    if Regex.match?(~r/\A[A-Za-z]{3}\z/, value), do: {:ok, String.upcase(value)}, else: :error
+  end
 
   defp required_currency(_), do: :error
 
-  defp optional_string(nil), do: {:ok, nil}
+  defp optional_deadline(nil), do: {:ok, nil}
 
-  defp optional_string(value) when is_binary(value) and byte_size(value) in 1..256,
-    do: {:ok, value}
+  defp optional_deadline(value) when is_binary(value) and byte_size(value) in 1..256 do
+    {:ok, safe_deadline(value)}
+  end
 
-  defp optional_string(_), do: :error
+  defp optional_deadline(_), do: :error
+
+  defp optional_resolution(nil), do: {:ok, nil}
+
+  defp optional_resolution(value) when is_binary(value) and byte_size(value) in 1..256,
+    do: {:ok, if(value in @resolutions, do: value, else: "unknown")}
+
+  defp optional_resolution(_), do: :error
 end

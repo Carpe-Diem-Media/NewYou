@@ -50,6 +50,18 @@ defmodule NewYou.Privacy.SyntheticSuppression do
     end
   end
 
+  @doc "Read the current synthetic status for a projection without acquiring a write lock."
+  def current_status(subject_id) do
+    case SyntheticDeletionScope
+         |> Ash.Query.filter(subject_id == ^subject_id)
+         |> Ash.read_one(authorize?: false) do
+      {:ok, nil} -> {:ok, :missing}
+      {:ok, %{suppressed?: true}} -> {:ok, :suppressed}
+      {:ok, %{suppressed?: false}} -> {:ok, :allowed}
+      {:error, _} = error -> error
+    end
+  end
+
   defp suppress_locked(id) do
     with {:ok, %SyntheticDeletionScope{} = record} <- locked_scope(id),
          {:ok, suppressed} <- Ash.update(record, %{}, action: :suppress, authorize?: false) do

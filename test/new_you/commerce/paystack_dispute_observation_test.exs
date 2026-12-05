@@ -8,6 +8,8 @@ defmodule NewYou.Commerce.PaystackDisputeObservationTest do
     now = ~U[2026-12-08 12:00:00Z]
     assert :missing = PaystackDisputeObservation.deadline_status(nil, now)
     assert :invalid = PaystackDisputeObservation.deadline_status("not-a-date", now)
+    assert "invalid" = PaystackDisputeObservation.safe_deadline("private participant note")
+    assert nil == PaystackDisputeObservation.safe_deadline(nil)
     assert :overdue = PaystackDisputeObservation.deadline_status("2026-12-08T11:59:59Z", now)
     assert :due = PaystackDisputeObservation.deadline_status("2026-12-08T12:00:00Z", now)
     assert :upcoming = PaystackDisputeObservation.deadline_status("2026-12-08T12:00:01Z", now)
@@ -74,10 +76,56 @@ defmodule NewYou.Commerce.PaystackDisputeObservationTest do
              })
 
     assert evidence.provider_status == "resolved"
-    assert evidence.resolution == "unrecognized-provider-value"
+    assert evidence.resolution == "unknown"
     assert evidence.refund_amount_minor == nil
     assert evidence.transaction_amount_minor == 100
     assert evidence.provider_domain == "test"
+  end
+
+  test "unrecognized status and resolution text is not retained as sensitive evidence" do
+    assert {:ok, evidence} =
+             PaystackDisputeObservation.api_read(%{
+               "id" => 77,
+               "status" => "private-participant-note",
+               "resolution" => "personal-health-note",
+               "dueAt" => "private-support-note",
+               "domain" => "test",
+               "transaction" => %{
+                 "id" => 88,
+                 "reference" => "ref",
+                 "amount" => 100,
+                 "currency" => "ZAR",
+                 "domain" => "test"
+               }
+             })
+
+    assert evidence.provider_status == "unknown"
+    assert evidence.resolution == "unknown"
+    assert evidence.due_at == "invalid"
+  end
+
+  test "deadline precision and currency inputs are bounded before retention" do
+    data = %{
+      "id" => 77,
+      "status" => "pending",
+      "dueAt" => "2026-12-08T12:00:00." <> String.duplicate("1234567890", 20) <> "Z",
+      "currency" => "zar",
+      "domain" => "test",
+      "transaction" => %{
+        "id" => 88,
+        "reference" => "ref",
+        "amount" => 100,
+        "currency" => "ZAR",
+        "domain" => "test"
+      }
+    }
+
+    assert {:ok, evidence} = PaystackDisputeObservation.api_read(data)
+    assert evidence.due_at == "2026-12-08T12:00:00.123456Z"
+    assert evidence.dispute_currency == "ZAR"
+
+    assert {:error, :unsupported} =
+             PaystackDisputeObservation.api_read(%{data | "currency" => "?%1"})
   end
 
   test "documented archived status is retained without becoming a terminal outcome" do

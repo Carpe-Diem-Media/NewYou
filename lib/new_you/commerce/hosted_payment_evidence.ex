@@ -176,12 +176,10 @@ defmodule NewYou.Commerce.HostedPaymentEvidence do
       defp persist_paystack_event(_, %{"event" => "refund." <> _}, _),
         do: {:error, :unauthenticated}
 
-      defp persist_paystack_event(raw, %{"event" => "charge.dispute." <> _} = event, _) do
-        case NewYou.Commerce.PaystackDisputeEvidence.receive_webhook(raw, event) do
-          {:error, :dispute_unavailable} -> {:error, :unavailable}
-          result -> result
-        end
-      end
+      # Actual dispute intake remains closed until its separate provider stage
+      # is qualified. Ordinary payment webhook activation does not open it.
+      defp persist_paystack_event(_, %{"event" => "charge.dispute." <> _}, _),
+        do: {:error, :unavailable}
 
       defp persist_paystack_event(raw, event, _) do
         with {:ok, observation} <- paystack_webhook_observation(event) do

@@ -75,6 +75,23 @@ if Mix.env() in [:dev, :test] do
 
     def component_right_effect_locked(_, _), do: @unavailable
 
+    @doc false
+    def component_visibility_effect(payment_id, component)
+        when component in [:plan, :assessment] do
+      with {:ok, effect} <- PaystackDisputeCase.visibility_effect(payment_id),
+           {:ok, processed?} <- processed_component_locked?(payment_id, component) do
+        cond do
+          effect in [:end, :suspend] -> {:ok, effect}
+          processed? -> {:ok, :end}
+          true -> {:ok, effect}
+        end
+      else
+        _ -> @unavailable
+      end
+    end
+
+    def component_visibility_effect(_, _), do: @unavailable
+
     defp processed_component_locked?(payment_id, component) do
       FixtureRefund
       |> Ash.Query.filter(

@@ -192,28 +192,57 @@ defmodule NewYou.Commerce do
   end
 
   @doc false
-  @spec paystack_dispute_visibility_effect_locked(Ecto.UUID.t()) ::
+  @spec paystack_dispute_visibility_effect(Ecto.UUID.t(), :plan | :assessment) ::
           {:ok, :available | :withhold | :restore | :suspend | :end}
           | {:error, :dispute_unavailable}
   if Mix.env() in [:dev, :test] do
-    def paystack_dispute_visibility_effect_locked(payment_id) do
-      case NewYou.Commerce.PaystackDisputeCase.right_effect_locked(payment_id) do
-        {:ok, :restore} ->
-          with :ok <- paystack_dispute_restore_clear_locked?(payment_id),
-               {:ok, effect} <-
-                 NewYou.Commerce.PaystackDisputeFence.component_right_effect_locked(
-                   payment_id,
-                   :plan
-                 ) do
-            if effect == :end, do: {:ok, :end}, else: {:ok, :restore}
+    def paystack_dispute_visibility_effect(payment_id, component) do
+      case NewYou.Commerce.PaystackDisputeFence.component_visibility_effect(payment_id, component) do
+        {:ok, effect} when effect in [:available, :withhold, :restore] ->
+          with {:ok, restored?} <-
+                 NewYou.Commerce.PaystackDisputeCase.restored_lineage?(payment_id),
+               :ok <- paystack_projection_privacy_if_restored(payment_id, restored?) do
+            {:ok, effect}
+          else
+            _ -> {:error, :dispute_unavailable}
           end
 
         result ->
           result
       end
     end
+
+    defp paystack_projection_privacy_if_restored(_payment_id, false), do: :ok
+
+    defp paystack_projection_privacy_if_restored(payment_id, true) do
+      with {:ok, %VerifiedPayment{purchase_id: id}} <-
+             Ash.get(VerifiedPayment, payment_id, authorize?: false),
+           {:ok, %Purchase{} = purchase} <- Ash.get(Purchase, id, authorize?: false),
+           :ok <- paystack_projection_privacy(purchase) do
+        :ok
+      else
+        _ -> {:error, :dispute_unavailable}
+      end
+    end
+
+    if Mix.env() == :dev do
+      defp paystack_projection_privacy(purchase),
+        do: OfferAdmission.current_reconciliation_projection_privacy(purchase)
+    else
+      defp paystack_projection_privacy(purchase) do
+        [purchase.payer_id, purchase.recipient_id]
+        |> Enum.uniq()
+        |> Enum.sort()
+        |> Enum.reduce_while(:ok, fn id, :ok ->
+          case NewYou.Privacy.SyntheticSuppression.current_status(id) do
+            {:ok, :allowed} -> {:cont, :ok}
+            _ -> {:halt, {:error, :dispute_unavailable}}
+          end
+        end)
+      end
+    end
   else
-    def paystack_dispute_visibility_effect_locked(_), do: {:ok, :available}
+    def paystack_dispute_visibility_effect(_, _), do: {:ok, :available}
   end
 
   @doc false

@@ -98,7 +98,7 @@ defmodule NewYou.Entitlements.SyntheticRights do
     end)
   end
 
-  defp apply_paystack_effect(_scope, :withhold), do: :ok
+  defp apply_paystack_effect(_scope, :withhold), do: {:error, :grant_unavailable}
 
   defp apply_paystack_right(%PlanRight{state: :held_unconsumed} = right, :suspend),
     do: update_paystack_right(right, :suspend_component)

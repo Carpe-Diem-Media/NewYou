@@ -11,9 +11,27 @@ defmodule NewYou.Repo.Migrations.Well195DisputeReadReservations do
     alter table(:commerce_paystack_dispute_cases) do
       add :read_tokens, {:array, :uuid}, null: false, default: []
     end
+
+    schema = String.replace(prefix() || "public", "\"", "\"\"")
+    cases = ~s("#{schema}".commerce_paystack_dispute_cases)
+    execute("UPDATE #{cases} SET read_tokens = ARRAY[read_token] WHERE read_token IS NOT NULL")
   end
 
   def down do
+    schema = String.replace(prefix() || "public", "\"", "\"\"")
+    cases = ~s("#{schema}".commerce_paystack_dispute_cases)
+    execute("LOCK TABLE #{cases} IN ACCESS EXCLUSIVE MODE")
+
+    execute("""
+    DO $$
+    BEGIN
+      IF EXISTS (SELECT 1 FROM #{cases} WHERE cardinality(read_tokens) > 0) THEN
+        RAISE EXCEPTION 'Cannot remove retained Paystack dispute read reservations';
+      END IF;
+    END;
+    $$;
+    """)
+
     alter table(:commerce_paystack_dispute_cases) do
       remove :read_tokens
     end

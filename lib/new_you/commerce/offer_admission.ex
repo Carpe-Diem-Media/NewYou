@@ -335,6 +335,14 @@ defmodule NewYou.Commerce.OfferAdmission do
         &NewYou.Privacy.require_development_reconciliation_subject_locked/1
       )
     end
+
+    @doc false
+    def current_reconciliation_projection_privacy(purchase) do
+      check_parties_privacy(
+        purchase,
+        &NewYou.Privacy.require_development_reconciliation_subject_current/1
+      )
+    end
   end
 
   @doc false

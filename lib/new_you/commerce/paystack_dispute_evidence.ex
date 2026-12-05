@@ -26,6 +26,7 @@ if Mix.env() in [:dev, :test] do
              Repo.without_query_telemetry(fn ->
                Ash.transact(Purchase, fn -> persist_locked(raw, observation) end)
              end),
+           :ok <- webhook_committed_checkpoint(),
            true <- independently_visible?(receipt.id) do
         :ok
       else
@@ -36,6 +37,14 @@ if Mix.env() in [:dev, :test] do
     end
 
     def receive_webhook(_, _), do: {:error, :unsupported}
+
+    if Mix.env() == :test do
+      defp webhook_committed_checkpoint do
+        :telemetry.execute([:new_you, :commerce, :paystack_dispute, :webhook_committed], %{}, %{})
+      end
+    else
+      defp webhook_committed_checkpoint, do: :ok
+    end
 
     @doc false
     @spec receive_read(binary(), binary(), binary(), map()) :: :ok | {:error, :unavailable}
@@ -48,7 +57,7 @@ if Mix.env() in [:dev, :test] do
                  persist_read_locked(case_id, token, raw, observation)
                end)
              end),
-           true <- independently_visible_read?(case_id, receipt_id) do
+           true <- independently_visible?(receipt_id) do
         :ok
       else
         _ -> {:error, :unavailable}
@@ -62,14 +71,29 @@ if Mix.env() in [:dev, :test] do
            {:ok, %Purchase{} = purchase} <- lock_purchase(payment.purchase_id),
            {:ok, %HostedPaymentReceipt{} = source} <- source_receipt(payment),
            :ok <- source_matches(source, purchase, payment, observation),
+           {:ok, existing?} <- webhook_receipt_exists?(raw),
            {:ok, receipt} <- create_receipt(raw, observation, payment.id, :webhook, nil),
-           {:ok, receipt} <- apply_webhook_receipt(receipt) do
+           {:ok, receipt} <- apply_webhook_once(receipt, existing?) do
         receipt
       else
         {:error, :unsupported} -> :unsupported
         _ -> @unavailable
       end
     end
+
+    defp webhook_receipt_exists?(raw) do
+      digest = :crypto.hash(:sha256, raw)
+
+      PaystackDisputeReceipt
+      |> Ash.Query.filter(
+        integration == :voelgoedwinkel and environment == :test and source == :webhook and
+          digest == ^digest
+      )
+      |> Ash.exists(authorize?: false)
+    end
+
+    defp apply_webhook_once(receipt, true), do: {:ok, receipt}
+    defp apply_webhook_once(receipt, false), do: apply_webhook_receipt(receipt)
 
     defp persist_read_locked(case_id, token, raw, observation) do
       with {:ok, %PaystackDisputeCase{} = initial_case} <-
@@ -87,15 +111,62 @@ if Mix.env() in [:dev, :test] do
            {:ok, %HostedPaymentReceipt{} = source} <- source_receipt(payment),
            :ok <- source_matches(source, purchase, payment, observation),
            {:ok, receipt} <- create_receipt(raw, observation, payment.id, :read, token),
-           {:ok, %{reconcile_version: version}} <-
+           :ok <- apply_current_read(current_case, receipt, token) do
+        receipt.id
+      else
+        _ -> {:error, :unavailable}
+      end
+    end
+
+    defp apply_current_read(_current_case, %{applied_version: version}, _token)
+         when is_integer(version), do: :ok
+
+    defp apply_current_read(_current_case, %{state: :quarantined}, _token), do: :ok
+
+    # A superseded read is retained as pending evidence. It cannot advance or
+    # replace the current case, and the pending receipt keeps the refund fence.
+    defp apply_current_read(%{read_token: current} = dispute, _receipt, token)
+         when current != token do
+      case Ash.update(dispute, %{}, action: :flag_superseded_read, authorize?: false) do
+        {:ok, _} -> :ok
+        _ -> @unavailable
+      end
+    end
+
+    defp apply_current_read(current_case, receipt, _token) do
+      if terminal_disagreement?(current_case, receipt) do
+        record_terminal_disagreement(current_case)
+      else
+        apply_authoritative_read(current_case, receipt)
+      end
+    end
+
+    defp apply_authoritative_read(current_case, receipt) do
+      with {:ok, %{reconcile_version: version}} <-
              Ash.update(current_case, %{receipt_id: receipt.id},
                action: :apply_receipt,
                authorize?: false
              ),
-           {:ok, _} <- mark_applied(receipt, version) do
-        receipt.id
-      else
-        _ -> {:error, :unavailable}
+           {:ok, _} <- mark_applied(receipt, version),
+           :ok <- quarantine_superseded_reads(current_case, receipt.id) do
+        :ok
+      end
+    end
+
+    defp quarantine_superseded_reads(dispute, current_id) do
+      with {:ok, receipts} <-
+             PaystackDisputeReceipt
+             |> Ash.Query.filter(
+               payment_id == ^dispute.payment_id and dispute_id == ^dispute.dispute_id and
+                 state == :pending and id != ^current_id
+             )
+             |> Ash.read(authorize?: false) do
+        Enum.reduce_while(receipts, :ok, fn receipt, :ok ->
+          case Ash.update(receipt, %{}, action: :quarantine_pending, authorize?: false) do
+            {:ok, _} -> {:cont, :ok}
+            _ -> {:halt, @unavailable}
+          end
+        end)
       end
     end
 
@@ -103,19 +174,58 @@ if Mix.env() in [:dev, :test] do
          when is_integer(version),
          do: {:ok, receipt}
 
+    defp apply_webhook_receipt(%PaystackDisputeReceipt{state: :quarantined} = receipt),
+      do: {:ok, receipt}
+
     defp apply_webhook_receipt(receipt) do
       with {:ok, dispute} <-
              Ash.create(PaystackDisputeCase, %{receipt_id: receipt.id},
                action: :bind,
                authorize?: false
              ),
-           {:ok, %{reconcile_version: version}} <-
+           true <-
+             dispute.payment_id == receipt.payment_id and
+               dispute.dispute_id == receipt.dispute_id and
+               dispute.integration == receipt.integration and
+               dispute.environment == receipt.environment do
+        if terminal_disagreement?(dispute, receipt) do
+          with :ok <- record_terminal_disagreement(dispute), do: {:ok, receipt}
+        else
+          apply_qualified_webhook(dispute, receipt)
+        end
+      else
+        _ -> @unavailable
+      end
+    end
+
+    defp apply_qualified_webhook(dispute, receipt) do
+      with {:ok, %{reconcile_version: version}} <-
              Ash.update(dispute, %{receipt_id: receipt.id},
                action: :apply_receipt,
                authorize?: false
              ),
            {:ok, _} <- mark_applied(receipt, version) do
         {:ok, receipt}
+      end
+    end
+
+    defp terminal_disagreement?(%{state: state} = dispute, receipt)
+         when state in [:restored, :lost] do
+      Enum.any?(
+        [:provider_status, :resolution, :refund_amount_minor, :dispute_currency],
+        fn field ->
+          value = Map.get(receipt, field)
+          value == "unknown" or Map.get(dispute, field) != value
+        end
+      )
+    end
+
+    defp terminal_disagreement?(_, _), do: false
+
+    defp record_terminal_disagreement(dispute) do
+      case Ash.update(dispute, %{}, action: :flag_terminal_disagreement, authorize?: false) do
+        {:ok, _} -> :ok
+        _ -> @unavailable
       end
     end
 
@@ -197,17 +307,6 @@ if Mix.env() in [:dev, :test] do
         independently(fn ->
           Repo.without_query_telemetry(fn ->
             Ash.get(PaystackDisputeReceipt, id, authorize?: false, error?: false, timeout: 1_000)
-          end)
-        end)
-      )
-    end
-
-    defp independently_visible_read?(id, receipt_id) do
-      match?(
-        {:ok, %{last_receipt_id: ^receipt_id}},
-        independently(fn ->
-          Repo.without_query_telemetry(fn ->
-            Ash.get(PaystackDisputeCase, id, authorize?: false, error?: false, timeout: 1_000)
           end)
         end)
       )

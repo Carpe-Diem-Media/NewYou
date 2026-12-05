@@ -107,7 +107,7 @@ defmodule NewYou.Entitlements do
       end)
     end
 
-    defp apply_dev_paystack_effect(_payment_id, :withhold), do: :ok
+    defp apply_dev_paystack_effect(_payment_id, :withhold), do: {:error, :grant_unavailable}
 
     defp apply_dev_paystack_right(%PlanRight{state: :held_unconsumed} = right, :suspend),
       do: update_paystack_right(right, :suspend_component)
@@ -208,7 +208,7 @@ defmodule NewYou.Entitlements do
       do: NewYou.Entitlements.SyntheticRights.grant_p1(consequence_id)
 
     defp scope_visible?(recipient_id) do
-      case NewYou.Privacy.SyntheticSuppression.locked_status(recipient_id) do
+      case NewYou.Privacy.SyntheticSuppression.current_status(recipient_id) do
         {:ok, status} -> {:ok, status == :allowed}
         {:error, _} = error -> error
       end
@@ -236,7 +236,7 @@ defmodule NewYou.Entitlements do
       with {:ok, fixture_effect} <-
              NewYou.Commerce.FixtureDisputes.right_effect(payment_id, :plan),
            {:ok, paystack_effect} <-
-             NewYou.Commerce.paystack_dispute_visibility_effect_locked(payment_id) do
+             NewYou.Commerce.paystack_dispute_visibility_effect(payment_id, :plan) do
         {:ok, combine_right_effects(fixture_effect, paystack_effect)}
       end
     end
@@ -259,6 +259,7 @@ defmodule NewYou.Entitlements do
 
       case result do
         {:ok, %PlanRight{} = right} -> {:ok, right}
+        {:ok, :withheld} -> {:ok, :withheld}
         _ -> {:error, :grant_unavailable}
       end
     end
@@ -293,7 +294,7 @@ defmodule NewYou.Entitlements do
 
     defp visible_plan_rights(rights) do
       Enum.reduce_while(rights, [], fn right, visible ->
-        case NewYou.Commerce.paystack_dispute_visibility_effect_locked(right.payment_id) do
+        case NewYou.Commerce.paystack_dispute_visibility_effect(right.payment_id, :plan) do
           {:ok, effect} when effect in [:available, :withhold, :restore] ->
             {:cont, [right | visible]}
 
@@ -415,20 +416,19 @@ defmodule NewYou.Entitlements do
     defp fixture_uncorrected_state(%PlanRight{component: component} = right)
          when component in [:plan, :assessment] and right.state in [:held_unconsumed, :suspended] do
       with {:ok, paystack_effect} <-
-             NewYou.Commerce.paystack_dispute_right_effect_locked(right.payment_id, component),
+             NewYou.Commerce.paystack_dispute_visibility_effect(right.payment_id, component),
            {:ok, fixture_effect} <- fixture_effect(right) do
         effect = combine_right_effects(fixture_effect, paystack_effect)
 
         case {effect, component, right.state} do
           {:end, _, _} -> {:ok, :ended}
           {:suspend, _, _} -> {:ok, :suspended}
-          {:withhold, :assessment, _} -> {:ok, :available_unused}
-          {:withhold, :plan, :suspended} -> {:ok, :suspended}
+          {_, _, :suspended} -> {:ok, :suspended}
+          {:withhold, :assessment, :held_unconsumed} -> {:ok, :available_unused}
           {:withhold, :plan, :held_unconsumed} -> {:ok, :held_unconsumed}
-          {:restore, :assessment, _} -> {:ok, :available_unused}
+          {:restore, :assessment, :held_unconsumed} -> {:ok, :available_unused}
           {:restore, :plan, :held_unconsumed} -> {:ok, :restored}
-          {:restore, :plan, :suspended} -> {:ok, :restored}
-          {:available, :assessment, _} -> {:ok, :available_unused}
+          {:available, :assessment, :held_unconsumed} -> {:ok, :available_unused}
           {:available, _, _} -> {:ok, right.state}
         end
       end

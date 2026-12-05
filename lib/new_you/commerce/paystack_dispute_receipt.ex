@@ -90,6 +90,13 @@ defmodule NewYou.Commerce.PaystackDisputeReceipt do
         change filter(expr(is_nil(applied_version)))
         change set_attribute(:state, :qualified)
       end
+
+      update :quarantine_pending do
+        public? false
+        accept []
+        change filter(expr(state == :pending))
+        change set_attribute(:state, :quarantined)
+      end
     end
   end
 
