@@ -680,7 +680,7 @@ defmodule NewYou.Commerce.PaystackDisputeCase do
              __MODULE__
              |> Ash.Query.filter(payment_id == ^payment_id)
              |> Ash.Query.select([:qualified_effect])
-             |> Ash.read(authorize?: false) do
+             |> Ash.unpaginated_read(authorize?: false) do
         observed_case_effect(payment_id, cases)
       else
         _ -> {:error, :dispute_unavailable}
@@ -709,10 +709,9 @@ defmodule NewYou.Commerce.PaystackDisputeCase do
         Enum.any?(cases, &(&1.qualified_effect == :end)) -> :end
         Enum.any?(cases, &(&1.qualified_effect == :suspend)) -> :suspend
         Enum.any?(cases, &(&1.qualified_effect == :none)) -> :withhold
-        cases != [] and correction_in_progress? -> :withhold
+        correction_in_progress? -> :withhold
         Enum.any?(cases, &(&1.qualified_effect == :restore)) -> :restore
-        cases != [] -> :withhold
-        true -> :available
+        true -> :withhold
       end
     end
 
@@ -722,7 +721,7 @@ defmodule NewYou.Commerce.PaystackDisputeCase do
            {:ok, cases} <-
              __MODULE__
              |> Ash.Query.filter(payment_id == ^payment_id)
-             |> Ash.read(authorize?: false) do
+             |> Ash.unpaginated_read(authorize?: false) do
         Enum.reduce_while(cases, :ok, &refresh_case_effect/2)
       else
         _ -> {:error, :dispute_unavailable}
