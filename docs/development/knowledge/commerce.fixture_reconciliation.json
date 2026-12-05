@@ -6,7 +6,7 @@
     "WELL-235"
   ],
   "implementation_revision": {
-    "git_sha": "8cad9c416d9b58e8fe18439ad17dd9290df83628",
+    "git_sha": "42066cebe56f67cbc986688ad79e1963d58942a1",
     "semantics": "TEST-only fenced page intake, explicit continuation of exhausted segments, immutable discovery observations, and source-bound qualification and retry through the existing Commerce owners."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -717,7 +717,7 @@
       "id": "right",
       "path": "lib/new_you/entitlements.ex",
       "symbol": "def grant_paid_plan(consequence_id)",
-      "sha256": "d1e3810321c76bd6cc9aa1fcb73c342bc219b685171787bb43d382163988a79b"
+      "sha256": "eba4da5321876000776e2285564e5a0f20197a92be22341ff7cfe09b15a7d095"
     },
     {
       "id": "migration",

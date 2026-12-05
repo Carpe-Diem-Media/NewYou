@@ -6,7 +6,7 @@
     "WELL-195"
   ],
   "implementation_revision": {
-    "git_sha": "8b821b09abe1d2b93dc59920e7c2005525e67dc0",
+    "git_sha": "42066cebe56f67cbc986688ad79e1963d58942a1",
     "semantics": "Known TEST dispute admission, minimized evidence, bounded restart recovery, terminal contradiction fencing, and source-specific correction. A processed refund remains evidence until Entitlements applies the right transition. Partial bundle amounts remain unresolved without qualified component adjudication."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -544,7 +544,7 @@
       "id": "case",
       "path": "lib/new_you/commerce/paystack_dispute_case.ex",
       "symbol": "NewYou.Commerce.PaystackDisputeCase",
-      "sha256": "241b7d904aa8c562c66f1e78976df4e9a820aa82f2e0cc3978ce2807ac0b14dc"
+      "sha256": "4a605f188d80894c930528768775f0528bb1fc8b0d85103ed3a51d5a216bb075"
     },
     {
       "id": "receipt",
@@ -592,7 +592,7 @@
       "id": "entitlements",
       "path": "lib/new_you/entitlements.ex",
       "symbol": "NewYou.Entitlements",
-      "sha256": "d1e3810321c76bd6cc9aa1fcb73c342bc219b685171787bb43d382163988a79b"
+      "sha256": "eba4da5321876000776e2285564e5a0f20197a92be22341ff7cfe09b15a7d095"
     },
     {
       "id": "tests",
