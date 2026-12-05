@@ -785,7 +785,7 @@
       "id": "test_decisions",
       "path": "test/new_you/commerce/hosted_refund_test.exs",
       "symbol": "uses the accepted bundle allocation and recovers without staff authority",
-      "sha256": "a581142afd4151d8f36701267b89277b36dd619ee1b7e024be0f88fe9824ba4c"
+      "sha256": "df22fd984c52b8767a983a96fd2fc86e3ec01c45eaf29a6b63a581bc50016934"
     },
     {
       "id": "restart",

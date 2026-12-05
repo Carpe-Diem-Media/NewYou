@@ -3299,6 +3299,83 @@ defmodule NewYou.Commerce.HostedRefundTest do
     end)
   end
 
+  test "alternate signed charge success after a processed refund creates no payment or right" do
+    P805.with_credential_fixture(fn ->
+      with_paid_plan(fn accepted, payment, payer, recipient, _listener, tag ->
+        with_signing_key(fn key ->
+          purchase_id = accepted.purchase_id
+
+          %{reference: reference} =
+            Ash.get!(Commerce.HostedPaymentReceipt, payment.fixture_receipt_id, authorize?: false)
+
+          charge = charge_data(reference, payment.fixture_transaction_id)
+          assert 202 == send_event(key, "charge.success", charge)
+          assert [first] = Enum.filter(payment_receipts(reference), &(&1.source == :webhook))
+          assert :ok = Commerce.apply_hosted_payment_evidence(first.id)
+
+          assert {:ok, [consequence]} = Commerce.open_plan_payment_consequences(purchase_id)
+          assert {:ok, %{id: right_id}} = Commerce.deliver_plan_payment_consequence(consequence)
+
+          assert {:ok, owed} =
+                   request(
+                     payer.credentials,
+                     proof(refund_fields(accepted, payment, payer, recipient))
+                   )
+
+          assert {:ok, _} = Commerce.reserve_fixture_refund(payer.credentials, owed.id)
+
+          assert {:ok, %{state: :unresolved}} =
+                   Commerce.dispatch_fixture_refund(payer.credentials, owed.id)
+
+          assert_receive {^tag, "POST", "/refund", _, _}
+          assert_receive {:refund_at_post, _}
+
+          assert 202 == send_evidence(key, refund_data(owed), "processed")
+          process_evidence(owed.reference)
+          assert :ok = Commerce.deliver_fixture_refund(owed.id)
+          assert %{state: :ended} = ended_right = stored_plan_right(right_id)
+          assert [%{state: :processed}] = refunds = purchase_refunds(accepted)
+
+          consequences =
+            Commerce.PaymentConsequence
+            |> Ash.Query.filter(purchase_id == ^purchase_id)
+            |> Ash.read!(authorize?: false)
+
+          assert 202 ==
+                   send_event(
+                     key,
+                     "charge.success",
+                     Map.update!(charge, :id, &String.to_integer/1)
+                   )
+
+          assert [alternate] =
+                   Enum.filter(
+                     payment_receipts(reference),
+                     &(&1.source == :webhook and &1.id != first.id)
+                   )
+
+          assert alternate.digest != first.digest
+          assert :ok = Commerce.apply_hosted_payment_evidence(alternate.id)
+
+          assert [^payment] =
+                   VerifiedPayment
+                   |> Ash.Query.filter(purchase_id == ^purchase_id)
+                   |> Ash.read!(authorize?: false)
+
+          assert ^consequences =
+                   Commerce.PaymentConsequence
+                   |> Ash.Query.filter(purchase_id == ^purchase_id)
+                   |> Ash.read!(authorize?: false)
+
+          assert stored_plan_right(right_id) == ended_right
+          assert {:ok, []} = Entitlements.plan_rights(recipient.credentials)
+          assert purchase_refunds(accepted) == refunds
+          refute_received {^tag, "POST", "/refund", _, _}
+        end)
+      end)
+    end)
+  end
+
   test "fresh owning work reads only the original reference after a committed POST loses its response" do
     P805.with_credential_fixture(fn ->
       provider_id = large_provider_id()

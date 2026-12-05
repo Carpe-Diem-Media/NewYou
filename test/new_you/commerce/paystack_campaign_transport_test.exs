@@ -143,6 +143,20 @@ defmodule NewYou.Commerce.PaystackCampaignTransportTest do
       assert {:ok, 7} = PaystackCampaignTransport.scheduled_exchange_count(binding)
       assert drain(tag) == %{"POST" => 3, "GET" => 16}
 
+      assert {:error, :campaign_budget_unavailable} =
+               PaystackCampaignTransport.open_settlement_recovery(binding)
+    end)
+  end
+
+  test "recovery spends three of the remaining legacy GET slots without rewriting any", %{
+    binding: binding
+  } do
+    seed_get_slots(binding, 1)
+    before = ledger_bytes(binding)
+
+    reply = fn conn, _ -> HostedCheckoutReceiver.json(conn, 200, %{status: true}) end
+
+    HostedCheckoutReceiver.with_bound_receiver(reply, fn listener, tag ->
       recovery = {:settlement_recovery, @refund, "71", "91"}
       assert :ok = PaystackCampaignTransport.open_settlement_recovery(binding)
 
@@ -203,7 +217,73 @@ defmodule NewYou.Commerce.PaystackCampaignTransportTest do
       )
 
       denied(request(listener, binding, recovery, :get, "/refund/91", "unexpected"))
-      assert drain(tag) == %{"GET" => 3}
+      assert drain(tag, false) == %{"GET" => 3}
+
+      for round <- [:scheduled, :manual],
+          filter <- ["reference", "transaction"],
+          page <- [2, 3] do
+        value = if filter == "reference", do: @refund, else: "71"
+        _ = Req.Request.run_request(list_request(listener, binding, round, filter, value, page))
+      end
+
+      assert drain(tag, false) == %{"GET" => 5}
+      assert Map.take(ledger_bytes(binding), Map.keys(before)) == before
+    end)
+  end
+
+  test "recovery with only two remaining GET slots leaves the ledger unchanged", %{
+    binding: binding
+  } do
+    seed_get_slots(binding, 3, ~w(manual_reference_3 manual_transaction_3))
+    before = ledger_bytes(binding)
+
+    assert {:error, :campaign_budget_unavailable} =
+             PaystackCampaignTransport.open_settlement_recovery(binding)
+
+    assert ledger_bytes(binding) == before
+  end
+
+  test "a historical recovery without parked capacity denies remaining legacy GETs", %{
+    binding: binding
+  } do
+    seed_get_slots(binding, 1)
+
+    for slot <-
+          ~w(settlement_recovery settlement_recovery_reference settlement_recovery_transaction settlement_recovery_fetch) do
+      path = Path.join(binding.ledger_directory, slot)
+      File.write!(path, "retained")
+      File.chmod!(path, 0o600)
+    end
+
+    before = ledger_bytes(binding)
+    reply = fn conn, _ -> HostedCheckoutReceiver.json(conn, 200, %{status: true}) end
+
+    HostedCheckoutReceiver.with_bound_receiver(reply, fn listener, tag ->
+      denied(list_request(listener, binding, :manual, "reference", @refund, 2))
+      assert drain(tag, false) == %{}
+      assert ledger_bytes(binding) == before
+    end)
+  end
+
+  defp seed_get_slots(binding, pages, excluded \\ []) do
+    lists =
+      for round <- [:scheduled, :manual],
+          filter <- ["reference", "transaction"],
+          page <- 1..pages,
+          do: "#{round}_#{filter}_#{page}"
+
+    for slot <-
+          ~w(primary_verify secondary_verify scheduled_finished scheduled_fetch manual manual_fetch) ++
+            (lists -- excluded) do
+      path = Path.join(binding.ledger_directory, slot)
+      File.write!(path, "retained")
+      File.chmod!(path, 0o600)
+    end
+  end
+
+  defp ledger_bytes(binding) do
+    Map.new(File.ls!(binding.ledger_directory), fn name ->
+      {name, File.read!(Path.join(binding.ledger_directory, name))}
     end)
   end
 

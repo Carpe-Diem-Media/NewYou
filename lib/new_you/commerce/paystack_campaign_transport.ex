@@ -47,6 +47,7 @@ if Mix.env() in [:dev, :test] do
            true <- same_origin?(request.url, origin),
            true <- guarded_options?(request.options, origin),
            {:ok, slot, preceding} <- exchange_slot(request, operation),
+           true <- legacy_get_allowed?(request, operation, binding),
            :ok <- reserve(binding, slot, preceding),
            true <- NewYou.Commerce.PaystackTestIntegration.transport_observers_safe?() do
         # Consume this request only once. Any Req response/error step that
@@ -58,6 +59,22 @@ if Mix.env() in [:dev, :test] do
         _ -> {request, %Req.TransportError{reason: :campaign_budget_unavailable}}
       end
     end
+
+    # A ledger created by the earlier recovery implementation has no parked
+    # legacy capacity. Keep its historical receipts and deny further legacy GETs.
+    defp legacy_get_allowed?(%{method: :get}, operation, %{ledger_directory: path})
+         when is_atom(operation) do
+      case current_uid() do
+        {:ok, uid} ->
+          not reserved?(path, "settlement_recovery", uid) or
+            reserved?(path, "settlement_recovery_ready", uid)
+
+        :error ->
+          false
+      end
+    end
+
+    defp legacy_get_allowed?(_, _, _), do: true
 
     @doc "Admits at most one invocation of the named reconciliation round in a campaign."
     def open_round(round, binding \\ campaign_binding()) when round in @rounds do
@@ -72,8 +89,42 @@ if Mix.env() in [:dev, :test] do
     end
 
     @doc false
-    def open_settlement_recovery(binding \\ campaign_binding()) do
-      reserve(binding, "settlement_recovery", ["scheduled_finished", "manual_fetch"])
+    def open_settlement_recovery(binding \\ campaign_binding())
+
+    def open_settlement_recovery(%{ledger_directory: path} = binding) do
+      with {:ok, entries} <- File.ls(path),
+           [_, _, _] = slots <- Enum.take(legacy_get_slots() -- entries, 3),
+           :ok <- reserve(binding, "settlement_recovery", ["scheduled_finished", "manual_fetch"]),
+           :ok <- reserve_recovery_capacity(binding, slots) do
+        reserve(binding, "settlement_recovery_ready", slots)
+      else
+        _ -> @unavailable
+      end
+    end
+
+    def open_settlement_recovery(_), do: @unavailable
+
+    defp legacy_get_slots do
+      # Park late pages first so remaining legacy chains can still be used.
+      pages =
+        for page <- 3..1//-1,
+            round <- @rounds,
+            filter <- ["reference", "transaction"],
+            do: "#{round}_#{filter}_#{page}"
+
+      pages ++ ~w(scheduled_fetch manual_fetch primary_verify secondary_verify)
+    end
+
+    # A recovery GET replaces an unused legacy slot. The same exclusive create
+    # arbitrates against in-flight legacy calls. A collision leaves the round
+    # spent without enabling recovery; any parked capacity remains reserved.
+    defp reserve_recovery_capacity(binding, slots) do
+      Enum.reduce_while(slots, :ok, fn slot, :ok ->
+        case reserve(binding, slot, ["settlement_recovery"]) do
+          :ok -> {:cont, :ok}
+          error -> {:halt, error}
+        end
+      end)
     end
 
     @doc false
@@ -232,10 +283,10 @@ if Mix.env() in [:dev, :test] do
          when is_binary(query) do
       case Enum.sort(URI.query_decoder(query)) do
         [{"page", "1"}, {"perPage", "10"}, {"reference", ^reference}] ->
-          {:ok, "settlement_recovery_reference", ["settlement_recovery"]}
+          {:ok, "settlement_recovery_reference", ["settlement_recovery_ready"]}
 
         [{"page", "1"}, {"perPage", "10"}, {"transaction", ^transaction}] ->
-          {:ok, "settlement_recovery_transaction", ["settlement_recovery"]}
+          {:ok, "settlement_recovery_transaction", ["settlement_recovery_ready"]}
 
         _ ->
           @unavailable

@@ -664,7 +664,7 @@
       "id": "component_contention_test",
       "path": "test/new_you/commerce/hosted_refund_test.exs",
       "symbol": "contending bundle reservations respect principal",
-      "sha256": "a581142afd4151d8f36701267b89277b36dd619ee1b7e024be0f88fe9824ba4c"
+      "sha256": "df22fd984c52b8767a983a96fd2fc86e3ec01c45eaf29a6b63a581bc50016934"
     },
     {
       "id": "dev_schedule_migration",
@@ -766,13 +766,13 @@
       "id": "campaign_transport",
       "path": "lib/new_you/commerce/paystack_campaign_transport.ex",
       "symbol": "def run(request)",
-      "sha256": "bcf0be24f728a0b1118c5d11c2846049f4351c26b021dcfe07de5e771b57d5f2"
+      "sha256": "e3cdadc232677c6a51f1d3c4a69dc366b28b93d0827f401951369966d4cf83d2"
     },
     {
       "id": "campaign_transport_test",
       "path": "test/new_you/commerce/paystack_campaign_transport_test.exs",
       "symbol": "counts the exact 19 exchanges in Finch",
-      "sha256": "1e6b9331eda2ca3434e01360c66a3e431c4b843ff52073fb912076204edb3b2d"
+      "sha256": "09f7f735ad2b6778d7c180bb92f0dcf78c5035d834f11c909703acce73dd99d8"
     }
   ]
 }
