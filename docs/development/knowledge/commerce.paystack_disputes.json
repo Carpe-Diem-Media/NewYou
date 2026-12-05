@@ -6,7 +6,7 @@
     "WELL-195"
   ],
   "implementation_revision": {
-    "git_sha": "8cad9c416d9b58e8fe18439ad17dd9290df83628",
+    "git_sha": "36ff3e42677c858acaea133133bc3d274b7f5f8b",
     "semantics": "Known TEST dispute admission, minimized evidence, bounded restart recovery, terminal contradiction fencing, and source-specific correction. Partial bundle amounts remain unresolved without qualified component adjudication."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -556,7 +556,7 @@
       "id": "evidence",
       "path": "lib/new_you/commerce/paystack_dispute_evidence.ex",
       "symbol": "NewYou.Commerce.PaystackDisputeEvidence",
-      "sha256": "72f869f2cd1b1f2a8c4475287b36f0e2c6aed080d7f8df6b384785001d4e9fe3"
+      "sha256": "ff566b9e5de4f139ad07a5c8ec5dfb07125fb38c3db583805b38804d6fbe85d3"
     },
     {
       "id": "reconcile",
