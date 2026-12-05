@@ -1786,6 +1786,70 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
     end
   end
 
+  test "concurrent processed refund and dispute converge once on the original source" do
+    previous_key = Application.get_env(:new_you, :fixture_webhook_key)
+    key = :crypto.strong_rand_bytes(32)
+    Application.put_env(:new_you, :fixture_webhook_key, key)
+
+    try do
+      P813HoldFixture.with_fixture(fn fixture ->
+        Application.put_env(:new_you, :fixture_webhook_key, key)
+        payer = verified_party()
+        recipient = verified_party()
+        assert :ok = establish_clear_eligibility(recipient)
+        publish!(:plan)
+        source = qualified_plan_source(payer, recipient)
+        intent = authorize_paystack_refund(fixture, payer, source)
+
+        [refund] =
+          NewYou.Commerce.FixtureRefund
+          |> Ash.Query.filter(payment_id == ^source.payment_id and allocation == :plan)
+          |> Ash.read!(authorize?: false)
+
+        raw = source |> paystack_dispute_event("789", "pending", nil) |> Jason.encode!()
+        signature = sign_paystack_fixture(raw)
+
+        with_partial_refund_receiver([intent], fn listener, tag ->
+          assert {:ok, _} =
+                   PaystackRefundDispatch.dispatch(payer.credentials, intent.id, listener)
+
+          assert_receive {^tag, "POST", "/refund", _, _}
+
+          assert [:ok, refund_result] =
+                   contend_distinct(
+                     fn ->
+                       HostedPaymentEvidence.ingest_paystack_dispute_fixture(raw, [signature])
+                     end,
+                     fn -> PaystackRefundDispatch.reconcile(intent.id, listener) end
+                   )
+
+          assert match?({:ok, %{status: :processed}}, refund_result) or
+                   refund_result == {:unresolved, :competing_dispute}
+
+          assert_receive {^tag, "GET", "/refund", _, _}
+          dispute = dispute_case(source.payment_id, "789")
+          qualify_paystack_dispute(dispute.id, :restored)
+          assert :ok = Commerce.deliver_paystack_dispute(dispute.id)
+          assert :ok = Commerce.deliver_fixture_refund(refund.id)
+          assert_source_right(source, :ended)
+
+          assert %{state: :processed, paystack_processed_receipt_id: receipt_id} =
+                   read_obligation(refund.id)
+
+          assert [%{id: ^receipt_id, status: :processed}] =
+                   refund_receipts(intent.id, :reconciliation)
+
+          assert :ok = Commerce.deliver_paystack_dispute(dispute.id)
+          assert_source_right(source, :ended)
+        end)
+      end)
+    after
+      if is_nil(previous_key),
+        do: Application.delete_env(:new_you, :fixture_webhook_key),
+        else: Application.put_env(:new_you, :fixture_webhook_key, previous_key)
+    end
+  end
+
   test "a pending refund that fails still leaves the approved refund owed" do
     exercise_refund_order(:provider_failed)
   end
