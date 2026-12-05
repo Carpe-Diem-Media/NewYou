@@ -112,7 +112,7 @@ defmodule NewYou.Entitlements do
     defp apply_dev_paystack_effect(_payment_id, :withhold), do: {:error, :grant_unavailable}
 
     defp apply_dev_paystack_right(%PlanRight{state: :held_unconsumed} = right, :suspend),
-      do: update_paystack_right(right, :suspend_component)
+      do: update_paystack_right(right, :suspend_paystack_dispute)
 
     defp apply_dev_paystack_right(%PlanRight{state: :suspended} = right, :restore) do
       restore_dev_paystack_right(right)
@@ -123,7 +123,7 @@ defmodule NewYou.Entitlements do
     end
 
     defp apply_dev_paystack_right(%PlanRight{} = right, :end),
-      do: update_paystack_right(right, :end_component)
+      do: update_paystack_right(right, :end_paystack_dispute)
 
     defp apply_dev_paystack_right(_right, _effect), do: :ok
 
@@ -140,13 +140,15 @@ defmodule NewYou.Entitlements do
       end
     end
 
-    defp apply_dev_restoration(right, :end), do: update_paystack_right(right, :end_component)
+    defp apply_dev_restoration(right, :end),
+      do: update_paystack_right(right, :end_paystack_dispute)
+
     defp apply_dev_restoration(_right, effect) when effect in [:suspend, :withhold], do: :ok
 
     defp apply_dev_restoration(%PlanRight{state: :suspended} = right, effect)
          when effect in [:available, :restore] do
       with {:ok, :allowed} <- Identity.locked_plan_recipient(right.recipient_id),
-           do: update_paystack_right(right, :restore_component)
+           do: update_paystack_right(right, :restore_paystack_dispute)
     end
 
     defp apply_dev_restoration(_right, effect) when effect in [:available, :restore], do: :ok

@@ -67,6 +67,10 @@ for action <- [:suspend_component, :restore_component] do
   nil = Ash.Resource.Info.action(PlanRight, action)
 end
 
+for action <- [:end_paystack_dispute, :suspend_paystack_dispute, :restore_paystack_dispute] do
+  %{public?: false, primary?: false} = Ash.Resource.Info.action(PlanRight, action)
+end
+
 false = Code.ensure_loaded?(NewYouWeb.FixtureWebhook)
 false = Code.ensure_loaded?(NewYou.Commerce.FixtureDisputeEvidence)
 false = Code.ensure_loaded?(NewYou.Commerce.FixtureDisputes)
