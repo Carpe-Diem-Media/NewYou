@@ -80,16 +80,11 @@ if Mix.env() in [:dev, :test] do
     @doc false
     def component_visibility_effect(payment_id, component)
         when component in [:plan, :assessment] do
-      with {:ok, effect} <- PaystackDisputeCase.visibility_effect(payment_id),
-           {:ok, processed?} <- processed_component_locked?(payment_id, component) do
-        cond do
-          effect in [:end, :suspend] -> {:ok, effect}
-          processed? -> {:ok, :end}
-          true -> {:ok, effect}
-        end
-      else
-        _ -> @unavailable
-      end
+      # A processed refund receipt is durable Commerce evidence, but it does
+      # not change an existing right until Entitlements applies the refund.
+      # This projection reports only dispute effects; grant arbitration still
+      # checks processed refunds in component_right_effect_locked/2.
+      PaystackDisputeCase.visibility_effect(payment_id)
     end
 
     def component_visibility_effect(_, _), do: @unavailable
