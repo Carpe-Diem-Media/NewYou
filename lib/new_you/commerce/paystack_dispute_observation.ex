@@ -127,7 +127,8 @@ defmodule NewYou.Commerce.PaystackDisputeObservation do
 
   defp normalize(_, _), do: {:error, :unsupported}
 
-  defp lossless_id(value) when is_integer(value) and value > 0,
+  # Matches the persisted 20-digit identifier bound for numeric and string IDs.
+  defp lossless_id(value) when is_integer(value) and value in 1..99_999_999_999_999_999_999,
     do: {:ok, Integer.to_string(value)}
 
   defp lossless_id(value) when is_binary(value) and byte_size(value) in 1..20 do

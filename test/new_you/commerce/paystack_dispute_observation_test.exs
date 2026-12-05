@@ -183,6 +183,39 @@ defmodule NewYou.Commerce.PaystackDisputeObservationTest do
                  "domain" => "test"
                }
              })
+
+    valid = %{
+      "id" => 99_999_999_999_999_999_999,
+      "status" => "pending",
+      "domain" => "test",
+      "transaction" => %{
+        "id" => 99_999_999_999_999_999_999,
+        "reference" => "ref",
+        "amount" => 100,
+        "currency" => "ZAR",
+        "domain" => "test"
+      }
+    }
+
+    # Numeric identifiers share the persisted 20-digit bound with string ones.
+    assert {:ok, _} =
+             PaystackDisputeObservation.webhook(%{
+               "event" => "charge.dispute.create",
+               "data" => valid
+             })
+
+    for oversized <- [
+          %{valid | "id" => 100_000_000_000_000_000_000},
+          put_in(valid, ["transaction", "id"], 100_000_000_000_000_000_000)
+        ] do
+      assert {:error, :unsupported} =
+               PaystackDisputeObservation.webhook(%{
+                 "event" => "charge.dispute.create",
+                 "data" => oversized
+               })
+
+      assert {:error, :unsupported} = PaystackDisputeObservation.api_read(oversized)
+    end
   end
 
   test "known dispute GET builder is read-only, bounded, and rejects path injection" do
