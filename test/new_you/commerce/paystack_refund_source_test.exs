@@ -1742,7 +1742,7 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
     end
   end
 
-  test "partial or currency-mismatched dispute evidence withholds grants without suspending every component" do
+  test "a partial amount equal to a standalone component price stays unresolved and source-bound" do
     previous_key = Application.get_env(:new_you, :fixture_webhook_key)
     key = :crypto.strong_rand_bytes(32)
     Application.put_env(:new_you, :fixture_webhook_key, key)
@@ -1753,7 +1753,7 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
         payer = verified_party()
         recipient = verified_party()
         assert :ok = establish_clear_eligibility(recipient)
-        publish!(:bundle)
+        publish!(:bundle, %{amount_minor: 59_900, plan_discount_minor: 0})
         source = qualified_plan_source(payer, recipient, :bundle)
         grant_original_plan(source)
 
@@ -1769,12 +1769,15 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
                    authorize?: false
                  )
 
+        assert source.amount_minor == 39_900
+
+        publish!(:plan)
+        independent = qualified_plan_source(payer, verified_party())
+        grant_original_plan(independent)
+        assert independent.amount_minor == source.amount_minor
+
         event = paystack_dispute_event(source, "7519", "pending", nil)
-
-        event =
-          put_in(event, ["data", "refund_amount"], div(payment_amount(source.payment_id), 2))
-
-        event = put_in(event, ["data", "currency"], "USD")
+        event = put_in(event, ["data", "refund_amount"], source.amount_minor)
         raw = Jason.encode!(event)
 
         assert :ok =
@@ -1786,7 +1789,16 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
         assert dispute.state == :unresolved
         assert dispute.qualified_effect == :none
         assert dispute.effect_version == 0
+        assert dispute.reconcile_version == 1
         assert_component_right(source, :plan, :held_unconsumed)
+        assert_component_right(source, :assessment, :held_unconsumed)
+        assert_source_right(independent, :held_unconsumed)
+
+        assert {:ok, {{:ok, :withhold}, {:ok, false}}} =
+                 Ash.transact(Purchase, fn ->
+                   {PaystackDisputeCase.right_effect_locked(source.payment_id),
+                    PaystackDisputeFence.refund_clear_locked?(source.payment_id)}
+                 end)
 
         assert {:ok, %{plan: :held_unconsumed, assessment: :available_unused}} =
                  NewYou.Entitlements.fixture_purchase_rights(
