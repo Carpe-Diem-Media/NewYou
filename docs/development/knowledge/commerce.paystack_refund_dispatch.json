@@ -7,7 +7,7 @@
     "WELL-256"
   ],
   "implementation_revision": {
-    "git_sha": "396ba499bd9b86e535eff644408730785eae1ec0",
+    "git_sha": "1ee87b14296faee15522b9e5820e1ddef44a0aeb",
     "semantics": "Commerce-owned excess refunds and TEST-only approved component refunds. Secondary Verify evidence retains the exact operation and initialized secondary binding. Rollback preserves a claimed Initialize even without a checkout capability. WELL-256 binds the headless DEV runtime to the owner-pinned private record. WELL-194 reserves each campaign exchange at the Req Finch adapter. The binding grants no Paystack execution authority."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -396,6 +396,12 @@
         "campaign_transport",
         "dispatch"
       ]
+    },
+    {
+      "summary": "Retained processed reconciliation evidence is retried under the dispute and purchase fences after restoration.",
+      "source_ids": [
+        "dispatch"
+      ]
     }
   ],
   "tests": [
@@ -582,19 +588,19 @@
       "id": "dispatch",
       "path": "lib/new_you/commerce/paystack_refund_dispatch.ex",
       "symbol": "defp dispatch_once",
-      "sha256": "ef1a94178807c5e8228106429fe35fd67b0ad252a99f247b972ae13ea15adda7"
+      "sha256": "9ace9dc5a908087c28dbd673e43e819e7658d5a45840a7d1b194c40c77277ae5"
     },
     {
       "id": "transport",
       "path": "lib/new_you/commerce/paystack_checkout.ex",
       "symbol": "def transport_options",
-      "sha256": "46b356a4df22fe3535cf0250cddc87280cc75fef29312985faab45131ac81ab4"
+      "sha256": "b8fbc885c5dfdf2650c36157e0d4e8aa15903755721634f8540475f338e4ceec"
     },
     {
       "id": "intake",
       "path": "lib/new_you/commerce/hosted_payment_evidence.ex",
       "symbol": "defp receive_authenticated_refund",
-      "sha256": "c961d74fc2607947adee849cb10cf46ddc0511015d46e1695f97e6dc0df8acee"
+      "sha256": "63273c0fac5671e1c91bc45108fd4e5ec4139ef1039df0eda00a5149b8ffb860"
     },
     {
       "id": "observation",
@@ -618,7 +624,7 @@
       "id": "test",
       "path": "test/new_you/commerce/paystack_refund_source_test.exs",
       "symbol": "assert_independent_claim_winner",
-      "sha256": "75ae9d718ba0b93c5a4eaef30259deaddad05f2efb80d0fa65d04e7706010345"
+      "sha256": "9b05231cfc785249a24c0e8e751b621d7604495040d85b0f487c9fc2d04d0495"
     },
     {
       "id": "schedule_migration",
@@ -636,7 +642,7 @@
       "id": "excess",
       "path": "lib/new_you/commerce/paystack_excess.ex",
       "symbol": "def source_locked",
-      "sha256": "5ba10d281b0a328d8833fb3587924c2b93a7417ec3ccaaf0f72d8586b4ce937a"
+      "sha256": "00005cced246d70be2c5c86ef80aad1e0f6b57e19bf2e0acd9d57d81c112b1e3"
     },
     {
       "id": "excess_binding",
@@ -654,7 +660,7 @@
       "id": "excess_settlement",
       "path": "lib/new_you/commerce/fixture_refund.ex",
       "symbol": "update :satisfy_paystack_excess do",
-      "sha256": "d4ef92795e240e2ed74c808e1da1460fc21be7bf9f91aa01caee02f7679a9f30"
+      "sha256": "0521dbe30e6940030abbc4b5649b9c7d0d1c8d67188a60e86bcf42af36fc4102"
     },
     {
       "id": "excess_settlement_migration",
@@ -678,7 +684,7 @@
       "id": "excess_verify",
       "path": "lib/new_you/commerce/hosted_payment_evidence.ex",
       "symbol": "def verify_excess(binding_id, operation_id)",
-      "sha256": "c961d74fc2607947adee849cb10cf46ddc0511015d46e1695f97e6dc0df8acee"
+      "sha256": "63273c0fac5671e1c91bc45108fd4e5ec4139ef1039df0eda00a5149b8ffb860"
     },
     {
       "id": "excess_verify_migration",
@@ -702,13 +708,13 @@
       "id": "excess_initialize_scope",
       "path": "lib/new_you/commerce/paystack_test_integration.ex",
       "symbol": "def excess_initialize_settings",
-      "sha256": "4bd04e75b60f76c4ca441256f45f3739776f16428cb281a1ba8ed92eea7134d9"
+      "sha256": "d25bdaca7dd01085ded01c801a0a1c8d6fa38fef65db71779225a6ab88517f0a"
     },
     {
       "id": "owner_claim",
       "path": "lib/new_you/commerce/paystack_refund_dispatch.ex",
       "symbol": "defp dispatch_owner",
-      "sha256": "ef1a94178807c5e8228106429fe35fd67b0ad252a99f247b972ae13ea15adda7"
+      "sha256": "9ace9dc5a908087c28dbd673e43e819e7658d5a45840a7d1b194c40c77277ae5"
     },
     {
       "id": "verify_receipt_fk",
@@ -768,7 +774,7 @@
       "id": "campaign_transport",
       "path": "lib/new_you/commerce/paystack_campaign_transport.ex",
       "symbol": "def run(request)",
-      "sha256": "e3cdadc232677c6a51f1d3c4a69dc366b28b93d0827f401951369966d4cf83d2"
+      "sha256": "35f589e8734d158c836710f0b85ee1b7eafa63528a995ce1fd6e8fb8e4581c09"
     },
     {
       "id": "campaign_transport_test",

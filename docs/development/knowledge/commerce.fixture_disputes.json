@@ -6,7 +6,7 @@
     "WELL-223"
   ],
   "implementation_revision": {
-    "git_sha": "b97eb2b2281dba0ea5e434e44b1a90afbfcac57c",
+    "git_sha": "e68b8c2af0546de01331b4306d284ce0e33c14a9",
     "semantics": "Provider-disabled dispute intake, receipt and case recovery, source-specific correction, and local disclosure under independent revocable Finance and Audit grants."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -918,6 +918,12 @@
         "grant_resource",
         "revocation_test"
       ]
+    },
+    {
+      "summary": "Paystack restoration also consults the fixture dispute effect for the Plan right.",
+      "source_ids": [
+        "convergence"
+      ]
     }
   ],
   "concurrency": [
@@ -1251,7 +1257,7 @@
       "id": "commerce",
       "path": "lib/new_you/commerce.ex",
       "symbol": "def apply_fixture_dispute_receipt",
-      "sha256": "6fec3362f5e936d520236f3513a9a383428d7e68426f646362a3a4bf58236c4a"
+      "sha256": "599b10907ab12f06856278c5fa5bc88163494cd483fbb0dea78e238d9100cdbf"
     },
     {
       "id": "ingress",
@@ -1287,25 +1293,25 @@
       "id": "refund",
       "path": "test/support/commerce/fixture_refunds.ex",
       "symbol": "defp claim",
-      "sha256": "540f4c65162e99b2193838822caf7fd9a4cde67fc0506a09b87fde2e3f40b0db"
+      "sha256": "d2a79c4d5b081639ceaa40d6635c245720089ffed09ef918cb743dba4f97cbdf"
     },
     {
       "id": "transport",
       "path": "lib/new_you/commerce/paystack_checkout.ex",
       "symbol": "def build_dispute_read",
-      "sha256": "46b356a4df22fe3535cf0250cddc87280cc75fef29312985faab45131ac81ab4"
+      "sha256": "b8fbc885c5dfdf2650c36157e0d4e8aa15903755721634f8540475f338e4ceec"
     },
     {
       "id": "rights",
       "path": "lib/new_you/entitlements/plan_right.ex",
       "symbol": "update :restore_component",
-      "sha256": "ca13a00752a214b56cbd784ff494165386f62b492ff3341b94b6298b87f684a2"
+      "sha256": "c125008b7187cefc660a17d1d53f1f221ec931d3da77b7f5becf6daea8d6c739"
     },
     {
       "id": "convergence",
       "path": "test/support/entitlements/synthetic_rights.ex",
       "symbol": "def apply_dispute",
-      "sha256": "63ea23d3270ba14481dba0ead936abb8ab9b755150ae4f4c35068d0dc7e50d92"
+      "sha256": "8fb31be937720bffaa964df550bc91bc427d2077a2dff124159e560b890cc0c6"
     },
     {
       "id": "identity",
@@ -1377,7 +1383,7 @@
       "id": "cleanup",
       "path": "test/support/proof/p8_05.ex",
       "symbol": "defp cleanup_fixture_disputes",
-      "sha256": "72b3ef33b713f87ee2ddf9f89f7992d0b187ddbe73e7f899c134279bcaa23154"
+      "sha256": "b05e96e660e1b7510ce87b2eec9a0b085a1cec087eadbecd08b075d9f6f2f486"
     },
     {
       "id": "discovery",

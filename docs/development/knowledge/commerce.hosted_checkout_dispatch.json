@@ -8,7 +8,7 @@
     "WELL-198"
   ],
   "implementation_revision": {
-    "git_sha": "b97eb2b2281dba0ea5e434e44b1a90afbfcac57c",
+    "git_sha": "e68b8c2af0546de01331b4306d284ce0e33c14a9",
     "semantics": "WELL-190 allows local DEV execution for an exact operator-approved Plan and current self-payer. HostedCheckout alone builds and runs Initialize after independently observing its newly committed dispatch claim. TEST fixture isolation, runtime activation, request redaction and no-retry behavior are verified locally. WELL-198 composes the same owner boundary for the exact locale-approved quote and original hosted attempt in the provider-disabled TEST fixture. In local TEST, this composition supports eligible Assessment, Plan and bundle."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -626,7 +626,7 @@
       "id": "adapter",
       "path": "lib/new_you/commerce/paystack_checkout.ex",
       "symbol": "defmodule NewYou.Commerce.PaystackCheckout",
-      "sha256": "46b356a4df22fe3535cf0250cddc87280cc75fef29312985faab45131ac81ab4"
+      "sha256": "b8fbc885c5dfdf2650c36157e0d4e8aa15903755721634f8540475f338e4ceec"
     },
     {
       "id": "purchase",
@@ -644,7 +644,7 @@
       "id": "payment",
       "path": "lib/new_you/commerce.ex",
       "symbol": "def apply_payment_observation",
-      "sha256": "6fec3362f5e936d520236f3513a9a383428d7e68426f646362a3a4bf58236c4a"
+      "sha256": "599b10907ab12f06856278c5fa5bc88163494cd483fbb0dea78e238d9100cdbf"
     },
     {
       "id": "identity",
@@ -716,7 +716,7 @@
       "id": "test_integration",
       "path": "lib/new_you/commerce/paystack_test_integration.ex",
       "symbol": "defmodule NewYou.Commerce.PaystackTestIntegration",
-      "sha256": "4bd04e75b60f76c4ca441256f45f3739776f16428cb281a1ba8ed92eea7134d9"
+      "sha256": "d25bdaca7dd01085ded01c801a0a1c8d6fa38fef65db71779225a6ab88517f0a"
     },
     {
       "id": "provider_schema",
