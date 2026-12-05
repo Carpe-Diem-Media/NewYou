@@ -10,28 +10,36 @@ try do
     %{"intent_id" => intent_id} = payload
     intent_resource = NewYou.Commerce.PaystackRefundIntent
 
-    [] =
-      Oban.Testing.all_enqueued(Repo,
-        worker: NewYou.Commerce.Workers.ReadPaystackRefund,
-        args: %{"primary_key" => %{"id" => intent_id}}
-      )
+    worker = NewYou.Commerce.Workers.ReadPaystackRefund
+    scheduler = NewYou.Commerce.Schedulers.ReadPaystackRefund
+    target = [worker: worker, args: %{"primary_key" => %{"id" => intent_id}}]
 
+    [] = Oban.Testing.all_enqueued(Repo, target)
     candidate = Ash.get!(intent_resource, intent_id, authorize?: false)
     AshOban.Test.assert_would_schedule(candidate, :read_due)
 
-    {:error, :refund_round_unavailable} =
-      NewYou.Commerce.PaystackRefundRound.run(intent_id, <<0::256>>)
+    :ok = Oban.Testing.perform_job(scheduler, %{}, repo: Repo)
+    [%Oban.Job{queue: "commerce_paystack_refund"} = job] = Oban.Testing.all_enqueued(Repo, target)
 
-    :ok = NewYou.Commerce.PaystackRefundRound.run(intent_id, candidate.request_digest)
+    # Drain only the scheduler-created target, even if the shared TEST database
+    # has other due jobs. Restore the original queue for fixture cleanup.
+    queue = "well221_" <> String.replace(intent_id, "-", "")
+    {:ok, isolated} = Oban.update_job(job, %{queue: queue})
 
-    {:error, :refund_round_unavailable} =
-      NewYou.Commerce.PaystackRefundRound.run(intent_id, candidate.request_digest)
+    try do
+      %{success: 1, failure: 0, discard: 0} = Oban.drain_queue(queue: queue)
+      %{state: "completed", attempt: 1} = Repo.get!(Oban.Job, job.id)
+    after
+      {:ok, _} = Oban.update_job(isolated, %{queue: job.queue})
+    end
 
     %{reconcile_after: nil, reconcile_round: 1} =
       intent =
       Ash.get!(intent_resource, intent_id, authorize?: false)
 
     AshOban.Test.refute_would_schedule(intent, :read_due)
+    :ok = Oban.Testing.perform_job(scheduler, %{}, repo: Repo)
+    [] = Oban.Testing.all_enqueued(Repo, target)
 
     %{state: :processed} = Ash.get!(FixtureRefund, id, authorize?: false)
   else
