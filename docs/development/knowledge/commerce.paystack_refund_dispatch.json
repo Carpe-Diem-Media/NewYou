@@ -736,7 +736,7 @@
       "id": "campaign_runtime",
       "path": "config/runtime.exs",
       "symbol": "NewYou.CampaignBinding.arm_expiry!",
-      "sha256": "1b72c05451826163e2329f9fab5bbeaf6f52031c8efcc42089c79aeff31804f4"
+      "sha256": "9c03c2d6724ded75c9c2208e1362343b21940975396915a53d07cf53c3bd90ca"
     },
     {
       "id": "campaign_binding_test",

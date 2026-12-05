@@ -70,10 +70,13 @@ if config_env() == :dev and is_nil(campaign) do
 end
 
 if campaign do
-  # Headless until the signed receiver has its own exact operation approval.
+  # Set only for the separately approved campaign receiver operation.
   # nil replaces inherited keyword-list watchers; an empty list would merge them.
   config :new_you, NewYouWeb.Endpoint,
-    server: false,
+    server: System.get_env("NEWYOU_CAMPAIGN_SIGNED_RECEIVER") == "true",
+    http: [ip: {127, 0, 0, 1}],
+    code_reloader: false,
+    debug_errors: false,
     live_reload: [],
     watchers: nil,
     force_watchers: false

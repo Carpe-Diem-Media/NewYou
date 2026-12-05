@@ -22,17 +22,18 @@ defmodule NewYou.CampaignWatcherConfigTest do
   config = Config.Reader.merge(base, runtime)
   endpoint = config |> Keyword.fetch!(:new_you) |> Keyword.fetch!(NewYouWeb.Endpoint)
   watchers = if is_list(endpoint[:watchers]), do: Enum.map(Keyword.keys(endpoint[:watchers]), &Atom.to_string/1)
-  result = {watchers, endpoint[:force_watchers], endpoint[:server]}
+  result = {watchers, endpoint[:force_watchers], endpoint[:server], endpoint[:http][:ip]}
   IO.puts(Base.encode64(:erlang.term_to_binary(result)))
   '''
 
-  defp endpoint_config(campaign?) do
+  defp endpoint_config(campaign?, receiver \\ nil) do
     {output, status} =
       System.cmd(System.find_executable("elixir"), ["-e", @config_probe],
         env: [
           {"WATCHER_CONFIG_CAMPAIGN", if(campaign?, do: "yes", else: "no")},
           {"ERL_FLAGS", "+S 2:2"},
-          {"PHX_SERVER", nil}
+          {"PHX_SERVER", nil},
+          {"NEWYOU_CAMPAIGN_SIGNED_RECEIVER", receiver}
         ],
         stderr_to_stdout: true
       )
@@ -42,11 +43,16 @@ defmodule NewYou.CampaignWatcherConfigTest do
   end
 
   test "campaign mode clears inherited watchers and disables forced startup" do
-    assert {nil, false, false} = endpoint_config(true)
+    assert {nil, false, false, _} = endpoint_config(true)
   end
 
   test "ordinary development retains its asset watchers" do
-    assert {["esbuild", "tailwind"], nil, _} = endpoint_config(false)
+    assert {["esbuild", "tailwind"], nil, _, _} = endpoint_config(false)
+  end
+
+  test "signed receiver opt-in enables only a loopback campaign listener" do
+    assert {nil, false, true, {127, 0, 0, 1}} = endpoint_config(true, "true")
+    assert {nil, false, false, _} = endpoint_config(true, "1")
   end
 
   defmodule ProbeEndpoint do
@@ -54,7 +60,7 @@ defmodule NewYou.CampaignWatcherConfigTest do
   end
 
   test "Phoenix schedules no watcher children for the campaign endpoint" do
-    {watchers, force_watchers, server} = endpoint_config(true)
+    {watchers, force_watchers, server, _} = endpoint_config(true)
     app = :campaign_watcher_config_probe
 
     Application.put_env(app, ProbeEndpoint,
