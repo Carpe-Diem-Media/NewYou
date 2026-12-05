@@ -105,6 +105,14 @@ if Mix.env() in [:dev, :test] do
     end
 
     defp deliver_effect(id) do
+      case Ash.get(PaystackDisputeCase, id, authorize?: false) do
+        {:ok, %{effect_version: version, acknowledged_version: version}} -> :ok
+        {:ok, %PaystackDisputeCase{}} -> deliver_pending_effect(id)
+        _ -> @unavailable
+      end
+    end
+
+    defp deliver_pending_effect(id) do
       with :ok <-
              NewYou.Commerce.PaystackRefundDispatch.reconcile_retained_processed_for_dispute(id),
            {:ok, version} <- NewYou.Entitlements.apply_paystack_dispute(id),

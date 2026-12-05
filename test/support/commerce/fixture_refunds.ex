@@ -830,7 +830,6 @@ defmodule NewYou.Commerce.FixtureRefunds do
            Ash.update(
              current_refund,
              %{
-               provider_refund_id: evidence.provider_refund_id,
                paystack_processed_receipt_id: evidence.id,
                processed_at: DateTime.utc_now()
              },

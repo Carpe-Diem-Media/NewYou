@@ -124,7 +124,7 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
                    [sign_paystack_fixture(contradictory_raw)]
                  )
 
-        assert {:error, :unavailable} =
+        assert :ok =
                  PaystackDisputeEvidence.receive_read(
                    dispute.id,
                    reserved.read_token,
@@ -136,17 +136,17 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
                  state: :conflict,
                  provider_status: "pending",
                  resolution: nil,
-                 reconcile_version: 2,
+                 reconcile_version: 3,
                  effect_version: 1
                } =
                  Ash.get!(PaystackDisputeCase, dispute.id, authorize?: false)
 
-        assert 2 ==
+        assert 3 ==
                  PaystackDisputeReceipt
                  |> Ash.Query.filter(payment_id == ^source.payment_id)
                  |> Ash.count!(authorize?: false)
 
-        assert 0 ==
+        assert 1 ==
                  PaystackDisputeReceipt
                  |> Ash.Query.filter(payment_id == ^source.payment_id and source == :read)
                  |> Ash.count!(authorize?: false)
@@ -264,9 +264,9 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
                  )
 
         restored_after_stale = Ash.get!(PaystackDisputeCase, dispute.id, authorize?: false)
-        assert restored_after_stale.state == :restored
-        assert restored_after_stale.qualified_effect == :restore
-        assert restored_after_stale.effect_version == restored.effect_version
+        assert restored_after_stale.state == :conflict
+        assert restored_after_stale.qualified_effect == :suspend
+        assert restored_after_stale.effect_version == restored.effect_version + 1
         assert %DateTime{} = restored_after_stale.read_after
 
         transaction_amount = payment_amount(source.payment_id)
@@ -311,7 +311,7 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
                  )
 
         lost_after_stale = Ash.get!(PaystackDisputeCase, lost.id, authorize?: false)
-        assert lost_after_stale.state == :lost
+        assert lost_after_stale.state == :conflict
         assert lost_after_stale.qualified_effect == :end
         assert lost_after_stale.effect_version == qualified_lost.effect_version
         assert %DateTime{} = lost_after_stale.read_after
@@ -439,7 +439,7 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
         assert %{state: :conflict, provider_status: "pending", resolution: nil, read_token: nil} =
                  Ash.get!(PaystackDisputeCase, dispute.id, authorize?: false)
 
-        assert {:error, :unavailable} =
+        assert :ok =
                  PaystackDisputeEvidence.receive_read(
                    dispute.id,
                    reserved.read_token,
@@ -447,7 +447,7 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
                    %{"status" => true, "data" => event_a["data"]}
                  )
 
-        assert 0 ==
+        assert 1 ==
                  PaystackDisputeReceipt
                  |> Ash.Query.filter(payment_id == ^source.payment_id and source == :read)
                  |> Ash.count!(authorize?: false)

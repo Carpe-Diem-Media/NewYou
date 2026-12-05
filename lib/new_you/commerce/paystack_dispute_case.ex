@@ -224,6 +224,7 @@ defmodule NewYou.Commerce.PaystackDisputeCase do
     attribute :read_round, :integer, allow_nil?: false, default: 0
     attribute :read_after, :utc_datetime_usec
     attribute :read_token, :uuid, sensitive?: true
+    attribute :read_tokens, {:array, :uuid}, allow_nil?: false, default: [], sensitive?: true
     create_timestamp :inserted_at
   end
 
@@ -275,14 +276,18 @@ defmodule NewYou.Commerce.PaystackDisputeCase do
     defp reserve_read(changeset) do
       now = DateTime.utc_now()
 
-      with {:ok, %__MODULE__{read_after: %DateTime{} = due, read_round: round}} when round < 6 <-
+      with {:ok, %__MODULE__{read_after: %DateTime{} = due, read_round: round} = current}
+           when round < 6 <-
              locked(changeset),
            true <- DateTime.compare(due, now) != :gt do
         next_round = round + 1
         next_due = if next_round < 6, do: DateTime.add(now, 90 * Integer.pow(2, next_round - 1))
 
+        token = Ash.UUID.generate()
+
         changeset
-        |> Ash.Changeset.force_change_attribute(:read_token, Ash.UUID.generate())
+        |> Ash.Changeset.force_change_attribute(:read_token, token)
+        |> Ash.Changeset.force_change_attribute(:read_tokens, current.read_tokens ++ [token])
         |> Ash.Changeset.force_change_attribute(:read_round, next_round)
         |> Ash.Changeset.force_change_attribute(:read_after, next_due)
       else
@@ -302,8 +307,7 @@ defmodule NewYou.Commerce.PaystackDisputeCase do
                receipt.environment == current.environment,
            true <-
              receipt.source == :webhook or
-               (receipt.source == :read and not is_nil(current.read_token) and
-                  receipt.read_token == current.read_token) do
+               (receipt.source == :read and receipt.read_token in current.read_tokens) do
         if receipt.applied_version do
           Ash.Changeset.add_error(changeset, field: :receipt_id, message: "was already applied")
         else
@@ -323,11 +327,14 @@ defmodule NewYou.Commerce.PaystackDisputeCase do
           current.refund_amount_minor == receipt.refund_amount_minor and
           current.dispute_currency == receipt.dispute_currency
 
-      authoritative_read? = receipt.source == :read
+      authoritative_read? = receipt.source == :read and receipt.read_token == current.read_token
       terminal_conflict? = current.state in [:restored, :lost] and not same_financial_observation?
 
       state =
         cond do
+          terminal_conflict? ->
+            :conflict
+
           current.state in [:restored, :lost] ->
             current.state
 
@@ -363,6 +370,7 @@ defmodule NewYou.Commerce.PaystackDisputeCase do
 
       qualified_effect =
         cond do
+          terminal_conflict? and current.qualified_effect == :restore -> :suspend
           current.qualified_effect in [:end, :restore] -> current.qualified_effect
           state == :contested -> :suspend
           true -> current.qualified_effect

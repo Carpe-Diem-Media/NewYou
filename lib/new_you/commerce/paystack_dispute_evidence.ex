@@ -82,7 +82,7 @@ if Mix.env() in [:dev, :test] do
              |> Ash.Query.filter(id == ^case_id)
              |> Ash.Query.lock(:for_update)
              |> Ash.read_one(authorize?: false),
-           true <- current_case.read_token == token,
+           true <- token in current_case.read_tokens,
            true <- current_case.dispute_id == observation.dispute_id,
            {:ok, %HostedPaymentReceipt{} = source} <- source_receipt(payment),
            :ok <- source_matches(source, purchase, payment, observation),
