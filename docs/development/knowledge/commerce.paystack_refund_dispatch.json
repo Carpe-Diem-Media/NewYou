@@ -616,7 +616,7 @@
       "id": "test",
       "path": "test/new_you/commerce/paystack_refund_source_test.exs",
       "symbol": "assert_independent_claim_winner",
-      "sha256": "ee80f18ea0b41a1e4877b2dd1b3d36408050ca3733e7acd5029b9a8c4d9299b4"
+      "sha256": "a2158eaedb1678d73c0aa077d5db43012562f7e9ce1a56d9ed87582fc1df133a"
     },
     {
       "id": "schedule_migration",
@@ -628,7 +628,7 @@
       "id": "restart",
       "path": "test/proof/well221_refund_restart.exs",
       "symbol": "paystack_reconciliation",
-      "sha256": "3620d352a6423c4766b82b510cdf242aea788257a3655fb4f9b5595089c0143f"
+      "sha256": "cc31f749ea5ed79e18ea9dd9dbec2d3ed56640cfec99b7e0831119c31d7f6dbb"
     },
     {
       "id": "excess",
@@ -731,6 +731,18 @@
       "path": "lib/new_you/campaign_connection.ex",
       "symbol": "def after_connect!",
       "sha256": "fcde57be4a4e3d9630a774d3177a1c88c3bb2abcb32121daae28167766f8928b"
+    },
+    {
+      "id": "paystack_campaign",
+      "path": "lib/new_you/commerce/paystack_campaign.ex",
+      "symbol": "def qualify_secondary",
+      "sha256": "9b9ba963ea618b0f5ce04b4bce2cae56ae332eb57003c012a25eefaf8e475378"
+    },
+    {
+      "id": "paystack_refund_round",
+      "path": "lib/new_you/commerce/paystack_refund_round.ex",
+      "symbol": "def run",
+      "sha256": "39b5142f0e97514717f7d9e366fbc9092c526eaa15bc6a07a630ef0a9e7b99ae"
     },
     {
       "id": "campaign_runtime",

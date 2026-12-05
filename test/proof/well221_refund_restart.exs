@@ -16,10 +16,15 @@ try do
         args: %{"primary_key" => %{"id" => intent_id}}
       )
 
-    %{success: successes, failure: 0, discard: 0, queues_not_drained: []} =
-      AshOban.Test.schedule_and_run_triggers({intent_resource, :read_due})
+    candidate = Ash.get!(intent_resource, intent_id, authorize?: false)
 
-    true = successes > 0
+    {:error, :refund_round_unavailable} =
+      NewYou.Commerce.PaystackRefundRound.run(intent_id, <<0::256>>)
+
+    :ok = NewYou.Commerce.PaystackRefundRound.run(intent_id, candidate.request_digest)
+
+    {:error, :refund_round_unavailable} =
+      NewYou.Commerce.PaystackRefundRound.run(intent_id, candidate.request_digest)
 
     %{reconcile_after: nil, reconcile_round: 1} =
       intent =

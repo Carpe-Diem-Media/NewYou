@@ -17,6 +17,7 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
     PaystackRefundDispatch,
     PaystackRefundIntent,
     PaystackRefundReceipt,
+    PaystackRefundRound,
     PaystackRefundSource,
     Purchase,
     VerifiedPayment
@@ -558,7 +559,7 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
     assert payer_id == source.payer_id
 
     assert {:ok, intent} = Commerce.reserve_paystack_excess(excess_id)
-    assert {:ok, %{status: :processed}} = settle_excess(intent, payer, fn -> :ok end)
+    assert :ok = settle_excess(intent, payer, fn -> :ok end, fn -> :ok end, :targeted)
 
     assert %{state: :processed, amount_minor: ^amount, payer_id: ^payer_id} =
              excess_debt(excess_id)
@@ -739,7 +740,7 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
       "domain" => "test",
       "currency" => intent.currency,
       "amount" => intent.amount_minor,
-      "status" => status
+      "status" => if(status == :targeted, do: "processed", else: status)
     }
 
     reply = fn
@@ -767,7 +768,27 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
 
       assert [{:ok, %{claim_id: claim}}, {:ok, %{claim_id: claim}}] = contend(dispatch)
       after_dispatch.()
-      result = recover(intent.id, listener)
+
+      result =
+        if status == :targeted do
+          assert :ok = PaystackRefundRound.run(intent.id, intent.request_digest)
+
+          assert %{reconcile_round: 1, reconcile_after: nil} =
+                   Ash.get!(PaystackRefundIntent, intent.id, authorize?: false)
+
+          assert {:error, :refund_round_unavailable} =
+                   PaystackRefundRound.run(intent.id, intent.request_digest)
+
+          assert_received {^tag, "GET", "/refund", _, _}
+          assert_received {^tag, "GET", "/refund", _, _}
+          fetch_path = "/refund/" <> to_string(data["id"])
+          assert_received {^tag, "GET", ^fetch_path, _, _}
+          refute_received {^tag, "GET", _, _, _}
+          :ok
+        else
+          recover(intent.id, listener)
+        end
+
       after_reconciliation.()
       assert {:ok, %{claim_id: ^claim}} = dispatch.()
       assert_receive {^tag, "POST", "/refund", _, _}
