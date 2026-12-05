@@ -37,6 +37,46 @@ defmodule NewYou.Commerce.PaystackRefundObservationTest do
     end
   end
 
+  test "qualifies the signed-event shape separately from numeric List and Fetch evidence" do
+    webhook = %{
+      "id" => "9007199254740995",
+      "reference" => "refund-synthetic-01",
+      "refund_reference" => nil,
+      "transaction_reference" => "excess-synthetic",
+      "integration" => 123,
+      "amount" => 10_000,
+      "currency" => "ZAR",
+      "domain" => "test",
+      "status" => "processed"
+    }
+
+    expected =
+      Map.merge(@expected, %{
+        transaction_reference: "excess-synthetic",
+        provider_refund_id: "9007199254740995",
+        provider_integration: 123
+      })
+
+    assert {:ok, %{status: :processed}} =
+             PaystackRefundObservation.qualify_webhook(webhook, expected)
+
+    assert {:unresolved, :unqualified_refund} =
+             PaystackRefundObservation.fetch(response(200, webhook), expected)
+
+    for {key, value} <- [
+          {"integration", 124},
+          {"transaction_reference", "excess-other"},
+          {"id", "9007199254740996"},
+          {"reference", "refund-synthetic-02"},
+          {"amount", 10_001},
+          {"currency", "USD"},
+          {"domain", "live"}
+        ] do
+      assert {:unresolved, :unqualified_refund} =
+               PaystackRefundObservation.qualify_webhook(Map.put(webhook, key, value), expected)
+    end
+  end
+
   test "keeps the documented duplicate and observed in-progress response fenced" do
     for {status, message, result} <- [
           {409, "A refund with reference refund-synthetic-01 already exists",

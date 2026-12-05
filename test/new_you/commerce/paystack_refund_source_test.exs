@@ -312,7 +312,7 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
     assert [%{reference: ^response_reference, state: ^state}] =
              Ash.read!(receipts, authorize?: false)
 
-    assert_secondary_verify_effect(state, source, transaction, payer)
+    assert_secondary_verify_effect(state, source, transaction, payer, binding.reference)
     assert_source_right(source, :held_unconsumed)
     assert {:ok, []} = Commerce.open_plan_payment_consequences(source.purchase_id)
   end
@@ -546,7 +546,7 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
     end
   end
 
-  defp assert_secondary_verify_effect(:qualified, source, transaction, payer) do
+  defp assert_secondary_verify_effect(:qualified, source, transaction, payer, reference) do
     assert [%{id: excess_id, provider_transaction_id: ^transaction}] =
              VerifiedPayment
              |> Ash.Query.filter(
@@ -562,16 +562,76 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
     assert :ok = settle_excess(intent, payer, fn -> :ok end, fn -> :ok end, :targeted)
 
     assert %{state: :processed, amount_minor: ^amount, payer_id: ^payer_id} =
-             excess_debt(excess_id)
+             processed = excess_debt(excess_id)
+
+    assert_provider_shaped_webhook(intent, reference)
+    assert excess_debt(excess_id) == processed
   end
 
-  defp assert_secondary_verify_effect(:quarantined, source, _transaction, _payer) do
+  defp assert_secondary_verify_effect(:quarantined, source, _transaction, _payer, _reference) do
     assert [] ==
              VerifiedPayment
              |> Ash.Query.filter(
                purchase_id == ^source.purchase_id and collection_kind == :excess
              )
              |> Ash.read!(authorize?: false)
+  end
+
+  defp assert_provider_shaped_webhook(intent, reference) do
+    assert [%{provider_refund_id: provider_id, status: :processed}] =
+             refund_receipts(intent.id, :reconciliation)
+
+    now = System.system_time(:second)
+    key = :crypto.strong_rand_bytes(32)
+    integration = 123
+
+    payload = %{
+      "id" => provider_id,
+      "reference" => intent.reference,
+      "refund_reference" => nil,
+      "transaction_reference" => reference,
+      "integration" => integration,
+      "amount" => intent.amount_minor,
+      "currency" => "ZAR",
+      "domain" => "test",
+      "status" => "processed"
+    }
+
+    send_event = fn data, tamper? ->
+      raw = Jason.encode!(%{event: "refund.processed", data: data})
+      hash = :crypto.mac(:hmac, :sha512, key, [Integer.to_string(now), ".", raw])
+      signature = ["t=#{now},v1=synthetic:#{Base.encode16(hash, case: :lower)}"]
+      body = if tamper?, do: raw <> " ", else: raw
+
+      HostedPaymentEvidence.ingest_paystack_refund_fixture(
+        body,
+        signature,
+        {:v1, [key]},
+        now,
+        &HostedPaymentEvidence.qualify_provider_refund(&1, &2, integration)
+      )
+    end
+
+    assert {:error, :unauthenticated} = send_event.(payload, true)
+
+    for {field, value} <- [
+          {"id", large_provider_id()},
+          {"reference", String.duplicate("a", 32)},
+          {"transaction_reference", "excess-unknown"},
+          {"integration", integration + 1},
+          {"amount", intent.amount_minor + 1},
+          {"currency", "USD"},
+          {"domain", "live"}
+        ] do
+      assert {:error, :unsupported} = send_event.(Map.put(payload, field, value), false)
+    end
+
+    assert [] = refund_receipts(intent.id, :webhook)
+    assert :ok = send_event.(payload, false)
+    assert :ok = send_event.(payload, false)
+
+    assert [%{provider_refund_id: ^provider_id, status: :processed}] =
+             refund_receipts(intent.id, :webhook)
   end
 
   defp assert_excess_order(:excess_conflict_before, intent, payer, conflict) do

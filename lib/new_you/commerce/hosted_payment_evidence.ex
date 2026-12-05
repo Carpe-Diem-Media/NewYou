@@ -14,7 +14,8 @@ defmodule NewYou.Commerce.HostedPaymentEvidence do
       PaystackPaymentObservation,
       PaystackResponse,
       PaystackVerifyGate,
-      Purchase
+      Purchase,
+      VerifiedPayment
     }
 
     alias NewYou.Repo
@@ -130,8 +131,19 @@ defmodule NewYou.Commerce.HostedPaymentEvidence do
         end
       end
 
-      defp persist_paystack_event(raw, %{"event" => "refund." <> _} = event, {:v1, _}),
-        do: receive_authenticated_refund(raw, event)
+      defp persist_paystack_event(raw, %{"event" => "refund." <> _} = event, {:v1, _}) do
+        case Integer.parse(System.get_env("NEW_YOU_PAYSTACK_TEST_WEBHOOK_INTEGRATION_ID", "")) do
+          {integration, ""} when integration > 0 ->
+            receive_authenticated_refund(
+              raw,
+              event,
+              &qualify_provider_refund(&1, &2, integration)
+            )
+
+          _ ->
+            {:error, :unavailable}
+        end
+      end
 
       defp persist_paystack_event(_, %{"event" => "refund." <> _}, _),
         do: {:error, :unauthenticated}
@@ -173,11 +185,19 @@ defmodule NewYou.Commerce.HostedPaymentEvidence do
     alias NewYou.Commerce.{PaystackRefundIntent, PaystackRefundObservation, PaystackRefundReceipt}
 
     if Mix.env() == :test do
-      def ingest_paystack_refund_fixture(raw, headers, {:v1, _} = settings, now)
+      def ingest_paystack_refund_fixture(
+            raw,
+            headers,
+            mode,
+            now,
+            qualify \\ &PaystackRefundObservation.qualify/2
+          )
+
+      def ingest_paystack_refund_fixture(raw, headers, {:v1, _} = settings, now, qualify)
           when is_binary(raw) and byte_size(raw) <= @body_limit do
         if PaystackPaymentObservation.authenticated?(raw, headers, [], settings, now) do
           case Jason.decode(raw) do
-            {:ok, event} -> receive_authenticated_refund(raw, event)
+            {:ok, event} -> receive_authenticated_refund(raw, event, qualify)
             _ -> {:error, :unsupported}
           end
         else
@@ -191,21 +211,22 @@ defmodule NewYou.Commerce.HostedPaymentEvidence do
            %{
              "event" => "refund." <> status,
              "data" => %{"status" => status, "reference" => ref} = data
-           }
+           },
+           qualify
          )
          when is_binary(ref) and byte_size(ref) == 32 do
       Repo.without_query_telemetry(fn ->
-        persist_signed_refund(raw, ref, data)
+        persist_signed_refund(raw, ref, data, qualify)
       end)
     end
 
-    defp receive_authenticated_refund(_, _), do: {:error, :unsupported}
+    defp receive_authenticated_refund(_, _, _), do: {:error, :unsupported}
 
-    defp persist_signed_refund(raw, reference, data) do
+    defp persist_signed_refund(raw, reference, data, qualify) do
       with false <- Ash.DataLayer.in_transaction?(PaystackRefundReceipt),
            {:ok, %PaystackRefundReceipt{} = receipt} <-
              Ash.transact(PaystackRefundIntent, fn ->
-               record_locked_refund(raw, reference, data)
+               record_locked_refund(raw, reference, data, qualify)
              end),
            true <- committed_refund_receipt?(receipt.id) do
         :ok
@@ -215,13 +236,13 @@ defmodule NewYou.Commerce.HostedPaymentEvidence do
       end
     end
 
-    defp record_locked_refund(raw, reference, data) do
+    defp record_locked_refund(raw, reference, data, qualify) do
       with {:ok, %PaystackRefundIntent{claim_id: claim} = intent} when is_binary(claim) <-
              PaystackRefundIntent
              |> Ash.Query.filter(reference == ^reference)
              |> Ash.Query.lock(:for_update)
              |> Ash.read_one(authorize?: false),
-           {:ok, observation} <- PaystackRefundObservation.qualify(data, intent) do
+           {:ok, observation} <- qualify.(data, intent) do
         attributes = %{
           intent_id: intent.id,
           digest: :crypto.hash(:sha256, raw),
@@ -241,6 +262,58 @@ defmodule NewYou.Commerce.HostedPaymentEvidence do
         _ -> :unsupported
       end
     end
+
+    @doc false
+    def qualify_provider_refund(
+          data,
+          %PaystackRefundIntent{
+            allocation: :excess,
+            purchase_id: purchase_id,
+            transaction_id: transaction
+          } = intent,
+          integration
+        ) do
+      with {:ok,
+            %VerifiedPayment{
+              purchase_id: ^purchase_id,
+              collection_kind: :excess,
+              provider_transaction_id: ^transaction,
+              provider_receipt_id: receipt_id
+            }} <- Ash.get(VerifiedPayment, intent.payment_id, authorize?: false),
+           {:ok,
+            %HostedPaymentReceipt{
+              provider: :paystack,
+              integration: :voelgoedwinkel,
+              environment: :test,
+              source: :verify,
+              state: :qualified,
+              classification: :excess_recorded,
+              transaction_id: ^transaction,
+              reference: reference,
+              requested_reference: reference
+            }}
+           when is_binary(reference) <-
+             Ash.get(HostedPaymentReceipt, receipt_id, authorize?: false),
+           {:ok, receipts} <-
+             PaystackRefundReceipt
+             |> Ash.Query.filter(intent_id == ^intent.id and source == :reconciliation)
+             |> Ash.Query.select([:provider_refund_id])
+             |> Ash.read(authorize?: false),
+           [refund_id] <- receipts |> Enum.map(& &1.provider_refund_id) |> Enum.uniq() do
+        expected =
+          Map.merge(intent, %{
+            transaction_reference: reference,
+            provider_integration: integration,
+            provider_refund_id: refund_id
+          })
+
+        PaystackRefundObservation.qualify_webhook(data, expected)
+      else
+        _ -> {:unresolved, :unqualified_refund}
+      end
+    end
+
+    def qualify_provider_refund(_, _, _), do: {:unresolved, :unqualified_refund}
 
     defp committed_refund_receipt?(id) do
       independently_visible?(fn ->

@@ -77,6 +77,32 @@ if Mix.env() in [:dev, :test] do
 
     def qualify(_, _), do: {:unresolved, :unqualified_refund}
 
+    # Signed refund events identify the originating payment by its merchant
+    # transaction reference. List and Fetch still require a numeric transaction.
+    def qualify_webhook(
+          %{
+            "transaction_reference" => transaction_reference,
+            "integration" => integration,
+            "id" => id
+          } = data,
+          %{
+            transaction_reference: transaction_reference,
+            provider_integration: integration,
+            provider_refund_id: refund_id,
+            transaction_id: transaction_id
+          } = expected
+        )
+        when is_binary(transaction_reference) and is_integer(integration) and integration > 0 do
+      with {:ok, ^refund_id} <- identifier(id),
+           true <- not Map.has_key?(data, "transaction") do
+        qualify(Map.put(data, "transaction", transaction_id), expected)
+      else
+        _ -> {:unresolved, :unqualified_refund}
+      end
+    end
+
+    def qualify_webhook(_, _), do: {:unresolved, :unqualified_refund}
+
     def reconcile(reference_rows, source_rows, fetched, expected) do
       reconcile_with_fetch(reference_rows, source_rows, expected, fn _ -> fetched end)
     end
