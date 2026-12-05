@@ -79,6 +79,8 @@ if Mix.env() in [:dev, :test] do
 
     # Signed refund events identify the originating payment by its merchant
     # transaction reference. List and Fetch still require a numeric transaction.
+    # Without a corroborated refund ID, the signed receipt is evidence only.
+    # Reconciliation compares it under the intent lock before settling.
     def qualify_webhook(
           %{
             "transaction_reference" => transaction_reference,
@@ -93,7 +95,8 @@ if Mix.env() in [:dev, :test] do
           } = expected
         )
         when is_binary(transaction_reference) and is_integer(integration) and integration > 0 do
-      with {:ok, ^refund_id} <- identifier(id),
+      with {:ok, signed_id} <- identifier(id),
+           true <- is_nil(refund_id) or refund_id == signed_id,
            true <- not Map.has_key?(data, "transaction") do
         qualify(Map.put(data, "transaction", transaction_id), expected)
       else

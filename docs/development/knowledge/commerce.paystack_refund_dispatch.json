@@ -410,7 +410,8 @@
         "a contradictory bound Verify fences dispatch without cancelling the excess debt",
         "a contradictory collection after dispatch withholds settlement and retains evidence",
         "a qualified Paystack failure preserves the exact excess debt and purchased right",
-        "one approved secondary Verify admits and settles only the bound excess debt",
+        "early signed provider refunds preserve bounded recovery of the bound excess debt",
+        "an early signed provider failure fences contradictory processed reconciliation",
         "secondary Verify retains an exact response mismatch without admitting excess money",
         "a needs-attention refund remains owed and cannot deliver a correction",
         "a provider rejection and empty lookup preserve the exact owed refund",
@@ -419,7 +420,7 @@
         "an insufficient provider balance preserves the original owed refund for Finance",
         "a crash after the committed excess claim leaves the original mutation fenced"
       ],
-      "proves": "The owning TEST approval and apply interfaces authorize the exact Plan obligation. Independent PostgreSQL contenders reserve and dispatch once. A fresh BEAM reconciles the accepted POST after a lost response. Independent signed receipt and settlement transactions in both orderings preserve evidence and financial history. Entitlements ends the exact source idempotently. Finance sees the authoritative outstanding amount. A pending dispute committed during Fetch leaves the amount owed and the right held, with the processed provider observation retained. The fresh BEAM starts without a matching read job. The generated AshOban scheduler inserts it, Oban drains the isolated target, and a second scheduler execution enqueues nothing for the settled intent. An unresolved final read exhausts the schedule and leaves the obligation owed. A failed outcome keeps the full amount owed. The authorized Finance view identifies exhausted recovery only while the exact obligation is still owed. Independent due readers compete for each of six TEST rounds. A held Fetch prevents work from being replaced in the former eligibility window. Killing the worker after its committed reservation and before HTTP preserves the next due read. A separate manual reconciliation leaves the automatic counter intact. Concurrent owner binding, qualification of the same provider collection and transport reservation converge. Unbound and invalid observations leave valid work eligible. A second otherwise qualifying Verify identity for the same bound reference fences dispatch and settlement. Qualified processed observations stay retained while the debt is owed. Late conflicts stay visible while the linked Paystack settlement receipt and the original Plan right remain intact. Repricing leaves the accepted excess amount intact. The independent Plan purchase of the same payer remains held after excess settlement. A pinned TLS Verify reaches the exact secondary reference once across independent contenders. Reusing its durable operation claim sends no second request. One bound excess debt can settle on the counted refund path. A mismatched Verify stays quarantined without admitting excess money. Secondary Initialize checks the operation scope, sends the exact accepted ZAR amount and reference, and makes the claim visible to an independent SQL transaction at the receiver. Changed payloads and replacement operations cannot send. TCP response loss leaves the same Initialize fenced. The provider-shaped secondary Verify requires the committed Initialize and uses the same reference. The shared owner-refund claim admits a single concurrent winner. Scoped Finance continues to see the exact debt after pending transitions to failed, needs-attention, and rejection with an empty lookup. A controlled insufficient-balance response also preserves the exact visible Finance debt and does not open another Create. Killing the caller at the committed dispatch checkpoint, before the request is built, leaves the original excess claim and debt durable. Replay emits no POST and empty same-reference lookup remains unresolved. An otherwise valid secondary Verify receipt without the operation link is quarantined without establishing or fencing an excess debt. Signed processing and needs-attention evidence is retained after processed evidence without reopening correction.",
+      "proves": "The owning TEST approval and apply interfaces authorize the exact Plan obligation. Independent PostgreSQL contenders reserve and dispatch once. A fresh BEAM reconciles the accepted POST after a lost response. Independent signed receipt and settlement transactions in both orderings preserve evidence and financial history. Entitlements ends the exact source idempotently. Finance sees the authoritative outstanding amount. A pending dispute committed during Fetch leaves the amount owed and the right held, with the processed provider observation retained. The fresh BEAM starts without a matching read job. The generated AshOban scheduler inserts it, Oban drains the isolated target, and a second scheduler execution enqueues nothing for the settled intent. An unresolved final read exhausts the schedule and leaves the obligation owed. A failed outcome keeps the full amount owed. The authorized Finance view identifies exhausted recovery only while the exact obligation is still owed. Independent due readers compete for each of six TEST rounds. A held Fetch prevents work from being replaced in the former eligibility window. Killing the worker after its committed reservation and before HTTP preserves the next due read. A separate manual reconciliation leaves the automatic counter intact. Concurrent owner binding, qualification of the same provider collection and transport reservation converge. Unbound and invalid observations leave valid work eligible. A second otherwise qualifying Verify identity for the same bound reference fences dispatch and settlement. Qualified processed observations stay retained while the debt is owed. Late conflicts stay visible while the linked Paystack settlement receipt and the original Plan right remain intact. Repricing leaves the accepted excess amount intact. The independent Plan purchase of the same payer remains held after excess settlement. A pinned TLS Verify reaches the exact secondary reference once across independent contenders. Reusing its durable operation claim sends no second request. Before the first reconciliation receipt, authenticated provider-shaped events retain source-bound evidence without settling or changing the schedule. A matching processed read settles once. An early signed failure committed while Fetch is in flight leaves the exact debt owed and the original Plan right held, with the contradictory read and next due round retained. A mismatched Verify stays quarantined without admitting excess money. Secondary Initialize checks the operation scope, sends the exact accepted ZAR amount and reference, and makes the claim visible to an independent SQL transaction at the receiver. Changed payloads and replacement operations cannot send. TCP response loss leaves the same Initialize fenced. The provider-shaped secondary Verify requires the committed Initialize and uses the same reference. The shared owner-refund claim admits a single concurrent winner. Scoped Finance continues to see the exact debt after pending transitions to failed, needs-attention, and rejection with an empty lookup. A controlled insufficient-balance response also preserves the exact visible Finance debt and does not open another Create. Killing the caller at the committed dispatch checkpoint, before the request is built, leaves the original excess claim and debt durable. Replay emits no POST and empty same-reference lookup remains unresolved. An otherwise valid secondary Verify receipt without the operation link is quarantined without establishing or fencing an excess debt. Signed processing and needs-attention evidence is retained after processed evidence without reopening correction.",
       "limits": "Synthetic accounts and a qualified TEST payment setup with a pinned loopback receiver. The fresh BEAM invokes the generated scheduler directly and drains only the matching worker with Oban. The loopback receiver remains running. This does not exercise cron timing, ambient queues or production supervision.",
       "source_ids": [
         "test",
@@ -592,13 +593,13 @@
       "id": "intake",
       "path": "lib/new_you/commerce/hosted_payment_evidence.ex",
       "symbol": "defp receive_authenticated_refund",
-      "sha256": "63b35317369308148bd65aeb2957ce1f6fb3a7b5fd9d62e3108370626069b630"
+      "sha256": "c961d74fc2607947adee849cb10cf46ddc0511015d46e1695f97e6dc0df8acee"
     },
     {
       "id": "observation",
       "path": "lib/new_you/commerce/paystack_refund_observation.ex",
       "symbol": "def reconcile",
-      "sha256": "5c088b8cd07598de8197e0a8676ad9f4d787d9fc38b8a14c52bb5773d9f47b34"
+      "sha256": "70d2a1afb422ba41a964c0c293f0d0c62f6b28f49539491bba01ba86ed664ba8"
     },
     {
       "id": "intent_migration",
@@ -616,7 +617,7 @@
       "id": "test",
       "path": "test/new_you/commerce/paystack_refund_source_test.exs",
       "symbol": "assert_independent_claim_winner",
-      "sha256": "b844168f42d8ce4f6ceace45ed758469eb47fb6a62379cb21f7df2aa8a56f5a2"
+      "sha256": "62476387beb4608d2f436995e1bd6048f6aaea28e100cc425c0d030d33ed0e46"
     },
     {
       "id": "schedule_migration",
@@ -676,7 +677,7 @@
       "id": "excess_verify",
       "path": "lib/new_you/commerce/hosted_payment_evidence.ex",
       "symbol": "def verify_excess(binding_id, operation_id)",
-      "sha256": "63b35317369308148bd65aeb2957ce1f6fb3a7b5fd9d62e3108370626069b630"
+      "sha256": "c961d74fc2607947adee849cb10cf46ddc0511015d46e1695f97e6dc0df8acee"
     },
     {
       "id": "excess_verify_migration",

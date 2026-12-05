@@ -299,12 +299,13 @@ defmodule NewYou.Commerce.HostedPaymentEvidence do
              |> Ash.Query.filter(intent_id == ^intent.id and source == :reconciliation)
              |> Ash.Query.select([:provider_refund_id])
              |> Ash.read(authorize?: false),
-           [refund_id] <- receipts |> Enum.map(& &1.provider_refund_id) |> Enum.uniq() do
+           refund_ids when length(refund_ids) <= 1 <-
+             receipts |> Enum.map(& &1.provider_refund_id) |> Enum.uniq() do
         expected =
           Map.merge(intent, %{
             transaction_reference: reference,
             provider_integration: integration,
-            provider_refund_id: refund_id
+            provider_refund_id: List.first(refund_ids)
           })
 
         PaystackRefundObservation.qualify_webhook(data, expected)
