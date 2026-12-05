@@ -91,6 +91,173 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
     end)
   end
 
+  test "AshOban recovers a known dispute read after restart when no read job exists" do
+    P813HoldFixture.with_fixture(fn _fixture ->
+      payer = verified_party()
+      recipient = verified_party()
+      publish!(:plan)
+      source = qualified_plan_source(payer, recipient)
+      event = paystack_dispute_event(source, "7791", "pending", nil)
+
+      {:ok, id} =
+        NewYou.Commerce.PaystackDisputeReconciliation.admit_known(source.payment_id, "7791")
+
+      assert [] =
+               Oban.Testing.all_enqueued(NewYou.Repo,
+                 worker: NewYou.Commerce.Workers.ReadPaystackDisputeCase,
+                 args: %{primary_key: %{id: id}}
+               )
+
+      owner = self()
+
+      HostedCheckoutReceiver.with_bound_receiver(
+        fn conn, _ ->
+          send(owner, :known_dispute_read)
+          assert conn.method == "GET"
+          assert conn.request_path == "/__test/dispute/7791"
+          HostedCheckoutReceiver.json(conn, 200, %{status: true, data: event["data"]})
+        end,
+        fn listener, _tag ->
+          {program, args} =
+            FreshMix.command([
+              "run",
+              "--no-compile",
+              "test/proof/well195_paystack_dispute_restart.exs"
+            ])
+
+          input =
+            Jason.encode!(%{
+              case_id: id,
+              mode: "read_recovery",
+              port: listener.port,
+              certificate: Base.encode64(listener.certificate)
+            })
+
+          restart_result = P815Port.run(program, args, input, 60_000)
+
+          assert Map.take(restart_result, [:status, :cleanup, :marker]) == %{
+                   status: :ok,
+                   cleanup: :confirmed,
+                   marker: :well195_completed
+                 },
+                 inspect(
+                   Map.take(restart_result, [
+                     :status,
+                     :cleanup,
+                     :marker,
+                     :exit_status,
+                     :failure_class
+                   ])
+                 )
+
+          assert_receive :known_dispute_read, 2_000
+        end
+      )
+
+      assert %{state: :contested, read_round: 1, read_after: %DateTime{}, read_token: nil} =
+               Ash.get!(PaystackDisputeCase, id, authorize?: false)
+
+      receipts =
+        PaystackDisputeReceipt
+        |> Ash.Query.filter(payment_id == ^source.payment_id)
+        |> Ash.read!(authorize?: false)
+
+      assert [%{source: :read, state: :qualified}] = receipts
+    end)
+  end
+
+  test "AshOban stops dispute reads after six rounds, including after restart" do
+    previous_key = Application.get_env(:new_you, :fixture_webhook_key)
+    key = :crypto.strong_rand_bytes(32)
+    Application.put_env(:new_you, :fixture_webhook_key, key)
+
+    try do
+      P813HoldFixture.with_fixture(fn _fixture ->
+        Application.put_env(:new_you, :fixture_webhook_key, key)
+        payer = verified_party()
+        recipient = verified_party()
+        publish!(:plan)
+        source = qualified_plan_source(payer, recipient)
+        grant_original_plan(source)
+        event = paystack_dispute_event(source, "7792", "pending", nil)
+        raw = Jason.encode!(event)
+
+        assert :ok =
+                 HostedPaymentEvidence.ingest_paystack_dispute_fixture(raw, [
+                   sign_paystack_fixture(raw)
+                 ])
+
+        dispute = dispute_case(source.payment_id, "7792")
+        assert :ok = Commerce.deliver_paystack_dispute(dispute.id)
+        qualify_paystack_dispute(dispute.id, :lost)
+        assert :ok = Commerce.deliver_paystack_dispute(dispute.id)
+        assert_source_right(source, :ended)
+
+        dispute = Ash.get!(PaystackDisputeCase, dispute.id, authorize?: false)
+        Ash.update!(dispute, %{}, action: :flag_terminal_disagreement, authorize?: false)
+
+        assert [] =
+                 Oban.Testing.all_enqueued(NewYou.Repo,
+                   worker: NewYou.Commerce.Workers.ReadPaystackDisputeCase,
+                   args: %{primary_key: %{id: dispute.id}}
+                 )
+
+        partial_data = event["data"]
+        owner = self()
+
+        HostedCheckoutReceiver.with_bound_receiver(
+          fn conn, _ ->
+            send(owner, :exhaustion_read)
+            assert conn.method == "GET"
+            assert conn.request_path == "/__test/dispute/7792"
+            HostedCheckoutReceiver.json(conn, 200, %{status: true, data: partial_data})
+          end,
+          fn listener, _tag ->
+            {program, args} =
+              FreshMix.command([
+                "run",
+                "--no-compile",
+                "test/proof/well195_paystack_dispute_restart.exs"
+              ])
+
+            input =
+              Jason.encode!(%{
+                case_id: dispute.id,
+                mode: "read_exhaustion",
+                port: listener.port,
+                certificate: Base.encode64(listener.certificate)
+              })
+
+            restart_result = P815Port.run(program, args, input, 60_000)
+
+            assert %{status: :ok, cleanup: :confirmed, marker: :well195_completed} =
+                     restart_result
+
+            for _round <- 1..6 do
+              assert_receive :exhaustion_read, 2_000
+            end
+
+            refute_receive :exhaustion_read, 100
+          end
+        )
+
+        assert %{state: :lost, read_round: 6, read_after: nil, read_token: nil} =
+                 Ash.get!(PaystackDisputeCase, dispute.id, authorize?: false)
+
+        assert_source_right(source, :ended)
+
+        assert {:ok, {:ok, false}} =
+                 Ash.transact(Purchase, fn ->
+                   PaystackDisputeFence.refund_clear_locked?(source.payment_id)
+                 end)
+      end)
+    after
+      if is_nil(previous_key),
+        do: Application.delete_env(:new_you, :fixture_webhook_key),
+        else: Application.put_env(:new_you, :fixture_webhook_key, previous_key)
+    end
+  end
+
   test "an unresolved known dispute withholds an original plan grant" do
     P813HoldFixture.with_fixture(fn _fixture ->
       payer = verified_party()
@@ -310,6 +477,12 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
         assert_source_right(source, :suspended)
         current = Ash.get!(PaystackDisputeCase, dispute.id, authorize?: false)
         assert current.acknowledged_version < current.effect_version
+
+        assert [] =
+                 Oban.Testing.all_enqueued(NewYou.Repo,
+                   worker: NewYou.Commerce.Workers.DeliverPaystackDisputeCase,
+                   args: %{primary_key: %{id: dispute.id}}
+                 )
 
         {program, args} =
           FreshMix.command([
