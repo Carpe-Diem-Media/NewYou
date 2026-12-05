@@ -6,7 +6,7 @@
     "WELL-195"
   ],
   "implementation_revision": {
-    "git_sha": "515d85d382baba095082037851df8b7bbbf548ab",
+    "git_sha": "40f7802dc2f189c483e87e4cd5401187fce593c1",
     "semantics": "Known TEST dispute admission, minimized evidence, bounded reads and source-specific correction."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -18,6 +18,26 @@
       "source_ids": [
         "entitlements",
         "rights"
+      ]
+    },
+    {
+      "domain": "NewYou.Privacy",
+      "interface": "FixtureDisputePurpose.require_current_locked/3; SyntheticSuppression.current_status/1",
+      "ownership": "Owns purpose and suppression checks for TEST disclosure and recipient visibility.",
+      "source_ids": [
+        "privacy",
+        "privacy_test",
+        "projection"
+      ]
+    },
+    {
+      "domain": "NewYou.Audit",
+      "interface": "FixtureDisputeDisclosureEvidence.record_in_transaction/4",
+      "ownership": "Records the exact actor, purpose, source and deadline field set for TEST disclosure.",
+      "source_ids": [
+        "audit",
+        "audit_writer",
+        "projection"
       ]
     }
   ],
@@ -53,6 +73,18 @@
       "source_ids": [
         "receipt",
         "evidence"
+      ]
+    },
+    {
+      "domain": "NewYou.Audit",
+      "resource": "NewYou.Audit.FixtureDisputeDisclosure",
+      "actions": [
+        "record_disclosure"
+      ],
+      "caller_boundary": "TEST projection requires current Finance and Audit grants and current Privacy purpose.",
+      "source_ids": [
+        "audit",
+        "projection"
       ]
     }
   ],
@@ -127,11 +159,23 @@
       "source_ids": [
         "case_migration"
       ]
+    },
+    {
+      "migration": "priv/repo/migrations/20261205184505_well195_audited_deadline_projection.exs",
+      "tables": [
+        "audit_fixture_dispute_disclosures"
+      ],
+      "constraints": [
+        "audit_fixture_dispute_disclosures_field_set"
+      ],
+      "source_ids": [
+        "deadline_migration"
+      ]
     }
   ],
   "request_flow": [
     {
-      "summary": "Authenticated webhook or scoped known-ID read binds to the verified payment before applying evidence.",
+      "summary": "A signed TEST fixture webhook or a scoped exact known-ID read binds evidence to the verified payment. Genuine DEV dispute webhook admission remains closed.",
       "source_ids": [
         "evidence",
         "reconcile",
@@ -179,14 +223,14 @@
       },
       {
         "from_state": "restored",
-        "to_state": "conflict",
+        "to_state": "restored",
         "guards": [
-          "Authenticated contradictory financial evidence is retained."
+          "Contradictory authenticated evidence is retained pending reconciliation."
         ],
         "side_effects": [
-          "Preserve the financial fence and applicable access effect."
+          "Preserve the qualified outcome; withhold new correction and restoration until resolved."
         ],
-        "terminal": false,
+        "terminal": true,
         "source_ids": [
           "case"
         ]
@@ -208,14 +252,14 @@
       },
       {
         "from_state": "lost",
-        "to_state": "conflict",
+        "to_state": "lost",
         "guards": [
-          "Authenticated contradictory financial evidence is retained."
+          "Contradictory authenticated evidence is retained pending reconciliation."
         ],
         "side_effects": [
-          "Preserve the financial fence and applicable access effect."
+          "Preserve the qualified outcome; withhold new correction and restoration until resolved."
         ],
-        "terminal": false,
+        "terminal": true,
         "source_ids": [
           "case"
         ]
@@ -236,6 +280,21 @@
         "rights",
         "entitlements"
       ]
+    },
+    {
+      "summary": "TEST deadline disclosure requires scoped Finance and Audit grants, current Privacy purpose and both-party suppression checks; its field set is audited.",
+      "source_ids": [
+        "projection",
+        "audit_writer",
+        "privacy_test"
+      ]
+    },
+    {
+      "summary": "Unknown provider text is reduced to bounded markers; the deadline projection normalizes retained legacy values before disclosure.",
+      "source_ids": [
+        "observation",
+        "projection"
+      ]
     }
   ],
   "concurrency": [
@@ -245,6 +304,14 @@
         "case",
         "fence",
         "refund"
+      ]
+    },
+    {
+      "summary": "Recipient visibility uses nonlocking Privacy and Commerce projections to avoid Account, Purchase and Privacy row lock inversion.",
+      "source_ids": [
+        "case",
+        "privacy",
+        "privacy_test"
       ]
     }
   ],
@@ -256,6 +323,14 @@
         "case",
         "reconcile"
       ]
+    },
+    {
+      "summary": "A pending terminal disagreement keeps its original qualified outcome and withholds new correction until a current read or separate TEST qualification resolves retained evidence.",
+      "source_ids": [
+        "evidence",
+        "case",
+        "receipt"
+      ]
     }
   ],
   "failure_recovery": [
@@ -265,6 +340,14 @@
         "case",
         "reconcile",
         "evidence"
+      ]
+    },
+    {
+      "summary": "Superseded reads and terminal contradictions remain pending without changing qualified outcome; a later current read can quarantine reconciled pending evidence.",
+      "source_ids": [
+        "evidence",
+        "case",
+        "receipt"
       ]
     }
   ],
@@ -276,7 +359,10 @@
         "replay and contradiction",
         "refund overlap",
         "deletion and security hold",
-        "crash after right commit"
+        "crash after right commit",
+        "two-session projection lock contention",
+        "deadline disclosure and privacy withdrawal",
+        "superseded and terminal observations"
       ],
       "proves": "Synthetic TEST source binding and correction paths.",
       "limits": "Does not establish Paystack empirical behavior or provider stage qualification.",
@@ -325,6 +411,22 @@
         "fence",
         "rights"
       ]
+    },
+    {
+      "summary": "EXTEND the Store provider-event, webhook-receipt and observation-evidence patterns at Store 949821ac589addb6e595f6333370ed65cf8d5ef7; retain only minimized source-bound evidence in NewYou.",
+      "source_ids": [
+        "store_assessment",
+        "evidence",
+        "receipt"
+      ]
+    },
+    {
+      "summary": "COMPOSE source-convergence and locked refund patterns from Store 949821ac589addb6e595f6333370ed65cf8d5ef7 through NewYou Commerce and Entitlements; Store Paystack observation and webhook methods are unsupported and are not imported.",
+      "source_ids": [
+        "store_assessment",
+        "refund",
+        "rights"
+      ]
     }
   ],
   "prohibited_shortcuts": [
@@ -344,7 +446,8 @@
   ],
   "proof_limitations": [
     "Genuine Paystack TEST dispute qualification and release stages remain unexecuted.",
-    "This descriptive map does not certify current source or replace independent review."
+    "This descriptive map does not certify current source or replace independent review.",
+    "The audited deadline projection and outcome qualification are synthetic TEST mechanisms; DEV webhook dispute admission remains closed."
   ],
   "follow_up_tickets": [],
   "sources": [
@@ -352,19 +455,19 @@
       "id": "case",
       "path": "lib/new_you/commerce/paystack_dispute_case.ex",
       "symbol": "NewYou.Commerce.PaystackDisputeCase",
-      "sha256": "20ae3132c4e8face517556ac393028954781a791cb68d94157174d641d547281"
+      "sha256": "2af6a05ad65620d3e98596a2967a3e147a870ed9351a1f4180e9aed1a28f9bd5"
     },
     {
       "id": "receipt",
       "path": "lib/new_you/commerce/paystack_dispute_receipt.ex",
       "symbol": "NewYou.Commerce.PaystackDisputeReceipt",
-      "sha256": "aefbb8c5efc63dfdde741fa197ca944232dd37e1daf16659a584f21558ce2fd7"
+      "sha256": "1daef7e32ec67530b025296d1a5f047cdaabd7a1d0a2c07fac42107fd5a8a6ea"
     },
     {
       "id": "evidence",
       "path": "lib/new_you/commerce/paystack_dispute_evidence.ex",
       "symbol": "NewYou.Commerce.PaystackDisputeEvidence",
-      "sha256": "fecc2941f869a354d3618e80869ff99ed7a0fcc96210b0cb50dbb402ffd18604"
+      "sha256": "53ae2e5560490b7496795b4fef1dc7d0be97ddde75a2d44546f94777d0b7db01"
     },
     {
       "id": "reconcile",
@@ -376,13 +479,13 @@
       "id": "observation",
       "path": "lib/new_you/commerce/paystack_dispute_observation.ex",
       "symbol": "NewYou.Commerce.PaystackDisputeObservation",
-      "sha256": "d710c2a0e70852081160c57c38e831ac1ba0c97ccfebb2676d13c83d631757e0"
+      "sha256": "34fb229df88a946831e4007bdea440b557087e2b0f1001d4687e5db8e8f00dec"
     },
     {
       "id": "fence",
       "path": "lib/new_you/commerce/paystack_dispute_fence.ex",
       "symbol": "NewYou.Commerce.PaystackDisputeFence",
-      "sha256": "3cbb7e7dc7c189c5be7491f962f4971993f59a109ec2a0afcb26d1a13b24f90f"
+      "sha256": "2ca941bc1cdf172fe6853a2234d9b7ec7ac5c96077031a589c0e128157c52c74"
     },
     {
       "id": "refund",
@@ -394,25 +497,25 @@
       "id": "rights",
       "path": "test/support/entitlements/synthetic_rights.ex",
       "symbol": "NewYou.Entitlements.SyntheticRights",
-      "sha256": "8fb31be937720bffaa964df550bc91bc427d2077a2dff124159e560b890cc0c6"
+      "sha256": "76b88e5c2dd9ba7055729299a6c64824e79e7585c0ce02cec5e03e2dfe303bdf"
     },
     {
       "id": "entitlements",
       "path": "lib/new_you/entitlements.ex",
       "symbol": "NewYou.Entitlements",
-      "sha256": "dec9c7d2b592d78dcdc347b238516344b68aede34029b62badd7631beb928199"
+      "sha256": "a0144d0716b9595f4b64f8909c07229b3c0c8d93351c31b5d5b4301488cc80f8"
     },
     {
       "id": "tests",
       "path": "test/new_you/commerce/paystack_refund_source_test.exs",
       "symbol": "NewYou.Commerce.PaystackRefundSourceTest",
-      "sha256": "9b05231cfc785249a24c0e8e751b621d7604495040d85b0f487c9fc2d04d0495"
+      "sha256": "b392e8cc67e9e508d467ef4aad4655072e7fbab4dcdade480592a4f074bb56e3"
     },
     {
       "id": "parser_tests",
       "path": "test/new_you/commerce/paystack_dispute_observation_test.exs",
       "symbol": "NewYou.Commerce.PaystackDisputeObservationTest",
-      "sha256": "468bc52cde86c0372b1b6dfd5f6a4ca5e51d2d0cf7aa2041de95ee7d07cfb941"
+      "sha256": "9ec461da5a69a1542d23de03f7aa483f0cb63caf9b31764a1a6ad743a65f273f"
     },
     {
       "id": "migration",
@@ -454,7 +557,7 @@
       "id": "migration_6",
       "path": "priv/repo/migrations/20261205175654_well195_dispute_read_reservations.exs",
       "symbol": "NewYou.Repo.Migrations.Well195DisputeReadReservations",
-      "sha256": "ea954df6b12862daf02292478f70df9da51e0e0f7b7cbb61ae2965ded78b9689"
+      "sha256": "e19d1766fc21ac6d75e50e2a081aa8f62a2e7f2be550582f4c4c73fbb79a31f2"
     },
     {
       "id": "migration_7",
@@ -473,6 +576,48 @@
       "path": "test/proof/well195_paystack_dispute_restart.exs",
       "symbol": "PaystackDispute",
       "sha256": "a309855e392188d59d2aac839377512f9f1127b9df8209eaac924fb06c000ff9"
+    },
+    {
+      "id": "projection",
+      "path": "test/support/commerce/fixture_dispute_projection.ex",
+      "symbol": "NewYou.Commerce.FixtureDisputeProjection",
+      "sha256": "f4b53c5782c2301a2158e4acb6ce10525707954b9a593b1c8588b7e187fa6fb1"
+    },
+    {
+      "id": "audit",
+      "path": "lib/new_you/audit/fixture_dispute_disclosure.ex",
+      "symbol": "NewYou.Audit.FixtureDisputeDisclosure",
+      "sha256": "cf63f66a737e21b20364a8d11e0f6ed14dbbee6b39960fc664e7baa34de493ed"
+    },
+    {
+      "id": "audit_writer",
+      "path": "test/support/audit/fixture_dispute_disclosure_evidence.ex",
+      "symbol": "NewYou.Audit.FixtureDisputeDisclosureEvidence",
+      "sha256": "e540251516916126307fa9126b738dcbe6f1edf6568a6ad07e52a53ec19a151e"
+    },
+    {
+      "id": "privacy",
+      "path": "lib/new_you/privacy.ex",
+      "symbol": "NewYou.Privacy",
+      "sha256": "3ea55a8c788ccb201f3fe79a7f8baef6bb7a0d588b7630e6ebb10e175f1401c8"
+    },
+    {
+      "id": "privacy_test",
+      "path": "test/support/privacy/synthetic_suppression.ex",
+      "symbol": "NewYou.Privacy.SyntheticSuppression",
+      "sha256": "eafa121cf31afc857430d5cf18fd0c09312f71fb7c5b36edce2b8ae268e7c2d5"
+    },
+    {
+      "id": "deadline_migration",
+      "path": "priv/repo/migrations/20261205184505_well195_audited_deadline_projection.exs",
+      "symbol": "NewYou.Repo.Migrations.Well195AuditedDeadlineProjection",
+      "sha256": "87c4eb0128fa5b7e3a4671d5673fee3f537767c9372b1507012a7e853d55ae10"
+    },
+    {
+      "id": "store_assessment",
+      "path": "docs/delivery/proof/paystack/well-176-hosted-redirect/STORE-REUSE-ASSESSMENT.md",
+      "symbol": "Store Hardening reuse assessment",
+      "sha256": "16ee28bf05ba1b51e6db80b33ab0472a6ebf3d03bc58e558fd5c9aef95061993"
     }
   ]
 }

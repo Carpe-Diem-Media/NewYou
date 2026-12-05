@@ -6,7 +6,7 @@
     "WELL-223"
   ],
   "implementation_revision": {
-    "git_sha": "e68b8c2af0546de01331b4306d284ce0e33c14a9",
+    "git_sha": "40f7802dc2f189c483e87e4cd5401187fce593c1",
     "semantics": "Provider-disabled dispute intake, receipt and case recovery, source-specific correction, and local disclosure under independent revocable Finance and Audit grants."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -1257,7 +1257,7 @@
       "id": "commerce",
       "path": "lib/new_you/commerce.ex",
       "symbol": "def apply_fixture_dispute_receipt",
-      "sha256": "599b10907ab12f06856278c5fa5bc88163494cd483fbb0dea78e238d9100cdbf"
+      "sha256": "32cd6024d5be1840077bc0d82ff1bbf54e8f7e35f2815c1481c99058a492008b"
     },
     {
       "id": "ingress",
@@ -1311,7 +1311,7 @@
       "id": "convergence",
       "path": "test/support/entitlements/synthetic_rights.ex",
       "symbol": "def apply_dispute",
-      "sha256": "8fb31be937720bffaa964df550bc91bc427d2077a2dff124159e560b890cc0c6"
+      "sha256": "76b88e5c2dd9ba7055729299a6c64824e79e7585c0ce02cec5e03e2dfe303bdf"
     },
     {
       "id": "identity",
@@ -1329,13 +1329,13 @@
       "id": "audit",
       "path": "test/support/audit/fixture_dispute_disclosure_evidence.ex",
       "symbol": "def record_in_transaction",
-      "sha256": "6accd3434a9f073cc8282a6cf13b2a860de4be2ccf70e6ede3e03627f1e8a5d4"
+      "sha256": "e540251516916126307fa9126b738dcbe6f1edf6568a6ad07e52a53ec19a151e"
     },
     {
       "id": "projection",
       "path": "test/support/commerce/fixture_dispute_projection.ex",
       "symbol": "def read",
-      "sha256": "8442473f6826652047b2bcc3e0fade73682943b55036fa5474b38326c5f145c5"
+      "sha256": "f4b53c5782c2301a2158e4acb6ce10525707954b9a593b1c8588b7e187fa6fb1"
     },
     {
       "id": "test",
@@ -1413,7 +1413,7 @@
       "id": "audit_resource",
       "path": "lib/new_you/audit/fixture_dispute_disclosure.ex",
       "symbol": "read :read",
-      "sha256": "47ecae57bbaa3d996dba49275abc8997e11359cc58750216c5850bfeac167a59"
+      "sha256": "cf63f66a737e21b20364a8d11e0f6ed14dbbee6b39960fc664e7baa34de493ed"
     },
     {
       "id": "purpose_resource",

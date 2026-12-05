@@ -6,7 +6,7 @@
     "WELL-221"
   ],
   "implementation_revision": {
-    "git_sha": "e68b8c2af0546de01331b4306d284ce0e33c14a9",
+    "git_sha": "40f7802dc2f189c483e87e4cd5401187fce593c1",
     "semantics": "Provider-disabled refund dispatch, recoverable capped reads, source-qualified excess, durable provider ID conflict classification and privacy-safe Entitlements convergence."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -818,7 +818,7 @@
       "id": "commerce",
       "path": "lib/new_you/commerce.ex",
       "symbol": "def dispatch_fixture_refund",
-      "sha256": "599b10907ab12f06856278c5fa5bc88163494cd483fbb0dea78e238d9100cdbf"
+      "sha256": "32cd6024d5be1840077bc0d82ff1bbf54e8f7e35f2815c1481c99058a492008b"
     },
     {
       "id": "refund",
@@ -860,13 +860,13 @@
       "id": "excess",
       "path": "lib/new_you/commerce.ex",
       "symbol": "defp apply_excess_fixture_payment",
-      "sha256": "599b10907ab12f06856278c5fa5bc88163494cd483fbb0dea78e238d9100cdbf"
+      "sha256": "32cd6024d5be1840077bc0d82ff1bbf54e8f7e35f2815c1481c99058a492008b"
     },
     {
       "id": "allocation",
       "path": "lib/new_you/commerce/offer_admission.ex",
       "symbol": "def accepted_component_minor",
-      "sha256": "6325f50290393a1caf8f9f4d3fcbeaa94f79ab562c7828bda52ad66beba37e7c"
+      "sha256": "f5863cf1b0cd9170f41d207e26e3562f65f03fa3f40540756b1836a08d45ab7f"
     },
     {
       "id": "evidence",
@@ -884,19 +884,19 @@
       "id": "ingress",
       "path": "lib/new_you/commerce/hosted_payment_evidence.ex",
       "symbol": "def ingest(raw",
-      "sha256": "63273c0fac5671e1c91bc45108fd4e5ec4139ef1039df0eda00a5149b8ffb860"
+      "sha256": "9ff383f4b549c28b7f3ed569d477d3360a8294fd7f1eaabd8847ebdc32866010"
     },
     {
       "id": "entitlements",
       "path": "lib/new_you/entitlements.ex",
       "symbol": "def apply_fixture_refund",
-      "sha256": "dec9c7d2b592d78dcdc347b238516344b68aede34029b62badd7631beb928199"
+      "sha256": "a0144d0716b9595f4b64f8909c07229b3c0c8d93351c31b5d5b4301488cc80f8"
     },
     {
       "id": "convergence",
       "path": "test/support/entitlements/synthetic_rights.ex",
       "symbol": "defp apply_hosted_effect",
-      "sha256": "8fb31be937720bffaa964df550bc91bc427d2077a2dff124159e560b890cc0c6"
+      "sha256": "76b88e5c2dd9ba7055729299a6c64824e79e7585c0ce02cec5e03e2dfe303bdf"
     },
     {
       "id": "pay",

@@ -7,7 +7,7 @@
     "WELL-256"
   ],
   "implementation_revision": {
-    "git_sha": "515d85d382baba095082037851df8b7bbbf548ab",
+    "git_sha": "40f7802dc2f189c483e87e4cd5401187fce593c1",
     "semantics": "Commerce-owned excess refunds and TEST-only approved component refunds. Secondary Verify evidence retains the exact operation and initialized secondary binding. Rollback preserves a claimed Initialize even without a checkout capability. WELL-256 binds the headless DEV runtime to the owner-pinned private record. WELL-194 reserves each campaign exchange at the Req Finch adapter. The binding grants no Paystack execution authority."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -600,7 +600,7 @@
       "id": "intake",
       "path": "lib/new_you/commerce/hosted_payment_evidence.ex",
       "symbol": "defp receive_authenticated_refund",
-      "sha256": "63273c0fac5671e1c91bc45108fd4e5ec4139ef1039df0eda00a5149b8ffb860"
+      "sha256": "9ff383f4b549c28b7f3ed569d477d3360a8294fd7f1eaabd8847ebdc32866010"
     },
     {
       "id": "observation",
@@ -624,7 +624,7 @@
       "id": "test",
       "path": "test/new_you/commerce/paystack_refund_source_test.exs",
       "symbol": "assert_independent_claim_winner",
-      "sha256": "9b05231cfc785249a24c0e8e751b621d7604495040d85b0f487c9fc2d04d0495"
+      "sha256": "b392e8cc67e9e508d467ef4aad4655072e7fbab4dcdade480592a4f074bb56e3"
     },
     {
       "id": "schedule_migration",
@@ -684,7 +684,7 @@
       "id": "excess_verify",
       "path": "lib/new_you/commerce/hosted_payment_evidence.ex",
       "symbol": "def verify_excess(binding_id, operation_id)",
-      "sha256": "63273c0fac5671e1c91bc45108fd4e5ec4139ef1039df0eda00a5149b8ffb860"
+      "sha256": "9ff383f4b549c28b7f3ed569d477d3360a8294fd7f1eaabd8847ebdc32866010"
     },
     {
       "id": "excess_verify_migration",
