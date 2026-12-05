@@ -23,6 +23,26 @@ if Mix.env() in [:dev, :test] do
       end
     end
 
+    @doc false
+    if Mix.env() == :dev do
+      def attach_dispute_read(request, round) when round in 1..6 do
+        id = request.url.path |> String.split("/") |> List.last()
+
+        case {NewYou.Commerce.PaystackTestIntegration.dispute_read_authorized?(id, round),
+              campaign_binding()} do
+          {true, binding} when not is_nil(binding) ->
+            {:ok, attach(request, {:dispute_read, round}, binding, @origin)}
+
+          _ ->
+            @unavailable
+        end
+      end
+    end
+
+    if Mix.env() == :test do
+      def attach_dispute_read(_, _), do: @unavailable
+    end
+
     defp attach(request, operation, binding, origin) do
       request
       |> Req.Request.put_private(__MODULE__, {operation, binding, origin})
@@ -253,6 +273,18 @@ if Mix.env() in [:dev, :test] do
       case op do
         :primary_verify -> verify_slot(ref, op, ~r/\A[0-9a-f]{32}\z/, "hosted_primary")
         :secondary_verify -> verify_slot(ref, op, ~r/\Aexcess-[0-9a-f]{32}\z/, "hosted_secondary")
+      end
+    end
+
+    defp exchange_slot(
+           %{method: :get, url: %{path: "/dispute/" <> id, query: nil}},
+           {:dispute_read, round}
+         )
+         when round in 1..6 do
+      if id =~ ~r/\A[1-9][0-9]{0,19}\z/ do
+        {:ok, "dispute_read_#{round}", []}
+      else
+        @unavailable
       end
     end
 

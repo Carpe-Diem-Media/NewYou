@@ -59,6 +59,15 @@ defmodule NewYou.Commerce.PaystackTestIntegration do
         end
       end
 
+      @doc false
+      def dispute_read_authorized?(dispute_id, round)
+          when is_binary(dispute_id) and round in 1..6 do
+        System.get_env("NEW_YOU_PAYSTACK_TEST_APPROVED_DISPUTE_READ_SCOPE") ==
+          dispute_id <> ":" <> Integer.to_string(round)
+      end
+
+      def dispute_read_authorized?(_, _), do: false
+
       def webhook_settings do
         case reconciliation_settings() do
           {:ok, _} -> webhook_mode(System.get_env("NEW_YOU_PAYSTACK_TEST_WEBHOOK_MODE"))
@@ -85,6 +94,8 @@ defmodule NewYou.Commerce.PaystackTestIntegration do
       end
 
       defp webhook_mode(_), do: :error
+    else
+      def dispute_read_authorized?(_, _), do: false
     end
 
     # Finch can expose raw requests through telemetry and eagerly open the

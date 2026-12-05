@@ -1,0 +1,143 @@
+defmodule NewYou.Commerce.PaystackDisputeObservationTest do
+  use ExUnit.Case, async: true
+
+  alias NewYou.Commerce.PaystackDisputeObservation
+  alias NewYou.Commerce.PaystackCheckout
+
+  test "normalizes only documented dispute identity and status as provider evidence" do
+    event = %{
+      "event" => "charge.dispute.resolve",
+      "data" => %{
+        "id" => 123,
+        "status" => "resolved",
+        "resolution" => "merchant-accepted",
+        "refund_amount" => 47500,
+        "currency" => "zar",
+        "dueAt" => "2026-12-08T12:00:00.000Z",
+        "domain" => "test",
+        "transaction" => %{
+          "id" => 456,
+          "reference" => "known-reference",
+          "amount" => 50000,
+          "currency" => "ZAR",
+          "domain" => "test"
+        },
+        "email" => "must-not-be-retained@example.invalid",
+        "history" => [%{"status" => "pending"}]
+      }
+    }
+
+    assert {:ok, evidence} = PaystackDisputeObservation.webhook(event)
+
+    assert evidence == %{
+             event: "charge.dispute.resolve",
+             dispute_id: "123",
+             transaction_id: "456",
+             reference: "known-reference",
+             refund_amount_minor: 47500,
+             dispute_currency: "ZAR",
+             transaction_amount_minor: 50000,
+             transaction_currency: "ZAR",
+             provider_domain: "test",
+             provider_status: "resolved",
+             resolution: "merchant-accepted",
+             due_at: "2026-12-08T12:00:00.000Z"
+           }
+
+    refute Map.has_key?(evidence, :revision)
+    refute Map.has_key?(evidence, :email)
+  end
+
+  test "API reads retain unknown terminal meaning as evidence without assigning an outcome" do
+    assert {:ok, evidence} =
+             PaystackDisputeObservation.api_read(%{
+               "id" => "77",
+               "status" => "resolved",
+               "resolution" => "unrecognized-provider-value",
+               "domain" => "test",
+               "transaction" => %{
+                 "id" => "88",
+                 "reference" => "ref",
+                 "amount" => 100,
+                 "currency" => "ZAR",
+                 "domain" => "test"
+               }
+             })
+
+    assert evidence.provider_status == "resolved"
+    assert evidence.resolution == "unrecognized-provider-value"
+    assert evidence.refund_amount_minor == nil
+    assert evidence.transaction_amount_minor == 100
+    assert evidence.provider_domain == "test"
+  end
+
+  test "documented archived status is retained without becoming a terminal outcome" do
+    assert {:ok, evidence} =
+             PaystackDisputeObservation.api_read(%{
+               "id" => 12,
+               "status" => "archived",
+               "resolution" => nil,
+               "refund_amount" => nil,
+               "currency" => nil,
+               "transaction" => %{
+                 "id" => 34,
+                 "reference" => "ref",
+                 "amount" => 10_000,
+                 "currency" => "ZAR",
+                 "domain" => "test"
+               },
+               "domain" => "test"
+             })
+
+    assert evidence.provider_status == "archived"
+    assert evidence.refund_amount_minor == nil
+    assert evidence.resolution == nil
+  end
+
+  test "unsupported events, statuses, and lossy identifiers fail closed" do
+    base = %{
+      "id" => "1",
+      "status" => "pending",
+      "transaction" => %{"id" => "2", "reference" => "ref"}
+    }
+
+    assert {:error, :unsupported} =
+             PaystackDisputeObservation.webhook(%{"event" => "charge.success", "data" => base})
+
+    assert {:error, :unsupported} =
+             PaystackDisputeObservation.api_read(%{base | "status" => "archived"})
+
+    assert {:error, :unsupported} =
+             PaystackDisputeObservation.api_read(%{
+               base
+               | "transaction" => %{"id" => "0002", "reference" => "ref"}
+             })
+
+    assert {:error, :unsupported} =
+             PaystackDisputeObservation.api_read(%{
+               "id" => "1",
+               "status" => "pending",
+               "domain" => "live",
+               "transaction" => %{
+                 "id" => "2",
+                 "reference" => "ref",
+                 "amount" => 100,
+                 "currency" => "ZAR",
+                 "domain" => "test"
+               }
+             })
+  end
+
+  test "known dispute GET builder is read-only, bounded, and rejects path injection" do
+    listener = %{port: 15_432, certificate: "unused-by-request-construction"}
+    dispute = PaystackCheckout.build_dispute_read("123", listener)
+
+    assert dispute.method == :get
+    assert dispute.url.path == "/__test/dispute/123"
+    assert dispute.options[:retry] == false
+    assert dispute.options[:redirect] == false
+
+    assert {:error, :invalid_dispute_id} =
+             PaystackCheckout.build_dispute_read("1/../../refund", listener)
+  end
+end

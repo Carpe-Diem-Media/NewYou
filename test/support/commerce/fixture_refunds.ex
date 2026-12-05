@@ -818,24 +818,25 @@ defmodule NewYou.Commerce.FixtureRefunds do
   defp settle_retained_paystack(%FixtureRefund{state: :processed}, _), do: :ok
 
   defp settle_retained_paystack(%FixtureRefund{state: :owed} = refund, evidence_id) do
-    with {:ok, receipt} <-
-           Ash.create(
-             FixtureRefundReceipt,
-             %{
-               source: :commercial_fixture,
-               digest: HostedDispatch.source_digest({:paystack_reconciliation, evidence_id}),
-               reference: refund.reference,
-               transaction_id: refund.transaction_id,
-               amount_minor: refund.amount_minor,
-               currency: refund.currency,
-               outcome: :processed
-             },
-             action: :receive,
-             authorize?: false
-           ),
-         {:ok, :applied} <- reconcile_commercial_settlement(refund, receipt),
+    with {:ok, %PaystackRefundReceipt{status: :processed} = evidence} <-
+           Ash.get(PaystackRefundReceipt, evidence_id, authorize?: false),
+         {:ok, %FixtureRefund{state: :owed} = current_refund} <-
+           FixtureRefund
+           |> Ash.Query.filter(id == ^refund.id)
+           |> Ash.Query.lock(:for_update)
+           |> Ash.read_one(authorize?: false),
+         :ok <- paystack_settlement_clear(refund.payment_id),
          {:ok, _} <-
-           Ash.update(receipt, %{state: :applied}, action: :classify, authorize?: false) do
+           Ash.update(
+             current_refund,
+             %{
+               provider_refund_id: evidence.provider_refund_id,
+               paystack_processed_receipt_id: evidence.id,
+               processed_at: DateTime.utc_now()
+             },
+             action: :satisfy_paystack,
+             authorize?: false
+           ) do
       :ok
     else
       _ -> @unavailable

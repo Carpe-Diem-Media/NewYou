@@ -45,7 +45,7 @@ defmodule NewYou.Entitlements.PlanRight do
       change atomic_update(:state, :ended)
     end
 
-    if Mix.env() == :test do
+    if Mix.env() in [:dev, :test] do
       update :suspend_component do
         public? false
         accept []

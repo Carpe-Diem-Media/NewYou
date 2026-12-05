@@ -19,11 +19,15 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
     PaystackRefundReceipt,
     PaystackRefundRound,
     PaystackRefundSource,
+    PaystackDisputeCase,
+    PaystackDisputeEvidence,
+    PaystackDisputeFence,
+    PaystackDisputeReceipt,
     Purchase,
     VerifiedPayment
   }
 
-  alias NewYou.Proof.P813HoldFixture
+  alias NewYou.Proof.{FreshMix, P813HoldFixture, P815Port}
 
   import NewYou.Commerce.OfferFixtures
   require Ash.Query
@@ -38,6 +42,857 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
 
   test "a pending dispute fences settlement and retains the processed provider observation" do
     exercise_refund_order(:dispute_first)
+  end
+
+  test "authenticated Paystack dispute evidence is durable, replay safe, and fences refunds" do
+    previous_key = Application.get_env(:new_you, :fixture_webhook_key)
+    key = :crypto.strong_rand_bytes(32)
+    Application.put_env(:new_you, :fixture_webhook_key, key)
+
+    try do
+      P813HoldFixture.with_fixture(fn _fixture ->
+        Application.put_env(:new_you, :fixture_webhook_key, key)
+        payer = verified_party()
+        recipient = verified_party()
+        publish!(:plan)
+        source = qualified_plan_source(payer, recipient)
+
+        event = paystack_dispute_event(source, "731", "pending", nil)
+        raw = Jason.encode!(event)
+        signature = sign_paystack_fixture(raw)
+
+        assert {:error, :unauthenticated} =
+                 HostedPaymentEvidence.ingest_paystack_dispute_fixture(raw <> " ", [signature])
+
+        assert [] = Ash.read!(PaystackDisputeReceipt, authorize?: false)
+
+        assert :ok = HostedPaymentEvidence.ingest_paystack_dispute_fixture(raw, [signature])
+
+        assert [:ok, :ok] =
+                 contend(fn ->
+                   HostedPaymentEvidence.ingest_paystack_dispute_fixture(raw, [signature])
+                 end)
+
+        [receipt] =
+          PaystackDisputeReceipt
+          |> Ash.Query.filter(payment_id == ^source.payment_id)
+          |> Ash.read!(authorize?: false)
+
+        [dispute] =
+          PaystackDisputeCase
+          |> Ash.Query.filter(payment_id == ^source.payment_id)
+          |> Ash.read!(authorize?: false)
+
+        assert receipt.source == :webhook
+        assert receipt.state == :qualified
+        assert receipt.applied_version == 1
+        assert receipt.transaction_id == source.transaction_id
+        assert receipt.transaction_amount_minor == source.amount_minor
+        assert receipt.dispute_id == "731"
+        assert dispute.state == :contested
+        assert dispute.reconcile_version == 1
+        assert dispute.effect_version == 1
+
+        assert :ok = HostedPaymentEvidence.ingest_paystack_dispute_fixture(raw, [signature])
+
+        assert %{reconcile_version: 1, effect_version: 1} =
+                 Ash.get!(PaystackDisputeCase, dispute.id, authorize?: false)
+
+        assert {:ok, {:ok, reserved}} =
+                 Ash.transact(Purchase, fn ->
+                   assert {:ok, _source, _purchase} =
+                            PaystackRefundSource.bound_locked(source.payment_id, :plan)
+
+                   case = Ash.get!(PaystackDisputeCase, dispute.id, authorize?: false)
+                   Ash.update(case, %{}, action: :reserve_read, authorize?: false)
+                 end)
+
+        assert {:ok, {:ok, false}} =
+                 Ash.transact(Purchase, fn ->
+                   assert {:ok, _source, _purchase} =
+                            PaystackRefundSource.bound_locked(source.payment_id, :plan)
+
+                   PaystackDisputeFence.refund_clear_locked?(source.payment_id)
+                 end)
+
+        contradictory = paystack_dispute_event(source, "731", "resolved", "declined")
+        contradictory_raw = Jason.encode!(contradictory)
+
+        assert :ok =
+                 HostedPaymentEvidence.ingest_paystack_dispute_fixture(
+                   contradictory_raw,
+                   [sign_paystack_fixture(contradictory_raw)]
+                 )
+
+        assert {:error, :unavailable} =
+                 PaystackDisputeEvidence.receive_read(
+                   dispute.id,
+                   reserved.read_token,
+                   Jason.encode!(%{status: true, data: contradictory["data"]}),
+                   %{"status" => true, "data" => contradictory["data"]}
+                 )
+
+        assert %{
+                 state: :conflict,
+                 provider_status: "pending",
+                 resolution: nil,
+                 reconcile_version: 2,
+                 effect_version: 1
+               } =
+                 Ash.get!(PaystackDisputeCase, dispute.id, authorize?: false)
+
+        assert 2 ==
+                 PaystackDisputeReceipt
+                 |> Ash.Query.filter(payment_id == ^source.payment_id)
+                 |> Ash.count!(authorize?: false)
+
+        assert 0 ==
+                 PaystackDisputeReceipt
+                 |> Ash.Query.filter(payment_id == ^source.payment_id and source == :read)
+                 |> Ash.count!(authorize?: false)
+      end)
+    after
+      if is_nil(previous_key),
+        do: Application.delete_env(:new_you, :fixture_webhook_key),
+        else: Application.put_env(:new_you, :fixture_webhook_key, previous_key)
+    end
+  end
+
+  test "Paystack disputes reconcile through TEST loopback and deliver source-specific consequences" do
+    previous_key = Application.get_env(:new_you, :fixture_webhook_key)
+    key = :crypto.strong_rand_bytes(32)
+    Application.put_env(:new_you, :fixture_webhook_key, key)
+
+    try do
+      P813HoldFixture.with_fixture(fn _fixture ->
+        Application.put_env(:new_you, :fixture_webhook_key, key)
+        payer = verified_party()
+        recipient = verified_party()
+        assert :ok = establish_clear_eligibility(recipient)
+        publish!(:bundle)
+        source = qualified_plan_source(payer, recipient, :bundle)
+        grant_original_plan(source)
+        {:ok, assessment} = lookup(payer.credentials, source.payment_id, :assessment)
+
+        assert {:ok, _} =
+                 Ash.create(
+                   NewYou.Entitlements.PlanRight,
+                   assessment
+                   |> Map.take([:purchase_id, :payment_id, :recipient_id])
+                   |> Map.put(:component, :assessment),
+                   action: :grant,
+                   authorize?: false
+                 )
+
+        publish!(:plan)
+        independent = qualified_plan_source(payer, verified_party())
+        grant_original_plan(independent)
+
+        open_event = paystack_dispute_event(source, "741", "pending", nil)
+        open_raw = Jason.encode!(open_event)
+
+        assert :ok =
+                 HostedPaymentEvidence.ingest_paystack_dispute_fixture(
+                   open_raw,
+                   [sign_paystack_fixture(open_raw)]
+                 )
+
+        dispute = dispute_case(source.payment_id, "741")
+        assert dispute.state == :contested
+        assert :ok = Commerce.deliver_paystack_dispute(dispute.id)
+        assert_component_right(source, :plan, :suspended)
+        assert_component_right(source, :assessment, :suspended)
+        assert_source_right(independent, :held_unconsumed)
+        assert {:ok, []} = NewYou.Entitlements.plan_rights(recipient.credentials)
+
+        restored_data =
+          open_event["data"] |> Map.put("status", "resolved") |> Map.put("resolution", "declined")
+
+        owner = self()
+
+        HostedCheckoutReceiver.with_bound_receiver(
+          fn conn, _ ->
+            send(owner, {:paystack_dispute_get, conn.method, conn.request_path})
+            assert conn.method == "GET"
+            assert conn.request_path == "/__test/dispute/741"
+            HostedCheckoutReceiver.json(conn, 200, %{status: true, data: restored_data})
+          end,
+          fn listener, _tag ->
+            {program, args} =
+              FreshMix.command([
+                "run",
+                "--no-compile",
+                "test/proof/well195_paystack_dispute_restart.exs"
+              ])
+
+            input =
+              Jason.encode!(%{
+                case_id: dispute.id,
+                port: listener.port,
+                certificate: Base.encode64(listener.certificate)
+              })
+
+            restart_result = P815Port.run(program, args, input, 60_000)
+
+            assert %{status: :ok, cleanup: :confirmed, marker: :well195_completed} =
+                     restart_result
+
+            assert_receive {:paystack_dispute_get, "GET", "/__test/dispute/741"}
+          end
+        )
+
+        restored = Ash.get!(PaystackDisputeCase, dispute.id, authorize?: false)
+        assert restored.state == :restored
+        assert restored.reconcile_version == 3
+        assert restored.acknowledged_version == 2
+        assert_component_right(source, :plan, :held_unconsumed)
+        assert_component_right(source, :assessment, :held_unconsumed)
+        assert_source_right(independent, :held_unconsumed)
+        assert {:ok, [_]} = NewYou.Entitlements.plan_rights(recipient.credentials)
+
+        stale_restored_event =
+          open_event
+          |> Map.put("event", "charge.dispute.remind")
+          |> put_in(["data", "status"], "awaiting-merchant-feedback")
+
+        stale_restored_raw = Jason.encode!(stale_restored_event)
+
+        assert :ok =
+                 HostedPaymentEvidence.ingest_paystack_dispute_fixture(
+                   stale_restored_raw,
+                   [sign_paystack_fixture(stale_restored_raw)]
+                 )
+
+        restored_after_stale = Ash.get!(PaystackDisputeCase, dispute.id, authorize?: false)
+        assert restored_after_stale.state == :restored
+        assert restored_after_stale.qualified_effect == :restore
+        assert restored_after_stale.effect_version == restored.effect_version
+        assert %DateTime{} = restored_after_stale.read_after
+
+        transaction_amount = payment_amount(source.payment_id)
+
+        lost_data =
+          open_event["data"]
+          |> Map.put("id", "742")
+          |> Map.put("status", "resolved")
+          |> Map.put("resolution", "merchant-accepted")
+          |> Map.put("refund_amount", transaction_amount)
+          |> Map.put("currency", "ZAR")
+
+        lost_event = %{open_event | "event" => "charge.dispute.resolve", "data" => lost_data}
+        lost_raw = Jason.encode!(lost_event)
+
+        assert :ok =
+                 HostedPaymentEvidence.ingest_paystack_dispute_fixture(
+                   lost_raw,
+                   [sign_paystack_fixture(lost_raw)]
+                 )
+
+        lost = dispute_case(source.payment_id, "742")
+        assert lost.state == :unresolved
+        qualify_paystack_dispute(lost.id, :lost)
+        assert :ok = Commerce.deliver_paystack_dispute(lost.id)
+        assert_component_right(source, :plan, :ended)
+        assert_component_right(source, :assessment, :ended)
+        assert_source_right(independent, :held_unconsumed)
+        qualified_lost = Ash.get!(PaystackDisputeCase, lost.id, authorize?: false)
+
+        stale_lost_event =
+          lost_event
+          |> Map.put("event", "charge.dispute.remind")
+          |> put_in(["data", "status"], "pending")
+
+        stale_lost_raw = Jason.encode!(stale_lost_event)
+
+        assert :ok =
+                 HostedPaymentEvidence.ingest_paystack_dispute_fixture(
+                   stale_lost_raw,
+                   [sign_paystack_fixture(stale_lost_raw)]
+                 )
+
+        lost_after_stale = Ash.get!(PaystackDisputeCase, lost.id, authorize?: false)
+        assert lost_after_stale.state == :lost
+        assert lost_after_stale.qualified_effect == :end
+        assert lost_after_stale.effect_version == qualified_lost.effect_version
+        assert %DateTime{} = lost_after_stale.read_after
+
+        late_recipient = verified_party()
+        assert :ok = establish_clear_eligibility(late_recipient)
+        publish!(:bundle)
+        late_source = qualified_plan_source(payer, late_recipient, :bundle)
+        assert {:ok, late_consequence} = establish_original_plan_consequence(late_source)
+        late_event = paystack_dispute_event(late_source, "743", "pending", nil)
+        late_raw = Jason.encode!(late_event)
+
+        assert :ok =
+                 HostedPaymentEvidence.ingest_paystack_dispute_fixture(
+                   late_raw,
+                   [sign_paystack_fixture(late_raw)]
+                 )
+
+        late_dispute = dispute_case(late_source.payment_id, "743")
+        assert :ok = Commerce.deliver_paystack_dispute(late_dispute.id)
+
+        assert {:error, :delivery_unavailable} =
+                 Commerce.deliver_plan_payment_consequence(late_consequence.id)
+
+        assert {:ok, [open_consequence]} =
+                 Commerce.open_plan_payment_consequences(late_source.purchase_id)
+
+        assert open_consequence == late_consequence.id
+
+        qualify_paystack_dispute(late_dispute.id, :restored)
+        assert :ok = Commerce.deliver_paystack_dispute(late_dispute.id)
+
+        assert {:ok, %NewYou.Entitlements.PlanRight{payment_id: payment_id}} =
+                 Commerce.deliver_plan_payment_consequence(late_consequence.id)
+
+        assert payment_id == late_source.payment_id
+        assert {:ok, []} = Commerce.open_plan_payment_consequences(late_source.purchase_id)
+      end)
+    after
+      if is_nil(previous_key),
+        do: Application.delete_env(:new_you, :fixture_webhook_key),
+        else: Application.put_env(:new_you, :fixture_webhook_key, previous_key)
+    end
+  end
+
+  test "Paystack dispute replay, contradiction and stale read preserve the authenticated current case" do
+    previous_key = Application.get_env(:new_you, :fixture_webhook_key)
+    key = :crypto.strong_rand_bytes(32)
+    Application.put_env(:new_you, :fixture_webhook_key, key)
+
+    try do
+      P813HoldFixture.with_fixture(fn _fixture ->
+        Application.put_env(:new_you, :fixture_webhook_key, key)
+        payer = verified_party()
+        recipient = verified_party()
+        publish!(:plan)
+        source = qualified_plan_source(payer, recipient)
+
+        event_a = paystack_dispute_event(source, "751", "pending", nil)
+        event_a = put_in(event_a, ["data", "dueAt"], "2026-12-01T00:00:00Z")
+        raw_a = Jason.encode!(event_a)
+
+        assert :ok =
+                 HostedPaymentEvidence.ingest_paystack_dispute_fixture(raw_a, [
+                   sign_paystack_fixture(raw_a)
+                 ])
+
+        dispute = dispute_case(source.payment_id, "751")
+
+        assert {:ok, {:ok, reserved}} =
+                 Ash.transact(Purchase, fn ->
+                   current = Ash.get!(PaystackDisputeCase, dispute.id, authorize?: false)
+                   Ash.update(current, %{}, action: :reserve_read, authorize?: false)
+                 end)
+
+        event_b =
+          event_a
+          |> Map.put("event", "charge.dispute.remind")
+          |> put_in(["data", "dueAt"], "2026-12-02T00:00:00Z")
+
+        raw_b = Jason.encode!(event_b)
+
+        assert :ok =
+                 HostedPaymentEvidence.ingest_paystack_dispute_fixture(raw_b, [
+                   sign_paystack_fixture(raw_b)
+                 ])
+
+        current = Ash.get!(PaystackDisputeCase, dispute.id, authorize?: false)
+        assert current.due_at == "2026-12-02T00:00:00Z"
+        assert current.read_token == reserved.read_token
+        assert current.reconcile_version == 2
+        assert current.effect_version == 1
+
+        assert :ok =
+                 HostedPaymentEvidence.ingest_paystack_dispute_fixture(raw_a, [
+                   sign_paystack_fixture(raw_a)
+                 ])
+
+        replayed = Ash.get!(PaystackDisputeCase, dispute.id, authorize?: false)
+        assert replayed.last_receipt_id == current.last_receipt_id
+        assert replayed.read_token == reserved.read_token
+        assert replayed.reconcile_version == 2
+
+        assert {:ok, {:ok, false}} =
+                 Ash.transact(Purchase, fn ->
+                   PaystackDisputeFence.refund_clear_locked?(source.payment_id)
+                 end)
+
+        event_conflict =
+          event_a
+          |> Map.put("event", "charge.dispute.resolve")
+          |> update_in(
+            ["data"],
+            &(&1 |> Map.put("status", "resolved") |> Map.put("resolution", "declined"))
+          )
+
+        raw_conflict = Jason.encode!(event_conflict)
+
+        assert :ok =
+                 HostedPaymentEvidence.ingest_paystack_dispute_fixture(
+                   raw_conflict,
+                   [sign_paystack_fixture(raw_conflict)]
+                 )
+
+        assert %{state: :conflict, provider_status: "pending", resolution: nil, read_token: nil} =
+                 Ash.get!(PaystackDisputeCase, dispute.id, authorize?: false)
+
+        assert {:error, :unavailable} =
+                 PaystackDisputeEvidence.receive_read(
+                   dispute.id,
+                   reserved.read_token,
+                   Jason.encode!(%{status: true, data: event_a["data"]}),
+                   %{"status" => true, "data" => event_a["data"]}
+                 )
+
+        assert 0 ==
+                 PaystackDisputeReceipt
+                 |> Ash.Query.filter(payment_id == ^source.payment_id and source == :read)
+                 |> Ash.count!(authorize?: false)
+      end)
+    after
+      if is_nil(previous_key),
+        do: Application.delete_env(:new_you, :fixture_webhook_key),
+        else: Application.put_env(:new_you, :fixture_webhook_key, previous_key)
+    end
+  end
+
+  test "partial or currency-mismatched dispute evidence withholds grants without suspending every component" do
+    previous_key = Application.get_env(:new_you, :fixture_webhook_key)
+    key = :crypto.strong_rand_bytes(32)
+    Application.put_env(:new_you, :fixture_webhook_key, key)
+
+    try do
+      P813HoldFixture.with_fixture(fn _fixture ->
+        Application.put_env(:new_you, :fixture_webhook_key, key)
+        payer = verified_party()
+        recipient = verified_party()
+        assert :ok = establish_clear_eligibility(recipient)
+        publish!(:bundle)
+        source = qualified_plan_source(payer, recipient, :bundle)
+        grant_original_plan(source)
+
+        {:ok, assessment} = lookup(payer.credentials, source.payment_id, :assessment)
+
+        assert {:ok, _} =
+                 Ash.create(
+                   NewYou.Entitlements.PlanRight,
+                   assessment
+                   |> Map.take([:purchase_id, :payment_id, :recipient_id])
+                   |> Map.put(:component, :assessment),
+                   action: :grant,
+                   authorize?: false
+                 )
+
+        event = paystack_dispute_event(source, "7519", "pending", nil)
+
+        event =
+          put_in(event, ["data", "refund_amount"], div(payment_amount(source.payment_id), 2))
+
+        event = put_in(event, ["data", "currency"], "USD")
+        raw = Jason.encode!(event)
+
+        assert :ok =
+                 HostedPaymentEvidence.ingest_paystack_dispute_fixture(raw, [
+                   sign_paystack_fixture(raw)
+                 ])
+
+        dispute = dispute_case(source.payment_id, "7519")
+        assert dispute.state == :unresolved
+        assert dispute.qualified_effect == :none
+        assert dispute.effect_version == 0
+        assert_component_right(source, :plan, :held_unconsumed)
+
+        assert {:ok, %{plan: :held_unconsumed, assessment: :available_unused}} =
+                 NewYou.Entitlements.fixture_purchase_rights(
+                   recipient.credentials,
+                   source.purchase_id
+                 )
+
+        assert {:ok, [_]} = NewYou.Entitlements.plan_rights(recipient.credentials)
+      end)
+    after
+      if is_nil(previous_key),
+        do: Application.delete_env(:new_you, :fixture_webhook_key),
+        else: Application.put_env(:new_you, :fixture_webhook_key, previous_key)
+    end
+  end
+
+  test "the Paystack correction fence holds dispute-first and refund-first orderings" do
+    previous_key = Application.get_env(:new_you, :fixture_webhook_key)
+    key = :crypto.strong_rand_bytes(32)
+    Application.put_env(:new_you, :fixture_webhook_key, key)
+
+    try do
+      P813HoldFixture.with_fixture(fn fixture ->
+        Application.put_env(:new_you, :fixture_webhook_key, key)
+        payer = verified_party()
+        publish!(:plan)
+
+        dispute_first = qualified_plan_source(payer, verified_party())
+        dispute_first_intent = authorize_paystack_refund(fixture, payer, dispute_first)
+        first_event = paystack_dispute_event(dispute_first, "761", "pending", nil)
+        first_raw = Jason.encode!(first_event)
+
+        assert :ok =
+                 HostedPaymentEvidence.ingest_paystack_dispute_fixture(
+                   first_raw,
+                   [sign_paystack_fixture(first_raw)]
+                 )
+
+        owner = self()
+
+        HostedCheckoutReceiver.with_bound_receiver(
+          fn conn, _payload ->
+            send(owner, :unexpected_refund_post)
+            HostedCheckoutReceiver.json(conn, 200, %{status: true})
+          end,
+          fn listener, _tag ->
+            assert {:error, :refund_dispatch_unavailable} =
+                     PaystackRefundDispatch.dispatch(
+                       payer.credentials,
+                       dispute_first_intent.id,
+                       listener
+                     )
+
+            refute_received :unexpected_refund_post
+          end
+        )
+
+        assert %{state: :owed, claim_id: nil} =
+                 Ash.get!(PaystackRefundIntent, dispute_first_intent.id, authorize?: false)
+
+        refund_first = qualified_plan_source(payer, verified_party())
+        refund_first_intent = authorize_paystack_refund(fixture, payer, refund_first)
+        owner = self()
+
+        HostedCheckoutReceiver.with_bound_receiver(
+          fn conn, _payload ->
+            send(owner, {:refund_post_waiting, self()})
+
+            receive do
+              :release_refund -> HostedCheckoutReceiver.json(conn, 200, %{status: true})
+            after
+              5_000 -> raise "local refund receiver was not released"
+            end
+          end,
+          fn listener, tag ->
+            dispatch =
+              Task.async(fn ->
+                Sandbox.unboxed_run(Repo, fn ->
+                  PaystackRefundDispatch.dispatch(
+                    payer.credentials,
+                    refund_first_intent.id,
+                    listener
+                  )
+                end)
+              end)
+
+            assert_receive {:refund_post_waiting, receiver}, 2_000
+            assert_receive {^tag, "POST", "/refund", _, _}, 2_000
+
+            second_event = paystack_dispute_event(refund_first, "762", "pending", nil)
+            second_raw = Jason.encode!(second_event)
+
+            assert :ok =
+                     HostedPaymentEvidence.ingest_paystack_dispute_fixture(
+                       second_raw,
+                       [sign_paystack_fixture(second_raw)]
+                     )
+
+            assert %{state: :contested, effect_version: 1} =
+                     dispute_case(refund_first.payment_id, "762")
+
+            assert %{state: :unresolved, claim_id: claim_id} =
+                     Ash.get!(PaystackRefundIntent, refund_first_intent.id, authorize?: false)
+
+            assert is_binary(claim_id)
+            send(receiver, :release_refund)
+            assert {:ok, _} = Task.await(dispatch, 3_000)
+            refute_received {^tag, "POST", "/refund", _, _}
+          end
+        )
+      end)
+    after
+      if is_nil(previous_key),
+        do: Application.delete_env(:new_you, :fixture_webhook_key),
+        else: Application.put_env(:new_you, :fixture_webhook_key, previous_key)
+    end
+  end
+
+  test "retained processed refund settles after dispute restoration exhausts reads" do
+    previous_key = Application.get_env(:new_you, :fixture_webhook_key)
+    key = :crypto.strong_rand_bytes(32)
+    Application.put_env(:new_you, :fixture_webhook_key, key)
+
+    try do
+      P813HoldFixture.with_fixture(fn fixture ->
+        Application.put_env(:new_you, :fixture_webhook_key, key)
+        payer = verified_party()
+        recipient = verified_party()
+        assert :ok = establish_clear_eligibility(recipient)
+        publish!(:bundle)
+        source = qualified_plan_source(payer, recipient, :bundle)
+        intent = authorize_paystack_refund(fixture, payer, source)
+
+        [refund_obligation] =
+          NewYou.Commerce.FixtureRefund
+          |> Ash.Query.filter(payment_id == ^source.payment_id and allocation == :plan)
+          |> Ash.read!(authorize?: false)
+
+        {:ok, assessment} = lookup(payer.credentials, source.payment_id, :assessment)
+
+        assert {:ok, _} =
+                 Ash.create(
+                   NewYou.Entitlements.PlanRight,
+                   assessment
+                   |> Map.take([:purchase_id, :payment_id, :recipient_id])
+                   |> Map.put(:component, :assessment),
+                   action: :grant,
+                   authorize?: false
+                 )
+
+        with_partial_refund_receiver([intent], fn listener, tag ->
+          assert {:ok, %{state: :unresolved}} =
+                   PaystackRefundDispatch.dispatch(payer.credentials, intent.id, listener)
+
+          assert_receive {^tag, "POST", "/refund", _, _}
+
+          event = paystack_dispute_event(source, "764", "pending", nil)
+          raw = Jason.encode!(event)
+
+          assert :ok =
+                   HostedPaymentEvidence.ingest_paystack_dispute_fixture(raw, [
+                     sign_paystack_fixture(raw)
+                   ])
+
+          dispute = dispute_case(source.payment_id, "764")
+          assert :ok = Commerce.deliver_paystack_dispute(dispute.id)
+          assert_component_right(source, :plan, :suspended)
+          assert_component_right(source, :assessment, :suspended)
+
+          second_event = paystack_dispute_event(source, "765", "pending", nil)
+          second_raw = Jason.encode!(second_event)
+
+          assert :ok =
+                   HostedPaymentEvidence.ingest_paystack_dispute_fixture(
+                     second_raw,
+                     [sign_paystack_fixture(second_raw)]
+                   )
+
+          second_dispute = dispute_case(source.payment_id, "765")
+          assert :ok = Commerce.deliver_paystack_dispute(second_dispute.id)
+
+          assert {:unresolved, :competing_dispute} = recover(intent.id, listener)
+          assert_receive {^tag, "GET", "/refund", _, _}
+
+          assert [%{status: :processed, source: :reconciliation}] =
+                   refund_receipts(intent.id, :reconciliation)
+
+          assert %{state: :owed, paystack_processed_receipt_id: nil} =
+                   read_obligation(refund_obligation.id)
+
+          for _ <- 1..6 do
+            assert %{reconcile_after: %DateTime{} = due} =
+                     Ash.get!(PaystackRefundIntent, intent.id, authorize?: false)
+
+            assert :ok = read_at(intent.id, due)
+          end
+
+          assert %{state: :unresolved, reconcile_round: 6, reconcile_after: nil} =
+                   Ash.get!(PaystackRefundIntent, intent.id, authorize?: false)
+
+          qualify_paystack_dispute(dispute.id, :restored)
+          qualify_paystack_dispute(second_dispute.id, :restored)
+          assert :ok = PaystackRefundDispatch.reconcile_retained_processed_for_dispute(dispute.id)
+          assert :ok = Commerce.deliver_paystack_dispute(dispute.id)
+          assert :ok = Commerce.deliver_paystack_dispute(second_dispute.id)
+
+          stable_effects =
+            Enum.map([dispute.id, second_dispute.id], fn id ->
+              current = Ash.get!(PaystackDisputeCase, id, authorize?: false)
+              {id, current.effect_version, current.acknowledged_version}
+            end)
+
+          assert :ok = Commerce.deliver_paystack_dispute(dispute.id)
+          assert :ok = Commerce.deliver_paystack_dispute(second_dispute.id)
+
+          assert stable_effects ==
+                   Enum.map([dispute.id, second_dispute.id], fn id ->
+                     current = Ash.get!(PaystackDisputeCase, id, authorize?: false)
+                     {id, current.effect_version, current.acknowledged_version}
+                   end)
+        end)
+
+        refund = Ash.get!(NewYou.Commerce.FixtureRefund, refund_obligation.id, authorize?: false)
+
+        [processed_receipt] = refund_receipts(intent.id, :reconciliation)
+
+        assert refund.state == :processed
+        assert refund.paystack_processed_receipt_id == processed_receipt.id
+        assert_component_right(source, :plan, :ended)
+        assert_component_right(source, :assessment, :held_unconsumed)
+        assert {:ok, []} = NewYou.Entitlements.plan_rights(recipient.credentials)
+
+        assert {:ok, %{plan: :ended, assessment: :available_unused}} =
+                 NewYou.Entitlements.fixture_purchase_rights(
+                   recipient.credentials,
+                   source.purchase_id
+                 )
+      end)
+    after
+      if is_nil(previous_key),
+        do: Application.delete_env(:new_you, :fixture_webhook_key),
+        else: Application.put_env(:new_you, :fixture_webhook_key, previous_key)
+    end
+  end
+
+  test "an ambiguous dispute after a refund claim withholds grants without suspending rights" do
+    previous_key = Application.get_env(:new_you, :fixture_webhook_key)
+    key = :crypto.strong_rand_bytes(32)
+    Application.put_env(:new_you, :fixture_webhook_key, key)
+
+    try do
+      P813HoldFixture.with_fixture(fn fixture ->
+        Application.put_env(:new_you, :fixture_webhook_key, key)
+        payer = verified_party()
+        recipient = verified_party()
+        assert :ok = establish_clear_eligibility(recipient)
+        publish!(:bundle)
+        source = qualified_plan_source(payer, recipient, :bundle)
+        intent = authorize_paystack_refund(fixture, payer, source)
+
+        {:ok, assessment} = lookup(payer.credentials, source.payment_id, :assessment)
+
+        assert {:ok, _} =
+                 Ash.create(
+                   NewYou.Entitlements.PlanRight,
+                   assessment
+                   |> Map.take([:purchase_id, :payment_id, :recipient_id])
+                   |> Map.put(:component, :assessment),
+                   action: :grant,
+                   authorize?: false
+                 )
+
+        owner = self()
+
+        HostedCheckoutReceiver.with_bound_receiver(
+          fn conn, _ ->
+            send(owner, {:ambiguous_dispute_refund_post, self()})
+
+            receive do
+              :release_refund -> HostedCheckoutReceiver.json(conn, 200, %{status: true})
+            after
+              5_000 -> raise "local refund receiver was not released"
+            end
+          end,
+          fn listener, tag ->
+            dispatch =
+              Task.async(fn ->
+                Sandbox.unboxed_run(Repo, fn ->
+                  PaystackRefundDispatch.dispatch(payer.credentials, intent.id, listener)
+                end)
+              end)
+
+            assert_receive {:ambiguous_dispute_refund_post, receiver}, 2_000
+            assert_receive {^tag, "POST", "/refund", _, _}, 2_000
+            event = paystack_dispute_event(source, "765", "pending", nil)
+            event = put_in(event, ["data", "refund_amount"], div(source.amount_minor, 2))
+            event = put_in(event, ["data", "currency"], "USD")
+            raw = Jason.encode!(event)
+
+            assert :ok =
+                     Sandbox.unboxed_run(Repo, fn ->
+                       HostedPaymentEvidence.ingest_paystack_dispute_fixture(
+                         raw,
+                         [sign_paystack_fixture(raw)]
+                       )
+                     end)
+
+            dispute = dispute_case(source.payment_id, "765")
+            assert dispute.state == :unresolved
+            assert dispute.qualified_effect == :none
+
+            assert {:ok, {:ok, :withhold}} =
+                     Ash.transact(Purchase, fn ->
+                       PaystackDisputeCase.right_effect_locked(source.payment_id)
+                     end)
+
+            assert_component_right(source, :plan, :held_unconsumed)
+            assert_component_right(source, :assessment, :held_unconsumed)
+            assert {:ok, [_]} = NewYou.Entitlements.plan_rights(recipient.credentials)
+            send(receiver, :release_refund)
+            assert {:ok, _} = Task.await(dispatch, 3_000)
+          end
+        )
+      end)
+    after
+      if is_nil(previous_key),
+        do: Application.delete_env(:new_you, :fixture_webhook_key),
+        else: Application.put_env(:new_you, :fixture_webhook_key, previous_key)
+    end
+  end
+
+  test "independent PostgreSQL contention between dispute receipt and refund claim keeps the source fenced" do
+    previous_key = Application.get_env(:new_you, :fixture_webhook_key)
+    key = :crypto.strong_rand_bytes(32)
+    Application.put_env(:new_you, :fixture_webhook_key, key)
+
+    try do
+      P813HoldFixture.with_fixture(fn fixture ->
+        Application.put_env(:new_you, :fixture_webhook_key, key)
+        payer = verified_party()
+        publish!(:plan)
+        source = qualified_plan_source(payer, verified_party())
+        intent = authorize_paystack_refund(fixture, payer, source)
+        event = paystack_dispute_event(source, "763", "pending", nil)
+        raw = Jason.encode!(event)
+        signature = sign_paystack_fixture(raw)
+        parent = self()
+
+        HostedCheckoutReceiver.with_bound_receiver(
+          fn conn, _ ->
+            send(parent, {:contended_dispute_refund_post, conn.method, conn.request_path})
+            HostedCheckoutReceiver.json(conn, 200, %{status: true})
+          end,
+          fn listener, _tag ->
+            results =
+              contend_distinct(
+                fn ->
+                  HostedPaymentEvidence.ingest_paystack_dispute_fixture(raw, [signature])
+                end,
+                fn -> PaystackRefundDispatch.dispatch(payer.credentials, intent.id, listener) end
+              )
+
+            assert [:ok, dispatch_result] = results
+
+            case dispatch_result do
+              {:ok, _intent} ->
+                assert_receive {:contended_dispute_refund_post, "POST", "/refund"}, 2_000
+                assert :contested == dispute_case(source.payment_id, "763").state
+
+              {:error, :refund_dispatch_unavailable} ->
+                refute_received {:contended_dispute_refund_post, _, _}
+                assert :contested == dispute_case(source.payment_id, "763").state
+            end
+          end
+        )
+
+        case Ash.get!(PaystackRefundIntent, intent.id, authorize?: false) do
+          %{state: :unresolved, claim_id: claim_id} when is_binary(claim_id) ->
+            assert :contested == dispute_case(source.payment_id, "763").state
+
+          %{state: :owed, claim_id: nil} ->
+            assert :contested == dispute_case(source.payment_id, "763").state
+        end
+      end)
+    after
+      if is_nil(previous_key),
+        do: Application.delete_env(:new_you, :fixture_webhook_key),
+        else: Application.put_env(:new_you, :fixture_webhook_key, previous_key)
+    end
   end
 
   test "a pending refund that fails still leaves the approved refund owed" do
@@ -453,6 +1308,79 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
              PaystackRefundSource.locked(payer.credentials, payment.id, :plan)
 
     source
+  end
+
+  defp paystack_dispute_event(source, dispute_id, status, resolution) do
+    %{
+      "event" =>
+        cond do
+          status == "pending" ->
+            "charge.dispute.create"
+
+          status in ["awaiting-merchant-feedback", "awaiting-bank-feedback"] ->
+            "charge.dispute.remind"
+
+          true ->
+            "charge.dispute.resolve"
+        end,
+      "data" => %{
+        "id" => dispute_id,
+        "domain" => "test",
+        "status" => status,
+        "resolution" => resolution,
+        "refund_amount" => payment_amount(source.payment_id),
+        "currency" => source.currency,
+        "transaction" => %{
+          "id" => source.transaction_id,
+          "domain" => "test",
+          "reference" => source_reference(source.payment_id),
+          "amount" => payment_amount(source.payment_id),
+          "currency" => source.currency
+        }
+      }
+    }
+  end
+
+  defp source_reference(payment_id) do
+    payment = Ash.get!(VerifiedPayment, payment_id, authorize?: false)
+    Ash.get!(HostedPaymentReceipt, payment.provider_receipt_id, authorize?: false).reference
+  end
+
+  defp payment_amount(payment_id) do
+    payment = Ash.get!(VerifiedPayment, payment_id, authorize?: false)
+    Ash.get!(HostedPaymentReceipt, payment.provider_receipt_id, authorize?: false).amount_minor
+  end
+
+  defp dispute_case(payment_id, dispute_id) do
+    [dispute] =
+      PaystackDisputeCase
+      |> Ash.Query.filter(payment_id == ^payment_id and dispute_id == ^dispute_id)
+      |> Ash.read!(authorize?: false)
+
+    dispute
+  end
+
+  defp qualify_paystack_dispute(id, outcome) when outcome in [:restored, :lost] do
+    dispute = Ash.get!(PaystackDisputeCase, id, authorize?: false)
+
+    Ash.update!(dispute, %{outcome: outcome},
+      action: :qualify_test_outcome,
+      authorize?: false
+    )
+  end
+
+  defp assert_component_right(source, component, state) do
+    rights =
+      NewYou.Entitlements.PlanRight
+      |> Ash.Query.filter(payment_id == ^source.payment_id and component == ^component)
+      |> Ash.read!(authorize?: false)
+
+    assert [%{state: ^state}] = rights
+  end
+
+  defp sign_paystack_fixture(raw) do
+    key = Application.fetch_env!(:new_you, :fixture_webhook_key)
+    :crypto.mac(:hmac, :sha512, key, raw) |> Base.encode16(case: :lower)
   end
 
   defp finish_order(mode, source, _payer, _recipient, _)
@@ -1192,6 +2120,12 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
   end
 
   defp grant_original_plan(source) do
+    assert {:ok, consequence} = establish_original_plan_consequence(source)
+    result = Commerce.deliver_plan_payment_consequence(consequence.id)
+    assert {:ok, _} = result, "original paid Plan delivery returned #{inspect(result)}"
+  end
+
+  defp establish_original_plan_consequence(source) do
     assert {:ok, consequence} =
              Ash.create(
                Commerce.PaymentConsequence,
@@ -1200,7 +2134,7 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
                authorize?: false
              )
 
-    assert {:ok, _} = Commerce.deliver_plan_payment_consequence(consequence.id)
+    {:ok, consequence}
   end
 
   defp approve_refund(fixture, source) do
@@ -1230,6 +2164,21 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
     assert :ok = NewYou.Privacy.allow_fixture_commercial_case(source.payer_id, source.purchase_id)
 
     {maker, checker, propose.id, check.id, apply.id, inspect_grant.id}
+  end
+
+  defp authorize_paystack_refund(fixture, payer, source) do
+    grant_original_plan(source)
+    grants = correction_grants(fixture, source)
+    _refund = approve_component_refund(source, grants)
+
+    assert {:ok, intent} =
+             PaystackRefundDispatch.reserve_approved(
+               payer.credentials,
+               source.payment_id,
+               :plan
+             )
+
+    intent
   end
 
   defp approve_component_refund(source, {maker, checker, propose, check, apply, inspect_grant}) do
@@ -1960,6 +2909,19 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
   end
 
   defp contend(operation), do: contend_pair(operation, operation)
+
+  defp contend_distinct(first_action, second_action) do
+    parent = self()
+
+    tasks = [start_contender(parent, first_action), start_contender(parent, second_action)]
+
+    assert_receive {:ready, first, first_backend}, 2_000
+    assert_receive {:ready, second, second_backend}, 2_000
+    refute first_backend == second_backend
+    send(first, :contend)
+    send(second, :contend)
+    Task.await_many(tasks)
+  end
 
   defp contend_pair(first_action, second_action) do
     parent = self()

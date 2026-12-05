@@ -197,6 +197,15 @@ defmodule NewYou.Commerce.FixtureRefund do
         change set_attribute(:state, :processed)
       end
 
+      update :satisfy_paystack do
+        public? false
+        accept [:provider_refund_id, :paystack_processed_receipt_id, :processed_at]
+        change filter(expr(not dispatchable? and state == :owed))
+        change set_attribute(:state, :processed)
+        change set_attribute(:verify_after, nil)
+        validate present([:provider_refund_id, :paystack_processed_receipt_id, :processed_at])
+      end
+
       update :defer_read do
         public? false
         accept [:verify_after, :verify_round]

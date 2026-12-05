@@ -1,0 +1,227 @@
+if Mix.env() in [:dev, :test] do
+  defmodule NewYou.Commerce.PaystackDisputeEvidence do
+    @moduledoc false
+
+    alias NewYou.Commerce.{
+      HostedPaymentReceipt,
+      PaystackDisputeCase,
+      PaystackDisputeObservation,
+      PaystackDisputeReceipt,
+      Purchase,
+      VerifiedPayment
+    }
+
+    alias NewYou.Repo
+
+    require Ash.Query
+
+    @unavailable {:error, :dispute_unavailable}
+
+    @doc false
+    @spec receive_webhook(binary(), map()) :: :ok | {:error, :unsupported | :unavailable}
+    def receive_webhook(raw, event) when is_binary(raw) and is_map(event) do
+      with false <- Ash.DataLayer.in_transaction?(Purchase),
+           {:ok, observation} <- PaystackDisputeObservation.webhook(event),
+           {:ok, %PaystackDisputeReceipt{} = receipt} <-
+             Repo.without_query_telemetry(fn ->
+               Ash.transact(Purchase, fn -> persist_locked(raw, observation) end)
+             end),
+           true <- independently_visible?(receipt.id) do
+        :ok
+      else
+        {:error, :unsupported} -> {:error, :unsupported}
+        {:ok, :unsupported} -> {:error, :unsupported}
+        _ -> @unavailable
+      end
+    end
+
+    def receive_webhook(_, _), do: {:error, :unsupported}
+
+    @doc false
+    @spec receive_read(binary(), binary(), binary(), map()) :: :ok | {:error, :unavailable}
+    def receive_read(case_id, token, raw, %{"status" => true, "data" => data})
+        when is_binary(case_id) and is_binary(token) and is_binary(raw) and is_map(data) do
+      with {:ok, observation} <- PaystackDisputeObservation.api_read(data),
+           {:ok, receipt_id} <-
+             Repo.without_query_telemetry(fn ->
+               Ash.transact(Purchase, fn ->
+                 persist_read_locked(case_id, token, raw, observation)
+               end)
+             end),
+           true <- independently_visible_read?(case_id, receipt_id) do
+        :ok
+      else
+        _ -> {:error, :unavailable}
+      end
+    end
+
+    def receive_read(_, _, _, _), do: {:error, :unavailable}
+
+    defp persist_locked(raw, observation) do
+      with {:ok, %VerifiedPayment{} = payment} <- payment_for(observation.transaction_id),
+           {:ok, %Purchase{} = purchase} <- lock_purchase(payment.purchase_id),
+           {:ok, %HostedPaymentReceipt{} = source} <- source_receipt(payment),
+           :ok <- source_matches(source, purchase, payment, observation),
+           {:ok, receipt} <- create_receipt(raw, observation, payment.id, :webhook, nil),
+           {:ok, receipt} <- apply_webhook_receipt(receipt) do
+        receipt
+      else
+        {:error, :unsupported} -> :unsupported
+        _ -> @unavailable
+      end
+    end
+
+    defp persist_read_locked(case_id, token, raw, observation) do
+      with {:ok, %PaystackDisputeCase{} = initial_case} <-
+             Ash.get(PaystackDisputeCase, case_id, authorize?: false),
+           {:ok, %VerifiedPayment{} = payment} <-
+             Ash.get(VerifiedPayment, initial_case.payment_id, authorize?: false),
+           {:ok, %Purchase{} = purchase} <- lock_purchase(payment.purchase_id),
+           {:ok, %PaystackDisputeCase{} = current_case} <-
+             PaystackDisputeCase
+             |> Ash.Query.filter(id == ^case_id)
+             |> Ash.Query.lock(:for_update)
+             |> Ash.read_one(authorize?: false),
+           true <- current_case.read_token == token,
+           true <- current_case.dispute_id == observation.dispute_id,
+           {:ok, %HostedPaymentReceipt{} = source} <- source_receipt(payment),
+           :ok <- source_matches(source, purchase, payment, observation),
+           {:ok, receipt} <- create_receipt(raw, observation, payment.id, :read, token),
+           {:ok, %{reconcile_version: version}} <-
+             Ash.update(current_case, %{receipt_id: receipt.id},
+               action: :apply_receipt,
+               authorize?: false
+             ),
+           {:ok, _} <- mark_applied(receipt, version) do
+        receipt.id
+      else
+        _ -> {:error, :unavailable}
+      end
+    end
+
+    defp apply_webhook_receipt(%PaystackDisputeReceipt{applied_version: version} = receipt)
+         when is_integer(version),
+         do: {:ok, receipt}
+
+    defp apply_webhook_receipt(receipt) do
+      with {:ok, dispute} <-
+             Ash.create(PaystackDisputeCase, %{receipt_id: receipt.id},
+               action: :bind,
+               authorize?: false
+             ),
+           {:ok, %{reconcile_version: version}} <-
+             Ash.update(dispute, %{receipt_id: receipt.id},
+               action: :apply_receipt,
+               authorize?: false
+             ),
+           {:ok, _} <- mark_applied(receipt, version) do
+        {:ok, receipt}
+      end
+    end
+
+    defp mark_applied(receipt, version) do
+      Ash.update(receipt, %{applied_version: version},
+        action: :mark_applied,
+        authorize?: false
+      )
+    end
+
+    defp payment_for(transaction_id) do
+      VerifiedPayment
+      |> Ash.Query.filter(
+        provider_transaction_id == ^transaction_id and not is_nil(provider_receipt_id)
+      )
+      |> Ash.Query.limit(2)
+      |> Ash.read(authorize?: false)
+      |> case do
+        {:ok, [%VerifiedPayment{} = payment]} -> {:ok, payment}
+        {:ok, _} -> {:error, :unsupported}
+        _ -> @unavailable
+      end
+    end
+
+    defp lock_purchase(id) do
+      Purchase
+      |> Ash.Query.filter(id == ^id)
+      |> Ash.Query.lock(:for_update)
+      |> Ash.read_one(authorize?: false)
+    end
+
+    defp source_receipt(%VerifiedPayment{provider_receipt_id: id}) do
+      with {:ok,
+            %HostedPaymentReceipt{
+              provider: :paystack,
+              integration: :voelgoedwinkel,
+              environment: :test,
+              state: :qualified,
+              outcome: :succeeded
+            } = receipt} <- Ash.get(HostedPaymentReceipt, id, authorize?: false) do
+        {:ok, receipt}
+      else
+        _ -> {:error, :unsupported}
+      end
+    end
+
+    defp source_matches(source, purchase, payment, observation) do
+      with true <- payment.provider_transaction_id == observation.transaction_id,
+           true <- payment.purchase_id == purchase.id,
+           true <- source.transaction_id == observation.transaction_id,
+           true <- source.reference == observation.reference,
+           true <- source.amount_minor == observation.transaction_amount_minor,
+           true <- source.currency == observation.transaction_currency,
+           true <- purchase.currency == observation.transaction_currency do
+        :ok
+      else
+        _ -> {:error, :unsupported}
+      end
+    end
+
+    defp create_receipt(raw, observation, payment_id, source, read_token) do
+      Ash.create(
+        PaystackDisputeReceipt,
+        Map.merge(Map.drop(observation, [:event]), %{
+          payment_id: payment_id,
+          digest: :crypto.hash(:sha256, raw),
+          source: source,
+          read_token: read_token,
+          event: if(source == :webhook, do: observation.event, else: "api_read")
+        }),
+        action: :receive,
+        authorize?: false
+      )
+    end
+
+    defp independently_visible?(id) do
+      match?(
+        {:ok, %PaystackDisputeReceipt{}},
+        independently(fn ->
+          Repo.without_query_telemetry(fn ->
+            Ash.get(PaystackDisputeReceipt, id, authorize?: false, error?: false, timeout: 1_000)
+          end)
+        end)
+      )
+    end
+
+    defp independently_visible_read?(id, receipt_id) do
+      match?(
+        {:ok, %{last_receipt_id: ^receipt_id}},
+        independently(fn ->
+          Repo.without_query_telemetry(fn ->
+            Ash.get(PaystackDisputeCase, id, authorize?: false, error?: false, timeout: 1_000)
+          end)
+        end)
+      )
+    end
+
+    defp independently(fun) do
+      if Mix.env() == :test do
+        Task.async(fn -> Ecto.Adapters.SQL.Sandbox.unboxed_run(Repo, fun) end)
+        |> Task.await(2_000)
+      else
+        fun.()
+      end
+    rescue
+      _ -> :error
+    end
+  end
+end
