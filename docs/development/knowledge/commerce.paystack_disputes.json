@@ -6,7 +6,7 @@
     "WELL-195"
   ],
   "implementation_revision": {
-    "git_sha": "8c48d4b95310031aa6a8d6b3e7080dce67bbd58e",
+    "git_sha": "b05fa0e341ce665a33fdbc104e55a0ea263304d5",
     "semantics": "Known TEST dispute admission, minimized evidence, bounded restart recovery, terminal contradiction fencing, and source-specific correction. Signed DEV dispute webhooks reject malformed dispute shapes as unsupported; valid events persist and independently confirm the durable receipt before acknowledgement. Entitlements applies Paystack effects through private Paystack-scoped PlanRight actions in DEV/TEST, while fixture-only suspend/restore actions remain TEST-only. A processed refund remains evidence until Entitlements applies the right transition. Partial bundle amounts remain unresolved without qualified component adjudication."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -623,7 +623,7 @@
       "id": "observation",
       "path": "lib/new_you/commerce/paystack_dispute_observation.ex",
       "symbol": "NewYou.Commerce.PaystackDisputeObservation",
-      "sha256": "8d028afa82ddbf00ab243cf84b02c874ca5d5aee4d8dea181494130a07cca630"
+      "sha256": "256a9462a462845fa80b79480befa0a7f11d09a06e4b278b1f03a41f56b605ac"
     },
     {
       "id": "fence",
@@ -659,7 +659,7 @@
       "id": "parser_tests",
       "path": "test/new_you/commerce/paystack_dispute_observation_test.exs",
       "symbol": "NewYou.Commerce.PaystackDisputeObservationTest",
-      "sha256": "9df458acc129bee9467a7e56e49ab3c2ceede18bdb98679bfdcdd3b188713b59"
+      "sha256": "ffe85aff240a7196d6bec6d6957a500cf3551a8f92c40625f39cc68bca652811"
     },
     {
       "id": "migration",
