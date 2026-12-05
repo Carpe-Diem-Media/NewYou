@@ -596,7 +596,7 @@
       "id": "dev_proof",
       "path": "test/proof/well190_dev_checkout.exs",
       "symbol": "defmodule NewYou.Proof.DevelopmentCheckout",
-      "sha256": "cc178cdf67f17533cc90eeb830947d42a31b7e7237cfa1996092adcbca4cdc65"
+      "sha256": "143677b1378b827c4e5fb7b24c8a03b660eb63077b236a71301e88c60b3947f7"
     },
     {
       "id": "dev_proof_runner",

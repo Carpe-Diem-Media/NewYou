@@ -17,6 +17,7 @@ try do
       )
 
     candidate = Ash.get!(intent_resource, intent_id, authorize?: false)
+    AshOban.Test.assert_would_schedule(candidate, :read_due)
 
     {:error, :refund_round_unavailable} =
       NewYou.Commerce.PaystackRefundRound.run(intent_id, <<0::256>>)

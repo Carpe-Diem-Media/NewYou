@@ -914,7 +914,7 @@
       "id": "fresh",
       "path": "test/proof/well221_refund_restart.exs",
       "symbol": "WELL221_COMPLETED",
-      "sha256": "cc31f749ea5ed79e18ea9dd9dbec2d3ed56640cfec99b7e0831119c31d7f6dbb"
+      "sha256": "1041ce1df0e8cd08c8ba49f09ba94de118b01c18079c3523a5a26a11fb80e3fd"
     },
     {
       "id": "bundle",

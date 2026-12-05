@@ -31,6 +31,19 @@ defmodule NewYou.CampaignBinding do
   end
 
   @doc false
+  def receiver_options(enabled?) when is_boolean(enabled?) do
+    [
+      server: enabled?,
+      http: [ip: {127, 0, 0, 1}],
+      code_reloader: false,
+      debug_errors: false,
+      live_reload: [],
+      watchers: nil,
+      force_watchers: false
+    ]
+  end
+
+  @doc false
   def repo_options(binding) do
     [
       hostname: "127.0.0.1",

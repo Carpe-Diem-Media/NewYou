@@ -1224,8 +1224,13 @@ defmodule NewYou.Proof.DevelopmentCheckout do
         signed_webhook(reference)
       end
 
-    200 = post_webhook(raw, signature)
-    200 = post_webhook(raw, signature)
+    if order == :webhook_first do
+      prove_loopback_webhook(raw, signature)
+    else
+      200 = post_webhook(raw, signature)
+      200 = post_webhook(raw, signature)
+    end
+
     pending_count = prior_receipts + 1
     [^pending_count, 0, 0, 0, 0] = webhook_counts(accepted, reference)
 
@@ -2183,6 +2188,52 @@ defmodule NewYou.Proof.DevelopmentCheckout do
       )
 
     rows
+  end
+
+  defp prove_loopback_webhook(raw, signature) do
+    endpoint = NewYouWeb.Endpoint
+    original = Application.fetch_env!(:new_you, endpoint)
+    adapter = Bandit.PhoenixAdapter
+    {:error, _} = adapter.server_info(endpoint, :http)
+    true = Oban.config().testing == :manual
+
+    options =
+      NewYou.CampaignBinding.receiver_options(true)
+      |> Keyword.put(:http, ip: {127, 0, 0, 1}, port: 0)
+
+    :ok = Supervisor.terminate_child(NewYou.Supervisor, endpoint)
+    Application.put_env(:new_you, endpoint, Keyword.merge(original, options))
+
+    try do
+      {:ok, _} = Supervisor.restart_child(NewYou.Supervisor, endpoint)
+      {:ok, {{127, 0, 0, 1}, port}} = adapter.server_info(endpoint, :http)
+
+      post = fn body, header ->
+        {:ok, %Req.Response{status: status}} =
+          Req.post("http://127.0.0.1:#{port}/api/webhooks/paystack",
+            body: body,
+            headers: [{"content-type", "application/json"}, {"paystack-signature", header}],
+            retry: false,
+            redirect: false
+          )
+
+        status
+      end
+
+      401 = post.(raw <> " ", signature)
+      200 = post.(raw, signature)
+      200 = post.(raw, signature)
+      :ok = Supervisor.terminate_child(NewYou.Supervisor, endpoint)
+      {:error, :econnrefused} = :gen_tcp.connect({127, 0, 0, 1}, port, [], 1_000)
+    after
+      Supervisor.terminate_child(NewYou.Supervisor, endpoint)
+      Application.put_env(:new_you, endpoint, original)
+      {:ok, _} = Supervisor.restart_child(NewYou.Supervisor, endpoint)
+    end
+
+    {:error, _} = adapter.server_info(endpoint, :http)
+    assert_quiet()
+    IO.puts("DEV signed webhook reached the loopback listener and stopped cleanly")
   end
 
   defp post_webhook(raw, signature) do

@@ -628,7 +628,7 @@
       "id": "restart",
       "path": "test/proof/well221_refund_restart.exs",
       "symbol": "paystack_reconciliation",
-      "sha256": "cc31f749ea5ed79e18ea9dd9dbec2d3ed56640cfec99b7e0831119c31d7f6dbb"
+      "sha256": "1041ce1df0e8cd08c8ba49f09ba94de118b01c18079c3523a5a26a11fb80e3fd"
     },
     {
       "id": "excess",
@@ -724,7 +724,7 @@
       "id": "campaign_binding",
       "path": "lib/new_you/campaign_binding.ex",
       "symbol": "def load!",
-      "sha256": "55a14d5abdca6a8b7d068fabe2bdb69c9777b6cf7946f0709139b5bc8ea73b0d"
+      "sha256": "53e1a625aefb8d710a31fa34ae74debab4708e815039cb43ef0ac0a5f68e5e7b"
     },
     {
       "id": "campaign_connection",
@@ -748,7 +748,7 @@
       "id": "campaign_runtime",
       "path": "config/runtime.exs",
       "symbol": "NewYou.CampaignBinding.arm_expiry!",
-      "sha256": "9c03c2d6724ded75c9c2208e1362343b21940975396915a53d07cf53c3bd90ca"
+      "sha256": "f5b5be879ea8fa42ae3b2a63b68ab356a403f6b34139dbe6c182c9c1f0773572"
     },
     {
       "id": "campaign_binding_test",

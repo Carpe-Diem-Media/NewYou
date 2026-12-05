@@ -71,15 +71,11 @@ end
 
 if campaign do
   # Set only for the separately approved campaign receiver operation.
-  # nil replaces inherited keyword-list watchers; an empty list would merge them.
-  config :new_you, NewYouWeb.Endpoint,
-    server: System.get_env("NEWYOU_CAMPAIGN_SIGNED_RECEIVER") == "true",
-    http: [ip: {127, 0, 0, 1}],
-    code_reloader: false,
-    debug_errors: false,
-    live_reload: [],
-    watchers: nil,
-    force_watchers: false
+  config :new_you,
+         NewYouWeb.Endpoint,
+         NewYou.CampaignBinding.receiver_options(
+           System.get_env("NEWYOU_CAMPAIGN_SIGNED_RECEIVER") == "true"
+         )
 end
 
 if config_env() == :prod do

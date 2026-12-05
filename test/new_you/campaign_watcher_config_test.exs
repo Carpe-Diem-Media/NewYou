@@ -4,8 +4,12 @@ defmodule NewYou.CampaignWatcherConfigTest do
   # Read the real configuration in a separate VM so the binding probe can be
   # isolated without changing the running application's configuration.
   @config_probe ~S'''
+  Code.compiler_options(no_warn_undefined: :all)
+  source = File.read!("lib/new_you/campaign_binding.ex")
+  Code.compile_string(String.replace(source, "defmodule NewYou.CampaignBinding", "defmodule ProbeBindingOptions"))
   defmodule NewYou.CampaignBinding do
     def load!(:dev), do: if(System.get_env("WATCHER_CONFIG_CAMPAIGN") == "yes", do: %{id: :synthetic})
+    defdelegate receiver_options(enabled?), to: ProbeBindingOptions
     def arm_expiry!(_), do: :ok
     def probe!(_), do: :ok
     def repo_options(_), do: [hostname: "127.0.0.1"]
