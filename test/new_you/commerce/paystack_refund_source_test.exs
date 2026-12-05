@@ -96,6 +96,256 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
     exercise_refund_order(:excess_initialize_lost)
   end
 
+  test "same-source partial refunds respect capacity and reversed evidence preserves other rights" do
+    P813HoldFixture.with_fixture(fn fixture ->
+      payer = verified_party()
+      recipient = verified_party()
+      assert :ok = establish_clear_eligibility(recipient)
+      publish!(:bundle)
+      source = qualified_plan_source(payer, recipient, :bundle)
+      assert {:ok, assessment} = lookup(payer.credentials, source.payment_id, :assessment)
+
+      grant_original_plan(source)
+
+      # The independent TEST grant establishes an unconsumed right for the
+      # accepted, paid component, without invoking customer delivery.
+      assert {:ok, _} =
+               Ash.create(
+                 NewYou.Entitlements.PlanRight,
+                 assessment
+                 |> Map.take([:purchase_id, :payment_id, :recipient_id])
+                 |> Map.put(:component, :assessment),
+                 action: :grant,
+                 authorize?: false
+               )
+
+      publish!(:plan)
+      unrelated = qualified_plan_source(payer, verified_party())
+      grant_original_plan(unrelated)
+
+      publish!(:bundle, %{
+        amount_minor: 56_900,
+        plan_list_minor: 40_900,
+        assessment_list_minor: 25_900
+      })
+
+      grants = correction_grants(fixture, source)
+      {plan_refund, _, _} = approve_component_refund(source, grants)
+      {assessment_refund, _, _} = approve_component_refund(assessment, grants)
+
+      assert {:ok, plan} =
+               PaystackRefundDispatch.reserve_approved(
+                 payer.credentials,
+                 source.payment_id,
+                 :plan
+               )
+
+      assert_cumulative_guard(plan, assessment, assessment_refund)
+
+      assert {:ok, credit} =
+               PaystackRefundDispatch.reserve_approved(
+                 payer.credentials,
+                 source.payment_id,
+                 :assessment
+               )
+
+      assert %{state: :owed, claim_id: nil} = plan
+      assert %{state: :owed, claim_id: nil} = credit
+      assert plan.amount_minor + credit.amount_minor == 54_900
+      assert {plan.amount_minor, credit.amount_minor} == {34_900, 20_000}
+      refute plan.reference == credit.reference
+
+      with_partial_refund_receiver([plan, credit], fn listener, tag ->
+        assert {:ok, %{state: :unresolved}} =
+                 PaystackRefundDispatch.dispatch(payer.credentials, plan.id, listener)
+
+        assert {:ok, %{state: :unresolved}} =
+                 PaystackRefundDispatch.dispatch(payer.credentials, credit.id, listener)
+
+        assert {34_900, 20_000} == {
+                 Ash.get!(PaystackRefundIntent, plan.id, authorize?: false).amount_minor,
+                 Ash.get!(PaystackRefundIntent, credit.id, authorize?: false).amount_minor
+               }
+
+        assert %{state: :owed} = read_obligation(plan_refund)
+        assert %{state: :owed} = read_obligation(assessment_refund)
+        assert_reversed_transaction(source)
+
+        assert {:ok, %{plan: :held_unconsumed, assessment: :available_unused}} =
+                 NewYou.Entitlements.fixture_purchase_rights(
+                   recipient.credentials,
+                   source.purchase_id
+                 )
+
+        assert {:ok, %{status: :processed, amount_minor: 34_900}} = recover(plan.id, listener)
+        assert :ok = Commerce.deliver_fixture_refund(plan_refund)
+
+        assert %{state: :processed, amount_minor: 34_900} = read_obligation(plan_refund)
+        assert %{state: :owed, amount_minor: 20_000} = read_obligation(assessment_refund)
+
+        assert {:ok, %{plan: :ended, assessment: :available_unused}} =
+                 NewYou.Entitlements.fixture_purchase_rights(
+                   recipient.credentials,
+                   source.purchase_id
+                 )
+
+        assert_source_right(unrelated, :held_unconsumed)
+        assert {:ok, %{status: :processed, amount_minor: 20_000}} = recover(credit.id, listener)
+        assert :ok = Commerce.deliver_fixture_refund(assessment_refund)
+        assert %{state: :processed, amount_minor: 20_000} = read_obligation(assessment_refund)
+        assert_source_right(unrelated, :held_unconsumed)
+        assert_partial_refund_exchanges(tag, source, [plan, credit])
+      end)
+    end)
+  end
+
+  defp assert_cumulative_guard(plan, assessment, assessment_refund) do
+    assert {:ok, {:ok, %{id: ^assessment_refund, reference: reference}, authority}} =
+             Ash.transact(Purchase, fn ->
+               Commerce.FixtureRefunds.approved_paystack_refund_locked(assessment)
+             end)
+
+    attrs = Map.put(assessment, :reference, reference)
+    assert {:ok, body} = PaystackCheckout.refund_request_body(attrs)
+
+    attrs =
+      Map.merge(attrs, %{
+        authority_digest: authority,
+        request_digest: :crypto.hash(:sha256, body)
+      })
+
+    plan_id = Ecto.UUID.dump!(plan.id)
+
+    # Legitimate immutable allocations sum exactly to principal. Inject one
+    # excess minor unit into the existing reservation only inside this rollback.
+    probe =
+      Repo.transact(fn ->
+        assert %{num_rows: 1} =
+                 Repo.query!(
+                   "UPDATE commerce_paystack_refund_intents SET amount_minor = amount_minor + 1 WHERE id = $1",
+                   [plan_id]
+                 )
+
+        case record(attrs) do
+          {:error, _} = error -> error
+          {:ok, _} -> {:error, :unexpectedly_admitted}
+        end
+      end)
+
+    assert {:error, %Ash.Changeset{errors: errors}} = probe
+
+    assert Enum.any?(errors, &match?(%Ash.Error.Changes.InvalidAttribute{field: :allocation}, &1))
+
+    assert %{amount_minor: amount, reference: reference, claim_id: nil} =
+             Ash.get!(PaystackRefundIntent, plan.id, authorize?: false)
+
+    assert {amount, reference} == {plan.amount_minor, plan.reference}
+  end
+
+  defp assert_reversed_transaction(source) do
+    payment = Ash.get!(VerifiedPayment, source.payment_id, authorize?: false)
+    original = Ash.get!(HostedPaymentReceipt, payment.provider_receipt_id, authorize?: false)
+
+    response = %{
+      "id" => source.transaction_id,
+      "reference" => original.reference,
+      "amount" => original.amount_minor,
+      "currency" => original.currency,
+      "status" => "reversed",
+      "domain" => "test",
+      "channel" => "card"
+    }
+
+    assert %{outcome: :unknown, transaction_id: transaction_id} =
+             observation = Commerce.PaystackPaymentObservation.normalize(response)
+
+    assert transaction_id == source.transaction_id
+
+    receipt =
+      Ash.create!(
+        HostedPaymentReceipt,
+        observation
+        |> Map.take([:reference, :transaction_id, :amount_minor, :currency, :outcome])
+        |> Map.merge(%{
+          source: :verify,
+          requested_reference: original.reference,
+          integration: :local_fixture,
+          digest: :crypto.hash(:sha256, Jason.encode!(response))
+        }),
+        action: :receive_evidence,
+        authorize?: false
+      )
+
+    assert :ok = Commerce.apply_hosted_payment_evidence(receipt.id)
+
+    assert %{state: :quarantined, classification: :unknown} =
+             Ash.get!(HostedPaymentReceipt, receipt.id, authorize?: false)
+
+    assert Ash.get!(VerifiedPayment, payment.id, authorize?: false) == payment
+    assert Ash.get!(HostedPaymentReceipt, original.id, authorize?: false) == original
+  end
+
+  defp with_partial_refund_receiver(intents, run) do
+    accepted = start_supervised!({Agent, fn -> [] end}, id: :partial_refunds)
+
+    refund_data =
+      Map.new(intents, fn intent ->
+        {intent.reference,
+         %{
+           "id" => large_provider_id(),
+           "reference" => intent.reference,
+           "transaction" => %{"id" => intent.transaction_id},
+           "amount" => intent.amount_minor,
+           "currency" => "ZAR",
+           "domain" => "test",
+           "status" => "processed"
+         }}
+      end)
+
+    reply = fn
+      %{method: "POST"} = conn, %{"reference" => ref} ->
+        Agent.update(accepted, &[Map.fetch!(refund_data, ref) | &1])
+        HostedCheckoutReceiver.json(conn, 200, %{status: true})
+
+      %{path_info: ["refund"]} = conn, _ ->
+        query = URI.decode_query(conn.query_string)
+
+        rows =
+          Agent.get(accepted, &Enum.flat_map(&1, fn row -> list_accepted_refund(query, row) end))
+
+        HostedCheckoutReceiver.json(conn, 200, %{
+          status: true,
+          data: rows,
+          meta: %{page: 1, perPage: 10, total: length(rows), pageCount: 1}
+        })
+
+      %{path_info: ["refund", id]} = conn, _ ->
+        row = Agent.get(accepted, &Enum.find(&1, fn row -> row["id"] == id end))
+        HostedCheckoutReceiver.json(conn, 200, %{status: true, data: row})
+    end
+
+    HostedCheckoutReceiver.with_bound_receiver(reply, run)
+  end
+
+  defp assert_partial_refund_exchanges(tag, source, intents) do
+    for intent <- intents do
+      assert_receive {^tag, "POST", "/refund", _, body}
+
+      assert body == %{
+               "transaction" => source.transaction_id,
+               "reference" => intent.reference,
+               "amount" => intent.amount_minor,
+               "currency" => "ZAR"
+             }
+
+      assert_receive {^tag, "GET", "/refund", _, _}
+      assert_receive {^tag, "GET", "/refund", _, _}
+      assert_receive {^tag, "GET", "/refund/" <> _, _, _}
+    end
+
+    refute_received {^tag, _, _, _, _}
+  end
+
   defp exercise_refund_order(order) do
     P813HoldFixture.with_fixture(fn fixture ->
       payer = verified_party()
@@ -117,11 +367,11 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
     end)
   end
 
-  defp qualified_plan_source(payer, recipient) do
+  defp qualified_plan_source(payer, recipient, product \\ :plan) do
     authority = parties(payer, recipient)
 
     assert {:ok, accepted} =
-             OfferAdmission.accept(authority, acceptance(quote!(authority, :plan)))
+             OfferAdmission.accept(authority, acceptance(quote!(authority, product)))
 
     purchase = Ash.get!(Purchase, accepted.purchase_id, authorize?: false)
     transaction_id = large_provider_id()
@@ -155,7 +405,7 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
           requested_reference: reference,
           reference: reference,
           transaction_id: transaction_id,
-          amount_minor: 39_900,
+          amount_minor: purchase.amount_minor,
           currency: "ZAR",
           outcome: :succeeded
         },
@@ -192,11 +442,11 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
              recipient_id: recipient.account_id,
              transaction_id: transaction_id,
              allocation: :plan,
-             amount_minor: 39_900,
+             amount_minor: OfferAdmission.accepted_component_minor(accepted.terms, :plan),
              currency: "ZAR"
            }
 
-    refute_source(payer.credentials, payment.id, :assessment)
+    if product == :plan, do: refute_source(payer.credentials, payment.id, :assessment)
     refute_source(recipient.credentials, payment.id, :plan)
 
     assert {:error, :refund_source_unavailable} =
@@ -955,7 +1205,10 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
 
   defp approve_refund(fixture, source) do
     grant_original_plan(source)
+    approve_component_refund(source, correction_grants(fixture, source))
+  end
 
+  defp correction_grants(fixture, source) do
     issuer = P813HoldFixture.factor_member()
 
     grant =
@@ -976,24 +1229,28 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
     checker = Grants.step_up!(fixture.reviewer)
     assert :ok = NewYou.Privacy.allow_fixture_commercial_case(source.payer_id, source.purchase_id)
 
+    {maker, checker, propose.id, check.id, apply.id, inspect_grant.id}
+  end
+
+  defp approve_component_refund(source, {maker, checker, propose, check, apply, inspect_grant}) do
     request =
       source
       |> Map.take([:purchase_id, :payment_id, :allocation, :amount_minor])
       |> Map.put(:reason, :unused_component)
 
     assert {:ok, %{id: decision}} =
-             Commerce.propose_fixture_commercial_correction(maker, propose.id, request)
+             Commerce.propose_fixture_commercial_correction(maker, propose, request)
 
     assert {:error, :commercial_correction_unavailable} =
-             Commerce.apply_fixture_commercial_correction(maker, apply.id, decision)
+             Commerce.apply_fixture_commercial_correction(maker, apply, decision)
 
     assert {:ok, %{state: :approved}} =
-             Commerce.review_fixture_commercial_correction(checker, check.id, decision, :approve)
+             Commerce.review_fixture_commercial_correction(checker, check, decision, :approve)
 
     assert {:ok, %{state: :applied, refund_id: id}} =
-             Commerce.apply_fixture_commercial_correction(maker, apply.id, decision)
+             Commerce.apply_fixture_commercial_correction(maker, apply, decision)
 
-    {id, maker, inspect_grant.id}
+    {id, maker, inspect_grant}
   end
 
   defp assert_rolled_back_intent(source) do
@@ -1029,14 +1286,14 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
                authorize?: false
              )
 
-    over_capacity = %{
+    wrong_allocation = %{
       attributes
       | reference: Base.encode16(:crypto.strong_rand_bytes(16), case: :lower),
         allocation: :assessment
     }
 
     assert {:error, _} =
-             Ash.create(PaystackRefundIntent, over_capacity,
+             Ash.create(PaystackRefundIntent, wrong_allocation,
                action: :record_obligation,
                authorize?: false
              )
@@ -1192,16 +1449,27 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
         provider
       )
 
-      assert_receive {^tag, "GET", "/refund", _, _}
-
-      if order not in [:provider_rejected, :provider_insufficient_balance],
-        do: assert_receive({^tag, "GET", "/refund", _, _})
+      assert_recovery_reads(tag, order)
 
       refute_receive {^tag, "POST", "/refund", _, _}, 6_000
       assert_finance_outstanding(source, finance, order)
 
       assert {:ok, %{claim_id: ^claim, state: :unresolved}} = record(attrs)
     end)
+  end
+
+  defp assert_recovery_reads(tag, :provider_insufficient_balance) do
+    for _ <- 1..6, do: assert_receive({^tag, "GET", "/refund", _, _})
+    refute_received {^tag, "GET", _, _, _}
+  end
+
+  defp assert_recovery_reads(tag, :provider_rejected) do
+    assert_receive {^tag, "GET", "/refund", _, _}
+  end
+
+  defp assert_recovery_reads(tag, _) do
+    assert_receive {^tag, "GET", "/refund", _, _}
+    assert_receive {^tag, "GET", "/refund", _, _}
   end
 
   defp initial_refund_status(:provider_failed), do: "pending"
@@ -1315,11 +1583,51 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
     assert_source_right(source, :held_unconsumed)
   end
 
+  defp assert_settlement_order(
+         :provider_insufficient_balance,
+         source,
+         refund_id,
+         intent_id,
+         _refund,
+         _listener,
+         _before_fetch,
+         _provider
+       ) do
+    original = read_obligation(refund_id)
+    intent = Ash.get!(PaystackRefundIntent, intent_id, authorize?: false)
+
+    assert %{status: :ok, cleanup: :confirmed, marker: :well221_completed} =
+             recover_in_fresh_beam(refund_id, intent_id, "paystack_empty_reconciliation")
+
+    for round <- 2..6 do
+      assert %{reconcile_after: %DateTime{} = due} =
+               Ash.get!(PaystackRefundIntent, intent_id, authorize?: false)
+
+      assert :ok = read_at(intent_id, due)
+
+      assert %{reconcile_round: ^round} =
+               Ash.get!(PaystackRefundIntent, intent_id, authorize?: false)
+    end
+
+    assert %{reconcile_after: nil, reconcile_round: 6, state: :unresolved} =
+             exhausted = Ash.get!(PaystackRefundIntent, intent_id, authorize?: false)
+
+    AshOban.Test.refute_would_schedule(exhausted, :read_due)
+    assert :ok = read_at(intent_id, DateTime.add(DateTime.utc_now(), 86_400))
+    assert Ash.get!(PaystackRefundIntent, intent_id, authorize?: false) == exhausted
+    assert exhausted.reference == intent.reference
+    assert exhausted.claim_id == intent.claim_id
+    assert exhausted.request_digest == intent.request_digest
+    assert read_obligation(refund_id) == original
+    assert [] = refund_receipts(intent_id, :reconciliation)
+    assert {:error, :refund_unavailable} = Commerce.deliver_fixture_refund(refund_id)
+    assert_source_right(source, :held_unconsumed)
+  end
+
   defp assert_settlement_order(order, source, refund_id, intent_id, _, listener, _, _)
        when order in [
               :provider_needs_attention,
-              :provider_rejected,
-              :provider_insufficient_balance
+              :provider_rejected
             ] do
     case order do
       :provider_needs_attention ->
@@ -1503,7 +1811,7 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
     assert view.outstanding_amount_minor ==
              if(order == :settlement_first, do: 0, else: source.amount_minor)
 
-    if order == :dispute_first do
+    if order in [:dispute_first, :provider_insufficient_balance] do
       assert view.refund_recovery == :automatic_reads_exhausted
     else
       refute Map.has_key?(view, :refund_recovery)
@@ -1535,7 +1843,7 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
 
   defp list_accepted_refund(_, _), do: []
 
-  defp recover_in_fresh_beam(refund_id, intent_id) do
+  defp recover_in_fresh_beam(refund_id, intent_id, phase \\ "paystack_reconciliation") do
     {executable, arguments} =
       NewYou.Proof.FreshMix.command([
         "run",
@@ -1545,7 +1853,7 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
 
     payload =
       Jason.encode!(%{
-        phase: "paystack_reconciliation",
+        phase: phase,
         refund_id: refund_id,
         intent_id: intent_id
       })

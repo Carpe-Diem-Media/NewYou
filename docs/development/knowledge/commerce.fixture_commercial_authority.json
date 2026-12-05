@@ -791,7 +791,7 @@
       "id": "restart",
       "path": "test/proof/well221_refund_restart.exs",
       "symbol": "schedule_and_run_triggers",
-      "sha256": "d99302eeddec2ca7d6ce0344b3137ef6fad1cc7210e9fb86710550f473f67ca4"
+      "sha256": "0ebe2cefbe4188290bc987a1e22c65b209441a0fb3e7ad44fe9901c331ffe88a"
     },
     {
       "id": "build_fence",

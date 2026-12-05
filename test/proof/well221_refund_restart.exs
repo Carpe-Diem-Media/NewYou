@@ -6,7 +6,7 @@ alias NewYou.Commerce.FixtureRefund
 :ok = Sandbox.checkout(Repo, sandbox: false)
 
 try do
-  if phase == "paystack_reconciliation" do
+  if phase in ["paystack_reconciliation", "paystack_empty_reconciliation"] do
     %{"intent_id" => intent_id} = payload
     intent_resource = NewYou.Commerce.PaystackRefundIntent
 
@@ -33,15 +33,25 @@ try do
       {:ok, _} = Oban.update_job(isolated, %{queue: job.queue})
     end
 
-    %{reconcile_after: nil, reconcile_round: 1} =
+    %{reconcile_after: due, reconcile_round: 1} =
       intent =
       Ash.get!(intent_resource, intent_id, authorize?: false)
+
+    case phase do
+      "paystack_reconciliation" ->
+        nil = due
+        %{state: :processed} = Ash.get!(FixtureRefund, id, authorize?: false)
+
+      "paystack_empty_reconciliation" ->
+        %DateTime{} = due
+
+        %{state: :owed, processed_receipt_id: nil} =
+          Ash.get!(FixtureRefund, id, authorize?: false)
+    end
 
     AshOban.Test.refute_would_schedule(intent, :read_due)
     :ok = Oban.Testing.perform_job(scheduler, %{}, repo: Repo)
     [] = Oban.Testing.all_enqueued(Repo, target)
-
-    %{state: :processed} = Ash.get!(FixtureRefund, id, authorize?: false)
   else
     trigger =
       case phase do
