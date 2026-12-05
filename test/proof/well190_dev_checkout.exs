@@ -14,6 +14,7 @@ defmodule NewYou.Proof.DevelopmentCheckout do
   }
 
   alias NewYou.{Commerce, Entitlements, Identity, Privacy, Repo}
+  require Ash.Query
 
   @host ~c"api.paystack.co"
   @scope %{provider: :paystack, integration: :voelgoedwinkel, environment: :test, channel: :card}
@@ -1225,6 +1226,7 @@ defmodule NewYou.Proof.DevelopmentCheckout do
       end
 
     if order == :webhook_first do
+      prove_runner_source_guards()
       prove_loopback_webhook(raw, signature)
     else
       200 = post_webhook(raw, signature)
@@ -2190,6 +2192,23 @@ defmodule NewYou.Proof.DevelopmentCheckout do
     rows
   end
 
+  defp prove_runner_source_guards do
+    alias NewYou.Commerce.PaystackCampaign
+
+    # Enable only the runner's entry guard. Invalid source identities must fail
+    # before transport, even with the DEV checkout settings already loaded.
+    nil = Application.get_env(:new_you, :campaign_binding)
+    Application.put_env(:new_you, :campaign_binding, %{proof: :invalid_source})
+
+    try do
+      {:error, _} = PaystackCampaign.qualify_primary(%{}, Ecto.UUID.generate())
+      {:error, _} = PaystackCampaign.qualify_secondary(Ecto.UUID.generate(), Ecto.UUID.generate())
+      assert_quiet()
+    after
+      Application.delete_env(:new_you, :campaign_binding)
+    end
+  end
+
   defp prove_loopback_webhook(raw, signature) do
     endpoint = NewYouWeb.Endpoint
     original = Application.fetch_env!(:new_you, endpoint)
@@ -2223,6 +2242,26 @@ defmodule NewYou.Proof.DevelopmentCheckout do
       401 = post.(raw <> " ", signature)
       200 = post.(raw, signature)
       200 = post.(raw, signature)
+
+      unidentified_refund = Base.encode16(:crypto.strong_rand_bytes(16), case: :lower)
+
+      {refund_raw, refund_signature} =
+        sign_payment_data(
+          %{reference: unidentified_refund, status: "processed"},
+          "refund.processed"
+        )
+
+      401 = post.(refund_raw <> " ", refund_signature)
+      400 = post.(refund_raw, refund_signature)
+      400 = post.(refund_raw, refund_signature)
+
+      query =
+        Ash.Query.filter(
+          NewYou.Commerce.PaystackRefundReceipt,
+          digest == ^:crypto.hash(:sha256, refund_raw)
+        )
+
+      {:ok, false} = Ash.exists(query, authorize?: false)
       :ok = Supervisor.terminate_child(NewYou.Supervisor, endpoint)
       {:error, :econnrefused} = :gen_tcp.connect({127, 0, 0, 1}, port, [], 1_000)
     after

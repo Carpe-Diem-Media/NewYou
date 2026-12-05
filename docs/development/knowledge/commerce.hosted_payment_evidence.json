@@ -951,7 +951,7 @@
       "id": "actual_dev_proof",
       "path": "test/proof/well190_dev_checkout.exs",
       "symbol": "defp prove_payment",
-      "sha256": "143677b1378b827c4e5fb7b24c8a03b660eb63077b236a71301e88c60b3947f7"
+      "sha256": "8cf9dd3c03b5faa7a2f596681350228b766d24714384f9a19b6d28f8b8715552"
     },
     {
       "id": "actual_signature_test",

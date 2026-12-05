@@ -16,6 +16,7 @@ if Mix.env() == :dev do
       HostedPaymentEvidence,
       HostedPaymentReceipt,
       OfferAdmission,
+      PaystackCampaignTransport,
       OfferCatalogue,
       PaystackExcessBinding,
       PaystackRefundDispatch,
@@ -83,9 +84,7 @@ if Mix.env() == :dev do
     def qualify_primary(credentials, purchase_id) do
       with :ok <- bound(),
            {:ok, snapshot} <- OfferAdmission.snapshot(credentials, purchase_id),
-           :ok <- HostedPaymentEvidence.verify_due(snapshot.attempt_id),
-           {:ok, %{status: :verified}} <-
-             Commerce.paystack_test_payment_status(credentials, purchase_id),
+           :ok <- verify_primary(credentials, purchase_id, snapshot.attempt_id),
            {:ok, %VerifiedPayment{id: id}} <-
              VerifiedPayment
              |> Ash.Query.filter(purchase_id == ^purchase_id and collection_kind == :primary)
@@ -95,6 +94,32 @@ if Mix.env() == :dev do
              {:ok, _} <- plan_right(credentials, purchase_id) do
           Commerce.bind_paystack_excess_reference(id)
         end
+      else
+        {:error, _} = error -> error
+        _ -> {:error, :primary_payment_unavailable}
+      end
+    end
+
+    defp verify_primary(credentials, purchase_id, attempt_id) do
+      case Commerce.paystack_test_payment_status(credentials, purchase_id) do
+        {:ok, %{status: :verified}} ->
+          :ok
+
+        {:ok, %{status: :unresolved}} ->
+          with :ok <- HostedPaymentEvidence.verify_due(attempt_id),
+               {:ok, %{status: :verified}} <-
+                 Commerce.paystack_test_payment_status(credentials, purchase_id) do
+            :ok
+          else
+            {:ok, %{status: :unresolved, reason: reason}} ->
+              {:error, {:primary_payment_unresolved, reason}}
+
+            _ ->
+              {:error, :primary_payment_unavailable}
+          end
+
+        _ ->
+          {:error, :primary_payment_unavailable}
       end
     end
 
@@ -106,6 +131,10 @@ if Mix.env() == :dev do
       with :ok <- bound(),
            {:ok, :qualified} <- HostedPaymentEvidence.verify_excess(binding_id, operation_id) do
         reserve_secondary(binding_id, operation_id)
+      else
+        {:ok, :quarantined} -> {:error, :secondary_payment_quarantined}
+        {:ok, _} -> {:error, :secondary_payment_unresolved}
+        {:error, _} = error -> error
       end
     end
 
@@ -151,7 +180,27 @@ if Mix.env() == :dev do
     end
 
     def reconcile(intent_id, digest) do
-      with :ok <- bound(), do: PaystackRefundRound.run(intent_id, digest)
+      with :ok <- bound(),
+           :ok <- PaystackRefundRound.run(intent_id, digest),
+           {:ok, %PaystackRefundIntent{request_digest: ^digest, reconcile_round: 1}} <-
+             Ash.get(PaystackRefundIntent, intent_id, authorize?: false) do
+        case PaystackCampaignTransport.scheduled_disposition() do
+          :finished ->
+            case PaystackCampaignTransport.scheduled_exchange_count() do
+              {:ok, count} when count > 0 ->
+                {:ok, %{round: 1, ledger: :finished, reserved_exchanges: count}}
+
+              _ ->
+                {:error, :scheduled_round_without_exchange}
+            end
+
+          disposition ->
+            {:error, {:scheduled_round_incomplete, disposition}}
+        end
+      else
+        {:error, _} = error -> error
+        _ -> {:error, :scheduled_round_not_reserved}
+      end
     end
 
     def outcome(credentials, intent_id) do

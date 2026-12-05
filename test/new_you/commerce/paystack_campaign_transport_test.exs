@@ -99,6 +99,8 @@ defmodule NewYou.Commerce.PaystackCampaignTransportTest do
       task = Task.async(fn -> Req.Request.run_request(create) end)
       assert_receive {:refund_pending, receiver}, 1_000
       refute PaystackCampaignTransport.scheduled_ready?(binding)
+      assert :not_started = PaystackCampaignTransport.scheduled_disposition(binding)
+      assert {:ok, 0} = PaystackCampaignTransport.scheduled_exchange_count(binding)
 
       assert {:error, :campaign_budget_unavailable} =
                PaystackCampaignTransport.open_round(:scheduled, binding)
@@ -112,6 +114,9 @@ defmodule NewYou.Commerce.PaystackCampaignTransportTest do
 
       for round <- [:scheduled, :manual] do
         assert :ok = PaystackCampaignTransport.open_round(round, binding)
+
+        if round == :scheduled,
+          do: assert(:started = PaystackCampaignTransport.scheduled_disposition(binding))
 
         assert {:error, :campaign_budget_unavailable} =
                  PaystackCampaignTransport.open_round(round, binding)
@@ -134,6 +139,8 @@ defmodule NewYou.Commerce.PaystackCampaignTransportTest do
 
       denied(request(listener, binding, :refund_create, :post, "/refund", "refund_create"))
       denied(request(listener, binding, :primary_initialize, :post, init, "primary_initialize"))
+      assert :finished = PaystackCampaignTransport.scheduled_disposition(binding)
+      assert {:ok, 7} = PaystackCampaignTransport.scheduled_exchange_count(binding)
       assert drain(tag) == %{"POST" => 3, "GET" => 16}
     end)
   end

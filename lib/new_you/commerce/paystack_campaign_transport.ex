@@ -86,6 +86,37 @@ if Mix.env() in [:dev, :test] do
     end
 
     @doc false
+    def scheduled_disposition(binding \\ campaign_binding())
+
+    def scheduled_disposition(%{ledger_directory: path}) do
+      with {:ok, uid} <- current_uid() do
+        cond do
+          reserved?(path, "scheduled_finished", uid) -> :finished
+          reserved?(path, "scheduled", uid) -> :started
+          true -> :not_started
+        end
+      else
+        :error -> :unavailable
+      end
+    end
+
+    def scheduled_disposition(_), do: :unavailable
+
+    @doc false
+    def scheduled_exchange_count(binding \\ campaign_binding())
+
+    def scheduled_exchange_count(%{ledger_directory: path}) do
+      with {:ok, uid} <- current_uid() do
+        list_slots =
+          for kind <- ["reference", "transaction"], page <- 1..3, do: "scheduled_#{kind}_#{page}"
+
+        {:ok, Enum.count(["scheduled_fetch" | list_slots], &reserved?(path, &1, uid))}
+      end
+    end
+
+    def scheduled_exchange_count(_), do: :error
+
+    @doc false
     def finish_scheduled(binding \\ campaign_binding()) do
       if binding, do: reserve(binding, "scheduled_finished", ["scheduled"]), else: :ok
     end

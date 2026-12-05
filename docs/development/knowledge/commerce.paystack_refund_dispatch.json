@@ -736,7 +736,7 @@
       "id": "paystack_campaign",
       "path": "lib/new_you/commerce/paystack_campaign.ex",
       "symbol": "def qualify_secondary",
-      "sha256": "9b9ba963ea618b0f5ce04b4bce2cae56ae332eb57003c012a25eefaf8e475378"
+      "sha256": "9e656cb54f46294dc7994367840ebeb88c2bfb531d821432a29610c55762c886"
     },
     {
       "id": "paystack_refund_round",
@@ -766,13 +766,13 @@
       "id": "campaign_transport",
       "path": "lib/new_you/commerce/paystack_campaign_transport.ex",
       "symbol": "def run(request)",
-      "sha256": "731df093fc468666b8a145be0e2244f7fd63f879e01f3adc3438af4ff3317fac"
+      "sha256": "25452e6f896e1dc6b0848f3c7351d5188a867f21891ce91c9eee635313b8ddbb"
     },
     {
       "id": "campaign_transport_test",
       "path": "test/new_you/commerce/paystack_campaign_transport_test.exs",
       "symbol": "counts the exact 19 exchanges in Finch",
-      "sha256": "7b7af5df3dd767650ccf90c3e0766bace6060311ff30e6d8a6351d6df4369612"
+      "sha256": "fe987e14152e1d9d8c20ec2c7a57a1174b9e9af31b85e2d696dcd166dc8b325c"
     }
   ]
 }

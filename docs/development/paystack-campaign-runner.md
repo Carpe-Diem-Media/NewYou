@@ -27,7 +27,9 @@ execution record.
    intent and approvals if the result is uncertain.
 8. Call `reconcile/2` with the same intent ID and digest once the round is due
    and the transport ledger records Create completion. This runs one targeted
-   AshOban worker inline. Polling or draining an Oban queue is unnecessary.
+   AshOban worker inline. Success returns the verified durable round and count
+   of reserved transport exchanges. A reserved exchange records budget use.
+   Use the separate outcome stage to verify settlement.
 9. Call `outcome/2` with the credentials and intent ID. A processed excess
    obligation with a held Plan right is the expected outcome. An owed
    obligation remains open for source-specific recovery within its approved
