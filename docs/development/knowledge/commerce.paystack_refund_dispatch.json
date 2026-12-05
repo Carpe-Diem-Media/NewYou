@@ -7,7 +7,7 @@
     "WELL-256"
   ],
   "implementation_revision": {
-    "git_sha": "b97eb2b2281dba0ea5e434e44b1a90afbfcac57c",
+    "git_sha": "396ba499bd9b86e535eff644408730785eae1ec0",
     "semantics": "Commerce-owned excess refunds and TEST-only approved component refunds. Secondary Verify evidence retains the exact operation and initialized secondary binding. Rollback preserves a claimed Initialize even without a checkout capability. WELL-256 binds the headless DEV runtime to the owner-pinned private record. WELL-194 reserves each campaign exchange at the Req Finch adapter. The binding grants no Paystack execution authority."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -736,7 +736,7 @@
       "id": "campaign_runtime",
       "path": "config/runtime.exs",
       "symbol": "NewYou.CampaignBinding.arm_expiry!",
-      "sha256": "7ff4d8960de798980cbc92901b86f6838801dd398689db1b26ea662f90463b96"
+      "sha256": "1b72c05451826163e2329f9fab5bbeaf6f52031c8efcc42089c79aeff31804f4"
     },
     {
       "id": "campaign_binding_test",
