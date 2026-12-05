@@ -353,6 +353,10 @@ defmodule NewYou.Commerce.PaystackDisputeCase do
           changeset
           |> Ash.Changeset.force_change_attribute(:read_token, nil)
           |> Ash.Changeset.force_change_attribute(
+            :effect_version,
+            changeset.data.effect_version + 1
+          )
+          |> Ash.Changeset.force_change_attribute(
             :read_after,
             if(round < 6, do: due || DateTime.utc_now())
           )
@@ -650,7 +654,7 @@ defmodule NewYou.Commerce.PaystackDisputeCase do
     defp paystack_effect_for_payment(payment_id, purchase_id) do
       with {:ok, %Purchase{}} <- lock_purchase(purchase_id),
            {:ok, effect, pending?} <- observed_effect(payment_id) do
-        if effect == :restore and pending?, do: {:ok, :withhold}, else: {:ok, effect}
+        if effect == :restore and pending?, do: {:ok, :suspend}, else: {:ok, effect}
       else
         _ -> {:error, :dispute_unavailable}
       end
@@ -659,7 +663,7 @@ defmodule NewYou.Commerce.PaystackDisputeCase do
     @doc false
     def visibility_effect(payment_id) do
       with {:ok, effect, pending?} <- observed_effect(payment_id) do
-        if effect == :restore and pending?, do: {:ok, :withhold}, else: {:ok, effect}
+        if effect == :restore and pending?, do: {:ok, :suspend}, else: {:ok, effect}
       end
     end
 

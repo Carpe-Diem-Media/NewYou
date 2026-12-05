@@ -141,10 +141,18 @@ if Mix.env() in [:dev, :test] do
                action: :apply_receipt,
                authorize?: false
              ),
-           {:ok, _} <- mark_applied(receipt, version) do
-        quarantine_superseded_reads(current_case, receipt.id)
+           {:ok, _} <- mark_applied(receipt, version),
+           :ok <- quarantine_superseded_reads(current_case, receipt.id),
+           :ok <- refresh_terminal_effect(current_case) do
+        :ok
       end
     end
+
+    defp refresh_terminal_effect(%{state: state, payment_id: payment_id})
+         when state in [:restored, :lost],
+         do: NewYou.Commerce.paystack_dispute_refresh_effect_locked(payment_id)
+
+    defp refresh_terminal_effect(_), do: :ok
 
     defp quarantine_superseded_reads(dispute, current_id) do
       with {:ok, receipts} <-
