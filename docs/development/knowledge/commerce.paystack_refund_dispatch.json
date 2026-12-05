@@ -736,7 +736,7 @@
       "id": "paystack_campaign",
       "path": "lib/new_you/commerce/paystack_campaign.ex",
       "symbol": "def qualify_secondary",
-      "sha256": "9e656cb54f46294dc7994367840ebeb88c2bfb531d821432a29610c55762c886"
+      "sha256": "fa1dfa5d010b5d6d8f9804e3f597cd4114566bb228085733a797a22fb697fa90"
     },
     {
       "id": "paystack_refund_round",
@@ -766,7 +766,7 @@
       "id": "campaign_transport",
       "path": "lib/new_you/commerce/paystack_campaign_transport.ex",
       "symbol": "def run(request)",
-      "sha256": "25452e6f896e1dc6b0848f3c7351d5188a867f21891ce91c9eee635313b8ddbb"
+      "sha256": "1da0921fd4c9e172dc881e463924916d6950b516562cef576b4befdd1956d922"
     },
     {
       "id": "campaign_transport_test",

@@ -89,14 +89,16 @@ if Mix.env() in [:dev, :test] do
     def scheduled_disposition(binding \\ campaign_binding())
 
     def scheduled_disposition(%{ledger_directory: path}) do
-      with {:ok, uid} <- current_uid() do
-        cond do
-          reserved?(path, "scheduled_finished", uid) -> :finished
-          reserved?(path, "scheduled", uid) -> :started
-          true -> :not_started
-        end
-      else
-        :error -> :unavailable
+      case current_uid() do
+        {:ok, uid} ->
+          cond do
+            reserved?(path, "scheduled_finished", uid) -> :finished
+            reserved?(path, "scheduled", uid) -> :started
+            true -> :not_started
+          end
+
+        :error ->
+          :unavailable
       end
     end
 

@@ -184,24 +184,25 @@ if Mix.env() == :dev do
            :ok <- PaystackRefundRound.run(intent_id, digest),
            {:ok, %PaystackRefundIntent{request_digest: ^digest, reconcile_round: 1}} <-
              Ash.get(PaystackRefundIntent, intent_id, authorize?: false) do
-        case PaystackCampaignTransport.scheduled_disposition() do
-          :finished ->
-            case PaystackCampaignTransport.scheduled_exchange_count() do
-              {:ok, count} when count > 0 ->
-                {:ok, %{round: 1, ledger: :finished, reserved_exchanges: count}}
-
-              _ ->
-                {:error, :scheduled_round_without_exchange}
-            end
-
-          disposition ->
-            {:error, {:scheduled_round_incomplete, disposition}}
-        end
+        scheduled_result(PaystackCampaignTransport.scheduled_disposition())
       else
         {:error, _} = error -> error
         _ -> {:error, :scheduled_round_not_reserved}
       end
     end
+
+    defp scheduled_result(:finished) do
+      case PaystackCampaignTransport.scheduled_exchange_count() do
+        {:ok, count} when count > 0 ->
+          {:ok, %{round: 1, ledger: :finished, reserved_exchanges: count}}
+
+        _ ->
+          {:error, :scheduled_round_without_exchange}
+      end
+    end
+
+    defp scheduled_result(disposition),
+      do: {:error, {:scheduled_round_incomplete, disposition}}
 
     def outcome(credentials, intent_id) do
       with :ok <- bound(),
