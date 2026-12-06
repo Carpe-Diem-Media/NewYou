@@ -3,11 +3,12 @@
   "capability_id": "commerce.fixture_commercial_authority",
   "purpose": "Prove case-scoped Finance corrections and Support visibility through the owning Domains with provider I/O disabled.",
   "implementing_tickets": [
-    "WELL-237"
+    "WELL-237",
+    "WELL-264"
   ],
   "implementation_revision": {
-    "git_sha": "744dfa4df8d96dee386a726dad9b75ef06d3ed1f",
-    "semantics": "TEST commercial authority with decision-bound Audit, provider-disabled component refunds, existing verified-excess recognition, and retention-safe migration rollback. Purchase projection covers all refund collections and first closure rechecks the identified collection. Commercial revocation records the current locked approval authority and session within the Identity transaction."
+    "git_sha": "f8964c498207b62228a9cf619ff513666f6785d9",
+    "semantics": "TEST commercial authority with decision-bound Audit, provider-disabled component refunds, existing verified-excess recognition, and retention-safe migration rollback. Purchase projection covers all refund collections and first closure rechecks the identified collection. Commercial revocation records the current locked approval authority and session within the Identity transaction. A TEST-only Finance and Support browser view composes the owner interfaces for one local-fixture case and denies provider-backed cases its projection cannot represent."
   },
   "authoritative_domain": "NewYou.Commerce",
   "collaborating_domains": [
@@ -279,6 +280,53 @@
         "identity",
         "grants"
       ]
+    },
+    {
+      "module": "NewYou.Commerce",
+      "function": "read_fixture_operator_case",
+      "arity": 3,
+      "visibility": "internal",
+      "arguments": [
+        "Credentials",
+        "Purchase UUID",
+        "Finance or Support view with grant"
+      ],
+      "returns": [
+        "The Finance or Support case view, or commercial_case_unavailable for a provider-backed or unauthorised case."
+      ],
+      "side_effects": [
+        "Commit the same disclosure or denial evidence as read_fixture_commercial_case/3."
+      ],
+      "caller_constraints": [
+        "Isolated TEST only. The operator browser view uses only this read."
+      ],
+      "source_ids": [
+        "operator_read",
+        "visibility"
+      ]
+    },
+    {
+      "module": "NewYouWeb.CommercialCaseController",
+      "function": "submit",
+      "arity": 2,
+      "visibility": "internal",
+      "arguments": [
+        "CSRF-protected POST to /dev/operator/commercial-case",
+        "Intent, action grant and sealed case state"
+      ],
+      "returns": [
+        "The committed case view after each action, or a neutral refusal or unavailable page."
+      ],
+      "side_effects": [
+        "Calls only the Commerce owner interfaces. Holds no workflow state beyond an encrypted, Session-bound case binding valid for five minutes."
+      ],
+      "caller_constraints": [
+        "Compiled only in TEST. RegistrationBoundary applies no-store, no-referrer, query rejection, query-telemetry suppression and response scrubbing."
+      ],
+      "source_ids": [
+        "operator_controller",
+        "operator_boundary"
+      ]
     }
   ],
   "persistence": [
@@ -369,6 +417,13 @@
         "refund",
         "workflow",
         "test_decisions"
+      ]
+    },
+    {
+      "summary": "The operator view steps up the current Session, reads the case through the owner, and seals the case, view, grant and latest decision to that Session. Each action takes its own grant, calls the owner and re-reads committed status.",
+      "source_ids": [
+        "operator_controller",
+        "operator_read"
       ]
     }
   ],
@@ -530,6 +585,14 @@
         "test_views",
         "test_decisions"
       ]
+    },
+    {
+      "summary": "The browser never supplies decision identity, amount or identity authority. Support pages render no allocation, decision or party fields. Support state carries no decision or allocation, so the page refuses Support actions before any owner call; owner tests prove Support grants cannot mutate.",
+      "source_ids": [
+        "operator_controller",
+        "operator_view",
+        "test_operator"
+      ]
     }
   ],
   "concurrency": [
@@ -641,6 +704,33 @@
         "migration",
         "migration_audit"
       ]
+    },
+    {
+      "path": "test/new_you_web/controllers/commercial_case_controller_test.exs",
+      "cases": [
+        "Finance corrects the plan through the browser while Support stays read-only",
+        "Finance corrects the assessment through the browser while Support stays read-only",
+        "the surface fails closed without CSRF, with a query, or outside a current Session",
+        "the dispatcher rejects an unprotected POST before entering the controller"
+      ],
+      "proves": "Browser composition with synthetic actors after repricing: original allocation, maker/checker separation, separate apply, closure only after settlement, sibling right preserved, Support restriction and page-level mutation refusal, no payload query telemetry or secret-bearing logs, forged, cross-Session and stale state, revoked grant, logout, CSRF and no-store.",
+      "limits": "Phoenix ConnTest through the Endpoint. Expired step-up, sealed-state and approval expiry, concurrency, restart and unrelated-right proofs stay with the owner tests.",
+      "source_ids": [
+        "test_operator",
+        "operator_controller"
+      ]
+    },
+    {
+      "path": "test/new_you/commerce/paystack_refund_source_test.exs",
+      "cases": [
+        "the operator case view denies a Paystack-backed case its fixture projection omits"
+      ],
+      "proves": "A provider-backed case is unavailable to the operator read and records denial evidence.",
+      "limits": "Signed Paystack TEST dispute fixture without provider requests.",
+      "source_ids": [
+        "operator_read",
+        "test_operator_provider"
+      ]
     }
   ],
   "safe_extensions": [
@@ -674,7 +764,7 @@
     }
   ],
   "proof_limitations": [
-    "No actual provider transport, commercial release, actual staff assignment or operator UI.",
+    "No actual provider transport, commercial release or actual staff assignment. The operator browser view is TEST-only and local-fixture-only; provider-backed dispute projection remains with WELL-199.",
     "Only the unused component and verified excess bases are represented. Qualified owner evidence remains required before any component effect.",
     "Commerce reconciliation renews work for retained pending receipts. Existing workers own receipt classification and exhausted-job rediscovery.",
     "Hosted CI and independent exact-head certification are separate evidence."
@@ -689,7 +779,7 @@
       "id": "commerce",
       "path": "lib/new_you/commerce.ex",
       "symbol": "def propose_fixture_commercial_correction",
-      "sha256": "b53174ad4d7ceffb58ef474d0e11d3e87a86618212b01af90a7fca0b5f11b333"
+      "sha256": "b0a62277ab4a770ddd823ff628f54bb906694bf91c8175abffd5055cb4f3914a"
     },
     {
       "id": "decision",
@@ -707,7 +797,7 @@
       "id": "visibility",
       "path": "test/support/commerce/fixture_commercial_cases.ex",
       "symbol": "defp project",
-      "sha256": "4a52bd9981ade950e73880864b230537e0a02b6409d3cdb7ddc31b780193b717"
+      "sha256": "fb2ba7ebb8e18473c77761c2ee286e9a2b14cbfa7ccad7f399e38a58c027b67b"
     },
     {
       "id": "identity",
@@ -797,7 +887,7 @@
       "id": "build_fence",
       "path": "test/proof/well237_provider_disabled.exs",
       "symbol": "Code.ensure_loaded?",
-      "sha256": "7575102d191428492b2df1fe640b58e16a1e8d5b5f3e9f26827d383480fb9343"
+      "sha256": "1fb92940ddcacbe7ab3f79c113cea183d2167fb3b8cb57ae191f070e29619db5"
     },
     {
       "id": "migration_audit",
@@ -816,6 +906,42 @@
       "path": "lib/new_you/identity/changes/invalidate_grant_assurance.ex",
       "symbol": "defp bind_revocation_authority",
       "sha256": "8da70054bbe1b9c9918b2551b42a1b865a5675930c115fa67af824b25ac2965e"
+    },
+    {
+      "id": "operator_read",
+      "path": "test/support/commerce/fixture_commercial_cases.ex",
+      "symbol": "def read_operator",
+      "sha256": "fb2ba7ebb8e18473c77761c2ee286e9a2b14cbfa7ccad7f399e38a58c027b67b"
+    },
+    {
+      "id": "operator_controller",
+      "path": "lib/new_you_web/controllers/commercial_case_controller.ex",
+      "symbol": "defmodule NewYouWeb.CommercialCaseController",
+      "sha256": "b8433896eba0d77dcbeb3122b5bfb348f91659af6651526f0600a3f2d7890da6"
+    },
+    {
+      "id": "operator_view",
+      "path": "lib/new_you_web/controllers/commercial_case_html/index.html.heex",
+      "symbol": "Support view",
+      "sha256": "a254f34dd7df7e585fa718c8b918f301956e6d3281b377de1d9226035c89bfce"
+    },
+    {
+      "id": "operator_boundary",
+      "path": "lib/new_you_web/registration_boundary.ex",
+      "symbol": "@operator_paths",
+      "sha256": "df4805cda3e6ba78e8ea663b86171450f89e10fe73216430ed93ccd046f9d809"
+    },
+    {
+      "id": "test_operator",
+      "path": "test/new_you_web/controllers/commercial_case_controller_test.exs",
+      "symbol": "Finance corrects the",
+      "sha256": "dfa6fa473a2b19d17be70aa3da29f5ec934eedd0dfe7775488a754ed469fceb3"
+    },
+    {
+      "id": "test_operator_provider",
+      "path": "test/new_you/commerce/paystack_refund_source_test.exs",
+      "symbol": "the operator case view denies a Paystack-backed case",
+      "sha256": "faf0c3f2fd0efb9e13f3a1f9cd24038d5446f45c6568d14edb54f18f2fc53daf"
     }
   ]
 }

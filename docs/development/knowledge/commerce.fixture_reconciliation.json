@@ -6,7 +6,7 @@
     "WELL-235"
   ],
   "implementation_revision": {
-    "git_sha": "744dfa4df8d96dee386a726dad9b75ef06d3ed1f",
+    "git_sha": "f8964c498207b62228a9cf619ff513666f6785d9",
     "semantics": "TEST-only fenced page intake, explicit continuation of exhausted segments, immutable discovery observations, and source-bound qualification and retry through the existing Commerce owners."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -711,7 +711,7 @@
       "id": "payment",
       "path": "lib/new_you/commerce.ex",
       "symbol": "def apply_hosted_payment_evidence(id)",
-      "sha256": "b53174ad4d7ceffb58ef474d0e11d3e87a86618212b01af90a7fca0b5f11b333"
+      "sha256": "b0a62277ab4a770ddd823ff628f54bb906694bf91c8175abffd5055cb4f3914a"
     },
     {
       "id": "right",
