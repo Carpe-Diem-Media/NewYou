@@ -7,7 +7,7 @@
     "WELL-264"
   ],
   "implementation_revision": {
-    "git_sha": "33fc9ad0f32385d67898c1f533ae3d8681fcb960",
+    "git_sha": "db83cec7bb671c7f25e61d9025baca70660acd02",
     "semantics": "TEST commercial authority with decision-bound Audit, provider-disabled component refunds, existing verified-excess recognition, and retention-safe migration rollback. Purchase projection covers all refund collections and first closure rechecks the identified collection. Commercial revocation records the current locked approval authority and session within the Identity transaction. A TEST-only Finance and Support browser view composes the owner interfaces for one local-fixture case and denies provider-backed cases its projection cannot represent."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -974,7 +974,7 @@
       "id": "operator_view",
       "path": "lib/new_you_web/controllers/commercial_case_html/index.html.heex",
       "symbol": "case-open-decisions",
-      "sha256": "a100ec0c31473aebaeb07a5c409b406948e0234f12de8aa422907d6d9e6547ff"
+      "sha256": "4c5b637af354e549fe75226b1d78a6a9fea2299cec164b8b93277edcfb0530c5"
     },
     {
       "id": "operator_boundary",
