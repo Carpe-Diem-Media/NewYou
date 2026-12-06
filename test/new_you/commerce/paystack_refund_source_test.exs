@@ -2283,6 +2283,40 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
     end
   end
 
+  test "the operator case view denies a Paystack-backed case its fixture projection omits" do
+    with_dispute_fixture_key(fn fixture ->
+      %{source: source, payment: payment} = commerce_qualified_plan()
+      open_raw = Jason.encode!(paystack_dispute_event(source, "25903", "pending", nil))
+
+      assert :ok =
+               HostedPaymentEvidence.ingest_paystack_dispute_fixture(open_raw, [
+                 sign_paystack_fixture(open_raw)
+               ])
+
+      assert %{state: :contested} = dispute_case(payment.id, "25903")
+      {maker, _, _, _, _, inspect_grant} = correction_grants(fixture, source)
+      view = {:finance, inspect_grant}
+
+      # The fixture projection reads only fixture disputes, so it would show
+      # this contested provider case as undisputed.
+      assert {:ok, projection} =
+               Commerce.read_fixture_commercial_case(maker, source.purchase_id, view)
+
+      refute Map.has_key?(projection, :dispute_statuses)
+
+      assert {:error, :commercial_case_unavailable} =
+               Commerce.read_fixture_operator_case(maker, source.purchase_id, view)
+
+      assert [%{outcome: :denied}] =
+               NewYou.Audit.EvidenceObligation
+               |> Ash.Query.filter(
+                 case_id == ^source.purchase_id and
+                   evidence_type == :fixture_commercial_case_denied
+               )
+               |> Ash.read!(authorize?: false)
+    end)
+  end
+
   # WELL-262: these sources come from Commerce checkout, qualification and Plan
   # delivery rather than direct construction. The Verify body mirrors only the
   # sanitized shape and R399 card values of the WELL-194 genuine TEST collection
@@ -2477,9 +2511,9 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
     Application.put_env(:new_you, :fixture_webhook_key, key)
 
     try do
-      P813HoldFixture.with_fixture(fn _fixture ->
+      P813HoldFixture.with_fixture(fn fixture ->
         Application.put_env(:new_you, :fixture_webhook_key, key)
-        fun.()
+        if is_function(fun, 1), do: fun.(fixture), else: fun.()
       end)
     after
       if is_nil(previous_key),

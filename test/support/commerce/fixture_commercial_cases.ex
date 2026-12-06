@@ -12,11 +12,20 @@ defmodule NewYou.Commerce.FixtureCommercialCases do
 
   @unavailable {:error, :commercial_case_unavailable}
 
-  def read(credentials, id, view) do
+  def read(credentials, id, view), do: read(credentials, id, view, :any)
+
+  # The operator browser view is local-fixture-only. Its dispute status reads
+  # fixture disputes, so a provider-backed case would appear undisputed.
+  def read_operator(credentials, id, {role, _} = view) when role in [:finance, :support],
+    do: read(credentials, id, view, :local_fixture)
+
+  def read_operator(credentials, id, _view), do: read(credentials, id, nil, :local_fixture)
+
+  defp read(credentials, id, view, source) do
     with {:ok, id} <- Ecto.UUID.cast(id),
          false <- Ash.DataLayer.in_transaction?(Purchase),
          {:ok, {:ok, result}} <-
-           FixtureCorrectionSource.transact(fn -> read_locked(credentials, id, view) end) do
+           FixtureCorrectionSource.transact(fn -> read_locked(credentials, id, view, source) end) do
       {:ok, result}
     else
       _ ->
@@ -40,13 +49,14 @@ defmodule NewYou.Commerce.FixtureCommercialCases do
   defp attempted_view(view) when view in [:payer, :recipient], do: {Atom.to_string(view), nil}
   defp attempted_view(_), do: {nil, nil}
 
-  defp read_locked(credentials, id, view) do
+  defp read_locked(credentials, id, view, source) do
     with {:ok, %Purchase{} = purchase} <- FixtureCorrectionSource.lock_purchase(id),
          {:ok, role, actor, grant} <- authorize_view_locked(credentials, purchase, view),
          :ok <- OfferAdmission.current_parties_privacy(purchase),
          :ok <- FixtureCommercialPurposes.require_current_locked(purchase.payer_id, purchase.id),
          {:ok, terms} <- OfferAdmission.accepted_terms(purchase),
          {:ok, payment} <- primary_payment(purchase.id),
+         :ok <- supported_source(source, payment),
          {:ok, status} <- payment_status(purchase, payment),
          {:ok, correction} <- FixtureRefunds.purchase_correction(purchase.id),
          {:ok, %{rights: rights}} <-
@@ -98,6 +108,12 @@ defmodule NewYou.Commerce.FixtureCommercialCases do
     |> Ash.Query.filter(purchase_id == ^id and collection_kind == :primary)
     |> Ash.read_one(authorize?: false)
   end
+
+  defp supported_source(:local_fixture, %VerifiedPayment{provider_receipt_id: id})
+       when is_binary(id),
+       do: @unavailable
+
+  defp supported_source(_, _), do: :ok
 
   defp payment_status(_purchase, %VerifiedPayment{provider_receipt_id: nil}), do: {:ok, :verified}
 

@@ -1,0 +1,234 @@
+<.auth_shell title="Commercial case" locale="en" heading_id="commercial-case-heading">
+  <p class="max-w-prose">
+    One synthetic local-fixture case at a time, under your scoped Finance or Support grant. Cases backed by provider receipts are not shown here.
+  </p>
+
+  <p :if={@view == :unavailable} role="alert" class="text-design-body-sm font-design-bold">
+    Case unavailable. Open the case again to check its current status.
+  </p>
+
+  <section
+    :if={@view == :case}
+    id="commercial-case"
+    aria-labelledby="case-summary-heading"
+    class="grid w-full max-w-prose min-w-0 gap-design-lg"
+  >
+    <p
+      :if={@result}
+      id="case-result"
+      role="status"
+      class="text-design-body-sm font-design-bold"
+    >
+      {result(elem(@result, 0), elem(@result, 1))}
+    </p>
+
+    <h2 id="case-summary-heading" class="text-design-body-lg font-design-bold">
+      {if @role == :finance, do: "Finance view", else: "Support view"}
+    </h2>
+    <dl class="grid min-w-0 gap-design-xs break-words">
+      <dt class="font-design-bold">Case reference</dt>
+      <dd class="break-all">{@case.case_reference}</dd>
+      <dt class="font-design-bold">Product</dt>
+      <dd>{label(@case.product)}</dd>
+      <dt class="font-design-bold">Payment</dt>
+      <dd id="case-commercial-status">{label(@case.commercial_status)}</dd>
+      <dt class="font-design-bold">Correction</dt>
+      <dd id="case-correction-status">{label(@case.correction_status)}</dd>
+      <dt :if={@case[:dispute_statuses]} class="font-design-bold">Dispute</dt>
+      <dd :if={@case[:dispute_statuses]}>
+        {Enum.map_join(@case.dispute_statuses, ", ", &label/1)}
+      </dd>
+      <dt :if={@case[:refund_recovery]} class="font-design-bold">Refund recovery</dt>
+      <dd :if={@case[:refund_recovery]}>{label(@case.refund_recovery)}</dd>
+    </dl>
+
+    <section aria-labelledby="case-rights-heading" class="grid min-w-0 gap-design-xs">
+      <h3 id="case-rights-heading" class="font-design-bold">Components and rights</h3>
+      <table class="w-full min-w-0 text-left text-design-body-sm">
+        <thead>
+          <tr>
+            <th scope="col">Component</th>
+            <th :if={@role == :finance} scope="col">Accepted allocation</th>
+            <th scope="col">Right</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr :for={component <- @case.components} id={"case-component-#{component}"}>
+            <th scope="row">{label(component)}</th>
+            <td :if={@role == :finance}>
+              {money(@case.accepted_allocation[component][:amount_minor], @case.currency)}
+            </td>
+            <td>{label(Map.get(@case.right_status, component, :unavailable))}</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section
+      :if={@role == :finance}
+      aria-labelledby="case-money-heading"
+      class="grid min-w-0 gap-design-xs"
+    >
+      <h3 id="case-money-heading" class="font-design-bold">Money</h3>
+      <dl class="grid min-w-0 gap-design-xs">
+        <dt class="font-design-bold">Accepted total</dt>
+        <dd id="case-amount">{money(@case.amount_minor, @case.currency)}</dd>
+        <dt class="font-design-bold">Allocation version</dt>
+        <dd>{@case.allocation_version}</dd>
+        <dt class="font-design-bold">Outstanding refund</dt>
+        <dd id="case-outstanding">{money(@case.outstanding_amount_minor, @case.currency)}</dd>
+      </dl>
+    </section>
+
+    <section
+      :if={@role == :finance}
+      aria-labelledby="case-decision-heading"
+      class="grid min-w-0 gap-design-sm"
+    >
+      <h3 id="case-decision-heading" class="font-design-bold">Latest correction decision</h3>
+      <p :if={is_nil(@case.latest_decision)}>No correction has been proposed.</p>
+      <dl :if={@case.latest_decision} class="grid min-w-0 gap-design-xs">
+        <dt class="font-design-bold">Status</dt>
+        <dd id="case-decision-status">
+          {if @case.latest_decision.closed_at,
+            do: "Closed",
+            else: label(@case.latest_decision.state)}
+        </dd>
+        <dt class="font-design-bold">Component</dt>
+        <dd>{label(@case.latest_decision.allocation)}</dd>
+        <dt class="font-design-bold">Amount</dt>
+        <dd>{money(@case.latest_decision.amount_minor, @case.currency)}</dd>
+      </dl>
+
+      <div class="grid min-w-0 gap-design-lg">
+        <%= for action <- actions(@case.latest_decision) do %>
+          <.action_form
+            :if={action == :propose}
+            state={@state}
+            intent="propose"
+            label="Propose correction"
+            grant_label="Your proposal grant ID"
+            primary
+          >
+            <fieldset class="grid min-w-0 gap-design-xs">
+              <legend class="text-design-body-sm font-design-bold">Unused component</legend>
+              <label
+                :for={component <- @case.components}
+                class="flex min-h-11 items-center gap-design-sm"
+              >
+                <input
+                  type="radio"
+                  name="component"
+                  value={component}
+                  required
+                  class="size-5 accent-design-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-design-primary"
+                />
+                {label(component)} ({money(
+                  @case.accepted_allocation[component][:amount_minor],
+                  @case.currency
+                )})
+              </label>
+            </fieldset>
+          </.action_form>
+          <.action_form
+            :if={action == :review}
+            state={@state}
+            intent="approve"
+            label="Approve proposal"
+            grant_label="Your approval grant ID"
+            primary
+          />
+          <.action_form
+            :if={action == :review}
+            state={@state}
+            intent="reject"
+            label="Reject proposal"
+            grant_label="Your approval grant ID"
+          />
+          <.action_form
+            :if={action == :apply}
+            state={@state}
+            intent="apply"
+            label="Apply approved correction"
+            grant_label="Your apply grant ID"
+            primary
+          />
+          <.action_form
+            :if={action == :withdraw}
+            state={@state}
+            intent="withdraw"
+            label="Withdraw proposal"
+            grant_label="Your proposal grant ID"
+          />
+          <.action_form
+            :if={action == :finish}
+            state={@state}
+            intent="reconcile"
+            label="Reconcile refund status"
+            grant_label="Your reconcile grant ID"
+          />
+          <.action_form
+            :if={action == :finish}
+            state={@state}
+            intent="close"
+            label="Close case"
+            grant_label="Your close grant ID"
+            primary
+          />
+        <% end %>
+      </div>
+    </section>
+
+    <.form for={%{}} id="case-refresh" action="/dev/operator/commercial-case" method="post">
+      <input type="hidden" name="intent" value="refresh" />
+      <input type="hidden" name="state" value={@state} />
+      <.secondary_button type="submit">Refresh status</.secondary_button>
+    </.form>
+  </section>
+
+  <.form
+    :if={@view != :case}
+    for={%{}}
+    id="case-open"
+    action="/dev/operator/commercial-case"
+    method="post"
+    autocomplete="off"
+    class="grid w-full max-w-prose min-w-0 gap-design-base"
+  >
+    <input type="hidden" name="intent" value="open" />
+    <fieldset class="grid min-w-0 gap-design-xs">
+      <legend class="text-design-body-sm font-design-bold">View</legend>
+      <label
+        :for={{value, text} <- [{"finance", "Finance"}, {"support", "Support"}]}
+        class="flex min-h-11 items-center gap-design-sm"
+      >
+        <input
+          type="radio"
+          name="view"
+          value={value}
+          checked={value == "finance"}
+          class="size-5 accent-design-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-design-primary"
+        />
+        {text}
+      </label>
+    </fieldset>
+    <.field id="case-open-case" name="case_id" label="Case reference" />
+    <.field id="case-open-grant" name="grant_id" label="Your inspection grant ID" />
+    <.field
+      id="case-open-password"
+      name="password"
+      label="Your password"
+      type="password"
+      maximum={1024}
+      autocomplete="current-password"
+    />
+    <.field
+      id="case-open-code"
+      name="code"
+      label="Your authenticator code"
+      maximum={6}
+      autocomplete="one-time-code"
+    />
+    <div><.primary_button type="submit" adaptive>Open case</.primary_button></div>
+  </.form>
+</.auth_shell>
