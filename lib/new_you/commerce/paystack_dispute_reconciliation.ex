@@ -197,7 +197,8 @@ if Mix.env() in [:dev, :test] do
     defp reserve(id) do
       with false <- Ash.DataLayer.in_transaction?(Purchase),
            {:ok, {:ok, reservation}} <- transact(fn -> reserve_locked(id) end),
-           true <- independently_reserved?(reservation) do
+           true <- independently_reserved?(reservation),
+           :ok <- reservation_committed_checkpoint() do
         {:ok, reservation}
       else
         _ -> @unavailable
@@ -249,6 +250,16 @@ if Mix.env() in [:dev, :test] do
     end
 
     if Mix.env() == :test do
+      defp reservation_committed_checkpoint do
+        :telemetry.execute(
+          [:new_you, :commerce, :paystack_dispute, :reservation_committed],
+          %{},
+          %{}
+        )
+
+        :ok
+      end
+
       defp independently(fun) do
         Task.async(fn -> independently_test(fun) end)
         |> Task.await(2_000)
@@ -260,6 +271,8 @@ if Mix.env() in [:dev, :test] do
         Sandbox.unboxed_run(Repo, fn -> Repo.without_query_telemetry(fun) end)
       end
     else
+      defp reservation_committed_checkpoint, do: :ok
+
       defp independently(fun) do
         Repo.without_query_telemetry(fun)
       rescue

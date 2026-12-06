@@ -191,6 +191,16 @@ defmodule NewYou.Commerce.PaystackDisputeCase do
             Ash.Changeset.before_action(changeset, &qualify_test_outcome/1)
           end
         end
+
+        update :expire_read_backoff_for_test do
+          public? false
+          accept []
+          require_atomic? false
+
+          change fn changeset, _ ->
+            Ash.Changeset.before_action(changeset, &expire_read_backoff_for_test/1)
+          end
+        end
       end
 
       action :read_due do
@@ -601,6 +611,20 @@ defmodule NewYou.Commerce.PaystackDisputeCase do
     end
 
     if Mix.env() == :test do
+      defp expire_read_backoff_for_test(changeset) do
+        case locked(changeset) do
+          {:ok, %__MODULE__{read_round: round, read_after: %DateTime{}}} when round > 0 ->
+            Ash.Changeset.force_change_attribute(
+              changeset,
+              :read_after,
+              DateTime.add(DateTime.utc_now(), -1)
+            )
+
+          _ ->
+            Ash.Changeset.add_error(changeset, field: :read_after, message: "is unavailable")
+        end
+      end
+
       defp qualify_test_outcome(changeset) do
         outcome = Ash.Changeset.get_argument(changeset, :outcome)
         evidence_receipt_id = Ash.Changeset.get_argument(changeset, :evidence_receipt_id)

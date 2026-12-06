@@ -1,7 +1,7 @@
 IO.puts("P815_STARTED")
 alias Ecto.Adapters.SQL.Sandbox
 alias NewYou.Repo
-alias NewYou.Commerce.PaystackDisputeCase
+alias NewYou.Commerce.{PaystackDisputeCase, Purchase}
 
 defmodule NewYou.Well195DisputeRestartProof do
   @moduledoc false
@@ -17,6 +17,53 @@ defmodule NewYou.Well195DisputeRestartProof do
       AshOban.Test.schedule_and_run_triggers({PaystackDisputeCase, :deliver})
 
     true = count >= 1
+    current = Ash.get!(PaystackDisputeCase, id, authorize?: false)
+    true = current.acknowledged_version == current.effect_version
+    AshOban.Test.refute_would_schedule(current, :deliver)
+    IO.puts("WELL195_COMPLETED")
+    :ok
+  end
+
+  def run(%{
+        "case_id" => id,
+        "mode" => "reservation_recovery",
+        "port" => port,
+        "certificate" => encoded
+      }) do
+    set_read_environment(id, port, encoded)
+    assert_case(id, :unresolved, 0, 0)
+
+    current = Ash.get!(PaystackDisputeCase, id, authorize?: false)
+    true = current.read_round == 1
+    true = is_binary(current.read_token)
+    true = is_nil(current.last_receipt_id)
+
+    {:ok, {:ok, %PaystackDisputeCase{}}} =
+      Ash.transact(Purchase, fn ->
+        current = Ash.get!(PaystackDisputeCase, id, authorize?: false)
+
+        Ash.update(current, %{},
+          action: :expire_read_backoff_for_test,
+          authorize?: false
+        )
+      end)
+
+    %{success: read_count, failure: 0, discard: 0, queues_not_drained: []} =
+      AshOban.Test.schedule_and_run_triggers({PaystackDisputeCase, :read_due})
+
+    true = read_count >= 1
+    assert_case(id, :contested, 1, 0)
+
+    current = Ash.get!(PaystackDisputeCase, id, authorize?: false)
+    true = current.read_round == 2
+    true = is_nil(current.read_token)
+    true = not is_nil(current.last_receipt_id)
+    AshOban.Test.refute_would_schedule(current, :read_due)
+
+    %{success: delivery_count, failure: 0, discard: 0, queues_not_drained: []} =
+      AshOban.Test.schedule_and_run_triggers({PaystackDisputeCase, :deliver})
+
+    true = delivery_count >= 1
     current = Ash.get!(PaystackDisputeCase, id, authorize?: false)
     true = current.acknowledged_version == current.effect_version
     AshOban.Test.refute_would_schedule(current, :deliver)
@@ -116,7 +163,7 @@ defmodule NewYou.Well195DisputeRestartProof do
     System.put_env("NEW_YOU_PAYSTACK_TEST_DISPUTE_READ_CERTIFICATE", Base.encode64(certificate))
   end
 
-  defp assert_case(id, state, effect_version, acknowledged_version \\ 0) do
+  defp assert_case(id, state, effect_version, acknowledged_version) do
     case_record = Ash.get!(PaystackDisputeCase, id, authorize?: false)
     true = case_record.state == state
     true = case_record.effect_version == effect_version
