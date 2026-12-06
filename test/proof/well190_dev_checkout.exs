@@ -339,10 +339,10 @@ defmodule NewYou.Proof.DevelopmentCheckout do
 
       request = Req.new(method: :get, url: "https://api.paystack.co/dispute/739001")
 
-      assert {:error, :campaign_budget_unavailable} =
-               PaystackCampaignTransport.attach_dispute_read(request, 1)
+      {:error, :campaign_budget_unavailable} =
+        PaystackCampaignTransport.attach_dispute_read(request, 1)
 
-      assert [] = File.ls!(root)
+      [] = File.ls!(root)
       IO.puts("DEV dispute reads remained denied without reserving a legacy campaign slot")
     after
       if is_nil(previous_binding),
