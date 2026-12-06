@@ -19,6 +19,30 @@ defmodule NewYou.Commerce.PaystackCampaignTransportTest do
     %{binding: %{ledger_directory: directory, expires_at: System.system_time(:second) + 90}}
   end
 
+  test "dispute reads cannot consume the legacy campaign ledger", %{binding: binding} do
+    previous_binding = Application.get_env(:new_you, :campaign_binding)
+    previous_scope = System.get_env("NEW_YOU_PAYSTACK_TEST_APPROVED_DISPUTE_READ_SCOPE")
+
+    try do
+      Application.put_env(:new_you, :campaign_binding, binding)
+      System.put_env("NEW_YOU_PAYSTACK_TEST_APPROVED_DISPUTE_READ_SCOPE", "731:1")
+      request = Req.new(method: :get, url: "https://api.paystack.co/dispute/731")
+
+      assert {:error, :campaign_budget_unavailable} =
+               PaystackCampaignTransport.attach_dispute_read(request, 1)
+
+      assert [] = File.ls!(binding.ledger_directory)
+    after
+      if is_nil(previous_binding),
+        do: Application.delete_env(:new_you, :campaign_binding),
+        else: Application.put_env(:new_you, :campaign_binding, previous_binding)
+
+      if is_nil(previous_scope),
+        do: System.delete_env("NEW_YOU_PAYSTACK_TEST_APPROVED_DISPUTE_READ_SCOPE"),
+        else: System.put_env("NEW_YOU_PAYSTACK_TEST_APPROVED_DISPUTE_READ_SCOPE", previous_scope)
+    end
+  end
+
   test "counts the exact 19 exchanges in Finch and rejects further phases, pages and completions",
        %{
          binding: binding

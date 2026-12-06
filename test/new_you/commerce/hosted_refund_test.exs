@@ -1114,6 +1114,62 @@ defmodule NewYou.Commerce.HostedRefundTest do
     end)
   end
 
+  test "a final loss before component delivery ends the affected held component" do
+    alias NewYou.Proof.P813HoldFixture
+    parent = self()
+
+    P813HoldFixture.with_fixture(fn _fixture ->
+      with_paid_commercial_bundle(fn accepted, payment, _payer, _recipient, consequence, _tag ->
+        dispute =
+          Ash.create!(
+            FixtureDispute,
+            %{
+              dispute_id: large_provider_id(payment.id),
+              payment_id: payment.id,
+              purchase_id: accepted.purchase_id,
+              amount_minor: OfferAdmission.accepted_component_minor(accepted.terms, :plan),
+              allocation: :plan,
+              state: :lost,
+              revision: 1,
+              verify_after: DateTime.utc_now()
+            },
+            action: :bind,
+            authorize?: false
+          )
+
+        assert :ok = Commerce.deliver_fixture_dispute(dispute.id)
+
+        # The Plan component was never granted, so ending that source is an
+        # idempotent no-op. The original delivery obligation still converges.
+        result = Commerce.deliver_fixture_components(consequence)
+
+        if result == :ok do
+          fulfilled = Ash.get!(Commerce.PaymentConsequence, consequence, authorize?: false)
+          replay = Commerce.deliver_fixture_components(consequence)
+          fulfilled_after = Ash.get!(Commerce.PaymentConsequence, consequence, authorize?: false)
+
+          rights =
+            Entitlements.PlanRight
+            |> Ash.Query.filter(payment_id == ^payment.id)
+            |> Ash.read!(authorize?: false)
+
+          send(parent, {:final_loss_delivery, result, replay, fulfilled, fulfilled_after, rights})
+        else
+          send(parent, {:final_loss_delivery, result})
+        end
+      end)
+    end)
+
+    assert_receive message when elem(message, 0) == :final_loss_delivery
+
+    assert {:final_loss_delivery, result, replay, fulfilled, fulfilled_after, rights} = message
+    assert result == :ok
+    assert %DateTime{} = fulfilled.fulfilled_at
+    assert replay == :ok
+    assert fulfilled_after == fulfilled
+    assert [%{component: :assessment, state: :held_unconsumed}] = rights
+  end
+
   test "an outstanding grant uses current dispute truth and cannot resurrect a lost right" do
     P805.with_credential_fixture(fn ->
       with_paid_plan(fn accepted, payment, _payer, recipient, _, _ ->

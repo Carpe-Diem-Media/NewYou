@@ -251,27 +251,28 @@ defmodule NewYou.Commerce do
   @doc false
   @spec paystack_dispute_restore_clear_locked?(Ecto.UUID.t()) ::
           :ok | {:error, :dispute_unavailable}
-  if Mix.env() == :dev do
-    def paystack_dispute_restore_clear_locked?(payment_id) do
-      with true <- Ash.DataLayer.in_transaction?(Purchase),
-           {:ok, %VerifiedPayment{purchase_id: purchase_id}} <-
-             Ash.get(VerifiedPayment, payment_id, authorize?: false),
-           {:ok, %Purchase{} = purchase} <- lock_purchase(purchase_id),
-           :ok <- OfferAdmission.current_reconciliation_privacy(purchase) do
-        :ok
-      else
-        _ -> {:error, :dispute_unavailable}
-      end
+  def paystack_dispute_restore_clear_locked?(payment_id) do
+    with true <- Ash.DataLayer.in_transaction?(Purchase),
+         {:ok, %VerifiedPayment{purchase_id: purchase_id}} <-
+           Ash.get(VerifiedPayment, payment_id, authorize?: false),
+         {:ok, %Purchase{} = purchase} <-
+           Purchase
+           |> Ash.Query.filter(id == ^purchase_id)
+           |> Ash.Query.lock(:for_update)
+           |> Ash.read_one(authorize?: false),
+         :ok <- OfferAdmission.current_parties_privacy(purchase),
+         :ok <- paystack_dispute_environment_restore_clear(purchase) do
+      :ok
+    else
+      _ -> {:error, :dispute_unavailable}
     end
+  end
 
-    defp lock_purchase(id) do
-      Purchase
-      |> Ash.Query.filter(id == ^id)
-      |> Ash.Query.lock(:for_update)
-      |> Ash.read_one(authorize?: false)
-    end
+  if Mix.env() == :dev do
+    defp paystack_dispute_environment_restore_clear(purchase),
+      do: OfferAdmission.current_reconciliation_privacy(purchase)
   else
-    def paystack_dispute_restore_clear_locked?(_), do: :ok
+    defp paystack_dispute_environment_restore_clear(_purchase), do: :ok
   end
 
   if Mix.env() == :dev do

@@ -91,18 +91,25 @@ defmodule NewYou.Entitlements.SyntheticRights do
 
   defp apply_paystack_effect(%{payment_id: payment_id}, effect)
        when effect in [:end, :suspend, :restore] do
-    PlanRight
-    |> Ash.Query.filter(payment_id == ^payment_id and state in [:held_unconsumed, :suspended])
-    |> Ash.read!(authorize?: false)
-    |> Enum.reduce_while(:ok, fn right, :ok ->
-      case apply_paystack_right(right, effect) do
-        :ok -> {:cont, :ok}
-        error -> {:halt, error}
-      end
-    end)
+    with :ok <- restore_scope_clear(payment_id, effect) do
+      PlanRight
+      |> Ash.Query.filter(payment_id == ^payment_id and state in [:held_unconsumed, :suspended])
+      |> Ash.read!(authorize?: false)
+      |> Enum.reduce_while(:ok, fn right, :ok ->
+        case apply_paystack_right(right, effect) do
+          :ok -> {:cont, :ok}
+          error -> {:halt, error}
+        end
+      end)
+    end
   end
 
   defp apply_paystack_effect(_scope, :withhold), do: {:error, :grant_unavailable}
+
+  defp restore_scope_clear(_payment_id, effect) when effect != :restore, do: :ok
+
+  defp restore_scope_clear(payment_id, :restore),
+    do: NewYou.Commerce.paystack_dispute_restore_clear_locked?(payment_id)
 
   defp apply_paystack_right(%PlanRight{state: :held_unconsumed} = right, :suspend),
     do: update_paystack_right(right, :suspend_paystack_dispute)
@@ -121,7 +128,8 @@ defmodule NewYou.Entitlements.SyntheticRights do
   defp apply_paystack_right(_right, _effect), do: :ok
 
   defp restore_paystack_right(right) do
-    with {:ok, effect} <-
+    with :ok <- NewYou.Commerce.paystack_dispute_restore_clear_locked?(right.payment_id),
+         {:ok, effect} <-
            NewYou.Commerce.paystack_dispute_right_effect_locked(
              right.payment_id,
              right.component
@@ -361,8 +369,14 @@ defmodule NewYou.Entitlements.SyntheticRights do
       effect = combine_access_effect(fixture_effect, paystack_effect)
 
       case effect do
-        effect when effect in [:available, :restore] -> grant_component(source, :plan)
-        _ -> {:error, :grant_unavailable}
+        effect when effect in [:available, :restore] ->
+          grant_component(source, :plan)
+
+        :end ->
+          with {:ok, _} <- end_component(source, :plan), do: {:ok, nil}
+
+        _ ->
+          {:error, :grant_unavailable}
       end
     end
   end

@@ -382,13 +382,93 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
                  )
 
         qualify_paystack_dispute(dispute.id, :restored)
-        assert :ok = Commerce.deliver_paystack_dispute(dispute.id)
+        assert {:error, :dispute_reconciliation_unavailable} =
+                 Commerce.deliver_paystack_dispute(dispute.id)
         assert_source_right(source, :suspended)
+
+        assert %{effect_version: effect, acknowledged_version: acknowledged} =
+                 Ash.get!(PaystackDisputeCase, dispute.id, authorize?: false)
+
+        assert acknowledged < effect
       end)
     after
       if is_nil(previous_key),
         do: Application.delete_env(:new_you, :fixture_webhook_key),
         else: Application.put_env(:new_you, :fixture_webhook_key, previous_key)
+    end
+  end
+
+  test "payer and recipient suppression prevent restore mutation and acknowledgement" do
+    parent = self()
+
+    for suppressed_party <- [:payer, :recipient] do
+      previous_key = Application.get_env(:new_you, :fixture_webhook_key)
+      key = :crypto.strong_rand_bytes(32)
+      Application.put_env(:new_you, :fixture_webhook_key, key)
+
+      try do
+        P813HoldFixture.with_fixture(fn _fixture ->
+          Application.put_env(:new_you, :fixture_webhook_key, key)
+          payer = verified_party()
+          recipient = verified_party()
+          assert :ok = establish_clear_eligibility(recipient)
+          publish!(:plan)
+          source = qualified_plan_source(payer, recipient)
+          grant_original_plan(source)
+          raw = source |> paystack_dispute_event("78105", "pending", nil) |> Jason.encode!()
+
+          assert :ok =
+                   HostedPaymentEvidence.ingest_paystack_dispute_fixture(raw, [
+                     sign_paystack_fixture(raw)
+                   ])
+
+          dispute = dispute_case(source.payment_id, "78105")
+          assert :ok = Commerce.deliver_paystack_dispute(dispute.id)
+          assert_source_right(source, :suspended)
+
+          subject = if suppressed_party == :payer, do: payer, else: recipient
+
+          assert :ok =
+                   NewYou.Privacy.SyntheticSuppression.suppress(
+                     NewYou.Proof.PlanPaymentObservation.produce(%{
+                       scope: :completed_deletion,
+                       subject_id: subject.account_id
+                     })
+                   )
+
+          guard_result =
+            Ash.transact(Purchase, fn ->
+              Commerce.paystack_dispute_restore_clear_locked?(source.payment_id)
+            end)
+
+          qualify_paystack_dispute(dispute.id, :restored)
+          delivery_result = Commerce.deliver_paystack_dispute(dispute.id)
+          current = Ash.get!(PaystackDisputeCase, dispute.id, authorize?: false)
+
+          rights =
+            NewYou.Entitlements.PlanRight
+            |> Ash.Query.filter(payment_id == ^source.payment_id)
+            |> Ash.read!(authorize?: false)
+
+          send(
+            parent,
+            {:privacy_restore_result, suppressed_party, guard_result, delivery_result, current,
+             rights}
+          )
+        end)
+
+        assert_receive {:privacy_restore_result, ^suppressed_party, guard_result, delivery_result,
+                        current, rights}
+
+        assert match?({:error, _}, guard_result)
+        assert delivery_result == {:error, :dispute_reconciliation_unavailable}
+        assert current.acknowledged_version < current.effect_version
+        assert [%{state: :suspended}] = rights
+      after
+        if is_nil(previous_key),
+          do: Application.delete_env(:new_you, :fixture_webhook_key),
+          else: Application.put_env(:new_you, :fixture_webhook_key, previous_key)
+      end
     end
   end
 

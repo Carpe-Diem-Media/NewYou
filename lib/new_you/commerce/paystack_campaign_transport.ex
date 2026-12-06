@@ -25,18 +25,7 @@ if Mix.env() in [:dev, :test] do
 
     @doc false
     if Mix.env() == :dev do
-      def attach_dispute_read(request, round) when round in 1..6 do
-        id = request.url.path |> String.split("/") |> List.last()
-
-        case {NewYou.Commerce.PaystackTestIntegration.dispute_read_authorized?(id, round),
-              campaign_binding()} do
-          {true, binding} when not is_nil(binding) ->
-            {:ok, attach(request, {:dispute_read, round}, binding, @origin)}
-
-          _ ->
-            @unavailable
-        end
-      end
+      def attach_dispute_read(_, _), do: @unavailable
     end
 
     if Mix.env() == :test do
