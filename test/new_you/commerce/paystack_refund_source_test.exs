@@ -170,8 +170,12 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
   end
 
   test "partial dispute evidence cannot qualify a terminal outcome" do
-    with_terminal_test_dispute("pending", true, fn dispute, _source ->
+    with_terminal_test_dispute("resolved", true, fn dispute, _source ->
       receipt = Ash.get!(PaystackDisputeReceipt, dispute.last_receipt_id, authorize?: false)
+      assert receipt.provider_status == "resolved"
+      assert receipt.resolution == "declined"
+      assert receipt.refund_amount_minor < receipt.transaction_amount_minor
+
       proof = terminal_test_proof(dispute, receipt, :lost, :payment)
 
       assert {:error, _} =
@@ -280,6 +284,8 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
         {:payment_id, Ecto.UUID.generate()},
         {:dispute_id, "78198"},
         {:source, :read},
+        {:provider_status, "pending"},
+        {:resolution, "approved"},
         {:component_scope, :plan}
       ]
 
@@ -1911,7 +1917,7 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
     end
   end
 
-  test "contradictory terminal evidence fences restored access until a current read resolves it" do
+  test "contradictory terminal evidence keeps restored access suspended until explicit qualification" do
     previous_key = Application.get_env(:new_you, :fixture_webhook_key)
     key = :crypto.strong_rand_bytes(32)
     Application.put_env(:new_you, :fixture_webhook_key, key)
