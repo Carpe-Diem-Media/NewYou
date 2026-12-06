@@ -116,10 +116,7 @@
         id={"case-decision-#{decision.id}"}
         aria-labelledby={"case-decision-#{decision.id}-heading"}
         aria-current={if operated?(@result, decision), do: "true"}
-        class={[
-          "grid min-w-0 gap-design-sm border-t border-design-hairline pt-design-base",
-          operated?(@result, decision) && "border-t-2 border-design-primary"
-        ]}
+        class="grid min-w-0 gap-design-sm border-t border-design-hairline pt-design-base aria-[current=true]:border-t-2 aria-[current=true]:border-design-primary"
       >
         <h4 id={"case-decision-#{decision.id}-heading"} class="font-design-bold">
           {t(:decision, @locale)} {position}: {label(decision.allocation, @locale)}
