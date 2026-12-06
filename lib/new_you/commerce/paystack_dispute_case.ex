@@ -364,7 +364,6 @@ defmodule NewYou.Commerce.PaystackDisputeCase do
                    receipt.dispute_id == current.dispute_id ->
               changeset
               |> maybe_schedule_superseded_read(current)
-              |> maybe_advance_superseded_effect(current, receipt)
 
             _ ->
               Ash.Changeset.add_error(changeset, field: :receipt_id, message: "is unavailable")
@@ -384,27 +383,6 @@ defmodule NewYou.Commerce.PaystackDisputeCase do
          do: Ash.Changeset.force_change_attribute(changeset, :read_after, DateTime.utc_now())
 
     defp maybe_schedule_superseded_read(changeset, _), do: changeset
-
-    defp maybe_advance_superseded_effect(changeset, current, receipt) do
-      conflict? =
-        Enum.any?(
-          [:provider_status, :resolution, :refund_amount_minor, :dispute_currency],
-          fn field ->
-            value = Map.get(receipt, field)
-            value == "unknown" or Map.get(current, field) != value
-          end
-        )
-
-      if current.state in [:restored, :lost] and conflict? do
-        Ash.Changeset.force_change_attribute(
-          changeset,
-          :effect_version,
-          current.effect_version + 1
-        )
-      else
-        changeset
-      end
-    end
 
     defp flag_terminal_disagreement(changeset) do
       case locked(changeset) do

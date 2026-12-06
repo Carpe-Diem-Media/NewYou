@@ -243,9 +243,18 @@ defmodule NewYou.Entitlements.SyntheticRights do
          {:ok, effect} <-
            NewYou.Commerce.paystack_dispute_right_effect_locked(payment_id, :plan) do
       case effect do
-        effect when effect in [:available, :restore] -> apply_p1(scope)
-        :end -> :withheld
-        effect when effect in [:suspend, :withhold] -> {:error, :grant_unavailable}
+        :available ->
+          apply_p1(scope)
+
+        :restore ->
+          with :ok <- NewYou.Commerce.paystack_dispute_restore_clear_locked?(payment_id),
+               do: apply_p1(scope)
+
+        :end ->
+          :withheld
+
+        effect when effect in [:suspend, :withhold] ->
+          {:error, :grant_unavailable}
       end
     end
   end
@@ -328,23 +337,7 @@ defmodule NewYou.Entitlements.SyntheticRights do
   end
 
   defp apply_hosted_components_for_effect(source, components) do
-    case plan_terminal_effect(source, components) do
-      {:ok, :end} -> end_lost_hosted_plan(source)
-      {:ok, _} -> deliver_hosted_components(source, components)
-      error -> error
-    end
-  end
-
-  defp plan_terminal_effect(source, components) do
-    if :plan in components, do: hosted_plan_effect(source), else: {:ok, :not_applicable}
-  end
-
-  defp end_lost_hosted_plan(source) do
-    with {:ok, _} <- apply_hosted_component(source, :plan) do
-      # The consequence records the terminal bundle decision without
-      # creating an Assessment entitlement for the disputed bundle.
-      {:ok, source.consequence.id}
-    end
+    deliver_hosted_components(source, components)
   end
 
   defp deliver_hosted_components(source, components) do
@@ -379,10 +372,8 @@ defmodule NewYou.Entitlements.SyntheticRights do
     with {:ok, effect} <-
            NewYou.Commerce.paystack_dispute_right_effect_locked(source.payment_id, :assessment),
          true <- effect in [:available, :restore],
-         {:ok, credit} when credit in [:none, :consumed] <-
-           NewYou.Entitlements.ordinary_assessment_credit(source.recipient_id),
          {:ok, right} <-
-           grant_component(source, :assessment) do
+           grant_or_reuse_hosted_assessment(source) do
       {:ok, right.id}
     else
       _ -> {:error, :grant_unavailable}
@@ -469,6 +460,28 @@ defmodule NewYou.Entitlements.SyntheticRights do
       action: :grant,
       authorize?: false
     )
+  end
+
+  defp grant_or_reuse_hosted_assessment(source) do
+    query =
+      Ash.Query.filter(
+        PlanRight,
+        purchase_id == ^source.purchase_id and payment_id == ^source.payment_id and
+          recipient_id == ^source.recipient_id and component == :assessment
+      )
+
+    case Ash.read_one(query, authorize?: false) do
+      {:ok, %PlanRight{state: state} = right} when state in [:held_unconsumed, :suspended] ->
+        {:ok, right}
+
+      {:ok, nil} ->
+        with {:ok, credit} when credit in [:none, :consumed] <-
+               NewYou.Entitlements.ordinary_assessment_credit(source.recipient_id),
+             do: grant_component(source, :assessment)
+
+      _ ->
+        {:error, :grant_unavailable}
+    end
   end
 
   defp end_component(scope, component) do

@@ -43,6 +43,47 @@ defmodule NewYou.Commerce.PaystackCampaignTransportTest do
     end
   end
 
+  test "generic campaign transport rejects dispute reads before reservation and IO", %{
+    binding: binding
+  } do
+    previous_binding = Application.get_env(:new_you, :campaign_binding)
+    parent = self()
+
+    try do
+      Application.put_env(:new_you, :campaign_binding, binding)
+      request = Req.new(method: :get, url: "https://api.paystack.co/dispute/731")
+
+      assert {:error, :campaign_budget_unavailable} =
+               PaystackCampaignTransport.attach(request, {:dispute_read, 1})
+
+      reply = fn conn, _ ->
+        send(parent, {:unexpected_dispute_request, conn.method, conn.request_path})
+        HostedCheckoutReceiver.json(conn, 200, %{status: true})
+      end
+
+      HostedCheckoutReceiver.with_bound_receiver(reply, fn listener, tag ->
+        request =
+          request(
+            listener,
+            binding,
+            {:dispute_read, 1},
+            :get,
+            "/dispute/731",
+            "dispute_read_1"
+          )
+
+        denied(request)
+        assert drain(tag, false) == %{}
+        refute_receive {:unexpected_dispute_request, _, _}
+        assert [] = File.ls!(binding.ledger_directory)
+      end)
+    after
+      if is_nil(previous_binding),
+        do: Application.delete_env(:new_you, :campaign_binding),
+        else: Application.put_env(:new_you, :campaign_binding, previous_binding)
+    end
+  end
+
   test "counts the exact 19 exchanges in Finch and rejects further phases, pages and completions",
        %{
          binding: binding

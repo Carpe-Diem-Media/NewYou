@@ -127,9 +127,11 @@ if Mix.env() in [:dev, :test] do
       @doc false
       def read_due(id, %{port: port, certificate: certificate} = listener)
           when is_binary(id) and port in 1..65_535 and is_binary(certificate) do
-        with {:ok, reservation} <- reserve(id),
+        with {:ok, %PaystackDisputeCase{dispute_id: dispute_id}} <-
+               Ash.get(PaystackDisputeCase, id, authorize?: false),
              request when is_struct(request, Req.Request) <-
-               PaystackCheckout.build_dispute_read(reservation.dispute_id, listener),
+               PaystackCheckout.build_dispute_read(dispute_id, listener),
+             {:ok, reservation} <- reserve(id),
              {_request, %{status: status, body: raw}} when status in 200..299 and is_binary(raw) <-
                Req.Request.run_request(request),
              {:ok, %{"status" => true, "data" => _} = envelope} <- Jason.decode(raw),

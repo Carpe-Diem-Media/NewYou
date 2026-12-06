@@ -215,10 +215,13 @@ defmodule NewYou.Commerce.AssessmentAdmissions do
   @spec acknowledge_hosted_components(map(), Ecto.UUID.t()) :: :ok | {:error, term()}
   if Mix.env() == :test do
     def acknowledge_hosted_components(
-          %{admission: %{state: :paid} = admission, consequence: %{fulfilled_at: nil} = open},
+          %{admission: %{state: :paid} = admission, consequence: %{fulfilled_at: nil} = open} =
+            source,
           resolution_id
         ) do
       with true <- Ash.DataLayer.in_transaction?(Purchase),
+           {:ok, expected_resolution} <- hosted_assessment_resolution(source),
+           true <- resolution_id == expected_resolution,
            :ok <- resolve(admission, resolution_id, :acknowledge_credit),
            {:ok, _} <-
              Ash.update(open, %{fulfilled_at: DateTime.utc_now()},
@@ -235,6 +238,16 @@ defmodule NewYou.Commerce.AssessmentAdmissions do
     def acknowledge_hosted_components(_, _), do: {:error, :reconciliation_unavailable}
   else
     def acknowledge_hosted_components(_, _), do: {:error, :reconciliation_unavailable}
+  end
+
+  if Mix.env() == :test do
+    defp hosted_assessment_resolution(source) do
+      case NewYou.Commerce.FixtureRefunds.processed_component_refund(source, :assessment) do
+        {:ok, %{id: id}} -> {:ok, id}
+        {:ok, nil} -> NewYou.Entitlements.SyntheticAssessmentCredit.terminal_resolution(source)
+        _ -> {:error, :reconciliation_unavailable}
+      end
+    end
   end
 
   @doc false

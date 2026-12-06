@@ -16,6 +16,8 @@ if Mix.env() in [:dev, :test] do
     @unavailable {:error, :campaign_budget_unavailable}
 
     @doc false
+    def attach(_request, {:dispute_read, _round}), do: @unavailable
+
     def attach(request, operation) do
       case campaign_binding() do
         nil -> request
@@ -53,6 +55,7 @@ if Mix.env() in [:dev, :test] do
     @doc false
     def run(request) do
       with {operation, binding, origin} <- Req.Request.get_private(request, __MODULE__),
+           false <- dispute_read?(operation),
            true <- same_origin?(request.url, origin),
            true <- guarded_options?(request.options, origin),
            {:ok, slot, preceding} <- exchange_slot(request, operation),
@@ -68,6 +71,9 @@ if Mix.env() in [:dev, :test] do
         _ -> {request, %Req.TransportError{reason: :campaign_budget_unavailable}}
       end
     end
+
+    defp dispute_read?({:dispute_read, _}), do: true
+    defp dispute_read?(_), do: false
 
     # A ledger created by the earlier recovery implementation has no parked
     # legacy capacity. Keep its historical receipts and deny further legacy GETs.
@@ -262,18 +268,6 @@ if Mix.env() in [:dev, :test] do
       case op do
         :primary_verify -> verify_slot(ref, op, ~r/\A[0-9a-f]{32}\z/, "hosted_primary")
         :secondary_verify -> verify_slot(ref, op, ~r/\Aexcess-[0-9a-f]{32}\z/, "hosted_secondary")
-      end
-    end
-
-    defp exchange_slot(
-           %{method: :get, url: %{path: "/dispute/" <> id, query: nil}},
-           {:dispute_read, round}
-         )
-         when round in 1..6 do
-      if id =~ ~r/\A[1-9][0-9]{0,19}\z/ do
-        {:ok, "dispute_read_#{round}", []}
-      else
-        @unavailable
       end
     end
 
