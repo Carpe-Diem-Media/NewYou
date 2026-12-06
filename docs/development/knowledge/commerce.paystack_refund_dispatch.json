@@ -7,7 +7,7 @@
     "WELL-256"
   ],
   "implementation_revision": {
-    "git_sha": "706853dc886af2042f79d53b03e1546335d4b289",
+    "git_sha": "804e1edf2f5904b555b666240dc7ee8a6147f866",
     "semantics": "Commerce-owned excess refunds and TEST-only approved component refunds. Secondary Verify evidence retains the exact operation and initialized secondary binding. Rollback preserves a claimed Initialize even without a checkout capability. WELL-256 binds the headless DEV runtime to the owner-pinned private record. WELL-194 reserves each campaign exchange at the Req Finch adapter. The binding grants no Paystack execution authority."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -600,7 +600,7 @@
       "id": "intake",
       "path": "lib/new_you/commerce/hosted_payment_evidence.ex",
       "symbol": "defp receive_authenticated_refund",
-      "sha256": "344ae8703a44379173e87095ef24744c237a497c523b2cf811a15ae866880edd"
+      "sha256": "e491ad4bc949df585abac5e5cfcc85916340c6e6d2f93eda4daaf9c596cb58df"
     },
     {
       "id": "observation",
@@ -624,7 +624,7 @@
       "id": "test",
       "path": "test/new_you/commerce/paystack_refund_source_test.exs",
       "symbol": "assert_independent_claim_winner",
-      "sha256": "81f2fcdb1317d0dac0afc47d8d8571fe47e98f2b7c887f0bd55af95106c0d75a"
+      "sha256": "4e998820eddc44017a8d4ae65f993be3cb8c7a0f437f314a3612d297502751de"
     },
     {
       "id": "schedule_migration",
@@ -672,7 +672,7 @@
       "id": "component_contention_test",
       "path": "test/new_you/commerce/hosted_refund_test.exs",
       "symbol": "contending bundle reservations respect principal",
-      "sha256": "df22fd984c52b8767a983a96fd2fc86e3ec01c45eaf29a6b63a581bc50016934"
+      "sha256": "671ba2abecdb76ca2f6658561d3a653082eebbb8d056f0f71833abda974209f9"
     },
     {
       "id": "dev_schedule_migration",
@@ -684,7 +684,7 @@
       "id": "excess_verify",
       "path": "lib/new_you/commerce/hosted_payment_evidence.ex",
       "symbol": "def verify_excess(binding_id, operation_id)",
-      "sha256": "344ae8703a44379173e87095ef24744c237a497c523b2cf811a15ae866880edd"
+      "sha256": "e491ad4bc949df585abac5e5cfcc85916340c6e6d2f93eda4daaf9c596cb58df"
     },
     {
       "id": "excess_verify_migration",
@@ -774,13 +774,13 @@
       "id": "campaign_transport",
       "path": "lib/new_you/commerce/paystack_campaign_transport.ex",
       "symbol": "def run(request)",
-      "sha256": "35f589e8734d158c836710f0b85ee1b7eafa63528a995ce1fd6e8fb8e4581c09"
+      "sha256": "8611002e446cc4b10a1d75dcf38d5184519f50d5f7a5a8e5946b59d89c6ce8cb"
     },
     {
       "id": "campaign_transport_test",
       "path": "test/new_you/commerce/paystack_campaign_transport_test.exs",
       "symbol": "counts the exact 19 exchanges in Finch",
-      "sha256": "09f7f735ad2b6778d7c180bb92f0dcf78c5035d834f11c909703acce73dd99d8"
+      "sha256": "d0e2a33627adcca78e8f7b608a7b9ae32a86afca28df26fa7c50757c579d5111"
     }
   ]
 }

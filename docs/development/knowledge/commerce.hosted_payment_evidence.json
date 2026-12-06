@@ -9,7 +9,7 @@
     "WELL-198"
   ],
   "implementation_revision": {
-    "git_sha": "b1727135758595300c809c8f4fed1d3d78a5d97f",
+    "git_sha": "804e1edf2f5904b555b666240dc7ee8a6147f866",
     "semantics": "WELL-219 fixture receipt, WELL-191 DEV-only Voelgoedwinkel Paystack TEST recovery, and WELL-224 bounded failure diagnostics. WELL-198 adds three-product local TEST checkout, exact component recovery and scoped browser status. The live TEST checkout adapts draft PR #339\u2019s responsive review and status layout and uses the canonical approval packet. A current unexpired Verify reservation supplies the active verification phase. The Chromium proof runs the owning scheduled Verify after handoff and reconnects to the original result. The payer projection classifies a transient Verify read failure without issuing a new payment request. The proof covers actor and session denial, ambiguous handoff, receipt-correction messages, Chromium accessibility semantics and bounded status reads. Master Gate corrections bind the display reason to the current Verify reservation, gate all checkout status and actions on the approved accepted fixture, and allow localized handoff without changing accepted disclosure identity. The founder-approved review places the complete disclosure before acceptance in document and visual order. Signed DEV Paystack dispute events are shape-validated before persistence: malformed payloads are rejected as unsupported, while valid observations use the durable dispute receipt path before acknowledgement."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -783,7 +783,7 @@
       "id": "commerce",
       "path": "lib/new_you/commerce.ex",
       "symbol": "def apply_hosted_payment_evidence(id)",
-      "sha256": "cdfb54a1fc03bce6c7e4d00e03617f140e69c39525eed1b693c4238d181b5748"
+      "sha256": "9ae8d2a40c632a17ef29b756b557136cbc6178f6b57802075991ec4ab5673d71"
     },
     {
       "id": "checkout",
@@ -801,7 +801,7 @@
       "id": "evidence",
       "path": "lib/new_you/commerce/hosted_payment_evidence.ex",
       "symbol": "def verify_due(id)",
-      "sha256": "344ae8703a44379173e87095ef24744c237a497c523b2cf811a15ae866880edd"
+      "sha256": "e491ad4bc949df585abac5e5cfcc85916340c6e6d2f93eda4daaf9c596cb58df"
     },
     {
       "id": "receipt",
@@ -951,7 +951,7 @@
       "id": "actual_dev_proof",
       "path": "test/proof/well190_dev_checkout.exs",
       "symbol": "defp prove_payment",
-      "sha256": "8fcbc31359ce94ed9d1c8a01a5c39f9d60625868f96d138cbd5cbc2fc0eb74b4"
+      "sha256": "c636a99c1dcb875e077814f2fa42c57a94cf41c7c87b85c4bcf1e35268da8565"
     },
     {
       "id": "actual_signature_test",
@@ -1065,7 +1065,7 @@
       "id": "s2_correction_status",
       "path": "test/new_you/commerce/hosted_refund_test.exs",
       "symbol": "defp assert_approved_correction_status(",
-      "sha256": "df22fd984c52b8767a983a96fd2fc86e3ec01c45eaf29a6b63a581bc50016934"
+      "sha256": "671ba2abecdb76ca2f6658561d3a653082eebbb8d056f0f71833abda974209f9"
     },
     {
       "id": "s2_verify_observation_migration",
