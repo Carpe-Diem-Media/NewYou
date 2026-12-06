@@ -304,6 +304,7 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
       )
 
       current = Ash.get!(PaystackDisputeCase, id, authorize?: false)
+
       receipts =
         PaystackDisputeReceipt
         |> Ash.Query.filter(payment_id == ^source.payment_id and source == :read)
@@ -487,8 +488,10 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
                  )
 
         qualify_paystack_dispute(dispute.id, :restored)
+
         assert {:error, :dispute_reconciliation_unavailable} =
                  Commerce.deliver_paystack_dispute(dispute.id)
+
         assert_source_right(source, :suspended)
 
         assert %{effect_version: effect, acknowledged_version: acknowledged} =
@@ -1935,6 +1938,7 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
         assert_source_right(source, :ended)
 
         payment = Ash.get!(VerifiedPayment, source.payment_id, authorize?: false)
+
         original_receipt =
           Ash.get!(HostedPaymentReceipt, payment.provider_receipt_id, authorize?: false)
 
@@ -1955,6 +1959,7 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
         stale_raw = Jason.encode!(stale_success)
         assert :ok = HostedPaymentEvidence.ingest(stale_raw, [sign_paystack_fixture(stale_raw)])
         digest = :crypto.hash(:sha256, stale_raw)
+
         stale_receipt =
           Ash.read_one!(Ash.Query.filter(HostedPaymentReceipt, digest == ^digest),
             authorize?: false
@@ -1962,8 +1967,10 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
 
         assert :ok = Commerce.apply_hosted_payment_evidence(stale_receipt.id)
         assert Ash.get!(VerifiedPayment, source.payment_id, authorize?: false) == payment
+
         assert %{state: :lost, qualified_effect: :end} =
                  Ash.get!(PaystackDisputeCase, dispute.id, authorize?: false)
+
         assert_source_right(source, :ended)
         assert {:ok, []} = NewYou.Entitlements.plan_rights(recipient.credentials)
       end)
@@ -2025,6 +2032,7 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
 
         assert %{state: :owed, claim_id: nil} =
                  Ash.get!(PaystackRefundIntent, intent.id, authorize?: false)
+
         assert :ok = Commerce.deliver_paystack_dispute(dispute.id)
         assert_source_right(source, :suspended)
 
@@ -2032,6 +2040,7 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
                  Ash.get!(PaystackDisputeCase, dispute.id, authorize?: false)
 
         assert acknowledged == effect
+
         assert [%{state: :pending}] =
                  PaystackDisputeReceipt
                  |> Ash.Query.filter(payment_id == ^source.payment_id and state == :pending)
@@ -2378,8 +2387,10 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
                      end)
 
             assert :ok = Commerce.deliver_paystack_dispute(dispute.id)
+
             assert %{state: :restored, acknowledged_version: effect, effect_version: effect} =
                      Ash.get!(PaystackDisputeCase, dispute.id, authorize?: false)
+
             assert_source_right(source, :held_unconsumed)
 
             assert {:error, :dispute_reconciliation_unavailable} =
@@ -2387,6 +2398,7 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
                        dispute.id,
                        listener
                      )
+
             assert :counters.get(reads, 1) == 6
 
             contradictory = put_in(event, ["data", "refund_amount"], div(source.amount_minor, 2))
