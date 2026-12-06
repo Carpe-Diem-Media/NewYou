@@ -7,7 +7,7 @@
     "WELL-264"
   ],
   "implementation_revision": {
-    "git_sha": "f8964c498207b62228a9cf619ff513666f6785d9",
+    "git_sha": "33fc9ad0f32385d67898c1f533ae3d8681fcb960",
     "semantics": "TEST commercial authority with decision-bound Audit, provider-disabled component refunds, existing verified-excess recognition, and retention-safe migration rollback. Purchase projection covers all refund collections and first closure rechecks the identified collection. Commercial revocation records the current locked approval authority and session within the Identity transaction. A TEST-only Finance and Support browser view composes the owner interfaces for one local-fixture case and denies provider-backed cases its projection cannot represent."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -725,7 +725,7 @@
         "operational closure waits for current qualified correction evidence on the same collection",
         "operational closure and competing evidence serialize in both Purchase lock orderings"
       ],
-      "proves": "F03–F08 independent review and apply, exact deadline, stale authority, original allocations, current scoped reconciliation, rollback, independent races and both recovery cuts. Mixed outstanding status remains independent of unresolved dispute overlap. Exact four-view projection covers verified excess and mixed collection states. Closure tests distinguish applicable evidence from unrelated collections and preserve prior closure under both lock orderings. Both recovery cuts assert target money, stored rights, acknowledgement and a completed target delivery before replay. A scheduler-only success for an ineligible excess target cannot satisfy acknowledgement.",
+      "proves": "F03\u2013F08 independent review and apply, exact deadline, stale authority, original allocations, current scoped reconciliation, rollback, independent races and both recovery cuts. Mixed outstanding status remains independent of unresolved dispute overlap. Exact four-view projection covers verified excess and mixed collection states. Closure tests distinguish applicable evidence from unrelated collections and preserve prior closure under both lock orderings. Both recovery cuts assert target money, stored rights, acknowledgement and a completed target delivery before replay. A scheduler-only success for an ineligible excess target cannot satisfy acknowledgement.",
       "limits": "New staff paths perform no transport. Existing fixture checkout and payer-authorised excess settlement use a pinned loopback receiver.",
       "source_ids": [
         "test_decisions",
@@ -824,25 +824,25 @@
       "id": "commerce",
       "path": "lib/new_you/commerce.ex",
       "symbol": "def propose_fixture_commercial_correction",
-      "sha256": "b0a62277ab4a770ddd823ff628f54bb906694bf91c8175abffd5055cb4f3914a"
+      "sha256": "b34f879ed7517d6faff91227d1952475367d038c7df5f9d09265044e4200248c"
     },
     {
       "id": "decision",
       "path": "lib/new_you/commerce/fixture_commercial_decision.ex",
       "symbol": "defmodule NewYou.Commerce.FixtureCommercialDecision",
-      "sha256": "52da05bff790fef6531854a39bbc45b81b9f11ce34905a60519175692858c17f"
+      "sha256": "0fb9f2c657507ebcfa4980f706146e536d2bf62af0978e4a91d2b4bcee98bb9e"
     },
     {
       "id": "workflow",
       "path": "test/support/commerce/fixture_commercial_decisions.ex",
       "symbol": "def apply_approval",
-      "sha256": "b935614ccdcfb305e467a07d59a9a484d52366d1fd50cf71b5a35473656ae5dc"
+      "sha256": "00e16d1d45fe70ac7d7e7281c7b8f5391c14ef22a0cc8cd1597f1070ab23732e"
     },
     {
       "id": "visibility",
       "path": "test/support/commerce/fixture_commercial_cases.ex",
       "symbol": "defp project",
-      "sha256": "fb2ba7ebb8e18473c77761c2ee286e9a2b14cbfa7ccad7f399e38a58c027b67b"
+      "sha256": "8ef75f7bbc96fc96fa23db263c6750c8e4418ab548433b3f09be18e0cab0f54f"
     },
     {
       "id": "identity",
@@ -932,7 +932,7 @@
       "id": "build_fence",
       "path": "test/proof/well237_provider_disabled.exs",
       "symbol": "Code.ensure_loaded?",
-      "sha256": "1fb92940ddcacbe7ab3f79c113cea183d2167fb3b8cb57ae191f070e29619db5"
+      "sha256": "d3dc9f28d2a7d22609a9dd6bc29c89a86b769f17b5845c045b4b23a1ec111fa7"
     },
     {
       "id": "migration_audit",
@@ -944,7 +944,7 @@
       "id": "migration_operation",
       "path": "priv/repo/migrations/20261206195047_well264_fixture_decision_operation.exs",
       "symbol": "def up",
-      "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      "sha256": "d816bb11d152a6c8e97cda7a66e58119e7575ba7d5122336ff390704f55fa391"
     },
     {
       "id": "test_migrations",
@@ -962,31 +962,31 @@
       "id": "operator_read",
       "path": "test/support/commerce/fixture_commercial_cases.ex",
       "symbol": "def read_operator",
-      "sha256": "fb2ba7ebb8e18473c77761c2ee286e9a2b14cbfa7ccad7f399e38a58c027b67b"
+      "sha256": "8ef75f7bbc96fc96fa23db263c6750c8e4418ab548433b3f09be18e0cab0f54f"
     },
     {
       "id": "operator_controller",
       "path": "lib/new_you_web/controllers/commercial_case_controller.ex",
       "symbol": "defmodule NewYouWeb.CommercialCaseController",
-      "sha256": "b8433896eba0d77dcbeb3122b5bfb348f91659af6651526f0600a3f2d7890da6"
+      "sha256": "d16d73b3967b649a1f49b023d7f3c3d1c5f7f680cf9f2927f4bc4515806d8c32"
     },
     {
       "id": "operator_view",
       "path": "lib/new_you_web/controllers/commercial_case_html/index.html.heex",
       "symbol": "case-open-decisions",
-      "sha256": "a254f34dd7df7e585fa718c8b918f301956e6d3281b377de1d9226035c89bfce"
+      "sha256": "a100ec0c31473aebaeb07a5c409b406948e0234f12de8aa422907d6d9e6547ff"
     },
     {
       "id": "operator_boundary",
       "path": "lib/new_you_web/registration_boundary.ex",
       "symbol": "@operator_paths",
-      "sha256": "df4805cda3e6ba78e8ea663b86171450f89e10fe73216430ed93ccd046f9d809"
+      "sha256": "ad46267491d7a92a3b8f42d0186c2af2dab20a0989d9433beb5e942de63c4a12"
     },
     {
       "id": "test_operator",
       "path": "test/new_you_web/controllers/commercial_case_controller_test.exs",
       "symbol": "Finance corrects the",
-      "sha256": "dfa6fa473a2b19d17be70aa3da29f5ec934eedd0dfe7775488a754ed469fceb3"
+      "sha256": "1132a80123bf62e9dd2a15b4420a799f0998e0dcc3b253ce4d90dd528c2f4c91"
     },
     {
       "id": "test_operator_provider",
