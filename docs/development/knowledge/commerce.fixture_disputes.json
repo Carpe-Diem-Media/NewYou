@@ -6,7 +6,7 @@
     "WELL-223"
   ],
   "implementation_revision": {
-    "git_sha": "ea79d19ac3fa676c9eceaae43d2fa5298a549f74",
+    "git_sha": "c65bf34bc4bf65cd4729c4c7c76057e488539914",
     "semantics": "Provider-disabled dispute intake, receipt and case recovery, source-specific correction, and local disclosure under independent revocable Finance and Audit grants."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -920,9 +920,9 @@
       ]
     },
     {
-      "summary": "Paystack restoration also consults the fixture dispute effect for the Plan right.",
+      "summary": "In TEST, Paystack restoration also consults the fixture dispute effect for the Plan right.",
       "source_ids": [
-        "convergence"
+        "paystack_restoration"
       ]
     }
   ],
@@ -1510,6 +1510,12 @@
       "path": "test/new_you/commerce/hosted_refund_test.exs",
       "symbol": "test \"an original Plan grant without a dispute",
       "sha256": "66eb6f1e4130d91c43b56110547c31ecc792c42177fc5a66f5e72cadca958904"
+    },
+    {
+      "id": "paystack_restoration",
+      "path": "test/support/entitlements/synthetic_rights.ex",
+      "symbol": "defp restore_paystack_right",
+      "sha256": "8a8331b39295c6a11ba7b3b83119e664c034a038a9e777a8aae1076c4dc41078"
     }
   ]
 }

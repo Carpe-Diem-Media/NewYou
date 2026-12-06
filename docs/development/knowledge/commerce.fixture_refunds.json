@@ -6,7 +6,7 @@
     "WELL-221"
   ],
   "implementation_revision": {
-    "git_sha": "ea79d19ac3fa676c9eceaae43d2fa5298a549f74",
+    "git_sha": "c65bf34bc4bf65cd4729c4c7c76057e488539914",
     "semantics": "Provider-disabled refund dispatch, recoverable capped reads, source-qualified excess, durable provider ID conflict classification and privacy-safe Entitlements convergence."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -570,7 +570,7 @@
     {
       "summary": "A qualified Paystack component settlement links its retained Paystack receipt without changing the immutable allocation or fixture receipt history.",
       "source_ids": [
-        "requests"
+        "component_settlement"
       ]
     }
   ],
@@ -993,6 +993,12 @@
       "path": "test/new_you/commerce/paystack_refund_observation_test.exs",
       "symbol": "defmodule NewYou.Commerce.PaystackRefundObservationTest",
       "sha256": "c713504da832eb588955aefc04b1a31d6ac651649a9a7366ee3499228dc6de3f"
+    },
+    {
+      "id": "component_settlement",
+      "path": "test/support/commerce/fixture_refunds.ex",
+      "symbol": "def settle_approved_paystack_locked",
+      "sha256": "d2a79c4d5b081639ceaa40d6635c245720089ffed09ef918cb743dba4f97cbdf"
     }
   ]
 }

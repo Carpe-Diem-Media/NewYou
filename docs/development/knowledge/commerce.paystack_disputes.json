@@ -6,7 +6,7 @@
     "WELL-195"
   ],
   "implementation_revision": {
-    "git_sha": "19fd34db39491ab97e4df23c6693bc7db961ef64",
+    "git_sha": "c65bf34bc4bf65cd4729c4c7c76057e488539914",
     "semantics": "Controlled TEST dispute admission, source-bound TEST terminal qualification, one Commerce aggregate precedence reflected by Entitlements, bounded read/restart recovery, terminal contradiction fencing, and source-specific correction. Signed DEV dispute webhooks return HTTP 400 for every charge.dispute event and create no receipt, case, effect, or job. DEV dispute reads are denied before Finch and cannot reserve legacy campaign ledger slots. Controlled synthetic TEST ingress and loopback reconciliation remain available. Restoration rechecks payer and recipient privacy before right mutation; final loss ends only the affected right, including when delivery occurs later. A processed refund remains evidence until Entitlements applies the right transition. Partial bundle amounts remain unresolved without qualified component adjudication."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -320,7 +320,7 @@
         ],
         "side_effects": [
           "Preserve the prior qualified restore and pending receipt; increment the consequence version and suspend restored access while a bounded current read is due.",
-          "A current qualified read resolves and quarantines the contradictory receipt before the prior terminal outcome is delivered again."
+          "A matching current read remains evidence only. A TEST-only qualification bound to a qualified resolved receipt with a known resolution quarantines the contradictory receipt before the prior terminal outcome is delivered again."
         ],
         "terminal": true,
         "source_ids": [
@@ -350,7 +350,7 @@
         ],
         "side_effects": [
           "Preserve the prior qualified loss and pending receipt; retain the end consequence while a bounded current read is due.",
-          "A current qualified read resolves the contradictory receipt without resurrecting a lost right."
+          "A matching current read remains evidence only. A TEST-only qualification bound to a qualified resolved receipt with a known resolution resolves the contradictory receipt without resurrecting a lost right."
         ],
         "terminal": true,
         "source_ids": [
@@ -392,7 +392,7 @@
       ]
     },
     {
-      "summary": "DEV dispute admission and egress remain closed even when ordinary payment/refund configuration, a campaign binding, or a dispute scope is present. TEST terminal qualification is bound to a qualified receipt and its exact payment, dispute, source, and component scope.",
+      "summary": "DEV dispute admission and egress remain closed even when ordinary payment/refund configuration, a campaign binding, or a dispute scope is present. TEST terminal qualification requires a qualified receipt with provider status resolved and a known resolution; its signature binds payment, dispute, source, provider status, resolution, and component scope. The explicit TEST outcome is not derived from provider status or resolution.",
       "source_ids": [
         "webhook_ingress",
         "dev_webhook_proof",
@@ -431,7 +431,7 @@
       ]
     },
     {
-      "summary": "A pending terminal disagreement preserves its qualified outcome and receipt; restored access is suspended and its new effect version can be acknowledged without a withhold retry loop. A later current qualified read resolves the receipt; replay leaves the effect unchanged.",
+      "summary": "A pending terminal disagreement preserves its qualified outcome and receipt; restored access is suspended and its new effect version can be acknowledged without a withhold retry loop. A later matching read remains evidence only; explicit TEST qualification bound to a qualified resolved receipt with a known resolution can resolve the disagreement. Replay leaves the effect unchanged.",
       "source_ids": [
         "evidence",
         "case",
@@ -458,7 +458,7 @@
       ]
     },
     {
-      "summary": "Superseded reads and terminal contradictions retain their evidence without changing the qualified outcome; a later current read quarantines reconciled evidence and restores or preserves the terminal consequence.",
+      "summary": "Superseded reads and terminal contradictions retain their evidence without changing the qualified outcome. A matching current read remains evidence only; explicit TEST qualification bound to a qualified resolved receipt with a known resolution quarantines the contradiction and restores or preserves the terminal consequence.",
       "source_ids": [
         "evidence",
         "case",
@@ -473,7 +473,7 @@
         "AshOban recovers a known dispute read after restart when no read job exists",
         "AshOban stops dispute reads after six rounds, including after restart",
         "a crash after committing the right retries the unacknowledged consequence",
-        "contradictory terminal evidence fences restored access until a current read resolves it",
+        "contradictory terminal evidence keeps restored access suspended until explicit qualification",
         "contradictory terminal evidence cannot resurrect a lost right",
         "a partial amount equal to a standalone component price stays unresolved and source-bound",
         "the Paystack correction fence holds dispute-first and refund-first orderings",
@@ -638,7 +638,7 @@
       ]
     },
     {
-      "summary": "INTRODUCE \u2014 At Store source revision 949821ac589addb6e595f6333370ed65cf8d5ef7, introduce the NewYou-owned Paystack dispute-versus-refund lifecycle, minimized receipt/case state, terminal disagreement fence, and unresolved partial-bundle disposition. Store\u2019s priv/repo/migrations/20261010120000_jc_287_provider_observation_evidence.exs (provider-observation fields and indexes), priv/repo/migrations/20260310100000_phase_28_webhook_receipt_evidence_retention.exs (evidence_purged_at), and priv/repo/migrations/20260222162948_phase_05_uniqueness.exs (receipt idempotency) are reference patterns only; no Store dispute lifecycle is copied. NewYou tests \u201ccontradictory terminal evidence fences restored access until a current read resolves it,\u201d \u201ccontradictory terminal evidence cannot resurrect a lost right,\u201d and \u201ca partial amount equal to a standalone component price stays unresolved and source-bound\u201d establish the NewYou behavior.",
+      "summary": "INTRODUCE \u2014 At Store source revision 949821ac589addb6e595f6333370ed65cf8d5ef7, introduce the NewYou-owned Paystack dispute-versus-refund lifecycle, minimized receipt/case state, terminal disagreement fence, and unresolved partial-bundle disposition. Store\u2019s priv/repo/migrations/20261010120000_jc_287_provider_observation_evidence.exs (provider-observation fields and indexes), priv/repo/migrations/20260310100000_phase_28_webhook_receipt_evidence_retention.exs (evidence_purged_at), and priv/repo/migrations/20260222162948_phase_05_uniqueness.exs (receipt idempotency) are reference patterns only; no Store dispute lifecycle is copied. NewYou tests \u201ccontradictory terminal evidence keeps restored access suspended until explicit qualification,\u201d \u201ccontradictory terminal evidence cannot resurrect a lost right,\u201d and \u201ca partial amount equal to a standalone component price stays unresolved and source-bound\u201d establish the NewYou behavior.",
       "source_ids": [
         "store_assessment",
         "case",
@@ -699,7 +699,7 @@
       "id": "case",
       "path": "lib/new_you/commerce/paystack_dispute_case.ex",
       "symbol": "NewYou.Commerce.PaystackDisputeCase",
-      "sha256": "f64f9ecd7f3a6f67de44dd6c8f4c5d615c509f7577343ffd70f15cabb5f5f599"
+      "sha256": "61d8b390b4c2bc27d0aed8d662ff47240bc0cbfef128284178b5b17563d158d5"
     },
     {
       "id": "receipt",
@@ -753,7 +753,7 @@
       "id": "tests",
       "path": "test/new_you/commerce/paystack_refund_source_test.exs",
       "symbol": "NewYou.Commerce.PaystackRefundSourceTest",
-      "sha256": "831b52076b0baee2f8540520211fd68cead8e15b35ff9602217097420459dc15"
+      "sha256": "b86600a50516bca5f14a80a22ba88f51067734adb5ef2b5b5a792ca66d26ce90"
     },
     {
       "id": "parser_tests",
@@ -819,7 +819,7 @@
       "id": "restart",
       "path": "test/proof/well195_paystack_dispute_restart.exs",
       "symbol": "PaystackDispute",
-      "sha256": "aa0d5df6614aaea9e1f4a9b4abea87493c1736beef1b5b2f6ec0457f611ea3fa"
+      "sha256": "8c4a7f9fe1a8b69e3bacd76a7e8d6b6ec2babe343740b6194f5a254c5106285c"
     },
     {
       "id": "projection",
