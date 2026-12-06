@@ -6,7 +6,7 @@
     "WELL-221"
   ],
   "implementation_revision": {
-    "git_sha": "8bf338c108d8cc029ed7e2b2dddc46a0316b01bc",
+    "git_sha": "744dfa4df8d96dee386a726dad9b75ef06d3ed1f",
     "semantics": "Provider-disabled refund dispatch, recoverable capped reads, source-qualified excess, durable provider ID conflict classification and privacy-safe Entitlements convergence."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -818,7 +818,7 @@
       "id": "commerce",
       "path": "lib/new_you/commerce.ex",
       "symbol": "def dispatch_fixture_refund",
-      "sha256": "9ae8d2a40c632a17ef29b756b557136cbc6178f6b57802075991ec4ab5673d71"
+      "sha256": "b53174ad4d7ceffb58ef474d0e11d3e87a86618212b01af90a7fca0b5f11b333"
     },
     {
       "id": "refund",
@@ -860,7 +860,7 @@
       "id": "excess",
       "path": "lib/new_you/commerce.ex",
       "symbol": "defp apply_excess_fixture_payment",
-      "sha256": "9ae8d2a40c632a17ef29b756b557136cbc6178f6b57802075991ec4ab5673d71"
+      "sha256": "b53174ad4d7ceffb58ef474d0e11d3e87a86618212b01af90a7fca0b5f11b333"
     },
     {
       "id": "allocation",

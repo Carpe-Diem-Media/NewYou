@@ -3,10 +3,11 @@
   "capability_id": "commerce.paystack_disputes",
   "purpose": "Record authenticated Paystack TEST dispute evidence and coordinate source-specific correction through Commerce and Entitlements.",
   "implementing_tickets": [
-    "WELL-195"
+    "WELL-195",
+    "WELL-262"
   ],
   "implementation_revision": {
-    "git_sha": "12373b2583e3e6a1abff468902a1acf0f2b3e11e",
+    "git_sha": "744dfa4df8d96dee386a726dad9b75ef06d3ed1f",
     "semantics": "Controlled TEST dispute admission, source-bound TEST terminal qualification, one Commerce aggregate precedence reflected by Entitlements, bounded read/restart recovery, terminal contradiction fencing, and source-specific correction. Signed DEV dispute webhooks return HTTP 400 for every charge.dispute event and create no receipt, case, effect, or job. DEV dispute reads are denied before case reservation, legacy campaign reservation, and Finch. Request construction precedes reservation; stale expected rounds are rejected under the locked case before allowance mutation, and reservations still commit before I/O. Controlled synthetic TEST ingress and loopback reconciliation remain available. Restoration rechecks payer and recipient privacy before dispute-right mutation, delayed original Plan delivery, and every hosted component materialized under restored authority. A privacy-withheld hosted bundle leaves its admission unreconciled and consequence outstanding. Final loss ends only the affected right, including when delivery occurs later. A processed refund remains evidence until Entitlements applies the right transition. Partial bundle amounts remain unresolved without qualified component adjudication."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -490,7 +491,10 @@
         "an ambiguous dispute after a refund claim withholds grants without suspending rights",
         "a pending terminal contradiction outranks another unresolved dispute",
         "a distinct pending receipt does not bump an acknowledged suspension version",
-        "a stale dispute read preflight does not consume another reserved round"
+        "a stale dispute read preflight does not consume another reserved round",
+        "a Commerce-qualified Paystack payment is restored by a won dispute",
+        "a Commerce-qualified Paystack payment ends on a lost dispute and stale success replays",
+        "Paystack TEST receipts qualify only against the exact claimed dispatch"
       ],
       "proves": "Synthetic TEST source binding, qualified terminal evidence, one Commerce aggregate precedence projected consistently to visibility and Entitlements, terminal contradiction fencing, privacy-guarded rights mutation, component convergence, and bounded AshOban recovery through Commerce and Entitlements.",
       "limits": "Does not establish Paystack empirical behavior, provider ordering, sandbox support, or provider-stage qualification.",
@@ -709,7 +713,8 @@
     "E2c-16 empirical stage ledger: EV-031 \u2014 NOT_EXECUTED / RELEASE_ONLY; no PASS claim.",
     "Synthetic TEST fixtures and loopback proof do not establish provider behavior, Paystack ordering, or stage qualification.",
     "This descriptive map does not certify current source or replace independent review.",
-    "The audited deadline projection and outcome qualification are synthetic TEST mechanisms; DEV webhook dispute admission remains closed."
+    "The audited deadline projection and outcome qualification are synthetic TEST mechanisms; DEV webhook dispute admission remains closed.",
+    "WELL-262 composes Commerce-qualified synthetic Plan payments with the controlled TEST dispute lifecycle. Receipts are persisted at the receipt boundary, not through signed Paystack ingress, and no provider stage is qualified."
   ],
   "follow_up_tickets": [],
   "sources": [
@@ -771,7 +776,7 @@
       "id": "tests",
       "path": "test/new_you/commerce/paystack_refund_source_test.exs",
       "symbol": "NewYou.Commerce.PaystackRefundSourceTest",
-      "sha256": "9e20ba23221bb316480746fe1e39d99c3df27312e4618ac220e58a27ddd0d004"
+      "sha256": "f1bd0e677f43a7b7304a9471b55b3bba19bcd79d6362c8b5a09aa1894c0f2929"
     },
     {
       "id": "parser_tests",
@@ -885,7 +890,7 @@
       "id": "commerce",
       "path": "lib/new_you/commerce.ex",
       "symbol": "NewYou.Commerce",
-      "sha256": "9ae8d2a40c632a17ef29b756b557136cbc6178f6b57802075991ec4ab5673d71"
+      "sha256": "b53174ad4d7ceffb58ef474d0e11d3e87a86618212b01af90a7fca0b5f11b333"
     },
     {
       "id": "webhook_ingress",
