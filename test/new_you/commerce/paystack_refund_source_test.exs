@@ -402,7 +402,7 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
           assert Map.take(cut_result, [:status, :cleanup, :marker]) == %{
                    status: :ok,
                    cleanup: :confirmed,
-                   marker: :well195_worker_cut
+                   marker: :well195_completed
                  }
 
           current = Ash.get!(PaystackDisputeCase, id, authorize?: false)
@@ -448,7 +448,7 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
     assert Map.take(cut_result, [:status, :cleanup, :marker]) == %{
              status: :ok,
              cleanup: :confirmed,
-             marker: :well195_worker_cut
+             marker: :well195_completed
            }
 
     assert_receive {:reservation_recovery_result, restart_result}

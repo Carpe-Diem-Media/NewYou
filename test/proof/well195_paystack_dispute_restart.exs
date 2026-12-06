@@ -86,7 +86,7 @@ defmodule NewYou.Well195DisputeRestartProof do
       |> Ash.read!(authorize?: false)
 
     true = receipts == []
-    IO.puts("WELL195_WORKER_CUT")
+    IO.puts("WELL195_COMPLETED")
     :ok
   end
 
