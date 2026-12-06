@@ -95,12 +95,14 @@ defmodule NewYou.Entitlements.SyntheticRights do
       PlanRight
       |> Ash.Query.filter(payment_id == ^payment_id and state in [:held_unconsumed, :suspended])
       |> Ash.read!(authorize?: false)
-      |> Enum.reduce_while(:ok, fn right, :ok ->
-        case apply_paystack_right(right, effect) do
-          :ok -> {:cont, :ok}
-          error -> {:halt, error}
-        end
-      end)
+      |> Enum.reduce_while(:ok, &reduce_paystack_right(&1, &2, effect))
+    end
+  end
+
+  defp reduce_paystack_right(right, :ok, effect) do
+    case apply_paystack_right(right, effect) do
+      :ok -> {:cont, :ok}
+      error -> {:halt, error}
     end
   end
 
@@ -366,20 +368,19 @@ defmodule NewYou.Entitlements.SyntheticRights do
            NewYou.Commerce.FixtureDisputes.right_effect(source.payment_id, :plan),
          {:ok, paystack_effect} <-
            NewYou.Commerce.paystack_dispute_right_effect_locked(source.payment_id, :plan) do
-      effect = combine_access_effect(fixture_effect, paystack_effect)
-
-      case effect do
-        effect when effect in [:available, :restore] ->
-          grant_component(source, :plan)
-
-        :end ->
-          with {:ok, _} <- end_component(source, :plan), do: {:ok, nil}
-
-        _ ->
-          {:error, :grant_unavailable}
-      end
+      grant_plan_for_effect(source, combine_access_effect(fixture_effect, paystack_effect))
     end
   end
+
+  defp grant_plan_for_effect(source, effect) when effect in [:available, :restore],
+    do: grant_component(source, :plan)
+
+  # A final loss before delivery converges the held component to ended.
+  defp grant_plan_for_effect(source, :end) do
+    with {:ok, _} <- end_component(source, :plan), do: {:ok, nil}
+  end
+
+  defp grant_plan_for_effect(_source, _effect), do: {:error, :grant_unavailable}
 
   defp combine_access_effect(:end, _), do: :end
   defp combine_access_effect(_, :end), do: :end
