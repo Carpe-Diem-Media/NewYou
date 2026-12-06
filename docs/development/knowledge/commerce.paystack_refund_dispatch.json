@@ -7,7 +7,7 @@
     "WELL-256"
   ],
   "implementation_revision": {
-    "git_sha": "6cb448c34b5abfb9852d815d3e50943d94b6b625",
+    "git_sha": "3e71a3c2a76872ad345166805f070c6a7c956e7a",
     "semantics": "Commerce-owned excess refunds and TEST-only approved component refunds. Secondary Verify evidence retains the exact operation and initialized secondary binding. Rollback preserves a claimed Initialize even without a checkout capability. WELL-256 binds the headless DEV runtime to the owner-pinned private record. WELL-194 reserves each campaign exchange at the Req Finch adapter. The binding grants no Paystack execution authority."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -347,7 +347,7 @@
       ]
     },
     {
-      "summary": "The campaign adapter verifies the final origin, method, route, page, retry and HTTP/1 TLS configuration before an exclusive synced reservation and one Finch invocation. The password path pinned in the allocation record determines the ledger location across processes.",
+      "summary": "The campaign adapter verifies the final origin, method, route, page, retry and HTTP/1 TLS configuration before an exclusive synced reservation and one Finch invocation. Generic attachment and final adapter execution deny dispute reads before reservation or I/O without changing authorized payment and refund slots. The password path pinned in the allocation record determines the ledger location across processes.",
       "source_ids": [
         "campaign_transport"
       ]
@@ -624,7 +624,7 @@
       "id": "test",
       "path": "test/new_you/commerce/paystack_refund_source_test.exs",
       "symbol": "assert_independent_claim_winner",
-      "sha256": "b86600a50516bca5f14a80a22ba88f51067734adb5ef2b5b5a792ca66d26ce90"
+      "sha256": "09b9a68f6f0ba4f691bf7ab98798c52b8c1ff8ffc7f08bc0e1a2ee00c7224758"
     },
     {
       "id": "schedule_migration",
@@ -672,7 +672,7 @@
       "id": "component_contention_test",
       "path": "test/new_you/commerce/hosted_refund_test.exs",
       "symbol": "contending bundle reservations respect principal",
-      "sha256": "66eb6f1e4130d91c43b56110547c31ecc792c42177fc5a66f5e72cadca958904"
+      "sha256": "123006b1204b3d4fe7e376d9bcc2c82fdd16b03e4f9b5181d8113edb0b184378"
     },
     {
       "id": "dev_schedule_migration",
@@ -774,13 +774,13 @@
       "id": "campaign_transport",
       "path": "lib/new_you/commerce/paystack_campaign_transport.ex",
       "symbol": "def run(request)",
-      "sha256": "8611002e446cc4b10a1d75dcf38d5184519f50d5f7a5a8e5946b59d89c6ce8cb"
+      "sha256": "c98a7c11bab21424e4ff1bb5f8474b1cbf78b66b6b418266ff43570569b7f7cb"
     },
     {
       "id": "campaign_transport_test",
       "path": "test/new_you/commerce/paystack_campaign_transport_test.exs",
       "symbol": "counts the exact 19 exchanges in Finch",
-      "sha256": "d0e2a33627adcca78e8f7b608a7b9ae32a86afca28df26fa7c50757c579d5111"
+      "sha256": "de301da02fd9be6b838a45318de673c325c2863d751d9478d1c7e6ca90f57d28"
     },
     {
       "id": "retained_dispute_reconciliation",

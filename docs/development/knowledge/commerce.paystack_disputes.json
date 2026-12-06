@@ -6,7 +6,7 @@
     "WELL-195"
   ],
   "implementation_revision": {
-    "git_sha": "c65bf34bc4bf65cd4729c4c7c76057e488539914",
+    "git_sha": "3e71a3c2a76872ad345166805f070c6a7c956e7a",
     "semantics": "Controlled TEST dispute admission, source-bound TEST terminal qualification, one Commerce aggregate precedence reflected by Entitlements, bounded read/restart recovery, terminal contradiction fencing, and source-specific correction. Signed DEV dispute webhooks return HTTP 400 for every charge.dispute event and create no receipt, case, effect, or job. DEV dispute reads are denied before Finch and cannot reserve legacy campaign ledger slots. Controlled synthetic TEST ingress and loopback reconciliation remain available. Restoration rechecks payer and recipient privacy before right mutation; final loss ends only the affected right, including when delivery occurs later. A processed refund remains evidence until Entitlements applies the right transition. Partial bundle amounts remain unresolved without qualified component adjudication."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -214,7 +214,7 @@
         "campaign_budget_unavailable"
       ],
       "side_effects": [
-        "DEV dispute egress is rejected before Finch and without a legacy ledger write; the controlled TEST loopback reader does not use this campaign transport."
+        "Generic campaign attachment and final adapter execution deny dispute reads before reservation and Finch; TEST loopback reconciliation uses its explicit listener path."
       ],
       "caller_constraints": [
         "Campaign binding and dispute scope do not authorize dispute egress."
@@ -368,7 +368,7 @@
       ]
     },
     {
-      "summary": "Payer and recipient posture and suppression are rechecked before TEST restoration mutation and through the Entitlements visibility projection.",
+      "summary": "Payer and recipient posture and suppression are rechecked before TEST restoration mutation, delayed original Plan materialisation under restored authority, and through the Entitlements visibility projection.",
       "source_ids": [
         "rights",
         "entitlements",
@@ -423,7 +423,7 @@
   ],
   "idempotency_retry": [
     {
-      "summary": "Receipt identity deduplicates evidence; local effect and acknowledgement versions support replay without provider revision assumptions.",
+      "summary": "Receipt identity deduplicates evidence. When new pending evidence can suspend a restored payment, the owning transaction advances discoverable effect versions for that payment's cases, including matching-field receipts from another case. Local acknowledgement versions support replay without provider revision assumptions.",
       "source_ids": [
         "receipt",
         "case",
@@ -431,7 +431,7 @@
       ]
     },
     {
-      "summary": "A pending terminal disagreement preserves its qualified outcome and receipt; restored access is suspended and its new effect version can be acknowledged without a withhold retry loop. A later matching read remains evidence only; explicit TEST qualification bound to a qualified resolved receipt with a known resolution can resolve the disagreement. Replay leaves the effect unchanged.",
+      "summary": "A pending terminal disagreement preserves its qualified outcome and receipt; restored access is suspended and its new effect version can be acknowledged without a withhold retry loop. Matching financial fields do not suppress scheduling when a newly retained pending receipt changes payment-wide access. A later matching read remains evidence only; explicit TEST qualification bound to a qualified resolved receipt with a known resolution can resolve the disagreement. Replay leaves the effect unchanged.",
       "source_ids": [
         "evidence",
         "case",
@@ -458,7 +458,7 @@
       ]
     },
     {
-      "summary": "Superseded reads and terminal contradictions retain their evidence without changing the qualified outcome. A matching current read remains evidence only; explicit TEST qualification bound to a qualified resolved receipt with a known resolution quarantines the contradiction and restores or preserves the terminal consequence.",
+      "summary": "Superseded reads and terminal contradictions retain their evidence without changing the qualified outcome. A matching current read remains evidence only. When new pending evidence changes a restored payment's effective access, the same transaction advances scheduler-discoverable consequence versions across its cases, including matching-field receipts. Explicit TEST qualification bound to a qualified resolved receipt with a known resolution can quarantine the contradiction and restore or preserve the terminal consequence.",
       "source_ids": [
         "evidence",
         "case",
@@ -481,10 +481,12 @@
         "authenticated Paystack dispute evidence is durable, replay safe, and fences refunds",
         "synthetic terminal qualification rejects missing bound evidence",
         "payer and recipient suppression prevent restore mutation and acknowledgement",
+        "payer privacy withholds delayed first Plan delivery after qualified restoration",
         "reservation commit process loss recovers through the generated worker",
         "stale signed charge success ingress cannot resurrect access after dispute finality",
         "competing refund and terminal disagreement preserve the refund fence",
-        "superseded contradictory evidence after acked restoration survives exhausted reads",
+        "superseded matching evidence schedules suspension without spending disabled read allowance",
+        "a pending receipt from another case schedules the restored payment consequence",
         "an ambiguous dispute after a refund claim withholds grants without suspending rights",
         "a pending terminal contradiction outranks another unresolved dispute"
       ],
@@ -557,9 +559,10 @@
     {
       "path": "test/new_you/commerce/paystack_campaign_transport_test.exs",
       "cases": [
-        "dispute reads cannot consume the legacy campaign ledger"
+        "dispute reads cannot consume the legacy campaign ledger",
+        "generic campaign transport rejects dispute reads before reservation and IO"
       ],
-      "proves": "With a campaign binding and dispute scope present, the TEST campaign adapter rejects dispute attachment before Finch and creates no ledger slot; DEV denial is also exercised by the well190 local proof.",
+      "proves": "With a campaign binding and dispute scope present, generic attachment and final adapter execution reject dispute operations before Finch and create no ledger slot; DEV denial is also exercised by the well190 local proof.",
       "limits": "The TEST loopback reconciliation path is proved separately and does not certify provider behavior or external transport.",
       "source_ids": [
         "campaign_transport_tests",
@@ -699,7 +702,7 @@
       "id": "case",
       "path": "lib/new_you/commerce/paystack_dispute_case.ex",
       "symbol": "NewYou.Commerce.PaystackDisputeCase",
-      "sha256": "61d8b390b4c2bc27d0aed8d662ff47240bc0cbfef128284178b5b17563d158d5"
+      "sha256": "67f0ca3c3e384c97cf748063030411a175f79b427024208da694c8f021d04bd3"
     },
     {
       "id": "receipt",
@@ -711,13 +714,13 @@
       "id": "evidence",
       "path": "lib/new_you/commerce/paystack_dispute_evidence.ex",
       "symbol": "NewYou.Commerce.PaystackDisputeEvidence",
-      "sha256": "1415025059b39abea26daa5d4007871b096d7d7321165373ff19b9f07f234bc7"
+      "sha256": "dcd65a27ea5e6acea94795ddf0344cfd427f43be5264175656e0027708cd3670"
     },
     {
       "id": "reconcile",
       "path": "lib/new_you/commerce/paystack_dispute_reconciliation.ex",
       "symbol": "NewYou.Commerce.PaystackDisputeReconciliation",
-      "sha256": "5ad3471f3a689bc6816f554281284a491474bd43d0a5e3806eb3df4bee2e0818"
+      "sha256": "31337d7025de2c8b3e98aca0dbbabddbd07977370680feab76870f81b5ccbbdf"
     },
     {
       "id": "observation",
@@ -741,7 +744,7 @@
       "id": "rights",
       "path": "test/support/entitlements/synthetic_rights.ex",
       "symbol": "NewYou.Entitlements.SyntheticRights",
-      "sha256": "8a8331b39295c6a11ba7b3b83119e664c034a038a9e777a8aae1076c4dc41078"
+      "sha256": "a7bc4dc8240c4ef523f82defb6f4c6e34a5fde21a5fd38f478035b57af4f3782"
     },
     {
       "id": "entitlements",
@@ -753,7 +756,7 @@
       "id": "tests",
       "path": "test/new_you/commerce/paystack_refund_source_test.exs",
       "symbol": "NewYou.Commerce.PaystackRefundSourceTest",
-      "sha256": "b86600a50516bca5f14a80a22ba88f51067734adb5ef2b5b5a792ca66d26ce90"
+      "sha256": "09b9a68f6f0ba4f691bf7ab98798c52b8c1ff8ffc7f08bc0e1a2ee00c7224758"
     },
     {
       "id": "parser_tests",
@@ -891,19 +894,19 @@
       "id": "campaign_transport",
       "path": "lib/new_you/commerce/paystack_campaign_transport.ex",
       "symbol": "NewYou.Commerce.PaystackCampaignTransport",
-      "sha256": "8611002e446cc4b10a1d75dcf38d5184519f50d5f7a5a8e5946b59d89c6ce8cb"
+      "sha256": "c98a7c11bab21424e4ff1bb5f8474b1cbf78b66b6b418266ff43570569b7f7cb"
     },
     {
       "id": "campaign_transport_tests",
       "path": "test/new_you/commerce/paystack_campaign_transport_test.exs",
       "symbol": "NewYou.Commerce.PaystackCampaignTransportTest",
-      "sha256": "d0e2a33627adcca78e8f7b608a7b9ae32a86afca28df26fa7c50757c579d5111"
+      "sha256": "de301da02fd9be6b838a45318de673c325c2863d751d9478d1c7e6ca90f57d28"
     },
     {
       "id": "component_tests",
       "path": "test/new_you/commerce/hosted_refund_test.exs",
       "symbol": "NewYou.Commerce.HostedRefundTest",
-      "sha256": "66eb6f1e4130d91c43b56110547c31ecc792c42177fc5a66f5e72cadca958904"
+      "sha256": "123006b1204b3d4fe7e376d9bcc2c82fdd16b03e4f9b5181d8113edb0b184378"
     }
   ]
 }
