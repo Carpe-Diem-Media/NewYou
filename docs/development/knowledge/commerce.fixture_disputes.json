@@ -6,7 +6,7 @@
     "WELL-223"
   ],
   "implementation_revision": {
-    "git_sha": "3b16bb828b9b8a4bcd7349a6f26f3e0b25455066",
+    "git_sha": "ea79d19ac3fa676c9eceaae43d2fa5298a549f74",
     "semantics": "Provider-disabled dispute intake, receipt and case recovery, source-specific correction, and local disclosure under independent revocable Finance and Audit grants."
   },
   "authoritative_domain": "NewYou.Commerce",
