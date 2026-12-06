@@ -6,7 +6,7 @@
     "WELL-195"
   ],
   "implementation_revision": {
-    "git_sha": "e88696a65056af70fa67cadd592e5cb69737854a",
+    "git_sha": "3b16bb828b9b8a4bcd7349a6f26f3e0b25455066",
     "semantics": "Controlled TEST dispute admission, source-bound TEST terminal qualification, one Commerce aggregate precedence reflected by Entitlements, bounded read/restart recovery, terminal contradiction fencing, and source-specific correction. Signed DEV dispute webhooks return HTTP 400 for every charge.dispute event and create no receipt, case, effect, or job. DEV dispute reads are denied before Finch and cannot reserve legacy campaign ledger slots. Controlled synthetic TEST ingress and loopback reconciliation remain available. Restoration rechecks payer and recipient privacy before right mutation; final loss ends only the affected right, including when delivery occurs later. A processed refund remains evidence until Entitlements applies the right transition. Partial bundle amounts remain unresolved without qualified component adjudication."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -699,7 +699,7 @@
       "id": "case",
       "path": "lib/new_you/commerce/paystack_dispute_case.ex",
       "symbol": "NewYou.Commerce.PaystackDisputeCase",
-      "sha256": "e2d35e627fa8200d0881938047eb773d47168e9435ebf9694c16c0a0e82ec538"
+      "sha256": "f64f9ecd7f3a6f67de44dd6c8f4c5d615c509f7577343ffd70f15cabb5f5f599"
     },
     {
       "id": "receipt",
@@ -741,7 +741,7 @@
       "id": "rights",
       "path": "test/support/entitlements/synthetic_rights.ex",
       "symbol": "NewYou.Entitlements.SyntheticRights",
-      "sha256": "2849b2946734d41a649f7a89b7f22d2a55afb2b2714dc2166b46f77f191ab21b"
+      "sha256": "8a8331b39295c6a11ba7b3b83119e664c034a038a9e777a8aae1076c4dc41078"
     },
     {
       "id": "entitlements",
@@ -753,7 +753,7 @@
       "id": "tests",
       "path": "test/new_you/commerce/paystack_refund_source_test.exs",
       "symbol": "NewYou.Commerce.PaystackRefundSourceTest",
-      "sha256": "4e998820eddc44017a8d4ae65f993be3cb8c7a0f437f314a3612d297502751de"
+      "sha256": "c7eaccca748eddf6da93de42b293e63c74064458d48fc39393d21e8c3768c2a5"
     },
     {
       "id": "parser_tests",
@@ -819,7 +819,7 @@
       "id": "restart",
       "path": "test/proof/well195_paystack_dispute_restart.exs",
       "symbol": "PaystackDispute",
-      "sha256": "9b764cc7d11158b198a5a11d70340e2e8707bfe08aad1e03ad0b2a169038220f"
+      "sha256": "aa0d5df6614aaea9e1f4a9b4abea87493c1736beef1b5b2f6ec0457f611ea3fa"
     },
     {
       "id": "projection",
@@ -903,7 +903,7 @@
       "id": "component_tests",
       "path": "test/new_you/commerce/hosted_refund_test.exs",
       "symbol": "NewYou.Commerce.HostedRefundTest",
-      "sha256": "671ba2abecdb76ca2f6658561d3a653082eebbb8d056f0f71833abda974209f9"
+      "sha256": "66eb6f1e4130d91c43b56110547c31ecc792c42177fc5a66f5e72cadca958904"
     }
   ]
 }
