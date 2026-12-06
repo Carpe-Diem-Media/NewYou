@@ -1,12 +1,13 @@
 {
   "schema_version": 1,
   "capability_id": "commerce.hosted_payment_evidence",
-  "purpose": "Qualify and recover evidence for the original hosted claim. Eligible Assessment, Plan and bundle use provider-disabled local TEST. Genuine DEV Paystack TEST recovery is operation-scoped and standalone Plan-only. Commerce owns payment qualification and its durable consequence. Entitlements owns component effects.",
+  "purpose": "Qualify and recover evidence for the original hosted claim. Eligible Assessment, Plan and bundle use provider-disabled local TEST. Genuine DEV Paystack TEST recovery is operation-scoped and standalone Plan-only. WELL-262 lets TEST qualify a persisted Paystack TEST receipt for a claimed standalone Plan dispatch through the same owner path. Commerce owns payment qualification and its durable consequence. Entitlements owns component effects.",
   "implementing_tickets": [
     "WELL-219",
     "WELL-191",
     "WELL-224",
-    "WELL-198"
+    "WELL-198",
+    "WELL-262"
   ],
   "implementation_revision": {
     "git_sha": "8bf338c108d8cc029ed7e2b2dddc46a0316b01bc",
@@ -165,12 +166,13 @@
         "Locks and classifies evidence. Ordinary charge success can establish one primary payment and consequence. A qualified excess observation stays scheduled while awaiting its primary. Once the primary qualifies it can establish one distinct collection and payer obligation."
       ],
       "caller_constraints": [
-        "Provider-disabled local TEST admits eligible Assessment, Plan and bundle. Genuine DEV admits only authorised standalone Plan evidence. Commerce rechecks scope, purchase binding, amount, currency, original reference and current party Privacy."
+        "Provider-disabled local TEST admits eligible Assessment, Plan and bundle. Genuine DEV admits only authorised standalone Plan evidence. TEST also admits a :voelgoedwinkel/:test receipt for a claimed card dispatch with the same reference, integration and environment, still standalone Plan-only, with no transport or credential. Commerce rechecks scope, purchase binding, amount, currency, original reference and current party Privacy."
       ],
       "source_ids": [
         "commerce",
         "receipt",
-        "accepted_source"
+        "accepted_source",
+        "paystack_qualification_tests"
       ]
     }
   ],
@@ -665,6 +667,20 @@
         "s2_correction_status",
         "s2_status"
       ]
+    },
+    {
+      "path": "test/new_you/commerce/paystack_refund_source_test.exs",
+      "cases": [
+        "a Commerce-qualified Paystack payment is restored by a won dispute",
+        "a Commerce-qualified Paystack payment ends on a lost dispute and stale success replays",
+        "Paystack TEST receipts qualify only against the exact claimed dispatch",
+        "stale signed charge success ingress cannot resurrect access after dispute finality"
+      ],
+      "proves": "WELL-262: a TEST provider-scoped checkout claims the dispatch over a loopback Initialize. A persisted Verify-shaped :voelgoedwinkel receipt then qualifies through apply_hosted_payment_evidence as :applied, with one primary payment carrying provider receipt and transaction IDs and one automatically established Plan consequence. The owner delivery action creates the right. Separate purchases prove won-dispute restoration and lost-dispute ending. A later same-source success receipt classifies as :replayed with the same payment and consequence and no right. Amount, currency, requested-reference, unknown-reference, foreign-integration and unclaimed-dispatch receipts quarantine as :source_mismatch with no payment or consequence. Signed fixture ingress of a stale success records a :local_fixture receipt that quarantines as foreign.",
+      "limits": "Receipt-level proof: receipts are persisted directly, not through signed Paystack HTTP ingress. Synthetic identifiers and dispute events; no Paystack request, credential or provider stage evidence. Receipt environment is always :test, so environment isolation rests on the dispatch match and the TEST-only guard.",
+      "source_ids": [
+        "paystack_qualification_tests"
+      ]
     }
   ],
   "safe_extensions": [
@@ -759,7 +775,8 @@
     "A legacy claim without an authenticated listener pin remains visible and cannot send a Verify request. Qualified signed evidence can still settle it. A failed TLS handshake can reach a reused loopback socket before HTTP begins.",
     "The real provider fields and foreign key are separate from fixture payment fields. The migration refuses rollback when genuine receipts, payments or scheduled obligations would be lost.",
     "WELL-198 browser and component-recovery proof applies only to provider-disabled local TEST. Genuine DEV remains standalone Plan-only within existing operation-specific authority. The linked acceptance matrix preserves separate provider and release obligations, Hallmark baseline findings and intermittent failure history. WELL-198 does not authorize production or public release.",
-    "WELL-235 adds separate TEST discovery provenance and delegates qualification to this same owner path. Known-reference recovery and DEV Paystack TEST remain independent. See commerce.fixture_reconciliation."
+    "WELL-235 adds separate TEST discovery provenance and delegates qualification to this same owner path. Known-reference recovery and DEV Paystack TEST remain independent. See commerce.fixture_reconciliation.",
+    "WELL-262 TEST qualification of :voelgoedwinkel receipts is offline receipt-level proof. It grants no empirical Paystack PASS and leaves DEV and non-TEST qualification unchanged."
   ],
   "follow_up_tickets": [
     "WELL-191",
@@ -1078,6 +1095,12 @@
       "path": "lib/new_you_web/controllers/checkout_status_html/review.html.heex",
       "symbol": "data-checkout-review",
       "sha256": "2db8cf85cab3aa02188e8b948f9282a9bbf1b3064640fc1ce34e13f325bd8d00"
+    },
+    {
+      "id": "paystack_qualification_tests",
+      "path": "test/new_you/commerce/paystack_refund_source_test.exs",
+      "symbol": "defp commerce_qualified_plan do",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
     }
   ]
 }

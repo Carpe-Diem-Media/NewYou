@@ -3,7 +3,8 @@
   "capability_id": "commerce.paystack_disputes",
   "purpose": "Record authenticated Paystack TEST dispute evidence and coordinate source-specific correction through Commerce and Entitlements.",
   "implementing_tickets": [
-    "WELL-195"
+    "WELL-195",
+    "WELL-262"
   ],
   "implementation_revision": {
     "git_sha": "12373b2583e3e6a1abff468902a1acf0f2b3e11e",
@@ -490,7 +491,10 @@
         "an ambiguous dispute after a refund claim withholds grants without suspending rights",
         "a pending terminal contradiction outranks another unresolved dispute",
         "a distinct pending receipt does not bump an acknowledged suspension version",
-        "a stale dispute read preflight does not consume another reserved round"
+        "a stale dispute read preflight does not consume another reserved round",
+        "a Commerce-qualified Paystack payment is restored by a won dispute",
+        "a Commerce-qualified Paystack payment ends on a lost dispute and stale success replays",
+        "Paystack TEST receipts qualify only against the exact claimed dispatch"
       ],
       "proves": "Synthetic TEST source binding, qualified terminal evidence, one Commerce aggregate precedence projected consistently to visibility and Entitlements, terminal contradiction fencing, privacy-guarded rights mutation, component convergence, and bounded AshOban recovery through Commerce and Entitlements.",
       "limits": "Does not establish Paystack empirical behavior, provider ordering, sandbox support, or provider-stage qualification.",
@@ -709,7 +713,8 @@
     "E2c-16 empirical stage ledger: EV-031 \u2014 NOT_EXECUTED / RELEASE_ONLY; no PASS claim.",
     "Synthetic TEST fixtures and loopback proof do not establish provider behavior, Paystack ordering, or stage qualification.",
     "This descriptive map does not certify current source or replace independent review.",
-    "The audited deadline projection and outcome qualification are synthetic TEST mechanisms; DEV webhook dispute admission remains closed."
+    "The audited deadline projection and outcome qualification are synthetic TEST mechanisms; DEV webhook dispute admission remains closed.",
+    "WELL-262 composes Commerce-qualified synthetic Plan payments with the controlled TEST dispute lifecycle. Receipts are persisted at the receipt boundary, not through signed Paystack ingress, and no provider stage is qualified."
   ],
   "follow_up_tickets": [],
   "sources": [

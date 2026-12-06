@@ -585,7 +585,7 @@ defmodule NewYou.Commerce do
 
     defp process_fixture_evidence(id) do
       case HostedPaymentReceipt
-           |> Ash.Query.filter(id == ^id and integration == ^hosted_evidence_integration())
+           |> Ash.Query.filter(id == ^id and integration in ^hosted_evidence_integrations())
            |> Ash.Query.lock(:for_update)
            |> Ash.read_one(authorize?: false) do
         {:ok,
@@ -613,8 +613,10 @@ defmodule NewYou.Commerce do
       end
     end
 
-    defp hosted_evidence_integration,
-      do: if(Mix.env() == :dev, do: :voelgoedwinkel, else: :local_fixture)
+    # TEST also qualifies Paystack TEST receipts so offline proofs can start a
+    # Paystack source from the same Commerce qualification DEV uses.
+    defp hosted_evidence_integrations,
+      do: if(Mix.env() == :dev, do: [:voelgoedwinkel], else: [:local_fixture, :voelgoedwinkel])
 
     defp hosted_evidence_event,
       do: if(Mix.env() == :dev, do: :paystack_test_payment, else: :fixture_payment)
@@ -652,6 +654,10 @@ defmodule NewYou.Commerce do
         do: OfferAdmission.current_reconciliation_privacy(purchase)
     else
       defp authorize_hosted_receipt(%{integration: :local_fixture}), do: :ok
+
+      defp authorize_hosted_receipt(%{integration: :voelgoedwinkel, environment: :test}),
+        do: :ok
+
       defp reconciliation_snapshot(purchase), do: OfferAdmission.bound_snapshot(purchase)
       defp reconciliation_privacy(purchase), do: OfferAdmission.current_parties_privacy(purchase)
     end

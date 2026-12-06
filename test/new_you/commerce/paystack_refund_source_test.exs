@@ -2203,6 +2203,9 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
     end
   end
 
+  # Signed fixture ingress records a :local_fixture receipt, so this stale success
+  # is foreign to the Paystack source and is denied. Same-source replay through
+  # Commerce qualification is proved by the WELL-262 lost-dispute test below.
   test "stale signed charge success ingress cannot resurrect access after dispute finality" do
     previous_key = Application.get_env(:new_you, :fixture_webhook_key)
     key = :crypto.strong_rand_bytes(32)
@@ -2259,7 +2262,12 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
             authorize?: false
           )
 
+        assert %{integration: :local_fixture} = stale_receipt
         assert :ok = Commerce.apply_hosted_payment_evidence(stale_receipt.id)
+
+        assert %{state: :quarantined, classification: :source_mismatch} =
+                 Ash.get!(HostedPaymentReceipt, stale_receipt.id, authorize?: false)
+
         assert Ash.get!(VerifiedPayment, source.payment_id, authorize?: false) == payment
 
         assert %{state: :lost, qualified_effect: :end} =
@@ -2273,6 +2281,399 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
         do: Application.delete_env(:new_you, :fixture_webhook_key),
         else: Application.put_env(:new_you, :fixture_webhook_key, previous_key)
     end
+  end
+
+  # WELL-262: these sources come from Commerce checkout, qualification and Plan
+  # delivery rather than direct construction. The Verify body mirrors only the
+  # sanitized shape and R399 card values of the WELL-194 genuine TEST collection
+  # (Plane f30c3ce2). Every identifier and every dispute event here is synthetic,
+  # and receipts are persisted at the receipt boundary, not through signed HTTP.
+  test "a Commerce-qualified Paystack payment is restored by a won dispute" do
+    with_dispute_fixture_key(fn ->
+      %{source: source, payment: payment, recipient: recipient} = commerce_qualified_plan()
+
+      open_raw = Jason.encode!(paystack_dispute_event(source, "25901", "pending", nil))
+
+      assert [:ok, :ok] =
+               contend(fn ->
+                 HostedPaymentEvidence.ingest_paystack_dispute_fixture(open_raw, [
+                   sign_paystack_fixture(open_raw)
+                 ])
+               end)
+
+      won = dispute_case(source.payment_id, "25901")
+      assert %{state: :contested, payment_id: won_payment} = won
+      assert won_payment == payment.id
+      assert :ok = Commerce.deliver_paystack_dispute(won.id)
+      assert_source_right(source, :suspended)
+      assert {:ok, []} = NewYou.Entitlements.plan_rights(recipient.credentials)
+
+      remind_raw =
+        Jason.encode!(paystack_dispute_event(source, "25901", "awaiting-merchant-feedback", nil))
+
+      assert :ok =
+               HostedPaymentEvidence.ingest_paystack_dispute_fixture(remind_raw, [
+                 sign_paystack_fixture(remind_raw)
+               ])
+
+      assert_source_right(source, :suspended)
+      qualify_paystack_dispute(won.id, :restored)
+      assert :ok = Commerce.deliver_paystack_dispute(won.id)
+      assert :ok = Commerce.deliver_paystack_dispute(won.id)
+      assert %{state: :restored} = Ash.get!(PaystackDisputeCase, won.id, authorize?: false)
+      assert_source_right(source, :held_unconsumed)
+      assert {:ok, [_]} = NewYou.Entitlements.plan_rights(recipient.credentials)
+
+      receipts =
+        PaystackDisputeReceipt
+        |> Ash.Query.filter(payment_id == ^payment.id)
+        |> Ash.read!(authorize?: false)
+
+      assert Enum.all?(receipts, &(&1.transaction_id == source.transaction_id))
+
+      assert 1 ==
+               Enum.count(
+                 receipts,
+                 &(&1.dispute_id == "25901" and &1.source == :webhook and
+                     &1.provider_status == "pending")
+               )
+
+      assert_single_plan_payment(source, payment)
+    end)
+  end
+
+  test "a Commerce-qualified Paystack payment ends on a lost dispute and stale success replays" do
+    with_dispute_fixture_key(fn ->
+      %{
+        source: source,
+        payment: payment,
+        recipient: recipient,
+        receipt: receipt,
+        verify: verify
+      } = commerce_qualified_plan()
+
+      %{id: consequence_id} = assert_single_plan_payment(source, payment)
+
+      lost_raw =
+        Jason.encode!(%{
+          "event" => "charge.dispute.resolve",
+          "data" =>
+            paystack_dispute_event(source, "25902", "resolved", "merchant-accepted")["data"]
+        })
+
+      assert :ok =
+               HostedPaymentEvidence.ingest_paystack_dispute_fixture(lost_raw, [
+                 sign_paystack_fixture(lost_raw)
+               ])
+
+      lost = dispute_case(source.payment_id, "25902")
+      assert lost.payment_id == payment.id
+      qualify_paystack_dispute(lost.id, :lost)
+      assert :ok = Commerce.deliver_paystack_dispute(lost.id)
+      assert :ok = Commerce.deliver_paystack_dispute(lost.id)
+      assert %{state: :lost} = Ash.get!(PaystackDisputeCase, lost.id, authorize?: false)
+      assert_source_right(source, :ended)
+      assert {:ok, []} = NewYou.Entitlements.plan_rights(recipient.credentials)
+
+      # Same provider source and transaction, newly observed after finality.
+      stale =
+        paystack_verify_receipt(
+          Map.put(verify, "paid_at", "2026-12-05T09:20:15.000Z"),
+          verify["reference"]
+        )
+
+      assert stale.id != receipt.id and stale.transaction_id == source.transaction_id
+      assert stale.integration == :voelgoedwinkel
+      assert :ok = Commerce.apply_hosted_payment_evidence(stale.id)
+      assert :ok = Commerce.apply_hosted_payment_evidence(stale.id)
+
+      assert %{state: :qualified, classification: :replayed} =
+               Ash.get!(HostedPaymentReceipt, stale.id, authorize?: false)
+
+      assert Ash.get!(VerifiedPayment, payment.id, authorize?: false) == payment
+      assert %{id: ^consequence_id} = assert_single_plan_payment(source, payment)
+      assert {:ok, []} = Commerce.open_plan_payment_consequences(source.purchase_id)
+      assert %{state: :lost} = Ash.get!(PaystackDisputeCase, lost.id, authorize?: false)
+      assert_source_right(source, :ended)
+      assert {:ok, []} = NewYou.Entitlements.plan_rights(recipient.credentials)
+
+      assert ["25902"] ==
+               PaystackDisputeCase
+               |> Ash.Query.filter(payment_id == ^payment.id)
+               |> Ash.read!(authorize?: false)
+               |> Enum.map(& &1.dispute_id)
+    end)
+  end
+
+  test "Paystack TEST receipts qualify only against the exact claimed dispatch" do
+    with_dispute_fixture_key(fn ->
+      payer = verified_party()
+      recipient = verified_party()
+      assert :ok = establish_clear_eligibility(recipient)
+      publish!(:plan, %{amount_minor: 39_900, plan_list_minor: 39_900})
+
+      {unclaimed, unclaimed_reference} =
+        provider_plan_checkout(payer, recipient, initialize?: false)
+
+      assert %{claim_id: nil} =
+               Ash.get!(HostedDispatch, unclaimed.attempt_id, authorize?: false)
+
+      unclaimed_receipt =
+        paystack_verify_receipt(
+          paystack_verify(unclaimed_reference, large_provider_id()),
+          unclaimed_reference
+        )
+
+      assert_source_mismatch(unclaimed_receipt, unclaimed)
+
+      {accepted, reference} = provider_plan_checkout(payer, recipient, initialize?: true)
+      transaction_id = large_provider_id()
+      verify = paystack_verify(reference, transaction_id)
+      other_reference = Base.encode16(:crypto.strong_rand_bytes(16), case: :lower)
+
+      for {label, data, requested, attrs} <- [
+            {:amount, Map.merge(verify, %{"amount" => 39_800, "requested_amount" => 39_800}),
+             reference, %{}},
+            {:currency, verify, reference, %{currency: "USD"}},
+            {:requested_reference, verify, other_reference, %{}},
+            {:unknown_reference, Map.put(verify, "reference", other_reference), other_reference,
+             %{}},
+            {:foreign_integration, verify, reference, %{integration: :local_fixture}}
+          ] do
+        receipt =
+          paystack_verify_receipt(
+            Map.put(data, "mismatch", Atom.to_string(label)),
+            requested,
+            attrs
+          )
+
+        assert_source_mismatch(receipt, accepted)
+      end
+
+      receipt = paystack_verify_receipt(verify, reference)
+      assert :ok = Commerce.apply_hosted_payment_evidence(receipt.id)
+
+      assert %{state: :qualified, classification: :applied} =
+               Ash.get!(HostedPaymentReceipt, receipt.id, authorize?: false)
+
+      assert [%{provider_receipt_id: receipt_id, provider_transaction_id: ^transaction_id}] =
+               VerifiedPayment
+               |> Ash.Query.filter(purchase_id == ^accepted.purchase_id)
+               |> Ash.read!(authorize?: false)
+
+      assert receipt_id == receipt.id
+
+      assert [] ==
+               VerifiedPayment
+               |> Ash.Query.filter(purchase_id == ^unclaimed.purchase_id)
+               |> Ash.read!(authorize?: false)
+    end)
+  end
+
+  defp with_dispute_fixture_key(fun) do
+    previous_key = Application.get_env(:new_you, :fixture_webhook_key)
+    key = :crypto.strong_rand_bytes(32)
+    Application.put_env(:new_you, :fixture_webhook_key, key)
+
+    try do
+      P813HoldFixture.with_fixture(fn _fixture ->
+        Application.put_env(:new_you, :fixture_webhook_key, key)
+        fun.()
+      end)
+    after
+      if is_nil(previous_key),
+        do: Application.delete_env(:new_you, :fixture_webhook_key),
+        else: Application.put_env(:new_you, :fixture_webhook_key, previous_key)
+    end
+  end
+
+  defp commerce_qualified_plan do
+    payer = verified_party()
+    recipient = verified_party()
+    assert :ok = establish_clear_eligibility(recipient)
+    publish!(:plan, %{amount_minor: 39_900, plan_list_minor: 39_900})
+    {accepted, reference} = provider_plan_checkout(payer, recipient, initialize?: true)
+    transaction_id = large_provider_id()
+    verify = paystack_verify(reference, transaction_id)
+    receipt = paystack_verify_receipt(verify, reference)
+
+    assert %{state: :pending, outcome: :succeeded, transaction_id: ^transaction_id} = receipt
+    assert {:ok, []} = Commerce.open_plan_payment_consequences(accepted.purchase_id)
+    assert :ok = Commerce.apply_hosted_payment_evidence(receipt.id)
+    assert :ok = Commerce.apply_hosted_payment_evidence(receipt.id)
+
+    assert %{state: :qualified, classification: :applied} =
+             Ash.get!(HostedPaymentReceipt, receipt.id, authorize?: false)
+
+    assert [payment] =
+             VerifiedPayment
+             |> Ash.Query.filter(purchase_id == ^accepted.purchase_id)
+             |> Ash.read!(authorize?: false)
+
+    assert %{
+             collection_kind: :primary,
+             provider_receipt_id: receipt_id,
+             provider_transaction_id: ^transaction_id,
+             fixture_receipt_id: nil,
+             fixture_transaction_id: nil
+           } = payment
+
+    assert receipt_id == receipt.id
+
+    assert %{reference: ^reference, claim_id: claim} =
+             Ash.get!(HostedDispatch, accepted.attempt_id, authorize?: false)
+
+    assert is_binary(claim)
+
+    # Qualification established the delivery consequence; the owner action delivers it.
+    assert {:ok, [consequence_id]} =
+             Commerce.open_plan_payment_consequences(accepted.purchase_id)
+
+    assert {:ok, %NewYou.Entitlements.PlanRight{payment_id: right_payment}} =
+             Commerce.deliver_plan_payment_consequence(consequence_id)
+
+    assert right_payment == payment.id
+    assert {:ok, []} = Commerce.open_plan_payment_consequences(accepted.purchase_id)
+    assert {:ok, [_]} = NewYou.Entitlements.plan_rights(recipient.credentials)
+
+    assert {:ok, source} = lookup(payer.credentials, payment.id, :plan)
+
+    assert source == %{
+             purchase_id: accepted.purchase_id,
+             quote_id: Ash.get!(Purchase, accepted.purchase_id, authorize?: false).quote_id,
+             payment_id: payment.id,
+             payer_id: payer.account_id,
+             recipient_id: recipient.account_id,
+             transaction_id: transaction_id,
+             allocation: :plan,
+             amount_minor: 39_900,
+             currency: "ZAR"
+           }
+
+    assert %{id: ^consequence_id} = assert_single_plan_payment(source, payment)
+
+    %{
+      source: source,
+      payment: payment,
+      receipt: receipt,
+      verify: verify,
+      payer: payer,
+      recipient: recipient
+    }
+  end
+
+  defp provider_plan_checkout(payer, recipient, initialize?: initialize?) do
+    authority = parties(payer, recipient)
+
+    assert {:ok, accepted} =
+             OfferAdmission.accept(authority, acceptance(quote!(authority, :plan)))
+
+    scope = %{
+      provider: :paystack,
+      integration: :voelgoedwinkel,
+      environment: :test,
+      channel: :card
+    }
+
+    reference =
+      HostedCheckoutReceiver.with_bound_receiver(
+        fn conn, payload ->
+          HostedCheckoutReceiver.json(conn, 200, %{
+            status: true,
+            data: %{
+              reference: payload["reference"],
+              access_code: "well262-checkout",
+              authorization_url: "https://checkout.paystack.com/well262-checkout"
+            }
+          })
+        end,
+        fn listener, observed ->
+          Application.put_env(:new_you, :paystack_test_checkout, %{
+            attempt_id: accepted.attempt_id,
+            restricted_key: "rk_test_local_well262",
+            email: "checkout@example.com",
+            capability_key: :crypto.strong_rand_bytes(32),
+            listener: listener
+          })
+
+          try do
+            assert {:ok, %{status: :prepared, reference: reference}} =
+                     HostedCheckout.prepare(payer.credentials, accepted, scope)
+
+            if initialize? do
+              assert {:ok, %{status: :retained, reference: ^reference}} =
+                       HostedCheckout.initialize(payer.credentials, accepted, scope)
+
+              assert_receive {^observed, "POST", "/transaction/initialize", _,
+                              %{"reference" => ^reference, "amount" => 39_900}}
+            end
+
+            refute_receive {^observed, _, _, _, _}
+            reference
+          after
+            Application.delete_env(:new_you, :paystack_test_checkout)
+          end
+        end
+      )
+
+    {accepted, reference}
+  end
+
+  defp paystack_verify(reference, transaction_id) do
+    %{
+      "id" => String.to_integer(transaction_id),
+      "reference" => reference,
+      "amount" => 39_900,
+      "requested_amount" => 39_900,
+      "currency" => "ZAR",
+      "status" => "success",
+      "domain" => "test",
+      "channel" => "card",
+      "gateway_response_code" => "approved"
+    }
+  end
+
+  defp paystack_verify_receipt(data, requested_reference, attrs \\ %{}) do
+    data
+    |> Commerce.PaystackPaymentObservation.normalize()
+    |> Map.take([:reference, :transaction_id, :amount_minor, :currency, :outcome])
+    |> Map.merge(%{
+      source: :verify,
+      requested_reference: requested_reference,
+      integration: :voelgoedwinkel,
+      digest: :crypto.hash(:sha256, Jason.encode!(data))
+    })
+    |> Map.merge(attrs)
+    |> then(&Ash.create!(HostedPaymentReceipt, &1, action: :receive_evidence, authorize?: false))
+  end
+
+  defp assert_source_mismatch(receipt, accepted) do
+    assert :ok = Commerce.apply_hosted_payment_evidence(receipt.id)
+
+    assert %{state: :quarantined, classification: :source_mismatch} =
+             Ash.get!(HostedPaymentReceipt, receipt.id, authorize?: false)
+
+    assert [] ==
+             VerifiedPayment
+             |> Ash.Query.filter(purchase_id == ^accepted.purchase_id)
+             |> Ash.read!(authorize?: false)
+
+    assert {:ok, []} = Commerce.open_plan_payment_consequences(accepted.purchase_id)
+  end
+
+  defp assert_single_plan_payment(source, payment) do
+    assert [_] =
+             VerifiedPayment
+             |> Ash.Query.filter(purchase_id == ^source.purchase_id)
+             |> Ash.read!(authorize?: false)
+
+    assert [%{payment_id: consequence_payment} = consequence] =
+             Commerce.PaymentConsequence
+             |> Ash.Query.filter(purchase_id == ^source.purchase_id and delivery_kind == :plan)
+             |> Ash.read!(authorize?: false)
+
+    assert consequence_payment == payment.id
+    consequence
   end
 
   test "competing refund and terminal disagreement preserve the refund fence" do
