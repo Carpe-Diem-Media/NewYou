@@ -2693,6 +2693,29 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
         completed = Ash.get!(PaystackDisputeCase, first.id, authorize?: false)
         assert completed.acknowledged_version == completed.effect_version
         assert completed.read_round <= 6
+
+        right_before_redundant_receipt =
+          NewYou.Entitlements.PlanRight
+          |> Ash.Query.filter(payment_id == ^source.payment_id)
+          |> Ash.read!(authorize?: false)
+
+        third_raw = Jason.encode!(paystack_dispute_event(source, "781054", "pending", nil))
+
+        assert :ok =
+                 HostedPaymentEvidence.ingest_paystack_dispute_fixture(third_raw, [
+                   sign_paystack_fixture(third_raw)
+                 ])
+
+        after_redundant_receipt = Ash.get!(PaystackDisputeCase, first.id, authorize?: false)
+
+        assert after_redundant_receipt.effect_version == completed.effect_version
+        assert after_redundant_receipt.acknowledged_version == completed.acknowledged_version
+        assert :ok = Commerce.deliver_paystack_dispute(first.id)
+
+        assert right_before_redundant_receipt ==
+                 NewYou.Entitlements.PlanRight
+                 |> Ash.Query.filter(payment_id == ^source.payment_id)
+                 |> Ash.read!(authorize?: false)
       end)
     after
       if is_nil(previous_key),
@@ -2732,6 +2755,16 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
         disabled_before =
           Ash.get!(PaystackDisputeCase, dispute.id, authorize?: false)
           |> Map.take([:read_round, :read_tokens, :read_token, :read_after])
+
+        assert {:error, :dispute_reconciliation_unavailable} =
+                 NewYou.Commerce.PaystackDisputeReconciliation.preflight_read(
+                   dispute.id,
+                   fn _dispute_id, _round -> {:error, :dispute_read_unavailable} end
+                 )
+
+        assert disabled_before ==
+                 Ash.get!(PaystackDisputeCase, dispute.id, authorize?: false)
+                 |> Map.take([:read_round, :read_tokens, :read_token, :read_after])
 
         assert {:error, :dispute_reconciliation_unavailable} =
                  NewYou.Commerce.PaystackDisputeReconciliation.read_due(dispute.id)

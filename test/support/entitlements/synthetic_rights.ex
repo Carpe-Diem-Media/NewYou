@@ -375,6 +375,7 @@ defmodule NewYou.Entitlements.SyntheticRights do
     with {:ok, effect} <-
            NewYou.Commerce.paystack_dispute_right_effect_locked(source.payment_id, :assessment),
          true <- effect in [:available, :restore],
+         :ok <- restore_scope_clear(source.payment_id, effect),
          {:ok, right} <-
            grant_or_reuse_hosted_assessment(source) do
       {:ok, right.id}
@@ -398,8 +399,12 @@ defmodule NewYou.Entitlements.SyntheticRights do
     end
   end
 
-  defp grant_plan_for_effect(source, effect) when effect in [:available, :restore],
-    do: grant_component(source, :plan)
+  defp grant_plan_for_effect(source, :available), do: grant_component(source, :plan)
+
+  defp grant_plan_for_effect(source, :restore) do
+    with :ok <- restore_scope_clear(source.payment_id, :restore),
+         do: grant_component(source, :plan)
+  end
 
   # A final loss before delivery converges the held component to ended.
   defp grant_plan_for_effect(source, :end) do

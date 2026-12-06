@@ -127,7 +127,7 @@ if Mix.env() in [:dev, :test] do
                action: :flag_superseded_read,
                authorize?: false
              ) do
-          {:ok, _} -> refresh_pending_effect_locked(dispute.payment_id)
+          {:ok, _} -> refresh_pending_effect_locked(dispute.payment_id, receipt.id)
           _ -> @unavailable
         end
       else
@@ -230,18 +230,25 @@ if Mix.env() in [:dev, :test] do
                authorize?: false
              ),
            {:ok, _} <- mark_applied(receipt, version),
-           :ok <- refresh_pending_effect_locked(dispute.payment_id) do
+           :ok <- refresh_pending_effect_locked(dispute.payment_id, receipt.id) do
         {:ok, receipt}
       end
     end
 
-    defp refresh_pending_effect_locked(payment_id) do
+    defp refresh_pending_effect_locked(payment_id, receipt_id) do
       with {:ok, true} <- PaystackDisputeCase.restored_lineage?(payment_id),
-           {:ok, true} <-
+           {:ok, other_pending?} <-
              PaystackDisputeReceipt
-             |> Ash.Query.filter(payment_id == ^payment_id and state == :pending)
+             |> Ash.Query.filter(
+               payment_id == ^payment_id and state == :pending and id != ^receipt_id
+             )
              |> Ash.exists(authorize?: false) do
-        NewYou.Commerce.paystack_dispute_refresh_effect_locked(payment_id)
+        if other_pending? do
+          # A prior pending receipt already schedules the same payment-wide suspension.
+          :ok
+        else
+          NewYou.Commerce.paystack_dispute_refresh_effect_locked(payment_id)
+        end
       else
         {:ok, false} -> :ok
         _ -> @unavailable

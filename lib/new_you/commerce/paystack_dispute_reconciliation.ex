@@ -43,6 +43,24 @@ if Mix.env() in [:dev, :test] do
 
     defp admit_known_authorized(_, _), do: @unavailable
 
+    @doc false
+    def preflight_read(id, build_request) when is_binary(id) and is_function(build_request, 2) do
+      with {:ok, %PaystackDisputeCase{} = current} <-
+             Ash.get(PaystackDisputeCase, id, authorize?: false),
+           round = current.read_round + 1,
+           true <- round in 1..6,
+           request when is_struct(request, Req.Request) <-
+             build_request.(current.dispute_id, round),
+           {:ok, reservation} <- reserve(id),
+           true <- reservation.read_round == round do
+        {:ok, reservation, request}
+      else
+        _ -> @unavailable
+      end
+    end
+
+    def preflight_read(_, _), do: @unavailable
+
     defp admit_known_transaction(payment_id, dispute_id) do
       case transact(fn -> admit_known_locked(payment_id, dispute_id) end) do
         {:ok, {:ok, id}} -> {:ok, id}
@@ -78,9 +96,11 @@ if Mix.env() in [:dev, :test] do
                  current.dispute_id,
                  current.read_round + 1
                ),
-             {:ok, reservation} <- reserve(id),
-             {:ok, envelope, raw} <-
-               provider_read(reservation.dispute_id, reservation.read_round, settings),
+             {:ok, reservation, request} <-
+               preflight_read(id, fn dispute_id, round ->
+                 PaystackCheckout.build_paystack_dispute_read(dispute_id, round, settings)
+               end),
+             {:ok, envelope, raw} <- provider_read(request),
              :ok <-
                PaystackDisputeEvidence.receive_read(id, reservation.read_token, raw, envelope) do
           :ok
@@ -91,10 +111,8 @@ if Mix.env() in [:dev, :test] do
 
       def read_due(_), do: @unavailable
 
-      defp provider_read(dispute_id, round, settings) do
-        with {:ok, request} when is_struct(request, Req.Request) <-
-               PaystackCheckout.build_paystack_dispute_read(dispute_id, round, settings),
-             {_request, %{status: status, body: raw}} when status in 200..299 and is_binary(raw) <-
+      defp provider_read(request) do
+        with {_request, %{status: status, body: raw}} when status in 200..299 and is_binary(raw) <-
                Req.Request.run_request(request),
              {:ok, %{"status" => true, "data" => _} = envelope} <- Jason.decode(raw) do
           {:ok, envelope, raw}
@@ -127,11 +145,10 @@ if Mix.env() in [:dev, :test] do
       @doc false
       def read_due(id, %{port: port, certificate: certificate} = listener)
           when is_binary(id) and port in 1..65_535 and is_binary(certificate) do
-        with {:ok, %PaystackDisputeCase{dispute_id: dispute_id}} <-
-               Ash.get(PaystackDisputeCase, id, authorize?: false),
-             request when is_struct(request, Req.Request) <-
-               PaystackCheckout.build_dispute_read(dispute_id, listener),
-             {:ok, reservation} <- reserve(id),
+        with {:ok, reservation, request} <-
+               preflight_read(id, fn dispute_id, _round ->
+                 PaystackCheckout.build_dispute_read(dispute_id, listener)
+               end),
              {_request, %{status: status, body: raw}} when status in 200..299 and is_binary(raw) <-
                Req.Request.run_request(request),
              {:ok, %{"status" => true, "data" => _} = envelope} <- Jason.decode(raw),

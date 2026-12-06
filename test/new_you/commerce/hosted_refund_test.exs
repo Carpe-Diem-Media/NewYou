@@ -1257,6 +1257,86 @@ defmodule NewYou.Commerce.HostedRefundTest do
     end)
   end
 
+  test "restored hosted bundle delivery is withheld when either party is privacy-suppressed" do
+    alias NewYou.Proof.P813HoldFixture
+    parent = self()
+
+    for suppressed_party <- [:payer, :recipient] do
+      P813HoldFixture.with_fixture(fn _fixture ->
+        with_paid_commercial_bundle(fn accepted, payment, payer, recipient, consequence, _tag ->
+          dispute =
+            Ash.create!(
+              FixtureDispute,
+              %{
+                dispute_id: large_provider_id(payment.id),
+                payment_id: payment.id,
+                purchase_id: accepted.purchase_id,
+                amount_minor: OfferAdmission.accepted_component_minor(accepted.terms, :plan),
+                allocation: :plan,
+                state: :restored,
+                revision: 1,
+                verify_after: DateTime.utc_now()
+              },
+              action: :bind,
+              authorize?: false
+            )
+
+          assert {:ok, :restore} = Commerce.FixtureDisputes.right_effect(payment.id, :plan)
+          assert :ok = Commerce.deliver_fixture_dispute(dispute.id)
+
+          subject = if suppressed_party == :payer, do: payer, else: recipient
+
+          assert :ok =
+                   SyntheticSuppression.suppress(
+                     proof(%{
+                       scope: :completed_deletion,
+                       subject_id: subject.account_id
+                     })
+                   )
+
+          delivery_result = Commerce.deliver_fixture_components(consequence)
+
+          rights =
+            Entitlements.PlanRight
+            |> Ash.Query.filter(payment_id == ^payment.id)
+            |> Ash.read!(authorize?: false)
+
+          admission =
+            Ash.get!(Commerce.AssessmentAdmission, accepted.purchase_id, authorize?: false)
+
+          consequence_state =
+            Ash.get!(Commerce.PaymentConsequence, consequence, authorize?: false)
+
+          fixture_effect = Commerce.FixtureDisputes.right_effect(payment.id, :plan)
+
+          restore_guard =
+            Ash.transact(NewYou.Commerce.Purchase, fn ->
+              Commerce.paystack_dispute_restore_clear_locked?(payment.id)
+            end)
+
+          send(
+            parent,
+            {:restored_bundle_delivery, suppressed_party, delivery_result, rights, admission,
+             consequence_state, fixture_effect, restore_guard}
+          )
+        end)
+      end)
+
+      assert_receive {:restored_bundle_delivery, ^suppressed_party, delivery_result, rights,
+                      admission, consequence_state, fixture_effect, restore_guard}
+
+      assert fixture_effect == {:ok, :restore}
+      assert match?({:error, _}, restore_guard)
+
+      assert delivery_result == {:error, :delivery_unavailable},
+             "#{suppressed_party} suppression returned #{inspect(delivery_result)}"
+
+      assert rights == []
+      assert %{state: :paid, resolution_id: nil} = admission
+      assert %{fulfilled_at: nil} = consequence_state
+    end
+  end
+
   test "a processed Plan-only refund ends Plan and preserves Assessment delivery" do
     alias NewYou.Proof.P813HoldFixture
 
