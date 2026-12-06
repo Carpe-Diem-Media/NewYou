@@ -9,6 +9,7 @@ defmodule NewYou.Proof.DevelopmentCheckout do
     OfferCatalogue,
     PaymentRecoveryMetrics,
     PaystackCheckout,
+    PaystackCampaignTransport,
     PaystackTestIntegration,
     PaystackVerifyGate
   }
@@ -55,6 +56,7 @@ defmodule NewYou.Proof.DevelopmentCheckout do
 
     try do
       prove_checkouts(group)
+      prove_dispute_transport_closed(directory)
     after
       Supervisor.stop(server)
     end
@@ -278,9 +280,81 @@ defmodule NewYou.Proof.DevelopmentCheckout do
     assert_provider_value_absent_from_database(changed_customer.email)
     assert_quiet()
 
+    right_before_dispute = Ash.get!(Entitlements.PlanRight, first_right, authorize?: false)
+    dispute_jobs_before = paystack_dispute_job_count()
+
+    dispute_data = %{
+      "id" => 739_001,
+      "status" => "pending",
+      "domain" => "test",
+      "transaction" => %{
+        "id" => Integer.to_string(first_data.id),
+        "reference" => first_reference,
+        "amount" => first_data.amount,
+        "currency" => first_data.currency,
+        "domain" => "test"
+      }
+    }
+
+    {dispute_raw, dispute_signature} =
+      sign_payment_data(dispute_data, "charge.dispute.create")
+
+    400 = post_webhook(dispute_raw, dispute_signature)
+    dispute_digest = :crypto.hash(:sha256, dispute_raw)
+
+    [] =
+      NewYou.Commerce.PaystackDisputeReceipt
+      |> Ash.Query.filter(digest == ^dispute_digest)
+      |> Ash.read!(authorize?: false)
+
+    [] =
+      NewYou.Commerce.PaystackDisputeCase
+      |> Ash.Query.filter(dispute_id == "739001")
+      |> Ash.read!(authorize?: false)
+
+    ^right_before_dispute = Ash.get!(Entitlements.PlanRight, first_right, authorize?: false)
+    ^dispute_jobs_before = paystack_dispute_job_count()
+
     IO.puts(
       "DEV provider customer and transaction collisions preserved accepted purchase ownership"
     )
+
+    IO.puts("DEV signed dispute events returned HTTP 400 without a receipt, case, effect or job")
+  end
+
+  defp prove_dispute_transport_closed(directory) do
+    root = Path.join(directory, "dispute-transport-denied")
+    File.mkdir_p!(root)
+    File.chmod!(root, 0o700)
+    previous_binding = Application.get_env(:new_you, :campaign_binding)
+    previous_scope = System.get_env("NEW_YOU_PAYSTACK_TEST_APPROVED_DISPUTE_READ_SCOPE")
+
+    try do
+      Application.put_env(:new_you, :campaign_binding, %{
+        ledger_directory: root,
+        expires_at: System.system_time(:second) + 60
+      })
+
+      System.put_env("NEW_YOU_PAYSTACK_TEST_APPROVED_DISPUTE_READ_SCOPE", "739001:1")
+
+      request = Req.new(method: :get, url: "https://api.paystack.co/dispute/739001")
+
+      {:error, :campaign_budget_unavailable} =
+        PaystackCampaignTransport.attach_dispute_read(request, 1)
+
+      [] = File.ls!(root)
+      IO.puts("DEV dispute reads remained denied without reserving a legacy campaign slot")
+    after
+      if is_nil(previous_binding),
+        do: Application.delete_env(:new_you, :campaign_binding),
+        else: Application.put_env(:new_you, :campaign_binding, previous_binding)
+
+      if is_nil(previous_scope),
+        do: System.delete_env("NEW_YOU_PAYSTACK_TEST_APPROVED_DISPUTE_READ_SCOPE"),
+        else: System.put_env("NEW_YOU_PAYSTACK_TEST_APPROVED_DISPUTE_READ_SCOPE", previous_scope)
+
+      File.rm_rf!(root)
+    end
   end
 
   defp prove_schema_evolution(accepted, reference, data) do
@@ -2307,6 +2381,22 @@ defmodule NewYou.Proof.DevelopmentCheckout do
     |> Plug.Conn.put_req_header("paystack-signature", signature)
     |> NewYouWeb.Endpoint.call([])
     |> Map.fetch!(:status)
+  end
+
+  defp paystack_dispute_job_count do
+    workers = [
+      Oban.Worker.to_string(NewYou.Commerce.Workers.ReadPaystackDisputeCase),
+      Oban.Worker.to_string(NewYou.Commerce.Workers.DeliverPaystackDisputeCase)
+    ]
+
+    %{rows: [[count]]} =
+      Repo.query!(
+        "SELECT count(*) FROM oban_jobs WHERE worker IN ($1, $2)",
+        workers,
+        log: false
+      )
+
+    count
   end
 
   defp register_payer do

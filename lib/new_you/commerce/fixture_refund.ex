@@ -43,7 +43,7 @@ defmodule NewYou.Commerce.FixtureRefund do
                        ((state = 'processed' AND processed_at IS NOT NULL AND verify_after IS NULL AND
                          ((processed_receipt_id IS NOT NULL AND paystack_processed_receipt_id IS NULL) OR
                           (processed_receipt_id IS NULL AND paystack_processed_receipt_id IS NOT NULL AND
-                           NOT dispatchable AND allocation = 'excess'))) OR
+                           NOT dispatchable))) OR
                         (state <> 'processed' AND processed_at IS NULL AND processed_receipt_id IS NULL AND
                          paystack_processed_receipt_id IS NULL)) AND
                        (NOT dispatchable OR state IN ('owed', 'reserved', 'unresolved') OR provider_refund_id IS NOT NULL) AND
@@ -195,6 +195,15 @@ defmodule NewYou.Commerce.FixtureRefund do
         accept [:processed_receipt_id, :processed_at]
         change filter(expr(not dispatchable? and state == :owed))
         change set_attribute(:state, :processed)
+      end
+
+      update :satisfy_paystack do
+        public? false
+        accept [:paystack_processed_receipt_id, :processed_at]
+        change filter(expr(not dispatchable? and state == :owed))
+        change set_attribute(:state, :processed)
+        change set_attribute(:verify_after, nil)
+        validate present([:paystack_processed_receipt_id, :processed_at])
       end
 
       update :defer_read do

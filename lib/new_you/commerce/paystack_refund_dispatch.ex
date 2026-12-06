@@ -11,7 +11,11 @@ if Mix.env() in [:dev, :test] do
       PaystackRefundObservation,
       PaystackRefundReceipt,
       PaystackRefundSource,
-      Purchase
+      PaystackDisputeCase,
+      PaystackDisputeFence,
+      FixtureRefund,
+      Purchase,
+      VerifiedPayment
     }
 
     alias NewYou.Repo
@@ -282,7 +286,8 @@ if Mix.env() in [:dev, :test] do
              Ash.update(intent, Map.put(fields, :claim_id, Ash.UUID.generate()),
                action: :claim_owned_excess,
                authorize?: false
-             ) do
+             ),
+           :ok <- NewYou.Commerce.paystack_dispute_refresh_effect_locked(intent.payment_id) do
         {:claimed, claimed}
       else
         _ -> @unavailable
@@ -497,24 +502,146 @@ if Mix.env() in [:dev, :test] do
       end
     end
 
+    @doc false
+    def reconcile_retained_processed_for_dispute(case_id) when is_binary(case_id) do
+      if Ash.DataLayer.in_transaction?(Purchase) do
+        {:error, :refund_dispatch_unavailable}
+      else
+        reconcile_retained_processed_transaction(case_id)
+      end
+    end
+
+    def reconcile_retained_processed_for_dispute(_),
+      do: {:error, :refund_dispatch_unavailable}
+
+    defp reconcile_retained_processed_transaction(case_id) do
+      case dispute_refund_transaction(fn -> reconcile_retained_processed_locked(case_id) end) do
+        {:ok, :ok} -> :ok
+        {:ok, {:error, reason}} when is_atom(reason) -> {:error, reason}
+        _ -> {:error, :refund_dispatch_unavailable}
+      end
+    end
+
+    defp dispute_refund_transaction(fun),
+      do: Repo.without_query_telemetry(fn -> Ash.transact(Purchase, fun) end)
+
+    defp reconcile_retained_processed_locked(case_id) do
+      with {:ok, %PaystackDisputeCase{payment_id: payment_id}} <-
+             Ash.get(PaystackDisputeCase, case_id, authorize?: false),
+           {:ok, %VerifiedPayment{purchase_id: purchase_id}} <-
+             Ash.get(VerifiedPayment, payment_id, authorize?: false),
+           {:ok, %Purchase{}} <- lock_purchase(purchase_id),
+           {:ok, %PaystackDisputeCase{state: :restored}} <-
+             Ash.read_one(
+               Ash.Query.filter(PaystackDisputeCase, id == ^case_id),
+               authorize?: false
+             ),
+           {:ok, true} <- PaystackDisputeFence.refund_clear_locked?(payment_id) do
+        settle_retained_processed_locked(payment_id)
+      else
+        {:ok, _other_state} -> :ok
+        _ -> {:error, :refund_evidence_unavailable}
+      end
+    end
+
+    defp lock_purchase(id) do
+      Purchase
+      |> Ash.Query.filter(id == ^id)
+      |> Ash.Query.lock(:for_update)
+      |> Ash.read_one(authorize?: false)
+    end
+
+    defp settle_retained_processed_locked(payment_id) do
+      case PaystackRefundIntent
+           |> Ash.Query.filter(
+             payment_id == ^payment_id and state == :unresolved and not is_nil(claim_id)
+           )
+           |> Ash.Query.select([:id])
+           |> Ash.read(authorize?: false) do
+        {:ok, intents} -> Enum.reduce_while(intents, :ok, &settle_retained_one/2)
+        _ -> {:error, :refund_evidence_unavailable}
+      end
+    end
+
+    defp settle_retained_one(%{id: id}, :ok) do
+      case settle_retained_processed_intent_locked(id) do
+        :ok -> {:cont, :ok}
+        {:error, _} = error -> {:halt, error}
+      end
+    end
+
+    defp settle_retained_processed_intent_locked(id) do
+      with {:ok, %PaystackRefundIntent{state: :unresolved, claim_id: claim} = intent}
+           when is_binary(claim) <-
+             PaystackRefundIntent
+             |> Ash.Query.filter(id == ^id)
+             |> Ash.Query.lock(:for_update)
+             |> Ash.read_one(authorize?: false),
+           {:ok, source, _purchase} <-
+             PaystackRefundSource.bound_locked(intent.payment_id, intent.allocation),
+           true <- Map.take(intent, Map.keys(source)) == source,
+           {:ok, receipts} <- processed_reconciliation_receipts(intent.id),
+           [provider_refund_id] <- receipts |> Enum.map(& &1.provider_refund_id) |> Enum.uniq(),
+           [%{id: receipt_id}] <-
+             Enum.filter(receipts, &(&1.provider_refund_id == provider_refund_id)),
+           {:ok, false} <-
+             conflict?(intent.id, %{provider_refund_id: provider_refund_id, status: :processed}),
+           {:ok, :clear} <- PaystackExcess.reconciliation_locked(source),
+           :ok <-
+             settle_if_approved(
+               source,
+               intent,
+               %{status: :processed, id: receipt_id},
+               false
+             ) do
+        :ok
+      else
+        {:ok, _} -> :ok
+        {:error, _} = error -> error
+        _ -> :ok
+      end
+    end
+
+    defp processed_reconciliation_receipts(intent_id) do
+      PaystackRefundReceipt
+      |> Ash.Query.filter(
+        intent_id == ^intent_id and source == :reconciliation and status == :processed
+      )
+      |> Ash.Query.select([:id, :provider_refund_id])
+      |> Ash.read(authorize?: false)
+    end
+
     defp settle_if_approved(
            %{allocation: :excess} = source,
            intent,
            %{status: :processed, id: id},
            false
          ) do
-      with :ok <- PaystackExcess.settle_locked(source, id) do
-        close_schedule(intent)
+      with {:ok, %FixtureRefund{state: state}, _authority} <-
+             PaystackExcess.owned_refund_locked(source),
+           :ok <- settle_excess_once(state, source, id) do
+        if state == :owed, do: close_schedule(intent), else: :ok
       end
     end
 
     if Mix.env() == :test do
       defp settle_if_approved(source, intent, %{status: :processed, id: id}, false) do
+        case NewYou.Commerce.PaystackDisputeFence.refund_clear_locked?(source.payment_id) do
+          {:ok, true} -> settle_test_approved(source, intent, id)
+          {:ok, false} -> {:blocked, :competing_dispute}
+          _ -> {:error, :dispute_fence_unavailable}
+        end
+      end
+    end
+
+    defp settle_if_approved(_, _, _, _), do: :ok
+
+    if Mix.env() == :test do
+      defp settle_test_approved(source, intent, id) do
         case NewYou.Commerce.FixtureRefunds.approved_paystack_refund_locked(source) do
-          {:ok, _, _} ->
-            with :ok <- NewYou.Commerce.FixtureRefunds.settle_approved_paystack_locked(id) do
-              close_schedule(intent)
-            end
+          {:ok, %FixtureRefund{state: :owed}, _} ->
+            with :ok <- NewYou.Commerce.FixtureRefunds.settle_approved_paystack_locked(id),
+                 do: close_schedule(intent)
 
           _ ->
             :ok
@@ -522,13 +649,16 @@ if Mix.env() in [:dev, :test] do
       end
     end
 
-    defp settle_if_approved(_, _, _, _), do: :ok
+    defp settle_excess_once(:owed, source, evidence_id),
+      do: PaystackExcess.settle_locked(source, evidence_id)
+
+    defp settle_excess_once(:processed, _source, _evidence_id), do: :ok
+    defp settle_excess_once(_, _source, _evidence_id), do: :ok
 
     defp close_schedule(intent) do
       with {:ok, _} <-
-             Ash.update(intent, %{}, action: :complete_reconciliation, authorize?: false) do
-        :ok
-      end
+             Ash.update(intent, %{}, action: :complete_reconciliation, authorize?: false),
+           do: NewYou.Commerce.paystack_dispute_refresh_effect_locked(intent.payment_id)
     end
 
     defp conflict?(id, %{provider_refund_id: provider_id, status: observed}) do
@@ -608,7 +738,9 @@ if Mix.env() in [:dev, :test] do
           {:ok, refund, binding} ->
             refund.state == :owed and refund.reference == intent.reference and
               binding == intent.authority_digest and
-              NewYou.Commerce.FixtureDisputes.refund_clear?(source.payment_id) == {:ok, true}
+              NewYou.Commerce.FixtureDisputes.refund_clear?(source.payment_id) == {:ok, true} and
+              NewYou.Commerce.PaystackDisputeFence.refund_clear_locked?(source.payment_id) ==
+                {:ok, true}
 
           _ ->
             false
@@ -629,7 +761,8 @@ if Mix.env() in [:dev, :test] do
                  },
                  action: action,
                  authorize?: false
-               ) do
+               ),
+             :ok <- NewYou.Commerce.paystack_dispute_refresh_effect_locked(intent.payment_id) do
           {:claimed, claimed}
         end
       end
@@ -651,7 +784,9 @@ if Mix.env() in [:dev, :test] do
            true <- refund.state == :owed and refund.reference == intent.reference,
            true <- binding == intent.authority_digest,
            {:ok, :clear} <- PaystackExcess.reconciliation_locked(source),
-           {:ok, true} <- FixtureDispute.refund_clear_locked?(source.payment_id) do
+           {:ok, true} <- FixtureDispute.refund_clear_locked?(source.payment_id),
+           {:ok, true} <-
+             NewYou.Commerce.PaystackDisputeFence.refund_clear_locked?(source.payment_id) do
         true
       else
         _ -> false

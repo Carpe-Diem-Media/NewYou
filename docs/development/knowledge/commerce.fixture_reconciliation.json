@@ -6,7 +6,7 @@
     "WELL-235"
   ],
   "implementation_revision": {
-    "git_sha": "b97eb2b2281dba0ea5e434e44b1a90afbfcac57c",
+    "git_sha": "6cb448c34b5abfb9852d815d3e50943d94b6b625",
     "semantics": "TEST-only fenced page intake, explicit continuation of exhausted segments, immutable discovery observations, and source-bound qualification and retry through the existing Commerce owners."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -711,13 +711,13 @@
       "id": "payment",
       "path": "lib/new_you/commerce.ex",
       "symbol": "def apply_hosted_payment_evidence(id)",
-      "sha256": "6fec3362f5e936d520236f3513a9a383428d7e68426f646362a3a4bf58236c4a"
+      "sha256": "9ae8d2a40c632a17ef29b756b557136cbc6178f6b57802075991ec4ab5673d71"
     },
     {
       "id": "right",
       "path": "lib/new_you/entitlements.ex",
       "symbol": "def grant_paid_plan(consequence_id)",
-      "sha256": "5082ed1b2e924b3f41427b647a62536644606ad1a12c1a59cf87215cbc3bfdd3"
+      "sha256": "f9612c9fdf6356b9a66861505795a751541f53decedc2f8fe9fe815fc6f6fa8c"
     },
     {
       "id": "migration",
@@ -759,7 +759,7 @@
       "id": "discovery",
       "path": "mix.exs",
       "symbol": "well235_reconciliation_restart",
-      "sha256": "78a17fadf257790104dbe4df0e3824e12bb54092d221a6d254c9555d2e4590f1"
+      "sha256": "79c501c25243a72800d70995aefa1d992a755c47eefb64c55e95c30ca374e283"
     },
     {
       "id": "roundtrip",

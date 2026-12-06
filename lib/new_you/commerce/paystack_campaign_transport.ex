@@ -16,11 +16,22 @@ if Mix.env() in [:dev, :test] do
     @unavailable {:error, :campaign_budget_unavailable}
 
     @doc false
+    def attach(_request, {:dispute_read, _round}), do: @unavailable
+
     def attach(request, operation) do
       case campaign_binding() do
         nil -> request
         binding -> attach(request, operation, binding, @origin)
       end
+    end
+
+    @doc false
+    if Mix.env() == :dev do
+      def attach_dispute_read(_, _), do: @unavailable
+    end
+
+    if Mix.env() == :test do
+      def attach_dispute_read(_, _), do: @unavailable
     end
 
     defp attach(request, operation, binding, origin) do
@@ -44,6 +55,7 @@ if Mix.env() in [:dev, :test] do
     @doc false
     def run(request) do
       with {operation, binding, origin} <- Req.Request.get_private(request, __MODULE__),
+           false <- dispute_read?(operation),
            true <- same_origin?(request.url, origin),
            true <- guarded_options?(request.options, origin),
            {:ok, slot, preceding} <- exchange_slot(request, operation),
@@ -59,6 +71,9 @@ if Mix.env() in [:dev, :test] do
         _ -> {request, %Req.TransportError{reason: :campaign_budget_unavailable}}
       end
     end
+
+    defp dispute_read?({:dispute_read, _}), do: true
+    defp dispute_read?(_), do: false
 
     # A ledger created by the earlier recovery implementation has no parked
     # legacy capacity. Keep its historical receipts and deny further legacy GETs.

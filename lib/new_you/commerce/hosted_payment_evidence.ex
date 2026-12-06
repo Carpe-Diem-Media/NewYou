@@ -47,6 +47,34 @@ defmodule NewYou.Commerce.HostedPaymentEvidence do
 
       def ingest(_, _), do: rejected()
 
+      @doc false
+      @spec ingest_paystack_dispute_fixture(binary(), [binary()]) ::
+              :ok | {:error, :unauthenticated | :unsupported | :unavailable}
+      def ingest_paystack_dispute_fixture(raw, [signature]) when byte_size(raw) <= @body_limit do
+        key = Application.get_env(:new_you, :fixture_webhook_key)
+
+        with true <- is_binary(key) and byte_size(key) >= 32,
+             {:ok, decoded} when byte_size(decoded) == 64 <-
+               Base.decode16(signature, case: :lower),
+             true <- Plug.Crypto.secure_compare(decoded, :crypto.mac(:hmac, :sha512, key, raw)),
+             {:ok, %{"event" => event} = envelope} <- Jason.decode(raw),
+             true <- map_size(envelope) == 2,
+             true <-
+               event in [
+                 "charge.dispute.create",
+                 "charge.dispute.remind",
+                 "charge.dispute.resolve"
+               ] do
+          result = NewYou.Commerce.PaystackDisputeEvidence.receive_webhook(raw, envelope)
+          emit(:receipt, if(result == :ok, do: :accepted, else: elem(result, 1)))
+          result
+        else
+          _ -> rejected()
+        end
+      end
+
+      def ingest_paystack_dispute_fixture(_, _), do: rejected()
+
       defp rejected do
         emit(:receipt, :unauthenticated)
         {:error, :unauthenticated}
@@ -147,6 +175,9 @@ defmodule NewYou.Commerce.HostedPaymentEvidence do
 
       defp persist_paystack_event(_, %{"event" => "refund." <> _}, _),
         do: {:error, :unauthenticated}
+
+      defp persist_paystack_event(_, %{"event" => "charge.dispute." <> _}, _),
+        do: {:error, :unsupported}
 
       defp persist_paystack_event(raw, event, _) do
         with {:ok, observation} <- paystack_webhook_observation(event) do

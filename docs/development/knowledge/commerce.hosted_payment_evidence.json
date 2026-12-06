@@ -9,8 +9,8 @@
     "WELL-198"
   ],
   "implementation_revision": {
-    "git_sha": "b97eb2b2281dba0ea5e434e44b1a90afbfcac57c",
-    "semantics": "WELL-219 fixture receipt, WELL-191 DEV-only Voelgoedwinkel Paystack TEST recovery, and WELL-224 bounded failure diagnostics. WELL-198 adds three-product local TEST checkout, exact component recovery and scoped browser status. The live TEST checkout adapts draft PR #339\u2019s responsive review and status layout and uses the canonical approval packet. A current unexpired Verify reservation supplies the active verification phase. The Chromium proof runs the owning scheduled Verify after handoff and reconnects to the original result. The payer projection classifies a transient Verify read failure without issuing a new payment request. The proof covers actor and session denial, ambiguous handoff, receipt-correction messages, Chromium accessibility semantics and bounded status reads. Master Gate corrections bind the display reason to the current Verify reservation, gate all checkout status and actions on the approved accepted fixture, and allow localized handoff without changing accepted disclosure identity. The founder-approved review places the complete disclosure before acceptance in document and visual order."
+    "git_sha": "8bf338c108d8cc029ed7e2b2dddc46a0316b01bc",
+    "semantics": "WELL-219 fixture receipt, WELL-191 DEV-only Voelgoedwinkel Paystack TEST recovery, and WELL-224 bounded failure diagnostics. WELL-198 adds three-product local TEST checkout, exact component recovery and scoped browser status. The live TEST checkout adapts draft PR #339\u2019s responsive review and status layout and uses the canonical approval packet. A current unexpired Verify reservation supplies the active verification phase. The Chromium proof runs the owning scheduled Verify after handoff and reconnects to the original result. The payer projection classifies a transient Verify read failure without issuing a new payment request. The proof covers actor and session denial, ambiguous handoff, receipt-correction messages, Chromium accessibility semantics and bounded status reads. Master Gate corrections bind the display reason to the current Verify reservation, gate all checkout status and actions on the approved accepted fixture, and allow localized handoff without changing accepted disclosure identity. The founder-approved review places the complete disclosure before acceptance in document and visual order. Signed DEV Paystack dispute events are rejected as unsupported before persistence; they create no dispute receipt, case, effect or job. Controlled TEST dispute fixtures use the durable receipt path before acknowledgement."
   },
   "authoritative_domain": "NewYou.Commerce",
   "collaborating_domains": [
@@ -298,7 +298,7 @@
           "Claimed eligible Assessment, Plan or bundle in local TEST, or an authorised standalone Plan in genuine DEV. Match the original scope and reference, exact accepted amount and currency, lossless transaction ID and current party Privacy."
         ],
         "side_effects": [
-          "Commit or replay one verified primary payment and its durable consequence for the immutable accepted component set. Entitlements separately applies those components."
+          "Commit or replay one verified primary payment and its durable consequence for the immutable accepted component set. Entitlements applies Assessment and Plan independently from their own evidence. A Plan-only terminal effect does not choose the Assessment outcome; the admission and consequence are acknowledged only against the exact Assessment right or processed Assessment correction. Delayed original Plan delivery under restored authority rechecks current payer and recipient privacy before materialisation."
         ],
         "terminal": true,
         "source_ids": [
@@ -436,7 +436,7 @@
       ]
     },
     {
-      "summary": "An Assessment-bearing TEST payment creates one recoverable consequence for the immutable component set. Entitlements rechecks current recipient and correction facts and applies the components under the purchase lock. The component transaction and its acknowledgement roll back together.",
+      "summary": "An Assessment-bearing TEST payment creates one recoverable consequence for the immutable component set. Entitlements checks current recipient privacy and correction facts for component delivery, and rechecks both payer and recipient privacy before every component materialized under restored authority. Assessment and Plan apply independently under the purchase lock, and committed rights are reused on replay. A privacy-withheld restored bundle leaves the admission unreconciled and consequence outstanding. Commerce accepts only the exact Assessment right or processed Assessment correction as admission resolution. Component application, admission reconciliation, and consequence acknowledgement roll back together.",
       "source_ids": [
         "commerce",
         "entitlements",
@@ -783,7 +783,7 @@
       "id": "commerce",
       "path": "lib/new_you/commerce.ex",
       "symbol": "def apply_hosted_payment_evidence(id)",
-      "sha256": "6fec3362f5e936d520236f3513a9a383428d7e68426f646362a3a4bf58236c4a"
+      "sha256": "9ae8d2a40c632a17ef29b756b557136cbc6178f6b57802075991ec4ab5673d71"
     },
     {
       "id": "checkout",
@@ -801,7 +801,7 @@
       "id": "evidence",
       "path": "lib/new_you/commerce/hosted_payment_evidence.ex",
       "symbol": "def verify_due(id)",
-      "sha256": "c961d74fc2607947adee849cb10cf46ddc0511015d46e1695f97e6dc0df8acee"
+      "sha256": "e491ad4bc949df585abac5e5cfcc85916340c6e6d2f93eda4daaf9c596cb58df"
     },
     {
       "id": "receipt",
@@ -837,19 +837,19 @@
       "id": "entitlements",
       "path": "lib/new_you/entitlements.ex",
       "symbol": "def grant_paid_plan(consequence_id)",
-      "sha256": "5082ed1b2e924b3f41427b647a62536644606ad1a12c1a59cf87215cbc3bfdd3"
+      "sha256": "f9612c9fdf6356b9a66861505795a751541f53decedc2f8fe9fe815fc6f6fa8c"
     },
     {
       "id": "accepted_source",
       "path": "lib/new_you/commerce/offer_admission.ex",
       "symbol": "def bound_snapshot(purchase)",
-      "sha256": "6325f50290393a1caf8f9f4d3fcbeaa94f79ab562c7828bda52ad66beba37e7c"
+      "sha256": "f5863cf1b0cd9170f41d207e26e3562f65f03fa3f40540756b1836a08d45ab7f"
     },
     {
       "id": "transport",
       "path": "lib/new_you/commerce/paystack_checkout.ex",
       "symbol": "def build_verify(reference",
-      "sha256": "46b356a4df22fe3535cf0250cddc87280cc75fef29312985faab45131ac81ab4"
+      "sha256": "b8fbc885c5dfdf2650c36157e0d4e8aa15903755721634f8540475f338e4ceec"
     },
     {
       "id": "endpoint",
@@ -879,7 +879,7 @@
       "id": "fixture_cleanup",
       "path": "test/support/proof/p8_05.ex",
       "symbol": "defp cleanup_hosted_fixture_evidence(",
-      "sha256": "72b3ef33b713f87ee2ddf9f89f7992d0b187ddbe73e7f899c134279bcaa23154"
+      "sha256": "b05e96e660e1b7510ce87b2eec9a0b085a1cec087eadbecd08b075d9f6f2f486"
     },
     {
       "id": "fixture_ownership",
@@ -945,13 +945,13 @@
       "id": "actual_settings",
       "path": "lib/new_you/commerce/paystack_test_integration.ex",
       "symbol": "def webhook_settings",
-      "sha256": "4bd04e75b60f76c4ca441256f45f3739776f16428cb281a1ba8ed92eea7134d9"
+      "sha256": "d25bdaca7dd01085ded01c801a0a1c8d6fa38fef65db71779225a6ab88517f0a"
     },
     {
       "id": "actual_dev_proof",
       "path": "test/proof/well190_dev_checkout.exs",
       "symbol": "defp prove_payment",
-      "sha256": "0a9fc003b391a5fa72a0f4e6877141d95226b7b999a32e1f6157126c85ebde8f"
+      "sha256": "6e9b8ed7cee6a9f623fcbcc153e3ed79f8c7fa200ecf0c2feb945edecd7eb267"
     },
     {
       "id": "actual_signature_test",
@@ -1065,7 +1065,7 @@
       "id": "s2_correction_status",
       "path": "test/new_you/commerce/hosted_refund_test.exs",
       "symbol": "defp assert_approved_correction_status(",
-      "sha256": "df22fd984c52b8767a983a96fd2fc86e3ec01c45eaf29a6b63a581bc50016934"
+      "sha256": "df07fc98c820cc6a4b03aa1f404ec067ead857a026281dd3fe8065c971e65528"
     },
     {
       "id": "s2_verify_observation_migration",

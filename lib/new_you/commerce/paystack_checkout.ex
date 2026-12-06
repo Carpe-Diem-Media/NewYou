@@ -57,6 +57,35 @@ defmodule NewYou.Commerce.PaystackCheckout do
           |> elem(1)
         end
       end
+
+      @doc false
+      def build_paystack_dispute_read(dispute_id, round, settings) do
+        build_authenticated_dispute_read("/dispute/" <> dispute_id, dispute_id, round, settings)
+      end
+
+      defp build_authenticated_dispute_read(path, id, round, settings) when round in 1..6 do
+        with %NewYou.Commerce.PaystackTestIntegration{listener: :paystack, restricted_key: key} <-
+               settings,
+             {:ok, ^settings} <- NewYou.Commerce.PaystackTestIntegration.reconciliation_settings(),
+             true <- NewYou.Commerce.PaystackTestIntegration.dispute_read_authorized?(id, round),
+             true <- NewYou.Commerce.PaystackTestIntegration.transport_observers_safe?(),
+             true <- is_binary(key) and Regex.match?(~r/\A[1-9][0-9]{0,19}\z/, id) do
+          {transport, collect} =
+            transport_options([transport_opts: [verify: :verify_peer]], 3_000)
+
+          Req.Request.new(
+            method: :get,
+            url: "https://api.paystack.co" <> path,
+            headers: [{"authorization", "Bearer " <> key}],
+            options: transport
+          )
+          |> Req.Steps.attach()
+          |> Map.replace!(:into, collect)
+          |> then(&NewYou.Commerce.PaystackCampaignTransport.attach_dispute_read(&1, round))
+        else
+          _ -> {:error, :dispute_read_unavailable}
+        end
+      end
     end
 
     if Mix.env() == :test do
@@ -111,7 +140,9 @@ defmodule NewYou.Commerce.PaystackCheckout do
       @doc false
       def build_dispute_read(dispute_id, %{port: port, certificate: certificate} = listener)
           when is_binary(dispute_id) and port in 1..65_535 and is_binary(certificate) do
-        loopback_request(:get, listener, "/__test/dispute/" <> dispute_id, [])
+        if Regex.match?(~r/\A[1-9][0-9]{0,19}\z/, dispute_id),
+          do: loopback_request(:get, listener, "/__test/dispute/" <> dispute_id, []),
+          else: {:error, :invalid_dispute_id}
       end
 
       defp loopback_request(method, listener, path, options) do

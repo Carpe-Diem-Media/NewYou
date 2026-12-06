@@ -196,7 +196,9 @@ if Mix.env() in [:dev, :test] do
 
     def settle_locked(source, evidence_id) do
       with {:ok, refund, _} <- owned_refund_locked(source),
-           {:ok, true} <- FixtureDispute.refund_clear_locked?(source.payment_id) do
+           {:ok, true} <- FixtureDispute.refund_clear_locked?(source.payment_id),
+           {:ok, true} <-
+             NewYou.Commerce.PaystackDisputeFence.refund_clear_locked?(source.payment_id) do
         settle_debt(refund, evidence_id)
       else
         {:ok, false} -> {:blocked, :competing_dispute}
@@ -225,6 +227,8 @@ if Mix.env() in [:dev, :test] do
            {:ok, %FixtureRefund{id: ^debt_id, reference: reference}, authority} <-
              owned_refund_locked(source),
            {:ok, true} <- FixtureDispute.refund_clear_locked?(source.payment_id),
+           {:ok, true} <-
+             NewYou.Commerce.PaystackDisputeFence.refund_clear_locked?(source.payment_id),
            {:ok, %PaystackRefundReceipt{status: :processed, source: :reconciliation} = evidence} <-
              Ash.get(PaystackRefundReceipt, evidence_id, authorize?: false),
            {:ok, %PaystackRefundIntent{} = intent} <-

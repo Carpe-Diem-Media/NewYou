@@ -16,7 +16,7 @@ defmodule NewYou.Audit.FixtureDisputeDisclosure do
         check: "purpose = 'fixture_dispute_evidence_read'"
 
       check_constraint :field_set, "audit_fixture_dispute_disclosures_field_set",
-        check: "field_set = 'commercial_dispute_v1'"
+        check: "field_set IN ('commercial_dispute_v1', 'paystack_dispute_deadline_v1')"
     end
   end
 

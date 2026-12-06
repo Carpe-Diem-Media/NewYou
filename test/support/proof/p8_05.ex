@@ -1747,6 +1747,7 @@ defmodule NewYou.Proof.P805 do
 
     cleanup_fixture_refunds(operations, webhook_receipt_digests)
     cleanup_fixture_disputes(operations, webhook_receipt_digests)
+    cleanup_paystack_disputes(operations)
 
     if operations != [] do
       Repo.query!(
@@ -1981,6 +1982,45 @@ defmodule NewYou.Proof.P805 do
       )
       """,
       [operations, webhook_receipt_digests]
+    )
+  end
+
+  defp cleanup_paystack_disputes([]), do: :ok
+
+  defp cleanup_paystack_disputes(operations) do
+    Repo.query!(
+      """
+      WITH owned_payments AS (
+        SELECT id FROM commerce_verified_payments
+        WHERE purchase_id IN (
+          SELECT id FROM commerce_plan_purchases WHERE operation_id = ANY($1::uuid[])
+        )
+      ), removed_cases AS (
+        DELETE FROM commerce_paystack_dispute_cases
+        WHERE payment_id IN (SELECT id FROM owned_payments)
+        RETURNING id
+      )
+      DELETE FROM oban_jobs
+      WHERE worker IN (
+        'NewYou.Commerce.Workers.ReadPaystackDisputeCase',
+        'NewYou.Commerce.Workers.DeliverPaystackDisputeCase'
+      ) AND
+        args->'primary_key'->>'id' IN (SELECT id::text FROM removed_cases)
+      """,
+      [operations]
+    )
+
+    Repo.query!(
+      """
+      DELETE FROM commerce_paystack_dispute_receipts
+      WHERE payment_id IN (
+        SELECT id FROM commerce_verified_payments
+        WHERE purchase_id IN (
+          SELECT id FROM commerce_plan_purchases WHERE operation_id = ANY($1::uuid[])
+        )
+      )
+      """,
+      [operations]
     )
   end
 

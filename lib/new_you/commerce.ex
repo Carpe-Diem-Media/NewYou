@@ -6,7 +6,7 @@ defmodule NewYou.Commerce do
   """
   use Ash.Domain, otp_app: :new_you
 
-  alias NewYou.Commerce.{PaymentConsequence, Purchase, VerifiedPayment}
+  alias NewYou.Commerce.{OfferAdmission, PaymentConsequence, Purchase, VerifiedPayment}
 
   alias NewYou.Entitlements
 
@@ -39,6 +39,8 @@ defmodule NewYou.Commerce do
     resource NewYou.Commerce.PaystackExcessVerifyClaim
     resource NewYou.Commerce.PaystackRefundIntent
     resource NewYou.Commerce.PaystackRefundReceipt
+    resource NewYou.Commerce.PaystackDisputeReceipt
+    resource NewYou.Commerce.PaystackDisputeCase
   end
 
   @doc "Propose an exact qualifying TEST correction. A proposal creates no refund or right effect."
@@ -161,6 +163,138 @@ defmodule NewYou.Commerce do
     def deliver_fixture_dispute(id), do: NewYou.Commerce.FixtureDisputes.deliver(id)
   else
     def deliver_fixture_dispute(_), do: {:error, :dispute_unavailable}
+  end
+
+  @doc false
+  @spec deliver_paystack_dispute(Ecto.UUID.t()) :: :ok | {:error, :dispute_unavailable}
+  if Mix.env() in [:dev, :test] do
+    def deliver_paystack_dispute(id),
+      do: NewYou.Commerce.PaystackDisputeReconciliation.deliver(id)
+  else
+    def deliver_paystack_dispute(_), do: {:error, :dispute_unavailable}
+  end
+
+  @doc false
+  @spec paystack_dispute_right_effect_locked(Ecto.UUID.t(), :plan | :assessment) ::
+          {:ok, :available | :withhold | :restore | :suspend | :end}
+          | {:error, :dispute_unavailable}
+  if Mix.env() in [:dev, :test] do
+    def paystack_dispute_right_effect_locked(payment_id, component),
+      do: paystack_dispute_effect_with_privacy(payment_id, component)
+
+    def paystack_dispute_refresh_effect_locked(payment_id),
+      do: NewYou.Commerce.PaystackDisputeCase.refresh_effect_locked(payment_id)
+  else
+    # Dispute observation and reconciliation are TEST/DEV-only in this
+    # integration. Production keeps the pre-dispute paid grant behavior.
+    def paystack_dispute_right_effect_locked(_, _), do: {:ok, :available}
+    def paystack_dispute_refresh_effect_locked(_), do: {:error, :dispute_unavailable}
+  end
+
+  @doc false
+  @spec paystack_dispute_visibility_effect(Ecto.UUID.t(), :plan | :assessment) ::
+          {:ok, :available | :withhold | :restore | :suspend | :end}
+          | {:error, :dispute_unavailable}
+  if Mix.env() in [:dev, :test] do
+    def paystack_dispute_visibility_effect(payment_id, component) do
+      case NewYou.Commerce.PaystackDisputeFence.component_visibility_effect(payment_id, component) do
+        {:ok, :available} ->
+          {:ok, :available}
+
+        {:ok, effect} when effect in [:withhold, :restore] ->
+          with {:ok, restored?} <-
+                 NewYou.Commerce.PaystackDisputeCase.restored_lineage?(payment_id),
+               :ok <- paystack_projection_privacy_if_restored(payment_id, restored?) do
+            {:ok, effect}
+          else
+            _ -> {:error, :dispute_unavailable}
+          end
+
+        result ->
+          result
+      end
+    end
+
+    defp paystack_projection_privacy_if_restored(_payment_id, false), do: :ok
+
+    defp paystack_projection_privacy_if_restored(payment_id, true) do
+      with {:ok, %VerifiedPayment{purchase_id: id}} <-
+             Ash.get(VerifiedPayment, payment_id, authorize?: false),
+           {:ok, %Purchase{} = purchase} <- Ash.get(Purchase, id, authorize?: false),
+           :ok <- paystack_projection_privacy(purchase) do
+        :ok
+      else
+        _ -> {:error, :dispute_unavailable}
+      end
+    end
+
+    if Mix.env() == :dev do
+      defp paystack_projection_privacy(purchase),
+        do: OfferAdmission.current_reconciliation_projection_privacy(purchase)
+    else
+      defp paystack_projection_privacy(purchase) do
+        [purchase.payer_id, purchase.recipient_id]
+        |> Enum.uniq()
+        |> Enum.sort()
+        |> Enum.reduce_while(:ok, fn id, :ok ->
+          case NewYou.Privacy.SyntheticSuppression.current_status(id) do
+            {:ok, :allowed} -> {:cont, :ok}
+            _ -> {:halt, {:error, :dispute_unavailable}}
+          end
+        end)
+      end
+    end
+  else
+    def paystack_dispute_visibility_effect(_, _), do: {:ok, :available}
+  end
+
+  @doc false
+  @spec paystack_dispute_restore_clear_locked?(Ecto.UUID.t()) ::
+          :ok | {:error, :dispute_unavailable}
+  def paystack_dispute_restore_clear_locked?(payment_id) do
+    with true <- Ash.DataLayer.in_transaction?(Purchase),
+         {:ok, %VerifiedPayment{purchase_id: purchase_id}} <-
+           Ash.get(VerifiedPayment, payment_id, authorize?: false),
+         {:ok, %Purchase{} = purchase} <-
+           Purchase
+           |> Ash.Query.filter(id == ^purchase_id)
+           |> Ash.Query.lock(:for_update)
+           |> Ash.read_one(authorize?: false),
+         :ok <- OfferAdmission.current_parties_privacy(purchase),
+         :ok <- paystack_dispute_environment_restore_clear(purchase) do
+      :ok
+    else
+      _ -> {:error, :dispute_unavailable}
+    end
+  end
+
+  if Mix.env() == :dev do
+    defp paystack_dispute_environment_restore_clear(purchase),
+      do: OfferAdmission.current_reconciliation_privacy(purchase)
+  else
+    defp paystack_dispute_environment_restore_clear(_purchase), do: :ok
+  end
+
+  if Mix.env() == :dev do
+    defp paystack_dispute_effect_with_privacy(payment_id, component) do
+      case NewYou.Commerce.PaystackDisputeFence.component_right_effect_locked(
+             payment_id,
+             component
+           ) do
+        {:ok, :restore} ->
+          with :ok <- paystack_dispute_restore_clear_locked?(payment_id), do: {:ok, :restore}
+
+        result ->
+          result
+      end
+    end
+  else
+    defp paystack_dispute_effect_with_privacy(payment_id, component),
+      do:
+        NewYou.Commerce.PaystackDisputeFence.component_right_effect_locked(
+          payment_id,
+          component
+        )
   end
 
   @doc """
