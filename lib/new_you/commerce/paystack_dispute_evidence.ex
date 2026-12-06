@@ -104,35 +104,54 @@ if Mix.env() in [:dev, :test] do
            true <- current_case.dispute_id == observation.dispute_id,
            {:ok, %HostedPaymentReceipt{} = source} <- source_receipt(payment),
            :ok <- source_matches(source, purchase, payment, observation),
+           {:ok, existing?} <- read_receipt_exists?(token, raw),
            {:ok, receipt} <- create_receipt(raw, observation, payment.id, :read, token),
-           :ok <- apply_current_read(current_case, receipt, token) do
+           :ok <- apply_current_read(current_case, receipt, token, not existing?) do
         receipt.id
       else
         _ -> {:error, :unavailable}
       end
     end
 
-    defp apply_current_read(_current_case, %{applied_version: version}, _token)
+    defp apply_current_read(_current_case, %{applied_version: version}, _token, _new?)
          when is_integer(version), do: :ok
 
-    defp apply_current_read(_current_case, %{state: :quarantined}, _token), do: :ok
+    defp apply_current_read(_current_case, %{state: :quarantined}, _token, _new?), do: :ok
 
     # A superseded read is retained as pending evidence. It cannot advance or
     # replace the current case, and the pending receipt keeps the refund fence.
-    defp apply_current_read(%{read_token: current} = dispute, _receipt, token)
+    defp apply_current_read(%{read_token: current} = dispute, receipt, token, new?)
          when current != token do
-      case Ash.update(dispute, %{}, action: :flag_superseded_read, authorize?: false) do
-        {:ok, _} -> :ok
-        _ -> @unavailable
+      if new? do
+        case Ash.update(dispute, %{receipt_id: receipt.id},
+               action: :flag_superseded_read,
+               authorize?: false
+             ) do
+          {:ok, _} -> :ok
+          _ -> @unavailable
+        end
+      else
+        :ok
       end
     end
 
-    defp apply_current_read(current_case, receipt, _token) do
+    defp apply_current_read(current_case, receipt, _token, _new?) do
       if terminal_disagreement?(current_case, receipt) do
         record_terminal_disagreement(current_case)
       else
         apply_authoritative_read(current_case, receipt)
       end
+    end
+
+    defp read_receipt_exists?(token, raw) do
+      digest = :crypto.hash(:sha256, raw)
+
+      PaystackDisputeReceipt
+      |> Ash.Query.filter(
+        integration == :voelgoedwinkel and environment == :test and source == :read and
+          read_token == ^token and digest == ^digest
+      )
+      |> Ash.exists(authorize?: false)
     end
 
     defp apply_authoritative_read(current_case, receipt) do
@@ -214,6 +233,10 @@ if Mix.env() in [:dev, :test] do
         {:ok, receipt}
       end
     end
+
+    defp terminal_disagreement?(%{state: state}, %{source: :read})
+         when state in [:restored, :lost],
+         do: true
 
     defp terminal_disagreement?(%{state: state} = dispute, receipt)
          when state in [:restored, :lost] do

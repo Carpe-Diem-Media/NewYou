@@ -128,6 +128,7 @@ defmodule NewYou.Commerce.PaystackDisputeCase do
       update :flag_superseded_read do
         public? false
         accept []
+        argument :receipt_id, :uuid, allow_nil?: false
         require_atomic? false
 
         change fn changeset, _ ->
@@ -182,6 +183,8 @@ defmodule NewYou.Commerce.PaystackDisputeCase do
           public? false
           accept []
           argument :outcome, :atom, allow_nil?: false, constraints: [one_of: [:restored, :lost]]
+          argument :evidence_receipt_id, :uuid, allow_nil?: false
+          argument :component_scope, :atom, allow_nil?: false, constraints: [one_of: [:payment]]
           require_atomic? false
 
           change fn changeset, _ ->
@@ -278,7 +281,13 @@ defmodule NewYou.Commerce.PaystackDisputeCase do
 
   if Mix.env() in [:dev, :test] do
     require Ash.Query
-    alias NewYou.Commerce.{PaystackDisputeReceipt, Purchase, VerifiedPayment}
+
+    alias NewYou.Commerce.{
+      HostedPaymentReceipt,
+      PaystackDisputeReceipt,
+      Purchase,
+      VerifiedPayment
+    }
 
     defp bind_known(changeset, _) do
       payment_id = Ash.Changeset.get_argument(changeset, :payment_id)
@@ -334,15 +343,55 @@ defmodule NewYou.Commerce.PaystackDisputeCase do
     end
 
     defp flag_superseded_read(changeset) do
-      case locked(changeset) do
-        {:ok, %__MODULE__{read_token: nil, read_after: nil, read_round: round}} when round < 6 ->
-          Ash.Changeset.force_change_attribute(changeset, :read_after, DateTime.utc_now())
+      receipt_id = Ash.Changeset.get_argument(changeset, :receipt_id)
 
-        {:ok, %__MODULE__{}} ->
-          changeset
+      case locked(changeset) do
+        {:ok, %__MODULE__{} = current} ->
+          case Ash.get(PaystackDisputeReceipt, receipt_id, authorize?: false) do
+            {:ok, %PaystackDisputeReceipt{} = receipt}
+            when receipt.payment_id == current.payment_id and
+                   receipt.dispute_id == current.dispute_id ->
+              changeset
+              |> maybe_schedule_superseded_read(current)
+              |> maybe_advance_superseded_effect(current, receipt)
+
+            _ ->
+              Ash.Changeset.add_error(changeset, field: :receipt_id, message: "is unavailable")
+          end
 
         _ ->
           Ash.Changeset.add_error(changeset, field: :id, message: "is unavailable")
+      end
+    end
+
+    defp maybe_schedule_superseded_read(changeset, %{
+           read_token: nil,
+           read_after: nil,
+           read_round: round
+         })
+         when round < 6,
+         do: Ash.Changeset.force_change_attribute(changeset, :read_after, DateTime.utc_now())
+
+    defp maybe_schedule_superseded_read(changeset, _), do: changeset
+
+    defp maybe_advance_superseded_effect(changeset, current, receipt) do
+      conflict? =
+        Enum.any?(
+          [:provider_status, :resolution, :refund_amount_minor, :dispute_currency],
+          fn field ->
+            value = Map.get(receipt, field)
+            value == "unknown" or Map.get(current, field) != value
+          end
+        )
+
+      if current.state in [:restored, :lost] and conflict? do
+        Ash.Changeset.force_change_attribute(
+          changeset,
+          :effect_version,
+          current.effect_version + 1
+        )
+      else
+        changeset
       end
     end
 
@@ -554,12 +603,15 @@ defmodule NewYou.Commerce.PaystackDisputeCase do
     if Mix.env() == :test do
       defp qualify_test_outcome(changeset) do
         outcome = Ash.Changeset.get_argument(changeset, :outcome)
+        evidence_receipt_id = Ash.Changeset.get_argument(changeset, :evidence_receipt_id)
+        component_scope = Ash.Changeset.get_argument(changeset, :component_scope)
 
         with {:ok, %__MODULE__{state: state} = current}
              when state in [:unresolved, :conflict, :contested, :restored, :lost] <-
                locked(changeset),
              true <- outcome in [:restored, :lost],
              true <- state in [:unresolved, :conflict, :contested] or state == outcome,
+             :ok <- validate_test_terminal_evidence(current, evidence_receipt_id, component_scope),
              :ok <- quarantine_pending_test_evidence(current) do
           effect = if outcome == :lost, do: :end, else: :restore
 
@@ -577,6 +629,46 @@ defmodule NewYou.Commerce.PaystackDisputeCase do
           _ -> Ash.Changeset.add_error(changeset, field: :outcome, message: "is unavailable")
         end
       end
+
+      defp validate_test_terminal_evidence(current, receipt_id, :payment) do
+        with {:ok,
+              %PaystackDisputeReceipt{
+                payment_id: payment_id,
+                dispute_id: dispute_id,
+                transaction_id: transaction_id,
+                transaction_amount_minor: amount,
+                transaction_currency: currency,
+                refund_amount_minor: amount,
+                dispute_currency: currency,
+                integration: :voelgoedwinkel,
+                environment: :test,
+                provider_domain: "test",
+                source: source,
+                state: :qualified
+              }}
+             when source in [:webhook, :read] <-
+               Ash.get(PaystackDisputeReceipt, receipt_id, authorize?: false),
+             true <- payment_id == current.payment_id and dispute_id == current.dispute_id,
+             true <- amount > 0,
+             {:ok, %VerifiedPayment{provider_transaction_id: ^transaction_id} = payment} <-
+               Ash.get(VerifiedPayment, payment_id, authorize?: false),
+             {:ok,
+              %HostedPaymentReceipt{
+                provider: :paystack,
+                integration: :voelgoedwinkel,
+                environment: :test,
+                transaction_id: ^transaction_id,
+                amount_minor: ^amount,
+                currency: ^currency,
+                outcome: :succeeded
+              }} <- Ash.get(HostedPaymentReceipt, payment.provider_receipt_id, authorize?: false) do
+          :ok
+        else
+          _ -> {:error, :dispute_unavailable}
+        end
+      end
+
+      defp validate_test_terminal_evidence(_, _, _), do: {:error, :dispute_unavailable}
 
       defp quarantine_pending_test_evidence(current) do
         with {:ok, receipts} <-
@@ -698,16 +790,17 @@ defmodule NewYou.Commerce.PaystackDisputeCase do
              PaystackDisputeReceipt
              |> Ash.Query.filter(payment_id == ^payment_id and state == :pending)
              |> Ash.exists(authorize?: false) do
-        {:ok, right_effect(cases, correction_in_progress?), pending?}
+        {:ok, right_effect(cases, correction_in_progress?, pending?), pending?}
       else
         _ -> {:error, :dispute_unavailable}
       end
     end
 
-    defp right_effect(cases, correction_in_progress?) do
+    defp right_effect(cases, correction_in_progress?, pending?) do
       cond do
         Enum.any?(cases, &(&1.qualified_effect == :end)) -> :end
         Enum.any?(cases, &(&1.qualified_effect == :suspend)) -> :suspend
+        pending? and Enum.any?(cases, &(&1.qualified_effect == :restore)) -> :suspend
         Enum.any?(cases, &(&1.qualified_effect == :none)) -> :withhold
         correction_in_progress? -> :withhold
         Enum.any?(cases, &(&1.qualified_effect == :restore)) -> :restore

@@ -86,7 +86,13 @@ defmodule NewYou.Well195DisputeRestartProof do
 
     case_record = Ash.get!(PaystackDisputeCase, id, authorize?: false)
 
-    Ash.update!(case_record, %{outcome: :restored},
+    Ash.update!(
+      case_record,
+      %{
+        outcome: :restored,
+        evidence_receipt_id: case_record.last_receipt_id,
+        component_scope: :payment
+      },
       action: :qualify_test_outcome,
       authorize?: false
     )
