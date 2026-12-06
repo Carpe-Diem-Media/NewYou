@@ -51,8 +51,7 @@ if Mix.env() in [:dev, :test] do
            true <- round in 1..6,
            request when is_struct(request, Req.Request) <-
              build_request.(current.dispute_id, round),
-           {:ok, reservation} <- reserve(id),
-           true <- reservation.read_round == round do
+           {:ok, reservation} <- reserve(id, round) do
         {:ok, reservation, request}
       else
         _ -> @unavailable
@@ -213,9 +212,10 @@ if Mix.env() in [:dev, :test] do
       end
     end
 
-    defp reserve(id) do
+    defp reserve(id, expected_round) do
       with false <- Ash.DataLayer.in_transaction?(Purchase),
-           {:ok, {:ok, reservation}} <- transact(fn -> reserve_locked(id) end),
+           {:ok, {:ok, reservation}} <-
+             transact(fn -> reserve_locked(id, expected_round) end),
            true <- independently_reserved?(reservation),
            :ok <- reservation_committed_checkpoint() do
         {:ok, reservation}
@@ -224,7 +224,7 @@ if Mix.env() in [:dev, :test] do
       end
     end
 
-    defp reserve_locked(id) do
+    defp reserve_locked(id, expected_round) do
       with {:ok, %PaystackDisputeCase{} = dispute} <-
              Ash.get(PaystackDisputeCase, id, authorize?: false),
            {:ok, %VerifiedPayment{} = payment} <-
@@ -235,6 +235,7 @@ if Mix.env() in [:dev, :test] do
              |> Ash.Query.filter(id == ^id)
              |> Ash.Query.lock(:for_update)
              |> Ash.read_one(authorize?: false),
+           true <- current.read_round + 1 == expected_round,
            {:ok, reserved} <- Ash.update(current, %{}, action: :reserve_read, authorize?: false),
            true <- is_binary(reserved.read_token) do
         {:ok,

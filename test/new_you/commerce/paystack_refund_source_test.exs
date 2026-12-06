@@ -2931,6 +2931,81 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
     end
   end
 
+  test "a stale dispute read preflight does not consume another reserved round" do
+    previous_key = Application.get_env(:new_you, :fixture_webhook_key)
+    key = :crypto.strong_rand_bytes(32)
+    Application.put_env(:new_you, :fixture_webhook_key, key)
+
+    try do
+      P813HoldFixture.with_fixture(fn _fixture ->
+        Application.put_env(:new_you, :fixture_webhook_key, key)
+        payer = verified_party()
+        recipient = verified_party()
+        publish!(:plan)
+        source = qualified_plan_source(payer, recipient)
+        event = paystack_dispute_event(source, "7836", "pending", nil)
+        raw = Jason.encode!(event)
+
+        assert :ok =
+                 HostedPaymentEvidence.ingest_paystack_dispute_fixture(raw, [
+                   sign_paystack_fixture(raw)
+                 ])
+
+        dispute = dispute_case(source.payment_id, "7836")
+        initial = Ash.get!(PaystackDisputeCase, dispute.id, authorize?: false)
+
+        assert {:error, :dispute_reconciliation_unavailable} =
+                 NewYou.Commerce.PaystackDisputeReconciliation.preflight_read(
+                   dispute.id,
+                   fn _dispute_id, _round ->
+                     assert {:ok, {:ok, concurrent}} =
+                              Ash.transact(Purchase, fn ->
+                                current =
+                                  Ash.get!(PaystackDisputeCase, dispute.id, authorize?: false)
+
+                                with {:ok, _reserved} <-
+                                       Ash.update(current, %{},
+                                         action: :reserve_read,
+                                         authorize?: false
+                                       ),
+                                     latest <-
+                                       Ash.get!(PaystackDisputeCase, dispute.id,
+                                         authorize?: false
+                                       ),
+                                     {:ok, _} <-
+                                       Ash.update(latest, %{},
+                                         action: :expire_read_backoff_for_test,
+                                         authorize?: false
+                                       ) do
+                                  {:ok,
+                                   Ash.get!(PaystackDisputeCase, dispute.id, authorize?: false)}
+                                end
+                              end)
+
+                     send(self(), {:concurrent_read_reservation, concurrent})
+                     Req.Request.new(method: :get, url: "http://127.0.0.1/unused")
+                   end
+                 )
+
+        assert_receive {:concurrent_read_reservation, concurrent_reservation}
+
+        concurrent_snapshot =
+          concurrent_reservation
+          |> Map.take([:read_round, :read_tokens, :read_token, :read_after])
+
+        assert concurrent_snapshot ==
+                 Ash.get!(PaystackDisputeCase, dispute.id, authorize?: false)
+                 |> Map.take([:read_round, :read_tokens, :read_token, :read_after])
+
+        assert concurrent_snapshot.read_round == initial.read_round + 1
+      end)
+    after
+      if is_nil(previous_key),
+        do: Application.delete_env(:new_you, :fixture_webhook_key),
+        else: Application.put_env(:new_you, :fixture_webhook_key, previous_key)
+    end
+  end
+
   test "a partial amount equal to a standalone component price stays unresolved and source-bound" do
     previous_key = Application.get_env(:new_you, :fixture_webhook_key)
     key = :crypto.strong_rand_bytes(32)
