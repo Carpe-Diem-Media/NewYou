@@ -6,7 +6,7 @@
     "WELL-195"
   ],
   "implementation_revision": {
-    "git_sha": "3e71a3c2a76872ad345166805f070c6a7c956e7a",
+    "git_sha": "a54dae47ddf3328ca9b207f26cd90d3037c31678",
     "semantics": "Controlled TEST dispute admission, source-bound TEST terminal qualification, one Commerce aggregate precedence reflected by Entitlements, bounded read/restart recovery, terminal contradiction fencing, and source-specific correction. Signed DEV dispute webhooks return HTTP 400 for every charge.dispute event and create no receipt, case, effect, or job. DEV dispute reads are denied before Finch and cannot reserve legacy campaign ledger slots. Controlled synthetic TEST ingress and loopback reconciliation remain available. Restoration rechecks payer and recipient privacy before right mutation; final loss ends only the affected right, including when delivery occurs later. A processed refund remains evidence until Entitlements applies the right transition. Partial bundle amounts remain unresolved without qualified component adjudication."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -744,7 +744,7 @@
       "id": "rights",
       "path": "test/support/entitlements/synthetic_rights.ex",
       "symbol": "NewYou.Entitlements.SyntheticRights",
-      "sha256": "a7bc4dc8240c4ef523f82defb6f4c6e34a5fde21a5fd38f478035b57af4f3782"
+      "sha256": "23ae43cd2731861a070c28ffed225fd1be23d6f13b1eab55199315c372371682"
     },
     {
       "id": "entitlements",
