@@ -9,7 +9,7 @@
     "WELL-198"
   ],
   "implementation_revision": {
-    "git_sha": "3e71a3c2a76872ad345166805f070c6a7c956e7a",
+    "git_sha": "8bf338c108d8cc029ed7e2b2dddc46a0316b01bc",
     "semantics": "WELL-219 fixture receipt, WELL-191 DEV-only Voelgoedwinkel Paystack TEST recovery, and WELL-224 bounded failure diagnostics. WELL-198 adds three-product local TEST checkout, exact component recovery and scoped browser status. The live TEST checkout adapts draft PR #339\u2019s responsive review and status layout and uses the canonical approval packet. A current unexpired Verify reservation supplies the active verification phase. The Chromium proof runs the owning scheduled Verify after handoff and reconnects to the original result. The payer projection classifies a transient Verify read failure without issuing a new payment request. The proof covers actor and session denial, ambiguous handoff, receipt-correction messages, Chromium accessibility semantics and bounded status reads. Master Gate corrections bind the display reason to the current Verify reservation, gate all checkout status and actions on the approved accepted fixture, and allow localized handoff without changing accepted disclosure identity. The founder-approved review places the complete disclosure before acceptance in document and visual order. Signed DEV Paystack dispute events are rejected as unsupported before persistence; they create no dispute receipt, case, effect or job. Controlled TEST dispute fixtures use the durable receipt path before acknowledgement."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -436,7 +436,7 @@
       ]
     },
     {
-      "summary": "An Assessment-bearing TEST payment creates one recoverable consequence for the immutable component set. Entitlements rechecks current payer and recipient privacy and correction facts, applies Assessment and Plan independently under the purchase lock, and reuses committed rights on replay. Commerce accepts only the exact Assessment right or processed Assessment correction as admission resolution. Component application, admission reconciliation, and consequence acknowledgement roll back together.",
+      "summary": "An Assessment-bearing TEST payment creates one recoverable consequence for the immutable component set. Entitlements checks current recipient privacy and correction facts for component delivery, and rechecks both payer and recipient privacy before every component materialized under restored authority. Assessment and Plan apply independently under the purchase lock, and committed rights are reused on replay. A privacy-withheld restored bundle leaves the admission unreconciled and consequence outstanding. Commerce accepts only the exact Assessment right or processed Assessment correction as admission resolution. Component application, admission reconciliation, and consequence acknowledgement roll back together.",
       "source_ids": [
         "commerce",
         "entitlements",
@@ -657,7 +657,8 @@
       "cases": [
         "Qualified source suspension",
         "Restore the original Plan right",
-        "Final loss remains after fresh process replay"
+        "Final loss remains after fresh process replay",
+        "restored hosted bundle delivery is withheld when either party is privacy-suppressed"
       ],
       "proves": "Recipient-authorized Phoenix status renders approved English and Afrikaans correction messages after actual Commerce and Entitlements transitions.",
       "limits": "Provider-disabled TEST scope only.",
@@ -1065,7 +1066,7 @@
       "id": "s2_correction_status",
       "path": "test/new_you/commerce/hosted_refund_test.exs",
       "symbol": "defp assert_approved_correction_status(",
-      "sha256": "123006b1204b3d4fe7e376d9bcc2c82fdd16b03e4f9b5181d8113edb0b184378"
+      "sha256": "df07fc98c820cc6a4b03aa1f404ec067ead857a026281dd3fe8065c971e65528"
     },
     {
       "id": "s2_verify_observation_migration",

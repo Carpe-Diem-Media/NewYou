@@ -6,8 +6,8 @@
     "WELL-195"
   ],
   "implementation_revision": {
-    "git_sha": "a54dae47ddf3328ca9b207f26cd90d3037c31678",
-    "semantics": "Controlled TEST dispute admission, source-bound TEST terminal qualification, one Commerce aggregate precedence reflected by Entitlements, bounded read/restart recovery, terminal contradiction fencing, and source-specific correction. Signed DEV dispute webhooks return HTTP 400 for every charge.dispute event and create no receipt, case, effect, or job. DEV dispute reads are denied before Finch and cannot reserve legacy campaign ledger slots. Controlled synthetic TEST ingress and loopback reconciliation remain available. Restoration rechecks payer and recipient privacy before right mutation; final loss ends only the affected right, including when delivery occurs later. A processed refund remains evidence until Entitlements applies the right transition. Partial bundle amounts remain unresolved without qualified component adjudication."
+    "git_sha": "8bf338c108d8cc029ed7e2b2dddc46a0316b01bc",
+    "semantics": "Controlled TEST dispute admission, source-bound TEST terminal qualification, one Commerce aggregate precedence reflected by Entitlements, bounded read/restart recovery, terminal contradiction fencing, and source-specific correction. Signed DEV dispute webhooks return HTTP 400 for every charge.dispute event and create no receipt, case, effect, or job. DEV dispute reads are denied before case reservation, legacy campaign reservation, and Finch. Controlled synthetic TEST ingress and loopback reconciliation remain available. Restoration rechecks payer and recipient privacy before dispute-right mutation, delayed original Plan delivery, and every hosted component materialized under restored authority. A privacy-withheld hosted bundle leaves its admission unreconciled and consequence outstanding. Final loss ends only the affected right, including when delivery occurs later. A processed refund remains evidence until Entitlements applies the right transition. Partial bundle amounts remain unresolved without qualified component adjudication."
   },
   "authoritative_domain": "NewYou.Commerce",
   "collaborating_domains": [
@@ -319,7 +319,7 @@
           "Contradictory authenticated evidence is retained pending reconciliation."
         ],
         "side_effects": [
-          "Preserve the prior qualified restore and pending receipt; increment the consequence version and suspend restored access while a bounded current read is due.",
+          "Preserve the prior qualified restore and pending receipt; schedule a discoverable suspension effect when the first pending evidence changes payment-wide access. Further pending receipts do not bump versions while the existing pending evidence keeps that effect discoverable.",
           "A matching current read remains evidence only. A TEST-only qualification bound to a qualified resolved receipt with a known resolution quarantines the contradictory receipt before the prior terminal outcome is delivered again."
         ],
         "terminal": true,
@@ -488,7 +488,8 @@
         "superseded matching evidence schedules suspension without spending disabled read allowance",
         "a pending receipt from another case schedules the restored payment consequence",
         "an ambiguous dispute after a refund claim withholds grants without suspending rights",
-        "a pending terminal contradiction outranks another unresolved dispute"
+        "a pending terminal contradiction outranks another unresolved dispute",
+        "a distinct pending receipt does not bump an acknowledged suspension version"
       ],
       "proves": "Synthetic TEST source binding, qualified terminal evidence, one Commerce aggregate precedence projected consistently to visibility and Entitlements, terminal contradiction fencing, privacy-guarded rights mutation, component convergence, and bounded AshOban recovery through Commerce and Entitlements.",
       "limits": "Does not establish Paystack empirical behavior, provider ordering, sandbox support, or provider-stage qualification.",
@@ -573,7 +574,8 @@
     {
       "path": "test/new_you/commerce/hosted_refund_test.exs",
       "cases": [
-        "a final loss before component delivery ends the affected held component"
+        "a final loss before component delivery ends the affected held component",
+        "restored hosted bundle delivery is withheld when either party is privacy-suppressed"
       ],
       "proves": "A TEST final-loss consequence converges a held component before delivery and is idempotent on retry without ending an unrelated component.",
       "limits": "Uses controlled TEST evidence and does not establish provider behavior.",
@@ -714,13 +716,13 @@
       "id": "evidence",
       "path": "lib/new_you/commerce/paystack_dispute_evidence.ex",
       "symbol": "NewYou.Commerce.PaystackDisputeEvidence",
-      "sha256": "dcd65a27ea5e6acea94795ddf0344cfd427f43be5264175656e0027708cd3670"
+      "sha256": "7261e5e127b8997abc7330d552cedf62f1a83c23b895fcb4a61a1487402b3d5d"
     },
     {
       "id": "reconcile",
       "path": "lib/new_you/commerce/paystack_dispute_reconciliation.ex",
       "symbol": "NewYou.Commerce.PaystackDisputeReconciliation",
-      "sha256": "31337d7025de2c8b3e98aca0dbbabddbd07977370680feab76870f81b5ccbbdf"
+      "sha256": "4d783ae6da9ee7e33a79a3aa9a787cae9adfa7ab147db29fcd07ee015409992e"
     },
     {
       "id": "observation",
@@ -744,7 +746,7 @@
       "id": "rights",
       "path": "test/support/entitlements/synthetic_rights.ex",
       "symbol": "NewYou.Entitlements.SyntheticRights",
-      "sha256": "23ae43cd2731861a070c28ffed225fd1be23d6f13b1eab55199315c372371682"
+      "sha256": "d7b2f24e31484faecbab513ca87c4d56165cacfd12b4e7d879c1b429b16ddd23"
     },
     {
       "id": "entitlements",
@@ -756,7 +758,7 @@
       "id": "tests",
       "path": "test/new_you/commerce/paystack_refund_source_test.exs",
       "symbol": "NewYou.Commerce.PaystackRefundSourceTest",
-      "sha256": "09b9a68f6f0ba4f691bf7ab98798c52b8c1ff8ffc7f08bc0e1a2ee00c7224758"
+      "sha256": "60d874e720b92ab2b63281c33f4869fd48b2c62411d2f1d42337f4a2a9bc1082"
     },
     {
       "id": "parser_tests",
@@ -906,7 +908,7 @@
       "id": "component_tests",
       "path": "test/new_you/commerce/hosted_refund_test.exs",
       "symbol": "NewYou.Commerce.HostedRefundTest",
-      "sha256": "123006b1204b3d4fe7e376d9bcc2c82fdd16b03e4f9b5181d8113edb0b184378"
+      "sha256": "df07fc98c820cc6a4b03aa1f404ec067ead857a026281dd3fe8065c971e65528"
     }
   ]
 }
