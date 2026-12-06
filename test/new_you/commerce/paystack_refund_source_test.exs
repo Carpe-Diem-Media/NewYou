@@ -140,7 +140,21 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
 
   test "partial dispute evidence cannot qualify a terminal outcome" do
     with_terminal_test_dispute("pending", true, fn dispute, _source ->
-      assert {:error, _} = qualify_paystack_dispute_without_marker(dispute, :lost)
+      receipt = Ash.get!(PaystackDisputeReceipt, dispute.last_receipt_id, authorize?: false)
+      proof = terminal_test_proof(dispute, receipt, :lost, :payment)
+
+      assert {:error, _} =
+               Ash.update(
+                 dispute,
+                 %{
+                   outcome: :lost,
+                   evidence_receipt_id: receipt.id,
+                   component_scope: :payment,
+                   terminal_evidence: proof
+                 },
+                 action: :qualify_test_outcome,
+                 authorize?: false
+               )
     end)
   end
 
@@ -158,14 +172,30 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
                )
 
       dispute = Ash.get!(PaystackDisputeCase, id, authorize?: false)
+      receipt_id = Ecto.UUID.generate()
+
+      proof =
+        NewYou.Proof.PlanPaymentObservation.produce(%{
+          scope: :paystack_dispute_terminal_qualification,
+          qualification: :controlled_terminal_fixture,
+          outcome: :lost,
+          payment_id: dispute.payment_id,
+          dispute_id: dispute.dispute_id,
+          receipt_id: receipt_id,
+          source: :webhook,
+          component_scope: :payment,
+          effect_version: dispute.effect_version,
+          reconcile_version: dispute.reconcile_version
+        })
 
       assert {:error, _} =
                Ash.update(
                  dispute,
                  %{
                    outcome: :lost,
-                   evidence_receipt_id: Ecto.UUID.generate(),
-                   component_scope: :payment
+                   evidence_receipt_id: receipt_id,
+                   component_scope: :payment,
+                   terminal_evidence: %{fields: proof.fields, signature: proof.signature}
                  },
                  action: :qualify_test_outcome,
                  authorize?: false
