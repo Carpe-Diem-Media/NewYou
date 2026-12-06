@@ -99,14 +99,14 @@ defmodule NewYou.Entitlements.SyntheticRights do
     end
   end
 
+  defp apply_paystack_effect(_scope, :withhold), do: {:error, :grant_unavailable}
+
   defp reduce_paystack_right(right, :ok, effect) do
     case apply_paystack_right(right, effect) do
       :ok -> {:cont, :ok}
       error -> {:halt, error}
     end
   end
-
-  defp apply_paystack_effect(_scope, :withhold), do: {:error, :grant_unavailable}
 
   defp restore_scope_clear(_payment_id, effect) when effect != :restore, do: :ok
 

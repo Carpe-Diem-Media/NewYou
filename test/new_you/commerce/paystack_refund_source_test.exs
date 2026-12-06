@@ -404,6 +404,7 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
               })
 
             restart_result = P815Port.run(program, args, input, 60_000)
+            IO.inspect(Map.take(restart_result, [:status, :cleanup, :marker, :failure_class, :exit_status]), label: "WELL-195 read_exhaustion restart result")
 
             assert %{status: :ok, cleanup: :confirmed, marker: :well195_completed} =
                      restart_result
@@ -869,10 +870,13 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
         assert acknowledged < effect
         assert :ok = HostedPaymentEvidence.ingest_paystack_dispute_fixture(raw, [signature])
 
-        assert 2 ==
-                 PaystackDisputeReceipt
-                 |> Ash.Query.filter(payment_id == ^source.payment_id)
-                 |> Ash.count!(authorize?: false)
+        receipt_count =
+          PaystackDisputeReceipt
+          |> Ash.Query.filter(payment_id == ^source.payment_id)
+          |> Ash.count!(authorize?: false)
+
+        IO.inspect(receipt_count, label: "WELL-195 receipt count after duplicate ingress")
+        assert 2 == receipt_count
 
         assert :ok = Commerce.deliver_paystack_dispute(dispute.id)
         assert_source_right(source, :suspended)
@@ -1340,7 +1344,16 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
         assert_component_right(source, :plan, :held_unconsumed)
         assert_component_right(source, :assessment, :held_unconsumed)
         assert_source_right(independent, :held_unconsumed)
-        assert {:ok, [_]} = NewYou.Entitlements.plan_rights(recipient.credentials)
+        restored_rights = NewYou.Entitlements.plan_rights(recipient.credentials)
+
+        summary =
+          case restored_rights do
+            {:ok, rights} -> {:ok, Enum.map(rights, &Map.take(&1, [:component, :state]))}
+            other -> other
+          end
+
+        IO.inspect(summary, label: "WELL-195 rights after current read")
+        assert {:ok, [_]} = restored_rights
 
         foreign_event = paystack_dispute_event(independent, "741", "resolved", "declined")
         foreign_raw = Jason.encode!(foreign_event)
