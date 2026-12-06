@@ -280,6 +280,9 @@ defmodule NewYou.Proof.DevelopmentCheckout do
     assert_provider_value_absent_from_database(changed_customer.email)
     assert_quiet()
 
+    right_before_dispute = Ash.get!(Entitlements.PlanRight, first_right, authorize?: false)
+    dispute_jobs_before = paystack_dispute_job_count()
+
     dispute_data = %{
       "id" => 739_001,
       "status" => "pending",
@@ -309,11 +312,14 @@ defmodule NewYou.Proof.DevelopmentCheckout do
       |> Ash.Query.filter(dispute_id == "739001")
       |> Ash.read!(authorize?: false)
 
+    ^right_before_dispute = Ash.get!(Entitlements.PlanRight, first_right, authorize?: false)
+    ^dispute_jobs_before = paystack_dispute_job_count()
+
     IO.puts(
       "DEV provider customer and transaction collisions preserved accepted purchase ownership"
     )
 
-    IO.puts("DEV signed dispute events returned HTTP 400 without durable dispute state")
+    IO.puts("DEV signed dispute events returned HTTP 400 without a receipt, case, effect or job")
   end
 
   defp prove_dispute_transport_closed(directory) do
@@ -2375,6 +2381,22 @@ defmodule NewYou.Proof.DevelopmentCheckout do
     |> Plug.Conn.put_req_header("paystack-signature", signature)
     |> NewYouWeb.Endpoint.call([])
     |> Map.fetch!(:status)
+  end
+
+  defp paystack_dispute_job_count do
+    workers = [
+      Oban.Worker.to_string(NewYou.Commerce.Workers.ReadPaystackDisputeCase),
+      Oban.Worker.to_string(NewYou.Commerce.Workers.DeliverPaystackDisputeCase)
+    ]
+
+    %{rows: [[count]]} =
+      Repo.query!(
+        "SELECT count(*) FROM oban_jobs WHERE worker IN ($1, $2)",
+        workers,
+        log: false
+      )
+
+    count
   end
 
   defp register_payer do
