@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "capability_id": "commerce.hosted_payment_evidence",
-  "purpose": "Qualify and recover evidence for the original hosted claim. Eligible Assessment, Plan and bundle use provider-disabled local TEST. Genuine DEV Paystack TEST recovery is operation-scoped and standalone Plan-only. WELL-262 lets TEST qualify a persisted Paystack TEST receipt for a claimed standalone Plan dispatch through the same owner path. Commerce owns payment qualification and its durable consequence. Entitlements owns component effects.",
+  "purpose": "Qualify and recover evidence for the original hosted claim. Eligible Assessment, Plan and bundle use provider-disabled local TEST. Genuine DEV Paystack TEST recovery is operation-scoped and standalone Plan-only. WELL-262 lets TEST qualify a persisted Paystack TEST receipt for a claimed standalone Plan dispatch through apply_hosted_payment_evidence/1 using TEST snapshot and privacy checks; DEV reconciliation authority is not exercised. Commerce owns payment qualification and its durable consequence. Entitlements owns component effects.",
   "implementing_tickets": [
     "WELL-219",
     "WELL-191",
@@ -676,8 +676,8 @@
         "Paystack TEST receipts qualify only against the exact claimed dispatch",
         "stale signed charge success ingress cannot resurrect access after dispute finality"
       ],
-      "proves": "WELL-262: a TEST provider-scoped checkout claims the dispatch over a loopback Initialize. A persisted Verify-shaped :voelgoedwinkel receipt then qualifies through apply_hosted_payment_evidence as :applied, with one primary payment carrying provider receipt and transaction IDs and one automatically established Plan consequence. The owner delivery action creates the right. Separate purchases prove won-dispute restoration and lost-dispute ending. A later same-source success receipt classifies as :replayed with the same payment and consequence and no right. Amount, currency, requested-reference, unknown-reference, foreign-integration and unclaimed-dispatch receipts quarantine as :source_mismatch with no payment or consequence. Signed fixture ingress of a stale success records a :local_fixture receipt that quarantines as foreign.",
-      "limits": "Receipt-level proof: receipts are persisted directly, not through signed Paystack HTTP ingress. Synthetic identifiers and dispute events; no Paystack request, credential or provider stage evidence. Receipt environment is always :test, so environment isolation rests on the dispatch match and the TEST-only guard.",
+      "proves": "WELL-262: a TEST provider-scoped checkout claims the dispatch over a loopback Initialize. A persisted Verify-shaped :voelgoedwinkel receipt then qualifies through apply_hosted_payment_evidence as :applied, with one primary payment carrying provider receipt and transaction IDs and one automatically established Plan consequence. The owner delivery action creates the right. Separate purchases prove won-dispute restoration and lost-dispute ending. A later same-source success receipt classifies as :replayed with the same payment and consequence and no right. Amount, currency, requested-reference, unknown-reference, foreign-integration, unclaimed-dispatch and Paystack webhook excess receipts quarantine as :source_mismatch with no payment or consequence. Signed fixture ingress of a stale success records a :local_fixture receipt that quarantines as foreign.",
+      "limits": "Receipt-level proof: receipts are persisted directly, not through signed Paystack HTTP ingress. Synthetic identifiers and dispute events; no Paystack request, credential or provider stage evidence. Receipt environment is always :test, so environment isolation rests on the dispatch match and the TEST-only guard. DEV-only reconciliation settings, snapshot and privacy variants are not exercised.",
       "source_ids": [
         "paystack_qualification_tests"
       ]

@@ -613,8 +613,9 @@ defmodule NewYou.Commerce do
       end
     end
 
-    # TEST also qualifies Paystack TEST receipts so offline proofs can start a
-    # Paystack source from the same Commerce qualification DEV uses.
+    # TEST also qualifies Paystack TEST receipts for a claimed Plan dispatch, so
+    # offline proofs can start a Paystack source from Commerce qualification.
+    # DEV keeps its own reconciliation authority, snapshot and privacy checks.
     defp hosted_evidence_integrations,
       do: if(Mix.env() == :dev, do: [:voelgoedwinkel], else: [:local_fixture, :voelgoedwinkel])
 
@@ -668,7 +669,7 @@ defmodule NewYou.Commerce do
 
     if Mix.env() == :test do
       defp classify_bound_fixture_receipt(
-             %{outcome: :excess, source: :webhook} = receipt,
+             %{outcome: :excess, source: :webhook, integration: :local_fixture} = receipt,
              purchase,
              _,
              _

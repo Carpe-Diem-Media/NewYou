@@ -2438,7 +2438,8 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
             {:requested_reference, verify, other_reference, %{}},
             {:unknown_reference, Map.put(verify, "reference", other_reference), other_reference,
              %{}},
-            {:foreign_integration, verify, reference, %{integration: :local_fixture}}
+            {:foreign_integration, verify, reference, %{integration: :local_fixture}},
+            {:provider_excess, verify, nil, %{source: :webhook, outcome: :excess}}
           ] do
         receipt =
           paystack_verify_receipt(
