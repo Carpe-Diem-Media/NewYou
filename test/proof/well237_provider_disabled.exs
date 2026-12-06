@@ -51,10 +51,12 @@ end
   Commerce.read_fixture_operator_case(%{}, nil, {:finance, nil})
 
 for method <- [:get, :post] do
-  %Plug.Conn{status: 404} =
-    method
-    |> Plug.Test.conn("/dev/operator/commercial-case")
-    |> NewYouWeb.RegistrationBoundary.call([])
+  for path <- ["/dev/operator/commercial-case/en", "/dev/operator/commercial-case/af"] do
+    %Plug.Conn{status: 404} =
+      method
+      |> Plug.Test.conn(path)
+      |> NewYouWeb.RegistrationBoundary.call([])
+  end
 end
 
 nil = Process.whereis(NewYou.Repo)

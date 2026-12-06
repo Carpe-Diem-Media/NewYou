@@ -306,19 +306,46 @@
       ]
     },
     {
+      "module": "NewYou.Commerce",
+      "function": "refuse_fixture_operator_action",
+      "arity": 4,
+      "visibility": "internal",
+      "arguments": [
+        "Credentials",
+        "Opaque case or decision reference",
+        "Attempted grant",
+        "Operator intent and Finance or Support view"
+      ],
+      "returns": [
+        "commercial_correction_unavailable"
+      ],
+      "side_effects": [
+        "Records the existing privileged-denial Audit evidence for a known intent and view; changes no financial state or right."
+      ],
+      "caller_constraints": [
+        "Isolated TEST only. Used by the operator page guard; it never authorises an action."
+      ],
+      "source_ids": [
+        "commerce",
+        "workflow",
+        "denials",
+        "test_operator"
+      ]
+    },
+    {
       "module": "NewYouWeb.CommercialCaseController",
       "function": "submit",
       "arity": 2,
       "visibility": "internal",
       "arguments": [
-        "CSRF-protected POST to /dev/operator/commercial-case",
-        "Intent, action grant and sealed case state"
+        "CSRF-protected POST to /dev/operator/commercial-case/en or /af",
+        "Intent, action grant and sealed case state bound to one decision or one proposal operation"
       ],
       "returns": [
-        "The committed case view after each action, or a neutral refusal or unavailable page."
+        "The committed case view with the operated decision marked; a case-free acknowledgement when the action committed but the disclosure read is unavailable; a neutral refusal; or an unconfirmed outcome that requires reconciliation."
       ],
       "side_effects": [
-        "Calls only the Commerce owner interfaces. Holds no workflow state beyond an encrypted, Session-bound case binding valid for five minutes."
+        "Calls only the Commerce owner interfaces. Holds no workflow state beyond an encrypted, Session-bound case binding valid for five minutes. A state not bound to the requested intent is refused through refuse_fixture_operator_action/4 before any owner mutation."
       ],
       "caller_constraints": [
         "Compiled only in TEST. RegistrationBoundary applies no-store, no-referrer, query rejection, query-telemetry suppression and response scrubbing."
@@ -366,6 +393,20 @@
         "migration_audit",
         "audit",
         "test_migrations"
+      ]
+    },
+    {
+      "migration": "priv/repo/migrations/20261206195047_well264_fixture_decision_operation.exs",
+      "tables": [
+        "commerce_fixture_commercial_decisions"
+      ],
+      "constraints": [
+        "commerce_fixture_commercial_decisions_unique_operation_index"
+      ],
+      "source_ids": [
+        "migration_operation",
+        "decision",
+        "test_operator"
       ]
     }
   ],
@@ -420,10 +461,11 @@
       ]
     },
     {
-      "summary": "The operator view steps up the current Session, reads the case through the owner, and seals the case, view, grant and latest decision to that Session. Each action takes its own grant, calls the owner and re-reads committed status.",
+      "summary": "The operator view steps up the current Session, reads the case through the owner and lists up to 25 open and 5 settled decisions for that one case. Each decision form seals the case, view, grant and that decision to the Session; the proposal form seals a fresh operation id so an exact replay returns the original decision. Each action takes its own grant, calls the owner and re-reads committed status; a failed re-read after a commit shows a case-free acknowledgement and a raised owner call shows an unconfirmed outcome.",
       "source_ids": [
         "operator_controller",
-        "operator_read"
+        "operator_read",
+        "workflow"
       ]
     }
   ],
@@ -587,7 +629,7 @@
       ]
     },
     {
-      "summary": "The browser never supplies decision identity, amount or identity authority. Support pages render no allocation, decision or party fields. Support state carries no decision or allocation, so the page refuses Support actions before any owner call; owner tests prove Support grants cannot mutate.",
+      "summary": "The browser never supplies decision identity, amount or identity authority. Support pages render no allocation, decision or party fields. Support state carries no decision or allocation, so the page guard refuses Support actions and records the owning privileged-denial evidence without any owner mutation; owner tests also prove Support grants cannot mutate.",
       "source_ids": [
         "operator_controller",
         "operator_view",
@@ -683,7 +725,7 @@
         "operational closure waits for current qualified correction evidence on the same collection",
         "operational closure and competing evidence serialize in both Purchase lock orderings"
       ],
-      "proves": "F03\u2013F08 independent review and apply, exact deadline, stale authority, original allocations, current scoped reconciliation, rollback, independent races and both recovery cuts. Mixed outstanding status remains independent of unresolved dispute overlap. Exact four-view projection covers verified excess and mixed collection states. Closure tests distinguish applicable evidence from unrelated collections and preserve prior closure under both lock orderings. Both recovery cuts assert target money, stored rights, acknowledgement and a completed target delivery before replay. A scheduler-only success for an ineligible excess target cannot satisfy acknowledgement.",
+      "proves": "F03–F08 independent review and apply, exact deadline, stale authority, original allocations, current scoped reconciliation, rollback, independent races and both recovery cuts. Mixed outstanding status remains independent of unresolved dispute overlap. Exact four-view projection covers verified excess and mixed collection states. Closure tests distinguish applicable evidence from unrelated collections and preserve prior closure under both lock orderings. Both recovery cuts assert target money, stored rights, acknowledgement and a completed target delivery before replay. A scheduler-only success for an ineligible excess target cannot satisfy acknowledgement.",
       "limits": "New staff paths perform no transport. Existing fixture checkout and payer-authorised excess settlement use a pinned loopback receiver.",
       "source_ids": [
         "test_decisions",
@@ -710,14 +752,17 @@
       "cases": [
         "Finance corrects the plan through the browser while Support stays read-only",
         "Finance corrects the assessment through the browser while Support stays read-only",
+        "expired authority, wrong grants and unconfirmed outcomes keep exact owner states",
+        "Chromium renders the Finance view in English and Afrikaans with keyboard focus and reflow",
         "the surface fails closed without CSRF, with a query, or outside a current Session",
         "the dispatcher rejects an unprotected POST before entering the controller"
       ],
-      "proves": "Browser composition with synthetic actors after repricing: original allocation, maker/checker separation, separate apply, closure only after settlement, sibling right preserved, Support restriction and page-level mutation refusal, no payload query telemetry or secret-bearing logs, forged, cross-Session and stale state, revoked grant, logout, CSRF and no-store.",
-      "limits": "Phoenix ConnTest through the Endpoint. Expired step-up, sealed-state and approval expiry, concurrency, restart and unrelated-right proofs stay with the owner tests.",
+      "proves": "Browser composition with synthetic actors after repricing: original allocation, exact proposal replay and refused changed replay, competing proposals listed and operated by exact decision, maker/checker separation, separate apply, closure of one correction while siblings stay open, withdraw and reject through the endpoint, Support and misbound-state guard denials with bounded Audit evidence, wrong-case and wrong-scope grants, expired sealed state (signed_at), expired step-up, expired approval, committed apply with a lapsed inspect grant answered by a case-free acknowledgement, an unconfirmed owner outcome, exact persisted decision states, EN/AF labels, Chromium desktop/mobile reflow, keyboard focus and structure, no payload query telemetry or secret-bearing logs, forged, cross-Session state, revoked grant, logout, CSRF and no-store.",
+      "limits": "Phoenix ConnTest through the Endpoint plus the shared Chromium runner in TEST. The read-failure case lapses the inspect grant directly because revocation also ends the step-up. Concurrency, restart and unrelated-right proofs stay with the WELL-237 owner tests.",
       "source_ids": [
         "test_operator",
-        "operator_controller"
+        "operator_controller",
+        "operator_view"
       ]
     },
     {
@@ -896,6 +941,12 @@
       "sha256": "98de1d3f5f73d7a630669b438d025833a06a55559607004834dda8fe0082a15d"
     },
     {
+      "id": "migration_operation",
+      "path": "priv/repo/migrations/20261206195047_well264_fixture_decision_operation.exs",
+      "symbol": "def up",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
       "id": "test_migrations",
       "path": "test/new_you/commerce/migration_roundtrip_test.exs",
       "symbol": "commercial authority rollback preserves prior rows",
@@ -922,7 +973,7 @@
     {
       "id": "operator_view",
       "path": "lib/new_you_web/controllers/commercial_case_html/index.html.heex",
-      "symbol": "Support view",
+      "symbol": "case-open-decisions",
       "sha256": "a254f34dd7df7e585fa718c8b918f301956e6d3281b377de1d9226035c89bfce"
     },
     {

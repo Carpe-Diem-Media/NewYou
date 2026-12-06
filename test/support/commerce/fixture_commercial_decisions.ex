@@ -19,17 +19,9 @@ defmodule NewYou.Commerce.FixtureCommercialDecisions do
            {:ok, authority} <-
              authorize(credentials, grant_id, purchase, :finance_correct_propose),
            :ok <- require_purpose(purchase),
-           {:ok, binding} <- binding(purchase, request),
-           attrs = Map.take(request, [:payment_id, :allocation, :amount_minor, :reason]),
-           {:ok, decision} <-
-             Ash.create(
-               FixtureCommercialDecision,
-               Map.merge(attrs, %{purchase_id: id, maker_id: authority.actor.id, binding: binding}),
-               action: :propose,
-               authorize?: false
-             ),
-           {:ok, _} <- evidence(decision, authority, :fixture_commercial_correction_proposed) do
-        {:ok, decision}
+           {:ok, operation} <- operation(request),
+           {:ok, prior} <- prior_proposal(id, operation) do
+        propose_once(prior, purchase, authority, operation, request)
       else
         _ -> @unavailable
       end
@@ -37,6 +29,71 @@ defmodule NewYou.Commerce.FixtureCommercialDecisions do
   end
 
   def propose(credentials, grant_id, _), do: deny(credentials, nil, grant_id, :propose)
+
+  @proposal_fields [:payment_id, :allocation, :amount_minor, :reason]
+
+  defp propose_once(nil, purchase, authority, operation, request) do
+    attrs = Map.take(request, @proposal_fields)
+
+    with {:ok, binding} <- binding(purchase, request),
+         {:ok, decision} <-
+           Ash.create(
+             FixtureCommercialDecision,
+             Map.merge(attrs, %{
+               purchase_id: purchase.id,
+               maker_id: authority.actor.id,
+               binding: binding,
+               operation_id: operation
+             }),
+             action: :propose,
+             authorize?: false
+           ),
+         {:ok, _} <- evidence(decision, authority, :fixture_commercial_correction_proposed) do
+      {:ok, decision}
+    else
+      _ -> @unavailable
+    end
+  end
+
+  # A replay returns the original decision only for the same maker and exact
+  # request. Its later lifecycle stays as committed; no second proposal or
+  # evidence is created.
+  defp propose_once(prior, _purchase, authority, _operation, request) do
+    if prior.maker_id == authority.actor.id and
+         Map.take(prior, @proposal_fields) == Map.take(request, @proposal_fields),
+       do: {:ok, prior},
+       else: @unavailable
+  end
+
+  defp operation(%{operation_id: id}) do
+    case Ecto.UUID.cast(id) do
+      {:ok, id} -> {:ok, id}
+      :error -> @unavailable
+    end
+  end
+
+  defp operation(_), do: {:ok, nil}
+
+  defp prior_proposal(_case_id, nil), do: {:ok, nil}
+
+  defp prior_proposal(case_id, operation) do
+    FixtureCommercialDecision
+    |> Ash.Query.filter(purchase_id == ^case_id and operation_id == ^operation)
+    |> Ash.read_one(authorize?: false)
+  end
+
+  @operator_intents [:propose, :approve, :reject, :withdraw, :apply, :reconcile, :close]
+
+  # A browser mutation outside the Finance view or without its exact decision
+  # binding never reaches an owner operation. It still leaves the same bounded
+  # denial evidence as an owner refusal, keyed only by references the actor held.
+  def refuse_operator(credentials, reference, grant_id, intent, view)
+      when intent in @operator_intents and view in ["finance", "support"] do
+    Audit.FixtureCommercialDenials.record(credentials, reference, grant_id, intent, view)
+    @unavailable
+  end
+
+  def refuse_operator(_, _, _, _, _), do: @unavailable
 
   def review(credentials, grant_id, id, action) when action in [:approve, :reject] do
     run(credentials, id, grant_id, action, fn ->
@@ -171,6 +228,53 @@ defmodule NewYou.Commerce.FixtureCommercialDecisions do
       {:ok, latest && Map.take(latest, [:id, :state, :allocation, :amount_minor, :closed_at])}
     end
   end
+
+  @open_limit 25
+  @settled_limit 5
+  @listed [:id, :state, :allocation, :amount_minor, :expires_at, :closed_at]
+
+  # Every open decision on the case stays discoverable, newest first, followed
+  # by a few recently finished ones. Competing proposals are legitimate.
+  def listed_locked(case_id) do
+    with true <- Ash.DataLayer.in_transaction?(Purchase),
+         {:ok, open} <- decisions(case_id, :open, @open_limit + 1),
+         {:ok, settled} <- decisions(case_id, :settled, @settled_limit) do
+      {:ok,
+       %{
+         decisions: Enum.take(open, @open_limit) ++ settled,
+         open_decisions: length(Enum.take(open, @open_limit)),
+         more_open_decisions?: length(open) > @open_limit
+       }}
+    end
+  end
+
+  defp decisions(case_id, kind, limit) do
+    FixtureCommercialDecision
+    |> Ash.Query.filter(purchase_id == ^case_id)
+    |> listed_filter(kind)
+    |> Ash.Query.sort(id: :desc)
+    |> Ash.Query.limit(limit)
+    |> Ash.read(authorize?: false)
+    |> case do
+      {:ok, rows} -> {:ok, Enum.map(rows, &Map.take(&1, @listed))}
+      error -> error
+    end
+  end
+
+  defp listed_filter(query, :open),
+    do:
+      Ash.Query.filter(
+        query,
+        state in [:proposed, :approved] or (state == :applied and is_nil(closed_at))
+      )
+
+  defp listed_filter(query, :settled),
+    do:
+      Ash.Query.filter(
+        query,
+        state in [:rejected, :withdrawn, :expired, :invalidated] or
+          (state == :applied and not is_nil(closed_at))
+      )
 
   defp record_review(:approve, decision, purchase, authority) do
     with {:ok, digest} <- binding(purchase, decision),

@@ -20,7 +20,13 @@ defmodule NewYouWeb.RegistrationBoundary do
   if Mix.env() in [:dev, :test] do
     # The commercial case operator view is a TEST-only browser surface.
     @operator_paths ["/dev/support/account-access", "/dev/support/reconciliation"] ++
-                      if(Mix.env() == :test, do: ["/dev/operator/commercial-case"], else: [])
+                      if(Mix.env() == :test,
+                        do: [
+                          "/dev/operator/commercial-case/en",
+                          "/dev/operator/commercial-case/af"
+                        ],
+                        else: []
+                      )
 
     def call(%{request_path: path} = conn, opts) when path in @operator_paths do
       conn =
@@ -254,10 +260,11 @@ defmodule NewYouWeb.RegistrationBoundary do
 
   if Mix.env() == :test do
     defp dispatch(
-           %Plug.Conn{method: method, request_path: "/dev/operator/commercial-case"} = conn,
+           %Plug.Conn{method: method, path_info: ["dev", "operator", "commercial-case", locale]} =
+             conn,
            _opts
          )
-         when method in ["GET", "POST"] do
+         when method in ["GET", "POST"] and locale in ["en", "af"] do
       action = if method == "POST", do: :submit, else: :show
       dispatch_browser_request(conn, action, NewYouWeb.CommercialCaseController)
     end

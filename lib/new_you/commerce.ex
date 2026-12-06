@@ -113,6 +113,32 @@ defmodule NewYou.Commerce do
   end
 
   @doc """
+  Refuse one TEST operator mutation that the browser view cannot bind to an
+  authorised Finance decision. Records bounded denial evidence for the current
+  canonical actor and changes no commercial state.
+  """
+  @spec refuse_fixture_operator_action(
+          NewYou.Identity.session_credentials(),
+          Ecto.UUID.t() | nil,
+          Ecto.UUID.t() | nil,
+          {atom(), String.t()}
+        ) :: {:error, :commercial_correction_unavailable}
+  if Mix.env() == :test do
+    def refuse_fixture_operator_action(credentials, reference, grant, {intent, view}),
+      do:
+        NewYou.Commerce.FixtureCommercialDecisions.refuse_operator(
+          credentials,
+          reference,
+          grant,
+          intent,
+          view
+        )
+  else
+    def refuse_fixture_operator_action(_, _, _, _),
+      do: {:error, :commercial_correction_unavailable}
+  end
+
+  @doc """
   Read one accepted synthetic commercial case through the current actor's view.
   The projection requires case purpose and commits selected disclosure evidence
   before returning. All unavailable cases use the same error.

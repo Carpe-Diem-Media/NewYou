@@ -3,12 +3,15 @@ if Mix.env() == :test do
     @moduledoc false
     # TEST-only Finance and Support view of one local-fixture commercial case.
     # Every request revalidates authority through Commerce; the page holds no
-    # workflow state beyond the sealed case binding of the last committed read.
+    # workflow state beyond sealed bindings to the case, and to the exact
+    # decision or proposal submission each form was rendered for.
 
     use NewYouWeb, :controller
 
     alias NewYou.{Commerce, Identity}
     alias NewYouWeb.CommercialCaseHTML
+
+    require Logger
 
     plug :require_development_entry
     plug :require_current_session
@@ -16,6 +19,15 @@ if Mix.env() == :test do
     @salt "fp002 commercial case operator state"
     @max_age 300
     @actions ~w(propose approve reject withdraw apply reconcile close)
+    @intents %{
+      "propose" => :propose,
+      "approve" => :approve,
+      "reject" => :reject,
+      "withdraw" => :withdraw,
+      "apply" => :apply,
+      "reconcile" => :reconcile,
+      "close" => :close
+    }
 
     @doc false
     def show(conn, _params), do: page(conn, :start, %{})
@@ -58,22 +70,55 @@ if Mix.env() == :test do
         )
         when action in @actions and is_binary(grant) do
       case unseal(conn, token) do
-        {:ok, state} ->
-          # Commerce owns every decision. A denied action re-reads the case so
-          # the operator sees committed status rather than an assumed outcome.
-          case perform(action, credentials(conn), grant, state, params) do
-            {:ok, _} -> read(conn, state, {:committed, action})
-            _ -> conn |> put_status(:conflict) |> read(state, {:refused, action})
-          end
-
-        _ ->
-          unavailable(conn)
+        {:ok, state} -> act(conn, action, grant, state, params)
+        _ -> unavailable(conn)
       end
     end
 
     def submit(conn, _params), do: unavailable(conn)
 
-    defp perform("propose", credentials, grant, state, params) do
+    # Commerce owns every decision. The page reports only the owner's answer:
+    # refused, committed (with a fresh read when inspection is still allowed),
+    # or unconfirmed when the call ended without a result.
+    defp act(conn, action, grant, state, params) do
+      intent = Map.fetch!(@intents, action)
+      decision = state["decision"]
+
+      if bound?(action, state) do
+        case perform(action, credentials(conn), grant, state, params) do
+          {:ok, %{id: id}} -> report(conn, state, {:committed, action, id})
+          {:uncertain, kind} -> uncertain(conn, state, action, kind)
+          _ -> conn |> put_status(:conflict) |> report(state, {:refused, action, decision})
+        end
+      else
+        reference = if action == "propose", do: state["case"], else: decision
+
+        Commerce.refuse_fixture_operator_action(
+          credentials(conn),
+          reference,
+          grant,
+          {intent, state["view"]}
+        )
+
+        conn |> put_status(:conflict) |> report(state, {:refused, action, decision})
+      end
+    end
+
+    # Mutations belong to the Finance view, and each one carries the exact
+    # binding its form was rendered for.
+    defp bound?(_action, %{"view" => view}) when view != "finance", do: false
+    defp bound?("propose", state), do: is_binary(state["operation"]) and is_nil(state["decision"])
+    defp bound?(_action, state), do: is_binary(state["decision"]) and is_nil(state["operation"])
+
+    defp perform(action, credentials, grant, state, params) do
+      call(action, credentials, grant, state, params)
+    rescue
+      error -> {:uncertain, error.__struct__}
+    catch
+      kind, _ -> {:uncertain, kind}
+    end
+
+    defp call("propose", credentials, grant, state, params) do
       with {:ok, component, allocation} <- component(params["component"]),
            %{^component => amount} <- state["allocation"] do
         Commerce.propose_fixture_commercial_correction(credentials, grant, %{
@@ -81,30 +126,47 @@ if Mix.env() == :test do
           payment_id: state["payment"],
           allocation: allocation,
           amount_minor: amount,
-          reason: :unused_component
+          reason: :unused_component,
+          operation_id: state["operation"]
         })
       end
     end
 
-    defp perform(action, credentials, grant, %{"decision" => id}, _params)
-         when action in ~w(approve reject withdraw) and is_binary(id) do
+    defp call(action, credentials, grant, %{"decision" => id}, _params)
+         when action in ~w(approve reject withdraw) do
       Commerce.review_fixture_commercial_correction(credentials, grant, id, review(action))
     end
 
-    defp perform("apply", credentials, grant, %{"decision" => id}, _params) when is_binary(id),
+    defp call("apply", credentials, grant, %{"decision" => id}, _params),
       do: Commerce.apply_fixture_commercial_correction(credentials, grant, id)
 
-    defp perform(action, credentials, grant, %{"decision" => id}, _params)
-         when action in ~w(reconcile close) and is_binary(id) do
-      finish = if action == "reconcile", do: :reconcile, else: :close
-      Commerce.finish_fixture_commercial_correction(credentials, grant, id, finish)
+    defp call(action, credentials, grant, %{"decision" => id}, _params)
+         when action in ~w(reconcile close) do
+      Commerce.finish_fixture_commercial_correction(credentials, grant, id, review(action))
     end
 
-    defp perform(_, _, _, _, _), do: {:error, :commercial_correction_unavailable}
+    # The owner's answer stays reported even when the follow-up read is no
+    # longer authorised; that page discloses nothing about the case.
+    defp report(conn, state, result) do
+      case fetch(conn, state) do
+        {:ok, projection} -> show_case(conn, state, projection, result)
+        _ -> page(conn, :outcome, %{result: result, state: seal(conn, base(state))})
+      end
+    end
+
+    defp uncertain(conn, state, action, kind) do
+      Logger.warning("FP-002 operator action outcome unconfirmed (#{inspect(kind)})")
+
+      conn
+      |> put_status(:service_unavailable)
+      |> page(:uncertain, %{result: {:uncertain, action, nil}, state: seal(conn, base(state))})
+    end
 
     defp review("approve"), do: :approve
     defp review("reject"), do: :reject
     defp review("withdraw"), do: :withdraw
+    defp review("reconcile"), do: :reconcile
+    defp review("close"), do: :close
 
     defp view("finance"), do: {:ok, "finance"}
     defp view("support"), do: {:ok, "support"}
@@ -114,31 +176,42 @@ if Mix.env() == :test do
     defp component("assessment"), do: {:ok, "assessment", :assessment}
     defp component(_), do: :error
 
-    defp read(conn, %{"case" => id, "view" => view, "grant" => grant}, result) do
-      role = if view == "finance", do: :finance, else: :support
-
-      case Commerce.read_fixture_operator_case(credentials(conn), id, {role, grant}) do
-        {:ok, projection} ->
-          state = %{
-            "case" => id,
-            "view" => view,
-            "grant" => grant,
-            "payment" => projection[:payment_id],
-            "allocation" => allocation(projection),
-            "decision" => projection[:latest_decision] && projection.latest_decision.id
-          }
-
-          page(conn, :case, %{
-            role: role,
-            case: projection,
-            result: result,
-            state: seal(conn, state)
-          })
-
-        _ ->
-          unavailable(conn)
+    defp read(conn, state, result) do
+      case fetch(conn, state) do
+        {:ok, projection} -> show_case(conn, state, projection, result)
+        _ -> unavailable(conn)
       end
     end
+
+    defp fetch(conn, %{"case" => id, "view" => view, "grant" => grant}) do
+      role = if view == "finance", do: :finance, else: :support
+      Commerce.read_fixture_operator_case(credentials(conn), id, {role, grant})
+    end
+
+    defp show_case(conn, %{"case" => id, "view" => view, "grant" => grant}, projection, result) do
+      state = %{
+        "case" => id,
+        "view" => view,
+        "grant" => grant,
+        "payment" => projection[:payment_id],
+        "allocation" => allocation(projection)
+      }
+
+      decisions = projection[:decisions] || []
+
+      page(conn, :case, %{
+        role: if(view == "finance", do: :finance, else: :support),
+        case: projection,
+        decisions: decisions,
+        result: result,
+        state: seal(conn, state),
+        propose_state: seal(conn, Map.put(state, "operation", Ash.UUID.generate())),
+        decision_states:
+          Map.new(decisions, &{&1.id, seal(conn, Map.put(state, "decision", &1.id))})
+      })
+    end
+
+    defp base(state), do: Map.take(state, ~w(case view grant payment allocation))
 
     defp allocation(%{accepted_allocation: allocation}),
       do:
@@ -185,6 +258,8 @@ if Mix.env() == :test do
     end
 
     defp page(conn, view, assigns) do
+      locale = List.last(conn.path_info)
+
       conn
       |> put_resp_header(
         "content-security-policy",
@@ -194,7 +269,21 @@ if Mix.env() == :test do
       |> put_view(html: CommercialCaseHTML)
       |> render(
         :index,
-        Map.merge(%{view: view, role: nil, case: nil, result: nil, state: nil}, assigns)
+        Map.merge(
+          %{
+            view: view,
+            locale: locale,
+            path: "/dev/operator/commercial-case/" <> locale,
+            role: nil,
+            case: nil,
+            decisions: [],
+            result: nil,
+            state: nil,
+            propose_state: nil,
+            decision_states: %{}
+          },
+          assigns
+        )
       )
     end
   end

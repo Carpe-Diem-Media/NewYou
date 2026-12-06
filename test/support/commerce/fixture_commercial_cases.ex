@@ -65,7 +65,7 @@ defmodule NewYou.Commerce.FixtureCommercialCases do
              purchase.recipient_id,
              Map.keys(terms.components)
            ),
-         {:ok, details} <- role_details(role, purchase, correction),
+         {:ok, details} <- role_details(role, source, purchase, correction),
          {:ok, dispute_status} <- dispute_status(role, payment),
          {:ok, _} <- record_disclosure(purchase, actor, grant, role) do
       projection = project(role, purchase, terms, payment, status, correction.status, rights)
@@ -172,13 +172,10 @@ defmodule NewYou.Commerce.FixtureCommercialCases do
 
   defp component_labels(terms), do: Enum.sort(Map.keys(terms.components))
 
-  defp role_details(:finance, purchase, correction) do
-    with {:ok, decision} <- FixtureCommercialDecisions.latest_locked(purchase.id),
+  defp role_details(:finance, source, purchase, correction) do
+    with {:ok, decisions} <- decisions(source, purchase.id),
          {:ok, exhausted?} <- FixtureRefunds.exhausted_paystack_work?(purchase.id) do
-      details = %{
-        latest_decision: decision,
-        outstanding_amount_minor: correction.outstanding_minor
-      }
+      details = Map.put(decisions, :outstanding_amount_minor, correction.outstanding_minor)
 
       {:ok,
        if(exhausted?,
@@ -188,7 +185,16 @@ defmodule NewYou.Commerce.FixtureCommercialCases do
     end
   end
 
-  defp role_details(_, _, _), do: {:ok, %{}}
+  defp role_details(_, _, _, _), do: {:ok, %{}}
+
+  # The operator page lists every open decision so competing proposals stay
+  # actionable. The shared Finance projection keeps its latest-decision shape.
+  defp decisions(:local_fixture, id), do: FixtureCommercialDecisions.listed_locked(id)
+
+  defp decisions(_, id) do
+    with {:ok, latest} <- FixtureCommercialDecisions.latest_locked(id),
+         do: {:ok, %{latest_decision: latest}}
+  end
 
   defp dispute_status(:recipient, _), do: {:ok, %{}}
   defp dispute_status(_, nil), do: {:ok, %{}}
