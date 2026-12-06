@@ -6,8 +6,8 @@
     "WELL-195"
   ],
   "implementation_revision": {
-    "git_sha": "b05fa0e341ce665a33fdbc104e55a0ea263304d5",
-    "semantics": "Known TEST dispute admission, minimized evidence, bounded restart recovery, terminal contradiction fencing, and source-specific correction. Signed DEV dispute webhooks reject malformed dispute shapes as unsupported; valid events persist and independently confirm the durable receipt before acknowledgement. Entitlements applies Paystack effects through private Paystack-scoped PlanRight actions in DEV/TEST, while fixture-only suspend/restore actions remain TEST-only. A processed refund remains evidence until Entitlements applies the right transition. Partial bundle amounts remain unresolved without qualified component adjudication."
+    "git_sha": "391dffa937dc7feb47e76bfdf4c941572f397523",
+    "semantics": "Controlled TEST dispute admission, source-bound TEST terminal qualification, one Commerce aggregate precedence reflected by Entitlements, bounded read/restart recovery, terminal contradiction fencing, and source-specific correction. Signed DEV dispute webhooks return HTTP 400 for every charge.dispute event and create no receipt, case, effect, or job. DEV dispute reads are denied before Finch and cannot reserve legacy campaign ledger slots. Controlled synthetic TEST ingress and loopback reconciliation remain available. Restoration rechecks payer and recipient privacy before right mutation; final loss ends only the affected right, including when delivery occurs later. A processed refund remains evidence until Entitlements applies the right transition. Partial bundle amounts remain unresolved without qualified component adjudication."
   },
   "authoritative_domain": "NewYou.Commerce",
   "collaborating_domains": [
@@ -56,7 +56,7 @@
         "deliver",
         "flag_terminal_disagreement"
       ],
-      "caller_boundary": "Only a verified TEST source can bind; the purchase lock serializes corrections.",
+      "caller_boundary": "Only a verified TEST source can bind; the purchase lock serializes corrections. TEST terminal qualification requires a bound qualified receipt for payment, dispute, source, and component scope.",
       "source_ids": [
         "case",
         "evidence",
@@ -85,7 +85,7 @@
         "suspend_paystack_dispute",
         "restore_paystack_dispute"
       ],
-      "caller_boundary": "Private Paystack-scoped actions exist in DEV and TEST; fixture-only suspend/restore actions remain TEST-only. Entitlements applies qualified effects and checks restoration guards.",
+      "caller_boundary": "Private Paystack-scoped actions exist in DEV and TEST; fixture-only suspend/restore actions remain TEST-only. Entitlements applies Commerce-qualified effects and rechecks restoration privacy, suppression, and source guards before mutation.",
       "source_ids": [
         "plan_right",
         "entitlements",
@@ -116,13 +116,15 @@
         "exact dispute ID"
       ],
       "returns": [
-        "case ID or unavailable"
+        "unsupported for every charge.dispute event",
+        "unauthenticated when webhook authentication fails",
+        "unavailable when durable payment evidence cannot be recorded"
       ],
       "side_effects": [
-        "Binds a TEST case and schedules a read."
+        "DEV dispute admission remains closed; no dispute receipt, case, effect, or worker is created."
       ],
       "caller_constraints": [
-        "DEV requires an exact scoped admission; no discovery scan."
+        "DEV Paystack TEST webhook configuration and signature authentication are required; authentication does not admit charge.dispute events."
       ],
       "source_ids": [
         "reconcile",
@@ -185,12 +187,11 @@
         "legacy signature headers"
       ],
       "returns": [
-        "ok after durable dispute receipt confirmation",
-        "unsupported for invalid dispute shape",
-        "unavailable for failed durable processing"
+        "unsupported for every charge.dispute event",
+        "unauthenticated when webhook authentication fails"
       ],
       "side_effects": [
-        "Valid dispute events are persisted through PaystackDisputeEvidence before the webhook receives success."
+        "DEV dispute admission remains closed; no dispute receipt, case, effect, or worker is created."
       ],
       "caller_constraints": [
         "DEV Paystack TEST webhook configuration and signature authentication are required."
@@ -198,6 +199,30 @@
       "source_ids": [
         "webhook_ingress",
         "evidence"
+      ]
+    },
+    {
+      "module": "NewYou.Commerce.PaystackCampaignTransport",
+      "function": "attach_dispute_read",
+      "arity": 2,
+      "visibility": "internal",
+      "arguments": [
+        "request",
+        "bounded read round"
+      ],
+      "returns": [
+        "campaign_budget_unavailable"
+      ],
+      "side_effects": [
+        "DEV dispute egress is rejected before Finch and without a legacy ledger write; the controlled TEST loopback reader does not use this campaign transport."
+      ],
+      "caller_constraints": [
+        "Campaign binding and dispute scope do not authorize dispute egress."
+      ],
+      "source_ids": [
+        "campaign_transport",
+        "campaign_transport_tests",
+        "dev_webhook_proof"
       ]
     }
   ],
@@ -241,7 +266,7 @@
   ],
   "request_flow": [
     {
-      "summary": "A signed TEST fixture webhook or a scoped exact known-ID read binds evidence to the verified payment. Genuine DEV dispute webhook admission remains closed.",
+      "summary": "Controlled synthetic TEST ingress can bind evidence to a verified payment. Genuine DEV dispute webhook admission remains closed, and dispute egress cannot reserve legacy campaign capacity.",
       "source_ids": [
         "evidence",
         "reconcile",
@@ -343,10 +368,12 @@
       ]
     },
     {
-      "summary": "Recipient posture and TEST suppression guard restoration.",
+      "summary": "Payer and recipient posture and suppression are rechecked before TEST restoration mutation and through the Entitlements visibility projection.",
       "source_ids": [
         "rights",
-        "entitlements"
+        "entitlements",
+        "commerce",
+        "tests"
       ]
     },
     {
@@ -362,6 +389,17 @@
       "source_ids": [
         "observation",
         "projection"
+      ]
+    },
+    {
+      "summary": "DEV dispute admission and egress remain closed even when ordinary payment/refund configuration, a campaign binding, or a dispute scope is present. TEST terminal qualification is bound to a qualified receipt and its exact payment, dispute, source, and component scope.",
+      "source_ids": [
+        "webhook_ingress",
+        "dev_webhook_proof",
+        "campaign_transport",
+        "campaign_transport_tests",
+        "case",
+        "tests"
       ]
     }
   ],
@@ -403,6 +441,15 @@
   ],
   "failure_recovery": [
     {
+      "summary": "A fresh BEAM recovers a process killed after the durable read reservation but before receipt creation by running the generated AshOban read_due trigger; the generated delivery trigger then acknowledges the resulting consequence once.",
+      "source_ids": [
+        "case",
+        "reconcile",
+        "restart",
+        "tests"
+      ]
+    },
+    {
       "summary": "AshOban read_due recovers a known dispute after restart when no read job is queued; six exhausted read rounds stop further provider calls. An unacknowledged consequence with no delivery job is recovered by the existing deliver trigger after restart.",
       "source_ids": [
         "case",
@@ -431,12 +478,27 @@
         "a partial amount equal to a standalone component price stays unresolved and source-bound",
         "the Paystack correction fence holds dispute-first and refund-first orderings",
         "equal purchases remain separate when one is disputed and the other refunded",
-        "authenticated Paystack dispute evidence is durable, replay safe, and fences refunds"
+        "authenticated Paystack dispute evidence is durable, replay safe, and fences refunds",
+        "synthetic terminal qualification rejects missing bound evidence",
+        "payer and recipient suppression prevent restore mutation and acknowledgement",
+        "reservation commit process loss recovers through the generated worker",
+        "stale signed charge success ingress cannot resurrect access after dispute finality",
+        "competing refund and terminal disagreement preserve the refund fence",
+        "superseded contradictory evidence after acked restoration survives exhausted reads",
+        "an ambiguous dispute after a refund claim withholds grants without suspending rights",
+        "a pending terminal contradiction outranks another unresolved dispute"
       ],
-      "proves": "Synthetic TEST source binding, terminal contradiction fencing, existing AshOban trigger recovery, unresolved component ambiguity, and source-specific correction paths through NewYou Commerce and Entitlements.",
+      "proves": "Synthetic TEST source binding, qualified terminal evidence, one Commerce aggregate precedence projected consistently to visibility and Entitlements, terminal contradiction fencing, privacy-guarded rights mutation, component convergence, and bounded AshOban recovery through Commerce and Entitlements.",
       "limits": "Does not establish Paystack empirical behavior, provider ordering, sandbox support, or provider-stage qualification.",
       "source_ids": [
-        "tests"
+        "tests",
+        "case",
+        "evidence",
+        "reconcile",
+        "commerce",
+        "webhook_ingress",
+        "rights",
+        "refund"
       ]
     },
     {
@@ -468,9 +530,10 @@
       "cases": [
         "read_recovery mode schedules the existing read_due trigger after restart",
         "read_exhaustion mode verifies six bounded rounds and no later read scheduling",
-        "effect_only mode recovers the existing deliver trigger and verifies no duplicate delivery"
+        "effect_only mode recovers the existing deliver trigger and verifies no duplicate delivery",
+        "reservation_recovery mode recovers a committed reservation through the generated read_due worker in a fresh BEAM"
       ],
-      "proves": "FreshMix subprocess recovery through existing AshOban triggers with the P815Port harness.",
+      "proves": "FreshMix subprocess recovery through generated AshOban triggers with the P815Port harness, including process loss after reservation commit and before receipt persistence.",
       "limits": "Uses local loopback/synthetic TEST evidence; makes no Paystack request and does not certify provider stages.",
       "source_ids": [
         "restart"
@@ -479,15 +542,41 @@
     {
       "path": "test/proof/well190_dev_checkout.exs",
       "cases": [
-        "signed malformed dispute events return 400 without a receipt",
-        "valid signed dispute events persist a receipt before 200"
+        "signed charge.dispute events return 400 without a receipt, case, effect, or job",
+        "ordinary payment/refund settings and an exact dispute scope cannot reserve a campaign slot"
       ],
-      "proves": "DEV webhook classification rejects invalid dispute shapes without retrying them and returns success only after a valid source-bound dispute receipt is independently visible.",
-      "limits": "The proof uses a local synthetic provider response and does not establish Paystack empirical behavior or external transport.",
+      "proves": "DEV signed dispute events return HTTP 400 without creating dispute receipts, cases, effects, or jobs; a bound dispute read is denied before Finch and leaves the legacy campaign ledger empty. The local proof makes no external provider request.",
+      "limits": "The proof uses local synthetic requests and does not establish Paystack empirical behavior or external transport.",
       "source_ids": [
         "dev_webhook_proof",
         "webhook_ingress",
-        "evidence"
+        "evidence",
+        "campaign_transport"
+      ]
+    },
+    {
+      "path": "test/new_you/commerce/paystack_campaign_transport_test.exs",
+      "cases": [
+        "dispute reads cannot consume the legacy campaign ledger"
+      ],
+      "proves": "With a campaign binding and dispute scope present, the TEST campaign adapter rejects dispute attachment before Finch and creates no ledger slot; DEV denial is also exercised by the well190 local proof.",
+      "limits": "The TEST loopback reconciliation path is proved separately and does not certify provider behavior or external transport.",
+      "source_ids": [
+        "campaign_transport_tests",
+        "campaign_transport",
+        "dev_webhook_proof"
+      ]
+    },
+    {
+      "path": "test/new_you/commerce/hosted_refund_test.exs",
+      "cases": [
+        "a final loss before component delivery ends the affected held component"
+      ],
+      "proves": "A TEST final-loss consequence converges a held component before delivery and is idempotent on retry without ending an unrelated component.",
+      "limits": "Uses controlled TEST evidence and does not establish provider behavior.",
+      "source_ids": [
+        "component_tests",
+        "rights"
       ]
     }
   ],
@@ -509,28 +598,33 @@
   ],
   "reuse": [
     {
-      "summary": "REUSE \u2014 From Store source revision 949821ac589addb6e595f6333370ed65cf8d5ef7, reuse only the general verified-evidence deduplication and source-identity patterns. NewYou implements them with Commerce-owned receipts/cases and Entitlements source ownership; Store dispute business semantics are NOT REUSABLE AS-IS. NewYou tests: \u201cauthenticated Paystack dispute evidence is durable, replay safe, and fences refunds\u201d and \u201cequal purchases remain separate when one is disputed and the other refunded.\u201d",
+      "summary": "REUSE \u2014 At Store source revision 949821ac589addb6e595f6333370ed65cf8d5ef7, reuse only generic verified-evidence identity patterns: lib/store/payments/provider_event.ex#Store.Payments.ProviderEvent (identity and :ingest, lines 56\u201390), lib/store/payments/observation_evidence.ex#record/2 (lines 8\u201353), and test/store/payments/provider_observation_test.exs#Store.Payments.ProviderObservationTest (exact target matching and unresolved outcomes). NewYou owns its receipts and semantics; the corresponding NewYou proof is \u201cauthenticated Paystack dispute evidence is durable, replay safe, and fences refunds\u201d and \u201cequal purchases remain separate when one is disputed and the other refunded.\u201d NewYou persistence is in priv/repo/migrations/20261205144846_well195_paystack_dispute_receipts.exs and priv/repo/migrations/20261205145310_well195_paystack_dispute_cases.exs. Store dispute business semantics are not reused as-is.",
       "source_ids": [
         "store_assessment",
         "evidence",
         "receipt",
-        "rights",
-        "tests"
+        "tests",
+        "parser_tests",
+        "migration",
+        "case_migration"
       ]
     },
     {
-      "summary": "EXTEND \u2014 At Store source revision 949821ac589addb6e595f6333370ed65cf8d5ef7, extend the provider-event/receipt and known-reference recovery patterns with NewYou minimized source-bound observations and bounded AshOban read/delivery triggers. Do not inherit Store Paystack verification or claim its workers prove NewYou recovery. NewYou tests: \u201cAshOban recovers a known dispute read after restart when no read job exists,\u201d \u201cAshOban stops dispute reads after six rounds, including after restart,\u201d and \u201ca crash after committing the right retries the unacknowledged consequence.\u201d",
+      "summary": "EXTEND \u2014 At Store source revision 949821ac589addb6e595f6333370ed65cf8d5ef7, extend the provider-event, receipt-first and known-reference patterns from lib/store/payments/provider_event.ex#Store.Payments.ProviderEvent, lib/store/payments/webhook_receipt.ex#Store.Payments.WebhookReceipt (ingest and idempotency, lines 100\u2013152 and 218\u2013246), and lib/store/payments/refunds.ex#process_refund_webhook_receipt/2 and ingest_provider_event/4 (lines 157\u2013183 and 346\u2013363) with NewYou minimized source-bound dispute observations and bounded AshOban read/delivery triggers. NewYou tests \u201creservation commit process loss recovers through the generated worker,\u201d \u201cAshOban recovers a known dispute read after restart when no read job exists,\u201d and \u201cAshOban stops dispute reads after six rounds, including after restart\u201d prove NewYou recovery. Do not inherit Store Paystack verification or claim Store workers prove NewYou recovery. NewYou persistence is linked to the dispute receipt, case, and bound-read-history migrations.",
       "source_ids": [
         "store_assessment",
         "evidence",
         "receipt",
         "reconcile",
         "restart",
-        "tests"
+        "tests",
+        "migration",
+        "case_migration",
+        "migration_7"
       ]
     },
     {
-      "summary": "COMPOSE \u2014 At Store source revision 949821ac589addb6e595f6333370ed65cf8d5ef7, compose the evidence/dedupe and source-convergence concepts through NewYou Commerce\u2019s purchase-locked refund/dispute fence and Entitlements\u2019 source-specific right actions. NewYou tests: \u201cthe Paystack correction fence holds dispute-first and refund-first orderings,\u201d \u201cequal purchases remain separate when one is disputed and the other refunded,\u201d and both terminal contradiction tests.",
+      "summary": "COMPOSE \u2014 At Store source revision 949821ac589addb6e595f6333370ed65cf8d5ef7, compose the generic source-convergence validation in lib/store/entitlements/source_convergence.ex#derive_locked_source_state/2 and test/store/entitlements/source_convergence_validator_test.exs#Store.Entitlements.SourceConvergenceValidatorTest (including fail-closed source identity cases) through NewYou Commerce\u2019s purchase-locked refund/dispute fence and Entitlements\u2019 source-specific right actions. NewYou tests \u201cthe Paystack correction fence holds dispute-first and refund-first orderings,\u201d \u201ccompeting refund and terminal disagreement preserve the refund fence,\u201d and \u201can ambiguous dispute after a refund claim withholds grants without suspending rights\u201d cover the composed behavior. NewYou persistence is in the Paystack dispute consequence and qualified-effect migrations; Store source-convergence rules are not imported as business authority.",
       "source_ids": [
         "store_assessment",
         "case",
@@ -538,11 +632,13 @@
         "refund",
         "rights",
         "tests",
-        "commerce"
+        "commerce",
+        "migration_3",
+        "migration_4"
       ]
     },
     {
-      "summary": "INTRODUCE \u2014 At Store source revision 949821ac589addb6e595f6333370ed65cf8d5ef7, introduce the NewYou-owned Paystack dispute-versus-refund lifecycle, minimized dispute receipt/case state, terminal disagreement fence, and unresolved partial-bundle disposition. No Store dispute lifecycle is copied. NewYou tests: \u201ccontradictory terminal evidence fences restored access until a current read resolves it,\u201d \u201ccontradictory terminal evidence cannot resurrect a lost right,\u201d and \u201ca partial amount equal to a standalone component price stays unresolved and source-bound.\u201d",
+      "summary": "INTRODUCE \u2014 At Store source revision 949821ac589addb6e595f6333370ed65cf8d5ef7, introduce the NewYou-owned Paystack dispute-versus-refund lifecycle, minimized receipt/case state, terminal disagreement fence, and unresolved partial-bundle disposition. Store\u2019s priv/repo/migrations/20261010120000_jc_287_provider_observation_evidence.exs (provider-observation fields and indexes), priv/repo/migrations/20260310100000_phase_28_webhook_receipt_evidence_retention.exs (evidence_purged_at), and priv/repo/migrations/20260222162948_phase_05_uniqueness.exs (receipt idempotency) are reference patterns only; no Store dispute lifecycle is copied. NewYou tests \u201ccontradictory terminal evidence fences restored access until a current read resolves it,\u201d \u201ccontradictory terminal evidence cannot resurrect a lost right,\u201d and \u201ca partial amount equal to a standalone component price stays unresolved and source-bound\u201d establish the NewYou behavior.",
       "source_ids": [
         "store_assessment",
         "case",
@@ -550,11 +646,15 @@
         "receipt",
         "fence",
         "tests",
-        "commerce"
+        "commerce",
+        "migration",
+        "case_migration",
+        "migration_4",
+        "migration_7"
       ]
     },
     {
-      "summary": "REPLACE \u2014 None. Store Paystack dispute semantics and its incomplete provider adapter are not substituted for NewYou Commerce behavior; no Store module or migration replaces a NewYou owner interface. The unresolved-bundle test confirms the NewYou implementation retains the refund fence and leaves an equal separate purchase unaffected.",
+      "summary": "REPLACE \u2014 None. Store Paystack dispute semantics and its incomplete provider adapter are not substituted for NewYou Commerce behavior; no Store module or migration replaces a NewYou owner interface. NewYou tests \u201cthe Paystack correction fence holds dispute-first and refund-first orderings\u201d and \u201ca partial amount equal to a standalone component price stays unresolved and source-bound\u201d protect the NewYou lifecycle.",
       "source_ids": [
         "store_assessment",
         "case",
@@ -599,7 +699,7 @@
       "id": "case",
       "path": "lib/new_you/commerce/paystack_dispute_case.ex",
       "symbol": "NewYou.Commerce.PaystackDisputeCase",
-      "sha256": "4a605f188d80894c930528768775f0528bb1fc8b0d85103ed3a51d5a216bb075"
+      "sha256": "e2d35e627fa8200d0881938047eb773d47168e9435ebf9694c16c0a0e82ec538"
     },
     {
       "id": "receipt",
@@ -611,13 +711,13 @@
       "id": "evidence",
       "path": "lib/new_you/commerce/paystack_dispute_evidence.ex",
       "symbol": "NewYou.Commerce.PaystackDisputeEvidence",
-      "sha256": "ff566b9e5de4f139ad07a5c8ec5dfb07125fb38c3db583805b38804d6fbe85d3"
+      "sha256": "1415025059b39abea26daa5d4007871b096d7d7321165373ff19b9f07f234bc7"
     },
     {
       "id": "reconcile",
       "path": "lib/new_you/commerce/paystack_dispute_reconciliation.ex",
       "symbol": "NewYou.Commerce.PaystackDisputeReconciliation",
-      "sha256": "05e5b0dfbdb733ec6bd57f9153b8c61a5f0a4b1577e527185efb2fd794b13c2f"
+      "sha256": "5ad3471f3a689bc6816f554281284a491474bd43d0a5e3806eb3df4bee2e0818"
     },
     {
       "id": "observation",
@@ -641,7 +741,7 @@
       "id": "rights",
       "path": "test/support/entitlements/synthetic_rights.ex",
       "symbol": "NewYou.Entitlements.SyntheticRights",
-      "sha256": "2c3d382e8311ab2ba519a4a1b9976d3296de35d961b329f618777ceca5dd9b90"
+      "sha256": "2849b2946734d41a649f7a89b7f22d2a55afb2b2714dc2166b46f77f191ab21b"
     },
     {
       "id": "entitlements",
@@ -653,7 +753,7 @@
       "id": "tests",
       "path": "test/new_you/commerce/paystack_refund_source_test.exs",
       "symbol": "NewYou.Commerce.PaystackRefundSourceTest",
-      "sha256": "81f2fcdb1317d0dac0afc47d8d8571fe47e98f2b7c887f0bd55af95106c0d75a"
+      "sha256": "83ca2188c895409007010bd09eef3de35235e17d759239d781671864591aad07"
     },
     {
       "id": "parser_tests",
@@ -719,7 +819,7 @@
       "id": "restart",
       "path": "test/proof/well195_paystack_dispute_restart.exs",
       "symbol": "PaystackDispute",
-      "sha256": "a93e1aa493aef693e189cc3e4628b5bc46ae725dfcdbb2996bab25e22d28cb39"
+      "sha256": "9b764cc7d11158b198a5a11d70340e2e8707bfe08aad1e03ad0b2a169038220f"
     },
     {
       "id": "projection",
@@ -767,13 +867,13 @@
       "id": "commerce",
       "path": "lib/new_you/commerce.ex",
       "symbol": "NewYou.Commerce",
-      "sha256": "cdfb54a1fc03bce6c7e4d00e03617f140e69c39525eed1b693c4238d181b5748"
+      "sha256": "9ae8d2a40c632a17ef29b756b557136cbc6178f6b57802075991ec4ab5673d71"
     },
     {
       "id": "webhook_ingress",
       "path": "lib/new_you/commerce/hosted_payment_evidence.ex",
       "symbol": "NewYou.Commerce.HostedPaymentEvidence",
-      "sha256": "344ae8703a44379173e87095ef24744c237a497c523b2cf811a15ae866880edd"
+      "sha256": "e491ad4bc949df585abac5e5cfcc85916340c6e6d2f93eda4daaf9c596cb58df"
     },
     {
       "id": "plan_right",
@@ -785,7 +885,25 @@
       "id": "dev_webhook_proof",
       "path": "test/proof/well190_dev_checkout.exs",
       "symbol": "NewYou.Proof.DevelopmentCheckout",
-      "sha256": "8fcbc31359ce94ed9d1c8a01a5c39f9d60625868f96d138cbd5cbc2fc0eb74b4"
+      "sha256": "78043e7a7ea0b17cc8298ddb6291d7025f7ba3df75ac2661666dc6a6465effe6"
+    },
+    {
+      "id": "campaign_transport",
+      "path": "lib/new_you/commerce/paystack_campaign_transport.ex",
+      "symbol": "NewYou.Commerce.PaystackCampaignTransport",
+      "sha256": "8611002e446cc4b10a1d75dcf38d5184519f50d5f7a5a8e5946b59d89c6ce8cb"
+    },
+    {
+      "id": "campaign_transport_tests",
+      "path": "test/new_you/commerce/paystack_campaign_transport_test.exs",
+      "symbol": "NewYou.Commerce.PaystackCampaignTransportTest",
+      "sha256": "d0e2a33627adcca78e8f7b608a7b9ae32a86afca28df26fa7c50757c579d5111"
+    },
+    {
+      "id": "component_tests",
+      "path": "test/new_you/commerce/hosted_refund_test.exs",
+      "symbol": "NewYou.Commerce.HostedRefundTest",
+      "sha256": "671ba2abecdb76ca2f6658561d3a653082eebbb8d056f0f71833abda974209f9"
     }
   ]
 }
