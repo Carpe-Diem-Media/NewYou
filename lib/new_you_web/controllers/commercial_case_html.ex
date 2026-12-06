@@ -72,7 +72,7 @@ if Mix.env() == :test do
       title: {"Commercial case", "Kommersiële saak"},
       intro:
         {"One synthetic local-fixture case at a time, under your scoped Finance or Support grant. Cases backed by provider receipts are not shown here.",
-         "Een sintetiese plaaslike toetssaak op 'n slag, onder jou afgebakende Finansies- of Ondersteuningstoekenning. Sake met verskafferkwitansies word nie hier gewys nie."},
+         "Een sintetiese plaaslike toetssaak op 'n slag, onder jou afgebakende Finansies- of Ondersteuningstoekenning. Sake met verskaffer-betalingsbewyse word nie hier gewys nie."},
       unavailable:
         {"Case unavailable. Open the case again to check its current status.",
          "Saak nie beskikbaar nie. Maak die saak weer oop om die huidige status na te gaan."},
@@ -237,6 +237,27 @@ if Mix.env() == :test do
       do: "Aksie nie voltooi nie. Die vasgelegde status van hierdie saak word hieronder gewys."
 
     def result({:uncertain, _, _}, locale), do: t(:uncertain, locale)
+
+    @acknowledgements %{
+      "propose" => {"Proposal recorded.", "Voorstel aangeteken."},
+      "approve" => {"Approval recorded.", "Goedkeuring aangeteken."},
+      "apply" => {"Correction applied.", "Regstelling toegepas."},
+      "reject" => {"Proposal rejected.", "Voorstel afgewys."},
+      "withdraw" => {"Proposal withdrawn.", "Voorstel teruggetrek."},
+      "reconcile" => {"Refund status reconciled.", "Terugbetalingstatus gerekonsilieer."},
+      "close" => {"Correction closed.", "Regstelling gesluit."}
+    }
+
+    # The case-free page names only the operator's own action and its owner
+    # answer. It states no case fact and points to nothing below it.
+    @doc false
+    def acknowledgement({:committed, action, _}, locale)
+        when is_map_key(@acknowledgements, action),
+        do: pick(@acknowledgements[action], locale)
+
+    def acknowledgement({:refused, _, _}, "en"), do: "Action not completed."
+    def acknowledgement({:refused, _, _}, "af"), do: "Aksie nie voltooi nie."
+    def acknowledgement(result, locale), do: result(result, locale)
 
     @doc false
     def operated?({_, _, id}, %{id: id}) when is_binary(id), do: true

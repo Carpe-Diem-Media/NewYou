@@ -16,8 +16,12 @@ defmodule NewYou.Commerce.FixtureCommercialCases do
 
   # The operator browser view is local-fixture-only. Its dispute status reads
   # fixture disputes, so a provider-backed case would appear undisputed.
-  def read_operator(credentials, id, {role, _} = view) when role in [:finance, :support],
-    do: read(credentials, id, view, :local_fixture)
+  def read_operator(credentials, id, {role, _} = view) when role in [:finance, :support] do
+    # A proof can make this read raise after an owner commit, the way a lost
+    # connection would, to show the page still acknowledges the commit.
+    if Process.get({__MODULE__, :read_fault}), do: raise("fixture operator read fault")
+    read(credentials, id, view, :local_fixture)
+  end
 
   def read_operator(credentials, id, _view), do: read(credentials, id, nil, :local_fixture)
 

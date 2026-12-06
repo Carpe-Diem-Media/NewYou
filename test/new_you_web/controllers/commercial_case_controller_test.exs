@@ -18,6 +18,7 @@ defmodule NewYouWeb.CommercialCaseControllerTest do
   @path "/dev/operator/commercial-case/en"
   @salt "fp002 commercial case operator state"
   @clock {FixtureCommercialDecisions, :clock}
+  @read_fault {NewYou.Commerce.FixtureCommercialCases, :read_fault}
   @denial_keys ~w(operation reason policy purpose attempted_grant_id view attempted_decision_id)
 
   setup do
@@ -437,6 +438,33 @@ defmodule NewYouWeb.CommercialCaseControllerTest do
       refute_secrets(log, c.secrets)
       assert %{state: :approved, refund_id: nil} = decision(third_id)
 
+      # A read that raises after a commit, as a lost connection would, still
+      # acknowledges the committed proposal without disclosing the case.
+      before = Enum.map(decisions(case_id), & &1.id)
+      proposal = decision_state(c, nil, 270)
+      Process.put(@read_fault, true)
+
+      {faulted, fault_log} =
+        ExUnit.CaptureLog.with_log(fn ->
+          submit(maker, %{
+            "intent" => "propose",
+            "state" => proposal,
+            "grant_id" => g.propose,
+            "component" => "plan"
+          })
+        end)
+
+      Process.delete(@read_fault)
+      faulted_body = html_response(faulted, 200)
+      assert faulted_body =~ "Proposal recorded."
+      assert faulted_body =~ "Case details are not available to you now."
+      refute faulted_body =~ case_id
+      refute faulted_body =~ "ZAR"
+      assert fault_log =~ "FP-002 operator case read failed after owner answer"
+      refute_secrets(fault_log, c.secrets)
+      assert [fault_id] = Enum.map(decisions(case_id), & &1.id) -- before
+      assert %{state: :proposed, refund_id: nil} = decision(fault_id)
+
       # Inspection authority that lapses after the form was rendered does not
       # hide a lawful apply: the page acknowledges it without disclosing the
       # case. Only the inspection grant lapses; revocation would also end the
@@ -445,7 +473,8 @@ defmodule NewYouWeb.CommercialCaseControllerTest do
 
       acknowledged = submit(maker, Map.put(apply, "grant_id", g.apply))
       acknowledged_body = html_response(acknowledged, 200)
-      assert acknowledged_body =~ "Correction applied. The refund stays owed"
+      assert acknowledged_body =~ "Correction applied."
+      refute acknowledged_body =~ "The refund stays owed"
       assert acknowledged_body =~ "Case details are not available to you now."
       refute acknowledged_body =~ case_id
       refute acknowledged_body =~ "ZAR"
@@ -460,6 +489,7 @@ defmodule NewYouWeb.CommercialCaseControllerTest do
   after
     Process.delete(PrivilegedAccessSeam)
     Process.delete(@clock)
+    Process.delete(@read_fault)
   end
 
   test "Chromium renders the Finance view in English and Afrikaans with keyboard focus and reflow" do
@@ -579,78 +609,79 @@ defmodule NewYouWeb.CommercialCaseControllerTest do
   defp with_case(fun) do
     P813HoldFixture.with_fixture(fn fixture ->
       Application.put_env(:new_you, :fp001_development_entry, true)
-
-      PaidFixtureBundle.with_paid_bundle(fn paid ->
-        case_id = paid.accepted.purchase_id
-        payer = paid.payer.account_id
-
-        publish!(:bundle, %{
-          amount_minor: 56_900,
-          plan_list_minor: 40_900,
-          assessment_list_minor: 25_900
-        })
-
-        issuer = P813HoldFixture.factor_member()
-        support = P813HoldFixture.factor_member()
-
-        finance =
-          Grants.approve(
-            case_id,
-            payer,
-            issuer,
-            fixture.approver,
-            :approve_finance_commercial_grant
-          )
-
-        readers =
-          Grants.approve(
-            case_id,
-            payer,
-            issuer,
-            fixture.approver,
-            :approve_support_commercial_grant
-          )
-
-        Grants.step_up!(issuer)
-        maker = fixture.actor
-        checker = fixture.reviewer
-
-        grant = fn subject, scope ->
-          approval = if scope == :support_commercial_read, do: readers, else: finance
-          Grants.issue!(issuer, approval, subject, scope).id
-        end
-
-        g = %{
-          inspect: grant.(maker, :finance_inspect),
-          propose: grant.(maker, :finance_correct_propose),
-          self_approve: grant.(maker, :finance_correct_approve),
-          apply: grant.(maker, :finance_correct_apply),
-          reconcile: grant.(maker, :finance_reconcile),
-          close: grant.(maker, :finance_close),
-          check_inspect: grant.(checker, :finance_inspect),
-          check: grant.(checker, :finance_correct_approve),
-          support: grant.(support, :support_commercial_read)
-        }
-
-        assert :ok = Privacy.allow_fixture_commercial_case(payer, case_id)
-
-        fun.(%{
-          fixture: fixture,
-          paid: paid,
-          case_id: case_id,
-          payer: payer,
-          issuer: issuer,
-          finance: finance,
-          readers: readers,
-          maker: maker,
-          checker: checker,
-          support: support,
-          g: g,
-          secrets:
-            [maker.password, payer, paid.recipient.account_id, paid.payment.id] ++ Map.values(g)
-        })
-      end)
+      PaidFixtureBundle.with_paid_bundle(&grant_case(fixture, &1, fun))
     end)
+  end
+
+  defp grant_case(fixture, paid, fun) do
+    case_id = paid.accepted.purchase_id
+    payer = paid.payer.account_id
+
+    publish!(:bundle, %{
+      amount_minor: 56_900,
+      plan_list_minor: 40_900,
+      assessment_list_minor: 25_900
+    })
+
+    issuer = P813HoldFixture.factor_member()
+    support = P813HoldFixture.factor_member()
+
+    finance =
+      Grants.approve(
+        case_id,
+        payer,
+        issuer,
+        fixture.approver,
+        :approve_finance_commercial_grant
+      )
+
+    readers =
+      Grants.approve(
+        case_id,
+        payer,
+        issuer,
+        fixture.approver,
+        :approve_support_commercial_grant
+      )
+
+    Grants.step_up!(issuer)
+    maker = fixture.actor
+    checker = fixture.reviewer
+
+    grant = fn subject, scope ->
+      approval = if scope == :support_commercial_read, do: readers, else: finance
+      Grants.issue!(issuer, approval, subject, scope).id
+    end
+
+    g = %{
+      inspect: grant.(maker, :finance_inspect),
+      propose: grant.(maker, :finance_correct_propose),
+      self_approve: grant.(maker, :finance_correct_approve),
+      apply: grant.(maker, :finance_correct_apply),
+      reconcile: grant.(maker, :finance_reconcile),
+      close: grant.(maker, :finance_close),
+      check_inspect: grant.(checker, :finance_inspect),
+      check: grant.(checker, :finance_correct_approve),
+      support: grant.(support, :support_commercial_read)
+    }
+
+    assert :ok = Privacy.allow_fixture_commercial_case(payer, case_id)
+
+    fun.(%{
+      fixture: fixture,
+      paid: paid,
+      case_id: case_id,
+      payer: payer,
+      issuer: issuer,
+      finance: finance,
+      readers: readers,
+      maker: maker,
+      checker: checker,
+      support: support,
+      g: g,
+      secrets:
+        [maker.password, payer, paid.recipient.account_id, paid.payment.id] ++ Map.values(g)
+    })
   end
 
   # Proposes the plan from a propose form and has the checker approve it.

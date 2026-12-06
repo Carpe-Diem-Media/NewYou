@@ -11,7 +11,7 @@
     class="grid w-full max-w-prose min-w-0 gap-design-base"
   >
     <p id="case-result" role="status" class="text-design-body-sm font-design-bold">
-      {result(@result, @locale)}
+      {acknowledgement(@result, @locale)}
     </p>
     <p :if={@view == :outcome}>{t(:acknowledged, @locale)}</p>
     <.form for={%{}} id="case-refresh" action={@path} method="post">

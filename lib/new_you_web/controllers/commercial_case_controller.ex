@@ -146,12 +146,27 @@ if Mix.env() == :test do
     end
 
     # The owner's answer stays reported even when the follow-up read is no
-    # longer authorised; that page discloses nothing about the case.
+    # longer authorised or fails; that page discloses nothing about the case.
     defp report(conn, state, result) do
-      case fetch(conn, state) do
+      case refetch(conn, state) do
         {:ok, projection} -> show_case(conn, state, projection, result)
         _ -> page(conn, :outcome, %{result: result, state: seal(conn, base(state))})
       end
+    end
+
+    defp refetch(conn, state) do
+      fetch(conn, state)
+    rescue
+      error ->
+        Logger.warning(
+          "FP-002 operator case read failed after owner answer (#{inspect(error.__struct__)})"
+        )
+
+        :unavailable
+    catch
+      kind, _ ->
+        Logger.warning("FP-002 operator case read failed after owner answer (#{inspect(kind)})")
+        :unavailable
     end
 
     defp uncertain(conn, state, action, kind) do
