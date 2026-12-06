@@ -18,6 +18,7 @@ defmodule NewYou.Proof.P815Port do
     "WELL223_COMPLETED" => :well223_completed,
     "WELL235_COMPLETED" => :well235_completed,
     "WELL195_COMPLETED" => :well195_completed,
+    "WELL195_WORKER_CUT" => :well195_worker_cut,
     "WELL195_RESERVE_FAILED" => :well195_reserve_failed,
     "WELL195_RESERVED_READ_FAILED" => :well195_reserved_read_failed,
     "E2A_COMPLETED" => :e2a_completed,

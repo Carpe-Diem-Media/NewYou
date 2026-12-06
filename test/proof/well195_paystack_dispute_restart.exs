@@ -1,13 +1,94 @@
 IO.puts("P815_STARTED")
 alias Ecto.Adapters.SQL.Sandbox
 alias NewYou.Repo
-alias NewYou.Commerce.{PaystackDisputeCase, Purchase}
+alias NewYou.Commerce.{PaystackDisputeCase, PaystackDisputeReceipt, Purchase}
 
 defmodule NewYou.Well195DisputeRestartProof do
   @moduledoc false
 
   alias NewYou.Commerce.PaystackDisputeCase
   require Ash.Query
+
+  def run(%{
+        "case_id" => id,
+        "mode" => "reservation_worker_cut",
+        "port" => port,
+        "certificate" => encoded
+      }) do
+    set_read_environment(id, port, encoded)
+    assert_case(id, :unresolved, 0, 0)
+
+    {worker, monitor} =
+      spawn_monitor(fn ->
+        receive do
+          :perform ->
+            Sandbox.unboxed_run(Repo, fn ->
+              Oban.Testing.perform_job(
+                NewYou.Commerce.Workers.ReadPaystackDisputeCase,
+                %{"primary_key" => %{"id" => id}},
+                repo: Repo
+              )
+            end)
+        end
+      end)
+
+    handler = {__MODULE__, make_ref()}
+    worker_start_handler = {__MODULE__, make_ref()}
+
+    :ok =
+      :telemetry.attach(
+        handler,
+        [:new_you, :commerce, :paystack_dispute, :reservation_committed],
+        fn _, _, _, target -> if self() == target, do: Process.exit(self(), :kill) end,
+        worker
+      )
+
+    :ok =
+      :telemetry.attach(
+        worker_start_handler,
+        [:oban, :job, :start],
+        fn _, _, metadata, {target, owner} ->
+          if self() == target and
+               metadata.worker == inspect(NewYou.Commerce.Workers.ReadPaystackDisputeCase) do
+            send(owner, :well195_generated_read_worker_started)
+          end
+        end,
+        {worker, self()}
+      )
+
+    send(worker, :perform)
+
+    try do
+      receive do
+        {:DOWN, ^monitor, :process, ^worker, :killed} -> :ok
+      after
+        3_000 -> raise "generated read worker did not reach the reservation checkpoint"
+      end
+    after
+      :telemetry.detach(handler)
+      :telemetry.detach(worker_start_handler)
+    end
+
+    receive do
+      :well195_generated_read_worker_started -> :ok
+    after
+      1_000 -> raise "reservation checkpoint ran outside the generated read worker"
+    end
+
+    current = Ash.get!(PaystackDisputeCase, id, authorize?: false)
+    true = current.read_round == 1
+    true = is_binary(current.read_token)
+    true = is_nil(current.last_receipt_id)
+
+    receipts =
+      PaystackDisputeReceipt
+      |> Ash.Query.filter(payment_id == ^current.payment_id)
+      |> Ash.read!(authorize?: false)
+
+    true = receipts == []
+    IO.puts("WELL195_WORKER_CUT")
+    :ok
+  end
 
   def run(%{"case_id" => id, "mode" => "effect_only"}) do
     current = Ash.get!(PaystackDisputeCase, id, authorize?: false)
@@ -97,12 +178,12 @@ defmodule NewYou.Well195DisputeRestartProof do
       %{success: count, failure: 0, discard: 0, queues_not_drained: []} =
         AshOban.Test.schedule_and_run_triggers({PaystackDisputeCase, :read_due})
 
-      true = count >= 2
+      true = count >= 1
       current = Ash.get!(PaystackDisputeCase, id, authorize?: false)
       true = current.read_round == expected_round
 
       if expected_round < 6 do
-        Ash.update!(current, %{}, action: :flag_terminal_disagreement, authorize?: false)
+        Ash.update!(current, %{}, action: :expire_read_backoff_for_test, authorize?: false)
       end
     end)
 
@@ -132,13 +213,16 @@ defmodule NewYou.Well195DisputeRestartProof do
     assert_case(id, :unresolved, 1, 1)
 
     case_record = Ash.get!(PaystackDisputeCase, id, authorize?: false)
+    receipt = Ash.get!(PaystackDisputeReceipt, case_record.last_receipt_id, authorize?: false)
+    proof = terminal_proof(case_record, receipt, :restored)
 
     Ash.update!(
       case_record,
       %{
         outcome: :restored,
         evidence_receipt_id: case_record.last_receipt_id,
-        component_scope: :payment
+        component_scope: :payment,
+        terminal_evidence: proof
       },
       action: :qualify_test_outcome,
       authorize?: false
@@ -169,6 +253,24 @@ defmodule NewYou.Well195DisputeRestartProof do
     true = case_record.effect_version == effect_version
     true = case_record.acknowledged_version == acknowledged_version
     :ok
+  end
+
+  defp terminal_proof(current, receipt, outcome) do
+    proof =
+      NewYou.Proof.PlanPaymentObservation.produce(%{
+        scope: :paystack_dispute_terminal_qualification,
+        qualification: :controlled_terminal_fixture,
+        outcome: outcome,
+        payment_id: current.payment_id,
+        dispute_id: current.dispute_id,
+        receipt_id: receipt.id,
+        source: receipt.source,
+        component_scope: :payment,
+        effect_version: current.effect_version,
+        reconcile_version: current.reconcile_version
+      })
+
+    %{fields: proof.fields, signature: proof.signature}
   end
 end
 

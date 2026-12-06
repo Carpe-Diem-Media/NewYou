@@ -113,6 +113,133 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
     end
   end
 
+  for status <- ["pending", "open", "unknown", "resolved"] do
+    test "provider #{status} status alone cannot qualify a terminal outcome" do
+      with_terminal_test_dispute(unquote(status), false, fn dispute, _source ->
+        before =
+          Map.take(dispute, [
+            :state,
+            :qualified_effect,
+            :effect_version,
+            :reconcile_version
+          ])
+
+        assert {:error, _} = qualify_paystack_dispute_without_marker(dispute, :lost)
+
+        after_attempt = Ash.get!(PaystackDisputeCase, dispute.id, authorize?: false)
+
+        assert Map.take(after_attempt, [
+                 :state,
+                 :qualified_effect,
+                 :effect_version,
+                 :reconcile_version
+               ]) == before
+      end)
+    end
+  end
+
+  test "partial dispute evidence cannot qualify a terminal outcome" do
+    with_terminal_test_dispute("pending", true, fn dispute, _source ->
+      assert {:error, _} = qualify_paystack_dispute_without_marker(dispute, :lost)
+    end)
+  end
+
+  test "a terminal outcome cannot qualify without a bound receipt" do
+    P813HoldFixture.with_fixture(fn _fixture ->
+      payer = verified_party()
+      recipient = verified_party()
+      publish!(:plan)
+      source = qualified_plan_source(payer, recipient)
+
+      assert {:ok, id} =
+               NewYou.Commerce.PaystackDisputeReconciliation.admit_known(
+                 source.payment_id,
+                 "78199"
+               )
+
+      dispute = Ash.get!(PaystackDisputeCase, id, authorize?: false)
+
+      assert {:error, _} =
+               Ash.update(
+                 dispute,
+                 %{
+                   outcome: :lost,
+                   evidence_receipt_id: Ecto.UUID.generate(),
+                   component_scope: :payment
+                 },
+                 action: :qualify_test_outcome,
+                 authorize?: false
+               )
+    end)
+  end
+
+  test "a controlled terminal fixture qualifies a receipt-bound outcome" do
+    with_terminal_test_dispute("resolved", false, fn dispute, _source ->
+      receipt = Ash.get!(PaystackDisputeReceipt, dispute.last_receipt_id, authorize?: false)
+      proof = terminal_test_proof(dispute, receipt, :lost, :payment)
+
+      assert {:ok, %{state: :lost, qualified_effect: :end}} =
+               Ash.update(
+                 dispute,
+                 %{
+                   outcome: :lost,
+                   evidence_receipt_id: receipt.id,
+                   component_scope: :payment,
+                   terminal_evidence: proof
+                 },
+                 action: :qualify_test_outcome,
+                 authorize?: false
+               )
+
+      lost = Ash.get!(PaystackDisputeCase, dispute.id, authorize?: false)
+
+      assert {:error, _} =
+               Ash.update(
+                 lost,
+                 %{
+                   outcome: :lost,
+                   evidence_receipt_id: receipt.id,
+                   component_scope: :payment,
+                   terminal_evidence: proof
+                 },
+                 action: :qualify_test_outcome,
+                 authorize?: false
+               )
+    end)
+  end
+
+  test "a controlled terminal marker must match payment, dispute, source, and component scope" do
+    with_terminal_test_dispute("resolved", false, fn dispute, _source ->
+      receipt = Ash.get!(PaystackDisputeReceipt, dispute.last_receipt_id, authorize?: false)
+      original = terminal_test_proof(dispute, receipt, :lost, :payment)
+
+      mismatches = [
+        {:payment_id, Ecto.UUID.generate()},
+        {:dispute_id, "78198"},
+        {:source, :read},
+        {:component_scope, :plan}
+      ]
+
+      for {field, value} <- mismatches do
+        altered =
+          NewYou.Proof.PlanPaymentObservation.produce(Map.put(original.fields, field, value))
+
+        assert {:error, _} =
+                 Ash.update(
+                   dispute,
+                   %{
+                     outcome: :lost,
+                     evidence_receipt_id: receipt.id,
+                     component_scope: :payment,
+                     terminal_evidence: %{fields: altered.fields, signature: altered.signature}
+                   },
+                   action: :qualify_test_outcome,
+                   authorize?: false
+                 )
+      end
+    end)
+  end
+
   test "an exact known dispute can be admitted before its first webhook" do
     P813HoldFixture.with_fixture(fn _fixture ->
       payer = verified_party()
@@ -243,6 +370,7 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
       recipient = verified_party()
       publish!(:plan)
       source = qualified_plan_source(payer, recipient)
+      grant_original_plan(source)
       event = paystack_dispute_event(source, "7793", "pending", nil)
 
       {:ok, id} =
@@ -254,28 +382,28 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
           HostedCheckoutReceiver.json(conn, 200, %{status: true, data: event["data"]})
         end,
         fn listener, _tag ->
-          {pid, monitor} =
-            spawn_monitor(fn ->
-              Sandbox.unboxed_run(Repo, fn ->
-                NewYou.Commerce.PaystackDisputeReconciliation.read_due(id, listener)
-              end)
-            end)
+          {program, args} =
+            FreshMix.command([
+              "run",
+              "--no-compile",
+              "test/proof/well195_paystack_dispute_restart.exs"
+            ])
 
-          handler = {__MODULE__, make_ref()}
+          cut_input =
+            Jason.encode!(%{
+              case_id: id,
+              mode: "reservation_worker_cut",
+              port: listener.port,
+              certificate: Base.encode64(listener.certificate)
+            })
 
-          :ok =
-            :telemetry.attach(
-              handler,
-              [:new_you, :commerce, :paystack_dispute, :reservation_committed],
-              fn _, _, _, target -> if self() == target, do: Process.exit(self(), :kill) end,
-              pid
-            )
+          cut_result = P815Port.run(program, args, cut_input, 60_000)
 
-          try do
-            assert_receive {:DOWN, ^monitor, :process, ^pid, :killed}, 3_000
-          after
-            :telemetry.detach(handler)
-          end
+          assert Map.take(cut_result, [:status, :cleanup, :marker]) == %{
+                   status: :ok,
+                   cleanup: :confirmed,
+                   marker: :well195_worker_cut
+                 }
 
           current = Ash.get!(PaystackDisputeCase, id, authorize?: false)
           assert current.read_round == 1
@@ -283,12 +411,13 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
           assert is_nil(current.last_receipt_id)
           refute_receive {:reservation_recovery_read, _, _}, 100
 
-          {program, args} =
-            FreshMix.command([
-              "run",
-              "--no-compile",
-              "test/proof/well195_paystack_dispute_restart.exs"
-            ])
+          cut_receipts =
+            PaystackDisputeReceipt
+            |> Ash.Query.filter(payment_id == ^source.payment_id)
+            |> Ash.read!(authorize?: false)
+
+          assert cut_receipts == []
+          send(parent, {:reservation_worker_cut, cut_result, current.read_token, cut_receipts})
 
           input =
             Jason.encode!(%{
@@ -310,8 +439,17 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
         |> Ash.Query.filter(payment_id == ^source.payment_id and source == :read)
         |> Ash.read!(authorize?: false)
 
+      assert_source_right(source, :suspended)
       send(parent, {:reservation_recovery_snapshot, current, receipts})
     end)
+
+    assert_receive {:reservation_worker_cut, cut_result, first_token, []}
+
+    assert Map.take(cut_result, [:status, :cleanup, :marker]) == %{
+             status: :ok,
+             cleanup: :confirmed,
+             marker: :well195_worker_cut
+           }
 
     assert_receive {:reservation_recovery_result, restart_result}
 
@@ -333,11 +471,16 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
 
     assert_receive {:reservation_recovery_read, "GET", "/__test/dispute/7793"}, 2_000
     assert_receive {:reservation_recovery_snapshot, current, receipts}
+    refute_receive {:reservation_recovery_read, _, _}, 100
 
     assert current.read_round == 2
     assert current.state == :contested
+    assert current.effect_version == 1
+    assert current.acknowledged_version == 1
     assert current.acknowledged_version == current.effect_version
     assert [%{source: :read, state: :qualified, read_token: read_token}] = receipts
+    refute read_token == first_token
+    assert first_token in current.read_tokens
     assert read_token in current.read_tokens
   end
 
@@ -404,7 +547,6 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
               })
 
             restart_result = P815Port.run(program, args, input, 60_000)
-            IO.inspect(Map.take(restart_result, [:status, :cleanup, :marker, :failure_class, :exit_status]), label: "WELL-195 read_exhaustion restart result")
 
             assert %{status: :ok, cleanup: :confirmed, marker: :well195_completed} =
                      restart_result
@@ -875,8 +1017,22 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
           |> Ash.Query.filter(payment_id == ^source.payment_id)
           |> Ash.count!(authorize?: false)
 
-        IO.inspect(receipt_count, label: "WELL-195 receipt count after duplicate ingress")
-        assert 2 == receipt_count
+        assert 1 == receipt_count
+
+        assert [
+                 %{
+                   id: receipt_id,
+                   payment_id: payment_id,
+                   dispute_id: "787",
+                   source: :webhook
+                 }
+               ] =
+                 PaystackDisputeReceipt
+                 |> Ash.Query.filter(payment_id == ^source.payment_id)
+                 |> Ash.read!(authorize?: false)
+
+        assert payment_id == source.payment_id
+        assert dispute.last_receipt_id == receipt_id
 
         assert :ok = Commerce.deliver_paystack_dispute(dispute.id)
         assert_source_right(source, :suspended)
@@ -1344,16 +1500,7 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
         assert_component_right(source, :plan, :held_unconsumed)
         assert_component_right(source, :assessment, :held_unconsumed)
         assert_source_right(independent, :held_unconsumed)
-        restored_rights = NewYou.Entitlements.plan_rights(recipient.credentials)
-
-        summary =
-          case restored_rights do
-            {:ok, rights} -> {:ok, Enum.map(rights, &Map.take(&1, [:component, :state]))}
-            other -> other
-          end
-
-        IO.inspect(summary, label: "WELL-195 rights after current read")
-        assert {:ok, [_]} = restored_rights
+        assert {:ok, [_]} = NewYou.Entitlements.plan_rights(recipient.credentials)
 
         foreign_event = paystack_dispute_event(independent, "741", "resolved", "declined")
         foreign_raw = Jason.encode!(foreign_event)
@@ -1435,7 +1582,7 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
                    %{"status" => true, "data" => restored_data}
                  )
 
-        assert {:ok, [_]} = NewYou.Entitlements.plan_rights(recipient.credentials)
+        assert {:ok, []} = NewYou.Entitlements.plan_rights(recipient.credentials)
 
         qualify_paystack_dispute(dispute.id, :restored)
         assert :ok = Commerce.deliver_paystack_dispute(dispute.id)
@@ -3528,15 +3675,86 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
     dispute
   end
 
+  defp with_terminal_test_dispute(status, partial?, fun) do
+    previous_key = Application.get_env(:new_you, :fixture_webhook_key)
+    key = :crypto.strong_rand_bytes(32)
+    Application.put_env(:new_you, :fixture_webhook_key, key)
+
+    try do
+      P813HoldFixture.with_fixture(fn _fixture ->
+        Application.put_env(:new_you, :fixture_webhook_key, key)
+        payer = verified_party()
+        recipient = verified_party()
+        publish!(:plan)
+        source = qualified_plan_source(payer, recipient)
+        resolution = if status == "resolved", do: "declined", else: nil
+        event = paystack_dispute_event(source, "78199", status, resolution)
+
+        event =
+          if partial? do
+            put_in(event, ["data", "refund_amount"], div(payment_amount(source.payment_id), 2))
+          else
+            event
+          end
+
+        raw = Jason.encode!(event)
+
+        assert :ok =
+                 HostedPaymentEvidence.ingest_paystack_dispute_fixture(raw, [
+                   sign_paystack_fixture(raw)
+                 ])
+
+        fun.(dispute_case(source.payment_id, "78199"), source)
+      end)
+    after
+      if is_nil(previous_key),
+        do: Application.delete_env(:new_you, :fixture_webhook_key),
+        else: Application.put_env(:new_you, :fixture_webhook_key, previous_key)
+    end
+  end
+
+  defp qualify_paystack_dispute_without_marker(dispute, outcome) do
+    Ash.update(
+      dispute,
+      %{
+        outcome: outcome,
+        evidence_receipt_id: dispute.last_receipt_id,
+        component_scope: :payment
+      },
+      action: :qualify_test_outcome,
+      authorize?: false
+    )
+  end
+
+  defp terminal_test_proof(dispute, receipt, outcome, component_scope) do
+    proof =
+      NewYou.Proof.PlanPaymentObservation.produce(%{
+        scope: :paystack_dispute_terminal_qualification,
+        qualification: :controlled_terminal_fixture,
+        outcome: outcome,
+        payment_id: dispute.payment_id,
+        dispute_id: dispute.dispute_id,
+        receipt_id: receipt.id,
+        source: receipt.source,
+        component_scope: component_scope,
+        effect_version: dispute.effect_version,
+        reconcile_version: dispute.reconcile_version
+      })
+
+    %{fields: proof.fields, signature: proof.signature}
+  end
+
   defp qualify_paystack_dispute(id, outcome) when outcome in [:restored, :lost] do
     dispute = Ash.get!(PaystackDisputeCase, id, authorize?: false)
+    receipt = Ash.get!(PaystackDisputeReceipt, dispute.last_receipt_id, authorize?: false)
 
     Ash.update!(
       dispute,
       %{
         outcome: outcome,
         evidence_receipt_id: dispute.last_receipt_id,
-        component_scope: :payment
+        component_scope: :payment,
+        terminal_evidence: terminal_test_proof(dispute, receipt, outcome, :payment)
       },
       action: :qualify_test_outcome,
       authorize?: false

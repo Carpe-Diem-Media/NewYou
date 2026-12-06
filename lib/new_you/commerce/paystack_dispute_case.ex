@@ -185,6 +185,7 @@ defmodule NewYou.Commerce.PaystackDisputeCase do
           argument :outcome, :atom, allow_nil?: false, constraints: [one_of: [:restored, :lost]]
           argument :evidence_receipt_id, :uuid, allow_nil?: false
           argument :component_scope, :atom, allow_nil?: false, constraints: [one_of: [:payment]]
+          argument :terminal_evidence, :map, allow_nil?: false
           require_atomic? false
 
           change fn changeset, _ ->
@@ -629,13 +630,21 @@ defmodule NewYou.Commerce.PaystackDisputeCase do
         outcome = Ash.Changeset.get_argument(changeset, :outcome)
         evidence_receipt_id = Ash.Changeset.get_argument(changeset, :evidence_receipt_id)
         component_scope = Ash.Changeset.get_argument(changeset, :component_scope)
+        terminal_evidence = Ash.Changeset.get_argument(changeset, :terminal_evidence)
 
         with {:ok, %__MODULE__{state: state} = current}
              when state in [:unresolved, :conflict, :contested, :restored, :lost] <-
                locked(changeset),
              true <- outcome in [:restored, :lost],
              true <- state in [:unresolved, :conflict, :contested] or state == outcome,
-             :ok <- validate_test_terminal_evidence(current, evidence_receipt_id, component_scope),
+             :ok <-
+               validate_test_terminal_evidence(
+                 current,
+                 evidence_receipt_id,
+                 component_scope,
+                 outcome,
+                 terminal_evidence
+               ),
              :ok <- quarantine_pending_test_evidence(current) do
           effect = if outcome == :lost, do: :end, else: :restore
 
@@ -654,7 +663,19 @@ defmodule NewYou.Commerce.PaystackDisputeCase do
         end
       end
 
-      defp validate_test_terminal_evidence(current, receipt_id, :payment) do
+      defp validate_test_terminal_evidence(
+             current,
+             receipt_id,
+             :payment,
+             outcome,
+             %{fields: proof_fields, signature: proof_signature}
+           )
+           when is_map(proof_fields) and is_binary(proof_signature) do
+        proof = %NewYou.Proof.PlanPaymentObservation{
+          fields: proof_fields,
+          signature: proof_signature
+        }
+
         with {:ok,
               %PaystackDisputeReceipt{
                 payment_id: payment_id,
@@ -673,6 +694,16 @@ defmodule NewYou.Commerce.PaystackDisputeCase do
              when source in [:webhook, :read] <-
                Ash.get(PaystackDisputeReceipt, receipt_id, authorize?: false),
              true <- payment_id == current.payment_id and dispute_id == current.dispute_id,
+             {:ok, verified_fields} <- NewYou.Proof.PlanPaymentObservation.verify(proof),
+             true <-
+               verified_fields ==
+                 test_terminal_evidence_fields(
+                   current,
+                   receipt_id,
+                   source,
+                   outcome,
+                   :payment
+                 ),
              true <- amount > 0,
              {:ok, %VerifiedPayment{provider_transaction_id: ^transaction_id} = payment} <-
                Ash.get(VerifiedPayment, payment_id, authorize?: false),
@@ -692,7 +723,22 @@ defmodule NewYou.Commerce.PaystackDisputeCase do
         end
       end
 
-      defp validate_test_terminal_evidence(_, _, _), do: {:error, :dispute_unavailable}
+      defp validate_test_terminal_evidence(_, _, _, _, _), do: {:error, :dispute_unavailable}
+
+      defp test_terminal_evidence_fields(current, receipt_id, source, outcome, component_scope) do
+        %{
+          scope: :paystack_dispute_terminal_qualification,
+          qualification: :controlled_terminal_fixture,
+          outcome: outcome,
+          payment_id: current.payment_id,
+          dispute_id: current.dispute_id,
+          receipt_id: receipt_id,
+          source: source,
+          component_scope: component_scope,
+          effect_version: current.effect_version,
+          reconcile_version: current.reconcile_version
+        }
+      end
 
       defp quarantine_pending_test_evidence(current) do
         with {:ok, receipts} <-

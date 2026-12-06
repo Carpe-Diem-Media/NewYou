@@ -1139,8 +1139,8 @@ defmodule NewYou.Commerce.HostedRefundTest do
 
         assert :ok = Commerce.deliver_fixture_dispute(dispute.id)
 
-        # The Plan component was never granted, so ending that source is an
-        # idempotent no-op. The original delivery obligation still converges.
+        # A final loss closes the bundle consequence without activating either
+        # component when no right existed before delivery.
         result = Commerce.deliver_fixture_components(consequence)
 
         if result == :ok do
@@ -1167,7 +1167,85 @@ defmodule NewYou.Commerce.HostedRefundTest do
     assert %DateTime{} = fulfilled.fulfilled_at
     assert replay == :ok
     assert fulfilled_after == fulfilled
-    assert [%{component: :assessment, state: :held_unconsumed}] = rights
+    assert rights == []
+  end
+
+  test "a lost hosted bundle ends its held Plan before delivery without activating Assessment" do
+    alias NewYou.Proof.P813HoldFixture
+
+    P813HoldFixture.with_fixture(fn _fixture ->
+      with_paid_commercial_bundle(fn accepted, payment, _payer, recipient, consequence, _tag ->
+        plan =
+          Ash.create!(
+            Entitlements.PlanRight,
+            %{
+              purchase_id: accepted.purchase_id,
+              payment_id: payment.id,
+              recipient_id: recipient.account_id,
+              component: :plan
+            },
+            action: :grant,
+            authorize?: false
+          )
+
+        _dispute =
+          Ash.create!(
+            FixtureDispute,
+            %{
+              dispute_id: large_provider_id(payment.id),
+              payment_id: payment.id,
+              purchase_id: accepted.purchase_id,
+              amount_minor: OfferAdmission.accepted_component_minor(accepted.terms, :plan),
+              allocation: :plan,
+              state: :lost,
+              revision: 1,
+              verify_after: DateTime.utc_now()
+            },
+            action: :bind,
+            authorize?: false
+          )
+
+        assert {:ok, {:ok, resolution_id}} =
+                 Ash.transact(NewYou.Commerce.Purchase, fn ->
+                   Entitlements.apply_hosted_fixture_components(consequence)
+                 end)
+
+        assert %{state: :ended} = Ash.get!(Entitlements.PlanRight, plan.id, authorize?: false)
+
+        assessment_rights =
+          Entitlements.PlanRight
+          |> Ash.Query.filter(payment_id == ^payment.id and component == :assessment)
+          |> Ash.read!(authorize?: false)
+
+        assert assessment_rights == []
+
+        after_first_delivery =
+          Entitlements.PlanRight
+          |> Ash.Query.filter(payment_id == ^payment.id)
+          |> Ash.read!(authorize?: false)
+
+        assert {:ok, {:ok, ^resolution_id}} =
+                 Ash.transact(NewYou.Commerce.Purchase, fn ->
+                   Entitlements.apply_hosted_fixture_components(consequence)
+                 end)
+
+        assert after_first_delivery ==
+                 Entitlements.PlanRight
+                 |> Ash.Query.filter(payment_id == ^payment.id)
+                 |> Ash.read!(authorize?: false)
+
+        assert :ok = Commerce.deliver_fixture_components(consequence)
+
+        consequence_after_first =
+          Ash.get!(Commerce.PaymentConsequence, consequence, authorize?: false)
+
+        assert %DateTime{} = consequence_after_first.fulfilled_at
+        assert :ok = Commerce.deliver_fixture_components(consequence)
+
+        assert consequence_after_first ==
+                 Ash.get!(Commerce.PaymentConsequence, consequence, authorize?: false)
+      end)
+    end)
   end
 
   test "an outstanding grant uses current dispute truth and cannot resurrect a lost right" do

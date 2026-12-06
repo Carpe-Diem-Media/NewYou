@@ -320,11 +320,37 @@ defmodule NewYou.Entitlements.SyntheticRights do
            NewYou.Commerce.locked_hosted_component_source(id),
          {:ok, :allowed} <- NewYou.Identity.locked_fixture_recipient(source.recipient_id),
          {:ok, :allowed} <- SyntheticSuppression.locked_status(source.recipient_id),
-         {:ok, assessment_id} <- apply_hosted_component(source, :assessment),
-         :ok <- maybe_apply_hosted_plan(source, components) do
-      {:ok, assessment_id}
+         {:ok, resolution_id} <- apply_hosted_components_for_effect(source, components) do
+      {:ok, resolution_id}
     else
       _ -> {:error, :grant_unavailable}
+    end
+  end
+
+  defp apply_hosted_components_for_effect(source, components) do
+    case plan_terminal_effect(source, components) do
+      {:ok, :end} -> end_lost_hosted_plan(source)
+      {:ok, _} -> deliver_hosted_components(source, components)
+      error -> error
+    end
+  end
+
+  defp plan_terminal_effect(source, components) do
+    if :plan in components, do: hosted_plan_effect(source), else: {:ok, :not_applicable}
+  end
+
+  defp end_lost_hosted_plan(source) do
+    with {:ok, _} <- apply_hosted_component(source, :plan) do
+      # The consequence records the terminal bundle decision without
+      # creating an Assessment entitlement for the disputed bundle.
+      {:ok, source.consequence.id}
+    end
+  end
+
+  defp deliver_hosted_components(source, components) do
+    with {:ok, assessment_id} <- apply_hosted_component(source, :assessment),
+         :ok <- maybe_apply_hosted_plan(source, components) do
+      {:ok, assessment_id}
     end
   end
 
@@ -364,11 +390,17 @@ defmodule NewYou.Entitlements.SyntheticRights do
   end
 
   defp grant_hosted_component(source, :plan) do
+    with {:ok, effect} <- hosted_plan_effect(source) do
+      grant_plan_for_effect(source, effect)
+    end
+  end
+
+  defp hosted_plan_effect(source) do
     with {:ok, fixture_effect} <-
            NewYou.Commerce.FixtureDisputes.right_effect(source.payment_id, :plan),
          {:ok, paystack_effect} <-
            NewYou.Commerce.paystack_dispute_right_effect_locked(source.payment_id, :plan) do
-      grant_plan_for_effect(source, combine_access_effect(fixture_effect, paystack_effect))
+      {:ok, combine_access_effect(fixture_effect, paystack_effect)}
     end
   end
 
