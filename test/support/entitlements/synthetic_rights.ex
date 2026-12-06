@@ -247,8 +247,7 @@ defmodule NewYou.Entitlements.SyntheticRights do
           apply_p1(scope)
 
         :restore ->
-          with :ok <- NewYou.Commerce.paystack_dispute_restore_clear_locked?(payment_id),
-               do: apply_p1(scope)
+          apply_restored_p1(scope, payment_id)
 
         :end ->
           :withheld
@@ -257,6 +256,10 @@ defmodule NewYou.Entitlements.SyntheticRights do
           {:error, :grant_unavailable}
       end
     end
+  end
+
+  defp apply_restored_p1(scope, payment_id) do
+    with :ok <- restore_scope_clear(payment_id, :restore), do: apply_p1(scope)
   end
 
   defp apply_effect(scope, effect) do
