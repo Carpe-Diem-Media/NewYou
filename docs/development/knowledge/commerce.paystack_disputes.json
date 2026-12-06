@@ -319,7 +319,7 @@
           "Contradictory authenticated evidence is retained pending reconciliation."
         ],
         "side_effects": [
-          "Preserve the prior qualified restore and pending receipt; schedule a discoverable suspension effect when the first pending evidence changes payment-wide access. Further pending receipts do not bump versions while the existing pending evidence keeps that effect discoverable.",
+          "Preserve the prior qualified restore and pending receipt; schedule a discoverable suspension effect when the first pending evidence changes payment-wide access. Later pending receipts on the same payment do not bump versions, because the earlier pending evidence already makes the payment-wide effect suspend; once that suspension is acknowledged no further delivery work is scheduled.",
           "A matching current read remains evidence only. A TEST-only qualification bound to a qualified resolved receipt with a known resolution quarantines the contradictory receipt before the prior terminal outcome is delivered again."
         ],
         "terminal": true,
@@ -423,7 +423,7 @@
   ],
   "idempotency_retry": [
     {
-      "summary": "Receipt identity deduplicates evidence. When new pending evidence can suspend a restored payment, the owning transaction advances discoverable effect versions for that payment's cases, including matching-field receipts from another case. Local acknowledgement versions support replay without provider revision assumptions.",
+      "summary": "Receipt identity deduplicates evidence. When the first pending evidence for a restored payment changes its effective access to suspension, the owning transaction advances discoverable effect versions for that payment's cases, including matching-field receipts from another case. Later pending receipts cannot change that already-effective result and do not bump versions. Local acknowledgement versions support replay without provider revision assumptions.",
       "source_ids": [
         "receipt",
         "case",
@@ -458,7 +458,7 @@
       ]
     },
     {
-      "summary": "Superseded reads and terminal contradictions retain their evidence without changing the qualified outcome. A matching current read remains evidence only. When new pending evidence changes a restored payment's effective access, the same transaction advances scheduler-discoverable consequence versions across its cases, including matching-field receipts. Explicit TEST qualification bound to a qualified resolved receipt with a known resolution can quarantine the contradiction and restore or preserve the terminal consequence.",
+      "summary": "Superseded reads and terminal contradictions retain their evidence without changing the qualified outcome. A matching current read remains evidence only. When the first pending evidence changes a restored payment's effective access, the same transaction advances scheduler-discoverable consequence versions across its cases, including matching-field receipts. Later pending receipts leave versions unchanged because they cannot change the already-effective suspension. Explicit TEST qualification bound to a qualified resolved receipt with a known resolution can quarantine the contradiction and restore or preserve the terminal consequence.",
       "source_ids": [
         "evidence",
         "case",
@@ -575,14 +575,26 @@
     {
       "path": "test/new_you/commerce/hosted_refund_test.exs",
       "cases": [
-        "a final loss before component delivery ends the affected held component",
-        "restored hosted bundle delivery is withheld when either party is privacy-suppressed"
+        "a final loss before component delivery ends the affected held component"
       ],
       "proves": "A TEST final-loss consequence converges a held component before delivery and is idempotent on retry without ending an unrelated component.",
       "limits": "Uses controlled TEST evidence and does not establish provider behavior.",
       "source_ids": [
         "component_tests",
         "rights"
+      ]
+    },
+    {
+      "path": "test/new_you/commerce/hosted_refund_test.exs",
+      "cases": [
+        "restored hosted bundle delivery is withheld when either party is privacy-suppressed"
+      ],
+      "proves": "Under restored-payment authority, hosted Assessment and Plan component delivery rechecks current payer and recipient privacy first; when either party is suppressed no right is created, the admission stays paid and the component consequence stays unacknowledged.",
+      "limits": "Uses controlled TEST evidence and synthetic suppression; it does not establish provider behavior.",
+      "source_ids": [
+        "component_tests",
+        "rights",
+        "commerce"
       ]
     }
   ],
