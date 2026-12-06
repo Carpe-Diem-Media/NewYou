@@ -265,6 +265,8 @@ defmodule NewYou.Well195DisputeRestartProof do
         dispute_id: current.dispute_id,
         receipt_id: receipt.id,
         source: receipt.source,
+        provider_status: receipt.provider_status,
+        resolution: receipt.resolution,
         component_scope: :payment,
         effect_version: current.effect_version,
         reconcile_version: current.reconcile_version

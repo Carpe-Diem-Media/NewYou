@@ -689,10 +689,15 @@ defmodule NewYou.Commerce.PaystackDisputeCase do
                 environment: :test,
                 provider_domain: "test",
                 source: source,
+                provider_status: provider_status,
+                resolution: resolution,
                 state: :qualified
               }}
              when source in [:webhook, :read] <-
                Ash.get(PaystackDisputeReceipt, receipt_id, authorize?: false),
+             true <-
+               provider_status == "resolved" and not is_nil(resolution) and
+                 resolution != "unknown",
              true <- payment_id == current.payment_id and dispute_id == current.dispute_id,
              {:ok, verified_fields} <- NewYou.Proof.PlanPaymentObservation.verify(proof),
              true <-
@@ -701,6 +706,8 @@ defmodule NewYou.Commerce.PaystackDisputeCase do
                    current,
                    receipt_id,
                    source,
+                   provider_status,
+                   resolution,
                    outcome,
                    :payment
                  ),
@@ -725,7 +732,15 @@ defmodule NewYou.Commerce.PaystackDisputeCase do
 
       defp validate_test_terminal_evidence(_, _, _, _, _), do: {:error, :dispute_unavailable}
 
-      defp test_terminal_evidence_fields(current, receipt_id, source, outcome, component_scope) do
+      defp test_terminal_evidence_fields(
+             current,
+             receipt_id,
+             source,
+             provider_status,
+             resolution,
+             outcome,
+             component_scope
+           ) do
         %{
           scope: :paystack_dispute_terminal_qualification,
           qualification: :controlled_terminal_fixture,
@@ -734,6 +749,8 @@ defmodule NewYou.Commerce.PaystackDisputeCase do
           dispute_id: current.dispute_id,
           receipt_id: receipt_id,
           source: source,
+          provider_status: provider_status,
+          resolution: resolution,
           component_scope: component_scope,
           effect_version: current.effect_version,
           reconcile_version: current.reconcile_version

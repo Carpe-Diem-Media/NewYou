@@ -138,6 +138,37 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
     end
   end
 
+  for {status, retained_status} <- [
+        {"pending", "pending"},
+        {"awaiting-merchant-feedback", "awaiting-merchant-feedback"},
+        {"awaiting-bank-feedback", "awaiting-bank-feedback"},
+        {"open", "unknown"},
+        {"unknown", "unknown"},
+        {"archived", "archived"}
+      ] do
+    test "a matching terminal marker cannot qualify provider status #{status}" do
+      with_terminal_test_dispute(unquote(status), false, fn dispute, _source ->
+        assert_terminal_fixture_rejected_without_changes(dispute, %{
+          provider_status: unquote(retained_status)
+        })
+      end)
+    end
+  end
+
+  test "a matching terminal marker cannot qualify an unknown resolution" do
+    with_terminal_test_dispute(
+      "resolved",
+      false,
+      fn dispute, _source ->
+        assert_terminal_fixture_rejected_without_changes(dispute, %{
+          provider_status: "resolved",
+          resolution: "unknown"
+        })
+      end,
+      "unknown"
+    )
+  end
+
   test "partial dispute evidence cannot qualify a terminal outcome" do
     with_terminal_test_dispute("pending", true, fn dispute, _source ->
       receipt = Ash.get!(PaystackDisputeReceipt, dispute.last_receipt_id, authorize?: false)
@@ -183,6 +214,8 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
           dispute_id: dispute.dispute_id,
           receipt_id: receipt_id,
           source: :webhook,
+          provider_status: "resolved",
+          resolution: "declined",
           component_scope: :payment,
           effect_version: dispute.effect_version,
           reconcile_version: dispute.reconcile_version
@@ -696,7 +729,9 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
           publish!(:plan)
           source = qualified_plan_source(payer, recipient)
           grant_original_plan(source)
-          raw = source |> paystack_dispute_event("78105", "pending", nil) |> Jason.encode!()
+
+          raw =
+            source |> paystack_dispute_event("78105", "pending", nil) |> Jason.encode!()
 
           assert :ok =
                    HostedPaymentEvidence.ingest_paystack_dispute_fixture(raw, [
@@ -2200,7 +2235,10 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
         assert :ok = Commerce.deliver_paystack_dispute(dispute.id)
         assert_source_right(source, :held_unconsumed)
 
-        contradictory = put_in(event, ["data", "refund_amount"], div(source.amount_minor, 2))
+        contradictory =
+          event
+          |> put_in(["data", "refund_amount"], div(source.amount_minor, 2))
+
         contradictory_raw = Jason.encode!(contradictory)
 
         assert :ok =
@@ -2304,7 +2342,10 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
                    Ash.update(current, %{}, action: :reserve_read, authorize?: false)
                  end)
 
-        contradictory = put_in(event, ["data", "refund_amount"], div(source.amount_minor, 2))
+        contradictory =
+          event
+          |> put_in(["data", "refund_amount"], div(source.amount_minor, 2))
+
         envelope = Jason.decode!(Jason.encode!(contradictory))
 
         assert :ok =
@@ -2386,7 +2427,11 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
         qualify_paystack_dispute(dispute.id, :restored)
         assert :ok = Commerce.deliver_paystack_dispute(dispute.id)
         before = Ash.get!(PaystackDisputeCase, dispute.id, authorize?: false)
-        contradictory = put_in(event, ["data", "refund_amount"], div(source.amount_minor, 2))
+
+        contradictory =
+          event
+          |> put_in(["data", "refund_amount"], div(source.amount_minor, 2))
+
         data = contradictory["data"]
 
         assert {:ok, {:ok, _}} =
@@ -2591,7 +2636,10 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
 
             assert :counters.get(reads, 1) == 6
 
-            contradictory = put_in(event, ["data", "refund_amount"], div(source.amount_minor, 2))
+            contradictory =
+              event
+              |> put_in(["data", "refund_amount"], div(source.amount_minor, 2))
+
             contradictory_raw = Jason.encode!(contradictory)
             envelope = Jason.decode!(contradictory_raw)
 
@@ -3705,7 +3753,7 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
     dispute
   end
 
-  defp with_terminal_test_dispute(status, partial?, fun) do
+  defp with_terminal_test_dispute(status, partial?, fun, resolution_override \\ :default) do
     previous_key = Application.get_env(:new_you, :fixture_webhook_key)
     key = :crypto.strong_rand_bytes(32)
     Application.put_env(:new_you, :fixture_webhook_key, key)
@@ -3717,7 +3765,13 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
         recipient = verified_party()
         publish!(:plan)
         source = qualified_plan_source(payer, recipient)
-        resolution = if status == "resolved", do: "declined", else: nil
+
+        resolution =
+          case resolution_override do
+            :default -> if(status == "resolved", do: "declined", else: nil)
+            value -> value
+          end
+
         event = paystack_dispute_event(source, "78199", status, resolution)
 
         event =
@@ -3766,6 +3820,8 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
         dispute_id: dispute.dispute_id,
         receipt_id: receipt.id,
         source: receipt.source,
+        provider_status: receipt.provider_status,
+        resolution: receipt.resolution,
         component_scope: component_scope,
         effect_version: dispute.effect_version,
         reconcile_version: dispute.reconcile_version
@@ -3774,9 +3830,67 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
     %{fields: proof.fields, signature: proof.signature}
   end
 
+  defp assert_terminal_fixture_rejected_without_changes(dispute, evidence) do
+    receipt = Ash.get!(PaystackDisputeReceipt, dispute.last_receipt_id, authorize?: false)
+    assert Map.take(receipt, Map.keys(evidence)) == evidence
+    proof = terminal_test_proof(dispute, receipt, :lost, :payment)
+
+    case_before =
+      Map.take(dispute, [
+        :state,
+        :qualified_effect,
+        :effect_version,
+        :reconcile_version,
+        :acknowledged_version
+      ])
+
+    rights_before =
+      NewYou.Entitlements.PlanRight
+      |> Ash.Query.filter(payment_id == ^dispute.payment_id)
+      |> Ash.read!(authorize?: false)
+
+    case_count =
+      PaystackDisputeCase
+      |> Ash.Query.filter(payment_id == ^dispute.payment_id and dispute_id == ^dispute.dispute_id)
+      |> Ash.count!(authorize?: false)
+
+    assert {:error, _} =
+             Ash.update(
+               dispute,
+               %{
+                 outcome: :lost,
+                 evidence_receipt_id: receipt.id,
+                 component_scope: :payment,
+                 terminal_evidence: proof
+               },
+               action: :qualify_test_outcome,
+               authorize?: false
+             )
+
+    current_case = Ash.get!(PaystackDisputeCase, dispute.id, authorize?: false)
+
+    current_rights =
+      NewYou.Entitlements.PlanRight
+      |> Ash.Query.filter(payment_id == ^dispute.payment_id)
+      |> Ash.read!(authorize?: false)
+
+    assert Map.take(current_case, Map.keys(case_before)) == case_before
+    assert current_rights == rights_before
+
+    assert case_count ==
+             PaystackDisputeCase
+             |> Ash.Query.filter(
+               payment_id == ^dispute.payment_id and dispute_id == ^dispute.dispute_id
+             )
+             |> Ash.count!(authorize?: false)
+  end
+
+  # Positive outcome fixtures use a retained resolved receipt; the explicit outcome stays separate.
   defp qualify_paystack_dispute(id, outcome) when outcome in [:restored, :lost] do
     dispute = Ash.get!(PaystackDisputeCase, id, authorize?: false)
     receipt = Ash.get!(PaystackDisputeReceipt, dispute.last_receipt_id, authorize?: false)
+    receipt = terminal_fixture_receipt(dispute, receipt)
+    dispute = Ash.get!(PaystackDisputeCase, id, authorize?: false)
 
     Ash.update!(
       dispute,
@@ -3789,6 +3903,56 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
       action: :qualify_test_outcome,
       authorize?: false
     )
+  end
+
+  defp terminal_fixture_receipt(dispute, receipt) do
+    if terminal_test_receipt?(receipt) do
+      receipt
+    else
+      true = receipt.refund_amount_minor == receipt.transaction_amount_minor
+      true = receipt.dispute_currency == receipt.transaction_currency
+
+      event = %{
+        "event" => "charge.dispute.resolve",
+        "data" => %{
+          "id" => receipt.dispute_id,
+          "domain" => "test",
+          "status" => "resolved",
+          "resolution" => "declined",
+          "refund_amount" => receipt.transaction_amount_minor,
+          "currency" => receipt.transaction_currency,
+          "dueAt" =>
+            DateTime.utc_now()
+            |> DateTime.add(System.unique_integer([:positive]), :microsecond)
+            |> DateTime.to_iso8601(),
+          "transaction" => %{
+            "id" => receipt.transaction_id,
+            "domain" => "test",
+            "reference" => receipt.reference,
+            "amount" => receipt.transaction_amount_minor,
+            "currency" => receipt.transaction_currency
+          }
+        }
+      }
+
+      raw = Jason.encode!(event)
+
+      assert :ok =
+               HostedPaymentEvidence.ingest_paystack_dispute_fixture(raw, [
+                 sign_paystack_fixture(raw)
+               ])
+
+      current = Ash.get!(PaystackDisputeCase, dispute.id, authorize?: false)
+      Ash.get!(PaystackDisputeReceipt, current.last_receipt_id, authorize?: false)
+    end
+  end
+
+  defp terminal_test_receipt?(receipt) do
+    receipt.state == :qualified and receipt.provider_status == "resolved" and
+      is_binary(receipt.resolution) and
+      receipt.resolution != "unknown" and
+      receipt.refund_amount_minor == receipt.transaction_amount_minor and
+      receipt.dispute_currency == receipt.transaction_currency
   end
 
   defp assert_component_right(source, component, state) do
