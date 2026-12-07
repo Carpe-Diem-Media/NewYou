@@ -661,6 +661,27 @@ if Mix.env() in [:dev, :test] do
            do: NewYou.Commerce.paystack_dispute_refresh_effect_locked(intent.payment_id)
     end
 
+    @doc "Check a committed processed receipt against all recorded observations for its intent."
+    @spec committed_receipt_conflict?(Ecto.UUID.t(), Ecto.UUID.t()) ::
+            {:ok, boolean()} | {:error, :refund_dispatch_unavailable}
+    def committed_receipt_conflict?(intent_id, receipt_id)
+        when is_binary(intent_id) and is_binary(receipt_id) do
+      with true <- Ash.DataLayer.in_transaction?(Purchase),
+           {:ok,
+            %PaystackRefundReceipt{
+              intent_id: ^intent_id,
+              source: :reconciliation,
+              status: :processed
+            } = receipt} <- Ash.get(PaystackRefundReceipt, receipt_id, authorize?: false),
+           {:ok, conflict?} <- conflict?(intent_id, receipt) do
+        {:ok, conflict?}
+      else
+        _ -> @unavailable
+      end
+    end
+
+    def committed_receipt_conflict?(_, _), do: @unavailable
+
     defp conflict?(id, %{provider_refund_id: provider_id, status: observed}) do
       PaystackRefundReceipt
       |> Ash.Query.filter(intent_id == ^id)

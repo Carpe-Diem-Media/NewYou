@@ -11,6 +11,7 @@ defmodule NewYou.Commerce.FixtureCommercialCases do
     OfferAdmission,
     PaystackDisputeCase,
     PaystackDisputeReceipt,
+    PaystackRefundDispatch,
     PaystackRefundIntent,
     PaystackRefundReceipt,
     PaymentConsequence
@@ -471,11 +472,12 @@ defmodule NewYou.Commerce.FixtureCommercialCases do
          :paystack
        ) do
     with {:ok, refund} <- FixtureRefunds.payment_correction(payment.id),
-         {:ok, evidence_status} <- paystack_refund_evidence_status(payment.id, refund.status) do
+         {:ok, evidence} <- paystack_refund_evidence_status(payment.id, refund.status) do
       {:ok,
        %{
          primary_refund_status: refund.status,
-         primary_refund_evidence_status: evidence_status
+         primary_refund_evidence_status: evidence.status,
+         primary_refund_evidence_integrity_status: evidence.integrity_status
        }}
     end
   end
@@ -502,12 +504,15 @@ defmodule NewYou.Commerce.FixtureCommercialCases do
          primary_collection_amount_minor: primary.amount_minor,
          primary_refund_status: primary_refund.status,
          primary_refund_evidence_status: primary_refund.evidence_status,
+         primary_refund_evidence_integrity_status: primary_refund.evidence_integrity_status,
          primary_outstanding_amount_minor: primary_refund.outstanding_amount_minor,
          additional_collection_status: excess.status,
+         additional_collection_display_status: excess.display_status,
          additional_collection_evidence_status: excess.evidence_status,
          additional_collection_amount_minor: excess.amount_minor,
          additional_refund_status: excess.refund_status,
          additional_refund_evidence_status: excess.refund_evidence_status,
+         additional_refund_evidence_integrity_status: excess.refund_evidence_integrity_status,
          additional_outstanding_amount_minor: excess.outstanding_amount_minor
        }}
     else
@@ -519,7 +524,7 @@ defmodule NewYou.Commerce.FixtureCommercialCases do
 
   defp refund_projection(payment_id) do
     with {:ok, correction} <- FixtureRefunds.payment_correction(payment_id),
-         {:ok, evidence_status} <- paystack_refund_evidence_status(payment_id, correction.status),
+         {:ok, evidence} <- paystack_refund_evidence_status(payment_id, correction.status),
          {:ok, rows} <-
            Ash.Query.filter(FixtureRefund, payment_id == ^payment_id)
            |> Ash.Query.select([:state, :amount_minor])
@@ -530,12 +535,24 @@ defmodule NewYou.Commerce.FixtureCommercialCases do
 
       {:ok,
        %{
-         status: if(overflow?, do: :unresolved, else: correction.status),
-         evidence_status: if(overflow?, do: :unresolved, else: evidence_status),
+         status: correction.status,
+         evidence_status:
+           if(correction.status == :processed,
+             do: :processed,
+             else: overflow_status(overflow?, evidence.status)
+           ),
+         evidence_integrity_status:
+           if(correction.status == :processed,
+             do: evidence.integrity_status,
+             else: overflow_status(overflow?, evidence.integrity_status)
+           ),
          outstanding_amount_minor: if(overflow?, do: nil, else: outstanding_amount(rows))
        }}
     end
   end
+
+  defp overflow_status(true, _), do: :unresolved
+  defp overflow_status(false, status), do: status
 
   defp outstanding_amount(rows),
     do: rows |> Enum.reject(&(&1.state == :processed)) |> Enum.sum_by(& &1.amount_minor)
@@ -548,61 +565,113 @@ defmodule NewYou.Commerce.FixtureCommercialCases do
     with {:ok, intents} <- Ash.read(query, authorize?: false) do
       cond do
         length(intents) > @case_projection_limit ->
-          {:ok, :unresolved}
+          {:ok, %{status: committed_status(obligation_status), integrity_status: :inconclusive}}
+
+        obligation_status == :processed ->
+          processed_paystack_refund_evidence(payment_id, intents)
 
         intents == [] ->
-          {:ok, nil}
+          {:ok, %{status: nil, integrity_status: nil}}
 
         true ->
-          statuses = Enum.map(intents, &paystack_refund_intent_status(&1, obligation_status))
-          {:ok, combined_refund_evidence_status(statuses)}
+          unresolved_paystack_refund_evidence(intents)
       end
     end
   end
 
-  defp paystack_refund_intent_status(intent, obligation_status) do
-    with {:ok, source, _purchase} <-
-           NewYou.Commerce.PaystackRefundSource.bound_locked(intent.payment_id, intent.allocation),
-         true <- Map.take(intent, Map.keys(source)) == source,
-         {:ok, receipts} <- paystack_refund_receipts(intent.id) do
+  defp processed_paystack_refund_evidence(payment_id, intents) do
+    with {:ok, integrity_status} <- processed_refund_integrity_status(payment_id, intents),
+         do: {:ok, %{status: :processed, integrity_status: integrity_status}}
+  end
+
+  defp unresolved_paystack_refund_evidence(intents) do
+    evidence = Enum.map(intents, &paystack_refund_intent_status/1)
+    statuses = Enum.map(evidence, &elem(&1, 0))
+
+    {:ok,
+     %{
+       status: combined_refund_evidence_status(statuses),
+       integrity_status: refund_evidence_integrity_status(evidence)
+     }}
+  end
+
+  defp refund_evidence_integrity_status(evidence) do
+    if :inconclusive in Enum.map(evidence, &elem(&1, 1)), do: :inconclusive
+  end
+
+  defp committed_status(:processed), do: :processed
+  defp committed_status(_), do: :unresolved
+
+  defp processed_refund_integrity_status(payment_id, intents) do
+    settlements =
+      FixtureRefund
+      |> Ash.Query.filter(
+        payment_id == ^payment_id and state == :processed and
+          not is_nil(paystack_processed_receipt_id)
+      )
+      |> Ash.Query.select([:paystack_processed_receipt_id])
+      |> Ash.Query.limit(@case_projection_limit + 1)
+
+    with {:ok, settlements} <- Ash.read(settlements, authorize?: false),
+         false <- length(settlements) > @case_projection_limit,
+         receipt_ids = Enum.map(settlements, & &1.paystack_processed_receipt_id),
+         {:ok, receipts} <- processed_settlement_receipts(receipt_ids),
+         true <- length(receipts) == length(settlements) do
+      statuses = Enum.map(intents, &processed_intent_evidence_status(&1, receipts))
+
       cond do
-        length(receipts) > @case_projection_limit ->
-          :unresolved
-
-        contradictory_refund_receipts?(receipts) ->
-          :unresolved
-
-        obligation_status == :processed and processed_refund_receipt?(receipts) ->
-          :processed
-
-        intent.state == :owed and is_nil(intent.claim_id) and receipts == [] ->
-          :owed
-
-        true ->
-          :unresolved
+        :conflicting in statuses -> {:ok, :conflicting}
+        statuses == [] or :inconclusive in statuses -> {:ok, :inconclusive}
+        true -> {:ok, nil}
       end
     else
-      _ -> :unresolved
+      _ -> {:ok, :inconclusive}
     end
   end
 
-  defp paystack_refund_receipts(intent_id) do
+  defp processed_intent_evidence_status(intent, receipts) do
+    case Enum.find(receipts, &(&1.intent_id == intent.id)) do
+      %{id: receipt_id} -> committed_intent_evidence_status(intent, receipt_id)
+      nil -> :inconclusive
+    end
+  end
+
+  defp processed_settlement_receipts([]), do: {:ok, []}
+
+  defp processed_settlement_receipts(receipt_ids) do
     PaystackRefundReceipt
-    |> Ash.Query.filter(intent_id == ^intent_id)
-    |> Ash.Query.select([:provider_refund_id, :status])
+    |> Ash.Query.filter(id in ^receipt_ids)
+    |> Ash.Query.select([:id, :intent_id])
     |> Ash.Query.limit(@case_projection_limit + 1)
     |> Ash.read(authorize?: false)
   end
 
-  defp contradictory_refund_receipts?(receipts) do
-    ids = receipts |> Enum.map(& &1.provider_refund_id) |> Enum.uniq()
-    statuses = Enum.map(receipts, & &1.status)
-    length(ids) > 1 or (:processed in statuses and :failed in statuses)
+  defp committed_intent_evidence_status(intent, receipt_id) do
+    with {:ok, source, _purchase} <-
+           NewYou.Commerce.PaystackRefundSource.bound_locked(intent.payment_id, intent.allocation),
+         true <- Map.take(intent, Map.keys(source)) == source,
+         {:ok, conflict?} <-
+           PaystackRefundDispatch.committed_receipt_conflict?(intent.id, receipt_id) do
+      if conflict?, do: :conflicting, else: :consistent
+    else
+      _ -> :inconclusive
+    end
   end
 
-  defp processed_refund_receipt?(receipts) do
-    ids = receipts |> Enum.map(& &1.provider_refund_id) |> Enum.uniq()
-    receipts != [] and length(ids) == 1 and Enum.any?(receipts, &(&1.status == :processed))
+  defp paystack_refund_intent_status(intent) do
+    with {:ok, source, _purchase} <-
+           NewYou.Commerce.PaystackRefundSource.bound_locked(intent.payment_id, intent.allocation),
+         true <- Map.take(intent, Map.keys(source)) == source,
+         {:ok, has_receipts?} <-
+           PaystackRefundReceipt
+           |> Ash.Query.filter(intent_id == ^intent.id)
+           |> Ash.exists(authorize?: false) do
+      if intent.state == :owed and is_nil(intent.claim_id) and not has_receipts?,
+        do: {:owed, nil},
+        else: {:unresolved, :inconclusive}
+    else
+      _ -> {:unresolved, :inconclusive}
+    end
   end
 
   defp combined_refund_evidence_status(statuses) do
@@ -624,6 +693,7 @@ defmodule NewYou.Commerce.FixtureCommercialCases do
       |> Ash.Query.limit(@case_projection_limit + 1)
 
     case Ash.read(query, authorize?: false) do
+      {:ok, []} -> {:ok, no_additional_collection_projection()}
       {:ok, payments} -> summarize_verified_excess(payments)
       error -> error
     end
@@ -653,16 +723,37 @@ defmodule NewYou.Commerce.FixtureCommercialCases do
   end
 
   defp excess_projection(sources, refunds, candidates) do
+    refund_status = combined_status(Enum.map(refunds, & &1.status))
+
+    refund_evidence_status =
+      combined_refund_evidence_status(Enum.map(refunds, & &1.evidence_status))
+
+    refund_evidence_integrity_status =
+      combined_refund_integrity_status(Enum.map(refunds, & &1.evidence_integrity_status))
+
     %{
       status: :verified,
+      display_status:
+        if(refund_status in [:owed, :unresolved] or refund_evidence_status == :unresolved,
+          do: :verified_refund_unresolved,
+          else: :verified
+        ),
       evidence_status: excess_evidence_status(candidates),
       amount_minor: Enum.sum_by(sources, & &1.amount_minor),
-      refund_status: combined_status(Enum.map(refunds, & &1.status)),
-      refund_evidence_status:
-        combined_refund_evidence_status(Enum.map(refunds, & &1.evidence_status)),
+      refund_status: refund_status,
+      refund_evidence_status: refund_evidence_status,
+      refund_evidence_integrity_status: refund_evidence_integrity_status,
       outstanding_amount_minor:
         sum_known_amounts(Enum.map(refunds, & &1.outstanding_amount_minor))
     }
+  end
+
+  defp combined_refund_integrity_status(statuses) do
+    cond do
+      :conflicting in statuses -> :conflicting
+      :inconclusive in statuses -> :inconclusive
+      true -> nil
+    end
   end
 
   defp excess_evidence_status(candidates) do
@@ -675,12 +766,27 @@ defmodule NewYou.Commerce.FixtureCommercialCases do
     {:ok,
      %{
        status: :unresolved,
+       display_status: :unresolved,
        evidence_status: :unresolved,
        amount_minor: nil,
        refund_status: :unresolved,
        refund_evidence_status: :unresolved,
+       refund_evidence_integrity_status: nil,
        outstanding_amount_minor: nil
      }}
+  end
+
+  defp no_additional_collection_projection do
+    %{
+      status: :unresolved,
+      display_status: :none_recorded,
+      evidence_status: nil,
+      amount_minor: nil,
+      refund_status: nil,
+      refund_evidence_status: nil,
+      refund_evidence_integrity_status: nil,
+      outstanding_amount_minor: nil
+    }
   end
 
   defp verified_excess_source(%{id: payment_id}) do
@@ -771,6 +877,7 @@ defmodule NewYou.Commerce.FixtureCommercialCases do
     cases =
       Ash.Query.filter(PaystackDisputeCase, payment_id == ^payment_id)
       |> Ash.Query.select([:state, :effect_version, :acknowledged_version])
+      |> Ash.Query.sort(:id)
       |> Ash.Query.limit(@case_projection_limit + 1)
 
     receipts =

@@ -833,20 +833,14 @@ defmodule NewYou.Commerce.PaystackDisputeCase do
 
     defp observed_effect(payment_id) do
       with true <- Ash.DataLayer.in_transaction?(Purchase),
-           {:ok, cases} <-
-             __MODULE__
-             |> Ash.Query.filter(payment_id == ^payment_id)
-             |> Ash.Query.select([:qualified_effect])
-             |> Ash.unpaginated_read(authorize?: false) do
-        observed_case_effect(payment_id, cases)
+           {:ok, cases} <- observed_effect_cases(payment_id) do
+        if cases == [],
+          do: {:ok, :available, false},
+          else: observed_case_effect(payment_id, cases)
       else
         _ -> {:error, :dispute_unavailable}
       end
     end
-
-    # Receipts and their case are committed together, so a payment without a
-    # case has no dispute evidence or dispute-specific correction to inspect.
-    defp observed_case_effect(_payment_id, []), do: {:ok, :available, false}
 
     defp observed_case_effect(payment_id, cases) do
       with {:ok, correction_in_progress?} <-
@@ -859,6 +853,17 @@ defmodule NewYou.Commerce.PaystackDisputeCase do
       else
         _ -> {:error, :dispute_unavailable}
       end
+    end
+
+    # The qualified effect is constrained to four persisted values. Selecting
+    # their distinct set keeps the in-memory result bounded and gives precedence
+    # one database snapshot, even when visibility is read without a Purchase lock.
+    defp observed_effect_cases(payment_id) do
+      __MODULE__
+      |> Ash.Query.filter(payment_id == ^payment_id)
+      |> Ash.Query.select([:qualified_effect])
+      |> Ash.Query.distinct([:qualified_effect])
+      |> Ash.read(authorize?: false)
     end
 
     defp right_effect(cases, correction_in_progress?, pending?) do

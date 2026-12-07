@@ -115,6 +115,18 @@
       >
         {label(@case.primary_refund_evidence_status, @locale)}
       </dd>
+      <dt
+        :if={@role == :support and @case[:primary_refund_evidence_integrity_status]}
+        class="font-design-bold"
+      >
+        {t(:primary_refund_evidence_integrity, @locale)}
+      </dt>
+      <dd
+        :if={@role == :support and @case[:primary_refund_evidence_integrity_status]}
+        id="case-primary-refund-evidence-integrity"
+      >
+        {label(@case.primary_refund_evidence_integrity_status, @locale)}
+      </dd>
       <dt :if={@case[:initial_entitlement_consequence_acknowledgement]} class="font-design-bold">
         {t(:entitlement_consequence, @locale)}
       </dt>
@@ -194,11 +206,20 @@
         <dd :if={@case[:primary_refund_evidence_status]} id="case-primary-refund-evidence">
           {label(@case.primary_refund_evidence_status, @locale)}
         </dd>
-        <dt :if={@case[:additional_collection_status]} class="font-design-bold">
+        <dt :if={@case[:primary_refund_evidence_integrity_status]} class="font-design-bold">
+          {t(:primary_refund_evidence_integrity, @locale)}
+        </dt>
+        <dd
+          :if={@case[:primary_refund_evidence_integrity_status]}
+          id="case-primary-refund-evidence-integrity"
+        >
+          {label(@case.primary_refund_evidence_integrity_status, @locale)}
+        </dd>
+        <dt :if={@case[:additional_collection_display_status]} class="font-design-bold">
           {t(:additional_collection, @locale)}
         </dt>
-        <dd :if={@case[:additional_collection_status]} id="case-additional-collection">
-          {label(@case.additional_collection_status, @locale)}
+        <dd :if={@case[:additional_collection_display_status]} id="case-additional-collection">
+          {label(@case.additional_collection_display_status, @locale)}
           <span :if={is_integer(@case[:additional_collection_amount_minor])}>
             ({money(@case.additional_collection_amount_minor, @case.currency, @locale)})
           </span>
@@ -226,6 +247,15 @@
         </dt>
         <dd :if={@case[:additional_refund_evidence_status]} id="case-additional-refund-evidence">
           {label(@case.additional_refund_evidence_status, @locale)}
+        </dd>
+        <dt :if={@case[:additional_refund_evidence_integrity_status]} class="font-design-bold">
+          {t(:additional_refund_evidence_integrity, @locale)}
+        </dt>
+        <dd
+          :if={@case[:additional_refund_evidence_integrity_status]}
+          id="case-additional-refund-evidence-integrity"
+        >
+          {label(@case.additional_refund_evidence_integrity_status, @locale)}
         </dd>
       </dl>
       <p id="case-listed-open">{listed(@case, @locale)}</p>

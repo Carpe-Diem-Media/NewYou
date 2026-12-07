@@ -104,6 +104,8 @@ if Mix.env() == :test do
       primary_refund: {"Primary refund obligation", "Primêre terugbetalingsverpligting"},
       primary_refund_evidence:
         {"Primary refund evidence status", "Status van primêre terugbetalingsbewys"},
+      primary_refund_evidence_integrity:
+        {"Primary refund evidence consistency", "Konsekwentheid van primêre terugbetalingsbewys"},
       primary_refund_status: {"Primary refund status", "Status van primêre terugbetaling"},
       primary_refund_reconciliation:
         {"Primary refund reconciliation status", "Status van primêre terugbetalingsversoening"},
@@ -111,6 +113,9 @@ if Mix.env() == :test do
       additional_refund: {"Additional refund obligation", "Bykomende terugbetalingsverpligting"},
       additional_refund_evidence:
         {"Additional refund evidence status", "Status van bykomende terugbetalingsbewys"},
+      additional_refund_evidence_integrity:
+        {"Additional refund evidence consistency",
+         "Konsekwentheid van bykomende terugbetalingsbewys"},
       entitlement_consequence:
         {"Initial entitlement consequence acknowledgement",
          "Erkenning van aanvanklike regte-gevolg"},
@@ -229,6 +234,15 @@ if Mix.env() == :test do
         {"Pending entitlement consequence acknowledgement", "Wag op erkenning van regte-gevolg"},
       entitlement_consequence_acknowledged:
         {"Entitlement consequence acknowledged", "Regte-gevolg erken"},
+      conflicting:
+        {"Conflicting provider refund evidence", "Botsende verskaffer-terugbetalingsbewys"},
+      inconclusive:
+        {"Provider refund evidence inconclusive", "Verskaffer-terugbetalingsbewys is onbeslis"},
+      none_recorded:
+        {"No additional collection recorded", "Geen bykomende invordering is aangeteken nie"},
+      verified_refund_unresolved:
+        {"Additional collection verified; refund unresolved",
+         "Bykomende invordering is geverifieer; terugbetaling is onopgelos"},
       available: {"Available", "Beskikbaar"},
       withhold: {"Withheld", "Weerhou"},
       suspend: {"Suspension", "Opskorting"},

@@ -2705,7 +2705,7 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
 
   test "operator refund projection separates owed unresolved and processed obligations" do
     with_operator_entry(fn ->
-      P813HoldFixture.with_fixture(fn fixture ->
+      with_dispute_fixture_key(fn fixture ->
         %{source: source, payment: payment, payer: payer, recipient: recipient} =
           commerce_qualified_plan()
 
@@ -2791,7 +2791,13 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
 
           assert unresolved_projection.primary_refund_status == :owed
           assert unresolved_projection.primary_refund_evidence_status == :unresolved
+
+          assert unresolved_projection.primary_refund_evidence_integrity_status ==
+                   :inconclusive
+
           assert unresolved_projection.primary_outstanding_amount_minor == source.amount_minor
+
+          record_signed_refund_webhook(intent, provider_refund_id, :pending)
 
           support_access = operator_support_access(fixture, source)
 
@@ -2804,6 +2810,7 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
 
           assert support_projection.primary_refund_status == :owed
           assert support_projection.primary_refund_evidence_status == :unresolved
+          assert support_projection.primary_refund_evidence_integrity_status == :inconclusive
 
           for hidden <- [
                 :amount_minor,
@@ -2842,6 +2849,8 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
           assert support_body =~ "Refund owed"
           assert support_body =~ "Primary refund reconciliation status"
           assert support_body =~ "Unresolved"
+          assert support_body =~ "Primary refund evidence consistency"
+          assert support_body =~ "Provider refund evidence inconclusive"
 
           for private_value <- [
                 provider_refund_id,
@@ -2878,6 +2887,8 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
           assert support_af_body =~ "Terugbetaling verskuldig"
           assert support_af_body =~ "Status van primêre terugbetalingsversoening"
           assert support_af_body =~ "Onopgelos"
+          assert support_af_body =~ "Konsekwentheid van primêre terugbetalingsbewys"
+          assert support_af_body =~ "Verskaffer-terugbetalingsbewys is onbeslis"
           refute support_af_body =~ provider_refund_id
           refute support_af_body =~ intent.reference
           refute support_af_body =~ intent.transaction_id
@@ -2906,6 +2917,7 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
 
           assert processed_projection.primary_refund_status == :processed
           assert processed_projection.primary_refund_evidence_status == :processed
+          assert is_nil(processed_projection.primary_refund_evidence_integrity_status)
           assert processed_projection.primary_outstanding_amount_minor == 0
           assert processed_projection.right_status.plan == :ended
           assert processed_projection.stored_right_status.plan == :held_unconsumed
@@ -2917,6 +2929,81 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
           assert %{refund_state: :processed, consequence: :awaiting} =
                    Enum.find(processed_projection.decisions, &(&1.id == decision_id))
 
+          assert %{state: :processed, paystack_processed_receipt_id: receipt_id} =
+                   read_obligation(refund_id)
+
+          record_signed_refund_webhook(intent, provider_refund_id, :failed)
+
+          assert {:ok, conflicted_projection} =
+                   Commerce.read_fixture_operator_case(
+                     elem(grants, 0),
+                     source.purchase_id,
+                     {:finance, inspect_grant}
+                   )
+
+          assert conflicted_projection.primary_refund_status == :processed
+          assert conflicted_projection.primary_refund_evidence_status == :processed
+          assert conflicted_projection.primary_refund_evidence_integrity_status == :conflicting
+
+          assert %{state: :processed, paystack_processed_receipt_id: ^receipt_id} =
+                   read_obligation(refund_id)
+
+          support_conflict_access = operator_support_access(fixture, source)
+
+          assert {:ok, support_conflicted_projection} =
+                   Commerce.read_fixture_operator_case(
+                     support_conflict_access.credentials,
+                     source.purchase_id,
+                     {:support, support_conflict_access.grant.id}
+                   )
+
+          assert support_conflicted_projection.primary_refund_evidence_integrity_status ==
+                   :conflicting
+
+          support_conflict_page =
+            open_commercial_case(
+              support_access.actor,
+              "support",
+              source.purchase_id,
+              support_access.grant.id,
+              180
+            )
+
+          support_conflict_body = html_response(support_conflict_page, 200)
+          assert support_conflict_body =~ "Primary refund evidence consistency"
+          assert support_conflict_body =~ "Conflicting provider refund evidence"
+
+          support_conflict_page_af =
+            open_commercial_case(
+              support_access.actor,
+              "support",
+              source.purchase_id,
+              support_access.grant.id,
+              210,
+              "af"
+            )
+
+          support_conflict_body_af = html_response(support_conflict_page_af, 200)
+          assert support_conflict_body_af =~ "Konsekwentheid van primêre terugbetalingsbewys"
+          assert support_conflict_body_af =~ "Botsende verskaffer-terugbetalingsbewys"
+
+          for private_value <- [provider_refund_id, intent.reference, intent.transaction_id] do
+            refute support_conflict_body =~ private_value
+            refute support_conflict_body_af =~ private_value
+          end
+
+          assert {:ok, payer_conflicted_projection} =
+                   Commerce.read_fixture_commercial_case(
+                     payer.credentials,
+                     source.purchase_id,
+                     :payer
+                   )
+
+          refute Map.has_key?(
+                   payer_conflicted_projection,
+                   :primary_refund_evidence_integrity_status
+                 )
+
           refute Map.has_key?(processed_projection, :provider_refund_id)
           refute Map.has_key?(processed_projection, :provider_transaction_id)
 
@@ -2926,7 +3013,7 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
               "finance",
               source.purchase_id,
               inspect_grant,
-              0
+              6
             )
 
           page_body = html_response(page, 200)
@@ -2939,6 +3026,7 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
           refute page_body =~ fixture.actor.password
           refute page_body =~ fixture.actor.secret
           assert page_body =~ "Primary refund evidence status"
+          assert page_body =~ "Conflicting provider refund evidence"
           refute page_body =~ "case-propose"
           refute page_body =~ "case-approve-"
           refute page_body =~ "case-apply-"
@@ -2957,6 +3045,7 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
 
           finance_af_body = html_response(finance_af, 200)
           assert finance_af_body =~ "Status van primêre terugbetalingsbewys"
+          assert finance_af_body =~ "Botsende verskaffer-terugbetalingsbewys"
           refute finance_af_body =~ provider_refund_id
           refute finance_af_body =~ intent.reference
           refute finance_af_body =~ intent.transaction_id
@@ -2991,145 +3080,255 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
 
   test "verified excess collection stays separate from replay and primary refund facts" do
     with_dispute_fixture_key(fn fixture ->
-      %{source: source, payment: primary} = commerce_qualified_plan()
-      {maker, _, _, _, _, inspect_grant} = correction_grants(fixture, source)
-      assert {:ok, binding} = Commerce.bind_paystack_excess_reference(primary.id)
+      with_operator_entry(fn ->
+        %{source: source, payment: primary, payer: payer} = commerce_qualified_plan()
 
-      assert {:ok, binding} =
-               Ash.update(
-                 binding,
-                 %{initialize_operation_id: Ash.UUID.generate(), initialize_digest: <<0::256>>},
-                 action: :claim_initialize,
-                 authorize?: false
-               )
+        {maker, _, _, _, _, inspect_grant} = correction_grants(fixture, source)
 
-      transaction = large_provider_id()
-      receipt = bound_excess_receipt(source, binding, transaction, 1)
-      assert {:ok, :qualified} = Commerce.apply_paystack_excess_evidence(receipt.id)
-      assert {:ok, :qualified} = Commerce.apply_paystack_excess_evidence(receipt.id)
+        assert {:ok, no_additional_collection} =
+                 Commerce.read_fixture_operator_case(
+                   maker,
+                   source.purchase_id,
+                   {:finance, inspect_grant}
+                 )
 
-      assert [%{id: excess_id, collection_kind: :excess, provider_transaction_id: ^transaction}] =
-               VerifiedPayment
-               |> Ash.Query.filter(
-                 purchase_id == ^source.purchase_id and collection_kind == :excess
-               )
-               |> Ash.read!(authorize?: false)
+        assert no_additional_collection.additional_collection_display_status == :none_recorded
+        assert is_nil(no_additional_collection.additional_collection_evidence_status)
+        assert is_nil(no_additional_collection.additional_refund_status)
+        assert is_nil(no_additional_collection.additional_refund_evidence_status)
 
-      assert {:ok, projection} =
-               Commerce.read_fixture_operator_case(
-                 maker,
-                 source.purchase_id,
-                 {:finance, inspect_grant}
-               )
+        no_collection_page =
+          open_commercial_case(fixture.actor, "finance", source.purchase_id, inspect_grant, 30)
 
-      assert projection.primary_collection_amount_minor == source.amount_minor
-      assert projection.primary_outstanding_amount_minor == 0
-      assert projection.additional_collection_status == :verified
-      assert projection.additional_collection_evidence_status == :verified
-      assert projection.additional_collection_amount_minor == source.amount_minor
-      assert projection.additional_outstanding_amount_minor == source.amount_minor
-      refute Map.has_key?(projection.accepted_allocation, :excess)
+        no_collection_body = html_response(no_collection_page, 200)
+        assert no_collection_body =~ "No additional collection recorded"
+        refute no_collection_body =~ "case-additional-collection-evidence"
+        refute no_collection_body =~ "case-additional-refund"
 
-      excess_payment = Ash.get!(VerifiedPayment, excess_id, authorize?: false)
+        no_collection_page_af =
+          open_commercial_case(
+            fixture.actor,
+            "finance",
+            source.purchase_id,
+            inspect_grant,
+            60,
+            "af"
+          )
 
-      excess_receipt =
-        Ash.get!(HostedPaymentReceipt, excess_payment.provider_receipt_id, authorize?: false)
+        no_collection_body_af = html_response(no_collection_page_af, 200)
+        assert no_collection_body_af =~ "Geen bykomende invordering is aangeteken nie"
+        refute no_collection_body_af =~ "case-additional-collection-evidence"
+        refute no_collection_body_af =~ "case-additional-refund"
 
-      primary_event = Jason.encode!(paystack_dispute_event(source, "25914", "pending", nil))
+        assert {:ok, binding} = Commerce.bind_paystack_excess_reference(primary.id)
 
-      assert :ok =
-               HostedPaymentEvidence.ingest_paystack_dispute_fixture(primary_event, [
-                 sign_paystack_fixture(primary_event)
-               ])
+        assert {:ok, binding} =
+                 Ash.update(
+                   binding,
+                   %{initialize_operation_id: Ash.UUID.generate(), initialize_digest: <<0::256>>},
+                   action: :claim_initialize,
+                   authorize?: false
+                 )
 
-      excess_event = %{
-        "event" => "charge.dispute.create",
-        "data" => %{
-          "id" => "25915",
-          "domain" => "test",
-          "status" => "pending",
-          "resolution" => nil,
-          "refund_amount" => excess_receipt.amount_minor,
-          "currency" => excess_receipt.currency,
-          "transaction" => %{
-            "id" => excess_payment.provider_transaction_id,
+        transaction = large_provider_id()
+        receipt = bound_excess_receipt(source, binding, transaction, 1)
+        assert {:ok, :qualified} = Commerce.apply_paystack_excess_evidence(receipt.id)
+        assert {:ok, :qualified} = Commerce.apply_paystack_excess_evidence(receipt.id)
+
+        assert [%{id: excess_id, collection_kind: :excess, provider_transaction_id: ^transaction}] =
+                 VerifiedPayment
+                 |> Ash.Query.filter(
+                   purchase_id == ^source.purchase_id and collection_kind == :excess
+                 )
+                 |> Ash.read!(authorize?: false)
+
+        assert {:ok, projection} =
+                 Commerce.read_fixture_operator_case(
+                   maker,
+                   source.purchase_id,
+                   {:finance, inspect_grant}
+                 )
+
+        assert projection.primary_collection_amount_minor == source.amount_minor
+        assert projection.primary_outstanding_amount_minor == 0
+        assert projection.additional_collection_status == :verified
+        assert projection.additional_collection_display_status == :verified_refund_unresolved
+        assert projection.additional_collection_evidence_status == :verified
+        assert projection.additional_collection_amount_minor == source.amount_minor
+        assert projection.additional_refund_evidence_integrity_status == nil
+        assert projection.additional_outstanding_amount_minor == source.amount_minor
+        refute Map.has_key?(projection.accepted_allocation, :excess)
+
+        unresolved_refund_page =
+          open_commercial_case(fixture.actor, "finance", source.purchase_id, inspect_grant, 90)
+
+        assert html_response(unresolved_refund_page, 200) =~
+                 "Additional collection verified; refund unresolved"
+
+        unresolved_refund_page_af =
+          open_commercial_case(
+            fixture.actor,
+            "finance",
+            source.purchase_id,
+            inspect_grant,
+            120,
+            "af"
+          )
+
+        assert html_response(unresolved_refund_page_af, 200) =~
+                 "Bykomende invordering is geverifieer; terugbetaling is onopgelos"
+
+        assert {:ok, excess_intent} = Commerce.reserve_paystack_excess(excess_id)
+
+        assert {:ok, %{status: :processed}} =
+                 settle_excess(excess_intent, payer, fn -> :ok end)
+
+        assert [%{provider_refund_id: excess_provider_refund_id, status: :processed}] =
+                 refund_receipts(excess_intent.id, :reconciliation)
+
+        record_signed_refund_webhook(excess_intent, excess_provider_refund_id, :failed)
+
+        assert {:ok, conflicted_excess} =
+                 Commerce.read_fixture_operator_case(
+                   maker,
+                   source.purchase_id,
+                   {:finance, inspect_grant}
+                 )
+
+        assert conflicted_excess.additional_refund_status == :processed
+        assert conflicted_excess.additional_refund_evidence_status == :processed
+        assert conflicted_excess.additional_refund_evidence_integrity_status == :conflicting
+        assert conflicted_excess.additional_outstanding_amount_minor == 0
+        assert is_nil(conflicted_excess.primary_refund_evidence_integrity_status)
+
+        conflict_page =
+          open_commercial_case(fixture.actor, "finance", source.purchase_id, inspect_grant, 150)
+
+        conflict_body = html_response(conflict_page, 200)
+        assert conflict_body =~ "Additional refund evidence consistency"
+        assert conflict_body =~ "Conflicting provider refund evidence"
+        refute conflict_body =~ excess_provider_refund_id
+        refute conflict_body =~ excess_intent.reference
+        refute conflict_body =~ excess_intent.transaction_id
+
+        conflict_page_af =
+          open_commercial_case(
+            fixture.actor,
+            "finance",
+            source.purchase_id,
+            inspect_grant,
+            180,
+            "af"
+          )
+
+        conflict_body_af = html_response(conflict_page_af, 200)
+        assert conflict_body_af =~ "Konsekwentheid van bykomende terugbetalingsbewys"
+        assert conflict_body_af =~ "Botsende verskaffer-terugbetalingsbewys"
+        refute conflict_body_af =~ excess_provider_refund_id
+        refute conflict_body_af =~ excess_intent.reference
+        refute conflict_body_af =~ excess_intent.transaction_id
+
+        excess_payment = Ash.get!(VerifiedPayment, excess_id, authorize?: false)
+
+        excess_receipt =
+          Ash.get!(HostedPaymentReceipt, excess_payment.provider_receipt_id, authorize?: false)
+
+        primary_event = Jason.encode!(paystack_dispute_event(source, "25914", "pending", nil))
+
+        assert :ok =
+                 HostedPaymentEvidence.ingest_paystack_dispute_fixture(primary_event, [
+                   sign_paystack_fixture(primary_event)
+                 ])
+
+        excess_event = %{
+          "event" => "charge.dispute.create",
+          "data" => %{
+            "id" => "25915",
             "domain" => "test",
-            "reference" => excess_receipt.reference,
-            "amount" => excess_receipt.amount_minor,
-            "currency" => excess_receipt.currency
+            "status" => "pending",
+            "resolution" => nil,
+            "refund_amount" => excess_receipt.amount_minor,
+            "currency" => excess_receipt.currency,
+            "transaction" => %{
+              "id" => excess_payment.provider_transaction_id,
+              "domain" => "test",
+              "reference" => excess_receipt.reference,
+              "amount" => excess_receipt.amount_minor,
+              "currency" => excess_receipt.currency
+            }
           }
         }
-      }
 
-      excess_event_raw = Jason.encode!(excess_event)
+        excess_event_raw = Jason.encode!(excess_event)
 
-      assert :ok =
-               HostedPaymentEvidence.ingest_paystack_dispute_fixture(excess_event_raw, [
-                 sign_paystack_fixture(excess_event_raw)
-               ])
+        assert :ok =
+                 HostedPaymentEvidence.ingest_paystack_dispute_fixture(excess_event_raw, [
+                   sign_paystack_fixture(excess_event_raw)
+                 ])
 
-      assert %{state: :contested} = dispute_case(primary.id, "25914")
-      assert %{state: :contested} = dispute_case(excess_id, "25915")
+        assert %{state: :contested} = dispute_case(primary.id, "25914")
+        assert %{state: :contested} = dispute_case(excess_id, "25915")
 
-      assert {:ok, separated_disputes} =
-               Commerce.read_fixture_operator_case(
-                 maker,
-                 source.purchase_id,
-                 {:finance, inspect_grant}
-               )
+        assert {:ok, separated_disputes} =
+                 Commerce.read_fixture_operator_case(
+                   maker,
+                   source.purchase_id,
+                   {:finance, inspect_grant}
+                 )
 
-      assert separated_disputes.dispute_statuses == [:contested]
-      assert separated_disputes.additional_dispute_statuses == [:contested]
+        assert separated_disputes.dispute_statuses == [:contested]
+        assert separated_disputes.additional_dispute_statuses == [:contested]
 
-      contradictory_excess_event =
-        put_in(excess_event, ["data", "status"], "resolved")
-        |> put_in(["data", "resolution"], "declined")
+        contradictory_excess_event =
+          put_in(excess_event, ["data", "status"], "resolved")
+          |> put_in(["data", "resolution"], "declined")
 
-      contradictory_excess_raw = Jason.encode!(contradictory_excess_event)
+        contradictory_excess_raw = Jason.encode!(contradictory_excess_event)
 
-      assert :ok =
-               HostedPaymentEvidence.ingest_paystack_dispute_fixture(
-                 contradictory_excess_raw,
-                 [sign_paystack_fixture(contradictory_excess_raw)]
-               )
+        assert :ok =
+                 HostedPaymentEvidence.ingest_paystack_dispute_fixture(
+                   contradictory_excess_raw,
+                   [sign_paystack_fixture(contradictory_excess_raw)]
+                 )
 
-      assert %{state: :conflict} = dispute_case(excess_id, "25915")
+        assert %{state: :conflict} = dispute_case(excess_id, "25915")
 
-      assert {:ok, separated_conflict} =
-               Commerce.read_fixture_operator_case(
-                 maker,
-                 source.purchase_id,
-                 {:finance, inspect_grant}
-               )
+        assert {:ok, separated_conflict} =
+                 Commerce.read_fixture_operator_case(
+                   maker,
+                   source.purchase_id,
+                   {:finance, inspect_grant}
+                 )
 
-      assert separated_conflict.dispute_statuses == [:contested]
-      assert separated_conflict.additional_dispute_statuses == [:unresolved]
+        assert separated_conflict.dispute_statuses == [:contested]
+        assert separated_conflict.additional_dispute_statuses == [:unresolved]
 
-      conflict = bound_excess_receipt(source, binding, large_provider_id(), 2)
+        conflict = bound_excess_receipt(source, binding, large_provider_id(), 2)
 
-      assert {:ok, :collection_identity_unresolved} =
-               Commerce.paystack_excess_reconciliation(excess_id)
+        assert {:ok, :collection_identity_unresolved} =
+                 Commerce.paystack_excess_reconciliation(excess_id)
 
-      assert {:ok, :quarantined} = Commerce.apply_paystack_excess_evidence(conflict.id)
+        assert {:ok, :quarantined} = Commerce.apply_paystack_excess_evidence(conflict.id)
 
-      assert {:ok, :collection_identity_unresolved} =
-               Commerce.paystack_excess_reconciliation(excess_id)
+        assert {:ok, :collection_identity_unresolved} =
+                 Commerce.paystack_excess_reconciliation(excess_id)
 
-      assert {:ok, unresolved_projection} =
-               Commerce.read_fixture_operator_case(
-                 maker,
-                 source.purchase_id,
-                 {:finance, inspect_grant}
-               )
+        assert {:ok, unresolved_projection} =
+                 Commerce.read_fixture_operator_case(
+                   maker,
+                   source.purchase_id,
+                   {:finance, inspect_grant}
+                 )
 
-      assert unresolved_projection.additional_collection_amount_minor == source.amount_minor
-      assert unresolved_projection.additional_collection_evidence_status == :unresolved
+        assert unresolved_projection.additional_collection_amount_minor == source.amount_minor
+        assert unresolved_projection.additional_collection_evidence_status == :unresolved
 
-      projection_text = inspect(unresolved_projection)
+        projection_text = inspect(unresolved_projection)
 
-      for hidden <- [transaction, receipt.id, receipt.reference, receipt.transaction_id] do
-        refute projection_text =~ hidden
-      end
+        for hidden <- [transaction, receipt.id, receipt.reference, receipt.transaction_id] do
+          refute projection_text =~ hidden
+        end
+      end)
     end)
   end
 
@@ -4997,6 +5196,98 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
         do: Application.delete_env(:new_you, :fixture_webhook_key),
         else: Application.put_env(:new_you, :fixture_webhook_key, previous_key)
     end
+  end
+
+  test "qualified dispute effect reads stay bounded beyond the operator case limit" do
+    with_operator_entry(fn ->
+      with_dispute_fixture_key(fn fixture ->
+        %{source: source, recipient: recipient} = commerce_qualified_plan()
+
+        {maker, _checker, _propose, _check, _apply, inspect_grant} =
+          correction_grants(fixture, source)
+
+        for index <- 1..25 do
+          raw =
+            source
+            |> paystack_dispute_event("9000#{index}", "pending", nil)
+            |> Jason.encode!()
+
+          assert :ok =
+                   HostedPaymentEvidence.ingest_paystack_dispute_fixture(raw, [
+                     sign_paystack_fixture(raw)
+                   ])
+        end
+
+        decisive_raw =
+          source
+          |> paystack_dispute_event("900026", "pending", nil)
+          |> Jason.encode!()
+
+        assert :ok =
+                 HostedPaymentEvidence.ingest_paystack_dispute_fixture(decisive_raw, [
+                   sign_paystack_fixture(decisive_raw)
+                 ])
+
+        decisive = dispute_case(source.payment_id, "900026")
+        qualify_paystack_dispute(decisive.id, :lost)
+
+        displayed_ids =
+          PaystackDisputeCase
+          |> Ash.Query.filter(payment_id == ^source.payment_id)
+          |> Ash.Query.sort(:id)
+          |> Ash.Query.select([:id])
+          |> Ash.Query.limit(25)
+          |> Ash.read!(authorize?: false)
+          |> Enum.map(& &1.id)
+
+        refute decisive.id in displayed_ids
+
+        {effect_result, case_read_rows} =
+          observe_dispute_case_query_rows(fn ->
+            Ash.transact(Purchase, fn ->
+              {PaystackDisputeCase.right_effect_locked(source.payment_id),
+               PaystackDisputeCase.visibility_effect(source.payment_id)}
+            end)
+          end)
+
+        assert {:ok, {{:ok, :end}, {:ok, :end}}} = effect_result
+        assert length(case_read_rows) == 2
+        assert Enum.all?(case_read_rows, &(&1 <= 4))
+
+        {visibility_result, visibility_read_rows} =
+          observe_dispute_case_query_rows(fn ->
+            Ash.transact(PlanRight, fn ->
+              PaystackDisputeCase.visibility_effect(source.payment_id)
+            end)
+          end)
+
+        assert {:ok, {:ok, :end}} = visibility_result
+        assert length(visibility_read_rows) == 1
+        assert Enum.all?(visibility_read_rows, &(&1 <= 4))
+
+        assert {:ok, []} = NewYou.Entitlements.plan_rights(recipient.credentials)
+
+        assert {:ok, {:ok, %{rights: %{plan: :ended}}}} =
+                 Ash.transact(Purchase, fn ->
+                   NewYou.Entitlements.fixture_commercial_right_status_locked(
+                     source.purchase_id,
+                     source.recipient_id,
+                     [:plan]
+                   )
+                 end)
+
+        assert {:ok, operator_projection} =
+                 Commerce.read_fixture_operator_case(
+                   maker,
+                   source.purchase_id,
+                   {:finance, inspect_grant}
+                 )
+
+        assert operator_projection.primary_qualified_dispute_access_effect == :end
+        assert operator_projection.right_status.plan == :ended
+        refute :lost in operator_projection.dispute_statuses
+      end)
+    end)
   end
 
   test "superseded matching evidence schedules suspension without spending disabled read allowance" do
@@ -8100,6 +8391,94 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
     |> Ash.Query.filter(intent_id == ^intent_id and source == ^source)
     |> Ash.read!(authorize?: false)
   end
+
+  defp record_signed_refund_webhook(intent, provider_refund_id, status) do
+    now = System.system_time(:second)
+    key = Application.fetch_env!(:new_you, :fixture_webhook_key)
+    integration = 123
+
+    data = %{
+      "id" => provider_refund_id,
+      "reference" => intent.reference,
+      "refund_reference" => nil,
+      "transaction_reference" => intent.transaction_id,
+      "integration" => integration,
+      "amount" => intent.amount_minor,
+      "currency" => "ZAR",
+      "domain" => "test",
+      "status" => Atom.to_string(status)
+    }
+
+    raw = Jason.encode!(%{event: "refund.#{status}", data: data})
+    hash = :crypto.mac(:hmac, :sha512, key, [Integer.to_string(now), ".", raw])
+    signature = ["t=#{now},v1=synthetic:#{Base.encode16(hash, case: :lower)}"]
+
+    assert [:ok, :ok] =
+             contend(fn ->
+               HostedPaymentEvidence.ingest_paystack_refund_fixture(
+                 raw,
+                 signature,
+                 {:v1, [key]},
+                 now,
+                 fn event, current_intent ->
+                   intent_id = current_intent.id
+
+                   refund_ids =
+                     PaystackRefundReceipt
+                     |> Ash.Query.filter(intent_id == ^intent_id and source == :reconciliation)
+                     |> Ash.Query.select([:provider_refund_id])
+                     |> Ash.read!(authorize?: false)
+                     |> Enum.map(& &1.provider_refund_id)
+                     |> Enum.uniq()
+
+                   expected =
+                     Map.merge(current_intent, %{
+                       transaction_reference: current_intent.transaction_id,
+                       provider_integration: integration,
+                       provider_refund_id: List.first(refund_ids)
+                     })
+
+                   NewYou.Commerce.PaystackRefundObservation.qualify_webhook(event, expected)
+                 end
+               )
+             end)
+  end
+
+  defp observe_dispute_case_query_rows(fun) do
+    table = :ets.new(:paystack_dispute_case_query_rows, [:set, :public])
+    handler_id = make_ref()
+    event = (Repo.config()[:telemetry_prefix] || [:new_you, :repo]) ++ [:query]
+
+    :ok =
+      :telemetry.attach(
+        handler_id,
+        event,
+        &record_dispute_case_query_rows/4,
+        table
+      )
+
+    try do
+      result = fun.()
+      rows = :ets.tab2list(table) |> Enum.map(fn {_ref, count} -> count end)
+      {result, rows}
+    after
+      :telemetry.detach(handler_id)
+      :ets.delete(table)
+    end
+  end
+
+  defp record_dispute_case_query_rows(
+         _event,
+         _measurements,
+         %{query: query, result: {:ok, %{num_rows: count}}},
+         table_id
+       )
+       when is_binary(query) do
+    if String.contains?(query, "commerce_paystack_dispute_cases"),
+      do: :ets.insert(table_id, {make_ref(), count})
+  end
+
+  defp record_dispute_case_query_rows(_, _, _, _), do: :ok
 
   defp contend(operation), do: contend_pair(operation, operation)
 
