@@ -327,6 +327,16 @@ defmodule NewYouWeb.CommercialCaseControllerTest do
 
             assert_recipient_view(recipient_view, purchase_id, effective)
 
+            # Support reads the same corrected case as status only.
+            support_body =
+              html_response(open(c.support, "support", c.case_id, c.g.support, 30), 200)
+
+            assert support_body =~ "Support view"
+
+            for hidden <- ["Accepted allocation", "ZAR", "Correction decisions", "case-propose"] do
+              refute support_body =~ hidden
+            end
+
             evidence_before =
               EvidenceObligation
               |> Ash.Query.filter(case_id == ^purchase_id)
@@ -366,6 +376,30 @@ defmodule NewYouWeb.CommercialCaseControllerTest do
 
             assert Ash.get!(NewYou.Entitlements.PlanRight, sibling_right.id, authorize?: false) ==
                      sibling_right
+
+            # A logged-out payer Session can no longer read the status page.
+            assert :ok = Identity.logout(paid.payer.credentials)
+
+            for locale <- ["en", "af"] do
+              conn =
+                :get
+                |> Plug.Test.conn("/checkout/#{locale}/status/#{purchase_id}")
+                |> Plug.Test.init_test_session(%{
+                  identity_session_id: paid.payer.credentials.session_id,
+                  identity_token: paid.payer.credentials.token
+                })
+                |> NewYouWeb.Endpoint.call([])
+
+              assert conn.status == 401
+
+              {:ok, required} =
+                NewYouWeb.CheckoutCopy.fetch("commerce.checkout.session.required", locale)
+
+              assert conn.resp_body =~
+                       Phoenix.HTML.safe_to_string(Phoenix.HTML.html_escape(required))
+
+              refute conn.resp_body =~ NewYouWeb.CheckoutCopy.amount(54_900, locale)
+            end
           end)
         end)
       end)
