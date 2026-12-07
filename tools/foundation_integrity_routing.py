@@ -80,6 +80,7 @@ APPLICATION_FILES = frozenset(
         ".gitignore",
         ".gitattributes",
         ".credo.exs",
+        ".ex_dna.exs",
         "README.md",
         "DESIGN.md",
         ".hallmark/log.json",
