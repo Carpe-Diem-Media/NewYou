@@ -8,7 +8,7 @@
     "WELL-268"
   ],
   "implementation_revision": {
-    "git_sha": "2a325de0fc7801cd28c705c464744590e9525fac",
+    "git_sha": "c54103b2b02a22c228bda7dcecc579600f74bc3c",
     "semantics": "TEST commercial authority with owner-backed corrections and a bounded read-only provider projection for exact qualified Paystack TEST primary Plan cases. Finance shows the original accepted allocation, source-qualified collection/refund obligations, and only independently verified excess collections; Support receives minimized dispute/refund statuses. Purchase-wide correction status uses database-side EXISTS and SUM aggregates, while exhausted Paystack work uses one correlated EXISTS inside the Purchase transaction; neither query loads refund or intent rows. Payer retains only its existing correction status and applicable dispute statuses, without provider refund evidence fields. Recipient Entitlements access exposes effective rights and outstanding status only; stored right state is available only through the operator projection. Stored entitlement state, effective access restrictions, and durable consequence acknowledgement remain distinct. Both provider-backed operator views hide mutation forms and the Commerce owner rechecks source under the Purchase lock before every browser mutation branch; local-fixture mutation remains supported. No migration, Resource, provider adapter, or network operation was introduced. Qualified dispute effects use one distinct query over the four persisted effect values, so operator and Entitlements readers apply the existing precedence to one database snapshot. A committed processed refund remains processed; a bounded owner conflict check reports contradictory or inconclusive later evidence separately for primary and verified excess refunds. No additional collection has a neutral display state and omits non-applicable refund/evidence rows."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -1026,7 +1026,7 @@
       "id": "visibility",
       "path": "test/support/commerce/fixture_commercial_cases.ex",
       "symbol": "defp project",
-      "sha256": "1831367af5f0c081b84ce511b6ad3cfa723315baf45c97ff1747a0504b85ef69"
+      "sha256": "973123d2599b2301c2a1d2732379435dd8ffd57be283e53c2a86424cf34231bf"
     },
     {
       "id": "identity",
@@ -1146,7 +1146,7 @@
       "id": "operator_read",
       "path": "test/support/commerce/fixture_commercial_cases.ex",
       "symbol": "def read_operator",
-      "sha256": "1831367af5f0c081b84ce511b6ad3cfa723315baf45c97ff1747a0504b85ef69"
+      "sha256": "973123d2599b2301c2a1d2732379435dd8ffd57be283e53c2a86424cf34231bf"
     },
     {
       "id": "operator_controller",
@@ -1188,7 +1188,7 @@
       "id": "operator_guard",
       "path": "test/support/commerce/fixture_commercial_cases.ex",
       "symbol": "def operator_mutation_allowed_locked",
-      "sha256": "1831367af5f0c081b84ce511b6ad3cfa723315baf45c97ff1747a0504b85ef69"
+      "sha256": "973123d2599b2301c2a1d2732379435dd8ffd57be283e53c2a86424cf34231bf"
     },
     {
       "id": "paystack_refund_source",
