@@ -7,7 +7,7 @@
     "WELL-262"
   ],
   "implementation_revision": {
-    "git_sha": "203ea0b8f68c0e73ff0b20cf8bb1bdf5649a261c",
+    "git_sha": "f806330f259d12623c7a389d2d5fa2e3331405b9",
     "semantics": "Controlled TEST dispute admission, source-bound TEST terminal qualification, one Commerce aggregate precedence reflected by Entitlements, bounded read/restart recovery, terminal contradiction fencing, and source-specific correction. Signed DEV dispute webhooks return HTTP 400 for every charge.dispute event and create no receipt, case, effect, or job. DEV dispute reads are denied before case reservation, legacy campaign reservation, and Finch. Request construction precedes reservation; stale expected rounds are rejected under the locked case before allowance mutation, and reservations still commit before I/O. Controlled synthetic TEST ingress and loopback reconciliation remain available. Restoration rechecks payer and recipient privacy before dispute-right mutation, delayed original Plan delivery, and every hosted component materialized under restored authority. A privacy-withheld hosted bundle leaves its admission unreconciled and consequence outstanding. Final loss ends only the affected right, including when delivery occurs later. A processed refund remains evidence until Entitlements applies the right transition. Partial bundle amounts remain unresolved without qualified component adjudication."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -770,13 +770,13 @@
       "id": "entitlements",
       "path": "lib/new_you/entitlements.ex",
       "symbol": "NewYou.Entitlements",
-      "sha256": "738ad12a9da3b75f1575e91434823481321991c4f3720fc5d188b4cd7b365dad"
+      "sha256": "15bcea01b918b0b5fcf1f0eae18678c0dc61054865713f294a24f77346569ea3"
     },
     {
       "id": "tests",
       "path": "test/new_you/commerce/paystack_refund_source_test.exs",
       "symbol": "NewYou.Commerce.PaystackRefundSourceTest",
-      "sha256": "77036fdbbdbc5f3d6984bb51c8e547eeebd6f409dd333e88b5b9d3d751368716"
+      "sha256": "aec9d958196901dcf2b05ccfe4744f6b5e52cd7d063b88ed5343822ad050bbb4"
     },
     {
       "id": "parser_tests",
