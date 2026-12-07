@@ -71,27 +71,60 @@ if Mix.env() == :test do
     @text %{
       title: {"Commercial case", "Kommersiële saak"},
       intro:
-        {"One synthetic local-fixture case at a time, under your scoped Finance or Support grant. Cases backed by provider receipts are not shown here.",
-         "Een sintetiese plaaslike toetssaak op 'n slag, onder jou afgebakende Finansies- of Ondersteuningstoekenning. Sake met verskaffer-betalingsbewyse word nie hier gewys nie."},
+        {"View one accepted case at a time under your current Finance or Support grant.",
+         "Bekyk een aanvaarde saak op 'n slag onder jou huidige Finansies- of Ondersteuningstoekenning."},
       unavailable:
         {"Case unavailable. Open the case again to check its current status.",
          "Saak nie beskikbaar nie. Maak die saak weer oop om die huidige status na te gaan."},
       finance_view: {"Finance view", "Finansiesiening"},
       support_view: {"Support view", "Ondersteuningsiening"},
+      read_only: {"This case is read-only.", "Hierdie saak is slegs-lees."},
+      provider_read_only:
+        {"Provider-backed case. This view is read-only.",
+         "Saak met betalingsbewys van 'n verskaffer. Hierdie aansig is slegs-lees."},
       case_reference: {"Case reference", "Saakverwysing"},
       product: {"Product", "Produk"},
       payment: {"Payment", "Betaling"},
       correction: {"Correction", "Regstelling"},
-      dispute: {"Dispute", "Dispuut"},
+      dispute: {"Primary payment dispute", "Dispuut oor primêre betaling"},
+      additional_dispute:
+        {"Verified additional collection dispute",
+         "Dispuut oor geverifieerde bykomende invordering"},
       refund_recovery: {"Refund recovery", "Terugbetalingsherstel"},
       components_rights: {"Components and rights", "Komponente en regte"},
       component: {"Component", "Komponent"},
       accepted_allocation: {"Accepted allocation", "Aanvaarde toewysing"},
-      right: {"Right", "Reg"},
+      right: {"Effective access", "Effektiewe toegang"},
+      stored_right: {"Stored entitlement state", "Gestoorde regtoestand"},
       money: {"Money", "Geld"},
       accepted_total: {"Accepted total", "Aanvaarde totaal"},
       allocation_version: {"Allocation version", "Toewysingsweergawe"},
       outstanding_refund: {"Outstanding refund", "Uitstaande terugbetaling"},
+      primary_collection: {"Qualified primary collection", "Gekwalifiseerde primêre invordering"},
+      primary_refund: {"Primary refund obligation", "Primêre terugbetalingsverpligting"},
+      primary_refund_evidence:
+        {"Primary refund evidence status", "Status van primêre terugbetalingsbewys"},
+      primary_refund_status: {"Primary refund status", "Status van primêre terugbetaling"},
+      primary_refund_reconciliation:
+        {"Primary refund reconciliation status", "Status van primêre terugbetalingsversoening"},
+      additional_collection: {"Additional collection evidence", "Bykomende invorderingsbewys"},
+      additional_refund: {"Additional refund obligation", "Bykomende terugbetalingsverpligting"},
+      additional_refund_evidence:
+        {"Additional refund evidence status", "Status van bykomende terugbetalingsbewys"},
+      entitlement_consequence:
+        {"Initial entitlement consequence acknowledgement",
+         "Erkenning van aanvanklike regte-gevolg"},
+      dispute_effect:
+        {"Primary dispute effect delivery acknowledgement",
+         "Erkenning van primêre dispuut-effeklewering"},
+      additional_dispute_effect:
+        {"Additional dispute effect delivery acknowledgement",
+         "Erkenning van bykomende dispuut-effeklewering"},
+      qualified_effect:
+        {"Primary qualified dispute access effect",
+         "Gekwalifiseerde toegangs-effek van primêre dispuut"},
+      additional_collection_evidence:
+        {"Additional collection evidence status", "Status van bykomende invorderingsbewys"},
       decisions: {"Correction decisions", "Regstellingsbesluite"},
       open_decisions: {"Open corrections", "Oop regstellings"},
       older_open: {"Show older open corrections", "Wys ouer oop regstellings"},
@@ -188,6 +221,19 @@ if Mix.env() == :test do
       excess: {"Excess payment", "Oorbetaling"},
       unallocated: {"Unallocated", "Ontoegewys"},
       unavailable: {"Unavailable", "Nie beskikbaar nie"},
+      pending_acknowledgement: {"Pending owner acknowledgement", "Wag op eienaarerkenning"},
+      acknowledged: {"Acknowledged by owner", "Deur eienaar erken"},
+      pending_effect_acknowledgement: {"Pending effect acknowledgement", "Wag op effekerkenning"},
+      effect_acknowledged: {"Effect acknowledged", "Effek erken"},
+      pending_entitlement_consequence_acknowledgement:
+        {"Pending entitlement consequence acknowledgement", "Wag op erkenning van regte-gevolg"},
+      entitlement_consequence_acknowledged:
+        {"Entitlement consequence acknowledged", "Regte-gevolg erken"},
+      available: {"Available", "Beskikbaar"},
+      withhold: {"Withheld", "Weerhou"},
+      suspend: {"Suspension", "Opskorting"},
+      restore: {"Restoration", "Herstel"},
+      end: {"End access", "Beëindig toegang"},
       proposed:
         {"Proposed, awaiting independent review", "Voorgestel, wag op onafhanklike hersiening"},
       approved:

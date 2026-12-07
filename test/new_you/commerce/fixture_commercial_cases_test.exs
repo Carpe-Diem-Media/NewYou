@@ -44,6 +44,13 @@ defmodule NewYou.Commerce.FixtureCommercialCasesTest do
                right_status: %{}
              }
 
+      assert {:ok, operator_projection} =
+               Commerce.read_fixture_operator_case(credentials, case_id, support_view)
+
+      assert operator_projection.operator_mutation_allowed? == false
+      assert operator_projection.operator_provider_backed? == false
+      assert NewYouWeb.CommercialCaseHTML.t(:read_only, "en") == "This case is read-only."
+
       assert denied == Commerce.read_fixture_commercial_case(credentials, uuid(), support_view)
 
       assert denied ==
@@ -89,7 +96,7 @@ defmodule NewYou.Commerce.FixtureCommercialCasesTest do
         |> Ash.read!(authorize?: false)
 
       assert Enum.sort(Enum.map(disclosures, & &1.commercial_context["view"])) ==
-               ~w(finance payer recipient support)
+               ~w(finance payer recipient support support)
 
       assert Enum.all?(disclosures, fn row ->
                row.commercial_context == %{

@@ -361,9 +361,10 @@ defmodule NewYou.Entitlements do
              |> Ash.read(authorize?: false),
            states when is_map(states) <-
              Enum.reduce_while(rights, %{}, &accumulate_fixture_right(&1, &2, source)),
+           stored_states = Map.new(rights, &{&1.component, &1.state}),
            projection when is_map(projection) <-
              project_fixture_access(id, source, components, states) do
-        {:ok, projection}
+        {:ok, Map.put(projection, :stored_rights, stored_states)}
       else
         _ -> {:error, :rights_unavailable}
       end

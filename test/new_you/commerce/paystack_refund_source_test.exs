@@ -1,9 +1,15 @@
 defmodule NewYou.Commerce.PaystackRefundSourceTest do
   use ExUnit.Case, async: false
 
+  import Phoenix.ConnTest
+  import Plug.Conn, only: [get_resp_header: 2, put_private: 3]
+
   alias Ecto.Adapters.SQL.Sandbox
   alias NewYou.{Commerce, Repo}
   alias NewYou.Identity.CommercialGrantFixture, as: Grants
+  alias NewYou.Commerce.{FixtureCommercialDecision, PaymentConsequence}
+  alias NewYou.Commerce.{FixtureCommercialDecisions, FixtureRefund}
+  alias NewYou.Entitlements.PlanRight
 
   alias NewYou.Commerce.{
     HostedCheckout,
@@ -27,10 +33,16 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
     VerifiedPayment
   }
 
-  alias NewYou.Proof.{FreshMix, P813HoldFixture, P815Port}
+  alias NewYou.Proof.{FreshMix, P813HoldFixture, P815Port, PrivilegedAccessSeam}
 
   import NewYou.Commerce.OfferFixtures
   require Ash.Query
+
+  @endpoint NewYouWeb.Endpoint
+  @commercial_case_salt "fp002 commercial case operator state"
+  @commercial_case_en "/dev/operator/commercial-case/en"
+  @commercial_case_af "/dev/operator/commercial-case/af"
+  @commercial_case_clock {FixtureCommercialDecisions, :clock}
 
   test "settlement commits before contradictory signed evidence" do
     exercise_refund_order(:settlement_first)
@@ -2283,9 +2295,11 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
     end
   end
 
-  test "the operator case view denies a Paystack-backed case its fixture projection omits" do
+  test "the operator case view exposes qualified Paystack disputes without provider identifiers" do
     with_dispute_fixture_key(fn fixture ->
-      %{source: source, payment: payment} = commerce_qualified_plan()
+      %{source: source, payment: payment, payer: payer, recipient: recipient} =
+        commerce_qualified_plan()
+
       open_raw = Jason.encode!(paystack_dispute_event(source, "25903", "pending", nil))
 
       assert :ok =
@@ -2293,27 +2307,1195 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
                  sign_paystack_fixture(open_raw)
                ])
 
-      assert %{state: :contested} = dispute_case(payment.id, "25903")
+      assert %{state: :contested, effect_version: effect, acknowledged_version: acknowledged} =
+               dispute_case(payment.id, "25903")
+
+      assert effect > acknowledged
       {maker, _, _, _, _, inspect_grant} = correction_grants(fixture, source)
       view = {:finance, inspect_grant}
 
-      # The fixture projection reads only fixture disputes, so it would show
-      # this contested provider case as undisputed.
       assert {:ok, projection} =
                Commerce.read_fixture_commercial_case(maker, source.purchase_id, view)
 
-      refute Map.has_key?(projection, :dispute_statuses)
+      assert projection.dispute_statuses == [:contested]
 
-      assert {:error, :commercial_case_unavailable} =
+      assert {:ok, operator_projection} =
                Commerce.read_fixture_operator_case(maker, source.purchase_id, view)
 
-      assert [%{outcome: :denied}] =
+      assert operator_projection.dispute_statuses == [:contested]
+      assert operator_projection.commercial_status == :verified
+      assert operator_projection.amount_minor == 39_900
+      assert operator_projection.accepted_allocation.plan.amount_minor == 39_900
+      assert operator_projection.primary_collection_amount_minor == 39_900
+      assert operator_projection.primary_refund_status == :none
+      assert operator_projection.primary_outstanding_amount_minor == 0
+      assert operator_projection.additional_collection_status == :unresolved
+      refute is_integer(operator_projection.additional_collection_amount_minor)
+
+      assert operator_projection.primary_dispute_effect_acknowledgement ==
+               :pending_effect_acknowledgement
+
+      assert operator_projection.primary_qualified_dispute_access_effect == :suspend
+      assert operator_projection.right_status.plan == :suspended
+      assert operator_projection.stored_right_status.plan == :held_unconsumed
+
+      assert operator_projection.initial_entitlement_consequence_acknowledgement ==
+               :entitlement_consequence_acknowledged
+
+      refute Map.has_key?(operator_projection, :provider_transaction_id)
+      refute Map.has_key?(operator_projection, :provider_receipt_id)
+
+      assert {:ok, payer_projection} =
+               Commerce.read_fixture_commercial_case(
+                 payer.credentials,
+                 source.purchase_id,
+                 :payer
+               )
+
+      assert payer_projection.dispute_statuses == [:contested]
+
+      for hidden <- [
+            :primary_dispute_effect_acknowledgement,
+            :primary_qualified_dispute_access_effect,
+            :initial_entitlement_consequence_acknowledgement,
+            :stored_right_status
+          ] do
+        refute Map.has_key?(payer_projection, hidden)
+      end
+
+      assert :ok = Commerce.deliver_paystack_dispute(dispute_case(payment.id, "25903").id)
+
+      assert {:ok, acknowledged_projection} =
+               Commerce.read_fixture_operator_case(maker, source.purchase_id, view)
+
+      assert acknowledged_projection.primary_dispute_effect_acknowledgement ==
+               :effect_acknowledged
+
+      assert acknowledged_projection.stored_right_status.plan == :suspended
+      assert acknowledged_projection.right_status.plan == :suspended
+
+      issuer = P813HoldFixture.factor_member()
+
+      support_approval =
+        Grants.approve(
+          source.purchase_id,
+          source.payer_id,
+          issuer,
+          fixture.approver,
+          :approve_support_commercial_grant
+        )
+
+      Grants.step_up!(issuer)
+      support_actor = P813HoldFixture.factor_member()
+
+      support_grant =
+        Grants.issue!(issuer, support_approval, support_actor, :support_commercial_read)
+
+      support_credentials = Grants.step_up!(support_actor)
+
+      assert {:ok, support_projection} =
+               Commerce.read_fixture_operator_case(
+                 support_credentials,
+                 source.purchase_id,
+                 {:support, support_grant.id}
+               )
+
+      assert support_projection.dispute_statuses == [:contested]
+      assert support_projection.right_status.plan == :suspended
+      assert support_projection.stored_right_status.plan == :suspended
+
+      for hidden <- [
+            :amount_minor,
+            :accepted_allocation,
+            :primary_collection_amount_minor,
+            :additional_collection_amount_minor,
+            :outstanding_amount_minor,
+            :payment_id
+          ] do
+        refute Map.has_key?(support_projection, hidden)
+      end
+
+      assert {:ok, recipient_projection} =
+               Commerce.read_fixture_commercial_case(
+                 recipient.credentials,
+                 source.purchase_id,
+                 :recipient
+               )
+
+      assert Map.keys(recipient_projection) |> Enum.sort() ==
+               [:case_reference, :components, :right_status]
+
+      assert [%{outcome: :succeeded} | _] =
                NewYou.Audit.EvidenceObligation
                |> Ash.Query.filter(
                  case_id == ^source.purchase_id and
-                   evidence_type == :fixture_commercial_case_denied
+                   evidence_type == :fixture_commercial_case_disclosed
                )
                |> Ash.read!(authorize?: false)
+    end)
+  end
+
+  test "operator Paystack inspection denies foreign and unqualified receipts" do
+    P813HoldFixture.with_fixture(fn fixture ->
+      payer = verified_party()
+      recipient = verified_party()
+      assert :ok = establish_clear_eligibility(recipient)
+      publish!(:plan, %{amount_minor: 39_900, plan_list_minor: 39_900})
+      maker = Grants.step_up!(fixture.actor)
+
+      {unclaimed, unclaimed_reference} =
+        provider_plan_checkout(payer, recipient, initialize?: false)
+
+      unclaimed_receipt =
+        paystack_verify_receipt(
+          paystack_verify(unclaimed_reference, large_provider_id()),
+          unclaimed_reference
+        )
+
+      assert :ok = Commerce.apply_hosted_payment_evidence(unclaimed_receipt.id)
+
+      assert %{state: :quarantined, classification: :source_mismatch} =
+               Ash.get!(HostedPaymentReceipt, unclaimed_receipt.id, authorize?: false)
+
+      {foreign, foreign_reference} =
+        provider_plan_checkout(payer, recipient, initialize?: true)
+
+      foreign_receipt =
+        paystack_verify_receipt(
+          paystack_verify(foreign_reference, large_provider_id()),
+          foreign_reference,
+          %{integration: :local_fixture}
+        )
+
+      assert :ok = Commerce.apply_hosted_payment_evidence(foreign_receipt.id)
+
+      assert %{state: :quarantined, classification: :source_mismatch} =
+               Ash.get!(HostedPaymentReceipt, foreign_receipt.id, authorize?: false)
+
+      for accepted <- [unclaimed, foreign] do
+        case_id = accepted.purchase_id
+        assert :ok = NewYou.Privacy.allow_fixture_commercial_case(payer.account_id, case_id)
+
+        inspection_grant =
+          operator_inspection_grant(
+            fixture,
+            %{purchase_id: case_id, payer_id: payer.account_id},
+            fixture.actor
+          )
+
+        assert {:error, :commercial_case_unavailable} =
+                 Commerce.read_fixture_operator_case(
+                   maker,
+                   case_id,
+                   {:finance, inspection_grant}
+                 )
+      end
+    end)
+  end
+
+  test "operator projection separates qualified dispute outcomes and durable consequence acknowledgement" do
+    with_dispute_fixture_key(fn fixture ->
+      %{source: source, payment: payment, recipient: recipient} =
+        commerce_qualified_plan(deliver_consequence?: false)
+
+      {maker, _, _, _, _, inspect_grant} = correction_grants(fixture, source)
+      view = {:finance, inspect_grant}
+
+      assert [%{fulfilled_at: nil} = consequence] =
+               Ash.Query.filter(PaymentConsequence, payment_id == ^payment.id)
+               |> Ash.read!(authorize?: false)
+
+      assert {:ok, pending_projection} =
+               Commerce.read_fixture_operator_case(maker, source.purchase_id, view)
+
+      assert pending_projection.initial_entitlement_consequence_acknowledgement ==
+               :pending_entitlement_consequence_acknowledgement
+
+      assert pending_projection.stored_right_status == %{}
+      assert pending_projection.right_status == %{}
+      assert {:ok, []} = NewYou.Entitlements.plan_rights(recipient.credentials)
+
+      assert {:ok, right} = Commerce.deliver_plan_payment_consequence(consequence.id)
+      assert right.payment_id == payment.id
+
+      assert {:ok, acknowledged_projection} =
+               Commerce.read_fixture_operator_case(maker, source.purchase_id, view)
+
+      assert acknowledged_projection.initial_entitlement_consequence_acknowledgement ==
+               :entitlement_consequence_acknowledged
+
+      assert acknowledged_projection.stored_right_status.plan == :held_unconsumed
+      assert acknowledged_projection.right_status.plan == :held_unconsumed
+
+      first = "25911"
+      first_raw = Jason.encode!(paystack_dispute_event(source, first, "pending", nil))
+
+      assert :ok =
+               HostedPaymentEvidence.ingest_paystack_dispute_fixture(first_raw, [
+                 sign_paystack_fixture(first_raw)
+               ])
+
+      first_dispute = dispute_case(payment.id, first)
+      assert first_dispute.effect_version > first_dispute.acknowledged_version
+
+      assert {:ok, pending_dispute_projection} =
+               Commerce.read_fixture_operator_case(maker, source.purchase_id, view)
+
+      assert pending_dispute_projection.dispute_statuses == [:contested]
+
+      assert pending_dispute_projection.primary_dispute_effect_acknowledgement ==
+               :pending_effect_acknowledgement
+
+      assert :ok = Commerce.deliver_paystack_dispute(first_dispute.id)
+      qualify_paystack_dispute(first_dispute.id, :restored)
+      assert :ok = Commerce.deliver_paystack_dispute(first_dispute.id)
+
+      assert {:ok, restored_projection} =
+               Commerce.read_fixture_operator_case(maker, source.purchase_id, view)
+
+      assert restored_projection.dispute_statuses == [:restored]
+
+      second = "25912"
+      second_raw = Jason.encode!(paystack_dispute_event(source, second, "pending", nil))
+
+      assert :ok =
+               HostedPaymentEvidence.ingest_paystack_dispute_fixture(second_raw, [
+                 sign_paystack_fixture(second_raw)
+               ])
+
+      second_dispute = dispute_case(payment.id, second)
+      assert :ok = Commerce.deliver_paystack_dispute(second_dispute.id)
+      qualify_paystack_dispute(second_dispute.id, :lost)
+      assert :ok = Commerce.deliver_paystack_dispute(second_dispute.id)
+
+      assert {:ok, lost_projection} =
+               Commerce.read_fixture_operator_case(maker, source.purchase_id, view)
+
+      assert :lost in lost_projection.dispute_statuses
+      assert :restored in lost_projection.dispute_statuses
+
+      third = "25913"
+      third_raw = Jason.encode!(paystack_dispute_event(source, third, "pending", nil))
+
+      assert :ok =
+               HostedPaymentEvidence.ingest_paystack_dispute_fixture(third_raw, [
+                 sign_paystack_fixture(third_raw)
+               ])
+
+      contradictory = paystack_dispute_event(source, third, "resolved", "declined")
+      contradictory_raw = Jason.encode!(contradictory)
+
+      assert :ok =
+               HostedPaymentEvidence.ingest_paystack_dispute_fixture(contradictory_raw, [
+                 sign_paystack_fixture(contradictory_raw)
+               ])
+
+      assert %{state: :conflict} = dispute_case(payment.id, third)
+
+      assert {:ok, unresolved_projection} =
+               Commerce.read_fixture_operator_case(maker, source.purchase_id, view)
+
+      assert :unresolved in unresolved_projection.dispute_statuses
+      assert :restored in unresolved_projection.dispute_statuses
+      assert :lost in unresolved_projection.dispute_statuses
+    end)
+  end
+
+  test "operator refund projection separates owed unresolved and processed obligations" do
+    with_operator_entry(fn ->
+      P813HoldFixture.with_fixture(fn fixture ->
+        %{source: source, payment: payment, payer: payer, recipient: recipient} =
+          commerce_qualified_plan()
+
+        grants = correction_grants(fixture, source)
+        {refund_id, _maker, _inspect_grant} = approve_component_refund(source, grants)
+        {_maker, _checker, _propose, _check, _apply, inspect_grant} = grants
+
+        assert {:ok, intent} =
+                 PaystackRefundDispatch.reserve_approved(
+                   payer.credentials,
+                   source.payment_id,
+                   :plan
+                 )
+
+        assert {:ok, owed_projection} =
+                 Commerce.read_fixture_operator_case(
+                   elem(grants, 0),
+                   source.purchase_id,
+                   {:finance, inspect_grant}
+                 )
+
+        assert owed_projection.primary_refund_status == :owed
+        assert owed_projection.primary_refund_evidence_status == :owed
+        assert owed_projection.primary_outstanding_amount_minor == source.amount_minor
+
+        accepted = start_supervised!({Agent, fn -> %{} end}, id: :commercial_case_refund)
+        provider_refund_id = large_provider_id()
+
+        reply = fn
+          %{method: "POST"} = conn, %{"reference" => reference} ->
+            refund = %{
+              "id" => provider_refund_id,
+              "reference" => reference,
+              "transaction" => %{"id" => intent.transaction_id},
+              "amount" => intent.amount_minor,
+              "currency" => "ZAR",
+              "domain" => "test",
+              "status" => "pending"
+            }
+
+            Agent.update(accepted, &Map.put(&1, reference, refund))
+            HostedCheckoutReceiver.json(conn, 200, %{status: true})
+
+          %{path_info: ["refund"]} = conn, _ ->
+            query = URI.decode_query(conn.query_string)
+
+            rows =
+              Agent.get(accepted, fn refunds ->
+                Enum.flat_map(refunds, fn {_reference, refund} ->
+                  list_accepted_refund(query, refund)
+                end)
+              end)
+
+            HostedCheckoutReceiver.json(conn, 200, %{
+              status: true,
+              data: rows,
+              meta: %{page: 1, perPage: 10, total: length(rows), pageCount: 1}
+            })
+
+          %{path_info: ["refund", id]} = conn, _ ->
+            refund =
+              Agent.get(accepted, fn refunds ->
+                Enum.find_value(refunds, fn {_reference, row} ->
+                  if row["id"] == id, do: row
+                end)
+              end)
+
+            HostedCheckoutReceiver.json(conn, 200, %{status: true, data: refund})
+        end
+
+        HostedCheckoutReceiver.with_bound_receiver(reply, fn listener, tag ->
+          assert {:ok, %{state: :unresolved}} =
+                   PaystackRefundDispatch.dispatch(payer.credentials, intent.id, listener)
+
+          assert_receive {^tag, "POST", "/refund", _, _}
+
+          assert {:ok, unresolved_projection} =
+                   Commerce.read_fixture_operator_case(
+                     elem(grants, 0),
+                     source.purchase_id,
+                     {:finance, inspect_grant}
+                   )
+
+          assert unresolved_projection.primary_refund_status == :owed
+          assert unresolved_projection.primary_refund_evidence_status == :unresolved
+          assert unresolved_projection.primary_outstanding_amount_minor == source.amount_minor
+
+          support_access = operator_support_access(fixture, source)
+
+          assert {:ok, support_projection} =
+                   Commerce.read_fixture_operator_case(
+                     support_access.credentials,
+                     source.purchase_id,
+                     {:support, support_access.grant.id}
+                   )
+
+          assert support_projection.primary_refund_status == :owed
+          assert support_projection.primary_refund_evidence_status == :unresolved
+
+          for hidden <- [
+                :amount_minor,
+                :accepted_allocation,
+                :primary_collection_amount_minor,
+                :primary_outstanding_amount_minor,
+                :payment_id
+              ] do
+            refute Map.has_key?(support_projection, hidden)
+          end
+
+          assert {:ok, payer_projection} =
+                   Commerce.read_fixture_commercial_case(
+                     payer.credentials,
+                     source.purchase_id,
+                     :payer
+                   )
+
+          assert payer_projection.primary_refund_status == :owed
+          assert payer_projection.primary_refund_evidence_status == :unresolved
+          refute Map.has_key?(payer_projection, :provider_transaction_id)
+          refute Map.has_key?(payer_projection, :provider_receipt_id)
+
+          support_page =
+            open_commercial_case(
+              support_access.actor,
+              "support",
+              source.purchase_id,
+              support_access.grant.id,
+              15
+            )
+
+          support_body = html_response(support_page, 200)
+          assert support_body =~ "Primary refund status"
+          assert support_body =~ "Refund owed"
+          assert support_body =~ "Primary refund reconciliation status"
+          assert support_body =~ "Unresolved"
+
+          for private_value <- [
+                provider_refund_id,
+                intent.reference,
+                intent.transaction_id,
+                "test",
+                payer.account_id,
+                recipient.account_id,
+                fixture.actor.password,
+                fixture.actor.secret
+              ] do
+            refute support_body =~ private_value
+          end
+
+          refute support_body =~ "ZAR"
+          refute support_body =~ "case-propose"
+          refute support_body =~ "case-approve-"
+          refute support_body =~ "case-apply-"
+          refute support_body =~ "case-reconcile-"
+          refute support_body =~ "case-close-"
+
+          support_af =
+            open_commercial_case(
+              support_access.actor,
+              "support",
+              source.purchase_id,
+              support_access.grant.id,
+              50,
+              "af"
+            )
+
+          support_af_body = html_response(support_af, 200)
+          assert support_af_body =~ "Status van primêre terugbetaling"
+          assert support_af_body =~ "Terugbetaling verskuldig"
+          assert support_af_body =~ "Status van primêre terugbetalingsversoening"
+          assert support_af_body =~ "Onopgelos"
+          refute support_af_body =~ provider_refund_id
+          refute support_af_body =~ intent.reference
+          refute support_af_body =~ intent.transaction_id
+          refute support_af_body =~ "case-propose"
+          refute support_af_body =~ "case-approve-"
+          refute support_af_body =~ "case-apply-"
+          refute support_af_body =~ "case-reconcile-"
+          refute support_af_body =~ "case-close-"
+
+          Agent.update(accepted, fn refunds ->
+            Map.update!(refunds, intent.reference, &Map.put(&1, "status", "processed"))
+          end)
+
+          assert {:ok, %{status: :processed}} = recover(intent.id, listener)
+          assert_receive {^tag, "GET", "/refund", _, _}
+          assert_receive {^tag, "GET", "/refund", _, _}
+          assert_receive {^tag, "GET", "/refund/" <> _, _, _}
+          refute_received {^tag, _, _, _, _}
+
+          assert {:ok, processed_projection} =
+                   Commerce.read_fixture_operator_case(
+                     elem(grants, 0),
+                     source.purchase_id,
+                     {:finance, inspect_grant}
+                   )
+
+          assert processed_projection.primary_refund_status == :processed
+          assert processed_projection.primary_refund_evidence_status == :processed
+          assert processed_projection.primary_outstanding_amount_minor == 0
+          assert processed_projection.right_status.plan == :ended
+          assert processed_projection.stored_right_status.plan == :held_unconsumed
+
+          assert [%{id: decision_id}] =
+                   Ash.Query.filter(FixtureCommercialDecision, refund_id == ^refund_id)
+                   |> Ash.read!(authorize?: false)
+
+          assert %{refund_state: :processed, consequence: :awaiting} =
+                   Enum.find(processed_projection.decisions, &(&1.id == decision_id))
+
+          refute Map.has_key?(processed_projection, :provider_refund_id)
+          refute Map.has_key?(processed_projection, :provider_transaction_id)
+
+          page =
+            open_commercial_case(
+              fixture.actor,
+              "finance",
+              source.purchase_id,
+              inspect_grant,
+              0
+            )
+
+          page_body = html_response(page, 200)
+          refute page_body =~ provider_refund_id
+          refute page_body =~ intent.reference
+          refute page_body =~ intent.transaction_id
+          refute page_body =~ "test"
+          refute page_body =~ payer.account_id
+          refute page_body =~ recipient.account_id
+          refute page_body =~ fixture.actor.password
+          refute page_body =~ fixture.actor.secret
+          assert page_body =~ "Primary refund evidence status"
+          refute page_body =~ "case-propose"
+          refute page_body =~ "case-approve-"
+          refute page_body =~ "case-apply-"
+          refute page_body =~ "case-reconcile-"
+          refute page_body =~ "case-close-"
+
+          finance_af =
+            open_commercial_case(
+              fixture.actor,
+              "finance",
+              source.purchase_id,
+              inspect_grant,
+              30,
+              "af"
+            )
+
+          finance_af_body = html_response(finance_af, 200)
+          assert finance_af_body =~ "Status van primêre terugbetalingsbewys"
+          refute finance_af_body =~ provider_refund_id
+          refute finance_af_body =~ intent.reference
+          refute finance_af_body =~ intent.transaction_id
+          refute finance_af_body =~ "case-propose"
+          refute finance_af_body =~ "case-approve-"
+          refute finance_af_body =~ "case-apply-"
+          refute finance_af_body =~ "case-reconcile-"
+          refute finance_af_body =~ "case-close-"
+          assert get_resp_header(finance_af, "cache-control") == ["no-store"]
+          assert get_resp_header(finance_af, "referrer-policy") == ["no-referrer"]
+
+          assert :ok = Commerce.deliver_fixture_refund(refund_id)
+
+          assert {:ok, acknowledged_projection} =
+                   Commerce.read_fixture_operator_case(
+                     elem(grants, 0),
+                     source.purchase_id,
+                     {:finance, inspect_grant}
+                   )
+
+          assert acknowledged_projection.stored_right_status.plan == :ended
+          assert acknowledged_projection.right_status.plan == :ended
+
+          assert %{refund_state: :processed, consequence: :acknowledged} =
+                   Enum.find(acknowledged_projection.decisions, &(&1.id == decision_id))
+
+          assert Ash.get!(payment.__struct__, payment.id, authorize?: false) == payment
+        end)
+      end)
+    end)
+  end
+
+  test "verified excess collection stays separate from replay and primary refund facts" do
+    with_dispute_fixture_key(fn fixture ->
+      %{source: source, payment: primary} = commerce_qualified_plan()
+      {maker, _, _, _, _, inspect_grant} = correction_grants(fixture, source)
+      assert {:ok, binding} = Commerce.bind_paystack_excess_reference(primary.id)
+
+      assert {:ok, binding} =
+               Ash.update(
+                 binding,
+                 %{initialize_operation_id: Ash.UUID.generate(), initialize_digest: <<0::256>>},
+                 action: :claim_initialize,
+                 authorize?: false
+               )
+
+      transaction = large_provider_id()
+      receipt = bound_excess_receipt(source, binding, transaction, 1)
+      assert {:ok, :qualified} = Commerce.apply_paystack_excess_evidence(receipt.id)
+      assert {:ok, :qualified} = Commerce.apply_paystack_excess_evidence(receipt.id)
+
+      assert [%{id: excess_id, collection_kind: :excess, provider_transaction_id: ^transaction}] =
+               VerifiedPayment
+               |> Ash.Query.filter(
+                 purchase_id == ^source.purchase_id and collection_kind == :excess
+               )
+               |> Ash.read!(authorize?: false)
+
+      assert {:ok, projection} =
+               Commerce.read_fixture_operator_case(
+                 maker,
+                 source.purchase_id,
+                 {:finance, inspect_grant}
+               )
+
+      assert projection.primary_collection_amount_minor == source.amount_minor
+      assert projection.primary_outstanding_amount_minor == 0
+      assert projection.additional_collection_status == :verified
+      assert projection.additional_collection_evidence_status == :verified
+      assert projection.additional_collection_amount_minor == source.amount_minor
+      assert projection.additional_outstanding_amount_minor == source.amount_minor
+      refute Map.has_key?(projection.accepted_allocation, :excess)
+
+      excess_payment = Ash.get!(VerifiedPayment, excess_id, authorize?: false)
+
+      excess_receipt =
+        Ash.get!(HostedPaymentReceipt, excess_payment.provider_receipt_id, authorize?: false)
+
+      primary_event = Jason.encode!(paystack_dispute_event(source, "25914", "pending", nil))
+
+      assert :ok =
+               HostedPaymentEvidence.ingest_paystack_dispute_fixture(primary_event, [
+                 sign_paystack_fixture(primary_event)
+               ])
+
+      excess_event = %{
+        "event" => "charge.dispute.create",
+        "data" => %{
+          "id" => "25915",
+          "domain" => "test",
+          "status" => "pending",
+          "resolution" => nil,
+          "refund_amount" => excess_receipt.amount_minor,
+          "currency" => excess_receipt.currency,
+          "transaction" => %{
+            "id" => excess_payment.provider_transaction_id,
+            "domain" => "test",
+            "reference" => excess_receipt.reference,
+            "amount" => excess_receipt.amount_minor,
+            "currency" => excess_receipt.currency
+          }
+        }
+      }
+
+      excess_event_raw = Jason.encode!(excess_event)
+
+      assert :ok =
+               HostedPaymentEvidence.ingest_paystack_dispute_fixture(excess_event_raw, [
+                 sign_paystack_fixture(excess_event_raw)
+               ])
+
+      assert %{state: :contested} = dispute_case(primary.id, "25914")
+      assert %{state: :contested} = dispute_case(excess_id, "25915")
+
+      assert {:ok, separated_disputes} =
+               Commerce.read_fixture_operator_case(
+                 maker,
+                 source.purchase_id,
+                 {:finance, inspect_grant}
+               )
+
+      assert separated_disputes.dispute_statuses == [:contested]
+      assert separated_disputes.additional_dispute_statuses == [:contested]
+
+      contradictory_excess_event =
+        put_in(excess_event, ["data", "status"], "resolved")
+        |> put_in(["data", "resolution"], "declined")
+
+      contradictory_excess_raw = Jason.encode!(contradictory_excess_event)
+
+      assert :ok =
+               HostedPaymentEvidence.ingest_paystack_dispute_fixture(
+                 contradictory_excess_raw,
+                 [sign_paystack_fixture(contradictory_excess_raw)]
+               )
+
+      assert %{state: :conflict} = dispute_case(excess_id, "25915")
+
+      assert {:ok, separated_conflict} =
+               Commerce.read_fixture_operator_case(
+                 maker,
+                 source.purchase_id,
+                 {:finance, inspect_grant}
+               )
+
+      assert separated_conflict.dispute_statuses == [:contested]
+      assert separated_conflict.additional_dispute_statuses == [:unresolved]
+
+      conflict = bound_excess_receipt(source, binding, large_provider_id(), 2)
+
+      assert {:ok, :collection_identity_unresolved} =
+               Commerce.paystack_excess_reconciliation(excess_id)
+
+      assert {:ok, :quarantined} = Commerce.apply_paystack_excess_evidence(conflict.id)
+
+      assert {:ok, :collection_identity_unresolved} =
+               Commerce.paystack_excess_reconciliation(excess_id)
+
+      assert {:ok, unresolved_projection} =
+               Commerce.read_fixture_operator_case(
+                 maker,
+                 source.purchase_id,
+                 {:finance, inspect_grant}
+               )
+
+      assert unresolved_projection.additional_collection_amount_minor == source.amount_minor
+      assert unresolved_projection.additional_collection_evidence_status == :unresolved
+
+      projection_text = inspect(unresolved_projection)
+
+      for hidden <- [transaction, receipt.id, receipt.reference, receipt.transaction_id] do
+        refute projection_text =~ hidden
+      end
+    end)
+  end
+
+  test "provider-backed Finance and Support routes stay read-only in English and Afrikaans" do
+    with_operator_entry(fn ->
+      with_dispute_fixture_key(fn fixture ->
+        %{source: source, payment: payment, receipt: receipt, payer: payer, recipient: recipient} =
+          commerce_qualified_plan()
+
+        {_maker, _checker, _propose, _check, _apply, finance_grant} =
+          correction_grants(fixture, source)
+
+        finance_en =
+          open_commercial_case(fixture.actor, "finance", source.purchase_id, finance_grant, 0)
+
+        finance_en_body = html_response(finance_en, 200)
+        assert finance_en_body =~ "Provider-backed case. This view is read-only."
+        assert finance_en_body =~ "Finance view"
+        assert finance_en_body =~ "Stored entitlement state"
+        assert finance_en_body =~ "Effective access"
+        assert finance_en_body =~ "Qualified primary collection"
+        refute finance_en_body =~ "case-propose"
+        refute finance_en_body =~ "case-approve-"
+        refute finance_en_body =~ "case-apply-"
+        refute finance_en_body =~ "case-reconcile-"
+        refute finance_en_body =~ "case-close-"
+        assert get_resp_header(finance_en, "cache-control") == ["no-store"]
+        assert get_resp_header(finance_en, "referrer-policy") == ["no-referrer"]
+
+        for private_value <- [
+              payment.id,
+              receipt.id,
+              receipt.reference,
+              receipt.transaction_id,
+              "25903",
+              "voelgoedwinkel",
+              payer.account_id,
+              recipient.account_id,
+              fixture.actor.password,
+              NimbleTOTP.verification_code(fixture.actor.secret, time: 1_800_000_000)
+            ] do
+          refute finance_en_body =~ private_value
+        end
+
+        finance_af =
+          open_commercial_case(
+            fixture.actor,
+            "finance",
+            source.purchase_id,
+            finance_grant,
+            60,
+            "af"
+          )
+
+        finance_af_body = html_response(finance_af, 200)
+        assert finance_af_body =~ "Finansiesiening"
+        assert finance_af_body =~ "slegs-lees"
+        assert get_resp_header(finance_af, "cache-control") == ["no-store"]
+        assert get_resp_header(finance_af, "referrer-policy") == ["no-referrer"]
+
+        support_access = operator_support_access(fixture, source)
+        support_issuer = support_access.issuer
+        support_approval = support_access.approval
+        support_actor = support_access.actor
+        support_grant = support_access.grant
+
+        support =
+          open_commercial_case(
+            support_actor,
+            "support",
+            source.purchase_id,
+            support_grant.id,
+            120
+          )
+
+        support_body = html_response(support, 200)
+        assert support_body =~ "Support view"
+        assert support_body =~ "Provider-backed case. This view is read-only."
+
+        for hidden <- [
+              "Accepted allocation",
+              "Qualified primary collection",
+              "Additional collection evidence",
+              "case-propose",
+              "case-approve-",
+              "case-apply-",
+              "case-reconcile-",
+              "case-close-",
+              receipt.id,
+              receipt.reference,
+              receipt.transaction_id,
+              payer.account_id,
+              recipient.account_id,
+              fixture.actor.password,
+              fixture.actor.secret,
+              NimbleTOTP.verification_code(fixture.actor.secret, time: 1_800_000_000)
+            ] do
+          refute support_body =~ hidden
+        end
+
+        support_af =
+          open_commercial_case(
+            support_actor,
+            "support",
+            source.purchase_id,
+            support_grant.id,
+            150,
+            "af"
+          )
+
+        support_af_body = html_response(support_af, 200)
+        assert support_af_body =~ "Ondersteuningsiening"
+        assert support_af_body =~ "slegs-lees"
+        assert get_resp_header(support_af, "cache-control") == ["no-store"]
+        assert get_resp_header(support_af, "referrer-policy") == ["no-referrer"]
+
+        for hidden <- [
+              "Aanvaarde toewysing",
+              "Gekwalifiseerde primêre invordering",
+              "Bykomende invorderingsbewys",
+              "case-propose",
+              "case-approve-",
+              "case-apply-",
+              "case-reconcile-",
+              "case-close-",
+              payment.id,
+              receipt.id,
+              receipt.reference,
+              receipt.transaction_id,
+              "25903",
+              "voelgoedwinkel",
+              payer.account_id,
+              recipient.account_id,
+              fixture.actor.password,
+              fixture.actor.secret,
+              NimbleTOTP.verification_code(fixture.actor.secret, time: 1_800_000_000)
+            ] do
+          refute support_af_body =~ hidden
+        end
+
+        assert {:ok, %{state: :revoked}} =
+                 NewYou.Identity.revoke_fixture_commercial_grant(
+                   support_issuer.credentials,
+                   support_approval.id,
+                   support_grant.id
+                 )
+
+        revoked_grant =
+          open_commercial_case(
+            support_actor,
+            "support",
+            source.purchase_id,
+            support_grant.id,
+            165
+          )
+
+        assert revoked_grant.status == 403
+
+        wrong_scope =
+          open_commercial_case(
+            support_actor,
+            "finance",
+            source.purchase_id,
+            support_grant.id,
+            180
+          )
+
+        assert wrong_scope.status == 403
+
+        assert :ok =
+                 NewYou.Privacy.withdraw_fixture_commercial_case(
+                   source.payer_id,
+                   source.purchase_id
+                 )
+
+        withdrawn_purpose =
+          open_commercial_case(
+            fixture.actor,
+            "finance",
+            source.purchase_id,
+            finance_grant,
+            240
+          )
+
+        assert withdrawn_purpose.status == 403
+      end)
+    end)
+  end
+
+  test "provider-backed browser POSTs deny every mutation before lifecycle side effects" do
+    with_operator_entry(fn ->
+      with_dispute_fixture_key(fn fixture ->
+        %{source: source, payment: payment, payer: payer} = commerce_qualified_plan()
+
+        {maker, checker, propose_grant, check_grant, apply_grant, inspect_grant} =
+          correction_grants(fixture, source)
+
+        checker_inspect_grant = operator_inspection_grant(fixture, source, fixture.reviewer)
+
+        maker_page =
+          open_commercial_case(fixture.actor, "finance", source.purchase_id, inspect_grant, 0)
+
+        assert html_response(maker_page, 200) =~ "Provider-backed case. This view is read-only."
+        maker_base = commercial_state_from_page(html_response(maker_page, 200))
+
+        checker_page =
+          open_commercial_case(
+            fixture.reviewer,
+            "finance",
+            source.purchase_id,
+            checker_inspect_grant,
+            60
+          )
+
+        checker_base = commercial_state_from_page(html_response(checker_page, 200))
+
+        replay_operation = Ash.UUID.generate()
+
+        replay_decision =
+          owner_propose_correction(source, maker, propose_grant, replay_operation)
+
+        proposed = owner_propose_correction(source, maker, propose_grant)
+        expired = owner_propose_correction(source, maker, propose_grant)
+
+        assert {:ok, %{state: :approved}} =
+                 Commerce.review_fixture_commercial_correction(
+                   checker,
+                   check_grant,
+                   expired,
+                   :approve
+                 )
+
+        expires_at = Ash.get!(FixtureCommercialDecision, expired, authorize?: false).expires_at
+
+        applied = owner_propose_correction(source, maker, propose_grant)
+
+        assert {:ok, %{state: :approved}} =
+                 Commerce.review_fixture_commercial_correction(
+                   checker,
+                   check_grant,
+                   applied,
+                   :approve
+                 )
+
+        assert {:ok, %{refund_id: refund_id}} =
+                 Commerce.apply_fixture_commercial_correction(maker, apply_grant, applied)
+
+        refund = Ash.get!(FixtureRefund, refund_id, authorize?: false)
+        assert refund.state == :owed
+
+        assert {:ok, intent} =
+                 PaystackRefundDispatch.reserve_approved(
+                   payer.credentials,
+                   payment.id,
+                   :plan
+                 )
+
+        refund_tag =
+          with_partial_refund_receiver([intent], fn listener, tag ->
+            assert {:ok, %{state: :unresolved}} =
+                     PaystackRefundDispatch.dispatch(payer.credentials, intent.id, listener)
+
+            assert {:ok, %{status: :processed}} = recover(intent.id, listener)
+            assert_partial_refund_exchanges(tag, source, [intent])
+            tag
+          end)
+
+        assert :ok = Commerce.deliver_fixture_refund(refund.id)
+
+        assert %{state: :processed, acknowledged_at: %DateTime{}} =
+                 Ash.get!(FixtureRefund, refund_id, authorize?: false)
+
+        {reconcile_grant, close_grant} = operator_followup_grants(fixture, source)
+        before_browser_actions = commercial_business_snapshot(source.purchase_id, payment.id)
+
+        # The request carries a local source claim, but the owner requalifies
+        # it from current Purchase, payment and dispatch facts.
+        new_operation = Ash.UUID.generate()
+
+        for operation_id <- [new_operation, replay_operation] do
+          base =
+            if operation_id == new_operation,
+              do: Map.put(maker_base, "source", "local_fixture"),
+              else: maker_base
+
+          response =
+            browser_submit(fixture.actor, %{
+              "intent" => "propose",
+              "state" => operation_state(base, operation_id),
+              "grant_id" => propose_grant,
+              "component" => "plan"
+            })
+
+          assert html_response(response, 409) =~ "Action not completed."
+        end
+
+        assert Enum.sort(commercial_decision_ids(source.purchase_id)) ==
+                 Enum.sort([replay_decision, proposed, expired, applied])
+
+        for {member, base, intent, grant_id} <- [
+              {fixture.reviewer, checker_base, "approve", check_grant},
+              {fixture.reviewer, checker_base, "reject", check_grant},
+              {fixture.actor, maker_base, "withdraw", propose_grant}
+            ] do
+          response =
+            browser_submit(member, %{
+              "intent" => intent,
+              "state" => decision_state(base, proposed),
+              "grant_id" => grant_id
+            })
+
+          assert html_response(response, 409) =~ "Action not completed."
+
+          assert %{state: :proposed} =
+                   Ash.get!(FixtureCommercialDecision, proposed, authorize?: false)
+        end
+
+        Process.put(@commercial_case_clock, DateTime.add(expires_at, 1, :second))
+
+        expired_apply =
+          browser_submit(fixture.actor, %{
+            "intent" => "apply",
+            "state" => decision_state(maker_base, expired),
+            "grant_id" => apply_grant
+          })
+
+        Process.delete(@commercial_case_clock)
+        assert html_response(expired_apply, 409) =~ "Action not completed."
+
+        assert %{state: :approved, refund_id: nil} =
+                 Ash.get!(FixtureCommercialDecision, expired, authorize?: false)
+
+        reconciled_evidence_before =
+          commercial_decision_evidence(
+            source.purchase_id,
+            :fixture_commercial_correction_reconciled
+          )
+
+        reconcile =
+          browser_submit(fixture.actor, %{
+            "intent" => "reconcile",
+            "state" => decision_state(maker_base, applied),
+            "grant_id" => reconcile_grant
+          })
+
+        assert html_response(reconcile, 409) =~ "Action not completed."
+
+        assert commercial_decision_evidence(
+                 source.purchase_id,
+                 :fixture_commercial_correction_reconciled
+               ) == reconciled_evidence_before
+
+        close =
+          browser_submit(fixture.actor, %{
+            "intent" => "close",
+            "state" => decision_state(maker_base, applied),
+            "grant_id" => close_grant
+          })
+
+        assert html_response(close, 409) =~ "Action not completed."
+
+        assert %{state: :applied, closed_at: nil, refund_id: ^refund_id} =
+                 Ash.get!(FixtureCommercialDecision, applied, authorize?: false)
+
+        NewYou.Commerce.PaidFixtureBundle.with_paid_bundle(fn local_paid ->
+          local_source = %{
+            purchase_id: local_paid.accepted.purchase_id,
+            payer_id: local_paid.payer.account_id,
+            payment_id: local_paid.payment.id,
+            amount_minor: local_paid.accepted.terms.components.plan.amount_minor
+          }
+
+          {local_maker, _local_checker, local_propose, local_check, _local_apply, _local_inspect} =
+            correction_grants(fixture, local_source)
+
+          local_inspect = operator_inspection_grant(fixture, local_source, fixture.reviewer)
+          local_positive = owner_propose_correction(local_source, local_maker, local_propose)
+
+          local_checker_page =
+            open_commercial_case(
+              fixture.reviewer,
+              "finance",
+              local_source.purchase_id,
+              local_inspect,
+              300
+            )
+
+          local_checker_base = commercial_state_from_page(html_response(local_checker_page, 200))
+
+          positive_control =
+            browser_submit(fixture.reviewer, %{
+              "intent" => "approve",
+              "state" => decision_state(local_checker_base, local_positive),
+              "grant_id" => local_check
+            })
+
+          assert html_response(positive_control, 200) =~ "Approval recorded."
+
+          local_cross_case = owner_propose_correction(local_source, local_maker, local_propose)
+
+          local_snapshot =
+            commercial_business_snapshot(local_source.purchase_id, local_paid.payment.id)
+
+          cross_case_state =
+            local_checker_base
+            |> Map.put("case", source.purchase_id)
+            |> decision_state(local_cross_case)
+
+          cross_case_response =
+            browser_submit(fixture.reviewer, %{
+              "intent" => "approve",
+              "state" => cross_case_state,
+              "grant_id" => local_check
+            })
+
+          assert html_response(cross_case_response, 409) =~ "Action not completed."
+
+          assert %{state: :proposed} =
+                   Ash.get!(FixtureCommercialDecision, local_cross_case, authorize?: false)
+
+          assert commercial_business_snapshot(local_source.purchase_id, local_paid.payment.id) ==
+                   local_snapshot
+
+          assert [%{commercial_context: context, outcome: :denied}] =
+                   NewYou.Audit.EvidenceObligation
+                   |> Ash.Query.filter(
+                     actor_id == ^fixture.reviewer.id and
+                       evidence_type == :fixture_commercial_privileged_denied and
+                       commercial_context["attempted_decision_id"] == ^local_cross_case and
+                       commercial_context["operation"] == "approve"
+                   )
+                   |> Ash.read!(authorize?: false)
+
+          assert context["attempted_grant_id"] == local_check
+        end)
+
+        assert commercial_business_snapshot(source.purchase_id, payment.id) ==
+                 before_browser_actions
+
+        refute_received {^refund_tag, "POST", "/refund", _, _}
+        refute_received {^refund_tag, "GET", "/refund", _, _}
+
+        maker_denials = commercial_privileged_denials(fixture.actor.id)
+        reviewer_denials = commercial_privileged_denials(fixture.reviewer.id)
+
+        assert Enum.frequencies_by(maker_denials, & &1.commercial_context["operation"]) == %{
+                 "apply" => 1,
+                 "close" => 1,
+                 "propose" => 2,
+                 "reconcile" => 1,
+                 "withdraw" => 1
+               }
+
+        assert Enum.frequencies_by(reviewer_denials, & &1.commercial_context["operation"]) == %{
+                 "approve" => 2,
+                 "reject" => 1
+               }
+
+        assert Enum.all?(maker_denials ++ reviewer_denials, &(&1.outcome == :denied))
+
+        assert {:error, :commercial_correction_unavailable} =
+                 Commerce.fixture_operator_commercial_case_action(
+                   maker,
+                   propose_grant,
+                   nil,
+                   :approve,
+                   %{decision_id: replay_decision}
+                 )
+      end)
     end)
   end
 
@@ -2522,7 +3704,235 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
     end
   end
 
-  defp commerce_qualified_plan do
+  defp with_operator_entry(fun) do
+    previous = Application.get_env(:new_you, :fp001_development_entry)
+    Application.put_env(:new_you, :fp001_development_entry, true)
+
+    try do
+      fun.()
+    after
+      case previous do
+        nil -> Application.delete_env(:new_you, :fp001_development_entry)
+        value -> Application.put_env(:new_you, :fp001_development_entry, value)
+      end
+    end
+  end
+
+  defp open_commercial_case(member, view, case_id, grant_id, offset, locale \\ "en") do
+    timestamp = 1_800_000_000 + offset
+    Process.put(PrivilegedAccessSeam, timestamp)
+
+    browser_submit(
+      member,
+      %{
+        "intent" => "open",
+        "view" => view,
+        "case_id" => case_id,
+        "grant_id" => grant_id,
+        "password" => member.password,
+        "code" => NimbleTOTP.verification_code(member.secret, time: timestamp)
+      },
+      locale
+    )
+  end
+
+  defp browser_submit(member, params, locale \\ "en") do
+    _ = Plug.CSRFProtection.get_csrf_token()
+    csrf_state = Plug.CSRFProtection.dump_state()
+
+    conn =
+      build_conn()
+      |> put_private(:plug_skip_csrf_protection, false)
+      |> Plug.Test.init_test_session(%{
+        "_csrf_token" => csrf_state,
+        identity_session_id: member.credentials.session_id,
+        identity_token: member.credentials.token
+      })
+
+    path = if locale == "af", do: @commercial_case_af, else: @commercial_case_en
+    post(conn, path, Map.put(params, "_csrf_token", Plug.CSRFProtection.get_csrf_token()))
+  end
+
+  defp commercial_state_from_page(body) do
+    [_, token] =
+      Regex.run(~r/<form[^>]*id="case-refresh"[^>]*>.*?name="state" value="([^"]+)"/s, body)
+
+    {:ok, state} = Phoenix.Token.decrypt(@endpoint, @commercial_case_salt, token, max_age: 300)
+    state
+  end
+
+  defp operation_state(state, operation_id) do
+    state
+    |> Map.put("operation", operation_id)
+    |> then(&Phoenix.Token.encrypt(@endpoint, @commercial_case_salt, &1))
+  end
+
+  defp decision_state(state, decision_id) do
+    state
+    |> Map.put("decision", decision_id)
+    |> then(&Phoenix.Token.encrypt(@endpoint, @commercial_case_salt, &1))
+  end
+
+  defp owner_propose_correction(
+         source,
+         credentials,
+         grant_id,
+         operation_id \\ Ash.UUID.generate()
+       ) do
+    assert {:ok, %{id: id}} =
+             Commerce.propose_fixture_commercial_correction(credentials, grant_id, %{
+               purchase_id: source.purchase_id,
+               payment_id: source.payment_id,
+               allocation: :plan,
+               amount_minor: source.amount_minor,
+               reason: :unused_component,
+               operation_id: operation_id
+             })
+
+    id
+  end
+
+  defp operator_inspection_grant(fixture, source, subject) do
+    issuer = P813HoldFixture.factor_member()
+
+    approval =
+      Grants.approve(
+        source.purchase_id,
+        source.payer_id,
+        issuer,
+        fixture.approver,
+        :approve_finance_commercial_grant
+      )
+
+    Grants.step_up!(issuer)
+    Grants.issue!(issuer, approval, subject, :finance_inspect).id
+  end
+
+  defp operator_support_access(fixture, source) do
+    issuer = P813HoldFixture.factor_member()
+
+    approval =
+      Grants.approve(
+        source.purchase_id,
+        source.payer_id,
+        issuer,
+        fixture.approver,
+        :approve_support_commercial_grant
+      )
+
+    Grants.step_up!(issuer)
+    actor = P813HoldFixture.factor_member()
+    grant = Grants.issue!(issuer, approval, actor, :support_commercial_read)
+
+    %{
+      issuer: issuer,
+      approval: approval,
+      actor: actor,
+      grant: grant,
+      credentials: Grants.step_up!(actor)
+    }
+  end
+
+  defp operator_followup_grants(fixture, source) do
+    issuer = P813HoldFixture.factor_member()
+
+    approval =
+      Grants.approve(
+        source.purchase_id,
+        source.payer_id,
+        issuer,
+        fixture.approver,
+        :approve_finance_commercial_grant
+      )
+
+    Grants.step_up!(issuer)
+    reconcile = Grants.issue!(issuer, approval, fixture.actor, :finance_reconcile)
+    close = Grants.issue!(issuer, approval, fixture.actor, :finance_close)
+    {reconcile.id, close.id}
+  end
+
+  defp commercial_decision_evidence(case_id, evidence_type) do
+    NewYou.Audit.EvidenceObligation
+    |> Ash.Query.filter(case_id == ^case_id and evidence_type == ^evidence_type)
+    |> Ash.read!(authorize?: false)
+  end
+
+  defp commercial_decision_ids(case_id) do
+    FixtureCommercialDecision
+    |> Ash.Query.filter(purchase_id == ^case_id)
+    |> Ash.read!(authorize?: false)
+    |> Enum.map(& &1.id)
+  end
+
+  defp commercial_business_snapshot(case_id, payment_id) do
+    decisions =
+      FixtureCommercialDecision
+      |> Ash.Query.filter(purchase_id == ^case_id)
+      |> Ash.read!(authorize?: false)
+
+    refunds =
+      FixtureRefund
+      |> Ash.Query.filter(purchase_id == ^case_id)
+      |> Ash.read!(authorize?: false)
+
+    rights =
+      PlanRight
+      |> Ash.Query.filter(purchase_id == ^case_id)
+      |> Ash.read!(authorize?: false)
+
+    consequences =
+      NewYou.Commerce.PaymentConsequence
+      |> Ash.Query.filter(payment_id == ^payment_id)
+      |> Ash.read!(authorize?: false)
+
+    refund_intents =
+      PaystackRefundIntent
+      |> Ash.Query.filter(payment_id == ^payment_id)
+      |> Ash.read!(authorize?: false)
+
+    intent_ids = Enum.map(refund_intents, & &1.id)
+
+    provider_refunds =
+      PaystackRefundReceipt
+      |> Ash.Query.filter(intent_id in ^intent_ids)
+      |> Ash.read!(authorize?: false)
+
+    payments =
+      VerifiedPayment
+      |> Ash.Query.filter(purchase_id == ^case_id)
+      |> Ash.read!(authorize?: false)
+
+    receipt_ids =
+      payments
+      |> Enum.flat_map(&[&1.provider_receipt_id, &1.fixture_receipt_id])
+      |> Enum.reject(&is_nil/1)
+
+    receipts =
+      HostedPaymentReceipt
+      |> Ash.Query.filter(id in ^receipt_ids)
+      |> Ash.read!(authorize?: false)
+
+    %{
+      decisions: decisions,
+      refunds: refunds,
+      rights: rights,
+      consequences: consequences,
+      payments: payments,
+      receipts: receipts,
+      refund_intents: refund_intents,
+      provider_refunds: provider_refunds
+    }
+  end
+
+  defp commercial_privileged_denials(actor_id) do
+    NewYou.Audit.EvidenceObligation
+    |> Ash.Query.filter(
+      actor_id == ^actor_id and evidence_type == :fixture_commercial_privileged_denied
+    )
+    |> Ash.read!(authorize?: false)
+  end
+
+  defp commerce_qualified_plan(opts \\ []) do
     payer = verified_party()
     recipient = verified_party()
     assert :ok = establish_clear_eligibility(recipient)
@@ -2564,12 +3974,19 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
     assert {:ok, [consequence_id]} =
              Commerce.open_plan_payment_consequences(accepted.purchase_id)
 
-    assert {:ok, %NewYou.Entitlements.PlanRight{payment_id: right_payment}} =
-             Commerce.deliver_plan_payment_consequence(consequence_id)
+    if Keyword.get(opts, :deliver_consequence?, true) do
+      assert {:ok, %NewYou.Entitlements.PlanRight{payment_id: right_payment}} =
+               Commerce.deliver_plan_payment_consequence(consequence_id)
 
-    assert right_payment == payment.id
-    assert {:ok, []} = Commerce.open_plan_payment_consequences(accepted.purchase_id)
-    assert {:ok, [_]} = NewYou.Entitlements.plan_rights(recipient.credentials)
+      assert right_payment == payment.id
+      assert {:ok, []} = Commerce.open_plan_payment_consequences(accepted.purchase_id)
+      assert {:ok, [_]} = NewYou.Entitlements.plan_rights(recipient.credentials)
+    else
+      assert %{fulfilled_at: nil} =
+               Ash.get!(PaymentConsequence, consequence_id, authorize?: false)
+
+      assert {:ok, []} = NewYou.Entitlements.plan_rights(recipient.credentials)
+    end
 
     assert {:ok, source} = lookup(payer.credentials, payment.id, :plan)
 
@@ -2592,6 +4009,7 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
       payment: payment,
       receipt: receipt,
       verify: verify,
+      consequence_id: consequence_id,
       payer: payer,
       recipient: recipient
     }

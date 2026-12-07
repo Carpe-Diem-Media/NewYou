@@ -12,10 +12,13 @@ defmodule NewYou.Commerce.FixtureCommercialDecisions do
 
   require Ash.Query
 
-  def propose(credentials, grant_id, %{purchase_id: id} = request) do
+  def propose(credentials, grant_id, request), do: propose(credentials, grant_id, request, :owner)
+
+  defp propose(credentials, grant_id, %{purchase_id: id} = request, operator_case_id) do
     run(credentials, id, grant_id, :propose, fn ->
       with {:ok, id} <- Ecto.UUID.cast(id),
            {:ok, %Purchase{} = purchase} <- FixtureCorrectionSource.lock_purchase(id),
+           :ok <- require_operator_source(operator_case_id, purchase, request[:payment_id]),
            {:ok, authority} <-
              authorize(credentials, grant_id, purchase, :finance_correct_propose),
            :ok <- require_purpose(purchase),
@@ -28,7 +31,7 @@ defmodule NewYou.Commerce.FixtureCommercialDecisions do
     end)
   end
 
-  def propose(credentials, grant_id, _), do: deny(credentials, nil, grant_id, :propose)
+  defp propose(credentials, grant_id, _, _), do: deny(credentials, nil, grant_id, :propose)
 
   @proposal_fields [:payment_id, :allocation, :amount_minor, :reason]
 
@@ -95,10 +98,15 @@ defmodule NewYou.Commerce.FixtureCommercialDecisions do
 
   def refuse_operator(_, _, _, _, _), do: @unavailable
 
-  def review(credentials, grant_id, id, action) when action in [:approve, :reject] do
+  def review(credentials, grant_id, id, action),
+    do: review(credentials, grant_id, id, action, :owner)
+
+  defp review(credentials, grant_id, id, action, operator_case_id)
+       when action in [:approve, :reject] do
     run(credentials, id, grant_id, action, fn ->
-      with {:ok, %FixtureCommercialDecision{state: :proposed} = decision, purchase} <-
-             lock_decision(id),
+      with {:ok, decision, purchase} <- lock_decision(id),
+           :ok <- require_operator_source(operator_case_id, purchase, decision.payment_id),
+           %FixtureCommercialDecision{state: :proposed} <- decision,
            {:ok, authority} <-
              authorize(credentials, grant_id, purchase, :finance_correct_approve),
            true <- decision.maker_id != authority.actor.id,
@@ -113,10 +121,11 @@ defmodule NewYou.Commerce.FixtureCommercialDecisions do
     end)
   end
 
-  def review(credentials, grant_id, id, :withdraw) do
+  defp review(credentials, grant_id, id, :withdraw, operator_case_id) do
     run(credentials, id, grant_id, :withdraw, fn ->
-      with {:ok, %{state: state} = decision, purchase} when state in [:proposed, :approved] <-
-             lock_decision(id),
+      with {:ok, decision, purchase} <- lock_decision(id),
+           :ok <- require_operator_source(operator_case_id, purchase, decision.payment_id),
+           %{state: state} = decision when state in [:proposed, :approved] <- decision,
            {:ok, authority} <-
              authorize(credentials, grant_id, purchase, :finance_correct_propose),
            true <- decision.maker_id == authority.actor.id,
@@ -131,12 +140,16 @@ defmodule NewYou.Commerce.FixtureCommercialDecisions do
     end)
   end
 
-  def review(_, _, _, _), do: @unavailable
+  defp review(_, _, _, _, _), do: @unavailable
 
-  def apply_approval(credentials, grant_id, id) do
+  def apply_approval(credentials, grant_id, id),
+    do: apply_approval(credentials, grant_id, id, :owner)
+
+  defp apply_approval(credentials, grant_id, id, operator_case_id) do
     run(credentials, id, grant_id, :apply, fn ->
-      with {:ok, %FixtureCommercialDecision{state: :approved} = decision, purchase} <-
-             lock_decision(id),
+      with {:ok, decision, purchase} <- lock_decision(id),
+           :ok <- require_operator_source(operator_case_id, purchase, decision.payment_id),
+           %FixtureCommercialDecision{state: :approved} <- decision,
            checker_id = decision.review["reviewer_id"],
            {:ok, authority} <-
              authorize(credentials, grant_id, purchase, :finance_correct_apply, [checker_id]),
@@ -148,13 +161,17 @@ defmodule NewYou.Commerce.FixtureCommercialDecisions do
     end)
   end
 
-  def finish(credentials, grant_id, id, action) when action in [:reconcile, :close] do
+  def finish(credentials, grant_id, id, action),
+    do: finish(credentials, grant_id, id, action, :owner)
+
+  defp finish(credentials, grant_id, id, action, operator_case_id)
+       when action in [:reconcile, :close] do
     scope = if action == :reconcile, do: :finance_reconcile, else: :finance_close
 
     with false <- Ash.DataLayer.in_transaction?(Purchase),
          {:ok, {:ok, state}} <-
            FixtureCorrectionSource.transact(fn ->
-             finish_locked(credentials, grant_id, id, scope, action)
+             finish_locked(credentials, grant_id, id, scope, action, operator_case_id)
            end) do
       {:ok, state}
     else
@@ -162,11 +179,12 @@ defmodule NewYou.Commerce.FixtureCommercialDecisions do
     end
   end
 
-  def finish(_, _, _, _), do: @unavailable
+  defp finish(_, _, _, _, _), do: @unavailable
 
-  defp finish_locked(credentials, grant_id, id, scope, action) do
-    with {:ok, %FixtureCommercialDecision{state: :applied} = decision, purchase} <-
-           lock_decision(id),
+  defp finish_locked(credentials, grant_id, id, scope, action, operator_case_id) do
+    with {:ok, decision, purchase} <- lock_decision(id),
+         :ok <- require_operator_source(operator_case_id, purchase, decision.payment_id),
+         %FixtureCommercialDecision{state: :applied} <- decision,
          {:ok, authority} <- authorize(credentials, grant_id, purchase, scope),
          :ok <- require_purpose(purchase),
          {:ok, %FixtureRefund{} = refund} <-
@@ -178,6 +196,55 @@ defmodule NewYou.Commerce.FixtureCommercialDecisions do
       _ -> @unavailable
     end
   end
+
+  @doc "Run one browser correction only after checking its current case source under the Purchase lock."
+  @spec operator_action(map(), Ecto.UUID.t(), Ecto.UUID.t(), atom(), map()) ::
+          {:ok, map()} | {:error, :commercial_correction_unavailable}
+  def operator_action(credentials, grant_id, case_id, action, request) do
+    with {:ok, case_id} <- Ecto.UUID.cast(case_id) do
+      operator_action_for(credentials, grant_id, case_id, action, request)
+    else
+      _ -> @unavailable
+    end
+  end
+
+  defp operator_action_for(credentials, grant_id, case_id, :propose, request)
+       when is_map(request),
+       do:
+         propose(
+           credentials,
+           grant_id,
+           Map.put(request, :purchase_id, case_id),
+           {:operator, case_id}
+         )
+
+  defp operator_action_for(credentials, grant_id, case_id, action, %{decision_id: id})
+       when action in [:approve, :reject, :withdraw],
+       do: review(credentials, grant_id, id, action, {:operator, case_id})
+
+  defp operator_action_for(credentials, grant_id, case_id, :apply, %{decision_id: id}),
+    do: apply_approval(credentials, grant_id, id, {:operator, case_id})
+
+  defp operator_action_for(credentials, grant_id, case_id, action, %{decision_id: id})
+       when action in [:reconcile, :close],
+       do: finish(credentials, grant_id, id, action, {:operator, case_id})
+
+  defp operator_action_for(_, _, _, _, _), do: @unavailable
+
+  defp require_operator_source(:owner, _purchase, _payment_id), do: :ok
+
+  defp require_operator_source(
+         {:operator, case_id},
+         %Purchase{id: case_id} = purchase,
+         payment_id
+       ),
+       do:
+         NewYou.Commerce.FixtureCommercialCases.operator_mutation_allowed_locked(
+           purchase,
+           payment_id
+         )
+
+  defp require_operator_source(_, _, _), do: @unavailable
 
   defp finish_action(:reconcile, decision, refund, authority) do
     with :ok <- FixtureRefunds.schedule_known_evidence_locked(refund),

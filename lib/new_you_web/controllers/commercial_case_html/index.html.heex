@@ -51,6 +51,9 @@
     <h2 id="case-summary-heading" class="text-design-body-lg font-design-bold">
       {if @role == :finance, do: t(:finance_view, @locale), else: t(:support_view, @locale)}
     </h2>
+    <p :if={@read_only?} id="case-read-only" role="status">
+      {t(if(@provider_backed?, do: :provider_read_only, else: :read_only), @locale)}
+    </p>
     <dl class="grid min-w-0 gap-design-xs break-words">
       <dt class="font-design-bold">{t(:case_reference, @locale)}</dt>
       <dd class="break-all">{@case.case_reference}</dd>
@@ -63,6 +66,64 @@
       <dt :if={@case[:dispute_statuses]} class="font-design-bold">{t(:dispute, @locale)}</dt>
       <dd :if={@case[:dispute_statuses]}>
         {Enum.map_join(@case.dispute_statuses, ", ", &label(&1, @locale))}
+      </dd>
+      <dt :if={@case[:primary_dispute_effect_acknowledgement]} class="font-design-bold">
+        {t(:dispute_effect, @locale)}
+      </dt>
+      <dd :if={@case[:primary_dispute_effect_acknowledgement]}>
+        {label(@case.primary_dispute_effect_acknowledgement, @locale)}
+      </dd>
+      <dt :if={@case[:primary_qualified_dispute_access_effect]} class="font-design-bold">
+        {t(:qualified_effect, @locale)}
+      </dt>
+      <dd :if={@case[:primary_qualified_dispute_access_effect]}>
+        {label(@case.primary_qualified_dispute_access_effect, @locale)}
+      </dd>
+      <dt :if={@case[:additional_dispute_statuses]} class="font-design-bold">
+        {t(:additional_dispute, @locale)}
+      </dt>
+      <dd :if={@case[:additional_dispute_statuses]}>
+        {Enum.map_join(@case.additional_dispute_statuses, ", ", &label(&1, @locale))}
+      </dd>
+      <dt :if={@case[:additional_dispute_effect_acknowledgement]} class="font-design-bold">
+        {t(:additional_dispute_effect, @locale)}
+      </dt>
+      <dd :if={@case[:additional_dispute_effect_acknowledgement]}>
+        {label(@case.additional_dispute_effect_acknowledgement, @locale)}
+      </dd>
+      <dt
+        :if={
+          @role == :support and @case[:primary_refund_status] not in [nil, :none]
+        }
+        class="font-design-bold"
+      >
+        {t(:primary_refund_status, @locale)}
+      </dt>
+      <dd
+        :if={
+          @role == :support and @case[:primary_refund_status] not in [nil, :none]
+        }
+        id="case-primary-refund-status"
+      >
+        {label(@case.primary_refund_status, @locale)}
+      </dd>
+      <dt
+        :if={@role == :support and @case[:primary_refund_evidence_status]}
+        class="font-design-bold"
+      >
+        {t(:primary_refund_reconciliation, @locale)}
+      </dt>
+      <dd
+        :if={@role == :support and @case[:primary_refund_evidence_status]}
+        id="case-primary-refund-reconciliation"
+      >
+        {label(@case.primary_refund_evidence_status, @locale)}
+      </dd>
+      <dt :if={@case[:initial_entitlement_consequence_acknowledgement]} class="font-design-bold">
+        {t(:entitlement_consequence, @locale)}
+      </dt>
+      <dd :if={@case[:initial_entitlement_consequence_acknowledgement]}>
+        {label(@case.initial_entitlement_consequence_acknowledgement, @locale)}
       </dd>
       <dt :if={@case[:refund_recovery]} class="font-design-bold">
         {t(:refund_recovery, @locale)}
@@ -80,6 +141,7 @@
             <th scope="col">{t(:component, @locale)}</th>
             <th :if={@role == :finance} scope="col">{t(:accepted_allocation, @locale)}</th>
             <th scope="col">{t(:right, @locale)}</th>
+            <th :if={@case[:stored_right_status]} scope="col">{t(:stored_right, @locale)}</th>
           </tr>
         </thead>
         <tbody>
@@ -89,6 +151,9 @@
               {money(@case.accepted_allocation[component][:amount_minor], @case.currency, @locale)}
             </td>
             <td>{label(Map.get(@case.right_status, component, :unavailable), @locale)}</td>
+            <td :if={@case[:stored_right_status]}>
+              {label(Map.get(@case.stored_right_status, component, :unavailable), @locale)}
+            </td>
           </tr>
         </tbody>
       </table>
@@ -111,6 +176,61 @@
         </dd>
         <dt class="font-design-bold">{t(:open_decisions, @locale)}</dt>
         <dd id="case-open-decisions">{@case.open_decisions}</dd>
+        <dt :if={@case[:primary_collection_amount_minor]} class="font-design-bold">
+          {t(:primary_collection, @locale)}
+        </dt>
+        <dd :if={@case[:primary_collection_amount_minor]} id="case-primary-collection">
+          {money(@case.primary_collection_amount_minor, @case.currency, @locale)}
+        </dd>
+        <dt :if={@case[:primary_refund_status]} class="font-design-bold">
+          {t(:primary_refund, @locale)}
+        </dt>
+        <dd :if={@case[:primary_refund_status]} id="case-primary-refund">
+          {label(@case.primary_refund_status, @locale)} ({money(
+            @case.primary_outstanding_amount_minor,
+            @case.currency,
+            @locale
+          )})
+        </dd>
+        <dt :if={@case[:primary_refund_evidence_status]} class="font-design-bold">
+          {t(:primary_refund_evidence, @locale)}
+        </dt>
+        <dd :if={@case[:primary_refund_evidence_status]} id="case-primary-refund-evidence">
+          {label(@case.primary_refund_evidence_status, @locale)}
+        </dd>
+        <dt :if={@case[:additional_collection_status]} class="font-design-bold">
+          {t(:additional_collection, @locale)}
+        </dt>
+        <dd :if={@case[:additional_collection_status]} id="case-additional-collection">
+          {label(@case.additional_collection_status, @locale)}
+          <span :if={is_integer(@case[:additional_collection_amount_minor])}>
+            ({money(@case.additional_collection_amount_minor, @case.currency, @locale)})
+          </span>
+        </dd>
+        <dt :if={@case[:additional_collection_evidence_status]} class="font-design-bold">
+          {t(:additional_collection_evidence, @locale)}
+        </dt>
+        <dd
+          :if={@case[:additional_collection_evidence_status]}
+          id="case-additional-collection-evidence"
+        >
+          {label(@case.additional_collection_evidence_status, @locale)}
+        </dd>
+        <dt :if={@case[:additional_refund_status]} class="font-design-bold">
+          {t(:additional_refund, @locale)}
+        </dt>
+        <dd :if={@case[:additional_refund_status]} id="case-additional-refund">
+          {label(@case.additional_refund_status, @locale)}
+          <span :if={is_integer(@case[:additional_outstanding_amount_minor])}>
+            ({money(@case.additional_outstanding_amount_minor, @case.currency, @locale)})
+          </span>
+        </dd>
+        <dt :if={@case[:additional_refund_evidence_status]} class="font-design-bold">
+          {t(:additional_refund_evidence, @locale)}
+        </dt>
+        <dd :if={@case[:additional_refund_evidence_status]} id="case-additional-refund-evidence">
+          {label(@case.additional_refund_evidence_status, @locale)}
+        </dd>
       </dl>
       <p id="case-listed-open">{listed(@case, @locale)}</p>
     </section>
@@ -171,7 +291,10 @@
           </dd>
         </dl>
 
-        <div :for={action <- actions(decision)} class="grid min-w-0 gap-design-base">
+        <div
+          :for={action <- if(@read_only?, do: [], else: actions(decision))}
+          class="grid min-w-0 gap-design-base"
+        >
           <.action_form
             :if={action == :review}
             id={"case-approve-#{decision.id}"}
@@ -239,6 +362,7 @@
       </.form>
 
       <section
+        :if={!@read_only?}
         aria-labelledby="case-propose-heading"
         class="grid min-w-0 gap-design-sm border-t border-design-hairline pt-design-base"
       >
