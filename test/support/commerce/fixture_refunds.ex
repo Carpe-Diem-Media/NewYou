@@ -584,21 +584,28 @@ defmodule NewYou.Commerce.FixtureRefunds do
   @spec exhausted_paystack_work?(Ecto.UUID.t()) ::
           {:ok, boolean()} | {:error, :refund_unavailable}
   def exhausted_paystack_work?(purchase_id) do
-    with true <- Ash.DataLayer.in_transaction?(Purchase) do
-      case FixtureRefund
-           |> Ash.Query.filter(
-             purchase_id == ^purchase_id and state == :owed and
-               exists(
-                 PaystackRefundIntent,
-                 purchase_id == parent(purchase_id) and reference == parent(reference) and
-                   reconcile_round == 6 and is_nil(reconcile_after)
-               )
-           )
-           |> Ash.exists(authorize?: false) do
-        {:ok, exhausted?} when is_boolean(exhausted?) -> {:ok, exhausted?}
-        _ -> @unavailable
-      end
-    else
+    case Ash.DataLayer.in_transaction?(Purchase) do
+      true ->
+        exhausted_paystack_work_locked(purchase_id)
+
+      _ ->
+        @unavailable
+    end
+  end
+
+  defp exhausted_paystack_work_locked(purchase_id) do
+    FixtureRefund
+    |> Ash.Query.filter(
+      purchase_id == ^purchase_id and state == :owed and
+        exists(
+          PaystackRefundIntent,
+          purchase_id == parent(purchase_id) and reference == parent(reference) and
+            reconcile_round == 6 and is_nil(reconcile_after)
+        )
+    )
+    |> Ash.exists(authorize?: false)
+    |> case do
+      {:ok, exhausted?} -> {:ok, exhausted?}
       _ -> @unavailable
     end
   end
