@@ -332,6 +332,11 @@ defmodule NewYouWeb.CommercialCaseControllerTest do
               html_response(open(c.support, "support", c.case_id, c.g.support, 30), 200)
 
             assert support_body =~ "Support view"
+            assert status_of(closed, "case-correction-status") == "Refund settled"
+            assert status_of(support_body, "case-correction-status") == "Refund settled"
+
+            assert status_of(support_body, "case-commercial-status") ==
+                     status_of(closed, "case-commercial-status")
 
             for hidden <- ["Accepted allocation", "ZAR", "Correction decisions", "case-propose"] do
               refute support_body =~ hidden
