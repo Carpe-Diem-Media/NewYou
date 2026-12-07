@@ -7,7 +7,7 @@
     "WELL-264"
   ],
   "implementation_revision": {
-    "git_sha": "c71a2dca608ba53f06b9ad08e2704614b641255f",
+    "git_sha": "544cabe91a4c277c7b26b9c69c3ed4758314c0c0",
     "semantics": "TEST commercial authority with decision-bound Audit, provider-disabled component refunds, existing verified-excess recognition, and retention-safe migration rollback. Purchase projection covers all refund collections and first closure rechecks the identified collection. Commercial revocation records the current locked approval authority and session within the Identity transaction. A TEST-only Finance and Support browser view composes the owner interfaces for one local-fixture case and denies provider-backed cases its projection cannot represent."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -842,7 +842,7 @@
       "id": "commerce",
       "path": "lib/new_you/commerce.ex",
       "symbol": "def propose_fixture_commercial_correction",
-      "sha256": "b34f879ed7517d6faff91227d1952475367d038c7df5f9d09265044e4200248c"
+      "sha256": "56ebe988bfb1dc89f0cff97457cb255628e71d34bdc8aa2dae934b070b14a46f"
     },
     {
       "id": "decision",
@@ -854,13 +854,13 @@
       "id": "workflow",
       "path": "test/support/commerce/fixture_commercial_decisions.ex",
       "symbol": "def apply_approval",
-      "sha256": "00e16d1d45fe70ac7d7e7281c7b8f5391c14ef22a0cc8cd1597f1070ab23732e"
+      "sha256": "f6c45036877dd5ddc7768375f84ea55460d5ef35ccc7c0cd661ce8c62d747b11"
     },
     {
       "id": "visibility",
       "path": "test/support/commerce/fixture_commercial_cases.ex",
       "symbol": "defp project",
-      "sha256": "a8c0b66d24a8aa1caaaa7db4eede56375486f1c112d1d5e45bb33ea521e98988"
+      "sha256": "cf9bbf9fd1189ec236d36cb866d67eb7eab74c5170542c97b8efc07474f699ed"
     },
     {
       "id": "identity",
@@ -980,31 +980,31 @@
       "id": "operator_read",
       "path": "test/support/commerce/fixture_commercial_cases.ex",
       "symbol": "def read_operator",
-      "sha256": "a8c0b66d24a8aa1caaaa7db4eede56375486f1c112d1d5e45bb33ea521e98988"
+      "sha256": "cf9bbf9fd1189ec236d36cb866d67eb7eab74c5170542c97b8efc07474f699ed"
     },
     {
       "id": "operator_controller",
       "path": "lib/new_you_web/controllers/commercial_case_controller.ex",
       "symbol": "defmodule NewYouWeb.CommercialCaseController",
-      "sha256": "0f19edbed1fd56b1bffd723d967bb1e2c16d67b52c4766ed6fc5fd90200d69bb"
+      "sha256": "c58c61c29a4351249abcac2b8fe67442239386cb031cf27a367cde903b7276ba"
     },
     {
       "id": "operator_view",
       "path": "lib/new_you_web/controllers/commercial_case_html/index.html.heex",
       "symbol": "case-open-decisions",
-      "sha256": "17852abccc645cdd515d6274d666a8256642bbf46257e64da4905157ea100906"
+      "sha256": "b3e2869e938336a8d596b798969f851269684414f58065d78a689a53ab6ee927"
     },
     {
       "id": "operator_boundary",
       "path": "lib/new_you_web/registration_boundary.ex",
       "symbol": "@operator_paths",
-      "sha256": "ad46267491d7a92a3b8f42d0186c2af2dab20a0989d9433beb5e942de63c4a12"
+      "sha256": "0163f541a2fa6ddbe786b8a407fb75482dad6ccb24cde083bd91461d6d31106b"
     },
     {
       "id": "test_operator",
       "path": "test/new_you_web/controllers/commercial_case_controller_test.exs",
       "symbol": "Finance corrects the",
-      "sha256": "17ebee46ad41d763fbea937a1eb35daa39c374d4a403b7b90a96ff85bdc08da8"
+      "sha256": "a2a97241d7f62b8aedf620b3cc68cdfef2a4d69b47bc6deaf41a3cd71ab354fb"
     },
     {
       "id": "test_operator_provider",
