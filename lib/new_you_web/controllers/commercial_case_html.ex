@@ -94,16 +94,31 @@ if Mix.env() == :test do
       outstanding_refund: {"Outstanding refund", "Uitstaande terugbetaling"},
       decisions: {"Correction decisions", "Regstellingsbesluite"},
       open_decisions: {"Open corrections", "Oop regstellings"},
-      more_open:
-        {"More open corrections exist than are listed. Finish listed corrections to see the rest.",
-         "Daar is meer oop regstellings as wat gelys word. Voltooi die gelyste regstellings om die res te sien."},
+      older_open: {"Show older open corrections", "Wys ouer oop regstellings"},
+      older_page:
+        {"Showing older open corrections. Refresh status to return to the newest.",
+         "Ouer oop regstellings word gewys. Verfris status om na die nuutste terug te keer."},
+      selected:
+        {"Shown because it is the correction you last acted on.",
+         "Gewys omdat dit die regstelling is waarop jy laaste opgetree het."},
       no_decisions: {"No correction has been proposed.", "Geen regstelling is voorgestel nie."},
       decision: {"Correction", "Regstelling"},
       status: {"Status", "Status"},
       amount: {"Amount", "Bedrag"},
       approval_expires: {"Approval expires", "Goedkeuring verval"},
-      operated: {"Last action applied here", "Laaste aksie hier toegepas"},
+      committed_here:
+        {"Your last action on this correction was recorded.",
+         "Jou laaste aksie op hierdie regstelling is aangeteken."},
+      refused_here:
+        {"Your last action on this correction was not completed.",
+         "Jou laaste aksie op hierdie regstelling is nie voltooi nie."},
+      reference: {"Reference", "Verwysing"},
+      refund: {"Refund", "Terugbetaling"},
+      consequence: {"Entitlement consequence", "Regte-gevolg"},
+      closure: {"Closure", "Afsluiting"},
       closed: {"Closed", "Gesluit"},
+      not_closed: {"Not closed", "Nie gesluit nie"},
+      recover: {"Check this same proposal", "Gaan hierdie selfde voorstel na"},
       propose_heading: {"Propose a correction", "Stel 'n regstelling voor"},
       propose: {"Propose correction", "Stel regstelling voor"},
       unused_component: {"Unused component", "Ongebruikte komponent"},
@@ -135,7 +150,10 @@ if Mix.env() == :test do
          "Saakbesonderhede is nie nou vir jou beskikbaar nie. Maak die saak weer oop met 'n huidige insae-toekenning."},
       uncertain:
         {"Outcome not confirmed. Do not repeat the action. Refresh to see the committed status before doing anything else.",
-         "Uitkoms nie bevestig nie. Moenie die aksie herhaal nie. Verfris om die vasgelegde status te sien voordat jy enigiets anders doen."}
+         "Uitkoms nie bevestig nie. Moenie die aksie herhaal nie. Verfris om die vasgelegde status te sien voordat jy enigiets anders doen."},
+      uncertain_proposal:
+        {"Outcome not confirmed. Do not start a new proposal. Submitting this same proposal again returns the one already recorded or records it once.",
+         "Uitkoms nie bevestig nie. Moenie 'n nuwe voorstel begin nie. Om hierdie selfde voorstel weer in te dien, gee die een wat reeds aangeteken is terug of teken dit een keer aan."}
     }
 
     @doc false
@@ -197,12 +215,22 @@ if Mix.env() == :test do
     def label(_value, locale), do: label(:unavailable, locale)
 
     @doc false
-    def result({:committed, "propose", _}, "en"),
+    def result({:committed, "propose", %{state: :proposed}}, "en"),
       do: "Proposal recorded. No money or right changes until an independent approval is applied."
 
-    def result({:committed, "propose", _}, "af"),
+    def result({:committed, "propose", %{state: :proposed}}, "af"),
       do:
         "Voorstel aangeteken. Geen geld of reg verander voordat 'n onafhanklike goedkeuring toegepas is nie."
+
+    # A replayed submission returns the decision it already recorded, in its
+    # current committed state. No new proposal was made.
+    def result({:committed, "propose", %{state: _} = answer}, "en"),
+      do:
+        "This proposal was already recorded and no new proposal was made. Its status: #{decision_status(answer, "en")}."
+
+    def result({:committed, "propose", %{state: _} = answer}, "af"),
+      do:
+        "Hierdie voorstel is reeds aangeteken en geen nuwe voorstel is gemaak nie. Sy status: #{decision_status(answer, "af")}."
 
     def result({:committed, "approve", _}, "en"),
       do: "Approval recorded. Nothing changes until a separate authorised apply."
@@ -220,8 +248,21 @@ if Mix.env() == :test do
     def result({:committed, "reject", _}, "af"), do: "Voorstel afgewys."
     def result({:committed, "withdraw", _}, "en"), do: "Proposal withdrawn."
     def result({:committed, "withdraw", _}, "af"), do: "Voorstel teruggetrek."
-    def result({:committed, "reconcile", _}, "en"), do: "Refund status reconciled."
-    def result({:committed, "reconcile", _}, "af"), do: "Terugbetalingstatus gerekonsilieer."
+    # Reconcile only requests a fresh settlement check unless the owner
+    # already held the refund as settled.
+    def result({:committed, "reconcile", %{refund_state: :processed}}, "en"),
+      do: "Refund settlement is confirmed."
+
+    def result({:committed, "reconcile", %{refund_state: :processed}}, "af"),
+      do: "Terugbetalingsvereffening is bevestig."
+
+    def result({:committed, "reconcile", _}, "en"),
+      do:
+        "Reconciliation requested. Refund settlement is not confirmed yet. Refresh later to check."
+
+    def result({:committed, "reconcile", _}, "af"),
+      do:
+        "Rekonsiliasie aangevra. Terugbetalingsvereffening is nog nie bevestig nie. Verfris later om na te gaan."
 
     def result({:committed, "close", _}, "en"),
       do: "This correction is closed. Other open corrections on the case are listed below."
@@ -244,7 +285,7 @@ if Mix.env() == :test do
       "apply" => {"Correction applied.", "Regstelling toegepas."},
       "reject" => {"Proposal rejected.", "Voorstel afgewys."},
       "withdraw" => {"Proposal withdrawn.", "Voorstel teruggetrek."},
-      "reconcile" => {"Refund status reconciled.", "Terugbetalingstatus gerekonsilieer."},
+      "reconcile" => {"Reconciliation request recorded.", "Rekonsiliasieversoek aangeteken."},
       "close" => {"Correction closed.", "Regstelling gesluit."}
     }
 
@@ -259,9 +300,40 @@ if Mix.env() == :test do
     def acknowledgement({:refused, _, _}, "af"), do: "Aksie nie voltooi nie."
     def acknowledgement(result, locale), do: result(result, locale)
 
+    # How a listed decision relates to the operator's last action: its answer
+    # was recorded, it was refused, or it is only kept in view.
     @doc false
-    def operated?({_, _, id}, %{id: id}) when is_binary(id), do: true
-    def operated?(_, _), do: false
+    def selection({:committed, _, %{id: id}}, %{id: id}), do: :committed_here
+    def selection({:refused, _, id}, %{id: id}) when is_binary(id), do: :refused_here
+    def selection(_, _), do: nil
+
+    defp decision_status(%{closed_at: %DateTime{}}, locale), do: t(:closed, locale)
+    defp decision_status(%{state: state}, locale), do: label(state, locale)
+
+    # A stable short reference: the random tail of the decision's UUIDv7.
+    @doc false
+    def reference(id) when is_binary(id), do: String.slice(id, -8, 8)
+
+    @consequences %{
+      acknowledged: {"Acknowledged", "Erken"},
+      awaiting: {"Awaiting acknowledgement", "Wag op erkenning"},
+      not_due:
+        {"Not due until the refund settles",
+         "Nie verskuldig voordat die terugbetaling vereffen nie"},
+      not_required: {"Not required for an excess payment", "Nie nodig vir 'n oorbetaling nie"},
+      unavailable: {"Unavailable", "Nie beskikbaar nie"}
+    }
+
+    @doc false
+    def consequence(value, locale),
+      do: pick(Map.get(@consequences, value, @consequences.unavailable), locale)
+
+    @doc false
+    def listed(%{open_decisions: total, listed_open_decisions: shown}, "en"),
+      do: "#{shown} of #{total} listed, newest first."
+
+    def listed(%{open_decisions: total, listed_open_decisions: shown}, "af"),
+      do: "#{shown} van #{total} gelys, nuutste eerste."
 
     @doc false
     def actions(%{closed_at: %DateTime{}}), do: []

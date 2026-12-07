@@ -259,12 +259,11 @@ defmodule NewYouWeb.RegistrationBoundary do
   end
 
   if Mix.env() == :test do
-    defp dispatch(
-           %Plug.Conn{method: method, path_info: ["dev", "operator", "commercial-case", locale]} =
-             conn,
-           _opts
-         )
-         when method in ["GET", "POST"] and locale in ["en", "af"] do
+    # Matches the exact request_path the privacy wrapper admits. path_info drops
+    # empty segments, so "/en/" or "//dev/..." aliases must not reach this clause.
+    defp dispatch(%Plug.Conn{method: method, request_path: path} = conn, _opts)
+         when method in ["GET", "POST"] and
+                path in ["/dev/operator/commercial-case/en", "/dev/operator/commercial-case/af"] do
       action = if method == "POST", do: :submit, else: :show
       dispatch_browser_request(conn, action, NewYouWeb.CommercialCaseController)
     end

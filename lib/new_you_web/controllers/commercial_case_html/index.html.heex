@@ -11,9 +11,21 @@
     class="grid w-full max-w-prose min-w-0 gap-design-base"
   >
     <p id="case-result" role="status" class="text-design-body-sm font-design-bold">
-      {acknowledgement(@result, @locale)}
+      {if @recovery, do: t(:uncertain_proposal, @locale), else: acknowledgement(@result, @locale)}
     </p>
     <p :if={@view == :outcome}>{t(:acknowledged, @locale)}</p>
+    <.action_form
+      :if={@recovery}
+      id="case-recover"
+      path={@path}
+      state={@recovery.state}
+      intent="propose"
+      label={t(:recover, @locale)}
+      grant_label={t(:proposal_grant, @locale)}
+      primary
+    >
+      <input type="hidden" name="component" value={@recovery.component} />
+    </.action_form>
     <.form for={%{}} id="case-refresh" action={@path} method="post">
       <input type="hidden" name="intent" value="refresh" />
       <input type="hidden" name="state" value={@state} />
@@ -100,6 +112,7 @@
         <dt class="font-design-bold">{t(:open_decisions, @locale)}</dt>
         <dd id="case-open-decisions">{@case.open_decisions}</dd>
       </dl>
+      <p id="case-listed-open">{listed(@case, @locale)}</p>
     </section>
 
     <section
@@ -109,27 +122,44 @@
     >
       <h3 id="case-decision-heading" class="font-design-bold">{t(:decisions, @locale)}</h3>
       <p :if={@decisions == []}>{t(:no_decisions, @locale)}</p>
-      <p :if={@case.more_open_decisions?} id="case-more-open">{t(:more_open, @locale)}</p>
+      <p :if={@case.newer_open_decisions?} id="case-older-page">{t(:older_page, @locale)}</p>
 
       <article
-        :for={{decision, position} <- Enum.with_index(@decisions, 1)}
+        :for={decision <- @decisions}
         id={"case-decision-#{decision.id}"}
         aria-labelledby={"case-decision-#{decision.id}-heading"}
-        aria-current={if operated?(@result, decision), do: "true"}
+        aria-current={if decision.id == @case[:focus_decision_id], do: "true"}
         class="grid min-w-0 gap-design-sm border-t border-design-hairline pt-design-base aria-[current=true]:border-t-2 aria-[current=true]:border-design-primary"
       >
         <h4 id={"case-decision-#{decision.id}-heading"} class="font-design-bold">
-          {t(:decision, @locale)} {position}: {label(decision.allocation, @locale)}
+          {t(:decision, @locale)} {reference(decision.id)}: {label(decision.allocation, @locale)}
         </h4>
-        <p :if={operated?(@result, decision)} class="text-design-body-sm font-design-bold">
-          {t(:operated, @locale)}
+        <p
+          :if={decision.id == @case[:focus_decision_id]}
+          class="case-decision-selection text-design-body-sm font-design-bold"
+        >
+          {t(selection(@result, decision) || :selected, @locale)}
         </p>
         <dl class="grid min-w-0 gap-design-xs">
+          <dt class="font-design-bold">{t(:reference, @locale)}</dt>
+          <dd class="case-decision-reference">{reference(decision.id)}</dd>
           <dt class="font-design-bold">{t(:status, @locale)}</dt>
-          <dd class="case-decision-status">
-            {if decision.closed_at,
-              do: t(:closed, @locale),
-              else: label(decision.state, @locale)}
+          <dd class="case-decision-status">{label(decision.state, @locale)}</dd>
+          <dt :if={decision[:refund_state]} class="font-design-bold">{t(:refund, @locale)}</dt>
+          <dd :if={decision[:refund_state]} class="case-decision-refund">
+            {label(decision.refund_state, @locale)}
+          </dd>
+          <dt :if={decision[:consequence]} class="font-design-bold">
+            {t(:consequence, @locale)}
+          </dt>
+          <dd :if={decision[:consequence]} class="case-decision-consequence">
+            {consequence(decision.consequence, @locale)}
+          </dd>
+          <dt :if={decision.state == :applied} class="font-design-bold">
+            {t(:closure, @locale)}
+          </dt>
+          <dd :if={decision.state == :applied} class="case-decision-closure">
+            {if decision.closed_at, do: t(:closed, @locale), else: t(:not_closed, @locale)}
           </dd>
           <dt class="font-design-bold">{t(:amount, @locale)}</dt>
           <dd>{money(decision.amount_minor, @case.currency, @locale)}</dd>
@@ -201,6 +231,12 @@
           />
         </div>
       </article>
+
+      <.form :if={@older_state} for={%{}} id="case-older" action={@path} method="post">
+        <input type="hidden" name="intent" value="refresh" />
+        <input type="hidden" name="state" value={@older_state} />
+        <.secondary_button type="submit">{t(:older_open, @locale)}</.secondary_button>
+      </.form>
 
       <section
         aria-labelledby="case-propose-heading"

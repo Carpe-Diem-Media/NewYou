@@ -159,18 +159,21 @@ defmodule NewYou.Commerce do
   Read one local-fixture commercial case for the Finance or Support operator
   view. Provider-backed cases are unavailable here because this projection
   does not include provider dispute records. Denials use the same error and
-  Audit evidence as `read_fixture_commercial_case/3`.
+  Audit evidence as `read_fixture_commercial_case/3`. `listing` may carry a
+  `:before` decision cursor for older open decisions and a `:focus` decision
+  to keep listed; both are confined to the case.
   """
   @spec read_fixture_operator_case(
           NewYou.Identity.session_credentials(),
           Ecto.UUID.t(),
-          {:finance | :support, Ecto.UUID.t()}
+          {:finance | :support, Ecto.UUID.t()},
+          %{optional(:before) => Ecto.UUID.t() | nil, optional(:focus) => Ecto.UUID.t() | nil}
         ) :: {:ok, map()} | {:error, :commercial_case_unavailable}
   if Mix.env() == :test do
-    def read_fixture_operator_case(credentials, id, view),
-      do: NewYou.Commerce.FixtureCommercialCases.read_operator(credentials, id, view)
+    def read_fixture_operator_case(credentials, id, view, listing \\ %{}),
+      do: NewYou.Commerce.FixtureCommercialCases.read_operator(credentials, id, view, listing)
   else
-    def read_fixture_operator_case(_, _, _), do: {:error, :commercial_case_unavailable}
+    def read_fixture_operator_case(_, _, _, _ \\ %{}), do: {:error, :commercial_case_unavailable}
   end
 
   @doc """

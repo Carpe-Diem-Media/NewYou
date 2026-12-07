@@ -231,35 +231,127 @@ defmodule NewYou.Commerce.FixtureCommercialDecisions do
 
   @open_limit 25
   @settled_limit 5
-  @listed [:id, :state, :allocation, :amount_minor, :expires_at, :closed_at]
+  @listed [:id, :state, :allocation, :amount_minor, :expires_at, :closed_at, :refund_id]
 
-  # Every open decision on the case stays discoverable, newest first, followed
-  # by a few recently finished ones. Competing proposals are legitimate.
-  def listed_locked(case_id) do
+  # Open decisions are paged newest first. `before` continues the page after
+  # an older cursor, so older open decisions stay reachable without finishing
+  # newer ones. `focus` keeps the decision an operator just acted on visible
+  # whatever its position. Both references are confined to this case.
+  def listed_locked(case_id, listing \\ %{}) do
     with true <- Ash.DataLayer.in_transaction?(Purchase),
-         {:ok, open} <- decisions(case_id, :open, @open_limit + 1),
-         {:ok, settled} <- decisions(case_id, :settled, @settled_limit) do
+         {:ok, before} <- reference(listing[:before]),
+         {:ok, focus} <- reference(listing[:focus]),
+         {:ok, total} <- open_count(case_id),
+         {:ok, open} <- decisions(case_id, :open, @open_limit + 1, before),
+         {:ok, settled} <- settled(case_id, before),
+         page = Enum.take(open, @open_limit),
+         {:ok, focused} <- focused(case_id, focus, page ++ settled),
+         {:ok, listed} <- with_refund_facts(case_id, page ++ settled ++ focused) do
       {:ok,
        %{
-         decisions: Enum.take(open, @open_limit) ++ settled,
-         open_decisions: length(Enum.take(open, @open_limit)),
-         more_open_decisions?: length(open) > @open_limit
+         decisions: listed,
+         focus_decision_id: focus,
+         open_decisions: total,
+         listed_open_decisions: length(page) + Enum.count(focused, &open?/1),
+         older_open_before: if(length(open) > @open_limit, do: List.last(page).id),
+         newer_open_decisions?: not is_nil(before)
        }}
     end
   end
 
-  defp decisions(case_id, kind, limit) do
+  defp open?(%{state: state}) when state in [:proposed, :approved], do: true
+  defp open?(%{state: :applied, closed_at: nil}), do: true
+  defp open?(_), do: false
+
+  defp reference(nil), do: {:ok, nil}
+  defp reference(id), do: Ecto.UUID.cast(id)
+
+  defp open_count(case_id) do
+    FixtureCommercialDecision
+    |> Ash.Query.filter(purchase_id == ^case_id)
+    |> listed_filter(:open)
+    |> Ash.count(authorize?: false)
+  end
+
+  # Recently finished decisions belong to the first page only.
+  defp settled(_case_id, before) when is_binary(before), do: {:ok, []}
+  defp settled(case_id, nil), do: decisions(case_id, :settled, @settled_limit, nil)
+
+  defp focused(_case_id, nil, _listed), do: {:ok, []}
+
+  defp focused(case_id, focus, listed) do
+    if Enum.any?(listed, &(&1.id == focus)) do
+      {:ok, []}
+    else
+      FixtureCommercialDecision
+      |> Ash.Query.filter(purchase_id == ^case_id and id == ^focus)
+      |> Ash.read(authorize?: false)
+      |> listed_rows()
+    end
+  end
+
+  defp decisions(case_id, kind, limit, before) do
     FixtureCommercialDecision
     |> Ash.Query.filter(purchase_id == ^case_id)
     |> listed_filter(kind)
+    |> older_than(before)
     |> Ash.Query.sort(id: :desc)
     |> Ash.Query.limit(limit)
     |> Ash.read(authorize?: false)
+    |> listed_rows()
+  end
+
+  # Decision ids are UUIDv7, so id order is creation order.
+  defp older_than(query, nil), do: query
+  defp older_than(query, before), do: Ash.Query.filter(query, id < ^before)
+
+  defp listed_rows({:ok, rows}), do: {:ok, Enum.map(rows, &Map.take(&1, @listed))}
+  defp listed_rows(error), do: error
+
+  # An applied decision reports its own refund's owner facts: refund state,
+  # whether the entitlement consequence has been acknowledged, and closure.
+  defp with_refund_facts(case_id, listed) do
+    refund_ids = listed |> Enum.map(& &1.refund_id) |> Enum.reject(&is_nil/1)
+
+    with {:ok, refunds} <- refunds(case_id, refund_ids) do
+      {:ok, Enum.map(listed, &refund_facts(&1, refunds))}
+    end
+  end
+
+  defp refunds(_case_id, []), do: {:ok, %{}}
+
+  defp refunds(case_id, ids) do
+    FixtureRefund
+    |> Ash.Query.filter(purchase_id == ^case_id and id in ^ids)
+    |> Ash.read(authorize?: false)
     |> case do
-      {:ok, rows} -> {:ok, Enum.map(rows, &Map.take(&1, @listed))}
+      {:ok, rows} -> {:ok, Map.new(rows, &{&1.id, &1})}
       error -> error
     end
   end
+
+  defp refund_facts(%{refund_id: nil} = decision, _refunds), do: Map.delete(decision, :refund_id)
+
+  defp refund_facts(%{refund_id: id} = decision, refunds) do
+    facts =
+      case refunds do
+        %{^id => refund} ->
+          %{refund_state: refund_state(refund.state), consequence: consequence(refund)}
+
+        _ ->
+          %{refund_state: :unavailable, consequence: :unavailable}
+      end
+
+    decision |> Map.delete(:refund_id) |> Map.merge(facts)
+  end
+
+  defp refund_state(state) when state in [:owed, :processed], do: state
+  defp refund_state(_), do: :unresolved
+
+  defp consequence(%{allocation: :excess}), do: :not_required
+  defp consequence(%{acknowledged_at: %DateTime{}}), do: :acknowledged
+  defp consequence(%{state: :processed}), do: :awaiting
+  defp consequence(_), do: :not_due
 
   defp listed_filter(query, :open),
     do:
@@ -487,8 +579,10 @@ defmodule NewYou.Commerce.FixtureCommercialDecisions do
 
   defp run(credentials, id, grant_id, intent, operation) do
     with false <- Ash.DataLayer.in_transaction?(Purchase),
-         {:ok, {:ok, decision}} <- FixtureCorrectionSource.transact(operation) do
-      {:ok, Map.take(decision, [:id, :state, :expires_at, :refund_id])}
+         :ok <- answer_fault(:before_commit),
+         {:ok, {:ok, decision}} <- FixtureCorrectionSource.transact(operation),
+         :ok <- answer_fault(:after_commit) do
+      {:ok, Map.take(decision, [:id, :state, :expires_at, :refund_id, :closed_at])}
     else
       {:ok, :denied} -> @unavailable
       _ -> deny(credentials, id, grant_id, intent)
@@ -509,4 +603,12 @@ defmodule NewYou.Commerce.FixtureCommercialDecisions do
   end
 
   defp now, do: Process.get({__MODULE__, :clock}, DateTime.utc_now())
+
+  # A proof can make an owner call raise before its transaction or after its
+  # commit, the way a dropped connection would leave the caller without an answer.
+  defp answer_fault(stage) do
+    if Process.get({__MODULE__, :answer_fault}) == stage,
+      do: raise("fixture owner answer fault"),
+      else: :ok
+  end
 end

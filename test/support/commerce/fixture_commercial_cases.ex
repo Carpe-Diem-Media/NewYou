@@ -12,24 +12,31 @@ defmodule NewYou.Commerce.FixtureCommercialCases do
 
   @unavailable {:error, :commercial_case_unavailable}
 
-  def read(credentials, id, view), do: read(credentials, id, view, :any)
+  def read(credentials, id, view), do: read(credentials, id, view, :any, %{})
 
   # The operator browser view is local-fixture-only. Its dispute status reads
   # fixture disputes, so a provider-backed case would appear undisputed.
-  def read_operator(credentials, id, {role, _} = view) when role in [:finance, :support] do
+  # `listing` selects the open-decision page and the decision to keep in view.
+  def read_operator(credentials, id, view, listing \\ %{})
+
+  def read_operator(credentials, id, {role, _} = view, listing)
+      when role in [:finance, :support] and is_map(listing) do
     # A proof can make this read raise after an owner commit, the way a lost
     # connection would, to show the page still acknowledges the commit.
     if Process.get({__MODULE__, :read_fault}), do: raise("fixture operator read fault")
-    read(credentials, id, view, :local_fixture)
+    read(credentials, id, view, :local_fixture, listing)
   end
 
-  def read_operator(credentials, id, _view), do: read(credentials, id, nil, :local_fixture)
+  def read_operator(credentials, id, _view, _listing),
+    do: read(credentials, id, nil, :local_fixture, %{})
 
-  defp read(credentials, id, view, source) do
+  defp read(credentials, id, view, source, listing) do
     with {:ok, id} <- Ecto.UUID.cast(id),
          false <- Ash.DataLayer.in_transaction?(Purchase),
          {:ok, {:ok, result}} <-
-           FixtureCorrectionSource.transact(fn -> read_locked(credentials, id, view, source) end) do
+           FixtureCorrectionSource.transact(fn ->
+             read_locked(credentials, id, view, {source, listing})
+           end) do
       {:ok, result}
     else
       _ ->
@@ -53,7 +60,7 @@ defmodule NewYou.Commerce.FixtureCommercialCases do
   defp attempted_view(view) when view in [:payer, :recipient], do: {Atom.to_string(view), nil}
   defp attempted_view(_), do: {nil, nil}
 
-  defp read_locked(credentials, id, view, source) do
+  defp read_locked(credentials, id, view, {source, listing}) do
     with {:ok, %Purchase{} = purchase} <- FixtureCorrectionSource.lock_purchase(id),
          {:ok, role, actor, grant} <- authorize_view_locked(credentials, purchase, view),
          :ok <- OfferAdmission.current_parties_privacy(purchase),
@@ -69,7 +76,7 @@ defmodule NewYou.Commerce.FixtureCommercialCases do
              purchase.recipient_id,
              Map.keys(terms.components)
            ),
-         {:ok, details} <- role_details(role, source, purchase, correction),
+         {:ok, details} <- role_details(role, {source, listing}, purchase, correction),
          {:ok, dispute_status} <- dispute_status(role, payment),
          {:ok, _} <- record_disclosure(purchase, actor, grant, role) do
       projection = project(role, purchase, terms, payment, status, correction.status, rights)
@@ -193,7 +200,8 @@ defmodule NewYou.Commerce.FixtureCommercialCases do
 
   # The operator page lists every open decision so competing proposals stay
   # actionable. The shared Finance projection keeps its latest-decision shape.
-  defp decisions(:local_fixture, id), do: FixtureCommercialDecisions.listed_locked(id)
+  defp decisions({:local_fixture, listing}, id),
+    do: FixtureCommercialDecisions.listed_locked(id, listing)
 
   defp decisions(_, id) do
     with {:ok, latest} <- FixtureCommercialDecisions.latest_locked(id),

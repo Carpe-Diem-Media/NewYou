@@ -5,12 +5,13 @@ defmodule NewYouWeb.CommercialCaseControllerTest do
   import Phoenix.ConnTest
   import Plug.Conn
 
-  alias NewYou.{Identity, Privacy}
+  alias NewYou.{Commerce, Identity, Privacy}
   alias NewYou.Audit.EvidenceObligation
   alias NewYou.Commerce.{FixtureCommercialDecision, FixtureCommercialDecisions}
   alias NewYou.Commerce.{FixtureRefund, PaidFixtureBundle}
   alias NewYou.Identity.CommercialGrantFixture, as: Grants
-  alias NewYou.Proof.{P805, P805Browser, P813HoldFixture, PrivilegedAccessSeam, SignInJourney}
+  alias NewYou.Proof.{Concurrent, P805, P805Browser, P813HoldFixture, PrivilegedAccessSeam}
+  alias NewYou.Proof.{Scenario, SignInJourney}
 
   require Ash.Query
 
@@ -19,6 +20,7 @@ defmodule NewYouWeb.CommercialCaseControllerTest do
   @salt "fp002 commercial case operator state"
   @clock {FixtureCommercialDecisions, :clock}
   @read_fault {NewYou.Commerce.FixtureCommercialCases, :read_fault}
+  @answer_fault {FixtureCommercialDecisions, :answer_fault}
   @denial_keys ~w(operation reason policy purpose attempted_grant_id view attempted_decision_id)
 
   setup do
@@ -212,6 +214,9 @@ defmodule NewYouWeb.CommercialCaseControllerTest do
         assert stale =~ "Action not completed."
         assert operated(stale) == [first_id]
 
+        assert selection_of(stale, first_id) ==
+                 "Your last action on this correction was not completed."
+
         # Forms are sealed to the Session that rendered them; the maker applies
         # from their own refreshed page.
         maker_body =
@@ -234,6 +239,28 @@ defmodule NewYouWeb.CommercialCaseControllerTest do
         assert %{state: :applied, refund_id: refund_id} = decision(first_id)
         assert %{state: :proposed} = decision(second_id)
         assert operated(applied_body) == [first_id]
+        assert selection_of(applied_body, first_id) =~ "was recorded"
+        assert decision_fact(applied_body, first_id, "refund") == "Refund owed"
+
+        assert decision_fact(applied_body, first_id, "consequence") ==
+                 "Not due until the refund settles"
+
+        assert decision_fact(applied_body, first_id, "closure") == "Not closed"
+
+        # Replaying the first submission after it was applied reports the
+        # committed decision as it now stands; nothing new is proposed.
+        proposed_evidence = evidence(case_id, :fixture_commercial_correction_proposed)
+        refunds_before = refunds(case_id)
+        applied_replay = html_response(submit(maker, proposal), 200)
+
+        assert applied_replay =~
+                 "This proposal was already recorded and no new proposal was made. Its status: Applied."
+
+        refute applied_replay =~ "Proposal recorded."
+        assert operated(applied_replay) == [first_id]
+        assert [%{id: ^second_id}, %{id: ^first_id, state: :applied}] = decisions(case_id)
+        assert evidence(case_id, :fixture_commercial_correction_proposed) == proposed_evidence
+        assert refunds(case_id) == refunds_before
 
         # Closure waits for settled money and the ended right.
         close = %{
@@ -252,7 +279,13 @@ defmodule NewYouWeb.CommercialCaseControllerTest do
             "grant_id" => g.reconcile
           })
 
-        assert html_response(reconciled, 200) =~ "Refund status reconciled."
+        # Reconcile only requests a settlement check while the refund is owed.
+        reconciled_body = html_response(reconciled, 200)
+
+        assert reconciled_body =~
+                 "Reconciliation requested. Refund settlement is not confirmed yet."
+
+        refute reconciled_body =~ "Refund settlement is confirmed."
 
         refund = Ash.get!(FixtureRefund, refund_id, authorize?: false)
         assert :ok = PaidFixtureBundle.settle!(c.paid, refund)
@@ -263,12 +296,25 @@ defmodule NewYouWeb.CommercialCaseControllerTest do
         assert status_of(settled_body, "case-correction-status") == "Refund settled"
         assert right_of(settled_body, component) == "Ended"
         refute right_of(settled_body, sibling) == "Ended"
+        assert decision_fact(settled_body, first_id, "refund") == "Refund settled"
+        assert decision_fact(settled_body, first_id, "consequence") == "Acknowledged"
+        assert decision_fact(settled_body, first_id, "closure") == "Not closed"
+
+        confirmed =
+          submit(maker, %{
+            "intent" => "reconcile",
+            "state" => form_state(settled_body, "case-reconcile-#{first_id}"),
+            "grant_id" => g.reconcile
+          })
+
+        assert html_response(confirmed, 200) =~ "Refund settlement is confirmed."
 
         # Closing one correction leaves the competing proposal open and actionable.
         closed_body = html_response(submit(maker, close), 200)
         assert closed_body =~ "This correction is closed. Other open corrections"
         refute closed_body =~ "Case closed."
-        assert decision_status(closed_body, first_id) == "Closed"
+        assert decision_status(closed_body, first_id) == "Applied"
+        assert decision_fact(closed_body, first_id, "closure") == "Closed"
         assert decision_status(closed_body, second_id) =~ "Proposed"
         assert status_of(closed_body, "case-open-decisions") == "1"
         assert closed_body =~ "case-withdraw-#{second_id}"
@@ -276,6 +322,10 @@ defmodule NewYouWeb.CommercialCaseControllerTest do
         assert right_of(closed_body, sibling) == right_of(body, sibling)
         assert closed_body =~ unquote(sibling_amount)
         refute_secrets(closed_body, c.secrets)
+
+        closed_replay = html_response(submit(maker, proposal), 200)
+        assert closed_replay =~ "no new proposal was made. Its status: Closed."
+        assert evidence(case_id, :fixture_commercial_correction_proposed) == proposed_evidence
 
         # The maker withdraws the remaining proposal through the endpoint.
         withdrawn_body =
@@ -490,6 +540,355 @@ defmodule NewYouWeb.CommercialCaseControllerTest do
     Process.delete(PrivilegedAccessSeam)
     Process.delete(@clock)
     Process.delete(@read_fault)
+  end
+
+  test "Finance reaches older open decisions and keeps the acted-on decision in view" do
+    with_case(fn %{g: g, maker: maker, checker: checker, case_id: case_id} = c ->
+      html_response(open(maker, "finance", case_id, g.inspect, 0), 200)
+
+      ids =
+        for n <- 1..27 do
+          component = if rem(n, 2) == 0, do: :plan, else: :assessment
+
+          assert {:ok, %{id: id, state: :proposed}} =
+                   Commerce.propose_fixture_commercial_correction(
+                     maker.credentials,
+                     g.propose,
+                     proposal_request(c, component)
+                   )
+
+          id
+        end
+
+      [oldest, second_oldest | _] = ids
+      newest = ids |> Enum.reverse() |> Enum.take(25)
+
+      first = html_response(open(checker, "finance", case_id, g.check_inspect, 30), 200)
+      assert status_of(first, "case-open-decisions") == "27"
+      assert status_of(first, "case-listed-open") == "25 of 27 listed, newest first."
+      assert listed(first) == newest
+      refute first =~ "case-decision-#{oldest}"
+
+      # Each decision carries a stable reference independent of its position.
+      references = Enum.map(newest, &decision_fact(first, &1, "reference"))
+      assert references == Enum.map(newest, &String.slice(&1, -8, 8))
+      assert Enum.uniq(references) == references
+      assert first =~ "Correction #{hd(references)}: "
+
+      # Older open decisions are reachable without finishing newer ones.
+      older =
+        html_response(
+          submit(checker, %{"intent" => "refresh", "state" => form_state(first, "case-older")}),
+          200
+        )
+
+      assert listed(older) == [second_oldest, oldest]
+      assert status_of(older, "case-open-decisions") == "27"
+      assert status_of(older, "case-listed-open") == "2 of 27 listed, newest first."
+      assert older =~ "Showing older open corrections."
+      refute older =~ ~s(id="case-older")
+
+      approve = %{
+        "intent" => "approve",
+        "state" => form_state(older, "case-approve-#{oldest}"),
+        "grant_id" => g.check
+      }
+
+      # After the action the newest page returns, with the acted-on decision kept in view.
+      approved = html_response(submit(checker, approve), 200)
+      assert %{state: :approved} = decision(oldest)
+      assert listed(approved) == newest ++ [oldest]
+      assert status_of(approved, "case-listed-open") == "26 of 27 listed, newest first."
+      assert operated(approved) == [oldest]
+
+      assert selection_of(approved, oldest) ==
+               "Your last action on this correction was recorded."
+
+      assert decision_status(approved, oldest) =~ "Approved"
+
+      # A refused resubmission is marked as not completed, never as applied.
+      stale = html_response(submit(checker, approve), 409)
+      assert operated(stale) == [oldest]
+
+      assert selection_of(stale, oldest) ==
+               "Your last action on this correction was not completed."
+
+      refute stale =~ "was recorded."
+    end)
+  end
+
+  test "each applied correction reports its own refund, consequence and closure" do
+    with_case(fn %{g: g, maker: maker, checker: checker, case_id: case_id} = c ->
+      html_response(open(maker, "finance", case_id, g.inspect, 0), 200)
+
+      [plan, assessment] =
+        for component <- [:plan, :assessment] do
+          assert {:ok, %{id: id}} =
+                   Commerce.propose_fixture_commercial_correction(
+                     maker.credentials,
+                     g.propose,
+                     proposal_request(c, component)
+                   )
+
+          id
+        end
+
+      html_response(open(checker, "finance", case_id, g.check_inspect, 30), 200)
+
+      for id <- [plan, assessment] do
+        assert {:ok, %{state: :approved}} =
+                 Commerce.review_fixture_commercial_correction(
+                   checker.credentials,
+                   g.check,
+                   id,
+                   :approve
+                 )
+
+        assert {:ok, %{state: :applied}} =
+                 Commerce.apply_fixture_commercial_correction(maker.credentials, g.apply, id)
+      end
+
+      # The plan refund is processed; its entitlement consequence is not yet acknowledged.
+      %{refund_id: plan_refund} = decision(plan)
+      assert :ok = PaidFixtureBundle.process!(c.paid, refund!(plan_refund))
+      assert %{state: :processed, acknowledged_at: nil} = refund!(plan_refund)
+
+      page = html_response(open(maker, "finance", case_id, g.inspect, 60), 200)
+      assert status_of(page, "case-open-decisions") == "2"
+
+      assert facts(page, plan) == %{
+               status: "Applied",
+               refund: "Refund settled",
+               consequence: "Awaiting acknowledgement",
+               closure: "Not closed"
+             }
+
+      assert facts(page, assessment) == %{
+               status: "Applied",
+               refund: "Refund owed",
+               consequence: "Not due until the refund settles",
+               closure: "Not closed"
+             }
+
+      reconcile = fn body, id ->
+        submit(maker, %{
+          "intent" => "reconcile",
+          "state" => form_state(body, "case-reconcile-#{id}"),
+          "grant_id" => g.reconcile
+        })
+        |> html_response(200)
+      end
+
+      assert reconcile.(page, plan) =~ "Refund settlement is confirmed."
+      assert reconcile.(page, assessment) =~ "Reconciliation requested."
+
+      close = %{
+        "intent" => "close",
+        "state" => form_state(page, "case-close-#{plan}"),
+        "grant_id" => g.close
+      }
+
+      # Closure waits for the acknowledged consequence, not only processed money.
+      early = html_response(submit(maker, close), 409)
+      assert facts(early, plan).closure == "Not closed"
+      assert selection_of(early, plan) =~ "not completed"
+      assert decision(plan).closed_at == nil
+
+      assert :ok = Commerce.deliver_fixture_refund(plan_refund)
+      closed = html_response(submit(maker, close), 200)
+
+      assert facts(closed, plan) == %{
+               status: "Applied",
+               refund: "Refund settled",
+               consequence: "Acknowledged",
+               closure: "Closed"
+             }
+
+      assert facts(closed, assessment) == %{
+               status: "Applied",
+               refund: "Refund owed",
+               consequence: "Not due until the refund settles",
+               closure: "Not closed"
+             }
+
+      assert status_of(closed, "case-open-decisions") == "1"
+    end)
+  end
+
+  for {stage, committed} <- [before_commit: 0, after_commit: 1] do
+    test "an unconfirmed proposal (#{stage}) is recovered only through its own operation" do
+      stage = unquote(stage)
+      committed = unquote(committed)
+
+      with_case(fn %{g: g, maker: maker, case_id: case_id} = c ->
+        body = html_response(open(maker, "finance", case_id, g.inspect, 0), 200)
+
+        proposal = %{
+          "intent" => "propose",
+          "state" => form_state(body, "case-propose"),
+          "grant_id" => g.propose,
+          "component" => "plan"
+        }
+
+        Process.put(@answer_fault, stage)
+        {unconfirmed, log} = ExUnit.CaptureLog.with_log(fn -> submit(maker, proposal) end)
+        Process.delete(@answer_fault)
+
+        unconfirmed_body = html_response(unconfirmed, 503)
+        assert unconfirmed_body =~ "Outcome not confirmed. Do not start a new proposal."
+        refute unconfirmed_body =~ case_id
+        assert log =~ "FP-002 operator action outcome unconfirmed"
+        refute_secrets(log, c.secrets)
+        assert length(decisions(case_id)) == committed
+
+        # The recovery form carries the exact sealed operation and component.
+        recovery = form_state(unconfirmed_body, "case-recover")
+        assert unseal!(recovery)["operation"] == unseal!(proposal["state"])["operation"]
+        assert unconfirmed_body =~ ~s(name="component" value="plan")
+
+        retry = %{proposal | "state" => recovery}
+        recovered = html_response(submit(maker, retry), 200)
+        assert recovered =~ "Proposal recorded."
+        assert [%{id: id, operation_id: operation}] = decisions(case_id)
+        assert operation == unseal!(proposal["state"])["operation"]
+        assert operated(recovered) == [id]
+
+        assert html_response(submit(maker, retry), 200) =~ "Proposal recorded."
+        assert [%{id: ^id}] = decisions(case_id)
+        assert [_] = evidence(case_id, :fixture_commercial_correction_proposed)
+      end)
+    after
+      Process.delete(@answer_fault)
+      Process.delete(PrivilegedAccessSeam)
+    end
+  end
+
+  test "a malformed component with valid Finance state leaves bounded denial evidence" do
+    with_case(fn %{g: g, maker: maker, case_id: case_id} ->
+      body = html_response(open(maker, "finance", case_id, g.inspect, 0), 200)
+      base = %{"intent" => "propose", "state" => form_state(body, "case-propose")}
+
+      for component <- ["bundle", "excess", "", "plan "] do
+        params = Map.merge(base, %{"grant_id" => g.propose, "component" => component})
+        assert html_response(submit(maker, params), 409) =~ "Action not completed."
+      end
+
+      assert html_response(submit(maker, Map.put(base, "grant_id", g.propose)), 409) =~
+               "Action not completed."
+
+      assert decisions(case_id) == []
+      assert [_, _, _, _, _] = denials = denials(maker.id)
+
+      for denial <- denials do
+        assert %{"operation" => "propose", "view" => "finance"} = denial
+        assert denial["attempted_grant_id"] == g.propose
+        assert Map.keys(denial) -- @denial_keys == []
+      end
+    end)
+  after
+    Process.delete(PrivilegedAccessSeam)
+  end
+
+  test "path aliases with empty segments never reach the operator controller" do
+    with_case(fn %{g: g, maker: maker, case_id: case_id} ->
+      body = html_response(open(maker, "finance", case_id, g.inspect, 0), 200)
+
+      proposal = %{
+        "intent" => "propose",
+        "state" => form_state(body, "case-propose"),
+        "grant_id" => g.propose,
+        "component" => "plan"
+      }
+
+      refresh = %{"intent" => "refresh", "state" => form_state(body, "case-refresh")}
+
+      # Control: the same request construction reaches the canonical path.
+      control = request_as(maker, "POST", @path, refresh)
+      assert html_response(control, 200) =~ "Finance view"
+      assert get_resp_header(control, "cache-control") == ["no-store"]
+      disclosures = evidence(case_id, :fixture_commercial_case_disclosed)
+
+      aliases =
+        for path <- [
+              "/dev/operator/commercial-case/en/",
+              "/dev/operator/commercial-case/af/",
+              "//dev/operator/commercial-case/en",
+              "/dev/operator//commercial-case/en",
+              "/dev//operator/commercial-case/af",
+              "/dev/operator/commercial-case//en"
+            ],
+            query <- ["", "?x=1"],
+            do: path <> query
+
+      for path <- aliases do
+        assert response(request_as(maker, "GET", path), 404) == "", path
+
+        for params <- [proposal, refresh] do
+          assert response(request_as(maker, "POST", path, params), 404) == "", path
+        end
+      end
+
+      assert decisions(case_id) == []
+      assert evidence(case_id, :fixture_commercial_case_disclosed) == disclosures
+      assert denials(maker.id) == []
+    end)
+  after
+    Process.delete(PrivilegedAccessSeam)
+  end
+
+  test "two identical concurrent proposal operations commit one decision" do
+    with_case(fn %{g: g, maker: maker, case_id: case_id} = c ->
+      body = html_response(open(maker, "finance", case_id, g.inspect, 0), 200)
+      request = proposal_request(c, :plan)
+      refunds_before = refunds(case_id)
+      test = self()
+      scenario = Scenario.start()
+
+      try do
+        propose = fn ->
+          case Commerce.propose_fixture_commercial_correction(
+                 maker.credentials,
+                 g.propose,
+                 request
+               ) do
+            {:ok, %{id: id, state: state}} ->
+              send(test, {:proposed, id})
+              state
+
+            {:error, :commercial_correction_unavailable} ->
+              :conflict
+          end
+        end
+
+        assert {:ok, %{outcomes: outcomes}} =
+                 Concurrent.run(scenario, %{first: propose, second: propose}, timeout: 15_000)
+
+        assert outcomes.first.backend_pid != outcomes.second.backend_pid
+        assert Enum.all?(outcomes, fn {_, result} -> result.outcome in [:proposed, :conflict] end)
+        assert Enum.any?(outcomes, fn {_, result} -> result.outcome == :proposed end)
+      after
+        Scenario.stop(scenario)
+      end
+
+      assert [%{id: id, operation_id: operation, state: :proposed}] = decisions(case_id)
+      assert operation == request.operation_id
+      returned = for _ <- 1..2, do: receive(do: ({:proposed, value} -> value), after: (0 -> nil))
+      assert returned |> Enum.reject(&is_nil/1) |> Enum.uniq() == [id]
+      assert [_] = evidence(case_id, :fixture_commercial_correction_proposed)
+      assert refunds(case_id) == refunds_before
+
+      after_body =
+        html_response(
+          submit(maker, %{"intent" => "refresh", "state" => form_state(body, "case-refresh")}),
+          200
+        )
+
+      for component <- [:plan, :assessment] do
+        assert right_of(after_body, component) == right_of(body, component)
+      end
+    end)
+  after
+    Process.delete(PrivilegedAccessSeam)
   end
 
   test "Chromium renders the Finance view in English and Afrikaans with keyboard focus and reflow" do
@@ -726,6 +1125,59 @@ defmodule NewYouWeb.CommercialCaseControllerTest do
       else: form_state(body, "case-propose")
   end
 
+  defp proposal_request(c, component) do
+    %{
+      purchase_id: c.case_id,
+      payment_id: c.paid.payment.id,
+      allocation: component,
+      amount_minor: c.paid.accepted.terms.components[component].amount_minor,
+      reason: :unused_component,
+      operation_id: Ash.UUID.generate()
+    }
+  end
+
+  defp unseal!(token) do
+    {:ok, state} = Phoenix.Token.decrypt(@endpoint, @salt, token, max_age: 300)
+    state
+  end
+
+  defp refund!(id), do: Ash.get!(FixtureRefund, id, authorize?: false)
+
+  # Sends the request as Bandit would present it: Plug keeps the raw
+  # request_path and drops empty segments from path_info.
+  defp request_as(member, method, raw, params \\ %{}) do
+    _ = Plug.CSRFProtection.get_csrf_token()
+    csrf_state = Plug.CSRFProtection.dump_state()
+    [path | query] = String.split(raw, "?", parts: 2)
+
+    params =
+      if method == "POST",
+        do: Map.put(params, "_csrf_token", Plug.CSRFProtection.get_csrf_token()),
+        else: params
+
+    member
+    |> operator_conn()
+    |> Plug.Test.init_test_session(%{"_csrf_token" => csrf_state})
+    |> Plug.Adapters.Test.Conn.conn(method, @path, params)
+    |> Map.merge(%{
+      request_path: path,
+      path_info: for(segment <- String.split(path, "/"), segment != "", do: segment),
+      query_string: List.first(query, "")
+    })
+    |> put_private(:phoenix_recycled, true)
+    |> @endpoint.call(@endpoint.init([]))
+  end
+
+  defp listed(body) do
+    ~r/<article[^>]*id="case-decision-([0-9a-f-]{36})"/
+    |> Regex.scan(body)
+    |> Enum.map(fn [_, id] -> id end)
+  end
+
+  defp facts(body, id) do
+    Map.new(~w(status refund consequence closure)a, &{&1, decision_fact(body, id, "#{&1}")})
+  end
+
   defp reseal(member, token, opts) do
     {:ok, state} = Phoenix.Token.decrypt(@endpoint, @salt, token, max_age: 300)
     assert state["session"] == member.credentials.session_id
@@ -823,14 +1275,32 @@ defmodule NewYouWeb.CommercialCaseControllerTest do
     text
   end
 
-  defp decision_status(body, id) do
-    [_, text] =
-      Regex.run(
-        ~r/id="case-decision-#{id}".*?class="case-decision-status">\s*([^<]*?)\s*</s,
-        body
-      )
+  defp decision_status(body, id), do: decision_fact(body, id, "status")
 
-    text
+  defp decision_fact(body, id, fact) do
+    [_, article] = Regex.run(~r/id="case-decision-#{id}"(.*?)<\/article>/s, body)
+
+    case Regex.run(~r/class="case-decision-#{fact}">\s*([^<]*?)\s*</s, article) do
+      [_, text] -> text
+      nil -> nil
+    end
+  end
+
+  defp selection_of(body, id) do
+    [_, article] = Regex.run(~r/id="case-decision-#{id}"(.*?)<\/article>/s, body)
+
+    case Regex.run(~r/case-decision-selection[^"]*">\s*([^<]*?)\s*</s, article) do
+      [_, text] -> text
+      nil -> nil
+    end
+  end
+
+  defp refunds(case_id) do
+    FixtureRefund
+    |> Ash.Query.filter(purchase_id == ^case_id)
+    |> Ash.read!(authorize?: false)
+    |> Enum.map(&Map.take(&1, [:id, :state, :acknowledged_at]))
+    |> Enum.sort()
   end
 
   # Decisions marked as the target of the reported action.

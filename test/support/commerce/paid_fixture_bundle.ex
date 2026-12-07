@@ -81,7 +81,15 @@ defmodule NewYou.Commerce.PaidFixtureBundle do
   end
 
   @doc "Settle one applied component refund through the local receipt path."
-  def settle!(%{accepted: accepted, payment: payment}, refund) do
+  def settle!(paid, refund) do
+    process!(paid, refund)
+    assert :ok = Commerce.deliver_fixture_refund(refund.id)
+    :ok
+  end
+
+  # Records the refund as processed without delivering its entitlement
+  # consequence, leaving the refund unacknowledged.
+  def process!(%{accepted: accepted, payment: payment}, refund) do
     assert {:ok, receipt} =
              Commerce.receive_fixture_commercial_settlement(
                proof(%{
@@ -97,7 +105,6 @@ defmodule NewYou.Commerce.PaidFixtureBundle do
              )
 
     assert :ok = Commerce.apply_fixture_refund_receipt(receipt)
-    assert :ok = Commerce.deliver_fixture_refund(refund.id)
     :ok
   end
 end

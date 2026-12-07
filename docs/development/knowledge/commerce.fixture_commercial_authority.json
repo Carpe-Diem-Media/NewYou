@@ -284,15 +284,16 @@
     {
       "module": "NewYou.Commerce",
       "function": "read_fixture_operator_case",
-      "arity": 3,
+      "arity": 4,
       "visibility": "internal",
       "arguments": [
         "Credentials",
         "Purchase UUID",
-        "Finance or Support view with grant"
+        "Finance or Support view with grant",
+        "Optional listing: an older-page decision cursor and a decision to keep in view, both confined to the case"
       ],
       "returns": [
-        "The Finance or Support case view, or commercial_case_unavailable for a provider-backed or unauthorised case."
+        "The Finance or Support case view, or commercial_case_unavailable for a provider-backed or unauthorised case. The Finance view carries the true open-decision count, one bounded page of open decisions, the acted-on decision when it falls outside that page, and each applied decision's own refund state, entitlement-consequence acknowledgement and closure."
       ],
       "side_effects": [
         "Commit the same disclosure or denial evidence as read_fixture_commercial_case/3."
@@ -342,13 +343,13 @@
         "Intent, action grant and sealed case state bound to one decision or one proposal operation"
       ],
       "returns": [
-        "The committed case view with the operated decision marked; a case-free acknowledgement when the action committed but the disclosure read is unavailable; a neutral refusal; or an unconfirmed outcome that requires reconciliation."
+        "The committed case view, worded from the owner's returned result (a proposal replay reports the decision's current state; reconcile reports requested unless the owner already held the refund as settled), with the acted-on decision kept in view and marked recorded or not completed; a case-free acknowledgement when the action committed but the disclosure read is unavailable; a neutral refusal; or an unconfirmed outcome. An unconfirmed proposal offers only a resubmission of its own sealed operation."
       ],
       "side_effects": [
-        "Calls only the Commerce owner interfaces. Holds no workflow state beyond an encrypted, Session-bound case binding valid for five minutes. A state not bound to the requested intent is refused through refuse_fixture_operator_action/4 before any owner mutation."
+        "Calls only the Commerce owner interfaces. Holds no workflow state beyond an encrypted, Session-bound case binding valid for five minutes. The sealed state binds the Finance view and either one decision or one proposal operation; it does not bind a single intent, so the owner's state guards decide which action on a bound decision succeeds. Support-view state, a decision or operation binding missing for the action, or a proposal component outside the accepted allocation is refused through refuse_fixture_operator_action/4 before any owner mutation."
       ],
       "caller_constraints": [
-        "Compiled only in TEST. RegistrationBoundary applies no-store, no-referrer, query rejection, query-telemetry suppression and response scrubbing."
+        "Compiled only in TEST. RegistrationBoundary dispatches only the exact canonical request paths it protects with no-store, no-referrer, query rejection, query-telemetry suppression and response scrubbing; empty-segment aliases fail closed before the controller."
       ],
       "source_ids": [
         "operator_controller",
@@ -461,7 +462,7 @@
       ]
     },
     {
-      "summary": "The operator view steps up the current Session, reads the case through the owner and lists up to 25 open and 5 settled decisions for that one case. Each decision form seals the case, view, grant and that decision to the Session; the proposal form seals a fresh operation id so an exact replay returns the original decision. Each action takes its own grant, calls the owner and re-reads committed status; a failed re-read after a commit shows a case-free acknowledgement and a raised owner call shows an unconfirmed outcome.",
+      "summary": "The operator view steps up the current Session, reads the case through the owner and lists one page of up to 25 open decisions with the true open count, a sealed cursor to older open decisions, and up to 5 settled decisions for that one case. Each decision shows a stable short reference taken from its id. Each decision form seals the case, view, grant and that decision to the Session; the proposal form seals a fresh operation id so an exact replay returns the original decision. Each action takes its own grant, calls the owner and re-reads committed status; a failed re-read after a commit shows a case-free acknowledgement and a raised owner call shows an unconfirmed outcome.",
       "source_ids": [
         "operator_controller",
         "operator_read",
@@ -667,7 +668,7 @@
       ]
     },
     {
-      "summary": "A browser proposal carries a sealed operation id. The owner looks it up under the Purchase lock, so an exact replay by the same maker returns the original decision and a changed or foreign replay is refused; a unique case and operation index backs the lookup. Other operator actions bind one decision and reuse the owner's replay denials. A raised owner call is reported as unconfirmed and is not retried by the page.",
+      "summary": "A browser proposal carries a sealed operation id. The owner looks it up under the Purchase lock, so an exact replay by the same maker returns the original decision and a changed or foreign replay is refused; a unique case and operation index backs the lookup. Other operator actions bind one decision and reuse the owner's replay denials. A raised owner call is reported as unconfirmed and is not retried by the page; an unconfirmed proposal can be resubmitted only with its original sealed operation. Two identical proposal operations from independent transactions commit one decision and one proposal evidence record.",
       "source_ids": [
         "workflow",
         "decision",
@@ -763,12 +764,19 @@
         "Finance corrects the plan through the browser while Support stays read-only",
         "Finance corrects the assessment through the browser while Support stays read-only",
         "expired authority, wrong grants and unconfirmed outcomes keep exact owner states",
+        "Finance reaches older open decisions and keeps the acted-on decision in view",
+        "each applied correction reports its own refund, consequence and closure",
+        "an unconfirmed proposal (before_commit) is recovered only through its own operation",
+        "an unconfirmed proposal (after_commit) is recovered only through its own operation",
+        "a malformed component with valid Finance state leaves bounded denial evidence",
+        "path aliases with empty segments never reach the operator controller",
+        "two identical concurrent proposal operations commit one decision",
         "Chromium renders the Finance view in English and Afrikaans with keyboard focus and reflow",
         "the surface fails closed without CSRF, with a query, or outside a current Session",
         "the dispatcher rejects an unprotected POST before entering the controller"
       ],
-      "proves": "Browser composition with synthetic actors after repricing: original allocation, exact proposal replay and refused changed replay, competing proposals listed and operated by exact decision, maker/checker separation, separate apply, closure of one correction while siblings stay open, withdraw and reject through the endpoint, Support and misbound-state guard denials with bounded Audit evidence, wrong-case and wrong-scope grants, expired sealed state (signed_at), expired step-up, expired approval, committed apply with a lapsed inspect grant and a committed proposal whose re-read raises, both answered by a case-free acknowledgement, an unconfirmed owner outcome, exact persisted decision states, EN/AF labels, Chromium desktop/mobile reflow, keyboard focus and structure, no payload query telemetry or secret-bearing logs, forged, cross-Session state, revoked grant, logout, CSRF and no-store.",
-      "limits": "Phoenix ConnTest through the Endpoint plus the shared Chromium runner in TEST. The read-failure cases lapse the inspect grant directly, because revocation also ends the step-up, and raise through a TEST read seam. Concurrent identical proposal replays rely on the Purchase lock and unique index without a dedicated race test. Concurrency, restart and unrelated-right proofs stay with the WELL-237 owner tests.",
+      "proves": "Browser composition with synthetic actors after repricing: original allocation, exact proposal replay and refused changed replay, replay after apply and after close reported in the decision's current state, competing proposals listed and operated by exact decision, more than 25 open decisions with a true count, an older page and an older decision kept in view after approval, recorded versus not-completed highlights, two applied component corrections with one processed-unacknowledged then acknowledged and one still owed, reconcile requested versus settlement confirmed, unconfirmed proposals before and after commit recovered through their own operation, malformed components with denial evidence, trailing and repeated slash aliases with and without queries failing closed, identical concurrent proposals committing once, maker/checker separation, separate apply, closure of one correction while siblings stay open, withdraw and reject through the endpoint, Support and misbound-state guard denials with bounded Audit evidence, wrong-case and wrong-scope grants, expired sealed state (signed_at), expired step-up, expired approval, committed apply with a lapsed inspect grant and a committed proposal whose re-read raises, both answered by a case-free acknowledgement, an unconfirmed owner outcome, exact persisted decision states, EN/AF labels, Chromium desktop/mobile reflow, keyboard focus and structure, no payload query telemetry or secret-bearing logs, forged, cross-Session state, revoked grant, logout, CSRF and no-store.",
+      "limits": "Phoenix ConnTest through the Endpoint plus the shared Chromium runner in TEST. The read-failure cases lapse the inspect grant directly, because revocation also ends the step-up, and raise through a TEST read seam. Identical concurrent proposals are proved once through the shared concurrency harness; path aliases are presented as Bandit's Plug adapter splits them, through the Endpoint. Concurrency, restart and unrelated-right proofs stay with the WELL-237 owner tests.",
       "source_ids": [
         "test_operator",
         "operator_controller",
