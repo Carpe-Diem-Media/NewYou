@@ -353,10 +353,8 @@ defmodule NewYou.Entitlements do
     @spec fixture_commercial_right_status_locked(Ecto.UUID.t(), Ecto.UUID.t(), [atom()]) ::
             {:ok, %{rights: map(), outstanding?: boolean()}} | {:error, :rights_unavailable}
     def fixture_commercial_right_status_locked(id, recipient, components) do
-      with {:ok, projection, _stored_states} <-
-             fixture_commercial_right_projection_locked(id, recipient, components) do
-        {:ok, projection}
-      else
+      case fixture_commercial_right_projection_locked(id, recipient, components) do
+        {:ok, projection, _stored_states} -> {:ok, projection}
         _ -> {:error, :rights_unavailable}
       end
     end
@@ -370,11 +368,12 @@ defmodule NewYou.Entitlements do
             {:ok, %{rights: map(), outstanding?: boolean(), stored_rights: map()}}
             | {:error, :rights_unavailable}
     def fixture_commercial_operator_right_status_locked(id, recipient, components) do
-      with {:ok, projection, stored_states} <-
-             fixture_commercial_right_projection_locked(id, recipient, components) do
-        {:ok, Map.put(projection, :stored_rights, stored_states)}
-      else
-        _ -> {:error, :rights_unavailable}
+      case fixture_commercial_right_projection_locked(id, recipient, components) do
+        {:ok, projection, stored_states} ->
+          {:ok, Map.put(projection, :stored_rights, stored_states)}
+
+        _ ->
+          {:error, :rights_unavailable}
       end
     end
 
