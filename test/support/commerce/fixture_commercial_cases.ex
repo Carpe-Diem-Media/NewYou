@@ -12,11 +12,31 @@ defmodule NewYou.Commerce.FixtureCommercialCases do
 
   @unavailable {:error, :commercial_case_unavailable}
 
-  def read(credentials, id, view) do
+  def read(credentials, id, view), do: read(credentials, id, view, :any, %{})
+
+  # The operator browser view is local-fixture-only. Its dispute status reads
+  # fixture disputes, so a provider-backed case would appear undisputed.
+  # `listing` selects the open-decision page and the decision to keep in view.
+  def read_operator(credentials, id, view, listing \\ %{})
+
+  def read_operator(credentials, id, {role, _} = view, listing)
+      when role in [:finance, :support] and is_map(listing) do
+    # A proof can make this read raise after an owner commit, the way a lost
+    # connection would, to show the page still acknowledges the commit.
+    if Process.get({__MODULE__, :read_fault}), do: raise("fixture operator read fault")
+    read(credentials, id, view, :local_fixture, listing)
+  end
+
+  def read_operator(credentials, id, _view, _listing),
+    do: read(credentials, id, nil, :local_fixture, %{})
+
+  defp read(credentials, id, view, source, listing) do
     with {:ok, id} <- Ecto.UUID.cast(id),
          false <- Ash.DataLayer.in_transaction?(Purchase),
          {:ok, {:ok, result}} <-
-           FixtureCorrectionSource.transact(fn -> read_locked(credentials, id, view) end) do
+           FixtureCorrectionSource.transact(fn ->
+             read_locked(credentials, id, view, {source, listing})
+           end) do
       {:ok, result}
     else
       _ ->
@@ -40,13 +60,14 @@ defmodule NewYou.Commerce.FixtureCommercialCases do
   defp attempted_view(view) when view in [:payer, :recipient], do: {Atom.to_string(view), nil}
   defp attempted_view(_), do: {nil, nil}
 
-  defp read_locked(credentials, id, view) do
+  defp read_locked(credentials, id, view, {source, listing}) do
     with {:ok, %Purchase{} = purchase} <- FixtureCorrectionSource.lock_purchase(id),
          {:ok, role, actor, grant} <- authorize_view_locked(credentials, purchase, view),
          :ok <- OfferAdmission.current_parties_privacy(purchase),
          :ok <- FixtureCommercialPurposes.require_current_locked(purchase.payer_id, purchase.id),
          {:ok, terms} <- OfferAdmission.accepted_terms(purchase),
          {:ok, payment} <- primary_payment(purchase.id),
+         :ok <- supported_source(source, payment),
          {:ok, status} <- payment_status(purchase, payment),
          {:ok, correction} <- FixtureRefunds.purchase_correction(purchase.id),
          {:ok, %{rights: rights}} <-
@@ -55,7 +76,7 @@ defmodule NewYou.Commerce.FixtureCommercialCases do
              purchase.recipient_id,
              Map.keys(terms.components)
            ),
-         {:ok, details} <- role_details(role, purchase, correction),
+         {:ok, details} <- role_details(role, {source, listing}, purchase, correction),
          {:ok, dispute_status} <- dispute_status(role, payment),
          {:ok, _} <- record_disclosure(purchase, actor, grant, role) do
       projection = project(role, purchase, terms, payment, status, correction.status, rights)
@@ -98,6 +119,12 @@ defmodule NewYou.Commerce.FixtureCommercialCases do
     |> Ash.Query.filter(purchase_id == ^id and collection_kind == :primary)
     |> Ash.read_one(authorize?: false)
   end
+
+  defp supported_source(:local_fixture, %VerifiedPayment{provider_receipt_id: id})
+       when is_binary(id),
+       do: @unavailable
+
+  defp supported_source(_, _), do: :ok
 
   defp payment_status(_purchase, %VerifiedPayment{provider_receipt_id: nil}), do: {:ok, :verified}
 
@@ -156,13 +183,10 @@ defmodule NewYou.Commerce.FixtureCommercialCases do
 
   defp component_labels(terms), do: Enum.sort(Map.keys(terms.components))
 
-  defp role_details(:finance, purchase, correction) do
-    with {:ok, decision} <- FixtureCommercialDecisions.latest_locked(purchase.id),
+  defp role_details(:finance, source, purchase, correction) do
+    with {:ok, decisions} <- decisions(source, purchase.id),
          {:ok, exhausted?} <- FixtureRefunds.exhausted_paystack_work?(purchase.id) do
-      details = %{
-        latest_decision: decision,
-        outstanding_amount_minor: correction.outstanding_minor
-      }
+      details = Map.put(decisions, :outstanding_amount_minor, correction.outstanding_minor)
 
       {:ok,
        if(exhausted?,
@@ -172,7 +196,17 @@ defmodule NewYou.Commerce.FixtureCommercialCases do
     end
   end
 
-  defp role_details(_, _, _), do: {:ok, %{}}
+  defp role_details(_, _, _, _), do: {:ok, %{}}
+
+  # The operator page lists every open decision so competing proposals stay
+  # actionable. The shared Finance projection keeps its latest-decision shape.
+  defp decisions({:local_fixture, listing}, id),
+    do: FixtureCommercialDecisions.listed_locked(id, listing)
+
+  defp decisions(_, id) do
+    with {:ok, latest} <- FixtureCommercialDecisions.latest_locked(id),
+         do: {:ok, %{latest_decision: latest}}
+  end
 
   defp dispute_status(:recipient, _), do: {:ok, %{}}
   defp dispute_status(_, nil), do: {:ok, %{}}

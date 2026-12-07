@@ -18,8 +18,17 @@ defmodule NewYouWeb.RegistrationBoundary do
 
   @impl Plug
   if Mix.env() in [:dev, :test] do
-    def call(%{request_path: path} = conn, opts)
-        when path in ["/dev/support/account-access", "/dev/support/reconciliation"] do
+    # The commercial case operator view is a TEST-only browser surface.
+    @operator_paths ["/dev/support/account-access", "/dev/support/reconciliation"] ++
+                      if(Mix.env() == :test,
+                        do: [
+                          "/dev/operator/commercial-case/en",
+                          "/dev/operator/commercial-case/af"
+                        ],
+                        else: []
+                      )
+
+    def call(%{request_path: path} = conn, opts) when path in @operator_paths do
       conn =
         conn
         |> Plug.Conn.put_resp_header("cache-control", "no-store")
@@ -250,6 +259,15 @@ defmodule NewYouWeb.RegistrationBoundary do
   end
 
   if Mix.env() == :test do
+    # Matches the exact request_path the privacy wrapper admits. path_info drops
+    # empty segments, so "/en/" or "//dev/..." aliases must not reach this clause.
+    defp dispatch(%Plug.Conn{method: method, request_path: path} = conn, _opts)
+         when method in ["GET", "POST"] and
+                path in ["/dev/operator/commercial-case/en", "/dev/operator/commercial-case/af"] do
+      action = if method == "POST", do: :submit, else: :show
+      dispatch_browser_request(conn, action, NewYouWeb.CommercialCaseController)
+    end
+
     defp dispatch(
            %Plug.Conn{method: "GET", path_info: ["checkout", locale], query_string: ""} = conn,
            _

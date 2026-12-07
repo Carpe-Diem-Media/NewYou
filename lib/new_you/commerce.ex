@@ -113,6 +113,32 @@ defmodule NewYou.Commerce do
   end
 
   @doc """
+  Refuse one TEST operator mutation that the browser view cannot bind to an
+  authorised Finance decision. Records bounded denial evidence for the current
+  canonical actor and changes no commercial state.
+  """
+  @spec refuse_fixture_operator_action(
+          NewYou.Identity.session_credentials(),
+          Ecto.UUID.t() | nil,
+          Ecto.UUID.t() | nil,
+          {atom(), String.t()}
+        ) :: {:error, :commercial_correction_unavailable}
+  if Mix.env() == :test do
+    def refuse_fixture_operator_action(credentials, reference, grant, {intent, view}),
+      do:
+        NewYou.Commerce.FixtureCommercialDecisions.refuse_operator(
+          credentials,
+          reference,
+          grant,
+          intent,
+          view
+        )
+  else
+    def refuse_fixture_operator_action(_, _, _, _),
+      do: {:error, :commercial_correction_unavailable}
+  end
+
+  @doc """
   Read one accepted synthetic commercial case through the current actor's view.
   The projection requires case purpose and commits selected disclosure evidence
   before returning. All unavailable cases use the same error.
@@ -127,6 +153,27 @@ defmodule NewYou.Commerce do
       do: NewYou.Commerce.FixtureCommercialCases.read(credentials, id, view)
   else
     def read_fixture_commercial_case(_, _, _), do: {:error, :commercial_case_unavailable}
+  end
+
+  @doc """
+  Read one local-fixture commercial case for the Finance or Support operator
+  view. Provider-backed cases are unavailable here because this projection
+  does not include provider dispute records. Denials use the same error and
+  Audit evidence as `read_fixture_commercial_case/3`. `listing` may carry a
+  `:before` decision cursor for older open decisions and a `:focus` decision
+  to keep listed; both are confined to the case.
+  """
+  @spec read_fixture_operator_case(
+          NewYou.Identity.session_credentials(),
+          Ecto.UUID.t(),
+          {:finance | :support, Ecto.UUID.t()},
+          %{optional(:before) => Ecto.UUID.t() | nil, optional(:focus) => Ecto.UUID.t() | nil}
+        ) :: {:ok, map()} | {:error, :commercial_case_unavailable}
+  if Mix.env() == :test do
+    def read_fixture_operator_case(credentials, id, view, listing \\ %{}),
+      do: NewYou.Commerce.FixtureCommercialCases.read_operator(credentials, id, view, listing)
+  else
+    def read_fixture_operator_case(_, _, _, _ \\ %{}), do: {:error, :commercial_case_unavailable}
   end
 
   @doc """
