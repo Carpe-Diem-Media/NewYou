@@ -4,11 +4,12 @@
   "purpose": "Prove case-scoped Finance corrections and Support visibility through the owning Domains with provider I/O disabled.",
   "implementing_tickets": [
     "WELL-237",
-    "WELL-264"
+    "WELL-264",
+    "WELL-268"
   ],
   "implementation_revision": {
-    "git_sha": "094a64cc8d5f9e17f7a1a8e1f87e69aa3e9c47a4",
-    "semantics": "TEST commercial authority with decision-bound Audit, provider-disabled component refunds, existing verified-excess recognition, and retention-safe migration rollback. Purchase projection covers all refund collections and first closure rechecks the identified collection. Commercial revocation records the current locked approval authority and session within the Identity transaction. A TEST-only Finance and Support browser view composes the owner interfaces for one local-fixture case and denies provider-backed cases its projection cannot represent."
+    "git_sha": "203ea0b8f68c0e73ff0b20cf8bb1bdf5649a261c",
+    "semantics": "TEST commercial authority with owner-backed corrections and a bounded read-only provider projection for exact qualified Paystack TEST primary Plan cases. Finance shows the original accepted allocation, source-qualified collection/refund obligations, and only independently verified excess collections; Support and payer retain status-only dispute/refund disclosure and recipient remains right-only. Stored entitlement state, effective access restrictions, and durable consequence acknowledgement remain distinct. Both provider-backed operator views hide mutation forms and the Commerce owner rechecks source under the Purchase lock before every browser mutation branch; local-fixture mutation remains supported. No migration, Resource, provider adapter, or network operation was introduced."
   },
   "authoritative_domain": "NewYou.Commerce",
   "collaborating_domains": [
@@ -34,7 +35,7 @@
     {
       "domain": "NewYou.Entitlements",
       "interface": "fixture_commercial_right_status_locked/3 and apply_fixture_refund/1",
-      "ownership": "Owns component access status and the idempotent effect of a qualified refund.",
+      "ownership": "Owns stored entitlement state, effective access effects, and idempotent delivery of qualified refund and dispute consequences; its projected state is not delivery acknowledgement.",
       "source_ids": [
         "rights",
         "refund"
@@ -293,17 +294,25 @@
         "Optional listing: an older-page decision cursor and a decision to keep in view, both confined to the case"
       ],
       "returns": [
-        "The Finance or Support case view, or commercial_case_unavailable for a provider-backed or unauthorised case. The Finance view carries the true open-decision count, one bounded page of open decisions, the acted-on decision when it falls outside that page, and each applied decision's own refund state, entitlement-consequence acknowledgement and closure."
+        "Allowlisted Finance or Support view or commercial_case_unavailable. Provider-backed admission requires the exact qualified Paystack TEST primary payment for a standalone Plan. Finance carries original accepted allocation, qualified primary refund obligation/evidence, any separately verified excess collection, decision facts, effective and stored rights, dispute outcomes and owner acknowledgement facts. Support carries minimized dispute/refund statuses and current right status; no provider identifiers or monetary fields."
       ],
       "side_effects": [
-        "Commit the same disclosure or denial evidence as read_fixture_commercial_case/3."
+        "Commit the same disclosure or denial evidence as read_fixture_commercial_case/3. Inspection does not change money, entitlement state, or historical decisions."
       ],
       "caller_constraints": [
-        "Isolated TEST only. The operator browser view uses only this read."
+        "Isolated TEST only. The operator browser view uses this owner read. Provider-backed Finance and Support are read-only."
       ],
       "source_ids": [
         "operator_read",
-        "visibility"
+        "visibility",
+        "paystack_refund_source",
+        "paystack_excess",
+        "paystack_dispute_case",
+        "paystack_dispute_receipt",
+        "paystack_dispute_fence",
+        "refund",
+        "rights",
+        "operator_projection_tests"
       ]
     },
     {
@@ -343,17 +352,19 @@
         "Intent, action grant and sealed case state bound to one decision or one proposal operation"
       ],
       "returns": [
-        "The committed case view, worded from the owner's returned result (a proposal replay reports the decision's current state; reconcile reports requested unless the owner already held the refund as settled), with the acted-on decision kept in view and marked recorded or not completed; a case-free acknowledgement when the action committed but the disclosure read is unavailable; a neutral refusal; or an unconfirmed outcome. An unconfirmed proposal offers only a resubmission of its own sealed operation."
+        "The committed case view, case-free acknowledgement, neutral refusal, or unconfirmed outcome. Qualified provider-backed cases have no proposal, approval, apply, reconcile, or close controls and every submitted mutation is refused at the Commerce owner boundary."
       ],
       "side_effects": [
-        "Calls only the Commerce owner interfaces. Holds no workflow state beyond an encrypted, Session-bound case binding valid for five minutes. The sealed state binds the Finance view and either one decision or one proposal operation; it does not bind a single intent, so the owner's state guards decide which action on a bound decision succeeds. Support-view state, a decision or operation binding missing for the action, or a proposal component outside the accepted allocation is refused through refuse_fixture_operator_action/4 before any owner mutation."
+        "Calls only Commerce owner interfaces. Session-bound encrypted state lasts five minutes. The controller renders from the current owner projection; provider read-only display is derived from source qualification, and mutation authorization is rechecked inside the existing Purchase-locked owner transaction before proposal replay, expiry/invalidation, approval, apply, reconciliation scheduling, or closure."
       ],
       "caller_constraints": [
-        "Compiled only in TEST. RegistrationBoundary dispatches only the exact canonical request paths it protects with no-store, no-referrer, query rejection, query-telemetry suppression and response scrubbing; empty-segment aliases fail closed before the controller."
+        "Compiled only in TEST. RegistrationBoundary dispatches only exact canonical EN/AF paths with no-store, no-referrer, query rejection, query-telemetry suppression, CSRF protection, and response scrubbing. All other environments remain excluded."
       ],
       "source_ids": [
         "operator_controller",
-        "operator_boundary"
+        "operator_boundary",
+        "operator_action",
+        "operator_mutation_tests"
       ]
     }
   ],
@@ -467,6 +478,31 @@
         "operator_controller",
         "operator_read",
         "workflow"
+      ]
+    },
+    {
+      "summary": "For operator reads, accept only a one-component Plan whose primary Paystack payment is exactly bound by PaystackRefundSource under the Purchase lock. Project the qualified primary dispute/refund and any separately verified excess collection through owner facts; replay does not imply excess. Unknown, conflicting, pending, foreign or unqualified evidence remains unresolved/unavailable without inferring a terminal state. Keep primary and excess outcomes, obligation state, effect delivery, stored entitlement state, effective access and durable consequence acknowledgement separate. Finance and Support are read-only for provider-backed cases.",
+      "source_ids": [
+        "operator_read",
+        "visibility",
+        "paystack_refund_source",
+        "paystack_excess",
+        "paystack_dispute_case",
+        "paystack_dispute_receipt",
+        "paystack_dispute_fence",
+        "refund_projection",
+        "rights",
+        "operator_controller",
+        "operator_action"
+      ]
+    },
+    {
+      "summary": "For every browser mutation, use the current Purchase-locked local primary source guard before any state branch, then apply existing current grant/purpose checks and the existing owner decision/refund lifecycle. This preserves local-fixture correction while provider-backed cases remain read-only.",
+      "source_ids": [
+        "operator_action",
+        "operator_guard",
+        "workflow",
+        "operator_mutation_tests"
       ]
     }
   ],
@@ -613,10 +649,43 @@
       ]
     },
     {
-      "summary": "Support sees a single restricted status projection. Payer, recipient and Finance views preserve field boundaries.",
+      "summary": "The operator accepts provider-backed inspection only for an exact qualified Paystack TEST primary receipt bound to the same standalone Plan purchase, payment, dispatch, environment and source. Unknown, foreign, unqualified, unsupported-product and unsupported-environment cases fail closed; other product admission scope is unchanged.",
+      "source_ids": [
+        "operator_read",
+        "paystack_refund_source",
+        "visibility",
+        "operator_source_tests"
+      ]
+    },
+    {
+      "summary": "Finance receives the accepted allocation, source-qualified monetary obligations and decision facts. Support receives status-only/minimized current-right, dispute and refund facts. Payer keeps its permitted status disclosure and recipient remains right-only. No raw provider reference, identifier, payload, domain code, secret, or private participant data is rendered.",
       "source_ids": [
         "visibility",
-        "privacy"
+        "operator_view",
+        "operator_projection_tests",
+        "test_views"
+      ]
+    },
+    {
+      "summary": "Provider-backed Finance and Support are read-only in the rendered pages and at the server boundary. The existing Commerce owner rederives source from current authoritative payment and dispatch facts under the Purchase lock before proposal replay, review, withdrawal, expiry/invalidation, apply, reconciliation scheduling or closure. Stale local page state, copied IDs, cross-case IDs, request parameters and missing provider receipts cannot authorize mutation.",
+      "source_ids": [
+        "operator_controller",
+        "operator_action",
+        "operator_guard",
+        "operator_mutation_tests"
+      ]
+    },
+    {
+      "summary": "Qualified provider status is bounded to owner-known contested, restored, lost, unresolved/conflicting/pending and refund obligation/evidence categories. Missing evidence makes no absence claim. Primary and verified excess collection facts remain isolated; replay does not become a second collection. Entitlements effective access, stored state, effect acknowledgement and durable entitlement consequence acknowledgement are distinct.",
+      "source_ids": [
+        "operator_read",
+        "paystack_dispute_case",
+        "paystack_dispute_receipt",
+        "paystack_dispute_fence",
+        "paystack_excess",
+        "refund_projection",
+        "rights",
+        "operator_projection_tests"
       ]
     },
     {
@@ -630,11 +699,13 @@
       ]
     },
     {
-      "summary": "The browser never supplies decision identity, amount or identity authority. Support pages render no allocation, decision or party fields. Support state carries no decision or allocation, so the page guard refuses Support actions and records the owning privileged-denial evidence without any owner mutation; owner tests also prove Support grants cannot mutate.",
+      "summary": "The browser never supplies decision identity, amount or identity authority. Support pages render no allocation, decision or party fields. Support state carries no decision or allocation, so the page guard refuses Support actions and records owning denial evidence without owner mutation; provider-backed Finance and Support mutations are denied again by the owner guard. Local-fixture mutation remains available.",
       "source_ids": [
         "operator_controller",
         "operator_view",
-        "test_operator"
+        "operator_action",
+        "test_operator",
+        "operator_mutation_tests"
       ]
     }
   ],
@@ -714,12 +785,15 @@
     {
       "path": "test/new_you/commerce/fixture_commercial_cases_test.exs",
       "cases": [
-        "Support can read an assigned, purpose-authorised case with a restricted field set"
+        "Support can read an assigned, purpose-authorised case with a restricted field set",
+        "unpaid accepted local cases are read-only with neutral copy"
       ],
-      "proves": "F02/F07 case-scoped reads, four view boundaries, withdrawn purpose and evidence failure.",
+      "proves": "F02/F07 case-scoped reads and field boundaries, recipient remains right-only, unpaid local cases use generic read-only copy, withdrawn purpose and evidence failure.",
       "limits": "No case-linked notification source is exercised.",
       "source_ids": [
-        "test_views"
+        "test_views",
+        "operator_read",
+        "operator_controller"
       ]
     },
     {
@@ -773,26 +847,58 @@
         "two identical concurrent proposal operations commit one decision",
         "Chromium renders the Finance view in English and Afrikaans with keyboard focus and reflow",
         "the surface fails closed without CSRF, with a query, or outside a current Session",
-        "the dispatcher rejects an unprotected POST before entering the controller"
+        "the dispatcher rejects an unprotected POST before entering the controller",
+        "provider-backed browser POSTs deny every mutation before lifecycle side effects"
       ],
-      "proves": "Browser composition with synthetic actors after repricing: original allocation, exact proposal replay and refused changed replay, replay after apply and after close reported in the decision's current state, competing proposals listed and operated by exact decision, more than 25 open decisions with a true count, an older page and an older decision kept in view after approval, recorded versus not-completed highlights, two applied component corrections with one processed-unacknowledged then acknowledged and one still owed, reconcile requested versus settlement confirmed, unconfirmed proposals before and after commit recovered through their own operation, malformed components with denial evidence, trailing and repeated slash aliases with and without queries failing closed, identical concurrent proposals committing once, maker/checker separation, separate apply, closure of one correction while siblings stay open, withdraw and reject through the endpoint, Support and misbound-state guard denials with bounded Audit evidence, wrong-case and wrong-scope grants, expired sealed state (signed_at), expired step-up, expired approval, committed apply with a lapsed inspect grant and a committed proposal whose re-read raises, both answered by a case-free acknowledgement, an unconfirmed owner outcome, exact persisted decision states, EN/AF labels, Chromium desktop/mobile reflow, keyboard focus and structure, no payload query telemetry or secret-bearing logs, forged, cross-Session state, revoked grant, logout, CSRF and no-store.",
+      "proves": "Browser composition with synthetic actors after repricing: original allocation, exact proposal replay and refused changed replay, replay after apply and after close reported in the decision's current state, competing proposals listed and operated by exact decision, more than 25 open decisions with a true count, an older page and an older decision kept in view after approval, recorded versus not-completed highlights, two applied component corrections with one processed-unacknowledged then acknowledged and one still owed, reconcile requested versus settlement confirmed, unconfirmed proposals before and after commit recovered through their own operation, malformed components with denial evidence, trailing and repeated slash aliases with and without queries failing closed, identical concurrent proposals committing once, maker/checker separation, separate apply, closure of one correction while siblings stay open, withdraw and reject through the endpoint, Support and misbound-state guard denials with bounded Audit evidence, wrong-case and wrong-scope grants, expired sealed state (signed_at), expired step-up, expired approval, committed apply with a lapsed inspect grant and a committed proposal whose re-read raises, both answered by a case-free acknowledgement, an unconfirmed owner outcome, exact persisted decision states, EN/AF labels, Chromium desktop/mobile reflow, keyboard focus and structure, no payload query telemetry or secret-bearing logs, forged, cross-Session state, revoked grant, logout, CSRF and no-store. Provider-backed proposal, review, withdraw, apply, reconciliation and closure POSTs fail at the real endpoint before lifecycle side effects; a local-fixture approval remains permitted. Existing EN/AF, CSRF, canonical path, private response header, Chromium keyboard/reflow protections remain covered. The separate stale pre-qualification case-token proof exercises the same endpoint and confirms no new decision or financial/right mutation.",
       "limits": "Phoenix ConnTest through the Endpoint plus the shared Chromium runner in TEST. The read-failure cases lapse the inspect grant directly, because revocation also ends the step-up, and raise through a TEST read seam. Identical concurrent proposals are proved once through the shared concurrency harness; path aliases are modelled on a Plug.Test conn with a raw request_path and the empty-segment-free path_info that Plug.Conn.Adapter.conn/5 builds, then sent through the Endpoint; Bandit itself is not exercised. Concurrency, restart and unrelated-right proofs stay with the WELL-237 owner tests.",
       "source_ids": [
         "test_operator",
         "operator_controller",
-        "operator_view"
+        "operator_view",
+        "operator_mutation_tests"
       ]
     },
     {
       "path": "test/new_you/commerce/paystack_refund_source_test.exs",
       "cases": [
-        "the operator case view denies a Paystack-backed case its fixture projection omits"
+        "the operator case view exposes qualified Paystack disputes without provider identifiers",
+        "a stale pre-qualification local case page cannot mutate after Paystack qualification",
+        "operator Paystack inspection denies foreign and unqualified receipts",
+        "operator projection separates qualified dispute outcomes and durable consequence acknowledgement",
+        "operator refund projection separates owed unresolved and processed obligations",
+        "verified excess collection stays separate from replay and primary refund facts",
+        "provider-backed Finance and Support routes stay read-only in English and Afrikaans",
+        "provider-backed browser POSTs deny every mutation before lifecycle side effects"
       ],
-      "proves": "A provider-backed case is unavailable to the operator read and records denial evidence.",
-      "limits": "Signed Paystack TEST dispute fixture without provider requests.",
+      "proves": "Positive exact qualified standalone Plan visibility, contested/restored/lost and unresolved/conflicting dispute projection, durable effect and entitlement-consequence acknowledgement distinctions, owed versus unresolved versus processed refunds, primary/excess isolation and no replay-as-excess inference. Finance and Support disclosure differs by role; EN/AF pages omit mutation forms and provider identifiers. Real endpoint POSTs deny every provider-backed mutation before expiry, replay, scheduling or closure side effects; stale local page state, copied IDs and cross-case decisions are denied, while a local-fixture approval still works. Snapshot assertions prove inspection does not mutate money, rights or historical decision state. A stale pre-qualification local case token submitted after that same case becomes a qualified Paystack Plan is refused using current owner facts; a revoked review grant would invalidate an approved decision, but the provider guard rejects before that branch and leaves it approved.",
+      "limits": "Synthetic signed Paystack TEST evidence with a bounded loopback receiver only; no provider request, production route activation or real-world grant. The operator projection does not create a new provider mapping.",
       "source_ids": [
+        "test_operator_provider",
+        "operator_source_tests",
+        "operator_projection_tests",
+        "operator_refund_tests",
+        "operator_excess_tests",
+        "operator_mutation_tests",
         "operator_read",
-        "test_operator_provider"
+        "operator_action",
+        "operator_guard",
+        "operator_controller",
+        "operator_view",
+        "operator_stale_page_tests"
+      ]
+    },
+    {
+      "path": "test/new_you/commerce/fixture_reconciliation_effect_test.exs",
+      "cases": [
+        "three independent feeds use the original collection and preserve qualified effect identities"
+      ],
+      "proves": "The operator mutation source guard accepts a currently bound local discovery receipt only when evaluated inside the Purchase-locked transaction, while preserving the original collection identity.",
+      "limits": "Synthetic TEST owner facts; no provider API request.",
+      "source_ids": [
+        "operator_guard",
+        "operator_source_tests",
+        "operator_discovery_source_test"
       ]
     }
   ],
@@ -827,9 +933,11 @@
     }
   ],
   "proof_limitations": [
-    "No actual provider transport, commercial release or actual staff assignment. The operator browser view is TEST-only and local-fixture-only; provider-backed dispute projection remains with WELL-199.",
-    "Only the unused component and verified excess bases are represented. Qualified owner evidence remains required before any component effect.",
-    "Commerce reconciliation renews work for retained pending receipts. Existing workers own receipt classification and exhausted-job rediscovery.",
+    "No actual provider transport, production route activation, commercial release, or real staff assignment. Provider-backed inspection is TEST-only and narrowly qualified to a standalone Plan.",
+    "No new provider mapping or guessed terminal state. Raw provider observations remain owner evidence; unresolved/conflicting or missing evidence stays unresolved/unavailable.",
+    "Finance and Support provider-backed views are read-only; existing local-fixture mutation and legitimate owner TEST correction APIs remain unchanged.",
+    "Primary and verified excess collection are shown separately. Unsupported extra collection evidence is unresolved/unavailable rather than represented as a complete allocation.",
+    "Owner rights/effect and refund lifecycle, scheduling, settlement and acknowledgement retain the existing proofs. This change adds projection and operator guard coverage, not another provider campaign.",
     "Hosted CI and independent exact-head certification are separate evidence."
   ],
   "follow_up_tickets": [
@@ -842,7 +950,7 @@
       "id": "commerce",
       "path": "lib/new_you/commerce.ex",
       "symbol": "def propose_fixture_commercial_correction",
-      "sha256": "56ebe988bfb1dc89f0cff97457cb255628e71d34bdc8aa2dae934b070b14a46f"
+      "sha256": "96a363140207c01fa9d360f4660ff9b6aea3a71b2afd3de0f06d997cb8d441f0"
     },
     {
       "id": "decision",
@@ -854,13 +962,13 @@
       "id": "workflow",
       "path": "test/support/commerce/fixture_commercial_decisions.ex",
       "symbol": "def apply_approval",
-      "sha256": "f6c45036877dd5ddc7768375f84ea55460d5ef35ccc7c0cd661ce8c62d747b11"
+      "sha256": "ed59942c8120ef0d04353fa32627770f295b01e3b7d7c63b50d8aa01b71aca48"
     },
     {
       "id": "visibility",
       "path": "test/support/commerce/fixture_commercial_cases.ex",
       "symbol": "defp project",
-      "sha256": "cf9bbf9fd1189ec236d36cb866d67eb7eab74c5170542c97b8efc07474f699ed"
+      "sha256": "0096aea6ab26dc27c992ac31e77912ba964ed9fbbff4fadbc046f55393aaec38"
     },
     {
       "id": "identity",
@@ -901,7 +1009,7 @@
     {
       "id": "refund",
       "path": "test/support/commerce/fixture_refunds.ex",
-      "symbol": "def receive_commercial_settlement",
+      "symbol": "def purchase_correction",
       "sha256": "d2a79c4d5b081639ceaa40d6635c245720089ffed09ef918cb743dba4f97cbdf"
     },
     {
@@ -914,7 +1022,7 @@
       "id": "rights",
       "path": "lib/new_you/entitlements.ex",
       "symbol": "def fixture_commercial_right_status_locked",
-      "sha256": "f9612c9fdf6356b9a66861505795a751541f53decedc2f8fe9fe815fc6f6fa8c"
+      "sha256": "738ad12a9da3b75f1575e91434823481321991c4f3720fc5d188b4cd7b365dad"
     },
     {
       "id": "migration",
@@ -932,7 +1040,7 @@
       "id": "test_views",
       "path": "test/new_you/commerce/fixture_commercial_cases_test.exs",
       "symbol": "Support can read an assigned",
-      "sha256": "8614b1ee1e91983a4edc6b02243baa014b978606235c1b5f4566bd1baeb3e65c"
+      "sha256": "d317dbd05e1d363ceda4df5cbb3875ae67a2f206ff5b48807a9b09b522d8869b"
     },
     {
       "id": "test_decisions",
@@ -980,19 +1088,19 @@
       "id": "operator_read",
       "path": "test/support/commerce/fixture_commercial_cases.ex",
       "symbol": "def read_operator",
-      "sha256": "cf9bbf9fd1189ec236d36cb866d67eb7eab74c5170542c97b8efc07474f699ed"
+      "sha256": "0096aea6ab26dc27c992ac31e77912ba964ed9fbbff4fadbc046f55393aaec38"
     },
     {
       "id": "operator_controller",
       "path": "lib/new_you_web/controllers/commercial_case_controller.ex",
       "symbol": "defmodule NewYouWeb.CommercialCaseController",
-      "sha256": "c58c61c29a4351249abcac2b8fe67442239386cb031cf27a367cde903b7276ba"
+      "sha256": "006bcc5983291f7e37b5e99fdf4d3709fd57085eb46d2311a73e23bf8d734b55"
     },
     {
       "id": "operator_view",
       "path": "lib/new_you_web/controllers/commercial_case_html/index.html.heex",
-      "symbol": "case-open-decisions",
-      "sha256": "15439841ff1f9028ff677807ce18a18d763938cf9c6489aad1597c1a4850256e"
+      "symbol": "case-read-only",
+      "sha256": "30acfc11bbc41227bc42e6666f72990259ef6e73ac18a875463fbf3457e645ae"
     },
     {
       "id": "operator_boundary",
@@ -1009,8 +1117,98 @@
     {
       "id": "test_operator_provider",
       "path": "test/new_you/commerce/paystack_refund_source_test.exs",
-      "symbol": "the operator case view denies a Paystack-backed case",
-      "sha256": "faf0c3f2fd0efb9e13f3a1f9cd24038d5446f45c6568d14edb54f18f2fc53daf"
+      "symbol": "the operator case view exposes qualified Paystack disputes without provider identifiers",
+      "sha256": "77036fdbbdbc5f3d6984bb51c8e547eeebd6f409dd333e88b5b9d3d751368716"
+    },
+    {
+      "id": "operator_action",
+      "path": "test/support/commerce/fixture_commercial_decisions.ex",
+      "symbol": "def operator_action",
+      "sha256": "ed59942c8120ef0d04353fa32627770f295b01e3b7d7c63b50d8aa01b71aca48"
+    },
+    {
+      "id": "operator_guard",
+      "path": "test/support/commerce/fixture_commercial_cases.ex",
+      "symbol": "def operator_mutation_allowed_locked",
+      "sha256": "0096aea6ab26dc27c992ac31e77912ba964ed9fbbff4fadbc046f55393aaec38"
+    },
+    {
+      "id": "paystack_refund_source",
+      "path": "lib/new_you/commerce/paystack_refund_source.ex",
+      "symbol": "def bound_locked",
+      "sha256": "84d8feae816188b9892a3aa997770e9fe7d206693b3e779c9a9301a6590053f0"
+    },
+    {
+      "id": "paystack_excess",
+      "path": "lib/new_you/commerce/paystack_excess.ex",
+      "symbol": "def source_locked",
+      "sha256": "00005cced246d70be2c5c86ef80aad1e0f6b57e19bf2e0acd9d57d81c112b1e3"
+    },
+    {
+      "id": "paystack_dispute_case",
+      "path": "lib/new_you/commerce/paystack_dispute_case.ex",
+      "symbol": "defmodule NewYou.Commerce.PaystackDisputeCase",
+      "sha256": "67f0ca3c3e384c97cf748063030411a175f79b427024208da694c8f021d04bd3"
+    },
+    {
+      "id": "paystack_dispute_receipt",
+      "path": "lib/new_you/commerce/paystack_dispute_receipt.ex",
+      "symbol": "defmodule NewYou.Commerce.PaystackDisputeReceipt",
+      "sha256": "1daef7e32ec67530b025296d1a5f047cdaabd7a1d0a2c07fac42107fd5a8a6ea"
+    },
+    {
+      "id": "paystack_dispute_fence",
+      "path": "lib/new_you/commerce/paystack_dispute_fence.ex",
+      "symbol": "def refund_clear_locked?",
+      "sha256": "f035578baac7dca91da9626f56fd454193f5b80e0ef42dd9f2f5161255f55314"
+    },
+    {
+      "id": "refund_projection",
+      "path": "test/support/commerce/fixture_refunds.ex",
+      "symbol": "def purchase_correction",
+      "sha256": "d2a79c4d5b081639ceaa40d6635c245720089ffed09ef918cb743dba4f97cbdf"
+    },
+    {
+      "id": "operator_source_tests",
+      "path": "test/new_you/commerce/paystack_refund_source_test.exs",
+      "symbol": "operator Paystack inspection denies foreign and unqualified receipts",
+      "sha256": "77036fdbbdbc5f3d6984bb51c8e547eeebd6f409dd333e88b5b9d3d751368716"
+    },
+    {
+      "id": "operator_projection_tests",
+      "path": "test/new_you/commerce/paystack_refund_source_test.exs",
+      "symbol": "operator projection separates qualified dispute outcomes and durable consequence acknowledgement",
+      "sha256": "77036fdbbdbc5f3d6984bb51c8e547eeebd6f409dd333e88b5b9d3d751368716"
+    },
+    {
+      "id": "operator_refund_tests",
+      "path": "test/new_you/commerce/paystack_refund_source_test.exs",
+      "symbol": "operator refund projection separates owed unresolved and processed obligations",
+      "sha256": "77036fdbbdbc5f3d6984bb51c8e547eeebd6f409dd333e88b5b9d3d751368716"
+    },
+    {
+      "id": "operator_excess_tests",
+      "path": "test/new_you/commerce/paystack_refund_source_test.exs",
+      "symbol": "verified excess collection stays separate from replay and primary refund facts",
+      "sha256": "77036fdbbdbc5f3d6984bb51c8e547eeebd6f409dd333e88b5b9d3d751368716"
+    },
+    {
+      "id": "operator_mutation_tests",
+      "path": "test/new_you/commerce/paystack_refund_source_test.exs",
+      "symbol": "provider-backed browser POSTs deny every mutation before lifecycle side effects",
+      "sha256": "77036fdbbdbc5f3d6984bb51c8e547eeebd6f409dd333e88b5b9d3d751368716"
+    },
+    {
+      "id": "operator_discovery_source_test",
+      "path": "test/new_you/commerce/fixture_reconciliation_effect_test.exs",
+      "symbol": "three independent feeds use the original collection and preserve qualified effect identities",
+      "sha256": "6d2d198b1b1b134adcb4217e3c11b39298be1e74d4f80ef297c165d07f973b67"
+    },
+    {
+      "id": "operator_stale_page_tests",
+      "path": "test/new_you/commerce/paystack_refund_source_test.exs",
+      "symbol": "a stale pre-qualification local case page cannot mutate after Paystack qualification",
+      "sha256": "77036fdbbdbc5f3d6984bb51c8e547eeebd6f409dd333e88b5b9d3d751368716"
     }
   ]
 }
