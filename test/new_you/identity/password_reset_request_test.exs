@@ -92,34 +92,34 @@ defmodule NewYou.Identity.PasswordResetRequestTest do
       parent = self()
       reference = make_ref()
 
-      {locker, locker_monitor} =
-        database_worker(fn ->
-          Ash.transact(Account, fn ->
-            Account
-            |> Ash.Query.filter(id == ^account.account_id)
-            |> Ash.Query.lock(:for_update)
-            |> Ash.read_one!(authorize?: false)
-
-            send(parent, {reference, :locked, P805.scalar("SELECT pg_backend_pid()")})
-
-            receive do
-              {^reference, :release} -> :ok
-            after
-              5_000 -> raise "Account lock proof deadline"
-            end
-          end)
-        end)
-
-      assert_receive {^reference, :locked, locker_backend}, 2_000
-
-      {requester, requester_monitor} =
-        database_worker(fn ->
-          send(parent, {reference, :request_backend, P805.scalar("SELECT pg_backend_pid()")})
-          outcome = request(account.email, operation)
-          send(parent, {reference, :result, outcome})
-        end)
-
       try do
+        {_locker, _locker_monitor} =
+          tracked_database_worker(fn ->
+            Ash.transact(Account, fn ->
+              Account
+              |> Ash.Query.filter(id == ^account.account_id)
+              |> Ash.Query.lock(:for_update)
+              |> Ash.read_one!(authorize?: false)
+
+              send(parent, {reference, :locked, P805.scalar("SELECT pg_backend_pid()")})
+
+              receive do
+                {^reference, :release} -> :ok
+              after
+                5_000 -> raise "Account lock proof deadline"
+              end
+            end)
+          end)
+
+        assert_receive {^reference, :locked, locker_backend}, 2_000
+
+        {_requester, _requester_monitor} =
+          tracked_database_worker(fn ->
+            send(parent, {reference, :request_backend, P805.scalar("SELECT pg_backend_pid()")})
+            outcome = request(account.email, operation)
+            send(parent, {reference, :result, outcome})
+          end)
+
         assert_receive {^reference, :request_backend, requester_backend}, 2_000
         assert locker_backend != requester_backend
         assert_contention(locker_backend, requester_backend)
@@ -129,9 +129,7 @@ defmodule NewYou.Identity.PasswordResetRequestTest do
         assert proof_count(operation) == 0
         assert intent_count_all() == 0
       after
-        send(locker, {reference, :release})
-        finish_worker(locker, locker_monitor)
-        finish_worker(requester, requester_monitor)
+        cleanup_workers()
       end
 
       {result, elapsed} = request(account.email, operation)
@@ -149,26 +147,31 @@ defmodule NewYou.Identity.PasswordResetRequestTest do
       parent = self()
       reference = make_ref()
 
-      {requester, requester_monitor} =
-        database_worker(fn ->
-          Process.put(RegistrationSeam, {:pause, parent, reference})
-          request(account.email, operation)
-        end)
+      try do
+        {requester, requester_monitor} =
+          tracked_database_worker(fn ->
+            Process.put(RegistrationSeam, {:pause, parent, reference})
+            request(account.email, operation)
+          end)
 
-      assert_receive {^reference, :before_commit, worker, _backend, _transaction}, 1_000
-      worker_monitor = Process.monitor(worker)
-      Process.exit(requester, :kill)
-      assert_receive {:DOWN, ^requester_monitor, :process, ^requester, :killed}, 1_000
-      assert_receive {:DOWN, ^worker_monitor, :process, ^worker, :killed}, 1_000
-      send(worker, {reference, :release})
-      assert proof_count(operation) == 0
-      assert intent_count_all() == 0
+        assert_receive {^reference, :before_commit, worker, _backend, _transaction}, 1_000
+        worker_monitor = Process.monitor(worker)
+        track_worker({worker, worker_monitor})
+        Process.exit(requester, :kill)
+        assert_receive {:DOWN, ^requester_monitor, :process, ^requester, :killed}, 1_000
+        assert_receive {:DOWN, ^worker_monitor, :process, ^worker, :killed}, 1_000
+        send(worker, {reference, :release})
+        assert proof_count(operation) == 0
+        assert intent_count_all() == 0
 
-      {result, elapsed} = request(account.email, operation)
-      assert result == :ok
-      assert_response_window(elapsed)
-      assert proof_count(operation) == 1
-      assert intent_count_all() == 1
+        {result, elapsed} = request(account.email, operation)
+        assert result == :ok
+        assert_response_window(elapsed)
+        assert proof_count(operation) == 1
+        assert intent_count_all() == 1
+      after
+        cleanup_workers()
+      end
     end)
   end
 
@@ -177,19 +180,9 @@ defmodule NewYou.Identity.PasswordResetRequestTest do
       eligible = account(true)
       ineligible = account(false)
 
-      blockers =
-        for _ <- 1..32 do
-          {:ok, pid} =
-            Task.Supervisor.start_child(NewYou.Identity.PasswordReset.RequestSupervisor, fn ->
-              receive do
-                :release -> :ok
-              end
-            end)
-
-          {pid, Process.monitor(pid)}
-        end
-
       try do
+        acquire_blockers(32)
+
         for email <- [eligible.email, ineligible.email, "unknown@example.test"] do
           {result, elapsed} = request(email, operation())
           assert result == :ok
@@ -199,10 +192,7 @@ defmodule NewYou.Identity.PasswordResetRequestTest do
         assert proof_count_for_account(eligible.account_id) == 0
         assert intent_count_all() == 0
       after
-        for {pid, monitor} <- blockers do
-          send(pid, :release)
-          finish_worker(pid, monitor)
-        end
+        cleanup_workers()
       end
     end)
   end
@@ -217,6 +207,73 @@ defmodule NewYou.Identity.PasswordResetRequestTest do
         assert_response_window(elapsed)
         assert proof_count(operation) == 1
         assert intent_count(operation) == 1
+      end
+    end)
+  end
+
+  test "partial blocker acquisition cleans up all acquired workers" do
+    assert_raise RuntimeError, "injected acquisition failure", fn ->
+      try do
+        acquire_blockers(4, 2)
+      after
+        cleanup_workers()
+      end
+    end
+
+    assert Task.Supervisor.children(NewYou.Identity.PasswordReset.RequestSupervisor) == []
+  end
+
+  defp acquire_blockers(count, fail_after \\ nil) do
+    Enum.each(1..count, fn index ->
+      if fail_after == index - 1, do: raise("injected acquisition failure")
+
+      {:ok, pid} =
+        Task.Supervisor.start_child(NewYou.Identity.PasswordReset.RequestSupervisor, fn ->
+          receive do
+            :release -> :ok
+          after
+            10_000 -> :ok
+          end
+        end)
+
+      track_worker({pid, Process.monitor(pid)})
+    end)
+  end
+
+  defp track_worker(worker) do
+    Process.put(:reset_test_workers, [worker | Process.get(:reset_test_workers, [])])
+    worker
+  end
+
+  defp tracked_database_worker(callback), do: track_worker(database_worker(callback))
+
+  defp cleanup_workers do
+    workers = Process.delete(:reset_test_workers) || []
+    errors = terminate_workers(workers)
+
+    remaining =
+      NewYou.Identity.PasswordReset.RequestSupervisor
+      |> Task.Supervisor.children()
+      |> Enum.map(fn pid -> {pid, Process.monitor(pid)} end)
+
+    errors = errors ++ terminate_workers(remaining)
+    if errors != [], do: flunk("workers did not terminate: #{inspect(errors)}")
+  end
+
+  defp terminate_workers(workers) do
+    workers =
+      Enum.map(workers, fn {pid, old_monitor} ->
+        Process.demonitor(old_monitor, [:flush])
+        {pid, Process.monitor(pid)}
+      end)
+
+    Enum.each(workers, fn {pid, _} -> Process.exit(pid, :kill) end)
+
+    Enum.flat_map(workers, fn {pid, monitor} ->
+      receive do
+        {:DOWN, ^monitor, :process, ^pid, _} -> []
+      after
+        3_000 -> [inspect(pid)]
       end
     end)
   end
@@ -282,20 +339,6 @@ defmodule NewYou.Identity.PasswordResetRequestTest do
         end
       end)
     end)
-  end
-
-  defp finish_worker(pid, monitor) do
-    receive do
-      {:DOWN, ^monitor, :process, ^pid, :normal} ->
-        :ok
-
-      {:DOWN, ^monitor, :process, ^pid, reason} ->
-        flunk("database worker failed: #{inspect(reason)}")
-    after
-      3_000 ->
-        Process.exit(pid, :kill)
-        flunk("database worker cleanup deadline")
-    end
   end
 
   defp assert_contention(locker, requester) do
