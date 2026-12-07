@@ -703,7 +703,7 @@ defmodule NewYou.Commerce.FixtureCommercialCases do
     candidates = Enum.map(payments, &verified_excess_source/1)
 
     cond do
-      payments == [] or length(payments) > @case_projection_limit ->
+      length(payments) > @case_projection_limit ->
         unresolved_excess_projection()
 
       Enum.any?(candidates, &match?({:error, _}, &1)) ->
