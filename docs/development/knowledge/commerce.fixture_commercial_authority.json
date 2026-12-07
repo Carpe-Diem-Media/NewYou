@@ -8,7 +8,7 @@
     "WELL-268"
   ],
   "implementation_revision": {
-    "git_sha": "203ea0b8f68c0e73ff0b20cf8bb1bdf5649a261c",
+    "git_sha": "8170e3e2ff46a935cf7fa1351a2e91c5d0dbf56d",
     "semantics": "TEST commercial authority with owner-backed corrections and a bounded read-only provider projection for exact qualified Paystack TEST primary Plan cases. Finance shows the original accepted allocation, source-qualified collection/refund obligations, and only independently verified excess collections; Support and payer retain status-only dispute/refund disclosure and recipient remains right-only. Stored entitlement state, effective access restrictions, and durable consequence acknowledgement remain distinct. Both provider-backed operator views hide mutation forms and the Commerce owner rechecks source under the Purchase lock before every browser mutation branch; local-fixture mutation remains supported. No migration, Resource, provider adapter, or network operation was introduced."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -962,13 +962,13 @@
       "id": "workflow",
       "path": "test/support/commerce/fixture_commercial_decisions.ex",
       "symbol": "def apply_approval",
-      "sha256": "ed59942c8120ef0d04353fa32627770f295b01e3b7d7c63b50d8aa01b71aca48"
+      "sha256": "154a3408b2fae8597c37a0072e13e1a125804c3234cdc0da86f455ab6a5c4afc"
     },
     {
       "id": "visibility",
       "path": "test/support/commerce/fixture_commercial_cases.ex",
       "symbol": "defp project",
-      "sha256": "0096aea6ab26dc27c992ac31e77912ba964ed9fbbff4fadbc046f55393aaec38"
+      "sha256": "91a4c195831cc7a6177b0083c47f96183b65ae06b6aa5fa417a21ebd50e33087"
     },
     {
       "id": "identity",
@@ -1088,7 +1088,7 @@
       "id": "operator_read",
       "path": "test/support/commerce/fixture_commercial_cases.ex",
       "symbol": "def read_operator",
-      "sha256": "0096aea6ab26dc27c992ac31e77912ba964ed9fbbff4fadbc046f55393aaec38"
+      "sha256": "91a4c195831cc7a6177b0083c47f96183b65ae06b6aa5fa417a21ebd50e33087"
     },
     {
       "id": "operator_controller",
@@ -1124,13 +1124,13 @@
       "id": "operator_action",
       "path": "test/support/commerce/fixture_commercial_decisions.ex",
       "symbol": "def operator_action",
-      "sha256": "ed59942c8120ef0d04353fa32627770f295b01e3b7d7c63b50d8aa01b71aca48"
+      "sha256": "154a3408b2fae8597c37a0072e13e1a125804c3234cdc0da86f455ab6a5c4afc"
     },
     {
       "id": "operator_guard",
       "path": "test/support/commerce/fixture_commercial_cases.ex",
       "symbol": "def operator_mutation_allowed_locked",
-      "sha256": "0096aea6ab26dc27c992ac31e77912ba964ed9fbbff4fadbc046f55393aaec38"
+      "sha256": "91a4c195831cc7a6177b0083c47f96183b65ae06b6aa5fa417a21ebd50e33087"
     },
     {
       "id": "paystack_refund_source",
