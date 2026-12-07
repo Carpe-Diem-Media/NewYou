@@ -156,13 +156,18 @@ defmodule NewYou.Commerce do
   end
 
   @doc """
-  Read one local-fixture commercial case for the Finance or Support operator
-  view. Provider-backed cases are unavailable here because this projection
-  does not include provider dispute records. Denials use the same error and
-  Audit evidence as `read_fixture_commercial_case/3`. `listing` may carry a
+  Read one Finance or Support operator case. Provider-backed admission is
+  limited to an exact qualified Paystack TEST receipt and standalone Plan.
+  Denials use the same error and Audit evidence as
+  `read_fixture_commercial_case/3`. `listing` may carry a
   `:before` decision cursor for older open decisions and a `:focus` decision
   to keep listed; both are confined to the case.
   """
+  @spec read_fixture_operator_case(
+          NewYou.Identity.session_credentials(),
+          Ecto.UUID.t(),
+          {:finance | :support, Ecto.UUID.t()}
+        ) :: {:ok, map()} | {:error, :commercial_case_unavailable}
   @spec read_fixture_operator_case(
           NewYou.Identity.session_credentials(),
           Ecto.UUID.t(),
@@ -174,6 +179,29 @@ defmodule NewYou.Commerce do
       do: NewYou.Commerce.FixtureCommercialCases.read_operator(credentials, id, view, listing)
   else
     def read_fixture_operator_case(_, _, _, _ \\ %{}), do: {:error, :commercial_case_unavailable}
+  end
+
+  @doc "Run a TEST browser correction after Commerce checks the current case source under its Purchase lock."
+  @spec fixture_operator_commercial_case_action(
+          NewYou.Identity.session_credentials(),
+          Ecto.UUID.t(),
+          Ecto.UUID.t(),
+          :propose | :approve | :reject | :withdraw | :apply | :reconcile | :close,
+          map()
+        ) :: {:ok, map()} | {:error, :commercial_correction_unavailable}
+  if Mix.env() == :test do
+    def fixture_operator_commercial_case_action(credentials, grant, case_id, action, request),
+      do:
+        NewYou.Commerce.FixtureCommercialDecisions.operator_action(
+          credentials,
+          grant,
+          case_id,
+          action,
+          request
+        )
+  else
+    def fixture_operator_commercial_case_action(_, _, _, _, _),
+      do: {:error, :commercial_correction_unavailable}
   end
 
   @doc """

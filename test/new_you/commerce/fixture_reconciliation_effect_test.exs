@@ -7,6 +7,8 @@ defmodule NewYou.Commerce.FixtureReconciliationEffectTest do
   alias NewYou.Commerce.{
     FixtureDispute,
     FixtureDisputeReceipt,
+    FixtureCommercialCases,
+    FixtureCorrectionSource,
     FixtureReconciliation,
     FixtureRefund,
     FixtureRefundReceipt,
@@ -16,6 +18,7 @@ defmodule NewYou.Commerce.FixtureReconciliationEffectTest do
     HostedPaymentEvidence,
     HostedPaymentReceipt,
     OfferAdmission,
+    Purchase,
     ReconciliationObservation,
     VerifiedPayment
   }
@@ -610,6 +613,17 @@ defmodule NewYou.Commerce.FixtureReconciliationEffectTest do
                      Ash.get!(HostedPaymentReceipt, collection.fixture_receipt_id,
                        authorize?: false
                      )
+
+            assert {:ok, :ok} =
+                     Ash.transact(Purchase, fn ->
+                       {:ok, purchase} =
+                         FixtureCorrectionSource.lock_purchase(accepted.purchase_id)
+
+                       FixtureCommercialCases.operator_mutation_allowed_locked(
+                         purchase,
+                         collection.id
+                       )
+                     end)
 
             assert {:ok, [effect]} = Commerce.open_plan_payment_consequences(accepted.purchase_id)
             assert {:ok, %{id: right_id}} = Commerce.deliver_plan_payment_consequence(effect)
