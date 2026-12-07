@@ -159,7 +159,7 @@ defmodule NewYou.Identity.PasswordResetRequestTest do
 
         assert_receive {^reference, :before_commit, worker, _backend, _transaction}, 1_000
         worker_monitor = Process.monitor(worker)
-        track_worker({worker, worker_monitor})
+        track_worker({:supervised, worker})
         Process.exit(requester, :kill)
         assert_receive {:DOWN, ^requester_monitor, :process, ^requester, :killed}, 1_000
         assert_receive {:DOWN, ^worker_monitor, :process, ^worker, :killed}, 1_000
@@ -179,6 +179,8 @@ defmodule NewYou.Identity.PasswordResetRequestTest do
   end
 
   test "worker admission exhaustion remains neutral for every Account class" do
+    assert Task.Supervisor.children(NewYou.Identity.PasswordReset.RequestSupervisor) == []
+
     P805.with_fixture(fn ->
       eligible = account(true)
       ineligible = account(false)
@@ -215,6 +217,8 @@ defmodule NewYou.Identity.PasswordResetRequestTest do
   end
 
   test "partial blocker acquisition cleans up all acquired workers" do
+    assert Task.Supervisor.children(NewYou.Identity.PasswordReset.RequestSupervisor) == []
+
     assert_raise RuntimeError, "injected acquisition failure", fn ->
       try do
         acquire_blockers(4, 2)
@@ -239,7 +243,7 @@ defmodule NewYou.Identity.PasswordResetRequestTest do
           end
         end)
 
-      track_worker({pid, Process.monitor(pid)})
+      track_worker({:supervised, pid})
     end)
   end
 
@@ -248,36 +252,38 @@ defmodule NewYou.Identity.PasswordResetRequestTest do
     worker
   end
 
-  defp tracked_database_worker(callback), do: track_worker(database_worker(callback))
+  defp tracked_database_worker(callback) do
+    {pid, monitor} = database_worker(callback)
+    track_worker({:raw, pid, monitor})
+    {pid, monitor}
+  end
 
   defp cleanup_workers do
     workers = Process.delete(:reset_test_workers) || []
     errors = terminate_workers(workers)
 
-    remaining =
-      NewYou.Identity.PasswordReset.RequestSupervisor
-      |> Task.Supervisor.children()
-      |> Enum.map(fn pid -> {pid, Process.monitor(pid)} end)
-
-    errors = errors ++ terminate_workers(remaining)
     if errors != [], do: flunk("workers did not terminate: #{inspect(errors)}")
   end
 
   defp terminate_workers(workers) do
-    workers =
-      Enum.map(workers, fn {pid, old_monitor} ->
+    Enum.flat_map(workers, fn
+      {:supervised, pid} ->
+        case Task.Supervisor.terminate_child(NewYou.Identity.PasswordReset.RequestSupervisor, pid) do
+          :ok -> []
+          {:error, :not_found} -> []
+          error -> [{pid, error}]
+        end
+
+      {:raw, pid, old_monitor} ->
         Process.demonitor(old_monitor, [:flush])
-        {pid, Process.monitor(pid)}
-      end)
+        monitor = Process.monitor(pid)
+        Process.exit(pid, :kill)
 
-    Enum.each(workers, fn {pid, _} -> Process.exit(pid, :kill) end)
-
-    Enum.flat_map(workers, fn {pid, monitor} ->
-      receive do
-        {:DOWN, ^monitor, :process, ^pid, _} -> []
-      after
-        3_000 -> [inspect(pid)]
-      end
+        receive do
+          {:DOWN, ^monitor, :process, ^pid, _} -> []
+        after
+          3_000 -> [pid]
+        end
     end)
   end
 
