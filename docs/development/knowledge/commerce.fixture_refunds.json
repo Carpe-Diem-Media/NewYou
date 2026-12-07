@@ -6,7 +6,7 @@
     "WELL-221"
   ],
   "implementation_revision": {
-    "git_sha": "dc892ea05553329d18a5ba346db764c8448a8dc9",
+    "git_sha": "0dad9f08769021b388daafe32911871fb33efec1",
     "semantics": "Provider-disabled refund dispatch, recoverable capped reads, source-qualified excess, durable provider ID conflict classification and privacy-safe Entitlements convergence."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -836,25 +836,25 @@
       "id": "requests",
       "path": "test/support/commerce/fixture_refunds.ex",
       "symbol": "def authorize(credentials, proof)",
-      "sha256": "8f1b0328b9a8f2b9de99b4073d7e6e4ee3367e88a8244137c4b1d6e88b164880"
+      "sha256": "91951efde89d3e1e79c9e9467f770d3713b8017314ac5e71ac89e7e938dd9596"
     },
     {
       "id": "claim",
       "path": "test/support/commerce/fixture_refunds.ex",
       "symbol": "defp committed_claim?",
-      "sha256": "8f1b0328b9a8f2b9de99b4073d7e6e4ee3367e88a8244137c4b1d6e88b164880"
+      "sha256": "91951efde89d3e1e79c9e9467f770d3713b8017314ac5e71ac89e7e938dd9596"
     },
     {
       "id": "owner_read",
       "path": "test/support/commerce/fixture_refunds.ex",
       "symbol": "def read_due",
-      "sha256": "8f1b0328b9a8f2b9de99b4073d7e6e4ee3367e88a8244137c4b1d6e88b164880"
+      "sha256": "91951efde89d3e1e79c9e9467f770d3713b8017314ac5e71ac89e7e938dd9596"
     },
     {
       "id": "qualification",
       "path": "test/support/commerce/fixture_refunds.ex",
       "symbol": "defp qualify_progress",
-      "sha256": "8f1b0328b9a8f2b9de99b4073d7e6e4ee3367e88a8244137c4b1d6e88b164880"
+      "sha256": "91951efde89d3e1e79c9e9467f770d3713b8017314ac5e71ac89e7e938dd9596"
     },
     {
       "id": "excess",
@@ -998,7 +998,7 @@
       "id": "component_settlement",
       "path": "test/support/commerce/fixture_refunds.ex",
       "symbol": "def settle_approved_paystack_locked",
-      "sha256": "8f1b0328b9a8f2b9de99b4073d7e6e4ee3367e88a8244137c4b1d6e88b164880"
+      "sha256": "91951efde89d3e1e79c9e9467f770d3713b8017314ac5e71ac89e7e938dd9596"
     }
   ]
 }

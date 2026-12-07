@@ -8,7 +8,7 @@
     "WELL-268"
   ],
   "implementation_revision": {
-    "git_sha": "dc892ea05553329d18a5ba346db764c8448a8dc9",
+    "git_sha": "0dad9f08769021b388daafe32911871fb33efec1",
     "semantics": "TEST commercial authority with owner-backed corrections and a bounded read-only provider projection for exact qualified Paystack TEST primary Plan cases. Finance shows the original accepted allocation, source-qualified collection/refund obligations, and only independently verified excess collections; Support receives minimized dispute/refund statuses. Purchase-wide correction status uses database-side EXISTS and SUM aggregates, while exhausted Paystack work uses one correlated EXISTS inside the Purchase transaction; neither query loads refund or intent rows. Payer retains only its existing correction status and applicable dispute statuses, without provider refund evidence fields. Recipient Entitlements access exposes effective rights and outstanding status only; stored right state is available only through the operator projection. Stored entitlement state, effective access restrictions, and durable consequence acknowledgement remain distinct. Both provider-backed operator views hide mutation forms and the Commerce owner rechecks source under the Purchase lock before every browser mutation branch; local-fixture mutation remains supported. No migration, Resource, provider adapter, or network operation was introduced."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -1042,7 +1042,7 @@
       "id": "refund",
       "path": "test/support/commerce/fixture_refunds.ex",
       "symbol": "def purchase_correction",
-      "sha256": "8f1b0328b9a8f2b9de99b4073d7e6e4ee3367e88a8244137c4b1d6e88b164880"
+      "sha256": "91951efde89d3e1e79c9e9467f770d3713b8017314ac5e71ac89e7e938dd9596"
     },
     {
       "id": "refund_resource",
@@ -1198,13 +1198,13 @@
       "id": "refund_projection",
       "path": "test/support/commerce/fixture_refunds.ex",
       "symbol": "def purchase_correction",
-      "sha256": "8f1b0328b9a8f2b9de99b4073d7e6e4ee3367e88a8244137c4b1d6e88b164880"
+      "sha256": "91951efde89d3e1e79c9e9467f770d3713b8017314ac5e71ac89e7e938dd9596"
     },
     {
       "id": "refund_exhaustion",
       "path": "test/support/commerce/fixture_refunds.ex",
       "symbol": "def exhausted_paystack_work?",
-      "sha256": "8f1b0328b9a8f2b9de99b4073d7e6e4ee3367e88a8244137c4b1d6e88b164880"
+      "sha256": "91951efde89d3e1e79c9e9467f770d3713b8017314ac5e71ac89e7e938dd9596"
     },
     {
       "id": "operator_source_tests",
