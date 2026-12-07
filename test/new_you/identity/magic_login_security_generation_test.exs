@@ -27,7 +27,7 @@ defmodule NewYou.Identity.MagicLoginSecurityGenerationTest do
     end)
   end
 
-  test "legacy v1 binding is rejected without account changes" do
+  test "legacy v1 binding is rejected for an otherwise unchanged account" do
     P813HoldFixture.with_fixture(fn f ->
       account = P805.account!(f.target.id)
       proof = request_current_proof(account.email, account.id, operation())
@@ -83,9 +83,12 @@ defmodule NewYou.Identity.MagicLoginSecurityGenerationTest do
       reset = NewYou.Proof.ResetCases.current_proof(member.id)
       assert {:ok, reset_bearer} = NewYou.Proof.ResetCases.delivery(reset, account.email)
       assert {:ok, :reset} = NewYou.Proof.ResetCases.reset(reset_bearer)
+      replaced = P805.account!(member.id)
+      assert replaced.credential_version > account.credential_version
+      assert replaced.security_version > account.security_version
       assert delivery_rejected?(proof.jti, account.email, "af")
       assert consume(bearer) == :denied
-      assert session_count(member.id) <= sessions
+      assert session_count(member.id) == sessions
     end)
   end
 
@@ -107,12 +110,20 @@ defmodule NewYou.Identity.MagicLoginSecurityGenerationTest do
       second = request_current_proof(account.email, member.id, operation())
       second_bearer = delivery!(second, account.email, "af")
 
-      assert {:ok, :ok} =
-               Identity.confirm_privileged_mfa(
-                 member.credentials,
-                 member.password,
-                 NimbleTOTP.verification_code(secret)
-               )
+      # Pin the validator clock so password verification cannot cross a TOTP boundary.
+      captured = NewYou.Proof.PrivilegedAccessSeam.timestamp()
+      Process.put(NewYou.Proof.PrivilegedAccessSeam, captured)
+
+      try do
+        assert {:ok, :ok} =
+                 Identity.confirm_privileged_mfa(
+                   member.credentials,
+                   member.password,
+                   NimbleTOTP.verification_code(secret, time: captured)
+                 )
+      after
+        Process.delete(NewYou.Proof.PrivilegedAccessSeam)
+      end
 
       assert P805.account!(member.id).security_version > pending.security_version
       assert delivery_rejected?(second.jti, account.email, "af")
@@ -146,8 +157,10 @@ defmodule NewYou.Identity.MagicLoginSecurityGenerationTest do
 
         tokens = token_count_for_operation(original_op)
         intents = length(P805.intents(original_op))
+        stored = magic_proof_snapshot(proof.jti)
         assert :ok = Identity.request_magic_login(email, "af", original_op)
         assert token_count_for_operation(original_op) == tokens
+        assert magic_proof_snapshot(proof.jti) == stored
         assert length(P805.intents(original_op)) == intents
         assert delivery_rejected?(proof.jti, email, "af")
         assert consume(bearer) == :denied
