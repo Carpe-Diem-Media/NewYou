@@ -87,7 +87,10 @@ defmodule NewYou.Commerce.FixtureCommercialCases do
          {:ok, status} <- payment_status(purchase, payment),
          {:ok, correction} <- FixtureRefunds.purchase_correction(purchase.id),
          {:ok, right_projection} <-
-           Entitlements.fixture_commercial_right_status_locked(
+           commercial_right_projection(
+             source,
+             source_kind,
+             role,
              purchase.id,
              purchase.recipient_id,
              Map.keys(terms.components)
@@ -184,12 +187,9 @@ defmodule NewYou.Commerce.FixtureCommercialCases do
 
   def operator_mutation_allowed_locked(_, _), do: @unavailable
 
-  defp current_operator_case_source(purchase, %VerifiedPayment{provider_receipt_id: id} = payment)
+  defp current_operator_case_source(_purchase, %VerifiedPayment{provider_receipt_id: id})
        when is_binary(id) do
-    case NewYou.Commerce.PaystackRefundSource.bound_locked(payment.id, :plan) do
-      {:ok, %{purchase_id: purchase_id}, _} when purchase_id == purchase.id -> @unavailable
-      _ -> @unavailable
-    end
+    @unavailable
   end
 
   defp current_operator_case_source(
@@ -227,6 +227,37 @@ defmodule NewYou.Commerce.FixtureCommercialCases do
   end
 
   defp current_operator_case_source(_, _), do: @unavailable
+
+  defp commercial_right_projection(
+         :operator,
+         :paystack,
+         role,
+         purchase_id,
+         recipient_id,
+         components
+       )
+       when role in [:finance, :support],
+       do:
+         Entitlements.fixture_commercial_operator_right_status_locked(
+           purchase_id,
+           recipient_id,
+           components
+         )
+
+  defp commercial_right_projection(
+         _source,
+         _source_kind,
+         _role,
+         purchase_id,
+         recipient_id,
+         components
+       ),
+       do:
+         Entitlements.fixture_commercial_right_status_locked(
+           purchase_id,
+           recipient_id,
+           components
+         )
 
   defp local_decision_payment_source(_purchase, primary, primary_id)
        when is_binary(primary_id) and primary.id == primary_id,
@@ -432,14 +463,13 @@ defmodule NewYou.Commerce.FixtureCommercialCases do
   end
 
   defp role_details(
-         role,
+         :support,
          _source,
          _purchase,
          _correction,
          %VerifiedPayment{} = payment,
          :paystack
-       )
-       when role in [:payer, :support] do
+       ) do
     with {:ok, refund} <- FixtureRefunds.payment_correction(payment.id),
          {:ok, evidence_status} <- paystack_refund_evidence_status(payment.id, refund.status) do
       {:ok,

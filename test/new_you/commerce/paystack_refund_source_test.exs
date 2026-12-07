@@ -2353,6 +2353,17 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
                )
 
       assert payer_projection.dispute_statuses == [:contested]
+      refute Map.has_key?(payer_projection, :primary_refund_status)
+      refute Map.has_key?(payer_projection, :primary_refund_evidence_status)
+
+      assert {:ok, recipient_access} =
+               NewYou.Entitlements.fixture_purchase_access(
+                 recipient.credentials,
+                 source.purchase_id
+               )
+
+      assert Map.keys(recipient_access) |> Enum.sort() == [:outstanding?, :rights]
+      assert recipient_access == %{rights: %{plan: :suspended}, outstanding?: false}
 
       for hidden <- [
             :primary_dispute_effect_acknowledgement,
@@ -2490,6 +2501,96 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
                    {:finance, inspection_grant}
                  )
       end
+    end)
+  end
+
+  test "operator Paystack inspection denies unsupported products and receipt integration" do
+    P813HoldFixture.with_fixture(fn fixture ->
+      maker = Grants.step_up!(fixture.actor)
+
+      unsupported_products = [
+        {:assessment, :assessment},
+        {:bundle, :plan}
+      ]
+
+      for {product, component} <- unsupported_products do
+        payer = verified_party()
+        recipient = verified_party()
+        assert :ok = establish_clear_eligibility(recipient)
+        publish!(product)
+        source = qualified_provider_product_source(payer, recipient, product, component)
+
+        assert :ok =
+                 NewYou.Privacy.allow_fixture_commercial_case(
+                   payer.account_id,
+                   source.purchase_id
+                 )
+
+        grant = operator_inspection_grant(fixture, source, fixture.actor)
+
+        assert {:error, :commercial_case_unavailable} =
+                 Commerce.read_fixture_operator_case(
+                   maker,
+                   source.purchase_id,
+                   {:finance, grant}
+                 )
+      end
+
+      payer = verified_party()
+      recipient = verified_party()
+      assert :ok = establish_clear_eligibility(recipient)
+      publish!(:plan)
+
+      mismatched_source =
+        qualified_provider_product_source(
+          payer,
+          recipient,
+          :plan,
+          :plan,
+          receipt_integration: :local_fixture
+        )
+
+      payment = Ash.get!(VerifiedPayment, mismatched_source.payment_id, authorize?: false)
+      receipt = Ash.get!(HostedPaymentReceipt, payment.provider_receipt_id, authorize?: false)
+      assert payment.collection_kind == :primary
+      assert payment.provider_receipt_id == receipt.id
+      assert receipt.provider == :paystack
+      assert receipt.integration == :local_fixture
+      assert receipt.environment == :test
+      assert receipt.state == :qualified
+
+      assert :ok =
+               NewYou.Privacy.allow_fixture_commercial_case(
+                 payer.account_id,
+                 mismatched_source.purchase_id
+               )
+
+      grant = operator_inspection_grant(fixture, mismatched_source, fixture.actor)
+
+      assert {:error, :commercial_case_unavailable} =
+               Commerce.read_fixture_operator_case(
+                 maker,
+                 mismatched_source.purchase_id,
+                 {:finance, grant}
+               )
+
+      invalid_environment_receipt =
+        HostedPaymentReceipt
+        |> Ash.Changeset.for_create(:receive_evidence, %{
+          source: :verify,
+          integration: :voelgoedwinkel,
+          digest: :crypto.strong_rand_bytes(32),
+          requested_reference: "unsupported-environment-reference",
+          reference: "unsupported-environment-reference",
+          transaction_id: large_provider_id(),
+          amount_minor: 39_900,
+          currency: "ZAR",
+          outcome: :succeeded
+        })
+        |> Ash.Changeset.force_change_attribute(:environment, :production)
+
+      assert {:error, %Ash.Error.Invalid{}} =
+               Ash.create(invalid_environment_receipt, authorize?: false)
     end)
   end
 
@@ -2720,8 +2821,9 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
                      :payer
                    )
 
-          assert payer_projection.primary_refund_status == :owed
-          assert payer_projection.primary_refund_evidence_status == :unresolved
+          assert payer_projection.correction_status == :owed
+          refute Map.has_key?(payer_projection, :primary_refund_status)
+          refute Map.has_key?(payer_projection, :primary_refund_evidence_status)
           refute Map.has_key?(payer_projection, :provider_transaction_id)
           refute Map.has_key?(payer_projection, :provider_receipt_id)
 
@@ -3034,13 +3136,28 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
     with_operator_entry(fn ->
       with_dispute_fixture_key(fn fixture ->
         %{source: source, payment: payment, receipt: receipt, payer: payer, recipient: recipient} =
-          commerce_qualified_plan()
+          commerce_qualified_plan(deliver_consequence?: false)
+
+        pending_dispute = paystack_dispute_event(source, "25916", "pending", nil)
+        pending_dispute_raw = Jason.encode!(pending_dispute)
+
+        assert :ok =
+                 HostedPaymentEvidence.ingest_paystack_dispute_fixture(
+                   pending_dispute_raw,
+                   [sign_paystack_fixture(pending_dispute_raw)]
+                 )
 
         {_maker, _checker, _propose, _check, _apply, finance_grant} =
           correction_grants(fixture, source)
 
+        finance_before = commercial_business_snapshot(source.purchase_id, payment.id)
+        finance_disclosures_before = commercial_disclosure_count(source.purchase_id)
+
         finance_en =
           open_commercial_case(fixture.actor, "finance", source.purchase_id, finance_grant, 0)
+
+        assert commercial_business_snapshot(source.purchase_id, payment.id) == finance_before
+        assert commercial_disclosure_count(source.purchase_id) == finance_disclosures_before + 1
 
         finance_en_body = html_response(finance_en, 200)
         assert finance_en_body =~ "Provider-backed case. This view is read-only."
@@ -3093,6 +3210,9 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
         support_actor = support_access.actor
         support_grant = support_access.grant
 
+        support_before = commercial_business_snapshot(source.purchase_id, payment.id)
+        support_disclosures_before = commercial_disclosure_count(source.purchase_id)
+
         support =
           open_commercial_case(
             support_actor,
@@ -3101,6 +3221,9 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
             support_grant.id,
             120
           )
+
+        assert commercial_business_snapshot(source.purchase_id, payment.id) == support_before
+        assert commercial_disclosure_count(source.purchase_id) == support_disclosures_before + 1
 
         support_body = html_response(support, 200)
         assert support_body =~ "Support view"
@@ -3143,6 +3266,17 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
         assert get_resp_header(support_af, "cache-control") == ["no-store"]
         assert get_resp_header(support_af, "referrer-policy") == ["no-referrer"]
 
+        wrong_scope =
+          open_commercial_case(
+            support_actor,
+            "finance",
+            source.purchase_id,
+            support_grant.id,
+            155
+          )
+
+        assert wrong_scope.status == 403
+
         for hidden <- [
               "Aanvaarde toewysing",
               "Gekwalifiseerde primêre invordering",
@@ -3184,17 +3318,6 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
           )
 
         assert revoked_grant.status == 403
-
-        wrong_scope =
-          open_commercial_case(
-            support_actor,
-            "finance",
-            source.purchase_id,
-            support_grant.id,
-            180
-          )
-
-        assert wrong_scope.status == 403
 
         assert :ok =
                  NewYou.Privacy.withdraw_fixture_commercial_case(
@@ -4015,6 +4138,8 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
   end
 
   defp commercial_business_snapshot(case_id, payment_id) do
+    purchase = Ash.get!(Purchase, case_id, authorize?: false)
+
     decisions =
       FixtureCommercialDecision
       |> Ash.Query.filter(purchase_id == ^case_id)
@@ -4062,7 +4187,24 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
       |> Ash.Query.filter(id in ^receipt_ids)
       |> Ash.read!(authorize?: false)
 
+    dispatches =
+      HostedDispatch
+      |> Ash.Query.filter(attempt_id == ^purchase.attempt_id)
+      |> Ash.read!(authorize?: false)
+
+    disputes =
+      PaystackDisputeCase
+      |> Ash.Query.filter(payment_id == ^payment_id)
+      |> Ash.read!(authorize?: false)
+
+    dispute_receipts =
+      PaystackDisputeReceipt
+      |> Ash.Query.filter(payment_id == ^payment_id)
+      |> Ash.read!(authorize?: false)
+
     %{
+      purchase: purchase,
+      dispatches: dispatches,
       decisions: decisions,
       refunds: refunds,
       rights: rights,
@@ -4070,8 +4212,19 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
       payments: payments,
       receipts: receipts,
       refund_intents: refund_intents,
-      provider_refunds: provider_refunds
+      provider_refunds: provider_refunds,
+      disputes: disputes,
+      dispute_receipts: dispute_receipts
     }
+  end
+
+  defp commercial_disclosure_count(case_id) do
+    NewYou.Audit.EvidenceObligation
+    |> Ash.Query.filter(
+      case_id == ^case_id and evidence_type == :fixture_commercial_case_disclosed
+    )
+    |> Ash.read!(authorize?: false)
+    |> length()
   end
 
   defp commercial_privileged_denials(actor_id) do
@@ -5920,7 +6073,16 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
     end)
   end
 
-  defp qualified_plan_source(payer, recipient, product \\ :plan) do
+  defp qualified_plan_source(payer, recipient, product \\ :plan),
+    do: qualified_provider_product_source(payer, recipient, product, :plan)
+
+  defp qualified_provider_product_source(
+         payer,
+         recipient,
+         product,
+         component,
+         opts \\ []
+       ) do
     authority = parties(payer, recipient)
 
     assert {:ok, accepted} =
@@ -5953,7 +6115,7 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
         HostedPaymentReceipt,
         %{
           source: :verify,
-          integration: :voelgoedwinkel,
+          integration: Keyword.get(opts, :receipt_integration, :voelgoedwinkel),
           digest: :crypto.hash(:sha256, reference),
           requested_reference: reference,
           reference: reference,
@@ -5985,7 +6147,24 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
       authorize?: false
     )
 
-    assert {:ok, source} = lookup(payer.credentials, payment.id, :plan)
+    source =
+      case lookup(payer.credentials, payment.id, component) do
+        {:ok, source} ->
+          source
+
+        {:error, :refund_source_unavailable} when opts != [] ->
+          %{
+            purchase_id: purchase.id,
+            quote_id: purchase.quote_id,
+            payment_id: payment.id,
+            payer_id: payer.account_id,
+            recipient_id: recipient.account_id,
+            transaction_id: transaction_id,
+            allocation: component,
+            amount_minor: OfferAdmission.accepted_component_minor(accepted.terms, component),
+            currency: "ZAR"
+          }
+      end
 
     assert source == %{
              purchase_id: purchase.id,
@@ -5994,16 +6173,18 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
              payer_id: payer.account_id,
              recipient_id: recipient.account_id,
              transaction_id: transaction_id,
-             allocation: :plan,
-             amount_minor: OfferAdmission.accepted_component_minor(accepted.terms, :plan),
+             allocation: component,
+             amount_minor: OfferAdmission.accepted_component_minor(accepted.terms, component),
              currency: "ZAR"
            }
 
-    if product == :plan, do: refute_source(payer.credentials, payment.id, :assessment)
-    refute_source(recipient.credentials, payment.id, :plan)
+    if product == :plan and component == :plan,
+      do: refute_source(payer.credentials, payment.id, :assessment)
+
+    refute_source(recipient.credentials, payment.id, component)
 
     assert {:error, :refund_source_unavailable} =
-             PaystackRefundSource.locked(payer.credentials, payment.id, :plan)
+             PaystackRefundSource.locked(payer.credentials, payment.id, component)
 
     source
   end

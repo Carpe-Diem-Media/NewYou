@@ -343,7 +343,7 @@ defmodule NewYou.Entitlements do
              NewYou.Commerce.OfferAdmission.snapshot(credentials, id),
            {:ok, projection} <-
              fixture_commercial_right_status_locked(id, recipient, Map.keys(components)) do
-        projection
+        Map.take(projection, [:rights, :outstanding?])
       else
         _ -> {:error, :rights_unavailable}
       end
@@ -351,8 +351,34 @@ defmodule NewYou.Entitlements do
 
     @doc false
     @spec fixture_commercial_right_status_locked(Ecto.UUID.t(), Ecto.UUID.t(), [atom()]) ::
-            {:ok, map()} | {:error, :rights_unavailable}
+            {:ok, %{rights: map(), outstanding?: boolean()}} | {:error, :rights_unavailable}
     def fixture_commercial_right_status_locked(id, recipient, components) do
+      with {:ok, projection, _stored_states} <-
+             fixture_commercial_right_projection_locked(id, recipient, components) do
+        {:ok, projection}
+      else
+        _ -> {:error, :rights_unavailable}
+      end
+    end
+
+    @doc false
+    @spec fixture_commercial_operator_right_status_locked(
+            Ecto.UUID.t(),
+            Ecto.UUID.t(),
+            [atom()]
+          ) ::
+            {:ok, %{rights: map(), outstanding?: boolean(), stored_rights: map()}}
+            | {:error, :rights_unavailable}
+    def fixture_commercial_operator_right_status_locked(id, recipient, components) do
+      with {:ok, projection, stored_states} <-
+             fixture_commercial_right_projection_locked(id, recipient, components) do
+        {:ok, Map.put(projection, :stored_rights, stored_states)}
+      else
+        _ -> {:error, :rights_unavailable}
+      end
+    end
+
+    defp fixture_commercial_right_projection_locked(id, recipient, components) do
       with true <- Ash.DataLayer.in_transaction?(PlanRight),
            {:ok, source} <- NewYou.Commerce.fixture_recipient_grant_source(id),
            {:ok, rights} <-
@@ -364,7 +390,7 @@ defmodule NewYou.Entitlements do
            stored_states = Map.new(rights, &{&1.component, &1.state}),
            projection when is_map(projection) <-
              project_fixture_access(id, source, components, states) do
-        {:ok, Map.put(projection, :stored_rights, stored_states)}
+        {:ok, projection, stored_states}
       else
         _ -> {:error, :rights_unavailable}
       end
