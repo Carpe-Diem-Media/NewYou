@@ -92,17 +92,13 @@
         {label(@case.additional_dispute_effect_acknowledgement, @locale)}
       </dd>
       <dt
-        :if={
-          @role == :support and @case[:primary_refund_status] not in [nil, :none]
-        }
+        :if={@role == :support and @case[:primary_refund_status] not in [nil, :none]}
         class="font-design-bold"
       >
         {t(:primary_refund_status, @locale)}
       </dt>
       <dd
-        :if={
-          @role == :support and @case[:primary_refund_status] not in [nil, :none]
-        }
+        :if={@role == :support and @case[:primary_refund_status] not in [nil, :none]}
         id="case-primary-refund-status"
       >
         {label(@case.primary_refund_status, @locale)}

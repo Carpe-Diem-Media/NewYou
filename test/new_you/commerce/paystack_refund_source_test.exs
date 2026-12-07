@@ -3216,6 +3216,103 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
     end)
   end
 
+  test "a stale pre-qualification local case page cannot mutate after Paystack qualification" do
+    with_operator_entry(fn ->
+      P813HoldFixture.with_fixture(fn fixture ->
+        payer = verified_party()
+        recipient = verified_party()
+        assert :ok = establish_clear_eligibility(recipient)
+        publish!(:plan, %{amount_minor: 39_900, plan_list_minor: 39_900})
+        authority = parties(payer, recipient)
+
+        assert {:ok, accepted} =
+                 OfferAdmission.accept(authority, acceptance(quote!(authority, :plan)))
+
+        stale_source = %{
+          purchase_id: accepted.purchase_id,
+          payer_id: payer.account_id,
+          payment_id: nil,
+          amount_minor: accepted.terms.components.plan.amount_minor
+        }
+
+        {maker, _checker, propose_grant, _check, _apply, inspect_grant} =
+          correction_grants(fixture, stale_source)
+
+        stale_page =
+          open_commercial_case(
+            fixture.actor,
+            "finance",
+            accepted.purchase_id,
+            inspect_grant,
+            0
+          )
+
+        stale_body = html_response(stale_page, 200)
+        assert stale_body =~ "This case is read-only."
+        stale_state = commercial_state_from_page(stale_body)
+        assert is_nil(stale_state["payment"])
+
+        {_, reference} =
+          provider_plan_checkout(payer, recipient,
+            initialize?: true,
+            accepted: accepted
+          )
+
+        transaction_id = large_provider_id()
+        receipt = paystack_verify_receipt(paystack_verify(reference, transaction_id), reference)
+        assert :ok = Commerce.apply_hosted_payment_evidence(receipt.id)
+
+        assert %{state: :qualified, classification: :applied} =
+                 Ash.get!(HostedPaymentReceipt, receipt.id, authorize?: false)
+
+        assert [payment] =
+                 VerifiedPayment
+                 |> Ash.Query.filter(purchase_id == ^accepted.purchase_id)
+                 |> Ash.read!(authorize?: false)
+
+        assert is_binary(payment.provider_receipt_id)
+        assert is_nil(payment.fixture_receipt_id)
+
+        assert {:ok, qualified_projection} =
+                 Commerce.read_fixture_operator_case(
+                   maker,
+                   accepted.purchase_id,
+                   {:finance, inspect_grant}
+                 )
+
+        assert qualified_projection.operator_provider_backed?
+        refute qualified_projection.operator_mutation_allowed?
+
+        before = commercial_business_snapshot(accepted.purchase_id, payment.id)
+        operation_id = Ash.UUID.generate()
+
+        stale_request_state =
+          stale_state
+          |> Map.put("source", "local_fixture")
+          |> operation_state(operation_id)
+
+        response =
+          browser_submit(fixture.actor, %{
+            "intent" => "propose",
+            "state" => stale_request_state,
+            "grant_id" => propose_grant,
+            "component" => "plan"
+          })
+
+        assert html_response(response, 409) =~ "Action not completed."
+        assert commercial_business_snapshot(accepted.purchase_id, payment.id) == before
+        assert commercial_decision_ids(accepted.purchase_id) == []
+
+        assert [%{case_id: case_id, commercial_context: context, outcome: :denied}] =
+                 commercial_privileged_denials(fixture.actor.id)
+
+        assert case_id == accepted.purchase_id
+        assert context["operation"] == "propose"
+        assert context["attempted_grant_id"] == propose_grant
+      end)
+    end)
+  end
+
   test "provider-backed browser POSTs deny every mutation before lifecycle side effects" do
     with_operator_entry(fn ->
       with_dispute_fixture_key(fn fixture ->
@@ -3268,6 +3365,16 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
                    checker,
                    check_grant,
                    applied,
+                   :approve
+                 )
+
+        invalidated = owner_propose_correction(source, maker, propose_grant)
+
+        assert {:ok, %{state: :approved}} =
+                 Commerce.review_fixture_commercial_correction(
+                   checker,
+                   check_grant,
+                   invalidated,
                    :approve
                  )
 
@@ -3324,7 +3431,7 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
         end
 
         assert Enum.sort(commercial_decision_ids(source.purchase_id)) ==
-                 Enum.sort([replay_decision, proposed, expired, applied])
+                 Enum.sort([replay_decision, proposed, expired, applied, invalidated])
 
         for {member, base, intent, grant_id} <- [
               {fixture.reviewer, checker_base, "approve", check_grant},
@@ -3390,6 +3497,49 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
 
         assert %{state: :applied, closed_at: nil, refund_id: ^refund_id} =
                  Ash.get!(FixtureCommercialDecision, applied, authorize?: false)
+
+        revoker = P813HoldFixture.factor_member()
+
+        approval =
+          Grants.approve(
+            source.purchase_id,
+            source.payer_id,
+            revoker,
+            fixture.approver,
+            :approve_finance_commercial_grant
+          )
+
+        Grants.step_up!(revoker)
+
+        assert {:ok, %{state: :revoked}} =
+                 NewYou.Identity.revoke_fixture_commercial_grant(
+                   revoker.credentials,
+                   approval.id,
+                   check_grant
+                 )
+
+        invalidation_evidence_before =
+          commercial_decision_evidence(
+            source.purchase_id,
+            :fixture_commercial_correction_invalidated
+          )
+
+        invalidated_apply =
+          browser_submit(fixture.actor, %{
+            "intent" => "apply",
+            "state" => decision_state(maker_base, invalidated),
+            "grant_id" => apply_grant
+          })
+
+        assert html_response(invalidated_apply, 409) =~ "Action not completed."
+
+        assert %{state: :approved, refund_id: nil} =
+                 Ash.get!(FixtureCommercialDecision, invalidated, authorize?: false)
+
+        assert commercial_decision_evidence(
+                 source.purchase_id,
+                 :fixture_commercial_correction_invalidated
+               ) == invalidation_evidence_before
 
         NewYou.Commerce.PaidFixtureBundle.with_paid_bundle(fn local_paid ->
           local_source = %{
@@ -3473,7 +3623,7 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
         reviewer_denials = commercial_privileged_denials(fixture.reviewer.id)
 
         assert Enum.frequencies_by(maker_denials, & &1.commercial_context["operation"]) == %{
-                 "apply" => 1,
+                 "apply" => 2,
                  "close" => 1,
                  "propose" => 2,
                  "reconcile" => 1,
@@ -4015,11 +4165,18 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
     }
   end
 
-  defp provider_plan_checkout(payer, recipient, initialize?: initialize?) do
-    authority = parties(payer, recipient)
+  defp provider_plan_checkout(payer, recipient, options) do
+    initialize? = Keyword.fetch!(options, :initialize?)
 
-    assert {:ok, accepted} =
-             OfferAdmission.accept(authority, acceptance(quote!(authority, :plan)))
+    accepted =
+      Keyword.get_lazy(options, :accepted, fn ->
+        authority = parties(payer, recipient)
+
+        assert {:ok, accepted} =
+                 OfferAdmission.accept(authority, acceptance(quote!(authority, :plan)))
+
+        accepted
+      end)
 
     scope = %{
       provider: :paystack,
