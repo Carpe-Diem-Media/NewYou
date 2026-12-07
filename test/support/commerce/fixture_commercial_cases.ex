@@ -652,7 +652,11 @@ defmodule NewYou.Commerce.FixtureCommercialCases do
          true <- Map.take(intent, Map.keys(source)) == source,
          {:ok, conflict?} <-
            PaystackRefundDispatch.committed_receipt_conflict?(intent.id, receipt_id) do
-      if conflict?, do: :conflicting, else: :consistent
+      case conflict? do
+        true -> :conflicting
+        false -> :consistent
+        :inconclusive -> :inconclusive
+      end
     else
       _ -> :inconclusive
     end

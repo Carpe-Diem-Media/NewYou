@@ -2927,10 +2927,43 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
                    |> Ash.read!(authorize?: false)
 
           assert %{refund_state: :processed, consequence: :awaiting} =
+                   processed_decision =
                    Enum.find(processed_projection.decisions, &(&1.id == decision_id))
 
           assert %{state: :processed, paystack_processed_receipt_id: receipt_id} =
                    read_obligation(refund_id)
+
+          Agent.update(accepted, fn refunds ->
+            Map.update!(refunds, intent.reference, &Map.put(&1, "status", "processing"))
+          end)
+
+          assert {:unresolved, :conflicting_signed_evidence} = recover(intent.id, listener)
+          assert_receive {^tag, "GET", "/refund", _, _}
+          assert_receive {^tag, "GET", "/refund", _, _}
+          assert_receive {^tag, "GET", "/refund/" <> _, _, _}
+          refute_received {^tag, _, _, _, _}
+
+          assert {:ok, later_observation_projection} =
+                   Commerce.read_fixture_operator_case(
+                     elem(grants, 0),
+                     source.purchase_id,
+                     {:finance, inspect_grant}
+                   )
+
+          assert later_observation_projection.primary_refund_status == :processed
+
+          assert later_observation_projection.primary_refund_evidence_integrity_status ==
+                   :conflicting
+
+          assert %{state: :processed, paystack_processed_receipt_id: ^receipt_id} =
+                   read_obligation(refund_id)
+
+          assert %{refund_state: :processed, consequence: :awaiting} =
+                   later_decision =
+                   Enum.find(later_observation_projection.decisions, &(&1.id == decision_id))
+
+          assert Map.take(later_decision, [:refund_state, :consequence]) ==
+                   Map.take(processed_decision, [:refund_state, :consequence])
 
           record_signed_refund_webhook(intent, provider_refund_id, :failed)
 
