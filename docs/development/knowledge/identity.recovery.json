@@ -1718,15 +1718,15 @@
     },
     {
       "id": "phase9_browser_approval",
-      "path": "docs/delivery/content-evidence/copy/evidence/FP001_RECOVERY_PHASE9_BROWSER_COPY_APPROVED_v0.3.0.json",
+      "path": "docs/delivery/content-evidence/copy/evidence/FP001_RECOVERY_PHASE9_BROWSER_COPY_APPROVED_v0.4.0.json",
       "symbol": "development_approved",
-      "sha256": "eae5ea169d30278a70f97621f559d1669b8a897dcad5e276b74e4d1c9e15a06d"
+      "sha256": "6e253758d72e3c3139fe01e806b1e0058988227abde663c59c616cbae8dd599b"
     },
     {
       "id": "phase9_browser_copy",
       "path": "lib/new_you/content/recovery_browser_copy.ex",
       "symbol": "def load",
-      "sha256": "33d7f7ba133d3d854f47ad9dcb867e16a8168c75429e007e78225163b6664cc2"
+      "sha256": "63edd0b93986b1c42bff956e6ad7191077717c32d00d8ffec9ab487a32746657"
     },
     {
       "id": "sign_in_controller",

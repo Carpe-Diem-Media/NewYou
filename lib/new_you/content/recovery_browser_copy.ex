@@ -6,9 +6,9 @@ defmodule NewYou.Content.RecoveryBrowserCopy do
   @enabled Mix.env() in [:dev, :test]
   @root Path.expand("../../..", __DIR__)
   @document "FP001_RECOVERY_PHASE9_BROWSER_COPY_APPROVED"
-  @filename "#{@document}_v0.3.0.json"
+  @filename "#{@document}_v0.4.0.json"
   @path "docs/delivery/content-evidence/copy/evidence/#{@filename}"
-  @sha "eae5ea169d30278a70f97621f559d1669b8a897dcad5e276b74e4d1c9e15a06d"
+  @sha "6e253758d72e3c3139fe01e806b1e0058988227abde663c59c616cbae8dd599b"
 
   @doc "Load the exact approved wording for the requested locale. Missing or changed evidence denies use."
   @spec load(String.t()) :: {:ok, %{String.t() => String.t()}} | {:error, :content_ineligible}
