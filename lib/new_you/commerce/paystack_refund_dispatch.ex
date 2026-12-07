@@ -661,6 +661,87 @@ if Mix.env() in [:dev, :test] do
            do: NewYou.Commerce.paystack_dispute_refresh_effect_locked(intent.payment_id)
     end
 
+    @doc "Check a committed processed receipt against all recorded observations for its intent."
+    @spec committed_receipt_conflict?(Ecto.UUID.t(), Ecto.UUID.t()) ::
+            {:ok, boolean() | :inconclusive} | {:error, :refund_dispatch_unavailable}
+    def committed_receipt_conflict?(intent_id, receipt_id)
+        when is_binary(intent_id) and is_binary(receipt_id) do
+      with true <- Ash.DataLayer.in_transaction?(Purchase),
+           {:ok,
+            %PaystackRefundReceipt{
+              intent_id: ^intent_id,
+              source: :reconciliation,
+              status: :processed
+            } = receipt} <- Ash.get(PaystackRefundReceipt, receipt_id, authorize?: false),
+           {:ok, existing_conflict?} <- conflict?(intent_id, receipt),
+           {:ok, later_observation} <- committed_nonterminal_observation(intent_id, receipt) do
+        cond do
+          existing_conflict? -> {:ok, true}
+          later_observation == :conflicting -> {:ok, true}
+          later_observation == :inconclusive -> {:ok, :inconclusive}
+          true -> {:ok, false}
+        end
+      else
+        _ -> @unavailable
+      end
+    end
+
+    def committed_receipt_conflict?(_, _), do: @unavailable
+
+    defp committed_nonterminal_observation(
+           intent_id,
+           %{
+             provider_refund_id: provider_refund_id,
+             received_at: %DateTime{} = received_at
+           }
+         ) do
+      with {:ok, later?} <-
+             nonterminal_observation_after?(intent_id, provider_refund_id, received_at),
+           {:ok, equal_time?} <-
+             nonterminal_observation_at?(intent_id, provider_refund_id, received_at),
+           {:ok, possible_duplicate?} <-
+             reconciliation_observation_before?(intent_id, provider_refund_id, received_at) do
+        cond do
+          later? -> {:ok, :conflicting}
+          equal_time? or possible_duplicate? -> {:ok, :inconclusive}
+          true -> {:ok, :consistent}
+        end
+      end
+    end
+
+    defp committed_nonterminal_observation(_, _), do: {:ok, :inconclusive}
+
+    defp nonterminal_observation_after?(intent_id, provider_refund_id, received_at) do
+      PaystackRefundReceipt
+      |> Ash.Query.filter(
+        intent_id == ^intent_id and provider_refund_id == ^provider_refund_id and
+          status in [:pending, :processing, :needs_attention] and received_at > ^received_at
+      )
+      |> Ash.exists(authorize?: false)
+    end
+
+    defp nonterminal_observation_at?(intent_id, provider_refund_id, received_at) do
+      PaystackRefundReceipt
+      |> Ash.Query.filter(
+        intent_id == ^intent_id and provider_refund_id == ^provider_refund_id and
+          status in [:pending, :processing, :needs_attention] and received_at == ^received_at
+      )
+      |> Ash.exists(authorize?: false)
+    end
+
+    # Reconciliation upserts keep the original timestamp for a repeated digest.
+    # A matching earlier reconciliation row therefore cannot prove that the
+    # same observation was not evaluated again after the processed receipt.
+    defp reconciliation_observation_before?(intent_id, provider_refund_id, received_at) do
+      PaystackRefundReceipt
+      |> Ash.Query.filter(
+        intent_id == ^intent_id and source == :reconciliation and
+          provider_refund_id == ^provider_refund_id and
+          status in [:pending, :processing, :needs_attention] and received_at < ^received_at
+      )
+      |> Ash.exists(authorize?: false)
+    end
+
     defp conflict?(id, %{provider_refund_id: provider_id, status: observed}) do
       PaystackRefundReceipt
       |> Ash.Query.filter(intent_id == ^id)

@@ -1,10 +1,9 @@
 if Mix.env() == :test do
   defmodule NewYouWeb.CommercialCaseController do
     @moduledoc false
-    # TEST-only Finance and Support view of one local-fixture commercial case.
-    # Every request revalidates authority through Commerce; the page holds no
-    # workflow state beyond sealed bindings to the case, and to the exact
-    # decision or proposal submission each form was rendered for.
+    # TEST-only Finance and Support view of one commercial case.
+    # Every request revalidates authority and source through Commerce. The page
+    # holds no workflow state beyond sealed bindings to the case and operation.
 
     use NewYouWeb, :controller
 
@@ -82,7 +81,6 @@ if Mix.env() == :test do
     # inspection is still allowed), or unconfirmed when the call ended without
     # a result.
     defp act(conn, action, grant, state, params) do
-      intent = Map.fetch!(@intents, action)
       decision = state["decision"]
 
       if bound?(action, state) do
@@ -92,17 +90,21 @@ if Mix.env() == :test do
           _ -> conn |> put_status(:conflict) |> report(state, {:refused, action, decision})
         end
       else
-        reference = if action == "propose", do: state["case"], else: decision
-
-        Commerce.refuse_fixture_operator_action(
-          credentials(conn),
-          reference,
-          grant,
-          {intent, state["view"]}
-        )
-
-        conn |> put_status(:conflict) |> report(state, {:refused, action, decision})
+        refuse_action(conn, action, grant, state)
       end
+    end
+
+    defp refuse_action(conn, action, grant, state) do
+      reference = if action == "propose", do: state["case"], else: state["decision"]
+
+      Commerce.refuse_fixture_operator_action(
+        credentials(conn),
+        reference,
+        grant,
+        {Map.fetch!(@intents, action), state["view"]}
+      )
+
+      conn |> put_status(:conflict) |> report(state, {:refused, action, state["decision"]})
     end
 
     # Mutations belong to the Finance view, and each one carries the exact
@@ -124,14 +126,19 @@ if Mix.env() == :test do
     defp call("propose", credentials, grant, state, params) do
       with {:ok, component, allocation} <- component(params["component"]),
            %{^component => amount} <- state["allocation"] do
-        Commerce.propose_fixture_commercial_correction(credentials, grant, %{
-          purchase_id: state["case"],
-          payment_id: state["payment"],
-          allocation: allocation,
-          amount_minor: amount,
-          reason: :unused_component,
-          operation_id: state["operation"]
-        })
+        Commerce.fixture_operator_commercial_case_action(
+          credentials,
+          grant,
+          state["case"],
+          :propose,
+          %{
+            payment_id: state["payment"],
+            allocation: allocation,
+            amount_minor: amount,
+            reason: :unused_component,
+            operation_id: state["operation"]
+          }
+        )
       else
         _ ->
           Commerce.refuse_fixture_operator_action(
@@ -143,17 +150,36 @@ if Mix.env() == :test do
       end
     end
 
-    defp call(action, credentials, grant, %{"decision" => id}, _params)
+    defp call(action, credentials, grant, %{"case" => case_id, "decision" => id}, _params)
          when action in ~w(approve reject withdraw) do
-      Commerce.review_fixture_commercial_correction(credentials, grant, id, review(action))
+      Commerce.fixture_operator_commercial_case_action(
+        credentials,
+        grant,
+        case_id,
+        Map.fetch!(@intents, action),
+        %{decision_id: id}
+      )
     end
 
-    defp call("apply", credentials, grant, %{"decision" => id}, _params),
-      do: Commerce.apply_fixture_commercial_correction(credentials, grant, id)
+    defp call("apply", credentials, grant, %{"case" => case_id, "decision" => id}, _params),
+      do:
+        Commerce.fixture_operator_commercial_case_action(
+          credentials,
+          grant,
+          case_id,
+          :apply,
+          %{decision_id: id}
+        )
 
-    defp call(action, credentials, grant, %{"decision" => id}, _params)
+    defp call(action, credentials, grant, %{"case" => case_id, "decision" => id}, _params)
          when action in ~w(reconcile close) do
-      Commerce.finish_fixture_commercial_correction(credentials, grant, id, review(action))
+      Commerce.fixture_operator_commercial_case_action(
+        credentials,
+        grant,
+        case_id,
+        Map.fetch!(@intents, action),
+        %{decision_id: id}
+      )
     end
 
     # The owner's answer stays reported even when the follow-up read is no
@@ -209,12 +235,6 @@ if Mix.env() == :test do
       })
     end
 
-    defp review("approve"), do: :approve
-    defp review("reject"), do: :reject
-    defp review("withdraw"), do: :withdraw
-    defp review("reconcile"), do: :reconcile
-    defp review("close"), do: :close
-
     defp view("finance"), do: {:ok, "finance"}
     defp view("support"), do: {:ok, "support"}
     defp view(_), do: :error
@@ -237,6 +257,9 @@ if Mix.env() == :test do
     end
 
     defp show_case(conn, %{"case" => id, "view" => view, "grant" => grant}, projection, result) do
+      read_only? = not projection.operator_mutation_allowed?
+      provider_backed? = projection.operator_provider_backed?
+
       state = %{
         "case" => id,
         "view" => view,
@@ -256,9 +279,18 @@ if Mix.env() == :test do
         result: result,
         state: seal(conn, state),
         older_state: older && seal(conn, Map.put(state, "before", older)),
-        propose_state: seal(conn, Map.put(state, "operation", Ash.UUID.generate())),
+        propose_state:
+          if(read_only?,
+            do: nil,
+            else: seal(conn, Map.put(state, "operation", Ash.UUID.generate()))
+          ),
         decision_states:
-          Map.new(decisions, &{&1.id, seal(conn, Map.put(state, "decision", &1.id))})
+          if(read_only?,
+            do: %{},
+            else: Map.new(decisions, &{&1.id, seal(conn, Map.put(state, "decision", &1.id))})
+          ),
+        read_only?: read_only?,
+        provider_backed?: provider_backed?
       })
     end
 
@@ -333,6 +365,8 @@ if Mix.env() == :test do
             propose_state: nil,
             older_state: nil,
             recovery: nil,
+            read_only?: false,
+            provider_backed?: false,
             decision_states: %{}
           },
           assigns

@@ -7,8 +7,8 @@
     "WELL-262"
   ],
   "implementation_revision": {
-    "git_sha": "544cabe91a4c277c7b26b9c69c3ed4758314c0c0",
-    "semantics": "Controlled TEST dispute admission, source-bound TEST terminal qualification, one Commerce aggregate precedence reflected by Entitlements, bounded read/restart recovery, terminal contradiction fencing, and source-specific correction. Signed DEV dispute webhooks return HTTP 400 for every charge.dispute event and create no receipt, case, effect, or job. DEV dispute reads are denied before case reservation, legacy campaign reservation, and Finch. Request construction precedes reservation; stale expected rounds are rejected under the locked case before allowance mutation, and reservations still commit before I/O. Controlled synthetic TEST ingress and loopback reconciliation remain available. Restoration rechecks payer and recipient privacy before dispute-right mutation, delayed original Plan delivery, and every hosted component materialized under restored authority. A privacy-withheld hosted bundle leaves its admission unreconciled and consequence outstanding. Final loss ends only the affected right, including when delivery occurs later. A processed refund remains evidence until Entitlements applies the right transition. Partial bundle amounts remain unresolved without qualified component adjudication."
+    "git_sha": "0eabfd6dd982b2258181c9141d677751c4e75023",
+    "semantics": "Controlled TEST dispute admission, source-bound TEST terminal qualification, one Commerce aggregate precedence reflected by Entitlements, bounded read/restart recovery, terminal contradiction fencing, and source-specific correction. Signed DEV dispute webhooks return HTTP 400 for every charge.dispute event and create no receipt, case, effect, or job. DEV dispute reads are denied before case reservation, legacy campaign reservation, and Finch. Request construction precedes reservation; stale expected rounds are rejected under the locked case before allowance mutation, and reservations still commit before I/O. Controlled synthetic TEST ingress and loopback reconciliation remain available. Restoration rechecks payer and recipient privacy before dispute-right mutation, delayed original Plan delivery, and every hosted component materialized under restored authority. A privacy-withheld hosted bundle leaves its admission unreconciled and consequence outstanding. Final loss ends only the affected right, including when delivery occurs later. A processed refund remains evidence until Entitlements applies the right transition. Partial bundle amounts remain unresolved without qualified component adjudication. Effective dispute access reads select the distinct persisted qualified_effect set in one bounded-result SQL statement, preserving the existing end > suspend > pending restore > none > correction > restore precedence across a single snapshot. Pending receipt and competing-correction fence checks remain owner-derived. The operator projection caps its displayed case list separately; the decisive access effect is never truncated by that display limit."
   },
   "authoritative_domain": "NewYou.Commerce",
   "collaborating_domains": [
@@ -494,9 +494,10 @@
         "a stale dispute read preflight does not consume another reserved round",
         "a Commerce-qualified Paystack payment is restored by a won dispute",
         "a Commerce-qualified Paystack payment ends on a lost dispute and stale success replays",
-        "Paystack TEST receipts qualify only against the exact claimed dispatch"
+        "Paystack TEST receipts qualify only against the exact claimed dispatch",
+        "qualified dispute effect reads stay bounded beyond the operator case limit"
       ],
-      "proves": "Synthetic TEST source binding, qualified terminal evidence, one Commerce aggregate precedence projected consistently to visibility and Entitlements, terminal contradiction fencing, privacy-guarded rights mutation, component convergence, and bounded AshOban recovery through Commerce and Entitlements.",
+      "proves": "Synthetic TEST source binding, qualified terminal evidence, one Commerce aggregate precedence projected consistently to visibility and Entitlements, terminal contradiction fencing, privacy-guarded rights mutation, component convergence, and bounded AshOban recovery through Commerce and Entitlements. A 26-case regression puts the decisive lost effect outside the displayed 25 rows and checks the single-query effect result, the unlocked Entitlements visibility path, and the operator projection; the existing precedence and pending/fence guards remain in place.",
       "limits": "Does not establish Paystack empirical behavior, provider ordering, sandbox support, or provider-stage qualification.",
       "source_ids": [
         "tests",
@@ -506,7 +507,8 @@
         "commerce",
         "webhook_ingress",
         "rights",
-        "refund"
+        "refund",
+        "dispute_projection_test"
       ]
     },
     {
@@ -721,8 +723,8 @@
     {
       "id": "case",
       "path": "lib/new_you/commerce/paystack_dispute_case.ex",
-      "symbol": "NewYou.Commerce.PaystackDisputeCase",
-      "sha256": "67f0ca3c3e384c97cf748063030411a175f79b427024208da694c8f021d04bd3"
+      "symbol": "defp observed_effect_cases",
+      "sha256": "9975a3586b62009eca2790f77f28070b295119a2a97ff625faad01643ffcf9c3"
     },
     {
       "id": "receipt",
@@ -758,7 +760,7 @@
       "id": "refund",
       "path": "lib/new_you/commerce/paystack_refund_dispatch.ex",
       "symbol": "NewYou.Commerce.PaystackRefundDispatch",
-      "sha256": "c8c774f7a3ecf43b0194e4acd1f9925a59c2f3fa5f619d2fa027ae651059c0f9"
+      "sha256": "d9dea564822de7a9032f481a58d28e0d552b6e0939e617ce78ccd5b0452393a3"
     },
     {
       "id": "rights",
@@ -770,13 +772,13 @@
       "id": "entitlements",
       "path": "lib/new_you/entitlements.ex",
       "symbol": "NewYou.Entitlements",
-      "sha256": "f9612c9fdf6356b9a66861505795a751541f53decedc2f8fe9fe815fc6f6fa8c"
+      "sha256": "6c936e8809a17cd4347ffa6eaeab8e91a318ef49bb75443d2b69da31332d6883"
     },
     {
       "id": "tests",
       "path": "test/new_you/commerce/paystack_refund_source_test.exs",
       "symbol": "NewYou.Commerce.PaystackRefundSourceTest",
-      "sha256": "faf0c3f2fd0efb9e13f3a1f9cd24038d5446f45c6568d14edb54f18f2fc53daf"
+      "sha256": "cb8dd8afc9ee015f7f3451b7a7cc4fd9ba88803879ec74562e456e3cf9165858"
     },
     {
       "id": "parser_tests",
@@ -890,7 +892,7 @@
       "id": "commerce",
       "path": "lib/new_you/commerce.ex",
       "symbol": "NewYou.Commerce",
-      "sha256": "56ebe988bfb1dc89f0cff97457cb255628e71d34bdc8aa2dae934b070b14a46f"
+      "sha256": "96a363140207c01fa9d360f4660ff9b6aea3a71b2afd3de0f06d997cb8d441f0"
     },
     {
       "id": "webhook_ingress",
@@ -927,6 +929,12 @@
       "path": "test/new_you/commerce/hosted_refund_test.exs",
       "symbol": "NewYou.Commerce.HostedRefundTest",
       "sha256": "df07fc98c820cc6a4b03aa1f404ec067ead857a026281dd3fe8065c971e65528"
+    },
+    {
+      "id": "dispute_projection_test",
+      "path": "test/new_you/commerce/paystack_refund_source_test.exs",
+      "symbol": "test \"qualified dispute effect reads stay bounded beyond the operator case limit\"",
+      "sha256": "cb8dd8afc9ee015f7f3451b7a7cc4fd9ba88803879ec74562e456e3cf9165858"
     }
   ]
 }

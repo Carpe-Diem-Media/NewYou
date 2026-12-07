@@ -6,7 +6,7 @@
     "WELL-235"
   ],
   "implementation_revision": {
-    "git_sha": "ce71b96ae40b88acc27abe392a5204f24d6739de",
+    "git_sha": "9d0649042158576ed4dd72bbb6a5575783bd1902",
     "semantics": "TEST-only fenced page intake, explicit continuation of exhausted segments, immutable discovery observations, and source-bound qualification and retry through the existing Commerce owners."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -711,13 +711,13 @@
       "id": "payment",
       "path": "lib/new_you/commerce.ex",
       "symbol": "def apply_hosted_payment_evidence(id)",
-      "sha256": "56ebe988bfb1dc89f0cff97457cb255628e71d34bdc8aa2dae934b070b14a46f"
+      "sha256": "96a363140207c01fa9d360f4660ff9b6aea3a71b2afd3de0f06d997cb8d441f0"
     },
     {
       "id": "right",
       "path": "lib/new_you/entitlements.ex",
       "symbol": "def grant_paid_plan(consequence_id)",
-      "sha256": "f9612c9fdf6356b9a66861505795a751541f53decedc2f8fe9fe815fc6f6fa8c"
+      "sha256": "6c936e8809a17cd4347ffa6eaeab8e91a318ef49bb75443d2b69da31332d6883"
     },
     {
       "id": "migration",
@@ -735,7 +735,7 @@
       "id": "effects",
       "path": "test/new_you/commerce/fixture_reconciliation_effect_test.exs",
       "symbol": "qualify_concurrently",
-      "sha256": "0104c5db7438585c9118bae1d71ac4523cbf72f7a2e1a3962fe1f758958a71cd"
+      "sha256": "6d2d198b1b1b134adcb4217e3c11b39298be1e74d4f80ef297c165d07f973b67"
     },
     {
       "id": "recovery",
