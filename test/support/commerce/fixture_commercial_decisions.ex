@@ -201,9 +201,8 @@ defmodule NewYou.Commerce.FixtureCommercialDecisions do
   @spec operator_action(map(), Ecto.UUID.t(), Ecto.UUID.t(), atom(), map()) ::
           {:ok, map()} | {:error, :commercial_correction_unavailable}
   def operator_action(credentials, grant_id, case_id, action, request) do
-    with {:ok, case_id} <- Ecto.UUID.cast(case_id) do
-      operator_action_for(credentials, grant_id, case_id, action, request)
-    else
+    case Ecto.UUID.cast(case_id) do
+      {:ok, case_id} -> operator_action_for(credentials, grant_id, case_id, action, request)
       _ -> @unavailable
     end
   end

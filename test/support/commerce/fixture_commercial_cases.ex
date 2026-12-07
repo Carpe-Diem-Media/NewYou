@@ -593,69 +593,64 @@ defmodule NewYou.Commerce.FixtureCommercialCases do
       )
       |> Ash.Query.limit(@case_projection_limit + 1)
 
-    with {:ok, payments} <- Ash.read(query, authorize?: false) do
-      candidates = Enum.map(payments, &verified_excess_source/1)
-
-      cond do
-        payments == [] ->
-          {:ok,
-           %{
-             status: :unresolved,
-             evidence_status: :unresolved,
-             amount_minor: nil,
-             refund_status: :unresolved,
-             refund_evidence_status: :unresolved,
-             outstanding_amount_minor: nil
-           }}
-
-        length(payments) > @case_projection_limit ->
-          {:ok,
-           %{
-             status: :unresolved,
-             evidence_status: :unresolved,
-             amount_minor: nil,
-             refund_status: :unresolved,
-             refund_evidence_status: :unresolved,
-             outstanding_amount_minor: nil
-           }}
-
-        true ->
-          case Enum.find(candidates, &match?({:error, _}, &1)) do
-            nil ->
-              sources = Enum.map(candidates, fn {:ok, source, _} -> source end)
-
-              evidence_status =
-                if Enum.any?(candidates, fn {:ok, _, status} -> status == :unresolved end),
-                  do: :unresolved,
-                  else: :verified
-
-              with {:ok, refunds} <- map_refunds(sources) do
-                {:ok,
-                 %{
-                   status: :verified,
-                   evidence_status: evidence_status,
-                   amount_minor: Enum.sum_by(sources, & &1.amount_minor),
-                   refund_status: combined_status(Enum.map(refunds, & &1.status)),
-                   refund_evidence_status:
-                     combined_refund_evidence_status(Enum.map(refunds, & &1.evidence_status)),
-                   outstanding_amount_minor:
-                     sum_known_amounts(Enum.map(refunds, & &1.outstanding_amount_minor))
-                 }}
-              end
-
-            _ ->
-              {:ok,
-               %{
-                 status: :unresolved,
-                 evidence_status: :unresolved,
-                 amount_minor: nil,
-                 refund_status: :unresolved,
-                 refund_evidence_status: :unresolved,
-                 outstanding_amount_minor: nil
-               }}
-          end
-      end
+    case Ash.read(query, authorize?: false) do
+      {:ok, payments} -> summarize_verified_excess(payments)
+      error -> error
     end
+  end
+
+  defp summarize_verified_excess(payments) do
+    candidates = Enum.map(payments, &verified_excess_source/1)
+
+    cond do
+      payments == [] or length(payments) > @case_projection_limit ->
+        unresolved_excess_projection()
+
+      Enum.any?(candidates, &match?({:error, _}, &1)) ->
+        unresolved_excess_projection()
+
+      true ->
+        verified_excess_projection(candidates)
+    end
+  end
+
+  defp verified_excess_projection(candidates) do
+    sources = Enum.map(candidates, fn {:ok, source, _} -> source end)
+
+    with {:ok, refunds} <- map_refunds(sources) do
+      {:ok, excess_projection(sources, refunds, candidates)}
+    end
+  end
+
+  defp excess_projection(sources, refunds, candidates) do
+    %{
+      status: :verified,
+      evidence_status: excess_evidence_status(candidates),
+      amount_minor: Enum.sum_by(sources, & &1.amount_minor),
+      refund_status: combined_status(Enum.map(refunds, & &1.status)),
+      refund_evidence_status:
+        combined_refund_evidence_status(Enum.map(refunds, & &1.evidence_status)),
+      outstanding_amount_minor:
+        sum_known_amounts(Enum.map(refunds, & &1.outstanding_amount_minor))
+    }
+  end
+
+  defp excess_evidence_status(candidates) do
+    if Enum.any?(candidates, fn {:ok, _, status} -> status == :unresolved end),
+      do: :unresolved,
+      else: :verified
+  end
+
+  defp unresolved_excess_projection do
+    {:ok,
+     %{
+       status: :unresolved,
+       evidence_status: :unresolved,
+       amount_minor: nil,
+       refund_status: :unresolved,
+       refund_evidence_status: :unresolved,
+       outstanding_amount_minor: nil
+     }}
   end
 
   defp verified_excess_source(%{id: payment_id}) do
@@ -784,36 +779,45 @@ defmodule NewYou.Commerce.FixtureCommercialCases do
       )
       |> Ash.Query.limit(@case_projection_limit + 1)
 
-    with {:ok, payments} <- Ash.read(query, authorize?: false) do
-      cond do
-        payments == [] ->
-          {:ok, %{}}
-
-        length(payments) > @case_projection_limit ->
-          {:ok, %{additional_dispute_statuses: [:unresolved]}}
-
-        true ->
-          payment_facts = Enum.map(payments, &verified_excess_dispute_facts/1)
-
-          if Enum.any?(payment_facts, &match?({:error, _}, &1)) do
-            {:ok, %{additional_dispute_statuses: [:unresolved]}}
-          else
-            facts = Enum.map(payment_facts, fn {:ok, facts} -> facts end)
-            statuses = facts |> Enum.flat_map(& &1.statuses) |> Enum.uniq() |> Enum.sort()
-            effect_acknowledgement = combined_effect_acknowledgement(facts)
-
-            details = maybe_put(%{}, :additional_dispute_statuses, statuses)
-
-            {:ok,
-             maybe_put(
-               details,
-               :additional_dispute_effect_acknowledgement,
-               effect_acknowledgement
-             )}
-          end
-      end
+    case Ash.read(query, authorize?: false) do
+      {:ok, payments} -> summarize_additional_dispute_facts(payments)
+      error -> error
     end
   end
+
+  defp summarize_additional_dispute_facts([]), do: {:ok, %{}}
+
+  defp summarize_additional_dispute_facts(payments)
+       when length(payments) > @case_projection_limit,
+       do: unresolved_additional_dispute_facts()
+
+  defp summarize_additional_dispute_facts(payments) do
+    payments
+    |> Enum.map(&verified_excess_dispute_facts/1)
+    |> project_additional_dispute_facts()
+  end
+
+  defp project_additional_dispute_facts(payment_facts) do
+    if Enum.any?(payment_facts, &match?({:error, _}, &1)) do
+      unresolved_additional_dispute_facts()
+    else
+      facts = Enum.map(payment_facts, fn {:ok, facts} -> facts end)
+      statuses = facts |> Enum.flat_map(& &1.statuses) |> Enum.uniq() |> Enum.sort()
+      effect_acknowledgement = combined_effect_acknowledgement(facts)
+
+      details = maybe_put(%{}, :additional_dispute_statuses, statuses)
+
+      {:ok,
+       maybe_put(
+         details,
+         :additional_dispute_effect_acknowledgement,
+         effect_acknowledgement
+       )}
+    end
+  end
+
+  defp unresolved_additional_dispute_facts,
+    do: {:ok, %{additional_dispute_statuses: [:unresolved]}}
 
   defp verified_excess_dispute_facts(%{id: payment_id}) do
     with {:ok, %{allocation: :excess}, %{id: purchase_id}} <-
