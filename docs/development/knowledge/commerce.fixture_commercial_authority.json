@@ -8,7 +8,7 @@
     "WELL-268"
   ],
   "implementation_revision": {
-    "git_sha": "f806330f259d12623c7a389d2d5fa2e3331405b9",
+    "git_sha": "9d0649042158576ed4dd72bbb6a5575783bd1902",
     "semantics": "TEST commercial authority with owner-backed corrections and a bounded read-only provider projection for exact qualified Paystack TEST primary Plan cases. Finance shows the original accepted allocation, source-qualified collection/refund obligations, and only independently verified excess collections; Support receives minimized dispute/refund statuses. Payer retains only its existing correction status and applicable dispute statuses, without provider refund evidence fields. Recipient Entitlements access exposes effective rights and outstanding status only; stored right state is available only through the operator projection. Stored entitlement state, effective access restrictions, and durable consequence acknowledgement remain distinct. Both provider-backed operator views hide mutation forms and the Commerce owner rechecks source under the Purchase lock before every browser mutation branch; local-fixture mutation remains supported. No migration, Resource, provider adapter, or network operation was introduced."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -1051,7 +1051,7 @@
       "id": "rights",
       "path": "lib/new_you/entitlements.ex",
       "symbol": "def fixture_commercial_right_status_locked",
-      "sha256": "15bcea01b918b0b5fcf1f0eae18678c0dc61054865713f294a24f77346569ea3"
+      "sha256": "6c936e8809a17cd4347ffa6eaeab8e91a318ef49bb75443d2b69da31332d6883"
     },
     {
       "id": "migration",
@@ -1243,13 +1243,13 @@
       "id": "operator_right_projection",
       "path": "lib/new_you/entitlements.ex",
       "symbol": "def fixture_commercial_operator_right_status_locked",
-      "sha256": "15bcea01b918b0b5fcf1f0eae18678c0dc61054865713f294a24f77346569ea3"
+      "sha256": "6c936e8809a17cd4347ffa6eaeab8e91a318ef49bb75443d2b69da31332d6883"
     },
     {
       "id": "recipient_access_boundary",
       "path": "lib/new_you/entitlements.ex",
       "symbol": "defp fixture_rights",
-      "sha256": "15bcea01b918b0b5fcf1f0eae18678c0dc61054865713f294a24f77346569ea3"
+      "sha256": "6c936e8809a17cd4347ffa6eaeab8e91a318ef49bb75443d2b69da31332d6883"
     },
     {
       "id": "operator_qualification_tests",
