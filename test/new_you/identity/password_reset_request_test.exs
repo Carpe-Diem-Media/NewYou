@@ -93,7 +93,7 @@ defmodule NewYou.Identity.PasswordResetRequestTest do
       reference = make_ref()
 
       try do
-        {_locker, _locker_monitor} =
+        {locker, locker_monitor} =
           tracked_database_worker(fn ->
             Ash.transact(Account, fn ->
               Account
@@ -113,7 +113,7 @@ defmodule NewYou.Identity.PasswordResetRequestTest do
 
         assert_receive {^reference, :locked, locker_backend}, 2_000
 
-        {_requester, _requester_monitor} =
+        {requester, requester_monitor} =
           tracked_database_worker(fn ->
             send(parent, {reference, :request_backend, P805.scalar("SELECT pg_backend_pid()")})
             outcome = request(account.email, operation)
@@ -128,6 +128,9 @@ defmodule NewYou.Identity.PasswordResetRequestTest do
         assert_response_window(elapsed)
         assert proof_count(operation) == 0
         assert intent_count_all() == 0
+        send(locker, {reference, :release})
+        assert_receive {:DOWN, ^locker_monitor, :process, ^locker, :normal}, 3_000
+        assert_receive {:DOWN, ^requester_monitor, :process, ^requester, :normal}, 3_000
       after
         cleanup_workers()
       end
