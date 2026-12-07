@@ -2,6 +2,7 @@ defmodule NewYou.Identity.MagicLoginSecurityGenerationTest do
   use ExUnit.Case, async: false
 
   import NewYou.Proof.MagicCases
+  require Ash.Query
   alias NewYou.Identity
   alias NewYou.Proof.{P805, P813HoldFixture, RecoverySeam, RecoveryScenarios}
 
@@ -25,6 +26,59 @@ defmodule NewYou.Identity.MagicLoginSecurityGenerationTest do
       assert consume(bearer) == :denied
       assert session_count(account.id) == sessions
     end)
+  end
+
+  test "generation invalidation permanently closes the queued magic-login intent" do
+    P813HoldFixture.with_fixture(fn f ->
+      account = P805.account!(f.actor.id)
+      op = operation()
+      _proof = request_current_proof(account.email, account.id, op)
+      [intent] = Enum.filter(P805.intents(op), &(&1.role == :magic_login))
+      assert intent.dispatch_disposition != :closed
+      provider_calls = :counters.new(1, [])
+
+      Process.put(:p810_provider, fn _attempt, _payload ->
+        :counters.add(provider_calls, 1, 1)
+        :accepted
+      end)
+
+      try do
+        assert {:ok, _} =
+                 Ash.update(
+                   f.grants.place,
+                   %{actor_id: f.approver.id, reason_code: :security_review},
+                   action: :revoke,
+                   authorize?: false
+                 )
+
+        assert P805.account!(account.id).security_version > account.security_version
+
+        assert {:ok, :source_invalid} = NewYou.Communications.execute(intent.id)
+        closed = Ash.get!(NewYou.Communications.MessageIntent, intent.id, authorize?: false)
+        assert closed.dispatch_disposition == :closed
+        assert closed.terminal_reason == "source_invalid"
+        assert delivery_attempts(intent) == []
+        assert protected_envelopes(intent) == []
+
+        assert {:ok, :closed} = NewYou.Communications.execute(intent.id)
+        assert delivery_attempts(intent) == []
+        assert :counters.get(provider_calls, 1) == 0
+      after
+        Process.delete(:p810_provider)
+      end
+    end)
+  end
+
+  defp delivery_attempts(intent) do
+    NewYou.Communications.DeliveryAttempt
+    |> Ash.Query.filter(message_intent_id == ^intent.id)
+    |> Ash.read!(authorize?: false)
+  end
+
+  defp protected_envelopes(intent) do
+    NewYou.Communications.ProtectedEnvelope
+    |> Ash.Query.filter(message_intent_id == ^intent.id)
+    |> Ash.read!(authorize?: false)
   end
 
   test "legacy v1 binding is rejected for an otherwise unchanged account" do
