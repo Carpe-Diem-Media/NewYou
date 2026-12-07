@@ -1,11 +1,11 @@
 defmodule NewYouWeb.CommercialCaseControllerTest do
   use ExUnit.Case, async: false
 
-  import NewYou.Commerce.OfferFixtures, only: [publish!: 2]
+  import NewYou.Commerce.OfferFixtures, only: [publish!: 2, verified_party: 0]
   import Phoenix.ConnTest
   import Plug.Conn
 
-  alias NewYou.{Commerce, Identity, Privacy}
+  alias NewYou.{Commerce, Entitlements, Identity, Privacy}
   alias NewYou.Audit.EvidenceObligation
   alias NewYou.Commerce.{FixtureCommercialDecision, FixtureCommercialDecisions}
   alias NewYou.Commerce.{FixtureRefund, PaidFixtureBundle}
@@ -32,6 +32,302 @@ defmodule NewYouWeb.CommercialCaseControllerTest do
         :error -> Application.delete_env(:new_you, :fp001_development_entry)
       end
     end)
+  end
+
+  # WELL-276: the same browser-created self-purchase is corrected by Finance
+  # after repricing and read back on its original participant status page.
+  for {component, sibling, sibling_suffix, sibling_state, locale} <- [
+        {:assessment, :plan, "held", :held_unconsumed, "af"},
+        {:plan, :assessment, "available", :available_unused, "en"}
+      ] do
+    test "original checkout correction retains the #{sibling} right" do
+      component = unquote(component)
+      sibling = unquote(sibling)
+      sibling_suffix = unquote(sibling_suffix)
+      sibling_state = unquote(sibling_state)
+
+      P813HoldFixture.with_fixture(fn fixture ->
+        Application.put_env(:new_you, :fp001_development_entry, true)
+
+        PaidFixtureBundle.with_checkout_bundle(unquote(locale), fn paid ->
+          unrelated = PaidFixtureBundle.grant_unrelated_plan!(paid.payer)
+
+          grant_case(fixture, paid, fn c ->
+            assert paid.accepted.terms.amount_minor == 54_900
+            assert paid.payment.purchase_id == paid.accepted.purchase_id
+
+            purchase =
+              Ash.get!(NewYou.Commerce.Purchase, paid.accepted.purchase_id, authorize?: false)
+
+            assert purchase.attempt_id == paid.accepted.attempt_id
+            assert purchase.quote_id == paid.accepted.terms.quote_id
+            purchase_id = paid.accepted.purchase_id
+
+            rights =
+              NewYou.Entitlements.PlanRight
+              |> Ash.Query.filter(purchase_id == ^purchase_id)
+              |> Ash.read!(authorize?: false)
+
+            assert length(rights) == 2
+            assert [1, 0, 2, 1] = checkout_effects(purchase_id)
+            foreign = verified_party()
+
+            for locale <- ["en", "af"] do
+              conn =
+                :get
+                |> Plug.Test.conn("/checkout/#{locale}/status/#{purchase_id}")
+                |> Plug.Test.init_test_session(%{
+                  identity_session_id: foreign.credentials.session_id,
+                  identity_token: foreign.credentials.token
+                })
+                |> NewYouWeb.Endpoint.call([])
+
+              assert conn.status == 404
+            end
+
+            affected = Enum.find(rights, &(&1.component == component))
+            sibling_right = Enum.find(rights, &(&1.component == sibling))
+
+            assert Enum.all?(
+                     rights,
+                     &(&1.payment_id == paid.payment.id and
+                         &1.recipient_id == paid.payer.account_id and &1.state == :held_unconsumed)
+                   )
+
+            assert {:ok, %{amount_minor: 54_900}} =
+                     Commerce.read_fixture_commercial_case(
+                       paid.payer.credentials,
+                       purchase_id,
+                       :payer
+                     )
+
+            assert {:ok, recipient_view} =
+                     Commerce.read_fixture_commercial_case(
+                       paid.payer.credentials,
+                       purchase_id,
+                       :recipient
+                     )
+
+            refute Map.has_key?(recipient_view, :amount_minor)
+            assert paid.accepted.terms.components.assessment.amount_minor == 20_000
+            assert paid.accepted.terms.components.plan.amount_minor == 34_900
+
+            assert {:ok, %{assessment: :available_unused, plan: :held_unconsumed}} =
+                     Entitlements.fixture_purchase_rights(paid.payer.credentials, purchase_id)
+
+            assert_checkout_status(paid, [
+              "commerce.payment.reason.verified",
+              "commerce.entitlement.assessment.available",
+              "commerce.entitlement.plan.held"
+            ])
+
+            page = html_response(open(c.maker, "finance", c.case_id, c.g.inspect, 0), 200)
+            for amount <- ["ZAR 549.00", "ZAR 200.00", "ZAR 349.00"], do: assert(page =~ amount)
+            for repriced <- ["569.00", "409.00", "259.00"], do: refute(page =~ repriced)
+
+            proposed =
+              submit(c.maker, %{
+                "intent" => "propose",
+                "state" => form_state(page, "case-propose"),
+                "grant_id" => c.g.propose,
+                "component" => to_string(component)
+              })
+              |> html_response(200)
+
+            assert [%{id: id, amount_minor: amount}] = decisions(c.case_id)
+            assert amount == paid.accepted.terms.components[component].amount_minor
+
+            checker =
+              html_response(open(c.checker, "finance", c.case_id, c.g.check_inspect, 60), 200)
+
+            assert html_response(
+                     submit(c.checker, %{
+                       "intent" => "approve",
+                       "state" => form_state(checker, "case-approve-#{id}"),
+                       "grant_id" => c.g.check
+                     }),
+                     200
+                   ) =~ "Approval recorded"
+
+            maker =
+              html_response(
+                submit(c.maker, %{
+                  "intent" => "refresh",
+                  "state" => form_state(proposed, "case-refresh")
+                }),
+                200
+              )
+
+            applied =
+              html_response(
+                submit(c.maker, %{
+                  "intent" => "apply",
+                  "state" => form_state(maker, "case-apply-#{id}"),
+                  "grant_id" => c.g.apply
+                }),
+                200
+              )
+
+            assert status_of(applied, "case-correction-status") == "Refund owed"
+            assert %{refund_id: refund_id} = decision(id)
+            refund = Ash.get!(FixtureRefund, refund_id, authorize?: false)
+            assert refund.amount_minor == amount
+            assert refund.purchase_id == purchase_id
+            assert refund.payment_id == paid.payment.id
+            assert refund.allocation == component
+
+            trace = %{
+              purchase: purchase,
+              snapshot: paid.accepted,
+              payment: paid.payment,
+              consequence: paid.consequence,
+              decision: decision(id),
+              refund: refund,
+              affected: affected,
+              sibling: sibling_right,
+              unrelated: unrelated
+            }
+
+            consequence =
+              Ash.get!(NewYou.Commerce.PaymentConsequence, trace.consequence, authorize?: false)
+
+            assert consequence.purchase_id == trace.purchase.id
+            assert consequence.payment_id == trace.payment.id
+            assert trace.decision.purchase_id == trace.purchase.id
+            assert trace.purchase.id == trace.snapshot.purchase_id
+            assert trace.payment.purchase_id == trace.purchase.id
+            assert trace.refund.payment_id == trace.payment.id
+            assert trace.affected.purchase_id == trace.purchase.id
+            assert trace.sibling.purchase_id == trace.purchase.id
+            assert trace.unrelated.purchase_id != trace.purchase.id
+            assert :ok = PaidFixtureBundle.process!(paid, refund)
+
+            assert_checkout_status(paid, [
+              "commerce.payment.reason.verified",
+              "commerce.entitlement.#{component}.lost",
+              "commerce.entitlement.#{sibling}.#{sibling_suffix}"
+            ])
+
+            # Effective access ends at processed settlement; the durable right
+            # changes only when the entitlement consequence is acknowledged.
+            assert {:ok, effective} =
+                     Entitlements.fixture_purchase_rights(paid.payer.credentials, purchase_id)
+
+            assert effective == %{component => :ended, sibling => sibling_state}
+
+            assert Ash.get!(NewYou.Entitlements.PlanRight, affected.id, authorize?: false).state !=
+                     :ended
+
+            pending =
+              html_response(
+                submit(c.maker, %{
+                  "intent" => "refresh",
+                  "state" => form_state(maker, "case-refresh")
+                }),
+                200
+              )
+
+            assert decision_fact(pending, id, "refund") == "Refund settled"
+            assert decision_fact(pending, id, "consequence") == "Awaiting acknowledgement"
+            assert :ok = Commerce.deliver_fixture_refund(refund.id)
+
+            assert Ash.get!(NewYou.Entitlements.PlanRight, affected.id, authorize?: false).state ==
+                     :ended
+
+            assert Ash.get!(NewYou.Entitlements.PlanRight, sibling_right.id, authorize?: false) ==
+                     sibling_right
+
+            settled =
+              html_response(
+                submit(c.maker, %{
+                  "intent" => "refresh",
+                  "state" => form_state(maker, "case-refresh")
+                }),
+                200
+              )
+
+            assert decision_fact(settled, id, "refund") == "Refund settled"
+            assert decision_fact(settled, id, "consequence") == "Acknowledged"
+            assert right_of(settled, component) == "Ended"
+            refute right_of(settled, sibling) == "Ended"
+
+            confirmed =
+              submit(c.maker, %{
+                "intent" => "reconcile",
+                "state" => form_state(settled, "case-reconcile-#{id}"),
+                "grant_id" => c.g.reconcile
+              })
+              |> html_response(200)
+
+            assert confirmed =~ "Refund settlement is confirmed."
+
+            closed =
+              submit(c.maker, %{
+                "intent" => "close",
+                "state" => form_state(confirmed, "case-close-#{id}"),
+                "grant_id" => c.g.close
+              })
+              |> html_response(200)
+
+            assert decision_fact(closed, id, "closure") == "Closed"
+            assert status_of(closed, "case-outstanding") == "ZAR 0.00"
+
+            assert {:ok, %{correction_status: :processed}} =
+                     Commerce.read_fixture_commercial_case(
+                       paid.payer.credentials,
+                       purchase_id,
+                       :payer
+                     )
+
+            assert {:ok, recipient_view} =
+                     Commerce.read_fixture_commercial_case(
+                       paid.payer.credentials,
+                       purchase_id,
+                       :recipient
+                     )
+
+            refute Map.has_key?(recipient_view, :correction_status)
+            refute Map.has_key?(recipient_view, :amount_minor)
+
+            evidence_before =
+              EvidenceObligation
+              |> Ash.Query.filter(case_id == ^purchase_id)
+              |> Ash.read!(authorize?: false)
+
+            counts = checkout_effects(purchase_id)
+
+            for _ <- 1..3 do
+              assert_checkout_status(paid, [
+                "commerce.payment.reason.verified",
+                "commerce.entitlement.#{component}.lost",
+                "commerce.entitlement.#{sibling}.#{sibling_suffix}"
+              ])
+            end
+
+            assert checkout_effects(purchase_id) == counts
+
+            assert {:ok, ^effective} =
+                     Entitlements.fixture_purchase_rights(paid.payer.credentials, purchase_id)
+
+            evidence_after =
+              EvidenceObligation
+              |> Ash.Query.filter(case_id == ^purchase_id)
+              |> Ash.read!(authorize?: false)
+
+            assert Enum.sort_by(evidence_after, & &1.id) == Enum.sort_by(evidence_before, & &1.id)
+
+            assert Ash.get!(NewYou.Entitlements.PlanRight, unrelated.id, authorize?: false) ==
+                     unrelated
+
+            assert length(decisions(c.case_id)) == 1
+            assert length(refunds(c.case_id)) == 1
+
+            assert Ash.get!(NewYou.Entitlements.PlanRight, sibling_right.id, authorize?: false) ==
+                     sibling_right
+          end)
+        end)
+      end)
+    end
   end
 
   for {component, sibling, amount, sibling_amount} <- [
@@ -1003,6 +1299,57 @@ defmodule NewYouWeb.CommercialCaseControllerTest do
       |> NewYouWeb.RegistrationBoundary.call([])
 
     assert conn.status == 403
+  end
+
+  defp checkout_effects(purchase_id) do
+    for resource <- [
+          NewYou.Commerce.VerifiedPayment,
+          NewYou.Commerce.FixtureRefund,
+          NewYou.Entitlements.PlanRight,
+          NewYou.Commerce.PaymentConsequence
+        ] do
+      resource
+      |> Ash.Query.filter(purchase_id == ^purchase_id)
+      |> Ash.read!(authorize?: false)
+      |> length()
+    end
+  end
+
+  defp assert_checkout_status(paid, keys) do
+    for locale <- ["en", "af"] do
+      conn =
+        :get
+        |> Plug.Test.conn("/checkout/#{locale}/status/#{paid.accepted.purchase_id}")
+        |> Plug.Test.init_test_session(%{
+          identity_session_id: paid.payer.credentials.session_id,
+          identity_token: paid.payer.credentials.token
+        })
+        |> NewYouWeb.Endpoint.call([])
+
+      assert conn.status == 200
+
+      assert {:ok, receipt} =
+               NewYouWeb.CheckoutCopy.fetch("commerce.payment.receipt.amount", locale, %{
+                 "active_price" => NewYouWeb.CheckoutCopy.amount(54_900, locale)
+               })
+
+      assert conn.resp_body =~ Phoenix.HTML.safe_to_string(Phoenix.HTML.html_escape(receipt))
+
+      for key <- keys do
+        assert {:ok, message} = NewYouWeb.CheckoutCopy.fetch(key, locale)
+        assert conn.resp_body =~ Phoenix.HTML.safe_to_string(Phoenix.HTML.html_escape(message))
+      end
+
+      # A component shows exactly one right state: a lost right never keeps
+      # its earlier available or held line.
+      for {component, earlier} <- [assessment: "available", plan: "held"],
+          "commerce.entitlement.#{component}.lost" in keys do
+        {:ok, stale} =
+          NewYouWeb.CheckoutCopy.fetch("commerce.entitlement.#{component}.#{earlier}", locale)
+
+        refute conn.resp_body =~ Phoenix.HTML.safe_to_string(Phoenix.HTML.html_escape(stale))
+      end
+    end
   end
 
   defp with_case(fun) do
