@@ -554,12 +554,13 @@ defmodule NewYou.Commerce.FixtureRefunds do
            open_refunds
            |> Ash.Query.filter(not is_nil(claim_id))
            |> Ash.exists(authorize?: false),
-         {:ok, outstanding_decimal} <-
+         {:ok, outstanding_sum} <-
            Ash.sum(open_refunds, :amount_minor,
              authorize?: false,
              type: :decimal,
              default: Decimal.new(0)
            ),
+         {:ok, outstanding_decimal} <- Decimal.cast(outstanding_sum),
          {:ok, processed?} <- Ash.exists(processed_refunds, authorize?: false) do
       outstanding_minor = Decimal.to_integer(outstanding_decimal)
 
@@ -572,6 +573,9 @@ defmodule NewYou.Commerce.FixtureRefunds do
         end
 
       {:ok, %{status: status, outstanding_minor: outstanding_minor}}
+    else
+      {:error, _reason} = error -> error
+      _ -> @unavailable
     end
   end
 
