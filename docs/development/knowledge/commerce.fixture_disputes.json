@@ -6,7 +6,7 @@
     "WELL-223"
   ],
   "implementation_revision": {
-    "git_sha": "ddcfa7e7b1ac7d828c837294b7d48c2a5d7204a4",
+    "git_sha": "88d7d6ed3728e21bba562acdc4438ed511944683",
     "semantics": "Provider-disabled dispute intake, receipt and case recovery, source-specific correction, and local disclosure under independent revocable Finance and Audit grants."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -1293,7 +1293,7 @@
       "id": "refund",
       "path": "test/support/commerce/fixture_refunds.ex",
       "symbol": "defp claim",
-      "sha256": "d2a79c4d5b081639ceaa40d6635c245720089ffed09ef918cb743dba4f97cbdf"
+      "sha256": "57712bb40d14cb43be8e8c60ee04d576a70dcf981ce8d8cc388a8bad2eba1cf6"
     },
     {
       "id": "transport",

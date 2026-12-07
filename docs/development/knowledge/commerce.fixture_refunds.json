@@ -6,7 +6,7 @@
     "WELL-221"
   ],
   "implementation_revision": {
-    "git_sha": "9d0649042158576ed4dd72bbb6a5575783bd1902",
+    "git_sha": "88d7d6ed3728e21bba562acdc4438ed511944683",
     "semantics": "Provider-disabled refund dispatch, recoverable capped reads, source-qualified excess, durable provider ID conflict classification and privacy-safe Entitlements convergence."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -836,25 +836,25 @@
       "id": "requests",
       "path": "test/support/commerce/fixture_refunds.ex",
       "symbol": "def authorize(credentials, proof)",
-      "sha256": "d2a79c4d5b081639ceaa40d6635c245720089ffed09ef918cb743dba4f97cbdf"
+      "sha256": "57712bb40d14cb43be8e8c60ee04d576a70dcf981ce8d8cc388a8bad2eba1cf6"
     },
     {
       "id": "claim",
       "path": "test/support/commerce/fixture_refunds.ex",
       "symbol": "defp committed_claim?",
-      "sha256": "d2a79c4d5b081639ceaa40d6635c245720089ffed09ef918cb743dba4f97cbdf"
+      "sha256": "57712bb40d14cb43be8e8c60ee04d576a70dcf981ce8d8cc388a8bad2eba1cf6"
     },
     {
       "id": "owner_read",
       "path": "test/support/commerce/fixture_refunds.ex",
       "symbol": "def read_due",
-      "sha256": "d2a79c4d5b081639ceaa40d6635c245720089ffed09ef918cb743dba4f97cbdf"
+      "sha256": "57712bb40d14cb43be8e8c60ee04d576a70dcf981ce8d8cc388a8bad2eba1cf6"
     },
     {
       "id": "qualification",
       "path": "test/support/commerce/fixture_refunds.ex",
       "symbol": "defp qualify_progress",
-      "sha256": "d2a79c4d5b081639ceaa40d6635c245720089ffed09ef918cb743dba4f97cbdf"
+      "sha256": "57712bb40d14cb43be8e8c60ee04d576a70dcf981ce8d8cc388a8bad2eba1cf6"
     },
     {
       "id": "excess",
@@ -998,7 +998,7 @@
       "id": "component_settlement",
       "path": "test/support/commerce/fixture_refunds.ex",
       "symbol": "def settle_approved_paystack_locked",
-      "sha256": "d2a79c4d5b081639ceaa40d6635c245720089ffed09ef918cb743dba4f97cbdf"
+      "sha256": "57712bb40d14cb43be8e8c60ee04d576a70dcf981ce8d8cc388a8bad2eba1cf6"
     }
   ]
 }
