@@ -69,7 +69,7 @@ defmodule NewYouWeb.CommercialCaseControllerTest do
               |> Ash.read!(authorize?: false)
 
             assert length(rights) == 2
-            assert [1, 0, 2, 1] = checkout_effects(purchase_id)
+            assert [1, 0, 2, 1] = Enum.map(checkout_effects(purchase_id), &length/1)
             foreign = verified_party()
 
             for locale <- ["en", "af"] do
@@ -108,7 +108,11 @@ defmodule NewYouWeb.CommercialCaseControllerTest do
                        :recipient
                      )
 
-            refute Map.has_key?(recipient_view, :amount_minor)
+            assert_recipient_view(recipient_view, purchase_id, %{
+              assessment: :available_unused,
+              plan: :held_unconsumed
+            })
+
             assert paid.accepted.terms.components.assessment.amount_minor == 20_000
             assert paid.accepted.terms.components.plan.amount_minor == 34_900
 
@@ -122,6 +126,8 @@ defmodule NewYouWeb.CommercialCaseControllerTest do
             ])
 
             page = html_response(open(c.maker, "finance", c.case_id, c.g.inspect, 0), 200)
+            sibling_label = right_of(page, sibling)
+            assert sibling_label in ["Held, not used", "Available, not used"]
             for amount <- ["ZAR 549.00", "ZAR 200.00", "ZAR 349.00"], do: assert(page =~ amount)
             for repriced <- ["569.00", "409.00", "259.00"], do: refute(page =~ repriced)
 
@@ -200,6 +206,22 @@ defmodule NewYouWeb.CommercialCaseControllerTest do
             assert trace.affected.purchase_id == trace.purchase.id
             assert trace.sibling.purchase_id == trace.purchase.id
             assert trace.unrelated.purchase_id != trace.purchase.id
+
+            # The attempt reaches the payment only through its own dispatched
+            # reference and the receipt that the loopback Verify recorded.
+            dispatch =
+              Ash.get!(NewYou.Commerce.HostedDispatch, trace.purchase.attempt_id,
+                authorize?: false
+              )
+
+            receipt =
+              Ash.get!(NewYou.Commerce.HostedPaymentReceipt, trace.payment.fixture_receipt_id,
+                authorize?: false
+              )
+
+            assert receipt.reference == dispatch.reference
+            assert receipt.transaction_id == trace.payment.fixture_transaction_id
+            assert receipt.amount_minor == 54_900
             assert :ok = PaidFixtureBundle.process!(paid, refund)
 
             assert_checkout_status(paid, [
@@ -215,8 +237,13 @@ defmodule NewYouWeb.CommercialCaseControllerTest do
 
             assert effective == %{component => :ended, sibling => sibling_state}
 
-            assert Ash.get!(NewYou.Entitlements.PlanRight, affected.id, authorize?: false).state !=
-                     :ended
+            assert Ash.get!(NewYou.Entitlements.PlanRight, affected.id, authorize?: false) ==
+                     affected
+
+            processed = Ash.get!(FixtureRefund, refund.id, authorize?: false)
+            assert processed.state == :processed
+            assert processed.processed_at
+            assert processed.acknowledged_at == nil
 
             pending =
               html_response(
@@ -234,6 +261,12 @@ defmodule NewYouWeb.CommercialCaseControllerTest do
             assert Ash.get!(NewYou.Entitlements.PlanRight, affected.id, authorize?: false).state ==
                      :ended
 
+            acknowledged = Ash.get!(FixtureRefund, refund.id, authorize?: false)
+            assert acknowledged.acknowledged_at
+
+            assert Map.drop(acknowledged, [:acknowledged_at]) ==
+                     Map.drop(processed, [:acknowledged_at])
+
             assert Ash.get!(NewYou.Entitlements.PlanRight, sibling_right.id, authorize?: false) ==
                      sibling_right
 
@@ -249,7 +282,7 @@ defmodule NewYouWeb.CommercialCaseControllerTest do
             assert decision_fact(settled, id, "refund") == "Refund settled"
             assert decision_fact(settled, id, "consequence") == "Acknowledged"
             assert right_of(settled, component) == "Ended"
-            refute right_of(settled, sibling) == "Ended"
+            assert right_of(settled, sibling) == sibling_label
 
             confirmed =
               submit(c.maker, %{
@@ -271,6 +304,12 @@ defmodule NewYouWeb.CommercialCaseControllerTest do
 
             assert decision_fact(closed, id, "closure") == "Closed"
             assert status_of(closed, "case-outstanding") == "ZAR 0.00"
+            closed_decision = decision(id)
+            assert closed_decision.closed_at
+            assert closed_decision.refund_id == acknowledged.id
+            assert closed_decision.purchase_id == purchase_id
+            assert closed_decision.payment_id == paid.payment.id
+            assert closed_decision.allocation == component
 
             assert {:ok, %{correction_status: :processed}} =
                      Commerce.read_fixture_commercial_case(
@@ -286,15 +325,15 @@ defmodule NewYouWeb.CommercialCaseControllerTest do
                        :recipient
                      )
 
-            refute Map.has_key?(recipient_view, :correction_status)
-            refute Map.has_key?(recipient_view, :amount_minor)
+            assert_recipient_view(recipient_view, purchase_id, effective)
 
             evidence_before =
               EvidenceObligation
               |> Ash.Query.filter(case_id == ^purchase_id)
               |> Ash.read!(authorize?: false)
 
-            counts = checkout_effects(purchase_id)
+            effects = checkout_effects(purchase_id)
+            decided = decisions(c.case_id)
 
             for _ <- 1..3 do
               assert_checkout_status(paid, [
@@ -304,7 +343,10 @@ defmodule NewYouWeb.CommercialCaseControllerTest do
               ])
             end
 
-            assert checkout_effects(purchase_id) == counts
+            # Whole persisted rows, not counts: a read must neither add nor
+            # rewrite payment, refund, right, consequence or decision state.
+            assert checkout_effects(purchase_id) == effects
+            assert decisions(c.case_id) == decided
 
             assert {:ok, ^effective} =
                      Entitlements.fixture_purchase_rights(paid.payer.credentials, purchase_id)
@@ -1311,8 +1353,16 @@ defmodule NewYouWeb.CommercialCaseControllerTest do
       resource
       |> Ash.Query.filter(purchase_id == ^purchase_id)
       |> Ash.read!(authorize?: false)
-      |> length()
+      |> Enum.sort_by(& &1.id)
     end
+  end
+
+  # The recipient projection is right-only: no amount, payment or correction field.
+  defp assert_recipient_view(view, purchase_id, rights) do
+    assert Enum.sort(Map.keys(view)) == [:case_reference, :components, :right_status]
+    assert view.case_reference == purchase_id
+    assert Enum.sort(view.components) == [:assessment, :plan]
+    assert view.right_status == rights
   end
 
   defp assert_checkout_status(paid, keys) do
