@@ -74,6 +74,7 @@ class ApplicationAndEngineeringRoutingTests(unittest.TestCase):
             "mix.exs",
             "mix.lock",
             ".credo.exs",
+            ".ex_dna.exs",
             "tools/architecture/ash_write_boundary.ex",
             ".github/workflows/application-ci.yml",
             "config/test.exs",
@@ -81,6 +82,30 @@ class ApplicationAndEngineeringRoutingTests(unittest.TestCase):
         ]:
             with self.subTest(path=path):
                 self.assertEqual("application", classify_path(path))
+
+    def test_ex_dna_config_routes_like_credo_config(self):
+        path = ".ex_dna.exs"
+        self.assertEqual("application", classify_path(path))
+        self.assertEqual(classify_path(".credo.exs"), classify_path(path))
+        self.assertEqual(_route([".credo.exs"]), _route([path]))
+        self.assertEqual(
+            classify_deep_application_changes([".credo.exs"]),
+            classify_deep_application_changes([path]),
+        )
+        self.assertEqual(
+            classify_hex_audit_changes([".credo.exs"]), classify_hex_audit_changes([path])
+        )
+        for near_miss in [".ex_dna.ex", "ex_dna.exs", ".ex_dna.exs.bak"]:
+            with self.subTest(path=near_miss):
+                self.assertEqual("unknown", classify_path(near_miss))
+                with self.assertRaises(ValueError):
+                    _route([near_miss])
+
+    def test_ex_dna_pr_range_selects_application_deep_and_hex_lanes(self):
+        paths = [".credo.exs", ".ex_dna.exs", "mix.exs", "mix.lock"]
+        self.assertEqual({"application_changes": True}, _route(paths))
+        self.assertTrue(classify_deep_application_changes(paths))
+        self.assertTrue(classify_hex_audit_changes(paths))
 
     def test_phase8_proof_workflow_routes_application_ci(self):
         self.assertEqual(
