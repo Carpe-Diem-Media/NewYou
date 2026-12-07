@@ -98,9 +98,6 @@ if Mix.env() == :test do
       older_page:
         {"Showing older open corrections. Refresh status to return to the newest.",
          "Ouer oop regstellings word gewys. Verfris status om na die nuutste terug te keer."},
-      selected:
-        {"Shown because it is the correction you last acted on.",
-         "Gewys omdat dit die regstelling is waarop jy laaste opgetree het."},
       no_decisions: {"No correction has been proposed.", "Geen regstelling is voorgestel nie."},
       decision: {"Correction", "Regstelling"},
       status: {"Status", "Status"},

@@ -135,10 +135,10 @@
           {t(:decision, @locale)} {reference(decision.id)}: {label(decision.allocation, @locale)}
         </h4>
         <p
-          :if={decision.id == @case[:focus_decision_id]}
+          :if={decision.id == @case[:focus_decision_id] && selection(@result, decision)}
           class="case-decision-selection text-design-body-sm font-design-bold"
         >
-          {t(selection(@result, decision) || :selected, @locale)}
+          {t(selection(@result, decision), @locale)}
         </p>
         <dl class="grid min-w-0 gap-design-xs">
           <dt class="font-design-bold">{t(:reference, @locale)}</dt>
