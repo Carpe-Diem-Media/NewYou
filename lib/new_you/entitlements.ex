@@ -349,7 +349,7 @@ defmodule NewYou.Entitlements do
       end
     end
 
-    @doc false
+    @doc "Read effective fixture rights and outstanding status inside the owner transaction."
     @spec fixture_commercial_right_status_locked(Ecto.UUID.t(), Ecto.UUID.t(), [atom()]) ::
             {:ok, %{rights: map(), outstanding?: boolean()}} | {:error, :rights_unavailable}
     def fixture_commercial_right_status_locked(id, recipient, components) do
@@ -361,7 +361,7 @@ defmodule NewYou.Entitlements do
       end
     end
 
-    @doc false
+    @doc "Read stored and effective fixture rights for the authorized TEST operator projection."
     @spec fixture_commercial_operator_right_status_locked(
             Ecto.UUID.t(),
             Ecto.UUID.t(),
