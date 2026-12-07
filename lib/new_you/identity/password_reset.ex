@@ -40,7 +40,10 @@ defmodule NewYou.Identity.PasswordReset do
     @doc "Uses only the selected development Content scope. Unknown contexts remain neutral without issuance."
     @spec request(term(), term(), term(), :p8_12 | :well136) :: :ok
     def request(email, locale, operation_id, context) do
+      started = System.monotonic_time(:millisecond)
+
       NewYou.Identity.BoundedRequest.run(
+        started,
         NewYou.Identity.PasswordReset.RequestSupervisor,
         fn -> request_transaction(email, locale, operation_id, context) end,
         @request_work_timeout_ms,

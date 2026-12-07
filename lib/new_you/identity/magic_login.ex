@@ -25,7 +25,10 @@ defmodule NewYou.Identity.MagicLogin do
     """
     @spec request(term(), term(), term()) :: :ok
     def request(email, locale, operation_id) do
+      started = System.monotonic_time(:millisecond)
+
       NewYou.Identity.BoundedRequest.run(
+        started,
         NewYou.Identity.MagicLogin.RequestSupervisor,
         fn -> request_transaction(email, locale, operation_id) end,
         @request_work_timeout_ms,

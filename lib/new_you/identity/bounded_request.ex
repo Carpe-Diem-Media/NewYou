@@ -1,8 +1,7 @@
 defmodule NewYou.Identity.BoundedRequest do
   @moduledoc false
 
-  def run(supervisor, work_fun, work_timeout_ms, response_floor_ms) do
-    started = System.monotonic_time(:millisecond)
+  def run(started, supervisor, work_fun, work_timeout_ms, response_floor_ms) do
     deadline = started + work_timeout_ms
     response_at = started + response_floor_ms
 
