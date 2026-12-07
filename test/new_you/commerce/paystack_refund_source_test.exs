@@ -9,6 +9,7 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
   alias NewYou.Identity.CommercialGrantFixture, as: Grants
   alias NewYou.Commerce.{FixtureCommercialDecision, PaymentConsequence}
   alias NewYou.Commerce.{FixtureCommercialDecisions, FixtureRefund}
+  alias NewYou.Commerce.{FixtureRefundReceipt, FixtureRefunds}
   alias NewYou.Entitlements.PlanRight
 
   alias NewYou.Commerce.{
@@ -3132,6 +3133,62 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
     end)
   end
 
+  test "purchase correction aggregates mixed refund rows beyond the projection limit" do
+    P813HoldFixture.with_fixture(fn _fixture ->
+      NewYou.Commerce.PaidFixtureBundle.with_paid_bundle(fn paid ->
+        purchase = Ash.get!(Purchase, paid.accepted.purchase_id, authorize?: false)
+
+        assert {:ok, %{status: :none, outstanding_minor: 0}} =
+                 FixtureRefunds.purchase_correction(purchase.id)
+
+        processed = bounded_projection_refund(paid, 100, false)
+        receipt = bounded_projection_settlement(processed)
+
+        assert {:ok, _processed} =
+                 Ash.update(
+                   processed,
+                   %{processed_receipt_id: receipt.id, processed_at: DateTime.utc_now()},
+                   action: :satisfy_commercial_fixture,
+                   authorize?: false
+                 )
+
+        assert {:ok, %{status: :processed, outstanding_minor: 0}} =
+                 FixtureRefunds.purchase_correction(purchase.id)
+
+        first_owed = bounded_projection_refund(paid, 100, false)
+
+        assert {:ok, %{status: :owed, outstanding_minor: 100}} =
+                 FixtureRefunds.purchase_correction(purchase.id)
+
+        for _ <- 1..24, do: bounded_projection_refund(paid, 100, false)
+
+        assert {:ok, %{status: :owed, outstanding_minor: 2_500}} =
+                 FixtureRefunds.purchase_correction(purchase.id)
+
+        claimed = bounded_projection_refund(paid, 100, true)
+
+        assert {:ok, reserved} = Ash.update(claimed, %{}, action: :reserve, authorize?: false)
+
+        assert {:ok, _claimed} =
+                 Ash.update(
+                   reserved,
+                   %{
+                     claim_id: Ash.UUID.generate(),
+                     verify_after: DateTime.add(DateTime.utc_now(), 30)
+                   },
+                   action: :claim,
+                   authorize?: false
+                 )
+
+        # 27 rows are now present: one processed, 25 owed, and one claimed.
+        assert {:ok, %{status: :unresolved, outstanding_minor: 2_600}} =
+                 FixtureRefunds.purchase_correction(purchase.id)
+
+        assert first_owed.state == :owed
+      end)
+    end)
+  end
+
   test "provider-backed Finance and Support routes stay read-only in English and Afrikaans" do
     with_operator_entry(fn ->
       with_dispute_fixture_key(fn fixture ->
@@ -4216,6 +4273,60 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
       disputes: disputes,
       dispute_receipts: dispute_receipts
     }
+  end
+
+  defp bounded_projection_refund(paid, amount_minor, dispatchable?) do
+    transaction_id = large_provider_id()
+
+    payment =
+      Ash.create!(
+        VerifiedPayment,
+        %{
+          purchase_id: paid.accepted.purchase_id,
+          fixture_receipt_id: paid.payment.fixture_receipt_id,
+          fixture_transaction_id: transaction_id
+        },
+        action: :record_excess,
+        authorize?: false
+      )
+
+    purchase = Ash.get!(Purchase, paid.accepted.purchase_id, authorize?: false)
+
+    Ash.create!(
+      FixtureRefund,
+      %{
+        purchase_id: purchase.id,
+        quote_id: purchase.quote_id,
+        payment_id: payment.id,
+        payer_id: purchase.payer_id,
+        transaction_id: transaction_id,
+        reference: Base.encode16(:crypto.strong_rand_bytes(16), case: :lower),
+        fingerprint: :crypto.strong_rand_bytes(32),
+        amount_minor: amount_minor,
+        currency: "ZAR",
+        allocation: :excess,
+        dispatchable?: dispatchable?
+      },
+      action: :establish,
+      authorize?: false
+    )
+  end
+
+  defp bounded_projection_settlement(refund) do
+    Ash.create!(
+      FixtureRefundReceipt,
+      %{
+        source: :commercial_fixture,
+        digest: :crypto.strong_rand_bytes(32),
+        reference: refund.reference,
+        transaction_id: refund.transaction_id,
+        amount_minor: refund.amount_minor,
+        currency: refund.currency,
+        outcome: :processed
+      },
+      action: :receive,
+      authorize?: false
+    )
   end
 
   defp commercial_disclosure_count(case_id) do
@@ -7822,6 +7933,16 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
   end
 
   defp assert_finance_outstanding(source, {_refund_id, credentials, grant}, order) do
+    expected_exhausted? = order in [:dispute_first, :provider_insufficient_balance]
+
+    assert {:error, :refund_unavailable} =
+             FixtureRefunds.exhausted_paystack_work?(source.purchase_id)
+
+    assert {:ok, {:ok, ^expected_exhausted?}} =
+             Ash.transact(Purchase, fn ->
+               FixtureRefunds.exhausted_paystack_work?(source.purchase_id)
+             end)
+
     assert {:ok, view} =
              Commerce.read_fixture_commercial_case(
                credentials,

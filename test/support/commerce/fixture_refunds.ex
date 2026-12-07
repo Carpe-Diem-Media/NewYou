@@ -544,37 +544,60 @@ defmodule NewYou.Commerce.FixtureRefunds do
            }}
           | {:error, term()}
   def purchase_correction(purchase_id) do
-    with {:ok, refunds} <-
-           FixtureRefund
-           |> Ash.Query.filter(purchase_id == ^purchase_id)
-           |> Ash.Query.select([:state, :claim_id, :amount_minor])
-           |> Ash.read(authorize?: false) do
-      {processed, open} = Enum.split_with(refunds, &(&1.state == :processed))
+    open_refunds =
+      Ash.Query.filter(FixtureRefund, purchase_id == ^purchase_id and state != :processed)
 
-      {:ok,
-       %{
-         status: correction_status(processed, open),
-         outstanding_minor: Enum.sum_by(open, & &1.amount_minor)
-       }}
+    processed_refunds =
+      Ash.Query.filter(FixtureRefund, purchase_id == ^purchase_id and state == :processed)
+
+    with {:ok, claimed_open?} <-
+           open_refunds
+           |> Ash.Query.filter(not is_nil(claim_id))
+           |> Ash.exists(authorize?: false),
+         {:ok, outstanding_decimal} <-
+           Ash.sum(open_refunds, :amount_minor,
+             authorize?: false,
+             type: :decimal,
+             default: Decimal.new(0)
+           ),
+         {:ok, processed?} <- Ash.exists(processed_refunds, authorize?: false) do
+      outstanding_minor = Decimal.to_integer(outstanding_decimal)
+
+      status =
+        cond do
+          claimed_open? -> :unresolved
+          outstanding_minor > 0 -> :owed
+          processed? -> :processed
+          true -> :none
+        end
+
+      {:ok, %{status: status, outstanding_minor: outstanding_minor}}
     end
   end
 
-  def exhausted_paystack_work?(purchase_id) do
-    with true <- Ash.DataLayer.in_transaction?(Purchase),
-         {:ok, intents} <-
-           PaystackRefundIntent
-           |> Ash.Query.filter(
-             purchase_id == ^purchase_id and reconcile_round == 6 and is_nil(reconcile_after)
-           )
-           |> Ash.Query.select([:reference])
-           |> Ash.read(authorize?: false) do
-      references = Enum.map(intents, & &1.reference)
+  @doc """
+  Check for an owed refund whose exact Paystack intent exhausted automatic reads.
 
-      FixtureRefund
-      |> Ash.Query.filter(
-        purchase_id == ^purchase_id and state == :owed and reference in ^references
-      )
-      |> Ash.exists(authorize?: false)
+  This query requires the Purchase transaction so the result stays aligned with
+  the locked operator projection. Calls outside that transaction fail closed.
+  """
+  @spec exhausted_paystack_work?(Ecto.UUID.t()) ::
+          {:ok, boolean()} | {:error, :refund_unavailable}
+  def exhausted_paystack_work?(purchase_id) do
+    with true <- Ash.DataLayer.in_transaction?(Purchase) do
+      case FixtureRefund
+           |> Ash.Query.filter(
+             purchase_id == ^purchase_id and state == :owed and
+               exists(
+                 PaystackRefundIntent,
+                 purchase_id == parent(purchase_id) and reference == parent(reference) and
+                   reconcile_round == 6 and is_nil(reconcile_after)
+               )
+           )
+           |> Ash.exists(authorize?: false) do
+        {:ok, exhausted?} when is_boolean(exhausted?) -> {:ok, exhausted?}
+        _ -> @unavailable
+      end
     else
       _ -> @unavailable
     end
