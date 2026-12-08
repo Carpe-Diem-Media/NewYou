@@ -10,8 +10,8 @@
     "WELL-262"
   ],
   "implementation_revision": {
-    "git_sha": "9d1643942834ec8824ad1fd29867cde68e27f57c",
-    "semantics": "WELL-219 fixture receipt, WELL-191 DEV-only Voelgoedwinkel Paystack TEST recovery, and WELL-224 bounded failure diagnostics. WELL-198 adds three-product local TEST checkout, exact component recovery and scoped browser status. The live TEST checkout adapts draft PR #339\u2019s responsive review and status layout and uses the canonical approval packet. A current unexpired Verify reservation supplies the active verification phase. The Chromium proof runs the owning scheduled Verify after handoff and reconnects to the original result. The payer projection classifies a transient Verify read failure without issuing a new payment request. The proof covers actor and session denial, ambiguous handoff, receipt-correction messages, Chromium accessibility semantics and bounded status reads. Master Gate corrections bind the display reason to the current Verify reservation, gate all checkout status and actions on the approved accepted fixture, and allow localized handoff without changing accepted disclosure identity. The founder-approved review places the complete disclosure before acceptance in document and visual order. Signed DEV Paystack dispute events are rejected as unsupported before persistence; they create no dispute receipt, case, effect or job. Controlled TEST dispute fixtures use the durable receipt path before acknowledgement. The verified checkout status page can also show a separate payer refund-history section supplied by the commercial authority capability (WELL-277); its S2 status, copy packet and disclosure identities are unchanged."
+    "git_sha": "bfee7766fe1b988ee3d55468274212d9fc455e89",
+    "semantics": "WELL-219 fixture receipt, WELL-191 DEV-only Voelgoedwinkel Paystack TEST recovery, and WELL-224 bounded failure diagnostics. WELL-198 adds three-product local TEST checkout, exact component recovery and scoped browser status. The live TEST checkout adapts draft PR #339’s responsive review and status layout and uses the canonical approval packet. A current unexpired Verify reservation supplies the active verification phase. The Chromium proof runs the owning scheduled Verify after handoff and reconnects to the original result. The payer projection classifies a transient Verify read failure without issuing a new payment request. The proof covers actor and session denial, ambiguous handoff, receipt-correction messages, Chromium accessibility semantics and bounded status reads. Master Gate corrections bind the display reason to the current Verify reservation, gate all checkout status and actions on the approved accepted fixture, and allow localized handoff without changing accepted disclosure identity. The founder-approved review places the complete disclosure before acceptance in document and visual order. Signed DEV Paystack dispute events are rejected as unsupported before persistence; they create no dispute receipt, case, effect or job. Controlled TEST dispute fixtures use the durable receipt path before acknowledgement. The verified checkout status page can also show a separate payer refund-history section supplied by the commercial authority capability (WELL-277); its S2 status, copy packet and disclosure identities are unchanged. For bundle purchases the status read includes that refund-history read, whose bounded qualification and disclosure evidence add 12 statements to the bundle status budget (69); Assessment and Plan status reads do not call it. The stale-review 409 page shares the status template with no refund section."
   },
   "authoritative_domain": "NewYou.Commerce",
   "collaborating_domains": [
@@ -359,7 +359,7 @@
           "Due time matches a claimable dispatch"
         ],
         "side_effects": [
-          "Reserve the next attempt and check its visibility independently before HTTP. Backoff grows from 30 seconds to a 900-second cap. The fixture accepts one integer Retry-After value, clamps it to 60\u2013900 seconds and only extends the current due time. Other forms use a 60-second fallback. Actual provider rate limiting is outside this fixture policy.",
+          "Reserve the next attempt and check its visibility independently before HTTP. Backoff grows from 30 seconds to a 900-second cap. The fixture accepts one integer Retry-After value, clamps it to 60–900 seconds and only extends the current due time. Other forms use a 60-second fallback. Actual provider rate limiting is outside this fixture policy.",
           "In local TEST the current unexpired reservation supplies active verification status. Apply immutable receipt evidence before retaining a current reason, even when the receipt was deduplicated. Stale completions cannot replace a newer reason. Historical pending evidence alone does not report active Verify. Genuine DEV retains its existing bounded reason set."
         ],
         "terminal": false,
@@ -890,7 +890,7 @@
       "id": "test",
       "path": "test/new_you/commerce/hosted_payment_evidence_test.exs",
       "symbol": "defmodule NewYou.Commerce.HostedPaymentEvidenceTest",
-      "sha256": "ce10d4d7915c2d1e9a84dff3053882dfb5c708de67e3eac658b397ed82262e23"
+      "sha256": "d3e7c682fe66bbe54fdd7d00c885bbabe07bf078128b9e3d561a0c100e596f9f"
     },
     {
       "id": "fixture_cleanup",
@@ -1052,7 +1052,7 @@
       "id": "s2_checkout",
       "path": "lib/new_you_web/controllers/checkout_controller.ex",
       "symbol": "def handoff(",
-      "sha256": "600c8e1b10031549a81065b1342932a794d88b599a29d074d379c729362ba144"
+      "sha256": "13a8da125b0e77a79662232cca7fade057ced11bc798dfd87dff3060aaa2643f"
     },
     {
       "id": "s2_copy",
@@ -1064,7 +1064,7 @@
       "id": "s2_status",
       "path": "lib/new_you_web/controllers/checkout_status_controller.ex",
       "symbol": "def show(",
-      "sha256": "b00607a77f75c3ee0039e36b78b6fe00216cbd41e590652a16647e531e9b1328"
+      "sha256": "25471c3fb99da693bf5edb8d50e448c540442bf128fd7cc9d58d480b508a1716"
     },
     {
       "id": "s2_browser",
