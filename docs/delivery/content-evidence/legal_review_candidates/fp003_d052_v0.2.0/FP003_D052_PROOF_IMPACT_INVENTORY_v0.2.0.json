@@ -27,7 +27,7 @@
   "source_review": {
     "exact_indexed_clause_sources_present_and_reviewed": 94,
     "indexed_source_clauses_not_present_as_archive_members": 4,
-    "missing_source_secondary_evidence": [
+    "secondary_evidence_reviewed_for_missing_source_clauses": [
       "slices/FP003-SL-X01/SLICE.md",
       "slices/FP003-SL-X01/PROOF_RECEIPTS.md"
     ],
