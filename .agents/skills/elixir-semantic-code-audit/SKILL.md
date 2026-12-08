@@ -46,7 +46,9 @@ Use the pinned toolchain and authorized non-production environment. Static analy
 
 NewYou's current reference configuration uses `lib/`, mass 40, two occurrences, literal preservation, normalized pipes, similarity 1.0, no macro/path suppressions. Its opt-in `exdna-audit` Credo configuration explicitly registers `ExDNA.Credo` with equivalent parameters; it does not read `.ex_dna.exs`. The default Credo profile excludes the old duplication check. Verify live configuration rather than assuming this persists or exists in other projects.
 
-The commands below are examples for this installed interface. Prefix with the repository's pinned runtime runner (e.g. `mise exec --`); select its authorized Mix environment. Replace `lib/` with the exact requested application paths as appropriate. Capture each command, stdout, stderr and original exit status separately in private scratch artifacts. Do not chain a scan that may report findings with `&&` or mask failure using `|| true`. Use a bounded command timeout supported by the environment. Do not expose raw secret-bearing diagnostics.
+The commands below are examples for this installed interface. Prefix with the repository's pinned runtime runner (e.g. `mise exec --`); select its authorized Mix environment. Replace each example path with the exact requested scope. Never omit paths when doing so would make ExDNA fall back to its broader configured/default discovery. Record the actual files and roots discovered for every pass.
+
+Credo's configured `files.included` roots can be broader than a focused request. For scoped Credo discovery, use the pinned CLI's positional file arguments after an explicit project-root argument (`.`), for example `mix credo suggest . 'lib/new_you/content/**/*.ex' --strict --format=json`; pass every authorized path/glob explicitly. The leading `.` fixes Credo's working directory, while the following positional arguments constrain included files. Confirm the effective inclusion behavior against the installed Credo version when uncertain. Do not use an unscoped Credo command for a focused audit. A full configured Credo scan is permitted only when its effective included and excluded roots fit the authorized audit scope. If they do not, constrain the scan or report the pass as NOT_RUN. Capture each command, stdout, stderr and original exit status separately in private scratch artifacts. Do not chain a scan that may report findings with `&&` or mask failure using `|| true`. Use a bounded command timeout supported by the environment. Do not expose raw secret-bearing diagnostics.
 
 ```sh
 # P1 — Conservative structural duplication (default baseline)
@@ -58,19 +60,27 @@ mix ex_dna lib/ --min-mass 40 --min-occurrences 2 --min-similarity 1.0 --literal
 # P3 — Near-miss structural matching (STANDARD / DEEP)
 mix ex_dna lib/ --min-mass 40 --min-occurrences 2 --min-similarity 0.85 --min-fuzzy-mass 80 --literal-mode abstract --normalize-pipes --format json
 
-# P4 — Test duplication, separate from application findings (DEEP only)
+# P4 — Test duplication, separate from application findings (DEEP and explicitly authorized test scope only)
 mix ex_dna test/ --min-mass 40 --min-occurrences 2 --min-similarity 1.0 --literal-mode abstract --normalize-pipes --format json
 
-# C1 — Existing default Credo quality profile, not a duplication-only profile
-mix credo --strict --format=json
+# C1 — Existing default Credo quality profile, constrained to the authorized paths
+mix credo suggest . 'lib/new_you/content/**/*.ex' --strict --format=json
 
-# C2 — Optional parity verification ONLY if installed and applicable
+# C2 — Optional parity verification only when configured plugin paths and settings match the authorized ExDNA comparison
 mix credo --config-name exdna-audit --strict --format=json
 ```
 
+P4 is available only under the DEEP profile and only when the user-authorized scope explicitly includes the named test paths. DEEP alone does not authorize test discovery. Never infer permission to scan tests from an application-only scope; skip P4 and record NOT_RUN with the reason when test paths are outside scope.
+
+Replace `test/` in P4 with the exact authorized test path or paths. If only a subset of tests is authorized, do not use the broader `test/` root. For every pass, report the authorized scope, actual discovered roots/files and exclusions; list skipped passes, including C2 parity, as NOT_RUN with the reason.
+
+C1's example is focused to the named path; substitute only paths included in the authorization. The unfiltered configured Credo command is allowed only when all effective configured roots are within the authorized audit scope. Credo 1.7.19 treats the first positional path as its working directory and subsequent positional paths as file inclusions for `suggest`, so retain `.` first and quote globs to keep shell expansion from changing the requested set.
+
+Run C2 only when the effective `ExDNA.Credo` plugin paths and every detection setting match the authorized ExDNA comparison. The plugin's configured paths are independent of `.ex_dna.exs` and may not honor the focused ExDNA arguments. Skip C2 for focused audits whenever those effective paths/settings differ or cannot be established; report the parity pass as NOT_RUN and state why. Do not broaden either scanner to force parity.
+
 P1–P4: use JSON stdout, not `--output` for JSON. Optional HTML/SARIF output uses supported `--output`; do not run another whole-repository pass merely to generate a second format. ExDNA 1.5.4 normally returns 1 when clones exist; validate report contents and completion rather than treating this as a tooling crash or a CI failure. Credo may return nonzero for reported issues; interpret its actual output and version-specific exit semantics. Invalid/truncated JSON, parse errors, crashes, timeouts, or unsupported flags are incomplete evidence even if the exit status resembles a normal finding result. Preserve parse warnings, unreadable paths and coverage limitations.
 
-P2/P3 are progressively broader hypotheses, not three independent populations. Preserve tool-reported clone types and similarity measures without inventing their meaning. Mass measures AST size, not runtime cost or severity. Credo issue counts are not defect counts. An ExDNA group can appear as multiple Credo occurrences; compare covered locations and effective configuration rather than expecting raw counts to equal. C2 is useful only when validating integration/parity or when requested. Do not run it on every review if P1 and prior parity evidence suffice. Do not combine the old Credo duplication check and ExDNA as independent evidence.
+P2/P3 are progressively broader hypotheses, not three independent populations. Preserve tool-reported clone types and similarity measures without inventing their meaning. Mass measures AST size, not runtime cost or severity. Credo issue counts are not defect counts. An ExDNA group can appear as multiple Credo occurrences; compare covered locations and effective configuration rather than expecting raw counts to equal. C2 is useful only when validating integration/parity or when requested and the effective configured ExDNA.Credo paths/settings match the requested comparison. Do not run it on every review if P1 and prior parity evidence suffice. Do not combine the old Credo duplication check and ExDNA as independent evidence.
 
 Do not change thresholds, exclusions, macro settings or issue priorities to improve the reported score. If noise warrants a proposed configuration change, report the tradeoff and request separate authority; keep baseline evidence comparable. Never suppress all Ash DSL or Phoenix boilerplate before inspection.
 
