@@ -57,7 +57,8 @@ defmodule NewYou.Commerce.FixtureCommercialCases do
   defp payer_refunds_locked(credentials, id) do
     case FixtureCorrectionSource.lock_purchase(id) do
       {:ok, %Purchase{} = purchase} -> authorize_payer_read(credentials, purchase)
-      _ -> :foreign
+      {:ok, nil} -> :foreign
+      _ -> {:error, :refund_history_unavailable}
     end
   end
 
@@ -97,12 +98,14 @@ defmodule NewYou.Commerce.FixtureCommercialCases do
     end
   end
 
-  # A proof can fail the disclosure write to show the history is then withheld
-  # and the rolled-back read leaves no evidence.
+  # A proof can fail the read after the disclosure write, so the rollback must
+  # withhold the history and leave no disclosure evidence.
   defp record_payer_disclosure(purchase) do
-    if Process.get({__MODULE__, :refund_read_fault}),
-      do: {:error, :disclosure_evidence_fault},
-      else: record_disclosure(purchase, purchase.payer_id, nil, :payer)
+    with {:ok, _} = written <- record_disclosure(purchase, purchase.payer_id, nil, :payer) do
+      if Process.get({__MODULE__, :refund_read_fault}),
+        do: {:error, :disclosure_evidence_fault},
+        else: written
+    end
   end
 
   def read(credentials, id, view), do: read(credentials, id, view, :any, %{})
