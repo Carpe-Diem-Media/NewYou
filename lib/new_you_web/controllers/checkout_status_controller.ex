@@ -50,7 +50,7 @@ if Mix.env() == :test do
         |> assign(:receipt_amount, receipt_amount(payment, snapshot.terms, locale))
 
       # Commerce owns the refund facts; a copy failure withholds the whole page.
-      case refunds(payment, credentials, id, locale) do
+      case refunds(payment, credentials, snapshot, locale) do
         {:ok, refunds} ->
           payment = payment_after_access(payment, rights)
           keys = Enum.uniq(payment_keys(payment) ++ access_keys(rights))
@@ -74,7 +74,13 @@ if Mix.env() == :test do
       |> render_keys(locale, :ok, keys ++ ["commerce.checkout.status.refresh"])
     end
 
-    defp refunds({:ok, state}, credentials, id, locale)
+    # Payer refund history covers bundle self-purchases only.
+    defp refunds(
+           {:ok, state},
+           credentials,
+           %{purchase_id: id, terms: %{product: :bundle}},
+           locale
+         )
          when state in [:verified, :verified_grant_pending] do
       case Commerce.read_fixture_payer_refund_history(credentials, id) do
         {:ok, []} ->

@@ -161,6 +161,7 @@ if Mix.env() == :test do
         messages: [],
         receipt_amount: nil,
         handoff: nil,
+        refunds: nil,
         refresh: nil
       )
     end
