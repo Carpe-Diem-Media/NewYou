@@ -217,10 +217,11 @@ defmodule NewYou.Identity.MagicLogin do
         :sha256,
         secret,
         :erlang.term_to_binary(
-          {"magic-login-account:v1",
+          {"magic-login-account:v2",
            AshAuthentication.Info.authentication_tokens_signing_algorithm!(Account), account.id,
            account.email, account.hashed_password, account.email_verified?,
-           account.credential_status, account.account_status, account.security_posture},
+           account.credential_status, account.account_status, account.security_posture,
+           account.credential_version, account.security_version},
           [:deterministic]
         )
       )
