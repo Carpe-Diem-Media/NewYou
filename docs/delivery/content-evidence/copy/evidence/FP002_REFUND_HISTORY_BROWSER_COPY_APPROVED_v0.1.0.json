@@ -1,0 +1,256 @@
+{
+  "packet_id": "FP002_REFUND_HISTORY_BROWSER_COPY_APPROVED",
+  "version": "0.1.0",
+  "source_candidate": {
+    "filename": "FP002_REFUND_HISTORY_CANDIDATE_v0.1.0.md",
+    "sha256": "ef4b7531302db21e476da33c5ab7256898e6ba59fe5b9b27e25cf0791cf03c42",
+    "locale_index_filename": "FP002_REFUND_HISTORY_CANDIDATE_v0.1.0.sha256.json",
+    "locale_index_sha256": "0160c4647d5f818c8c03ac8da13139313b18f4b583fa743b24fae52668a07581",
+    "candidate_commit": "3442d5367a410be596c16a4329abe55fc8e4796a",
+    "candidate_flags": {
+      "development_eligible": false,
+      "production_eligible": false
+    }
+  },
+  "development_approval": {
+    "previous_state": "candidate",
+    "state": "development_approved",
+    "context": "fp002_payer_refund_history_provider_disabled_synthetic_test_bundle_self_purchase_checkout_status",
+    "requires_canonical_integration": true,
+    "requires_current_eligibility_and_independent_ready_check": true,
+    "runtime_authority": false,
+    "production_eligible": false
+  },
+  "approval_source": {
+    "work_item": "WELL-277",
+    "work_item_id": "2f6105dc-c6b1-46d0-b13f-2700ed91a2de",
+    "attribution": "Explicit owner decisions given in ChatGPT and recorded in Plane by Master Gate. They are not direct owner-authored Plane submissions. One accountable owner self-attested the Content & Media, Commerce, English-language and Afrikaans-language capacities. Separate receipts record each decision. The attestation supplies neither credential verification, professional Legal or Privacy sign-off nor runtime role grants.",
+    "wording_decision_record": "6fc7abff-a2f9-4a32-a6fd-a58b0eb73c14",
+    "comment_digest_format": "SHA-256 of exact UTF-8 Plane comment_stripped bytes. No added newline.",
+    "authority": [
+      "Copy governance §6",
+      "DEC-320"
+    ],
+    "precedent": "WELL-198 FP002_S2_CHECKOUT_BROWSER_COPY_APPROVED v0.2.0 packet structure. Its approvals apply only to its own scope."
+  },
+  "approval_receipts": [
+    {
+      "comment_id": "74383fe7-db2f-4077-b1e8-ae1ac8e9b615",
+      "actor": "2d75ac08-a11c-4fe1-9545-c1d885f83955",
+      "created_by": "2d75ac08-a11c-4fe1-9545-c1d885f83955",
+      "created_at": "2026-12-08T06:55:52.460984Z",
+      "updated_at": "2026-12-08T06:55:52.460998Z",
+      "edited_at": null,
+      "created_via": "Plane MCP",
+      "capacity": "owner_capacity_attestation",
+      "decision": "attested",
+      "comment_sha256": "6f137e78b5836a568a16f6dbaf6b9e8e3bba814bf5a50cc32f2c401ec68decd3",
+      "candidate_sha256": "ef4b7531302db21e476da33c5ab7256898e6ba59fe5b9b27e25cf0791cf03c42",
+      "owner_statement": "I attest that I personally hold the Content & Media, Commerce, English-language and Afrikaans-language approval capacities for this decision."
+    },
+    {
+      "comment_id": "6b301d2c-2991-4250-9201-7ff942917c9e",
+      "actor": "2d75ac08-a11c-4fe1-9545-c1d885f83955",
+      "created_by": "2d75ac08-a11c-4fe1-9545-c1d885f83955",
+      "created_at": "2026-12-08T06:56:05.270334Z",
+      "updated_at": "2026-12-08T06:56:05.270348Z",
+      "edited_at": null,
+      "created_via": "Plane MCP",
+      "capacity": "content_media",
+      "decision": "approved_with_restrictions",
+      "comment_sha256": "14b26b00fc7165c867d0a9c92930d2d7b0de2c1bb59bf7458297cd90e39f18d1",
+      "candidate_sha256": "ef4b7531302db21e476da33c5ab7256898e6ba59fe5b9b27e25cf0791cf03c42",
+      "owner_statement": "Approved with the candidate's stated restrictions."
+    },
+    {
+      "comment_id": "0df599ab-4ba8-4258-b3dd-b673e725ef70",
+      "actor": "2d75ac08-a11c-4fe1-9545-c1d885f83955",
+      "created_by": "2d75ac08-a11c-4fe1-9545-c1d885f83955",
+      "created_at": "2026-12-08T06:56:13.094850Z",
+      "updated_at": "2026-12-08T06:56:13.094861Z",
+      "edited_at": null,
+      "created_via": "Plane MCP",
+      "capacity": "commerce",
+      "decision": "approved_with_restrictions",
+      "comment_sha256": "4d384cdf540d45c12d2d5f0a9378a208c8481475646637d2b3b909f694fb0f7f",
+      "candidate_sha256": "ef4b7531302db21e476da33c5ab7256898e6ba59fe5b9b27e25cf0791cf03c42",
+      "owner_statement": "Approved with the candidate's stated restrictions, including disclosure of the payer's own authoritative component refund amount, currency and status."
+    },
+    {
+      "comment_id": "06ddcda0-9435-4637-bc34-79612fd1ff53",
+      "actor": "2d75ac08-a11c-4fe1-9545-c1d885f83955",
+      "created_by": "2d75ac08-a11c-4fe1-9545-c1d885f83955",
+      "created_at": "2026-12-08T06:56:15.170176Z",
+      "updated_at": "2026-12-08T06:56:15.170187Z",
+      "edited_at": null,
+      "created_via": "Plane MCP",
+      "capacity": "english_language",
+      "decision": "approved_with_restrictions",
+      "comment_sha256": "7d4a7f98245ad6050bd0bf3c51020b7af80356e2cc6796f033249a5383b0548b",
+      "candidate_sha256": "ef4b7531302db21e476da33c5ab7256898e6ba59fe5b9b27e25cf0791cf03c42",
+      "owner_statement": "All six exact English strings approved."
+    },
+    {
+      "comment_id": "c3b2fa53-35d6-4b26-b4d1-ae470638c0bc",
+      "actor": "2d75ac08-a11c-4fe1-9545-c1d885f83955",
+      "created_by": "2d75ac08-a11c-4fe1-9545-c1d885f83955",
+      "created_at": "2026-12-08T06:56:17.857711Z",
+      "updated_at": "2026-12-08T06:56:17.857724Z",
+      "edited_at": null,
+      "created_via": "Plane MCP",
+      "capacity": "afrikaans_language",
+      "decision": "approved_with_restrictions",
+      "comment_sha256": "9ab173b4cf6d76368796862efa139d0d7a2e4fa0de7dbe27ec71f4ea98e8bfb7",
+      "candidate_sha256": "ef4b7531302db21e476da33c5ab7256898e6ba59fe5b9b27e25cf0791cf03c42",
+      "owner_statement": "All six exact Afrikaans strings approved."
+    },
+    {
+      "comment_id": "15498be3-b161-41e2-b379-5061f1e2e1de",
+      "actor": "2d75ac08-a11c-4fe1-9545-c1d885f83955",
+      "created_by": "2d75ac08-a11c-4fe1-9545-c1d885f83955",
+      "created_at": "2026-12-08T06:56:23.730082Z",
+      "updated_at": "2026-12-08T06:56:23.730096Z",
+      "edited_at": null,
+      "created_via": "Plane MCP",
+      "capacity": "specialist_applicability",
+      "decision": "accepted_bounded_non_applicability",
+      "comment_sha256": "8c180a19be291658bcb29b30137cba2e95941a2a518e1b13b6a5dfe9bf24111b",
+      "candidate_sha256": "ef4b7531302db21e476da33c5ab7256898e6ba59fe5b9b27e25cf0791cf03c42",
+      "owner_statement": "I accept the Master Gate's bounded Legal, Privacy and Entitlements non-applicability decisions for this synthetic, provider-disabled TEST scope only."
+    }
+  ],
+  "independent_candidate_verification": {
+    "work_item": "WELL-277",
+    "comment_ids": [
+      "ea973575-0c30-48b3-8b05-02aeff733c41",
+      "df4200d1-c54f-467f-a298-f9c849a1123a"
+    ],
+    "certification_comment_sha256": "1983085e7c1cda14922ea2738b741cdbd8e40a6b54bc81c46e1d9f9aa1cf7fc2",
+    "reviewed_candidate_sha256": "ef4b7531302db21e476da33c5ab7256898e6ba59fe5b9b27e25cf0791cf03c42",
+    "reviewed_locale_index_sha256": "0160c4647d5f818c8c03ac8da13139313b18f4b583fa743b24fae52668a07581",
+    "reviewed_source_head": "3442d5367a410be596c16a4329abe55fc8e4796a",
+    "baseline": "5759824c2b81cc5344a4458958d777314a4b6b61",
+    "disposition": "Remote candidate publication PASS. Content-evidence publication authorised. Application implementation not authorised. Review of this publication head and the independent Ready assessment are separate.",
+    "not_a_github_approved_review": true
+  },
+  "financial_lifecycle": {
+    "states": [
+      "no_applicable_refund",
+      "owed",
+      "processed"
+    ],
+    "presentation_only_states": [
+      "unavailable"
+    ],
+    "owed_is_not_processing": true,
+    "processed_wording_independent_of_acknowledgement": true
+  },
+  "rendering_restrictions": {
+    "scope": "Payer only, on the provider-disabled TEST bundle self-purchase checkout status page. The original verified primary payment and its non-dispatchable local Finance component refund obligations only.",
+    "source": "Commerce owns the refund amount, component, currency and status. Never derive them from current pricing, entitlement state, aggregate purchase correction_status or the receipt total. Entitlements alone decides current access, and refund lines make no access claim.",
+    "states": "Confirmed absence of an applicable refund renders no refund section. An authorised read that is unavailable, invalid, incomplete or fails required evidence renders the title and commerce.refund.history.unavailable with no amount or component. An unauthorised request renders no refund section and keeps the existing S2 commerce.checkout.session.required or commerce.checkout.status.unavailable denial, revealing neither existence nor amount.",
+    "audit": "Preserve current Identity session, payer relationship, Privacy, purpose and source checks and the applicable protected disclosure Audit evidence. No audit-free read is authorised. Repeated reads change no payment, refund, right, decision or consequence record; only governed Audit effects may occur.",
+    "token": "{{refund_amount}} is the locale-formatted ZAR amount from the Commerce refund record's minor units and currency, using the {{active_price}} formatter. It appears exactly once in each component key and in no other key.",
+    "fail_closed": "Require supported owner facts, exact eligible key, locale, token and version. No silent locale fallback or ad hoc replacement.",
+    "ordering": "At most one line per refunded component, Assessment then Plan. Payment, refund and entitlement lines stay separate."
+  },
+  "specialist_applicability": {
+    "decision_receipt": "15498be3-b161-41e2-b379-5061f1e2e1de",
+    "decision": "accepted_bounded_non_applicability",
+    "legal": "No professional Legal sign-off. Synthetic provider-disabled TEST refunds only. Excludes statutory refund-rights statements, real transactions and lawful sale.",
+    "privacy": "No professional Privacy sign-off. Synthetic identities and the payer's own minimised refund facts only.",
+    "entitlements": "Not applicable to this wording. No refund key states or implies access; existing entitlement keys are unchanged.",
+    "release_requirements": "Real participant use, production or paid pilot require separate applicable commercial, legal, Privacy, provider-operation and release decisions. No release approval is recorded."
+  },
+  "exclusions": [
+    "acknowledgement mechanics",
+    "settlement timing or bank-credit promises",
+    "dispatchable or provider-backed refunds and any Paystack operation",
+    "excess refunds and any refund without a component",
+    "gift, sponsorship and code purchases",
+    "recipient-only views, which stay right-only",
+    "Support, Finance and staff internals, provider evidence and operational metadata",
+    "notifications and email",
+    "other commerce.refund.family states",
+    "production use"
+  ],
+  "s2_preservation": {
+    "packet": "FP002_S2_CHECKOUT_BROWSER_COPY_APPROVED_v0.2.0.json",
+    "sha256": "05bd083893e90ada04611ebcabb102ad61e00472a88c3becba430c0863c32bd9",
+    "statement": "This separate packet leaves the S2 packet bytes, digest and accepted checkout disclosure identities unchanged."
+  },
+  "registry_mirror": {
+    "copy_registry_changed": false,
+    "reason": "COPY_REGISTRY.json is a review-workspace mirror whose exact bytes are pinned by the P8-05 runtime copy module, its controller test and the password-reset evidence validator. Changing it would require application changes. This packet and its delivery router entry are the canonical evidence, as for S2. commerce.refund.family stays draft."
+  },
+  "refund_history_copy_items": [
+    {
+      "key": "commerce.refund.history.title",
+      "class": "A",
+      "context": "heading for an authorised refund section",
+      "tokens": [],
+      "en": "Refunds",
+      "af": "Terugbetalings",
+      "en_sha256": "0942c1799b5a167623a85f4d8818a07e0701b2a9d398630d0b964a732fd86b5d",
+      "af_sha256": "6673c80d5e6d76ace33bfc417b2342e86054fc7497f8b74534f3c41e2a6367a4"
+    },
+    {
+      "key": "commerce.refund.assessment.owed",
+      "class": "A",
+      "context": "Assessment component refund owed, payer only",
+      "tokens": [
+        "refund_amount"
+      ],
+      "en": "A refund of {{refund_amount}} for the assessment part of your order is due to you.",
+      "af": "’n Terugbetaling van {{refund_amount}} vir die assesseringsdeel van jou bestelling is aan jou verskuldig.",
+      "en_sha256": "a032cf59f6ea97d0b46f40f99997343b394a116c202ea64e33e94faad60039eb",
+      "af_sha256": "38fbb41be2a49ebfd830f458137cf99f1db28fe69acbf74ce26ab4fcd3b25e87"
+    },
+    {
+      "key": "commerce.refund.plan.owed",
+      "class": "A",
+      "context": "Plan component refund owed, payer only",
+      "tokens": [
+        "refund_amount"
+      ],
+      "en": "A refund of {{refund_amount}} for the plan part of your order is due to you.",
+      "af": "’n Terugbetaling van {{refund_amount}} vir die plandeel van jou bestelling is aan jou verskuldig.",
+      "en_sha256": "f246b1d885fb6f040e98a894d0850f169e46e04bd81251818a77159fb1e10ebe",
+      "af_sha256": "37fd9a26bb639736c802d035476ce2aee68e1a9957b2e1aa75d6afb1d0366721"
+    },
+    {
+      "key": "commerce.refund.assessment.processed",
+      "class": "A",
+      "context": "Assessment component refund processed, payer only",
+      "tokens": [
+        "refund_amount"
+      ],
+      "en": "A refund of {{refund_amount}} for the assessment part of your order has been processed.",
+      "af": "’n Terugbetaling van {{refund_amount}} vir die assesseringsdeel van jou bestelling is verwerk.",
+      "en_sha256": "4f1dc38f2054daea887ca0929a4f19f5f15579d88c84622f56e1ab06bdfcb692",
+      "af_sha256": "79f70b10f10f40974abe89449b30951d12dbf991d1fd0c1bd0dc5d6a594390e8"
+    },
+    {
+      "key": "commerce.refund.plan.processed",
+      "class": "A",
+      "context": "Plan component refund processed, payer only",
+      "tokens": [
+        "refund_amount"
+      ],
+      "en": "A refund of {{refund_amount}} for the plan part of your order has been processed.",
+      "af": "’n Terugbetaling van {{refund_amount}} vir die plandeel van jou bestelling is verwerk.",
+      "en_sha256": "f54f444b451f95008c5b7dd9b5ff037b9fcb4147ff3a26ef8fa24aa747faa502",
+      "af_sha256": "81f5b5fadabb24e5dfb9f7a086398dde5d945a0101af6e70c5016ecd0b65f0fe"
+    },
+    {
+      "key": "commerce.refund.history.unavailable",
+      "class": "A",
+      "context": "authorised refund read unavailable",
+      "tokens": [],
+      "en": "Refund information is currently unavailable.",
+      "af": "Inligting oor terugbetalings is tans nie beskikbaar nie.",
+      "en_sha256": "514a5e228178e174d4fb3d913d1d8965dc8474cb5ae1298f0e8f784d45a8cd4e",
+      "af_sha256": "2ce4d94b8dd69eb9270703b7e3fa8496c7f703f44e0c657ed4a03e7a4595f156"
+    }
+  ]
+}
