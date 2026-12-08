@@ -47,6 +47,91 @@ defmodule NewYou.Content.RecoveryBrowserCopyTest do
     assert af["identity.recovery.request.title"] == "Herstel jou rekening"
   end
 
+  test "candidate binding predicate rejects stale current Product digests" do
+    governance = Jason.decode!(File.read!(Path.join(@root, @governance)))
+    packet = Jason.decode!(File.read!(Path.join(@root, @packet)))
+    candidate_bindings = packet["candidate"]["authority_sha256"]
+
+    refute RecoveryBrowserCopy.product_bindings_current?(governance, candidate_bindings)
+
+    current_documents =
+      Enum.map(governance["governing_documents"], fn
+        %{"document_id" => "PLATFORM_PRODUCT_LAW"} = document ->
+          Map.put(document, "sha256", String.duplicate("a", 64))
+
+        %{"document_id" => "PRODUCT_DECISIONS"} = document ->
+          Map.put(document, "sha256", String.duplicate("b", 64))
+
+        document ->
+          document
+      end)
+
+    refute RecoveryBrowserCopy.product_bindings_current?(
+             Map.put(governance, "governing_documents", current_documents),
+             candidate_bindings
+           )
+
+    platform_only =
+      Map.put(
+        candidate_bindings,
+        "docs/governance/product/00_PLATFORM_v1.22.0.md",
+        String.duplicate("a", 64)
+      )
+
+    decisions_only =
+      Map.put(
+        candidate_bindings,
+        "docs/governance/product/01_DECISIONS_v1.22.0.md",
+        String.duplicate("b", 64)
+      )
+
+    refute RecoveryBrowserCopy.product_bindings_current?(
+             Map.put(governance, "governing_documents", current_documents),
+             platform_only
+           )
+
+    refute RecoveryBrowserCopy.product_bindings_current?(
+             Map.put(governance, "governing_documents", current_documents),
+             decisions_only
+           )
+
+    exact_bindings = %{
+      "docs/governance/product/00_PLATFORM_v1.22.0.md" => String.duplicate("a", 64),
+      "docs/governance/product/01_DECISIONS_v1.22.0.md" => String.duplicate("b", 64)
+    }
+
+    assert RecoveryBrowserCopy.product_bindings_current?(
+             Map.put(governance, "governing_documents", current_documents),
+             exact_bindings
+           )
+  end
+
+  test "requires exactly one current router entry and a binding for each Product document" do
+    governance = Jason.decode!(File.read!(Path.join(@root, @governance)))
+    documents = governance["governing_documents"]
+
+    bindings = %{
+      "docs/governance/product/00_PLATFORM_v1.22.0.md" =>
+        Enum.find(documents, &(&1["document_id"] == "PLATFORM_PRODUCT_LAW"))["sha256"],
+      "docs/governance/product/01_DECISIONS_v1.22.0.md" =>
+        Enum.find(documents, &(&1["document_id"] == "PRODUCT_DECISIONS"))["sha256"]
+    }
+
+    assert RecoveryBrowserCopy.product_bindings_current?(governance, bindings)
+
+    refute RecoveryBrowserCopy.product_bindings_current?(
+             governance,
+             Map.delete(bindings, "docs/governance/product/01_DECISIONS_v1.22.0.md")
+           )
+
+    duplicate = Enum.find(documents, &(&1["document_id"] == "PLATFORM_PRODUCT_LAW"))
+
+    refute RecoveryBrowserCopy.product_bindings_current?(
+             Map.put(governance, "governing_documents", [duplicate | documents]),
+             bindings
+           )
+  end
+
   test "denies an unsupported locale instead of falling back" do
     assert {:error, :content_ineligible} = RecoveryBrowserCopy.load("fr")
   end

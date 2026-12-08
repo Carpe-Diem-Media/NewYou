@@ -1,9 +1,9 @@
-# Optional early-commencement authorization — EN/AF review candidate v0.1.0
+# Optional early-commencement authorization — EN/AF review candidate v0.2.0
 
 **Status:** DRAFT / NOT PROFESSIONALLY APPROVED / HARD BLOCKED UNTIL PER-TRANSACTION LEGAL CLASSIFICATION<br>
-**Candidate ID:** `NEWYOU-EARLY-COMMENCEMENT-AUTHORIZATION-EN-AF-RC-0.1.0`<br>
-**Authority:** Product Law v1.22.0 §21A.6 "Statutory cooling-off and optional early commencement"; DEC-331<br>
-**Relationship:** Successor candidate to `copy/commerce/checkout/EARLY_PERFORMANCE_INSTRUCTION_SHELL_BLOCKED_v0.1.0.md` (`LUX-ECTA-001`). That shell stays unchanged and blocked.
+**Candidate ID:** `NEWYOU-EARLY-COMMENCEMENT-AUTHORIZATION-EN-AF-RC-0.2.0`<br>
+**Authority:** Proposed Product Law v1.22.0 §21A.6 "Statutory cooling-off and optional early commencement"; DEC-331. Adoption and professional review remain pending.<br>
+**Relationship:** Successor candidate to [`EARLY_PERFORMANCE_INSTRUCTION_SHELL_BLOCKED_v0.1.0.md`](../../copy/commerce/checkout/EARLY_PERFORMANCE_INSTRUCTION_SHELL_BLOCKED_v0.1.0.md) (`LUX-ECTA-001`). That shell stays unchanged and blocked.
 
 ## Use condition
 

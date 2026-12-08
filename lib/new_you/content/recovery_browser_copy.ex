@@ -9,6 +9,7 @@ defmodule NewYou.Content.RecoveryBrowserCopy do
   @filename "#{@document}_v0.4.0.json"
   @path "docs/delivery/content-evidence/copy/evidence/#{@filename}"
   @sha "6e253758d72e3c3139fe01e806b1e0058988227abde663c59c616cbae8dd599b"
+  @current_product_authorities ["PLATFORM_PRODUCT_LAW", "PRODUCT_DECISIONS"]
 
   @doc "Load the exact approved wording for the requested locale. Missing or changed evidence denies use."
   @spec load(String.t()) :: {:ok, %{String.t() => String.t()}} | {:error, :content_ineligible}
@@ -20,7 +21,9 @@ defmodule NewYou.Content.RecoveryBrowserCopy do
          {:ok, _} <- ProductAuthority.historical_bindings(governance, &read/1),
          {:ok, bytes} <- read(@path),
          true <- digest(bytes) == @sha,
-         {:ok, %{"candidate" => %{"copy_items" => items}}} <- Jason.decode(bytes) do
+         {:ok, %{"candidate" => %{"copy_items" => items, "authority_sha256" => bindings}}} <-
+           Jason.decode(bytes),
+         true <- product_bindings_current?(governance, bindings) do
       # The pinned approval envelope binds all 36 translations and receipts.
       {:ok, Map.new(items, &{&1["key"], &1["locales"][locale]["text"]})}
     else
@@ -31,6 +34,24 @@ defmodule NewYou.Content.RecoveryBrowserCopy do
   end
 
   def load(_), do: {:error, :content_ineligible}
+
+  # The loader calls this only after ProductAuthority validates the current document pair.
+  @doc false
+  def product_bindings_current?(%{"governing_documents" => documents}, bindings)
+      when is_list(documents) and is_map(bindings) do
+    Enum.all?(@current_product_authorities, fn document_id ->
+      case Enum.filter(documents, &(&1["document_id"] == document_id)) do
+        [%{"repository_path" => path, "sha256" => sha256}]
+        when is_binary(path) and is_binary(sha256) ->
+          Map.get(bindings, path) == sha256
+
+        _ ->
+          false
+      end
+    end)
+  end
+
+  def product_bindings_current?(_, _), do: false
 
   defp routed?(%{"delivery_contracts" => contracts}) when is_list(contracts) do
     Enum.filter(contracts, &(&1["document_id"] == @document)) == [
