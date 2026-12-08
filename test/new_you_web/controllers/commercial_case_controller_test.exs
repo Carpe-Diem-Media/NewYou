@@ -69,7 +69,16 @@ defmodule NewYouWeb.CommercialCaseControllerTest do
               |> Ash.read!(authorize?: false)
 
             assert length(rights) == 2
-            assert [1, 0, 2, 1] = Enum.map(checkout_effects(purchase_id), &length/1)
+
+            # Original durable identities, captured before any correction.
+            assert [[original_payment], [], original_rights, [original_consequence]] =
+                     checkout_effects(purchase_id)
+
+            assert original_payment.id == paid.payment.id
+            assert original_consequence.id == paid.consequence
+            assert original_rights == Enum.sort_by(rights, & &1.id)
+            payer_purchases = payer_purchase_ids(paid.payer.account_id)
+            assert MapSet.new([purchase_id, unrelated.purchase_id]) == payer_purchases
             foreign = verified_party()
 
             for locale <- ["en", "af"] do
@@ -119,11 +128,7 @@ defmodule NewYouWeb.CommercialCaseControllerTest do
             assert {:ok, %{assessment: :available_unused, plan: :held_unconsumed}} =
                      Entitlements.fixture_purchase_rights(paid.payer.credentials, purchase_id)
 
-            assert_checkout_status(paid, [
-              "commerce.payment.reason.verified",
-              "commerce.entitlement.assessment.available",
-              "commerce.entitlement.plan.held"
-            ])
+            assert_checkout_status(paid, %{assessment: "available", plan: "held"})
 
             page = html_response(open(c.maker, "finance", c.case_id, c.g.inspect, 0), 200)
             sibling_label = right_of(page, sibling)
@@ -224,11 +229,8 @@ defmodule NewYouWeb.CommercialCaseControllerTest do
             assert receipt.amount_minor == 54_900
             assert :ok = PaidFixtureBundle.process!(paid, refund)
 
-            assert_checkout_status(paid, [
-              "commerce.payment.reason.verified",
-              "commerce.entitlement.#{component}.lost",
-              "commerce.entitlement.#{sibling}.#{sibling_suffix}"
-            ])
+            corrected_status = %{component => "lost", sibling => sibling_suffix}
+            assert_checkout_status(paid, corrected_status)
 
             # Effective access ends at processed settlement; the durable right
             # changes only when the entitlement consequence is acknowledged.
@@ -311,6 +313,35 @@ defmodule NewYouWeb.CommercialCaseControllerTest do
             assert closed_decision.payment_id == paid.payment.id
             assert closed_decision.allocation == component
 
+            # Original-to-final identity: correction, acknowledgement and
+            # closure replaced or duplicated none of the original records.
+            assert Ash.get!(NewYou.Commerce.Purchase, purchase_id, authorize?: false) == purchase
+
+            assert {:ok, snapshot} =
+                     NewYou.Commerce.OfferAdmission.snapshot(paid.payer.credentials, purchase_id)
+
+            assert snapshot == paid.accepted
+            assert payer_purchase_ids(paid.payer.account_id) == payer_purchases
+
+            assert [[^original_payment], [final_refund], final_rights, [^original_consequence]] =
+                     checkout_effects(purchase_id)
+
+            assert final_refund == acknowledged
+            assert Enum.map(final_rights, & &1.id) == Enum.map(original_rights, & &1.id)
+
+            for right <- final_rights do
+              if right.id == affected.id do
+                assert right.state == :ended
+
+                assert Map.take(right, [:purchase_id, :component, :payment_id, :recipient_id]) ==
+                         Map.take(affected, [:purchase_id, :component, :payment_id, :recipient_id])
+              else
+                assert right == sibling_right
+              end
+            end
+
+            assert [^closed_decision] = decisions(c.case_id)
+
             assert {:ok, %{correction_status: :processed}} =
                      Commerce.read_fixture_commercial_case(
                        paid.payer.credentials,
@@ -351,11 +382,7 @@ defmodule NewYouWeb.CommercialCaseControllerTest do
             decided = decisions(c.case_id)
 
             for _ <- 1..3 do
-              assert_checkout_status(paid, [
-                "commerce.payment.reason.verified",
-                "commerce.entitlement.#{component}.lost",
-                "commerce.entitlement.#{sibling}.#{sibling_suffix}"
-              ])
+              assert_checkout_status(paid, corrected_status)
             end
 
             # Whole persisted rows, not counts: a read must neither add nor
@@ -1382,6 +1409,13 @@ defmodule NewYouWeb.CommercialCaseControllerTest do
     assert conn.status == 403
   end
 
+  defp payer_purchase_ids(payer_id) do
+    NewYou.Commerce.Purchase
+    |> Ash.Query.filter(payer_id == ^payer_id)
+    |> Ash.read!(authorize?: false)
+    |> MapSet.new(& &1.id)
+  end
+
   defp checkout_effects(purchase_id) do
     for resource <- [
           NewYou.Commerce.VerifiedPayment,
@@ -1404,7 +1438,10 @@ defmodule NewYouWeb.CommercialCaseControllerTest do
     assert view.right_status == rights
   end
 
-  defp assert_checkout_status(paid, keys) do
+  # `rights` maps each component to its one expected entitlement suffix. The
+  # heading is the verified payment line and the rendered status messages are
+  # exactly those right lines, so a premature, contradictory or stale line fails.
+  defp assert_checkout_status(paid, rights) do
     for locale <- ["en", "af"] do
       conn =
         :get
@@ -1424,19 +1461,51 @@ defmodule NewYouWeb.CommercialCaseControllerTest do
 
       assert conn.resp_body =~ Phoenix.HTML.safe_to_string(Phoenix.HTML.html_escape(receipt))
 
-      for key <- keys do
-        assert {:ok, message} = NewYouWeb.CheckoutCopy.fetch(key, locale)
-        assert conn.resp_body =~ Phoenix.HTML.safe_to_string(Phoenix.HTML.html_escape(message))
-      end
+      document = LazyHTML.from_document(conn.resp_body)
 
-      # A component shows exactly one right state: a lost right never keeps
-      # its earlier available or held line.
-      for {component, earlier} <- [assessment: "available", plan: "held"],
-          "commerce.entitlement.#{component}.lost" in keys do
-        {:ok, stale} =
-          NewYouWeb.CheckoutCopy.fetch("commerce.entitlement.#{component}.#{earlier}", locale)
+      assert {:ok, verified} =
+               NewYouWeb.CheckoutCopy.fetch("commerce.payment.reason.verified", locale)
 
-        refute conn.resp_body =~ Phoenix.HTML.safe_to_string(Phoenix.HTML.html_escape(stale))
+      assert document |> LazyHTML.query("h1#checkout-status") |> LazyHTML.text() |> String.trim() ==
+               verified
+
+      messages =
+        document
+        |> LazyHTML.query(~s([role="status"] p))
+        |> Enum.map(&String.trim(LazyHTML.text(&1)))
+
+      expected =
+        for {component, suffix} <- Enum.sort(rights) do
+          assert {:ok, message} =
+                   NewYouWeb.CheckoutCopy.fetch(
+                     "commerce.entitlement.#{component}.#{suffix}",
+                     locale
+                   )
+
+          message
+        end
+
+      assert messages == expected
+
+      # Each component renders exactly one of its approved right lines.
+      for {component, suffix} <- rights do
+        approved =
+          for state <- ~w(available held lost suspended restored),
+              {:ok, message} <-
+                [
+                  NewYouWeb.CheckoutCopy.fetch(
+                    "commerce.entitlement.#{component}.#{state}",
+                    locale
+                  )
+                ],
+              into: %{},
+              do: {state, message}
+
+        assert Map.has_key?(approved, suffix)
+        assert approved |> Map.values() |> Enum.uniq() |> length() == map_size(approved)
+
+        assert Enum.filter(approved, fn {_, message} -> message in messages end) ==
+                 [{suffix, approved[suffix]}]
       end
     end
   end
