@@ -10,6 +10,7 @@ defmodule NewYou.Content.RecoveryBrowserCopyTest do
   @governance "docs/governance/CURRENT_GOVERNANCE_ROUTER.json"
   @packet "docs/delivery/content-evidence/copy/evidence/FP001_RECOVERY_PHASE9_BROWSER_COPY_APPROVED_v0.5.0.json"
   @historical_packet "docs/delivery/content-evidence/copy/evidence/FP001_RECOVERY_PHASE9_BROWSER_COPY_APPROVED_v0.4.0.json"
+  @historical_packet_sha "6e253758d72e3c3139fe01e806b1e0058988227abde663c59c616cbae8dd599b"
   @candidate "docs/delivery/content-evidence/copy/evidence/WELL183_RECOVERY_PHASE9_BROWSER_COPY_CANDIDATE_v0.5.0.json"
   @product_documents [
     "docs/governance/product/00_PLATFORM_v1.19.0.md",
@@ -68,12 +69,15 @@ defmodule NewYou.Content.RecoveryBrowserCopyTest do
     assert af["identity.recovery.request.title"] == "Herstel jou rekening"
   end
 
-  test "the loader denies the stale v0.4 approval after current ProductAuthority validation", %{
+  test "the loader rejects stale authority bindings after validating current ProductAuthority", %{
     root: root
   } do
     governance = Jason.decode!(File.read!(Path.join(root, @governance)))
     current_packet = Jason.decode!(File.read!(Path.join(root, @packet)))
-    historical_packet = Jason.decode!(File.read!(Path.join(root, @historical_packet)))
+    historical_bytes = File.read!(Path.join(root, @historical_packet))
+    historical_packet = Jason.decode!(historical_bytes)
+    historical_sha = Base.encode16(:crypto.hash(:sha256, historical_bytes), case: :lower)
+    historical_filename = Path.basename(@historical_packet)
 
     assert {:ok, _v1_19_bindings} =
              ProductAuthority.historical_bindings(governance, reader(root))
@@ -89,14 +93,26 @@ defmodule NewYou.Content.RecoveryBrowserCopyTest do
            )
 
     assert {:ok, _current_copy} = RecoveryBrowserCopy.load("en")
+    assert historical_sha == @historical_packet_sha
 
-    File.write!(
-      Path.join(root, @packet),
-      File.read!(Path.join(root, @historical_packet))
-    )
+    edit_json(root, @delivery, fn delivery ->
+      update_route(delivery, fn route ->
+        route
+        |> Map.put("canonical_filename", historical_filename)
+        |> Map.put("repository_path", @historical_packet)
+        |> Map.put("sha256", historical_sha)
+      end)
+    end)
 
-    assert {:error, :content_ineligible} = RecoveryBrowserCopy.load("en")
-    assert {:error, :content_ineligible} = RecoveryBrowserCopy.load("af")
+    for locale <- ["en", "af"] do
+      assert {:error, :content_ineligible} =
+               RecoveryBrowserCopy.load_with_pins_for_test(
+                 locale,
+                 historical_filename,
+                 @historical_packet,
+                 historical_sha
+               )
+    end
   end
 
   test "rejects explicit historical Recovery bindings after ProductAuthority validates the current pair",

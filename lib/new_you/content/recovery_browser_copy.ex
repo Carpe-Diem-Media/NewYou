@@ -14,13 +14,27 @@ defmodule NewYou.Content.RecoveryBrowserCopy do
   @doc "Load the exact approved wording for the requested locale. Missing or changed evidence denies use."
   @spec load(String.t()) :: {:ok, %{String.t() => String.t()}} | {:error, :content_ineligible}
   def load(locale) when locale in ["en", "af"] do
+    load_pinned(locale, @filename, @path, @sha)
+  end
+
+  def load(_), do: {:error, :content_ineligible}
+
+  if Mix.env() == :test do
+    # Test-only pins exercise the same loader pipeline against stale authority bindings.
+    @doc false
+    def load_with_pins_for_test(locale, filename, path, sha) do
+      load_pinned(locale, filename, path, sha)
+    end
+  end
+
+  defp load_pinned(locale, filename, path, sha) when locale in ["en", "af"] do
     with true <- @enabled,
          {:ok, delivery} <- json("docs/delivery/CURRENT_DELIVERY_ROUTER.json"),
-         true <- routed?(delivery),
+         true <- routed?(delivery, filename, path, sha),
          {:ok, governance} <- json("docs/governance/CURRENT_GOVERNANCE_ROUTER.json"),
          {:ok, _} <- ProductAuthority.historical_bindings(governance, &read/1),
-         {:ok, bytes} <- read(@path),
-         true <- digest(bytes) == @sha,
+         {:ok, bytes} <- read(path),
+         true <- digest(bytes) == sha,
          {:ok, %{"candidate" => %{"copy_items" => items, "authority_sha256" => bindings}}} <-
            Jason.decode(bytes),
          true <- product_bindings_current?(governance, bindings) do
@@ -32,8 +46,6 @@ defmodule NewYou.Content.RecoveryBrowserCopy do
   rescue
     _ -> {:error, :content_ineligible}
   end
-
-  def load(_), do: {:error, :content_ineligible}
 
   # The loader calls this only after ProductAuthority validates the current document pair.
   @doc false
@@ -53,13 +65,14 @@ defmodule NewYou.Content.RecoveryBrowserCopy do
 
   def product_bindings_current?(_, _), do: false
 
-  defp routed?(%{"delivery_contracts" => contracts}) when is_list(contracts) do
+  defp routed?(%{"delivery_contracts" => contracts}, filename, path, sha)
+       when is_list(contracts) do
     Enum.filter(contracts, &(&1["document_id"] == @document)) == [
       %{
         "document_id" => @document,
-        "canonical_filename" => @filename,
-        "repository_path" => @path,
-        "sha256" => @sha,
+        "canonical_filename" => filename,
+        "repository_path" => path,
+        "sha256" => sha,
         "contract_type" => "content_evidence",
         "status" =>
           "OWNER_APPROVED_BOUNDED_NONPRODUCTION_BROWSER_COPY; NO_IMPLEMENTATION_OR_RELEASE_AUTHORITY"
@@ -67,7 +80,7 @@ defmodule NewYou.Content.RecoveryBrowserCopy do
     ]
   end
 
-  defp routed?(_), do: false
+  defp routed?(_, _, _, _), do: false
 
   defp json(path) do
     with {:ok, bytes} <- read(path), do: Jason.decode(bytes)
