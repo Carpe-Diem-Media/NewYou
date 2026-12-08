@@ -1,0 +1,39 @@
+{
+  "version": "0.1.0",
+  "owner_wording_decision_record": "https://app.plane.so/symphony-development/browse/WELL-277#comment-6fc7abff-a2f9-4a32-a6fd-a58b0eb73c14",
+  "artifact": "FP002_REFUND_HISTORY_CANDIDATE_v0.1.0.md",
+  "artifact_sha256": "ef4b7531302db21e476da33c5ab7256898e6ba59fe5b9b27e25cf0791cf03c42",
+  "locale_hash_encoding": "UTF-8, exact string bytes, no trailing delimiter or normalization",
+  "key_locale_sha256_index": [
+    {
+      "key": "commerce.refund.history.title",
+      "en": "0942c1799b5a167623a85f4d8818a07e0701b2a9d398630d0b964a732fd86b5d",
+      "af": "6673c80d5e6d76ace33bfc417b2342e86054fc7497f8b74534f3c41e2a6367a4"
+    },
+    {
+      "key": "commerce.refund.assessment.owed",
+      "en": "a032cf59f6ea97d0b46f40f99997343b394a116c202ea64e33e94faad60039eb",
+      "af": "38fbb41be2a49ebfd830f458137cf99f1db28fe69acbf74ce26ab4fcd3b25e87"
+    },
+    {
+      "key": "commerce.refund.plan.owed",
+      "en": "f246b1d885fb6f040e98a894d0850f169e46e04bd81251818a77159fb1e10ebe",
+      "af": "37fd9a26bb639736c802d035476ce2aee68e1a9957b2e1aa75d6afb1d0366721"
+    },
+    {
+      "key": "commerce.refund.assessment.processed",
+      "en": "4f1dc38f2054daea887ca0929a4f19f5f15579d88c84622f56e1ab06bdfcb692",
+      "af": "79f70b10f10f40974abe89449b30951d12dbf991d1fd0c1bd0dc5d6a594390e8"
+    },
+    {
+      "key": "commerce.refund.plan.processed",
+      "en": "f54f444b451f95008c5b7dd9b5ff037b9fcb4147ff3a26ef8fa24aa747faa502",
+      "af": "81f5b5fadabb24e5dfb9f7a086398dde5d945a0101af6e70c5016ecd0b65f0fe"
+    },
+    {
+      "key": "commerce.refund.history.unavailable",
+      "en": "514a5e228178e174d4fb3d913d1d8965dc8474cb5ae1298f0e8f784d45a8cd4e",
+      "af": "2ce4d94b8dd69eb9270703b7e3fa8496c7f703f44e0c657ed4a03e7a4595f156"
+    }
+  ]
+}
