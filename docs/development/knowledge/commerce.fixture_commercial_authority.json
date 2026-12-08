@@ -5,11 +5,12 @@
   "implementing_tickets": [
     "WELL-237",
     "WELL-264",
-    "WELL-268"
+    "WELL-268",
+    "WELL-276"
   ],
   "implementation_revision": {
-    "git_sha": "0eabfd6dd982b2258181c9141d677751c4e75023",
-    "semantics": "TEST commercial authority with owner-backed corrections and a bounded read-only provider projection for exact qualified Paystack TEST primary Plan cases. Finance shows the original accepted allocation, source-qualified collection/refund obligations, and only independently verified excess collections; Support receives minimized dispute/refund statuses. Purchase-wide correction status uses database-side EXISTS and SUM aggregates, while exhausted Paystack work uses one correlated EXISTS inside the Purchase transaction; neither query loads refund or intent rows. Payer retains only its existing correction status and applicable dispute statuses, without provider refund evidence fields. Recipient Entitlements access exposes effective rights and outstanding status only; stored right state is available only through the operator projection. Stored entitlement state, effective access restrictions, and durable consequence acknowledgement remain distinct. Both provider-backed operator views hide mutation forms and the Commerce owner rechecks source under the Purchase lock before every browser mutation branch; local-fixture mutation remains supported. No migration, Resource, provider adapter, or network operation was introduced. Qualified dispute effects use one distinct query over the four persisted effect values, so operator and Entitlements readers apply the existing precedence to one database snapshot. A committed processed refund remains processed; the bounded owner conflict check reports a later same-provider nonterminal receipt as conflicting and reports equal-time or potentially deduplicated observations as inconclusive. Finance and Support operator projections show integrity separately from the processed obligation; payer and recipient projections do not expose integrity fields. No additional collection has a neutral display state and omits non-applicable refund/evidence rows."
+    "git_sha": "a6ff3eae2581b7fa6eb2b6a7197f6502a5e02fa8",
+    "semantics": "TEST commercial authority with owner-backed corrections and a bounded read-only provider projection for exact qualified Paystack TEST primary Plan cases. Finance shows the original accepted allocation, source-qualified collection/refund obligations, and only independently verified excess collections; Support receives minimized dispute/refund statuses. Purchase-wide correction status uses database-side EXISTS and SUM aggregates, while exhausted Paystack work uses one correlated EXISTS inside the Purchase transaction; neither query loads refund or intent rows. Payer retains only its existing correction status and applicable dispute statuses, without provider refund evidence fields. Recipient Entitlements access exposes effective rights and outstanding status only; stored right state is available only through the operator projection. Stored entitlement state, effective access restrictions, and durable consequence acknowledgement remain distinct. Both provider-backed operator views hide mutation forms and the Commerce owner rechecks source under the Purchase lock before every browser mutation branch; local-fixture mutation remains supported. No migration, Resource, provider adapter, or network operation was introduced. Qualified dispute effects use one distinct query over the four persisted effect values, so operator and Entitlements readers apply the existing precedence to one database snapshot. A committed processed refund remains processed; the bounded owner conflict check reports a later same-provider nonterminal receipt as conflicting and reports equal-time or potentially deduplicated observations as inconclusive. Finance and Support operator projections show integrity separately from the processed obligation; payer and recipient projections do not expose integrity fields. No additional collection has a neutral display state and omits non-applicable refund/evidence rows. WELL-276 adds test-only integrated proof: a browser-created self-purchase from Phoenix checkout keeps the same purchase, accepted snapshot, attempt, payment and rights through Finance correction after repricing and back to its original checkout status page; no application code changed."
   },
   "authoritative_domain": "NewYou.Commerce",
   "collaborating_domains": [
@@ -958,6 +959,19 @@
         "operator_source_tests",
         "operator_discovery_source_test"
       ]
+    },
+    {
+      "path": "test/new_you_web/controllers/commercial_case_controller_test.exs",
+      "cases": [
+        "original checkout correction retains the plan right",
+        "original checkout correction retains the assessment right"
+      ],
+      "proves": "WELL-276 integrated composition. Two independent R549 bundle self-purchases (AF and EN) created through Phoenix review, accept and handoff with session and CSRF, qualified by loopback Verify and delivered by the owner; the attempt's dispatched reference matches the receipt behind the verified payment. After repricing, Finance shows the accepted R549/R200/R349 allocation; maker proposes, an independent checker approves and the maker applies one component. Processed settlement ends effective access while the stored right record is unchanged, the refund is processed with no acknowledgement time and Finance reports awaiting acknowledgement; acknowledgement ends the stored right and sets only the refund acknowledgement time; reconcile and close record closure on the decision bound to that refund, payment and component. Identities captured before correction hold after closure: the same Purchase and accepted snapshot, the payer's purchase identity set (no replacement purchase), exactly the original verified payment and payment consequence, exactly the two original component right identities with the affected right ended and the sibling unchanged, and exactly one bound refund and closed decision. The same checkout status page in EN and AF keeps the verified payment heading and receipt amount, and its rendered status messages are exactly one approved right line per component: available and held before correction, then lost only for the corrected component and available or held for the sibling; among each component's approved right lines only the expected one renders, and temporary mutations adding a sibling lost line, a premature lost line or a stale affected line each failed the test; repeated reads leave whole payment, refund, right, consequence, decision and evidence records unchanged. Sibling and an unrelated owner-path Plan right stay byte-identical; a foreign session gets 404 and a logged-out payer Session gets the session-required 401; Support sees the corrected case with the same Refund settled correction status and payment status as Finance, and without allocation, money or decisions; payer projection reports processed correction status and the recipient projection has exactly case reference, components and the effective right states.",
+      "limits": "Self-purchase only, so payer and recipient are one account; separate-party projections keep their existing proofs. ExUnit endpoint composition only; no Chromium run of the corrected status page. Existing race, restart and idempotency matrices are not repeated. No approved participant refund-history wording exists, so the status page shows only approved payment and entitlement copy.",
+      "source_ids": [
+        "test_integrated_checkout",
+        "checkout_bundle"
+      ]
     }
   ],
   "safe_extensions": [
@@ -996,6 +1010,7 @@
     "Finance and Support provider-backed views are read-only; existing local-fixture mutation and legitimate owner TEST correction APIs remain unchanged.",
     "Primary and verified excess collection are shown separately. Unsupported extra collection evidence is unresolved/unavailable rather than represented as a complete allocation.",
     "Owner rights/effect and refund lifecycle, scheduling, settlement and acknowledgement retain the existing proofs. This change adds projection and operator guard coverage, not another provider campaign.",
+    "WELL-276 proves the integrated TEST journey with provider transport disabled. Participant refund-history wording on the checkout status page is not approved and remains a residual content requirement; manual accessibility, integrated provider, performance, notification metadata and runtime grant residuals stay under the existing gate.",
     "Hosted CI and independent exact-head certification are separate evidence."
   ],
   "follow_up_tickets": [
@@ -1170,7 +1185,7 @@
       "id": "test_operator",
       "path": "test/new_you_web/controllers/commercial_case_controller_test.exs",
       "symbol": "Finance corrects the",
-      "sha256": "a2a97241d7f62b8aedf620b3cc68cdfef2a4d69b47bc6deaf41a3cd71ab354fb"
+      "sha256": "453a1bf41c8fa03fc0249de6e5c6e86f9a78583d84ec777a4778ce9d3d5c92db"
     },
     {
       "id": "test_operator_provider",
@@ -1315,6 +1330,18 @@
       "path": "test/new_you/commerce/paystack_refund_source_test.exs",
       "symbol": "test \"qualified dispute effect reads stay bounded beyond the operator case limit\"",
       "sha256": "cb8dd8afc9ee015f7f3451b7a7cc4fd9ba88803879ec74562e456e3cf9165858"
+    },
+    {
+      "id": "test_integrated_checkout",
+      "path": "test/new_you_web/controllers/commercial_case_controller_test.exs",
+      "symbol": "original checkout correction retains the",
+      "sha256": "453a1bf41c8fa03fc0249de6e5c6e86f9a78583d84ec777a4778ce9d3d5c92db"
+    },
+    {
+      "id": "checkout_bundle",
+      "path": "test/support/commerce/paid_fixture_bundle.ex",
+      "symbol": "def with_checkout_bundle",
+      "sha256": "2068d6c73c4f91fe07f8ab0448f443deb55f14af1d2d56e29216b304f65a7c0a"
     }
   ]
 }
