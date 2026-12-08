@@ -1487,27 +1487,27 @@ defmodule NewYouWeb.CommercialCaseControllerTest do
 
       assert messages == expected
 
-      # Each component renders exactly one of its approved right lines.
       for {component, suffix} <- rights do
-        approved =
-          for state <- ~w(available held lost suspended restored),
-              {:ok, message} <-
-                [
-                  NewYouWeb.CheckoutCopy.fetch(
-                    "commerce.entitlement.#{component}.#{state}",
-                    locale
-                  )
-                ],
-              into: %{},
-              do: {state, message}
-
-        assert Map.has_key?(approved, suffix)
-        assert approved |> Map.values() |> Enum.uniq() |> length() == map_size(approved)
-
-        assert Enum.filter(approved, fn {_, message} -> message in messages end) ==
-                 [{suffix, approved[suffix]}]
+        assert_one_right_line(messages, component, suffix, locale)
       end
     end
+  end
+
+  # Of every approved entitlement line for the component, only the expected
+  # one renders.
+  defp assert_one_right_line(messages, component, suffix, locale) do
+    approved =
+      for state <- ~w(available held lost suspended restored),
+          {:ok, message} <-
+            [NewYouWeb.CheckoutCopy.fetch("commerce.entitlement.#{component}.#{state}", locale)],
+          into: %{},
+          do: {state, message}
+
+    assert Map.has_key?(approved, suffix)
+    assert approved |> Map.values() |> Enum.uniq() |> length() == map_size(approved)
+
+    assert Enum.filter(approved, fn {_, message} -> message in messages end) ==
+             [{suffix, approved[suffix]}]
   end
 
   defp with_case(fun) do
