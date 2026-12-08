@@ -8,9 +8,9 @@ defmodule NewYou.Content.RecoveryBrowserCopyTest do
   @route_id "FP001_RECOVERY_PHASE9_BROWSER_COPY_APPROVED"
   @delivery "docs/delivery/CURRENT_DELIVERY_ROUTER.json"
   @governance "docs/governance/CURRENT_GOVERNANCE_ROUTER.json"
-  @packet "docs/delivery/content-evidence/copy/evidence/FP001_RECOVERY_PHASE9_BROWSER_COPY_APPROVED_v0.4.0.json"
+  @packet "docs/delivery/content-evidence/copy/evidence/FP001_RECOVERY_PHASE9_BROWSER_COPY_APPROVED_v0.5.0.json"
   @historical_packet "docs/delivery/content-evidence/copy/evidence/FP001_RECOVERY_PHASE9_BROWSER_COPY_APPROVED_v0.4.0.json"
-  @candidate "docs/delivery/content-evidence/copy/evidence/WELL183_RECOVERY_PHASE9_BROWSER_COPY_CANDIDATE_v0.4.0.json"
+  @candidate "docs/delivery/content-evidence/copy/evidence/WELL183_RECOVERY_PHASE9_BROWSER_COPY_CANDIDATE_v0.5.0.json"
   @product_documents [
     "docs/governance/product/00_PLATFORM_v1.19.0.md",
     "docs/governance/product/00_PLATFORM_v1.20.0.md",
@@ -40,30 +40,63 @@ defmodule NewYou.Content.RecoveryBrowserCopyTest do
     %{root: root}
   end
 
-  test "current routed Recovery wording loads both required locales only when Product bindings match",
-       %{
-         root: root
-       } do
+  test "the current approved Recovery wording loads all 18 keys in both required locales", %{
+    root: root
+  } do
     governance = Jason.decode!(File.read!(Path.join(root, @governance)))
 
     assert {:ok, _v1_19_bindings} =
              ProductAuthority.historical_bindings(governance, reader(root))
 
     packet = Jason.decode!(File.read!(Path.join(root, @packet)))
+    items = packet["candidate"]["copy_items"]
+    expected_keys = MapSet.new(Enum.map(items, & &1["key"]))
     bindings = packet["candidate"]["authority_sha256"]
 
-    if RecoveryBrowserCopy.product_bindings_current?(governance, bindings) do
-      assert {:ok, en} = RecoveryBrowserCopy.load("en")
-      assert map_size(en) == 18
-      assert en["identity.recovery.request.title"] == "Recover your account"
+    assert length(items) == 18
+    assert MapSet.size(expected_keys) == 18
+    assert RecoveryBrowserCopy.product_bindings_current?(governance, bindings)
 
-      assert {:ok, af} = RecoveryBrowserCopy.load("af")
-      assert map_size(af) == 18
-      assert af["identity.recovery.request.title"] == "Herstel jou rekening"
-    else
-      assert {:error, :content_ineligible} = RecoveryBrowserCopy.load("en")
-      assert {:error, :content_ineligible} = RecoveryBrowserCopy.load("af")
-    end
+    assert {:ok, en} = RecoveryBrowserCopy.load("en")
+    assert map_size(en) == 18
+    assert MapSet.new(Map.keys(en)) == expected_keys
+    assert en["identity.recovery.request.title"] == "Recover your account"
+
+    assert {:ok, af} = RecoveryBrowserCopy.load("af")
+    assert map_size(af) == 18
+    assert MapSet.new(Map.keys(af)) == expected_keys
+    assert af["identity.recovery.request.title"] == "Herstel jou rekening"
+  end
+
+  test "the loader denies the stale v0.4 approval after current ProductAuthority validation", %{
+    root: root
+  } do
+    governance = Jason.decode!(File.read!(Path.join(root, @governance)))
+    current_packet = Jason.decode!(File.read!(Path.join(root, @packet)))
+    historical_packet = Jason.decode!(File.read!(Path.join(root, @historical_packet)))
+
+    assert {:ok, _v1_19_bindings} =
+             ProductAuthority.historical_bindings(governance, reader(root))
+
+    assert RecoveryBrowserCopy.product_bindings_current?(
+             governance,
+             current_packet["candidate"]["authority_sha256"]
+           )
+
+    refute RecoveryBrowserCopy.product_bindings_current?(
+             governance,
+             historical_packet["candidate"]["authority_sha256"]
+           )
+
+    assert {:ok, _current_copy} = RecoveryBrowserCopy.load("en")
+
+    File.write!(
+      Path.join(root, @packet),
+      File.read!(Path.join(root, @historical_packet))
+    )
+
+    assert {:error, :content_ineligible} = RecoveryBrowserCopy.load("en")
+    assert {:error, :content_ineligible} = RecoveryBrowserCopy.load("af")
   end
 
   test "rejects explicit historical Recovery bindings after ProductAuthority validates the current pair",
