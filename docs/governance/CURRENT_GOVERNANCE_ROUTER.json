@@ -22,14 +22,14 @@
       "document_id": "PLATFORM_PRODUCT_LAW",
       "canonical_filename": "00_PLATFORM_v1.22.0.md",
       "repository_path": "docs/governance/product/00_PLATFORM_v1.22.0.md",
-      "sha256": "7d932c4bc16870f9216543efb38bd3cda4cdb7731cded6158dad989c8a70c434",
+      "sha256": "19a2caca5575c6ec9d9c9e58a2643086c7089d81fcc51f36f06c1f1b9bf6b50a",
       "semver": "1.22.0"
     },
     {
       "document_id": "PRODUCT_DECISIONS",
       "canonical_filename": "01_DECISIONS_v1.22.0.md",
       "repository_path": "docs/governance/product/01_DECISIONS_v1.22.0.md",
-      "sha256": "c43e7ebf1bdea89410ce7d26ffc8d078d4b6dc6a19b662f958de16d2556f7c73",
+      "sha256": "403b70d0ba07218c3f1f0e416dfe3f1cfbffe7220149deeb32e9d97f1d66ec41",
       "semver": "1.22.0"
     },
     {

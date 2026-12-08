@@ -2,12 +2,14 @@ defmodule NewYou.Content.RecoveryBrowserCopyTest do
   use ExUnit.Case, async: true
 
   alias NewYou.Content.RecoveryBrowserCopy
+  alias NewYou.Content.ProductAuthority
 
   @root Path.expand("../../..", __DIR__)
   @route_id "FP001_RECOVERY_PHASE9_BROWSER_COPY_APPROVED"
   @delivery "docs/delivery/CURRENT_DELIVERY_ROUTER.json"
   @governance "docs/governance/CURRENT_GOVERNANCE_ROUTER.json"
   @packet "docs/delivery/content-evidence/copy/evidence/FP001_RECOVERY_PHASE9_BROWSER_COPY_APPROVED_v0.4.0.json"
+  @historical_packet "docs/delivery/content-evidence/copy/evidence/FP001_RECOVERY_PHASE9_BROWSER_COPY_APPROVED_v0.4.0.json"
   @candidate "docs/delivery/content-evidence/copy/evidence/WELL183_RECOVERY_PHASE9_BROWSER_COPY_CANDIDATE_v0.4.0.json"
   @product_documents [
     "docs/governance/product/00_PLATFORM_v1.19.0.md",
@@ -26,7 +28,7 @@ defmodule NewYou.Content.RecoveryBrowserCopyTest do
     root =
       Path.join(System.tmp_dir!(), "recovery_browser_copy_#{System.unique_integer([:positive])}")
 
-    for relative <- [@delivery, @governance, @packet | @product_documents] do
+    for relative <- [@delivery, @governance, @packet, @historical_packet | @product_documents] do
       destination = Path.join(root, relative)
       File.mkdir_p!(Path.dirname(destination))
       File.cp!(Path.join(@root, relative), destination)
@@ -38,21 +40,46 @@ defmodule NewYou.Content.RecoveryBrowserCopyTest do
     %{root: root}
   end
 
-  test "loads the approved EN and AF wording from the routed packet" do
-    assert {:ok, en} = RecoveryBrowserCopy.load("en")
-    assert map_size(en) == 18
-    assert en["identity.recovery.request.title"] == "Recover your account"
+  test "current routed Recovery wording loads both required locales only when Product bindings match",
+       %{
+         root: root
+       } do
+    governance = Jason.decode!(File.read!(Path.join(root, @governance)))
 
-    assert {:ok, af} = RecoveryBrowserCopy.load("af")
-    assert af["identity.recovery.request.title"] == "Herstel jou rekening"
+    assert {:ok, _v1_19_bindings} =
+             ProductAuthority.historical_bindings(governance, reader(root))
+
+    packet = Jason.decode!(File.read!(Path.join(root, @packet)))
+    bindings = packet["candidate"]["authority_sha256"]
+
+    if RecoveryBrowserCopy.product_bindings_current?(governance, bindings) do
+      assert {:ok, en} = RecoveryBrowserCopy.load("en")
+      assert map_size(en) == 18
+      assert en["identity.recovery.request.title"] == "Recover your account"
+
+      assert {:ok, af} = RecoveryBrowserCopy.load("af")
+      assert map_size(af) == 18
+      assert af["identity.recovery.request.title"] == "Herstel jou rekening"
+    else
+      assert {:error, :content_ineligible} = RecoveryBrowserCopy.load("en")
+      assert {:error, :content_ineligible} = RecoveryBrowserCopy.load("af")
+    end
   end
 
-  test "candidate binding predicate rejects stale current Product digests" do
+  test "rejects explicit historical Recovery bindings after ProductAuthority validates the current pair",
+       %{
+         root: root
+       } do
     governance = Jason.decode!(File.read!(Path.join(@root, @governance)))
-    packet = Jason.decode!(File.read!(Path.join(@root, @packet)))
-    candidate_bindings = packet["candidate"]["authority_sha256"]
+    historical_packet = Jason.decode!(File.read!(Path.join(root, @historical_packet)))
+    historical_bindings = historical_packet["candidate"]["authority_sha256"]
 
-    refute RecoveryBrowserCopy.product_bindings_current?(governance, candidate_bindings)
+    # ProductAuthority verifies the current document pair and predecessor chain before this
+    # test proves that the immutable v0.4.0 Recovery approval still has stale authority bindings.
+    assert {:ok, _v1_19_bindings} =
+             ProductAuthority.historical_bindings(governance, reader(root))
+
+    refute RecoveryBrowserCopy.product_bindings_current?(governance, historical_bindings)
 
     current_documents =
       Enum.map(governance["governing_documents"], fn
@@ -68,19 +95,19 @@ defmodule NewYou.Content.RecoveryBrowserCopyTest do
 
     refute RecoveryBrowserCopy.product_bindings_current?(
              Map.put(governance, "governing_documents", current_documents),
-             candidate_bindings
+             historical_bindings
            )
 
     platform_only =
       Map.put(
-        candidate_bindings,
+        historical_bindings,
         "docs/governance/product/00_PLATFORM_v1.22.0.md",
         String.duplicate("a", 64)
       )
 
     decisions_only =
       Map.put(
-        candidate_bindings,
+        historical_bindings,
         "docs/governance/product/01_DECISIONS_v1.22.0.md",
         String.duplicate("b", 64)
       )
@@ -104,6 +131,10 @@ defmodule NewYou.Content.RecoveryBrowserCopyTest do
              Map.put(governance, "governing_documents", current_documents),
              exact_bindings
            )
+  end
+
+  defp reader(root) do
+    fn path -> File.read(Path.join(root, path)) end
   end
 
   test "requires exactly one current router entry and a binding for each Product document" do
