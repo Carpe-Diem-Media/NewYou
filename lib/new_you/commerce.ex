@@ -138,6 +138,16 @@ defmodule NewYou.Commerce do
       do: {:error, :commercial_correction_unavailable}
   end
 
+  @doc "Read the current payer's qualified local fixture component refunds."
+  @spec read_fixture_payer_refund_history(map(), Ecto.UUID.t()) ::
+          {:ok, [map()]} | {:error, :refund_history_unavailable | :refund_history_not_disclosed}
+  if Mix.env() == :test do
+    def read_fixture_payer_refund_history(credentials, id),
+      do: NewYou.Commerce.FixtureCommercialCases.read_payer_refunds(credentials, id)
+  else
+    def read_fixture_payer_refund_history(_, _), do: {:error, :refund_history_unavailable}
+  end
+
   @doc """
   Read one accepted synthetic commercial case through the current actor's view.
   The projection requires case purpose and commits selected disclosure evidence

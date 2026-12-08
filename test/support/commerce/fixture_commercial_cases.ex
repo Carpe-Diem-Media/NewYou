@@ -26,6 +26,85 @@ defmodule NewYou.Commerce.FixtureCommercialCases do
   @unavailable {:error, :commercial_case_unavailable}
   @case_projection_limit 25
 
+  @doc "Read the payer's qualified component refunds under the purchase lock."
+  @spec read_payer_refunds(map(), term()) ::
+          {:ok, [map()]} | {:error, :refund_history_unavailable | :refund_history_not_disclosed}
+  def read_payer_refunds(credentials, id) do
+    with {:ok, id} <- Ecto.UUID.cast(id),
+         false <- Ash.DataLayer.in_transaction?(Purchase),
+         {:ok, {:ok, result}} <-
+           FixtureCorrectionSource.transact(fn -> wrap_payer_read(credentials, id) end) do
+      disclose_result(result, credentials, id)
+    else
+      _ -> {:error, :refund_history_unavailable}
+    end
+  end
+
+  defp wrap_payer_read(credentials, id) do
+    case payer_refunds_locked(credentials, id) do
+      {:error, :refund_history_unavailable} = error -> error
+      result -> {:ok, result}
+    end
+  end
+
+  defp disclose_result(:foreign, credentials, id) do
+    Audit.FixtureCommercialDenials.record(credentials, id, nil, :read, "payer")
+    {:error, :refund_history_not_disclosed}
+  end
+
+  defp disclose_result(result, _, _), do: result
+
+  defp payer_refunds_locked(credentials, id) do
+    case FixtureCorrectionSource.lock_purchase(id) do
+      {:ok, %Purchase{} = purchase} -> authorize_payer_read(credentials, purchase)
+      _ -> :foreign
+    end
+  end
+
+  defp authorize_payer_read(credentials, purchase) do
+    case Identity.authorize_canonical_session(credentials) do
+      {:ok, %{account_id: account}}
+      when account == purchase.payer_id and account == purchase.recipient_id ->
+        payer_refunds_authorized(purchase)
+
+      {:ok, %{account_id: account}}
+      when account == purchase.payer_id or account == purchase.recipient_id ->
+        {:error, :refund_history_not_disclosed}
+
+      _ ->
+        :foreign
+    end
+  end
+
+  defp payer_refunds_authorized(purchase) do
+    case OfferAdmission.accepted_terms(purchase) do
+      {:ok, %{product: :bundle} = terms} -> payer_refunds_for_bundle(purchase, terms)
+      {:ok, _} -> {:error, :refund_history_not_disclosed}
+      _ -> {:error, :refund_history_unavailable}
+    end
+  end
+
+  defp payer_refunds_for_bundle(purchase, terms) do
+    with :ok <- OfferAdmission.current_parties_privacy(purchase),
+         :ok <- FixtureCommercialPurposes.require_current_locked(purchase.payer_id, purchase.id),
+         {:ok, %VerifiedPayment{} = payment} <- primary_payment(purchase.id),
+         :ok <- current_operator_case_source(purchase, payment),
+         {:ok, lines} <- FixtureRefunds.payer_component_refunds_locked(purchase, payment, terms),
+         {:ok, _} <- record_payer_disclosure(purchase) do
+      {:ok, lines}
+    else
+      _ -> {:error, :refund_history_unavailable}
+    end
+  end
+
+  # A proof can fail the disclosure write to show the history is then withheld
+  # and the rolled-back read leaves no evidence.
+  defp record_payer_disclosure(purchase) do
+    if Process.get({__MODULE__, :refund_read_fault}),
+      do: {:error, :disclosure_evidence_fault},
+      else: record_disclosure(purchase, purchase.payer_id, nil, :payer)
+  end
+
   def read(credentials, id, view), do: read(credentials, id, view, :any, %{})
 
   @doc "Read one Finance or Support operator case with an allowlisted source projection."

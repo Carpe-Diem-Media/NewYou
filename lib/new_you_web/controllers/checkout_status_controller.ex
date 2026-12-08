@@ -49,20 +49,72 @@ if Mix.env() == :test do
         |> assign(:handoff, handoff(payment, credentials, snapshot, locale))
         |> assign(:receipt_amount, receipt_amount(payment, snapshot.terms, locale))
 
-      payment = payment_after_access(payment, rights)
+      # Commerce owns the refund facts; a copy failure withholds the whole page.
+      with {:ok, refunds} <- refunds(payment, credentials, id, locale) do
+        payment = payment_after_access(payment, rights)
 
-      case Enum.uniq(payment_keys(payment) ++ access_keys(rights)) do
-        [] ->
-          render_keys(conn, locale, :not_found, ["commerce.checkout.status.unavailable"])
+        case Enum.uniq(payment_keys(payment) ++ access_keys(rights)) do
+          [] ->
+            render_keys(conn, locale, :not_found, ["commerce.checkout.status.unavailable"])
 
-        keys ->
-          other = if locale == "en", do: "af", else: "en"
+          keys ->
+            other = if locale == "en", do: "af", else: "en"
 
-          conn
-          |> assign(:language_path, "/checkout/#{other}/status/#{id}")
-          |> assign(:other_language, other)
-          |> render_keys(locale, :ok, keys ++ ["commerce.checkout.status.refresh"])
+            conn
+            |> assign(:refunds, refunds)
+            |> assign(:language_path, "/checkout/#{other}/status/#{id}")
+            |> assign(:other_language, other)
+            |> render_keys(locale, :ok, keys ++ ["commerce.checkout.status.refresh"])
+        end
+      else
+        _ -> send_resp(conn, 404, "")
       end
+    end
+
+    defp refunds({:ok, state}, credentials, id, locale)
+         when state in [:verified, :verified_grant_pending] do
+      case Commerce.read_fixture_payer_refund_history(credentials, id) do
+        {:ok, []} ->
+          {:ok, nil}
+
+        {:error, :refund_history_not_disclosed} ->
+          {:ok, nil}
+
+        {:error, :refund_history_unavailable} ->
+          refund_section(locale, ["commerce.refund.history.unavailable"])
+
+        {:ok, lines} ->
+          with {:ok, title} <- CheckoutCopy.fetch("commerce.refund.history.title", locale),
+               {:ok, messages} <- refund_lines(lines, locale) do
+            {:ok, %{title: title, lines: messages}}
+          end
+      end
+    end
+
+    defp refunds(_, _, _, _), do: {:ok, nil}
+
+    defp refund_section(locale, keys) do
+      with {:ok, title} <- CheckoutCopy.fetch("commerce.refund.history.title", locale),
+           {:ok, lines} <- status_messages(keys, locale) do
+        {:ok, %{title: title, lines: lines}}
+      end
+    end
+
+    defp refund_lines(lines, locale) do
+      Enum.reduce_while(lines, {:ok, []}, fn
+        %{component: component, state: state, amount_minor: amount, currency: "ZAR"}, {:ok, acc}
+        when component in [:assessment, :plan] and state in [:owed, :processed] and
+               is_integer(amount) and amount > 0 ->
+          case CheckoutCopy.fetch("commerce.refund.#{component}.#{state}", locale, %{
+                 "refund_amount" => CheckoutCopy.amount(amount, locale)
+               }) do
+            {:ok, line} -> {:cont, {:ok, acc ++ [line]}}
+            _ -> {:halt, :error}
+          end
+
+        _, _ ->
+          {:halt, :error}
+      end)
     end
 
     defp receipt_amount({:ok, state}, terms, locale)
@@ -117,6 +169,7 @@ if Mix.env() == :test do
           handoff: conn.assigns[:handoff],
           receipt_amount: conn.assigns[:receipt_amount],
           messages: messages,
+          refunds: conn.assigns[:refunds],
           refresh: refresh
         )
       else
