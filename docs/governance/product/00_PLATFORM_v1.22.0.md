@@ -9,7 +9,7 @@
 - **Current operating entity:** Provisionally Voelgoed Media
 - **Possible future structure:** A new dedicated company may be created
 - **Initial market:** Adult women, 18+
-- **Last updated:** 2026-12-07
+- **Last updated:** 2026-12-08
 - **Decision coverage:** GQ-001 through GQ-012 plus GQ-NY-001 and approved post-freeze DEC-292–DEC-331 decisions
 - **Related documents:** `01_DECISIONS_v1.22.0.md`, `05_ROADMAP_v1.2.5.md`, `PROJECT_NORTH_STAR_AND_MVP_v1.4.0.md`
 
@@ -17,7 +17,7 @@
 
 ## v1.22.0 amendment scope
 
-This successor adopts FP003-D-049, FP003-D-051 and FP003-D-052 through DEC-329–DEC-331 only. It clarifies the Assessment annual civil-calendar interval, effective attempt deadline and ordinary refund cutoff/commitment boundary. DEC-313, existing Domain ownership, separate Premium accrual, statutory and technical remedies, unrelated Product rules and existing delivery/release gates remain unchanged. No execution or release authority is created.
+This successor adopts FP003-D-049, FP003-D-051 and FP003-D-052 through DEC-329–DEC-331 only. It clarifies the Assessment annual civil-calendar interval and effective attempt deadline. Under the owner-approved revised D-052 direction, it also moves the Assessment ordinary refund cutoff to final valid durably accepted questionnaire submission. It arbitrates final submission against an irrevocably committed ordinary refund and states that ordinary paid Assessment credits have no automatic time-based expiry. It adds statutory cooling-off and optional early-commencement rules to §21A.6. Only §§21A.6, 21A.10 and 21R.6 and this scope statement change for D-052. DEC-313 claim, hold, consumption and release semantics, existing Domain ownership, separate Premium accrual and expiry, statutory, delay, deficient-service and technical remedies, unrelated Product rules and existing delivery/release gates remain unchanged. No legal wording is approved, and no execution or release authority is created.
 
 ## v1.21.0 amendment scope
 
@@ -1391,6 +1391,24 @@ NewYou's ordinary commercial cancellation, renewal and refund rules apply except
 
 Statutory cancellation, cooling-off, rescission, refund and credit eligibility is assessed separately from ordinary commercial refund eligibility. The product must support every applicable mandatory right, including rights that change an ordinary cancellation date or refund boundary.
 
+### Statutory cooling-off and optional early commencement
+
+Applicable statutory cancellation and cooling-off rights take independent precedence over every ordinary commercial boundary, including the Assessment ordinary refund cutoff in §21A.10. Whether a statutory right applies to a transaction, its period, its remedy and any lawful exclusion are legal determinations for that transaction. Product Law does not assume that every Assessment transaction qualifies for a statutory exclusion. Different statutory claims may have different remedies and deadlines.
+
+A participant may use a purchased product during an applicable cooling-off period. Participation, a saved answer, final submission or delivery during that period does not by itself extinguish a statutory right. Where no legally established exclusion applies, an applicable statutory cancellation is honoured even after delivery.
+
+NewYou may offer an optional, informed early-commencement authorization only where applicable law gives it effect. It must:
+
+- be optional and presented separately from acceptance of the Terms and from the purchase confirmation;
+- explain in the applicable approved English or Afrikaans disclosure what starts early and its exact effect on the applicable statutory right;
+- be given before the legally relevant commencement event, never retrospectively and never inferred from participation, a saved answer, final submission or delivery;
+- be given by the legally authorized contracting party; where the purchaser and participant differ, the participant cannot give up the purchaser's rights; and
+- be recorded with the exact disclosure version, the authorizing party and the time it was given.
+
+The consequence of declining early commencement is not selected. No compulsory waiting period is selected, and any such consequence requires legal and Product approval.
+
+An unresolved statutory cancellation or monetary outcome requires appropriate restriction and reconciliation of the affected component. It does not create a new terminal state. Applicable delay, deficient-service, technical-failure and other mandatory statutory remedies remain available regardless of the ordinary commercial boundaries.
+
 ### Ordinary Membership cancellation
 
 An ordinary monthly cancellation prevents the next renewal under the month-to-month billing model. Membership access remains available through the paid billing period. Monthly billing does not create a disguised fixed minimum term.
@@ -1481,12 +1499,16 @@ Sponsored bulk access may use multiple unique redemption codes. Sponsors may rec
 
 Assessment:
 
-- ordinary Assessment refund eligibility exists before the first valid durably accepted scored answer exercising the original paid Assessment credit, subject to the applicable existing refund guards;
-- ordinary Assessment refund eligibility ends at that qualifying acceptance. The cutoff belongs to the original paid component and remains established across ordinary expiry, release of the same credit and later reclaim. Opening, starting, optional feedback, invalid inputs, unaccepted drafts and rolled-back saves do not establish it; losing an acknowledgement does not undo an accepted save. Returning the same credit to available_unused does not restore ordinary refund eligibility, consume that credit or create an automatic refund;
-- the qualifying first-answer acceptance and an irrevocably committed ordinary refund for the same original paid component must not establish conflicting obligations. If qualifying acceptance wins first, a new ordinary refund cannot be committed. If a valid ordinary refund is irrevocably committed first, conflicting new first-answer or first-fulfilment acceptance cannot proceed while its monetary outcome remains unresolved. A refund request alone is not such a commitment. Unknown required facts or uncertain monetary outcomes require reconciliation; they are neither proof of refund nor permission to create conflicting obligations. The actual commitment and recovery mechanism is not prescribed;
+- ordinary Assessment refund eligibility for the original paid Assessment component continues until the participant's final valid questionnaire submission exercising that component's credit is durably accepted. Before that cutoff, ordinary eligibility is subject only to these existing constraints. The request must come from or for the authorised claimant of the original payer/payment relationship (§21R.2, DEC-314). The component and amount come from the immutable accepted order allocation (§21R.1, DEC-299). The same verified collection must not already have been refunded, reversed or made whole. A known unresolved monetary correction for that component must be reconciled first. These constraints add no discretionary refund-denial ground;
+- the first valid saved answer claims and holds the original paid credit under §21R.6. It does not establish the ordinary refund cutoff. Opening, starting, answers saved before final submission, optional feedback, invalid inputs, unaccepted drafts and rolled-back submissions do not establish it either. Losing an acknowledgement does not undo an accepted final submission;
+- unfinished nontechnical attempt expiry at the 30-elapsed-day deadline in §21B.3 releases the same credit to `available_unused` under §21R.6. That expiry does not establish the ordinary refund cutoff, create an automatic refund or forfeit the credit or any refund right. Ordinary paid Assessment credits have no automatic time-based expiry. Only successful complete paid delivery consumes the credit (DEC-313);
+- once a final submission is durably accepted, the ordinary cutoff belongs to that original paid component and remains established, including while fulfilment is pending, delayed or failed. It never limits statutory, delay, deficient-service or technical-failure remedies;
+- the durably accepted final submission and an irrevocably committed ordinary refund for the same original paid component must not establish conflicting obligations. If final submission is durably accepted first, a new ordinary refund cannot be committed; mandatory remedies remain available. If a valid ordinary refund is irrevocably committed first, a conflicting final-submission acceptance or fulfilment cannot proceed while that commitment's monetary outcome remains unresolved. A refund request alone is not an irrevocable commitment. Unknown required facts or uncertain monetary outcomes require restriction of the affected component and reconciliation. They are neither proof of refund nor permission to create conflicting obligations, and they create no new terminal state. The actual commitment and recovery mechanism is not prescribed;
 - refundable for verified technical failure where delivery could not be completed.
 
-Commerce adjudicates the applicable refund from authoritative owner evidence supplied by Temperament and Entitlements, for the original component, accepted allocation and authorised claimant, preserving independently valid sibling rights and protecting private answers. Refundability is distinct from right state, successful delivery and Analytics measurement. Non-waivable statutory rights under §21A.6, verified technical-failure remedies and other separately governed commercial corrections remain applicable and must be adjudicated independently of the ordinary cutoff; this boundary must not deny any mandatory remedy. Require approved English and Afrikaans disclosure of the ordinary cutoff and applicable remedy boundaries before purchase and before crossing the cutoff, without implying waiver of statutory rights. Exact legal wording and its approval remain separate.
+Commerce adjudicates the applicable refund from the minimum necessary owner-authoritative evidence. Temperament attests whether and when the final submission was durably accepted, plus the delivery facts it owns. Entitlements attests the right state. Commerce does not receive private Assessment answers or temperament scores. The original component, accepted allocation and authorised claimant are preserved, and so are independently valid sibling rights, subject to applicable mandatory remedies. Refundability is distinct from right state, successful delivery and Analytics measurement. Statutory cancellation and cooling-off rights under §21A.6, verified technical-failure remedies, delay and deficient-service remedies and other separately governed commercial corrections are adjudicated independently of the ordinary cutoff. This boundary must not deny any mandatory remedy.
+
+Approved English and Afrikaans disclosures are required in three places, none implying a waiver of statutory rights. The checkout disclosure, before purchase, covers the ordinary cutoff and applicable remedy boundaries. The pre-submission warning appears before final submission crosses the cutoff. Where offered, the optional early-commencement authorization comes under §21A.6. Exact legal wording and its approval remain separate.
 
 Plan:
 
@@ -6661,6 +6683,8 @@ Consumption occurs only after successful complete paid digital Assessment delive
 Attempt state, result state, report state, participant delivery/availability, entitlement/right state, refundability and Analytics measurement remain distinct. Evidence in one state does not decide another.
 
 If an attempt expires terminally for a nontechnical reason after a valid first-answer claim and before successful complete paid delivery, Entitlements releases the same paid credit to `available_unused`. This is one semantic release of the original right. The expiry does not consume the credit, create an automatic refund, create a replacement/duplicate credit or create a new commercial right. This case does not close as `close_unconsumed`.
+
+That release neither establishes nor resets the Assessment ordinary refund cutoff, which is established only by durably accepted final submission under §21A.10. An ordinary paid Assessment credit has no automatic time-based expiry. An `available_unused` or released credit remains available until one of three things happens. Successful complete paid delivery consumes it. A separately governed commercial path closes it, such as a refund, reversal or statutory cancellation. Or another existing lawful closeout applies. The separate Premium annual reassessment credit keeps its own expiry rules in §21A.3 and DEC-035.
 
 A genuine technical failure remains separate from ordinary nontechnical expiry. The paid obligation and held credit survive while recovery or reconciliation remains possible. If a separately governed technical-failure remedy results in a refund, Commerce owns the refund truth and the affected right closes through that separate commercial path. A refund is not Assessment delivery or consumption. This section adds no refund-eligibility rule.
 
