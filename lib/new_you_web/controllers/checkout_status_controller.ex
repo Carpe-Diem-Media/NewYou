@@ -50,25 +50,28 @@ if Mix.env() == :test do
         |> assign(:receipt_amount, receipt_amount(payment, snapshot.terms, locale))
 
       # Commerce owns the refund facts; a copy failure withholds the whole page.
-      with {:ok, refunds} <- refunds(payment, credentials, id, locale) do
-        payment = payment_after_access(payment, rights)
+      case refunds(payment, credentials, id, locale) do
+        {:ok, refunds} ->
+          payment = payment_after_access(payment, rights)
+          keys = Enum.uniq(payment_keys(payment) ++ access_keys(rights))
+          render_status_keys(conn, {id, refunds}, locale, keys)
 
-        case Enum.uniq(payment_keys(payment) ++ access_keys(rights)) do
-          [] ->
-            render_keys(conn, locale, :not_found, ["commerce.checkout.status.unavailable"])
-
-          keys ->
-            other = if locale == "en", do: "af", else: "en"
-
-            conn
-            |> assign(:refunds, refunds)
-            |> assign(:language_path, "/checkout/#{other}/status/#{id}")
-            |> assign(:other_language, other)
-            |> render_keys(locale, :ok, keys ++ ["commerce.checkout.status.refresh"])
-        end
-      else
-        _ -> send_resp(conn, 404, "")
+        _ ->
+          send_resp(conn, 404, "")
       end
+    end
+
+    defp render_status_keys(conn, _status, locale, []),
+      do: render_keys(conn, locale, :not_found, ["commerce.checkout.status.unavailable"])
+
+    defp render_status_keys(conn, {id, refunds}, locale, keys) do
+      other = if locale == "en", do: "af", else: "en"
+
+      conn
+      |> assign(:refunds, refunds)
+      |> assign(:language_path, "/checkout/#{other}/status/#{id}")
+      |> assign(:other_language, other)
+      |> render_keys(locale, :ok, keys ++ ["commerce.checkout.status.refresh"])
     end
 
     defp refunds({:ok, state}, credentials, id, locale)
