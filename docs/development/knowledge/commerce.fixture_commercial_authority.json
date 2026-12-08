@@ -9,7 +9,7 @@
     "WELL-276"
   ],
   "implementation_revision": {
-    "git_sha": "729a6305af0e511328d67248ce8ba13a37662175",
+    "git_sha": "a6ff3eae2581b7fa6eb2b6a7197f6502a5e02fa8",
     "semantics": "TEST commercial authority with owner-backed corrections and a bounded read-only provider projection for exact qualified Paystack TEST primary Plan cases. Finance shows the original accepted allocation, source-qualified collection/refund obligations, and only independently verified excess collections; Support receives minimized dispute/refund statuses. Purchase-wide correction status uses database-side EXISTS and SUM aggregates, while exhausted Paystack work uses one correlated EXISTS inside the Purchase transaction; neither query loads refund or intent rows. Payer retains only its existing correction status and applicable dispute statuses, without provider refund evidence fields. Recipient Entitlements access exposes effective rights and outstanding status only; stored right state is available only through the operator projection. Stored entitlement state, effective access restrictions, and durable consequence acknowledgement remain distinct. Both provider-backed operator views hide mutation forms and the Commerce owner rechecks source under the Purchase lock before every browser mutation branch; local-fixture mutation remains supported. No migration, Resource, provider adapter, or network operation was introduced. Qualified dispute effects use one distinct query over the four persisted effect values, so operator and Entitlements readers apply the existing precedence to one database snapshot. A committed processed refund remains processed; the bounded owner conflict check reports a later same-provider nonterminal receipt as conflicting and reports equal-time or potentially deduplicated observations as inconclusive. Finance and Support operator projections show integrity separately from the processed obligation; payer and recipient projections do not expose integrity fields. No additional collection has a neutral display state and omits non-applicable refund/evidence rows. WELL-276 adds test-only integrated proof: a browser-created self-purchase from Phoenix checkout keeps the same purchase, accepted snapshot, attempt, payment and rights through Finance correction after repricing and back to its original checkout status page; no application code changed."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -1185,7 +1185,7 @@
       "id": "test_operator",
       "path": "test/new_you_web/controllers/commercial_case_controller_test.exs",
       "symbol": "Finance corrects the",
-      "sha256": "5a932c0d3e261c789c06bf4aca356add451d6b09fbb06c16ebf940dcff6063cb"
+      "sha256": "453a1bf41c8fa03fc0249de6e5c6e86f9a78583d84ec777a4778ce9d3d5c92db"
     },
     {
       "id": "test_operator_provider",
@@ -1335,7 +1335,7 @@
       "id": "test_integrated_checkout",
       "path": "test/new_you_web/controllers/commercial_case_controller_test.exs",
       "symbol": "original checkout correction retains the",
-      "sha256": "5a932c0d3e261c789c06bf4aca356add451d6b09fbb06c16ebf940dcff6063cb"
+      "sha256": "453a1bf41c8fa03fc0249de6e5c6e86f9a78583d84ec777a4778ce9d3d5c92db"
     },
     {
       "id": "checkout_bundle",
