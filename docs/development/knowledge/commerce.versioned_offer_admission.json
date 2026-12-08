@@ -7,7 +7,7 @@
     "WELL-198"
   ],
   "implementation_revision": {
-    "git_sha": "9d0649042158576ed4dd72bbb6a5575783bd1902",
+    "git_sha": "3733ddb13781960b65191eaa7e4dcaf7ef5676bb",
     "semantics": "WELL-197 S1 with Master Gate corrections for terminal Assessment reconciliation and integrated Identity owner reviews. WELL-190 adds explicit local DEV approval for one synthetic self-payer and exact versioned Plan. It leaves Assessment, bundle, fixture-only authorities and production activation excluded from DEV. WELL-198 composes the same owner boundary for the exact locale-approved quote and original hosted attempt in the provider-disabled TEST fixture."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -993,7 +993,7 @@
       "id": "payment",
       "path": "lib/new_you/commerce.ex",
       "symbol": "def apply_payment_observation",
-      "sha256": "96a363140207c01fa9d360f4660ff9b6aea3a71b2afd3de0f06d997cb8d441f0"
+      "sha256": "04895f80ab7db8a69a890b63549833b916521555d099e6f7d314bd2b49779553"
     },
     {
       "id": "consequence",

@@ -6,7 +6,7 @@
     "WELL-221"
   ],
   "implementation_revision": {
-    "git_sha": "0dad9f08769021b388daafe32911871fb33efec1",
+    "git_sha": "3733ddb13781960b65191eaa7e4dcaf7ef5676bb",
     "semantics": "Provider-disabled refund dispatch, recoverable capped reads, source-qualified excess, durable provider ID conflict classification and privacy-safe Entitlements convergence."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -818,7 +818,7 @@
       "id": "commerce",
       "path": "lib/new_you/commerce.ex",
       "symbol": "def dispatch_fixture_refund",
-      "sha256": "96a363140207c01fa9d360f4660ff9b6aea3a71b2afd3de0f06d997cb8d441f0"
+      "sha256": "04895f80ab7db8a69a890b63549833b916521555d099e6f7d314bd2b49779553"
     },
     {
       "id": "refund",
@@ -836,31 +836,31 @@
       "id": "requests",
       "path": "test/support/commerce/fixture_refunds.ex",
       "symbol": "def authorize(credentials, proof)",
-      "sha256": "91951efde89d3e1e79c9e9467f770d3713b8017314ac5e71ac89e7e938dd9596"
+      "sha256": "cdd176baaccbba23c28769be5ed1fc8fae4c51feafe78c665e77ed56549c1827"
     },
     {
       "id": "claim",
       "path": "test/support/commerce/fixture_refunds.ex",
       "symbol": "defp committed_claim?",
-      "sha256": "91951efde89d3e1e79c9e9467f770d3713b8017314ac5e71ac89e7e938dd9596"
+      "sha256": "cdd176baaccbba23c28769be5ed1fc8fae4c51feafe78c665e77ed56549c1827"
     },
     {
       "id": "owner_read",
       "path": "test/support/commerce/fixture_refunds.ex",
       "symbol": "def read_due",
-      "sha256": "91951efde89d3e1e79c9e9467f770d3713b8017314ac5e71ac89e7e938dd9596"
+      "sha256": "cdd176baaccbba23c28769be5ed1fc8fae4c51feafe78c665e77ed56549c1827"
     },
     {
       "id": "qualification",
       "path": "test/support/commerce/fixture_refunds.ex",
       "symbol": "defp qualify_progress",
-      "sha256": "91951efde89d3e1e79c9e9467f770d3713b8017314ac5e71ac89e7e938dd9596"
+      "sha256": "cdd176baaccbba23c28769be5ed1fc8fae4c51feafe78c665e77ed56549c1827"
     },
     {
       "id": "excess",
       "path": "lib/new_you/commerce.ex",
       "symbol": "defp apply_excess_fixture_payment",
-      "sha256": "96a363140207c01fa9d360f4660ff9b6aea3a71b2afd3de0f06d997cb8d441f0"
+      "sha256": "04895f80ab7db8a69a890b63549833b916521555d099e6f7d314bd2b49779553"
     },
     {
       "id": "allocation",
@@ -998,7 +998,7 @@
       "id": "component_settlement",
       "path": "test/support/commerce/fixture_refunds.ex",
       "symbol": "def settle_approved_paystack_locked",
-      "sha256": "91951efde89d3e1e79c9e9467f770d3713b8017314ac5e71ac89e7e938dd9596"
+      "sha256": "cdd176baaccbba23c28769be5ed1fc8fae4c51feafe78c665e77ed56549c1827"
     }
   ]
 }

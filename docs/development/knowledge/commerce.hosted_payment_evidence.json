@@ -10,8 +10,8 @@
     "WELL-262"
   ],
   "implementation_revision": {
-    "git_sha": "0eabfd6dd982b2258181c9141d677751c4e75023",
-    "semantics": "WELL-219 fixture receipt, WELL-191 DEV-only Voelgoedwinkel Paystack TEST recovery, and WELL-224 bounded failure diagnostics. WELL-198 adds three-product local TEST checkout, exact component recovery and scoped browser status. The live TEST checkout adapts draft PR #339\u2019s responsive review and status layout and uses the canonical approval packet. A current unexpired Verify reservation supplies the active verification phase. The Chromium proof runs the owning scheduled Verify after handoff and reconnects to the original result. The payer projection classifies a transient Verify read failure without issuing a new payment request. The proof covers actor and session denial, ambiguous handoff, receipt-correction messages, Chromium accessibility semantics and bounded status reads. Master Gate corrections bind the display reason to the current Verify reservation, gate all checkout status and actions on the approved accepted fixture, and allow localized handoff without changing accepted disclosure identity. The founder-approved review places the complete disclosure before acceptance in document and visual order. Signed DEV Paystack dispute events are rejected as unsupported before persistence; they create no dispute receipt, case, effect or job. Controlled TEST dispute fixtures use the durable receipt path before acknowledgement."
+    "git_sha": "3733ddb13781960b65191eaa7e4dcaf7ef5676bb",
+    "semantics": "WELL-219 fixture receipt, WELL-191 DEV-only Voelgoedwinkel Paystack TEST recovery, and WELL-224 bounded failure diagnostics. WELL-198 adds three-product local TEST checkout, exact component recovery and scoped browser status. The live TEST checkout adapts draft PR #339\u2019s responsive review and status layout and uses the canonical approval packet. A current unexpired Verify reservation supplies the active verification phase. The Chromium proof runs the owning scheduled Verify after handoff and reconnects to the original result. The payer projection classifies a transient Verify read failure without issuing a new payment request. The proof covers actor and session denial, ambiguous handoff, receipt-correction messages, Chromium accessibility semantics and bounded status reads. Master Gate corrections bind the display reason to the current Verify reservation, gate all checkout status and actions on the approved accepted fixture, and allow localized handoff without changing accepted disclosure identity. The founder-approved review places the complete disclosure before acceptance in document and visual order. Signed DEV Paystack dispute events are rejected as unsupported before persistence; they create no dispute receipt, case, effect or job. Controlled TEST dispute fixtures use the durable receipt path before acknowledgement. The verified checkout status page can also show a separate payer refund-history section supplied by the commercial authority capability (WELL-277); its S2 status, copy packet and disclosure identities are unchanged."
   },
   "authoritative_domain": "NewYou.Commerce",
   "collaborating_domains": [
@@ -800,7 +800,7 @@
       "id": "commerce",
       "path": "lib/new_you/commerce.ex",
       "symbol": "def apply_hosted_payment_evidence(id)",
-      "sha256": "96a363140207c01fa9d360f4660ff9b6aea3a71b2afd3de0f06d997cb8d441f0"
+      "sha256": "04895f80ab7db8a69a890b63549833b916521555d099e6f7d314bd2b49779553"
     },
     {
       "id": "checkout",
@@ -1058,13 +1058,13 @@
       "id": "s2_copy",
       "path": "lib/new_you_web/checkout_copy.ex",
       "symbol": "def eligible_disclosure?(",
-      "sha256": "70bc5049993c1f46102c10de4b8f3b2ab37b51f918ace48a3ed165778f5e4e23"
+      "sha256": "e54e5636e590e5e42eab0a6ca945829f517dec95435df9eae2683c904ff135f2"
     },
     {
       "id": "s2_status",
       "path": "lib/new_you_web/controllers/checkout_status_controller.ex",
       "symbol": "def show(",
-      "sha256": "11669feafa589b8415fd62d1b0c3970d1a1e2a672ea129116d296c532c70f45f"
+      "sha256": "154c7515a6d8d169753661a50452398dd48df48bcdec26b89f730456f1af3697"
     },
     {
       "id": "s2_browser",
