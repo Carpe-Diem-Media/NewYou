@@ -149,15 +149,31 @@ defmodule NewYou.Content.PrimaryEmailChangeMessage do
   end
 
   # The paths are fixed above or come from the digest-pinned packet.
+  # Reject absolute paths, traversal and every symlink segment, including root:
+  # the root and each intermediate segment must lstat as a directory and the
+  # final segment as a regular file. This assumes a trusted root on a filesystem
+  # that does not change during the call: ancestors above the root are not
+  # checked, and a segment swapped between lstat and read is not detected.
   # sobelow_skip ["Traversal.FileModule"]
   defp read(path) do
+    root = evidence_root()
+
     with true <- Path.type(path) == :relative,
          false <- Enum.any?(Path.split(path), &(&1 in ["..", "."])),
-         {:ok, %{type: :regular}} <- File.lstat(Path.join(evidence_root(), path)) do
-      File.read(Path.join(evidence_root(), path))
+         {:ok, %{type: :directory}} <- File.lstat(root),
+         true <- regular_segments?(root, Path.split(path)) do
+      File.read(Path.join(root, path))
     else
       _ -> {:error, :content_ineligible}
     end
+  end
+
+  defp regular_segments?(root, [file]),
+    do: match?({:ok, %{type: :regular}}, File.lstat(Path.join(root, file)))
+
+  defp regular_segments?(root, [directory | rest]) do
+    next = Path.join(root, directory)
+    match?({:ok, %{type: :directory}}, File.lstat(next)) and regular_segments?(next, rest)
   end
 
   if Mix.env() == :test do
