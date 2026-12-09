@@ -1524,43 +1524,39 @@ defmodule NewYouWeb.CommercialCaseControllerTest do
   end
 
   # The Privacy check runs under the Purchase lock after the first access read. A
-  # payer suppressed in that gap is denied refund history without disclosure, and
-  # the refund section is not built from the earlier access observation.
-  test "a payer suppressed before the refund read gets no refund section or disclosure" do
-    with_applied_components(fn paid, _decisions ->
-      case_id = paid.accepted.purchase_id
-      disclosed = evidence(case_id, :fixture_commercial_case_disclosed)
-      denied = evidence(case_id, :fixture_commercial_case_denied)
+  # payer suppressed in that gap gets the non-disclosing denial on the same
+  # interleaved request: the post-observation snapshot re-read fails closed, so no
+  # earlier receipt, verified-payment heading, refund section or rights render.
+  for locale <- ["en", "af"] do
+    test "a payer suppressed before the refund read gets the non-disclosing denial in #{locale}" do
+      locale = unquote(locale)
 
-      Process.put(@observation_gap, fn ->
-        deletion =
-          NewYou.Commerce.OfferFixtures.proof(%{
-            scope: :completed_deletion,
-            subject_id: paid.payer.account_id
-          })
+      with_applied_components(fn paid, _decisions ->
+        case_id = paid.accepted.purchase_id
+        disclosed = evidence(case_id, :fixture_commercial_case_disclosed)
+        denied = evidence(case_id, :fixture_commercial_case_denied)
 
-        assert :ok = NewYou.Privacy.SyntheticSuppression.suppress(deletion)
+        Process.put(@observation_gap, fn ->
+          deletion =
+            NewYou.Commerce.OfferFixtures.proof(%{
+              scope: :completed_deletion,
+              subject_id: paid.payer.account_id
+            })
+
+          assert :ok = NewYou.Privacy.SyntheticSuppression.suppress(deletion)
+        end)
+
+        conn = checkout_status(paid, locale)
+        assert conn.status == 404
+        assert conn.resp_body == ""
+
+        assert {:error, :refund_history_not_disclosed} =
+                 Commerce.read_fixture_payer_refund_history(paid.payer.credentials, case_id)
+
+        assert evidence(case_id, :fixture_commercial_case_disclosed) == disclosed
+        assert evidence(case_id, :fixture_commercial_case_denied) == denied
       end)
-
-      # The gap fires once, on this EN request. Suppression also withdraws the
-      # payer's entitlement lines, so the page shows the payment reason without
-      # rights or a refund section.
-      paid
-      |> checkout_status("en")
-      |> assert_status_page("en", %{}, [])
-
-      # The suppressed payer no longer has a readable snapshot, so the AF request
-      # fails closed with no body and no refund section.
-      conn = checkout_status(paid, "af")
-      assert conn.status == 404
-      assert conn.resp_body == ""
-
-      assert {:error, :refund_history_not_disclosed} =
-               Commerce.read_fixture_payer_refund_history(paid.payer.credentials, case_id)
-
-      assert evidence(case_id, :fixture_commercial_case_disclosed) == disclosed
-      assert evidence(case_id, :fixture_commercial_case_denied) == denied
-    end)
+    end
   end
 
   test "each applied correction reports its own refund, consequence and closure" do

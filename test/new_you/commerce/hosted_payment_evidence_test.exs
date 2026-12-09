@@ -344,8 +344,10 @@ defmodule NewYou.Commerce.HostedPaymentEvidenceTest do
         # A bundle status read also runs the WELL-277 payer refund-history read:
         # its locked qualification and committed disclosure evidence add 12, the
         # access reads that bracket it for settlement revalidation add 24, and the
-        # single session recheck after the observation adds 7.
-        statement_budget = %{assessment: 55, plan: 56, bundle: 100}[product]
+        # post-observation snapshot re-read, which authenticates the session and
+        # applies current party Privacy, adds 12 in place of the earlier 7-statement
+        # session recheck.
+        statement_budget = %{assessment: 55, plan: 56, bundle: 105}[product]
 
         for locale <- ["en", "af"] do
           {conn, statements} =

@@ -103,14 +103,21 @@ if Mix.env() == :test do
       refunds = payer_refund_history(credentials, id)
       rights = Entitlements.fixture_purchase_access(credentials, id)
 
-      # The owner reports a lapsed session as not disclosed, the same as a
-      # recipient or gift party, and a lapse after the refund read or in the
-      # second access read is seen by neither projection. Check the session once
-      # after the whole observation so no refund facts or rights are paired with
-      # a lapsed session.
-      if session_current?(credentials),
-        do: observed_refunds(refunds, before, rights, locale),
-        else: {:error, :session_denied}
+      # The owner reports a lapsed session or a suppressed party as not disclosed,
+      # the same as a recipient or gift party, and a lapse or suppression after the
+      # refund read is seen by neither projection. Re-read the protected snapshot
+      # once after the whole observation: it authenticates the session and applies
+      # current party Privacy, so no earlier receipt, refund facts or rights are
+      # shown to a lapsed or suppressed party. A withdrawn commercial purpose is not
+      # a party Privacy denial and is not checked here.
+      case OfferAdmission.fixture_checkout_snapshot(credentials, id) do
+        {:ok, _snapshot} -> observed_refunds(refunds, before, rights, locale)
+        _ -> post_observation_denial(credentials)
+      end
+    end
+
+    defp post_observation_denial(credentials) do
+      if session_current?(credentials), do: :error, else: {:error, :session_denied}
     end
 
     defp observed_refunds(refunds, before, rights, locale) do
