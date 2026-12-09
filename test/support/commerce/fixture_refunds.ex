@@ -48,7 +48,8 @@ defmodule NewYou.Commerce.FixtureRefunds do
            |> Ash.read(authorize?: false),
          true <- length(refunds) <= 2,
          true <- length(Enum.uniq_by(refunds, & &1.allocation)) == length(refunds),
-         true <- Enum.all?(refunds, &payer_refund_valid?(&1, purchase, payment, terms)) do
+         true <- Enum.all?(refunds, &payer_refund_valid?(&1, purchase, payment, terms)),
+         true <- Process.get({__MODULE__, :payer_qualification_fault}) != true do
       {:ok,
        refunds
        |> Enum.sort_by(&if(&1.allocation == :assessment, do: 0, else: 1))

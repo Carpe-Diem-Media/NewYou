@@ -23,45 +23,78 @@ defmodule NewYou.Commerce.FixtureCommercialCases do
 
   require Ash.Query
 
+  # Ash.transact turns a returned rollback reason into an opaque error, so an
+  # authorized read that must roll back raises this to keep the reason as data.
+  defmodule PayerReadRolledBack do
+    @moduledoc false
+    defexception [:reason]
+  end
+
   @unavailable {:error, :commercial_case_unavailable}
   @case_projection_limit 25
 
   @doc "Read the payer's qualified component refunds under the purchase lock."
   @spec read_payer_refunds(map(), term()) ::
-          {:ok, [map()]} | {:error, :refund_history_unavailable | :refund_history_not_disclosed}
+          {:ok, [map()]}
+          | {:error,
+             :refund_history_not_disclosed
+             | :refund_history_unproven
+             | :refund_history_unavailable}
   def read_payer_refunds(credentials, id) do
     with {:ok, id} <- Ecto.UUID.cast(id),
-         false <- Ash.DataLayer.in_transaction?(Purchase),
-         {:ok, {:ok, result}} <-
-           FixtureCorrectionSource.transact(fn -> wrap_payer_read(credentials, id) end) do
-      disclose_result(result, credentials, id)
+         false <- Ash.DataLayer.in_transaction?(Purchase) do
+      credentials
+      |> payer_read(id)
+      |> payer_read_result(credentials, id)
     else
-      _ -> {:error, :refund_history_unavailable}
+      _ -> {:error, :refund_history_unproven}
     end
   end
 
-  defp wrap_payer_read(credentials, id) do
-    case payer_refunds_locked(credentials, id) do
-      {:error, :refund_history_unavailable} = error -> error
-      result -> {:ok, result}
-    end
+  # Denials write nothing, so their outcome commits as data. An authorized read
+  # that cannot complete raises instead, so Ecto rolls back its disclosure write.
+  defp payer_read(credentials, id) do
+    FixtureCorrectionSource.transact(fn -> payer_refunds_locked(credentials, id) end)
+  rescue
+    error in PayerReadRolledBack -> {:error, error.reason}
   end
 
-  defp disclose_result(:foreign, credentials, id) do
+  # Ash.transact wraps the operation's value in {:ok, _}, so a read is
+  # {:ok, {:ok, lines}} and a denial is {:ok, {:denied, reason}}.
+  defp payer_read_result({:ok, {:ok, lines}}, _credentials, _id), do: {:ok, lines}
+
+  defp payer_read_result({:ok, {:denied, :foreign}}, credentials, id) do
     Audit.FixtureCommercialDenials.record(credentials, id, nil, :read, "payer")
     {:error, :refund_history_not_disclosed}
   end
 
-  defp disclose_result(result, _, _), do: result
+  defp payer_read_result({:ok, {:denied, reason}}, _credentials, _id)
+       when reason in [:refund_history_not_disclosed, :refund_history_unproven],
+       do: {:error, reason}
+
+  defp payer_read_result({:error, :refund_history_unavailable}, _credentials, _id),
+    do: {:error, :refund_history_unavailable}
+
+  # A transaction that fails to commit withholds the history as unproven.
+  defp payer_read_result(_, _credentials, _id), do: {:error, :refund_history_unproven}
 
   defp payer_refunds_locked(credentials, id) do
-    case FixtureCorrectionSource.lock_purchase(id) do
+    case lock_payer_purchase(id) do
       {:ok, %Purchase{} = purchase} -> authorize_payer_read(credentials, purchase)
-      {:ok, nil} -> :foreign
-      _ -> {:error, :refund_history_unavailable}
+      {:ok, nil} -> {:denied, :foreign}
+      _ -> {:denied, :refund_history_unproven}
     end
   end
 
+  # TEST seam: the purchase lock fails before any authorization is established.
+  defp lock_payer_purchase(id) do
+    if Process.get({__MODULE__, :payer_lock_fault}),
+      do: {:error, :lock_fault},
+      else: FixtureCorrectionSource.lock_purchase(id)
+  end
+
+  # The recheck runs under the lock, so a session revoked since the caller's
+  # check is denied here rather than served from an earlier authorization.
   defp authorize_payer_read(credentials, purchase) do
     case Identity.authorize_canonical_session(credentials) do
       {:ok, %{account_id: account}}
@@ -70,18 +103,21 @@ defmodule NewYou.Commerce.FixtureCommercialCases do
 
       {:ok, %{account_id: account}}
       when account == purchase.payer_id or account == purchase.recipient_id ->
-        {:error, :refund_history_not_disclosed}
+        {:denied, :refund_history_not_disclosed}
 
-      _ ->
-        :foreign
+      {:ok, _} ->
+        {:denied, :foreign}
+
+      {:error, _} ->
+        {:denied, :refund_history_not_disclosed}
     end
   end
 
   defp payer_refunds_authorized(purchase) do
     case OfferAdmission.accepted_terms(purchase) do
       {:ok, %{product: :bundle} = terms} -> payer_refunds_for_bundle(purchase, terms)
-      {:ok, _} -> {:error, :refund_history_not_disclosed}
-      _ -> {:error, :refund_history_unavailable}
+      {:ok, _} -> {:denied, :refund_history_not_disclosed}
+      _ -> {:denied, :refund_history_unproven}
     end
   end
 
@@ -94,9 +130,11 @@ defmodule NewYou.Commerce.FixtureCommercialCases do
          {:ok, _} <- record_payer_disclosure(purchase) do
       {:ok, lines}
     else
-      _ -> {:error, :refund_history_unavailable}
+      _ -> rolled_back(:refund_history_unavailable)
     end
   end
+
+  defp rolled_back(reason), do: raise(PayerReadRolledBack, reason: reason)
 
   # A proof can fail the read after the disclosure write, so the rollback must
   # withhold the history and leave no disclosure evidence.
