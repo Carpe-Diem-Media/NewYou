@@ -28,6 +28,9 @@ defmodule NewYou.Commerce.FixtureCommercialCases do
   defmodule PayerReadRolledBack do
     @moduledoc false
     defexception [:reason]
+
+    @impl true
+    def message(%{reason: reason}), do: "payer refund read rolled back: #{inspect(reason)}"
   end
 
   @unavailable {:error, :commercial_case_unavailable}
