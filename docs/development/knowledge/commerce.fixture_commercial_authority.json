@@ -10,7 +10,7 @@
     "WELL-277"
   ],
   "implementation_revision": {
-    "git_sha": "ab96ff2ebfabb66bbef22baaae143c37ade2aae2",
+    "git_sha": "41f9d99da8e9f6b6aa6b91af25e374a0c41d896f",
     "semantics": "TEST commercial authority with owner-backed corrections and a bounded read-only provider projection for exact qualified Paystack TEST primary Plan cases. Finance shows the original accepted allocation, source-qualified collection/refund obligations, and only independently verified excess collections; Support receives minimized dispute/refund statuses. Purchase-wide correction status uses database-side EXISTS and SUM aggregates, while exhausted Paystack work uses one correlated EXISTS inside the Purchase transaction; neither query loads refund or intent rows. Payer retains only its existing correction status and applicable dispute statuses, without provider refund evidence fields. Recipient Entitlements access exposes effective rights and outstanding status only; stored right state is available only through the operator projection. Stored entitlement state, effective access restrictions, and durable consequence acknowledgement remain distinct. Both provider-backed operator views hide mutation forms and the Commerce owner rechecks source under the Purchase lock before every browser mutation branch; local-fixture mutation remains supported. No migration, Resource, provider adapter, or network operation was introduced. Qualified dispute effects use one distinct query over the four persisted effect values, so operator and Entitlements readers apply the existing precedence to one database snapshot. A committed processed refund remains processed; the bounded owner conflict check reports a later same-provider nonterminal receipt as conflicting and reports equal-time or potentially deduplicated observations as inconclusive. Finance and Support operator projections show integrity separately from the processed obligation; payer and recipient projections do not expose integrity fields. No additional collection has a neutral display state and omits non-applicable refund/evidence rows. WELL-276 adds test-only integrated proof: a browser-created self-purchase from Phoenix checkout keeps the same purchase, accepted snapshot, attempt, payment and rights through Finance correction after repricing and back to its original checkout status page; no application code changed. WELL-277 adds the payer refund history to that checkout status page: Commerce.read_fixture_payer_refund_history reads, under the Purchase lock, only a current self-purchase bundle payer's qualified local fixture component refunds (recomputed source fingerprint, the original verified payment, accepted component amounts, non-dispatchable rows without claim or provider fields, a commercial_fixture receipt for processed rows and an applied decision bound to each refund) and commits one payer disclosure evidence row per successful read in the same transaction. Owed and processed are the only rendered states; acknowledgement does not change processed wording. Recipient-only and gift parties are not disclosed; foreign sessions and unknown purchases are not disclosed and leave read-denial evidence; any failure after authorization, including the disclosure write, renders the approved unavailable line. The status page reads the access projection before and after the refund read; a change in access across that gap means a settlement interleaved, so the section renders the approved unavailable line instead of pairing refund wording with the earlier access. Before authorization, a lock or read failure renders no refund section, and a session that lapses before the recheck receives the session-required response. Authorized failures, including unqualified facts, invalid presentation and a failed disclosure write, render the approved unavailable line after the owner transaction rolls back; Ash.transact wraps rolled-back reasons, so the owner returns denials as values and raises only for authorized failures. The controller only maps returned lines to the six approved bilingual refund keys pinned by digest; no Resource, migration or lifecycle was added. The status page requests refund history only for bundle purchases."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -1070,7 +1070,7 @@
       "id": "visibility",
       "path": "test/support/commerce/fixture_commercial_cases.ex",
       "symbol": "defp project",
-      "sha256": "758b076666d0b727d609472361853cfe61fe4a98acaaae07541c8b10cee44385"
+      "sha256": "3fe5bf6ca9fbbad825eef9ec1666a2819ac9dd99e618f4cf4f635a61016f57b2"
     },
     {
       "id": "identity",
@@ -1190,7 +1190,7 @@
       "id": "operator_read",
       "path": "test/support/commerce/fixture_commercial_cases.ex",
       "symbol": "def read_operator",
-      "sha256": "758b076666d0b727d609472361853cfe61fe4a98acaaae07541c8b10cee44385"
+      "sha256": "3fe5bf6ca9fbbad825eef9ec1666a2819ac9dd99e618f4cf4f635a61016f57b2"
     },
     {
       "id": "operator_controller",
@@ -1232,7 +1232,7 @@
       "id": "operator_guard",
       "path": "test/support/commerce/fixture_commercial_cases.ex",
       "symbol": "def operator_mutation_allowed_locked",
-      "sha256": "758b076666d0b727d609472361853cfe61fe4a98acaaae07541c8b10cee44385"
+      "sha256": "3fe5bf6ca9fbbad825eef9ec1666a2819ac9dd99e618f4cf4f635a61016f57b2"
     },
     {
       "id": "paystack_refund_source",
@@ -1382,7 +1382,7 @@
       "id": "payer_refund_read",
       "path": "test/support/commerce/fixture_commercial_cases.ex",
       "symbol": "def read_payer_refunds",
-      "sha256": "758b076666d0b727d609472361853cfe61fe4a98acaaae07541c8b10cee44385"
+      "sha256": "3fe5bf6ca9fbbad825eef9ec1666a2819ac9dd99e618f4cf4f635a61016f57b2"
     },
     {
       "id": "payer_refund_projection",
