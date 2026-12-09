@@ -94,8 +94,9 @@ defmodule NewYouWeb.CommercialCaseControllerTest do
 
   # WELL-277: a distinct recipient of an eligible bundle sees the effective-right
   # presentation after a processed plan refund in both locales. The recipient gets
-  # no receipt, refund section, refund amount or payer disclosure evidence, while
-  # the payer on the same purchase still sees the refund.
+  # no receipt, refund section, refund amount or payer disclosure evidence. The
+  # payer is not the recipient here, so the payer-read guard denies refund history
+  # and neither read writes disclosure evidence.
   test "distinct recipient sees effective rights without refund disclosure after processing" do
     P813HoldFixture.with_fixture(fn fixture ->
       Application.put_env(:new_you, :fp001_development_entry, true)
@@ -117,6 +118,12 @@ defmodule NewYouWeb.CommercialCaseControllerTest do
           assert refund.amount_minor == amount
           assert :ok = PaidFixtureBundle.process!(paid, refund)
 
+          payment_before =
+            Ash.get!(NewYou.Commerce.VerifiedPayment, paid.payment.id, authorize?: false)
+
+          refund_before = refund!(refund_id)
+          disclosed_before = evidence(purchase_id, :fixture_commercial_case_disclosed)
+
           # The payer holds no right on this distinct-recipient purchase. The payer-read
           # guard discloses refund history only to a caller who is both payer and
           # recipient, so the payer keeps the receipt but sees no refund section.
@@ -124,6 +131,7 @@ defmodule NewYouWeb.CommercialCaseControllerTest do
                    Commerce.read_fixture_payer_refund_history(paid.payer.credentials, purchase_id)
 
           assert_checkout_status(paid, %{}, [])
+          assert evidence(purchase_id, :fixture_commercial_case_disclosed) == disclosed_before
 
           for locale <- ["en", "af"] do
             before = recipient_evidence_ids(paid)
@@ -158,6 +166,12 @@ defmodule NewYouWeb.CommercialCaseControllerTest do
             end
 
             assert recipient_evidence_ids(paid) == before
+            assert evidence(purchase_id, :fixture_commercial_case_disclosed) == disclosed_before
+
+            assert Ash.get!(NewYou.Commerce.VerifiedPayment, paid.payment.id, authorize?: false) ==
+                     payment_before
+
+            assert refund!(refund_id) == refund_before
           end
         end)
       end)
