@@ -124,10 +124,27 @@ defmodule NewYou.Commerce.FixtureCommercialCases do
     end
   end
 
+  # A failed Privacy or commercial-purpose check means the caller is not authorized,
+  # so the read denies without disclosure and writes no evidence. Only failures
+  # after authorization are financial qualification or disclosure faults, which
+  # roll back to the approved unavailable line.
   defp payer_refunds_for_bundle(purchase, terms) do
+    with :ok <- authorize_refund_disclosure(purchase) do
+      disclose_payer_refunds(purchase, terms)
+    end
+  end
+
+  defp authorize_refund_disclosure(purchase) do
     with :ok <- OfferAdmission.current_parties_privacy(purchase),
-         :ok <- FixtureCommercialPurposes.require_current_locked(purchase.payer_id, purchase.id),
-         {:ok, %VerifiedPayment{} = payment} <- primary_payment(purchase.id),
+         :ok <- FixtureCommercialPurposes.require_current_locked(purchase.payer_id, purchase.id) do
+      :ok
+    else
+      _ -> {:denied, :refund_history_not_disclosed}
+    end
+  end
+
+  defp disclose_payer_refunds(purchase, terms) do
+    with {:ok, %VerifiedPayment{} = payment} <- primary_payment(purchase.id),
          :ok <- current_operator_case_source(purchase, payment),
          {:ok, lines} <- FixtureRefunds.payer_component_refunds_locked(purchase, payment, terms),
          {:ok, _} <- record_payer_disclosure(purchase) do

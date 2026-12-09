@@ -651,7 +651,15 @@ defmodule NewYouWeb.CommercialCaseControllerTest do
             assert :ok =
                      Privacy.withdraw_fixture_commercial_case(paid.payer.account_id, purchase_id)
 
-            assert_checkout_status(paid, corrected_status, :unavailable)
+            # A withdrawn purpose is a non-disclosing denial: the page shows no
+            # refund section and no unavailable line, and nothing is disclosed.
+            assert {:error, :refund_history_not_disclosed} =
+                     Commerce.read_fixture_payer_refund_history(
+                       paid.payer.credentials,
+                       purchase_id
+                     )
+
+            assert_checkout_status(paid, corrected_status, [])
 
             assert Enum.sort_by(
                      EvidenceObligation
@@ -1515,6 +1523,46 @@ defmodule NewYouWeb.CommercialCaseControllerTest do
     end)
   end
 
+  # The Privacy check runs under the Purchase lock after the first access read. A
+  # payer suppressed in that gap is denied refund history without disclosure, and
+  # the refund section is not built from the earlier access observation.
+  test "a payer suppressed before the refund read gets no refund section or disclosure" do
+    with_applied_components(fn paid, _decisions ->
+      case_id = paid.accepted.purchase_id
+      disclosed = evidence(case_id, :fixture_commercial_case_disclosed)
+      denied = evidence(case_id, :fixture_commercial_case_denied)
+
+      Process.put(@observation_gap, fn ->
+        deletion =
+          NewYou.Commerce.OfferFixtures.proof(%{
+            scope: :completed_deletion,
+            subject_id: paid.payer.account_id
+          })
+
+        assert :ok = NewYou.Privacy.SyntheticSuppression.suppress(deletion)
+      end)
+
+      # The gap fires once, on this EN request. Suppression also withdraws the
+      # payer's entitlement lines, so the page shows the payment reason without
+      # rights or a refund section.
+      paid
+      |> checkout_status("en")
+      |> assert_status_page("en", %{}, [])
+
+      # The suppressed payer no longer has a readable snapshot, so the AF request
+      # fails closed with no body and no refund section.
+      conn = checkout_status(paid, "af")
+      assert conn.status == 404
+      assert conn.resp_body == ""
+
+      assert {:error, :refund_history_not_disclosed} =
+               Commerce.read_fixture_payer_refund_history(paid.payer.credentials, case_id)
+
+      assert evidence(case_id, :fixture_commercial_case_disclosed) == disclosed
+      assert evidence(case_id, :fixture_commercial_case_denied) == denied
+    end)
+  end
+
   test "each applied correction reports its own refund, consequence and closure" do
     with_case(fn %{g: g, maker: maker, checker: checker, case_id: case_id} = c ->
       html_response(open(maker, "finance", case_id, g.inspect, 0), 200)
@@ -1937,74 +1985,81 @@ defmodule NewYouWeb.CommercialCaseControllerTest do
   # exactly those right lines, so a premature, contradictory or stale line fails.
   defp assert_checkout_status(paid, rights, refunds \\ []) do
     for locale <- ["en", "af"] do
-      conn =
-        :get
-        |> Plug.Test.conn("/checkout/#{locale}/status/#{paid.accepted.purchase_id}")
-        |> Plug.Test.init_test_session(%{
-          identity_session_id: paid.payer.credentials.session_id,
-          identity_token: paid.payer.credentials.token
-        })
-        |> NewYouWeb.Endpoint.call([])
+      paid
+      |> checkout_status(locale)
+      |> assert_status_page(locale, rights, refunds)
+    end
+  end
 
-      assert conn.status == 200
+  defp checkout_status(paid, locale) do
+    :get
+    |> Plug.Test.conn("/checkout/#{locale}/status/#{paid.accepted.purchase_id}")
+    |> Plug.Test.init_test_session(%{
+      identity_session_id: paid.payer.credentials.session_id,
+      identity_token: paid.payer.credentials.token
+    })
+    |> NewYouWeb.Endpoint.call([])
+  end
 
-      assert {:ok, receipt} =
-               NewYouWeb.CheckoutCopy.fetch("commerce.payment.receipt.amount", locale, %{
-                 "active_price" => NewYouWeb.CheckoutCopy.amount(54_900, locale)
-               })
+  defp assert_status_page(conn, locale, rights, refunds) do
+    assert conn.status == 200
 
-      assert conn.resp_body =~ Phoenix.HTML.safe_to_string(Phoenix.HTML.html_escape(receipt))
+    assert {:ok, receipt} =
+             NewYouWeb.CheckoutCopy.fetch("commerce.payment.receipt.amount", locale, %{
+               "active_price" => NewYouWeb.CheckoutCopy.amount(54_900, locale)
+             })
 
-      document = LazyHTML.from_document(conn.resp_body)
+    assert conn.resp_body =~ Phoenix.HTML.safe_to_string(Phoenix.HTML.html_escape(receipt))
 
-      assert {:ok, verified} =
-               NewYouWeb.CheckoutCopy.fetch("commerce.payment.reason.verified", locale)
+    document = LazyHTML.from_document(conn.resp_body)
 
-      assert document |> LazyHTML.query("h1#checkout-status") |> LazyHTML.text() |> String.trim() ==
-               verified
+    assert {:ok, verified} =
+             NewYouWeb.CheckoutCopy.fetch("commerce.payment.reason.verified", locale)
 
-      section = document |> LazyHTML.query("section[aria-labelledby=checkout-refunds]")
+    assert document |> LazyHTML.query("h1#checkout-status") |> LazyHTML.text() |> String.trim() ==
+             verified
 
-      if refunds == [] do
-        assert LazyHTML.text(section) == ""
-        {:ok, title} = NewYouWeb.CheckoutCopy.fetch("commerce.refund.history.title", locale)
-        refute conn.resp_body =~ title
-      else
-        assert {:ok, title} =
-                 NewYouWeb.CheckoutCopy.fetch("commerce.refund.history.title", locale)
+    section = document |> LazyHTML.query("section[aria-labelledby=checkout-refunds]")
 
-        assert section
-               |> LazyHTML.query("h2#checkout-refunds")
-               |> LazyHTML.text()
-               |> String.trim() == title
+    if refunds == [] do
+      assert LazyHTML.text(section) == ""
+      {:ok, title} = NewYouWeb.CheckoutCopy.fetch("commerce.refund.history.title", locale)
+      refute conn.resp_body =~ title
+    else
+      assert {:ok, title} =
+               NewYouWeb.CheckoutCopy.fetch("commerce.refund.history.title", locale)
 
-        expected_refunds = expected_refund_lines(refunds, locale)
+      assert section
+             |> LazyHTML.query("h2#checkout-refunds")
+             |> LazyHTML.text()
+             |> String.trim() == title
 
-        assert Enum.map(LazyHTML.query(section, "p"), &String.trim(LazyHTML.text(&1))) ==
-                 expected_refunds
+      expected_refunds = expected_refund_lines(refunds, locale)
+
+      assert Enum.map(LazyHTML.query(section, "p"), &String.trim(LazyHTML.text(&1))) ==
+               expected_refunds
+    end
+
+    messages =
+      document
+      |> LazyHTML.query(~s([role="status"] p))
+      |> Enum.map(&String.trim(LazyHTML.text(&1)))
+
+    expected =
+      for {component, suffix} <- Enum.sort(rights) do
+        assert {:ok, message} =
+                 NewYouWeb.CheckoutCopy.fetch(
+                   "commerce.entitlement.#{component}.#{suffix}",
+                   locale
+                 )
+
+        message
       end
 
-      messages =
-        document
-        |> LazyHTML.query(~s([role="status"] p))
-        |> Enum.map(&String.trim(LazyHTML.text(&1)))
+    assert messages == expected
 
-      expected =
-        for {component, suffix} <- Enum.sort(rights) do
-          assert {:ok, message} =
-                   NewYouWeb.CheckoutCopy.fetch(
-                     "commerce.entitlement.#{component}.#{suffix}",
-                     locale
-                   )
-
-          message
-        end
-
-      assert messages == expected
-
-      for {component, suffix} <- rights do
-        assert_one_right_line(messages, component, suffix, locale)
-      end
+    for {component, suffix} <- rights do
+      assert_one_right_line(messages, component, suffix, locale)
     end
   end
 
