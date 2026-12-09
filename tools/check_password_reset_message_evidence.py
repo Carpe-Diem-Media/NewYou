@@ -116,11 +116,11 @@ EXPECTED_PROMOTED_GOVERNANCE = {
 EXPECTED_CURRENT_GOVERNANCE = {
     "PLATFORM_PRODUCT_LAW": {
         "repository_path": "docs/governance/product/00_PLATFORM_v1.22.0.md",
-        "sha256": "5225d9ef66a972eec408326d5254b6d2414b9dbd96a9f5ee5a60f5f47be24f48", "semver": "1.22.0",
+        "sha256": "19a2caca5575c6ec9d9c9e58a2643086c7089d81fcc51f36f06c1f1b9bf6b50a", "semver": "1.22.0",
     },
     "PRODUCT_DECISIONS": {
         "repository_path": "docs/governance/product/01_DECISIONS_v1.22.0.md",
-        "sha256": "1579a5cd114008ab5c9f3464246b8db13505206d3a98e75bd389f48e58893f03", "semver": "1.22.0",
+        "sha256": "403b70d0ba07218c3f1f0e416dfe3f1cfbffe7220149deeb32e9d97f1d66ec41", "semver": "1.22.0",
     },
 }
 EXPECTED_CURRENT_GOVERNANCE_PREDECESSORS = {

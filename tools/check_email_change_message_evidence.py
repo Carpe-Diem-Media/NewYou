@@ -30,7 +30,7 @@ CAPACITY_SHA256 = "a3c84d4458afaaf8df2cf0f4e9fcaf4040e424da8950a1d6ef3f63efbf225
 PRODUCT_DOCUMENTS = {
     "PLATFORM_PRODUCT_LAW": {
         "path": Path("docs/governance/product/00_PLATFORM_v1.22.0.md"),
-        "sha256": "5225d9ef66a972eec408326d5254b6d2414b9dbd96a9f5ee5a60f5f47be24f48",
+        "sha256": "19a2caca5575c6ec9d9c9e58a2643086c7089d81fcc51f36f06c1f1b9bf6b50a",
         "predecessor": Path("docs/governance/product/00_PLATFORM_v1.21.0.md"),
         "v1_20": Path("docs/governance/product/00_PLATFORM_v1.20.0.md"),
         "v1_20_sha256": "5308e09f668b4a9762f98fb0bcbddf2f84595703b69c6ed511e8f511c3da36b1",
@@ -43,7 +43,7 @@ PRODUCT_DOCUMENTS = {
     },
     "PRODUCT_DECISIONS": {
         "path": Path("docs/governance/product/01_DECISIONS_v1.22.0.md"),
-        "sha256": "1579a5cd114008ab5c9f3464246b8db13505206d3a98e75bd389f48e58893f03",
+        "sha256": "403b70d0ba07218c3f1f0e416dfe3f1cfbffe7220149deeb32e9d97f1d66ec41",
         "predecessor": Path("docs/governance/product/01_DECISIONS_v1.21.0.md"),
         "v1_20": Path("docs/governance/product/01_DECISIONS_v1.20.0.md"),
         "v1_20_sha256": "7282344c42e850a2683e15dcce21b46bb3ecca28d9fac22b91b01ec7e8f32b16",
