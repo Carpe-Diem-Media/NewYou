@@ -2039,47 +2039,51 @@ defmodule NewYouWeb.CommercialCaseControllerTest do
   defp with_applied_components(fun) do
     P813HoldFixture.with_fixture(fn fixture ->
       Application.put_env(:new_you, :fp001_development_entry, true)
-
-      PaidFixtureBundle.with_checkout_bundle("en", fn paid ->
-        grant_case(fixture, paid, fn c ->
-          html_response(open(c.maker, "finance", c.case_id, c.g.inspect, 0), 200)
-
-          ids =
-            for component <- [:plan, :assessment] do
-              assert {:ok, %{id: id}} =
-                       Commerce.propose_fixture_commercial_correction(
-                         c.maker.credentials,
-                         c.g.propose,
-                         proposal_request(c, component)
-                       )
-
-              id
-            end
-
-          html_response(open(c.checker, "finance", c.case_id, c.g.check_inspect, 30), 200)
-
-          for id <- ids do
-            assert {:ok, %{state: :approved}} =
-                     Commerce.review_fixture_commercial_correction(
-                       c.checker.credentials,
-                       c.g.check,
-                       id,
-                       :approve
-                     )
-
-            assert {:ok, %{state: :applied}} =
-                     Commerce.apply_fixture_commercial_correction(
-                       c.maker.credentials,
-                       c.g.apply,
-                       id
-                     )
-          end
-
-          [plan, assessment] = Enum.map(ids, &decision/1)
-          fun.(paid, %{plan: plan, assessment: assessment})
-        end)
-      end)
+      PaidFixtureBundle.with_checkout_bundle("en", &apply_components(fixture, &1, fun))
     end)
+  end
+
+  defp apply_components(fixture, paid, fun) do
+    grant_case(fixture, paid, fn c ->
+      html_response(open(c.maker, "finance", c.case_id, c.g.inspect, 0), 200)
+
+      ids = Enum.map([:plan, :assessment], &propose(c, &1))
+
+      html_response(open(c.checker, "finance", c.case_id, c.g.check_inspect, 30), 200)
+
+      Enum.each(ids, &approve_and_apply(c, &1))
+
+      [plan, assessment] = Enum.map(ids, &decision/1)
+      fun.(paid, %{plan: plan, assessment: assessment})
+    end)
+  end
+
+  defp propose(c, component) do
+    assert {:ok, %{id: id}} =
+             Commerce.propose_fixture_commercial_correction(
+               c.maker.credentials,
+               c.g.propose,
+               proposal_request(c, component)
+             )
+
+    id
+  end
+
+  defp approve_and_apply(c, id) do
+    assert {:ok, %{state: :approved}} =
+             Commerce.review_fixture_commercial_correction(
+               c.checker.credentials,
+               c.g.check,
+               id,
+               :approve
+             )
+
+    assert {:ok, %{state: :applied}} =
+             Commerce.apply_fixture_commercial_correction(
+               c.maker.credentials,
+               c.g.apply,
+               id
+             )
   end
 
   defp status_conn(paid, locale) do
