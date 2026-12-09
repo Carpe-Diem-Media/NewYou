@@ -10,8 +10,8 @@
     "WELL-262"
   ],
   "implementation_revision": {
-    "git_sha": "d7e601015207c55248087b18b6c6705e8d0112ca",
-    "semantics": "WELL-219 fixture receipt, WELL-191 DEV-only Voelgoedwinkel Paystack TEST recovery, and WELL-224 bounded failure diagnostics. WELL-198 adds three-product local TEST checkout, exact component recovery and scoped browser status. The live TEST checkout adapts draft PR #339’s responsive review and status layout and uses the canonical approval packet. A current unexpired Verify reservation supplies the active verification phase. The Chromium proof runs the owning scheduled Verify after handoff and reconnects to the original result. The payer projection classifies a transient Verify read failure without issuing a new payment request. The proof covers actor and session denial, ambiguous handoff, receipt-correction messages, Chromium accessibility semantics and bounded status reads. Master Gate corrections bind the display reason to the current Verify reservation, gate all checkout status and actions on the approved accepted fixture, and allow localized handoff without changing accepted disclosure identity. The founder-approved review places the complete disclosure before acceptance in document and visual order. Signed DEV Paystack dispute events are rejected as unsupported before persistence; they create no dispute receipt, case, effect or job. Controlled TEST dispute fixtures use the durable receipt path before acknowledgement. The verified checkout status page can also show a separate payer refund-history section supplied by the commercial authority capability (WELL-277); its S2 status, copy packet and disclosure identities are unchanged. For bundle purchases the status read includes that refund-history read, whose bounded qualification and disclosure evidence add 12 statements to the bundle status budget (69); Assessment and Plan status reads do not call it. The stale-review 409 page shares the status template with no refund section."
+    "git_sha": "74fd7008f13db3ddac9b2d2154ac9250ba954225",
+    "semantics": "WELL-219 fixture receipt, WELL-191 DEV-only Voelgoedwinkel Paystack TEST recovery, and WELL-224 bounded failure diagnostics. WELL-198 adds three-product local TEST checkout, exact component recovery and scoped browser status. The live TEST checkout adapts draft PR #339’s responsive review and status layout and uses the canonical approval packet. A current unexpired Verify reservation supplies the active verification phase. The Chromium proof runs the owning scheduled Verify after handoff and reconnects to the original result. The payer projection classifies a transient Verify read failure without issuing a new payment request. The proof covers actor and session denial, ambiguous handoff, receipt-correction messages, Chromium accessibility semantics and bounded status reads. Master Gate corrections bind the display reason to the current Verify reservation, gate all checkout status and actions on the approved accepted fixture, and allow localized handoff without changing accepted disclosure identity. The founder-approved review places the complete disclosure before acceptance in document and visual order. Signed DEV Paystack dispute events are rejected as unsupported before persistence; they create no dispute receipt, case, effect or job. Controlled TEST dispute fixtures use the durable receipt path before acknowledgement. The verified checkout status page can also show a separate payer refund-history section supplied by the commercial authority capability (WELL-277); its S2 status, copy packet and disclosure identities are unchanged. For bundle purchases the status read includes that refund-history read, whose bounded qualification and disclosure evidence add 12 statements and whose access revalidation reads add 24, so the bundle status budget is 93 (previously 69); Assessment and Plan status reads do not call it. The stale-review 409 page shares the status template with no refund section."
   },
   "authoritative_domain": "NewYou.Commerce",
   "collaborating_domains": [
@@ -800,7 +800,7 @@
       "id": "commerce",
       "path": "lib/new_you/commerce.ex",
       "symbol": "def apply_hosted_payment_evidence(id)",
-      "sha256": "04895f80ab7db8a69a890b63549833b916521555d099e6f7d314bd2b49779553"
+      "sha256": "e1de5738b105c88415ec7f435ee4a10bea87fdc5bede98c3444f5aba0ba850b9"
     },
     {
       "id": "checkout",
@@ -890,7 +890,7 @@
       "id": "test",
       "path": "test/new_you/commerce/hosted_payment_evidence_test.exs",
       "symbol": "defmodule NewYou.Commerce.HostedPaymentEvidenceTest",
-      "sha256": "d3e7c682fe66bbe54fdd7d00c885bbabe07bf078128b9e3d561a0c100e596f9f"
+      "sha256": "fd8da86d68554b802e87127c952686850e210b19ac82284d92bfbaf1c04dc0a8"
     },
     {
       "id": "fixture_cleanup",
@@ -1064,7 +1064,7 @@
       "id": "s2_status",
       "path": "lib/new_you_web/controllers/checkout_status_controller.ex",
       "symbol": "def show(",
-      "sha256": "25471c3fb99da693bf5edb8d50e448c540442bf128fd7cc9d58d480b508a1716"
+      "sha256": "26cbd1ba02437d58817bf6e474d87a413eb8ff3e33bfc89c287ba2137402c7b4"
     },
     {
       "id": "s2_browser",
