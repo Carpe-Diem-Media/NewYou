@@ -92,6 +92,100 @@ defmodule NewYouWeb.CommercialCaseControllerTest do
     end)
   end
 
+  # WELL-277: a distinct recipient of an eligible bundle sees the effective-right
+  # presentation after a processed plan refund in both locales. The recipient gets
+  # no receipt, refund section, refund amount or payer disclosure evidence, while
+  # the payer on the same purchase still sees the refund.
+  test "distinct recipient sees effective rights without refund disclosure after processing" do
+    P813HoldFixture.with_fixture(fn fixture ->
+      Application.put_env(:new_you, :fp001_development_entry, true)
+
+      PaidFixtureBundle.with_approved_paid_bundle(fn paid ->
+        purchase_id = paid.accepted.purchase_id
+        assert paid.payer.account_id != paid.recipient.account_id
+        amount = paid.accepted.terms.components[:plan].amount_minor
+
+        grant_case(fixture, paid, fn c ->
+          # The maker and checker open the Finance view with their own TOTP to
+          # establish the :commercial_case step-up, as apply_components/3 does.
+          html_response(open(c.maker, "finance", c.case_id, c.g.inspect, 0), 200)
+          id = propose(c, :plan)
+          html_response(open(c.checker, "finance", c.case_id, c.g.check_inspect, 30), 200)
+          approve_and_apply(c, id)
+          assert %{refund_id: refund_id} = decision(id)
+          refund = refund!(refund_id)
+          assert refund.amount_minor == amount
+          assert :ok = PaidFixtureBundle.process!(paid, refund)
+
+          # The payer holds no right on this distinct-recipient purchase. The payer-read
+          # guard discloses refund history only to a caller who is both payer and
+          # recipient, so the payer keeps the receipt but sees no refund section.
+          assert {:error, :refund_history_not_disclosed} =
+                   Commerce.read_fixture_payer_refund_history(paid.payer.credentials, purchase_id)
+
+          assert_checkout_status(paid, %{}, [])
+
+          for locale <- ["en", "af"] do
+            before = recipient_evidence_ids(paid)
+            conn = status_as(paid.recipient, purchase_id, locale)
+
+            assert conn.status == 200
+
+            document = LazyHTML.from_document(conn.resp_body)
+
+            assert document
+                   |> LazyHTML.query("section[aria-labelledby=checkout-refunds]")
+                   |> LazyHTML.text() == ""
+
+            {:ok, title} = NewYouWeb.CheckoutCopy.fetch("commerce.refund.history.title", locale)
+            refute conn.resp_body =~ escaped(title)
+            refute conn.resp_body =~ "ZAR"
+
+            {:ok, receipt} =
+              NewYouWeb.CheckoutCopy.fetch("commerce.payment.receipt.amount", locale, %{
+                "active_price" => NewYouWeb.CheckoutCopy.amount(54_900, locale)
+              })
+
+            refute conn.resp_body =~ escaped(receipt)
+
+            # Processed settlement ends plan access; the assessment right is unchanged.
+            for key <- [
+                  "commerce.entitlement.plan.lost",
+                  "commerce.entitlement.assessment.available"
+                ] do
+              {:ok, message} = NewYouWeb.CheckoutCopy.fetch(key, locale)
+              assert conn.resp_body =~ escaped(message)
+            end
+
+            assert recipient_evidence_ids(paid) == before
+          end
+        end)
+      end)
+    end)
+  end
+
+  defp status_as(party, purchase_id, locale) do
+    :get
+    |> Plug.Test.conn("/checkout/#{locale}/status/#{purchase_id}")
+    |> Plug.Test.init_test_session(%{
+      identity_session_id: party.credentials.session_id,
+      identity_token: party.credentials.token
+    })
+    |> NewYouWeb.Endpoint.call([])
+  end
+
+  defp recipient_evidence_ids(paid) do
+    EvidenceObligation
+    |> Ash.Query.filter(
+      actor_id == ^paid.recipient.account_id and case_id == ^paid.accepted.purchase_id
+    )
+    |> Ash.read!(authorize?: false)
+    |> Enum.map(& &1.id)
+    |> Enum.sort()
+  end
+
+  defp escaped(text), do: Phoenix.HTML.safe_to_string(Phoenix.HTML.html_escape(text))
+
   # WELL-276: the same browser-created self-purchase is corrected by Finance
   # after repricing and read back on its original participant status page.
   for {component, sibling, sibling_suffix, sibling_state, locale} <- [
@@ -1315,6 +1409,43 @@ defmodule NewYouWeb.CommercialCaseControllerTest do
       refute conn.resp_body =~ "ZAR"
       assert {:ok, title} = NewYouWeb.CheckoutCopy.fetch("commerce.refund.history.title", "en")
       refute conn.resp_body =~ title
+
+      assert evidence(case_id, :fixture_commercial_case_disclosed) == disclosed
+      assert evidence(case_id, :fixture_commercial_case_denied) == denied
+    end)
+  end
+
+  # The refund facts come from the presentation seam, so this exercises only the
+  # controller's reconciliation: a session that lapses before the second access
+  # read is denied even though the refund read still returned a line.
+  test "a session lapsed before the second access read gets the denied response" do
+    with_applied_components(fn paid, _decisions ->
+      case_id = paid.accepted.purchase_id
+      disclosed = evidence(case_id, :fixture_commercial_case_disclosed)
+      denied = evidence(case_id, :fixture_commercial_case_denied)
+
+      Process.put(@observation_gap, fn ->
+        Identity.revoke_session(paid.payer.credentials)
+      end)
+
+      Process.put(@presentation_lines, [
+        %{component: :plan, state: :processed, amount_minor: 34_900, currency: "ZAR"}
+      ])
+
+      try do
+        conn = status_conn(paid, "en")
+        assert conn.status == 401
+
+        assert {:ok, required} =
+                 NewYouWeb.CheckoutCopy.fetch("commerce.checkout.session.required", "en")
+
+        assert conn.resp_body =~ Phoenix.HTML.safe_to_string(Phoenix.HTML.html_escape(required))
+        refute conn.resp_body =~ "ZAR"
+        assert {:ok, title} = NewYouWeb.CheckoutCopy.fetch("commerce.refund.history.title", "en")
+        refute conn.resp_body =~ title
+      after
+        Process.delete(@presentation_lines)
+      end
 
       assert evidence(case_id, :fixture_commercial_case_disclosed) == disclosed
       assert evidence(case_id, :fixture_commercial_case_denied) == denied

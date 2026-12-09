@@ -103,15 +103,20 @@ if Mix.env() == :test do
       refunds = payer_refund_history(credentials, id)
       rights = Entitlements.fixture_purchase_access(credentials, id)
 
-      case refunds do
-        # The owner reports a lapsed session as not disclosed, the same as a
-        # recipient or gift party, so only this check tells them apart.
-        {:error, :refund_history_not_disclosed} ->
-          if session_current?(credentials),
-            do: {:ok, nil, rights},
-            else: {:error, :session_denied}
+      # The owner reports a lapsed session as not disclosed, the same as a
+      # recipient or gift party, and a lapse after the refund read or in the
+      # second access read is seen by neither projection. Check the session once
+      # after the whole observation so no refund facts or rights are paired with
+      # a lapsed session.
+      if session_current?(credentials),
+        do: observed_refunds(refunds, before, rights, locale),
+        else: {:error, :session_denied}
+    end
 
-        {:error, :refund_history_unproven} ->
+    defp observed_refunds(refunds, before, rights, locale) do
+      case refunds do
+        {:error, reason}
+        when reason in [:refund_history_not_disclosed, :refund_history_unproven] ->
           {:ok, nil, rights}
 
         {:error, :refund_history_unavailable} ->
