@@ -141,7 +141,10 @@ defmodule NewYou.Commerce do
   @doc "Read the current payer's qualified local fixture component refunds."
   @spec read_fixture_payer_refund_history(map(), Ecto.UUID.t()) ::
           {:ok, [map()]}
-          | {:error, :refund_history_unavailable | :refund_history_not_disclosed | :refund_history_unproven}
+          | {:error,
+             :refund_history_unavailable
+             | :refund_history_not_disclosed
+             | :refund_history_unproven}
   if Mix.env() == :test do
     def read_fixture_payer_refund_history(credentials, id),
       do: NewYou.Commerce.FixtureCommercialCases.read_payer_refunds(credentials, id)
