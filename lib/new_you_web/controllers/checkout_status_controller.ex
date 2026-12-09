@@ -8,6 +8,10 @@ if Mix.env() == :test do
     alias NewYouWeb.CheckoutCopy
 
     @scope %{provider: :paystack, integration: :local_fixture, environment: :test, channel: :card}
+    # TEST seams: a one-shot action between the access and refund reads, and
+    # presentation lines that replace the Commerce refund result.
+    @observation_gap {__MODULE__, :between_observation_reads}
+    @presentation_lines {__MODULE__, :presentation_lines}
 
     def show(conn, %{"locale" => locale, "id" => id}) when locale in ["en", "af"] do
       credentials = %{
@@ -42,27 +46,168 @@ if Mix.env() == :test do
 
     defp render_eligible_status(conn, credentials, %{purchase_id: id} = snapshot, locale) do
       payment = Commerce.fixture_purchase_payment_status(credentials, id)
+
+      # A copy failure or a denied recheck never falls back to an earlier page.
+      case observe(payment, credentials, snapshot, locale) do
+        {:ok, refunds, rights} ->
+          conn =
+            conn
+            |> assign(:handoff, handoff(payment, credentials, snapshot, locale))
+            |> assign(:receipt_amount, receipt_amount(payment, snapshot.terms, locale))
+
+          payment = payment_after_access(payment, rights)
+          keys = Enum.uniq(payment_keys(payment) ++ access_keys(rights))
+          render_status_keys(conn, {id, refunds}, locale, keys)
+
+        {:error, :session_denied} ->
+          render_keys(conn, locale, :unauthorized, ["commerce.checkout.session.required"])
+
+        :error ->
+          send_resp(conn, 404, "")
+      end
+    end
+
+    defp render_status_keys(conn, _status, locale, []),
+      do: render_keys(conn, locale, :not_found, ["commerce.checkout.status.unavailable"])
+
+    defp render_status_keys(conn, {id, refunds}, locale, keys) do
+      other = if locale == "en", do: "af", else: "en"
+
+      conn
+      |> assign(:refunds, refunds)
+      |> assign(:language_path, "/checkout/#{other}/status/#{id}")
+      |> assign(:other_language, other)
+      |> render_keys(locale, :ok, keys ++ ["commerce.checkout.status.refresh"])
+    end
+
+    # Payer refund facts sit between two reads of the access projection. A change
+    # in access across that gap means a settlement interleaved, so the section
+    # degrades to the unavailable line rather than pairing refund wording with
+    # the earlier access.
+    defp observe(payment, credentials, %{purchase_id: id} = snapshot, locale) do
+      if refund_history?(payment, snapshot),
+        do: observe_refunds(credentials, id, locale),
+        else: {:ok, nil, Entitlements.fixture_purchase_access(credentials, id)}
+    end
+
+    # Payer refund history covers bundle self-purchases only.
+    defp refund_history?({:ok, state}, %{terms: %{product: :bundle}})
+         when state in [:verified, :verified_grant_pending],
+         do: true
+
+    defp refund_history?(_, _), do: false
+
+    defp observe_refunds(credentials, id, locale) do
+      before = Entitlements.fixture_purchase_access(credentials, id)
+      between_observation_reads()
+      refunds = payer_refund_history(credentials, id)
       rights = Entitlements.fixture_purchase_access(credentials, id)
 
-      conn =
-        conn
-        |> assign(:handoff, handoff(payment, credentials, snapshot, locale))
-        |> assign(:receipt_amount, receipt_amount(payment, snapshot.terms, locale))
-
-      payment = payment_after_access(payment, rights)
-
-      case Enum.uniq(payment_keys(payment) ++ access_keys(rights)) do
-        [] ->
-          render_keys(conn, locale, :not_found, ["commerce.checkout.status.unavailable"])
-
-        keys ->
-          other = if locale == "en", do: "af", else: "en"
-
-          conn
-          |> assign(:language_path, "/checkout/#{other}/status/#{id}")
-          |> assign(:other_language, other)
-          |> render_keys(locale, :ok, keys ++ ["commerce.checkout.status.refresh"])
+      # The owner reports a lapsed session or a suppressed party as not disclosed,
+      # the same as a recipient or gift party, and a lapse or suppression after the
+      # refund read is seen by neither projection. Re-read the protected snapshot
+      # once after the whole observation: it authenticates the session and applies
+      # current party Privacy, so no earlier receipt, refund facts or rights are
+      # shown to a lapsed or suppressed party. A withdrawn commercial purpose is not
+      # a party Privacy denial and is not checked here.
+      case OfferAdmission.fixture_checkout_snapshot(credentials, id) do
+        {:ok, _snapshot} -> observed_refunds(refunds, before, rights, locale)
+        _ -> post_observation_denial(credentials)
       end
+    end
+
+    defp post_observation_denial(credentials) do
+      if session_current?(credentials), do: :error, else: {:error, :session_denied}
+    end
+
+    defp observed_refunds(refunds, before, rights, locale) do
+      case refunds do
+        {:error, reason}
+        when reason in [:refund_history_not_disclosed, :refund_history_unproven] ->
+          {:ok, nil, rights}
+
+        {:error, :refund_history_unavailable} ->
+          observed(refund_section(locale, ["commerce.refund.history.unavailable"]), rights)
+
+        {:ok, []} ->
+          {:ok, nil, rights}
+
+        {:ok, _lines} when before != rights ->
+          observed(refund_section(locale, ["commerce.refund.history.unavailable"]), rights)
+
+        {:ok, lines} ->
+          observed(refund_presentation(lines, locale), rights)
+      end
+    end
+
+    defp observed({:ok, section}, rights), do: {:ok, section, rights}
+    defp observed(_, _rights), do: :error
+
+    defp session_current?(credentials) do
+      match?({:ok, _}, Identity.authorize_canonical_session(credentials))
+    end
+
+    defp refund_presentation(lines, locale) do
+      if Enum.all?(lines, &financial_line?/1),
+        do: refund_lines_section(lines, locale),
+        else: refund_section(locale, ["commerce.refund.history.unavailable"])
+    end
+
+    defp financial_line?(%{
+           component: component,
+           state: state,
+           amount_minor: amount,
+           currency: "ZAR"
+         })
+         when component in [:assessment, :plan] and state in [:owed, :processed] and
+                is_integer(amount) and amount > 0,
+         do: true
+
+    defp financial_line?(_), do: false
+
+    defp payer_refund_history(credentials, id) do
+      case Process.get(@presentation_lines) do
+        lines when is_list(lines) -> {:ok, lines}
+        _ -> Commerce.read_fixture_payer_refund_history(credentials, id)
+      end
+    end
+
+    defp between_observation_reads do
+      case Process.get(@observation_gap) do
+        action when is_function(action, 0) ->
+          Process.delete(@observation_gap)
+          action.()
+
+        _ ->
+          :ok
+      end
+    end
+
+    defp refund_section(locale, keys) do
+      with {:ok, title} <- CheckoutCopy.fetch("commerce.refund.history.title", locale),
+           {:ok, lines} <- status_messages(keys, locale) do
+        {:ok, %{title: title, lines: lines}}
+      end
+    end
+
+    defp refund_lines_section(lines, locale) do
+      with {:ok, title} <- CheckoutCopy.fetch("commerce.refund.history.title", locale),
+           {:ok, messages} <- refund_lines(lines, locale) do
+        {:ok, %{title: title, lines: messages}}
+      end
+    end
+
+    # Copy that cannot be fetched fails the page closed rather than inventing wording.
+    defp refund_lines(lines, locale) do
+      Enum.reduce_while(lines, {:ok, []}, fn
+        %{component: component, state: state, amount_minor: amount}, {:ok, acc} ->
+          case CheckoutCopy.fetch("commerce.refund.#{component}.#{state}", locale, %{
+                 "refund_amount" => CheckoutCopy.amount(amount, locale)
+               }) do
+            {:ok, line} -> {:cont, {:ok, acc ++ [line]}}
+            _ -> {:halt, :error}
+          end
+      end)
     end
 
     defp receipt_amount({:ok, state}, terms, locale)
@@ -117,6 +262,7 @@ if Mix.env() == :test do
           handoff: conn.assigns[:handoff],
           receipt_amount: conn.assigns[:receipt_amount],
           messages: messages,
+          refunds: conn.assigns[:refunds],
           refresh: refresh
         )
       else

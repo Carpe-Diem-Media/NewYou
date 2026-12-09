@@ -22,6 +22,10 @@ defmodule NewYouWeb.CommercialCaseControllerTest do
   @read_fault {NewYou.Commerce.FixtureCommercialCases, :read_fault}
   @answer_fault {FixtureCommercialDecisions, :answer_fault}
   @denial_keys ~w(operation reason policy purpose attempted_grant_id view attempted_decision_id)
+  @observation_gap {NewYouWeb.CheckoutStatusController, :between_observation_reads}
+  @presentation_lines {NewYouWeb.CheckoutStatusController, :presentation_lines}
+  @payer_lock_fault {NewYou.Commerce.FixtureCommercialCases, :payer_lock_fault}
+  @qualification_fault {NewYou.Commerce.FixtureRefunds, :payer_qualification_fault}
 
   setup do
     previous = Application.fetch_env(:new_you, :fp001_development_entry)
@@ -33,6 +37,168 @@ defmodule NewYouWeb.CommercialCaseControllerTest do
       end
     end)
   end
+
+  test "approved refund copy is available only with exact locale and tokens" do
+    packet_path =
+      Path.expand(
+        "../../../docs/delivery/content-evidence/copy/evidence/FP002_REFUND_HISTORY_BROWSER_COPY_APPROVED_v0.1.0.json",
+        __DIR__
+      )
+
+    bytes = File.read!(packet_path)
+
+    assert Base.encode16(:crypto.hash(:sha256, bytes), case: :lower) ==
+             "06c7f46da5106752ebe5d801735e5785fe307a6328ed22504e37e30d6326623f"
+
+    rows = Jason.decode!(bytes)["refund_history_copy_items"]
+
+    for row <- rows, locale <- ["en", "af"] do
+      tokens = if row["tokens"] == [], do: %{}, else: %{"refund_amount" => "ZAR 200.00"}
+      expected = String.replace(row[locale], "{{refund_amount}}", "ZAR 200.00")
+      assert {:ok, ^expected} = NewYouWeb.CheckoutCopy.fetch(row["key"], locale, tokens)
+    end
+
+    for locale <- ["en", "af"] do
+      assert {:ok, _} = NewYouWeb.CheckoutCopy.fetch("commerce.refund.history.title", locale)
+
+      assert {:ok, _} =
+               NewYouWeb.CheckoutCopy.fetch("commerce.refund.history.unavailable", locale)
+
+      for component <- [:assessment, :plan], state <- [:owed, :processed] do
+        key = "commerce.refund.#{component}.#{state}"
+
+        assert {:ok, _} =
+                 NewYouWeb.CheckoutCopy.fetch(key, locale, %{"refund_amount" => "ZAR 200.00"})
+
+        assert :error = NewYouWeb.CheckoutCopy.fetch(key, locale)
+        assert :error = NewYouWeb.CheckoutCopy.fetch(key, locale, %{"wrong" => "value"})
+      end
+    end
+
+    assert :error = NewYouWeb.CheckoutCopy.fetch("commerce.refund.history.title", "fr")
+  end
+
+  test "gift payer and recipient cannot read payer refund history" do
+    P813HoldFixture.with_fixture(fn _fixture ->
+      PaidFixtureBundle.with_paid_bundle(fn paid ->
+        id = paid.accepted.purchase_id
+
+        assert {:error, :refund_history_not_disclosed} =
+                 Commerce.read_fixture_payer_refund_history(paid.payer.credentials, id)
+
+        assert {:error, :refund_history_not_disclosed} =
+                 Commerce.read_fixture_payer_refund_history(paid.recipient.credentials, id)
+      end)
+    end)
+  end
+
+  # WELL-277: a distinct recipient of an eligible bundle sees the effective-right
+  # presentation after a processed plan refund in both locales. The recipient gets
+  # no receipt, refund section, refund amount or payer disclosure evidence. The
+  # payer is not the recipient here, so the payer-read guard denies refund history
+  # and neither read writes disclosure evidence.
+  test "distinct recipient sees effective rights without refund disclosure after processing" do
+    P813HoldFixture.with_fixture(fn fixture ->
+      Application.put_env(:new_you, :fp001_development_entry, true)
+
+      PaidFixtureBundle.with_approved_paid_bundle(fn paid ->
+        purchase_id = paid.accepted.purchase_id
+        assert paid.payer.account_id != paid.recipient.account_id
+        amount = paid.accepted.terms.components[:plan].amount_minor
+
+        grant_case(fixture, paid, fn c ->
+          # The maker and checker open the Finance view with their own TOTP to
+          # establish the :commercial_case step-up, as apply_components/3 does.
+          html_response(open(c.maker, "finance", c.case_id, c.g.inspect, 0), 200)
+          id = propose(c, :plan)
+          html_response(open(c.checker, "finance", c.case_id, c.g.check_inspect, 30), 200)
+          approve_and_apply(c, id)
+          assert %{refund_id: refund_id} = decision(id)
+          refund = refund!(refund_id)
+          assert refund.amount_minor == amount
+          assert :ok = PaidFixtureBundle.process!(paid, refund)
+
+          payment_before =
+            Ash.get!(NewYou.Commerce.VerifiedPayment, paid.payment.id, authorize?: false)
+
+          refund_before = refund!(refund_id)
+          disclosed_before = evidence(purchase_id, :fixture_commercial_case_disclosed)
+
+          # The payer holds no right on this distinct-recipient purchase. The payer-read
+          # guard discloses refund history only to a caller who is both payer and
+          # recipient, so the payer keeps the receipt but sees no refund section.
+          assert {:error, :refund_history_not_disclosed} =
+                   Commerce.read_fixture_payer_refund_history(paid.payer.credentials, purchase_id)
+
+          assert_checkout_status(paid, %{}, [])
+          assert evidence(purchase_id, :fixture_commercial_case_disclosed) == disclosed_before
+
+          for locale <- ["en", "af"] do
+            before = recipient_evidence_ids(paid)
+            conn = status_as(paid.recipient, purchase_id, locale)
+
+            assert conn.status == 200
+
+            document = LazyHTML.from_document(conn.resp_body)
+
+            assert document
+                   |> LazyHTML.query("section[aria-labelledby=checkout-refunds]")
+                   |> LazyHTML.text() == ""
+
+            {:ok, title} = NewYouWeb.CheckoutCopy.fetch("commerce.refund.history.title", locale)
+            refute conn.resp_body =~ escaped(title)
+            refute conn.resp_body =~ "ZAR"
+
+            {:ok, receipt} =
+              NewYouWeb.CheckoutCopy.fetch("commerce.payment.receipt.amount", locale, %{
+                "active_price" => NewYouWeb.CheckoutCopy.amount(54_900, locale)
+              })
+
+            refute conn.resp_body =~ escaped(receipt)
+
+            # Processed settlement ends plan access; the assessment right is unchanged.
+            for key <- [
+                  "commerce.entitlement.plan.lost",
+                  "commerce.entitlement.assessment.available"
+                ] do
+              {:ok, message} = NewYouWeb.CheckoutCopy.fetch(key, locale)
+              assert conn.resp_body =~ escaped(message)
+            end
+
+            assert recipient_evidence_ids(paid) == before
+            assert evidence(purchase_id, :fixture_commercial_case_disclosed) == disclosed_before
+
+            assert Ash.get!(NewYou.Commerce.VerifiedPayment, paid.payment.id, authorize?: false) ==
+                     payment_before
+
+            assert refund!(refund_id) == refund_before
+          end
+        end)
+      end)
+    end)
+  end
+
+  defp status_as(party, purchase_id, locale) do
+    :get
+    |> Plug.Test.conn("/checkout/#{locale}/status/#{purchase_id}")
+    |> Plug.Test.init_test_session(%{
+      identity_session_id: party.credentials.session_id,
+      identity_token: party.credentials.token
+    })
+    |> NewYouWeb.Endpoint.call([])
+  end
+
+  defp recipient_evidence_ids(paid) do
+    EvidenceObligation
+    |> Ash.Query.filter(
+      actor_id == ^paid.recipient.account_id and case_id == ^paid.accepted.purchase_id
+    )
+    |> Ash.read!(authorize?: false)
+    |> Enum.map(& &1.id)
+    |> Enum.sort()
+  end
+
+  defp escaped(text), do: Phoenix.HTML.safe_to_string(Phoenix.HTML.html_escape(text))
 
   # WELL-276: the same browser-created self-purchase is corrected by Finance
   # after repricing and read back on its original participant status page.
@@ -92,6 +258,9 @@ defmodule NewYouWeb.CommercialCaseControllerTest do
                 |> NewYouWeb.Endpoint.call([])
 
               assert conn.status == 404
+              {:ok, title} = NewYouWeb.CheckoutCopy.fetch("commerce.refund.history.title", locale)
+              refute conn.resp_body =~ title
+              refute conn.resp_body =~ "ZAR"
             end
 
             affected = Enum.find(rights, &(&1.component == component))
@@ -127,6 +296,50 @@ defmodule NewYouWeb.CommercialCaseControllerTest do
 
             assert {:ok, %{assessment: :available_unused, plan: :held_unconsumed}} =
                      Entitlements.fixture_purchase_rights(paid.payer.credentials, purchase_id)
+
+            assert {:error, :refund_history_not_disclosed} =
+                     Commerce.read_fixture_payer_refund_history(foreign.credentials, purchase_id)
+
+            # The foreign attempt leaves only bounded read-denial evidence.
+            assert [
+                     %{
+                       "operation" => "read",
+                       "reason" => "denied",
+                       "view" => "payer",
+                       "purpose" => "commercial_case",
+                       "policy" => "fp002_v040"
+                     } = denial
+                   ] =
+                     EvidenceObligation
+                     |> Ash.Query.filter(
+                       actor_id == ^foreign.account_id and
+                         evidence_type == :fixture_commercial_case_denied and
+                         case_id == ^purchase_id
+                     )
+                     |> Ash.read!(authorize?: false)
+                     |> Enum.map(& &1.commercial_context)
+
+            assert Map.keys(denial) -- @denial_keys == []
+
+            before_fault =
+              EvidenceObligation
+              |> Ash.Query.filter(case_id == ^purchase_id)
+              |> Ash.read!(authorize?: false)
+
+            Process.put({NewYou.Commerce.FixtureCommercialCases, :refund_read_fault}, true)
+
+            try do
+              assert_checkout_status(paid, %{assessment: "available", plan: "held"}, :unavailable)
+            after
+              Process.delete({NewYou.Commerce.FixtureCommercialCases, :refund_read_fault})
+            end
+
+            after_fault =
+              EvidenceObligation
+              |> Ash.Query.filter(case_id == ^purchase_id)
+              |> Ash.read!(authorize?: false)
+
+            assert Enum.sort_by(after_fault, & &1.id) == Enum.sort_by(before_fault, & &1.id)
 
             assert_checkout_status(paid, %{assessment: "available", plan: "held"})
 
@@ -187,6 +400,10 @@ defmodule NewYouWeb.CommercialCaseControllerTest do
             assert refund.payment_id == paid.payment.id
             assert refund.allocation == component
 
+            assert_checkout_status(paid, %{assessment: "available", plan: "held"}, [
+              {component, :owed, amount}
+            ])
+
             trace = %{
               purchase: purchase,
               snapshot: paid.accepted,
@@ -230,7 +447,7 @@ defmodule NewYouWeb.CommercialCaseControllerTest do
             assert :ok = PaidFixtureBundle.process!(paid, refund)
 
             corrected_status = %{component => "lost", sibling => sibling_suffix}
-            assert_checkout_status(paid, corrected_status)
+            assert_checkout_status(paid, corrected_status, [{component, :processed, amount}])
 
             # Effective access ends at processed settlement; the durable right
             # changes only when the entitlement consequence is acknowledged.
@@ -382,7 +599,7 @@ defmodule NewYouWeb.CommercialCaseControllerTest do
             decided = decisions(c.case_id)
 
             for _ <- 1..3 do
-              assert_checkout_status(paid, corrected_status)
+              assert_checkout_status(paid, corrected_status, [{component, :processed, amount}])
             end
 
             # Whole persisted rows, not counts: a read must neither add nor
@@ -398,7 +615,29 @@ defmodule NewYouWeb.CommercialCaseControllerTest do
               |> Ash.Query.filter(case_id == ^purchase_id)
               |> Ash.read!(authorize?: false)
 
-            assert Enum.sort_by(evidence_after, & &1.id) == Enum.sort_by(evidence_before, & &1.id)
+            before_ids = MapSet.new(evidence_before, & &1.id)
+
+            assert Enum.sort_by(
+                     Enum.filter(evidence_after, &MapSet.member?(before_ids, &1.id)),
+                     & &1.id
+                   ) == Enum.sort_by(evidence_before, & &1.id)
+
+            added = Enum.reject(evidence_after, &MapSet.member?(before_ids, &1.id))
+            assert length(added) == 6
+
+            assert Enum.all?(added, fn row ->
+                     row.evidence_type == :fixture_commercial_case_disclosed and
+                       row.actor_id == paid.payer.account_id and
+                       row.target_id == paid.payer.account_id and
+                       row.case_id == purchase_id and is_nil(row.grant_id) and
+                       row.outcome == :succeeded and
+                       row.commercial_context == %{
+                         "operation" => "read",
+                         "view" => "payer",
+                         "purpose" => "commercial_case",
+                         "policy" => "fp002_v040"
+                       }
+                   end)
 
             assert Ash.get!(NewYou.Entitlements.PlanRight, unrelated.id, authorize?: false) ==
                      unrelated
@@ -409,8 +648,34 @@ defmodule NewYouWeb.CommercialCaseControllerTest do
             assert Ash.get!(NewYou.Entitlements.PlanRight, sibling_right.id, authorize?: false) ==
                      sibling_right
 
+            assert :ok =
+                     Privacy.withdraw_fixture_commercial_case(paid.payer.account_id, purchase_id)
+
+            # A withdrawn purpose is a non-disclosing denial: the page shows no
+            # refund section and no unavailable line, and nothing is disclosed.
+            assert {:error, :refund_history_not_disclosed} =
+                     Commerce.read_fixture_payer_refund_history(
+                       paid.payer.credentials,
+                       purchase_id
+                     )
+
+            assert_checkout_status(paid, corrected_status, [])
+
+            assert Enum.sort_by(
+                     EvidenceObligation
+                     |> Ash.Query.filter(case_id == ^purchase_id)
+                     |> Ash.read!(authorize?: false),
+                     & &1.id
+                   ) == Enum.sort_by(evidence_after, & &1.id)
+
             # A logged-out payer Session can no longer read the status page.
             assert :ok = Identity.logout(paid.payer.credentials)
+
+            assert {:error, :refund_history_not_disclosed} =
+                     Commerce.read_fixture_payer_refund_history(
+                       paid.payer.credentials,
+                       purchase_id
+                     )
 
             for locale <- ["en", "af"] do
               conn =
@@ -423,6 +688,8 @@ defmodule NewYouWeb.CommercialCaseControllerTest do
                 |> NewYouWeb.Endpoint.call([])
 
               assert conn.status == 401
+              {:ok, title} = NewYouWeb.CheckoutCopy.fetch("commerce.refund.history.title", locale)
+              refute conn.resp_body =~ title
 
               {:ok, required} =
                 NewYouWeb.CheckoutCopy.fetch("commerce.checkout.session.required", locale)
@@ -1021,6 +1288,277 @@ defmodule NewYouWeb.CommercialCaseControllerTest do
     end)
   end
 
+  test "checkout shows both component refunds in order across settlement" do
+    P813HoldFixture.with_fixture(fn fixture ->
+      Application.put_env(:new_you, :fp001_development_entry, true)
+
+      PaidFixtureBundle.with_checkout_bundle("en", fn paid ->
+        grant_case(fixture, paid, fn c ->
+          html_response(open(c.maker, "finance", c.case_id, c.g.inspect, 0), 200)
+
+          ids =
+            for component <- [:plan, :assessment] do
+              assert {:ok, %{id: id}} =
+                       Commerce.propose_fixture_commercial_correction(
+                         c.maker.credentials,
+                         c.g.propose,
+                         proposal_request(c, component)
+                       )
+
+              id
+            end
+
+          html_response(open(c.checker, "finance", c.case_id, c.g.check_inspect, 30), 200)
+
+          for id <- ids do
+            assert {:ok, %{state: :approved}} =
+                     Commerce.review_fixture_commercial_correction(
+                       c.checker.credentials,
+                       c.g.check,
+                       id,
+                       :approve
+                     )
+
+            assert {:ok, %{state: :applied}} =
+                     Commerce.apply_fixture_commercial_correction(
+                       c.maker.credentials,
+                       c.g.apply,
+                       id
+                     )
+          end
+
+          [plan, assessment] = Enum.map(ids, &decision/1)
+          assert plan.payment_id == paid.payment.id and assessment.payment_id == paid.payment.id
+          refute plan.refund_id == assessment.refund_id
+          assert :ok = PaidFixtureBundle.process!(paid, refund!(plan.refund_id))
+          effects = checkout_effects(c.case_id)
+          decisions_before = decisions(c.case_id)
+
+          assert_checkout_status(paid, %{assessment: "available", plan: "lost"}, [
+            {:assessment, :owed, 20_000},
+            {:plan, :processed, 34_900}
+          ])
+
+          assert checkout_effects(c.case_id) == effects
+          assert decisions(c.case_id) == decisions_before
+          assert :ok = PaidFixtureBundle.process!(paid, refund!(assessment.refund_id))
+
+          assert_checkout_status(paid, %{assessment: "lost", plan: "lost"}, [
+            {:assessment, :processed, 20_000},
+            {:plan, :processed, 34_900}
+          ])
+        end)
+      end)
+    end)
+  end
+
+  # MG-379-01: a settlement that commits between the access read and the refund
+  # read must not show processed wording beside the access read taken before it.
+  for component <- [:assessment, :plan] do
+    test "the #{component} settlement between the access and refund reads shows no mixed state" do
+      component = unquote(component)
+
+      with_applied_components(fn paid, decisions ->
+        case_id = paid.accepted.purchase_id
+        before_rights = %{assessment: "available", plan: "held"}
+        after_rights = Map.put(before_rights, component, "lost")
+        refund_id = Map.fetch!(decisions, component).refund_id
+        payments = checkout_effects(case_id) |> hd()
+
+        assert_checkout_status(paid, before_rights, [
+          {:assessment, :owed, 20_000},
+          {:plan, :owed, 34_900}
+        ])
+
+        disclosed = length(evidence(case_id, :fixture_commercial_case_disclosed))
+
+        Process.put(@observation_gap, fn ->
+          assert :ok = PaidFixtureBundle.process!(paid, refund!(refund_id))
+        end)
+
+        assert_degraded_status(paid, after_rights)
+        assert length(evidence(case_id, :fixture_commercial_case_disclosed)) == disclosed + 1
+        assert hd(checkout_effects(case_id)) == payments
+
+        states = Map.merge(%{assessment: :owed, plan: :owed}, %{component => :processed})
+
+        assert_checkout_status(paid, after_rights, [
+          {:assessment, states.assessment, 20_000},
+          {:plan, states.plan, 34_900}
+        ])
+      end)
+    end
+  end
+
+  # MG-379-02: only an established, eligible payer whose authorization holds at
+  # the disclosure recheck may receive the refund section or its unavailable line.
+  test "a lock failure before authorization shows no refund section" do
+    with_applied_components(fn paid, _decisions ->
+      case_id = paid.accepted.purchase_id
+      disclosed = evidence(case_id, :fixture_commercial_case_disclosed)
+      denied = evidence(case_id, :fixture_commercial_case_denied)
+
+      Process.put(@payer_lock_fault, true)
+
+      try do
+        assert_checkout_status(paid, %{assessment: "available", plan: "held"}, [])
+      after
+        Process.delete(@payer_lock_fault)
+      end
+
+      assert evidence(case_id, :fixture_commercial_case_disclosed) == disclosed
+      assert evidence(case_id, :fixture_commercial_case_denied) == denied
+    end)
+  end
+
+  test "a session revoked before the disclosure recheck gets the denied response" do
+    with_applied_components(fn paid, _decisions ->
+      case_id = paid.accepted.purchase_id
+      disclosed = evidence(case_id, :fixture_commercial_case_disclosed)
+      denied = evidence(case_id, :fixture_commercial_case_denied)
+
+      Process.put(@observation_gap, fn ->
+        Identity.revoke_session(paid.payer.credentials)
+      end)
+
+      conn = status_conn(paid, "en")
+      assert conn.status == 401
+
+      assert {:ok, required} =
+               NewYouWeb.CheckoutCopy.fetch("commerce.checkout.session.required", "en")
+
+      assert conn.resp_body =~ Phoenix.HTML.safe_to_string(Phoenix.HTML.html_escape(required))
+      refute conn.resp_body =~ "ZAR"
+      assert {:ok, title} = NewYouWeb.CheckoutCopy.fetch("commerce.refund.history.title", "en")
+      refute conn.resp_body =~ title
+
+      assert evidence(case_id, :fixture_commercial_case_disclosed) == disclosed
+      assert evidence(case_id, :fixture_commercial_case_denied) == denied
+    end)
+  end
+
+  # The refund facts come from the presentation seam, so this exercises only the
+  # controller's reconciliation: a session that lapses before the second access
+  # read is denied even though the refund read still returned a line.
+  test "a session lapsed before the second access read gets the denied response" do
+    with_applied_components(fn paid, _decisions ->
+      case_id = paid.accepted.purchase_id
+      disclosed = evidence(case_id, :fixture_commercial_case_disclosed)
+      denied = evidence(case_id, :fixture_commercial_case_denied)
+
+      Process.put(@observation_gap, fn ->
+        Identity.revoke_session(paid.payer.credentials)
+      end)
+
+      Process.put(@presentation_lines, [
+        %{component: :plan, state: :processed, amount_minor: 34_900, currency: "ZAR"}
+      ])
+
+      try do
+        conn = status_conn(paid, "en")
+        assert conn.status == 401
+
+        assert {:ok, required} =
+                 NewYouWeb.CheckoutCopy.fetch("commerce.checkout.session.required", "en")
+
+        assert conn.resp_body =~ Phoenix.HTML.safe_to_string(Phoenix.HTML.html_escape(required))
+        refute conn.resp_body =~ "ZAR"
+        assert {:ok, title} = NewYouWeb.CheckoutCopy.fetch("commerce.refund.history.title", "en")
+        refute conn.resp_body =~ title
+      after
+        Process.delete(@presentation_lines)
+      end
+
+      assert evidence(case_id, :fixture_commercial_case_disclosed) == disclosed
+      assert evidence(case_id, :fixture_commercial_case_denied) == denied
+    end)
+  end
+
+  test "refund facts the owner cannot qualify show only the approved unavailable line" do
+    with_applied_components(fn paid, _decisions ->
+      case_id = paid.accepted.purchase_id
+      disclosed = evidence(case_id, :fixture_commercial_case_disclosed)
+
+      Process.put(@qualification_fault, true)
+
+      try do
+        assert_checkout_status(paid, %{assessment: "available", plan: "held"}, :unavailable)
+      after
+        Process.delete(@qualification_fault)
+      end
+
+      assert evidence(case_id, :fixture_commercial_case_disclosed) == disclosed
+    end)
+  end
+
+  test "invalid financial presentation inputs show only the approved unavailable line" do
+    with_applied_components(fn paid, _decisions ->
+      invalid_lines = [
+        [%{component: :plan, state: :owed, amount_minor: 0, currency: "ZAR"}],
+        [%{component: :plan, state: :owed, amount_minor: 34_900, currency: "USD"}],
+        [%{component: :other, state: :owed, amount_minor: 34_900, currency: "ZAR"}],
+        [%{component: :plan, state: :cancelled, amount_minor: 34_900, currency: "ZAR"}]
+      ]
+
+      for lines <- invalid_lines do
+        Process.put(@presentation_lines, lines)
+
+        try do
+          assert_checkout_status(paid, %{assessment: "available", plan: "held"}, :unavailable)
+        after
+          Process.delete(@presentation_lines)
+        end
+      end
+
+      conn =
+        :get
+        |> Plug.Test.conn("/checkout/fr/status/#{paid.accepted.purchase_id}")
+        |> Plug.Test.init_test_session(%{
+          identity_session_id: paid.payer.credentials.session_id,
+          identity_token: paid.payer.credentials.token
+        })
+        |> NewYouWeb.Endpoint.call([])
+
+      assert conn.status == 404
+    end)
+  end
+
+  # The Privacy check runs under the Purchase lock after the first access read. A
+  # payer suppressed in that gap gets the non-disclosing denial on the same
+  # interleaved request: the post-observation snapshot re-read fails closed, so no
+  # earlier receipt, verified-payment heading, refund section or rights render.
+  for locale <- ["en", "af"] do
+    test "a payer suppressed before the refund read gets the non-disclosing denial in #{locale}" do
+      locale = unquote(locale)
+
+      with_applied_components(fn paid, _decisions ->
+        case_id = paid.accepted.purchase_id
+        disclosed = evidence(case_id, :fixture_commercial_case_disclosed)
+        denied = evidence(case_id, :fixture_commercial_case_denied)
+
+        Process.put(@observation_gap, fn ->
+          deletion =
+            NewYou.Commerce.OfferFixtures.proof(%{
+              scope: :completed_deletion,
+              subject_id: paid.payer.account_id
+            })
+
+          assert :ok = NewYou.Privacy.SyntheticSuppression.suppress(deletion)
+        end)
+
+        conn = checkout_status(paid, locale)
+        assert conn.status == 404
+        assert conn.resp_body == ""
+
+        assert {:error, :refund_history_not_disclosed} =
+                 Commerce.read_fixture_payer_refund_history(paid.payer.credentials, case_id)
+
+        assert evidence(case_id, :fixture_commercial_case_disclosed) == disclosed
+        assert evidence(case_id, :fixture_commercial_case_denied) == denied
+      end)
+    end
+  end
+
   test "each applied correction reports its own refund, consequence and closure" do
     with_case(fn %{g: g, maker: maker, checker: checker, case_id: case_id} = c ->
       html_response(open(maker, "finance", case_id, g.inspect, 0), 200)
@@ -1441,55 +1979,99 @@ defmodule NewYouWeb.CommercialCaseControllerTest do
   # `rights` maps each component to its one expected entitlement suffix. The
   # heading is the verified payment line and the rendered status messages are
   # exactly those right lines, so a premature, contradictory or stale line fails.
-  defp assert_checkout_status(paid, rights) do
+  defp assert_checkout_status(paid, rights, refunds \\ []) do
     for locale <- ["en", "af"] do
-      conn =
-        :get
-        |> Plug.Test.conn("/checkout/#{locale}/status/#{paid.accepted.purchase_id}")
-        |> Plug.Test.init_test_session(%{
-          identity_session_id: paid.payer.credentials.session_id,
-          identity_token: paid.payer.credentials.token
-        })
-        |> NewYouWeb.Endpoint.call([])
+      paid
+      |> checkout_status(locale)
+      |> assert_status_page(locale, rights, refunds)
+    end
+  end
 
-      assert conn.status == 200
+  defp checkout_status(paid, locale) do
+    :get
+    |> Plug.Test.conn("/checkout/#{locale}/status/#{paid.accepted.purchase_id}")
+    |> Plug.Test.init_test_session(%{
+      identity_session_id: paid.payer.credentials.session_id,
+      identity_token: paid.payer.credentials.token
+    })
+    |> NewYouWeb.Endpoint.call([])
+  end
 
-      assert {:ok, receipt} =
-               NewYouWeb.CheckoutCopy.fetch("commerce.payment.receipt.amount", locale, %{
-                 "active_price" => NewYouWeb.CheckoutCopy.amount(54_900, locale)
-               })
+  defp assert_status_page(conn, locale, rights, refunds) do
+    assert conn.status == 200
 
-      assert conn.resp_body =~ Phoenix.HTML.safe_to_string(Phoenix.HTML.html_escape(receipt))
+    assert {:ok, receipt} =
+             NewYouWeb.CheckoutCopy.fetch("commerce.payment.receipt.amount", locale, %{
+               "active_price" => NewYouWeb.CheckoutCopy.amount(54_900, locale)
+             })
 
-      document = LazyHTML.from_document(conn.resp_body)
+    assert conn.resp_body =~ Phoenix.HTML.safe_to_string(Phoenix.HTML.html_escape(receipt))
 
-      assert {:ok, verified} =
-               NewYouWeb.CheckoutCopy.fetch("commerce.payment.reason.verified", locale)
+    document = LazyHTML.from_document(conn.resp_body)
 
-      assert document |> LazyHTML.query("h1#checkout-status") |> LazyHTML.text() |> String.trim() ==
-               verified
+    assert {:ok, verified} =
+             NewYouWeb.CheckoutCopy.fetch("commerce.payment.reason.verified", locale)
 
-      messages =
-        document
-        |> LazyHTML.query(~s([role="status"] p))
-        |> Enum.map(&String.trim(LazyHTML.text(&1)))
+    assert document |> LazyHTML.query("h1#checkout-status") |> LazyHTML.text() |> String.trim() ==
+             verified
 
-      expected =
-        for {component, suffix} <- Enum.sort(rights) do
-          assert {:ok, message} =
-                   NewYouWeb.CheckoutCopy.fetch(
-                     "commerce.entitlement.#{component}.#{suffix}",
-                     locale
-                   )
+    section = document |> LazyHTML.query("section[aria-labelledby=checkout-refunds]")
 
-          message
-        end
+    if refunds == [] do
+      assert LazyHTML.text(section) == ""
+      {:ok, title} = NewYouWeb.CheckoutCopy.fetch("commerce.refund.history.title", locale)
+      refute conn.resp_body =~ title
+    else
+      assert {:ok, title} =
+               NewYouWeb.CheckoutCopy.fetch("commerce.refund.history.title", locale)
 
-      assert messages == expected
+      assert section
+             |> LazyHTML.query("h2#checkout-refunds")
+             |> LazyHTML.text()
+             |> String.trim() == title
 
-      for {component, suffix} <- rights do
-        assert_one_right_line(messages, component, suffix, locale)
+      expected_refunds = expected_refund_lines(refunds, locale)
+
+      assert Enum.map(LazyHTML.query(section, "p"), &String.trim(LazyHTML.text(&1))) ==
+               expected_refunds
+    end
+
+    messages =
+      document
+      |> LazyHTML.query(~s([role="status"] p))
+      |> Enum.map(&String.trim(LazyHTML.text(&1)))
+
+    expected =
+      for {component, suffix} <- Enum.sort(rights) do
+        assert {:ok, message} =
+                 NewYouWeb.CheckoutCopy.fetch(
+                   "commerce.entitlement.#{component}.#{suffix}",
+                   locale
+                 )
+
+        message
       end
+
+    assert messages == expected
+
+    for {component, suffix} <- rights do
+      assert_one_right_line(messages, component, suffix, locale)
+    end
+  end
+
+  defp expected_refund_lines(:unavailable, locale) do
+    {:ok, line} = NewYouWeb.CheckoutCopy.fetch("commerce.refund.history.unavailable", locale)
+    [line]
+  end
+
+  defp expected_refund_lines(refunds, locale) do
+    for {component, state, amount} <- refunds do
+      {:ok, line} =
+        NewYouWeb.CheckoutCopy.fetch("commerce.refund.#{component}.#{state}", locale, %{
+          "refund_amount" => NewYouWeb.CheckoutCopy.amount(amount, locale)
+        })
+
+      line
     end
   end
 
@@ -1647,6 +2229,102 @@ defmodule NewYouWeb.CommercialCaseControllerTest do
   end
 
   defp refund!(id), do: Ash.get!(FixtureRefund, id, authorize?: false)
+
+  # Both components are corrected and applied: each refund is owed while the
+  # access still shows the original rights.
+  defp with_applied_components(fun) do
+    P813HoldFixture.with_fixture(fn fixture ->
+      Application.put_env(:new_you, :fp001_development_entry, true)
+      PaidFixtureBundle.with_checkout_bundle("en", &apply_components(fixture, &1, fun))
+    end)
+  end
+
+  defp apply_components(fixture, paid, fun) do
+    grant_case(fixture, paid, fn c ->
+      html_response(open(c.maker, "finance", c.case_id, c.g.inspect, 0), 200)
+
+      ids = Enum.map([:plan, :assessment], &propose(c, &1))
+
+      html_response(open(c.checker, "finance", c.case_id, c.g.check_inspect, 30), 200)
+
+      Enum.each(ids, &approve_and_apply(c, &1))
+
+      [plan, assessment] = Enum.map(ids, &decision/1)
+      fun.(paid, %{plan: plan, assessment: assessment})
+    end)
+  end
+
+  defp propose(c, component) do
+    assert {:ok, %{id: id}} =
+             Commerce.propose_fixture_commercial_correction(
+               c.maker.credentials,
+               c.g.propose,
+               proposal_request(c, component)
+             )
+
+    id
+  end
+
+  defp approve_and_apply(c, id) do
+    assert {:ok, %{state: :approved}} =
+             Commerce.review_fixture_commercial_correction(
+               c.checker.credentials,
+               c.g.check,
+               id,
+               :approve
+             )
+
+    assert {:ok, %{state: :applied}} =
+             Commerce.apply_fixture_commercial_correction(
+               c.maker.credentials,
+               c.g.apply,
+               id
+             )
+  end
+
+  defp status_conn(paid, locale) do
+    :get
+    |> Plug.Test.conn("/checkout/#{locale}/status/#{paid.accepted.purchase_id}")
+    |> Plug.Test.init_test_session(%{
+      identity_session_id: paid.payer.credentials.session_id,
+      identity_token: paid.payer.credentials.token
+    })
+    |> NewYouWeb.Endpoint.call([])
+  end
+
+  # Degraded status: the refund section shows only the approved unavailable
+  # line, and the access lines come from the reads taken after the gap.
+  defp assert_degraded_status(paid, rights) do
+    conn = status_conn(paid, "en")
+    assert conn.status == 200
+
+    document = LazyHTML.from_document(conn.resp_body)
+
+    assert {:ok, unavailable} =
+             NewYouWeb.CheckoutCopy.fetch("commerce.refund.history.unavailable", "en")
+
+    section_lines =
+      document
+      |> LazyHTML.query("section[aria-labelledby=checkout-refunds] p")
+      |> Enum.map(&String.trim(LazyHTML.text(&1)))
+
+    status_lines =
+      document
+      |> LazyHTML.query(~s([role="status"] p))
+      |> Enum.map(&String.trim(LazyHTML.text(&1)))
+
+    assert section_lines == [unavailable]
+    assert status_lines == right_messages(rights, "en")
+  end
+
+  defp right_messages(rights, locale) do
+    for {component, suffix} <- Enum.sort(rights) do
+      assert {:ok, message} =
+               NewYouWeb.CheckoutCopy.fetch("commerce.entitlement.#{component}.#{suffix}", locale)
+
+      message
+    end
+  end
 
   # Sends the request as Bandit would present it: Plug keeps the raw
   # request_path and drops empty segments from path_info.

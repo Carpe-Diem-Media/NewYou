@@ -38,6 +38,83 @@ defmodule NewYou.Commerce.FixtureRefunds do
     processed: 5
   }
 
+  @doc "Read all qualified component refunds while holding the purchase transaction."
+  def payer_component_refunds_locked(purchase, payment, terms) do
+    with true <- Ash.DataLayer.in_transaction?(Purchase),
+         {:ok, refunds} <-
+           FixtureRefund
+           |> Ash.Query.filter(purchase_id == ^purchase.id)
+           |> Ash.Query.limit(3)
+           |> Ash.read(authorize?: false),
+         true <- length(refunds) <= 2,
+         true <- length(Enum.uniq_by(refunds, & &1.allocation)) == length(refunds),
+         true <- Enum.all?(refunds, &payer_refund_valid?(&1, purchase, payment, terms)),
+         true <- Process.get({__MODULE__, :payer_qualification_fault}) != true do
+      {:ok,
+       refunds
+       |> Enum.sort_by(&if(&1.allocation == :assessment, do: 0, else: 1))
+       |> Enum.map(fn refund ->
+         %{
+           component: refund.allocation,
+           amount_minor: refund.amount_minor,
+           currency: refund.currency,
+           state: refund.state
+         }
+       end)}
+    else
+      _ -> @unavailable
+    end
+  end
+
+  defp payer_refund_valid?(refund, purchase, payment, terms) do
+    allocation = refund.allocation
+
+    with true <- allocation in [:assessment, :plan],
+         amount when is_integer(amount) and amount > 0 <-
+           OfferAdmission.accepted_component_minor(terms, allocation),
+         {:ok, fields} <- staff_fields(purchase, payment, terms, allocation, amount),
+         true <-
+           refund.payment_id == payment.id and
+             refund.fingerprint == HostedDispatch.source_digest(fields),
+         true <-
+           Map.take(refund, [:amount_minor, :currency, :quote_id, :payer_id, :transaction_id]) ==
+             Map.take(fields, [:amount_minor, :currency, :quote_id, :payer_id, :transaction_id]),
+         true <- local_refund?(refund),
+         true <- payer_receipt_valid?(refund),
+         {:ok, %FixtureCommercialDecision{}} <-
+           FixtureCommercialDecision
+           |> Ash.Query.filter(
+             refund_id == ^refund.id and state == :applied and purchase_id == ^purchase.id and
+               payment_id == ^payment.id and allocation == ^allocation and amount_minor == ^amount
+           )
+           |> Ash.read_one(authorize?: false) do
+      true
+    else
+      _ -> false
+    end
+  end
+
+  defp local_refund?(refund) do
+    refund.dispatchable? == false and is_nil(refund.claim_id) and
+      is_nil(refund.provider_refund_id) and is_nil(refund.paystack_processed_receipt_id)
+  end
+
+  defp payer_receipt_valid?(%{state: :owed, processed_receipt_id: nil}), do: true
+
+  defp payer_receipt_valid?(%{state: :processed, processed_receipt_id: id} = refund)
+       when is_binary(id) do
+    case Ash.get(FixtureRefundReceipt, id, authorize?: false) do
+      {:ok, %{source: :commercial_fixture, outcome: :processed} = receipt} ->
+        Map.take(receipt, [:reference, :amount_minor, :currency]) ==
+          Map.take(refund, [:reference, :amount_minor, :currency])
+
+      _ ->
+        false
+    end
+  end
+
+  defp payer_receipt_valid?(_), do: false
+
   @spec authorize(map(), term()) :: {:ok, FixtureRefund.t()} | {:error, :refund_unavailable}
   def authorize(credentials, proof) do
     with {:ok, fields} <- PlanPaymentObservation.verify(proof),

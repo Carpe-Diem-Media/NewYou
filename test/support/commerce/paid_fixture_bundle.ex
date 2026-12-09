@@ -15,12 +15,18 @@ defmodule NewYou.Commerce.PaidFixtureBundle do
 
   @scope %{provider: :paystack, integration: :local_fixture, environment: :test, channel: :card}
 
-  def with_paid_bundle(fun) do
+  def with_paid_bundle(fun), do: paid_bundle(fun, fn -> publish!(:bundle) end)
+
+  # The status endpoint admits only the exact approved S2 disclosure IDs, which
+  # publish!/1 does not supply.
+  def with_approved_paid_bundle(fun), do: paid_bundle(fun, &publish_approved_bundle/0)
+
+  defp paid_bundle(fun, publish) do
     payer = verified_party()
     recipient = verified_party()
     establish_clear_eligibility(recipient)
     transaction = large_provider_id()
-    publish!(:bundle)
+    publish.()
     authority = parties(payer, recipient)
 
     assert {:ok, accepted} =
@@ -78,6 +84,20 @@ defmodule NewYou.Commerce.PaidFixtureBundle do
         })
       end
     )
+  end
+
+  defp publish_approved_bundle do
+    {:ok, offer} = draft_offer(:bundle)
+
+    {:ok, published} =
+      Commerce.OfferCatalogue.approve(
+        approval(offer, %{
+          disclosure_en_id: NewYouWeb.CheckoutCopy.disclosure_id(:bundle, "en"),
+          disclosure_af_id: NewYouWeb.CheckoutCopy.disclosure_id(:bundle, "af")
+        })
+      )
+
+    published
   end
 
   def with_checkout_bundle(locale, fun) do
