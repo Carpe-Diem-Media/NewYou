@@ -12,7 +12,7 @@
     "WELL-143"
   ],
   "implementation_revision": {
-    "git_sha": "2c95b99d99d26c562bc562d6a1c8da2863fc1854",
+    "git_sha": "1e38f4f7e6e9214cb394345d7d7160ad828d19ff",
     "semantics": "WELL-156 extends the existing Account-owned lifecycle to the ordinary bounded EN/AF Phase-9 journey. The guarded browser boundary checks approved Content, current Session authority and explicit POST intent. The Account persists the exact applicability context. The Phase-8 path and held delivery remain available under their existing restrictions. The account hold transaction terminalizes any active Phase-9 operation and revokes its proof before commit. The authenticated apply path retains current Session, assurance, Privacy and Content guards. WELL-146 scopes the held-email proof to DeliveryAttempt inserts issued by the synchronous TEST fixture. Returned UUIDs locate durable rows before teardown, including attempts under a foreign parent. A successful insert without an attributable UUID fails the observation. WELL-143 extends shared TEST creation ownership to MessageIntent and Session identifiers. Magic request observations and full-row Token/Session fingerprints exclude independent fixtures while retaining unexpected owned consequences. Maintenance proof separately checks foreign expired rows are restored after actual global maintenance rollback. P815 retains reset operation and account identifiers before JTI-based delivery. Production lifecycle and fixed proof inventory are unchanged; this evidence does not clear the unresolved P809 canonical failure. WELL-168 refreshes shared source references after a Recovery-only delivery fix. WELL-189 refreshes shared source references. The mapped behavior is unchanged. WELL-210 refreshes shared source references after semantic review: the magic-login checker predecessor chain also accepts v1.21.0 Product Law and Decisions digests, and the primary-email-change content test tampers the current v1.21.0 Product Law. The v1.16 through v1.19 rejection cases are unchanged. The mapped behavior is unchanged. WELL-210 reconciles source evidence from integrated main b7e0e1fb6f600d6ad9fddf5b41633b1e19a46c14 and draft 63e4224811e3e0ac3de83b51f3c97c6db0b7858c. FP-003 E01 (PR #373) refreshes the magic-login evidence checker reference after it accepts the v1.22.0 Product Law and Decisions as routed authority. The mapped behavior is unchanged."
   },
   "authoritative_domain": "NewYou.Identity",
@@ -1726,7 +1726,7 @@
       "id": "magic_approval_checker",
       "path": "tools/check_magic_login_evidence.py",
       "symbol": "def validate_development",
-      "sha256": "7a083f76b96d5985fbeae6f31f0b27efa0dc0843470c6d376aa4589ad0190946"
+      "sha256": "fd62417c507cc605abf6c0347b9d56112aec1bc554ae47478a300b3ef559f7e4"
     },
     {
       "id": "magic_approval_test",
