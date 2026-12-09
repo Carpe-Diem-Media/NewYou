@@ -1239,7 +1239,7 @@ defmodule NewYouWeb.CommercialCaseControllerTest do
   # MG-379-01: a settlement that commits between the access read and the refund
   # read must not show processed wording beside the access read taken before it.
   for component <- [:assessment, :plan] do
-    test "a #{component} settlement between the access and refund reads shows no mixed state" do
+    test "the #{component} settlement between the access and refund reads shows no mixed state" do
       component = unquote(component)
 
       with_applied_components(fn paid, decisions ->
