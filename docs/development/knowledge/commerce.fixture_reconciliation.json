@@ -6,7 +6,7 @@
     "WELL-235"
   ],
   "implementation_revision": {
-    "git_sha": "9d0649042158576ed4dd72bbb6a5575783bd1902",
+    "git_sha": "60461672c1dd0e032b85ade5c9490d2a46fa7a44",
     "semantics": "TEST-only fenced page intake, explicit continuation of exhausted segments, immutable discovery observations, and source-bound qualification and retry through the existing Commerce owners."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -759,7 +759,7 @@
       "id": "discovery",
       "path": "mix.exs",
       "symbol": "well235_reconciliation_restart",
-      "sha256": "a25872aef32ce10026af5d7c1cc87422f0adc65e1957c8fa3c21e5a431bd4cd8"
+      "sha256": "3dc2d9cd3abd63da12a1d1b8f90e522e3fe475c95af482d43632d03d5357f9fd"
     },
     {
       "id": "roundtrip",

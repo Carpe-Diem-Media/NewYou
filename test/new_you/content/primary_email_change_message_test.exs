@@ -29,7 +29,9 @@ defmodule NewYou.Content.PrimaryEmailChangeMessageTest do
     for path <- [
           "docs/delivery/CURRENT_DELIVERY_ROUTER.json",
           "docs/governance/CURRENT_GOVERNANCE_ROUTER.json",
+          "docs/governance/product/00_PLATFORM_v1.22.0.md",
           "docs/governance/product/00_PLATFORM_v1.21.0.md",
+          "docs/governance/product/01_DECISIONS_v1.22.0.md",
           "docs/governance/product/01_DECISIONS_v1.21.0.md",
           "docs/governance/product/00_PLATFORM_v1.20.0.md",
           "docs/governance/product/01_DECISIONS_v1.20.0.md",
@@ -50,7 +52,7 @@ defmodule NewYou.Content.PrimaryEmailChangeMessageTest do
     assert {:ok, _} =
              PrimaryEmailChangeMessage.binding(:email_change_confirmation, "af", :well156)
 
-    law = Path.join(root, "docs/governance/product/00_PLATFORM_v1.21.0.md")
+    law = Path.join(root, "docs/governance/product/00_PLATFORM_v1.22.0.md")
     bytes = File.read!(law)
     File.write!(law, bytes <> "\n")
 
@@ -161,6 +163,8 @@ defmodule NewYou.Content.PrimaryEmailChangeMessageTest do
     for path <- [
           "docs/delivery/CURRENT_DELIVERY_ROUTER.json",
           "docs/governance/CURRENT_GOVERNANCE_ROUTER.json",
+          "docs/governance/product/00_PLATFORM_v1.22.0.md",
+          "docs/governance/product/01_DECISIONS_v1.22.0.md",
           "docs/governance/product/00_PLATFORM_v1.21.0.md",
           "docs/governance/product/01_DECISIONS_v1.21.0.md",
           "docs/governance/product/00_PLATFORM_v1.20.0.md",
