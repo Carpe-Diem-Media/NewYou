@@ -342,9 +342,10 @@ defmodule NewYou.Commerce.HostedPaymentEvidenceTest do
                  Entitlements.fixture_purchase_rights(payer.credentials, accepted.purchase_id)
 
         # A bundle status read also runs the WELL-277 payer refund-history read:
-        # its locked qualification and committed disclosure evidence add 12, and
-        # the access reads that bracket it for settlement revalidation add 24.
-        statement_budget = %{assessment: 55, plan: 56, bundle: 93}[product]
+        # its locked qualification and committed disclosure evidence add 12, the
+        # access reads that bracket it for settlement revalidation add 24, and the
+        # single session recheck after the observation adds 7.
+        statement_budget = %{assessment: 55, plan: 56, bundle: 100}[product]
 
         for locale <- ["en", "af"] do
           {conn, statements} =
