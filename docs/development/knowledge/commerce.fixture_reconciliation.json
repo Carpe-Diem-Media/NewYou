@@ -7,7 +7,7 @@
     "WELL-196"
   ],
   "implementation_revision": {
-    "git_sha": "bc85c7db083762ccdc64c3e14bed8e0e1f3d21c1",
+    "git_sha": "9da8d6cd9a29c438d7e4a2c04551606ce335f657",
     "semantics": "TEST-only fenced fixture and provider-shaped loopback page intake with separate provenance, bounded replay and owner qualification. Genuine provider reads remain separately gated."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -600,6 +600,13 @@
         "runner",
         "list_owner_effects"
       ]
+    },
+    {
+      "summary": "Paystack List retains eligible exact upper-endpoint rows as accounted overlap with page identity and no owner effect. Lower-bound observations in adjacent half-open windows follow the normal owner path. Invalid, contradictory and unexpected out-of-window evidence stays unresolved.",
+      "source_ids": [
+        "runner",
+        "list_owner_effects"
+      ]
     }
   ],
   "tests": [
@@ -691,7 +698,8 @@
         "Identical next page cannot confirm a false terminal boundary",
         "Shared List cooldown blocks another due feed",
         "Explicit backfill finds late identities and exhausted observations remain visible",
-        "Nonadjacent repeated pages after fresh BEAM and duplicate IDs block false completion"
+        "Nonadjacent repeated pages after fresh BEAM and duplicate IDs block false completion",
+        "Inclusive four-response shape preserves boundary identity, same-second rows, ordinary page accounting and a fresh BEAM terminal confirmation"
       ],
       "proves": "Controlled provider-shaped transport and durable intake behavior.",
       "limits": "Synthetic loopback only; provider semantics and credentials are not qualified.",
@@ -724,7 +732,8 @@
         "Contradictory payments remain unresolved despite a qualified payment",
         "Guarded TEST Verify retains failed, abandoned, outage and rate-limit diagnostics",
         "Original windows converge after payment, refund or dispute progression, including fresh BEAM recovery and a blocked scanner on a separate PostgreSQL backend during a dispute transition",
-        "An original refund captured with the retained provider createdAt shape resolves in its original window after owning acknowledgement"
+        "An original refund captured with the retained provider createdAt shape resolves in its original window after owning acknowledgement",
+        "Adjacent inclusive List shapes account for the original overlap and retain exact-once acknowledged payment and refund owner effects"
       ],
       "proves": "Controlled TEST owner corroboration and dispute consequence convergence.",
       "limits": "Synthetic loopback and signed fixture; no provider-stage qualification.",
@@ -799,7 +808,7 @@
       "id": "runner",
       "path": "lib/new_you/commerce/fixture_reconciliation.ex",
       "symbol": "defmodule NewYou.Commerce.FixtureReconciliation",
-      "sha256": "18a9c7d932f0a8616939ad097ef5057a1c4604fbfd1c2374a7e74228d25f5dc0"
+      "sha256": "b54d82daac1f052204d16826f7133dbd98babcf53e7d2cc325bfcc0a2ecd3499"
     },
     {
       "id": "window",
@@ -811,7 +820,7 @@
       "id": "observation",
       "path": "lib/new_you/commerce/reconciliation_observation.ex",
       "symbol": "defmodule NewYou.Commerce.ReconciliationObservation",
-      "sha256": "0d4349b82e81c891500f9b915b517a50b4ad4f74ac81e3f1d05cba0ee59af181"
+      "sha256": "2b807cbf298022f69a86fe8c9034cf1d42997da926077ca1c19ddefc4aa2a62f"
     },
     {
       "id": "worker",
@@ -871,7 +880,7 @@
       "id": "fresh",
       "path": "test/proof/well235_reconciliation_restart.exs",
       "symbol": "WELL235_COMPLETED",
-      "sha256": "703bb58fc894eda5010fce2262779df26474f0f06c17bab9b6ec9a11c6c9b8b5"
+      "sha256": "a23bdf084ab9c800c830c7b66d4d730bcc866def8e2411fcfb11e510c4746c0d"
     },
     {
       "id": "isolation",
@@ -907,13 +916,13 @@
       "id": "list_evidence",
       "path": "lib/new_you/commerce/paystack_list_evidence.ex",
       "symbol": "defmodule NewYou.Commerce.PaystackListEvidence",
-      "sha256": "684dcfb093a1ae77f17d39758f5e2acf2ffc6d6cabd599644d51472b9be43e2e"
+      "sha256": "52177159ef3926a68a5cbc17570f70d87f67f1d008951803143fb5930941f6b2"
     },
     {
       "id": "list_integration",
       "path": "test/new_you/commerce/paystack_list_integration_test.exs",
       "symbol": "defmodule NewYou.Commerce.PaystackListIntegrationTest",
-      "sha256": "c98dab98d38523512fbb12e840b5f777f70283634848773b968f2771793b115a"
+      "sha256": "cf887320bffc211018b1d78e9f3e3dd56e7df8b25600b2ba04868b6d6617f40d"
     },
     {
       "id": "list_request",
@@ -943,7 +952,7 @@
       "id": "list_owner_effects",
       "path": "test/new_you/commerce/paystack_refund_source_test.exs",
       "symbol": "a dispute discovered before payment waits",
-      "sha256": "ff76c7097c28fa0da11edd9130adf67e4b6189ca57ae60b56b7c1f54fac3b451"
+      "sha256": "e719e49efe87243de45147274dbe446373ad928b100cb743dda4b1c82aa8f255"
     },
     {
       "id": "list_read_fences",
