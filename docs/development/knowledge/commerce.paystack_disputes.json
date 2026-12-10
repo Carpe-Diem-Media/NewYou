@@ -7,7 +7,7 @@
     "WELL-262"
   ],
   "implementation_revision": {
-    "git_sha": "db3a90d2fc3f4fb2af378234f1503cc3c008b7e2",
+    "git_sha": "2eb81fb92386671b2c17b3084490fef958a1f461",
     "semantics": "Controlled TEST dispute admission, source-bound TEST terminal qualification, one Commerce aggregate precedence reflected by Entitlements, bounded read/restart recovery, terminal contradiction fencing, and source-specific correction. Signed DEV dispute webhooks return HTTP 400 for every charge.dispute event and create no receipt, case, effect, or job. DEV dispute reads are denied before case reservation, legacy campaign reservation, and Finch. Request construction precedes reservation; stale expected rounds are rejected under the locked case before allowance mutation, and reservations still commit before I/O. Controlled synthetic TEST ingress and loopback reconciliation remain available. Restoration rechecks payer and recipient privacy before dispute-right mutation, delayed original Plan delivery, and every hosted component materialized under restored authority. A privacy-withheld hosted bundle leaves its admission unreconciled and consequence outstanding. Final loss ends only the affected right, including when delivery occurs later. A processed refund remains evidence until Entitlements applies the right transition. Partial bundle amounts remain unresolved without qualified component adjudication. Effective dispute access reads select the distinct persisted qualified_effect set in one bounded-result SQL statement, preserving the existing end > suspend > pending restore > none > correction > restore precedence across a single snapshot. Pending receipt and competing-correction fence checks remain owner-derived. The operator projection caps its displayed case list separately; the decisive access effect is never truncated by that display limit."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -898,7 +898,7 @@
       "id": "webhook_ingress",
       "path": "lib/new_you/commerce/hosted_payment_evidence.ex",
       "symbol": "NewYou.Commerce.HostedPaymentEvidence",
-      "sha256": "f8215b8f5efdf3f99f2b7b7114f4d84bb67969fc9bc8051b7f248c611b8286f4"
+      "sha256": "5f9b4757e2304dcf75ad9200e510857c7ffe385a7d076da02d580d6aca4cc4a6"
     },
     {
       "id": "plan_right",

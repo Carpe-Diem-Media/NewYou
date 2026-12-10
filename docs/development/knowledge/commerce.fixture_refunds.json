@@ -6,7 +6,7 @@
     "WELL-221"
   ],
   "implementation_revision": {
-    "git_sha": "3c4274a089e80d3eb6c64fb736f4e64e954ee466",
+    "git_sha": "2eb81fb92386671b2c17b3084490fef958a1f461",
     "semantics": "Provider-disabled refund dispatch, recoverable capped reads, source-qualified excess, durable provider ID conflict classification and privacy-safe Entitlements convergence."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -884,7 +884,7 @@
       "id": "ingress",
       "path": "lib/new_you/commerce/hosted_payment_evidence.ex",
       "symbol": "def ingest(raw",
-      "sha256": "f8215b8f5efdf3f99f2b7b7114f4d84bb67969fc9bc8051b7f248c611b8286f4"
+      "sha256": "5f9b4757e2304dcf75ad9200e510857c7ffe385a7d076da02d580d6aca4cc4a6"
     },
     {
       "id": "entitlements",
