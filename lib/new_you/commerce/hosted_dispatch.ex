@@ -31,6 +31,8 @@ defmodule NewYou.Commerce.HostedDispatch do
         latest_verify_reason IS NULL OR (integration = 'voelgoedwinkel' AND claim_id IS NOT NULL
           AND latest_verify_reason IN ('awaiting_payment_evidence', 'payment_failed',
                                        'insufficient_funds', 'checkout_abandoned'))
+        OR (integration = 'voelgoedwinkel' AND environment = 'test' AND claim_id IS NOT NULL
+          AND latest_verify_reason = 'verification_unavailable')
         OR (integration = 'local_fixture' AND claim_id IS NOT NULL AND latest_verify_reason IN
           ('awaiting_payment_evidence', 'payment_failed', 'insufficient_funds', 'checkout_abandoned',
            'verifying', 'verification_unavailable'))
@@ -274,7 +276,10 @@ defmodule NewYou.Commerce.HostedDispatch do
     end
 
     if Mix.env() in [:dev, :test] do
-      @reason_integration if(Mix.env() == :test, do: :local_fixture, else: :voelgoedwinkel)
+      @reason_integrations if(Mix.env() == :test,
+                             do: [:local_fixture, :voelgoedwinkel],
+                             else: [:voelgoedwinkel]
+                           )
 
       update :retain_verify_reason do
         public? false
@@ -285,7 +290,8 @@ defmodule NewYou.Commerce.HostedDispatch do
 
         change filter(
                  expr(
-                   integration == @reason_integration and verify_after == ^arg(:reservation_due)
+                   integration in @reason_integrations and environment == :test and
+                     verify_after == ^arg(:reservation_due)
                  )
                )
       end

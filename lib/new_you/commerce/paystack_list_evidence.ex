@@ -96,16 +96,7 @@ if Mix.env() == :test do
           |> retain_amount(:requested_amount, row["requested_amount"])
           |> Map.put(:contradictory, contradictory_payment?(row))
 
-        payload =
-          case NewYou.Commerce.PaystackPaymentObservation.normalize(row) do
-            %{outcome: :succeeded, amount_minor: amount, currency: currency} ->
-              Map.merge(payload, %{amount_minor: amount, currency: currency, outcome: :succeeded})
-
-            _ ->
-              payload
-          end
-
-        {:ok, payload}
+        {:ok, retain_payment_outcome(payload, row)}
       else
         _ -> :error
       end
@@ -138,6 +129,29 @@ if Mix.env() == :test do
          do: Map.put(payload, key, amount)
 
     defp retain_amount(payload, _, _), do: payload
+
+    defp retain_payment_outcome(payload, row) do
+      case NewYou.Commerce.PaystackPaymentObservation.normalize(row) do
+        %{outcome: :succeeded, amount_minor: amount, currency: currency} ->
+          Map.merge(payload, %{amount_minor: amount, currency: currency, outcome: :succeeded})
+
+        %{outcome: outcome}
+        when outcome in [
+               :failed,
+               :abandoned,
+               :pending,
+               :inconsistent_response,
+               :amount_mismatch,
+               :scope_mismatch
+             ] ->
+          Map.put(payload, :outcome, outcome)
+
+        _ ->
+          if row["status"] == "reversed",
+            do: Map.put(payload, :outcome, :reversed),
+            else: payload
+      end
+    end
 
     defp contradictory_payment?(row) do
       amount = row["amount"]
@@ -197,7 +211,14 @@ if Mix.env() == :test do
     def apply(%{source: :paystack_list, feed: :payment}, %{payload: %{"contradictory" => true}}),
       do: {:ok, :contradictory_evidence}
 
-    def apply(%{source: :paystack_list, feed: :payment}, %{
+    def apply(%{source: :paystack_list, feed: :payment}, %{payload: %{"outcome" => outcome}})
+        when outcome in ~w(failed abandoned inconsistent_response amount_mismatch scope_mismatch reversed),
+        do: {:ok, :contradictory_evidence}
+
+    def apply(%{source: :paystack_list, feed: :payment}, %{payload: %{"outcome" => "pending"}}),
+      do: {:ok, :owner_unresolved}
+
+    def apply(%{source: :paystack_list, feed: :payment} = window, %{
           payload: %{"provider_object_id" => transaction_id, "reference" => reference} = payload
         }) do
       with {:ok, %VerifiedPayment{id: payment_id, provider_receipt_id: receipt_id}}
@@ -222,7 +243,10 @@ if Mix.env() == :test do
           {:ok, :contradictory_evidence}
         end
       else
-        _ -> recover_payment(payload)
+        _ ->
+          if Map.get(window, :recheck_only),
+            do: {:ok, :awaiting_source},
+            else: recover_payment(payload)
       end
     end
 
@@ -236,7 +260,7 @@ if Mix.env() == :test do
         }),
         do: {:ok, :awaiting_source}
 
-    def apply(%{source: :paystack_list, feed: :dispute}, %{payload: payload}) do
+    def apply(%{source: :paystack_list, feed: :dispute} = window, %{payload: payload}) do
       %{
         "provider_object_id" => _,
         "transaction_id" => transaction_id,
@@ -249,15 +273,16 @@ if Mix.env() == :test do
         "resolution" => resolution
       } = payload
 
-      with classification when classification != :unresolved <-
-             PaystackDisputeCase.classify(
-               status,
-               resolution,
-               refund,
-               amount,
-               dispute_currency,
-               currency
-             ),
+      with true <-
+             status == "resolved" or
+               PaystackDisputeCase.classify(
+                 status,
+                 resolution,
+                 refund,
+                 amount,
+                 dispute_currency,
+                 currency
+               ) == :contested,
            {:ok, %VerifiedPayment{id: payment_id, provider_receipt_id: receipt_id}} <-
              NewYou.Commerce.VerifiedPayment
              |> Ash.Query.filter(provider_transaction_id == ^transaction_id)
@@ -273,15 +298,14 @@ if Mix.env() == :test do
               currency: ^currency
             } = receipt} <- Ash.get(HostedPaymentReceipt, receipt_id, authorize?: false),
            true <- receipt.reference == payload["reference"] do
-        matching_dispute_receipt(payment_id, payload)
+        matching_dispute_receipt(payment_id, payload, Map.get(window, :recheck_only, false))
       else
-        :unresolved -> {:ok, :awaiting_source}
         {:error, %Ash.Error.Query.NotFound{}} -> {:ok, :awaiting_source}
         _ -> {:ok, :awaiting_source}
       end
     end
 
-    def apply(%{source: :paystack_list, feed: :refund}, %{
+    def apply(%{source: :paystack_list, feed: :refund} = window, %{
           payload: %{
             "provider_object_id" => provider_id,
             "transaction_id" => transaction_id,
@@ -330,9 +354,15 @@ if Mix.env() == :test do
           true -> {:ok, :owner_unresolved}
         end
       else
-        _ -> recover_refund(reference, transaction_id, amount, currency)
+        _ ->
+          if Map.get(window, :recheck_only),
+            do: {:ok, :awaiting_source},
+            else: recover_refund(reference, transaction_id, amount, currency)
       end
     end
+
+    def apply(%{source: :paystack_list, feed: :refund, recheck_only: true}, _),
+      do: {:ok, :awaiting_source}
 
     def apply(%{source: :paystack_list, feed: :refund}, %{
           payload: %{
@@ -409,7 +439,7 @@ if Mix.env() == :test do
       end
     end
 
-    defp matching_dispute_receipt(payment_id, payload) do
+    defp matching_dispute_receipt(payment_id, payload, recheck_only?) do
       %{
         "provider_object_id" => dispute_id,
         "transaction_id" => transaction_id,
@@ -432,32 +462,49 @@ if Mix.env() == :test do
         |> filter_dispute_currency(dispute_currency)
         |> filter_resolution(payload["resolution"])
 
-      dispute_disposition(Ash.exists(query, authorize?: false), payment_id, dispute_id)
+      current_dispute_disposition(payment_id, dispute_id, status, query, recheck_only?)
     end
 
-    defp dispute_disposition({:ok, true}, payment_id, dispute_id) do
+    defp current_dispute_disposition(payment_id, dispute_id, status, evidence, recheck_only?) do
       query =
         Ash.Query.filter(
           PaystackDisputeCase,
-          payment_id == ^payment_id and dispute_id == ^dispute_id and
-            acknowledged_version < effect_version
+          payment_id == ^payment_id and dispute_id == ^dispute_id
         )
 
+      case Ash.read_one(query, authorize?: false) do
+        {:ok, %PaystackDisputeCase{last_receipt_id: id} = current} when not is_nil(id) ->
+          match_current_dispute(current, status, Ash.Query.filter(evidence, id == ^id))
+
+        {:ok, nil} when not recheck_only? ->
+          case PaystackDisputeReconciliation.admit_known(payment_id, dispute_id) do
+            {:ok, _} -> {:ok, :owner_unresolved}
+            _ -> {:ok, :awaiting_source}
+          end
+
+        {:ok, _} ->
+          {:ok, :owner_unresolved}
+
+        error ->
+          error
+      end
+    end
+
+    defp match_current_dispute(
+           %{state: state, effect_version: version, acknowledged_version: version},
+           status,
+           query
+         )
+         when (status == "resolved" and state in [:restored, :lost]) or
+                (status != "resolved" and state == :contested) do
       case Ash.exists(query, authorize?: false) do
-        {:ok, true} -> {:ok, :owner_unresolved}
-        {:ok, false} -> {:ok, :resolved}
+        {:ok, true} -> {:ok, :resolved}
+        {:ok, false} -> {:ok, :owner_unresolved}
         error -> error
       end
     end
 
-    defp dispute_disposition({:ok, false}, payment_id, dispute_id) do
-      case PaystackDisputeReconciliation.admit_known(payment_id, dispute_id) do
-        {:ok, _} -> {:ok, :owner_unresolved}
-        _ -> {:ok, :awaiting_source}
-      end
-    end
-
-    defp dispute_disposition(error, _, _), do: error
+    defp match_current_dispute(_, _, _), do: {:ok, :owner_unresolved}
 
     defp filter_resolution(query, nil), do: Ash.Query.filter(query, is_nil(resolution))
     defp filter_resolution(query, value), do: Ash.Query.filter(query, resolution == ^value)

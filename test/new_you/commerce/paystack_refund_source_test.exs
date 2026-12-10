@@ -167,6 +167,68 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
     end)
   end
 
+  for {http_status, transaction_status, reason} <- [
+        {200, "failed", :payment_failed},
+        {200, "abandoned", :checkout_abandoned},
+        {503, nil, :verification_unavailable},
+        {429, nil, :verification_unavailable}
+      ] do
+    test "provider List Verify retains #{reason} for HTTP #{http_status}" do
+      with_dispute_fixture_key(fn ->
+        payer = verified_party()
+        recipient = verified_party()
+        assert :ok = establish_clear_eligibility(recipient)
+        publish!(:plan)
+        {accepted, reference} = provider_plan_checkout(payer, recipient, initialize?: true)
+        attempt = Ash.get!(HostedDispatch, accepted.attempt_id, authorize?: false)
+        due = DateTime.utc_now()
+
+        assert {:ok, _} =
+                 Ash.update(attempt, %{verify_after: due},
+                   action: :schedule_list_recovery,
+                   authorize?: false
+                 )
+
+        row =
+          paystack_verify(reference, large_provider_id())
+          |> Map.put("status", unquote(transaction_status))
+
+        reply = fn conn, _ ->
+          HostedCheckoutReceiver.json(conn, unquote(http_status), %{status: true, data: row})
+        end
+
+        if unquote(http_status) == 429 do
+          on_exit(fn ->
+            Sandbox.unboxed_run(Repo, fn ->
+              Repo.query!(
+                "UPDATE commerce_paystack_verify_gates SET unavailable_until = now() WHERE scope = 'voelgoedwinkel_test_verify' AND token IS NULL"
+              )
+            end)
+          end)
+        end
+
+        HostedCheckoutReceiver.with_bound_receiver(reply, fn listener, tag ->
+          assert :ok =
+                   HostedPaymentEvidence.verify_provider_list_due(attempt.attempt_id, listener)
+
+          assert_receive {^tag, "GET", "/transaction/verify/" <> ^reference, _, %{}}
+        end)
+
+        current = Ash.get!(HostedDispatch, attempt.attempt_id, authorize?: false)
+        assert current.latest_verify_reason == unquote(reason)
+
+        assert {:error, %Ash.Error.Invalid{}} =
+                 Ash.update(current, %{reservation_due: due, latest_verify_reason: :verifying},
+                   action: :retain_verify_reason,
+                   authorize?: false
+                 )
+
+        assert Ash.get!(HostedDispatch, attempt.attempt_id, authorize?: false).latest_verify_reason ==
+                 unquote(reason)
+      end)
+    end
+  end
+
   test "a mixed page retains an unknown payment while valid neighbors converge" do
     with_dispute_fixture_key(fn ->
       payer = verified_party()
@@ -228,6 +290,15 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
       for observation <- rows,
           do: assert(:ok = scan.qualify(observation.id, DateTime.add(now, 1)))
 
+      for offset <- 1..5 do
+        assert :ok = scan.qualify(unknown_observation.id, DateTime.add(now, offset * 1_000))
+      end
+
+      assert %{attempts: 6, due_at: nil, state: :unresolved} =
+               Ash.get!(NewYou.Commerce.ReconciliationObservation, unknown_observation.id,
+                 authorize?: false
+               )
+
       assert {:ok, %{unresolved: 3, complete?: false}} = scan.status(window.id)
 
       reply = fn conn, _ ->
@@ -266,10 +337,12 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
       for observation <- rows,
           do: assert(:ok = scan.qualify(observation.id, DateTime.add(now, 1_000)))
 
-      assert :ok =
-               scan.read_provider_page(window.id, DateTime.add(now, 1_001), fn _, _, _, _ ->
-                 {:ok, [first_row, unknown, last_row], :terminal}
-               end)
+      for offset <- [1_001, 1_002] do
+        assert :ok =
+                 scan.read_provider_page(window.id, DateTime.add(now, offset), fn _, _, _, _ ->
+                   {:ok, [first_row, last_row], :terminal}
+                 end)
+      end
 
       assert {:ok, %{terminal?: true, complete?: false, unresolved: 3}} = scan.status(window.id)
 
@@ -279,8 +352,22 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
         assert {:ok, []} = Commerce.open_plan_payment_consequences(purchase)
       end
 
+      assert %{status: :ok, cleanup: :confirmed, marker: :well235_completed} =
+               P815Port.run(program, args, input, 60_000)
+
+      assert [:ok, :ok] =
+               contend(fn -> scan.qualify(unknown_observation.id, DateTime.add(now, 6_000)) end)
+
+      assert %{state: :resolved, due_at: nil, attempts: 6, digest: digest, payload: payload} =
+               Ash.get!(NewYou.Commerce.ReconciliationObservation, unknown_observation.id,
+                 authorize?: false
+               )
+
+      assert digest == unknown_observation.digest
+      assert payload == unknown_observation.payload
+
       for observation <- rows,
-          do: assert(:ok = scan.qualify(observation.id, DateTime.add(now, 2_000)))
+          do: assert(:ok = scan.qualify(observation.id, DateTime.add(now, 6_000)))
 
       assert {:ok, %{complete?: true, unresolved: 0}} = scan.status(window.id)
 
@@ -660,6 +747,19 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
       assert %{state: :unresolved, reason: :contradictory_evidence} =
                Ash.get!(NewYou.Commerce.ReconciliationObservation, mismatch.id, authorize?: false)
 
+      for contradictory <- [
+            Map.put(row, "status", "failed"),
+            Map.put(row, "response_code", "05")
+          ] do
+        assert {:ok, normalized} =
+                 NewYou.Commerce.PaystackListEvidence.normalize(mismatch_window, contradictory)
+
+        evidence = %{payload: Jason.decode!(Jason.encode!(normalized))}
+
+        assert {:ok, :contradictory_evidence} =
+                 NewYou.Commerce.PaystackListEvidence.apply(mismatch_window, evidence)
+      end
+
       assert Ash.get!(VerifiedPayment, payment.id, authorize?: false) == payment
 
       assert {:ok, outside_window} =
@@ -871,6 +971,64 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
       assert %{state: :unresolved, reason: :contradictory_evidence} =
                Ash.get!(NewYou.Commerce.ReconciliationObservation, other.id, authorize?: false)
     end)
+  end
+
+  for terminal <- [:restored, :lost] do
+    test "terminal List evidence requires current acknowledged #{terminal} owner truth" do
+      with_dispute_fixture_key(fn ->
+        payer = verified_party()
+        recipient = verified_party()
+        assert :ok = establish_clear_eligibility(recipient)
+        publish!(:plan)
+        source = qualified_plan_source(payer, recipient)
+        grant_original_plan(source)
+
+        dispute_id = "9132"
+        contested = paystack_dispute_event(source, dispute_id, "pending", nil)
+        raw = Jason.encode!(contested)
+
+        assert :ok =
+                 HostedPaymentEvidence.ingest_paystack_dispute_fixture(raw, [
+                   sign_paystack_fixture(raw)
+                 ])
+
+        case_record = dispute_case(source.payment_id, dispute_id)
+        assert :ok = Commerce.deliver_paystack_dispute(case_record.id)
+
+        now = DateTime.utc_now()
+        from = DateTime.add(now, -60)
+        terminal = paystack_dispute_event(source, dispute_id, "resolved", "declined")["data"]
+        terminal = Map.put(terminal, "createdAt", DateTime.to_iso8601(from))
+        shape = %{source: :paystack_list, feed: :dispute, from_at: from, until_at: now}
+        evidence = NewYou.Commerce.PaystackListEvidence
+
+        observation = fn row ->
+          assert {:ok, payload} = evidence.normalize(shape, row)
+          %{payload: Jason.decode!(Jason.encode!(payload))}
+        end
+
+        assert {:ok, :owner_unresolved} = evidence.apply(shape, observation.(terminal))
+        current = qualify_paystack_dispute(case_record.id, unquote(terminal))
+        assert {:ok, :owner_unresolved} = evidence.apply(shape, observation.(terminal))
+        assert :ok = Commerce.deliver_paystack_dispute(current.id)
+        assert {:ok, :resolved} = evidence.apply(shape, observation.(terminal))
+        assert {:ok, :resolved} = evidence.apply(shape, observation.(terminal))
+
+        assert {:ok, :owner_unresolved} =
+                 evidence.apply(
+                   shape,
+                   observation.(Map.put(terminal, "resolution", "merchant-accepted"))
+                 )
+
+        assert {:ok, :owner_unresolved} =
+                 evidence.apply(
+                   shape,
+                   observation.(
+                     Map.put(contested["data"], "createdAt", DateTime.to_iso8601(from))
+                   )
+                 )
+      end)
+    end
   end
 
   test "settlement commits before contradictory signed evidence" do

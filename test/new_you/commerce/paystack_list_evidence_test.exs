@@ -31,4 +31,27 @@ defmodule NewYou.Commerce.PaystackListEvidenceTest do
                payload: %{"in_window" => true, "contradictory" => true}
              })
   end
+
+  test "an explicit payment failure is retained as an outcome" do
+    row = %{
+      "id" => 42,
+      "reference" => String.duplicate("a", 32),
+      "domain" => "test",
+      "created_at" => "2026-12-10T12:00:00Z",
+      "status" => "failed",
+      "amount" => 39_900,
+      "requested_amount" => 39_900,
+      "currency" => "ZAR",
+      "channel" => "card"
+    }
+
+    window = %{
+      source: :paystack_list,
+      feed: :payment,
+      from_at: ~U[2026-12-10 00:00:00Z],
+      until_at: ~U[2026-12-11 00:00:00Z]
+    }
+
+    assert {:ok, %{outcome: :failed}} = PaystackListEvidence.normalize(window, row)
+  end
 end

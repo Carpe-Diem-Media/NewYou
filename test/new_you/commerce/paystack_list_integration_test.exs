@@ -70,6 +70,52 @@ defmodule NewYou.Commerce.PaystackListIntegrationTest do
              FixtureReconciliation.status(window.id)
   end
 
+  test "a non-adjacent repeated provider page cannot be confirmed" do
+    now = DateTime.utc_now()
+    from = DateTime.add(now, -60)
+    assert {:ok, window} = NewYou.Commerce.ProviderListFixture.open(:payment, from, now, now)
+
+    rows = fn range ->
+      Enum.map(
+        range,
+        &%{"id" => &1, "domain" => "test", "created_at" => DateTime.to_iso8601(from)}
+      )
+    end
+
+    reader = fn
+      _, _, _, 0 -> {:ok, rows.(1..20), 1}
+      _, _, _, 1 -> {:ok, rows.(20..39), 2}
+      _, _, _, 2 -> {:ok, rows.(1..20), :terminal}
+    end
+
+    for offset <- [0, 1, 2, 100] do
+      assert :ok =
+               FixtureReconciliation.read_provider_page(
+                 window.id,
+                 DateTime.add(now, offset),
+                 reader
+               )
+    end
+
+    assert {:ok, %{position: 2, terminal?: false, reason: :invalid_page, complete?: false}} =
+             FixtureReconciliation.status(window.id)
+  end
+
+  test "a provider page with duplicate IDs retains evidence and cannot advance" do
+    now = DateTime.utc_now()
+    from = DateTime.add(now, -60)
+    assert {:ok, window} = NewYou.Commerce.ProviderListFixture.open(:payment, from, now, now)
+    row = %{"id" => 42, "domain" => "test", "created_at" => DateTime.to_iso8601(from)}
+
+    assert :ok =
+             FixtureReconciliation.read_provider_page(window.id, now, fn _, _, _, _ ->
+               {:ok, [row, row], :terminal}
+             end)
+
+    assert {:ok, %{position: 0, terminal?: false, unresolved: 1, reason: :invalid_page}} =
+             FixtureReconciliation.status(window.id)
+  end
+
   test "unresolved provider work exhausts and remains visible for investigation" do
     now = DateTime.utc_now()
     from = DateTime.add(now, -60)

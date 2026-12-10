@@ -258,6 +258,26 @@ defmodule NewYou.Commerce.FixtureReconciliation do
       end
     end
 
+    defp commit_current_page(
+           %{fence: fence, source: :paystack_list, position: position} = window,
+           fence,
+           prepared,
+           now
+         )
+         when position > 0 do
+      query =
+        Ash.Query.filter(
+          ReconciliationObservation,
+          window_id == ^window.id and is_nil(page_position)
+        )
+
+      case Ash.exists(query, authorize?: false) do
+        {:ok, false} -> commit_page(window, prepared, now)
+        {:ok, true} -> commit_page(window, {:retry, :invalid_page, 0}, now)
+        error -> error
+      end
+    end
+
     defp commit_current_page(%{fence: fence} = window, fence, prepared, now),
       do: commit_page(window, prepared, now)
 
@@ -296,24 +316,34 @@ defmodule NewYou.Commerce.FixtureReconciliation do
       digest = :crypto.hash(:sha256, :erlang.term_to_binary(row, [:deterministic]))
       base = %{window_id: window.id, digest: digest}
 
+      base =
+        if window.source == :paystack_list,
+          do: Map.put(base, :page_position, window.position),
+          else: base
+
       case normalize(window, row) do
         {:ok, payload} ->
-          capture_payload(window.source, base, payload, now)
+          capture_payload(window, base, payload, now)
 
         :error ->
           Map.put(base, :reason, :invalid_observation)
       end
     end
 
-    defp capture_payload(:paystack_list, base, payload, now) do
+    defp capture_payload(%{source: :paystack_list}, base, payload, now) do
       if byte_size(Jason.encode!(payload)) <= 448 do
-        capture_payload(:local_fixture, %{base | digest: evidence_digest(payload)}, payload, now)
+        capture_payload(
+          %{source: :local_fixture},
+          %{base | digest: evidence_digest(payload)},
+          payload,
+          now
+        )
       else
         Map.put(base, :reason, :invalid_observation)
       end
     end
 
-    defp capture_payload(:local_fixture, base, payload, now),
+    defp capture_payload(%{source: :local_fixture}, base, payload, now),
       do: Map.merge(base, %{payload: payload, reason: :pending, due_at: now})
 
     defp evidence_digest(value),
@@ -340,16 +370,8 @@ defmodule NewYou.Commerce.FixtureReconciliation do
 
       page_digest = identities |> Enum.sort() |> evidence_digest()
 
-      if observations != [] and page_digest == window.previous_page_digest do
-        with :ok <- capture(observations) do
-          commit_page(window, {:retry, :invalid_page, 0}, now)
-        end
-      else
-        if terminal? do
-          confirm_terminal_page(window, page, page_digest, now)
-        else
-          commit_accounted_page(window, page, now, page_digest)
-        end
+      with {:ok, valid?} <- new_page?(window, observations, identities, terminal?, page_digest) do
+        commit_provider_page(valid?, window, page, page_digest, now)
       end
     end
 
@@ -388,15 +410,60 @@ defmodule NewYou.Commerce.FixtureReconciliation do
       )
     end
 
-    defp confirm_terminal_page(window, {:page, observations, true} = page, page_digest, now) do
-      digest =
-        observations
-        |> Enum.map(& &1.digest)
-        |> Enum.sort()
-        |> :erlang.term_to_binary()
-        |> then(&:crypto.hash(:sha256, &1))
+    defp new_page?(window, observations, identities, terminal?, page_digest) do
+      cond do
+        length(Enum.uniq(identities)) != length(identities) -> {:ok, false}
+        observations == [] -> {:ok, true}
+        page_digest == window.previous_page_digest -> {:ok, false}
+        window.position == 0 -> {:ok, true}
+        terminal? and confirmed_payload?(window, observations) -> {:ok, true}
+        true -> unseen_identity?(window.id, window.position, identities)
+      end
+    end
 
-      if window.reason == :short_boundary and window.boundary_digest == digest do
+    defp unseen_identity?(window_id, position, identities) do
+      object_ids = Enum.filter(identities, &Regex.match?(~r/\A[1-9][0-9]{0,19}\z/, &1))
+
+      query =
+        ReconciliationObservation
+        |> Ash.Query.filter(
+          window_id == ^window_id and page_position < ^position and
+            provider_object_id in ^object_ids
+        )
+        |> Ash.Query.distinct(:provider_object_id)
+        |> Ash.Query.select([:id])
+        |> Ash.Query.limit(length(object_ids))
+
+      case Ash.read(query, authorize?: false) do
+        {:ok, rows} -> {:ok, length(rows) < length(identities)}
+        error -> error
+      end
+    end
+
+    defp commit_provider_page(false, window, {:page, observations, _}, _page_digest, now) do
+      with :ok <- capture(observations) do
+        commit_page(window, {:retry, :invalid_page, 0}, now)
+      end
+    end
+
+    defp commit_provider_page(true, window, {:page, _, true} = page, page_digest, now),
+      do: confirm_terminal_page(window, page, page_digest, now)
+
+    defp commit_provider_page(true, window, page, page_digest, now),
+      do: commit_accounted_page(window, page, now, page_digest)
+
+    defp confirmed_payload?(window, observations),
+      do:
+        window.reason == :short_boundary and
+          window.boundary_digest == payload_digest(observations)
+
+    defp payload_digest(observations),
+      do: observations |> Enum.map(& &1.digest) |> Enum.sort() |> evidence_digest()
+
+    defp confirm_terminal_page(window, {:page, observations, true} = page, page_digest, now) do
+      digest = payload_digest(observations)
+
+      if confirmed_payload?(window, observations) do
         commit_accounted_page(window, page, now, page_digest)
       else
         with :ok <- capture(observations) do
@@ -459,11 +526,28 @@ defmodule NewYou.Commerce.FixtureReconciliation do
 
     defp classify_due(id, now) do
       with {:ok, observation} <- locked(ReconciliationObservation, id) do
-        if due?(observation.due_at, now) do
-          qualify_observation(observation, now)
-        else
-          {:ok, :idle}
+        cond do
+          due?(observation.due_at, now) ->
+            qualify_observation(observation, now)
+
+          observation.state == :unresolved and observation.attempts == 6 and
+            is_map(observation.payload) and is_nil(observation.due_at) ->
+            recheck_exhausted(observation)
+
+          true ->
+            {:ok, :idle}
         end
+      end
+    end
+
+    defp recheck_exhausted(observation) do
+      with {:ok, %{source: :paystack_list} = window} <-
+             Ash.get(ReconciliationWindow, observation.window_id, authorize?: false),
+           {:ok, :resolved} <- apply_evidence(Map.put(window, :recheck_only, true), observation) do
+        classify(observation, %{state: :resolved, due_at: nil, reason: nil})
+      else
+        {:error, _} = error -> error
+        _ -> {:ok, :idle}
       end
     end
 

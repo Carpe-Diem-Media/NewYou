@@ -68,7 +68,7 @@ defmodule NewYou.Commerce.ReconciliationObservation do
 
       create :capture do
         public? false
-        accept [:window_id, :digest, :payload, :reason, :due_at]
+        accept [:window_id, :digest, :payload, :reason, :due_at, :page_position]
         upsert? true
         upsert_identity :evidence
         upsert_fields []
@@ -118,6 +118,7 @@ defmodule NewYou.Commerce.ReconciliationObservation do
         ]
       ]
 
+    attribute :page_position, :integer, constraints: [min: 0]
     attribute :attempts, :integer, allow_nil?: false, default: 0
     attribute :due_at, :utc_datetime_usec
     create_timestamp :inserted_at
@@ -125,6 +126,10 @@ defmodule NewYou.Commerce.ReconciliationObservation do
 
   relationships do
     belongs_to :window, NewYou.Commerce.ReconciliationWindow, allow_nil?: false
+  end
+
+  calculations do
+    calculate :provider_object_id, :string, expr(fragment("? ->> 'provider_object_id'", payload))
   end
 
   identities do
