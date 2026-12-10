@@ -342,6 +342,79 @@ defmodule NewYou.Commerce.PaystackListIntegrationTest do
     assert {:ok, %{terminal?: false, unresolved: 2}} = FixtureReconciliation.status(later.id)
   end
 
+  test "equal timestamps and shifted pages are rediscovered in an overlapping pass" do
+    now = DateTime.utc_now()
+    from = DateTime.add(now, -60)
+
+    for {feed, path} <- [payment: "/transaction", refund: "/refund", dispute: "/dispute"] do
+      pass = :counters.new(1, [])
+
+      reply = fn conn, _ ->
+        conn = Plug.Conn.fetch_query_params(conn)
+        page = String.to_integer(conn.query_params["page"])
+
+        {ids, total, pages} =
+          case {:counters.get(pass, 1), page} do
+            {0, 1} -> {Enum.to_list(2..21), 40, 2}
+            {0, 2} -> {Enum.to_list(22..41), 40, 2}
+            {1, 1} -> {Enum.to_list(1..20), 41, 3}
+            {1, 2} -> {Enum.to_list(21..40), 41, 3}
+            {1, 3} -> {[41], 41, 3}
+          end
+
+        HostedCheckoutReceiver.json(conn, 200, %{
+          status: true,
+          data: Enum.map(ids, &page_row(path, &1, from)),
+          meta: %{page: page, perPage: 20, total: total, pageCount: pages}
+        })
+      end
+
+      assert {:ok, first} = NewYou.Commerce.ProviderListFixture.open(feed, from, now, now)
+      assert {:ok, later} = NewYou.Commerce.ProviderListFixture.open(feed, from, now, now)
+
+      HostedCheckoutReceiver.with_bound_receiver(reply, fn listener, _ ->
+        reader = fn feed, a, b, position ->
+          PaystackListPage.fetch(feed, a, b, position, listener)
+        end
+
+        for offset <- 0..2 do
+          assert :ok =
+                   FixtureReconciliation.read_provider_page(
+                     first.id,
+                     DateTime.add(now, offset),
+                     reader
+                   )
+        end
+
+        assert {:ok, %{position: 2, terminal?: true, unresolved: 40}} =
+                 FixtureReconciliation.status(first.id)
+
+        :counters.put(pass, 1, 1)
+
+        for offset <- 0..3 do
+          assert :ok =
+                   FixtureReconciliation.read_provider_page(
+                     later.id,
+                     DateTime.add(now, offset),
+                     reader
+                   )
+        end
+      end)
+
+      assert {:ok, %{position: 3, terminal?: true, unresolved: 41}} =
+               FixtureReconciliation.status(later.id)
+
+      ids =
+        NewYou.Commerce.ReconciliationObservation
+        |> Ash.Query.filter(window_id == ^later.id)
+        |> Ash.read!(authorize?: false)
+        |> Enum.map(& &1.payload["provider_object_id"])
+        |> MapSet.new()
+
+      assert ids == MapSet.new(1..41, &Integer.to_string/1)
+    end
+  end
+
   defp page_row("/transaction", id, from),
     do: %{id: id, domain: "test", created_at: DateTime.to_iso8601(from)}
 
