@@ -491,15 +491,30 @@ if Mix.env() == :test do
     end
 
     defp match_current_dispute(
-           %{state: state, effect_version: version, acknowledged_version: version},
+           %{
+             state: state,
+             effect_version: version,
+             acknowledged_version: version,
+             payment_id: payment_id,
+             dispute_id: dispute_id
+           },
            status,
            query
          )
          when (status == "resolved" and state in [:restored, :lost]) or
                 (status != "resolved" and state == :contested) do
-      case Ash.exists(query, authorize?: false) do
-        {:ok, true} -> {:ok, :resolved}
-        {:ok, false} -> {:ok, :owner_unresolved}
+      pending =
+        Ash.Query.filter(
+          NewYou.Commerce.PaystackDisputeReceipt,
+          payment_id == ^payment_id and dispute_id == ^dispute_id and
+            integration == :voelgoedwinkel and environment == :test and state == :pending
+        )
+
+      with {:ok, false} <- Ash.exists(pending, authorize?: false),
+           {:ok, true} <- Ash.exists(query, authorize?: false) do
+        {:ok, :resolved}
+      else
+        {:ok, _} -> {:ok, :owner_unresolved}
         error -> error
       end
     end

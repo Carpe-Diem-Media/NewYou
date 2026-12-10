@@ -3045,6 +3045,22 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
         assert_source_right(source, :suspended)
         assert {:ok, []} = NewYou.Entitlements.plan_rights(recipient.credentials)
 
+        acknowledged = Ash.get!(PaystackDisputeCase, dispute.id, authorize?: false)
+        assert acknowledged.effect_version == acknowledged.acknowledged_version
+        now = DateTime.utc_now()
+        from = DateTime.add(now, -60)
+        shape = %{source: :paystack_list, feed: :dispute, from_at: from, until_at: now}
+
+        row =
+          paystack_dispute_event(source, "7831", "resolved", "declined")["data"]
+          |> Map.put("createdAt", DateTime.to_iso8601(from))
+
+        evidence = NewYou.Commerce.PaystackListEvidence
+        assert {:ok, payload} = evidence.normalize(shape, row)
+
+        assert {:ok, :owner_unresolved} =
+                 evidence.apply(shape, %{payload: Jason.decode!(Jason.encode!(payload))})
+
         assert :ok =
                  HostedPaymentEvidence.ingest_paystack_dispute_fixture(
                    contradictory_raw,

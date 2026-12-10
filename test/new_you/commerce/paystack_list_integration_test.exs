@@ -2,6 +2,7 @@ defmodule NewYou.Commerce.PaystackListIntegrationTest do
   use ExUnit.Case, async: false
   alias Ecto.Adapters.SQL.Sandbox
   alias NewYou.Commerce.{FixtureReconciliation, HostedCheckoutReceiver, PaystackListPage}
+  alias NewYou.Proof.{FreshMix, P815Port}
   alias NewYou.Repo
   require Ash.Query
 
@@ -88,7 +89,7 @@ defmodule NewYou.Commerce.PaystackListIntegrationTest do
       _, _, _, 2 -> {:ok, rows.(1..20), :terminal}
     end
 
-    for offset <- [0, 1, 2, 100] do
+    for offset <- [0, 1, 2] do
       assert :ok =
                FixtureReconciliation.read_provider_page(
                  window.id,
@@ -96,6 +97,20 @@ defmodule NewYou.Commerce.PaystackListIntegrationTest do
                  reader
                )
     end
+
+    {program, args} =
+      FreshMix.command(["run", "--no-compile", "test/proof/well235_reconciliation_restart.exs"])
+
+    input =
+      Jason.encode!(%{
+        repeat_window_id: window.id,
+        position: 2,
+        now: DateTime.to_iso8601(DateTime.add(now, 100)),
+        rows: rows.(1..20)
+      })
+
+    assert %{status: :ok, cleanup: :confirmed, marker: :well235_completed} =
+             P815Port.run(program, args, input, 60_000)
 
     assert {:ok, %{position: 2, terminal?: false, reason: :invalid_page, complete?: false}} =
              FixtureReconciliation.status(window.id)

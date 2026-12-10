@@ -17,6 +17,18 @@ defmodule NewYou.Well235RestartProof do
 
   require Ash.Query
 
+  def run(%{"repeat_window_id" => id, "position" => position, "now" => iso, "rows" => rows}) do
+    {:ok, now, 0} = DateTime.from_iso8601(iso)
+
+    :ok =
+      FixtureReconciliation.read_provider_page(id, now, fn :payment, _, _, ^position ->
+        {:ok, rows, :terminal}
+      end)
+
+    {:ok, %{position: ^position, terminal?: false, reason: :invalid_page, complete?: false}} =
+      FixtureReconciliation.status(id)
+  end
+
   def run(%{"provider_window_id" => id, "position" => position}) do
     {:ok, %{position: ^position}} = FixtureReconciliation.status(id)
 
