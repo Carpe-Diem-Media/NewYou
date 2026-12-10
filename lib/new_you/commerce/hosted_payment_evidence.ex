@@ -432,8 +432,7 @@ defmodule NewYou.Commerce.HostedPaymentEvidence do
           with :ok <- PaystackVerifyGate.complete(gate, delay),
                {:ok, receipt} <-
                  record(:verify, raw, attempt.reference, observation, :voelgoedwinkel),
-               :ok <- apply_verify_receipt(receipt.id),
-               do: :ok
+               do: apply_verify_receipt(receipt.id)
         else
           _ -> {:error, :unavailable}
         end

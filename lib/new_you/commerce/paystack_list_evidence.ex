@@ -60,33 +60,7 @@ if Mix.env() == :test do
              NewYou.Commerce.PaystackPaymentObservation.lossless_id(transaction) do
         payload = %{provider_object_id: id, transaction_id: transaction_id}
 
-        payload =
-          case row do
-            %{"reference" => reference, "amount" => amount, "currency" => "ZAR", "status" => _}
-            when is_binary(reference) and is_integer(amount) and amount > 0 ->
-              expected = %{
-                reference: reference,
-                transaction_id: transaction_id,
-                amount_minor: amount,
-                currency: "ZAR"
-              }
-
-              case NewYou.Commerce.PaystackRefundObservation.qualify(row, expected) do
-                {:ok, %{status: outcome}} ->
-                  Map.merge(payload, %{
-                    reference: reference,
-                    amount_minor: amount,
-                    currency: "ZAR",
-                    status: outcome
-                  })
-
-                _ ->
-                  payload
-              end
-
-            _ ->
-              payload
-          end
+        payload = refund_details(row, transaction_id, payload)
 
         {:ok, payload}
       else
@@ -130,6 +104,36 @@ if Mix.env() == :test do
     end
 
     defp normalize_row(_, _), do: :error
+
+    defp refund_details(
+           %{"reference" => reference, "amount" => amount, "currency" => "ZAR", "status" => _} =
+             row,
+           transaction_id,
+           payload
+         )
+         when is_binary(reference) and is_integer(amount) and amount > 0 do
+      expected = %{
+        reference: reference,
+        transaction_id: transaction_id,
+        amount_minor: amount,
+        currency: "ZAR"
+      }
+
+      case NewYou.Commerce.PaystackRefundObservation.qualify(row, expected) do
+        {:ok, %{status: outcome}} ->
+          Map.merge(payload, %{
+            reference: reference,
+            amount_minor: amount,
+            currency: "ZAR",
+            status: outcome
+          })
+
+        _ ->
+          payload
+      end
+    end
+
+    defp refund_details(_, _, payload), do: payload
 
     def apply(%{source: :paystack_list}, %{payload: %{"in_window" => false}}),
       do: {:ok, :awaiting_source}
@@ -211,9 +215,9 @@ if Mix.env() == :test do
 
     def apply(%{source: :paystack_list, feed: :dispute}, %{payload: payload}) do
       %{
-        "provider_object_id" => dispute_id,
+        "provider_object_id" => _,
         "transaction_id" => transaction_id,
-        "reference" => reference,
+        "reference" => _,
         "transaction_amount_minor" => amount,
         "transaction_currency" => currency,
         "refund_amount_minor" => refund,
@@ -235,25 +239,7 @@ if Mix.env() == :test do
              NewYou.Commerce.VerifiedPayment
              |> Ash.Query.filter(provider_transaction_id == ^transaction_id)
              |> Ash.read_one(authorize?: false) do
-        query =
-          NewYou.Commerce.PaystackDisputeReceipt
-          |> Ash.Query.filter(
-            payment_id == ^payment_id and integration == :voelgoedwinkel and environment == :test and
-              state == :qualified and
-              dispute_id == ^dispute_id and transaction_id == ^transaction_id and
-              reference == ^reference and
-              transaction_amount_minor == ^amount and transaction_currency == ^currency and
-              provider_status == ^status
-          )
-          |> filter_refund_amount(refund)
-          |> filter_dispute_currency(dispute_currency)
-          |> Ash.Query.filter(is_nil(resolution))
-
-        case Ash.exists(query, authorize?: false) do
-          {:ok, true} -> {:ok, :resolved}
-          {:ok, false} -> {:ok, :awaiting_source}
-          error -> error
-        end
+        matching_dispute_receipt(payment_id, payload)
       else
         :unresolved -> {:ok, :awaiting_source}
         {:ok, nil} -> {:ok, :awaiting_source}
@@ -311,6 +297,45 @@ if Mix.env() == :test do
     def apply(%{source: :paystack_list}, _observation),
       do: {:ok, :awaiting_source}
 
+    defp matching_dispute_receipt(payment_id, payload) do
+      %{
+        "provider_object_id" => dispute_id,
+        "transaction_id" => transaction_id,
+        "reference" => reference,
+        "transaction_amount_minor" => amount,
+        "transaction_currency" => currency,
+        "refund_amount_minor" => refund,
+        "dispute_currency" => dispute_currency,
+        "provider_status" => status
+      } = payload
+
+      query =
+        NewYou.Commerce.PaystackDisputeReceipt
+        |> Ash.Query.filter(
+          payment_id == ^payment_id and integration == :voelgoedwinkel and environment == :test and
+            state == :qualified and dispute_id == ^dispute_id
+        )
+        |> filter_dispute_details(transaction_id, reference, amount, currency, status)
+        |> filter_refund_amount(refund)
+        |> filter_dispute_currency(dispute_currency)
+        |> Ash.Query.filter(is_nil(resolution))
+
+      case Ash.exists(query, authorize?: false) do
+        {:ok, true} -> {:ok, :resolved}
+        {:ok, false} -> {:ok, :awaiting_source}
+        error -> error
+      end
+    end
+
+    defp filter_dispute_details(query, transaction_id, reference, amount, currency, status) do
+      Ash.Query.filter(
+        query,
+        transaction_id == ^transaction_id and reference == ^reference and
+          transaction_amount_minor == ^amount and transaction_currency == ^currency and
+          provider_status == ^status
+      )
+    end
+
     defp schedule_payment_recovery(reference, amount, currency) do
       alias NewYou.Commerce.{HostedDispatch, VerifiedPayment}
 
@@ -328,23 +353,25 @@ if Mix.env() == :test do
              VerifiedPayment
              |> Ash.Query.filter(purchase_id == ^purchase_id)
              |> Ash.exists(authorize?: false) do
-        if is_nil(dispatch.verify_after) and dispatch.verify_round == 0 do
-          case Ash.update(dispatch, %{verify_after: DateTime.utc_now()},
-                 action: :schedule_list_recovery,
-                 authorize?: false
-               ) do
-            {:ok, _} -> {:ok, :awaiting_source}
-            error -> error
-          end
-        else
-          {:ok, :awaiting_source}
-        end
+        schedule_dispatch(dispatch)
       else
         {:ok, nil} -> {:ok, :awaiting_source}
         {:ok, true} -> {:ok, :awaiting_source}
         _ -> {:ok, :awaiting_source}
       end
     end
+
+    defp schedule_dispatch(%{verify_after: nil, verify_round: 0} = dispatch) do
+      case Ash.update(dispatch, %{verify_after: DateTime.utc_now()},
+             action: :schedule_list_recovery,
+             authorize?: false
+           ) do
+        {:ok, _} -> {:ok, :awaiting_source}
+        error -> error
+      end
+    end
+
+    defp schedule_dispatch(_), do: {:ok, :awaiting_source}
 
     defp filter_refund_amount(query, nil),
       do: Ash.Query.filter(query, is_nil(refund_amount_minor))

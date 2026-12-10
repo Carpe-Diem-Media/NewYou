@@ -46,14 +46,16 @@ if Mix.env() in [:dev, :test] do
            true <- pages == div(total + @page_size - 1, @page_size) and page <= max(pages, 1),
            true <-
              is_list(rows) and length(rows) == min(@page_size, total - position * @page_size) do
-        if rows == [],
-          do: {:empty, :terminal},
-          else: {:ok, rows, if(page >= pages, do: :terminal, else: position + 1)}
+        result(rows, page, pages, position)
       else
         _ -> {:error, :invalid_page}
       end
     end
 
     def decode(_, _), do: {:error, :invalid_page}
+
+    defp result([], _, _, _), do: {:empty, :terminal}
+    defp result(rows, page, pages, _position) when page >= pages, do: {:ok, rows, :terminal}
+    defp result(rows, _, _, position), do: {:ok, rows, position + 1}
   end
 end

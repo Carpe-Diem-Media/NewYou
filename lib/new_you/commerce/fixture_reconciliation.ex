@@ -174,20 +174,24 @@ defmodule NewYou.Commerce.FixtureReconciliation do
     end
 
     defp claim(id, now, source) do
-      with {:ok, %{source: ^source} = window} <- locked(ReconciliationWindow, id) do
-        if due?(window.due_at, now) do
-          Ash.update(
-            window,
-            %{fence: window.fence + 1, due_at: DateTime.add(now, @lease_seconds)},
-            action: :progress,
-            authorize?: false
-          )
-        else
-          {:ok, :idle}
-        end
-      else
-        {:ok, %ReconciliationWindow{}} -> @unavailable
-        error -> error
+      case locked(ReconciliationWindow, id) do
+        {:ok, %{source: ^source} = window} ->
+          if due?(window.due_at, now) do
+            Ash.update(
+              window,
+              %{fence: window.fence + 1, due_at: DateTime.add(now, @lease_seconds)},
+              action: :progress,
+              authorize?: false
+            )
+          else
+            {:ok, :idle}
+          end
+
+        {:ok, %ReconciliationWindow{}} ->
+          @unavailable
+
+        error ->
+          error
       end
     end
 
