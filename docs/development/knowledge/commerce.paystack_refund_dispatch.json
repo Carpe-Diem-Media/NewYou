@@ -7,7 +7,7 @@
     "WELL-256"
   ],
   "implementation_revision": {
-    "git_sha": "0eabfd6dd982b2258181c9141d677751c4e75023",
+    "git_sha": "b2d924d1d34f54a0a65d181033e5d9a7eb3c94a3",
     "semantics": "Commerce-owned excess refunds and TEST-only approved component refunds. Secondary Verify evidence retains the exact operation and initialized secondary binding. Rollback preserves a claimed Initialize even without a checkout capability. WELL-256 binds the headless DEV runtime to the owner-pinned private record. WELL-194 reserves each campaign exchange at the Req Finch adapter. The binding grants no Paystack execution authority. The owner exposes a Purchase-transaction-only EXISTS conflict check for a committed processed reconciliation receipt. Existing different-ID and terminal-status contradictions remain conflicts. A same-provider nonterminal receipt with a later durable received_at is also conflicting. Equal timestamps and a matching earlier reconciliation row that could have absorbed a later identical digest are inconclusive. Earlier nonterminal evidence alone does not conflict with settlement. Operator projection keeps the committed settlement and its acknowledgement unchanged and reports the integrity result separately."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -618,13 +618,13 @@
       "id": "transport",
       "path": "lib/new_you/commerce/paystack_checkout.ex",
       "symbol": "def transport_options",
-      "sha256": "b8fbc885c5dfdf2650c36157e0d4e8aa15903755721634f8540475f338e4ceec"
+      "sha256": "ce14499f5a8de20997df1947a9b4c795eb310e8cc2aee888f9eed9438498180b"
     },
     {
       "id": "intake",
       "path": "lib/new_you/commerce/hosted_payment_evidence.ex",
       "symbol": "defp receive_authenticated_refund",
-      "sha256": "e491ad4bc949df585abac5e5cfcc85916340c6e6d2f93eda4daaf9c596cb58df"
+      "sha256": "246fc8cf387f80191c6772d18dccf9cc378209a008b5b44b3f1c4f6d790e362e"
     },
     {
       "id": "observation",
@@ -648,7 +648,7 @@
       "id": "test",
       "path": "test/new_you/commerce/paystack_refund_source_test.exs",
       "symbol": "assert_independent_claim_winner",
-      "sha256": "cb8dd8afc9ee015f7f3451b7a7cc4fd9ba88803879ec74562e456e3cf9165858"
+      "sha256": "210e16e91cb7b4a83b9c4692ef00206b9022f72a3b09b3cc1a6e864b7f79e3d1"
     },
     {
       "id": "schedule_migration",
@@ -708,7 +708,7 @@
       "id": "excess_verify",
       "path": "lib/new_you/commerce/hosted_payment_evidence.ex",
       "symbol": "def verify_excess(binding_id, operation_id)",
-      "sha256": "e491ad4bc949df585abac5e5cfcc85916340c6e6d2f93eda4daaf9c596cb58df"
+      "sha256": "246fc8cf387f80191c6772d18dccf9cc378209a008b5b44b3f1c4f6d790e362e"
     },
     {
       "id": "excess_verify_migration",
@@ -750,7 +750,7 @@
       "id": "initialize_rollback_test",
       "path": "test/new_you/commerce/migration_roundtrip_test.exs",
       "symbol": "secondary Initialize rollback preserves a durable claim with no capability",
-      "sha256": "af5578d163179974128041e4ade074ad68a0ed10c82c3cd2d5c2d3c3271ff049"
+      "sha256": "1e6ac7c3a9f7f326a97b417d9579700232bc30d38d00aa32a9e32ab89cf28b30"
     },
     {
       "id": "campaign_binding",

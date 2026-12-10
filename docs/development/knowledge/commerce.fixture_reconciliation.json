@@ -3,11 +3,12 @@
   "capability_id": "commerce.fixture_reconciliation",
   "purpose": "Discover synthetic payment, refund and dispute observations missed by receipt ingress or known-reference recovery. Persist replayable evidence and route financial effects to the existing Commerce and Entitlements owners.",
   "implementing_tickets": [
-    "WELL-235"
+    "WELL-235",
+    "WELL-196"
   ],
   "implementation_revision": {
-    "git_sha": "ab96ff2ebfabb66bbef22baaae143c37ade2aae2",
-    "semantics": "TEST-only fenced page intake, explicit continuation of exhausted segments, immutable discovery observations, and source-bound qualification and retry through the existing Commerce owners."
+    "git_sha": "b2d924d1d34f54a0a65d181033e5d9a7eb3c94a3",
+    "semantics": "TEST-only fenced fixture and provider-shaped loopback page intake with separate provenance, bounded replay and owner qualification. Genuine provider reads remain separately gated."
   },
   "authoritative_domain": "NewYou.Commerce",
   "collaborating_domains": [
@@ -213,14 +214,31 @@
         "continuation_migration",
         "roundtrip"
       ]
+    },
+    {
+      "migration": "priv/repo/migrations/20261210125428_well196_list_source_constraint.exs",
+      "tables": [
+        "commerce_reconciliation_windows"
+      ],
+      "constraints": [
+        "reconciliation_window_source"
+      ],
+      "source_ids": [
+        "list_constraint",
+        "roundtrip",
+        "list_provenance",
+        "list_boundary"
+      ]
     }
   ],
   "request_flow": [
     {
-      "summary": "The TEST-only adapter reads one fixed half-open window at a time. A monotone page position and explicit terminal marker bound intake. A new overlapping pass or explicit backfill is needed for arrivals behind an earlier position.",
+      "summary": "TEST fixture pages retain their explicit marker. Provider-shaped loopback pages use separate provenance, bounded window and page metadata, and confirm empty or matching short terminal pages. Later inserts require an overlapping pass or backfill.",
       "source_ids": [
         "runner",
-        "pagination"
+        "pagination",
+        "list_page",
+        "list_integration"
       ]
     },
     {
@@ -318,7 +336,7 @@
         "from_state": "claimed",
         "to_state": "intake_terminal",
         "guards": [
-          "The bounded reader returns an explicit terminal marker and all page objects are accounted for."
+          "The fixture returns an explicit terminal marker, or a provider-shaped terminal boundary is confirmed by a second matching short page or second empty page; page objects are accounted for."
         ],
         "side_effects": [
           "Persist terminal intake. Outstanding observations remain independently visible."
@@ -326,7 +344,8 @@
         "terminal": true,
         "source_ids": [
           "runner",
-          "pagination"
+          "pagination",
+          "list_integration"
         ]
       },
       {
@@ -618,6 +637,29 @@
         "isolation",
         "discovery"
       ]
+    },
+    {
+      "path": "test/new_you/commerce/paystack_list_integration_test.exs",
+      "cases": [
+        "Loopback pagination, changing short pages, timeout and per-feed 429 resume",
+        "Separate provider provenance and retained unresolved evidence"
+      ],
+      "proves": "Controlled provider-shaped transport and durable intake behavior.",
+      "limits": "Synthetic loopback only; provider semantics and credentials are not qualified.",
+      "source_ids": [
+        "list_integration"
+      ]
+    },
+    {
+      "path": "test/new_you/commerce/paystack_list_request_test.exs",
+      "cases": [
+        "Three GET paths, bounded request windows and response-size limit"
+      ],
+      "proves": "Loopback request shape and bounded response handling.",
+      "limits": "No external provider requests.",
+      "source_ids": [
+        "list_request"
+      ]
     }
   ],
   "safe_extensions": [
@@ -649,6 +691,15 @@
         "window",
         "observation"
       ]
+    },
+    {
+      "summary": "EXTEND the WELL-235 fenced scanner and durable unresolved work for separately tagged provider-shaped loopback pages. Compose existing guarded payment Verify and retain uncorroborated corrections unresolved.",
+      "source_ids": [
+        "runner",
+        "window",
+        "list_evidence",
+        "list_page"
+      ]
     }
   ],
   "prohibited_shortcuts": [
@@ -665,7 +716,8 @@
     "Synthetic EV-043, EV-044 and EV-055 analogues only. WELL-196 owns actual-provider qualification and empirical proof.",
     "The source selects and orders the bounded fixture window and supplies a trustworthy terminal marker. Across passes, recover late inserts within the rerun window or explicit backfill. Finite overlap gives no promise about arbitrary later inserts.",
     "Correction recovery composes existing guarded refund and dispute semantics. Unidentifiable malformed evidence requires investigation and keeps the affected window incomplete.",
-    "Resuming a segment assumes the same stable synthetic feed ordering and half-open window. An exhausted window is incomplete until explicit terminal intake and resolution of all retained observations."
+    "Resuming a segment assumes the same stable synthetic feed ordering and half-open window. An exhausted window is incomplete until explicit terminal intake and resolution of all retained observations.",
+    "WELL-196 is limited to provider-shaped controlled loopback. EV-043, EV-044 and EV-055 external provider-stage qualification remain separate, and matching pages cannot establish permanent completeness."
   ],
   "follow_up_tickets": [
     "WELL-196"
@@ -675,13 +727,13 @@
       "id": "runner",
       "path": "lib/new_you/commerce/fixture_reconciliation.ex",
       "symbol": "defmodule NewYou.Commerce.FixtureReconciliation",
-      "sha256": "afe6bb823f7704a196f0d8fabe9790f58ef5cdcc0fef5010c19fcb82717bd318"
+      "sha256": "9993205b8fcebaa5ed9b4848e6ae82475731d5d4137b66eb923195d9aae79ab6"
     },
     {
       "id": "window",
       "path": "lib/new_you/commerce/reconciliation_window.ex",
       "symbol": "defmodule NewYou.Commerce.ReconciliationWindow",
-      "sha256": "b3b9b9d923ae16d87a5456e56d825e66784a8a632c6dbd1a921f86f4b99d266b"
+      "sha256": "b98d58047324ee9ad8ae127e3ee60e29176e73c2bac47b4951f2514f3cbf2a6e"
     },
     {
       "id": "observation",
@@ -693,7 +745,7 @@
       "id": "worker",
       "path": "test/support/commerce/fixture_reconciliation_work.ex",
       "symbol": "def run(input, opts, _context)",
-      "sha256": "406d82a21eb1ac3580c65dc5b5beb8bc50c86b5bbbd6dce5e7b0b48e3944ea8b"
+      "sha256": "06add23e1abdc0093aa86a81e1758ee4660b84978ded886b544633def92f8e44"
     },
     {
       "id": "qualification",
@@ -729,7 +781,7 @@
       "id": "pagination",
       "path": "test/new_you/commerce/fixture_reconciliation_test.exs",
       "symbol": "terminal?: true",
-      "sha256": "a7ed69b05771c1ad81ccccb6432e0a90f38ecbda60fd39d760885135438ad6e9"
+      "sha256": "37a9e3c5c69e34f981946ae2bb64e3a7acbfa3bc3da38b482a63e0959dc4c27f"
     },
     {
       "id": "effects",
@@ -741,13 +793,13 @@
       "id": "recovery",
       "path": "test/new_you/commerce/fixture_reconciliation_recovery_test.exs",
       "symbol": "defp count_queries",
-      "sha256": "71c0131676b0ed86bfaec7735bc872b790e3fb5f558205cd9e53596f48875225"
+      "sha256": "9373e9cefc057c215810fe525585c56a13d5557e120b4cc8bd4b6699b7b57128"
     },
     {
       "id": "fresh",
       "path": "test/proof/well235_reconciliation_restart.exs",
       "symbol": "WELL235_COMPLETED",
-      "sha256": "eaeb352f4fd24343ce0ea66230f43748c002ae68f0ef2df7f228a4ce1c05aa67"
+      "sha256": "1c06edb5e26184d41895139459684a452bb55b8b861004933a0893a50a32053e"
     },
     {
       "id": "isolation",
@@ -765,13 +817,55 @@
       "id": "roundtrip",
       "path": "test/new_you/commerce/migration_roundtrip_test.exs",
       "symbol": "reconciliation migration preserves existing receipts",
-      "sha256": "af5578d163179974128041e4ade074ad68a0ed10c82c3cd2d5c2d3c3271ff049"
+      "sha256": "1e6ac7c3a9f7f326a97b417d9579700232bc30d38d00aa32a9e32ab89cf28b30"
     },
     {
       "id": "continuation_migration",
       "path": "priv/repo/migrations/20261201192042_well235_reconciliation_recovery.exs",
       "symbol": "defmodule NewYou.Repo.Migrations.Well235ReconciliationRecovery",
       "sha256": "762a124828c08d1c7f598e2580844f45ee4bd643aeda63e1ecad45df26bc6d22"
+    },
+    {
+      "id": "list_page",
+      "path": "lib/new_you/commerce/paystack_list_page.ex",
+      "symbol": "defmodule NewYou.Commerce.PaystackListPage",
+      "sha256": "627b47d52284f425d294244f202dbbfad097571f586d5c01ded5a69192567318"
+    },
+    {
+      "id": "list_evidence",
+      "path": "lib/new_you/commerce/paystack_list_evidence.ex",
+      "symbol": "defmodule NewYou.Commerce.PaystackListEvidence",
+      "sha256": "d688d139ad31d65693d31c00e4885665211bd6ad1d330f9c7c83a60139930497"
+    },
+    {
+      "id": "list_integration",
+      "path": "test/new_you/commerce/paystack_list_integration_test.exs",
+      "symbol": "defmodule NewYou.Commerce.PaystackListIntegrationTest",
+      "sha256": "30ede91409c6c2de2218d04990e75d3eaa81d22b77981a7c701d414446592cf2"
+    },
+    {
+      "id": "list_request",
+      "path": "test/new_you/commerce/paystack_list_request_test.exs",
+      "symbol": "defmodule NewYou.Commerce.PaystackListRequestTest",
+      "sha256": "c74f7c6970901d6751278168e6277400e7f306df211606b6f03783abdf1548e0"
+    },
+    {
+      "id": "list_provenance",
+      "path": "priv/repo/migrations/20261210125406_well196_list_provenance.exs",
+      "symbol": "defmodule NewYou.Repo.Migrations.Well196ListProvenance",
+      "sha256": "2892598e7cd8597d2ea838a77ded5a7aabb8a66f27811426b93f52aa783a976c"
+    },
+    {
+      "id": "list_constraint",
+      "path": "priv/repo/migrations/20261210125428_well196_list_source_constraint.exs",
+      "symbol": "defmodule NewYou.Repo.Migrations.Well196ListSourceConstraint",
+      "sha256": "8a746078574b77312335f347c6295f12a78c629a6dfc33f761ca4fd1ae6a1d25"
+    },
+    {
+      "id": "list_boundary",
+      "path": "priv/repo/migrations/20261210133727_well196_boundary_confirmation.exs",
+      "symbol": "defmodule NewYou.Repo.Migrations.Well196BoundaryConfirmation",
+      "sha256": "243f513a777e384d9d55e9228698fbcbcded4113790c0fdbd97d74c0a1fdc4d2"
     }
   ]
 }
