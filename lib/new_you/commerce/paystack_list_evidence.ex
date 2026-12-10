@@ -234,18 +234,7 @@ if Mix.env() == :test do
               outcome: :succeeded,
               transaction_id: ^transaction_id
             } = receipt} <- Ash.get(HostedPaymentReceipt, receipt_id, authorize?: false) do
-        cond do
-          receipt.reference != reference or
-            Map.get(payload, "amount_minor", receipt.amount_minor) != receipt.amount_minor or
-              Map.get(payload, "requested_amount", receipt.amount_minor) != receipt.amount_minor ->
-            {:ok, :contradictory_evidence}
-
-          payload["outcome"] == "pending" and not is_map_key(payload, "amount_minor") ->
-            {:ok, :awaiting_source}
-
-          true ->
-            payment_disposition(payment_id)
-        end
+        payment_evidence_disposition(payment_id, receipt, reference, payload)
       else
         _ ->
           cond do
@@ -446,6 +435,21 @@ if Mix.env() == :test do
 
     def excess_recovery(_), do: :unavailable
 
+    defp payment_evidence_disposition(payment_id, receipt, reference, payload) do
+      cond do
+        receipt.reference != reference or
+          Map.get(payload, "amount_minor", receipt.amount_minor) != receipt.amount_minor or
+            Map.get(payload, "requested_amount", receipt.amount_minor) != receipt.amount_minor ->
+          {:ok, :contradictory_evidence}
+
+        payload["outcome"] == "pending" and not is_map_key(payload, "amount_minor") ->
+          {:ok, :awaiting_source}
+
+        true ->
+          payment_disposition(payment_id)
+      end
+    end
+
     defp payment_disposition(payment_id) do
       case PaymentConsequence
            |> Ash.Query.filter(payment_id == ^payment_id and is_nil(fulfilled_at))
@@ -460,13 +464,13 @@ if Mix.env() == :test do
       Ash.transact(Purchase, fn ->
         # The owner locks the purchase before changing evidence and the case.
         # Hold both locks through observation classification in the scanner transaction.
-        with {:ok, %Purchase{}} <-
-               Purchase
-               |> Ash.Query.filter(id == ^purchase_id)
-               |> Ash.Query.lock(:for_update)
-               |> Ash.read_one(authorize?: false) do
-          matching_dispute_receipt(payment_id, payload, recheck_only?)
-        else
+        purchase =
+          Purchase
+          |> Ash.Query.filter(id == ^purchase_id)
+          |> Ash.Query.lock(:for_update)
+
+        case Ash.read_one(purchase, authorize?: false) do
+          {:ok, %Purchase{}} -> matching_dispute_receipt(payment_id, payload, recheck_only?)
           {:ok, nil} -> {:ok, :awaiting_source}
           error -> error
         end
