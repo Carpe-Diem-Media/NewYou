@@ -7,7 +7,7 @@
     "WELL-196"
   ],
   "implementation_revision": {
-    "git_sha": "2eb81fb92386671b2c17b3084490fef958a1f461",
+    "git_sha": "cecdf378ece5b8e1db62a2e138245555e8133ead",
     "semantics": "TEST-only fenced fixture and provider-shaped loopback page intake with separate provenance, bounded replay and owner qualification. Genuine provider reads remain separately gated."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -794,7 +794,7 @@
       "id": "worker",
       "path": "test/support/commerce/fixture_reconciliation_work.ex",
       "symbol": "def run(input, opts, _context)",
-      "sha256": "17c2d51e70b8b1f19f65792004ea3458345bcb0b7c4452cf6637b0e1581db999"
+      "sha256": "93b291e5d9bfbcacea6e28c04c3a1b00afeaacac2db36cb1f0fd07424f0cfb21"
     },
     {
       "id": "qualification",
@@ -842,7 +842,7 @@
       "id": "recovery",
       "path": "test/new_you/commerce/fixture_reconciliation_recovery_test.exs",
       "symbol": "defp count_queries",
-      "sha256": "9373e9cefc057c215810fe525585c56a13d5557e120b4cc8bd4b6699b7b57128"
+      "sha256": "53270f472307b22e4c6b6a1661dff9e7c9c5667f2ceb1270fcb4864242c2cefb"
     },
     {
       "id": "fresh",
@@ -890,7 +890,7 @@
       "id": "list_integration",
       "path": "test/new_you/commerce/paystack_list_integration_test.exs",
       "symbol": "defmodule NewYou.Commerce.PaystackListIntegrationTest",
-      "sha256": "46e8e9bb26f032d6097b6f26f2996485b066dd7dce0551a94a5766ed30e575d1"
+      "sha256": "dd39994fb2b302b619383edf67daec9febd9c932093ae8cbd8837a4b7b5f21ca"
     },
     {
       "id": "list_request",
