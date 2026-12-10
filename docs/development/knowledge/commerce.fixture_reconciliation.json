@@ -7,7 +7,7 @@
     "WELL-196"
   ],
   "implementation_revision": {
-    "git_sha": "8ddbe7aa77954452c8b726f06b347392290e67bf",
+    "git_sha": "db3a90d2fc3f4fb2af378234f1503cc3c008b7e2",
     "semantics": "TEST-only fenced fixture and provider-shaped loopback page intake with separate provenance, bounded replay and owner qualification. Genuine provider reads remain separately gated."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -229,16 +229,43 @@
         "list_provenance",
         "list_boundary"
       ]
+    },
+    {
+      "migration": "priv/repo/migrations/20261210144912_well196_page_and_read_fences.exs",
+      "tables": [
+        "commerce_reconciliation_windows",
+        "commerce_paystack_verify_gates"
+      ],
+      "constraints": [
+        "paystack_verify_gate_scope"
+      ],
+      "source_ids": [
+        "list_read_fences"
+      ]
+    },
+    {
+      "migration": "priv/repo/migrations/20261210144954_well196_bounded_observation_retry.exs",
+      "tables": [
+        "commerce_reconciliation_observations"
+      ],
+      "constraints": [
+        "reconciliation_observation_shape"
+      ],
+      "source_ids": [
+        "list_retry_constraint"
+      ]
     }
   ],
   "request_flow": [
     {
-      "summary": "TEST fixture pages retain their explicit marker. Provider-shaped loopback pages use separate provenance, bounded window and page metadata, and confirm empty or matching short terminal pages. Later inserts require an overlapping pass or backfill.",
+      "summary": "TEST provider pages reject a repeated set of identities from the preceding page and confirm minimized short or empty boundaries. A separate TEST List reservation serializes the controlled feeds and retains cooldown across windows. An explicit bounded replay of a retained creation window creates durable backfill work without changing the original evidence.",
       "source_ids": [
         "runner",
         "pagination",
         "list_page",
-        "list_integration"
+        "list_integration",
+        "list_read_fences",
+        "list_retry_constraint"
       ]
     },
     {
@@ -644,7 +671,10 @@
         "Loopback pagination, changing short pages, timeout and per-feed 429 resume",
         "Separate provider provenance and retained unresolved evidence",
         "Equal-time IDs and shifted offset pages across overlapping passes for all three feeds",
-        "Discarded page job repaired by the source-backed scheduler"
+        "Discarded page job repaired by the source-backed scheduler",
+        "Identical next page cannot confirm a false terminal boundary",
+        "Shared List cooldown blocks another due feed",
+        "Explicit backfill finds late identities and exhausted observations remain visible"
       ],
       "proves": "Controlled provider-shaped transport and durable intake behavior.",
       "limits": "Synthetic loopback only; provider semantics and credentials are not qualified.",
@@ -666,9 +696,12 @@
     {
       "path": "test/new_you/commerce/paystack_refund_source_test.exs",
       "cases": [
-        "List payment recovery and dispute before payment converge through guarded Verify and signed owner evidence",
+        "List payment recovery and dispute before payment converge through guarded loopback Verify and reserved dispute reads",
         "Repeated dispute delivery and overlapping List discovery retain one source-bound right",
-        "Mixed page retains an unknown observation across a fresh BEAM and resolves it after guarded Verify while both neighboring payments grant once"
+        "Mixed page retains an unknown observation across a fresh BEAM and resolves it after guarded Verify while both neighboring payments grant once",
+        "List discovery resumes an existing claimed refund read",
+        "Bound secondary List recovery uses separately authorized excess Verify and retains one right",
+        "Pending owner effects keep a terminal intake window incomplete"
       ],
       "proves": "Controlled TEST owner corroboration and dispute consequence convergence.",
       "limits": "Synthetic loopback and signed fixture; no provider-stage qualification.",
@@ -732,7 +765,8 @@
     "The source selects and orders the bounded fixture window and supplies a trustworthy terminal marker. Across passes, recover late inserts within the rerun window or explicit backfill. Finite overlap gives no promise about arbitrary later inserts.",
     "Correction recovery composes existing guarded refund and dispute semantics. Unidentifiable malformed evidence requires investigation and keeps the affected window incomplete.",
     "Resuming a segment assumes the same stable synthetic feed ordering and half-open window. An exhausted window is incomplete until explicit terminal intake and resolution of all retained observations.",
-    "WELL-196 is limited to provider-shaped controlled loopback. EV-043, EV-044 and EV-055 external provider-stage qualification remain separate, and matching pages cannot establish permanent completeness."
+    "WELL-196 is limited to provider-shaped controlled loopback. EV-043, EV-044 and EV-055 external provider-stage qualification remain separate, and matching pages cannot establish permanent completeness.",
+    "Provider List retries escalate after six attempts; malformed digest-only work is visible immediately. Backfill preserves prior unresolved evidence and has no permanent completeness guarantee."
   ],
   "follow_up_tickets": [
     "WELL-196"
@@ -742,25 +776,25 @@
       "id": "runner",
       "path": "lib/new_you/commerce/fixture_reconciliation.ex",
       "symbol": "defmodule NewYou.Commerce.FixtureReconciliation",
-      "sha256": "72b43e457bdf639ef51257da6de994e20380a8219ceda8e0a77e87d23d19ee09"
+      "sha256": "142abc635cbf16acf24b70b52d8055ef36084c6edfa63c69015eabf99d2f5cc8"
     },
     {
       "id": "window",
       "path": "lib/new_you/commerce/reconciliation_window.ex",
       "symbol": "defmodule NewYou.Commerce.ReconciliationWindow",
-      "sha256": "b98d58047324ee9ad8ae127e3ee60e29176e73c2bac47b4951f2514f3cbf2a6e"
+      "sha256": "ee0fce9331514e180b9c9c6e3bc6396bb20b02576719b258656cf4553585810e"
     },
     {
       "id": "observation",
       "path": "lib/new_you/commerce/reconciliation_observation.ex",
       "symbol": "defmodule NewYou.Commerce.ReconciliationObservation",
-      "sha256": "48d7503e5d401ea175d13fe82e03d5c3a7ee013d6045efc65d47f9e014f57461"
+      "sha256": "bf24d49df68c10b18e013e0a303063e5c921efb3607c80269c02a1d0ea194300"
     },
     {
       "id": "worker",
       "path": "test/support/commerce/fixture_reconciliation_work.ex",
       "symbol": "def run(input, opts, _context)",
-      "sha256": "548647102b0404bae3bd088dc8446d84b462aa02fd828e3b8a8e35fba339497c"
+      "sha256": "17c2d51e70b8b1f19f65792004ea3458345bcb0b7c4452cf6637b0e1581db999"
     },
     {
       "id": "qualification",
@@ -796,7 +830,7 @@
       "id": "pagination",
       "path": "test/new_you/commerce/fixture_reconciliation_test.exs",
       "symbol": "terminal?: true",
-      "sha256": "11f2916bec203cb43189fa17376f33b71ed9724df0fc04d291f8b3a3090ab7ed"
+      "sha256": "59aa711b23843f520e4c3d2475e25e3fbee6a28e8f6cba3a963ad4122f20239e"
     },
     {
       "id": "effects",
@@ -850,13 +884,13 @@
       "id": "list_evidence",
       "path": "lib/new_you/commerce/paystack_list_evidence.ex",
       "symbol": "defmodule NewYou.Commerce.PaystackListEvidence",
-      "sha256": "38671f777266410558b65886d42f1d3118b6a9df4cf5823d4d2dd3bd0130a9f8"
+      "sha256": "637f9255253dc50c8c1774f129f9e4d1a7cc62569f9590d4062c7dc8e2e20fe7"
     },
     {
       "id": "list_integration",
       "path": "test/new_you/commerce/paystack_list_integration_test.exs",
       "symbol": "defmodule NewYou.Commerce.PaystackListIntegrationTest",
-      "sha256": "b80cee74df630a30bdfae1c50720d81ca5cf3650e0589c87f94d76772a2717fa"
+      "sha256": "16e58813adc18588df7787ebf75de70cb1810d6c2df5c32400c8d8c801f06f7d"
     },
     {
       "id": "list_request",
@@ -886,7 +920,19 @@
       "id": "list_owner_effects",
       "path": "test/new_you/commerce/paystack_refund_source_test.exs",
       "symbol": "a dispute discovered before payment waits",
-      "sha256": "4fec87d66c1e3d7656ed06a2252b21aeb40e625cdcffad6e3b81ed273e2b001f"
+      "sha256": "6821ff7f6280f57f671523960a3294e0b93bee33d3035b140221b5f3b50557a1"
+    },
+    {
+      "id": "list_read_fences",
+      "path": "priv/repo/migrations/20261210144912_well196_page_and_read_fences.exs",
+      "symbol": "defmodule NewYou.Repo.Migrations.Well196PageAndReadFences",
+      "sha256": "8bb4a1bb5fdea1223e26402551fea03dd0b40a674b3140451081816c23b8a2c3"
+    },
+    {
+      "id": "list_retry_constraint",
+      "path": "priv/repo/migrations/20261210144954_well196_bounded_observation_retry.exs",
+      "symbol": "defmodule NewYou.Repo.Migrations.Well196BoundedObservationRetry",
+      "sha256": "d0ef70f6141b430566ccd3673a6eea25ddf44ad5f944595a21d49c5f81e25b2d"
     }
   ]
 }
