@@ -94,6 +94,43 @@ defmodule NewYou.Commerce.PaystackCheckout do
       @doc false
       def fixture_url(code), do: @fixture_origin <> code
 
+      @doc false
+      def build_list_page(
+            feed,
+            %DateTime{} = from_at,
+            %DateTime{} = until_at,
+            position,
+            %{port: port, certificate: certificate} = listener
+          )
+          when feed in [:payment, :refund, :dispute] and is_integer(position) and
+                 position >= 0 and port in 1..65_535 and is_binary(certificate) do
+        if DateTime.diff(until_at, from_at, :microsecond) in 1..86_400_000_000 do
+          path = %{payment: "/transaction", refund: "/refund", dispute: "/dispute"}[feed]
+
+          loopback_request(:get, listener, path,
+            params: [
+              page: position + 1,
+              perPage: 20,
+              from: DateTime.to_iso8601(from_at),
+              to: DateTime.to_iso8601(until_at)
+            ]
+          )
+          |> Map.replace!(:into, &collect_list_body/2)
+        else
+          {:error, :invalid_list_request}
+        end
+      end
+
+      def build_list_page(_, _, _, _, _), do: {:error, :invalid_list_request}
+
+      defp collect_list_body({:data, chunk}, {request, response}) do
+        if byte_size(response.body) + byte_size(chunk) <= 262_144 do
+          {:cont, {request, %{response | body: response.body <> chunk}}}
+        else
+          {:halt, {request, %{response | body: :oversized}}}
+        end
+      end
+
       def build_verify(reference, %{port: port, certificate: certificate} = listener)
           when is_binary(reference) and port in 1..65_535 and is_binary(certificate) do
         loopback_request(:get, listener, "/transaction/verify/" <> reference, [])

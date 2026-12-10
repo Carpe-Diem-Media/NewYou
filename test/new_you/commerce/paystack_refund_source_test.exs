@@ -45,6 +45,1192 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
   @commercial_case_af "/dev/operator/commercial-case/af"
   @commercial_case_clock {FixtureCommercialDecisions, :clock}
 
+  test "list discovery schedules recovery of an exact claimed pending payment" do
+    with_dispute_fixture_key(fn ->
+      payer = verified_party()
+      recipient = verified_party()
+      assert :ok = establish_clear_eligibility(recipient)
+      publish!(:plan)
+      {accepted, reference} = provider_plan_checkout(payer, recipient, initialize?: true)
+      attempt = Ash.get!(HostedDispatch, accepted.attempt_id, authorize?: false)
+      assert is_binary(attempt.claim_id)
+      assert is_nil(attempt.verify_after)
+      now = DateTime.utc_now()
+
+      row =
+        paystack_verify(reference, large_provider_id())
+        |> Map.put("created_at", DateTime.to_iso8601(DateTime.add(now, -30)))
+
+      scan = NewYou.Commerce.FixtureReconciliation
+
+      assert {:ok, forged_window} =
+               NewYou.Commerce.ProviderListFixture.open(
+                 :payment,
+                 DateTime.add(now, -60),
+                 now,
+                 now
+               )
+
+      forged = Map.merge(row, %{"amount" => 39_901, "requested_amount" => 39_901})
+
+      assert :ok =
+               scan.read_provider_page(forged_window.id, now, fn _, _, _, _ ->
+                 {:ok, [forged], :terminal}
+               end)
+
+      forged_observation =
+        NewYou.Commerce.ReconciliationObservation
+        |> Ash.Query.filter(window_id == ^forged_window.id)
+        |> Ash.read_one!(authorize?: false)
+
+      assert :ok = scan.qualify(forged_observation.id, DateTime.add(now, 1))
+      assert is_nil(Ash.get!(HostedDispatch, accepted.attempt_id, authorize?: false).verify_after)
+
+      assert {:ok, window} =
+               NewYou.Commerce.ProviderListFixture.open(
+                 :payment,
+                 DateTime.add(now, -60),
+                 now,
+                 now
+               )
+
+      assert :ok =
+               scan.read_provider_page(window.id, now, fn _, _, _, _ ->
+                 {:ok, [row, Map.put(row, "status", "unknown-provider-status")], :terminal}
+               end)
+
+      observations =
+        NewYou.Commerce.ReconciliationObservation
+        |> Ash.Query.filter(window_id == ^window.id)
+        |> Ash.read!(authorize?: false)
+
+      observation = Enum.find(observations, &Map.has_key?(&1.payload, "outcome"))
+      unknown = Enum.find(observations, &(not Map.has_key?(&1.payload, "outcome")))
+
+      assert :ok = scan.qualify(observation.id, DateTime.add(now, 1))
+      assert :ok = scan.qualify(unknown.id, DateTime.add(now, 1))
+
+      assert %{state: :unresolved} =
+               Ash.get!(NewYou.Commerce.ReconciliationObservation, observation.id,
+                 authorize?: false
+               )
+
+      assert %DateTime{} =
+               Ash.get!(HostedDispatch, accepted.attempt_id, authorize?: false).verify_after
+
+      reply = fn conn, _ -> HostedCheckoutReceiver.json(conn, 200, %{status: true, data: row}) end
+
+      HostedCheckoutReceiver.with_bound_receiver(reply, fn listener, tag ->
+        Application.put_env(:new_you, :paystack_list_loopback, listener)
+        Process.put({HostedDispatch, :provider_list_attempt}, accepted.attempt_id)
+
+        try do
+          result =
+            AshOban.Test.schedule_and_run_triggers(
+              {HostedDispatch, :verify_provider_list_reference}
+            )
+
+          assert %{success: count, failure: 0, discard: 0, queues_not_drained: []} = result
+          assert count >= 1
+        after
+          Application.delete_env(:new_you, :paystack_list_loopback)
+          Process.delete({HostedDispatch, :provider_list_attempt})
+        end
+
+        assert_receive {^tag, "GET", "/transaction/verify/" <> ^reference, _, %{}}
+      end)
+
+      assert [%VerifiedPayment{id: payment_id}] =
+               VerifiedPayment
+               |> Ash.Query.filter(purchase_id == ^accepted.purchase_id)
+               |> Ash.read!(authorize?: false)
+
+      assert {:ok, [consequence_id]} =
+               Commerce.open_plan_payment_consequences(accepted.purchase_id)
+
+      assert {:ok, %NewYou.Entitlements.PlanRight{payment_id: ^payment_id}} =
+               Commerce.deliver_plan_payment_consequence(consequence_id)
+
+      assert {:ok, []} = Commerce.open_plan_payment_consequences(accepted.purchase_id)
+      assert {:ok, [_]} = NewYou.Entitlements.plan_rights(recipient.credentials)
+      assert :ok = scan.qualify(observation.id, DateTime.add(now, 1_000))
+
+      assert %{state: :resolved} =
+               Ash.get!(NewYou.Commerce.ReconciliationObservation, observation.id,
+                 authorize?: false
+               )
+
+      assert :ok = scan.qualify(unknown.id, DateTime.add(now, 1_000))
+
+      assert %{state: :resolved} =
+               Ash.get!(NewYou.Commerce.ReconciliationObservation, unknown.id, authorize?: false)
+    end)
+  end
+
+  for {http_status, transaction_status, reason} <- [
+        {200, "failed", :payment_failed},
+        {200, "abandoned", :checkout_abandoned},
+        {503, nil, :verification_unavailable},
+        {429, nil, :verification_unavailable}
+      ] do
+    test "provider List Verify retains #{reason} for HTTP #{http_status}" do
+      with_dispute_fixture_key(fn ->
+        payer = verified_party()
+        recipient = verified_party()
+        assert :ok = establish_clear_eligibility(recipient)
+        publish!(:plan)
+        {accepted, reference} = provider_plan_checkout(payer, recipient, initialize?: true)
+        attempt = Ash.get!(HostedDispatch, accepted.attempt_id, authorize?: false)
+        due = DateTime.utc_now()
+
+        assert {:ok, _} =
+                 Ash.update(attempt, %{verify_after: due},
+                   action: :schedule_list_recovery,
+                   authorize?: false
+                 )
+
+        row =
+          paystack_verify(reference, large_provider_id())
+          |> Map.put("status", unquote(transaction_status))
+
+        reply = fn conn, _ ->
+          HostedCheckoutReceiver.json(conn, unquote(http_status), %{status: true, data: row})
+        end
+
+        if unquote(http_status) == 429 do
+          on_exit(fn ->
+            Sandbox.unboxed_run(Repo, fn ->
+              Repo.query!(
+                "UPDATE commerce_paystack_verify_gates SET unavailable_until = now() WHERE scope = 'voelgoedwinkel_test_verify' AND token IS NULL"
+              )
+            end)
+          end)
+        end
+
+        HostedCheckoutReceiver.with_bound_receiver(reply, fn listener, tag ->
+          assert :ok =
+                   HostedPaymentEvidence.verify_provider_list_due(attempt.attempt_id, listener)
+
+          assert_receive {^tag, "GET", "/transaction/verify/" <> ^reference, _, %{}}
+        end)
+
+        current = Ash.get!(HostedDispatch, attempt.attempt_id, authorize?: false)
+        assert current.latest_verify_reason == unquote(reason)
+
+        assert {:error, %Ash.Error.Invalid{}} =
+                 Ash.update(current, %{reservation_due: due, latest_verify_reason: :verifying},
+                   action: :retain_verify_reason,
+                   authorize?: false
+                 )
+
+        assert Ash.get!(HostedDispatch, attempt.attempt_id, authorize?: false).latest_verify_reason ==
+                 unquote(reason)
+      end)
+    end
+  end
+
+  test "a mixed page retains an unknown payment while valid neighbors converge" do
+    with_dispute_fixture_key(fn ->
+      payer = verified_party()
+      recipient = verified_party()
+      assert :ok = establish_clear_eligibility(recipient)
+      publish!(:plan)
+      {first, first_ref} = provider_plan_checkout(payer, recipient, initialize?: true)
+      {last, last_ref} = provider_plan_checkout(payer, recipient, initialize?: true)
+      now = DateTime.utc_now()
+      created = DateTime.to_iso8601(DateTime.add(now, -30))
+
+      first_row =
+        paystack_verify(first_ref, large_provider_id()) |> Map.put("created_at", created)
+
+      last_row = paystack_verify(last_ref, large_provider_id()) |> Map.put("created_at", created)
+      unknown = Map.put(first_row, "status", "future-status")
+      pending = Map.put(first_row, "status", "pending")
+      scan = NewYou.Commerce.FixtureReconciliation
+
+      assert {:ok, window} =
+               NewYou.Commerce.ProviderListFixture.open(
+                 :payment,
+                 DateTime.add(now, -60),
+                 now,
+                 now
+               )
+
+      assert :ok =
+               scan.read_provider_page(window.id, now, fn _, _, _, _ ->
+                 {:ok, [first_row, unknown, pending, last_row], :terminal}
+               end)
+
+      rows =
+        NewYou.Commerce.ReconciliationObservation
+        |> Ash.Query.filter(window_id == ^window.id)
+        |> Ash.read!(authorize?: false)
+
+      assert length(rows) == 4
+
+      unknown_observation = Enum.find(rows, &(not Map.has_key?(&1.payload, "outcome")))
+
+      pending_observation = Enum.find(rows, &(&1.payload["outcome"] == "pending"))
+
+      {program, args} =
+        FreshMix.command(["run", "--no-compile", "test/proof/well235_reconciliation_restart.exs"])
+
+      input =
+        Jason.encode!(%{
+          observation_id: unknown_observation.id,
+          effect: "none",
+          source_id: "unused"
+        })
+
+      assert %{status: :ok, cleanup: :confirmed, marker: :well235_completed} =
+               P815Port.run(program, args, input, 60_000)
+
+      assert %{state: :unresolved} =
+               Ash.get!(NewYou.Commerce.ReconciliationObservation, unknown_observation.id,
+                 authorize?: false
+               )
+
+      for observation <- rows,
+          do: assert(:ok = scan.qualify(observation.id, DateTime.add(now, 1)))
+
+      for observation <- [unknown_observation, pending_observation], offset <- 1..6 do
+        assert :ok = scan.qualify(observation.id, DateTime.add(now, offset * 1_000))
+      end
+
+      assert %{attempts: 6, due_at: nil, state: :unresolved} =
+               Ash.get!(NewYou.Commerce.ReconciliationObservation, unknown_observation.id,
+                 authorize?: false
+               )
+
+      assert {:ok, %{unresolved: 4, complete?: false}} = scan.status(window.id)
+
+      reply = fn conn, _ ->
+        row = if List.last(conn.path_info) == first_ref, do: first_row, else: last_row
+        HostedCheckoutReceiver.json(conn, 200, %{status: true, data: row})
+      end
+
+      HostedCheckoutReceiver.with_bound_receiver(reply, fn listener, tag ->
+        previous = Application.fetch_env(:new_you, :paystack_list_loopback)
+        Application.put_env(:new_you, :paystack_list_loopback, listener)
+
+        try do
+          for {attempt_id, reference} <- [
+                {first.attempt_id, first_ref},
+                {last.attempt_id, last_ref}
+              ] do
+            Process.put({HostedDispatch, :provider_list_attempt}, attempt_id)
+
+            assert %{failure: 0, discard: 0, queues_not_drained: []} =
+                     AshOban.Test.schedule_and_run_triggers(
+                       {HostedDispatch, :verify_provider_list_reference}
+                     )
+
+            assert_receive {^tag, "GET", "/transaction/verify/" <> ^reference, _, %{}}
+          end
+        after
+          case previous do
+            {:ok, value} -> Application.put_env(:new_you, :paystack_list_loopback, value)
+            :error -> Application.delete_env(:new_you, :paystack_list_loopback)
+          end
+
+          Process.delete({HostedDispatch, :provider_list_attempt})
+        end
+      end)
+
+      for observation <- rows,
+          do: assert(:ok = scan.qualify(observation.id, DateTime.add(now, 1_000)))
+
+      for offset <- [1_001, 1_002] do
+        assert :ok =
+                 scan.read_provider_page(window.id, DateTime.add(now, offset), fn _, _, _, _ ->
+                   {:ok, [first_row, last_row], :terminal}
+                 end)
+      end
+
+      assert {:ok, %{terminal?: true, complete?: false, unresolved: 4}} = scan.status(window.id)
+
+      for purchase <- [first.purchase_id, last.purchase_id] do
+        assert {:ok, [id]} = Commerce.open_plan_payment_consequences(purchase)
+        assert {:ok, _} = Commerce.deliver_plan_payment_consequence(id)
+        assert {:ok, []} = Commerce.open_plan_payment_consequences(purchase)
+      end
+
+      assert %{status: :ok, cleanup: :confirmed, marker: :well235_completed} =
+               P815Port.run(program, args, input, 60_000)
+
+      assert [:ok, :ok] =
+               contend(fn -> scan.qualify(unknown_observation.id, DateTime.add(now, 6_000)) end)
+
+      assert %{state: :resolved, due_at: nil, attempts: 6, digest: digest, payload: payload} =
+               Ash.get!(NewYou.Commerce.ReconciliationObservation, unknown_observation.id,
+                 authorize?: false
+               )
+
+      assert digest == unknown_observation.digest
+      assert payload == unknown_observation.payload
+
+      for observation <- rows -- [pending_observation],
+          do: assert(:ok = scan.qualify(observation.id, DateTime.add(now, 6_000)))
+
+      pending_input =
+        Jason.encode!(%{
+          observation_id: pending_observation.id,
+          effect: "none",
+          source_id: "unused"
+        })
+
+      assert %{status: :ok, cleanup: :confirmed, marker: :well235_completed} =
+               P815Port.run(program, args, pending_input, 60_000)
+
+      assert %{
+               state: :resolved,
+               due_at: nil,
+               attempts: 6,
+               digest: pending_digest,
+               payload: pending_payload,
+               window_id: pending_window
+             } =
+               Ash.get!(NewYou.Commerce.ReconciliationObservation, pending_observation.id,
+                 authorize?: false
+               )
+
+      assert pending_digest == pending_observation.digest
+      assert pending_payload == pending_observation.payload
+      assert pending_window == window.id
+      evidence = NewYou.Commerce.PaystackListEvidence
+
+      for {field, wrong} <- [
+            {"provider_object_id", "999"},
+            {"reference", last_ref},
+            {"amount_minor", 39_901}
+          ] do
+        wrong_payload = Map.put(pending_payload, field, wrong)
+        assert {:ok, reason} = evidence.apply(window, %{payload: wrong_payload})
+        assert reason in [:owner_unresolved, :contradictory_evidence]
+      end
+
+      assert {:ok, %{complete?: true, unresolved: 0}} = scan.status(window.id)
+
+      assert {:ok, rights} = NewYou.Entitlements.plan_rights(recipient.credentials)
+      assert length(rights) == 2
+
+      assert MapSet.new(Enum.map(rights, & &1.purchase_id)) ==
+               MapSet.new([first.purchase_id, last.purchase_id])
+    end)
+  end
+
+  test "List recovery verifies a bound secondary collection without granting another right" do
+    with_dispute_fixture_key(fn ->
+      payer = verified_party()
+      recipient = verified_party()
+      assert :ok = establish_clear_eligibility(recipient)
+      publish!(:plan)
+      source = qualified_plan_source(payer, recipient)
+      grant_original_plan(source)
+      assert {:ok, binding} = Commerce.bind_paystack_excess_reference(source.payment_id)
+      transaction = large_provider_id()
+      now = DateTime.utc_now()
+
+      row =
+        paystack_verify(binding.reference, transaction)
+        |> Map.put("created_at", DateTime.to_iso8601(DateTime.add(now, -1)))
+
+      reply = fn
+        %{method: "POST"} = conn, %{"reference" => reference} ->
+          HostedCheckoutReceiver.json(conn, 200, %{
+            status: true,
+            data: %{
+              reference: reference,
+              authorization_url: "https://checkout.paystack.com/secondary-fixture",
+              access_code: "secondary-fixture"
+            }
+          })
+
+        conn, _ ->
+          HostedCheckoutReceiver.json(conn, 200, %{status: true, data: row})
+      end
+
+      scan = NewYou.Commerce.FixtureReconciliation
+
+      HostedCheckoutReceiver.with_bound_receiver(reply, fn listener, tag ->
+        initialize_secondary_fixture(binding, listener, tag)
+
+        assert {:ok, window} =
+                 NewYou.Commerce.ProviderListFixture.open(
+                   :payment,
+                   DateTime.add(now, -60),
+                   now,
+                   now
+                 )
+
+        assert :ok =
+                 scan.read_provider_page(window.id, now, fn _, _, _, _ ->
+                   {:ok, [row], :terminal}
+                 end)
+
+        observation =
+          NewYou.Commerce.ReconciliationObservation
+          |> Ash.Query.filter(window_id == ^window.id)
+          |> Ash.read_one!(authorize?: false)
+
+        scope = "NEW_YOU_PAYSTACK_TEST_APPROVED_EXCESS_VERIFY"
+        previous_scope = System.get_env(scope)
+        previous_listener = Application.fetch_env(:new_you, :paystack_list_loopback)
+        System.put_env(scope, binding.id <> ":" <> observation.id)
+        Application.put_env(:new_you, :paystack_list_loopback, listener)
+
+        try do
+          input =
+            Ash.ActionInput.for_action(
+              NewYou.Commerce.ReconciliationObservation,
+              :qualify,
+              %{primary_key: %{"id" => observation.id}},
+              authorize?: false
+            )
+
+          assert :ok = Ash.run_action(input, authorize?: false)
+          path = "/transaction/verify/" <> binding.reference
+          assert_receive {^tag, "GET", ^path, _, _}
+        after
+          if previous_scope,
+            do: System.put_env(scope, previous_scope),
+            else: System.delete_env(scope)
+
+          case previous_listener do
+            {:ok, value} -> Application.put_env(:new_you, :paystack_list_loopback, value)
+            :error -> Application.delete_env(:new_you, :paystack_list_loopback)
+          end
+        end
+
+        assert :ok = scan.qualify(observation.id, DateTime.add(now, 1_000))
+
+        assert %{state: :resolved} =
+                 Ash.get!(NewYou.Commerce.ReconciliationObservation, observation.id,
+                   authorize?: false
+                 )
+      end)
+
+      assert_source_right(source, :held_unconsumed)
+      assert {:ok, [_]} = NewYou.Entitlements.plan_rights(recipient.credentials)
+
+      payment =
+        VerifiedPayment
+        |> Ash.Query.filter(provider_transaction_id == ^transaction)
+        |> Ash.read_one!(authorize?: false)
+
+      assert payment.collection_kind == :excess
+
+      assert %{amount_minor: amount, allocation: :excess, state: :owed} =
+               FixtureRefund
+               |> Ash.Query.filter(payment_id == ^payment.id)
+               |> Ash.read_one!(authorize?: false)
+
+      assert amount == source.amount_minor
+    end)
+  end
+
+  test "a dispute discovered before payment waits and converges after guarded payment evidence" do
+    with_dispute_fixture_key(fn ->
+      payer = verified_party()
+      recipient = verified_party()
+      assert :ok = establish_clear_eligibility(recipient)
+      publish!(:plan)
+      {accepted, reference} = provider_plan_checkout(payer, recipient, initialize?: true)
+      transaction = large_provider_id()
+      now = DateTime.utc_now()
+      created = DateTime.to_iso8601(DateTime.add(now, -30))
+
+      dispute = %{
+        "id" => "7311",
+        "domain" => "test",
+        "status" => "pending",
+        "resolution" => nil,
+        "refund_amount" => 39_900,
+        "currency" => "ZAR",
+        "createdAt" => created,
+        "dueAt" => DateTime.to_iso8601(DateTime.add(now, 3_600)),
+        "transaction" => %{
+          "id" => transaction,
+          "domain" => "test",
+          "reference" => reference,
+          "amount" => 39_900,
+          "currency" => "ZAR"
+        }
+      }
+
+      scan = NewYou.Commerce.FixtureReconciliation
+
+      assert {:ok, dispute_window} =
+               NewYou.Commerce.ProviderListFixture.open(
+                 :dispute,
+                 DateTime.add(now, -60),
+                 now,
+                 now
+               )
+
+      assert :ok =
+               scan.read_provider_page(dispute_window.id, now, fn _, _, _, _ ->
+                 {:ok, [dispute], :terminal}
+               end)
+
+      observed =
+        NewYou.Commerce.ReconciliationObservation
+        |> Ash.Query.filter(window_id == ^dispute_window.id)
+        |> Ash.read_one!(authorize?: false)
+
+      assert :ok = scan.qualify(observed.id, DateTime.add(now, 1))
+
+      assert %{state: :unresolved} =
+               Ash.get!(NewYou.Commerce.ReconciliationObservation, observed.id, authorize?: false)
+
+      assert [] =
+               VerifiedPayment
+               |> Ash.Query.filter(purchase_id == ^accepted.purchase_id)
+               |> Ash.read!(authorize?: false)
+
+      row = paystack_verify(reference, transaction) |> Map.put("created_at", created)
+
+      assert {:ok, payment_window} =
+               NewYou.Commerce.ProviderListFixture.open(
+                 :payment,
+                 DateTime.add(now, -60),
+                 now,
+                 now
+               )
+
+      assert :ok =
+               scan.read_provider_page(payment_window.id, now, fn _, _, _, _ ->
+                 {:ok, [row], :terminal}
+               end)
+
+      payment_observation =
+        NewYou.Commerce.ReconciliationObservation
+        |> Ash.Query.filter(window_id == ^payment_window.id)
+        |> Ash.read_one!(authorize?: false)
+
+      assert :ok = scan.qualify(payment_observation.id, DateTime.add(now, 1))
+      reply = fn conn, _ -> HostedCheckoutReceiver.json(conn, 200, %{status: true, data: row}) end
+
+      HostedCheckoutReceiver.with_bound_receiver(reply, fn listener, tag ->
+        previous = Application.fetch_env(:new_you, :paystack_list_loopback)
+        Application.put_env(:new_you, :paystack_list_loopback, listener)
+        Process.put({HostedDispatch, :provider_list_attempt}, accepted.attempt_id)
+
+        try do
+          assert %{failure: 0, discard: 0, queues_not_drained: []} =
+                   AshOban.Test.schedule_and_run_triggers(
+                     {HostedDispatch, :verify_provider_list_reference}
+                   )
+
+          assert_receive {^tag, "GET", "/transaction/verify/" <> ^reference, _, %{}}
+        after
+          case previous do
+            {:ok, value} -> Application.put_env(:new_you, :paystack_list_loopback, value)
+            :error -> Application.delete_env(:new_you, :paystack_list_loopback)
+          end
+
+          Process.delete({HostedDispatch, :provider_list_attempt})
+        end
+      end)
+
+      assert [%VerifiedPayment{id: payment_id}] =
+               VerifiedPayment
+               |> Ash.Query.filter(purchase_id == ^accepted.purchase_id)
+               |> Ash.read!(authorize?: false)
+
+      assert {:ok, [consequence_id]} =
+               Commerce.open_plan_payment_consequences(accepted.purchase_id)
+
+      assert {:ok, _} = Commerce.deliver_plan_payment_consequence(consequence_id)
+
+      source = %{
+        payment_id: payment_id,
+        recipient_id: recipient.account_id,
+        transaction_id: transaction,
+        currency: "ZAR"
+      }
+
+      assert_source_right(source, :held_unconsumed)
+      assert :ok = scan.qualify(observed.id, DateTime.add(now, 1_000))
+      case_record = dispute_case(payment_id, "7311")
+      assert case_record.state == :unresolved
+      assert %DateTime{} = case_record.read_after
+
+      reply = fn conn, _ ->
+        HostedCheckoutReceiver.json(conn, 200, %{status: true, data: dispute})
+      end
+
+      HostedCheckoutReceiver.with_bound_receiver(reply, fn listener, tag ->
+        assert :ok =
+                 NewYou.Commerce.PaystackDisputeReconciliation.read_due(case_record.id, listener)
+
+        assert_receive {^tag, "GET", "/__test/dispute/7311", _, %{}}
+      end)
+
+      assert dispute_case(payment_id, "7311").due_at == dispute["dueAt"]
+
+      assert :ok = scan.qualify(observed.id, DateTime.add(now, 2_000))
+
+      assert %{state: :unresolved} =
+               Ash.get!(NewYou.Commerce.ReconciliationObservation, observed.id, authorize?: false)
+
+      assert :ok = Commerce.deliver_paystack_dispute(case_record.id)
+      assert :ok = scan.qualify(observed.id, DateTime.add(now, 3_000))
+
+      assert %{state: :resolved} =
+               Ash.get!(NewYou.Commerce.ReconciliationObservation, observed.id, authorize?: false)
+
+      assert_source_right(source, :suspended)
+
+      assert {:ok, overlap} =
+               NewYou.Commerce.ProviderListFixture.open(
+                 :dispute,
+                 DateTime.add(now, -60),
+                 now,
+                 now
+               )
+
+      assert :ok =
+               scan.read_provider_page(overlap.id, DateTime.add(now, 1), fn _, _, _, _ ->
+                 {:ok, [dispute], :terminal}
+               end)
+
+      repeated =
+        NewYou.Commerce.ReconciliationObservation
+        |> Ash.Query.filter(window_id == ^overlap.id)
+        |> Ash.read_one!(authorize?: false)
+
+      assert :ok = scan.qualify(repeated.id, DateTime.add(now, 1_000))
+
+      assert %{state: :resolved} =
+               Ash.get!(NewYou.Commerce.ReconciliationObservation, repeated.id, authorize?: false)
+
+      assert dispute_case(payment_id, "7311").id == case_record.id
+      assert_source_right(source, :suspended)
+    end)
+  end
+
+  test "list evidence resolves only against the same independently qualified payment" do
+    with_dispute_fixture_key(fn ->
+      payer = verified_party()
+      recipient = verified_party()
+      publish!(:plan)
+      source = qualified_plan_source(payer, recipient)
+      payment = Ash.get!(VerifiedPayment, source.payment_id, authorize?: false)
+      receipt = Ash.get!(HostedPaymentReceipt, payment.provider_receipt_id, authorize?: false)
+      assert receipt.amount_minor == 39_900
+      now = DateTime.utc_now()
+
+      row =
+        paystack_verify(receipt.reference, source.transaction_id)
+        |> Map.put("created_at", DateTime.to_iso8601(DateTime.add(now, -30)))
+
+      scan = NewYou.Commerce.FixtureReconciliation
+
+      assert {:ok, window} =
+               NewYou.Commerce.ProviderListFixture.open(
+                 :payment,
+                 DateTime.add(now, -60),
+                 now,
+                 now
+               )
+
+      assert :ok =
+               scan.read_provider_page(window.id, now, fn _, _, _, _ ->
+                 {:ok, [row], :terminal}
+               end)
+
+      observation =
+        NewYou.Commerce.ReconciliationObservation
+        |> Ash.Query.filter(window_id == ^window.id)
+        |> Ash.read_one!(authorize?: false)
+
+      assert %{"outcome" => "succeeded", "amount_minor" => 39_900} = observation.payload
+      assert :ok = scan.qualify(observation.id, DateTime.add(now, 1))
+
+      assert %{state: :resolved} =
+               Ash.get!(NewYou.Commerce.ReconciliationObservation, observation.id,
+                 authorize?: false
+               )
+
+      assert {:ok, %{complete?: false, unresolved: 0}} = scan.status(window.id)
+
+      assert :ok =
+               scan.read_provider_page(window.id, DateTime.add(now, 2), fn _, _, _, _ ->
+                 {:ok, [row], :terminal}
+               end)
+
+      assert {:ok, %{complete?: true, unresolved: 0}} = scan.status(window.id)
+
+      assert {:ok, mismatch_window} =
+               NewYou.Commerce.ProviderListFixture.open(
+                 :payment,
+                 DateTime.add(now, -60),
+                 now,
+                 now
+               )
+
+      mismatched = Map.merge(row, %{"amount" => 39_901, "requested_amount" => 39_901})
+
+      assert :ok =
+               scan.read_provider_page(mismatch_window.id, now, fn _, _, _, _ ->
+                 {:ok, [mismatched], :terminal}
+               end)
+
+      mismatch =
+        NewYou.Commerce.ReconciliationObservation
+        |> Ash.Query.filter(window_id == ^mismatch_window.id)
+        |> Ash.read_one!(authorize?: false)
+
+      assert :ok = scan.qualify(mismatch.id, DateTime.add(now, 1))
+
+      assert %{state: :unresolved, reason: :contradictory_evidence} =
+               Ash.get!(NewYou.Commerce.ReconciliationObservation, mismatch.id, authorize?: false)
+
+      for contradictory <- [
+            Map.put(row, "status", "failed"),
+            Map.put(row, "response_code", "05")
+          ] do
+        assert {:ok, normalized} =
+                 NewYou.Commerce.PaystackListEvidence.normalize(mismatch_window, contradictory)
+
+        evidence = %{payload: Jason.decode!(Jason.encode!(normalized))}
+
+        assert {:ok, :contradictory_evidence} =
+                 NewYou.Commerce.PaystackListEvidence.apply(mismatch_window, evidence)
+      end
+
+      assert Ash.get!(VerifiedPayment, payment.id, authorize?: false) == payment
+
+      assert {:ok, outside_window} =
+               NewYou.Commerce.ProviderListFixture.open(
+                 :payment,
+                 DateTime.add(now, -60),
+                 now,
+                 now
+               )
+
+      outside = Map.put(row, "created_at", DateTime.to_iso8601(DateTime.add(now, -61)))
+
+      assert :ok =
+               scan.read_provider_page(outside_window.id, now, fn _, _, _, _ ->
+                 {:ok, [outside], :terminal}
+               end)
+
+      outside_observation =
+        NewYou.Commerce.ReconciliationObservation
+        |> Ash.Query.filter(window_id == ^outside_window.id)
+        |> Ash.read_one!(authorize?: false)
+
+      assert :ok = scan.qualify(outside_observation.id, DateTime.add(now, 1))
+
+      assert %{state: :unresolved} =
+               Ash.get!(NewYou.Commerce.ReconciliationObservation, outside_observation.id,
+                 authorize?: false
+               )
+    end)
+  end
+
+  test "dispute list evidence waits for matching signed owner evidence" do
+    with_dispute_fixture_key(fn ->
+      payer = verified_party()
+      recipient = verified_party()
+      publish!(:plan)
+      source = qualified_plan_source(payer, recipient)
+      now = DateTime.utc_now()
+
+      event =
+        paystack_dispute_event(source, "731", "pending", nil)
+        |> put_in(["data", "createdAt"], DateTime.to_iso8601(DateTime.add(now, -30)))
+
+      scan = NewYou.Commerce.FixtureReconciliation
+
+      assert {:ok, window} =
+               NewYou.Commerce.ProviderListFixture.open(
+                 :dispute,
+                 DateTime.add(now, -60),
+                 now,
+                 now
+               )
+
+      assert :ok =
+               scan.read_provider_page(window.id, now, fn _, _, _, _ ->
+                 {:ok, [event["data"]], :terminal}
+               end)
+
+      observation =
+        NewYou.Commerce.ReconciliationObservation
+        |> Ash.Query.filter(window_id == ^window.id)
+        |> Ash.read_one!(authorize?: false)
+
+      assert :ok = scan.qualify(observation.id, DateTime.add(now, 1))
+
+      assert %{state: :unresolved, reason: :owner_unresolved} =
+               Ash.get!(NewYou.Commerce.ReconciliationObservation, observation.id,
+                 authorize?: false
+               )
+
+      raw = Jason.encode!(event)
+
+      assert :ok =
+               HostedPaymentEvidence.ingest_paystack_dispute_fixture(raw, [
+                 sign_paystack_fixture(raw)
+               ])
+
+      assert :ok = Commerce.deliver_paystack_dispute(dispute_case(source.payment_id, "731").id)
+      assert :ok = scan.qualify(observation.id, DateTime.add(now, 1_000))
+
+      assert %{state: :resolved} =
+               Ash.get!(NewYou.Commerce.ReconciliationObservation, observation.id,
+                 authorize?: false
+               )
+    end)
+  end
+
+  test "adjacent inclusive payment windows deliver one right per qualified identity" do
+    with_dispute_fixture_key(fn ->
+      payer = verified_party()
+      recipient = verified_party()
+      assert :ok = establish_clear_eligibility(recipient)
+      publish!(:plan)
+      now = DateTime.utc_now()
+      boundary = DateTime.add(now, -30)
+      scan = NewYou.Commerce.FixtureReconciliation
+
+      {sources, rows} =
+        Enum.map(0..2, fn offset ->
+          source = qualified_plan_source(payer, recipient)
+          payment = Ash.get!(VerifiedPayment, source.payment_id, authorize?: false)
+          receipt = Ash.get!(HostedPaymentReceipt, payment.provider_receipt_id, authorize?: false)
+          timestamp = DateTime.to_iso8601(DateTime.add(boundary, min(offset, 1)))
+
+          row =
+            paystack_verify(receipt.reference, source.transaction_id)
+            |> Map.merge(%{"createdAt" => timestamp, "created_at" => timestamp})
+
+          {source, row}
+        end)
+        |> Enum.unzip()
+
+      consequences =
+        Enum.map(sources, fn source ->
+          assert {:ok, consequence} = establish_original_plan_consequence(source)
+          consequence
+        end)
+
+      first =
+        capture_inclusive_window(:payment, DateTime.add(boundary, -30), boundary, now, [hd(rows)])
+
+      assert {:ok, %{terminal?: true, complete?: true, unresolved: 0}} = scan.status(first.id)
+      assert {:ok, []} = NewYou.Entitlements.plan_rights(recipient.credentials)
+
+      adjacent = capture_inclusive_window(:payment, boundary, now, now, Enum.reverse(rows))
+      observations = inclusive_observations(adjacent.id)
+      assert length(observations) == 3
+
+      for observation <- observations do
+        assert observation.payload["in_window"]
+        assert :ok = scan.qualify(observation.id, DateTime.add(now, 2))
+      end
+
+      assert {:ok, %{terminal?: true, complete?: false, unresolved: 3}} = scan.status(adjacent.id)
+      assert {:ok, []} = NewYou.Entitlements.plan_rights(recipient.credentials)
+
+      for consequence <- consequences do
+        assert {:ok, _} = Commerce.deliver_plan_payment_consequence(consequence.id)
+      end
+
+      for observation <- observations, offset <- [1_000, 2_000] do
+        assert :ok = scan.qualify(observation.id, DateTime.add(now, offset))
+      end
+
+      assert {:ok, %{complete?: true, unresolved: 0}} = scan.status(adjacent.id)
+      assert {:ok, rights} = NewYou.Entitlements.plan_rights(recipient.credentials)
+      assert length(rights) == 3
+      assert MapSet.new(rights, & &1.payment_id) == MapSet.new(sources, & &1.payment_id)
+    end)
+  end
+
+  test "refund list evidence resolves only after owner reconciliation settles the same refund" do
+    with_dispute_fixture_key(fn fixture ->
+      payer = verified_party()
+      recipient = verified_party()
+      assert :ok = establish_clear_eligibility(recipient)
+      publish!(:plan)
+      source = qualified_plan_source(payer, recipient)
+      intent = authorize_paystack_refund(fixture, payer, source)
+
+      refund_id = large_provider_id()
+
+      {original_window, original_observation, original_now} =
+        with_partial_refund_receiver(
+          [intent],
+          fn listener, _tag ->
+            assert {:ok, _} =
+                     PaystackRefundDispatch.dispatch(payer.credentials, intent.id, listener)
+
+            pending = Ash.get!(PaystackRefundIntent, intent.id, authorize?: false)
+
+            assert {:ok, _} =
+                     Ash.update(pending, %{}, action: :complete_reconciliation, authorize?: false)
+
+            now = DateTime.utc_now()
+            boundary = DateTime.add(now, -1)
+            scan = NewYou.Commerce.FixtureReconciliation
+
+            assert {:ok, recovery_window} =
+                     NewYou.Commerce.ProviderListFixture.open(
+                       :refund,
+                       boundary,
+                       now,
+                       now
+                     )
+
+            row = %{
+              "id" => refund_id,
+              "transaction" => source.transaction_id,
+              "reference" => intent.reference,
+              "domain" => "test",
+              "amount" => intent.amount_minor,
+              "currency" => "ZAR",
+              "status" => "pending",
+              "createdAt" => DateTime.to_iso8601(boundary)
+            }
+
+            before =
+              capture_inclusive_window(:refund, DateTime.add(now, -60), boundary, now, [row])
+
+            assert {:ok, %{terminal?: true, complete?: true, unresolved: 0}} =
+                     scan.status(before.id)
+
+            assert [%{state: :resolved, payload: %{"upper_boundary_overlap" => true}}] =
+                     inclusive_observations(before.id)
+
+            assert is_nil(
+                     Ash.get!(PaystackRefundIntent, intent.id, authorize?: false).reconcile_after
+                   )
+
+            assert :ok =
+                     scan.read_provider_page(recovery_window.id, now, fn _, _, _, _ ->
+                       {:ok, [row], :terminal}
+                     end)
+
+            observed =
+              NewYou.Commerce.ReconciliationObservation
+              |> Ash.Query.filter(window_id == ^recovery_window.id)
+              |> Ash.read_one!(authorize?: false)
+
+            assert observed.payload["in_window"]
+            assert observed.payload["provider_object_id"] == to_string(refund_id)
+
+            assert :ok = scan.qualify(observed.id, DateTime.add(now, 1))
+
+            assert %DateTime{} =
+                     Ash.get!(PaystackRefundIntent, intent.id, authorize?: false).reconcile_after
+
+            assert :ok =
+                     scan.read_provider_page(recovery_window.id, DateTime.add(now, 2), fn _,
+                                                                                          _,
+                                                                                          _,
+                                                                                          _ ->
+                       {:ok, [row], :terminal}
+                     end)
+
+            assert :ok = PaystackRefundDispatch.read_due(intent.id)
+            {recovery_window, observed, now}
+          end,
+          "processed",
+          %{intent.reference => refund_id}
+        )
+
+      [receipt] = refund_receipts(intent.id, :reconciliation)
+      now = DateTime.utc_now()
+
+      row = %{
+        "id" => receipt.provider_refund_id,
+        "transaction" => source.transaction_id,
+        "reference" => intent.reference,
+        "domain" => "test",
+        "amount" => intent.amount_minor,
+        "currency" => "ZAR",
+        "status" => "processed",
+        "created_at" => DateTime.to_iso8601(DateTime.add(now, -30))
+      }
+
+      scan = NewYou.Commerce.FixtureReconciliation
+
+      assert {:ok, window} =
+               NewYou.Commerce.ProviderListFixture.open(:refund, DateTime.add(now, -60), now, now)
+
+      assert :ok =
+               scan.read_provider_page(window.id, now, fn _, _, _, _ ->
+                 {:ok, [row], :terminal}
+               end)
+
+      observation =
+        NewYou.Commerce.ReconciliationObservation
+        |> Ash.Query.filter(window_id == ^window.id)
+        |> Ash.read_one!(authorize?: false)
+
+      assert :ok = scan.qualify(observation.id, DateTime.add(now, 1))
+
+      assert %{state: :unresolved, reason: :owner_unresolved} =
+               Ash.get!(NewYou.Commerce.ReconciliationObservation, observation.id,
+                 authorize?: false
+               )
+
+      refund =
+        FixtureRefund
+        |> Ash.Query.filter(reference == ^intent.reference)
+        |> Ash.read_one!(authorize?: false)
+
+      assert {:ok, %{complete?: false, unresolved: 1}} = scan.status(original_window.id)
+      assert :ok = Commerce.deliver_fixture_refund(refund.id)
+      assert :ok = scan.qualify(original_observation.id, DateTime.add(original_now, 1_000))
+      assert :ok = scan.qualify(original_observation.id, DateTime.add(original_now, 2_000))
+
+      assert %{state: :resolved, payload: original_payload, digest: original_digest} =
+               Ash.get!(NewYou.Commerce.ReconciliationObservation, original_observation.id,
+                 authorize?: false
+               )
+
+      assert original_payload == original_observation.payload
+      assert original_digest == original_observation.digest
+      assert {:ok, %{complete?: true, unresolved: 0}} = scan.status(original_window.id)
+      assert [^receipt] = refund_receipts(intent.id, :reconciliation)
+
+      assert %{acknowledged_at: %DateTime{}} =
+               Ash.get!(FixtureRefund, refund.id, authorize?: false)
+
+      assert :ok = scan.qualify(observation.id, DateTime.add(now, 1_000))
+
+      assert %{state: :resolved} =
+               Ash.get!(NewYou.Commerce.ReconciliationObservation, observation.id,
+                 authorize?: false
+               )
+
+      assert {:ok, other_window} =
+               NewYou.Commerce.ProviderListFixture.open(:refund, DateTime.add(now, -60), now, now)
+
+      assert :ok =
+               scan.read_provider_page(other_window.id, now, fn _, _, _, _ ->
+                 {:ok, [Map.put(row, "id", "999")], :terminal}
+               end)
+
+      other =
+        NewYou.Commerce.ReconciliationObservation
+        |> Ash.Query.filter(window_id == ^other_window.id)
+        |> Ash.read_one!(authorize?: false)
+
+      assert :ok = scan.qualify(other.id, DateTime.add(now, 1))
+
+      assert %{state: :unresolved, reason: :contradictory_evidence} =
+               Ash.get!(NewYou.Commerce.ReconciliationObservation, other.id, authorize?: false)
+    end)
+  end
+
+  for terminal <- [:restored, :lost] do
+    test "terminal List evidence requires current acknowledged #{terminal} owner truth" do
+      with_dispute_fixture_key(fn ->
+        payer = verified_party()
+        recipient = verified_party()
+        assert :ok = establish_clear_eligibility(recipient)
+        publish!(:plan)
+        source = qualified_plan_source(payer, recipient)
+        grant_original_plan(source)
+
+        dispute_id = "9132"
+        contested = paystack_dispute_event(source, dispute_id, "pending", nil)
+        raw = Jason.encode!(contested)
+
+        assert :ok =
+                 HostedPaymentEvidence.ingest_paystack_dispute_fixture(raw, [
+                   sign_paystack_fixture(raw)
+                 ])
+
+        case_record = dispute_case(source.payment_id, dispute_id)
+        assert :ok = Commerce.deliver_paystack_dispute(case_record.id)
+
+        now = DateTime.utc_now()
+        from = DateTime.add(now, -60)
+        terminal = paystack_dispute_event(source, dispute_id, "resolved", "declined")["data"]
+        terminal = Map.put(terminal, "createdAt", DateTime.to_iso8601(from))
+        shape = %{source: :paystack_list, feed: :dispute, from_at: from, until_at: now}
+        evidence = NewYou.Commerce.PaystackListEvidence
+
+        observation = fn row ->
+          assert {:ok, payload} = evidence.normalize(shape, row)
+          %{payload: Jason.decode!(Jason.encode!(payload))}
+        end
+
+        scan = NewYou.Commerce.FixtureReconciliation
+        assert {:ok, window} = NewYou.Commerce.ProviderListFixture.open(:dispute, from, now, now)
+        contested_row = Map.put(contested["data"], "createdAt", DateTime.to_iso8601(from))
+
+        for offset <- [0, 1] do
+          assert :ok =
+                   scan.read_provider_page(window.id, DateTime.add(now, offset), fn _, _, _, _ ->
+                     {:ok, [contested_row], :terminal}
+                   end)
+        end
+
+        original =
+          NewYou.Commerce.ReconciliationObservation
+          |> Ash.Query.filter(window_id == ^window.id)
+          |> Ash.read_one!(authorize?: false)
+
+        assert {:ok, :owner_unresolved} = evidence.apply(shape, observation.(terminal))
+
+        current =
+          qualify_dispute_while_observation_waits(case_record, original, now, unquote(terminal))
+
+        assert {:ok, :owner_unresolved} = evidence.apply(shape, observation.(terminal))
+
+        assert %{state: :unresolved} =
+                 Ash.get!(NewYou.Commerce.ReconciliationObservation, original.id,
+                   authorize?: false
+                 )
+
+        assert {:ok, %{complete?: false, unresolved: 1}} = scan.status(window.id)
+        assert :ok = Commerce.deliver_paystack_dispute(current.id)
+        assert {:ok, :resolved} = evidence.apply(shape, observation.(terminal))
+        assert {:ok, :resolved} = evidence.apply(shape, observation.(terminal))
+
+        assert {:ok, :owner_unresolved} =
+                 evidence.apply(
+                   shape,
+                   observation.(Map.put(terminal, "resolution", "merchant-accepted"))
+                 )
+
+        for {field, wrong} <- [
+              {"provider_object_id", "999"},
+              {"transaction_id", "999"},
+              {"reference", String.duplicate("f", 32)},
+              {"transaction_amount_minor", source.amount_minor + 1}
+            ] do
+          wrong_payload = Map.put(original.payload, field, wrong)
+
+          assert {:ok, reason} =
+                   evidence.apply(Map.put(shape, :recheck_only, true), %{payload: wrong_payload})
+
+          assert reason in [:awaiting_source, :owner_unresolved]
+        end
+
+        assert :ok = scan.qualify(original.id, DateTime.add(now, 100))
+        assert :ok = scan.qualify(original.id, DateTime.add(now, 200))
+
+        assert %{state: :resolved, payload: payload, digest: digest} =
+                 Ash.get!(NewYou.Commerce.ReconciliationObservation, original.id,
+                   authorize?: false
+                 )
+
+        assert original.payload == payload
+        assert original.digest == digest
+        assert {:ok, %{complete?: true, unresolved: 0}} = scan.status(window.id)
+      end)
+    end
+  end
+
   test "settlement commits before contradictory signed evidence" do
     exercise_refund_order(:settlement_first)
   end
@@ -2058,6 +3244,22 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
         assert :ok = Commerce.deliver_paystack_dispute(dispute.id)
         assert_source_right(source, :suspended)
         assert {:ok, []} = NewYou.Entitlements.plan_rights(recipient.credentials)
+
+        acknowledged = Ash.get!(PaystackDisputeCase, dispute.id, authorize?: false)
+        assert acknowledged.effect_version == acknowledged.acknowledged_version
+        now = DateTime.utc_now()
+        from = DateTime.add(now, -60)
+        shape = %{source: :paystack_list, feed: :dispute, from_at: from, until_at: now}
+
+        row =
+          paystack_dispute_event(source, "7831", "resolved", "declined")["data"]
+          |> Map.put("createdAt", DateTime.to_iso8601(from))
+
+        evidence = NewYou.Commerce.PaystackListEvidence
+        assert {:ok, payload} = evidence.normalize(shape, row)
+
+        assert {:ok, :owner_unresolved} =
+                 evidence.apply(shape, %{payload: Jason.decode!(Jason.encode!(payload))})
 
         assert :ok =
                  HostedPaymentEvidence.ingest_paystack_dispute_fixture(
@@ -6426,14 +7628,35 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
     assert Ash.get!(HostedPaymentReceipt, original.id, authorize?: false) == original
   end
 
-  defp with_partial_refund_receiver(intents, run, status \\ "processed") do
+  defp capture_inclusive_window(feed, from, until, now, rows) do
+    assert {:ok, window} = NewYou.Commerce.ProviderListFixture.open(feed, from, until, now)
+
+    for offset <- [0, 1] do
+      assert :ok =
+               NewYou.Commerce.FixtureReconciliation.read_provider_page(
+                 window.id,
+                 DateTime.add(now, offset),
+                 fn _, _, _, 0 -> {:ok, rows, :terminal} end
+               )
+    end
+
+    window
+  end
+
+  defp inclusive_observations(window_id) do
+    NewYou.Commerce.ReconciliationObservation
+    |> Ash.Query.filter(window_id == ^window_id)
+    |> Ash.read!(authorize?: false)
+  end
+
+  defp with_partial_refund_receiver(intents, run, status \\ "processed", ids \\ %{}) do
     accepted = start_supervised!({Agent, fn -> [] end}, id: :partial_refunds)
 
     refund_data =
       Map.new(intents, fn intent ->
         {intent.reference,
          %{
-           "id" => large_provider_id(),
+           "id" => Map.get_lazy(ids, intent.reference, &large_provider_id/0),
            "reference" => intent.reference,
            "transaction" => %{"id" => intent.transaction_id},
            "amount" => intent.amount_minor,
@@ -8512,6 +9735,62 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
   end
 
   defp record_dispute_case_query_rows(_, _, _, _), do: :ok
+
+  defp qualify_dispute_while_observation_waits(case_record, observation, now, outcome) do
+    initial = Ash.get!(PaystackDisputeReceipt, case_record.last_receipt_id, authorize?: false)
+    terminal_fixture_receipt(case_record, initial)
+    parent = self()
+
+    owner =
+      start_contender(parent, fn ->
+        Ash.transact(Purchase, fn ->
+          current = qualify_paystack_dispute(case_record.id, outcome)
+          send(parent, {:owner_changed, self()})
+
+          receive do
+            :commit_owner -> current
+          after
+            5_000 -> raise "owner transition did not receive commit signal"
+          end
+        end)
+      end)
+
+    scanner =
+      start_contender(parent, fn ->
+        NewYou.Commerce.FixtureReconciliation.qualify(observation.id, DateTime.add(now, 2))
+      end)
+
+    owner_pid = owner.pid
+    scanner_pid = scanner.pid
+    assert_receive {:ready, ^owner_pid, owner_backend}, 2_000
+    assert_receive {:ready, ^scanner_pid, scanner_backend}, 2_000
+    refute owner_backend == scanner_backend
+    send(owner_pid, :contend)
+    assert_receive {:owner_changed, ^owner_pid}, 2_000
+    send(scanner_pid, :contend)
+    assert_dispute_sql_wait(scanner_backend, owner_backend, 75)
+    send(owner.pid, :commit_owner)
+    assert {:ok, current} = Task.await(owner)
+    assert :ok = Task.await(scanner)
+    current
+  end
+
+  defp assert_dispute_sql_wait(scanner_backend, owner_backend, attempts) do
+    assert attempts > 0,
+           "observation qualification must wait for the owning PostgreSQL transaction"
+
+    case Repo.query!("SELECT $2::integer = ANY(pg_blocking_pids($1::integer))", [
+           scanner_backend,
+           owner_backend
+         ]).rows do
+      [[true]] ->
+        :ok
+
+      [[false]] ->
+        Process.sleep(20)
+        assert_dispute_sql_wait(scanner_backend, owner_backend, attempts - 1)
+    end
+  end
 
   defp contend(operation), do: contend_pair(operation, operation)
 

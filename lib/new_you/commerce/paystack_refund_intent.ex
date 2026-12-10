@@ -150,6 +150,21 @@ defmodule NewYou.Commerce.PaystackRefundIntent do
     # Digest-only obligations exist solely for the loopback proof. Genuine
     # dispatch requires an independently retained Commerce correction.
     if Mix.env() == :test do
+      update :resume_discovered_read do
+        public? false
+        accept []
+
+        change filter(
+                 expr(
+                   state == :unresolved and not is_nil(claim_id) and
+                     not is_nil(fixture_port) and not is_nil(fixture_certificate) and
+                     is_nil(reconcile_after) and reconcile_round < 6
+                 )
+               )
+
+        change set_attribute(:reconcile_after, &__MODULE__.recovery_now/0)
+      end
+
       create :record_obligation do
         public? false
 

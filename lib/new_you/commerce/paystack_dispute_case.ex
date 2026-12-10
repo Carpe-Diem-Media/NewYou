@@ -628,6 +628,7 @@ defmodule NewYou.Commerce.PaystackDisputeCase do
 
           changeset
           |> Ash.Changeset.force_change_attribute(:state, outcome)
+          |> Ash.Changeset.force_change_attribute(:last_receipt_id, evidence_receipt_id)
           |> Ash.Changeset.force_change_attribute(:qualified_effect, effect)
           |> Ash.Changeset.force_change_attribute(:effect_version, current.effect_version + 1)
           |> Ash.Changeset.force_change_attribute(

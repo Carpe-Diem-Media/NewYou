@@ -6,7 +6,7 @@
     "WELL-221"
   ],
   "implementation_revision": {
-    "git_sha": "ab96ff2ebfabb66bbef22baaae143c37ade2aae2",
+    "git_sha": "2eb81fb92386671b2c17b3084490fef958a1f461",
     "semantics": "Provider-disabled refund dispatch, recoverable capped reads, source-qualified excess, durable provider ID conflict classification and privacy-safe Entitlements convergence."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -878,13 +878,13 @@
       "id": "transport",
       "path": "lib/new_you/commerce/paystack_checkout.ex",
       "symbol": "def build_refund(",
-      "sha256": "b8fbc885c5dfdf2650c36157e0d4e8aa15903755721634f8540475f338e4ceec"
+      "sha256": "ce14499f5a8de20997df1947a9b4c795eb310e8cc2aee888f9eed9438498180b"
     },
     {
       "id": "ingress",
       "path": "lib/new_you/commerce/hosted_payment_evidence.ex",
       "symbol": "def ingest(raw",
-      "sha256": "e491ad4bc949df585abac5e5cfcc85916340c6e6d2f93eda4daaf9c596cb58df"
+      "sha256": "5f9b4757e2304dcf75ad9200e510857c7ffe385a7d076da02d580d6aca4cc4a6"
     },
     {
       "id": "entitlements",
@@ -932,7 +932,7 @@
       "id": "roundtrip",
       "path": "test/new_you/commerce/migration_roundtrip_test.exs",
       "symbol": "refund migrations roundtrip",
-      "sha256": "af5578d163179974128041e4ade074ad68a0ed10c82c3cd2d5c2d3c3271ff049"
+      "sha256": "1e6ac7c3a9f7f326a97b417d9579700232bc30d38d00aa32a9e32ab89cf28b30"
     },
     {
       "id": "migration_1",
@@ -986,7 +986,7 @@
       "id": "well194_lookup_fixture",
       "path": "lib/new_you/commerce/paystack_checkout.ex",
       "symbol": "def build_refund_lookup",
-      "sha256": "b8fbc885c5dfdf2650c36157e0d4e8aa15903755721634f8540475f338e4ceec"
+      "sha256": "ce14499f5a8de20997df1947a9b4c795eb310e8cc2aee888f9eed9438498180b"
     },
     {
       "id": "well194_observation_proof",

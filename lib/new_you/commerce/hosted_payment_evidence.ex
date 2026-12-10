@@ -404,6 +404,77 @@ defmodule NewYou.Commerce.HostedPaymentEvidence do
     @spec verify_due(Ecto.UUID.t()) :: :ok | {:error, :unavailable}
     def verify_due(id), do: Repo.without_query_telemetry(fn -> run_due_verify(id) end)
 
+    if Mix.env() == :test do
+      @doc false
+      def verify_provider_list_due(id, %{port: port, certificate: certificate} = listener)
+          when port in 1..65_535 and is_binary(certificate) do
+        Repo.without_query_telemetry(fn ->
+          with false <- Ash.DataLayer.in_transaction?(HostedDispatch),
+               {:ok, gate} <- PaystackVerifyGate.acquire() do
+            verify_provider_list_reservation(id, listener, gate)
+          else
+            :paused -> :ok
+            _ -> {:error, :unavailable}
+          end
+        end)
+      end
+
+      defp verify_provider_list_reservation(id, listener, gate) do
+        with {:ok, {:ok, %HostedDispatch{} = attempt}} <-
+               Ash.transact(HostedDispatch, fn -> reserve_provider_list_verify(id) end),
+             true <- committed_verify_reservation?(attempt),
+             true <- PaystackVerifyGate.ready?(gate) do
+          observe_provider_list_verify(attempt, listener, gate)
+        else
+          _ ->
+            PaystackVerifyGate.complete(gate, 0)
+            {:error, :unavailable}
+        end
+      end
+
+      defp observe_provider_list_verify(attempt, listener, gate) do
+        started_at = System.monotonic_time()
+
+        response =
+          attempt.reference
+          |> PaystackCheckout.build_verify(listener)
+          |> Req.Request.run_request()
+          |> elem(1)
+
+        {raw, observation, delay} = observe_paystack_response(response)
+        finished = PaystackVerifyGate.complete(gate, delay)
+        emit_verify_read(started_at, delay, observation)
+
+        with :ok <- finished,
+             {:ok, receipt} <-
+               record(:verify, raw, attempt.reference, observation, :voelgoedwinkel),
+             :ok <- apply_verify_receipt(receipt.id) do
+          retain_verify_reason(attempt, receipt.id, observation)
+        end
+      end
+
+      defp reserve_provider_list_verify(id) do
+        now = DateTime.utc_now()
+
+        with {:ok, %HostedDispatch{} = attempt} <-
+               HostedDispatch
+               |> Ash.Query.filter(
+                 attempt_id == ^id and integration == :voelgoedwinkel and
+                   environment == :test and not is_nil(claim_id) and verify_after <= ^now
+               )
+               |> Ash.Query.lock(:for_update)
+               |> Ash.read_one(authorize?: false) do
+          round = next_round(attempt)
+          delay = min(30 * Integer.pow(2, round - 1), 900)
+
+          Ash.update(attempt, %{verify_round: round, verify_after: DateTime.add(now, delay)},
+            action: :defer_verify,
+            authorize?: false
+          )
+        end
+      end
+    end
+
     if Mix.env() == :dev do
       @doc false
       def verify_excess(binding_id, operation_id) do
@@ -563,24 +634,27 @@ defmodule NewYou.Commerce.HostedPaymentEvidence do
 
     # An Ash transaction can release a savepoint in the implicit Sandbox transaction.
     # Confirm the exact reservation from a separate connection before sending HTTP.
-    defp verify_committed_reservation(
-           %HostedDispatch{attempt_id: id, verify_after: due, verify_round: round} = attempt,
-           gate
-         ) do
-      visible? =
-        independently_visible?(fn ->
-          match?(
-            {:ok, %HostedDispatch{verify_after: ^due, verify_round: ^round}},
-            Ash.get(HostedDispatch, id, authorize?: false, error?: false, timeout: 1_000)
-          )
-        end)
-
-      if visible? and DateTime.after?(due, DateTime.utc_now()) do
+    defp verify_committed_reservation(attempt, gate) do
+      if committed_verify_reservation?(attempt) do
         verify(attempt, gate)
       else
         finish_read(attempt, gate, 0)
         {:error, :unavailable}
       end
+    end
+
+    defp committed_verify_reservation?(%HostedDispatch{
+           attempt_id: id,
+           verify_after: due,
+           verify_round: round
+         }) do
+      DateTime.after?(due, DateTime.utc_now()) and
+        independently_visible?(fn ->
+          match?(
+            {:ok, %HostedDispatch{verify_after: ^due, verify_round: ^round}},
+            Ash.get(HostedDispatch, id, authorize?: false, error?: false, timeout: 1_000)
+          )
+        end) and DateTime.after?(due, DateTime.utc_now())
     end
 
     defp reserve_verify(id) do
@@ -661,11 +735,7 @@ defmodule NewYou.Commerce.HostedPaymentEvidence do
       # If persistence fails, the shared lease remains unavailable until it expires.
       finished = finish_read(attempt, gate, retry_after)
 
-      :telemetry.execute(
-        [:new_you, :commerce, evidence_event(), :verify],
-        %{duration: System.monotonic_time() - started_at, retry_after: retry_after},
-        %{outcome: observation.outcome}
-      )
+      emit_verify_read(started_at, retry_after, observation)
 
       with {:ok, reservation} <- finished,
            {:ok, receipt} <- record(:verify, raw, attempt.reference, observation),
@@ -674,6 +744,14 @@ defmodule NewYou.Commerce.HostedPaymentEvidence do
       else
         _ -> {:error, :unavailable}
       end
+    end
+
+    defp emit_verify_read(started_at, retry_after, observation) do
+      :telemetry.execute(
+        [:new_you, :commerce, evidence_event(), :verify],
+        %{duration: System.monotonic_time() - started_at, retry_after: retry_after},
+        %{outcome: observation.outcome}
+      )
     end
 
     defp apply_verify_receipt(id) do
