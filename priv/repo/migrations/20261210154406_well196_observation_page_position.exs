@@ -17,8 +17,9 @@ defmodule NewYou.Repo.Migrations.Well196ObservationPagePosition do
     schema = prefix() || "public"
     table = ~s("#{schema}".commerce_reconciliation_observations)
 
+    execute("LOCK TABLE #{table} IN ACCESS EXCLUSIVE MODE")
+
     execute("""
-    LOCK TABLE #{table} IN ACCESS EXCLUSIVE MODE;
     DO $$
     BEGIN
       IF EXISTS (SELECT 1 FROM #{table} WHERE page_position IS NOT NULL) THEN

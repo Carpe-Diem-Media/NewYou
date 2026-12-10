@@ -27,8 +27,9 @@ defmodule NewYou.Repo.Migrations.Well196PageAndReadFences do
   end
 
   def down do
+    execute("LOCK TABLE #{gate_table()} IN ACCESS EXCLUSIVE MODE")
+
     execute("""
-    LOCK TABLE #{gate_table()} IN ACCESS EXCLUSIVE MODE;
     DO $$
     BEGIN
       IF EXISTS (SELECT 1 FROM #{gate_table()}
@@ -37,8 +38,9 @@ defmodule NewYou.Repo.Migrations.Well196PageAndReadFences do
         RAISE EXCEPTION 'An active Paystack TEST List fence prevents rollback';
       END IF;
     END $$;
-    DELETE FROM #{gate_table()} WHERE scope = 'voelgoedwinkel_test_list';
     """)
+
+    execute("DELETE FROM #{gate_table()} WHERE scope = 'voelgoedwinkel_test_list'")
 
     drop_if_exists constraint(:commerce_paystack_verify_gates, :paystack_verify_gate_scope)
 
