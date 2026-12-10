@@ -191,18 +191,17 @@ defmodule NewYou.Commerce.PaystackListIntegrationTest do
       |> Plug.Conn.send_resp(429, "")
     end
 
-    HostedCheckoutReceiver.with_bound_receiver(reply, fn listener, _ ->
+    HostedCheckoutReceiver.with_bound_receiver(reply, fn listener, tag ->
       reader = fn feed, start_at, end_at, position ->
         PaystackListPage.fetch(feed, start_at, end_at, position, listener)
       end
 
       assert :ok = FixtureReconciliation.read_provider_page(window.id, now, reader)
+      assert_receive {^tag, "GET", "/refund", _, _}
       assert {:ok, peer} = NewYou.Commerce.ProviderListFixture.open(:payment, from, now, now)
 
-      assert :ok =
-               FixtureReconciliation.read_provider_page(peer.id, now, fn _, _, _, _ ->
-                 flunk("the TEST List cooldown must cover an independently due window")
-               end)
+      assert :ok = FixtureReconciliation.read_provider_page(peer.id, now, reader)
+      refute_receive {^tag, "GET", _, _, _}
 
       assert {:ok, %{position: 0, reason: :unavailable}} = FixtureReconciliation.status(peer.id)
     end)
