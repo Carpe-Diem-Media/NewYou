@@ -7,7 +7,7 @@
     "WELL-196"
   ],
   "implementation_revision": {
-    "git_sha": "53b7ac3cb4112f1328379a93ce29aa338127410f",
+    "git_sha": "dc667211caba659bbf8040df9067e09ebf8c4624",
     "semantics": "TEST-only fenced fixture and provider-shaped loopback page intake with separate provenance, bounded replay and owner qualification. Genuine provider reads remain separately gated."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -642,7 +642,8 @@
       "path": "test/new_you/commerce/paystack_list_integration_test.exs",
       "cases": [
         "Loopback pagination, changing short pages, timeout and per-feed 429 resume",
-        "Separate provider provenance and retained unresolved evidence"
+        "Separate provider provenance and retained unresolved evidence",
+        "Equal-time IDs and shifted offset pages across overlapping passes for all three feeds"
       ],
       "proves": "Controlled provider-shaped transport and durable intake behavior.",
       "limits": "Synthetic loopback only; provider semantics and credentials are not qualified.",
@@ -841,7 +842,7 @@
       "id": "list_integration",
       "path": "test/new_you/commerce/paystack_list_integration_test.exs",
       "symbol": "defmodule NewYou.Commerce.PaystackListIntegrationTest",
-      "sha256": "9894952cb5f496ec8dcbf858d3a4c441778e7ef1b60d21075fff682f8a809b92"
+      "sha256": "07970577cea9536da54d5e4b55677f82fb26260696d3cdc0543836c56c9ad242"
     },
     {
       "id": "list_request",
