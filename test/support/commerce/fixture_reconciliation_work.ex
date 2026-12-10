@@ -14,7 +14,7 @@ defmodule NewYou.Commerce.FixtureReconciliationWork do
         read_page(id, now)
 
       :qualify ->
-        qualify(id, now)
+        NewYou.Repo.without_query_telemetry(fn -> qualify(id, now) end)
     end
   end
 

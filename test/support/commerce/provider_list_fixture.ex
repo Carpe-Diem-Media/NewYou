@@ -18,6 +18,16 @@ defmodule NewYou.Commerce.ProviderListFixture do
 
   defp track(error), do: error
 
+  def expire_cooldown do
+    Repo.query!("""
+    UPDATE commerce_paystack_verify_gates
+    SET unavailable_until = now()
+    WHERE scope = 'voelgoedwinkel_test_list' AND token IS NULL
+    """)
+
+    :ok
+  end
+
   defp cleanup(window_id) do
     Sandbox.unboxed_run(Repo, fn ->
       id = Ecto.UUID.dump!(window_id)

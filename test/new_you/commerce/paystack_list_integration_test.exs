@@ -549,13 +549,5 @@ defmodule NewYou.Commerce.PaystackListIntegrationTest do
       transaction: %{id: id, reference: "ref", amount: 100, currency: "ZAR", domain: "test"}
     }
 
-  defp expire_list_cooldown do
-    Repo.query!("""
-    UPDATE commerce_paystack_verify_gates
-    SET unavailable_until = now(), token = NULL
-    WHERE scope = 'voelgoedwinkel_test_list'
-    """)
-
-    :ok
-  end
+  defp expire_list_cooldown, do: NewYou.Commerce.ProviderListFixture.expire_cooldown()
 end

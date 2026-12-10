@@ -346,6 +346,8 @@ defmodule NewYou.Commerce.FixtureReconciliationRecoveryTest do
                    end)
 
           assert %{position: 0, retry_at: retry_at, reason: :rate_limited} = status(id)
+          assert DateTime.diff(retry_at, now) >= 120
+          assert :ok = NewYou.Commerce.ProviderListFixture.expire_cooldown()
           reads = :counters.new(1, [])
 
           reader = fn :payment, _, _, position ->
