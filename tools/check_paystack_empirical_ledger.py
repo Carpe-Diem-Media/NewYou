@@ -1,7 +1,7 @@
 """Validate the Paystack FP-002 empirical ledger (stdlib only).
 
 Checks the v1.0.3 stage table against the v1.0.2 routing matrix and the deep v0.11.0 case headings,
-recomputes the summary counts, verifies frozen file hashes, and scans the ledger for secret-like values.
+validates receipt references, summary counts and hashes, and scans for secret-like values.
 
 Usage: python3 tools/check_paystack_empirical_ledger.py
 """
@@ -24,8 +24,8 @@ LEDGER_FILES = [
     README,
 ]
 
-VOCAB = {"NOT_EXECUTED", "PASS", "PASS-SCOPED", "FAIL", "INCONCLUSIVE", "GOVERNED_NA"}
-EXECUTED = {"PASS", "PASS-SCOPED", "FAIL", "INCONCLUSIVE"}
+VOCAB = {"NOT_EXECUTED", "PASS", "FAIL", "INCONCLUSIVE", "GOVERNED_NA"}
+EXECUTED = {"PASS", "FAIL", "INCONCLUSIVE"}
 
 SECRET_PATTERNS = [
     (re.compile(r"\b(?:sk|rk|pk)_(?:test|live)_[A-Za-z0-9]{6,}"), "Paystack key material"),
@@ -48,17 +48,31 @@ def v102_routing():
         if not m:
             continue
         stages = re.findall(r"([A-Z][A-Z0-9_]+)=NOT_EXECUTED", line)
-        routing[m.group(1)] = stages
+        wave = line.split("|")[3].strip().strip("`")
+        routing[m.group(1)] = (wave, stages)
     return routing
 
 
-def v103_rows():
-    rows = []
-    for line in MANIFEST_V103.read_text(encoding="utf-8").splitlines():
-        m = re.match(r"\| `(PAYSTACK-EV-[0-9A-Z]+)` \| ([^|]+) \| `([^`]+)` \| `([^`]+)` \|", line)
-        if m:
-            rows.append(m.groups())
-    return rows
+RECEIPT = re.compile(
+    r"https://app\.plane\.so/symphony-development/browse/WELL-\d+"
+    r"#comment-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}"
+    r"|https://github\.com/Carpe-Diem-Media/NewYou/pull/\d+#pullrequestreview-\d+"
+)
+
+
+def stage_rows(body):
+    for line in body.splitlines():
+        fields = [field.strip() for field in line.strip("|").split("|")]
+        if len(fields) == 7 and re.fullmatch(r"`PAYSTACK-EV-[0-9A-Z]+`", fields[0]):
+            case, wave, stage, disposition, _, evidence, _ = fields
+            yield case.strip("`"), wave, stage.strip("`"), disposition.strip("`"), evidence
+
+
+def redaction_errors(path, body):
+    for number, line in enumerate(body.splitlines(), start=1):
+        for pattern, category in SECRET_PATTERNS:
+            if pattern.search(line):
+                yield f"{path.name}:{number}: {category}"
 
 
 def summary_values(text):
@@ -70,28 +84,59 @@ def summary_values(text):
     return values
 
 
+def validate_stage_rows(rows, routing):
+    expected = {(case, wave, stage) for case, (wave, stages) in routing.items()
+                for stage in stages}
+    actual = [(case, wave, stage) for case, wave, stage, _, _ in rows]
+    if len(actual) != len(expected) or set(actual) != expected:
+        yield "case, wave or stage parity differs from v1.0.2"
+    for case, _, stage, disposition, evidence in rows:
+        if disposition not in VOCAB:
+            yield f"{case} {stage}: invalid disposition"
+        elif disposition != "NOT_EXECUTED" and not RECEIPT.search(evidence):
+            yield f"{case} {stage}: missing disposition receipt"
+
+
+def validate_summary(body, expected, label):
+    got = summary_values(body)
+    for key, value in expected.items():
+        if got.get(key) != value:
+            yield f"{label}: missing or incorrect summary row for {key}"
+
+
+def validate_digests(readme, paths):
+    for path in paths:
+        matches = re.findall(
+            rf"^\| `{re.escape(path.name)}` \| — \| `([0-9a-f]{{64}})` \| current \|$",
+            readme, re.MULTILINE,
+        )
+        if matches != [sha256(path)]:
+            yield f"{path.name}: missing or incorrect current digest"
+
+
 def main():
     errors = []
+    for path in LEDGER_FILES:
+        if not path.is_file():
+            errors.append(f"{path.name}: missing ledger file")
+        else:
+            errors.extend(redaction_errors(path, path.read_text(encoding="utf-8")))
+    if errors:
+        for error in errors:
+            print(error)
+        return 1
 
     routing = v102_routing()
-    if len(routing) != 59:
-        errors.append(f"v1.0.2 routing has {len(routing)} cases, expected 59")
-    expected_slots = {(c, st) for c, sts in routing.items() for st in sts}
-    if len(expected_slots) != 85:
-        errors.append(f"v1.0.2 routing has {len(expected_slots)} stage slots, expected 85")
+    if len(routing) != 59 or sum(len(stages) for _, stages in routing.values()) != 85:
+        errors.append("expected 59 historical cases and 85 stage slots")
 
-    rows = v103_rows()
-    got_slots = [(c, st) for c, _, st, _ in rows]
-    if len(rows) != 85 or len(set(got_slots)) != 85:
-        errors.append(f"v1.0.3 table has {len(rows)} rows ({len(set(got_slots))} unique), expected 85")
-    if set(got_slots) != expected_slots:
-        missing = sorted(expected_slots - set(got_slots))
-        extra = sorted(set(got_slots) - expected_slots)
-        errors.append(f"stage slots differ from v1.0.2: missing={missing} extra={extra}")
-
-    for case, _, stage, disp in rows:
-        if disp not in VOCAB:
-            errors.append(f"{case} {stage}: unknown disposition {disp}")
+    manifest = MANIFEST_V103.read_text(encoding="utf-8")
+    readme = README.read_text(encoding="utf-8")
+    rows = list(stage_rows(manifest))
+    errors.extend(validate_stage_rows(rows, routing))
+    for number, line in enumerate(LEDGER_FILES[1].read_text(encoding="utf-8").splitlines(), 1):
+        if re.match(r"^\| RUN-\d+ ", line) and not RECEIPT.search(line.rsplit("|", 2)[-2]):
+            errors.append(f"{LEDGER_FILES[1].name}:{number}: missing run receipt")
 
     deep_cases = set(re.findall(r"^### (PAYSTACK-EV-[0-9A-Z]+)", DEEP.read_text(encoding="utf-8"), re.MULTILINE))
     if len(deep_cases) != 59:
@@ -99,12 +144,12 @@ def main():
     if deep_cases != set(routing):
         errors.append(f"deep headings differ from manifest cases: {sorted(deep_cases ^ set(routing))}")
 
-    cases = {c for c, _, _, _ in rows}
-    executed_cases = {c for c, _, _, d in rows if d in EXECUTED}
-    executed_slots = [1 for _, _, _, d in rows if d in EXECUTED]
+    cases = {c for c, _, _, _, _ in rows}
+    executed_cases = {c for c, _, _, d, _ in rows if d in EXECUTED}
+    executed_slots = [1 for _, _, _, d, _ in rows if d in EXECUTED]
     fully = 0
     for c in cases:
-        dispositions = [d for cc, _, _, d in rows if cc == c]
+        dispositions = [d for cc, _, _, d, _ in rows if cc == c]
         if all(d in {"PASS", "GOVERNED_NA"} for d in dispositions):
             fully += 1
 
@@ -113,20 +158,12 @@ def main():
         "Fully satisfied cases": f"{fully} / 59",
         "Executed stage slots": f"{len(executed_slots)} / 85",
     }
-    text = MANIFEST_V103.read_text(encoding="utf-8")
     for disp in sorted(VOCAB):
-        expected[f"Stage dispositions: `{disp}`"] = str(sum(1 for _, _, _, d in rows if d == disp))
+        expected[f"Stage dispositions: `{disp}`"] = str(sum(1 for _, _, _, d, _ in rows if d == disp))
 
-    got = summary_values(text)
-    for label, value in expected.items():
-        found = None
-        for key, val in got.items():
-            if key.startswith(label):
-                found = val.replace("**", "")
-        if found is None:
-            errors.append(f"summary row missing: {label}")
-        elif found != value:
-            errors.append(f"summary mismatch for {label}: file={found} derived={value}")
+    errors.extend(validate_summary(manifest, expected, MANIFEST_V103.name))
+    errors.extend(validate_summary(readme, expected, README.name))
+    errors.extend(validate_digests(readme, LEDGER_FILES[:-1]))
 
     # Current digests at 5f8968fe. The v1.0.2 bundle README records older digests, because
     # path-reference edits landed after the bundle was recorded (see README §Hashes).
@@ -137,15 +174,6 @@ def main():
     for path, digest in frozen.items():
         if sha256(path) != digest:
             errors.append(f"frozen file hash changed: {path.relative_to(ROOT)}")
-
-    for path in LEDGER_FILES:
-        if not path.exists():
-            errors.append(f"missing ledger file: {path.relative_to(ROOT)}")
-            continue
-        body = path.read_text(encoding="utf-8")
-        for pattern, label in SECRET_PATTERNS:
-            for m in pattern.finditer(body):
-                errors.append(f"{path.relative_to(ROOT)}: possible {label}: {m.group(0)[:24]}")
 
     print(f"cases={len(cases)} slots={len(rows)} executed_cases={len(executed_cases)} "
           f"fully_satisfied={fully} executed_slots={len(executed_slots)}")

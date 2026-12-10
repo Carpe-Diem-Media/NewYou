@@ -4,10 +4,21 @@
 - **Patch character:** EVIDENCE RECONCILIATION ONLY — no provider request, no new provider semantics, no Product or Architecture change, no EV case change
 - **Repository baseline:** `5f8968fe2882b4586c1f59a489646c0ed6f1dc96`
 - **Provider validation status:** `OQ-004 / FP-002 APPLICABLE SCOPE — BLOCKED ON EMPIRICAL TESTS`
-- **DEC-314 (Product):** present in `docs/governance/product/01_DECISIONS_v1.22.0.md`; the partial-reversal "record financial loss" wording is a Master Gate question (see the gap register G-01)
-- **Empirical stage results:** scoped observations recorded at v1.0.3. No whole-stage `PASS` exists.
-- **Execution summary (derived, v1.0.3):** cases with any executed stage `18 / 59`; fully satisfied cases `0 / 59`; executed stage slots `22 / 85` (`PASS-SCOPED` 15, `INCONCLUSIVE` 7, `PASS` 0, `FAIL` 0, `NOT_EXECUTED` 63)
+- **Product authority:** DEC-314 and Product §21R.2 settle G-01. EV-049 empirical attribution proof remains open.
 - **Deep provenance ledger:** `docs/delivery/jit/paystack_validation/deep/NEWYOU_PAYSTACK_VALIDATION_PREJIT_WORKING_v0.11.0.md`
+
+## Execution summary (derived)
+
+| Measure | v1.0.3 value |
+|---|---:|
+| Cases with any executed stage | 18 / 59 |
+| Fully satisfied cases | 6 / 59 |
+| Executed stage slots | 23 / 85 |
+| Stage dispositions: `FAIL` | 0 |
+| Stage dispositions: `GOVERNED_NA` | 0 |
+| Stage dispositions: `INCONCLUSIVE` | 8 |
+| Stage dispositions: `NOT_EXECUTED` | 62 |
+| Stage dispositions: `PASS` | 15 |
 
 ## Start here
 
@@ -24,12 +35,12 @@ Superseded working files (v1.0.2 gap register, manifest, evidence index, and thi
 
 Before executing any empirical case, load its exact `### PAYSTACK-EV-...` definition from the deep v0.11.0 ledger unless the full setup, PASS and FAIL definition has been promoted into the empirical manifest. The one-line purpose in the manifest is not enough to invent a test procedure.
 
-Use the compact contract for semantics, the v1.0.3 manifest for stage routing and disposition, and the deep ledger for detailed procedure and provenance. If they conflict, STOP and patch the working proof artifact rather than reconciling silently.
+Use the compact contract for semantics, the v1.0.3 manifest for stage routing and disposition, and the deep ledger for detailed procedure and provenance. Escalate any conflict before executing a case.
 
 ## What v1.0.3 changed
 
 - The v1.0.2 statement "empirical stage results recorded: NONE" is superseded. Stage dispositions now come from the most recent Master Gate disposition that names the exact case and stage. Author-only results remain `NOT_EXECUTED` and are flagged.
-- A working marker `PASS-SCOPED` records a Master Gate-accepted PASS limited to a named scope. It counts as executed, never satisfies a stage, and is subject to Master Gate confirmation (manifest §5 item 1). The compact contract v1.0.0 is not edited.
+- Stage dispositions use the five existing values. Run observations and scope limits are recorded alongside them.
 - Authority pointers were corrected to the current governance router (see evidence index §1). `CURRENT_AUTHORITY_MANIFEST_v1.0.0.json` is frozen provenance and is not a current router.
 - The v1.0.2 gap register, manifest and evidence index are preserved. Their content is not rewritten.
 
@@ -38,7 +49,7 @@ Use the compact contract for semantics, the v1.0.3 manifest for stage routing an
 Use this procedure whenever a new run is reconciled into this pack. Reconciliation does not authorise a new run.
 
 1. **Check authority.** Confirm the run was authorised by the owner or Master Gate for that exact scope. A run without that authority is recorded as an observation only, and no stage is credited.
-2. **Add a run record.** Add one row to the run register in the evidence index (§7), using a sanitised `RUN-nn` alias. Record the UTC time, scope, outcome as recorded, stages affected, and the authority reference. Never include keys, authorisation codes, checkout URLs, card data or customer identifiers.
+2. **Add a run record.** Add one row to the run register in the evidence index (§7), using a sanitised `RUN-nn` alias. Record exact UTC, source revision and runner digest, isolation, authorization and limits, actual operation counts, fault point, expected and observed outcomes, safe aliases, applicable stage and exact run/review links. Mark missing fields unavailable. Keep source payloads in approved private custody. Never include keys, authorisation codes, checkout URLs, card data or customer identifiers.
 3. **Update a disposition only on Master Gate.** A stage moves only when a Master Gate comment names that exact case and stage. Record the disposition in the manifest table with its scope limit. An author-reported result stays `NOT_EXECUTED` until that disposition exists.
 4. **Keep history.** Earlier dispositions are superseded by a later named disposition, not erased. Cite the superseded disposition in the evidence index.
 5. **Flag shared identifiers and conflicts.** Where a proof identifier is cited for more than one stage, or two comments disagree, add a flag to manifest §5 and do not choose silently.
@@ -51,14 +62,9 @@ Use this procedure whenever a new run is reconciled into this pack. Reconciliati
 python3 -I tools/check_paystack_empirical_ledger.py
 ```
 
-The checker is stdlib-only. It verifies that:
+The checker validates case, wave and stage parity, the five canonical dispositions, disposition and run receipt locators, both summaries, and the current and selected historical digests. A supplementary pattern scan reports file, line and category only. Review the sanitized evidence for sensitive content before publication.
 
-- the v1.0.3 stage table has 85 rows whose slots match the v1.0.2 routing matrix;
-- the deep v0.11.0 ledger has 59 `### PAYSTACK-EV-` headings that match the manifest cases;
-- every disposition uses the contract vocabulary plus the `PASS-SCOPED` working marker;
-- every summary count in the manifest equals the count derived from its table;
-- the frozen v1.0.2 manifest and deep v0.11.0 ledger match their current digests (§ File hashes);
-- the ledger files contain no Paystack key material, authorisation codes, checkout URLs, PAN-like digit runs, email addresses or bearer tokens.
+Run the focused negative tests with `python3 -m unittest tests.test_paystack_empirical_ledger`.
 
 ## File hashes
 
@@ -72,22 +78,20 @@ Two sets of hashes are recorded. The v1.0.2 bundle column is what the v1.0.2 bun
 | `NEWYOU_PAYSTACK_EVIDENCE_INDEX_WORKING_v1.0.2.md` | `6d25e419d6c20ea0aa8d2218def381ba679c2dbc1430b6441594ee1dae5b0764` | `97fd4fd18dcaee6d42466440524c3fd617d9b7ac229aba7ea5bb7da94a88c178` | preserved; path-reference drift since bundle |
 | `deep/NEWYOU_PAYSTACK_VALIDATION_PREJIT_WORKING_v0.11.0.md` | `8399645c5c7f8ecb4e5d263b3c37379e7d710262ad9b7b388929bca3c54d0a6d` | `7a94df2acc7bba3c0593af0910235991a830a021e7f0dddbb3018085d2625e15` | unchanged content; path-reference drift since bundle |
 | `docs/history/delivery-packs/paystack_validation/deep/archive/NEWYOU_PAYSTACK_VALIDATION_PREJIT_WORKING_v0.10.0.md` | `770a32bc3217443c2fbcbd47fe1919de027226fc078f83f2a556f79972814aaa` | `770a32bc3217443c2fbcbd47fe1919de027226fc078f83f2a556f79972814aaa` | archived, unchanged |
-| `NEWYOU_PAYSTACK_EMPIRICAL_MANIFEST_WORKING_v1.0.3.md` | — | `ce808cfeb92cefe37b9815863c1ef5b5aaf22a5e7a8efb8b1ce84e3f54e19a64` | current |
-| `NEWYOU_PAYSTACK_GAP_REGISTER_WORKING_v1.0.3.md` | — | `6ca5692ad383c5097d2f1b229b598c7f0da418fa4b461417e028195059413509` | current |
-| `NEWYOU_PAYSTACK_EVIDENCE_INDEX_WORKING_v1.0.3.md` | — | `071c965dc5fa8e79e0e19e1d15a1feb0a8ba033c0032265d128231ee659bdf25` | current |
+| `NEWYOU_PAYSTACK_EMPIRICAL_MANIFEST_WORKING_v1.0.3.md` | — | `cf939009f8b92fdaa6680791f6461c10246658b9c00ebb9f976b3c36fe6e2b57` | current |
+| `NEWYOU_PAYSTACK_GAP_REGISTER_WORKING_v1.0.3.md` | — | `91662d52e8a1472e39a4c716890430b44039ac4eeab773b1178fabc931d16060` | current |
+| `NEWYOU_PAYSTACK_EVIDENCE_INDEX_WORKING_v1.0.3.md` | — | `0fcc846391d426eec73fdba53a7fe70a5f3aefe0ca9ac9692349d53976c1850c` | current |
 
-The v1.0.3 manifest and index digests above are the values at the time this README was written. Any later edit changes them, and the README must be updated in the same change.
+The three v1.0.3 document digests above are the values at the time this README was written. Any later edit changes them, and the README must be updated in the same change.
 
-The checker verifies the current digests of the v1.0.2 manifest and the deep v0.11.0 ledger. These are the frozen values in `tools/check_paystack_empirical_ledger.py`. The v1.0.2 bundle column is recorded for provenance only.
+The checker verifies those current documents and the frozen v1.0.2 manifest and deep v0.11.0 ledger. These are the frozen values in `tools/check_paystack_empirical_ledger.py`. The v1.0.2 bundle column is recorded for provenance only.
 
 ## Recommended next empirical action
 
 No empirical action is started by this reconciliation. Any future run needs its own owner and Master Gate authorisation.
 
-The first open items are, in order:
-
-1. Master Gate disposition of the flags in manifest §5, starting with the shared proof identifier `3ac06b18` (item 12) and the `PASS-SCOPED` vocabulary (item 1).
-2. Owner or Master Gate reconciliation of the private custody index against the run register (gap G-11).
-3. The provider-only Wave-1 stages still `NOT_EXECUTED` or `INCONCLUSIVE` under WELL-176, once a Master Gate-cleared preflight exists.
+1. Use the accepted stage dispositions and the explicit outstanding scopes for the next Master Gate decision. Prioritize WELL-176 provider-only Wave 1 and the WELL-190 E1a-07/09 residuals when their respective execution gates permit.
+2. Sequence the selected-stack EV-050 Stage B and later proof with WELL-22, E1c reconciliation with WELL-196, and S3 operator proof with WELL-199. Retain the accepted WELL-191 and WELL-194 scopes. Release evidence stays subject to its own gates.
+3. Inspect private custody only when needed to resolve a specific evidence question. Keep unavailable provenance explicit.
 
 The shortest proof scope remains **Paystack + South Africa + ZAR + card only** as a recommendation, not permanent Product Law.
