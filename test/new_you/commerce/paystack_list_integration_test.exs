@@ -12,7 +12,7 @@ defmodule NewYou.Commerce.PaystackListIntegrationTest do
   test "a loopback page is durably retained as unresolved provider evidence" do
     now = DateTime.utc_now()
     from = DateTime.add(now, -60)
-    assert {:ok, window} = FixtureReconciliation.open_provider(:payment, from, now, now)
+    assert {:ok, window} = NewYou.Commerce.ProviderListFixture.open(:payment, from, now, now)
 
     reply = fn conn, _ ->
       HostedCheckoutReceiver.json(conn, 200, %{
@@ -45,7 +45,7 @@ defmodule NewYou.Commerce.PaystackListIntegrationTest do
   test "a short page requires confirmation before terminal intake" do
     now = DateTime.utc_now()
     from = DateTime.add(now, -60)
-    assert {:ok, window} = FixtureReconciliation.open_provider(:payment, from, now, now)
+    assert {:ok, window} = NewYou.Commerce.ProviderListFixture.open(:payment, from, now, now)
     row = %{"id" => 42, "domain" => "test", "created_at" => DateTime.to_iso8601(from)}
     reader = fn _, _, _, _ -> {:ok, [row], :terminal} end
 
@@ -63,7 +63,7 @@ defmodule NewYou.Commerce.PaystackListIntegrationTest do
   test "a changed short page must be confirmed again" do
     now = DateTime.utc_now()
     from = DateTime.add(now, -60)
-    assert {:ok, window} = FixtureReconciliation.open_provider(:payment, from, now, now)
+    assert {:ok, window} = NewYou.Commerce.ProviderListFixture.open(:payment, from, now, now)
     read = fn id -> fn _, _, _, _ -> {:ok, [%{"id" => id, "domain" => "test"}], :terminal} end end
 
     assert :ok = FixtureReconciliation.read_provider_page(window.id, now, read.(1))
@@ -86,7 +86,12 @@ defmodule NewYou.Commerce.PaystackListIntegrationTest do
 
     for response <- [:server_error, :bad_json, :inconsistent] do
       assert {:ok, window} =
-               FixtureReconciliation.open_provider(:payment, DateTime.add(now, -60), now, now)
+               NewYou.Commerce.ProviderListFixture.open(
+                 :payment,
+                 DateTime.add(now, -60),
+                 now,
+                 now
+               )
 
       reply = fn conn, _ ->
         case response do
@@ -121,7 +126,7 @@ defmodule NewYou.Commerce.PaystackListIntegrationTest do
   test "a rate-limited loopback response retains the checkpoint and defers the window" do
     now = DateTime.utc_now()
     from = DateTime.add(now, -60)
-    assert {:ok, window} = FixtureReconciliation.open_provider(:refund, from, now, now)
+    assert {:ok, window} = NewYou.Commerce.ProviderListFixture.open(:refund, from, now, now)
 
     reply = fn conn, _ ->
       conn
@@ -147,7 +152,7 @@ defmodule NewYou.Commerce.PaystackListIntegrationTest do
     now = DateTime.utc_now()
 
     assert {:ok, window} =
-             FixtureReconciliation.open_provider(:payment, DateTime.add(now, -60), now, now)
+             NewYou.Commerce.ProviderListFixture.open(:payment, DateTime.add(now, -60), now, now)
 
     reply = fn conn, _ ->
       Process.sleep(700)
@@ -171,7 +176,7 @@ defmodule NewYou.Commerce.PaystackListIntegrationTest do
     from = DateTime.add(now, -60)
 
     for feed <- [:payment, :refund, :dispute] do
-      assert {:ok, window} = FixtureReconciliation.open_provider(feed, from, now, now)
+      assert {:ok, window} = NewYou.Commerce.ProviderListFixture.open(feed, from, now, now)
       count = :counters.new(1, [])
 
       reply = fn conn, _ ->
@@ -233,7 +238,7 @@ defmodule NewYou.Commerce.PaystackListIntegrationTest do
     now = DateTime.utc_now()
 
     assert {:ok, window} =
-             FixtureReconciliation.open_provider(:dispute, DateTime.add(now, -60), now, now)
+             NewYou.Commerce.ProviderListFixture.open(:dispute, DateTime.add(now, -60), now, now)
 
     reply = fn conn, _ ->
       HostedCheckoutReceiver.json(conn, 200, %{
@@ -301,7 +306,7 @@ defmodule NewYou.Commerce.PaystackListIntegrationTest do
       end
 
       for feed <- [:payment, :refund, :dispute] do
-        assert {:ok, window} = FixtureReconciliation.open_provider(feed, from, now, now)
+        assert {:ok, window} = NewYou.Commerce.ProviderListFixture.open(feed, from, now, now)
 
         for offset <- 0..3 do
           assert :ok =
@@ -326,7 +331,7 @@ defmodule NewYou.Commerce.PaystackListIntegrationTest do
       end
     end)
 
-    assert {:ok, later} = FixtureReconciliation.open_provider(:payment, from, now, now)
+    assert {:ok, later} = NewYou.Commerce.ProviderListFixture.open(:payment, from, now, now)
 
     assert :ok =
              FixtureReconciliation.read_provider_page(later.id, now, fn _, _, _, _ ->

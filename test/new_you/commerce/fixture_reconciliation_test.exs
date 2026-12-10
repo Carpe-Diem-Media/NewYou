@@ -14,7 +14,7 @@ defmodule NewYou.Commerce.FixtureReconciliationTest do
     now = DateTime.utc_now()
     from = DateTime.add(now, -60)
     assert {:ok, fixture} = Scan.open(:payment, from, now, now)
-    assert {:ok, provider} = Scan.open_provider(:payment, from, now, now)
+    assert {:ok, provider} = NewYou.Commerce.ProviderListFixture.open(:payment, from, now, now)
     assert fixture.source == :local_fixture
     assert provider.source == :paystack_list
     refute fixture.id == provider.id
@@ -25,7 +25,10 @@ defmodule NewYou.Commerce.FixtureReconciliationTest do
 
   test "provider intake retains an unresolved observation without fixture qualification" do
     now = DateTime.utc_now()
-    assert {:ok, provider} = Scan.open_provider(:payment, DateTime.add(now, -60), now, now)
+
+    assert {:ok, provider} =
+             NewYou.Commerce.ProviderListFixture.open(:payment, DateTime.add(now, -60), now, now)
+
     row = %{"id" => 42, "reference" => String.duplicate("a", 32), "domain" => "test"}
 
     assert :ok =
@@ -53,7 +56,9 @@ defmodule NewYou.Commerce.FixtureReconciliationTest do
 
   test "provider correction discovery retains bounded source identity without private fields" do
     now = DateTime.utc_now()
-    assert {:ok, provider} = Scan.open_provider(:dispute, DateTime.add(now, -60), now, now)
+
+    assert {:ok, provider} =
+             NewYou.Commerce.ProviderListFixture.open(:dispute, DateTime.add(now, -60), now, now)
 
     row = %{
       "id" => 77,
@@ -87,7 +92,9 @@ defmodule NewYou.Commerce.FixtureReconciliationTest do
 
   test "refund discovery retains its refund and transaction identities" do
     now = DateTime.utc_now()
-    assert {:ok, provider} = Scan.open_provider(:refund, DateTime.add(now, -60), now, now)
+
+    assert {:ok, provider} =
+             NewYou.Commerce.ProviderListFixture.open(:refund, DateTime.add(now, -60), now, now)
 
     row = %{
       "id" => 77,

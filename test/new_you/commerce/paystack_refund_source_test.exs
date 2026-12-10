@@ -62,7 +62,15 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
         |> Map.put("created_at", DateTime.to_iso8601(DateTime.add(now, -30)))
 
       scan = NewYou.Commerce.FixtureReconciliation
-      assert {:ok, forged_window} = scan.open_provider(:payment, DateTime.add(now, -60), now, now)
+
+      assert {:ok, forged_window} =
+               NewYou.Commerce.ProviderListFixture.open(
+                 :payment,
+                 DateTime.add(now, -60),
+                 now,
+                 now
+               )
+
       forged = Map.merge(row, %{"amount" => 39_901, "requested_amount" => 39_901})
 
       assert :ok =
@@ -77,7 +85,14 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
 
       assert :ok = scan.qualify(forged_observation.id, DateTime.add(now, 1))
       assert is_nil(Ash.get!(HostedDispatch, accepted.attempt_id, authorize?: false).verify_after)
-      assert {:ok, window} = scan.open_provider(:payment, DateTime.add(now, -60), now, now)
+
+      assert {:ok, window} =
+               NewYou.Commerce.ProviderListFixture.open(
+                 :payment,
+                 DateTime.add(now, -60),
+                 now,
+                 now
+               )
 
       assert :ok =
                scan.read_provider_page(window.id, now, fn _, _, _, _ ->
@@ -168,7 +183,14 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
         |> Map.put("created_at", DateTime.to_iso8601(DateTime.add(now, -30)))
 
       scan = NewYou.Commerce.FixtureReconciliation
-      assert {:ok, window} = scan.open_provider(:payment, DateTime.add(now, -60), now, now)
+
+      assert {:ok, window} =
+               NewYou.Commerce.ProviderListFixture.open(
+                 :payment,
+                 DateTime.add(now, -60),
+                 now,
+                 now
+               )
 
       assert :ok =
                scan.read_provider_page(window.id, now, fn _, _, _, _ ->
@@ -198,7 +220,12 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
       assert {:ok, %{complete?: true, unresolved: 0}} = scan.status(window.id)
 
       assert {:ok, mismatch_window} =
-               scan.open_provider(:payment, DateTime.add(now, -60), now, now)
+               NewYou.Commerce.ProviderListFixture.open(
+                 :payment,
+                 DateTime.add(now, -60),
+                 now,
+                 now
+               )
 
       mismatched = Map.merge(row, %{"amount" => 39_901, "requested_amount" => 39_901})
 
@@ -220,7 +247,12 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
       assert Ash.get!(VerifiedPayment, payment.id, authorize?: false) == payment
 
       assert {:ok, outside_window} =
-               scan.open_provider(:payment, DateTime.add(now, -60), now, now)
+               NewYou.Commerce.ProviderListFixture.open(
+                 :payment,
+                 DateTime.add(now, -60),
+                 now,
+                 now
+               )
 
       outside = Map.put(row, "created_at", DateTime.to_iso8601(DateTime.add(now, -61)))
 
@@ -256,7 +288,14 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
         |> put_in(["data", "createdAt"], DateTime.to_iso8601(DateTime.add(now, -30)))
 
       scan = NewYou.Commerce.FixtureReconciliation
-      assert {:ok, window} = scan.open_provider(:dispute, DateTime.add(now, -60), now, now)
+
+      assert {:ok, window} =
+               NewYou.Commerce.ProviderListFixture.open(
+                 :dispute,
+                 DateTime.add(now, -60),
+                 now,
+                 now
+               )
 
       assert :ok =
                scan.read_provider_page(window.id, now, fn _, _, _, _ ->
@@ -322,7 +361,9 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
       }
 
       scan = NewYou.Commerce.FixtureReconciliation
-      assert {:ok, window} = scan.open_provider(:refund, DateTime.add(now, -60), now, now)
+
+      assert {:ok, window} =
+               NewYou.Commerce.ProviderListFixture.open(:refund, DateTime.add(now, -60), now, now)
 
       assert :ok =
                scan.read_provider_page(window.id, now, fn _, _, _, _ ->
@@ -341,7 +382,8 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
                  authorize?: false
                )
 
-      assert {:ok, other_window} = scan.open_provider(:refund, DateTime.add(now, -60), now, now)
+      assert {:ok, other_window} =
+               NewYou.Commerce.ProviderListFixture.open(:refund, DateTime.add(now, -60), now, now)
 
       assert :ok =
                scan.read_provider_page(other_window.id, now, fn _, _, _, _ ->
