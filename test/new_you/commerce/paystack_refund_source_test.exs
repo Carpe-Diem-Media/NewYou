@@ -929,7 +929,7 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
               "amount" => intent.amount_minor,
               "currency" => "ZAR",
               "status" => "pending",
-              "created_at" => DateTime.to_iso8601(DateTime.add(now, -1))
+              "createdAt" => DateTime.to_iso8601(DateTime.add(now, -1))
             }
 
             assert :ok =
@@ -941,6 +941,9 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
               NewYou.Commerce.ReconciliationObservation
               |> Ash.Query.filter(window_id == ^recovery_window.id)
               |> Ash.read_one!(authorize?: false)
+
+            assert observed.payload["in_window"]
+            assert observed.payload["provider_object_id"] == to_string(refund_id)
 
             assert :ok = scan.qualify(observed.id, DateTime.add(now, 1))
 

@@ -23,10 +23,7 @@ if Mix.env() == :test do
     end
 
     defp in_window?(window, row) when is_map(row) do
-      key = if window.feed == :dispute, do: "createdAt", else: "created_at"
-
-      with value when is_binary(value) <- row[key],
-           {:ok, at, _} <- DateTime.from_iso8601(value) do
+      with {:ok, at, _} <- creation_instant(window.feed, row) do
         DateTime.compare(at, window.from_at) != :lt and
           DateTime.compare(at, window.until_at) == :lt
       else
@@ -35,6 +32,31 @@ if Mix.env() == :test do
     end
 
     defp in_window?(_, _), do: false
+
+    defp creation_instant(:refund, %{"created_at" => snake, "createdAt" => camel}) do
+      with {:ok, first, _} = result <- parse_refund_instant(snake),
+           {:ok, second, _} <- parse_refund_instant(camel),
+           :eq <- DateTime.compare(first, second) do
+        result
+      else
+        _ -> :error
+      end
+    end
+
+    defp creation_instant(:refund, %{"createdAt" => value}), do: parse_refund_instant(value)
+    defp creation_instant(:refund, row), do: parse_refund_instant(row["created_at"])
+    defp creation_instant(:dispute, row), do: parse_instant(row["createdAt"])
+    defp creation_instant(_, row), do: parse_instant(row["created_at"])
+
+    # DateTime truncates finer fractions, which could make contradictory aliases agree.
+    defp parse_refund_instant(value) when is_binary(value) do
+      if Regex.match?(~r/[.,][0-9]{7}/, value), do: :error, else: parse_instant(value)
+    end
+
+    defp parse_refund_instant(_), do: :error
+
+    defp parse_instant(value) when is_binary(value), do: DateTime.from_iso8601(value)
+    defp parse_instant(_), do: :error
 
     defp normalize_row(%{source: :paystack_list, feed: :dispute}, row) do
       case NewYou.Commerce.PaystackDisputeObservation.api_read(row) do

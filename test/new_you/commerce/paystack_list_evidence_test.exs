@@ -3,6 +3,54 @@ defmodule NewYou.Commerce.PaystackListEvidenceTest do
 
   alias NewYou.Commerce.PaystackListEvidence
 
+  test "refund creation aliases must identify one valid instant within the half-open window" do
+    window = %{
+      source: :paystack_list,
+      feed: :refund,
+      from_at: ~U[2026-12-03 18:15:32.000Z],
+      until_at: ~U[2026-12-03 18:15:33.000Z]
+    }
+
+    # Sanitized projection of the retained Arm B Refund List row shape.
+    row = %{
+      "id" => 42,
+      "transaction" => 43,
+      "reference" => "refund-test-42",
+      "domain" => "test",
+      "amount" => 100,
+      "currency" => "ZAR",
+      "status" => "processed"
+    }
+
+    lower = "2026-12-03T18:15:32.000Z"
+    upper = "2026-12-03T18:15:33.000Z"
+
+    for aliases <- [
+          %{"createdAt" => lower},
+          %{"created_at" => lower},
+          %{"createdAt" => lower, "created_at" => "2026-12-03T20:15:32+02:00"},
+          %{"createdAt" => "2026-12-03T18:15:32.999999Z"}
+        ] do
+      assert {:ok, %{in_window: true, provider_object_id: "42", transaction_id: "43"}} =
+               PaystackListEvidence.normalize(window, Map.merge(row, aliases))
+    end
+
+    for aliases <- [
+          %{},
+          %{"createdAt" => upper},
+          %{"created_at" => "2026-12-03T18:15:31.999999Z"},
+          %{"createdAt" => "2026-12-03T18:15:32"},
+          %{"created_at" => 1_764_785_732},
+          %{"createdAt" => lower, "created_at" => nil},
+          %{"createdAt" => "invalid", "created_at" => lower},
+          %{"createdAt" => lower, "created_at" => "2026-12-03T18:15:32.000001Z"},
+          %{"createdAt" => lower, "created_at" => "2026-12-03T18:15:32.0000001Z"}
+        ] do
+      assert {:ok, %{in_window: false, provider_object_id: "42"}} =
+               PaystackListEvidence.normalize(window, Map.merge(row, aliases))
+    end
+  end
+
   test "payment validation preserves present contradictions even when status is unknown" do
     window = %{
       source: :paystack_list,
