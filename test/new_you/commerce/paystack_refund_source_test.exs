@@ -887,6 +887,70 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
     end)
   end
 
+  test "adjacent inclusive payment windows deliver one right per qualified identity" do
+    with_dispute_fixture_key(fn ->
+      payer = verified_party()
+      recipient = verified_party()
+      assert :ok = establish_clear_eligibility(recipient)
+      publish!(:plan)
+      now = DateTime.utc_now()
+      boundary = DateTime.add(now, -30)
+      scan = NewYou.Commerce.FixtureReconciliation
+
+      {sources, rows} =
+        Enum.map(0..2, fn offset ->
+          source = qualified_plan_source(payer, recipient)
+          payment = Ash.get!(VerifiedPayment, source.payment_id, authorize?: false)
+          receipt = Ash.get!(HostedPaymentReceipt, payment.provider_receipt_id, authorize?: false)
+          timestamp = DateTime.to_iso8601(DateTime.add(boundary, min(offset, 1)))
+
+          row =
+            paystack_verify(receipt.reference, source.transaction_id)
+            |> Map.merge(%{"createdAt" => timestamp, "created_at" => timestamp})
+
+          {source, row}
+        end)
+        |> Enum.unzip()
+
+      consequences =
+        Enum.map(sources, fn source ->
+          assert {:ok, consequence} = establish_original_plan_consequence(source)
+          consequence
+        end)
+
+      first =
+        capture_inclusive_window(:payment, DateTime.add(boundary, -30), boundary, now, [hd(rows)])
+
+      assert {:ok, %{terminal?: true, complete?: true, unresolved: 0}} = scan.status(first.id)
+      assert {:ok, []} = NewYou.Entitlements.plan_rights(recipient.credentials)
+
+      adjacent = capture_inclusive_window(:payment, boundary, now, now, Enum.reverse(rows))
+      observations = inclusive_observations(adjacent.id)
+      assert length(observations) == 3
+
+      for observation <- observations do
+        assert observation.payload["in_window"]
+        assert :ok = scan.qualify(observation.id, DateTime.add(now, 2))
+      end
+
+      assert {:ok, %{terminal?: true, complete?: false, unresolved: 3}} = scan.status(adjacent.id)
+      assert {:ok, []} = NewYou.Entitlements.plan_rights(recipient.credentials)
+
+      for consequence <- consequences do
+        assert {:ok, _} = Commerce.deliver_plan_payment_consequence(consequence.id)
+      end
+
+      for observation <- observations, offset <- [1_000, 2_000] do
+        assert :ok = scan.qualify(observation.id, DateTime.add(now, offset))
+      end
+
+      assert {:ok, %{complete?: true, unresolved: 0}} = scan.status(adjacent.id)
+      assert {:ok, rights} = NewYou.Entitlements.plan_rights(recipient.credentials)
+      assert length(rights) == 3
+      assert MapSet.new(rights, & &1.payment_id) == MapSet.new(sources, & &1.payment_id)
+    end)
+  end
+
   test "refund list evidence resolves only after owner reconciliation settles the same refund" do
     with_dispute_fixture_key(fn fixture ->
       payer = verified_party()
@@ -911,12 +975,13 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
                      Ash.update(pending, %{}, action: :complete_reconciliation, authorize?: false)
 
             now = DateTime.utc_now()
+            boundary = DateTime.add(now, -1)
             scan = NewYou.Commerce.FixtureReconciliation
 
             assert {:ok, recovery_window} =
                      NewYou.Commerce.ProviderListFixture.open(
                        :refund,
-                       DateTime.add(now, -60),
+                       boundary,
                        now,
                        now
                      )
@@ -929,8 +994,21 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
               "amount" => intent.amount_minor,
               "currency" => "ZAR",
               "status" => "pending",
-              "createdAt" => DateTime.to_iso8601(DateTime.add(now, -1))
+              "createdAt" => DateTime.to_iso8601(boundary)
             }
+
+            before =
+              capture_inclusive_window(:refund, DateTime.add(now, -60), boundary, now, [row])
+
+            assert {:ok, %{terminal?: true, complete?: true, unresolved: 0}} =
+                     scan.status(before.id)
+
+            assert [%{state: :resolved, payload: %{"upper_boundary_overlap" => true}}] =
+                     inclusive_observations(before.id)
+
+            assert is_nil(
+                     Ash.get!(PaystackRefundIntent, intent.id, authorize?: false).reconcile_after
+                   )
 
             assert :ok =
                      scan.read_provider_page(recovery_window.id, now, fn _, _, _, _ ->
@@ -1019,6 +1097,11 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
       assert original_payload == original_observation.payload
       assert original_digest == original_observation.digest
       assert {:ok, %{complete?: true, unresolved: 0}} = scan.status(original_window.id)
+      assert [^receipt] = refund_receipts(intent.id, :reconciliation)
+
+      assert %{acknowledged_at: %DateTime{}} =
+               Ash.get!(FixtureRefund, refund.id, authorize?: false)
+
       assert :ok = scan.qualify(observation.id, DateTime.add(now, 1_000))
 
       assert %{state: :resolved} =
@@ -7543,6 +7626,27 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
 
     assert Ash.get!(VerifiedPayment, payment.id, authorize?: false) == payment
     assert Ash.get!(HostedPaymentReceipt, original.id, authorize?: false) == original
+  end
+
+  defp capture_inclusive_window(feed, from, until, now, rows) do
+    assert {:ok, window} = NewYou.Commerce.ProviderListFixture.open(feed, from, until, now)
+
+    for offset <- [0, 1] do
+      assert :ok =
+               NewYou.Commerce.FixtureReconciliation.read_provider_page(
+                 window.id,
+                 DateTime.add(now, offset),
+                 fn _, _, _, 0 -> {:ok, rows, :terminal} end
+               )
+    end
+
+    window
+  end
+
+  defp inclusive_observations(window_id) do
+    NewYou.Commerce.ReconciliationObservation
+    |> Ash.Query.filter(window_id == ^window_id)
+    |> Ash.read!(authorize?: false)
   end
 
   defp with_partial_refund_receiver(intents, run, status \\ "processed", ids \\ %{}) do

@@ -17,6 +17,19 @@ defmodule NewYou.Well235RestartProof do
 
   require Ash.Query
 
+  def run(%{"overlap_window_id" => id, "rows" => rows}) do
+    {:ok, %{position: 0, terminal?: false, reason: :short_boundary}} =
+      FixtureReconciliation.status(id)
+
+    :ok =
+      FixtureReconciliation.read_provider_page(id, DateTime.utc_now(), fn :payment, _, _, 0 ->
+        {:ok, rows, :terminal}
+      end)
+
+    {:ok, %{position: 1, terminal?: true, complete?: true, unresolved: 0}} =
+      FixtureReconciliation.status(id)
+  end
+
   def run(%{"repeat_window_id" => id, "position" => position, "now" => iso, "rows" => rows}) do
     {:ok, now, 0} = DateTime.from_iso8601(iso)
 

@@ -17,27 +17,56 @@ if Mix.env() == :test do
 
     def normalize(window, row) do
       case normalize_row(window, row) do
-        {:ok, payload} -> {:ok, Map.put(payload, :in_window, in_window?(window, row))}
+        {:ok, payload} -> {:ok, window_membership(window, row, payload)}
         error -> error
       end
     end
 
-    defp in_window?(window, row) when is_map(row) do
+    defp window_membership(window, row, payload) when is_map(row) do
       case creation_instant(window.feed, row) do
         {:ok, at, _} ->
-          DateTime.compare(at, window.from_at) != :lt and
-            DateTime.compare(at, window.until_at) == :lt
+          classify_instant(window, at, payload)
 
         _ ->
-          false
+          Map.put(payload, :in_window, false)
       end
     end
 
-    defp in_window?(_, _), do: false
+    defp window_membership(_, _, payload), do: Map.put(payload, :in_window, false)
 
-    defp creation_instant(:refund, %{"created_at" => snake, "createdAt" => camel}) do
-      with {:ok, first, _} = result <- parse_refund_instant(snake),
-           {:ok, second, _} <- parse_refund_instant(camel),
+    defp classify_instant(window, at, payload) do
+      payload = Map.put(payload, :in_window, false)
+
+      case DateTime.compare(at, window.until_at) do
+        :lt ->
+          Map.put(payload, :in_window, DateTime.compare(at, window.from_at) != :lt)
+
+        :eq ->
+          if eligible_overlap?(window.feed, payload),
+            do: Map.put(payload, :upper_boundary_overlap, true),
+            else: payload
+
+        :gt ->
+          payload
+      end
+    end
+
+    # A complete, noncontradictory row at the inclusive provider endpoint
+    # belongs to the next half-open window. This does not qualify any owner effect.
+    defp eligible_overlap?(:payment, %{contradictory: false, outcome: outcome})
+         when outcome in [:pending, :succeeded],
+         do: true
+
+    defp eligible_overlap?(:refund, %{status: status})
+         when status in [:pending, :processing, :processed],
+         do: true
+
+    defp eligible_overlap?(_, _), do: false
+
+    defp creation_instant(feed, %{"created_at" => snake, "createdAt" => camel})
+         when feed in [:payment, :refund] do
+      with {:ok, first, _} = result <- parse_list_instant(snake),
+           {:ok, second, _} <- parse_list_instant(camel),
            :eq <- DateTime.compare(first, second) do
         result
       else
@@ -45,17 +74,20 @@ if Mix.env() == :test do
       end
     end
 
-    defp creation_instant(:refund, %{"createdAt" => value}), do: parse_refund_instant(value)
-    defp creation_instant(:refund, row), do: parse_refund_instant(row["created_at"])
+    defp creation_instant(:refund, %{"createdAt" => value}), do: parse_list_instant(value)
+
+    defp creation_instant(feed, row) when feed in [:payment, :refund],
+      do: parse_list_instant(row["created_at"])
+
     defp creation_instant(:dispute, row), do: parse_instant(row["createdAt"])
     defp creation_instant(_, row), do: parse_instant(row["created_at"])
 
     # DateTime truncates finer fractions, which could make contradictory aliases agree.
-    defp parse_refund_instant(value) when is_binary(value) do
+    defp parse_list_instant(value) when is_binary(value) do
       if Regex.match?(~r/[.,][0-9]{7}/, value), do: :error, else: parse_instant(value)
     end
 
-    defp parse_refund_instant(_), do: :error
+    defp parse_list_instant(_), do: :error
 
     defp parse_instant(value) when is_binary(value), do: DateTime.from_iso8601(value)
     defp parse_instant(_), do: :error

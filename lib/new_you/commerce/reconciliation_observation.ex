@@ -68,7 +68,7 @@ defmodule NewYou.Commerce.ReconciliationObservation do
 
       create :capture do
         public? false
-        accept [:window_id, :digest, :payload, :reason, :due_at, :page_position]
+        accept [:window_id, :digest, :payload, :state, :reason, :due_at, :page_position]
         upsert? true
         upsert_identity :evidence
         upsert_fields []

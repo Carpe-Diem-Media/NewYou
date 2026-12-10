@@ -455,6 +455,146 @@ defmodule NewYou.Commerce.PaystackListIntegrationTest do
     assert {:ok, %{position: 1, terminal?: true}} = FixtureReconciliation.status(window.id)
   end
 
+  test "inclusive provider pages retain overlap without blocking half-open accounting" do
+    now = DateTime.utc_now()
+    boundary = DateTime.add(now, -30)
+    from = DateTime.add(boundary, -30)
+
+    # Sanitized Transaction and filtered Refund List campaign shapes.
+    for {feed, path, counts} <- [
+          {:payment, "/transaction", {1, 3}},
+          {:refund, "/refund", {2, 1}}
+        ] do
+      edge = inclusive_row(feed, 1, boundary)
+      upper_rows = if feed == :payment, do: [edge], else: [edge, inclusive_row(feed, 2, from)]
+
+      lower_rows =
+        if feed == :payment,
+          do: [
+            inclusive_row(feed, 3, DateTime.add(boundary, 1)),
+            inclusive_row(feed, 2, DateTime.add(boundary, 1)),
+            edge
+          ],
+          else: [edge]
+
+      reply = fn conn, _ ->
+        assert conn.request_path == path
+        conn = Plug.Conn.fetch_query_params(conn)
+        assert conn.query_params["page"] == "1"
+
+        {rows, total} =
+          if conn.query_params["to"] == DateTime.to_iso8601(boundary),
+            do: {upper_rows, elem(counts, 0)},
+            else: {lower_rows, elem(counts, 1)}
+
+        HostedCheckoutReceiver.json(conn, 200, %{
+          status: true,
+          data: rows,
+          meta: %{page: 1, perPage: 20, total: total, pageCount: 1}
+        })
+      end
+
+      HostedCheckoutReceiver.with_bound_receiver(reply, fn listener, _ ->
+        for {start_at, end_at, unresolved} <- [
+              {from, boundary, elem(counts, 0) - 1},
+              {boundary, now, elem(counts, 1)}
+            ] do
+          assert {:ok, window} =
+                   NewYou.Commerce.ProviderListFixture.open(feed, start_at, end_at, now)
+
+          reader = fn kind, left, right, position ->
+            PaystackListPage.fetch(kind, left, right, position, listener)
+          end
+
+          assert :ok = FixtureReconciliation.read_provider_page(window.id, now, reader)
+
+          assert {:ok, %{terminal?: false, position: 0, unresolved: ^unresolved}} =
+                   FixtureReconciliation.status(window.id)
+
+          if feed == :payment and end_at == boundary do
+            {program, args} =
+              FreshMix.command([
+                "run",
+                "--no-compile",
+                "test/proof/well235_reconciliation_restart.exs"
+              ])
+
+            input = Jason.encode!(%{overlap_window_id: window.id, rows: upper_rows})
+
+            assert %{status: :ok, cleanup: :confirmed, marker: :well235_completed} =
+                     P815Port.run(program, args, input, 60_000)
+          else
+            assert :ok =
+                     FixtureReconciliation.read_provider_page(
+                       window.id,
+                       DateTime.add(now, 1),
+                       reader
+                     )
+          end
+
+          assert {:ok,
+                  %{position: 1, terminal?: true, unresolved: ^unresolved, complete?: complete?}} =
+                   FixtureReconciliation.status(window.id)
+
+          assert complete? == (unresolved == 0)
+
+          observations =
+            NewYou.Commerce.ReconciliationObservation
+            |> Ash.Query.filter(window_id == ^window.id)
+            |> Ash.read!(authorize?: false)
+
+          expected = if end_at == boundary, do: upper_rows, else: lower_rows
+
+          assert Enum.sort(Enum.map(observations, & &1.payload["provider_object_id"])) ==
+                   Enum.sort(Enum.map(expected, &to_string(&1["id"])))
+
+          observed = Enum.find(observations, &(&1.payload["provider_object_id"] == "1"))
+
+          if end_at == boundary do
+            assert %{
+                     state: :resolved,
+                     attempts: 0,
+                     due_at: nil,
+                     payload: %{"in_window" => false, "upper_boundary_overlap" => true}
+                   } = observed
+          else
+            assert %{state: :unresolved, payload: %{"in_window" => true}} = observed
+          end
+        end
+      end)
+    end
+  end
+
+  defp inclusive_row(:payment, id, at) do
+    iso = DateTime.to_iso8601(at)
+
+    %{
+      "id" => id,
+      "reference" => String.pad_leading(Integer.to_string(id, 16), 32, "0"),
+      "domain" => "test",
+      "created_at" => iso,
+      "createdAt" => iso,
+      "amount" => 100,
+      "requested_amount" => 100,
+      "currency" => "ZAR",
+      "channel" => "card",
+      "status" => "success"
+    }
+  end
+
+  defp inclusive_row(:refund, id, at) do
+    %{
+      "id" => id,
+      "transaction" => 42,
+      "reference" => "refund-fixture-#{id}",
+      "domain" => "test",
+      "createdAt" => DateTime.to_iso8601(at),
+      "amount" => 100,
+      "currency" => "ZAR",
+      "status" => "processed"
+    }
+  end
+
   test "multiple pages, overlap and a later pass retain all discovered identities" do
     now = DateTime.utc_now()
     from = DateTime.add(now, -60)
@@ -470,9 +610,16 @@ defmodule NewYou.Commerce.PaystackListIntegrationTest do
           3 -> [40]
         end
 
+      rows =
+        Enum.map(ids, fn
+          20 when conn.request_path == "/transaction" -> inclusive_row(:payment, 20, now)
+          20 when conn.request_path == "/refund" -> inclusive_row(:refund, 20, now)
+          id -> page_row(conn.request_path, id, from)
+        end)
+
       HostedCheckoutReceiver.json(conn, 200, %{
         status: true,
-        data: Enum.map(ids, &page_row(conn.request_path, &1, from)),
+        data: rows,
         meta: %{page: page, perPage: 20, total: 41, pageCount: 3}
       })
     end
@@ -494,7 +641,9 @@ defmodule NewYou.Commerce.PaystackListIntegrationTest do
                    )
         end
 
-        assert {:ok, %{position: 3, terminal?: true, unresolved: 40}} =
+        expected_unresolved = if feed == :dispute, do: 40, else: 39
+
+        assert {:ok, %{position: 3, terminal?: true, unresolved: ^expected_unresolved}} =
                  FixtureReconciliation.status(window.id)
 
         ids =

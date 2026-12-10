@@ -332,12 +332,7 @@ defmodule NewYou.Commerce.FixtureReconciliation do
 
     defp capture_payload(%{source: :paystack_list}, base, payload, now) do
       if byte_size(Jason.encode!(payload)) <= 448 do
-        capture_payload(
-          %{source: :local_fixture},
-          %{base | digest: evidence_digest(payload)},
-          payload,
-          now
-        )
+        capture_provider_payload(%{base | digest: evidence_digest(payload)}, payload, now)
       else
         Map.put(base, :reason, :invalid_observation)
       end
@@ -345,6 +340,12 @@ defmodule NewYou.Commerce.FixtureReconciliation do
 
     defp capture_payload(%{source: :local_fixture}, base, payload, now),
       do: Map.merge(base, %{payload: payload, reason: :pending, due_at: now})
+
+    defp capture_provider_payload(base, %{upper_boundary_overlap: true} = payload, _now),
+      do: Map.merge(base, %{payload: payload, state: :resolved})
+
+    defp capture_provider_payload(base, payload, now),
+      do: capture_payload(%{source: :local_fixture}, base, payload, now)
 
     defp evidence_digest(value),
       do: :crypto.hash(:sha256, :erlang.term_to_binary(value, [:deterministic]))

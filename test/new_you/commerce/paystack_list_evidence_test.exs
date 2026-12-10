@@ -46,8 +46,57 @@ defmodule NewYou.Commerce.PaystackListEvidenceTest do
           %{"createdAt" => lower, "created_at" => "2026-12-03T18:15:32.000001Z"},
           %{"createdAt" => lower, "created_at" => "2026-12-03T18:15:32.0000001Z"}
         ] do
-      assert {:ok, %{in_window: false, provider_object_id: "42"}} =
+      assert {:ok, %{in_window: false, provider_object_id: "42"} = payload} =
                PaystackListEvidence.normalize(window, Map.merge(row, aliases))
+
+      assert Map.get(payload, :upper_boundary_overlap, false) ==
+               (aliases == %{"createdAt" => upper})
+    end
+  end
+
+  test "invalid or contradictory payment endpoints do not become accounted overlap" do
+    window = %{
+      source: :paystack_list,
+      feed: :payment,
+      from_at: ~U[2026-12-03 18:00:30Z],
+      until_at: ~U[2026-12-03 18:00:32Z]
+    }
+
+    endpoint = "2026-12-03T18:00:32Z"
+
+    row = %{
+      "id" => 42,
+      "reference" => String.duplicate("a", 32),
+      "domain" => "test",
+      "created_at" => endpoint,
+      "createdAt" => endpoint,
+      "status" => "success",
+      "amount" => 100,
+      "requested_amount" => 100,
+      "currency" => "ZAR",
+      "channel" => "card"
+    }
+
+    for unexpected <- [
+          Map.drop(row, ["created_at", "createdAt"]),
+          Map.put(row, "createdAt", "bad timestamp"),
+          Map.put(row, "createdAt", "2026-12-03T18:00:32.000001Z"),
+          Map.merge(row, %{
+            "createdAt" => "2026-12-03T18:00:33Z",
+            "created_at" => "2026-12-03T18:00:33Z"
+          }),
+          Map.put(row, "requested_amount", 99),
+          Map.put(row, "status", "reversed")
+        ] do
+      assert {:ok, %{in_window: false} = payload} =
+               PaystackListEvidence.normalize(window, unexpected)
+
+      refute Map.has_key?(payload, :upper_boundary_overlap)
+
+      assert {:ok, :awaiting_source} =
+               PaystackListEvidence.apply(window, %{
+                 payload: Jason.decode!(Jason.encode!(payload))
+               })
     end
   end
 
