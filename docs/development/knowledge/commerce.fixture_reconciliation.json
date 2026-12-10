@@ -7,7 +7,7 @@
     "WELL-196"
   ],
   "implementation_revision": {
-    "git_sha": "68d9b0ef257fc976674efc83361ca11943cf2c64",
+    "git_sha": "8ddbe7aa77954452c8b726f06b347392290e67bf",
     "semantics": "TEST-only fenced fixture and provider-shaped loopback page intake with separate provenance, bounded replay and owner qualification. Genuine provider reads remain separately gated."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -667,7 +667,8 @@
       "path": "test/new_you/commerce/paystack_refund_source_test.exs",
       "cases": [
         "List payment recovery and dispute before payment converge through guarded Verify and signed owner evidence",
-        "Repeated dispute delivery and overlapping List discovery retain one source-bound right"
+        "Repeated dispute delivery and overlapping List discovery retain one source-bound right",
+        "Mixed page retains an unknown observation across a fresh BEAM and resolves it after guarded Verify while both neighboring payments grant once"
       ],
       "proves": "Controlled TEST owner corroboration and dispute consequence convergence.",
       "limits": "Synthetic loopback and signed fixture; no provider-stage qualification.",
@@ -885,7 +886,7 @@
       "id": "list_owner_effects",
       "path": "test/new_you/commerce/paystack_refund_source_test.exs",
       "symbol": "a dispute discovered before payment waits",
-      "sha256": "fc9c90e680895e1559a2afb9ddd985ad84719e975d67fd3a6e3142ab5eeeffa0"
+      "sha256": "4fec87d66c1e3d7656ed06a2252b21aeb40e625cdcffad6e3b81ed273e2b001f"
     }
   ]
 }
