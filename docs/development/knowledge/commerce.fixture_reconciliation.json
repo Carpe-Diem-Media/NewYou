@@ -7,7 +7,7 @@
     "WELL-196"
   ],
   "implementation_revision": {
-    "git_sha": "40c0e205f96a21e3c8098a785da42803e2cbc6c1",
+    "git_sha": "c508a608e8e4d5f6e574000bfef88c032112ea0b",
     "semantics": "TEST-only fenced fixture and provider-shaped loopback page intake with separate provenance, bounded replay and owner qualification. Genuine provider reads remain separately gated."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -862,7 +862,7 @@
       "id": "fresh",
       "path": "test/proof/well235_reconciliation_restart.exs",
       "symbol": "WELL235_COMPLETED",
-      "sha256": "1c06edb5e26184d41895139459684a452bb55b8b861004933a0893a50a32053e"
+      "sha256": "703bb58fc894eda5010fce2262779df26474f0f06c17bab9b6ec9a11c6c9b8b5"
     },
     {
       "id": "isolation",
@@ -898,13 +898,13 @@
       "id": "list_evidence",
       "path": "lib/new_you/commerce/paystack_list_evidence.ex",
       "symbol": "defmodule NewYou.Commerce.PaystackListEvidence",
-      "sha256": "d6fb924cf6f8f40c2406db8e413bafa6496b2761664e41a925abc7b7e629ee1e"
+      "sha256": "3cba6fcf247fa3480a4cc8b2d1c6dbf46b2f90b808e0dc3f0b24327850a3a274"
     },
     {
       "id": "list_integration",
       "path": "test/new_you/commerce/paystack_list_integration_test.exs",
       "symbol": "defmodule NewYou.Commerce.PaystackListIntegrationTest",
-      "sha256": "265225166af83e1209640bf26c05aeb20af1a37f2564b0b25b51741389b3d092"
+      "sha256": "c98dab98d38523512fbb12e840b5f777f70283634848773b968f2771793b115a"
     },
     {
       "id": "list_request",
@@ -934,7 +934,7 @@
       "id": "list_owner_effects",
       "path": "test/new_you/commerce/paystack_refund_source_test.exs",
       "symbol": "a dispute discovered before payment waits",
-      "sha256": "164da2fcd364b119320167952f79e22751171b16f23e8f7c0276cda9f9cdeac2"
+      "sha256": "0543c45d2855baa8e37ae556617a3f541f5ebae6211958bd0679af301405a88c"
     },
     {
       "id": "list_read_fences",
