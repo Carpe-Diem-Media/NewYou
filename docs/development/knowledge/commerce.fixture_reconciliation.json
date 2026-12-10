@@ -7,7 +7,7 @@
     "WELL-196"
   ],
   "implementation_revision": {
-    "git_sha": "3c4274a089e80d3eb6c64fb736f4e64e954ee466",
+    "git_sha": "53b7ac3cb4112f1328379a93ce29aa338127410f",
     "semantics": "TEST-only fenced fixture and provider-shaped loopback page intake with separate provenance, bounded replay and owner qualification. Genuine provider reads remain separately gated."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -781,7 +781,7 @@
       "id": "pagination",
       "path": "test/new_you/commerce/fixture_reconciliation_test.exs",
       "symbol": "terminal?: true",
-      "sha256": "37a9e3c5c69e34f981946ae2bb64e3a7acbfa3bc3da38b482a63e0959dc4c27f"
+      "sha256": "11f2916bec203cb43189fa17376f33b71ed9724df0fc04d291f8b3a3090ab7ed"
     },
     {
       "id": "effects",
@@ -841,7 +841,7 @@
       "id": "list_integration",
       "path": "test/new_you/commerce/paystack_list_integration_test.exs",
       "symbol": "defmodule NewYou.Commerce.PaystackListIntegrationTest",
-      "sha256": "30ede91409c6c2de2218d04990e75d3eaa81d22b77981a7c701d414446592cf2"
+      "sha256": "9894952cb5f496ec8dcbf858d3a4c441778e7ef1b60d21075fff682f8a809b92"
     },
     {
       "id": "list_request",
