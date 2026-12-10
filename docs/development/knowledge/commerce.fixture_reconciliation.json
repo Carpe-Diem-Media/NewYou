@@ -7,7 +7,7 @@
     "WELL-196"
   ],
   "implementation_revision": {
-    "git_sha": "b2d924d1d34f54a0a65d181033e5d9a7eb3c94a3",
+    "git_sha": "3c4274a089e80d3eb6c64fb736f4e64e954ee466",
     "semantics": "TEST-only fenced fixture and provider-shaped loopback page intake with separate provenance, bounded replay and owner qualification. Genuine provider reads remain separately gated."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -727,7 +727,7 @@
       "id": "runner",
       "path": "lib/new_you/commerce/fixture_reconciliation.ex",
       "symbol": "defmodule NewYou.Commerce.FixtureReconciliation",
-      "sha256": "9993205b8fcebaa5ed9b4848e6ae82475731d5d4137b66eb923195d9aae79ab6"
+      "sha256": "72b43e457bdf639ef51257da6de994e20380a8219ceda8e0a77e87d23d19ee09"
     },
     {
       "id": "window",
@@ -745,7 +745,7 @@
       "id": "worker",
       "path": "test/support/commerce/fixture_reconciliation_work.ex",
       "symbol": "def run(input, opts, _context)",
-      "sha256": "06add23e1abdc0093aa86a81e1758ee4660b84978ded886b544633def92f8e44"
+      "sha256": "548647102b0404bae3bd088dc8446d84b462aa02fd828e3b8a8e35fba339497c"
     },
     {
       "id": "qualification",
@@ -829,13 +829,13 @@
       "id": "list_page",
       "path": "lib/new_you/commerce/paystack_list_page.ex",
       "symbol": "defmodule NewYou.Commerce.PaystackListPage",
-      "sha256": "627b47d52284f425d294244f202dbbfad097571f586d5c01ded5a69192567318"
+      "sha256": "104f863ee6e99e9319d033a5d6250d4e1dac86b06b65fa98d1c7806ffd35d922"
     },
     {
       "id": "list_evidence",
       "path": "lib/new_you/commerce/paystack_list_evidence.ex",
       "symbol": "defmodule NewYou.Commerce.PaystackListEvidence",
-      "sha256": "d688d139ad31d65693d31c00e4885665211bd6ad1d330f9c7c83a60139930497"
+      "sha256": "38671f777266410558b65886d42f1d3118b6a9df4cf5823d4d2dd3bd0130a9f8"
     },
     {
       "id": "list_integration",
