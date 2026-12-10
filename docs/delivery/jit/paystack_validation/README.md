@@ -78,9 +78,9 @@ Two sets of hashes are recorded. The v1.0.2 bundle column is what the v1.0.2 bun
 | `NEWYOU_PAYSTACK_EVIDENCE_INDEX_WORKING_v1.0.2.md` | `6d25e419d6c20ea0aa8d2218def381ba679c2dbc1430b6441594ee1dae5b0764` | `97fd4fd18dcaee6d42466440524c3fd617d9b7ac229aba7ea5bb7da94a88c178` | preserved; path-reference drift since bundle |
 | `deep/NEWYOU_PAYSTACK_VALIDATION_PREJIT_WORKING_v0.11.0.md` | `8399645c5c7f8ecb4e5d263b3c37379e7d710262ad9b7b388929bca3c54d0a6d` | `7a94df2acc7bba3c0593af0910235991a830a021e7f0dddbb3018085d2625e15` | unchanged content; path-reference drift since bundle |
 | `docs/history/delivery-packs/paystack_validation/deep/archive/NEWYOU_PAYSTACK_VALIDATION_PREJIT_WORKING_v0.10.0.md` | `770a32bc3217443c2fbcbd47fe1919de027226fc078f83f2a556f79972814aaa` | `770a32bc3217443c2fbcbd47fe1919de027226fc078f83f2a556f79972814aaa` | archived, unchanged |
-| `NEWYOU_PAYSTACK_EMPIRICAL_MANIFEST_WORKING_v1.0.3.md` | — | `da60f1e3385afd6389da6d7684f3cf2ef2fa3e8dc06b5e580d7ecffc2272793a` | current |
+| `NEWYOU_PAYSTACK_EMPIRICAL_MANIFEST_WORKING_v1.0.3.md` | — | `470601ad51972ba7d43a325d93290e589160bcfb58d406e7ebcbdbdcfcfdcd42` | current |
 | `NEWYOU_PAYSTACK_GAP_REGISTER_WORKING_v1.0.3.md` | — | `91662d52e8a1472e39a4c716890430b44039ac4eeab773b1178fabc931d16060` | current |
-| `NEWYOU_PAYSTACK_EVIDENCE_INDEX_WORKING_v1.0.3.md` | — | `602aa5e63efa236845660decd4d21ed507a1c8c9fecaf774cfcd0886be713f1b` | current |
+| `NEWYOU_PAYSTACK_EVIDENCE_INDEX_WORKING_v1.0.3.md` | — | `4d445308836747cc5f5c8de9ccde765e7b90cc7ca7b0b438af593c9b00ec5939` | current |
 
 The three v1.0.3 document digests above are the values at the time this README was written. Any later edit changes them, and the README must be updated in the same change.
 
