@@ -23,11 +23,13 @@ if Mix.env() == :test do
     end
 
     defp in_window?(window, row) when is_map(row) do
-      with {:ok, at, _} <- creation_instant(window.feed, row) do
-        DateTime.compare(at, window.from_at) != :lt and
-          DateTime.compare(at, window.until_at) == :lt
-      else
-        _ -> false
+      case creation_instant(window.feed, row) do
+        {:ok, at, _} ->
+          DateTime.compare(at, window.from_at) != :lt and
+            DateTime.compare(at, window.until_at) == :lt
+
+        _ ->
+          false
       end
     end
 
