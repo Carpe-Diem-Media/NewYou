@@ -7,7 +7,7 @@
     "WELL-196"
   ],
   "implementation_revision": {
-    "git_sha": "c508a608e8e4d5f6e574000bfef88c032112ea0b",
+    "git_sha": "d4cf5ac42a372a3a107abeaeb3a156b37611a073",
     "semantics": "TEST-only fenced fixture and provider-shaped loopback page intake with separate provenance, bounded replay and owner qualification. Genuine provider reads remain separately gated."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -940,7 +940,7 @@
       "id": "list_read_fences",
       "path": "priv/repo/migrations/20261210144912_well196_page_and_read_fences.exs",
       "symbol": "defmodule NewYou.Repo.Migrations.Well196PageAndReadFences",
-      "sha256": "8bb4a1bb5fdea1223e26402551fea03dd0b40a674b3140451081816c23b8a2c3"
+      "sha256": "d6997bac1b6eb10b419996318fae1a8a228b8a041201ea025cf8b0c2a4cdee98"
     },
     {
       "id": "list_retry_constraint",
@@ -952,7 +952,7 @@
       "id": "list_page_position",
       "path": "priv/repo/migrations/20261210154406_well196_observation_page_position.exs",
       "symbol": "defmodule NewYou.Repo.Migrations.Well196ObservationPagePosition",
-      "sha256": "d12a0aa6bf51f33246a1408c91f05108827b101610d543d893d0d22c54fc0bcd"
+      "sha256": "4deeba3a8d8fbf61bf91f099423a3b5f24c4e1ca63e8f377c6b0efa81250a7aa"
     },
     {
       "id": "list_verify_reason",
