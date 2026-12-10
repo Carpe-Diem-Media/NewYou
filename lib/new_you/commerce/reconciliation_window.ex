@@ -13,6 +13,9 @@ defmodule NewYou.Commerce.ReconciliationWindow do
     repo NewYou.Repo
 
     check_constraints do
+      check_constraint [:source], "reconciliation_window_source",
+        check: "source IN ('local_fixture', 'paystack_list')"
+
       check_constraint [:feed, :from_at, :until_at, :position, :terminal?, :fence, :due_at],
                        "reconciliation_window_shape",
                        check: """
@@ -64,13 +67,13 @@ defmodule NewYou.Commerce.ReconciliationWindow do
 
       create :open do
         public? false
-        accept [:feed, :from_at, :until_at, :due_at]
+        accept [:feed, :from_at, :until_at, :due_at, :source]
       end
 
       update :progress do
         public? false
         require_atomic? false
-        accept [:position, :terminal?, :fence, :due_at, :failures, :reason]
+        accept [:position, :terminal?, :fence, :due_at, :failures, :reason, :boundary_digest]
       end
 
       action :read_page do
@@ -90,6 +93,11 @@ defmodule NewYou.Commerce.ReconciliationWindow do
   attributes do
     uuid_v7_primary_key :id
 
+    attribute :source, :atom,
+      allow_nil?: false,
+      default: :local_fixture,
+      constraints: [one_of: [:local_fixture, :paystack_list]]
+
     attribute :feed, :atom,
       allow_nil?: false,
       constraints: [one_of: [:payment, :refund, :dispute]]
@@ -100,9 +108,21 @@ defmodule NewYou.Commerce.ReconciliationWindow do
     attribute :terminal?, :boolean, allow_nil?: false, default: false, source: :terminal
     attribute :fence, :integer, allow_nil?: false, default: 0
     attribute :due_at, :utc_datetime_usec
+    attribute :boundary_digest, :binary
+
     attribute :failures, :integer, allow_nil?: false, default: 0
 
     attribute :reason, :atom,
-      constraints: [one_of: [:timeout, :unavailable, :rate_limited, :invalid_page, :exhausted]]
+      constraints: [
+        one_of: [
+          :timeout,
+          :unavailable,
+          :rate_limited,
+          :invalid_page,
+          :exhausted,
+          :empty_boundary,
+          :short_boundary
+        ]
+      ]
   end
 end

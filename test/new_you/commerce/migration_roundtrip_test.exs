@@ -367,6 +367,71 @@ defmodule NewYou.Commerce.MigrationRoundtripTest do
     end)
   end
 
+  test "list provenance migration preserves fixture windows and refuses to erase provider windows" do
+    provenance =
+      {20_261_210_125_406, "priv/repo/migrations/20261210125406_well196_list_provenance.exs",
+       NewYou.Repo.Migrations.Well196ListProvenance}
+
+    constraint =
+      {20_261_210_125_428,
+       "priv/repo/migrations/20261210125428_well196_list_source_constraint.exs",
+       NewYou.Repo.Migrations.Well196ListSourceConstraint}
+
+    boundary =
+      {20_261_210_133_727,
+       "priv/repo/migrations/20261210133727_well196_boundary_confirmation.exs",
+       NewYou.Repo.Migrations.Well196BoundaryConfirmation}
+
+    load_migrations([provenance, constraint, boundary])
+    schema = "well196_" <> String.replace(Ecto.UUID.generate(), "-", "")
+    table = "#{schema}.commerce_reconciliation_windows"
+
+    Sandbox.unboxed_run(Repo, fn ->
+      assert {:error, :probe_complete} =
+               Repo.transaction(fn ->
+                 Repo.query!("CREATE SCHEMA #{schema}")
+
+                 Repo.query!(
+                   "CREATE TABLE #{table} (LIKE public.commerce_reconciliation_windows INCLUDING ALL)"
+                 )
+
+                 run_migration(boundary, :down, schema)
+                 run_migration(constraint, :down, schema)
+                 run_migration(provenance, :down, schema)
+
+                 Repo.query!(
+                   "INSERT INTO #{table} (feed, from_at, until_at, due_at) VALUES ('payment', now() - interval '1 hour', now(), now())"
+                 )
+
+                 run_migration(provenance, :up, schema)
+                 run_migration(constraint, :up, schema)
+                 run_migration(boundary, :up, schema)
+                 assert [[nil]] = Repo.query!("SELECT boundary_digest FROM #{table}").rows
+                 assert [["local_fixture"]] = Repo.query!("SELECT source FROM #{table}").rows
+
+                 assert {:error,
+                         %Postgrex.Error{postgres: %{constraint: "reconciliation_window_source"}}} =
+                          Repo.query("UPDATE #{table} SET source = 'invalid'", [],
+                            mode: :savepoint
+                          )
+
+                 Repo.query!("UPDATE #{table} SET source = 'paystack_list'")
+                 run_migration(constraint, :down, schema)
+                 Repo.query!("SAVEPOINT retain_list_provenance")
+
+                 assert_raise Postgrex.Error,
+                              ~r/Cannot remove retained provider reconciliation provenance/,
+                              fn ->
+                                run_migration(provenance, :down, schema)
+                              end
+
+                 Repo.query!("ROLLBACK TO SAVEPOINT retain_list_provenance")
+                 assert [["paystack_list"]] = Repo.query!("SELECT source FROM #{table}").rows
+                 Repo.rollback(:probe_complete)
+               end)
+    end)
+  end
+
   test "reconciliation migration preserves existing receipts and refuses to drop retained progress" do
     migration = {
       20_261_201_175_223,

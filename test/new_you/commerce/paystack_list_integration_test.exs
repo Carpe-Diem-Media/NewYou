@@ -1,0 +1,354 @@
+defmodule NewYou.Commerce.PaystackListIntegrationTest do
+  use ExUnit.Case, async: false
+  alias Ecto.Adapters.SQL.Sandbox
+  alias NewYou.Commerce.{FixtureReconciliation, HostedCheckoutReceiver, PaystackListPage}
+  alias NewYou.Repo
+  require Ash.Query
+
+  setup do
+    Sandbox.checkout(Repo, sandbox: false)
+  end
+
+  test "a loopback page is durably retained as unresolved provider evidence" do
+    now = DateTime.utc_now()
+    from = DateTime.add(now, -60)
+    assert {:ok, window} = FixtureReconciliation.open_provider(:payment, from, now, now)
+
+    reply = fn conn, _ ->
+      HostedCheckoutReceiver.json(conn, 200, %{
+        status: true,
+        data: [%{id: 42, domain: "test", private: String.duplicate("x", 3_000)}],
+        meta: %{page: 1, perPage: 20, total: 1, pageCount: 1}
+      })
+    end
+
+    HostedCheckoutReceiver.with_bound_receiver(reply, fn listener, tag ->
+      reader = fn feed, start_at, end_at, position ->
+        PaystackListPage.fetch(feed, start_at, end_at, position, listener)
+      end
+
+      assert :ok = FixtureReconciliation.read_provider_page(window.id, now, reader)
+      assert_receive {^tag, "GET", "/transaction", _, %{}}
+    end)
+
+    assert {:ok, %{position: 0, terminal?: false, unresolved: 1, complete?: false}} =
+             FixtureReconciliation.status(window.id)
+
+    assert [%{payload: payload}] =
+             NewYou.Commerce.ReconciliationObservation
+             |> Ash.Query.filter(window_id == ^window.id)
+             |> Ash.read!(authorize?: false)
+
+    refute Map.has_key?(payload, "private")
+  end
+
+  test "a short page requires confirmation before terminal intake" do
+    now = DateTime.utc_now()
+    from = DateTime.add(now, -60)
+    assert {:ok, window} = FixtureReconciliation.open_provider(:payment, from, now, now)
+    row = %{"id" => 42, "domain" => "test", "created_at" => DateTime.to_iso8601(from)}
+    reader = fn _, _, _, _ -> {:ok, [row], :terminal} end
+
+    assert :ok = FixtureReconciliation.read_provider_page(window.id, now, reader)
+
+    assert {:ok, %{position: 0, terminal?: false, unresolved: 1}} =
+             FixtureReconciliation.status(window.id)
+
+    assert :ok = FixtureReconciliation.read_provider_page(window.id, DateTime.add(now, 1), reader)
+
+    assert {:ok, %{position: 1, terminal?: true, unresolved: 1}} =
+             FixtureReconciliation.status(window.id)
+  end
+
+  test "a changed short page must be confirmed again" do
+    now = DateTime.utc_now()
+    from = DateTime.add(now, -60)
+    assert {:ok, window} = FixtureReconciliation.open_provider(:payment, from, now, now)
+    read = fn id -> fn _, _, _, _ -> {:ok, [%{"id" => id, "domain" => "test"}], :terminal} end end
+
+    assert :ok = FixtureReconciliation.read_provider_page(window.id, now, read.(1))
+
+    assert :ok =
+             FixtureReconciliation.read_provider_page(window.id, DateTime.add(now, 1), read.(2))
+
+    assert {:ok, %{position: 0, terminal?: false, unresolved: 2}} =
+             FixtureReconciliation.status(window.id)
+
+    assert :ok =
+             FixtureReconciliation.read_provider_page(window.id, DateTime.add(now, 2), read.(2))
+
+    assert {:ok, %{position: 1, terminal?: true, unresolved: 2}} =
+             FixtureReconciliation.status(window.id)
+  end
+
+  test "an error or malformed response leaves the provider checkpoint unchanged" do
+    now = DateTime.utc_now()
+
+    for response <- [:server_error, :bad_json, :inconsistent] do
+      assert {:ok, window} =
+               FixtureReconciliation.open_provider(:payment, DateTime.add(now, -60), now, now)
+
+      reply = fn conn, _ ->
+        case response do
+          :server_error ->
+            Plug.Conn.send_resp(conn, 500, "")
+
+          :bad_json ->
+            Plug.Conn.send_resp(conn, 200, "{")
+
+          :inconsistent ->
+            HostedCheckoutReceiver.json(conn, 200, %{
+              status: true,
+              data: [],
+              meta: %{page: 1, perPage: 20, total: 21, pageCount: 2}
+            })
+        end
+      end
+
+      HostedCheckoutReceiver.with_bound_receiver(reply, fn listener, _ ->
+        reader = fn feed, from_at, until_at, position ->
+          PaystackListPage.fetch(feed, from_at, until_at, position, listener)
+        end
+
+        assert :ok = FixtureReconciliation.read_provider_page(window.id, now, reader)
+      end)
+
+      assert {:ok, %{position: 0, terminal?: false, reason: :invalid_page}} =
+               FixtureReconciliation.status(window.id)
+    end
+  end
+
+  test "a rate-limited loopback response retains the checkpoint and defers the window" do
+    now = DateTime.utc_now()
+    from = DateTime.add(now, -60)
+    assert {:ok, window} = FixtureReconciliation.open_provider(:refund, from, now, now)
+
+    reply = fn conn, _ ->
+      conn
+      |> Plug.Conn.put_resp_header("x-ratelimit-reset", "120")
+      |> Plug.Conn.send_resp(429, "")
+    end
+
+    HostedCheckoutReceiver.with_bound_receiver(reply, fn listener, _ ->
+      reader = fn feed, start_at, end_at, position ->
+        PaystackListPage.fetch(feed, start_at, end_at, position, listener)
+      end
+
+      assert :ok = FixtureReconciliation.read_provider_page(window.id, now, reader)
+    end)
+
+    assert {:ok, %{position: 0, reason: :rate_limited, retry_at: retry_at}} =
+             FixtureReconciliation.status(window.id)
+
+    assert DateTime.diff(retry_at, now) >= 120
+  end
+
+  test "a timed-out loopback read preserves the checkpoint" do
+    now = DateTime.utc_now()
+
+    assert {:ok, window} =
+             FixtureReconciliation.open_provider(:payment, DateTime.add(now, -60), now, now)
+
+    reply = fn conn, _ ->
+      Process.sleep(700)
+      Plug.Conn.send_resp(conn, 500, "")
+    end
+
+    HostedCheckoutReceiver.with_bound_receiver(reply, fn listener, _ ->
+      reader = fn feed, from_at, until_at, position ->
+        PaystackListPage.fetch(feed, from_at, until_at, position, listener)
+      end
+
+      assert :ok = FixtureReconciliation.read_provider_page(window.id, now, reader)
+    end)
+
+    assert {:ok, %{position: 0, terminal?: false, reason: :unavailable, retry_at: %DateTime{}}} =
+             FixtureReconciliation.status(window.id)
+  end
+
+  test "each feed pauses mid-stream on 429 and resumes its same page" do
+    now = DateTime.utc_now()
+    from = DateTime.add(now, -60)
+
+    for feed <- [:payment, :refund, :dispute] do
+      assert {:ok, window} = FixtureReconciliation.open_provider(feed, from, now, now)
+      count = :counters.new(1, [])
+
+      reply = fn conn, _ ->
+        conn = Plug.Conn.fetch_query_params(conn)
+        :counters.add(count, 1, 1)
+
+        case :counters.get(count, 1) do
+          1 ->
+            HostedCheckoutReceiver.json(conn, 200, %{
+              status: true,
+              data: Enum.map(1..20, &%{id: &1, domain: "test"}),
+              meta: %{page: 1, perPage: 20, total: 21, pageCount: 2}
+            })
+
+          2 ->
+            conn
+            |> Plug.Conn.put_resp_header("x-ratelimit-reset", "120")
+            |> Plug.Conn.send_resp(429, "")
+
+          3 ->
+            assert conn.query_params["page"] == "2"
+
+            HostedCheckoutReceiver.json(conn, 200, %{
+              status: true,
+              data: [%{id: 21, domain: "test"}],
+              meta: %{page: 2, perPage: 20, total: 21, pageCount: 2}
+            })
+        end
+      end
+
+      HostedCheckoutReceiver.with_bound_receiver(reply, fn listener, _ ->
+        reader = fn f, a, b, p -> PaystackListPage.fetch(f, a, b, p, listener) end
+        assert :ok = FixtureReconciliation.read_provider_page(window.id, now, reader)
+
+        assert :ok =
+                 FixtureReconciliation.read_provider_page(window.id, DateTime.add(now, 1), reader)
+
+        assert {:ok, %{position: 1, reason: :rate_limited, retry_at: retry_at}} =
+                 FixtureReconciliation.status(window.id)
+
+        assert DateTime.diff(retry_at, now) >= 121
+
+        assert :ok =
+                 FixtureReconciliation.read_provider_page(
+                   window.id,
+                   DateTime.add(retry_at, 1),
+                   reader
+                 )
+
+        assert {:ok, %{position: 1, terminal?: false, reason: :short_boundary}} =
+                 FixtureReconciliation.status(window.id)
+      end)
+
+      assert :counters.get(count, 1) == 3
+    end
+  end
+
+  test "the scheduled action selects provider loopback intake by persisted provenance" do
+    now = DateTime.utc_now()
+
+    assert {:ok, window} =
+             FixtureReconciliation.open_provider(:dispute, DateTime.add(now, -60), now, now)
+
+    reply = fn conn, _ ->
+      HostedCheckoutReceiver.json(conn, 200, %{
+        status: true,
+        data: [],
+        meta: %{page: 1, perPage: 20, total: 0, pageCount: 0}
+      })
+    end
+
+    HostedCheckoutReceiver.with_bound_receiver(reply, fn listener, tag ->
+      previous = Application.fetch_env(:new_you, :paystack_list_loopback)
+      Application.put_env(:new_you, :paystack_list_loopback, listener)
+
+      try do
+        assert :ok =
+                 NewYou.Commerce.ReconciliationWindow
+                 |> Ash.ActionInput.for_action(:read_page, %{primary_key: %{"id" => window.id}})
+                 |> Ash.run_action(authorize?: false)
+
+        assert_receive {^tag, "GET", "/dispute", _, %{}}
+        assert {:ok, %{position: 0, terminal?: false}} = FixtureReconciliation.status(window.id)
+
+        assert :ok =
+                 NewYou.Commerce.ReconciliationWindow
+                 |> Ash.ActionInput.for_action(:read_page, %{primary_key: %{"id" => window.id}})
+                 |> Ash.run_action(authorize?: false)
+
+        assert_receive {^tag, "GET", "/dispute", _, %{}}
+      after
+        case previous do
+          {:ok, value} -> Application.put_env(:new_you, :paystack_list_loopback, value)
+          :error -> Application.delete_env(:new_you, :paystack_list_loopback)
+        end
+      end
+    end)
+
+    assert {:ok, %{position: 1, terminal?: true}} = FixtureReconciliation.status(window.id)
+  end
+
+  test "multiple pages, overlap and a later pass retain all discovered identities" do
+    now = DateTime.utc_now()
+    from = DateTime.add(now, -60)
+
+    reply = fn conn, _ ->
+      conn = Plug.Conn.fetch_query_params(conn)
+      page = String.to_integer(conn.query_params["page"])
+
+      ids =
+        case page do
+          1 -> Enum.to_list(1..20)
+          2 -> Enum.to_list(20..39)
+          3 -> [40]
+        end
+
+      HostedCheckoutReceiver.json(conn, 200, %{
+        status: true,
+        data: Enum.map(ids, &page_row(conn.request_path, &1, from)),
+        meta: %{page: page, perPage: 20, total: 41, pageCount: 3}
+      })
+    end
+
+    HostedCheckoutReceiver.with_bound_receiver(reply, fn listener, _ ->
+      reader = fn feed, start_at, end_at, position ->
+        PaystackListPage.fetch(feed, start_at, end_at, position, listener)
+      end
+
+      for feed <- [:payment, :refund, :dispute] do
+        assert {:ok, window} = FixtureReconciliation.open_provider(feed, from, now, now)
+
+        for offset <- 0..3 do
+          assert :ok =
+                   FixtureReconciliation.read_provider_page(
+                     window.id,
+                     DateTime.add(now, offset),
+                     reader
+                   )
+        end
+
+        assert {:ok, %{position: 3, terminal?: true, unresolved: 40}} =
+                 FixtureReconciliation.status(window.id)
+
+        ids =
+          NewYou.Commerce.ReconciliationObservation
+          |> Ash.Query.filter(window_id == ^window.id)
+          |> Ash.read!(authorize?: false)
+          |> Enum.map(& &1.payload["provider_object_id"])
+          |> MapSet.new()
+
+        assert ids == MapSet.new(1..40, &Integer.to_string/1)
+      end
+    end)
+
+    assert {:ok, later} = FixtureReconciliation.open_provider(:payment, from, now, now)
+
+    assert :ok =
+             FixtureReconciliation.read_provider_page(later.id, now, fn _, _, _, _ ->
+               {:ok, [%{"id" => 20, "domain" => "test"}, %{"id" => 41, "domain" => "test"}],
+                :terminal}
+             end)
+
+    assert {:ok, %{terminal?: false, unresolved: 2}} = FixtureReconciliation.status(later.id)
+  end
+
+  defp page_row("/transaction", id, from),
+    do: %{id: id, domain: "test", created_at: DateTime.to_iso8601(from)}
+
+  defp page_row("/refund", id, from),
+    do: %{id: id, transaction: id, domain: "test", created_at: DateTime.to_iso8601(from)}
+
+  defp page_row("/dispute", id, from),
+    do: %{
+      id: id,
+      status: "pending",
+      domain: "test",
+      createdAt: DateTime.to_iso8601(from),
+      transaction: %{id: id, reference: "ref", amount: 100, currency: "ZAR", domain: "test"}
+    }
+end

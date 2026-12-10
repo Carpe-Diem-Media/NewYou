@@ -404,6 +404,63 @@ defmodule NewYou.Commerce.HostedPaymentEvidence do
     @spec verify_due(Ecto.UUID.t()) :: :ok | {:error, :unavailable}
     def verify_due(id), do: Repo.without_query_telemetry(fn -> run_due_verify(id) end)
 
+    if Mix.env() == :test do
+      @doc false
+      def verify_provider_list_due(id, %{port: port, certificate: certificate} = listener)
+          when port in 1..65_535 and is_binary(certificate) do
+        with false <- Ash.DataLayer.in_transaction?(HostedDispatch),
+             {:ok, gate} <- PaystackVerifyGate.acquire(),
+             {:ok, {:ok, %HostedDispatch{} = attempt}} <-
+               Ash.transact(HostedDispatch, fn -> reserve_provider_list_verify(id) end),
+             true <-
+               independently_visible?(fn ->
+                 match?(
+                   {:ok, %HostedDispatch{verify_after: due, verify_round: round}}
+                   when due == attempt.verify_after and round == attempt.verify_round,
+                   Ash.get(HostedDispatch, id, authorize?: false, timeout: 1_000)
+                 )
+               end),
+             true <- PaystackVerifyGate.ready?(gate) do
+          response =
+            attempt.reference
+            |> PaystackCheckout.build_verify(listener)
+            |> Req.Request.run_request()
+            |> elem(1)
+
+          {raw, observation, delay} = observe_paystack_response(response)
+
+          with :ok <- PaystackVerifyGate.complete(gate, delay),
+               {:ok, receipt} <-
+                 record(:verify, raw, attempt.reference, observation, :voelgoedwinkel),
+               :ok <- apply_verify_receipt(receipt.id),
+               do: :ok
+        else
+          _ -> {:error, :unavailable}
+        end
+      end
+
+      defp reserve_provider_list_verify(id) do
+        now = DateTime.utc_now()
+
+        with {:ok, %HostedDispatch{} = attempt} <-
+               HostedDispatch
+               |> Ash.Query.filter(
+                 attempt_id == ^id and integration == :voelgoedwinkel and
+                   environment == :test and not is_nil(claim_id) and verify_after <= ^now
+               )
+               |> Ash.Query.lock(:for_update)
+               |> Ash.read_one(authorize?: false) do
+          round = next_round(attempt)
+          delay = min(30 * Integer.pow(2, round - 1), 900)
+
+          Ash.update(attempt, %{verify_round: round, verify_after: DateTime.add(now, delay)},
+            action: :defer_verify,
+            authorize?: false
+          )
+        end
+      end
+    end
+
     if Mix.env() == :dev do
       @doc false
       def verify_excess(binding_id, operation_id) do

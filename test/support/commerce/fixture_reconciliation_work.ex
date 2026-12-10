@@ -2,7 +2,7 @@ defmodule NewYou.Commerce.FixtureReconciliationWork do
   @moduledoc false
   use Ash.Resource.Actions.Implementation
 
-  alias NewYou.Commerce.FixtureReconciliation
+  alias NewYou.Commerce.{FixtureReconciliation, PaystackListPage, ReconciliationWindow}
 
   @impl true
   def run(input, opts, _context) do
@@ -11,9 +11,29 @@ defmodule NewYou.Commerce.FixtureReconciliationWork do
 
     case opts[:operation] do
       :read_page ->
-        case Application.get_env(:new_you, :fixture_reconciliation_source) do
-          nil -> :ok
-          source -> FixtureReconciliation.read_page(id, now, &source.fetch_page/4)
+        case Ash.get(ReconciliationWindow, id, authorize?: false) do
+          {:ok, %{source: :local_fixture}} ->
+            case Application.get_env(:new_you, :fixture_reconciliation_source) do
+              nil -> :ok
+              source -> FixtureReconciliation.read_page(id, now, &source.fetch_page/4)
+            end
+
+          {:ok, %{source: :paystack_list}} ->
+            case Application.get_env(:new_you, :paystack_list_loopback) do
+              %{port: port, certificate: certificate} = listener
+              when port in 1..65_535 and is_binary(certificate) ->
+                reader = fn feed, from_at, until_at, position ->
+                  PaystackListPage.fetch(feed, from_at, until_at, position, listener)
+                end
+
+                FixtureReconciliation.read_provider_page(id, now, reader)
+
+              _ ->
+                :ok
+            end
+
+          _ ->
+            {:error, :unavailable}
         end
 
       :qualify ->

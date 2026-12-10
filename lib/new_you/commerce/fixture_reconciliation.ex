@@ -1,23 +1,26 @@
 defmodule NewYou.Commerce.FixtureReconciliation do
   @moduledoc """
-  Commerce's provider-disabled reconciliation runner. Only TEST has an
-  executable scanner. Its caller supplies a local fixture feed; the runner
-  performs no network operations.
+  Commerce's TEST-only reconciliation runner. Fixture and provider-shaped
+  loopback passes retain separate provenance. The runner receives a reader;
+  scheduled provider-shaped reads use the pinned loopback transport.
 
   Each feed returns pages of at most 20 bounded objects for a fixed, half-open
   one-day-or-shorter window, with at most 1,000 pages per scheduled segment.
   An exhausted segment pauses until an explicit resume from its committed
   position, within the same window. Positions are zero-based page numbers. A nonempty
   page may advance exactly one position. Only the fixture's explicit terminal
-  marker closes intake. The fixture must provide stable ordering for a read
+  marker closes fixture intake. The fixture must provide stable ordering for a read
   pass, including a source identity tie-breaker. Use a new pass over an
   overlapping window or explicit backfill for inserts behind a previous
-  position. Completeness is scoped to that pass and those lateness assumptions.
+  position. Provider-shaped offset pages use metadata and confirm empty or
+  matching short boundaries twice; they do not assume stable ordering. Completeness is scoped
+  to the pass, and later inserts require another overlapping pass or backfill.
   """
 
   @type feed :: :payment | :refund | :dispute
   @type read_result ::
           {:ok, [term()], non_neg_integer() | :terminal}
+          | {:empty, :terminal}
           | {:error, :timeout | :unavailable}
           | {:rate_limited, pos_integer()}
   @type reader :: (feed(), DateTime.t(), DateTime.t(), non_neg_integer() -> read_result())
@@ -58,6 +61,25 @@ defmodule NewYou.Commerce.FixtureReconciliation do
       end)
     end
 
+    @doc false
+    def open_provider(feed, from_at, until_at, now) do
+      Repo.without_query_telemetry(fn ->
+        ReconciliationWindow
+        |> Ash.create(
+          %{
+            feed: feed,
+            from_at: from_at,
+            until_at: until_at,
+            due_at: now,
+            source: :paystack_list
+          },
+          action: :open,
+          authorize?: false
+        )
+        |> public_result()
+      end)
+    end
+
     @doc """
     Claim one due page and verify the lease on an independent connection before
     reading outside SQL locks. A fenced transaction commits observations and
@@ -68,12 +90,21 @@ defmodule NewYou.Commerce.FixtureReconciliation do
       if Ash.DataLayer.in_transaction?(ReconciliationWindow) do
         @unavailable
       else
-        claim_and_read(id, now, reader)
+        claim_and_read(id, now, reader, :local_fixture)
       end
     end
 
-    defp claim_and_read(id, now, reader) do
-      case transact(ReconciliationWindow, fn -> claim(id, now) end) do
+    @doc false
+    def read_provider_page(id, now, reader) when is_function(reader, 4) do
+      if Ash.DataLayer.in_transaction?(ReconciliationWindow) do
+        @unavailable
+      else
+        claim_and_read(id, now, reader, :paystack_list)
+      end
+    end
+
+    defp claim_and_read(id, now, reader, source) do
+      case transact(ReconciliationWindow, fn -> claim(id, now, source) end) do
         {:ok, %ReconciliationWindow{} = claimed} ->
           read_committed_claim(claimed, now, reader)
 
@@ -142,8 +173,8 @@ defmodule NewYou.Commerce.FixtureReconciliation do
       end
     end
 
-    defp claim(id, now) do
-      with {:ok, window} <- locked(ReconciliationWindow, id) do
+    defp claim(id, now, source) do
+      with {:ok, %{source: ^source} = window} <- locked(ReconciliationWindow, id) do
         if due?(window.due_at, now) do
           Ash.update(
             window,
@@ -154,6 +185,9 @@ defmodule NewYou.Commerce.FixtureReconciliation do
         else
           {:ok, :idle}
         end
+      else
+        {:ok, %ReconciliationWindow{}} -> @unavailable
+        error -> error
       end
     end
 
@@ -190,13 +224,21 @@ defmodule NewYou.Commerce.FixtureReconciliation do
          when is_list(rows) and length(rows) <= @page_limit do
       position = window.position + 1
 
+      max_object_size = if window.source == :paystack_list, do: 262_144, else: 2_048
+
       if (next == :terminal or (rows != [] and next == position)) and
-           Enum.all?(rows, &(:erlang.external_size(&1) <= 2_048)) do
+           Enum.all?(rows, &(:erlang.external_size(&1) <= max_object_size)) do
         {:page, Enum.map(rows, &capture_attrs(window, &1, now)), next == :terminal}
       else
         {:retry, :invalid_page, 0}
       end
     end
+
+    defp prepare(%{source: :paystack_list}, {:rate_limited, seconds}, _)
+         when is_integer(seconds) and seconds in 1..9_999_999_999,
+         do: {:retry, :rate_limited, seconds}
+
+    defp prepare(%{source: :paystack_list}, {:empty, :terminal}, _), do: :empty_boundary
 
     defp prepare(_, {:rate_limited, seconds}, _)
          when is_integer(seconds) and seconds in 1..86_400,
@@ -211,13 +253,81 @@ defmodule NewYou.Commerce.FixtureReconciliation do
       digest = :crypto.hash(:sha256, :erlang.term_to_binary(row, [:deterministic]))
       base = %{window_id: window.id, digest: digest}
 
-      case FixtureReconciliationEvidence.normalize(window.feed, row) do
-        {:ok, payload} -> Map.merge(base, %{payload: payload, reason: :pending, due_at: now})
-        :error -> Map.put(base, :reason, :invalid_observation)
+      case normalize(window, row) do
+        {:ok, payload} ->
+          Map.merge(base, %{payload: payload, reason: :pending, due_at: now})
+
+        :error ->
+          Map.put(base, :reason, :invalid_observation)
       end
     end
 
-    defp commit_page(window, {:page, observations, terminal?}, now) do
+    defp normalize(%{source: :local_fixture, feed: feed}, row),
+      do: FixtureReconciliationEvidence.normalize(feed, row)
+
+    defp normalize(%{source: :paystack_list} = window, row),
+      do: NewYou.Commerce.PaystackListEvidence.normalize(window, row)
+
+    defp commit_page(%{source: :paystack_list} = window, {:page, observations, true} = page, now) do
+      digest =
+        observations
+        |> Enum.map(& &1.digest)
+        |> Enum.sort()
+        |> :erlang.term_to_binary()
+        |> then(&:crypto.hash(:sha256, &1))
+
+      if window.reason == :short_boundary and window.boundary_digest == digest do
+        commit_accounted_page(window, page, now)
+      else
+        with :ok <- capture(observations) do
+          checkpoint(:before_checkpoint)
+
+          Ash.update(
+            window,
+            %{reason: :short_boundary, boundary_digest: digest, due_at: now, failures: 0},
+            action: :progress,
+            authorize?: false
+          )
+        end
+      end
+    end
+
+    defp commit_page(window, {:page, _, _} = page, now),
+      do: commit_accounted_page(window, page, now)
+
+    defp commit_page(%{reason: :empty_boundary} = window, :empty_boundary, _now) do
+      Ash.update(
+        window,
+        %{position: window.position + 1, terminal?: true, due_at: nil, reason: nil, failures: 0},
+        action: :progress,
+        authorize?: false
+      )
+    end
+
+    defp commit_page(window, :empty_boundary, now) do
+      Ash.update(window, %{reason: :empty_boundary, boundary_digest: nil, due_at: now},
+        action: :progress,
+        authorize?: false
+      )
+    end
+
+    defp commit_page(window, {:retry, reason, retry_after}, now) do
+      {failures, delay} = backoff(window.id, window.failures)
+
+      Ash.update(
+        window,
+        %{
+          failures: failures,
+          reason: reason,
+          boundary_digest: nil,
+          due_at: DateTime.add(now, max(delay, retry_after))
+        },
+        action: :progress,
+        authorize?: false
+      )
+    end
+
+    defp commit_accounted_page(window, {:page, observations, terminal?}, now) do
       with :ok <- capture(observations) do
         checkpoint(:before_checkpoint)
 
@@ -231,23 +341,13 @@ defmodule NewYou.Commerce.FixtureReconciliation do
             terminal?: terminal?,
             due_at: if(terminal? or exhausted?, do: nil, else: now),
             failures: 0,
+            boundary_digest: nil,
             reason: if(exhausted?, do: :exhausted)
           },
           action: :progress,
           authorize?: false
         )
       end
-    end
-
-    defp commit_page(window, {:retry, reason, retry_after}, now) do
-      {failures, delay} = backoff(window.id, window.failures)
-
-      Ash.update(
-        window,
-        %{failures: failures, reason: reason, due_at: DateTime.add(now, max(delay, retry_after))},
-        action: :progress,
-        authorize?: false
-      )
     end
 
     defp capture(observations) do
@@ -284,7 +384,7 @@ defmodule NewYou.Commerce.FixtureReconciliation do
     defp qualify_observation(observation, now) do
       with {:ok, window} <-
              Ash.get(ReconciliationWindow, observation.window_id, authorize?: false),
-           {:ok, disposition} <- FixtureReconciliationEvidence.apply(window.feed, observation) do
+           {:ok, disposition} <- apply_evidence(window, observation) do
         case disposition do
           :resolved ->
             classify(observation, %{state: :resolved, due_at: nil, reason: nil})
@@ -294,6 +394,12 @@ defmodule NewYou.Commerce.FixtureReconciliation do
         end
       end
     end
+
+    defp apply_evidence(%{source: :local_fixture, feed: feed}, observation),
+      do: FixtureReconciliationEvidence.apply(feed, observation)
+
+    defp apply_evidence(%{source: :paystack_list} = window, observation),
+      do: NewYou.Commerce.PaystackListEvidence.apply(window, observation)
 
     # A failed owner SQL write can abort the transaction. Persist the retry
     # only after rollback, then recheck that a competing worker left it due.

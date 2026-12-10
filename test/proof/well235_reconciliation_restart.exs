@@ -17,6 +17,23 @@ defmodule NewYou.Well235RestartProof do
 
   require Ash.Query
 
+  def run(%{"provider_window_id" => id, "position" => position}) do
+    {:ok, %{position: ^position}} = FixtureReconciliation.status(id)
+
+    :ok =
+      FixtureReconciliation.read_provider_page(id, DateTime.utc_now(), fn :payment,
+                                                                          _,
+                                                                          _,
+                                                                          ^position ->
+        {:ok, [%{"id" => position + 1, "domain" => "test"}], position + 1}
+      end)
+
+    expected = position + 1
+
+    {:ok, %{position: ^expected, unresolved: ^expected, complete?: false}} =
+      FixtureReconciliation.status(id)
+  end
+
   def run(%{"window_id" => id, "position" => position}) do
     Application.put_env(:new_you, :fixture_reconciliation_source, NewYou.Well235RestartSource)
 

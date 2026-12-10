@@ -104,6 +104,19 @@ defmodule NewYou.Commerce.HostedDispatch do
           worker_module_name NewYou.Commerce.Workers.VerifyFixtureReference
           scheduler_module_name NewYou.Commerce.Schedulers.VerifyFixtureReference
         end
+
+        trigger :verify_provider_list_reference do
+          action :verify_provider_list_reference
+          read_action :read_provider_list_candidates
+          worker_read_action :read
+          where expr(integration == :voelgoedwinkel and verify_after <= now())
+          scheduler_cron "* * * * *"
+          queue :commerce_fixture
+          log_errors? false
+          log_final_error? false
+          worker_module_name NewYou.Commerce.Workers.VerifyProviderListReference
+          scheduler_module_name NewYou.Commerce.Schedulers.VerifyProviderListReference
+        end
       end
     end
   end
@@ -151,6 +164,18 @@ defmodule NewYou.Commerce.HostedDispatch do
         # only in the process holding the owned fixture attempt.
         prepare fn query, _ ->
           case Process.get({__MODULE__, :verify_fixture_attempt}) do
+            nil -> query
+            attempt_id -> Ash.Query.filter(query, attempt_id == ^attempt_id)
+          end
+        end
+      end
+
+      read :read_provider_list_candidates do
+        public? false
+        pagination keyset?: true, required?: false
+
+        prepare fn query, _ ->
+          case Process.get({__MODULE__, :provider_list_attempt}) do
             nil -> query
             attempt_id -> Ash.Query.filter(query, attempt_id == ^attempt_id)
           end
@@ -206,6 +231,18 @@ defmodule NewYou.Commerce.HostedDispatch do
       end
 
       if Mix.env() == :test do
+        update :schedule_list_recovery do
+          public? false
+          accept [:verify_after]
+
+          change filter(
+                   expr(
+                     integration == :voelgoedwinkel and environment == :test and
+                       not is_nil(claim_id) and is_nil(verify_after) and verify_round == 0
+                   )
+                 )
+        end
+
         update :reserve_fixture_verify do
           public? false
           accept [:verify_after, :verify_round]
@@ -269,6 +306,12 @@ defmodule NewYou.Commerce.HostedDispatch do
         run NewYou.Commerce.VerifyFixtureReference
       end
 
+      action :verify_provider_list_reference do
+        public? false
+        argument :primary_key, :map, allow_nil?: false
+        run NewYou.Commerce.VerifyProviderListReference
+      end
+
       update :retain do
         public? false
         accept [:fixture_code]
@@ -312,7 +355,13 @@ defmodule NewYou.Commerce.HostedDispatch do
 
   policies do
     if Mix.env() == :test do
-      policy action([:read, :read_fixture_verify_candidates, :verify_fixture_reference]) do
+      policy action([
+               :read,
+               :read_fixture_verify_candidates,
+               :verify_fixture_reference,
+               :read_provider_list_candidates,
+               :verify_provider_list_reference
+             ]) do
         authorize_if AshOban.Checks.AshObanInteraction
       end
     else
