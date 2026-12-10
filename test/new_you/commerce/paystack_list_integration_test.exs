@@ -278,6 +278,56 @@ defmodule NewYou.Commerce.PaystackListIntegrationTest do
     assert {:ok, %{position: 1, terminal?: true}} = FixtureReconciliation.status(window.id)
   end
 
+  test "the source-backed scheduler replaces discarded provider page work" do
+    now = DateTime.add(DateTime.utc_now(), -60)
+
+    assert {:ok, window} =
+             NewYou.Commerce.ProviderListFixture.open(:payment, DateTime.add(now, -60), now, now)
+
+    worker = NewYou.Commerce.Workers.ReadReconciliationPage
+    job = worker.new(%{"primary_key" => %{"id" => window.id}}, max_attempts: 1) |> Oban.insert!()
+    Repo.update!(Ecto.Changeset.change(job, state: "discarded", attempt: 1))
+
+    reply = fn conn, _ ->
+      HostedCheckoutReceiver.json(conn, 200, %{
+        status: true,
+        data: [],
+        meta: %{page: 1, perPage: 20, total: 0, pageCount: 0}
+      })
+    end
+
+    HostedCheckoutReceiver.with_bound_receiver(reply, fn listener, tag ->
+      previous = Application.fetch_env(:new_you, :paystack_list_loopback)
+      Application.put_env(:new_you, :paystack_list_loopback, listener)
+
+      try do
+        assert %{failure: 0, discard: 0, queues_not_drained: []} =
+                 AshOban.Test.schedule_and_run_triggers(
+                   {NewYou.Commerce.ReconciliationWindow, :read_page}
+                 )
+
+        assert_receive {^tag, "GET", "/transaction", _, %{}}
+
+        assert {:ok, %{position: 0, terminal?: false, reason: :empty_boundary}} =
+                 FixtureReconciliation.status(window.id)
+
+        assert %{failure: 0, discard: 0, queues_not_drained: []} =
+                 AshOban.Test.schedule_and_run_triggers(
+                   {NewYou.Commerce.ReconciliationWindow, :read_page}
+                 )
+
+        assert_receive {^tag, "GET", "/transaction", _, %{}}
+      after
+        case previous do
+          {:ok, value} -> Application.put_env(:new_you, :paystack_list_loopback, value)
+          :error -> Application.delete_env(:new_you, :paystack_list_loopback)
+        end
+      end
+    end)
+
+    assert {:ok, %{position: 1, terminal?: true}} = FixtureReconciliation.status(window.id)
+  end
+
   test "multiple pages, overlap and a later pass retain all discovered identities" do
     now = DateTime.utc_now()
     from = DateTime.add(now, -60)
