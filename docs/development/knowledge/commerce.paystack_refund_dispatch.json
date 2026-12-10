@@ -7,7 +7,7 @@
     "WELL-256"
   ],
   "implementation_revision": {
-    "git_sha": "f48c71a53184b2a6792942a7d6f62be249e7b8eb",
+    "git_sha": "20031713ead89506b46ebbd369e5630231717e16",
     "semantics": "Commerce-owned excess refunds and TEST-only approved component refunds. Secondary Verify evidence retains the exact operation and initialized secondary binding. Rollback preserves a claimed Initialize even without a checkout capability. WELL-256 binds the headless DEV runtime to the owner-pinned private record. WELL-194 reserves each campaign exchange at the Req Finch adapter. The binding grants no Paystack execution authority. The owner exposes a Purchase-transaction-only EXISTS conflict check for a committed processed reconciliation receipt. Existing different-ID and terminal-status contradictions remain conflicts. A same-provider nonterminal receipt with a later durable received_at is also conflicting. Equal timestamps and a matching earlier reconciliation row that could have absorbed a later identical digest are inconclusive. Earlier nonterminal evidence alone does not conflict with settlement. Operator projection keeps the committed settlement and its acknowledgement unchanged and reports the integrity result separately."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -648,7 +648,7 @@
       "id": "test",
       "path": "test/new_you/commerce/paystack_refund_source_test.exs",
       "symbol": "assert_independent_claim_winner",
-      "sha256": "2e395bfbfd1a12107194b3e19fa17bfb38eb52eb325298ca1c80aca7ece21339"
+      "sha256": "ff76c7097c28fa0da11edd9130adf67e4b6189ca57ae60b56b7c1f54fac3b451"
     },
     {
       "id": "schedule_migration",
