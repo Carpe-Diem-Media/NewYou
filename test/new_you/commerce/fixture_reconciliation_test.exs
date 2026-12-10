@@ -84,7 +84,7 @@ defmodule NewYou.Commerce.FixtureReconciliationTest do
              |> Ash.Query.filter(window_id == ^provider.id)
              |> Ash.read!(authorize?: false)
 
-    assert %{"provider_object_id" => "77", "transaction_id" => "88", "reference" => "ref"} =
+    assert %{"provider_object_id" => "77", "transaction_id" => "88", "reference" => nil} =
              payload
 
     refute Map.has_key?(payload, "email")

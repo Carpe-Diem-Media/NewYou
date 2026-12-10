@@ -19,7 +19,14 @@ if Mix.env() in [:dev, :test] do
 
     if Mix.env() == :test do
       @doc false
-      def admit_known(payment_id, dispute_id), do: admit_known_authorized(payment_id, dispute_id)
+      def admit_known(payment_id, dispute_id)
+          when is_binary(payment_id) and is_binary(dispute_id) do
+        if Ash.DataLayer.in_transaction?(Purchase),
+          do: admit_known_locked(payment_id, dispute_id),
+          else: admit_known_authorized(payment_id, dispute_id)
+      end
+
+      def admit_known(_, _), do: @unavailable
     else
       @doc false
       def admit_known(payment_id, dispute_id)

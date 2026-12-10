@@ -73,7 +73,17 @@ defmodule NewYou.Commerce.ReconciliationWindow do
       update :progress do
         public? false
         require_atomic? false
-        accept [:position, :terminal?, :fence, :due_at, :failures, :reason, :boundary_digest]
+
+        accept [
+          :position,
+          :terminal?,
+          :fence,
+          :due_at,
+          :failures,
+          :reason,
+          :boundary_digest,
+          :previous_page_digest
+        ]
       end
 
       action :read_page do
@@ -109,6 +119,7 @@ defmodule NewYou.Commerce.ReconciliationWindow do
     attribute :fence, :integer, allow_nil?: false, default: 0
     attribute :due_at, :utc_datetime_usec
     attribute :boundary_digest, :binary
+    attribute :previous_page_digest, :binary
 
     attribute :failures, :integer, allow_nil?: false, default: 0
 

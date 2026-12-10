@@ -6,16 +6,17 @@ defmodule NewYou.Commerce.ProviderListFixture do
   alias NewYou.Repo
 
   def open(feed, from_at, until_at, now) do
-    case FixtureReconciliation.open_provider(feed, from_at, until_at, now) do
-      {:ok, window} = result ->
-        ExUnit.Callbacks.on_exit(fn -> cleanup(window.id) end)
-
-        result
-
-      error ->
-        error
-    end
+    track(FixtureReconciliation.open_provider(feed, from_at, until_at, now))
   end
+
+  def backfill(window, now), do: track(FixtureReconciliation.backfill_provider(window.id, now))
+
+  defp track({:ok, window} = result) do
+    ExUnit.Callbacks.on_exit(fn -> cleanup(window.id) end)
+    result
+  end
+
+  defp track(error), do: error
 
   defp cleanup(window_id) do
     Sandbox.unboxed_run(Repo, fn ->

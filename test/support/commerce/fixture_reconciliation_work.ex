@@ -14,7 +14,29 @@ defmodule NewYou.Commerce.FixtureReconciliationWork do
         read_page(id, now)
 
       :qualify ->
-        FixtureReconciliation.qualify(id, now)
+        qualify(id, now)
+    end
+  end
+
+  defp qualify(id, now) do
+    alias NewYou.Commerce.{HostedPaymentEvidence, PaystackListEvidence, ReconciliationObservation}
+
+    candidate = Ash.get(ReconciliationObservation, id, authorize?: false)
+
+    with :ok <- FixtureReconciliation.qualify(id, now) do
+      with {:ok, %{due_at: %DateTime{} = due_at}} <- candidate,
+           true <- DateTime.compare(due_at, now) != :gt,
+           %{port: port, certificate: certificate} = listener
+           when port in 1..65_535 and is_binary(certificate) <-
+             Application.get_env(:new_you, :paystack_list_loopback),
+           {:ok,
+            %{state: :unresolved, reason: :awaiting_source, due_at: %DateTime{}} = observation} <-
+             Ash.get(ReconciliationObservation, id, authorize?: false),
+           {:ok, binding_id} <- PaystackListEvidence.excess_recovery(observation) do
+        HostedPaymentEvidence.verify_excess(binding_id, id, listener)
+      end
+
+      :ok
     end
   end
 

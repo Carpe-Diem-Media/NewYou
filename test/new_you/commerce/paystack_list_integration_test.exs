@@ -6,7 +6,9 @@ defmodule NewYou.Commerce.PaystackListIntegrationTest do
   require Ash.Query
 
   setup do
-    Sandbox.checkout(Repo, sandbox: false)
+    :ok = Sandbox.checkout(Repo, sandbox: false)
+    on_exit(fn -> Sandbox.unboxed_run(Repo, &expire_list_cooldown/0) end)
+    :ok
   end
 
   test "a loopback page is durably retained as unresolved provider evidence" do
@@ -40,6 +42,61 @@ defmodule NewYou.Commerce.PaystackListIntegrationTest do
              |> Ash.read!(authorize?: false)
 
     refute Map.has_key?(payload, "private")
+  end
+
+  test "an identical set of objects cannot terminate the next provider page" do
+    now = DateTime.utc_now()
+    from = DateTime.add(now, -60)
+    assert {:ok, window} = NewYou.Commerce.ProviderListFixture.open(:payment, from, now, now)
+
+    rows =
+      for id <- 1..20,
+          do: %{"id" => id, "domain" => "test", "created_at" => DateTime.to_iso8601(from)}
+
+    assert :ok =
+             FixtureReconciliation.read_provider_page(window.id, now, fn _, _, _, 0 ->
+               {:ok, rows, 1}
+             end)
+
+    assert :ok =
+             FixtureReconciliation.read_provider_page(window.id, DateTime.add(now, 1), fn _,
+                                                                                          _,
+                                                                                          _,
+                                                                                          1 ->
+               {:ok, Enum.reverse(rows), :terminal}
+             end)
+
+    assert {:ok, %{position: 1, complete?: false, reason: :invalid_page}} =
+             FixtureReconciliation.status(window.id)
+  end
+
+  test "unresolved provider work exhausts and remains visible for investigation" do
+    now = DateTime.utc_now()
+    from = DateTime.add(now, -60)
+    assert {:ok, window} = NewYou.Commerce.ProviderListFixture.open(:payment, from, now, now)
+    row = %{"id" => 42, "domain" => "test", "created_at" => DateTime.to_iso8601(from)}
+    reader = fn _, _, _, _ -> {:ok, [row, %{"malformed" => true}], :terminal} end
+
+    assert :ok = FixtureReconciliation.read_provider_page(window.id, now, reader)
+    assert :ok = FixtureReconciliation.read_provider_page(window.id, DateTime.add(now, 1), reader)
+
+    observation =
+      NewYou.Commerce.ReconciliationObservation
+      |> Ash.Query.filter(window_id == ^window.id and not is_nil(payload))
+      |> Ash.read_one!(authorize?: false)
+
+    for offset <- 1..7 do
+      assert :ok =
+               FixtureReconciliation.qualify(observation.id, DateTime.add(now, offset * 1_000))
+    end
+
+    assert %{state: :unresolved, attempts: 6, due_at: nil} =
+             Ash.get!(NewYou.Commerce.ReconciliationObservation, observation.id,
+               authorize?: false
+             )
+
+    assert {:ok, %{terminal?: true, complete?: false, escalated: 2, unresolved: 2}} =
+             FixtureReconciliation.status(window.id)
   end
 
   test "a short page requires confirmation before terminal intake" do
@@ -140,12 +197,21 @@ defmodule NewYou.Commerce.PaystackListIntegrationTest do
       end
 
       assert :ok = FixtureReconciliation.read_provider_page(window.id, now, reader)
+      assert {:ok, peer} = NewYou.Commerce.ProviderListFixture.open(:payment, from, now, now)
+
+      assert :ok =
+               FixtureReconciliation.read_provider_page(peer.id, now, fn _, _, _, _ ->
+                 flunk("the TEST List cooldown must cover an independently due window")
+               end)
+
+      assert {:ok, %{position: 0, reason: :unavailable}} = FixtureReconciliation.status(peer.id)
     end)
 
     assert {:ok, %{position: 0, reason: :rate_limited, retry_at: retry_at}} =
              FixtureReconciliation.status(window.id)
 
     assert DateTime.diff(retry_at, now) >= 120
+    expire_list_cooldown()
   end
 
   test "a timed-out loopback read preserves the checkpoint" do
@@ -218,6 +284,7 @@ defmodule NewYou.Commerce.PaystackListIntegrationTest do
                  FixtureReconciliation.status(window.id)
 
         assert DateTime.diff(retry_at, now) >= 121
+        expire_list_cooldown()
 
         assert :ok =
                  FixtureReconciliation.read_provider_page(
@@ -420,36 +487,39 @@ defmodule NewYou.Commerce.PaystackListIntegrationTest do
       end
 
       assert {:ok, first} = NewYou.Commerce.ProviderListFixture.open(feed, from, now, now)
-      assert {:ok, later} = NewYou.Commerce.ProviderListFixture.open(feed, from, now, now)
 
-      HostedCheckoutReceiver.with_bound_receiver(reply, fn listener, _ ->
-        reader = fn feed, a, b, position ->
-          PaystackListPage.fetch(feed, a, b, position, listener)
-        end
+      later =
+        HostedCheckoutReceiver.with_bound_receiver(reply, fn listener, _ ->
+          reader = fn feed, a, b, position ->
+            PaystackListPage.fetch(feed, a, b, position, listener)
+          end
 
-        for offset <- 0..2 do
-          assert :ok =
-                   FixtureReconciliation.read_provider_page(
-                     first.id,
-                     DateTime.add(now, offset),
-                     reader
-                   )
-        end
+          for offset <- 0..2 do
+            assert :ok =
+                     FixtureReconciliation.read_provider_page(
+                       first.id,
+                       DateTime.add(now, offset),
+                       reader
+                     )
+          end
 
-        assert {:ok, %{position: 2, terminal?: true, unresolved: 40}} =
-                 FixtureReconciliation.status(first.id)
+          assert {:ok, %{position: 2, terminal?: true, unresolved: 40}} =
+                   FixtureReconciliation.status(first.id)
 
-        :counters.put(pass, 1, 1)
+          :counters.put(pass, 1, 1)
+          assert {:ok, later} = NewYou.Commerce.ProviderListFixture.backfill(first, now)
 
-        for offset <- 0..3 do
-          assert :ok =
-                   FixtureReconciliation.read_provider_page(
-                     later.id,
-                     DateTime.add(now, offset),
-                     reader
-                   )
-        end
-      end)
+          for offset <- 0..3 do
+            assert :ok =
+                     FixtureReconciliation.read_provider_page(
+                       later.id,
+                       DateTime.add(now, offset),
+                       reader
+                     )
+          end
+
+          later
+        end)
 
       assert {:ok, %{position: 3, terminal?: true, unresolved: 41}} =
                FixtureReconciliation.status(later.id)
@@ -479,4 +549,14 @@ defmodule NewYou.Commerce.PaystackListIntegrationTest do
       createdAt: DateTime.to_iso8601(from),
       transaction: %{id: id, reference: "ref", amount: 100, currency: "ZAR", domain: "test"}
     }
+
+  defp expire_list_cooldown do
+    Repo.query!("""
+    UPDATE commerce_paystack_verify_gates
+    SET unavailable_until = now(), token = NULL
+    WHERE scope = 'voelgoedwinkel_test_list'
+    """)
+
+    :ok
+  end
 end

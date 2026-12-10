@@ -22,7 +22,7 @@ defmodule NewYou.Commerce.ReconciliationObservation do
         octet_length(digest) = 32 AND attempts BETWEEN 0 AND 6 AND
         (payload IS NULL OR (jsonb_typeof(payload) = 'object' AND octet_length(payload::text) <= 512)) AND
         ((state = 'resolved' AND payload IS NOT NULL AND due_at IS NULL AND reason IS NULL) OR
-         (state = 'unresolved' AND reason IS NOT NULL AND (payload IS NULL) = (due_at IS NULL)))
+         (state = 'unresolved' AND reason IS NOT NULL AND ((payload IS NULL) = (due_at IS NULL) OR (attempts = 6 AND due_at IS NULL))))
         """
     end
 
@@ -113,6 +113,7 @@ defmodule NewYou.Commerce.ReconciliationObservation do
           :invalid_observation,
           :awaiting_source,
           :owner_unresolved,
+          :contradictory_evidence,
           :owner_failure
         ]
       ]
