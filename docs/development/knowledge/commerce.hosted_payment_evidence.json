@@ -10,7 +10,7 @@
     "WELL-262"
   ],
   "implementation_revision": {
-    "git_sha": "c508a608e8e4d5f6e574000bfef88c032112ea0b",
+    "git_sha": "f48c71a53184b2a6792942a7d6f62be249e7b8eb",
     "semantics": "WELL-219 fixture receipt, WELL-191 DEV-only Voelgoedwinkel Paystack TEST recovery, and WELL-224 bounded failure diagnostics. WELL-198 adds three-product local TEST checkout, exact component recovery and scoped browser status. The live TEST checkout adapts draft PR #339\u2019s responsive review and status layout and uses the canonical approval packet. A current unexpired Verify reservation supplies the active verification phase. The Chromium proof runs the owning scheduled Verify after handoff and reconnects to the original result. The payer projection classifies a transient Verify read failure without issuing a new payment request. The proof covers actor and session denial, ambiguous handoff, receipt-correction messages, Chromium accessibility semantics and bounded status reads. Master Gate corrections bind the display reason to the current Verify reservation, gate all checkout status and actions on the approved accepted fixture, and allow localized handoff without changing accepted disclosure identity. The founder-approved review places the complete disclosure before acceptance in document and visual order. Signed DEV Paystack dispute events are rejected as unsupported before persistence; they create no dispute receipt, case, effect or job. Controlled TEST dispute fixtures use the durable receipt path before acknowledgement. The verified checkout status page can also show a separate payer refund-history section supplied by the commercial authority capability (WELL-277); its S2 status, copy packet and disclosure identities are unchanged. For bundle purchases the status read includes that refund-history read, whose bounded qualification and disclosure evidence add 12 statements and whose two access revalidation reads add 24, and the post-observation snapshot re-read, which authenticates the session and applies current party Privacy, adds 12 in place of the earlier 7-statement session recheck, so the bundle status budget rose from 57 to 105; Assessment and Plan status reads do not call it. The stale-review 409 page shares the status template with no refund section."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -1108,7 +1108,7 @@
       "id": "paystack_qualification_tests",
       "path": "test/new_you/commerce/paystack_refund_source_test.exs",
       "symbol": "defp commerce_qualified_plan(opts",
-      "sha256": "0543c45d2855baa8e37ae556617a3f541f5ebae6211958bd0679af301405a88c"
+      "sha256": "2e395bfbfd1a12107194b3e19fa17bfb38eb52eb325298ca1c80aca7ece21339"
     }
   ]
 }

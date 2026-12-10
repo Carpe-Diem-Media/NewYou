@@ -7,7 +7,7 @@
     "WELL-196"
   ],
   "implementation_revision": {
-    "git_sha": "d4cf5ac42a372a3a107abeaeb3a156b37611a073",
+    "git_sha": "f48c71a53184b2a6792942a7d6f62be249e7b8eb",
     "semantics": "TEST-only fenced fixture and provider-shaped loopback page intake with separate provenance, bounded replay and owner qualification. Genuine provider reads remain separately gated."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -593,6 +593,13 @@
         "list_verify_reason",
         "list_owner_effects"
       ]
+    },
+    {
+      "summary": "Original pending payments and pending/processing refunds can resolve against exact qualified and acknowledged owner evidence. Earlier contested disputes require an exact applied historical receipt, qualified terminal owner evidence and acknowledged effects. Purchase and dispute case locks protect that evidence check through observation classification. Exhausted rechecks preserve the original evidence and retry budget.",
+      "source_ids": [
+        "runner",
+        "list_owner_effects"
+      ]
     }
   ],
   "tests": [
@@ -715,7 +722,8 @@
         "Concurrent read-only rechecks converge exhausted evidence after fresh BEAM",
         "Current restored and lost disputes resolve matching terminal evidence",
         "Contradictory payments remain unresolved despite a qualified payment",
-        "Guarded TEST Verify retains failed, abandoned, outage and rate-limit diagnostics"
+        "Guarded TEST Verify retains failed, abandoned, outage and rate-limit diagnostics",
+        "Original windows converge after payment, refund or dispute progression, including fresh BEAM recovery and a blocked scanner on a separate PostgreSQL backend during a dispute transition"
       ],
       "proves": "Controlled TEST owner corroboration and dispute consequence convergence.",
       "limits": "Synthetic loopback and signed fixture; no provider-stage qualification.",
@@ -898,7 +906,7 @@
       "id": "list_evidence",
       "path": "lib/new_you/commerce/paystack_list_evidence.ex",
       "symbol": "defmodule NewYou.Commerce.PaystackListEvidence",
-      "sha256": "3cba6fcf247fa3480a4cc8b2d1c6dbf46b2f90b808e0dc3f0b24327850a3a274"
+      "sha256": "a35025b92646dd4fcce52082752fe265fba3bed4823d21730d174ecab2613941"
     },
     {
       "id": "list_integration",
@@ -934,7 +942,7 @@
       "id": "list_owner_effects",
       "path": "test/new_you/commerce/paystack_refund_source_test.exs",
       "symbol": "a dispute discovered before payment waits",
-      "sha256": "0543c45d2855baa8e37ae556617a3f541f5ebae6211958bd0679af301405a88c"
+      "sha256": "2e395bfbfd1a12107194b3e19fa17bfb38eb52eb325298ca1c80aca7ece21339"
     },
     {
       "id": "list_read_fences",
