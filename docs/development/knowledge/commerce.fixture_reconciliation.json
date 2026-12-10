@@ -7,7 +7,7 @@
     "WELL-196"
   ],
   "implementation_revision": {
-    "git_sha": "cecdf378ece5b8e1db62a2e138245555e8133ead",
+    "git_sha": "40c0e205f96a21e3c8098a785da42803e2cbc6c1",
     "semantics": "TEST-only fenced fixture and provider-shaped loopback page intake with separate provenance, bounded replay and owner qualification. Genuine provider reads remain separately gated."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -584,6 +584,15 @@
         "effects",
         "continuation_migration"
       ]
+    },
+    {
+      "summary": "Explicit rechecks can resolve exhausted provider observations against independently committed owner state without restarting retries or scheduling provider reads. Retained first page positions expose repeated identities across restarts.",
+      "source_ids": [
+        "runner",
+        "list_page_position",
+        "list_verify_reason",
+        "list_owner_effects"
+      ]
     }
   ],
   "tests": [
@@ -674,7 +683,8 @@
         "Discarded page job repaired by the source-backed scheduler",
         "Identical next page cannot confirm a false terminal boundary",
         "Shared List cooldown blocks another due feed",
-        "Explicit backfill finds late identities and exhausted observations remain visible"
+        "Explicit backfill finds late identities and exhausted observations remain visible",
+        "Nonadjacent repeated pages after fresh BEAM and duplicate IDs block false completion"
       ],
       "proves": "Controlled provider-shaped transport and durable intake behavior.",
       "limits": "Synthetic loopback only; provider semantics and credentials are not qualified.",
@@ -701,7 +711,11 @@
         "Mixed page retains an unknown observation across a fresh BEAM and resolves it after guarded Verify while both neighboring payments grant once",
         "List discovery resumes an existing claimed refund read",
         "Bound secondary List recovery uses separately authorized excess Verify and retains one right",
-        "Pending owner effects keep a terminal intake window incomplete"
+        "Pending owner effects keep a terminal intake window incomplete",
+        "Concurrent read-only rechecks converge exhausted evidence after fresh BEAM",
+        "Current restored and lost disputes resolve matching terminal evidence",
+        "Contradictory payments remain unresolved despite a qualified payment",
+        "Guarded TEST Verify retains failed, abandoned, outage and rate-limit diagnostics"
       ],
       "proves": "Controlled TEST owner corroboration and dispute consequence convergence.",
       "limits": "Synthetic loopback and signed fixture; no provider-stage qualification.",
@@ -776,7 +790,7 @@
       "id": "runner",
       "path": "lib/new_you/commerce/fixture_reconciliation.ex",
       "symbol": "defmodule NewYou.Commerce.FixtureReconciliation",
-      "sha256": "142abc635cbf16acf24b70b52d8055ef36084c6edfa63c69015eabf99d2f5cc8"
+      "sha256": "18a9c7d932f0a8616939ad097ef5057a1c4604fbfd1c2374a7e74228d25f5dc0"
     },
     {
       "id": "window",
@@ -788,7 +802,7 @@
       "id": "observation",
       "path": "lib/new_you/commerce/reconciliation_observation.ex",
       "symbol": "defmodule NewYou.Commerce.ReconciliationObservation",
-      "sha256": "bf24d49df68c10b18e013e0a303063e5c921efb3607c80269c02a1d0ea194300"
+      "sha256": "0d4349b82e81c891500f9b915b517a50b4ad4f74ac81e3f1d05cba0ee59af181"
     },
     {
       "id": "worker",
@@ -884,13 +898,13 @@
       "id": "list_evidence",
       "path": "lib/new_you/commerce/paystack_list_evidence.ex",
       "symbol": "defmodule NewYou.Commerce.PaystackListEvidence",
-      "sha256": "637f9255253dc50c8c1774f129f9e4d1a7cc62569f9590d4062c7dc8e2e20fe7"
+      "sha256": "d6fb924cf6f8f40c2406db8e413bafa6496b2761664e41a925abc7b7e629ee1e"
     },
     {
       "id": "list_integration",
       "path": "test/new_you/commerce/paystack_list_integration_test.exs",
       "symbol": "defmodule NewYou.Commerce.PaystackListIntegrationTest",
-      "sha256": "dd39994fb2b302b619383edf67daec9febd9c932093ae8cbd8837a4b7b5f21ca"
+      "sha256": "265225166af83e1209640bf26c05aeb20af1a37f2564b0b25b51741389b3d092"
     },
     {
       "id": "list_request",
@@ -920,7 +934,7 @@
       "id": "list_owner_effects",
       "path": "test/new_you/commerce/paystack_refund_source_test.exs",
       "symbol": "a dispute discovered before payment waits",
-      "sha256": "6821ff7f6280f57f671523960a3294e0b93bee33d3035b140221b5f3b50557a1"
+      "sha256": "164da2fcd364b119320167952f79e22751171b16f23e8f7c0276cda9f9cdeac2"
     },
     {
       "id": "list_read_fences",
@@ -933,6 +947,18 @@
       "path": "priv/repo/migrations/20261210144954_well196_bounded_observation_retry.exs",
       "symbol": "defmodule NewYou.Repo.Migrations.Well196BoundedObservationRetry",
       "sha256": "d0ef70f6141b430566ccd3673a6eea25ddf44ad5f944595a21d49c5f81e25b2d"
+    },
+    {
+      "id": "list_page_position",
+      "path": "priv/repo/migrations/20261210154406_well196_observation_page_position.exs",
+      "symbol": "defmodule NewYou.Repo.Migrations.Well196ObservationPagePosition",
+      "sha256": "d12a0aa6bf51f33246a1408c91f05108827b101610d543d893d0d22c54fc0bcd"
+    },
+    {
+      "id": "list_verify_reason",
+      "path": "priv/repo/migrations/20261210154408_well196_test_verify_reason.exs",
+      "symbol": "defmodule NewYou.Repo.Migrations.Well196TestVerifyReason",
+      "sha256": "1cd9d6a6eafa7bb26bbe7edd69f08e827fda66ac7ef66d22aa2892ba222176a4"
     }
   ]
 }
