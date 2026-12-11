@@ -8,7 +8,7 @@
     "WELL-285"
   ],
   "implementation_revision": {
-    "git_sha": "86396f430ba81be648ad1ff37fce7b7e3233b2a8",
+    "git_sha": "58cd56dde12ac834591a13fc1e9850e97f8583de",
     "semantics": "TEST-only fenced fixture and provider-shaped loopback page intake with separate provenance, bounded replay and owner qualification. Genuine provider reads remain separately gated. A source-bound unknown refund List observation can converge against the qualified same-ID processed owner receipt and required Entitlements acknowledgement without rewriting its evidence."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -954,7 +954,7 @@
       "id": "list_owner_effects",
       "path": "test/new_you/commerce/paystack_refund_source_test.exs",
       "symbol": "a dispute discovered before payment waits",
-      "sha256": "a02e746c041f210acc2121fa608bdd80d2afca291712cb5bcdd071cb5f9dddf9"
+      "sha256": "b2703406f3299c49bfc8ee9cabee30d559f0fadf92c4a19c25395740edf6f84c"
     },
     {
       "id": "list_read_fences",

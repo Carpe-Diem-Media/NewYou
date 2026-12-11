@@ -5,11 +5,12 @@
   "implementing_tickets": [
     "WELL-194",
     "WELL-256",
-    "WELL-286"
+    "WELL-286",
+    "WELL-289"
   ],
   "implementation_revision": {
-    "git_sha": "86396f430ba81be648ad1ff37fce7b7e3233b2a8",
-    "semantics": "Commerce-owned excess refunds and TEST-only approved component refunds. Secondary Verify evidence retains the exact operation and initialized secondary binding. Rollback preserves a claimed Initialize even without a checkout capability. WELL-256 binds the headless DEV runtime to the owner-pinned private record. WELL-194 reserves each campaign exchange at the Req Finch adapter. The binding grants no Paystack execution authority. The owner exposes a Purchase-transaction-only EXISTS conflict check for a committed processed reconciliation receipt. Existing different-ID and terminal-status contradictions remain conflicts. A same-provider nonterminal receipt with a later durable received_at is also conflicting. Equal timestamps and a matching earlier reconciliation row that could have absorbed a later identical digest are inconclusive. Earlier nonterminal evidence alone does not conflict with settlement. Operator projection keeps the committed settlement and its acknowledgement unchanged and reports the integrity result separately. WELL-286 retains authenticated exact-source unknown webhook statuses as non-authoritative evidence, with identity conflict fencing. A different unknown refund ID remains evidence while the exact excess obligation is owed, even after pending reconciliation; after settlement a different ID is rejected without changing settled history. Known statuses still require the reconciled ID."
+    "git_sha": "58cd56dde12ac834591a13fc1e9850e97f8583de",
+    "semantics": "Commerce-owned excess refunds and TEST-only approved component refunds. Secondary Verify evidence retains the exact operation and initialized secondary binding. Rollback preserves a claimed Initialize even without a checkout capability. WELL-256 binds the headless DEV runtime to the owner-pinned private record. WELL-194 reserves each campaign exchange at the Req Finch adapter. The binding grants no Paystack execution authority. The owner exposes a Purchase-transaction-only EXISTS conflict check for a committed processed reconciliation receipt. Existing different-ID and terminal-status contradictions remain conflicts. A same-provider nonterminal receipt with a later durable received_at is also conflicting. Equal timestamps and a matching earlier reconciliation row that could have absorbed a later identical digest are inconclusive. Earlier nonterminal evidence alone does not conflict with settlement. Operator projection keeps the committed settlement and its acknowledgement unchanged and reports the integrity result separately. WELL-286 retains authenticated exact-source unknown webhook statuses as non-authoritative evidence, with identity conflict fencing. A different unknown refund ID remains evidence while the exact excess obligation is owed, even after pending reconciliation; after settlement a different ID is rejected without changing settled history. Known statuses still require the reconciled ID. WELL-289. The separately approved secondary Initialize winner rechecks locked source, Privacy, operation, digest, settings and observation before hosted release. Replay returns status without spending a release."
   },
   "authoritative_domain": "NewYou.Commerce",
   "collaborating_domains": [
@@ -149,7 +150,7 @@
         "Independently approved Initialize operation UUID"
       ],
       "returns": [
-        "One retained encrypted checkout capability or an ambiguous outcome for the original reference."
+        "The original operation and reference with retained or ambiguous status. Only the approved winner may receive the URL."
       ],
       "side_effects": [
         "Claims the binding before one bounded TEST Initialize POST. Replays do not perform HTTP."
@@ -484,7 +485,8 @@
         "secondary Verify retains an exact response mismatch without admitting excess money",
         "a needs-attention refund remains owed and cannot deliver a correction",
         "a provider rejection and empty lookup preserve the exact owed refund",
-        "secondary Initialize consumes one committed claim and replays the retained checkout",
+        "secondary Initialize consumes one committed claim and replays status only",
+        "secondary approval withdrawn at the receiver withholds even a retained URL",
         "secondary Initialize stays fenced after the receiver drops the response",
         "an insufficient provider balance preserves the original owed refund for Finance",
         "same-source partial refunds respect capacity and reversed evidence preserves other rights",
@@ -706,7 +708,7 @@
       "id": "test",
       "path": "test/new_you/commerce/paystack_refund_source_test.exs",
       "symbol": "assert_independent_claim_winner",
-      "sha256": "a02e746c041f210acc2121fa608bdd80d2afca291712cb5bcdd071cb5f9dddf9"
+      "sha256": "b2703406f3299c49bfc8ee9cabee30d559f0fadf92c4a19c25395740edf6f84c"
     },
     {
       "id": "schedule_migration",
@@ -778,7 +780,7 @@
       "id": "excess_initialize",
       "path": "lib/new_you/commerce/hosted_checkout.ex",
       "symbol": "def initialize_excess(binding_id, operation_id)",
-      "sha256": "78df3412e351a30859e53f541e7d25d2828d03dc12f8eced85058e0ec45f8b1c"
+      "sha256": "257f6fbd6ba21368624e2e0055787d637edcb82f8b39390c9c2a3bd552da12c5"
     },
     {
       "id": "excess_initialize_schema",
