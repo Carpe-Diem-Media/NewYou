@@ -7,7 +7,7 @@
     "WELL-196"
   ],
   "implementation_revision": {
-    "git_sha": "f95a094cfb1a256650ad2e2dfab1fc71aedb3812",
+    "git_sha": "ebb678afa93797239baa6fa6dfb90b93bd514721",
     "semantics": "TEST-only fenced fixture and provider-shaped loopback page intake with separate provenance, bounded replay and owner qualification. Genuine provider reads remain separately gated."
   },
   "authoritative_domain": "NewYou.Commerce",
