@@ -8578,18 +8578,7 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
                  |> Ash.read!(authorize?: false)
       end
 
-      result =
-        if order == :excess_verify_unknown_conflict do
-          settle_excess(intent, payer, before_reconciliation, fn -> :ok end)
-        else
-          settle_excess(
-            intent,
-            payer,
-            fn -> :ok end,
-            fn -> :ok end,
-            {:pending_conflict, provider_id, before_reconciliation}
-          )
-        end
+      result = settle_unknown_conflict(order, intent, payer, provider_id, before_reconciliation)
 
       assert {:unresolved, :conflicting_signed_evidence} = result
 
@@ -8605,6 +8594,20 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
         send_invalid_record
       )
     end
+  end
+
+  defp settle_unknown_conflict(:excess_verify_unknown_conflict, intent, payer, _, deliver) do
+    settle_excess(intent, payer, deliver, fn -> :ok end)
+  end
+
+  defp settle_unknown_conflict(
+         :excess_verify_pending_unknown_conflict,
+         intent,
+         payer,
+         id,
+         deliver
+       ) do
+    settle_excess(intent, payer, fn -> :ok end, fn -> :ok end, {:pending_conflict, id, deliver})
   end
 
   defp assert_provider_shaped_webhook_recovery(
