@@ -7,7 +7,7 @@
     "WELL-262"
   ],
   "implementation_revision": {
-    "git_sha": "9da8d6cd9a29c438d7e4a2c04551606ce335f657",
+    "git_sha": "ebc03debb0b7b77fc2028fd2d3c4c0e909170cd8",
     "semantics": "Controlled TEST dispute admission, source-bound TEST terminal qualification, one Commerce aggregate precedence reflected by Entitlements, bounded read/restart recovery, terminal contradiction fencing, and source-specific correction. Signed DEV dispute webhooks return HTTP 400 for every charge.dispute event and create no receipt, case, effect, or job. DEV dispute reads are denied before case reservation, legacy campaign reservation, and Finch. Request construction precedes reservation; stale expected rounds are rejected under the locked case before allowance mutation, and reservations still commit before I/O. Controlled synthetic TEST ingress and loopback reconciliation remain available. Restoration rechecks payer and recipient privacy before dispute-right mutation, delayed original Plan delivery, and every hosted component materialized under restored authority. A privacy-withheld hosted bundle leaves its admission unreconciled and consequence outstanding. Final loss ends only the affected right, including when delivery occurs later. A processed refund remains evidence until Entitlements applies the right transition. Partial bundle amounts remain unresolved without qualified component adjudication. Effective dispute access reads select the distinct persisted qualified_effect set in one bounded-result SQL statement, preserving the existing end > suspend > pending restore > none > correction > restore precedence across a single snapshot. Pending receipt and competing-correction fence checks remain owner-derived. The operator projection caps its displayed case list separately; the decisive access effect is never truncated by that display limit."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -910,7 +910,7 @@
       "id": "dev_webhook_proof",
       "path": "test/proof/well190_dev_checkout.exs",
       "symbol": "NewYou.Proof.DevelopmentCheckout",
-      "sha256": "6e9b8ed7cee6a9f623fcbcc153e3ed79f8c7fa200ecf0c2feb945edecd7eb267"
+      "sha256": "d5dea1111417a3b6991e01cfbc4377daf0a7def427d61bb32426a3d7def7b7df"
     },
     {
       "id": "campaign_transport",
