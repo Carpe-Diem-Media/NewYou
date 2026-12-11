@@ -447,6 +447,7 @@
         "secondary Initialize stays fenced after the receiver drops the response",
         "an insufficient provider balance preserves the original owed refund for Finance",
         "same-source partial refunds respect capacity and reversed evidence preserves other rights",
+        "independent duplicate partial refund dispatch commits one claim and one consequence",
         "a crash after the committed excess claim leaves the original mutation fenced",
         "operator refund projection separates owed unresolved and processed obligations"
       ],
@@ -582,11 +583,13 @@
     }
   ],
   "proof_limitations": [
+    "WELL-285 observed that a valid signed source-bound refund with an unknown status is rejected without a retained webhook receipt. EV-052 retention remains incomplete; see Plane comment 2ac6a747-5486-4d5f-9168-823125cd3b6d.",
     "DEV secondary Initialize, secondary Verify, Refund Create, and automatic refund reads require separate exact scopes and the restricted TEST integration. Pinned TLS tests exercise secondary Initialize through owning excess refund settlement and preserve the primary right. Genuine Paystack delivery, DEV scheduled network proof, remaining stage-specific evidence and customer component eligibility are open. The runtime needs owning Plan generation, first submitted Assessment answer or verified delivery-failure facts for the applicable correction.",
     "Bound secondary ownership requires the persisted Verify operation on the same initialized binding. Generic receipts remain observational. The local rehearsal does not establish provider delivery, live funds safety or customer-facing component eligibility.",
     "The owner-pinned retained DEV binding runs headlessly. Actual restricted-role migrations and restart on the retained allocation, signed receiver activation, and genuine provider execution remain separately gated."
   ],
   "follow_up_tickets": [
+    "WELL-285",
     "WELL-194"
   ],
   "sources": [
@@ -648,7 +651,7 @@
       "id": "test",
       "path": "test/new_you/commerce/paystack_refund_source_test.exs",
       "symbol": "assert_independent_claim_winner",
-      "sha256": "e719e49efe87243de45147274dbe446373ad928b100cb743dda4b1c82aa8f255"
+      "sha256": "5625f8018f21925cf36545a8f6b82e391c288e2ca0aad2862b36e67387ed3307"
     },
     {
       "id": "schedule_migration",
