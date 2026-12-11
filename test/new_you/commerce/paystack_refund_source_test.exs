@@ -7428,6 +7428,10 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
     exercise_refund_order(:excess_verify_unknown_conflict)
   end
 
+  test "an unknown refund identity after pending reconciliation fences settlement" do
+    exercise_refund_order(:excess_verify_pending_unknown_conflict)
+  end
+
   test "an early signed provider failure fences contradictory processed reconciliation" do
     exercise_refund_order(:excess_verify_early_failure)
   end
@@ -8145,6 +8149,7 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
               :excess_verify,
               :excess_verify_early_failure,
               :excess_verify_unknown_conflict,
+              :excess_verify_pending_unknown_conflict,
               :excess_verify_mismatch
             ] do
     grant_original_plan(source)
@@ -8159,7 +8164,8 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
         when order in [
                :excess_verify,
                :excess_verify_early_failure,
-               :excess_verify_unknown_conflict
+               :excess_verify_unknown_conflict,
+               :excess_verify_pending_unknown_conflict
              ] ->
           {binding.reference, :qualified}
 
@@ -8559,7 +8565,7 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
       )
     end
 
-    if order == :excess_verify_unknown_conflict do
+    if order in [:excess_verify_unknown_conflict, :excess_verify_pending_unknown_conflict] do
       other_id = large_provider_id()
       unknown = payload |> Map.put("status", "future-status") |> Map.put("id", other_id)
 
@@ -8572,14 +8578,20 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
                  |> Ash.read!(authorize?: false)
       end
 
-      assert {:unresolved, :conflicting_signed_evidence} =
-               settle_excess(
-                 intent,
-                 payer,
-                 fn -> :ok end,
-                 fn -> :ok end,
-                 {:pending_conflict, provider_id, before_reconciliation}
-               )
+      result =
+        if order == :excess_verify_unknown_conflict do
+          settle_excess(intent, payer, before_reconciliation, fn -> :ok end)
+        else
+          settle_excess(
+            intent,
+            payer,
+            fn -> :ok end,
+            fn -> :ok end,
+            {:pending_conflict, provider_id, before_reconciliation}
+          )
+        end
+
+      assert {:unresolved, :conflicting_signed_evidence} = result
 
       assert %{state: :owed, paystack_processed_receipt_id: nil} = excess_debt(intent.payment_id)
     else
@@ -8948,43 +8960,47 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
         HostedCheckoutReceiver.json(conn, 200, %{status: true, data: data})
     end
 
-    HostedCheckoutReceiver.with_bound_receiver(reply, fn listener, tag ->
-      assert {:error, :refund_dispatch_unavailable} =
-               PaystackRefundDispatch.dispatch_owned_excess(intent.id, <<0::256>>, listener)
+    try do
+      HostedCheckoutReceiver.with_bound_receiver(reply, fn listener, tag ->
+        assert {:error, :refund_dispatch_unavailable} =
+                 PaystackRefundDispatch.dispatch_owned_excess(intent.id, <<0::256>>, listener)
 
-      dispatch = fn ->
-        PaystackRefundDispatch.dispatch_owned_excess(intent.id, intent.request_digest, listener)
-      end
-
-      assert [{:ok, %{claim_id: claim}}, {:ok, %{claim_id: claim}}] = contend(dispatch)
-      after_dispatch.()
-
-      result =
-        case status do
-          {:targeted, _, _, _} ->
-            assert_targeted_excess_round(intent, tag, data["id"], status)
-
-          {:pending_conflict, id, before_processed} ->
-            assert {:ok, %{status: :pending, provider_refund_id: ^id}} =
-                     recover(intent.id, listener)
-
-            assert %{state: :owed, paystack_processed_receipt_id: nil} =
-                     excess_debt(intent.payment_id)
-
-            before_processed.()
-            Agent.update(provider_state, &Map.put(&1, "status", "processed"))
-            recover(intent.id, listener)
-
-          _ ->
-            recover(intent.id, listener)
+        dispatch = fn ->
+          PaystackRefundDispatch.dispatch_owned_excess(intent.id, intent.request_digest, listener)
         end
 
-      after_reconciliation.()
-      assert {:ok, %{claim_id: ^claim}} = dispatch.()
-      assert_receive {^tag, "POST", "/refund", _, _}
-      refute_received {^tag, "POST", "/refund", _, _}
-      result
-    end)
+        assert [{:ok, %{claim_id: claim}}, {:ok, %{claim_id: claim}}] = contend(dispatch)
+        after_dispatch.()
+
+        result =
+          case status do
+            {:targeted, _, _, _} ->
+              assert_targeted_excess_round(intent, tag, data["id"], status)
+
+            {:pending_conflict, id, before_processed} ->
+              assert {:ok, %{status: :pending, provider_refund_id: ^id}} =
+                       recover(intent.id, listener)
+
+              assert %{state: :owed, paystack_processed_receipt_id: nil} =
+                       excess_debt(intent.payment_id)
+
+              before_processed.()
+              Agent.update(provider_state, &Map.put(&1, "status", "processed"))
+              recover(intent.id, listener)
+
+            _ ->
+              recover(intent.id, listener)
+          end
+
+        after_reconciliation.()
+        assert {:ok, %{claim_id: ^claim}} = dispatch.()
+        assert_receive {^tag, "POST", "/refund", _, _}
+        refute_received {^tag, "POST", "/refund", _, _}
+        result
+      end)
+    after
+      Agent.stop(provider_state)
+    end
   end
 
   defp deliver_during_fetch({:targeted, _, :failed, before_fetch}) do
