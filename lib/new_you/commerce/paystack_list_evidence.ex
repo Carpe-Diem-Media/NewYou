@@ -366,17 +366,20 @@ if Mix.env() == :test do
       end
     end
 
+    # Unknown List status is omitted from retained evidence. Only the
+    # qualified owner receipt and acknowledgement can resolve that observation.
     def apply(%{source: :paystack_list, feed: :refund} = window, %{
-          payload: %{
-            "provider_object_id" => provider_id,
-            "transaction_id" => transaction_id,
-            "reference" => reference,
-            "amount_minor" => amount,
-            "currency" => currency,
-            "status" => status
-          }
+          payload:
+            %{
+              "provider_object_id" => provider_id,
+              "transaction_id" => transaction_id,
+              "reference" => reference,
+              "amount_minor" => amount,
+              "currency" => currency
+            } = payload
         })
-        when status in ~w(pending processing processed) do
+        when not is_map_key(payload, "status") or
+               :erlang.map_get("status", payload) in ~w(pending processing processed) do
       alias NewYou.Commerce.{FixtureRefund, PaystackRefundReceipt}
 
       with {:ok,
