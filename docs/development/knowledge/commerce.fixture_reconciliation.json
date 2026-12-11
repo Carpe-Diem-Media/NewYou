@@ -9,7 +9,7 @@
     "WELL-292"
   ],
   "implementation_revision": {
-    "git_sha": "05d613228c7b1618bc893309e3949954acc14b11",
+    "git_sha": "97f4ca3dacc18ee75e78575d8e83b1cd373cfb77",
     "semantics": "TEST-only fenced fixture and provider-shaped loopback page intake with separate provenance, bounded replay and owner qualification. Genuine provider reads remain separately gated. A source-bound unknown refund List observation can converge against the qualified same-ID processed owner receipt and required Entitlements acknowledgement without rewriting its evidence. A separate manual DEV compatibility read returns a count or sanitized rejection. It cannot enter the scanner."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -289,7 +289,7 @@
       ]
     },
     {
-      "summary": "DEV only. PaystackListCompatibility.observe/1 selects payment or refund page one, 20 rows maximum, with fixed December 3 UTC windows. The operator independently verifies synthetic scope and read grants, then pins the exact WELL-176 record by SHA-256. The campaign-bound ledger and dedicated TEST credential must match. The committed List lease precedes an exclusive synchronized slot per allocation and feed. Recheck authority and observers before direct TLS. A 429 stores shared cooldown. The slot stays spent on failure, process loss or replay. Return only a count or bounded failure.",
+      "summary": "DEV only. PaystackListCompatibility.observe/1 selects payment or refund page one, 20 rows maximum, with fixed December 3 UTC windows. The operator independently verifies synthetic scope and read grants, then pins the exact WELL-176 record by SHA-256. The campaign-bound ledger and dedicated TEST credential must match. The committed List lease precedes an exclusive synchronized slot per allocation and feed. Recheck authority and observers before direct TLS. A 429 stores shared cooldown. The slot stays spent on failure, process loss or replay. The manual probe rejects repeated JSON members at any depth before row validation. It reports the raw compatible row count or a bounded failure. The scanner retains its own decoding behaviour.",
       "source_ids": [
         "compatibility",
         "list_approval",
@@ -758,9 +758,9 @@
     {
       "path": "test/proof/well292_list.exs",
       "cases": [
-        "Counted payment and refund TLS, gate contention, durable replay refusal, credential and scope denials, 429, interruption, response loss and owner-state equality"
+        "Counted payment and refund TLS, gate contention, approval withdrawal after reservation, ambiguous response refusal, credential and scope denials, 429, interruption, response loss and owner-state equality"
       ],
-      "proves": "Counted payment and refund TLS, gate contention, durable replay refusal, credential and scope denials, 429, interruption, response loss and owner-state equality.",
+      "proves": "Counted payment and refund TLS, gate contention, approval withdrawal after reservation, ambiguous response refusal, credential and scope denials, 429, interruption, response loss and owner-state equality.",
       "limits": "No external provider qualification.",
       "source_ids": [
         "compatibility_proof"
@@ -769,9 +769,9 @@
     {
       "path": "test/new_you/commerce/paystack_list_compatibility_test.exs",
       "cases": [
-        "Full row validation, lossless identifiers and TEST isolation"
+        "Raw payment and refund JSON, duplicate keys in both orders including nested transaction IDs, full row validation, lossless identifiers and TEST isolation"
       ],
-      "proves": "Full row validation, lossless identifiers and TEST isolation.",
+      "proves": "Raw payment and refund JSON, duplicate keys in both orders including nested transaction IDs, full row validation, lossless identifiers and TEST isolation.",
       "limits": "No external provider qualification.",
       "source_ids": [
         "compatibility_test"
@@ -856,7 +856,7 @@
     "Resuming a segment assumes the same stable synthetic feed ordering and half-open window. An exhausted window is incomplete until explicit terminal intake and resolution of all retained observations.",
     "WELL-196 is limited to provider-shaped controlled loopback. EV-043, EV-044 and EV-055 external provider-stage qualification remain separate, and matching pages cannot establish permanent completeness.",
     "Provider List retries escalate after six attempts; malformed digest-only work is visible immediately. Backfill preserves prior unresolved evidence and has no permanent completeness guarantee.",
-    "WELL-292 uses isolated DEV loopback with synthetic approvals. A successful page shape proves neither provider completeness nor T1 resolution. Genuine reads still require independent authorization. No dispute or settlement read."
+    "WELL-292 uses isolated DEV loopback with synthetic approvals. After response loss the fresh BEAM calls reserve_list directly and observes refusal. Full observe replay runs in the original BEAM. A successful page shape proves neither provider completeness nor T1 resolution. Genuine reads still require independent authorization. No dispute or settlement read."
   ],
   "follow_up_tickets": [
     "WELL-196"
@@ -968,7 +968,7 @@
       "id": "list_page",
       "path": "lib/new_you/commerce/paystack_list_page.ex",
       "symbol": "defmodule NewYou.Commerce.PaystackListPage",
-      "sha256": "f656272e5f97d6d1ace103c1471a14e56d52a062ac882ea85b5fa25d0b596572"
+      "sha256": "49ef7418e6ca9c2e1f25fc757a53bfdf3041c4eb7727b976ff483f2666b3f998"
     },
     {
       "id": "list_evidence",
@@ -1076,13 +1076,13 @@
       "id": "compatibility_proof",
       "path": "test/proof/well292_list.exs",
       "symbol": "defmodule NewYou.Proof.ListCompatibility",
-      "sha256": "bf5e23f246709fbe4ae957546f6ebd79da356fedf5bdf2a672c16e3cae0d8eec"
+      "sha256": "3d299dc15cf84ed227ce08592ce040314c366fb1f935b0b69891439059fff0e1"
     },
     {
       "id": "compatibility_test",
       "path": "test/new_you/commerce/paystack_list_compatibility_test.exs",
       "symbol": "defmodule NewYou.Commerce.PaystackListCompatibilityTest",
-      "sha256": "affaf1e2244b9334f4dc18d8257131943eaa8f88abf3e4b57404679b653d3f58"
+      "sha256": "4fa1b1e45c09294e4f0671c0b4a15220a18f169aeb2221dc2d125afd6d819636"
     },
     {
       "id": "compatibility_prod",
