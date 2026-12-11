@@ -1,3 +1,5 @@
+Code.require_file("well292_list.exs", __DIR__)
+
 defmodule NewYou.Proof.DevelopmentCheckout do
   @moduledoc false
 
@@ -52,9 +54,15 @@ defmodule NewYou.Proof.DevelopmentCheckout do
     {:ok, {127, 0, 0, 1}} = :inet.getaddr(@host, :inet)
     {:error, _} = :inet.getaddr(@host, :inet6)
 
-    server = start_receiver(directory)
+    server = NewYou.Proof.PaystackReceiver.start(directory, __MODULE__)
 
     try do
+      if group == "worker" do
+        NewYou.Proof.ListCompatibility.run(directory)
+      else
+        :ok = :public_key.cacerts_load(String.to_charlist(Path.join(directory, "receiver.pem")))
+      end
+
       prove_checkouts(group)
       prove_dispute_transport_closed(directory)
     after
@@ -2513,35 +2521,6 @@ defmodule NewYou.Proof.DevelopmentCheckout do
     })
   end
 
-  defp start_receiver(directory) do
-    san = {:Extension, {2, 5, 29, 17}, false, [{:dNSName, @host}]}
-
-    signature = [key: {:namedCurve, {1, 2, 840, 10_045, 3, 1, 7}}, digest: :sha256]
-    ca = :public_key.pkix_test_root_cert(~c"NewYou DEV checkout proof CA", signature)
-
-    %{server_config: server_config} =
-      :public_key.pkix_test_data(%{
-        server_chain: %{root: ca, intermediates: [], peer: signature ++ [extensions: [san]]},
-        client_chain: %{root: ca, intermediates: [], peer: signature}
-      })
-
-    trust = Path.join(directory, "receiver.pem")
-    File.write!(trust, :public_key.pem_encode([{:Certificate, ca.cert, :not_encrypted}]))
-    :ok = :public_key.cacerts_load(String.to_charlist(trust))
-
-    {:ok, server} =
-      Bandit.start_link(
-        plug: {__MODULE__, self()},
-        scheme: :https,
-        ip: {127, 0, 0, 1},
-        port: 443,
-        startup_log: false,
-        thousand_island_options: [transport_options: Keyword.take(server_config, [:cert, :key])]
-      )
-
-    server
-  end
-
   def init(owner), do: owner
 
   def call(
@@ -2600,6 +2579,11 @@ defmodule NewYou.Proof.DevelopmentCheckout do
       send(owner, {:verify, reference})
       verify_response(conn, reference)
     end
+  end
+
+  def call(%Plug.Conn{method: "GET", request_path: path} = conn, owner)
+      when path in ["/transaction", "/refund"] do
+    NewYou.Proof.ListCompatibility.call(conn, owner)
   end
 
   def call(conn, owner) do
@@ -2738,6 +2722,7 @@ defmodule NewYou.Proof.DevelopmentCheckout do
       {:initialize, _, _, _} -> raise "unexpected Initialize"
       {:verify, _} -> raise "unexpected Verify"
       {:held_verify, _, _} -> raise "unexpected held Verify"
+      {:read, _} -> raise "unexpected List request"
       :unexpected_http_request -> raise "unexpected HTTP request"
     after
       100 -> :ok
