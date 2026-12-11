@@ -802,7 +802,7 @@
     }
   ],
   "proof_limitations": [
-    "All execution evidence is TEST-local. Provider-stage EV-010/011/024\u2013029/048/051/053 and actual-stack activation remain with the existing gated tickets.",
+    "All execution evidence is TEST-local. Provider-stage EV-010/011/024–029/048/051/053 and actual-stack activation remain with the existing gated tickets.",
     "Hosted Assessment and bundle checkout remain outside this slice. Bundle attribution uses the existing qualified synthetic fixtures.",
     "WELL-235 adds fixture discovery receipts only after an existing claim is present. Refund owner qualification still checks immutable binding and does not issue a new claim. See commerce.fixture_reconciliation.",
     "The separate staff authority and provider-disabled settlement path are covered by commerce.fixture_commercial_authority.",
@@ -818,7 +818,7 @@
       "id": "commerce",
       "path": "lib/new_you/commerce.ex",
       "symbol": "def dispatch_fixture_refund",
-      "sha256": "316d49e8a51c148776934559f8c0515ba7acb1fc1418733ca96744cb3e151924"
+      "sha256": "333912faf2fb485aecad6c9e08ea04c6e74edad5756177baa8d351947ac1ce67"
     },
     {
       "id": "refund",
@@ -836,31 +836,31 @@
       "id": "requests",
       "path": "test/support/commerce/fixture_refunds.ex",
       "symbol": "def authorize(credentials, proof)",
-      "sha256": "f9c592ae1fa0ee0c2e7b87adc756a80557926a12d00c2e9b18418baaf407f173"
+      "sha256": "06dbe2b6567633b7f311004bcbec80b662d2c2260964acfab1248bab75595afb"
     },
     {
       "id": "claim",
       "path": "test/support/commerce/fixture_refunds.ex",
       "symbol": "defp committed_claim?",
-      "sha256": "f9c592ae1fa0ee0c2e7b87adc756a80557926a12d00c2e9b18418baaf407f173"
+      "sha256": "06dbe2b6567633b7f311004bcbec80b662d2c2260964acfab1248bab75595afb"
     },
     {
       "id": "owner_read",
       "path": "test/support/commerce/fixture_refunds.ex",
       "symbol": "def read_due",
-      "sha256": "f9c592ae1fa0ee0c2e7b87adc756a80557926a12d00c2e9b18418baaf407f173"
+      "sha256": "06dbe2b6567633b7f311004bcbec80b662d2c2260964acfab1248bab75595afb"
     },
     {
       "id": "qualification",
       "path": "test/support/commerce/fixture_refunds.ex",
       "symbol": "defp qualify_progress",
-      "sha256": "f9c592ae1fa0ee0c2e7b87adc756a80557926a12d00c2e9b18418baaf407f173"
+      "sha256": "06dbe2b6567633b7f311004bcbec80b662d2c2260964acfab1248bab75595afb"
     },
     {
       "id": "excess",
       "path": "lib/new_you/commerce.ex",
       "symbol": "defp apply_excess_fixture_payment",
-      "sha256": "316d49e8a51c148776934559f8c0515ba7acb1fc1418733ca96744cb3e151924"
+      "sha256": "333912faf2fb485aecad6c9e08ea04c6e74edad5756177baa8d351947ac1ce67"
     },
     {
       "id": "allocation",
@@ -884,7 +884,7 @@
       "id": "ingress",
       "path": "lib/new_you/commerce/hosted_payment_evidence.ex",
       "symbol": "def ingest(raw",
-      "sha256": "5f9b4757e2304dcf75ad9200e510857c7ffe385a7d076da02d580d6aca4cc4a6"
+      "sha256": "1731b7dbd199e9e1dbdabf9681204cf80d49e1e4d1fde4544fb1fe6362b08921"
     },
     {
       "id": "entitlements",
@@ -908,7 +908,7 @@
       "id": "cleanup",
       "path": "test/support/proof/p8_05.ex",
       "symbol": "defp cleanup_fixture_refunds",
-      "sha256": "b05e96e660e1b7510ce87b2eec9a0b085a1cec087eadbecd08b075d9f6f2f486"
+      "sha256": "75bc77e7ed54b80ade1cc97b773165d74a9a0c9e8de581dc05ebc53dadbcf688"
     },
     {
       "id": "test",
@@ -932,7 +932,7 @@
       "id": "roundtrip",
       "path": "test/new_you/commerce/migration_roundtrip_test.exs",
       "symbol": "refund migrations roundtrip",
-      "sha256": "1e6ac7c3a9f7f326a97b417d9579700232bc30d38d00aa32a9e32ab89cf28b30"
+      "sha256": "2ba813ea29322091678263c46508d9be11445002396d3d3b79fd604d43d24e81"
     },
     {
       "id": "migration_1",
@@ -980,7 +980,7 @@
       "id": "well194_observation",
       "path": "lib/new_you/commerce/paystack_refund_observation.ex",
       "symbol": "defmodule NewYou.Commerce.PaystackRefundObservation",
-      "sha256": "70d2a1afb422ba41a964c0c293f0d0c62f6b28f49539491bba01ba86ed664ba8"
+      "sha256": "5c9f1b24119faa1706ce04abc94fe08142c458bb94015547d447b9caf57ad4b3"
     },
     {
       "id": "well194_lookup_fixture",
@@ -992,13 +992,13 @@
       "id": "well194_observation_proof",
       "path": "test/new_you/commerce/paystack_refund_observation_test.exs",
       "symbol": "defmodule NewYou.Commerce.PaystackRefundObservationTest",
-      "sha256": "c713504da832eb588955aefc04b1a31d6ac651649a9a7366ee3499228dc6de3f"
+      "sha256": "d83e5ae3b6d26f71c2a46228a936f96cc08e8c17cd6539e2c4dd709ef20e98e8"
     },
     {
       "id": "component_settlement",
       "path": "test/support/commerce/fixture_refunds.ex",
       "symbol": "def settle_approved_paystack_locked",
-      "sha256": "f9c592ae1fa0ee0c2e7b87adc756a80557926a12d00c2e9b18418baaf407f173"
+      "sha256": "06dbe2b6567633b7f311004bcbec80b662d2c2260964acfab1248bab75595afb"
     }
   ]
 }
