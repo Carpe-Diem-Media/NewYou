@@ -214,6 +214,7 @@ defmodule NewYou.Commerce.HostedPaymentEvidence do
     end
 
     alias NewYou.Commerce.{
+      FixtureRefund,
       PaystackRefundIntent,
       PaystackRefundObservation,
       PaystackRefundReceipt,
@@ -297,12 +298,14 @@ defmodule NewYou.Commerce.HostedPaymentEvidence do
               )
 
             {:unresolved, {:unknown_status, %{provider_refund_id: provider_refund_id}}} ->
-              Ash.create(
-                PaystackRefundUnresolvedObservation,
-                Map.put(attributes, :provider_refund_id, provider_refund_id),
-                action: :receive_evidence,
-                authorize?: false
-              )
+              retain_unknown_refund(attributes, provider_refund_id)
+
+            {:unresolved, {:unknown_conflicting_id, %{provider_refund_id: provider_refund_id}}} ->
+              case owed_excess_refund?(intent) do
+                {:ok, true} -> retain_unknown_refund(attributes, provider_refund_id)
+                {:ok, false} -> :unsupported
+                {:error, _} = error -> error
+              end
 
             _ ->
               :unsupported
@@ -316,6 +319,26 @@ defmodule NewYou.Commerce.HostedPaymentEvidence do
         {:error, _} = error -> error
         _ -> :unsupported
       end
+    end
+
+    defp retain_unknown_refund(attributes, provider_refund_id) do
+      Ash.create(
+        PaystackRefundUnresolvedObservation,
+        Map.put(attributes, :provider_refund_id, provider_refund_id),
+        action: :receive_evidence,
+        authorize?: false
+      )
+    end
+
+    # Settlement takes the purchase lock before the intent lock. The intent
+    # lock already held here serializes this read without reversing that order.
+    defp owed_excess_refund?(intent) do
+      FixtureRefund
+      |> Ash.Query.filter(
+        payment_id == ^intent.payment_id and purchase_id == ^intent.purchase_id and
+          allocation == :excess and state == :owed
+      )
+      |> Ash.exists(authorize?: false)
     end
 
     @doc false

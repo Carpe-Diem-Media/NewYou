@@ -75,10 +75,20 @@ defmodule NewYou.Commerce.PaystackRefundObservationTest do
     assert {:unresolved, :unqualified_refund} =
              PaystackRefundObservation.fetch(response(200, webhook), expected)
 
+    different_id = Map.put(webhook, "id", "9007199254740996")
+
+    assert {:unresolved, :unqualified_refund} =
+             PaystackRefundObservation.qualify_webhook(different_id, expected)
+
+    assert {:unresolved, {:unknown_conflicting_id, %{provider_refund_id: "9007199254740996"}}} =
+             PaystackRefundObservation.qualify_webhook(
+               Map.put(different_id, "status", "new-provider-state"),
+               expected
+             )
+
     for {key, value} <- [
           {"integration", 124},
           {"transaction_reference", "excess-other"},
-          {"id", "9007199254740996"},
           {"reference", "refund-synthetic-02"},
           {"amount", 10_001},
           {"currency", "USD"},

@@ -8573,7 +8573,13 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
       end
 
       assert {:unresolved, :conflicting_signed_evidence} =
-               settle_excess(intent, payer, before_reconciliation, fn -> :ok end)
+               settle_excess(
+                 intent,
+                 payer,
+                 fn -> :ok end,
+                 fn -> :ok end,
+                 {:pending_conflict, provider_id, before_reconciliation}
+               )
 
       assert %{state: :owed, paystack_processed_receipt_id: nil} = excess_debt(intent.payment_id)
     else
@@ -8907,6 +8913,7 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
     {provider_id, provider_status} =
       case status do
         {:targeted, id, _, _} -> {id, "processed"}
+        {:pending_conflict, id, _} -> {id, "pending"}
         status -> {large_provider_id(), status}
       end
 
@@ -8920,11 +8927,15 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
       "status" => provider_status
     }
 
+    {:ok, provider_state} = Agent.start_link(fn -> data end)
+
     reply = fn
       %{method: "POST"} = conn, _ ->
         HostedCheckoutReceiver.json(conn, 200, %{status: true})
 
       %{request_path: "/refund"} = conn, _ ->
+        data = Agent.get(provider_state, & &1)
+
         HostedCheckoutReceiver.json(conn, 200, %{
           status: true,
           data: [data],
@@ -8933,6 +8944,7 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
 
       conn, _ ->
         deliver_during_fetch(status)
+        data = Agent.get(provider_state, & &1)
         HostedCheckoutReceiver.json(conn, 200, %{status: true, data: data})
     end
 
@@ -8948,10 +8960,23 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
       after_dispatch.()
 
       result =
-        if match?({:targeted, _, _, _}, status) do
-          assert_targeted_excess_round(intent, tag, data["id"], status)
-        else
-          recover(intent.id, listener)
+        case status do
+          {:targeted, _, _, _} ->
+            assert_targeted_excess_round(intent, tag, data["id"], status)
+
+          {:pending_conflict, id, before_processed} ->
+            assert {:ok, %{status: :pending, provider_refund_id: ^id}} =
+                     recover(intent.id, listener)
+
+            assert %{state: :owed, paystack_processed_receipt_id: nil} =
+                     excess_debt(intent.payment_id)
+
+            before_processed.()
+            Agent.update(provider_state, &Map.put(&1, "status", "processed"))
+            recover(intent.id, listener)
+
+          _ ->
+            recover(intent.id, listener)
         end
 
       after_reconciliation.()

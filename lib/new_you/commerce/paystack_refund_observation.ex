@@ -103,14 +103,22 @@ if Mix.env() in [:dev, :test] do
         )
         when is_binary(transaction_reference) and is_integer(integration) and integration > 0 do
       with {:ok, signed_id} <- identifier(id),
-           true <- is_nil(refund_id) or refund_id == signed_id,
            true <- not Map.has_key?(data, "transaction"),
            {:ok, observation} <-
              qualify_source(Map.put(data, "transaction", transaction_id), expected),
            status when is_binary(status) and byte_size(status) > 0 <- data["status"] do
         case Map.fetch(@outcomes, status) do
-          {:ok, outcome} -> {:ok, Map.put(observation, :status, outcome)}
-          :error -> {:unresolved, {:unknown_status, %{provider_refund_id: signed_id}}}
+          {:ok, outcome} when is_nil(refund_id) or refund_id == signed_id ->
+            {:ok, Map.put(observation, :status, outcome)}
+
+          {:ok, _} ->
+            {:unresolved, :unqualified_refund}
+
+          :error when not is_nil(refund_id) and refund_id != signed_id ->
+            {:unresolved, {:unknown_conflicting_id, %{provider_refund_id: signed_id}}}
+
+          :error ->
+            {:unresolved, {:unknown_status, %{provider_refund_id: signed_id}}}
         end
       else
         _ -> {:unresolved, :unqualified_refund}
