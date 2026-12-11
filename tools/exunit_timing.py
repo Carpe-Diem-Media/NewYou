@@ -176,7 +176,7 @@ def integrated_report(gh, repo, sha, base, head, tree):
             required = {"Foundation Integrity", "Application CI / Verify application coverage",
                         "Application CI / Discover application tests", "Application CI / Static application checks",
                         *(f"Application CI / {name}" for name in ("DEV environment exclusion",
-                            "PROD environment exclusion", "Paystack fast proof", "Paystack worker recovery",
+                            "PROD environment exclusion", "Integrated workload proof", "Paystack fast proof", "Paystack worker recovery",
                             "Paystack PostgreSQL recovery", "Paystack unexpected Repo recovery")),
                         *(f"Application CI / Test shard {n}" for n in range(1, 9))}
             for job in jobs:
