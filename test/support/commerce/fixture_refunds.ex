@@ -13,6 +13,7 @@ defmodule NewYou.Commerce.FixtureRefunds do
     PaystackCheckout,
     PaystackRefundSource,
     PaystackRefundReceipt,
+    PaystackRefundUnresolvedObservation,
     PaystackRefundIntent,
     Purchase,
     VerifiedPayment
@@ -910,7 +911,12 @@ defmodule NewYou.Commerce.FixtureRefunds do
              intent_id == ^intent.id and
                (provider_refund_id != ^evidence.provider_refund_id or status == :failed)
            )
-           |> Ash.exists(authorize?: false) do
+           |> Ash.exists(authorize?: false),
+         {:ok, false} <-
+           PaystackRefundUnresolvedObservation.conflicting_identity?(
+             intent.id,
+             evidence.provider_refund_id
+           ) do
       settle_retained_paystack(refund, evidence.id)
     else
       {:blocked, :competing_dispute} = blocked -> blocked

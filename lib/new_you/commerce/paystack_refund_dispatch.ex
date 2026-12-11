@@ -10,6 +10,7 @@ if Mix.env() in [:dev, :test] do
       PaystackRefundIntent,
       PaystackRefundObservation,
       PaystackRefundReceipt,
+      PaystackRefundUnresolvedObservation,
       PaystackRefundSource,
       PaystackDisputeCase,
       PaystackDisputeFence,
@@ -743,13 +744,18 @@ if Mix.env() in [:dev, :test] do
     end
 
     defp conflict?(id, %{provider_refund_id: provider_id, status: observed}) do
-      PaystackRefundReceipt
-      |> Ash.Query.filter(intent_id == ^id)
-      |> Ash.Query.filter(
-        provider_refund_id != ^provider_id or
-          (status in [:processed, :failed] and status != ^observed)
-      )
-      |> Ash.exists(authorize?: false)
+      with {:ok, qualified_conflict?} <-
+             PaystackRefundReceipt
+             |> Ash.Query.filter(intent_id == ^id)
+             |> Ash.Query.filter(
+               provider_refund_id != ^provider_id or
+                 (status in [:processed, :failed] and status != ^observed)
+             )
+             |> Ash.exists(authorize?: false),
+           {:ok, unresolved_conflict?} <-
+             PaystackRefundUnresolvedObservation.conflicting_identity?(id, provider_id) do
+        {:ok, qualified_conflict? or unresolved_conflict?}
+      end
     end
 
     defp record_observation(id, observation) do

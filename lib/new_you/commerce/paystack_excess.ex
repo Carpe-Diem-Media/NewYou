@@ -13,6 +13,7 @@ if Mix.env() in [:dev, :test] do
       PaystackExcessVerifyClaim,
       PaystackRefundIntent,
       PaystackRefundReceipt,
+      PaystackRefundUnresolvedObservation,
       PaystackRefundSource,
       Purchase,
       VerifiedPayment
@@ -252,11 +253,17 @@ if Mix.env() in [:dev, :test] do
     end
 
     defp contradictory_refund?(intent_id, provider_id) do
-      PaystackRefundReceipt
-      |> Ash.Query.filter(
-        intent_id == ^intent_id and (provider_refund_id != ^provider_id or status == :failed)
-      )
-      |> Ash.exists(authorize?: false)
+      with {:ok, known?} <-
+             PaystackRefundReceipt
+             |> Ash.Query.filter(
+               intent_id == ^intent_id and
+                 (provider_refund_id != ^provider_id or status == :failed)
+             )
+             |> Ash.exists(authorize?: false),
+           {:ok, unknown?} <-
+             PaystackRefundUnresolvedObservation.conflicting_identity?(intent_id, provider_id) do
+        {:ok, known? or unknown?}
+      end
     end
 
     def bind_transport(changeset) do

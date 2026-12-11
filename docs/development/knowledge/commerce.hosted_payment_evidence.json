@@ -10,7 +10,7 @@
     "WELL-262"
   ],
   "implementation_revision": {
-    "git_sha": "9da8d6cd9a29c438d7e4a2c04551606ce335f657",
+    "git_sha": "c306b99ff4262cf2e9c859c92aef5e5b81a74abf",
     "semantics": "WELL-219 fixture receipt, WELL-191 DEV-only Voelgoedwinkel Paystack TEST recovery, and WELL-224 bounded failure diagnostics. WELL-198 adds three-product local TEST checkout, exact component recovery and scoped browser status. The live TEST checkout adapts draft PR #339\u2019s responsive review and status layout and uses the canonical approval packet. A current unexpired Verify reservation supplies the active verification phase. The Chromium proof runs the owning scheduled Verify after handoff and reconnects to the original result. The payer projection classifies a transient Verify read failure without issuing a new payment request. The proof covers actor and session denial, ambiguous handoff, receipt-correction messages, Chromium accessibility semantics and bounded status reads. Master Gate corrections bind the display reason to the current Verify reservation, gate all checkout status and actions on the approved accepted fixture, and allow localized handoff without changing accepted disclosure identity. The founder-approved review places the complete disclosure before acceptance in document and visual order. Signed DEV Paystack dispute events are rejected as unsupported before persistence; they create no dispute receipt, case, effect or job. Controlled TEST dispute fixtures use the durable receipt path before acknowledgement. The verified checkout status page can also show a separate payer refund-history section supplied by the commercial authority capability (WELL-277); its S2 status, copy packet and disclosure identities are unchanged. For bundle purchases the status read includes that refund-history read, whose bounded qualification and disclosure evidence add 12 statements and whose two access revalidation reads add 24, and the post-observation snapshot re-read, which authenticates the session and applies current party Privacy, adds 12 in place of the earlier 7-statement session recheck, so the bundle status budget rose from 57 to 105; Assessment and Plan status reads do not call it. The stale-review 409 page shares the status template with no refund section."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -808,7 +808,7 @@
       "id": "commerce",
       "path": "lib/new_you/commerce.ex",
       "symbol": "def apply_hosted_payment_evidence(id)",
-      "sha256": "316d49e8a51c148776934559f8c0515ba7acb1fc1418733ca96744cb3e151924"
+      "sha256": "333912faf2fb485aecad6c9e08ea04c6e74edad5756177baa8d351947ac1ce67"
     },
     {
       "id": "checkout",
@@ -826,7 +826,7 @@
       "id": "evidence",
       "path": "lib/new_you/commerce/hosted_payment_evidence.ex",
       "symbol": "def verify_due(id)",
-      "sha256": "5f9b4757e2304dcf75ad9200e510857c7ffe385a7d076da02d580d6aca4cc4a6"
+      "sha256": "903cc10872e6faa83ab3ab755dcfd158f019fdcdf592e4fc8312494ac7d0568c"
     },
     {
       "id": "receipt",
@@ -904,7 +904,7 @@
       "id": "fixture_cleanup",
       "path": "test/support/proof/p8_05.ex",
       "symbol": "defp cleanup_hosted_fixture_evidence(",
-      "sha256": "b05e96e660e1b7510ce87b2eec9a0b085a1cec087eadbecd08b075d9f6f2f486"
+      "sha256": "75bc77e7ed54b80ade1cc97b773165d74a9a0c9e8de581dc05ebc53dadbcf688"
     },
     {
       "id": "fixture_ownership",
@@ -934,7 +934,7 @@
       "id": "migration_test",
       "path": "test/new_you/commerce/migration_roundtrip_test.exs",
       "symbol": "payment evidence migration preserves legacy rows",
-      "sha256": "1e6ac7c3a9f7f326a97b417d9579700232bc30d38d00aa32a9e32ab89cf28b30"
+      "sha256": "2ba813ea29322091678263c46508d9be11445002396d3d3b79fd604d43d24e81"
     },
     {
       "id": "audit_pattern",
@@ -976,7 +976,7 @@
       "id": "actual_dev_proof",
       "path": "test/proof/well190_dev_checkout.exs",
       "symbol": "defp prove_payment",
-      "sha256": "6e9b8ed7cee6a9f623fcbcc153e3ed79f8c7fa200ecf0c2feb945edecd7eb267"
+      "sha256": "d5dea1111417a3b6991e01cfbc4377daf0a7def427d61bb32426a3d7def7b7df"
     },
     {
       "id": "actual_signature_test",
@@ -1108,7 +1108,7 @@
       "id": "paystack_qualification_tests",
       "path": "test/new_you/commerce/paystack_refund_source_test.exs",
       "symbol": "defp commerce_qualified_plan(opts",
-      "sha256": "5625f8018f21925cf36545a8f6b82e391c288e2ca0aad2862b36e67387ed3307"
+      "sha256": "7e41bdaf02e442857d7f64f8fbd96c1509bd5032c4a8224b780b5736a26eedc7"
     }
   ]
 }
