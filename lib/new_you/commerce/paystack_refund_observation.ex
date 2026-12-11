@@ -107,25 +107,29 @@ if Mix.env() in [:dev, :test] do
            {:ok, observation} <-
              qualify_source(Map.put(data, "transaction", transaction_id), expected),
            status when is_binary(status) and byte_size(status) > 0 <- data["status"] do
-        case Map.fetch(@outcomes, status) do
-          {:ok, outcome} when is_nil(refund_id) or refund_id == signed_id ->
-            {:ok, Map.put(observation, :status, outcome)}
-
-          {:ok, _} ->
-            {:unresolved, :unqualified_refund}
-
-          :error when not is_nil(refund_id) and refund_id != signed_id ->
-            {:unresolved, {:unknown_conflicting_id, %{provider_refund_id: signed_id}}}
-
-          :error ->
-            {:unresolved, {:unknown_status, %{provider_refund_id: signed_id}}}
-        end
+        classify_webhook_status(status, observation, signed_id, refund_id)
       else
         _ -> {:unresolved, :unqualified_refund}
       end
     end
 
     def qualify_webhook(_, _), do: {:unresolved, :unqualified_refund}
+
+    defp classify_webhook_status(status, observation, signed_id, refund_id) do
+      case Map.fetch(@outcomes, status) do
+        {:ok, outcome} when is_nil(refund_id) or refund_id == signed_id ->
+          {:ok, Map.put(observation, :status, outcome)}
+
+        {:ok, _} ->
+          {:unresolved, :unqualified_refund}
+
+        :error when not is_nil(refund_id) and refund_id != signed_id ->
+          {:unresolved, {:unknown_conflicting_id, %{provider_refund_id: signed_id}}}
+
+        :error ->
+          {:unresolved, {:unknown_status, %{provider_refund_id: signed_id}}}
+      end
+    end
 
     def reconcile(reference_rows, source_rows, fetched, expected) do
       reconcile_with_fetch(reference_rows, source_rows, expected, fn _ -> fetched end)

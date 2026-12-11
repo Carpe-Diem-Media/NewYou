@@ -284,32 +284,7 @@ defmodule NewYou.Commerce.HostedPaymentEvidence do
            qualification <- qualify.(data, intent) do
         attributes = %{intent_id: intent.id, digest: :crypto.hash(:sha256, raw)}
 
-        result =
-          case qualification do
-            {:ok, observation} ->
-              Ash.create(
-                PaystackRefundReceipt,
-                Map.merge(attributes, %{
-                  provider_refund_id: observation.provider_refund_id,
-                  status: observation.status
-                }),
-                action: :receive_evidence,
-                authorize?: false
-              )
-
-            {:unresolved, {:unknown_status, %{provider_refund_id: provider_refund_id}}} ->
-              retain_unknown_refund(attributes, provider_refund_id)
-
-            {:unresolved, {:unknown_conflicting_id, %{provider_refund_id: provider_refund_id}}} ->
-              case owed_excess_refund?(intent) do
-                {:ok, true} -> retain_unknown_refund(attributes, provider_refund_id)
-                {:ok, false} -> :unsupported
-                {:error, _} = error -> error
-              end
-
-            _ ->
-              :unsupported
-          end
+        result = persist_refund_qualification(qualification, attributes, intent)
 
         case result do
           {:ok, receipt} -> receipt
@@ -320,6 +295,39 @@ defmodule NewYou.Commerce.HostedPaymentEvidence do
         _ -> :unsupported
       end
     end
+
+    defp persist_refund_qualification({:ok, observation}, attributes, _intent) do
+      Ash.create(
+        PaystackRefundReceipt,
+        Map.merge(attributes, %{
+          provider_refund_id: observation.provider_refund_id,
+          status: observation.status
+        }),
+        action: :receive_evidence,
+        authorize?: false
+      )
+    end
+
+    defp persist_refund_qualification(
+           {:unresolved, {:unknown_status, %{provider_refund_id: id}}},
+           attributes,
+           _intent
+         ),
+         do: retain_unknown_refund(attributes, id)
+
+    defp persist_refund_qualification(
+           {:unresolved, {:unknown_conflicting_id, %{provider_refund_id: id}}},
+           attributes,
+           intent
+         ) do
+      case owed_excess_refund?(intent) do
+        {:ok, true} -> retain_unknown_refund(attributes, id)
+        {:ok, false} -> :unsupported
+        {:error, _} = error -> error
+      end
+    end
+
+    defp persist_refund_qualification(_, _, _), do: :unsupported
 
     defp retain_unknown_refund(attributes, provider_refund_id) do
       Ash.create(
