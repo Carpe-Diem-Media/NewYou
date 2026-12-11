@@ -20,6 +20,39 @@ defmodule NewYou.Commerce.PaystackListCompatibilityTest do
     "created_at" => "2026-12-03T18:00:33Z"
   }
 
+  @payment_json ~S"""
+  {"status":true,"data":[{"id":18446744073709551615,"domain":"test","status":"success",
+    "channel":"card","currency":"ZAR","amount":39900,"requested_amount":39900,
+    "reference":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","created_at":"2026-12-03T18:00:33Z"}],
+    "meta":{"page":1,"perPage":20,"total":1,"pageCount":1}}
+  """
+  @refund_json ~S"""
+  {"status":true,"data":[{"id":42,"transaction":{"id":18446744073709551615},
+    "reference":"refund-test-42","domain":"test","currency":"ZAR","amount":100,
+    "status":"processed","createdAt":"2026-12-03T18:00:33Z"}],
+    "meta":{"page":1,"perPage":20,"total":1,"pageCount":1}}
+  """
+
+  test "raw List pages reject duplicate members before either value can win" do
+    assert {:ok, 1} = compatibility(@payment_json, :payment)
+    assert {:ok, 1} = compatibility(@refund_json, :refund)
+
+    for {feed, body, member, conflicting} <- [
+          {:payment, @payment_json, ~s("domain":"test"), ~s("domain":"live")},
+          {:payment, @payment_json, ~s("status":true), ~s("status":false)},
+          {:payment, @payment_json, ~s("page":1), ~s("page":2)},
+          {:refund, @refund_json, ~s("id":42), ~s("id":43)},
+          {:refund, @refund_json, ~s("id":18446744073709551615), ~s("id":1)}
+        ],
+        pair <- [member <> "," <> conflicting, conflicting <> "," <> member] do
+      assert {:error, :invalid_page} = compatibility(String.replace(body, member, pair), feed)
+    end
+  end
+
+  defp compatibility(body, feed) do
+    PaystackListPage.compatibility(%Req.Response{status: 200, body: body}, %{@window | feed: feed})
+  end
+
   test "compatibility requires a full bounded row, not scanner fallback or ID coercion" do
     assert {:ok, 1} = PaystackListPage.compatibility(response(@payment), @window)
 

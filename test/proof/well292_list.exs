@@ -93,6 +93,8 @@ defmodule NewYou.Proof.ListCompatibility do
       {:ok, 1} = PaystackListCompatibility.observe(:refund)
       expect(:refund)
 
+      withdraw_after_reservation(directory)
+
       # Cut the caller after durable reservation but before transmission.
       approve(directory, :payment)
       binding = Application.fetch_env!(:new_you, :campaign_binding)
@@ -116,6 +118,7 @@ defmodule NewYou.Proof.ListCompatibility do
             {"lost", :unavailable},
             {"redirect", :invalid_page},
             {"malformed", :invalid_page},
+            {"ambiguous", :invalid_page},
             {"oversized", :invalid_page},
             {"page", :invalid_page},
             {"rate", :rate_limited}
@@ -142,7 +145,7 @@ defmodule NewYou.Proof.ListCompatibility do
       ^before = owner_state()
 
       IO.puts(
-        "WELL-292 DEV List proof passed: 7 payment GETs, 1 refund GET, 0 unauthorized or repeated sends, unchanged owners"
+        "WELL-292 DEV List proof passed: 8 payment GETs, 1 refund GET, 0 unauthorized or repeated sends, unchanged owners"
       )
     after
       :ok = :logger.remove_handler(:well292)
@@ -154,6 +157,39 @@ defmodule NewYou.Proof.ListCompatibility do
       Enum.each(env, fn {k, v} -> if v, do: System.put_env(k, v), else: System.delete_env(k) end)
       File.rm_rf!(directory)
     end
+  end
+
+  defp withdraw_after_reservation(directory) do
+    ledger = approve(directory, :payment)
+    slot = Path.join(ledger, "compatibility_payment")
+    pin = System.fetch_env!(@pin)
+    handler = make_ref()
+
+    :ok =
+      :telemetry.attach(
+        handler,
+        [:ash, Ash.Domain.Info.short_name(NewYou.Commerce), :read, :start],
+        &__MODULE__.withdraw/4,
+        {self(), slot}
+      )
+
+    try do
+      {:error, :unavailable} = PaystackListCompatibility.observe(:payment)
+      nil = System.get_env(@pin)
+      true = File.regular?(slot)
+    after
+      :ok = :telemetry.detach(handler)
+      System.put_env(@pin, pin)
+    end
+
+    {:error, :unavailable} = PaystackListCompatibility.observe(:payment)
+    quiet()
+  end
+
+  # The committed lease recheck runs synchronously after the exclusive slot creation.
+  def withdraw(_, _, %{resource: resource}, {owner, slot}) do
+    if self() == owner and resource == NewYou.Commerce.PaystackVerifyGate and File.regular?(slot),
+      do: System.delete_env(@pin)
   end
 
   defp denied_cases(directory) do
@@ -345,7 +381,7 @@ defmodule NewYou.Proof.ListCompatibility do
     reply(conn, feed)
   end
 
-  defp reply(conn, feed) do
+  defp page_body(feed, reply) do
     row = %{
       id: 18_446_744_073_709_551_615,
       domain: "test",
@@ -372,15 +408,18 @@ defmodule NewYou.Proof.ListCompatibility do
         },
         else: row
 
-    reply = System.get_env("WELL292_REPLY")
     page = if reply == "page", do: 2, else: 1
 
-    body =
-      Jason.encode!(%{
-        status: true,
-        data: [row],
-        meta: %{total: 1, page: page, perPage: 20, pageCount: 1}
-      })
+    Jason.encode!(%{
+      status: true,
+      data: [row],
+      meta: %{total: 1, page: page, perPage: 20, pageCount: 1}
+    })
+  end
+
+  defp reply(conn, feed) do
+    reply = System.get_env("WELL292_REPLY")
+    body = page_body(feed, reply)
 
     case reply do
       "lost" ->
@@ -398,6 +437,14 @@ defmodule NewYou.Proof.ListCompatibility do
 
       "malformed" ->
         Plug.Conn.send_resp(conn, 200, "private-body-canary")
+
+      "ambiguous" ->
+        Plug.Conn.send_resp(conn, 200, ~S"""
+        {"status":true,"data":[{"id":18446744073709551615,"domain":"test","domain":"live",
+          "amount":39900,"currency":"ZAR","reference":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "channel":"card","requested_amount":39900,"status":"success","created_at":"2026-12-03T18:00:33Z"}],
+          "meta":{"total":1,"page":1,"perPage":20,"pageCount":1}}
+        """)
 
       "oversized" ->
         Plug.Conn.send_resp(conn, 200, body <> String.duplicate(" ", 262_144))

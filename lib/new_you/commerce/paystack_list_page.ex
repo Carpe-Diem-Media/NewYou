@@ -37,9 +37,15 @@ if Mix.env() in [:dev, :test] do
 
     def decode(%Req.Response{status: 200, body: body}, position)
         when is_binary(body) and is_integer(position) and position >= 0 do
+      page(Jason.decode(body), position)
+    end
+
+    def decode(_, _), do: {:error, :invalid_page}
+
+    defp page(decoded, position) do
       page = position + 1
 
-      with {:ok, %{"status" => true, "data" => rows, "meta" => metadata}} <- Jason.decode(body),
+      with {:ok, %{"status" => true, "data" => rows, "meta" => metadata}} <- decoded,
            %{"page" => ^page, "perPage" => @page_size, "total" => total, "pageCount" => pages} <-
              metadata,
            true <- is_integer(total) and total >= 0 and is_integer(pages),
@@ -52,13 +58,11 @@ if Mix.env() in [:dev, :test] do
       end
     end
 
-    def decode(_, _), do: {:error, :invalid_page}
-
     # A compatibility probe has no durable unresolved queue. A row the scanner
     # could quarantine (including an ID-only projection) cannot pass here.
     @doc false
     def compatibility(response, window) do
-      case decode(response, 0) do
+      case compatibility_page(response) do
         {:ok, rows, :terminal} ->
           if Enum.all?(rows, &compatible?(window, &1)),
             do: {:ok, length(rows)},
@@ -71,6 +75,27 @@ if Mix.env() in [:dev, :test] do
           {:error, :invalid_page}
       end
     end
+
+    defp compatibility_page(%Req.Response{status: 200, body: body}) when is_binary(body) do
+      case Jason.decode(body, objects: :ordered_objects) do
+        {:ok, object} -> page({:ok, unique_members(object)}, 0)
+        {:error, _} -> {:error, :invalid_page}
+      end
+    catch
+      :duplicate_member -> {:error, :invalid_page}
+    end
+
+    defp compatibility_page(response), do: decode(response, 0)
+
+    # Preserve every member until uniqueness is checked, including nested refund identities.
+    defp unique_members(%Jason.OrderedObject{values: pairs}) do
+      object = Map.new(pairs, fn {key, value} -> {key, unique_members(value)} end)
+      if map_size(object) != length(pairs), do: throw(:duplicate_member)
+      object
+    end
+
+    defp unique_members(list) when is_list(list), do: Enum.map(list, &unique_members/1)
+    defp unique_members(value), do: value
 
     defp compatible?(window, row) do
       case NewYou.Commerce.PaystackListRow.normalize(window, row) do
