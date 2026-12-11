@@ -8,7 +8,7 @@
     "WELL-286"
   ],
   "implementation_revision": {
-    "git_sha": "ebb678afa93797239baa6fa6dfb90b93bd514721",
+    "git_sha": "d1d62e9df8f0ef13c026795b7c6e9ca5650eae22",
     "semantics": "Commerce-owned excess refunds and TEST-only approved component refunds. Secondary Verify evidence retains the exact operation and initialized secondary binding. Rollback preserves a claimed Initialize even without a checkout capability. WELL-256 binds the headless DEV runtime to the owner-pinned private record. WELL-194 reserves each campaign exchange at the Req Finch adapter. The binding grants no Paystack execution authority. The owner exposes a Purchase-transaction-only EXISTS conflict check for a committed processed reconciliation receipt. Existing different-ID and terminal-status contradictions remain conflicts. A same-provider nonterminal receipt with a later durable received_at is also conflicting. Equal timestamps and a matching earlier reconciliation row that could have absorbed a later identical digest are inconclusive. Earlier nonterminal evidence alone does not conflict with settlement. Operator projection keeps the committed settlement and its acknowledgement unchanged and reports the integrity result separately. WELL-286 retains authenticated exact-source unknown webhook statuses as non-authoritative evidence, with identity conflict fencing. A different unknown refund ID remains evidence while the exact excess obligation is owed, even after pending reconciliation; after settlement a different ID is rejected without changing settled history. Known statuses still require the reconciled ID."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -704,7 +704,7 @@
       "id": "test",
       "path": "test/new_you/commerce/paystack_refund_source_test.exs",
       "symbol": "assert_independent_claim_winner",
-      "sha256": "0c6ea515270bf5b2287e766e83f4d93e8045055285348e71791cd80045411002"
+      "sha256": "a91d065d93c415df57b1a482cab9c5b1b08387453d854532103fbf5c664e5b69"
     },
     {
       "id": "schedule_migration",
