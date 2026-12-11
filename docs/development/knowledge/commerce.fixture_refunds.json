@@ -6,7 +6,7 @@
     "WELL-221"
   ],
   "implementation_revision": {
-    "git_sha": "c4799f15711fe6d6b615280e39dba28f5e89b9fc",
+    "git_sha": "0382f4d2ee25661535890fcbc600e5869ebd87fe",
     "semantics": "Provider-disabled refund dispatch, recoverable capped reads, source-qualified excess, durable provider ID conflict classification and privacy-safe Entitlements convergence."
   },
   "authoritative_domain": "NewYou.Commerce",
