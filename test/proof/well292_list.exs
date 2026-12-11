@@ -232,21 +232,23 @@ defmodule NewYou.Proof.ListCompatibility do
 
   defp fresh_reservation_check(ledger) do
     {output, 0} =
-      System.cmd(System.find_executable("elixir"), [
-        "--erl",
-        "+S 2:2",
-        "-pa",
-        "_build/dev/lib/*/ebin",
-        "-e",
-        """
-        [path] = System.argv()
-        binding = %{ledger_directory: path, expires_at: System.system_time(:second)+60}
-        {:error,:campaign_budget_unavailable}=NewYou.Commerce.PaystackCampaignTransport.reserve_list(binding,:payment)
-        IO.puts("already spent")
-        """,
-        "--",
-        ledger
-      ])
+      System.cmd(
+        System.find_executable("elixir"),
+        [
+          "--erl",
+          "+S 2:2",
+          "-pa",
+          "_build/dev/lib/*/ebin",
+          "-e",
+          """
+          [path] = System.argv()
+          binding = %{ledger_directory: path, expires_at: System.system_time(:second)+60}
+          {:error,:campaign_budget_unavailable}=NewYou.Commerce.PaystackCampaignTransport.reserve_list(binding,:payment)
+          IO.puts("already spent")
+          """,
+          "--",
+          ledger
+        ], env: [{"HOME", ledger}, {"XDG_CONFIG_HOME", ledger}])
 
     "already spent" = String.trim(output)
   end
