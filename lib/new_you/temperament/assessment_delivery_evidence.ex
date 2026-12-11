@@ -53,4 +53,12 @@ defmodule NewYou.Temperament.AssessmentDeliveryEvidence do
 
     attribute :successful_at, AshPostgres.TimestamptzUsec
   end
+
+  calculations do
+    calculate :anniversary,
+              AshPostgres.TimestamptzUsec,
+              expr(
+                fragment("date_add(?, interval '1 year', 'Africa/Johannesburg')", successful_at)
+              )
+  end
 end
