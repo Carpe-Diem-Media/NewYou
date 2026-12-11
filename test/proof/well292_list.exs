@@ -44,10 +44,12 @@ defmodule NewYou.Proof.ListCompatibility do
     refund: "/refund?page=1&perPage=20&from=2026-12-03T18%3A02%3A40Z&to=2026-12-03T18%3A15%3A33Z"
   }
 
-  def run(directory) do
+  def run(root) do
     :dev = Mix.env()
     {:ok, {127, 0, 0, 1}} = :inet.getaddr(@host, :inet)
     {:error, _} = :inet.getaddr(@host, :inet6)
+    directory = Path.join(root, "well292-fixtures")
+    File.mkdir!(directory)
     previous = Application.get_env(:new_you, :campaign_binding)
 
     env =
@@ -70,7 +72,7 @@ defmodule NewYou.Proof.ListCompatibility do
       {:error, :unavailable} = PaystackListCompatibility.observe(:payment)
       true = File.regular?(Path.join(ledger, "compatibility_payment"))
       quiet()
-      :ok = :public_key.cacerts_load(String.to_charlist(Path.join(directory, "receiver.pem")))
+      :ok = :public_key.cacerts_load(String.to_charlist(Path.join(root, "receiver.pem")))
       {:error, :unavailable} = PaystackListCompatibility.observe(:payment)
 
       approve(directory, :payment)
@@ -150,6 +152,7 @@ defmodule NewYou.Proof.ListCompatibility do
         else: Application.delete_env(:new_you, :campaign_binding)
 
       Enum.each(env, fn {k, v} -> if v, do: System.put_env(k, v), else: System.delete_env(k) end)
+      File.rm_rf!(directory)
     end
   end
 
