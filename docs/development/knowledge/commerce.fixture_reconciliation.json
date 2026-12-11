@@ -4,11 +4,12 @@
   "purpose": "Discover synthetic payment, refund and dispute observations missed by receipt ingress or known-reference recovery. Persist replayable evidence and route financial effects to the existing Commerce and Entitlements owners.",
   "implementing_tickets": [
     "WELL-235",
-    "WELL-196"
+    "WELL-196",
+    "WELL-285"
   ],
   "implementation_revision": {
-    "git_sha": "c306b99ff4262cf2e9c859c92aef5e5b81a74abf",
-    "semantics": "TEST-only fenced fixture and provider-shaped loopback page intake with separate provenance, bounded replay and owner qualification. Genuine provider reads remain separately gated."
+    "git_sha": "86396f430ba81be648ad1ff37fce7b7e3233b2a8",
+    "semantics": "TEST-only fenced fixture and provider-shaped loopback page intake with separate provenance, bounded replay and owner qualification. Genuine provider reads remain separately gated. A source-bound unknown refund List observation can converge against the qualified same-ID processed owner receipt and required Entitlements acknowledgement without rewriting its evidence."
   },
   "authoritative_domain": "NewYou.Commerce",
   "collaborating_domains": [
@@ -732,10 +733,11 @@
         "Contradictory payments remain unresolved despite a qualified payment",
         "Guarded TEST Verify retains failed, abandoned, outage and rate-limit diagnostics",
         "Original windows converge after payment, refund or dispute progression, including fresh BEAM recovery and a blocked scanner on a separate PostgreSQL backend during a dispute transition",
+        "Unknown refund List and Fetch observations converge on the original acknowledged refund",
         "An original refund captured with the retained provider createdAt shape resolves in its original window after owning acknowledgement",
         "Adjacent inclusive List shapes account for the original overlap and retain exact-once acknowledged payment and refund owner effects"
       ],
-      "proves": "Controlled TEST owner corroboration and dispute consequence convergence.",
+      "proves": "Controlled TEST owner corroboration and dispute consequence convergence. EV-052 preserves the original unknown refund observation, owed amount, right and one refund mutation through an unknown Fetch, then resolves on same-ID owner settlement and acknowledgement.",
       "limits": "Synthetic loopback and signed fixture; no provider-stage qualification.",
       "source_ids": [
         "list_owner_effects"
@@ -916,7 +918,7 @@
       "id": "list_evidence",
       "path": "lib/new_you/commerce/paystack_list_evidence.ex",
       "symbol": "defmodule NewYou.Commerce.PaystackListEvidence",
-      "sha256": "52177159ef3926a68a5cbc17570f70d87f67f1d008951803143fb5930941f6b2"
+      "sha256": "c6c41013a1067508101dc3ab041eb0c27e5886e1ce10872e7de8974dd7652950"
     },
     {
       "id": "list_integration",
@@ -952,7 +954,7 @@
       "id": "list_owner_effects",
       "path": "test/new_you/commerce/paystack_refund_source_test.exs",
       "symbol": "a dispute discovered before payment waits",
-      "sha256": "8878ba0b8bed5bd18e0124846c2375bb5b8b058e3107706339255d2dd77c509b"
+      "sha256": "a02e746c041f210acc2121fa608bdd80d2afca291712cb5bcdd071cb5f9dddf9"
     },
     {
       "id": "list_read_fences",
