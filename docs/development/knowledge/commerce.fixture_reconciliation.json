@@ -7,7 +7,7 @@
     "WELL-196"
   ],
   "implementation_revision": {
-    "git_sha": "d1d62e9df8f0ef13c026795b7c6e9ca5650eae22",
+    "git_sha": "c306b99ff4262cf2e9c859c92aef5e5b81a74abf",
     "semantics": "TEST-only fenced fixture and provider-shaped loopback page intake with separate provenance, bounded replay and owner qualification. Genuine provider reads remain separately gated."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -952,7 +952,7 @@
       "id": "list_owner_effects",
       "path": "test/new_you/commerce/paystack_refund_source_test.exs",
       "symbol": "a dispute discovered before payment waits",
-      "sha256": "a91d065d93c415df57b1a482cab9c5b1b08387453d854532103fbf5c664e5b69"
+      "sha256": "94d157d2760fc9595b03395e83f75a03cfee917d2050c7a68754f079a17615d8"
     },
     {
       "id": "list_read_fences",
