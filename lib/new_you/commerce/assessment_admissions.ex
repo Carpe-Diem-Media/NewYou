@@ -295,13 +295,17 @@ defmodule NewYou.Commerce.AssessmentAdmissions do
 
   defp check_delivery_interval(:consumed, :none), do: {:denied, :delivery_evidence_unavailable}
 
-  defp check_delivery_interval(_, delivery) do
-    if within_year?(delivery), do: {:denied, :annual_interval}, else: :ok
+  defp check_delivery_interval(:none, :none), do: :ok
+
+  defp check_delivery_interval(_, %{anniversary: anniversary}) do
+    if DateTime.compare(admission_now(), anniversary) == :lt,
+      do: {:denied, :annual_interval},
+      else: :ok
   end
 
-  defp within_year?(:none), do: false
-
-  defp within_year?(%DateTime{} = previous_delivery) do
-    DateTime.compare(DateTime.utc_now(), DateTime.shift(previous_delivery, year: 1)) == :lt
+  if Mix.env() == :test do
+    defp admission_now, do: Process.get({__MODULE__, :clock}, DateTime.utc_now())
+  else
+    defp admission_now, do: DateTime.utc_now()
   end
 end
