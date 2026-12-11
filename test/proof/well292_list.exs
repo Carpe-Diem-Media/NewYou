@@ -248,7 +248,9 @@ defmodule NewYou.Proof.ListCompatibility do
           """,
           "--",
           ledger
-        ], env: [{"HOME", ledger}, {"XDG_CONFIG_HOME", ledger}])
+        ],
+        env: [{"HOME", ledger}, {"XDG_CONFIG_HOME", ledger}]
+      )
 
     "already spent" = String.trim(output)
   end
