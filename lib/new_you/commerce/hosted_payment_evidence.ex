@@ -213,7 +213,13 @@ defmodule NewYou.Commerce.HostedPaymentEvidence do
       defp paystack_webhook_observation(_), do: {:error, :unsupported}
     end
 
-    alias NewYou.Commerce.{PaystackRefundIntent, PaystackRefundObservation, PaystackRefundReceipt}
+    alias NewYou.Commerce.{
+      FixtureRefund,
+      PaystackRefundIntent,
+      PaystackRefundObservation,
+      PaystackRefundReceipt,
+      PaystackRefundUnresolvedObservation
+    }
 
     if Mix.env() == :test do
       def ingest_paystack_refund_fixture(
@@ -255,11 +261,13 @@ defmodule NewYou.Commerce.HostedPaymentEvidence do
 
     defp persist_signed_refund(raw, reference, data, qualify) do
       with false <- Ash.DataLayer.in_transaction?(PaystackRefundReceipt),
-           {:ok, %PaystackRefundReceipt{} = receipt} <-
+           {:ok, receipt}
+           when is_struct(receipt, PaystackRefundReceipt) or
+                  is_struct(receipt, PaystackRefundUnresolvedObservation) <-
              Ash.transact(PaystackRefundIntent, fn ->
                record_locked_refund(raw, reference, data, qualify)
              end),
-           true <- committed_refund_receipt?(receipt.id) do
+           true <- committed_refund_receipt?(receipt) do
         :ok
       else
         {:ok, :unsupported} -> {:error, :unsupported}
@@ -273,25 +281,72 @@ defmodule NewYou.Commerce.HostedPaymentEvidence do
              |> Ash.Query.filter(reference == ^reference)
              |> Ash.Query.lock(:for_update)
              |> Ash.read_one(authorize?: false),
-           {:ok, observation} <- qualify.(data, intent) do
-        attributes = %{
-          intent_id: intent.id,
-          digest: :crypto.hash(:sha256, raw),
-          provider_refund_id: observation.provider_refund_id,
-          status: observation.status
-        }
+           qualification <- qualify.(data, intent) do
+        attributes = %{intent_id: intent.id, digest: :crypto.hash(:sha256, raw)}
 
-        case Ash.create(PaystackRefundReceipt, attributes,
-               action: :receive_evidence,
-               authorize?: false
-             ) do
+        result = persist_refund_qualification(qualification, attributes, intent)
+
+        case result do
           {:ok, receipt} -> receipt
-          error -> error
+          other -> other
         end
       else
         {:error, _} = error -> error
         _ -> :unsupported
       end
+    end
+
+    defp persist_refund_qualification({:ok, observation}, attributes, _intent) do
+      Ash.create(
+        PaystackRefundReceipt,
+        Map.merge(attributes, %{
+          provider_refund_id: observation.provider_refund_id,
+          status: observation.status
+        }),
+        action: :receive_evidence,
+        authorize?: false
+      )
+    end
+
+    defp persist_refund_qualification(
+           {:unresolved, {:unknown_status, %{provider_refund_id: id}}},
+           attributes,
+           _intent
+         ),
+         do: retain_unknown_refund(attributes, id)
+
+    defp persist_refund_qualification(
+           {:unresolved, {:unknown_conflicting_id, %{provider_refund_id: id}}},
+           attributes,
+           intent
+         ) do
+      case owed_excess_refund?(intent) do
+        {:ok, true} -> retain_unknown_refund(attributes, id)
+        {:ok, false} -> :unsupported
+        {:error, _} = error -> error
+      end
+    end
+
+    defp persist_refund_qualification(_, _, _), do: :unsupported
+
+    defp retain_unknown_refund(attributes, provider_refund_id) do
+      Ash.create(
+        PaystackRefundUnresolvedObservation,
+        Map.put(attributes, :provider_refund_id, provider_refund_id),
+        action: :receive_evidence,
+        authorize?: false
+      )
+    end
+
+    # Settlement takes the purchase lock before the intent lock. The intent
+    # lock already held here serializes this read without reversing that order.
+    defp owed_excess_refund?(intent) do
+      FixtureRefund
+      |> Ash.Query.filter(
+        payment_id == ^intent.payment_id and purchase_id == ^intent.purchase_id and
+          allocation == :excess and state == :owed
+      )
+      |> Ash.exists(authorize?: false)
     end
 
     @doc false
@@ -347,14 +402,14 @@ defmodule NewYou.Commerce.HostedPaymentEvidence do
 
     def qualify_provider_refund(_, _, _), do: {:unresolved, :unqualified_refund}
 
-    defp committed_refund_receipt?(id) do
+    defp committed_refund_receipt?(%resource{id: id})
+         when resource in [PaystackRefundReceipt, PaystackRefundUnresolvedObservation] do
       independently_visible?(fn ->
-        match?(
-          {:ok, %PaystackRefundReceipt{}},
-          Ash.get(PaystackRefundReceipt, id, authorize?: false, timeout: 1_000)
-        )
+        match?({:ok, %{id: ^id}}, Ash.get(resource, id, authorize?: false, timeout: 1_000))
       end)
     end
+
+    defp committed_refund_receipt?(_), do: false
 
     defp commit_webhook(raw, observation) do
       with false <- Ash.DataLayer.in_transaction?(HostedPaymentReceipt),

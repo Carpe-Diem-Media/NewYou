@@ -96,6 +96,49 @@ defmodule NewYou.Commerce.MigrationRoundtripTest do
     NewYou.Repo.Migrations.Well190PaystackTestInitialize
   }
 
+  test "unknown refund observations survive rollback refusal" do
+    migration = {
+      20_261_211_074_403,
+      "priv/repo/migrations/20261211074403_well286_refund_unresolved.exs",
+      NewYou.Repo.Migrations.Well286RefundUnresolved
+    }
+
+    load_migrations([migration])
+    schema = "well286_" <> String.replace(Ecto.UUID.generate(), "-", "")
+    intents = schema <> ".commerce_paystack_refund_intents"
+    observations = schema <> ".commerce_paystack_refund_unresolved_observations"
+    intent_id = Ecto.UUID.generate()
+
+    Sandbox.unboxed_run(Repo, fn ->
+      assert {:error, :probe_complete} =
+               Repo.transaction(fn ->
+                 Repo.query!("CREATE SCHEMA #{schema}")
+                 Repo.query!("CREATE TABLE #{intents} (id uuid PRIMARY KEY)")
+                 Repo.query!("INSERT INTO #{intents} (id) VALUES ($1::text::uuid)", [intent_id])
+                 run_migration(migration, :up, schema)
+                 run_migration(migration, :down, schema)
+                 run_migration(migration, :up, schema)
+
+                 Repo.query!(
+                   "INSERT INTO #{observations} (intent_id, digest, provider_refund_id) VALUES ($1::text::uuid, $2, $3)",
+                   [intent_id, :crypto.hash(:sha256, "synthetic"), "123"]
+                 )
+
+                 Repo.query!("SAVEPOINT retained_unknown")
+
+                 assert_raise Postgrex.Error,
+                              ~r/Cannot remove retained Paystack refund unresolved observations/,
+                              fn ->
+                                run_migration(migration, :down, schema)
+                              end
+
+                 Repo.query!("ROLLBACK TO SAVEPOINT retained_unknown")
+                 assert %{rows: [[1]]} = Repo.query!("SELECT count(*) FROM #{observations}")
+                 Repo.rollback(:probe_complete)
+               end)
+    end)
+  end
+
   test "secondary Initialize rollback preserves a durable claim with no capability" do
     migration = {
       20_261_204_085_935,

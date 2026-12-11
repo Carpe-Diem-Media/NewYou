@@ -1765,6 +1765,18 @@ defmodule NewYou.Proof.P805 do
 
       Repo.query!(
         """
+        DELETE FROM commerce_paystack_refund_unresolved_observations
+        WHERE intent_id IN (
+          SELECT i.id FROM commerce_paystack_refund_intents i
+          JOIN commerce_plan_purchases p ON p.id = i.purchase_id
+          WHERE p.operation_id = ANY($1::uuid[])
+        )
+        """,
+        [operations]
+      )
+
+      Repo.query!(
+        """
         DELETE FROM commerce_paystack_refund_receipts
         WHERE intent_id IN (
           SELECT i.id FROM commerce_paystack_refund_intents i

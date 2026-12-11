@@ -7,7 +7,7 @@
     "WELL-196"
   ],
   "implementation_revision": {
-    "git_sha": "76264ecea71d3fe0d28f39bd579eafe248c1e294",
+    "git_sha": "c306b99ff4262cf2e9c859c92aef5e5b81a74abf",
     "semantics": "TEST-only fenced fixture and provider-shaped loopback page intake with separate provenance, bounded replay and owner qualification. Genuine provider reads remain separately gated."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -844,7 +844,7 @@
       "id": "payment",
       "path": "lib/new_you/commerce.ex",
       "symbol": "def apply_hosted_payment_evidence(id)",
-      "sha256": "316d49e8a51c148776934559f8c0515ba7acb1fc1418733ca96744cb3e151924"
+      "sha256": "333912faf2fb485aecad6c9e08ea04c6e74edad5756177baa8d351947ac1ce67"
     },
     {
       "id": "right",
@@ -892,13 +892,13 @@
       "id": "discovery",
       "path": "mix.exs",
       "symbol": "well235_reconciliation_restart",
-      "sha256": "3dc2d9cd3abd63da12a1d1b8f90e522e3fe475c95af482d43632d03d5357f9fd"
+      "sha256": "0829a4a64e6072c273f463f802a88b86f7f8d7c02cd58c6d09db15d799c21b9c"
     },
     {
       "id": "roundtrip",
       "path": "test/new_you/commerce/migration_roundtrip_test.exs",
       "symbol": "reconciliation migration preserves existing receipts",
-      "sha256": "1e6ac7c3a9f7f326a97b417d9579700232bc30d38d00aa32a9e32ab89cf28b30"
+      "sha256": "2ba813ea29322091678263c46508d9be11445002396d3d3b79fd604d43d24e81"
     },
     {
       "id": "continuation_migration",
@@ -952,7 +952,7 @@
       "id": "list_owner_effects",
       "path": "test/new_you/commerce/paystack_refund_source_test.exs",
       "symbol": "a dispute discovered before payment waits",
-      "sha256": "e719e49efe87243de45147274dbe446373ad928b100cb743dda4b1c82aa8f255"
+      "sha256": "94d157d2760fc9595b03395e83f75a03cfee917d2050c7a68754f079a17615d8"
     },
     {
       "id": "list_read_fences",

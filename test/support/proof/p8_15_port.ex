@@ -14,6 +14,7 @@ defmodule NewYou.Proof.P815Port do
     "S1_COMPLETED" => :s1_completed,
     "E1AF_COMPLETED" => :e1af_completed,
     "E1BF_COMPLETED" => :e1bf_completed,
+    "WELL286_RETAINED" => :well286_retained,
     "WELL221_COMPLETED" => :well221_completed,
     "WELL223_COMPLETED" => :well223_completed,
     "WELL235_COMPLETED" => :well235_completed,

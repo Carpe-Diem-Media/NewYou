@@ -1644,7 +1644,7 @@
       "id": "restart_port",
       "path": "test/support/proof/p8_15_port.ex",
       "symbol": "defmodule NewYou.Proof.P815Port",
-      "sha256": "1effb0cfafc9e18ffad3c8b25aae1f4cc2d0c71f3a12cd1a7da5488613aff348"
+      "sha256": "8e68b10131c7ee68f6ff283306db131edd0534b44fcad6c6821fea45d426f62e"
     },
     {
       "id": "restart_port_test",
@@ -1656,7 +1656,7 @@
       "id": "restart_fixture",
       "path": "test/support/proof/p8_05.ex",
       "symbol": "defmodule NewYou.Proof.P805",
-      "sha256": "b05e96e660e1b7510ce87b2eec9a0b085a1cec087eadbecd08b075d9f6f2f486"
+      "sha256": "75bc77e7ed54b80ade1cc97b773165d74a9a0c9e8de581dc05ebc53dadbcf688"
     },
     {
       "id": "fixture_ownership",
