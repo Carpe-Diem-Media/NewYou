@@ -8829,6 +8829,8 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
         assert excess_debt(intent.payment_id) == settled
     end
 
+    assert :ok = send_event.(Map.put(early_payload, "future_field", %{"ignored" => true}), false)
+    assert :ok = send_event.(Map.delete(early_payload, "refund_reference"), false)
     assert excess_debt(intent.payment_id) == settled
   end
 
