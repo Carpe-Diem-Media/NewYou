@@ -385,8 +385,10 @@ defmodule NewYou.Commerce.HostedCheckout do
     defp transact_source(credentials, id, snapshot, scope, operation) do
       Repo.without_query_telemetry(fn ->
         Ash.transact(Purchase, fn ->
+          if Mix.env() == :test, do: checkpoint(:purchase_wait)
           locked_source(credentials, id, snapshot, scope, operation)
         end)
+        |> tap(fn _ -> if Mix.env() == :test, do: checkpoint(:purchase_released) end)
       end)
     end
 
@@ -396,6 +398,7 @@ defmodule NewYou.Commerce.HostedCheckout do
              |> Ash.Query.filter(id == ^id)
              |> Ash.Query.lock(:for_update)
              |> Ash.read_one(authorize?: false),
+           :ok <- if(Mix.env() == :test, do: checkpoint(:purchase_acquired), else: :ok),
            {:ok, %{account_id: ^payer_id}} <- Identity.authorize_canonical_session(credentials),
            :ok <- OfferAdmission.current_parties_privacy(purchase),
            %{terms: %{product: product}} = accepted <- OfferAdmission.bound_snapshot(purchase),
