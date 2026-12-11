@@ -105,6 +105,31 @@ defmodule NewYou.Commerce.PaystackRefundObservationTest do
     end
   end
 
+  test "refund schema additions are tolerated while missing or malformed match fields stay unresolved" do
+    data = refund()
+    assert {:ok, accepted} = PaystackRefundObservation.fetch(response(200, data), @expected)
+
+    for addition <- [%{"future_field" => %{"private" => "not retained"}}, %{"optional" => nil}] do
+      assert {:ok, ^accepted} =
+               PaystackRefundObservation.fetch(
+                 response(200, Map.merge(data, addition)),
+                 @expected
+               )
+    end
+
+    for key <- ~w(id reference transaction domain currency amount status),
+        invalid <- [Map.delete(data, key), Map.put(data, key, nil), Map.put(data, key, %{})] do
+      assert {:unresolved, :unqualified_refund} =
+               PaystackRefundObservation.fetch(response(200, invalid), @expected)
+    end
+
+    assert {:unresolved, :unqualified_refund} =
+             PaystackRefundObservation.fetch(
+               response(200, Map.put(data, "status", "future")),
+               @expected
+             )
+  end
+
   test "keeps the documented duplicate and observed in-progress response fenced" do
     for {status, message, result} <- [
           {409, "A refund with reference refund-synthetic-01 already exists",

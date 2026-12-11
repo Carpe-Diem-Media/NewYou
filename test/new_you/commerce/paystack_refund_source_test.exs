@@ -7448,6 +7448,141 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
     exercise_refund_order(:excess_initialize_lost)
   end
 
+  test "independent duplicate partial refund dispatch commits one claim and one consequence" do
+    P813HoldFixture.with_fixture(fn fixture ->
+      payer = verified_party()
+      recipient = verified_party()
+      assert :ok = establish_clear_eligibility(recipient)
+      publish!(:bundle)
+      source = qualified_plan_source(payer, recipient, :bundle)
+      assert {:ok, assessment} = lookup(payer.credentials, source.payment_id, :assessment)
+      grant_original_plan(source)
+
+      assert {:ok, _} =
+               Ash.create(
+                 NewYou.Entitlements.PlanRight,
+                 assessment
+                 |> Map.take([:purchase_id, :payment_id, :recipient_id])
+                 |> Map.put(:component, :assessment),
+                 action: :grant,
+                 authorize?: false
+               )
+
+      grants = correction_grants(fixture, source)
+      {obligation, _, _} = approve_component_refund(source, grants)
+
+      assert {:ok, intent} =
+               PaystackRefundDispatch.reserve_approved(
+                 payer.credentials,
+                 source.payment_id,
+                 :plan
+               )
+
+      assert intent.amount_minor == 34_900
+      assert intent.amount_minor < 54_900
+      owner = self()
+
+      at_post = fn ->
+        claim =
+          Sandbox.unboxed_run(Repo, fn ->
+            Ash.get!(PaystackRefundIntent, intent.id, authorize?: false)
+          end)
+
+        send(owner, {:claim_at_post, claim.state, claim.claim_id})
+      end
+
+      with_partial_refund_receiver(
+        [intent],
+        fn listener, tag ->
+          parent = self()
+
+          locker =
+            start_contender(parent, fn ->
+              Ash.transact(Purchase, fn ->
+                assert {:ok, _} =
+                         Commerce.FixtureCorrectionSource.lock_purchase(source.purchase_id)
+
+                send(parent, {:purchase_locked, self()})
+
+                receive do
+                  :release_purchase -> :ok
+                after
+                  15_000 -> flunk("purchase lock was not released")
+                end
+              end)
+            end)
+
+          assert_receive {:ready, locker_pid, locker_backend}, 2_000
+          send(locker_pid, :contend)
+          assert_receive {:purchase_locked, ^locker_pid}, 2_000
+
+          dispatch = fn ->
+            PaystackRefundDispatch.dispatch(payer.credentials, intent.id, listener)
+          end
+
+          first = start_contender(parent, dispatch)
+          second = start_contender(parent, dispatch)
+          assert_receive {:ready, first_pid, first_backend}, 2_000
+          assert_receive {:ready, second_pid, second_backend}, 2_000
+          assert length(Enum.uniq([locker_backend, first_backend, second_backend])) == 3
+
+          try do
+            send(first_pid, :contend)
+            assert_dispute_sql_wait(first_backend, locker_backend, 75)
+            send(second_pid, :contend)
+            assert_dispute_sql_wait(second_backend, first_backend, 75)
+          after
+            send(locker_pid, :release_purchase)
+          end
+
+          assert {:ok, :ok} = Task.await(locker)
+
+          assert [
+                   {:ok, %{state: :unresolved, claim_id: first_claim}},
+                   {:ok, %{state: :unresolved, claim_id: second_claim}}
+                 ] =
+                   Task.await_many([first, second])
+
+          assert_receive {:claim_at_post, :unresolved, claim_id}
+          assert is_binary(claim_id)
+          assert first_claim == claim_id and second_claim == claim_id
+          assert_receive {^tag, "POST", "/refund", _, body}
+
+          assert body == %{
+                   "transaction" => source.transaction_id,
+                   "reference" => intent.reference,
+                   "amount" => 34_900,
+                   "currency" => "ZAR"
+                 }
+
+          refute_receive {^tag, "POST", "/refund", _, _}, 30
+
+          assert {:ok, %{claim_id: ^claim_id}} =
+                   PaystackRefundDispatch.dispatch(payer.credentials, intent.id, listener)
+
+          refute_receive {^tag, "POST", "/refund", _, _}, 30
+          assert {:ok, %{status: :processed, amount_minor: 34_900}} = recover(intent.id, listener)
+          assert :ok = Commerce.deliver_fixture_refund(obligation)
+
+          assert %{state: :processed, amount_minor: 34_900} =
+                   settled = read_obligation(obligation)
+
+          assert :ok = Commerce.deliver_fixture_refund(obligation)
+          assert settled == read_obligation(obligation)
+
+          assert {:ok, %{plan: :ended, assessment: :available_unused}} =
+                   NewYou.Entitlements.fixture_purchase_rights(
+                     recipient.credentials,
+                     source.purchase_id
+                   )
+        end,
+        "processed",
+        %{},
+        at_post
+      )
+    end)
+  end
+
   test "same-source partial refunds respect capacity and reversed evidence preserves other rights" do
     P813HoldFixture.with_fixture(fn fixture ->
       payer = verified_party()
@@ -7658,7 +7793,13 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
     |> Ash.read!(authorize?: false)
   end
 
-  defp with_partial_refund_receiver(intents, run, status \\ "processed", ids \\ %{}) do
+  defp with_partial_refund_receiver(
+         intents,
+         run,
+         status \\ "processed",
+         ids \\ %{},
+         at_post \\ fn -> :ok end
+       ) do
     accepted = start_supervised!({Agent, fn -> [] end}, id: :partial_refunds)
 
     refund_data =
@@ -7677,6 +7818,7 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
 
     reply = fn
       %{method: "POST"} = conn, %{"reference" => ref} ->
+        at_post.()
         Agent.update(accepted, &[Map.fetch!(refund_data, ref) | &1])
         HostedCheckoutReceiver.json(conn, 200, %{status: true})
 
@@ -8687,6 +8829,8 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
         assert excess_debt(intent.payment_id) == settled
     end
 
+    assert :ok = send_event.(Map.put(early_payload, "future_field", %{"ignored" => true}), false)
+    assert :ok = send_event.(Map.delete(early_payload, "refund_reference"), false)
     assert excess_debt(intent.payment_id) == settled
   end
 

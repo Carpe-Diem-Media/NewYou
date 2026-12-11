@@ -778,7 +778,7 @@
       "id": "tests",
       "path": "test/new_you/commerce/paystack_refund_source_test.exs",
       "symbol": "NewYou.Commerce.PaystackRefundSourceTest",
-      "sha256": "94d157d2760fc9595b03395e83f75a03cfee917d2050c7a68754f079a17615d8"
+      "sha256": "8878ba0b8bed5bd18e0124846c2375bb5b8b058e3107706339255d2dd77c509b"
     },
     {
       "id": "parser_tests",
@@ -934,7 +934,7 @@
       "id": "dispute_projection_test",
       "path": "test/new_you/commerce/paystack_refund_source_test.exs",
       "symbol": "test \"qualified dispute effect reads stay bounded beyond the operator case limit\"",
-      "sha256": "94d157d2760fc9595b03395e83f75a03cfee917d2050c7a68754f079a17615d8"
+      "sha256": "8878ba0b8bed5bd18e0124846c2375bb5b8b058e3107706339255d2dd77c509b"
     }
   ]
 }

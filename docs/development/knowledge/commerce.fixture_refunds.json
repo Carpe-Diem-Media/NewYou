@@ -992,7 +992,7 @@
       "id": "well194_observation_proof",
       "path": "test/new_you/commerce/paystack_refund_observation_test.exs",
       "symbol": "defmodule NewYou.Commerce.PaystackRefundObservationTest",
-      "sha256": "1b8047a7ef3fb10f80a3facab0432c7f003f0ab172e8720044c741c01696a042"
+      "sha256": "077f727bcd1824020b3396a7a638cef793e0b7ebbd2deb2d1d8ccd542956dfa4"
     },
     {
       "id": "component_settlement",

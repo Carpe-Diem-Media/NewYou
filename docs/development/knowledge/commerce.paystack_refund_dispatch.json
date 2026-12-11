@@ -488,6 +488,7 @@
         "secondary Initialize stays fenced after the receiver drops the response",
         "an insufficient provider balance preserves the original owed refund for Finance",
         "same-source partial refunds respect capacity and reversed evidence preserves other rights",
+        "independent duplicate partial refund dispatch commits one claim and one consequence",
         "a crash after the committed excess claim leaves the original mutation fenced",
         "operator refund projection separates owed unresolved and processed obligations"
       ],
@@ -643,6 +644,7 @@
     "The owner-pinned retained DEV binding runs headlessly. Actual restricted-role migrations and restart on the retained allocation, signed receiver activation, and genuine provider execution remain separately gated."
   ],
   "follow_up_tickets": [
+    "WELL-285",
     "WELL-194"
   ],
   "sources": [
@@ -704,7 +706,7 @@
       "id": "test",
       "path": "test/new_you/commerce/paystack_refund_source_test.exs",
       "symbol": "assert_independent_claim_winner",
-      "sha256": "94d157d2760fc9595b03395e83f75a03cfee917d2050c7a68754f079a17615d8"
+      "sha256": "8878ba0b8bed5bd18e0124846c2375bb5b8b058e3107706339255d2dd77c509b"
     },
     {
       "id": "schedule_migration",
