@@ -6,7 +6,7 @@
     "WELL-221"
   ],
   "implementation_revision": {
-    "git_sha": "2eb81fb92386671b2c17b3084490fef958a1f461",
+    "git_sha": "f95a094cfb1a256650ad2e2dfab1fc71aedb3812",
     "semantics": "Provider-disabled refund dispatch, recoverable capped reads, source-qualified excess, durable provider ID conflict classification and privacy-safe Entitlements convergence."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -802,7 +802,7 @@
     }
   ],
   "proof_limitations": [
-    "All execution evidence is TEST-local. Provider-stage EV-010/011/024–029/048/051/053 and actual-stack activation remain with the existing gated tickets.",
+    "All execution evidence is TEST-local. Provider-stage EV-010/011/024\u2013029/048/051/053 and actual-stack activation remain with the existing gated tickets.",
     "Hosted Assessment and bundle checkout remain outside this slice. Bundle attribution uses the existing qualified synthetic fixtures.",
     "WELL-235 adds fixture discovery receipts only after an existing claim is present. Refund owner qualification still checks immutable binding and does not issue a new claim. See commerce.fixture_reconciliation.",
     "The separate staff authority and provider-disabled settlement path are covered by commerce.fixture_commercial_authority.",
@@ -884,7 +884,7 @@
       "id": "ingress",
       "path": "lib/new_you/commerce/hosted_payment_evidence.ex",
       "symbol": "def ingest(raw",
-      "sha256": "1d73d799daff664c3bb8875d16fcbf4c242609429f8c2505a2ffecfdb0dc72dd"
+      "sha256": "48eaa78d3ff98c6b626407b6f28edb2de0df8f806551b406f3a150b74845ce97"
     },
     {
       "id": "entitlements",
@@ -980,7 +980,7 @@
       "id": "well194_observation",
       "path": "lib/new_you/commerce/paystack_refund_observation.ex",
       "symbol": "defmodule NewYou.Commerce.PaystackRefundObservation",
-      "sha256": "5c9f1b24119faa1706ce04abc94fe08142c458bb94015547d447b9caf57ad4b3"
+      "sha256": "1fc683bd6090bc85eb33cc90e8eeba7a6d56371f5e0cab0235dee9fd7d4c31e3"
     },
     {
       "id": "well194_lookup_fixture",
@@ -992,7 +992,7 @@
       "id": "well194_observation_proof",
       "path": "test/new_you/commerce/paystack_refund_observation_test.exs",
       "symbol": "defmodule NewYou.Commerce.PaystackRefundObservationTest",
-      "sha256": "d83e5ae3b6d26f71c2a46228a936f96cc08e8c17cd6539e2c4dd709ef20e98e8"
+      "sha256": "1b8047a7ef3fb10f80a3facab0432c7f003f0ab172e8720044c741c01696a042"
     },
     {
       "id": "component_settlement",
