@@ -11,7 +11,7 @@
     "WELL-288"
   ],
   "implementation_revision": {
-    "git_sha": "213dd031a67fbcd28ddca4fbd3070a3583b068cd",
+    "git_sha": "0b9cf2d75088ddd2380704b11ac79d423a1cbc04",
     "semantics": "WELL-219 fixture receipt, WELL-191 DEV-only Voelgoedwinkel Paystack TEST recovery, and WELL-224 bounded failure diagnostics. WELL-198 adds three-product local TEST checkout, exact component recovery and scoped browser status. The live TEST checkout adapts draft PR #339\u2019s responsive review and status layout and uses the canonical approval packet. A current unexpired Verify reservation supplies the active verification phase. The Chromium proof runs the owning scheduled Verify after handoff and reconnects to the original result. The payer projection classifies a transient Verify read failure without issuing a new payment request. The proof covers actor and session denial, ambiguous handoff, receipt-correction messages, Chromium accessibility semantics and bounded status reads. Master Gate corrections bind the display reason to the current Verify reservation, gate all checkout status and actions on the approved accepted fixture, and allow localized handoff without changing accepted disclosure identity. The founder-approved review places the complete disclosure before acceptance in document and visual order. Signed DEV Paystack dispute events are rejected as unsupported before persistence; they create no dispute receipt, case, effect or job. Controlled TEST dispute fixtures use the durable receipt path before acknowledgement. The verified checkout status page can also show a separate payer refund-history section supplied by the commercial authority capability (WELL-277); its S2 status, copy packet and disclosure identities are unchanged. For bundle purchases the status read includes that refund-history read, whose bounded qualification and disclosure evidence add 12 statements and whose two access revalidation reads add 24, and the post-observation snapshot re-read, which authenticates the session and applies current party Privacy, adds 12 in place of the earlier 7-statement session recheck, so the bundle status budget rose from 57 to 105; Assessment and Plan status reads do not call it. The stale-review 409 page shares the status template with no refund section."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -699,7 +699,7 @@
         "IW-06: bounded disposable TEST measurements"
       ],
       "proves": "B fulfils while A waits. Independent row probes and worker intervals show overlap. Distinct verified obligations count once. A processed full Plan refund restates 2/2 to 1/1 and preserves the ended grant.",
-      "limits": "Run the launcher through disposable TEST. Only the metric examples run in ordinary TEST. Manual workers, sampled pool pressure and a controlled eligibility clock establish no production percentile or capacity. Ash create timestamps describe occurrences.",
+      "limits": "Application CI requires the isolated workload job and its same-attempt execution evidence. Locally run the launcher through disposable TEST. Only the metric examples run in ordinary TEST. Manual workers, sampled pool pressure and a controlled eligibility clock establish no production percentile or capacity. Ash create timestamps describe occurrences.",
       "source_ids": [
         "integrated_workload",
         "isolated_launcher"
@@ -1129,13 +1129,13 @@
       "id": "integrated_workload",
       "path": "test/new_you/commerce/integrated_workload_test.exs",
       "symbol": "defmodule NewYou.Commerce.IntegratedWorkloadTest",
-      "sha256": "20cc5adbdf289e3059c86d640fca601821ac83358559f597593883e653bde6f8"
+      "sha256": "6e943358ba40f0a4b164141afaa4cc0d90b5388429a595d3fb5f22efd533328c"
     },
     {
       "id": "isolated_launcher",
       "path": "test/proof/well288_workload.sh",
       "symbol": "unshare --user",
-      "sha256": "d5260cf3854704c289a52938360c45feeec29b05c79bbd1e805c7d2ac7787563"
+      "sha256": "cdbf68e6def395358c9eeb142f65b383fecef14f6af80b9025a8f4fb75ba9562"
     }
   ]
 }
