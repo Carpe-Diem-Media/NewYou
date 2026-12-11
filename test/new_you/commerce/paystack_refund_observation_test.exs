@@ -60,6 +60,18 @@ defmodule NewYou.Commerce.PaystackRefundObservationTest do
     assert {:ok, %{status: :processed}} =
              PaystackRefundObservation.qualify_webhook(webhook, expected)
 
+    assert {:unresolved, {:unknown_status, %{provider_refund_id: "9007199254740995"}}} =
+             PaystackRefundObservation.qualify_webhook(
+               Map.put(webhook, "status", "new-provider-state"),
+               expected
+             )
+
+    assert {:unresolved, :unqualified_refund} =
+             PaystackRefundObservation.qualify_webhook(
+               webhook |> Map.put("status", "new-provider-state") |> Map.put("amount", 10_001),
+               expected
+             )
+
     assert {:unresolved, :unqualified_refund} =
              PaystackRefundObservation.fetch(response(200, webhook), expected)
 
@@ -74,6 +86,12 @@ defmodule NewYou.Commerce.PaystackRefundObservationTest do
         ] do
       assert {:unresolved, :unqualified_refund} =
                PaystackRefundObservation.qualify_webhook(Map.put(webhook, key, value), expected)
+
+      assert {:unresolved, :unqualified_refund} =
+               PaystackRefundObservation.qualify_webhook(
+                 webhook |> Map.put("status", "new-provider-state") |> Map.put(key, value),
+                 expected
+               )
     end
   end
 

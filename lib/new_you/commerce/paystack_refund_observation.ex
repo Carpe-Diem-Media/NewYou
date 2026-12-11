@@ -39,34 +39,41 @@ if Mix.env() in [:dev, :test] do
       end
     end
 
-    def qualify(
-          %{
-            "id" => id,
-            "reference" => reference,
-            "transaction" => transaction,
-            "domain" => "test",
-            "currency" => "ZAR",
-            "amount" => amount,
-            "status" => status
-          },
-          %{
-            reference: reference,
-            transaction_id: source_id,
-            amount_minor: amount,
-            currency: "ZAR"
-          }
-        )
-        when is_integer(amount) and amount > 0 and is_binary(reference) do
+    def qualify(data, expected) do
+      with {:ok, observation} <- qualify_source(data, expected),
+           {:ok, outcome} <- Map.fetch(@outcomes, data["status"]) do
+        {:ok, Map.put(observation, :status, outcome)}
+      else
+        _ -> {:unresolved, :unqualified_refund}
+      end
+    end
+
+    defp qualify_source(
+           %{
+             "id" => id,
+             "reference" => reference,
+             "transaction" => transaction,
+             "domain" => "test",
+             "currency" => "ZAR",
+             "amount" => amount,
+             "status" => _status
+           },
+           %{
+             reference: reference,
+             transaction_id: source_id,
+             amount_minor: amount,
+             currency: "ZAR"
+           }
+         )
+         when is_integer(amount) and amount > 0 and is_binary(reference) do
       with true <- Regex.match?(~r/\A[A-Za-z0-9_-]{8,64}\z/, reference),
            {:ok, ^source_id} <- transaction_id(transaction),
-           {:ok, refund_id} <- identifier(id),
-           {:ok, outcome} <- Map.fetch(@outcomes, status) do
+           {:ok, refund_id} <- identifier(id) do
         {:ok,
          %{
            provider_refund_id: refund_id,
            transaction_id: source_id,
            reference: reference,
-           status: outcome,
            amount_minor: amount,
            currency: "ZAR"
          }}
@@ -75,7 +82,7 @@ if Mix.env() in [:dev, :test] do
       end
     end
 
-    def qualify(_, _), do: {:unresolved, :unqualified_refund}
+    defp qualify_source(_, _), do: {:unresolved, :unqualified_refund}
 
     # Signed refund events identify the originating payment by its merchant
     # transaction reference. List and Fetch still require a numeric transaction.
@@ -97,8 +104,14 @@ if Mix.env() in [:dev, :test] do
         when is_binary(transaction_reference) and is_integer(integration) and integration > 0 do
       with {:ok, signed_id} <- identifier(id),
            true <- is_nil(refund_id) or refund_id == signed_id,
-           true <- not Map.has_key?(data, "transaction") do
-        qualify(Map.put(data, "transaction", transaction_id), expected)
+           true <- not Map.has_key?(data, "transaction"),
+           {:ok, observation} <-
+             qualify_source(Map.put(data, "transaction", transaction_id), expected),
+           status when is_binary(status) and byte_size(status) > 0 <- data["status"] do
+        case Map.fetch(@outcomes, status) do
+          {:ok, outcome} -> {:ok, Map.put(observation, :status, outcome)}
+          :error -> {:unresolved, {:unknown_status, %{provider_refund_id: signed_id}}}
+        end
       else
         _ -> {:unresolved, :unqualified_refund}
       end

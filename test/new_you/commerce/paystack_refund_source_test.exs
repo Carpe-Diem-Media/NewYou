@@ -24,6 +24,7 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
     PaystackRefundDispatch,
     PaystackRefundIntent,
     PaystackRefundReceipt,
+    PaystackRefundUnresolvedObservation,
     PaystackRefundRound,
     PaystackRefundSource,
     PaystackDisputeCase,
@@ -7423,6 +7424,10 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
     exercise_refund_order(:excess_verify)
   end
 
+  test "an unknown source-bound refund identity fences a different reconciled refund" do
+    exercise_refund_order(:excess_verify_unknown_conflict)
+  end
+
   test "an early signed provider failure fences contradictory processed reconciliation" do
     exercise_refund_order(:excess_verify_early_failure)
   end
@@ -8136,7 +8141,12 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
   end
 
   defp finish_order(order, source, payer, _recipient, _)
-       when order in [:excess_verify, :excess_verify_early_failure, :excess_verify_mismatch] do
+       when order in [
+              :excess_verify,
+              :excess_verify_early_failure,
+              :excess_verify_unknown_conflict,
+              :excess_verify_mismatch
+            ] do
     grant_original_plan(source)
     {:ok, binding} = Commerce.bind_paystack_excess_reference(source.payment_id)
     operation = uuid()
@@ -8145,7 +8155,12 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
 
     {response_reference, state} =
       case order do
-        order when order in [:excess_verify, :excess_verify_early_failure] ->
+        order
+        when order in [
+               :excess_verify,
+               :excess_verify_early_failure,
+               :excess_verify_unknown_conflict
+             ] ->
           {binding.reference, :qualified}
 
         :excess_verify_mismatch ->
@@ -8527,6 +8542,62 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
       )
     end
 
+    send_invalid_record = fn ->
+      unknown = Map.put(payload, "status", "future-status")
+      raw = Jason.encode!(%{event: "refund.future-status", data: unknown})
+      hash = :crypto.mac(:hmac, :sha512, key, [Integer.to_string(now), ".", raw])
+      signature = ["t=#{now},v1=synthetic:#{Base.encode16(hash, case: :lower)}"]
+
+      HostedPaymentEvidence.ingest_paystack_refund_fixture(
+        raw,
+        signature,
+        {:v1, [key]},
+        now,
+        fn _, _ ->
+          {:unresolved, {:unknown_status, %{provider_refund_id: "invalid"}}}
+        end
+      )
+    end
+
+    if order == :excess_verify_unknown_conflict do
+      other_id = large_provider_id()
+      unknown = payload |> Map.put("status", "future-status") |> Map.put("id", other_id)
+
+      before_reconciliation = fn ->
+        assert :ok = send_event.(unknown, false)
+
+        assert [%{provider_refund_id: ^other_id}] =
+                 PaystackRefundUnresolvedObservation
+                 |> Ash.Query.filter(intent_id == ^intent.id)
+                 |> Ash.read!(authorize?: false)
+      end
+
+      assert {:unresolved, :conflicting_signed_evidence} =
+               settle_excess(intent, payer, before_reconciliation, fn -> :ok end)
+
+      assert %{state: :owed, paystack_processed_receipt_id: nil} = excess_debt(intent.payment_id)
+    else
+      assert_provider_shaped_webhook_recovery(
+        intent,
+        payer,
+        order,
+        provider_id,
+        payload,
+        send_event,
+        send_invalid_record
+      )
+    end
+  end
+
+  defp assert_provider_shaped_webhook_recovery(
+         intent,
+         payer,
+         order,
+         provider_id,
+         payload,
+         send_event,
+         send_invalid_record
+       ) do
     early_status = if order == :excess_verify_early_failure, do: :failed, else: :processed
     early_payload = %{payload | "status" => Atom.to_string(early_status)}
 
@@ -8535,6 +8606,49 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
 
       assert %{state: :unresolved, reconcile_round: ^round, reconcile_after: %DateTime{}} =
                before_delivery
+
+      if early_status == :processed do
+        unknown = %{payload | "status" => "future-status"}
+
+        if round == 0 do
+          assert {:error, :unauthenticated} = send_event.(unknown, true)
+          assert {:error, :unavailable} = send_invalid_record.()
+
+          assert [] =
+                   PaystackRefundUnresolvedObservation
+                   |> Ash.Query.filter(intent_id == ^intent.id)
+                   |> Ash.read!(authorize?: false)
+        end
+
+        assert :ok = send_event.(unknown, false)
+        assert :ok = send_event.(unknown, false)
+
+        assert [%{provider_refund_id: ^provider_id, digest: digest}] =
+                 PaystackRefundUnresolvedObservation
+                 |> Ash.Query.filter(intent_id == ^intent.id)
+                 |> Ash.read!(authorize?: false)
+
+        assert byte_size(digest) == 32
+
+        if round == 0 do
+          {program, args} =
+            FreshMix.command([
+              "run",
+              "--no-compile",
+              "test/proof/well286_unknown_refund_restart.exs"
+            ])
+
+          input = Jason.encode!(%{intent_id: intent.id, provider_refund_id: provider_id})
+
+          assert %{status: :ok, marker: :well286_retained, cleanup: :confirmed} =
+                   P815Port.run(program, args, input, 60_000)
+        end
+
+        assert Ash.get!(PaystackRefundIntent, intent.id, authorize?: false) == before_delivery
+
+        assert %{state: :owed, paystack_processed_receipt_id: nil} =
+                 excess_debt(intent.payment_id)
+      end
 
       assert :ok = send_event.(early_payload, false)
       assert :ok = send_event.(early_payload, false)
@@ -8571,6 +8685,17 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
       :processed ->
         assert %{state: :processed, paystack_processed_receipt_id: ^settlement_id} = settled
         assert_provider_webhook_replays(intent, provider_id, payload, send_event)
+        assert :ok = send_event.(%{payload | "status" => "future-status"}, false)
+
+        assert {:error, :unsupported} =
+                 send_event.(
+                   payload
+                   |> Map.put("status", "future-status")
+                   |> Map.put("id", large_provider_id()),
+                   false
+                 )
+
+        assert excess_debt(intent.payment_id) == settled
     end
 
     assert excess_debt(intent.payment_id) == settled
