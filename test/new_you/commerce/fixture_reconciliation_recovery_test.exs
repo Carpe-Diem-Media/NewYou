@@ -337,7 +337,7 @@ defmodule NewYou.Commerce.FixtureReconciliationRecoveryTest do
   end
 
   test "provider page intake has bounded local reads and SQL after throttling" do
-    for size <- [20, 40] do
+    for feed <- [:payment, :refund, :dispute], size <- [20, 40] do
       with_window(
         fn id, now ->
           assert :ok =
@@ -350,12 +350,12 @@ defmodule NewYou.Commerce.FixtureReconciliationRecoveryTest do
           assert :ok = NewYou.Commerce.ProviderListFixture.expire_cooldown()
           reads = :counters.new(1, [])
 
-          reader = fn :payment, _, _, position ->
+          reader = fn ^feed, _, _, position ->
             :counters.add(reads, 1, 1)
             first = position * 20 + 1
             last = first + 19
             next = if last == size, do: :terminal, else: position + 1
-            {:ok, Enum.map(first..last, &%{"id" => &1, "domain" => "test"}), next}
+            {:ok, Enum.map(first..last, &provider_row(feed, &1, DateTime.add(now, -1))), next}
           end
 
           {elapsed, statements} =
@@ -382,11 +382,28 @@ defmodule NewYou.Commerce.FixtureReconciliationRecoveryTest do
           assert position == div(size, 20)
           assert statements > 0 and statements < 100
 
+          observations =
+            ReconciliationObservation
+            |> Ash.Query.filter(window_id == ^id)
+            |> Ash.read!(authorize?: false)
+
+          assert length(observations) == size
+
+          assert Enum.frequencies_by(observations, &{&1.state, &1.reason}) == %{
+                   {:unresolved, :pending} => size
+                 }
+
+          assert Enum.all?(observations, &(&1.payload["in_window"] == true))
+
+          assert MapSet.new(observations, & &1.payload["provider_object_id"]) ==
+                   MapSet.new(1..size, &Integer.to_string/1)
+
           IO.puts(
-            "WELL196 provider-shaped intake rows=#{size} reads=#{:counters.get(reads, 1)} SQL=#{statements} elapsed_us=#{elapsed}"
+            "WELL196 provider-shaped intake feed=#{feed} rows=#{size} reads=#{:counters.get(reads, 1)} SQL=#{statements} elapsed_us=#{elapsed}"
           )
         end,
-        :paystack_list
+        :paystack_list,
+        feed
       )
     end
   end
@@ -419,13 +436,45 @@ defmodule NewYou.Commerce.FixtureReconciliationRecoveryTest do
     end
   end
 
-  defp with_window(callback, source \\ :local_fixture) do
+  defp provider_row(:payment, id, now),
+    do: %{
+      "id" => id,
+      "domain" => "test",
+      "reference" =>
+        id |> Integer.to_string(16) |> String.downcase() |> String.pad_leading(32, "0"),
+      "created_at" => DateTime.to_iso8601(now)
+    }
+
+  defp provider_row(:refund, id, now),
+    do: %{
+      "id" => id,
+      "transaction" => id,
+      "domain" => "test",
+      "created_at" => DateTime.to_iso8601(now)
+    }
+
+  defp provider_row(:dispute, id, now),
+    do: %{
+      "id" => id,
+      "status" => "pending",
+      "domain" => "test",
+      "createdAt" => DateTime.to_iso8601(now),
+      "transaction" => %{
+        "id" => id,
+        "reference" => "ref",
+        "amount" => 100,
+        "currency" => "ZAR",
+        "domain" => "test"
+      }
+    }
+
+  defp with_window(callback, source \\ :local_fixture, feed \\ :payment) do
     Sandbox.unboxed_run(Repo, fn ->
       now = DateTime.add(DateTime.utc_now(), -120)
 
       {:ok, window} =
         if source == :paystack_list,
-          do: FixtureReconciliation.open_provider(:payment, DateTime.add(now, -60), now, now),
+          do: FixtureReconciliation.open_provider(feed, DateTime.add(now, -60), now, now),
           else: FixtureReconciliation.open(:payment, DateTime.add(now, -60), now, now)
 
       try do

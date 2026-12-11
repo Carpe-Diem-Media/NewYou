@@ -643,7 +643,13 @@ defmodule NewYou.Commerce.PaystackListIntegrationTest do
 
         expected_unresolved = if feed == :dispute, do: 40, else: 39
 
-        assert {:ok, %{position: 3, terminal?: true, unresolved: ^expected_unresolved}} =
+        assert {:ok,
+                %{
+                  position: 3,
+                  terminal?: true,
+                  complete?: false,
+                  unresolved: ^expected_unresolved
+                }} =
                  FixtureReconciliation.status(window.id)
 
         ids =
