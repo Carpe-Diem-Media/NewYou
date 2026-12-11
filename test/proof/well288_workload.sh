@@ -12,7 +12,7 @@ port=${TEST_DATABASE_PORT:?}
 if [[ ${1:-} == --inside ]]; then
   ip link set lo up
   if [[ -n ${SUDO_UID:-} ]]; then
-    exec setpriv --reuid "$SUDO_UID" --regid "${SUDO_GID:?missing sudo group}" --clear-groups bash "$0" --run "$2"
+    exec setpriv --reuid "$SUDO_UID" --regid "${SUDO_GID:?missing sudo group}" --clear-groups env HOME="${3:?missing runner home}" bash "$0" --run "$2"
   fi
   exec bash "$0" --run "$2"
 fi
@@ -42,8 +42,8 @@ trap 'kill "$relay" 2>/dev/null || true; rm -f "$dir/pg"; rmdir "$dir"' EXIT
 if unshare --user --map-root-user --net --pid --fork --kill-child --mount-proc true 2>/dev/null; then
   unshare --user --map-root-user --net --pid --fork --kill-child --mount-proc bash "$0" --inside "$dir"
 elif [[ ${GITHUB_ACTIONS:-} == true ]]; then
-  sudo --non-interactive --preserve-env=PATH,GITHUB_ACTIONS,P815_JOB_DATABASE,TEST_DATABASE_HOST,TEST_DATABASE_PORT,TEST_DATABASE_USERNAME,TEST_DATABASE_NAME,TEST_DATABASE_PASSWORD,MIX_ENV,NEWYOU_CI_TEST_MODE,NEWYOU_CI_TEST_EVENTS \
-    unshare --net --pid --fork --kill-child --mount-proc bash "$0" --inside "$dir"
+  sudo --non-interactive --preserve-env=PATH,MIX_HOME,MIX_ARCHIVES,HEX_HOME,GITHUB_ACTIONS,P815_JOB_DATABASE,TEST_DATABASE_HOST,TEST_DATABASE_PORT,TEST_DATABASE_USERNAME,TEST_DATABASE_NAME,TEST_DATABASE_PASSWORD,MIX_ENV,NEWYOU_CI_TEST_MODE,NEWYOU_CI_TEST_EVENTS \
+    unshare --net --pid --fork --kill-child --mount-proc bash "$0" --inside "$dir" "$HOME"
 else
   echo 'A private network namespace is required.' >&2
   exit 1
