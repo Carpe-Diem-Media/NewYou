@@ -892,9 +892,11 @@ defmodule NewYou.Proof.DevelopmentCheckout do
         SELECT count(*), min(d.attempt_id::text), min(d.reference)
         FROM commerce_hosted_dispatches d
         JOIN commerce_plan_purchases p ON p.attempt_id = d.attempt_id
-        WHERE p.operation_id = $1
+        WHERE p.operation_id = (
+          SELECT operation_id FROM commerce_plan_purchases WHERE id = $1
+        )
         """,
-        [Ecto.UUID.dump!(accepted.operation_id)],
+        [Ecto.UUID.dump!(accepted.purchase_id)],
         log: false
       )
 
