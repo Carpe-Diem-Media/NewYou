@@ -184,7 +184,10 @@ defmodule NewYou.Proof.DevelopmentCheckout do
       timed(scenario, fn -> prove_checkout(scenario, approved_plan) end)
     end
 
-    timed(:shared_verify_cooldown, fn -> prove_shared_verify_cooldown(approved_plan) end)
+    timed(:shared_verify_cooldown, fn ->
+      prove_shared_verify_cooldown(approved_plan)
+      prove_checkout(:checkout_outage, approved_plan)
+    end)
 
     timed(:provider_identity_and_schema, fn ->
       prove_provider_identity_and_schema(approved_plan)
@@ -458,6 +461,14 @@ defmodule NewYou.Proof.DevelopmentCheckout do
   defp prove_shared_verify_cooldown(approved_plan) do
     {first, first_reference} = prove_checkout(:cooldown_first, approved_plan)
     {second, second_reference} = prove_checkout(:cooldown_second, approved_plan)
+
+    backlog =
+      for scenario <- [:cooldown_third, :cooldown_fourth, :cooldown_fifth] do
+        {accepted, reference} = prove_checkout(scenario, approved_plan)
+        make_verify_due(accepted.attempt_id)
+        {accepted, reference, scenario, 1}
+      end
+
     make_verify_due(first.attempt_id)
 
     updated = make_verify_due(second.attempt_id)
@@ -487,6 +498,15 @@ defmodule NewYou.Proof.DevelopmentCheckout do
         {:held_verify, ^first_reference, receiver} ->
           try do
             :ok = HostedPaymentEvidence.verify_due(second.attempt_id)
+
+            for {accepted, reference, _, _} <- backlog do
+              :ok = HostedPaymentEvidence.verify_due(accepted.attempt_id)
+
+              %{reference: ^reference, verify_round: 0, verify_after: %DateTime{}} =
+                Ash.get!(HostedDispatch, accepted.attempt_id, authorize?: false)
+
+              [0, 0, 0, 0, 0] = webhook_counts(accepted, reference)
+            end
 
             %{
               reference: ^second_reference,
@@ -518,6 +538,13 @@ defmodule NewYou.Proof.DevelopmentCheckout do
 
     fresh_dev_process("cooldown_verify", second.attempt_id, second_reference, 0)
 
+    for {accepted, reference, _, _} <- backlog do
+      %{reference: ^reference, verify_round: 0, verify_after: %DateTime{}} =
+        Ash.get!(HostedDispatch, accepted.attempt_id, authorize?: false)
+
+      [0, 0, 0, 0, 0] = webhook_counts(accepted, reference)
+    end
+
     %{
       reference: ^second_reference,
       claim_id: ^second_claim,
@@ -533,10 +560,13 @@ defmodule NewYou.Proof.DevelopmentCheckout do
     expire_verify_gate()
     prove_verify_cooldown_write_failure(first, second, second_reference)
 
-    for {accepted, reference, transaction, receipts} <- [
-          {first, first_reference, :cooldown_first, 2},
-          {second, second_reference, :cooldown_second, 1}
-        ] do
+    drain_started = System.monotonic_time(:millisecond)
+
+    for {accepted, reference, transaction, receipts} <-
+          [
+            {first, first_reference, :cooldown_first, 2},
+            {second, second_reference, :cooldown_second, 1}
+          ] ++ backlog do
       System.put_env(
         "NEWYOU_DEV_PROOF_TRANSACTION",
         Integer.to_string(transaction_id(transaction))
@@ -556,6 +586,10 @@ defmodule NewYou.Proof.DevelopmentCheckout do
       [^receipts, 1, 1, 1, 0] = webhook_counts(accepted, reference)
       assert_verify_not_scheduled(accepted.attempt_id)
     end
+
+    IO.puts(
+      "WELL196 verify backlog=5 drained_ms=#{System.monotonic_time(:millisecond) - drain_started}"
+    )
 
     :ok = Ecto.Migrator.down(Repo, @verify_gate_version, @verify_gate_migration, log: false)
     :ok = Ecto.Migrator.up(Repo, @verify_gate_version, @verify_gate_migration, log: false)
@@ -836,9 +870,42 @@ defmodule NewYou.Proof.DevelopmentCheckout do
     assert_quiet()
     :ok = System.put_env("NEW_YOU_PAYSTACK_TEST_RECONCILIATION_ENABLED", "true")
 
-    if recovery == :failure_evidence,
-      do: prove_failure_evidence(accepted, reference, credentials),
-      else: run_checkout_proof(accepted, reference, recovery)
+    case recovery do
+      :failure_evidence -> prove_failure_evidence(accepted, reference, credentials)
+      :checkout_outage -> prove_checkout_outage(accepted, reference, credentials, retained)
+      _ -> run_checkout_proof(accepted, reference, recovery)
+    end
+  end
+
+  defp prove_checkout_outage(accepted, reference, credentials, retained) do
+    verify_observation(accepted.attempt_id, reference, "503")
+    assert_unresolved_reason(credentials, accepted.purchase_id, :awaiting_payment_evidence)
+    [1, 0, 0, 0, 0] = webhook_counts(accepted, reference)
+
+    {:ok, ^accepted} = OfferAdmission.snapshot(credentials, accepted.purchase_id)
+    {:ok, ^retained} = HostedCheckout.recover(credentials, accepted, @scope)
+    {:ok, ^retained} = HostedCheckout.initialize(credentials, accepted, @scope)
+
+    %{rows: [[1, attempt, ^reference]]} =
+      Repo.query!(
+        """
+        SELECT count(*), min(d.attempt_id::text), min(d.reference)
+        FROM commerce_hosted_dispatches d
+        JOIN commerce_plan_purchases p ON p.attempt_id = d.attempt_id
+        WHERE p.operation_id = $1
+        """,
+        [Ecto.UUID.dump!(accepted.operation_id)],
+        log: false
+      )
+
+    true = attempt == accepted.attempt_id
+    assert_quiet()
+    make_verify_due(accepted.attempt_id)
+    perform_due_verify(accepted.attempt_id)
+    assert_verify_seen(reference)
+    deliver_to_accepted_recipient(accepted)
+    [2, 1, 1, 1, 0] = webhook_counts(accepted, reference)
+    accepted.attempt_id
   end
 
   defp prove_failed_initialize_write(accepted, reference, credentials) do
@@ -1031,6 +1098,9 @@ defmodule NewYou.Proof.DevelopmentCheckout do
        when recovery in [
               :cooldown_first,
               :cooldown_second,
+              :cooldown_third,
+              :cooldown_fourth,
+              :cooldown_fifth,
               :provider_identity_first,
               :provider_identity_second
             ],
@@ -1407,6 +1477,7 @@ defmodule NewYou.Proof.DevelopmentCheckout do
 
         true = DateTime.compare(due, DateTime.add(before_read, delay)) in [:eq, :gt]
         true = DateTime.compare(due, DateTime.add(after_read, delay)) in [:eq, :lt]
+        IO.puts("WELL196 verify round=#{round} delay_seconds=#{delay} jitter_seconds=0")
 
         %{rows: [["unresolved", ^outcome, diagnostic]]} =
           Repo.query!(
@@ -2223,6 +2294,10 @@ defmodule NewYou.Proof.DevelopmentCheckout do
   defp transaction_id(:initialize_failure), do: @transaction - 14
   defp transaction_id(:initialize_write_failure), do: @transaction - 15
   defp transaction_id(:unexpected_repo_exit), do: @transaction - 16
+  defp transaction_id(:checkout_outage), do: @transaction - 17
+  defp transaction_id(:cooldown_third), do: @transaction - 18
+  defp transaction_id(:cooldown_fourth), do: @transaction - 19
+  defp transaction_id(:cooldown_fifth), do: @transaction - 20
 
   defp make_verify_due(id) do
     attempt = Ash.get!(HostedDispatch, id, authorize?: false)
