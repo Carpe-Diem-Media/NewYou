@@ -8,7 +8,7 @@
     "WELL-198"
   ],
   "implementation_revision": {
-    "git_sha": "ebc03debb0b7b77fc2028fd2d3c4c0e909170cd8",
+    "git_sha": "c51ec012f46534674d7c69806cf7452407739776",
     "semantics": "WELL-190 allows local DEV execution for an exact operator-approved Plan and current self-payer. HostedCheckout alone builds and runs Initialize after independently observing its newly committed dispatch claim. TEST fixture isolation, runtime activation, request redaction and no-retry behavior are verified locally. WELL-198 composes the same owner boundary for the exact locale-approved quote and original hosted attempt in the provider-disabled TEST fixture. In local TEST, this composition supports eligible Assessment, Plan and bundle."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -603,7 +603,7 @@
       "id": "dev_proof",
       "path": "test/proof/well190_dev_checkout.exs",
       "symbol": "defmodule NewYou.Proof.DevelopmentCheckout",
-      "sha256": "d5dea1111417a3b6991e01cfbc4377daf0a7def427d61bb32426a3d7def7b7df"
+      "sha256": "ace8283c788e09cc037486e43f8b6f470da71c48e61f5033b5e9a4e0256aa0ef"
     },
     {
       "id": "dev_proof_runner",
@@ -633,7 +633,7 @@
       "id": "adapter",
       "path": "lib/new_you/commerce/paystack_checkout.ex",
       "symbol": "defmodule NewYou.Commerce.PaystackCheckout",
-      "sha256": "ce14499f5a8de20997df1947a9b4c795eb310e8cc2aee888f9eed9438498180b"
+      "sha256": "dc5ff2ee4db241b8e1da64548efddd22dc1e1c9737bd7dcacee880039979d203"
     },
     {
       "id": "purchase",
@@ -693,7 +693,7 @@
       "id": "disabled_test",
       "path": "test/proof/well218_provider_disabled.exs",
       "symbol": "WELL-190 checkout build boundary passed",
-      "sha256": "d27941b9c2cdbaf7c2eb5b784d09e2351159a06940314a3fa291f10c8f49f4cc"
+      "sha256": "f0e52f8b8596d698f5875ac656902390d8f4c03b7dd00cd025dd8ced7eabe0c9"
     },
     {
       "id": "receiver",
@@ -717,7 +717,7 @@
       "id": "test_discovery",
       "path": "mix.exs",
       "symbol": "test_ignore_filters",
-      "sha256": "0829a4a64e6072c273f463f802a88b86f7f8d7c02cd58c6d09db15d799c21b9c"
+      "sha256": "5dd9020b891729713ec6790475c472393a758ccce88c9f248e2ce86bdae4f31d"
     },
     {
       "id": "test_integration",

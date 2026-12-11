@@ -5,11 +5,12 @@
   "implementing_tickets": [
     "WELL-235",
     "WELL-196",
-    "WELL-285"
+    "WELL-285",
+    "WELL-292"
   ],
   "implementation_revision": {
-    "git_sha": "86396f430ba81be648ad1ff37fce7b7e3233b2a8",
-    "semantics": "TEST-only fenced fixture and provider-shaped loopback page intake with separate provenance, bounded replay and owner qualification. Genuine provider reads remain separately gated. A source-bound unknown refund List observation can converge against the qualified same-ID processed owner receipt and required Entitlements acknowledgement without rewriting its evidence."
+    "git_sha": "c51ec012f46534674d7c69806cf7452407739776",
+    "semantics": "TEST-only fenced fixture and provider-shaped loopback page intake with separate provenance, bounded replay and owner qualification. Genuine provider reads remain separately gated. A source-bound unknown refund List observation can converge against the qualified same-ID processed owner receipt and required Entitlements acknowledgement without rewriting its evidence. A separate manual DEV compatibility read returns a count or sanitized rejection. It cannot enter the scanner."
   },
   "authoritative_domain": "NewYou.Commerce",
   "collaborating_domains": [
@@ -286,6 +287,17 @@
         "payment",
         "right"
       ]
+    },
+    {
+      "summary": "DEV only. PaystackListCompatibility.observe/1 selects payment or refund page one, 20 rows maximum, with fixed December 3 UTC windows. The operator independently verifies synthetic scope and read grants, then pins the exact WELL-176 record by SHA-256. The campaign-bound ledger and dedicated TEST credential must match. The committed List lease precedes an exclusive synchronized slot per allocation and feed. Recheck authority and observers before direct TLS. A 429 stores shared cooldown. The slot stays spent on failure, process loss or replay. Return only a count or bounded failure.",
+      "source_ids": [
+        "compatibility",
+        "list_approval",
+        "list_budget",
+        "list_gate",
+        "list_row",
+        "list_page"
+      ]
     }
   ],
   "lifecycle": {
@@ -475,7 +487,7 @@
   },
   "security_invariants": [
     {
-      "summary": "The scanner, schedulers and qualification adapter exist only in TEST. No adapter runs in DEV or PROD. The non-TEST hosted payment action cannot cast discovery provenance.",
+      "summary": "The scanner, schedulers and owner qualification adapter exist only in TEST. DEV shares pure row parsing with TEST. PROD excludes both the diagnostic and scanner. The non-TEST hosted payment action cannot cast discovery provenance.",
       "source_ids": [
         "runner",
         "window",
@@ -742,6 +754,39 @@
       "source_ids": [
         "list_owner_effects"
       ]
+    },
+    {
+      "path": "test/proof/well292_list.exs",
+      "cases": [
+        "Counted payment and refund TLS, gate contention, durable replay refusal, credential and scope denials, 429, interruption, response loss and owner-state equality"
+      ],
+      "proves": "Counted payment and refund TLS, gate contention, durable replay refusal, credential and scope denials, 429, interruption, response loss and owner-state equality.",
+      "limits": "No external provider qualification.",
+      "source_ids": [
+        "compatibility_proof"
+      ]
+    },
+    {
+      "path": "test/new_you/commerce/paystack_list_compatibility_test.exs",
+      "cases": [
+        "Full row validation, lossless identifiers and TEST isolation"
+      ],
+      "proves": "Full row validation, lossless identifiers and TEST isolation.",
+      "limits": "No external provider qualification.",
+      "source_ids": [
+        "compatibility_test"
+      ]
+    },
+    {
+      "path": "test/proof/well218_provider_disabled.exs",
+      "cases": [
+        "Production compile exclusion"
+      ],
+      "proves": "Production compile exclusion.",
+      "limits": "No external provider qualification.",
+      "source_ids": [
+        "compatibility_prod"
+      ]
     }
   ],
   "safe_extensions": [
@@ -782,6 +827,16 @@
         "list_evidence",
         "list_page"
       ]
+    },
+    {
+      "summary": "COMPOSE the shared List gate, existing one-use reservation, direct Finch options, bounded List collector and pure normalization. Keep scanner intake and financial actions outside the diagnostic path.",
+      "source_ids": [
+        "compatibility",
+        "list_budget",
+        "list_row",
+        "list_page",
+        "list_transport"
+      ]
     }
   ],
   "prohibited_shortcuts": [
@@ -800,7 +855,8 @@
     "Correction recovery composes existing guarded refund and dispute semantics. Unidentifiable malformed evidence requires investigation and keeps the affected window incomplete.",
     "Resuming a segment assumes the same stable synthetic feed ordering and half-open window. An exhausted window is incomplete until explicit terminal intake and resolution of all retained observations.",
     "WELL-196 is limited to provider-shaped controlled loopback. EV-043, EV-044 and EV-055 external provider-stage qualification remain separate, and matching pages cannot establish permanent completeness.",
-    "Provider List retries escalate after six attempts; malformed digest-only work is visible immediately. Backfill preserves prior unresolved evidence and has no permanent completeness guarantee."
+    "Provider List retries escalate after six attempts; malformed digest-only work is visible immediately. Backfill preserves prior unresolved evidence and has no permanent completeness guarantee.",
+    "WELL-292 uses isolated DEV loopback with synthetic approvals. A successful page shape proves neither provider completeness nor T1 resolution. Genuine reads still require independent authorization. No dispute or settlement read."
   ],
   "follow_up_tickets": [
     "WELL-196"
@@ -894,7 +950,7 @@
       "id": "discovery",
       "path": "mix.exs",
       "symbol": "well235_reconciliation_restart",
-      "sha256": "0829a4a64e6072c273f463f802a88b86f7f8d7c02cd58c6d09db15d799c21b9c"
+      "sha256": "5dd9020b891729713ec6790475c472393a758ccce88c9f248e2ce86bdae4f31d"
     },
     {
       "id": "roundtrip",
@@ -912,13 +968,13 @@
       "id": "list_page",
       "path": "lib/new_you/commerce/paystack_list_page.ex",
       "symbol": "defmodule NewYou.Commerce.PaystackListPage",
-      "sha256": "104f863ee6e99e9319d033a5d6250d4e1dac86b06b65fa98d1c7806ffd35d922"
+      "sha256": "f656272e5f97d6d1ace103c1471a14e56d52a062ac882ea85b5fa25d0b596572"
     },
     {
       "id": "list_evidence",
       "path": "lib/new_you/commerce/paystack_list_evidence.ex",
       "symbol": "defmodule NewYou.Commerce.PaystackListEvidence",
-      "sha256": "c6c41013a1067508101dc3ab041eb0c27e5886e1ce10872e7de8974dd7652950"
+      "sha256": "43e4fa01809f703af8e33b33b162b261f088fee9da29bee5b8445b8ca79ae089"
     },
     {
       "id": "list_integration",
@@ -979,6 +1035,60 @@
       "path": "priv/repo/migrations/20261210154408_well196_test_verify_reason.exs",
       "symbol": "defmodule NewYou.Repo.Migrations.Well196TestVerifyReason",
       "sha256": "1cd9d6a6eafa7bb26bbe7edd69f08e827fda66ac7ef66d22aa2892ba222176a4"
+    },
+    {
+      "id": "compatibility",
+      "path": "lib/new_you/commerce/paystack_list_compatibility.ex",
+      "symbol": "def observe(feed)",
+      "sha256": "ecce6411b05bd5402399c3281cc68ce74590af89883bbe3784061c1b3925eb55"
+    },
+    {
+      "id": "list_approval",
+      "path": "lib/new_you/campaign_binding.ex",
+      "symbol": "def list_approval(feed)",
+      "sha256": "840018e5d4edde1e37c77cb64c1da520cba9c2a96bfd1e0fb5ee767210958447"
+    },
+    {
+      "id": "list_budget",
+      "path": "lib/new_you/commerce/paystack_campaign_transport.ex",
+      "symbol": "def reserve_list(binding, feed)",
+      "sha256": "ac7e0b46ea3fd3aad2e83e499570bf6eeb2c7d1ce8a2fc14366871c2cc05c695"
+    },
+    {
+      "id": "list_gate",
+      "path": "lib/new_you/commerce/paystack_verify_gate.ex",
+      "symbol": "def ready?(",
+      "sha256": "789c77ccd76ad2c2e1b7eb30d0be5fa924658fe4fd8c9e429fdf2d2884cfc4b1"
+    },
+    {
+      "id": "list_row",
+      "path": "lib/new_you/commerce/paystack_list_row.ex",
+      "symbol": "def normalize(window, row)",
+      "sha256": "259e41686eb03be9acc691c6e875443fa3fdb4d6971e43790255e32800a2b099"
+    },
+    {
+      "id": "list_transport",
+      "path": "lib/new_you/commerce/paystack_checkout.ex",
+      "symbol": "def collect_list_body(",
+      "sha256": "dc5ff2ee4db241b8e1da64548efddd22dc1e1c9737bd7dcacee880039979d203"
+    },
+    {
+      "id": "compatibility_proof",
+      "path": "test/proof/well292_list.exs",
+      "symbol": "defmodule NewYou.Proof.ListCompatibility",
+      "sha256": "44609f7e6e58d5e8173f9b02052c9e0ff9c7fce04362576f36faaf1ce5039edf"
+    },
+    {
+      "id": "compatibility_test",
+      "path": "test/new_you/commerce/paystack_list_compatibility_test.exs",
+      "symbol": "defmodule NewYou.Commerce.PaystackListCompatibilityTest",
+      "sha256": "affaf1e2244b9334f4dc18d8257131943eaa8f88abf3e4b57404679b653d3f58"
+    },
+    {
+      "id": "compatibility_prod",
+      "path": "test/proof/well218_provider_disabled.exs",
+      "symbol": "NewYou.Commerce.PaystackListCompatibility",
+      "sha256": "f0e52f8b8596d698f5875ac656902390d8f4c03b7dd00cd025dd8ced7eabe0c9"
     }
   ]
 }
