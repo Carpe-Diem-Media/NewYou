@@ -647,6 +647,18 @@ defmodule NewYou.Commerce.HostedPaymentEvidenceTest do
             assert {"location", ^provider_url} = List.keyfind(headers, "location", 0)
             refute_receive {^observed, "POST", "/transaction/initialize", _, _}, 0
 
+            assert checkout_request(payer, :get, path, %{}, csrf_state).resp_body =~ handoff
+
+            HostedCheckoutReceiver.with_release_slot(:primary, fn slot ->
+              File.write!(slot, "already spent")
+              File.chmod!(slot, 0o600)
+              refute checkout_request(payer, :get, path, %{}, csrf_state).resp_body =~ handoff
+              denied = checkout_request(payer, :post, handoff, params, csrf_state)
+              assert {302, status_headers, _} = Plug.Test.sent_resp(denied)
+              assert {"location", ^path} = List.keyfind(status_headers, "location", 0)
+              refute_receive {^observed, _, _, _, _}
+            end)
+
             id = Path.basename(path)
 
             assert checkout_request(payer, :get, path <> "?status=success", %{}, csrf_state).status ==
@@ -1609,6 +1621,7 @@ defmodule NewYou.Commerce.HostedPaymentEvidenceTest do
         recovery_verify_reply(:counters.get(replies, 1), conn, reference)
       end,
       fn accepted, recipient, reference, observed ->
+        original_claim = dispatch(accepted).claim_id
         args = %{"primary_key" => %{"attempt_id" => accepted.attempt_id}}
         refute_enqueued(worker: VerifyFixtureReference, args: args)
 
@@ -1635,7 +1648,8 @@ defmodule NewYou.Commerce.HostedPaymentEvidenceTest do
               {6, :source_mismatch, 900},
               {7, :source_mismatch, 900},
               {8, :scope_mismatch, 900},
-              {9, :unknown, 900}
+              {9, :unknown, 900},
+              {10, :abandoned, 900}
             ] do
           prior_ids = MapSet.new(evidence(reference), & &1.id)
           now = DateTime.utc_now()
@@ -1646,6 +1660,7 @@ defmodule NewYou.Commerce.HostedPaymentEvidenceTest do
           assert [%{classification: ^classification}] =
                    Enum.reject(evidence(reference), &MapSet.member?(prior_ids, &1.id))
 
+          assert %{claim_id: ^original_claim, reference: ^reference} = dispatch(accepted)
           assert DateTime.diff(dispatch(accepted).verify_after, now, :second) >= min_delay - 1
           assert [] == payments(accepted)
           assert {:ok, []} == Entitlements.plan_rights(recipient.credentials)
@@ -2247,7 +2262,10 @@ defmodule NewYou.Commerce.HostedPaymentEvidenceTest do
   defp recovery_verify_reply(9, conn, reference),
     do: verify_reply(conn, %{data(reference) | "status" => "future_status"})
 
-  defp recovery_verify_reply(10, conn, reference), do: verify_reply(conn, data(reference))
+  defp recovery_verify_reply(10, conn, reference),
+    do: verify_reply(conn, %{data(reference) | "status" => "abandoned"})
+
+  defp recovery_verify_reply(11, conn, reference), do: verify_reply(conn, data(reference))
 
   defp schedule_verify(accepted) do
     assert %{success: 1, failure: 0, discard: 0} = drain_verify(accepted)

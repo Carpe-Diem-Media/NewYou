@@ -7590,8 +7590,12 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
     exercise_refund_order(:excess_verify_mismatch)
   end
 
-  test "secondary Initialize consumes one committed claim and replays the retained checkout" do
+  test "secondary Initialize consumes one committed claim and replays status only" do
     exercise_refund_order(:excess_initialize)
+  end
+
+  test "secondary approval withdrawn at the receiver withholds even a retained URL" do
+    exercise_refund_order(:excess_initialize_revoked)
   end
 
   test "secondary Initialize stays fenced after the receiver drops the response" do
@@ -8416,7 +8420,7 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
   end
 
   defp finish_order(mode, source, _payer, _recipient, _)
-       when mode in [:excess_initialize, :excess_initialize_lost] do
+       when mode in [:excess_initialize, :excess_initialize_lost, :excess_initialize_revoked] do
     grant_original_plan(source)
     {:ok, binding} = Commerce.bind_paystack_excess_reference(source.payment_id)
     operation = uuid()
@@ -8655,8 +8659,11 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
     fn _conn, _ -> Process.exit(self(), :kill) end
   end
 
-  defp secondary_initialize_reply(:excess_initialize, binding, operation, parent, url) do
+  defp secondary_initialize_reply(mode, binding, operation, parent, url) do
     fn conn, _ ->
+      if mode == :excess_initialize_revoked,
+        do: System.delete_env("NEW_YOU_PAYSTACK_TEST_APPROVED_EXCESS_INITIALIZE")
+
       send(
         parent,
         {:secondary_claim_at_receiver, observe_initialize_claim(binding.id, operation)}
@@ -8688,6 +8695,20 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
     end)
   end
 
+  defp assert_secondary_initialize(:excess_initialize_revoked, binding, operation, tag, _) do
+    scope = "NEW_YOU_PAYSTACK_TEST_APPROVED_EXCESS_INITIALIZE"
+
+    assert {:error, :checkout_unavailable} =
+             HostedCheckout.initialize_excess(binding.id, operation)
+
+    assert_receive {^tag, "POST", "/transaction/initialize", _, _}
+    assert_receive {:secondary_claim_at_receiver, {:ok, true}}
+    System.put_env(scope, binding.id <> ":" <> operation)
+
+    assert {:ok, %{status: :retained, authorization_url: nil}} =
+             HostedCheckout.initialize_excess(binding.id, operation)
+  end
+
   defp assert_secondary_initialize(mode, binding, operation, tag, url) do
     assert {:error, :checkout_unavailable} = HostedCheckout.initialize_excess(binding.id, uuid())
     refute_received {^tag, _, _, _, _}
@@ -8698,10 +8719,14 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
     initialize = fn -> HostedCheckout.initialize_excess(binding.id, operation) end
     results = contend(initialize)
 
-    assert Enum.any?(
-             results,
-             &match?({:ok, %{status: ^status, authorization_url: ^expected_url}}, &1)
-           )
+    assert Enum.count(results, &match?({:ok, %{status: :retained, authorization_url: ^url}}, &1)) ==
+             if(expected_url, do: 1, else: 0)
+
+    assert Enum.all?(results, fn {:ok, checkout} ->
+             checkout.attempt_id == operation and checkout.reference == binding.reference and
+               checkout.authorization_url in [nil, expected_url] and
+               checkout.status in [:ambiguous, status]
+           end)
 
     reference = binding.reference
 
@@ -8717,7 +8742,20 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
     assert map_size(payload) == 5
 
     if mode == :excess_initialize, do: assert_receive({:secondary_claim_at_receiver, {:ok, true}})
-    assert {:ok, %{status: ^status, authorization_url: ^expected_url}} = initialize.()
+
+    HostedCheckoutReceiver.with_release_slot(:secondary, fn slot ->
+      assert {:ok,
+              %{
+                status: ^status,
+                authorization_url: nil,
+                reference: ^reference,
+                attempt_id: ^operation
+              }} = initialize.()
+
+      refute File.exists?(slot)
+      assert :ok = Commerce.PaystackCampaignTransport.reserve_hosted_completion(:secondary)
+      assert File.exists?(slot)
+    end)
   end
 
   defp assert_changed_initialize_denied(binding, operation, scope, settings) do

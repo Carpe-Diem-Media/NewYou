@@ -3,6 +3,36 @@ defmodule NewYou.Commerce.HostedCheckoutReceiver do
 
   import Plug.Conn
 
+  # Simulate an already spent Initialize slot without enabling campaign transport.
+  def with_release_slot(source, run) do
+    root = Path.join(System.tmp_dir!(), "checkout-release-#{Ash.UUID.generate()}")
+    ledger = Path.join(root, "ledger")
+    slot = Path.join(ledger, "#{source}_initialize")
+    previous = Application.fetch_env(:new_you, :campaign_binding)
+
+    try do
+      File.mkdir_p!(ledger)
+      File.chmod!(root, 0o700)
+      File.chmod!(ledger, 0o700)
+      File.write!(slot, "fixture")
+      File.chmod!(slot, 0o600)
+
+      Application.put_env(:new_you, :campaign_binding, %{
+        expires_at: System.system_time(:second) + 90,
+        ledger_directory: ledger
+      })
+
+      run.(Path.join(ledger, "hosted_#{source}"))
+    after
+      case previous do
+        :error -> Application.delete_env(:new_you, :campaign_binding)
+        {:ok, value} -> Application.put_env(:new_you, :campaign_binding, value)
+      end
+
+      File.rm_rf!(root)
+    end
+  end
+
   def with_bound_receiver(reply, fun, options \\ []) do
     san = {:Extension, {2, 5, 29, 17}, false, [{:iPAddress, [127, 0, 0, 1]}]}
 

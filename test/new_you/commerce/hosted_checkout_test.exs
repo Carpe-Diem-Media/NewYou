@@ -74,7 +74,7 @@ defmodule NewYou.Commerce.HostedCheckoutTest do
     end
   end
 
-  test "the scoped TEST integration initializes once and recovers an encrypted capability" do
+  test "the scoped TEST integration initializes once and withholds its encrypted capability on recovery" do
     P805.with_fixture(fn ->
       {payer, _recipient, accepted} =
         accept(:plan, %{amount_minor: 39_900, plan_list_minor: 39_900})
@@ -135,8 +135,14 @@ defmodule NewYou.Commerce.HostedCheckoutTest do
           assert is_binary(ciphertext)
           refute ciphertext =~ "provider-checkout-canary"
 
-          assert {:ok, %{status: :retained, authorization_url: @provider_url}} =
-                   HostedCheckout.recover(payer.credentials, accepted, @provider_scope)
+          Receiver.with_release_slot(:primary, fn slot ->
+            assert_provider_reads(payer.credentials, accepted, reference)
+            refute File.exists?(slot)
+            assert :ok = Commerce.PaystackCampaignTransport.reserve_hosted_completion(:primary)
+            assert File.exists?(slot)
+          end)
+
+          assert attempt!(accepted) == attempt
 
           fresh_provider_recovery!(payer.credentials, accepted, reference, listener)
 
@@ -378,6 +384,7 @@ defmodule NewYou.Commerce.HostedCheckoutTest do
           assert {:ok, %{status: :ambiguous, reference: ^reference}} =
                    HostedCheckout.initialize(payer.credentials, accepted, @provider_scope)
 
+          fresh_provider_recovery!(payer.credentials, accepted, reference, listener, :ambiguous)
           assert %{claim_id: ^claim} = attempt!(accepted)
           refute_receive {^observed, _, _, _, _}
           assert_no_financial_effects(accepted.purchase_id)
@@ -386,11 +393,174 @@ defmodule NewYou.Commerce.HostedCheckoutTest do
     end)
   end
 
-  test "process death after a successful provider response leaves the committed claim ambiguous" do
+  for {cut, status} <- [
+        claim_committed: :ambiguous,
+        provider_capability_encrypted: :ambiguous,
+        capability_committed: :retained
+      ] do
+    test "provider interruption at #{cut} fences all later disclosure and dispatch" do
+      P805.with_fixture(fn -> interrupt_provider(unquote(cut), unquote(status)) end)
+    end
+  end
+
+  test "only the paused winner can spend the primary release after concurrent recovery" do
+    P805.with_fixture(fn -> interrupt_provider(:capability_committed, :retained, :release) end)
+  end
+
+  test "a spent primary release withholds the winner URL and leaves its claim fenced" do
+    P805.with_fixture(fn -> interrupt_provider(:capability_committed, :retained, :refuse) end)
+  end
+
+  defp interrupt_provider(cut, status, finish \\ :kill) do
+    {payer, _, accepted} = accept(:plan, %{})
+
+    response = fn conn, payload ->
+      Receiver.json(conn, 200, %{
+        status: true,
+        data: %{
+          reference: payload["reference"],
+          access_code: "provider-checkout-canary",
+          authorization_url: @provider_url
+        }
+      })
+    end
+
+    Receiver.with_bound_receiver(response, fn listener, observed ->
+      with_provider_settings(accepted, listener, fn ->
+        assert {:ok, %{status: :prepared, reference: reference}} =
+                 HostedCheckout.prepare(payer.credentials, accepted, @provider_scope)
+
+        check_provider_cut(
+          {cut, status, finish},
+          payer.credentials,
+          accepted,
+          reference,
+          listener,
+          observed
+        )
+      end)
+    end)
+  end
+
+  defp check_provider_cut(
+         {cut, status, finish},
+         credentials,
+         accepted,
+         reference,
+         listener,
+         observed
+       ) do
+    {handler, pid, monitor} = pause_provider(cut, credentials, accepted)
+
+    try do
+      if cut != :claim_committed do
+        assert_receive {^observed, "POST", "/transaction/initialize", _,
+                        %{"reference" => ^reference}},
+                       5_000
+      end
+
+      assert_receive {:paused, ^pid}, 5_000
+
+      assert %{claim_id: claim, reference: ^reference, provider_capability: ciphertext} =
+               attempt!(accepted)
+
+      assert is_binary(claim)
+
+      assert is_binary(ciphertext) == (status == :retained)
+
+      Receiver.with_release_slot(:primary, fn slot ->
+        assert_provider_reads(credentials, accepted, reference, status)
+        refute File.exists?(slot)
+        finish_provider(finish, pid, monitor, slot, reference)
+      end)
+
+      if finish == :kill,
+        do: fresh_provider_recovery!(credentials, accepted, reference, listener, status)
+
+      assert %{claim_id: ^claim, reference: ^reference, provider_capability: ^ciphertext} =
+               attempt!(accepted)
+
+      refute_receive {^observed, _, _, _, _}
+      assert_no_financial_effects(accepted.purchase_id)
+    after
+      if Process.alive?(pid), do: Process.exit(pid, :kill)
+      :telemetry.detach(handler)
+    end
+  end
+
+  defp pause_provider(cut, credentials, accepted) do
+    parent = self()
+    handler = make_ref()
+
+    :ok =
+      :telemetry.attach(
+        handler,
+        [:new_you, :commerce, :hosted_checkout, :checkpoint],
+        fn _, _, metadata, observer ->
+          if metadata.stage == cut do
+            send(observer, {:paused, self()})
+
+            receive do
+              :release -> :ok
+            end
+          end
+        end,
+        parent
+      )
+
+    {pid, monitor} =
+      spawn_monitor(fn ->
+        Sandbox.unboxed_run(Repo, fn ->
+          result = HostedCheckout.initialize(credentials, accepted, @provider_scope)
+          send(parent, {:winner, result})
+        end)
+      end)
+
+    {handler, pid, monitor}
+  end
+
+  defp finish_provider(:kill, pid, monitor, _, _) do
+    Process.exit(pid, :kill)
+    assert_receive {:DOWN, ^monitor, :process, ^pid, :killed}, 5_000
+  end
+
+  defp finish_provider(finish, pid, monitor, slot, reference) do
+    if finish == :refuse,
+      do: assert(:ok = Commerce.PaystackCampaignTransport.reserve_hosted_completion(:primary))
+
+    expected = if finish == :release, do: @provider_url
+    send(pid, :release)
+
+    assert_receive {:winner,
+                    {:ok,
+                     %{reference: ^reference, status: :retained, authorization_url: ^expected}}},
+                   5_000
+
+    assert_receive {:DOWN, ^monitor, :process, ^pid, :normal}, 5_000
+    assert File.exists?(slot)
+  end
+
+  defp assert_provider_reads(credentials, accepted, reference, status \\ :retained) do
+    for operation <- [
+          &HostedCheckout.prepare/3,
+          &HostedCheckout.recover/3,
+          &HostedCheckout.initialize/3
+        ] do
+      assert {:ok,
+              %{status: ^status, reference: ^reference, authorization_url: nil, attempt_id: id}} =
+               operation.(credentials, accepted, @provider_scope)
+
+      assert id == accepted.attempt_id
+    end
+  end
+
+  test "withdrawn payer session during provider I/O prevents handoff after retention" do
     P805.with_fixture(fn ->
       {payer, _, accepted} = accept(:plan, %{})
 
       response = fn conn, payload ->
+        Sandbox.unboxed_run(Repo, fn -> :ok = Identity.revoke_session(payer.credentials) end)
+
         Receiver.json(conn, 200, %{
           status: true,
           data: %{
@@ -403,61 +573,23 @@ defmodule NewYou.Commerce.HostedCheckoutTest do
 
       Receiver.with_bound_receiver(response, fn listener, observed ->
         with_provider_settings(accepted, listener, fn ->
-          assert {:ok, %{status: :prepared, reference: reference}} =
+          assert {:ok, %{reference: ref}} =
                    HostedCheckout.prepare(payer.credentials, accepted, @provider_scope)
 
-          parent = self()
-          handler = make_ref()
+          assert {:error, :checkout_unavailable} =
+                   HostedCheckout.initialize(payer.credentials, accepted, @provider_scope)
 
-          :ok =
-            :telemetry.attach(
-              handler,
-              [:new_you, :commerce, :hosted_checkout, :checkpoint],
-              fn _, _, metadata, observer ->
-                if metadata.stage == :provider_capability_encrypted do
-                  send(observer, {:provider_capability_encrypted, self()})
+          assert_receive {^observed, "POST", _, _, %{"reference" => ^ref}}
 
-                  receive do
-                    :release -> :ok
-                  end
-                end
-              end,
-              parent
-            )
+          assert %{reference: ^ref, claim_id: claim, provider_capability: encrypted} =
+                   attempt!(accepted)
 
-          {pid, monitor} =
-            spawn_monitor(fn ->
-              Sandbox.unboxed_run(Repo, fn ->
-                HostedCheckout.initialize(payer.credentials, accepted, @provider_scope)
-              end)
-            end)
+          assert is_binary(claim) and is_binary(encrypted)
 
-          try do
-            assert_receive {^observed, "POST", "/transaction/initialize", _,
-                            %{"reference" => ^reference}},
-                           5_000
+          assert {:error, :checkout_unavailable} =
+                   HostedCheckout.initialize(payer.credentials, accepted, @provider_scope)
 
-            assert_receive {:provider_capability_encrypted, ^pid}, 5_000
-
-            assert %{claim_id: claim, reference: ^reference, provider_capability: nil} =
-                     attempt!(accepted)
-
-            assert is_binary(claim)
-
-            Process.exit(pid, :kill)
-            assert_receive {:DOWN, ^monitor, :process, ^pid, :killed}, 5_000
-
-            fresh_provider_recovery!(payer.credentials, accepted, reference, listener, :ambiguous)
-
-            assert %{claim_id: ^claim, reference: ^reference, provider_capability: nil} =
-                     attempt!(accepted)
-
-            refute_receive {^observed, _, _, _, _}
-            assert_no_financial_effects(accepted.purchase_id)
-          after
-            if Process.alive?(pid), do: Process.exit(pid, :kill)
-            :telemetry.detach(handler)
-          end
+          refute_receive {^observed, _, _, _, _}
         end)
       end)
     end)
@@ -494,7 +626,7 @@ defmodule NewYou.Commerce.HostedCheckoutTest do
         attempt_id: accepted.attempt_id,
         reference: reference,
         status: status,
-        url: if(status == :retained, do: @provider_url),
+        url: nil,
         integration: :voelgoedwinkel,
         capability_key: Base.encode64(settings.capability_key),
         certificate: Base.encode64(listener.certificate),
