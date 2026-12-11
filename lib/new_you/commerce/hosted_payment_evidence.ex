@@ -291,7 +291,10 @@ defmodule NewYou.Commerce.HostedPaymentEvidence do
                 Map.merge(attributes, %{
                   provider_refund_id: observation.provider_refund_id,
                   status: observation.status
-                }), action: :receive_evidence, authorize?: false)
+                }),
+                action: :receive_evidence,
+                authorize?: false
+              )
 
             {:unresolved, {:unknown_status, %{provider_refund_id: provider_refund_id}}} ->
               Ash.create(
