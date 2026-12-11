@@ -1224,7 +1224,7 @@
       "id": "test_operator_provider",
       "path": "test/new_you/commerce/paystack_refund_source_test.exs",
       "symbol": "the operator case view exposes qualified Paystack disputes without provider identifiers",
-      "sha256": "1696bb212924227507205e242356631e568d700361853d22ee7a299c88ff4dd4"
+      "sha256": "ad86479df7b845482968c2dbe5cdff2ded11531a09432d9fdb7658bd4713a967"
     },
     {
       "id": "operator_action",
@@ -1284,31 +1284,31 @@
       "id": "operator_source_tests",
       "path": "test/new_you/commerce/paystack_refund_source_test.exs",
       "symbol": "operator Paystack inspection denies foreign and unqualified receipts",
-      "sha256": "1696bb212924227507205e242356631e568d700361853d22ee7a299c88ff4dd4"
+      "sha256": "ad86479df7b845482968c2dbe5cdff2ded11531a09432d9fdb7658bd4713a967"
     },
     {
       "id": "operator_projection_tests",
       "path": "test/new_you/commerce/paystack_refund_source_test.exs",
       "symbol": "operator projection separates qualified dispute outcomes and durable consequence acknowledgement",
-      "sha256": "1696bb212924227507205e242356631e568d700361853d22ee7a299c88ff4dd4"
+      "sha256": "ad86479df7b845482968c2dbe5cdff2ded11531a09432d9fdb7658bd4713a967"
     },
     {
       "id": "operator_refund_tests",
       "path": "test/new_you/commerce/paystack_refund_source_test.exs",
       "symbol": "operator refund projection separates owed unresolved and processed obligations",
-      "sha256": "1696bb212924227507205e242356631e568d700361853d22ee7a299c88ff4dd4"
+      "sha256": "ad86479df7b845482968c2dbe5cdff2ded11531a09432d9fdb7658bd4713a967"
     },
     {
       "id": "operator_excess_tests",
       "path": "test/new_you/commerce/paystack_refund_source_test.exs",
       "symbol": "verified excess collection stays separate from replay and primary refund facts",
-      "sha256": "1696bb212924227507205e242356631e568d700361853d22ee7a299c88ff4dd4"
+      "sha256": "ad86479df7b845482968c2dbe5cdff2ded11531a09432d9fdb7658bd4713a967"
     },
     {
       "id": "operator_mutation_tests",
       "path": "test/new_you/commerce/paystack_refund_source_test.exs",
       "symbol": "provider-backed browser POSTs deny every mutation before lifecycle side effects",
-      "sha256": "1696bb212924227507205e242356631e568d700361853d22ee7a299c88ff4dd4"
+      "sha256": "ad86479df7b845482968c2dbe5cdff2ded11531a09432d9fdb7658bd4713a967"
     },
     {
       "id": "operator_discovery_source_test",
@@ -1320,7 +1320,7 @@
       "id": "operator_stale_page_tests",
       "path": "test/new_you/commerce/paystack_refund_source_test.exs",
       "symbol": "a stale pre-qualification local case page cannot mutate after Paystack qualification",
-      "sha256": "1696bb212924227507205e242356631e568d700361853d22ee7a299c88ff4dd4"
+      "sha256": "ad86479df7b845482968c2dbe5cdff2ded11531a09432d9fdb7658bd4713a967"
     },
     {
       "id": "operator_right_projection",
@@ -1338,13 +1338,13 @@
       "id": "operator_qualification_tests",
       "path": "test/new_you/commerce/paystack_refund_source_test.exs",
       "symbol": "operator Paystack inspection denies unsupported products and receipt integration",
-      "sha256": "1696bb212924227507205e242356631e568d700361853d22ee7a299c88ff4dd4"
+      "sha256": "ad86479df7b845482968c2dbe5cdff2ded11531a09432d9fdb7658bd4713a967"
     },
     {
       "id": "operator_read_snapshot_tests",
       "path": "test/new_you/commerce/paystack_refund_source_test.exs",
       "symbol": "provider-backed Finance and Support routes stay read-only in English and Afrikaans",
-      "sha256": "1696bb212924227507205e242356631e568d700361853d22ee7a299c88ff4dd4"
+      "sha256": "ad86479df7b845482968c2dbe5cdff2ded11531a09432d9fdb7658bd4713a967"
     },
     {
       "id": "paystack_refund_dispatch",
@@ -1362,7 +1362,7 @@
       "id": "dispute_projection_test",
       "path": "test/new_you/commerce/paystack_refund_source_test.exs",
       "symbol": "test \"qualified dispute effect reads stay bounded beyond the operator case limit\"",
-      "sha256": "1696bb212924227507205e242356631e568d700361853d22ee7a299c88ff4dd4"
+      "sha256": "ad86479df7b845482968c2dbe5cdff2ded11531a09432d9fdb7658bd4713a967"
     },
     {
       "id": "test_integrated_checkout",

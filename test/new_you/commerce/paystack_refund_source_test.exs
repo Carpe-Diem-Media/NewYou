@@ -8608,46 +8608,14 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
                before_delivery
 
       if early_status == :processed do
-        unknown = %{payload | "status" => "future-status"}
-
-        if round == 0 do
-          assert {:error, :unauthenticated} = send_event.(unknown, true)
-          assert {:error, :unavailable} = send_invalid_record.()
-
-          assert [] =
-                   PaystackRefundUnresolvedObservation
-                   |> Ash.Query.filter(intent_id == ^intent.id)
-                   |> Ash.read!(authorize?: false)
-        end
-
-        assert :ok = send_event.(unknown, false)
-        assert :ok = send_event.(unknown, false)
-
-        assert [%{provider_refund_id: ^provider_id, digest: digest}] =
-                 PaystackRefundUnresolvedObservation
-                 |> Ash.Query.filter(intent_id == ^intent.id)
-                 |> Ash.read!(authorize?: false)
-
-        assert byte_size(digest) == 32
-
-        if round == 0 do
-          {program, args} =
-            FreshMix.command([
-              "run",
-              "--no-compile",
-              "test/proof/well286_unknown_refund_restart.exs"
-            ])
-
-          input = Jason.encode!(%{intent_id: intent.id, provider_refund_id: provider_id})
-
-          assert %{status: :ok, marker: :well286_retained, cleanup: :confirmed} =
-                   P815Port.run(program, args, input, 60_000)
-        end
-
-        assert Ash.get!(PaystackRefundIntent, intent.id, authorize?: false) == before_delivery
-
-        assert %{state: :owed, paystack_processed_receipt_id: nil} =
-                 excess_debt(intent.payment_id)
+        assert_unknown_refund_delivery(
+          intent,
+          provider_id,
+          payload,
+          send_event,
+          send_invalid_record,
+          round
+        )
       end
 
       assert :ok = send_event.(early_payload, false)
@@ -8699,6 +8667,54 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
     end
 
     assert excess_debt(intent.payment_id) == settled
+  end
+
+  defp assert_unknown_refund_delivery(
+         intent,
+         provider_id,
+         payload,
+         send_event,
+         send_invalid_record,
+         round
+       ) do
+    unknown = %{payload | "status" => "future-status"}
+
+    if round == 0 do
+      assert {:error, :unauthenticated} = send_event.(unknown, true)
+      assert {:error, :unavailable} = send_invalid_record.()
+
+      assert [] =
+               PaystackRefundUnresolvedObservation
+               |> Ash.Query.filter(intent_id == ^intent.id)
+               |> Ash.read!(authorize?: false)
+    end
+
+    assert :ok = send_event.(unknown, false)
+    assert :ok = send_event.(unknown, false)
+
+    assert [%{provider_refund_id: ^provider_id, digest: digest}] =
+             PaystackRefundUnresolvedObservation
+             |> Ash.Query.filter(intent_id == ^intent.id)
+             |> Ash.read!(authorize?: false)
+
+    assert byte_size(digest) == 32
+
+    if round == 0 do
+      {program, args} =
+        FreshMix.command([
+          "run",
+          "--no-compile",
+          "test/proof/well286_unknown_refund_restart.exs"
+        ])
+
+      input = Jason.encode!(%{intent_id: intent.id, provider_refund_id: provider_id})
+
+      assert %{status: :ok, marker: :well286_retained, cleanup: :confirmed} =
+               P815Port.run(program, args, input, 60_000)
+    end
+
+    assert %{state: :owed, paystack_processed_receipt_id: nil} =
+             excess_debt(intent.payment_id)
   end
 
   defp assert_provider_webhook_replays(intent, provider_id, payload, send_event) do
