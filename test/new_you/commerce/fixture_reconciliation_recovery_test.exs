@@ -355,7 +355,7 @@ defmodule NewYou.Commerce.FixtureReconciliationRecoveryTest do
             first = position * 20 + 1
             last = first + 19
             next = if last == size, do: :terminal, else: position + 1
-            {:ok, Enum.map(first..last, &provider_row(feed, &1, now)), next}
+            {:ok, Enum.map(first..last, &provider_row(feed, &1, DateTime.add(now, -1))), next}
           end
 
           {elapsed, statements} =
@@ -381,6 +381,22 @@ defmodule NewYou.Commerce.FixtureReconciliationRecoveryTest do
 
           assert position == div(size, 20)
           assert statements > 0 and statements < 100
+
+          observations =
+            ReconciliationObservation
+            |> Ash.Query.filter(window_id == ^id)
+            |> Ash.read!(authorize?: false)
+
+          assert length(observations) == size
+
+          assert Enum.frequencies_by(observations, &{&1.state, &1.reason}) == %{
+                   {:unresolved, :pending} => size
+                 }
+
+          assert Enum.all?(observations, &(&1.payload["in_window"] == true))
+
+          assert MapSet.new(observations, & &1.payload["provider_object_id"]) ==
+                   MapSet.new(1..size, &Integer.to_string/1)
 
           IO.puts(
             "WELL196 provider-shaped intake feed=#{feed} rows=#{size} reads=#{:counters.get(reads, 1)} SQL=#{statements} elapsed_us=#{elapsed}"
@@ -421,7 +437,13 @@ defmodule NewYou.Commerce.FixtureReconciliationRecoveryTest do
   end
 
   defp provider_row(:payment, id, now),
-    do: %{"id" => id, "domain" => "test", "created_at" => DateTime.to_iso8601(now)}
+    do: %{
+      "id" => id,
+      "domain" => "test",
+      "reference" =>
+        id |> Integer.to_string(16) |> String.downcase() |> String.pad_leading(32, "0"),
+      "created_at" => DateTime.to_iso8601(now)
+    }
 
   defp provider_row(:refund, id, now),
     do: %{
