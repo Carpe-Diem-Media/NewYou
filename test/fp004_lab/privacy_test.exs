@@ -279,6 +279,52 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
       end)
     end
 
+    for order <- [:withdraw_first, :recover_first] do
+      test "withdrawal and recovery preserve history and right, #{order}" do
+        Sandbox.unboxed_run(Repo, fn ->
+          c = FP004Lab.Fixture.subject()
+          assert {:ok, original} = FP004Lab.write(c.subject, c.credentials, c.input)
+          receipt = close_with_receipt(c)
+          withdraw = fn -> FP004Lab.withdraw(c.subject, c.owner, c.credentials.purpose) end
+          recover = fn -> FP004Lab.recover(c.subject, c.owner, receipt) end
+
+          case unquote(order) do
+            :withdraw_first ->
+              assert {:ok, {:ok, _}} = OrderedRace.run(Authority, withdraw, recover)
+
+            :recover_first ->
+              assert {{:ok, _}, :ok} = OrderedRace.run(Authority, recover, withdraw)
+          end
+
+          row = authority(c)
+          assert is_nil(row.closed_at) and is_nil(row.recovery_receipt)
+          refute row.purpose_active
+          assert row.used_purposes == [c.credentials.purpose]
+          assert row.right_id == c.credentials.right
+          refute row.session_id == c.credentials.session
+          assert {:error, :denied} = recover.()
+          assert {:error, :denied} = withdraw.()
+          assert authority(c).session_id == row.session_id
+          recovered = %{c.credentials | session: row.session_id}
+          assert {:error, :denied} = FP004Lab.history(c.subject, recovered)
+          fresh = Ash.UUID.generate()
+          assert :ok = FP004Lab.grant(c.subject, c.owner, fresh)
+          current = %{recovered | purpose: fresh}
+          assert {:error, :denied} = FP004Lab.history(c.subject, %{c.credentials | purpose: fresh})
+          assert {:ok, ^original} = FP004Lab.write(c.subject, current, c.input)
+
+          withdrawal = %{operation_id: Ash.UUID.generate(), kind: :retraction,
+                         parent_id: original.id, effective_at: c.input.effective_at}
+          assert {:ok, event} = FP004Lab.write(c.subject, current, withdrawal)
+          assert is_nil(event.value)
+          assert event.right_ref == original.right_ref
+          refute event.session_ref == original.session_ref
+          refute event.purpose_ref == original.purpose_ref
+          assert {:ok, [^original, ^event]} = FP004Lab.history(c.subject, current)
+        end)
+      end
+    end
+
     test "withdrawal and effect serialize in both orders" do
       Sandbox.unboxed_run(Repo, fn ->
         for first_withdrawal <- [true, false] do

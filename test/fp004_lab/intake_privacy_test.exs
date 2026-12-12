@@ -38,8 +38,15 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
       current = %{recovered | purpose: purpose}
       assert {:ok, %{status: :partial}} = progress(c, current)
       assert {:ok, replay} = save(c, current)
-      assert replay.id == saved.id
-      assert {:ok, [_]} = FP004Lab.history(c.subject, current)
+      assert replay == saved
+      assert {:error, :replay_mismatch} =
+               FP004Lab.save_intake(c.subject, current, %{c.answer | field: :intolerance})
+      next = save_second(%{c | credentials: current})
+      assert next.reviewed_generation == saved.reviewed_generation
+      assert next.right_ref == saved.right_ref
+      refute next.session_ref == saved.session_ref
+      refute next.purpose_ref == saved.purpose_ref
+      assert {:ok, [^saved, ^next]} = FP004Lab.history(c.subject, current)
     end
 
     test "a withdrawal committing first fences a waiting intake save", c do
