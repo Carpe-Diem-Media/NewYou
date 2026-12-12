@@ -388,6 +388,12 @@ Redis is not used by NewYou.
 
 Both PostgreSQL roles must remain `NOCREATEDB`.
 
+## Full local verification
+
+Use the code-change-verification handoff executor for full local verification. Serial is the canonical default. For an owner-approved opt-in invocation, follow the [DevCore verification instructions](.devcore/README.md#parallel-verification). The handoff permits one parallel invocation per user across NewYou worktrees and caps it at two workers. Diagnose any failed or deferred invocation before running another check.
+
+Focused tests continue through Mise and the normal DevCore TEST profile.
+
 ## Local Elixir toolchain execution
 
 NewYou pins Elixir and Erlang/OTP in `.tool-versions`.
