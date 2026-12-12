@@ -37,8 +37,22 @@ defmodule NewYou.FP004Lab.Fixture do
 
   def release_status(_), do: :unexpected
 
-  def projection!({:ok, rows}, count) when length(rows) == count, do: rows
-  def projection!(_, _), do: ExUnit.Assertions.flunk("unexpected export projection")
+  def assert_projection!(result, events) do
+    fields = [
+      :id,
+      :kind,
+      :value,
+      :parent_id,
+      :effective_at,
+      :version,
+      :operation_at,
+      :recorded_at
+    ]
+
+    expected = Enum.map(events, &Map.take(&1, fields))
+
+    unless result === {:ok, expected}, do: ExUnit.Assertions.flunk("unexpected export projection")
+  end
 
   def subject do
     id = Ecto.UUID.generate()
