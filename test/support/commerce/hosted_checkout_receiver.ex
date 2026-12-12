@@ -3,6 +3,104 @@ defmodule NewYou.Commerce.HostedCheckoutReceiver do
 
   import Plug.Conn
 
+  require Ash.Query
+
+  alias NewYou.Commerce.Purchase
+  alias NewYou.Repo
+
+  # Changing only the encryption key leaves the request digest and scope valid.
+  def replay_with_changed_key(purchase_id, replay) do
+    settings = Application.fetch_env!(:new_you, :paystack_test_checkout)
+    changed = %{settings | capability_key: :crypto.strong_rand_bytes(32)}
+
+    try do
+      blocked_replay(purchase_id, replay, fn ->
+        Application.put_env(:new_you, :paystack_test_checkout, changed)
+      end)
+    after
+      Application.put_env(:new_you, :paystack_test_checkout, settings)
+    end
+  end
+
+  # The replay must have passed its first approval check and be waiting on
+  # this transaction's purchase lock before we change its authority.
+  def blocked_replay(purchase_id, replay, withdraw) do
+    parent = self()
+
+    {:ok, task} =
+      Ash.transact(Purchase, fn ->
+        %Purchase{} =
+          Purchase
+          |> Ash.Query.filter(id == ^purchase_id)
+          |> Ash.Query.lock(:for_update)
+          |> Ash.read_one!(authorize?: false)
+
+        task = Task.async(fn -> replay_on_connection(parent, replay) end)
+
+        receive do
+          {:replay_backend, backend} -> await_lock(backend, 200)
+        after
+          5_000 -> raise "replay did not start"
+        end
+
+        withdraw.()
+        task
+      end)
+
+    Task.await(task, 5_000)
+  end
+
+  defp replay_on_connection(parent, replay) do
+    Ecto.Adapters.SQL.Sandbox.unboxed_run(Repo, fn ->
+      [[backend]] = Repo.query!("SELECT pg_backend_pid()").rows
+      send(parent, {:replay_backend, backend})
+      replay.()
+    end)
+  end
+
+  defp await_lock(_, 0), do: raise("replay did not wait for purchase lock")
+
+  defp await_lock(backend, remaining) do
+    case Repo.query!("SELECT pg_backend_pid() = ANY(pg_blocking_pids($1))", [backend]).rows do
+      [[true]] ->
+        :ok
+
+      [[false]] ->
+        Process.sleep(10)
+        await_lock(backend, remaining - 1)
+    end
+  end
+
+  # Simulate an already spent Initialize slot without enabling campaign transport.
+  def with_release_slot(source, run) do
+    root = Path.join(System.tmp_dir!(), "checkout-release-#{Ash.UUID.generate()}")
+    ledger = Path.join(root, "ledger")
+    slot = Path.join(ledger, "#{source}_initialize")
+    previous = Application.fetch_env(:new_you, :campaign_binding)
+
+    try do
+      File.mkdir_p!(ledger)
+      File.chmod!(root, 0o700)
+      File.chmod!(ledger, 0o700)
+      File.write!(slot, "fixture")
+      File.chmod!(slot, 0o600)
+
+      Application.put_env(:new_you, :campaign_binding, %{
+        expires_at: System.system_time(:second) + 90,
+        ledger_directory: ledger
+      })
+
+      run.(Path.join(ledger, "hosted_#{source}"))
+    after
+      case previous do
+        :error -> Application.delete_env(:new_you, :campaign_binding)
+        {:ok, value} -> Application.put_env(:new_you, :campaign_binding, value)
+      end
+
+      File.rm_rf!(root)
+    end
+  end
+
   def with_bound_receiver(reply, fun, options \\ []) do
     san = {:Extension, {2, 5, 29, 17}, false, [{:iPAddress, [127, 0, 0, 1]}]}
 

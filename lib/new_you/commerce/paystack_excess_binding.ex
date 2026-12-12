@@ -64,9 +64,11 @@ defmodule NewYou.Commerce.PaystackExcessBinding do
         argument :operation_id, :uuid, allow_nil?: false
         argument :digest, :binary, allow_nil?: false, sensitive?: true
 
-        filter expr(
-                 initialize_operation_id == ^arg(:operation_id) and
-                   initialize_digest == ^arg(:digest) and is_nil(initialize_capability)
+        change filter(
+                 expr(
+                   initialize_operation_id == ^arg(:operation_id) and
+                     initialize_digest == ^arg(:digest) and is_nil(initialize_capability)
+                 )
                )
       end
     end
