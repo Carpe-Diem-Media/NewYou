@@ -55,7 +55,9 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
           assert_raise Postgrex.Error, fn ->
             Repo.query!(
               "UPDATE fp004_lab_events SET value = $1 WHERE id = $2",
-              [value, Ecto.UUID.dump!(event.id)], mode: :savepoint)
+              [value, Ecto.UUID.dump!(event.id)],
+              mode: :savepoint
+            )
           end
 
         assert error.postgres.constraint == "fp004_lab_kind"
