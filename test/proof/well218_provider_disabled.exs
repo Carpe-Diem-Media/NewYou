@@ -186,3 +186,9 @@ false = Code.ensure_loaded?(NewYou.Commerce.Workers.VerifyFixtureReference)
 false = Code.ensure_loaded?(NewYou.Commerce.Workers.ProcessFixtureReceipt)
 
 IO.puts("WELL-219 fixture ingress, Verify and settlement exclusion passed for #{Mix.env()}")
+
+if Mix.env() == :prod do
+  false = Code.ensure_loaded?(NewYou.Commerce.PaystackListCompatibility)
+  false = Code.ensure_loaded?(NewYou.Commerce.PaystackListRow)
+  false = Code.ensure_loaded?(NewYou.Commerce.PaystackListPage)
+end

@@ -910,13 +910,13 @@
       "id": "dev_webhook_proof",
       "path": "test/proof/well190_dev_checkout.exs",
       "symbol": "NewYou.Proof.DevelopmentCheckout",
-      "sha256": "d5dea1111417a3b6991e01cfbc4377daf0a7def427d61bb32426a3d7def7b7df"
+      "sha256": "ace8283c788e09cc037486e43f8b6f470da71c48e61f5033b5e9a4e0256aa0ef"
     },
     {
       "id": "campaign_transport",
       "path": "lib/new_you/commerce/paystack_campaign_transport.ex",
       "symbol": "NewYou.Commerce.PaystackCampaignTransport",
-      "sha256": "c98a7c11bab21424e4ff1bb5f8474b1cbf78b66b6b418266ff43570569b7f7cb"
+      "sha256": "ac7e0b46ea3fd3aad2e83e499570bf6eeb2c7d1ce8a2fc14366871c2cc05c695"
     },
     {
       "id": "campaign_transport_tests",

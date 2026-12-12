@@ -676,7 +676,7 @@
       "id": "transport",
       "path": "lib/new_you/commerce/paystack_checkout.ex",
       "symbol": "def transport_options",
-      "sha256": "ce14499f5a8de20997df1947a9b4c795eb310e8cc2aee888f9eed9438498180b"
+      "sha256": "dc5ff2ee4db241b8e1da64548efddd22dc1e1c9737bd7dcacee880039979d203"
     },
     {
       "id": "intake",
@@ -814,7 +814,7 @@
       "id": "campaign_binding",
       "path": "lib/new_you/campaign_binding.ex",
       "symbol": "def load!",
-      "sha256": "53e1a625aefb8d710a31fa34ae74debab4708e815039cb43ef0ac0a5f68e5e7b"
+      "sha256": "840018e5d4edde1e37c77cb64c1da520cba9c2a96bfd1e0fb5ee767210958447"
     },
     {
       "id": "campaign_connection",
@@ -856,7 +856,7 @@
       "id": "campaign_transport",
       "path": "lib/new_you/commerce/paystack_campaign_transport.ex",
       "symbol": "def run(request)",
-      "sha256": "c98a7c11bab21424e4ff1bb5f8474b1cbf78b66b6b418266ff43570569b7f7cb"
+      "sha256": "ac7e0b46ea3fd3aad2e83e499570bf6eeb2c7d1ce8a2fc14366871c2cc05c695"
     },
     {
       "id": "campaign_transport_test",

@@ -4,6 +4,8 @@ defmodule NewYou.CampaignWatcherConfigTest do
   # Read the real configuration in a separate VM so the binding probe can be
   # isolated without changing the running application's configuration.
   @config_probe ~S'''
+  Mix.start()
+  Mix.env(:dev)
   Code.compiler_options(no_warn_undefined: :all)
   source = File.read!("lib/new_you/campaign_binding.ex")
   Code.compile_string(String.replace(source, "defmodule NewYou.CampaignBinding", "defmodule ProbeBindingOptions"))
