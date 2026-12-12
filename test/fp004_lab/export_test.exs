@@ -65,6 +65,39 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
       )
     end
 
+    test "a withdrawal invalidates a prepared release and remains value-free in history", c do
+      {:ok, first} = FP004Lab.write(c.subject, c.credentials, c.input)
+      {:ok, id} = request(c)
+      token = issued!(FP004Lab.export_generate(c.subject, c.owner, c.credentials, id))
+
+      {:ok, withdrawal} =
+        FP004Lab.write(
+          c.subject,
+          c.credentials,
+          Map.merge(c.input, %{
+            operation_id: Ecto.UUID.generate(),
+            kind: :retraction,
+            parent_id: first.id,
+            value: nil
+          })
+        )
+
+      assert {:error, :denied} = release(c, id, token)
+      {:ok, fresh} = request(c)
+      next = issued!(FP004Lab.export_generate(c.subject, c.owner, c.credentials, fresh))
+
+      [original, removed] =
+        FP004Lab.Fixture.projection!(
+          FP004Lab.export_release(c.subject, c.owner, c.credentials, fresh, next),
+          2
+        )
+
+      assert original.id == first.id
+      assert removed.id == withdrawal.id
+      assert removed.parent_id == original.id
+      assert removed.kind == :retraction and is_nil(removed.value)
+    end
+
     test "another valid subject cannot generate or redeem the original request", c do
       other = FP004Lab.Fixture.subject()
       assert {:ok, _} = FP004Lab.write(c.subject, c.credentials, c.input)
