@@ -18,6 +18,7 @@ defmodule NewYou.FP004Lab.Migration do
       add :used_purposes, {:array, :uuid}, null: false
       add :closed_at, :utc_datetime_usec
       add :recovery_receipt, :uuid
+      add :deletion_request_id, :uuid
       add :retired, :boolean, null: false
       add :suppressed, :boolean, null: false
     end
@@ -28,6 +29,62 @@ defmodule NewYou.FP004Lab.Migration do
 
     create unique_index(:fp004_lab_authorities, [:session_id],
              name: :fp004_lab_authorities_session_index
+           )
+
+    create unique_index(:fp004_lab_authorities, [:id, :subject_id])
+
+    create table(:fp004_lab_deletion_requests, primary_key: false) do
+      add :id, :uuid, primary_key: true
+      add :subject_id, :uuid, null: false
+
+      add :authority_id,
+          references(:fp004_lab_authorities, type: :uuid, with: [subject_id: :subject_id]),
+          null: false
+
+      add :generation, :integer, null: false
+      add :state, :text, null: false
+      add :event_ids, {:array, :uuid}, null: false
+      add :copy_ids, {:array, :uuid}, null: false
+      add :inventory_version, :integer, null: false
+      add :confirmed_version, :integer
+      add :requested_at, :utc_datetime_usec, null: false
+      add :cancelled_at, :utc_datetime_usec
+      add :executed_at, :utc_datetime_usec
+      add :completed_at, :utc_datetime_usec
+    end
+
+    create unique_index(:fp004_lab_deletion_requests, [:id, :subject_id])
+
+    create constraint(:fp004_lab_deletion_requests, :request_lifecycle,
+             check: """
+             (state = 'requested' AND cancelled_at IS NULL AND executed_at IS NULL AND completed_at IS NULL)
+             OR (state = 'cancelled' AND cancelled_at IS NOT NULL AND cancelled_at >= requested_at
+                 AND cancelled_at < requested_at + interval '14 days' AND executed_at IS NULL AND completed_at IS NULL)
+             OR (executed_at IS NOT NULL AND executed_at >= requested_at + interval '14 days' AND cancelled_at IS NULL
+                 AND ((state = 'pending' AND completed_at IS NULL)
+                   OR (state = 'completed' AND completed_at IS NOT NULL AND completed_at >= executed_at
+                       AND confirmed_version IS NOT NULL AND confirmed_version = inventory_version)))
+             """
+           )
+
+    create table(:fp004_lab_representations, primary_key: false) do
+      add :id, :uuid, primary_key: true
+      add :subject_id, :uuid, null: false
+      add :payload, :text
+      add :status, :text, null: false
+      add :ack_version, :integer
+      add :retired_version, :integer
+
+      add :ack_request_id,
+          references(:fp004_lab_deletion_requests, type: :uuid, with: [subject_id: :subject_id])
+    end
+
+    create constraint(:fp004_lab_representations, :copy_evidence,
+             check: """
+             (status = 'registered' AND ack_request_id IS NULL AND ack_version IS NULL AND payload IS NOT NULL)
+             OR (ack_request_id IS NOT NULL AND ack_version IS NOT NULL AND
+                ((status IN ('unresolved', 'failed') AND payload IS NOT NULL) OR (status = 'retired' AND payload IS NULL AND retired_version IS NOT NULL)))
+             """
            )
 
     create table(:fp004_lab_policies, primary_key: false) do

@@ -6,6 +6,8 @@ defmodule NewYou.FP004Lab.Domain do
     resource NewYou.FP004Lab.Policy
     resource NewYou.FP004Lab.Hold
     resource NewYou.FP004Lab.Event
+    resource NewYou.FP004Lab.DeletionRequest
+    resource NewYou.FP004Lab.Representation
   end
 end
 
@@ -47,7 +49,8 @@ defmodule NewYou.FP004Lab.Authority do
         :purpose_active,
         :used_purposes,
         :closed_at,
-        :recovery_receipt
+        :recovery_receipt,
+        :deletion_request_id
       ]
     end
   end
@@ -78,6 +81,7 @@ defmodule NewYou.FP004Lab.Authority do
 
     attribute :closed_at, :utc_datetime_usec, public?: false
     attribute :recovery_receipt, :uuid, public?: false, sensitive?: true
+    attribute :deletion_request_id, :uuid, public?: false
     attribute :retired, :boolean, allow_nil?: false, default: false, public?: false
     attribute :suppressed, :boolean, allow_nil?: false, default: false, public?: false
   end
@@ -266,5 +270,132 @@ defmodule NewYou.FP004Lab.Hold do
     attribute :reason, :string, allow_nil?: false
     attribute :review_at, :utc_datetime_usec, allow_nil?: false
     attribute :released_at, :utc_datetime_usec
+  end
+end
+
+defmodule NewYou.FP004Lab.DeletionRequest do
+  use Ash.Resource,
+    otp_app: :new_you,
+    domain: NewYou.FP004Lab.Domain,
+    data_layer: AshPostgres.DataLayer,
+    authorizers: [Ash.Policy.Authorizer]
+
+  postgres do
+    table "fp004_lab_deletion_requests"
+    repo NewYou.Repo
+  end
+
+  actions do
+    read :read do
+      primary? true
+      public? false
+    end
+
+    create :request do
+      public? false
+      accept [:id, :subject_id, :authority_id, :generation, :requested_at, :event_ids, :copy_ids]
+    end
+
+    update :change do
+      public? false
+
+      accept [
+        :state,
+        :executed_at,
+        :completed_at,
+        :cancelled_at,
+        :inventory_version,
+        :confirmed_version
+      ]
+    end
+
+    update :reauthorize do
+      public? false
+      accept [:generation, :inventory_version, :confirmed_version]
+    end
+
+    # Private fixture time travel, separate from the lifecycle action.
+    update :age_fixture do
+      public? false
+      accept [:requested_at]
+    end
+  end
+
+  policies do
+    policy always() do
+      forbid_if always()
+    end
+  end
+
+  attributes do
+    attribute :id, :uuid, primary_key?: true, writable?: true, allow_nil?: false
+    attribute :subject_id, :uuid, allow_nil?: false
+    attribute :authority_id, :uuid, allow_nil?: false
+    attribute :generation, :integer, allow_nil?: false
+
+    attribute :state, :atom,
+      allow_nil?: false,
+      default: :requested,
+      constraints: [one_of: [:requested, :cancelled, :pending, :completed]]
+
+    attribute :event_ids, {:array, :uuid}, allow_nil?: false
+    attribute :copy_ids, {:array, :uuid}, allow_nil?: false
+    attribute :inventory_version, :integer, default: 1, allow_nil?: false
+    attribute :confirmed_version, :integer
+    attribute :requested_at, :utc_datetime_usec, allow_nil?: false
+    attribute :cancelled_at, :utc_datetime_usec
+    attribute :executed_at, :utc_datetime_usec
+    attribute :completed_at, :utc_datetime_usec
+  end
+end
+
+defmodule NewYou.FP004Lab.Representation do
+  use Ash.Resource,
+    otp_app: :new_you,
+    domain: NewYou.FP004Lab.Domain,
+    data_layer: AshPostgres.DataLayer,
+    authorizers: [Ash.Policy.Authorizer]
+
+  postgres do
+    table "fp004_lab_representations"
+    repo NewYou.Repo
+  end
+
+  actions do
+    read :read do
+      primary? true
+      public? false
+    end
+
+    create :register do
+      public? false
+      accept [:id, :subject_id]
+    end
+
+    update :record_evidence do
+      public? false
+      accept [:ack_request_id, :ack_version, :retired_version, :status, :payload]
+    end
+  end
+
+  policies do
+    policy always() do
+      forbid_if always()
+    end
+  end
+
+  attributes do
+    attribute :id, :uuid, primary_key?: true, writable?: true, allow_nil?: false
+    attribute :subject_id, :uuid, allow_nil?: false
+    attribute :payload, :string, default: "synthetic"
+
+    attribute :status, :atom,
+      default: :registered,
+      allow_nil?: false,
+      constraints: [one_of: [:registered, :unresolved, :failed, :retired]]
+
+    attribute :ack_version, :integer
+    attribute :retired_version, :integer
+    attribute :ack_request_id, :uuid
   end
 end
