@@ -16,7 +16,7 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
       FP004Lab.Fixture.subject()
     end
 
-    test "release returns only eligible provenance once", c do
+    defp lineage(c) do
       {:ok, first} = FP004Lab.write(c.subject, c.credentials, c.input)
 
       {:ok, second} =
@@ -31,6 +31,12 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
           })
         )
 
+      [%{first | value: "synthetic-a"}, %{second | value: "synthetic-b"}]
+    end
+
+    test "release returns only eligible provenance once", c do
+      [first, second] = lineage(c)
+
       {:ok, request} =
         FP004Lab.export_request(
           c.subject,
@@ -41,16 +47,77 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
 
       token = issued!(FP004Lab.export_generate(c.subject, c.owner, c.credentials, request))
 
-      records =
-        FP004Lab.Fixture.projection!(
-          FP004Lab.export_release(c.subject, c.owner, c.credentials, request, token),
-          2
-        )
-
-      assert Enum.map(records, & &1.id) == [first.id, second.id]
-      assert Enum.map(records, & &1.value) == ["synthetic-a", "synthetic-b"]
+      FP004Lab.Fixture.assert_projection!(
+        FP004Lab.export_release(c.subject, c.owner, c.credentials, request, token),
+        [first, second]
+      )
 
       assert {:error, :denied} = release(c, request, token)
+    end
+
+    test "committed restriction excludes a whole active family and preserves eligible lineage",
+         c do
+      [root, _] = lineage(c)
+      [first, second] = lineage(%{c | input: %{c.input | operation_id: Ecto.UUID.generate()}})
+      restrict(c, root)
+
+      {:ok, pending} =
+        FP004Lab.write(c.subject, c.credentials, %{c.input | operation_id: Ecto.UUID.generate()})
+
+      assert {:ok, 1} =
+               FP004Lab.set_policy(
+                 c.subject,
+                 c.owner,
+                 pending.id,
+                 :remove,
+                 :fixture_basis,
+                 nil,
+                 0
+               )
+
+      {:ok, id} = request(c)
+      token = issued!(FP004Lab.export_generate(c.subject, c.owner, c.credentials, id))
+
+      FP004Lab.Fixture.assert_projection!(
+        FP004Lab.export_release(c.subject, c.owner, c.credentials, id, token),
+        [first, second]
+      )
+    end
+
+    test "restriction after request invalidates generation before disposition", c do
+      [root, _] = lineage(c)
+      {:ok, id} = request(c)
+      restrict(c, root)
+
+      assert {:error, :denied} =
+               generation_status(FP004Lab.export_generate(c.subject, c.owner, c.credentials, id))
+
+      assert %{state: :revoked, projection_digest: nil} =
+               Ash.get!(FP004Lab.ExportRequest, id, authorize?: false)
+    end
+
+    test "restriction after generation revokes the capability before disposition", c do
+      [root, _] = lineage(c)
+      {:ok, id} = request(c)
+      token = issued!(FP004Lab.export_generate(c.subject, c.owner, c.credentials, id))
+      restrict(c, root)
+      assert {:error, :denied} = release(c, id, token)
+
+      assert %{state: :revoked, capability_digest: nil} =
+               Ash.get!(FP004Lab.ExportRequest, id, authorize?: false)
+    end
+
+    defp restrict(c, root) do
+      assert {:ok, 1} =
+               FP004Lab.set_policy(
+                 c.subject,
+                 c.owner,
+                 root.id,
+                 :restricted,
+                 :fixture_basis,
+                 Ecto.UUID.generate(),
+                 0
+               )
     end
 
     defp release(c, id, token),
@@ -183,25 +250,10 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
       {:ok, id} = request(c)
       token = issued!(FP004Lab.export_generate(c.subject, c.owner, c.credentials, id))
 
-      [record] =
-        FP004Lab.Fixture.projection!(
-          FP004Lab.export_release(c.subject, c.owner, c.credentials, id, token),
-          1
-        )
-
-      assert record.id == kept.id
-
-      assert Map.keys(record) |> Enum.sort() ==
-               Enum.sort([
-                 :id,
-                 :kind,
-                 :value,
-                 :parent_id,
-                 :effective_at,
-                 :version,
-                 :operation_at,
-                 :known_at
-               ])
+      FP004Lab.Fixture.assert_projection!(
+        FP004Lab.export_release(c.subject, c.owner, c.credentials, id, token),
+        [kept]
+      )
     end
 
     test "expiry is rechecked at generation and release", c do

@@ -952,23 +952,25 @@ defmodule NewYou.FP004Lab do
   # All export boundaries run under the same Authority row lock as mutations.
   def export_request(subject, owner, credentials, %DateTime{} = expires_at) do
     export_transaction(fn ->
-      with {:ok, a} <- authorized(subject, credentials),
+      with {:ok, ^subject} when is_binary(subject) <- Ecto.UUID.cast(subject),
+           {:ok, a} <- authorized(subject, credentials),
            true <- a.owner_id == owner and DateTime.compare(expires_at, DateTime.utc_now()) == :gt,
-           {:ok, projection} <- export_projection(subject),
-           {:ok, request} <-
-             Ash.create(
-               ExportRequest,
-               %{
-                 subject_id: subject,
-                 authority_id: a.id,
-                 generation: a.generation,
-                 credential_digest: digest(credentials),
-                 projection_digest: digest(projection),
-                 expires_at: expires_at
-               },
-               action: :request,
-               authorize?: false
-             ) do
+           {:ok, projection} <- export_projection(subject) do
+        request =
+          Ash.create!(
+            ExportRequest,
+            %{
+              subject_id: subject,
+              authority_id: a.id,
+              generation: a.generation,
+              credential_digest: digest(credentials),
+              projection_digest: digest(projection),
+              expires_at: expires_at
+            },
+            action: :request,
+            authorize?: false
+          )
+
         {:ok, request.id}
       else
         {:error, :unavailable} = error -> error
@@ -982,7 +984,7 @@ defmodule NewYou.FP004Lab do
   def export_generate(subject, owner, credentials, id) do
     export_transaction(fn ->
       with {:ok, request} <- export_authorized(subject, owner, credentials, id, :requested),
-           {:ok, _} <- current_projection(request) do
+           {:ok, _, _} <- current_projection(request, &DateTime.utc_now/0) do
         token = :crypto.strong_rand_bytes(32)
 
         Ash.update!(
@@ -1006,32 +1008,38 @@ defmodule NewYou.FP004Lab do
   sink admission, order it against revocation and track ambiguous outcomes
   and recovery. Neither receipt nor permission to send later follows from
   this result. Recovery must never restore a spent or revoked capability.
+
+  Expiry is decided under the lock after projection verification. The
+  sampled instant must strictly precede expiry and becomes released_at
+  only if the transaction commits. The clock is a trusted TEST fixture.
   """
-  def export_release(subject, owner, credentials, id, token) when is_binary(token) do
+  def export_release(subject, owner, credentials, id, token, clock \\ &DateTime.utc_now/0)
+
+  def export_release(subject, owner, credentials, id, token, clock) when is_binary(token) do
     if NewYou.Repo.in_transaction?() do
       {:error, :denied}
     else
-      release_export(subject, owner, credentials, id, token)
+      release_export(subject, owner, credentials, id, token, clock)
     end
   end
 
-  def export_release(_, _, _, _, _), do: {:error, :denied}
+  def export_release(_, _, _, _, _, _), do: {:error, :denied}
 
-  defp release_export(subject, owner, credentials, id, token) do
+  defp release_export(subject, owner, credentials, id, token, clock) do
     export_transaction(fn ->
       with {:ok, request} <- export_authorized(subject, owner, credentials, id, :ready),
            {:ok, raw} <- Base.url_decode64(token, padding: false),
            true <-
              byte_size(raw) == 32 and
                Plug.Crypto.secure_compare(request.capability_digest, digest(raw)),
-           {:ok, projection} <- current_projection(request) do
+           {:ok, projection, authorized_at} <- current_projection(request, clock) do
         Ash.update!(
           request,
           %{
             state: :released,
             capability_digest: nil,
             projection_digest: nil,
-            released_at: DateTime.utc_now()
+            released_at: authorized_at
           },
           action: :change,
           authorize?: false
@@ -1067,11 +1075,13 @@ defmodule NewYou.FP004Lab do
 
   # Expiry is lazy. Dormant digests remain until an authorized attempt or
   # invalidation. First use checks the persisted deadline even after restart.
-  defp current_projection(request) do
+  defp current_projection(request, clock) do
     with {:ok, projection} <- export_projection(request.subject_id) do
-      if DateTime.compare(request.expires_at, DateTime.utc_now()) == :gt and
-           Plug.Crypto.secure_compare(request.projection_digest, digest(projection)) do
-        {:ok, projection}
+      matches = Plug.Crypto.secure_compare(request.projection_digest, digest(projection))
+      now = clock.()
+
+      if matches and DateTime.compare(now, request.expires_at) == :lt do
+        {:ok, projection, now}
       else
         revoke_export(request)
         {:error, :denied}
@@ -1080,42 +1090,52 @@ defmodule NewYou.FP004Lab do
   end
 
   defp export_authorized(subject, owner, credentials, id, state) do
-    with {:ok, a} <- authorized(subject, credentials),
+    with {:ok, ^subject} when is_binary(subject) <- Ecto.UUID.cast(subject),
+         {:ok, a} <- authorized(subject, credentials),
          true <- a.owner_id == owner,
-         {:ok,
-          %ExportRequest{subject_id: ^subject, authority_id: authority_id, state: ^state} =
-            request} <-
-           Ash.get(ExportRequest, id, authorize?: false),
+         {:ok, uuid} when is_binary(uuid) <- Ecto.UUID.cast(id),
+         %ExportRequest{subject_id: ^subject, authority_id: authority_id, state: ^state} = request <-
+           Ash.get!(ExportRequest, uuid, authorize?: false, not_found_error?: false),
          true <- authority_id == a.id and request.generation == a.generation,
          true <- Plug.Crypto.secure_compare(request.credential_digest, digest(credentials)) do
       {:ok, request}
     else
+      {:error, :unavailable} = error -> error
       _ -> {:error, :denied}
     end
   end
 
   defp export_projection(subject) do
-    case events(subject) do
-      {:ok, events} ->
-        {:ok,
-         events
-         |> Enum.filter(
-           &(&1.disposition == :active and is_nil(&1.field) and
-               &1.value in ["synthetic-a", "synthetic-b"])
-         )
-         |> Enum.map(
-           &Map.take(&1, [
-             :id,
-             :kind,
-             :value,
-             :parent_id,
-             :effective_at,
-             :version,
-             :operation_at,
-             :known_at
-           ])
-         )}
+    # Both allowed policy modes (:restricted and :remove) exclude a family
+    # on commit. Later versions cannot restore eligibility in this fixture.
+    policies =
+      Policy |> Ash.Query.filter(subject_id == ^subject) |> Ash.Query.select([:family_id])
 
+    with {:ok, events} <- events(subject),
+         {:ok, decisions} <- Ash.read(policies, authorize?: false) do
+      roots = MapSet.new(decisions, & &1.family_id)
+      excluded = Enum.reduce(events, roots, &include_descendant/2)
+
+      {:ok,
+       events
+       |> Enum.reject(&MapSet.member?(excluded, &1.id))
+       |> Enum.filter(
+         &(&1.disposition == :active and is_nil(&1.field) and
+             &1.value in ["synthetic-a", "synthetic-b"])
+       )
+       |> Enum.map(
+         &Map.take(&1, [
+           :id,
+           :kind,
+           :value,
+           :parent_id,
+           :effective_at,
+           :version,
+           :operation_at,
+           :known_at
+         ])
+       )}
+    else
       _ ->
         {:error, :unavailable}
     end
@@ -1212,6 +1232,9 @@ defmodule NewYou.FP004Lab do
          reviewed_generation: g
        } = authority} ->
         {:ok, authority}
+
+      {:error, _} ->
+        {:error, :unavailable}
 
       _ ->
         {:error, :denied}
