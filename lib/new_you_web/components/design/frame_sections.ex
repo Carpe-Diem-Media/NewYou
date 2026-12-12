@@ -108,4 +108,41 @@ defmodule NewYouWeb.Components.Design.FrameSections do
     </section>
     """
   end
+
+  attr :facebook, :string, default: "https://www.facebook.com/"
+  attr :instagram, :string, default: "https://www.instagram.com/"
+  attr :x, :string, default: "https://x.com/"
+
+  def social_links(assigns) do
+    ~H"""
+    <div class="frame-social">
+      <a href={@facebook} target="_blank" rel="noopener noreferrer" aria-label="Facebook">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path
+            fill="currentColor"
+            d="M2 2h20v20h-7v-8h2.7l.4-3H15V9c0-1 .4-1.5 1.6-1.5H18V5h-2.5C13 5 12 6.5 12 9v2H9v3h3v8H2z"
+          />
+        </svg>
+      </a>
+      <a href={@instagram} target="_blank" rel="noopener noreferrer" aria-label="Instagram">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <rect x="3" y="3" width="18" height="18" rx="5" />
+          <circle cx="12" cy="12" r="4" />
+          <circle cx="17.5" cy="6.5" r=".5" />
+        </svg>
+      </a>
+      <a href={@x} target="_blank" rel="noopener noreferrer" aria-label="X">
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          aria-hidden="true"
+        >
+          <path d="M3 3h5l13 18h-5zM3 21l7.5-8.3M13.5 11 21 3" />
+        </svg>
+      </a>
+    </div>
+    """
+  end
 end

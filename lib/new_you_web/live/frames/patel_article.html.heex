@@ -1,0 +1,82 @@
+<article class="field-guide" id="walk-article" phx-hook="ArticleGuide">
+  <div class="field-guide__story">
+    <h2>{@title}</h2>
+    <div class="field-guide__byline">
+      <img data-photo="1" src={@image_1} alt="" />
+      <div>
+        <strong>{@name}</strong>
+        <p>{@role}</p>
+      </div>
+      <div>
+        <small>{@date}</small>
+        <small>{@duration}</small>
+      </div>
+    </div>
+    <img data-photo="2" src={@image_2} alt={@alt_2} />
+    <section id="lake-essentials" tabindex="-1">
+      <h3>{@chapter1}</h3>
+      <p>{@paragraph1}</p>
+    </section>
+    <section id="lake-route" tabindex="-1">
+      <h3>{@chapter2}</h3>
+      <p>{@paragraph2}</p>
+    </section>
+    <section id="lake-packing" tabindex="-1">
+      <h3>{@chapter3}</h3>
+      <p>{@paragraph3}</p>
+    </section>
+    <img data-photo="3" src={@image_3} alt={@alt_3} />
+    <section id="lake-meeting" tabindex="-1">
+      <h3>{@chapter4}</h3>
+      <p>{@paragraph4}</p>
+    </section>
+    <section id="lake-pace" tabindex="-1">
+      <h3>{@chapter5}</h3>
+      <p>{@paragraph5}</p>
+    </section>
+    <section id="lake-picnic" tabindex="-1">
+      <h3>{@chapter6}</h3>
+      <p>{@paragraph6}</p>
+    </section>
+    <section id="lake-return" tabindex="-1">
+      <h3>{@chapter7}</h3>
+      <p>{@paragraph7}</p>
+    </section>
+  </div>
+  <aside class="field-guide__rail">
+    <div class="field-guide__bar">
+      <button type="button" aria-controls="lake-toc" aria-expanded="false"><.design_icon
+        name="hero-list-bullet"
+        size="sm"
+      /> Contents</button>
+      <button type="button" aria-controls="lake-actions" aria-expanded="false"><.design_icon
+        name="hero-megaphone"
+        size="sm"
+      /> Plan a walk</button>
+    </div>
+    <nav id="lake-toc" aria-label="Table of contents">
+      <h3>Table of contents</h3>
+      <ol>
+        <li><a href="#lake-essentials">{@chapter1}</a></li>
+        <li><a href="#lake-route">{@chapter2}</a></li>
+        <li><a href="#lake-packing">{@chapter3}</a></li>
+        <li><a href="#lake-meeting">{@chapter4}</a></li>
+        <li><a href="#lake-pace">{@chapter5}</a></li>
+        <li><a href="#lake-picnic">{@chapter6}</a></li>
+        <li><a href="#lake-return">{@chapter7}</a></li>
+      </ol>
+    </nav>
+    <div id="lake-actions" class="field-guide__actions">
+      <section>
+        <h3>{@cta1}</h3>
+        <p>{@pitch1}</p>
+        <a class="frame-action" href="#walk-guides">{@link1}</a>
+      </section>
+      <section>
+        <h3>{@cta2}</h3>
+        <p>{@pitch2}</p>
+        <a class="frame-action" href="#walk-steps">{@link2}</a>
+      </section>
+    </div>
+  </aside>
+</article>

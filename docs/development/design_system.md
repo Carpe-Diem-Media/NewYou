@@ -1095,6 +1095,20 @@ include [reflection](https://images.unsplash.com/photo-1464278533981-50106e6176b
 [meadow](https://images.unsplash.com/photo-1472396961693-142e6e269027),
 [hikers](https://images.unsplash.com/photo-1551632811-561732d1e306).
 
+The [journal examples](../../assets/css/journal-frames.css) include Feature
+November, Footer Juliet, Success Page Bravo, Blog Post Bravo, Profile Golf,
+Hero Victor and Contact Golf. The contact map illustrates a fictional walk.
+The contact and newsletter forms validate locally. Set the Facebook, Instagram
+and X destinations on each `<.social_links>` before publishing. Replace the
+sample profiles with approved portraits and names.
+
+The Neil Patel cards link to three different examples. Their dividers fill on
+hover and keyboard focus. The long article uses the
+[ArticleGuide hook](../../assets/js/journal_frames.js) to track the current
+section and open the mobile contents and action panels. The editor gives this
+example a scrolling viewport so the desktop rail can stick and the mobile bar
+stays at the bottom. Keep section IDs and links paired when reusing the markup.
+
 To add a layout, put its template in the frames directory and register its
 editable fields, target selectors and defaults in
 [FrameLibrary](../../lib/new_you_web/live/frame_library.ex). The

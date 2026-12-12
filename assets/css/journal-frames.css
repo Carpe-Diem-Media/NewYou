@@ -1,0 +1,264 @@
+:is(.november, .juliet-footer, .success-bravo, .blog-bravo, .profile-golf, .victor, .contact-golf, .journal-cards, .field-guide) {
+  overflow-wrap: anywhere;
+  line-height: var(--leading-body-xs);
+}
+:is(.november, .success-bravo, .blog-bravo, .profile-golf) > .trail-copy {
+  @apply text-center mx-auto;
+  max-inline-size: 54ch;
+  margin-block-end: max(var(--space-xl), var(--fluid-space));
+}
+:is(.november, .victor, .profile-golf, .juliet-footer, .contact-golf, .blog-bravo, .field-guide, .journal-card) :is(h3, h2:not(.trail-copy h2)) {
+  @apply font-design-bold leading-design-heading-sm tracking-design-heading-sm;
+}
+.frame-social { @apply flex gap-design-sm; }
+.frame-social a { @apply grid place-items-center; min-inline-size: 1.6rem; min-block-size: 2rem; }
+.frame-social svg { inline-size: 1.25rem; }
+.frame-social a:hover { color: var(--primary); }
+:is(.profile-golf, .juliet-footer) .frame-social a:hover { color: var(--orb-saffron); }
+:is(.field-guide, .juliet-footer, .profile-golf, .contact-golf, .journal-card, .victor) :focus-visible {
+  @apply outline-2 outline-offset-4 outline-design-primary;
+}
+
+.november__features { @apply grid grid-cols-3 items-stretch gap-design-lg; }
+.november__features > img { @apply size-full object-cover; aspect-ratio: 3/4; border-radius: var(--radius); }
+.november ul { @apply grid content-evenly gap-design-lg; }
+.november li { @apply grid gap-design-sm; grid-template-columns: auto 1fr; }
+.november li p { grid-column: 2; }
+.november h3, .victor h3 { @apply text-design-body-md; }
+.november .ds-design-icon { color: var(--primary); }
+.november__west li { grid-template-columns: 1fr auto; text-align: end; }
+.november__west li p { grid-column: 1; }
+.november__west .ds-design-icon { grid-area: 1 / 2; }
+
+.juliet-footer { @apply bg-design-ink-strong text-design-on-primary; padding: var(--fluid-space); }
+.juliet-footer__grid {
+  @apply grid gap-design-sm mx-auto;
+  max-inline-size: var(--content-width);
+  grid-template-columns: 3fr 2fr;
+  grid-template-rows: auto 1fr auto;
+}
+.juliet-footer__grid section, .juliet-footer .frame-social a {
+  background: var(--secondary);
+  border-radius: var(--radius);
+  padding: min(var(--fluid-space), var(--space-xl));
+}
+.juliet-footer h2, .contact-golf h3, .blog-bravo h3 { @apply text-design-heading-sm; }
+.juliet-footer form { @apply flex flex-wrap gap-design-sm mt-design-base; }
+.juliet-footer input, .contact-golf :is(input, textarea) {
+  @apply min-w-0 bg-design-surface text-design-ink rounded-design-sm px-design-base py-design-md border border-design-hairline-cool;
+}
+.juliet-footer input { flex: 1 1 12rem; }
+.juliet-footer button { @apply rounded-design-full text-design-ink font-design-bold px-design-lg; background: var(--orb-saffron); min-block-size: var(--space-button-height); }
+.juliet-footer [role=status] { flex-basis: 100%; }
+.juliet-footer [role=status]:empty, .contact-golf [role=status]:empty { display: none; }
+.juliet-footer__links { grid-area: 2 / 1 / 4 / 2; }
+.juliet-footer nav { @apply grid grid-cols-3 mt-design-lg gap-design-base; }
+.juliet-footer nav div { @apply grid content-start gap-design-sm; }
+.juliet-footer nav a, .juliet-footer__invite a { @apply underline underline-offset-4; }
+.juliet-footer__invite { @apply grid content-start gap-design-base; grid-area: 1 / 2 / 3 / 3; }
+.juliet-footer .frame-social { @apply grid grid-cols-3; }
+.juliet-footer .frame-social svg { inline-size: var(--space-xl); }
+.juliet-footer small { @apply block text-center mt-design-lg; }
+.juliet-footer :focus-visible, .profile-golf .frame-social a:focus-visible { outline-color: var(--orb-saffron); }
+
+.success-bravo { padding: var(--fluid-space); background: linear-gradient(to bottom, transparent 68%, var(--surface) 68%); }
+.success-bravo video, .blog-bravo > img {
+  @apply w-full mx-auto object-cover;
+  max-inline-size: 64rem;
+  aspect-ratio: 16/9;
+  border-radius: var(--radius);
+}
+.success-bravo .frame-social { @apply justify-center mt-design-lg text-design-ink; }
+.blog-bravo__body { @apply grid gap-design-lg; max-inline-size: 62ch; margin: var(--fluid-space) auto; font-size: var(--fluid-body); }
+.blog-bravo blockquote { @apply border-l-4 border-design-primary pl-design-lg font-design-bold; font-size: 1.3em; }
+.blog-bravo footer { @apply grid grid-cols-2 gap-design-lg mx-auto border-t border-design-hairline pt-design-xl; max-inline-size: 64rem; }
+.blog-bravo footer h3 { grid-column: 1 / -1; }
+.blog-bravo footer a { @apply grid gap-design-sm font-design-bold; }
+.blog-bravo footer a:hover, .juliet-footer nav a:hover { text-decoration-thickness: .15em; }
+.blog-bravo footer img { @apply object-cover w-full rounded-design-sm; aspect-ratio: 16/9; }
+
+.profile-golf ul, .journal-cards, .victor ul { @apply grid grid-cols-3 gap-design-lg; }
+.profile-golf li { @apply relative isolate overflow-hidden text-design-on-primary; border-radius: var(--radius); }
+.profile-golf img { @apply w-full object-cover; aspect-ratio: 1/1.15; }
+.profile-golf li::after {
+  @apply absolute inset-0 pointer-events-none;
+  content: "";
+  background: linear-gradient(transparent 15%, rgb(0 0 0 / .85));
+}
+.profile-golf__details { @apply absolute inset-x-0 bottom-0 z-10 p-design-lg; }
+.profile-golf h3 { @apply text-design-heading-sm; }
+.profile-golf :is(h3, .profile-golf__details p, .frame-social a) { opacity: 0; }
+.profile-golf li::after { opacity: 0; }
+.profile-golf :is(.profile-golf__details p, .frame-social a) { translate: 0 100%; }
+.profile-golf li:is(:hover, :focus-within) img { scale: 1.1; }
+.profile-golf li:is(:hover, :focus-within)::after,
+.profile-golf li:is(:hover, :focus-within) :is(h3, p, .frame-social a) { opacity: 1; translate: none; }
+@media (hover: none) and (pointer: coarse), (width < 744px) {
+  .profile-golf li::after, .profile-golf li :is(h3, .profile-golf__details p, .frame-social a) { opacity: 1; translate: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .profile-golf img { transition: scale .3s ease-in-out; }
+  .profile-golf li::after { transition: opacity .65s ease-in-out; }
+  .profile-golf :is(h3, p, .frame-social a) { transition: opacity .3s ease-in-out, translate .3s ease-in-out; }
+  .profile-golf .frame-social a:first-child { transition-delay: .05s; }
+  .profile-golf .frame-social a:nth-child(2) { transition-delay: .1s; }
+  .profile-golf .frame-social a:last-child { transition-delay: .125s; }
+}
+
+.victor { @apply grid grid-cols-2 items-center; gap: var(--fluid-space); }
+.victor > img { @apply w-full object-cover; border-radius: var(--radius); aspect-ratio: 3/2; }
+.victor ul { grid-column: 1 / -1; }
+.victor li { @apply grid content-start gap-design-sm pt-design-base border-t border-design-hairline; }
+
+.contact-golf {
+  @apply relative isolate grid grid-cols-2 bg-design-ink-strong text-design-on-primary;
+  padding: var(--fluid-space);
+  gap: var(--space-lg);
+}
+.contact-golf > img { @apply absolute inset-0 size-full object-cover opacity-30 -z-10; }
+.contact-golf h2 { font-size: var(--fluid-display); }
+.contact-golf__map { @apply relative overflow-hidden; grid-area: 2 / 1 / 4 / 3; margin-inline-end: 10%; border-radius: var(--radius); min-block-size: 26rem; }
+.contact-golf__map svg { @apply absolute inset-0 size-full; }
+.contact-golf__map > span {
+  @apply absolute flex items-center gap-design-xs bg-design-surface text-design-ink py-design-sm px-design-md rounded-design-full;
+  left: 38%;
+  top: 52%;
+  translate: -50% -100%;
+}
+.contact-golf__map .ds-design-icon { color: var(--primary); }
+.contact-golf form {
+  @apply relative grid gap-design-md bg-design-surface text-design-ink w-full justify-self-end;
+  padding: min(var(--fluid-space), var(--space-xl));
+  grid-area: 1 / 2 / 3 / 3;
+  margin-block-end: var(--space-2xl);
+  max-inline-size: 28rem;
+  border-radius: var(--radius);
+}
+
+.journal-card {
+  @apply relative flex flex-col min-w-0 bg-design-surface text-design-ink;
+  border-radius: var(--radius);
+  box-shadow: 0 var(--space-sm) var(--space-xl) color-mix(in srgb, var(--ink-strong) 7%, transparent);
+}
+.journal-card__cover { @apply relative; }
+.journal-card__cover img { @apply w-full object-cover; aspect-ratio: 8/5; border-radius: var(--radius) var(--radius) 0 0; }
+.journal-card__ribbon {
+  @apply absolute text-design-on-primary uppercase text-center text-design-button-md;
+  background: var(--primary);
+  inline-size: 7rem;
+  inset: 1rem auto auto -1.65rem;
+  rotate: -45deg;
+  clip-path: polygon(0 100%, 20% 0, 80% 0, 100% 100%);
+}
+.journal-card__copy { @apply grid content-start gap-design-sm grow p-design-base; }
+.journal-card__meta { @apply flex flex-wrap items-center justify-between gap-design-xs text-design-button-md text-design-ink-muted; }
+.journal-card__meta > span { @apply uppercase font-design-medium; letter-spacing: .06em; }
+.journal-card__meta small { @apply flex gap-design-xxs items-center; font-size: inherit; }
+.journal-card h3 { @apply text-design-heading-sm; }
+.journal-card h3 a::after { content: ""; position: absolute; inset: 0; z-index: 1; }
+.journal-card__copy > p { @apply text-design-ink-muted; }
+.journal-card footer { @apply flex items-center gap-design-sm p-design-base; }
+.journal-card footer img, .field-guide__byline img {
+  @apply rounded-design-full object-cover;
+  inline-size: var(--space-2xl);
+  aspect-ratio: 1;
+}
+.journal-card footer p, .journal-card footer small { @apply text-design-button-md text-design-ink-muted; }
+.journal-card footer small { @apply grid justify-items-end gap-design-xxs ml-auto text-right; }
+.journal-card__line {
+  @apply relative mx-design-base bg-design-hairline;
+  block-size: 2px;
+}
+.journal-card__line::before {
+  @apply absolute inset-0;
+  content: "";
+  background: var(--primary);
+  transform-origin: left;
+  transform: scaleX(0);
+}
+.journal-card__line .ds-design-icon {
+  @apply absolute right-0 top-1/2 text-design-primary bg-design-surface;
+  opacity: 0;
+  translate: -100% -50%;
+}
+.journal-card:is(:hover, :focus-within) .journal-card__line::before { transform: scaleX(1); }
+.journal-card:is(:hover, :focus-within) .journal-card__line .ds-design-icon { opacity: 1; }
+.journal-card:is(:hover, :focus-within) .journal-card__line .ds-design-icon { translate: 0 -50%; }
+@media (prefers-reduced-motion: no-preference) {
+  .journal-card__line::before { transition: transform .4s ease; }
+  .journal-card__line .ds-design-icon { transition: translate .2s ease, opacity .2s ease; }
+  .journal-card:is(:hover, :focus-within) .journal-card__line .ds-design-icon { transition-delay: .25s; }
+}
+
+.field-guide { @apply grid items-start; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: var(--fluid-space); }
+.field-guide__story { @apply grid gap-design-xl; font-size: var(--fluid-body); line-height: 1.75; }
+.field-guide__story h2 { font-size: calc(var(--fluid-display) * .78); text-wrap: balance; }
+.field-guide__story h3 { @apply mb-design-md text-design-heading-md; }
+.field-guide__story > img { @apply w-full object-cover; border-radius: var(--radius); aspect-ratio: 5/3; }
+.field-guide__story section { scroll-margin-block-start: var(--space-lg); }
+.field-guide__byline { @apply flex gap-design-md items-center text-design-button-md; }
+.field-guide__byline div:last-child { @apply ml-auto text-right; }
+.field-guide__byline small { @apply block; font-size: inherit; }
+.field-guide__rail {
+  @apply sticky top-design-base grid gap-design-base overflow-y-auto;
+  max-block-size: calc(100dvh - 2 * var(--space-base));
+}
+.field-guide__bar { display: none; }
+.field-guide__actions { @apply grid gap-design-base; }
+.field-guide__actions section, .field-guide__rail nav {
+  @apply border border-design-hairline bg-design-surface text-design-ink p-design-lg;
+  border-radius: var(--radius);
+}
+.field-guide__rail h3 { @apply text-design-body-md; }
+.field-guide__rail ol {
+  @apply grid gap-design-sm mt-design-md pt-design-md pl-design-lg border-t border-design-primary text-design-button-md;
+  list-style: square;
+}
+.field-guide__rail li::marker { color: var(--primary); }
+.field-guide__rail nav a:is([aria-current], :hover) { @apply underline underline-offset-4 text-design-primary; }
+.field-guide__actions section { @apply grid gap-design-md; }
+.field-guide__actions .frame-action { background: var(--primary); justify-self: stretch; }
+@media (width < 1024px) {
+  .journal-cards { @apply grid-cols-2; }
+  .field-guide { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: var(--space-base); }
+  .field-guide__actions section, .field-guide__rail nav { padding: var(--space-base); }
+  .november__features { @apply gap-design-md; }
+  .profile-golf__details { padding: var(--space-base); }
+}
+@media (width < 900px) {
+  .field-guide { display: block; padding-block-end: calc(var(--space-2xl) + env(safe-area-inset-bottom)); }
+  .field-guide__rail {
+    @apply fixed inset-x-0 bottom-0 z-20 bg-design-surface text-design-ink;
+    inset-block-start: auto;
+    box-shadow: 0 0 var(--space-lg) color-mix(in srgb, var(--ink-strong) 18%, transparent);
+    gap: 0;
+    max-block-size: none;
+    padding-block-end: env(safe-area-inset-bottom);
+  }
+  .field-guide__bar { @apply grid grid-cols-2; order: 1; }
+  .field-guide__bar button {
+    @apply flex items-center justify-center gap-design-sm font-design-medium text-design-button-md;
+    min-block-size: var(--space-input-height);
+  }
+  .field-guide__bar button[aria-expanded=true] { @apply bg-design-canvas text-design-primary; }
+  .field-guide__bar button:focus-visible { outline-offset: -3px; }
+  .field-guide__rail :is(nav, .field-guide__actions) { max-block-size: 65dvh; overflow: auto; }
+  .field-guide__rail :is(nav, .field-guide__actions):not(.is-open) { display: none; }
+}
+@media (width < 744px) {
+  .november__features, .victor, .victor ul, .profile-golf ul, .journal-cards, .contact-golf, .juliet-footer__grid { @apply grid-cols-1; }
+  .november__features > img { grid-row: 1; aspect-ratio: 16/9; }
+  .november__west li { grid-template-columns: auto 1fr; text-align: start; }
+  .november__west li p { grid-column: 2; }
+  .november__west .ds-design-icon { grid-area: 1 / 1; }
+  .november__features { gap: var(--space-lg); }
+  .juliet-footer__grid { grid-template-rows: auto; }
+  .juliet-footer__links, .juliet-footer__invite, .contact-golf__map, .contact-golf form { grid-area: auto; }
+  .juliet-footer nav { @apply gap-design-sm text-design-button-md; }
+  .contact-golf__map { margin: 0; min-block-size: 15rem; }
+  .contact-golf form { margin: 0; max-inline-size: none; }
+  .contact-golf h2 { text-align: center; }
+  .victor > img { grid-row: 1; }
+  .victor ul { gap: var(--space-base); }
+  .blog-bravo footer { @apply grid-cols-1; }
+}

@@ -1,0 +1,34 @@
+<section id="walk-contact" class="contact-golf">
+  <img data-photo="1" src={@image_1} alt="" />
+  <h2>{@title}</h2>
+  <a class="contact-golf__map" href="#walk-steps">
+    <svg viewBox="0 0 700 400" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <rect width="700" height="400" fill="#ecf0db" />
+      <path fill="#c4dfb5" d="M0 0H370L235 140 80 180 0 160ZM350 400L440 240 700 180V400Z" />
+      <path
+        fill="#a5d9ed"
+        d="M0 338Q180 370 265 260T465 164Q580 190 700 75V140Q560 240 425 212T280 310Q180 405 0 380Z"
+      />
+      <g stroke="white" fill="none" stroke-width="10">
+        <path d="M-30 220 385 88 740 110M90 0 203 425M170 0 305 405M305 0 450 420M0 305 690 70M0 60 340 373M500 0 200 400" />
+        <path stroke="#f6cb80" stroke-width="15" d="M-20 125Q200 300 365 165T730 42" />
+        <path
+          stroke="var(--primary)"
+          stroke-dasharray="8 6"
+          stroke-width="5"
+          d="M35 288 172 245 140 174 233 137 274 210"
+        />
+      </g>
+    </svg>
+    <span><.design_icon name="hero-map-pin-solid" /><strong>{@place}</strong></span>
+  </a>
+  <form id="golf-message" method="dialog" phx-hook="ContactPreview">
+    <h3>{@heading}</h3>
+    <input aria-label="Name" placeholder="Your name" required />
+    <input type="email" aria-label="Email" placeholder="Your email" required />
+    <textarea aria-label="Message" placeholder="Your message" rows="4" required></textarea>
+    <button type="submit" class="frame-action">{@action}</button>
+    <p role="status"></p>
+    <.social_links />
+  </form>
+</section>

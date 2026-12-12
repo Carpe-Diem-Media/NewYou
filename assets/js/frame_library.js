@@ -19,7 +19,10 @@ export const FrameLibrary = {
     const resize = () => {
       if (!preview || !iframe.offsetWidth) return
       const scale = Math.min(1, stage.clientWidth / iframe.offsetWidth)
-      const height = preview.offsetHeight
+      // The article needs a scrolling viewport for its sticky rail and bottom menu.
+      const height = selected.dataset.frame === "patel_article"
+        ? Math.min(preview.offsetHeight, Math.round(window.innerHeight * .78 / scale), 900)
+        : preview.offsetHeight
       iframe.style.transform = "scale(" + scale + ")"
       iframe.style.height = height + "px"
       stage.style.height = Math.ceil(height * scale) + "px"
@@ -27,6 +30,7 @@ export const FrameLibrary = {
     }
     const observer = new ResizeObserver(resize)
     observer.observe(stage)
+    window.addEventListener("resize", resize, {signal})
 
     const render = () => {
       const sample = preview?.querySelector("[data-example=" + selected.dataset.frame + "]")
@@ -45,6 +49,9 @@ export const FrameLibrary = {
           if (target.getAttribute("src") !== input.value) target.src = input.value
         } else if (target) {
           target.textContent = input.value
+          if (target.matches(".field-guide__story section h3")) {
+            sample.querySelector('nav a[href="#' + target.parentElement.id + '"]').textContent = input.value
+          }
         }
       }
       code.textContent = editor.querySelector("[data-template]").textContent
@@ -54,6 +61,8 @@ export const FrameLibrary = {
     }
     const select = button => {
       preview?.querySelector("dialog[open]")?.close()
+      preview?.querySelectorAll("video").forEach(video => video.pause())
+      iframe.contentWindow?.scrollTo(0, 0)
       selected = button
       for (const item of buttons) item.setAttribute("aria-pressed", item === button)
       find("[data-name]").textContent = button.querySelector("[data-label]").textContent
@@ -76,7 +85,7 @@ export const FrameLibrary = {
         const anchor = event.target.closest("a[href^='#']")
         if (!anchor) return
         const example = preview.querySelector(anchor.hash)?.closest("[data-example]")
-        if (!example) return
+        if (!example || example.contains(anchor)) return
         event.preventDefault()
         find("[type=search]").value = ""
         find("[data-category-filter]").value = ""

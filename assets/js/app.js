@@ -27,6 +27,7 @@ import {DesignSystem} from "./design_system"
 import {EmailPreview, FrameLibrary} from "./frame_library"
 import {AccountPreview, FrameSlider, RomeoCards} from "./interactive_frames"
 import {PhotoGallery} from "./photo_gallery"
+import {ArticleGuide, ContactPreview} from "./journal_frames"
 import {MediaViewer} from "./media_viewer"
 import topbar from "../vendor/topbar"
 
@@ -41,7 +42,7 @@ const liveSocket = new LiveSocket(guide ? guide.dataset.liveSocket : "/live", So
   params: {_csrf_token: csrfToken},
   hooks: {
     ...colocatedHooks, DesignSystem, PhotoGallery, MediaViewer, EmailPreview,
-    FrameLibrary, AccountPreview, FrameSlider, BravoTimeline: FrameSlider, RomeoCards,
+    ArticleGuide, ContactPreview, FrameLibrary, AccountPreview, FrameSlider, BravoTimeline: FrameSlider, RomeoCards,
   },
 })
 
