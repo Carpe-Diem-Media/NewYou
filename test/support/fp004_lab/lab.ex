@@ -1,0 +1,237 @@
+defmodule NewYou.FP004Lab do
+  @moduledoc """
+  Disposable TEST reference only. Registration and review simulate upstream
+  fixture controls. No real grants, participant paths or Safety decisions.
+  """
+  alias NewYou.FP004Lab.{Authority, Event}
+  require Ash.Query
+
+  def register(subject, session, right, purpose, owner) do
+    case Ash.create(
+           Authority,
+           %{
+             subject_id: subject,
+             session_id: session,
+             right_id: right,
+             purpose_id: purpose,
+             owner_id: owner
+           },
+           action: :register,
+           authorize?: false
+         ) do
+      {:ok, _} -> :ok
+      _ -> {:error, :denied}
+    end
+  end
+
+  @credentials %{session: :session_id, right: :right_id, purpose: :purpose_id}
+
+  @doc "Replace one disposable credential, serializing against the same authorization check."
+  def rotate(subject, owner, key) when is_map_key(@credentials, key) do
+    replacement = Ash.UUID.generate()
+
+    result =
+      change_authority(subject, owner, fn a ->
+        unless a.suppressed or a.retired or a.generation != a.reviewed_generation do
+          %{Map.fetch!(@credentials, key) => replacement, :review_id => nil}
+        end
+      end)
+
+    case result do
+      :ok -> {:ok, replacement}
+      error -> error
+    end
+  end
+
+  def invalidate_review(subject, owner),
+    do:
+      change_authority(subject, owner, fn a -> %{generation: a.generation + 1, review_id: nil} end)
+
+  def review(subject, owner),
+    do:
+      change_authority(subject, owner, fn a ->
+        if a.suppressed or a.retired, do: nil, else: %{reviewed_generation: a.generation}
+      end)
+
+  def suppress(subject, owner),
+    do: change_authority(subject, owner, fn _ -> %{suppressed: true} end)
+
+  @doc "Issue a synthetic approval bound to an empty estate and current inventory."
+  def review_empty(subject, owner) do
+    transaction(fn ->
+      with {:ok, authority} <- current_empty(subject, owner),
+           token = Ash.UUID.generate(),
+           {:ok, _} <-
+             Ash.update(authority, %{review_id: token}, action: :change, authorize?: false) do
+        {:ok, token}
+      end
+    end)
+  end
+
+  @doc "Simulate retirement of the empty source. Never link real identities."
+  def apply_empty(subject, owner, token) when is_binary(token) do
+    transaction(fn ->
+      with {:ok, authority} <- current_empty(subject, owner),
+           true <- authority.review_id == token,
+           {:ok, _} <-
+             Ash.update(authority, %{retired: true, review_id: nil},
+               action: :change,
+               authorize?: false
+             ) do
+        :ok
+      else
+        _ -> {:error, :denied}
+      end
+    end)
+  end
+
+  def apply_empty(_, _, _), do: {:error, :denied}
+
+  defp current_empty(subject, owner) do
+    with {:ok,
+          %Authority{
+            owner_id: ^owner,
+            suppressed: false,
+            retired: false,
+            generation: g,
+            reviewed_generation: g
+          } = a} <-
+           locked(subject),
+         {:ok, []} <- events(subject) do
+      {:ok, a}
+    else
+      _ -> {:error, :denied}
+    end
+  end
+
+  defp change_authority(subject, owner, fun) do
+    transaction(fn ->
+      with {:ok, %Authority{owner_id: ^owner} = a} <- locked(subject),
+           attrs when is_map(attrs) <- fun.(a),
+           {:ok, _} <- Ash.update(a, attrs, action: :change, authorize?: false) do
+        :ok
+      else
+        _ -> {:error, :denied}
+      end
+    end)
+  end
+
+  def write(subject, credentials, input) do
+    transaction(fn ->
+      with {:ok, _} <- authorized(subject, credentials),
+           {:ok, events} <- events(subject) do
+        record(subject, input, events)
+      end
+    end)
+  end
+
+  def history(subject, credentials) do
+    transaction(fn ->
+      with {:ok, _} <- authorized(subject, credentials), do: events(subject)
+    end)
+  end
+
+  @fields [:operation_id, :kind, :value, :parent_id, :effective_at]
+
+  defp record(
+         subject,
+         %{operation_id: op, effective_at: %DateTime{}, kind: kind, value: value} = input,
+         events
+       )
+       when is_binary(op) and kind in [:observation, :correction, :retraction] and
+              value in ["synthetic", "synthetic-a", "synthetic-b"] do
+    with [] <- Map.keys(input) -- @fields,
+         {:ok, ^op} <- Ecto.UUID.cast(op) do
+      attrs = Map.put_new(input, :parent_id, nil)
+
+      case Enum.find(events, &(&1.operation_id == op)) do
+        nil ->
+          append(subject, attrs, events)
+
+        existing ->
+          replay(existing, attrs)
+      end
+    else
+      _ -> {:error, :invalid_payload}
+    end
+  end
+
+  defp record(_, _, _), do: {:error, :invalid_payload}
+
+  defp replay(existing, attrs) do
+    if Enum.all?(attrs, fn {key, val} -> equivalent?(Map.fetch!(existing, key), val) end),
+      do: {:ok, existing},
+      else: {:error, :replay_mismatch}
+  end
+
+  defp append(subject, attrs, events) do
+    if valid_parent?(attrs, events) do
+      Ash.create(
+        Event,
+        Map.merge(attrs, %{
+          subject_id: subject,
+          version: length(events) + 1,
+          operation_at: DateTime.utc_now()
+        }),
+        action: :record,
+        authorize?: false
+      )
+    else
+      {:error, :invalid_lineage}
+    end
+  end
+
+  defp valid_parent?(%{kind: :observation, parent_id: parent}, _), do: is_nil(parent)
+
+  defp valid_parent?(%{parent_id: parent}, events) do
+    Enum.any?(events, &(&1.id == parent and &1.kind != :retraction)) and
+      not Enum.any?(events, &(&1.parent_id == parent))
+  end
+
+  defp equivalent?(%DateTime{} = left, %DateTime{} = right),
+    do: DateTime.compare(left, right) == :eq
+
+  defp equivalent?(left, right), do: left == right
+
+  defp authorized(subject, %{session: session, right: right, purpose: purpose}) do
+    case locked(subject) do
+      {:ok,
+       %Authority{
+         session_id: ^session,
+         right_id: ^right,
+         purpose_id: ^purpose,
+         suppressed: false,
+         retired: false,
+         generation: g,
+         reviewed_generation: g
+       } = authority} ->
+        {:ok, authority}
+
+      _ ->
+        {:error, :denied}
+    end
+  end
+
+  defp authorized(_, _), do: {:error, :denied}
+
+  defp locked(subject) do
+    Authority
+    |> Ash.Query.filter(subject_id == ^subject)
+    |> Ash.Query.lock(:for_update)
+    |> Ash.read_one(authorize?: false)
+  end
+
+  defp events(subject) do
+    Event
+    |> Ash.Query.filter(subject_id == ^subject)
+    |> Ash.Query.sort(version: :asc)
+    |> Ash.read(authorize?: false)
+  end
+
+  defp transaction(fun) do
+    case Ash.transact(Authority, fun) do
+      {:ok, result} -> result
+      {:error, _} -> {:error, :denied}
+    end
+  end
+end
