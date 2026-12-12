@@ -1,0 +1,60 @@
+<section id="weekly-choices" class="ny-flow ny-panel" phx-hook="FrameChoices">
+  <header class="ny-heading">
+    <p>{@label}</p>
+    <h2>{@title}</h2>
+  </header>
+  <progress value="1" max="3" aria-label="Questionnaire progress"></progress>
+  <p role="status"></p>
+  <fieldset>
+    <legend>{@first}</legend>
+    <label>
+      <input type="radio" name="sample-activity" value="walk" />
+      <img src={@image} alt="" /> Walking
+    </label>
+    <label>
+      <input type="radio" name="sample-activity" value="food" />
+      <img
+        src={@second_image}
+        alt=""
+      /> Meals
+    </label>
+    <label>
+      <input type="radio" name="sample-activity" value="reflection" />
+      <img
+        src={@third_image}
+        alt=""
+      /> Reflection
+    </label>
+  </fieldset>
+  <fieldset hidden>
+    <legend>{@second}</legend>
+    <label>
+      <input type="radio" name="sample-time" /> Morning
+    </label>
+    <label>
+      <input type="radio" name="sample-time" /> Afternoon
+    </label>
+    <label>
+      <input type="radio" name="sample-time" /> Evening
+    </label>
+  </fieldset>
+  <fieldset hidden>
+    <legend>{@third}</legend>
+    <label>
+      <input type="radio" name="sample-length" /> 10 minutes
+    </label>
+    <label>
+      <input type="radio" name="sample-length" /> 20 minutes
+    </label>
+    <label>
+      <input type="radio" name="sample-length" /> 30 minutes
+    </label>
+  </fieldset>
+  <div class="ny-flow__actions">
+    <button type="button" data-back class="ny-link">Back</button>
+    <button type="button" data-save>Save for later</button>
+    <button type="button" data-next class="frame-action">Continue</button>
+    <a href="#frame-confirmation" class="frame-action" hidden>Finish</a>
+  </div>
+  <button hidden class="frame-action" type="button" data-resume>Resume questionnaire</button>
+</section>

@@ -1,0 +1,26 @@
+<section class="ny-flow ny-panel" id="preferences-preview" phx-hook="FrameFeedback">
+  <header class="ny-heading">
+    <p>My account</p>
+    <h2>{@title}</h2>
+  </header>
+  <form method="dialog">
+    <label>Preferred language<select>
+      <option>English</option>
+      <option>Afrikaans</option>
+    </select></label>
+    <fieldset>
+      <legend>{@first}</legend>
+      <label>
+        <input type="checkbox" checked /> Weekly plan reminder
+      </label>
+      <label>
+        <input type="checkbox" /> Event reminders
+      </label>
+      <label>
+        <input type="checkbox" /> Friday trail notes
+      </label>
+    </fieldset>
+    <button class="frame-action">{@action}</button>
+    <p role="status"></p>
+  </form>
+</section>

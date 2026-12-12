@@ -1,0 +1,133 @@
+<section id="discovery-search" class="discovery discovery--search" phx-hook="DiscoverySearch">
+  <header class="discovery-head">
+    <p class="discovery-kicker">Explore the library</p>
+    <h2>{@title}</h2>
+    <p class="discovery-intro">
+      {@body}
+    </p>
+  </header>
+  <div class="discovery-searchbar">
+    <label for="discovery-query">Search stories and resources</label>
+    <input
+      id="discovery-query"
+      type="search"
+      placeholder="Try walking or community"
+      data-query
+    />
+  </div>
+  <div class="discovery-toolbar">
+    <details class="discovery-filter">
+      <summary>Filter by topic <span>＋</span></summary>
+      <fieldset>
+        <legend>Topic</legend>
+        <label>
+          <input
+            type="radio"
+            name="discovery-topic"
+            value="all"
+            checked
+          /> All topics
+        </label>
+        <label>
+          <input type="radio" name="discovery-topic" value="movement" /> Movement
+        </label>
+        <label>
+          <input type="radio" name="discovery-topic" value="community" /> Community
+        </label>
+        <label>
+          <input type="radio" name="discovery-topic" value="wellbeing" /> Wellbeing
+        </label>
+      </fieldset>
+    </details>
+    <label class="discovery-sort">Sort by
+    <select data-sort>
+      <option value="newest">Newest</option>
+      <option value="az">Title A–Z</option>
+    </select></label>
+  </div>
+  <div class="discovery-status">
+    <p data-count aria-live="polite">6 results</p>
+    <button type="button" data-clear>Clear filters</button>
+  </div>
+  <div class="discovery-results" data-results>
+    <a
+      href="#frame-editorial_page"
+      data-item
+      data-topic="community"
+      data-title="A good reason to meet outside"
+    >
+      <span>Community · 4 min read</span>
+      <h3>A good reason to meet outside</h3>
+      <p>
+        Meet the Saturday walking club.
+      </p><b>Read story ↗</b>
+    </a>
+    <a
+      href="#frame-programme_page"
+      data-item
+      data-topic="movement"
+      data-title="Walk Your Way"
+    >
+      <span>Movement · Programme</span>
+      <h3>Walk Your Way</h3>
+      <p>
+        Build a walking habit over four weeks.
+      </p><b>Explore programme ↗</b>
+    </a>
+    <a
+      href="#frame-resources"
+      data-item
+      data-topic="movement"
+      data-title="Getting ready for a walk"
+    >
+      <span>Movement · Guide</span>
+      <h3>Getting ready for a walk</h3>
+      <p>
+        A simple checklist for heading out.
+      </p><b>View guide ↗</b>
+    </a>
+    <a
+      href="#frame-editorial_page"
+      data-item
+      data-topic="wellbeing"
+      data-title="A little time outdoors"
+    >
+      <span>Wellbeing · 5 min read</span>
+      <h3>A little time outdoors</h3>
+      <p>
+        Find a moment in your day to slow down.
+      </p><b>Read story ↗</b>
+    </a>
+    <a
+      href="#frame-events_page"
+      data-item
+      data-topic="community"
+      data-title="Walk with us"
+    >
+      <span>Community · Events</span>
+      <h3>Walk with us</h3>
+      <p>Find your next Saturday walk.</p><b>See events ↗</b>
+    </a>
+    <a
+      href="#frame-resources"
+      data-item
+      data-topic="wellbeing"
+      data-title="Make space for rest"
+    >
+      <span>Wellbeing · Guide</span>
+      <h3>Make space for rest</h3>
+      <p>
+        Small ways to wind down after a busy day.
+      </p><b>View guide ↗</b>
+    </a>
+  </div>
+  <p data-empty hidden>No results found. Try another search or clear your filters.</p>
+  <div class="discovery-pagination">
+    <button type="button" data-prev>Previous</button>
+    <span data-page aria-live="polite">Page 1 of 2</span>
+    <button
+      type="button"
+      data-next
+    >Next</button>
+  </div>
+</section>

@@ -1,0 +1,90 @@
+.ny-section {
+  min-inline-size: 0;
+  scroll-margin-top: 5rem;
+}
+.ny-section:not(.ny-section--edge) {
+  max-width: calc(var(--content-width) + 2 * var(--fluid-space));
+  margin-inline: auto;
+  padding: var(--fluid-space);
+}
+.ny-section:has(> .ny-subnav) {
+  position: sticky;
+  top: 0;
+  z-index: 8;
+}
+.ny-section:has(> :is(.ny-dock, .pg-enrol)) {
+  position: sticky;
+  bottom: 0;
+  z-index: 9;
+}
+.ny-section :focus-visible {
+  outline: 3px solid var(--primary);
+  outline-offset: 3px;
+}
+.ny-section [hidden] {
+  display: none !important;
+}
+.ny-heading {
+  @apply grid gap-design-md mb-design-xl;
+  max-width: 46rem;
+}
+.ny-heading > p:first-child {
+  @apply text-design-button-md uppercase font-design-bold;
+  letter-spacing: 0.1em;
+}
+.ny-heading h2,
+.ny-register h2,
+.ny-message h2,
+.ny-feedback h2,
+.ny-loading h2 {
+  @apply font-design-bold;
+  font-size: calc(var(--fluid-display) * 0.77);
+  letter-spacing: -0.04em;
+  line-height: 1.1;
+  text-wrap: balance;
+}
+.ny-panel {
+  @apply bg-design-surface text-design-ink;
+  padding: clamp(1.25rem, 3vw, 2.5rem);
+  border-radius: var(--radius);
+}
+.ny-grid {
+  @apply grid gap-design-lg;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.ny-link {
+  @apply font-design-medium underline underline-offset-4;
+}
+.ny-muted {
+  @apply text-design-ink-muted;
+}
+.ny-tag {
+  @apply inline-flex rounded-full px-design-md py-design-xs text-design-button-md font-design-medium;
+  background: var(--canvas);
+  color: var(--ink-strong);
+}
+@media (width < 744px) {
+  .ny-grid {
+    grid-template-columns: 1fr;
+  }
+}
+:is(
+    .participant,
+    .commerce,
+    .discovery,
+    .events-frame,
+    .wellness,
+    .pg-hero,
+    .pg-expert,
+    .pg-product,
+    .pg-section,
+    .pg-enrol,
+    .ny-nav,
+    .ny-footer,
+    .ny-nav-hero,
+    .ny-feedback
+  )
+  :is(h2, h3, h4) {
+  @apply font-design-bold;
+  text-wrap: balance;
+}

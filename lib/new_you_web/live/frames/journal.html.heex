@@ -1,0 +1,27 @@
+<section id="participant-journal" class="participant">
+  <div class="participant__journal">
+    <div>
+      <span class="participant__eyebrow">YOUR JOURNAL</span>
+      <h2>{@title}</h2>
+      <p>{@body}</p>
+      <p class="participant__hint">
+        Your words stay in this page while it is open.
+      </p>
+    </div>
+    <form id="participant-journal-form" phx-hook="ParticipantJournal">
+      <label for="participant-journal-entry">TODAY'S NOTE</label>
+      <textarea
+        id="participant-journal-entry"
+        rows="6"
+        placeholder="Start writing here..."
+      ></textarea>
+      <div>
+        <button class="frame-action" type="submit">Save note</button>
+        <span
+          role="status"
+          aria-live="polite"
+        ></span>
+      </div>
+    </form>
+  </div>
+</section>

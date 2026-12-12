@@ -145,4 +145,88 @@ defmodule NewYouWeb.Components.Design.FrameSections do
     </div>
     """
   end
+
+  attr :id, :string, required: true
+  attr :title, :string, required: true
+  attr :body, :string, required: true
+  attr :action, :string, required: true
+  attr :image, :string, default: nil
+
+  def signup_example(assigns) do
+    ~H"""
+    <section class="ny-register ny-panel" id={@id} phx-hook="FrameFeedback">
+      <img :if={@image} src={@image} alt="" />
+      <div>
+        <header>
+          <h2>{@title}</h2><p>{@body}</p>
+        </header>
+        <form method="dialog" data-signup autocomplete="off">
+          <small>Use sample details only. This preview creates no account.</small>
+          <div>
+            <label>First name<input required /></label><label>Surname<input required /></label>
+          </div>
+          <label>Email<input required type="email" /></label>
+          <label>Password<input required type="password" autocomplete="new-password" /></label>
+          <label>Language<select><option>English</option><option>Afrikaans</option></select></label>
+          <label><input type="checkbox" required /> I am at least 18 years old</label>
+          <label><input type="checkbox" required /> I accept the terms of use</label>
+          <label><input type="checkbox" required /> I accept the privacy policy</label>
+          <button class="frame-action">{@action}</button>
+          <a href="#frame-login_bravo" class="ny-link">Already registered? Log in</a>
+        </form>
+      </div>
+    </section>
+    """
+  end
+
+  attr :member, :boolean, default: false
+
+  def frame_drawer(assigns) do
+    links =
+      if assigns.member do
+        [
+          {"today", "Today", "Vandag"},
+          {"wellness_page", "Wellness", "Welstand"},
+          {"progress_page", "My progress", "My vordering"},
+          {"saved", "Saved", "Gestoor"},
+          {"account_page", "Account", "Rekening"}
+        ]
+      else
+        [
+          {"home", "Home", "Tuis"},
+          {"programme_page", "Programmes", "Programme"},
+          {"journal_page", "Stories", "Stories"},
+          {"events_page", "Events", "Geleenthede"},
+          {"community_page", "Community", "Gemeenskap"}
+        ]
+      end
+
+    assigns = assign(assigns, :links, [{"explore_page", "Explore", "Verken"} | links])
+
+    ~H"""
+    <details class="ny-nav__drawer">
+      <summary aria-label="Menu"><span></span><span></span><span></span></summary>
+      <div class="ny-nav__drawer-panel">
+        <nav aria-label="Mobile navigation">
+          <a :for={{id, en, af} <- @links} href={"#frame-" <> id} data-en={en} data-af={af}>{en}</a>
+        </nav>
+        <div :if={!@member} class="ny-nav__drawer-actions">
+          <a href="#frame-login_bravo" data-en="Log in" data-af="Meld aan">Log in</a>
+          <a class="ny-nav__cta" href="#frame-signup" data-en="Create account" data-af="Skep rekening">Create account</a>
+        </div>
+        <.frame_language />
+      </div>
+    </details>
+    """
+  end
+
+  def frame_language(assigns) do
+    ~H"""
+    <div class="ny-nav__language" role="group" aria-label="Language">
+      <button type="button" data-lang="en" aria-pressed="true">EN</button>
+      <span>/</span>
+      <button type="button" data-lang="af" aria-pressed="false">AF</button>
+    </div>
+    """
+  end
 end

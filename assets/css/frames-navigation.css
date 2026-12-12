@@ -1,0 +1,530 @@
+.ny-nav,
+.ny-footer,
+.ny-dock,
+.ny-subnav,
+.ny-announcement,
+.ny-breadcrumbs {
+  font-family: var(--font-body);
+  color: var(--ink-strong);
+}
+.ny-nav {
+  position: relative;
+  z-index: 5;
+  background: var(--surface);
+}
+.ny-nav__bar {
+  display: flex;
+  align-items: center;
+  gap: 3rem;
+  padding: 1.25rem clamp(1.25rem, 4vw, 4rem);
+  min-height: 84px;
+}
+.ny-nav .ny-nav__brand,
+.ny-footer .ny-nav__brand {
+  font-size: 1.7rem;
+  font-weight: 800;
+  letter-spacing: -0.09em;
+  color: inherit;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.ny-nav__brand span {
+  font-weight: 400;
+}
+.ny-nav__brand i {
+  display: inline-block;
+  width: 0.42em;
+  height: 0.42em;
+  background: var(--orb-saffron);
+  border-radius: 50%;
+  margin-left: 0.08em;
+}
+.ny-nav__desktop,
+.ny-nav__desktop nav,
+.ny-nav__utilities {
+  display: flex;
+  align-items: center;
+  gap: 2rem;
+}
+.ny-nav__desktop {
+  flex: 1;
+}
+.ny-nav a,
+.ny-nav summary,
+.ny-nav button {
+  font-size: 0.875rem;
+  font-weight: 650;
+}
+.ny-nav a,
+.ny-footer a,
+.ny-dock a,
+.ny-subnav a,
+.ny-breadcrumbs a {
+  color: inherit;
+  text-decoration: none;
+}
+.ny-nav a:hover,
+.ny-footer a:hover,
+.ny-subnav a:hover,
+.ny-breadcrumbs a:hover {
+  text-decoration: underline;
+}
+.ny-nav summary {
+  cursor: pointer;
+  list-style: none;
+}
+.ny-nav summary::-webkit-details-marker {
+  display: none;
+}
+.ny-nav__mega > summary:after,
+.ny-nav__account > summary:after {
+  content: "⌄";
+  margin-left: 0.5rem;
+}
+.ny-nav__mega-panel {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  display: grid;
+  grid-template-columns: 1fr 1.3fr 0.8fr;
+  gap: 3rem;
+  padding: 3rem clamp(1.25rem, 4vw, 4rem);
+  background: var(--surface);
+  color: var(--ink-strong);
+  box-shadow: 0 18px 30px #1413131a;
+}
+.ny-nav__eyebrow,
+.ny-nav__feature span {
+  font-size: 0.67rem;
+  letter-spacing: 0.14em;
+  font-weight: 700;
+}
+.ny-nav__mega-panel h2 {
+  font-size: 2rem;
+  line-height: 1.1;
+  letter-spacing: -0.04em;
+  margin: 1rem 0 1.5rem;
+}
+.ny-nav__mega-panel nav {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1.5rem;
+}
+.ny-nav__mega-panel nav a {
+  display: grid;
+  gap: 0.4rem;
+}
+.ny-nav__mega-panel small {
+  font-size: 0.8rem;
+  font-weight: 400;
+  color: var(--ink-meta);
+}
+.ny-nav__feature {
+  display: flex;
+  flex-direction: column;
+  justify-content: end;
+  gap: 0.7rem;
+  min-height: 180px;
+  padding: 1.5rem;
+  background: var(--canvas);
+  border-radius: 12px;
+}
+.ny-nav__feature strong {
+  font-size: 1.6rem;
+}
+.ny-nav__language {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.7rem;
+}
+.ny-nav__language button {
+  border: 0;
+  background: none;
+  color: inherit;
+  padding: 0.3rem;
+  cursor: pointer;
+  font-size: 0.7rem;
+  opacity: 0.55;
+}
+.ny-nav__language button[aria-pressed="true"] {
+  opacity: 1;
+  text-decoration: underline;
+}
+.ny-nav .ny-nav__cta,
+.ny-subnav .ny-nav__cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--primary);
+  color: var(--surface) !important;
+  border-radius: 100px;
+  padding: 0.85rem 1.25rem;
+  white-space: nowrap;
+  text-decoration: none !important;
+}
+.ny-nav__drawer {
+  display: none;
+}
+.ny-nav-hero {
+  position: relative;
+  min-height: 510px;
+  background: #333;
+  overflow: visible;
+  color: var(--surface);
+}
+.ny-nav-hero > img {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  inset: 0;
+  filter: brightness(0.55);
+}
+.ny-nav--bravo {
+  background: transparent;
+  color: var(--surface);
+}
+.ny-nav-hero__copy {
+  position: relative;
+  padding: 7rem clamp(1.25rem, 6vw, 6rem) 5rem;
+  max-width: 750px;
+}
+.ny-nav-hero__copy p {
+  font-size: 0.7rem;
+  letter-spacing: 0.16em;
+  font-weight: 700;
+}
+.ny-nav-hero__copy h2 {
+  font-size: clamp(2.7rem, 6vw, 5rem);
+  line-height: 1.03;
+  letter-spacing: -0.05em;
+  margin: 1rem 0 2rem;
+}
+.ny-nav-hero__copy a {
+  display: inline-block;
+  color: var(--surface);
+  text-decoration: none;
+  border-bottom: 1px solid;
+  padding-bottom: 0.5rem;
+  font-weight: 700;
+}
+.ny-nav__search {
+  display: flex;
+  border-bottom: 1px solid #aaa;
+  margin-left: auto;
+}
+.ny-nav__search input,
+.ny-nav__search button {
+  border: 0;
+  background: transparent;
+  padding: 0.5rem;
+  max-width: 130px;
+}
+.ny-nav__account {
+  position: relative;
+}
+.ny-nav__account summary {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+.ny-nav__avatar {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: var(--orb-saffron);
+  font-size: 0.75rem;
+}
+.ny-nav__account nav {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 1rem);
+  display: grid;
+  gap: 1rem;
+  background: var(--surface);
+  color: var(--ink-strong);
+  min-width: 180px;
+  padding: 1.25rem;
+  box-shadow: 0 10px 30px #0002;
+}
+.ny-nav__sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+}
+.ny-dock {
+  display: flex;
+  justify-content: space-around;
+  max-width: 520px;
+  margin: auto;
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  border-radius: 20px;
+  padding: 0.7rem;
+  box-shadow: 0 8px 30px #0001;
+}
+.ny-dock a {
+  display: grid;
+  justify-items: center;
+  gap: 0.25rem;
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 0.2rem 1rem;
+}
+.ny-dock span {
+  font-size: 1.5rem;
+  line-height: 1;
+}
+.ny-announcement {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  background: var(--orb-saffron);
+  padding: 0.8rem 1.25rem;
+  font-size: 0.82rem;
+}
+.ny-announcement p {
+  margin: 0;
+}
+.ny-announcement a {
+  color: inherit;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.ny-announcement__dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  background: var(--ink-strong);
+  border-radius: 50%;
+}
+.ny-breadcrumbs {
+  display: flex;
+  gap: 0.8rem;
+  align-items: center;
+  font-size: 0.8rem;
+  color: var(--ink-meta);
+}
+.ny-breadcrumbs [aria-current] {
+  color: var(--ink-strong);
+  font-weight: 700;
+}
+.ny-subnav {
+  position: relative;
+  top: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 2rem;
+  background: var(--surface);
+  padding: 1rem clamp(1rem, 4vw, 4rem);
+  border-bottom: 1px solid var(--hairline);
+}
+.ny-subnav > div {
+  display: flex;
+  gap: 1.5rem;
+  flex: 1;
+  overflow: auto;
+  white-space: nowrap;
+}
+.ny-subnav a {
+  font-size: 0.8rem;
+}
+.ny-footer {
+  background: var(--canvas);
+  padding: clamp(2rem, 5vw, 5rem);
+}
+.ny-footer--minimal {
+  display: flex;
+  align-items: center;
+  gap: 2rem;
+  flex-wrap: wrap;
+}
+.ny-footer--minimal p {
+  flex: 1;
+}
+.ny-footer nav,
+.ny-footer__links > div {
+  display: flex;
+  gap: 1.5rem;
+}
+.ny-footer small,
+.ny-footer a,
+.ny-footer__bottom {
+  font-size: 0.8rem;
+}
+.ny-footer--expanded {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4rem;
+  background: var(--ink-strong);
+  color: var(--surface);
+}
+.ny-footer__intro h2 {
+  font-size: clamp(2.5rem, 5vw, 4.5rem);
+  line-height: 1.05;
+  letter-spacing: -0.05em;
+  max-width: 500px;
+  margin: 3rem 0 1rem;
+}
+.ny-footer__intro p {
+  color: var(--hairline-cool);
+  max-width: 400px;
+  line-height: 1.6;
+}
+.ny-footer__button {
+  display: inline-block;
+  margin-top: 1.5rem;
+  border-bottom: 1px solid;
+  padding-bottom: 0.5rem;
+  font-weight: 700;
+}
+.ny-footer__links {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 1.5rem;
+}
+.ny-footer__links > div {
+  flex-direction: column;
+  gap: 1rem;
+}
+.ny-footer__links h3 {
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: #aaa;
+  margin: 0 0 0.5rem;
+}
+.ny-footer__bottom {
+  grid-column: 1/-1;
+  display: flex;
+  justify-content: space-between;
+  border-top: 1px solid #ffffff40;
+  padding-top: 1.5rem;
+  color: #bbb;
+}
+.ny-nav :focus-visible,
+.ny-footer :focus-visible,
+.ny-dock :focus-visible,
+.ny-subnav :focus-visible {
+  outline: 3px solid var(--primary);
+  outline-offset: 3px;
+}
+@media (max-width: 900px) {
+  .ny-nav__desktop,
+  .ny-nav__utilities {
+    display: none;
+  }
+  .ny-nav__bar {
+    justify-content: space-between;
+  }
+  .ny-nav__drawer {
+    display: block;
+  }
+  .ny-nav__drawer > summary {
+    display: grid;
+    gap: 5px;
+    padding: 10px;
+  }
+  .ny-nav__drawer > summary span {
+    display: block;
+    width: 24px;
+    height: 2px;
+    background: currentColor;
+  }
+  .ny-nav__drawer-panel {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    background: var(--surface);
+    color: var(--ink-strong);
+    padding: 1.5rem;
+    box-shadow: 0 16px 25px #0002;
+    max-height: 70vh;
+    overflow: auto;
+  }
+  .ny-nav__drawer-panel nav {
+    display: grid;
+  }
+  .ny-nav__drawer-panel nav > a,
+  .ny-nav__drawer-panel nav > details {
+    padding: 1rem 0;
+    border-bottom: 1px solid var(--hairline);
+  }
+  .ny-nav__drawer-panel nav details a {
+    display: block;
+    padding: 0.8rem 1rem;
+  }
+  .ny-nav__drawer-actions {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    margin: 1.5rem 0;
+  }
+  .ny-footer--expanded {
+    grid-template-columns: 1fr;
+  }
+  .ny-footer__bottom {
+    grid-column: auto;
+  }
+  .ny-subnav {
+    gap: 1rem;
+  }
+  .ny-subnav > strong {
+    display: none;
+  }
+}
+@media (max-width: 600px) {
+  .ny-footer__links {
+    grid-template-columns: 1fr 1fr;
+  }
+  .ny-footer__bottom {
+    gap: 1rem;
+    flex-direction: column;
+  }
+  .ny-announcement {
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+  .ny-nav-hero {
+    min-height: 450px;
+  }
+  .ny-nav-hero__copy {
+    padding-top: 5rem;
+  }
+  .ny-subnav > .ny-nav__cta {
+    display: none;
+  }
+  .ny-footer--minimal {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 1rem;
+  }
+  .ny-footer--minimal p {
+    margin: 0;
+  }
+}
+.ny-breadcrumbs {
+  margin-inline: auto;
+  max-width: calc(var(--content-width) + 2 * var(--fluid-space));
+  padding: var(--space-base) var(--fluid-space);
+  flex-wrap: wrap;
+}
+.ny-nav:has(details[open]) {
+  z-index: 10;
+}
+@media (width < 420px) {
+  .ny-dock {
+    border-radius: 0;
+  }
+  .ny-dock a {
+    padding-inline: 0.5rem;
+  }
+}

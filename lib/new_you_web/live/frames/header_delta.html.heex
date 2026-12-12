@@ -1,0 +1,33 @@
+<header id="nav-delta" class="ny-nav ny-nav--delta" phx-hook="NavigationPreview">
+  <div class="ny-nav__bar">
+    <a class="ny-nav__brand" href="#frame-home" aria-label="NewYou home">New<span>You</span><i></i></a>
+    <div class="ny-nav__desktop">
+      <nav aria-label="Your NewYou">
+        <a href="#frame-today" data-en="Today" data-af="Vandag">Today</a>
+        <a
+          href="#frame-explore_page"
+          data-en="Explore"
+          data-af="Verken"
+        >Explore</a>
+        <a href="#frame-wellness_page" data-en="Wellness" data-af="Welstand">Wellness</a>
+        <a href="#frame-progress_page" data-en="My progress" data-af="My vordering">My progress</a>
+      </nav>
+    </div>
+    <div class="ny-nav__utilities">
+      <.frame_language />
+      <details class="ny-nav__account">
+        <summary>
+          <span class="ny-nav__avatar">MJ</span>
+          <span>Mia Jacobs</span>
+        </summary>
+        <nav aria-label="Account">
+          <a href="#frame-account_page">My account</a>
+          <a href="#frame-saved">Saved</a>
+          <a href="#frame-purchases">My purchases</a>
+          <a href="#frame-login_bravo">Log out</a>
+        </nav>
+      </details>
+    </div>
+    <.frame_drawer member />
+  </div>
+</header>

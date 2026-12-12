@@ -93,16 +93,9 @@
 }
 
 .frame-preview.ds-guide { min-block-size: 0; }
-.frame-preview [data-example]:not(
-  [data-example="cover"], [data-example="callout"], [data-example="uniform"],
-  [data-example="testimonial_charlie"], [data-example="alpha_email"],
-  [data-example="alpha_split_email"], [data-example="north"],
-  [data-example$="_bravo"]:not([data-example="blog_bravo"]), [data-example="indigo"], [data-example="image_juliet"],
-  [data-example="image_indigo"], [data-example="hotel"], [data-example="foxtrot"],
-  [data-example="footer_juliet"], [data-example="contact_golf"]
-) {
-  padding: var(--fluid-space);
-}
+.frames__tools select { width: auto; max-width: 100%; margin-right: auto; }
+.frames select[hidden], .ny-section[hidden] { display: none; }
+.frame-preview:has(> :not([hidden]) > .ny-nav):not([data-page]) { min-height: 26rem; }
 .frame-preview[data-dark="true"],
 .frame-preview[data-dark="true"] .ds-design-section {
   @apply bg-design-ink-strong text-design-on-primary;
@@ -131,3 +124,9 @@
   color: var(--on-primary);
 }
 .frame-preview[data-dark="true"] .timeline-bravo button { border: 1px solid currentColor; }
+
+/* Keep self-contained light specimens legible on the comparison backdrop. */
+.frame-preview[data-dark="true"] .ny-section:has(> :is(.participant, .discovery, .commerce, .wellness, .events-frame, .ny-breadcrumbs, .pg-section, .pg-hero, .pg-expert, .pg-product, .ny-policy, .ny-loading)) {
+  background: var(--canvas);
+  color: var(--secondary);
+}

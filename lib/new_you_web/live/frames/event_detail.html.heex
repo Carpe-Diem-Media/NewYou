@@ -1,0 +1,41 @@
+<section class="events-frame" aria-label="Event detail and signup">
+  <header class="ny-heading">
+    <p class="events-kicker">ILLUSTRATIVE EXAMPLE</p>
+    <h2>{@title}</h2>
+    <p>{@body}</p>
+  </header>
+  <div class="events-detail">
+    <img data-photo="1" src={@image_1} alt={@alt_1} />
+    <div>
+      <p class="events-kicker">ILLUSTRATIVE WEBINAR · ONLINE</p>
+      <h3>Thursday, 11 March 2027</h3>
+      <p>
+        18:00–19:00 SAST · Online
+      </p>
+      <p>Join our sample hosts for practical ideas on making walking part of your week.</p>
+      <div
+        id="events-countdown"
+        phx-hook="EventsCountdown"
+        data-date="2027-03-11T18:00:00+02:00"
+      >
+        <p data-countdown>Sample webinar: 11 March 2027</p>
+      </div>
+      <form id="events-signup" phx-hook="EventsSignup">
+        <label for="events-email">Email for a sample webinar signup</label>
+        <input
+          id="events-email"
+          type="email"
+          required
+          placeholder="you@example.com"
+        />
+        <button class="frame-action" type="submit">Preview signup</button>
+        <p
+          role="status"
+          aria-live="polite"
+        >
+        </p>
+      </form>
+      <p class="events-note">Preview only. No registration or email is sent.</p>
+    </div>
+  </div>
+</section>

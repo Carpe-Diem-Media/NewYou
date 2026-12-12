@@ -1,0 +1,38 @@
+<section class="commerce" id="commerce-subscription-management">
+  <div class="commerce-heading">
+    <p class="commerce-eyebrow">NEWYOU / WALK YOUR WAY</p>
+    <h2>{@title}</h2>
+    <p class="commerce-intro">
+      {@body}
+    </p>
+  </div>
+  <div class="commerce-account" id="commerce-membership" phx-hook="CommerceMembership">
+    <div class="commerce-card">
+      <span class="ny-tag" data-membership-status>Active</span>
+      <h3>Walking club membership</h3>
+      <p>
+        Monthly membership · R99 per month
+      </p>
+      <div class="commerce-line">
+        <span>Next renewal</span>
+        <strong>1 February 2027</strong>
+      </div>
+      <button type="button" class="commerce-outline" data-membership-toggle>Cancel renewal</button>
+      <p
+        class="commerce-note"
+        data-membership-message
+        role="status"
+      >
+        This is an example membership. No account changes will be made.
+      </p>
+    </div>
+    <aside class="commerce-side">
+      <h3>Your account</h3>
+      <p>Find your programmes and sample purchase records.</p>
+      <a
+        class="ny-link"
+        href="#frame-purchases"
+      >View purchases</a>
+    </aside>
+  </div>
+</section>

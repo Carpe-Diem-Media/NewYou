@@ -1,0 +1,272 @@
+.commerce {
+  max-width: 1200px;
+  margin: auto;
+  color: var(--secondary);
+}
+.commerce-heading {
+  max-width: 690px;
+  margin-bottom: clamp(2rem, 5vw, 4rem);
+}
+.commerce-heading h2 {
+  font-size: clamp(2.2rem, 5vw, 4rem);
+  line-height: 1.05;
+  letter-spacing: -0.04em;
+  margin: 0.6rem 0 1rem;
+}
+.commerce-intro,
+.commerce p {
+  line-height: 1.55;
+}
+.commerce-eyebrow,
+.commerce-label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+}
+.commerce-offers,
+.commerce-account {
+  display: grid;
+  grid-template-columns: 1.3fr 1fr;
+  gap: 1.25rem;
+}
+.commerce-card,
+.commerce-summary,
+.commerce-side,
+.commerce-invoice,
+.commerce-state,
+.commerce-purchase {
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  border-radius: 1rem;
+  padding: clamp(1.5rem, 3vw, 2.5rem);
+}
+.commerce-card h3,
+.commerce-state h3,
+.commerce-summary h3,
+.commerce-invoice h3 {
+  font-size: 1.5rem;
+  margin: 1rem 0 0.5rem;
+}
+.commerce-card ul {
+  padding-left: 1.25rem;
+  line-height: 2;
+  margin: 1.5rem 0;
+}
+.commerce-card--dark {
+  background: var(--secondary);
+  color: var(--surface);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-end;
+  min-height: 320px;
+}
+.commerce-light-link {
+  color: var(--surface);
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+  margin-top: 1.5rem;
+}
+.commerce-price {
+  font-size: 2.5rem;
+  font-weight: 700;
+  letter-spacing: -0.04em;
+}
+.commerce-price small {
+  font-size: 0.9rem;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.commerce-checkout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 380px);
+  gap: clamp(2rem, 5vw, 5rem);
+  align-items: start;
+}
+.commerce-flow {
+  display: grid;
+}
+.commerce-step {
+  display: grid;
+  grid-template-columns: 3rem 1fr;
+  gap: 1rem;
+  padding: 1.75rem 0;
+  border-top: 1px solid #d8d1cb;
+}
+.commerce-step > span {
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+.commerce-step h3 {
+  margin: 0;
+  font-size: 1.3rem;
+}
+.commerce-step p {
+  margin: 0.5rem 0 1rem;
+}
+.commerce-options {
+  border: 0;
+  padding: 0;
+  margin: 1rem 0;
+  display: grid;
+  gap: 0.6rem;
+}
+.commerce-options legend {
+  font-weight: 600;
+  margin-bottom: 0.7rem;
+}
+.commerce-options label {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  padding: 1rem;
+  border: 1px solid #d8d1cb;
+  border-radius: 0.6rem;
+  background: var(--surface);
+}
+.commerce-options small {
+  margin-left: auto;
+}
+.commerce-code {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.4rem;
+}
+.commerce-code input {
+  min-width: 0;
+  flex: 1;
+  border: 1px solid #aaa;
+  border-radius: 0.4rem;
+  padding: 0.75rem;
+  background: var(--surface);
+}
+.commerce-code button,
+.commerce-outline {
+  border: 1px solid var(--secondary);
+  background: transparent;
+  border-radius: 999px;
+  padding: 0.7rem 1.25rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.commerce-summary {
+  position: sticky;
+  top: 1rem;
+}
+.commerce-summary > p {
+  margin: 0.4rem 0 1.5rem;
+}
+.commerce-line {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  border-top: 1px solid var(--hairline);
+  padding: 1rem 0;
+}
+.commerce-total {
+  font-size: 1.15rem;
+}
+.commerce-full {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  box-sizing: border-box;
+}
+.commerce-note {
+  font-size: 0.85rem;
+  color: #595653;
+}
+.commerce-state {
+  max-width: 620px;
+  text-align: center;
+  margin: auto;
+}
+.commerce-state-icon {
+  display: grid;
+  place-items: center;
+  background: var(--orb-saffron);
+  border-radius: 50%;
+  height: 4rem;
+  width: 4rem;
+  margin: 0 auto 1rem;
+  font-size: 2rem;
+}
+.commerce-state .frame-action {
+  display: table;
+  margin: 1.5rem auto 1rem;
+}
+.commerce-account .commerce-card {
+  min-width: 0;
+}
+.commerce-side {
+  background: var(--orb-saffron);
+}
+.commerce-purchase {
+  display: flex;
+  gap: 1.5rem;
+  align-items: center;
+}
+.commerce-purchase h3 {
+  margin: 0.5rem 0;
+}
+.commerce-purchase p {
+  margin: 0;
+}
+.commerce-purchase-mark {
+  display: grid;
+  place-items: center;
+  width: 5rem;
+  height: 5rem;
+  flex: none;
+  background: var(--orb-saffron);
+  border-radius: 0.6rem;
+  font-size: 2rem;
+  font-weight: 700;
+}
+.commerce-purchase-links {
+  display: grid;
+  gap: 0.5rem;
+  margin-left: auto;
+}
+.commerce-invoice {
+  max-width: 700px;
+}
+.commerce-invoice-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 2rem;
+}
+.commerce-invoice-top .ny-tag {
+  align-self: start;
+}
+.commerce [hidden] {
+  display: none !important;
+}
+.commerce a:focus-visible,
+.commerce button:focus-visible,
+.commerce input:focus-visible {
+  outline: 3px solid var(--primary);
+  outline-offset: 3px;
+}
+@media (max-width: 700px) {
+  .commerce-offers,
+  .commerce-account,
+  .commerce-checkout {
+    grid-template-columns: 1fr;
+  }
+  .commerce-summary {
+    position: static;
+  }
+  .commerce-purchase {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+  .commerce-purchase-links {
+    width: 100%;
+    margin-left: 0;
+  }
+  .commerce-step {
+    grid-template-columns: 2rem 1fr;
+  }
+}

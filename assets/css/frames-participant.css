@@ -1,0 +1,424 @@
+.participant {
+  color: var(--secondary);
+  font-family: var(--font-body);
+  max-width: 1200px;
+  margin: auto;
+}
+.participant h2,
+.participant h3,
+.participant p {
+  margin: 0;
+}
+.participant h2 {
+  font-size: clamp(2rem, 4vw, 3rem);
+  line-height: 1.08;
+  letter-spacing: -0.04em;
+}
+.participant h3 {
+  font-size: 1.3rem;
+  line-height: 1.2;
+  letter-spacing: -0.03em;
+}
+.participant p {
+  line-height: 1.55;
+  color: #55514e;
+}
+.participant a:not(.frame-action) {
+  color: inherit;
+}
+.participant__eyebrow,
+.participant__meta,
+.participant__badge,
+.participant__cards span,
+.participant__saved small,
+.participant__stats span,
+.participant__week span,
+.participant__habit-head,
+.participant__journal label {
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+}
+.participant__eyebrow {
+  display: block;
+  margin-bottom: 1rem;
+}
+.participant__heading {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 2rem;
+  margin-bottom: 2rem;
+}
+.participant__heading p {
+  margin-top: 0.7rem;
+}
+.participant__heading > a {
+  white-space: nowrap;
+}
+.participant__welcome {
+  background: var(--orb-saffron);
+  padding: clamp(2rem, 5vw, 4rem);
+  display: grid;
+  grid-template-columns: 1.4fr 1fr;
+  gap: 3rem;
+  align-items: end;
+}
+.participant__welcome h2 {
+  font-size: clamp(2.7rem, 6vw, 5rem);
+}
+.participant__welcome p {
+  margin: 1rem 0 1.5rem;
+  max-width: 30rem;
+}
+.participant__welcome-note {
+  background: var(--surface);
+  padding: 1.5rem;
+  border-radius: 1rem;
+}
+.participant__welcome-note span,
+.participant__welcome-note strong {
+  display: block;
+}
+.participant__welcome-note > span {
+  font-size: 0.7rem;
+  letter-spacing: 0.1em;
+  font-weight: 700;
+}
+.participant__welcome-note strong {
+  font-size: 1.35rem;
+  margin-top: 1rem;
+}
+.participant__welcome-note p {
+  margin: 0.4rem 0 1rem;
+}
+.participant__welcome-note a {
+  font-weight: 700;
+}
+.participant__welcome-note a span {
+  display: inline;
+}
+.participant__tasks,
+.participant__chapters,
+.participant__account-links {
+  border-top: 1px solid #d9d3ce;
+}
+.participant__tasks label,
+.participant__chapters a,
+.participant__account-links a {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  padding: 1.25rem 0;
+  border-bottom: 1px solid #d9d3ce;
+  text-decoration: none;
+}
+.participant__tasks input,
+.participant__habits input {
+  accent-color: var(--primary);
+  width: 1.25rem;
+  height: 1.25rem;
+  flex: none;
+}
+.participant__tasks label > span:nth-child(2),
+.participant__account-links a > span:first-child {
+  display: grid;
+  gap: 0.3rem;
+  flex: 1;
+}
+.participant small,
+.participant__meta {
+  color: var(--ink-meta);
+}
+.participant__task-time {
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+.participant__feature {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  background: var(--surface);
+  border-radius: 1rem;
+  overflow: hidden;
+}
+.participant__feature img {
+  width: 100%;
+  height: 100%;
+  min-height: 280px;
+  object-fit: cover;
+}
+.participant__feature > div {
+  padding: clamp(1.5rem, 4vw, 3rem);
+  display: flex;
+  align-items: flex-start;
+  flex-direction: column;
+  justify-content: center;
+}
+.participant__feature p {
+  margin: 1rem 0;
+}
+.participant__feature .frame-action {
+  margin-top: 1.5rem;
+}
+.participant__badge {
+  background: var(--orb-saffron);
+  border-radius: 99px;
+  padding: 0.7rem 1rem;
+  white-space: nowrap;
+}
+.participant__progress {
+  padding: 1.5rem;
+  background: var(--surface);
+  border-radius: 1rem;
+}
+.participant__progress-label {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 0.8rem;
+}
+.participant progress {
+  width: 100%;
+  height: 0.55rem;
+  accent-color: var(--primary);
+}
+.participant__chapters {
+  margin-top: 1.5rem;
+}
+.participant__chapters a span {
+  font-weight: 700;
+  color: #777;
+  min-width: 2rem;
+}
+.participant__chapters a strong {
+  flex: 1;
+}
+.participant__chapters a small {
+  font-size: 0.65rem;
+  letter-spacing: 0.06em;
+}
+.participant__week {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 0.5rem;
+}
+.participant__week > div {
+  background: var(--surface);
+  border-radius: 0.75rem;
+  padding: 1rem;
+  min-height: 145px;
+}
+.participant__week strong,
+.participant__week small {
+  display: block;
+}
+.participant__week strong {
+  font-size: 1.65rem;
+  margin: 0.6rem 0;
+}
+.participant__week small {
+  line-height: 1.5;
+}
+.participant__week > div:first-child {
+  background: var(--orb-saffron);
+}
+.participant__habits {
+  overflow-x: auto;
+}
+.participant__habits > div {
+  min-width: 650px;
+  display: grid;
+  grid-template-columns: minmax(170px, 2fr) repeat(7, 1fr);
+  align-items: center;
+  gap: 0.5rem;
+  padding: 1rem;
+  border-bottom: 1px solid #ddd;
+}
+.participant__habits label {
+  text-align: center;
+}
+.participant__habit-head span:not(:first-child) {
+  text-align: center;
+}
+.participant__journal {
+  display: grid;
+  grid-template-columns: 1fr 1.2fr;
+  gap: 3rem;
+  background: var(--surface);
+  padding: clamp(1.5rem, 4vw, 3rem);
+  border-radius: 1rem;
+}
+.participant__journal p {
+  margin-top: 1rem;
+}
+.participant__journal .participant__hint {
+  font-size: 0.85rem;
+}
+.participant__journal form {
+  display: grid;
+  gap: 0.75rem;
+}
+.participant__journal textarea {
+  width: 100%;
+  resize: vertical;
+  border: 1px solid #aaa;
+  border-radius: 0.5rem;
+  padding: 1rem;
+  font: inherit;
+}
+.participant__journal form > div {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+.participant__stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 1rem;
+}
+.participant__stats > div {
+  background: var(--surface);
+  border-radius: 1rem;
+  padding: 1.5rem;
+}
+.participant__stats strong {
+  display: block;
+  font-size: 3rem;
+  letter-spacing: -0.05em;
+  margin: 1rem 0 0.2rem;
+}
+.participant__cards {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 1rem;
+}
+.participant__cards > a {
+  background: var(--surface);
+  border-radius: 1rem;
+  overflow: hidden;
+  text-decoration: none;
+  padding-bottom: 1.5rem;
+}
+.participant__cards img {
+  width: 100%;
+  height: 190px;
+  object-fit: cover;
+}
+.participant__cards span,
+.participant__cards h3,
+.participant__cards p,
+.participant__cards b {
+  display: block;
+  margin: 1rem 1.25rem 0;
+}
+.participant__cards b {
+  font-size: 0.85rem;
+}
+.participant__saved {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
+}
+.participant__saved > a {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  background: var(--surface);
+  border-radius: 1rem;
+  padding: 1rem;
+  text-decoration: none;
+}
+.participant__saved img {
+  width: 110px;
+  height: 100px;
+  object-fit: cover;
+  border-radius: 0.5rem;
+}
+.participant__saved a > span {
+  display: grid;
+  gap: 0.5rem;
+  flex: 1;
+}
+.participant__saved em {
+  font-size: 0.85rem;
+  font-style: normal;
+  color: var(--ink-meta);
+}
+.participant__account {
+  display: grid;
+  grid-template-columns: 1fr 1.5fr;
+  gap: 3rem;
+}
+.participant__person {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+.participant__person > span {
+  display: grid;
+  place-items: center;
+  width: 4rem;
+  height: 4rem;
+  background: var(--orb-saffron);
+  border-radius: 50%;
+  font-weight: 700;
+}
+.participant__person p {
+  font-size: 0.85rem;
+}
+.participant__account-links a > span small {
+  display: block;
+}
+.participant :focus-visible {
+  outline: 3px solid var(--primary);
+  outline-offset: 3px;
+}
+@media (max-width: 700px) {
+  .participant__heading {
+    align-items: start;
+    flex-direction: column;
+    gap: 1rem;
+  }
+  .participant__welcome,
+  .participant__feature,
+  .participant__journal,
+  .participant__account {
+    grid-template-columns: 1fr;
+  }
+  .participant__feature img {
+    min-height: 200px;
+    max-height: 260px;
+  }
+  .participant__week {
+    grid-template-columns: repeat(4, 1fr);
+  }
+  .participant__week > div {
+    min-height: 115px;
+    padding: 0.75rem;
+  }
+  .participant__stats,
+  .participant__cards {
+    grid-template-columns: 1fr;
+  }
+  .participant__saved {
+    grid-template-columns: 1fr;
+  }
+  .participant__tasks label {
+    flex-wrap: wrap;
+  }
+  .participant__chapters a small {
+    font-size: 0.55rem;
+  }
+}
+.participant__tasks input:checked ~ .participant__task-time span:first-child,
+.participant__tasks input:not(:checked) ~ .participant__task-time span:last-child {
+  display: none;
+}
+.participant__tasks input:checked ~ span strong {
+  text-decoration: line-through;
+}
+.participant__task-time {
+  text-transform: uppercase;
+}

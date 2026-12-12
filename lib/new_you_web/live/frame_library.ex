@@ -15,6 +15,9 @@ defmodule NewYouWeb.FrameLibrary do
   embed_templates "frames/*.html"
 
   @photos [
+    {"wellness-bowl", "Colourful salad bowl"},
+    {"wellness-breakfast", "Breakfast spread with fresh fruit"},
+    {"wellness-walk", "Runner on an outdoor path"},
     {"hills", "Clouds lifting over a green mountain pass"},
     {"ridge", "Sunrise over a misty hillside"},
     {"trees", "A footbridge leading into the woods"},
@@ -55,7 +58,7 @@ defmodule NewYouWeb.FrameLibrary do
     {"1544005313", "Sample portrait 24"}
   ]
 
-  @frames [
+  @existing [
     {:cover, "Photo hero", "Heroes", "ridge",
      [
        {:title, "Heading", "h2", "A morning outside"},
@@ -923,6 +926,44 @@ defmodule NewYouWeb.FrameLibrary do
      ]}
   ]
 
+  alias NewYouWeb.FrameSets
+
+  @frames @existing ++
+            FrameSets.Navigation.frames() ++
+            FrameSets.Discovery.frames() ++
+            FrameSets.Programmes.frames() ++
+            FrameSets.Events.frames() ++
+            FrameSets.Participant.frames() ++
+            FrameSets.Wellness.frames() ++
+            FrameSets.Commerce.frames() ++ FrameSets.Support.frames()
+  @pages [
+    {:home, "Homepage", "Pages", "hikers",
+     ~w(announcement header_alpha victor romeo programme_cards partner_strip november testimonial_carousel patel_cards questions alpha_email expanded_footer)a},
+    {:programme_page, "Programme", "Pages", "sunbeams",
+     ~w(header_alpha programme_hero sticky_subnav programme_overview curriculum programme_schedule expert_intro ratings_reviews programme_comparison questions minimal_footer enrolment_bar)a},
+    {:editorial_page, "Journal article", "Pages", "lake",
+     ~w(header_charlie breadcrumbs patel_article related_content alpha_email expanded_footer)a},
+    {:today, "Today", "Pages", "meadow",
+     ~w(header_delta participant_welcome plan_today continue_learning weekly_overview recommendations event_list progress mobile_dock)a},
+    {:explore_page, "Explore", "Pages", "ridge",
+     ~w(header_charlie search_results resources content_carousel expanded_footer)a},
+    {:events_page, "Events", "Pages", "pines",
+     ~w(header_alpha event_cards event_list event_detail speaker_carousel event_experience expanded_footer)a},
+    {:checkout_page, "Checkout", "Pages", "peak", ~w(header_alpha checkout minimal_footer)a},
+    {:wellness_page, "Wellness", "Pages", "wellness-bowl",
+     ~w(header_delta daily_checkin meal_plan recipes workout guided_player mobile_dock)a},
+    {:account_page, "My account", "Pages", "forest",
+     ~w(header_delta account_overview preferences purchases subscription_management mobile_dock)a},
+    {:journal_page, "Journal index", "Pages", "boats",
+     ~w(header_charlie magazine archive alpha_split_email expanded_footer)a},
+    {:progress_page, "My progress", "Pages", "trees",
+     ~w(header_delta programme_progress habits journal progress mobile_dock)a},
+    {:community_page, "Our community", "Pages", "woodland",
+     ~w(header_alpha trust_stats member_story video_testimonials profile_golf contact_golf expanded_footer)a}
+  ]
+  @page_sections Map.new(@pages, fn {id, _, _, _, parts} -> {id, parts} end)
+  @edges ~w(cover callout uniform testimonial_charlie alpha_email alpha_split_email north login_bravo reset_password_bravo lost_password_bravo success_bravo indigo image_juliet image_indigo hotel foxtrot footer_juliet contact_golf header_alpha header_bravo header_charlie header_delta announcement mobile_dock breadcrumbs sticky_subnav minimal_footer expanded_footer enrolment_bar)a
+
   @numbered_images Map.new(1..24, fn i -> {:"image_#{i}", :"alt_#{i}"} end)
   @image_fields Map.merge(@numbered_images, %{
                   image: :alt,
@@ -958,6 +999,7 @@ defmodule NewYouWeb.FrameLibrary do
     assigns =
       assign(assigns,
         frames: @frames,
+        catalog: @pages ++ @frames,
         photos: @photos,
         sources: @sources,
         images: @image_fields,
@@ -974,6 +1016,7 @@ defmodule NewYouWeb.FrameLibrary do
     >
       <header class="frames__mast">
         <h1><strong>NewYou</strong> Frame library</h1>
+        <small>{length(@catalog) - length(@frames)} pages · {length(@frames)} layouts</small>
         <a href="/dev/design-system">Design system
         <.design_icon name="hero-arrow-up-right" size="sm" /></a>
       </header>
@@ -982,15 +1025,15 @@ defmodule NewYouWeb.FrameLibrary do
           <input type="search" placeholder="Search layouts" aria-label="Search layouts" />
           <select aria-label="Category" data-category-filter>
             <option value="">All categories</option>
-            <option :for={category <- Enum.uniq(Enum.map(@frames, &elem(&1, 2)))}>{category}</option>
+            <option :for={category <- Enum.uniq(Enum.map(@catalog, &elem(&1, 2)))}>{category}</option>
           </select>
           <nav aria-label="Layouts">
             <button
-              :for={{id, name, category, thumb, _} <- @frames}
+              :for={{id, name, category, thumb, _} <- @catalog}
               type="button"
               data-frame={id}
               data-category={category}
-              aria-pressed={to_string(id == :cover)}
+              aria-pressed={to_string(id == :home)}
             >
               <img src={"/images/guide/#{thumb}.jpg"} alt="" />
               <span><span data-label>{name}</span><small>{category}</small></span>
@@ -1000,7 +1043,7 @@ defmodule NewYouWeb.FrameLibrary do
         </aside>
         <div class="frames__workspace">
           <div class="frames__toolbar">
-            <h2 data-name>Photo hero</h2>
+            <h2 data-name>Homepage</h2>
             <div class="frames__sizes" role="group" aria-label="Preview width">
               <button
                 :for={
@@ -1033,10 +1076,18 @@ defmodule NewYouWeb.FrameLibrary do
             <iframe title="Layout preview" allowfullscreen src="/dev/frames/preview"></iframe>
           </div>
           <div class="frames__subbar">
+            <a
+              href="/dev/frames/preview#home"
+              class="ny-link"
+              target="_blank"
+              rel="noopener"
+              data-open
+            >Open full preview</a>
             <span data-dimensions></span><span role="status" data-status></span>
           </div>
           <div class="frames__tools">
             <h3>Edit example</h3>
+            <select data-part aria-label="Section to edit" hidden></select>
             <button data-reset>Reset</button>
           </div>
           <div :for={{id, _, _, _, fields} <- @frames} data-editor={id} hidden={id != :cover}>
@@ -1055,6 +1106,7 @@ defmodule NewYouWeb.FrameLibrary do
             >
               Sample links and forms. Replace social destinations and connect submission handlers before publishing.
             </p>
+            <p :if={fields == []}>Customise the links in the HEEx below.</p>
             <div class="frames__fields">
               <label :for={{key, label, selector, value} <- fields}>
                 {label}
@@ -1100,16 +1152,25 @@ defmodule NewYouWeb.FrameLibrary do
   end
 
   def preview(assigns) do
-    assigns = assign(assigns, frames: @frames)
+    assigns =
+      assign(assigns, frames: @frames, edges: @edges, pages: Jason.encode!(@page_sections))
 
     ~H"""
     <main
       id="design-system"
       class="ds-guide frame-preview"
+      phx-hook="FramePreview"
+      data-pages={@pages}
       data-live-socket="/dev/design-system/live"
       data-live-url="/dev/frames/preview"
     >
-      <div :for={{id, _, _, _, fields} <- @frames} data-example={id} hidden={id != :cover}>
+      <div
+        :for={{id, _, _, _, fields} <- @frames}
+        id={"frame-#{id}"}
+        class={["ny-section", id in @edges && "ny-section--edge"]}
+        data-example={id}
+        hidden
+      >
         {apply(__MODULE__, id, [example_values(fields)])}
       </div>
     </main>

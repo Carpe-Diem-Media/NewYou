@@ -24,7 +24,13 @@ import {Socket} from "phoenix"
 import {LiveSocket} from "phoenix_live_view"
 import {hooks as colocatedHooks} from "phoenix-colocated/new_you"
 import {DesignSystem} from "./design_system"
-import {EmailPreview, FrameLibrary} from "./frame_library"
+import navigationFrames from "./frames_navigation"
+import discoveryFrames from "./frames_discovery"
+import eventsFrames from "./frames_events"
+import participantFrames from "./frames_participant"
+import commerceFrames from "./frames_commerce"
+import supportFrames from "./frames_support"
+import {EmailPreview, FrameLibrary, FramePreview} from "./frame_library"
 import {AccountPreview, FrameSlider, RomeoCards} from "./interactive_frames"
 import {PhotoGallery} from "./photo_gallery"
 import {ArticleGuide, ContactPreview} from "./journal_frames"
@@ -41,7 +47,9 @@ const liveSocket = new LiveSocket(guide ? guide.dataset.liveSocket : "/live", So
   longPollFallbackMs: 2500,
   params: {_csrf_token: csrfToken},
   hooks: {
-    ...colocatedHooks, DesignSystem, PhotoGallery, MediaViewer, EmailPreview,
+    ...colocatedHooks, FramePreview,
+    ...navigationFrames, ...discoveryFrames, ...eventsFrames, ...participantFrames, ...commerceFrames, ...supportFrames,
+    DesignSystem, PhotoGallery, MediaViewer, EmailPreview,
     ArticleGuide, ContactPreview, FrameLibrary, AccountPreview, FrameSlider, BravoTimeline: FrameSlider, RomeoCards,
   },
 })

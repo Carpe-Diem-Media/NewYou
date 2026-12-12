@@ -1,0 +1,173 @@
+.ny-register,
+.ny-flow,
+.ny-message {
+  margin: auto;
+  max-inline-size: 36rem;
+}
+.ny-register:has(> img) {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--fluid-space);
+  max-inline-size: 68rem;
+}
+.ny-register > img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: var(--radius);
+}
+.ny-register header,
+.ny-register form,
+.ny-flow form,
+.ny-message,
+.ny-dialog form,
+.ny-policy nav,
+.ny-policy section {
+  @apply grid gap-design-base;
+}
+.ny-register form {
+  @apply mt-design-lg;
+}
+.ny-register form > div {
+  @apply grid grid-cols-2 gap-design-md;
+}
+:is(.ny-register, .ny-flow) :is(input:not([type="checkbox"], [type="radio"]), select) {
+  @apply block w-full min-w-0 border border-design-hairline-cool rounded-design-sm p-design-md mt-design-xs;
+}
+:is(.ny-register, .ny-flow) label {
+  min-width: 0;
+  font-weight: 500;
+}
+:is(.ny-register, .ny-flow) input {
+  accent-color: var(--primary);
+}
+.ny-flow {
+  max-inline-size: 50rem;
+}
+.ny-flow progress {
+  width: 100%;
+  accent-color: var(--primary);
+}
+.ny-flow fieldset,
+.ny-flow__actions {
+  @apply flex flex-wrap gap-design-md mt-design-lg;
+}
+.ny-flow legend,
+.ny-policy h3,
+.ny-dialog h3 {
+  @apply text-design-heading-sm font-design-bold mb-design-base;
+}
+.ny-flow fieldset label {
+  @apply p-design-base rounded-design-sm border border-design-hairline cursor-pointer;
+  flex: 1 1 10rem;
+}
+.ny-flow label:has(:checked) {
+  background: var(--canvas);
+  border-color: currentColor;
+}
+.ny-flow label img {
+  @apply my-design-md w-full object-cover rounded-design-sm;
+  aspect-ratio: 1.35;
+}
+.ny-flow button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.ny-flow__actions :last-child,
+.ny-flow__actions [data-next] {
+  margin-inline-start: auto;
+}
+.ny-message {
+  justify-items: center;
+  text-align: center;
+  padding-block: var(--fluid-space);
+}
+.ny-message > :first-child {
+  box-sizing: content-box;
+  background: var(--orb-saffron);
+  padding: 1rem;
+  border-radius: 50%;
+}
+.ny-notice {
+  @apply flex items-center gap-design-md p-design-base mb-design-base rounded-design-sm;
+  background: var(--orb-saffron);
+  color: var(--ink-strong);
+}
+.ny-notice p {
+  flex: 1;
+}
+.ny-feedback button {
+  margin: 0.75rem 0.75rem 0 0;
+}
+.ny-toast {
+  position: fixed;
+  bottom: 1rem;
+  right: 1rem;
+  background: var(--ink-strong);
+  color: var(--surface);
+  padding: 1rem;
+  border-radius: var(--radius);
+}
+.ny-dialog {
+  margin: auto;
+  padding: 2rem;
+  width: min(26rem, 95vw);
+  border-radius: var(--radius);
+}
+.ny-dialog::backdrop {
+  background: rgb(0 0 0 / 0.5);
+}
+.ny-dialog--drawer {
+  margin-right: 0;
+  height: 100%;
+  max-height: 100%;
+  border-radius: 0;
+}
+.ny-dialog--sheet {
+  margin-bottom: 0;
+  border-radius: var(--radius) var(--radius) 0 0;
+}
+.ny-policy {
+  display: grid;
+  grid-template-columns: 1fr 3fr;
+  gap: var(--fluid-space);
+  align-items: start;
+}
+.ny-policy nav {
+  position: sticky;
+  top: 1rem;
+}
+.ny-policy section {
+  margin-bottom: var(--fluid-space);
+}
+.ny-loading .ny-grid {
+  margin-top: 2rem;
+}
+.ny-loading span {
+  display: block;
+  height: 10rem;
+  background: var(--hairline);
+  border-radius: var(--radius);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ny-loading span {
+    animation: ny-loading-pulse 1.6s ease-in-out infinite alternate;
+  }
+  @keyframes ny-loading-pulse {
+    to {
+      opacity: 0.4;
+    }
+  }
+}
+@media (width < 744px) {
+  .ny-register:has(> img),
+  .ny-policy {
+    grid-template-columns: 1fr;
+  }
+  .ny-register > img {
+    height: 12rem;
+  }
+  .ny-policy nav {
+    position: static;
+  }
+}

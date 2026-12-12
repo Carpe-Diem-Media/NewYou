@@ -1,0 +1,144 @@
+.wellness {
+  color: var(--secondary);
+}
+.wellness h3 {
+  font-size: 1.35rem;
+  line-height: 1.25;
+  margin: 1rem 0 0.6rem;
+}
+.wellness p {
+  line-height: 1.5;
+}
+.wellness__cards,
+.wellness__split {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.5rem;
+}
+.wellness__card,
+.wellness__feature {
+  overflow: hidden;
+  background: var(--surface);
+  border-radius: 1rem;
+}
+.wellness__card img,
+.wellness__feature img,
+.wellness__hero-image {
+  width: 100%;
+  object-fit: cover;
+  aspect-ratio: 16 / 10;
+}
+.wellness__card > div,
+.wellness__feature > div {
+  padding: clamp(1.5rem, 3vw, 2.5rem);
+}
+.wellness__card .ny-link,
+.wellness__feature .frame-action {
+  display: inline-flex;
+  margin-top: 1rem;
+}
+.wellness__feature {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: center;
+}
+.wellness__feature img {
+  height: 100%;
+}
+.wellness__hero-image {
+  height: 100%;
+  border-radius: 1rem;
+}
+.wellness__week {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin-bottom: 1.5rem;
+}
+.wellness__week > div {
+  display: grid;
+  align-content: start;
+  gap: 1rem;
+  background: var(--surface);
+  border-radius: 1rem;
+  padding: 1.25rem;
+}
+.wellness__week strong {
+  border-bottom: 2px solid var(--orb-saffron);
+  padding-bottom: 0.75rem;
+}
+.wellness__week span,
+.wellness__meta {
+  color: var(--ink-muted);
+  font-size: 0.9rem;
+}
+.wellness__checklist,
+.wellness__checkin {
+  max-width: 48rem;
+}
+.wellness__checklist label {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.8rem 0;
+  border-bottom: 1px solid var(--hairline);
+}
+.wellness__checklist .ny-link {
+  display: inline-block;
+  margin-top: 1.5rem;
+}
+.wellness input {
+  accent-color: var(--secondary);
+  width: 1.2rem;
+  height: 1.2rem;
+}
+.wellness fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0 0 1.5rem;
+}
+.wellness legend {
+  font-weight: 700;
+  margin-bottom: 0.75rem;
+}
+.wellness__choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+.wellness__choices label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  border: 1px solid var(--ink-meta);
+  border-radius: 999px;
+  padding: 0.7rem 1rem;
+}
+.wellness__video {
+  width: 100%;
+  border-radius: 1rem;
+  background: var(--secondary);
+}
+.wellness li {
+  margin: 0.6rem 0;
+}
+.wellness :focus-visible {
+  outline: 3px solid var(--primary);
+  outline-offset: 3px;
+}
+@media (max-width: 743px) {
+  .wellness__cards,
+  .wellness__split,
+  .wellness__feature {
+    grid-template-columns: 1fr;
+  }
+  .wellness__week {
+    grid-template-columns: 1fr;
+  }
+  .wellness__week > div {
+    grid-template-columns: 1fr 1fr;
+  }
+  .wellness__week strong {
+    grid-column: 1 / -1;
+  }
+}

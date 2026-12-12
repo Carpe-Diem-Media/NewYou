@@ -1110,3 +1110,37 @@ editable fields, target selectors and defaults in
 [editor](../../assets/js/frame_library.js) updates text and photo attributes
 without evaluating user input. The dark backdrop is a guide comparison,
 not a new application theme.
+
+### Assembling pages in the frame library
+
+Open `/dev/frames#home` and choose **Pages**. The 12 compositions cover home,
+programmes, the journal index and article, Explore, events, community,
+checkout, Today, progress, wellness and account. Each page is an ordered list
+of existing section IDs in [FrameLibrary](../../lib/new_you_web/live/frame_library.ex).
+The editor and full preview use the same markup. Use each section once per
+composition so its IDs, links and hooks remain unique.
+
+Choose a section under **Edit example** to change its text or images in place.
+Reset restores that section. Copy HEEx includes the entire selected page.
+Edits follow a section across compositions in the same tab. **Open full preview**
+opens a fresh example with default content. Use `/dev/frames/preview#today`
+to open the participant view directly. The browser Back button returns to
+the previous example.
+
+Register related templates in [frame sets](../../lib/new_you_web/live/frame_sets/).
+Use the [shared section styles](../../assets/css/frames-shared.css) for
+spacing and typography. Put full-width sections in the edge list and keep
+their outer corners square. Replace sample IDs, links, media, amounts and
+copy when integrating a section. Keep the relevant hooks in the calling app.
+
+Registration, verification, questionnaire progress, notes, preferences,
+event signup and checkout are local examples. Use synthetic values only.
+The discount example accepts WALK10. No email, payment, enrolment or
+account change takes place. Sample quotes, ratings, partner names and
+figures are fictional. The workout, guided player and event examples use
+a local outdoor clip as a stand-in for the final media.
+
+The three additional local [Unsplash](https://unsplash.com/license) photos
+show a [salad bowl](https://images.unsplash.com/photo-1512621776951-a57141f2eefd),
+[breakfast](https://images.unsplash.com/photo-1490645935967-10de6ba17061) and
+[a runner](https://images.unsplash.com/photo-1476480862126-209bfaa8edc8).
