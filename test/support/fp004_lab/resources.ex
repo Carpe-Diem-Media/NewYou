@@ -3,6 +3,8 @@ defmodule NewYou.FP004Lab.Domain do
 
   resources do
     resource NewYou.FP004Lab.Authority
+    resource NewYou.FP004Lab.Policy
+    resource NewYou.FP004Lab.Hold
     resource NewYou.FP004Lab.Event
   end
 end
@@ -104,6 +106,11 @@ defmodule NewYou.FP004Lab.Event do
       public? false
     end
 
+    update :disposition do
+      public? false
+      accept [:value, :field, :disposition, :disposition_version, :disposed_at]
+    end
+
     create :record do
       public? false
 
@@ -139,7 +146,17 @@ defmodule NewYou.FP004Lab.Event do
       public?: false
 
     attribute :source, :atom, default: :synthetic_self_report, allow_nil?: false, public?: false
-    attribute :value, :string, allow_nil?: false, public?: false, sensitive?: true
+    attribute :value, :string, public?: false, sensitive?: true
+
+    attribute :disposition_version, :integer, public?: false
+    attribute :disposed_at, :utc_datetime_usec, public?: false
+
+    attribute :disposition, :atom,
+      allow_nil?: false,
+      default: :active,
+      constraints: [one_of: [:active, :deferred, :restricted, :disposed]],
+      public?: false
+
     attribute :parent_id, :uuid, public?: false
     attribute :effective_at, :utc_datetime_usec, allow_nil?: false, public?: false
     attribute :version, :integer, allow_nil?: false, public?: false
@@ -149,5 +166,99 @@ defmodule NewYou.FP004Lab.Event do
 
   identities do
     identity :operation, [:subject_id, :operation_id]
+  end
+end
+
+defmodule NewYou.FP004Lab.Policy do
+  use Ash.Resource,
+    otp_app: :new_you,
+    domain: NewYou.FP004Lab.Domain,
+    data_layer: AshPostgres.DataLayer,
+    authorizers: [Ash.Policy.Authorizer]
+
+  postgres do
+    table "fp004_lab_policies"
+    repo NewYou.Repo
+  end
+
+  actions do
+    read :read do
+      primary? true
+      public? false
+    end
+
+    create :set do
+      public? false
+      accept [:subject_id, :family_id, :version, :mode, :reason, :purpose_id, :authority_id]
+    end
+  end
+
+  policies do
+    policy always() do
+      forbid_if always()
+    end
+  end
+
+  attributes do
+    uuid_primary_key :id
+    attribute :subject_id, :uuid, allow_nil?: false
+    attribute :family_id, :uuid, allow_nil?: false
+    attribute :version, :integer, allow_nil?: false
+    attribute :mode, :atom, allow_nil?: false, constraints: [one_of: [:remove, :restricted]]
+    attribute :authority_id, :uuid, allow_nil?: false
+    create_timestamp :issued_at, type: :utc_datetime_usec
+    attribute :reason, :string, allow_nil?: false
+    attribute :purpose_id, :uuid, sensitive?: true
+  end
+
+  identities do
+    identity :family, [:subject_id, :family_id, :version]
+  end
+end
+
+defmodule NewYou.FP004Lab.Hold do
+  use Ash.Resource,
+    otp_app: :new_you,
+    domain: NewYou.FP004Lab.Domain,
+    data_layer: AshPostgres.DataLayer,
+    authorizers: [Ash.Policy.Authorizer]
+
+  postgres do
+    table "fp004_lab_holds"
+    repo NewYou.Repo
+  end
+
+  actions do
+    read :read do
+      primary? true
+      public? false
+    end
+
+    create :place do
+      public? false
+      accept [:id, :subject_id, :family_id, :reason, :authority_id, :review_at]
+    end
+
+    update :release do
+      public? false
+      accept [:released_at]
+    end
+  end
+
+  policies do
+    policy always() do
+      forbid_if always()
+    end
+  end
+
+  attributes do
+    attribute :id, :uuid, primary_key?: true, allow_nil?: false, writable?: true
+    attribute :subject_id, :uuid, allow_nil?: false
+    attribute :family_id, :uuid, allow_nil?: false
+    attribute :authority_id, :uuid, allow_nil?: false
+    create_timestamp :issued_at, type: :utc_datetime_usec
+    attribute :reason, :string, allow_nil?: false
+    attribute :review_at, :utc_datetime_usec, allow_nil?: false
+    attribute :released_at, :utc_datetime_usec
   end
 end

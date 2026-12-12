@@ -30,6 +30,33 @@ defmodule NewYou.FP004Lab.Migration do
              name: :fp004_lab_authorities_session_index
            )
 
+    create table(:fp004_lab_policies, primary_key: false) do
+      add :id, :uuid, primary_key: true
+      add :subject_id, :uuid, null: false
+      add :family_id, :uuid, null: false
+      add :version, :integer, null: false
+      add :mode, :text, null: false
+      add :reason, :text, null: false
+      add :authority_id, references(:fp004_lab_authorities, type: :uuid), null: false
+      add :issued_at, :utc_datetime_usec, null: false
+      add :purpose_id, :uuid
+    end
+
+    create unique_index(:fp004_lab_policies, [:subject_id, :family_id, :version],
+             name: :fp004_lab_policies_family_index
+           )
+
+    create table(:fp004_lab_holds, primary_key: false) do
+      add :id, :uuid, primary_key: true
+      add :subject_id, :uuid, null: false
+      add :family_id, :uuid, null: false
+      add :reason, :text, null: false
+      add :authority_id, references(:fp004_lab_authorities, type: :uuid), null: false
+      add :issued_at, :utc_datetime_usec, null: false
+      add :review_at, :utc_datetime_usec, null: false
+      add :released_at, :utc_datetime_usec
+    end
+
     create table(:fp004_lab_events, primary_key: false) do
       add :id, :uuid, primary_key: true
       add :subject_id, :uuid, null: false
@@ -37,7 +64,10 @@ defmodule NewYou.FP004Lab.Migration do
       add :operation_id, :uuid, null: false
       add :kind, :text, null: false
       add :source, :text, null: false
-      add :value, :text, null: false
+      add :value, :text
+      add :disposition_version, :integer
+      add :disposed_at, :utc_datetime_usec
+      add :disposition, :text, null: false, default: "active"
       add :parent_id, references(:fp004_lab_events, type: :uuid), null: true
       add :effective_at, :utc_datetime_usec, null: false
       add :version, :integer, null: false
@@ -53,8 +83,15 @@ defmodule NewYou.FP004Lab.Migration do
     create unique_index(:fp004_lab_events, [:parent_id])
 
     create constraint(:fp004_lab_events, :fp004_lab_source,
-             check:
-               "source = 'synthetic_self_report' AND ((field IS NULL AND value IN ('synthetic', 'synthetic-a', 'synthetic-b')) OR (field IS NOT NULL AND value IN ('negative', 'unknown', 'present', 'not_tested', 'prefer_not_to_answer')))"
+             check: """
+             source = 'synthetic_self_report' AND (
+               (disposition = 'disposed' AND value IS NULL AND field IS NULL) OR
+               (disposition IN ('active', 'deferred', 'restricted') AND value IS NOT NULL AND (
+                 (field IS NULL AND value IN ('synthetic', 'synthetic-a', 'synthetic-b')) OR
+                 (field IS NOT NULL AND value IN ('negative', 'unknown', 'present', 'not_tested', 'prefer_not_to_answer'))
+               ))
+             )
+             """
            )
 
     create constraint(:fp004_lab_events, :fp004_lab_kind,
