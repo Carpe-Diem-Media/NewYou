@@ -1013,7 +1013,7 @@ Run [the Chrome checks](../../test/assets/photo_sections_browser.mjs) with the s
 
 ## Frame library
 
-Open `/dev/frames` to search the six section examples by name or category.
+Open `/dev/frames` to search the twelve section examples by name or category.
 The phone, tablet and desktop controls resize the actual preview document at
 `/dev/frames/preview`. The moon button changes the preview background only.
 These routes use the guide's sessionless DEV/TEST boundary.
@@ -1024,6 +1024,23 @@ values and the same [templates](../../lib/new_you_web/live/frames) Phoenix
 compiles for the preview. Replace sample IDs and links in the destination.
 Import the components used by the snippet from
 `NewYouWeb.Components.Design.{Section, PhotoSections, Card, Link, Icon}`.
+
+The [feature frames](../../assets/css/feature-frames.css) include Jakarta Media
+and Testimonials, the Tango, Uniform and Golf calls to action, and Gallery Bravo.
+Keep the [MediaViewer hook](../../assets/js/media_viewer.js) and a unique section
+ID for the video and gallery dialogs. Bravo shows five tiles and two more photos
+in the viewer. Its buttons, arrow keys and horizontal swipes cycle through all seven.
+
+The silent [flower clip](https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4)
+comes from MDN’s CC0 examples. The six stock portraits
+([1](https://images.unsplash.com/photo-1494790108377-be9c29b29330),
+[2](https://images.unsplash.com/photo-1500648767791-00dcc994a43e),
+[3](https://images.unsplash.com/photo-1531123897727-8f129e1688ce),
+[4](https://images.unsplash.com/photo-1506794778202-cad84cf45f1d),
+[5](https://images.unsplash.com/photo-1534528741775-53994a69daeb),
+[6](https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d))
+use the [Unsplash License](https://unsplash.com/license).
+Replace the sample portraits, fictional testimonials and ratings before publication.
 
 To add a layout, put its template in the frames directory and register its
 editable fields, target selectors and defaults in

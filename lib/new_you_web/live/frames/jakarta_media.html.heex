@@ -1,0 +1,31 @@
+<section class="jakarta" id="walk-film" phx-hook="MediaViewer">
+  <header class="trail-copy">
+    <p class="trail-copy__label">{@label}</p>
+    <h2>{@title}</h2>
+    <p>{@body}</p>
+  </header>
+  <div class="jakarta__grid">
+    <img class="jakarta__portrait" data-photo="1" src={@image} alt={@alt} />
+    <button class="jakarta__film" type="button" data-open aria-label="Play video">
+      <img data-photo="2" src={@second_image} alt="" />
+      <span>
+        <.design_icon name="hero-play-solid" />
+      </span>
+    </button>
+    <img class="jakarta__detail" data-photo="3" src={@third_image} alt={@third_alt} />
+    <div class="jakarta__note">
+      <.design_icon name="hero-check-circle" />
+      <p class="trail-copy__label">{@tag}</p>
+      <h3>{@first}</h3>
+      <p>{@second_body}</p>
+    </div>
+  </div>
+  <dialog class="media-viewer" aria-label="Trail film">
+    <form method="dialog">
+      <button type="submit" aria-label="Close">
+        <.design_icon name="hero-x-mark" />
+      </button>
+    </form>
+    <video controls preload="none" src={@video}></video>
+  </dialog>
+</section>

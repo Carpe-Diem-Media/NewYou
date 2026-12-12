@@ -20,7 +20,13 @@ defmodule NewYouWeb.FrameLibrary do
     {"lake", "A cabin on the shore of a mountain lake"},
     {"mountains", "Pine trees beneath a granite cliff"},
     {"forest", "Sunlight falling on a forest path"},
-    {"peak", "Snowy peaks above a valley"}
+    {"peak", "Snowy peaks above a valley"},
+    {"1494790108377", "Sample portrait 1"},
+    {"1500648767791", "Sample portrait 2"},
+    {"1531123897727", "Sample portrait 3"},
+    {"1506794778202", "Sample portrait 4"},
+    {"1534528741775", "Sample portrait 5"},
+    {"1507003211169", "Sample portrait 6"}
   ]
 
   @frames [
@@ -83,10 +89,119 @@ defmodule NewYouWeb.FrameLibrary do
        {:title, "Heading", "h2", "Plan your walk"},
        {:body, "Introduction", "p", "Find out where to meet and what to pack."},
        {:action, "Link text", "a span", "Read the FAQ"}
+     ]},
+    {:jakarta_media, "Jakarta Media", "Media", "trees",
+     [
+       {:label, "Eyebrow", ".trail-copy__label", "Field notes"},
+       {:title, "Heading", "h2", "A closer look at the forest"},
+       {:body, "Introduction", ".trail-copy > p:last-of-type",
+        "Follow the boardwalk into the trees. The smallest sights are often right beside your feet."},
+       {:image, "Photo 1", "[data-photo=\"1\"]", "trees"},
+       {:second_image, "Photo 2", "[data-photo=\"2\"]", "forest"},
+       {:third_image, "Photo 3", "[data-photo=\"3\"]", "lake"},
+       {:tag, "Feature label", ".jakarta__note .trail-copy__label", "Trail tip"},
+       {:first, "Feature heading", "h3", "Look along the water’s edge"},
+       {:second_body, "Feature description", ".jakarta__note p:last-child",
+        "Wildflowers grow in the sunny gaps between the reeds."},
+       {:video, "Video URL", "video", "/images/guide/flower.mp4"}
+     ]},
+    {:tango, "Tango CTA", "Actions", "lake",
+     [
+       {:label, "Eyebrow", ".trail-copy__label", "Weekend walks"},
+       {:title, "Heading", "h2", "Take the path by the lake"},
+       {:body, "Introduction", ".trail-copy > p:last-of-type",
+        "Start at the footbridge, follow the shoreline and finish with a view of the mountains."},
+       {:action, "Link text", "a span", "Explore the stops"},
+       {:image, "Photo 1", "[data-photo=\"1\"]", "lake"},
+       {:second_image, "Photo 2", "[data-photo=\"2\"]", "trees"},
+       {:third_image, "Photo 3", "[data-photo=\"3\"]", "mountains"}
+     ]},
+    {:uniform, "Uniform CTA", "Actions", "forest",
+     [
+       {:label, "Eyebrow", ".trail-copy__label", "The photo journal"},
+       {:title, "Heading", "h2", "From first light to the summit"},
+       {:body, "Introduction", ".trail-copy > p:last-of-type",
+        "See the trail through the changing light, from the first bend in the woods to the last climb."},
+       {:action, "Link text", "a span", "View the gallery"},
+       {:image, "Photo 1", "[data-photo=\"1\"]", "forest"},
+       {:second_image, "Photo 2", "[data-photo=\"2\"]", "hills"},
+       {:third_image, "Photo 3", "[data-photo=\"3\"]", "peak"}
+     ]},
+    {:bravo, "Gallery Bravo", "Media", "lake",
+     [
+       {:image, "Photo 1", "[data-photo=\"1\"]", "lake"},
+       {:second_image, "Photo 2", "[data-photo=\"2\"]", "forest"},
+       {:third_image, "Photo 3", "[data-photo=\"3\"]", "ridge"},
+       {:fourth_image, "Photo 4", "[data-photo=\"4\"]", "trees"},
+       {:fifth_image, "Photo 5", "[data-photo=\"5\"]", "peak"},
+       {:action, "Gallery link", ".bravo__more strong", "See all 7 photos"},
+       {:sixth_image, "Photo 6", "[data-photo=\"6\"]", "mountains"},
+       {:seventh_image, "Photo 7", "[data-photo=\"7\"]", "hills"}
+     ]},
+    {:jakarta_testimonials, "Jakarta Testimonials", "Content", "ridge",
+     [
+       {:label, "Eyebrow", ".trail-copy__label", "Walkers’ stories"},
+       {:title, "Heading", "h2", "A morning worth sharing"},
+       {:body, "Introduction", ".trail-copy > p:last-of-type",
+        "What walkers remember about their first trip around the lake."},
+       {:quote, "Quote 1", ".jakarta__story:nth-of-type(1) blockquote",
+        "“We reached the lake just as the mist lifted. My daughter still talks about the little cabin on the far bank.”"},
+       {:image, "Photo 1", "[data-photo=\"1\"]", "1494790108377"},
+       {:name, "Name", ".jakarta__story:nth-of-type(1) strong", "Mia"},
+       {:role, "Byline", ".jakarta__story:nth-of-type(1) span", "Family walk"},
+       {:rating, "Score", ".jakarta__rating strong", "4.9"},
+       {:rating_label, "Score label", ".jakarta__rating span", "Average rating"},
+       {:count, "Review count", ".jakarta__rating p", "From 128 reviews"},
+       {:second_image, "Photo 2", "[data-photo=\"2\"]", "ridge"},
+       {:second_quote, "Quote 2", ".jakarta__story:nth-of-type(2) blockquote",
+        "“I came on my own and had company before the first bend.”"},
+       {:third_image, "Photo 3", "[data-photo=\"3\"]", "1500648767791"},
+       {:second_name, "Name", ".jakarta__story:nth-of-type(2) strong", "Ben"},
+       {:second_role, "Byline", ".jakarta__story:nth-of-type(2) span", "Saturday group"},
+       {:third_quote, "Quote 3", ".jakarta__story:nth-of-type(3) blockquote",
+        "“We took the short loop and still had time for a picnic.”"},
+       {:fourth_image, "Photo 4", "[data-photo=\"4\"]", "1531123897727"},
+       {:third_name, "Name", ".jakarta__story:nth-of-type(3) strong", "Lindi"},
+       {:third_role, "Byline", ".jakarta__story:nth-of-type(3) span", "Lakeside walk"}
+     ]},
+    {:golf, "Golf CTA", "Actions", "1494790108377",
+     [
+       {:label, "Eyebrow", ".trail-copy__label", "The walking group"},
+       {:title, "Heading", "h2", "Meet us at the trailhead"},
+       {:body, "Introduction", ".trail-copy > p:last-of-type",
+        "Join the Saturday walk. Choose the lakeside loop or head up to the ridge with a few new faces."},
+       {:action, "Link text", "a span", "Find the route"},
+       {:secondary, "Second link", "a + a", "What to bring"},
+       {:image, "Photo 1", "[data-photo=\"1\"]", "1494790108377"},
+       {:quote, "Quote 1", ".golf__people figure:nth-child(1) q", "Loved the view."},
+       {:name, "Name", ".golf__people figure:nth-child(1) strong", "Mia"},
+       {:second_image, "Photo 2", "[data-photo=\"2\"]", "1500648767791"},
+       {:second_quote, "Quote 2", ".golf__people figure:nth-child(2) q", "My first hike!"},
+       {:second_name, "Name", ".golf__people figure:nth-child(2) strong", "Ben"},
+       {:third_image, "Photo 3", "[data-photo=\"3\"]", "1531123897727"},
+       {:third_quote, "Quote 3", ".golf__people figure:nth-child(3) q", "A quiet start."},
+       {:third_name, "Name", ".golf__people figure:nth-child(3) strong", "Lindi"},
+       {:fourth_image, "Photo 4", "[data-photo=\"4\"]", "1506794778202"},
+       {:fourth_quote, "Quote 4", ".golf__people figure:nth-child(4) q", "Great company."},
+       {:fourth_name, "Name", ".golf__people figure:nth-child(4) strong", "Finn"},
+       {:fifth_image, "Photo 5", "[data-photo=\"5\"]", "1534528741775"},
+       {:fifth_quote, "Quote 5", ".golf__people figure:nth-child(5) q", "Back next week."},
+       {:fifth_name, "Name", ".golf__people figure:nth-child(5) strong", "Anna"},
+       {:sixth_image, "Photo 6", "[data-photo=\"6\"]", "1507003211169"},
+       {:sixth_quote, "Quote 6", ".golf__people figure:nth-child(6) q", "Worth the climb."},
+       {:sixth_name, "Name", ".golf__people figure:nth-child(6) strong", "Sam"}
      ]}
   ]
 
-  @image_fields %{image: :alt, second_image: :second_alt, third_image: :third_alt}
+  @image_fields %{
+    image: :alt,
+    second_image: :second_alt,
+    third_image: :third_alt,
+    fourth_image: :fourth_alt,
+    fifth_image: :fifth_alt,
+    sixth_image: :sixth_alt,
+    seventh_image: :seventh_alt
+  }
   @long_fields [:intro, :body, :second_body, :third_body]
 
   @sources Map.new(@frames, fn {id, _, _, _, _} ->
@@ -180,6 +295,9 @@ defmodule NewYouWeb.FrameLibrary do
             <button data-reset>Reset</button>
           </div>
           <div :for={{id, _, _, _, fields} <- @frames} data-editor={id} hidden={id != :cover}>
+            <p :if={id in [:jakarta_testimonials, :golf]} class="frames__note">
+              Stock portraits illustrate fictional quotes and ratings. Replace them before publishing.
+            </p>
             <div class="frames__fields">
               <label :for={{key, label, selector, value} <- fields}>
                 {label}

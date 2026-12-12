@@ -81,6 +81,7 @@
 .frames__source pre { @apply overflow-x-auto bg-design-surface p-design-base mt-design-base; }
 .frames__note { @apply mt-design-base text-design-ink-muted; }
 @media (width >= 744px) {
+  .frames__catalog nav { max-block-size: 62dvh; overflow-y: auto; }
   .frames__body { grid-template-columns: minmax(0, 1fr) minmax(0, 3fr); }
 }
 @media (width < 744px) {
@@ -92,7 +93,7 @@
 }
 
 .frame-preview.ds-guide { min-block-size: 0; }
-.frame-preview [data-example]:not([data-example="cover"], [data-example="callout"]) {
+.frame-preview [data-example]:not([data-example="cover"], [data-example="callout"], [data-example="uniform"]) {
   padding: var(--fluid-space);
 }
 .frame-preview[data-dark="true"],
@@ -111,3 +112,8 @@
 }
 .frame-preview[data-dark="true"] .photo-hero::before { background: var(--design-overlay); }
 .frame-preview .ds-section-media img { inline-size: 100%; }
+.frame-preview:has(dialog[open]) { min-block-size: min(80vw, 45rem); }
+.frame-preview[data-dark="true"] :is(.golf, .tango) .trail-copy__actions a:first-child {
+  background: var(--orb-saffron);
+  color: var(--ink-strong);
+}

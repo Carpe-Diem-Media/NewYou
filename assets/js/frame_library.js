@@ -41,6 +41,8 @@ export const FrameLibrary = {
             if (target.getAttribute("src") !== input.value) target.src = input.value
             if (target.alt && target.alt !== alt) target.alt = alt
           }
+        } else if (target?.tagName === "VIDEO") {
+          if (target.getAttribute("src") !== input.value) target.src = input.value
         } else if (target) {
           target.textContent = input.value
         }
@@ -51,6 +53,7 @@ export const FrameLibrary = {
       resize()
     }
     const select = button => {
+      preview?.querySelector("dialog[open]")?.close()
       selected = button
       for (const item of buttons) item.setAttribute("aria-pressed", item === button)
       find("[data-name]").textContent = button.querySelector("[data-label]").textContent
