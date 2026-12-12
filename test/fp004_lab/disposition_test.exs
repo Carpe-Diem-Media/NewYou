@@ -9,7 +9,7 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
     end
 
     setup do
-      :ok = Sandbox.checkout(Repo)
+      :ok = Sandbox.checkout(Repo, sandbox: false)
       FP004Lab.Fixture.subject()
     end
 
@@ -32,12 +32,7 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
 
       assert :ok = FP004Lab.dispose(c.subject, c.owner, first.id, 1)
 
-      for id <- [first.id, second.id] do
-        tombstone = Ash.get!(NewYou.FP004Lab.Event, id, authorize?: false)
-        assert tombstone.disposition == :disposed
-        assert tombstone.value == nil
-      end
-
+      assert_family(c, [first, second], :disposed, 1)
       assert {:ok, :already_disposed} = FP004Lab.dispose(c.subject, c.owner, first.id, 1)
 
       assert {:error, :denied} =
@@ -77,6 +72,16 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
     test "overlapping holds defer only their family until the last release", c do
       assert {:ok, first} = FP004Lab.write(c.subject, c.credentials, c.input)
 
+      correction =
+        Map.merge(c.input, %{
+          kind: :correction,
+          parent_id: first.id,
+          operation_id: Ecto.UUID.generate()
+        })
+
+      assert {:ok, child} = FP004Lab.write(c.subject, c.credentials, correction)
+      members = [first, child]
+
       assert {:ok, sibling} =
                FP004Lab.write(
                  c.subject,
@@ -97,6 +102,8 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
                  DateTime.add(DateTime.utc_now(), 1, :day)
                )
 
+      assert_family(c, members, :active, nil)
+
       assert {:ok, b} =
                FP004Lab.place_hold(
                  c.subject,
@@ -107,15 +114,35 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
                  DateTime.add(DateTime.utc_now(), 1, :day)
                )
 
+      assert_family(c, members, :active, nil)
       assert {:ok, :deferred} = FP004Lab.dispose(c.subject, c.owner, first.id, 1)
+      assert_family(c, members, :deferred, 1)
       assert {:ok, [only]} = FP004Lab.history(c.subject, c.credentials)
       assert only.id == sibling.id
       assert {:error, :denied} = FP004Lab.write(c.subject, c.credentials, c.input)
-      assert_edit_denied(c, first.id)
+      assert_edit_denied(c, child.id)
+
+      assert {:ok, 1} =
+               FP004Lab.set_policy(
+                 c.subject,
+                 c.owner,
+                 sibling.id,
+                 :remove,
+                 :fixture_basis,
+                 nil,
+                 0
+               )
+
+      assert :ok = FP004Lab.dispose(c.subject, c.owner, sibling.id, 1)
+      assert_family(c, [sibling], :disposed, 1)
       assert :ok = FP004Lab.release_hold(c.subject, c.owner, a)
+      assert_family(c, members, :deferred, 1)
       assert :ok = FP004Lab.release_hold(c.subject, c.owner, a)
+      assert_family(c, members, :deferred, 1)
       assert {:ok, :deferred} = FP004Lab.dispose(c.subject, c.owner, first.id, 1)
+      assert_family(c, members, :deferred, 1)
       assert :ok = FP004Lab.release_hold(c.subject, c.owner, b)
+      assert_family(c, members, :deferred, 1)
       assert :ok = FP004Lab.dispose(c.subject, c.owner, first.id, 1)
 
       assert {:error, :denied} =
@@ -128,12 +155,27 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
                  DateTime.add(DateTime.utc_now(), 1, :day)
                )
 
-      assert {:ok, [remaining]} = FP004Lab.history(c.subject, c.credentials)
-      assert remaining.id == sibling.id
+      assert_family(c, members, :disposed, 1)
+      assert {:ok, :already_disposed} = FP004Lab.dispose(c.subject, c.owner, first.id, 1)
+
+      assert {:error, :denied} =
+               FP004Lab.write(c.subject, c.credentials, %{correction | value: "synthetic-b"})
+
+      assert_family(c, members, :disposed, 1)
     end
 
     test "only current owner policy permits its exact restricted purpose", c do
       assert {:ok, first} = FP004Lab.write(c.subject, c.credentials, c.input)
+
+      edit =
+        Map.merge(c.input, %{
+          kind: :correction,
+          parent_id: first.id,
+          operation_id: Ecto.UUID.generate(),
+          value: "synthetic-b"
+        })
+
+      assert {:ok, child} = FP004Lab.write(c.subject, c.credentials, edit)
       purpose = Ecto.UUID.generate()
       wrong = Ecto.UUID.generate()
 
@@ -171,13 +213,14 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
                )
 
       assert {:error, :denied} = FP004Lab.dispose(c.subject, c.owner, first.id, 1)
-      assert {:ok, [visible]} = FP004Lab.history(c.subject, c.credentials)
-      assert visible.id == first.id
+      assert {:ok, [visible, latest]} = FP004Lab.history(c.subject, c.credentials)
+      assert {visible.id, latest.id} == {first.id, child.id}
       assert {:error, :denied} = FP004Lab.dispose(c.subject, wrong, first.id, 2)
       assert :ok = FP004Lab.dispose(c.subject, c.owner, first.id, 2)
       assert {:ok, []} = FP004Lab.history(c.subject, c.credentials)
       assert {:error, :denied} = FP004Lab.write(c.subject, c.credentials, c.input)
-      assert_edit_denied(c, first.id)
+      assert_edit_denied(c, child.id)
+      assert_family(c, [first, child], :restricted, 2)
 
       assert {:error, :denied} =
                FP004Lab.restricted_history(c.subject, wrong, first.id, 2, purpose)
@@ -188,10 +231,10 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
       assert {:error, :denied} =
                FP004Lab.restricted_history(c.subject, c.owner, first.id, 2, wrong)
 
-      assert {:ok, [restricted]} =
+      assert {:ok, [restricted, correction]} =
                FP004Lab.restricted_history(c.subject, c.owner, first.id, 2, purpose)
 
-      assert restricted.value == "synthetic-a"
+      assert {restricted.value, correction.value} == {"synthetic-a", "synthetic-b"}
 
       assert {:ok, 3} =
                FP004Lab.set_policy(c.subject, c.owner, first.id, :remove, :fixture_basis, nil, 2)
@@ -200,9 +243,67 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
                FP004Lab.restricted_history(c.subject, c.owner, first.id, 2, purpose)
 
       assert :ok = FP004Lab.dispose(c.subject, c.owner, first.id, 3)
+      assert_family(c, [first, child], :disposed, 3)
 
       assert {:error, :denied} =
                FP004Lab.restricted_history(c.subject, c.owner, first.id, 2, purpose)
+    end
+
+    test "PostgreSQL rejects missing disposition metadata", c do
+      assert {:ok, event} = FP004Lab.write(c.subject, c.credentials, c.input)
+
+      for {state, version, value} <- [{"deferred", nil, event.value}, {"disposed", 1, nil}] do
+        assert {:error,
+                %Postgrex.Error{
+                  postgres: %{code: :check_violation, constraint: "fp004_lab_disposition"}
+                }} =
+                 Repo.query(
+                   "UPDATE fp004_lab_events SET disposition = $1, disposition_version = $2, value = $3 WHERE id = $4",
+                   [state, version, value, Ecto.UUID.dump!(event.id)]
+                 )
+      end
+
+      assert_family(c, [event], :active, nil)
+    end
+
+    defp assert_family(c, [root | _] = members, state, version) do
+      assert {:ok, history} = FP004Lab.history(c.subject, c.credentials)
+
+      assert {:error, :denied} =
+               FP004Lab.restricted_history(c.subject, c.owner, root.id, version, nil)
+
+      for member <- members do
+        row = Ash.get!(FP004Lab.Event, member.id, authorize?: false)
+        assert row.disposition == state
+        assert row.disposition_version == version
+        assert Enum.any?(history, &(&1.id == row.id)) == (state == :active)
+
+        if state == :disposed do
+          assert is_nil(row.value) and is_nil(row.field) and is_nil(row.activation_id)
+          assert %DateTime{} = row.disposed_at
+
+          linkage =
+            ~w(id subject_id operation_id parent_id kind source version effective_at operation_at known_at)a
+
+          assert Map.take(row, linkage) == Map.take(member, linkage)
+
+          assert Enum.sort(FP004Lab.Event.__schema__(:fields)) ==
+                   Enum.sort(
+                     linkage ++
+                       [
+                         :value,
+                         :field,
+                         :activation_id,
+                         :disposition,
+                         :disposition_version,
+                         :disposed_at
+                       ]
+                   )
+        else
+          assert is_nil(row.disposed_at)
+          assert {row.value, row.field} == {member.value, member.field}
+        end
+      end
     end
 
     defp assert_edit_denied(c, leaf) do
