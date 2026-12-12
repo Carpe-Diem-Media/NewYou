@@ -172,6 +172,105 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
                Ash.get!(Event, prior.id, authorize?: false)
     end
 
+    for mode <- [:remove, :restricted] do
+      test "retiring a competing family keeps the reopened detail in #{mode}", c do
+        trigger = %{c.answer | operation_id: Ecto.UUID.generate(), field: :conditional_trigger}
+        assert {:ok, first} = save(c, trigger)
+
+        stale =
+          Map.merge(trigger, %{
+            operation_id: Ecto.UUID.generate(),
+            field: :conditional_detail,
+            activation_id: first.id
+          })
+
+        assert {:ok, _} = save(c, stale)
+        rival = %{trigger | operation_id: Ecto.UUID.generate(), value: "negative"}
+        assert {:ok, competing} = save(c, rival)
+
+        assert {:ok, reopened} =
+                 save(
+                   c,
+                   Map.merge(rival, %{
+                     operation_id: Ecto.UUID.generate(),
+                     kind: :retraction,
+                     value: nil,
+                     parent_id: competing.id
+                   })
+                 )
+
+        fresh = %{
+          stale
+          | operation_id: Ecto.UUID.generate(),
+            activation_id: reopened.id,
+            value: "unknown"
+        }
+
+        assert {:ok, _} = save(c, fresh)
+        purpose = if unquote(mode) == :restricted, do: c.basis
+
+        assert {:ok, 1} =
+                 FP004Lab.set_policy(
+                   c.subject,
+                   c.owner,
+                   competing.id,
+                   unquote(mode),
+                   :fixture_basis,
+                   purpose,
+                   0
+                 )
+
+        assert :ok = dispose(%{c | family: competing.id})
+
+        assert {:ok, %{activation_id: epoch, fields: %{conditional_detail: "unknown"}}} =
+                 FP004Lab.progress(c.subject, c.credentials, :standard)
+
+        assert epoch == reopened.id
+        assert {:ok, before} = FP004Lab.history(c.subject, c.credentials)
+        assert {:error, :invalid_lineage} = save(c, %{stale | operation_id: Ecto.UUID.generate()})
+        assert {:ok, ^before} = FP004Lab.history(c.subject, c.credentials)
+      end
+    end
+
+    test "removing the newest competing trigger cannot restore a stale form", c do
+      trigger = %{c.answer | operation_id: Ecto.UUID.generate(), field: :conditional_trigger}
+      assert {:ok, first} = save(c, trigger)
+
+      detail =
+        Map.merge(trigger, %{
+          operation_id: Ecto.UUID.generate(),
+          field: :conditional_detail,
+          activation_id: first.id
+        })
+
+      assert {:ok, _} = save(c, detail)
+      assert {:ok, rival} = save(c, %{trigger | operation_id: Ecto.UUID.generate()})
+
+      assert {:ok, 1} =
+               FP004Lab.set_policy(c.subject, c.owner, rival.id, :remove, :fixture_basis, nil, 0)
+
+      assert :ok = dispose(%{c | family: rival.id})
+
+      assert {:ok, %{activation_id: nil, unresolved: pending}} =
+               FP004Lab.progress(c.subject, c.credentials, :standard)
+
+      assert :conditional_trigger in pending
+      assert {:error, :invalid_lineage} = save(c, %{detail | operation_id: Ecto.UUID.generate()})
+
+      assert {:ok, renewed} =
+               save(
+                 c,
+                 Map.merge(trigger, %{
+                   operation_id: Ecto.UUID.generate(),
+                   kind: :correction,
+                   parent_id: first.id
+                 })
+               )
+
+      assert {:ok, _} =
+               save(c, %{detail | operation_id: Ecto.UUID.generate(), activation_id: renewed.id})
+    end
+
     defp save(c, input), do: FP004Lab.save_intake(c.subject, c.credentials, input)
     defp dispose(c), do: FP004Lab.dispose(c.subject, c.owner, c.family, 1)
   end

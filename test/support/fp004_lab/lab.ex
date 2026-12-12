@@ -237,9 +237,9 @@ defmodule NewYou.FP004Lab do
   @doc "Derive synthetic participation progress from current accepted events."
   def progress(subject, credentials, catalogue) do
     intake_transaction(fn ->
-      with {:ok, _} <- authorized(subject, credentials),
+      with {:ok, authority} <- authorized(subject, credentials),
            {:ok, history} <- events(subject) do
-        Intake.status(active(history), catalogue)
+        Intake.status(active(history), catalogue, activation(authority, history))
       end
     end)
   end
@@ -276,7 +276,7 @@ defmodule NewYou.FP004Lab do
          {:ok, events} <- events(subject),
          {:ok, attrs} <- payload(input, scope) do
       case Enum.find(events, &(&1.operation_id == attrs.operation_id)) do
-        nil -> append_active(authority, attrs, events)
+        nil -> append_active(authority, attrs, events) |> remember_trigger(authority)
         existing -> replay(existing, attrs)
       end
     end
@@ -314,10 +314,29 @@ defmodule NewYou.FP004Lab do
 
   defp valid_payload?(_), do: false
 
-  defp valid_activation?(%{field: :conditional_detail, activation_id: id}, events),
-    do: is_binary(id) and id == Intake.activation_id(active(events))
+  # A family's disposition may hide the last trigger transition. Keep its
+  # identity under the subject lock so an older form can never become current.
+  defp remember_trigger({:ok, %{field: :conditional_trigger} = event}, authority) do
+    with {:ok, _} <-
+           Ash.update(authority, %{trigger_transition_id: event.id},
+             action: :change,
+             authorize?: false
+           ) do
+      {:ok, event}
+    end
+  end
 
-  defp valid_activation?(attrs, _events), do: is_nil(attrs.activation_id)
+  defp remember_trigger(result, _authority), do: result
+
+  defp activation(authority, events) do
+    last = Enum.find(events, &(&1.id == authority.trigger_transition_id))
+    Intake.activation_id(active(events), last)
+  end
+
+  defp valid_activation?(%{field: :conditional_detail, activation_id: id}, authority, events),
+    do: is_binary(id) and id == activation(authority, events)
+
+  defp valid_activation?(attrs, _authority, _events), do: is_nil(attrs.activation_id)
 
   defp replay(%{disposition: state}, _) when state != :active, do: {:error, :denied}
 
@@ -334,7 +353,7 @@ defmodule NewYou.FP004Lab do
   end
 
   defp append(authority, attrs, events) do
-    if valid_activation?(attrs, events) and valid_parent?(attrs, events) do
+    if valid_activation?(attrs, authority, events) and valid_parent?(attrs, events) do
       Ash.create(
         Event,
         Map.merge(attrs, %{
