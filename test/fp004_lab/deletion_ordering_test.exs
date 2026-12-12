@@ -156,17 +156,29 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
       assert {:error, _} = cancel(c)
 
       assert {:error, _} =
-               FP004Lab.ack_representation(c.subject, Ecto.UUID.generate(), c.request, c.copy)
+               FP004Lab.ack_representation(c.subject, Ecto.UUID.generate(), c.request, c.copy, 1)
 
       assert {:ok, :pending} = execute(c)
       assert stored(c).executed_at == started
-      assert :ok = FP004Lab.ack_representation(c.subject, c.owner, c.request, c.copy)
+      assert :ok = FP004Lab.ack_representation(c.subject, c.owner, c.request, c.copy, 1)
+
+      assert {:ok, :pending} = execute(c)
+
+      assert :ok =
+               FP004Lab.dispose_representation(c.subject, c.owner, c.request, c.copy, 1, :retired)
+
+      assert %{status: :retired, payload: nil} =
+               Ash.get!(Representation, c.copy, authorize?: false)
 
       assert {:reply_lost, :reply_lost} =
                OrderedRace.lose_replies(Authority, fn -> execute(c) end, fn -> execute(c) end)
 
       terminal = stored(c)
       assert terminal.state == :completed
+
+      assert %{retired: true, suppressed: true} =
+               Ash.get!(Authority, terminal.authority_id, authorize?: false)
+
       assert :ok = FP004Lab.invalidate_review(c.subject, c.owner)
       assert {:error, _} = FP004Lab.execute_deletion(c.subject, Ecto.UUID.generate(), c.request)
       assert {:ok, :completed} = execute(c)
@@ -235,6 +247,9 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
     end
 
     defp elapsed(c) do
+      assert :ok =
+               FP004Lab.confirm_inventory(c.subject, c.owner, c.request, 1, stored(c).copy_ids)
+
       Ash.update!(stored(c), %{requested_at: DateTime.add(DateTime.utc_now(), -15, :day)},
         action: :age_fixture,
         authorize?: false
