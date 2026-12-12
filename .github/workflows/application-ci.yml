@@ -103,7 +103,24 @@ jobs:
           cache: restore
       - name: Run canonical static obligations
         run: mix check.static
-      - name: Prove TEST dispute fixtures are absent in DEV
+      - name: Verify actual pinned ExUnit event contract
+        run: python3 -m unittest tests.test_exunit_ci_events tests.test_exunit_timing tests.test_paystack_proof_topology
+
+  dev-exclusion:
+    name: DEV environment exclusion
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 15
+    services: *isolated_services
+    steps:
+      - uses: actions/checkout@v7
+        with: *candidate_checkout
+      - name: Prepare isolated test environment
+        uses: ./.github/actions/application-test-setup
+        with:
+          postgres: ${{ job.services.postgres.id }}
+          cache: restore
+          assets: "false"
+      - name: Prove TEST fixtures are absent in DEV
         env:
           MIX_ENV: dev
         run: |
@@ -113,9 +130,174 @@ jobs:
             Mix.start()
             Application.put_all_env(Config.Reader.read!("config/config.exs", env: Mix.env(), target: Mix.target()))
             Code.require_file("test/proof/well223_provider_disabled.exs")
+            Code.require_file("test/proof/well218_provider_disabled.exs")
+            Code.require_file("test/proof/well237_provider_disabled.exs")
           '
-      - name: Verify actual pinned ExUnit event contract
-        run: python3 -m unittest tests.test_exunit_ci_events tests.test_exunit_timing
+
+  prod-exclusion:
+    name: PROD environment exclusion
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 15
+    services: *isolated_services
+    steps:
+      - uses: actions/checkout@v7
+        with: *candidate_checkout
+      - name: Prepare isolated test environment
+        uses: ./.github/actions/application-test-setup
+        with:
+          postgres: ${{ job.services.postgres.id }}
+          cache: restore
+          assets: "false"
+      - name: Prove production checkout remains disabled
+        env:
+          MIX_ENV: prod
+        run: |
+          mix compile
+          elixir -pa '_build/prod/lib/*/ebin' -e '
+            Mix.start()
+            Code.require_file("test/proof/well218_provider_disabled.exs")
+            Code.require_file("test/proof/well237_provider_disabled.exs")
+          '
+
+  paystack-fast:
+    name: Paystack fast proof
+    env:
+      PAYSTACK_PROOF_LANE: fast
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 15
+    services: *isolated_services
+    steps:
+      - uses: actions/checkout@v7
+        with: *candidate_checkout
+      - name: Prepare isolated test environment
+        uses: ./.github/actions/application-test-setup
+        with:
+          postgres: ${{ job.services.postgres.id }}
+          cache: restore
+          assets: "false"
+      - name: Compile DEV candidate
+        env:
+          MIX_ENV: dev
+        run: mix compile
+      - name: Run isolated Paystack proof
+        run: |
+          if ! command -v socat >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y socat
+          fi
+          mix ecto.migrate --quiet
+          python3 -m tools.exunit_ci paystack paystack-evidence "$PAYSTACK_PROOF_LANE"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: paystack-proof-${{ env.PAYSTACK_PROOF_LANE }}-attempt-${{ github.run_attempt }}
+          path: paystack-evidence/
+          if-no-files-found: error
+          retention-days: 14
+
+  paystack-worker:
+    name: Paystack worker recovery
+    env:
+      PAYSTACK_PROOF_LANE: worker
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 15
+    services: *isolated_services
+    steps:
+      - uses: actions/checkout@v7
+        with: *candidate_checkout
+      - name: Prepare isolated test environment
+        uses: ./.github/actions/application-test-setup
+        with:
+          postgres: ${{ job.services.postgres.id }}
+          cache: restore
+          assets: "false"
+      - name: Compile DEV candidate
+        env:
+          MIX_ENV: dev
+        run: mix compile
+      - name: Run isolated Paystack proof
+        run: |
+          if ! command -v socat >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y socat
+          fi
+          mix ecto.migrate --quiet
+          python3 -m tools.exunit_ci paystack paystack-evidence "$PAYSTACK_PROOF_LANE"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: paystack-proof-${{ env.PAYSTACK_PROOF_LANE }}-attempt-${{ github.run_attempt }}
+          path: paystack-evidence/
+          if-no-files-found: error
+          retention-days: 14
+
+  paystack-postgres:
+    name: Paystack PostgreSQL recovery
+    env:
+      PAYSTACK_PROOF_LANE: postgres
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 15
+    services: *isolated_services
+    steps:
+      - uses: actions/checkout@v7
+        with: *candidate_checkout
+      - name: Prepare isolated test environment
+        uses: ./.github/actions/application-test-setup
+        with:
+          postgres: ${{ job.services.postgres.id }}
+          cache: restore
+          assets: "false"
+      - name: Compile DEV candidate
+        env:
+          MIX_ENV: dev
+        run: mix compile
+      - name: Run isolated Paystack proof
+        run: |
+          if ! command -v socat >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y socat
+          fi
+          mix ecto.migrate --quiet
+          python3 -m tools.exunit_ci paystack paystack-evidence "$PAYSTACK_PROOF_LANE"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: paystack-proof-${{ env.PAYSTACK_PROOF_LANE }}-attempt-${{ github.run_attempt }}
+          path: paystack-evidence/
+          if-no-files-found: error
+          retention-days: 14
+
+  paystack-repo-exit:
+    name: Paystack unexpected Repo recovery
+    env:
+      PAYSTACK_PROOF_LANE: repo-exit
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 15
+    services: *isolated_services
+    steps:
+      - uses: actions/checkout@v7
+        with: *candidate_checkout
+      - name: Prepare isolated test environment
+        uses: ./.github/actions/application-test-setup
+        with:
+          postgres: ${{ job.services.postgres.id }}
+          cache: restore
+          assets: "false"
+      - name: Compile DEV candidate
+        env:
+          MIX_ENV: dev
+        run: mix compile
+      - name: Run isolated Paystack proof
+        run: |
+          if ! command -v socat >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y socat
+          fi
+          mix ecto.migrate --quiet
+          python3 -m tools.exunit_ci paystack paystack-evidence "$PAYSTACK_PROOF_LANE"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: paystack-proof-${{ env.PAYSTACK_PROOF_LANE }}-attempt-${{ github.run_attempt }}
+          path: paystack-evidence/
+          if-no-files-found: error
+          retention-days: 14
 
   shards:
     name: Test shard ${{ matrix.shard }}
@@ -150,7 +332,7 @@ jobs:
 
   coverage:
     name: Verify application coverage
-    needs: [discover, static, shards]
+    needs: [discover, static, shards, dev-exclusion, prod-exclusion, paystack-fast, paystack-worker, paystack-postgres, paystack-repo-exit]
     if: always()
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
@@ -160,9 +342,15 @@ jobs:
           DISCOVERY: ${{ needs.discover.result }}
           STATIC: ${{ needs.static.result }}
           SHARDS: ${{ needs.shards.result }}
+          DEV: ${{ needs.dev-exclusion.result }}
+          PROD: ${{ needs.prod-exclusion.result }}
+          FAST: ${{ needs.paystack-fast.result }}
+          WORKER: ${{ needs.paystack-worker.result }}
+          POSTGRES: ${{ needs.paystack-postgres.result }}
+          REPO_EXIT: ${{ needs.paystack-repo-exit.result }}
         run: |
-          if [[ "$DISCOVERY" != success || "$STATIC" != success || "$SHARDS" != success ]]; then
-            echo "Coverage rejected: discovery=$DISCOVERY static=$STATIC shards=$SHARDS" | tee -a "$GITHUB_STEP_SUMMARY"
+          if [[ "$DISCOVERY" != success || "$STATIC" != success || "$SHARDS" != success || "$DEV" != success || "$PROD" != success || "$FAST" != success || "$WORKER" != success || "$POSTGRES" != success || "$REPO_EXIT" != success ]]; then
+            echo "Coverage rejected: discovery=$DISCOVERY static=$STATIC shards=$SHARDS dev=$DEV prod=$PROD fast=$FAST worker=$WORKER postgres=$POSTGRES repo_exit=$REPO_EXIT" | tee -a "$GITHUB_STEP_SUMMARY"
             exit 1
           fi
       - uses: actions/checkout@v7
@@ -171,6 +359,11 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           pattern: application-evidence-*-attempt-${{ github.run_attempt }}
+          path: evidence
+      - name: Download same-attempt Paystack evidence
+        uses: actions/download-artifact@v4
+        with:
+          pattern: paystack-proof-*-attempt-${{ github.run_attempt }}
           path: evidence
       - name: Verify independent inventory and publish measurements
         env:

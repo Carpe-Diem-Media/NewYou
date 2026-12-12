@@ -8,16 +8,16 @@ defmodule NewYou.Identity.PrivilegedAccess do
   alias NewYou.Identity.{Account, IdentityGrant, Session, Token}
 
   @purposes [
-    :place_security_hold,
-    :review_security_hold,
-    :release_security_hold,
-    :review_reconciliation,
-    :apply_reconciliation,
-    :change_primary_email,
-    :approve_manual_recovery,
-    :complete_manual_recovery,
-    :lookup_identity
-  ]
+              :place_security_hold,
+              :review_security_hold,
+              :release_security_hold,
+              :review_reconciliation,
+              :apply_reconciliation,
+              :change_primary_email,
+              :approve_manual_recovery,
+              :complete_manual_recovery,
+              :lookup_identity
+            ] ++ if(Mix.env() == :test, do: [:commercial_case], else: [])
   @typep capability ::
            :place_security_hold
            | :review_security_hold
@@ -28,6 +28,7 @@ defmodule NewYou.Identity.PrivilegedAccess do
            | :approve_manual_recovery
            | :complete_manual_recovery
            | :lookup_identity
+           | :commercial_case
   @typep authority :: %{
            actor: Account.t(),
            target: Account.t(),

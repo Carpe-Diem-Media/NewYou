@@ -1,0 +1,898 @@
+{
+  "schema_version": 1,
+  "capability_id": "commerce.paystack_refund_dispatch",
+  "purpose": "Bind Paystack TEST refund claims to the qualified original collection and retain evidence for exact-reference recovery.",
+  "implementing_tickets": [
+    "WELL-194",
+    "WELL-256",
+    "WELL-286"
+  ],
+  "implementation_revision": {
+    "git_sha": "05d613228c7b1618bc893309e3949954acc14b11",
+    "semantics": "Commerce-owned excess refunds and TEST-only approved component refunds. Secondary Verify evidence retains the exact operation and initialized secondary binding. Rollback preserves a claimed Initialize even without a checkout capability. WELL-256 binds the headless DEV runtime to the owner-pinned private record. WELL-194 reserves each campaign exchange at the Req Finch adapter. The binding grants no Paystack execution authority. The owner exposes a Purchase-transaction-only EXISTS conflict check for a committed processed reconciliation receipt. Existing different-ID and terminal-status contradictions remain conflicts. A same-provider nonterminal receipt with a later durable received_at is also conflicting. Equal timestamps and a matching earlier reconciliation row that could have absorbed a later identical digest are inconclusive. Earlier nonterminal evidence alone does not conflict with settlement. Operator projection keeps the committed settlement and its acknowledgement unchanged and reports the integrity result separately. WELL-286 retains authenticated exact-source unknown webhook statuses as non-authoritative evidence, with identity conflict fencing. A different unknown refund ID remains evidence while the exact excess obligation is owed, even after pending reconciliation; after settlement a different ID is rejected without changing settled history. Known statuses still require the reconciled ID."
+  },
+  "authoritative_domain": "NewYou.Commerce",
+  "collaborating_domains": [
+    {
+      "domain": "NewYou.Identity",
+      "interface": "authorize_canonical_session/1",
+      "ownership": "Resolves the current payer session.",
+      "source_ids": [
+        "source"
+      ]
+    },
+    {
+      "domain": "NewYou.Privacy",
+      "interface": "OfferAdmission.current_reconciliation_privacy/1",
+      "ownership": "Supplies the current development privacy boundary under the owning transaction.",
+      "source_ids": [
+        "source"
+      ]
+    }
+  ],
+  "ash": [
+    {
+      "domain": "NewYou.Commerce",
+      "resource": "NewYou.Commerce.PaystackRefundIntent",
+      "actions": [
+        "record_obligation",
+        "claim"
+      ],
+      "caller_boundary": "Private DEV and TEST writes under the Purchase lock. The current caller must supply lawful correction authority.",
+      "source_ids": [
+        "intent"
+      ]
+    },
+    {
+      "domain": "NewYou.Commerce",
+      "resource": "NewYou.Commerce.PaystackRefundReceipt",
+      "actions": [
+        "receive_evidence"
+      ],
+      "caller_boundary": "Private receipt write after signature and scope qualification.",
+      "source_ids": [
+        "receipt"
+      ]
+    },
+    {
+      "domain": "NewYou.Commerce",
+      "resource": "NewYou.Commerce.PaystackRefundUnresolvedObservation",
+      "actions": [
+        "receive_evidence"
+      ],
+      "caller_boundary": "Private signed webhook intake under the intent lock after exact source and identity qualification.",
+      "source_ids": [
+        "unresolved_refund_observation"
+      ]
+    }
+  ],
+  "interfaces": [
+    {
+      "module": "NewYou.Commerce.PaystackRefundDispatch",
+      "function": "dispatch",
+      "arity": 3,
+      "visibility": "internal",
+      "arguments": [
+        "Canonical payer session",
+        "Approved internal refund intent UUID",
+        "Pinned loopback listener"
+      ],
+      "returns": [
+        "Existing or newly fenced claim, or dispatch unavailable."
+      ],
+      "side_effects": [
+        "The committed winner can send one loopback POST."
+      ],
+      "caller_constraints": [
+        "TEST only, pinned loopback. The claimant and transport reference must match a retained applied Commerce correction and its WELL-221 refund obligation."
+      ],
+      "source_ids": [
+        "dispatch",
+        "transport"
+      ]
+    },
+    {
+      "module": "NewYou.Commerce.PaystackRefundDispatch",
+      "function": "reconcile_manual",
+      "arity": 1,
+      "visibility": "internal",
+      "arguments": [
+        "Approved internal refund intent UUID"
+      ],
+      "returns": [
+        "Corroborated refund observation or an unresolved reason."
+      ],
+      "side_effects": [
+        "Bounded merchant-reference and source-transaction Lists followed by a numeric Fetch.",
+        "Retains a corroborated observation with reconciliation provenance under the intent lock."
+      ],
+      "caller_constraints": [
+        "DEV only. Requires separately authorized read scope for the exact configured intent. Manual reads do not consume automatic rounds."
+      ],
+      "source_ids": [
+        "dispatch",
+        "observation"
+      ]
+    },
+    {
+      "module": "NewYou.Commerce.PaystackRefundDispatch",
+      "function": "dispatch_owned_excess",
+      "arity": 2,
+      "visibility": "internal",
+      "arguments": [
+        "Persisted excess intent UUID",
+        "Immutable binary SHA-256 request fingerprint"
+      ],
+      "returns": [
+        "Committed intent or refund dispatch unavailable."
+      ],
+      "side_effects": [
+        "Claims the owning intent once and revalidates the retained source before one Paystack TEST POST.",
+        "Schedules up to six bounded automatic rounds when separately scoped."
+      ],
+      "caller_constraints": [
+        "DEV only. Exact intent UUID and lowercase hex fingerprint must match the separately authorized Create operation. The manual read scope grants no mutation access. Automatic reads use their own exact scope."
+      ],
+      "source_ids": [
+        "dispatch",
+        "intent",
+        "excess"
+      ]
+    },
+    {
+      "module": "NewYou.Commerce.HostedCheckout",
+      "function": "initialize_excess",
+      "arity": 2,
+      "visibility": "internal",
+      "arguments": [
+        "Retained secondary binding UUID",
+        "Independently approved Initialize operation UUID"
+      ],
+      "returns": [
+        "One retained encrypted checkout capability or an ambiguous outcome for the original reference."
+      ],
+      "side_effects": [
+        "Claims the binding before one bounded TEST Initialize POST. Replays do not perform HTTP."
+      ],
+      "caller_constraints": [
+        "DEV requires the restricted TEST integration, a current eligible source and NEW_YOU_PAYSTACK_TEST_APPROVED_EXCESS_INITIALIZE equal to binding UUID, a colon and operation UUID. The TEST path uses pinned loopback TLS. Production disables the entry point."
+      ],
+      "source_ids": [
+        "excess_initialize",
+        "excess_binding",
+        "excess_initialize_schema",
+        "excess_initialize_scope"
+      ]
+    },
+    {
+      "module": "NewYou.Commerce.PaystackRefundDispatch",
+      "function": "committed_receipt_conflict?",
+      "arity": 2,
+      "visibility": "internal",
+      "arguments": [
+        "Refund intent UUID",
+        "committed processed reconciliation receipt UUID"
+      ],
+      "returns": [
+        "{:ok, false}, {:ok, true}, {:ok, :inconclusive}, or refund_dispatch_unavailable."
+      ],
+      "side_effects": [
+        "Read-only bounded EXISTS checks compare owner-recorded receipt timestamps; refund state and receipts remain unchanged."
+      ],
+      "caller_constraints": [
+        "Requires the active Purchase transaction. A same-provider nonterminal receipt recorded after settlement conflicts; equal timestamps or a potentially deduplicated retry report inconclusive."
+      ],
+      "source_ids": [
+        "evidence_conflict"
+      ]
+    }
+  ],
+  "persistence": [
+    {
+      "migration": "priv/repo/migrations/20261203194839_well194_paystack_refund_intent.exs",
+      "tables": [
+        "commerce_paystack_refund_intents"
+      ],
+      "constraints": [
+        "paystack_refund_intent_binding",
+        "paystack_refund_intent_claim",
+        "commerce_paystack_refund_intents_allocation_index"
+      ],
+      "source_ids": [
+        "intent_migration"
+      ]
+    },
+    {
+      "migration": "priv/repo/migrations/20261203195738_well194_paystack_refund_receipt.exs",
+      "tables": [
+        "commerce_paystack_refund_receipts"
+      ],
+      "constraints": [
+        "paystack_refund_receipt_shape",
+        "commerce_paystack_refund_receipts_body_index"
+      ],
+      "source_ids": [
+        "receipt_migration"
+      ]
+    },
+    {
+      "migration": "priv/repo/migrations/20261204055600_well194_refund_read_recovery.exs",
+      "tables": [
+        "commerce_paystack_refund_intents"
+      ],
+      "constraints": [
+        "paystack_refund_schedule_shape",
+        "paystack_refund_read_due"
+      ],
+      "source_ids": [
+        "schedule_migration"
+      ]
+    },
+    {
+      "migration": "priv/repo/migrations/20261204062624_well194_bound_paystack_excess.exs",
+      "tables": [
+        "commerce_paystack_excess_bindings",
+        "commerce_verified_payments"
+      ],
+      "constraints": [
+        "commerce_paystack_excess_bindings_primary_payment_index",
+        "commerce_paystack_excess_bindings_reference_index",
+        "verified_payment_collection_kind"
+      ],
+      "source_ids": [
+        "excess_migration"
+      ]
+    },
+    {
+      "migration": "priv/repo/migrations/20261204064924_well194_paystack_excess_settlement.exs",
+      "tables": [
+        "commerce_fixture_refunds"
+      ],
+      "constraints": [
+        "commerce_fixture_refunds_paystack_settlement_index",
+        "fixture_refund_dispatch_fence"
+      ],
+      "source_ids": [
+        "excess_settlement_migration"
+      ]
+    },
+    {
+      "migration": "priv/repo/migrations/20261204070036_well194_genuine_refund_recovery.exs",
+      "tables": [
+        "commerce_paystack_refund_intents"
+      ],
+      "constraints": [
+        "paystack_refund_schedule_shape"
+      ],
+      "source_ids": [
+        "dev_schedule_migration"
+      ]
+    },
+    {
+      "migration": "priv/repo/migrations/20261204082315_well194_excess_verify_claim.exs",
+      "tables": [
+        "commerce_paystack_excess_verify_claims"
+      ],
+      "constraints": [
+        "commerce_paystack_excess_verify_claims_binding_id_fkey"
+      ],
+      "source_ids": [
+        "excess_verify_migration"
+      ]
+    },
+    {
+      "migration": "priv/repo/migrations/20261211074403_well286_refund_unresolved.exs",
+      "tables": [
+        "commerce_paystack_refund_unresolved_observations"
+      ],
+      "constraints": [
+        "paystack_refund_unresolved_shape",
+        "commerce_paystack_refund_unresolved_observations_body_index"
+      ],
+      "source_ids": [
+        "unresolved_refund_migration",
+        "unresolved_refund_observation"
+      ]
+    }
+  ],
+  "request_flow": [
+    {
+      "summary": "The Commerce proposal, independent approval and apply interfaces bind an exact claimant and accepted Plan allocation. The WELL-221 obligation retains the authoritative reserved amount. The transport owner derives its immutable reference and authority binding from that applied decision.",
+      "source_ids": [
+        "source",
+        "intent",
+        "transport"
+      ]
+    },
+    {
+      "summary": "Commit a single-purpose claim and verify it on another connection before building or sending HTTP. The winner sends an explicit ZAR minor-unit amount.",
+      "source_ids": [
+        "dispatch",
+        "transport"
+      ]
+    },
+    {
+      "summary": "Corroborate both filtered Lists and numeric Fetch. Lock Purchase then refund intent and preserve read evidence. An eligible processed refund settles the same WELL-221 obligation while the lock still excludes contradictory signed evidence. A pending competing dispute blocks settlement while the reconciliation receipt remains durable.",
+      "source_ids": [
+        "dispatch",
+        "observation",
+        "receipt"
+      ]
+    },
+    {
+      "summary": "Authenticate v1 events, take the intent lock, and retain qualified evidence for a claimed intent. Acknowledge only after the receipt is independently visible.",
+      "source_ids": [
+        "intake",
+        "receipt"
+      ]
+    },
+    {
+      "summary": "The AshOban scheduler reconstructs missing work. The reserve action derives each round from the locked durable intent and has no writable counter input. Each read batch has a 60-second deadline and its next retry is at least 90 seconds away. A crash after reservation leaves the next round recoverable. Settlement clears due work in its owning transaction, and the sixth unresolved round exhausts automatic recovery. DEV recovery requires its own exact intent and request fingerprint scope. Revoking that scope closes automatic work while leaving the debt and claim intact.",
+      "source_ids": [
+        "intent",
+        "dispatch",
+        "schedule_migration",
+        "dev_schedule_migration"
+      ]
+    },
+    {
+      "summary": "Commerce reserves one secondary provider reference against an already-qualified primary payment. The exact independently verified additional collection establishes one WELL-221 make-whole obligation for the payer. Transport admission derives amount and stable refund reference from that owner obligation. Excess settlement does not create or end a right. A retained reference grants no Initialize authority. Qualified processed excess settlement links the original Paystack reconciliation receipt on the existing obligation. Secondary Verify requires an exact binding and operation scope. One durable operation claim commits before a bounded read under the existing TEST Verify gate. The requested reference comes from the immutable binding.",
+      "source_ids": [
+        "excess",
+        "excess_binding",
+        "excess_migration",
+        "excess_settlement",
+        "excess_verify",
+        "excess_verify_migration"
+      ]
+    }
+  ],
+  "lifecycle": {
+    "states": [
+      "owed",
+      "unresolved"
+    ],
+    "transitions": [
+      {
+        "from_state": "owed",
+        "to_state": "unresolved",
+        "guards": [
+          "Current bound payer, qualified purchase and unused atomic claim."
+        ],
+        "side_effects": [
+          "Commit claim ID and fence any subsequent send. Only the winner proceeds after independent visibility."
+        ],
+        "terminal": false,
+        "source_ids": [
+          "dispatch",
+          "intent"
+        ]
+      }
+    ]
+  },
+  "security_invariants": [
+    {
+      "summary": "Require current payer and privacy authority for dispatch. Restrict provider operations to DEV or pinned loopback TEST. Production excludes the transport.",
+      "source_ids": [
+        "source",
+        "dispatch",
+        "transport"
+      ]
+    },
+    {
+      "summary": "Persist only minimal authenticated refund evidence. Receipt events carry no authority to change rights.",
+      "source_ids": [
+        "intake",
+        "receipt"
+      ]
+    },
+    {
+      "summary": "The retained DEV runtime requires an exact owner-pinned private record and matching clean source. Runtime boot and every physical Repo connection verify PostgreSQL identity. Campaign mode suppresses the endpoint listener, automatic queues and provider pollers.",
+      "source_ids": [
+        "campaign_binding",
+        "campaign_connection",
+        "campaign_runtime"
+      ]
+    },
+    {
+      "summary": "The campaign adapter verifies the final origin, method, route, page, retry and HTTP/1 TLS configuration before an exclusive synced reservation and one Finch invocation. Generic attachment and final adapter execution deny dispute reads before reservation or I/O without changing authorized payment and refund slots. The password path pinned in the allocation record determines the ledger location across processes.",
+      "source_ids": [
+        "campaign_transport"
+      ]
+    }
+  ],
+  "concurrency": [
+    {
+      "summary": "Serialize reservations on their parent Purchase and use an atomic one-way claim filter. Enforce uniqueness by payment and component, separate from the merchant reference.",
+      "source_ids": [
+        "intent",
+        "dispatch",
+        "test"
+      ]
+    }
+  ],
+  "idempotency_retry": [
+    {
+      "summary": "The owning action replays the same intent only when scope, authority, reference and request digest match. A persisted claim cannot send again. The POST disables retries and redirects and uses HTTP/1. Signed receipt replay deduplicates by intent and raw digest.",
+      "source_ids": [
+        "dispatch",
+        "transport",
+        "receipt"
+      ]
+    },
+    {
+      "summary": "Byte-identical signed webhook replay deduplicates by intent and SHA-256 digest; a distinct signed body is distinct evidence. Unknown status does not establish a refund outcome.",
+      "source_ids": [
+        "unresolved_refund_observation",
+        "test"
+      ]
+    }
+  ],
+  "failure_recovery": [
+    {
+      "summary": "The claim survives response loss and remains recoverable by the original reference. Incomplete or contradictory results leave the obligation unresolved.",
+      "source_ids": [
+        "dispatch",
+        "observation",
+        "test"
+      ]
+    },
+    {
+      "summary": "The source lock serializes excess qualification, dispatch admission and settlement. Exact conflicting Verify observations preserve the payable debt or settled history and expose collection_identity_unresolved. Reconciliation retains corroborated refund evidence even when a collection conflict withholds settlement.",
+      "source_ids": [
+        "excess",
+        "dispatch",
+        "test"
+      ]
+    },
+    {
+      "summary": "A transport error completes the attempt for bounded read-only recovery. If the process dies before writing a finish marker, later rounds stay closed pending an exact recovery assessment. The operation reservation and Commerce mutation fence remain spent.",
+      "source_ids": [
+        "campaign_transport",
+        "dispatch"
+      ]
+    },
+    {
+      "summary": "Retained processed reconciliation evidence is retried under the dispute and purchase fences after restoration.",
+      "source_ids": [
+        "retained_dispute_reconciliation"
+      ]
+    },
+    {
+      "summary": "A fresh BEAM can read the retained observation. Same-ID qualified reconciliation can recover; a different earlier provider ID fences settlement. Rollback refuses to remove retained observations.",
+      "source_ids": [
+        "unresolved_refund_restart",
+        "unresolved_refund_migration",
+        "test"
+      ]
+    }
+  ],
+  "tests": [
+    {
+      "path": "test/new_you/commerce/paystack_refund_source_test.exs",
+      "cases": [
+        "settlement commits before contradictory signed evidence",
+        "contradictory signed evidence commits before settlement",
+        "a pending dispute fences settlement and retains the processed provider observation",
+        "a pending refund that fails still leaves the approved refund owed",
+        "a verified bound second collection records and settles only its own make-whole debt",
+        "a contradictory bound Verify fences dispatch without cancelling the excess debt",
+        "a contradictory collection after dispatch withholds settlement and retains evidence",
+        "a qualified Paystack failure preserves the exact excess debt and purchased right",
+        "early signed provider refunds preserve bounded recovery of the bound excess debt",
+        "an early signed provider failure fences contradictory processed reconciliation",
+        "secondary Verify retains an exact response mismatch without admitting excess money",
+        "a needs-attention refund remains owed and cannot deliver a correction",
+        "a provider rejection and empty lookup preserve the exact owed refund",
+        "secondary Initialize consumes one committed claim and replays the retained checkout",
+        "secondary Initialize stays fenced after the receiver drops the response",
+        "an insufficient provider balance preserves the original owed refund for Finance",
+        "same-source partial refunds respect capacity and reversed evidence preserves other rights",
+        "independent duplicate partial refund dispatch commits one claim and one consequence",
+        "a crash after the committed excess claim leaves the original mutation fenced",
+        "operator refund projection separates owed unresolved and processed obligations"
+      ],
+      "proves": "The owning TEST approval and apply interfaces authorize the exact Plan obligation. Independent PostgreSQL contenders reserve and dispatch once. A fresh BEAM reconciles the accepted POST after a lost response. Independent signed receipt and settlement transactions in both orderings preserve evidence and financial history. Entitlements ends the exact source idempotently. Finance sees the authoritative outstanding amount. A pending dispute committed during Fetch leaves the amount owed and the right held, with the processed provider observation retained. The fresh BEAM starts without a matching read job. The generated AshOban scheduler inserts it, Oban drains the isolated target, and a second scheduler execution enqueues nothing for the settled intent. An unresolved final read exhausts the schedule and leaves the obligation owed. A failed outcome keeps the full amount owed. The authorized Finance view identifies exhausted recovery only while the exact obligation is still owed. Independent due readers compete for each of six TEST rounds. A held Fetch prevents work from being replaced in the former eligibility window. Killing the worker after its committed reservation and before HTTP preserves the next due read. A separate manual reconciliation leaves the automatic counter intact. Concurrent owner binding, qualification of the same provider collection and transport reservation converge. Unbound and invalid observations leave valid work eligible. A second otherwise qualifying Verify identity for the same bound reference fences dispatch and settlement. Qualified processed observations stay retained while the debt is owed. Late conflicts stay visible while the linked Paystack settlement receipt and the original Plan right remain intact. Repricing leaves the accepted excess amount intact. The independent Plan purchase of the same payer remains held after excess settlement. A pinned TLS Verify reaches the exact secondary reference once across independent contenders. Reusing its durable operation claim sends no second request. Before the first reconciliation receipt, authenticated provider-shaped events retain source-bound evidence without settling or changing the schedule. A matching processed read settles once. An early signed failure committed while Fetch is in flight leaves the exact debt owed and the original Plan right held, with the contradictory read and next due round retained. A mismatched Verify stays quarantined without admitting excess money. Secondary Initialize checks the operation scope, sends the exact accepted ZAR amount and reference, and makes the claim visible to an independent SQL transaction at the receiver. Changed payloads and replacement operations cannot send. TCP response loss leaves the same Initialize fenced. The provider-shaped secondary Verify requires the committed Initialize and uses the same reference. The shared owner-refund claim admits a single concurrent winner. Scoped Finance continues to see the exact debt after pending transitions to failed, needs-attention, and rejection with an empty lookup. A controlled insufficient-balance response starts a fresh BEAM scheduler and target worker, exhausts six bounded empty reads, preserves the exact reference, claim, Finance debt and right, and does not open another Create. Independently approved Plan and Assessment partials on a single verified bundle preserve the accepted allocation after repricing. A rollback-only one-minor-unit excess in the first reservation hits the cumulative guard with the exact second allocation and approved digest. Reversed transaction evidence is quarantined without changing the original payment; exact processed partial evidence ends only the approved component, preserving its sibling until independently settled and preserving the unrelated right throughout. Killing the caller at the committed dispatch checkpoint, before the request is built, leaves the original excess claim and debt durable. Replay emits no POST and empty same-reference lookup remains unresolved. An otherwise valid secondary Verify receipt without the operation link is quarantined without establishing or fencing an excess debt. Signed processing and needs-attention evidence is retained after processed evidence without reopening correction. The operator evidence projection reuses the owner conflict predicate: signed pending evidence followed by processed settlement is progression, while a later terminal contradiction leaves the processed debt and settlement receipt intact and reports conflict separately. The same test checks Finance, Support, and payer disclosure boundaries.",
+      "limits": "Synthetic accounts and a qualified TEST payment setup with a pinned loopback receiver. The fresh BEAM invokes the generated scheduler directly and drains only the matching worker with Oban. The loopback receiver remains running. This does not exercise cron timing, ambient queues or production supervision.",
+      "source_ids": [
+        "test",
+        "restart",
+        "excess",
+        "excess_settlement",
+        "excess_verify",
+        "excess_verify_migration",
+        "excess_initialize",
+        "excess_initialize_schema",
+        "owner_claim",
+        "evidence_conflict"
+      ]
+    },
+    {
+      "path": "test/new_you/commerce/hosted_refund_test.exs",
+      "cases": [
+        "contending bundle reservations respect principal and an outstanding sibling keeps the case open"
+      ],
+      "proves": "Independent PostgreSQL transactions compete for the same purchase lock while applying separate approved bundle components. The committed reservations sum to the accepted principal, keep distinct references and reject replay. Settlement of the Plan component leaves the Assessment right available and its exact amount owed.",
+      "limits": "Provider-disabled Finance fixture with separately approved corrections. Genuine customer component eligibility and provider dispatch for both components remain outside this test.",
+      "source_ids": [
+        "component_contention_test"
+      ]
+    },
+    {
+      "path": "test/new_you/commerce/migration_roundtrip_test.exs",
+      "cases": [
+        "secondary Initialize rollback preserves a durable claim with no capability",
+        "secondary Verify receipt rollback preserves the operation provenance"
+      ],
+      "proves": "Empty up/down/up succeeds in a transaction-owned schema. Populated rollback rejects an ambiguous Initialize while preserving the exact operation and digest and rejects removal of the receipt to Verify operation link.",
+      "limits": "Disposable PostgreSQL and synthetic schema rows.",
+      "source_ids": [
+        "initialize_rollback_test",
+        "excess_initialize_schema",
+        "verify_receipt_fk"
+      ]
+    },
+    {
+      "path": "test/new_you/campaign_binding_test.exs",
+      "cases": [
+        "Reject partial or legacy opt-ins and altered private records",
+        "Preserve the same ledger when the record is copied",
+        "Inspect tracked bytes without running Git filters"
+      ],
+      "proves": "Checks the private binding and clean-source admission.",
+      "limits": "Synthetic private record, without provider or retained allocation use.",
+      "source_ids": [
+        "campaign_binding_test",
+        "campaign_binding"
+      ]
+    },
+    {
+      "path": "test/new_you/campaign_connection_test.exs",
+      "cases": [
+        "Reject mismatched, expired and rewritten connection targets",
+        "Terminate the callback when the identity check fails"
+      ],
+      "proves": "Checks the Repo connection admission and fail-closed callback result handling.",
+      "limits": "The focused unit suite does not provision the separate retained allocation.",
+      "source_ids": [
+        "campaign_connection_test",
+        "campaign_connection"
+      ]
+    },
+    {
+      "path": "test/new_you/commerce/paystack_campaign_transport_test.exs",
+      "cases": [
+        "Count three POSTs and sixteen GETs at a pinned TLS receiver",
+        "Reject competing sends and restart replay after response loss",
+        "Fence redirect, retry, alternate transport and out-of-order recovery",
+        "Reserve each hosted capability release once"
+      ],
+      "proves": "The production module adapter uses the pinned Req and Finch path and the receiver sees reservations before requests. Two hosted slots cover application capability release.",
+      "limits": "Controlled loopback receiver. Paystack-hosted interaction and business effects require their own proof.",
+      "source_ids": [
+        "campaign_transport_test",
+        "campaign_transport"
+      ]
+    },
+    {
+      "path": "test/new_you/commerce/paystack_refund_source_test.exs",
+      "cases": [
+        "Signed unknown status replay and durable source-bound observation",
+        "Same-ID recovery after fresh BEAM visibility",
+        "Earlier differing provider ID fences settlement",
+        "Signature and persistence rejection leave no observation"
+      ],
+      "proves": "Unknown status is retained without settling and the existing qualified reconciliation owns the later outcome.",
+      "limits": "Synthetic signed TEST observations and loopback receiver; no provider call.",
+      "source_ids": [
+        "test",
+        "unresolved_refund_restart"
+      ]
+    }
+  ],
+  "safe_extensions": [
+    {
+      "summary": "Wire admission to durable E2a correction authority, then add qualified settlement, scheduled recovery and source-specific Entitlements delivery. Repeat the conflict check under the owning settlement transaction before any financial effect. Signed intake now locks the refund intent before writing. Settlement must use that same lock.",
+      "source_ids": [
+        "source",
+        "intent",
+        "dispatch",
+        "receipt"
+      ]
+    }
+  ],
+  "reuse": [
+    {
+      "summary": "EXTEND the invariants from Store 949821ac589addb6e595f6333370ed65cf8d5ef7 lib/store/payments/refund.ex, refund_attempt.ex and refunds.ex plus priv/repo/migrations/20260225093000_phase_12_refund_semantics.exs. Retain separate attempt evidence, scoped identity and source locking through the private Ash record_obligation and claim actions. Store test/store/governance/refund_semantics_test.exs covers scoped identity replay, refundable bounds and contention. NewYou exercises contention with an independent counted receiver.",
+      "source_ids": [
+        "intent",
+        "receipt",
+        "test"
+      ]
+    },
+    {
+      "summary": "COMPOSE the evidence separation from Store 949821ac589addb6e595f6333370ed65cf8d5ef7 lib/store/orders/refund_adjustment.ex and payment_application.ex. NewYou binds original payment, purchase and accepted quote independently from provider evidence. WELL-194 uses the Entitlements owning interface for approved component correction and preserves the purchased right after excess settlement.",
+      "source_ids": [
+        "source",
+        "intent",
+        "receipt"
+      ]
+    },
+    {
+      "summary": "COMPOSE the exact-source convergence invariant from Store 949821ac589addb6e595f6333370ed65cf8d5ef7 lib/store/entitlements/source_convergence.ex and test/store/entitlements/source_convergence_test.exs. NewYou keeps independent purchase and component identity, verifies the intended source under its owning lock and delegates TEST component correction to Entitlements. Store subscription revocation and grant-projection semantics do not apply.",
+      "source_ids": [
+        "source",
+        "excess_settlement",
+        "test",
+        "component_contention_test"
+      ]
+    }
+  ],
+  "prohibited_shortcuts": [
+    {
+      "summary": "Do not import Store Repo business writes, admin authorization, order adjustments or provider dispatch. Do not create a new reference to recover an ambiguous request.",
+      "source_ids": [
+        "dispatch",
+        "intent",
+        "test"
+      ]
+    }
+  ],
+  "proof_limitations": [
+    "DEV secondary Initialize, secondary Verify, Refund Create, and automatic refund reads require separate exact scopes and the restricted TEST integration. Pinned TLS tests exercise secondary Initialize through owning excess refund settlement and preserve the primary right. Genuine Paystack delivery, DEV scheduled network proof, remaining stage-specific evidence and customer component eligibility are open. The runtime needs owning Plan generation, first submitted Assessment answer or verified delivery-failure facts for the applicable correction.",
+    "Bound secondary ownership requires the persisted Verify operation on the same initialized binding. Generic receipts remain observational. The local rehearsal does not establish provider delivery, live funds safety or customer-facing component eligibility.",
+    "The owner-pinned retained DEV binding runs headlessly. Actual restricted-role migrations and restart on the retained allocation, signed receiver activation, and genuine provider execution remain separately gated."
+  ],
+  "follow_up_tickets": [
+    "WELL-285",
+    "WELL-194"
+  ],
+  "sources": [
+    {
+      "id": "source",
+      "path": "lib/new_you/commerce/paystack_refund_source.ex",
+      "symbol": "def bound_locked",
+      "sha256": "84d8feae816188b9892a3aa997770e9fe7d206693b3e779c9a9301a6590053f0"
+    },
+    {
+      "id": "intent",
+      "path": "lib/new_you/commerce/paystack_refund_intent.ex",
+      "symbol": "create :record_obligation",
+      "sha256": "ac35bece4b8b131df0a60deb300cc3ad17249bce42a87a07081dfca1ac375855"
+    },
+    {
+      "id": "receipt",
+      "path": "lib/new_you/commerce/paystack_refund_receipt.ex",
+      "symbol": "create :receive_evidence",
+      "sha256": "ed394eddb765aa25bdf587b9e59604c30febd11afffe3cbc6069ee7403874c3e"
+    },
+    {
+      "id": "dispatch",
+      "path": "lib/new_you/commerce/paystack_refund_dispatch.ex",
+      "symbol": "defp dispatch_once",
+      "sha256": "24c93b0e2f7e756f90a1687835c11f2333fc5d8baee6da77a83a48d5e1725a5b"
+    },
+    {
+      "id": "transport",
+      "path": "lib/new_you/commerce/paystack_checkout.ex",
+      "symbol": "def transport_options",
+      "sha256": "dc5ff2ee4db241b8e1da64548efddd22dc1e1c9737bd7dcacee880039979d203"
+    },
+    {
+      "id": "intake",
+      "path": "lib/new_you/commerce/hosted_payment_evidence.ex",
+      "symbol": "defp receive_authenticated_refund",
+      "sha256": "903cc10872e6faa83ab3ab755dcfd158f019fdcdf592e4fc8312494ac7d0568c"
+    },
+    {
+      "id": "observation",
+      "path": "lib/new_you/commerce/paystack_refund_observation.ex",
+      "symbol": "def reconcile",
+      "sha256": "a898ff9aeb909f8a8dcc4720f9575f8b7fbbe6ed914a67601ab58bec2242deec"
+    },
+    {
+      "id": "intent_migration",
+      "path": "priv/repo/migrations/20261203194839_well194_paystack_refund_intent.exs",
+      "symbol": "create table",
+      "sha256": "965e06cb42e2789ce86b5ea91b2ebbb81ed6e3c5a09f8898dba99f4a28c30fa2"
+    },
+    {
+      "id": "receipt_migration",
+      "path": "priv/repo/migrations/20261203195738_well194_paystack_refund_receipt.exs",
+      "symbol": "create table",
+      "sha256": "50bf80c43b63355bcecb2656f35f1c22cee58f4b77e6988f0c5d44f8c938cda4"
+    },
+    {
+      "id": "test",
+      "path": "test/new_you/commerce/paystack_refund_source_test.exs",
+      "symbol": "assert_independent_claim_winner",
+      "sha256": "a02e746c041f210acc2121fa608bdd80d2afca291712cb5bcdd071cb5f9dddf9"
+    },
+    {
+      "id": "schedule_migration",
+      "path": "priv/repo/migrations/20261204055600_well194_refund_read_recovery.exs",
+      "symbol": "paystack_refund_schedule_shape",
+      "sha256": "a81a78e4d3bccd7841c89feb279186c156ea6a0401f11aa285f18dd5c2019d9d"
+    },
+    {
+      "id": "restart",
+      "path": "test/proof/well221_refund_restart.exs",
+      "symbol": "paystack_reconciliation",
+      "sha256": "0ebe2cefbe4188290bc987a1e22c65b209441a0fb3e7ad44fe9901c331ffe88a"
+    },
+    {
+      "id": "excess",
+      "path": "lib/new_you/commerce/paystack_excess.ex",
+      "symbol": "def source_locked",
+      "sha256": "c6ed89d1e868db435404be63f0b2a933931ca6e8d8cce3c5d11d928836c769de"
+    },
+    {
+      "id": "excess_binding",
+      "path": "lib/new_you/commerce/paystack_excess_binding.ex",
+      "symbol": "identity :primary_payment",
+      "sha256": "b344f62c1392a5b713e73e8db449c3b148f7cf0a783aa838807b524a5f6d946f"
+    },
+    {
+      "id": "excess_migration",
+      "path": "priv/repo/migrations/20261204062624_well194_bound_paystack_excess.exs",
+      "symbol": "commerce_paystack_excess_bindings_primary_payment_index",
+      "sha256": "63ee15c7090df1c573bbc126fdd325226d73cdccd2e722b6e5a8831b5c76770e"
+    },
+    {
+      "id": "excess_settlement",
+      "path": "lib/new_you/commerce/fixture_refund.ex",
+      "symbol": "update :satisfy_paystack_excess do",
+      "sha256": "0521dbe30e6940030abbc4b5649b9c7d0d1c8d67188a60e86bcf42af36fc4102"
+    },
+    {
+      "id": "excess_settlement_migration",
+      "path": "priv/repo/migrations/20261204064924_well194_paystack_excess_settlement.exs",
+      "symbol": "commerce_fixture_refunds_paystack_settlement_index",
+      "sha256": "982414ab88c9c3a9ae48c112f167e0c0b738cf21ff8773fc929e7aaec56eaa0e"
+    },
+    {
+      "id": "component_contention_test",
+      "path": "test/new_you/commerce/hosted_refund_test.exs",
+      "symbol": "contending bundle reservations respect principal",
+      "sha256": "df07fc98c820cc6a4b03aa1f404ec067ead857a026281dd3fe8065c971e65528"
+    },
+    {
+      "id": "dev_schedule_migration",
+      "path": "priv/repo/migrations/20261204070036_well194_genuine_refund_recovery.exs",
+      "symbol": "paystack_refund_schedule_shape",
+      "sha256": "73452237c1dc17ae4899edf80a0de613598277ab460ffe4a336d787baa9303c7"
+    },
+    {
+      "id": "excess_verify",
+      "path": "lib/new_you/commerce/hosted_payment_evidence.ex",
+      "symbol": "def verify_excess(binding_id, operation_id)",
+      "sha256": "903cc10872e6faa83ab3ab755dcfd158f019fdcdf592e4fc8312494ac7d0568c"
+    },
+    {
+      "id": "excess_verify_migration",
+      "path": "priv/repo/migrations/20261204082315_well194_excess_verify_claim.exs",
+      "symbol": "commerce_paystack_excess_verify_claims_binding_id_fkey",
+      "sha256": "277687221b719c055f8994d50f64a7982b3182e8d8ad425402bb72ff27e9499b"
+    },
+    {
+      "id": "excess_initialize",
+      "path": "lib/new_you/commerce/hosted_checkout.ex",
+      "symbol": "def initialize_excess(binding_id, operation_id)",
+      "sha256": "78df3412e351a30859e53f541e7d25d2828d03dc12f8eced85058e0ec45f8b1c"
+    },
+    {
+      "id": "excess_initialize_schema",
+      "path": "priv/repo/migrations/20261204085935_well194_secondary_initialize.exs",
+      "symbol": "commerce_paystack_excess_initialize_claim",
+      "sha256": "8d865eeca90ffb985b64397089f75863ab69329cda20dd21afec1df82b892c2c"
+    },
+    {
+      "id": "excess_initialize_scope",
+      "path": "lib/new_you/commerce/paystack_test_integration.ex",
+      "symbol": "def excess_initialize_settings",
+      "sha256": "d25bdaca7dd01085ded01c801a0a1c8d6fa38fef65db71779225a6ab88517f0a"
+    },
+    {
+      "id": "owner_claim",
+      "path": "lib/new_you/commerce/paystack_refund_dispatch.ex",
+      "symbol": "defp dispatch_owner",
+      "sha256": "24c93b0e2f7e756f90a1687835c11f2333fc5d8baee6da77a83a48d5e1725a5b"
+    },
+    {
+      "id": "verify_receipt_fk",
+      "path": "priv/repo/migrations/20261204094450_well194_bind_excess_verify_receipt.exs",
+      "symbol": "Cannot remove retained Paystack excess Verify receipt provenance",
+      "sha256": "c60773ed62bf1c7281e9e546a5d4d1632ec4247645b002a98371d265b689a8a5"
+    },
+    {
+      "id": "initialize_rollback_test",
+      "path": "test/new_you/commerce/migration_roundtrip_test.exs",
+      "symbol": "secondary Initialize rollback preserves a durable claim with no capability",
+      "sha256": "2ba813ea29322091678263c46508d9be11445002396d3d3b79fd604d43d24e81"
+    },
+    {
+      "id": "campaign_binding",
+      "path": "lib/new_you/campaign_binding.ex",
+      "symbol": "def load!",
+      "sha256": "840018e5d4edde1e37c77cb64c1da520cba9c2a96bfd1e0fb5ee767210958447"
+    },
+    {
+      "id": "campaign_connection",
+      "path": "lib/new_you/campaign_connection.ex",
+      "symbol": "def after_connect!",
+      "sha256": "fcde57be4a4e3d9630a774d3177a1c88c3bb2abcb32121daae28167766f8928b"
+    },
+    {
+      "id": "paystack_campaign",
+      "path": "lib/new_you/commerce/paystack_campaign.ex",
+      "symbol": "def qualify_secondary",
+      "sha256": "fa1dfa5d010b5d6d8f9804e3f597cd4114566bb228085733a797a22fb697fa90"
+    },
+    {
+      "id": "paystack_refund_round",
+      "path": "lib/new_you/commerce/paystack_refund_round.ex",
+      "symbol": "def run",
+      "sha256": "39b5142f0e97514717f7d9e366fbc9092c526eaa15bc6a07a630ef0a9e7b99ae"
+    },
+    {
+      "id": "campaign_runtime",
+      "path": "config/runtime.exs",
+      "symbol": "NewYou.CampaignBinding.arm_expiry!",
+      "sha256": "f5b5be879ea8fa42ae3b2a63b68ab356a403f6b34139dbe6c182c9c1f0773572"
+    },
+    {
+      "id": "campaign_binding_test",
+      "path": "test/new_you/campaign_binding_test.exs",
+      "symbol": "only complete new DEV opt-in is accepted",
+      "sha256": "942de45c8ce389e9d2f2012900410c67bfd4716743ebf665a76b504c19f88c8f"
+    },
+    {
+      "id": "campaign_connection_test",
+      "path": "test/new_you/campaign_connection_test.exs",
+      "symbol": "storage and alternative targets",
+      "sha256": "7e7502f8a596c6ee4135e08b790323332338a19744c2868376828e24ec790f77"
+    },
+    {
+      "id": "campaign_transport",
+      "path": "lib/new_you/commerce/paystack_campaign_transport.ex",
+      "symbol": "def run(request)",
+      "sha256": "ac7e0b46ea3fd3aad2e83e499570bf6eeb2c7d1ce8a2fc14366871c2cc05c695"
+    },
+    {
+      "id": "campaign_transport_test",
+      "path": "test/new_you/commerce/paystack_campaign_transport_test.exs",
+      "symbol": "counts the exact 19 exchanges in Finch",
+      "sha256": "de301da02fd9be6b838a45318de673c325c2863d751d9478d1c7e6ca90f57d28"
+    },
+    {
+      "id": "retained_dispute_reconciliation",
+      "path": "lib/new_you/commerce/paystack_refund_dispatch.ex",
+      "symbol": "def reconcile_retained_processed_for_dispute",
+      "sha256": "24c93b0e2f7e756f90a1687835c11f2333fc5d8baee6da77a83a48d5e1725a5b"
+    },
+    {
+      "id": "evidence_conflict",
+      "path": "lib/new_you/commerce/paystack_refund_dispatch.ex",
+      "symbol": "def committed_receipt_conflict?",
+      "sha256": "24c93b0e2f7e756f90a1687835c11f2333fc5d8baee6da77a83a48d5e1725a5b"
+    },
+    {
+      "id": "unresolved_refund_observation",
+      "path": "lib/new_you/commerce/paystack_refund_unresolved_observation.ex",
+      "symbol": "def conflicting_identity?",
+      "sha256": "00d90627cd464b3da0f4726f2b1fa78694571ef8a97af9901c51c00f2cbe91f2"
+    },
+    {
+      "id": "unresolved_refund_migration",
+      "path": "priv/repo/migrations/20261211074403_well286_refund_unresolved.exs",
+      "symbol": "def down",
+      "sha256": "8574049a416dd61ea1411c7b644ba13d1a1f831c5758bb85929643b3783e7dc7"
+    },
+    {
+      "id": "unresolved_refund_restart",
+      "path": "test/proof/well286_unknown_refund_restart.exs",
+      "symbol": "WELL286_RETAINED",
+      "sha256": "25dca5f53926c84fa9548fd7fa54b13590b6aedfb1a49c93c0ba84eda52fbe94"
+    }
+  ]
+}

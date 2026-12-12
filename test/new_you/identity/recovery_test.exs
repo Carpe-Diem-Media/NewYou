@@ -8,7 +8,7 @@ defmodule NewYou.Identity.RecoveryTest do
   alias NewYou.Proof.{P805, RecoverySeam}
 
   test "non-completed terminal cases cannot retain partial completion metadata" do
-    P805.with_fixture(fn ->
+    P805.with_credential_fixture(fn ->
       {request, registered} = account()
       :ok = Identity.request_recovery(request.email, "af", operation())
       {:ok, [recovery]} = cases(registered.account_id)
@@ -34,7 +34,7 @@ defmodule NewYou.Identity.RecoveryTest do
   end
 
   test "a verified-channel request and its replay keep one linked unconsumed proof" do
-    P805.with_fixture(fn ->
+    P805.with_credential_fixture(fn ->
       {request, registered} = account()
       operation_id = operation()
       account = P805.account!(registered.account_id)
@@ -80,7 +80,7 @@ defmodule NewYou.Identity.RecoveryTest do
   end
 
   test "PostgreSQL rejects assurance reduction and terminal reopening" do
-    P805.with_fixture(fn ->
+    P805.with_credential_fixture(fn ->
       {request, registered} = account()
       :ok = Identity.request_recovery(request.email, "af", operation())
       {:ok, [recovery]} = cases(registered.account_id)
@@ -106,7 +106,7 @@ defmodule NewYou.Identity.RecoveryTest do
   end
 
   test "anonymous unverified requests do not restrict the Account and can resume after owner verification" do
-    P805.with_fixture(fn ->
+    P805.with_credential_fixture(fn ->
       request = P805.request()
       {:ok, registered} = Identity.register(request)
       before_account = Ash.get!(Account, registered.account_id, authorize?: false)
@@ -150,7 +150,7 @@ defmodule NewYou.Identity.RecoveryTest do
   end
 
   test "a resumed recovery lease can expire without disconnecting the fixture owner" do
-    P805.with_fixture(fn ->
+    P805.with_credential_fixture(fn ->
       request = P805.request()
       assert {:ok, registration} = Identity.register(request)
       id = operation()
@@ -228,7 +228,7 @@ defmodule NewYou.Identity.RecoveryTest do
   end
 
   test "expiry of an unverified request and its retries never leave an Account restriction" do
-    P805.with_fixture(fn ->
+    P805.with_credential_fixture(fn ->
       request = P805.request()
       {:ok, registered} = Identity.register(request)
       before_account = Ash.get!(Account, registered.account_id, authorize?: false)
@@ -257,7 +257,7 @@ defmodule NewYou.Identity.RecoveryTest do
 
   test "case assurance survives retries while a terminal case does not impose permanent Account policy" do
     for terminal <- [:cancel, :expire] do
-      P805.with_fixture(fn ->
+      P805.with_credential_fixture(fn ->
         {request, registered} = account()
         current = Ash.get!(Account, registered.account_id, authorize?: false)
 
@@ -318,7 +318,7 @@ defmodule NewYou.Identity.RecoveryTest do
   end
 
   test "a successor case still requires stronger assurance while current Account risk remains" do
-    P805.with_fixture(fn ->
+    P805.with_credential_fixture(fn ->
       {request, registered} = account()
 
       Ash.get!(Account, registered.account_id, authorize?: false)
@@ -346,7 +346,7 @@ defmodule NewYou.Identity.RecoveryTest do
   end
 
   test "ordinary security evidence materializes once without replaying recovery" do
-    P805.with_fixture(fn ->
+    P805.with_credential_fixture(fn ->
       {request, registered} = account()
       :ok = Identity.request_recovery(request.email, "af", operation())
       {:ok, [recovery]} = cases(registered.account_id)
@@ -391,7 +391,7 @@ defmodule NewYou.Identity.RecoveryTest do
   end
 
   test "a new request expires an elapsed active case before allocating its successor" do
-    P805.with_fixture(fn ->
+    P805.with_credential_fixture(fn ->
       {request, registered} = account()
       :ok = Identity.request_recovery(request.email, "af", operation())
       {:ok, [old]} = cases(registered.account_id)
@@ -415,7 +415,7 @@ defmodule NewYou.Identity.RecoveryTest do
   end
 
   test "later canonical email authority invalidates the old recovery binding" do
-    P805.with_fixture(fn ->
+    P805.with_credential_fixture(fn ->
       {request, registered} = account()
       :ok = Identity.request_recovery(request.email, "af", operation())
       {:ok, [recovery]} = cases(registered.account_id)

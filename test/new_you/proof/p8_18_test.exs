@@ -76,7 +76,7 @@ defmodule NewYou.Proof.P818Test do
     sentinel =
       Sandbox.unboxed_run(NewYou.Repo, fn ->
         %{"primary_key" => %{"id" => Ecto.UUID.generate()}}
-        |> worker.new(queue: "p818_unrelated_" <> Ecto.UUID.generate())
+        |> worker.new(queue: "p818_unrelated_" <> Ecto.UUID.generate(), schedule_in: 3_600)
         |> Oban.insert!()
       end)
 
@@ -87,7 +87,7 @@ defmodule NewYou.Proof.P818Test do
       assert is_integer(job_id)
 
       Sandbox.unboxed_run(NewYou.Repo, fn ->
-        assert NewYou.Repo.get!(Oban.Job, sentinel.id).state == "available"
+        assert %{state: "scheduled", attempt: 0} = NewYou.Repo.get!(Oban.Job, sentinel.id)
 
         assert P805.scalar("SELECT count(*) FROM oban_jobs WHERE queue = $1", ["p818_" <> suffix]) ==
                  0

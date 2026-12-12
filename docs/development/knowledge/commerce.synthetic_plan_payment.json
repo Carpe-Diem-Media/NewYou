@@ -7,7 +7,7 @@
     "WELL-192"
   ],
   "implementation_revision": {
-    "git_sha": "e805118190ad1dc8b22f7b92eb6a4ac475eaf091",
+    "git_sha": "b2d924d1d34f54a0a65d181033e5d9a7eb3c94a3",
     "semantics": "WELL-192 E2a with immutable receipt binding, fail-closed grants, terminal convergence under suppression, and rejected and unresolved correction evidence. WELL-197 preserves P1 and E2a while evolving the Purchase constraints and isolating S1 payment consequences from P1 delivery. The migration entries for WELL-189 describe the original schema. WELL-197 MG-01 reuses E2a's acknowledged Assessment end as the original S1 claim's terminal evidence. Existing P1 and E2a effect identities remain valid."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -1077,7 +1077,7 @@
       "id": "commerce",
       "path": "lib/new_you/commerce.ex",
       "symbol": "defmodule NewYou.Commerce",
-      "sha256": "25a69d39290bf645780e736f8128723d230e3f2cf04177b888aabddde01da86b"
+      "sha256": "333912faf2fb485aecad6c9e08ea04c6e74edad5756177baa8d351947ac1ce67"
     },
     {
       "id": "purchase",
@@ -1089,31 +1089,31 @@
       "id": "payment",
       "path": "lib/new_you/commerce/verified_payment.ex",
       "symbol": "create :apply",
-      "sha256": "b1d87cd35610653c98e4c3181965045b6cb15385bfca8cf7fddbfe44d75204ad"
+      "sha256": "20c3cb478dce92a269aa3197123cd4c8a37abe229da9ab281c9c2d5cf0aea58b"
     },
     {
       "id": "consequence",
       "path": "lib/new_you/commerce/payment_consequence.ex",
       "symbol": "trigger :deliver_plan_payment",
-      "sha256": "44a101fb38ae82e93279cfcfe0df4295050000703dc0cdc942c79afa84d5eff8"
+      "sha256": "bff72b929bbfc24e96ca99a421e379ecd23641bf7aef6be0764a63c0bdb74133"
     },
     {
       "id": "entitlements",
       "path": "lib/new_you/entitlements.ex",
       "symbol": "def grant_paid_plan",
-      "sha256": "fd7b8f396f7e810ac5f1a285f74a08f4015e6c21617d014933ba2cc56fc36e76"
+      "sha256": "6c936e8809a17cd4347ffa6eaeab8e91a318ef49bb75443d2b69da31332d6883"
     },
     {
       "id": "right",
       "path": "lib/new_you/entitlements/plan_right.ex",
       "symbol": "create :grant",
-      "sha256": "ca13a00752a214b56cbd784ff494165386f62b492ff3341b94b6298b87f684a2"
+      "sha256": "8a4fcfefdc48a29cf8eecb308fb60a30b4dfd9bcd6b6ded96c82838dda0f608e"
     },
     {
       "id": "identity",
       "path": "lib/new_you/identity.ex",
       "symbol": "def authorize_canonical_session",
-      "sha256": "50a71d13d85167bbcd71cbe42e8fe089edcd0f5c83146cfad05b216fc0258c20"
+      "sha256": "a8dd2645773ce96fd8f544336899a09bde56180bd1447a761c14d1a90a93d4ba"
     },
     {
       "id": "review",
@@ -1155,7 +1155,7 @@
       "id": "worker",
       "path": "lib/new_you/commerce/deliver_plan_payment.ex",
       "symbol": "def run",
-      "sha256": "98cbd4f1c12bc3b6e779e8b877b8415cda46a8246081620818b53c027ea70493"
+      "sha256": "3f3cc6047406ccaf51da3587d408684f9a58a10b776a8791314bdfa26134961d"
     },
     {
       "id": "migration_plan_purchase",
@@ -1185,7 +1185,7 @@
       "id": "migration_roundtrip",
       "path": "test/new_you/commerce/migration_roundtrip_test.exs",
       "symbol": "P1 migrations apply",
-      "sha256": "3ffe09e6877ebb3994e3c616a5b61820b2bd8d5a60c3a52d92edcbd7f513fa36"
+      "sha256": "2ba813ea29322091678263c46508d9be11445002396d3d3b79fd604d43d24e81"
     },
     {
       "id": "adjudication",
@@ -1233,7 +1233,7 @@
       "id": "suppression",
       "path": "test/support/privacy/synthetic_suppression.ex",
       "symbol": "def locked_status",
-      "sha256": "3af256de9d48363a41075d0f8becf6fc7ec3a929a8c49e81e90bd4be6b0ad210"
+      "sha256": "eafa121cf31afc857430d5cf18fd0c09312f71fb7c5b36edce2b8ae268e7c2d5"
     },
     {
       "id": "suppression_scope",
@@ -1245,7 +1245,7 @@
       "id": "right_convergence",
       "path": "test/support/entitlements/synthetic_rights.ex",
       "symbol": "def apply_correction",
-      "sha256": "477964028de3a5ea34455d9d8b34215e79dd1fac2c3a3ffa21bf02e49926796a"
+      "sha256": "d7b2f24e31484faecbab513ca87c4d56165cacfd12b4e7d879c1b429b16ddd23"
     },
     {
       "id": "synthetic_audit",
@@ -1329,13 +1329,13 @@
       "id": "plan_recipient",
       "path": "lib/new_you/identity.ex",
       "symbol": "def locked_plan_recipient",
-      "sha256": "50a71d13d85167bbcd71cbe42e8fe089edcd0f5c83146cfad05b216fc0258c20"
+      "sha256": "a8dd2645773ce96fd8f544336899a09bde56180bd1447a761c14d1a90a93d4ba"
     },
     {
       "id": "original_hold_test",
       "path": "test/new_you/commerce/hosted_refund_test.exs",
       "symbol": "test \"an original Plan grant without a dispute",
-      "sha256": "a352c7144a27b8010ffd3dceff7190b7f55e9fe52033cdc4b13a26bc36668004"
+      "sha256": "df07fc98c820cc6a4b03aa1f404ec067ead857a026281dd3fe8065c971e65528"
     }
   ]
 }

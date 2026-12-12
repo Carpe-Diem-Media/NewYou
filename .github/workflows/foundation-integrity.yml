@@ -84,7 +84,9 @@ jobs:
       - name: Run Foundation path-routing regression tests
         run: python -m unittest discover -s tests -p 'test_foundation_lane_routing.py' -v
       - name: Verify agent instruction contracts
-        run: python -m unittest tests.test_agent_instruction_contract -v
+        run: |
+          python -m unittest tests.test_agent_instruction_contract -v
+          python -m unittest tests.test_disposable_test_runner -v
       - name: Verify local handoff state machine without subscription calls
         run: python -m unittest tests.test_agent_handoff -v
       - name: Run dependency cache recovery tests

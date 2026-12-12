@@ -6,8 +6,8 @@
     "WELL-178"
   ],
   "implementation_revision": {
-    "git_sha": "e805118190ad1dc8b22f7b92eb6a4ac475eaf091",
-    "semantics": "WELL-178 extends the existing private DeviceAssurance Resource and Session management page with participant-owned device trust. Master Gate corrections bound the trusted set and use eligible copy. A scoped Audit insert fault proves grant rollback and cookie suppression. WELL-189 refreshes shared source references. The mapped behavior is unchanged."
+    "git_sha": "fd1e7134ab0244c20ca3f61bbbf288252647d3fa",
+    "semantics": "WELL-178 extends the existing private DeviceAssurance Resource and Session management page with participant-owned device trust. Master Gate corrections bound the trusted set and use eligible copy. A scoped Audit insert fault proves grant rollback and cookie suppression. WELL-189 refreshes shared source references. The mapped behavior is unchanged. WELL-270 refreshes shared source references. The mapped behavior is unchanged."
   },
   "authoritative_domain": "NewYou.Identity",
   "collaborating_domains": [
@@ -379,7 +379,7 @@
       "id": "identity",
       "path": "lib/new_you/identity.ex",
       "symbol": "manage_trusted_devices",
-      "sha256": "50a71d13d85167bbcd71cbe42e8fe089edcd0f5c83146cfad05b216fc0258c20"
+      "sha256": "a8dd2645773ce96fd8f544336899a09bde56180bd1447a761c14d1a90a93d4ba"
     },
     {
       "id": "session",
@@ -421,7 +421,7 @@
       "id": "reset",
       "path": "lib/new_you/identity/password_reset.ex",
       "symbol": "SessionRevocation.revoke_devices",
-      "sha256": "c5de3460936191496b8268c76c3e2139fa076ce631a9b4ca5b466c5b8e685c6e"
+      "sha256": "076b24e17503db88be80157b59dc8ab15d67c02c68b68ea1c45800fab24e9a19"
     },
     {
       "id": "email_change",
@@ -433,7 +433,7 @@
       "id": "audit",
       "path": "lib/new_you/audit/evidence_obligation.ex",
       "symbol": "identity_device_trust_granted",
-      "sha256": "a80826d8477de70da00a8fa9e8d456ff31ac6103a9bc28959e842a5d9daeb2e2"
+      "sha256": "3f0bd6ee2850b93414f18ff11cd1ccae0a53cfb6bde66c9a215ed7252429c3d5"
     },
     {
       "id": "browser",
@@ -469,7 +469,7 @@
       "id": "browser_proof",
       "path": "test/new_you_web/controllers/session_management_controller_test.exs",
       "symbol": "Chromium can consent",
-      "sha256": "434541242461025b5b9b8a04ab0a2461bd0aafe5e50ce58acfa9cd882ea31314"
+      "sha256": "4fd57d83d539287fecc112da1d6dd255a9f2bd539e39d12dea90b0254465c9d0"
     },
     {
       "id": "hold_proof",

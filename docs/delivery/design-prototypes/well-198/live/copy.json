@@ -1,0 +1,254 @@
+{
+  "draft": [
+    "Prototype with synthetic data and draft copy",
+    "Prototipe met sintetiese data en konsepteks"
+  ],
+  "fixtures": [
+    "Prototype controls",
+    "Prototipekontroles"
+  ],
+  "empty": [
+    "Your cart is empty",
+    "Jou mandjie is leeg"
+  ],
+  "explore": [
+    "Browse eligible offers",
+    "Blaai deur beskikbare aanbiedinge"
+  ],
+  "offers": [
+    "Eligible offers",
+    "Beskikbare aanbiedinge"
+  ],
+  "cart": [
+    "Your cart",
+    "Jou mandjie"
+  ],
+  "assessment": [
+    "Assessment",
+    "Assessering"
+  ],
+  "plan": [
+    "Plan",
+    "Plan"
+  ],
+  "bundle": [
+    "Assessment + Plan",
+    "Assessering + Plan"
+  ],
+  "add": [
+    "Choose offer",
+    "Kies aanbieding"
+  ],
+  "preview": [
+    "Preview bundle",
+    "Bekyk pakket"
+  ],
+  "remove": [
+    "Remove offer",
+    "Verwyder aanbieding"
+  ],
+  "unavailable": [
+    "This offer is no longer available. Remove it and choose another offer.",
+    "Hierdie aanbieding is nie meer beskikbaar nie. Verwyder dit en kies ’n ander aanbieding."
+  ],
+  "allocation": [
+    "The bundle saves ZAR 99.00. Checkout is unavailable until the price of each component is approved.",
+    "Die pakket bespaar ZAR 99.00. Jy kan eers betaal wanneer die prys van elke komponent goedgekeur is."
+  ],
+  "summary": [
+    "Purchase summary",
+    "Aankoopopsomming"
+  ],
+  "total": [
+    "Total",
+    "Totaal"
+  ],
+  "example": [
+    "Example price",
+    "Voorbeeldprys"
+  ],
+  "checkout": [
+    "Checkout",
+    "Betaalpunt"
+  ],
+  "back": [
+    "Back to cart",
+    "Terug na mandjie"
+  ],
+  "people": [
+    "Payer and recipient",
+    "Betaler en ontvanger"
+  ],
+  "payer": [
+    "Payer: Alex Example",
+    "Betaler: Alex Voorbeeld"
+  ],
+  "recipient": [
+    "Recipient: Sam Example",
+    "Ontvanger: Sam Voorbeeld"
+  ],
+  "email": [
+    "Payer email (sample only)",
+    "Betaler se e-pos (slegs voorbeeld)"
+  ],
+  "payment": [
+    "Payment",
+    "Betaling"
+  ],
+  "disclosure": [
+    "This is a once-off payment. You enter card details on Paystack’s hosted page.",
+    "Dit is ’n eenmalige betaling. Jy voer kaartbesonderhede op Paystack se betaalblad in."
+  ],
+  "legal": [
+    "Supplier, purchase terms, consumer rights and privacy notices require approved wording before use.",
+    "Goedgekeurde teks oor die verskaffer, aankoopvoorwaardes, verbruikersregte en privaatheid is nodig voor gebruik."
+  ],
+  "acknowledge": [
+    "I have reviewed the example purchase details.",
+    "Ek het die voorbeeld se aankoopbesonderhede nagegaan."
+  ],
+  "emailError": [
+    "Enter the sample email alex@example.test.",
+    "Voer die voorbeeld-e-posadres alex@example.test in."
+  ],
+  "checkError": [
+    "Review the purchase details and tick the box to continue.",
+    "Gaan die aankoopbesonderhede na en merk die blokkie om voort te gaan."
+  ],
+  "continue": [
+    "Continue to Paystack",
+    "Gaan voort na Paystack"
+  ],
+  "progress": [
+    "Checkout progress",
+    "Betaalvordering"
+  ],
+  "detailsStep": [
+    "Details",
+    "Besonderhede"
+  ],
+  "reviewStep": [
+    "Review",
+    "Hersiening"
+  ],
+  "onceOff": [
+    "Once-off digital purchase",
+    "Eenmalige digitale aankoop"
+  ],
+  "reviewOrder": [
+    "Review your order",
+    "Gaan jou bestelling na"
+  ],
+  "editDetails": [
+    "Edit checkout details",
+    "Wysig betaalbesonderhede"
+  ],
+  "nextReview": [
+    "Review order",
+    "Gaan bestelling na"
+  ],
+  "changeOffer": [
+    "Change offer",
+    "Verander aanbieding"
+  ],
+  "useSample": [
+    "Use sample email",
+    "Gebruik voorbeeld-e-posadres"
+  ],
+  "cancel": [
+    "Simulate closing payment",
+    "Boots sluiting van betaalblad na"
+  ],
+  "timeout": [
+    "Simulate a payment timeout",
+    "Boots ’n betalingstydverstreking na"
+  ],
+  "cancelledNote": [
+    "The payment page closed. Check the status of the existing purchase here.",
+    "Die betaalblad het gesluit. Gaan die bestaande aankoop se status hier na."
+  ],
+  "timeoutNote": [
+    "The handoff timed out. Keep this purchase open while the outcome is checked.",
+    "Die oorplasing het te lank geneem. Hou hierdie aankoop oop terwyl die uitkoms nagegaan word."
+  ],
+  "hosted": [
+    "Paystack handoff preview",
+    "Voorskou van oorplasing na Paystack"
+  ],
+  "hostedNote": [
+    "This local screen simulates leaving NewYou for hosted payment.",
+    "Hierdie plaaslike skerm boots die oorplasing van NewYou na die betaalblad na."
+  ],
+  "return": [
+    "Simulate return to NewYou",
+    "Boots terugkeer na NewYou na"
+  ],
+  "missing": [
+    "Open status without returning",
+    "Maak status oop sonder terugkeer"
+  ],
+  "status": [
+    "Purchase status",
+    "Aankoopstatus"
+  ],
+  "pending": [
+    "Verifying payment",
+    "Ons verifieer jou betaling"
+  ],
+  "ambiguous": [
+    "Payment outcome unresolved",
+    "Betalingsuitkoms nog onseker"
+  ],
+  "paid": [
+    "Payment verified. Access pending.",
+    "Betaling geverifieer. Toegang nog hangende."
+  ],
+  "confirmed": [
+    "Purchase confirmed",
+    "Aankoop bevestig"
+  ],
+  "pendingBody": [
+    "We’re checking the payment for this purchase. Check again here before taking any further action.",
+    "Ons gaan die betaling vir hierdie aankoop na. Gaan die status hier na voordat jy verder gaan."
+  ],
+  "ambiguousBody": [
+    "We can’t confirm the outcome yet. Please don’t pay again. Check this purchase’s status later.",
+    "Ons kan nog nie die uitkoms bevestig nie. Moet asseblief nie weer betaal nie. Gaan die aankoopstatus later na."
+  ],
+  "paidBody": [
+    "We have verified payment for this purchase. Check back here for access.",
+    "Ons het die betaling vir hierdie aankoop geverifieer. Gaan later hier na vir toegang."
+  ],
+  "assessmentRight": [
+    "Sam has one unused Assessment credit.",
+    "Sam het een ongebruikte assesseringskrediet."
+  ],
+  "planRight": [
+    "Sam holds a Plan right. A personalised Plan will appear here only after delivery is confirmed.",
+    "Sam het ’n Plan-reg. ’n Persoonlike plan sal eers hier verskyn nadat lewering bevestig is."
+  ],
+  "refresh": [
+    "Check status again",
+    "Gaan status weer na"
+  ],
+  "checked": [
+    "Status checked. The current status is shown above.",
+    "Status nagegaan. Die huidige status word hierbo gewys."
+  ],
+  "fixtureUnavailable": [
+    "Make selected offer unavailable",
+    "Maak gekose aanbieding onbeskikbaar"
+  ],
+  "reset": [
+    "Reset prototype",
+    "Begin prototipe oor"
+  ],
+  "returnNote": [
+    "Returned from the simulated payment page.",
+    "Terug vanaf die nagebootste betaalblad."
+  ],
+  "missingNote": [
+    "Opened the existing purchase without a payment-page return.",
+    "Bestaande aankoop oopgemaak sonder terugkeer vanaf die betaalblad."
+  ]
+}

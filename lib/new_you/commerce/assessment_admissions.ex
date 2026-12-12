@@ -212,6 +212,45 @@ defmodule NewYou.Commerce.AssessmentAdmissions do
   end
 
   @doc false
+  @spec acknowledge_hosted_components(map(), Ecto.UUID.t()) :: :ok | {:error, term()}
+  if Mix.env() == :test do
+    def acknowledge_hosted_components(
+          %{admission: %{state: :paid} = admission, consequence: %{fulfilled_at: nil} = open} =
+            source,
+          resolution_id
+        ) do
+      with true <- Ash.DataLayer.in_transaction?(Purchase),
+           {:ok, expected_resolution} <- hosted_assessment_resolution(source),
+           true <- resolution_id == expected_resolution,
+           :ok <- resolve(admission, resolution_id, :acknowledge_credit),
+           {:ok, _} <-
+             Ash.update(open, %{fulfilled_at: DateTime.utc_now()},
+               action: :acknowledge,
+               authorize?: false
+             ) do
+        :ok
+      else
+        false -> {:error, :reconciliation_unavailable}
+        error -> error
+      end
+    end
+
+    def acknowledge_hosted_components(_, _), do: {:error, :reconciliation_unavailable}
+  else
+    def acknowledge_hosted_components(_, _), do: {:error, :reconciliation_unavailable}
+  end
+
+  if Mix.env() == :test do
+    defp hosted_assessment_resolution(source) do
+      case NewYou.Commerce.FixtureRefunds.processed_component_refund(source, :assessment) do
+        {:ok, %{id: id}} -> {:ok, id}
+        {:ok, nil} -> NewYou.Entitlements.SyntheticAssessmentCredit.terminal_resolution(source)
+        _ -> {:error, :reconciliation_unavailable}
+      end
+    end
+  end
+
+  @doc false
   @spec locked_paid_source(Ecto.UUID.t()) :: {:ok, map()} | {:error, :source_unavailable}
   def locked_paid_source(consequence_id) do
     with true <- Ash.DataLayer.in_transaction?(Purchase),
@@ -256,13 +295,17 @@ defmodule NewYou.Commerce.AssessmentAdmissions do
 
   defp check_delivery_interval(:consumed, :none), do: {:denied, :delivery_evidence_unavailable}
 
-  defp check_delivery_interval(_, delivery) do
-    if within_year?(delivery), do: {:denied, :annual_interval}, else: :ok
+  defp check_delivery_interval(:none, :none), do: :ok
+
+  defp check_delivery_interval(_, %{anniversary: anniversary}) do
+    if DateTime.compare(admission_now(), anniversary) == :lt,
+      do: {:denied, :annual_interval},
+      else: :ok
   end
 
-  defp within_year?(:none), do: false
-
-  defp within_year?(%DateTime{} = previous_delivery) do
-    DateTime.compare(DateTime.utc_now(), DateTime.shift(previous_delivery, year: 1)) == :lt
+  if Mix.env() == :test do
+    defp admission_now, do: Process.get({__MODULE__, :clock}, DateTime.utc_now())
+  else
+    defp admission_now, do: DateTime.utc_now()
   end
 end

@@ -333,6 +333,26 @@ defmodule NewYou.Identity do
     def locked_fixture_recipient(_), do: {:error, :recipient_unavailable}
   end
 
+  @doc "Materialise one independently approved Finance or Support grant for an exact synthetic commercial case."
+  @spec issue_fixture_commercial_grant(session_credentials(), Ecto.UUID.t(), map()) ::
+          {:ok, IdentityGrant.t()} | {:error, :commercial_grant_unavailable}
+  if Mix.env() == :test do
+    def issue_fixture_commercial_grant(credentials, approver_grant_id, request),
+      do: NewYou.Identity.FixtureCommercialGrants.issue(credentials, approver_grant_id, request)
+  else
+    def issue_fixture_commercial_grant(_, _, _), do: {:error, :commercial_grant_unavailable}
+  end
+
+  @doc "Revoke one TEST commercial grant through the corresponding current grant-approval scope."
+  @spec revoke_fixture_commercial_grant(session_credentials(), Ecto.UUID.t(), Ecto.UUID.t()) ::
+          {:ok, IdentityGrant.t()} | {:error, :commercial_grant_unavailable}
+  if Mix.env() == :test do
+    def revoke_fixture_commercial_grant(credentials, approver_grant_id, grant_id),
+      do: NewYou.Identity.FixtureCommercialGrants.revoke(credentials, approver_grant_id, grant_id)
+  else
+    def revoke_fixture_commercial_grant(_, _, _), do: {:error, :commercial_grant_unavailable}
+  end
+
   @doc "Record an independently approved Finance or Audit dispute-disclosure grant in TEST."
   @spec issue_fixture_dispute_grant(session_credentials(), map()) ::
           {:ok, IdentityGrant.t()} | {:error, :disclosure_grant_unavailable}

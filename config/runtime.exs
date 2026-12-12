@@ -1,5 +1,16 @@
 import Config
 
+campaign = NewYou.CampaignBinding.load!(config_env())
+
+# Enable only in DEV for the approved synthetic error verification.
+config :sentry,
+  dsn: if(config_env() == :dev and is_nil(campaign), do: System.get_env("NEWYOU_SENTRY_DSN")),
+  environment_name: "development",
+  in_app_module_allow_list: [NewYouWeb],
+  release: nil,
+  send_client_reports: false,
+  before_send: {NewYouWeb.SentryEvent, :sanitize}
+
 # config/runtime.exs is executed for all environments, including
 # during releases. It is executed after compilation and before the
 # system starts, so it is typically used to load production configuration
@@ -21,10 +32,22 @@ if config_env() != :test and System.get_env("PHX_SERVER") do
 end
 
 if config_env() in [:dev, :test] do
-  config :new_you, NewYou.Repo, NewYou.LocalConfig.repo(config_env())
+  repo_config =
+    if campaign do
+      NewYou.CampaignBinding.arm_expiry!(campaign)
+      NewYou.CampaignBinding.probe!(campaign)
+      config :new_you, :campaign_binding, campaign
+      config :new_you, :identity_registration_expiry_enabled, false
+      NewYou.CampaignBinding.repo_options(campaign)
+    else
+      NewYou.LocalConfig.repo(config_env())
+    end
+
+  if config_env() == :test, do: NewYou.LocalConfig.verify_disposable_test!(repo_config)
+  config :new_you, NewYou.Repo, repo_config
 end
 
-if config_env() == :dev do
+if config_env() == :dev and is_nil(campaign) do
   worktree? = File.regular?(Path.expand("../.git", __DIR__))
   port = NewYou.LocalConfig.port(worktree?, System.get_env("NEW_YOU_PORT"))
 
@@ -44,6 +67,15 @@ if config_env() == :dev do
         ~r"lib/new_you_web/(controllers|live|components)/.*\.(ex|heex)$"E
       ]
     ]
+end
+
+if campaign do
+  # Set only for the separately approved campaign receiver operation.
+  config :new_you,
+         NewYouWeb.Endpoint,
+         NewYou.CampaignBinding.receiver_options(
+           System.get_env("NEWYOU_CAMPAIGN_SIGNED_RECEIVER") == "true"
+         )
 end
 
 if config_env() == :prod do

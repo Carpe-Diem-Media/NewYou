@@ -6,8 +6,10 @@ defmodule NewYou.Audit.PrivilegedEvidence do
   @admission_fields ~w(attempt_id actor_id target_id grant_id grant_version session_id expected_version reason_code)a
   @uuid_fields ~w(attempt_id actor_id target_id grant_id session_id)a
   @reasons ~w(suspected_compromise security_review verified_recovery mistaken_hold)a
-  @outcome_fields ~w(source_operation_id source_occurred_at evidence_type actor_id target_id grant_id session_id reason_code admission_id outcome case_id)a
-  @security_types ~w(security_hold_placement security_hold_review security_hold_release_result identity_mfa_confirmed identity_session_revoked identity_device_trust_granted identity_device_trust_revoked identity_grant_revoked identity_reconciliation_result identity_reconciliation_review identity_password_reset identity_recovery_completed identity_recovery_review identity_primary_email_change_requested identity_primary_email_change_confirmed identity_primary_email_change_applied identity_primary_email_change_cancelled identity_primary_email_change_expired identity_primary_email_change_rejected identity_primary_email_change_superseded identity_primary_email_change_held identity_primary_email_change_reviewed)a
+  @outcome_fields ~w(source_operation_id source_occurred_at evidence_type actor_id target_id grant_id session_id reason_code admission_id outcome case_id commercial_context)a
+  @fixture_security_types ~w(fixture_commercial_grant_approved fixture_commercial_case_disclosed fixture_commercial_case_denied fixture_commercial_privileged_denied fixture_commercial_correction_proposed fixture_commercial_correction_approved fixture_commercial_correction_rejected fixture_commercial_correction_applied fixture_commercial_correction_invalidated fixture_commercial_correction_withdrawn fixture_commercial_correction_reconciled fixture_commercial_correction_closed)a
+  @security_types ~w(security_hold_placement security_hold_review security_hold_release_result identity_mfa_confirmed identity_session_revoked identity_device_trust_granted identity_device_trust_revoked identity_grant_revoked identity_reconciliation_result identity_reconciliation_review identity_password_reset identity_recovery_completed identity_recovery_review identity_primary_email_change_requested identity_primary_email_change_confirmed identity_primary_email_change_applied identity_primary_email_change_cancelled identity_primary_email_change_expired identity_primary_email_change_rejected identity_primary_email_change_superseded identity_primary_email_change_held identity_primary_email_change_reviewed)a ++
+                    if(Mix.env() == :test, do: @fixture_security_types, else: [])
   @recovery_types ~w(identity_recovery_completed identity_recovery_review)a
 
   defmacrop checkpoint(point) do
@@ -119,6 +121,7 @@ defmodule NewYou.Audit.PrivilegedEvidence do
          true <- Enum.all?(Map.keys(envelope), &(&1 in @outcome_fields)),
          true <- envelope[:evidence_type] in @security_types,
          true <- valid_outcome_scope?(envelope),
+         true <- valid_commercial_context?(envelope),
          true <- envelope[:outcome] in [:succeeded, :denied, :failed],
          true <- Enum.all?([:source_operation_id, :target_id], &valid_uuid?(envelope[&1])),
          true <- valid_outcome_actor?(envelope),
@@ -158,6 +161,64 @@ defmodule NewYou.Audit.PrivilegedEvidence do
              valid_uuid?(envelope[:admission_id])),
       else: true
   end
+
+  @commercial_labels %{
+    "operation" => ~w(read issue revoke propose approve reject withdraw apply reconcile close),
+    "view" => ~w(support finance payer recipient),
+    "decision_state" => ~w(proposed approved rejected withdrawn invalidated expired applied),
+    "role" => ~w(support finance commercial_grant_approver),
+    "scope" => ~w(support_commercial_read finance_inspect finance_correct_propose
+                   finance_correct_approve finance_correct_apply finance_reconcile finance_close
+                   approve_finance_commercial_grant approve_support_commercial_grant),
+    "reason" => ~w(security_review unused_component verified_excess denied),
+    "policy" => ["fp002_v040"],
+    "purpose" => ~w(commercial_case commercial_grant)
+  }
+  @commercial_references ~w(decision_id payment_id approval_grant_id attempted_grant_id refund_id target_grant_id attempted_decision_id checker_grant_id)
+
+  if Mix.env() == :test do
+    defp valid_commercial_context?(%{
+           evidence_type: :identity_grant_revoked,
+           case_id: case_id,
+           session_id: session_id,
+           grant_id: grant_id,
+           outcome: :succeeded,
+           commercial_context:
+             %{
+               "operation" => "revoke",
+               "role" => "commercial_grant_approver",
+               "scope" => scope,
+               "approval_grant_id" => approval_id,
+               "purpose" => "commercial_grant",
+               "policy" => "fp002_v040"
+             } = context
+         }) do
+      map_size(context) == 6 and
+        scope in ~w(approve_finance_commercial_grant approve_support_commercial_grant) and
+        Enum.all?([case_id, session_id, grant_id, approval_id], &valid_uuid?/1)
+    end
+  end
+
+  defp valid_commercial_context?(%{evidence_type: type, commercial_context: context})
+       when type in @fixture_security_types and is_map(context) do
+    context["policy"] == "fp002_v040" and
+      context["purpose"] in @commercial_labels["purpose"] and
+      Enum.all?(context, &valid_commercial_field?/1)
+  end
+
+  defp valid_commercial_context?(envelope),
+    do:
+      envelope[:evidence_type] not in @fixture_security_types and
+        is_nil(envelope[:commercial_context])
+
+  defp valid_commercial_field?({key, value}) when key in @commercial_references,
+    do: valid_uuid?(value)
+
+  defp valid_commercial_field?({"binding", value}) when is_binary(value),
+    do: byte_size(value) == 64 and match?({:ok, _}, Base.decode16(value, case: :lower))
+
+  defp valid_commercial_field?({key, value}),
+    do: value in Map.get(@commercial_labels, key, [])
 
   # Automatic recovery restriction has a case/source cause, not a human actor.
   # Preserve the named-actor requirement for every other security outcome.

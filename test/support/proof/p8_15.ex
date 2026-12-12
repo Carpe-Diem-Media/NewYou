@@ -21,7 +21,7 @@ defmodule NewYou.Proof.P815 do
   require Ash.Query
 
   def duplicate_request_race(verified? \\ true) do
-    P805.with_fixture(fn ->
+    P805.with_credential_fixture(fn ->
       {request, registration} =
         if verified? do
           account()
@@ -53,7 +53,7 @@ defmodule NewYou.Proof.P815 do
   end
 
   def phase9_entry_race(first_context, second_context) do
-    P805.with_fixture(fn ->
+    P805.with_credential_fixture(fn ->
       Application.put_env(:new_you, :fp001_development_entry, true)
       Application.put_env(:new_you, :p8_15_browser_development_fixtures, false)
       {request, registration} = account()
@@ -132,7 +132,7 @@ defmodule NewYou.Proof.P815 do
   end
 
   def phase9_conflicting_retries do
-    P805.with_fixture(fn ->
+    P805.with_credential_fixture(fn ->
       Application.put_env(:new_you, :fp001_development_entry, true)
       request = P805.request()
       {:ok, registration} = Identity.register(request)
@@ -188,7 +188,7 @@ defmodule NewYou.Proof.P815 do
 
     try do
       {second, second_monitor} =
-        Scenario.spawn(scenario, :second_request, fn ->
+        Scenario.spawn_credential(scenario, :second_request, fn ->
           :ok = Sandbox.checkout(Repo, sandbox: false)
 
           try do
@@ -212,7 +212,7 @@ defmodule NewYou.Proof.P815 do
       second_backend = receive_backend(reference, :second_backend)
 
       {first, first_monitor} =
-        Scenario.spawn(scenario, :first_request, fn ->
+        Scenario.spawn_credential(scenario, :first_request, fn ->
           :ok = Sandbox.checkout(Repo, sandbox: false)
           Process.put(RegistrationSeam, {:pause, parent, reference})
 
@@ -238,7 +238,7 @@ defmodule NewYou.Proof.P815 do
   end
 
   def assurance_race do
-    P805.with_fixture(fn ->
+    P805.with_credential_fixture(fn ->
       {request, registration} = account()
       before_account = Ash.get!(Account, registration.account_id, authorize?: false)
 
@@ -259,7 +259,7 @@ defmodule NewYou.Proof.P815 do
 
       try do
         {first, first_monitor} =
-          Scenario.spawn(scenario, :first_acceptance, fn ->
+          Scenario.spawn_credential(scenario, :first_acceptance, fn ->
             :ok = Sandbox.checkout(Repo, sandbox: false)
             Process.put(RegistrationSeam, {:pause, parent, reference})
 
@@ -276,7 +276,7 @@ defmodule NewYou.Proof.P815 do
         first_backend = await_checkpoint(reference)
 
         {_second, second_monitor} =
-          Scenario.spawn(scenario, :second_acceptance, fn ->
+          Scenario.spawn_credential(scenario, :second_acceptance, fn ->
             :ok = Sandbox.checkout(Repo, sandbox: false)
 
             try do
@@ -320,7 +320,7 @@ defmodule NewYou.Proof.P815 do
   end
 
   def unverified_restart_proof(opts \\ []) do
-    P805.with_fixture(fn ->
+    P805.with_credential_fixture(fn ->
       request = P805.request()
       {:ok, registration} = Identity.register(request)
       id = operation()
@@ -423,7 +423,7 @@ defmodule NewYou.Proof.P815 do
   end
 
   def interrupted_request(opts \\ []) do
-    P805.with_fixture(fn ->
+    P805.with_credential_fixture(fn ->
       fixture = resumable_fixture()
       scenario = Scenario.start()
 
@@ -452,7 +452,7 @@ defmodule NewYou.Proof.P815 do
     checkpoint = "transaction.before_commit"
 
     {worker, monitor} =
-      Scenario.spawn(scenario, :resume_recovery, fn ->
+      Scenario.spawn_credential(scenario, :resume_recovery, fn ->
         :ok = Sandbox.checkout(Repo, sandbox: false)
 
         # Sample before the request can check out its transaction lease. This
@@ -529,7 +529,7 @@ defmodule NewYou.Proof.P815 do
   # The retry is explicitly driven by this TEST controller, not a browser flow.
   def pre_checkpoint_timeout_proof(stage, opts \\ [])
       when stage in [:transaction_entered, :account_locked, :await_proof] do
-    P805.with_fixture(fn ->
+    P805.with_credential_fixture(fn ->
       fixture = resumable_fixture()
       scenario = Scenario.start()
 
@@ -576,7 +576,7 @@ defmodule NewYou.Proof.P815 do
     reference = make_ref()
 
     {worker, monitor} =
-      Scenario.spawn(scenario, :pre_checkpoint_timeout, fn ->
+      Scenario.spawn_credential(scenario, :pre_checkpoint_timeout, fn ->
         timeout_request(parent, reference, fixture, stage, opts)
       end)
 
@@ -818,7 +818,7 @@ defmodule NewYou.Proof.P815 do
   # P8-16 has no apply interface on this base. This fixture models an earlier
   # Account-owner email commit and proves only recovery's real lock/re-read guard.
   def prior_email_commit_race do
-    P805.with_fixture(fn ->
+    P805.with_credential_fixture(fn ->
       {_request, registration, recovery, bearer} = pending_recovery()
       replacement = "earlier-" <> Ecto.UUID.generate() <> "@example.test"
       P805.request(%{email: replacement})
@@ -828,7 +828,7 @@ defmodule NewYou.Proof.P815 do
 
       try do
         {writer, writer_monitor} =
-          Scenario.spawn(scenario, :earlier_email_fixture, fn ->
+          Scenario.spawn_credential(scenario, :earlier_email_fixture, fn ->
             :ok = Sandbox.checkout(Repo, sandbox: false)
 
             try do
@@ -858,7 +858,7 @@ defmodule NewYou.Proof.P815 do
         writer_backend = receive_backend(reference, :writer_backend)
 
         {_consumer, consumer_monitor} =
-          Scenario.spawn(scenario, :recovery_after_email, fn ->
+          Scenario.spawn_credential(scenario, :recovery_after_email, fn ->
             :ok = Sandbox.checkout(Repo, sandbox: false)
 
             try do
@@ -892,7 +892,7 @@ defmodule NewYou.Proof.P815 do
   end
 
   def completion_race do
-    P805.with_fixture(fn ->
+    P805.with_credential_fixture(fn ->
       {request, registration, recovery, bearer} = pending_recovery()
       assert Identity.submit_recovery_proof(bearer, operation()) == {:ok, :accepted}
       parent = self()
@@ -903,7 +903,7 @@ defmodule NewYou.Proof.P815 do
 
       try do
         {first, first_monitor} =
-          Scenario.spawn(scenario, :first_completion, fn ->
+          Scenario.spawn_credential(scenario, :first_completion, fn ->
             :ok = Sandbox.checkout(Repo, sandbox: false)
             Process.put(RegistrationSeam, {:pause, parent, reference})
 
@@ -918,7 +918,7 @@ defmodule NewYou.Proof.P815 do
         first_backend = await_checkpoint(reference)
 
         {_second, second_monitor} =
-          Scenario.spawn(scenario, :second_completion, fn ->
+          Scenario.spawn_credential(scenario, :second_completion, fn ->
             :ok = Sandbox.checkout(Repo, sandbox: false)
 
             try do
@@ -958,7 +958,7 @@ defmodule NewYou.Proof.P815 do
   end
 
   def terminal_race(first_action) when first_action in [:complete, :cancel] do
-    P805.with_fixture(fn ->
+    P805.with_credential_fixture(fn ->
       {_request, registration, recovery, bearer} = pending_recovery()
       assert Identity.submit_recovery_proof(bearer, operation()) == {:ok, :accepted}
       before_account = Ash.get!(Account, registration.account_id, authorize?: false)
@@ -971,7 +971,7 @@ defmodule NewYou.Proof.P815 do
 
       try do
         {first, first_monitor} =
-          Scenario.spawn(scenario, :first_terminal_action, fn ->
+          Scenario.spawn_credential(scenario, :first_terminal_action, fn ->
             :ok = Sandbox.checkout(Repo, sandbox: false)
             Process.put(RegistrationSeam, {:pause, parent, reference})
 
@@ -986,7 +986,7 @@ defmodule NewYou.Proof.P815 do
         first_backend = await_checkpoint(reference)
 
         {_second, second_monitor} =
-          Scenario.spawn(scenario, :second_terminal_action, fn ->
+          Scenario.spawn_credential(scenario, :second_terminal_action, fn ->
             :ok = Sandbox.checkout(Repo, sandbox: false)
 
             try do
@@ -1035,7 +1035,7 @@ defmodule NewYou.Proof.P815 do
   defp terminal_action(:cancel, bearer, id), do: Identity.cancel_recovery(bearer, id)
 
   def stale_login_race do
-    P805.with_fixture(fn ->
+    P805.with_credential_fixture(fn ->
       {request, _registration, recovery, bearer} = pending_recovery()
       {:ok, session} = Identity.authenticate_password(request.email, request.password)
       assert Identity.submit_recovery_proof(bearer, operation()) == {:ok, :accepted}
@@ -1045,7 +1045,7 @@ defmodule NewYou.Proof.P815 do
 
       try do
         {completion, completion_monitor} =
-          Scenario.spawn(scenario, :completion, fn ->
+          Scenario.spawn_credential(scenario, :completion, fn ->
             :ok = Sandbox.checkout(Repo, sandbox: false)
             Process.put(RegistrationSeam, {:pause, parent, reference})
 
@@ -1060,7 +1060,7 @@ defmodule NewYou.Proof.P815 do
         completion_backend = await_checkpoint(reference)
 
         {_login, login_monitor} =
-          Scenario.spawn(scenario, :old_password_login, fn ->
+          Scenario.spawn_credential(scenario, :old_password_login, fn ->
             :ok = Sandbox.checkout(Repo, sandbox: false)
 
             try do
@@ -1091,7 +1091,7 @@ defmodule NewYou.Proof.P815 do
   end
 
   def reset_vs_recovery_race(around \\ fn race -> race.() end) do
-    P805.with_fixture(fn -> around.(&reset_vs_recovery_fixture/0) end)
+    P805.with_credential_fixture(fn -> around.(&reset_vs_recovery_fixture/0) end)
   end
 
   defp reset_vs_recovery_fixture do
@@ -1116,7 +1116,7 @@ defmodule NewYou.Proof.P815 do
 
     try do
       {completion, completion_monitor} =
-        Scenario.spawn(scenario, :recovery_completion, fn ->
+        Scenario.spawn_credential(scenario, :recovery_completion, fn ->
           :ok = Sandbox.checkout(Repo, sandbox: false)
           Process.put(RegistrationSeam, {:pause, parent, reference})
 
@@ -1137,7 +1137,7 @@ defmodule NewYou.Proof.P815 do
       completion_backend = await_checkpoint(reference)
 
       {_reset, reset_monitor} =
-        Scenario.spawn(scenario, :stale_password_reset, fn ->
+        Scenario.spawn_credential(scenario, :stale_password_reset, fn ->
           :ok = Sandbox.checkout(Repo, sandbox: false)
 
           try do
@@ -1168,14 +1168,14 @@ defmodule NewYou.Proof.P815 do
   end
 
   def interrupted_acceptance do
-    P805.with_fixture(fn ->
+    P805.with_credential_fixture(fn ->
       {_request, _registration, recovery, bearer} = pending_recovery()
       scenario = Scenario.start()
       :ok = CutPoints.arm(scenario, "transaction.before_commit", :proof_acceptance, :terminate)
 
       try do
         {worker, monitor} =
-          Scenario.spawn(scenario, :proof_acceptance, fn ->
+          Scenario.spawn_credential(scenario, :proof_acceptance, fn ->
             :ok = Sandbox.checkout(Repo, sandbox: false)
 
             Process.put(
@@ -1209,8 +1209,37 @@ defmodule NewYou.Proof.P815 do
     end)
   end
 
+  # A fresh child BEAM starts the application, then makes its first valid
+  # Recovery request. Application readiness must already have loaded the code
+  # that request uses, so the request itself loads none.
+  def first_request_after_readiness do
+    P805.with_credential_fixture(fn ->
+      fixture = resumable_fixture()
+
+      diagnostic =
+        run_restart(%{
+          mode: "request",
+          email: fixture.request.email,
+          locale: "af",
+          operation_id: fixture.recovery.operation_id,
+          case_id: fixture.recovery.id,
+          expected_state: "proof_pending",
+          signing_secret:
+            Base.encode64(Application.fetch_env!(:new_you, :identity_token_signing_secret))
+        })
+
+      # The child measures only its first attempt, so that attempt must be the
+      # one that commits.
+      assert %{status: :ok, cleanup: :confirmed, marker: :requested} = diagnostic
+      assert diagnostic.uncommitted_attempts == 0
+      assert diagnostic.first_use == %{count: 0, modules: []}
+      assert_resumed_request(fixture)
+      :ok
+    end)
+  end
+
   def restart_proof(context \\ :p8_15) do
-    P805.with_fixture(fn ->
+    P805.with_credential_fixture(fn ->
       if context == :well183, do: Application.put_env(:new_you, :fp001_development_entry, true)
 
       {request, registration, recovery, bearer} =
@@ -1405,7 +1434,7 @@ defmodule NewYou.Proof.P815 do
   defp digest(value), do: :crypto.hash(:sha256, value) |> Base.encode16(case: :upper)
 
   def characterize_budget(scenario, replicate) do
-    P805.with_fixture(fn ->
+    P805.with_credential_fixture(fn ->
       fixtures = for _ <- 1..2, do: resumable_fixture()
 
       samples =
@@ -1515,7 +1544,7 @@ defmodule NewYou.Proof.P815 do
   # Addendum A1. The child record is printed before any acceptance assertion, so
   # a failed criterion still leaves its observations on record.
   def characterize_load(scenario, concurrency, replicate) do
-    P805.with_fixture(fn ->
+    P805.with_credential_fixture(fn ->
       cold_fixture = resumable_fixture()
       cold = budget_input(cold_fixture, :known)
       load = load_scenario(scenario)
@@ -1713,7 +1742,7 @@ defmodule NewYou.Proof.P815 do
   end
 
   def calibrate_recovery_lease(mode) when mode in [:observe, :baseline, :expiry, :checkin] do
-    P805.with_fixture(fn ->
+    P805.with_credential_fixture(fn ->
       fixture = resumable_fixture()
       recovery = fixture.recovery
 

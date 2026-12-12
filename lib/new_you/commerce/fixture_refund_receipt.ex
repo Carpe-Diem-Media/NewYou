@@ -18,7 +18,10 @@ defmodule NewYou.Commerce.FixtureRefundReceipt do
                        check: """
                        octet_length(digest) = 32 AND
                        ((source = 'webhook' AND requested_reference IS NULL) OR
-                        (source = 'read' AND requested_reference IS NOT NULL)) AND
+                        (source = 'read' AND requested_reference IS NOT NULL) OR
+                        (source = 'discovery' AND requested_reference IS NULL) OR
+                        (source = 'commercial_fixture' AND requested_reference IS NULL AND
+                         provider_refund_id IS NULL AND outcome = 'processed')) AND
                        state IN ('pending', 'applied', 'stale', 'quarantined', 'unresolved')
                        """
     end

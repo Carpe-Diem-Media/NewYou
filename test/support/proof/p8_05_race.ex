@@ -12,7 +12,7 @@ defmodule NewYou.Proof.P805Race do
 
     try do
       {coordinator, monitor} =
-        Scenario.spawn(scenario, :coordinator, fn ->
+        Scenario.spawn_credential(scenario, :coordinator, fn ->
           nested = Scenario.start()
 
           result =

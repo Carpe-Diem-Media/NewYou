@@ -26,7 +26,7 @@ defmodule NewYouWeb.RecoveryControllerTest do
 
       for locale <- ["en", "af"] do
         packet =
-          "docs/delivery/content-evidence/copy/evidence/FP001_RECOVERY_PHASE9_BROWSER_COPY_APPROVED_v0.3.0.json"
+          "docs/delivery/content-evidence/copy/evidence/FP001_RECOVERY_PHASE9_BROWSER_COPY_APPROVED_v0.5.0.json"
           |> File.read!()
           |> Jason.decode!()
 
@@ -62,7 +62,7 @@ defmodule NewYouWeb.RecoveryControllerTest do
   end
 
   test "ordinary requests establish their own durable proof and completion notice in EN and AF" do
-    P805.with_fixture(fn ->
+    P805.with_credential_fixture(fn ->
       Application.put_env(:new_you, :fp001_development_entry, true)
       Application.put_env(:new_you, :p8_15_browser_development_fixtures, false)
 
@@ -219,7 +219,7 @@ defmodule NewYouWeb.RecoveryControllerTest do
   end
 
   test "ordinary entry leaves a verified Account outside the synthetic email scope untouched" do
-    P805.with_fixture(fn ->
+    P805.with_credential_fixture(fn ->
       Application.put_env(:new_you, :fp001_development_entry, true)
       request = P805.request(%{email: "well183-#{Ecto.UUID.generate()}@example.invalid"})
       assert {:ok, registration} = Identity.register(request)
@@ -238,7 +238,7 @@ defmodule NewYouWeb.RecoveryControllerTest do
   end
 
   test "a current additional-assurance case holds without opening ordinary completion" do
-    P805.with_fixture(fn ->
+    P805.with_credential_fixture(fn ->
       Application.put_env(:new_you, :fp001_development_entry, true)
       Application.put_env(:new_you, :p8_15_browser_development_fixtures, false)
       request = P805.request(%{preferred_language: :af})
@@ -327,7 +327,7 @@ defmodule NewYouWeb.RecoveryControllerTest do
   end
 
   test "delivered recovery proof requires explicit browser confirmation before password replacement" do
-    P805.with_fixture(fn ->
+    P805.with_credential_fixture(fn ->
       request = P805.request(%{preferred_language: :en})
       {:ok, registered} = Identity.register(request)
       {:ok, :verified} = Identity.verify_email(registered.verification_proof)

@@ -6,7 +6,9 @@ defmodule NewYou.Proof.P805 do
   """
   alias Ecto.Adapters.SQL.Sandbox
   alias NewYou.{Audit, Communications, Identity, Repo}
+
   alias NewYou.Proof.{CutPoints, Scenario, SelfTest, RegistrationSeam, P805Fixture}
+  alias NewYou.Proof.FixtureFailure
 
   require Ash.Query
 
@@ -17,14 +19,19 @@ defmodule NewYou.Proof.P805 do
                   ~w(commerce_hosted_payment_receipts commerce_fixture_refund_receipts commerce_fixture_dispute_receipts commerce_fixture_disputes audit_fixture_dispute_disclosures privacy_fixture_dispute_purpose_events commerce_payment_consequences commerce_synthetic_collection_receipts entitlements_plan_rights commerce_assessment_admissions)
   @environment ~w(fp001_development_entry identity_registration_binding_keys identity_token_signing_secret identity_mfa_keyring communications_keyring p8_05_browser_development_fixtures p8_07_browser_development_fixtures p8_09_browser_development_fixtures p8_08_browser_development_fixtures p8_12_browser_development_fixtures p8_15_browser_development_fixtures identity_pmr_generator)a
 
-  def run(case_id), do: with_fixture(fn -> execute(case_id) end)
+  def run(case_id), do: with_credential_fixture(fn -> execute(case_id) end)
 
   @doc false
   def with_fixture(callback) when is_function(callback, 0) do
-    NewYou.Proof.FixtureObservation.with_scope(fn -> fixture(callback) end)
+    NewYou.Proof.FixtureObservation.with_scope(fn -> fixture(callback, :standard) end)
   end
 
-  defp fixture(callback) do
+  @doc "Runs the same fixture lifecycle with credential-safe setup and callback diagnostics."
+  def with_credential_fixture(callback) when is_function(callback, 0) do
+    NewYou.Proof.FixtureObservation.with_scope(fn -> fixture(callback, :credential_safe) end)
+  end
+
+  defp fixture(callback, diagnostic_mode) do
     projection_key = "p817_test_" <> Ecto.UUID.generate()
     previous_projection_key = Process.get({NewYou.Analytics, :p817_test_projection_key}, :missing)
     cleanup_hook = Process.get({__MODULE__, :fixture_cleanup_hook})
@@ -51,9 +58,9 @@ defmodule NewYou.Proof.P805 do
         Process.put({__MODULE__, :fixture_checked_out}, true)
         fixture_setup_checkpoint(:sandbox_checked_out)
         Process.put({__MODULE__, :consequence_baseline}, capture_consequence_ids())
-        {:returned, callback.()}
+        fixture_callback(diagnostic_mode, callback)
       catch
-        kind, reason -> {:raised, kind, reason, __STACKTRACE__}
+        kind, reason -> fixture_setup_error(diagnostic_mode, kind, reason, __STACKTRACE__)
       end
 
     cleanup_result =
@@ -77,6 +84,17 @@ defmodule NewYou.Proof.P805 do
         raise "P8-05 fixture cleanup unconfirmed after callback failure"
     end
   end
+
+  defp fixture_callback(:standard, callback), do: {:returned, callback.()}
+
+  defp fixture_callback(:credential_safe, callback),
+    do: FixtureFailure.capture(:callback, callback)
+
+  defp fixture_setup_error(:standard, kind, reason, stacktrace),
+    do: {:raised, kind, reason, stacktrace}
+
+  defp fixture_setup_error(:credential_safe, kind, reason, stacktrace),
+    do: FixtureFailure.caught(:setup, kind, reason, stacktrace)
 
   defp configure do
     Application.put_env(:new_you, :identity_registration_binding_keys, %{
@@ -282,7 +300,7 @@ defmodule NewYou.Proof.P805 do
       Task.async(fn ->
         receive do
           {^owner, ^reference} ->
-            run_independent_fixture(fixture, callback)
+            FixtureFailure.protect(:worker, fn -> run_independent_fixture(fixture, callback) end)
         end
       end)
 
@@ -374,7 +392,7 @@ defmodule NewYou.Proof.P805 do
         ports: %{}
       }
 
-      fixture_guardian(state)
+      FixtureFailure.protect(:guardian, fn -> fixture_guardian(state) end)
     end)
   end
 
@@ -774,7 +792,7 @@ defmodule NewYou.Proof.P805 do
       reference = make_ref()
 
       {worker, monitor} =
-        Scenario.spawn(scenario, :registration, fn ->
+        Scenario.spawn_credential(scenario, :registration, fn ->
           :ok = Sandbox.checkout(Repo, sandbox: false)
 
           try do
@@ -953,7 +971,7 @@ defmodule NewYou.Proof.P805 do
       :ok = CutPoints.arm(scenario, "transaction.after_commit", :registration, :terminate)
 
       {worker, worker_monitor} =
-        Scenario.spawn(scenario, :registration, fn ->
+        Scenario.spawn_credential(scenario, :registration, fn ->
           :ok = Sandbox.checkout(Repo, sandbox: false)
 
           try do
@@ -983,7 +1001,7 @@ defmodule NewYou.Proof.P805 do
       consumed = CutPoints.verify_consumed(scenario)
 
       {reader, reader_monitor} =
-        Scenario.spawn(scenario, :recovery, fn ->
+        Scenario.spawn_credential(scenario, :recovery, fn ->
           :ok = Sandbox.checkout(Repo, sandbox: false)
 
           try do
@@ -1484,7 +1502,8 @@ defmodule NewYou.Proof.P805 do
   transaction; the callback may start transactions. Temporary function/sequence
   dependencies also remove the owned trigger if that connection terminates.
   """
-  def with_rejected_insert(table, callback) when table in @fault_tables do
+  def with_rejected_insert(table, callback, occurrence \\ 1)
+      when table in @fault_tables and is_integer(occurrence) and occurrence > 0 do
     if Repo.in_transaction?(), do: raise("proof insertion cut requires no enclosing transaction")
 
     # Keep the SQL client checked out throughout the callback. DBConnection's
@@ -1506,8 +1525,10 @@ defmodule NewYou.Proof.P805 do
         Repo.query!("""
         CREATE FUNCTION pg_temp.#{name}() RETURNS trigger LANGUAGE plpgsql AS $$
         BEGIN
-          PERFORM nextval('pg_temp.#{name}');
-          RAISE EXCEPTION 'bounded proof insertion cut' USING ERRCODE = '23514';
+          IF nextval('pg_temp.#{name}') = #{occurrence} THEN
+            RAISE EXCEPTION 'bounded proof insertion cut' USING ERRCODE = '23514';
+          END IF;
+          RETURN NEW;
         END; $$
         """)
 
@@ -1517,7 +1538,9 @@ defmodule NewYou.Proof.P805 do
           "CREATE TRIGGER #{name} BEFORE INSERT ON #{table} FOR EACH ROW WHEN (current_setting('newyou.proof_cut', true) = '#{name}') EXECUTE FUNCTION pg_temp.#{name}()"
         )
 
-        callback.(fn -> scalar("SELECT is_called FROM pg_temp.#{name}") end)
+        callback.(fn ->
+          scalar("SELECT is_called AND last_value >= #{occurrence} FROM pg_temp.#{name}")
+        end)
       after
         Repo.query!("DROP TRIGGER IF EXISTS #{name} ON #{table}")
         Repo.query!("DROP FUNCTION IF EXISTS pg_temp.#{name}()")
@@ -1724,8 +1747,56 @@ defmodule NewYou.Proof.P805 do
 
     cleanup_fixture_refunds(operations, webhook_receipt_digests)
     cleanup_fixture_disputes(operations, webhook_receipt_digests)
+    cleanup_paystack_disputes(operations)
 
     if operations != [] do
+      Repo.query!(
+        """
+        DELETE FROM oban_jobs
+        WHERE worker = 'NewYou.Commerce.Workers.ReadPaystackRefund' AND
+          args->'primary_key'->>'id' IN (
+            SELECT i.id::text FROM commerce_paystack_refund_intents i
+            JOIN commerce_plan_purchases p ON p.id = i.purchase_id
+            WHERE p.operation_id = ANY($1::uuid[])
+          )
+        """,
+        [operations]
+      )
+
+      Repo.query!(
+        """
+        DELETE FROM commerce_paystack_refund_unresolved_observations
+        WHERE intent_id IN (
+          SELECT i.id FROM commerce_paystack_refund_intents i
+          JOIN commerce_plan_purchases p ON p.id = i.purchase_id
+          WHERE p.operation_id = ANY($1::uuid[])
+        )
+        """,
+        [operations]
+      )
+
+      Repo.query!(
+        """
+        DELETE FROM commerce_paystack_refund_receipts
+        WHERE intent_id IN (
+          SELECT i.id FROM commerce_paystack_refund_intents i
+          JOIN commerce_plan_purchases p ON p.id = i.purchase_id
+          WHERE p.operation_id = ANY($1::uuid[])
+        )
+        """,
+        [operations]
+      )
+
+      Repo.query!(
+        """
+        DELETE FROM commerce_paystack_refund_intents
+        WHERE purchase_id IN (
+          SELECT id FROM commerce_plan_purchases WHERE operation_id = ANY($1::uuid[])
+        )
+        """,
+        [operations]
+      )
+
       Repo.query!(
         """
         DELETE FROM commerce_synthetic_collection_receipts WHERE collection_id IN (
@@ -1804,6 +1875,8 @@ defmodule NewYou.Proof.P805 do
         "DELETE FROM commerce_payment_consequences WHERE purchase_id IN (SELECT id FROM commerce_plan_purchases WHERE operation_id = ANY($1::uuid[]))",
         [operations]
       )
+
+      cleanup_paystack_excess_sources(operations)
 
       Repo.query!(
         "DELETE FROM commerce_verified_payments WHERE purchase_id IN (SELECT id FROM commerce_plan_purchases WHERE operation_id = ANY($1::uuid[]))",
@@ -1921,6 +1994,96 @@ defmodule NewYou.Proof.P805 do
       )
       """,
       [operations, webhook_receipt_digests]
+    )
+  end
+
+  defp cleanup_paystack_disputes([]), do: :ok
+
+  defp cleanup_paystack_disputes(operations) do
+    Repo.query!(
+      """
+      WITH owned_payments AS (
+        SELECT id FROM commerce_verified_payments
+        WHERE purchase_id IN (
+          SELECT id FROM commerce_plan_purchases WHERE operation_id = ANY($1::uuid[])
+        )
+      ), removed_cases AS (
+        DELETE FROM commerce_paystack_dispute_cases
+        WHERE payment_id IN (SELECT id FROM owned_payments)
+        RETURNING id
+      )
+      DELETE FROM oban_jobs
+      WHERE worker IN (
+        'NewYou.Commerce.Workers.ReadPaystackDisputeCase',
+        'NewYou.Commerce.Workers.DeliverPaystackDisputeCase'
+      ) AND
+        args->'primary_key'->>'id' IN (SELECT id::text FROM removed_cases)
+      """,
+      [operations]
+    )
+
+    Repo.query!(
+      """
+      DELETE FROM commerce_paystack_dispute_receipts
+      WHERE payment_id IN (
+        SELECT id FROM commerce_verified_payments
+        WHERE purchase_id IN (
+          SELECT id FROM commerce_plan_purchases WHERE operation_id = ANY($1::uuid[])
+        )
+      )
+      """,
+      [operations]
+    )
+  end
+
+  defp cleanup_paystack_excess_sources(operations) do
+    Repo.query!(
+      """
+      DELETE FROM commerce_verified_payments
+      WHERE collection_kind = 'excess' AND provider_receipt_id IS NOT NULL AND purchase_id IN (
+        SELECT id FROM commerce_plan_purchases WHERE operation_id = ANY($1::uuid[])
+      )
+      """,
+      [operations]
+    )
+
+    Repo.query!(
+      """
+      DELETE FROM commerce_hosted_payment_receipts
+      WHERE excess_verify_operation_id IN (
+        SELECT c.id FROM commerce_paystack_excess_verify_claims c
+        JOIN commerce_paystack_excess_bindings b ON b.id = c.binding_id
+        JOIN commerce_verified_payments v ON v.id = b.primary_payment_id
+        JOIN commerce_plan_purchases p ON p.id = v.purchase_id
+        WHERE p.operation_id = ANY($1::uuid[])
+      )
+      """,
+      [operations]
+    )
+
+    Repo.query!(
+      """
+      DELETE FROM commerce_paystack_excess_verify_claims
+      WHERE binding_id IN (
+        SELECT b.id FROM commerce_paystack_excess_bindings b
+        JOIN commerce_verified_payments v ON v.id = b.primary_payment_id
+        JOIN commerce_plan_purchases p ON p.id = v.purchase_id
+        WHERE p.operation_id = ANY($1::uuid[])
+      )
+      """,
+      [operations]
+    )
+
+    Repo.query!(
+      """
+      DELETE FROM commerce_paystack_excess_bindings
+      WHERE primary_payment_id IN (
+        SELECT v.id FROM commerce_verified_payments v
+        JOIN commerce_plan_purchases p ON p.id = v.purchase_id
+        WHERE p.operation_id = ANY($1::uuid[])
+      )
+      """,
+      [operations]
     )
   end
 

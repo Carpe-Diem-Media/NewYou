@@ -63,6 +63,116 @@ defmodule NewYou.Entitlements.SyntheticRights do
     end
   end
 
+  @doc false
+  @spec apply_paystack_dispute(Ecto.UUID.t()) ::
+          {:ok, pos_integer()} | {:error, :grant_unavailable}
+  def apply_paystack_dispute(id) do
+    with false <- Ash.DataLayer.in_transaction?(PlanRight),
+         {:ok, version} <-
+           transact_paystack_dispute(id) do
+      {:ok, version}
+    else
+      _ -> {:error, :grant_unavailable}
+    end
+  end
+
+  defp transact_paystack_dispute(id) do
+    Repo.without_query_telemetry(fn ->
+      Ash.transact(PlanRight, fn -> apply_locked_paystack_dispute(id) end)
+    end)
+  end
+
+  defp apply_locked_paystack_dispute(id) do
+    with {:ok, scope, effect, version} <- NewYou.Commerce.PaystackDisputeCase.locked_effect(id),
+         :ok <- apply_paystack_effect(scope, effect) do
+      version
+    end
+  end
+
+  defp apply_paystack_effect(%{payment_id: payment_id}, effect)
+       when effect in [:end, :suspend, :restore] do
+    with :ok <- restore_scope_clear(payment_id, effect) do
+      PlanRight
+      |> Ash.Query.filter(payment_id == ^payment_id and state in [:held_unconsumed, :suspended])
+      |> Ash.read!(authorize?: false)
+      |> Enum.reduce_while(:ok, &reduce_paystack_right(&1, &2, effect))
+    end
+  end
+
+  defp apply_paystack_effect(_scope, :withhold), do: {:error, :grant_unavailable}
+
+  defp reduce_paystack_right(right, :ok, effect) do
+    case apply_paystack_right(right, effect) do
+      :ok -> {:cont, :ok}
+      error -> {:halt, error}
+    end
+  end
+
+  defp restore_scope_clear(_payment_id, effect) when effect != :restore, do: :ok
+
+  defp restore_scope_clear(payment_id, :restore),
+    do: NewYou.Commerce.paystack_dispute_restore_clear_locked?(payment_id)
+
+  defp apply_paystack_right(%PlanRight{state: :held_unconsumed} = right, :suspend),
+    do: update_paystack_right(right, :suspend_paystack_dispute)
+
+  defp apply_paystack_right(%PlanRight{state: :suspended} = right, :restore) do
+    restore_paystack_right(right)
+  end
+
+  defp apply_paystack_right(%PlanRight{state: :held_unconsumed} = right, :restore) do
+    restore_paystack_right(right)
+  end
+
+  defp apply_paystack_right(%PlanRight{} = right, :end),
+    do: update_paystack_right(right, :end_paystack_dispute)
+
+  defp apply_paystack_right(_right, _effect), do: :ok
+
+  defp restore_paystack_right(right) do
+    with :ok <- NewYou.Commerce.paystack_dispute_restore_clear_locked?(right.payment_id),
+         {:ok, effect} <-
+           NewYou.Commerce.paystack_dispute_right_effect_locked(
+             right.payment_id,
+             right.component
+           ),
+         {:ok, fixture_effect} <- fixture_dispute_effect(right) do
+      apply_paystack_restoration(right, combine_access_effect(effect, fixture_effect))
+    else
+      _ -> {:error, :grant_unavailable}
+    end
+  end
+
+  defp apply_paystack_restoration(right, :end),
+    do: update_paystack_right(right, :end_paystack_dispute)
+
+  defp apply_paystack_restoration(_right, effect) when effect in [:suspend, :withhold], do: :ok
+
+  defp apply_paystack_restoration(%PlanRight{state: :suspended} = right, effect)
+       when effect in [:available, :restore] do
+    with {:ok, :allowed} <- Identity.locked_fixture_recipient(right.recipient_id),
+         {:ok, :allowed} <- SyntheticSuppression.locked_status(right.recipient_id) do
+      update_paystack_right(right, :restore_paystack_dispute)
+    else
+      {:ok, :suppressed} -> :ok
+      _ -> {:error, :grant_unavailable}
+    end
+  end
+
+  defp apply_paystack_restoration(_right, effect) when effect in [:available, :restore], do: :ok
+
+  defp fixture_dispute_effect(%PlanRight{component: :plan, payment_id: payment_id}),
+    do: NewYou.Commerce.FixtureDisputes.right_effect(payment_id, :plan)
+
+  defp fixture_dispute_effect(%PlanRight{}), do: {:ok, :available}
+
+  defp update_paystack_right(right, action) do
+    case Ash.update(right, %{}, action: action, authorize?: false) do
+      {:ok, _} -> :ok
+      _ -> {:error, :grant_unavailable}
+    end
+  end
+
   defp transact_dispute_effect(id) do
     Repo.without_query_telemetry(fn ->
       Ash.transact(PlanRight, fn -> apply_locked_dispute_effect(id) end)
@@ -128,7 +238,28 @@ defmodule NewYou.Entitlements.SyntheticRights do
   end
 
   defp apply_current_p1(id) do
-    with {:ok, scope} <- SyntheticCorrections.locked_p1_grant_scope(id), do: apply_p1(scope)
+    with {:ok, {_, %{payment_id: payment_id}} = scope} <-
+           SyntheticCorrections.locked_p1_grant_scope(id),
+         {:ok, effect} <-
+           NewYou.Commerce.paystack_dispute_right_effect_locked(payment_id, :plan) do
+      case effect do
+        :available ->
+          apply_p1(scope)
+
+        :restore ->
+          apply_restored_p1(scope, payment_id)
+
+        :end ->
+          :withheld
+
+        effect when effect in [:suspend, :withhold] ->
+          {:error, :grant_unavailable}
+      end
+    end
+  end
+
+  defp apply_restored_p1(scope, payment_id) do
+    with :ok <- restore_scope_clear(payment_id, :restore), do: apply_p1(scope)
   end
 
   defp apply_effect(scope, effect) do
@@ -195,6 +326,103 @@ defmodule NewYou.Entitlements.SyntheticRights do
     end
   end
 
+  @doc false
+  def apply_hosted_components(id) do
+    with {:ok, %{components: components, consequence: %{fulfilled_at: nil}} = source} <-
+           NewYou.Commerce.locked_hosted_component_source(id),
+         {:ok, :allowed} <- NewYou.Identity.locked_fixture_recipient(source.recipient_id),
+         {:ok, :allowed} <- SyntheticSuppression.locked_status(source.recipient_id),
+         {:ok, resolution_id} <- apply_hosted_components_for_effect(source, components) do
+      {:ok, resolution_id}
+    else
+      _ -> {:error, :grant_unavailable}
+    end
+  end
+
+  defp apply_hosted_components_for_effect(source, components) do
+    deliver_hosted_components(source, components)
+  end
+
+  defp deliver_hosted_components(source, components) do
+    with {:ok, assessment_id} <- apply_hosted_component(source, :assessment),
+         :ok <- maybe_apply_hosted_plan(source, components) do
+      {:ok, assessment_id}
+    end
+  end
+
+  defp maybe_apply_hosted_plan(source, components) do
+    if :plan in components do
+      with {:ok, _} <- apply_hosted_component(source, :plan), do: :ok
+    else
+      :ok
+    end
+  end
+
+  defp apply_hosted_component(source, component) do
+    case FixtureRefunds.processed_component_refund(source, component) do
+      {:ok, nil} ->
+        grant_hosted_component(source, component)
+
+      {:ok, refund} ->
+        with {:ok, _} <- end_component(source, component), do: {:ok, refund.id}
+
+      error ->
+        error
+    end
+  end
+
+  defp grant_hosted_component(source, :assessment) do
+    with {:ok, effect} <-
+           NewYou.Commerce.paystack_dispute_right_effect_locked(source.payment_id, :assessment),
+         true <- effect in [:available, :restore],
+         :ok <- restore_scope_clear(source.payment_id, effect),
+         {:ok, right} <-
+           grant_or_reuse_hosted_assessment(source) do
+      {:ok, right.id}
+    else
+      _ -> {:error, :grant_unavailable}
+    end
+  end
+
+  defp grant_hosted_component(source, :plan) do
+    with {:ok, effect} <- hosted_plan_effect(source) do
+      grant_plan_for_effect(source, effect)
+    end
+  end
+
+  defp hosted_plan_effect(source) do
+    with {:ok, fixture_effect} <-
+           NewYou.Commerce.FixtureDisputes.right_effect(source.payment_id, :plan),
+         {:ok, paystack_effect} <-
+           NewYou.Commerce.paystack_dispute_right_effect_locked(source.payment_id, :plan) do
+      {:ok, combine_access_effect(fixture_effect, paystack_effect)}
+    end
+  end
+
+  defp grant_plan_for_effect(source, :available), do: grant_component(source, :plan)
+
+  defp grant_plan_for_effect(source, :restore) do
+    with :ok <- restore_scope_clear(source.payment_id, :restore),
+         do: grant_component(source, :plan)
+  end
+
+  # A final loss before delivery converges the held component to ended.
+  defp grant_plan_for_effect(source, :end) do
+    with {:ok, _} <- end_component(source, :plan), do: {:ok, nil}
+  end
+
+  defp grant_plan_for_effect(_source, _effect), do: {:error, :grant_unavailable}
+
+  defp combine_access_effect(:end, _), do: :end
+  defp combine_access_effect(_, :end), do: :end
+  defp combine_access_effect(:suspend, _), do: :suspend
+  defp combine_access_effect(_, :suspend), do: :suspend
+  defp combine_access_effect(:withhold, _), do: :withhold
+  defp combine_access_effect(_, :withhold), do: :withhold
+  defp combine_access_effect(:restore, _), do: :restore
+  defp combine_access_effect(_, :restore), do: :restore
+  defp combine_access_effect(_, _), do: :available
+
   defp converge_locked(scope) do
     with :ok <- allow_eligible_plan_component(scope),
          {:ok, :allowed} <- SyntheticSuppression.locked_status(scope.recipient_id) do
@@ -229,12 +457,38 @@ defmodule NewYou.Entitlements.SyntheticRights do
     if MapSet.member?(scope.ended_components, component) do
       end_component(scope, component)
     else
-      attrs = Map.take(scope, [:purchase_id, :payment_id, :recipient_id])
+      grant_component(scope, component)
+    end
+  end
 
-      Ash.create(PlanRight, Map.put(attrs, :component, component),
-        action: :grant,
-        authorize?: false
+  defp grant_component(scope, component) do
+    attrs = Map.take(scope, [:purchase_id, :payment_id, :recipient_id])
+
+    Ash.create(PlanRight, Map.put(attrs, :component, component),
+      action: :grant,
+      authorize?: false
+    )
+  end
+
+  defp grant_or_reuse_hosted_assessment(source) do
+    query =
+      Ash.Query.filter(
+        PlanRight,
+        purchase_id == ^source.purchase_id and payment_id == ^source.payment_id and
+          recipient_id == ^source.recipient_id and component == :assessment
       )
+
+    case Ash.read_one(query, authorize?: false) do
+      {:ok, %PlanRight{state: state} = right} when state in [:held_unconsumed, :suspended] ->
+        {:ok, right}
+
+      {:ok, nil} ->
+        with {:ok, credit} when credit in [:none, :consumed] <-
+               NewYou.Entitlements.ordinary_assessment_credit(source.recipient_id),
+             do: grant_component(source, :assessment)
+
+      _ ->
+        {:error, :grant_unavailable}
     end
   end
 

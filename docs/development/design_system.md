@@ -170,22 +170,17 @@ DaisyUI can coexist with the canonical layer while existing components remain gr
 
 ## Hallmark
 
-/hallmark consumes the existing design system. It is not a design-authority or enforcement boundary.
+For NewYou, Hallmark is an optional specialist tool for visual exploration,
+substantial new composition and independent critique of rendered interfaces.
+Its findings are advisory. Assess them against [DESIGN.md](../../DESIGN.md) and
+reproducible project evidence. Routine implementation, component adoption,
+token corrections and defect fixes use the project checks.
 
-    /hallmark
-
-    Use the root DESIGN.md as the locked design authority.
-
-    Preserve the existing Phoenix/LiveView architecture and behaviour.
-    Preserve HEEx bindings, events, forms, routes and accessibility semantics.
-    Use existing semantic Phoenix design components first.
-    Use only approved project design tokens.
-    Do not invent colours, typography, radii, shadows or spacing tokens.
-    Do not expand DaisyUI styling.
-    Do not introduce React, Vue, Svelte or another frontend framework.
-    Do not alter Ash resources, policies, actions or other domain logic.
-    Do not fill dark-mode or validation gaps through guesswork.
-    If the requested design requires a token/component/state not authorized by DESIGN.md or the existing compatibility tokens, STOP and report the missing design decision.
+This policy applies prospectively. Run Hallmark when the active ticket
+explicitly requires it, including WELL-144. Keep its reports, scoped exceptions
+and unresolved evidence gaps. Record actual findings and follow the ticket for
+their disposition. Applicable accessibility, responsive, contrast, semantic,
+browser and engineering verification remain required independently of Hallmark.
 
 Historical pre-centralization evidence: the initial sloplint pass reported four REFLEX findings and no FAILs: it recommends tinting the explicitly specified white surface/on-primary and black on-canvas tokens, and counts numeric font-weight tokens (and Tailwind's imported Georgia default) as extra font families. Those color values map directly to DESIGN.md; At that initial revision Inter was the approved single project fallback and legacy framework font defaults remained grandfathered. The site-wide font decision below supersedes those family defaults.
 

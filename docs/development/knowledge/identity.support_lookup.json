@@ -7,8 +7,8 @@
     "WELL-173"
   ],
   "implementation_revision": {
-    "git_sha": "e805118190ad1dc8b22f7b92eb6a4ac475eaf091",
-    "semantics": "WELL-173 adds the private DEV/TEST operator browser workflow around the existing Identity lookup. The owning interface, grant lifecycle and standard Audit selection are preserved. The review correction clears form values and diagnostics on pagehide and navigate-replaces persisted restorations with an authorized GET. WELL-174 wraps private parsing and dispatch so response scrubbing covers parser failures and removes Set-Cookie from returned telemetry metadata. WELL-189 refreshes shared source references. The mapped behavior is unchanged. WELL-210 refreshes the shared browser proof source reference after the Recovery packet path moved to v0.3.0. The mapped behavior is unchanged."
+    "git_sha": "2c95b99d99d26c562bc562d6a1c8da2863fc1854",
+    "semantics": "WELL-173 adds the private DEV/TEST operator browser workflow around the existing Identity lookup. The owning interface, grant lifecycle and standard Audit selection are preserved. The review correction clears form values and diagnostics on pagehide and navigate-replaces persisted restorations with an authorized GET. WELL-174 wraps private parsing and dispatch so response scrubbing covers parser failures and removes Set-Cookie from returned telemetry metadata. WELL-189 refreshes shared source references. The mapped behavior is unchanged. WELL-210 refreshes the shared browser proof source reference after the Recovery packet path moved to v0.3.0. The mapped behavior is unchanged. FP-003 E01 (PR #373) refreshes the shared browser proof reference after it reads the v0.4.0 Recovery packet path. The mapped behavior is unchanged."
   },
   "authoritative_domain": "NewYou.Identity",
   "collaborating_domains": [
@@ -365,7 +365,7 @@
       "id": "identity_api",
       "path": "lib/new_you/identity.ex",
       "symbol": "lookup_support_identity",
-      "sha256": "50a71d13d85167bbcd71cbe42e8fe089edcd0f5c83146cfad05b216fc0258c20"
+      "sha256": "a8dd2645773ce96fd8f544336899a09bde56180bd1447a761c14d1a90a93d4ba"
     },
     {
       "id": "lookup",
@@ -377,19 +377,19 @@
       "id": "grant",
       "path": "lib/new_you/identity/identity_grant.ex",
       "symbol": "identity_lookup",
-      "sha256": "af45f5c2992ee96a70a68bce3abeae9812c5a00d89a5cf3b05fab3a98bdbde69"
+      "sha256": "9bccd89b788dd7cfe780d2fbd5436018c73730c7f51695bcc5241d38f9f90ac0"
     },
     {
       "id": "privilege",
       "path": "lib/new_you/identity/privileged_access.ex",
       "symbol": ":lookup_identity",
-      "sha256": "35c226e145960c7f381a66401335b0aa3396286f4e2916cb48bc3040c19f4e47"
+      "sha256": "bbad02f1336c943c7ae73dedc87deff517a440f7a6578219879a1d2db81d7695"
     },
     {
       "id": "session",
       "path": "lib/new_you/identity/session.ex",
       "symbol": ":lookup_identity",
-      "sha256": "779565c4e389b1ea3c3ba13c01f5227c52b3b12e67de8c6383f8c259491925f4"
+      "sha256": "5fcbb35bd25d9b16dfb683030078cc0d8447b9a01c43b95423c40c682cf4eb37"
     },
     {
       "id": "account",
@@ -419,13 +419,13 @@
       "id": "web_scenarios",
       "path": "test/support/proof/web_scenarios.ex",
       "symbol": "defmodule NewYou.Proof.WebScenarios",
-      "sha256": "d33e18605b1495218a788d5e000c47977f410811a2af11cc2c480d9387df7a58"
+      "sha256": "131be082a85b19c41ce854114292bebc96b6ccf6cabed74976ed61dff55eebfa"
     },
     {
       "id": "browser_dispatch",
       "path": "lib/new_you_web/registration_boundary.ex",
       "symbol": "/dev/support/account-access",
-      "sha256": "eeb8f8f76bdb9b5da3ffdbb2d1ef6ec10a0c8ca91ffa49aa3b307bc863513460"
+      "sha256": "0163f541a2fa6ddbe786b8a407fb75482dad6ccb24cde083bd91461d6d31106b"
     },
     {
       "id": "browser_controller",
@@ -443,7 +443,7 @@
       "id": "query_privacy",
       "path": "lib/new_you/repo.ex",
       "symbol": "def without_query_telemetry",
-      "sha256": "a272dabe29520818fd9fa6aa8036b6b2643d0082c9493e4c9e604323e1047c8b"
+      "sha256": "c54af2e88cf0e8b3d564b820bffed682c66ee143e73db88adeb0ed449e13ed33"
     },
     {
       "id": "browser_test",
@@ -455,7 +455,7 @@
       "id": "chromium",
       "path": "test/proof/p8_05_browser.mjs",
       "symbol": "input.mode === 'support_lookup'",
-      "sha256": "8d75ab58bbf06909e134731ea9868ba774fd60f46ca36254e988a51f41cfe465"
+      "sha256": "66b740c09422e794e54b827618d5d71cf9f69726fe8ce980f964ec7fd7442976"
     },
     {
       "id": "privilege_test",

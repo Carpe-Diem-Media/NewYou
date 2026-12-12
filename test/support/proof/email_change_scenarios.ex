@@ -11,7 +11,7 @@ defmodule NewYou.Proof.EmailChangeScenarios do
   alias NewYou.Proof.{DeliveryAttemptObservation, P805, RegistrationSeam, Scenario}
   @endpoint NewYouWeb.Endpoint
   def scenario_request_and_fresh_password_reauthentication_create_one_pending_proof_without_changing_canonical_email() do
-    P805.with_fixture(fn ->
+    P805.with_credential_fixture(fn ->
       registration_request = P805.request()
       target_request = P805.request()
       operation_id = Ecto.UUID.generate()
@@ -86,7 +86,7 @@ defmodule NewYou.Proof.EmailChangeScenarios do
   end
 
   def scenario_active_mfa_requires_purpose_bound_totp_step_up_before_issuing_an_email_change_proof() do
-    P805.with_fixture(fn ->
+    P805.with_credential_fixture(fn ->
       registration_request = P805.request()
       target_request = P805.request()
       operation_id = tracked_operation()
@@ -161,7 +161,7 @@ defmodule NewYou.Proof.EmailChangeScenarios do
   end
 
   defp assert_held_email_change(observed_attempt_ids) do
-    P805.with_fixture(fn ->
+    P805.with_credential_fixture(fn ->
       registration_request = P805.request()
       target_request = P805.request()
       operation_id = tracked_operation()
@@ -207,7 +207,7 @@ defmodule NewYou.Proof.EmailChangeScenarios do
   end
 
   def scenario_passive_retrieval_is_inert_and_explicit_csrf_confirmation_does_not_apply_the_email() do
-    P805.with_fixture(fn ->
+    P805.with_credential_fixture(fn ->
       registration_request = P805.request()
       target_request = P805.request()
       operation_id = Ecto.UUID.generate()
@@ -324,7 +324,7 @@ defmodule NewYou.Proof.EmailChangeScenarios do
 
   def scenario_guarded_apply_changes_the_canonical_email_and_commits_security_consequences_once() do
     with_apply_policy(%{delay_seconds: 0, requires_review?: false}, fn ->
-      P805.with_fixture(fn ->
+      P805.with_credential_fixture(fn ->
         scenario_guarded_apply_changes_the_canonical_email_and_commits_security_consequences_once_fixture()
       end)
     end)
@@ -432,7 +432,7 @@ defmodule NewYou.Proof.EmailChangeScenarios do
 
   def scenario_a_confirmed_change_resumes_and_applies_after_a_fresh_beam_restart() do
     with_apply_policy(%{delay_seconds: 0, requires_review?: false}, fn ->
-      P805.with_fixture(fn ->
+      P805.with_credential_fixture(fn ->
         registration_request = P805.request()
         target_request = P805.request()
         operation_id = tracked_operation()
@@ -534,7 +534,7 @@ defmodule NewYou.Proof.EmailChangeScenarios do
 
         try do
           {worker, worker_monitor} =
-            Scenario.spawn(scenario, :privacy_withdrawal_before_apply, fn ->
+            Scenario.spawn_credential(scenario, :privacy_withdrawal_before_apply, fn ->
               :ok = Sandbox.checkout(Repo, sandbox: false)
 
               Process.put(
@@ -610,7 +610,7 @@ defmodule NewYou.Proof.EmailChangeScenarios do
 
         try do
           {apply_worker, apply_monitor} =
-            Scenario.spawn(scenario, :identity_mutation_first, fn ->
+            Scenario.spawn_credential(scenario, :identity_mutation_first, fn ->
               :ok = Sandbox.checkout(Repo, sandbox: false)
 
               Process.put(
@@ -630,7 +630,7 @@ defmodule NewYou.Proof.EmailChangeScenarios do
             await_p817_privacy_checkpoint(reference, :after_current_read)
 
           {_withdraw_worker, withdraw_monitor} =
-            Scenario.spawn(scenario, :privacy_withdrawal_second, fn ->
+            Scenario.spawn_credential(scenario, :privacy_withdrawal_second, fn ->
               :ok = Sandbox.checkout(Repo, sandbox: false)
 
               try do
@@ -731,7 +731,7 @@ defmodule NewYou.Proof.EmailChangeScenarios do
   end
 
   def scenario_cancellation_revokes_the_proof_and_leaves_the_canonical_address_unchanged() do
-    P805.with_fixture(fn ->
+    P805.with_credential_fixture(fn ->
       registration_request = P805.request()
       target_request = P805.request()
       operation_id = tracked_operation()
@@ -788,7 +788,7 @@ defmodule NewYou.Proof.EmailChangeScenarios do
   end
 
   def scenario_a_newer_accepted_operation_supersedes_the_old_proof_and_remains_the_only_current_operation() do
-    P805.with_fixture(fn ->
+    P805.with_credential_fixture(fn ->
       registration_request = P805.request()
       first_target = P805.request()
       second_target = P805.request()
@@ -869,7 +869,7 @@ defmodule NewYou.Proof.EmailChangeScenarios do
   end
 
   def scenario_expiry_terminalizes_the_durable_operation_and_revokes_its_proof() do
-    P805.with_fixture(fn ->
+    P805.with_credential_fixture(fn ->
       registration_request = P805.request()
       target_request = P805.request()
       operation_id = tracked_operation()
@@ -930,7 +930,7 @@ defmodule NewYou.Proof.EmailChangeScenarios do
 
   def scenario_a_current_security_hold_terminalizes_the_change_without_applying_its_target() do
     with_apply_policy(%{delay_seconds: 0, requires_review?: false}, fn ->
-      P805.with_fixture(fn ->
+      P805.with_credential_fixture(fn ->
         scenario_a_current_security_hold_terminalizes_the_change_without_applying_its_target_fixture()
       end)
     end)
@@ -994,7 +994,7 @@ defmodule NewYou.Proof.EmailChangeScenarios do
 
   def with_confirmed_email_change(policy, options, fun) do
     with_apply_policy(policy, fn ->
-      P805.with_fixture(fn ->
+      P805.with_credential_fixture(fn ->
         registration_request = P805.request()
         target_request = P805.request()
         operation_id = Ecto.UUID.generate()
@@ -1186,7 +1186,7 @@ defmodule NewYou.Proof.EmailChangeScenarios do
 
   def apply_recovery_race(order) do
     with_apply_policy(%{delay_seconds: 0, requires_review?: false}, fn ->
-      P805.with_fixture(fn -> execute_recovery_race(order) end)
+      P805.with_credential_fixture(fn -> execute_recovery_race(order) end)
     end)
   end
 
@@ -1248,7 +1248,7 @@ defmodule NewYou.Proof.EmailChangeScenarios do
 
     try do
       {logout_worker, logout_monitor} =
-        Scenario.spawn(scenario, :logout_transaction, fn ->
+        Scenario.spawn_credential(scenario, :logout_transaction, fn ->
           :ok = Sandbox.checkout(Repo, sandbox: false)
 
           try do
@@ -1478,7 +1478,7 @@ defmodule NewYou.Proof.EmailChangeScenarios do
   end
 
   def spawn_paused_race_worker(scenario, label, parent, reference, result_key, action) do
-    Scenario.spawn(scenario, label, fn ->
+    Scenario.spawn_credential(scenario, label, fn ->
       :ok = Sandbox.checkout(Repo, sandbox: false)
       Process.put(RegistrationSeam, {:pause, parent, reference})
 
@@ -1491,7 +1491,7 @@ defmodule NewYou.Proof.EmailChangeScenarios do
   end
 
   def spawn_contending_race_worker(scenario, parent, reference, result_key, action) do
-    Scenario.spawn(scenario, :competing_identity_write, fn ->
+    Scenario.spawn_credential(scenario, :competing_identity_write, fn ->
       :ok = Sandbox.checkout(Repo, sandbox: false)
 
       try do

@@ -28,7 +28,17 @@ defmodule NewYou.Commerce.PaymentConsequence do
     triggers do
       trigger :deliver_plan_payment do
         action :deliver
-        where expr(is_nil(fulfilled_at) and delivery_kind == :plan)
+
+        if Mix.env() == :test do
+          where expr(
+                  is_nil(fulfilled_at) and
+                    (delivery_kind == :plan or
+                       (delivery_kind == :s1_fixture and not is_nil(payment.fixture_receipt_id)))
+                )
+        else
+          where expr(is_nil(fulfilled_at) and delivery_kind == :plan)
+        end
+
         scheduler_cron "* * * * *"
         queue :commerce
         worker_module_name NewYou.Commerce.Workers.DeliverPlanPayment

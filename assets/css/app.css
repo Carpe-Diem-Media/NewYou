@@ -121,3 +121,12 @@
 [data-phx-session], [data-phx-teleported-src] { display: contents }
 
 /* This file is for your main application CSS */
+
+/* Preserve the approved long checkout label at narrow widths. */
+@layer utilities {
+  [data-checkout-review] .ds-design-button {
+    @variant max-design-tablet {
+      padding-inline: var(--space-xs);
+    }
+  }
+}

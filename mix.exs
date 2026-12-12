@@ -14,7 +14,7 @@ defmodule NewYou.MixProject do
         end
       ],
       test_ignore_filters: [
-        ~r"^test/proof/(self_test|run|tb001_broken|tb001_inventory_broken|postgresql_probe|p8_09_restart|p8_09_magic_restart|p8_10_restart|p8_11_restart|p8_12_restart|p8_13_restart|p8_14_restart|p8_15_restart|p8_16_restart|p8_17_privacy_restart|well189_plan_payment_production|well189_plan_payment_restart|well189_scheduler_restart|well192_correction_restart|well197_admission_restart|well218_hosted_checkout_restart|well218_provider_disabled|well219_payment_restart|well221_refund_restart|well223_dispute_restart|well223_provider_disabled|fixtures/provider_fixtures)\.exs$"
+        ~r"^test/proof/(self_test|run|tb001_broken|tb001_inventory_broken|postgresql_probe|p8_09_restart|p8_09_magic_restart|p8_10_restart|p8_11_restart|p8_12_restart|p8_13_restart|p8_14_restart|p8_15_restart|p8_16_restart|p8_17_privacy_restart|well189_plan_payment_production|well189_plan_payment_restart|well189_scheduler_restart|well190_dev_checkout|well292_list|well192_correction_restart|well195_paystack_dispute_restart|well197_admission_restart|well218_hosted_checkout_restart|well218_provider_disabled|well219_payment_restart|well221_refund_restart|well223_dispute_restart|well223_provider_disabled|well235_reconciliation_restart|well235_provider_disabled|well237_provider_disabled|well286_unknown_refund_restart|fixtures/provider_fixtures)\.exs$"
       ],
       start_permanent: Mix.env() == :prod,
       aliases: aliases(),
@@ -101,27 +101,28 @@ defmodule NewYou.MixProject do
   # Type `mix help deps` for examples and options.
   defp deps do
     [
-      {:ash_cloak, "== 0.4.0"},
+      {:sentry, "== 14.1.0"},
+      {:ash_cloak, "== 0.5.0"},
       {:nimble_totp, "== 1.0.0"},
-      {:ash_state_machine, "== 0.3.0"},
+      {:ash_state_machine, "== 0.3.1"},
       {:oban, "== 2.24.2"},
-      {:ash_oban, "== 0.10.2"},
+      {:ash_oban, "== 0.10.3"},
       {:argon2_elixir, "== 4.1.3"},
       {:picosat_elixir, "~> 0.2"},
-      {:ash_authentication, "== 5.0.0-rc.18"},
+      {:ash_authentication, "== 5.0.0-rc.21"},
       {:tidewave, "== 0.9.2", only: [:dev]},
-      {:ash_postgres, "== 2.15.2"},
-      {:ash, "== 3.38.1"},
-      # Reactor >= 1.0.2 requires prerelease multigraph; keep the dependency tree stable.
-      {:reactor, "== 1.0.1"},
-      {:igniter, "~> 0.8.4", only: [:dev, :test]},
-      {:usage_rules, "== 1.2.8", only: [:dev, :test], runtime: false},
+      {:ash_postgres, "== 2.16.0"},
+      {:ash, "== 3.40.1"},
+      {:reactor, "== 1.0.8"},
+      {:igniter, "~> 0.9.0", only: [:dev, :test]},
+      {:usage_rules, "== 1.3.1", only: [:dev, :test], runtime: false},
       {:credo, "== 1.7.19", only: [:dev, :test], runtime: false},
-      {:sobelow, "== 0.16.0", only: [:dev, :test], runtime: false},
-      {:dialyxir, "== 1.4.8", only: [:dev, :test], runtime: false},
+      {:sobelow, "== 0.19.0", only: [:dev, :test], runtime: false},
+      {:dialyxir, "== 1.4.9", only: [:dev, :test], runtime: false},
       {:phoenix, "~> 1.8.17"},
       {:phoenix_ecto, "~> 4.5"},
-      {:ecto_sql, "~> 3.13"},
+      # 3.15.0 drops the target-row join from Oban's retry update.
+      {:ecto_sql, "~> 3.14.0"},
       {:postgrex, ">= 0.0.0"},
       {:phoenix_html, "== 4.4.0"},
       {:phoenix_live_reload, "~> 1.2", only: :dev},
@@ -146,9 +147,10 @@ defmodule NewYou.MixProject do
       {:telemetry_metrics, "~> 1.0"},
       {:telemetry_poller, "~> 1.0"},
       {:jason, "~> 1.2"},
-      {:req, "== 0.7.5", only: [:dev, :test]},
-      {:dns_cluster, "~> 0.2.0"},
-      {:bandit, "~> 1.5"}
+      {:req, "== 0.7.5"},
+      {:dns_cluster, "~> 0.3.0"},
+      {:bandit, "~> 1.5"},
+      {:ex_dna, "~> 1.5.4", only: [:dev, :test], runtime: false}
     ]
   end
 
@@ -161,6 +163,13 @@ defmodule NewYou.MixProject do
   defp aliases do
     [
       setup: ["deps.get", "ecto.migrate", "assets.setup", "assets.build"],
+      "ecto.create": [&reject_campaign_storage!/1, "ecto.create"],
+      "ecto.drop": [&reject_campaign_storage!/1, "ecto.drop"],
+      "ecto.load": [&reject_campaign_storage!/1, "ecto.load"],
+      "ecto.dump": [&reject_campaign_storage!/1, "ecto.dump"],
+      "ash.reset": [&reject_campaign_storage!/1, "ash.reset"],
+      "ecto.migrate": &run_campaign_migration!("ecto.migrate", &1),
+      "ecto.rollback": &run_campaign_migration!("ecto.rollback", &1),
       test: ["ecto.migrate --quiet", "test --warnings-as-errors"],
       "assets.setup": ["tailwind.install --if-missing", "esbuild.install --if-missing"],
       "assets.build": ["compile", "tailwind new_you", "esbuild new_you"],
@@ -185,5 +194,31 @@ defmodule NewYou.MixProject do
       "check.deep": ["dialyzer --format dialyxir"],
       "check.architecture": ["run --no-start tools/architecture/check_ash_writes.exs"]
     ]
+  end
+
+  defp reject_campaign_storage!(_args) do
+    if campaign_requested?() do
+      Mix.raise("Storage lifecycle commands are unavailable in DevCore campaign mode")
+    end
+  end
+
+  defp run_campaign_migration!(task, args) do
+    if campaign_requested?() and Enum.any?(args, &campaign_migration_override?/1) do
+      Mix.raise("Alternate migration targets are unavailable in DevCore campaign mode")
+    end
+
+    Mix.Task.run(task, args)
+  end
+
+  defp campaign_migration_override?(arg) do
+    flag = arg |> String.split("=", parts: 2) |> hd()
+    flag in ["--repo", "-r", "--migrations-path", "--prefix"]
+  end
+
+  defp campaign_requested? do
+    Enum.any?(System.get_env(), fn {name, _} ->
+      String.starts_with?(name, "DEVCORE_CAMPAIGN_") or
+        String.starts_with?(name, "NEWYOU_CAMPAIGN_")
+    end)
   end
 end

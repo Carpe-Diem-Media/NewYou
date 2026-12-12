@@ -69,6 +69,24 @@ class RecoveryBrowserCopyEvidenceTests(unittest.TestCase):
                     lambda packet: mutate(packet["approval_receipts"])
                 ))
 
+    def test_rejects_a_changed_independent_technical_receipt(self):
+        for field, value in [
+            ("comment_id", "00000000-0000-0000-0000-000000000000"),
+            ("comment_sha256", "0" * 64),
+            ("reviewed_candidate_sha256", "0" * 64),
+            ("disposition", "APPROVED FOR RELEASE"),
+            ("not_a_github_approved_review", False),
+        ]:
+            with self.subTest(field=field):
+                self.assertIn(
+                    "independent technical receipt",
+                    self.validate_change(
+                        lambda packet: packet["independent_technical_review"].update(
+                            {field: value}
+                        )
+                    ),
+                )
+
     def test_rejects_unrouted_evidence_and_stale_product_authority(self):
         self.delivery["delivery_contracts"].remove(self.route)
         self.assertIn("route", validate_recovery_browser_copy(ROOT, self.governance, self.delivery))
@@ -96,8 +114,13 @@ class RecoveryBrowserCopyEvidenceTests(unittest.TestCase):
         ]
         for section, key, value in mutations:
             with self.subTest(section=section, key=key):
+                expected_message = (
+                    "Recovery browser copy approval version differs from the routed successor"
+                    if section is None and key == "version"
+                    else "Recovery browser copy approval envelope differs from the verified artifact"
+                )
                 self.assertEqual(
-                    "Recovery browser copy approval envelope differs from the verified artifact",
+                    expected_message,
                     self.validate_change(
                         lambda packet: (packet if section is None else packet[section]).update(
                             {key: value}
@@ -169,7 +192,7 @@ class FoundationSmokeTests(unittest.TestCase):
             ROOT / ".github/workflows/foundation-integrity.yml",
             root / ".github/workflows/foundation-integrity.yml",
         )
-        for workflow in ("foundation-full.yml", "nightly-hardening.yml"):
+        for workflow in ("application-ci.yml", "foundation-full.yml", "nightly-hardening.yml"):
             shutil.copy2(
                 ROOT / ".github/workflows" / workflow,
                 root / ".github/workflows" / workflow,
@@ -465,6 +488,31 @@ if __name__ == "__main__":
 
 class SmokeJobConditionTests(unittest.TestCase):
     _fixture = FoundationSmokeTests._fixture
+
+    def test_missing_paystack_prerequisite_fails_topology(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = self._fixture(directory)
+            workflow = root / '.github/workflows/application-ci.yml'
+            original = workflow.read_text()
+            workflow.write_text(original.replace('paystack-fast, paystack-worker, paystack-postgres, paystack-repo-exit]',
+                                                 'paystack-fast, paystack-postgres]'))
+            report = run_smoke_audit(root)
+            topology = next(check for check in report['checks'] if check['name'] == 'smoke_merge_gate_topology')
+            self.assertEqual('FAIL', topology['status'])
+
+    def test_missing_repo_exit_coverage_guard_fails_topology(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = self._fixture(directory)
+            workflow = root / ".github/workflows/application-ci.yml"
+            original = workflow.read_text()
+            guard = ' || "$REPO_EXIT" != success'
+            self.assertIn(guard, original)
+            workflow.write_text(original.replace(guard, "", 1))
+
+            report = run_smoke_audit(root)
+            topology = next(check for check in report["checks"]
+                            if check["name"] == "smoke_merge_gate_topology")
+            self.assertEqual("FAIL", topology["status"])
 
     def test_parser_step_may_be_conditional_but_smoke_job_must_always_run(self):
         with tempfile.TemporaryDirectory() as directory:

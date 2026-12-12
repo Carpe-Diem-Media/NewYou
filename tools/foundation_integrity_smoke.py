@@ -16,11 +16,22 @@ DEFAULT_GOVERNANCE_ROUTER = Path("docs/governance/CURRENT_GOVERNANCE_ROUTER.json
 DEFAULT_DELIVERY_ROUTER = Path("docs/delivery/CURRENT_DELIVERY_ROUTER.json")
 RECOVERY_COPY_ID = "FP001_RECOVERY_PHASE9_BROWSER_COPY_APPROVED"
 RECOVERY_COPY_FILE = Path(
-    f"docs/delivery/content-evidence/copy/evidence/{RECOVERY_COPY_ID}_v0.3.0.json"
+    f"docs/delivery/content-evidence/copy/evidence/{RECOVERY_COPY_ID}_v0.5.0.json"
 )
-RECOVERY_COPY_ARTIFACT_SHA256 = "eae5ea169d30278a70f97621f559d1669b8a897dcad5e276b74e4d1c9e15a06d"
-RECOVERY_COPY_CANDIDATE_SHA256 = "ce984030f81f5af368f32e7adda3e04b6cb9fe04d53ea175d9d2cdcd3ca7415a"
-RECOVERY_COPY_RECEIPTS_SHA256 = "874c60a6b400be5edb0878419e33da33a3b5b8cafe258e6aee1cd757826bf1f2"
+RECOVERY_COPY_ARTIFACT_SHA256 = "9404a53c6027b399636861a44e156c953db47eafb49a177773b8f7529cdbc3ec"
+RECOVERY_COPY_CANDIDATE_SHA256 = "8880f15a15d0892a7c00c10260f6446f7f09cf714ff43eb399c4ed355bba2d78"
+RECOVERY_COPY_RECEIPTS_SHA256 = "9fee35fb4778fbd28a0cda6c2bf053a33bd3ce035c1a07a58510a82b6bb5bb1e"
+RECOVERY_COPY_OWNER_RECEIPT_IDS = frozenset(
+    {
+        "fe574f55-de00-4f18-b8d0-b2c120cb8ab6",
+        "4cf30c25-e594-48d3-83cd-c2b06920e256",
+        "e8d138a3-59df-474b-b9ce-f844ae52f654",
+        "a3711ffd-bed5-4b49-bbe9-0f0f71263e7c",
+        "1271b9b3-a12a-41fc-a850-8ddc47be0950",
+    }
+)
+RECOVERY_COPY_TECHNICAL_RECEIPT_ID = "fefbe52b-7e44-4230-9d96-6034d8e680f3"
+RECOVERY_COPY_TECHNICAL_RECEIPT_SHA256 = "3149fba6ee4f2f3a1cd7dcbe373726d9bfa73ef85ea3f02e3944f85d476e1a99"
 EXPECTED_GOVERNING_IDS = frozenset(
     {
         "NORTH_STAR_AND_MVP",
@@ -486,6 +497,9 @@ def validate_recovery_browser_copy(
             return "Recovery browser copy route must bind the one current approval file and digest"
 
         evidence = json.loads(data)
+        if evidence["version"] != "0.5.0":
+            return "Recovery browser copy approval version differs from the routed successor"
+
         if evidence["development_approval"] != {
             "previous_state": "candidate",
             "state": "development_approved",
@@ -522,6 +536,20 @@ def validate_recovery_browser_copy(
         receipts = json.dumps(evidence["approval_receipts"], sort_keys=True, separators=(",", ":"))
         if hashlib.sha256(receipts.encode("utf-8")).hexdigest() != RECOVERY_COPY_RECEIPTS_SHA256:
             return "Recovery browser copy approval provenance differs from the verified receipts"
+        if {item["comment_id"] for item in evidence["approval_receipts"]} != RECOVERY_COPY_OWNER_RECEIPT_IDS:
+            return "Recovery browser copy approval provenance has the wrong owner receipt set"
+
+        review = evidence["independent_technical_review"]
+        if (
+            review["work_item"] != "WELL-183"
+            or review["comment_id"] != RECOVERY_COPY_TECHNICAL_RECEIPT_ID
+            or review["comment_sha256"] != RECOVERY_COPY_TECHNICAL_RECEIPT_SHA256
+            or review["disposition"] != "PASS FOR BOUNDED EVIDENCE INTEGRATION ONLY"
+            or review["reviewed_candidate_sha256"] != RECOVERY_COPY_CANDIDATE_SHA256
+            or review["access"] != "INTERNAL"
+            or review["not_a_github_approved_review"] is not True
+        ):
+            return "Recovery browser copy independent technical receipt differs from the verified review"
 
         for document_id in ("PLATFORM_PRODUCT_LAW", "PRODUCT_DECISIONS"):
             rows = [row for row in governance["governing_documents"] if row["document_id"] == document_id]
@@ -708,6 +736,15 @@ def run_smoke_audit(
         if "uses: ./.github/workflows/foundation-full.yml"
         in candidate.read_text(encoding="utf-8")
     ]
+    application_path = root / ".github/workflows/application-ci.yml"
+    application = application_path.read_text(encoding="utf-8") if application_path.is_file() else ""
+    coverage_match = re.search(r"(?ms)^  coverage:\n(.*?)(?=^  [a-zA-Z0-9_-]+:\n|\Z)", application)
+    coverage = coverage_match.group(1) if coverage_match else ""
+    application_needs = re.search(r"(?m)^    needs: \[([^\]]+)\]$", coverage)
+    required_application = {"discover", "static", "shards", "dev-exclusion", "prod-exclusion",
+                            "paystack-fast", "paystack-worker", "paystack-postgres", "paystack-repo-exit"}
+    actual_application = ({item.strip() for item in application_needs.group(1).split(",")}
+                          if application_needs else set())
     topology_ok = (
         smoke_match is not None
         and re.search(r"(?m)^    if:", smoke_match.group(1)) is None
@@ -717,6 +754,10 @@ def run_smoke_audit(
         and "AUDIT_RESULT: ${{ needs.hex-security-audit.result }}" in workflow
         and "application-ci:" in workflow
         and aggregate_needs == {"route", "foundation-smoke", "application-ci", "hex-security-audit"}
+        and actual_application == required_application
+        and all(f'"${name}" != success' in coverage
+                for name in ("DISCOVERY", "STATIC", "SHARDS", "DEV", "PROD", "FAST", "WORKER", "POSTGRES", "REPO_EXIT"))
+        and "python3 -m tools.exunit_ci verify evidence report.json" in coverage
         and "workflow_call:" in full
         and "workflow_dispatch:" not in full
         and "workflow_dispatch:" not in nightly

@@ -62,10 +62,17 @@ class AuditEvidenceTests(unittest.TestCase):
             with self.subTest(status=status), self.assertRaises(audit.AuditError):
                 audit.disposition(evidence, status)
 
-    def test_locked_graph_contains_rc18_and_patched_assent(self):
+    def test_locked_graph_contains_the_security_refresh(self):
         deps = audit.locked_dependencies((ROOT / "mix.lock").read_text())
-        self.assertIn('{:ash_authentication, "== 5.0.0-rc.18"', deps)
-        self.assertIn('{:assent, "== 0.3.2"', deps)
+        for package, version in [
+            ("ash", "3.40.1"),
+            ("ash_authentication", "5.0.0-rc.21"),
+            ("ash_sql", "0.9.2"),
+            ("assent", "0.4.0"),
+            ("yaml_elixir", "2.13.0"),
+        ]:
+            with self.subTest(package=package):
+                self.assertIn(f'{{:{package}, "== {version}"', deps)
 
     def test_old_exception_binding_is_removed_from_audit(self):
         record = json.loads((ROOT / "tools/hex_audit/assent_exception.json").read_text())

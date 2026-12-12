@@ -9,7 +9,7 @@ defmodule NewYou.Proof.WebScenarios do
   alias NewYou.Proof.{P805, P813HoldFixture, PassiveEvidence}
   @endpoint NewYouWeb.Endpoint
   def recovery_scanner() do
-    P805.with_fixture(fn ->
+    P805.with_credential_fixture(fn ->
       request = P805.request()
       {:ok, registered} = Identity.register(request)
       {:ok, :verified} = Identity.verify_email(registered.verification_proof)
@@ -58,7 +58,7 @@ defmodule NewYou.Proof.WebScenarios do
   end
 
   def recovery_neutral() do
-    P805.with_fixture(fn ->
+    P805.with_credential_fixture(fn ->
       request = P805.request()
       {:ok, registered} = Identity.register(request)
       {:ok, :verified} = Identity.verify_email(registered.verification_proof)
@@ -141,7 +141,7 @@ defmodule NewYou.Proof.WebScenarios do
   end
 
   def login_neutral() do
-    P805.with_fixture(fn -> login_neutral_fixture() end)
+    P805.with_credential_fixture(fn -> login_neutral_fixture() end)
   end
 
   defp login_neutral_fixture() do
@@ -208,7 +208,7 @@ defmodule NewYou.Proof.WebScenarios do
     assert function_exported?(NewYou.Proof.P805Browser, :run_password_reset, 3)
 
     for locale <- ["en", "af"] do
-      P805.with_fixture(fn -> reset_browser_fixture(locale) end)
+      P805.with_credential_fixture(fn -> reset_browser_fixture(locale) end)
     end
   end
 

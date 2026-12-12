@@ -17,7 +17,7 @@
     "WELL-143"
   ],
   "implementation_revision": {
-    "git_sha": "e805118190ad1dc8b22f7b92eb6a4ac475eaf091",
+    "git_sha": "544cabe91a4c277c7b26b9c69c3ed4758314c0c0",
     "semantics": "WELL-131 replaces the starter entry with the existing governed registration composition, adds Content-owned current development eligibility to presentation and Identity acceptance, and proves the ordinary EN/AF journey. Existing durable registration, PMR, verification, Communications and Audit lifecycles are reused unchanged. Master Gate correction validates both complete approved legal-context lists, independent of order, rejecting unexpected scope, removed prohibitions, overlap, duplicates and malformed metadata. WELL-134 refreshes the shared browser-boundary source after global endpoint redaction, explicit legal dispatch, unknown-path denial and bounded parser-error handling. Domain registration/recovery ownership and durable lifecycle are unchanged. WELL-112 retains the registration and verification owner interfaces and exact semantic copy while using the shared native controls and approved font policy. The shared router/boundary also declares an isolated DEV-only design guide; no registration transaction, eligibility rule or Account lifecycle is changed. WELL-114 changes test observations only: fixture queries filter before hydration, registration inputs are unique, and global Session/token maintenance proofs use rollback to preserve retained data. Business ownership and lifecycle are unchanged. Source-linked proof and refreshed hashes do not certify runtime completion, merge or resulting main. WELL-136 refreshes shared source references after independent semantic review; this mapped capability remains unchanged. WELL-156 refreshes locators in shared source files. The new ordinary primary-email-change routes and context do not change this capability contract. WELL-143 extends shared TEST creation ownership to MessageIntent and Session identifiers. Magic request observations and full-row Token/Session fingerprints exclude independent fixtures while retaining unexpected owned consequences. Maintenance proof separately checks foreign expired rows are restored after actual global maintenance rollback. P815 retains reset operation and account identifiers before JTI-based delivery. Production lifecycle and fixed proof inventory are unchanged; this evidence does not clear the unresolved P809 canonical failure. WELL-189 refreshes shared source references. The mapped behavior is unchanged."
   },
   "authoritative_domain": "NewYou.Identity",
@@ -671,7 +671,7 @@
       "id": "identity",
       "path": "lib/new_you/identity.ex",
       "symbol": "def register(request)",
-      "sha256": "50a71d13d85167bbcd71cbe42e8fe089edcd0f5c83146cfad05b216fc0258c20"
+      "sha256": "a8dd2645773ce96fd8f544336899a09bde56180bd1447a761c14d1a90a93d4ba"
     },
     {
       "id": "accept",
@@ -689,7 +689,7 @@
       "id": "binding",
       "path": "lib/new_you/identity/registration_binding.ex",
       "symbol": "defmodule NewYou.Identity.RegistrationBinding",
-      "sha256": "67d245c89fc15e3e046ac577e7b5ca3c41a186d90f9945a96c594dc1988c275f"
+      "sha256": "7bee4cfe449fb6a21d2f1b15672248973d553a17c9ff75cb0f54be289d12597b"
     },
     {
       "id": "communications",
@@ -779,7 +779,7 @@
       "id": "router",
       "path": "lib/new_you_web/router.ex",
       "symbol": "get \"/\", RegistrationController, :new",
-      "sha256": "a08e890d4f49151edcd36ed69fd884ce07cf3f06b89b15438d164ecc95697485"
+      "sha256": "92d0f8306e866b94b335a0bf74e4c8881dbcef0f4e91c9009207074a5ecafb55"
     },
     {
       "id": "verification_controller",
@@ -803,7 +803,7 @@
       "id": "journey",
       "path": "test/support/entry_journey.ex",
       "symbol": "def run(locale)",
-      "sha256": "6bde56db6d8ecf562c911b9ea3955426e93070af7c1417d083a51d0a652eaa62"
+      "sha256": "7ebadbcd9fb1ee430e7688744c7f6c7602982ca27d11c1661a344d4d17bdf3e2"
     },
     {
       "id": "entry_test",
@@ -839,7 +839,7 @@
       "id": "boundary",
       "path": "lib/new_you_web/registration_boundary.ex",
       "symbol": "defmodule",
-      "sha256": "eeb8f8f76bdb9b5da3ffdbb2d1ef6ec10a0c8ca91ffa49aa3b307bc863513460"
+      "sha256": "0163f541a2fa6ddbe786b8a407fb75482dad6ccb24cde083bd91461d6d31106b"
     },
     {
       "id": "telemetry",

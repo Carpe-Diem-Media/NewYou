@@ -89,6 +89,10 @@ CI generates informational mechanical PR snapshots without modifying the branch.
 
 Before creating or updating a routine PR, run `gh api user --jq .login` and `python3 -m tools.newyou_attest pr-preflight`, adding `--pr NUMBER` for an existing PR. Use authenticated `JC-Agents` or `JCSchoeman96`. Use the PR author's account for routine implementation updates; synchronization events from the other account do not fail CI. The other account independently reviews the exact final head and must not have made the latest reviewable push. Git commit name and email do not verify GitHub identity. Stop on mismatched or unverifiable authentication. Each account authenticates separately.
 
+## Conditional observability review
+
+For a material runtime or instrumentation change, check the implementation and proof against the [observability runbook](../../../docs/development/observability-runbook.md). Verify that unexpected failures are diagnosable and expected rejections retain their business classification. Review payload minimisation for every enabled signal, bounded cardinality and exporter backpressure, and failure isolation from authoritative operations. Check reuse of existing instrumentation and attribute observations to the actual revision and execution. Require permanent executable regression coverage for confirmed defects. A material implementation or proof defect can require changes. Sentry availability and historical observations do not replace any required executable check.
+
 ## Elixir/Ash/OTP evidence lens — conditional review supplement
 
 Use this lens only for affected Elixir/Ash/Phoenix/ExUnit or PostgreSQL code.

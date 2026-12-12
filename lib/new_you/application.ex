@@ -14,15 +14,18 @@ defmodule NewYou.Application do
 
   @impl true
   def start(_type, _args) do
+    # Recovery's code loads before any child starts or a request is admitted.
+    # A failure stops the application from starting.
+    with :ok <- NewYou.Identity.RecoveryReadiness.prepare() do
+      start_children()
+    end
+  end
+
+  defp start_children do
     children =
       [
         NewYouWeb.Telemetry,
-        NewYou.Repo,
-        {Oban,
-         AshOban.config(
-           Application.fetch_env!(:new_you, :ash_domains),
-           Application.fetch_env!(:new_you, Oban)
-         )},
+        {NewYou.Persistence, oban_options()},
         {DNSCluster, query: Application.get_env(:new_you, :dns_cluster_query) || :ignore},
         {Phoenix.PubSub, name: NewYou.PubSub}
       ] ++
@@ -32,14 +35,36 @@ defmodule NewYou.Application do
           # Start a worker by calling: NewYou.Worker.start_link(arg)
           # {NewYou.Worker, arg},
           # Start to serve requests, typically the last entry
-          NewYouWeb.Endpoint,
-          {AshAuthentication.Supervisor, [otp_app: :new_you]}
-        ]
+          NewYouWeb.Endpoint
+        ] ++ authentication_children()
 
     # See https://elixir.hexdocs.pm/Supervisor.html
     # for other strategies and supported options
     opts = [strategy: :one_for_one, name: NewYou.Supervisor]
     Supervisor.start_link(children, opts)
+  end
+
+  defp oban_options do
+    if Application.get_env(:new_you, :campaign_binding) do
+      [
+        repo: NewYou.Repo,
+        notifier: Oban.Notifiers.Isolated,
+        testing: :manual,
+        queues: [],
+        plugins: []
+      ]
+    else
+      AshOban.config(
+        Application.fetch_env!(:new_you, :ash_domains),
+        Application.fetch_env!(:new_you, Oban)
+      )
+    end
+  end
+
+  defp authentication_children do
+    if Application.get_env(:new_you, :campaign_binding),
+      do: [],
+      else: [{AshAuthentication.Supervisor, [otp_app: :new_you]}]
   end
 
   defp identity_children do

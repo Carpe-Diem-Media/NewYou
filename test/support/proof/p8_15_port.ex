@@ -14,8 +14,13 @@ defmodule NewYou.Proof.P815Port do
     "S1_COMPLETED" => :s1_completed,
     "E1AF_COMPLETED" => :e1af_completed,
     "E1BF_COMPLETED" => :e1bf_completed,
+    "WELL286_RETAINED" => :well286_retained,
     "WELL221_COMPLETED" => :well221_completed,
     "WELL223_COMPLETED" => :well223_completed,
+    "WELL235_COMPLETED" => :well235_completed,
+    "WELL195_COMPLETED" => :well195_completed,
+    "WELL195_RESERVE_FAILED" => :well195_reserve_failed,
+    "WELL195_RESERVED_READ_FAILED" => :well195_reserved_read_failed,
     "E2A_COMPLETED" => :e2a_completed,
     "P814_RECONSTRUCTED" => :p814_reconstructed,
     "P814_CONFLICT_DENIED" => :p814_conflict_denied,
@@ -42,7 +47,11 @@ defmodule NewYou.Proof.P815Port do
 
         receive do
           {^reference, :start} ->
-            diagnostic = run_child(executable, args, payload, timeout, started)
+            diagnostic =
+              NewYou.Proof.FixtureFailure.protect(:worker, fn ->
+                run_child(executable, args, payload, timeout, started)
+              end)
+
             send(owner, {reference, diagnostic})
             if diagnostic.cleanup == :unconfirmed, do: exit(:cleanup_unconfirmed)
 
@@ -492,13 +501,40 @@ defmodule NewYou.Proof.P815Port do
       load_reports: Enum.flat_map(lines, &NewYou.Proof.RecoveryLoad.parse/1),
       rollback_checkpoint?: "P815_ROLLBACK_CHECKPOINT" in lines,
       failure_class: failure_class(lines),
-      phases: phases(lines)
+      phases: phases(lines),
+      first_use: first_use(lines),
+      uncommitted_attempts: Enum.count(lines, &(&1 == "P815_REQUEST_UNCOMMITTED"))
     }
   end
+
+  # The child reports how many modules its first Recovery request loaded and
+  # names at most 20 of them. Names are module atoms, never request data.
+  defp first_use(lines) do
+    Enum.find_value(lines, fn
+      "P815_FIRST_USE " <> digits -> first_use(Integer.parse(digits), lines)
+      _ -> nil
+    end)
+  end
+
+  defp first_use({count, ""}, lines) when count >= 0 do
+    modules =
+      for "P815_FIRST_USE_MODULE " <> module <- lines,
+          Regex.match?(~r/\A[A-Za-z0-9_.]{1,120}\z/, module),
+          do: module
+
+    %{count: count, modules: Enum.take(modules, 20)}
+  end
+
+  defp first_use(_parsed, _lines), do: nil
 
   defp phases(lines) do
     # Never return arbitrary child output, identifiers or exception messages.
     allowed = %{
+      "P815_PHASE_COMMERCE_READ" => :commerce_read,
+      "P815_PHASE_COMMERCE_RECEIPT" => :commerce_receipt,
+      "P815_PHASE_COMMERCE_DELIVERY" => :commerce_delivery,
+      "P815_PHASE_COMMERCE_ACK" => :commerce_ack,
+      "P815_PHASE_COMMERCE_REPLAY" => :commerce_replay,
       "P815_PHASE_TRANSACTION_ENTERED" => :transaction_entered,
       "P815_PHASE_ACCOUNT_LOCKED" => :account_locked,
       "P815_PHASE_RESUME_VERIFIED_CHANNEL" => :resume_verified_channel,
@@ -534,6 +570,7 @@ defmodule NewYou.Proof.P815Port do
   defp failure_class(lines) do
     cond do
       "P815_FAILURE_CLASS_DBConnection.ConnectionError" in lines -> :connection
+      "P815_FAILURE_CLASS_COMMERCE_RESTART" in lines -> :commerce_restart
       Enum.any?(lines, &String.starts_with?(&1, "P815_FAILURE_CLASS_")) -> :other
       true -> nil
     end

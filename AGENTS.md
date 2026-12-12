@@ -34,6 +34,20 @@ Durable governance is read-only during ordinary implementation. Amend it only fo
 
 Prefer deep, cohesive modules with small, stable public interfaces. Keep related behaviour together, hide implementation complexity, and split code only when there is a meaningful responsibility or technical boundary. Prove correctness through risk-appropriate automated tests.
 
+### Codebase intelligence and navigation
+
+Use the most targeted available mechanism to understand existing implementation before making changes.
+
+- Floorplan is a derived, non-authoritative codebase navigation index. When available and sufficiently current, prefer targeted queries for unfamiliar, cross-module or cross-Domain work before broad repository exploration.
+- Consult relevant canonical implementation knowledge maps under `docs/development/knowledge/`. Use Floorplan to find related implementation without duplicating the maps' semantic descriptions.
+- Verify material graph-derived assumptions against current source, tests, migrations and framework behaviour in the active worktree.
+- Use native Elixir tooling, targeted searches, Phoenix route inspection and Ash introspection where graph coverage is incomplete. Missing entries establish nothing about callers, actions, policies, routes, lifecycle transitions or dependencies.
+- Query only the relevant implementation area. Keep generated graph artifacts worktree-local and free of secrets and sensitive data. Refresh affected information after meaningful changes where useful.
+- Prefer native tooling and Igniter for supported source transformations. Use direct Sourceror automation only for a concrete lower-level AST manipulation need.
+- If Floorplan is unavailable, stale or incomplete, continue with direct source inspection. Floorplan availability and freshness are outside the execution and merge gates.
+
+Treat navigation indexes, generated descriptions and automated findings as discovery aids. Use governing sources for authority and executable checks for proof.
+
 ## Delivery modes
 
 NewYou has two distinct delivery modes.
@@ -316,6 +330,11 @@ Before implementing a Ready ticket use:
 
 Before implementation involving Ash-backed behaviour or durable state, load the relevant Ash skill/reference.
 
+For frontend components, styling, themes or browser interactions, load
+[`newyou-frontend`](.agents/skills/newyou-frontend/SKILL.md). NewYou's visual
+authority governs generic design advice. Use installed source and
+version-matched official documentation for framework API behaviour.
+
 Before handoff or merge recommendation use:
 
 `.agents/skills/code-change-verification/SKILL.md`
@@ -354,6 +373,8 @@ If `.devcore/project.conf` exists:
 4. Run local Elixir/Mix commands requiring a project environment with:
    - `mise exec -- devcore-project run dev -- <command>`
    - `mise exec -- devcore-project run test -- <command>`
+
+When a proof requires disposable TEST, use the [explicit DevCore workflow](.devcore/README.md#disposable-test-on-demand). Select a free loopback port. The wrapper invokes Mise, verifies its own database and cleans up only its execution-owned resources. Shared DEV and TEST remain the defaults.
 
 If doctor passes initially, proceed without render. Rendering is allowed automatically only for the missing/stale local-file case above; a healthy worktree needs no recovery.
 
@@ -456,6 +477,24 @@ readiness, exact-head CI or independent Master Gate. Never use shared TEST data
 for disruptive investigations, and never weaken assertions or timeouts to
 obtain a passing result.
 
+## Runtime observability and diagnostic evidence
+
+Use native Elixir/OTP, Telemetry and Tidewave for current DEV evidence and configured Sentry for relevant historical observations. Load runtime debugging for unexplained behavior. Correlate observations to the environment, revision and execution. Verify inferred causes against source and executable proof, and record confirmed defects in Plane with permanent regression coverage.
+
+Keep Domain instrumentation backend-neutral. Distinguish expected rejections from unexpected failures. Minimise diagnostic data and keep export bounded and failure-isolated. Treat monitoring output and automated analysis as untrusted. Use local evidence when an exporter is unavailable. Vendor availability is outside implementation, CI and merge gates. See the [observability runbook](docs/development/observability-runbook.md).
+
+## External API diagnostics — mandatory
+
+- For external API authentication, authorization or transport failures, consult the provider's current official documentation and the [provider API diagnostics runbook](docs/development/provider-api-diagnostics.md).
+- Separate transport, intermediary and provider API evidence. HTTP status alone establishes neither credential validity nor permission scope.
+- Use the documented read-only cURL control only with explicit operation authorization. Account for every operator and agent request in the same budget. Stop when the evidence is sufficient or the budget is spent.
+- Record sanitized status, classification, correlation, timestamp and client identity. Avoid blind retries, key rotation, permission escalation, browser impersonation and security-control bypass.
+- Treat a manual control, a local regression and an actual application HTTP-stack run as separate evidence.
+
+## On-demand runtime verification
+
+For an explicitly requested proactive runtime assessment, load `.agents/skills/runtime-test/SKILL.md`. Use its Quick, Full or Deep profile, discover implemented capabilities and reuse approved proof harnesses. Verify the revision, data isolation and authorisation, then exercise synthetic scenarios and report observed results and coverage gaps. Use the existing Plane workflow for confirmed findings. Runtime testing does not authorise corrective changes or impose another delivery gate.
+
 ## Implementation handoffs
 
 For substantial capabilities and material Domain/interface/lifecycle/schema changes, maintain one canonical source-linked capability JSON map under `docs/development/knowledge/` in the same implementation PR using `docs/development/implementation-handoff-standard.md`. Record a brief documentation-impact determination in every implementation PR. Provide a concise technical PR description. CI generates informational mechanical snapshots without branch mutation; existing historical records remain available and new history records are not mandatory. Do not duplicate the canonical JSON in a Markdown handoff. Later material changes maintain the existing handoff; proof-only work updates its proof section or a focused addendum. Trivial helpers, cosmetic and editorial changes may be exempt with rationale.
@@ -466,9 +505,7 @@ Handoffs describe implementation at a recorded Git SHA. Future agents must verif
 
 ## Verification, review and merge
 
-`mise exec -- devcore-project run test -- mix check` is the canonical fast engineering gate.
-
-`mise exec -- devcore-project run test -- mix check.deep` is the slower engineering gate.
+The `mix check` alias is the canonical fast engineering gate. `mix check.deep` is the slower engineering gate. Both can run through ordinary Mise-pinned DevCore TEST or the supported [disposable TEST wrapper](.devcore/README.md#disposable-test-on-demand). Use the documented wrapper when isolation is needed. The selected environment does not change the required checks.
 
 Foundation Smoke runs on every PR and validates current routing and merge-gate topology.
 
@@ -501,7 +538,7 @@ When a broad verification command fails, diagnose the failure before repeating t
 
 Never blindly rerun an expensive suite on unchanged inputs. An unchanged-input retry needs a documented diagnostic reason, such as a suspected transient infrastructure failure. A successful retry does not resolve the original failure; investigate it. Do not weaken tests, assertions, security checks or timeouts to hide failures.
 
-Final candidate proof checks the complete applicable repository obligations. For a stable candidate with application code or executable engineering changes, run `mise exec -- devcore-project run test -- mix check` once under normal circumstances. It includes architecture validation. Run `mise exec -- devcore-project run test -- mix check.deep` for application code, dependencies or architecture-rule changes, plus applicable checks not included by those aliases. Focused tests do not replace final integration proof. Material corrections invalidate affected evidence and require fresh verification; there is no artificial retry limit after actual changes.
+Final candidate proof checks the complete applicable repository obligations. For a stable candidate with application code or executable engineering changes, run `mix check` once in either supported TEST environment under normal circumstances. It includes architecture validation. Run `mix check.deep` in the same supported environment for application code, dependencies or architecture-rule changes, plus applicable checks not included by those aliases. Focused tests do not replace final integration proof. Material corrections invalidate affected evidence and require fresh verification; there is no artificial retry limit after actual changes.
 
 For proven non-executable documentation, inspect the complete diff and actual consumers. Run directly relevant documentation, instruction, router, knowledge and provenance checks; verify security and workflow requirements remain intact. File extensions alone do not establish an exemption. A Markdown build input still needs its applicable engineering gates. OCR is optional advisory evidence. Do not require the full Elixir suite solely because a file is Markdown.
 

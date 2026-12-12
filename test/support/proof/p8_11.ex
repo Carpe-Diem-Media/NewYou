@@ -10,7 +10,7 @@ defmodule NewYou.Proof.P811 do
   require Ash.Query
 
   def run(id) do
-    P805.with_fixture(fn ->
+    P805.with_credential_fixture(fn ->
       request = P805.request()
       {:ok, %{account_id: account}} = Identity.register(request)
 

@@ -1,0 +1,19 @@
+/* Hallmark · theme: NewYou locked tokens · shape: app screen · genre: modern-minimal · scope: app · signature: shared purchase summary · v2.0.0 */
+/* Critique: the summary keeps price and access distinct across all four screens. */
+:root {
+  --primary: #0061ef;
+  --primary-hover: #0000ee;
+  --secondary: #2d2c2b;
+  --ink-meta: #63605d;
+  --canvas: #f9f4f2;
+  --surface: #fff;
+  --hairline: #e2ded9;
+  --on-primary: #fff;
+  --warning: #843421;
+  --focus: #0000aa;
+  --field: #827b75;
+  --summary: #eee7e2;
+  --font-body: Inter, system-ui, sans-serif;
+  --radius: 16px;
+  --radius-xl: 32px;
+}

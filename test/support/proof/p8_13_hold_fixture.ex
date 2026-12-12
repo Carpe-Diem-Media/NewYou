@@ -4,7 +4,7 @@ defmodule NewYou.Proof.P813HoldFixture do
   alias NewYou.Proof.{P805, PrivilegedAccessSeam}
 
   def with_fixture(callback) do
-    P805.with_fixture(fn ->
+    P805.with_credential_fixture(fn ->
       Application.put_env(:new_you, :identity_mfa_keyring, %{
         active_version: "p813",
         keys: %{"p813" => :crypto.strong_rand_bytes(32)}

@@ -25,10 +25,107 @@ defmodule NewYou.Privacy do
     resource NewYou.Privacy.SyntheticDeletionScope
     resource NewYou.Privacy.FixtureDisputePurposeAuthority
     resource NewYou.Privacy.FixtureDisputePurposeEvent
+    resource NewYou.Privacy.FixtureCommercialPurpose
+  end
+
+  @doc "Establish the commercial case purpose for an isolated synthetic TEST case."
+  @spec allow_fixture_commercial_case(Ecto.UUID.t(), Ecto.UUID.t()) ::
+          :ok | {:error, :privacy_authority_unavailable}
+  if Mix.env() == :test do
+    def allow_fixture_commercial_case(subject_id, case_id),
+      do: NewYou.Privacy.FixtureCommercialPurposes.allow(subject_id, case_id)
+  else
+    def allow_fixture_commercial_case(_, _), do: {:error, :privacy_authority_unavailable}
+  end
+
+  @doc "Withdraw the exact TEST purpose. Withdrawal is terminal for this case."
+  @spec withdraw_fixture_commercial_case(Ecto.UUID.t(), Ecto.UUID.t()) ::
+          :ok | {:error, :privacy_authority_unavailable}
+  if Mix.env() == :test do
+    def withdraw_fixture_commercial_case(subject_id, case_id),
+      do: NewYou.Privacy.FixtureCommercialPurposes.withdraw(subject_id, case_id)
+  else
+    def withdraw_fixture_commercial_case(_, _), do: {:error, :privacy_authority_unavailable}
   end
 
   @doc false
   def proof_purpose, do: @proof_purpose
+
+  if Mix.env() == :dev do
+    alias NewYou.Privacy.SyntheticDeletionScope
+
+    @doc "Record the authenticated payer's local synthetic Privacy scope for one DEV checkout."
+    def register_development_checkout_subject(credentials) do
+      result =
+        NewYou.Repo.without_query_telemetry(fn ->
+          Ash.transact(SyntheticDeletionScope, fn -> register_development_subject(credentials) end)
+        end)
+
+      case result do
+        {:ok, :ok} -> :ok
+        _ -> {:error, :privacy_authority_unavailable}
+      end
+    end
+
+    defp register_development_subject(credentials) do
+      with {:ok, %{"payer_id" => id}} <- NewYou.LocalConfig.paystack_development_plan(),
+           {:ok, %{account_id: ^id}} <- NewYou.Identity.authorize_canonical_session(credentials) do
+        register_development_subject(id, locked_development_subject(id))
+      end
+    end
+
+    @doc false
+    def require_development_checkout_subject_locked(id) do
+      case NewYou.LocalConfig.paystack_development_plan() do
+        {:ok, %{"payer_id" => ^id}} -> require_development_reconciliation_subject_locked(id)
+        _ -> {:error, :purchase_unavailable}
+      end
+    end
+
+    @doc false
+    def require_development_reconciliation_subject_locked(id) do
+      with true <- Ash.DataLayer.in_transaction?(SyntheticDeletionScope),
+           {:ok, %{suppressed?: false}} <- locked_development_subject(id) do
+        :ok
+      else
+        _ -> {:error, :purchase_unavailable}
+      end
+    end
+
+    @doc false
+    def require_development_reconciliation_subject_current(id) do
+      with true <- Ash.DataLayer.in_transaction?(SyntheticDeletionScope),
+           {:ok, %{suppressed?: false}} <-
+             SyntheticDeletionScope
+             |> Ash.Query.filter(subject_id == ^id)
+             |> Ash.read_one(authorize?: false) do
+        :ok
+      else
+        _ -> {:error, :purchase_unavailable}
+      end
+    end
+
+    defp register_development_subject(_, {:ok, %{suppressed?: false}}), do: :ok
+
+    defp register_development_subject(id, {:ok, nil}) do
+      case Ash.create(SyntheticDeletionScope, %{subject_id: id},
+             action: :register,
+             authorize?: false
+           ) do
+        {:ok, _} -> :ok
+        error -> error
+      end
+    end
+
+    defp register_development_subject(_, _), do: {:error, :privacy_authority_unavailable}
+
+    defp locked_development_subject(id) do
+      SyntheticDeletionScope
+      |> Ash.Query.filter(subject_id == ^id)
+      |> Ash.Query.lock(:for_update)
+      |> Ash.read_one(authorize?: false)
+    end
+  end
 
   @spec grant_p817_proof_purpose(binary(), binary()) ::
           {:ok, :allowed | :already_allowed}

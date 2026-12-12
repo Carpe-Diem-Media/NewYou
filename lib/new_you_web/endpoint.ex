@@ -1,5 +1,6 @@
 defmodule NewYouWeb.Endpoint do
   use Phoenix.Endpoint, otp_app: :new_you
+  use Sentry.PlugCapture
 
   # The browser carries the Identity token in an encrypted, authenticated cookie.
   @session_options [
@@ -22,6 +23,11 @@ defmodule NewYouWeb.Endpoint do
     socket "/dev/design-system/live", Phoenix.LiveView.Socket,
       websocket: [connect_info: [], check_origin: :conn],
       longpoll: [connect_info: [], check_origin: :conn]
+  end
+
+  # Authenticate the raw TEST webhook before development plugs or telemetry.
+  if Mix.env() == :dev do
+    plug NewYouWeb.PaystackTestWebhook
   end
 
   # Serve at "/" the static files from "priv/static" directory.

@@ -9,11 +9,12 @@
     "WELL-157",
     "WELL-156",
     "WELL-146",
-    "WELL-143"
+    "WELL-143",
+    "WELL-271"
   ],
   "implementation_revision": {
-    "git_sha": "e805118190ad1dc8b22f7b92eb6a4ac475eaf091",
-    "semantics": "WELL-156 extends the existing Account-owned lifecycle to the ordinary bounded EN/AF Phase-9 journey. The guarded browser boundary checks approved Content, current Session authority and explicit POST intent. The Account persists the exact applicability context. The Phase-8 path and held delivery remain available under their existing restrictions. The account hold transaction terminalizes any active Phase-9 operation and revokes its proof before commit. The authenticated apply path retains current Session, assurance, Privacy and Content guards. WELL-146 scopes the held-email proof to DeliveryAttempt inserts issued by the synchronous TEST fixture. Returned UUIDs locate durable rows before teardown, including attempts under a foreign parent. A successful insert without an attributable UUID fails the observation. WELL-143 extends shared TEST creation ownership to MessageIntent and Session identifiers. Magic request observations and full-row Token/Session fingerprints exclude independent fixtures while retaining unexpected owned consequences. Maintenance proof separately checks foreign expired rows are restored after actual global maintenance rollback. P815 retains reset operation and account identifiers before JTI-based delivery. Production lifecycle and fixed proof inventory are unchanged; this evidence does not clear the unresolved P809 canonical failure. WELL-168 refreshes shared source references after a Recovery-only delivery fix. WELL-189 refreshes shared source references. The mapped behavior is unchanged. WELL-210 refreshes shared source references after semantic review: the magic-login checker predecessor chain also accepts v1.21.0 Product Law and Decisions digests, and the primary-email-change content test tampers the current v1.21.0 Product Law. The v1.16 through v1.19 rejection cases are unchanged. The mapped behavior is unchanged. WELL-210 reconciles source evidence from integrated main b7e0e1fb6f600d6ad9fddf5b41633b1e19a46c14 and draft 63e4224811e3e0ac3de83b51f3c97c6db0b7858c."
+    "git_sha": "4bcf516f407395beffe043cd7d84f01f1bf6c9b9",
+    "semantics": "WELL-156 extends the existing Account-owned lifecycle to the ordinary bounded EN/AF Phase-9 journey. The guarded browser boundary checks approved Content, current Session authority and explicit POST intent. The Account persists the exact applicability context. The Phase-8 path and held delivery remain available under their existing restrictions. The account hold transaction terminalizes any active Phase-9 operation and revokes its proof before commit. The authenticated apply path retains current Session, assurance, Privacy and Content guards. WELL-146 scopes the held-email proof to DeliveryAttempt inserts issued by the synchronous TEST fixture. Returned UUIDs locate durable rows before teardown, including attempts under a foreign parent. A successful insert without an attributable UUID fails the observation. WELL-143 extends shared TEST creation ownership to MessageIntent and Session identifiers. Magic request observations and full-row Token/Session fingerprints exclude independent fixtures while retaining unexpected owned consequences. Maintenance proof separately checks foreign expired rows are restored after actual global maintenance rollback. P815 retains reset operation and account identifiers before JTI-based delivery. Production lifecycle and fixed proof inventory are unchanged; this evidence does not clear the unresolved P809 canonical failure. WELL-168 refreshes shared source references after a Recovery-only delivery fix. WELL-189 refreshes shared source references. The mapped behavior is unchanged. WELL-210 refreshes shared source references after semantic review: the magic-login checker predecessor chain also accepts v1.21.0 Product Law and Decisions digests, and the primary-email-change content test tampers the current v1.21.0 Product Law. The v1.16 through v1.19 rejection cases are unchanged. The mapped behavior is unchanged. WELL-210 reconciles source evidence from integrated main b7e0e1fb6f600d6ad9fddf5b41633b1e19a46c14 and draft 63e4224811e3e0ac3de83b51f3c97c6db0b7858c. FP-003 E01 (PR #373) refreshes the magic-login evidence checker reference after it accepts the v1.22.0 Product Law and Decisions as routed authority. The mapped behavior is unchanged. WELL-271 hardens the content binder's evidence reads: the evidence root and every intermediate path segment must lstat as a directory and the final segment as a regular file, so a symlinked root, intermediate directory or final file fails closed as :content_ineligible in both the :p8_16 and :well156 contexts. Pinned digests, byte lengths, route checks, ProductAuthority bindings and the TEST evidence-root seam are unchanged."
   },
   "authoritative_domain": "NewYou.Identity",
   "collaborating_domains": [
@@ -1224,6 +1225,13 @@
         "message_intent",
         "executor"
       ]
+    },
+    {
+      "summary": "Every content evidence read rejects absolute and traversal paths and requires the evidence root and each intermediate segment to lstat as a directory and the final segment as a regular file. Ancestors above the trusted root are not checked, and a segment swapped between lstat and read is not detected.",
+      "source_ids": [
+        "content",
+        "phase9_content_test"
+      ]
     }
   ],
   "concurrency": [
@@ -1455,7 +1463,8 @@
     {
       "path": "test/new_you/content/primary_email_change_message_test.exs",
       "cases": [
-        "Exact bindings for both message roles in both locales, unsupported context and locale, and isolated withdrawal fail closed."
+        "Exact bindings for both message roles in both locales, unsupported context and locale, and isolated withdrawal fail closed.",
+        "Copied genuine evidence stays eligible in both contexts; after a passing positive control, a symlinked root, symlinked intermediate directory, symlinked final file, missing final file or directory in place of the final file fails closed in both contexts."
       ],
       "proves": "The current Phase-9 binder checks the exact routed successor without consuming historical approval as Phase-9 authority.",
       "limits": "The independent held-disposition guard permanently prevents email-change delivery in the bounded journey.",
@@ -1550,7 +1559,8 @@
     "Delay and risk-review policy exercised by development tests does not select production thresholds or authorize live participant delivery.",
     "Selected E2 records carry minimal event facts only; they do not contain bearer proof or full private diagnostics.",
     "WELL-112 source-reference refresh records the reconciled implementation, not a full-suite or integration pass. Current-base Content eligibility failures remain recorded under WELL-138 and WELL-136; canonical/deep, OCR, exact-head CI and independent certification remain separate obligations.",
-    "WELL-156 reads only the pinned WELL-157 applicability artifact and approved browser packet. Both email intents remain held and support contact remains unbound. The local DEV policy is synthetic and exercises a 60-second delay and separate review. It provides no production risk threshold."
+    "WELL-156 reads only the pinned WELL-157 applicability artifact and approved browser packet. Both email intents remain held and support contact remains unbound. The local DEV policy is synthetic and exercises a 60-second delay and separate review. It provides no production risk threshold.",
+    "WELL-271 filesystem proof uses test-owned tmp_dir copies of the genuine evidence on the local filesystem. Absolute and traversal inputs cannot reach the reader through the digest-pinned public interface, so their rejection rests on source inspection rather than a direct test. The residual lstat-to-read race and ancestors above the trusted root remain unproven assumptions."
   ],
   "follow_up_tickets": [],
   "sources": [
@@ -1558,7 +1568,7 @@
       "id": "identity_api",
       "path": "lib/new_you/identity.ex",
       "symbol": "def request_primary_email_change",
-      "sha256": "50a71d13d85167bbcd71cbe42e8fe089edcd0f5c83146cfad05b216fc0258c20"
+      "sha256": "a8dd2645773ce96fd8f544336899a09bde56180bd1447a761c14d1a90a93d4ba"
     },
     {
       "id": "account",
@@ -1612,7 +1622,7 @@
       "id": "content",
       "path": "lib/new_you/content/primary_email_change_message.ex",
       "symbol": "defmodule NewYou.Content.PrimaryEmailChangeMessage",
-      "sha256": "41b7d792ffd9b68150a3714c594548c095bfd2a91c90e1207b3c02473c4e4039"
+      "sha256": "c5496de560a8916cee73e964e755888f3aa7929a6fd5334cf16d8ad1c8b8f706"
     },
     {
       "id": "controller",
@@ -1630,13 +1640,13 @@
       "id": "route",
       "path": "lib/new_you_web/router.ex",
       "symbol": "primary-email-change/confirm",
-      "sha256": "a08e890d4f49151edcd36ed69fd884ce07cf3f06b89b15438d164ecc95697485"
+      "sha256": "92d0f8306e866b94b335a0bf74e4c8881dbcef0f4e91c9009207074a5ecafb55"
     },
     {
       "id": "audit",
       "path": "lib/new_you/audit/privileged_evidence.ex",
       "symbol": "identity_primary_email_change_requested",
-      "sha256": "6d3b5e2ef397bef2de5586e5e1f52f3cd59f7161383691db1c204445250f45ef"
+      "sha256": "b798fbe77884540d705d1ba21fd5747b43a88e9a94c8157a273b26744e3d7894"
     },
     {
       "id": "migration",
@@ -1684,13 +1694,13 @@
       "id": "reachability_test",
       "path": "test/new_you_web/security/authentication_reachability_test.exs",
       "symbol": "request_primary_email_change",
-      "sha256": "3c145eefac36f061b25f9c742fd4de5a6a4e6f087d2efd8e2803a0f17b2dd33b"
+      "sha256": "6b26904d0afeda98dd9af94b4354f7711e16ef1fce40911a72608dd2b5fec629"
     },
     {
       "id": "privacy",
       "path": "lib/new_you/privacy.ex",
       "symbol": "require_current_p817_proof_purpose_locked",
-      "sha256": "f68a8fdf1db7b3137243f1a9e9a8d486e6933c7a318834901f5278b8160669f4"
+      "sha256": "3ea55a8c788ccb201f3fe79a7f8baef6bb7a0d588b7630e6ebb10e175f1401c8"
     },
     {
       "id": "privacy_proof_test",
@@ -1702,7 +1712,7 @@
       "id": "email_scenarios",
       "path": "test/support/proof/email_change_scenarios.ex",
       "symbol": "defmodule NewYou.Proof.EmailChangeScenarios",
-      "sha256": "03dce6f3572967c637598a7f70a31a81d7db54aa884ae6c2197fbbc1ea68c58d"
+      "sha256": "7164c96fdd0ad0990b5583d79d1069c58a33e778cb881aa19cc3d25b07ded6e4"
     },
     {
       "id": "applicability_evidence",
@@ -1726,7 +1736,7 @@
       "id": "magic_approval_checker",
       "path": "tools/check_magic_login_evidence.py",
       "symbol": "def validate_development",
-      "sha256": "82201ada648ed26c0ed457613942af8e1c8ce629cb99d522e7a20eea8d1bafab"
+      "sha256": "fd62417c507cc605abf6c0347b9d56112aec1bc554ae47478a300b3ef559f7e4"
     },
     {
       "id": "magic_approval_test",
@@ -1744,7 +1754,7 @@
       "id": "phase9_web_route",
       "path": "lib/new_you_web/registration_boundary.ex",
       "symbol": "/primary-email-change/confirmation",
-      "sha256": "eeb8f8f76bdb9b5da3ffdbb2d1ef6ec10a0c8ca91ffa49aa3b307bc863513460"
+      "sha256": "0163f541a2fa6ddbe786b8a407fb75482dad6ccb24cde083bd91461d6d31106b"
     },
     {
       "id": "phase9_copy",
@@ -1768,7 +1778,7 @@
       "id": "phase9_content_test",
       "path": "test/new_you/content/primary_email_change_message_test.exs",
       "symbol": "defmodule NewYou.Content.PrimaryEmailChangeMessageTest",
-      "sha256": "f6e0a3df0a6d6ea87a2b70e7b45668d1cafa5a59fb4a8390e91233ea88bf34ce"
+      "sha256": "42ff0999915497d6b6ee9c68e17b7d32de73e47bbdffb8a17ba5ec108166dbd3"
     },
     {
       "id": "phase9_browser",
@@ -1792,7 +1802,7 @@
       "id": "phase9_browser_driver",
       "path": "test/proof/p8_05_browser.mjs",
       "symbol": "ordinary_email_change",
-      "sha256": "8d75ab58bbf06909e134731ea9868ba774fd60f46ca36254e988a51f41cfe465"
+      "sha256": "66b740c09422e794e54b827618d5d71cf9f69726fe8ce980f964ec7fd7442976"
     },
     {
       "id": "security_hold_owner",
@@ -1810,7 +1820,7 @@
       "id": "held_email_observation_test",
       "path": "test/new_you/proof/held_email_change_observation_test.exs",
       "symbol": "defmodule NewYou.Proof.HeldEmailChangeObservationTest",
-      "sha256": "404b64082aa0ebd7c8dc3c726896804bbccfb813c43f5347c10150d9d413428c"
+      "sha256": "dcb754a8628c5229bc7eabc6dff7a67ecafe09bae49cdbf75c2bd7cd96f619be"
     }
   ]
 }
