@@ -19,13 +19,16 @@ defmodule NewYou.FP004Lab.Intake do
   @fields @required ++ @optional
   def fields, do: @fields
 
-  def allowed?(field, value) when field in @fields do
+  def allowed?(field, :retraction, nil) when field in @fields, do: true
+
+  def allowed?(field, kind, value)
+      when field in @fields and kind in [:observation, :correction] do
     value in ["negative", "unknown", "present"] or
       (value == "not_tested" and field == :supplement) or
       (value == "prefer_not_to_answer" and field in [:allergy, :intolerance, :supplement])
   end
 
-  def allowed?(_, _), do: false
+  def allowed?(_, _, _), do: false
 
   @doc "Return surviving assertions. Independent observations never supersede each other."
   def current(events, field) do

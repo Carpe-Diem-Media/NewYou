@@ -2,6 +2,18 @@ defmodule NewYou.FP004Lab do
   @moduledoc """
   Disposable TEST reference only. Registration and review simulate upstream
   fixture controls. No real grants, participant paths or Safety decisions.
+  The harness is trusted to supply the registered owner identifier. Matching
+  that identifier is not authentication: anyone who knows it can act as owner.
+
+  The synthetic actor is the subject reporting on their own behalf. The
+  reviewed generation and subject-scoped fingerprints identify the admitted
+  session, right and purpose without copying bearer values into history.
+
+  effective_at describes the assertion. operation_at and recorded_at describe
+  processing before commit. Only committed versions order acceptance within
+  this subject. A result inside an outer transaction is provisional. A later
+  decision must establish its own observed version and use time; neither
+  insertion time nor version proves that anyone relied on this assertion.
   """
   alias NewYou.FP004Lab.{Authority, Event, Intake}
   require Ash.Query
@@ -118,9 +130,9 @@ defmodule NewYou.FP004Lab do
 
   def write(subject, credentials, input) do
     transaction(fn ->
-      with {:ok, _} <- authorized(subject, credentials),
+      with {:ok, authority} <- authorized(subject, credentials),
            {:ok, events} <- events(subject) do
-        record(subject, input, events)
+        record(authority, input, events)
       end
     end)
   end
@@ -128,9 +140,9 @@ defmodule NewYou.FP004Lab do
   @doc "Observations are independent. Replacements and retractions require a live parent ID."
   def save_intake(subject, credentials, input) do
     intake_transaction(fn ->
-      with {:ok, _} <- authorized(subject, credentials),
+      with {:ok, authority} <- authorized(subject, credentials),
            {:ok, history} <- events(subject) do
-        record_intake(subject, input, history)
+        record_intake(authority, input, history)
       end
     end)
   end
@@ -146,8 +158,8 @@ defmodule NewYou.FP004Lab do
   end
 
   defp record_intake(
-         subject,
-         %{operation_id: op, field: field, value: value, kind: kind, effective_at: %DateTime{}} =
+         authority,
+         %{operation_id: op, field: field, kind: kind, effective_at: %DateTime{}} =
            input,
          history
        )
@@ -156,11 +168,15 @@ defmodule NewYou.FP004Lab do
            Map.keys(input) --
              [:operation_id, :field, :value, :kind, :effective_at, :parent_id, :activation_id],
          {:ok, ^op} <- Ecto.UUID.cast(op),
-         true <- Intake.allowed?(field, value) do
-      attrs = input |> Map.put_new(:parent_id, nil) |> Map.put_new(:activation_id, nil)
+         true <- Intake.allowed?(field, kind, Map.get(input, :value)) do
+      attrs =
+        input
+        |> Map.put_new(:value, nil)
+        |> Map.put_new(:parent_id, nil)
+        |> Map.put_new(:activation_id, nil)
 
       case Enum.find(history, &(&1.operation_id == op)) do
-        nil -> append_intake(subject, attrs, history)
+        nil -> append_intake(authority, attrs, history)
         existing -> replay(existing, attrs)
       end
     else
@@ -170,7 +186,7 @@ defmodule NewYou.FP004Lab do
 
   defp record_intake(_, _, _), do: {:error, :invalid_payload}
 
-  defp append_intake(subject, attrs, history) do
+  defp append_intake(authority, attrs, history) do
     valid_activation =
       case attrs do
         %{field: :conditional_detail, activation_id: id} ->
@@ -181,7 +197,7 @@ defmodule NewYou.FP004Lab do
       end
 
     if valid_activation do
-      append(subject, attrs, history)
+      append(authority, attrs, history)
     else
       {:error, :invalid_lineage}
     end
@@ -195,23 +211,16 @@ defmodule NewYou.FP004Lab do
 
   @fields [:operation_id, :kind, :value, :parent_id, :effective_at]
 
-  defp record(
-         subject,
-         %{operation_id: op, effective_at: %DateTime{}, kind: kind, value: value} = input,
-         events
-       )
-       when is_binary(op) and kind in [:observation, :correction, :retraction] and
-              value in ["synthetic", "synthetic-a", "synthetic-b"] do
+  defp record(authority, %{operation_id: op, effective_at: %DateTime{}} = input, events)
+       when is_binary(op) do
+    attrs = input |> Map.put_new(:parent_id, nil) |> Map.put_new(:value, nil)
+
     with [] <- Map.keys(input) -- @fields,
-         {:ok, ^op} <- Ecto.UUID.cast(op) do
-      attrs = Map.put_new(input, :parent_id, nil)
-
+         {:ok, ^op} <- Ecto.UUID.cast(op),
+         true <- valid_payload?(attrs) do
       case Enum.find(events, &(&1.operation_id == op)) do
-        nil ->
-          append(subject, attrs, events)
-
-        existing ->
-          replay(existing, attrs)
+        nil -> append(authority, attrs, events)
+        existing -> replay(existing, attrs)
       end
     else
       _ -> {:error, :invalid_payload}
@@ -220,18 +229,30 @@ defmodule NewYou.FP004Lab do
 
   defp record(_, _, _), do: {:error, :invalid_payload}
 
+  defp valid_payload?(%{kind: :retraction, value: nil}), do: true
+
+  defp valid_payload?(%{kind: kind, value: value}) when kind in [:observation, :correction],
+    do: value in ["synthetic", "synthetic-a", "synthetic-b"]
+
+  defp valid_payload?(_), do: false
+
   defp replay(existing, attrs) do
-    if Enum.all?(attrs, fn {key, val} -> equivalent?(Map.fetch!(existing, key), val) end),
-      do: {:ok, existing},
-      else: {:error, :replay_mismatch}
+    if existing.field == Map.get(attrs, :field) and
+         Enum.all?(attrs, fn {key, val} -> equivalent?(Map.fetch!(existing, key), val) end),
+       do: {:ok, existing},
+       else: {:error, :replay_mismatch}
   end
 
-  defp append(subject, attrs, events) do
+  defp append(authority, attrs, events) do
     if valid_parent?(attrs, events) do
       Ash.create(
         Event,
         Map.merge(attrs, %{
-          subject_id: subject,
+          subject_id: authority.subject_id,
+          reviewed_generation: authority.reviewed_generation,
+          session_ref: fingerprint(authority, :session),
+          right_ref: fingerprint(authority, :right),
+          purpose_ref: fingerprint(authority, :purpose),
           version: length(events) + 1,
           operation_at: DateTime.utc_now()
         }),
@@ -241,6 +262,13 @@ defmodule NewYou.FP004Lab do
     else
       {:error, :invalid_lineage}
     end
+  end
+
+  defp fingerprint(authority, key) do
+    credential = Map.fetch!(authority, Map.fetch!(@credentials, key))
+
+    :crypto.hash(:sha256, [authority.subject_id, Atom.to_string(key), credential])
+    |> Base.encode16()
   end
 
   defp valid_parent?(%{kind: :observation, parent_id: parent}, _), do: is_nil(parent)

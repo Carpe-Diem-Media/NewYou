@@ -81,6 +81,12 @@ defmodule NewYou.FP004Lab.Event do
 
   postgres do
     table "fp004_lab_events"
+
+    foreign_key_names [
+      {:parent_id, "fp004_lab_parent_subject", "wrong subject lineage"},
+      {:activation_id, "fp004_lab_activation_subject", "wrong subject activation"}
+    ]
+
     repo NewYou.Repo
   end
 
@@ -103,7 +109,11 @@ defmodule NewYou.FP004Lab.Event do
         :parent_id,
         :effective_at,
         :version,
-        :operation_at
+        :operation_at,
+        :reviewed_generation,
+        :session_ref,
+        :right_ref,
+        :purpose_ref
       ]
     end
   end
@@ -131,12 +141,16 @@ defmodule NewYou.FP004Lab.Event do
       public?: false
 
     attribute :source, :atom, default: :synthetic_self_report, allow_nil?: false, public?: false
-    attribute :value, :string, allow_nil?: false, public?: false, sensitive?: true
+    attribute :value, :string, public?: false, sensitive?: true
     attribute :parent_id, :uuid, public?: false
     attribute :effective_at, :utc_datetime_usec, allow_nil?: false, public?: false
     attribute :version, :integer, allow_nil?: false, public?: false
     attribute :operation_at, :utc_datetime_usec, allow_nil?: false, public?: false
-    create_timestamp :known_at, type: :utc_datetime_usec, public?: false
+    attribute :reviewed_generation, :integer, allow_nil?: false, public?: false
+    attribute :session_ref, :string, allow_nil?: false, public?: false, sensitive?: true
+    attribute :right_ref, :string, allow_nil?: false, public?: false, sensitive?: true
+    attribute :purpose_ref, :string, allow_nil?: false, public?: false, sensitive?: true
+    create_timestamp :recorded_at, type: :utc_datetime_usec, public?: false
   end
 
   identities do

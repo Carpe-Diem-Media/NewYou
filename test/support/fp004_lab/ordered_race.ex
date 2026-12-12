@@ -17,7 +17,11 @@ defmodule NewYou.FP004Lab.OrderedRace do
     end)
   end
 
-  defp race(resource, first, second, deliver) do
+  def observe(resource, first, second, observe) do
+    race(resource, first, second, &Function.identity/1, observe)
+  end
+
+  defp race(resource, first, second, deliver, observe \\ fn -> :ok end) do
     parent = self()
     ref = make_ref()
 
@@ -50,6 +54,8 @@ defmodule NewYou.FP004Lab.OrderedRace do
 
       assert_blocked(blocking_pid, waiting_pid, deadline)
 
+      refute backend_pid() in [blocking_pid, waiting_pid]
+      observe.()
       send(holder.pid, {ref, :commit})
       {Task.await(holder), Task.await(waiter)}
     after
