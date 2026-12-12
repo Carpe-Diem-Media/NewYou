@@ -19,6 +19,7 @@ defmodule NewYouWeb.DesignSystemLive do
   import NewYouWeb.DesignSystemContracts
   import NewYouWeb.Components.Design.Icon
   import NewYouWeb.DesignSystemLayouts
+  import NewYouWeb.DesignSystemPhotos
   import NewYouWeb.DesignSystemComponents
   import NewYouWeb.DesignSystemTypography
 
