@@ -9,7 +9,7 @@
     "WELL-292"
   ],
   "implementation_revision": {
-    "git_sha": "88c9d24815edf10299d27c6a71f06121e30af62a",
+    "git_sha": "8045bf882c862eee35ac23a5ad603c02987a7817",
     "semantics": "TEST-only fenced fixture and provider-shaped loopback page intake with separate provenance, bounded replay and owner qualification. Genuine provider reads remain separately gated. A source-bound unknown refund List observation can converge against the qualified same-ID processed owner receipt and required Entitlements acknowledgement without rewriting its evidence. A separate manual DEV compatibility read returns a count or sanitized rejection. It cannot enter the scanner."
   },
   "authoritative_domain": "NewYou.Commerce",
