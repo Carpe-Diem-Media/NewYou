@@ -32,7 +32,22 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
                  Protocol.approve(@scope, @owner, 1, expiry)
                end)
 
-      assert :ok = Protocol.activate(@scope, @owner, 1)
+      assert {:ok, {:error, :denied}} =
+               race(fn -> Protocol.activate(@scope, @owner, 1) end, fn ->
+                 Protocol.activate(@scope, @owner, 1)
+               end)
+
+      # Fail the pointer write after the decision insert, in a real transaction.
+      Repo.query!(
+        "ALTER TABLE fp004_protocol_scopes ADD CONSTRAINT fail_pointer CHECK (current_decision_id IS NULL) NOT VALID"
+      )
+
+      try do
+        assert {:error, :technical_failure} = evaluate(1)
+        assert {:ok, []} = Protocol.history(@scope, @owner)
+      after
+        Repo.query!("ALTER TABLE fp004_protocol_scopes DROP CONSTRAINT fail_pointer")
+      end
 
       assert {:error, _} =
                Ash.transact(Protocol.Scope, fn ->
@@ -153,6 +168,125 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
       Protocol.Evidence
       |> Ash.Query.filter(obligation_id == ^id)
       |> Ash.read!(authorize?: false)
+    end
+
+    test "a historical label cannot itself authorize a simulated owner effect" do
+      expires = DateTime.add(DateTime.utc_now(), 1, :day)
+      assert :ok = Protocol.setup(:scope_label, :owner_label)
+      c = FP004Lab.Fixture.subject()
+      assert {:ok, _} = FP004Lab.write(c.subject, c.credentials, c.input)
+
+      assert :ok = Protocol.approve(:scope_label, :owner_label, 1, expires)
+      assert :ok = Protocol.activate(:scope_label, :owner_label, 1)
+      assert {:ok, d} = Protocol.evaluate(:scope_label, :owner_label, 1, :b, :not_requested)
+
+      assert {:error, :denied} =
+               Protocol.prepare_fixture(
+                 c.subject,
+                 c.credentials,
+                 :scope_label,
+                 :owner_label,
+                 1,
+                 d.id
+               )
+    end
+
+    test "two subjects share an abstract decision, but expiry fences both probes" do
+      scope = :scope_clock
+      owner = :owner_clock
+      expiry = DateTime.add(DateTime.utc_now(), 1, :day)
+      assert :ok = Protocol.setup(scope, owner)
+      for v <- [1, 2], do: assert(:ok = Protocol.approve(scope, owner, v, expiry))
+
+      assert {:ok, {:error, :denied}} =
+               race(fn -> Protocol.activate(scope, owner, 2) end, fn ->
+                 Protocol.activate(scope, owner, 1)
+               end)
+
+      assert {:ok, d} = Protocol.evaluate(scope, owner, 2, :a, :not_requested)
+
+      [one, two] =
+        for _ <- 1..2 do
+          c = FP004Lab.Fixture.subject()
+          assert {:ok, _} = FP004Lab.write(c.subject, c.credentials, c.input)
+
+          assert {:ok, check} =
+                   Protocol.prepare_fixture(c.subject, c.credentials, scope, owner, 2, d.id)
+
+          {c, fn -> check.(c.subject, c.credentials) end}
+        end
+
+      {c, use_one} = one
+      {other, use_two} = two
+      refute c.subject == other.subject
+      assert {:ok, :fixture_match} = use_one.()
+      assert {:ok, :fixture_match} = use_two.()
+      reverse_order(c, d, use_one)
+
+      before_expiry = DateTime.add(expiry, -1, :second)
+
+      assert {{:ok, :fixture_match}, :ok} =
+               race(use_one, fn -> Protocol.advance_clock(scope, owner, before_expiry) end)
+
+      assert {:ok, {:error, :denied}} =
+               race(fn -> Protocol.advance_clock(scope, owner, expiry) end, use_two)
+
+      assert {:error, :denied} = Protocol.advance_clock(scope, owner, before_expiry)
+      assert {:error, :denied} = use_one.()
+      assert {:ok, [^d]} = Protocol.history(scope, owner)
+    end
+
+    defp reverse_order(c, d, use_one) do
+      parent = self()
+
+      task =
+        Task.async(fn ->
+          receive do
+            :start -> run_waiter(parent, use_one)
+          end
+        end)
+
+      assert {:error, _} =
+               Ash.transact(Protocol.Scope, fn ->
+                 assert {:ok, _} = Protocol.current_locked(:scope_clock, :owner_clock, 2, d.id)
+
+                 assert {:ok, _} =
+                          Protocol.evaluate(
+                            :scope_clock,
+                            :owner_clock,
+                            2,
+                            :b,
+                            :not_requested,
+                            d.id
+                          )
+
+                 send(task.pid, :start)
+                 assert_receive {:waiter, pid}, 5_000
+                 await_scope_wait(pid, System.monotonic_time(:millisecond) + 5_000)
+                 assert {:error, :lock_order} = FP004Lab.fixture_basis(c.subject, c.credentials)
+                 {:error, :abort_reverse}
+               end)
+
+      assert {:ok, :fixture_match} = Task.await(task)
+      assert {:ok, [^d]} = Protocol.history(:scope_clock, :owner_clock)
+    end
+
+    defp run_waiter(parent, use_one) do
+      Sandbox.unboxed_run(Repo, fn ->
+        %{rows: [[pid]]} = Repo.query!("SELECT pg_backend_pid()")
+        send(parent, {:waiter, pid})
+        use_one.()
+      end)
+    end
+
+    defp await_scope_wait(pid, deadline) do
+      %{rows: [[waiting]]} =
+        Repo.query!("SELECT pg_backend_pid() = ANY(pg_blocking_pids($1))", [pid])
+
+      unless waiting do
+        assert System.monotonic_time(:millisecond) < deadline
+        await_scope_wait(pid, deadline)
+      end
     end
 
     defp check_health_orders(first) do

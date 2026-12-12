@@ -78,6 +78,40 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
       end
     end
 
+    test "a root tombstone cannot certify a live or differently versioned correction", c do
+      assert {:ok, child} =
+               FP004Lab.write(
+                 c.subject,
+                 c.credentials,
+                 Map.merge(c.input, %{
+                   parent_id: c.family,
+                   kind: :correction,
+                   operation_id: Ecto.UUID.generate()
+                 })
+               )
+
+      terminal = %{
+        disposition: :disposed,
+        disposition_version: 1,
+        disposed_at: DateTime.utc_now(),
+        value: nil,
+        field: nil
+      }
+
+      Ash.update!(stored(c), terminal, action: :disposition, authorize?: false)
+      assert stored(c).disposition == :disposed
+      assert {:error, :denied} = dispose(c)
+      assert %{disposition: :active, value: "synthetic-a"} = stored(%{c | family: child.id})
+
+      Ash.update!(child, %{terminal | disposition_version: 2},
+        action: :disposition,
+        authorize?: false
+      )
+
+      assert {:error, :denied} = dispose(c)
+      assert stored(%{c | family: child.id}).disposition_version == 2
+    end
+
     test "a failed transaction commits neither terminal state nor partial content removal", c do
       correction =
         Map.merge(c.input, %{
@@ -98,6 +132,12 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
       assert {:ok, [first, later]} = FP004Lab.history(c.subject, c.credentials)
       assert first.id == c.family and later.id == second.id
       assert first.value == c.input.value and later.value == correction.value
+
+      for id <- [first.id, later.id] do
+        assert %{disposition: :active, disposition_version: nil, disposed_at: nil} =
+                 stored(%{c | family: id})
+      end
+
       assert :ok = dispose(c)
       assert is_nil(stored(c).value)
       assert is_nil(stored(%{c | family: second.id}).value)

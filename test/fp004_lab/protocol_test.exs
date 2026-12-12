@@ -3,7 +3,6 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
     use ExUnit.Case, async: false
     alias Ecto.Adapters.SQL.Sandbox
     alias NewYou.{FP004Lab.Protocol, Repo}
-    require Ash.Query
 
     setup_all do
       :ok = NewYou.FP004Lab.Fixture.migrate()
@@ -43,6 +42,19 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
       assert {:error, :denied} = Protocol.evaluate(:scope_a, :owner_a, 1, :a, :not_requested)
       assert {:ok, decisions} = Protocol.history(:scope_a, :owner_a)
       assert length(decisions) == 4
+      last = Enum.find(decisions, &(&1.fixture_case == :d))
+
+      assert {:error, :denied} =
+               Protocol.evaluate(:scope_a, :owner_a, 1, :a, :not_requested, last.id)
+
+      assert {:ok, ^last} = Protocol.evaluate(:scope_a, :owner_a, 1, :d, :not_requested)
+      assert :ok = Protocol.withdraw(:scope_a, :owner_a, 1)
+
+      assert {:error, :denied} =
+               Protocol.evaluate(:scope_a, :owner_a, 1, :d, :not_requested, last.id)
+
+      assert {:ok, history} = Protocol.history(:scope_a, :owner_a)
+      assert MapSet.new(history) == MapSet.new(decisions)
     end
 
     test "authority, context, replacement and terminal withdrawal", %{expires: expires} do
@@ -77,19 +89,6 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
       assert {:ok, [_]} = Protocol.history(:scope_a, :owner_a)
     end
 
-    test "a historical label cannot itself authorize a simulated owner effect", %{
-      expires: expires
-    } do
-      assert :ok = Protocol.approve(:scope_a, :owner_a, 1, expires)
-      assert :ok = Protocol.activate(:scope_a, :owner_a, 1)
-      assert {:ok, d} = Protocol.evaluate(:scope_a, :owner_a, 1, :b, :not_requested)
-      c = NewYou.FP004Lab.Fixture.subject()
-      assert {:ok, _} = NewYou.FP004Lab.write(c.subject, c.credentials, c.input)
-
-      assert {:error, _} =
-               Protocol.prepare_fixture(c.subject, c.credentials, :scope_a, :owner_a, 1, d.id)
-    end
-
     test "scope, expiry and direct resource policies deny use", %{expires: expires} do
       assert :ok = Protocol.setup(:scope_b, :owner_b)
       assert :ok = Protocol.approve(:scope_a, :owner_a, 1, expires)
@@ -122,15 +121,11 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
       assert :ok = Protocol.activate(:scope_b, :owner_b, 1)
       assert {:ok, decision} = Protocol.evaluate(:scope_b, :owner_b, 1, :a, :not_requested)
 
-      version =
-        Protocol.Version
-        |> Ash.Query.filter(scope == :scope_b)
-        |> Ash.read_one!(authorize?: false)
+      for resource <- [Protocol.Version, Protocol.Decision] do
+        refute Enum.any?(Ash.Resource.Info.actions(resource), &(&1.type in [:update, :destroy]))
+      end
 
-      Ash.update!(version, %{expires_at: DateTime.add(DateTime.utc_now(), -1, :second)},
-        action: :age_fixture,
-        authorize?: false
-      )
+      assert :ok = Protocol.advance_clock(:scope_b, :owner_b, expires)
 
       assert {:error, :denied} =
                Protocol.evaluate(:scope_b, :owner_b, 1, :b, :not_requested, decision.id)

@@ -1,6 +1,6 @@
 defmodule NewYou.FP004Lab.Protocol.Audit do
   @moduledoc false
-  alias NewYou.FP004Lab.Protocol.{Evidence, Obligation, Version}
+  alias NewYou.FP004Lab.Protocol.{Evidence, Obligation, Scope}
   require Ash.Query
 
   def obligation(scope, version) do
@@ -22,12 +22,11 @@ defmodule NewYou.FP004Lab.Protocol.Audit do
            |> Ash.Query.filter(scope == ^scope and version == ^version)
            |> Ash.Query.lock(:for_update)
            |> Ash.read_one(authorize?: false),
-         {:ok, %Version{}} <-
-           Version
-           |> Ash.Query.filter(
-             scope == ^scope and version == ^version and withdrawal_id == ^obligation.id
-           )
+         {:ok, %Scope{} = owner} <-
+           Scope
+           |> Ash.Query.filter(scope == ^scope)
            |> Ash.read_one(authorize?: false),
+         true <- owner.withdrawals[Integer.to_string(version)] == obligation.id,
          {:ok, existing} <-
            Evidence
            |> Ash.Query.filter(obligation_id == ^obligation.id)

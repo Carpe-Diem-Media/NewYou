@@ -2,7 +2,11 @@ defmodule NewYou.FP004Lab.Protocol do
   @moduledoc """
   Closed, nonclinical disposable-TEST protocol. The fixed cases carry no subject data.
   `current_locked/4` requires an outer Ash transaction and retains the scope lock
-  until that transaction completes. It does not authorize any product action.
+  until that transaction completes. Combined probes lock Health Authority before
+  Protocol Scope. Health refuses the reverse order in the same transaction.
+  A decision can be shared across fixtures. The closure retains its subject only
+  in memory and provides no durable binding or restart guarantee.
+  It does not authorize any product action.
   """
   alias NewYou.FP004Lab.Protocol.{Decision, Obligation, Scope, Version}
   alias NewYou.{FP004Lab, Repo}
@@ -18,24 +22,44 @@ defmodule NewYou.FP004Lab.Protocol do
     scope_a: :owner_a,
     scope_b: :owner_b,
     scope_orders: :owner_orders,
+    scope_label: :owner_label,
+    scope_clock: :owner_clock,
     scope_reverse: :owner_reverse
   }
 
   def setup(scope, owner) do
     if @owners[scope] == owner and not is_nil(owner) do
-      case Ash.create(Scope, %{scope: scope, owner: owner}, action: :setup, authorize?: false) do
-        {:ok, _} -> :ok
-        _ -> {:error, :denied}
-      end
+      transaction(fn -> create_scope(scope, owner) end)
     else
       {:error, :denied}
     end
   end
 
+  defp create_scope(scope, owner) do
+    with {:ok, _} <-
+           Ash.create(Scope, %{scope: scope, owner: owner}, action: :setup, authorize?: false),
+         do: :ok
+  end
+
+  # Advance only this scope's TEST clock. Readers observe the floor under the
+  # same row lock, and advancing time can never revive an expired version.
+  def advance_clock(scope, owner, %DateTime{} = instant) do
+    transaction(fn ->
+      with {:ok, s} <- locked(scope, owner),
+           true <- future?(s, instant),
+           {:ok, _} <- Ash.update(s, %{clock_floor: instant}, action: :change, authorize?: false) do
+        :ok
+      else
+        error -> reject(error)
+      end
+    end)
+  end
+
   def approve(scope, owner, version, %DateTime{} = expiry) when version in [1, 2] do
     transaction(fn ->
       with {:ok, s} <- locked(scope, owner),
-           true <- version > s.highest_version and future?(expiry),
+           true <- version > s.highest_version and future?(s, expiry),
+           {:ok, nil} <- version(scope, version),
            {:ok, _} <-
              Ash.create(Version, %{scope: scope, version: version, expires_at: expiry},
                action: :approve,
@@ -43,7 +67,7 @@ defmodule NewYou.FP004Lab.Protocol do
              ) do
         :ok
       else
-        _ -> {:error, :denied}
+        error -> reject(error)
       end
     end)
   end
@@ -55,7 +79,7 @@ defmodule NewYou.FP004Lab.Protocol do
       with {:ok, s} <- locked(scope, owner),
            true <- version in [1, 2] and version > s.highest_version,
            {:ok, %Version{} = v} <- version(scope, version),
-           true <- future?(v.expires_at),
+           true <- future?(s, v.expires_at),
            {:ok, _} <-
              Ash.update(
                s,
@@ -65,7 +89,7 @@ defmodule NewYou.FP004Lab.Protocol do
              ) do
         :ok
       else
-        _ -> {:error, :denied}
+        error -> reject(error)
       end
     end)
   end
@@ -74,22 +98,26 @@ defmodule NewYou.FP004Lab.Protocol do
     transaction(fn ->
       with {:ok, s} <- locked(scope, owner),
            true <- s.active_version == version and not is_nil(version),
-           {:ok, _} <-
-             Ash.update(s, %{active_version: nil, current_decision_id: nil},
-               action: :change,
-               authorize?: false
-             ),
-           {:ok, %Version{} = v} <- version(scope, version),
+           {:ok, nil} <- __MODULE__.Audit.obligation(scope, version),
            {:ok, obligation} <-
              Ash.create(Obligation, %{scope: scope, version: version, event: :withdrawn},
                action: :establish,
                authorize?: false
              ),
            {:ok, _} <-
-             Ash.update(v, %{withdrawal_id: obligation.id}, action: :withdraw, authorize?: false) do
+             Ash.update(
+               s,
+               %{
+                 active_version: nil,
+                 current_decision_id: nil,
+                 withdrawals: Map.put(s.withdrawals, Integer.to_string(version), obligation.id)
+               },
+               action: :change,
+               authorize?: false
+             ) do
         :ok
       else
-        _ -> {:error, :denied}
+        error -> reject(error)
       end
     end)
   end
@@ -100,15 +128,14 @@ defmodule NewYou.FP004Lab.Protocol do
       with {:ok, s} <- locked(scope, owner),
            true <- s.active_version == ver and ver in [1, 2],
            {:ok, %Version{} = v} <- version(scope, ver),
-           true <- future?(v.expires_at),
+           true <- future?(s, v.expires_at),
            true <- Map.has_key?(@oracle, fixture_case),
            :ok <- context_valid(context),
            {:ok, existing} <- basis(scope, ver, fixture_case, context),
            true <- not is_nil(existing) or s.current_decision_id == expected_id do
         record(s, ver, fixture_case, context, existing)
       else
-        {:context_error, reason} -> {:context_error, reason}
-        _ -> {:error, :denied}
+        error -> reject(error)
       end
     end)
   end
@@ -158,7 +185,7 @@ defmodule NewYou.FP004Lab.Protocol do
              current_locked(scope, owner, ver, id) do
         compare_basis(basis, expected)
       else
-        _ -> {:error, :denied}
+        error -> reject(error)
       end
     end)
   end
@@ -174,9 +201,11 @@ defmodule NewYou.FP004Lab.Protocol do
              s.active_version == ver and ver in [1, 2] and s.current_decision_id == decision_id,
            {:ok, %Version{} = v} <- version(scope, ver),
            {:ok, %Decision{} = d} <- decision(scope, ver, decision_id),
-           true <- future?(v.expires_at) do
+           true <- future?(s, v.expires_at) do
         {:ok, d}
       else
+        {:error, :denied} -> {:error, :denied}
+        {:error, _} -> {:error, :technical_failure}
         _ -> {:error, :denied}
       end
     else
@@ -193,10 +222,17 @@ defmodule NewYou.FP004Lab.Protocol do
   end
 
   defp context_valid(:not_requested), do: :ok
-  defp context_valid(:missing), do: {:context_error, :missing_context}
-  defp context_valid(:unavailable), do: {:context_error, :unavailable}
+  defp context_valid(:missing), do: {:error, :missing_context}
+  defp context_valid(:unavailable), do: {:error, :unavailable}
   defp context_valid(_), do: {:error, :denied}
-  defp future?(expiry), do: DateTime.compare(expiry, DateTime.utc_now()) == :gt
+
+  defp future?(s, expiry) do
+    DateTime.after?(expiry, DateTime.utc_now()) and
+      (is_nil(s.clock_floor) or DateTime.after?(expiry, s.clock_floor))
+  end
+
+  defp reject({:error, _} = error), do: error
+  defp reject(_), do: {:error, :denied}
 
   defp locked(scope, owner) do
     if @owners[scope] == owner and not is_nil(owner) do
@@ -204,8 +240,12 @@ defmodule NewYou.FP004Lab.Protocol do
            |> Ash.Query.filter(scope == ^scope)
            |> Ash.Query.lock(:for_update)
            |> Ash.read_one(authorize?: false) do
-        {:ok, %Scope{owner: ^owner} = s} -> {:ok, s}
-        _ -> {:error, :denied}
+        {:ok, %Scope{owner: ^owner} = s} ->
+          Repo.query!("SELECT set_config('fp004.scope_locked', 'yes', true)")
+          {:ok, s}
+
+        error ->
+          reject(error)
       end
     else
       {:error, :denied}
@@ -233,11 +273,21 @@ defmodule NewYou.FP004Lab.Protocol do
       |> Ash.Query.filter(scope == ^scope and version == ^ver and id == ^id)
       |> Ash.read_one(authorize?: false)
 
+  # Ash normalizes rollback reasons. Tag guard refusals before any writes,
+  # leaving resource errors to roll back the entire transaction.
+  defp tag_refusal({:error, reason})
+       when reason in [:denied, :lock_order, :missing_context, :unavailable],
+       do: {:refused, reason}
+
+  defp tag_refusal(result), do: result
+
   defp transaction(fun) do
-    case Ash.transact(Scope, fun) do
-      {:ok, {:context_error, reason}} -> {:error, reason}
+    case Ash.transact(Scope, fn -> tag_refusal(fun.()) end) do
+      {:ok, {:refused, reason}} -> {:error, reason}
       {:ok, result} -> result
-      {:error, _} -> {:error, :denied}
+      {:error, _} -> {:error, :technical_failure}
     end
+  rescue
+    _error in [Postgrex.Error, DBConnection.ConnectionError] -> {:error, :technical_failure}
   end
 end

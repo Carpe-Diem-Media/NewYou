@@ -3,7 +3,7 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
     use ExUnit.Case, async: false
     alias Ecto.Adapters.SQL.Sandbox
     alias NewYou.{FP004Lab, Repo}
-    import NewYou.FP004Lab.Fixture, only: [generation_status: 1]
+    import NewYou.FP004Lab.Fixture, only: [generation_status: 1, issued!: 1, release_status: 1]
 
     setup_all do
       FP004Lab.Fixture.migrate()
@@ -39,17 +39,22 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
           DateTime.add(DateTime.utc_now(), 60)
         )
 
-      {:ok, token} = FP004Lab.export_generate(c.subject, c.owner, c.credentials, request)
+      token = issued!(FP004Lab.export_generate(c.subject, c.owner, c.credentials, request))
 
-      assert {:ok, records} =
-               FP004Lab.export_release(c.subject, c.owner, c.credentials, request, token)
+      records =
+        FP004Lab.Fixture.projection!(
+          FP004Lab.export_release(c.subject, c.owner, c.credentials, request, token),
+          2
+        )
 
       assert Enum.map(records, & &1.id) == [first.id, second.id]
       assert Enum.map(records, & &1.value) == ["synthetic-a", "synthetic-b"]
 
-      assert {:error, :denied} =
-               FP004Lab.export_release(c.subject, c.owner, c.credentials, request, token)
+      assert {:error, :denied} = release(c, request, token)
     end
+
+    defp release(c, id, token),
+      do: release_status(FP004Lab.export_release(c.subject, c.owner, c.credentials, id, token))
 
     defp request(c, seconds \\ 60) do
       FP004Lab.export_request(
@@ -70,37 +75,33 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
                  FP004Lab.export_generate(other.subject, other.owner, other.credentials, id)
                )
 
-      assert {:ok, token} = FP004Lab.export_generate(c.subject, c.owner, c.credentials, id)
+      token = issued!(FP004Lab.export_generate(c.subject, c.owner, c.credentials, id))
 
-      assert {:error, :denied} =
-               FP004Lab.export_release(other.subject, other.owner, other.credentials, id, token)
+      assert {:error, :denied} = release(other, id, token)
 
-      assert {:ok, [_]} = FP004Lab.export_release(c.subject, c.owner, c.credentials, id, token)
+      assert {:ok, 1} = release(c, id, token)
     end
 
     test "empty projection and wrong recipient or capability", c do
       assert {:ok, id} = request(c)
-      assert {:ok, token} = FP004Lab.export_generate(c.subject, c.owner, c.credentials, id)
+      token = issued!(FP004Lab.export_generate(c.subject, c.owner, c.credentials, id))
 
-      assert {:error, :denied} =
-               FP004Lab.export_release(c.subject, Ecto.UUID.generate(), c.credentials, id, token)
+      assert {:error, :denied} = release(%{c | owner: Ecto.UUID.generate()}, id, token)
 
-      assert {:error, :denied} =
-               FP004Lab.export_release(c.subject, c.owner, c.credentials, id, "bad")
+      assert {:error, :denied} = release(c, id, "bad")
 
-      assert {:ok, []} = FP004Lab.export_release(c.subject, c.owner, c.credentials, id, token)
+      assert {:ok, 0} = release(c, id, token)
     end
 
     test "review and changed eligible projection invalidate the prepared release", c do
       {:ok, _} = FP004Lab.write(c.subject, c.credentials, c.input)
       {:ok, id} = request(c)
-      {:ok, token} = FP004Lab.export_generate(c.subject, c.owner, c.credentials, id)
+      token = issued!(FP004Lab.export_generate(c.subject, c.owner, c.credentials, id))
 
       {:ok, _} =
         FP004Lab.write(c.subject, c.credentials, %{c.input | operation_id: Ecto.UUID.generate()})
 
-      assert {:error, :denied} =
-               FP004Lab.export_release(c.subject, c.owner, c.credentials, id, token)
+      assert {:error, :denied} = release(c, id, token)
 
       {:ok, id2} = request(c)
       assert :ok = FP004Lab.invalidate_review(c.subject, c.owner)
@@ -112,18 +113,16 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
 
     test "deletion request revokes a prepared capability even after cancellation", c do
       {:ok, id} = request(c)
-      {:ok, token} = FP004Lab.export_generate(c.subject, c.owner, c.credentials, id)
+      token = issued!(FP004Lab.export_generate(c.subject, c.owner, c.credentials, id))
       deletion = Ecto.UUID.generate()
       {:ok, _} = FP004Lab.request_deletion(c.subject, c.owner, deletion, true)
       assert {:error, :denied} = request(c)
 
-      assert {:error, :denied} =
-               FP004Lab.export_release(c.subject, c.owner, c.credentials, id, token)
+      assert {:error, :denied} = release(c, id, token)
 
       assert :ok = FP004Lab.cancel_deletion(c.subject, c.owner, deletion, true)
 
-      assert {:error, :denied} =
-               FP004Lab.export_release(c.subject, c.owner, c.credentials, id, token)
+      assert {:error, :denied} = release(c, id, token)
 
       assert Ash.get!(NewYou.FP004Lab.ExportRequest, id, authorize?: false).state == :revoked
     end
@@ -131,11 +130,10 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
     test "expired and replaced credentials cannot release", c do
       assert {:error, :denied} = request(c, -1)
       {:ok, id} = request(c)
-      {:ok, token} = FP004Lab.export_generate(c.subject, c.owner, c.credentials, id)
+      token = issued!(FP004Lab.export_generate(c.subject, c.owner, c.credentials, id))
       {:ok, _} = FP004Lab.rotate(c.subject, c.owner, :session)
 
-      assert {:error, :denied} =
-               FP004Lab.export_release(c.subject, c.owner, c.credentials, id, token)
+      assert {:error, :denied} = release(c, id, token)
     end
 
     test "scope excludes restricted, disposed, intake and other generic tokens", c do
@@ -183,10 +181,13 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
 
       :ok = FP004Lab.dispose(c.subject, c.owner, disposed.id, 1)
       {:ok, id} = request(c)
-      {:ok, token} = FP004Lab.export_generate(c.subject, c.owner, c.credentials, id)
+      token = issued!(FP004Lab.export_generate(c.subject, c.owner, c.credentials, id))
 
-      assert {:ok, [record]} =
-               FP004Lab.export_release(c.subject, c.owner, c.credentials, id, token)
+      [record] =
+        FP004Lab.Fixture.projection!(
+          FP004Lab.export_release(c.subject, c.owner, c.credentials, id, token),
+          1
+        )
 
       assert record.id == kept.id
 
@@ -211,11 +212,10 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
                generation_status(FP004Lab.export_generate(c.subject, c.owner, c.credentials, id))
 
       {:ok, id2} = request(c)
-      {:ok, token} = FP004Lab.export_generate(c.subject, c.owner, c.credentials, id2)
+      token = issued!(FP004Lab.export_generate(c.subject, c.owner, c.credentials, id2))
       expire(id2)
 
-      assert {:error, :denied} =
-               FP004Lab.export_release(c.subject, c.owner, c.credentials, id2, token)
+      assert {:error, :denied} = release(c, id2, token)
     end
 
     defp expire(id) do
@@ -229,14 +229,15 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
 
     test "release refuses an enclosing transaction before returning data", c do
       {:ok, id} = request(c)
-      {:ok, token} = FP004Lab.export_generate(c.subject, c.owner, c.credentials, id)
+      token = issued!(FP004Lab.export_generate(c.subject, c.owner, c.credentials, id))
 
       assert {:ok, {:error, :denied}} =
                Repo.transaction(fn ->
-                 FP004Lab.export_release(c.subject, c.owner, c.credentials, id, token)
+                 release(c, id, token)
                end)
 
-      assert {:ok, []} = FP004Lab.export_release(c.subject, c.owner, c.credentials, id, token)
+      assert {:ok, 0} = release(c, id, token)
+
       record = Ash.get!(NewYou.FP004Lab.ExportRequest, id, authorize?: false)
 
       assert record.state == :released and is_nil(record.capability_digest) and

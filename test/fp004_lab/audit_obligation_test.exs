@@ -40,6 +40,16 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
       assert {:error, :mismatch} = Protocol.Audit.reconcile(:scope_a, 2)
     end
 
+    test "a later withdrawal preserves the earlier pending obligation" do
+      assert :ok = Protocol.withdraw(:scope_a, :owner_a, 1)
+      assert :ok = Protocol.approve(:scope_a, :owner_a, 2, DateTime.add(DateTime.utc_now(), 3600))
+      assert :ok = Protocol.activate(:scope_a, :owner_a, 2)
+      assert :ok = Protocol.withdraw(:scope_a, :owner_a, 2)
+      assert {:ok, second} = Protocol.Audit.reconcile(:scope_a, 2)
+      assert {:ok, first} = Protocol.Audit.reconcile(:scope_a, 1)
+      refute first.obligation_id == second.obligation_id
+    end
+
     test "failed materialization leaves the withdrawal and obligation in place" do
       assert :ok = Protocol.withdraw(:scope_a, :owner_a, 1)
       assert {:ok, obligation} = Protocol.Audit.obligation(:scope_a, 1)

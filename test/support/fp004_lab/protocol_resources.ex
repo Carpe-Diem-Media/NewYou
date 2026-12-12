@@ -35,7 +35,7 @@ defmodule NewYou.FP004Lab.Protocol.Scope do
 
     update :change do
       public? false
-      accept [:active_version, :highest_version, :current_decision_id]
+      accept [:active_version, :highest_version, :current_decision_id, :clock_floor, :withdrawals]
     end
   end
 
@@ -49,6 +49,8 @@ defmodule NewYou.FP004Lab.Protocol.Scope do
     uuid_primary_key :id
     attribute :scope, :atom, allow_nil?: false
     attribute :owner, :atom, allow_nil?: false
+    attribute :withdrawals, :map, allow_nil?: false, default: %{}
+    attribute :clock_floor, :utc_datetime_usec
     attribute :active_version, :integer
     attribute :highest_version, :integer, allow_nil?: false, default: 0
     attribute :current_decision_id, :uuid
@@ -77,18 +79,6 @@ defmodule NewYou.FP004Lab.Protocol.Version do
       public? false
     end
 
-    update :withdraw do
-      public? false
-      accept [:withdrawal_id]
-      change filter(expr(is_nil(withdrawal_id)))
-    end
-
-    # A deterministic clock boundary for the rollback-only expiry proof.
-    update :age_fixture do
-      public? false
-      accept [:expires_at]
-    end
-
     create :approve do
       public? false
       accept [:scope, :version, :expires_at]
@@ -106,7 +96,6 @@ defmodule NewYou.FP004Lab.Protocol.Version do
     attribute :scope, :atom, allow_nil?: false
     attribute :version, :integer, allow_nil?: false
     attribute :expires_at, :utc_datetime_usec, allow_nil?: false
-    attribute :withdrawal_id, :uuid
   end
 
   identities do
