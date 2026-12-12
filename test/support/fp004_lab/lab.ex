@@ -3,7 +3,7 @@ defmodule NewYou.FP004Lab do
   Disposable TEST reference only. Registration and review simulate upstream
   fixture controls. No real grants, participant paths or Safety decisions.
   """
-  alias NewYou.FP004Lab.{Authority, Event, Hold, Intake, Policy}
+  alias NewYou.FP004Lab.{Authority, DeletionRequest, Event, Hold, Intake, Policy, Representation}
   require Ash.Query
 
   def register(subject, session, right, purpose, owner) do
@@ -43,7 +43,9 @@ defmodule NewYou.FP004Lab do
   defp rotation(_, key, replacement),
     do: %{Map.fetch!(@credentials, key) => replacement, :review_id => nil}
 
-  defp open?(a), do: not a.suppressed and not a.retired and is_nil(a.closed_at)
+  defp open?(a),
+    do:
+      not a.suppressed and not a.retired and is_nil(a.closed_at) and is_nil(a.deletion_request_id)
 
   defp issue(subject, owner, changes) do
     token = Ash.UUID.generate()
@@ -100,7 +102,8 @@ defmodule NewYou.FP004Lab do
 
   # Elapsed time in this fixture only. An approved production cutoff convention is separate.
   defp recoverable?(a) do
-    not a.suppressed and not a.retired and not is_nil(a.closed_at) and
+    not a.suppressed and not a.retired and is_nil(a.deletion_request_id) and
+      not is_nil(a.closed_at) and
       DateTime.diff(DateTime.utc_now(), a.closed_at, :microsecond) < 30 * 86_400 * 1_000_000
   end
 
@@ -155,12 +158,14 @@ defmodule NewYou.FP004Lab do
             suppressed: false,
             retired: false,
             closed_at: nil,
+            deletion_request_id: nil,
             purpose_active: true,
             generation: g,
             reviewed_generation: g
           } = a} <-
            locked(subject),
-         {:ok, []} <- events(subject) do
+         {:ok, []} <- events(subject),
+         {:ok, []} <- representations(subject) do
       {:ok, a}
     else
       _ -> {:error, :denied}
@@ -427,8 +432,11 @@ defmodule NewYou.FP004Lab do
   defp release(_), do: :ok
 
   def dispose(subject, owner, root, version) do
-    owner_action(subject, owner, fn _ ->
-      with {:ok, members} <- family(subject, root),
+    owner_action(subject, owner, fn authority ->
+      # After retirement an independent retention policy can still expire.
+      # During the window and execution only the request may direct disposal.
+      with true <- is_nil(authority.deletion_request_id) or authority.retired,
+           {:ok, members} <- family(subject, root),
            {:ok, %Policy{version: ^version} = policy} <- policy(subject, root),
            {:ok, holds} <- holds(subject, root) do
         apply_disposition(members, policy, holds)
@@ -466,7 +474,9 @@ defmodule NewYou.FP004Lab do
 
   def restricted_history(subject, owner, root, version, purpose) do
     owner_action(subject, owner, fn a ->
-      with true <- not a.suppressed and not a.retired and a.reviewed_generation == a.generation,
+      with true <-
+             not a.suppressed and not a.retired and is_nil(a.deletion_request_id) and
+               a.reviewed_generation == a.generation,
            {:ok, %Policy{version: ^version, mode: :restricted, purpose_id: ^purpose}} <-
              policy(subject, root),
            {:ok, members} <- family(subject, root),
@@ -480,6 +490,213 @@ defmodule NewYou.FP004Lab do
         _ -> {:error, :denied}
       end
     end)
+  end
+
+  # A request ID identifies one immutable subject and owner operation. The authority
+  # row serializes the fence with ordinary use, cancellation and each disposition.
+  def request_deletion(subject, owner, id, true) do
+    owner_action(subject, owner, fn a ->
+      with {:ok, ^id} <- Ecto.UUID.cast(id),
+           {:ok, existing} <-
+             Ash.get(DeletionRequest, id, authorize?: false, not_found_error?: false) do
+        accept_request(a, id, existing)
+      else
+        _ -> {:error, :denied}
+      end
+    end)
+  end
+
+  def request_deletion(_, _, _, _), do: {:error, :denied}
+
+  defp accept_request(
+         %{id: authority, subject_id: subject},
+         _,
+         %DeletionRequest{authority_id: authority, subject_id: subject} = request
+       ),
+       do: {:ok, request}
+
+  defp accept_request(
+         %Authority{
+           deletion_request_id: nil,
+           retired: false,
+           suppressed: false,
+           generation: g,
+           reviewed_generation: g
+         } = a,
+         id,
+         nil
+       ) do
+    with {:ok, request} <-
+           Ash.create(
+             DeletionRequest,
+             %{
+               id: id,
+               subject_id: a.subject_id,
+               authority_id: a.id,
+               generation: g,
+               requested_at: DateTime.utc_now()
+             },
+             action: :request,
+             authorize?: false
+           ),
+         {:ok, _} <-
+           Ash.update(a, %{deletion_request_id: id, recovery_receipt: nil, review_id: nil},
+             action: :change,
+             authorize?: false
+           ) do
+      {:ok, request}
+    end
+  end
+
+  defp accept_request(_, _, _), do: {:error, :denied}
+
+  def cancel_deletion(subject, owner, id, true) do
+    owner_action(subject, owner, fn a ->
+      with {:ok,
+            %DeletionRequest{subject_id: ^subject, authority_id: authority_id, state: :requested} =
+              request} <-
+             Ash.get(DeletionRequest, id, authorize?: false),
+           true <-
+             authority_id == a.id and a.deletion_request_id == id and
+               a.generation == a.reviewed_generation and
+               DateTime.diff(DateTime.utc_now(), request.requested_at, :microsecond) <
+                 14 * 86_400 * 1_000_000,
+           {:ok, _} <-
+             Ash.update(request, %{state: :cancelled, cancelled_at: DateTime.utc_now()},
+               action: :change,
+               authorize?: false
+             ),
+           {:ok, _} <-
+             Ash.update(a, %{deletion_request_id: nil}, action: :change, authorize?: false) do
+        :ok
+      else
+        _ -> {:error, :denied}
+      end
+    end)
+  end
+
+  def cancel_deletion(_, _, _, _), do: {:error, :denied}
+
+  def register_representation(subject, owner, id) do
+    owner_action(subject, owner, fn a ->
+      with true <- open?(a) and a.purpose_active and a.generation == a.reviewed_generation,
+           {:ok, ^id} <- Ecto.UUID.cast(id),
+           {:ok, _} <-
+             Ash.create(Representation, %{id: id, subject_id: subject},
+               action: :register,
+               authorize?: false
+             ) do
+        :ok
+      else
+        _ -> {:error, :denied}
+      end
+    end)
+  end
+
+  def ack_representation(subject, owner, id, representation_id) do
+    owner_action(subject, owner, fn a ->
+      with {:ok, %DeletionRequest{subject_id: ^subject, state: :pending}} <-
+             Ash.get(DeletionRequest, id, authorize?: false),
+           true <- a.deletion_request_id == id and a.generation == a.reviewed_generation,
+           {:ok, %Representation{subject_id: ^subject} = representation} <-
+             Ash.get(Representation, representation_id, authorize?: false),
+           {:ok, _} <-
+             Ash.update(representation, %{ack_request_id: id}, action: :ack, authorize?: false) do
+        :ok
+      else
+        _ -> {:error, :denied}
+      end
+    end)
+  end
+
+  def execute_deletion(subject, owner, id) do
+    owner_action(subject, owner, fn a ->
+      with {:ok, %DeletionRequest{subject_id: ^subject, authority_id: authority_id} = request} <-
+             Ash.get(DeletionRequest, id, authorize?: false),
+           true <- authority_id == a.id and a.deletion_request_id == id do
+        execute_request(a, request)
+      else
+        _ -> {:error, :denied}
+      end
+    end)
+  end
+
+  defp execute_request(_, %DeletionRequest{state: :completed}), do: {:ok, :completed}
+  defp execute_request(_, %DeletionRequest{state: :cancelled}), do: {:error, :denied}
+
+  defp execute_request(a, _) when a.generation != a.reviewed_generation, do: {:error, :denied}
+
+  defp execute_request(a, request) do
+    if request.state == :pending or
+         DateTime.diff(DateTime.utc_now(), request.requested_at, :microsecond) >=
+           14 * 86_400 * 1_000_000 do
+      reconcile_request(a, request)
+    else
+      {:error, :denied}
+    end
+  end
+
+  defp reconcile_request(a, request) do
+    with {:ok, request} <- start_execution(request),
+         {:ok, all} <- events(a.subject_id),
+         :ok <- delete_families(a.subject_id, all),
+         {:ok, verified} <- events(a.subject_id),
+         {:ok, copies} <- representations(a.subject_id) do
+      # Check persisted evidence, not the return value of a disposition command.
+      if Enum.map(all, & &1.id) == Enum.map(verified, & &1.id) and
+           Enum.all?(verified, &(&1.disposition in [:disposed, :restricted])) and
+           Enum.all?(copies, &(&1.ack_request_id == request.id)) do
+        Ash.update!(request, %{state: :completed, completed_at: DateTime.utc_now()},
+          action: :change,
+          authorize?: false
+        )
+
+        Ash.update!(a, %{retired: true, suppressed: true}, action: :change, authorize?: false)
+        {:ok, :completed}
+      else
+        {:ok, :pending}
+      end
+    end
+  end
+
+  defp start_execution(%DeletionRequest{state: :requested} = request),
+    do:
+      Ash.update(request, %{state: :pending, executed_at: DateTime.utc_now()},
+        action: :change,
+        authorize?: false
+      )
+
+  defp start_execution(request), do: {:ok, request}
+
+  defp delete_families(subject, all) do
+    all
+    |> Enum.filter(&(&1.kind == :observation and is_nil(&1.parent_id)))
+    |> Enum.reduce_while(:ok, fn root, :ok ->
+      case delete_family(subject, root) do
+        :ok -> {:cont, :ok}
+        {:ok, :deferred} -> {:cont, :ok}
+        error -> {:halt, error}
+      end
+    end)
+  end
+
+  defp delete_family(_, %Event{disposition: :disposed}), do: :ok
+
+  defp delete_family(subject, root) do
+    with {:ok, members} <- family(subject, root.id),
+         {:ok, %Policy{} = policy} <- policy(subject, root.id),
+         {:ok, holds} <- holds(subject, root.id) do
+      apply_disposition(members, policy, holds)
+    else
+      {:ok, nil} -> {:ok, :deferred}
+      _ -> {:error, :inventory_failed}
+    end
+  end
+
+  defp representations(subject) do
+    Representation
+    |> Ash.Query.filter(subject_id == ^subject)
+    |> Ash.read(authorize?: false)
   end
 
   defp owner_action(subject, owner, fun) do
@@ -543,6 +760,7 @@ defmodule NewYou.FP004Lab do
          retired: false,
          purpose_active: true,
          closed_at: nil,
+         deletion_request_id: nil,
          generation: g,
          reviewed_generation: g
        } = authority} ->

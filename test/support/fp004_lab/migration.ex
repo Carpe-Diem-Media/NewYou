@@ -18,6 +18,7 @@ defmodule NewYou.FP004Lab.Migration do
       add :used_purposes, {:array, :uuid}, null: false
       add :closed_at, :utc_datetime_usec
       add :recovery_receipt, :uuid
+      add :deletion_request_id, :uuid
       add :retired, :boolean, null: false
       add :suppressed, :boolean, null: false
     end
@@ -29,6 +30,24 @@ defmodule NewYou.FP004Lab.Migration do
     create unique_index(:fp004_lab_authorities, [:session_id],
              name: :fp004_lab_authorities_session_index
            )
+
+    create table(:fp004_lab_deletion_requests, primary_key: false) do
+      add :id, :uuid, primary_key: true
+      add :subject_id, :uuid, null: false
+      add :authority_id, references(:fp004_lab_authorities, type: :uuid), null: false
+      add :generation, :integer, null: false
+      add :state, :text, null: false
+      add :requested_at, :utc_datetime_usec, null: false
+      add :cancelled_at, :utc_datetime_usec
+      add :executed_at, :utc_datetime_usec
+      add :completed_at, :utc_datetime_usec
+    end
+
+    create table(:fp004_lab_representations, primary_key: false) do
+      add :id, :uuid, primary_key: true
+      add :subject_id, :uuid, null: false
+      add :ack_request_id, references(:fp004_lab_deletion_requests, type: :uuid)
+    end
 
     create table(:fp004_lab_policies, primary_key: false) do
       add :id, :uuid, primary_key: true
