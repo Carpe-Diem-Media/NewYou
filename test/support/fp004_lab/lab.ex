@@ -1019,8 +1019,9 @@ defmodule NewYou.FP004Lab do
   @doc """
   Consumes one internal authorization. `:released` and `released_at` record
   that commit only. The synthetic sink separately rechecks current policy
-  and holds the authority lock through handoff. Neither receipt nor permission to send later follows from
-  this result. Recovery must never restore a spent or revoked capability.
+  and holds the authority lock through handoff. This result establishes
+  neither receipt nor permission to send later. Recovery must never restore
+  a spent or revoked capability.
   """
   def export_release(subject, owner, credentials, id, token) when is_binary(token) do
     with {:ok, _, projection} <-
@@ -1218,15 +1219,16 @@ defmodule NewYou.FP004Lab do
           authorize?: false
         )
 
-        released = advance!(attempt, :released)
-        if mode == :projection, do: observe!(released, :unknown)
-        {:ok, released, projection}
+        {:ok, mark_release!(attempt, mode), projection}
       else
         {:error, :unavailable} = error -> error
         _ -> deny(attempt, :release_denied)
       end
     end)
   end
+
+  defp mark_release!(attempt, :projection), do: observe!(attempt, :unknown)
+  defp mark_release!(attempt, _mode), do: advance!(attempt, :released)
 
   defp export_transaction(fun) do
     # A denied attempt can have a committed revocation. A failed owner

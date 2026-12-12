@@ -34,49 +34,52 @@ defmodule NewYou.FP004Lab.ExportAudit do
   # after that lock is gone can recovery take ownership of an unfinished sink.
   def recover_unknown(id) do
     # A nested caller could reacquire its own observer lock.
-    if NewYou.Repo.in_transaction?(), do: {:error, :mismatch}, else: recover(id)
+    if NewYou.Repo.in_transaction?(),
+      do: {:error, :mismatch},
+      else: transaction(fn -> recover(id) end)
   end
 
   defp recover(id) do
-    transaction(fn ->
-      with {:ok, %ExportAdmission{request_id: request_id}} <-
-             Ash.get(ExportAdmission, id, authorize?: false),
-           {:ok, %ExportRequest{authority_id: authority_id}} <-
-             Ash.get(ExportRequest, request_id, authorize?: false),
-           {:ok, %Authority{}} <-
-             Authority
-             |> Ash.Query.filter(id == ^authority_id)
-             |> Ash.Query.lock("FOR UPDATE SKIP LOCKED")
-             |> Ash.read_one(authorize?: false),
-           {:ok, attempt} <- locked(id) do
-        case attempt.phase do
-          :pending -> append(attempt, :initial, :unknown, :unknown)
-          phase when phase in [:unknown, :reconciled] -> record(id, :unknown)
-          _ -> {:error, :mismatch}
-        end
-      else
+    with {:ok, %ExportAdmission{request_id: request_id}} <-
+           Ash.get(ExportAdmission, id, authorize?: false),
+         {:ok, %ExportRequest{authority_id: authority_id}} <-
+           Ash.get(ExportRequest, request_id, authorize?: false),
+         {:ok, %Authority{}} <-
+           Authority
+           |> Ash.Query.filter(id == ^authority_id)
+           |> Ash.Query.lock("FOR UPDATE SKIP LOCKED")
+           |> Ash.read_one(authorize?: false),
+         {:ok, attempt} <- locked(id) do
+      case attempt.phase do
+        :pending -> append(attempt, :initial, :unknown, :unknown)
+        phase when phase in [:unknown, :reconciled] -> record(id, :unknown)
         _ -> {:error, :mismatch}
       end
-    end)
-  end
-
-  def reconcile(id, proof) when is_binary(proof) do
-    with {:ok, {^id, binding, count, size}} <-
-           Phoenix.Token.verify(NewYouWeb.Endpoint, "fp004-sink", proof, max_age: :infinity) do
-      transaction(fn ->
-        with {:ok, %ExportAdmission{binding: ^binding} = attempt} <- locked(id),
-             {:ok, %{outcome: :unknown}} <- observation(id) do
-          resolve(attempt, outcome(count, size))
-        else
-          _ -> {:error, :mismatch}
-        end
-      end)
     else
       _ -> {:error, :mismatch}
     end
   end
 
+  def reconcile(id, proof) when is_binary(proof) do
+    case Phoenix.Token.verify(NewYouWeb.Endpoint, "fp004-sink", proof, max_age: :infinity) do
+      {:ok, {^id, binding, count, size}} ->
+        transaction(fn -> reconcile_locked(id, binding, outcome(count, size)) end)
+
+      _ ->
+        {:error, :mismatch}
+    end
+  end
+
   def reconcile(_, _), do: {:error, :mismatch}
+
+  defp reconcile_locked(id, binding, outcome) do
+    with {:ok, %ExportAdmission{binding: ^binding} = attempt} <- locked(id),
+         {:ok, %{outcome: :unknown}} <- observation(id) do
+      resolve(attempt, outcome)
+    else
+      _ -> {:error, :mismatch}
+    end
+  end
 
   def outcome(0, _), do: :none
   def outcome(size, size), do: :complete
