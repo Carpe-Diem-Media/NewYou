@@ -4,6 +4,19 @@ defmodule NewYou.FP004Lab.Migration do
   def change do
     System.fetch_env!("NEWYOU_DISPOSABLE_TEST_ID")
 
+    create table(:fp004_export_admissions, primary_key: false) do
+      add :id, :uuid, primary_key: true
+      add :request_id, :uuid, null: false
+    end
+
+    create table(:fp004_export_observations, primary_key: false) do
+      add :id, :uuid, primary_key: true
+      add :admission_id, references(:fp004_export_admissions, type: :uuid), null: false
+      add :outcome, :text, null: false
+    end
+
+    create unique_index(:fp004_export_observations, [:admission_id])
+
     create table(:fp004_lab_authorities, primary_key: false) do
       add :id, :uuid, primary_key: true
       add :subject_id, :uuid, null: false

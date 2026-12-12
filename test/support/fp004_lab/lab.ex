@@ -7,6 +7,9 @@ defmodule NewYou.FP004Lab do
     Authority,
     DeletionRequest,
     Event,
+    ExportAdmission,
+    ExportAudit,
+    ExportObservation,
     ExportRequest,
     Hold,
     Intake,
@@ -784,23 +787,163 @@ defmodule NewYou.FP004Lab do
   end
 
   def export_release(subject, owner, credentials, id, token) when is_binary(token) do
-    if NewYou.Repo.in_transaction?() do
-      {:error, :denied}
-    else
-      release_export(subject, owner, credentials, id, token)
+    with {:ok, _, projection} <-
+           admitted_release({subject, owner, credentials, id, token}, :projection, []) do
+      {:ok, projection}
     end
   end
 
   def export_release(_, _, _, _, _), do: {:error, :denied}
 
+  # Only the local sink can report a handoff. Callers never receive its projection.
+  def export_observe(subject, owner, credentials, id, token, mode, hooks \\ [])
+      when is_binary(token) and mode in [:none, :partial, :complete, :unknown] do
+    with {:ok, attempt, _} <-
+           admitted_release({subject, owner, credentials, id, token}, mode, hooks) do
+      {:ok, attempt}
+    end
+  end
+
+  defp admitted_release({subject, owner, credentials, id, token}, mode, hooks) do
+    with false <- NewYou.Repo.in_transaction?(),
+         {:ok, attempt} <- export_admission(subject, owner, credentials, id, token) do
+      :ok = Keyword.get(hooks, :after_admission, fn _ -> :ok end).(attempt.id)
+
+      result =
+        if mode == :none,
+          do: {:ok, []},
+          else: release_export(subject, owner, credentials, id, token)
+
+      observed =
+        case result do
+          {:ok, projection} -> sink(attempt.id, mode, projection)
+          _ -> :none
+        end
+
+      :ok = Keyword.get(hooks, :after_handoff, fn _ -> :ok end).(attempt.id)
+      finish_observation(attempt.id, observed, result)
+    else
+      true -> {:error, :denied}
+      error -> error
+    end
+  end
+
+  defp finish_observation(id, outcome, result) do
+    case save_observation(id, outcome) do
+      {:ok, _} ->
+        with {:ok, projection} <- result, do: {:ok, id, projection}
+
+      _ ->
+        {:error, :unavailable}
+    end
+  end
+
+  def recover_unknown(id), do: save_observation(id, :unknown)
+
+  defp save_observation(id, outcome) do
+    case Ash.transact(ExportAdmission, fn -> record_locked(id, outcome) end) do
+      {:ok, result} -> result
+      {:error, _} -> {:error, :mismatch}
+    end
+  end
+
+  defp record_locked(id, outcome) do
+    admission =
+      ExportAdmission
+      |> Ash.Query.filter(id == ^id)
+      |> Ash.Query.lock(:for_update)
+      |> Ash.read_one(authorize?: false)
+
+    case admission do
+      {:ok, %ExportAdmission{}} -> persist_observation(id, outcome)
+      _ -> {:error, :mismatch}
+    end
+  end
+
+  defp persist_observation(id, outcome) do
+    case ExportAudit.observation(id) do
+      {:ok, nil} ->
+        Ash.create(ExportObservation, %{admission_id: id, outcome: outcome},
+          action: :record,
+          authorize?: false
+        )
+
+      {:ok, %{outcome: ^outcome} = existing} ->
+        {:ok, existing}
+
+      _ ->
+        {:error, :mismatch}
+    end
+  end
+
+  defp sink(_, :projection, _), do: :unknown
+  defp sink(_, :none, _), do: :none
+
+  defp sink(attempt, mode, projection) do
+    bytes = :erlang.term_to_binary(projection)
+    size = byte_size(bytes)
+    split = div(size, 2)
+    <<first::binary-size(^split), second::binary>> = bytes
+    chunks = if mode == :partial, do: [first], else: [first, second]
+    observer = self()
+
+    # Test instrumentation observes the independent sink even when the issuer
+    # loses the report. Only a returned byte count can establish completion.
+    receiver =
+      Task.async(fn ->
+        count =
+          Enum.reduce(chunks, 0, fn chunk, total ->
+            send(observer, {:synthetic_handoff, attempt, byte_size(chunk)})
+            total + byte_size(chunk)
+          end)
+
+        if mode == :unknown, do: :report_lost, else: {:sink_report, attempt, count}
+      end)
+
+    case Task.await(receiver) do
+      {:sink_report, ^attempt, count} = report ->
+        send(observer, report)
+        if count == size, do: :complete, else: :partial
+
+      :report_lost ->
+        :unknown
+    end
+  end
+
+  # Both independent transactions resolve the current owner and exact projection.
+  defp verified_export(subject, owner, credentials, id, token) do
+    with {:ok, request} <- export_authorized(subject, owner, credentials, id, :ready),
+         {:ok, raw} <- Base.url_decode64(token, padding: false),
+         true <-
+           byte_size(raw) == 32 and
+             Plug.Crypto.secure_compare(request.capability_digest, digest(raw)),
+         {:ok, projection} <- current_projection(request) do
+      {:ok, request, projection}
+    else
+      {:error, :unavailable} = error -> error
+      _ -> {:error, :denied}
+    end
+  end
+
+  defp export_admission(subject, owner, credentials, id, token) do
+    export_transaction(fn ->
+      with {:ok, request, _} <- verified_export(subject, owner, credentials, id, token),
+           {:ok, attempt} <-
+             Ash.create(ExportAdmission, %{request_id: request.id},
+               action: :admit,
+               authorize?: false
+             ) do
+        {:ok, attempt}
+      else
+        {:error, :unavailable} = error -> error
+        _ -> {:error, :denied}
+      end
+    end)
+  end
+
   defp release_export(subject, owner, credentials, id, token) do
     export_transaction(fn ->
-      with {:ok, request} <- export_authorized(subject, owner, credentials, id, :ready),
-           {:ok, raw} <- Base.url_decode64(token, padding: false),
-           true <-
-             byte_size(raw) == 32 and
-               Plug.Crypto.secure_compare(request.capability_digest, digest(raw)),
-           {:ok, projection} <- current_projection(request),
+      with {:ok, request, projection} <- verified_export(subject, owner, credentials, id, token),
            {:ok, _} <-
              Ash.update(
                request,

@@ -4,6 +4,24 @@ defmodule NewYou.FP004Lab.Protocol.Migration do
   def change do
     System.fetch_env!("NEWYOU_DISPOSABLE_TEST_ID")
 
+    create table(:fp004_protocol_obligations, primary_key: false) do
+      add :id, :uuid, primary_key: true
+      add :scope, :text, null: false
+      add :version, :integer, null: false
+      add :event, :text, null: false
+      add :state, :text, null: false
+    end
+
+    create unique_index(:fp004_protocol_obligations, [:scope, :version])
+
+    create table(:fp004_protocol_evidence, primary_key: false) do
+      add :id, :uuid, primary_key: true
+      add :obligation_id, references(:fp004_protocol_obligations, type: :uuid), null: false
+      add :event, :text, null: false
+    end
+
+    create unique_index(:fp004_protocol_evidence, [:obligation_id])
+
     create table(:fp004_protocol_scopes, primary_key: false) do
       add :id, :uuid, primary_key: true
       add :scope, :text, null: false
@@ -25,6 +43,7 @@ defmodule NewYou.FP004Lab.Protocol.Migration do
       add :scope, :text, null: false
       add :version, :integer, null: false
       add :expires_at, :utc_datetime_usec, null: false
+      add :withdrawal_id, :uuid
     end
 
     create unique_index(:fp004_protocol_versions, [:scope, :version])

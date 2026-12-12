@@ -4,7 +4,7 @@ defmodule NewYou.FP004Lab.Protocol do
   `current_locked/4` requires an outer Ash transaction and retains the scope lock
   until that transaction completes. It does not authorize any product action.
   """
-  alias NewYou.FP004Lab.Protocol.{Decision, Scope, Version}
+  alias NewYou.FP004Lab.Protocol.{Decision, Obligation, Scope, Version}
   alias NewYou.{FP004Lab, Repo}
   require Ash.Query
 
@@ -78,7 +78,15 @@ defmodule NewYou.FP004Lab.Protocol do
              Ash.update(s, %{active_version: nil, current_decision_id: nil},
                action: :change,
                authorize?: false
-             ) do
+             ),
+           {:ok, %Version{} = v} <- version(scope, version),
+           {:ok, obligation} <-
+             Ash.create(Obligation, %{scope: scope, version: version, event: :withdrawn},
+               action: :establish,
+               authorize?: false
+             ),
+           {:ok, _} <-
+             Ash.update(v, %{withdrawal_id: obligation.id}, action: :withdraw, authorize?: false) do
         :ok
       else
         _ -> {:error, :denied}
