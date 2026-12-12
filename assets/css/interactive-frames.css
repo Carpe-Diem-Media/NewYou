@@ -15,13 +15,12 @@
 
 .bravo-account {
   @apply relative isolate grid place-items-center bg-design-canvas text-design-ink;
-  --split: 42%;
   min-block-size: min(74vw, 48rem);
   padding: var(--fluid-space) 8%;
 }
 .bravo-account > img {
   @apply absolute inset-0 -z-10 h-full object-cover;
-  inline-size: var(--split);
+  inline-size: 42%;
 }
 .bravo-account__panel {
   @apply grid w-full overflow-hidden border-2 border-design-surface;
@@ -46,7 +45,7 @@
   display: inline-block;
   inline-size: .8em;
   aspect-ratio: 1;
-  border-radius: 50%;
+  border-radius: var(--radius-full);
   background: var(--orb-saffron);
   margin-inline-end: .25em;
 }
@@ -106,14 +105,14 @@
   flex: 1 1 0;
 }
 .romeo__cards button[aria-expanded=true] { flex-grow: 5; }
-.romeo__cards button:focus-visible { outline: 3px solid var(--orb-saffron); outline-offset: -4px; }
+.romeo__cards button:focus-visible { outline: calc(3 * var(--design-border-width)) solid var(--orb-saffron); outline-offset: -4px; }
 .romeo__cards img, .romeo__cards button::before {
   @apply absolute inset-0 size-full object-cover -z-10;
 }
 .romeo__cards img { z-index: -2; opacity: .55; }
 .romeo__cards button::before {
   content: "";
-  background: linear-gradient(transparent 15%, rgb(0 0 0 / .42) 55%, rgb(0 0 0 / .88));
+  background: linear-gradient(transparent, color-mix(in srgb, var(--ink-strong) 90%, transparent));
 }
 .romeo__cards strong, .romeo__cards span {
   margin-inline-start: var(--space-lg);
@@ -248,12 +247,12 @@
 .charlie-pricing ul { @apply grid gap-design-sm; }
 .charlie-pricing li::before { content: "✓"; margin-inline-end: var(--space-sm); }
 
-@media (width < 1024px) {
+@media (width < theme(--breakpoint-design-desktop)) {
   .romeo { grid-template-columns: 1fr; }
   .romeo .trail-copy { max-inline-size: 52ch; }
   .timeline-bravo li { flex-basis: 33.333333%; }
 }
-@media (width < 744px) {
+@media (width < theme(--breakpoint-design-tablet)) {
   .bravo-account { padding: var(--space-2xl) var(--fluid-gutter); }
   .bravo-account > img { inline-size: 100%; block-size: 55%; }
   .bravo-account__panel, .zulu__group ul, .charlie-pricing article, .juliet-articles article, .indigo { @apply grid-cols-1; }

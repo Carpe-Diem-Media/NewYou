@@ -1092,7 +1092,7 @@ include [reflection](https://images.unsplash.com/photo-1464278533981-50106e6176b
 
 The [journal examples](../../assets/css/journal-frames.css) include Feature
 November, Footer Juliet, Success Page Bravo, Blog Post Bravo, Profile Golf,
-Hero Victor and Contact Golf. The contact map illustrates a fictional walk.
+Hero Victor and Contact Golf. The contact map illustrates a fictional wellness studio.
 The contact and newsletter forms validate locally. Set the Facebook, Instagram
 and X destinations on each `<.social_links>` before publishing. Replace the
 sample profiles with approved portraits and names.
@@ -1135,7 +1135,7 @@ copy when integrating a section. Keep the relevant hooks in the calling app.
 
 Registration, verification, questionnaire progress, notes, preferences,
 event signup and checkout are local examples. Use synthetic values only.
-The discount example accepts WALK10. No email, payment, enrolment or
+The discount example accepts WELL10. No email, payment, enrolment or
 account change takes place. Sample quotes, ratings, partner names and
 figures are fictional. The workout, guided player and event examples use
 a local outdoor clip as a stand-in for the final media.
@@ -1144,3 +1144,17 @@ The three additional local [Unsplash](https://unsplash.com/license) photos
 show a [salad bowl](https://images.unsplash.com/photo-1512621776951-a57141f2eefd),
 [breakfast](https://images.unsplash.com/photo-1490645935967-10de6ba17061) and
 [a runner](https://images.unsplash.com/photo-1476480862126-209bfaa8edc8).
+
+Additional [Unsplash](https://unsplash.com/license) wellness photography used in the examples
+
+- [Fresh vegetables and ingredients arranged for cooking](https://images.unsplash.com/photo-1498837167922-ddd27525d352)
+- [A person stretching out their arms in the morning sun](https://images.unsplash.com/photo-1499209974431-9dddcece7f88)
+- [A quiet moment on a mat overlooking the trees](https://images.unsplash.com/photo-1506126613408-eca07ce68773)
+- [A person resting among flowers](https://images.unsplash.com/photo-1511295742362-92c96b1cf484)
+- [Friends standing together in the evening sun](https://images.unsplash.com/photo-1511632765486-a01980e01a18)
+- [Friends chatting in the afternoon light](https://images.unsplash.com/photo-1511988617509-a57c8a288659)
+- [An open notebook, pen and glasses](https://images.unsplash.com/photo-1517842645767-c639042777db)
+- [A group exercising on mats](https://images.unsplash.com/photo-1518611012118-696072aa579a)
+- [A flower in soft light](https://images.unsplash.com/photo-1528715471579-d1bcf0ba5e83)
+- [Friends sitting together by the sea](https://images.unsplash.com/photo-1529156069898-49953e39b3ac)
+- [A person stretching at sunset](https://images.unsplash.com/photo-1544367567-0f2fcb009e0b)

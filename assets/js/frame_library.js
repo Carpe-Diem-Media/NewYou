@@ -8,7 +8,7 @@ function catalogue(root, navigate, signal) {
     const parts = Object.hasOwn(pages, id) ? pages[id] : [id]
     root.querySelectorAll("dialog[open]").forEach(dialog => dialog.close())
     root.querySelectorAll("video").forEach(video => video.pause())
-    root.querySelectorAll(".ny-nav details[open]").forEach(menu => menu.open = false)
+    root.querySelectorAll(".site-nav details[open]").forEach(menu => menu.open = false)
     for (const item of items.values()) item.hidden = true
     if (parts.length > 1) root.dataset.page = id
     else delete root.dataset.page
@@ -31,7 +31,7 @@ function catalogue(root, navigate, signal) {
     if (!item && !Object.hasOwn(pages, id)) return
     event.preventDefault()
     anchor.closest("dialog")?.close()
-    root.querySelectorAll(".ny-nav details[open]").forEach(menu => menu.open = false)
+    root.querySelectorAll(".site-nav details[open]").forEach(menu => menu.open = false)
     if (item && !item.hidden) {
       target.scrollIntoView()
       if (target.hasAttribute("tabindex")) target.focus({preventScroll: true})
@@ -122,7 +122,7 @@ export const FrameLibrary = {
       const template = fields.querySelector("[data-template]").textContent
         .replace(/\{@(\w+)\}/g, (_, key) => "{" + literal(values[key]) + "}")
       return parts.length === 1 ? template :
-        `<div id="${sample.id}" class="${sample.className}">\n${template}</div>`
+        `<div id="${sample.id}" class="${sample.className}"${sample.hasAttribute("data-edge") ? " data-edge" : ""}>\n${template}</div>`
     }
     const render = () => {
       code.textContent = parts.map(source).join("\n\n")

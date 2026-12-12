@@ -12,7 +12,7 @@ defmodule NewYouWeb.Components.Design.FrameSections do
 
   def alpha_email_section(assigns) do
     ~H"""
-    <section class={["alpha-email", @split && "alpha-email--split"]}>
+    <section class="alpha-email" data-split={@split}>
       <header class="trail-copy">
         <p class="trail-copy__label">{@label}</p>
         <h2>{@title}</h2>
@@ -47,7 +47,7 @@ defmodule NewYouWeb.Components.Design.FrameSections do
 
   def echo_plan(assigns) do
     ~H"""
-    <article class={["echo-plan", @badge && "echo-plan--featured"]}>
+    <article class="echo-plan" data-featured={@badge != nil}>
       <header>
         <span :if={@badge} class="echo-plan__badge">{@badge}</span>
         <h3>{@name}</h3>
@@ -90,7 +90,7 @@ defmodule NewYouWeb.Components.Design.FrameSections do
           <h2>{@title}</h2>
           <small>Preview only. Use sample details.</small>
           <label :if={@mode != :reset}>
-            Email address <input type="email" placeholder="walker@example.com" required />
+            Email address <input type="email" placeholder="you@example.com" required />
           </label>
           <label :if={@mode != :lost}>
             {if @mode == :reset, do: "New password", else: "Password"}
@@ -154,7 +154,7 @@ defmodule NewYouWeb.Components.Design.FrameSections do
 
   def signup_example(assigns) do
     ~H"""
-    <section class="ny-register ny-panel" id={@id} phx-hook="FrameFeedback">
+    <section class="site-register site-panel" id={@id} phx-hook="FrameFeedback">
       <img :if={@image} src={@image} alt="" />
       <div>
         <header>
@@ -172,7 +172,7 @@ defmodule NewYouWeb.Components.Design.FrameSections do
           <label><input type="checkbox" required /> I accept the terms of use</label>
           <label><input type="checkbox" required /> I accept the privacy policy</label>
           <button class="frame-action">{@action}</button>
-          <a href="#frame-login_bravo" class="ny-link">Already registered? Log in</a>
+          <a href="#frame-login_bravo" class="site-link">Already registered? Log in</a>
         </form>
       </div>
     </section>
@@ -204,15 +204,20 @@ defmodule NewYouWeb.Components.Design.FrameSections do
     assigns = assign(assigns, :links, [{"explore_page", "Explore", "Verken"} | links])
 
     ~H"""
-    <details class="ny-nav__drawer">
+    <details class="site-nav__drawer">
       <summary aria-label="Menu"><span></span><span></span><span></span></summary>
-      <div class="ny-nav__drawer-panel">
+      <div class="site-nav__drawer-panel">
         <nav aria-label="Mobile navigation">
           <a :for={{id, en, af} <- @links} href={"#frame-" <> id} data-en={en} data-af={af}>{en}</a>
         </nav>
-        <div :if={!@member} class="ny-nav__drawer-actions">
+        <div :if={!@member} class="site-nav__drawer-actions">
           <a href="#frame-login_bravo" data-en="Log in" data-af="Meld aan">Log in</a>
-          <a class="ny-nav__cta" href="#frame-signup" data-en="Create account" data-af="Skep rekening">Create account</a>
+          <a
+            class="site-nav__cta"
+            href="#frame-signup"
+            data-en="Create account"
+            data-af="Skep rekening"
+          >Create account</a>
         </div>
         <.frame_language />
       </div>
@@ -222,7 +227,7 @@ defmodule NewYouWeb.Components.Design.FrameSections do
 
   def frame_language(assigns) do
     ~H"""
-    <div class="ny-nav__language" role="group" aria-label="Language">
+    <div class="site-nav__language" role="group" aria-label="Language">
       <button type="button" data-lang="en" aria-pressed="true">EN</button>
       <span>/</span>
       <button type="button" data-lang="af" aria-pressed="false">AF</button>

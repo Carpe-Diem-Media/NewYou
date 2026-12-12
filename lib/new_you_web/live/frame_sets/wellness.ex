@@ -29,14 +29,13 @@ defmodule NewYouWeb.FrameSets.Wellness do
       {:exercise_card, "Exercise card", "Movement", "wellness-walk",
        [
          {:title, "Heading", "h2", "Make room for movement"},
-         {:intro, "Introduction", ".wellness__intro",
-          "Choose a comfortable pace and enjoy some time outside."},
+         {:intro, "Introduction", ".wellness__intro", "Find a way to move that fits your day."},
          {:image_1, "Photo 1", "[data-photo=\"1\"]", "wellness-walk"}
        ]},
       {:workout, "Workout detail", "Movement", "wellness-walk",
        [
-         {:title, "Heading", "h2", "A walk around the block"},
-         {:intro, "Introduction", ".wellness__intro", "A gentle 15-minute session for your day."}
+         {:title, "Heading", "h2", "A gentle stretch"},
+         {:intro, "Introduction", ".wellness__intro", "A short movement session for your day."}
        ]},
       {:daily_checkin, "Daily check-in", "Wellness", "ridge",
        [
@@ -48,12 +47,12 @@ defmodule NewYouWeb.FrameSets.Wellness do
          {:title, "Heading", "h2", "A moment to pause"},
          {:intro, "Introduction", ".wellness__intro",
           "Press play and take a few minutes for yourself."},
-         {:image_1, "Photo 1", "[data-photo=\"1\"]", "forest"}
+         {:image_1, "Photo 1", "[data-photo=\"1\"]", "lotus"}
        ]},
-      {:lesson, "Lesson and resources", "Learning", "hikers",
+      {:lesson, "Lesson and resources", "Learning", "forest",
        [
-         {:title, "Heading", "h2", "Find your comfortable pace"},
-         {:intro, "Introduction", ".wellness__intro", "Walk Your Way · Week 2"}
+         {:title, "Heading", "h2", "What gives you energy?"},
+         {:intro, "Introduction", ".wellness__intro", "Your wellness rhythm · Week 2"}
        ]}
     ]
   end

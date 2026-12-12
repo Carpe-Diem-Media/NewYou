@@ -4,7 +4,7 @@ const CommerceCheckout = {
     this.onSubmit = (event) => {
       event.preventDefault()
       const code = this.form.elements.code.value.trim().toUpperCase()
-      const valid = code === "WALK10"
+      const valid = code === "WELL10"
       this.el.querySelector("[data-discount-line]").hidden = !valid
       const total = valid ? "R314" : "R349"
       this.el.querySelector("[data-total]").textContent = total
@@ -16,7 +16,7 @@ const CommerceCheckout = {
         })
       this.el.querySelector("[data-discount-message]").textContent = valid
         ? "Sample discount applied."
-        : "Code not recognised. Try WALK10."
+        : "Code not recognised. Try WELL10."
     }
     this.form.addEventListener("submit", this.onSubmit)
   },

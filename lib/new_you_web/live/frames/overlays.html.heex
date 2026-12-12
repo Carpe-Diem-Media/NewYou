@@ -1,13 +1,13 @@
-<section id="overlays-demo" class="ny-feedback ny-panel" phx-hook="FrameFeedback">
+<section id="overlays-demo" class="site-feedback site-panel" phx-hook="FrameFeedback">
   <h2>{@title}</h2>
   <p>{@body}</p>
   <button type="button" class="frame-action" data-dialog="confirm">Confirm place</button>
-  <button type="button" class="ny-link" data-dialog="details">Open details</button>
-  <button type="button" class="ny-link" data-dialog="sheet">More options</button>
+  <button type="button" class="site-link" data-dialog="details">Open details</button>
+  <button type="button" class="site-link" data-dialog="sheet">More options</button>
   <p role="status"></p>
-  <dialog class="ny-dialog" data-modal="confirm" aria-label="Confirm place">
+  <dialog class="site-dialog" data-modal="confirm" aria-label="Confirm place">
     <form method="dialog">
-      <h3>Join the Saturday walk?</h3>
+      <h3>Join the webinar?</h3>
       <p>Preview only. No booking will be made.</p>
       <button
         value="yes"
@@ -16,22 +16,26 @@
       <button value="close">Cancel</button>
     </form>
   </dialog>
-  <dialog class="ny-dialog ny-dialog--drawer" data-modal="details" aria-label="Walk details">
+  <dialog
+    class="site-dialog site-dialog--drawer"
+    data-modal="details"
+    aria-label="Webinar details"
+  >
     <form method="dialog">
-      <h3>Walk details</h3>
-      <p>Saturday at 08:00 · Forest gate</p>
+      <h3>Webinar details</h3>
+      <p>Thursday at 18:00 · Online</p>
       <a
-        class="ny-link"
-        href="#frame-process_delta"
-      >See the route</a>
+        class="site-link"
+        href="#frame-event_detail"
+      >See event information</a>
       <button>Close</button>
     </form>
   </dialog>
-  <dialog class="ny-dialog ny-dialog--sheet" data-modal="sheet" aria-label="More options">
+  <dialog class="site-dialog site-dialog--sheet" data-modal="sheet" aria-label="More options">
     <form method="dialog">
       <h3>More options</h3>
       <a href="#frame-event_list">All events</a>
-      <a href="#frame-contact_golf">Ask a guide</a>
+      <a href="#frame-contact_golf">Ask a question</a>
       <button>Close</button>
     </form>
   </dialog>

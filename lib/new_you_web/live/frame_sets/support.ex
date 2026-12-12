@@ -6,15 +6,15 @@ defmodule NewYouWeb.FrameSets.Support do
        [
          {:title, "Heading", "h2", "Create your NewYou account"},
          {:body, "Introduction", "header p",
-          "Save your favourite routes and pick up where you left off."},
+          "Save lessons and articles and pick up where you left off."},
          {:action, "Action", "button", "Create account"},
-         {:image, "Photo", "img", "meadow"}
+         {:image, "Photo", "img", "friends"}
        ]},
       {:signup_card, "Registration card", "Onboarding", "lake",
        [
          {:title, "Heading", "h2", "Create your NewYou account"},
          {:body, "Introduction", "header p",
-          "Save your favourite routes and pick up where you left off."},
+          "Save lessons and articles and pick up where you left off."},
          {:action, "Action", "button", "Create account"}
        ]},
       {:verification, "Verification pending", "Onboarding", "sunbeams",
@@ -23,7 +23,7 @@ defmodule NewYouWeb.FrameSets.Support do
          {:body, "Introduction", "p",
           "Open the link in your inbox to finish setting up your account."},
          {:action, "Action", ".frame-action", "Preview verification"},
-         {:other, "Secondary link", "a.ny-link", "Change email"}
+         {:other, "Secondary link", "a.site-link", "Change email"}
        ]},
       {:magic_link, "Magic link confirmation", "Onboarding", "forest",
        [
@@ -31,7 +31,7 @@ defmodule NewYouWeb.FrameSets.Support do
          {:body, "Introduction", "p",
           "This example shows the return step after opening a sign-in link."},
          {:action, "Action", ".frame-action", "Continue to Today"},
-         {:other, "Secondary link", "a.ny-link", "Back to login"}
+         {:other, "Secondary link", "a.site-link", "Back to login"}
        ]},
       {:welcome, "Onboarding welcome", "Onboarding", "forest",
        [
@@ -39,23 +39,23 @@ defmodule NewYouWeb.FrameSets.Support do
          {:body, "Introduction", "p",
           "Choose a few preferences to help shape your first week. You can change them later."},
          {:action, "Action", ".frame-action", "Plan my week"},
-         {:other, "Secondary link", "a.ny-link", "Explore first"}
+         {:other, "Secondary link", "a.site-link", "Explore first"}
        ]},
       {:confirmation, "Next steps", "Onboarding", "forest",
        [
          {:title, "Heading", "h2", "Your week is ready"},
          {:body, "Introduction", "p",
-          "Your first walk is waiting for you. See the plan or choose a different starting point."},
+          "Your first week is ready. See your plan or review your choices."},
          {:action, "Action", ".frame-action", "Start my day"},
-         {:other, "Secondary link", "a.ny-link", "Review my choices"}
+         {:other, "Secondary link", "a.site-link", "Review my choices"}
        ]},
       {:not_found, "404 · page not found", "States", "forest",
        [
-         {:title, "Heading", "h2", "We lost the trail"},
+         {:title, "Heading", "h2", "Page not found"},
          {:body, "Introduction", "p",
           "This page may have moved. Find your way back or search the library."},
          {:action, "Action", ".frame-action", "Back home"},
-         {:other, "Secondary link", "a.ny-link", "Search"}
+         {:other, "Secondary link", "a.site-link", "Search"}
        ]},
       {:error_retry, "Error and retry", "States", "forest",
        [
@@ -63,22 +63,22 @@ defmodule NewYouWeb.FrameSets.Support do
          {:body, "Introduction", "p",
           "Your last update is still available. Try opening your plan again."},
          {:action, "Action", ".frame-action", "Try again"},
-         {:other, "Secondary link", "a.ny-link", "Get help"}
+         {:other, "Secondary link", "a.site-link", "Get help"}
        ]},
       {:maintenance, "Maintenance", "States", "forest",
        [
          {:title, "Heading", "h2", "A quick pause"},
          {:body, "Introduction", "p", "We’re updating NewYou. Please check back shortly."},
          {:action, "Action", ".frame-action", "Return home"},
-         {:other, "Secondary link", "a.ny-link", "Get help"}
+         {:other, "Secondary link", "a.site-link", "Get help"}
        ]},
       {:empty_state, "Empty library", "States", "forest",
        [
          {:title, "Heading", "h2", "Nothing saved yet"},
          {:body, "Introduction", "p",
-          "Keep the walks, recipes and lessons you want to revisit here."},
+          "Keep the recipes, articles and lessons you want to revisit here."},
          {:action, "Action", ".frame-action", "Browse the library"},
-         {:other, "Secondary link", "a.ny-link", "Go to Today"}
+         {:other, "Secondary link", "a.site-link", "Go to Today"}
        ]},
       {:no_results, "No results", "States", "forest",
        [
@@ -86,9 +86,9 @@ defmodule NewYouWeb.FrameSets.Support do
          {:body, "Introduction", "p",
           "Try a shorter search or remove a filter to see more results."},
          {:action, "Action", ".frame-action", "Try another search"},
-         {:other, "Secondary link", "a.ny-link", "Browse all"}
+         {:other, "Secondary link", "a.site-link", "Browse all"}
        ]},
-      {:assessment, "Visual questionnaire · save and resume", "Onboarding", "hikers",
+      {:assessment, "Visual questionnaire · save and resume", "Onboarding", "wellness-walk",
        [
          {:label, "Eyebrow", "header p", "Your first week"},
          {:title, "Heading", "h2", "Make room for yourself"},
@@ -96,9 +96,9 @@ defmodule NewYouWeb.FrameSets.Support do
           "What would you like to start with?"},
          {:second, "Question 2", "fieldset:nth-of-type(2) legend", "When works best for you?"},
          {:third, "Question 3", "fieldset:nth-of-type(3) legend", "How much time do you have?"},
-         {:image, "Walking", "img", "hikers"},
-         {:second_image, "Meals", "label:nth-of-type(2) img", "meadow"},
-         {:third_image, "Reflection", "label:nth-of-type(3) img", "reflection"}
+         {:image, "Movement", "img", "class"},
+         {:second_image, "Meals", "label:nth-of-type(2) img", "kitchen"},
+         {:third_image, "Reflection", "label:nth-of-type(3) img", "journal"}
        ]},
       {:preferences, "Language and notifications", "Account", "ridge",
        [
@@ -108,19 +108,19 @@ defmodule NewYouWeb.FrameSets.Support do
        ]},
       {:feedback, "Banner, notification and toast", "States", "sunbeams",
        [
-         {:body, "Introduction", ".ny-notice p",
-          "The Saturday walk starts at the east gate this week."},
-         {:title, "Heading", "h2", "Saturday group walk"},
+         {:body, "Introduction", ".site-notice p",
+          "The sample webinar starts at 18:00 on Thursday."},
+         {:title, "Heading", "h2", "How do you recharge?"},
          {:action, "Action", ".frame-action", "Add reminder"}
        ]},
       {:overlays, "Confirmation, drawer and bottom sheet", "States", "lake",
        [
-         {:title, "Heading", "h2", "A morning by the lake"},
-         {:body, "Introduction", "p", "Saturday at 08:00 · Forest gate"}
+         {:title, "Heading", "h2", "How do you recharge?"},
+         {:body, "Introduction", "p", "Thursday at 18:00 · Online"}
        ]},
       {:loading, "Loading skeletons", "States", "hills",
        [
-         {:title, "Heading", "h2", "Loading your walks…"}
+         {:title, "Heading", "h2", "Loading your library…"}
        ]},
       {:legal, "Legal and policy page", "Pages & support", "lake",
        [

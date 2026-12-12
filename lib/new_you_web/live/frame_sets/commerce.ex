@@ -6,7 +6,7 @@ defmodule NewYouWeb.FrameSets.Commerce do
        [
          {:title, "Heading", "h2", "Choose how you would like to join"},
          {:body, "Description", ".commerce-intro",
-          "A simple four-week plan for making more time to walk."}
+          "A four-week programme about temperament and everyday wellness."}
        ]},
       {:checkout, "Checkout", "Commerce", "hills",
        [
@@ -33,8 +33,8 @@ defmodule NewYouWeb.FrameSets.Commerce do
        ]},
       {:purchase_confirmation, "Purchase confirmation", "Commerce", "hills",
        [
-         {:title, "Heading", "h2", "You are ready to walk"},
-         {:body, "Description", ".commerce-intro", "Walk Your Way is now in your library."}
+         {:title, "Heading", "h2", "Your programme is ready"},
+         {:body, "Description", ".commerce-intro", "Your wellness rhythm is now in your library."}
        ]},
       {:subscription_management, "Subscription management", "Account", "hills",
        [
@@ -52,7 +52,7 @@ defmodule NewYouWeb.FrameSets.Commerce do
        [
          {:title, "Heading", "h2", "Invoice"},
          {:body, "Description", ".commerce-intro",
-          "A sample record for your Walk Your Way purchase."}
+          "A sample invoice for your four-week programme."}
        ]}
     ]
 end

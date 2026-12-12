@@ -1,5 +1,5 @@
-<section id="weekly-choices" class="ny-flow ny-panel" phx-hook="FrameChoices">
-  <header class="ny-heading">
+<section id="weekly-choices" class="site-flow site-panel" phx-hook="FrameChoices">
+  <header class="site-heading">
     <p>{@label}</p>
     <h2>{@title}</h2>
   </header>
@@ -8,8 +8,8 @@
   <fieldset>
     <legend>{@first}</legend>
     <label>
-      <input type="radio" name="sample-activity" value="walk" />
-      <img src={@image} alt="" /> Walking
+      <input type="radio" name="sample-activity" value="move" />
+      <img src={@image} alt="" /> Movement
     </label>
     <label>
       <input type="radio" name="sample-activity" value="food" />
@@ -50,8 +50,8 @@
       <input type="radio" name="sample-length" /> 30 minutes
     </label>
   </fieldset>
-  <div class="ny-flow__actions">
-    <button type="button" data-back class="ny-link">Back</button>
+  <div class="site-flow__actions">
+    <button type="button" data-back class="site-link">Back</button>
     <button type="button" data-save>Save for later</button>
     <button type="button" data-next class="frame-action">Continue</button>
     <a href="#frame-confirmation" class="frame-action" hidden>Finish</a>

@@ -23,7 +23,7 @@
   @apply relative isolate text-center bg-design-ink-strong text-design-on-primary;
   padding: calc(var(--fluid-space) + var(--space-2xl)) var(--fluid-gutter);
 }
-.quote-charlie img { @apply absolute inset-0 size-full object-cover opacity-25 -z-10; }
+.quote-charlie img { @apply absolute inset-0 size-full object-cover -z-10; opacity: .25; }
 .quote-charlie figure { @apply grid mx-auto gap-design-base; max-inline-size: 52ch; font-size: var(--fluid-body); }
 .quote-charlie figure > span {
   font: bold calc(var(--fluid-display) * 2) / .6 Georgia, serif;
@@ -49,9 +49,9 @@
 .alpha-email details { @apply text-design-button-md text-design-ink-muted; }
 .alpha-email summary { @apply cursor-pointer underline underline-offset-4; }
 .alpha-email details p { @apply mt-design-sm; }
-@media (width >= 744px) {
-  .alpha-email--split { @apply grid-cols-2 text-left; }
-  .alpha-email--split .trail-copy { @apply text-left content-start; }
+@media (width >= theme(--breakpoint-design-tablet)) {
+  .alpha-email[data-split] { @apply grid-cols-2 text-left; }
+  .alpha-email[data-split] .trail-copy { @apply text-left content-start; }
 }
 
 .pricing-echo__period fieldset {
@@ -73,7 +73,7 @@
   padding: var(--fluid-gutter);
   border-radius: var(--radius);
 }
-.echo-plan--featured header { border-color: var(--primary); }
+.echo-plan[data-featured] header { border-color: var(--primary); }
 .echo-plan__badge {
   @apply absolute px-design-base py-design-xxs rounded-design-full font-design-bold text-design-button-md text-design-on-primary;
   background: var(--primary);
@@ -81,9 +81,9 @@
   translate: -50% -50%;
 }
 .echo-plan h3 { @apply font-design-bold text-design-body-md; }
-.echo-plan strong { @apply font-design-bold; font-size: calc(var(--fluid-display) * .68); line-height: 1.1; }
+.echo-plan strong { @apply font-design-bold; font-size: calc(var(--fluid-display) * .68); line-height: var(--leading-display-xl); }
 .echo-plan a { @apply text-design-primary border border-design-primary px-design-sm; align-self: end; }
-.echo-plan--featured a { @apply text-design-on-primary; background: var(--primary); }
+.echo-plan[data-featured] a { @apply text-design-on-primary; background: var(--primary); }
 .echo-plan > p { @apply font-design-bold; }
 .echo-plan ul { @apply grid content-start gap-design-md; }
 .echo-plan li { @apply flex gap-design-sm; }
@@ -129,7 +129,7 @@
 .faq-charlie dl > div + div { @apply mt-design-lg pt-design-lg border-t border-design-hairline; }
 .faq-charlie :is(dt, dd) { @apply grid gap-design-md; grid-template-columns: 6rem 1fr; }
 .faq-charlie dt, .dallas h3 { @apply text-design-heading-sm leading-design-heading-sm font-design-bold; }
-.faq-charlie :is(dt, dd)::before { @apply uppercase text-design-button-md font-design-medium; line-height: 1.8; }
+.faq-charlie :is(dt, dd)::before { @apply uppercase text-design-button-md font-design-medium; line-height: var(--leading-body-xs); }
 .faq-charlie dt::before { content: "Question"; }
 .faq-charlie dd::before { content: "Response"; }
 
@@ -148,19 +148,19 @@
 .dallas li div { @apply self-center p-design-lg; }
 .dallas h3 { @apply mb-design-sm; }
 .dallas img { @apply size-full object-cover; contain: size; }
-@media (width < 1024px) {
+@media (width < theme(--breakpoint-design-desktop)) {
   .pricing-echo__plans { @apply grid-cols-2 gap-y-design-xl; }
   .faq-charlie :is(dt, dd) { @apply grid-cols-1 gap-design-xxs; }
   .dallas li div { @apply p-design-base; }
 }
-@media (width < 744px) {
+@media (width < theme(--breakpoint-design-tablet)) {
   .dallas, .faq-charlie { @apply grid-cols-1 gap-design-xl; }
   .faq-charlie .trail-copy { position: static; }
   .north, .north__row { @apply gap-design-xxs; }
   .north__row { margin-inline: 0; }
   .dallas li { grid-template-columns: 3fr 2fr; }
 }
-@media (width < 540px) {
+@media (width < theme(--breakpoint-design-tablet)) {
   .alpha-email form, .pricing-echo__plans { @apply grid-cols-1; }
   .alpha-email button { justify-self: stretch; }
   .pricing-echo__period label { @apply px-design-base; }

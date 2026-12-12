@@ -70,7 +70,7 @@
 }
 .success-bravo .frame-social { @apply justify-center mt-design-lg text-design-ink; }
 .blog-bravo__body { @apply grid gap-design-lg; max-inline-size: 62ch; margin: var(--fluid-space) auto; font-size: var(--fluid-body); }
-.blog-bravo blockquote { @apply border-l-4 border-design-primary pl-design-lg font-design-bold; font-size: 1.3em; }
+.blog-bravo blockquote { @apply border-l-4 border-design-primary pl-design-lg font-design-bold; font-size: var(--text-body-md); }
 .blog-bravo footer { @apply grid grid-cols-2 gap-design-lg mx-auto border-t border-design-hairline pt-design-xl; max-inline-size: 64rem; }
 .blog-bravo footer h3 { grid-column: 1 / -1; }
 .blog-bravo footer a { @apply grid gap-design-sm font-design-bold; }
@@ -83,7 +83,7 @@
 .profile-golf li::after {
   @apply absolute inset-0 pointer-events-none;
   content: "";
-  background: linear-gradient(transparent 15%, rgb(0 0 0 / .85));
+  background: linear-gradient(transparent, color-mix(in srgb, var(--ink-strong) 90%, transparent));
 }
 .profile-golf__details { @apply absolute inset-x-0 bottom-0 z-10 p-design-lg; }
 .profile-golf h3 { @apply text-design-heading-sm; }
@@ -93,7 +93,7 @@
 .profile-golf li:is(:hover, :focus-within) img { scale: 1.1; }
 .profile-golf li:is(:hover, :focus-within)::after,
 .profile-golf li:is(:hover, :focus-within) :is(h3, p, .frame-social a) { opacity: 1; translate: none; }
-@media (hover: none) and (pointer: coarse), (width < 744px) {
+@media (hover: none) and (pointer: coarse), (width < theme(--breakpoint-design-tablet)) {
   .profile-golf li::after, .profile-golf li :is(h3, .profile-golf__details p, .frame-social a) { opacity: 1; translate: none; }
 }
 @media (prefers-reduced-motion: no-preference) {
@@ -106,7 +106,7 @@
 }
 
 .victor { @apply grid grid-cols-2 items-center; gap: var(--fluid-space); }
-.victor > img { @apply w-full object-cover; border-radius: var(--radius); aspect-ratio: 3/2; }
+.victor > img { @apply w-full object-cover; object-position: center 30%; border-radius: var(--radius); aspect-ratio: 3/2; }
 .victor ul { grid-column: 1 / -1; }
 .victor li { @apply grid content-start gap-design-sm pt-design-base border-t border-design-hairline; }
 
@@ -115,7 +115,7 @@
   padding: var(--fluid-space);
   gap: var(--space-lg);
 }
-.contact-golf > img { @apply absolute inset-0 size-full object-cover opacity-30 -z-10; }
+.contact-golf > img { @apply absolute inset-0 size-full object-cover -z-10; opacity: .3; }
 .contact-golf h2 { font-size: var(--fluid-display); }
 .contact-golf__map { @apply relative overflow-hidden; grid-area: 2 / 1 / 4 / 3; margin-inline-end: 10%; border-radius: var(--radius); min-block-size: 26rem; }
 .contact-golf__map svg { @apply absolute inset-0 size-full; }
@@ -152,7 +152,7 @@
 }
 .journal-card__copy { @apply grid content-start gap-design-sm grow p-design-base; }
 .journal-card__meta { @apply flex flex-wrap items-center justify-between gap-design-xs text-design-button-md text-design-ink-muted; }
-.journal-card__meta > span { @apply uppercase font-design-medium; letter-spacing: .06em; }
+.journal-card__meta > span { @apply uppercase font-design-medium; letter-spacing: var(--tracking-caption); }
 .journal-card__meta small { @apply flex gap-design-xxs items-center; font-size: inherit; }
 .journal-card h3 { @apply text-design-heading-sm; }
 .journal-card h3 a::after { content: ""; position: absolute; inset: 0; z-index: 1; }
@@ -191,7 +191,7 @@
 }
 
 .field-guide { @apply grid items-start; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: var(--fluid-space); }
-.field-guide__story { @apply grid gap-design-xl; font-size: var(--fluid-body); line-height: 1.75; }
+.field-guide__story { @apply grid gap-design-xl; font-size: var(--fluid-body); line-height: var(--leading-body-xs); }
 .field-guide__story h2 { font-size: calc(var(--fluid-display) * .78); text-wrap: balance; }
 .field-guide__story h3 { @apply mb-design-md text-design-heading-md; }
 .field-guide__story > img { @apply w-full object-cover; border-radius: var(--radius); aspect-ratio: 5/3; }
@@ -218,14 +218,14 @@
 .field-guide__rail nav a:is([aria-current], :hover) { @apply underline underline-offset-4 text-design-primary; }
 .field-guide__actions section { @apply grid gap-design-md; }
 .field-guide__actions .frame-action { background: var(--primary); justify-self: stretch; }
-@media (width < 1024px) {
+@media (width < theme(--breakpoint-design-desktop)) {
   .journal-cards { @apply grid-cols-2; }
   .field-guide { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: var(--space-base); }
   .field-guide__actions section, .field-guide__rail nav { padding: var(--space-base); }
   .november__features { @apply gap-design-md; }
   .profile-golf__details { padding: var(--space-base); }
 }
-@media (width < 900px) {
+@media (width < theme(--breakpoint-design-desktop)) {
   .field-guide { display: block; padding-block-end: calc(var(--space-2xl) + env(safe-area-inset-bottom)); }
   .field-guide__rail {
     @apply fixed inset-x-0 bottom-0 z-20 bg-design-surface text-design-ink;
@@ -245,7 +245,7 @@
   .field-guide__rail :is(nav, .field-guide__actions) { max-block-size: 65dvh; overflow: auto; }
   .field-guide__rail :is(nav, .field-guide__actions):not(.is-open) { display: none; }
 }
-@media (width < 744px) {
+@media (width < theme(--breakpoint-design-tablet)) {
   .november__features, .victor, .victor ul, .profile-golf ul, .journal-cards, .contact-golf, .juliet-footer__grid { @apply grid-cols-1; }
   .november__features > img { grid-row: 1; aspect-ratio: 16/9; }
   .november__west li { grid-template-columns: auto 1fr; text-align: start; }
@@ -261,4 +261,12 @@
   .victor > img { grid-row: 1; }
   .victor ul { gap: var(--space-base); }
   .blog-bravo footer { @apply grid-cols-1; }
+}
+
+@media (theme(--breakpoint-design-tablet) <= width < theme(--breakpoint-design-desktop)) {
+  .journal-cards > :last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+    justify-self: center;
+    inline-size: calc((100% - var(--space-lg)) / 2);
+  }
 }

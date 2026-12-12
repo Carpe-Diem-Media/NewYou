@@ -7,7 +7,7 @@ const FrameChoices = {
     const finish = root.querySelector("a")
     const back = root.querySelector("[data-back]")
     const resume = root.querySelector("[data-resume]")
-    const actions = root.querySelector(".ny-flow__actions")
+    const actions = root.querySelector(".site-flow__actions")
     let index = 0
     const update = () => {
       const answered = steps[index].querySelector(":checked")
@@ -50,7 +50,7 @@ const FrameFeedback = {
   mounted() {
     const root = this.el
     const status = root.querySelector("[role=status]")
-    const notice = root.querySelector(".ny-notice")
+    const notice = root.querySelector(".site-notice")
     root.onclick = (event) => {
       const button = event.target.closest("button")
       if (!button) return

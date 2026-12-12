@@ -10,59 +10,62 @@ defmodule NewYouWeb.DesignSystemPhotos do
     ~H"""
     <section
       id="photo-sections"
-      class={@preview && "trail-guide__preview"}
+      class="trail-guide"
+      data-preview={@preview}
       aria-labelledby="photo-sections-title"
     >
-      <div class={if @preview, do: "sr-only", else: "ds-section-heading"}>
+      <div class="ds-section-heading">
         <h2 id="photo-sections-title">Photo sections</h2>
         <p>Photo hero, swipeable gallery and frequently asked questions.</p>
       </div>
       <.photo_hero
         id="morning-walk"
         heading_level={3}
-        title="A morning outside"
-        image="/images/guide/ridge.jpg"
+        title="What helps you unwind?"
+        image="/images/guide/friends.jpg"
         alt=""
       >
         <p>
-          Follow the trail from the forest floor to the lake. Stop wherever the view catches your eye.
+          You might look forward to catching up with friends or prefer a quiet hour at home. What do you need today?
         </p>
-        <:actions><a href="#trail-views">Explore the trail</a></:actions>
+        <:actions><a href="#trail-views">See the gallery</a></:actions>
       </.photo_hero>
       <.gallery
         id="trail-views"
         heading_level={3}
-        title="Along the trail"
+        title="Three ways to take a break"
         previous="Previous photo"
         next="Next photo"
         fullscreen_label="Full screen"
       >
         <:slide
-          src="/images/guide/forest.jpg"
-          alt="Sunlight reaching a path between tall trees"
-          caption="The woodland path"
+          src="/images/guide/conversation.jpg"
+          alt="Friends laughing together in the afternoon sun"
+          caption="A conversation with friends"
         />
         <:slide
-          src="/images/guide/lake.jpg"
-          alt="A timber cabin beside a still mountain lake"
-          caption="The lakeside stop"
+          src="/images/guide/stretch.jpg"
+          alt="A person stretching at sunset"
+          caption="A stretch after work"
         />
         <:slide
-          src="/images/guide/peak.jpg"
-          alt="Snowy peaks beyond a pine-covered valley"
-          caption="The valley lookout"
+          src="/images/guide/rest.jpg"
+          alt="A person resting among flowers"
+          caption="Time to yourself"
         />
       </.gallery>
-      <.faq id="trail-questions" heading_level={3} title="Before you go">
+      <.faq id="trail-questions" heading_level={3} title="Getting started">
         <:intro>
-          <p>A few details for the morning walk.</p>
+          <p>Questions about the NewYou wellness programme.</p>
         </:intro>
-        <:item question="Where do we meet?">Meet beside the trail map at the forest entrance.</:item>
-        <:item question="What should I bring?">
-          Bring water, a snack and a layer for the breeze by the lake.
+        <:item question="What will I explore?">
+          Your temperament, energy, eating habits, movement and rest.
         </:item>
-        <:item question="Can I take the shorter route?">
-          Yes. Follow the lakeside loop back to the entrance.
+        <:item question="How long is the programme?">
+          There are four weeks of lessons and activities.
+        </:item>
+        <:item question="Can I work at my own pace?">
+          Yes. Choose a time for each lesson that suits your week.
         </:item>
       </.faq>
     </section>

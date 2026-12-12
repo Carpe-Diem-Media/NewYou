@@ -26,7 +26,7 @@
   scroll-snap-align: center;
 }
 .indigo-strip img:nth-child(even) { aspect-ratio: 1/2; }
-@media (width >= 744px) {
+@media (width >= theme(--breakpoint-design-tablet)) {
   .indigo-strip { @apply justify-center overflow-clip; }
 }
 
@@ -55,28 +55,28 @@
 .uniform-features article {
   @apply relative isolate grid grid-cols-2 items-center text-design-on-primary;
   gap: var(--fluid-space);
-  margin-inline: auto;
+  @apply mx-auto;
   max-inline-size: var(--content-width);
   padding-inline: var(--fluid-space);
-  --overhang: min(2vw, var(--space-lg));
 }
 .uniform-features article + article { margin-block-start: var(--fluid-space); }
 .uniform-features article::before {
   @apply absolute inset-x-0 -z-10 bg-design-ink-strong;
   content: "";
-  inset-block: var(--overhang);
+  inset-block: min(2vw, var(--space-lg));
   border-radius: var(--radius);
 }
 .uniform-features article > div {
   @apply grid gap-design-base;
-  padding-block: calc(var(--overhang) + var(--space-xl));
+  padding-block: calc(min(2vw, var(--space-lg)) + var(--space-xl));
 }
 .uniform-features img { @apply w-full object-cover; aspect-ratio: 1.15; border-radius: var(--radius); }
 .uniform-features article:nth-of-type(even) img { order: 1; }
 .uniform-features a { @apply bg-design-surface text-design-ink; }
 
 .process-delta ol, .timeline-bravo ol {
-  @apply select-none cursor-grab;
+  @apply cursor-grab;
+  user-select: none;
   scrollbar-width: none;
 }
 .process-delta ol {
@@ -85,13 +85,12 @@
   scroll-snap-type: x mandatory;
   overscroll-behavior-inline: contain;
 }
-.process-delta ol:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.process-delta ol:focus-visible { outline: calc(2 * var(--design-border-width)) solid var(--primary); outline-offset: -2px; }
 .process-delta li {
   @apply relative grid justify-items-center content-start gap-design-lg min-w-0 text-center;
   flex: 0 0 calc(100% / 3);
   scroll-snap-align: start;
   counter-increment: step;
-  --badge: clamp(3rem, 5vw, 4rem);
 }
 .process-delta img {
   @apply rounded-design-full object-cover;
@@ -101,7 +100,7 @@
 .process-delta li::before {
   @apply absolute grid place-items-center rounded-design-full bg-design-ink-strong text-design-on-primary font-design-bold;
   content: counter(step, decimal-leading-zero);
-  inline-size: var(--badge);
+  inline-size: clamp(var(--space-2xl), 5vw, calc(2 * var(--space-xl)));
   aspect-ratio: 1;
   inset-inline-start: 80%;
   inset-block-start: 0;
@@ -111,17 +110,18 @@
 .process-delta li:not(:last-child)::after {
   @apply absolute;
   content: "";
-  inset-inline-start: calc(80% + var(--badge) / 2 + var(--space-sm));
+  inset-inline-start: calc(80% + clamp(var(--space-2xl), 5vw, calc(2 * var(--space-xl))) / 2 + var(--space-sm));
   inset-block-start: 0;
   margin-block-start: 30%;
-  inline-size: calc(40% - var(--badge) / 2 - var(--space-base));
+  inline-size: calc(40% - clamp(var(--space-2xl), 5vw, calc(2 * var(--space-xl))) / 2 - var(--space-base));
   border-block-start: 1px dashed currentColor;
   opacity: .45;
 }
 .process-delta h3 { @apply font-design-bold text-design-body-md px-design-base; }
 .process-delta__controls { @apply flex justify-center items-center mt-design-xl gap-design-lg tabular-nums; }
 .process-delta button {
-  @apply grid place-items-center rounded-design-full border border-current;
+  @apply grid place-items-center rounded-design-full border;
+  border-color: currentColor;
   inline-size: var(--space-button-height);
   aspect-ratio: 1;
 }
@@ -177,18 +177,16 @@
 .alpha-timeline ol { @apply mx-auto; max-inline-size: 66rem; }
 .alpha-timeline li {
   @apply relative;
-  --axis: 50%;
-  --inset: calc(var(--axis) + var(--fluid-space));
-  padding-inline-end: var(--inset);
+  padding-inline-end: calc(50% + var(--fluid-space));
   text-align: end;
 }
-.alpha-timeline li:nth-child(even) { padding-inline: var(--inset) 0; text-align: start; }
+.alpha-timeline li:nth-child(even) { padding-inline: calc(50% + var(--fluid-space)) 0; text-align: start; }
 .alpha-timeline li:not(:last-child) { padding-block-end: var(--space-2xl); }
 .alpha-timeline li::before, .alpha-timeline li::after {
   @apply absolute;
   content: "";
   inset-block-start: .7em;
-  inset-inline-start: var(--axis);
+  inset-inline-start: 50%;
   translate: -50% 0;
 }
 .alpha-timeline li:not(:last-child)::before {
@@ -198,7 +196,8 @@
   opacity: .2;
 }
 .alpha-timeline li::after {
-  @apply rounded-design-full border-4 border-current;
+  @apply rounded-design-full border-4;
+  border-color: currentColor;
   background: var(--orb-saffron);
   inline-size: var(--space-base);
   aspect-ratio: 1;
@@ -206,7 +205,7 @@
 }
 .alpha-timeline li > p:first-child { @apply text-design-button-md font-design-medium; }
 .alpha-timeline h3 { @apply mt-design-xs mb-design-md; }
-@media (width < 744px) {
+@media (width < theme(--breakpoint-design-tablet)) {
   .hotel, .foxtrot, .uniform-features article { @apply grid-cols-1; }
   .hotel__copy { padding-block: var(--space-xl); }
   .hotel__photos { position: relative; inset: auto; block-size: 88vw; grid-template-columns: repeat(3, 1fr); grid-template-rows: 1fr 1fr; rotate: 0deg; }
@@ -219,9 +218,9 @@
   .process-delta li::after { display: none; }
   .foxtrot { padding-block: var(--space-xl); }
   .foxtrot .trail-copy { grid-row: 1; }
-  .foxtrot__photos { margin-inline: auto; inline-size: 85%; }
+  .foxtrot__photos { @apply mx-auto; inline-size: 85%; }
+  .alpha-timeline li::before, .alpha-timeline li::after { inset-inline-start: var(--space-sm); }
   .alpha-timeline li, .alpha-timeline li:nth-child(even) {
-    --axis: var(--space-sm);
     padding-inline: var(--space-xl) 0;
     text-align: start;
   }

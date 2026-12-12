@@ -6,7 +6,7 @@
 }
 .trail-copy__label {
   @apply uppercase text-design-button-md font-design-bold;
-  letter-spacing: .12em;
+  letter-spacing: var(--tracking-caption);
 }
 .trail-copy h2 {
   @apply font-design-bold leading-design-display-lg tracking-design-display-lg;
@@ -23,7 +23,7 @@
 }
 .trail-copy__actions a:hover { text-decoration: underline; }
 :is(.trail-copy, .bravo, .jakarta) :is(button, a):focus-visible {
-  outline: 3px solid currentColor;
+  outline: calc(3 * var(--design-border-width)) solid currentColor;
   outline-offset: var(--space-xxs);
 }
 .trail-copy__actions a:first-child:focus-visible { outline-color: var(--primary); }
@@ -54,7 +54,7 @@
 .jakarta__film > span {
   @apply absolute grid place-items-center bg-design-ink-strong text-design-on-primary rounded-design-full;
   inset: 0;
-  margin: auto;
+  @apply m-auto;
   inline-size: calc(var(--space-xl) * 2);
   block-size: calc(var(--space-xl) * 2);
 }
@@ -67,13 +67,13 @@
 .jakarta__note > .ds-design-icon { @apply mb-design-md; }
 .jakarta__note h3 { @apply text-design-heading-sm font-design-bold leading-design-heading-sm; }
 .jakarta__story { @apply justify-between gap-design-lg; }
-.jakarta__story blockquote { font-size: calc(var(--fluid-body) * 1.2); line-height: 1.4; }
+.jakarta__story blockquote { font-size: calc(var(--fluid-body) * 1.2); line-height: var(--leading-heading-sm); }
 .jakarta__story:first-child blockquote { font-size: calc(var(--fluid-body) * 1.5); }
 .jakarta__story figcaption { @apply flex items-center gap-design-md; }
 .jakarta__story figcaption img { @apply rounded-design-full; inline-size: var(--space-2xl); }
 .jakarta__story figcaption span { @apply block text-design-button-md text-design-ink-muted; }
 .jakarta__rating { @apply bg-design-ink-strong text-design-on-primary; }
-.jakarta__rating strong { font-size: var(--fluid-display); line-height: 1; color: var(--orb-saffron); }
+.jakarta__rating strong { font-size: var(--fluid-display); line-height: var(--leading-display-xl); color: var(--orb-saffron); }
 .jakarta__rating span { @apply font-design-bold; font-size: var(--fluid-body); }
 
 .tango, .uniform, .golf {
@@ -140,7 +140,7 @@
   block-size: var(--space-button-height);
 }
 .media-viewer__nav { @apply flex items-center justify-center gap-design-lg py-design-sm tabular-nums; }
-@media (width < 744px) {
+@media (width < theme(--breakpoint-design-tablet)) {
   .tango, .uniform, .golf, .jakarta__grid { grid-template-columns: 1fr; }
   .tango .trail-copy { grid-row: 1; }
   .golf__people figcaption { margin-block-start: calc(-1 * var(--space-base)); padding-inline: var(--space-sm); }

@@ -1,33 +1,33 @@
 .commerce {
-  max-width: 1200px;
-  margin: auto;
+  max-width: var(--content-width);
+  @apply m-auto;
   color: var(--secondary);
 }
 .commerce-heading {
   max-width: 690px;
-  margin-bottom: clamp(2rem, 5vw, 4rem);
+  margin-bottom: var(--space-xl);
 }
 .commerce-heading h2 {
-  font-size: clamp(2.2rem, 5vw, 4rem);
-  line-height: 1.05;
-  letter-spacing: -0.04em;
-  margin: 0.6rem 0 1rem;
+  font-size: var(--fluid-display);
+  line-height: var(--leading-display-xl);
+  letter-spacing: var(--tracking-heading-md);
+  margin: var(--space-sm) 0 var(--space-base);
 }
 .commerce-intro,
 .commerce p {
-  line-height: 1.55;
+  line-height: var(--leading-body-xs);
 }
 .commerce-eyebrow,
 .commerce-label {
-  font-size: 0.72rem;
-  font-weight: 700;
-  letter-spacing: 0.12em;
+  font-size: var(--text-caption);
+  font-weight: var(--weight-bold);
+  letter-spacing: var(--tracking-caption);
 }
 .commerce-offers,
 .commerce-account {
   display: grid;
   grid-template-columns: 1.3fr 1fr;
-  gap: 1.25rem;
+  gap: calc(var(--space-base) + var(--space-xxs));
 }
 .commerce-card,
 .commerce-summary,
@@ -36,21 +36,21 @@
 .commerce-state,
 .commerce-purchase {
   background: var(--surface);
-  border: 1px solid var(--hairline);
-  border-radius: 1rem;
-  padding: clamp(1.5rem, 3vw, 2.5rem);
+  border: var(--design-border-width) solid var(--hairline);
+  border-radius: var(--radius);
+  padding: var(--fluid-space);
 }
 .commerce-card h3,
 .commerce-state h3,
 .commerce-summary h3,
 .commerce-invoice h3 {
-  font-size: 1.5rem;
-  margin: 1rem 0 0.5rem;
+  font-size: var(--text-heading-sm);
+  margin: var(--space-base) 0 var(--space-sm);
 }
 .commerce-card ul {
-  padding-left: 1.25rem;
-  line-height: 2;
-  margin: 1.5rem 0;
+  padding-left: calc(var(--space-base) + var(--space-xxs));
+  line-height: var(--leading-body-xs);
+  margin: var(--space-lg) 0;
 }
 .commerce-card--dark {
   background: var(--secondary);
@@ -59,28 +59,28 @@
   flex-direction: column;
   align-items: flex-start;
   justify-content: flex-end;
-  min-height: 320px;
+  min-height: calc(20 * var(--space-base));
 }
 .commerce-light-link {
   color: var(--surface);
   text-decoration: underline;
   text-underline-offset: 0.25em;
-  margin-top: 1.5rem;
+  margin-top: var(--space-lg);
 }
 .commerce-price {
-  font-size: 2.5rem;
-  font-weight: 700;
-  letter-spacing: -0.04em;
+  font-size: var(--text-display-md);
+  font-weight: var(--weight-bold);
+  letter-spacing: var(--tracking-heading-md);
 }
 .commerce-price small {
-  font-size: 0.9rem;
-  font-weight: 400;
+  font-size: var(--text-button-md);
+  font-weight: var(--weight-regular);
   letter-spacing: 0;
 }
 .commerce-checkout {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(280px, 380px);
-  gap: clamp(2rem, 5vw, 5rem);
+  gap: var(--fluid-space);
   align-items: start;
 }
 .commerce-flow {
@@ -89,64 +89,64 @@
 .commerce-step {
   display: grid;
   grid-template-columns: 3rem 1fr;
-  gap: 1rem;
-  padding: 1.75rem 0;
-  border-top: 1px solid #d8d1cb;
+  gap: var(--space-base);
+  padding: var(--space-lg) 0;
+  border-top: var(--design-border-width) solid var(--hairline);
 }
 .commerce-step > span {
-  font-size: 0.8rem;
-  font-weight: 700;
+  font-size: var(--text-caption);
+  font-weight: var(--weight-bold);
 }
 .commerce-step h3 {
   margin: 0;
-  font-size: 1.3rem;
+  font-size: var(--text-body-md);
 }
 .commerce-step p {
-  margin: 0.5rem 0 1rem;
+  margin: var(--space-sm) 0 var(--space-base);
 }
 .commerce-options {
   border: 0;
   padding: 0;
-  margin: 1rem 0;
+  margin: var(--space-base) 0;
   display: grid;
-  gap: 0.6rem;
+  gap: var(--space-sm);
 }
 .commerce-options legend {
-  font-weight: 600;
-  margin-bottom: 0.7rem;
+  font-weight: var(--weight-medium);
+  margin-bottom: var(--space-md);
 }
 .commerce-options label {
   display: flex;
-  gap: 0.75rem;
+  gap: var(--space-md);
   align-items: center;
-  padding: 1rem;
-  border: 1px solid #d8d1cb;
-  border-radius: 0.6rem;
+  padding: var(--space-base);
+  border: var(--design-border-width) solid var(--hairline);
+  border-radius: var(--radius-sm);
   background: var(--surface);
 }
 .commerce-options small {
-  margin-left: auto;
+  @apply ml-auto;
 }
 .commerce-code {
   display: flex;
-  gap: 0.5rem;
-  margin-top: 0.4rem;
+  gap: var(--space-sm);
+  margin-top: var(--space-xs);
 }
 .commerce-code input {
   min-width: 0;
   flex: 1;
-  border: 1px solid #aaa;
-  border-radius: 0.4rem;
-  padding: 0.75rem;
+  border: var(--design-border-width) solid var(--hairline);
+  border-radius: var(--radius-sm);
+  padding: var(--space-md);
   background: var(--surface);
 }
 .commerce-code button,
 .commerce-outline {
-  border: 1px solid var(--secondary);
+  border: var(--design-border-width) solid var(--secondary);
   background: transparent;
-  border-radius: 999px;
-  padding: 0.7rem 1.25rem;
-  font-weight: 600;
+  border-radius: var(--radius-full);
+  padding: var(--space-md) calc(var(--space-base) + var(--space-xxs));
+  font-weight: var(--weight-medium);
   cursor: pointer;
 }
 .commerce-summary {
@@ -154,17 +154,17 @@
   top: 1rem;
 }
 .commerce-summary > p {
-  margin: 0.4rem 0 1.5rem;
+  margin: var(--space-xs) 0 var(--space-lg);
 }
 .commerce-line {
   display: flex;
   justify-content: space-between;
-  gap: 1rem;
-  border-top: 1px solid var(--hairline);
-  padding: 1rem 0;
+  gap: var(--space-base);
+  border-top: var(--design-border-width) solid var(--hairline);
+  padding: var(--space-base) 0;
 }
 .commerce-total {
-  font-size: 1.15rem;
+  font-size: var(--text-body-sm);
 }
 .commerce-full {
   display: flex;
@@ -172,28 +172,31 @@
   width: 100%;
   box-sizing: border-box;
 }
+.commerce-full + .commerce-note {
+  margin-top: var(--space-md);
+}
 .commerce-note {
-  font-size: 0.85rem;
-  color: #595653;
+  font-size: var(--text-button-md);
+  color: var(--ink-muted);
 }
 .commerce-state {
   max-width: 620px;
   text-align: center;
-  margin: auto;
+  @apply m-auto;
 }
 .commerce-state-icon {
   display: grid;
   place-items: center;
   background: var(--orb-saffron);
-  border-radius: 50%;
-  height: 4rem;
+  border-radius: var(--radius-full);
+  height: calc(4 * var(--space-base));
   width: 4rem;
-  margin: 0 auto 1rem;
-  font-size: 2rem;
+  margin: 0 auto var(--space-base);
+  font-size: var(--text-heading-md);
 }
 .commerce-state .frame-action {
   display: table;
-  margin: 1.5rem auto 1rem;
+  margin: var(--space-lg) auto var(--space-base);
 }
 .commerce-account .commerce-card {
   min-width: 0;
@@ -203,11 +206,11 @@
 }
 .commerce-purchase {
   display: flex;
-  gap: 1.5rem;
+  gap: var(--space-lg);
   align-items: center;
 }
 .commerce-purchase h3 {
-  margin: 0.5rem 0;
+  margin: var(--space-sm) 0;
 }
 .commerce-purchase p {
   margin: 0;
@@ -216,28 +219,28 @@
   display: grid;
   place-items: center;
   width: 5rem;
-  height: 5rem;
+  height: calc(5 * var(--space-base));
   flex: none;
   background: var(--orb-saffron);
-  border-radius: 0.6rem;
-  font-size: 2rem;
-  font-weight: 700;
+  border-radius: var(--radius-sm);
+  font-size: var(--text-heading-md);
+  font-weight: var(--weight-bold);
 }
 .commerce-purchase-links {
   display: grid;
-  gap: 0.5rem;
-  margin-left: auto;
+  gap: var(--space-sm);
+  @apply ml-auto;
 }
 .commerce-invoice {
-  max-width: 700px;
+  max-width: 900px;
 }
 .commerce-invoice-top {
   display: flex;
   justify-content: space-between;
-  gap: 1rem;
-  margin-bottom: 2rem;
+  gap: var(--space-base);
+  margin-bottom: var(--space-xl);
 }
-.commerce-invoice-top .ny-tag {
+.commerce-invoice-top .site-tag {
   align-self: start;
 }
 .commerce [hidden] {
@@ -246,10 +249,10 @@
 .commerce a:focus-visible,
 .commerce button:focus-visible,
 .commerce input:focus-visible {
-  outline: 3px solid var(--primary);
+  outline: calc(3 * var(--design-border-width)) solid var(--primary);
   outline-offset: 3px;
 }
-@media (max-width: 700px) {
+@media (width < theme(--breakpoint-design-desktop)) {
   .commerce-offers,
   .commerce-account,
   .commerce-checkout {
@@ -267,6 +270,17 @@
     margin-left: 0;
   }
   .commerce-step {
-    grid-template-columns: 2rem 1fr;
+    grid-template-columns: 1.5rem minmax(0, 1fr);
+    gap: var(--space-sm);
   }
+}
+
+.commerce-step,
+.commerce-code,
+.commerce-code input,
+.commerce-step > div {
+  min-width: 0;
+}
+.commerce-card ul {
+  list-style: disc;
 }

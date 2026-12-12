@@ -5,19 +5,21 @@ defmodule NewYouWeb.FrameSets.Participant do
       {:participant_welcome, "Welcome back", "Participant", "hills",
        [
          {:title, "Heading", "h2", "Welcome back"},
-         {:body, "Introduction", "p", "A little movement can make room for a better day."}
+         {:body, "Introduction", "p",
+          "How’s your energy today? Pick up your lesson or check in with yourself."}
        ]},
       {:plan_today, "Your plan for today", "Participant", "hills",
        [
          {:title, "Heading", "h2", "Your plan for today"},
-         {:body, "Introduction", ".participant__heading p", "Small steps, made for your day."}
+         {:body, "Introduction", ".participant__heading p",
+          "Your lessons and activities for today."}
        ]},
       {:continue_learning, "Pick up where you left off", "Participant", "forest",
        [
          {:title, "Heading", "h2", "Pick up where you left off"},
          {:body, "Introduction", ".participant__heading p",
           "Your next lesson is ready whenever you are."},
-         {:image_1, "Photo 1", "[data-photo=\"1\"]", "forest"}
+         {:image_1, "Photo 1", "[data-photo=\"1\"]", "sunrise"}
        ]},
       {:programme_progress, "Your programme journey", "Participant", "hills",
        [
@@ -47,23 +49,24 @@ defmodule NewYouWeb.FrameSets.Participant do
        [
          {:title, "Heading", "h2", "Look how far you have come"},
          {:body, "Introduction", ".participant__heading p",
-          "Every step counts, including the small ones."}
+          "See the lessons and activities you have completed."}
        ]},
       {:recommendations, "A little inspiration for you", "Participant", "hills",
        [
          {:title, "Heading", "h2", "A little inspiration for you"},
-         {:body, "Introduction", ".participant__heading p", "Ideas for your next small step."},
-         {:image_1, "Photo 1", "[data-photo=\"1\"]", "hills"},
-         {:image_2, "Photo 2", "[data-photo=\"2\"]", "meadow"},
-         {:image_3, "Photo 3", "[data-photo=\"3\"]", "hikers"}
+         {:body, "Introduction", ".participant__heading p",
+          "Lessons, recipes and events to explore."},
+         {:image_1, "Photo 1", "[data-photo=\"1\"]", "journal"},
+         {:image_2, "Photo 2", "[data-photo=\"2\"]", "wellness-bowl"},
+         {:image_3, "Photo 3", "[data-photo=\"3\"]", "community"}
        ]},
       {:saved, "Saved for later", "Participant", "forest",
        [
          {:title, "Heading", "h2", "Saved for later"},
          {:body, "Introduction", ".participant__heading p",
           "Your favourite ideas, all in one place."},
-         {:image_1, "Photo 1", "[data-photo=\"1\"]", "forest"},
-         {:image_2, "Photo 2", "[data-photo=\"2\"]", "meadow"}
+         {:image_1, "Photo 1", "[data-photo=\"1\"]", "sunrise"},
+         {:image_2, "Photo 2", "[data-photo=\"2\"]", "wellness-bowl"}
        ]},
       {:account_overview, "Your account", "Participant", "hills",
        [

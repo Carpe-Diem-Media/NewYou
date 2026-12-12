@@ -102,7 +102,7 @@ section.ds-action-section {
   .ds-action-section__link .ds-design-icon { transition: translate 160ms ease-out; }
   .ds-action-section__link:hover .ds-design-icon { translate: var(--space-xxs) 0; }
 }
-@container (width < 32rem) {
+@container (width < theme(--breakpoint-design-tablet)) {
   .ds-action-section__intro { gap: var(--space-base); }
   .ds-action-section__orb { inline-size: calc(2 * var(--space-2xl) - var(--space-base)); }
   .ds-action-section .ds-design-section-title { @apply text-design-display-sm leading-design-display-sm tracking-design-display-sm; }
@@ -135,12 +135,13 @@ section.ds-action-section {
   @apply text-design-ink-muted font-design-medium text-design-body-xs;
 }
 .trail-guide__cover figcaption { @apply mt-design-sm; }
-.trail-guide__preview {
+.trail-guide[data-preview] > .ds-section-heading { @apply sr-only; }
+.trail-guide[data-preview] {
   display: grid;
   gap: var(--section-space);
   padding-block-end: var(--section-space);
 }
-.trail-guide__preview > :is(.photo-gallery, .photo-faq) {
+.trail-guide[data-preview] > :is(.photo-gallery, .photo-faq) {
   inline-size: min(var(--content-width), 100% - 2 * var(--fluid-gutter));
   justify-self: center;
 }
