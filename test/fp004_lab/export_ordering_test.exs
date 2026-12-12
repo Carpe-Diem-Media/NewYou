@@ -147,32 +147,80 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
       assert {:ok, 1} = release(c, replacement)
     end
 
+    test "unavailable authority and request reads fail closed without consuming the grant", c do
+      token = issued!(generate(c))
+
+      for table <- ["fp004_lab_authorities", "fp004_lab_exports"] do
+        assert {:error, :unavailable} = blocked(table, fn -> release(c, token) end)
+        assert %{state: :ready, released_at: nil} = stored(c)
+      end
+
+      assert {:ok, 1} = release(c, token)
+    end
+
+    test "missing and malformed subjects and request identifiers are denied", c do
+      for subject <- [Ecto.UUID.generate(), "bad", nil] do
+        assert {:error, :denied} = request(%{c | subject: subject})
+      end
+
+      for id <- [Ecto.UUID.generate(), "bad", nil] do
+        assert {:error, :denied} = generation_status(generate(%{c | id: id}))
+      end
+    end
+
+    test "a failed request insert returns unavailable and leaves no new request", c do
+      Repo.query!(
+        "ALTER TABLE fp004_lab_exports ADD CONSTRAINT fail_insert CHECK (state <> 'requested') NOT VALID"
+      )
+
+      try do
+        assert {:error, :unavailable} = request(c)
+
+        assert %{rows: [[1]]} =
+                 Repo.query!("SELECT count(*) FROM fp004_lab_exports WHERE subject_id = $1", [
+                   Ecto.UUID.dump!(c.subject)
+                 ])
+      after
+        Repo.query!("ALTER TABLE fp004_lab_exports DROP CONSTRAINT fail_insert")
+      end
+
+      assert {:ok, _} = request(c)
+    end
+
     test "a locked owner read fails as unavailable rather than producing an empty capability",
          c do
-      # The reader needs its own top-level transaction so the public
-      # boundary, not an enclosing transaction, classifies the failed read.
-      assert {:ok, result} =
-               Repo.transaction(fn ->
-                 Repo.query!("LOCK TABLE fp004_lab_events IN ACCESS EXCLUSIVE MODE")
+      for table <- ["fp004_lab_events", "fp004_lab_policies"] do
+        assert {:error, :unavailable} = blocked(table, fn -> generation_status(generate(c)) end)
+        assert %{state: :requested, capability_digest: nil} = stored(c)
+      end
 
-                 Task.async(fn ->
-                   Sandbox.unboxed_run(Repo, fn ->
-                     Repo.query!("SET lock_timeout = '100ms'")
-
-                     try do
-                       generation_status(generate(c))
-                     after
-                       Repo.query!("RESET lock_timeout")
-                     end
-                   end)
-                 end)
-                 |> Task.await(5000)
-               end)
-
-      assert {:error, :unavailable} = result
-      assert %{state: :requested, capability_digest: nil} = stored(c)
       token = issued!(generate(c))
       assert {:ok, 1} = release(c, token)
+    end
+
+    defp blocked(table, operation) do
+      # Use a separate top-level transaction for the public failure boundary.
+      {:ok, result} =
+        Repo.transaction(fn ->
+          Repo.query!("LOCK TABLE #{table} IN ACCESS EXCLUSIVE MODE")
+
+          Task.async(fn -> run_with_lock_timeout(operation) end)
+          |> Task.await(5000)
+        end)
+
+      result
+    end
+
+    defp run_with_lock_timeout(operation) do
+      Sandbox.unboxed_run(Repo, fn ->
+        Repo.query!("SET lock_timeout = '100ms'")
+
+        try do
+          operation.()
+        after
+          Repo.query!("RESET lock_timeout")
+        end
+      end)
     end
 
     for change <- [:withdrawal, :review, :deletion] do
@@ -242,6 +290,25 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
       assert stored(c).released_at == committed.released_at
     end
 
+    test "release uses one decision instant and rejects equality with expiry", c do
+      token = issued!(generate(c))
+      cutoff = stored(c).expires_at
+      assert {:error, :denied} = release_at(c, token, cutoff)
+      assert %{state: :revoked, released_at: nil, capability_digest: nil} = stored(c)
+
+      other = fresh()
+      token = issued!(generate(other))
+      before = DateTime.add(stored(other).expires_at, -1, :microsecond)
+      assert {:ok, 1} = release_at(other, token, before)
+      assert %{state: :released, released_at: ^before} = stored(other)
+    end
+
+    defp release_at(c, token, instant) do
+      release_status(
+        FP004Lab.export_release(c.subject, c.owner, c.credentials, c.id, token, fn -> instant end)
+      )
+    end
+
     test "first use after restart revokes a dormant expired capability", c do
       token = issued!(generate(c))
       age(c)
@@ -258,7 +325,8 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
       for check <- [
             fn -> issued!(issued) end,
             fn -> assert {:error, :denied} = generation_status(issued) end,
-            fn -> FP004Lab.Fixture.projection!(released, 2) end,
+            fn -> FP004Lab.Fixture.assert_projection!(released, [%{value: "expected"}]) end,
+            fn -> FP004Lab.Fixture.assert_projection!(released, []) end,
             fn -> assert {:error, :denied} = release_status(released) end
           ] do
         error = assert_raise ExUnit.AssertionError, check
