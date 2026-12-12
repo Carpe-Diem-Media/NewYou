@@ -4,7 +4,8 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
 
     alias Ecto.Adapters.SQL.Sandbox
     alias NewYou.{FP004Lab, Repo}
-    alias NewYou.FP004Lab.{Authority, OrderedRace}
+    alias NewYou.FP004Lab.{Authority, Event, OrderedRace}
+    require Ash.Query
 
     setup_all do
       FP004Lab.Fixture.migrate()
@@ -15,11 +16,159 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
       FP004Lab.Fixture.subject()
     end
 
+    test "an independent snapshot cannot rely on a precommit insertion time", c do
+      observe = fn ->
+        # Unlocked committed snapshot on the third connection while history waits.
+        assert [] = stored(c.subject)
+        send(self(), {:decision, DateTime.utc_now()})
+      end
+
+      assert {{:ok, event}, {:ok, [visible]}} =
+               OrderedRace.observe(
+                 Authority,
+                 fn -> save(c, c.input) end,
+                 fn -> history(c) end,
+                 observe
+               )
+
+      assert_receive {:decision, decision_at}
+      assert DateTime.compare(visible.operation_at, decision_at) != :gt
+      assert visible.id == event.id and visible.version == 1
+      refute Map.has_key?(visible, :known_at)
+      assert DateTime.compare(visible.recorded_at, decision_at) != :gt
+      assert {:ok, [^visible]} = history(c)
+    end
+
+    test "a locked history read before a write excludes the later accepted version", c do
+      assert {{:ok, []}, {:ok, event}} =
+               OrderedRace.run(Authority, fn -> history(c) end, fn -> save(c, c.input) end)
+
+      assert {:ok, [persisted]} = history(c)
+      assert persisted.id == event.id and persisted.version == 1
+    end
+
+    test "accepted authority survives rotation, review invalidation and suppression", c do
+      assert {:ok, first} = save(c, c.input)
+      assert first.reviewed_generation == 1
+      assert first.subject_id == c.subject and first.source == :synthetic_self_report
+      assert_context(first, c.credentials)
+
+      current =
+        Enum.reduce([:session, :right, :purpose], c.credentials, fn key, credentials ->
+          {:ok, replacement} = FP004Lab.rotate(c.subject, c.owner, key)
+          Map.put(credentials, key, replacement)
+        end)
+
+      assert :ok = FP004Lab.invalidate_review(c.subject, c.owner)
+      assert {:error, _} = FP004Lab.write(c.subject, current, c.input)
+      assert :ok = FP004Lab.review(c.subject, c.owner)
+      assert {:ok, replay} = FP004Lab.write(c.subject, current, c.input)
+      assert replay.id == first.id
+      assert_context(replay, c.credentials)
+      assert replay.reviewed_generation == 1
+
+      edit =
+        Map.merge(c.input, %{
+          kind: :correction,
+          operation_id: Ecto.UUID.generate(),
+          parent_id: first.id,
+          value: "synthetic-b"
+        })
+
+      assert {:ok, second} = FP004Lab.write(c.subject, current, edit)
+      assert second.reviewed_generation == 2
+      assert_context(second, current)
+      assert :ok = FP004Lab.suppress(c.subject, c.owner)
+      assert {:error, _} = FP004Lab.history(c.subject, current)
+      assert [^replay, persisted] = stored(c.subject)
+      assert persisted.id == second.id and persisted.reviewed_generation == 2
+      assert_context(persisted, current)
+    end
+
+    defp assert_context(event, credentials) do
+      encoded = :erlang.term_to_binary(event)
+
+      for {key, field} <- [session: :session_ref, right: :right_ref, purpose: :purpose_ref] do
+        raw = Map.fetch!(credentials, key)
+        digest = :crypto.hash(:sha256, [event.subject_id, Atom.to_string(key), raw])
+        assert Map.fetch!(event, field) == Base.encode16(digest)
+        assert :nomatch = :binary.match(encoded, raw)
+      end
+    end
+
+    defp stored(subject) do
+      Event
+      |> Ash.Query.filter(subject_id == ^subject)
+      |> Ash.Query.sort(version: :asc)
+      |> Ash.read!(authorize?: false)
+    end
+
+    test "the database rejects a foreign parent even behind the private action", c do
+      other = FP004Lab.Fixture.subject()
+      assert {:ok, parent} = save(c, c.input)
+      assert {:ok, foreign} = save(other, other.input)
+
+      attrs =
+        parent
+        |> Map.take([
+          :subject_id,
+          :effective_at,
+          :operation_at,
+          :reviewed_generation,
+          :session_ref,
+          :right_ref,
+          :purpose_ref
+        ])
+        |> Map.merge(%{
+          version: 2,
+          kind: :correction,
+          operation_id: Ecto.UUID.generate(),
+          value: "synthetic-b",
+          parent_id: foreign.id
+        })
+
+      assert {:error, %Ash.Error.Invalid{errors: errors}} =
+               Ash.create(Event, attrs, action: :record, authorize?: false)
+
+      assert Enum.any?(
+               errors,
+               &match?(%{field: :parent_id, message: "wrong subject lineage"}, &1)
+             )
+
+      assert {:ok, child} =
+               Ash.create(Event, %{attrs | parent_id: parent.id},
+                 action: :record,
+                 authorize?: false
+               )
+
+      assert {:ok, [_, saved]} = history(c)
+      assert saved.id == child.id and saved.parent_id == parent.id
+      assert {:ok, [only]} = history(other)
+      assert only.id == foreign.id
+    end
+
+    test "a shared operation UUID never selects the other subject's event", c do
+      other = FP004Lab.Fixture.subject()
+      request = %{c.input | value: "synthetic-b"}
+      assert {:ok, a} = save(c, c.input)
+      assert {:ok, b} = save(other, request)
+      assert a.id != b.id and a.operation_id == b.operation_id
+
+      for {actor, input, original, stranger} <- [{c, c.input, a, other}, {other, request, b, c}] do
+        assert {:ok, replay} = save(actor, input)
+        assert replay.id == original.id and replay.subject_id == actor.subject
+        assert {:error, :denied} = save(actor, %{input | value: "synthetic"})
+        assert {:error, :denied} = FP004Lab.history(actor.subject, stranger.credentials)
+        assert {:ok, [only]} = history(actor)
+        assert only.id == original.id and only.value == input.value
+      end
+    end
+
     test "simultaneous equivalent submissions return one committed observation", c do
       save = fn -> save(c, c.input) end
       assert {{:ok, first}, {:ok, replay}} = OrderedRace.run(Authority, save, save)
       assert replay.id == first.id
-      assert replay.known_at == first.known_at
+      assert replay.recorded_at == first.recorded_at
       assert {:ok, [only]} = history(c)
       assert only.id == first.id
     end
@@ -57,7 +206,7 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
         assert {:ok, [_, accepted]} = history(c)
         assert accepted.parent_id == base.id and accepted.operation_id == first.operation_id
         assert {:ok, replay} = save(c, first)
-        assert replay.id == accepted.id and replay.known_at == accepted.known_at
+        assert replay.id == accepted.id and replay.recorded_at == accepted.recorded_at
         assert {:error, _} = save(c, %{first | value: late.value})
         assert {:error, _} = save(c, late)
         assert {:ok, [_, ^accepted]} = history(c)
@@ -79,7 +228,7 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
 
         for {request, original, altered} <- [{a, one, b.value}, {b, two, a.value}] do
           assert {:ok, replay} = save(c, request)
-          assert replay.id == original.id and replay.known_at == original.known_at
+          assert replay.id == original.id and replay.recorded_at == original.recorded_at
           assert {:error, _} = save(c, %{request | value: altered})
         end
 
@@ -159,7 +308,7 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
       assert {:ok, []} = history(c)
       assert {:ok, accepted} = save(c, %{c.input | value: "synthetic-b"})
       assert {:ok, [only]} = history(c)
-      assert accepted.id == only.id
+      assert accepted.id == only.id and only.version == 1
     end
 
     test "an empty review cannot outlive an owner inventory change", c do
@@ -215,7 +364,7 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
       assert {:ok, [committed]} = history(c)
       assert {:error, _} = save(c, %{c.input | value: "synthetic-b"})
       assert {:ok, replay} = save(c, c.input)
-      assert replay.id == committed.id and replay.known_at == committed.known_at
+      assert replay.id == committed.id and replay.recorded_at == committed.recorded_at
       assert {:ok, [_]} = history(c)
     end
 
@@ -254,7 +403,9 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
         suppressed: Map.take(other, [:subject, :credentials, :input]),
         stale: Map.take(stale, [:subject, :credentials, :input]),
         id: first.id,
-        second: second.id
+        second: second.id,
+        recorded_at: first.recorded_at,
+        session_ref: first.session_ref
       }
 
       true = Port.command(port, Jason.encode!(payload) <> "\n")

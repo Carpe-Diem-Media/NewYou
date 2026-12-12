@@ -1,7 +1,7 @@
 defmodule NewYou.FP004Lab.Restart do
   @moduledoc false
   def check do
-    # Only a private pipe carries the two disposable fixture identities.
+    # Only a private pipe carries the disposable fixture identities.
     System.fetch_env!("NEWYOU_DISPOSABLE_TEST_ID")
     alias NewYou.FP004Lab
     :ok = Ecto.Adapters.SQL.Sandbox.checkout(NewYou.Repo, sandbox: false)
@@ -11,7 +11,9 @@ defmodule NewYou.FP004Lab.Restart do
       "suppressed" => suppressed,
       "stale" => stale,
       "id" => id,
-      "second" => second
+      "second" => second,
+      "recorded_at" => recorded_at,
+      "session_ref" => session_ref
     } = IO.gets("") |> Jason.decode!()
 
     operation = fn row ->
@@ -30,8 +32,19 @@ defmodule NewYou.FP004Lab.Restart do
        FP004Lab.write(row["subject"], credentials, input)}
     end
 
-    {{:ok, [%{id: ^id, value: "synthetic-a"}, %{id: ^second, value: "synthetic-b"}]},
-     {:ok, %{id: ^id}}} = operation.(live)
+    {{:ok, [first, %{id: ^second, value: "synthetic-b", version: 2}]}, {:ok, replay}} =
+      operation.(live)
+
+    %{
+      id: ^id,
+      value: "synthetic-a",
+      version: 1,
+      reviewed_generation: 1,
+      session_ref: ^session_ref
+    } = first
+
+    true = DateTime.to_iso8601(first.recorded_at) == recorded_at
+    true = first == replay
 
     {{:error, :denied}, {:error, :denied}} = operation.(stale)
     {{:error, :denied}, {:error, :denied}} = operation.(suppressed)
