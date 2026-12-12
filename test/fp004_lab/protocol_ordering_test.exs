@@ -357,6 +357,8 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
       assert first.id != second.id
       assert {:ok, check2} = prepare(c, second)
 
+      assert_withdrawal_rollback()
+
       assert {:ok, {:error, _}} =
                race(fn -> Protocol.withdraw(@scope, @owner, 2) end, fn ->
                  check2.(c.subject, c.credentials)
@@ -365,6 +367,27 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
       assert {:error, _} = Protocol.activate(@scope, @owner, 2)
       assert {:ok, history} = Protocol.history(@scope, @owner)
       assert Enum.sort(Enum.map(history, &{&1.version, &1.id})) == [{1, first.id}, {2, second.id}]
+    end
+
+    defp assert_withdrawal_rollback do
+      # The source UPDATE follows the obligation INSERT in this transaction.
+      Repo.query!(
+        "ALTER TABLE fp004_protocol_scopes ADD CONSTRAINT fail_withdrawal CHECK (active_version IS NOT NULL) NOT VALID"
+      )
+
+      try do
+        assert {:error, :technical_failure} = Protocol.withdraw(@scope, @owner, 2)
+        assert {:ok, nil} = Protocol.Audit.obligation(@scope, 2)
+
+        assert {:ok, %{active_version: 2, withdrawals: %{}} = source} =
+                 Protocol.Scope
+                 |> Ash.Query.filter(scope == ^@scope)
+                 |> Ash.read_one(authorize?: false)
+
+        assert source.withdrawals == %{}
+      after
+        Repo.query!("ALTER TABLE fp004_protocol_scopes DROP CONSTRAINT fail_withdrawal")
+      end
     end
 
     defp race(first, second), do: OrderedRace.run(Protocol.Scope, first, second)
