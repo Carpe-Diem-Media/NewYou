@@ -231,7 +231,7 @@ if Mix.env() == :test do
 
     defp handoff({:ok, :unresolved}, credentials, %{purchase_id: id} = snapshot, locale) do
       case HostedCheckout.recover(credentials, snapshot, @scope) do
-        {:ok, %{status: :retained}} ->
+        {:ok, %{status: :retained, authorization_url: url}} when is_binary(url) and url != "" ->
           handoff_copy(id, locale, "commerce.checkout.redirect.resume")
 
         _ ->

@@ -873,6 +873,7 @@ defmodule NewYou.Proof.DevelopmentCheckout do
       2_000 -> raise "DEV proof receiver did not observe Initialize"
     end
 
+    retained = %{retained | authorization_url: nil}
     {:ok, ^retained} = HostedCheckout.recover(credentials, accepted, @scope)
     {:ok, ^retained} = HostedCheckout.initialize(credentials, accepted, @scope)
     assert_quiet()
