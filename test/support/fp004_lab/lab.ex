@@ -8,6 +8,19 @@ defmodule NewYou.FP004Lab do
   The verification flag is synthetic. Recovery matches the latest receipt on
   the locked subject/owner row during closure, with no immutable operation
   history, independent receipt expiry or Identity assurance.
+
+  The harness is trusted to supply the registered owner identifier. Matching
+  that identifier is not authentication: anyone who knows it can act as owner.
+
+  The synthetic actor is the subject reporting on their own behalf. The
+  reviewed generation and subject-scoped fingerprints identify the admitted
+  session, right and purpose without copying bearer values into history.
+
+  effective_at describes the assertion. operation_at and recorded_at describe
+  processing before commit. Only committed versions order acceptance within
+  this subject. A result inside an outer transaction is provisional. A later
+  decision must establish its own observed version and use time; neither
+  insertion time nor version proves that anyone relied on this assertion.
   """
   alias NewYou.FP004Lab.{Authority, Event, Intake}
   require Ash.Query
@@ -207,22 +220,12 @@ defmodule NewYou.FP004Lab do
   end
 
   def write(subject, credentials, input) do
-    transaction(fn ->
-      with {:ok, _} <- authorized(subject, credentials),
-           {:ok, events} <- events(subject) do
-        record(subject, input, events)
-      end
-    end)
+    transaction(fn -> record(subject, credentials, input, :generic) end)
   end
 
   @doc "Observations are independent. Replacements and retractions require a live parent ID."
   def save_intake(subject, credentials, input) do
-    intake_transaction(fn ->
-      with {:ok, _} <- authorized(subject, credentials),
-           {:ok, history} <- events(subject) do
-        record_intake(subject, input, history)
-      end
-    end)
+    intake_transaction(fn -> record(subject, credentials, input, :intake) end)
   end
 
   @doc "Derive synthetic participation progress from current accepted events."
@@ -235,48 +238,6 @@ defmodule NewYou.FP004Lab do
     end)
   end
 
-  defp record_intake(
-         subject,
-         %{operation_id: op, field: field, value: value, kind: kind, effective_at: %DateTime{}} =
-           input,
-         history
-       )
-       when is_binary(op) and kind in [:observation, :correction, :retraction] do
-    with [] <-
-           Map.keys(input) --
-             [:operation_id, :field, :value, :kind, :effective_at, :parent_id, :activation_id],
-         {:ok, ^op} <- Ecto.UUID.cast(op),
-         true <- Intake.allowed?(field, value) do
-      attrs = input |> Map.put_new(:parent_id, nil) |> Map.put_new(:activation_id, nil)
-
-      case Enum.find(history, &(&1.operation_id == op)) do
-        nil -> append_intake(subject, attrs, history)
-        existing -> replay(existing, attrs)
-      end
-    else
-      _ -> {:error, :invalid_payload}
-    end
-  end
-
-  defp record_intake(_, _, _), do: {:error, :invalid_payload}
-
-  defp append_intake(subject, attrs, history) do
-    valid_activation =
-      case attrs do
-        %{field: :conditional_detail, activation_id: id} ->
-          is_binary(id) and id == Intake.activation_id(history)
-
-        _ ->
-          is_nil(attrs.activation_id)
-      end
-
-    if valid_activation do
-      append(subject, attrs, history)
-    else
-      {:error, :invalid_lineage}
-    end
-  end
-
   def history(subject, credentials) do
     transaction(fn ->
       with {:ok, _} <- authorized(subject, credentials), do: events(subject)
@@ -285,30 +246,55 @@ defmodule NewYou.FP004Lab do
 
   @fields [:operation_id, :kind, :value, :parent_id, :effective_at]
 
-  defp record(
-         subject,
-         %{operation_id: op, effective_at: %DateTime{}, kind: kind, value: value} = input,
-         events
-       )
-       when is_binary(op) and kind in [:observation, :correction, :retraction] and
-              value in ["synthetic", "synthetic-a", "synthetic-b"] do
-    with [] <- Map.keys(input) -- @fields,
-         {:ok, ^op} <- Ecto.UUID.cast(op) do
-      attrs = Map.put_new(input, :parent_id, nil)
+  @intake_fields @fields ++ [:field, :activation_id]
 
-      case Enum.find(events, &(&1.operation_id == op)) do
-        nil ->
-          append(subject, attrs, events)
-
-        existing ->
-          replay(existing, attrs)
+  defp record(subject, credentials, input, scope) do
+    with {:ok, authority} <- authorized(subject, credentials),
+         {:ok, events} <- events(subject),
+         {:ok, attrs} <- payload(input, scope) do
+      case Enum.find(events, &(&1.operation_id == attrs.operation_id)) do
+        nil -> append(authority, attrs, events)
+        existing -> replay(existing, attrs)
       end
+    end
+  end
+
+  defp payload(%{operation_id: op, effective_at: %DateTime{}} = input, scope)
+       when is_binary(op) do
+    # Both interfaces share operation identity, including nil field and activation on generic writes.
+    attrs = Map.merge(%{parent_id: nil, value: nil, field: nil, activation_id: nil}, input)
+
+    with [] <- Map.keys(input) -- allowed_keys(scope),
+         {:ok, ^op} <- Ecto.UUID.cast(op),
+         true <- scope == :generic or attrs.field in Intake.fields(),
+         true <- valid_payload?(attrs) do
+      {:ok, attrs}
     else
       _ -> {:error, :invalid_payload}
     end
   end
 
-  defp record(_, _, _), do: {:error, :invalid_payload}
+  defp payload(_, _), do: {:error, :invalid_payload}
+
+  defp allowed_keys(:generic), do: @fields
+  defp allowed_keys(:intake), do: @intake_fields
+
+  defp valid_payload?(%{kind: :retraction, value: nil}), do: true
+
+  defp valid_payload?(%{kind: kind, field: nil, value: value})
+       when kind in [:observation, :correction],
+       do: value in ["synthetic", "synthetic-a", "synthetic-b"]
+
+  defp valid_payload?(%{kind: kind, field: field, value: value})
+       when kind in [:observation, :correction],
+       do: Intake.allowed?(field, value)
+
+  defp valid_payload?(_), do: false
+
+  defp valid_activation?(%{field: :conditional_detail, activation_id: id}, events),
+    do: is_binary(id) and id == Intake.activation_id(events)
+
+  defp valid_activation?(attrs, _events), do: is_nil(attrs.activation_id)
 
   defp replay(existing, attrs) do
     if Enum.all?(attrs, fn {key, val} -> equivalent?(Map.fetch!(existing, key), val) end),
@@ -316,12 +302,16 @@ defmodule NewYou.FP004Lab do
       else: {:error, :replay_mismatch}
   end
 
-  defp append(subject, attrs, events) do
-    if valid_parent?(attrs, events) do
+  defp append(authority, attrs, events) do
+    if valid_activation?(attrs, events) and valid_parent?(attrs, events) do
       Ash.create(
         Event,
         Map.merge(attrs, %{
-          subject_id: subject,
+          subject_id: authority.subject_id,
+          reviewed_generation: authority.reviewed_generation,
+          session_ref: fingerprint(authority, :session),
+          right_ref: fingerprint(authority, :right),
+          purpose_ref: fingerprint(authority, :purpose),
           version: length(events) + 1,
           operation_at: DateTime.utc_now()
         }),
@@ -333,13 +323,20 @@ defmodule NewYou.FP004Lab do
     end
   end
 
+  defp fingerprint(authority, key) do
+    credential = Map.fetch!(authority, Map.fetch!(@credentials, key))
+
+    :crypto.hash(:sha256, [authority.subject_id, Atom.to_string(key), credential])
+    |> Base.encode16()
+  end
+
   defp valid_parent?(%{kind: :observation, parent_id: parent}, _), do: is_nil(parent)
 
   defp valid_parent?(%{parent_id: parent} = attrs, events) do
     Enum.any?(
       events,
-      &(&1.id == parent and &1.kind != :retraction and &1.field == Map.get(attrs, :field) and
-          &1.activation_id == Map.get(attrs, :activation_id))
+      &(&1.id == parent and &1.kind != :retraction and &1.field == attrs.field and
+          &1.activation_id == attrs.activation_id)
     ) and
       not Enum.any?(events, &(&1.parent_id == parent))
   end

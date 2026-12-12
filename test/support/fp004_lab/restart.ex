@@ -1,7 +1,7 @@
 defmodule NewYou.FP004Lab.Restart do
   @moduledoc false
   def check do
-    # Only a private pipe carries the two disposable fixture identities.
+    # Only a private pipe carries the disposable fixture identities.
     System.fetch_env!("NEWYOU_DISPOSABLE_TEST_ID")
     alias NewYou.FP004Lab
     :ok = Ecto.Adapters.SQL.Sandbox.checkout(NewYou.Repo, sandbox: false)
@@ -11,7 +11,9 @@ defmodule NewYou.FP004Lab.Restart do
       "suppressed" => suppressed,
       "stale" => stale,
       "id" => id,
-      "second" => second
+      "second" => second,
+      "recorded_at" => recorded_at,
+      "session_ref" => session_ref
     } = IO.gets("") |> Jason.decode!()
 
     operation = fn row ->
@@ -30,8 +32,19 @@ defmodule NewYou.FP004Lab.Restart do
        FP004Lab.write(row["subject"], credentials, input)}
     end
 
-    {{:ok, [%{id: ^id, value: "synthetic-a"}, %{id: ^second, value: "synthetic-b"}]},
-     {:ok, %{id: ^id}}} = operation.(live)
+    {{:ok, [first, %{id: ^second, value: "synthetic-b", version: 2}]}, {:ok, replay}} =
+      operation.(live)
+
+    %{
+      id: ^id,
+      value: "synthetic-a",
+      version: 1,
+      reviewed_generation: 1,
+      session_ref: ^session_ref
+    } = first
+
+    true = DateTime.to_iso8601(first.recorded_at) == recorded_at
+    true = first == replay
 
     {{:error, :denied}, {:error, :denied}} = operation.(stale)
     {{:error, :denied}, {:error, :denied}} = operation.(suppressed)
@@ -43,7 +56,14 @@ defmodule NewYou.FP004Lab.Restart do
     alias NewYou.FP004Lab
     :ok = Ecto.Adapters.SQL.Sandbox.checkout(NewYou.Repo, sandbox: false)
 
-    %{"subject" => subject, "credentials" => creds, "id" => id, "input" => attrs} =
+    %{
+      "subject" => subject,
+      "credentials" => creds,
+      "id" => id,
+      "input" => attrs,
+      "session_ref" => session_ref,
+      "recorded_at" => recorded_at
+    } =
       IO.gets("") |> Jason.decode!()
 
     credentials = %{session: creds["session"], right: creds["right"], purpose: creds["purpose"]}
@@ -59,18 +79,37 @@ defmodule NewYou.FP004Lab.Restart do
       value: attrs["value"]
     }
 
-    {:ok, [%{id: ^active}, %{id: ^id, activation_id: ^active}]} =
-      FP004Lab.history(subject, credentials)
+    {:ok, [trigger, old, rival, reopened, committed]} = FP004Lab.history(subject, credentials)
+    true = old.activation_id == trigger.id and old.value == "present"
+    true = reopened.parent_id == rival.id
+    %{kind: :retraction, value: nil, id: ^active} = reopened
+
+    %{
+      id: ^id,
+      activation_id: ^active,
+      reviewed_generation: 1,
+      session_ref: ^session_ref,
+      version: 5
+    } = committed
+
+    true = DateTime.to_iso8601(committed.recorded_at) == recorded_at
 
     {:ok,
      %{
        activation_id: ^active,
-       version: 2,
+       version: 5,
        status: :partial,
        fields: %{conditional_detail: "negative"}
      }} = FP004Lab.progress(subject, credentials, :standard)
 
-    {:ok, %{id: ^id}} = FP004Lab.save_intake(subject, credentials, input)
+    {:ok, ^committed} = FP004Lab.save_intake(subject, credentials, input)
+
+    {:error, :invalid_lineage} =
+      FP004Lab.save_intake(subject, credentials, %{
+        input
+        | activation_id: trigger.id,
+          operation_id: Ecto.UUID.generate()
+      })
 
     {:error, :replay_mismatch} =
       FP004Lab.save_intake(subject, credentials, %{input | value: "present"})
