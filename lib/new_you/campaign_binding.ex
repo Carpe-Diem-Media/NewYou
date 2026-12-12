@@ -161,6 +161,20 @@ defmodule NewYou.CampaignBinding do
 
   defp valid_record?(_, _), do: false
 
+  if Mix.env() == :dev do
+    @doc false
+    def list_approval(feed) when feed in [:payment, :refund] do
+      with %{ledger_directory: directory} <- Application.get_env(:new_you, :campaign_binding),
+           {user, 0} <- System.cmd("id", ["-u"]),
+           {uid, ""} <- Integer.parse(String.trim(user)),
+           true <- private_directory?(directory, uid) do
+        private_file(Path.join(directory, "list-#{feed}.json"), uid, 4096)
+      else
+        _ -> :error
+      end
+    end
+  end
+
   defp private_directory?(path, uid) do
     case File.lstat(path) do
       {:ok, %File.Stat{type: :directory, uid: ^uid, mode: mode}} -> (mode &&& 0o7777) == 0o700

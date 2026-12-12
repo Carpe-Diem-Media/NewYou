@@ -123,14 +123,6 @@ defmodule NewYou.Commerce.PaystackCheckout do
 
       def build_list_page(_, _, _, _, _), do: {:error, :invalid_list_request}
 
-      defp collect_list_body({:data, chunk}, {request, response}) do
-        if byte_size(response.body) + byte_size(chunk) <= 262_144 do
-          {:cont, {request, %{response | body: response.body <> chunk}}}
-        else
-          {:halt, {request, %{response | body: :oversized}}}
-        end
-      end
-
       def build_verify(reference, %{port: port, certificate: certificate} = listener)
           when is_binary(reference) and port in 1..65_535 and is_binary(certificate) do
         loopback_request(:get, listener, "/transaction/verify/" <> reference, [])
@@ -223,6 +215,15 @@ defmodule NewYou.Commerce.PaystackCheckout do
       defp verify_listener(_, _, :valid, pin), do: {:valid, pin}
       defp verify_listener(_, pin, :valid_peer, pin), do: {:valid, pin}
       defp verify_listener(_, _, :valid_peer, _), do: {:fail, :unexpected_fixture_certificate}
+    end
+
+    @doc false
+    def collect_list_body({:data, chunk}, {request, response}) do
+      if byte_size(response.body) + byte_size(chunk) <= 262_144 do
+        {:cont, {request, %{response | body: response.body <> chunk}}}
+      else
+        {:halt, {request, %{response | body: :oversized}}}
+      end
     end
 
     @doc false

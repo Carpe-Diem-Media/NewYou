@@ -352,6 +352,13 @@ if Mix.env() in [:dev, :test] do
       end
     end
 
+    if Mix.env() == :dev do
+      @doc false
+      def reserve_list(binding, feed) when feed in [:payment, :refund] do
+        reserve(binding, "compatibility_#{feed}", [])
+      end
+    end
+
     defp reserve(%{expires_at: expiry, ledger_directory: path}, slot, preceding) do
       with true <- expiry > System.system_time(:second),
            {:ok, uid} <- current_uid(),
