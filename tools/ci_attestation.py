@@ -100,7 +100,7 @@ def verify_candidate(e: dict) -> None:
         by_name = {job.get("name"): job for job in application}
         require(len(by_name) == len(application), "duplicate application jobs")
         names = ("Discover application tests", "Static application checks", "DEV environment exclusion",
-                 "PROD environment exclusion", "Paystack fast proof", "Paystack worker recovery",
+                 "PROD environment exclusion", "Integrated workload proof", "Paystack fast proof", "Paystack worker recovery",
                  "Paystack PostgreSQL recovery", "Paystack unexpected Repo recovery", *(f"Test shard {n}" for n in range(1, 9)),
                  "Verify application coverage")
         for name in names:

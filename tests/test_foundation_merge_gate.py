@@ -22,7 +22,7 @@ class FoundationMergeGateTopologyTests(unittest.TestCase):
         workflow = (WORKFLOWS / "application-ci.yml").read_text()
         setup = (WORKFLOWS.parent / "actions/application-test-setup/action.yml").read_text()
         for job, command in (("discover", "tools.exunit_ci plan"), ("static", "mix check.static"),
-                             ("shards", "tools.exunit_ci execute")):
+                             ("workload", "tools.exunit_ci workload"), ("shards", "tools.exunit_ci execute")):
             with self.subTest(job=job):
                 block = re.split(r"\n  [\w-]+:\n", workflow.split(f"  {job}:\n", 1)[1])[0]
                 self.assertIn("runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}", block)
@@ -36,7 +36,7 @@ class FoundationMergeGateTopologyTests(unittest.TestCase):
         self.assertIn("run: mix check.deep", workflow)
         self.assertIn("if: inputs.deep_application_changes", workflow)
         coverage = workflow.split("  coverage:\n", 1)[1]
-        self.assertIn("needs: [discover, static, shards, dev-exclusion, prod-exclusion, paystack-fast, paystack-worker, paystack-postgres, paystack-repo-exit]", coverage)
+        self.assertIn("needs: [discover, static, shards, dev-exclusion, prod-exclusion, paystack-fast, paystack-worker, paystack-postgres, paystack-repo-exit, workload]", coverage)
         self.assertIn("if: always()", coverage)
         self.assertIn("Verify independent inventory", coverage)
 

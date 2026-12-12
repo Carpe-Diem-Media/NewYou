@@ -69,6 +69,29 @@ def capture_paystack(directory, lane):
     (directory / "scenarios.json").write_text(json.dumps(scenarios))
 
 
+WORKLOAD_JOB = "Integrated workload proof"
+WORKLOAD_FILE = "test/new_you/commerce/integrated_workload_test.exs"
+WORKLOAD_TEST = "test IW-01–04 signed replay overlaps a claim race and a reserved Verify interruption"
+
+
+def verify_workload_events(path):
+    declared, _, _ = observe(read_events(path), "execute", 288)
+    expected = (WORKLOAD_FILE, "NewYou.Commerce.IntegratedWorkloadTest", WORKLOAD_TEST, "")
+    require(declared[expected] == 1, "missing integrated workload execution")
+
+
+def capture_workload(directory):
+    binding = candidate()
+    directory.mkdir()
+    env = dict(os.environ, NEWYOU_CI_TEST_MODE="execute",
+               NEWYOU_CI_TEST_EVENTS=str((directory / "events.jsonl").resolve()))
+    env.pop("GH_TOKEN", None)
+    subprocess.run(["bash", "test/proof/well288_workload.sh"], env=env, check=True)
+    verify_workload_events(directory / "events.jsonl")
+    (directory / "job.json").write_text(json.dumps({**binding, "runner": os.environ["RUNNER_NAME"],
+        "allocation": os.environ["CI_TEST_DATABASE_ID"]}))
+
+
 def require(condition, message):
     if not condition:
         raise ValueError(message)
@@ -256,7 +279,7 @@ def format_seconds(value):
 def exact_attempt_jobs(api, binding):
     """Wait briefly for missing job fields using complete snapshots of one attempt."""
     endpoint = f"{api}/attempts/{binding['attempt']}/jobs?per_page=100"
-    proof_jobs = {*PAYSTACK_JOBS.values(), "Discover application tests",
+    proof_jobs = {*PAYSTACK_JOBS.values(), WORKLOAD_JOB, "Discover application tests",
                   *(f"Test shard {n}" for n in range(1, SHARDS + 1))}
     required_jobs = proof_jobs | {"Static application checks", "DEV environment exclusion",
                                   "PROD environment exclusion"}
@@ -368,6 +391,11 @@ def verify(directory, report):
                                "compile_seconds": phase_seconds(steps, "Compile DEV candidate"),
                                "proof_seconds": phase_seconds(steps, "Run isolated Paystack proof")}
     verify_paystack_scenarios(PAYSTACK_SCENARIOS, proof_results)
+    path, _, env = verified_job(directory, jobs, artifacts, WORKLOAD_JOB,
+                                "workload-proof" + suffix, binding)
+    require(env["allocation"] not in proof_allocations, "reused workload database allocation")
+    proof_allocations.add(env["allocation"])
+    verify_workload_events(path / "events.jsonl")
     path, discovery, _ = verified_job(directory, jobs, artifacts, "Discover application tests",
                                       "application-evidence-plan" + suffix, binding)
     manifest = json.loads((path / "plan.json").read_text())
@@ -448,6 +476,8 @@ def main():
     check = sub.add_parser("verify")
     check.add_argument("directory", type=Path)
     check.add_argument("report", type=Path)
+    workload = sub.add_parser("workload")
+    workload.add_argument("directory", type=Path)
     proof = sub.add_parser("paystack")
     proof.add_argument("directory", type=Path)
     proof.add_argument("lane", choices=PAYSTACK_SCENARIOS)
@@ -456,6 +486,8 @@ def main():
         plan(args.directory, args.seed)
     elif args.command == "execute":
         capture(args.directory, "execute", args.seed, args.files)
+    elif args.command == "workload":
+        capture_workload(args.directory)
     elif args.command == "paystack":
         capture_paystack(args.directory, args.lane)
     else:
