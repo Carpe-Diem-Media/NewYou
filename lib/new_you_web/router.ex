@@ -66,6 +66,15 @@ defmodule NewYouWeb.Router do
       pipe_through :browser
 
       live "/dashboard", DashboardLive, :index
+      live "/operations", OperationsLive, :centre
+      live "/operations/participants", OperationsLive, :participants
+      live "/operations/health", OperationsLive, :health
+      live "/operations/food", OperationsLive, :food
+      live "/operations/recipes", OperationsLive, :recipes
+      live "/operations/nutrition", OperationsLive, :nutrition
+      live "/operations/plans", OperationsLive, :plans
+      live "/operations/safety", OperationsLive, :safety
+      live "/operations/care", OperationsLive, :care
       live "/design-system", DesignSystemLive, :index
       live "/design-system/preview", DesignSystemLive, :preview
     end

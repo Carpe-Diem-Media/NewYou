@@ -116,3 +116,5 @@ html:has(.desk__drawer[open]) { overflow: hidden; }
   background: var(--ink-strong);
 }
 [data-theme=dark] .desk :focus-visible { outline-color: var(--surface); }
+
+.desk__split > :only-child { grid-column: 1 / -1; }

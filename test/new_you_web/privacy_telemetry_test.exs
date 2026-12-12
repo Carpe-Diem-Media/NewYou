@@ -6,6 +6,20 @@ defmodule NewYouWeb.PrivacyTelemetryTest do
   import Phoenix.LiveViewTest
 
   @endpoint NewYouWeb.Endpoint
+  @preview_paths [
+    "/dev/design-system",
+    "/dev/design-system/preview",
+    "/dev/dashboard",
+    "/dev/operations",
+    "/dev/operations/participants",
+    "/dev/operations/health",
+    "/dev/operations/food",
+    "/dev/operations/recipes",
+    "/dev/operations/nutrition",
+    "/dev/operations/plans",
+    "/dev/operations/safety",
+    "/dev/operations/care"
+  ]
 
   test "endpoint events redact transport and payload on every request path" do
     events = [[:well134, :browser, :start], [:well134, :browser, :stop]]
@@ -139,7 +153,7 @@ defmodule NewYouWeb.PrivacyTelemetryTest do
 
     try do
       for method <- [:get, :head],
-          path <- ["/dev/design-system", "/dev/design-system/preview", "/dev/dashboard"] do
+          path <- @preview_paths do
         conn =
           Phoenix.ConnTest.build_conn()
           |> Plug.Test.init_test_session(%{identity_token: "synthetic-session-bearer"})
@@ -188,7 +202,7 @@ defmodule NewYouWeb.PrivacyTelemetryTest do
     handler = attach(events)
 
     try do
-      for path <- ["/dev/design-system", "/dev/design-system/preview", "/dev/dashboard"] do
+      for path <- @preview_paths do
         conn =
           Phoenix.ConnTest.build_conn()
           |> Plug.Test.init_test_session(%{identity_token: "synthetic-session-bearer"})
@@ -293,7 +307,11 @@ defmodule NewYouWeb.PrivacyTelemetryTest do
       end)
       |> Enum.uniq()
 
-    assert views == [NewYouWeb.DashboardLive, NewYouWeb.DesignSystemLive]
+    assert views == [
+             NewYouWeb.DashboardLive,
+             NewYouWeb.OperationsLive,
+             NewYouWeb.DesignSystemLive
+           ]
   end
 
   test "production compiles neither guide dispatch nor its sessionless transport" do
@@ -317,7 +335,7 @@ defmodule NewYouWeb.PrivacyTelemetryTest do
     boundary = Module.concat(NewYouWeb, "DesignSystemProductionBoundary")
     endpoint = Module.concat(NewYouWeb, "DesignSystemProductionEndpoint")
 
-    for path <- ["/dev/design-system", "/dev/design-system/preview", "/dev/dashboard"] do
+    for path <- @preview_paths do
       conn = Phoenix.ConnTest.build_conn(:get, path)
       assert boundary.call(conn, []).status == 404
     end
