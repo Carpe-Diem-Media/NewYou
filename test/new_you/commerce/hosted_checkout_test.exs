@@ -403,6 +403,10 @@ defmodule NewYou.Commerce.HostedCheckoutTest do
     end
   end
 
+  test "withdrawal after the primary claim commits prevents the first POST" do
+    P805.with_fixture(fn -> interrupt_provider(:claim_committed, :ambiguous, :withdraw) end)
+  end
+
   test "only the paused winner can spend the primary release after concurrent recovery" do
     P805.with_fixture(fn -> interrupt_provider(:capability_committed, :retained, :release) end)
   end
@@ -468,10 +472,19 @@ defmodule NewYou.Commerce.HostedCheckoutTest do
 
       assert is_binary(ciphertext) == (status == :retained)
 
+      if finish == :withdraw do
+        withdraw_before_send(pid, monitor)
+        refute_received {^observed, _, _, _, _}
+      end
+
       Receiver.with_release_slot(:primary, fn slot ->
+        if finish == :kill and cut in [:claim_committed, :capability_committed] do
+          assert_locked_replays_denied(credentials, accepted)
+        end
+
         assert_provider_reads(credentials, accepted, reference, status)
         refute File.exists?(slot)
-        finish_provider(finish, pid, monitor, slot, reference)
+        unless finish == :withdraw, do: finish_provider(finish, pid, monitor, slot, reference)
       end)
 
       if finish == :kill,
@@ -517,6 +530,43 @@ defmodule NewYou.Commerce.HostedCheckoutTest do
       end)
 
     {handler, pid, monitor}
+  end
+
+  defp assert_locked_replays_denied(credentials, accepted) do
+    for operation <- [
+          &HostedCheckout.prepare/3,
+          &HostedCheckout.recover/3,
+          &HostedCheckout.initialize/3
+        ] do
+      replay = fn -> operation.(credentials, accepted, @provider_scope) end
+
+      with_primary_withdrawal(fn withdraw ->
+        assert {:error, :checkout_unavailable} =
+                 Receiver.blocked_replay(accepted.purchase_id, replay, withdraw)
+      end)
+
+      assert {:error, :checkout_unavailable} =
+               Receiver.replay_with_changed_key(accepted.purchase_id, replay)
+    end
+  end
+
+  defp with_primary_withdrawal(run) do
+    settings = Application.fetch_env!(:new_you, :paystack_test_checkout)
+
+    try do
+      run.(fn -> Application.delete_env(:new_you, :paystack_test_checkout) end)
+    after
+      Application.put_env(:new_you, :paystack_test_checkout, settings)
+    end
+  end
+
+  defp withdraw_before_send(pid, monitor) do
+    with_primary_withdrawal(fn withdraw ->
+      withdraw.()
+      send(pid, :release)
+      assert_receive {:DOWN, ^monitor, :process, ^pid, :normal}, 5_000
+      assert_received {:winner, {:error, :checkout_unavailable}}
+    end)
   end
 
   defp finish_provider(:kill, pid, monitor, _, _) do

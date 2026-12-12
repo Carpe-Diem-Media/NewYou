@@ -67,7 +67,7 @@ defmodule NewYou.Commerce.HostedCheckout do
     """
     def prepare(credentials, snapshot, scope) when scope in @checkout_scopes do
       with {:ok, settings} <- checkout_settings(scope, snapshot) do
-        with_source(credentials, snapshot, scope, fn
+        with_source(credentials, snapshot, scope, settings, fn
           nil, digest ->
             bind(snapshot.attempt_id, digest, scope, settings)
 
@@ -152,9 +152,12 @@ defmodule NewYou.Commerce.HostedCheckout do
     end
 
     defp claim_excess(id, operation, settings) do
-      with {:ok, binding, purchase} <- PaystackExcess.initialize_source_locked(id) do
+      with {:ok, binding, purchase} <- PaystackExcess.initialize_source_locked(id),
+           {:ok, ^settings} <- PaystackTestIntegration.excess_initialize_settings(id, operation) do
         {digest, payload} = excess_request(binding, purchase, settings)
         claim_excess_binding(binding, operation, digest, payload)
+      else
+        _ -> {:error, :checkout_unavailable}
       end
     end
 
@@ -340,11 +343,12 @@ defmodule NewYou.Commerce.HostedCheckout do
       # function could otherwise get an acknowledgement before a real COMMIT.
       with false <- Ash.DataLayer.in_transaction?(Purchase),
            {:ok, {:dispatch, attempt}} <-
-             with_source(credentials, snapshot, scope, fn attempt, _ ->
+             with_source(credentials, snapshot, scope, settings, fn attempt, _ ->
                claim(attempt, fields, settings)
              end),
-           true <- committed_claim?(attempt) do
-        checkpoint(:claim_committed)
+           true <- committed_claim?(attempt),
+           :ok <- checkpoint(:claim_committed),
+           {:ok, ^settings} <- checkout_settings(scope, snapshot) do
         send_once.(attempt)
         release_primary(attempt, credentials, snapshot, scope, settings)
       else
@@ -357,12 +361,9 @@ defmodule NewYou.Commerce.HostedCheckout do
       claim_id = attempt.claim_id
       reference = attempt.reference
 
-      with_source(credentials, snapshot, scope, fn
+      with_source(credentials, snapshot, scope, settings, fn
         %HostedDispatch{claim_id: ^claim_id, reference: ^reference} = current, _ ->
-          case checkout_settings(scope, snapshot) do
-            {:ok, ^settings} -> outcome(current, settings, :winner)
-            _ -> {:error, :checkout_unavailable}
-          end
+          outcome(current, settings, :winner)
 
         _, _ ->
           {:error, :checkout_unavailable}
@@ -391,7 +392,7 @@ defmodule NewYou.Commerce.HostedCheckout do
     """
     def recover(credentials, snapshot, scope) when scope in @checkout_scopes do
       with {:ok, settings} <- checkout_settings(scope, snapshot) do
-        with_source(credentials, snapshot, scope, fn
+        with_source(credentials, snapshot, scope, settings, fn
           nil, _ -> {:error, :checkout_unavailable}
           attempt, _ -> outcome(attempt, settings)
         end)
@@ -420,16 +421,24 @@ defmodule NewYou.Commerce.HostedCheckout do
 
     defp checkout_settings(_, _), do: {:error, :checkout_unavailable}
 
-    defp with_source(credentials, %{purchase_id: id} = snapshot, scope, operation) do
+    defp with_source(credentials, %{purchase_id: id} = snapshot, scope, settings, operation) do
+      # Approval can change while the purchase lock is contended.
+      authorized = fn attempt, digest ->
+        case checkout_settings(scope, snapshot) do
+          {:ok, ^settings} -> operation.(attempt, digest)
+          _ -> {:error, :checkout_unavailable}
+        end
+      end
+
       with {:ok, ^id} <- Ecto.UUID.cast(id),
-           {:ok, result} <- transact_source(credentials, id, snapshot, scope, operation) do
+           {:ok, result} <- transact_source(credentials, id, snapshot, scope, authorized) do
         {:ok, result}
       else
         _ -> {:error, :checkout_unavailable}
       end
     end
 
-    defp with_source(_, _, _, _), do: {:error, :checkout_unavailable}
+    defp with_source(_, _, _, _, _), do: {:error, :checkout_unavailable}
 
     defp transact_source(credentials, id, snapshot, scope, operation) do
       Repo.without_query_telemetry(fn ->

@@ -8446,6 +8446,8 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
     HostedCheckoutReceiver.with_bound_receiver(reply, fn listener, tag ->
       with_secondary_initialize_settings(binding, operation, listener, fn scope, settings ->
         assert_secondary_initialize(mode, binding, operation, tag, url)
+        assert_locked_secondary_denied(mode, source.purchase_id, binding.id, operation, scope)
+
         assert_changed_initialize_denied(binding, operation, scope, settings)
         refute_receive {^tag, _, _, _, _}
       end)
@@ -8825,6 +8827,40 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
       assert File.exists?(slot)
     end)
   end
+
+  defp assert_locked_secondary_denied(mode, purchase_id, id, operation, scope)
+       when mode in [:excess_initialize, :excess_initialize_lost] do
+    read = fn -> Ash.get!(PaystackExcessBinding, id, authorize?: false) end
+    before_replay = read.()
+    reference = before_replay.reference
+    status = if before_replay.initialize_capability, do: :retained, else: :ambiguous
+    replay = fn -> HostedCheckout.initialize_excess(id, operation) end
+
+    HostedCheckoutReceiver.with_release_slot(:secondary, fn slot ->
+      assert {:error, :checkout_unavailable} =
+               HostedCheckoutReceiver.blocked_replay(purchase_id, replay, fn ->
+                 System.delete_env(scope)
+               end)
+
+      System.put_env(scope, id <> ":" <> operation)
+
+      assert {:error, :checkout_unavailable} =
+               HostedCheckoutReceiver.replay_with_changed_key(purchase_id, replay)
+
+      assert {:ok,
+              %{
+                attempt_id: ^operation,
+                reference: ^reference,
+                status: ^status,
+                authorization_url: nil
+              }} = replay.()
+
+      refute File.exists?(slot)
+      assert read.() == before_replay
+    end)
+  end
+
+  defp assert_locked_secondary_denied(_, _, _, _, _), do: :ok
 
   defp assert_changed_initialize_denied(binding, operation, scope, settings) do
     Application.put_env(:new_you, :paystack_test_checkout, %{
