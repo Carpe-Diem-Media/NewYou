@@ -5,11 +5,12 @@
   "implementing_tickets": [
     "WELL-218",
     "WELL-190",
-    "WELL-198"
+    "WELL-198",
+    "WELL-289"
   ],
   "implementation_revision": {
-    "git_sha": "05d613228c7b1618bc893309e3949954acc14b11",
-    "semantics": "WELL-190 allows local DEV execution for an exact operator-approved Plan and current self-payer. HostedCheckout alone builds and runs Initialize after independently observing its newly committed dispatch claim. TEST fixture isolation, runtime activation, request redaction and no-retry behavior are verified locally. WELL-198 composes the same owner boundary for the exact locale-approved quote and original hosted attempt in the provider-disabled TEST fixture. In local TEST, this composition supports eligible Assessment, Plan and bundle."
+    "git_sha": "8045bf882c862eee35ac23a5ad603c02987a7817",
+    "semantics": "WELL-190 allows local DEV execution for an exact operator-approved Plan and current self-payer. HostedCheckout alone builds and runs Initialize after independently observing its newly committed dispatch claim. TEST fixture isolation, runtime activation, request redaction and no-retry behavior are verified locally. WELL-198 composes the same owner boundary for the exact locale-approved quote and original hosted attempt in the provider-disabled TEST fixture. In local TEST, this composition supports eligible Assessment, Plan and bundle. WELL-289. Only the winning Initialize execution may return the retained provider URL after current source, claim, payer, Privacy and settings checks and successful campaign release. Prepare, recovery and Initialize replay recheck exact settings under the purchase lock before returning identity and status without spending a release. Primary dispatch checks the same approval again after committing the claim and before sending. Denial leaves the claim consumed. Controlled local TEST fixtures remain resumable."
   },
   "authoritative_domain": "NewYou.Commerce",
   "collaborating_domains": [
@@ -151,7 +152,7 @@
         "Paystack/voelgoedwinkel/test/card scope"
       ],
       "returns": [
-        "Retained checkout URL, the original ambiguous attempt, or scoped denial."
+        "The original attempt status, or scoped denial. Only the authorized winner may receive its retained URL."
       ],
       "side_effects": [
         "Commit and independently observe one durable claim before the HTTP/1 POST. Encrypt a matching capability against the attempt binding before presentation."
@@ -290,7 +291,7 @@
           "Canonical capability URL and matching code for the exact integration"
         ],
         "side_effects": [
-          "Retain a fixture code or an authenticated encrypted provider capability once. The current payer can recover the original URL."
+          "Retain a fixture code or an authenticated encrypted provider capability once. Only the local fixture can return its URL again."
         ],
         "terminal": false,
         "source_ids": [
@@ -393,7 +394,7 @@
       ]
     },
     {
-      "summary": "A fresh BEAM recovers the committed capability without another send. An unreadable or missing capability leaves the original claim ambiguous.",
+      "summary": "A fresh BEAM recovers provider status without a URL or another send. The local fixture retains its URL. An unreadable or missing capability leaves the original claim ambiguous.",
       "source_ids": [
         "checkout",
         "recovery_test",
@@ -424,6 +425,7 @@
         "Ciphertext alteration or a different claim or reference fails authenticated capability recovery",
         "An ambient SSLKEYLOGFILE creates no key-log artifact during the synthetic TLS request",
         "MG-02 removes public Initialize builders and counts zero requests for missing preparation, an unauthorized payer and an outer transaction, with one request after a committed claim and zero on replay",
+        "WELL-289 pauses the winner after retention, races all primary reads, checks release and refusal, and kills before send or after retention. Session withdrawal during HTTP denies presentation. Independent PostgreSQL waits prove that withdrawal or a changed capability key denies all three primary reads for retained and ambiguous attempts. Withdrawal at claim_committed produces zero POSTs, and restored approval recovers only the original ambiguous status.",
         "MG-04 kills the initializing process after a valid provider response is encrypted and before persistence, then proves fresh-BEAM ambiguity with the original claim and no replay POST"
       ],
       "proves": "Exact accepted money, wrong source and scope denial, revoked and suppressed actor denial, quote-less and closed exclusions, zero local payments and rights, and preserved admission interlock.",
@@ -603,7 +605,7 @@
       "id": "dev_proof",
       "path": "test/proof/well190_dev_checkout.exs",
       "symbol": "defmodule NewYou.Proof.DevelopmentCheckout",
-      "sha256": "ace8283c788e09cc037486e43f8b6f470da71c48e61f5033b5e9a4e0256aa0ef"
+      "sha256": "3a114aaead24107a1ccc31cfff4135a24e1bddd5ddd6f5a3a679eb4369eb31dd"
     },
     {
       "id": "dev_proof_runner",
@@ -621,7 +623,7 @@
       "id": "checkout",
       "path": "lib/new_you/commerce/hosted_checkout.ex",
       "symbol": "defmodule NewYou.Commerce.HostedCheckout",
-      "sha256": "78df3412e351a30859e53f541e7d25d2828d03dc12f8eced85058e0ec45f8b1c"
+      "sha256": "fdc5bf760e37de0df1138e90e5c6fe694c222f0d97a88bfd07875db92a14d9ce"
     },
     {
       "id": "dispatch",
@@ -669,7 +671,7 @@
       "id": "binding_test",
       "path": "test/new_you/commerce/hosted_checkout_test.exs",
       "symbol": "defmodule NewYou.Commerce.HostedCheckoutTest",
-      "sha256": "45e9a6c3c08ca4bb0fcb8bbfca88796e2621387ea2c0fc45439cbb16492669e4"
+      "sha256": "4aae7856218870e4d4056699f1c3dd712f3a2ebbe11ab2daaf041cd37fda3e8e"
     },
     {
       "id": "recovery_test",
@@ -699,7 +701,7 @@
       "id": "receiver",
       "path": "test/support/commerce/hosted_checkout_receiver.ex",
       "symbol": "def with_receiver",
-      "sha256": "67ade54b2431ad1c761131a688198e6b4e8717ed68e250ed8ccfb76d092ee93b"
+      "sha256": "46d8a78d871773bc7dd6d4a80afefc9eb22e411bb8c3b9dce897b9b26d443c90"
     },
     {
       "id": "restart",

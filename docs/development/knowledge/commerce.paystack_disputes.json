@@ -7,7 +7,7 @@
     "WELL-262"
   ],
   "implementation_revision": {
-    "git_sha": "05d613228c7b1618bc893309e3949954acc14b11",
+    "git_sha": "8045bf882c862eee35ac23a5ad603c02987a7817",
     "semantics": "Controlled TEST dispute admission, source-bound TEST terminal qualification, one Commerce aggregate precedence reflected by Entitlements, bounded read/restart recovery, terminal contradiction fencing, and source-specific correction. Signed DEV dispute webhooks return HTTP 400 for every charge.dispute event and create no receipt, case, effect, or job. DEV dispute reads are denied before case reservation, legacy campaign reservation, and Finch. Request construction precedes reservation; stale expected rounds are rejected under the locked case before allowance mutation, and reservations still commit before I/O. Controlled synthetic TEST ingress and loopback reconciliation remain available. Restoration rechecks payer and recipient privacy before dispute-right mutation, delayed original Plan delivery, and every hosted component materialized under restored authority. A privacy-withheld hosted bundle leaves its admission unreconciled and consequence outstanding. Final loss ends only the affected right, including when delivery occurs later. A processed refund remains evidence until Entitlements applies the right transition. Partial bundle amounts remain unresolved without qualified component adjudication. Effective dispute access reads select the distinct persisted qualified_effect set in one bounded-result SQL statement, preserving the existing end > suspend > pending restore > none > correction > restore precedence across a single snapshot. Pending receipt and competing-correction fence checks remain owner-derived. The operator projection caps its displayed case list separately; the decisive access effect is never truncated by that display limit."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -778,7 +778,7 @@
       "id": "tests",
       "path": "test/new_you/commerce/paystack_refund_source_test.exs",
       "symbol": "NewYou.Commerce.PaystackRefundSourceTest",
-      "sha256": "a02e746c041f210acc2121fa608bdd80d2afca291712cb5bcdd071cb5f9dddf9"
+      "sha256": "9689f91d1576e54b9e4b1a0e5cff782593849ae0feb3c12b85a7be3737be1895"
     },
     {
       "id": "parser_tests",
@@ -910,7 +910,7 @@
       "id": "dev_webhook_proof",
       "path": "test/proof/well190_dev_checkout.exs",
       "symbol": "NewYou.Proof.DevelopmentCheckout",
-      "sha256": "ace8283c788e09cc037486e43f8b6f470da71c48e61f5033b5e9a4e0256aa0ef"
+      "sha256": "3a114aaead24107a1ccc31cfff4135a24e1bddd5ddd6f5a3a679eb4369eb31dd"
     },
     {
       "id": "campaign_transport",
@@ -934,7 +934,7 @@
       "id": "dispute_projection_test",
       "path": "test/new_you/commerce/paystack_refund_source_test.exs",
       "symbol": "test \"qualified dispute effect reads stay bounded beyond the operator case limit\"",
-      "sha256": "a02e746c041f210acc2121fa608bdd80d2afca291712cb5bcdd071cb5f9dddf9"
+      "sha256": "9689f91d1576e54b9e4b1a0e5cff782593849ae0feb3c12b85a7be3737be1895"
     }
   ]
 }

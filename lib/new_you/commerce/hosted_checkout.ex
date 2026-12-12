@@ -63,11 +63,11 @@ defmodule NewYou.Commerce.HostedCheckout do
 
     @doc """
     Persist the reference for this exact accepted snapshot as its current payer.
-    Replay recovers the same binding. This operation performs no HTTP.
+    Replay returns the same binding without a provider URL. This operation performs no HTTP.
     """
     def prepare(credentials, snapshot, scope) when scope in @checkout_scopes do
       with {:ok, settings} <- checkout_settings(scope, snapshot) do
-        with_source(credentials, snapshot, scope, fn
+        with_source(credentials, snapshot, scope, settings, fn
           nil, digest ->
             bind(snapshot.attempt_id, digest, scope, settings)
 
@@ -94,8 +94,8 @@ defmodule NewYou.Commerce.HostedCheckout do
 
     @doc """
     Initialize the configured South African TEST integration for the current payer's exact
-    prepared purchase. The approved attempt is bound at runtime. Replay recovers the
-    existing result without sending another request.
+    prepared purchase. Only the winning dispatch can release the retained provider
+    URL after a fresh authority check. Replay returns status without another request.
     """
     def initialize(credentials, snapshot, scope) when scope == @provider_scope do
       with {:ok, settings} <- checkout_settings(scope, snapshot),
@@ -117,8 +117,9 @@ defmodule NewYou.Commerce.HostedCheckout do
 
     @doc """
     Initialize the exact approved secondary TEST collection once. The accepted
-    purchase supplies the terms. Replay returns the retained capability or an
-    ambiguous result after the claim has committed.
+    purchase supplies the terms. Only the winner may release the retained URL
+    under current approval. Ambiguous results also require current authority.
+    Replay returns the original status without sending.
     """
     @spec initialize_excess(Ecto.UUID.t(), Ecto.UUID.t()) :: result()
     def initialize_excess(binding_id, operation_id) do
@@ -143,7 +144,7 @@ defmodule NewYou.Commerce.HostedCheckout do
           initialize_claimed_excess(binding, payload, operation, settings)
 
         {:ok, {:replay, binding}} ->
-          excess_outcome(binding, settings)
+          {:ok, excess_outcome(binding, settings)}
 
         _ ->
           {:error, :checkout_unavailable}
@@ -151,25 +152,33 @@ defmodule NewYou.Commerce.HostedCheckout do
     end
 
     defp claim_excess(id, operation, settings) do
-      with {:ok, binding, purchase} <- PaystackExcess.initialize_source_locked(id) do
-        terms = Map.take(purchase, [:amount_minor, :currency])
-
-        payload =
-          terms
-          |> initialize_payload(binding.reference, settings.email)
-          |> Map.update!(:amount, &Integer.to_string/1)
-
-        digest =
-          HostedDispatch.source_digest({
-            :paystack_secondary_initialize_v1,
-            @provider_scope,
-            purchase.id,
-            binding.primary_payment_id,
-            payload
-          })
-
+      with {:ok, binding, purchase} <- PaystackExcess.initialize_source_locked(id),
+           {:ok, ^settings} <- PaystackTestIntegration.excess_initialize_settings(id, operation) do
+        {digest, payload} = excess_request(binding, purchase, settings)
         claim_excess_binding(binding, operation, digest, payload)
+      else
+        _ -> {:error, :checkout_unavailable}
       end
+    end
+
+    defp excess_request(binding, purchase, settings) do
+      terms = Map.take(purchase, [:amount_minor, :currency])
+
+      payload =
+        terms
+        |> initialize_payload(binding.reference, settings.email)
+        |> Map.update!(:amount, &Integer.to_string/1)
+
+      digest =
+        HostedDispatch.source_digest({
+          :paystack_secondary_initialize_v1,
+          @provider_scope,
+          purchase.id,
+          binding.primary_payment_id,
+          payload
+        })
+
+      {digest, payload}
     end
 
     defp claim_excess_binding(
@@ -222,9 +231,9 @@ defmodule NewYou.Commerce.HostedCheckout do
                  action: :retain_initialize,
                  authorize?: false
                ) do
-          excess_outcome(retained, settings)
+          finish_excess(retained, settings, :winner)
         else
-          _ -> excess_outcome(binding, settings)
+          _ -> finish_excess(binding, settings, :status)
         end
       else
         _ -> {:error, :checkout_unavailable}
@@ -259,23 +268,49 @@ defmodule NewYou.Commerce.HostedCheckout do
       _ -> false
     end
 
-    defp excess_outcome(binding, settings) do
+    defp finish_excess(expected, settings, mode) do
+      operation = expected.initialize_operation_id
+      digest = expected.initialize_digest
+
+      Ash.transact(Purchase, fn ->
+        with {:ok, current, purchase} <- PaystackExcess.initialize_source_locked(expected.id),
+             ^operation <- current.initialize_operation_id,
+             ^digest <- current.initialize_digest,
+             {^digest, _} <- excess_request(current, purchase, settings),
+             true <- eligible_excess_result?(mode, current, expected),
+             {:ok, ^settings} <-
+               PaystackTestIntegration.excess_initialize_settings(current.id, operation) do
+          excess_outcome(current, settings, mode)
+        else
+          _ -> {:error, :checkout_unavailable}
+        end
+      end)
+      |> case do
+        {:ok, %__MODULE__{}} = result -> release_checkout(result, :secondary)
+        _ -> {:error, :checkout_unavailable}
+      end
+    end
+
+    defp eligible_excess_result?(:status, _, _), do: true
+
+    defp eligible_excess_result?(:winner, current, retained) do
+      current.initialize_capability == retained.initialize_capability and
+        PaystackExcess.secondary_observed?(current.reference) == {:ok, false}
+    end
+
+    defp excess_outcome(binding, settings, mode \\ :status) do
       {status, url} =
         case PaystackTestIntegration.unseal(binding, settings.capability_key) do
           {:ok, url} -> {:retained, url}
           :error -> {:ambiguous, nil}
         end
 
-      release_checkout(
-        {:ok,
-         %__MODULE__{
-           attempt_id: binding.initialize_operation_id,
-           reference: binding.reference,
-           status: status,
-           authorization_url: url
-         }},
-        :secondary
-      )
+      %__MODULE__{
+        attempt_id: binding.initialize_operation_id,
+        reference: binding.reference,
+        status: status,
+        authorization_url: if(mode == :winner, do: url)
+      }
     end
 
     if Mix.env() == :test do
@@ -308,17 +343,32 @@ defmodule NewYou.Commerce.HostedCheckout do
       # function could otherwise get an acknowledgement before a real COMMIT.
       with false <- Ash.DataLayer.in_transaction?(Purchase),
            {:ok, {:dispatch, attempt}} <-
-             with_source(credentials, snapshot, scope, fn attempt, _ ->
+             with_source(credentials, snapshot, scope, settings, fn attempt, _ ->
                claim(attempt, fields, settings)
              end),
-           true <- committed_claim?(attempt) do
-        checkpoint(:claim_committed)
+           true <- committed_claim?(attempt),
+           :ok <- checkpoint(:claim_committed),
+           {:ok, ^settings} <- checkout_settings(scope, snapshot) do
         send_once.(attempt)
-        recover(credentials, snapshot, scope)
+        release_primary(attempt, credentials, snapshot, scope, settings)
       else
         {:ok, %__MODULE__{}} = replay -> release_checkout(replay, :primary)
         _ -> {:error, :checkout_unavailable}
       end
+    end
+
+    defp release_primary(attempt, credentials, snapshot, scope, settings) do
+      claim_id = attempt.claim_id
+      reference = attempt.reference
+
+      with_source(credentials, snapshot, scope, settings, fn
+        %HostedDispatch{claim_id: ^claim_id, reference: ^reference} = current, _ ->
+          outcome(current, settings, :winner)
+
+        _, _ ->
+          {:error, :checkout_unavailable}
+      end)
+      |> release_checkout(:primary)
     end
 
     if Mix.env() == :test do
@@ -342,7 +392,7 @@ defmodule NewYou.Commerce.HostedCheckout do
     """
     def recover(credentials, snapshot, scope) when scope in @checkout_scopes do
       with {:ok, settings} <- checkout_settings(scope, snapshot) do
-        with_source(credentials, snapshot, scope, fn
+        with_source(credentials, snapshot, scope, settings, fn
           nil, _ -> {:error, :checkout_unavailable}
           attempt, _ -> outcome(attempt, settings)
         end)
@@ -371,16 +421,24 @@ defmodule NewYou.Commerce.HostedCheckout do
 
     defp checkout_settings(_, _), do: {:error, :checkout_unavailable}
 
-    defp with_source(credentials, %{purchase_id: id} = snapshot, scope, operation) do
+    defp with_source(credentials, %{purchase_id: id} = snapshot, scope, settings, operation) do
+      # Approval can change while the purchase lock is contended.
+      authorized = fn attempt, digest ->
+        case checkout_settings(scope, snapshot) do
+          {:ok, ^settings} -> operation.(attempt, digest)
+          _ -> {:error, :checkout_unavailable}
+        end
+      end
+
       with {:ok, ^id} <- Ecto.UUID.cast(id),
-           {:ok, result} <- transact_source(credentials, id, snapshot, scope, operation) do
+           {:ok, result} <- transact_source(credentials, id, snapshot, scope, authorized) do
         {:ok, result}
       else
         _ -> {:error, :checkout_unavailable}
       end
     end
 
-    defp with_source(_, _, _, _), do: {:error, :checkout_unavailable}
+    defp with_source(_, _, _, _, _), do: {:error, :checkout_unavailable}
 
     defp transact_source(credentials, id, snapshot, scope, operation) do
       Repo.without_query_telemetry(fn ->
@@ -667,7 +725,7 @@ defmodule NewYou.Commerce.HostedCheckout do
       _ -> :request_unavailable
     end
 
-    defp outcome(attempt, settings) do
+    defp outcome(attempt, settings, mode \\ :status) do
       {status, url} =
         case attempt do
           %{claim_id: nil} ->
@@ -675,7 +733,7 @@ defmodule NewYou.Commerce.HostedCheckout do
 
           %{integration: :voelgoedwinkel} ->
             case PaystackTestIntegration.unseal(attempt, settings.capability_key) do
-              {:ok, url} -> {:retained, url}
+              {:ok, url} -> {:retained, if(mode == :winner, do: url)}
               :error -> {:ambiguous, nil}
             end
 
