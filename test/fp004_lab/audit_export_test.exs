@@ -37,6 +37,131 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
     defp admission(id), do: Ash.get!(FP004Lab.ExportAdmission, id, authorize?: false)
     defp request(id), do: Ash.get!(FP004Lab.ExportRequest, id, authorize?: false)
 
+    defp expire(id) do
+      Ash.update!(request(id), %{expires_at: DateTime.add(DateTime.utc_now(), -1)},
+        action: :age_fixture,
+        authorize?: false
+      )
+    end
+
+    defp pause(input, boundary) do
+      parent = self()
+
+      barrier = fn attempt ->
+        send(parent, {:paused, self(), attempt})
+
+        receive do
+          :resume -> :ok
+        after
+          10_000 -> raise "attempt was not resumed"
+        end
+      end
+
+      {pid, ref} =
+        spawn_monitor(fn ->
+          result = observe(input, :complete, [{boundary, barrier}])
+
+          handoff =
+            receive do
+              {:synthetic_handoff, _, _} -> :started
+            after
+              0 -> :none
+            end
+
+          send(parent, {:result, self(), result, handoff})
+        end)
+
+      assert_receive {:paused, ^pid, attempt}, 5_000
+      {pid, ref, attempt}
+    end
+
+    defp recover_without_events(attempt) do
+      {:ok, result} =
+        Repo.transaction(fn ->
+          Repo.query!("LOCK TABLE fp004_lab_events IN ACCESS EXCLUSIVE MODE")
+          Task.async(fn -> FP004Lab.recover_unknown(attempt) end) |> Task.await()
+        end)
+
+      result
+    end
+
+    for {boundary, phase, state, outcome} <- [
+          {:after_admission, :admitted, :ready, :interrupted_before_release},
+          {:after_release, :released, :released, :interrupted_before_handoff}
+        ] do
+      test "recover a killed observer at #{boundary} without reading suppressed data" do
+        {c, id, _} = input = ready()
+        {pid, ref, attempt} = pause(input, unquote(boundary))
+        assert admission(attempt).phase == unquote(phase)
+        assert request(id).state == unquote(state)
+        assert {:error, :mismatch} = FP004Lab.recover_unknown(attempt)
+        Process.exit(pid, :kill)
+        assert_receive {:DOWN, ^ref, :process, ^pid, :killed}, 5_000
+        assert {:error, :mismatch} = FP004Lab.recover_unknown(attempt)
+        assert :ok = FP004Lab.suppress(c.subject, c.owner)
+        expire(id)
+        before = request(id)
+        assert {:ok, %{outcome: unquote(outcome)} = record} = recover_without_events(attempt)
+        assert {:ok, ^record} = FP004Lab.recover_unknown(attempt)
+        assert {:ok, ^record} = ExportAudit.observation(attempt)
+        assert admission(attempt).phase == unquote(outcome)
+        assert request(id) == before
+        assert {:error, :denied} = observe(input, :complete, [])
+        refute_received {:synthetic_handoff, _, _}
+      end
+
+      test "a live observer at #{boundary} keeps ownership until the deadline" do
+        {_, id, _} = input = ready()
+        {pid, ref, attempt} = pause(input, unquote(boundary))
+        assert {:error, :mismatch} = FP004Lab.recover_unknown(attempt)
+        assert {:ok, nil} = ExportAudit.observation(attempt)
+        send(pid, :resume)
+        assert_receive {:result, ^pid, {:ok, ^attempt}, :started}, 5_000
+        assert_receive {:DOWN, ^ref, :process, ^pid, :normal}, 5_000
+        assert {:ok, %{outcome: :complete}} = ExportAudit.observation(attempt)
+        assert request(id).state == :released
+      end
+
+      test "a stale observer at #{boundary} cannot overwrite recovery" do
+        {_, id, _} = input = ready()
+        {pid, ref, attempt} = pause(input, unquote(boundary))
+        expire(id)
+        assert {:ok, %{outcome: unquote(outcome)} = record} = FP004Lab.recover_unknown(attempt)
+        send(pid, :resume)
+        assert_receive {:result, ^pid, {:error, _}, :none}, 5_000
+        assert_receive {:DOWN, ^ref, :process, ^pid, :normal}, 5_000
+        assert {:ok, ^record} = ExportAudit.observation(attempt)
+        assert admission(attempt).phase == unquote(outcome)
+        assert request(id).state == unquote(state)
+      end
+    end
+
+    test "a rejected pending marker records failure and never reopens the release" do
+      {_, id, _} = input = ready()
+
+      Repo.query!(
+        "ALTER TABLE fp004_export_admissions ADD CONSTRAINT reject_pending CHECK (phase <> 'pending') NOT VALID"
+      )
+
+      try do
+        capture = fn attempt ->
+          send(self(), {:spent, attempt})
+          :ok
+        end
+
+        assert {:error, :unavailable} = observe(input, :complete, after_release: capture)
+        assert_received {:spent, attempt}
+        assert request(id).state == :released
+        assert admission(attempt).phase == :marker_failed
+        assert {:ok, %{outcome: :marker_failed} = record} = ExportAudit.observation(attempt)
+        assert {:ok, ^record} = FP004Lab.recover_unknown(attempt)
+        assert {:error, :denied} = observe(input, :complete, [])
+        refute_received {:synthetic_handoff, _, _}
+      after
+        Repo.query!("ALTER TABLE fp004_export_admissions DROP CONSTRAINT reject_pending")
+      end
+    end
+
     test "withdrawal commits after consumption but before the first byte" do
       {c, id, _} = input = ready()
 

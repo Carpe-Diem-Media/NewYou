@@ -1088,7 +1088,7 @@ defmodule NewYou.FP004Lab do
     # If the observer rolls back, recovery can lock authority and see :pending.
     pending =
       Task.async(fn ->
-        Ash.update(attempt, %{phase: :pending}, action: :advance, authorize?: false)
+        attempt |> transition(:pending) |> Ash.update(authorize?: false)
       end)
       |> Task.await()
 
@@ -1104,6 +1104,7 @@ defmodule NewYou.FP004Lab do
         end
 
       {:error, _} ->
+        observe!(attempt, :marker_failed)
         {:error, :unavailable}
     end
   end
@@ -1114,11 +1115,18 @@ defmodule NewYou.FP004Lab do
       authorize?: false
     )
 
-    advance!(attempt, if(outcome == :unknown, do: :unknown, else: :observed))
+    advance!(attempt, if(outcome in [:unknown, :marker_failed], do: outcome, else: :observed))
+  end
+
+  # An expired worker or a delayed marker write cannot overwrite recovery.
+  defp transition(attempt, phase) do
+    attempt
+    |> Ash.Changeset.for_update(:advance, %{phase: phase}, authorize?: false)
+    |> Ash.Changeset.filter(phase: attempt.phase)
   end
 
   defp advance!(attempt, phase),
-    do: Ash.update!(attempt, %{phase: phase}, action: :advance, authorize?: false)
+    do: attempt |> transition(phase) |> Ash.update!(authorize?: false)
 
   defp deny(attempt, phase) do
     advance!(attempt, phase)
