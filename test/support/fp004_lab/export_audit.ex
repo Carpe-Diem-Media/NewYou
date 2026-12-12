@@ -42,7 +42,7 @@ defmodule NewYou.FP004Lab.ExportAudit do
   defp recover(id) do
     with {:ok, %ExportAdmission{request_id: request_id}} <-
            Ash.get(ExportAdmission, id, authorize?: false),
-         {:ok, %ExportRequest{authority_id: authority_id}} <-
+         {:ok, %ExportRequest{authority_id: authority_id, expires_at: expires_at}} <-
            Ash.get(ExportRequest, request_id, authorize?: false),
          {:ok, %Authority{}} <-
            Authority
@@ -50,15 +50,37 @@ defmodule NewYou.FP004Lab.ExportAudit do
            |> Ash.Query.lock("FOR UPDATE SKIP LOCKED")
            |> Ash.read_one(authorize?: false),
          {:ok, attempt} <- locked(id) do
-      case attempt.phase do
-        :pending -> append(attempt, :initial, :unknown, :unknown)
-        phase when phase in [:unknown, :reconciled] -> record(id, :unknown)
-        _ -> {:error, :mismatch}
-      end
+      recover_phase(attempt, expires_at)
     else
       _ -> {:error, :mismatch}
     end
   end
+
+  # Before pending there may be a live owner between transactions. The
+  # request deadline ends its right to progress. No sink runs before pending.
+  defp recover_phase(%{phase: phase} = attempt, expires_at)
+       when phase in [:admitted, :released] do
+    if DateTime.compare(expires_at, DateTime.utc_now()) == :gt do
+      {:error, :mismatch}
+    else
+      outcome =
+        if phase == :admitted, do: :interrupted_before_release, else: :interrupted_before_handoff
+
+      append(attempt, :initial, outcome, outcome)
+    end
+  end
+
+  defp recover_phase(%{phase: :pending} = attempt, _),
+    do: append(attempt, :initial, :unknown, :unknown)
+
+  defp recover_phase(%{phase: phase, id: id}, _) when phase in [:unknown, :reconciled],
+    do: record(id, :unknown)
+
+  defp recover_phase(%{phase: phase, id: id}, _)
+       when phase in [:interrupted_before_release, :interrupted_before_handoff, :marker_failed],
+       do: record(id, phase)
+
+  defp recover_phase(_, _), do: {:error, :mismatch}
 
   def reconcile(id, proof) when is_binary(proof) do
     case Phoenix.Token.verify(NewYouWeb.Endpoint, "fp004-sink", proof, max_age: :infinity) do

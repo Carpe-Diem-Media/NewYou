@@ -532,6 +532,9 @@ defmodule NewYou.FP004Lab.ExportAdmission do
       constraints: [
         one_of: [
           :admitted,
+          :interrupted_before_release,
+          :interrupted_before_handoff,
+          :marker_failed,
           :release_denied,
           :released,
           :handoff_denied,
@@ -581,7 +584,17 @@ defmodule NewYou.FP004Lab.ExportObservation do
 
     attribute :outcome, :atom,
       allow_nil?: false,
-      constraints: [one_of: [:none, :partial, :complete, :unknown]]
+      constraints: [
+        one_of: [
+          :none,
+          :partial,
+          :complete,
+          :unknown,
+          :interrupted_before_release,
+          :interrupted_before_handoff,
+          :marker_failed
+        ]
+      ]
   end
 
   identities do
