@@ -32,6 +32,7 @@ defmodule NewYou.FP004Lab.Migration do
       add :subject_id, references(:fp004_lab_authorities, column: :subject_id, type: :uuid),
         null: false
 
+      add :field, :text
       add :operation_id, :uuid, null: false
       add :kind, :text, null: false
       add :source, :text, null: false
@@ -60,19 +61,39 @@ defmodule NewYou.FP004Lab.Migration do
             with: [subject_id: :subject_id],
             name: :fp004_lab_parent_subject
           )
+
+      add :activation_id,
+          references(:fp004_lab_events,
+            type: :uuid,
+            with: [subject_id: :subject_id],
+            name: :fp004_lab_activation_subject
+          )
     end
 
     create unique_index(:fp004_lab_events, [:parent_id])
 
+    fields = Enum.map_join(NewYou.FP004Lab.Intake.fields(), ", ", &"'#{&1}'")
+
     create constraint(:fp004_lab_events, :fp004_lab_source,
-             check: "source = 'synthetic_self_report'"
+             check: """
+             source = 'synthetic_self_report' AND
+             (activation_id IS NOT NULL) = (field IS NOT DISTINCT FROM 'conditional_detail') AND
+             (field IS NULL OR field IN (#{fields})) AND (
+               kind = 'retraction' OR
+               (field IS NULL AND value IN ('synthetic', 'synthetic-a', 'synthetic-b')) OR
+               (field IS NOT NULL AND (
+                 value IN ('negative', 'unknown', 'present') OR
+                 (field = 'supplement' AND value = 'not_tested') OR
+                 (field IN ('allergy', 'intolerance', 'supplement') AND value = 'prefer_not_to_answer')
+               ))
+             )
+             """
            )
 
     create constraint(:fp004_lab_events, :fp004_lab_kind,
              check: """
              (kind = 'retraction' AND parent_id IS NOT NULL AND value IS NULL)
              OR (kind IN ('observation', 'correction') AND value IS NOT NULL
-                 AND value IN ('synthetic', 'synthetic-a', 'synthetic-b')
                  AND (kind = 'observation') = (parent_id IS NULL))
              """
            )

@@ -15,7 +15,7 @@ defmodule NewYou.FP004Lab do
   decision must establish its own observed version and use time; neither
   insertion time nor version proves that anyone relied on this assertion.
   """
-  alias NewYou.FP004Lab.{Authority, Event}
+  alias NewYou.FP004Lab.{Authority, Event, Intake}
   require Ash.Query
 
   def register(subject, session, right, purpose, owner) do
@@ -137,6 +137,72 @@ defmodule NewYou.FP004Lab do
     end)
   end
 
+  @doc "Observations are independent. Replacements and retractions require a live parent ID."
+  def save_intake(subject, credentials, input) do
+    intake_transaction(fn ->
+      with {:ok, authority} <- authorized(subject, credentials),
+           {:ok, history} <- events(subject) do
+        record_intake(authority, input, history)
+      end
+    end)
+  end
+
+  @doc "Derive synthetic participation progress from current accepted events."
+  def progress(subject, credentials, catalogue) do
+    intake_transaction(fn ->
+      with {:ok, _} <- authorized(subject, credentials),
+           {:ok, history} <- events(subject) do
+        Intake.status(history, catalogue)
+      end
+    end)
+  end
+
+  defp record_intake(
+         authority,
+         %{operation_id: op, field: field, kind: kind, effective_at: %DateTime{}} =
+           input,
+         history
+       )
+       when is_binary(op) and kind in [:observation, :correction, :retraction] do
+    with [] <-
+           Map.keys(input) --
+             [:operation_id, :field, :value, :kind, :effective_at, :parent_id, :activation_id],
+         {:ok, ^op} <- Ecto.UUID.cast(op),
+         true <- Intake.allowed?(field, kind, Map.get(input, :value)) do
+      attrs =
+        input
+        |> Map.put_new(:value, nil)
+        |> Map.put_new(:parent_id, nil)
+        |> Map.put_new(:activation_id, nil)
+
+      case Enum.find(history, &(&1.operation_id == op)) do
+        nil -> append_intake(authority, attrs, history)
+        existing -> replay(existing, attrs)
+      end
+    else
+      _ -> {:error, :invalid_payload}
+    end
+  end
+
+  defp record_intake(_, _, _), do: {:error, :invalid_payload}
+
+  defp append_intake(authority, attrs, history) do
+    valid_activation =
+      case attrs do
+        %{field: :conditional_detail, activation_id: id} ->
+          is_binary(id) and id == Intake.activation_id(history)
+
+        _ ->
+          is_nil(attrs.activation_id)
+      end
+
+    if valid_activation do
+      append(authority, attrs, history)
+    else
+      {:error, :invalid_lineage}
+    end
+  end
+
   def history(subject, credentials) do
     transaction(fn ->
       with {:ok, _} <- authorized(subject, credentials), do: events(subject)
@@ -171,9 +237,10 @@ defmodule NewYou.FP004Lab do
   defp valid_payload?(_), do: false
 
   defp replay(existing, attrs) do
-    if Enum.all?(attrs, fn {key, val} -> equivalent?(Map.fetch!(existing, key), val) end),
-      do: {:ok, existing},
-      else: {:error, :replay_mismatch}
+    if existing.field == Map.get(attrs, :field) and
+         Enum.all?(attrs, fn {key, val} -> equivalent?(Map.fetch!(existing, key), val) end),
+       do: {:ok, existing},
+       else: {:error, :replay_mismatch}
   end
 
   defp append(authority, attrs, events) do
@@ -206,8 +273,12 @@ defmodule NewYou.FP004Lab do
 
   defp valid_parent?(%{kind: :observation, parent_id: parent}, _), do: is_nil(parent)
 
-  defp valid_parent?(%{parent_id: parent}, events) do
-    Enum.any?(events, &(&1.id == parent and &1.kind != :retraction)) and
+  defp valid_parent?(%{parent_id: parent} = attrs, events) do
+    Enum.any?(
+      events,
+      &(&1.id == parent and &1.kind != :retraction and &1.field == Map.get(attrs, :field) and
+          &1.activation_id == Map.get(attrs, :activation_id))
+    ) and
       not Enum.any?(events, &(&1.parent_id == parent))
   end
 
@@ -249,6 +320,25 @@ defmodule NewYou.FP004Lab do
     |> Ash.Query.filter(subject_id == ^subject)
     |> Ash.Query.sort(version: :asc)
     |> Ash.read(authorize?: false)
+  end
+
+  defp intake_transaction(fun) do
+    # Preserve expected pre-write rejections. Ash wraps rollback reasons in Ash.Error.
+    operation = fn ->
+      case fun.() do
+        {:error, reason}
+        when reason in [:invalid_payload, :invalid_lineage, :replay_mismatch, :invalid_catalogue] ->
+          {:rejected, reason}
+
+        result ->
+          result
+      end
+    end
+
+    case transaction(operation) do
+      {:rejected, reason} -> {:error, reason}
+      result -> result
+    end
   end
 
   defp transaction(fun) do

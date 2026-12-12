@@ -81,7 +81,12 @@ defmodule NewYou.FP004Lab.Event do
 
   postgres do
     table "fp004_lab_events"
-    foreign_key_names [{:parent_id, "fp004_lab_parent_subject", "wrong subject lineage"}]
+
+    foreign_key_names [
+      {:parent_id, "fp004_lab_parent_subject", "wrong subject lineage"},
+      {:activation_id, "fp004_lab_activation_subject", "wrong subject activation"}
+    ]
+
     repo NewYou.Repo
   end
 
@@ -96,6 +101,8 @@ defmodule NewYou.FP004Lab.Event do
 
       accept [
         :subject_id,
+        :field,
+        :activation_id,
         :operation_id,
         :kind,
         :value,
@@ -120,6 +127,12 @@ defmodule NewYou.FP004Lab.Event do
   attributes do
     uuid_primary_key :id
     attribute :subject_id, :uuid, allow_nil?: false, public?: false
+
+    attribute :field, :atom,
+      constraints: [one_of: NewYou.FP004Lab.Intake.fields()],
+      public?: false
+
+    attribute :activation_id, :uuid, public?: false
     attribute :operation_id, :uuid, allow_nil?: false, public?: false
 
     attribute :kind, :atom,
