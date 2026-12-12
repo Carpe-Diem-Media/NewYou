@@ -36,6 +36,18 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
       assert event.id == first.id
     end
 
+    test "rotation rejects current and historical purposes even in uppercase", c do
+      old = c.credentials.purpose
+      assert {:ok, fresh} = FP004Lab.rotate(c.subject, c.owner, :purpose)
+
+      for collision <- [old, fresh] do
+        assert {:error, :denied} =
+                 FP004Lab.rotate(c.subject, c.owner, :purpose, String.upcase(collision))
+      end
+
+      assert {:ok, []} = FP004Lab.history(c.subject, %{c.credentials | purpose: fresh})
+    end
+
     test "renewing purpose does not restore the previous empty approval", c do
       assert {:ok, old} = FP004Lab.review_empty(c.subject, c.owner)
       assert :ok = FP004Lab.withdraw(c.subject, c.owner, c.credentials.purpose)
@@ -90,12 +102,7 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
       assert {:ok, [_]} = FP004Lab.history(c.subject, %{c.credentials | session: session})
       assert :ok = FP004Lab.close(c.subject, c.owner)
       assert {:ok, pending} = FP004Lab.recovery_receipt(c.subject, c.owner, true)
-      require Ash.Query
-
-      authority =
-        Authority
-        |> Ash.Query.filter(subject_id == ^c.subject)
-        |> Ash.read_one!(authorize?: false)
+      authority = authority(c)
 
       assert {:ok, _} =
                Ash.update(
@@ -114,6 +121,145 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
       assert {:ok, receipt} = FP004Lab.recovery_receipt(c.subject, c.owner, true)
       assert :ok = FP004Lab.suppress(c.subject, c.owner)
       assert {:error, :denied} = FP004Lab.recover(c.subject, c.owner, receipt)
+    end
+
+    test "only the latest receipt on this owner's closed subject can rotate the session", c do
+      other = Ecto.UUID.generate()
+
+      :ok =
+        FP004Lab.register(
+          other,
+          Ecto.UUID.generate(),
+          c.credentials.right,
+          c.credentials.purpose,
+          c.owner
+        )
+
+      :ok = FP004Lab.close(other, c.owner)
+      {:ok, foreign} = FP004Lab.recovery_receipt(other, c.owner, true)
+      first = close_with_receipt(c)
+      {:ok, latest} = FP004Lab.recovery_receipt(c.subject, c.owner, true)
+      assert {:error, :denied} = FP004Lab.recover(other, c.owner, latest)
+      assert {:error, :denied} = FP004Lab.recover(c.subject, c.owner, foreign)
+      assert {:error, :denied} = FP004Lab.recover(c.subject, c.owner, first)
+      assert {:error, :denied} = FP004Lab.recover(c.subject, Ecto.UUID.generate(), latest)
+      assert authority(c).session_id == c.credentials.session
+      assert {:ok, session} = FP004Lab.recover(c.subject, c.owner, latest)
+      assert {:error, :denied} = FP004Lab.recover(c.subject, c.owner, latest)
+      assert authority(c).session_id == session
+      assert {:ok, _} = FP004Lab.recover(other, c.owner, foreign)
+    end
+
+    test "one competing consumer commits even when its acknowledgement is lost" do
+      Sandbox.unboxed_run(Repo, fn ->
+        c = FP004Lab.Fixture.subject()
+        receipt = close_with_receipt(c)
+        consume = fn -> FP004Lab.recover(c.subject, c.owner, receipt) end
+
+        assert {:reply_lost, {:error, :denied}} =
+                 OrderedRace.lose_replies(Authority, consume, consume)
+
+        assert %{closed_at: nil, recovery_receipt: nil, session_id: session} = authority(c)
+        refute session == c.credentials.session
+        assert {:error, :denied} = consume.()
+        assert authority(c).session_id == session
+        assert {:error, :denied} = FP004Lab.history(c.subject, c.credentials)
+        assert {:ok, []} = FP004Lab.history(c.subject, %{c.credentials | session: session})
+      end)
+    end
+
+    test "suppression fences both issuance and consumption in either commit order" do
+      Sandbox.unboxed_run(Repo, fn ->
+        for operation <- [:issue, :consume], suppression_first <- [true, false] do
+          c = FP004Lab.Fixture.subject()
+          receipt = close_with_receipt(c)
+          suppress = fn -> FP004Lab.suppress(c.subject, c.owner) end
+          issue = fn -> FP004Lab.recovery_receipt(c.subject, c.owner, true) end
+          consume = fn -> FP004Lab.recover(c.subject, c.owner, receipt) end
+          effect = if operation == :issue, do: issue, else: consume
+
+          cond do
+            suppression_first ->
+              assert {:ok, {:error, :denied}} = OrderedRace.run(Authority, suppress, effect)
+              assert authority(c).recovery_receipt == receipt
+
+            operation == :issue ->
+              assert {{:ok, latest}, :ok} = OrderedRace.run(Authority, issue, suppress)
+              assert authority(c).recovery_receipt == latest
+              assert {:error, :denied} = FP004Lab.recover(c.subject, c.owner, latest)
+
+            operation == :consume ->
+              # Drop both acknowledgements after commit, then retry the original receipt.
+              assert {:reply_lost, :reply_lost} =
+                       OrderedRace.lose_replies(Authority, consume, fn ->
+                         {:ok, :ok = suppress.()}
+                       end)
+          end
+
+          row = authority(c)
+          assert row.suppressed
+
+          if operation == :consume and not suppression_first do
+            assert is_nil(row.closed_at)
+            assert is_nil(row.recovery_receipt)
+            refute row.session_id == c.credentials.session
+          else
+            assert row.closed_at
+            assert row.session_id == c.credentials.session
+          end
+
+          assert {:error, :denied} = consume.()
+          assert {:error, :denied} = issue.()
+          assert {:error, :denied} = FP004Lab.history(c.subject, c.credentials)
+
+          assert {:error, :denied} =
+                   FP004Lab.history(c.subject, %{c.credentials | session: row.session_id})
+        end
+      end)
+    end
+
+    test "retirement excludes closure and reuse of a previous recovery receipt", c do
+      receipt = close_with_receipt(c)
+      {:ok, session} = FP004Lab.recover(c.subject, c.owner, receipt)
+      {:ok, approval} = FP004Lab.review_empty(c.subject, c.owner)
+      :ok = FP004Lab.apply_empty(c.subject, c.owner, approval)
+      assert {:error, :denied} = FP004Lab.close(c.subject, c.owner)
+      assert {:error, :denied} = FP004Lab.recovery_receipt(c.subject, c.owner, true)
+      assert {:error, :denied} = FP004Lab.recover(c.subject, c.owner, receipt)
+      assert authority(c).session_id == session
+      assert {:error, :denied} = FP004Lab.history(c.subject, %{c.credentials | session: session})
+    end
+
+    test "the private generic action denies authorized callers while the wrapper guards transitions",
+         c do
+      row = authority(c)
+
+      assert {:error, %Ash.Error.Forbidden{}} =
+               Ash.update(row, %{suppressed: true}, action: :change, authorize?: true)
+
+      refute authority(c).suppressed
+      assert {:error, :denied} = FP004Lab.suppress(c.subject, Ecto.UUID.generate())
+      assert :ok = FP004Lab.suppress(c.subject, c.owner)
+      assert authority(c).suppressed
+    end
+
+    test "the fixture's elapsed recovery window ends exactly at day thirty" do
+      closed = ~U[2026-01-01 00:00:00.123456Z]
+      cutoff = ~U[2026-01-31 00:00:00.123456Z]
+      assert FP004Lab.within_window?(closed, DateTime.add(cutoff, -1, :microsecond))
+      refute FP004Lab.within_window?(closed, cutoff)
+      refute FP004Lab.within_window?(closed, DateTime.add(cutoff, 1, :microsecond))
+    end
+
+    defp close_with_receipt(c) do
+      :ok = FP004Lab.close(c.subject, c.owner)
+      {:ok, receipt} = FP004Lab.recovery_receipt(c.subject, c.owner, true)
+      receipt
+    end
+
+    defp authority(c) do
+      require Ash.Query
+      Authority |> Ash.Query.filter(subject_id == ^c.subject) |> Ash.read_one!(authorize?: false)
     end
 
     test "owner withdrawal is independent of closure order, even after recovery" do

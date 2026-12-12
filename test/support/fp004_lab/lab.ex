@@ -2,6 +2,12 @@ defmodule NewYou.FP004Lab do
   @moduledoc """
   Disposable TEST reference only. Registration and review simulate upstream
   fixture controls. No real grants, participant paths or Safety decisions.
+
+  Transition guarantees cover this trusted wrapper only. The private :change
+  action allows unrestricted fixture setup with authorization disabled.
+  The verification flag is synthetic. Recovery matches the latest receipt on
+  the locked subject/owner row during closure, with no immutable operation
+  history, independent receipt expiry or Identity assurance.
   """
   alias NewYou.FP004Lab.{Authority, Event, Intake}
   require Ash.Query
@@ -28,13 +34,29 @@ defmodule NewYou.FP004Lab do
 
   @doc "Replace one disposable credential, serializing against the same authorization check."
   def rotate(subject, owner, key) when is_map_key(@credentials, key) do
-    issue(subject, owner, fn a, replacement ->
+    rotate_credential(subject, owner, key, Ash.UUID.generate())
+  end
+
+  @doc "Inject a purpose collision without exposing session or right selection."
+  def rotate(subject, owner, :purpose, candidate) do
+    with {:ok, purpose} <- Ecto.UUID.cast(candidate) do
+      rotate_credential(subject, owner, :purpose, purpose)
+    else
+      :error -> {:error, :denied}
+    end
+  end
+
+  defp rotate_credential(subject, owner, key, replacement) do
+    issue(subject, owner, replacement, fn a, token ->
       if open?(a) and a.generation == a.reviewed_generation and
-           (key != :purpose or a.purpose_active) do
-        rotation(a, key, replacement)
+           (key != :purpose or (a.purpose_active and fresh_purpose?(a, token))) do
+        rotation(a, key, token)
       end
     end)
   end
+
+  defp fresh_purpose?(a, purpose),
+    do: purpose != a.purpose_id and purpose not in a.used_purposes
 
   defp rotation(a, :purpose, replacement) do
     %{purpose_id: replacement, review_id: nil, used_purposes: [a.purpose_id | a.used_purposes]}
@@ -46,8 +68,10 @@ defmodule NewYou.FP004Lab do
   defp open?(a), do: not a.suppressed and not a.retired and is_nil(a.closed_at)
 
   defp issue(subject, owner, changes) do
-    token = Ash.UUID.generate()
+    issue(subject, owner, Ash.UUID.generate(), changes)
+  end
 
+  defp issue(subject, owner, token, changes) do
     case change_authority(subject, owner, &changes.(&1, token)) do
       :ok -> {:ok, token}
       error -> error
@@ -67,7 +91,7 @@ defmodule NewYou.FP004Lab do
     change_authority(subject, owner, fn a ->
       with true <- open?(a) and not a.purpose_active,
            {:ok, canonical} <- Ecto.UUID.cast(purpose),
-           false <- canonical in a.used_purposes do
+           true <- fresh_purpose?(a, canonical) do
         %{purpose_id: canonical, purpose_active: true}
       else
         _ -> nil
@@ -101,7 +125,11 @@ defmodule NewYou.FP004Lab do
   # Elapsed time in this fixture only. An approved production cutoff convention is separate.
   defp recoverable?(a) do
     not a.suppressed and not a.retired and not is_nil(a.closed_at) and
-      DateTime.diff(DateTime.utc_now(), a.closed_at, :microsecond) < 30 * 86_400 * 1_000_000
+      within_window?(a.closed_at, DateTime.utc_now())
+  end
+
+  def within_window?(closed_at, now) do
+    DateTime.diff(now, closed_at, :microsecond) < 30 * 86_400 * 1_000_000
   end
 
   def invalidate_review(subject, owner),
