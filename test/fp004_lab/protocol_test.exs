@@ -89,20 +89,6 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
       assert {:ok, [_]} = Protocol.history(:scope_a, :owner_a)
     end
 
-    test "a historical label cannot itself authorize a simulated owner effect", %{
-      expires: expires
-    } do
-      c = NewYou.FP004Lab.Fixture.subject()
-      assert {:ok, _} = NewYou.FP004Lab.write(c.subject, c.credentials, c.input)
-
-      assert :ok = Protocol.approve(:scope_a, :owner_a, 1, expires)
-      assert :ok = Protocol.activate(:scope_a, :owner_a, 1)
-      assert {:ok, d} = Protocol.evaluate(:scope_a, :owner_a, 1, :b, :not_requested)
-
-      assert {:error, :denied} =
-               Protocol.prepare_fixture(c.subject, c.credentials, :scope_a, :owner_a, 1, d.id)
-    end
-
     test "scope, expiry and direct resource policies deny use", %{expires: expires} do
       assert :ok = Protocol.setup(:scope_b, :owner_b)
       assert :ok = Protocol.approve(:scope_a, :owner_a, 1, expires)

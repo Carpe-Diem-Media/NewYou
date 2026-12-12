@@ -109,6 +109,27 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
       assert {:ok, [_, _]} = Protocol.history(scope, owner)
     end
 
+    test "a historical label cannot itself authorize a simulated owner effect" do
+      expires = DateTime.add(DateTime.utc_now(), 1, :day)
+      assert :ok = Protocol.setup(:scope_label, :owner_label)
+      c = FP004Lab.Fixture.subject()
+      assert {:ok, _} = FP004Lab.write(c.subject, c.credentials, c.input)
+
+      assert :ok = Protocol.approve(:scope_label, :owner_label, 1, expires)
+      assert :ok = Protocol.activate(:scope_label, :owner_label, 1)
+      assert {:ok, d} = Protocol.evaluate(:scope_label, :owner_label, 1, :b, :not_requested)
+
+      assert {:error, :denied} =
+               Protocol.prepare_fixture(
+                 c.subject,
+                 c.credentials,
+                 :scope_label,
+                 :owner_label,
+                 1,
+                 d.id
+               )
+    end
+
     test "two subjects share an abstract decision, but expiry fences both probes" do
       scope = :scope_clock
       owner = :owner_clock
@@ -157,6 +178,13 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
     defp reverse_order(c, d, use_one) do
       parent = self()
 
+      task =
+        Task.async(fn ->
+          receive do
+            :start -> run_waiter(parent, use_one)
+          end
+        end)
+
       assert {:error, _} =
                Ash.transact(Protocol.Scope, fn ->
                  assert {:ok, _} = Protocol.current_locked(:scope_clock, :owner_clock, 2, d.id)
@@ -171,25 +199,23 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
                             d.id
                           )
 
-                 task =
-                   Task.async(fn ->
-                     Sandbox.unboxed_run(Repo, fn ->
-                       %{rows: [[pid]]} = Repo.query!("SELECT pg_backend_pid()")
-                       send(parent, {:waiter, pid})
-                       use_one.()
-                     end)
-                   end)
-
-                 send(parent, {:probe, task})
+                 send(task.pid, :start)
                  assert_receive {:waiter, pid}, 5_000
                  await_scope_wait(pid, System.monotonic_time(:millisecond) + 5_000)
                  assert {:error, :lock_order} = FP004Lab.fixture_basis(c.subject, c.credentials)
                  {:error, :abort_reverse}
                end)
 
-      assert_receive {:probe, task}
       assert {:ok, :fixture_match} = Task.await(task)
       assert {:ok, [^d]} = Protocol.history(:scope_clock, :owner_clock)
+    end
+
+    defp run_waiter(parent, use_one) do
+      Sandbox.unboxed_run(Repo, fn ->
+        %{rows: [[pid]]} = Repo.query!("SELECT pg_backend_pid()")
+        send(parent, {:waiter, pid})
+        use_one.()
+      end)
     end
 
     defp await_scope_wait(pid, deadline) do

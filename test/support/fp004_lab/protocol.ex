@@ -22,21 +22,23 @@ defmodule NewYou.FP004Lab.Protocol do
     scope_a: :owner_a,
     scope_b: :owner_b,
     scope_orders: :owner_orders,
+    scope_label: :owner_label,
     scope_clock: :owner_clock,
     scope_reverse: :owner_reverse
   }
 
   def setup(scope, owner) do
     if @owners[scope] == owner and not is_nil(owner) do
-      transaction(fn ->
-        case Ash.create(Scope, %{scope: scope, owner: owner}, action: :setup, authorize?: false) do
-          {:ok, _} -> :ok
-          {:error, _} = error -> error
-        end
-      end)
+      transaction(fn -> create_scope(scope, owner) end)
     else
       {:error, :denied}
     end
+  end
+
+  defp create_scope(scope, owner) do
+    with {:ok, _} <-
+           Ash.create(Scope, %{scope: scope, owner: owner}, action: :setup, authorize?: false),
+         do: :ok
   end
 
   # Advance only this scope's TEST clock. Readers observe the floor under the
@@ -259,19 +261,16 @@ defmodule NewYou.FP004Lab.Protocol do
       |> Ash.Query.filter(scope == ^scope and version == ^ver and id == ^id)
       |> Ash.read_one(authorize?: false)
 
-  defp transaction(fun) do
-    # Ash normalizes rollback reasons. Tag guard refusals before any writes,
-    # leaving actual resource errors to roll back the entire transaction.
-    case Ash.transact(Scope, fn ->
-           case fun.() do
-             {:error, reason}
-             when reason in [:denied, :lock_order, :missing_context, :unavailable] ->
-               {:refused, reason}
+  # Ash normalizes rollback reasons. Tag guard refusals before any writes,
+  # leaving resource errors to roll back the entire transaction.
+  defp tag_refusal({:error, reason})
+       when reason in [:denied, :lock_order, :missing_context, :unavailable],
+       do: {:refused, reason}
 
-             result ->
-               result
-           end
-         end) do
+  defp tag_refusal(result), do: result
+
+  defp transaction(fun) do
+    case Ash.transact(Scope, fn -> tag_refusal(fun.()) end) do
       {:ok, {:refused, reason}} -> {:error, reason}
       {:ok, result} -> result
       {:error, _} -> {:error, :technical_failure}
