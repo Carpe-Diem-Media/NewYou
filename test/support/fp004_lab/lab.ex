@@ -253,6 +253,18 @@ defmodule NewYou.FP004Lab do
     end)
   end
 
+  @doc "An ephemeral TEST revision, usable inside the caller's transaction only."
+  def fixture_basis(subject, credentials) do
+    with true <- NewYou.Repo.in_transaction?(),
+         {:ok, a} <- authorized(subject, credentials),
+         {:ok, history} <- events(subject),
+         [_ | _] = ids <- Enum.map(active(history), & &1.id) do
+      {:ok, {a.generation, ids}}
+    else
+      _ -> {:error, :denied}
+    end
+  end
+
   defp active(events), do: Enum.filter(events, &(&1.disposition == :active))
 
   @fields [:operation_id, :kind, :value, :parent_id, :effective_at]
