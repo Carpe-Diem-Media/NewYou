@@ -82,7 +82,7 @@ defmodule NewYouWeb.FrameLibrary do
      [
        {:title, "Heading", "h2", "Plan your walk"},
        {:body, "Introduction", "p", "Find out where to meet and what to pack."},
-       {:action, "Link text", "a", "Read the FAQ"}
+       {:action, "Link text", "a span", "Read the FAQ"}
      ]}
   ]
 
@@ -170,7 +170,7 @@ defmodule NewYouWeb.FrameLibrary do
             /> Copy HEEx</button>
           </div>
           <div class="frames__stage" data-size="desktop">
-            <iframe title="Layout preview" src="/dev/frames/preview"></iframe>
+            <iframe title="Layout preview" allowfullscreen src="/dev/frames/preview"></iframe>
           </div>
           <div class="frames__subbar">
             <span data-dimensions></span><span role="status" data-status></span>
@@ -211,7 +211,7 @@ defmodule NewYouWeb.FrameLibrary do
           <details class="frames__source">
             <summary>HEEx source</summary>
             <p>
-              Import Section, PhotoSections, Card and Link from NewYouWeb.Components.Design in the calling module.
+              Import Section, PhotoSections, Card, Link and Icon from NewYouWeb.Components.Design in the calling module.
             </p>
             <pre><code></code></pre>
           </details>

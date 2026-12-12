@@ -62,10 +62,55 @@
 }
 /* The media slot is noninteractive. Copy comes first in the DOM and when stacked. */
 .ds-split-hero[data-media-position="start"] { flex-direction: row-reverse; }
-.ds-action-section { justify-content: space-between; }
+section.ds-action-section {
+  container-type: inline-size;
+  @apply justify-between border-none bg-design-orb-saffron text-design-ink;
+  padding: clamp(var(--space-lg), var(--fluid-space), var(--space-2xl));
+}
+.ds-action-section__intro {
+  @apply flex flex-wrap items-center gap-design-lg min-w-0;
+  flex: 1 1 var(--design-layout-narrow);
+}
+.ds-action-section__orb {
+  inline-size: min(100%, calc(2 * var(--section-space) + var(--space-lg)));
+  flex: none;
+}
+.ds-action-section .ds-section-copy { gap: var(--space-sm); }
+.ds-action-section .ds-design-section-title {
+  @apply text-design-display-md leading-design-display-md tracking-design-display-md;
+  color: inherit;
+}
+.ds-action-section .ds-section-body {
+  font-size: var(--fluid-body);
+  max-inline-size: 44ch;
+}
+.ds-action-section .ds-action-section__link {
+  @apply inline-flex items-center justify-center gap-design-md rounded-design-full bg-design-ink font-design-bold text-design-button-md;
+  color: var(--on-primary);
+  min-block-size: var(--space-button-height);
+  padding: var(--space-md) var(--space-lg);
+}
+.ds-action-section .ds-action-section__link:hover {
+  background-color: var(--ink-strong);
+  color: var(--on-primary);
+}
+.ds-action-section .ds-action-section__link:focus-visible {
+  @apply outline-2 outline-offset-4;
+  outline-color: var(--secondary);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ds-action-section__link .ds-design-icon { transition: translate 160ms ease-out; }
+  .ds-action-section__link:hover .ds-design-icon { translate: var(--space-xxs) 0; }
+}
+@container (width < 32rem) {
+  .ds-action-section__intro { gap: var(--space-base); }
+  .ds-action-section__orb { inline-size: calc(2 * var(--space-2xl) - var(--space-base)); }
+  .ds-action-section .ds-design-section-title { @apply text-design-display-sm leading-design-display-sm tracking-design-display-sm; }
+  .ds-action-section .ds-section-actions, .ds-action-section .ds-action-section__link { inline-size: 100%; }
+}
 .ds-split-hero > .ds-section-copy,
 .ds-split-hero > .ds-section-media,
-.ds-action-section > .ds-section-copy {
+.ds-action-section__intro > .ds-section-copy {
   flex: 1 1 var(--design-layout-min);
   min-inline-size: 0;
 }

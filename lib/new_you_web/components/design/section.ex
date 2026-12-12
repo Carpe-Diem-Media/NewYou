@@ -68,6 +68,7 @@ defmodule NewYouWeb.Components.Design.Section do
   attr :id, :string, required: true
   attr :title, :string, required: true
   attr :heading_level, :integer, default: 2, values: [1, 2, 3, 4, 5, 6]
+  attr :illustrated, :boolean, default: false, doc: "Include the decorative walking orb."
   slot :body, doc: "Optional explanation preceding the actions."
   slot :actions, required: true, doc: "Native links, buttons, or a form."
 
@@ -81,12 +82,43 @@ defmodule NewYouWeb.Components.Design.Section do
       class="ds-design-section ds-action-section ds-surface"
       data-surface="canvas"
     >
-      <div class="ds-section-copy ds-stack">
-        <.section_title id={"#{@id}-heading"} title={@title} level={@heading_level} />
-        <div :if={@body != []} class="ds-section-body">{render_slot(@body)}</div>
+      <div class="ds-action-section__intro">
+        <.walking_orb :if={@illustrated} />
+        <div class="ds-section-copy ds-stack">
+          <.section_title id={"#{@id}-heading"} title={@title} level={@heading_level} />
+          <div :if={@body != []} class="ds-section-body">{render_slot(@body)}</div>
+        </div>
       </div>
       <div class="ds-section-actions ds-row">{render_slot(@actions)}</div>
     </section>
+    """
+  end
+
+  defp walking_orb(assigns) do
+    ~H"""
+    <svg
+      class="ds-action-section__orb"
+      viewBox="0 0 164 144"
+      aria-hidden="true"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="4"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    >
+      <path d="M57 95Q54 128 26 116M84 94Q96 100 111 128" />
+      <path fill="currentColor" d="M28 111q-9-8-14-4t5 13l9 6 5-10zM105 128l11-5q15-5 17 4t-22 9z" />
+      <path d="M39 65Q18 61 13 86M108 70q21 8 31-19m-5 0 1-10m4 10 8-10m-5 14 10-4" />
+      <path
+        fill="var(--orb-pink)"
+        stroke="none"
+        d="M29 75C23 48 43 23 72 22s49 19 47 47-22 42-49 40S33 99 29 75Z"
+      />
+      <path fill="var(--orb-ultraviolet)" stroke="none" d="M34 54C38 22 66 9 93 24l8 11Q72 41 34 54Z" />
+      <path d="M68 42q40-17 50-9" stroke="var(--orb-ultraviolet)" stroke-width="8" />
+      <path stroke="var(--ink-strong)" d="M73 60v5m23-8v5M74 79q14 13 26-4" />
+      <path d="M17 38 8 33m15-6-5-10m14 4 1-12" stroke-width="3" />
+    </svg>
     """
   end
 

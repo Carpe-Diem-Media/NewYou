@@ -39,7 +39,7 @@ export const FrameLibrary = {
           values[input.name.replace("image", "alt")] = alt
           if (target) {
             if (target.getAttribute("src") !== input.value) target.src = input.value
-            if (target.alt) target.alt = alt
+            if (target.alt && target.alt !== alt) target.alt = alt
           }
         } else if (target) {
           target.textContent = input.value

@@ -78,7 +78,7 @@ defmodule NewYouWeb.DesignSystemSections do
         </:item>
       </.feature_grid>
 
-      <.action_section id="layout-action" title="Plan your walk" heading_level={3}>
+      <.action_section id="layout-action" illustrated title="Plan your walk" heading_level={3}>
         <:body>
           <p>Browse the trail photos and find out where to meet and what to pack.</p>
         </:body>

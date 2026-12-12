@@ -77,3 +77,46 @@ section.photo-hero {
 .photo-faq__items details { @apply border-b border-design-hairline; }
 .photo-faq__items summary { @apply cursor-pointer py-design-base font-design-bold; }
 .photo-faq__answer { @apply pb-design-base; }
+
+.photo-gallery__controls [hidden],
+.photo-gallery [data-fullscreen][aria-pressed="false"] .ds-design-icon:last-child,
+.photo-gallery [data-fullscreen][aria-pressed="true"] .ds-design-icon:first-child { display: none; }
+.photo-gallery__controls button { border: var(--border-decorative); }
+.photo-gallery__controls [role="status"] { @apply px-design-sm font-design-medium; }
+.photo-gallery__controls:not([hidden]) { flex-wrap: wrap; }
+.photo-gallery__header:has(.photo-gallery__controls:not([hidden])) + .photo-gallery__slides {
+  cursor: grab;
+  scrollbar-width: none;
+  user-select: none;
+}
+.photo-gallery .photo-gallery__slides[data-dragging] {
+  cursor: grabbing;
+  scroll-behavior: auto;
+  scroll-snap-type: none;
+}
+.photo-gallery__thumbs:not([hidden]) {
+  @apply relative flex gap-design-md overflow-x-auto mt-design-md p-design-xxs;
+}
+.photo-gallery__thumbs button {
+  flex: none;
+  inline-size: calc(2 * var(--space-2xl));
+  aspect-ratio: 8 / 5;
+}
+.photo-gallery__thumbs img { @apply size-full object-cover; }
+.photo-gallery__thumbs button[aria-current] {
+  @apply outline-2 outline-offset-2 outline-design-primary;
+}
+.photo-gallery__thumbs button:focus-visible { outline-color: currentColor; }
+.photo-gallery:fullscreen {
+  @apply flex flex-col bg-design-ink-strong text-design-on-primary p-design-lg;
+  overflow: auto;
+}
+.photo-gallery:fullscreen .photo-gallery__slides { flex: 1; min-block-size: 0; }
+.photo-gallery:fullscreen figure { @apply flex h-full flex-col; }
+.photo-gallery:fullscreen .photo-gallery__slides img {
+  flex: 1;
+  min-block-size: 0;
+  object-fit: contain;
+}
+.photo-gallery:fullscreen figcaption { color: inherit; }
+.photo-gallery:fullscreen .photo-gallery__thumbs { flex: none; }

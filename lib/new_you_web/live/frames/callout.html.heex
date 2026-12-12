@@ -1,8 +1,11 @@
-<.action_section id="walk-action" title={@title}>
+<.action_section id="walk-action" illustrated title={@title}>
   <:body>
     <p>{@body}</p>
   </:body>
   <:actions>
-    <.text_link href="#walk-questions">{@action}</.text_link>
+    <a class="ds-action-section__link" href="#walk-questions">
+      <span>{@action}</span>
+      <.design_icon name="hero-arrow-right" size="sm" />
+    </a>
   </:actions>
 </.action_section>

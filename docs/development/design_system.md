@@ -991,12 +991,14 @@ the existing UI contract; no Domain/interface/schema/lifecycle map is added.
 
 ## Photo sections
 
+The [action row](../../lib/new_you_web/live/frames/callout.html.heex) accepts an optional `illustrated` flag for the walking orb. The link stays a native anchor and fills the available width in narrow containers.
+
 Open `/dev/design-system#photo-sections` for the [working examples](../../lib/new_you_web/live/design_system_photos.ex).
 Import [PhotoSections](../../lib/new_you_web/components/design/photo_sections.ex) in a LiveView or component.
 Give each section a unique `id`, a `title` and a `heading_level` that fits the surrounding page.
 
 - `photo_hero` takes an image URL and alt text. Put the introduction in the body and links in `<:actions>`. Use an empty alt for a decorative backdrop.
-- `gallery` takes a `<:slide src={...} alt={...} caption={...} />` per photo. Captions are optional. Supply translated `previous` and `next` labels. The [hook](../../assets/js/photo_gallery.js) adds wrapping controls to the native scrollable list. There is no autoplay.
+- `gallery` takes a `<:slide src={...} alt={...} caption={...} />` per photo. Captions are optional. Supply translated `previous` and `next` labels. The [hook](../../assets/js/photo_gallery.js) adds a thumbnail strip, mouse dragging, arrow keys, Home and End to the native swipeable list. Supply a translated `fullscreen_label` to offer fullscreen where supported. There is no autoplay.
 - `faq` takes an optional `<:intro>` and one `<:item question={...}>` per answer. Native disclosures allow readers to compare multiple answers.
 
 The [BEM stylesheet](../../assets/css/photo-sections.css) reuses NewYou’s Automatic.css 4.0.3 fluid interpolation for type and padding.
@@ -1021,7 +1023,7 @@ current tab. Reset restores the selected example. Copy HEEx uses the current
 values and the same [templates](../../lib/new_you_web/live/frames) Phoenix
 compiles for the preview. Replace sample IDs and links in the destination.
 Import the components used by the snippet from
-`NewYouWeb.Components.Design.{Section, PhotoSections, Card, Link}`.
+`NewYouWeb.Components.Design.{Section, PhotoSections, Card, Link, Icon}`.
 
 To add a layout, put its template in the frames directory and register its
 editable fields, target selectors and defaults in

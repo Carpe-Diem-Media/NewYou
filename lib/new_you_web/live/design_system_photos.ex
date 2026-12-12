@@ -35,6 +35,7 @@ defmodule NewYouWeb.DesignSystemPhotos do
         title="Along the trail"
         previous="Previous photo"
         next="Next photo"
+        fullscreen_label="Full screen"
       >
         <:slide
           src="/images/guide/forest.jpg"

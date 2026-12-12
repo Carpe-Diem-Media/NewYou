@@ -38,6 +38,10 @@ defmodule NewYouWeb.Components.Design.PhotoSections do
   attr :previous, :string, required: true, doc: "Accessible name of the previous button."
   attr :next, :string, required: true, doc: "Accessible name of the next button."
 
+  attr :fullscreen_label, :string,
+    default: nil,
+    doc: "Localized name for the optional fullscreen toggle."
+
   slot :slide, doc: "One photograph with an optional visible caption." do
     attr :src, :string, required: true
     attr :alt, :string, required: true
@@ -66,6 +70,17 @@ defmodule NewYouWeb.Components.Design.PhotoSections do
           <button type="button" aria-controls={"#{@id}-slides"} aria-label={@next} data-step="1">
             <.design_icon name="hero-arrow-right" />
           </button>
+          <button
+            :if={@fullscreen_label}
+            type="button"
+            data-fullscreen
+            aria-label={@fullscreen_label}
+            aria-pressed="false"
+            hidden
+          >
+            <.design_icon name="hero-arrows-pointing-out" />
+            <.design_icon name="hero-arrows-pointing-in" />
+          </button>
         </div>
       </header>
       <ul
@@ -76,11 +91,22 @@ defmodule NewYouWeb.Components.Design.PhotoSections do
       >
         <li :for={slide <- @slide}>
           <figure>
-            <img src={slide.src} alt={slide.alt} loading="lazy" />
+            <img src={slide.src} alt={slide.alt} loading="lazy" draggable="false" />
             <figcaption :if={slide[:caption]}>{slide.caption}</figcaption>
           </figure>
         </li>
       </ul>
+      <div :if={length(@slide) > 1} class="photo-gallery__thumbs" hidden>
+        <button
+          :for={{slide, index} <- Enum.with_index(@slide)}
+          type="button"
+          data-slide={index}
+          aria-label={"#{index + 1} / #{length(@slide)}"}
+          aria-controls={"#{@id}-slides"}
+        >
+          <img src={slide.src} alt="" loading="lazy" />
+        </button>
+      </div>
     </section>
     """
   end
