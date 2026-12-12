@@ -95,7 +95,8 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
     end
 
     defp check_health_orders(first) do
-      for change <- [:revision, :withdrawal], change_first <- [true, false] do
+      for change <- [:revision, :withdrawal, :deletion, :disposition],
+          change_first <- [true, false] do
         c = FP004Lab.Fixture.subject()
         assert {:ok, event} = FP004Lab.write(c.subject, c.credentials, c.input)
         assert {:ok, use_fixture} = prepare(c, first)
@@ -129,6 +130,19 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
 
     defp change(c, _, :withdrawal) do
       assert :ok = FP004Lab.withdraw(c.subject, c.owner, c.credentials.purpose)
+      :changed
+    end
+
+    defp change(c, _, :deletion) do
+      assert {:ok, _} = FP004Lab.request_deletion(c.subject, c.owner, Ecto.UUID.generate(), true)
+      :changed
+    end
+
+    defp change(c, event, :disposition) do
+      assert {:ok, 1} =
+               FP004Lab.set_policy(c.subject, c.owner, event.id, :remove, :fixture_basis, nil, 0)
+
+      assert :ok = FP004Lab.dispose(c.subject, c.owner, event.id, 1)
       :changed
     end
 
