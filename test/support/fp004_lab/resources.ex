@@ -81,7 +81,12 @@ defmodule NewYou.FP004Lab.Event do
 
   postgres do
     table "fp004_lab_events"
-    foreign_key_names [{:parent_id, "fp004_lab_parent_subject", "wrong subject lineage"}]
+
+    foreign_key_names [
+      {:parent_id, "fp004_lab_parent_subject", "wrong subject lineage"},
+      {:activation_id, "fp004_lab_activation_trigger", "wrong subject activation"}
+    ]
+
     repo NewYou.Repo
   end
 
