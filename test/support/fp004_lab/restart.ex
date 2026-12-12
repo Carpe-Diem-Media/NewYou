@@ -88,4 +88,16 @@ defmodule NewYou.FP004Lab.Restart do
     {:error, :replay_mismatch} =
       FP004Lab.save_intake(subject, credentials, %{input | value: "present"})
   end
+
+  def recovery do
+    System.fetch_env!("NEWYOU_DISPOSABLE_TEST_ID")
+    alias NewYou.FP004Lab
+    :ok = Ecto.Adapters.SQL.Sandbox.checkout(NewYou.Repo, sandbox: false)
+    [subject, owner, stale, latest, blocked, other_owner, denied] = IO.gets("") |> Jason.decode!()
+    {:error, :denied} = FP004Lab.recover(subject, owner, stale)
+    {:ok, _} = FP004Lab.recover(subject, owner, latest)
+    {:error, :denied} = FP004Lab.recover(subject, owner, latest)
+    {:error, :denied} = FP004Lab.recover(blocked, other_owner, denied)
+    {:error, :denied} = FP004Lab.recovery_receipt(blocked, other_owner, true)
+  end
 end
