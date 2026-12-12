@@ -676,6 +676,7 @@ defmodule NewYou.Commerce.HostedPaymentEvidence do
     defp reserve_and_verify(id, gate) do
       case Ash.transact(HostedDispatch, fn -> reserve_verify(id) end) do
         {:ok, %HostedDispatch{} = attempt} ->
+          if Mix.env() == :test, do: emit(:verify_checkpoint, :reservation_released)
           verify_committed_reservation(attempt, gate)
 
         {:ok, :not_due} ->
@@ -728,14 +729,22 @@ defmodule NewYou.Commerce.HostedPaymentEvidence do
           )
         end
 
+      if Mix.env() == :test, do: emit(:verify_checkpoint, :reservation_wait)
+
       case eligible
            |> due_for_verify(now)
            |> Ash.Query.filter(attempt_id == ^id)
            |> Ash.Query.lock(:for_update)
            |> Ash.read_one(authorize?: false) do
-        {:ok, %HostedDispatch{} = attempt} -> reserve_unsettled_verify(attempt)
-        {:ok, nil} -> :not_due
-        error -> error
+        {:ok, %HostedDispatch{} = attempt} ->
+          if Mix.env() == :test, do: emit(:verify_checkpoint, :reservation_acquired)
+          reserve_unsettled_verify(attempt)
+
+        {:ok, nil} ->
+          :not_due
+
+        error ->
+          error
       end
     end
 

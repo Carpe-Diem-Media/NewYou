@@ -299,6 +299,35 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  workload:
+    name: Integrated workload proof
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 15
+    services: *isolated_services
+    steps:
+      - uses: actions/checkout@v7
+        with: *candidate_checkout
+      - name: Prepare isolated test environment
+        uses: ./.github/actions/application-test-setup
+        with:
+          postgres: ${{ job.services.postgres.id }}
+          cache: restore
+          assets: "false"
+      - name: Run isolated workload proof
+        run: |
+          if ! command -v socat >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y socat
+          fi
+          mix ecto.migrate --quiet
+          python3 -m tools.exunit_ci workload workload-evidence
+      - uses: actions/upload-artifact@v4
+        with:
+          name: workload-proof-attempt-${{ github.run_attempt }}
+          path: workload-evidence/
+          if-no-files-found: error
+          retention-days: 14
+
   shards:
     name: Test shard ${{ matrix.shard }}
     needs: discover
@@ -332,7 +361,7 @@ jobs:
 
   coverage:
     name: Verify application coverage
-    needs: [discover, static, shards, dev-exclusion, prod-exclusion, paystack-fast, paystack-worker, paystack-postgres, paystack-repo-exit]
+    needs: [discover, static, shards, dev-exclusion, prod-exclusion, paystack-fast, paystack-worker, paystack-postgres, paystack-repo-exit, workload]
     if: always()
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
@@ -348,9 +377,10 @@ jobs:
           WORKER: ${{ needs.paystack-worker.result }}
           POSTGRES: ${{ needs.paystack-postgres.result }}
           REPO_EXIT: ${{ needs.paystack-repo-exit.result }}
+          WORKLOAD: ${{ needs.workload.result }}
         run: |
-          if [[ "$DISCOVERY" != success || "$STATIC" != success || "$SHARDS" != success || "$DEV" != success || "$PROD" != success || "$FAST" != success || "$WORKER" != success || "$POSTGRES" != success || "$REPO_EXIT" != success ]]; then
-            echo "Coverage rejected: discovery=$DISCOVERY static=$STATIC shards=$SHARDS dev=$DEV prod=$PROD fast=$FAST worker=$WORKER postgres=$POSTGRES repo_exit=$REPO_EXIT" | tee -a "$GITHUB_STEP_SUMMARY"
+          if [[ "$DISCOVERY" != success || "$STATIC" != success || "$SHARDS" != success || "$DEV" != success || "$PROD" != success || "$FAST" != success || "$WORKER" != success || "$POSTGRES" != success || "$REPO_EXIT" != success || "$WORKLOAD" != success ]]; then
+            echo "Coverage rejected: discovery=$DISCOVERY static=$STATIC shards=$SHARDS dev=$DEV prod=$PROD fast=$FAST worker=$WORKER postgres=$POSTGRES repo_exit=$REPO_EXIT workload=$WORKLOAD" | tee -a "$GITHUB_STEP_SUMMARY"
             exit 1
           fi
       - uses: actions/checkout@v7
@@ -365,6 +395,11 @@ jobs:
         with:
           pattern: paystack-proof-*-attempt-${{ github.run_attempt }}
           path: evidence
+      - name: Download same-attempt workload evidence
+        uses: actions/download-artifact@v4
+        with:
+          name: workload-proof-attempt-${{ github.run_attempt }}
+          path: evidence/workload-proof-attempt-${{ github.run_attempt }}
       - name: Verify independent inventory and publish measurements
         env:
           GH_TOKEN: ${{ github.token }}
