@@ -13,6 +13,9 @@ defmodule NewYou.FP004Lab do
     Authority,
     DeletionRequest,
     Event,
+    ExportAdmission,
+    ExportAudit,
+    ExportObservation,
     ExportRequest,
     Hold,
     Intake,
@@ -1015,29 +1018,195 @@ defmodule NewYou.FP004Lab do
 
   @doc """
   Consumes one internal authorization. `:released` and `released_at` record
-  that commit only. WELL-304 must independently recheck current policy at
-  sink admission, order it against revocation and track ambiguous outcomes
-  and recovery. Neither receipt nor permission to send later follows from
-  this result. Recovery must never restore a spent or revoked capability.
+  that commit only. The synthetic sink separately rechecks current policy
+  and holds the authority lock through handoff. This result establishes
+  neither receipt nor permission to send later. Recovery must never restore
+  a spent or revoked capability.
   """
   def export_release(subject, owner, credentials, id, token) when is_binary(token) do
-    if NewYou.Repo.in_transaction?() do
-      {:error, :denied}
-    else
-      release_export(subject, owner, credentials, id, token)
+    with {:ok, _, projection} <-
+           admitted_release({subject, owner, credentials, id, token}, :projection, []) do
+      {:ok, projection}
     end
   end
 
   def export_release(_, _, _, _, _), do: {:error, :denied}
 
-  defp release_export(subject, owner, credentials, id, token) do
+  # Only the local sink can report a handoff. Callers never receive its projection.
+  def export_observe(subject, owner, credentials, id, token, mode, hooks \\ [])
+      when is_binary(token) and mode in [:none, :partial, :complete, :unknown] do
+    with {:ok, attempt, _} <-
+           admitted_release({subject, owner, credentials, id, token}, mode, hooks) do
+      {:ok, attempt}
+    end
+  end
+
+  defp admitted_release({subject, owner, credentials, id, token} = context, mode, hooks) do
+    with false <- NewYou.Repo.in_transaction?(),
+         {:ok, attempt} <- export_admission(subject, owner, credentials, id, token),
+         :ok <- hook(hooks, :after_admission, attempt),
+         {:ok, released, projection} <- release_export(context, attempt, mode) do
+      if mode == :projection do
+        {:ok, attempt.id, projection}
+      else
+        :ok = hook(hooks, :after_release, released)
+        handoff(context, released, mode, hooks)
+      end
+    else
+      true -> {:error, :denied}
+      error -> error
+    end
+  end
+
+  defp hook(hooks, name, attempt), do: Keyword.get(hooks, name, fn _ -> :ok end).(attempt.id)
+
+  defdelegate recover_unknown(id), to: ExportAudit
+
+  # Release has already spent the capability. Rebuild the same projection
+  # under the authority lock and keep it through the last synchronous count.
+  defp handoff({subject, owner, credentials, id, _}, attempt, mode, hooks) do
     export_transaction(fn ->
-      with {:ok, request} <- export_authorized(subject, owner, credentials, id, :ready),
-           {:ok, raw} <- Base.url_decode64(token, padding: false),
-           true <-
-             byte_size(raw) == 32 and
-               Plug.Crypto.secure_compare(request.capability_digest, digest(raw)),
-           {:ok, projection} <- current_projection(request) do
+      with {:ok, request} <- export_authorized(subject, owner, credentials, id, :released),
+           {:ok, projection} <- export_projection(subject),
+           true <- bound?(attempt, request, owner, credentials, projection) do
+        observe_sink(attempt, mode, projection, request.expires_at, hooks)
+      else
+        {:error, :unavailable} = error -> error
+        _ -> deny(attempt, :handoff_denied)
+      end
+    end)
+  end
+
+  defp bound?(attempt, request, owner, credentials, projection) do
+    attempt.request_id == request.id and
+      attempt.binding ==
+        ExportAudit.binding(request, owner, credentials.purpose, digest(projection))
+  end
+
+  defp observe_sink(attempt, mode, projection, expires_at, hooks) do
+    # A separate connection commits the recovery marker before any byte.
+    # If the observer rolls back, recovery can lock authority and see :pending.
+    pending =
+      Task.async(fn ->
+        Ash.update(attempt, %{phase: :pending}, action: :advance, authorize?: false)
+      end)
+      |> Task.await()
+
+    case pending do
+      {:ok, pending} ->
+        if DateTime.compare(expires_at, DateTime.utc_now()) == :gt do
+          outcome = sink(pending, mode, projection)
+          :ok = hook(hooks, :after_handoff, pending)
+          observe!(pending, outcome)
+          {:ok, attempt.id, []}
+        else
+          deny(pending, :handoff_denied)
+        end
+
+      {:error, _} ->
+        {:error, :unavailable}
+    end
+  end
+
+  defp observe!(attempt, outcome) do
+    Ash.create!(ExportObservation, %{admission_id: attempt.id, kind: :initial, outcome: outcome},
+      action: :record,
+      authorize?: false
+    )
+
+    advance!(attempt, if(outcome == :unknown, do: :unknown, else: :observed))
+  end
+
+  defp advance!(attempt, phase),
+    do: Ash.update!(attempt, %{phase: phase}, action: :advance, authorize?: false)
+
+  defp deny(attempt, phase) do
+    advance!(attempt, phase)
+    {:error, :denied}
+  end
+
+  # Count in the lock-owning process so no detached sender can outlive it.
+  defp sink(attempt, mode, projection) do
+    bytes = :erlang.term_to_binary(projection)
+    size = byte_size(bytes)
+    split = div(size, 2)
+    <<first::binary-size(^split), second::binary>> = bytes
+
+    chunks =
+      case mode do
+        :none -> []
+        :partial -> [first]
+        _ -> [first, second]
+      end
+
+    count =
+      Enum.reduce(chunks, 0, fn chunk, total ->
+        send(self(), {:synthetic_handoff, attempt.id, byte_size(chunk)})
+        total + byte_size(chunk)
+      end)
+
+    if mode == :unknown do
+      :unknown
+    else
+      proof =
+        Phoenix.Token.sign(
+          NewYouWeb.Endpoint,
+          "fp004-sink",
+          {attempt.id, attempt.binding, count, size}
+        )
+
+      send(self(), {:sink_evidence, attempt.id, proof})
+      if count > 0, do: send(self(), {:sink_report, attempt.id, count})
+      ExportAudit.outcome(count, size)
+    end
+  end
+
+  # Both independent transactions resolve the current owner and exact projection.
+  defp verified_export(subject, owner, credentials, id, token) do
+    with {:ok, request} <- export_authorized(subject, owner, credentials, id, :ready),
+         {:ok, raw} <- Base.url_decode64(token, padding: false),
+         true <-
+           byte_size(raw) == 32 and
+             Plug.Crypto.secure_compare(request.capability_digest, digest(raw)),
+         {:ok, projection} <- current_projection(request) do
+      {:ok, request, projection}
+    else
+      {:error, :unavailable} = error -> error
+      _ -> {:error, :denied}
+    end
+  end
+
+  defp export_admission(subject, owner, credentials, id, token) do
+    export_transaction(fn ->
+      with {:ok, request, _} <- verified_export(subject, owner, credentials, id, token),
+           {:ok, attempt} <-
+             Ash.create(
+               ExportAdmission,
+               %{
+                 request_id: request.id,
+                 binding:
+                   ExportAudit.binding(
+                     request,
+                     owner,
+                     credentials.purpose,
+                     request.projection_digest
+                   )
+               },
+               action: :admit,
+               authorize?: false
+             ) do
+        {:ok, attempt}
+      else
+        {:error, :unavailable} = error -> error
+        _ -> {:error, :denied}
+      end
+    end)
+  end
+
+  defp release_export({subject, owner, credentials, id, token}, attempt, mode) do
+    export_transaction(fn ->
+      with {:ok, request, projection} <- verified_export(subject, owner, credentials, id, token),
+           true <- bound?(attempt, request, owner, credentials, projection) do
         Ash.update!(
           request,
           %{
@@ -1050,13 +1219,16 @@ defmodule NewYou.FP004Lab do
           authorize?: false
         )
 
-        {:ok, projection}
+        {:ok, mark_release!(attempt, mode), projection}
       else
         {:error, :unavailable} = error -> error
-        _ -> {:error, :denied}
+        _ -> deny(attempt, :release_denied)
       end
     end)
   end
+
+  defp mark_release!(attempt, :projection), do: observe!(attempt, :unknown)
+  defp mark_release!(attempt, _mode), do: advance!(attempt, :released)
 
   defp export_transaction(fun) do
     # A denied attempt can have a committed revocation. A failed owner

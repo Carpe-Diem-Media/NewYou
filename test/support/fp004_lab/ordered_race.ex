@@ -36,6 +36,26 @@ defmodule NewYou.FP004Lab.OrderedRace do
     observe(holder, ref, parent, second, deliver)
   end
 
+  def handoff_first(first, second) do
+    parent = self()
+    ref = make_ref()
+
+    holder =
+      Task.async(fn ->
+        first.(fn _attempt ->
+          send(parent, {ref, :holding, backend_pid()})
+
+          receive do
+            {^ref, :commit} -> :ok
+          after
+            10_000 -> raise "experiment did not release the observer"
+          end
+        end)
+      end)
+
+    observe(holder, ref, parent, second, &Function.identity/1)
+  end
+
   # Release refuses an enclosing transaction. Pause only the releasing
   # process, just after its own successful update and before commit.
   def release_first(release, second) do

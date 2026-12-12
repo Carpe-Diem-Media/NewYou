@@ -2,6 +2,8 @@ defmodule NewYou.FP004Lab.Domain do
   use Ash.Domain, otp_app: :new_you, validate_config_inclusion?: false
 
   resources do
+    resource NewYou.FP004Lab.ExportAdmission
+    resource NewYou.FP004Lab.ExportObservation
     resource NewYou.FP004Lab.Authority
     resource NewYou.FP004Lab.Policy
     resource NewYou.FP004Lab.Hold
@@ -465,5 +467,108 @@ defmodule NewYou.FP004Lab.ExportRequest do
     attribute :capability_digest, :binary, sensitive?: true
     attribute :projection_digest, :binary, sensitive?: true
     attribute :released_at, :utc_datetime_usec
+  end
+end
+
+defmodule NewYou.FP004Lab.ExportAdmission do
+  use Ash.Resource,
+    otp_app: :new_you,
+    domain: NewYou.FP004Lab.Domain,
+    data_layer: AshPostgres.DataLayer,
+    authorizers: [Ash.Policy.Authorizer]
+
+  postgres do
+    table "fp004_export_admissions"
+    repo NewYou.Repo
+  end
+
+  actions do
+    read :read do
+      primary? true
+      public? false
+    end
+
+    create :admit do
+      public? false
+      accept [:request_id, :binding]
+    end
+
+    update :advance do
+      public? false
+      accept [:phase]
+    end
+  end
+
+  policies do
+    policy always() do
+      forbid_if always()
+    end
+  end
+
+  attributes do
+    uuid_primary_key :id
+    attribute :request_id, :uuid, allow_nil?: false
+    attribute :binding, :binary, allow_nil?: false, sensitive?: true
+
+    attribute :phase, :atom,
+      allow_nil?: false,
+      default: :admitted,
+      constraints: [
+        one_of: [
+          :admitted,
+          :release_denied,
+          :released,
+          :handoff_denied,
+          :pending,
+          :observed,
+          :unknown,
+          :reconciled
+        ]
+      ]
+  end
+end
+
+defmodule NewYou.FP004Lab.ExportObservation do
+  use Ash.Resource,
+    otp_app: :new_you,
+    domain: NewYou.FP004Lab.Domain,
+    data_layer: AshPostgres.DataLayer,
+    authorizers: [Ash.Policy.Authorizer]
+
+  postgres do
+    table "fp004_export_observations"
+    repo NewYou.Repo
+  end
+
+  actions do
+    read :read do
+      primary? true
+      public? false
+    end
+
+    create :record do
+      public? false
+      accept [:admission_id, :kind, :outcome]
+    end
+  end
+
+  policies do
+    policy always() do
+      forbid_if always()
+    end
+  end
+
+  attributes do
+    uuid_primary_key :id
+    attribute :admission_id, :uuid, allow_nil?: false
+    attribute :kind, :atom, allow_nil?: false, constraints: [one_of: [:initial, :resolution]]
+
+    attribute :outcome, :atom,
+      allow_nil?: false,
+      constraints: [one_of: [:none, :partial, :complete, :unknown]]
+  end
+
+  identities do
+    identity :admission, [:admission_id, :kind]
   end
 end

@@ -8,7 +8,7 @@ defmodule NewYou.FP004Lab.Protocol do
   in memory and provides no durable binding or restart guarantee.
   It does not authorize any product action.
   """
-  alias NewYou.FP004Lab.Protocol.{Decision, Scope, Version}
+  alias NewYou.FP004Lab.Protocol.{Decision, Obligation, Scope, Version}
   alias NewYou.{FP004Lab, Repo}
   require Ash.Query
 
@@ -98,8 +98,20 @@ defmodule NewYou.FP004Lab.Protocol do
     transaction(fn ->
       with {:ok, s} <- locked(scope, owner),
            true <- s.active_version == version and not is_nil(version),
+           {:ok, nil} <- __MODULE__.Audit.obligation(scope, version),
+           {:ok, obligation} <-
+             Ash.create(Obligation, %{scope: scope, version: version, event: :withdrawn},
+               action: :establish,
+               authorize?: false
+             ),
            {:ok, _} <-
-             Ash.update(s, %{active_version: nil, current_decision_id: nil},
+             Ash.update(
+               s,
+               %{
+                 active_version: nil,
+                 current_decision_id: nil,
+                 withdrawals: Map.put(s.withdrawals, Integer.to_string(version), obligation.id)
+               },
                action: :change,
                authorize?: false
              ) do

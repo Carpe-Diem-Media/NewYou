@@ -1,0 +1,124 @@
+defmodule NewYou.FP004Lab.ExportAudit do
+  @moduledoc """
+  TEST-only evidence of internal synthetic sink counts. Transport acceptance,
+  confirmed delivery and recipient receipt are separate, unobserved events.
+  """
+  alias NewYou.FP004Lab.{Authority, ExportAdmission, ExportObservation, ExportRequest}
+  require Ash.Query
+
+  def binding(request, owner, purpose, projection_digest) do
+    context =
+      {:export_v1, request.id, request.authority_id, request.generation, owner,
+       request.subject_id, purpose, projection_digest}
+
+    :crypto.hash(:sha256, :erlang.term_to_binary(context, [:deterministic]))
+  end
+
+  def observation(id), do: read(id, :initial)
+
+  defp read(id, kind) do
+    ExportObservation
+    |> Ash.Query.filter(admission_id == ^id and kind == ^kind)
+    |> Ash.read_one(authorize?: false)
+  end
+
+  # A replay can compare a label, never supply the first observation.
+  def record(id, outcome) do
+    case observation(id) do
+      {:ok, %{outcome: ^outcome} = saved} -> {:ok, saved}
+      _ -> {:error, :mismatch}
+    end
+  end
+
+  # Pending commits independently under the observer's authority lock. Only
+  # after that lock is gone can recovery take ownership of an unfinished sink.
+  def recover_unknown(id) do
+    # A nested caller could reacquire its own observer lock.
+    if NewYou.Repo.in_transaction?(),
+      do: {:error, :mismatch},
+      else: transaction(fn -> recover(id) end)
+  end
+
+  defp recover(id) do
+    with {:ok, %ExportAdmission{request_id: request_id}} <-
+           Ash.get(ExportAdmission, id, authorize?: false),
+         {:ok, %ExportRequest{authority_id: authority_id}} <-
+           Ash.get(ExportRequest, request_id, authorize?: false),
+         {:ok, %Authority{}} <-
+           Authority
+           |> Ash.Query.filter(id == ^authority_id)
+           |> Ash.Query.lock("FOR UPDATE SKIP LOCKED")
+           |> Ash.read_one(authorize?: false),
+         {:ok, attempt} <- locked(id) do
+      case attempt.phase do
+        :pending -> append(attempt, :initial, :unknown, :unknown)
+        phase when phase in [:unknown, :reconciled] -> record(id, :unknown)
+        _ -> {:error, :mismatch}
+      end
+    else
+      _ -> {:error, :mismatch}
+    end
+  end
+
+  def reconcile(id, proof) when is_binary(proof) do
+    case Phoenix.Token.verify(NewYouWeb.Endpoint, "fp004-sink", proof, max_age: :infinity) do
+      {:ok, {^id, binding, count, size}} ->
+        transaction(fn -> reconcile_locked(id, binding, outcome(count, size)) end)
+
+      _ ->
+        {:error, :mismatch}
+    end
+  end
+
+  def reconcile(_, _), do: {:error, :mismatch}
+
+  defp reconcile_locked(id, binding, outcome) do
+    with {:ok, %ExportAdmission{binding: ^binding} = attempt} <- locked(id),
+         {:ok, %{outcome: :unknown}} <- observation(id) do
+      resolve(attempt, outcome)
+    else
+      _ -> {:error, :mismatch}
+    end
+  end
+
+  def outcome(0, _), do: :none
+  def outcome(size, size), do: :complete
+  def outcome(count, size) when count > 0 and count < size, do: :partial
+
+  defp resolve(%{phase: :unknown} = attempt, outcome),
+    do: append(attempt, :resolution, outcome, :reconciled)
+
+  defp resolve(%{phase: :reconciled, id: id}, outcome) do
+    case read(id, :resolution) do
+      {:ok, %{outcome: ^outcome} = saved} -> {:ok, saved}
+      _ -> {:error, :mismatch}
+    end
+  end
+
+  defp append(attempt, kind, outcome, phase) do
+    with {:ok, record} <-
+           Ash.create(
+             ExportObservation,
+             %{admission_id: attempt.id, kind: kind, outcome: outcome},
+             action: :record,
+             authorize?: false
+           ),
+         {:ok, _} <- Ash.update(attempt, %{phase: phase}, action: :advance, authorize?: false) do
+      {:ok, record}
+    end
+  end
+
+  defp locked(id) do
+    ExportAdmission
+    |> Ash.Query.filter(id == ^id)
+    |> Ash.Query.lock(:for_update)
+    |> Ash.read_one(authorize?: false)
+  end
+
+  defp transaction(fun) do
+    case Ash.transact(ExportAdmission, fun) do
+      {:ok, result} -> result
+      {:error, _} -> {:error, :mismatch}
+    end
+  end
+end
