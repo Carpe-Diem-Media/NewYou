@@ -6,8 +6,8 @@ defmodule NewYou.FP004Lab do
   Transition guarantees cover this trusted wrapper only. The private :change
   action allows unrestricted fixture setup with authorization disabled.
   The verification flag is synthetic. Recovery matches the latest receipt on
-  the locked subject/owner row during closure, with no immutable operation
-  history, independent receipt expiry or Identity assurance.
+  the locked subject/owner row. It expires with the 30-day closure window.
+  Receipt issuance has no independent lifetime or immutable operation log.
 
   The harness is trusted to supply the registered owner identifier. Matching
   that identifier is not authentication: anyone who knows it can act as owner.
