@@ -112,7 +112,7 @@ defmodule NewYou.FP004Lab.Event do
 
     update :disposition do
       public? false
-      accept [:value, :field, :disposition, :disposition_version, :disposed_at]
+      accept [:value, :field, :activation_id, :disposition, :disposition_version, :disposed_at]
     end
 
     create :record do
@@ -121,6 +121,7 @@ defmodule NewYou.FP004Lab.Event do
       accept [
         :subject_id,
         :field,
+        :activation_id,
         :operation_id,
         :kind,
         :value,
@@ -141,7 +142,12 @@ defmodule NewYou.FP004Lab.Event do
   attributes do
     uuid_primary_key :id
     attribute :subject_id, :uuid, allow_nil?: false, public?: false
-    attribute :field, :atom, public?: false
+
+    attribute :field, :atom,
+      constraints: [one_of: NewYou.FP004Lab.Intake.fields()],
+      public?: false
+
+    attribute :activation_id, :uuid, public?: false
     attribute :operation_id, :uuid, allow_nil?: false, public?: false
 
     attribute :kind, :atom,

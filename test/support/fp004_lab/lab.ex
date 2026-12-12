@@ -2,6 +2,12 @@ defmodule NewYou.FP004Lab do
   @moduledoc """
   Disposable TEST reference only. Registration and review simulate upstream
   fixture controls. No real grants, participant paths or Safety decisions.
+
+  Transition guarantees cover this trusted wrapper only. The private :change
+  action allows unrestricted fixture setup with authorization disabled.
+  The verification flag is synthetic. Recovery matches the latest receipt on
+  the locked subject/owner row during closure, with no immutable operation
+  history, independent receipt expiry or Identity assurance.
   """
   alias NewYou.FP004Lab.{Authority, DeletionRequest, Event, Hold, Intake, Policy, Representation}
   require Ash.Query
@@ -28,13 +34,28 @@ defmodule NewYou.FP004Lab do
 
   @doc "Replace one disposable credential, serializing against the same authorization check."
   def rotate(subject, owner, key) when is_map_key(@credentials, key) do
-    issue(subject, owner, fn a, replacement ->
+    rotate_credential(subject, owner, key, Ash.UUID.generate())
+  end
+
+  @doc "Inject a purpose collision without exposing session or right selection."
+  def rotate(subject, owner, :purpose, candidate) do
+    case Ecto.UUID.cast(candidate) do
+      {:ok, purpose} -> rotate_credential(subject, owner, :purpose, purpose)
+      :error -> {:error, :denied}
+    end
+  end
+
+  defp rotate_credential(subject, owner, key, replacement) do
+    issue(subject, owner, replacement, fn a, token ->
       if open?(a) and a.generation == a.reviewed_generation and
-           (key != :purpose or a.purpose_active) do
-        rotation(a, key, replacement)
+           (key != :purpose or (a.purpose_active and fresh_purpose?(a, token))) do
+        rotation(a, key, token)
       end
     end)
   end
+
+  defp fresh_purpose?(a, purpose),
+    do: purpose != a.purpose_id and purpose not in a.used_purposes
 
   defp rotation(a, :purpose, replacement) do
     %{purpose_id: replacement, review_id: nil, used_purposes: [a.purpose_id | a.used_purposes]}
@@ -48,8 +69,10 @@ defmodule NewYou.FP004Lab do
       not a.suppressed and not a.retired and is_nil(a.closed_at) and is_nil(a.deletion_request_id)
 
   defp issue(subject, owner, changes) do
-    token = Ash.UUID.generate()
+    issue(subject, owner, Ash.UUID.generate(), changes)
+  end
 
+  defp issue(subject, owner, token, changes) do
     case change_authority(subject, owner, &changes.(&1, token)) do
       :ok -> {:ok, token}
       error -> error
@@ -69,7 +92,7 @@ defmodule NewYou.FP004Lab do
     change_authority(subject, owner, fn a ->
       with true <- open?(a) and not a.purpose_active,
            {:ok, canonical} <- Ecto.UUID.cast(purpose),
-           false <- canonical in a.used_purposes do
+           true <- fresh_purpose?(a, canonical) do
         %{purpose_id: canonical, purpose_active: true}
       else
         _ -> nil
@@ -103,8 +126,11 @@ defmodule NewYou.FP004Lab do
   # Elapsed time in this fixture only. An approved production cutoff convention is separate.
   defp recoverable?(a) do
     not a.suppressed and not a.retired and is_nil(a.deletion_request_id) and
-      not is_nil(a.closed_at) and
-      DateTime.diff(DateTime.utc_now(), a.closed_at, :microsecond) < 30 * 86_400 * 1_000_000
+      not is_nil(a.closed_at) and within_window?(a.closed_at, DateTime.utc_now())
+  end
+
+  def within_window?(closed_at, now) do
+    DateTime.diff(now, closed_at, :microsecond) < 30 * 86_400 * 1_000_000
   end
 
   def invalidate_review(subject, owner),
@@ -195,9 +221,9 @@ defmodule NewYou.FP004Lab do
     end)
   end
 
-  @doc "Save a closed synthetic intake token under the current subject authority."
+  @doc "Observations are independent. Replacements and retractions require a live parent ID."
   def save_intake(subject, credentials, input) do
-    transaction(fn ->
+    intake_transaction(fn ->
       with {:ok, _} <- authorized(subject, credentials),
            {:ok, history} <- events(subject) do
         record_intake(subject, input, history)
@@ -207,7 +233,7 @@ defmodule NewYou.FP004Lab do
 
   @doc "Derive synthetic participation progress from current accepted events."
   def progress(subject, credentials, catalogue) do
-    transaction(fn ->
+    intake_transaction(fn ->
       with {:ok, _} <- authorized(subject, credentials),
            {:ok, history} <- events(subject) do
         Intake.status(active(history), catalogue)
@@ -223,10 +249,11 @@ defmodule NewYou.FP004Lab do
        )
        when is_binary(op) and kind in [:observation, :correction, :retraction] do
     with [] <-
-           Map.keys(input) -- [:operation_id, :field, :value, :kind, :effective_at, :parent_id],
+           Map.keys(input) --
+             [:operation_id, :field, :value, :kind, :effective_at, :parent_id, :activation_id],
          {:ok, ^op} <- Ecto.UUID.cast(op),
          true <- Intake.allowed?(field, value) do
-      attrs = Map.put_new(input, :parent_id, nil)
+      attrs = input |> Map.put_new(:parent_id, nil) |> Map.put_new(:activation_id, nil)
 
       case Enum.find(history, &(&1.operation_id == op)) do
         nil -> append_intake(subject, attrs, history)
@@ -240,10 +267,24 @@ defmodule NewYou.FP004Lab do
   defp record_intake(_, _, _), do: {:error, :invalid_payload}
 
   defp append_intake(subject, attrs, history) do
-    if attrs.field != :conditional_detail or Intake.condition?(active(history)) do
-      append(subject, attrs, history)
-    else
-      {:error, :invalid_lineage}
+    valid_activation =
+      case attrs do
+        %{field: :conditional_detail, activation_id: id} ->
+          is_binary(id) and id == Intake.activation_id(active(history))
+
+        _ ->
+          is_nil(attrs.activation_id)
+      end
+
+    cond do
+      Enum.any?(history, &(&1.id == attrs.parent_id and &1.disposition != :active)) ->
+        {:error, :denied}
+
+      valid_activation ->
+        append(subject, attrs, history)
+
+      true ->
+        {:error, :invalid_lineage}
     end
   end
 
@@ -305,7 +346,7 @@ defmodule NewYou.FP004Lab do
         authorize?: false
       )
     else
-      {:error, :denied}
+      {:error, :invalid_lineage}
     end
   end
 
@@ -315,7 +356,8 @@ defmodule NewYou.FP004Lab do
     Enum.any?(
       events,
       &(&1.id == parent and &1.kind != :retraction and &1.disposition == :active and
-          &1.field == Map.get(attrs, :field))
+          &1.field == Map.get(attrs, :field) and
+          &1.activation_id == Map.get(attrs, :activation_id))
     ) and
       not Enum.any?(events, &(&1.parent_id == parent))
   end
@@ -433,6 +475,11 @@ defmodule NewYou.FP004Lab do
 
   defp release(_), do: :ok
 
+  @doc """
+  Disposes synthetic content only. Subject, operation and parent identifiers,
+  event kind, source, versions and timestamps remain linked tombstone evidence
+  for replay and lineage checks. This does not establish anonymisation.
+  """
   def dispose(subject, owner, root, version) do
     owner_action(subject, owner, fn authority ->
       # After retirement an independent retention policy can still expire.
@@ -448,14 +495,29 @@ defmodule NewYou.FP004Lab do
     end)
   end
 
-  defp apply_disposition(
-         [%Event{disposition: :disposed, disposition_version: version} | _],
-         %Policy{version: version},
-         []
-       ),
-       do: {:ok, :already_disposed}
-
   defp apply_disposition(members, policy, holds) do
+    if Enum.any?(members, &(&1.disposition == :disposed)) do
+      verify_disposal(members, policy, holds)
+    else
+      transition(members, policy, holds)
+    end
+  end
+
+  defp verify_disposal(members, %Policy{mode: :remove, version: version}, []) do
+    if Enum.all?(members, &complete_tombstone?(&1, version)),
+      do: {:ok, :already_disposed},
+      else: {:error, :denied}
+  end
+
+  defp verify_disposal(_, _, _), do: {:error, :denied}
+
+  defp complete_tombstone?(event, version) do
+    event.disposition == :disposed and event.disposition_version == version and
+      is_nil(event.value) and is_nil(event.field) and is_nil(event.activation_id) and
+      match?(%DateTime{}, event.disposed_at)
+  end
+
+  defp transition(members, policy, holds) do
     state =
       cond do
         holds != [] -> :deferred
@@ -467,7 +529,13 @@ defmodule NewYou.FP004Lab do
 
     attrs =
       if state == :disposed,
-        do: Map.merge(attrs, %{value: nil, field: nil, disposed_at: DateTime.utc_now()}),
+        do:
+          Map.merge(attrs, %{
+            value: nil,
+            field: nil,
+            activation_id: nil,
+            disposed_at: DateTime.utc_now()
+          }),
         else: attrs
 
     Enum.each(members, &Ash.update!(&1, attrs, action: :disposition, authorize?: false))
@@ -556,7 +624,7 @@ defmodule NewYou.FP004Lab do
 
   defp accept_request(_, _, _), do: {:error, :denied}
 
-  defp within_window?(requested_at, now),
+  defp within_deletion_window?(requested_at, now),
     do: DateTime.compare(now, DateTime.add(requested_at, 14, :day)) == :lt
 
   def cancel_deletion(subject, owner, id, verified, clock \\ &DateTime.utc_now/0)
@@ -572,7 +640,7 @@ defmodule NewYou.FP004Lab do
            true <-
              authority_id == a.id and a.deletion_request_id == id and
                a.generation == a.reviewed_generation and
-               within_window?(request.requested_at, now),
+               within_deletion_window?(request.requested_at, now),
            {:ok, _} <-
              Ash.update(request, %{state: :cancelled, cancelled_at: now},
                action: :change,
@@ -741,7 +809,7 @@ defmodule NewYou.FP004Lab do
 
   defp execute_request(a, request, now) do
     if request.state == :pending or
-         not within_window?(request.requested_at, now) do
+         not within_deletion_window?(request.requested_at, now) do
       reconcile_request(a, request, now)
     else
       {:error, :denied}
@@ -945,6 +1013,25 @@ defmodule NewYou.FP004Lab do
     |> Ash.Query.filter(subject_id == ^subject)
     |> Ash.Query.sort(version: :asc)
     |> Ash.read(authorize?: false)
+  end
+
+  defp intake_transaction(fun) do
+    # Preserve expected pre-write rejections. Ash wraps rollback reasons in Ash.Error.
+    operation = fn ->
+      case fun.() do
+        {:error, reason}
+        when reason in [:invalid_payload, :invalid_lineage, :replay_mismatch, :invalid_catalogue] ->
+          {:rejected, reason}
+
+        result ->
+          result
+      end
+    end
+
+    case transaction(operation) do
+      {:rejected, reason} -> {:error, reason}
+      result -> result
+    end
   end
 
   defp transaction(fun) do
