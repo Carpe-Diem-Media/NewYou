@@ -238,6 +238,158 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
       assert %{disposition: :disposed} = event(a.id)
     end
 
+    test "only the current owner can renew the original request without moving cutoff", c do
+      {:ok, original} = request(c)
+      other = Map.put(FP004Lab.Fixture.subject(), :request, Ecto.UUID.generate())
+      {:ok, foreign} = request(other)
+      next = original.generation + 1
+      assert :ok = FP004Lab.invalidate_review(c.subject, c.owner)
+      assert {:error, _} = renew(c, next)
+      assert :ok = FP004Lab.review(c.subject, c.owner)
+      assert {:error, _} = renew(%{c | owner: other.owner}, next)
+      assert {:error, _} = renew(%{c | request: foreign.id}, next)
+      assert {:error, _} = renew(c, original.generation)
+      cutoff = DateTime.add(original.requested_at, 14, :day)
+
+      assert {:error, _} =
+               FP004Lab.execute_deletion(c.subject, c.owner, c.request, fn -> cutoff end)
+
+      assert {:ok, 2} = renew(c, next)
+      renewed = stored(c)
+      assert renewed.id == original.id and renewed.requested_at == original.requested_at
+      assert renewed.state == :requested and is_nil(renewed.executed_at)
+
+      assert {:error, _} =
+               FP004Lab.cancel_deletion(c.subject, c.owner, c.request, true, fn -> cutoff end)
+
+      assert {:ok, :pending} =
+               FP004Lab.execute_deletion(c.subject, c.owner, c.request, fn -> cutoff end)
+
+      assert stored(c).executed_at == cutoff
+      assert :ok = cancel(other)
+      assert {:error, _} = renew(other, foreign.generation)
+    end
+
+    test "renewal rejects a copy outside the admitted inventory", c do
+      {:ok, original} = request(c)
+      :ok = FP004Lab.invalidate_review(c.subject, c.owner)
+      :ok = FP004Lab.review(c.subject, c.owner)
+
+      # Model inconsistent storage behind the normal registration fence.
+      Ash.create!(Representation, %{id: c.copy, subject_id: c.subject},
+        action: :register,
+        authorize?: false
+      )
+
+      assert {:error, _} = renew(c, original.generation + 1)
+      assert stored(c).generation == original.generation
+      assert stored(c).copy_ids == []
+    end
+
+    test "lost renewal replies preserve irreversible work, held obligations and the fence", c do
+      {:ok, held} = write(c)
+      {:ok, removed} = write(%{c | input: %{c.input | operation_id: Ecto.UUID.generate()}})
+      for id <- [held.id, removed.id], do: assert({:ok, 1} = remove_policy(c, id, 0))
+
+      {:ok, hold} =
+        FP004Lab.place_hold(
+          c.subject,
+          c.owner,
+          held.id,
+          :fixture_review,
+          Ecto.UUID.generate(),
+          DateTime.add(DateTime.utc_now(), 1, :day)
+        )
+
+      :ok = register(c)
+      {:ok, _} = request(c)
+      elapsed(c)
+      assert {:ok, :pending} = execute(c)
+      :ok = FP004Lab.ack_representation(c.subject, c.owner, c.request, c.copy, 1)
+      :ok = FP004Lab.dispose_representation(c.subject, c.owner, c.request, c.copy, 1, :retired)
+      original = stored(c)
+      erased = event(removed.id)
+      assert erased.disposition == :disposed and is_nil(erased.value)
+      assert event(held.id).disposition == :deferred
+      assert :ok = FP004Lab.suppress(c.subject, c.owner)
+      assert :ok = FP004Lab.invalidate_review(c.subject, c.owner)
+      assert {:error, _} = execute(c)
+      assert :ok = FP004Lab.review(c.subject, c.owner)
+      assert {:error, _} = execute(c)
+      assert {:error, _} = FP004Lab.confirm_inventory(c.subject, c.owner, c.request, 1, [c.copy])
+      retry = fn -> renew(c, original.generation + 1) end
+      assert {:reply_lost, :reply_lost} = OrderedRace.lose_replies(Authority, retry, retry)
+      assert {:ok, 2} = retry.()
+      renewed = stored(c)
+
+      for key <- [:id, :requested_at, :executed_at, :event_ids, :copy_ids, :state] do
+        assert Map.fetch!(renewed, key) == Map.fetch!(original, key)
+      end
+
+      assert renewed.state == :pending and is_nil(renewed.confirmed_version)
+      assert {:error, _} = cancel(c)
+      assert {:error, _} = request(%{c | request: Ecto.UUID.generate()})
+      assert {:error, _} = FP004Lab.history(c.subject, c.credentials)
+      assert {:ok, :pending} = execute(c)
+      assert event(removed.id).disposed_at == erased.disposed_at
+      assert event(held.id).disposition == :deferred
+      assert :ok = FP004Lab.release_hold(c.subject, c.owner, hold)
+      assert {:error, _} = FP004Lab.confirm_inventory(c.subject, c.owner, c.request, 1, [c.copy])
+      assert :ok = FP004Lab.confirm_inventory(c.subject, c.owner, c.request, 2, [c.copy])
+      assert {:ok, 2} = retry.()
+      assert stored(c).confirmed_version == 2
+      assert {:ok, :pending} = execute(c)
+      assert {:error, _} = FP004Lab.ack_representation(c.subject, c.owner, c.request, c.copy, 1)
+      assert :ok = FP004Lab.ack_representation(c.subject, c.owner, c.request, c.copy, 2)
+      assert {:ok, :pending} = execute(c)
+
+      assert :ok =
+               FP004Lab.dispose_representation(c.subject, c.owner, c.request, c.copy, 2, :retired)
+
+      assert {:ok, :completed} = execute(c)
+      assert {:error, _} = retry.()
+      assert stored(c).state == :completed
+      assert %{disposition: :disposed, value: nil} = event(held.id)
+
+      assert %{payload: nil, retired_version: 2} =
+               Ash.get!(Representation, c.copy, authorize?: false)
+    end
+
+    # Deliberately bypass Ash only to exercise the disposable database constraints.
+    test "PostgreSQL rejects impossible transitions and cross-subject acknowledgement", c do
+      :ok = register(c)
+      {:ok, _} = request(c)
+      other = Map.put(FP004Lab.Fixture.subject(), :request, Ecto.UUID.generate())
+      {:ok, foreign} = request(other)
+
+      for assignment <- [
+            "state = 'pending'",
+            "state = 'cancelled', cancelled_at = requested_at + interval '14 days'",
+            "state = 'completed', completed_at = requested_at"
+          ] do
+        assert {:error,
+                %Postgrex.Error{
+                  postgres: %{code: :check_violation, constraint: "request_lifecycle"}
+                }} =
+                 Repo.query(
+                   "UPDATE fp004_lab_deletion_requests SET #{assignment} WHERE id = $1",
+                   [Ecto.UUID.dump!(c.request)]
+                 )
+      end
+
+      assert {:error, %Postgrex.Error{postgres: %{code: :foreign_key_violation}}} =
+               Repo.query(
+                 "UPDATE fp004_lab_representations SET status = 'unresolved', ack_version = 1, ack_request_id = $1 WHERE id = $2",
+                 [Ecto.UUID.dump!(foreign.id), Ecto.UUID.dump!(c.copy)]
+               )
+
+      assert stored(c).state == :requested
+      assert %{ack_request_id: nil} = Ash.get!(Representation, c.copy, authorize?: false)
+    end
+
+    defp renew(c, generation),
+      do: FP004Lab.reauthorize_deletion(c.subject, c.owner, c.request, generation)
+
     defp rollback(effect) do
       assert {:error, _} =
                Ash.transact(Authority, fn ->

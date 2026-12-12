@@ -114,7 +114,9 @@ defmodule NewYou.FP004Lab do
   def review(subject, owner),
     do:
       change_authority(subject, owner, fn a ->
-        if a.suppressed or a.retired, do: nil, else: %{reviewed_generation: a.generation}
+        # An independent suppression must not strand a fenced deletion.
+        unless a.retired or (a.suppressed and is_nil(a.deletion_request_id)),
+          do: %{reviewed_generation: a.generation}
       end)
 
   def suppress(subject, owner),
@@ -605,6 +607,41 @@ defmodule NewYou.FP004Lab do
 
   defp ids(rows), do: Enum.sort(Enum.map(rows, & &1.id))
 
+  @doc "Renew only the fenced request after the owner reviews the current generation."
+  def reauthorize_deletion(subject, owner, id, generation) do
+    owner_action(subject, owner, fn a ->
+      with true <- a.deletion_request_id == id and not a.retired,
+           true <- a.generation == generation and a.reviewed_generation == generation,
+           {:ok, %DeletionRequest{subject_id: ^subject} = request} <-
+             Ash.get(DeletionRequest, id, authorize?: false),
+           true <- request.authority_id == a.id and request.state in [:requested, :pending],
+           {:ok, events} <- events(subject),
+           {:ok, copies} <- representations(subject),
+           true <- ids(events) == request.event_ids and ids(copies) == request.copy_ids do
+        renew_generation(request, generation)
+      else
+        _ -> {:error, :denied}
+      end
+    end)
+  end
+
+  # A lost reply must not invalidate fresh evidence on retry.
+  defp renew_generation(%{generation: generation} = request, generation),
+    do: {:ok, request.inventory_version}
+
+  defp renew_generation(request, generation) do
+    version = request.inventory_version + 1
+
+    Ash.update!(
+      request,
+      %{generation: generation, inventory_version: version, confirmed_version: nil},
+      action: :reauthorize,
+      authorize?: false
+    )
+
+    {:ok, version}
+  end
+
   # The synthetic owner reports its own inventory, including an explicit empty list.
   def confirm_inventory(subject, owner, id, version, copy_ids) do
     current_request(subject, owner, id, version, fn request ->
@@ -799,6 +836,10 @@ defmodule NewYou.FP004Lab do
     end)
   end
 
+  # Never replay destructive work over an erased root. If final verification
+  # finds inconsistent descendants, leave the request pending. Controlled
+  # fixture repair must verify policy and holds, correct only the descendants
+  # without restoring erased values, then retry the same request.
   defp delete_family(_, %Event{disposition: :disposed}), do: :ok
 
   defp delete_family(subject, root) do

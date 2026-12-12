@@ -303,6 +303,11 @@ defmodule NewYou.FP004Lab.DeletionRequest do
       ]
     end
 
+    update :reauthorize do
+      public? false
+      accept [:generation, :inventory_version, :confirmed_version]
+    end
+
     # Private fixture time travel, separate from the lifecycle action.
     update :age_fixture do
       public? false
