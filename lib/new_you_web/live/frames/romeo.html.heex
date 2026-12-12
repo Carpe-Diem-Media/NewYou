@@ -1,0 +1,30 @@
+<section class="romeo">
+  <header class="trail-copy">
+    <p class="trail-copy__label">{@label}</p>
+    <h2>{@title}</h2>
+    <p>{@intro}</p>
+    <a class="frame-action" href="#frame-explore_page">{@action}</a>
+  </header>
+  <div class="romeo__cards" id="walk-routes" phx-hook="RomeoCards">
+    <button type="button" aria-expanded="false">
+      <img data-photo="1" src={@image_1} alt="" />
+      <strong>{@name1}</strong>
+      <span>{@text1}</span>
+    </button>
+    <button type="button" aria-expanded="false">
+      <img data-photo="2" src={@image_2} alt="" />
+      <strong>{@name2}</strong>
+      <span>{@text2}</span>
+    </button>
+    <button type="button" aria-expanded="false">
+      <img data-photo="3" src={@image_3} alt="" />
+      <strong>{@name3}</strong>
+      <span>{@text3}</span>
+    </button>
+    <button type="button" aria-expanded="false">
+      <img data-photo="4" src={@image_4} alt="" />
+      <strong>{@name4}</strong>
+      <span>{@text4}</span>
+    </button>
+  </div>
+</section>

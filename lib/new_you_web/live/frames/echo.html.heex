@@ -1,0 +1,65 @@
+<section class="pricing-echo">
+  <header class="trail-copy">
+    <p class="trail-copy__label">{@label}</p>
+    <h2>{@title}</h2>
+    <p>{@intro}</p>
+  </header>
+  <form class="pricing-echo__period">
+    <fieldset>
+      <legend class="sr-only">Billing period</legend>
+      <label><input type="radio" name="period" value="monthly" checked /> Monthly</label>
+      <label><input type="radio" name="period" value="yearly" /> Yearly</label>
+    </fieldset>
+  </form>
+  <div class="pricing-echo__plans">
+    <.echo_plan
+      name={@plan1_name}
+      monthly={@plan1_month}
+      yearly={@plan1_year}
+      action={@plan1_action}
+      href="#walk-stops"
+      includes={@plan1_includes}
+    >
+      <:feature>{@plan1_feature1}</:feature>
+      <:feature>{@plan1_feature2}</:feature>
+      <:feature>{@plan1_feature3}</:feature>
+    </.echo_plan>
+    <.echo_plan
+      name={@plan2_name}
+      monthly={@plan2_month}
+      yearly={@plan2_year}
+      action={@plan2_action}
+      href="#walk-photos"
+      includes={@plan2_includes}
+    >
+      <:feature>{@plan2_feature1}</:feature>
+      <:feature>{@plan2_feature2}</:feature>
+      <:feature>{@plan2_feature3}</:feature>
+    </.echo_plan>
+    <.echo_plan
+      name={@plan3_name}
+      monthly={@plan3_month}
+      yearly={@plan3_year}
+      badge={@plan3_badge}
+      action={@plan3_action}
+      href="#walk-group"
+      includes={@plan3_includes}
+    >
+      <:feature>{@plan3_feature1}</:feature>
+      <:feature>{@plan3_feature2}</:feature>
+      <:feature>{@plan3_feature3}</:feature>
+    </.echo_plan>
+    <.echo_plan
+      name={@plan4_name}
+      monthly={@plan4_month}
+      yearly={@plan4_year}
+      action={@plan4_action}
+      href="#walk-letter"
+      includes={@plan4_includes}
+    >
+      <:feature>{@plan4_feature1}</:feature>
+      <:feature>{@plan4_feature2}</:feature>
+      <:feature>{@plan4_feature3}</:feature>
+    </.echo_plan>
+  </div>
+</section>

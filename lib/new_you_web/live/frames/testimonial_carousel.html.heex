@@ -1,0 +1,41 @@
+<section class="events-frame" aria-label="Portrait testimonials">
+  <header class="site-heading">
+    <p class="events-kicker">Member stories · Fictional examples</p>
+    <h2>{@title}</h2>
+    <p>{@body}</p>
+  </header>
+  <div class="events-carousel" id="events-testimonials" phx-hook="EventsCarousel">
+    <div class="events-rail" data-rail tabindex="0" aria-label="Testimonial slides">
+      <article class="events-quote">
+        <img data-photo="1" src={@image_1} alt={@alt_1} />
+        <div>
+          <p class="events-stars" aria-label="5 out of 5 stars">★★★★★</p><blockquote>
+            “I used to say yes to every evening plan. Now I leave one night open, just for me.”
+          </blockquote>
+          <p>
+            <strong>Naledi M.</strong><br />Sample member, Cape Town
+          </p>
+        </div>
+      </article>
+      <article class="events-quote">
+        <img data-photo="2" src={@image_2} alt={@alt_2} />
+        <div>
+          <p class="events-stars" aria-label="5 out of 5 stars">★★★★★</p><blockquote>
+            “After a whole day working alone, a quick call with my brother is the break I look forward to.”
+          </blockquote>
+          <p>
+            <strong>David M.</strong><br />Sample member, Johannesburg
+          </p>
+        </div>
+      </article>
+    </div>
+    <div class="events-controls">
+      <button type="button" data-prev aria-label="Previous testimonial">←</button>
+      <button
+        type="button"
+        data-next
+        aria-label="Next testimonial"
+      >→</button>
+    </div>
+  </div>
+</section>

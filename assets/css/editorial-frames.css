@@ -1,0 +1,168 @@
+:is(.quote-charlie, .alpha-email, .pricing-echo, .whiskey, .faq-charlie, .dallas) {
+  overflow-wrap: anywhere;
+  line-height: var(--leading-body-xs);
+}
+:is(.alpha-email, .pricing-echo, .whiskey) .trail-copy {
+  @apply mx-auto text-center;
+  max-inline-size: 54ch;
+}
+.frame-action, .alpha-email button, .echo-plan a {
+  @apply inline-flex justify-center items-center rounded-design-full px-design-lg py-design-md font-design-bold;
+  min-block-size: var(--space-button-height);
+}
+.frame-action, .alpha-email button {
+  @apply bg-design-ink-strong text-design-on-primary;
+  justify-self: start;
+}
+:is(.frame-action, .alpha-email button, .echo-plan a):hover { text-decoration: underline; }
+:is(.frame-action, .alpha-email input, .alpha-email button, .echo-plan a):focus-visible {
+  @apply outline-2 outline-offset-4 outline-design-primary;
+}
+
+.quote-charlie {
+  @apply relative isolate text-center bg-design-ink-strong text-design-on-primary;
+  padding: calc(var(--fluid-space) + var(--space-2xl)) var(--fluid-gutter);
+}
+.quote-charlie img { @apply absolute inset-0 size-full object-cover -z-10; opacity: .25; }
+.quote-charlie figure { @apply grid mx-auto gap-design-base; max-inline-size: 52ch; font-size: var(--fluid-body); }
+.quote-charlie figure > span {
+  font: bold calc(var(--fluid-display) * 2) / .6 Georgia, serif;
+  color: var(--orb-saffron);
+  translate: 0 .18em;
+}
+.quote-charlie h2 { @apply font-design-bold leading-design-display-lg; font-size: calc(var(--fluid-display) * .78); }
+.quote-charlie figcaption { @apply font-design-bold; }
+.quote-charlie figcaption::before { content: "— "; }
+
+.alpha-email {
+  @apply grid gap-design-lg bg-design-canvas text-design-ink text-center;
+  padding: calc(var(--fluid-space) + var(--space-xl)) var(--fluid-space);
+}
+.alpha-email__content { @apply grid gap-design-lg mx-auto w-full; max-inline-size: 52ch; font-size: var(--fluid-body); }
+.alpha-email form { @apply grid gap-design-sm; grid-template-columns: minmax(0, 1fr) auto; }
+.alpha-email input {
+  @apply w-full h-full bg-design-surface rounded-design-full border border-design-ink-muted px-design-lg;
+  min-block-size: var(--space-button-height);
+}
+.alpha-email [role=status] { grid-column: 1 / -1; }
+.alpha-email [role=status]:empty { display: none; }
+.alpha-email details { @apply text-design-button-md text-design-ink-muted; }
+.alpha-email summary { @apply cursor-pointer underline underline-offset-4; }
+.alpha-email details p { @apply mt-design-sm; }
+@media (width >= theme(--breakpoint-design-tablet)) {
+  .alpha-email[data-split] { @apply grid-cols-2 text-left; }
+  .alpha-email[data-split] .trail-copy { @apply text-left content-start; }
+}
+
+.pricing-echo__period fieldset {
+  @apply flex w-fit mx-auto bg-design-surface text-design-ink rounded-design-full p-design-xxs mt-design-lg mb-design-2xl;
+}
+.pricing-echo__period label {
+  @apply grid items-center relative cursor-pointer font-design-medium px-design-lg rounded-design-full;
+  min-block-size: var(--space-button-height);
+}
+.pricing-echo__period input { @apply sr-only; }
+.pricing-echo__period label:has(:checked) { @apply bg-design-ink-strong text-design-on-primary; }
+.pricing-echo__period label:has(:focus-visible) { @apply outline-2 outline-offset-4 outline-design-primary; }
+.echo-plan__yearly, .pricing-echo:has([value="yearly"]:checked) .echo-plan__monthly { display: none; }
+.pricing-echo:has([value="yearly"]:checked) .echo-plan__yearly { display: block; }
+.pricing-echo__plans { @apply grid grid-cols-4 gap-design-base; }
+.echo-plan { @apply grid gap-design-lg; grid-template-rows: subgrid; grid-row: span 3; }
+.echo-plan header {
+  @apply relative grid gap-design-md bg-design-surface text-design-ink border border-design-hairline;
+  padding: var(--fluid-gutter);
+  border-radius: var(--radius);
+}
+.echo-plan[data-featured] header { border-color: var(--primary); }
+.echo-plan__badge {
+  @apply absolute px-design-base py-design-xxs rounded-design-full font-design-bold text-design-button-md text-design-on-primary;
+  background: var(--primary);
+  inset: 0 auto auto 50%;
+  translate: -50% -50%;
+}
+.echo-plan h3 { @apply font-design-bold text-design-body-md; }
+.echo-plan strong { @apply font-design-bold; font-size: calc(var(--fluid-display) * .68); line-height: var(--leading-display-xl); }
+.echo-plan a { @apply text-design-primary border border-design-primary px-design-sm; align-self: end; }
+.echo-plan[data-featured] a { @apply text-design-on-primary; background: var(--primary); }
+.echo-plan > p { @apply font-design-bold; }
+.echo-plan ul { @apply grid content-start gap-design-md; }
+.echo-plan li { @apply flex gap-design-sm; }
+.echo-plan li::before { content: "✓"; font-weight: var(--weight-bold); }
+
+.whiskey { isolation: isolate; }
+.whiskey__letter {
+  @apply relative grid gap-design-base mx-auto bg-design-surface text-design-ink;
+  margin-block: calc(var(--fluid-space) + var(--space-base)) var(--space-base);
+  max-inline-size: min(65ch, 95%);
+  padding: calc(var(--fluid-space) + var(--space-sm));
+  font-size: var(--fluid-body);
+}
+.whiskey__letter, .whiskey__letter::before, .whiskey__letter::after {
+  box-shadow: 0 var(--space-xxs) var(--space-lg) color-mix(in srgb, var(--ink-strong) 8%, transparent);
+}
+.whiskey__letter::before, .whiskey__letter::after {
+  @apply absolute inset-0 bg-design-surface -z-10;
+  content: "";
+  rotate: -2deg;
+}
+.whiskey__letter::after { rotate: 1.5deg; }
+.whiskey__signature { font: italic calc(var(--fluid-display) * .75) / 1.2 Georgia, serif; }
+.whiskey footer { @apply flex items-center gap-design-md; }
+.whiskey footer img { @apply rounded-design-full; inline-size: var(--space-2xl); aspect-ratio: 1; object-fit: cover; }
+.whiskey footer span { @apply block text-design-button-md text-design-ink-muted; }
+
+.north, .north__row { @apply grid gap-design-sm; }
+.north { overflow: clip; }
+.north__row {
+  grid-template-columns: 3fr 6fr 4fr 2fr;
+  align-items: end;
+  margin-inline: calc(-1 * var(--fluid-gutter));
+}
+.north__row + .north__row { grid-template-columns: 2fr 4fr 6fr 3fr; align-items: start; }
+.north img { @apply w-full min-w-0 object-cover; aspect-ratio: 1; }
+.north__row:first-child img:nth-child(2), .north__row:last-child img:nth-child(3) { aspect-ratio: 16/9; }
+.north__row:first-child img:nth-child(3), .north__row:last-child img:nth-child(2) { aspect-ratio: 3/2; }
+
+.faq-charlie, .dallas { @apply grid grid-cols-2; gap: var(--fluid-space); }
+.faq-charlie .trail-copy { position: sticky; top: var(--space-lg); align-self: start; }
+.faq-charlie dl > div { @apply grid gap-design-md; }
+.faq-charlie dl > div + div { @apply mt-design-lg pt-design-lg border-t border-design-hairline; }
+.faq-charlie :is(dt, dd) { @apply grid gap-design-md; grid-template-columns: 6rem 1fr; }
+.faq-charlie dt, .dallas h3 { @apply text-design-heading-sm leading-design-heading-sm font-design-bold; }
+.faq-charlie :is(dt, dd)::before { @apply uppercase text-design-button-md font-design-medium; line-height: var(--leading-body-xs); }
+.faq-charlie dt::before { content: "Question"; }
+.faq-charlie dd::before { content: "Response"; }
+
+.dallas { gap: var(--grid-gap); }
+.dallas .trail-copy {
+  @apply content-center bg-design-surface text-design-ink;
+  padding: max(var(--space-lg), var(--fluid-space));
+  border-radius: var(--radius);
+}
+.dallas ul { @apply grid gap-design-base; }
+.dallas li {
+  @apply grid grid-cols-2 overflow-hidden bg-design-ink-strong text-design-on-primary;
+  border-radius: var(--radius);
+  min-block-size: 14vw;
+}
+.dallas li div { @apply self-center p-design-lg; }
+.dallas h3 { @apply mb-design-sm; }
+.dallas img { @apply size-full object-cover; contain: size; }
+@media (width < theme(--breakpoint-design-desktop)) {
+  .pricing-echo__plans { @apply grid-cols-2 gap-y-design-xl; }
+  .faq-charlie :is(dt, dd) { @apply grid-cols-1 gap-design-xxs; }
+  .dallas li div { @apply p-design-base; }
+}
+@media (width < theme(--breakpoint-design-tablet)) {
+  .dallas, .faq-charlie { @apply grid-cols-1 gap-design-xl; }
+  .faq-charlie .trail-copy { position: static; }
+  .north, .north__row { @apply gap-design-xxs; }
+  .north__row { margin-inline: 0; }
+  .dallas li { grid-template-columns: 3fr 2fr; }
+}
+@media (width < theme(--breakpoint-design-tablet)) {
+  .alpha-email form, .pricing-echo__plans { @apply grid-cols-1; }
+  .alpha-email button { justify-self: stretch; }
+  .pricing-echo__period label { @apply px-design-base; }
+  .echo-plan { @apply gap-design-base; }
+}

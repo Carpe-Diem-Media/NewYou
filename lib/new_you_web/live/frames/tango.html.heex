@@ -1,0 +1,22 @@
+<section class="tango">
+  <div class="tango__photos">
+    <img data-photo="1" src={@image} alt={@alt} />
+    <img
+      data-photo="2"
+      src={@second_image}
+      alt={@second_alt}
+    />
+    <img data-photo="3" src={@third_image} alt={@third_alt} />
+  </div>
+  <header class="trail-copy">
+    <p class="trail-copy__label">{@label}</p>
+    <h2>{@title}</h2>
+    <p>{@body}</p>
+    <div class="trail-copy__actions">
+      <a href="#walk-stops">
+        <span>{@action}</span>
+        <.design_icon name="hero-arrow-right" size="sm" />
+      </a>
+    </div>
+  </header>
+</section>

@@ -1,0 +1,286 @@
+.commerce {
+  max-width: var(--content-width);
+  @apply m-auto;
+  color: var(--secondary);
+}
+.commerce-heading {
+  max-width: 690px;
+  margin-bottom: var(--space-xl);
+}
+.commerce-heading h2 {
+  font-size: var(--fluid-display);
+  line-height: var(--leading-display-xl);
+  letter-spacing: var(--tracking-heading-md);
+  margin: var(--space-sm) 0 var(--space-base);
+}
+.commerce-intro,
+.commerce p {
+  line-height: var(--leading-body-xs);
+}
+.commerce-eyebrow,
+.commerce-label {
+  font-size: var(--text-caption);
+  font-weight: var(--weight-bold);
+  letter-spacing: var(--tracking-caption);
+}
+.commerce-offers,
+.commerce-account {
+  display: grid;
+  grid-template-columns: 1.3fr 1fr;
+  gap: calc(var(--space-base) + var(--space-xxs));
+}
+.commerce-card,
+.commerce-summary,
+.commerce-side,
+.commerce-invoice,
+.commerce-state,
+.commerce-purchase {
+  background: var(--surface);
+  border: var(--design-border-width) solid var(--hairline);
+  border-radius: var(--radius);
+  padding: var(--fluid-space);
+}
+.commerce-card h3,
+.commerce-state h3,
+.commerce-summary h3,
+.commerce-invoice h3 {
+  font-size: var(--text-heading-sm);
+  margin: var(--space-base) 0 var(--space-sm);
+}
+.commerce-card ul {
+  padding-left: calc(var(--space-base) + var(--space-xxs));
+  line-height: var(--leading-body-xs);
+  margin: var(--space-lg) 0;
+}
+.commerce-card--dark {
+  background: var(--secondary);
+  color: var(--surface);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-end;
+  min-height: calc(20 * var(--space-base));
+}
+.commerce-light-link {
+  color: var(--surface);
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+  margin-top: var(--space-lg);
+}
+.commerce-price {
+  font-size: var(--text-display-md);
+  font-weight: var(--weight-bold);
+  letter-spacing: var(--tracking-heading-md);
+}
+.commerce-price small {
+  font-size: var(--text-button-md);
+  font-weight: var(--weight-regular);
+  letter-spacing: 0;
+}
+.commerce-checkout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 380px);
+  gap: var(--fluid-space);
+  align-items: start;
+}
+.commerce-flow {
+  display: grid;
+}
+.commerce-step {
+  display: grid;
+  grid-template-columns: 3rem 1fr;
+  gap: var(--space-base);
+  padding: var(--space-lg) 0;
+  border-top: var(--design-border-width) solid var(--hairline);
+}
+.commerce-step > span {
+  font-size: var(--text-caption);
+  font-weight: var(--weight-bold);
+}
+.commerce-step h3 {
+  margin: 0;
+  font-size: var(--text-body-md);
+}
+.commerce-step p {
+  margin: var(--space-sm) 0 var(--space-base);
+}
+.commerce-options {
+  border: 0;
+  padding: 0;
+  margin: var(--space-base) 0;
+  display: grid;
+  gap: var(--space-sm);
+}
+.commerce-options legend {
+  font-weight: var(--weight-medium);
+  margin-bottom: var(--space-md);
+}
+.commerce-options label {
+  display: flex;
+  gap: var(--space-md);
+  align-items: center;
+  padding: var(--space-base);
+  border: var(--design-border-width) solid var(--hairline);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+.commerce-options small {
+  @apply ml-auto;
+}
+.commerce-code {
+  display: flex;
+  gap: var(--space-sm);
+  margin-top: var(--space-xs);
+}
+.commerce-code input {
+  min-width: 0;
+  flex: 1;
+  border: var(--design-border-width) solid var(--hairline);
+  border-radius: var(--radius-sm);
+  padding: var(--space-md);
+  background: var(--surface);
+}
+.commerce-code button,
+.commerce-outline {
+  border: var(--design-border-width) solid var(--secondary);
+  background: transparent;
+  border-radius: var(--radius-full);
+  padding: var(--space-md) calc(var(--space-base) + var(--space-xxs));
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+}
+.commerce-summary {
+  position: sticky;
+  top: 1rem;
+}
+.commerce-summary > p {
+  margin: var(--space-xs) 0 var(--space-lg);
+}
+.commerce-line {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-base);
+  border-top: var(--design-border-width) solid var(--hairline);
+  padding: var(--space-base) 0;
+}
+.commerce-total {
+  font-size: var(--text-body-sm);
+}
+.commerce-full {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  box-sizing: border-box;
+}
+.commerce-full + .commerce-note {
+  margin-top: var(--space-md);
+}
+.commerce-note {
+  font-size: var(--text-button-md);
+  color: var(--ink-muted);
+}
+.commerce-state {
+  max-width: 620px;
+  text-align: center;
+  @apply m-auto;
+}
+.commerce-state-icon {
+  display: grid;
+  place-items: center;
+  background: var(--orb-saffron);
+  border-radius: var(--radius-full);
+  height: calc(4 * var(--space-base));
+  width: 4rem;
+  margin: 0 auto var(--space-base);
+  font-size: var(--text-heading-md);
+}
+.commerce-state .frame-action {
+  display: table;
+  margin: var(--space-lg) auto var(--space-base);
+}
+.commerce-account .commerce-card {
+  min-width: 0;
+}
+.commerce-side {
+  background: var(--orb-saffron);
+}
+.commerce-purchase {
+  display: flex;
+  gap: var(--space-lg);
+  align-items: center;
+}
+.commerce-purchase h3 {
+  margin: var(--space-sm) 0;
+}
+.commerce-purchase p {
+  margin: 0;
+}
+.commerce-purchase-mark {
+  display: grid;
+  place-items: center;
+  width: 5rem;
+  height: calc(5 * var(--space-base));
+  flex: none;
+  background: var(--orb-saffron);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-heading-md);
+  font-weight: var(--weight-bold);
+}
+.commerce-purchase-links {
+  display: grid;
+  gap: var(--space-sm);
+  @apply ml-auto;
+}
+.commerce-invoice {
+  max-width: 900px;
+}
+.commerce-invoice-top {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-base);
+  margin-bottom: var(--space-xl);
+}
+.commerce-invoice-top .site-tag {
+  align-self: start;
+}
+.commerce [hidden] {
+  display: none !important;
+}
+.commerce a:focus-visible,
+.commerce button:focus-visible,
+.commerce input:focus-visible {
+  outline: calc(3 * var(--design-border-width)) solid var(--primary);
+  outline-offset: 3px;
+}
+@media (width < theme(--breakpoint-design-desktop)) {
+  .commerce-offers,
+  .commerce-account,
+  .commerce-checkout {
+    grid-template-columns: 1fr;
+  }
+  .commerce-summary {
+    position: static;
+  }
+  .commerce-purchase {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+  .commerce-purchase-links {
+    width: 100%;
+    margin-left: 0;
+  }
+  .commerce-step {
+    grid-template-columns: 1.5rem minmax(0, 1fr);
+    gap: var(--space-sm);
+  }
+}
+
+.commerce-step,
+.commerce-code,
+.commerce-code input,
+.commerce-step > div {
+  min-width: 0;
+}
+.commerce-card ul {
+  list-style: disc;
+}

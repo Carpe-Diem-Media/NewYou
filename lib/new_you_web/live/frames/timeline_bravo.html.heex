@@ -1,0 +1,62 @@
+<section class="timeline-bravo" id="walk-history" phx-hook="BravoTimeline">
+  <header class="trail-copy">
+    <p class="trail-copy__label">{@label}</p>
+    <h2>{@title}</h2>
+    <p>{@intro}</p>
+  </header>
+  <ol tabindex="0" aria-label="Programme milestones">
+    <li>
+      <div>
+        <strong>{@year1}</strong>
+        <h3>{@title1}</h3>
+        <p>{@text1}</p>
+      </div>
+      <img data-photo="1" src={@image_1} alt={@alt_1} />
+    </li>
+    <li>
+      <div>
+        <strong>{@year2}</strong>
+        <h3>{@title2}</h3>
+        <p>{@text2}</p>
+      </div>
+      <img data-photo="2" src={@image_2} alt={@alt_2} />
+    </li>
+    <li>
+      <div>
+        <strong>{@year3}</strong>
+        <h3>{@title3}</h3>
+        <p>{@text3}</p>
+      </div>
+      <img data-photo="3" src={@image_3} alt={@alt_3} />
+    </li>
+    <li>
+      <div>
+        <strong>{@year4}</strong>
+        <h3>{@title4}</h3>
+        <p>{@text4}</p>
+      </div>
+      <img data-photo="4" src={@image_4} alt={@alt_4} />
+    </li>
+    <li>
+      <div>
+        <strong>{@year5}</strong>
+        <h3>{@title5}</h3>
+        <p>{@text5}</p>
+      </div>
+      <img data-photo="5" src={@image_5} alt={@alt_5} />
+    </li>
+    <li>
+      <div>
+        <strong>{@year6}</strong>
+        <h3>{@title6}</h3>
+        <p>{@text6}</p>
+      </div>
+      <img data-photo="6" src={@image_6} alt={@alt_6} />
+    </li>
+  </ol>
+  <div class="timeline-bravo__controls">
+    <button type="button" aria-label="Previous milestone" data-step="-1"><.design_icon name="hero-arrow-left" /></button>
+    <span role="status"></span>
+    <button type="button" aria-label="Next milestone" data-step="1"><.design_icon name="hero-arrow-right" /></button>
+  </div>
+</section>

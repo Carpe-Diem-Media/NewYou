@@ -1,0 +1,154 @@
+.site-section {
+  min-inline-size: 0;
+  scroll-margin-top: 5rem;
+  overflow-wrap: anywhere;
+}
+.site-section:not([data-edge]) {
+  max-width: calc(var(--content-width) + 2 * var(--fluid-space));
+  @apply mx-auto;
+  padding-inline: var(--fluid-space);
+  padding-block: var(--fluid-space);
+}
+.site-section:has(> .site-subnav) {
+  position: sticky;
+  top: 0;
+  z-index: 8;
+}
+.site-section:has(> :is(.site-dock, .pg-enrol)) {
+  position: sticky;
+  bottom: 0;
+  z-index: 9;
+}
+.site-section :focus-visible {
+  outline: calc(3 * var(--design-border-width)) solid var(--primary);
+  outline-offset: 3px;
+}
+.site-section [hidden] {
+  display: none !important;
+}
+.site-heading {
+  @apply grid gap-design-md mb-design-xl;
+  max-width: 46rem;
+}
+.site-heading > p:first-child {
+  @apply text-design-button-md uppercase font-design-bold;
+  letter-spacing: var(--tracking-caption);
+}
+.site-heading h2,
+.site-register h2,
+.site-message h2,
+.site-feedback h2,
+.site-loading h2 {
+  @apply font-design-bold;
+  font-size: calc(var(--fluid-display) * 0.77);
+  letter-spacing: var(--tracking-heading-md);
+  line-height: var(--leading-display-xl);
+  text-wrap: balance;
+}
+.site-panel {
+  @apply bg-design-surface text-design-ink;
+  padding: var(--fluid-space);
+  border-radius: var(--radius);
+}
+.site-grid {
+  @apply grid gap-design-lg;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.site-link {
+  @apply font-design-medium underline underline-offset-4;
+}
+.site-muted {
+  @apply text-design-ink-muted;
+}
+.site-tag {
+  @apply inline-flex rounded-design-full px-design-md py-design-xs text-design-button-md font-design-medium;
+  background: var(--canvas);
+  color: var(--ink-strong);
+}
+@media (width < theme(--breakpoint-design-tablet)) {
+  .site-grid {
+    grid-template-columns: 1fr;
+  }
+}
+:is(
+    .participant,
+    .commerce,
+    .discovery,
+    .events-frame,
+    .wellness,
+    .pg-hero,
+    .pg-expert,
+    .pg-product,
+    .pg-section,
+    .pg-enrol,
+    .site-nav,
+    .site-footer,
+    .site-nav-hero,
+    .site-feedback
+  )
+  :is(h2, h3, h4) {
+  @apply font-design-bold;
+  text-wrap: balance;
+}
+
+/* Align full-width bands to the same content edges as contained sections. */
+.site-nav__bar,
+.site-nav__mega-panel,
+.site-subnav,
+.site-footer,
+.pg-enrol,
+.contact-golf {
+  padding-inline: max(var(--fluid-space), (100% - var(--content-width)) / 2);
+}
+.site-section:has(> .site-breadcrumbs) + .site-section {
+  padding-top: var(--space-base);
+}
+.site-section :is(.site-heading, .discovery-head, .participant__heading, .commerce-heading) {
+  margin-block-end: clamp(var(--space-lg), 2.5vw, var(--space-xl));
+}
+.site-section .site-heading > :is(p, h2) {
+  margin: 0;
+}
+.site-section :is(.site-heading, .discovery-head, .commerce-heading, .participant__heading) h2 {
+  font-size: calc(var(--fluid-display) * 0.77);
+  line-height: var(--leading-display-xl);
+  letter-spacing: var(--tracking-heading-md);
+}
+.site-section :is(.pg-hero, .victor, .participant__welcome) h2 {
+  font-size: var(--fluid-display);
+  line-height: var(--leading-display-xl);
+  letter-spacing: var(--tracking-heading-md);
+}
+.site-section
+  :is(
+    .pg-card,
+    .events-grid article,
+    .wellness__card,
+    .participant__cards > a,
+    .discovery-cards > a,
+    .discovery-carousel > a
+  ) {
+  display: flex;
+  flex-direction: column;
+}
+.site-section :is(.pg-card, .events-grid article, .wellness__card) > div {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  flex: 1;
+}
+.site-section :is(.pg-card, .events-grid article, .wellness__card) > div > a,
+.site-section :is(.participant__cards, .discovery-cards, .discovery-carousel) > a > b {
+  @apply mt-auto;
+}
+.site-section :is(.participant__cards > a > b, .wellness__card > div > a) {
+  padding-top: var(--space-base);
+}
+.site-section:has(> .site-subnav) + .site-section {
+  scroll-margin-top: 6rem;
+}
+@media (width >= theme(--breakpoint-design-desktop)) {
+  .site-section:has(> .site-nav--delta):not([hidden]) ~ .site-section:has(> .site-dock) {
+    display: none;
+  }
+}

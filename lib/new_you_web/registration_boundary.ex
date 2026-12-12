@@ -253,7 +253,12 @@ defmodule NewYouWeb.RegistrationBoundary do
     end
 
     defp dispatch(%Plug.Conn{method: "GET", request_path: path} = conn, _opts)
-         when path in ["/dev/design-system", "/dev/design-system/preview"] do
+         when path in [
+                "/dev/design-system",
+                "/dev/design-system/preview",
+                "/dev/frames",
+                "/dev/frames/preview"
+              ] do
       NewYouWeb.DesignSystemBoundary.render(conn)
     end
   end

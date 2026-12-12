@@ -983,3 +983,178 @@ engineering/hosted proof and renewed exact-head independent review remain
 separate obligations, recorded in PR/Plane. No unrelated fixture repair or
 production adoption is included. Documentation impact is a focused addendum to
 the existing UI contract; no Domain/interface/schema/lifecycle map is added.
+
+## Photo sections
+
+The [action row](../../lib/new_you_web/live/frames/callout.html.heex) accepts an optional `illustrated` flag for the walking orb. The link stays a native anchor and fills the available width in narrow containers.
+
+Open `/dev/design-system#photo-sections` for the [working examples](../../lib/new_you_web/live/design_system_photos.ex).
+Import [PhotoSections](../../lib/new_you_web/components/design/photo_sections.ex) in a LiveView or component.
+Give each section a unique `id`, a `title` and a `heading_level` that fits the surrounding page.
+
+- `photo_hero` takes an image URL and alt text. Put the introduction in the body and links in `<:actions>`. Use an empty alt for a decorative backdrop.
+- `gallery` takes a `<:slide src={...} alt={...} caption={...} />` per photo. Captions are optional. Supply translated `previous` and `next` labels. The [hook](../../assets/js/photo_gallery.js) adds a thumbnail strip, mouse dragging, arrow keys, Home and End to the native swipeable list. Supply a translated `fullscreen_label` to offer fullscreen where supported. There is no autoplay.
+- `faq` takes an optional `<:intro>` and one `<:item question={...}>` per answer. Native disclosures allow readers to compare multiple answers.
+
+The [BEM stylesheet](../../assets/css/photo-sections.css) reuses NewYou’s Automatic.css 4.0.3 fluid interpolation for type and padding.
+The FAQ limits the intrinsic grid to two columns by subtracting one gap before halving the available width. Below two minimum widths plus the gap it stacks.
+The layout references are LiveFrame Hero India, Gallery Bravo and FAQ Alpha with [Frames slider interactions](https://getframes.io/components/slider/).
+The samples use local copies of [ridgeline](https://images.unsplash.com/photo-1470252649378-9c29740c9fa8),
+[forest](https://images.unsplash.com/photo-1441974231531-c6227db76b6e),
+[lake](https://images.unsplash.com/photo-1470770841072-f978cf4d019e) and
+[valley](https://images.unsplash.com/photo-1464822759023-fed622ff2c3b) photographs under the [Unsplash License](https://unsplash.com/license).
+
+Run [the Chrome checks](../../test/assets/photo_sections_browser.mjs) with the same external Puppeteer setup as the design guide.
+
+## Frame library
+
+Open `/dev/frames` to search the section examples by name or category.
+The phone, tablet and desktop controls resize the actual preview document at
+`/dev/frames/preview`. The moon button changes the preview background only.
+These routes use the guide's sessionless DEV/TEST boundary.
+
+Edit the fields or select a local photograph. Changes stay in memory in the
+current tab. Reset restores the selected example. Copy HEEx uses the current
+values and the same [templates](../../lib/new_you_web/live/frames) Phoenix
+compiles for the preview. Replace sample IDs and links in the destination.
+Import the components used by the snippet from
+`NewYouWeb.Components.Design.{Section, PhotoSections, Card, Link, FrameSections, Icon}`.
+
+The [feature frames](../../assets/css/feature-frames.css) include Jakarta Media
+and Testimonials, the Tango, Uniform and Golf calls to action, and Gallery Bravo.
+Keep the [MediaViewer hook](../../assets/js/media_viewer.js) and a unique section
+ID for the video and gallery dialogs. Bravo shows five tiles and two more photos
+in the viewer. Its buttons, arrow keys and horizontal swipes cycle through all seven.
+
+The silent [flower clip](https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4)
+comes from MDN’s CC0 examples. The six stock portraits
+([1](https://images.unsplash.com/photo-1494790108377-be9c29b29330),
+[2](https://images.unsplash.com/photo-1500648767791-00dcc994a43e),
+[3](https://images.unsplash.com/photo-1531123897727-8f129e1688ce),
+[4](https://images.unsplash.com/photo-1506794778202-cad84cf45f1d),
+[5](https://images.unsplash.com/photo-1534528741775-53994a69daeb),
+[6](https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d))
+use the [Unsplash License](https://unsplash.com/license).
+Replace the sample portraits, fictional testimonials and ratings before publication.
+
+The [editorial layouts](../../assets/css/editorial-frames.css) include Charlie’s
+testimonial and always-visible FAQ, the Whiskey letter, Dallas features and
+North’s eight photos. The [woodland stream](https://images.unsplash.com/photo-1473448912268-2022ce9509d8)
+uses the [Unsplash License](https://unsplash.com/license).
+
+Both Alpha email layouts and the Echo plans use
+[FrameSections](../../lib/new_you_web/components/design/frame_sections.ex).
+Alpha validates the input locally. Replace the preview form and privacy note
+when connecting a signup flow. Echo switches between independent monthly and
+yearly amounts with a radio group. Replace its illustrative prices and links
+before publishing.
+
+The Bravo login, lost password and reset password forms only demonstrate the
+layout and validation. Use sample details. They have no account endpoints.
+Romeo expands on hover, keyboard focus or tap. Timeline Bravo supports native
+scrolling, arrow keys and previous/next controls. Pricing Charlie uses a yearly
+billing switch. The article links open related examples.
+
+Indigo’s additional portraits and Juliet’s
+[pines](https://images.unsplash.com/photo-1448375240586-882707db888b)
+use the [Unsplash License](https://unsplash.com/license).
+Portrait sources are [7](https://images.unsplash.com/photo-1499952127939-9bbf5af6c51c),
+[8](https://images.unsplash.com/photo-1504257432389-52343af06ae3),
+[9](https://images.unsplash.com/photo-1507591064344-4c6ce005b128),
+[10](https://images.unsplash.com/photo-1508214751196-bcfd4ca60f91),
+[11](https://images.unsplash.com/photo-1517841905240-472988babdf9),
+[12](https://images.unsplash.com/photo-1519345182560-3f2917c472ef),
+[13](https://images.unsplash.com/photo-1520813792240-56fc4a3765a7),
+[14](https://images.unsplash.com/photo-1521119989659-a83eee488004),
+[15](https://images.unsplash.com/photo-1521146764736-56c929d59c83),
+[16](https://images.unsplash.com/photo-1524504388940-b1c1722653e1),
+[17](https://images.unsplash.com/photo-1526510747491-58f928ec870f),
+[18](https://images.unsplash.com/photo-1527980965255-d3b416303d12),
+[19](https://images.unsplash.com/photo-1531384441138-2736e62e0919),
+[20](https://images.unsplash.com/photo-1531427186611-ecfd6d936c79),
+[21](https://images.unsplash.com/photo-1534751516642-a1af1ef26a56),
+[22](https://images.unsplash.com/photo-1535713875002-d1d0cf377fde),
+[23](https://images.unsplash.com/photo-1539571696357-5a69c17a67c6),
+[24](https://images.unsplash.com/photo-1544005313-94ddf0286df2).
+
+The [trail layouts](../../assets/css/trail-frames.css) include Indigo’s photo strip,
+Hotel’s tilted grid, alternating Uniform features, Foxtrot’s overlapping photos,
+the Echo triptych and Timeline Alpha. Process Delta uses the
+[FrameSlider hook](../../assets/js/interactive_frames.js) for arrows, keyboard
+navigation and mouse dragging. Touch scrolling uses native scroll snapping.
+
+Additional photographs under the [Unsplash License](https://unsplash.com/license)
+include [reflection](https://images.unsplash.com/photo-1464278533981-50106e6176b1),
+[sunbeams](https://images.unsplash.com/photo-1469474968028-56623f02e42e),
+[boats](https://images.unsplash.com/photo-1470770903676-69b98201ea1c),
+[meadow](https://images.unsplash.com/photo-1472396961693-142e6e269027),
+[hikers](https://images.unsplash.com/photo-1551632811-561732d1e306).
+
+The [journal examples](../../assets/css/journal-frames.css) include Feature
+November, Footer Juliet, Success Page Bravo, Blog Post Bravo, Profile Golf,
+Hero Victor and Contact Golf. The contact map illustrates a fictional wellness studio.
+The contact and newsletter forms validate locally. Set the Facebook, Instagram
+and X destinations on each `<.social_links>` before publishing. Replace the
+sample profiles with approved portraits and names.
+
+The Neil Patel cards link to three different examples. Their dividers fill on
+hover and keyboard focus. The long article uses the
+[ArticleGuide hook](../../assets/js/journal_frames.js) to track the current
+section and open the mobile contents and action panels. The editor gives this
+example a scrolling viewport so the desktop rail can stick and the mobile bar
+stays at the bottom. Keep section IDs and links paired when reusing the markup.
+
+To add a layout, put its template in the frames directory and register its
+editable fields, target selectors and defaults in
+[FrameLibrary](../../lib/new_you_web/live/frame_library.ex). The
+[editor](../../assets/js/frame_library.js) updates text and photo attributes
+without evaluating user input. The dark backdrop is a guide comparison,
+not a new application theme.
+
+### Assembling pages in the frame library
+
+Open `/dev/frames#home` and choose **Pages**. The 12 compositions cover home,
+programmes, the journal index and article, Explore, events, community,
+checkout, Today, progress, wellness and account. Each page is an ordered list
+of existing section IDs in [FrameLibrary](../../lib/new_you_web/live/frame_library.ex).
+The editor and full preview use the same markup. Use each section once per
+composition so its IDs, links and hooks remain unique.
+
+Choose a section under **Edit example** to change its text or images in place.
+Reset restores that section. Copy HEEx includes the entire selected page.
+Edits follow a section across compositions in the same tab. **Open full preview**
+opens a fresh example with default content. Use `/dev/frames/preview#today`
+to open the participant view directly. The browser Back button returns to
+the previous example.
+
+Register related templates in [frame sets](../../lib/new_you_web/live/frame_sets/).
+Use the [shared section styles](../../assets/css/frames-shared.css) for
+spacing and typography. Put full-width sections in the edge list and keep
+their outer corners square. Replace sample IDs, links, media, amounts and
+copy when integrating a section. Keep the relevant hooks in the calling app.
+
+Registration, verification, questionnaire progress, notes, preferences,
+event signup and checkout are local examples. Use synthetic values only.
+The discount example accepts WELL10. No email, payment, enrolment or
+account change takes place. Sample quotes, ratings, partner names and
+figures are fictional. The workout, guided player and event examples use
+a local outdoor clip as a stand-in for the final media.
+
+The three additional local [Unsplash](https://unsplash.com/license) photos
+show a [salad bowl](https://images.unsplash.com/photo-1512621776951-a57141f2eefd),
+[breakfast](https://images.unsplash.com/photo-1490645935967-10de6ba17061) and
+[a runner](https://images.unsplash.com/photo-1476480862126-209bfaa8edc8).
+
+Additional [Unsplash](https://unsplash.com/license) wellness photography used in the examples
+
+- [Fresh vegetables and ingredients arranged for cooking](https://images.unsplash.com/photo-1498837167922-ddd27525d352)
+- [A person stretching out their arms in the morning sun](https://images.unsplash.com/photo-1499209974431-9dddcece7f88)
+- [A quiet moment on a mat overlooking the trees](https://images.unsplash.com/photo-1506126613408-eca07ce68773)
+- [A person resting among flowers](https://images.unsplash.com/photo-1511295742362-92c96b1cf484)
+- [Friends standing together in the evening sun](https://images.unsplash.com/photo-1511632765486-a01980e01a18)
+- [Friends chatting in the afternoon light](https://images.unsplash.com/photo-1511988617509-a57c8a288659)
+- [An open notebook, pen and glasses](https://images.unsplash.com/photo-1517842645767-c639042777db)
+- [A group exercising on mats](https://images.unsplash.com/photo-1518611012118-696072aa579a)
+- [A flower in soft light](https://images.unsplash.com/photo-1528715471579-d1bcf0ba5e83)
+- [Friends sitting together by the sea](https://images.unsplash.com/photo-1529156069898-49953e39b3ac)
+- [A person stretching at sunset](https://images.unsplash.com/photo-1544367567-0f2fcb009e0b)

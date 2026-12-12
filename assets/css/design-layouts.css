@@ -38,6 +38,114 @@
 .ds-layout-container { background-color: var(--canvas); }
 .ds-stack { display: flex; flex-direction: column; min-inline-size: 0; gap: var(--content-gap); }
 .ds-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--control-gap); min-inline-size: 0; }
+
+.ds-design-section {
+  @apply font-design-sans text-design-body-xs leading-design-body-xs;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.ds-design-section-title {
+  @apply text-design-heading-md leading-design-heading-md tracking-design-heading-md font-design-bold;
+}
+.ds-split-hero .ds-design-section-title {
+  @apply leading-design-display-lg tracking-design-display-lg;
+  font-size: var(--fluid-display);
+  text-wrap: balance;
+}
+.ds-section-body { max-inline-size: var(--measure); }
+.ds-split-hero,
+.ds-action-section {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--grid-gap);
+}
+/* The media slot is noninteractive. Copy comes first in the DOM and when stacked. */
+.ds-split-hero[data-media-position="start"] { flex-direction: row-reverse; }
+section.ds-action-section {
+  container-type: inline-size;
+  @apply justify-between border-none bg-design-orb-saffron text-design-ink;
+  padding: clamp(var(--space-lg), var(--fluid-space), var(--space-2xl));
+}
+.ds-action-section__intro {
+  @apply flex flex-wrap items-center gap-design-lg min-w-0;
+  flex: 1 1 var(--design-layout-narrow);
+}
+.ds-action-section__orb {
+  inline-size: min(100%, calc(2 * var(--section-space) + var(--space-lg)));
+  flex: none;
+}
+.ds-action-section .ds-section-copy { gap: var(--space-sm); }
+.ds-action-section .ds-design-section-title {
+  @apply text-design-display-md leading-design-display-md tracking-design-display-md;
+  color: inherit;
+}
+.ds-action-section .ds-section-body {
+  font-size: var(--fluid-body);
+  max-inline-size: 44ch;
+}
+.ds-action-section .ds-action-section__link {
+  @apply inline-flex items-center justify-center gap-design-md rounded-design-full bg-design-ink font-design-bold text-design-button-md;
+  color: var(--on-primary);
+  min-block-size: var(--space-button-height);
+  padding: var(--space-md) var(--space-lg);
+}
+.ds-action-section .ds-action-section__link:hover {
+  background-color: var(--ink-strong);
+  color: var(--on-primary);
+}
+.ds-action-section .ds-action-section__link:focus-visible {
+  @apply outline-2 outline-offset-4;
+  outline-color: var(--secondary);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ds-action-section__link .ds-design-icon { transition: translate 160ms ease-out; }
+  .ds-action-section__link:hover .ds-design-icon { translate: var(--space-xxs) 0; }
+}
+@container (width < theme(--breakpoint-design-tablet)) {
+  .ds-action-section__intro { gap: var(--space-base); }
+  .ds-action-section__orb { inline-size: calc(2 * var(--space-2xl) - var(--space-base)); }
+  .ds-action-section .ds-design-section-title { @apply text-design-display-sm leading-design-display-sm tracking-design-display-sm; }
+  .ds-action-section .ds-section-actions, .ds-action-section .ds-action-section__link { inline-size: 100%; }
+}
+.ds-split-hero > .ds-section-copy,
+.ds-split-hero > .ds-section-media,
+.ds-action-section__intro > .ds-section-copy {
+  flex: 1 1 var(--design-layout-min);
+  min-inline-size: 0;
+}
+.ds-section-media :where(img, video) {
+  display: block;
+  max-inline-size: 100%;
+  block-size: auto;
+}
+.ds-section-actions > * {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+.ds-section-items > li { display: grid; min-inline-size: 0; }
+
+/* Only the guide crops photography. Callers control the media in their own slots. */
+.trail-guide__cover img, .trail-guide__stop {
+  @apply w-full object-cover;
+}
+.trail-guide__cover img { aspect-ratio: 1; }
+.trail-guide__stop { aspect-ratio: 3 / 2; }
+.trail-guide__label {
+  @apply text-design-ink-muted font-design-medium text-design-body-xs;
+}
+.trail-guide__cover figcaption { @apply mt-design-sm; }
+.trail-guide[data-preview] > .ds-section-heading { @apply sr-only; }
+.trail-guide[data-preview] {
+  display: grid;
+  gap: var(--section-space);
+  padding-block-end: var(--section-space);
+}
+.trail-guide[data-preview] > :is(.photo-gallery, .photo-faq) {
+  inline-size: min(var(--content-width), 100% - 2 * var(--fluid-gutter));
+  justify-self: center;
+}
+
 .ds-layout-nested { @apply py-design-base bg-design-surface; min-inline-size: 0; overflow-wrap: anywhere; }
 .ds-layout-nested > p { @apply px-design-sm; }
 .ds-layout-breakout {

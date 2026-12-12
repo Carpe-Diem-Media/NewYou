@@ -1,0 +1,42 @@
+<footer class="juliet-footer">
+  <div class="juliet-footer__grid">
+    <section>
+      <h2>{@title}</h2>
+      <form id="juliet-newsletter" method="dialog" phx-hook="EmailPreview">
+        <input type="email" aria-label="Email address" placeholder="Your email address" required />
+        <button type="submit">{@action}</button>
+        <p role="status"></p>
+      </form>
+    </section>
+    <section class="juliet-footer__links">
+      <h2>{@heading}</h2>
+      <nav aria-label="Footer">
+        <div>
+          <h3>{@group1}</h3>
+          <a href="#walk-routes">{@link1_1}</a>
+          <a href="#walk-stops">{@link1_2}</a>
+          <a href="#walk-photos">{@link1_3}</a>
+        </div>
+        <div>
+          <h3>{@group2}</h3>
+          <a href="#walk-guides">{@link2_1}</a>
+          <a href="#walk-history">{@link2_2}</a>
+          <a href="#walk-contact">{@link2_3}</a>
+        </div>
+        <div>
+          <h3>{@group3}</h3>
+          <a href="#walk-posts">{@link3_1}</a>
+          <a href="#frame-editorial_page">{@link3_2}</a>
+          <a href="#walk-questions">{@link3_3}</a>
+        </div>
+      </nav>
+    </section>
+    <section class="juliet-footer__invite">
+      <h2>{@cta}</h2>
+      <p>{@body}</p>
+      <a href="#frame-event_detail">{@link}</a>
+    </section>
+    <.social_links />
+  </div>
+  <small>{@copyright}</small>
+</footer>
