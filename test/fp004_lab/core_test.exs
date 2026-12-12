@@ -59,13 +59,44 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
                    input
                    | operation_id: Ecto.UUID.generate(),
                      kind: :retraction,
-                     value: "synthetic-b"
+                     value: nil
                  }
                  |> Map.put(:parent_id, correction.id)
                )
 
       assert {:ok, history} = FP004Lab.history(c.subject, c.credentials)
       assert Enum.map(history, & &1.id) == [first.id, correction.id, retract.id]
+    end
+
+    test "retraction withdraws a parent without making a new assertion", c do
+      assert {:ok, first} = FP004Lab.write(c.subject, c.credentials, c.input)
+
+      withdrawal = %{
+        operation_id: Ecto.UUID.generate(),
+        effective_at: c.input.effective_at,
+        parent_id: first.id,
+        kind: :retraction
+      }
+
+      assert {:error, :denied} =
+               FP004Lab.write(
+                 c.subject,
+                 c.credentials,
+                 Map.put(withdrawal, :value, "synthetic-b")
+               )
+
+      assert {:ok, retired} = FP004Lab.write(c.subject, c.credentials, withdrawal)
+      assert is_nil(retired.value) and retired.parent_id == first.id
+
+      assert {:ok, replay} =
+               FP004Lab.write(c.subject, c.credentials, Map.put(withdrawal, :value, nil))
+
+      assert replay.id == retired.id
+      assert {:ok, [original, ^replay]} = FP004Lab.history(c.subject, c.credentials)
+      assert original.id == first.id and original.value == first.value
+      assert original.session_ref == first.session_ref and original.right_ref == first.right_ref
+      assert original.purpose_ref == first.purpose_ref and original.source == first.source
+      assert replay.reviewed_generation == original.reviewed_generation
     end
 
     test "review invalidation and suppression deny writes, reads and replay", c do

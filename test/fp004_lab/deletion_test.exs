@@ -32,6 +32,35 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
       assert {:ok, :completed} = FP004Lab.execute_deletion(c.subject, c.owner, id)
     end
 
+    test "a restricted family retains its value-free retraction through deletion", c do
+      {:ok, first} = FP004Lab.write(c.subject, c.credentials, c.input)
+
+      withdrawal =
+        Map.merge(c.input, %{
+          kind: :retraction,
+          parent_id: first.id,
+          operation_id: Ecto.UUID.generate(),
+          value: nil
+        })
+
+      {:ok, last} = FP004Lab.write(c.subject, c.credentials, withdrawal)
+      purpose = Ecto.UUID.generate()
+
+      {:ok, 1} =
+        FP004Lab.set_policy(c.subject, c.owner, first.id, :restricted, :fixture_basis, purpose, 0)
+
+      id = Ecto.UUID.generate()
+      {:ok, request} = FP004Lab.request_deletion(c.subject, c.owner, id, true)
+      age(request)
+      assert :ok = FP004Lab.confirm_inventory(c.subject, c.owner, id, 1, [])
+      assert {:ok, :completed} = FP004Lab.execute_deletion(c.subject, c.owner, id)
+
+      assert %{kind: :retraction, value: nil, disposition: :restricted, disposition_version: 1} =
+               Ash.get!(FP004Lab.Event, last.id, authorize?: false)
+
+      assert {:error, :denied} = FP004Lab.history(c.subject, c.credentials)
+    end
+
     test "the exact cutoff switches from cancellation to execution", c do
       id = Ecto.UUID.generate()
       {:ok, request} = FP004Lab.request_deletion(c.subject, c.owner, id, true)

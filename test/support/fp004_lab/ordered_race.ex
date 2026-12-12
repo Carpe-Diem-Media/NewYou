@@ -8,7 +8,7 @@ defmodule NewYou.FP004Lab.OrderedRace do
   alias NewYou.Repo
 
   def run(resource, first, second, before_commit \\ &Function.identity/1),
-    do: race(resource, first, second, &Function.identity/1, before_commit)
+    do: race(resource, first, second, &Function.identity/1, fn -> :ok end, before_commit)
 
   def lose_replies(resource, first, second) do
     # Drop each success inside its own worker, only after its transaction commits.
@@ -18,7 +18,18 @@ defmodule NewYou.FP004Lab.OrderedRace do
     end)
   end
 
-  defp race(resource, first, second, deliver, before_commit \\ &Function.identity/1) do
+  def observe(resource, first, second, observe) do
+    race(resource, first, second, &Function.identity/1, observe)
+  end
+
+  defp race(
+         resource,
+         first,
+         second,
+         deliver,
+         observe \\ fn -> :ok end,
+         before_commit \\ &Function.identity/1
+       ) do
     parent = self()
     ref = make_ref()
 
@@ -34,7 +45,7 @@ defmodule NewYou.FP004Lab.OrderedRace do
         end
       end)
 
-    observe(holder, ref, parent, second, deliver)
+    observe(holder, ref, parent, second, deliver, observe)
   end
 
   # Release refuses an enclosing transaction. Pause only the releasing
@@ -65,7 +76,7 @@ defmodule NewYou.FP004Lab.OrderedRace do
         end)
       end)
 
-    observe(holder, ref, parent, second, &Function.identity/1)
+    observe(holder, ref, parent, second, &Function.identity/1, fn -> :ok end)
   end
 
   def hold_release(
@@ -88,7 +99,7 @@ defmodule NewYou.FP004Lab.OrderedRace do
 
   def hold_release(_, _, _, _), do: :ok
 
-  defp observe(holder, ref, parent, second, deliver) do
+  defp observe(holder, ref, parent, second, deliver, observe) do
     assert_receive {^ref, :holding, blocking_pid}, 5_000
 
     waiter =
@@ -106,6 +117,8 @@ defmodule NewYou.FP004Lab.OrderedRace do
 
       assert_blocked(blocking_pid, waiting_pid, deadline)
 
+      refute backend_pid() in [blocking_pid, waiting_pid]
+      observe.()
       send(holder.pid, {ref, :commit})
       {Task.await(holder), Task.await(waiter)}
     after
