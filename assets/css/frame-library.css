@@ -97,7 +97,8 @@
   [data-example="cover"], [data-example="callout"], [data-example="uniform"],
   [data-example="testimonial_charlie"], [data-example="alpha_email"],
   [data-example="alpha_split_email"], [data-example="north"],
-  [data-example$="_bravo"], [data-example="indigo"], [data-example="image_juliet"]
+  [data-example$="_bravo"], [data-example="indigo"], [data-example="image_juliet"],
+  [data-example="image_indigo"], [data-example="hotel"], [data-example="foxtrot"]
 ) {
   padding: var(--fluid-space);
 }

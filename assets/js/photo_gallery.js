@@ -1,4 +1,5 @@
-// Keep touch and trackpad scrolling native. Only mouse drags need a handler.
+import {enableSlideDrag} from "./slide_drag"
+
 export const PhotoGallery = {
   mounted() {
     const gallery = this.el
@@ -14,7 +15,6 @@ export const PhotoGallery = {
     const count = buttons.length
     const current = () => Math.round(track.scrollLeft / track.clientWidth) || 0
     let active = -1
-    let drag
 
     const announce = () => {
       const index = Math.max(0, Math.min(count - 1, current()))
@@ -51,24 +51,7 @@ export const PhotoGallery = {
       if (thumbs.contains(event.target)) buttons[(index + count) % count].focus({preventScroll: true})
     }, {signal})
 
-    track.addEventListener("pointerdown", event => {
-      if (event.pointerType !== "mouse" || event.button !== 0) return
-      drag = {x: event.clientX, left: track.scrollLeft, start: current()}
-      track.setPointerCapture(event.pointerId)
-      track.dataset.dragging = "true"
-    }, {signal})
-    track.addEventListener("pointermove", event => {
-      if (drag) track.scrollLeft = drag.left + drag.x - event.clientX
-    }, {signal})
-    track.addEventListener("lostpointercapture", () => {
-      if (!drag) return
-      const distance = track.scrollLeft - drag.left
-      const step = Math.abs(distance) > track.clientWidth * 0.12 ? Math.sign(distance) : 0
-      const index = drag.start + step
-      drag = null
-      delete track.dataset.dragging
-      show(index)
-    }, {signal})
+    enableSlideDrag(track, signal, show)
     track.addEventListener("scroll", announce, {signal})
 
     const expand = controls.querySelector("[data-fullscreen]")

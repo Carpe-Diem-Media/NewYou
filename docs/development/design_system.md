@@ -1013,7 +1013,7 @@ Run [the Chrome checks](../../test/assets/photo_sections_browser.mjs) with the s
 
 ## Frame library
 
-Open `/dev/frames` to search the thirty section examples by name or category.
+Open `/dev/frames` to search the section examples by name or category.
 The phone, tablet and desktop controls resize the actual preview document at
 `/dev/frames/preview`. The moon button changes the preview background only.
 These routes use the guide's sessionless DEV/TEST boundary.
@@ -1081,6 +1081,19 @@ Portrait sources are [7](https://images.unsplash.com/photo-1499952127939-9bbf5af
 [22](https://images.unsplash.com/photo-1535713875002-d1d0cf377fde),
 [23](https://images.unsplash.com/photo-1539571696357-5a69c17a67c6),
 [24](https://images.unsplash.com/photo-1544005313-94ddf0286df2).
+
+The [trail layouts](../../assets/css/trail-frames.css) include Indigo’s photo strip,
+Hotel’s tilted grid, alternating Uniform features, Foxtrot’s overlapping photos,
+the Echo triptych and Timeline Alpha. Process Delta uses the
+[FrameSlider hook](../../assets/js/interactive_frames.js) for arrows, keyboard
+navigation and mouse dragging. Touch scrolling uses native scroll snapping.
+
+Additional photographs under the [Unsplash License](https://unsplash.com/license)
+include [reflection](https://images.unsplash.com/photo-1464278533981-50106e6176b1),
+[sunbeams](https://images.unsplash.com/photo-1469474968028-56623f02e42e),
+[boats](https://images.unsplash.com/photo-1470770903676-69b98201ea1c),
+[meadow](https://images.unsplash.com/photo-1472396961693-142e6e269027),
+[hikers](https://images.unsplash.com/photo-1551632811-561732d1e306).
 
 To add a layout, put its template in the frames directory and register its
 editable fields, target selectors and defaults in

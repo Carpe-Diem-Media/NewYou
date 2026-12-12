@@ -1,3 +1,5 @@
+import {enableSlideDrag} from "./slide_drag"
+
 export const AccountPreview = {
   mounted() {
     const form = this.el
@@ -52,7 +54,7 @@ export const RomeoCards = {
   destroyed() { this.cleanup() }
 }
 
-export const BravoTimeline = {
+export const FrameSlider = {
   mounted() {
     const track = this.el.querySelector("ol")
     const previous = this.el.querySelector('[data-step="-1"]')
@@ -60,10 +62,12 @@ export const BravoTimeline = {
     const status = this.el.querySelector("[role=status]")
     const controller = new AbortController()
     const {signal} = controller
-    const advance = step => track.scrollBy({left: step * track.firstElementChild.offsetWidth})
+    const width = () => track.firstElementChild.getBoundingClientRect().width
+    const advance = step => track.scrollBy({left: step * width()})
+    enableSlideDrag(track, signal, index => track.scrollTo({left: index * width()}))
     const update = () => {
       if (!track.clientWidth) return
-      const size = track.firstElementChild.offsetWidth
+      const size = width()
       const first = Math.round(track.scrollLeft / size) + 1
       const last = Math.min(track.children.length, Math.round((track.scrollLeft + track.clientWidth) / size))
       const range = first === last ? String(first) : first + "–" + last
@@ -86,6 +90,7 @@ export const BravoTimeline = {
     observer.observe(track)
     this.cleanup = () => {
       controller.abort()
+      delete track.dataset.dragging
       observer.disconnect()
     }
   },
