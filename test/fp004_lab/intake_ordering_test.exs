@@ -32,8 +32,144 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
 
         assert {:ok, history} = FP004Lab.history(c.subject, c.credentials)
         assert Enum.map(history, & &1.value) == [base.value, other.value]
+
+        assert {:ok, %{status: :partial, fields: %{height: :conflict}}} =
+                 FP004Lab.progress(c.subject, c.credentials, :standard)
+
         assert {:ok, replay} = save.(base)
         assert replay.id == hd(history).id
+        [first, second] = history
+        assert {:unresolved, ^history} = FP004Lab.Intake.resolve(history, :height)
+
+        withdraw = input(:height, second.value, %{kind: :retraction, parent_id: second.id})
+        assert {:ok, _} = save.(withdraw)
+        assert {:ok, resolved} = FP004Lab.history(c.subject, c.credentials)
+        assert {:resolved, ^first} = FP004Lab.Intake.resolve(resolved, :height)
+
+        assert {:error, :invalid_lineage} =
+                 save.(%{withdraw | operation_id: Ecto.UUID.generate(), kind: :correction})
+
+        assert {:ok, ^resolved} = FP004Lab.history(c.subject, c.credentials)
+
+        assert {:ok, %{fields: %{height: answer}}} =
+                 FP004Lab.progress(c.subject, c.credentials, :standard)
+
+        assert answer == first.value
+      end
+    end
+
+    for first <- ["negative", "present"] do
+      test "competing detail corrections use the same base, #{first} first", c do
+        save = fn attrs -> FP004Lab.save_intake(c.subject, c.credentials, attrs) end
+        assert {:ok, trigger} = save.(input(:conditional_trigger, "present"))
+
+        assert {:ok, detail} =
+                 save.(input(:conditional_detail, "unknown", %{activation_id: trigger.id}))
+
+        edit = fn value ->
+          input(:conditional_detail, value, %{
+            activation_id: trigger.id,
+            parent_id: detail.id,
+            kind: :correction
+          })
+        end
+
+        a = edit.(unquote(first))
+        b = edit.(if a.value == "negative", do: "present", else: "negative")
+
+        assert {:reply_lost, {:error, :invalid_lineage}} =
+                 OrderedRace.lose_replies(Authority, fn -> save.(a) end, fn -> save.(b) end)
+
+        assert {:ok, [_, _, winner] = history} = FP004Lab.history(c.subject, c.credentials)
+        assert winner.parent_id == detail.id and winner.activation_id == trigger.id
+
+        assert {:ok, %{fields: %{conditional_detail: value}} = progress} =
+                 FP004Lab.progress(c.subject, c.credentials, :standard)
+
+        assert value == a.value
+        assert {:ok, replay} = save.(a)
+        assert replay.id == winner.id
+        assert {:error, :replay_mismatch} = save.(%{a | value: b.value})
+        assert {:error, :invalid_lineage} = save.(b)
+        assert {:ok, ^history} = FP004Lab.history(c.subject, c.credentials)
+        assert {:ok, ^progress} = FP004Lab.progress(c.subject, c.credentials, :standard)
+      end
+    end
+
+    test "a fresh BEAM recovers a committed detail after the writer loses its reply", c do
+      assert {:ok, trigger} =
+               FP004Lab.save_intake(
+                 c.subject,
+                 c.credentials,
+                 input(:conditional_trigger, "present")
+               )
+
+      detail = input(:conditional_detail, "negative", %{activation_id: trigger.id})
+
+      {pid, ref} =
+        spawn_monitor(fn ->
+          Sandbox.unboxed_run(Repo, fn ->
+            {:ok, _} = FP004Lab.save_intake(c.subject, c.credentials, detail)
+            exit(:reply_lost)
+          end)
+        end)
+
+      assert_receive {:DOWN, ^ref, :process, ^pid, :reply_lost}, 5_000
+      assert {:ok, [_, committed] = history} = FP004Lab.history(c.subject, c.credentials)
+
+      port =
+        Port.open({:spawn_executable, System.find_executable("mise")}, [
+          :binary,
+          :exit_status,
+          :stderr_to_stdout,
+          args: [
+            "exec",
+            "--",
+            "mix",
+            "run",
+            "--no-compile",
+            "-e",
+            "NewYou.FP004Lab.Restart.intake()"
+          ],
+          env: [{~c"ERL_FLAGS", ~c"+S 2:2"}]
+        ])
+
+      payload = %{subject: c.subject, credentials: c.credentials, input: detail, id: committed.id}
+      true = Port.command(port, Jason.encode!(payload) <> "\n")
+      assert_receive {^port, {:exit_status, 0}}, 30_000
+      assert {:ok, ^history} = FP004Lab.history(c.subject, c.credentials)
+    end
+
+    for order <- [:deactivate, :detail] do
+      test "activation serializes with detail when #{order} commits first", c do
+        save = fn attrs -> FP004Lab.save_intake(c.subject, c.credentials, attrs) end
+        assert {:ok, trigger} = save.(input(:conditional_trigger, "present"))
+        detail = input(:conditional_detail, "negative", %{activation_id: trigger.id})
+
+        close = fn ->
+          save.(
+            input(:conditional_trigger, "negative", %{kind: :correction, parent_id: trigger.id})
+          )
+        end
+
+        submit = fn -> save.(detail) end
+
+        case unquote(order) do
+          :deactivate ->
+            assert {{:ok, _}, {:error, :invalid_lineage}} =
+                     OrderedRace.run(Authority, close, submit)
+
+            assert {:ok, [_, %{version: 2}]} = FP004Lab.history(c.subject, c.credentials)
+
+          :detail ->
+            assert {{:ok, child}, {:ok, _}} = OrderedRace.run(Authority, submit, close)
+            assert {:ok, replay} = submit.()
+            assert replay.id == child.id
+            assert {:ok, [_, _, %{version: 3}]} = FP004Lab.history(c.subject, c.credentials)
+        end
+
+        assert {:ok, %{activation_id: nil, fields: %{conditional_detail: :inactive}}} =
+                 FP004Lab.progress(c.subject, c.credentials, :standard)
       end
     end
 
@@ -151,7 +287,7 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
                      FP004Lab.save_intake(
                        c.subject,
                        c.credentials,
-                       input(:conditional_detail, "negative")
+                       input(:conditional_detail, "negative", %{activation_id: trigger.id})
                      )
 
             assert {:ok, %{status: :complete}} =
@@ -183,18 +319,40 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
             assert {:ok, %{status: :partial}} =
                      FP004Lab.progress(c.subject, c.credentials, :standard)
 
-            writer
+            {writer, trigger.id}
           end)
         end)
 
-      refute Task.await(writer) == reader
+      {backend, old} = Task.await(writer)
+      refute backend == reader
+
+      assert {:ok, %{activation_id: active} = before_progress} =
+               FP004Lab.progress(c.subject, c.credentials, :standard)
+
+      assert {:ok, before_history} = FP004Lab.history(c.subject, c.credentials)
+      previous = Enum.find(before_history, &(&1.field == :conditional_detail))
+
+      for detail <- [
+            input(:conditional_detail, "present", %{activation_id: old}),
+            input(:conditional_detail, "present", %{
+              activation_id: active,
+              parent_id: previous.id,
+              kind: :correction
+            }),
+            input(:conditional_detail, "present")
+          ] do
+        assert {:error, :invalid_lineage} = FP004Lab.save_intake(c.subject, c.credentials, detail)
+        assert {:ok, ^before_history} = FP004Lab.history(c.subject, c.credentials)
+        assert {:ok, ^before_progress} = FP004Lab.progress(c.subject, c.credentials, :standard)
+      end
+
       assert {:ok, %{status: :partial}} = FP004Lab.progress(c.subject, c.credentials, :standard)
 
       assert {:ok, _} =
                FP004Lab.save_intake(
                  c.subject,
                  c.credentials,
-                 input(:conditional_detail, "present")
+                 input(:conditional_detail, "present", %{activation_id: active})
                )
 
       assert {:ok, %{status: :complete}} = FP004Lab.progress(c.subject, c.credentials, :standard)
@@ -209,7 +367,7 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
                FP004Lab.save_intake(
                  c.subject,
                  c.credentials,
-                 input(:conditional_detail, "negative")
+                 input(:conditional_detail, "negative", %{activation_id: active})
                )
 
       assert {:ok, %{status: :partial}} = FP004Lab.progress(c.subject, c.credentials, :standard)
