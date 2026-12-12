@@ -279,7 +279,7 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
         assert Enum.any?(history, &(&1.id == row.id)) == (state == :active)
 
         if state == :disposed do
-          assert is_nil(row.value) and is_nil(row.field)
+          assert is_nil(row.value) and is_nil(row.field) and is_nil(row.activation_id)
           assert %DateTime{} = row.disposed_at
 
           linkage =
@@ -289,7 +289,15 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
 
           assert Enum.sort(FP004Lab.Event.__schema__(:fields)) ==
                    Enum.sort(
-                     linkage ++ [:value, :field, :disposition, :disposition_version, :disposed_at]
+                     linkage ++
+                       [
+                         :value,
+                         :field,
+                         :activation_id,
+                         :disposition,
+                         :disposition_version,
+                         :disposed_at
+                       ]
                    )
         else
           assert is_nil(row.disposed_at)

@@ -79,7 +79,14 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
       assert {:ok, :deferred} = dispose(%{c | family: first.id})
 
       assert {:error, _} =
-               save(c, %{trigger | operation_id: Ecto.UUID.generate(), field: :conditional_detail})
+               save(
+                 c,
+                 Map.merge(trigger, %{
+                   operation_id: Ecto.UUID.generate(),
+                   field: :conditional_detail,
+                   activation_id: first.id
+                 })
+               )
 
       assert :ok = FP004Lab.release_hold(c.subject, c.owner, hold)
       assert :ok = dispose(%{c | family: first.id})
@@ -121,7 +128,7 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
       trigger = %{c.answer | operation_id: Ecto.UUID.generate(), field: :conditional_trigger}
       detail = %{trigger | operation_id: Ecto.UUID.generate(), field: :conditional_detail}
       assert {:ok, old} = save(c, trigger)
-      assert {:ok, _} = save(c, detail)
+      assert {:ok, prior} = save(c, Map.put(detail, :activation_id, old.id))
       assert {:ok, current} = save(c, %{trigger | operation_id: Ecto.UUID.generate()})
 
       assert {:ok, 1} =
@@ -144,8 +151,25 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
                )
 
       assert {:ok, %{status: :partial}} = FP004Lab.progress(c.subject, c.credentials, :standard)
-      assert {:ok, _} = save(c, %{detail | operation_id: Ecto.UUID.generate()})
+
+      assert {:ok, _} =
+               save(
+                 c,
+                 Map.merge(detail, %{
+                   operation_id: Ecto.UUID.generate(),
+                   activation_id: current.id
+                 })
+               )
+
       assert {:ok, %{status: :complete}} = FP004Lab.progress(c.subject, c.credentials, :standard)
+
+      assert {:ok, 1} =
+               FP004Lab.set_policy(c.subject, c.owner, prior.id, :remove, :fixture_basis, nil, 0)
+
+      assert :ok = dispose(%{c | family: prior.id})
+
+      assert %{disposition: :disposed, activation_id: nil, field: nil, value: nil} =
+               Ash.get!(Event, prior.id, authorize?: false)
     end
 
     defp save(c, input), do: FP004Lab.save_intake(c.subject, c.credentials, input)

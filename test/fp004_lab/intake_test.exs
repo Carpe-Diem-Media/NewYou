@@ -26,6 +26,64 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
       )
     end
 
+    test "invalid input and stale replacements leave history and participation intact", c do
+      save = fn attrs -> FP004Lab.save_intake(c.subject, c.credentials, attrs) end
+      assert {:ok, first} = save.(input(:height, "negative"))
+      edit = input(:height, "present", %{kind: :correction, parent_id: first.id})
+      assert {:ok, current} = save.(edit)
+      assert {:ok, history} = FP004Lab.history(c.subject, c.credentials)
+
+      assert {:ok,
+              %{catalogue: :standard, version: 2, fields: %{height: "present", weight: :missing}} =
+                progress} = FP004Lab.progress(c.subject, c.credentials, :standard)
+
+      for attrs <- [
+            input(:invalid, "negative"),
+            input(:height, "not_tested"),
+            input(:height, "present", %{extra: true}),
+            input(:height, "present", %{activation_id: first.id}),
+            %{edit | value: "negative"},
+            %{edit | operation_id: Ecto.UUID.generate()},
+            %{edit | operation_id: Ecto.UUID.generate(), parent_id: 5}
+          ] do
+        assert {:error, _} = save.(attrs)
+        assert {:ok, ^history} = FP004Lab.history(c.subject, c.credentials)
+        assert {:ok, ^progress} = FP004Lab.progress(c.subject, c.credentials, :standard)
+      end
+
+      assert {:error, :invalid_catalogue} = FP004Lab.progress(c.subject, c.credentials, :bogus)
+
+      assert {:ok, _} =
+               save.(input(:height, "negative", %{kind: :retraction, parent_id: current.id}))
+
+      assert {:ok, %{fields: %{height: :missing}}} =
+               FP004Lab.progress(c.subject, c.credentials, :standard)
+    end
+
+    test "database catalogue rejects forged combinations while generic records remain valid", c do
+      assert {:ok, _} = FP004Lab.write(c.subject, c.credentials, c.input)
+
+      for {field, value} <- [
+            {"forged", "negative"},
+            {"height", "not_tested"},
+            {"weight", "prefer_not_to_answer"}
+          ] do
+        error =
+          assert_raise Postgrex.Error, fn ->
+            Repo.query!(
+              "UPDATE fp004_lab_events SET field = $1, value = $2 WHERE subject_id = $3",
+              [field, value, Ecto.UUID.dump!(c.subject)],
+              mode: :savepoint
+            )
+          end
+
+        assert error.postgres.constraint == "fp004_lab_source"
+      end
+
+      assert {:ok, [%{field: nil, value: "synthetic-a"}]} =
+               FP004Lab.history(c.subject, c.credentials)
+    end
+
     test "nineteen synthetic dispositions include an opaque birth-date marker, never a date", c do
       required =
         ~w(birth_date_marker height weight outcome weight_change pregnancy breastfeeding allergy intolerance condition medication screening symptoms activity meals frequency hunger energy sleep)a
@@ -91,7 +149,19 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
         assert Enum.any?(history, &(&1.field == field and &1.value == "negative"))
       end
 
-      assert {:ok, _} = FP004Lab.save_intake(c.subject, c.credentials, input(:height, "negative"))
+      assert {:ok, duplicate} =
+               FP004Lab.save_intake(c.subject, c.credentials, input(:height, "negative"))
+
+      assert {:ok, %{status: :partial, fields: %{height: :conflict}}} =
+               FP004Lab.progress(c.subject, c.credentials, :standard)
+
+      assert {:ok, _} =
+               FP004Lab.save_intake(
+                 c.subject,
+                 c.credentials,
+                 input(:height, "negative", %{kind: :retraction, parent_id: duplicate.id})
+               )
+
       assert {:ok, %{status: :complete}} = FP004Lab.progress(c.subject, c.credentials, :standard)
       assert {:ok, %{status: :partial}} = FP004Lab.progress(c.subject, c.credentials, :expanded)
 
@@ -139,6 +209,7 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
                )
 
       assert {:ok, %{status: :partial}} = FP004Lab.progress(c.subject, c.credentials, :standard)
+      detail = Map.put(detail, :activation_id, trigger.id)
       assert {:ok, detail_event} = FP004Lab.save_intake(c.subject, c.credentials, detail)
 
       assert {:ok, _} =
