@@ -45,6 +45,7 @@ defmodule NewYou.FP004Lab.Authority do
         :reviewed_generation,
         :suppressed,
         :review_id,
+        :trigger_transition_id,
         :retired,
         :purpose_active,
         :used_purposes,
@@ -70,6 +71,7 @@ defmodule NewYou.FP004Lab.Authority do
     attribute :owner_id, :uuid, allow_nil?: false, public?: false, sensitive?: true
     attribute :generation, :integer, allow_nil?: false, default: 1, public?: false
     attribute :reviewed_generation, :integer, allow_nil?: false, default: 0, public?: false
+    attribute :trigger_transition_id, :uuid, public?: false
     attribute :review_id, :uuid, public?: false, sensitive?: true
     attribute :purpose_active, :boolean, allow_nil?: false, default: true, public?: false
 
