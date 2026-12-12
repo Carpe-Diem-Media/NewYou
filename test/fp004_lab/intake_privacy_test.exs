@@ -68,6 +68,65 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
                end)
     end
 
+    test "withdrawal serializes against a fresh grant and stale withdrawal cannot cancel it", c do
+      assert {:ok, first} = save(c, c.credentials)
+      second = save_second(c)
+      fresh = Ecto.UUID.generate()
+      grant = fn -> FP004Lab.grant(c.subject, c.owner, fresh) end
+      assert {:ok, :ok} = OrderedRace.run(Authority, fn -> withdraw(c) end, grant)
+      assert {:error, :denied} = withdraw(c)
+      assert {:error, :denied} = progress(c, c.credentials)
+      current = %{c.credentials | purpose: fresh}
+      assert_history(c, current, first, second)
+      assert :ok = FP004Lab.withdraw(c.subject, c.owner, fresh)
+      assert {:error, :denied} = grant.()
+      assert {:error, :denied} = progress(c, current)
+      next = Ecto.UUID.generate()
+      assert :ok = FP004Lab.grant(c.subject, c.owner, next)
+      assert_history(c, %{current | purpose: next}, first, second)
+    end
+
+    test "a grant committing first fences a waiting withdrawal of the old purpose", c do
+      assert {:ok, first} = save(c, c.credentials)
+      second = save_second(c)
+      fresh = Ecto.UUID.generate()
+      grant = fn -> FP004Lab.grant(c.subject, c.owner, fresh) end
+      assert {:error, :denied} = grant.()
+      assert :ok = withdraw(c)
+      assert {:ok, {:error, :denied}} = OrderedRace.run(Authority, grant, fn -> withdraw(c) end)
+      current = %{c.credentials | purpose: fresh}
+      assert {:error, :denied} = progress(c, c.credentials)
+      assert_history(c, current, first, second)
+    end
+
+    test "a waiting old session cannot append an answer after recovery", c do
+      assert {:ok, first} = save(c, c.credentials)
+      second = save_second(c)
+      :ok = FP004Lab.close(c.subject, c.owner)
+      {:ok, receipt} = FP004Lab.recovery_receipt(c.subject, c.owner, true)
+      recover = fn -> FP004Lab.recover(c.subject, c.owner, receipt) end
+      answer = %{c.answer | field: :condition, operation_id: Ecto.UUID.generate()}
+      stale = fn -> FP004Lab.save_intake(c.subject, c.credentials, answer) end
+      assert {{:ok, session}, {:error, :denied}} = OrderedRace.run(Authority, recover, stale)
+      assert {:error, :denied} = progress(c, c.credentials)
+      assert_history(c, %{c.credentials | session: session}, first, second)
+    end
+
+    defp save_second(c) do
+      answer = %{c.answer | field: :medication, operation_id: Ecto.UUID.generate()}
+      {:ok, second} = FP004Lab.save_intake(c.subject, c.credentials, answer)
+      second
+    end
+
+    defp assert_history(c, current, first, second) do
+      assert {:ok, %{status: :partial}} = progress(c, current)
+
+      assert {:ok, [%{id: a, version: 1}, %{id: b, version: 2}]} =
+               FP004Lab.history(c.subject, current)
+
+      assert {a, b} == {first.id, second.id}
+    end
+
     defp progress(c, credentials), do: FP004Lab.progress(c.subject, credentials, :standard)
     defp save(c, credentials), do: FP004Lab.save_intake(c.subject, credentials, c.answer)
     defp withdraw(c), do: FP004Lab.withdraw(c.subject, c.owner, c.credentials.purpose)

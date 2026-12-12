@@ -23,6 +23,75 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
       )
     end
 
+    test "empty owner inventory must be confirmed for this request", c do
+      id = Ecto.UUID.generate()
+      {:ok, request} = FP004Lab.request_deletion(c.subject, c.owner, id, true)
+      age(request)
+      assert {:ok, :pending} = FP004Lab.execute_deletion(c.subject, c.owner, id)
+      assert :ok = FP004Lab.confirm_inventory(c.subject, c.owner, id, 1, [])
+      assert {:ok, :completed} = FP004Lab.execute_deletion(c.subject, c.owner, id)
+    end
+
+    test "the exact cutoff switches from cancellation to execution", c do
+      id = Ecto.UUID.generate()
+      {:ok, request} = FP004Lab.request_deletion(c.subject, c.owner, id, true)
+      cutoff = DateTime.add(request.requested_at, 14, :day)
+      before_cutoff = DateTime.add(cutoff, -1, :microsecond)
+
+      assert {:error, :denied} =
+               FP004Lab.execute_deletion(c.subject, c.owner, id, fn -> before_cutoff end)
+
+      assert {:error, :denied} =
+               FP004Lab.cancel_deletion(c.subject, c.owner, id, true, fn -> cutoff end)
+
+      assert %{state: :requested, cancelled_at: nil, executed_at: nil} =
+               Ash.get!(DeletionRequest, id, authorize?: false)
+
+      assert {:ok, :pending} = FP004Lab.execute_deletion(c.subject, c.owner, id, fn -> cutoff end)
+
+      assert %{state: :pending, executed_at: ^cutoff} =
+               Ash.get!(DeletionRequest, id, authorize?: false)
+    end
+
+    test "a disposed root cannot hide stale policy evidence or an unretired descendant", c do
+      {:ok, root} = FP004Lab.write(c.subject, c.credentials, c.input)
+
+      input =
+        Map.merge(c.input, %{
+          kind: :correction,
+          parent_id: root.id,
+          operation_id: Ecto.UUID.generate()
+        })
+
+      {:ok, child} = FP004Lab.write(c.subject, c.credentials, input)
+      {:ok, 1} = FP004Lab.set_policy(c.subject, c.owner, root.id, :remove, :fixture_basis, nil, 0)
+      id = Ecto.UUID.generate()
+      {:ok, request} = FP004Lab.request_deletion(c.subject, c.owner, id, true)
+      age(request)
+      assert :ok = FP004Lab.confirm_inventory(c.subject, c.owner, id, 1, [])
+
+      erased = %{
+        disposition: :disposed,
+        disposition_version: 1,
+        value: nil,
+        field: nil,
+        disposed_at: DateTime.utc_now()
+      }
+
+      Ash.update!(root, erased, action: :disposition, authorize?: false)
+      assert {:ok, :pending} = FP004Lab.execute_deletion(c.subject, c.owner, id)
+
+      stale =
+        Ash.update!(child, %{erased | disposition_version: 0},
+          action: :disposition,
+          authorize?: false
+        )
+
+      assert {:ok, :pending} = FP004Lab.execute_deletion(c.subject, c.owner, id)
+      Ash.update!(stale, erased, action: :disposition, authorize?: false)
+      assert {:ok, :completed} = FP004Lab.execute_deletion(c.subject, c.owner, id)
+    end
+
     test "request fence, duplicate, cancellation and independent authority", c do
       id = Ecto.UUID.generate()
       assert {:error, :denied} = FP004Lab.request_deletion(c.subject, c.owner, id, false)
@@ -55,7 +124,7 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
       assert {:error, :denied} = FP004Lab.execute_deletion(c.subject, c.owner, id)
       assert :ok = FP004Lab.review(c.subject, c.owner)
       assert :ok = FP004Lab.suppress(c.subject, c.owner)
-      assert {:ok, :completed} = FP004Lab.execute_deletion(c.subject, c.owner, id)
+      assert {:error, :denied} = FP004Lab.execute_deletion(c.subject, c.owner, id)
       assert {:error, :denied} = FP004Lab.recovery_receipt(c.subject, c.owner, true)
     end
 
@@ -127,10 +196,48 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
                  c.subject,
                  c.owner,
                  Ecto.UUID.generate(),
-                 representation
+                 representation,
+                 1
                )
 
-      assert :ok = FP004Lab.ack_representation(c.subject, c.owner, id, representation)
+      assert {:error, _} = FP004Lab.confirm_inventory(c.subject, c.owner, id, 1, [])
+      assert :ok = FP004Lab.confirm_inventory(c.subject, c.owner, id, 1, [representation])
+      assert {:error, _} = FP004Lab.ack_representation(c.subject, c.owner, id, representation, 2)
+      assert :ok = FP004Lab.ack_representation(c.subject, c.owner, id, representation, 1)
+      assert {:ok, :pending} = FP004Lab.execute_deletion(c.subject, c.owner, id)
+
+      assert :ok =
+               FP004Lab.dispose_representation(c.subject, c.owner, id, representation, 1, :failed)
+
+      assert {:ok, :pending} = FP004Lab.execute_deletion(c.subject, c.owner, id)
+
+      assert :ok =
+               FP004Lab.dispose_representation(
+                 c.subject,
+                 c.owner,
+                 id,
+                 representation,
+                 1,
+                 :retired
+               )
+
+      assert :ok = FP004Lab.invalidate_inventory(c.subject, c.owner, id, 1)
+      assert {:error, _} = FP004Lab.ack_representation(c.subject, c.owner, id, representation, 1)
+      assert :ok = FP004Lab.confirm_inventory(c.subject, c.owner, id, 2, [representation])
+      assert {:ok, :pending} = FP004Lab.execute_deletion(c.subject, c.owner, id)
+      assert :ok = FP004Lab.ack_representation(c.subject, c.owner, id, representation, 2)
+      assert {:ok, :pending} = FP004Lab.execute_deletion(c.subject, c.owner, id)
+
+      assert :ok =
+               FP004Lab.dispose_representation(
+                 c.subject,
+                 c.owner,
+                 id,
+                 representation,
+                 2,
+                 :retired
+               )
+
       assert {:ok, :completed} = FP004Lab.execute_deletion(c.subject, c.owner, id)
       assert {:error, :denied} = FP004Lab.cancel_deletion(c.subject, c.owner, id, true)
       assert {:error, :denied} = FP004Lab.write(c.subject, c.credentials, c.input)

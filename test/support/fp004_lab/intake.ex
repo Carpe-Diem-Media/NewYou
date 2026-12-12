@@ -27,55 +27,69 @@ defmodule NewYou.FP004Lab.Intake do
 
   def allowed?(_, _), do: false
 
+  @doc "Return surviving assertions. Independent observations never supersede each other."
   def current(events, field) do
-    selected = Enum.filter(events, &(&1.field == field))
-    parents = MapSet.new(Enum.map(selected, & &1.parent_id))
+    active = if field == :conditional_detail, do: activation_id(events)
+    selected = Enum.filter(events, &(&1.field == field and &1.activation_id == active))
+    parents = MapSet.new(selected, & &1.parent_id)
     Enum.reject(selected, &(MapSet.member?(parents, &1.id) or &1.kind == :retraction))
   end
 
-  defp resolved(events) do
-    case Enum.uniq_by(events, & &1.value) do
-      [_] -> Enum.max_by(events, & &1.version)
+  def activation_id(events) do
+    case current(events, :conditional_trigger) do
+      [%{value: "present", id: id}] -> id
       _ -> nil
     end
   end
 
-  def condition?(events) do
-    match?(%{value: "present"}, resolved(current(events, :conditional_trigger)))
-  end
-
-  def status(events, version) do
-    case required(version) do
-      nil ->
-        {:error, :invalid_catalogue}
-
-      fields ->
-        complete = Enum.all?(fields, &answered?(events, &1)) and conditional_complete?(events)
-        {:ok, %{status: if(complete, do: :complete, else: :partial)}}
+  @doc "Only a single surviving assertion resolves a field, even if several agree."
+  def resolve(events, field) do
+    case current(events, field) do
+      [] -> :missing
+      [one] -> {:resolved, one}
+      many -> {:unresolved, many}
     end
   end
 
-  defp answered?(events, field, after_version \\ 0) do
-    # A repeated section starts at its latest activation. Earlier details remain historical.
-    applicable = Enum.filter(current(events, field), &(&1.version > after_version))
-
-    case resolved(applicable) do
-      %{value: value} ->
-        value in ["negative", "present"]
-
-      nil ->
-        false
+  def status(events, catalogue) do
+    case required(catalogue) do
+      nil -> {:error, :invalid_catalogue}
+      required -> {:ok, project(events, catalogue, required)}
     end
   end
 
-  defp conditional_complete?(events) do
-    triggers = current(events, :conditional_trigger)
+  defp project(events, catalogue, required) do
+    active = activation_id(events)
+    states = Map.new(@fields, fn field -> {field, state(events, field, active)} end)
+    required = if active, do: required ++ [:conditional_detail], else: required
 
-    case resolved(triggers) do
-      nil -> triggers == []
-      %{value: "negative"} -> true
-      %{value: "present", version: version} -> answered?(events, :conditional_detail, version)
-      _ -> false
+    unresolved =
+      Enum.filter(@fields, fn field ->
+        value = Map.fetch!(states, field)
+
+        value == :conflict or
+          (field in required and value not in ["negative", "present"]) or
+          (field == :conditional_trigger and value == "unknown")
+      end)
+
+    %{
+      status: if(unresolved == [], do: :complete, else: :partial),
+      catalogue: catalogue,
+      required: required,
+      unresolved: unresolved,
+      fields: states,
+      activation_id: active,
+      version: length(events)
+    }
+  end
+
+  defp state(_, :conditional_detail, nil), do: :inactive
+
+  defp state(events, field, _) do
+    case resolve(events, field) do
+      :missing -> :missing
+      {:resolved, event} -> event.value
+      {:unresolved, _} -> :conflict
     end
   end
 end
