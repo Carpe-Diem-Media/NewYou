@@ -154,6 +154,15 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
       assert {:ok, b} = save(other, request)
       assert a.id != b.id and a.operation_id == b.operation_id
 
+      foreign_edit =
+        Map.merge(request, %{
+          operation_id: Ecto.UUID.generate(),
+          kind: :correction,
+          parent_id: b.id
+        })
+
+      assert {:error, :denied} = save(c, foreign_edit)
+
       for {actor, input, original, stranger} <- [{c, c.input, a, other}, {other, request, b, c}] do
         assert {:ok, replay} = save(actor, input)
         assert replay.id == original.id and replay.subject_id == actor.subject
