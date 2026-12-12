@@ -43,6 +43,19 @@ defmodule NewYou.FP004Lab.Migration do
       add :completed_at, :utc_datetime_usec
     end
 
+    create table(:fp004_lab_exports, primary_key: false) do
+      add :id, :uuid, primary_key: true
+      add :subject_id, :uuid, null: false
+      add :authority_id, references(:fp004_lab_authorities, type: :uuid), null: false
+      add :generation, :integer, null: false
+      add :credential_digest, :binary, null: false
+      add :expires_at, :utc_datetime_usec, null: false
+      add :state, :text, null: false
+      add :capability_digest, :binary
+      add :projection_digest, :binary
+      add :released_at, :utc_datetime_usec
+    end
+
     create table(:fp004_lab_representations, primary_key: false) do
       add :id, :uuid, primary_key: true
       add :subject_id, :uuid, null: false

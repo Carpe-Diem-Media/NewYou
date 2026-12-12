@@ -1,5 +1,27 @@
 defmodule NewYou.FP004Lab.Restart do
   @moduledoc false
+  def check_export do
+    System.fetch_env!("NEWYOU_DISPOSABLE_TEST_ID")
+    alias NewYou.FP004Lab
+    :ok = Ecto.Adapters.SQL.Sandbox.checkout(NewYou.Repo, sandbox: false)
+
+    %{
+      "subject" => subject,
+      "owner" => owner,
+      "id" => id,
+      "credentials" => creds,
+      "token" => token
+    } = IO.gets("") |> Jason.decode!()
+
+    credentials = %{session: creds["session"], purpose: creds["purpose"], right: creds["right"]}
+    {:error, :denied} = FP004Lab.export_release(subject, owner, credentials, id, token)
+
+    %{state: :released, capability_digest: nil, projection_digest: nil} =
+      Ash.get!(FP004Lab.ExportRequest, id, authorize?: false)
+
+    IO.puts("FP004_EXPORT_RESTART_OK")
+  end
+
   def check do
     # Only a private pipe carries the two disposable fixture identities.
     System.fetch_env!("NEWYOU_DISPOSABLE_TEST_ID")
