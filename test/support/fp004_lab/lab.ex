@@ -257,11 +257,7 @@ defmodule NewYou.FP004Lab do
          {:ok, events} <- events(subject),
          {:ok, attrs} <- payload(input, scope) do
       case Enum.find(events, &(&1.operation_id == attrs.operation_id)) do
-        nil ->
-          if Enum.any?(events, &(&1.id == attrs.parent_id and &1.disposition != :active)),
-            do: {:error, :denied},
-            else: append(authority, attrs, events)
-
+        nil -> append_active(authority, attrs, events)
         existing ->
           replay(existing, attrs)
       end
@@ -311,6 +307,12 @@ defmodule NewYou.FP004Lab do
     if Enum.all?(attrs, fn {key, val} -> equivalent?(Map.fetch!(existing, key), val) end),
       do: {:ok, existing},
       else: {:error, :replay_mismatch}
+  end
+
+  defp append_active(authority, attrs, events) do
+    if Enum.any?(events, &(&1.id == attrs.parent_id and &1.disposition != :active)),
+      do: {:error, :denied},
+      else: append(authority, attrs, events)
   end
 
   defp append(authority, attrs, events) do
