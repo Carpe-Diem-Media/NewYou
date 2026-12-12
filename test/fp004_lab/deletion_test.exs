@@ -32,11 +32,25 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
       assert {:ok, :completed} = FP004Lab.execute_deletion(c.subject, c.owner, id)
     end
 
-    test "the cancellation interval excludes the exact execution cutoff" do
-      start = DateTime.utc_now()
-      cutoff = DateTime.add(start, 14, :day)
-      assert FP004Lab.within_window?(start, DateTime.add(cutoff, -1, :microsecond))
-      refute FP004Lab.within_window?(start, cutoff)
+    test "the exact cutoff switches from cancellation to execution", c do
+      id = Ecto.UUID.generate()
+      {:ok, request} = FP004Lab.request_deletion(c.subject, c.owner, id, true)
+      cutoff = DateTime.add(request.requested_at, 14, :day)
+      before_cutoff = DateTime.add(cutoff, -1, :microsecond)
+
+      assert {:error, :denied} =
+               FP004Lab.execute_deletion(c.subject, c.owner, id, fn -> before_cutoff end)
+
+      assert {:error, :denied} =
+               FP004Lab.cancel_deletion(c.subject, c.owner, id, true, fn -> cutoff end)
+
+      assert %{state: :requested, cancelled_at: nil, executed_at: nil} =
+               Ash.get!(DeletionRequest, id, authorize?: false)
+
+      assert {:ok, :pending} = FP004Lab.execute_deletion(c.subject, c.owner, id, fn -> cutoff end)
+
+      assert %{state: :pending, executed_at: ^cutoff} =
+               Ash.get!(DeletionRequest, id, authorize?: false)
     end
 
     test "a disposed root cannot hide stale policy evidence or an unretired descendant", c do

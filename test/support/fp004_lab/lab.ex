@@ -554,12 +554,14 @@ defmodule NewYou.FP004Lab do
 
   defp accept_request(_, _, _), do: {:error, :denied}
 
-  def within_window?(requested_at, now),
+  defp within_window?(requested_at, now),
     do: DateTime.compare(now, DateTime.add(requested_at, 14, :day)) == :lt
 
-  def cancel_deletion(subject, owner, id, true) do
+  def cancel_deletion(subject, owner, id, verified, clock \\ &DateTime.utc_now/0)
+
+  def cancel_deletion(subject, owner, id, true, clock) do
     owner_action(subject, owner, fn a ->
-      now = DateTime.utc_now()
+      now = clock.()
 
       with {:ok,
             %DeletionRequest{subject_id: ^subject, authority_id: authority_id, state: :requested} =
@@ -583,7 +585,7 @@ defmodule NewYou.FP004Lab do
     end)
   end
 
-  def cancel_deletion(_, _, _, _), do: {:error, :denied}
+  def cancel_deletion(_, _, _, _, _), do: {:error, :denied}
 
   def register_representation(subject, owner, id) do
     owner_action(subject, owner, fn a ->
@@ -681,36 +683,36 @@ defmodule NewYou.FP004Lab do
 
   defp copy_change(_, _, _, _), do: nil
 
-  def execute_deletion(subject, owner, id) do
+  def execute_deletion(subject, owner, id, clock \\ &DateTime.utc_now/0) do
     owner_action(subject, owner, fn a ->
       with {:ok, %DeletionRequest{subject_id: ^subject, authority_id: authority_id} = request} <-
              Ash.get(DeletionRequest, id, authorize?: false),
            true <- authority_id == a.id and a.deletion_request_id == id do
-        execute_request(a, request)
+        execute_request(a, request, clock.())
       else
         _ -> {:error, :denied}
       end
     end)
   end
 
-  defp execute_request(_, %DeletionRequest{state: :completed}), do: {:ok, :completed}
-  defp execute_request(_, %DeletionRequest{state: :cancelled}), do: {:error, :denied}
+  defp execute_request(_, %DeletionRequest{state: :completed}, _), do: {:ok, :completed}
+  defp execute_request(_, %DeletionRequest{state: :cancelled}, _), do: {:error, :denied}
 
-  defp execute_request(a, request)
+  defp execute_request(a, request, _)
        when a.generation != a.reviewed_generation or request.generation != a.generation,
        do: {:error, :denied}
 
-  defp execute_request(a, request) do
+  defp execute_request(a, request, now) do
     if request.state == :pending or
-         not within_window?(request.requested_at, DateTime.utc_now()) do
-      reconcile_request(a, request)
+         not within_window?(request.requested_at, now) do
+      reconcile_request(a, request, now)
     else
       {:error, :denied}
     end
   end
 
-  defp reconcile_request(a, request) do
-    with {:ok, request} <- start_execution(request),
+  defp reconcile_request(a, request, now) do
+    with {:ok, request} <- start_execution(request, now),
          {:ok, all} <- events(a.subject_id),
          :ok <- delete_families(a.subject_id, all),
          {:ok, verified} <- events(a.subject_id),
@@ -719,7 +721,7 @@ defmodule NewYou.FP004Lab do
       if request.confirmed_version == request.inventory_version and
            ids(verified) == request.event_ids and ids(copies) == request.copy_ids and
            Enum.all?(copies, &retired_copy?(&1, request)) and verified_families?(a, verified) do
-        Ash.update!(request, %{state: :completed, completed_at: DateTime.utc_now()},
+        Ash.update!(request, %{state: :completed, completed_at: now},
           action: :change,
           authorize?: false
         )
@@ -776,14 +778,14 @@ defmodule NewYou.FP004Lab do
 
   defp matches_policy?(_, _), do: false
 
-  defp start_execution(%DeletionRequest{state: :requested} = request),
+  defp start_execution(%DeletionRequest{state: :requested} = request, now),
     do:
-      Ash.update(request, %{state: :pending, executed_at: DateTime.utc_now()},
+      Ash.update(request, %{state: :pending, executed_at: now},
         action: :change,
         authorize?: false
       )
 
-  defp start_execution(request), do: {:ok, request}
+  defp start_execution(request, _), do: {:ok, request}
 
   defp delete_families(subject, all) do
     all
