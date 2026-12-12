@@ -9,8 +9,8 @@
     "WELL-289"
   ],
   "implementation_revision": {
-    "git_sha": "07f5a23d05830f03f2c3c99d98245ff292ba6377",
-    "semantics": "WELL-190 allows local DEV execution for an exact operator-approved Plan and current self-payer. HostedCheckout alone builds and runs Initialize after independently observing its newly committed dispatch claim. TEST fixture isolation, runtime activation, request redaction and no-retry behavior are verified locally. WELL-198 composes the same owner boundary for the exact locale-approved quote and original hosted attempt in the provider-disabled TEST fixture. In local TEST, this composition supports eligible Assessment, Plan and bundle. WELL-289. Only the winning Initialize execution may return the retained provider URL after current source, claim, payer, Privacy and settings checks and successful campaign release. Recovery, prepare and replay keep original identity and status without spending a release. Controlled local TEST fixtures remain resumable."
+    "git_sha": "d2f1351bbc4ff780f23a6711300b8daf1ae6b1a9",
+    "semantics": "WELL-190 allows local DEV execution for an exact operator-approved Plan and current self-payer. HostedCheckout alone builds and runs Initialize after independently observing its newly committed dispatch claim. TEST fixture isolation, runtime activation, request redaction and no-retry behavior are verified locally. WELL-198 composes the same owner boundary for the exact locale-approved quote and original hosted attempt in the provider-disabled TEST fixture. In local TEST, this composition supports eligible Assessment, Plan and bundle. WELL-289. Only the winning Initialize execution may return the retained provider URL after current source, claim, payer, Privacy and settings checks and successful campaign release. Prepare, recovery and Initialize replay recheck exact settings under the purchase lock before returning identity and status without spending a release. Primary dispatch checks the same approval again after committing the claim and before sending. Denial leaves the claim consumed. Controlled local TEST fixtures remain resumable."
   },
   "authoritative_domain": "NewYou.Commerce",
   "collaborating_domains": [
@@ -425,7 +425,7 @@
         "Ciphertext alteration or a different claim or reference fails authenticated capability recovery",
         "An ambient SSLKEYLOGFILE creates no key-log artifact during the synthetic TLS request",
         "MG-02 removes public Initialize builders and counts zero requests for missing preparation, an unauthorized payer and an outer transaction, with one request after a committed claim and zero on replay",
-        "WELL-289 pauses the winner after retention, races all primary reads, checks release and refusal, and kills before send or after retention. Session withdrawal during HTTP denies presentation.",
+        "WELL-289 pauses the winner after retention, races all primary reads, checks release and refusal, and kills before send or after retention. Session withdrawal during HTTP denies presentation. Independent PostgreSQL waits prove that withdrawal or a changed capability key denies all three primary reads for retained and ambiguous attempts. Withdrawal at claim_committed produces zero POSTs, and restored approval recovers only the original ambiguous status.",
         "MG-04 kills the initializing process after a valid provider response is encrypted and before persistence, then proves fresh-BEAM ambiguity with the original claim and no replay POST"
       ],
       "proves": "Exact accepted money, wrong source and scope denial, revoked and suppressed actor denial, quote-less and closed exclusions, zero local payments and rights, and preserved admission interlock.",
@@ -623,7 +623,7 @@
       "id": "checkout",
       "path": "lib/new_you/commerce/hosted_checkout.ex",
       "symbol": "defmodule NewYou.Commerce.HostedCheckout",
-      "sha256": "73a0bb59bbc65929f3213814e5b0474f6f39d99a5e4f727225a23a242760554a"
+      "sha256": "fdc5bf760e37de0df1138e90e5c6fe694c222f0d97a88bfd07875db92a14d9ce"
     },
     {
       "id": "dispatch",
@@ -671,7 +671,7 @@
       "id": "binding_test",
       "path": "test/new_you/commerce/hosted_checkout_test.exs",
       "symbol": "defmodule NewYou.Commerce.HostedCheckoutTest",
-      "sha256": "afb72df0641048a295915f172fe42c2d413eed6e7e6309bf0522a68b0fafa743"
+      "sha256": "4aae7856218870e4d4056699f1c3dd712f3a2ebbe11ab2daaf041cd37fda3e8e"
     },
     {
       "id": "recovery_test",
@@ -701,7 +701,7 @@
       "id": "receiver",
       "path": "test/support/commerce/hosted_checkout_receiver.ex",
       "symbol": "def with_receiver",
-      "sha256": "34f0f6ee0c8dbdede824c2a9c6aabac4e2bcead7f02be9ee7ffb5c5ce18ef3a7"
+      "sha256": "46d8a78d871773bc7dd6d4a80afefc9eb22e411bb8c3b9dce897b9b26d443c90"
     },
     {
       "id": "restart",
