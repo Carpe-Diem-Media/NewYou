@@ -1123,15 +1123,26 @@ defmodule NewYou.FP004Lab do
     end
   end
 
+  defp export_history(events) do
+    eligible =
+      events
+      |> active()
+      |> Enum.filter(&(is_nil(&1.field) and &1.value in ["synthetic-a", "synthetic-b"]))
+      |> MapSet.new(& &1.id)
+
+    Enum.filter(events, fn event ->
+      MapSet.member?(eligible, event.id) or
+        (event.disposition == :active and event.kind == :retraction and
+           MapSet.member?(eligible, event.parent_id))
+    end)
+  end
+
   defp export_projection(subject) do
     case events(subject) do
       {:ok, events} ->
         {:ok,
          events
-         |> Enum.filter(
-           &(&1.disposition == :active and is_nil(&1.field) and
-               &1.value in ["synthetic-a", "synthetic-b"])
-         )
+         |> export_history()
          |> Enum.map(
            &Map.take(&1, [
              :id,
