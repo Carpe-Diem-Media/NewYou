@@ -204,21 +204,23 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
         Repo.transaction(fn ->
           Repo.query!("LOCK TABLE #{table} IN ACCESS EXCLUSIVE MODE")
 
-          Task.async(fn ->
-            Sandbox.unboxed_run(Repo, fn ->
-              Repo.query!("SET lock_timeout = '100ms'")
-
-              try do
-                operation.()
-              after
-                Repo.query!("RESET lock_timeout")
-              end
-            end)
-          end)
+          Task.async(fn -> run_with_lock_timeout(operation) end)
           |> Task.await(5000)
         end)
 
       result
+    end
+
+    defp run_with_lock_timeout(operation) do
+      Sandbox.unboxed_run(Repo, fn ->
+        Repo.query!("SET lock_timeout = '100ms'")
+
+        try do
+          operation.()
+        after
+          Repo.query!("RESET lock_timeout")
+        end
+      end)
     end
 
     for change <- [:withdrawal, :review, :deletion] do
