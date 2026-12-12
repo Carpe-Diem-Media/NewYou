@@ -490,7 +490,12 @@ defmodule NewYou.FP004Lab.ExportAdmission do
 
     create :admit do
       public? false
-      accept [:request_id]
+      accept [:request_id, :binding]
+    end
+
+    update :advance do
+      public? false
+      accept [:phase]
     end
   end
 
@@ -503,6 +508,23 @@ defmodule NewYou.FP004Lab.ExportAdmission do
   attributes do
     uuid_primary_key :id
     attribute :request_id, :uuid, allow_nil?: false
+    attribute :binding, :binary, allow_nil?: false, sensitive?: true
+
+    attribute :phase, :atom,
+      allow_nil?: false,
+      default: :admitted,
+      constraints: [
+        one_of: [
+          :admitted,
+          :release_denied,
+          :released,
+          :handoff_denied,
+          :pending,
+          :observed,
+          :unknown,
+          :reconciled
+        ]
+      ]
   end
 end
 
@@ -526,7 +548,7 @@ defmodule NewYou.FP004Lab.ExportObservation do
 
     create :record do
       public? false
-      accept [:admission_id, :outcome]
+      accept [:admission_id, :kind, :outcome]
     end
   end
 
@@ -539,10 +561,14 @@ defmodule NewYou.FP004Lab.ExportObservation do
   attributes do
     uuid_primary_key :id
     attribute :admission_id, :uuid, allow_nil?: false
-    attribute :outcome, :atom, allow_nil?: false
+    attribute :kind, :atom, allow_nil?: false, constraints: [one_of: [:initial, :resolution]]
+
+    attribute :outcome, :atom,
+      allow_nil?: false,
+      constraints: [one_of: [:none, :partial, :complete, :unknown]]
   end
 
   identities do
-    identity :admission, [:admission_id]
+    identity :admission, [:admission_id, :kind]
   end
 end
