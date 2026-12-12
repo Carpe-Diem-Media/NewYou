@@ -85,6 +85,7 @@ def validate_receipt(record, verdict, source, base, seed, deep):
     ci.require(ALLOCATION.fullmatch(generation) and len(allocations) in (1, 2, 4)
                and len({row["port"] for row in allocations}) == len(allocations)
                and len({row["identity"] for row in allocations}) == len(allocations)
+               and len({row["id"] for row in allocations}) == len(allocations)
                and all(row["port"] in PORTS and row["creation"] == "absent"
                        and ALLOCATION.fullmatch(row["identity"])
                        and re.fullmatch("[0-9a-f]{64}", row["id"]) for row in allocations),

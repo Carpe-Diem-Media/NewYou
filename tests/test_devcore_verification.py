@@ -15,6 +15,51 @@ class DevCoreVerificationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "candidate"):
             local_verification.validate_receipt(record, {}, source, "base", 17, False)
 
+    def test_receipt_requires_distinct_clean_disposable_containers(self):
+        source = {"head": "head", "tree": "tree"}
+        allocations = [dict(identity=letter * 32, id=letter * 64, port=port, creation="absent")
+                       for letter, port in (("a", 55434), ("b", 55435))]
+        record = dict(source=source, state="completed", cleanup="clean",
+                      generation="c" * 32, allocations=allocations)
+        verdict = dict(source=source, base="base", generation=record["generation"], protocol=1,
+                       status="complete", seed=17, deep=False, tests=1,
+                       allocations=[row["identity"] for row in allocations])
+        receipt = local_verification.validate_receipt(record, verdict, source, "base", 17, False)
+        self.assertEqual(receipt["workers"], 2)
+        for change in (dict(id=allocations[0]["id"]), dict(port=55433), dict(creation="uncertain")):
+            with self.subTest(change=change), self.assertRaisesRegex(ValueError, "allocation"):
+                changed = dict(record, allocations=[allocations[0], dict(allocations[1], **change)])
+                local_verification.validate_receipt(changed, verdict, source, "base", 17, False)
+
+    def test_ordinary_workload_identity_cannot_be_replaced_by_isolated_proof(self):
+        ci = local_verification.ci
+        identity = [ci.WORKLOAD_FILE, "NewYou.Commerce.IntegratedWorkloadTest",
+                    "test IW-05 counts distinct verified obligations, preserving missing and late facts", ""]
+        declared = dict(kind="declared", identity=identity)
+        suite = dict(kind="suite", mode="discover", seed=17, max_cases=4)
+        discovery = [declared, suite]
+        events = [declared, dict(kind="finished", identity=identity, status="passed", us=1),
+                  dict(kind="module", file=ci.WORKLOAD_FILE, status="passed", us=2),
+                  dict(suite, mode="execute")]
+        files = [ci.WORKLOAD_FILE]
+        result = dict(protocol=1, source="source", generation="generation", seed=17, shard=1,
+                      allocation="worker", units=files, status="executed", events=events)
+
+        def verify(rows):
+            return local_verification.verify_inventory(
+                discovery, [files], ["worker"], {ci.WORKLOAD_FILE: "hash"},
+                [dict(result, events=rows)], "source", "generation", 17)
+
+        self.assertEqual(verify(events), (1, {ci.WORKLOAD_FILE: 2}))
+        isolated = [*identity[:2], ci.WORKLOAD_TEST, ""]
+        swapped = [dict(row, identity=isolated) if "identity" in row else row for row in events]
+        with self.assertRaisesRegex(ValueError, "executed identities differ"):
+            verify(swapped)
+        with self.assertRaisesRegex(ValueError, "execution differs"):
+            verify([events[0], *events[2:]])
+        with self.assertRaisesRegex(ValueError, "execution differs"):
+            verify([events[0], events[1], *events[1:]])
+
     def test_missing_binary_fails_closed(self):
         with patch.object(local_verification.shutil, "which", return_value=None):
             with self.assertRaisesRegex(ValueError, "DevCore"):

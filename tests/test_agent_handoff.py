@@ -609,7 +609,7 @@ class HandoffTests(unittest.TestCase):
 
     def test_parallel_failure_does_not_fall_back_or_leave_a_receipt(self):
         focused = "python3 -m unittest tests.test_devcore_verification"
-        for case in ("worker failure", "rejected evidence"):
+        for case, code in (("worker failure", 1), ("cancelled", -15), ("rejected evidence", 0)):
             with self.subTest(case=case), tempfile.TemporaryDirectory() as directory:
                 root = Path(directory)
                 state = root / "state.json"
@@ -622,7 +622,7 @@ class HandoffTests(unittest.TestCase):
                     self.assertEqual(options, {"pass_fds": (7,)})
                     self.assertEqual(argv, ["/reviewed/devcore-project", "verify", "--adapter",
                                             ".devcore/verify", "--seed", "123", "--wait", "1", "--workers", "2"])
-                    return SimpleNamespace(returncode=int(case == "worker failure"))
+                    return SimpleNamespace(returncode=code)
 
                 with patch.object(gate, "ROOT", root), patch("builtins.print"), \
                      patch.object(gate, "worktree", return_value=(BINDING, [])), \
@@ -635,7 +635,7 @@ class HandoffTests(unittest.TestCase):
                      patch.object(gate.local_verification, "evidence_directory",
                                   side_effect=ValueError("stale evidence")), \
                      patch.object(gate.subprocess, "run", side_effect=run) as invoke:
-                    if case == "worker failure":
+                    if code:
                         expected_error, message = gate.GateError, "local verification failed"
                     else:
                         expected_error, message = ValueError, "stale evidence"
