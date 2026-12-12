@@ -10,6 +10,12 @@ defmodule NewYouWeb.PrivacyTelemetryTest do
     "/dev/design-system",
     "/dev/design-system/preview",
     "/dev/dashboard",
+    "/dev/participant",
+    "/dev/participant/week",
+    "/dev/participant/track",
+    "/dev/participant/progress",
+    "/dev/participant/health",
+    "/dev/participant/care",
     "/dev/operations",
     "/dev/operations/participants",
     "/dev/operations/health",
@@ -310,6 +316,7 @@ defmodule NewYouWeb.PrivacyTelemetryTest do
     assert views == [
              NewYouWeb.DashboardLive,
              NewYouWeb.OperationsLive,
+             NewYouWeb.ParticipantLive,
              NewYouWeb.DesignSystemLive
            ]
   end

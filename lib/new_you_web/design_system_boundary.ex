@@ -20,6 +20,9 @@ defmodule NewYouWeb.DesignSystemBoundary do
         NewYouWeb.OperationsLive ->
           {"Operations preview", %{}}
 
+        NewYouWeb.ParticipantLive ->
+          {"Participant preview", %{}}
+
         NewYouWeb.DashboardLive ->
           {"Dashboard preview", %{}}
       end

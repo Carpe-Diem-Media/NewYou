@@ -118,3 +118,14 @@ html:has(.desk__drawer[open]) { overflow: hidden; }
 [data-theme=dark] .desk :focus-visible { outline-color: var(--surface); }
 
 .desk__split > :only-child { grid-column: 1 / -1; }
+
+.meal-photo {
+  width: 100%;
+  aspect-ratio: 3 / 1;
+  object-fit: cover;
+  border-radius: var(--radius-sm);
+}
+.water-log { @apply flex flex-wrap gap-design-xs; color: var(--primary); }
+.water-log span { width: var(--text-heading-md); block-size: var(--text-heading-md); }
+.desk summary { cursor: pointer; }
+.desk details[open] > summary { margin-bottom: var(--space-sm); }

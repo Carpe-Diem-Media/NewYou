@@ -75,6 +75,12 @@ defmodule NewYouWeb.Router do
       live "/operations/plans", OperationsLive, :plans
       live "/operations/safety", OperationsLive, :safety
       live "/operations/care", OperationsLive, :care
+      live "/participant", ParticipantLive, :today
+      live "/participant/week", ParticipantLive, :week
+      live "/participant/track", ParticipantLive, :track
+      live "/participant/progress", ParticipantLive, :progress
+      live "/participant/health", ParticipantLive, :health
+      live "/participant/care", ParticipantLive, :care
       live "/design-system", DesignSystemLive, :index
       live "/design-system/preview", DesignSystemLive, :preview
     end
