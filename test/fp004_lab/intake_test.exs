@@ -255,7 +255,9 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
           assert_raise Postgrex.Error, fn ->
             Repo.query!(
               "UPDATE fp004_lab_events SET #{column} = $1 WHERE id = $2",
-              [Ecto.UUID.dump!(target.id), Ecto.UUID.dump!(event.id)], mode: :savepoint)
+              [Ecto.UUID.dump!(target.id), Ecto.UUID.dump!(event.id)],
+              mode: :savepoint
+            )
           end
 
         assert error.postgres.code == :foreign_key_violation
