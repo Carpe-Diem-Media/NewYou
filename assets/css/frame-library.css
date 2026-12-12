@@ -96,7 +96,8 @@
 .frame-preview [data-example]:not(
   [data-example="cover"], [data-example="callout"], [data-example="uniform"],
   [data-example="testimonial_charlie"], [data-example="alpha_email"],
-  [data-example="alpha_split_email"], [data-example="north"]
+  [data-example="alpha_split_email"], [data-example="north"],
+  [data-example$="_bravo"], [data-example="indigo"], [data-example="image_juliet"]
 ) {
   padding: var(--fluid-space);
 }
@@ -117,8 +118,14 @@
 .frame-preview[data-dark="true"] .photo-hero::before { background: var(--design-overlay); }
 .frame-preview .ds-section-media img { inline-size: 100%; }
 .frame-preview:has(dialog[open]) { min-block-size: min(80vw, 45rem); }
-.frame-preview[data-dark="true"] .faq-charlie .frame-action,
+.frame-preview[data-dark="true"] :is(.faq-charlie, .romeo) .frame-action,
 .frame-preview[data-dark="true"] :is(.golf, .tango) .trail-copy__actions a:first-child {
   background: var(--orb-saffron);
   color: var(--ink-strong);
 }
+.frame-preview[data-dark="true"] .juliet-articles__media span,
+.frame-preview[data-dark="true"] .timeline-bravo button {
+  background: var(--ink-strong);
+  color: var(--on-primary);
+}
+.frame-preview[data-dark="true"] .timeline-bravo button { border: 1px solid currentColor; }

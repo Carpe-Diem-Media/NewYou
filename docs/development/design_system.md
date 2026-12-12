@@ -1013,7 +1013,7 @@ Run [the Chrome checks](../../test/assets/photo_sections_browser.mjs) with the s
 
 ## Frame library
 
-Open `/dev/frames` to search the twenty section examples by name or category.
+Open `/dev/frames` to search the thirty section examples by name or category.
 The phone, tablet and desktop controls resize the actual preview document at
 `/dev/frames/preview`. The moon button changes the preview background only.
 These routes use the guide's sessionless DEV/TEST boundary.
@@ -1053,6 +1053,34 @@ Alpha validates the input locally. Replace the preview form and privacy note
 when connecting a signup flow. Echo switches between independent monthly and
 yearly amounts with a radio group. Replace its illustrative prices and links
 before publishing.
+
+The Bravo login, lost password and reset password forms only demonstrate the
+layout and validation. Use sample details. They have no account endpoints.
+Romeo expands on hover, keyboard focus or tap. Timeline Bravo supports native
+scrolling, arrow keys and previous/next controls. Pricing Charlie uses a yearly
+billing switch. The article links open related examples.
+
+Indigo’s additional portraits and Juliet’s
+[pines](https://images.unsplash.com/photo-1448375240586-882707db888b)
+use the [Unsplash License](https://unsplash.com/license).
+Portrait sources are [7](https://images.unsplash.com/photo-1499952127939-9bbf5af6c51c),
+[8](https://images.unsplash.com/photo-1504257432389-52343af06ae3),
+[9](https://images.unsplash.com/photo-1507591064344-4c6ce005b128),
+[10](https://images.unsplash.com/photo-1508214751196-bcfd4ca60f91),
+[11](https://images.unsplash.com/photo-1517841905240-472988babdf9),
+[12](https://images.unsplash.com/photo-1519345182560-3f2917c472ef),
+[13](https://images.unsplash.com/photo-1520813792240-56fc4a3765a7),
+[14](https://images.unsplash.com/photo-1521119989659-a83eee488004),
+[15](https://images.unsplash.com/photo-1521146764736-56c929d59c83),
+[16](https://images.unsplash.com/photo-1524504388940-b1c1722653e1),
+[17](https://images.unsplash.com/photo-1526510747491-58f928ec870f),
+[18](https://images.unsplash.com/photo-1527980965255-d3b416303d12),
+[19](https://images.unsplash.com/photo-1531384441138-2736e62e0919),
+[20](https://images.unsplash.com/photo-1531427186611-ecfd6d936c79),
+[21](https://images.unsplash.com/photo-1534751516642-a1af1ef26a56),
+[22](https://images.unsplash.com/photo-1535713875002-d1d0cf377fde),
+[23](https://images.unsplash.com/photo-1539571696357-5a69c17a67c6),
+[24](https://images.unsplash.com/photo-1544005313-94ddf0286df2).
 
 To add a layout, put its template in the frames directory and register its
 editable fields, target selectors and defaults in

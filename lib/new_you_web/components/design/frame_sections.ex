@@ -1,5 +1,5 @@
 defmodule NewYouWeb.Components.Design.FrameSections do
-  @moduledoc "Shared building blocks for the Alpha email and Echo pricing examples."
+  @moduledoc "Shared building blocks for the editable frame library."
   use Phoenix.Component
 
   attr :id, :string, required: true
@@ -60,6 +60,52 @@ defmodule NewYouWeb.Components.Design.FrameSections do
         <li :for={feature <- @feature}>{render_slot(feature)}</li>
       </ul>
     </article>
+    """
+  end
+
+  attr :id, :string, required: true
+  attr :mode, :atom, values: [:login, :lost, :reset], required: true
+  attr :brand, :string, required: true
+  attr :image, :string, required: true
+  attr :body, :string, required: true
+  attr :title, :string, required: true
+  attr :action, :string, required: true
+
+  def bravo_account(assigns) do
+    ~H"""
+    <section id={@id} class="bravo-account">
+      <img src={@image} alt="" />
+      <div class="bravo-account__panel">
+        <header>
+          <strong>{@brand}</strong>
+          <p>{@body}</p>
+        </header>
+        <form
+          id={@id <> "-preview"}
+          method="dialog"
+          autocomplete="off"
+          phx-hook="AccountPreview"
+          data-mode={@mode}
+        >
+          <h2>{@title}</h2>
+          <small>Preview only. Use sample details.</small>
+          <label :if={@mode != :reset}>
+            Email address <input type="email" placeholder="walker@example.com" required />
+          </label>
+          <label :if={@mode != :lost}>
+            {if @mode == :reset, do: "New password", else: "Password"}
+            <input type="password" autocomplete="new-password" required />
+          </label>
+          <label :if={@mode == :login} class="bravo-account__remember">
+            <input type="checkbox" /> Remember me
+          </label>
+          <button class="frame-action" type="submit">{@action}</button>
+          <p role="status"></p>
+          <a :if={@mode == :login} href="#bravo-lost">Forgot your password?</a>
+          <a :if={@mode != :login} href="#bravo-login">Back to login</a>
+        </form>
+      </div>
+    </section>
     """
   end
 end
