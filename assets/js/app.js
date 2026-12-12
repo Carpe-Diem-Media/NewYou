@@ -24,10 +24,11 @@ import {Socket} from "phoenix"
 import {LiveSocket} from "phoenix_live_view"
 import {hooks as colocatedHooks} from "phoenix-colocated/new_you"
 import {DesignSystem} from "./design_system"
+import {DashboardDetail} from "./dashboard"
 import topbar from "../vendor/topbar"
 
 const csrfToken = document.querySelector("meta[name='csrf-token']").getAttribute("content")
-const guide = document.querySelector("#design-system[data-live-socket]")
+const guide = document.querySelector("#design-system[data-live-socket], #desk[data-live-socket]")
 if (guide) {
   // Only bounded display choices reach the guide's sessionless connection.
   window.history.replaceState(window.history.state, "", guide.dataset.liveUrl + window.location.hash)
@@ -35,7 +36,7 @@ if (guide) {
 const liveSocket = new LiveSocket(guide ? guide.dataset.liveSocket : "/live", Socket, {
   longPollFallbackMs: 2500,
   params: {_csrf_token: csrfToken},
-  hooks: {...colocatedHooks, DesignSystem},
+  hooks: {...colocatedHooks, DesignSystem, DashboardDetail},
 })
 
 // Show progress bar on live navigation and form submits

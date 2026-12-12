@@ -65,6 +65,7 @@ defmodule NewYouWeb.Router do
     scope "/dev", NewYouWeb do
       pipe_through :browser
 
+      live "/dashboard", DashboardLive, :index
       live "/design-system", DesignSystemLive, :index
       live "/design-system/preview", DesignSystemLive, :preview
     end

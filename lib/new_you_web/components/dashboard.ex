@@ -1,0 +1,188 @@
+defmodule NewYouWeb.Dashboard do
+  @moduledoc """
+  Presentation primitives for the development workspaces. The caller supplies
+  the visible destinations and rows. Menu visibility grants no permission.
+  """
+  use NewYouWeb, :html
+  import NewYouWeb.Components.Design.Icon
+
+  attr :workspace, :string, required: true
+  attr :title, :string, required: true
+  attr :links, :list, required: true
+  attr :language, :string, default: "en"
+  slot :tools
+  slot :inner_block, required: true
+
+  def shell(assigns) do
+    ~H"""
+    <div
+      class="desk"
+      id="desk"
+      data-live-socket="/dev/design-system/live"
+      data-live-url={elem(List.keyfind(@links, @title, 0), 2)}
+      lang={@language}
+    >
+      <a class="desk__skip" href="#workspace">{word(@language, "Skip to content", "Gaan na inhoud")}</a>
+      <header class="desk__bar">
+        <button
+          class="desk__toggle"
+          aria-controls="destinations"
+          aria-expanded="true"
+          aria-label={word(@language, "Menu", "Kieslys")}
+          phx-click={
+            JS.toggle_attribute({"data-compact", "true"}, to: "#desk")
+            |> JS.toggle_attribute({"aria-expanded", "true", "false"})
+          }
+        >
+          <.design_icon name="hero-bars-3" />
+        </button>
+        <strong class="desk__brand">New<span>You</span></strong>
+        <span class="desk__crumb">{@workspace} / {@title}</span>
+        <span class="desk__sample">{word(@language, "Demo data", "Voorbeelddata")}</span>
+        <button
+          :for={
+            {theme, icon, label} <- [
+              {"dark", "hero-moon", word(@language, "Dark", "Donker")},
+              {"light", "hero-sun", word(@language, "Light", "Lig")}
+            ]
+          }
+          class="desk__theme"
+          phx-click={JS.dispatch("phx:set-theme")}
+          data-phx-theme={theme}
+          aria-label={label}
+        >
+          <.design_icon name={icon} />
+        </button>
+      </header>
+      <aside class="desk__rail" id="destinations">
+        <nav aria-label={@workspace}>
+          <.link
+            :for={{label, icon, path} <- @links}
+            patch={path}
+            title={label}
+            aria-label={label}
+            aria-current={label == @title && "page"}
+          >
+            <.design_icon name={icon} /><span>{label}</span>
+          </.link>
+        </nav>
+      </aside>
+      <main id="workspace" class="desk__main" tabindex="-1">
+        <div class="desk__row">
+          <div>
+            <p class="desk__label">{@workspace}</p><h1>{@title}</h1>
+          </div>
+          {render_slot(@tools)}
+        </div>
+        {render_slot(@inner_block)}
+      </main>
+    </div>
+    """
+  end
+
+  defp word("af", _, af), do: af
+  defp word(_, en, _), do: en
+
+  attr :items, :list, required: true
+
+  def metrics(assigns) do
+    ~H"""
+    <dl class="desk__grid">
+      <div :for={{name, value, note} <- @items} class="desk__panel">
+        <dt>{name}</dt><dd><strong>{value}</strong><small>{note}</small></dd>
+      </div>
+    </dl>
+    """
+  end
+
+  attr :title, :string, required: true
+  attr :points, :list, required: true
+  attr :max, :integer, required: true
+
+  def chart(assigns) do
+    ~H"""
+    <figure class="desk__panel">
+      <figcaption>{@title}</figcaption>
+      <div class="desk__bars">
+        <div :for={{label, value} <- @points}>
+          <b>{value}</b><svg aria-hidden="true" viewBox="0 0 24 100" preserveAspectRatio="none"><rect x="0" y={100 - value * 100 / @max} width="24" height={value * 100 / @max} rx="3"/></svg>{label}
+        </div>
+      </div>
+    </figure>
+    """
+  end
+
+  attr :query, :string, required: true
+  attr :placeholder, :string, default: "Search"
+  slot :inner_block
+
+  def search(assigns) do
+    ~H"""
+    <form id="queue-search" class="desk__row" phx-change="search" phx-submit="search">
+      <label class="desk__search">
+        <.design_icon name="hero-magnifying-glass" />
+        <input
+          type="search"
+          name="q"
+          value={@query}
+          maxlength="80"
+          placeholder={@placeholder}
+          aria-label={@placeholder}
+          phx-debounce="150"
+        />
+      </label>
+      {render_slot(@inner_block)}
+    </form>
+    """
+  end
+
+  attr :headings, :list, required: true
+  attr :rows, :list, required: true
+  attr :caption, :string, required: true
+
+  def records(assigns) do
+    ~H"""
+    <p :if={@rows == []} role="status">No matches. Try a different search or filter.</p>
+    <div :if={@rows != []} class="desk__table" tabindex="0" role="region" aria-label={@caption}>
+      <table>
+        <caption class="sr-only">{@caption}</caption>
+        <thead>
+          <tr>
+            <th :for={heading <- @headings} scope="col">{heading}</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr :for={{id, name, cells} <- @rows}>
+            <th scope="row">
+              <button class="desk__link" phx-click="inspect" phx-value-id={id}>{name}</button>
+            </th>
+            <td :for={cell <- cells}>{cell}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    """
+  end
+
+  attr :title, :string, required: true
+  attr :close, :string, default: "Close"
+  slot :inner_block, required: true
+
+  def drawer(assigns) do
+    ~H"""
+    <dialog
+      id="detail"
+      role="dialog"
+      phx-hook="DashboardDetail"
+      aria-labelledby="detail-title"
+      class="desk__drawer"
+    >
+      <div class="desk__row">
+        <h2 id="detail-title">{@title}</h2>
+        <button id="close-detail" autofocus aria-label={@close} phx-click="close"><.design_icon name="hero-x-mark" /></button>
+      </div>
+      {render_slot(@inner_block)}
+    </dialog>
+    """
+  end
+end
