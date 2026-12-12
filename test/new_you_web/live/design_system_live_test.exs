@@ -25,7 +25,7 @@ defmodule NewYouWeb.DesignSystemLiveTest do
     {:ok, view, _html} = live(conn, "/dev/design-system")
 
     for section <-
-          ~w(palette typography spacing buttons cards layout relationships surfaces lighting fluid shape) do
+          ~w(palette typography spacing buttons cards layout photo-sections relationships surfaces lighting fluid shape) do
       assert has_element?(view, "section##{section}")
       assert has_element?(view, "nav a[href='##{section}']")
     end

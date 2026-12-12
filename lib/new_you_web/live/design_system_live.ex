@@ -20,6 +20,7 @@ defmodule NewYouWeb.DesignSystemLive do
   import NewYouWeb.Components.Design.Icon
   import NewYouWeb.DesignSystemLayouts
   import NewYouWeb.DesignSystemSections, only: [section_layouts: 1]
+  import NewYouWeb.DesignSystemPhotos
   import NewYouWeb.DesignSystemComponents
   import NewYouWeb.DesignSystemTypography
 

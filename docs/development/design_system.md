@@ -988,3 +988,23 @@ engineering/hosted proof and renewed exact-head independent review remain
 separate obligations, recorded in PR/Plane. No unrelated fixture repair or
 production adoption is included. Documentation impact is a focused addendum to
 the existing UI contract; no Domain/interface/schema/lifecycle map is added.
+
+## Photo sections
+
+Open `/dev/design-system#photo-sections` for the [working examples](../../lib/new_you_web/live/design_system_photos.ex).
+Import [PhotoSections](../../lib/new_you_web/components/design/photo_sections.ex) in a LiveView or component.
+Give each section a unique `id`, a `title` and a `heading_level` that fits the surrounding page.
+
+- `photo_hero` takes an image URL and alt text. Put the introduction in the body and links in `<:actions>`. Use an empty alt for a decorative backdrop.
+- `gallery` takes a `<:slide src={...} alt={...} caption={...} />` per photo. Captions are optional. Supply translated `previous` and `next` labels. The [hook](../../assets/js/photo_gallery.js) adds wrapping controls to the native scrollable list. There is no autoplay.
+- `faq` takes an optional `<:intro>` and one `<:item question={...}>` per answer. Native disclosures allow readers to compare multiple answers.
+
+The [BEM stylesheet](../../assets/css/photo-sections.css) reuses NewYou’s Automatic.css 4.0.3 fluid interpolation for type and padding.
+The FAQ limits the intrinsic grid to two columns by subtracting one gap before halving the available width. Below two minimum widths plus the gap it stacks.
+The layout references are LiveFrame Hero India, Gallery Bravo and FAQ Alpha with [Frames slider interactions](https://getframes.io/components/slider/).
+The samples use local copies of [ridgeline](https://images.unsplash.com/photo-1470252649378-9c29740c9fa8),
+[forest](https://images.unsplash.com/photo-1441974231531-c6227db76b6e),
+[lake](https://images.unsplash.com/photo-1470770841072-f978cf4d019e) and
+[valley](https://images.unsplash.com/photo-1464822759023-fed622ff2c3b) photographs under the [Unsplash License](https://unsplash.com/license).
+
+Run [the Chrome checks](../../test/assets/photo_sections_browser.mjs) with the same external Puppeteer setup as the design guide.

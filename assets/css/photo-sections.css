@@ -1,0 +1,79 @@
+.photo-hero, .photo-gallery, .photo-faq {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--fluid-body);
+  line-height: var(--leading-body-xs);
+}
+
+section.photo-hero {
+  @apply relative isolate flex items-end overflow-hidden rounded-design-lg border-none text-design-on-primary;
+  min-block-size: calc(var(--section-space) * 9);
+  padding: var(--fluid-space);
+  background: var(--ink-strong);
+}
+.photo-hero__image, .photo-hero::before {
+  @apply absolute inset-0 size-full object-cover;
+  z-index: -2;
+}
+.photo-hero::before {
+  content: "";
+  z-index: -1;
+  background: linear-gradient(to top, var(--ink-strong), var(--design-overlay));
+}
+.photo-hero__copy {
+  @apply grid gap-design-base;
+  max-inline-size: 42ch;
+}
+.photo-hero__title {
+  @apply font-design-bold leading-design-display-lg tracking-design-display-lg;
+  font-size: var(--fluid-display);
+  max-inline-size: 14ch;
+}
+.photo-hero__actions {
+  @apply flex flex-wrap gap-design-base font-design-medium underline underline-offset-4;
+}
+.photo-hero .photo-hero__actions :focus-visible { outline-color: currentColor; }
+
+.photo-gallery__title, .photo-faq__title {
+  @apply text-design-heading-md leading-design-heading-md tracking-design-heading-md font-design-bold;
+}
+.photo-gallery__header {
+  @apply flex flex-wrap items-center justify-between gap-design-base mb-design-lg;
+}
+.photo-gallery__controls:not([hidden]) {
+  @apply flex items-center gap-design-sm tabular-nums;
+}
+.photo-gallery__controls button {
+  @apply grid place-items-center rounded-design-full bg-design-surface text-design-ink;
+  inline-size: var(--space-button-height);
+  block-size: var(--space-button-height);
+}
+.photo-gallery__controls button:hover { color: var(--primary); }
+.photo-gallery__slides {
+  @apply flex overflow-x-auto;
+  scroll-snap-type: x mandatory;
+  overscroll-behavior-inline: contain;
+}
+.photo-gallery__slides li { flex: 0 0 100%; min-inline-size: 0; scroll-snap-align: start; }
+.photo-gallery__slides img {
+  @apply w-full object-cover rounded-design-lg;
+  aspect-ratio: 8 / 5;
+}
+.photo-gallery__slides figcaption { @apply mt-design-sm text-design-ink-muted; }
+.photo-gallery__slides:focus-visible, .photo-gallery button:focus-visible, .photo-faq summary:focus-visible {
+  @apply outline-2 outline-offset-4 outline-design-primary;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .photo-gallery__slides { scroll-behavior: smooth; }
+}
+
+.photo-faq {
+  display: grid;
+  gap: var(--grid-gap);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(var(--design-layout-narrow), calc((100% - var(--grid-gap)) / 2))), 1fr));
+}
+.photo-faq__intro { align-self: start; }
+.photo-faq__title { @apply mb-design-sm; }
+.photo-faq__items details { @apply border-b border-design-hairline; }
+.photo-faq__items summary { @apply cursor-pointer py-design-base font-design-bold; }
+.photo-faq__answer { @apply pb-design-base; }
