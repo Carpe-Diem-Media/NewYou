@@ -39,9 +39,8 @@ defmodule NewYou.FP004Lab do
 
   @doc "Inject a purpose collision without exposing session or right selection."
   def rotate(subject, owner, :purpose, candidate) do
-    with {:ok, purpose} <- Ecto.UUID.cast(candidate) do
-      rotate_credential(subject, owner, :purpose, purpose)
-    else
+    case Ecto.UUID.cast(candidate) do
+      {:ok, purpose} -> rotate_credential(subject, owner, :purpose, purpose)
       :error -> {:error, :denied}
     end
   end
