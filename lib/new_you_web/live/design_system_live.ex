@@ -90,6 +90,9 @@ defmodule NewYouWeb.DesignSystemLive do
         do: {key, value}
   end
 
+  defp display_url(:frames, _params), do: "/dev/frames"
+  defp display_url(:frame_preview, _params), do: "/dev/frames/preview"
+
   defp display_url(action, params) do
     path = if action == :preview, do: "/dev/design-system/preview", else: "/dev/design-system"
     query = params |> Enum.sort() |> URI.encode_query()

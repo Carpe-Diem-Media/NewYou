@@ -129,6 +129,8 @@ defmodule NewYouWeb.PrivacyTelemetryTest do
     end
   end
 
+  @guide_paths ~w(/dev/design-system /dev/design-system/preview /dev/frames /dev/frames/preview)
+
   test "DEV guide paths render without exposing session transport to router telemetry" do
     handler =
       attach([
@@ -139,7 +141,7 @@ defmodule NewYouWeb.PrivacyTelemetryTest do
 
     try do
       for method <- [:get, :head],
-          path <- ["/dev/design-system", "/dev/design-system/preview"] do
+          path <- @guide_paths do
         conn =
           Phoenix.ConnTest.build_conn()
           |> Plug.Test.init_test_session(%{identity_token: "synthetic-session-bearer"})
@@ -188,7 +190,7 @@ defmodule NewYouWeb.PrivacyTelemetryTest do
     handler = attach(events)
 
     try do
-      for path <- ["/dev/design-system", "/dev/design-system/preview"] do
+      for path <- @guide_paths do
         conn =
           Phoenix.ConnTest.build_conn()
           |> Plug.Test.init_test_session(%{identity_token: "synthetic-session-bearer"})
@@ -317,7 +319,7 @@ defmodule NewYouWeb.PrivacyTelemetryTest do
     boundary = Module.concat(NewYouWeb, "DesignSystemProductionBoundary")
     endpoint = Module.concat(NewYouWeb, "DesignSystemProductionEndpoint")
 
-    for path <- ["/dev/design-system", "/dev/design-system/preview"] do
+    for path <- @guide_paths do
       conn = Phoenix.ConnTest.build_conn(:get, path)
       assert boundary.call(conn, []).status == 404
     end

@@ -1,4 +1,7 @@
+<NewYouWeb.FrameLibrary.library :if={@live_action == :frames} />
+<NewYouWeb.FrameLibrary.preview :if={@live_action == :frame_preview} />
 <div
+  :if={@live_action in [:index, :preview]}
   id="design-system"
   class="ds-guide"
   phx-hook="DesignSystem"
@@ -24,6 +27,7 @@
   <div :if={!@preview?} class="ds-guide-container">
     <header class="ds-topbar">
       <a href="#main" class="ds-wordmark">NewYou<span>Design reference</span></a>
+      <a class="ds-dev-label" href="/dev/frames">Frame library</a>
       <span class="ds-dev-label">Development only</span>
     </header>
 

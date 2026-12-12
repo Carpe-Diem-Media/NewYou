@@ -1,0 +1,20 @@
+<.feature_grid id="walk-stops" title={@title}>
+  <:item>
+    <.design_card title={@first}>
+      <:leading><img class="trail-guide__stop" src={@image} alt={@alt} /></:leading>
+      <p>{@body}</p>
+    </.design_card>
+  </:item>
+  <:item>
+    <.design_card title={@second}>
+      <:leading><img class="trail-guide__stop" src={@second_image} alt={@second_alt} /></:leading>
+      <p>{@second_body}</p>
+    </.design_card>
+  </:item>
+  <:item>
+    <.design_card title={@third}>
+      <:leading><img class="trail-guide__stop" src={@third_image} alt={@third_alt} /></:leading>
+      <p>{@third_body}</p>
+    </.design_card>
+  </:item>
+</.feature_grid>

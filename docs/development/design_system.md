@@ -1008,3 +1008,24 @@ The samples use local copies of [ridgeline](https://images.unsplash.com/photo-14
 [valley](https://images.unsplash.com/photo-1464822759023-fed622ff2c3b) photographs under the [Unsplash License](https://unsplash.com/license).
 
 Run [the Chrome checks](../../test/assets/photo_sections_browser.mjs) with the same external Puppeteer setup as the design guide.
+
+## Frame library
+
+Open `/dev/frames` to search the six section examples by name or category.
+The phone, tablet and desktop controls resize the actual preview document at
+`/dev/frames/preview`. The moon button changes the preview background only.
+These routes use the guide's sessionless DEV/TEST boundary.
+
+Edit the fields or select a local photograph. Changes stay in memory in the
+current tab. Reset restores the selected example. Copy HEEx uses the current
+values and the same [templates](../../lib/new_you_web/live/frames) Phoenix
+compiles for the preview. Replace sample IDs and links in the destination.
+Import the components used by the snippet from
+`NewYouWeb.Components.Design.{Section, PhotoSections, Card, Link}`.
+
+To add a layout, put its template in the frames directory and register its
+editable fields, target selectors and defaults in
+[FrameLibrary](../../lib/new_you_web/live/frame_library.ex). The
+[editor](../../assets/js/frame_library.js) updates text and photo attributes
+without evaluating user input. The dark backdrop is a guide comparison,
+not a new application theme.
