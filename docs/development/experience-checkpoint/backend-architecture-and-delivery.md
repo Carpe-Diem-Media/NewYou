@@ -118,6 +118,6 @@ Build the N4 reference set before tuning concurrency. Include known valid weeks,
 
 ## Reference index
 
-- [Product §§21C, 21D, 21F, 21L and 21R](https://github.com/Carpe-Diem-Media/NewYou/blob/3e055ffaf90510a631525fe3d1eeed1a83001e61/docs/governance/product/00_PLATFORM_v1.22.0.md), [Domain Map](https://github.com/Carpe-Diem-Media/NewYou/blob/3e055ffaf90510a631525fe3d1eeed1a83001e61/docs/governance/domain/04_DOMAIN_MAP_v1.2.0.md), [Roadmap](https://github.com/Carpe-Diem-Media/NewYou/blob/3e055ffaf90510a631525fe3d1eeed1a83001e61/docs/governance/roadmap/05_ROADMAP_v1.2.5.md).
+- [Product §§21C, 21D, 21F, 21L and 21R](../../governance/product/00_PLATFORM_v1.22.0.md), [Domain Map](../../governance/domain/04_DOMAIN_MAP_v1.2.0.md), [Roadmap](../../governance/roadmap/05_ROADMAP_v1.2.5.md).
 - [Working health, safety and plans pack](https://github.com/Carpe-Diem-Media/NewYou/tree/3e055ffaf90510a631525fe3d1eeed1a83001e61/docs/delivery/jit/health_safety_plans) is explicitly non-authoritative. Its delta register informs the questions above.
 - [Local nutrition decisions](admin-design-decisions-03.md), [participant decisions](participant-discovery-round-01.md), [food evidence architecture](food-data-architecture.md) and [research reconciliation](plan-generation-local-review.md).
