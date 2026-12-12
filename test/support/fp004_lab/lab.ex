@@ -215,9 +215,9 @@ defmodule NewYou.FP004Lab do
     end)
   end
 
-  @doc "Save a closed synthetic intake token under the current subject authority."
+  @doc "Observations are independent. Replacements and retractions require a live parent ID."
   def save_intake(subject, credentials, input) do
-    transaction(fn ->
+    intake_transaction(fn ->
       with {:ok, _} <- authorized(subject, credentials),
            {:ok, history} <- events(subject) do
         record_intake(subject, input, history)
@@ -227,7 +227,7 @@ defmodule NewYou.FP004Lab do
 
   @doc "Derive synthetic participation progress from current accepted events."
   def progress(subject, credentials, catalogue) do
-    transaction(fn ->
+    intake_transaction(fn ->
       with {:ok, _} <- authorized(subject, credentials),
            {:ok, history} <- events(subject) do
         Intake.status(history, catalogue)
@@ -243,10 +243,11 @@ defmodule NewYou.FP004Lab do
        )
        when is_binary(op) and kind in [:observation, :correction, :retraction] do
     with [] <-
-           Map.keys(input) -- [:operation_id, :field, :value, :kind, :effective_at, :parent_id],
+           Map.keys(input) --
+             [:operation_id, :field, :value, :kind, :effective_at, :parent_id, :activation_id],
          {:ok, ^op} <- Ecto.UUID.cast(op),
          true <- Intake.allowed?(field, value) do
-      attrs = Map.put_new(input, :parent_id, nil)
+      attrs = input |> Map.put_new(:parent_id, nil) |> Map.put_new(:activation_id, nil)
 
       case Enum.find(history, &(&1.operation_id == op)) do
         nil -> append_intake(subject, attrs, history)
@@ -260,7 +261,16 @@ defmodule NewYou.FP004Lab do
   defp record_intake(_, _, _), do: {:error, :invalid_payload}
 
   defp append_intake(subject, attrs, history) do
-    if attrs.field != :conditional_detail or Intake.condition?(history) do
+    valid_activation =
+      case attrs do
+        %{field: :conditional_detail, activation_id: id} ->
+          is_binary(id) and id == Intake.activation_id(history)
+
+        _ ->
+          is_nil(attrs.activation_id)
+      end
+
+    if valid_activation do
       append(subject, attrs, history)
     else
       {:error, :invalid_lineage}
@@ -328,7 +338,8 @@ defmodule NewYou.FP004Lab do
   defp valid_parent?(%{parent_id: parent} = attrs, events) do
     Enum.any?(
       events,
-      &(&1.id == parent and &1.kind != :retraction and &1.field == Map.get(attrs, :field))
+      &(&1.id == parent and &1.kind != :retraction and &1.field == Map.get(attrs, :field) and
+          &1.activation_id == Map.get(attrs, :activation_id))
     ) and
       not Enum.any?(events, &(&1.parent_id == parent))
   end
@@ -373,6 +384,25 @@ defmodule NewYou.FP004Lab do
     |> Ash.Query.filter(subject_id == ^subject)
     |> Ash.Query.sort(version: :asc)
     |> Ash.read(authorize?: false)
+  end
+
+  defp intake_transaction(fun) do
+    # Preserve expected pre-write rejections. Ash wraps rollback reasons in Ash.Error.
+    operation = fn ->
+      case fun.() do
+        {:error, reason}
+        when reason in [:invalid_payload, :invalid_lineage, :replay_mismatch, :invalid_catalogue] ->
+          {:rejected, reason}
+
+        result ->
+          result
+      end
+    end
+
+    case transaction(operation) do
+      {:rejected, reason} -> {:error, reason}
+      result -> result
+    end
   end
 
   defp transaction(fun) do

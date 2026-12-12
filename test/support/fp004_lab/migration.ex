@@ -34,6 +34,7 @@ defmodule NewYou.FP004Lab.Migration do
       add :id, :uuid, primary_key: true
       add :subject_id, :uuid, null: false
       add :field, :text
+      add :activation_id, references(:fp004_lab_events, type: :uuid)
       add :operation_id, :uuid, null: false
       add :kind, :text, null: false
       add :source, :text, null: false
@@ -52,9 +53,20 @@ defmodule NewYou.FP004Lab.Migration do
     create unique_index(:fp004_lab_events, [:subject_id, :version])
     create unique_index(:fp004_lab_events, [:parent_id])
 
+    fields = Enum.map_join(NewYou.FP004Lab.Intake.fields(), ", ", &"'#{&1}'")
+
     create constraint(:fp004_lab_events, :fp004_lab_source,
-             check:
-               "source = 'synthetic_self_report' AND ((field IS NULL AND value IN ('synthetic', 'synthetic-a', 'synthetic-b')) OR (field IS NOT NULL AND value IN ('negative', 'unknown', 'present', 'not_tested', 'prefer_not_to_answer')))"
+             check: """
+             source = 'synthetic_self_report' AND
+             (activation_id IS NOT NULL) = (field IS NOT DISTINCT FROM 'conditional_detail') AND (
+               (field IS NULL AND value IN ('synthetic', 'synthetic-a', 'synthetic-b')) OR
+               (field IS NOT NULL AND field IN (#{fields}) AND (
+                 value IN ('negative', 'unknown', 'present') OR
+                 (field = 'supplement' AND value = 'not_tested') OR
+                 (field IN ('allergy', 'intolerance', 'supplement') AND value = 'prefer_not_to_answer')
+               ))
+             )
+             """
            )
 
     create constraint(:fp004_lab_events, :fp004_lab_kind,
