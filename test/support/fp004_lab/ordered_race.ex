@@ -65,7 +65,7 @@ defmodule NewYou.FP004Lab.OrderedRace do
         end)
       end)
 
-    observe(holder, ref, parent, second, &Function.identity/1)
+    observe(holder, ref, parent, second, &Function.identity/1, fn -> :ok end)
   end
 
   # Release refuses an enclosing transaction. Pause only the releasing
