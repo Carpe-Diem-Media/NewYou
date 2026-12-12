@@ -447,22 +447,39 @@ def focused_kind(argv):
 
 
 def run_disposable(argv, output):
-    # Forward cancellation to Mix and the wrapper, allowing its EXIT trap to run.
-    previous = signal.signal(signal.SIGTERM, signal.default_int_handler)
+    # Raising inside Popen can lose the handle after the new session starts.
+    # Latch both signals until we own the child and throughout its EXIT trap.
+    cancelled = False
+
+    def cancel(signum, frame):
+        nonlocal cancelled
+        cancelled = True
+
+    previous_int = signal.signal(signal.SIGINT, cancel)
     try:
-        with subprocess.Popen(argv, cwd=ROOT, stdout=output, stderr=subprocess.STDOUT,
-                              start_new_session=True) as process:
-            try:
-                return process.wait()
-            except KeyboardInterrupt:
-                try:
-                    os.killpg(process.pid, signal.SIGTERM)
-                except ProcessLookupError:
-                    pass
-                process.wait()
-                raise
+        previous_term = signal.signal(signal.SIGTERM, cancel)
+        try:
+            with subprocess.Popen(argv, cwd=ROOT, stdout=output, stderr=subprocess.STDOUT,
+                                  start_new_session=True) as process:
+                while not cancelled:
+                    try:
+                        process.wait(timeout=0.1)
+                        break
+                    except subprocess.TimeoutExpired:
+                        continue
+                if cancelled and process.returncode is None:
+                    try:
+                        os.killpg(process.pid, signal.SIGTERM)
+                    except ProcessLookupError:
+                        pass
+                    process.wait()
+        finally:
+            signal.signal(signal.SIGTERM, previous_term)
     finally:
-        signal.signal(signal.SIGTERM, previous)
+        signal.signal(signal.SIGINT, previous_int)
+    if cancelled:
+        raise KeyboardInterrupt
+    return process.returncode
 
 
 def local(state_path, binding, paths, focused, deep=False, *,

@@ -4,6 +4,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import signal
 import stat
 import subprocess
 import tempfile
@@ -582,6 +583,47 @@ class HandoffTests(unittest.TestCase):
                     gate.local(state, BINDING, [], [focused], disposable_port=55434)
                 self.assertEqual(invoke.call_count, 1)
                 self.assertFalse(state.exists())
+
+    def test_disposable_cancellation_during_popen_collects_child_without_receipt(self):
+        real_popen = subprocess.Popen
+        focused = 'mise exec -- devcore-project run test -- mix test test/new_you/local_config_test.exs'
+        for signum in (signal.SIGINT, signal.SIGTERM):
+            with self.subTest(signum=signum), tempfile.TemporaryDirectory() as directory:
+                state = Path(directory) / 'state.json'
+                state.write_text(json.dumps(dict(binding=BINDING, local=[dict(exit_code=0)])))
+                child = None
+
+                def launch(argv, **kwargs):
+                    nonlocal child
+                    # Synchronize on trap installation, then interrupt before Popen returns.
+                    script = """
+                        trap 'kill -INT "$PPID"; sleep 0.1; touch "$1"; exit 143' TERM
+                        echo ready
+                        read -t 5 -r unused
+                    """
+                    kwargs['stdout'] = subprocess.PIPE
+                    child = real_popen(['bash', '-c', script, 'wrapper', str(state.parent / 'cleaned')],
+                                       stdin=subprocess.PIPE, **kwargs)
+                    self.assertEqual(child.stdout.readline(), b'ready\n')
+                    os.kill(os.getpid(), signum)
+                    return child
+
+                try:
+                    with patch.object(gate.subprocess, 'Popen', side_effect=launch), patch('builtins.print'), \
+                         self.assertRaises(KeyboardInterrupt):
+                        gate.local(state, BINDING, [], [focused], disposable_port=55434)
+                    self.assertFalse(state.exists())
+                    self.assertEqual(child.returncode, 143, 'wrapper was not collected')
+                    self.assertTrue((state.parent / 'cleaned').exists())
+                    with self.assertRaises(ChildProcessError):
+                        os.waitpid(child.pid, os.WNOHANG)
+                finally:
+                    if child is not None:
+                        if child.poll() is None:
+                            os.killpg(child.pid, signal.SIGKILL)
+                        child.wait()
+                        child.stdin.close()
+                        child.stdout.close()
 
     def test_disposable_cancellation_waits_for_wrapper_cleanup(self):
         script = """
