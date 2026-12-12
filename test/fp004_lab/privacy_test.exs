@@ -150,6 +150,70 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
       assert {:ok, _} = FP004Lab.recover(other, c.owner, foreign)
     end
 
+    test "a fresh BEAM consumes only the live receipt and cannot reopen a suppressed subject" do
+      Sandbox.unboxed_run(Repo, fn ->
+        live = FP004Lab.Fixture.subject()
+        blocked = FP004Lab.Fixture.subject()
+        assert {:ok, first} = FP004Lab.write(live.subject, live.credentials, live.input)
+        assert :ok = FP004Lab.withdraw(live.subject, live.owner, live.credentials.purpose)
+        stale = close_with_receipt(live)
+        assert {:ok, latest} = FP004Lab.recovery_receipt(live.subject, live.owner, true)
+        denied = close_with_receipt(blocked)
+        assert :ok = FP004Lab.suppress(blocked.subject, blocked.owner)
+
+        port =
+          Port.open({:spawn_executable, System.find_executable("mise")}, [
+            :binary,
+            :exit_status,
+            :stderr_to_stdout,
+            args: [
+              "exec",
+              "--",
+              "mix",
+              "run",
+              "--no-compile",
+              "-e",
+              "NewYou.FP004Lab.Restart.recovery()"
+            ],
+            env: [{~c"ERL_FLAGS", ~c"+S 2:2"}]
+          ])
+
+        payload = [
+          live.subject,
+          live.owner,
+          stale,
+          latest,
+          blocked.subject,
+          blocked.owner,
+          denied
+        ]
+
+        true = Port.command(port, Jason.encode!(payload) <> "\n")
+        assert_receive {^port, {:exit_status, 0}}, 30_000
+
+        row = authority(live)
+        assert is_nil(row.closed_at) and is_nil(row.recovery_receipt)
+        refute row.session_id == live.credentials.session
+        assert row.right_id == live.credentials.right
+        refute row.purpose_active
+        assert {:error, :denied} = FP004Lab.recover(live.subject, live.owner, latest)
+
+        assert {:error, :denied} =
+                 FP004Lab.history(live.subject, %{live.credentials | session: row.session_id})
+
+        purpose = Ash.UUID.generate()
+        assert :ok = FP004Lab.grant(live.subject, live.owner, purpose)
+        current = %{live.credentials | session: row.session_id, purpose: purpose}
+        assert {:ok, [^first]} = FP004Lab.history(live.subject, current)
+        suppressed = authority(blocked)
+        assert suppressed.suppressed and not is_nil(suppressed.closed_at)
+        assert suppressed.session_id == blocked.credentials.session
+
+        assert {:error, :denied} =
+                 FP004Lab.progress(blocked.subject, blocked.credentials, :standard)
+      end)
+    end
+
     test "one competing consumer commits even when its acknowledgement is lost" do
       Sandbox.unboxed_run(Repo, fn ->
         c = FP004Lab.Fixture.subject()
@@ -277,6 +341,60 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
                    FP004Lab.history(c.subject, %{c.credentials | session: session})
         end
       end)
+    end
+
+    for order <- [:withdraw_first, :recover_first] do
+      test "withdrawal and recovery preserve history and right, #{order}" do
+        Sandbox.unboxed_run(Repo, fn ->
+          c = FP004Lab.Fixture.subject()
+          assert {:ok, original} = FP004Lab.write(c.subject, c.credentials, c.input)
+          receipt = close_with_receipt(c)
+          withdraw = fn -> FP004Lab.withdraw(c.subject, c.owner, c.credentials.purpose) end
+          recover = fn -> FP004Lab.recover(c.subject, c.owner, receipt) end
+
+          case unquote(order) do
+            :withdraw_first ->
+              assert {:ok, {:ok, _}} = OrderedRace.run(Authority, withdraw, recover)
+
+            :recover_first ->
+              assert {{:ok, _}, :ok} = OrderedRace.run(Authority, recover, withdraw)
+          end
+
+          row = authority(c)
+          assert is_nil(row.closed_at) and is_nil(row.recovery_receipt)
+          refute row.purpose_active
+          assert row.used_purposes == [c.credentials.purpose]
+          assert row.right_id == c.credentials.right
+          refute row.session_id == c.credentials.session
+          assert {:error, :denied} = recover.()
+          assert {:error, :denied} = withdraw.()
+          assert authority(c).session_id == row.session_id
+          recovered = %{c.credentials | session: row.session_id}
+          assert {:error, :denied} = FP004Lab.history(c.subject, recovered)
+          fresh = Ash.UUID.generate()
+          assert :ok = FP004Lab.grant(c.subject, c.owner, fresh)
+          current = %{recovered | purpose: fresh}
+
+          assert {:error, :denied} =
+                   FP004Lab.history(c.subject, %{c.credentials | purpose: fresh})
+
+          assert {:ok, ^original} = FP004Lab.write(c.subject, current, c.input)
+
+          withdrawal = %{
+            operation_id: Ash.UUID.generate(),
+            kind: :retraction,
+            parent_id: original.id,
+            effective_at: c.input.effective_at
+          }
+
+          assert {:ok, event} = FP004Lab.write(c.subject, current, withdrawal)
+          assert is_nil(event.value)
+          assert event.right_ref == original.right_ref
+          refute event.session_ref == original.session_ref
+          refute event.purpose_ref == original.purpose_ref
+          assert {:ok, [^original, ^event]} = FP004Lab.history(c.subject, current)
+        end)
+      end
     end
 
     test "withdrawal and effect serialize in both orders" do
