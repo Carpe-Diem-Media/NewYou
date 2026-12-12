@@ -10,6 +10,7 @@ defmodule NewYouWeb.FrameLibrary do
   import NewYouWeb.Components.Design.Card
   import NewYouWeb.Components.Design.Link
   import NewYouWeb.Components.Design.Icon
+  import NewYouWeb.Components.Design.FrameSections
 
   embed_templates "frames/*.html"
 
@@ -20,6 +21,7 @@ defmodule NewYouWeb.FrameLibrary do
     {"lake", "A cabin on the shore of a mountain lake"},
     {"mountains", "Pine trees beneath a granite cliff"},
     {"forest", "Sunlight falling on a forest path"},
+    {"woodland", "Evergreens framing a clear mountain stream"},
     {"peak", "Snowy peaks above a valley"},
     {"1494790108377", "Sample portrait 1"},
     {"1500648767791", "Sample portrait 2"},
@@ -190,6 +192,160 @@ defmodule NewYouWeb.FrameLibrary do
        {:sixth_image, "Photo 6", "[data-photo=\"6\"]", "1507003211169"},
        {:sixth_quote, "Quote 6", ".golf__people figure:nth-child(6) q", "Worth the climb."},
        {:sixth_name, "Name", ".golf__people figure:nth-child(6) strong", "Sam"}
+     ]},
+    {:testimonial_charlie, "Testimonial Charlie", "Content", "hills",
+     [
+       {:image, "Photo 1", "[data-photo=\"1\"]", "hills"},
+       {:title, "Heading", "h2", "The walk that stayed with me"},
+       {:body, "Quote", "blockquote",
+        "We set off in thick fog. Halfway up, the clouds parted and we could see every turn of the river below us."},
+       {:name, "Attribution", "figcaption", "Mia Jacobs"}
+     ]},
+    {:alpha_email, "Alpha Email", "Actions", "ridge",
+     [
+       {:label, "Eyebrow", ".trail-copy__label", "Trail letters"},
+       {:title, "Heading", "h2", "A new trail every Friday"},
+       {:body, "Introduction", ".alpha-email__content > p",
+        "A walking route, a printable map and a few things to look for along the way."},
+       {:action, "Button text", "button", "Sign me up"},
+       {:privacy, "Privacy note", "details p",
+        "This example checks the email format in your browser. It does not send or store your address."}
+     ]},
+    {:alpha_split_email, "Alpha Split Email", "Actions", "lake",
+     [
+       {:label, "Eyebrow", ".trail-copy__label", "Saturday walks"},
+       {:title, "Heading", "h2", "Where are we going next?"},
+       {:body, "Introduction", ".alpha-email__content > p",
+        "Get the next meeting point, walking distance and a short packing list in your inbox."},
+       {:action, "Button text", "button", "Get the route"},
+       {:privacy, "Privacy note", "details p",
+        "This example checks the email format in your browser. It does not send or store your address."}
+     ]},
+    {:echo, "Pricing Echo", "Pricing", "peak",
+     [
+       {:label, "Eyebrow", ".trail-copy__label", "Walking passes"},
+       {:title, "Heading", "h2", "Choose your pass"},
+       {:intro, "Introduction", ".trail-copy p:last-of-type",
+        "Compare the routes and planning tools included with each pass."},
+       {:plan1_name, "1 · Plan", "article:nth-child(1) h3", "Solo"},
+       {:plan1_month, "1 · Monthly price", "article:nth-child(1) .echo-plan__monthly strong",
+        "R49"},
+       {:plan1_year, "1 · Yearly price", "article:nth-child(1) .echo-plan__yearly strong",
+        "R490"},
+       {:plan1_action, "1 · Link text", "article:nth-child(1) a", "See the routes"},
+       {:plan1_includes, "1 · Benefits heading", "article:nth-child(1) > p", "For one walker"},
+       {:plan1_feature1, "1 · Benefit 1", "article:nth-child(1) li:nth-child(1)",
+        "Local route library"},
+       {:plan1_feature2, "1 · Benefit 2", "article:nth-child(1) li:nth-child(2)",
+        "Printable trail maps"},
+       {:plan1_feature3, "1 · Benefit 3", "article:nth-child(1) li:nth-child(3)",
+        "Weekly walk notes"},
+       {:plan2_name, "2 · Plan", "article:nth-child(2) h3", "Explorer"},
+       {:plan2_month, "2 · Monthly price", "article:nth-child(2) .echo-plan__monthly strong",
+        "R89"},
+       {:plan2_year, "2 · Yearly price", "article:nth-child(2) .echo-plan__yearly strong",
+        "R890"},
+       {:plan2_action, "2 · Link text", "article:nth-child(2) a", "View the trail"},
+       {:plan2_includes, "2 · Benefits heading", "article:nth-child(2) > p",
+        "Everything in Solo, plus"},
+       {:plan2_feature1, "2 · Benefit 1", "article:nth-child(2) li:nth-child(1)", "Offline maps"},
+       {:plan2_feature2, "2 · Benefit 2", "article:nth-child(2) li:nth-child(2)",
+        "Elevation profiles"},
+       {:plan2_feature3, "2 · Benefit 3", "article:nth-child(2) li:nth-child(3)", "Saved routes"},
+       {:plan3_badge, "3 · Badge", "article:nth-child(3) .echo-plan__badge", "Popular"},
+       {:plan3_name, "3 · Plan", "article:nth-child(3) h3", "Together"},
+       {:plan3_month, "3 · Monthly price", "article:nth-child(3) .echo-plan__monthly strong",
+        "R129"},
+       {:plan3_year, "3 · Yearly price", "article:nth-child(3) .echo-plan__yearly strong",
+        "R1290"},
+       {:plan3_action, "3 · Link text", "article:nth-child(3) a", "Meet the group"},
+       {:plan3_includes, "3 · Benefits heading", "article:nth-child(3) > p",
+        "Everything in Explorer, plus"},
+       {:plan3_feature1, "3 · Benefit 1", "article:nth-child(3) li:nth-child(1)",
+        "Four walker profiles"},
+       {:plan3_feature2, "3 · Benefit 2", "article:nth-child(3) li:nth-child(2)",
+        "Shared trip calendar"},
+       {:plan3_feature3, "3 · Benefit 3", "article:nth-child(3) li:nth-child(3)",
+        "Group route planning"},
+       {:plan4_name, "4 · Plan", "article:nth-child(4) h3", "Club"},
+       {:plan4_month, "4 · Monthly price", "article:nth-child(4) .echo-plan__monthly strong",
+        "R249"},
+       {:plan4_year, "4 · Yearly price", "article:nth-child(4) .echo-plan__yearly strong",
+        "R2490"},
+       {:plan4_action, "4 · Link text", "article:nth-child(4) a", "Meet the guide"},
+       {:plan4_includes, "4 · Benefits heading", "article:nth-child(4) > p",
+        "Everything in Together, plus"},
+       {:plan4_feature1, "4 · Benefit 1", "article:nth-child(4) li:nth-child(1)",
+        "Up to 20 walkers"},
+       {:plan4_feature2, "4 · Benefit 2", "article:nth-child(4) li:nth-child(2)",
+        "Club noticeboard"},
+       {:plan4_feature3, "4 · Benefit 3", "article:nth-child(4) li:nth-child(3)",
+        "Custom route collections"}
+     ]},
+    {:whiskey, "Content Whiskey", "Content", "1494790108377",
+     [
+       {:label, "Eyebrow", ".trail-copy__label", "A letter from Mia"},
+       {:title, "Heading", "h2", "Before your first walk"},
+       {:intro, "Introduction", ".trail-copy p:last-of-type",
+        "A few words from the person who will meet you at the gate."},
+       {:first, "Greeting", "article > p:first-child", "Dear fellow walker,"},
+       {:body, "Opening", "article > p:nth-child(2)",
+        "On my first Saturday here, I arrived twenty minutes early. I spent most of that time checking my laces and wondering if I’d be able to keep up."},
+       {:second_body, "Middle", "article > p:nth-child(3)",
+        "A woman in a yellow coat offered me tea from her flask. We walked together all the way to the lake. She knew which trees the kingfishers liked, so we stopped at every one."},
+       {:third_body, "Closing", "article > p:nth-child(4)",
+        "If you feel a little nervous, come and find me by the gate. I’ll be the one with the flask."},
+       {:signature, "Signature", ".whiskey__signature", "Mia"},
+       {:image, "Photo 1", "[data-photo=\"1\"]", "1494790108377"},
+       {:name, "Author", "strong", "Mia Jacobs"},
+       {:role, "Role", "footer span", "Saturday walk leader"}
+     ]},
+    {:north, "Image Group North", "Media", "woodland",
+     [
+       {:image, "Photo 1", "[data-photo=\"1\"]", "trees"},
+       {:second_image, "Photo 2", "[data-photo=\"2\"]", "lake"},
+       {:third_image, "Photo 3", "[data-photo=\"3\"]", "forest"},
+       {:fourth_image, "Photo 4", "[data-photo=\"4\"]", "ridge"},
+       {:fifth_image, "Photo 5", "[data-photo=\"5\"]", "mountains"},
+       {:sixth_image, "Photo 6", "[data-photo=\"6\"]", "hills"},
+       {:seventh_image, "Photo 7", "[data-photo=\"7\"]", "woodland"},
+       {:eighth_image, "Photo 8", "[data-photo=\"8\"]", "peak"}
+     ]},
+    {:faq_charlie, "FAQ Charlie", "Content", "forest",
+     [
+       {:action, "Link text", "a", "Meet your guide"},
+       {:label, "Eyebrow", ".trail-copy__label", "Before you set out"},
+       {:title, "Heading", "h2", "Walk questions"},
+       {:intro, "Introduction", ".trail-copy p:last-of-type",
+        "Pick the route that suits your group. Here’s what to expect when you arrive."},
+       {:question1, "Question 1", "dl > div:nth-child(1) dt", "Can I come on my own?"},
+       {:body, "Answer 1", "dl > div:nth-child(1) dd",
+        "Yes. Look for the group at the wooden gate. Your guide will introduce everyone before the walk."},
+       {:question2, "Question 2", "dl > div:nth-child(2) dt", "Which route should I take?"},
+       {:second_body, "Answer 2", "dl > div:nth-child(2) dd",
+        "The lakeside loop is mostly flat. For a steeper climb, take the ridge path after the footbridge."},
+       {:question3, "Question 3", "dl > div:nth-child(3) dt", "Where does the walk end?"},
+       {:third_body, "Answer 3", "dl > div:nth-child(3) dd",
+        "Both paths lead back to the gate. There are picnic tables beside the lake if you’d like to stay for lunch."}
+     ]},
+    {:dallas, "Feature Dallas", "Content", "mountains",
+     [
+       {:action, "Link text", "a", "See the photos"},
+       {:label, "Eyebrow", ".trail-copy__label", "Route guide"},
+       {:title, "Heading", "h2", "Three ways to spend a morning"},
+       {:intro, "Introduction", ".trail-copy p:last-of-type",
+        "Pick a trail for a quiet hour or take the long route to the summit."},
+       {:stop1, "Feature 1", "li:nth-child(1) h3", "The boardwalk"},
+       {:body, "Description 1", "li:nth-child(1) p", "Follow the timber path through the shade."},
+       {:image, "Photo 1", "[data-photo=\"1\"]", "trees"},
+       {:stop2, "Feature 2", "li:nth-child(2) h3", "The lake loop"},
+       {:second_body, "Description 2", "li:nth-child(2) p",
+        "Watch for birds along the reed beds."},
+       {:second_image, "Photo 2", "[data-photo=\"2\"]", "lake"},
+       {:stop3, "Feature 3", "li:nth-child(3) h3", "The ridge"},
+       {:third_body, "Description 3", "li:nth-child(3) p",
+        "Climb above the trees for a view of the valley."},
+       {:third_image, "Photo 3", "[data-photo=\"3\"]", "peak"}
      ]}
   ]
 
@@ -200,9 +356,10 @@ defmodule NewYouWeb.FrameLibrary do
     fourth_image: :fourth_alt,
     fifth_image: :fifth_alt,
     sixth_image: :sixth_alt,
-    seventh_image: :seventh_alt
+    seventh_image: :seventh_alt,
+    eighth_image: :eighth_alt
   }
-  @long_fields [:intro, :body, :second_body, :third_body]
+  @long_fields [:intro, :body, :second_body, :third_body, :privacy]
 
   @sources Map.new(@frames, fn {id, _, _, _, _} ->
              path = Path.join(__DIR__, "frames/#{id}.html.heex")
@@ -295,8 +452,14 @@ defmodule NewYouWeb.FrameLibrary do
             <button data-reset>Reset</button>
           </div>
           <div :for={{id, _, _, _, fields} <- @frames} data-editor={id} hidden={id != :cover}>
-            <p :if={id in [:jakarta_testimonials, :golf]} class="frames__note">
+            <p :if={id in [:jakarta_testimonials, :golf, :testimonial_charlie]} class="frames__note">
               Stock portraits illustrate fictional quotes and ratings. Replace them before publishing.
+            </p>
+            <p :if={id in [:alpha_email, :alpha_split_email]} class="frames__note">
+              Preview only. Connect a signup handler and replace the privacy note before publishing.
+            </p>
+            <p :if={id == :echo} class="frames__note">
+              Sample prices only. Replace the example links with plan destinations.
             </p>
             <div class="frames__fields">
               <label :for={{key, label, selector, value} <- fields}>
@@ -329,7 +492,7 @@ defmodule NewYouWeb.FrameLibrary do
           <details class="frames__source">
             <summary>HEEx source</summary>
             <p>
-              Import Section, PhotoSections, Card, Link and Icon from NewYouWeb.Components.Design in the calling module.
+              Import Section, PhotoSections, Card, Link, FrameSections and Icon from NewYouWeb.Components.Design in the calling module.
             </p>
             <pre><code></code></pre>
           </details>

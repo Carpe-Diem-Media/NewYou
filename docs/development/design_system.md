@@ -1013,7 +1013,7 @@ Run [the Chrome checks](../../test/assets/photo_sections_browser.mjs) with the s
 
 ## Frame library
 
-Open `/dev/frames` to search the twelve section examples by name or category.
+Open `/dev/frames` to search the twenty section examples by name or category.
 The phone, tablet and desktop controls resize the actual preview document at
 `/dev/frames/preview`. The moon button changes the preview background only.
 These routes use the guide's sessionless DEV/TEST boundary.
@@ -1023,7 +1023,7 @@ current tab. Reset restores the selected example. Copy HEEx uses the current
 values and the same [templates](../../lib/new_you_web/live/frames) Phoenix
 compiles for the preview. Replace sample IDs and links in the destination.
 Import the components used by the snippet from
-`NewYouWeb.Components.Design.{Section, PhotoSections, Card, Link, Icon}`.
+`NewYouWeb.Components.Design.{Section, PhotoSections, Card, Link, FrameSections, Icon}`.
 
 The [feature frames](../../assets/css/feature-frames.css) include Jakarta Media
 and Testimonials, the Tango, Uniform and Golf calls to action, and Gallery Bravo.
@@ -1041,6 +1041,18 @@ comes from MDN’s CC0 examples. The six stock portraits
 [6](https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d))
 use the [Unsplash License](https://unsplash.com/license).
 Replace the sample portraits, fictional testimonials and ratings before publication.
+
+The [editorial layouts](../../assets/css/editorial-frames.css) include Charlie’s
+testimonial and always-visible FAQ, the Whiskey letter, Dallas features and
+North’s eight photos. The [woodland stream](https://images.unsplash.com/photo-1473448912268-2022ce9509d8)
+uses the [Unsplash License](https://unsplash.com/license).
+
+Both Alpha email layouts and the Echo plans use
+[FrameSections](../../lib/new_you_web/components/design/frame_sections.ex).
+Alpha validates the input locally. Replace the preview form and privacy note
+when connecting a signup flow. Echo switches between independent monthly and
+yearly amounts with a radio group. Replace its illustrative prices and links
+before publishing.
 
 To add a layout, put its template in the frames directory and register its
 editable fields, target selectors and defaults in

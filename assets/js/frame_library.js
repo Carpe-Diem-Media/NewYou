@@ -142,3 +142,18 @@ export const FrameLibrary = {
   },
   destroyed() { this.cleanup() }
 }
+
+export const EmailPreview = {
+  mounted() {
+    const status = this.el.querySelector("[role=status]")
+    this.el.onsubmit = event => {
+      event.preventDefault()
+      this.el.reset()
+      status.textContent = "Valid email format. This preview didn’t send or save your address."
+    }
+    this.el.oninput = () => { status.textContent = "" }
+  },
+  destroyed() {
+    this.el.onsubmit = this.el.oninput = null
+  }
+}

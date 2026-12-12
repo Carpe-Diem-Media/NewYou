@@ -24,7 +24,7 @@ import {Socket} from "phoenix"
 import {LiveSocket} from "phoenix_live_view"
 import {hooks as colocatedHooks} from "phoenix-colocated/new_you"
 import {DesignSystem} from "./design_system"
-import {FrameLibrary} from "./frame_library"
+import {EmailPreview, FrameLibrary} from "./frame_library"
 import {PhotoGallery} from "./photo_gallery"
 import {MediaViewer} from "./media_viewer"
 import topbar from "../vendor/topbar"
@@ -38,7 +38,7 @@ if (guide) {
 const liveSocket = new LiveSocket(guide ? guide.dataset.liveSocket : "/live", Socket, {
   longPollFallbackMs: 2500,
   params: {_csrf_token: csrfToken},
-  hooks: {...colocatedHooks, DesignSystem, PhotoGallery, MediaViewer, FrameLibrary},
+  hooks: {...colocatedHooks, DesignSystem, PhotoGallery, MediaViewer, EmailPreview, FrameLibrary},
 })
 
 // Show progress bar on live navigation and form submits
