@@ -16,6 +16,8 @@ The repository engineering contract is [AGENTS.md](../AGENTS.md). Foundation Smo
 For DEV diagnostics and Sentry access, see the [observability runbook](development/observability-runbook.md).
 For external API access and transport diagnostics, see the [provider API diagnostics runbook](development/provider-api-diagnostics.md).
 
+The [semantic audit index](development/audits/README.md) records past findings and explains how to repeat a scan and compare results.
+
 Implementation maps and their review requirements live in development documentation:
 
 - [Implementation knowledge standard](development/implementation-handoff-standard.md)
