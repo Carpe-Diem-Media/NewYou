@@ -4,10 +4,16 @@ defmodule NewYouWeb.DesignSystemPhotos do
 
   import NewYouWeb.Components.Design.PhotoSections
 
+  attr :preview, :boolean, default: false
+
   def photo_examples(assigns) do
     ~H"""
-    <section id="photo-sections" aria-labelledby="photo-sections-title">
-      <div class="ds-section-heading">
+    <section
+      id="photo-sections"
+      class={@preview && "trail-guide__preview"}
+      aria-labelledby="photo-sections-title"
+    >
+      <div class={if @preview, do: "sr-only", else: "ds-section-heading"}>
         <h2 id="photo-sections-title">Photo sections</h2>
         <p>Photo hero, swipeable gallery and frequently asked questions.</p>
       </div>

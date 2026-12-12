@@ -10,12 +10,13 @@ defmodule NewYouWeb.Components.Design.Section do
   attr :id, :string, required: true
   attr :title, :string, required: true
   attr :heading_level, :integer, default: 2, values: [1, 2, 3, 4, 5, 6]
+  attr :media_position, :string, default: "start", values: ~w(start end)
   slot :body, doc: "Optional introductory prose."
   slot :actions, doc: "Optional native links or buttons in tab order."
   slot :media, doc: "Optional noninteractive media with appropriate text alternatives."
 
   @doc """
-  Places optional media at the inline start beside the copy when space permits.
+  Places optional media at the inline start or end when space permits.
   Copy and actions precede media in source order and when stacked.
   """
   def split_hero(assigns) do
@@ -24,6 +25,7 @@ defmodule NewYouWeb.Components.Design.Section do
       id={@id}
       aria-labelledby={"#{@id}-heading"}
       class="ds-design-section ds-split-hero ds-surface"
+      data-media-position={@media_position}
       data-surface="canvas"
     >
       <div class="ds-section-copy ds-stack">

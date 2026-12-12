@@ -148,8 +148,18 @@ alternatives and the native controls used in the action slots.
 ```
 
 Contain the section in the page's existing gutter. Noninteractive hero media
-can sit to the left of the copy on a wide layout and follows the copy when
-stacked. Feature grids with no items and action sections with no actions are
+defaults to the inline start. Set `media_position="end"` to put the image on
+the other side. Copy comes first when stacked in either arrangement.
+The [guide examples](../../lib/new_you_web/live/design_system_sections.ex)
+use a replaceable list of photo, alt text, title and description values.
+The action opens `/dev/design-system/preview#morning-walk`
+with a full-width hero, gallery and FAQ. Additional local photos of
+[the pass](https://images.unsplash.com/photo-1470071459604-3b5ec3a7fe05),
+[the bridge](https://images.unsplash.com/photo-1447752875215-b2761acb3c5d)
+and [the cliffs](https://images.unsplash.com/photo-1472396961693-142e6e269027)
+use the [Unsplash License](https://unsplash.com/license).
+
+Feature grids with no items and action sections with no actions are
 omitted. The guide is the current consumer. Participant adoption requires a
 named consumer and the applicable copy review.
 

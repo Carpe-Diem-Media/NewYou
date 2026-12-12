@@ -9,8 +9,31 @@ defmodule NewYouWeb.DesignSystemSections do
   import NewYouWeb.Components.Design.Section,
     only: [action_section: 1, feature_grid: 1, split_hero: 1]
 
+  @stops [
+    %{
+      title: "The footbridge",
+      image: "trees",
+      alt: "A wooden footbridge leading into dense woodland",
+      description: "Cross the stream and follow the path beneath the trees."
+    },
+    %{
+      title: "The lake",
+      image: "lake",
+      alt: "A cabin on the shore of a mountain lake",
+      description: "Stop for a picnic by the water or take the short loop back."
+    },
+    %{
+      title: "The lookout",
+      image: "mountains",
+      alt: "Pine trees beneath a sunlit granite cliff",
+      description: "Climb the last stretch for a view across the valley."
+    }
+  ]
+
   @doc "Shows the section functions composed with their existing content and controls."
   def section_layouts(assigns) do
+    assigns = assign(assigns, :stops, @stops)
+
     ~H"""
     <section id="section-layouts" aria-labelledby="section-layouts-heading">
       <div class="ds-section-heading">
@@ -18,43 +41,50 @@ defmodule NewYouWeb.DesignSystemSections do
         <p>Reusable layouts for an introduction, a list of cards, and a next action.</p>
       </div>
 
-      <.split_hero id="layout-hero" title="Split introduction" heading_level={3}>
+      <.split_hero id="layout-hero" title="Take the long way home" heading_level={3}>
         <:body>
-          <p>Copy and actions come first as the layout stacks on narrower screens.</p>
+          <p>
+            Spend a morning on the valley trail. Start in the woods and choose your route at the lake.
+          </p>
         </:body>
-        <:actions><.text_link href="#layout-features">See the feature cards</.text_link></:actions>
+        <:actions><.text_link href="#layout-features">See the stops</.text_link></:actions>
         <:media>
-          <figure class="ds-layout-cell grid aspect-video place-items-center">
-            <img src="/images/logo.svg" alt="Phoenix Framework logo" width="142" height="96" />
+          <figure class="trail-guide__cover">
+            <img
+              src="/images/guide/hills.jpg"
+              alt="Clouds lifting over a green mountain pass"
+              width="1200"
+              height="1200"
+              loading="lazy"
+            />
+            <figcaption class="trail-guide__label">The valley trail at sunrise</figcaption>
           </figure>
         </:media>
       </.split_hero>
 
-      <.feature_grid id="layout-features" title="Feature cards" heading_level={3}>
-        <:item>
-          <.design_card title="Native elements" heading_level={4}>
-            <p>Each card is an article inside one list item.</p>
-          </.design_card>
-        </:item>
-        <:item>
-          <.design_card title="Flexible columns" heading_level={4}>
-            <p>The grid fits the space available in its container.</p>
-          </.design_card>
-        </:item>
-        <:item>
-          <.design_card title="Shared controls" heading_level={4}>
-            <p>Cards can reuse the same links and buttons as other sections.</p>
+      <.feature_grid id="layout-features" title="Three stops along the way" heading_level={3}>
+        <:item :for={stop <- @stops}>
+          <.design_card title={stop.title} heading_level={4}>
+            <:leading>
+              <img
+                class="trail-guide__stop"
+                src={"/images/guide/#{stop.image}.jpg"}
+                alt={stop.alt}
+                loading="lazy"
+              />
+            </:leading>
+            <p>{stop.description}</p>
           </.design_card>
         </:item>
       </.feature_grid>
 
-      <.action_section id="layout-action" title="Open the viewport preview" heading_level={3}>
+      <.action_section id="layout-action" title="Plan your walk" heading_level={3}>
         <:body>
-          <p>See how the design system responds in a separate viewport.</p>
+          <p>Browse the trail photos and find out where to meet and what to pack.</p>
         </:body>
         <:actions>
-          <form action="/dev/design-system/preview" method="get">
-            <.primary_button type="submit" adaptive>Open preview</.primary_button>
+          <form action="/dev/design-system/preview#morning-walk" method="get">
+            <.primary_button type="submit" adaptive>View the trail</.primary_button>
           </form>
         </:actions>
       </.action_section>
