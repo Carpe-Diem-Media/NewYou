@@ -14,6 +14,56 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
       FP004Lab.Fixture.subject()
     end
 
+    test "re-review preserves the original intake context and binds new answers to current authority",
+         c do
+      answer = input(:height, "negative")
+      assert {:ok, first} = FP004Lab.save_intake(c.subject, c.credentials, answer)
+      assert first.reviewed_generation == 1
+      assert_context(first, c.credentials)
+
+      current =
+        Enum.reduce([:session, :right, :purpose], c.credentials, fn key, credentials ->
+          assert {:ok, replacement} = FP004Lab.rotate(c.subject, c.owner, key)
+          Map.put(credentials, key, replacement)
+        end)
+
+      assert :ok = FP004Lab.invalidate_review(c.subject, c.owner)
+      assert {:error, :denied} = FP004Lab.save_intake(c.subject, current, answer)
+      assert :ok = FP004Lab.review(c.subject, c.owner)
+      assert {:error, :denied} = FP004Lab.save_intake(c.subject, c.credentials, answer)
+      assert {:ok, ^first} = FP004Lab.save_intake(c.subject, current, answer)
+      assert {:ok, second} = FP004Lab.save_intake(c.subject, current, input(:weight, "unknown"))
+      assert second.reviewed_generation == 2
+      assert_context(second, current)
+      assert {:ok, [^first, ^second]} = FP004Lab.history(c.subject, current)
+    end
+
+    defp assert_context(event, credentials) do
+      for {key, field} <- [session: :session_ref, right: :right_ref, purpose: :purpose_ref] do
+        digest =
+          :crypto.hash(:sha256, [
+            event.subject_id,
+            Atom.to_string(key),
+            Map.fetch!(credentials, key)
+          ])
+
+        assert Map.fetch!(event, field) == Base.encode16(digest)
+      end
+    end
+
+    test "rollback releases the operation and the first version", c do
+      answer = input(:height, "negative")
+
+      assert {:error, _} =
+               Ash.transact(Authority, fn ->
+                 assert {:ok, _} = FP004Lab.save_intake(c.subject, c.credentials, answer)
+                 {:error, "forced synthetic rollback"}
+               end)
+
+      assert {:ok, []} = FP004Lab.history(c.subject, c.credentials)
+      assert {:ok, %{version: 1}} = FP004Lab.save_intake(c.subject, c.credentials, answer)
+    end
+
     for {first, second} <- [{"present", "negative"}, {"negative", "present"}] do
       test "opposite intake observations survive in order #{first}", c do
         base = %{
@@ -41,13 +91,18 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
         [first, second] = history
         assert {:unresolved, ^history} = FP004Lab.Intake.resolve(history, :height)
 
-        withdraw = input(:height, second.value, %{kind: :retraction, parent_id: second.id})
+        withdraw = input(:height, nil, %{kind: :retraction, parent_id: second.id})
         assert {:ok, _} = save.(withdraw)
         assert {:ok, resolved} = FP004Lab.history(c.subject, c.credentials)
         assert {:resolved, ^first} = FP004Lab.Intake.resolve(resolved, :height)
 
         assert {:error, :invalid_lineage} =
-                 save.(%{withdraw | operation_id: Ecto.UUID.generate(), kind: :correction})
+                 save.(%{
+                   withdraw
+                   | operation_id: Ecto.UUID.generate(),
+                     kind: :correction,
+                     value: second.value
+                 })
 
         assert {:ok, ^resolved} = FP004Lab.history(c.subject, c.credentials)
 

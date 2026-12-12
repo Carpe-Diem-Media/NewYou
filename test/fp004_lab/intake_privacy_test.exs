@@ -39,8 +39,10 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
       assert {:ok, %{status: :partial}} = progress(c, current)
       assert {:ok, replay} = save(c, current)
       assert replay == saved
+
       assert {:error, :replay_mismatch} =
                FP004Lab.save_intake(c.subject, current, %{c.answer | field: :intolerance})
+
       next = save_second(%{c | credentials: current})
       assert next.reviewed_generation == saved.reviewed_generation
       assert next.right_ref == saved.right_ref

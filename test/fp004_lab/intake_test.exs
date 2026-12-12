@@ -26,6 +26,87 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
       )
     end
 
+    test "withdrawal is value-free, subject-bound and distinct from a generic replay", c do
+      other = FP004Lab.Fixture.subject()
+      save = fn attrs -> FP004Lab.save_intake(c.subject, c.credentials, attrs) end
+      answer = input(:height, "present")
+      assert {:ok, first} = save.(answer)
+      assert {:ok, foreign} = FP004Lab.save_intake(other.subject, other.credentials, answer)
+      assert first.id != foreign.id
+      assert {:ok, ^foreign} = FP004Lab.save_intake(other.subject, other.credentials, answer)
+      withdrawal = input(:height, nil, %{kind: :retraction, parent_id: first.id})
+
+      for invalid <- [
+            %{withdrawal | value: "negative"},
+            %{withdrawal | field: :weight},
+            %{withdrawal | parent_id: foreign.id},
+            Map.delete(withdrawal, :parent_id),
+            %{withdrawal | kind: :correction},
+            input(:height, nil)
+          ] do
+        assert {:error, _} = save.(invalid)
+      end
+
+      assert {:ok, withdrawn} = save.(Map.delete(withdrawal, :value))
+      assert is_nil(withdrawn.value) and withdrawn.parent_id == first.id
+
+      for {event, value} <- [{first, nil}, {withdrawn, "negative"}] do
+        error =
+          assert_raise Postgrex.Error, fn ->
+            Repo.query!(
+              "UPDATE fp004_lab_events SET value = $1 WHERE id = $2",
+              [value, Ecto.UUID.dump!(event.id)],
+              mode: :savepoint
+            )
+          end
+
+        assert error.postgres.constraint == "fp004_lab_kind"
+      end
+
+      assert {:ok, ^withdrawn} = save.(withdrawal)
+      assert {:error, _} = save.(%{withdrawal | value: "present"})
+
+      assert {:error, _} =
+               FP004Lab.write(c.subject, c.credentials, Map.delete(withdrawal, :field))
+
+      assert {:ok, [^first, ^withdrawn]} = FP004Lab.history(c.subject, c.credentials)
+      assert {:ok, [^foreign]} = FP004Lab.history(other.subject, other.credentials)
+    end
+
+    test "conditional detail cannot reference another subject's activation", c do
+      other = FP004Lab.Fixture.subject()
+      trigger = input(:conditional_trigger, "present")
+      assert {:ok, own} = FP004Lab.save_intake(c.subject, c.credentials, trigger)
+      assert {:ok, foreign} = FP004Lab.save_intake(other.subject, other.credentials, trigger)
+      detail = input(:conditional_detail, "negative", %{activation_id: foreign.id})
+      assert {:error, :invalid_lineage} = FP004Lab.save_intake(c.subject, c.credentials, detail)
+
+      assert {:ok, saved} =
+               FP004Lab.save_intake(c.subject, c.credentials, %{detail | activation_id: own.id})
+
+      error =
+        assert_raise Postgrex.Error, fn ->
+          Repo.query!(
+            "UPDATE fp004_lab_events SET activation_id = $1 WHERE id = $2",
+            [Ecto.UUID.dump!(foreign.id), Ecto.UUID.dump!(saved.id)],
+            mode: :savepoint
+          )
+        end
+
+      assert error.postgres.constraint == "fp004_lab_activation_subject"
+      assert {:ok, [^own, ^saved]} = FP004Lab.history(c.subject, c.credentials)
+    end
+
+    test "retirement denies intake and progress reconstruction", c do
+      assert {:ok, review} = FP004Lab.review_empty(c.subject, c.owner)
+      assert :ok = FP004Lab.apply_empty(c.subject, c.owner, review)
+
+      assert {:error, :denied} =
+               FP004Lab.save_intake(c.subject, c.credentials, input(:height, "negative"))
+
+      assert {:error, :denied} = FP004Lab.progress(c.subject, c.credentials, :standard)
+    end
+
     test "invalid input and stale replacements leave history and participation intact", c do
       save = fn attrs -> FP004Lab.save_intake(c.subject, c.credentials, attrs) end
       assert {:ok, first} = save.(input(:height, "negative"))
@@ -54,7 +135,7 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
       assert {:error, :invalid_catalogue} = FP004Lab.progress(c.subject, c.credentials, :bogus)
 
       assert {:ok, _} =
-               save.(input(:height, "negative", %{kind: :retraction, parent_id: current.id}))
+               save.(input(:height, nil, %{kind: :retraction, parent_id: current.id}))
 
       assert {:ok, %{fields: %{height: :missing}}} =
                FP004Lab.progress(c.subject, c.credentials, :standard)
@@ -159,7 +240,7 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
                FP004Lab.save_intake(
                  c.subject,
                  c.credentials,
-                 input(:height, "negative", %{kind: :retraction, parent_id: duplicate.id})
+                 input(:height, nil, %{kind: :retraction, parent_id: duplicate.id})
                )
 
       assert {:ok, %{status: :complete}} = FP004Lab.progress(c.subject, c.credentials, :standard)
@@ -270,7 +351,7 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
                  FP004Lab.save_intake(
                    c.subject,
                    c.credentials,
-                   input(field, "negative", %{kind: :retraction, parent_id: current.id})
+                   input(field, nil, %{kind: :retraction, parent_id: current.id})
                  )
 
         assert {:ok, %{status: :partial}} = FP004Lab.progress(c.subject, c.credentials, :standard)
