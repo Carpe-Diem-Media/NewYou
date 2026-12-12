@@ -7,7 +7,8 @@ defmodule NewYou.FP004Lab.OrderedRace do
   alias Ecto.Adapters.SQL.Sandbox
   alias NewYou.Repo
 
-  def run(resource, first, second), do: race(resource, first, second, &Function.identity/1)
+  def run(resource, first, second, before_commit \\ &Function.identity/1),
+    do: race(resource, first, second, &Function.identity/1, before_commit)
 
   def lose_replies(resource, first, second) do
     # Drop each success inside its own worker, only after its transaction commits.
@@ -17,7 +18,7 @@ defmodule NewYou.FP004Lab.OrderedRace do
     end)
   end
 
-  defp race(resource, first, second, deliver) do
+  defp race(resource, first, second, deliver, before_commit \\ &Function.identity/1) do
     parent = self()
     ref = make_ref()
 
@@ -27,7 +28,7 @@ defmodule NewYou.FP004Lab.OrderedRace do
         send(parent, {ref, :holding, backend_pid()})
 
         receive do
-          {^ref, :commit} -> result
+          {^ref, :commit} -> before_commit.(result)
         after
           10_000 -> raise "experiment did not release the holder"
         end
