@@ -426,6 +426,11 @@ defmodule NewYou.FP004Lab do
 
   defp release(_), do: :ok
 
+  @doc """
+  Disposes synthetic content only. Subject, operation and parent identifiers,
+  event kind, source, versions and timestamps remain linked tombstone evidence
+  for replay and lineage checks. This does not establish anonymisation.
+  """
   def dispose(subject, owner, root, version) do
     owner_action(subject, owner, fn _ ->
       with {:ok, members} <- family(subject, root),
@@ -438,14 +443,28 @@ defmodule NewYou.FP004Lab do
     end)
   end
 
-  defp apply_disposition(
-         [%Event{disposition: :disposed, disposition_version: version} | _],
-         %Policy{version: version},
-         []
-       ),
-       do: {:ok, :already_disposed}
-
   defp apply_disposition(members, policy, holds) do
+    if Enum.any?(members, &(&1.disposition == :disposed)) do
+      verify_disposal(members, policy, holds)
+    else
+      transition(members, policy, holds)
+    end
+  end
+
+  defp verify_disposal(members, %Policy{mode: :remove, version: version}, []) do
+    if Enum.all?(members, &complete_tombstone?(&1, version)),
+      do: {:ok, :already_disposed},
+      else: {:error, :denied}
+  end
+
+  defp verify_disposal(_, _, _), do: {:error, :denied}
+
+  defp complete_tombstone?(event, version) do
+    event.disposition == :disposed and event.disposition_version == version and
+      is_nil(event.value) and is_nil(event.field) and match?(%DateTime{}, event.disposed_at)
+  end
+
+  defp transition(members, policy, holds) do
     state =
       cond do
         holds != [] -> :deferred

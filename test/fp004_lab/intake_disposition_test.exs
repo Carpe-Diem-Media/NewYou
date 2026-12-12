@@ -91,6 +91,63 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
       assert {:ok, [_]} = FP004Lab.history(c.subject, c.credentials)
     end
 
+    test "an intake correction committed first is included in removal", c do
+      assert {:ok, 1} =
+               FP004Lab.set_policy(c.subject, c.owner, c.family, :remove, :fixture_basis, nil, 0)
+
+      edit =
+        Map.merge(c.answer, %{
+          operation_id: Ecto.UUID.generate(),
+          kind: :correction,
+          parent_id: c.family
+        })
+
+      assert {{:ok, child}, :ok} =
+               OrderedRace.run(Authority, fn -> save(c, edit) end, fn -> dispose(c) end)
+
+      for id <- [c.family, child.id] do
+        assert %{disposition: :disposed, value: nil, field: nil} =
+                 Ash.get!(Event, id, authorize?: false)
+      end
+
+      assert {:error, :denied} = save(c, %{edit | value: "negative"})
+    end
+
+    test "only a fresh detail completes an independent active trigger", c do
+      for field <- FP004Lab.Intake.required(:standard) -- [:allergy] do
+        assert {:ok, _} = save(c, %{c.answer | operation_id: Ecto.UUID.generate(), field: field})
+      end
+
+      trigger = %{c.answer | operation_id: Ecto.UUID.generate(), field: :conditional_trigger}
+      detail = %{trigger | operation_id: Ecto.UUID.generate(), field: :conditional_detail}
+      assert {:ok, old} = save(c, trigger)
+      assert {:ok, _} = save(c, detail)
+      assert {:ok, current} = save(c, %{trigger | operation_id: Ecto.UUID.generate()})
+
+      assert {:ok, 1} =
+               FP004Lab.set_policy(c.subject, c.owner, old.id, :remove, :fixture_basis, nil, 0)
+
+      assert :ok = dispose(%{c | family: old.id})
+      assert {:ok, history} = FP004Lab.history(c.subject, c.credentials)
+      assert [eligible] = FP004Lab.Intake.current(history, :conditional_trigger)
+      assert eligible.id == current.id
+      assert {:error, :denied} = save(c, trigger)
+
+      assert {:error, :denied} =
+               save(
+                 c,
+                 Map.merge(trigger, %{
+                   operation_id: Ecto.UUID.generate(),
+                   kind: :correction,
+                   parent_id: old.id
+                 })
+               )
+
+      assert {:ok, %{status: :partial}} = FP004Lab.progress(c.subject, c.credentials, :standard)
+      assert {:ok, _} = save(c, %{detail | operation_id: Ecto.UUID.generate()})
+      assert {:ok, %{status: :complete}} = FP004Lab.progress(c.subject, c.credentials, :standard)
+    end
+
     defp save(c, input), do: FP004Lab.save_intake(c.subject, c.credentials, input)
     defp dispose(c), do: FP004Lab.dispose(c.subject, c.owner, c.family, 1)
   end

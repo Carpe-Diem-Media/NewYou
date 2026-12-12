@@ -94,6 +94,13 @@ defmodule NewYou.FP004Lab.Migration do
              """
            )
 
+    create constraint(:fp004_lab_events, :fp004_lab_disposition,
+             check: """
+             (disposition = 'active') = (disposition_version IS NULL) AND
+             (disposition = 'disposed') = (disposed_at IS NOT NULL)
+             """
+           )
+
     create constraint(:fp004_lab_events, :fp004_lab_kind,
              check: "kind IN ('observation', 'correction', 'retraction')"
            )
