@@ -6,7 +6,7 @@
 }
 
 section.photo-hero {
-  @apply relative isolate flex items-end overflow-hidden rounded-design-lg border-none text-design-on-primary;
+  @apply relative isolate flex items-end overflow-hidden border-none text-design-on-primary;
   min-block-size: calc(var(--section-space) * 9);
   padding: var(--fluid-space);
   background: var(--ink-strong);
@@ -56,7 +56,7 @@ section.photo-hero {
 }
 .photo-gallery__slides li { flex: 0 0 100%; min-inline-size: 0; scroll-snap-align: start; }
 .photo-gallery__slides img {
-  @apply w-full object-cover rounded-design-lg;
+  @apply w-full object-cover;
   aspect-ratio: 8 / 5;
 }
 .photo-gallery__slides figcaption { @apply mt-design-sm text-design-ink-muted; }
