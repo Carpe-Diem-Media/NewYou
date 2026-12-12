@@ -28,19 +28,80 @@ defmodule NewYou.FP004Lab do
 
   @doc "Replace one disposable credential, serializing against the same authorization check."
   def rotate(subject, owner, key) when is_map_key(@credentials, key) do
-    replacement = Ash.UUID.generate()
+    issue(subject, owner, fn a, replacement ->
+      if open?(a) and a.generation == a.reviewed_generation and
+           (key != :purpose or a.purpose_active) do
+        rotation(a, key, replacement)
+      end
+    end)
+  end
 
-    result =
-      change_authority(subject, owner, fn a ->
-        unless a.suppressed or a.retired or a.generation != a.reviewed_generation do
-          %{Map.fetch!(@credentials, key) => replacement, :review_id => nil}
-        end
-      end)
+  defp rotation(a, :purpose, replacement) do
+    %{purpose_id: replacement, review_id: nil, used_purposes: [a.purpose_id | a.used_purposes]}
+  end
 
-    case result do
-      :ok -> {:ok, replacement}
+  defp rotation(_, key, replacement),
+    do: %{Map.fetch!(@credentials, key) => replacement, :review_id => nil}
+
+  defp open?(a), do: not a.suppressed and not a.retired and is_nil(a.closed_at)
+
+  defp issue(subject, owner, changes) do
+    token = Ash.UUID.generate()
+
+    case change_authority(subject, owner, &changes.(&1, token)) do
+      :ok -> {:ok, token}
       error -> error
     end
+  end
+
+  # A verified owner can narrow processing while the account is closed.
+  def withdraw(subject, owner, purpose) do
+    change_authority(subject, owner, fn a ->
+      if a.purpose_active and a.purpose_id == purpose and not a.suppressed and
+           not a.retired,
+         do: %{purpose_active: false, review_id: nil, used_purposes: [purpose | a.used_purposes]}
+    end)
+  end
+
+  def grant(subject, owner, purpose) do
+    change_authority(subject, owner, fn a ->
+      with true <- open?(a) and not a.purpose_active,
+           {:ok, canonical} <- Ecto.UUID.cast(purpose),
+           false <- canonical in a.used_purposes do
+        %{purpose_id: canonical, purpose_active: true}
+      else
+        _ -> nil
+      end
+    end)
+  end
+
+  def close(subject, owner) do
+    change_authority(subject, owner, fn a ->
+      if open?(a), do: %{closed_at: DateTime.utc_now(), recovery_receipt: nil, review_id: nil}
+    end)
+  end
+
+  def recovery_receipt(subject, owner, true) do
+    issue(subject, owner, fn a, token ->
+      if recoverable?(a), do: %{recovery_receipt: token}
+    end)
+  end
+
+  def recovery_receipt(_, _, _), do: {:error, :denied}
+
+  def recover(subject, owner, receipt) when is_binary(receipt) do
+    issue(subject, owner, fn a, session ->
+      if recoverable?(a) and a.recovery_receipt == receipt,
+        do: %{closed_at: nil, recovery_receipt: nil, session_id: session}
+    end)
+  end
+
+  def recover(_, _, _), do: {:error, :denied}
+
+  # Elapsed time in this fixture only. An approved production cutoff convention is separate.
+  defp recoverable?(a) do
+    not a.suppressed and not a.retired and not is_nil(a.closed_at) and
+      DateTime.diff(DateTime.utc_now(), a.closed_at, :microsecond) < 30 * 86_400 * 1_000_000
   end
 
   def invalidate_review(subject, owner),
@@ -93,6 +154,8 @@ defmodule NewYou.FP004Lab do
             owner_id: ^owner,
             suppressed: false,
             retired: false,
+            closed_at: nil,
+            purpose_active: true,
             generation: g,
             reviewed_generation: g
           } = a} <-
@@ -257,6 +320,8 @@ defmodule NewYou.FP004Lab do
          purpose_id: ^purpose,
          suppressed: false,
          retired: false,
+         purpose_active: true,
+         closed_at: nil,
          generation: g,
          reviewed_generation: g
        } = authority} ->
