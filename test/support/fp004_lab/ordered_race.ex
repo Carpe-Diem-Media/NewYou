@@ -33,6 +33,61 @@ defmodule NewYou.FP004Lab.OrderedRace do
         end
       end)
 
+    observe(holder, ref, parent, second, deliver)
+  end
+
+  # Release refuses an enclosing transaction. Pause only the releasing
+  # process, just after its own successful update and before commit.
+  def release_first(release, second) do
+    parent = self()
+    ref = make_ref()
+
+    holder =
+      Task.async(fn ->
+        Sandbox.unboxed_run(Repo, fn ->
+          handler = {__MODULE__, ref}
+          config = {self(), parent, ref, backend_pid()}
+
+          :ok =
+            :telemetry.attach(
+              handler,
+              [:new_you, :repo, :query],
+              &__MODULE__.hold_release/4,
+              config
+            )
+
+          try do
+            release.()
+          after
+            :telemetry.detach(handler)
+          end
+        end)
+      end)
+
+    observe(holder, ref, parent, second, &Function.identity/1)
+  end
+
+  def hold_release(
+        _,
+        _,
+        %{query: query, result: {:ok, %{num_rows: 1}}},
+        {worker, parent, ref, backend}
+      )
+      when worker == self() do
+    if String.starts_with?(query, ~s(UPDATE "fp004_lab_exports")) do
+      send(parent, {ref, :holding, backend})
+
+      receive do
+        {^ref, :commit} -> :ok
+      after
+        10_000 -> :timeout
+      end
+    end
+  end
+
+  def hold_release(_, _, _, _), do: :ok
+
+  defp observe(holder, ref, parent, second, deliver) do
     assert_receive {^ref, :holding, blocking_pid}, 5_000
 
     waiter =

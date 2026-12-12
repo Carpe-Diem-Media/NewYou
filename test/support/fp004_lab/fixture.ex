@@ -18,6 +18,10 @@ defmodule NewYou.FP004Lab.Fixture do
     end
   end
 
+  # Never let a failed negative assertion print a newly minted capability.
+  def generation_status({:ok, _capability}), do: :issued
+  def generation_status({:error, reason}), do: {:error, reason}
+
   def subject do
     id = Ecto.UUID.generate()
     session = Ecto.UUID.generate()
