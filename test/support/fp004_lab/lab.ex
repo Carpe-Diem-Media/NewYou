@@ -258,8 +258,7 @@ defmodule NewYou.FP004Lab do
          {:ok, attrs} <- payload(input, scope) do
       case Enum.find(events, &(&1.operation_id == attrs.operation_id)) do
         nil -> append_active(authority, attrs, events)
-        existing ->
-          replay(existing, attrs)
+        existing -> replay(existing, attrs)
       end
     end
   end
