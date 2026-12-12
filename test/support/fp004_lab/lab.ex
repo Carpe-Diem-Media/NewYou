@@ -3,7 +3,7 @@ defmodule NewYou.FP004Lab do
   Disposable TEST reference only. Registration and review simulate upstream
   fixture controls. No real grants, participant paths or Safety decisions.
   """
-  alias NewYou.FP004Lab.{Authority, Event}
+  alias NewYou.FP004Lab.{Authority, Event, Intake}
   require Ash.Query
 
   def register(subject, session, right, purpose, owner) do
@@ -125,6 +125,58 @@ defmodule NewYou.FP004Lab do
     end)
   end
 
+  @doc "Save a closed synthetic intake token under the current subject authority."
+  def save_intake(subject, credentials, input) do
+    transaction(fn ->
+      with {:ok, _} <- authorized(subject, credentials),
+           {:ok, history} <- events(subject) do
+        record_intake(subject, input, history)
+      end
+    end)
+  end
+
+  @doc "Derive synthetic participation progress from current accepted events."
+  def progress(subject, credentials, catalogue) do
+    transaction(fn ->
+      with {:ok, _} <- authorized(subject, credentials),
+           {:ok, history} <- events(subject) do
+        Intake.status(history, catalogue)
+      end
+    end)
+  end
+
+  defp record_intake(
+         subject,
+         %{operation_id: op, field: field, value: value, kind: kind, effective_at: %DateTime{}} =
+           input,
+         history
+       )
+       when is_binary(op) and kind in [:observation, :correction, :retraction] do
+    with [] <-
+           Map.keys(input) -- [:operation_id, :field, :value, :kind, :effective_at, :parent_id],
+         {:ok, ^op} <- Ecto.UUID.cast(op),
+         true <- Intake.allowed?(field, value) do
+      attrs = Map.put_new(input, :parent_id, nil)
+
+      case Enum.find(history, &(&1.operation_id == op)) do
+        nil -> append_intake(subject, attrs, history)
+        existing -> replay(existing, attrs)
+      end
+    else
+      _ -> {:error, :invalid_payload}
+    end
+  end
+
+  defp record_intake(_, _, _), do: {:error, :invalid_payload}
+
+  defp append_intake(subject, attrs, history) do
+    if attrs.field != :conditional_detail or Intake.condition?(history) do
+      append(subject, attrs, history)
+    else
+      {:error, :invalid_lineage}
+    end
+  end
+
   def history(subject, credentials) do
     transaction(fn ->
       with {:ok, _} <- authorized(subject, credentials), do: events(subject)
@@ -183,8 +235,11 @@ defmodule NewYou.FP004Lab do
 
   defp valid_parent?(%{kind: :observation, parent_id: parent}, _), do: is_nil(parent)
 
-  defp valid_parent?(%{parent_id: parent}, events) do
-    Enum.any?(events, &(&1.id == parent and &1.kind != :retraction)) and
+  defp valid_parent?(%{parent_id: parent} = attrs, events) do
+    Enum.any?(
+      events,
+      &(&1.id == parent and &1.kind != :retraction and &1.field == Map.get(attrs, :field))
+    ) and
       not Enum.any?(events, &(&1.parent_id == parent))
   end
 

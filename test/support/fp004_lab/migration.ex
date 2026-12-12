@@ -29,6 +29,7 @@ defmodule NewYou.FP004Lab.Migration do
     create table(:fp004_lab_events, primary_key: false) do
       add :id, :uuid, primary_key: true
       add :subject_id, :uuid, null: false
+      add :field, :text
       add :operation_id, :uuid, null: false
       add :kind, :text, null: false
       add :source, :text, null: false
@@ -49,7 +50,7 @@ defmodule NewYou.FP004Lab.Migration do
 
     create constraint(:fp004_lab_events, :fp004_lab_source,
              check:
-               "source = 'synthetic_self_report' AND value IN ('synthetic', 'synthetic-a', 'synthetic-b')"
+               "source = 'synthetic_self_report' AND ((field IS NULL AND value IN ('synthetic', 'synthetic-a', 'synthetic-b')) OR (field IS NOT NULL AND value IN ('negative', 'unknown', 'present', 'not_tested', 'prefer_not_to_answer')))"
            )
 
     create constraint(:fp004_lab_events, :fp004_lab_kind,
