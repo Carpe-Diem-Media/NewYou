@@ -190,6 +190,7 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
         )
 
       assert record.id == kept.id
+      assert record.recorded_at == kept.recorded_at
 
       assert Map.keys(record) |> Enum.sort() ==
                Enum.sort([
@@ -200,7 +201,7 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
                  :effective_at,
                  :version,
                  :operation_at,
-                 :known_at
+                 :recorded_at
                ])
     end
 

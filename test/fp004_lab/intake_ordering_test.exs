@@ -41,13 +41,18 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
         [first, second] = history
         assert {:unresolved, ^history} = FP004Lab.Intake.resolve(history, :height)
 
-        withdraw = input(:height, second.value, %{kind: :retraction, parent_id: second.id})
+        withdraw = input(:height, nil, %{kind: :retraction, parent_id: second.id})
         assert {:ok, _} = save.(withdraw)
         assert {:ok, resolved} = FP004Lab.history(c.subject, c.credentials)
         assert {:resolved, ^first} = FP004Lab.Intake.resolve(resolved, :height)
 
         assert {:error, :invalid_lineage} =
-                 save.(%{withdraw | operation_id: Ecto.UUID.generate(), kind: :correction})
+                 save.(%{
+                   withdraw
+                   | operation_id: Ecto.UUID.generate(),
+                     kind: :correction,
+                     value: second.value
+                 })
 
         assert {:ok, ^resolved} = FP004Lab.history(c.subject, c.credentials)
 
@@ -104,7 +109,17 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
                  input(:conditional_trigger, "present")
                )
 
-      detail = input(:conditional_detail, "negative", %{activation_id: trigger.id})
+      save = fn attrs -> FP004Lab.save_intake(c.subject, c.credentials, attrs) end
+
+      assert {:ok, old} =
+               save.(input(:conditional_detail, "present", %{activation_id: trigger.id}))
+
+      assert {:ok, rival} = save.(input(:conditional_trigger, "negative"))
+
+      assert {:ok, reopened} =
+               save.(input(:conditional_trigger, nil, %{kind: :retraction, parent_id: rival.id}))
+
+      detail = input(:conditional_detail, "negative", %{activation_id: reopened.id})
 
       {pid, ref} =
         spawn_monitor(fn ->
@@ -115,7 +130,9 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
         end)
 
       assert_receive {:DOWN, ^ref, :process, ^pid, :reply_lost}, 5_000
-      assert {:ok, [_, committed] = history} = FP004Lab.history(c.subject, c.credentials)
+
+      assert {:ok, [^trigger, ^old, ^rival, ^reopened, committed] = history} =
+               FP004Lab.history(c.subject, c.credentials)
 
       port =
         Port.open({:spawn_executable, System.find_executable("mise")}, [
@@ -134,7 +151,15 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
           env: [{~c"ERL_FLAGS", ~c"+S 2:2"}]
         ])
 
-      payload = %{subject: c.subject, credentials: c.credentials, input: detail, id: committed.id}
+      payload = %{
+        subject: c.subject,
+        credentials: c.credentials,
+        input: detail,
+        id: committed.id,
+        session_ref: committed.session_ref,
+        recorded_at: committed.recorded_at
+      }
+
       true = Port.command(port, Jason.encode!(payload) <> "\n")
       assert_receive {^port, {:exit_status, 0}}, 30_000
       assert {:ok, ^history} = FP004Lab.history(c.subject, c.credentials)
@@ -171,6 +196,100 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
         assert {:ok, %{activation_id: nil, fields: %{conditional_detail: :inactive}}} =
                  FP004Lab.progress(c.subject, c.credentials, :standard)
       end
+    end
+
+    for order <- [:withdraw, :correct] do
+      test "trigger withdrawal races a historical detail correction, #{order} first", c do
+        save = fn attrs -> FP004Lab.save_intake(c.subject, c.credentials, attrs) end
+        assert {:ok, trigger} = save.(input(:conditional_trigger, "present"))
+
+        assert {:ok, detail} =
+                 save.(input(:conditional_detail, "unknown", %{activation_id: trigger.id}))
+
+        edit =
+          input(:conditional_detail, "present", %{
+            activation_id: trigger.id,
+            parent_id: detail.id,
+            kind: :correction
+          })
+
+        withdrawal = input(:conditional_trigger, nil, %{parent_id: trigger.id, kind: :retraction})
+        close = fn -> save.(withdrawal) end
+        correct = fn -> save.(edit) end
+
+        case unquote(order) do
+          :withdraw ->
+            assert {{:ok, closed}, {:error, :invalid_lineage}} =
+                     OrderedRace.run(Authority, close, correct)
+
+            assert {:ok, [^trigger, ^detail, ^closed] = history} =
+                     FP004Lab.history(c.subject, c.credentials)
+
+            assert {:error, :invalid_lineage} = correct.()
+            assert {:ok, ^history} = FP004Lab.history(c.subject, c.credentials)
+
+          :correct ->
+            assert {{:ok, changed}, {:ok, closed}} = OrderedRace.run(Authority, correct, close)
+            assert {:ok, ^changed} = correct.()
+
+            assert {:ok, [^trigger, ^detail, ^changed, ^closed]} =
+                     FP004Lab.history(c.subject, c.credentials)
+        end
+
+        assert {:ok, %{activation_id: nil, fields: %{conditional_detail: :inactive}}} =
+                 FP004Lab.progress(c.subject, c.credentials, :standard)
+      end
+    end
+
+    test "committed conditional withdrawal invalidates progress and preserves its exact scope",
+         c do
+      save = fn attrs -> FP004Lab.save_intake(c.subject, c.credentials, attrs) end
+      progress = fn -> FP004Lab.progress(c.subject, c.credentials, :standard) end
+
+      for field <- FP004Lab.Intake.required(:standard) do
+        assert {:ok, _} = save.(input(field, "negative"))
+      end
+
+      assert {:ok, trigger} = save.(input(:conditional_trigger, "present"))
+
+      assert {:ok, detail} =
+               save.(input(:conditional_detail, "negative", %{activation_id: trigger.id}))
+
+      assert {:ok, %{status: :complete}} = progress.()
+      assert {:ok, before} = FP004Lab.history(c.subject, c.credentials)
+
+      request =
+        input(:conditional_detail, nil, %{
+          activation_id: trigger.id,
+          parent_id: detail.id,
+          kind: :retraction
+        })
+
+      assert {:ok, retired} = save.(request)
+
+      assert {retired.subject_id, retired.field, retired.parent_id, retired.activation_id,
+              retired.value} ==
+               {c.subject, :conditional_detail, detail.id, trigger.id, nil}
+
+      assert {:ok, ^retired} = save.(Map.delete(request, :value))
+
+      for mismatch <- [
+            %{request | activation_id: detail.id},
+            %{request | parent_id: trigger.id},
+            %{request | field: :height}
+          ] do
+        assert {:error, :replay_mismatch} = save.(mismatch)
+      end
+
+      assert {:ok,
+              %{
+                status: :partial,
+                unresolved: [:conditional_detail],
+                fields: %{conditional_detail: :missing}
+              }} = progress.()
+
+      assert {:ok, history} = FP004Lab.history(c.subject, c.credentials)
+      assert history == before ++ [retired]
     end
 
     for first_field <- [:preference, :allergy] do

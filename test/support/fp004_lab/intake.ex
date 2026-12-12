@@ -35,14 +35,21 @@ defmodule NewYou.FP004Lab.Intake do
     Enum.reject(selected, &(MapSet.member?(parents, &1.id) or &1.kind == :retraction))
   end
 
+  # A withdrawal can expose an earlier positive observation. The transition
+  # reopening the section starts a fresh activation, never the old answers.
   def activation_id(events) do
-    case current(events, :conditional_trigger) do
-      [%{value: "present", id: id}] -> id
+    triggers = Enum.filter(events, &(&1.field == :conditional_trigger))
+
+    case current(triggers, :conditional_trigger) do
+      [%{value: "present"}] -> Enum.max_by(triggers, & &1.version).id
       _ -> nil
     end
   end
 
-  @doc "Only a single surviving assertion resolves a field, even if several agree."
+  @doc """
+  WELL-297's fixture requires a unique surviving assertion, even for matching
+  tokens. Conflict denotes unresolved lineage here, not clinical disagreement.
+  """
   def resolve(events, field) do
     case current(events, field) do
       [] -> :missing
