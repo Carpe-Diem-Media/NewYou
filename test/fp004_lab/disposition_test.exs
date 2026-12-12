@@ -283,7 +283,7 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
           assert %DateTime{} = row.disposed_at
 
           linkage =
-            ~w(id subject_id operation_id parent_id kind source version effective_at operation_at known_at)a
+            ~w(id subject_id operation_id parent_id kind source version effective_at operation_at recorded_at reviewed_generation session_ref right_ref purpose_ref)a
 
           assert Map.take(row, linkage) == Map.take(member, linkage)
 

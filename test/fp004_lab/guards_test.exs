@@ -18,6 +18,11 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
     test "the owner rejects forged provenance, free text and missing replay fields", c do
       for altered <- [
             Map.put(c.input, :verified, true),
+            Map.put(c.input, :reviewed_generation, 1),
+            Map.put(c.input, :session_ref, "forged"),
+            Map.put(c.input, :right_ref, "forged"),
+            Map.put(c.input, :purpose_ref, "forged"),
+            Map.put(c.input, :recorded_at, c.input.effective_at),
             Map.put(c.input, :source, :expert),
             Map.put(c.input, :known_at, c.input.effective_at),
             %{c.input | value: "outside-fixture-catalogue"}
@@ -52,6 +57,7 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
                write(c, %{
                  change
                  | kind: :retraction,
+                   value: nil,
                    operation_id: Ecto.UUID.generate(),
                    parent_id: correction.id
                })
@@ -64,7 +70,7 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
     end
 
     test "private read and create reject an ordinary direct caller", c do
-      assert {:ok, _} = write(c, c.input)
+      assert {:ok, first} = write(c, c.input)
       assert {:ok, []} = Ash.read(Event, actor: c.credentials)
 
       assert {:error, %Ash.Error.Forbidden{}} =
@@ -72,6 +78,10 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
                  Event,
                  Map.merge(c.input, %{
                    subject_id: c.subject,
+                   reviewed_generation: first.reviewed_generation,
+                   session_ref: first.session_ref,
+                   right_ref: first.right_ref,
+                   purpose_ref: first.purpose_ref,
                    operation_id: Ecto.UUID.generate(),
                    version: 2,
                    operation_at: DateTime.utc_now()
@@ -89,7 +99,7 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
       assert first.id != second.id
       assert first.version == 1 and second.version == 2
       assert DateTime.compare(first.effective_at, c.input.effective_at) == :eq
-      assert DateTime.compare(first.operation_at, first.known_at) != :gt
+      assert DateTime.compare(first.operation_at, first.recorded_at) != :gt
       assert {:ok, [_, _]} = FP004Lab.history(c.subject, c.credentials)
     end
 
