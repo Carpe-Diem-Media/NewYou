@@ -118,7 +118,8 @@ defmodule NewYou.Commerce.HostedCheckout do
     @doc """
     Initialize the exact approved secondary TEST collection once. The accepted
     purchase supplies the terms. Only the winner may release the retained URL
-    under current approval. Replay returns the original status without sending.
+    under current approval. Ambiguous results also require current authority.
+    Replay returns the original status without sending.
     """
     @spec initialize_excess(Ecto.UUID.t(), Ecto.UUID.t()) :: result()
     def initialize_excess(binding_id, operation_id) do
@@ -227,9 +228,9 @@ defmodule NewYou.Commerce.HostedCheckout do
                  action: :retain_initialize,
                  authorize?: false
                ) do
-          release_excess(retained, settings)
+          finish_excess(retained, settings, :winner)
         else
-          _ -> {:ok, excess_outcome(binding, settings)}
+          _ -> finish_excess(binding, settings, :status)
         end
       else
         _ -> {:error, :checkout_unavailable}
@@ -264,20 +265,19 @@ defmodule NewYou.Commerce.HostedCheckout do
       _ -> false
     end
 
-    defp release_excess(retained, settings) do
-      operation = retained.initialize_operation_id
-      digest = retained.initialize_digest
+    defp finish_excess(expected, settings, mode) do
+      operation = expected.initialize_operation_id
+      digest = expected.initialize_digest
 
       Ash.transact(Purchase, fn ->
-        with {:ok, current, purchase} <- PaystackExcess.initialize_source_locked(retained.id),
+        with {:ok, current, purchase} <- PaystackExcess.initialize_source_locked(expected.id),
              ^operation <- current.initialize_operation_id,
              ^digest <- current.initialize_digest,
              {^digest, _} <- excess_request(current, purchase, settings),
-             true <- current.initialize_capability == retained.initialize_capability,
-             {:ok, false} <- PaystackExcess.secondary_observed?(current.reference),
+             true <- eligible_excess_result?(mode, current, expected),
              {:ok, ^settings} <-
                PaystackTestIntegration.excess_initialize_settings(current.id, operation) do
-          excess_outcome(current, settings, :winner)
+          excess_outcome(current, settings, mode)
         else
           _ -> {:error, :checkout_unavailable}
         end
@@ -286,6 +286,13 @@ defmodule NewYou.Commerce.HostedCheckout do
         {:ok, %__MODULE__{}} = result -> release_checkout(result, :secondary)
         _ -> {:error, :checkout_unavailable}
       end
+    end
+
+    defp eligible_excess_result?(:status, _, _), do: true
+
+    defp eligible_excess_result?(:winner, current, retained) do
+      current.initialize_capability == retained.initialize_capability and
+        PaystackExcess.secondary_observed?(current.reference) == {:ok, false}
     end
 
     defp excess_outcome(binding, settings, mode \\ :status) do

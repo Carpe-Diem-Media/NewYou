@@ -7602,6 +7602,14 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
     exercise_refund_order(:excess_initialize_lost)
   end
 
+  test "secondary approval withdrawal and response loss deny identity without reopening dispatch" do
+    exercise_refund_order(:excess_lost_revoked)
+  end
+
+  test "secondary approval withdrawal and rejected retention deny identity without reopening dispatch" do
+    exercise_refund_order(:excess_retention_revoked)
+  end
+
   test "independent duplicate partial refund dispatch commits one claim and one consequence" do
     P813HoldFixture.with_fixture(fn fixture ->
       payer = verified_party()
@@ -8420,7 +8428,13 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
   end
 
   defp finish_order(mode, source, _payer, _recipient, _)
-       when mode in [:excess_initialize, :excess_initialize_lost, :excess_initialize_revoked] do
+       when mode in [
+              :excess_initialize,
+              :excess_initialize_lost,
+              :excess_initialize_revoked,
+              :excess_lost_revoked,
+              :excess_retention_revoked
+            ] do
     grant_original_plan(source)
     {:ok, binding} = Commerce.bind_paystack_excess_reference(source.payment_id)
     operation = uuid()
@@ -8661,13 +8675,22 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
 
   defp secondary_initialize_reply(mode, binding, operation, parent, url) do
     fn conn, _ ->
-      if mode == :excess_initialize_revoked,
+      if mode == :excess_retention_revoked do
+        send(
+          parent,
+          {:prior_retention, preempt_retention(binding.id, operation, url).initialize_capability}
+        )
+      end
+
+      if mode in [:excess_initialize_revoked, :excess_lost_revoked, :excess_retention_revoked],
         do: System.delete_env("NEW_YOU_PAYSTACK_TEST_APPROVED_EXCESS_INITIALIZE")
 
       send(
         parent,
         {:secondary_claim_at_receiver, observe_initialize_claim(binding.id, operation)}
       )
+
+      if mode == :excess_lost_revoked, do: Process.exit(self(), :kill)
 
       HostedCheckoutReceiver.json(conn, 200, %{
         status: true,
@@ -8678,6 +8701,26 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
         }
       })
     end
+  end
+
+  # Occupy the guarded write before the HTTP response reaches the dispatcher.
+  defp preempt_retention(id, operation, url) do
+    Sandbox.unboxed_run(Repo, fn ->
+      current = Ash.get!(PaystackExcessBinding, id, authorize?: false)
+      {:ok, settings} = Commerce.PaystackTestIntegration.excess_initialize_settings(id, operation)
+      sealed = Commerce.PaystackTestIntegration.seal(current, url, settings.capability_key)
+
+      Ash.update!(
+        current,
+        %{
+          operation_id: operation,
+          digest: current.initialize_digest,
+          initialize_capability: sealed
+        },
+        action: :retain_initialize,
+        authorize?: false
+      )
+    end)
   end
 
   defp observe_initialize_claim(binding_id, operation) do
@@ -8695,18 +8738,43 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
     end)
   end
 
-  defp assert_secondary_initialize(:excess_initialize_revoked, binding, operation, tag, _) do
+  defp assert_secondary_initialize(mode, binding, operation, tag, _)
+       when mode in [:excess_initialize_revoked, :excess_lost_revoked, :excess_retention_revoked] do
     scope = "NEW_YOU_PAYSTACK_TEST_APPROVED_EXCESS_INITIALIZE"
+    reference = binding.reference
+    initialize = fn -> HostedCheckout.initialize_excess(binding.id, operation) end
+    result = initialize.()
 
-    assert {:error, :checkout_unavailable} =
-             HostedCheckout.initialize_excess(binding.id, operation)
-
-    assert_receive {^tag, "POST", "/transaction/initialize", _, _}
+    assert_receive {^tag, "POST", "/transaction/initialize", _, %{"reference" => ^reference}}
     assert_receive {:secondary_claim_at_receiver, {:ok, true}}
-    System.put_env(scope, binding.id <> ":" <> operation)
+    assert is_nil(System.get_env(scope))
 
-    assert {:ok, %{status: :retained, authorization_url: nil}} =
-             HostedCheckout.initialize_excess(binding.id, operation)
+    if mode == :excess_retention_revoked do
+      assert_receive {:prior_retention, sealed}
+      assert is_binary(sealed)
+
+      assert Ash.get!(PaystackExcessBinding, binding.id, authorize?: false).initialize_capability ==
+               sealed
+    end
+
+    assert {:error, :checkout_unavailable} = result
+    assert {:error, :checkout_unavailable} = initialize.()
+
+    System.put_env(scope, binding.id <> ":" <> operation)
+    status = if mode == :excess_lost_revoked, do: :ambiguous, else: :retained
+
+    HostedCheckoutReceiver.with_release_slot(:secondary, fn slot ->
+      assert {:ok,
+              %{
+                status: ^status,
+                authorization_url: nil,
+                reference: ^reference,
+                attempt_id: ^operation
+              }} = initialize.()
+
+      refute File.exists?(slot)
+      assert :ok = Commerce.PaystackCampaignTransport.reserve_hosted_completion(:secondary)
+    end)
   end
 
   defp assert_secondary_initialize(mode, binding, operation, tag, url) do
