@@ -10,6 +10,127 @@ defmodule NewYou.Commerce.FixtureReconciliationTest do
     Sandbox.checkout(Repo, sandbox: false)
   end
 
+  test "provider scan identity remains distinct from fixture scans" do
+    now = DateTime.utc_now()
+    from = DateTime.add(now, -60)
+    assert {:ok, fixture} = Scan.open(:payment, from, now, now)
+    assert {:ok, provider} = NewYou.Commerce.ProviderListFixture.open(:payment, from, now, now)
+    assert fixture.source == :local_fixture
+    assert provider.source == :paystack_list
+    refute fixture.id == provider.id
+
+    assert {:error, :unavailable} =
+             Scan.read_page(provider.id, now, fn _, _, _, _ -> flunk("fixture reader called") end)
+  end
+
+  test "provider intake retains an unresolved observation without fixture qualification" do
+    now = DateTime.utc_now()
+
+    assert {:ok, provider} =
+             NewYou.Commerce.ProviderListFixture.open(:payment, DateTime.add(now, -60), now, now)
+
+    row = %{"id" => 42, "reference" => String.duplicate("a", 32), "domain" => "test"}
+
+    assert :ok =
+             Scan.read_provider_page(provider.id, now, fn _, _, _, _ ->
+               {:ok, [row], :terminal}
+             end)
+
+    assert {:ok, %{terminal?: false, unresolved: 1, complete?: false}} = Scan.status(provider.id)
+
+    assert [
+             %{
+               payload: %{"provider_object_id" => "42", "reference" => reference},
+               id: observation_id
+             }
+           ] =
+             NewYou.Commerce.ReconciliationObservation
+             |> Ash.Query.filter(window_id == ^provider.id)
+             |> Ash.read!(authorize?: false)
+
+    assert reference == String.duplicate("a", 32)
+
+    assert :ok = Scan.qualify(observation_id, now)
+    assert {:ok, %{unresolved: 1, complete?: false}} = Scan.status(provider.id)
+  end
+
+  test "provider correction discovery retains bounded source identity without private fields" do
+    now = DateTime.utc_now()
+
+    assert {:ok, provider} =
+             NewYou.Commerce.ProviderListFixture.open(:dispute, DateTime.add(now, -60), now, now)
+
+    row = %{
+      "id" => 77,
+      "status" => "pending",
+      "domain" => "test",
+      "email" => "private",
+      "transaction" => %{
+        "id" => 88,
+        "reference" => "ref",
+        "amount" => 100,
+        "currency" => "ZAR",
+        "domain" => "test"
+      }
+    }
+
+    assert :ok =
+             Scan.read_provider_page(provider.id, now, fn _, _, _, _ ->
+               {:ok, [row], :terminal}
+             end)
+
+    assert [%{payload: payload}] =
+             NewYou.Commerce.ReconciliationObservation
+             |> Ash.Query.filter(window_id == ^provider.id)
+             |> Ash.read!(authorize?: false)
+
+    assert %{"provider_object_id" => "77", "transaction_id" => "88", "reference" => nil} =
+             payload
+
+    refute Map.has_key?(payload, "email")
+  end
+
+  test "refund discovery retains its refund and transaction identities" do
+    now = DateTime.utc_now()
+
+    assert {:ok, provider} =
+             NewYou.Commerce.ProviderListFixture.open(:refund, DateTime.add(now, -60), now, now)
+
+    row = %{
+      "id" => 77,
+      "transaction" => 88,
+      "domain" => "test",
+      "customer_note" => "private",
+      "reference" => "refund_123",
+      "amount" => 100,
+      "currency" => "ZAR",
+      "status" => "processed"
+    }
+
+    assert :ok =
+             Scan.read_provider_page(provider.id, now, fn _, _, _, _ ->
+               {:ok, [row], :terminal}
+             end)
+
+    assert [
+             %{
+               payload:
+                 %{
+                   "provider_object_id" => "77",
+                   "transaction_id" => "88",
+                   "reference" => "refund_123",
+                   "amount_minor" => 100,
+                   "status" => "processed"
+                 } = payload
+             }
+           ] =
+             NewYou.Commerce.ReconciliationObservation
+             |> Ash.Query.filter(window_id == ^provider.id)
+             |> Ash.read!(authorize?: false)
+
+    refute Map.has_key?(payload, "customer_note")
+  end
+
   test "only accounted pages and explicit exhaustion advance intake; unresolved evidence keeps the window open" do
     now = DateTime.utc_now()
     from = DateTime.add(now, -60)

@@ -6,6 +6,32 @@ defmodule NewYou.Commerce.PaystackCheckout do
     @response_limit 16_384
     @known_codes ~w(duplicate_reference transaction_not_found invalid_params)
 
+    @doc false
+    def refund_request_body(%{
+          transaction_id: transaction,
+          reference: reference,
+          amount_minor: amount,
+          currency: "ZAR"
+        })
+        when is_binary(transaction) and is_binary(reference) and is_integer(amount) and
+               amount > 0 and amount <= 9_223_372_036_854_775_807 do
+      if Regex.match?(~r/\A[1-9][0-9]{0,19}\z/, transaction) and
+           Regex.match?(~r/\A[0-9a-f]{32}\z/, reference) do
+        Jason.encode(
+          Jason.OrderedObject.new(
+            transaction: transaction,
+            reference: reference,
+            amount: amount,
+            currency: "ZAR"
+          )
+        )
+      else
+        {:error, :invalid_refund_request}
+      end
+    end
+
+    def refund_request_body(_), do: {:error, :invalid_refund_request}
+
     if Mix.env() == :dev do
       @doc false
       def verify_paystack_test(reference, settings, gate) do
@@ -26,8 +52,38 @@ defmodule NewYou.Commerce.PaystackCheckout do
           )
           |> Req.Steps.attach()
           |> Map.replace!(:into, collect)
+          |> NewYou.Commerce.PaystackCampaignTransport.attach(:primary_verify)
           |> Req.Request.run_request()
           |> elem(1)
+        end
+      end
+
+      @doc false
+      def build_paystack_dispute_read(dispute_id, round, settings) do
+        build_authenticated_dispute_read("/dispute/" <> dispute_id, dispute_id, round, settings)
+      end
+
+      defp build_authenticated_dispute_read(path, id, round, settings) when round in 1..6 do
+        with %NewYou.Commerce.PaystackTestIntegration{listener: :paystack, restricted_key: key} <-
+               settings,
+             {:ok, ^settings} <- NewYou.Commerce.PaystackTestIntegration.reconciliation_settings(),
+             true <- NewYou.Commerce.PaystackTestIntegration.dispute_read_authorized?(id, round),
+             true <- NewYou.Commerce.PaystackTestIntegration.transport_observers_safe?(),
+             true <- is_binary(key) and Regex.match?(~r/\A[1-9][0-9]{0,19}\z/, id) do
+          {transport, collect} =
+            transport_options([transport_opts: [verify: :verify_peer]], 3_000)
+
+          Req.Request.new(
+            method: :get,
+            url: "https://api.paystack.co" <> path,
+            headers: [{"authorization", "Bearer " <> key}],
+            options: transport
+          )
+          |> Req.Steps.attach()
+          |> Map.replace!(:into, collect)
+          |> then(&NewYou.Commerce.PaystackCampaignTransport.attach_dispute_read(&1, round))
+        else
+          _ -> {:error, :dispute_read_unavailable}
         end
       end
     end
@@ -37,6 +93,35 @@ defmodule NewYou.Commerce.PaystackCheckout do
       @fixture_key "rk_test_fixture_well218"
       @doc false
       def fixture_url(code), do: @fixture_origin <> code
+
+      @doc false
+      def build_list_page(
+            feed,
+            %DateTime{} = from_at,
+            %DateTime{} = until_at,
+            position,
+            %{port: port, certificate: certificate} = listener
+          )
+          when feed in [:payment, :refund, :dispute] and is_integer(position) and
+                 position >= 0 and port in 1..65_535 and is_binary(certificate) do
+        if DateTime.diff(until_at, from_at, :microsecond) in 1..86_400_000_000 do
+          path = %{payment: "/transaction", refund: "/refund", dispute: "/dispute"}[feed]
+
+          loopback_request(:get, listener, path,
+            params: [
+              page: position + 1,
+              perPage: 20,
+              from: DateTime.to_iso8601(from_at),
+              to: DateTime.to_iso8601(until_at)
+            ]
+          )
+          |> Map.replace!(:into, &collect_list_body/2)
+        else
+          {:error, :invalid_list_request}
+        end
+      end
+
+      def build_list_page(_, _, _, _, _), do: {:error, :invalid_list_request}
 
       def build_verify(reference, %{port: port, certificate: certificate} = listener)
           when is_binary(reference) and port in 1..65_535 and is_binary(certificate) do
@@ -61,10 +146,32 @@ defmodule NewYou.Commerce.PaystackCheckout do
         loopback_request(:get, listener, "/refund/" <> reference, [])
       end
 
+      def build_refund_lookup({:id, id}, %{port: port, certificate: certificate} = listener)
+          when is_binary(id) and port in 1..65_535 and is_binary(certificate) do
+        if Regex.match?(~r/\A[1-9][0-9]{0,19}\z/, id) do
+          loopback_request(:get, listener, "/refund/" <> id, [])
+        else
+          {:error, :invalid_refund_id}
+        end
+      end
+
+      def build_refund_lookup(
+            {filter, value, page, per_page},
+            %{port: port, certificate: certificate} = listener
+          )
+          when filter in [:reference, :transaction] and is_binary(value) and
+                 is_integer(page) and page > 0 and per_page in 1..50 and
+                 port in 1..65_535 and is_binary(certificate) do
+        params = [{filter, value}, {:page, page}, {:perPage, per_page}]
+        loopback_request(:get, listener, "/refund", params: params)
+      end
+
       @doc false
       def build_dispute_read(dispute_id, %{port: port, certificate: certificate} = listener)
           when is_binary(dispute_id) and port in 1..65_535 and is_binary(certificate) do
-        loopback_request(:get, listener, "/__test/dispute/" <> dispute_id, [])
+        if Regex.match?(~r/\A[1-9][0-9]{0,19}\z/, dispute_id),
+          do: loopback_request(:get, listener, "/__test/dispute/" <> dispute_id, []),
+          else: {:error, :invalid_dispute_id}
       end
 
       defp loopback_request(method, listener, path, options) do
@@ -108,6 +215,15 @@ defmodule NewYou.Commerce.PaystackCheckout do
       defp verify_listener(_, _, :valid, pin), do: {:valid, pin}
       defp verify_listener(_, pin, :valid_peer, pin), do: {:valid, pin}
       defp verify_listener(_, _, :valid_peer, _), do: {:fail, :unexpected_fixture_certificate}
+    end
+
+    @doc false
+    def collect_list_body({:data, chunk}, {request, response}) do
+      if byte_size(response.body) + byte_size(chunk) <= 262_144 do
+        {:cont, {request, %{response | body: response.body <> chunk}}}
+      else
+        {:halt, {request, %{response | body: :oversized}}}
+      end
     end
 
     @doc false

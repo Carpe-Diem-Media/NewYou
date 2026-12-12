@@ -17,6 +17,48 @@ defmodule NewYou.Well235RestartProof do
 
   require Ash.Query
 
+  def run(%{"overlap_window_id" => id, "rows" => rows}) do
+    {:ok, %{position: 0, terminal?: false, reason: :short_boundary}} =
+      FixtureReconciliation.status(id)
+
+    :ok =
+      FixtureReconciliation.read_provider_page(id, DateTime.utc_now(), fn :payment, _, _, 0 ->
+        {:ok, rows, :terminal}
+      end)
+
+    {:ok, %{position: 1, terminal?: true, complete?: true, unresolved: 0}} =
+      FixtureReconciliation.status(id)
+  end
+
+  def run(%{"repeat_window_id" => id, "position" => position, "now" => iso, "rows" => rows}) do
+    {:ok, now, 0} = DateTime.from_iso8601(iso)
+
+    :ok =
+      FixtureReconciliation.read_provider_page(id, now, fn :payment, _, _, ^position ->
+        {:ok, rows, :terminal}
+      end)
+
+    {:ok, %{position: ^position, terminal?: false, reason: :invalid_page, complete?: false}} =
+      FixtureReconciliation.status(id)
+  end
+
+  def run(%{"provider_window_id" => id, "position" => position}) do
+    {:ok, %{position: ^position}} = FixtureReconciliation.status(id)
+
+    :ok =
+      FixtureReconciliation.read_provider_page(id, DateTime.utc_now(), fn :payment,
+                                                                          _,
+                                                                          _,
+                                                                          ^position ->
+        {:ok, [%{"id" => position + 1, "domain" => "test"}], position + 1}
+      end)
+
+    expected = position + 1
+
+    {:ok, %{position: ^expected, unresolved: ^expected, complete?: false}} =
+      FixtureReconciliation.status(id)
+  end
+
   def run(%{"window_id" => id, "position" => position}) do
     Application.put_env(:new_you, :fixture_reconciliation_source, NewYou.Well235RestartSource)
 

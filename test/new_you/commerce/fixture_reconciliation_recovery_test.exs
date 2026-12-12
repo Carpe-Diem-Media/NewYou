@@ -10,6 +10,135 @@ defmodule NewYou.Commerce.FixtureReconciliationRecoveryTest do
 
   @checkpoint [:new_you, :commerce, :fixture_reconciliation, :checkpoint]
 
+  test "independent provider workers share a durable page claim" do
+    with_window(
+      fn id, now ->
+        owner = self()
+
+        {first, first_ref} =
+          spawn_monitor(fn ->
+            Sandbox.unboxed_run(Repo, fn ->
+              assert :ok =
+                       FixtureReconciliation.read_provider_page(id, now, fn _, _, _, 0 ->
+                         send(
+                           owner,
+                           {:provider_reading, self(),
+                            Repo.query!("SELECT pg_backend_pid()").rows}
+                         )
+
+                         receive do
+                           :finish -> {:ok, [%{"id" => 1, "domain" => "test"}], :terminal}
+                         end
+                       end)
+            end)
+          end)
+
+        assert_receive {:provider_reading, reader, first_db}, 2_000
+
+        {second, second_ref} =
+          spawn_monitor(fn ->
+            Sandbox.unboxed_run(Repo, fn ->
+              refute Repo.query!("SELECT pg_backend_pid()").rows == first_db
+
+              assert :ok =
+                       FixtureReconciliation.read_provider_page(id, now, fn _, _, _, _ ->
+                         send(owner, :duplicate_provider_read)
+                       end)
+            end)
+          end)
+
+        assert_receive {:DOWN, ^second_ref, :process, ^second, :normal}, 2_000
+        refute_received :duplicate_provider_read
+        send(reader, :finish)
+        assert_receive {:DOWN, ^first_ref, :process, ^first, :normal}, 2_000
+        assert %{position: 0, terminal?: false, unresolved: 1} = status(id)
+      end,
+      :paystack_list
+    )
+  end
+
+  test "provider pages replay around both checkpoint cuts" do
+    with_window(
+      fn id, now ->
+        row = %{"id" => 1, "domain" => "test"}
+        worker = blocked_worker(id, now, :before_checkpoint, {:ok, [row], 1}, :paystack_list)
+        assert %{position: 0, unresolved: 0} = status(id)
+        kill(worker)
+
+        assert :ok =
+                 FixtureReconciliation.read_provider_page(id, DateTime.add(now, 31), fn _,
+                                                                                        _,
+                                                                                        _,
+                                                                                        0 ->
+                   {:ok, [row], 1}
+                 end)
+
+        assert %{position: 1, unresolved: 1} = status(id)
+      end,
+      :paystack_list
+    )
+
+    with_window(
+      fn id, now ->
+        row = %{"id" => 1, "domain" => "test"}
+        worker = blocked_worker(id, now, :progress_committed, {:ok, [row], 1}, :paystack_list)
+        assert %{position: 1, unresolved: 1} = status(id)
+        kill(worker)
+
+        assert :ok =
+                 FixtureReconciliation.read_provider_page(id, DateTime.add(now, 31), fn _,
+                                                                                        _,
+                                                                                        _,
+                                                                                        1 ->
+                   {:ok, [%{"id" => 2, "domain" => "test"}], :terminal}
+                 end)
+
+        assert %{position: 1, unresolved: 2, terminal?: false} = status(id)
+      end,
+      :paystack_list
+    )
+  end
+
+  test "fresh processes resume provider discovery around checkpoint cuts" do
+    with_window(
+      fn id, now ->
+        worker =
+          blocked_worker(
+            id,
+            now,
+            :before_checkpoint,
+            {:ok, [%{"id" => 1, "domain" => "test"}], 1},
+            :paystack_list
+          )
+
+        assert %{position: 0, unresolved: 0} = status(id)
+        kill(worker)
+        recover_provider(id, 0)
+        assert %{position: 1, unresolved: 1} = status(id)
+      end,
+      :paystack_list
+    )
+
+    with_window(
+      fn id, now ->
+        worker =
+          blocked_worker(
+            id,
+            now,
+            :progress_committed,
+            {:ok, [%{"id" => 1, "domain" => "test"}], 1},
+            :paystack_list
+          )
+
+        assert %{position: 1, unresolved: 1} = status(id)
+        kill(worker)
+        recover_provider(id, 1)
+        assert %{position: 2, unresolved: 2} = status(id)
+      end,
+      :paystack_list
+    )
+  end
+
   test "page reader requires the exact independently committed claim" do
     with_window(fn id, now ->
       owner = self()
@@ -207,6 +336,78 @@ defmodule NewYou.Commerce.FixtureReconciliationRecoveryTest do
     assert double <= 2 * single + 2
   end
 
+  test "provider page intake has bounded local reads and SQL after throttling" do
+    for feed <- [:payment, :refund, :dispute], size <- [20, 40] do
+      with_window(
+        fn id, now ->
+          assert :ok =
+                   FixtureReconciliation.read_provider_page(id, now, fn _, _, _, _ ->
+                     {:rate_limited, 120}
+                   end)
+
+          assert %{position: 0, retry_at: retry_at, reason: :rate_limited} = status(id)
+          assert DateTime.diff(retry_at, now) >= 120
+          assert :ok = NewYou.Commerce.ProviderListFixture.expire_cooldown()
+          reads = :counters.new(1, [])
+
+          reader = fn ^feed, _, _, position ->
+            :counters.add(reads, 1, 1)
+            first = position * 20 + 1
+            last = first + 19
+            next = if last == size, do: :terminal, else: position + 1
+            {:ok, Enum.map(first..last, &provider_row(feed, &1, DateTime.add(now, -1))), next}
+          end
+
+          {elapsed, statements} =
+            count_queries(fn ->
+              for offset <- 0..div(size, 20) do
+                assert :ok =
+                         FixtureReconciliation.read_provider_page(
+                           id,
+                           DateTime.add(retry_at, 6 * offset),
+                           reader
+                         )
+              end
+            end)
+
+          assert :counters.get(reads, 1) == div(size, 20) + 1
+
+          assert %{
+                   position: position,
+                   terminal?: true,
+                   unresolved: ^size,
+                   oldest_unresolved_at: %DateTime{}
+                 } = status(id)
+
+          assert position == div(size, 20)
+          assert statements > 0 and statements < 100
+
+          observations =
+            ReconciliationObservation
+            |> Ash.Query.filter(window_id == ^id)
+            |> Ash.read!(authorize?: false)
+
+          assert length(observations) == size
+
+          assert Enum.frequencies_by(observations, &{&1.state, &1.reason}) == %{
+                   {:unresolved, :pending} => size
+                 }
+
+          assert Enum.all?(observations, &(&1.payload["in_window"] == true))
+
+          assert MapSet.new(observations, & &1.payload["provider_object_id"]) ==
+                   MapSet.new(1..size, &Integer.to_string/1)
+
+          IO.puts(
+            "WELL196 provider-shaped intake feed=#{feed} rows=#{size} reads=#{:counters.get(reads, 1)} SQL=#{statements} elapsed_us=#{elapsed}"
+          )
+        end,
+        :paystack_list,
+        feed
+      )
+    end
+  end
+
   defp count_queries(operation) do
     owner = self()
     tracer = spawn(fn -> collect_calls(owner, 0) end)
@@ -235,10 +436,46 @@ defmodule NewYou.Commerce.FixtureReconciliationRecoveryTest do
     end
   end
 
-  defp with_window(callback) do
+  defp provider_row(:payment, id, now),
+    do: %{
+      "id" => id,
+      "domain" => "test",
+      "reference" =>
+        id |> Integer.to_string(16) |> String.downcase() |> String.pad_leading(32, "0"),
+      "created_at" => DateTime.to_iso8601(now)
+    }
+
+  defp provider_row(:refund, id, now),
+    do: %{
+      "id" => id,
+      "transaction" => id,
+      "domain" => "test",
+      "created_at" => DateTime.to_iso8601(now)
+    }
+
+  defp provider_row(:dispute, id, now),
+    do: %{
+      "id" => id,
+      "status" => "pending",
+      "domain" => "test",
+      "createdAt" => DateTime.to_iso8601(now),
+      "transaction" => %{
+        "id" => id,
+        "reference" => "ref",
+        "amount" => 100,
+        "currency" => "ZAR",
+        "domain" => "test"
+      }
+    }
+
+  defp with_window(callback, source \\ :local_fixture, feed \\ :payment) do
     Sandbox.unboxed_run(Repo, fn ->
       now = DateTime.add(DateTime.utc_now(), -120)
-      {:ok, window} = FixtureReconciliation.open(:payment, DateTime.add(now, -60), now, now)
+
+      {:ok, window} =
+        if source == :paystack_list,
+          do: FixtureReconciliation.open_provider(feed, DateTime.add(now, -60), now, now),
+          else: FixtureReconciliation.open(:payment, DateTime.add(now, -60), now, now)
 
       try do
         callback.(window.id, now)
@@ -259,22 +496,26 @@ defmodule NewYou.Commerce.FixtureReconciliationRecoveryTest do
     end)
   end
 
-  defp blocked_worker(id, now, stage, result) do
+  defp blocked_worker(id, now, stage, result, source \\ :local_fixture) do
     owner = self()
     handler = {__MODULE__, make_ref()}
     :ok = :telemetry.attach(handler, @checkpoint, &__MODULE__.pause/4, {owner, stage})
     on_exit(fn -> :telemetry.detach(handler) end)
 
-    {pid, ref} = spawn_monitor(fn -> read_at_checkpoint(id, now, result) end)
+    {pid, ref} = spawn_monitor(fn -> read_at_checkpoint(id, now, result, source) end)
 
     assert_receive {:checkpoint, ^pid, ^stage}, 2_000
     {pid, ref, handler}
   end
 
-  defp read_at_checkpoint(id, now, result) do
+  defp read_at_checkpoint(id, now, result, source) do
     Sandbox.unboxed_run(Repo, fn ->
       Process.put({__MODULE__, :pause}, true)
-      FixtureReconciliation.read_page(id, now, fn _, _, _, 0 -> result end)
+      reader = fn _, _, _, 0 -> result end
+
+      if source == :paystack_list,
+        do: FixtureReconciliation.read_provider_page(id, now, reader),
+        else: FixtureReconciliation.read_page(id, now, reader)
     end)
   end
 
@@ -301,6 +542,16 @@ defmodule NewYou.Commerce.FixtureReconciliationRecoveryTest do
       FreshMix.command(["run", "--no-compile", "test/proof/well235_reconciliation_restart.exs"])
 
     input = Jason.encode!(%{window_id: id, position: position})
+
+    assert %{status: :ok, cleanup: :confirmed, marker: :well235_completed} =
+             P815Port.run(program, args, input, 60_000)
+  end
+
+  defp recover_provider(id, position) do
+    {program, args} =
+      FreshMix.command(["run", "--no-compile", "test/proof/well235_reconciliation_restart.exs"])
+
+    input = Jason.encode!(%{provider_window_id: id, position: position})
 
     assert %{status: :ok, cleanup: :confirmed, marker: :well235_completed} =
              P815Port.run(program, args, input, 60_000)

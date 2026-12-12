@@ -4,11 +4,12 @@
   "purpose": "Offer and accept an exact versioned Assessment, Plan or bundle in TEST. Preserve component allocations and prevent a competing ordinary Assessment sale while credit or the accepted obligation blocks admission. Local DEV also supports one explicitly configured R399 self-purchase for Paystack TEST.",
   "implementing_tickets": [
     "WELL-197",
-    "WELL-198"
+    "WELL-198",
+    "WELL-291"
   ],
   "implementation_revision": {
-    "git_sha": "bfb78b24e1a2862035e35a00a61f38173f0504a8",
-    "semantics": "WELL-197 S1 with Master Gate corrections for terminal Assessment reconciliation and integrated Identity owner reviews. WELL-190 adds explicit local DEV approval for one synthetic self-payer and exact versioned Plan. It leaves Assessment, bundle, fixture-only authorities and production activation excluded from DEV. WELL-198 composes the same owner boundary for the exact locale-approved quote and original hosted attempt in the provider-disabled TEST fixture."
+    "git_sha": "63e1913ac5727b68fcd074e36a0db5977aad6196",
+    "semantics": "WELL-197 S1 with Master Gate corrections for terminal Assessment reconciliation and integrated Identity owner reviews. WELL-190 adds explicit local DEV approval for one synthetic self-payer and exact versioned Plan. It leaves Assessment, bundle, fixture-only authorities and production activation excluded from DEV. WELL-198 composes the same owner boundary for the exact locale-approved quote and original hosted attempt in the provider-disabled TEST fixture. WELL-291 applies DEC-329 at standalone Assessment and bundle admission."
   },
   "authoritative_domain": "NewYou.Commerce",
   "collaborating_domains": [
@@ -40,7 +41,7 @@
     {
       "domain": "NewYou.Temperament",
       "interface": "latest_paid_assessment_delivery/1",
-      "ownership": "Successful complete paid Assessment delivery provenance. Explicit TEST fixture absence is authoritative within the bounded scope.",
+      "ownership": "Successful complete paid Assessment delivery timestamp and its Africa/Johannesburg civil anniversary derived in the same Ash read. Explicit TEST fixture absence is authoritative within the bounded scope.",
       "source_ids": [
         "delivery",
         "delivery_fixture"
@@ -687,7 +688,7 @@
       ]
     },
     {
-      "summary": "Commerce reads ordinary-credit and successful-delivery evidence under the Privacy subject lock. Premium evidence and Plan-only eligibility remain independent.",
+      "summary": "Commerce reads ordinary-credit and successful-delivery evidence under the Privacy subject lock. Commerce admits at or after the Johannesburg anniversary, clamping local 29 February to 28 February. Closing a credit does not erase retained delivery history. Premium evidence and Plan-only eligibility remain independent.",
       "source_ids": [
         "assessment",
         "credit",
@@ -801,6 +802,7 @@
       "cases": [
         "Available, held and released ordinary credit",
         "Premium independence, contradictory and missing history, anniversary",
+        "Johannesburg anniversary before, at and after both local leap crossovers and an ordinary date, with closed credit and replay",
         "Empty-scope Identity owner review"
       ],
       "proves": "Correct Assessment interlocks while Plan remains eligible.",
@@ -963,7 +965,7 @@
       "id": "admission",
       "path": "lib/new_you/commerce/offer_admission.ex",
       "symbol": "defmodule NewYou.Commerce.OfferAdmission",
-      "sha256": "6325f50290393a1caf8f9f4d3fcbeaa94f79ab562c7828bda52ad66beba37e7c"
+      "sha256": "f5863cf1b0cd9170f41d207e26e3562f65f03fa3f40540756b1836a08d45ab7f"
     },
     {
       "id": "quote",
@@ -981,7 +983,7 @@
       "id": "assessment",
       "path": "lib/new_you/commerce/assessment_admissions.ex",
       "symbol": "defmodule NewYou.Commerce.AssessmentAdmissions",
-      "sha256": "5fda75f75eb71b918ed8479b47da6f802a3c1503b886aca9940ce0f297864c55"
+      "sha256": "6c6f034d18ca601fc6d559117ac3be512e6101b623edf117fd5b4e610f16c74e"
     },
     {
       "id": "claim",
@@ -993,7 +995,7 @@
       "id": "payment",
       "path": "lib/new_you/commerce.ex",
       "symbol": "def apply_payment_observation",
-      "sha256": "67390891a8f6c0e9722d030a3f9d1ffe66a6578e2104bdae8cb859af8faf2b8d"
+      "sha256": "333912faf2fb485aecad6c9e08ea04c6e74edad5756177baa8d351947ac1ce67"
     },
     {
       "id": "consequence",
@@ -1017,13 +1019,13 @@
       "id": "privacy",
       "path": "test/support/privacy/synthetic_suppression.ex",
       "symbol": "def locked_status",
-      "sha256": "3af256de9d48363a41075d0f8becf6fc7ec3a929a8c49e81e90bd4be6b0ad210"
+      "sha256": "eafa121cf31afc857430d5cf18fd0c09312f71fb7c5b36edce2b8ae268e7c2d5"
     },
     {
       "id": "credit",
       "path": "lib/new_you/entitlements.ex",
       "symbol": "def ordinary_assessment_credit",
-      "sha256": "5082ed1b2e924b3f41427b647a62536644606ad1a12c1a59cf87215cbc3bfdd3"
+      "sha256": "6c936e8809a17cd4347ffa6eaeab8e91a318ef49bb75443d2b69da31332d6883"
     },
     {
       "id": "credit_resource",
@@ -1041,13 +1043,13 @@
       "id": "delivery",
       "path": "lib/new_you/temperament.ex",
       "symbol": "def latest_paid_assessment_delivery",
-      "sha256": "a947c2587469266f9843a55f9d0f3d0428a4765000494ffd434e51113b67915b"
+      "sha256": "1eb50d4819b883218dd5fba631cc2ed8559339c22e1db8f67e1173509f8d9d8a"
     },
     {
       "id": "delivery_resource",
       "path": "lib/new_you/temperament/assessment_delivery_evidence.ex",
       "symbol": "defmodule NewYou.Temperament.AssessmentDeliveryEvidence",
-      "sha256": "290bc403ea71a1766b8d350c1f8dc2a75c27cb526fd1e95670881a08508244d4"
+      "sha256": "83d0f9093d0889757cce3a190a608158cce3da3a62422daff9de0799aea37057"
     },
     {
       "id": "delivery_fixture",
@@ -1083,7 +1085,7 @@
       "id": "eligibility_test",
       "path": "test/new_you/commerce/assessment_admission_test.exs",
       "symbol": "only a successful delivery sets the annual anchor",
-      "sha256": "cdf57faa6435049b1c5a48f8307620e939651d903deb58470d913e11e70f3ec1"
+      "sha256": "8417350b6f09e18596f107338b4a7774f18c3bde1fa3c1ad0f7d171e8ae7d577"
     },
     {
       "id": "race_test",
@@ -1101,7 +1103,7 @@
       "id": "migration_test",
       "path": "test/new_you/commerce/migration_roundtrip_test.exs",
       "symbol": "versioned migrations roundtrip legacy P1 and E2a",
-      "sha256": "39eb17d9e9aadeb58a6c50fd43b5662d9c68bbecfb061ba4ff9456f80742f8f3"
+      "sha256": "2ba813ea29322091678263c46508d9be11445002396d3d3b79fd604d43d24e81"
     },
     {
       "id": "restart",

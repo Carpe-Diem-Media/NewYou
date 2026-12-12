@@ -1,16 +1,19 @@
 {
   "schema_version": 1,
   "capability_id": "commerce.hosted_payment_evidence",
-  "purpose": "Qualify and recover evidence for the original hosted claim. Eligible Assessment, Plan and bundle use provider-disabled local TEST. Genuine DEV Paystack TEST recovery is operation-scoped and standalone Plan-only. Commerce owns payment qualification and its durable consequence. Entitlements owns component effects.",
+  "purpose": "Qualify and recover evidence for the original hosted claim. Eligible Assessment, Plan and bundle use provider-disabled local TEST. Genuine DEV Paystack TEST recovery is operation-scoped and standalone Plan-only. WELL-262 lets TEST qualify a persisted Paystack TEST receipt for a claimed standalone Plan dispatch through apply_hosted_payment_evidence/1 using TEST snapshot and privacy checks; DEV reconciliation authority is not exercised. Commerce owns payment qualification and its durable consequence. Entitlements owns component effects.",
   "implementing_tickets": [
     "WELL-219",
     "WELL-191",
     "WELL-224",
-    "WELL-198"
+    "WELL-198",
+    "WELL-262",
+    "WELL-288",
+    "WELL-289"
   ],
   "implementation_revision": {
-    "git_sha": "534633b7ad8325554214875d42f22436147a8ad6",
-    "semantics": "WELL-219 fixture receipt, WELL-191 DEV-only Voelgoedwinkel Paystack TEST recovery, and WELL-224 bounded failure diagnostics. WELL-198 adds three-product local TEST checkout, exact component recovery and scoped browser status. The live TEST checkout adapts draft PR #339\u2019s responsive review and status layout and uses the canonical approval packet. A current unexpired Verify reservation supplies the active verification phase. The Chromium proof runs the owning scheduled Verify after handoff and reconnects to the original result. The payer projection classifies a transient Verify read failure without issuing a new payment request. The proof covers actor and session denial, ambiguous handoff, receipt-correction messages, Chromium accessibility semantics and bounded status reads. Master Gate corrections bind the display reason to the current Verify reservation, gate all checkout status and actions on the approved accepted fixture, and allow localized handoff without changing accepted disclosure identity. The founder-approved review places the complete disclosure before acceptance in document and visual order."
+    "git_sha": "0e1441ea7eb4af1a0af0ac38d85d38a15663a3c6",
+    "semantics": "WELL-219 fixture receipt, WELL-191 DEV-only Voelgoedwinkel Paystack TEST recovery, and WELL-224 bounded failure diagnostics. WELL-198 adds three-product local TEST checkout, exact component recovery and scoped browser status. The live TEST checkout adapts draft PR #339\u2019s responsive review and status layout and uses the canonical approval packet. A current unexpired Verify reservation supplies the active verification phase. The Chromium proof runs the owning scheduled Verify after handoff and reconnects to the original result. The payer projection classifies a transient Verify read failure without issuing a new payment request. The proof covers actor and session denial, ambiguous handoff, receipt-correction messages, Chromium accessibility semantics and bounded status reads. Master Gate corrections bind the display reason to the current Verify reservation, gate all checkout status and actions on the approved accepted fixture, and allow localized handoff without changing accepted disclosure identity. The founder-approved review places the complete disclosure before acceptance in document and visual order. Signed DEV Paystack dispute events are rejected as unsupported before persistence; they create no dispute receipt, case, effect or job. Controlled TEST dispute fixtures use the durable receipt path before acknowledgement. The verified checkout status page can also show a separate payer refund-history section supplied by the commercial authority capability (WELL-277); its S2 status, copy packet and disclosure identities are unchanged. For bundle purchases the status read includes that refund-history read, whose bounded qualification and disclosure evidence add 12 statements and whose two access revalidation reads add 24, and the post-observation snapshot re-read, which authenticates the session and applies current party Privacy, adds 12 in place of the earlier 7-statement session recheck, so the bundle status budget rose from 57 to 105; Assessment and Plan status reads do not call it. The stale-review 409 page shares the status template with no refund section. WELL-289. The TEST Phoenix Resume action and external redirect require a retained URL. A claimed attempt without a URL stays on its original status page. Bounded Verify retains the original claim across abandonment, timeout and miss through qualified late success."
   },
   "authoritative_domain": "NewYou.Commerce",
   "collaborating_domains": [
@@ -165,12 +168,13 @@
         "Locks and classifies evidence. Ordinary charge success can establish one primary payment and consequence. A qualified excess observation stays scheduled while awaiting its primary. Once the primary qualifies it can establish one distinct collection and payer obligation."
       ],
       "caller_constraints": [
-        "Provider-disabled local TEST admits eligible Assessment, Plan and bundle. Genuine DEV admits only authorised standalone Plan evidence. Commerce rechecks scope, purchase binding, amount, currency, original reference and current party Privacy."
+        "Provider-disabled local TEST admits eligible Assessment, Plan and bundle. Genuine DEV admits only authorised standalone Plan evidence. TEST also admits a :voelgoedwinkel/:test receipt for a claimed card dispatch with the same reference, integration and environment, still standalone Plan-only, with no transport or credential. Commerce rechecks scope, purchase binding, amount, currency, original reference and current party Privacy."
       ],
       "source_ids": [
         "commerce",
         "receipt",
-        "accepted_source"
+        "accepted_source",
+        "paystack_qualification_tests"
       ]
     }
   ],
@@ -254,13 +258,21 @@
       ]
     },
     {
-      "summary": "The TEST Phoenix page shows the effective authorized offer with the canonical bilingual copy. A scoped review token binds the actor, locale and immutable quote. The handoff recovers the original claim or starts it through Commerce and emits only the retained capability in the response header. Status reads current payer payment and recipient Entitlements separately.",
+      "summary": "The TEST Phoenix page shows the effective authorized offer with the canonical bilingual copy. A scoped review token binds the actor, locale and immutable quote. The handoff recovers the original claim or starts it through Commerce and emits a Location only for an eligible retained URL. Without that URL the status page omits Resume and direct submission returns to status. Status reads current payer payment and recipient Entitlements separately.",
       "source_ids": [
         "s2_checkout",
         "s2_copy",
         "s2_status",
         "commerce",
         "entitlements"
+      ]
+    },
+    {
+      "summary": "In TEST, provider-shaped List discovery schedules guarded loopback Verify for a claimed matching dispatch. Qualified receipt and Commerce owner paths remain the source of payment truth.",
+      "source_ids": [
+        "dispatch",
+        "evidence",
+        "receipt"
       ]
     }
   ],
@@ -298,7 +310,7 @@
           "Claimed eligible Assessment, Plan or bundle in local TEST, or an authorised standalone Plan in genuine DEV. Match the original scope and reference, exact accepted amount and currency, lossless transaction ID and current party Privacy."
         ],
         "side_effects": [
-          "Commit or replay one verified primary payment and its durable consequence for the immutable accepted component set. Entitlements separately applies those components."
+          "Commit or replay one verified primary payment and its durable consequence for the immutable accepted component set. Entitlements applies Assessment and Plan independently from their own evidence. A Plan-only terminal effect does not choose the Assessment outcome; the admission and consequence are acknowledged only against the exact Assessment right or processed Assessment correction. Delayed original Plan delivery under restored authority rechecks current payer and recipient privacy before materialisation."
         ],
         "terminal": true,
         "source_ids": [
@@ -436,7 +448,7 @@
       ]
     },
     {
-      "summary": "An Assessment-bearing TEST payment creates one recoverable consequence for the immutable component set. Entitlements rechecks current recipient and correction facts and applies the components under the purchase lock. The component transaction and its acknowledgement roll back together.",
+      "summary": "An Assessment-bearing TEST payment creates one recoverable consequence for the immutable component set. Entitlements checks current recipient privacy and correction facts for component delivery, and rechecks both payer and recipient privacy before every component materialized under restored authority. Assessment and Plan apply independently under the purchase lock, and committed rights are reused on replay. A privacy-withheld restored bundle leaves the admission unreconciled and consequence outstanding. Commerce accepts only the exact Assessment right or processed Assessment correction as admission resolution. Component application, admission reconciliation, and consequence acknowledgement roll back together.",
       "source_ids": [
         "commerce",
         "entitlements",
@@ -544,7 +556,7 @@
         "F-01/F-02/F-07 non-TEST build disallows fixture operations",
         "PF-07 production excludes Req-dependent Initialize and Verify diagnostics"
       ],
-      "proves": "The TEST ingress, workers and Verify builder are absent from non-TEST bytecode and the owner APIs deny fixture execution.",
+      "proves": "The TEST ingress, workers and Verify builder are absent from non-TEST bytecode and the owner APIs deny fixture execution. The production proof checks that compiled Commerce modules have no Req, Finch or Mint imports, even with Req installed for AshAuthentication.",
       "limits": "Build and bytecode assertion. No production release or provider call.",
       "source_ids": [
         "disabled",
@@ -665,6 +677,34 @@
         "s2_correction_status",
         "s2_status"
       ]
+    },
+    {
+      "path": "test/new_you/commerce/paystack_refund_source_test.exs",
+      "cases": [
+        "a Commerce-qualified Paystack payment is restored by a won dispute",
+        "a Commerce-qualified Paystack payment ends on a lost dispute and stale success replays",
+        "Paystack TEST receipts qualify only against the exact claimed dispatch",
+        "stale signed charge success ingress cannot resurrect access after dispute finality"
+      ],
+      "proves": "WELL-262: a TEST provider-scoped checkout claims the dispatch over a loopback Initialize. A persisted Verify-shaped :voelgoedwinkel receipt then qualifies through apply_hosted_payment_evidence as :applied, with one primary payment carrying provider receipt and transaction IDs and one automatically established Plan consequence. The owner delivery action creates the right. Separate purchases prove won-dispute restoration and lost-dispute ending. A later same-source success receipt classifies as :replayed with the same payment and consequence and no right. Amount, currency, requested-reference, unknown-reference, foreign-integration, unclaimed-dispatch and Paystack webhook excess receipts quarantine as :source_mismatch with no payment or consequence. Signed fixture ingress of a stale success records a :local_fixture receipt that quarantines as foreign.",
+      "limits": "Receipt-level proof: receipts are persisted directly, not through signed Paystack HTTP ingress. Synthetic identifiers and dispute events; no Paystack request, credential or provider stage evidence. Receipt environment is always :test, so environment isolation rests on the dispatch match and the TEST-only guard. DEV-only reconciliation settings, snapshot and privacy variants are not exercised.",
+      "source_ids": [
+        "paystack_qualification_tests"
+      ]
+    },
+    {
+      "path": "test/new_you/commerce/integrated_workload_test.exs",
+      "cases": [
+        "IW-01 through IW-04: two committed contenders, four signed deliveries, held Verify, 503, eligible retry and exact Plan effects",
+        "IW-05: matured owner occurrences, late facts, unknown truth and processed Plan refund",
+        "IW-06: bounded disposable TEST measurements"
+      ],
+      "proves": "B fulfils while A waits. Independent row probes and worker intervals show overlap. Distinct verified obligations count once. A processed full Plan refund restates 2/2 to 1/1 and preserves the ended grant.",
+      "limits": "Application CI requires the isolated workload job and its same-attempt execution evidence. Locally run the launcher through disposable TEST. Only the metric examples run in ordinary TEST. Manual workers, sampled pool pressure and a controlled eligibility clock establish no production percentile or capacity. Ash create timestamps describe occurrences.",
+      "source_ids": [
+        "integrated_workload",
+        "isolated_launcher"
+      ]
     }
   ],
   "safe_extensions": [
@@ -759,7 +799,8 @@
     "A legacy claim without an authenticated listener pin remains visible and cannot send a Verify request. Qualified signed evidence can still settle it. A failed TLS handshake can reach a reused loopback socket before HTTP begins.",
     "The real provider fields and foreign key are separate from fixture payment fields. The migration refuses rollback when genuine receipts, payments or scheduled obligations would be lost.",
     "WELL-198 browser and component-recovery proof applies only to provider-disabled local TEST. Genuine DEV remains standalone Plan-only within existing operation-specific authority. The linked acceptance matrix preserves separate provider and release obligations, Hallmark baseline findings and intermittent failure history. WELL-198 does not authorize production or public release.",
-    "WELL-235 adds separate TEST discovery provenance and delegates qualification to this same owner path. Known-reference recovery and DEV Paystack TEST remain independent. See commerce.fixture_reconciliation."
+    "WELL-235 adds separate TEST discovery provenance and delegates qualification to this same owner path. Known-reference recovery and DEV Paystack TEST remain independent. See commerce.fixture_reconciliation.",
+    "WELL-262 TEST qualification of :voelgoedwinkel receipts is offline receipt-level proof. It grants no empirical Paystack PASS and leaves DEV and non-TEST qualification unchanged."
   ],
   "follow_up_tickets": [
     "WELL-191",
@@ -783,31 +824,31 @@
       "id": "commerce",
       "path": "lib/new_you/commerce.ex",
       "symbol": "def apply_hosted_payment_evidence(id)",
-      "sha256": "67390891a8f6c0e9722d030a3f9d1ffe66a6578e2104bdae8cb859af8faf2b8d"
+      "sha256": "333912faf2fb485aecad6c9e08ea04c6e74edad5756177baa8d351947ac1ce67"
     },
     {
       "id": "checkout",
       "path": "lib/new_you/commerce/hosted_checkout.ex",
       "symbol": "defp claim(",
-      "sha256": "d222e8b080a0a559a9e77a0b458956d0ac992e037e7938df6ff42c2d7c1a3599"
+      "sha256": "03633dd0223ba8e065c62f23df3b821786bad9706f704c0d98333371c17e3410"
     },
     {
       "id": "dispatch",
       "path": "lib/new_you/commerce/hosted_dispatch.ex",
       "symbol": "trigger :verify_fixture_reference",
-      "sha256": "38cb44dd4ee8320353896a597c2cc4a3a432966319fb80c040347cdf06e9ada7"
+      "sha256": "ffe053cd24b8aceda1dca0dedc6f6316b1c7f26b67bf8da1f33c50271a6fb482"
     },
     {
       "id": "evidence",
       "path": "lib/new_you/commerce/hosted_payment_evidence.ex",
       "symbol": "def verify_due(id)",
-      "sha256": "c385588f35438566dce4108b07595a53dd86e5409b3bd5996f5940d9899a347c"
+      "sha256": "27753b34c6352131c0d94384730df5b199e4f43c378fbce2098ac5f11e581841"
     },
     {
       "id": "receipt",
       "path": "lib/new_you/commerce/hosted_payment_receipt.ex",
       "symbol": "identity :source_evidence",
-      "sha256": "d60637ed34c85b43100c4636833b53c470b45d59286ff8be58e2a38bb78e1eda"
+      "sha256": "234a44eb4360e078fd761851f4b721fa15586e8fdcd17a04108845e1c992e248"
     },
     {
       "id": "receipt_action",
@@ -825,7 +866,7 @@
       "id": "payment",
       "path": "lib/new_you/commerce/verified_payment.ex",
       "symbol": "identity :fixture_transaction",
-      "sha256": "2a4a75a19f209273470c155da4a64763ed1aec1c581641e452119b3e3e5ced68"
+      "sha256": "20c3cb478dce92a269aa3197123cd4c8a37abe229da9ab281c9c2d5cf0aea58b"
     },
     {
       "id": "consequence",
@@ -837,19 +878,19 @@
       "id": "entitlements",
       "path": "lib/new_you/entitlements.ex",
       "symbol": "def grant_paid_plan(consequence_id)",
-      "sha256": "5082ed1b2e924b3f41427b647a62536644606ad1a12c1a59cf87215cbc3bfdd3"
+      "sha256": "6c936e8809a17cd4347ffa6eaeab8e91a318ef49bb75443d2b69da31332d6883"
     },
     {
       "id": "accepted_source",
       "path": "lib/new_you/commerce/offer_admission.ex",
       "symbol": "def bound_snapshot(purchase)",
-      "sha256": "6325f50290393a1caf8f9f4d3fcbeaa94f79ab562c7828bda52ad66beba37e7c"
+      "sha256": "f5863cf1b0cd9170f41d207e26e3562f65f03fa3f40540756b1836a08d45ab7f"
     },
     {
       "id": "transport",
       "path": "lib/new_you/commerce/paystack_checkout.ex",
       "symbol": "def build_verify(reference",
-      "sha256": "47414bc581f084ce2e7f8ec49a706fed2dbf3b4e35cb9a4c7728d3c5552375f4"
+      "sha256": "dc5ff2ee4db241b8e1da64548efddd22dc1e1c9737bd7dcacee880039979d203"
     },
     {
       "id": "endpoint",
@@ -873,13 +914,13 @@
       "id": "test",
       "path": "test/new_you/commerce/hosted_payment_evidence_test.exs",
       "symbol": "defmodule NewYou.Commerce.HostedPaymentEvidenceTest",
-      "sha256": "ce10d4d7915c2d1e9a84dff3053882dfb5c708de67e3eac658b397ed82262e23"
+      "sha256": "9cbd8989f70bd1bdc2a2da59faf810e33ac5d8c64b6281150c1371ab1c294a9a"
     },
     {
       "id": "fixture_cleanup",
       "path": "test/support/proof/p8_05.ex",
       "symbol": "defp cleanup_hosted_fixture_evidence(",
-      "sha256": "523ba46a690fa65df4171a682b2c122fa5241e105d89a2ed2189f6912a7923a2"
+      "sha256": "75bc77e7ed54b80ade1cc97b773165d74a9a0c9e8de581dc05ebc53dadbcf688"
     },
     {
       "id": "fixture_ownership",
@@ -891,7 +932,7 @@
       "id": "bandit",
       "path": "test/support/commerce/hosted_checkout_receiver.ex",
       "symbol": "def with_bound_receiver",
-      "sha256": "67ade54b2431ad1c761131a688198e6b4e8717ed68e250ed8ccfb76d092ee93b"
+      "sha256": "46d8a78d871773bc7dd6d4a80afefc9eb22e411bb8c3b9dce897b9b26d443c90"
     },
     {
       "id": "restart",
@@ -903,13 +944,13 @@
       "id": "disabled",
       "path": "test/proof/well218_provider_disabled.exs",
       "symbol": "WELL-219 fixture ingress, Verify and settlement exclusion passed",
-      "sha256": "e746abe6c3e87ca3ca203f52c5440d4a8b709ec9530190a3c9a65be78b830917"
+      "sha256": "f0e52f8b8596d698f5875ac656902390d8f4c03b7dd00cd025dd8ced7eabe0c9"
     },
     {
       "id": "migration_test",
       "path": "test/new_you/commerce/migration_roundtrip_test.exs",
       "symbol": "payment evidence migration preserves legacy rows",
-      "sha256": "39eb17d9e9aadeb58a6c50fd43b5662d9c68bbecfb061ba4ff9456f80742f8f3"
+      "sha256": "2ba813ea29322091678263c46508d9be11445002396d3d3b79fd604d43d24e81"
     },
     {
       "id": "audit_pattern",
@@ -939,19 +980,19 @@
       "id": "actual_observation",
       "path": "lib/new_you/commerce/paystack_payment_observation.ex",
       "symbol": "defmodule NewYou.Commerce.PaystackPaymentObservation",
-      "sha256": "4cdd7a512b4cc7696c27ae203685eec167dbb15c84053b166a8031957a8c0cc8"
+      "sha256": "2bad6b57922809ec348f6104c9cbc4c269cb28c6641575dc4c3bc2f7d2e9017c"
     },
     {
       "id": "actual_settings",
       "path": "lib/new_you/commerce/paystack_test_integration.ex",
       "symbol": "def webhook_settings",
-      "sha256": "6805d480ac63ee209c573f1a6fe09a81799735aecb64547fecfce5caab533b4f"
+      "sha256": "d25bdaca7dd01085ded01c801a0a1c8d6fa38fef65db71779225a6ab88517f0a"
     },
     {
       "id": "actual_dev_proof",
       "path": "test/proof/well190_dev_checkout.exs",
       "symbol": "defp prove_payment",
-      "sha256": "cc178cdf67f17533cc90eeb830947d42a31b7e7237cfa1996092adcbca4cdc65"
+      "sha256": "3a114aaead24107a1ccc31cfff4135a24e1bddd5ddd6f5a3a679eb4369eb31dd"
     },
     {
       "id": "actual_signature_test",
@@ -981,7 +1022,7 @@
       "id": "shared_verify_gate",
       "path": "lib/new_you/commerce/paystack_verify_gate.ex",
       "symbol": "def complete",
-      "sha256": "63a1721f50710edd772e7a1b8ccc1297ae550024e342937381b8b92459247f5a"
+      "sha256": "789c77ccd76ad2c2e1b7eb30d0be5fa924658fe4fd8c9e429fdf2d2884cfc4b1"
     },
     {
       "id": "verify_gate_migration",
@@ -999,7 +1040,7 @@
       "id": "response_catalogue",
       "path": "lib/new_you/commerce/paystack_response.ex",
       "symbol": "defmodule NewYou.Commerce.PaystackResponse",
-      "sha256": "a1639efcac793aee51d7775bfebfa9eba53e4d934fb54565168fcd68bdda9c2c"
+      "sha256": "29af3d54719bd09ae2745f20adabc48ceeaa793dd72c81c7a699da3635f2bec4"
     },
     {
       "id": "response_catalogue_test",
@@ -1035,19 +1076,19 @@
       "id": "s2_checkout",
       "path": "lib/new_you_web/controllers/checkout_controller.ex",
       "symbol": "def handoff(",
-      "sha256": "600c8e1b10031549a81065b1342932a794d88b599a29d074d379c729362ba144"
+      "sha256": "0b94c8aafcb09f7c24509dd91d8bd6cebe361f278936d220956db2e1b52ab79c"
     },
     {
       "id": "s2_copy",
       "path": "lib/new_you_web/checkout_copy.ex",
       "symbol": "def eligible_disclosure?(",
-      "sha256": "70bc5049993c1f46102c10de4b8f3b2ab37b51f918ace48a3ed165778f5e4e23"
+      "sha256": "e54e5636e590e5e42eab0a6ca945829f517dec95435df9eae2683c904ff135f2"
     },
     {
       "id": "s2_status",
       "path": "lib/new_you_web/controllers/checkout_status_controller.ex",
       "symbol": "def show(",
-      "sha256": "11669feafa589b8415fd62d1b0c3970d1a1e2a672ea129116d296c532c70f45f"
+      "sha256": "f9f9a4fcb526b4438c30d2055e7fa5c372779b3456dabb0c199e4a8e841b57f9"
     },
     {
       "id": "s2_browser",
@@ -1065,7 +1106,7 @@
       "id": "s2_correction_status",
       "path": "test/new_you/commerce/hosted_refund_test.exs",
       "symbol": "defp assert_approved_correction_status(",
-      "sha256": "e85a4cef00586c305cc3baa8a6456c290ad56b0b0c421e1e3df71ec68568fd0f"
+      "sha256": "df07fc98c820cc6a4b03aa1f404ec067ead857a026281dd3fe8065c971e65528"
     },
     {
       "id": "s2_verify_observation_migration",
@@ -1078,6 +1119,24 @@
       "path": "lib/new_you_web/controllers/checkout_status_html/review.html.heex",
       "symbol": "data-checkout-review",
       "sha256": "2db8cf85cab3aa02188e8b948f9282a9bbf1b3064640fc1ce34e13f325bd8d00"
+    },
+    {
+      "id": "paystack_qualification_tests",
+      "path": "test/new_you/commerce/paystack_refund_source_test.exs",
+      "symbol": "defp commerce_qualified_plan(opts",
+      "sha256": "9689f91d1576e54b9e4b1a0e5cff782593849ae0feb3c12b85a7be3737be1895"
+    },
+    {
+      "id": "integrated_workload",
+      "path": "test/new_you/commerce/integrated_workload_test.exs",
+      "symbol": "defmodule NewYou.Commerce.IntegratedWorkloadTest",
+      "sha256": "6e943358ba40f0a4b164141afaa4cc0d90b5388429a595d3fb5f22efd533328c"
+    },
+    {
+      "id": "isolated_launcher",
+      "path": "test/proof/well288_workload.sh",
+      "symbol": "unshare --user",
+      "sha256": "7f958d70f7985534f7ab23511f3a1f20cd973311004ef4ad4ba75f78b4844997"
     }
   ]
 }

@@ -22,7 +22,7 @@ defmodule NewYou.Commerce.ReconciliationObservation do
         octet_length(digest) = 32 AND attempts BETWEEN 0 AND 6 AND
         (payload IS NULL OR (jsonb_typeof(payload) = 'object' AND octet_length(payload::text) <= 512)) AND
         ((state = 'resolved' AND payload IS NOT NULL AND due_at IS NULL AND reason IS NULL) OR
-         (state = 'unresolved' AND reason IS NOT NULL AND (payload IS NULL) = (due_at IS NULL)))
+         (state = 'unresolved' AND reason IS NOT NULL AND ((payload IS NULL) = (due_at IS NULL) OR (attempts = 6 AND due_at IS NULL))))
         """
     end
 
@@ -68,7 +68,7 @@ defmodule NewYou.Commerce.ReconciliationObservation do
 
       create :capture do
         public? false
-        accept [:window_id, :digest, :payload, :reason, :due_at]
+        accept [:window_id, :digest, :payload, :state, :reason, :due_at, :page_position]
         upsert? true
         upsert_identity :evidence
         upsert_fields []
@@ -113,10 +113,12 @@ defmodule NewYou.Commerce.ReconciliationObservation do
           :invalid_observation,
           :awaiting_source,
           :owner_unresolved,
+          :contradictory_evidence,
           :owner_failure
         ]
       ]
 
+    attribute :page_position, :integer, constraints: [min: 0]
     attribute :attempts, :integer, allow_nil?: false, default: 0
     attribute :due_at, :utc_datetime_usec
     create_timestamp :inserted_at
@@ -124,6 +126,10 @@ defmodule NewYou.Commerce.ReconciliationObservation do
 
   relationships do
     belongs_to :window, NewYou.Commerce.ReconciliationWindow, allow_nil?: false
+  end
+
+  calculations do
+    calculate :provider_object_id, :string, expr(fragment("? ->> 'provider_object_id'", payload))
   end
 
   identities do

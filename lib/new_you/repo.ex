@@ -20,6 +20,24 @@ defmodule NewYou.Repo do
 
   @before_compile RestrictedQueryTelemetry
 
+  @impl true
+  def init(type, config) do
+    case Application.get_env(:new_you, :campaign_binding) do
+      nil ->
+        super(type, config)
+
+      binding ->
+        if Enum.any?(
+             [:url, :socket, :socket_dir, :endpoints, :migration_repo, :maintenance_database],
+             &(!is_nil(config[&1]))
+           ) do
+          raise ArgumentError, "Alternate Repo targets are unavailable in DevCore campaign mode"
+        end
+
+        super(type, Keyword.merge(config, NewYou.CampaignBinding.repo_options(binding)))
+    end
+  end
+
   @doc """
   Disables SQL telemetry and logging for synchronous queries that use Repo defaults
   and AshPostgres upserts that call the generated bang query.

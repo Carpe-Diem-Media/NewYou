@@ -1,3 +1,5 @@
+Code.require_file("well292_list.exs", __DIR__)
+
 defmodule NewYou.Proof.DevelopmentCheckout do
   @moduledoc false
 
@@ -9,17 +11,21 @@ defmodule NewYou.Proof.DevelopmentCheckout do
     OfferCatalogue,
     PaymentRecoveryMetrics,
     PaystackCheckout,
+    PaystackCampaignTransport,
     PaystackTestIntegration,
     PaystackVerifyGate
   }
 
   alias NewYou.{Commerce, Entitlements, Identity, Privacy, Repo}
+  require Ash.Query
 
   @host ~c"api.paystack.co"
   @scope %{provider: :paystack, integration: :voelgoedwinkel, environment: :test, channel: :card}
   @verify_denial_canary "verify-denial-private-canary"
   @checkout_url "https://checkout.paystack.com/dev-proof-canary"
   @signing_key "whsec_offline_dev_proof_canary"
+  @webhook_integration "123"
+  @webhook_integration_env "NEW_YOU_PAYSTACK_TEST_WEBHOOK_INTEGRATION_ID"
   @transaction 18_446_744_073_709_551_615
   @backfill_version 20_261_129_140_000
   @backfill NewYou.Repo.Migrations.ScheduleLegacyPaystackTestClaims
@@ -48,10 +54,17 @@ defmodule NewYou.Proof.DevelopmentCheckout do
     {:ok, {127, 0, 0, 1}} = :inet.getaddr(@host, :inet)
     {:error, _} = :inet.getaddr(@host, :inet6)
 
-    server = start_receiver(directory)
+    server = NewYou.Proof.PaystackReceiver.start(directory, __MODULE__)
 
     try do
+      if group == "worker" do
+        NewYou.Proof.ListCompatibility.run(directory)
+      else
+        :ok = :public_key.cacerts_load(String.to_charlist(Path.join(directory, "receiver.pem")))
+      end
+
       prove_checkouts(group)
+      prove_dispute_transport_closed(directory)
     after
       Supervisor.stop(server)
     end
@@ -179,7 +192,10 @@ defmodule NewYou.Proof.DevelopmentCheckout do
       timed(scenario, fn -> prove_checkout(scenario, approved_plan) end)
     end
 
-    timed(:shared_verify_cooldown, fn -> prove_shared_verify_cooldown(approved_plan) end)
+    timed(:shared_verify_cooldown, fn ->
+      prove_shared_verify_cooldown(approved_plan)
+      prove_checkout(:checkout_outage, approved_plan)
+    end)
 
     timed(:provider_identity_and_schema, fn ->
       prove_provider_identity_and_schema(approved_plan)
@@ -275,9 +291,81 @@ defmodule NewYou.Proof.DevelopmentCheckout do
     assert_provider_value_absent_from_database(changed_customer.email)
     assert_quiet()
 
+    right_before_dispute = Ash.get!(Entitlements.PlanRight, first_right, authorize?: false)
+    dispute_jobs_before = paystack_dispute_job_count()
+
+    dispute_data = %{
+      "id" => 739_001,
+      "status" => "pending",
+      "domain" => "test",
+      "transaction" => %{
+        "id" => Integer.to_string(first_data.id),
+        "reference" => first_reference,
+        "amount" => first_data.amount,
+        "currency" => first_data.currency,
+        "domain" => "test"
+      }
+    }
+
+    {dispute_raw, dispute_signature} =
+      sign_payment_data(dispute_data, "charge.dispute.create")
+
+    400 = post_webhook(dispute_raw, dispute_signature)
+    dispute_digest = :crypto.hash(:sha256, dispute_raw)
+
+    [] =
+      NewYou.Commerce.PaystackDisputeReceipt
+      |> Ash.Query.filter(digest == ^dispute_digest)
+      |> Ash.read!(authorize?: false)
+
+    [] =
+      NewYou.Commerce.PaystackDisputeCase
+      |> Ash.Query.filter(dispute_id == "739001")
+      |> Ash.read!(authorize?: false)
+
+    ^right_before_dispute = Ash.get!(Entitlements.PlanRight, first_right, authorize?: false)
+    ^dispute_jobs_before = paystack_dispute_job_count()
+
     IO.puts(
       "DEV provider customer and transaction collisions preserved accepted purchase ownership"
     )
+
+    IO.puts("DEV signed dispute events returned HTTP 400 without a receipt, case, effect or job")
+  end
+
+  defp prove_dispute_transport_closed(directory) do
+    root = Path.join(directory, "dispute-transport-denied")
+    File.mkdir_p!(root)
+    File.chmod!(root, 0o700)
+    previous_binding = Application.get_env(:new_you, :campaign_binding)
+    previous_scope = System.get_env("NEW_YOU_PAYSTACK_TEST_APPROVED_DISPUTE_READ_SCOPE")
+
+    try do
+      Application.put_env(:new_you, :campaign_binding, %{
+        ledger_directory: root,
+        expires_at: System.system_time(:second) + 60
+      })
+
+      System.put_env("NEW_YOU_PAYSTACK_TEST_APPROVED_DISPUTE_READ_SCOPE", "739001:1")
+
+      request = Req.new(method: :get, url: "https://api.paystack.co/dispute/739001")
+
+      {:error, :campaign_budget_unavailable} =
+        PaystackCampaignTransport.attach_dispute_read(request, 1)
+
+      [] = File.ls!(root)
+      IO.puts("DEV dispute reads remained denied without reserving a legacy campaign slot")
+    after
+      if is_nil(previous_binding),
+        do: Application.delete_env(:new_you, :campaign_binding),
+        else: Application.put_env(:new_you, :campaign_binding, previous_binding)
+
+      if is_nil(previous_scope),
+        do: System.delete_env("NEW_YOU_PAYSTACK_TEST_APPROVED_DISPUTE_READ_SCOPE"),
+        else: System.put_env("NEW_YOU_PAYSTACK_TEST_APPROVED_DISPUTE_READ_SCOPE", previous_scope)
+
+      File.rm_rf!(root)
+    end
   end
 
   defp prove_schema_evolution(accepted, reference, data) do
@@ -381,6 +469,14 @@ defmodule NewYou.Proof.DevelopmentCheckout do
   defp prove_shared_verify_cooldown(approved_plan) do
     {first, first_reference} = prove_checkout(:cooldown_first, approved_plan)
     {second, second_reference} = prove_checkout(:cooldown_second, approved_plan)
+
+    backlog =
+      for scenario <- [:cooldown_third, :cooldown_fourth, :cooldown_fifth] do
+        {accepted, reference} = prove_checkout(scenario, approved_plan)
+        make_verify_due(accepted.attempt_id)
+        {accepted, reference, scenario, 1}
+      end
+
     make_verify_due(first.attempt_id)
 
     updated = make_verify_due(second.attempt_id)
@@ -410,6 +506,15 @@ defmodule NewYou.Proof.DevelopmentCheckout do
         {:held_verify, ^first_reference, receiver} ->
           try do
             :ok = HostedPaymentEvidence.verify_due(second.attempt_id)
+
+            for {accepted, reference, _, _} <- backlog do
+              :ok = HostedPaymentEvidence.verify_due(accepted.attempt_id)
+
+              %{reference: ^reference, verify_round: 0, verify_after: %DateTime{}} =
+                Ash.get!(HostedDispatch, accepted.attempt_id, authorize?: false)
+
+              [0, 0, 0, 0, 0] = webhook_counts(accepted, reference)
+            end
 
             %{
               reference: ^second_reference,
@@ -441,6 +546,13 @@ defmodule NewYou.Proof.DevelopmentCheckout do
 
     fresh_dev_process("cooldown_verify", second.attempt_id, second_reference, 0)
 
+    for {accepted, reference, _, _} <- backlog do
+      %{reference: ^reference, verify_round: 0, verify_after: %DateTime{}} =
+        Ash.get!(HostedDispatch, accepted.attempt_id, authorize?: false)
+
+      [0, 0, 0, 0, 0] = webhook_counts(accepted, reference)
+    end
+
     %{
       reference: ^second_reference,
       claim_id: ^second_claim,
@@ -456,10 +568,13 @@ defmodule NewYou.Proof.DevelopmentCheckout do
     expire_verify_gate()
     prove_verify_cooldown_write_failure(first, second, second_reference)
 
-    for {accepted, reference, transaction, receipts} <- [
-          {first, first_reference, :cooldown_first, 2},
-          {second, second_reference, :cooldown_second, 1}
-        ] do
+    drain_started = System.monotonic_time(:millisecond)
+
+    for {accepted, reference, transaction, receipts} <-
+          [
+            {first, first_reference, :cooldown_first, 2},
+            {second, second_reference, :cooldown_second, 1}
+          ] ++ backlog do
       System.put_env(
         "NEWYOU_DEV_PROOF_TRANSACTION",
         Integer.to_string(transaction_id(transaction))
@@ -479,6 +594,10 @@ defmodule NewYou.Proof.DevelopmentCheckout do
       [^receipts, 1, 1, 1, 0] = webhook_counts(accepted, reference)
       assert_verify_not_scheduled(accepted.attempt_id)
     end
+
+    IO.puts(
+      "WELL196 verify backlog=5 drained_ms=#{System.monotonic_time(:millisecond) - drain_started}"
+    )
 
     :ok = Ecto.Migrator.down(Repo, @verify_gate_version, @verify_gate_migration, log: false)
     :ok = Ecto.Migrator.up(Repo, @verify_gate_version, @verify_gate_migration, log: false)
@@ -754,14 +873,50 @@ defmodule NewYou.Proof.DevelopmentCheckout do
       2_000 -> raise "DEV proof receiver did not observe Initialize"
     end
 
+    retained = %{retained | authorization_url: nil}
     {:ok, ^retained} = HostedCheckout.recover(credentials, accepted, @scope)
     {:ok, ^retained} = HostedCheckout.initialize(credentials, accepted, @scope)
     assert_quiet()
     :ok = System.put_env("NEW_YOU_PAYSTACK_TEST_RECONCILIATION_ENABLED", "true")
 
-    if recovery == :failure_evidence,
-      do: prove_failure_evidence(accepted, reference, credentials),
-      else: run_checkout_proof(accepted, reference, recovery)
+    case recovery do
+      :failure_evidence -> prove_failure_evidence(accepted, reference, credentials)
+      :checkout_outage -> prove_checkout_outage(accepted, reference, credentials, retained)
+      _ -> run_checkout_proof(accepted, reference, recovery)
+    end
+  end
+
+  defp prove_checkout_outage(accepted, reference, credentials, retained) do
+    verify_observation(accepted.attempt_id, reference, "503")
+    assert_unresolved_reason(credentials, accepted.purchase_id, :awaiting_payment_evidence)
+    [1, 0, 0, 0, 0] = webhook_counts(accepted, reference)
+
+    {:ok, ^accepted} = OfferAdmission.snapshot(credentials, accepted.purchase_id)
+    {:ok, ^retained} = HostedCheckout.recover(credentials, accepted, @scope)
+    {:ok, ^retained} = HostedCheckout.initialize(credentials, accepted, @scope)
+
+    %{rows: [[1, attempt, ^reference]]} =
+      Repo.query!(
+        """
+        SELECT count(*), min(d.attempt_id::text), min(d.reference)
+        FROM commerce_hosted_dispatches d
+        JOIN commerce_plan_purchases p ON p.attempt_id = d.attempt_id
+        WHERE p.operation_id = (
+          SELECT operation_id FROM commerce_plan_purchases WHERE id = $1
+        )
+        """,
+        [Ecto.UUID.dump!(accepted.purchase_id)],
+        log: false
+      )
+
+    true = attempt == accepted.attempt_id
+    assert_quiet()
+    make_verify_due(accepted.attempt_id)
+    perform_due_verify(accepted.attempt_id)
+    assert_verify_seen(reference)
+    deliver_to_accepted_recipient(accepted)
+    [2, 1, 1, 1, 0] = webhook_counts(accepted, reference)
+    accepted.attempt_id
   end
 
   defp prove_failed_initialize_write(accepted, reference, credentials) do
@@ -954,6 +1109,9 @@ defmodule NewYou.Proof.DevelopmentCheckout do
        when recovery in [
               :cooldown_first,
               :cooldown_second,
+              :cooldown_third,
+              :cooldown_fourth,
+              :cooldown_fifth,
               :provider_identity_first,
               :provider_identity_second
             ],
@@ -1224,8 +1382,14 @@ defmodule NewYou.Proof.DevelopmentCheckout do
         signed_webhook(reference)
       end
 
-    200 = post_webhook(raw, signature)
-    200 = post_webhook(raw, signature)
+    if order == :webhook_first do
+      prove_runner_source_guards()
+      prove_loopback_webhook(raw, signature)
+    else
+      200 = post_webhook(raw, signature)
+      200 = post_webhook(raw, signature)
+    end
+
     pending_count = prior_receipts + 1
     [^pending_count, 0, 0, 0, 0] = webhook_counts(accepted, reference)
 
@@ -1324,6 +1488,7 @@ defmodule NewYou.Proof.DevelopmentCheckout do
 
         true = DateTime.compare(due, DateTime.add(before_read, delay)) in [:eq, :gt]
         true = DateTime.compare(due, DateTime.add(after_read, delay)) in [:eq, :lt]
+        IO.puts("WELL196 verify round=#{round} delay_seconds=#{delay} jitter_seconds=0")
 
         %{rows: [["unresolved", ^outcome, diagnostic]]} =
           Repo.query!(
@@ -2140,6 +2305,10 @@ defmodule NewYou.Proof.DevelopmentCheckout do
   defp transaction_id(:initialize_failure), do: @transaction - 14
   defp transaction_id(:initialize_write_failure), do: @transaction - 15
   defp transaction_id(:unexpected_repo_exit), do: @transaction - 16
+  defp transaction_id(:checkout_outage), do: @transaction - 17
+  defp transaction_id(:cooldown_third), do: @transaction - 18
+  defp transaction_id(:cooldown_fourth), do: @transaction - 19
+  defp transaction_id(:cooldown_fifth), do: @transaction - 20
 
   defp make_verify_due(id) do
     attempt = Ash.get!(HostedDispatch, id, authorize?: false)
@@ -2185,12 +2354,135 @@ defmodule NewYou.Proof.DevelopmentCheckout do
     rows
   end
 
+  defp prove_runner_source_guards do
+    alias NewYou.Commerce.PaystackCampaign
+
+    # Enable only the runner's entry guard. Invalid source identities must fail
+    # before transport, even with the DEV checkout settings already loaded.
+    nil = Application.get_env(:new_you, :campaign_binding)
+    Application.put_env(:new_you, :campaign_binding, %{proof: :invalid_source})
+
+    try do
+      {:error, _} = PaystackCampaign.qualify_primary(%{}, Ecto.UUID.generate())
+      {:error, _} = PaystackCampaign.qualify_secondary(Ecto.UUID.generate(), Ecto.UUID.generate())
+      assert_quiet()
+    after
+      Application.delete_env(:new_you, :campaign_binding)
+    end
+  end
+
+  defp prove_loopback_webhook(raw, signature) do
+    endpoint = NewYouWeb.Endpoint
+    original = Application.fetch_env!(:new_you, endpoint)
+    adapter = Bandit.PhoenixAdapter
+    {:error, _} = adapter.server_info(endpoint, :http)
+    true = Oban.config().testing == :manual
+
+    options =
+      NewYou.CampaignBinding.receiver_options(true)
+      |> Keyword.put(:http, ip: {127, 0, 0, 1}, port: 0)
+
+    :ok = Supervisor.terminate_child(NewYou.Supervisor, endpoint)
+    Application.put_env(:new_you, endpoint, Keyword.merge(original, options))
+
+    try do
+      {:ok, _} = Supervisor.restart_child(NewYou.Supervisor, endpoint)
+      {:ok, {{127, 0, 0, 1}, port}} = adapter.server_info(endpoint, :http)
+
+      post = fn body, header ->
+        {:ok, %Req.Response{status: status}} =
+          Req.post("http://127.0.0.1:#{port}/api/webhooks/paystack",
+            body: body,
+            headers: [{"content-type", "application/json"}, {"paystack-signature", header}],
+            retry: false,
+            redirect: false
+          )
+
+        status
+      end
+
+      401 = post.(raw <> " ", signature)
+      200 = post.(raw, signature)
+      200 = post.(raw, signature)
+
+      unidentified_refund = Base.encode16(:crypto.strong_rand_bytes(16), case: :lower)
+
+      {refund_raw, refund_signature} =
+        sign_payment_data(
+          %{
+            reference: unidentified_refund,
+            refund_reference: nil,
+            transaction_reference: "excess-" <> unidentified_refund,
+            integration: String.to_integer(@webhook_integration),
+            id: "123456",
+            domain: "test",
+            currency: "ZAR",
+            amount: 39_900,
+            status: "processed"
+          },
+          "refund.processed"
+        )
+
+      assert_unconfigured_refund_webhook(post, refund_raw, refund_signature)
+
+      401 = post.(refund_raw <> " ", refund_signature)
+      400 = post.(refund_raw, refund_signature)
+      400 = post.(refund_raw, refund_signature)
+
+      query =
+        Ash.Query.filter(
+          NewYou.Commerce.PaystackRefundReceipt,
+          digest == ^:crypto.hash(:sha256, refund_raw)
+        )
+
+      {:ok, false} = Ash.exists(query, authorize?: false)
+      :ok = Supervisor.terminate_child(NewYou.Supervisor, endpoint)
+      {:error, :econnrefused} = :gen_tcp.connect({127, 0, 0, 1}, port, [], 1_000)
+    after
+      Supervisor.terminate_child(NewYou.Supervisor, endpoint)
+      Application.put_env(:new_you, endpoint, original)
+      {:ok, _} = Supervisor.restart_child(NewYou.Supervisor, endpoint)
+    end
+
+    {:error, _} = adapter.server_info(endpoint, :http)
+    assert_quiet()
+    IO.puts("DEV signed webhook reached the loopback listener and stopped cleanly")
+  end
+
+  defp assert_unconfigured_refund_webhook(post, raw, signature) do
+    integration = System.fetch_env!(@webhook_integration_env)
+    System.delete_env(@webhook_integration_env)
+
+    try do
+      503 = post.(raw, signature)
+      401 = post.(raw <> " ", signature)
+    after
+      System.put_env(@webhook_integration_env, integration)
+    end
+  end
+
   defp post_webhook(raw, signature) do
     Plug.Test.conn("POST", "/api/webhooks/paystack", raw)
     |> Plug.Conn.put_req_header("content-type", "application/json")
     |> Plug.Conn.put_req_header("paystack-signature", signature)
     |> NewYouWeb.Endpoint.call([])
     |> Map.fetch!(:status)
+  end
+
+  defp paystack_dispute_job_count do
+    workers = [
+      Oban.Worker.to_string(NewYou.Commerce.Workers.ReadPaystackDisputeCase),
+      Oban.Worker.to_string(NewYou.Commerce.Workers.DeliverPaystackDisputeCase)
+    ]
+
+    %{rows: [[count]]} =
+      Repo.query!(
+        "SELECT count(*) FROM oban_jobs WHERE worker IN ($1, $2)",
+        workers,
+        log: false
+      )
+
+    count
   end
 
   defp register_payer do
@@ -2225,37 +2517,9 @@ defmodule NewYou.Proof.DevelopmentCheckout do
       "NEW_YOU_PAYSTACK_TEST_RECONCILIATION_ENABLED" => "false",
       "NEW_YOU_PAYSTACK_TEST_WEBHOOK_MODE" => "v1",
       "NEW_YOU_PAYSTACK_TEST_WEBHOOK_SIGNING_SECRET" => @signing_key,
+      @webhook_integration_env => @webhook_integration,
       "NEW_YOU_PAYSTACK_TEST_CAPABILITY_KEY" => Base.encode64(:crypto.strong_rand_bytes(32))
     })
-  end
-
-  defp start_receiver(directory) do
-    san = {:Extension, {2, 5, 29, 17}, false, [{:dNSName, @host}]}
-
-    signature = [key: {:namedCurve, {1, 2, 840, 10_045, 3, 1, 7}}, digest: :sha256]
-    ca = :public_key.pkix_test_root_cert(~c"NewYou DEV checkout proof CA", signature)
-
-    %{server_config: server_config} =
-      :public_key.pkix_test_data(%{
-        server_chain: %{root: ca, intermediates: [], peer: signature ++ [extensions: [san]]},
-        client_chain: %{root: ca, intermediates: [], peer: signature}
-      })
-
-    trust = Path.join(directory, "receiver.pem")
-    File.write!(trust, :public_key.pem_encode([{:Certificate, ca.cert, :not_encrypted}]))
-    :ok = :public_key.cacerts_load(String.to_charlist(trust))
-
-    {:ok, server} =
-      Bandit.start_link(
-        plug: {__MODULE__, self()},
-        scheme: :https,
-        ip: {127, 0, 0, 1},
-        port: 443,
-        startup_log: false,
-        thousand_island_options: [transport_options: Keyword.take(server_config, [:cert, :key])]
-      )
-
-    server
   end
 
   def init(owner), do: owner
@@ -2316,6 +2580,11 @@ defmodule NewYou.Proof.DevelopmentCheckout do
       send(owner, {:verify, reference})
       verify_response(conn, reference)
     end
+  end
+
+  def call(%Plug.Conn{method: "GET", request_path: path} = conn, owner)
+      when path in ["/transaction", "/refund"] do
+    NewYou.Proof.ListCompatibility.call(conn, owner)
   end
 
   def call(conn, owner) do
@@ -2454,6 +2723,7 @@ defmodule NewYou.Proof.DevelopmentCheckout do
       {:initialize, _, _, _} -> raise "unexpected Initialize"
       {:verify, _} -> raise "unexpected Verify"
       {:held_verify, _, _} -> raise "unexpected held Verify"
+      {:read, _} -> raise "unexpected List request"
       :unexpected_http_request -> raise "unexpected HTTP request"
     after
       100 -> :ok

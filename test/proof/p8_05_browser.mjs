@@ -723,6 +723,90 @@ try {
     };
     checks.logout_back_denied = await restoreSignedOut(firstBeforeLogout);
     checks.logout_forward_denied = await restoreSignedOut(secondBeforeLogout);
+  } else if (input.mode === 'commercial_case') {
+    // WELL-264: the TEST-only Finance view in one locale. Facts only; no page
+    // bodies, identifiers or credentials leave this process.
+    const path = `/dev/operator/commercial-case/${input.locale}`;
+    await navigation(() => cdp('Page.navigate', {url: loginUrl.toString()}));
+    await evaluate(`document.querySelector('#email').value=${JSON.stringify(input.email)}; document.querySelector('#password').value=${JSON.stringify(input.password)};`);
+    await navigation(() => evaluate(`document.querySelector('#password-login').requestSubmit()`));
+    checks.signed_in = await evaluate(`location.pathname === '/session/protected'`);
+    await navigation(() => cdp('Page.navigate', {url: base + path}));
+    checks.language = await evaluate(`document.documentElement.lang === ${JSON.stringify(input.locale)} &&
+      document.querySelector('h1')?.textContent.trim() === ${JSON.stringify(input.expect.title)}`);
+
+    const tab = async () => {
+      await cdp('Input.dispatchKeyEvent', {type: 'keyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9});
+      await cdp('Input.dispatchKeyEvent', {type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9});
+    };
+    // Tab forward until the target is focused; every stop must show a visible
+    // focus indicator and every focused field must have exactly one label.
+    const keyboardReaches = async (target, limit) => {
+      for (let step = 0; step < limit; step += 1) {
+        await tab();
+        const stop = await evaluate(`(() => {
+          const element = document.activeElement;
+          if (!element || element === document.body) return 'none';
+          const style = getComputedStyle(element);
+          const visible = element.matches(':focus-visible') && style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) > 0;
+          const labelled = !('labels' in element) || element.type === 'submit' || element.labels.length === 1;
+          if (!visible || !labelled) return 'invalid';
+          return element.id === ${JSON.stringify(target)} ? 'target' : 'next';
+        })()`);
+        if (stop === 'target') return true;
+        if (stop === 'invalid') return false;
+      }
+      return false;
+    };
+    const reflows = async () => {
+      let fits = true;
+      for (const [width, mobile] of [[320, true], [1280, false]]) {
+        await cdp('Emulation.setDeviceMetricsOverride', {width, height: 900, deviceScaleFactor: 1, mobile});
+        fits = fits && await evaluate(`document.documentElement.scrollWidth <= innerWidth`);
+      }
+      await cdp('Emulation.clearDeviceMetricsOverride');
+      return fits;
+    };
+    const structure = `(() => {
+      const ids = [...document.querySelectorAll('[id]')].map(element => element.id);
+      const fields = [...document.querySelectorAll('input:not([type=hidden])')];
+      return new Set(ids).size === ids.length && document.querySelectorAll('h1').length === 1 &&
+        fields.every(field => field.labels.length === 1) &&
+        [...document.querySelectorAll('button')].every(button => button.textContent.trim() !== '');
+    })()`;
+
+    checks.start_keyboard = await keyboardReaches('case-open-case', 8);
+    checks.start_reflow = await reflows();
+    checks.start_structure = await evaluate(structure);
+
+    const sensitive = [input.password, input.grant_id, input.propose_grant, input.code];
+    const fill = values => evaluate(`Object.entries(${JSON.stringify(values)}).forEach(([id, value]) => {
+      document.getElementById(id).value = value;
+    });`);
+    await fill({'case-open-case': input.case_id, 'case-open-grant': input.grant_id,
+      'case-open-password': input.password, 'case-open-code': input.code});
+    await navigation(() => evaluate(`document.querySelector('#case-open').requestSubmit()`));
+    checks.case_open = await evaluate(`!!document.querySelector('#commercial-case') &&
+      document.querySelector('#case-summary-heading')?.textContent.trim() === ${JSON.stringify(input.expect.view)} &&
+      document.body.textContent.includes(${JSON.stringify(input.expect.amount)})`);
+    checks.case_reflow = await reflows();
+    checks.case_structure = await evaluate(structure);
+    checks.case_keyboard = await keyboardReaches('case-propose-grant', 40);
+
+    // Choose the component with the keyboard, then submit the proposal.
+    await evaluate(`document.querySelector('#case-propose input[name=component][value=plan]').focus()`);
+    await cdp('Input.dispatchKeyEvent', {type: 'keyDown', key: ' ', code: 'Space', windowsVirtualKeyCode: 32});
+    await cdp('Input.dispatchKeyEvent', {type: 'keyUp', key: ' ', code: 'Space', windowsVirtualKeyCode: 32});
+    checks.component_keyboard = await evaluate(`document.querySelector('#case-propose input[value=plan]').checked`);
+    await fill({'case-propose-grant': input.propose_grant});
+    await navigation(() => evaluate(`document.querySelector('#case-propose').requestSubmit()`));
+    checks.proposed = await evaluate(`document.querySelector('#case-result[role=status]')?.textContent.trim() === ${JSON.stringify(input.expect.proposed)} &&
+      document.querySelectorAll('article[aria-current=true]').length === 1 &&
+      document.querySelector('#case-open-decisions')?.textContent.trim() === ${JSON.stringify(input.expect.open)}`);
+    checks.result_reflow = await reflows();
+    checks.result_structure = await evaluate(structure);
+    checks.private_response = await evaluate(`location.pathname === ${JSON.stringify(path)} && !location.search &&
+      ${JSON.stringify(sensitive)}.every(value => !document.body.innerHTML.includes(value))`);
   } else if (input.mode === 'ordinary_email_change') {
     const packet = JSON.parse(readFileSync('docs/delivery/content-evidence/copy/evidence/FP001_PRIMARY_EMAIL_CHANGE_PHASE9_BROWSER_COPY_APPROVED_v0.1.1.json', 'utf8'));
     const copy = key => JSON.stringify(packet.copy_items.find(item => item.semantic_key === `identity.change_email.${key}`)[input.locale]);
@@ -851,7 +935,7 @@ try {
     await signIn(input.target);
     checks.held_login = await evaluate(`location.pathname === '/login' && !!document.querySelector('#password-login')`);
   } else if (input.mode === 'ordinary_recovery') {
-    const approved = JSON.parse(readFileSync('docs/delivery/content-evidence/copy/evidence/FP001_RECOVERY_PHASE9_BROWSER_COPY_APPROVED_v0.3.0.json', 'utf8'));
+    const approved = JSON.parse(readFileSync('docs/delivery/content-evidence/copy/evidence/FP001_RECOVERY_PHASE9_BROWSER_COPY_APPROVED_v0.5.0.json', 'utf8'));
     const text = key => JSON.stringify(approved.candidate.copy_items.find(item => item.key === key).locales[input.locale].text);
     const stage = name => evaluate(`document.documentElement.lang === ${JSON.stringify(input.locale)} && document.querySelector('h1')?.textContent.trim() === ${text(`identity.recovery.${name}.title`)} && document.querySelector('[role="status"]')?.textContent.trim() === ${text(`identity.recovery.${name}.body`)}`);
     const navigate = url => navigation(() => cdp('Page.navigate', {url}));

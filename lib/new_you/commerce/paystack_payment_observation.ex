@@ -111,11 +111,11 @@ defmodule NewYou.Commerce.PaystackPaymentObservation do
           "status" => status
         } = data
       )
-      when is_binary(reference) and byte_size(reference) == 32 and is_integer(amount) and
+      when is_binary(reference) and byte_size(reference) in [32, 39] and is_integer(amount) and
              amount in 1..@max_amount and is_binary(currency) and byte_size(currency) == 3 do
     diagnostic = PaystackResponse.transaction(data)
 
-    with true <- reference =~ ~r/\A[0-9a-f]{32}\z/,
+    with true <- reference =~ ~r/\A(?:excess-)?[0-9a-f]{32}\z/,
          true <- currency =~ ~r/\A[A-Z]{3}\z/,
          {:ok, transaction_id} <- lossless_id(id) do
       %{

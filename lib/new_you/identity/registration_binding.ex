@@ -76,6 +76,10 @@ defmodule NewYou.Identity.RegistrationBinding do
 
   def legacy_resend_fingerprint(_, _), do: <<>>
 
+  # Reproduce the persisted checksum for legacy resend replays. Identity
+  # matches the stored account first and returns only the prior neutral result.
+  # New fingerprints use HMAC-SHA-256.
+  # sobelow_skip ["Crypto.WeakHash"]
   defp legacy_resend_digest(operation_id, account_id) do
     base = operation_id <> ":" <> account_id
 

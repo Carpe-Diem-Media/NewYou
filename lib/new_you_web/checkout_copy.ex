@@ -43,6 +43,43 @@ if Mix.env() == :test do
                       {{key, locale}, value}
                     end)
 
+    @refund_packet Path.join(@directory, "FP002_REFUND_HISTORY_BROWSER_COPY_APPROVED_v0.1.0.json")
+    @external_resource @refund_packet
+    @refund_bytes File.read!(@refund_packet)
+    @refund_digest "06c7f46da5106752ebe5d801735e5785fe307a6328ed22504e37e30d6326623f"
+    if Base.encode16(:crypto.hash(:sha256, @refund_bytes), case: :lower) != @refund_digest do
+      raise "Refund copy approval digest mismatch"
+    end
+
+    @refund_keys ~w(commerce.refund.history.title commerce.refund.assessment.owed commerce.refund.plan.owed commerce.refund.assessment.processed commerce.refund.plan.processed commerce.refund.history.unavailable)
+    @refund_items Jason.decode!(@refund_bytes)["refund_history_copy_items"]
+    if Enum.sort(Enum.map(@refund_items, & &1["key"])) != Enum.sort(@refund_keys) do
+      raise "Refund copy keys mismatch"
+    end
+
+    @refund_rows (for row <- @refund_items, locale <- ["en", "af"], into: %{} do
+                    key = row["key"]
+                    value = row[locale]
+                    tokens = Regex.scan(~r/\{\{([a-z_]+)\}\}/, value) |> Enum.map(&List.last/1)
+
+                    expected =
+                      if key in [
+                           "commerce.refund.history.title",
+                           "commerce.refund.history.unavailable"
+                         ], do: [], else: ["refund_amount"]
+
+                    if row["tokens"] != expected or tokens != expected or
+                         Base.encode16(:crypto.hash(:sha256, value), case: :lower) !=
+                           row[locale <> "_sha256"] or
+                         (Map.has_key?(@approved_rows, {key, locale}) or
+                            Map.has_key?(@product_rows, key)) do
+                      raise "Invalid refund copy for #{key} #{locale}"
+                    end
+
+                    {{key, locale}, value}
+                  end)
+    @approved_rows Map.merge(@approved_rows, @refund_rows)
+
     @scope @approval["synthetic_proof_scope"]
     @currency @scope["currency"]
     @prices %{

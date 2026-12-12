@@ -13,7 +13,7 @@ defmodule NewYou.Commerce.PaystackVerifyGate do
 
     check_constraints do
       check_constraint :scope, "paystack_verify_gate_scope",
-        check: "scope = 'voelgoedwinkel_test_verify'"
+        check: "scope IN ('voelgoedwinkel_test_verify', 'voelgoedwinkel_test_list')"
     end
   end
 
@@ -56,8 +56,8 @@ defmodule NewYou.Commerce.PaystackVerifyGate do
   @scope :voelgoedwinkel_test_verify
 
   @doc false
-  def acquire do
-    with {:ok, gate} <- Ash.get(__MODULE__, @scope, authorize?: false) do
+  def acquire(scope \\ @scope) when scope in [@scope, :voelgoedwinkel_test_list] do
+    with {:ok, gate} <- Ash.get(__MODULE__, scope, authorize?: false) do
       gate
       |> Ash.update(%{token: Ash.UUID.generate()}, action: :acquire, authorize?: false)
       |> case do
@@ -71,11 +71,12 @@ defmodule NewYou.Commerce.PaystackVerifyGate do
   # (12 s) before sending. Loss before persisting a response leaves this fence,
   # even though it cannot preserve an arbitrary hint that never committed.
   @doc false
-  def ready?(%__MODULE__{token: token, unavailable_until: until}) when is_binary(token) do
+  def ready?(%__MODULE__{scope: scope, token: token, unavailable_until: until})
+      when is_binary(token) do
     not Ash.DataLayer.in_transaction?(__MODULE__) and
       match?(
         {:ok, %__MODULE__{token: ^token, unavailable_until: ^until}},
-        Ash.get(__MODULE__, @scope, authorize?: false, timeout: 1_000)
+        Ash.get(__MODULE__, scope, authorize?: false, timeout: 1_000)
       ) and DateTime.diff(until, DateTime.utc_now(), :millisecond) >= 72_000
   end
 

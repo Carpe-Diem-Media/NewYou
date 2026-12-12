@@ -76,6 +76,14 @@ defmodule NewYou.Commerce.FixtureDispute do
       end
     end
 
+    if Mix.env() in [:dev, :test] do
+      read :blocking_refund do
+        public? false
+        argument :payment_id, :uuid, allow_nil?: false
+        filter expr(payment_id == ^arg(:payment_id) and (state != :restored or conflict?))
+      end
+    end
+
     if Mix.env() == :test do
       create :bind do
         public? false
@@ -197,5 +205,29 @@ defmodule NewYou.Commerce.FixtureDispute do
 
   identities do
     identity :provider_dispute, [:dispute_id]
+  end
+
+  if Mix.env() in [:dev, :test] do
+    alias NewYou.Commerce.{FixtureDisputeReceipt, Purchase}
+
+    def refund_clear_locked?(payment_id) do
+      with true <- Ash.DataLayer.in_transaction?(Purchase),
+           {:ok, false} <- collection_blocked?(payment_id),
+           {:ok, false} <-
+             FixtureDisputeReceipt
+             |> Ash.Query.for_read(:blocking_refund, %{payment_id: payment_id})
+             |> Ash.exists(authorize?: false) do
+        {:ok, true}
+      else
+        {:ok, true} -> {:ok, false}
+        _ -> {:error, :dispute_unavailable}
+      end
+    end
+
+    def collection_blocked?(payment_id) do
+      __MODULE__
+      |> Ash.Query.for_read(:blocking_refund, %{payment_id: payment_id})
+      |> Ash.exists(authorize?: false)
+    end
   end
 end

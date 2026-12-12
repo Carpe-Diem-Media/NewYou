@@ -4,6 +4,8 @@ defmodule NewYou.Content.ProductAuthorityTest do
   alias NewYou.Content.ProductAuthority
 
   @root Path.expand("../../..", __DIR__)
+  @platform_v1_22 "docs/governance/product/00_PLATFORM_v1.22.0.md"
+  @decisions_v1_22 "docs/governance/product/01_DECISIONS_v1.22.0.md"
   @platform_v1_21 "docs/governance/product/00_PLATFORM_v1.21.0.md"
   @platform_v1_20 "docs/governance/product/00_PLATFORM_v1.20.0.md"
   @platform_v1_19 "docs/governance/product/00_PLATFORM_v1.19.0.md"
@@ -41,7 +43,7 @@ defmodule NewYou.Content.ProductAuthorityTest do
     end)
   end
 
-  test "accepts the current 1.21 chain and returns the verified 1.19 bindings", %{
+  test "accepts the current 1.22 chain and returns the verified 1.19 bindings", %{
     governance: governance
   } do
     assert {:ok, bindings} = ProductAuthority.historical_bindings(governance, reader())
@@ -52,11 +54,18 @@ defmodule NewYou.Content.ProductAuthorityTest do
     assert Enum.all?(bindings, &(&1["semver"] == "1.19.0"))
   end
 
-  test "denies when the current 1.21 Product Law changed", %{governance: governance} do
+  test "denies when the 1.21 predecessor Product Law changed", %{governance: governance} do
     replacements = %{@platform_v1_21 => tampered(@platform_v1_21)}
 
     assert {:error, :content_ineligible} =
              ProductAuthority.historical_bindings(governance, reader(replacements))
+  end
+
+  test "denies tampered current 1.22 Product documents", %{governance: governance} do
+    for path <- [@platform_v1_22, @decisions_v1_22] do
+      assert {:error, :content_ineligible} =
+               ProductAuthority.historical_bindings(governance, reader(%{path => tampered(path)}))
+    end
   end
 
   test "denies when the 1.20 predecessor changed, even though 1.21 still matches", %{
@@ -68,7 +77,7 @@ defmodule NewYou.Content.ProductAuthorityTest do
              ProductAuthority.historical_bindings(governance, reader(replacements))
   end
 
-  test "denies when the current 1.21 Product Decisions changed", %{governance: governance} do
+  test "denies when the 1.21 predecessor Product Decisions changed", %{governance: governance} do
     replacements = %{@decisions_v1_21 => tampered(@decisions_v1_21)}
 
     assert {:error, :content_ineligible} =
@@ -101,23 +110,24 @@ defmodule NewYou.Content.ProductAuthorityTest do
              ProductAuthority.historical_bindings(governance, reader(replacements))
   end
 
-  test "denies a router that still names the superseded 1.20 Product Law", %{
+  test "denies a router that still names the superseded 1.21 Product Law", %{
     governance: governance
   } do
     stale =
       with_router_rows(governance, "PLATFORM_PRODUCT_LAW", fn row ->
         %{
           row
-          | "canonical_filename" => "00_PLATFORM_v1.20.0.md",
-            "repository_path" => @platform_v1_20,
-            "semver" => "1.20.0"
+          | "canonical_filename" => "00_PLATFORM_v1.21.0.md",
+            "repository_path" => @platform_v1_21,
+            "sha256" => "d366c68e6d5f012f59f7f98071030f739dc3314287d59989e6433a3b62f2f9ff",
+            "semver" => "1.21.0"
         }
       end)
 
     assert {:error, :content_ineligible} = ProductAuthority.historical_bindings(stale, reader())
   end
 
-  test "denies a router row whose pinned digest is not the 1.21 digest", %{
+  test "denies a router row whose pinned digest is not the 1.22 digest", %{
     governance: governance
   } do
     stale =

@@ -156,14 +156,18 @@ class RecoveryEvidenceTest(unittest.TestCase):
                              new_body)
             self.assertEqual(record['sha256'], sha(new.encode()))
             # The packet records the 1.20.0 authority it approved. The current
-            # router is the 1.21.0 successor, so the packet record must remain
-            # its exact predecessor; the packet evidence itself is not edited.
+            # router is the 1.22.0 successor, with 1.21.0 between it and
+            # the packet record; the packet evidence itself is not edited.
             routes = [row for row in governance['governing_documents']
                       if row['document_id'] == record['document_id']]
             self.assertEqual(1, len(routes))
             current = routes[0]
-            self.assertEqual('1.21.0', current['semver'])
-            successor = (ROOT / current['repository_path']).read_text()
+            self.assertEqual('1.22.0', current['semver'])
+            current_text = (ROOT / current['repository_path']).read_text()
+            predecessor = record['path'].replace('v1.20.0', 'v1.21.0')
+            self.assertIn(f"**Predecessor:** `{predecessor}`", current_text)
+            self.assertIn('**SemVer transition:** `v1.21.0 → v1.22.0`', current_text)
+            successor = (ROOT / predecessor).read_text()
             self.assertIn(f"**Predecessor:** `{record['path']}`", successor)
             self.assertIn('**SemVer transition:** `v1.20.0 → v1.21.0`', successor)
 

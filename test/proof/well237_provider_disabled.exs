@@ -42,4 +42,23 @@ end
 {:error, :privacy_authority_unavailable} = Privacy.withdraw_fixture_commercial_case(nil, nil)
 nil = Process.whereis(NewYou.Repo)
 
+# WELL-264: the Finance and Support browser view over this authority is TEST-only.
+for module <- [NewYouWeb.CommercialCaseController, NewYouWeb.CommercialCaseHTML] do
+  false = Code.ensure_loaded?(module)
+end
+
+{:error, :commercial_case_unavailable} =
+  Commerce.read_fixture_operator_case(%{}, nil, {:finance, nil})
+
+for method <- [:get, :post] do
+  for path <- ["/dev/operator/commercial-case/en", "/dev/operator/commercial-case/af"] do
+    %Plug.Conn{status: 404} =
+      method
+      |> Plug.Test.conn(path)
+      |> NewYouWeb.RegistrationBoundary.call([])
+  end
+end
+
+nil = Process.whereis(NewYou.Repo)
+
 IO.puts("WELL-237 commercial authority is disabled for #{Mix.env()}")

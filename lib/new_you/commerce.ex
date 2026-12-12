@@ -6,7 +6,7 @@ defmodule NewYou.Commerce do
   """
   use Ash.Domain, otp_app: :new_you
 
-  alias NewYou.Commerce.{PaymentConsequence, Purchase, VerifiedPayment}
+  alias NewYou.Commerce.{OfferAdmission, PaymentConsequence, Purchase, VerifiedPayment}
 
   alias NewYou.Entitlements
 
@@ -35,6 +35,13 @@ defmodule NewYou.Commerce do
     resource NewYou.Commerce.SyntheticOrder
     resource NewYou.Commerce.SyntheticCorrection
     resource NewYou.Commerce.SyntheticCorrectionReceipt
+    resource NewYou.Commerce.PaystackExcessBinding
+    resource NewYou.Commerce.PaystackExcessVerifyClaim
+    resource NewYou.Commerce.PaystackRefundIntent
+    resource NewYou.Commerce.PaystackRefundReceipt
+    resource NewYou.Commerce.PaystackRefundUnresolvedObservation
+    resource NewYou.Commerce.PaystackDisputeReceipt
+    resource NewYou.Commerce.PaystackDisputeCase
   end
 
   @doc "Propose an exact qualifying TEST correction. A proposal creates no refund or right effect."
@@ -107,6 +114,46 @@ defmodule NewYou.Commerce do
   end
 
   @doc """
+  Refuse one TEST operator mutation that the browser view cannot bind to an
+  authorised Finance decision. Records bounded denial evidence for the current
+  canonical actor and changes no commercial state.
+  """
+  @spec refuse_fixture_operator_action(
+          NewYou.Identity.session_credentials(),
+          Ecto.UUID.t() | nil,
+          Ecto.UUID.t() | nil,
+          {atom(), String.t()}
+        ) :: {:error, :commercial_correction_unavailable}
+  if Mix.env() == :test do
+    def refuse_fixture_operator_action(credentials, reference, grant, {intent, view}),
+      do:
+        NewYou.Commerce.FixtureCommercialDecisions.refuse_operator(
+          credentials,
+          reference,
+          grant,
+          intent,
+          view
+        )
+  else
+    def refuse_fixture_operator_action(_, _, _, _),
+      do: {:error, :commercial_correction_unavailable}
+  end
+
+  @doc "Read the current payer's qualified local fixture component refunds."
+  @spec read_fixture_payer_refund_history(map(), Ecto.UUID.t()) ::
+          {:ok, [map()]}
+          | {:error,
+             :refund_history_unavailable
+             | :refund_history_not_disclosed
+             | :refund_history_unproven}
+  if Mix.env() == :test do
+    def read_fixture_payer_refund_history(credentials, id),
+      do: NewYou.Commerce.FixtureCommercialCases.read_payer_refunds(credentials, id)
+  else
+    def read_fixture_payer_refund_history(_, _), do: {:error, :refund_history_unavailable}
+  end
+
+  @doc """
   Read one accepted synthetic commercial case through the current actor's view.
   The projection requires case purpose and commits selected disclosure evidence
   before returning. All unavailable cases use the same error.
@@ -121,6 +168,55 @@ defmodule NewYou.Commerce do
       do: NewYou.Commerce.FixtureCommercialCases.read(credentials, id, view)
   else
     def read_fixture_commercial_case(_, _, _), do: {:error, :commercial_case_unavailable}
+  end
+
+  @doc """
+  Read one Finance or Support operator case. Provider-backed admission is
+  limited to an exact qualified Paystack TEST receipt and standalone Plan.
+  Denials use the same error and Audit evidence as
+  `read_fixture_commercial_case/3`. `listing` may carry a
+  `:before` decision cursor for older open decisions and a `:focus` decision
+  to keep listed; both are confined to the case.
+  """
+  @spec read_fixture_operator_case(
+          NewYou.Identity.session_credentials(),
+          Ecto.UUID.t(),
+          {:finance | :support, Ecto.UUID.t()}
+        ) :: {:ok, map()} | {:error, :commercial_case_unavailable}
+  @spec read_fixture_operator_case(
+          NewYou.Identity.session_credentials(),
+          Ecto.UUID.t(),
+          {:finance | :support, Ecto.UUID.t()},
+          %{optional(:before) => Ecto.UUID.t() | nil, optional(:focus) => Ecto.UUID.t() | nil}
+        ) :: {:ok, map()} | {:error, :commercial_case_unavailable}
+  if Mix.env() == :test do
+    def read_fixture_operator_case(credentials, id, view, listing \\ %{}),
+      do: NewYou.Commerce.FixtureCommercialCases.read_operator(credentials, id, view, listing)
+  else
+    def read_fixture_operator_case(_, _, _, _ \\ %{}), do: {:error, :commercial_case_unavailable}
+  end
+
+  @doc "Run a TEST browser correction after Commerce checks the current case source under its Purchase lock."
+  @spec fixture_operator_commercial_case_action(
+          NewYou.Identity.session_credentials(),
+          Ecto.UUID.t(),
+          Ecto.UUID.t(),
+          :propose | :approve | :reject | :withdraw | :apply | :reconcile | :close,
+          map()
+        ) :: {:ok, map()} | {:error, :commercial_correction_unavailable}
+  if Mix.env() == :test do
+    def fixture_operator_commercial_case_action(credentials, grant, case_id, action, request),
+      do:
+        NewYou.Commerce.FixtureCommercialDecisions.operator_action(
+          credentials,
+          grant,
+          case_id,
+          action,
+          request
+        )
+  else
+    def fixture_operator_commercial_case_action(_, _, _, _, _),
+      do: {:error, :commercial_correction_unavailable}
   end
 
   @doc """
@@ -157,6 +253,138 @@ defmodule NewYou.Commerce do
     def deliver_fixture_dispute(id), do: NewYou.Commerce.FixtureDisputes.deliver(id)
   else
     def deliver_fixture_dispute(_), do: {:error, :dispute_unavailable}
+  end
+
+  @doc false
+  @spec deliver_paystack_dispute(Ecto.UUID.t()) :: :ok | {:error, :dispute_unavailable}
+  if Mix.env() in [:dev, :test] do
+    def deliver_paystack_dispute(id),
+      do: NewYou.Commerce.PaystackDisputeReconciliation.deliver(id)
+  else
+    def deliver_paystack_dispute(_), do: {:error, :dispute_unavailable}
+  end
+
+  @doc false
+  @spec paystack_dispute_right_effect_locked(Ecto.UUID.t(), :plan | :assessment) ::
+          {:ok, :available | :withhold | :restore | :suspend | :end}
+          | {:error, :dispute_unavailable}
+  if Mix.env() in [:dev, :test] do
+    def paystack_dispute_right_effect_locked(payment_id, component),
+      do: paystack_dispute_effect_with_privacy(payment_id, component)
+
+    def paystack_dispute_refresh_effect_locked(payment_id),
+      do: NewYou.Commerce.PaystackDisputeCase.refresh_effect_locked(payment_id)
+  else
+    # Dispute observation and reconciliation are TEST/DEV-only in this
+    # integration. Production keeps the pre-dispute paid grant behavior.
+    def paystack_dispute_right_effect_locked(_, _), do: {:ok, :available}
+    def paystack_dispute_refresh_effect_locked(_), do: {:error, :dispute_unavailable}
+  end
+
+  @doc false
+  @spec paystack_dispute_visibility_effect(Ecto.UUID.t(), :plan | :assessment) ::
+          {:ok, :available | :withhold | :restore | :suspend | :end}
+          | {:error, :dispute_unavailable}
+  if Mix.env() in [:dev, :test] do
+    def paystack_dispute_visibility_effect(payment_id, component) do
+      case NewYou.Commerce.PaystackDisputeFence.component_visibility_effect(payment_id, component) do
+        {:ok, :available} ->
+          {:ok, :available}
+
+        {:ok, effect} when effect in [:withhold, :restore] ->
+          with {:ok, restored?} <-
+                 NewYou.Commerce.PaystackDisputeCase.restored_lineage?(payment_id),
+               :ok <- paystack_projection_privacy_if_restored(payment_id, restored?) do
+            {:ok, effect}
+          else
+            _ -> {:error, :dispute_unavailable}
+          end
+
+        result ->
+          result
+      end
+    end
+
+    defp paystack_projection_privacy_if_restored(_payment_id, false), do: :ok
+
+    defp paystack_projection_privacy_if_restored(payment_id, true) do
+      with {:ok, %VerifiedPayment{purchase_id: id}} <-
+             Ash.get(VerifiedPayment, payment_id, authorize?: false),
+           {:ok, %Purchase{} = purchase} <- Ash.get(Purchase, id, authorize?: false),
+           :ok <- paystack_projection_privacy(purchase) do
+        :ok
+      else
+        _ -> {:error, :dispute_unavailable}
+      end
+    end
+
+    if Mix.env() == :dev do
+      defp paystack_projection_privacy(purchase),
+        do: OfferAdmission.current_reconciliation_projection_privacy(purchase)
+    else
+      defp paystack_projection_privacy(purchase) do
+        [purchase.payer_id, purchase.recipient_id]
+        |> Enum.uniq()
+        |> Enum.sort()
+        |> Enum.reduce_while(:ok, fn id, :ok ->
+          case NewYou.Privacy.SyntheticSuppression.current_status(id) do
+            {:ok, :allowed} -> {:cont, :ok}
+            _ -> {:halt, {:error, :dispute_unavailable}}
+          end
+        end)
+      end
+    end
+  else
+    def paystack_dispute_visibility_effect(_, _), do: {:ok, :available}
+  end
+
+  @doc false
+  @spec paystack_dispute_restore_clear_locked?(Ecto.UUID.t()) ::
+          :ok | {:error, :dispute_unavailable}
+  def paystack_dispute_restore_clear_locked?(payment_id) do
+    with true <- Ash.DataLayer.in_transaction?(Purchase),
+         {:ok, %VerifiedPayment{purchase_id: purchase_id}} <-
+           Ash.get(VerifiedPayment, payment_id, authorize?: false),
+         {:ok, %Purchase{} = purchase} <-
+           Purchase
+           |> Ash.Query.filter(id == ^purchase_id)
+           |> Ash.Query.lock(:for_update)
+           |> Ash.read_one(authorize?: false),
+         :ok <- OfferAdmission.current_parties_privacy(purchase),
+         :ok <- paystack_dispute_environment_restore_clear(purchase) do
+      :ok
+    else
+      _ -> {:error, :dispute_unavailable}
+    end
+  end
+
+  if Mix.env() == :dev do
+    defp paystack_dispute_environment_restore_clear(purchase),
+      do: OfferAdmission.current_reconciliation_privacy(purchase)
+  else
+    defp paystack_dispute_environment_restore_clear(_purchase), do: :ok
+  end
+
+  if Mix.env() == :dev do
+    defp paystack_dispute_effect_with_privacy(payment_id, component) do
+      case NewYou.Commerce.PaystackDisputeFence.component_right_effect_locked(
+             payment_id,
+             component
+           ) do
+        {:ok, :restore} ->
+          with :ok <- paystack_dispute_restore_clear_locked?(payment_id), do: {:ok, :restore}
+
+        result ->
+          result
+      end
+    end
+  else
+    defp paystack_dispute_effect_with_privacy(payment_id, component),
+      do:
+        NewYou.Commerce.PaystackDisputeFence.component_right_effect_locked(
+          payment_id,
+          component
+        )
   end
 
   @doc """
@@ -382,11 +610,81 @@ defmodule NewYou.Commerce do
       end
     end
 
+    @doc false
+    def bind_paystack_excess_reference(primary_payment_id) do
+      with {:ok, id} <- Ecto.UUID.cast(primary_payment_id),
+           {:ok, {:ok, binding}} <- excess_transaction(fn -> bind_excess_reference(id) end) do
+        {:ok, binding}
+      else
+        _ -> {:error, :unavailable}
+      end
+    end
+
+    defp bind_excess_reference(id) do
+      Ash.create(NewYou.Commerce.PaystackExcessBinding, %{primary_payment_id: id},
+        action: :bind,
+        authorize?: false
+      )
+    end
+
+    @doc false
+    def apply_paystack_excess_evidence(id) do
+      case excess_transaction(fn -> NewYou.Commerce.PaystackExcess.qualify_locked(id) end) do
+        {:ok, outcome} when is_atom(outcome) -> {:ok, outcome}
+        _ -> {:error, :unavailable}
+      end
+    end
+
+    @doc false
+    def reserve_paystack_excess(payment_id) do
+      with false <- Ash.DataLayer.in_transaction?(Purchase),
+           {:ok, payment_id} <- Ecto.UUID.cast(payment_id),
+           {:ok, {:ok, intent}} <- excess_transaction(fn -> record_excess_intent(payment_id) end) do
+        {:ok, intent}
+      else
+        _ -> {:error, :refund_unavailable}
+      end
+    end
+
+    @doc false
+    def paystack_excess_reconciliation(payment_id) do
+      with {:ok, id} <- Ecto.UUID.cast(payment_id),
+           {:ok, result} <-
+             excess_transaction(fn ->
+               NewYou.Commerce.PaystackExcess.reconciliation_locked(%{
+                 allocation: :excess,
+                 payment_id: id
+               })
+             end) do
+        result
+      else
+        _ -> {:error, :unavailable}
+      end
+    end
+
+    defp record_excess_intent(payment_id) do
+      Ash.create(NewYou.Commerce.PaystackRefundIntent, %{payment_id: payment_id},
+        action: :record_owned_excess,
+        authorize?: false
+      )
+    end
+
+    defp excess_transaction(fun) do
+      NewYou.Repo.without_query_telemetry(fn -> Ash.transact(Purchase, fun) end)
+    end
+
     defp process_fixture_evidence(id) do
       case HostedPaymentReceipt
-           |> Ash.Query.filter(id == ^id and integration == ^hosted_evidence_integration())
+           |> Ash.Query.filter(id == ^id and integration in ^hosted_evidence_integrations())
            |> Ash.Query.lock(:for_update)
            |> Ash.read_one(authorize?: false) do
+        {:ok,
+         %HostedPaymentReceipt{state: :pending, requested_reference: "excess-" <> _} = receipt} ->
+          NewYou.Commerce.PaystackExcess.qualify_locked(receipt.id)
+
+        {:ok, %HostedPaymentReceipt{state: :pending, reference: "excess-" <> _} = receipt} ->
+          NewYou.Commerce.PaystackExcess.qualify_locked(receipt.id)
+
         {:ok, %HostedPaymentReceipt{state: :pending} = receipt} ->
           with {:ok, state, reason} <- qualify_fixture_receipt(receipt),
                {:ok, _} <-
@@ -405,8 +703,11 @@ defmodule NewYou.Commerce do
       end
     end
 
-    defp hosted_evidence_integration,
-      do: if(Mix.env() == :dev, do: :voelgoedwinkel, else: :local_fixture)
+    # TEST also qualifies Paystack TEST receipts for a claimed Plan dispatch, so
+    # offline proofs can start a Paystack source from Commerce qualification.
+    # DEV keeps its own reconciliation authority, snapshot and privacy checks.
+    defp hosted_evidence_integrations,
+      do: if(Mix.env() == :dev, do: [:voelgoedwinkel], else: [:local_fixture, :voelgoedwinkel])
 
     defp hosted_evidence_event,
       do: if(Mix.env() == :dev, do: :paystack_test_payment, else: :fixture_payment)
@@ -444,6 +745,10 @@ defmodule NewYou.Commerce do
         do: OfferAdmission.current_reconciliation_privacy(purchase)
     else
       defp authorize_hosted_receipt(%{integration: :local_fixture}), do: :ok
+
+      defp authorize_hosted_receipt(%{integration: :voelgoedwinkel, environment: :test}),
+        do: :ok
+
       defp reconciliation_snapshot(purchase), do: OfferAdmission.bound_snapshot(purchase)
       defp reconciliation_privacy(purchase), do: OfferAdmission.current_parties_privacy(purchase)
     end
@@ -454,7 +759,7 @@ defmodule NewYou.Commerce do
 
     if Mix.env() == :test do
       defp classify_bound_fixture_receipt(
-             %{outcome: :excess, source: :webhook} = receipt,
+             %{outcome: :excess, source: :webhook, integration: :local_fixture} = receipt,
              purchase,
              _,
              _

@@ -58,10 +58,17 @@ end
 
 for resource <- [FixtureDispute, FixtureDisputeReceipt] do
   [] = AshOban.Info.oban_triggers_and_scheduled_actions(resource)
+
+  %{public?: false, primary?: false, arguments: [%{name: :payment_id, allow_nil?: false}]} =
+    Ash.Resource.Info.action(resource, :blocking_refund)
 end
 
 for action <- [:suspend_component, :restore_component] do
   nil = Ash.Resource.Info.action(PlanRight, action)
+end
+
+for action <- [:end_paystack_dispute, :suspend_paystack_dispute, :restore_paystack_dispute] do
+  %{public?: false, primary?: false} = Ash.Resource.Info.action(PlanRight, action)
 end
 
 false = Code.ensure_loaded?(NewYouWeb.FixtureWebhook)

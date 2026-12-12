@@ -75,7 +75,7 @@ defmodule NewYou.Security.PasswordRevocationRegressionTest do
   defp authenticated_user(bearer) do
     Plug.Test.conn(:get, "/")
     |> Plug.Conn.put_req_header("authorization", "Bearer " <> bearer)
-    |> AshAuthentication.Plug.Helpers.retrieve_from_bearer(User)
+    |> AshAuthentication.Plug.Helpers.retrieve_from_bearer(:new_you, resources: [User])
     |> Map.fetch!(:assigns)
     |> Map.get(:current_user)
   end

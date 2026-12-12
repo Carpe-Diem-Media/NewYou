@@ -121,33 +121,48 @@ defmodule NewYou.Commerce.PaystackResponse do
   @api_types ~w(api_error validation_error processor_error)
   @statuses ~w(abandoned failed ongoing pending processing queued reversed success timeout)
   @fallback ~w(absent malformed unrecognized)
+  @transports ~w(http timeout unavailable)
+  @api_statuses ~w(ok error)
+  @initialize_results ~w(oversized_response unrecognized_response invalid_binding invalid_capability unresolved)
+
+  @diagnostic_matches Map.new(
+                        [
+                          @transports,
+                          @api_statuses,
+                          @api_types,
+                          @api_codes,
+                          @statuses,
+                          @gateway_codes,
+                          @processor_codes,
+                          @initialize_results
+                        ],
+                        fn allowed ->
+                          alternatives = Enum.map_join(allowed ++ @fallback, "|", &Regex.escape/1)
+                          {allowed, Regex.compile!("\\A(?:" <> alternatives <> ")\\z")}
+                        end
+                      )
 
   @doc false
   def fields do
     [
       version: [type: :integer, allow_nil?: false, constraints: [min: 1, max: 1]],
-      transport: values(~w(http timeout unavailable)),
+      transport: values(@transports),
       http_status: [type: :integer, constraints: [min: 100, max: 599]],
-      api_status: values(~w(ok error)),
+      api_status: values(@api_statuses),
       api_type: values(@api_types),
       api_code: values(@api_codes),
       transaction_status: values(@statuses),
       gateway: values(@gateway_codes),
       processor: values(@processor_codes),
       processor_class: values(@gateway_codes),
-      initialize_result:
-        values(
-          ~w(oversized_response unrecognized_response invalid_binding invalid_capability unresolved)
-        )
+      initialize_result: values(@initialize_results)
     ]
   end
 
   defp values(values) do
-    alternatives = Enum.map_join(values ++ @fallback, "|", &Regex.escape/1)
-
     [
       type: :string,
-      constraints: [trim?: false, match: Regex.compile!("\\A(?:" <> alternatives <> ")\\z")]
+      constraints: [trim?: false, match: Map.fetch!(@diagnostic_matches, values)]
     ]
   end
 

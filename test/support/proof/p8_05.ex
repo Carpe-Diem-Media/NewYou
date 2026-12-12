@@ -1747,8 +1747,56 @@ defmodule NewYou.Proof.P805 do
 
     cleanup_fixture_refunds(operations, webhook_receipt_digests)
     cleanup_fixture_disputes(operations, webhook_receipt_digests)
+    cleanup_paystack_disputes(operations)
 
     if operations != [] do
+      Repo.query!(
+        """
+        DELETE FROM oban_jobs
+        WHERE worker = 'NewYou.Commerce.Workers.ReadPaystackRefund' AND
+          args->'primary_key'->>'id' IN (
+            SELECT i.id::text FROM commerce_paystack_refund_intents i
+            JOIN commerce_plan_purchases p ON p.id = i.purchase_id
+            WHERE p.operation_id = ANY($1::uuid[])
+          )
+        """,
+        [operations]
+      )
+
+      Repo.query!(
+        """
+        DELETE FROM commerce_paystack_refund_unresolved_observations
+        WHERE intent_id IN (
+          SELECT i.id FROM commerce_paystack_refund_intents i
+          JOIN commerce_plan_purchases p ON p.id = i.purchase_id
+          WHERE p.operation_id = ANY($1::uuid[])
+        )
+        """,
+        [operations]
+      )
+
+      Repo.query!(
+        """
+        DELETE FROM commerce_paystack_refund_receipts
+        WHERE intent_id IN (
+          SELECT i.id FROM commerce_paystack_refund_intents i
+          JOIN commerce_plan_purchases p ON p.id = i.purchase_id
+          WHERE p.operation_id = ANY($1::uuid[])
+        )
+        """,
+        [operations]
+      )
+
+      Repo.query!(
+        """
+        DELETE FROM commerce_paystack_refund_intents
+        WHERE purchase_id IN (
+          SELECT id FROM commerce_plan_purchases WHERE operation_id = ANY($1::uuid[])
+        )
+        """,
+        [operations]
+      )
+
       Repo.query!(
         """
         DELETE FROM commerce_synthetic_collection_receipts WHERE collection_id IN (
@@ -1827,6 +1875,8 @@ defmodule NewYou.Proof.P805 do
         "DELETE FROM commerce_payment_consequences WHERE purchase_id IN (SELECT id FROM commerce_plan_purchases WHERE operation_id = ANY($1::uuid[]))",
         [operations]
       )
+
+      cleanup_paystack_excess_sources(operations)
 
       Repo.query!(
         "DELETE FROM commerce_verified_payments WHERE purchase_id IN (SELECT id FROM commerce_plan_purchases WHERE operation_id = ANY($1::uuid[]))",
@@ -1944,6 +1994,96 @@ defmodule NewYou.Proof.P805 do
       )
       """,
       [operations, webhook_receipt_digests]
+    )
+  end
+
+  defp cleanup_paystack_disputes([]), do: :ok
+
+  defp cleanup_paystack_disputes(operations) do
+    Repo.query!(
+      """
+      WITH owned_payments AS (
+        SELECT id FROM commerce_verified_payments
+        WHERE purchase_id IN (
+          SELECT id FROM commerce_plan_purchases WHERE operation_id = ANY($1::uuid[])
+        )
+      ), removed_cases AS (
+        DELETE FROM commerce_paystack_dispute_cases
+        WHERE payment_id IN (SELECT id FROM owned_payments)
+        RETURNING id
+      )
+      DELETE FROM oban_jobs
+      WHERE worker IN (
+        'NewYou.Commerce.Workers.ReadPaystackDisputeCase',
+        'NewYou.Commerce.Workers.DeliverPaystackDisputeCase'
+      ) AND
+        args->'primary_key'->>'id' IN (SELECT id::text FROM removed_cases)
+      """,
+      [operations]
+    )
+
+    Repo.query!(
+      """
+      DELETE FROM commerce_paystack_dispute_receipts
+      WHERE payment_id IN (
+        SELECT id FROM commerce_verified_payments
+        WHERE purchase_id IN (
+          SELECT id FROM commerce_plan_purchases WHERE operation_id = ANY($1::uuid[])
+        )
+      )
+      """,
+      [operations]
+    )
+  end
+
+  defp cleanup_paystack_excess_sources(operations) do
+    Repo.query!(
+      """
+      DELETE FROM commerce_verified_payments
+      WHERE collection_kind = 'excess' AND provider_receipt_id IS NOT NULL AND purchase_id IN (
+        SELECT id FROM commerce_plan_purchases WHERE operation_id = ANY($1::uuid[])
+      )
+      """,
+      [operations]
+    )
+
+    Repo.query!(
+      """
+      DELETE FROM commerce_hosted_payment_receipts
+      WHERE excess_verify_operation_id IN (
+        SELECT c.id FROM commerce_paystack_excess_verify_claims c
+        JOIN commerce_paystack_excess_bindings b ON b.id = c.binding_id
+        JOIN commerce_verified_payments v ON v.id = b.primary_payment_id
+        JOIN commerce_plan_purchases p ON p.id = v.purchase_id
+        WHERE p.operation_id = ANY($1::uuid[])
+      )
+      """,
+      [operations]
+    )
+
+    Repo.query!(
+      """
+      DELETE FROM commerce_paystack_excess_verify_claims
+      WHERE binding_id IN (
+        SELECT b.id FROM commerce_paystack_excess_bindings b
+        JOIN commerce_verified_payments v ON v.id = b.primary_payment_id
+        JOIN commerce_plan_purchases p ON p.id = v.purchase_id
+        WHERE p.operation_id = ANY($1::uuid[])
+      )
+      """,
+      [operations]
+    )
+
+    Repo.query!(
+      """
+      DELETE FROM commerce_paystack_excess_bindings
+      WHERE primary_payment_id IN (
+        SELECT v.id FROM commerce_verified_payments v
+        JOIN commerce_plan_purchases p ON p.id = v.purchase_id
+        WHERE p.operation_id = ANY($1::uuid[])
+      )
+      """,
+      [operations]
     )
   end
 

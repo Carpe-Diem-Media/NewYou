@@ -9,10 +9,24 @@ defmodule NewYou.Commerce.HostedPaymentReceipt do
     authorizers: [Ash.Policy.Authorizer]
 
   @sources if Mix.env() == :test, do: [:webhook, :verify, :discovery], else: [:webhook, :verify]
+  @evidence_fields [
+    :digest,
+    :requested_reference,
+    :reference,
+    :transaction_id,
+    :amount_minor,
+    :currency,
+    :outcome,
+    :diagnostic
+  ]
 
   postgres do
     table "commerce_hosted_payment_receipts"
     repo NewYou.Repo
+
+    references do
+      reference :excess_verify_operation, on_delete: :restrict
+    end
 
     check_constraints do
       check_constraint :diagnostic, "hosted_payment_receipt_diagnostic",
@@ -88,24 +102,29 @@ defmodule NewYou.Commerce.HostedPaymentReceipt do
     create :receive_evidence do
       public? false
 
-      accept [
-        :source,
-        :integration,
-        :digest,
-        :requested_reference,
-        :reference,
-        :transaction_id,
-        :amount_minor,
-        :currency,
-        :outcome,
-        :diagnostic
-      ]
+      accept [:source, :integration | @evidence_fields]
 
       upsert? true
       upsert_identity :source_evidence
       upsert_fields []
       upsert_condition expr(false)
       return_skipped_upsert? true
+    end
+
+    if Mix.env() in [:dev, :test] do
+      create :receive_excess_verify do
+        public? false
+        accept [:excess_verify_operation_id | @evidence_fields]
+        require_attributes [:excess_verify_operation_id]
+        change set_attribute(:source, :verify)
+        change set_attribute(:integration, :voelgoedwinkel)
+
+        upsert? true
+        upsert_identity :source_evidence
+        upsert_fields []
+        upsert_condition expr(false)
+        return_skipped_upsert? true
+      end
     end
 
     update :classify do
@@ -156,7 +175,14 @@ defmodule NewYou.Commerce.HostedPaymentReceipt do
     create_timestamp :received_at
   end
 
+  relationships do
+    belongs_to :excess_verify_operation, NewYou.Commerce.PaystackExcessVerifyClaim,
+      attribute_writable?: true
+  end
+
   identities do
+    identity :excess_verify_operation, [:excess_verify_operation_id]
+
     identity :source_evidence,
              [:provider, :integration, :environment, :source, :requested_reference, :digest],
              nils_distinct?: false

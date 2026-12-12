@@ -96,6 +96,150 @@ defmodule NewYou.Commerce.MigrationRoundtripTest do
     NewYou.Repo.Migrations.Well190PaystackTestInitialize
   }
 
+  test "unknown refund observations survive rollback refusal" do
+    migration = {
+      20_261_211_074_403,
+      "priv/repo/migrations/20261211074403_well286_refund_unresolved.exs",
+      NewYou.Repo.Migrations.Well286RefundUnresolved
+    }
+
+    load_migrations([migration])
+    schema = "well286_" <> String.replace(Ecto.UUID.generate(), "-", "")
+    intents = schema <> ".commerce_paystack_refund_intents"
+    observations = schema <> ".commerce_paystack_refund_unresolved_observations"
+    intent_id = Ecto.UUID.generate()
+
+    Sandbox.unboxed_run(Repo, fn ->
+      assert {:error, :probe_complete} =
+               Repo.transaction(fn ->
+                 Repo.query!("CREATE SCHEMA #{schema}")
+                 Repo.query!("CREATE TABLE #{intents} (id uuid PRIMARY KEY)")
+                 Repo.query!("INSERT INTO #{intents} (id) VALUES ($1::text::uuid)", [intent_id])
+                 run_migration(migration, :up, schema)
+                 run_migration(migration, :down, schema)
+                 run_migration(migration, :up, schema)
+
+                 Repo.query!(
+                   "INSERT INTO #{observations} (intent_id, digest, provider_refund_id) VALUES ($1::text::uuid, $2, $3)",
+                   [intent_id, :crypto.hash(:sha256, "synthetic"), "123"]
+                 )
+
+                 Repo.query!("SAVEPOINT retained_unknown")
+
+                 assert_raise Postgrex.Error,
+                              ~r/Cannot remove retained Paystack refund unresolved observations/,
+                              fn ->
+                                run_migration(migration, :down, schema)
+                              end
+
+                 Repo.query!("ROLLBACK TO SAVEPOINT retained_unknown")
+                 assert %{rows: [[1]]} = Repo.query!("SELECT count(*) FROM #{observations}")
+                 Repo.rollback(:probe_complete)
+               end)
+    end)
+  end
+
+  test "secondary Initialize rollback preserves a durable claim with no capability" do
+    migration = {
+      20_261_204_085_935,
+      "priv/repo/migrations/20261204085935_well194_secondary_initialize.exs",
+      NewYou.Repo.Migrations.Well194SecondaryInitialize
+    }
+
+    load_migrations([migration])
+    schema = "well194_" <> String.replace(Ecto.UUID.generate(), "-", "")
+    bindings = schema <> ".commerce_paystack_excess_bindings"
+    operation_id = Ecto.UUID.generate()
+    digest = :crypto.hash(:sha256, "secondary Initialize rollback proof")
+
+    Sandbox.unboxed_run(Repo, fn ->
+      assert {:error, :probe_complete} =
+               Repo.transaction(fn ->
+                 Repo.query!("CREATE SCHEMA #{schema}")
+                 Repo.query!("CREATE TABLE #{bindings} (id uuid PRIMARY KEY)")
+
+                 run_migration(migration, :up, schema)
+                 run_migration(migration, :down, schema)
+                 run_migration(migration, :up, schema)
+
+                 Repo.query!(
+                   "INSERT INTO #{bindings} (id, initialize_operation_id, initialize_digest)
+                    VALUES (gen_random_uuid(), $1::text::uuid, $2)",
+                   [operation_id, digest]
+                 )
+
+                 Repo.query!("SAVEPOINT retained_initialize")
+
+                 assert_raise Postgrex.Error,
+                              ~r/Cannot remove retained Paystack secondary Initialize claims/,
+                              fn ->
+                                run_migration(migration, :down, schema)
+                              end
+
+                 Repo.query!("ROLLBACK TO SAVEPOINT retained_initialize")
+
+                 assert [[^operation_id, ^digest, nil]] =
+                          Repo.query!(
+                            "SELECT initialize_operation_id::text, initialize_digest, initialize_capability
+                             FROM #{bindings}"
+                          ).rows
+
+                 Repo.rollback(:probe_complete)
+               end)
+    end)
+  end
+
+  test "secondary Verify receipt rollback preserves the operation provenance" do
+    migration = {
+      20_261_204_094_450,
+      "priv/repo/migrations/20261204094450_well194_bind_excess_verify_receipt.exs",
+      NewYou.Repo.Migrations.Well194BindExcessVerifyReceipt
+    }
+
+    load_migrations([migration])
+    schema = "well194_" <> String.replace(Ecto.UUID.generate(), "-", "")
+    receipts = schema <> ".commerce_hosted_payment_receipts"
+    claims = schema <> ".commerce_paystack_excess_verify_claims"
+    operation_id = Ecto.UUID.generate()
+
+    Sandbox.unboxed_run(Repo, fn ->
+      assert {:error, :probe_complete} =
+               Repo.transaction(fn ->
+                 Repo.query!("CREATE SCHEMA #{schema}")
+                 Repo.query!("CREATE TABLE #{receipts} (id uuid PRIMARY KEY)")
+                 Repo.query!("CREATE TABLE #{claims} (id uuid PRIMARY KEY)")
+                 run_migration(migration, :up, schema)
+                 assert foreign_key_targets(schema) == {1, 1}
+                 run_migration(migration, :down, schema)
+                 run_migration(migration, :up, schema)
+                 assert foreign_key_targets(schema) == {1, 1}
+
+                 Repo.query!("INSERT INTO #{claims} VALUES ($1::text::uuid)", [operation_id])
+
+                 Repo.query!(
+                   "INSERT INTO #{receipts} (id, excess_verify_operation_id)
+                    VALUES (gen_random_uuid(), $1::text::uuid)",
+                   [operation_id]
+                 )
+
+                 Repo.query!("SAVEPOINT retained_provenance")
+
+                 assert_raise Postgrex.Error,
+                              ~r/Cannot remove retained Paystack excess Verify receipt provenance/,
+                              fn ->
+                                run_migration(migration, :down, schema)
+                              end
+
+                 Repo.query!("ROLLBACK TO SAVEPOINT retained_provenance")
+
+                 assert [[^operation_id]] =
+                          Repo.query!("SELECT excess_verify_operation_id::text FROM #{receipts}").rows
+
+                 Repo.rollback(:probe_complete)
+               end)
+    end)
+  end
+
   test "commercial authority rollback preserves prior rows and refuses retained purpose or local refunds" do
     migration = {
       20_261_202_093_616,
@@ -261,6 +405,71 @@ defmodule NewYou.Commerce.MigrationRoundtripTest do
                             "SELECT commercial_context->>'operation' FROM #{schema}.evidence_obligations"
                           ).rows
 
+                 Repo.rollback(:probe_complete)
+               end)
+    end)
+  end
+
+  test "list provenance migration preserves fixture windows and refuses to erase provider windows" do
+    provenance =
+      {20_261_210_125_406, "priv/repo/migrations/20261210125406_well196_list_provenance.exs",
+       NewYou.Repo.Migrations.Well196ListProvenance}
+
+    constraint =
+      {20_261_210_125_428,
+       "priv/repo/migrations/20261210125428_well196_list_source_constraint.exs",
+       NewYou.Repo.Migrations.Well196ListSourceConstraint}
+
+    boundary =
+      {20_261_210_133_727,
+       "priv/repo/migrations/20261210133727_well196_boundary_confirmation.exs",
+       NewYou.Repo.Migrations.Well196BoundaryConfirmation}
+
+    load_migrations([provenance, constraint, boundary])
+    schema = "well196_" <> String.replace(Ecto.UUID.generate(), "-", "")
+    table = "#{schema}.commerce_reconciliation_windows"
+
+    Sandbox.unboxed_run(Repo, fn ->
+      assert {:error, :probe_complete} =
+               Repo.transaction(fn ->
+                 Repo.query!("CREATE SCHEMA #{schema}")
+
+                 Repo.query!(
+                   "CREATE TABLE #{table} (LIKE public.commerce_reconciliation_windows INCLUDING ALL)"
+                 )
+
+                 run_migration(boundary, :down, schema)
+                 run_migration(constraint, :down, schema)
+                 run_migration(provenance, :down, schema)
+
+                 Repo.query!(
+                   "INSERT INTO #{table} (feed, from_at, until_at, due_at) VALUES ('payment', now() - interval '1 hour', now(), now())"
+                 )
+
+                 run_migration(provenance, :up, schema)
+                 run_migration(constraint, :up, schema)
+                 run_migration(boundary, :up, schema)
+                 assert [[nil]] = Repo.query!("SELECT boundary_digest FROM #{table}").rows
+                 assert [["local_fixture"]] = Repo.query!("SELECT source FROM #{table}").rows
+
+                 assert {:error,
+                         %Postgrex.Error{postgres: %{constraint: "reconciliation_window_source"}}} =
+                          Repo.query("UPDATE #{table} SET source = 'invalid'", [],
+                            mode: :savepoint
+                          )
+
+                 Repo.query!("UPDATE #{table} SET source = 'paystack_list'")
+                 run_migration(constraint, :down, schema)
+                 Repo.query!("SAVEPOINT retain_list_provenance")
+
+                 assert_raise Postgrex.Error,
+                              ~r/Cannot remove retained provider reconciliation provenance/,
+                              fn ->
+                                run_migration(provenance, :down, schema)
+                              end
+
+                 Repo.query!("ROLLBACK TO SAVEPOINT retain_list_provenance")
+                 assert [["paystack_list"]] = Repo.query!("SELECT source FROM #{table}").rows
                  Repo.rollback(:probe_complete)
                end)
     end)

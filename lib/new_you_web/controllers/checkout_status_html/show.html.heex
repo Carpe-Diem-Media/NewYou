@@ -11,6 +11,10 @@
       <div :if={@messages != []} role="status" class="space-y-design-sm">
         <p :for={message <- @messages}>{message}</p>
       </div>
+      <section :if={@refunds} aria-labelledby="checkout-refunds" class="space-y-design-sm">
+        <h2 id="checkout-refunds" class="font-design-bold">{@refunds.title}</h2>
+        <p :for={line <- @refunds.lines}>{line}</p>
+      </section>
       <.form :if={@handoff} for={%{}} action={@handoff.path} class="space-y-design-sm">
         <p>{@handoff.body}</p>
         <.primary_button type="submit" adaptive>{@handoff.action}</.primary_button>

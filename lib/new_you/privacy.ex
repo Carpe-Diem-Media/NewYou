@@ -92,6 +92,19 @@ defmodule NewYou.Privacy do
       end
     end
 
+    @doc false
+    def require_development_reconciliation_subject_current(id) do
+      with true <- Ash.DataLayer.in_transaction?(SyntheticDeletionScope),
+           {:ok, %{suppressed?: false}} <-
+             SyntheticDeletionScope
+             |> Ash.Query.filter(subject_id == ^id)
+             |> Ash.read_one(authorize?: false) do
+        :ok
+      else
+        _ -> {:error, :purchase_unavailable}
+      end
+    end
+
     defp register_development_subject(_, {:ok, %{suppressed?: false}}), do: :ok
 
     defp register_development_subject(id, {:ok, nil}) do

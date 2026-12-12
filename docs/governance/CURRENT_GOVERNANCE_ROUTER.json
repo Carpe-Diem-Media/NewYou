@@ -20,17 +20,17 @@
     },
     {
       "document_id": "PLATFORM_PRODUCT_LAW",
-      "canonical_filename": "00_PLATFORM_v1.21.0.md",
-      "repository_path": "docs/governance/product/00_PLATFORM_v1.21.0.md",
-      "sha256": "d366c68e6d5f012f59f7f98071030f739dc3314287d59989e6433a3b62f2f9ff",
-      "semver": "1.21.0"
+      "canonical_filename": "00_PLATFORM_v1.22.0.md",
+      "repository_path": "docs/governance/product/00_PLATFORM_v1.22.0.md",
+      "sha256": "19a2caca5575c6ec9d9c9e58a2643086c7089d81fcc51f36f06c1f1b9bf6b50a",
+      "semver": "1.22.0"
     },
     {
       "document_id": "PRODUCT_DECISIONS",
-      "canonical_filename": "01_DECISIONS_v1.21.0.md",
-      "repository_path": "docs/governance/product/01_DECISIONS_v1.21.0.md",
-      "sha256": "722dce49c248987ea00fe237319083d26062fbbc2132c72eb32edca3ecd0013a",
-      "semver": "1.21.0"
+      "canonical_filename": "01_DECISIONS_v1.22.0.md",
+      "repository_path": "docs/governance/product/01_DECISIONS_v1.22.0.md",
+      "sha256": "403b70d0ba07218c3f1f0e416dfe3f1cfbffe7220149deeb32e9d97f1d66ec41",
+      "semver": "1.22.0"
     },
     {
       "document_id": "ARCHITECTURE_LAW",

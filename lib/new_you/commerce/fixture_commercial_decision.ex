@@ -49,7 +49,8 @@ defmodule NewYou.Commerce.FixtureCommercialDecision do
           :allocation,
           :amount_minor,
           :reason,
-          :binding
+          :binding,
+          :operation_id
         ]
       end
 
@@ -120,6 +121,9 @@ defmodule NewYou.Commerce.FixtureCommercialDecision do
       constraints: [one_of: [:unused_component, :verified_excess]]
 
     attribute :binding, :binary, allow_nil?: false, sensitive?: true
+    # Optional maker-supplied submission identity. A replayed proposal page
+    # resolves to its original decision instead of minting a competitor.
+    attribute :operation_id, :uuid
     attribute :review, :map, sensitive?: true
     attribute :approved_at, :utc_datetime_usec
     attribute :expires_at, :utc_datetime_usec
@@ -148,5 +152,9 @@ defmodule NewYou.Commerce.FixtureCommercialDecision do
       attribute_writable? true
       public? false
     end
+  end
+
+  identities do
+    identity :unique_operation, [:purchase_id, :operation_id]
   end
 end

@@ -2,7 +2,7 @@ defmodule NewYou.Commerce.AssessmentAdmissionTest do
   use ExUnit.Case, async: false
 
   alias NewYou.{Entitlements, Temperament}
-  alias NewYou.Commerce.{OfferAdmission, PurchaseQuote}
+  alias NewYou.Commerce.{AssessmentAdmission, AssessmentAdmissions, OfferAdmission, PurchaseQuote}
   alias NewYou.Proof.P805
   import NewYou.Commerce.OfferFixtures
 
@@ -112,11 +112,72 @@ defmodule NewYou.Commerce.AssessmentAdmissionTest do
 
       assert {:ok, _} =
                set_delivery(older, :successful, %{
-                 successful_at: DateTime.shift(DateTime.utc_now(), year: -1)
+                 successful_at: ~U[2022-06-01 12:00:00Z]
                })
 
+      Process.put({AssessmentAdmissions, :clock}, ~U[2023-06-01 12:00:00Z])
       assert {:ok, _} = buy(payer, older, :bundle)
     end)
+  end
+
+  for {name, previous, anniversary} <- [
+        {"March 1 local across leap year", ~U[2023-02-28 22:30:00Z], ~U[2024-02-29 22:30:00Z]},
+        {"February 29 local clamped to February 28", ~U[2024-02-28 22:30:00Z],
+         ~U[2025-02-27 22:30:00Z]},
+        {"ordinary date", ~U[2024-07-09 11:02:03.123456Z], ~U[2025-07-09 11:02:03.123456Z]}
+      ] do
+    test "Johannesburg anniversary: #{name}" do
+      P805.with_fixture(fn ->
+        payer = verified_party()
+        plan = publish!(:plan)
+        publish!(:assessment)
+        publish!(:bundle)
+
+        for product <- [:assessment, :bundle], offset <- [-1, 0, 1] do
+          recipient = verified_party()
+
+          assert {:ok, _} =
+                   set_credit(recipient, :closed, %{
+                     credit_id: uuid(),
+                     premium_state: :available_unused
+                   })
+
+          assert {:ok, _} =
+                   set_delivery(recipient, :successful, %{
+                     successful_at: unquote(Macro.escape(previous))
+                   })
+
+          authority = parties(payer, recipient)
+          quote = quote!(authority, product)
+          request = acceptance(quote)
+          now = DateTime.add(unquote(Macro.escape(anniversary)), offset, :microsecond)
+          Process.put({AssessmentAdmissions, :clock}, now)
+
+          assert_admission(offset, product, plan, authority, request)
+        end
+      end)
+    end
+  end
+
+  defp assert_admission(-1, product, plan, authority, request) do
+    expected =
+      case product do
+        :assessment -> :assessment_unavailable
+        :bundle -> {:assessment_unavailable, %{product: :plan, price_version: plan.price_version}}
+      end
+
+    assert {:error, ^expected} = OfferAdmission.accept(authority, request)
+
+    assert %{state: :rejected, decision: :annual_interval} =
+             Ash.get!(PurchaseQuote, request.quote_id, authorize?: false)
+  end
+
+  defp assert_admission(offset, _product, _plan, authority, request) when offset >= 0 do
+    assert {:ok, accepted} = OfferAdmission.accept(authority, request)
+    assert {:ok, ^accepted} = OfferAdmission.accept(authority, request)
+
+    assert %{state: :pending} =
+             Ash.get!(AssessmentAdmission, accepted.purchase_id, authorize?: false)
   end
 
   test "new owner history participates in Identity's empty-scope reconciliation guard" do

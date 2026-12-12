@@ -13,6 +13,7 @@ config :new_you, Oban,
     commerce_fixture: 2,
     commerce_fixture_reconciliation: 2,
     commerce_fixture_refund: 2,
+    commerce_paystack_refund: 2,
     commerce_fixture_dispute: 2
   ]
 

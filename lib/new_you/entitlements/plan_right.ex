@@ -60,6 +60,28 @@ defmodule NewYou.Entitlements.PlanRight do
         change atomic_update(:state, :held_unconsumed)
       end
     end
+
+    if Mix.env() in [:dev, :test] do
+      update :end_paystack_dispute do
+        public? false
+        accept []
+        change atomic_update(:state, :ended)
+      end
+
+      update :suspend_paystack_dispute do
+        public? false
+        accept []
+        change filter(expr(state == :held_unconsumed))
+        change atomic_update(:state, :suspended)
+      end
+
+      update :restore_paystack_dispute do
+        public? false
+        accept []
+        change filter(expr(state == :suspended))
+        change atomic_update(:state, :held_unconsumed)
+      end
+    end
   end
 
   policies do
