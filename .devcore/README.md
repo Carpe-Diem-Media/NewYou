@@ -30,6 +30,18 @@ bash tools/disposable_test.sh 55434 -- mix test test/new_you/local_config_test.e
 bash tools/disposable_test.sh 55434 -- mix check
 ```
 
+For a canonical serial receipt on a clean committed candidate, select a free port explicitly. For example, from the repository root:
+
+```sh
+python3 .agents/skills/code-change-verification/scripts/handoff.py local \
+  --verification serial --disposable-port 55434 \
+  --focused 'mise exec -- devcore-project run test -- mix test test/new_you/local_config_test.exs'
+```
+
+Use the normal focused command syntax. The executor validates the test paths and sends each focused Mix command, `mix check` and any required `mix check.deep` through the wrapper in sequence. Each gets a fresh database on the same port. Python tests stay local. The executor records each actual command, execution ID, port and container ID and checks cleanup before issuing its candidate-bound receipt. Standalone wrapper output cannot be imported. On failure or cancellation inspect the private diagnostics before any new invocation. There is no automatic retry or fallback.
+
+Omit `--disposable-port` for shared serial TEST. The flag is incompatible with parallel verification and needs no parallel approval.
+
 The wrapper requires the local Docker socket, Python 3, OpenSSL and Mise. It creates a fresh PostgreSQL 18.6 container and publishes only the selected port on `127.0.0.1`. Docker must claim that exact port. Use one invocation for related tasks that need the same database, such as `mix do check + check.deep`. Each invocation starts with an empty database.
 
 Mix and its child BEAMs inherit the execution's TEST configuration. Runtime startup verifies the database marker, PostgreSQL version and restricted owner before migrations or tests. Existing CI-only harnesses retain their runner requirements. DEV and shared TEST continue to use the commands above.
