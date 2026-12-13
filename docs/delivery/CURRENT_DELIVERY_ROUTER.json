@@ -50,9 +50,9 @@
     },
     {
       "document_id": "FP002_FINAL_FEATURE_PACK",
-      "canonical_filename": "FP-002_FINAL_FEATURE_PACK_CONTRACT_v0.4.0.md",
-      "repository_path": "docs/delivery/feature-contracts/fp-002/FP-002_FINAL_FEATURE_PACK_CONTRACT_v0.4.0.md",
-      "sha256": "20e85e1e8c5757abeb03cb68a70104bed5c5d558fb6c776737b17edc2e07d910",
+      "canonical_filename": "FP-002_FINAL_FEATURE_PACK_CONTRACT_v0.5.0.md",
+      "repository_path": "docs/delivery/feature-contracts/fp-002/FP-002_FINAL_FEATURE_PACK_CONTRACT_v0.5.0.md",
+      "sha256": "38ba022025d742b911456511d69eb8c8dce800c2c92e4bb4a2819373fa754053",
       "contract_type": "feature_contract",
       "status": "COMPLETE; CERTIFIED; CURRENT; NO_DEVELOPMENT_OR_RELEASE_AUTHORITY"
     },
