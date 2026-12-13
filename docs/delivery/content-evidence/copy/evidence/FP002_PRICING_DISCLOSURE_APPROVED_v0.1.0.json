@@ -1,0 +1,128 @@
+{
+  "packet_id": "FP002_PRICING_DISCLOSURE_APPROVED",
+  "version": "0.1.0",
+  "source_candidate": {
+    "filename": "FP002_PRICING_DISCLOSURE_CANDIDATE_v0.1.0.md",
+    "sha256": "0df711340a0daffc0a59dd0805d7730982ffa66323db4dce74f1bbf15dce6068",
+    "git_blob": "fb023c97bc3850899356b2462901e29adf2f3078",
+    "reviewed_head": "6e32be885692ad2dc079303e515801e6ec7b5f79"
+  },
+  "development_approval": {
+    "previous_state": "candidate",
+    "state": "development_approved",
+    "context": "Provider-disabled synthetic Assessment, Plan and bundle selection and checkout only.",
+    "requires_canonical_integration": true,
+    "requires_current_eligibility_and_independent_ready_check": true,
+    "runtime_authority": false,
+    "production_eligible": false
+  },
+  "approval_source": {
+    "work_item": "WELL-211",
+    "work_item_id": "34e168f8-7aa7-4c15-b3d7-68e27622cdd3",
+    "comment_url_prefix": "https://app.plane.so/symphony-development/browse/WELL-211#comment-",
+    "attribution": "Master Gate relayed one explicit owner decision in four self-attested capacities. The Plane actor records the relay. These receipts confer no runtime grant or independent credential verification.",
+    "comment_digest_format": "SHA-256 of exact UTF-8 Plane comment_stripped bytes. No added newline.",
+    "policy_comment_id": "65061628-5662-4ed9-914b-c0bc2f368e49",
+    "candidate_review_comment_id": "ab304cc5-7f08-451b-8859-7a494bbfb4ff"
+  },
+  "approval_receipts": [
+    {
+      "comment_id": "beb753e7-5f27-4ee8-9b4c-93b00be796cf",
+      "actor": "2d75ac08-a11c-4fe1-9545-c1d885f83955",
+      "created_by": "2d75ac08-a11c-4fe1-9545-c1d885f83955",
+      "created_at": "2026-12-13T14:40:05.678245Z",
+      "updated_at": "2026-12-13T14:40:05.678254Z",
+      "edited_at": null,
+      "capacity": "english_language",
+      "decision": "approved_with_restrictions",
+      "comment_sha256": "c7d3d5e6679b4477acca82378b39a2acf89cc1a3f0f6c4398c54f86453dab39b",
+      "candidate_sha256": "0df711340a0daffc0a59dd0805d7730982ffa66323db4dce74f1bbf15dce6068",
+      "scope": "Exact unchanged English templates and variable monetary token and locale formatting conditions."
+    },
+    {
+      "comment_id": "7b65d64b-1adf-4665-8021-27a490871b21",
+      "actor": "2d75ac08-a11c-4fe1-9545-c1d885f83955",
+      "created_by": "2d75ac08-a11c-4fe1-9545-c1d885f83955",
+      "created_at": "2026-12-13T14:40:11.326067Z",
+      "updated_at": "2026-12-13T14:40:11.326087Z",
+      "edited_at": null,
+      "capacity": "afrikaans_language",
+      "decision": "approved_with_restrictions",
+      "comment_sha256": "d741ca73711ac5588d50de0da770b83f6053412a4fdaa454723ed96fb61cb176",
+      "candidate_sha256": "0df711340a0daffc0a59dd0805d7730982ffa66323db4dce74f1bbf15dce6068",
+      "scope": "Exact unchanged Afrikaans templates and variable monetary token and locale formatting conditions."
+    },
+    {
+      "comment_id": "c54bcc0b-96d0-4925-9951-9131727d0821",
+      "actor": "2d75ac08-a11c-4fe1-9545-c1d885f83955",
+      "created_by": "2d75ac08-a11c-4fe1-9545-c1d885f83955",
+      "created_at": "2026-12-13T14:40:15.784987Z",
+      "updated_at": "2026-12-13T14:40:15.784996Z",
+      "edited_at": null,
+      "capacity": "content_media",
+      "decision": "approved_with_restrictions",
+      "comment_sha256": "e330750dfed06544ae976c96aebeb3d82181e138401bbc84dd370dd656384608",
+      "candidate_sha256": "0df711340a0daffc0a59dd0805d7730982ffa66323db4dce74f1bbf15dce6068",
+      "scope": "Exact paired template applicability, token conditions and version binding."
+    },
+    {
+      "comment_id": "73267f53-1ba5-4c41-9b7a-72d4e4f05876",
+      "actor": "2d75ac08-a11c-4fe1-9545-c1d885f83955",
+      "created_by": "2d75ac08-a11c-4fe1-9545-c1d885f83955",
+      "created_at": "2026-12-13T14:40:18.618117Z",
+      "updated_at": "2026-12-13T14:40:18.618126Z",
+      "edited_at": null,
+      "capacity": "commerce",
+      "decision": "approved_with_restrictions",
+      "comment_sha256": "e1dc9b5912320fd11bf8b4e27638c38abf47b99b0c25ecc2f003751285079120",
+      "candidate_sha256": "0df711340a0daffc0a59dd0805d7730982ffa66323db4dce74f1bbf15dce6068",
+      "scope": "Variable ZAR terms for Assessment, Plan and bundle, exact allocations, substantiated savings and disclosure bindings."
+    }
+  ],
+  "scoped_reuse": {
+    "filename": "FP002_S2_CHECKOUT_BROWSER_COPY_APPROVED_v0.2.0.json",
+    "sha256": "05bd083893e90ada04611ebcabb102ad61e00472a88c3becba430c0863c32bd9",
+    "copy_items": [
+      {
+        "key": "commerce.product.catalogue.price.value",
+        "en_sha256": "11ce85c6237da128bde1a6c71e937a89361c5a97a7d2e71242b0e772952fe7d5",
+        "af_sha256": "11ce85c6237da128bde1a6c71e937a89361c5a97a7d2e71242b0e772952fe7d5"
+      },
+      {
+        "key": "commerce.product.catalogue.price.saving",
+        "en_sha256": "5c23162807be76557f37579bf1c8f87f19b863269279c1fece3fd40eaa0dec8f",
+        "af_sha256": "9fe026860a1a760851d98c0f36905dc1d3ef2dc53e8e122b5be98e60c463cdb4"
+      },
+      {
+        "key": "commerce.product.bundle.allocation.title",
+        "en_sha256": "0264dac3fc64c1ad918c14008b48750bee62eb933fd40759e73d52a5e4502c48",
+        "af_sha256": "2857836b47ff4b23fbbc2a0c1e0938c2cedd1666776f6e25ad2d37bce61a56b7"
+      },
+      {
+        "key": "commerce.product.bundle.allocation.intro",
+        "en_sha256": "41b74625392b76f20b055e320c712f29e50d43fb082f2578d45cdb6113364d71",
+        "af_sha256": "60ab41451f6d497f073ee5da0b4673844d5feada09ab3eb4716961d41351a769"
+      },
+      {
+        "key": "commerce.product.bundle.allocation.assessment",
+        "en_sha256": "cb7fe414381de67f9875a9d2f5c1ba57f9bfc9948a0c96f02808b441a82a80ed",
+        "af_sha256": "fd0413c9cd6f7dc9cdcfe7926d94e8c6e2e52362e12ea237ab90114d3a507b6f"
+      },
+      {
+        "key": "commerce.product.bundle.allocation.plan",
+        "en_sha256": "e8cb0435426c2d58c1816621348d448c93a3abe8c79e72e0cb6ab8d4d3306cf2",
+        "af_sha256": "398215c5ac5a6b58f3a869bc7f6c2c14d5f178b3c52f2e3d6d871d5ec54c8988"
+      },
+      {
+        "key": "commerce.checkout.review.total",
+        "en_sha256": "db37e88fef6824eec21acbd7baf281bfc4f8c63c0c231419112ceef3718c3e36",
+        "af_sha256": "ae53dddd4216d4fc59c4922f01a8183f3bee6e3589a3e5f4b4a75788a532a761"
+      }
+    ]
+  },
+  "restrictions": [
+    "Only the fixed fixture amounts and split in the S2 proof scope may vary. All other S2 restrictions and the complete candidate rendering conditions apply. Preserve historical approvals and accepted snapshots.",
+    "Use the exact EN and AF templates and locale formats. Bind each offer to current Commerce and distinct locale disclosure evidence, including applicable promotion, allocation and comparison versions. Require exact ZAR reconciliation and substantiated savings. Fail closed on missing or incompatible required evidence.",
+    "No new wording, operator UI copy, other contexts, real participants, launch prices, provider operations, production activation or release."
+  ]
+}
