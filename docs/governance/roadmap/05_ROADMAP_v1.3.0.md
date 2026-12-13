@@ -227,7 +227,7 @@ Each child requires independent dependency clearance and its own Plane `Ready` t
 
 Use isolated synthetic actors, rights and data only. Block outbound provider calls and fail closed outside that scope. U-005 requires accountable Privacy/Legal and Temperament determination before real processing or any decision presuming a lawful basis or independent retention authority. All IP, methodology, content and specialist approvals remain in force. No proprietary encoding without applicable rights and approval.
 
-FP-002 retains every exit obligation, including genuine OQ-004 Paystack dispute evidence. FP-003 completion, real paid exercise, activation and release require certified FP-002 exit and all applicable gates. No other pack receives early entry. FP-004 dependencies remain unchanged.
+FP-002 retains every exit obligation, including applicable OQ-004 provider qualification and dispute evidence, resolved by accepted evidence or explicit governed non-applicability under existing authority. FP-003 completion, real paid exercise, activation and release require certified FP-002 exit and all applicable gates. No other pack receives early entry. FP-004 dependencies remain unchanged.
 
 ## 3.3 Dependency challenges and decisions
 
