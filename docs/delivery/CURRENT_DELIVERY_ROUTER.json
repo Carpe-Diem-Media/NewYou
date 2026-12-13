@@ -398,6 +398,14 @@
       "status": "DEVELOPMENT_APPROVED_PROVIDER_DISABLED_SYNTHETIC_ONLY; CONDITIONAL_ON_VERIFIED_INTEGRATION_AND_INDEPENDENT_READY; NO_RUNTIME_OR_RELEASE_AUTHORITY"
     },
     {
+      "document_id": "FP002_PRICING_OPERATOR_APPROVED",
+      "canonical_filename": "FP002_PRICING_OPERATOR_APPROVED_v0.1.0.json",
+      "repository_path": "docs/delivery/content-evidence/copy/evidence/FP002_PRICING_OPERATOR_APPROVED_v0.1.0.json",
+      "sha256": "f42094cd28c5c7c66527ec78d155bb225798ed32899daeb42f34bdd9652385a9",
+      "contract_type": "content_evidence",
+      "status": "DEVELOPMENT_APPROVED_PROVIDER_DISABLED_SYNTHETIC_ONLY; CONDITIONAL_ON_VERIFIED_INTEGRATION_AND_INDEPENDENT_READY; NO_RUNTIME_OR_RELEASE_AUTHORITY"
+    },
+    {
       "document_id": "FP002_REFUND_HISTORY_BROWSER_COPY_APPROVED",
       "canonical_filename": "FP002_REFUND_HISTORY_BROWSER_COPY_APPROVED_v0.1.0.json",
       "repository_path": "docs/delivery/content-evidence/copy/evidence/FP002_REFUND_HISTORY_BROWSER_COPY_APPROVED_v0.1.0.json",
