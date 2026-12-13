@@ -367,6 +367,24 @@ try {
   assert.equal(noScriptState.placeholder, "Current size measured in browser", "no-script output remains an honest placeholder")
   await noScript.close()
 
+  // The dashboard example opts into the guide socket. The shared shell does not.
+  socketPaths.length = 0
+  await page.setViewport({width: 375, height: 800})
+  await page.goto(`${base}/dev/dashboard?proof=synthetic-query-proof`)
+  await page.waitForSelector("#dashboard-preview .desk")
+  await page.waitForFunction(() => window.liveSocket?.isConnected())
+  assert.equal(new URL(page.url()).search, "")
+  assert.ok(socketPaths.includes("/dev/design-system/live/websocket"))
+  assert.ok(!socketPaths.includes("/live/websocket"))
+  assert.equal((await page.cookies(base)).find(cookie => cookie.name === "_new_you_key")?.value,
+    "synthetic-session-transport")
+  await page.focus("tbody button")
+  await page.keyboard.press("Enter")
+  await page.waitForSelector("dialog[open] #close-detail:focus")
+  await page.keyboard.press("Escape")
+  await page.waitForSelector("tbody button:focus")
+  assert.equal(await page.$("dialog[open]"), null)
+
   assert.deepEqual(errors, [])
   console.log("PASS: responsive grid and URL state; iframe viewport; live token propagation; derived color pairs; fluid min/intermediate/max and computed readouts; contrast refresh; keyboard focus; reduced motion; no browser errors.")
 } finally {
