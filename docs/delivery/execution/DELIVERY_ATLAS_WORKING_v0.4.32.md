@@ -11,7 +11,7 @@
 - **SemVer transition:** `v0.4.31 → v0.4.32` (PATCH current routing).
 - **Current content state:** ATLAS-01 through ATLAS-11 remain complete at their recorded scope as derived navigation. Current Product, Decision, Architecture, Domain, Roadmap and supporting authority resolve through `docs/governance/CURRENT_GOVERNANCE_ROUTER.json`; current Feature, JIT, proof and execution contracts resolve through `docs/delivery/CURRENT_DELIVERY_ROUTER.json`. Open Work v1.2.90 is retained at `docs/history/02_OPEN_WORK_v1.2.90.md` as a frozen snapshot; Plane project `WELL` remains the live execution authority. This derived route changes no authority, Model B semantics or implementation state.
 - **Freeze state:** Not frozen. A later freeze requires a separate governance decision.
-- **Patch scope:** Route to Roadmap v1.3.0 §3.2 for isolated synthetic FP-003 declaration development. Integrated pack dependencies remain unchanged.
+- **Patch scope:** Route to Roadmap v1.3.0 §3.2 for bounded synthetic FP-003 development. Integrated pack dependencies remain unchanged.
 
 
 ## v0.4.21 Routing Patch Scope

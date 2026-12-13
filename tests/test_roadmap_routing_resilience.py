@@ -254,6 +254,13 @@ class RoadmapRoutingResilienceTests(unittest.TestCase):
             expected = _normalise_historical_archive_routes(old_packs[pack_id])
             if pack_id in {"FP-002", "FP-003"}:
                 expected = expected.replace("00_PLATFORM_v1.8.0.md", "00_PLATFORM_v1.9.0.md", 1)
+            if pack_id == "FP-003":
+                expected = expected.replace(
+                    "approved initial methodology and assessment content.",
+                    "approved initial methodology and assessment content. "
+                    "Only bounded development entry may precede integrated FP-002 certification under §3.2.",
+                    1,
+                )
             if pack_id == "FP-009":
                 expected = expected.replace(
                     "`00_PLATFORM_v1.6.0.md §§8, 21G, 21L.8, 21L.11–21L.18, 21T.9`; `DEC-039...DEC-043`, `DEC-170...DEC-190`, `DEC-275`, `DEC-278`, `DEC-283...DEC-285`, `DEC-312`.",

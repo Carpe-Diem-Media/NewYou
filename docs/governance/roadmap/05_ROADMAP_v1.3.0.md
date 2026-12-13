@@ -20,7 +20,7 @@
 
 ## Development sequencing amendment (v1.3.0)
 
-§3.2 permits limited FP-003 declaration development in parallel with outstanding FP-002 certification. The dependency graph, Phase 2 prerequisites and FP-003 dependencies continue to govern integrated completion and release.
+§3.2 permits bounded FP-003 development in parallel with outstanding FP-002 certification. The dependency graph, Phase 2 prerequisites and FP-003 dependencies continue to govern integrated completion and release.
 
 ## Routing amendment (v1.2.4)
 
@@ -216,16 +216,18 @@ FP-010 + FP-009 ─────────────► FP-011 Premium bundle
 
 The graph has no circular authoritative dependency. A later branch may read current entitlement, safety, content or plan authority, but it does not become a prerequisite for the earlier core journey merely because it shares infrastructure.
 
-### FP-003 declaration development only
+### FP-003 development entry while FP-002 provider qualification is outstanding
 
-Keep the FP-002 → FP-003 parent dependency in Plane as a completion gate. While integrated FP-002 certification remains outstanding, only the following isolated, methodology-neutral child work may proceed without that certification. For these children only, the parent dependency does not block entry. All other applicable dependencies still apply.
+The graph governs integrated completion. Keep FP-002 as a blocker of the FP-003 programme gate in Plane. Only the following child work may enter development before integrated FP-002 certification while provider qualification remains open.
 
-1. **T01** covers the participant’s own self-reported or book-derived declaration, explicit current selection and private read. Require actual Identity, Entitlements and Privacy owner checks, including revalidation on writes, withdrawal, suppression, deletion and reconciliation.
-2. **T02** covers only the corresponding participant interface after T01 is integrated and the applicable participant copy is approved.
+- **Protected declarations.** Start with the participant’s own self-reported or book-derived declaration, explicit current selection and private read (VS-01-T01). The corresponding interface requires integrated T01 and approved participant copy.
+- **Methodology-neutral Assessment.** Use isolated synthetic fixtures for digital attempts, versioned results and report snapshots, and paid-credit lifecycle proof under DEC-309. Exercise the existing Commerce and Entitlements rules for credit holds, refunds, delivery, consumption, expiry and recovery. Synthetic outcomes cannot establish payment, provider qualification or real entitlement.
 
-Before each start, verify the applicable P01 and E02 clearances, sufficient owner contracts and proofs, and a separately authorised, dependency-cleared Plane `Ready` ticket. Use isolated synthetic accounts, rights and data only. U-005 requires accountable Privacy/Legal and Temperament determination before real processing or any decision that presumes a lawful basis or independent retention authority. Fail closed outside the synthetic scope.
+Each child requires independent dependency clearance and its own Plane `Ready` ticket. Verify applicable P01 (FLOW-03) and E02 entry proofs, the required FP-001 Identity contract, integrated Commerce and Entitlements interfaces for the scope, and current Privacy, source-right and processing authority. Revalidate authority on writes and prove denial, withdrawal, suppression, deletion and reconciliation. Declaration proof alone cannot clear digital Assessment.
 
-This exception grants no digital assessment, scoring, report, credit use, plan mutation or paid activation. Preserve all proprietary methodology, rights and content approvals. FP-002 still requires genuine OQ-004 Paystack dispute evidence and all other completion proofs. FP-003 completion and paid release still require integrated FP-002 certification and their existing gates. No FP-004 dependency changes.
+Use isolated synthetic actors, rights and data only. Block outbound provider calls and fail closed outside that scope. U-005 requires accountable Privacy/Legal and Temperament determination before real processing or any decision presuming a lawful basis or independent retention authority. All IP, methodology, content and specialist approvals remain in force. No proprietary encoding without applicable rights and approval.
+
+FP-002 retains every exit obligation, including genuine OQ-004 Paystack dispute evidence. FP-003 completion, real paid exercise, activation and release require certified FP-002 exit and all applicable gates. No other pack receives early entry. FP-004 dependencies remain unchanged.
 
 ## 3.3 Dependency challenges and decisions
 
@@ -306,7 +308,7 @@ The phases describe outcomes and readiness, not code layers. Packs within a phas
 
 **What becomes possible:** an eligible participant can complete the approved core journey and receive an immutable, explainable, bilingual result and safe seven-day plan; a non-eligible participant receives the governed alternative outcome and no unsafe plan.
 
-**Major dependencies:** Phase 1; approved assessment, clinical, calculation, translation and content versions.
+**Major dependencies:** Phase 1; approved assessment, clinical, calculation, translation and content versions. The §3.2 development exception does not satisfy Phase 1 exit.
 
 **Major gates:** `OQ-005`, `OQ-008`, `OQ-010`, `OQ-013`, plus release-only privacy/content gates `OQ-009`, `OQ-016` and `OQ-029`.
 
@@ -479,7 +481,7 @@ The following packs are stable Roadmap containers. Their names and boundaries ar
 
 **Why Now:** Temperament is the differentiating input to the core proposition and is required before plan personalisation. The MVP permits existing known temperament while preserving the authoritative digital assessment credit.
 
-**Dependencies:** `FP-001`, `FP-002`; approved initial methodology and assessment content.
+**Dependencies:** `FP-001`, `FP-002`; approved initial methodology and assessment content. Only bounded development entry may precede integrated FP-002 certification under §3.2.
 
 **Affected Domains:** `Temperament`; `Entitlements`; `Identity & Access`; `Content & Media`; `Privacy & Consent`; `Analytics`; `Audit & Evidence`.
 
@@ -1160,7 +1162,7 @@ Practitioner-service economics are reviewed separately and include practitioner 
 
 # 7. MVP / FIRST-PAID CRITICAL PATH
 
-The shortest safe route to the first participant completing the approved paid core journey is:
+Early development under §3.2 leaves the first-paid critical path unchanged. The shortest safe route to the first participant completing the approved paid core journey is:
 
 ```text
 FP-001
