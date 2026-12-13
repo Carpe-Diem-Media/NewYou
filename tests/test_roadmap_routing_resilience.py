@@ -6,7 +6,7 @@ import re
 import unittest
 from pathlib import Path
 
-from foundation_test_support import current_document_path, current_governance_router_data, current_working_path, frozen_manifest_document_path, git_snapshot_bytes, historical_platform_readme_path, historical_platform_readme_text, live_platform_readme_text
+from foundation_test_support import current_document_path, current_governance_router_data, current_router_working_path, frozen_manifest_document_path, git_snapshot_bytes, historical_platform_readme_path, historical_platform_readme_text, live_platform_readme_text
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -128,7 +128,7 @@ class RoadmapRoutingResilienceTests(unittest.TestCase):
         cls.current_roadmap = CURRENT_ROADMAP.read_text(encoding="utf-8") if CURRENT_ROADMAP.is_file() else ""
         cls.predecessor = ROADMAP_PREDECESSOR.read_text(encoding="utf-8") if ROADMAP_PREDECESSOR.is_file() else ""
         cls.open_work = current_document_path(ROOT, "OPEN_WORK").read_text(encoding="utf-8")
-        cls.atlas = current_working_path(ROOT, "DELIVERY_ATLAS_WORKING_").read_text(encoding="utf-8")
+        cls.atlas = current_router_working_path(ROOT, "DELIVERY_ATLAS_WORKING_").read_text(encoding="utf-8")
         cls.readme = README.read_text(encoding="utf-8")
         cls.manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
 
@@ -254,6 +254,13 @@ class RoadmapRoutingResilienceTests(unittest.TestCase):
             expected = _normalise_historical_archive_routes(old_packs[pack_id])
             if pack_id in {"FP-002", "FP-003"}:
                 expected = expected.replace("00_PLATFORM_v1.8.0.md", "00_PLATFORM_v1.9.0.md", 1)
+            if pack_id == "FP-003":
+                expected = expected.replace(
+                    "approved initial methodology and assessment content.",
+                    "approved initial methodology and assessment content. "
+                    "Only bounded development entry may precede integrated FP-002 certification under §3.2.",
+                    1,
+                )
             if pack_id == "FP-009":
                 expected = expected.replace(
                     "`00_PLATFORM_v1.6.0.md §§8, 21G, 21L.8, 21L.11–21L.18, 21T.9`; `DEC-039...DEC-043`, `DEC-170...DEC-190`, `DEC-275`, `DEC-278`, `DEC-283...DEC-285`, `DEC-312`.",
