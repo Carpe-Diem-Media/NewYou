@@ -129,7 +129,7 @@ defmodule NewYouWeb.PrivacyTelemetryTest do
     end
   end
 
-  @guide_paths ~w(/dev/design-system /dev/design-system/preview /dev/frames /dev/frames/preview)
+  @preview_paths ~w(/dev/design-system /dev/design-system/preview /dev/dashboard /dev/frames /dev/frames/preview)
 
   test "DEV guide paths render without exposing session transport to router telemetry" do
     handler =
@@ -141,7 +141,7 @@ defmodule NewYouWeb.PrivacyTelemetryTest do
 
     try do
       for method <- [:get, :head],
-          path <- @guide_paths do
+          path <- @preview_paths do
         conn =
           Phoenix.ConnTest.build_conn()
           |> Plug.Test.init_test_session(%{identity_token: "synthetic-session-bearer"})
@@ -190,7 +190,7 @@ defmodule NewYouWeb.PrivacyTelemetryTest do
     handler = attach(events)
 
     try do
-      for path <- @guide_paths do
+      for path <- @preview_paths do
         conn =
           Phoenix.ConnTest.build_conn()
           |> Plug.Test.init_test_session(%{identity_token: "synthetic-session-bearer"})
@@ -295,7 +295,7 @@ defmodule NewYouWeb.PrivacyTelemetryTest do
       end)
       |> Enum.uniq()
 
-    assert views == [NewYouWeb.DesignSystemLive]
+    assert views == [NewYouWeb.DashboardLive, NewYouWeb.DesignSystemLive]
   end
 
   test "production compiles neither guide dispatch nor its sessionless transport" do
@@ -319,7 +319,7 @@ defmodule NewYouWeb.PrivacyTelemetryTest do
     boundary = Module.concat(NewYouWeb, "DesignSystemProductionBoundary")
     endpoint = Module.concat(NewYouWeb, "DesignSystemProductionEndpoint")
 
-    for path <- @guide_paths do
+    for path <- @preview_paths do
       conn = Phoenix.ConnTest.build_conn(:get, path)
       assert boundary.call(conn, []).status == 404
     end

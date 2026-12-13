@@ -256,6 +256,7 @@ defmodule NewYouWeb.RegistrationBoundary do
          when path in [
                 "/dev/design-system",
                 "/dev/design-system/preview",
+                "/dev/dashboard",
                 "/dev/frames",
                 "/dev/frames/preview"
               ] do

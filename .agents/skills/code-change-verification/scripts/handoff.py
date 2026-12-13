@@ -8,12 +8,14 @@ OCR v1 schema verified against alibaba/open-code-review 7e5ce06, v1.13.10.
 from __future__ import annotations
 
 import argparse
+from contextlib import nullcontext
 import fcntl
 import json
 import os
 from pathlib import Path
 import re
 import shlex
+import signal
 import stat
 import subprocess
 import sys
@@ -22,7 +24,7 @@ from uuid import uuid4
 # Make repository modules importable when this skill script is run by path.
 sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
 
-from tools import ci_attestation, newyou_attest
+from tools import ci_attestation, local_verification, newyou_attest, parallel_admission
 from tools.exunit_ci import CAPACITY, SHARDS
 from tools.foundation_integrity_routing import (
     classify_changed_paths,
@@ -33,6 +35,9 @@ from tools.foundation_integrity_routing import (
 REPO = 'Carpe-Diem-Media/NewYou'
 ROOT = Path.cwd()
 DEFAULT_BUDGET = 100000
+DISPOSABLE = ['bash', 'tools/disposable_test.sh']
+TEST_MIX = ['mise', 'exec', '--', 'devcore-project', 'run', 'test', '--', 'mix']
+DEFAULT_VERIFICATION = 'serial'  # Change only after the independent operational cutover gate.
 EXCLUDE_REASONS = {'user_exclude', 'unsupported_ext', 'default_path', 'secret_exclude',
                    'provider_directory', 'deleted', 'binary', 'too_large'}
 
@@ -120,11 +125,25 @@ def discover_pr(head, override=None):
     return validate_pr(api(f'pulls/{number}'), head)
 
 
+def disposable_evidence(argv, log):
+    # Only the wrapper emits this final line after checking exact-ID absence.
+    match = re.search(r'(?m)^Disposable TEST cleaned: ([a-f0-9]{32}) ([0-9]+) ([a-f0-9]{64})\n\Z',
+                      log.read_text())
+    require(match and argv[2:5] == [match[2], '--handoff-id', match[1]],
+            f'missing or mismatched disposable cleanup evidence; inspect {log}')
+    return dict(execution=match[1], port=int(match[2]), container=match[3], cleanup='verified')
+
+
 def require_local(state, binding):
     require(state.get('binding') == binding, 'stale or missing local verification binding')
     results = state.get('local')
     require(isinstance(results, list) and results and all(r.get('exit_code') == 0 for r in results),
             'local verification failed or is missing')
+    for result in results:
+        argv = result.get('command', [])
+        if argv[:2] == DISPOSABLE or 'disposable' in result:
+            require(argv[:2] == DISPOSABLE and result.get('disposable') == disposable_evidence(argv, Path(result['log'])),
+                    'invalid disposable allocation receipt')
 
 
 def validate_ci(evidence, binding, *, application, deep, hex_audit):
@@ -141,7 +160,7 @@ def validate_ci(evidence, binding, *, application, deep, hex_audit):
         expected.extend([CAPACITY + 'Discover application tests',
                          CAPACITY + 'Static application checks',
                          *(CAPACITY + name for name in ('DEV environment exclusion',
-                             'PROD environment exclusion', 'Paystack fast proof',
+                             'PROD environment exclusion', 'Integrated workload proof', 'Paystack fast proof',
                              'Paystack worker recovery', 'Paystack PostgreSQL recovery', 'Paystack unexpected Repo recovery')),
                          *(CAPACITY + f'Test shard {n}' for n in range(1, SHARDS + 1)),
                          CAPACITY + 'Verify application coverage'])
@@ -409,7 +428,7 @@ def focused_kind(argv):
         require(targets and all(re.fullmatch(r'tests\.test_[A-Za-z0-9_]+(?:\.[A-Za-z_][A-Za-z0-9_]*)*', t)
                                 for t in targets), 'focused unittest requires only explicit repository test targets')
         return 'python-test'
-    if argv[:9] == ['mise', 'exec', '--', 'devcore-project', 'run', 'test', '--', 'mix', 'test']:
+    if argv[:9] == [*TEST_MIX, 'test']:
         targets = argv[9:]
         test_root = (ROOT / 'test').resolve()
         require(targets and test_root.is_relative_to(ROOT.resolve()), 'focused Mix requires repository test files')
@@ -427,7 +446,55 @@ def focused_kind(argv):
     raise GateError('unsupported focused command; use ticket-scoped unittest or Mise/DevCore mix test')
 
 
-def local(state_path, binding, paths, focused, deep=False):
+def run_disposable(argv, output):
+    # Raising inside Popen can lose the handle after the new session starts.
+    # Latch both signals until we own the child and throughout its EXIT trap.
+    cancelled = False
+
+    def cancel(signum, frame):
+        nonlocal cancelled
+        cancelled = True
+
+    previous_int = signal.signal(signal.SIGINT, cancel)
+    try:
+        previous_term = signal.signal(signal.SIGTERM, cancel)
+        try:
+            with subprocess.Popen(argv, cwd=ROOT, stdout=output, stderr=subprocess.STDOUT,
+                                  start_new_session=True) as process:
+                while not cancelled:
+                    try:
+                        process.wait(timeout=0.1)
+                        break
+                    except subprocess.TimeoutExpired:
+                        continue
+                if cancelled and process.returncode is None:
+                    try:
+                        os.killpg(process.pid, signal.SIGTERM)
+                    except ProcessLookupError:
+                        pass
+                    process.wait()
+        finally:
+            signal.signal(signal.SIGTERM, previous_term)
+    finally:
+        signal.signal(signal.SIGINT, previous_int)
+    if cancelled:
+        raise KeyboardInterrupt
+    return process.returncode
+
+
+def local(state_path, binding, paths, focused, deep=False, *,
+          verification=DEFAULT_VERIFICATION, seed=None, workers=None, parallel_approved=False, disposable_port=None):
+    parallel = verification == 'parallel'
+    if disposable_port is not None:
+        require(verification == 'serial' and 1024 <= disposable_port <= 65535
+                and disposable_port not in (5432, 55432, 55433), 'select an unreserved serial disposable TEST port')
+    require(parallel_approved == parallel, 'use --approve-parallel with explicit parallel selection and owner approval')
+    require(workers is None or (parallel and workers in (1, 2)), '--workers requires parallel verification with one or two workers')
+    with parallel_admission.exclusive() if parallel else nullcontext() as lease:
+        return run_local(state_path, binding, paths, focused, deep, seed, workers, lease, disposable_port)
+
+
+def run_local(state_path, binding, paths, focused, deep, seed, workers, lease, disposable_port):
     """Invalidate old receipts first; record only observed successful local runs."""
     prior = []
     history_path = state_path.with_name('ocr-history.json')
@@ -454,17 +521,61 @@ def local(state_path, binding, paths, focused, deep=False):
     commands = [shlex.split(c) for c in focused]
     kinds = [focused_kind(c) for c in commands]
     require(any(k.endswith('-test') for k in kinds), 'focused verification requires an explicit repository test command')
-    commands.append(['mise', 'exec', '--', 'devcore-project', 'run', 'test', '--', 'mix', 'check'])
-    if deep or classify_deep_application_changes(paths):
-        commands.append(['mise', 'exec', '--', 'devcore-project', 'run', 'test', '--', 'mix', 'check.deep'])
+    deep = deep or classify_deep_application_changes(paths)
+    if lease is not None:
+        seed = 17 if seed is None else seed
+        verify = [local_verification.executable(), 'verify', '--adapter', local_verification.ADAPTER,
+                  '--seed', str(seed), '--wait', str(parallel_admission.ADMISSION_WAIT_SECONDS),
+                  '--workers', str(workers or 2)]
+        if deep:
+            verify.append('--deep')
+        commands.append(verify)
+        kinds.append('parallel')
+        samples = []
+        preflight = state_path.with_name(f'parallel-preflight-{uuid4().hex}.json')
+        print(f'Observing workstation pressure for 120 seconds; evidence {preflight}', flush=True)
+        try:
+            parallel_admission.observe(samples)
+        except (ValueError, OSError) as exc:
+            write_state(preflight, dict(binding=binding, status='deferred', samples=samples, reason=str(exc)))
+            raise
+        write_state(preflight, dict(binding=binding, status='observed', samples=samples))
+        require(worktree()[0] == binding, 'worktree changed during parallel preflight')
+    else:
+        serial = [*TEST_MIX, 'check']
+        if seed is not None:
+            serial += ['--seed', str(seed)]
+        commands.append(serial)
+        kinds.append('serial')
+        if deep:
+            commands.append([*TEST_MIX, 'check.deep'])
+            kinds.append('deep')
     results = []
     for index, argv in enumerate(commands):
+        disposable = disposable_port is not None and kinds[index] in ('mix-test', 'serial', 'deep')
+        if disposable:
+            argv = [*DISPOSABLE, str(disposable_port), '--handoff-id', uuid4().hex, '--', 'mix', *argv[len(TEST_MIX):]]
         log = state_path.parent / f'local-{index}.log'
         print(f'Running {shlex.join(argv)}; log {log}', flush=True)
+        options = {}
+        if kinds[index] == 'parallel':
+            verify_base(binding)
+            try:
+                immediate = parallel_admission.recheck(samples)
+                source = {key: binding[key] for key in ('head', 'tree')}
+                parallel_admission.bind_launch(lease, source, seed, deep, samples[0], immediate)
+            except (ValueError, OSError) as exc:
+                write_state(preflight, dict(binding=binding, status='deferred', samples=samples, reason=str(exc)))
+                raise
+            write_state(preflight, dict(binding=binding, status='admitted', samples=samples, immediate=immediate))
+            options['pass_fds'] = (lease,)
         with private_output(log) as output:
-            process = subprocess.run(argv, cwd=ROOT, stdout=output, stderr=subprocess.STDOUT)
-        require(process.returncode == 0, f'local verification failed; inspect {log}; stop before OCR/hosted CI')
-        if index < len(kinds) and kinds[index].endswith('-test'):
+            if disposable:
+                status = run_disposable(argv, output)
+            else:
+                status = subprocess.run(argv, cwd=ROOT, stdout=output, stderr=subprocess.STDOUT, **options).returncode
+        require(status == 0, f'local verification failed; inspect {log}; stop before OCR/hosted CI')
+        if kinds[index].endswith('-test'):
             report = log.read_text()
             if kinds[index] == 'python-test':
                 ran = re.search(r'(?m)^Ran ([1-9][0-9]*) tests? in ', report)
@@ -478,7 +589,25 @@ def local(state_path, binding, paths, focused, deep=False):
                 require(re.search(r'(?m)^Result: [1-9][0-9]* passed', report),
                         f'focused command reported no tests; inspect {log}')
         require(worktree()[0] == binding, 'worktree changed during local verification')
-        results.append(dict(command=argv, exit_code=0, log=str(log)))
+        result = dict(command=argv, exit_code=0, log=str(log))
+        if disposable:
+            result['disposable'] = disposable_evidence(argv, log)
+        if kinds[index] == 'serial':
+            require(re.search(r'(?m)^Result: [1-9][0-9]* passed$', log.read_text()),
+                    f'serial verification did not report a complete ExUnit result; inspect {log}')
+        if kinds[index] == 'parallel':
+            run, record = local_verification.evidence_directory(log.read_text(), ROOT)
+            verdict = local_verification.response(run / 'evidence', 'verify')
+            source = {key: binding[key] for key in ('head', 'tree')}
+            result['parallel'] = local_verification.validate_receipt(record, verdict, source,
+                                                                     binding['base'], seed, deep)
+            require(result['parallel']['workers'] <= (workers or 2), 'DevCore exceeded the approved worker limit')
+            result['parallel']['evidence'] = str(run)
+            result['parallel']['preflight'] = str(preflight)
+            verify_base(binding)
+        results.append(result)
+    if disposable_port is not None:
+        verify_base(binding)
     state = dict(binding=binding, local=results, ocr_history=prior)
     write_state(state_path, state)
     return state
@@ -507,6 +636,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('stage', choices=['discover', 'discover-pr', 'local', 'preview', 'ocr', 'finish'])
     parser.add_argument('--focused', action='append', default=[], help='argv string, no shell, for ticket-scoped proof')
+    parser.add_argument('--verification', choices=('serial', 'parallel'), default=DEFAULT_VERIFICATION,
+                        help='select the local verification backend')
+    parser.add_argument('--disposable-port', type=int, help='serial only: fresh disposable TEST per Mix command')
+    parser.add_argument('--seed', type=int, help='explicit ExUnit seed for local verification')
+    parser.add_argument('--workers', type=int, choices=(1, 2), help='upper bound for local parallel admission, default 2')
+    parser.add_argument('--approve-parallel', action='store_true',
+                        help='confirm owner approval for this opt-in invocation')
     parser.add_argument('--deep', action='store_true', help='also run check.deep for locally applicable scope')
     parser.add_argument('--pr', type=int, help='optional disambiguation; ordinarily discovered from the worktree')
     parser.add_argument('--budget', type=int, default=DEFAULT_BUDGET, help='soft aggregate OCR token budget')
@@ -518,6 +654,8 @@ def main():
     try:
         require(not any(os.environ.get(k, '').lower() not in ('', '0', 'false') for k in ('CI', 'GITHUB_ACTIONS')),
                 'local developer machine only; subscription-backed OCR is forbidden in CI')
+        require(args.disposable_port is None or args.stage == 'local', '--disposable-port requires local verification')
+        require(not args.approve_parallel or args.stage == 'local', '--approve-parallel requires local verification')
         ROOT = Path(command('git', 'rev-parse', '--show-toplevel'))
         binding, paths = worktree()
         if args.stage in ('discover', 'discover-pr'):
@@ -541,7 +679,10 @@ def main():
             state_path = directory / 'state.json'
             if args.stage == 'local':
                 verify_base(binding)
-                local(state_path, binding, paths, args.focused, args.deep)
+                require(args.seed is None or 0 <= args.seed <= 1_000_000, 'invalid ExUnit seed')
+                local(state_path, binding, paths, args.focused, args.deep,
+                      verification=args.verification, seed=args.seed, workers=args.workers,
+                      parallel_approved=args.approve_parallel, disposable_port=args.disposable_port)
                 return 0
             state = decode(state_path.read_text()) if state_path.exists() else {}
             if args.stage == 'preview':

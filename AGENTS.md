@@ -388,6 +388,12 @@ Redis is not used by NewYou.
 
 Both PostgreSQL roles must remain `NOCREATEDB`.
 
+## Full local verification
+
+Use the code-change-verification handoff executor for full local verification. Serial is the canonical default. For an owner-approved opt-in invocation, follow the [DevCore verification instructions](.devcore/README.md#parallel-verification). The handoff permits one parallel invocation per user across NewYou worktrees and caps it at two workers. Diagnose any failed or deferred invocation before running another check.
+
+Focused tests continue through Mise and the normal DevCore TEST profile.
+
 ## Local Elixir toolchain execution
 
 NewYou pins Elixir and Erlang/OTP in `.tool-versions`.
@@ -505,7 +511,7 @@ Handoffs describe implementation at a recorded Git SHA. Future agents must verif
 
 ## Verification, review and merge
 
-The `mix check` alias is the canonical fast engineering gate. `mix check.deep` is the slower engineering gate. Both can run through ordinary Mise-pinned DevCore TEST or the supported [disposable TEST wrapper](.devcore/README.md#disposable-test-on-demand). Use the documented wrapper when isolation is needed. The selected environment does not change the required checks.
+The `mix check` alias is the canonical fast engineering gate. `mix check.deep` is the slower engineering gate. Both can run through ordinary Mise-pinned DevCore TEST or the supported [disposable TEST wrapper](.devcore/README.md#disposable-test-on-demand). Use the documented wrapper when isolation is needed. The selected environment does not change the required checks. For a canonical serial receipt on disposable TEST, pass `--disposable-port PORT` to the handoff's `local` stage with the usual focused commands. Omit it to use shared serial TEST.
 
 Foundation Smoke runs on every PR and validates current routing and merge-gate topology.
 

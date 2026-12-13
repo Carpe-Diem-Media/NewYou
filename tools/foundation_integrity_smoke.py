@@ -742,7 +742,7 @@ def run_smoke_audit(
     coverage = coverage_match.group(1) if coverage_match else ""
     application_needs = re.search(r"(?m)^    needs: \[([^\]]+)\]$", coverage)
     required_application = {"discover", "static", "shards", "dev-exclusion", "prod-exclusion",
-                            "paystack-fast", "paystack-worker", "paystack-postgres", "paystack-repo-exit"}
+                            "paystack-fast", "paystack-worker", "paystack-postgres", "paystack-repo-exit", "workload"}
     actual_application = ({item.strip() for item in application_needs.group(1).split(",")}
                           if application_needs else set())
     topology_ok = (
@@ -756,7 +756,7 @@ def run_smoke_audit(
         and aggregate_needs == {"route", "foundation-smoke", "application-ci", "hex-security-audit"}
         and actual_application == required_application
         and all(f'"${name}" != success' in coverage
-                for name in ("DISCOVERY", "STATIC", "SHARDS", "DEV", "PROD", "FAST", "WORKER", "POSTGRES", "REPO_EXIT"))
+                for name in ("DISCOVERY", "STATIC", "SHARDS", "DEV", "PROD", "FAST", "WORKER", "POSTGRES", "REPO_EXIT", "WORKLOAD"))
         and "python3 -m tools.exunit_ci verify evidence report.json" in coverage
         and "workflow_call:" in full
         and "workflow_dispatch:" not in full

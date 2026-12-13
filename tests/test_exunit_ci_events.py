@@ -125,6 +125,15 @@ class ExUnitEventTests(unittest.TestCase):
                 (proof / "scenarios.json").write_text(json.dumps([
                     {"name": scenario, "milliseconds": 1}
                     for scenario in ci.PAYSTACK_SCENARIOS[lane]]))
+            workload_identity = [ci.WORKLOAD_FILE, "NewYou.Commerce.IntegratedWorkloadTest",
+                                 ci.WORKLOAD_TEST, ""]
+            workload_rows = [
+                {"kind": "declared", "identity": workload_identity},
+                {"kind": "finished", "identity": workload_identity, "status": "passed", "us": 1},
+                {"kind": "module", "file": ci.WORKLOAD_FILE, "status": "passed", "us": 1},
+                {"kind": "suite", "mode": "execute", "seed": 288, "max_cases": 1},
+            ]
+            workload = job(ci.WORKLOAD_JOB, "workload-proof", workload_rows)
             for index, group in enumerate(groups, 1):
                 subset = [row for row in completed[:-1]
                           if (row["identity"][0] if "identity" in row else row["file"]) in group]
@@ -146,6 +155,36 @@ class ExUnitEventTests(unittest.TestCase):
             complete, _, _, wait = verify()
             self.assertEqual(complete["tests"], 48)
             wait.assert_not_called()
+
+            workload_artifact = next(row for row in artifacts if row["name"] == "workload-proof-attempt-2")
+            artifacts.remove(workload_artifact)
+            with self.assertRaisesRegex(ValueError, "missing artifact workload-proof"):
+                verify()
+            artifacts.append(workload_artifact)
+            metadata = workload / "job.json"
+            original = metadata.read_text()
+            stale = json.loads(original)
+            stale["attempt"] = 1
+            metadata.write_text(json.dumps(stale))
+            with self.assertRaisesRegex(ValueError, "wrong execution binding"):
+                verify()
+            metadata.write_text(original)
+            events = workload / "events.jsonl"
+            original = events.read_text()
+            events.write_text("\n".join(map(json.dumps, workload_rows[2:])))
+            with self.assertRaises(ValueError):
+                verify()
+            events.write_text(original)
+            ordinary = [dict(row) for row in workload_rows]
+            ordinary_identity = [ci.WORKLOAD_FILE, "NewYou.Commerce.IntegratedWorkloadTest",
+                                 "test ordinary metric", ""]
+            ordinary[0] = {"kind": "declared", "identity": ordinary_identity}
+            ordinary[1] = {"kind": "finished", "identity": ordinary_identity,
+                           "status": "passed", "us": 1}
+            events.write_text("\n".join(map(json.dumps, ordinary)))
+            with self.assertRaisesRegex(ValueError, "missing integrated workload execution"):
+                verify()
+            events.write_text(original)
 
             proof_job = next(row for row in jobs if row["name"] == ci.CAPACITY + ci.PAYSTACK_JOBS["worker"])
             proof_steps = {step["name"]: step for step in proof_job["steps"]}
