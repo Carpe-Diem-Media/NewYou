@@ -10,7 +10,7 @@
     "WELL-321"
   ],
   "implementation_revision": {
-    "git_sha": "142e9217802a9ccb16aa14fb638046ccdfdddd26",
+    "git_sha": "48968ffc878209acb6986fe935045e873f185312",
     "semantics": "TEST-only fenced fixture and provider-shaped loopback page intake with separate provenance, bounded replay and owner qualification. Genuine provider reads remain separately gated. A source-bound unknown refund List observation can converge against the qualified same-ID processed owner receipt and required Entitlements acknowledgement without rewriting its evidence. A separate manual DEV compatibility read returns a payment count, qualified refund status counts or a sanitized rejection. It cannot enter the scanner."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -290,7 +290,7 @@
       ]
     },
     {
-      "summary": "DEV only. PaystackListCompatibility.observe/1 selects payment or refund page one, 20 rows maximum, with fixed December 3 UTC windows. The operator independently verifies synthetic scope and read grants, then pins the exact WELL-176 record by SHA-256. The campaign-bound ledger and dedicated TEST credential must match. The committed List lease precedes an exclusive synchronized slot per allocation and feed. Recheck authority and observers before direct TLS. A 429 stores shared cooldown. The slot stays spent on failure, process loss or replay. The manual probe rejects repeated JSON members at any depth before row validation. It reports a payment row count or refund counts by normalized status. Any incomplete, out-of-window or unknown refund, repeated refund ID or repeated reference invalidates the page. Counts confer no owner disposition. The scanner retains its own decoding behaviour.",
+      "summary": "DEV only. PaystackListCompatibility.observe/1 selects payment or refund page one, 20 rows maximum, with fixed December 3 UTC windows. The operator independently verifies synthetic scope and read grants, then pins the exact WELL-176 record by SHA-256. The campaign-bound ledger and dedicated TEST credential must match. The committed List lease precedes an exclusive synchronized slot per allocation and feed. Recheck authority and observers before direct TLS. A 429 stores shared cooldown. The slot stays spent on failure, process loss or replay. The manual probe rejects repeated JSON members at any depth before row validation. It reports a payment row count or refund counts by normalized status. Any incomplete, out-of-window or unknown refund, repeated refund ID or reference repeated under ASCII case folding invalidates the page. Counts confer no owner disposition. The scanner retains its own decoding behaviour.",
       "source_ids": [
         "compatibility",
         "list_approval",
@@ -770,9 +770,9 @@
     {
       "path": "test/new_you/commerce/paystack_list_compatibility_test.exs",
       "cases": [
-        "Raw payment and refund JSON, duplicate keys in both orders including nested transaction IDs, all five refund statuses, half-open bounds, duplicate source rejection, full row validation, lossless identifiers and TEST isolation"
+        "Raw payment and refund JSON, duplicate keys in both orders including nested transaction IDs, all five refund statuses, half-open bounds, duplicate source rejection including case-only aliases in either order, full row validation, lossless identifiers and TEST isolation"
       ],
-      "proves": "Raw payment and refund JSON, duplicate keys in both orders including nested transaction IDs, all five refund statuses, half-open bounds, duplicate source rejection, full row validation, lossless identifiers and TEST isolation.",
+      "proves": "Raw payment and refund JSON, duplicate keys in both orders including nested transaction IDs, all five refund statuses, half-open bounds, duplicate source rejection including case-only aliases in either order, full row validation, lossless identifiers and TEST isolation.",
       "limits": "No external provider qualification.",
       "source_ids": [
         "compatibility_test"
@@ -969,7 +969,7 @@
       "id": "list_page",
       "path": "lib/new_you/commerce/paystack_list_page.ex",
       "symbol": "defmodule NewYou.Commerce.PaystackListPage",
-      "sha256": "17998446e3ab1809c19fbe38053eb114e0812334a470286e840754fa411f4912"
+      "sha256": "cac7e7c4ec2db6c27a9ab732b21e589dcf6fbc42e3b27baad1382ccbe6e03f2e"
     },
     {
       "id": "list_evidence",
@@ -1083,7 +1083,7 @@
       "id": "compatibility_test",
       "path": "test/new_you/commerce/paystack_list_compatibility_test.exs",
       "symbol": "defmodule NewYou.Commerce.PaystackListCompatibilityTest",
-      "sha256": "2f654edb5cc22ef29271aa8be5c96f09bc061b7a56918ec6877f3af06cc959d3"
+      "sha256": "a6311188aa04cc5f56131f5af9ff2b733d1fa943db2e5aa5dbb37d31823c7ca4"
     },
     {
       "id": "compatibility_prod",
