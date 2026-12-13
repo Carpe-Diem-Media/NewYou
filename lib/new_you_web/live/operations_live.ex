@@ -89,59 +89,66 @@ defmodule NewYouWeb.OperationsLive do
       )
 
     ~H"""
-    <.shell workspace="Operations" title={@page_title} links={@links}>
-      <:tools>
-        <div class="desk__tabs" role="group" aria-label="Preview team navigation">
-          <button
-            :for={team <- ["All teams", "Nutrition team", "Care team"]}
-            aria-pressed={to_string(@team == team)}
-            phx-click="team"
-            phx-value-team={team}
-          >{team}</button>
-        </div>
-      </:tools>
-      <.metrics
-        :if={@live_action == :centre}
-        items={[
-          {"Intake", "12", "Waiting for confirmation"},
-          {"Meal plans", "38", "Delivered this week"},
-          {"Care requests", "4", "Awaiting a response"}
-        ]}
-      />
-      <div class="desk__split">
-        <section class="desk__panel">
-          <h2>{@description}</h2>
-          <.search query={@q} placeholder={"Search " <> String.downcase(@page_title)}>
-            <div :if={@attention} class="desk__tabs">
-              <button
-                :for={filter <- ["All", "Needs attention"]}
-                aria-pressed={to_string(filter == @filter)}
-                phx-click="filter"
-                phx-value-filter={filter}
-              >{filter}</button>
-            </div>
-          </.search>
-          <.records caption={@page_title} headings={@headings} rows={@rows} />
-        </section>
-        <.chart
-          :if={@live_action == :centre}
-          title="Plans delivered this week"
-          max={10}
-          points={[{"Mon", 6}, {"Tue", 8}, {"Wed", 5}, {"Thu", 10}, {"Fri", 9}]}
-        />
-      </div>
-      <.drawer :if={@detail} title={@detail.name}>
-        <dl>
-          <div :for={{label, value} <- Enum.zip(tl(@headings), @detail.cells)} class="desk__row">
-            <dt>{label}</dt><dd>{value}</dd>
+    <div
+      id="dashboard-preview"
+      data-live-socket="/dev/design-system/live"
+      data-live-url={path(@live_action)}
+    >
+      <.shell patch_links workspace="Operations" title={@page_title} links={@links}>
+        <:badge>Demo data</:badge>
+        <:tools>
+          <div class="desk__tabs" role="group" aria-label="Preview team navigation">
+            <button
+              :for={team <- ["All teams", "Nutrition team", "Care team"]}
+              aria-pressed={to_string(@team == team)}
+              phx-click="team"
+              phx-value-team={team}
+            >{team}</button>
           </div>
-        </dl>
-        <h2>{@detail.heading}</h2>
-        <ol class="desk__steps">
-          <li :for={step <- @detail.notes}>{step}</li>
-        </ol>
-      </.drawer>
-    </.shell>
+        </:tools>
+        <.metrics
+          :if={@live_action == :centre}
+          items={[
+            {"Intake", "12", "Waiting for confirmation"},
+            {"Meal plans", "38", "Delivered this week"},
+            {"Care requests", "4", "Awaiting a response"}
+          ]}
+        />
+        <div class="desk__split">
+          <section class="desk__panel">
+            <h2>{@description}</h2>
+            <.search query={@q} placeholder={"Search " <> String.downcase(@page_title)}>
+              <div :if={@attention} class="desk__tabs">
+                <button
+                  :for={filter <- ["All", "Needs attention"]}
+                  aria-pressed={to_string(filter == @filter)}
+                  phx-click="filter"
+                  phx-value-filter={filter}
+                >{filter}</button>
+              </div>
+            </.search>
+            <.records caption={@page_title} headings={@headings} rows={@rows} />
+          </section>
+          <.chart
+            :if={@live_action == :centre}
+            title="Plans delivered this week"
+            max={10}
+            points={[{"Mon", 6}, {"Tue", 8}, {"Wed", 5}, {"Thu", 10}, {"Fri", 9}]}
+          />
+        </div>
+        <.drawer :if={@detail} title={@detail.name}>
+          <dl>
+            <div :for={{label, value} <- Enum.zip(tl(@headings), @detail.cells)} class="desk__row">
+              <dt>{label}</dt><dd>{value}</dd>
+            </div>
+          </dl>
+          <h2>{@detail.heading}</h2>
+          <ol class="desk__steps">
+            <li :for={step <- @detail.notes}>{step}</li>
+          </ol>
+        </.drawer>
+      </.shell>
+    </div>
     """
   end
 end

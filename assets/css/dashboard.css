@@ -24,9 +24,10 @@
 .desk__brand span, .desk__link { color: var(--primary); }
 .desk__link { font-weight: var(--weight-medium); text-align: left; }
 .desk__link:hover { text-decoration: underline; }
-.desk__sample { margin-inline-start: auto; }
+.desk__badge { margin-inline-start: auto; }
+.desk__bar:not(:has(.desk__badge)) .desk__theme { margin-inline-start: auto; }
 .desk__crumb { margin-inline-start: var(--space-2xl); }
-.desk__sample, .desk__crumb, .desk small, .desk dt, .desk thead, .desk__label {
+.desk__badge, .desk__crumb, .desk small, .desk dt, .desk thead, .desk__label {
   color: var(--ink-muted);
   font-size: var(--text-button-md);
 }
@@ -108,7 +109,7 @@ html:has(.desk__drawer[open]) { overflow: hidden; }
   color: var(--surface);
   border-color: var(--ink-muted);
 }
-[data-theme=dark] .desk :is(small, dt, thead, .desk__sample, .desk__crumb, .desk__label) { color: var(--hairline-cool); }
+[data-theme=dark] .desk :is(small, dt, thead, .desk__badge, .desk__crumb, .desk__label) { color: var(--hairline-cool); }
 [data-theme=dark] .desk :is(.desk__link, .desk__brand span, [aria-current], [aria-pressed=true]) {
   color: color-mix(in srgb, var(--primary) 40%, var(--surface));
 }
