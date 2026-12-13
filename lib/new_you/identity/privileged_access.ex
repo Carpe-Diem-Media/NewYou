@@ -5,6 +5,8 @@ defmodule NewYou.Identity.PrivilegedAccess do
 
   alias AshAuthentication.{Argon2Provider, Jwt}
   alias NewYou.Audit
+  @pricing_test_enabled Mix.env() == :test
+
   alias NewYou.Identity.{Account, IdentityGrant, Session, Token}
 
   @purposes [
@@ -17,7 +19,7 @@ defmodule NewYou.Identity.PrivilegedAccess do
               :approve_manual_recovery,
               :complete_manual_recovery,
               :lookup_identity
-            ] ++ if(Mix.env() == :test, do: [:commercial_case], else: [])
+            ] ++ if(Mix.env() == :test, do: [:commercial_case, :pricing], else: [])
   @typep capability ::
            :place_security_hold
            | :review_security_hold
@@ -29,6 +31,7 @@ defmodule NewYou.Identity.PrivilegedAccess do
            | :complete_manual_recovery
            | :lookup_identity
            | :commercial_case
+           | :pricing
   @typep authority :: %{
            actor: Account.t(),
            target: Account.t(),
@@ -36,6 +39,14 @@ defmodule NewYou.Identity.PrivilegedAccess do
            grant: IdentityGrant.t(),
            accounts: %{optional(Ecto.UUID.t()) => Account.t()}
          }
+
+  @pricing_approval_scopes %{
+    pricing_read: :approve_pricing_read,
+    pricing_draft: :approve_pricing_draft,
+    pricing_approve: :approve_pricing_approve,
+    pricing_allocation_approve: :approve_pricing_allocation_approve,
+    pricing_withdraw: :approve_pricing_withdraw
+  }
 
   @step_up_seconds 5 * 60
   @max_failed_codes 5
@@ -171,6 +182,52 @@ defmodule NewYou.Identity.PrivilegedAccess do
   end
 
   def authorize_recorded_locked(_, _, _, _), do: unavailable()
+
+  @doc false
+  def authenticated_actor_id(credentials) do
+    case Ash.transact([Account, Token, Session], fn -> lock_current_session(credentials) end) do
+      {:ok, {:ok, %{actor: actor}}} -> actor.id
+      _ -> nil
+    end
+  end
+
+  @doc false
+  def authorize_pricing_locked(credentials, scope) do
+    with true <- @pricing_test_enabled,
+         true <- Ash.DataLayer.in_transaction?(Account),
+         {:ok, %{actor: actor, session: session}} <- lock_current_session(credentials),
+         true <- valid_step_up?(session, actor, :pricing),
+         {:ok, [grant]} <-
+           IdentityGrant
+           |> Ash.Query.filter(
+             subject_account_id == ^actor.id and role == :pricing and scope == ^scope and
+               state == :active
+           )
+           |> Ash.Query.lock(:for_update)
+           |> Ash.read(domain: NewYou.Identity, authorize?: false),
+         true <- grant.target_account_id == actor.id and grant.approver_account_id != actor.id,
+         true <- current_pricing_grant?(grant),
+         {:ok, approval} <- lock_grant(grant.approval_grant_id),
+         true <- valid_pricing_approval?(approval, grant, scope) do
+      {:ok, %{actor_id: actor.id, grant_id: grant.id, version: grant.version}}
+    else
+      _ -> unavailable()
+    end
+  end
+
+  defp current_pricing_grant?(grant) do
+    grant.state == :active and is_nil(grant.revoked_at) and
+      DateTime.compare(now_usec(), grant.starts_at) != :lt and before?(grant.expires_at)
+  end
+
+  defp valid_pricing_approval?(approval, grant, scope) do
+    approval.role == :pricing_grant_approver and
+      approval.scope == Map.fetch!(@pricing_approval_scopes, scope) and
+      approval.subject_account_id == grant.approver_account_id and
+      approval.target_account_id == grant.subject_account_id and
+      approval.approver_account_id != approval.subject_account_id and
+      current_pricing_grant?(approval)
+  end
 
   defp transact_session(credentials, callback) do
     case transaction([Account, Token, Session], fn ->

@@ -64,7 +64,8 @@ defmodule NewYou.Commerce.OfferAdmission do
     defp current_fixture_offer(credentials, product) do
       with {:ok, %{account_id: id}} <- Identity.authorize_canonical_session(credentials),
            :ok <- current_privacy(id),
-           {:ok, offer} <- OfferCatalogue.current(product, "FOR SHARE") do
+           {:ok, offer} <- OfferCatalogue.current(product, "FOR SHARE"),
+           true <- valid_pricing_disclosure?(offer) do
         case eligible(%{recipient_id: id}, offer) do
           :ok ->
             Map.merge(
@@ -446,6 +447,10 @@ defmodule NewYou.Commerce.OfferAdmission do
 
     defp approved_development_offer?(_), do: false
   else
+    defp checkout_offer({:ok, offer} = result) do
+      if valid_pricing_disclosure?(offer), do: result, else: {:error, :offer_unavailable}
+    end
+
     defp checkout_offer(result), do: result
   end
 
@@ -463,7 +468,7 @@ defmodule NewYou.Commerce.OfferAdmission do
   defp accept_quote(%{state: :rejected}, offer), do: {:refused, assessment_denial(offer)}
 
   defp accept_quote(%PurchaseQuote{} = quote, %OfferVersion{} = offer) do
-    with true <- OfferCatalogue.effective?(offer),
+    with true <- OfferCatalogue.effective?(offer) and valid_pricing_disclosure?(offer),
          :ok <- eligible(quote, offer) do
       accepted_at = DateTime.utc_now()
 
@@ -589,6 +594,19 @@ defmodule NewYou.Commerce.OfferAdmission do
     attrs = disclosure_attributes(quote, offer, quote.language)
     Map.take(quote, Map.keys(attrs)) == attrs
   end
+
+  defp valid_pricing_disclosure?(%OfferVersion{price_version: "pricing-" <> _} = offer) do
+    case NewYou.Commerce.PricingDisclosure.approvals(offer) do
+      {:ok, %{disclosure_en_id: en, disclosure_af_id: af}} ->
+        offer.disclosure_en_id == en and offer.disclosure_af_id == af
+
+      _ ->
+        false
+    end
+  end
+
+  # Existing S1 and S2 approvals remain valid for their original offer versions.
+  defp valid_pricing_disclosure?(_), do: true
 
   defp disclosure_id(offer, :en), do: offer.disclosure_en_id
   defp disclosure_id(offer, :af), do: offer.disclosure_af_id

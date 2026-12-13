@@ -13,9 +13,13 @@ defmodule NewYouWeb.Endpoint do
     secure: true
   ]
 
+  @live_session if Mix.env() == :test,
+                  do: Keyword.put(@session_options, :store, NewYouWeb.PricingTransport),
+                  else: @session_options
+
   socket "/live", Phoenix.LiveView.Socket,
-    websocket: [connect_info: [session: @session_options]],
-    longpoll: [connect_info: [session: @session_options]]
+    websocket: [connect_info: [session: @live_session]],
+    longpoll: [connect_info: [session: @live_session]]
 
   if Mix.env() in [:dev, :test] do
     # The guide has no business authority or cookie session. Bind its transport

@@ -6,7 +6,8 @@ defmodule NewYou.Commerce.OfferCatalogue do
   commercial activation outside that scope.
   """
 
-  alias NewYou.Commerce.OfferVersion
+  alias NewYou.Commerce.{AllocationApproval, OfferVersion, PricingDisclosure, PricingTerms}
+  alias NewYou.Identity.Pricing
   require Ash.Query
 
   @type product :: :assessment | :plan | :bundle
@@ -29,6 +30,131 @@ defmodule NewYou.Commerce.OfferCatalogue do
           allocation_version: String.t() | nil,
           components: %{optional(component()) => allocation()}
         }
+
+  @typep decision :: {:ok, OfferVersion.t()} | {:error, atom()}
+
+  @doc "Read current and historical synthetic offers after a fresh scoped access check."
+  @spec history(map()) :: {:ok, [map()]} | {:error, atom()}
+  def history(session) do
+    protected(session, :read, nil, nil, Ecto.UUID.generate(), %{}, fn ->
+      with {:ok, offers} <-
+             OfferVersion |> Ash.Query.sort(created_at: :desc) |> Ash.read(authorize?: false),
+           {:ok, approvals} <- Ash.read(AllocationApproval, authorize?: false) do
+        ids = Map.new(approvals, &{&1.offer_id, &1.id})
+        {:ok, Enum.map(offers, &Map.put(&1, :pending_allocation_id, ids[&1.id]))}
+      end
+    end)
+  end
+
+  @doc "Create an immutable synthetic price and independent promotion and split identities."
+  @spec draft(map(), map(), Ecto.UUID.t()) :: decision()
+  def draft(session, input, request) do
+    parsed = PricingTerms.parse(input)
+
+    digest =
+      :crypto.hash(:sha256, :erlang.term_to_binary(parsed, [:deterministic]))
+      |> Base.encode16(case: :lower)
+
+    protected(session, :draft, nil, nil, request, %{terms_digest: digest}, fn ->
+      with {:ok, terms} <- parsed do
+        Ash.create(OfferVersion, PricingTerms.version(terms), action: :draft, authorize?: false)
+      end
+    end)
+  end
+
+  @doc "Approve only the exact immutable bundle allocation, without publishing it."
+  @spec approve_allocation(map(), Ecto.UUID.t(), Ecto.UUID.t()) :: decision()
+  def approve_allocation(session, id, request) do
+    protected(session, :allocation_approve, id, nil, request, %{}, fn ->
+      with {:ok, %{product: :bundle} = offer} <- pricing_draft(id),
+           {:ok, nil} <- allocation(id),
+           {:ok, _} <-
+             Ash.create(AllocationApproval, %{id: request, offer_id: id},
+               action: :approve,
+               authorize?: false
+             ) do
+        {:ok, offer}
+      else
+        _ -> {:error, :stale}
+      end
+    end)
+  end
+
+  @doc "Publish an exact draft only against its observed predecessor. Never revive a terminal version."
+  @spec publish(map(), Ecto.UUID.t(), Ecto.UUID.t() | nil, Ecto.UUID.t()) :: decision()
+  def publish(session, id, expected, request) do
+    protected(session, :approve, id, expected, request, %{}, fn ->
+      with {:ok, draft} <- pricing_draft(id),
+           {:ok, current} <- approved(draft.product, "FOR UPDATE"),
+           true <- (current && current.id) == expected,
+           {:ok, split} <- approved_split(draft),
+           {:ok, disclosures} <- PricingDisclosure.approvals(draft),
+           attrs = Map.merge(disclosures, %{approval_id: request, allocation_approval_id: split}),
+           %OfferVersion{} = offer <- publish(draft, current, attrs) do
+        {:ok, offer}
+      else
+        {:error, :allocation_required} = error -> error
+        _ -> {:error, :stale}
+      end
+    end)
+  end
+
+  @doc "End the selected active version without selecting a previous price."
+  @spec withdraw(map(), Ecto.UUID.t(), Ecto.UUID.t()) :: decision()
+  def withdraw(session, id, request) do
+    protected(session, :withdraw, id, id, request, %{}, fn ->
+      case withdraw_locked(id, request) do
+        %OfferVersion{} = withdrawn -> {:ok, withdrawn}
+        _ -> {:error, :stale}
+      end
+    end)
+  end
+
+  defp pricing_draft(id) do
+    case locked(id) do
+      {:ok, %{state: :draft, price_version: "pricing-" <> ^id}} = ok -> ok
+      _ -> {:error, :stale}
+    end
+  end
+
+  defp allocation(id) do
+    AllocationApproval |> Ash.Query.filter(offer_id == ^id) |> Ash.read_one(authorize?: false)
+  end
+
+  defp approved_split(%{product: :bundle, id: id}) do
+    case allocation(id) do
+      {:ok, %AllocationApproval{id: approval}} -> {:ok, approval}
+      _ -> {:error, :allocation_required}
+    end
+  end
+
+  defp approved_split(_), do: {:ok, nil}
+
+  defp protected(session, operation, target, expected, request, changes, effect) do
+    NewYou.Repo.without_query_telemetry(fn ->
+      authorize_and_run(session, operation, target, expected, request, changes, effect)
+    end)
+  end
+
+  defp authorize_and_run(session, operation, target, expected, request, changes, effect) do
+    case Pricing.authorize(session, operation) do
+      {:ok, authority} ->
+        NewYou.Audit.Pricing.run(
+          authority,
+          operation,
+          target,
+          expected,
+          request,
+          changes,
+          effect,
+          session
+        )
+
+      _ ->
+        NewYou.Audit.Pricing.denied(operation, target, Pricing.authenticated_actor_id(session))
+        {:error, :forbidden}
+    end
+  end
 
   @doc "Create one immutable draft from qualified TEST configuration. A used version identifier cannot be overwritten."
   @spec draft(term()) :: {:ok, OfferVersion.t()} | {:error, :offer_unavailable}

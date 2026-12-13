@@ -192,14 +192,21 @@ if Mix.env() == :test do
         text!("commerce.product.bundle.allocation.plan", locale, %{
           "plan_component_amount" =>
             CheckoutCopy.amount(quote.components.plan.amount_minor, locale)
-        }),
+        })
+      ] ++ legacy_saving(quote, locale)
+    end
+
+    defp allocation(_, _), do: []
+
+    defp legacy_saving(%{price_version: "pricing-" <> _}, _locale), do: []
+
+    defp legacy_saving(quote, locale) do
+      [
         text!("commerce.product.catalogue.price.saving", locale, %{
           "bundle_saving" => CheckoutCopy.amount(quote.discount_minor, locale)
         })
       ]
     end
-
-    defp allocation(_, _), do: []
 
     defp text!(key, locale, tokens \\ %{}) do
       {:ok, value} = CheckoutCopy.fetch(key, locale, tokens)

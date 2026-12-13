@@ -745,6 +745,62 @@ defmodule NewYou.Commerce.HostedPaymentEvidenceTest do
     end)
   end
 
+  test "variable bundle versions render exact prices and allocations in both locales" do
+    P805.with_fixture(fn ->
+      payer = verified_party()
+      establish_clear_eligibility(payer)
+      _ = Plug.CSRFProtection.get_csrf_token()
+      state = Plug.CSRFProtection.dump_state()
+
+      for {total, assessment_discount, plan_discount, expected} <- [
+            {57_100, 2_800, 4_900,
+             [
+               {"en", "ZAR 571.00", "ZAR 221.00", "ZAR 350.00"},
+               {"af", "ZAR 571,00", "ZAR 221,00", "ZAR 350,00"}
+             ]},
+            {55_100, 3_800, 5_900,
+             [
+               {"en", "ZAR 551.00", "ZAR 211.00", "ZAR 340.00"},
+               {"af", "ZAR 551,00", "ZAR 211,00", "ZAR 340,00"}
+             ]}
+          ] do
+        {:ok, draft} =
+          draft_offer(:bundle, %{
+            price_version: "pricing-" <> uuid(),
+            amount_minor: total,
+            assessment_discount_minor: assessment_discount,
+            plan_discount_minor: plan_discount
+          })
+
+        {:ok, bindings} = Commerce.PricingDisclosure.approvals(draft)
+        {:ok, _} = Commerce.OfferCatalogue.approve(approval(draft, bindings))
+
+        for {locale, price, assessment, plan} <- expected do
+          offers = checkout_request(payer, :get, "/checkout/" <> locale, %{}, state)
+          assert offers.status == 200
+          assert offers.resp_body =~ price
+          [_, csrf] = Regex.run(~r/name="_csrf_token"[^>]*value="([^"]+)"/, offers.resp_body)
+
+          review =
+            checkout_request(
+              payer,
+              :post,
+              "/checkout/" <> locale <> "/review",
+              %{"operation" => operation(), "product" => "bundle", "_csrf_token" => csrf},
+              state
+            )
+
+          assert review.status == 200
+          assert review.resp_body =~ price
+          assert review.resp_body =~ assessment
+          assert review.resp_body =~ plan
+          refute review.resp_body =~ "compared with buying"
+          refute review.resp_body =~ "teenoor die afsonderlike"
+        end
+      end
+    end)
+  end
+
   test "approval-bound checkout rejects a stale quote after repricing" do
     P805.with_fixture(fn ->
       payer = verified_party()

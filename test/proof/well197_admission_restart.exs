@@ -55,6 +55,30 @@ try do
             false
         end
 
+      "pricing_history" ->
+        input = IO.gets("") |> Jason.decode!()
+
+        with {:ok, purchase} <- Ash.get(NewYou.Commerce.Purchase, id, authorize?: false),
+             %{terms: _} = snapshot <- OfferAdmission.bound_snapshot(purchase),
+             {:ok, assessment} <-
+               Ash.get(NewYou.Commerce.SyntheticCorrection, input["assessment_id"],
+                 authorize?: false
+               ),
+             {:ok, plan} <-
+               Ash.get(NewYou.Commerce.SyntheticCorrection, input["plan_id"], authorize?: false) do
+          snapshot.terms.quote_id == input["quote_id"] and
+            snapshot.terms.price_version == input["price_version"] and
+            snapshot.terms.disclosure_id == input["disclosure_id"] and
+            snapshot.terms.language == :af and
+            snapshot.terms.amount_minor == 57_100 and
+            snapshot.terms.components.assessment.amount_minor == 22_100 and
+            snapshot.terms.components.plan.amount_minor == 35_000 and
+            assessment.component == :assessment and assessment.amount_minor == 22_100 and
+            plan.component == :plan and plan.amount_minor == 35_000
+        else
+          _ -> false
+        end
+
       "grant" ->
         case AssessmentAdmissions.open_credit_consequence(id) do
           {:ok, consequence} when not is_nil(consequence) ->
