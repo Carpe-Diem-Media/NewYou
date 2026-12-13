@@ -39,6 +39,7 @@ defmodule NewYouWeb.PricingTransport do
 
     safe = %Plug.Conn{
       private: private,
+      remote_ip: {0, 0, 0, 0},
       request_path: conn.request_path,
       host: conn.host,
       port: conn.port,

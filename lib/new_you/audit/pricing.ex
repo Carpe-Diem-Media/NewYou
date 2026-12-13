@@ -131,16 +131,16 @@ defmodule NewYou.Audit.Pricing do
   end
 
   defp binding(
-         %{actor_id: actor, grant_id: grant, version: version} = authority,
+         %{actor_id: actor, grant_id: grant, version: version},
          op,
          target,
          expected,
          request,
          changes
        ) do
-    if map_size(authority) == 3 and op in @operations and
+    if op in @operations and
          Enum.all?([actor, grant, request], &uuid?/1) and
-         Enum.all?([target, expected], &(is_nil(&1) or uuid?(&1))) and is_integer(version) and
+         Enum.all?([target, expected], &(is_nil(&1) or uuid?(&1))) and
          version > 0 and valid_changes?(op, changes) do
       {:ok,
        %{
@@ -157,8 +157,6 @@ defmodule NewYou.Audit.Pricing do
       {:error, :invalid}
     end
   end
-
-  defp binding(_, _, _, _, _, _), do: {:error, :invalid}
 
   defp valid_changes?(_, changes) when changes == %{}, do: true
 
