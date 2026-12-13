@@ -61,6 +61,17 @@ defmodule NewYou.Commerce.PaystackListCompatibilityTest do
     end
   end
 
+  test "case-only refund reference aliases invalidate mixed statuses in either order" do
+    failed = %{@refund | "id" => 43, "reference" => "REFUND-TEST-42", "status" => "failed"}
+
+    results =
+      for rows <- [[@refund, failed], [failed, @refund]] do
+        PaystackListPage.compatibility(response(rows), %{@window | feed: :refund})
+      end
+
+    assert results == [{:error, :invalid_page}, {:error, :invalid_page}]
+  end
+
   test "one unqualified or repeated refund invalidates the entire page" do
     failed = %{@refund | "id" => 43, "reference" => "refund-test-43", "status" => "failed"}
 

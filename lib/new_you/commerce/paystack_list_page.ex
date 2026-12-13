@@ -110,7 +110,7 @@ if Mix.env() in [:dev, :test] do
       count = length(rows)
 
       if length(Enum.uniq_by(refunds, & &1.provider_object_id)) == count and
-           length(Enum.uniq_by(refunds, & &1.reference)) == count do
+           length(Enum.uniq_by(refunds, &String.downcase(&1.reference, :ascii))) == count do
         {:ok, Enum.frequencies_by(refunds, & &1.status)}
       else
         {:error, :invalid_page}
