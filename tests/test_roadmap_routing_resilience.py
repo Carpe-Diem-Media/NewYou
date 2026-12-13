@@ -6,7 +6,7 @@ import re
 import unittest
 from pathlib import Path
 
-from foundation_test_support import current_document_path, current_governance_router_data, current_working_path, frozen_manifest_document_path, git_snapshot_bytes, historical_platform_readme_path, historical_platform_readme_text, live_platform_readme_text
+from foundation_test_support import current_document_path, current_governance_router_data, current_router_working_path, frozen_manifest_document_path, git_snapshot_bytes, historical_platform_readme_path, historical_platform_readme_text, live_platform_readme_text
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -128,7 +128,7 @@ class RoadmapRoutingResilienceTests(unittest.TestCase):
         cls.current_roadmap = CURRENT_ROADMAP.read_text(encoding="utf-8") if CURRENT_ROADMAP.is_file() else ""
         cls.predecessor = ROADMAP_PREDECESSOR.read_text(encoding="utf-8") if ROADMAP_PREDECESSOR.is_file() else ""
         cls.open_work = current_document_path(ROOT, "OPEN_WORK").read_text(encoding="utf-8")
-        cls.atlas = current_working_path(ROOT, "DELIVERY_ATLAS_WORKING_").read_text(encoding="utf-8")
+        cls.atlas = current_router_working_path(ROOT, "DELIVERY_ATLAS_WORKING_").read_text(encoding="utf-8")
         cls.readme = README.read_text(encoding="utf-8")
         cls.manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
 
