@@ -48,10 +48,10 @@
     },
     {
       "document_id": "GOVERNING_ROADMAP",
-      "canonical_filename": "05_ROADMAP_v1.2.5.md",
-      "repository_path": "docs/governance/roadmap/05_ROADMAP_v1.2.5.md",
-      "sha256": "8af6ae36979bbbcf9f1cf5b65fcf7043d66bc638807cbdb74c22ea99046c428c",
-      "semver": "1.2.5"
+      "canonical_filename": "05_ROADMAP_v1.3.0.md",
+      "repository_path": "docs/governance/roadmap/05_ROADMAP_v1.3.0.md",
+      "sha256": "617d6e27b3ec1cfe44683e57f40eba5ceb4264c32c164b857a7bf36b79bd5a58",
+      "semver": "1.3.0"
     }
   ],
   "architecture_references": [
