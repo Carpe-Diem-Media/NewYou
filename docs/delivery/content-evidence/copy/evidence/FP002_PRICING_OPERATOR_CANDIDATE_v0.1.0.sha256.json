@@ -1,0 +1,136 @@
+{
+  "version": "0.1.0",
+  "status": "candidate",
+  "development_eligible": false,
+  "production_eligible": false,
+  "artifact": "FP002_PRICING_OPERATOR_CANDIDATE_v0.1.0.md",
+  "artifact_sha256": "376a4f2deab4497c64924ff0c166ec5b8352d75c6ec48bb6c8074a66f0f5f32d",
+  "locale_hash_encoding": "UTF-8, exact string bytes, no trailing delimiter or normalization",
+  "key_locale_sha256_index": [
+    {
+      "key": "shared.confirm.approve.title",
+      "en": "347914098f8e41fc7b90b8a3d2608bfa86cf4c3863e3cbef64b850fa26657685",
+      "af": "90e6086f48052b98078f81e08be69c1c95a241e7b57f2291715958ec5ab0b1f0"
+    },
+    {
+      "key": "operator.pricing.allocation.body",
+      "en": "fca503adc31194a6c70daaf5f5daae7d283a48fca2b21097dc5379a4d85ac176",
+      "af": "f42022f6c845a703d9d04f138fc07888d8c34750e5d4cf8003c1ba736cf5a675"
+    },
+    {
+      "key": "operator.pricing.allocation.action",
+      "en": "cf8bb3ae03ff905a652e80398eb3c6ab2aa85c7856ac9accb3558bd1c0f870d0",
+      "af": "becde8699c056d6dbb356b15ee3044dc93d5cfe97803776e3262f4415da5463f"
+    },
+    {
+      "key": "operator.pricing.allocation.approved",
+      "en": "649db35c9dd111b29db555744c720c5426a961e8009852351f9b3c7f4aada91b",
+      "af": "54d8a3340efea59ec88e2ff28938ab34579ac60d922df25d7ff7f8329cb20764"
+    },
+    {
+      "key": "shared.confirm.publish.title",
+      "en": "2f807ea06664aa0f85c9051bd0474a1082ff292fb02e0bb5431e7d71ea9672b6",
+      "af": "8a78136106216b9c737e061f476a1c7bce8f125dd13b95a86ebb1baf4d368261"
+    },
+    {
+      "key": "operator.pricing.publish.body",
+      "en": "c49408ab15267b1d39ecc1071f29bdfa96a97fa2548a60b48b66efa465c639d7",
+      "af": "c040c6e92aa1197e9ec73c8bd5806d2e1201eb6a383562db74469ae54903cec7"
+    },
+    {
+      "key": "operator.pricing.publish.action",
+      "en": "12e2352c79f6a63087d1cc48b83084f128b41bd8a50eb8b77ecd6825764fc828",
+      "af": "dad4b5dd5ea690a7da98cff55ef4c582240d27ec68a0193ae1cf053c82e6ab9d"
+    },
+    {
+      "key": "operator.pricing.withdraw.title",
+      "en": "30ec400d5f6e7c4615cc32be9d885567b5ce1f13e4e2ad8f0dc6a2cd09d58f9f",
+      "af": "b31a68b4d7da8c9ad3fc8e1b7ddfcd688adb1075abd02f59e64e25e9bdf19c7a"
+    },
+    {
+      "key": "operator.pricing.withdraw.body",
+      "en": "6d1e729c2124e926c6f9b02b06afa62bc8de671df868bc5020758f4b938c127f",
+      "af": "28647279519a71c07e2f3bbdd34d46d267196e763c5c94f254196e50b71cf229"
+    },
+    {
+      "key": "operator.pricing.history.body",
+      "en": "cdd4acfe0547c275eb18c74931eef8ab5ef48f8e87ffd12779641754a99a8b8a",
+      "af": "8c70c88ba4aaf39c9893b69b548cf063609e4a88d8e60e871956605d29365d30"
+    },
+    {
+      "key": "operator.pricing.withdraw.action",
+      "en": "bf6e31e0689f6d832833d5b4f474054ce3a74ec84eeee8e8897142eccdeec326",
+      "af": "0cbf761c34e1a6ff91759f9253943b7c0b24e779d09da2964683c09f1705df73"
+    },
+    {
+      "key": "shared.action.cancel",
+      "en": "19766ed6ccb2f4a32778eed80d1928d2c87a18d7c275ccb163ec6709d3eb2e27",
+      "af": "3fa3af02ca18bc9990514bd16ee396a488788de5ba550a6c3bbc807dbc9f9a3e"
+    },
+    {
+      "key": "operator.pricing.amount.invalid",
+      "en": "3009201b5d0500b52dc07bf7104a8eb38488905022e55b15b818c3e3b2fc20bd",
+      "af": "9eaf376d4edd6f0cc9f7843081f090cc2138dcb90fde5cfce39a38dea030e65c"
+    },
+    {
+      "key": "operator.pricing.discount.invalid",
+      "en": "de971368a8f2e8438bf37588c434f6763b864f1ff098d57ffae64ca45fd17e05",
+      "af": "40f38500a55d2dbe3f1d5435c7490d074e873a0bdac8ee28121a79d715974444"
+    },
+    {
+      "key": "operator.pricing.allocation.invalid",
+      "en": "9e92e0cee9e9d01766a0b3a90b665b895a8e3bab784be28857058383cfa619a6",
+      "af": "290d3db390abd2bdcdd6b3951654f8d315bc0acb95c2a8cbe58c690922837689"
+    },
+    {
+      "key": "operator.pricing.promotion.invalid",
+      "en": "e3d87f5b6ed7f96c2d8c778eae5790a81d82a28a91b3764d9a8e7eacef018379",
+      "af": "cf36d2d8aebdd097310db14c798516d7103336f1cd27ac5affa6e015a552917b"
+    },
+    {
+      "key": "operator.pricing.publish.ineligible",
+      "en": "350040410d684d1bd9e4e3a1d6d2a10c41c5a5233c1790eef317bc4149217fcc",
+      "af": "855811365e4f9062649b1381e0235e391c69aa62ae46971d529e3ebba9b0fa36"
+    },
+    {
+      "key": "operator.pricing.access.denied",
+      "en": "f2ed3ec2290f03974375eebbdbb9ec9d2abcbfc25ac8ef27a1a764ba1136402d",
+      "af": "717a6207cf2b1861c52b768241a538724514a9151ba1450caa47ea1bbc795361"
+    },
+    {
+      "key": "operator.pricing.session.required",
+      "en": "40f531d6cd857acae5c94a3a3d4b1883b5fb480dfa7b5cfd49f4d2b7947adc85",
+      "af": "36d0fa655a99c1b8a6e604865e24f0d37c3784e953f6caa4d7e266dda4ed7348"
+    },
+    {
+      "key": "operator.pricing.verification.required",
+      "en": "2a189d6b81a1643bbe511d9287c5355cb6e024932cf8f221b91cad423a1bb2e8",
+      "af": "a78dc4f700fc571483d0bff47df2fa6f9029462ac79dca4cc83a5d6ea6815378"
+    },
+    {
+      "key": "operator.pricing.version.stale",
+      "en": "c5cc5ac08d90abd077ada4bfd124bdc26d85d56f1518129526a1ff8a4eca9d32",
+      "af": "dadb6085ce0c8bd8100a3bd0c58e7e2477282d144a1f62fc24744cd4540e0f2d"
+    },
+    {
+      "key": "operator.pricing.publish.success",
+      "en": "d2813746c8a8fdfe56f095ae3b158b6de7d51d1f37810030cf5500c5e9279072",
+      "af": "db81a5ca4179a0dc993fb85394498143918817f28ad591a096766046efc42e90"
+    },
+    {
+      "key": "operator.pricing.withdraw.success",
+      "en": "4d9d2aca65f76664dbcf57d571da80c03f68497bacb488c0e17f966f1402e542",
+      "af": "d51e461e90b830d1258e396bb316676704b2df0034dd749464c02c9332ad8c0b"
+    },
+    {
+      "key": "operator.pricing.change.failed",
+      "en": "d936b4946d77f5282c1f7e28a829cfd63e34327071706bce63e916c7159c1a08",
+      "af": "d686428a22c939b9d3398a9cf3ff4e302bf1905e1357c8ac460f031189a32fad"
+    },
+    {
+      "key": "operator.pricing.change.unknown",
+      "en": "3084fbd1cd241db7614195e8373b01355faac34059fbdfa2c3b6625d122bc854",
+      "af": "916489e71798f5f1c9b39ef83f67301190a5fc2d4b93037de84ca05983943193"
+    }
+  ]
+}

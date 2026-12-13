@@ -8,14 +8,18 @@ defmodule NewYouWeb.DesignSystemBoundary do
   # The real request sends the response but never enters a LiveView socket.
   @spec render(Plug.Conn.t()) :: Plug.Conn.t()
   def render(conn) do
-    %{phoenix_live_view: {DesignSystemLive, _action, options, live_session}} =
+    %{phoenix_live_view: {view, _action, options, live_session}} =
       Phoenix.Router.route_info(Router, "GET", conn.request_path, conn.host)
 
-    params =
-      conn
-      |> Plug.Conn.fetch_query_params()
-      |> Map.fetch!(:query_params)
-      |> DesignSystemLive.display_params()
+    {title, params} =
+      case view do
+        DesignSystemLive ->
+          {"Design system",
+           DesignSystemLive.display_params(Plug.Conn.fetch_query_params(conn).query_params)}
+
+        NewYouWeb.DashboardLive ->
+          {"Dashboard preview", %{}}
+      end
 
     query = params |> Enum.sort() |> URI.encode_query()
 
@@ -36,19 +40,19 @@ defmodule NewYouWeb.DesignSystemBoundary do
       private: %{
         phoenix_endpoint: Endpoint,
         phoenix_router: Router,
-        phoenix_live_view: {DesignSystemLive, options, live_session},
+        phoenix_live_view: {view, options, live_session},
         plug_session: %{},
         plug_session_fetch: :done
       }
     }
 
-    content = Phoenix.Component.live_render(render_conn, DesignSystemLive, options)
+    content = Phoenix.Component.live_render(render_conn, view, options)
 
     conn
     |> Map.put(:query_string, query)
     |> Map.put(:query_params, params)
     |> Map.put(:params, params)
-    |> Plug.Conn.assign(:live_module, DesignSystemLive)
+    |> Plug.Conn.assign(:live_module, view)
     |> Plug.Conn.put_private(:phoenix_router, Router)
     |> Phoenix.Controller.put_secure_browser_headers()
     |> Plug.Conn.put_resp_header("cache-control", "no-store")
@@ -58,7 +62,7 @@ defmodule NewYouWeb.DesignSystemBoundary do
     |> Phoenix.Controller.put_root_layout(false)
     |> Phoenix.Controller.render(:root,
       inner_content: content,
-      page_title: "Design system",
+      page_title: title,
       page_language: "en"
     )
   end
