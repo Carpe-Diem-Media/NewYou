@@ -12,6 +12,13 @@ defmodule NewYouWeb.ParticipantLiveTest do
     view |> element("button", "Afrikaans") |> render_click()
     assert has_element?(view, "[lang=af] h1", "Vandag")
     view |> element("nav a", "My week") |> render_click()
+
+    assert has_element?(
+             view,
+             ~s(#dashboard-preview[data-live-socket="/dev/design-system/live"][data-live-url="/dev/participant/week"]),
+             "Voorbeelddata"
+           )
+
     view |> element("button", "Dinsdag") |> render_click()
     view |> element("button", "Inkopielys") |> render_click()
     assert has_element?(view, "dialog", "Hawermout")

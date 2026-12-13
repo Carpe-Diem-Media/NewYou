@@ -1,7 +1,8 @@
 defmodule NewYouWeb.Dashboard do
   @moduledoc """
-  Presentation primitives for the development workspaces. The caller supplies
-  the visible destinations and rows. Menu visibility grants no permission.
+  Presentation primitives for NewYou workspaces. Callers supply visible
+  destinations as {label, icon, href} tuples and own the page transport.
+  Menu visibility grants no permission.
   """
   use NewYouWeb, :html
   import NewYouWeb.Components.Design.Icon
@@ -9,19 +10,15 @@ defmodule NewYouWeb.Dashboard do
   attr :workspace, :string, required: true
   attr :title, :string, required: true
   attr :links, :list, required: true
+  attr :patch_links, :boolean, default: false
   attr :language, :string, default: "en"
+  slot :badge
   slot :tools
   slot :inner_block, required: true
 
   def shell(assigns) do
     ~H"""
-    <div
-      class="desk"
-      id="desk"
-      data-live-socket="/dev/design-system/live"
-      data-live-url={elem(List.keyfind(@links, @title, 0), 2)}
-      lang={@language}
-    >
+    <div class="desk" id="desk" lang={@language}>
       <a class="desk__skip" href="#workspace">{word(@language, "Skip to content", "Gaan na inhoud")}</a>
       <header class="desk__bar">
         <button
@@ -38,7 +35,7 @@ defmodule NewYouWeb.Dashboard do
         </button>
         <strong class="desk__brand">New<span>You</span></strong>
         <span class="desk__crumb">{@workspace} / {@title}</span>
-        <span class="desk__sample">{word(@language, "Demo data", "Voorbeelddata")}</span>
+        <span :if={@badge != []} class="desk__badge">{render_slot(@badge)}</span>
         <button
           :for={
             {theme, icon, label} <- [
@@ -58,7 +55,8 @@ defmodule NewYouWeb.Dashboard do
         <nav aria-label={@workspace}>
           <.link
             :for={{label, icon, path} <- @links}
-            patch={path}
+            patch={if @patch_links, do: path}
+            href={unless @patch_links, do: path}
             title={label}
             aria-label={label}
             aria-current={label == @title && "page"}

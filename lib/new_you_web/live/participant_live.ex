@@ -102,237 +102,250 @@ defmodule NewYouWeb.ParticipantLive do
       )
 
     ~H"""
-    <.shell
-      workspace={@t.("My wellness", "My welstand")}
-      title={@title}
-      links={@links}
-      language={@language}
+    <div
+      id="dashboard-preview"
+      data-live-socket="/dev/design-system/live"
+      data-live-url={path(@live_action)}
     >
-      <:tools>
-        <div class="desk__row">
-          <button class="desk__link" phx-click="language">{@t.("Afrikaans", "English")}</button>
-          <.primary_button
-            :if={@live_action in [:today, :week]}
-            phx-click="open"
-            phx-value-detail="shopping"
-          >
-            {@t.("Shopping list", "Inkopielys")}
-          </.primary_button>
-        </div>
-      </:tools>
-      <%= case @live_action do %>
-        <% :today -> %>
-          <div class="desk__split">
-            <section class="desk__panel">
-              <img class="meal-photo" src="/images/guide/wellness-bowl.jpg" alt="" />
-              <p class="desk__label">{@t.("Up next · Lunch", "Volgende · Middagete")}</p>
-              <h2>{Enum.at(menu(@t, 0), 1)}</h2>
-              <p>{@t.("One serving · 10 minutes", "Een porsie · 10 minute")}</p>
-              <.primary_button phx-click="open" phx-value-detail="meal">{@t.(
-                "See recipe",
-                "Sien resep"
-              )}</.primary_button>
-              <p :if={@guidance == :short}>
-                {@t.(
-                  "Pack lunch while you put breakfast away.",
-                  "Pak middagete terwyl jy ontbyt opruim."
-                )}
-              </p>
-              <ol :if={@guidance == :steps} class="desk__steps">
-                <li>{@t.("Set out your lunch container.", "Sit jou kosblik reg.")}</li>
-                <li>
-                  {@t.("Pack the bowl and refrigerate it.", "Pak die ete en hou dit in die yskas.")}
-                </li>
-              </ol>
-              <button phx-click="style" class="desk__link">{if @guidance == :short,
-                do: @t.("Show steps", "Wys stappe"),
-                else: @t.("Keep it short", "Hou dit kort")}</button>
-            </section>
-            <.water count={@water} t={@t} />
+      <.shell
+        patch_links
+        workspace={@t.("My wellness", "My welstand")}
+        title={@title}
+        links={@links}
+        language={@language}
+      >
+        <:badge>{@t.("Demo data", "Voorbeelddata")}</:badge>
+        <:tools>
+          <div class="desk__row">
+            <button class="desk__link" phx-click="language">{@t.("Afrikaans", "English")}</button>
+            <.primary_button
+              :if={@live_action in [:today, :week]}
+              phx-click="open"
+              phx-value-detail="shopping"
+            >
+              {@t.("Shopping list", "Inkopielys")}
+            </.primary_button>
           </div>
-          <section class="desk__panel">
-            <h2>{@t.("Your check-in", "Jou terugvoer")}</h2>
-            <div class="desk__row">
-              <.link class="desk__link" patch="/dev/participant/track">{if @energy,
-                do: @t.("Update energy", "Werk energievlak by"),
-                else: @t.("How is your energy?", "Hoe voel jou energie?")}</.link>
-              <.link class="desk__link" patch="/dev/participant/care">{@t.(
-                "Meal preparation · Awaiting reply",
-                "Maaltydvoorbereiding · Wag op antwoord"
-              )}</.link>
+        </:tools>
+        <%= case @live_action do %>
+          <% :today -> %>
+            <div class="desk__split">
+              <section class="desk__panel">
+                <img class="meal-photo" src="/images/guide/wellness-bowl.jpg" alt="" />
+                <p class="desk__label">{@t.("Up next · Lunch", "Volgende · Middagete")}</p>
+                <h2>{Enum.at(menu(@t, 0), 1)}</h2>
+                <p>{@t.("One serving · 10 minutes", "Een porsie · 10 minute")}</p>
+                <.primary_button phx-click="open" phx-value-detail="meal">{@t.(
+                  "See recipe",
+                  "Sien resep"
+                )}</.primary_button>
+                <p :if={@guidance == :short}>
+                  {@t.(
+                    "Pack lunch while you put breakfast away.",
+                    "Pak middagete terwyl jy ontbyt opruim."
+                  )}
+                </p>
+                <ol :if={@guidance == :steps} class="desk__steps">
+                  <li>{@t.("Set out your lunch container.", "Sit jou kosblik reg.")}</li>
+                  <li>
+                    {@t.("Pack the bowl and refrigerate it.", "Pak die ete en hou dit in die yskas.")}
+                  </li>
+                </ol>
+                <button phx-click="style" class="desk__link">{if @guidance == :short,
+                  do: @t.("Show steps", "Wys stappe"),
+                  else: @t.("Keep it short", "Hou dit kort")}</button>
+              </section>
+              <.water count={@water} t={@t} />
             </div>
-          </section>
-        <% :week -> %>
-          <section class="desk__panel">
-            <div class="desk__tabs">
-              <button
-                :for={{day, i} <- Enum.with_index(@days)}
-                phx-click="day"
-                phx-value-day={i}
-                aria-pressed={to_string(i == @day)}
-              >{day}</button>
-            </div>
-            <h2>{Enum.at(@days, @day)}</h2>
-            <ol class="desk__steps">
-              <li :for={
-                {slot, meal} <-
-                  Enum.zip(@t.(~w(Breakfast Lunch Dinner), ~w(Ontbyt Middagete Aandete)), @menu)
-              }>
-                <small>{slot}</small><p>{meal}</p>
-              </li>
-            </ol>
-            <button class="desk__link" phx-click="preference" aria-pressed={to_string(@preference)}>{@t.(
-              "Prefer more variety at my next review",
-              "Meer afwisseling by my volgende hersiening"
-            )}</button>
-            <p :if={@preference} role="status">
-              {@t.(
-                "Preference saved for this preview. No review date yet. Your current meals stay the same.",
-                "Voorkeur vir hierdie voorskou gestoor. Geen hersieningsdatum is vasgestel nie. Jou huidige etes bly dieselfde."
-              )}
-            </p>
-          </section>
-        <% :track -> %>
-          <div class="desk__grid">
-            <.water count={@water} t={@t} />
             <section class="desk__panel">
-              <h2>{@t.("Energy today", "Energie vandag")}</h2>
+              <h2>{@t.("Your check-in", "Jou terugvoer")}</h2>
+              <div class="desk__row">
+                <.link class="desk__link" patch="/dev/participant/track">{if @energy,
+                  do: @t.("Update energy", "Werk energievlak by"),
+                  else: @t.("How is your energy?", "Hoe voel jou energie?")}</.link>
+                <.link class="desk__link" patch="/dev/participant/care">{@t.(
+                  "Meal preparation · Awaiting reply",
+                  "Maaltydvoorbereiding · Wag op antwoord"
+                )}</.link>
+              </div>
+            </section>
+          <% :week -> %>
+            <section class="desk__panel">
               <div class="desk__tabs">
                 <button
-                  :for={
-                    {value, label} <-
-                      Enum.zip(~w(low steady high), @t.(~w(Low Steady High), ~w(Laag Bestendig Hoog)))
-                  }
-                  phx-click="energy"
-                  phx-value-value={value}
-                  aria-pressed={to_string(@energy == value)}
-                >{label}</button>
+                  :for={{day, i} <- Enum.with_index(@days)}
+                  phx-click="day"
+                  phx-value-day={i}
+                  aria-pressed={to_string(i == @day)}
+                >{day}</button>
               </div>
-              <button class="desk__link" phx-click="open" phx-value-detail="journal">{@t.(
-                "Private journal",
-                "Privaat dagboek"
+              <h2>{Enum.at(@days, @day)}</h2>
+              <ol class="desk__steps">
+                <li :for={
+                  {slot, meal} <-
+                    Enum.zip(@t.(~w(Breakfast Lunch Dinner), ~w(Ontbyt Middagete Aandete)), @menu)
+                }>
+                  <small>{slot}</small><p>{meal}</p>
+                </li>
+              </ol>
+              <button class="desk__link" phx-click="preference" aria-pressed={to_string(@preference)}>{@t.(
+                "Prefer more variety at my next review",
+                "Meer afwisseling by my volgende hersiening"
               )}</button>
+              <p :if={@preference} role="status">
+                {@t.(
+                  "Preference saved for this preview. No review date yet. Your current meals stay the same.",
+                  "Voorkeur vir hierdie voorskou gestoor. Geen hersieningsdatum is vasgestel nie. Jou huidige etes bly dieselfde."
+                )}
+              </p>
             </section>
-          </div>
-        <% :progress -> %>
-          <div class="desk__row">
-            <h2>{@period} {@t.("days", "dae")}</h2>
-            <button class="desk__link" phx-click="period">{if @period == 7, do: 30, else: 7} {@t.(
-              "days",
-              "dae"
-            )}</button>
-          </div>
-          <.metrics items={[
-            {@t.("Check-ins", "Terugvoer"), if(@period == 7, do: "5 / 7", else: "21 / 30"),
-             @t.("Days recorded", "Dae aangeteken")},
-            {@t.("Sleep", "Slaap"), if(@period == 7, do: "7 h", else: "7.5 h"),
-             @t.("Average per night", "Gemiddeld per nag")}
-          ]} />
-          <.chart
-            title={@t.("Energy · average out of five", "Energie · gemiddeld uit vyf")}
-            max={5}
-            points={
-              if @period == 7,
-                do: Enum.zip(Enum.map(@days, &String.slice(&1, 0, 2)), [3, 4, 3, 4, 5, 4, 3]),
-                else: [{"1–7", 3}, {"8–14", 4}, {"15–21", 3}, {"22–30", 4}]
-            }
-          />
-        <% :health -> %>
-          <section class="desk__panel">
-            <h2>{@t.("Your information", "Jou inligting")}</h2>
-            <details :for={
-              {label, value} <- [
-                {@t.("Goals", "Doelwitte"), @t.("Regular meals", "Gereelde etes")},
-                {@t.("Measurements", "Metings"), @t.("No measurements yet", "Nog geen metings nie")},
-                {@t.("Health", "Gesondheid"), @t.("Intake received", "Inligting ontvang")},
-                {@t.("Routine", "Roetine"), @t.("Prepare lunch ahead", "Berei middagete vooraf voor")}
-              ]
-            }>
-              <summary class="desk__link">{label}</summary><p>{value}</p>
-              <small>{@t.(
-                "Self-reported · 12 Dec · Unverified",
-                "Self aangemeld · 12 Des · Onbevestig"
-              )}</small>
-            </details>
-          </section>
-        <% :care -> %>
-          <section class="desk__panel">
-            <h2>{@t.("Meal preparation", "Maaltydvoorbereiding")}</h2>
-            <ol class="desk__steps">
-              <li>
-                {@t.(
-                  "Your question and selected menu were shared for this review.",
-                  "Jou vraag en gekose spyskaart is vir hierdie hersiening gedeel."
-                )}
-              </li>
-              <li>
-                {@t.(
-                  "Awaiting a professional reply. No further action needed.",
-                  "Wag op ’n professionele antwoord. Jy hoef nou niks te doen nie."
-                )}
-              </li>
-            </ol>
-            <p>{@t.("Your private journal is excluded.", "Jou privaat dagboek is uitgesluit.")}</p>
-          </section>
-      <% end %>
-      <.drawer
-        :if={@detail == "shopping"}
-        title={@t.("Shopping list", "Inkopielys")}
-        close={@t.("Close", "Sluit")}
-      >
-        <label
-          :for={
-            {item, i} <-
-              Enum.with_index(
-                @t.(
-                  ~w(Oats Apples Milk Chicken Avocados Lentils Tomatoes),
-                  ~w(Hawermout Appels Melk Hoender Avokado’s Lensies Tamaties)
-                )
-              )
-          }
-          class="desk__row"
+          <% :track -> %>
+            <div class="desk__grid">
+              <.water count={@water} t={@t} />
+              <section class="desk__panel">
+                <h2>{@t.("Energy today", "Energie vandag")}</h2>
+                <div class="desk__tabs">
+                  <button
+                    :for={
+                      {value, label} <-
+                        Enum.zip(
+                          ~w(low steady high),
+                          @t.(~w(Low Steady High), ~w(Laag Bestendig Hoog))
+                        )
+                    }
+                    phx-click="energy"
+                    phx-value-value={value}
+                    aria-pressed={to_string(@energy == value)}
+                  >{label}</button>
+                </div>
+                <button class="desk__link" phx-click="open" phx-value-detail="journal">{@t.(
+                  "Private journal",
+                  "Privaat dagboek"
+                )}</button>
+              </section>
+            </div>
+          <% :progress -> %>
+            <div class="desk__row">
+              <h2>{@period} {@t.("days", "dae")}</h2>
+              <button class="desk__link" phx-click="period">{if @period == 7, do: 30, else: 7} {@t.(
+                "days",
+                "dae"
+              )}</button>
+            </div>
+            <.metrics items={[
+              {@t.("Check-ins", "Terugvoer"), if(@period == 7, do: "5 / 7", else: "21 / 30"),
+               @t.("Days recorded", "Dae aangeteken")},
+              {@t.("Sleep", "Slaap"), if(@period == 7, do: "7 h", else: "7.5 h"),
+               @t.("Average per night", "Gemiddeld per nag")}
+            ]} />
+            <.chart
+              title={@t.("Energy · average out of five", "Energie · gemiddeld uit vyf")}
+              max={5}
+              points={
+                if @period == 7,
+                  do: Enum.zip(Enum.map(@days, &String.slice(&1, 0, 2)), [3, 4, 3, 4, 5, 4, 3]),
+                  else: [{"1–7", 3}, {"8–14", 4}, {"15–21", 3}, {"22–30", 4}]
+              }
+            />
+          <% :health -> %>
+            <section class="desk__panel">
+              <h2>{@t.("Your information", "Jou inligting")}</h2>
+              <details :for={
+                {label, value} <- [
+                  {@t.("Goals", "Doelwitte"), @t.("Regular meals", "Gereelde etes")},
+                  {@t.("Measurements", "Metings"),
+                   @t.("No measurements yet", "Nog geen metings nie")},
+                  {@t.("Health", "Gesondheid"), @t.("Intake received", "Inligting ontvang")},
+                  {@t.("Routine", "Roetine"),
+                   @t.("Prepare lunch ahead", "Berei middagete vooraf voor")}
+                ]
+              }>
+                <summary class="desk__link">{label}</summary><p>{value}</p>
+                <small>{@t.(
+                  "Self-reported · 12 Dec · Unverified",
+                  "Self aangemeld · 12 Des · Onbevestig"
+                )}</small>
+              </details>
+            </section>
+          <% :care -> %>
+            <section class="desk__panel">
+              <h2>{@t.("Meal preparation", "Maaltydvoorbereiding")}</h2>
+              <ol class="desk__steps">
+                <li>
+                  {@t.(
+                    "Your question and selected menu were shared for this review.",
+                    "Jou vraag en gekose spyskaart is vir hierdie hersiening gedeel."
+                  )}
+                </li>
+                <li>
+                  {@t.(
+                    "Awaiting a professional reply. No further action needed.",
+                    "Wag op ’n professionele antwoord. Jy hoef nou niks te doen nie."
+                  )}
+                </li>
+              </ol>
+              <p>{@t.("Your private journal is excluded.", "Jou privaat dagboek is uitgesluit.")}</p>
+            </section>
+        <% end %>
+        <.drawer
+          :if={@detail == "shopping"}
+          title={@t.("Shopping list", "Inkopielys")}
+          close={@t.("Close", "Sluit")}
         >
-          {item}<input
-            type="checkbox"
-            checked={to_string(i) in @checked}
-            phx-click="check"
-            phx-value-item={i}
-          />
-        </label>
-      </.drawer>
-      <.drawer :if={@detail == "meal"} title={Enum.at(menu(@t, 0), 1)} close={@t.("Close", "Sluit")}>
-        <p>
-          {@t.(
-            "120 g roasted chicken breast · 60 g avocado",
-            "120 g geroosterde hoenderbors · 60 g avokado"
-          )}
-        </p>
-        <p>
-          {@t.(
-            "Slice the avocado and serve with the cooked chicken.",
-            "Sny die avokado en sit saam met die gaar hoender voor."
-          )}
-        </p>
-      </.drawer>
-      <.drawer
-        :if={@detail == "journal"}
-        title={@t.("Private journal", "Privaat dagboek")}
-        close={@t.("Close", "Sluit")}
-      >
-        <p>
-          {@t.(
-            "Sample entry · Preparing lunch early made my afternoon easier.",
-            "Voorbeeldinskrywing · My middag was makliker omdat ek vroeg kos gemaak het."
-          )}
-        </p>
-        <p>
-          {@t.(
-            "Private. No one monitors this journal.",
-            "Privaat. Niemand monitor hierdie dagboek nie."
-          )}
-        </p>
-      </.drawer>
-    </.shell>
+          <label
+            :for={
+              {item, i} <-
+                Enum.with_index(
+                  @t.(
+                    ~w(Oats Apples Milk Chicken Avocados Lentils Tomatoes),
+                    ~w(Hawermout Appels Melk Hoender Avokado’s Lensies Tamaties)
+                  )
+                )
+            }
+            class="desk__row"
+          >
+            {item}<input
+              type="checkbox"
+              checked={to_string(i) in @checked}
+              phx-click="check"
+              phx-value-item={i}
+            />
+          </label>
+        </.drawer>
+        <.drawer :if={@detail == "meal"} title={Enum.at(menu(@t, 0), 1)} close={@t.("Close", "Sluit")}>
+          <p>
+            {@t.(
+              "120 g roasted chicken breast · 60 g avocado",
+              "120 g geroosterde hoenderbors · 60 g avokado"
+            )}
+          </p>
+          <p>
+            {@t.(
+              "Slice the avocado and serve with the cooked chicken.",
+              "Sny die avokado en sit saam met die gaar hoender voor."
+            )}
+          </p>
+        </.drawer>
+        <.drawer
+          :if={@detail == "journal"}
+          title={@t.("Private journal", "Privaat dagboek")}
+          close={@t.("Close", "Sluit")}
+        >
+          <p>
+            {@t.(
+              "Sample entry · Preparing lunch early made my afternoon easier.",
+              "Voorbeeldinskrywing · My middag was makliker omdat ek vroeg kos gemaak het."
+            )}
+          </p>
+          <p>
+            {@t.(
+              "Private. No one monitors this journal.",
+              "Privaat. Niemand monitor hierdie dagboek nie."
+            )}
+          </p>
+        </.drawer>
+      </.shell>
+    </div>
     """
   end
 

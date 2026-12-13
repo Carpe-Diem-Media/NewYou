@@ -36,51 +36,60 @@ defmodule NewYouWeb.DashboardLive do
     assigns = assign(assigns, rows: rows)
 
     ~H"""
-    <.shell
-      workspace="Component preview"
-      title="Dashboard"
-      links={[{"Dashboard", "hero-squares-2x2", "/dev/dashboard"}]}
+    <div
+      id="dashboard-preview"
+      data-live-socket="/dev/design-system/live"
+      data-live-url="/dev/dashboard"
     >
-      <:tools><a href="/dev/design-system" class="desk__link">Design guide</a></:tools>
-      <.metrics items={[
-        {"Recipes", "2", "Breakfast and lunch"},
-        {"In review", "1", "Roast vegetable bowl"},
-        {"Drafts", "1", "Overnight oats"}
-      ]} />
-      <div class="desk__split">
-        <section class="desk__panel">
-          <h2>Recipe queue</h2>
-          <div class="desk__tabs">
-            <button
-              :for={mode <- ~w(Ready Loading Error)}
-              aria-pressed={mode == @mode}
-              phx-click="state"
-              phx-value-mode={mode}
-            >{mode}</button>
-          </div>
-          <%= case @mode do %>
-            <% "Ready" -> %>
-              <.search query={@q} placeholder="Search recipes" />
-              <.records headings={~w(Recipe Meal Status)} caption="Recipe queue" rows={@rows} />
-            <% "Loading" -> %>
-              <p role="status">Loading recipes…</p><progress aria-label="Loading recipes" />
-            <% "Error" -> %>
-              <p role="alert">Recipes could not be loaded.</p>
-              <.primary_button phx-click="state" phx-value-mode="Ready">Try again</.primary_button>
-          <% end %>
-        </section>
-        <.chart
-          title="Reviews this week"
-          max={6}
-          points={[{"M", 3}, {"Tu", 5}, {"W", 2}, {"Th", 4}, {"F", 6}]}
-        />
-      </div>
-      <.drawer :if={@detail} title={elem(@detail, 1)}>
-        <ol class="desk__steps">
-          <li :for={step <- elem(@detail, 2)}>{step}</li>
-        </ol>
-      </.drawer>
-    </.shell>
+      <.shell
+        workspace="Component preview"
+        title="Dashboard"
+        links={[
+          {"Dashboard", "hero-squares-2x2", "/dev/dashboard"},
+          {"Design guide", "hero-book-open", "/dev/design-system"}
+        ]}
+      >
+        <:badge>Demo data</:badge>
+        <.metrics items={[
+          {"Recipes", "2", "Breakfast and lunch"},
+          {"In review", "1", "Roast vegetable bowl"},
+          {"Drafts", "1", "Overnight oats"}
+        ]} />
+        <div class="desk__split">
+          <section class="desk__panel">
+            <h2>Recipe queue</h2>
+            <div class="desk__tabs">
+              <button
+                :for={mode <- ~w(Ready Loading Error)}
+                aria-pressed={to_string(mode == @mode)}
+                phx-click="state"
+                phx-value-mode={mode}
+              >{mode}</button>
+            </div>
+            <%= case @mode do %>
+              <% "Ready" -> %>
+                <.search query={@q} placeholder="Search recipes" />
+                <.records headings={~w(Recipe Meal Status)} caption="Recipe queue" rows={@rows} />
+              <% "Loading" -> %>
+                <p role="status">Loading recipes…</p><progress aria-label="Loading recipes" />
+              <% "Error" -> %>
+                <p role="alert">Recipes could not be loaded.</p>
+                <.primary_button phx-click="state" phx-value-mode="Ready">Try again</.primary_button>
+            <% end %>
+          </section>
+          <.chart
+            title="Reviews this week"
+            max={6}
+            points={[{"M", 3}, {"Tu", 5}, {"W", 2}, {"Th", 4}, {"F", 6}]}
+          />
+        </div>
+        <.drawer :if={@detail} title={elem(@detail, 1)}>
+          <ol class="desk__steps">
+            <li :for={step <- elem(@detail, 2)}>{step}</li>
+          </ol>
+        </.drawer>
+      </.shell>
+    </div>
     """
   end
 end

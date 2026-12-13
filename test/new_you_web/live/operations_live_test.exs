@@ -8,6 +8,13 @@ defmodule NewYouWeb.OperationsLiveTest do
     refute has_element?(view, "nav a", "Professional care")
     view |> element("nav a", "Food library") |> render_click()
     assert_patch(view, "/dev/operations/food")
+
+    assert has_element?(
+             view,
+             ~s(#dashboard-preview[data-live-socket="/dev/design-system/live"][data-live-url="/dev/operations/food"]),
+             "Demo data"
+           )
+
     view |> form("#queue-search", q: "avocado") |> render_change()
     refute has_element?(view, "tbody", "Chicken")
     view |> element("tbody button", "Avocado") |> render_click()

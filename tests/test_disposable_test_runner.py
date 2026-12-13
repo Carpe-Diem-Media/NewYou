@@ -43,9 +43,19 @@ if args[0] == "create":
     sys.exit(1 if mode == "failed-create" else 0)
 
 state = json.loads(observation.read_text())
+mode = os.environ["DISPOSABLE_TEST_MODE"]
 if args[0] == "start":
-    sys.exit(1)
-if args[0] == "inspect":
+    sys.exit(1 if mode == "failed-start" else 0)
+elif args[0] == "port":
+    print(state["publish"].removesuffix(":5432"))
+elif args[0] == "exec":
+    sys.exit(0)
+elif args[0] == "ps":
+    assert args[-1] == "id=" + container_id
+    if mode == "still-present":
+        print(container_id)
+    sys.exit(1 if mode == "unknown-cleanup" else 0)
+elif args[0] == "inspect":
     label = "foreign" if os.environ["DISPOSABLE_TEST_MODE"] == "unknown-owner" else state["execution"]
     print(container_id, label)
 elif args[0] == "rm":
@@ -63,13 +73,17 @@ class DisposableTestRunnerTests(unittest.TestCase):
             shim = directory / "docker"
             shim.write_text(f"#!{sys.executable}\n" + DOCKER_SHIM)
             shim.chmod(0o700)
+            mise = directory / "mise"
+            mise.write_text('#!/bin/sh\n[ "$*" = "exec -- mix check" ] || exit 92\necho "Result: 2 passed"\n')
+            mise.chmod(0o700)
             observed = directory / "observed.json"
             with socket.socket() as probe:
                 probe.bind(("127.0.0.1", 0))
                 port = probe.getsockname()[1]
 
+            handoff = ["--handoff-id", "b"*32] if mode in ("still-present", "unknown-cleanup") else []
             result = subprocess.run(
-                ["bash", str(ROOT / "tools/disposable_test.sh"), str(port), "--", "mix", "check"],
+                ["bash", str(ROOT / "tools/disposable_test.sh"), str(port), *handoff, "--", "mix", "check"],
                 cwd=ROOT,
                 env={
                     **os.environ,
@@ -83,6 +97,9 @@ class DisposableTestRunnerTests(unittest.TestCase):
                 timeout=15,
                 check=False,
             )
+            self.assertNotIn("Disposable TEST cleaned:", result.stdout)
+            if mode in ("still-present", "unknown-cleanup"):
+                self.assertIn("Result: 2 passed", result.stdout)
             match = re.search(r"^Disposable TEST diagnostics: (.+)$", result.stderr, re.M)
             self.assertIsNotNone(match, result.stderr)
             evidence = Path(match[1])
@@ -102,6 +119,12 @@ class DisposableTestRunnerTests(unittest.TestCase):
             receipt = evidence / "allocation.log"
             self.assertEqual(0o600, receipt.stat().st_mode & 0o777)
             return expected, receipt.read_text(), state["removed"]
+
+    def test_mix_success_cannot_mask_incomplete_or_uncertain_cleanup(self):
+        for mode in ("still-present", "unknown-cleanup"):
+            with self.subTest(mode=mode):
+                _, _, removed = self.run_failure(mode, 1)
+                self.assertEqual([CONTAINER_ID], removed)
 
     def test_interrupted_create_preserves_intent_without_unsafe_cleanup(self):
         expected, receipt, removed = self.run_failure("interrupt", 143)
