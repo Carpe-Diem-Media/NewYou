@@ -7,7 +7,7 @@
     "WELL-326"
   ],
   "implementation_revision": {
-    "git_sha": "396160de5d0019b0e28ea25679b653c7bdbe8380",
+    "git_sha": "754a0c6e54b535dd80c9c3fc3e763ac5342e7bc9",
     "semantics": "FP-003 VS-01 T01 and T02. Only settled fixture Plan sources, current synthetic permission and scoped v0.1.1 copy allow the TEST journey."
   },
   "authoritative_domain": "Temperament",
@@ -559,7 +559,7 @@
       "id": "browser",
       "path": "lib/new_you_web/controllers/declared_profile_controller.ex",
       "symbol": "defp display",
-      "sha256": "d33be836674aabfdd69b97ef5223c218061517d70fdc41005aae52f1829c6739"
+      "sha256": "51cdfc67804c91ff6088949e3451a839804936180f71644dce3fc4b3f4012f2d"
     },
     {
       "id": "dispatch",
@@ -589,7 +589,7 @@
       "id": "endpoint_test",
       "path": "test/new_you_web/controllers/declared_profile_controller_test.exs",
       "symbol": "AC067/072 B-D",
-      "sha256": "2ccd3268ce56d6eb485f30c8a37a6852fa213eb7316970d418af793d995a0585"
+      "sha256": "356feb9f43f70fcab874cf3d476c26f684607e09b29878ce517cc94f5745749b"
     },
     {
       "id": "browser_test",
