@@ -66,7 +66,7 @@ defmodule NewYouWeb.LoginVerificationPendingTest do
         assert text(html, "#verification-resend-form p") ==
                  Pending.text!("identity.login.verification_pending.resend_prompt", locale)
 
-        assert text(html, "#verification-resend-form button") ==
+        assert text(html, "#verification-resend-form button.h-auto.whitespace-normal") ==
                  Pending.text!("identity.verification.resend.action", locale)
 
         assert text(html, "#verification-pending-back") ==

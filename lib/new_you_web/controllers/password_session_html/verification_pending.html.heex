@@ -23,7 +23,10 @@
     <input type="hidden" name="resend[operation_id]" value={@resend_operation_id} />
     <input type="hidden" name="resend[preferred_language]" value={@locale} />
     <input type="hidden" name="resend[email]" value={@email} />
-    <.primary_button type="submit">{Pending.text!("identity.verification.resend.action", @locale)}</.primary_button>
+    <.primary_button type="submit" adaptive>{Pending.text!(
+      "identity.verification.resend.action",
+      @locale
+    )}</.primary_button>
   </.form>
   <a
     id="verification-pending-back"
