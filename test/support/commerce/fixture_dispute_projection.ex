@@ -9,12 +9,17 @@ defmodule NewYou.Commerce.FixtureDisputeProjection do
     FixtureDisputes,
     OfferAdmission,
     PaystackDisputeCase,
+    PaystackDisputeException,
+    PaystackDisputeObservation,
+    PaystackDisputeReceipt,
     Purchase
   }
 
   alias NewYou.{Identity, Repo}
   alias NewYou.Privacy.{FixtureDisputePurpose, SyntheticSuppression}
   alias NewYou.Proof.PlanPaymentObservation
+
+  require Ash.Query
 
   @unavailable {:error, :evidence_unavailable}
 
@@ -37,7 +42,7 @@ defmodule NewYou.Commerce.FixtureDisputeProjection do
     )
   end
 
-  @doc "Read a bounded Paystack TEST deadline projection under the existing disclosure grants."
+  @doc "Read a bounded Paystack TEST attention record under the existing disclosure grants."
   def read_paystack(credentials, dispute_id, finance_grant_id, privacy_purpose, audit_grant_id) do
     read_scoped(
       credentials,
@@ -92,6 +97,7 @@ defmodule NewYou.Commerce.FixtureDisputeProjection do
         [
           FixtureDispute,
           PaystackDisputeCase,
+          PaystackDisputeException,
           Purchase,
           NewYou.Identity.IdentityGrant,
           NewYou.Privacy.FixtureDisputePurposeAuthority,
@@ -109,12 +115,11 @@ defmodule NewYou.Commerce.FixtureDisputeProjection do
          %{source_id: dispute_id, subject_id: subject_id, operation_id: operation_id} = scope,
          kind
        ) do
-    with {:ok, dispute, %Purchase{} = purchase} <- source_case(kind, dispute_id),
-         {:ok, %{account_id: actor_id}} <- Identity.authorize_canonical_session(credentials),
-         true <- purchase.recipient_id == subject_id,
+    with {:ok, %{account_id: actor_id}} <- Identity.authorize_canonical_session(credentials),
          :ok <- Identity.require_fixture_dispute_grants(Map.put(scope, :actor_id, actor_id)),
-         :ok <- FixtureDisputePurpose.require_current_locked(subject_id, operation_id, dispute.id),
-         :ok <- privacy_allows(purchase),
+         :ok <- FixtureDisputePurpose.require_current_locked(subject_id, operation_id, dispute_id),
+         {:ok, dispute, purchase} <- source_case(kind, dispute_id),
+         :ok <- privacy_allows(purchase, subject_id),
          {:ok, projection, field_set} <- project(kind, dispute, purchase),
          :ok <-
            FixtureDisputeDisclosureEvidence.record_in_transaction(
@@ -129,7 +134,16 @@ defmodule NewYou.Commerce.FixtureDisputeProjection do
     end
   end
 
-  defp privacy_allows(purchase) do
+  # An unbound observation has no participant or purchase. The grant and
+  # purpose still name this exact record and their subject must remain eligible.
+  defp privacy_allows(:unbound, subject_id) do
+    case SyntheticSuppression.locked_status(subject_id) do
+      {:ok, :allowed} -> :ok
+      _ -> @unavailable
+    end
+  end
+
+  defp privacy_allows(%Purchase{recipient_id: subject_id} = purchase, subject_id) do
     [purchase.payer_id, purchase.recipient_id]
     |> Enum.uniq()
     |> Enum.sort()
@@ -141,16 +155,26 @@ defmodule NewYou.Commerce.FixtureDisputeProjection do
     end)
   end
 
+  defp privacy_allows(_, _), do: @unavailable
+
   defp source_case(:fixture, id), do: FixtureDisputes.locked_case(id)
 
   defp source_case(:paystack, id) do
     with {:ok, %PaystackDisputeCase{} = dispute} <-
-           Ash.get(PaystackDisputeCase, id, authorize?: false),
+           Ash.get(PaystackDisputeCase, id, authorize?: false, error?: false),
          {:ok, payment} <-
            Ash.get(NewYou.Commerce.VerifiedPayment, dispute.payment_id, authorize?: false),
          {:ok, %Purchase{} = purchase} <-
            Ash.get(Purchase, payment.purchase_id, authorize?: false) do
       {:ok, dispute, purchase}
+    else
+      {:ok, nil} ->
+        with {:ok, exception} <- Ash.get(PaystackDisputeException, id, authorize?: false) do
+          {:ok, exception, :unbound}
+        end
+
+      _ ->
+        @unavailable
     end
   end
 
@@ -173,20 +197,59 @@ defmodule NewYou.Commerce.FixtureDisputeProjection do
     end
   end
 
+  defp project(:paystack, exception, :unbound) do
+    fields =
+      Map.merge(attention(exception), %{
+        status: :unresolved,
+        reason: exception.reason,
+        received_at: exception.received_at
+      })
+
+    {:ok, fields, "paystack_dispute_exception_v1"}
+  end
+
   defp project(:paystack, dispute, purchase) do
-    with {:ok, _} <- OfferAdmission.accepted_terms(purchase) do
-      {:ok,
-       %{
-         purchase_id: purchase.id,
-         payment_id: dispute.payment_id,
-         dispute_id: dispute.dispute_id,
-         due_at: NewYou.Commerce.PaystackDisputeObservation.safe_deadline(dispute.due_at),
-         deadline_status:
-           NewYou.Commerce.PaystackDisputeObservation.deadline_status(
-             dispute.due_at,
-             DateTime.utc_now()
-           )
-       }, "paystack_dispute_deadline_v1"}
+    with {:ok, _} <- OfferAdmission.accepted_terms(purchase),
+         {:ok, history} <- history(dispute) do
+      fields =
+        Map.merge(attention(dispute), %{
+          purchase_id: purchase.id,
+          payment_id: dispute.payment_id,
+          status: dispute.state,
+          provider_status: dispute.provider_status,
+          history: history
+        })
+
+      {:ok, fields, "paystack_dispute_attention_v1"}
+    end
+  end
+
+  defp attention(record) do
+    %{
+      dispute_id: record.dispute_id,
+      due_at: PaystackDisputeObservation.safe_deadline(record.due_at),
+      deadline_status:
+        PaystackDisputeObservation.deadline_status(record.due_at, DateTime.utc_now()),
+      response: :manual_paystack_dashboard
+    }
+  end
+
+  # Receipt order is for display only. The case owns the current state.
+  defp history(dispute) do
+    fields = [:event, :provider_status, :received_at]
+
+    query =
+      PaystackDisputeReceipt
+      |> Ash.Query.filter(
+        payment_id == ^dispute.payment_id and dispute_id == ^dispute.dispute_id and
+          integration == ^dispute.integration and environment == ^dispute.environment
+      )
+      |> Ash.Query.select(fields)
+      |> Ash.Query.sort(received_at: :desc, id: :desc)
+      |> Ash.Query.limit(20)
+
+    with {:ok, receipts} <- Ash.read(query, authorize?: false) do
+      {:ok, Enum.map(receipts, &Map.take(&1, fields))}
     end
   end
 

@@ -1988,6 +1988,11 @@ defmodule NewYou.Proof.P805 do
   defp cleanup_fixture_disputes([], []), do: :ok
 
   defp cleanup_fixture_disputes(operations, webhook_receipt_digests) do
+    Repo.query!(
+      "DELETE FROM commerce_paystack_dispute_exceptions WHERE digest = ANY($1::bytea[])",
+      [webhook_receipt_digests]
+    )
+
     for table <- ~w(privacy_fixture_dispute_purpose_events privacy_fixture_dispute_purposes) do
       Repo.query!("DELETE FROM #{table} WHERE source_operation_id = ANY($1::uuid[])", [operations])
     end

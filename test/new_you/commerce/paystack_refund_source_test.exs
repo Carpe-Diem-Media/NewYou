@@ -2459,14 +2459,13 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
         source = qualified_plan_source(payer, recipient)
         grant_original_plan(source)
         raw = source |> paystack_dispute_event("787", "pending", nil) |> Jason.encode!()
-        signature = sign_paystack_fixture(raw)
 
         {pid, monitor} =
           spawn_monitor(fn ->
             receive do
               :start ->
                 Sandbox.unboxed_run(Repo, fn ->
-                  HostedPaymentEvidence.ingest_paystack_dispute_fixture(raw, [signature])
+                  dispute_post(raw, key)
                 end)
             end
           end)
@@ -2494,7 +2493,7 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
                  dispute
 
         assert acknowledged < effect
-        assert :ok = HostedPaymentEvidence.ingest_paystack_dispute_fixture(raw, [signature])
+        assert 200 == dispute_post(raw, key)
 
         receipt_count =
           PaystackDisputeReceipt
@@ -2656,62 +2655,7 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
                  ])
 
         dispute = dispute_case(source.payment_id, "785")
-        operation = operation()
-
-        assert {:ok, :allowed} =
-                 NewYou.Privacy.FixtureDisputePurpose.grant(
-                   recipient.account_id,
-                   operation,
-                   dispute.id
-                 )
-
-        assert {:ok, privacy} =
-                 NewYou.Privacy.FixtureDisputePurpose.issue_proof(
-                   recipient.account_id,
-                   operation,
-                   dispute.id
-                 )
-
-        bootstrap = verified_party()
-
-        grants =
-          for {role, approver_role, approval_scope} <- [
-                {:finance, :finance_disclosure_approver, :approve_finance_dispute_disclosure},
-                {:audit_reader, :audit_access_approver, :approve_audit_dispute_evidence}
-              ] do
-            approver = verified_party()
-
-            assert {:ok, _} =
-                     Ash.create(
-                       NewYou.Identity.IdentityGrant,
-                       %{
-                         subject_account_id: approver.account_id,
-                         target_account_id: recipient.account_id,
-                         approver_account_id: bootstrap.account_id,
-                         role: approver_role,
-                         scope: approval_scope,
-                         reason_code: :security_review,
-                         starts_at: DateTime.add(DateTime.utc_now(), -60),
-                         expires_at: DateTime.add(DateTime.utc_now(), 3600)
-                       },
-                       action: :provision_fixture_dispute_approver,
-                       authorize?: false
-                     )
-
-            assert {:ok, grant} =
-                     NewYou.Identity.issue_fixture_dispute_grant(approver.credentials, %{
-                       role: role,
-                       subject_account_id: payer.account_id,
-                       target_account_id: recipient.account_id,
-                       dispute_id: dispute.id,
-                       source_operation_id: operation,
-                       expires_at: DateTime.add(DateTime.utc_now(), 3600)
-                     })
-
-            grant.id
-          end
-
-        [finance, audit] = grants
+        {operation, finance, privacy, audit} = disclosure_scope(payer, recipient, dispute.id)
         projection = NewYou.Commerce.FixtureDisputeProjection
 
         assert {:error, :evidence_unavailable} =
@@ -2726,7 +2670,19 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
         assert {:ok, result} =
                  projection.read_paystack(payer.credentials, dispute.id, finance, privacy, audit)
 
+        assert [%{received_at: %DateTime{} = received_at}] = result.history
+
         assert result == %{
+                 status: :contested,
+                 provider_status: "pending",
+                 response: :manual_paystack_dashboard,
+                 history: [
+                   %{
+                     event: "charge.dispute.create",
+                     provider_status: "pending",
+                     received_at: received_at
+                   }
+                 ],
                  purchase_id: source.purchase_id,
                  payment_id: source.payment_id,
                  dispute_id: "785",
@@ -2734,7 +2690,7 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
                  deadline_status: :overdue
                }
 
-        assert [%{actor_id: actor, field_set: "paystack_dispute_deadline_v1"}] =
+        assert [%{actor_id: actor, field_set: "paystack_dispute_attention_v1"}] =
                  NewYou.Audit.FixtureDisputeDisclosure
                  |> Ash.Query.filter(operation_id == ^operation)
                  |> Ash.read!(authorize?: false)
@@ -2761,6 +2717,167 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
         do: Application.delete_env(:new_you, :fixture_webhook_key),
         else: Application.put_env(:new_you, :fixture_webhook_key, previous_key)
     end
+  end
+
+  defp disclosure_scope(payer, recipient, source_id) do
+    operation = operation()
+
+    assert {:ok, :allowed} =
+             NewYou.Privacy.FixtureDisputePurpose.grant(
+               recipient.account_id,
+               operation,
+               source_id
+             )
+
+    assert {:ok, privacy} =
+             NewYou.Privacy.FixtureDisputePurpose.issue_proof(
+               recipient.account_id,
+               operation,
+               source_id
+             )
+
+    bootstrap = verified_party()
+
+    grants =
+      for {role, approver_role, approval_scope} <- [
+            {:finance, :finance_disclosure_approver, :approve_finance_dispute_disclosure},
+            {:audit_reader, :audit_access_approver, :approve_audit_dispute_evidence}
+          ] do
+        approver = verified_party()
+
+        assert {:ok, _} =
+                 Ash.create(
+                   NewYou.Identity.IdentityGrant,
+                   %{
+                     subject_account_id: approver.account_id,
+                     target_account_id: recipient.account_id,
+                     approver_account_id: bootstrap.account_id,
+                     role: approver_role,
+                     scope: approval_scope,
+                     reason_code: :security_review,
+                     starts_at: DateTime.add(DateTime.utc_now(), -60),
+                     expires_at: DateTime.add(DateTime.utc_now(), 3600)
+                   },
+                   action: :provision_fixture_dispute_approver,
+                   authorize?: false
+                 )
+
+        assert {:ok, grant} =
+                 NewYou.Identity.issue_fixture_dispute_grant(approver.credentials, %{
+                   role: role,
+                   subject_account_id: payer.account_id,
+                   target_account_id: recipient.account_id,
+                   dispute_id: source_id,
+                   source_operation_id: operation,
+                   expires_at: DateTime.add(DateTime.utc_now(), 3600)
+                 })
+
+        grant.id
+      end
+
+    [finance, audit] = grants
+    {operation, finance, privacy, audit}
+  end
+
+  test "signed TEST ingress acknowledges only committed matched or restricted dispute evidence" do
+    with_dispute_fixture_key(fn ->
+      key = Application.fetch_env!(:new_you, :fixture_webhook_key)
+      payer = verified_party()
+      recipient = verified_party()
+      publish!(:plan)
+      source = qualified_plan_source(payer, recipient)
+
+      event =
+        paystack_dispute_event(source, "972", "pending", nil)
+        |> put_in(["data", "integration"], 259)
+
+      raw = Jason.encode!(event)
+      assert 401 == dispute_post(raw <> " ", key, raw)
+      assert 413 == dispute_post(String.duplicate("x", 8193), key)
+      assert 400 == dispute_post(Jason.encode!(put_in(event, ["data", "domain"], "live")), key)
+      assert 400 == dispute_post(Jason.encode!(put_in(event, ["data", "integration"], 987)), key)
+
+      assert 400 ==
+               dispute_post(
+                 Jason.encode!(put_in(event, ["data", "transaction", "domain"], "live")),
+                 key
+               )
+
+      assert 0 == Ash.count!(PaystackDisputeReceipt, authorize?: false)
+      work = NewYou.Commerce.PaystackDisputeException
+      assert 0 == Ash.count!(work, authorize?: false)
+
+      for exception <- [
+            put_in(event, ["data", "transaction", "reference"], "private-unmatched"),
+            Map.put(event, "event", "charge.dispute.unexpected"),
+            put_in(event, ["data", "status"], nil)
+          ] do
+        body = Jason.encode!(exception)
+        :ok = NewYou.Proof.P805.track_webhook_receipt_digest(:crypto.hash(:sha256, body))
+        assert 200 == dispute_post(body, key)
+        assert 200 == dispute_post(body, key)
+      end
+
+      assert 3 == Ash.count!(work, authorize?: false)
+      assert {:ok, []} = Ash.read(work, authorize?: true)
+      assert 0 == Ash.count!(PaystackDisputeCase, authorize?: false)
+
+      exception =
+        work |> Ash.Query.filter(reason == :unmatched) |> Ash.read_one!(authorize?: false)
+
+      {_, finance, privacy, audit} = disclosure_scope(payer, recipient, exception.id)
+      projection = NewYou.Commerce.FixtureDisputeProjection
+
+      assert {:error, :evidence_unavailable} =
+               projection.read_paystack(
+                 recipient.credentials,
+                 exception.id,
+                 finance,
+                 privacy,
+                 audit
+               )
+
+      assert {:ok, attention} =
+               projection.read_paystack(payer.credentials, exception.id, finance, privacy, audit)
+
+      assert attention == %{
+               status: :unresolved,
+               reason: :unmatched,
+               dispute_id: "972",
+               due_at: nil,
+               deadline_status: :missing,
+               response: :manual_paystack_dashboard,
+               received_at: exception.received_at
+             }
+
+      resolved = paystack_dispute_event(source, "972", "resolved", "declined")
+      reminder = paystack_dispute_event(source, "972", "awaiting-merchant-feedback", nil)
+
+      for delivery <- [event, resolved, reminder, event] do
+        body = Jason.encode!(delivery)
+        assert 200 == dispute_post(body, key)
+      end
+
+      assert 3 == Ash.count!(PaystackDisputeReceipt, authorize?: false)
+      assert [%{payment_id: payment}] = Ash.read!(PaystackDisputeCase, authorize?: false)
+      assert payment == source.payment_id
+      refute dispute_case(payment, "972").state in [:restored, :lost]
+    end)
+  end
+
+  defp dispute_post(body, key, signed \\ nil) do
+    time = Integer.to_string(System.system_time(:second))
+
+    digest =
+      :crypto.mac(:hmac, :sha512, key, [time, ".", signed || body]) |> Base.encode16(case: :lower)
+
+    conn =
+      build_conn()
+      |> Plug.Conn.put_req_header("content-type", "application/json")
+      |> Plug.Conn.put_req_header("paystack-signature", "t=#{time},v1=synthetic:#{digest}")
+      |> post("/api/webhooks/paystack", body)
+
+    conn.status
   end
 
   test "authenticated Paystack dispute evidence is durable, replay safe, and fences refunds" do
@@ -2994,6 +3111,12 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
                    foreign_raw,
                    [sign_paystack_fixture(foreign_raw)]
                  )
+
+        :ok = NewYou.Proof.P805.track_webhook_receipt_digest(:crypto.hash(:sha256, foreign_raw))
+        assert 200 == dispute_post(foreign_raw, key)
+
+        assert [%{reason: :unmatched, dispute_id: "741"}] =
+                 Ash.read!(NewYou.Commerce.PaystackDisputeException, authorize?: false)
 
         assert [] =
                  PaystackDisputeReceipt

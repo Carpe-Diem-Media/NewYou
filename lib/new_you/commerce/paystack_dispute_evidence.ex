@@ -20,23 +20,70 @@ if Mix.env() in [:dev, :test] do
     @doc false
     @spec receive_webhook(binary(), map()) :: :ok | {:error, :unsupported | :unavailable}
     def receive_webhook(raw, event) when is_binary(raw) and is_map(event) do
+      with {:ok, observation} <- PaystackDisputeObservation.webhook(event) do
+        commit_observation(raw, observation)
+      end
+    end
+
+    def receive_webhook(_, _), do: {:error, :unsupported}
+
+    defp commit_observation(raw, observation) do
       with false <- Ash.DataLayer.in_transaction?(Purchase),
-           {:ok, observation} <- PaystackDisputeObservation.webhook(event),
            {:ok, %PaystackDisputeReceipt{} = receipt} <-
              transact(fn -> persist_locked(raw, observation) end),
            :ok <- webhook_committed_checkpoint(),
            true <- independently_visible?(receipt.id) do
         :ok
       else
-        {:error, :unsupported} -> {:error, :unsupported}
         {:ok, :unsupported} -> {:error, :unsupported}
         _ -> @unavailable
       end
     end
 
-    def receive_webhook(_, _), do: {:error, :unsupported}
-
     if Mix.env() == :test do
+      alias NewYou.Commerce.PaystackDisputeException
+
+      @doc false
+      def receive_authenticated(raw, integration) do
+        with false <- Ash.DataLayer.in_transaction?(Purchase),
+             {:ok, envelope} <- Jason.decode(raw),
+             {:ok, data} <- PaystackDisputeObservation.scoped_data(envelope, "test", integration) do
+          receive_scoped(raw, data, PaystackDisputeObservation.webhook(envelope))
+        else
+          _ -> {:error, :unsupported}
+        end
+      end
+
+      defp receive_scoped(raw, data, {:ok, observation}) do
+        case commit_observation(raw, observation) do
+          {:error, :unsupported} -> retain(raw, data, :unmatched)
+          {:error, :dispute_unavailable} -> {:error, :unavailable}
+          :ok -> :ok
+        end
+      end
+
+      defp receive_scoped(raw, data, {:error, :unsupported}), do: retain(raw, data, :unexpected)
+
+      defp retain(raw, data, reason) do
+        attrs = %{
+          digest: :crypto.hash(:sha256, raw),
+          dispute_id: PaystackDisputeObservation.safe_id(data["id"]),
+          due_at: PaystackDisputeObservation.safe_deadline(data["dueAt"]),
+          reason: reason
+        }
+
+        with {:ok, exception} <-
+               Repo.without_query_telemetry(fn ->
+                 Ash.create(PaystackDisputeException, attrs, action: :retain, authorize?: false)
+               end),
+             :ok <- webhook_committed_checkpoint(),
+             true <- independently_visible?(exception.id, PaystackDisputeException) do
+          :ok
+        else
+          _ -> {:error, :unavailable}
+        end
+      end
+
       defp webhook_committed_checkpoint do
         :telemetry.execute([:new_you, :commerce, :paystack_dispute, :webhook_committed], %{}, %{})
       end
@@ -65,14 +112,27 @@ if Mix.env() in [:dev, :test] do
            {:ok, %Purchase{} = purchase} <- lock_purchase(payment.purchase_id),
            {:ok, %HostedPaymentReceipt{} = source} <- source_receipt(payment),
            :ok <- source_matches(source, purchase, payment, observation),
+           {:ok, false} <- bound_elsewhere?(payment.id, observation.dispute_id),
            {:ok, existing?} <- webhook_receipt_exists?(raw),
            {:ok, receipt} <- create_receipt(raw, observation, payment.id, :webhook, nil),
            {:ok, receipt} <- apply_webhook_once(receipt, existing?) do
         receipt
       else
+        {:ok, true} -> :unsupported
         {:error, :unsupported} -> :unsupported
         _ -> @unavailable
       end
+    end
+
+    # Do not insert a payment-bound receipt for a conflicting provider identity.
+    # The unique case bind below still arbitrates concurrent first deliveries.
+    defp bound_elsewhere?(payment_id, dispute_id) do
+      PaystackDisputeCase
+      |> Ash.Query.filter(
+        integration == :voelgoedwinkel and environment == :test and
+          dispute_id == ^dispute_id and payment_id != ^payment_id
+      )
+      |> Ash.exists(authorize?: false)
     end
 
     defp webhook_receipt_exists?(raw) do
@@ -355,12 +415,12 @@ if Mix.env() in [:dev, :test] do
       )
     end
 
-    defp independently_visible?(id) do
+    defp independently_visible?(id, resource \\ PaystackDisputeReceipt) do
       match?(
-        {:ok, %PaystackDisputeReceipt{}},
+        {:ok, %{id: ^id}},
         independently(fn ->
           Repo.without_query_telemetry(fn ->
-            Ash.get(PaystackDisputeReceipt, id, authorize?: false, error?: false, timeout: 1_000)
+            Ash.get(resource, id, authorize?: false, error?: false, timeout: 1_000)
           end)
         end)
       )
