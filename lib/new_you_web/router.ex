@@ -49,6 +49,12 @@ defmodule NewYouWeb.Router do
   end
 
   if Mix.env() == :test do
+    scope "/operations", NewYouWeb do
+      pipe_through :browser
+
+      live "/pricing", PricingLive, :index
+    end
+
     scope "/checkout", NewYouWeb do
       pipe_through :browser
 

@@ -114,6 +114,7 @@ defmodule NewYouWeb.Security.AuthenticationReachabilityTest do
                {:get, "/", NewYouWeb.RegistrationController, :new},
                {:get, "/dev/frames", Phoenix.LiveView.Plug, :frames},
                {:get, "/dev/frames/preview", Phoenix.LiveView.Plug, :frame_preview},
+               {:get, "/operations/pricing", Phoenix.LiveView.Plug, :index},
                {:get, "/checkout/:locale", NewYouWeb.CheckoutController, :offers},
                {:post, "/checkout/:locale/review", NewYouWeb.CheckoutController, :review},
                {:post, "/checkout/:locale/accept", NewYouWeb.CheckoutController, :accept},
