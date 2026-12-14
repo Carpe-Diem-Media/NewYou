@@ -18,22 +18,37 @@ if Mix.env() == :test do
       end
     end
 
-    def review(access, id, subject, request, scope) do
-      # The review must commit separately before it can authorize approval.
+    def review(access, id, subject, request),
+      do: with_review_subject(access, :methodology, id, subject, request, &record_review/4)
+
+    def approve(access, request, digest),
+      do:
+        with_approval_subject(
+          access,
+          :methodology,
+          request,
+          digest,
+          &load_review/1,
+          &approve_once/1
+        )
+
+    # Only the owning Domain supplies the private persistence functions.
+    # The shared lock boundary never returns stored packages or grant IDs.
+    def with_review_subject(access, scope, id, subject, request, record) do
       with false <- Ash.DataLayer.in_transaction?(Candidate),
            true <- uuid?(id) and uuid?(request),
            {:ok, digest} <- CandidatePackage.validate(subject) do
-        protected(access, scope, &review_locked(&1, id, subject, digest, request))
+        protected(access, scope, &review_locked(&1, id, subject, digest, request, record))
       else
         _ -> @denied
       end
     end
 
-    defp review_locked(authority, id, subject, digest, request) do
-      with {:ok, %{id: ^id, digest: ^digest, subject: ^subject} = row} <-
+    defp review_locked(authority, id, subject, digest, request, record) do
+      with true <- authority.actor_id != authority.author_id,
+           {:ok, %{id: ^id, digest: ^digest, subject: ^subject} = row} <-
              latest(authority.author_id),
-           true <- authority.actor_id != row.author_id,
-           {:ok, review} <- record_review(authority, id, digest, request),
+           {:ok, review} <- record.(authority, id, digest, request),
            true <- current?(row) do
         {:ok, receipt(review)}
       else
@@ -41,28 +56,29 @@ if Mix.env() == :test do
       end
     end
 
-    def approve(access, request, digest, scope) do
+    def with_approval_subject(access, scope, request, digest, load, approve) do
       if uuid?(request) and is_binary(digest) and byte_size(digest) == 64 do
-        protected(access, scope, &approve_locked(&1, request, digest))
+        protected(access, scope, &approve_locked(&1, request, digest, load, approve))
       else
         @denied
       end
     end
 
-    defp approve_locked(authority, request, digest) do
-      with {:ok, %CandidateReview{digest: ^digest, candidate_id: id} = review} <-
-             Ash.get(CandidateReview, request, authorize?: false),
+    defp approve_locked(authority, request, digest, load, approve) do
+      with {:ok, %{digest: ^digest, candidate_id: id} = review} <- load.(request),
            true <- Map.take(review, Map.keys(authority)) == authority,
            {:ok, %{id: ^id, digest: ^digest} = row} <- latest(authority.author_id),
            {:ok, ^digest} <- CandidatePackage.validate(row.subject),
            :ok <- NewYou.Audit.require_candidate_event(review, :reviewed),
-           :ok <- approve_once(review),
+           :ok <- approve.(review),
            true <- current?(row) do
         {:ok, receipt(review)}
       else
         _ -> @denied
       end
     end
+
+    defp load_review(request), do: Ash.get(CandidateReview, request, authorize?: false)
 
     # Each synthetic author is the target of one grant-scoped version stream.
     # The shared target Account lock serializes successors with all reviews.

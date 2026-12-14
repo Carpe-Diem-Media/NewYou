@@ -1698,6 +1698,13 @@ defmodule NewYou.Proof.P805 do
       operations
     ])
 
+    for table <- ~w(audit_candidate_events content_candidate_approvals) do
+      Repo.query!(
+        "DELETE FROM #{table} WHERE review_id IN (SELECT id FROM content_candidate_reviews WHERE author_id IN (SELECT id FROM accounts WHERE email = ANY($1::text[])))",
+        [emails]
+      )
+    end
+
     for table <- ~w(audit_candidate_events temperament_candidate_approvals) do
       Repo.query!(
         "DELETE FROM #{table} WHERE review_id IN (SELECT id FROM temperament_candidate_reviews WHERE author_id IN (SELECT id FROM accounts WHERE email = ANY($1::text[])))",
@@ -1705,7 +1712,8 @@ defmodule NewYou.Proof.P805 do
       )
     end
 
-    for table <- ~w(temperament_candidate_reviews temperament_candidates) do
+    for table <-
+          ~w(content_candidate_reviews temperament_candidate_reviews temperament_candidates) do
       Repo.query!(
         "DELETE FROM #{table} WHERE author_id IN (SELECT id FROM accounts WHERE email = ANY($1::text[]))",
         [emails]

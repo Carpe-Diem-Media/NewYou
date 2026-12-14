@@ -11,6 +11,31 @@ defmodule NewYou.Temperament.CandidatesTest do
   @denied {:error, :unavailable}
   import NewYou.CandidateFixtures
 
+  test "MG-328-02 policy revision requires a successor and fresh approval" do
+    fixture(fn f ->
+      %{id: id, digest: digest} = create(f)
+      {:ok, %{id: request}} = Temperament.review_candidate(f.judge, id, package(), uuid())
+      assert {:ok, _} = Temperament.approve_candidate(f.judge, request, digest)
+      revised = revised_package()
+      assert @denied = Temperament.create_candidate(f.writer, revised, id)
+      assert @denied = Temperament.review_candidate(f.judge, id, revised, uuid())
+      assert @denied = Temperament.create_candidate(f.writer, future_package(), uuid())
+
+      assert {:ok, %{id: next, digest: other}} =
+               Temperament.create_candidate(f.writer, %{revised | "version" => 2}, uuid())
+
+      assert other != digest and next != id
+      assert @denied = Temperament.approve_candidate(f.judge, request, other)
+      assert @denied = Temperament.approve_candidate(f.judge, request, digest)
+      assert [] = reviews(next)
+
+      assert {:ok, %{id: fresh}} =
+               Temperament.review_candidate(f.judge, next, %{revised | "version" => 2}, uuid())
+
+      assert {:ok, _} = Temperament.approve_candidate(f.judge, fresh, other)
+    end)
+  end
+
   test "AC001 FI01: review and approval require independent current authority for the exact subject" do
     fixture(fn %{writer: writer, judge: judge} ->
       id = Ecto.UUID.generate()
@@ -67,8 +92,38 @@ defmodule NewYou.Temperament.CandidatesTest do
         assert {:ok, ^review} = AssessmentReview.approve(actor, scope, request, digest)
       end
 
-      assert Enum.sort(Enum.map(reviews(id), & &1.scope)) == [:af, :content, :editorial, :en]
-      english = Enum.find(reviews(id), &(&1.scope == :en))
+      assert [] = reviews(id)
+
+      content =
+        NewYou.Content.CandidateReview
+        |> Ash.Query.filter(candidate_id == ^id)
+        |> Ash.read!(authorize?: false)
+
+      assert Enum.sort(Enum.map(content, & &1.scope)) == [:af, :content, :editorial, :en]
+      english = Enum.find(content, &(&1.scope == :en))
+
+      assert [%{review_id: rid}] =
+               NewYou.Content.CandidateApproval
+               |> Ash.Query.filter(review_id == ^english.id)
+               |> Ash.read!(authorize?: false)
+
+      assert rid == english.id
+      assert {:ok, []} = Ash.read(NewYou.Content.CandidateReview, actor: f.reviewer.id)
+      assert {:ok, []} = Ash.read(NewYou.Content.CandidateApproval, actor: f.reviewer.id)
+
+      assert {:error, %Postgrex.Error{postgres: %{code: :check_violation}}} =
+               Repo.query("UPDATE content_candidate_reviews SET scope = 'af' WHERE id=$1", [
+                 Ecto.UUID.dump!(rid)
+               ])
+
+      assert {:error, %Postgrex.Error{postgres: %{code: :check_violation}}} =
+               Repo.query(
+                 "UPDATE content_candidate_approvals SET review_id=review_id WHERE review_id=$1",
+                 [Ecto.UUID.dump!(rid)]
+               )
+
+      assert [] = approvals(rid)
+      assert [:approved, :reviewed] = events(rid)
       assert @denied = AssessmentReview.approve(grants.af, :af, english.id, digest)
       assert @denied = AssessmentReview.approve(grants.en, :af, english.id, digest)
 
@@ -81,11 +136,55 @@ defmodule NewYou.Temperament.CandidatesTest do
       assert %{subject: original, digest: ^digest} = Ash.get!(Candidate, id, authorize?: false)
       assert original == package()
 
-      assert {:error, :temperament_scope_unavailable} =
-               Temperament.review_identity_reconciliation(f.reviewer.id, f.signer.id)
+      assert {:error, :content_scope_unavailable} =
+               NewYou.Content.review_identity_reconciliation(f.reviewer.id, f.signer.id)
 
       assert {:error, :temperament_scope_unavailable} =
                Temperament.review_identity_reconciliation(f.author.id, f.signer.id)
+    end)
+  end
+
+  test "MG-328-01 Content owns its evidence, rolls back on Audit failure and rechecks withdrawal" do
+    fixture(fn f ->
+      %{id: id, digest: digest} = create(f)
+      actor = access(f.reviewer, f.author, f.signer, :af)
+      request = uuid()
+      review = fn -> AssessmentReview.review(actor, :af, id, package(), request) end
+      approve = fn -> AssessmentReview.approve(actor, :af, request, digest) end
+      assert @denied = Temperament.review_candidate(actor, id, package(), request)
+      assert @denied = AssessmentReview.review(f.writer, :af, id, package(), request)
+
+      P805.with_rejected_insert("audit_candidate_events", fn reached ->
+        assert @denied = review.()
+        assert reached.()
+      end)
+
+      assert [] = events(request)
+
+      assert {:ok, nil} =
+               Ash.get(NewYou.Content.CandidateReview, request, authorize?: false, error?: false)
+
+      assert {:ok, receipt} = review.()
+      assert {:ok, ^receipt} = review.()
+      assert @denied = Temperament.approve_candidate(actor, request, digest)
+
+      P805.with_rejected_insert("audit_candidate_events", fn reached ->
+        assert @denied = approve.()
+        assert reached.()
+      end)
+
+      assert [:reviewed] = events(request)
+
+      assert [] =
+               NewYou.Content.CandidateApproval
+               |> Ash.Query.filter(review_id == ^request)
+               |> Ash.read!(authorize?: false)
+
+      assert {{:ok, ^receipt}, {:ok, ^receipt}} = contend(approve, approve)
+      assert {%{state: :revoked}, @denied} = contend(fn -> revoke(actor, f.signer) end, approve)
+      assert [:approved, :reviewed] = events(request)
+      assert [] = reviews(id)
+      assert [] = approvals(request)
     end)
   end
 
@@ -220,12 +319,12 @@ defmodule NewYou.Temperament.CandidatesTest do
         end)
 
       assert :ack_discarded = Task.await(task)
-      restart(request)
+      restart(request, f.judge, "current")
       assert {:ok, ^receipt} = approve.()
       assert [_] = approvals(request)
       assert [:approved, :reviewed] = events(request)
       assert {:ok, _} = Temperament.create_candidate(f.writer, package(2), uuid())
-      restart(request)
+      restart(request, f.judge, "stale")
       assert @denied = approve.()
       assert [_] = approvals(request)
     end)
@@ -516,7 +615,17 @@ defmodule NewYou.Temperament.CandidatesTest do
 
   defp uuid, do: Ecto.UUID.generate()
 
-  defp restart(request) do
+  defp restart(request, access, expected) do
+    # Only the synthetic child receives this ephemeral signing key, through stdin.
+    payload =
+      Jason.encode!(%{
+        request: request,
+        access: access,
+        expected: expected,
+        signing_secret:
+          Base.encode64(Application.fetch_env!(:new_you, :identity_token_signing_secret))
+      })
+
     {program, args} =
       NewYou.Proof.FreshMix.command([
         "run",
@@ -525,6 +634,6 @@ defmodule NewYou.Temperament.CandidatesTest do
       ])
 
     assert %{status: :ok, cleanup: :confirmed, marker: :s1_completed} =
-             NewYou.Proof.P815Port.run(program, args, request, 60_000)
+             NewYou.Proof.P815Port.run(program, args, payload, 60_000)
   end
 end

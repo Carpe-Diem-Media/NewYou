@@ -16,8 +16,7 @@ defmodule NewYou.Temperament.CandidateReview do
 
     check_constraints do
       check_constraint :scope, "candidate_independent_review",
-        check:
-          "author_id <> actor_id AND grant_version > 0 AND scope IN ('methodology','content','en','af','editorial')"
+        check: "author_id <> actor_id AND grant_version > 0 AND scope = 'methodology'"
     end
 
     custom_indexes do
@@ -65,7 +64,7 @@ defmodule NewYou.Temperament.CandidateReview do
 
     attribute :scope, :atom,
       allow_nil?: false,
-      constraints: [one_of: [:methodology, :content, :en, :af, :editorial]]
+      constraints: [one_of: [:methodology]]
 
     create_timestamp :created_at
   end

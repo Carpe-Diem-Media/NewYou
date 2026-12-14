@@ -30,12 +30,12 @@ defmodule NewYou.Temperament do
     @doc "Record an independent methodology review against the supplied exact subject."
     @spec review_candidate(map(), Ecto.UUID.t(), map(), Ecto.UUID.t()) :: decision()
     def review_candidate(access, id, subject, request),
-      do: Candidates.review(access, id, subject, request, :methodology)
+      do: Candidates.review(access, id, subject, request)
 
     @doc "Confirm the exact reviewed method without publishing or activating it."
     @spec approve_candidate(map(), Ecto.UUID.t(), String.t()) :: decision()
     def approve_candidate(access, request, digest),
-      do: Candidates.approve(access, request, digest, :methodology)
+      do: Candidates.approve(access, request, digest)
   end
 
   @type colour :: :red | :yellow | :green | :blue

@@ -68,8 +68,9 @@ defmodule NewYou.Audit do
     alias NewYou.Temperament.{CandidateReview, CandidateApproval}
 
     @doc false
-    def record_candidate_event(%CandidateReview{} = review, stage)
-        when stage in [:reviewed, :approved] do
+    def record_candidate_event(%resource{} = review, stage)
+        when resource in [CandidateReview, NewYou.Content.CandidateReview] and
+               stage in [:reviewed, :approved] do
       attrs = %{
         review_id: review.id,
         actor_id: review.actor_id,
@@ -78,9 +79,9 @@ defmodule NewYou.Audit do
       }
 
       with true <- Ash.DataLayer.in_transaction?(CandidateEvent),
-           {:ok, source} <- Ash.get(CandidateReview, review.id, authorize?: false),
+           {:ok, source} <- Ash.get(resource, review.id, authorize?: false),
            true <- source.actor_id == review.actor_id and source.grant_id == review.grant_id,
-           true <- decision_present?(review.id, stage),
+           true <- decision_present?(review, stage),
            {:ok, _} <- Ash.create(CandidateEvent, attrs, action: :record, authorize?: false) do
         :ok
       else
@@ -92,8 +93,14 @@ defmodule NewYou.Audit do
 
     defp decision_present?(_, :reviewed), do: true
 
-    defp decision_present?(id, :approved) do
-      Ash.exists(Ash.Query.filter(CandidateApproval, review_id == ^id), authorize?: false) ==
+    defp decision_present?(review, :approved) do
+      resource =
+        case review do
+          %CandidateReview{} -> CandidateApproval
+          %NewYou.Content.CandidateReview{} -> NewYou.Content.CandidateApproval
+        end
+
+      Ash.exists(Ash.Query.filter(resource, review_id == ^review.id), authorize?: false) ==
         {:ok, true}
     end
 
