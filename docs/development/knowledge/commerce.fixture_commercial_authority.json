@@ -10,7 +10,7 @@
     "WELL-277"
   ],
   "implementation_revision": {
-    "git_sha": "da412573c03d865d2c443538f8baf24c997eef81",
+    "git_sha": "3186d0087a69ac5b1133ce4fa48bfcc3a8513adc",
     "semantics": "TEST commercial authority with owner-backed corrections and a bounded read-only provider projection for exact qualified Paystack TEST primary Plan cases. Finance shows the original accepted allocation, source-qualified collection/refund obligations, and only independently verified excess collections; Support receives minimized dispute/refund statuses. Purchase-wide correction status uses database-side EXISTS and SUM aggregates, while exhausted Paystack work uses one correlated EXISTS inside the Purchase transaction; neither query loads refund or intent rows. Payer retains only its existing correction status and applicable dispute statuses, without provider refund evidence fields. Recipient Entitlements access exposes effective rights and outstanding status only; stored right state is available only through the operator projection. Stored entitlement state, effective access restrictions, and durable consequence acknowledgement remain distinct. Both provider-backed operator views hide mutation forms and the Commerce owner rechecks source under the Purchase lock before every browser mutation branch; local-fixture mutation remains supported. No migration, Resource, provider adapter, or network operation was introduced. Qualified dispute effects use one distinct query over the four persisted effect values, so operator and Entitlements readers apply the existing precedence to one database snapshot. A committed processed refund remains processed; the bounded owner conflict check reports a later same-provider nonterminal receipt as conflicting and reports equal-time or potentially deduplicated observations as inconclusive. Finance and Support operator projections show integrity separately from the processed obligation; payer and recipient projections do not expose integrity fields. No additional collection has a neutral display state and omits non-applicable refund/evidence rows. WELL-276 adds test-only integrated proof: a browser-created self-purchase from Phoenix checkout keeps the same purchase, accepted snapshot, attempt, payment and rights through Finance correction after repricing and back to its original checkout status page; no application code changed. WELL-277 adds the payer refund history to that checkout status page: Commerce.read_fixture_payer_refund_history reads, under the Purchase lock, only a current self-purchase bundle payer's qualified local fixture component refunds (recomputed source fingerprint, the original verified payment, accepted component amounts, non-dispatchable rows without claim or provider fields, a commercial_fixture receipt for processed rows and an applied decision bound to each refund) and commits one payer disclosure evidence row per successful read in the same transaction. Owed and processed are the only rendered states; acknowledgement does not change processed wording. Recipient-only and gift parties are not disclosed; foreign sessions and unknown purchases are not disclosed and leave read-denial evidence; any failure in the qualification, privacy, purpose or disclosure steps after the bundle terms are established, including the disclosure write, renders the approved unavailable line; earlier failures render no section. The status page reads the access projection before and after the refund read; a change in access across that gap means a settlement interleaved, so the section renders the approved unavailable line instead of pairing refund wording with the earlier access. Before authorization, a lock or read failure renders no refund section, and a session that lapses before the recheck receives the session-required response. Authorized failures, including unqualified facts, invalid presentation and a failed disclosure write, render the approved unavailable line after the owner transaction rolls back; Ash.transact wraps rolled-back reasons, so the owner returns denials as values and raises only for authorized failures. The controller only maps returned lines to the six approved bilingual refund keys pinned by digest; no Resource, migration or lifecycle was added. The status page requests refund history only for bundle purchases."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -859,7 +859,7 @@
         "operational closure waits for current qualified correction evidence on the same collection",
         "operational closure and competing evidence serialize in both Purchase lock orderings"
       ],
-      "proves": "F03–F08 independent review and apply, exact deadline, stale authority, original allocations, current scoped reconciliation, rollback, independent races and both recovery cuts. Mixed outstanding status remains independent of unresolved dispute overlap. Exact four-view projection covers verified excess and mixed collection states. Closure tests distinguish applicable evidence from unrelated collections and preserve prior closure under both lock orderings. Both recovery cuts assert target money, stored rights, acknowledgement and a completed target delivery before replay. A scheduler-only success for an ineligible excess target cannot satisfy acknowledgement.",
+      "proves": "F03\u2013F08 independent review and apply, exact deadline, stale authority, original allocations, current scoped reconciliation, rollback, independent races and both recovery cuts. Mixed outstanding status remains independent of unresolved dispute overlap. Exact four-view projection covers verified excess and mixed collection states. Closure tests distinguish applicable evidence from unrelated collections and preserve prior closure under both lock orderings. Both recovery cuts assert target money, stored rights, acknowledgement and a completed target delivery before replay. A scheduler-only success for an ineligible excess target cannot satisfy acknowledgement.",
       "limits": "New staff paths perform no transport. Existing fixture checkout and payer-authorised excess settlement use a pinned loopback receiver.",
       "source_ids": [
         "test_decisions",
@@ -1128,7 +1128,7 @@
       "id": "rights",
       "path": "lib/new_you/entitlements.ex",
       "symbol": "def fixture_commercial_right_status_locked",
-      "sha256": "78c2116a346fe268b505d08c6ec9fb765700f1ef118ad5c0f5f266f67361a664"
+      "sha256": "a1e2fc2307fc209108c79631ad3aae3d08961de79184bcf9c8189006bf1faf90"
     },
     {
       "id": "migration",
@@ -1212,7 +1212,7 @@
       "id": "operator_boundary",
       "path": "lib/new_you_web/registration_boundary.ex",
       "symbol": "@operator_paths",
-      "sha256": "8951ecbb833f8c30788859414a3a2724dff74fe6181a4d6ffa72cd24c771157a"
+      "sha256": "6e455f74f86ac1c2d7f4a571f2c3da83d0c5ab6c0539914c45b3ea558149b59d"
     },
     {
       "id": "test_operator",
@@ -1326,13 +1326,13 @@
       "id": "operator_right_projection",
       "path": "lib/new_you/entitlements.ex",
       "symbol": "def fixture_commercial_operator_right_status_locked",
-      "sha256": "78c2116a346fe268b505d08c6ec9fb765700f1ef118ad5c0f5f266f67361a664"
+      "sha256": "a1e2fc2307fc209108c79631ad3aae3d08961de79184bcf9c8189006bf1faf90"
     },
     {
       "id": "recipient_access_boundary",
       "path": "lib/new_you/entitlements.ex",
       "symbol": "defp fixture_rights",
-      "sha256": "78c2116a346fe268b505d08c6ec9fb765700f1ef118ad5c0f5f266f67361a664"
+      "sha256": "a1e2fc2307fc209108c79631ad3aae3d08961de79184bcf9c8189006bf1faf90"
     },
     {
       "id": "operator_qualification_tests",

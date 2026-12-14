@@ -1,0 +1,32 @@
+<section class="pg-product">
+  <div class="pg-gallery">
+    <input type="radio" name="programme-gallery" id="pg-gallery-1" checked />
+    <input
+      type="radio"
+      name="programme-gallery"
+      id="pg-gallery-2"
+    />
+    <div class="pg-gallery__photos">
+      <img src={@image_1} alt={@alt_1} />
+      <img src={@image_2} alt={@alt_2} />
+    </div>
+    <div class="pg-gallery__controls" aria-label="Choose a photo">
+      <label for="pg-gallery-1">View 1</label>
+      <label for="pg-gallery-2">View 2</label>
+    </div>
+  </div>
+  <div class="pg-product__copy">
+    <p class="pg-label">Four weeks · Self-guided</p>
+    <h2>{@title}</h2>
+    <p>{@body}</p>
+    <p class="pg-price">
+      {@price}
+    </p>
+    <p>Once-off payment</p>
+    <a class="frame-action" href="#frame-checkout_page">Join the programme</a>
+    <a
+      class="site-link"
+      href="#frame-curriculum"
+    >What's included</a>
+  </div>
+</section>
