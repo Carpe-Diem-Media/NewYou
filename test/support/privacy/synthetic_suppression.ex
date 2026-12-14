@@ -1,9 +1,10 @@
 defmodule NewYou.Privacy.SyntheticSuppression do
   @moduledoc """
   Privacy owns the persisted TEST-only deletion fixture. A signed completed
-  deletion is terminal. The row holds only an opaque subject ID and its status.
+  deletion is terminal. The row holds an opaque subject ID, suppression status
+  and a separate declaration permission that defaults to unset.
   """
-  alias NewYou.Identity
+  alias NewYou.{Identity, Repo}
   alias NewYou.Privacy.SyntheticDeletionScope
   alias NewYou.Proof.PlanPaymentObservation
   require Ash.Query
@@ -26,13 +27,71 @@ defmodule NewYou.Privacy.SyntheticSuppression do
     end
   end
 
+  @doc "Allow only the signed TEST declaration purpose. Withdrawal and deletion are terminal."
+  @spec allow_declarations(PlanPaymentObservation.t()) :: :ok | {:error, :suppression_unavailable}
+  def allow_declarations(observation), do: change_purpose(observation, :allow_declarations)
+
+  @doc "Withdraw the TEST purpose and erase the subject's declarations in the same commit."
+  @spec withdraw_declarations(PlanPaymentObservation.t()) ::
+          :ok | {:error, :suppression_unavailable}
+  def withdraw_declarations(observation), do: change_purpose(observation, :withdraw_declarations)
+
+  defp change_purpose(observation, action) do
+    with {:ok, %{scope: ^action, subject_id: id}} <- PlanPaymentObservation.verify(observation),
+         {:ok, :ok} <- transact(fn -> change_purpose_locked(id, action) end) do
+      :ok
+    else
+      _ -> {:error, :suppression_unavailable}
+    end
+  end
+
+  defp transact(callback) do
+    Repo.without_query_telemetry(fn -> Ash.transact(SyntheticDeletionScope, callback) end)
+  end
+
+  defp change_purpose_locked(id, action) do
+    case locked_scope(id) do
+      {:ok, %{suppressed?: false} = scope} -> apply_purpose(scope, action)
+      _ -> {:error, :suppression_unavailable}
+    end
+  end
+
+  defp apply_purpose(%{declaration_purpose: :allowed}, :allow_declarations), do: :ok
+
+  defp apply_purpose(%{declaration_purpose: :withdrawn}, :allow_declarations),
+    do: {:error, :suppression_unavailable}
+
+  defp apply_purpose(scope, action) do
+    with {:ok, updated} <- Ash.update(scope, %{}, action: action, authorize?: false) do
+      if updated.declaration_purpose == :withdrawn,
+        do: NewYou.Temperament.erase_declarations_locked(scope.subject_id),
+        else: :ok
+    end
+  end
+
+  @doc "Read current declaration authority under the deletion lock through the caller's commit."
+  @spec declaration_status_locked(Ecto.UUID.t()) :: :allowed | :erase | :unavailable
+  def declaration_status_locked(id) do
+    with true <- Ash.DataLayer.in_transaction?(SyntheticDeletionScope),
+         {:ok, scope} <- locked_scope(id) do
+      case scope do
+        %{suppressed?: true} -> :erase
+        %{declaration_purpose: :withdrawn} -> :erase
+        %{declaration_purpose: :allowed} -> :allowed
+        _ -> :unavailable
+      end
+    else
+      _ -> :unavailable
+    end
+  end
+
   @doc "Persist qualified synthetic completion and preserve it on every retry."
   @spec suppress(PlanPaymentObservation.t()) :: :ok | {:error, :suppression_unavailable}
   def suppress(observation) do
     with {:ok, %{scope: :completed_deletion, subject_id: id}} <-
            PlanPaymentObservation.verify(observation),
          {:ok, %SyntheticDeletionScope{suppressed?: true}} <-
-           Ash.transact(SyntheticDeletionScope, fn -> suppress_locked(id) end) do
+           transact(fn -> suppress_locked(id) end) do
       :ok
     else
       _ -> {:error, :suppression_unavailable}
@@ -64,7 +123,8 @@ defmodule NewYou.Privacy.SyntheticSuppression do
 
   defp suppress_locked(id) do
     with {:ok, %SyntheticDeletionScope{} = record} <- locked_scope(id),
-         {:ok, suppressed} <- Ash.update(record, %{}, action: :suppress, authorize?: false) do
+         {:ok, suppressed} <- Ash.update(record, %{}, action: :suppress, authorize?: false),
+         :ok <- NewYou.Temperament.erase_declarations_locked(id) do
       suppressed
     else
       _ -> {:error, :suppression_unavailable}
