@@ -43,17 +43,55 @@ defmodule NewYouWeb.RegistrationBoundary do
     end
   end
 
+  if Mix.env() == :test do
+    def call(%{path_info: ["temperament" | _]} = conn, opts) do
+      conn =
+        conn
+        |> Plug.Conn.put_resp_header("cache-control", "no-store")
+        |> Plug.Conn.put_resp_header("referrer-policy", "no-referrer")
+
+      # Retain the advanced transport even when parsing raises. Reusing the
+      # original connection can leave the raw body in Bandit's stop event.
+      response =
+        case Plug.Conn.read_body(conn, length: 1_000_000) do
+          {:ok, body, conn} when conn.query_string == "" and conn.method in ["GET", "POST"] ->
+            NewYou.Repo.without_query_telemetry(fn ->
+              parse_and_dispatch(conn, opts,
+                parsers: [:urlencoded, :json],
+                body_reader: {__MODULE__, :declaration_body, [body]}
+              )
+            end)
+
+          {:ok, _, conn} ->
+            fail_closed_response(conn, 404)
+
+          {:more, _, conn} ->
+            fail_closed_response(conn, 413)
+
+          {:error, _} ->
+            fail_closed_response(conn, 400)
+        end
+
+      # Session and CSRF callbacks have already sent the real response.
+      scrubbed = scrub_support_response(response)
+      %{scrubbed | request_path: "/temperament", path_info: ["temperament"]}
+    end
+  end
+
   def call(conn, opts), do: parse_and_dispatch(conn, opts)
 
-  defp parse_and_dispatch(conn, opts) do
+  if Mix.env() == :test do
+    @doc false
+    def declaration_body(conn, _options, body), do: {:ok, body, conn}
+  end
+
+  defp parse_and_dispatch(
+         conn,
+         opts,
+         parsers \\ [parsers: [:urlencoded, :multipart, :json], pass: ["*/*"]]
+       ) do
     conn
-    |> Plug.Parsers.call(
-      Plug.Parsers.init(
-        parsers: [:urlencoded, :multipart, :json],
-        pass: ["*/*"],
-        json_decoder: Phoenix.json_library()
-      )
-    )
+    |> Plug.Parsers.call(Plug.Parsers.init([json_decoder: Phoenix.json_library()] ++ parsers))
     |> Plug.MethodOverride.call(Plug.MethodOverride.init([]))
     |> Plug.Head.call(Plug.Head.init([]))
     |> dispatch(opts)
@@ -265,6 +303,29 @@ defmodule NewYouWeb.RegistrationBoundary do
   end
 
   if Mix.env() == :test do
+    defp dispatch(
+           %Plug.Conn{
+             method: method,
+             request_path: "/temperament/" <> <<locale::binary-size(2), rest::binary>>,
+             query_string: ""
+           } = conn,
+           _
+         )
+         when locale in ["en", "af"] and
+                ((method == "GET" and rest in ["", "/pause"]) or
+                   (method == "POST" and rest in ["", "/continue"])) do
+      action =
+        case {method, rest} do
+          {"POST", _} -> :submit
+          {"GET", "/pause"} -> :pause
+          _ -> :show
+        end
+
+      conn
+      |> Plug.Conn.assign(:page_language, locale)
+      |> dispatch_browser_request(action, NewYouWeb.DeclaredProfileController)
+    end
+
     defp dispatch(
            %Plug.Conn{method: "GET", request_path: "/operations/pricing", query_string: ""} = conn,
            _

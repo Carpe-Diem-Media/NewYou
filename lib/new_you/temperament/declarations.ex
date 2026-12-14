@@ -19,7 +19,7 @@ defmodule NewYou.Temperament.Declarations do
     if uuid?(op) and (map_size(input) == 3 or Map.has_key?(input, :secondary)) and
          (is_nil(secondary) or (secondary in @colours and secondary != primary)) do
       attrs = input |> Map.put(:secondary, secondary) |> Map.put(:purchase_id, purchase)
-      authorized(credentials, purchase, &declare_for(&1, attrs))
+      authorized(credentials, purchase, fn recipient, _ -> declare_for(recipient, attrs) end)
     else
       @unavailable
     end
@@ -34,7 +34,10 @@ defmodule NewYou.Temperament.Declarations do
 
   def select_profile(credentials, purchase, id, operation) do
     if uuid?(id) and uuid?(operation),
-      do: authorized(credentials, purchase, &select_for(&1, purchase, id, operation)),
+      do:
+        authorized(credentials, purchase, fn recipient, _ ->
+          select_for(recipient, purchase, id, operation)
+        end),
       else: @unavailable
   end
 
@@ -49,23 +52,55 @@ defmodule NewYou.Temperament.Declarations do
     end
   end
 
-  def selected_profile(credentials, purchase) do
-    authorized(credentials, purchase, fn recipient ->
-      # The locked recipient orders inserts. Resolve the last choice globally
-      # before checking its purchase, so a stale source never reveals a prior one.
-      with {:ok, %ProfileSelection{declaration_id: id}} <-
-             ProfileSelection
-             |> Ash.Query.filter(recipient_id == ^recipient)
-             |> Ash.Query.sort(id: :desc)
-             |> Ash.Query.limit(1)
-             |> Ash.read_one(authorize?: false),
-           {:ok, %Declaration{} = row} <- owned(recipient, purchase, id) do
-        Map.take(row, [:id, :origin, :primary, :secondary])
+  def declaration_journey(credentials, purchase) do
+    authorized(credentials, purchase, fn recipient, product ->
+      with {:ok, current} <- current_profile(recipient, purchase),
+           {:ok, saved} <- saved_profile(recipient, purchase, current) do
+        %{product: product, current: current, saved: profile(saved)}
       else
         _ -> @unavailable
       end
     end)
   end
+
+  def selected_profile(credentials, purchase) do
+    authorized(credentials, purchase, fn recipient, _ ->
+      case current_profile(recipient, purchase) do
+        {:ok, %{} = current} -> current
+        _ -> @unavailable
+      end
+    end)
+  end
+
+  # Resolve the global winner first. A different source never reveals an
+  # earlier selection as current, even when that source remains exercisable.
+  defp current_profile(recipient, purchase) do
+    query = Ash.Query.filter(ProfileSelection, recipient_id == ^recipient)
+
+    case latest(query) do
+      {:ok, nil} ->
+        {:ok, nil}
+
+      {:ok, choice} ->
+        with {:ok, row} <- owned(recipient, purchase, choice.declaration_id),
+             do: {:ok, profile(row)}
+
+      error ->
+        error
+    end
+  end
+
+  defp saved_profile(recipient, purchase, current) do
+    query = Ash.Query.filter(Declaration, recipient_id == ^recipient and purchase_id == ^purchase)
+    if current, do: latest(Ash.Query.filter(query, id != ^current.id)), else: latest(query)
+  end
+
+  defp latest(query) do
+    query |> Ash.Query.sort(id: :desc) |> Ash.Query.limit(1) |> Ash.read_one(authorize?: false)
+  end
+
+  defp profile(nil), do: nil
+  defp profile(row), do: Map.take(row, [:id, :origin, :primary, :secondary])
 
   defp owned(recipient, purchase, id) do
     Declaration
@@ -100,14 +135,14 @@ defmodule NewYou.Temperament.Declarations do
     end
 
     defp apply_locked(credentials, purchase, operation) do
-      with {:ok, recipient} <- NewYou.Entitlements.locked_declaration_recipient(purchase),
+      with {:ok, {recipient, product}} <- NewYou.Entitlements.locked_declaration_source(purchase),
            {:ok, %{account_id: ^recipient}} <-
              NewYou.Identity.authorize_canonical_session(credentials),
            :allowed <- NewYou.Privacy.SyntheticSuppression.declaration_status_locked(recipient),
            # The session or token can expire while we wait for the Privacy lock.
            {:ok, %{account_id: ^recipient}} <-
              NewYou.Identity.authorize_canonical_session(credentials) do
-        operation.(recipient)
+        operation.(recipient, product)
       else
         _ -> @unavailable
       end
