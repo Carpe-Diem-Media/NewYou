@@ -25,7 +25,22 @@ defmodule NewYou.Identity.PasswordSession do
   # verified credential and Account eligibility under the lock before writing.
   @spec authenticate(term(), term()) ::
           {:ok, NewYou.Identity.session_credentials()} | {:error, :authentication_unavailable}
-  def authenticate(email, password) when is_binary(password) and byte_size(password) <= 1024 do
+  def authenticate(email, password) do
+    case sign_in(email, password) do
+      {:ok, credentials} -> {:ok, credentials}
+      _ -> {:error, :authentication_unavailable}
+    end
+  end
+
+  @doc false
+  # WELL-329: identical to authenticate/2, except that a current correct password
+  # for an Account whose only blocking condition is an unverified email address
+  # returns :verification_pending. That outcome is decided under the Account lock
+  # after the credential is re-proven, so it never answers for a wrong password.
+  @spec sign_in(term(), term()) ::
+          {:ok, NewYou.Identity.session_credentials()}
+          | {:error, :verification_pending | :authentication_unavailable}
+  def sign_in(email, password) when is_binary(password) and byte_size(password) <= 1024 do
     with {:ok, email} <- Email.canonicalize(email),
          {:ok, account} <- find_account(email),
          true <- Argon2Provider.valid?(password, account.hashed_password) do
@@ -37,7 +52,7 @@ defmodule NewYou.Identity.PasswordSession do
     _ -> {:error, :authentication_unavailable}
   end
 
-  def authenticate(_, _), do: {:error, :authentication_unavailable}
+  def sign_in(_, _), do: {:error, :authentication_unavailable}
 
   defp find_account(email) do
     case Account |> Ash.Query.filter(email == ^email) |> Ash.read(authorize?: false) do
@@ -54,6 +69,8 @@ defmodule NewYou.Identity.PasswordSession do
     case Ash.transact([Account, Token, Session], fn -> issue_locked(account, email) end) do
       {:ok, {:ok, credentials}} -> {:ok, credentials}
       {:ok, credentials} when is_map(credentials) -> {:ok, credentials}
+      # Nothing was written in this transaction for the pending outcome.
+      {:ok, :verification_pending} -> {:error, :verification_pending}
       _ -> {:error, :authentication_unavailable}
     end
   end
@@ -65,13 +82,24 @@ defmodule NewYou.Identity.PasswordSession do
            |> Ash.Query.lock(:for_update)
            |> Ash.read(authorize?: false),
          true <- current.email == email,
-         true <- eligible?(current),
          true <- current.hashed_password == account.hashed_password,
+         :eligible <- sign_in_eligibility(current),
          {:ok, credentials} <- issue_current(current) do
       checkpoint()
       {:ok, credentials}
     else
+      :verification_pending -> :verification_pending
       _ -> {:error, :authentication_unavailable}
+    end
+  end
+
+  # Only reached for the locked current Account whose canonical email and
+  # unchanged password hash were already re-proven above.
+  defp sign_in_eligibility(account) do
+    cond do
+      eligible?(account) -> :eligible
+      eligible?(%{account | email_verified?: true}) -> :verification_pending
+      true -> :ineligible
     end
   end
 

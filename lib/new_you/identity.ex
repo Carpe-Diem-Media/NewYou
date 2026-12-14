@@ -275,6 +275,22 @@ defmodule NewYou.Identity do
   def authenticate_password(email, password),
     do: NewYou.Identity.PasswordSession.authenticate(email, password)
 
+  @doc """
+  Password sign-in for the bounded browser journey (WELL-329).
+
+  Behaves like `authenticate_password/2`, except that a current correct password
+  for an Account that is open, normal, has an active credential and is blocked
+  only by an unverified email address returns `{:error, :verification_pending}`.
+  No Session, token or message is created for that outcome. Unknown email, wrong
+  password, restricted Accounts and every ambiguous failure keep the shared
+  `:authentication_unavailable` error.
+  """
+  @spec sign_in_with_password(term(), term()) ::
+          {:ok, session_credentials()}
+          | {:error, :verification_pending | :authentication_unavailable}
+  def sign_in_with_password(email, password),
+    do: NewYou.Identity.PasswordSession.sign_in(email, password)
+
   @doc "Revalidate current Session, token and Account authority and return only the Account ID."
   @spec authorize_session(term()) ::
           {:ok, %{account_id: String.t()}} | {:error, :authentication_unavailable}

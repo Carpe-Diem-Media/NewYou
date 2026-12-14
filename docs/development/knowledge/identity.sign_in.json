@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "capability_id": "identity.sign_in",
-  "purpose": "WELL-134 bounded FP-001 EN/AF development sign-in and current-session protected access. This source map grants no release or review approval. WELL-163 adds a current-use Session inventory and revocation of one other Session on the same Account. WELL-170 adds development-only global sign-out with fresh purpose-bound password and applicable TOTP proof. WELL-177 adds a bounded self-display of the presenting Session holder's current Platform Member Reference in English and Afrikaans.",
+  "purpose": "WELL-134 bounded FP-001 EN/AF development sign-in and current-session protected access. This source map grants no release or review approval. WELL-163 adds a current-use Session inventory and revocation of one other Session on the same Account. WELL-170 adds development-only global sign-out with fresh purpose-bound password and applicable TOTP proof. WELL-177 adds a bounded self-display of the presenting Session holder's current Platform Member Reference in English and Afrikaans. WELL-329 adds a bounded verification-pending outcome to browser password sign-in: only after the current correct password is re-proven under the Account lock, an otherwise eligible Account blocked solely by an unverified email address sees the owner-approved EN/AF pending view with the existing neutral resend; no Session, Token or message is created by the attempt.",
   "implementing_tickets": [
     "WELL-134",
     "WELL-112",
@@ -11,7 +11,8 @@
     "WELL-163",
     "WELL-170",
     "WELL-177",
-    "WELL-187"
+    "WELL-187",
+    "WELL-329"
   ],
   "implementation_revision": {
     "git_sha": "264f1bd045667818a5debb2fe84dcdfb8ace8d5d",
@@ -54,6 +55,16 @@
       "source_ids": [
         "session_revocation_audit",
         "session_revocation_audit_interface"
+      ]
+    },
+    {
+      "domain": "Content",
+      "interface": "NewYou.Content.LoginVerificationPendingCopy.available?/0 and text!/2",
+      "ownership": "Exact WELL-329 owner-approved development wording (NEWYOU-LOGIN-VERIFICATION-PENDING-EN-AF-V1.0, decision 3e70e85f-14ca-4d02-aa39-b61211ac903f). It narrowly succeeds the WELL-134 C-01 identity.login.unverified prohibition for the correct-password context only; WELL-134 evidence is unchanged. identity.verification.resend.action keeps the registry's existing bytes. The pinned COPY_REGISTRY.json and verification-pending.yaml are not edited, because EntryCopy pins their bytes.",
+      "source_ids": [
+        "pending_copy",
+        "pending_approval",
+        "pending_payload"
       ]
     }
   ],
@@ -417,6 +428,31 @@
         "self_member_reference_guard",
         "password_web"
       ]
+    },
+    {
+      "module": "NewYou.Identity",
+      "function": "sign_in_with_password",
+      "arity": 2,
+      "visibility": "supported",
+      "arguments": [
+        "Untrusted email",
+        "Transient password"
+      ],
+      "returns": [
+        "{:ok, %{session_id: id, token: bearer}}",
+        "{:error, :verification_pending}",
+        "{:error, :authentication_unavailable}"
+      ],
+      "side_effects": [
+        "Same as authenticate_password/2 for issuance. The pending outcome writes nothing: no Session, Token, message or verification change."
+      ],
+      "source_ids": [
+        "sign_in_interface",
+        "pending_guard"
+      ],
+      "caller_constraints": [
+        "Browser sign-in only. Render the pending outcome without a Session and keep every other failure generic. Other callers use authenticate_password/2."
+      ]
     }
   ],
   "persistence": [
@@ -603,6 +639,14 @@
         "self_member_reference_template",
         "self_member_reference_copy",
         "self_member_reference_clipboard"
+      ]
+    },
+    {
+      "summary": "WELL-329: POST /login calls Identity.sign_in_with_password/2. {:error, :verification_pending} renders password_session_html/verification_pending without a Session; its resend form posts to the existing /verification/resend (RegistrationController.resend -> Identity.resend_verification_by_email/1) and is shown only when RegistrationController.resend_available?/0. No GET route renders the pending view.",
+      "source_ids": [
+        "pending_web",
+        "pending_template",
+        "resend_gate"
       ]
     }
   ],
@@ -810,6 +854,14 @@
         "self_member_reference_test",
         "password_web_test"
       ]
+    },
+    {
+      "summary": "WELL-329 pending outcome is decided by Identity under the Account FOR UPDATE lock after Argon2 verification, matching canonical email and unchanged password hash, and only when credential active, Account open and posture normal. Unknown, wrong, malformed, restricted, changed or ambiguous attempts keep :authentication_unavailable and the generic page. authenticate_password/2 still collapses pending to :authentication_unavailable for other callers. Request parameters cannot assert the outcome.",
+      "source_ids": [
+        "pending_guard",
+        "pending_identity_test",
+        "pending_web_test"
+      ]
     }
   ],
   "concurrency": [
@@ -855,6 +907,12 @@
         "password",
         "self_member_reference_guard",
         "self_member_reference_test"
+      ]
+    },
+    {
+      "summary": "WELL-329: a hold, password hash change or email change committed while sign-in waits for the Account lock yields the generic failure and writes nothing.",
+      "source_ids": [
+        "pending_identity_test"
       ]
     }
   ],
@@ -1246,6 +1304,51 @@
       "limits": "Synthetic TEST fixtures; exact-head CI and independent review remain required.",
       "source_ids": [
         "magic_security_generation_test"
+      ]
+    },
+    {
+      "path": "test/new_you/identity/password_sign_in_verification_pending_test.exs",
+      "cases": [
+        "correct password on an otherwise eligible unverified Account is verification pending",
+        "unknown, wrong, malformed and restricted attempts stay non-enumerating",
+        "verified Accounts still sign in normally through the pending-aware interface",
+        "a concurrent hold/credential/email change while waiting for the Account lock fails generic"
+      ],
+      "proves": "Identity owner decides verification-pending only after current correct password under the Account lock; restricted, wrong, unknown, malformed and concurrently changed attempts stay generic and write nothing.",
+      "limits": "Shared TEST, synthetic Accounts. Does not measure response timing.",
+      "source_ids": [
+        "pending_identity_test",
+        "pending_guard"
+      ]
+    },
+    {
+      "path": "test/new_you_web/controllers/login_verification_pending_test.exs",
+      "cases": [
+        "correct password on an unverified Account renders the approved EN/AF pending view",
+        "wrong, unknown, restricted and client-asserted attempts keep the generic response",
+        "the pending view's resend uses the existing neutral recovery and creates no Session"
+      ],
+      "proves": "Exact EN/AF pending view, no Session/Token/cookie or message from the attempt, generic page for every other case, no GET or parameter path to the view, resend reuses the neutral idempotent owner interface and supersedes the earlier proof.",
+      "limits": "Phoenix ConnTest without a browser engine; Chromium was not driven for this view.",
+      "source_ids": [
+        "pending_web_test",
+        "pending_web",
+        "resend_gate"
+      ]
+    },
+    {
+      "path": "test/new_you/content/login_verification_pending_copy_test.exs",
+      "cases": [
+        "serves every exact approved EN/AF string without fallback",
+        "a tampered or out-of-scope payload is rejected at compile time",
+        "missing, changed or withdrawn runtime artifacts stop consumption"
+      ],
+      "proves": "Exact approved bytes, canonical digests, compile-time tamper/scope rejection and runtime missing/changed/withdrawn fail-closed behaviour.",
+      "limits": "Development builds only; no production or publication eligibility.",
+      "source_ids": [
+        "pending_copy",
+        "pending_approval",
+        "pending_payload"
       ]
     }
   ],
@@ -1811,6 +1914,66 @@
       "path": "test/new_you/identity/magic_login_security_generation_test.exs",
       "symbol": "NewYou.Identity.MagicLoginSecurityGenerationTest",
       "sha256": "8f161c10219dc93b651ae31b67903bcee8aa44deab8d22380ca17d8ce7746ea0"
+    },
+    {
+      "id": "sign_in_interface",
+      "path": "lib/new_you/identity.ex",
+      "symbol": "def sign_in_with_password",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "id": "pending_guard",
+      "path": "lib/new_you/identity/password_session.ex",
+      "symbol": "defp sign_in_eligibility",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "id": "pending_web",
+      "path": "lib/new_you_web/controllers/password_session_controller.ex",
+      "symbol": "defp verification_pending",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "id": "pending_template",
+      "path": "lib/new_you_web/controllers/password_session_html/verification_pending.html.heex",
+      "symbol": "verification-resend-form",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "id": "resend_gate",
+      "path": "lib/new_you_web/controllers/registration_controller.ex",
+      "symbol": "def resend_available?",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "id": "pending_copy",
+      "path": "lib/new_you/content/login_verification_pending_copy.ex",
+      "symbol": "def available?",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "id": "pending_approval",
+      "path": "docs/development/fixtures/well329-login-verification-pending-owner-approval.json",
+      "symbol": "3e70e85f-14ca-4d02-aa39-b61211ac903f",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "id": "pending_payload",
+      "path": "docs/development/fixtures/well329-login-verification-pending-v1.0.json",
+      "symbol": "NEWYOU-LOGIN-VERIFICATION-PENDING-EN-AF-V1.0",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "id": "pending_identity_test",
+      "path": "test/new_you/identity/password_sign_in_verification_pending_test.exs",
+      "symbol": "fails generic",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "id": "pending_web_test",
+      "path": "test/new_you_web/controllers/login_verification_pending_test.exs",
+      "symbol": "client-asserted",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
     }
   ]
 }
