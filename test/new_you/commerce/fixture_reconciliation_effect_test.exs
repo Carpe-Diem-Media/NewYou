@@ -174,6 +174,61 @@ defmodule NewYou.Commerce.FixtureReconciliationEffectTest do
     end
   end
 
+  test "processed historical refund remains bound after repricing, withdrawal and restart" do
+    P805.with_fixture(fn ->
+      checkout(:plan, fn accepted, payer, reference, tag ->
+        now = DateTime.utc_now()
+        transaction = large_provider_id()
+
+        with_window(:payment, now, [payment_row(reference, transaction)], fn _, [row] ->
+          assert :ok = FixtureReconciliation.qualify(row.id, row.due_at)
+        end)
+
+        assert [payment] = payments(accepted)
+        refund = claim_refund(payer, accepted, payment, tag)
+
+        row =
+          Map.merge(@evidence, %{
+            "id" => large_provider_id(),
+            "reference" => refund.reference,
+            "transaction" => transaction,
+            "amount" => refund.amount_minor,
+            "currency" => "ZAR",
+            "status" => "processed"
+          })
+
+        with_window(:refund, now, [row], fn _, [observation] ->
+          assert :ok = FixtureReconciliation.qualify(observation.id, observation.due_at)
+        end)
+
+        assert %{state: :processed} = Ash.get!(FixtureRefund, refund.id, authorize?: false)
+        replacement = publish!(:plan, %{amount_minor: 40_900, plan_list_minor: 40_900})
+        assert {:ok, _} = Commerce.OfferCatalogue.withdraw(withdrawal(replacement))
+
+        {program, args} =
+          FreshMix.command([
+            "run",
+            "--no-compile",
+            "test/proof/well211_refund_history_restart.exs"
+          ])
+
+        input =
+          Jason.encode!(%{
+            purchase_id: accepted.purchase_id,
+            quote_id: accepted.terms.quote_id,
+            price_version: accepted.terms.price_version,
+            disclosure_id: accepted.terms.disclosure_id,
+            refund_id: refund.id,
+            component: :plan,
+            amount: refund.amount_minor
+          })
+
+        assert %{status: :ok, cleanup: :confirmed, marker: :s1_completed} =
+                 P815Port.run(program, args, input, 60_000)
+      end)
+    end)
+  end
+
   test "fresh BEAMs recover staged payment, dispute and refund effects on the same financial source" do
     P805.with_fixture(fn ->
       checkout(:plan, fn accepted, payer, reference, tag ->

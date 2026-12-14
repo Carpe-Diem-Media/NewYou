@@ -6,7 +6,7 @@
     "WELL-323"
   ],
   "implementation_revision": {
-    "git_sha": "5f634a63aee9001b70b7b1da20226d33310cf77b",
+    "git_sha": "4dd6e70fa84a5536eff3ca8204c946e41852fe50",
     "semantics": "FP-003 VS-01 T01. Only synthetic fixture permissions and settled fixture Plan sources can authorize processing."
   },
   "authoritative_domain": "Temperament",
@@ -456,7 +456,7 @@
       "id": "source",
       "path": "lib/new_you/commerce.ex",
       "symbol": "def fixture_recipient_grant_source",
-      "sha256": "333912faf2fb485aecad6c9e08ea04c6e74edad5756177baa8d351947ac1ce67"
+      "sha256": "63912cf6690b16cbe36fef19a45d44c3f16658e0cdca38d354961dbbbd41f183"
     },
     {
       "id": "ddl",

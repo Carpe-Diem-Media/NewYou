@@ -5,6 +5,41 @@ defmodule NewYou.Commerce.VersionedOfferTest do
   alias NewYou.Proof.P805
   import NewYou.Commerce.OfferFixtures
 
+  test "variable offer with mismatched disclosure evidence cannot be quoted" do
+    P805.with_fixture(fn ->
+      payer = verified_party()
+      publish!(:plan, %{price_version: "pricing-" <> uuid()})
+      authority = parties(payer, payer)
+
+      assert {:error, :offer_unavailable} =
+               OfferAdmission.quote(authority, %{product: :plan, language: :en})
+    end)
+  end
+
+  test "accepted variable terms remain readable after replacement and withdrawal" do
+    P805.with_fixture(fn ->
+      payer = verified_party()
+      id = uuid()
+
+      {:ok, draft} =
+        draft_offer(:plan, %{
+          price_version: "pricing-" <> id,
+          amount_minor: 41_000,
+          plan_list_minor: 41_000
+        })
+
+      {:ok, bindings} = NewYou.Commerce.PricingDisclosure.approvals(draft)
+      {:ok, _} = OfferCatalogue.approve(approval(draft, bindings))
+      authority = parties(payer, payer)
+      quote = quote!(authority, :plan, :af)
+      assert {:ok, accepted} = OfferAdmission.accept(authority, acceptance(quote))
+      replacement = publish!(:plan, %{amount_minor: 42_000, plan_list_minor: 42_000})
+      assert {:ok, _} = OfferCatalogue.withdraw(withdrawal(replacement))
+      assert {:ok, ^quote} = OfferAdmission.read_quote(payer.credentials, quote.quote_id)
+      assert {:ok, ^accepted} = OfferAdmission.snapshot(payer.credentials, accepted.purchase_id)
+    end)
+  end
+
   test "publication is scoped to the exact immutable draft and its independently approved allocation" do
     P805.with_fixture(fn ->
       assert {:ok, draft} = draft_offer(:bundle)

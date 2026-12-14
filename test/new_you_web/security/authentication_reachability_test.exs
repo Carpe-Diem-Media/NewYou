@@ -112,6 +112,7 @@ defmodule NewYouWeb.Security.AuthenticationReachabilityTest do
     assert routes ==
              Enum.sort([
                {:get, "/", NewYouWeb.RegistrationController, :new},
+               {:get, "/operations/pricing", Phoenix.LiveView.Plug, :index},
                {:get, "/checkout/:locale", NewYouWeb.CheckoutController, :offers},
                {:post, "/checkout/:locale/review", NewYouWeb.CheckoutController, :review},
                {:post, "/checkout/:locale/accept", NewYouWeb.CheckoutController, :accept},
