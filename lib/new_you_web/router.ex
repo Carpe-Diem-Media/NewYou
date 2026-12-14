@@ -49,6 +49,14 @@ defmodule NewYouWeb.Router do
   end
 
   if Mix.env() == :test do
+    scope "/temperament", NewYouWeb do
+      pipe_through :browser
+      get "/:locale", DeclaredProfileController, :show, log: false
+      get "/:locale/pause", DeclaredProfileController, :pause, log: false
+      post "/:locale", DeclaredProfileController, :submit, log: false
+      post "/:locale/continue", DeclaredProfileController, :submit, log: false
+    end
+
     scope "/operations", NewYouWeb do
       pipe_through :browser
 

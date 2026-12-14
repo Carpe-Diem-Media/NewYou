@@ -1,0 +1,343 @@
+{
+  "ticket": "FP-003-VS-01-T02",
+  "version": "0.1.1",
+  "status": "candidate",
+  "approval_receipts": [],
+  "development_eligible": false,
+  "production_eligible": false,
+  "scope": "isolated synthetic TEST only, subject to explicit approval",
+  "review_document_sha256": "cc9905d80e91b8e0d471e647f8c48e52174785f9b185c21ed920ea2e9c9662ee",
+  "registry_sha256": "744f1a34ad80c0158c86395f3f66227622714969526f5e9d69ee62314fd48635",
+  "locale_files_sha256": {
+    "en": "1e804570087e3b285e01d9b8dd2cb7955df935d5ed57739fc61ff67b2a0de13f",
+    "af": "f1ad75eea5bf7818a1a6f7ae5b853756ac1364e7efc8258749487530b2152288"
+  },
+  "hash_basis": "SHA-256 over exact file bytes or the individual UTF-8 string without JSON quotes, whitespace changes or added newline",
+  "entries": [
+    {
+      "key": "shared.language.change",
+      "class": "B",
+      "use": "Language",
+      "owner": "content_media",
+      "status": "candidate",
+      "en_sha256": "009ed110badf6e7bb1d9dc5e70d1dbf1d3dcb8283c23508477ee7cb2b730f07d",
+      "af_sha256": "613c677eca1c1b3a3420f3341a1742455881a0031eb35f085846b7f53c8b4b97"
+    },
+    {
+      "key": "shared.language.english",
+      "class": "B",
+      "use": "Language",
+      "owner": "content_media",
+      "status": "candidate",
+      "en_sha256": "ba118bf7fc9c1aedc1edb28a0aa86e0b43b681f222af6616e13c43be87815b06",
+      "af_sha256": "79cb5279d893492c9a66aaed0e2eb526f3b0ba64088fcb7134b74b176367ec39"
+    },
+    {
+      "key": "shared.language.afrikaans",
+      "class": "B",
+      "use": "Language",
+      "owner": "content_media",
+      "status": "candidate",
+      "en_sha256": "6884e4dc730055b5fa078865884341f1a6acbac2b0cde02bcfa9adbdc734be8f",
+      "af_sha256": "6884e4dc730055b5fa078865884341f1a6acbac2b0cde02bcfa9adbdc734be8f"
+    },
+    {
+      "key": "temperament.declaration.title",
+      "class": "A",
+      "use": "Entry",
+      "owner": "temperament",
+      "status": "candidate",
+      "en_sha256": "3130e5a82ddffcaa7db226a78efa7f8741ac75e13d90e77d4299c1ddd46ed42a",
+      "af_sha256": "8f968158140623b10a87d01af83fe22b0311f6b063e5d535c58bda758e5a3abe"
+    },
+    {
+      "key": "temperament.declaration.intro",
+      "class": "A",
+      "use": "Entry",
+      "owner": "temperament",
+      "status": "candidate",
+      "en_sha256": "cef0694d81c0e9829d6e8797f3dfbe2f086bf0ce7167c12de8ccc1a4e2c0fe86",
+      "af_sha256": "2a13955abced78578b5711495c728481a344b87503777dfde6d3e92ff002f176"
+    },
+    {
+      "key": "temperament.declaration.difference",
+      "class": "A",
+      "use": "Entry",
+      "owner": "temperament",
+      "status": "candidate",
+      "en_sha256": "2c182e8d8f300127981ca54b574995e6944681c35e4683fc7765253336e80004",
+      "af_sha256": "8047019ade4cb4132d1b83c9686f733e961c223f7f6314ebeba400be0b44157e"
+    },
+    {
+      "key": "temperament.declaration.plan_only",
+      "class": "A",
+      "use": "Plan only",
+      "owner": "temperament",
+      "status": "candidate",
+      "en_sha256": "c8370d9a0f3aa00671392dc7af345f8017cd3b3f9751b2f603aa265c06b9472e",
+      "af_sha256": "88cb12ea63c27477e587973283b136d0c5a6cc1bedd9584b4ab075679b58e6c6"
+    },
+    {
+      "key": "temperament.declaration.bundle",
+      "class": "A",
+      "use": "Bundle",
+      "owner": "temperament",
+      "status": "candidate",
+      "en_sha256": "a90e2f9804138c4213ba6fab21aff0619beda7aca7ed2b1b0c6b79a07e6f07f7",
+      "af_sha256": "902aea73fc65c84dc858e41a01b26b23fdffa98c14ecc4c6519a498e151c439c"
+    },
+    {
+      "key": "temperament.declaration.later",
+      "class": "A",
+      "use": "Both offers",
+      "owner": "temperament",
+      "status": "candidate",
+      "en_sha256": "8d8897a5bd25c2c9b8f93bf1546afae0be6c90530b19eadaf37afb26f10fd377",
+      "af_sha256": "e3ba02def269d215d867d097ad3b07f43b87dbc06a81276e3f3591c671f1f625"
+    },
+    {
+      "key": "temperament.declaration.origin",
+      "class": "A",
+      "use": "Source",
+      "owner": "temperament",
+      "status": "candidate",
+      "en_sha256": "b3833b5a88ba11e8bfdd253b6bd939ae8fb848fec20e6f0f0811544ecbb847b5",
+      "af_sha256": "16be2afb9484e554cc0086dad36188d8f87d4159ed6e7447a2625f18df1bd288"
+    },
+    {
+      "key": "temperament.declaration.self_reported",
+      "class": "A",
+      "use": "Source and label",
+      "owner": "temperament",
+      "status": "candidate",
+      "en_sha256": "adbefbf945f871b0fc2bdac573daeaade01568f34c6cd87b5e5e4c480b1de592",
+      "af_sha256": "19f85cb334d6315f0d454c66ccb991e8a73c9ac9606130a257d2b5d108d35a03"
+    },
+    {
+      "key": "temperament.declaration.book_derived",
+      "class": "A",
+      "use": "Source and label",
+      "owner": "temperament",
+      "status": "candidate",
+      "en_sha256": "d54b889342757f29fd111c88ef5930f26d444c650d582b575eaa7d99e7200605",
+      "af_sha256": "029846fb05c1db61e0a2516b67142a4c34b40719d36fc831c4695608b934fc4b"
+    },
+    {
+      "key": "temperament.declaration.primary",
+      "class": "A",
+      "use": "Colour",
+      "owner": "temperament",
+      "status": "candidate",
+      "en_sha256": "2ccfbde3affb8c61e3729d4a35061e595f35ed4a8407da31b727f9880e9d5c47",
+      "af_sha256": "12a0af4d89de549c19a79eaebd8d1c11f2c5780444f8e713088611591493091a"
+    },
+    {
+      "key": "temperament.declaration.secondary",
+      "class": "A",
+      "use": "Colour",
+      "owner": "temperament",
+      "status": "candidate",
+      "en_sha256": "3c9d0815d64bd78ebc977e2b492caad6fb37ae0ca83df3874f25d4fd487cf52a",
+      "af_sha256": "3872d722e0b1fe6be1f9dd1fb95ce9bd3e1a7d6390fcf13d55d0cefdeb25a41e"
+    },
+    {
+      "key": "temperament.declaration.none",
+      "class": "A",
+      "use": "Colour",
+      "owner": "temperament",
+      "status": "candidate",
+      "en_sha256": "ab36d94da95d5e14281a20b96344724c65ad7bbb6cb4ab4f6e4c0e7c675ab0ce",
+      "af_sha256": "140e67c527f7e756212f382e96b13bd6f4237624432262bc3c424da0991facb5"
+    },
+    {
+      "key": "temperament.declaration.red",
+      "class": "A",
+      "use": "Colour",
+      "owner": "temperament",
+      "status": "candidate",
+      "en_sha256": "ba19e9c3d5f49882ddaafed4f286a8a81491150426d321179270e27e74a89097",
+      "af_sha256": "ce8f88b648ef1de48432788cd5fc3c75fac16f13b9521c81b4bd2cfbd8195474"
+    },
+    {
+      "key": "temperament.declaration.yellow",
+      "class": "A",
+      "use": "Colour",
+      "owner": "temperament",
+      "status": "candidate",
+      "en_sha256": "19dd83f117525b931fccdafe808aaa6939af792ee549f359eff13fac0d622f5d",
+      "af_sha256": "7e80575c49f949711d1e9024fc6e8d323f25226c5f12c8a950fef14677ef6e6a"
+    },
+    {
+      "key": "temperament.declaration.green",
+      "class": "A",
+      "use": "Colour",
+      "owner": "temperament",
+      "status": "candidate",
+      "en_sha256": "d486dfbd5fb578340bccbdd0a662527eab38550648d5f44517e5ac71b8824703",
+      "af_sha256": "f65563753a672e07d6725badc90f6bf883c95967205a9caee410a4be96c2f4e5"
+    },
+    {
+      "key": "temperament.declaration.blue",
+      "class": "A",
+      "use": "Colour",
+      "owner": "temperament",
+      "status": "candidate",
+      "en_sha256": "ec7d56a01607001e6401366417c5e2eb00ffa0df17ca1a9a831e0b32c8f11bf7",
+      "af_sha256": "2f82421318be3dada46e2f91969cc71eba77e2ea811ba76f6aebefd03b2555f6"
+    },
+    {
+      "key": "temperament.declaration.origin_required",
+      "class": "A",
+      "use": "Validation",
+      "owner": "temperament",
+      "status": "candidate",
+      "en_sha256": "ca0ff671b05ffe59a083249e430801bc6af30296b3a71d13b1a31b7b7433e5c5",
+      "af_sha256": "1c9d458949a7e7eb68b36c187dc5d59f32e94922d9d847bd39cbfeae593b2a64"
+    },
+    {
+      "key": "temperament.declaration.primary_required",
+      "class": "A",
+      "use": "Validation",
+      "owner": "temperament",
+      "status": "candidate",
+      "en_sha256": "1007eae39ac8896046e87b2825d475236157e2d4b840df42c812e7a51b0dad6b",
+      "af_sha256": "a178f919c56892248d00dc7d82f2ecd84caa9d0c1630df869ef2788a72fc7fd2"
+    },
+    {
+      "key": "temperament.declaration.secondary_invalid",
+      "class": "A",
+      "use": "Validation",
+      "owner": "temperament",
+      "status": "candidate",
+      "en_sha256": "621f5dc7272bccc5823d49ec1cbd299080ec78f6dfb4581921d294e08016407a",
+      "af_sha256": "4e2cd01a3f5c44476fb9de977164b1e32859a2cee1ba87152bad26e7b7274470"
+    },
+    {
+      "key": "temperament.declaration.save",
+      "class": "A",
+      "use": "Declaration",
+      "owner": "temperament",
+      "status": "candidate",
+      "en_sha256": "0c8209e72ec87d9d0b456224c042220820ef51fc5fc31a716159491806aa443e",
+      "af_sha256": "87a9e30471d04f8b02297abbf258f2c1154a5c7d1df44c4a983200d3fcbff3cd"
+    },
+    {
+      "key": "shared.form.saving",
+      "class": "B",
+      "use": "Pending",
+      "owner": "content_media",
+      "status": "candidate",
+      "en_sha256": "23e39291d6135814ed7c936e278974544b0df5fbf0eb0427b6700979b7472a93",
+      "af_sha256": "ce1a44101c49ad9c32f3c71360969318ef25ff8e1da1af9dfde139656924f370"
+    },
+    {
+      "key": "temperament.declaration.saved",
+      "class": "A",
+      "use": "Review",
+      "owner": "temperament",
+      "status": "candidate",
+      "en_sha256": "52c48ed49e091da20e9d5e2790ae56910fe2a713ac4b4ce90a9210a8ba06f0c7",
+      "af_sha256": "9ee10e0beb69f61b7b8a1d4480736c013963160927864b48693ac1253d9416f0"
+    },
+    {
+      "key": "temperament.declaration.choose",
+      "class": "A",
+      "use": "Review",
+      "owner": "temperament",
+      "status": "candidate",
+      "en_sha256": "5edb0cdafedffec1f64f287f5fe71ab0084fb810d7da4b23d7a2a61802044634",
+      "af_sha256": "af49552aacb3490eab4cc70aed7bfa8516af167912d36e5660cb30bb64c45158"
+    },
+    {
+      "key": "shared.action.cancel",
+      "class": "B",
+      "use": "Leave",
+      "owner": "content_media",
+      "status": "candidate",
+      "en_sha256": "19766ed6ccb2f4a32778eed80d1928d2c87a18d7c275ccb163ec6709d3eb2e27",
+      "af_sha256": "3fa3af02ca18bc9990514bd16ee396a488788de5ba550a6c3bbc807dbc9f9a3e"
+    },
+    {
+      "key": "shared.action.resume",
+      "class": "B",
+      "use": "Return",
+      "owner": "content_media",
+      "status": "candidate",
+      "en_sha256": "d640c7421da066618a39daf4266da5f61f66a9b1afcd626481b831a17064965d",
+      "af_sha256": "6e6d763a52d38b992062ae4687d3b0f7d48da1ed9662ac946eed31c27efa2e71"
+    },
+    {
+      "key": "temperament.declaration.current",
+      "class": "A",
+      "use": "Owner read",
+      "owner": "temperament",
+      "status": "candidate",
+      "en_sha256": "f6d9f3b82585627eb48ee69c7395766f5a8ed195060846a3e0009b68eb8bf506",
+      "af_sha256": "a55508c81c1b382e95e4835c6dcba8b5740590f6dc17c6842f22c9f8047cfec7"
+    },
+    {
+      "key": "temperament.declaration.guidance",
+      "class": "A",
+      "use": "Current only",
+      "owner": "temperament",
+      "status": "candidate",
+      "en_sha256": "4a9eb1a70fe306e5e56279d8403e32929caa7fff316e40596865bebc9fdd5ded",
+      "af_sha256": "7beaef620d7bd938f986b73077ceac45ac955fbfa18aebf189c8d719bf307e30"
+    },
+    {
+      "key": "temperament.declaration.tip",
+      "class": "A",
+      "use": "Current only",
+      "owner": "temperament",
+      "status": "candidate",
+      "en_sha256": "4861ea02490b9dcc7ad70b104dd6509c2b7fcc2ea3b78d3e73fdf92a967c2a51",
+      "af_sha256": "0c17f428341292ce5a9411140efcf6987652987953db12f2c1a39ef03a9c6063"
+    },
+    {
+      "key": "shared.action.continue",
+      "class": "B",
+      "use": "Handoff",
+      "owner": "content_media",
+      "status": "candidate",
+      "en_sha256": "31fbef162594de01bab0cd525c51f74de7bcb15063029fa1a54b2cf5944c80d8",
+      "af_sha256": "e3192bb4620f2af597cb1bf96cb05b484ff29a47d17a20f97f2c26be8834734d"
+    },
+    {
+      "key": "temperament.declaration.unconfirmed",
+      "class": "A",
+      "use": "Unconfirmed",
+      "owner": "temperament",
+      "status": "candidate",
+      "en_sha256": "714f9ae440e28ccb63b05276fb6f01446da24bdef89b2fa2a48ff88186f264e5",
+      "af_sha256": "c3064116f179f454b956a793973e10f1b7f563d33178be408a906d9dd07f6892"
+    },
+    {
+      "key": "shared.action.retry",
+      "class": "B",
+      "use": "Recovery",
+      "owner": "content_media",
+      "status": "candidate",
+      "en_sha256": "d8b8392e2c542950ca64867168e4ef87d4ad606882d5898f826b51c6d553988f",
+      "af_sha256": "18b7178ef7bba8c82b0c9ffa7059df56d5bd9c18a8f2530a8b4bc2be266ffedd"
+    },
+    {
+      "key": "temperament.declaration.unavailable",
+      "class": "A",
+      "use": "Withheld",
+      "owner": "temperament",
+      "status": "candidate",
+      "en_sha256": "a29f1d54a4fce56254fde75eed3cb073883fb58d8245e01ff4183818967f61b6",
+      "af_sha256": "11115669c3ef966f44181318a951f76d50c677e74264721308e8c27abbb535f1"
+    },
+    {
+      "key": "shared.language.required_unavailable",
+      "class": "B",
+      "use": "Language gap",
+      "owner": "content_media",
+      "status": "candidate",
+      "en_sha256": "ebd3182d2f066ccb8c49d90389fcc55db9e820be7b3fbde08dc4d4348e3e9729",
+      "af_sha256": "b4c445ecf4c29e7ef0dd4d525b9aea1a332fdcd536d37441dec301997be67d8b"
+    }
+  ],
+  "revision_note": "Master Gate proposed corrections only; 3 pairs changed, 33 unchanged. Accountable approvals remain outstanding."
+}
