@@ -1482,7 +1482,7 @@
       "id": "secrecy",
       "path": "lib/new_you_web/registration_boundary.ex",
       "symbol": "/recovery",
-      "sha256": "6e455f74f86ac1c2d7f4a571f2c3da83d0c5ab6c0539914c45b3ea558149b59d"
+      "sha256": "d284000374dfd8f17e87ca3d96daa7f627c4b7e43c64e8eccf6e3e27ce317a8c"
     },
     {
       "id": "concurrent_helper",
