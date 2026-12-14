@@ -265,13 +265,28 @@ defmodule NewYouWeb.RegistrationBoundary do
                 "/dev/operations/nutrition",
                 "/dev/operations/plans",
                 "/dev/operations/safety",
-                "/dev/operations/care"
+                "/dev/operations/care",
+                "/dev/frames",
+                "/dev/frames/preview"
               ] do
       NewYouWeb.DesignSystemBoundary.render(conn)
     end
   end
 
   if Mix.env() == :test do
+    defp dispatch(
+           %Plug.Conn{method: "GET", request_path: "/operations/pricing", query_string: ""} = conn,
+           _
+         ) do
+      NewYou.Repo.without_query_telemetry(fn ->
+        conn
+        |> Plug.Conn.put_resp_header("cache-control", "no-store")
+        |> Plug.Conn.put_resp_header("referrer-policy", "no-referrer")
+        |> dispatch_browser_request(:index, NewYouWeb.PricingTransport)
+      end)
+      |> scrub_support_response()
+    end
+
     # Matches the exact request_path the privacy wrapper admits. path_info drops
     # empty segments, so "/en/" or "//dev/..." aliases must not reach this clause.
     defp dispatch(%Plug.Conn{method: method, request_path: path} = conn, _opts)

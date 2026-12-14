@@ -33,9 +33,69 @@ defmodule NewYou.Commerce.PaystackListCompatibilityTest do
     "meta":{"page":1,"perPage":20,"total":1,"pageCount":1}}
   """
 
+  @refund hd(Jason.decode!(@refund_json)["data"])
+
+  test "mixed refund page reports only qualified status counts" do
+    rows = [
+      @refund,
+      %{@refund | "id" => 43, "reference" => "refund-test-43"},
+      %{@refund | "id" => 44, "reference" => "refund-test-44", "status" => "failed"}
+    ]
+
+    assert PaystackListPage.compatibility(response(rows), %{@window | feed: :refund}) ==
+             {:ok, %{processed: 2, failed: 1}}
+  end
+
+  test "known refund statuses are observations within a half-open window" do
+    for {status, outcome} <- [
+          {"pending", :pending},
+          {"processing", :processing},
+          {"needs-attention", :needs_attention},
+          {"failed", :failed},
+          {"processed", :processed}
+        ] do
+      row = %{@refund | "status" => status, "createdAt" => "2026-12-03T18:00:32Z"}
+
+      assert PaystackListPage.compatibility(response(row), %{@window | feed: :refund}) ==
+               {:ok, %{outcome => 1}}
+    end
+  end
+
+  test "case-only refund reference aliases invalidate mixed statuses in either order" do
+    failed = %{@refund | "id" => 43, "reference" => "REFUND-TEST-42", "status" => "failed"}
+
+    results =
+      for rows <- [[@refund, failed], [failed, @refund]] do
+        PaystackListPage.compatibility(response(rows), %{@window | feed: :refund})
+      end
+
+    assert results == [{:error, :invalid_page}, {:error, :invalid_page}]
+  end
+
+  test "one unqualified or repeated refund invalidates the entire page" do
+    failed = %{@refund | "id" => 43, "reference" => "refund-test-43", "status" => "failed"}
+
+    for bad <- [
+          %{failed | "id" => "42"},
+          %{failed | "reference" => @refund["reference"]},
+          %{failed | "domain" => "live"},
+          %{failed | "amount" => 0},
+          %{failed | "currency" => "USD"},
+          %{failed | "status" => "unknown"},
+          Map.delete(failed, "status"),
+          Map.delete(failed, "createdAt"),
+          Map.put(failed, "created_at", "2026-12-03T18:00:32Z"),
+          %{failed | "createdAt" => "2026-12-03T18:00:31.999999Z"},
+          %{failed | "createdAt" => "2026-12-03T18:00:34Z"}
+        ] do
+      assert {:error, :invalid_page} =
+               PaystackListPage.compatibility(response([@refund, bad]), %{@window | feed: :refund})
+    end
+  end
+
   test "raw List pages reject duplicate members before either value can win" do
     assert {:ok, 1} = compatibility(@payment_json, :payment)
-    assert {:ok, 1} = compatibility(@refund_json, :refund)
+    assert {:ok, %{processed: 1}} = compatibility(@refund_json, :refund)
 
     for {feed, body, member, conflicting} <- [
           {:payment, @payment_json, ~s("domain":"test"), ~s("domain":"live")},
@@ -82,7 +142,7 @@ defmodule NewYou.Commerce.PaystackListCompatibilityTest do
       "createdAt" => @payment["created_at"]
     }
 
-    assert {:ok, 1} = PaystackListPage.compatibility(response(row), window)
+    assert {:ok, %{processed: 1}} = PaystackListPage.compatibility(response(row), window)
 
     for bad <- [
           Map.drop(row, ["transaction"]),
@@ -95,14 +155,16 @@ defmodule NewYou.Commerce.PaystackListCompatibilityTest do
     end
   end
 
-  defp response(row) do
+  defp response(input) do
+    rows = List.wrap(input)
+
     %Req.Response{
       status: 200,
       body:
         Jason.encode!(%{
           status: true,
-          data: [row],
-          meta: %{page: 1, perPage: 20, total: 1, pageCount: 1}
+          data: rows,
+          meta: %{page: 1, perPage: 20, total: length(rows), pageCount: 1}
         })
     }
   end

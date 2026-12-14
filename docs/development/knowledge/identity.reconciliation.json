@@ -8,8 +8,8 @@
     "WELL-189"
   ],
   "implementation_revision": {
-    "git_sha": "24bb9fe1c2121c914b3370a0c0b0bd2dbda99f11",
-    "semantics": "Preserves the existing P8-14 owner actions and adds private DEV/TEST browser access, guarded case status, case-bound control evidence and apply confirmation. The Master Gate proof correction exercises the controller's existing control-token guards with real scoped fixtures. WELL-189 binds the empty-scope Commerce and Entitlements reviews. Earlier approvals need fresh review before apply. WELL-210 refreshes the shared browser proof source reference after the Recovery packet path moved to v0.3.0. The mapped behavior is unchanged. WELL-210 reconciles source evidence from integrated main b7e0e1fb6f600d6ad9fddf5b41633b1e19a46c14 and draft 63e4224811e3e0ac3de83b51f3c97c6db0b7858c. WELL-197 makes Commerce review either party and requires empty Entitlements credit and Temperament delivery scopes. An unapplied approval from the prior owner set requires fresh review. MG-02 proves prior-owner approval denial, fresh empty-scope review and post-approval history guards through Identity's apply interface. FP-003 E01 (PR #373) refreshes the shared browser proof reference after it reads the v0.4.0 Recovery packet path. The mapped behavior is unchanged."
+    "git_sha": "3186d0087a69ac5b1133ce4fa48bfcc3a8513adc",
+    "semantics": "Preserves the existing P8-14 owner actions and adds private DEV/TEST browser access, guarded case status, case-bound control evidence and apply confirmation. The Master Gate proof correction exercises the controller's existing control-token guards with real scoped fixtures. WELL-189 binds the empty-scope Commerce and Entitlements reviews. Earlier approvals need fresh review before apply. WELL-210 refreshes the shared browser proof source reference after the Recovery packet path moved to v0.3.0. The mapped behavior is unchanged. WELL-210 reconciles source evidence from integrated main b7e0e1fb6f600d6ad9fddf5b41633b1e19a46c14 and draft 63e4224811e3e0ac3de83b51f3c97c6db0b7858c. WELL-197 makes Commerce review either party and requires empty Entitlements credit and Temperament delivery scopes. An unapplied approval from the prior owner set requires fresh review. MG-02 proves prior-owner approval denial, fresh empty-scope review and post-approval history guards through Identity's apply interface. FP-003 E01 (PR #373) refreshes the shared browser proof reference after it reads the v0.4.0 Recovery packet path. The mapped behavior is unchanged. WELL-323 also refuses empty-scope review when either account has retained declarations."
   },
   "authoritative_domain": "NewYou.Identity",
   "collaborating_domains": [
@@ -695,19 +695,19 @@
       "id": "privilege",
       "path": "lib/new_you/identity/privileged_access.ex",
       "symbol": "authorize_locked",
-      "sha256": "bbad02f1336c943c7ae73dedc87deff517a440f7a6578219879a1d2db81d7695"
+      "sha256": "dee50f4b5c6113b7adcc5fecae5bf96ca779515aa96be6b0aa54f615586f12ef"
     },
     {
       "id": "grant",
       "path": "lib/new_you/identity/identity_grant.ex",
       "symbol": ":identity_reconciliation",
-      "sha256": "9bccd89b788dd7cfe780d2fbd5436018c73730c7f51695bcc5241d38f9f90ac0"
+      "sha256": "d8b16b98ceb992aa410353af7cd8dee8bc15ce7f416b3ea6d2191369254e2fee"
     },
     {
       "id": "audit",
       "path": "lib/new_you/audit.ex",
       "symbol": "admit_reconciliation",
-      "sha256": "de3d4d0329b604588ef5a1a9fdd3f5f50b0c59eb8a1ca3526832707883f6f32a"
+      "sha256": "95282c3e8bcf49084735b88b5064d34fa21784eef60a4de8f402a35f4e25eaff"
     },
     {
       "id": "communications",
@@ -725,7 +725,7 @@
       "id": "boundary",
       "path": "lib/new_you_web/registration_boundary.ex",
       "symbol": "/dev/support/reconciliation",
-      "sha256": "6e64aff770d66f035c01c55d1473cd30b9b5260a1f5a03c9551bb2744c76f11a"
+      "sha256": "6e455f74f86ac1c2d7f4a571f2c3da83d0c5ab6c0539914c45b3ea558149b59d"
     },
     {
       "id": "template",
@@ -785,13 +785,13 @@
       "id": "commerce_review",
       "path": "lib/new_you/commerce.ex",
       "symbol": "def review_identity_reconciliation",
-      "sha256": "333912faf2fb485aecad6c9e08ea04c6e74edad5756177baa8d351947ac1ce67"
+      "sha256": "63912cf6690b16cbe36fef19a45d44c3f16658e0cdca38d354961dbbbd41f183"
     },
     {
       "id": "entitlements_review",
       "path": "lib/new_you/entitlements.ex",
       "symbol": "def review_identity_reconciliation",
-      "sha256": "6c936e8809a17cd4347ffa6eaeab8e91a318ef49bb75443d2b69da31332d6883"
+      "sha256": "a1e2fc2307fc209108c79631ad3aae3d08961de79184bcf9c8189006bf1faf90"
     }
   ]
 }

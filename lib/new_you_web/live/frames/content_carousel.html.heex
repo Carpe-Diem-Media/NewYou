@@ -1,0 +1,51 @@
+<section
+  id="discovery-carousel"
+  class="discovery discovery--carousel"
+  phx-hook="DiscoveryCarousel"
+>
+  <header class="discovery-head">
+    <p class="discovery-kicker">The journal</p>
+    <h2>{@title}</h2>
+    <p class="discovery-intro">
+      {@body}
+    </p>
+  </header>
+  <div class="discovery-carousel" data-track tabindex="0" aria-label="Stories">
+    <a href="#frame-editorial_page">
+      <img src={@image_1} alt={@alt_1} />
+      <span>Temperament</span>
+      <h3>
+        How your temperament shapes the way you rest
+      </h3><b>Read story ↗</b>
+    </a>
+    <a href="#frame-programme_page">
+      <div class="discovery-carousel__color">
+        4<br />weeks
+      </div>
+      <span>Programme</span>
+      <h3>Your wellness rhythm</h3><b>Explore programme ↗</b>
+    </a>
+    <a href="#frame-events_page">
+      <div class="discovery-carousel__color discovery-carousel__color--dark">
+        Live<br />webinar
+      </div>
+      <span>Meet up</span>
+      <h3>How do you recharge?</h3><b>See events ↗</b>
+    </a>
+    <a href="#frame-resources">
+      <div class="discovery-carousel__color discovery-carousel__color--pink">
+        Take<br />a moment
+      </div>
+      <span>Wellbeing</span>
+      <h3>Make a little room for yourself</h3><b>Explore resources ↗</b>
+    </a>
+  </div>
+  <div class="discovery-carousel-controls">
+    <button type="button" data-back aria-label="Scroll stories backward">←</button>
+    <button
+      type="button"
+      data-forward
+      aria-label="Scroll stories forward"
+    >→</button>
+  </div>
+</section>

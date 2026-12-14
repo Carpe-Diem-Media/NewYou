@@ -1,0 +1,173 @@
+.site-register,
+.site-flow,
+.site-message {
+  @apply m-auto;
+  max-inline-size: 36rem;
+}
+.site-register:has(> img) {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--fluid-space);
+  max-inline-size: 68rem;
+}
+.site-register > img {
+  width: 100%;
+  @apply h-full;
+  object-fit: cover;
+  border-radius: var(--radius);
+}
+.site-register header,
+.site-register form,
+.site-flow form,
+.site-message,
+.site-dialog form,
+.site-policy nav,
+.site-policy section {
+  @apply grid gap-design-base;
+}
+.site-register form {
+  @apply mt-design-lg;
+}
+.site-register form > div {
+  @apply grid grid-cols-2 gap-design-md;
+}
+:is(.site-register, .site-flow) :is(input:not([type="checkbox"], [type="radio"]), select) {
+  @apply block w-full min-w-0 border border-design-hairline-cool rounded-design-sm p-design-md mt-design-xs;
+}
+:is(.site-register, .site-flow) label {
+  min-width: 0;
+  font-weight: var(--weight-medium);
+}
+:is(.site-register, .site-flow) input {
+  accent-color: var(--primary);
+}
+.site-flow {
+  max-inline-size: 50rem;
+}
+.site-flow progress {
+  width: 100%;
+  accent-color: var(--primary);
+}
+.site-flow fieldset,
+.site-flow__actions {
+  @apply flex flex-wrap gap-design-md mt-design-lg;
+}
+.site-flow legend,
+.site-policy h3,
+.site-dialog h3 {
+  @apply text-design-heading-sm font-design-bold mb-design-base;
+}
+.site-flow fieldset label {
+  @apply p-design-base rounded-design-sm border border-design-hairline cursor-pointer;
+  flex: 1 1 10rem;
+}
+.site-flow label:has(:checked) {
+  background: var(--canvas);
+  border-color: currentColor;
+}
+.site-flow label img {
+  @apply my-design-md w-full object-cover rounded-design-sm;
+  aspect-ratio: 1.35;
+}
+.site-flow button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.site-flow__actions :last-child,
+.site-flow__actions [data-next] {
+  margin-inline-start: auto;
+}
+.site-message {
+  justify-items: center;
+  text-align: center;
+  padding-block: var(--fluid-space);
+}
+.site-message > :first-child {
+  box-sizing: content-box;
+  background: var(--orb-saffron);
+  padding: var(--space-base);
+  border-radius: var(--radius-full);
+}
+.site-notice {
+  @apply flex items-center gap-design-md p-design-base mb-design-base rounded-design-sm;
+  background: var(--orb-saffron);
+  color: var(--ink-strong);
+}
+.site-notice p {
+  flex: 1;
+}
+.site-feedback button {
+  margin: var(--space-md) var(--space-md) 0 0;
+}
+.site-toast {
+  position: fixed;
+  bottom: 1rem;
+  right: 1rem;
+  background: var(--ink-strong);
+  color: var(--surface);
+  padding: var(--space-base);
+  border-radius: var(--radius);
+}
+.site-dialog {
+  @apply m-auto;
+  padding: var(--space-xl);
+  width: min(26rem, 95vw);
+  border-radius: var(--radius);
+}
+.site-dialog::backdrop {
+  background: color-mix(in srgb, var(--ink-strong) 50%, transparent);
+}
+.site-dialog--drawer {
+  margin-right: 0;
+  @apply h-full;
+  max-height: 100%;
+  border-radius: 0;
+}
+.site-dialog--sheet {
+  margin-bottom: 0;
+  border-radius: var(--radius) var(--radius) 0 0;
+}
+.site-policy {
+  display: grid;
+  grid-template-columns: 1fr 3fr;
+  gap: var(--fluid-space);
+  align-items: start;
+}
+.site-policy nav {
+  position: sticky;
+  top: 1rem;
+}
+.site-policy section {
+  margin-bottom: var(--fluid-space);
+}
+.site-loading .site-grid {
+  margin-top: var(--space-xl);
+}
+.site-loading span {
+  display: block;
+  height: calc(10 * var(--space-base));
+  background: var(--hairline);
+  border-radius: var(--radius);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .site-loading span {
+    animation: site-loading-pulse 1.6s ease-in-out infinite alternate;
+  }
+  @keyframes site-loading-pulse {
+    to {
+      opacity: 0.4;
+    }
+  }
+}
+@media (width < theme(--breakpoint-design-tablet)) {
+  .site-register:has(> img),
+  .site-policy {
+    grid-template-columns: 1fr;
+  }
+  .site-register > img {
+    height: calc(12 * var(--space-base));
+  }
+  .site-policy nav {
+    position: static;
+  }
+}

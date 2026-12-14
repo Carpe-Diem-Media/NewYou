@@ -1,22 +1,80 @@
 defmodule NewYou.Temperament do
   @moduledoc """
-  Temperament owns successful complete paid Assessment delivery provenance.
+  Temperament owns declared profiles, explicit selection and paid Assessment delivery provenance.
   S1 exposes an authoritative history read backed by bounded TEST fixtures.
   """
 
   use Ash.Domain, otp_app: :new_you
 
-  alias NewYou.Temperament.AssessmentDeliveryEvidence
+  alias NewYou.Temperament.{AssessmentDeliveryEvidence, Declaration, ProfileSelection}
 
   require Ash.Query
 
   resources do
     resource AssessmentDeliveryEvidence
+    resource Declaration
+    resource ProfileSelection
+  end
+
+  @type colour :: :red | :yellow | :green | :blue
+  @type origin :: :self_reported | :book_derived
+  @type profile :: %{
+          id: Ecto.UUID.t(),
+          origin: origin(),
+          primary: colour(),
+          secondary: colour() | nil
+        }
+  @type declaration_input :: %{
+          required(:operation_id) => Ecto.UUID.t(),
+          required(:origin) => origin(),
+          required(:primary) => colour(),
+          optional(:secondary) => colour() | nil
+        }
+  @typep unavailable :: {:error, :profile_unavailable}
+
+  @doc """
+  Append an owned declaration without selecting it. Requires a current canonical
+  session, TEST Plan purchase and explicit synthetic purpose. The same operation
+  and payload return the original ID. Invalid or unconfirmed requests disclose no facts.
+  """
+  @spec declare(map(), Ecto.UUID.t(), declaration_input()) :: {:ok, Ecto.UUID.t()} | unavailable()
+  defdelegate declare(credentials, purchase, input), to: NewYou.Temperament.Declarations
+
+  @doc """
+  Explicitly choose one eligible declaration under the same current authority.
+  Replay acknowledges the original choice without making it current again.
+  """
+  @spec select_profile(map(), Ecto.UUID.t(), Ecto.UUID.t(), Ecto.UUID.t()) ::
+          {:ok, Ecto.UUID.t()} | unavailable()
+  defdelegate select_profile(credentials, purchase, declaration, operation),
+    to: NewYou.Temperament.Declarations
+
+  @doc """
+  Return only the current explicit choice for this authorized TEST recipient and
+  purchase. Missing, foreign, unselected and ineligible choices are indistinguishable.
+  """
+  @spec selected_profile(map(), Ecto.UUID.t()) :: {:ok, profile()} | unavailable()
+  defdelegate selected_profile(credentials, purchase), to: NewYou.Temperament.Declarations
+
+  if Mix.env() == :test do
+    @doc "Erase all TEST declarations and dependent choices only under terminal Privacy authority."
+    @spec erase_declarations_locked(Ecto.UUID.t()) :: :ok | {:error, :profile_unavailable}
+    def erase_declarations_locked(id) do
+      with :erase <- NewYou.Privacy.SyntheticSuppression.declaration_status_locked(id),
+           %Ash.BulkResult{status: :success} <-
+             Declaration
+             |> Ash.Query.filter(recipient_id == ^id)
+             |> Ash.bulk_destroy(:erase, %{}, strategy: :atomic, authorize?: false) do
+        :ok
+      else
+        _ -> {:error, :profile_unavailable}
+      end
+    end
   end
 
   @doc """
   Review an Identity reconciliation pair for an empty Temperament scope. A
-  recorded Assessment observation requires separately governed reconciliation.
+  retained declaration or recorded Assessment observation requires separately governed reconciliation.
   """
   @spec review_identity_reconciliation(Ecto.UUID.t(), Ecto.UUID.t()) ::
           {:ok, map()} | {:error, :temperament_scope_unavailable}
@@ -25,16 +83,18 @@ defmodule NewYou.Temperament do
     query =
       Ash.Query.filter(AssessmentDeliveryEvidence, recipient_id in ^[candidate_id, canonical_id])
 
-    case Ash.exists(query, authorize?: false) do
-      {:ok, false} ->
-        {:ok,
-         %{
-           "candidate_id" => candidate_id,
-           "canonical_id" => canonical_id,
-           "policy" => "empty_temperament_scope",
-           "commands" => []
-         }}
+    declarations = Ash.Query.filter(Declaration, recipient_id in ^[candidate_id, canonical_id])
 
+    with {:ok, false} <- Ash.exists(query, authorize?: false),
+         {:ok, false} <- Ash.exists(declarations, authorize?: false) do
+      {:ok,
+       %{
+         "candidate_id" => candidate_id,
+         "canonical_id" => canonical_id,
+         "policy" => "empty_temperament_scope",
+         "commands" => []
+       }}
+    else
       _ ->
         {:error, :temperament_scope_unavailable}
     end

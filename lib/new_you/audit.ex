@@ -29,6 +29,9 @@ defmodule NewYou.Audit do
         not_found_error?: false
     end
 
+    resource NewYou.Audit.PricingOutcome
+    resource NewYou.Audit.PricingDenial
+    resource NewYou.Audit.PricingAttempt
     resource NewYou.Audit.FixtureDisputeDisclosure
   end
 

@@ -1,0 +1,115 @@
+{
+  "packet_id": "FP002_PRICING_OPERATOR_APPROVED",
+  "version": "0.1.0",
+  "source_candidate": {
+    "filename": "FP002_PRICING_OPERATOR_CANDIDATE_v0.1.0.md",
+    "sha256": "376a4f2deab4497c64924ff0c166ec5b8352d75c6ec48bb6c8074a66f0f5f32d",
+    "git_blob": "9e1513ba743ed1b610a50101948a20bb6e33cfff",
+    "reviewed_head": "86d92278a52749ed94243161c4ab2e4fd403bf24",
+    "locale_index_filename": "FP002_PRICING_OPERATOR_CANDIDATE_v0.1.0.sha256.json",
+    "locale_index_sha256": "fc880fda0af3aa4f19b0b96051512cac50508170bc71e4179b38d83dd934cf55"
+  },
+  "development_approval": {
+    "previous_state": "candidate",
+    "state": "development_approved",
+    "context": "Authenticated Commerce / Pricing & Offers operators in provider-disabled synthetic development under FP-002 v0.5.0 only.",
+    "requires_canonical_integration": true,
+    "requires_current_eligibility_and_independent_ready_check": true,
+    "runtime_authority": false,
+    "production_eligible": false
+  },
+  "approval_source": {
+    "work_item": "WELL-211",
+    "work_item_id": "34e168f8-7aa7-4c15-b3d7-68e27622cdd3",
+    "comment_url_prefix": "https://app.plane.so/symphony-development/browse/WELL-211#comment-",
+    "attribution": "Master Gate relayed one owner decision in six self-attested capacities. The Plane actor recorded the relay. These records establish neither independent credential verification nor runtime grants.",
+    "comment_digest_format": "SHA-256 of exact UTF-8 Plane comment_stripped bytes. No added newline.",
+    "approval_request_comment_id": "83f86df7-1783-4806-8dd5-04ed895dd929",
+    "readiness_comment_id": "81936d50-dc58-4906-a306-316ebe1abdfe"
+  },
+  "approval_receipts": [
+    {
+      "comment_id": "8b01ce48-40f9-4a80-be1e-768d0d2af289",
+      "actor": "2d75ac08-a11c-4fe1-9545-c1d885f83955",
+      "created_by": "2d75ac08-a11c-4fe1-9545-c1d885f83955",
+      "created_at": "2026-12-13T17:08:55.716619Z",
+      "updated_at": "2026-12-13T17:08:55.716632Z",
+      "edited_at": null,
+      "capacity": "operations",
+      "decision": "approved_with_restrictions",
+      "comment_sha256": "32ae4b998415b5837423577ca2c542b842a843af33bf5bb84cef7f9ae057c515",
+      "candidate_sha256": "376a4f2deab4497c64924ff0c166ec5b8352d75c6ec48bb6c8074a66f0f5f32d",
+      "scope": "Operations owner wording and exact operator decision contexts."
+    },
+    {
+      "comment_id": "c8b35bfb-4a18-4acb-a40a-d0f57ba7a3b3",
+      "actor": "2d75ac08-a11c-4fe1-9545-c1d885f83955",
+      "created_by": "2d75ac08-a11c-4fe1-9545-c1d885f83955",
+      "created_at": "2026-12-13T17:08:57.970915Z",
+      "updated_at": "2026-12-13T17:08:57.970926Z",
+      "edited_at": null,
+      "capacity": "english_language",
+      "decision": "approved_with_restrictions",
+      "comment_sha256": "f899dd7165e47067f72aba01911f2e04fe1c6667488c6e62553f087d7abf20e0",
+      "candidate_sha256": "376a4f2deab4497c64924ff0c166ec5b8352d75c6ec48bb6c8074a66f0f5f32d",
+      "scope": "All 25 exact English strings within the candidate's applicable contexts."
+    },
+    {
+      "comment_id": "6d660aaf-4639-46e1-888a-160655a94d69",
+      "actor": "2d75ac08-a11c-4fe1-9545-c1d885f83955",
+      "created_by": "2d75ac08-a11c-4fe1-9545-c1d885f83955",
+      "created_at": "2026-12-13T17:09:01.483581Z",
+      "updated_at": "2026-12-13T17:09:01.483594Z",
+      "edited_at": null,
+      "capacity": "afrikaans_language",
+      "decision": "approved_with_restrictions",
+      "comment_sha256": "9d6ea5ba3053b825d08f65cb60c356b7ff6667c1cc19debdaaab432dca103a55",
+      "candidate_sha256": "376a4f2deab4497c64924ff0c166ec5b8352d75c6ec48bb6c8074a66f0f5f32d",
+      "scope": "All 25 exact Afrikaans strings within the candidate's applicable contexts."
+    },
+    {
+      "comment_id": "2d7c10ef-aa12-472e-a57f-6ec0c109a0e8",
+      "actor": "2d75ac08-a11c-4fe1-9545-c1d885f83955",
+      "created_by": "2d75ac08-a11c-4fe1-9545-c1d885f83955",
+      "created_at": "2026-12-13T17:09:04.491361Z",
+      "updated_at": "2026-12-13T17:09:04.491370Z",
+      "edited_at": null,
+      "capacity": "content_media",
+      "decision": "approved_with_restrictions",
+      "comment_sha256": "841b0db7e03d6f02dbfc57f315b5f024aeda6d46c7b5066a5b956aea45b66754",
+      "candidate_sha256": "376a4f2deab4497c64924ff0c166ec5b8352d75c6ec48bb6c8074a66f0f5f32d",
+      "scope": "Exact paired wording, semantic identities, scoped reuse and content eligibility conditions."
+    },
+    {
+      "comment_id": "690c9c1d-cb80-4bb6-9b2a-81e9534b4f18",
+      "actor": "2d75ac08-a11c-4fe1-9545-c1d885f83955",
+      "created_by": "2d75ac08-a11c-4fe1-9545-c1d885f83955",
+      "created_at": "2026-12-13T17:09:06.785721Z",
+      "updated_at": "2026-12-13T17:09:06.785734Z",
+      "edited_at": null,
+      "capacity": "commerce",
+      "decision": "approved_with_restrictions",
+      "comment_sha256": "7808884aefbc626e937e2608c847c7df941f82a03f4a461212e16772f3f7e618",
+      "candidate_sha256": "376a4f2deab4497c64924ff0c166ec5b8352d75c6ec48bb6c8074a66f0f5f32d",
+      "scope": "Commercial actions, allocation, publication, withdrawal, validation, historical terms and authoritative outcomes within the candidate's exact boundaries."
+    },
+    {
+      "comment_id": "7f581cae-eb37-4bce-860c-34be89f690d6",
+      "actor": "2d75ac08-a11c-4fe1-9545-c1d885f83955",
+      "created_by": "2d75ac08-a11c-4fe1-9545-c1d885f83955",
+      "created_at": "2026-12-13T17:09:10.177020Z",
+      "updated_at": "2026-12-13T17:09:10.177029Z",
+      "edited_at": null,
+      "capacity": "identity",
+      "decision": "approved_with_restrictions",
+      "comment_sha256": "0baea740f6718b9a9e015a85f3d721d3e0b83d283f94062936bc7e85d1770489",
+      "candidate_sha256": "376a4f2deab4497c64924ff0c166ec5b8352d75c6ec48bb6c8074a66f0f5f32d",
+      "scope": "Access, session, verification and protected disclosure guards within the candidate's exact boundaries."
+    }
+  ],
+  "restrictions": [
+    "Only the 25 indexed EN/AF pairs in their exact candidate contexts qualify. All candidate rendering and safety conditions apply, including the required confirmation groups. No substitutions, tokens, silent fallback or broader shared-key approval.",
+    "Require current access for protected details and authoritative operation-bound evidence for outcomes. An unresolved result must not invite resubmission or imply failure.",
+    "No participant copy, preview actions, runtime grants, application implementation, launch prices, production activation or release authority."
+  ]
+}

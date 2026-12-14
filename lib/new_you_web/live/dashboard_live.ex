@@ -46,6 +46,7 @@ defmodule NewYouWeb.DashboardLive do
         title="Dashboard"
         links={[
           {"Dashboard", "hero-squares-2x2", "/dev/dashboard"},
+          {"Layout library", "hero-rectangle-group", "/dev/frames"},
           {"Design guide", "hero-book-open", "/dev/design-system"}
         ]}
       >

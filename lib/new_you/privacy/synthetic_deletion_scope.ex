@@ -23,6 +23,21 @@ defmodule NewYou.Privacy.SyntheticDeletionScope do
       accept [:subject_id]
     end
 
+    if Mix.env() == :test do
+      update :allow_declarations do
+        public? false
+        accept []
+        change filter(expr(not suppressed? and declaration_purpose == :unset))
+        change atomic_update(:declaration_purpose, :allowed)
+      end
+
+      update :withdraw_declarations do
+        public? false
+        accept []
+        change atomic_update(:declaration_purpose, :withdrawn)
+      end
+    end
+
     update :suppress do
       public? false
       accept []
@@ -38,6 +53,12 @@ defmodule NewYou.Privacy.SyntheticDeletionScope do
 
   attributes do
     attribute :subject_id, :uuid, primary_key?: true, allow_nil?: false
+
+    attribute :declaration_purpose, :atom,
+      allow_nil?: false,
+      default: :unset,
+      constraints: [one_of: [:unset, :allowed, :withdrawn]]
+
     attribute :suppressed?, :boolean, allow_nil?: false, default: false, source: :suppressed
   end
 end
