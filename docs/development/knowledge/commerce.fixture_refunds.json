@@ -6,7 +6,7 @@
     "WELL-221"
   ],
   "implementation_revision": {
-    "git_sha": "df80d78e1433cca07e920a415ebd2c3aba5acd47",
+    "git_sha": "4dd6e70fa84a5536eff3ca8204c946e41852fe50",
     "semantics": "Provider-disabled refund dispatch, recoverable capped reads, source-qualified excess, durable provider ID conflict classification and privacy-safe Entitlements convergence."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -802,7 +802,7 @@
     }
   ],
   "proof_limitations": [
-    "All execution evidence is TEST-local. Provider-stage EV-010/011/024\u2013029/048/051/053 and actual-stack activation remain with the existing gated tickets.",
+    "All execution evidence is TEST-local. Provider-stage EV-010/011/024–029/048/051/053 and actual-stack activation remain with the existing gated tickets.",
     "Hosted Assessment and bundle checkout remain outside this slice. Bundle attribution uses the existing qualified synthetic fixtures.",
     "WELL-235 adds fixture discovery receipts only after an existing claim is present. Refund owner qualification still checks immutable binding and does not issue a new claim. See commerce.fixture_reconciliation.",
     "The separate staff authority and provider-disabled settlement path are covered by commerce.fixture_commercial_authority.",
@@ -818,7 +818,7 @@
       "id": "commerce",
       "path": "lib/new_you/commerce.ex",
       "symbol": "def dispatch_fixture_refund",
-      "sha256": "333912faf2fb485aecad6c9e08ea04c6e74edad5756177baa8d351947ac1ce67"
+      "sha256": "63912cf6690b16cbe36fef19a45d44c3f16658e0cdca38d354961dbbbd41f183"
     },
     {
       "id": "refund",
@@ -860,13 +860,13 @@
       "id": "excess",
       "path": "lib/new_you/commerce.ex",
       "symbol": "defp apply_excess_fixture_payment",
-      "sha256": "333912faf2fb485aecad6c9e08ea04c6e74edad5756177baa8d351947ac1ce67"
+      "sha256": "63912cf6690b16cbe36fef19a45d44c3f16658e0cdca38d354961dbbbd41f183"
     },
     {
       "id": "allocation",
       "path": "lib/new_you/commerce/offer_admission.ex",
       "symbol": "def accepted_component_minor",
-      "sha256": "f5863cf1b0cd9170f41d207e26e3562f65f03fa3f40540756b1836a08d45ab7f"
+      "sha256": "85aecb7d4e437185c29543ceecf19694e60e3a72d3068569fb260ca3f653d090"
     },
     {
       "id": "evidence",
@@ -908,7 +908,7 @@
       "id": "cleanup",
       "path": "test/support/proof/p8_05.ex",
       "symbol": "defp cleanup_fixture_refunds",
-      "sha256": "73a8ef6bd76b423a49858bc3b019995f7bf963d10a64da5449477eb72ebc12d9"
+      "sha256": "c4d4eafabe33322b3ec554318404a3eb7fcebaf765b66ff38a45cbea1016172c"
     },
     {
       "id": "test",

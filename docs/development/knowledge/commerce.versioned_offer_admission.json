@@ -9,7 +9,7 @@
     "WELL-211"
   ],
   "implementation_revision": {
-    "git_sha": "018695bf9f71173de102ae896ad41e7ac74f08f6",
+    "git_sha": "4dd6e70fa84a5536eff3ca8204c946e41852fe50",
     "semantics": "WELL-197 S1 with Master Gate corrections for terminal Assessment reconciliation and integrated Identity owner reviews. WELL-190 adds explicit local DEV approval for one synthetic self-payer and exact versioned Plan. It leaves Assessment, bundle, fixture-only authorities and production activation excluded from DEV. WELL-198 composes the same owner boundary for the exact locale-approved quote and original hosted attempt in the provider-disabled TEST fixture. WELL-291 applies DEC-329 at standalone Assessment and bundle admission. WELL-211 adds provider-disabled administration and binds the approved EN and AF templates to exact synthetic terms."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -905,12 +905,13 @@
       ]
     },
     {
-      "summary": "Commerce recomputes both locale bindings from exact terms at publication and checks them at quote and acceptance. Variable offers omit savings without comparative sources.",
+      "summary": "Commerce recomputes both locale bindings from exact terms at publication and checks them at quote and acceptance. Legacy and variable bundle reviews omit comparative savings because neither binds a verified standalone price set. They still show the original allocation.",
       "source_ids": [
         "pricing_copy",
         "admission",
         "checkout_copy",
-        "pricing_terms"
+        "pricing_terms",
+        "pricing_checkout"
       ]
     }
   ],
@@ -932,11 +933,14 @@
       ]
     },
     {
-      "summary": "The decision locks the admission and current grant before changing the draft and predecessor. The existing partial unique index limits each product to one active offer.",
+      "summary": "Identity checks session, step-up and grant deadlines after locking both grants. Issuance evaluates the requested expiry after its approval lock. Audit locks the admission before Commerce locks the offer rows. Commerce rechecks the same actor, grant and version after those waits and before allocation approval, publication or withdrawal. The partial unique index limits each product to one active offer.",
       "source_ids": [
         "pricing_access",
         "catalogue",
-        "pricing_test"
+        "pricing_test",
+        "pricing_grants",
+        "pricing_audit",
+        "pricing_lock_test"
       ]
     }
   ],
@@ -1163,9 +1167,10 @@
     {
       "path": "test/new_you/commerce/hosted_payment_evidence_test.exs",
       "cases": [
-        "Variable product and checkout amounts in both languages"
+        "Variable product and checkout amounts in both languages",
+        "Legacy bundle review after standalone repricing and withdrawal"
       ],
-      "proves": "Variable product and checkout amounts in both languages.",
+      "proves": "EN and AF reviews retain exact prices and allocations and omit unverified savings across legacy and variable offers.",
       "limits": "Synthetic TEST only, without provider traffic.",
       "source_ids": [
         "pricing_checkout_test"
@@ -1180,6 +1185,23 @@
       "limits": "Synthetic TEST only, without provider traffic.",
       "source_ids": [
         "pricing_refund_test"
+      ]
+    },
+    {
+      "path": "test/new_you/commerce/pricing_lock_wait_test.exs",
+      "cases": [
+        "Publication after predecessor contention",
+        "Step-up expiry at the approval lock",
+        "Requested grant expiry during issuance"
+      ],
+      "proves": "Independent PostgreSQL sessions observe real blocking across a deadline. Expired publication leaves the draft and predecessor intact with a failed Audit outcome. Valid contended publication succeeds.",
+      "limits": "Synthetic TEST grants and offers.",
+      "source_ids": [
+        "pricing_lock_test",
+        "pricing_access",
+        "pricing_grants",
+        "catalogue",
+        "pricing_audit"
       ]
     }
   ],
@@ -1261,7 +1283,7 @@
       "id": "catalogue",
       "path": "lib/new_you/commerce/offer_catalogue.ex",
       "symbol": "defmodule NewYou.Commerce.OfferCatalogue",
-      "sha256": "26dd1fcf975564db5def93a78ca079b3881e256af4bab5df6038d8e3e25240e0"
+      "sha256": "bbcf0e8fc7acaac1e1def7593fa58db397ed040bf4e52e85c6378db1c848e413"
     },
     {
       "id": "offer",
@@ -1327,13 +1349,13 @@
       "id": "privacy",
       "path": "test/support/privacy/synthetic_suppression.ex",
       "symbol": "def locked_status",
-      "sha256": "eafa121cf31afc857430d5cf18fd0c09312f71fb7c5b36edce2b8ae268e7c2d5"
+      "sha256": "b3997cdc59daa2f5ed674a2a916869c56b2ecd9b6422bb2a670cc8b8d0c6a2e8"
     },
     {
       "id": "credit",
       "path": "lib/new_you/entitlements.ex",
       "symbol": "def ordinary_assessment_credit",
-      "sha256": "6c936e8809a17cd4347ffa6eaeab8e91a318ef49bb75443d2b69da31332d6883"
+      "sha256": "a1e2fc2307fc209108c79631ad3aae3d08961de79184bcf9c8189006bf1faf90"
     },
     {
       "id": "credit_resource",
@@ -1351,7 +1373,7 @@
       "id": "delivery",
       "path": "lib/new_you/temperament.ex",
       "symbol": "def latest_paid_assessment_delivery",
-      "sha256": "1eb50d4819b883218dd5fba631cc2ed8559339c22e1db8f67e1173509f8d9d8a"
+      "sha256": "8337a739ceefada288b26e2aa5a0eb9ec3a4339fcddc66726d2153e6e7c8e4d3"
     },
     {
       "id": "delivery_resource",
@@ -1459,13 +1481,13 @@
       "id": "pricing_grants",
       "path": "lib/new_you/identity/pricing_grants.ex",
       "symbol": "defmodule NewYou.Identity.PricingGrants do",
-      "sha256": "5040ab882fc346a1d268f11eb65ae57a2c8f20033d0c37483c05072f42a55f5e"
+      "sha256": "c5bc1ca2bbc2111dbfc060cbe74bdb013a50f42866777df470b7f4c6355dc5df"
     },
     {
       "id": "pricing_access",
       "path": "lib/new_you/identity/privileged_access.ex",
       "symbol": "defmodule NewYou.Identity.PrivilegedAccess do",
-      "sha256": "ac5b407e2815a4d185ed4a1d40e8b04c633aaecbe97eead76582636a02914e0c"
+      "sha256": "dee50f4b5c6113b7adcc5fecae5bf96ca779515aa96be6b0aa54f615586f12ef"
     },
     {
       "id": "pricing_audit",
@@ -1579,13 +1601,25 @@
       "id": "pricing_checkout_test",
       "path": "test/new_you/commerce/hosted_payment_evidence_test.exs",
       "symbol": "defmodule NewYou.Commerce.HostedPaymentEvidenceTest do",
-      "sha256": "ea62266f3658d52e093b13184ddeb8bced58032b0ce91c9ff4714a1e81ecf76b"
+      "sha256": "8f2c24c623f6ce23009c0e9e82b90e33a23efd5f135ec05656dd71f14b3c445e"
     },
     {
       "id": "pricing_refund_test",
       "path": "test/new_you/commerce/fixture_reconciliation_effect_test.exs",
       "symbol": "defmodule NewYou.Commerce.FixtureReconciliationEffectTest do",
       "sha256": "3ffa507e098a4b21e18811526f56b0bfd6ad0bc8233ab6935e918ffd5d44c8ff"
+    },
+    {
+      "id": "pricing_lock_test",
+      "path": "test/new_you/commerce/pricing_lock_wait_test.exs",
+      "symbol": "defmodule NewYou.Commerce.PricingLockWaitTest do",
+      "sha256": "40ac3fc354b1bdae016bcb09059b88d6cc04584e9d05e4fa275288b9224ba7c4"
+    },
+    {
+      "id": "pricing_checkout",
+      "path": "lib/new_you_web/controllers/checkout_controller.ex",
+      "symbol": "defp allocation(%{product: :bundle} = quote, locale) do",
+      "sha256": "dc96d69e6908ba704d88d49cda20ed4732808a9eddb1c12e1f9b940f4af6b16a"
     }
   ]
 }
