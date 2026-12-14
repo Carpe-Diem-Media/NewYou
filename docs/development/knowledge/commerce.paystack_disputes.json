@@ -8,7 +8,7 @@
     "WELL-259"
   ],
   "implementation_revision": {
-    "git_sha": "da412573c03d865d2c443538f8baf24c997eef81",
+    "git_sha": "264f1bd045667818a5debb2fe84dcdfb8ace8d5d",
     "semantics": "Controlled TEST dispute admission, source-bound TEST terminal qualification, one Commerce aggregate precedence reflected by Entitlements, bounded read/restart recovery, terminal contradiction fencing, and source-specific correction. Signed DEV dispute webhooks return HTTP 400 for every charge.dispute event and create no receipt, case, effect, or job. DEV dispute reads are denied before case reservation, legacy campaign reservation, and Finch. Request construction precedes reservation; stale expected rounds are rejected under the locked case before allowance mutation, and reservations still commit before I/O. Controlled synthetic TEST ingress and loopback reconciliation remain available. Restoration rechecks payer and recipient privacy before dispute-right mutation, delayed original Plan delivery, and every hosted component materialized under restored authority. A privacy-withheld hosted bundle leaves its admission unreconciled and consequence outstanding. Final loss ends only the affected right, including when delivery occurs later. A processed refund remains evidence until Entitlements applies the right transition. Partial bundle amounts remain unresolved without qualified component adjudication. Effective dispute access reads select the distinct persisted qualified_effect set in one bounded-result SQL statement, preserving the existing end > suspend > pending restore > none > correction > restore precedence across a single snapshot. Pending receipt and competing-correction fence checks remain owner-derived. The operator projection caps its displayed case list separately; the decisive access effect is never truncated by that display limit."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -240,6 +240,33 @@
         "campaign_transport_tests",
         "dev_webhook_proof"
       ]
+    },
+    {
+      "module": "NewYou.Commerce.FixtureDisputeProjection",
+      "function": "discover_exceptions",
+      "arity": 4,
+      "visibility": "internal",
+      "arguments": [
+        "session credentials",
+        "Finance scope",
+        "Privacy purpose",
+        "Audit scope"
+      ],
+      "returns": [
+        "up to 20 opaque TEST exception IDs in UUID order or evidence_unavailable"
+      ],
+      "side_effects": [
+        "Commits paystack_exception_ids_v1 disclosure before returning IDs."
+      ],
+      "caller_constraints": [
+        "Synthetic TEST only. Pass the last UUID to discover_exceptions/5 for the next page. Scope both grants and current purpose to exception_index_id/0. Opening an ID through read_paystack/5 requires separate exact-record authority, including when the provider ID is missing."
+      ],
+      "source_ids": [
+        "projection",
+        "privacy",
+        "audit",
+        "audit_writer"
+      ]
     }
   ],
   "persistence": [
@@ -291,6 +318,18 @@
       ],
       "source_ids": [
         "attention_migration"
+      ]
+    },
+    {
+      "migration": "priv/repo/migrations/20261214125109_well259_exception_discovery.exs",
+      "tables": [
+        "audit_fixture_dispute_disclosures"
+      ],
+      "constraints": [
+        "audit_fixture_dispute_disclosures_field_set"
+      ],
+      "source_ids": [
+        "discovery_migration"
       ]
     }
   ],
@@ -440,6 +479,14 @@
         "campaign_transport_tests",
         "case",
         "tests"
+      ]
+    },
+    {
+      "summary": "Reject duplicate JSON members recursively before qualifying signed evidence or retaining any exception.",
+      "source_ids": [
+        "decoder",
+        "evidence",
+        "phoenix_receiver"
       ]
     }
   ],
@@ -646,6 +693,25 @@
         "rights",
         "commerce"
       ]
+    },
+    {
+      "path": "test/new_you/commerce/paystack_refund_source_test.exs",
+      "cases": [
+        "signed ambiguous dispute JSON is rejected before any ownership decision",
+        "independent signed deliveries retain one unbound exception and recover before ACK",
+        "competing first dispute bindings preserve only the winning payment and effect",
+        "scoped Finance discovers an opaque exception and opens missing-ID work separately"
+      ],
+      "proves": "Signed duplicate members fail in both orders. Independent PostgreSQL contenders retain one exception per digest and bind a disputed identity to one payment only. Replay after commit and before ACK converges. Index and detail scopes are separate.",
+      "limits": "Synthetic TEST evidence only. Dashboard response remains manual.",
+      "source_ids": [
+        "tests",
+        "projection",
+        "exception",
+        "evidence",
+        "decoder",
+        "audit_writer"
+      ]
     }
   ],
   "safe_extensions": [
@@ -750,8 +816,8 @@
   "proof_limitations": [
     "EV-013/032/046/049 positive dispute sandbox stages only are GOVERNED_NA under WELL-259. Application proofs and conditional release stages remain separate.",
     "EV-033 dispute sandbox arm only is GOVERNED_NA. Refund resend remains NOT_EXECUTED.",
-    "E2c-16 empirical stage ledger: EV-012 \u2014 NOT_EXECUTED; no PASS claim.",
-    "E2c-16 empirical stage ledger: EV-054 \u2014 NOT_EXECUTED; no PASS claim.",
+    "Master Gate d49212f4-8813-417e-bbaa-c1c602d60169 accepted only PHASE8_NEWYOU_PROOF for EV-012/032/033/046/049. See the v1.0.4 empirical manifest for each scope.",
+    "EV-054 remains partial. Only inbound minimisation, scoped Privacy/Audit and disabled outbound submission have credit.",
     "E2c-16 empirical stage ledger: EV-030 \u2014 NOT_EXECUTED / RELEASE_ONLY; no PASS claim.",
     "E2c-16 empirical stage ledger: EV-031 \u2014 NOT_EXECUTED / RELEASE_ONLY; no PASS claim.",
     "Synthetic TEST fixtures and loopback proof do not establish provider behavior, Paystack ordering, or stage qualification.",
@@ -779,7 +845,7 @@
       "id": "evidence",
       "path": "lib/new_you/commerce/paystack_dispute_evidence.ex",
       "symbol": "NewYou.Commerce.PaystackDisputeEvidence",
-      "sha256": "a22fe5fc9ec4cbe05f2cc65d90648fe281d8d5575f1fd7e88aa07bfe022f041e"
+      "sha256": "49ad85fda7bc62db9e6768a24699ca65cf7f89427377319c811384fcdbf9bafc"
     },
     {
       "id": "reconcile",
@@ -821,7 +887,7 @@
       "id": "tests",
       "path": "test/new_you/commerce/paystack_refund_source_test.exs",
       "symbol": "NewYou.Commerce.PaystackRefundSourceTest",
-      "sha256": "4b1789d6773a9c7a1ae96cda185e73e0ce6ed083b7681d3b1055a3321929ea74"
+      "sha256": "1e46524a3c0fc7638682a57b3628e3136dc40a8f821962212aa4564193a2f3d1"
     },
     {
       "id": "parser_tests",
@@ -893,19 +959,19 @@
       "id": "projection",
       "path": "test/support/commerce/fixture_dispute_projection.ex",
       "symbol": "NewYou.Commerce.FixtureDisputeProjection",
-      "sha256": "7602e40c45306a1eec411e7b71ffdf0939e6a9122eb72b8d6f6cf4abe9c42fe2"
+      "sha256": "8116a73ca3c770893f4fd6be16ab5b7f8c27724ccabc8f416fcd6a7a7700939e"
     },
     {
       "id": "audit",
       "path": "lib/new_you/audit/fixture_dispute_disclosure.ex",
       "symbol": "NewYou.Audit.FixtureDisputeDisclosure",
-      "sha256": "bd6a11e9ec25d264a80e059cd41346700c2ed69f224873ea3c03f9da33072ee6"
+      "sha256": "1d6779bc550958d193f62649fd358366e7331530722f6740922a5d0c69a83c1c"
     },
     {
       "id": "audit_writer",
       "path": "test/support/audit/fixture_dispute_disclosure_evidence.ex",
       "symbol": "NewYou.Audit.FixtureDisputeDisclosureEvidence",
-      "sha256": "8e0e61b45c400f546a670517415df8c4c61757955275faf94e2523144ccae769"
+      "sha256": "972e1dfa71da91b70b165e3c0bd51b0b6900ada46e308570f0a4eab16742e2cc"
     },
     {
       "id": "privacy",
@@ -977,7 +1043,7 @@
       "id": "dispute_projection_test",
       "path": "test/new_you/commerce/paystack_refund_source_test.exs",
       "symbol": "test \"qualified dispute effect reads stay bounded beyond the operator case limit\"",
-      "sha256": "4b1789d6773a9c7a1ae96cda185e73e0ce6ed083b7681d3b1055a3321929ea74"
+      "sha256": "1e46524a3c0fc7638682a57b3628e3136dc40a8f821962212aa4564193a2f3d1"
     },
     {
       "id": "exception",
@@ -996,6 +1062,18 @@
       "path": "lib/new_you_web/paystack_test_webhook.ex",
       "symbol": "NewYouWeb.PaystackTestWebhook",
       "sha256": "552ea1c83c4d9fc9cfd74fb733c6dade109cd3036c5f13c9ce00b8f3f4d36818"
+    },
+    {
+      "id": "discovery_migration",
+      "path": "priv/repo/migrations/20261214125109_well259_exception_discovery.exs",
+      "symbol": "NewYou.Repo.Migrations.Well259ExceptionDiscovery",
+      "sha256": "0a8ae38810e95626b0a3fa5e19db49125730ac033876802d45be2e858ad6907a"
+    },
+    {
+      "id": "decoder",
+      "path": "lib/new_you/commerce/paystack_response.ex",
+      "symbol": "NewYou.Commerce.PaystackResponse",
+      "sha256": "b6cfc37358c39eec557e8258b4ab7d1db57144794b7d6d41bd8f050ae8ca91cc"
     }
   ]
 }
