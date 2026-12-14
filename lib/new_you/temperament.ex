@@ -14,6 +14,28 @@ defmodule NewYou.Temperament do
     resource AssessmentDeliveryEvidence
     resource Declaration
     resource ProfileSelection
+    resource NewYou.Temperament.Candidate
+    resource NewYou.Temperament.CandidateReview
+    resource NewYou.Temperament.CandidateApproval
+  end
+
+  if Mix.env() == :test do
+    alias NewYou.Temperament.Candidates
+    @typep decision :: {:ok, map()} | {:error, :unavailable}
+
+    @doc "Append a neutral, inert candidate to the synthetic author’s version stream."
+    @spec create_candidate(map(), map(), Ecto.UUID.t()) :: decision()
+    defdelegate create_candidate(access, subject, id), to: Candidates, as: :create
+
+    @doc "Record an independent methodology review against the supplied exact subject."
+    @spec review_candidate(map(), Ecto.UUID.t(), map(), Ecto.UUID.t()) :: decision()
+    def review_candidate(access, id, subject, request),
+      do: Candidates.review(access, id, subject, request)
+
+    @doc "Confirm the exact reviewed method without publishing or activating it."
+    @spec approve_candidate(map(), Ecto.UUID.t(), String.t()) :: decision()
+    def approve_candidate(access, request, digest),
+      do: Candidates.approve(access, request, digest)
   end
 
   @type colour :: :red | :yellow | :green | :blue
@@ -85,7 +107,7 @@ defmodule NewYou.Temperament do
 
   @doc """
   Review an Identity reconciliation pair for an empty Temperament scope. A
-  retained declaration or recorded Assessment observation requires separately governed reconciliation.
+  retained declaration, candidate authorship, review or recorded Assessment observation requires separately governed reconciliation.
   """
   @spec review_identity_reconciliation(Ecto.UUID.t(), Ecto.UUID.t()) ::
           {:ok, map()} | {:error, :temperament_scope_unavailable}
@@ -96,7 +118,18 @@ defmodule NewYou.Temperament do
 
     declarations = Ash.Query.filter(Declaration, recipient_id in ^[candidate_id, canonical_id])
 
-    with {:ok, false} <- Ash.exists(query, authorize?: false),
+    authors =
+      Ash.Query.filter(NewYou.Temperament.Candidate, author_id in ^[candidate_id, canonical_id])
+
+    reviewers =
+      Ash.Query.filter(
+        NewYou.Temperament.CandidateReview,
+        actor_id in ^[candidate_id, canonical_id]
+      )
+
+    with {:ok, false} <- Ash.exists(authors, authorize?: false),
+         {:ok, false} <- Ash.exists(reviewers, authorize?: false),
+         {:ok, false} <- Ash.exists(query, authorize?: false),
          {:ok, false} <- Ash.exists(declarations, authorize?: false) do
       {:ok,
        %{

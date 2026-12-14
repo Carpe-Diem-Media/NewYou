@@ -19,7 +19,11 @@ defmodule NewYou.Identity.PrivilegedAccess do
               :approve_manual_recovery,
               :complete_manual_recovery,
               :lookup_identity
-            ] ++ if(Mix.env() == :test, do: [:commercial_case, :pricing], else: [])
+            ] ++
+              if(Mix.env() == :test,
+                do: [:commercial_case, :pricing, :assessment_review],
+                else: []
+              )
   @typep capability ::
            :place_security_hold
            | :review_security_hold
@@ -32,6 +36,7 @@ defmodule NewYou.Identity.PrivilegedAccess do
            | :lookup_identity
            | :commercial_case
            | :pricing
+           | :assessment_review
   @typep authority :: %{
            actor: Account.t(),
            target: Account.t(),
@@ -131,7 +136,8 @@ defmodule NewYou.Identity.PrivilegedAccess do
          {:ok, %{session: session, token: token}} <-
            lock_session_after_account(credentials, actor, claims["sub"], claims["jti"]),
          {:ok, grant} <- lock_grant(grant_id),
-         true <- capability != :pricing or session_current?(session, token),
+         true <-
+           capability not in [:pricing, :assessment_review] or session_current?(session, token),
          true <- valid_step_up?(session, actor, capability),
          true <- valid_grant?(grant, actor, target, capability),
          {:ok, %{"sub" => subject, "jti" => jti}, Account} <-
@@ -188,6 +194,42 @@ defmodule NewYou.Identity.PrivilegedAccess do
     case Ash.transact([Account, Token, Session], fn -> lock_current_session(credentials) end) do
       {:ok, {:ok, %{actor: actor}}} -> actor.id
       _ -> nil
+    end
+  end
+
+  if Mix.env() == :test do
+    @doc false
+    def assessment_authority(%{
+          credentials: credentials,
+          grant_id: grant_id,
+          author_id: author_id
+        }) do
+      with {:ok, %{target: author, grant: grant, actor: actor}} <-
+             authorize_locked(credentials, grant_id, author_id, :assessment_review),
+           true <- eligible?(author) do
+        {:ok,
+         %{
+           actor_id: actor.id,
+           author_id: author.id,
+           scope: grant.scope,
+           grant_id: grant.id,
+           grant_version: grant.version
+         }}
+      else
+        _ -> unavailable()
+      end
+    end
+
+    # The author account is already locked by authorize_locked. Replacing a
+    # delegation cannot make a subject created under a revoked grant current.
+    def current_authorship?(id, version, author_id) do
+      case lock_grant(id) do
+        {:ok, %{version: ^version, scope: :author} = grant} ->
+          valid_grant?(grant, %{id: author_id}, %{id: author_id}, :assessment_review)
+
+        _ ->
+          false
+      end
     end
   end
 

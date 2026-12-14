@@ -33,6 +33,7 @@ defmodule NewYou.Audit do
     resource NewYou.Audit.PricingDenial
     resource NewYou.Audit.PricingAttempt
     resource NewYou.Audit.FixtureDisputeDisclosure
+    resource NewYou.Audit.CandidateEvent
   end
 
   @doc "Commit or replay the same minimised E1 attempt before the caller opens its protected source transaction."
@@ -60,4 +61,59 @@ defmodule NewYou.Audit do
   defdelegate establish_identity_security_obligation(envelope),
     to: NewYou.Audit.PrivilegedEvidence,
     as: :establish_outcome
+
+  if Mix.env() == :test do
+    require Ash.Query
+    alias NewYou.Audit.CandidateEvent
+    alias NewYou.Temperament.{CandidateReview, CandidateApproval}
+
+    @doc false
+    def record_candidate_event(%resource{} = review, stage)
+        when resource in [CandidateReview, NewYou.Content.CandidateReview] and
+               stage in [:reviewed, :approved] do
+      attrs = %{
+        review_id: review.id,
+        actor_id: review.actor_id,
+        grant_id: review.grant_id,
+        stage: stage
+      }
+
+      with true <- Ash.DataLayer.in_transaction?(CandidateEvent),
+           {:ok, source} <- Ash.get(resource, review.id, authorize?: false),
+           true <- source.actor_id == review.actor_id and source.grant_id == review.grant_id,
+           true <- decision_present?(review, stage),
+           {:ok, _} <- Ash.create(CandidateEvent, attrs, action: :record, authorize?: false) do
+        :ok
+      else
+        _ -> {:error, :unavailable}
+      end
+    end
+
+    def record_candidate_event(_, _), do: {:error, :unavailable}
+
+    defp decision_present?(_, :reviewed), do: true
+
+    defp decision_present?(review, :approved) do
+      resource =
+        case review do
+          %CandidateReview{} -> CandidateApproval
+          %NewYou.Content.CandidateReview{} -> NewYou.Content.CandidateApproval
+        end
+
+      Ash.exists(Ash.Query.filter(resource, review_id == ^review.id), authorize?: false) ==
+        {:ok, true}
+    end
+
+    @doc false
+    def require_candidate_event(review, stage) do
+      query =
+        Ash.Query.filter(
+          CandidateEvent,
+          review_id == ^review.id and actor_id == ^review.actor_id and
+            grant_id == ^review.grant_id and stage == ^stage
+        )
+
+      with {:ok, true} <- Ash.exists(query, authorize?: false), do: :ok
+    end
+  end
 end
