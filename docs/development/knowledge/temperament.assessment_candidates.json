@@ -1,0 +1,534 @@
+{
+  "schema_version": 1,
+  "capability_id": "temperament.assessment_candidates",
+  "purpose": "Record inert synthetic Assessment versions and exact scoped decisions in TEST.",
+  "implementing_tickets": [
+    "WELL-328"
+  ],
+  "implementation_revision": {
+    "git_sha": "8300a8dba20cdb574bd37e9fd45b07f1637e98af",
+    "semantics": "FP-003 VS-02 T01. Only the neutral synthetic source and review basis are eligible. No decision admits a participant or publishes a method."
+  },
+  "authoritative_domain": "Temperament",
+  "sources": [
+    {
+      "id": "owner",
+      "path": "lib/new_you/temperament.ex",
+      "symbol": "defdelegate create_candidate",
+      "sha256": "7808975b3c8cb541ea1fc397bd5f1b8b097c0aafe6dbe25c0e6eb4bea87866f9"
+    },
+    {
+      "id": "actions",
+      "path": "lib/new_you/temperament/candidates.ex",
+      "symbol": "defp locked(",
+      "sha256": "cf1f3e19d11bee6de3d5e372f63179efb1dd3b47890618ceb73cbdb6259ab3a9"
+    },
+    {
+      "id": "package",
+      "path": "lib/new_you/temperament/candidate_package.ex",
+      "symbol": "def validate(",
+      "sha256": "d143e7d1911e058e8769ee4278be92438ce2341fca364018e1c7417b3b13251a"
+    },
+    {
+      "id": "candidate",
+      "path": "lib/new_you/temperament/candidate.ex",
+      "symbol": "create :submit",
+      "sha256": "c3b71585c768be86ea23b1df244832628f62c21b130055ad11542252cde02989"
+    },
+    {
+      "id": "review",
+      "path": "lib/new_you/temperament/candidate_review.ex",
+      "symbol": "create :review",
+      "sha256": "e7dd0881024ea4170cc7f883e5186ed5d7d8d240bb689f298d229a2066f0a397"
+    },
+    {
+      "id": "approval",
+      "path": "lib/new_you/temperament/candidate_approval.ex",
+      "symbol": "create :approve",
+      "sha256": "1577f2768ec427b010d74634b7b074971e80e3045f9c3723f6c06f6c85197829"
+    },
+    {
+      "id": "content",
+      "path": "lib/new_you/content/assessment_review.ex",
+      "symbol": "def review(",
+      "sha256": "1964b12ae531e222dcc06707b7ccd666253cc27a601f3dfbb9c358f4a2d67b44"
+    },
+    {
+      "id": "authority",
+      "path": "lib/new_you/identity/privileged_access.ex",
+      "symbol": "def assessment_authority",
+      "sha256": "56ec376a11888f0ec9aa6d0909afb29079ce6d3c4fac610de21807cdba8c7bc2"
+    },
+    {
+      "id": "grant",
+      "path": "lib/new_you/identity/identity_grant.ex",
+      "symbol": "create :provision_fixture_assessment",
+      "sha256": "26db5b8b0e0bbc6b4053e88ab783e705f6b49f9be8d9fd4ebca61e12d2954dbe"
+    },
+    {
+      "id": "audit",
+      "path": "lib/new_you/audit.ex",
+      "symbol": "def record_candidate_event",
+      "sha256": "b484ee786833c628204117757d62f19552720b8bb0edd1e66dde7d1171545f7d"
+    },
+    {
+      "id": "events",
+      "path": "lib/new_you/audit/candidate_event.ex",
+      "symbol": "create :record",
+      "sha256": "d010a63788205c1b884c3447f5be18b416856b05b914e9dfb534728075cc9384"
+    },
+    {
+      "id": "ddl",
+      "path": "priv/repo/migrations/20261214142216_well328_assessment_candidates.exs",
+      "symbol": "well328_immutable_candidate",
+      "sha256": "c797691c0814086e0e50b3578ffcb106e7b68138da1b465df43d95fbbce5e677"
+    },
+    {
+      "id": "migration",
+      "path": "test/proof/well328_candidate_migration.exs",
+      "symbol": "Ecto.Migrator.run",
+      "sha256": "05c34533d4239720b83894e0ff823c0dcff49ded88a3042569cbef61bda0b5d5"
+    },
+    {
+      "id": "restart",
+      "path": "test/proof/well328_candidate_restart.exs",
+      "symbol": "CandidatePackage.validate",
+      "sha256": "73057c3cd4598434cac81d0faae6cba746cd6b552bab3bb3b0ab0e3aa9093f2e"
+    },
+    {
+      "id": "matrix",
+      "path": "test/new_you/temperament/candidates_test.exs",
+      "symbol": "test \"AC001 FI01",
+      "sha256": "01ffa76ef380f910e53a756139aef2dc4e171ac831c151814ecccf3cf991f43d"
+    },
+    {
+      "id": "structure",
+      "path": "test/new_you/temperament/candidate_package_test.exs",
+      "symbol": "test \"AC034 FI02",
+      "sha256": "1819d6b2a7f39c84a2bc4db1465ca9c5d158631664dabcf20e296dcb219641bb"
+    },
+    {
+      "id": "race",
+      "path": "test/support/proof/declaration_fixtures.ex",
+      "symbol": "pg_blocking_pids",
+      "sha256": "bddd21bc743a7b447a7bbb507a8d1f112dd6d000094cfbc01586a91af41421a4"
+    }
+  ],
+  "collaborating_domains": [
+    {
+      "domain": "Identity",
+      "interface": "PrivilegedAccess.assessment_authority/1 and current_authorship?/3",
+      "ownership": "Locks accounts, session, token and exact delegation. Requires current MFA step-up and grant version.",
+      "source_ids": [
+        "authority",
+        "grant"
+      ]
+    },
+    {
+      "domain": "Content",
+      "interface": "AssessmentReview.review/5 and approve/4",
+      "ownership": "Review takes access, scope, candidate UUID, whole package and review UUID. Approval takes access, scope, review UUID and digest. Both return a scoped receipt or unavailable. Editorial, content, English and Afrikaans are separate decisions.",
+      "source_ids": [
+        "content",
+        "actions"
+      ]
+    },
+    {
+      "domain": "Audit",
+      "interface": "record_candidate_event/2 and require_candidate_event/2",
+      "ownership": "Checks source records and retains the attributable review and approval events without subject text.",
+      "source_ids": [
+        "audit",
+        "events"
+      ]
+    }
+  ],
+  "ash": [
+    {
+      "domain": "Temperament",
+      "resource": "NewYou.Temperament.Candidate",
+      "actions": [
+        "read",
+        "submit"
+      ],
+      "caller_boundary": "Private TEST creation through the owning interface. Ordinary actors cannot read or write these rows.",
+      "source_ids": [
+        "candidate"
+      ]
+    },
+    {
+      "domain": "Temperament",
+      "resource": "NewYou.Temperament.CandidateReview",
+      "actions": [
+        "read",
+        "review"
+      ],
+      "caller_boundary": "Private TEST creation through the owning interface. Ordinary actors cannot read or write these rows.",
+      "source_ids": [
+        "review"
+      ]
+    },
+    {
+      "domain": "Temperament",
+      "resource": "NewYou.Temperament.CandidateApproval",
+      "actions": [
+        "read",
+        "approve"
+      ],
+      "caller_boundary": "Private TEST creation through the owning interface. Ordinary actors cannot read or write these rows.",
+      "source_ids": [
+        "approval"
+      ]
+    },
+    {
+      "domain": "Audit",
+      "resource": "NewYou.Audit.CandidateEvent",
+      "actions": [
+        "read",
+        "record"
+      ],
+      "caller_boundary": "Private TEST creation through the owning interface. Ordinary actors cannot read or write these rows.",
+      "source_ids": [
+        "events"
+      ]
+    }
+  ],
+  "interfaces": [
+    {
+      "module": "NewYou.Temperament",
+      "function": "create_candidate",
+      "arity": 3,
+      "visibility": "internal",
+      "arguments": [
+        "Session credentials, author UUID and grant UUID",
+        "Complete neutral package",
+        "Candidate UUID"
+      ],
+      "returns": [
+        "{:ok, receipt}",
+        "{:error, :unavailable}"
+      ],
+      "side_effects": [
+        "Append a sequential immutable version or replay the current submission."
+      ],
+      "caller_constraints": [
+        "TEST only. Use an exact role and purpose. A reviewer must be independent of the author and review before approving."
+      ],
+      "source_ids": [
+        "owner",
+        "actions",
+        "package"
+      ]
+    },
+    {
+      "module": "NewYou.Temperament",
+      "function": "review_candidate",
+      "arity": 4,
+      "visibility": "internal",
+      "arguments": [
+        "Session credentials, author UUID and grant UUID",
+        "Candidate UUID",
+        "Complete neutral package",
+        "Review UUID"
+      ],
+      "returns": [
+        "{:ok, receipt}",
+        "{:error, :unavailable}"
+      ],
+      "side_effects": [
+        "Commit an exact methodology review with its Audit receipt."
+      ],
+      "caller_constraints": [
+        "TEST only. Use an exact role and purpose. A reviewer must be independent of the author and review before approving."
+      ],
+      "source_ids": [
+        "owner",
+        "actions",
+        "audit"
+      ]
+    },
+    {
+      "module": "NewYou.Temperament",
+      "function": "approve_candidate",
+      "arity": 3,
+      "visibility": "internal",
+      "arguments": [
+        "Session credentials, author UUID and grant UUID",
+        "Review UUID",
+        "Digest"
+      ],
+      "returns": [
+        "{:ok, receipt}",
+        "{:error, :unavailable}"
+      ],
+      "side_effects": [
+        "Record only the reviewed methodology decision."
+      ],
+      "caller_constraints": [
+        "TEST only. Use an exact role and purpose. A reviewer must be independent of the author and review before approving."
+      ],
+      "source_ids": [
+        "owner",
+        "actions",
+        "approval"
+      ]
+    }
+  ],
+  "persistence": [
+    {
+      "migration": "priv/repo/migrations/20261214142216_well328_assessment_candidates.exs",
+      "tables": [
+        "identity_grants",
+        "temperament_candidates",
+        "temperament_candidate_reviews",
+        "temperament_candidate_approvals",
+        "audit_candidate_events"
+      ],
+      "constraints": [
+        "identity_grants_scope",
+        "candidate_subject",
+        "candidate_independent_review",
+        "temperament_candidates_version_index",
+        "temperament_candidate_reviews_candidate_id_fkey",
+        "temperament_candidate_approvals_decision_index",
+        "audit_candidate_events_receipt_index",
+        "immutable_candidate"
+      ],
+      "source_ids": [
+        "ddl"
+      ]
+    }
+  ],
+  "request_flow": [
+    {
+      "summary": "The caller supplies the subject. Validate its bounded shape, stable option meanings and both locales. Hash the complete version, policy and review basis. Compare the exact stored package before recording a review. Return identifiers, scope and digest only.",
+      "source_ids": [
+        "owner",
+        "package",
+        "actions",
+        "content"
+      ]
+    }
+  ],
+  "security_invariants": [
+    {
+      "summary": "Require an independent signer and a current author grant. Recheck the actor after lock waits. A retained author or reviewer blocks empty-scope reconciliation. No candidate owner writes or fixture grants compile outside TEST.",
+      "source_ids": [
+        "grant",
+        "authority",
+        "actions",
+        "owner",
+        "matrix"
+      ]
+    }
+  ],
+  "concurrency": [
+    {
+      "summary": "Serialize versions and decisions on the target Account. Lock the latest version and check the original author grant. Unique indexes arbitrate duplicate review and approval keys.",
+      "source_ids": [
+        "authority",
+        "actions",
+        "ddl",
+        "race"
+      ]
+    }
+  ],
+  "idempotency_retry": [
+    {
+      "summary": "Retry with the original UUID and identical input. Only a current exact review, grant and digest can replay an approval. A changed subject requires a new version and fresh reviews.",
+      "source_ids": [
+        "actions",
+        "review",
+        "approval"
+      ]
+    }
+  ],
+  "failure_recovery": [
+    {
+      "summary": "A rejected Audit insertion rolls back the associated write. Review commits before approval. Read exact committed rows after a lost acknowledgement. Recover forward once history exists.",
+      "source_ids": [
+        "actions",
+        "audit",
+        "restart",
+        "ddl",
+        "migration"
+      ]
+    }
+  ],
+  "safe_extensions": [
+    {
+      "summary": "Check the applicable source rights and approval basis before introducing another method or specialist scope. Revalidate authority at any later use.",
+      "source_ids": [
+        "package",
+        "grant",
+        "actions"
+      ]
+    }
+  ],
+  "reuse": [
+    {
+      "summary": "Reuse Identity locking, MFA, grant revocation and Audit. The synchronous decision needs no job, signal or historical query.",
+      "source_ids": [
+        "authority",
+        "grant",
+        "audit",
+        "actions"
+      ]
+    }
+  ],
+  "prohibited_shortcuts": [
+    {
+      "summary": "Never infer approval from role titles, map order, a different language, another grant or an earlier version. Do not activate weights, multiple contributions, tie questions or distance rules.",
+      "source_ids": [
+        "package",
+        "content",
+        "matrix"
+      ]
+    }
+  ],
+  "lifecycle": {
+    "states": [
+      "absent",
+      "submitted",
+      "reviewed",
+      "approved",
+      "historical"
+    ],
+    "transitions": [
+      {
+        "from_state": "absent",
+        "to_state": "submitted",
+        "guards": [
+          "Valid current author and sequential version"
+        ],
+        "side_effects": [
+          "Append one exact subject."
+        ],
+        "terminal": false,
+        "source_ids": [
+          "actions",
+          "authority",
+          "ddl"
+        ]
+      },
+      {
+        "from_state": "submitted",
+        "to_state": "reviewed",
+        "guards": [
+          "Independent scoped reviewer and identical package"
+        ],
+        "side_effects": [
+          "Append a review and minimal event."
+        ],
+        "terminal": false,
+        "source_ids": [
+          "actions",
+          "authority",
+          "ddl"
+        ]
+      },
+      {
+        "from_state": "reviewed",
+        "to_state": "approved",
+        "guards": [
+          "Current delegation and matching committed review"
+        ],
+        "side_effects": [
+          "Retain one scoped decision with an Audit event."
+        ],
+        "terminal": false,
+        "source_ids": [
+          "actions",
+          "authority",
+          "ddl"
+        ]
+      },
+      {
+        "from_state": "reviewed",
+        "to_state": "historical",
+        "guards": [
+          "Successor or revoked delegation"
+        ],
+        "side_effects": [
+          "Keep evidence and deny use."
+        ],
+        "terminal": true,
+        "source_ids": [
+          "actions",
+          "authority",
+          "ddl"
+        ]
+      },
+      {
+        "from_state": "approved",
+        "to_state": "historical",
+        "guards": [
+          "Successor or revoked delegation"
+        ],
+        "side_effects": [
+          "Keep evidence and deny replay. No publication occurs."
+        ],
+        "terminal": true,
+        "source_ids": [
+          "actions",
+          "authority",
+          "ddl"
+        ]
+      }
+    ]
+  },
+  "tests": [
+    {
+      "path": "test/new_you/temperament/candidate_package_test.exs",
+      "cases": [
+        "AC034",
+        "AC004/055"
+      ],
+      "proves": "Stable semantic bindings, digest changes and rejection of invalid or future shapes.",
+      "limits": "Isolated synthetic TEST only. No production source, deployment or participant data.",
+      "source_ids": [
+        "structure",
+        "package"
+      ]
+    },
+    {
+      "path": "test/new_you/temperament/candidates_test.exs",
+      "cases": [
+        "AC001",
+        "AC004",
+        "AC034",
+        "AC042",
+        "AC049",
+        "AC055",
+        "FI01",
+        "FI02",
+        "FI03",
+        "FI04",
+        "FI05"
+      ],
+      "proves": "Independent backend lock waits, competing writes, delegation withdrawal, step-up expiry, Audit rollback, leakage controls, fresh BEAM recovery and retained history.",
+      "limits": "Isolated synthetic TEST only. No production source, deployment or participant data.",
+      "source_ids": [
+        "matrix",
+        "race",
+        "restart"
+      ]
+    },
+    {
+      "path": "test/proof/well328_candidate_migration.exs",
+      "cases": [
+        "WELL-328"
+      ],
+      "proves": "Disposable migration from the integrated WELL-259 schema preserves all attributes of a committed support grant.",
+      "limits": "Isolated synthetic TEST only. No production source, deployment or participant data.",
+      "source_ids": [
+        "migration",
+        "ddl"
+      ]
+    }
+  ],
+  "proof_limitations": [
+    "Neutral TEST subjects only. Approval has no publication, scoring, reporting, commercial or clinical effect. Restart uses the same durable database. No pre-existing published Assessment versions exist in this schema."
+  ],
+  "follow_up_tickets": []
+}
