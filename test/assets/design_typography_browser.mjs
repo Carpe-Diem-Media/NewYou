@@ -51,8 +51,20 @@ try {
     assert.equal(propagation.separateHeading, true, `display role: ${path}`)
     assert.equal(propagation.bodyUnchanged, true, `display override preserves body role: ${path}`)
 
-    for (const width of [320, 390, 744, 1128, 1920]) {
+    for (const width of [320, 390, 460, 744, 840, 1128, 1920]) {
       await page.setViewport({width, height: 900})
+      if (path === "/register?locale=af") {
+        const splitWords = await page.$eval("#launch-heading", heading => {
+          const range = document.createRange()
+          const text = heading.firstChild
+          return [...text.data.matchAll(/\p{L}+/gu)].filter(match => {
+            range.setStart(text, match.index)
+            range.setEnd(text, match.index + match[0].length)
+            return range.getClientRects().length > 1
+          }).map(match => match[0])
+        })
+        assert.deepEqual(splitWords, [], `Afrikaans heading wraps between words at ${width}px`)
+      }
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `font reflow: ${path} at ${width}`)
     }
 
@@ -89,7 +101,7 @@ try {
   assert.deepEqual(recovery, {failedFont: true, headingVisible: true, inputVisible: true, overflow: false})
   await fallback.close()
   assert.deepEqual(errors, [])
-  console.log("Typography proof passed: local variable font delivery, seven public/reference pages, live body/display token propagation, five widths, visible registration focus, and no-JavaScript font failure recovery.")
+  console.log("Typography proof passed: local variable font delivery, seven public/reference pages, live body/display token propagation, seven widths, visible registration focus, and no-JavaScript font failure recovery.")
 } finally {
   await browser.close()
 }

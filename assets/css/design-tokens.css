@@ -392,6 +392,8 @@
   --design-choice-gap: var(--choice-gap, var(--design-field-gap));
   --design-choice-label-weight: var(--choice-label-weight, var(--weight-regular));
 }
+/* Allow twelve em for the longest word in the Afrikaans launch heading. */
+.ds-registration-intro:lang(af) { --design-grid-min: calc(12 * var(--text-display-sm)); }
 #registration-age-field { --choice-label-weight: var(--weight-medium); }
 #registration-privacy-field { --choice-gap: var(--content-gap); }
 #forms-local { --field-gap: var(--space-base); --choice-gap: var(--space-md); }

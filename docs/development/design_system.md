@@ -347,7 +347,7 @@ Repeatable read-only browser proof:
 BROWSER_TOOLS_ROOT=/tmp/newyou-refinement-tools DESIGN_SYSTEM_URL=http://127.0.0.1:4237 CHROME_PATH=/usr/bin/google-chrome node test/assets/design_typography_browser.mjs
 ```
 
-The proof loads both fonts at weights 100, 400, 500, 700 and 900. It checks independent body and heading selection on the dashboard, guide, preview, EN/AF registration, default registration and home page. It also checks five viewport widths, keyboard focus and readable registration when fonts and JavaScript are unavailable.
+The proof loads both fonts at weights 100, 400, 500, 700 and 900. It checks independent body and heading selection on the dashboard, guide, preview, EN/AF registration, default registration and home page. It also checks seven viewport widths, keyboard focus and readable registration when fonts and JavaScript are unavailable.
 
 Authentication proof pages retain their strict Content Security Policy, with `font-src 'self'` added so the same local font can load. Scripts, external fonts, arbitrary origins and frames remain disallowed by their existing policy. Exact-header controller regressions cover magic login, password reset, password session and verification. These proof pages remain behind their existing development gates; the browser test does not enable those gates.
 
