@@ -202,18 +202,25 @@ defmodule NewYou.Entitlements do
   end
 
   if Mix.env() == :test do
-    @doc """
-    Lock a delivered TEST fixture purchase before Identity and Privacy, in grant order.
-    Return only its recipient when the exact Plan component can be exercised.
-    Visibility alone is insufficient. Withheld or ended rights deny use.
-    """
+    @doc "Return the exercisable Plan recipient under the caller’s TEST transaction."
     @spec locked_declaration_recipient(Ecto.UUID.t()) ::
             {:ok, Ecto.UUID.t()} | {:error, :rights_unavailable}
     def locked_declaration_recipient(id) do
+      with {:ok, {recipient, _}} <- locked_declaration_source(id), do: {:ok, recipient}
+    end
+
+    @doc """
+    Lock a delivered TEST fixture purchase before Identity and Privacy, in grant order.
+    Return its recipient and original offer only when the exact Plan component can be exercised.
+    Visibility alone is insufficient. Withheld or ended rights deny use.
+    """
+    @spec locked_declaration_source(Ecto.UUID.t()) ::
+            {:ok, {Ecto.UUID.t(), :plan | :bundle}} | {:error, :rights_unavailable}
+    def locked_declaration_source(id) do
       with true <- Ash.DataLayer.in_transaction?(PlanRight),
            {:ok, %{recipient_id: recipient} = purchase} <-
              NewYou.Commerce.FixtureCorrectionSource.lock_purchase(id),
-           {:ok, %{components: %{plan: _}}} <-
+           {:ok, %{product: product, components: %{plan: _}}} when product in [:plan, :bundle] <-
              NewYou.Commerce.OfferAdmission.accepted_terms(purchase),
            {:ok, %{payment_id: payment, outstanding?: false}} <-
              NewYou.Commerce.fixture_recipient_grant_source(id),
@@ -227,7 +234,7 @@ defmodule NewYou.Entitlements do
              |> Ash.read_one(authorize?: false),
            {:ok, false} <- NewYou.Commerce.FixtureRefunds.plan_ended?(right),
            {:ok, effect} when effect in [:available, :restore] <- visible_plan_effect(payment) do
-        {:ok, recipient}
+        {:ok, {recipient, product}}
       else
         _ -> {:error, :rights_unavailable}
       end

@@ -50,6 +50,17 @@ defmodule NewYou.Temperament do
     to: NewYou.Temperament.Declarations
 
   @doc """
+  Open or resume the synthetic declaration journey under the same current
+  authority as a declaration. Return the confirmed offer, the explicit choice
+  for this purchase and the latest other saved profile, without selecting it.
+  Missing authority returns no profile or commercial facts.
+  """
+  @spec declaration_journey(map(), Ecto.UUID.t()) ::
+          {:ok, %{product: :plan | :bundle, current: profile() | nil, saved: profile() | nil}}
+          | unavailable()
+  defdelegate declaration_journey(credentials, purchase), to: NewYou.Temperament.Declarations
+
+  @doc """
   Return only the current explicit choice for this authorized TEST recipient and
   purchase. Missing, foreign, unselected and ineligible choices are indistinguishable.
   """

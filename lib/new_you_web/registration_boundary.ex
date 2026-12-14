@@ -260,6 +260,31 @@ defmodule NewYouWeb.RegistrationBoundary do
 
   if Mix.env() == :test do
     defp dispatch(
+           %Plug.Conn{method: method, path_info: ["temperament", locale | rest], query_string: ""} =
+             conn,
+           _
+         )
+         when locale in ["en", "af"] and
+                ((method == "GET" and rest in [[], ["pause"]]) or
+                   (method == "POST" and rest in [[], ["continue"]])) do
+      action =
+        case {method, rest} do
+          {"POST", _} -> :submit
+          {"GET", ["pause"]} -> :pause
+          _ -> :show
+        end
+
+      NewYou.Repo.without_query_telemetry(fn ->
+        conn
+        |> Plug.Conn.assign(:page_language, locale)
+        |> Plug.Conn.put_resp_header("cache-control", "no-store")
+        |> Plug.Conn.put_resp_header("referrer-policy", "no-referrer")
+        |> dispatch_browser_request(action, NewYouWeb.DeclaredProfileController)
+      end)
+      |> scrub_support_response()
+    end
+
+    defp dispatch(
            %Plug.Conn{method: "GET", request_path: "/operations/pricing", query_string: ""} = conn,
            _
          ) do
