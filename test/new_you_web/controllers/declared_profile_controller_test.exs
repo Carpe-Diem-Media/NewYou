@@ -87,6 +87,7 @@ defmodule NewYouWeb.DeclaredProfileControllerTest do
         choice = form(saved, "choose")
         missing = get(%{s | declaration_purchase_id: uuid()})
         assert missing.status == 404
+        assert Plug.Conn.get_resp_header(missing, "content-type") == ["text/plain; charset=utf-8"]
 
         for denied <- [
               %{

@@ -152,6 +152,7 @@ if Mix.env() == :test do
     defp binding_for(assigns, path),
       do: {assigns.credentials.session_id, assigns.purchase, path}
 
-    defp unavailable(conn), do: send_resp(conn, 404, conn.assigns.copy["unavailable"])
+    defp unavailable(conn),
+      do: conn |> put_status(:not_found) |> text(conn.assigns.copy["unavailable"])
   end
 end
