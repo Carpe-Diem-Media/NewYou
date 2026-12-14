@@ -54,6 +54,25 @@ defmodule NewYou.Commerce.FixtureDisputeProjection do
     )
   end
 
+  # Separate grant and purpose source for the single synthetic integration.
+  # It grants discovery of opaque handles only, never disclosure of a record.
+  @exception_index_id "34e2c9b3-19d8-4097-a7d1-8b517b5214ba"
+
+  @doc "Source for scoped TEST exception discovery grants."
+  @spec exception_index_id() :: Ecto.UUID.t()
+  def exception_index_id, do: @exception_index_id
+
+  @doc "Return up to 20 exception IDs. Pass the last ID to continue."
+  @spec discover_exceptions(map(), term(), term(), term(), Ecto.UUID.t() | nil) ::
+          {:ok, [Ecto.UUID.t()]} | {:error, :evidence_unavailable}
+  def discover_exceptions(credentials, finance, purpose, audit, after_id \\ nil) do
+    if is_nil(after_id) or valid_uuid?(after_id) do
+      read_scoped(credentials, @exception_index_id, finance, purpose, audit, {:index, after_id})
+    else
+      @unavailable
+    end
+  end
+
   defp read_scoped(
          credentials,
          dispute_id,
@@ -118,19 +137,40 @@ defmodule NewYou.Commerce.FixtureDisputeProjection do
     with {:ok, %{account_id: actor_id}} <- Identity.authorize_canonical_session(credentials),
          :ok <- Identity.require_fixture_dispute_grants(Map.put(scope, :actor_id, actor_id)),
          :ok <- FixtureDisputePurpose.require_current_locked(subject_id, operation_id, dispute_id),
-         {:ok, dispute, purchase} <- source_case(kind, dispute_id),
-         :ok <- privacy_allows(purchase, subject_id),
-         {:ok, projection, field_set} <- project(kind, dispute, purchase),
+         {:ok, projection, field_set} <- project_scoped(kind, dispute_id, subject_id),
          :ok <-
            FixtureDisputeDisclosureEvidence.record_in_transaction(
              operation_id,
              actor_id,
-             dispute.id,
+             dispute_id,
              field_set
            ) do
       {actor_id, projection, field_set}
     else
       _ -> @unavailable
+    end
+  end
+
+  defp project_scoped({:index, after_id}, @exception_index_id, subject_id) do
+    query =
+      PaystackDisputeException
+      |> Ash.Query.filter(integration == :voelgoedwinkel and environment == :test)
+      |> Ash.Query.select([:id])
+      |> Ash.Query.sort(id: :asc)
+      |> Ash.Query.limit(20)
+
+    query = if after_id, do: Ash.Query.filter(query, id > ^after_id), else: query
+
+    with :ok <- privacy_allows(:unbound, subject_id),
+         {:ok, rows} <- Ash.read(query, authorize?: false) do
+      {:ok, Enum.map(rows, & &1.id), "paystack_exception_ids_v1"}
+    end
+  end
+
+  defp project_scoped(kind, dispute_id, subject_id) do
+    with {:ok, dispute, purchase} <- source_case(kind, dispute_id),
+         :ok <- privacy_allows(purchase, subject_id) do
+      project(kind, dispute, purchase)
     end
   end
 

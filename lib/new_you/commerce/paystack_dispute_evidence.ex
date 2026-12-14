@@ -41,12 +41,12 @@ if Mix.env() in [:dev, :test] do
     end
 
     if Mix.env() == :test do
-      alias NewYou.Commerce.PaystackDisputeException
+      alias NewYou.Commerce.{PaystackDisputeException, PaystackResponse}
 
       @doc false
       def receive_authenticated(raw, integration) do
         with false <- Ash.DataLayer.in_transaction?(Purchase),
-             {:ok, envelope} <- Jason.decode(raw),
+             {:ok, envelope} <- PaystackResponse.decode_unique(raw),
              {:ok, data} <- PaystackDisputeObservation.scoped_data(envelope, "test", integration) do
           receive_scoped(raw, data, PaystackDisputeObservation.webhook(envelope))
         else

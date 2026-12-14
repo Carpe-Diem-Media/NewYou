@@ -13,14 +13,14 @@
 
 | Measure | v1.0.4 value |
 |---|---:|
-| Cases with any executed stage | 18 / 59 |
-| Fully satisfied cases | 6 / 59 |
-| Executed stage slots | 23 / 85 |
-| Stage dispositions: `PASS` | 15 |
+| Cases with any executed stage | 23 / 59 |
+| Fully satisfied cases | 9 / 59 |
+| Executed stage slots | 28 / 85 |
+| Stage dispositions: `PASS` | 20 |
 | Stage dispositions: `FAIL` | 0 |
 | Stage dispositions: `INCONCLUSIVE` | 8 |
 | Stage dispositions: `GOVERNED_NA` | 4 |
-| Stage dispositions: `NOT_EXECUTED` | 58 |
+| Stage dispositions: `NOT_EXECUTED` | 53 |
 
 Scope annotations preserve partial evidence. Only the canonical disposition in each row affects its stage gate.
 
@@ -32,7 +32,7 @@ Scope annotations preserve partial evidence. Only the canonical disposition in e
 2. Author-reported results without an MG stage disposition stay `NOT_EXECUTED`. They are cited in the evidence column and listed in §5 for confirmation. They are not promoted.
 3. Record the scope alongside the disposition. A named stage can pass within its declared contract. A limited observation that leaves part of that stage contract unproved does not satisfy it.
 4. `INCONCLUSIVE` records an attempted stage whose evidence cannot establish PASS or FAIL. Upstream provider faults that occur before the fault point are not `FAIL`.
-5. No stage is marked `GOVERNED_NA`. No governance decision in the reviewed sources establishes N/A for any stage.
+5. RUN-38 permits `GOVERNED_NA` only for unsupported positive dispute sandbox stages EV-013/032/046/049 and the dispute arm of EV-033. The EV-033 refund resend remains outstanding. No exemption extends to controlled proof or release.
 6. Release-only stages are not evidence for internal Phase 8 proof, and the reverse holds.
 7. Ownership follows live Plane and the accepted scope. Programme accountability does not imply a dedicated executable assignment.
 
@@ -102,16 +102,16 @@ One row per stage slot. Columns: case, wave, execution stage, current dispositio
 | `PAYSTACK-EV-013` | 5 | `RELEASE_CONTROLLED_LIVE_IF_REQUIRED` | `NOT_EXECUTED` | WELL-260 | WELL-260 scope (controlled LIVE if required) | Conditional controlled-live evidence |
 | `PAYSTACK-EV-030` | 5 | `RELEASE_ONLY` | `NOT_EXECUTED` | WELL-260 | WELL-260 scope (EV-030/031 RELEASE_ONLY) | Dispute detection backstop not executed |
 | `PAYSTACK-EV-032` | 5 | `PRE_JIT_PROVIDER_SANDBOX_IF_SUPPORTED` | `GOVERNED_NA` | WELL-259 | RUN-38 [Owner and Master Gate](https://app.plane.so/symphony-development/browse/WELL-259#comment-f3678a44-d87a-42f0-8f62-2ccc3c682e26) | Positive dispute simulation unavailable in TEST. No provider observation. |
-| `PAYSTACK-EV-032` | 5 | `PHASE8_NEWYOU_PROOF` | `NOT_EXECUTED` | WELL-259 | WELL-259 scope | Dispute duplicate/reorder not executed |
+| `PAYSTACK-EV-032` | 5 | `PHASE8_NEWYOU_PROOF` | `PASS` | WELL-259 | [Phase 8 Master Gate](https://app.plane.so/symphony-development/browse/WELL-259#comment-d49212f4-8813-417e-bbaa-c1c602d60169) | Duplicate receipts, contradictory read, fresh recovery and stale create/remind/resolve converge on source-specific suspension, restoration or end. Requalification creates no independent right. |
 | `PAYSTACK-EV-033` | 5 | `PRE_JIT_PROVIDER_SANDBOX` | `NOT_EXECUTED` | WELL-259 | RUN-38 [Owner and Master Gate](https://app.plane.so/symphony-development/browse/WELL-259#comment-f3678a44-d87a-42f0-8f62-2ccc3c682e26) | Dispute arm GOVERNED_NA only. Refund-finality resend remains NOT_EXECUTED. |
-| `PAYSTACK-EV-033` | 5 | `PHASE8_NEWYOU_PROOF` | `NOT_EXECUTED` | WELL-259 | WELL-259 scope | Finality after refund/dispute not executed |
-| `PAYSTACK-EV-012` | 5 | `PHASE8_NEWYOU_PROOF` | `NOT_EXECUTED` | WELL-259 | WELL-259 scope | Reordered old success after refund/reversal not executed |
+| `PAYSTACK-EV-033` | 5 | `PHASE8_NEWYOU_PROOF` | `PASS` | WELL-259 | [Phase 8 Master Gate](https://app.plane.so/symphony-development/browse/WELL-259#comment-d49212f4-8813-417e-bbaa-c1c602d60169) | EV-012 plus Commerce-qualified same-integration success replay after dispute loss preserves original payment, consequence and right (WELL-262 receipt 27b7aae5-63b1-480d-9b4c-2b1723c6ec62). No genuine resend credit. |
+| `PAYSTACK-EV-012` | 5 | `PHASE8_NEWYOU_PROOF` | `PASS` | WELL-259 | [Phase 8 Master Gate](https://app.plane.so/symphony-development/browse/WELL-259#comment-d49212f4-8813-417e-bbaa-c1c602d60169) | Alternate signed success after processed refund leaves payment, consequence, refund and ended right unchanged. No new POST. |
 | `PAYSTACK-EV-046` | 5 | `PRE_JIT_PROVIDER_SANDBOX_IF_SUPPORTED` | `GOVERNED_NA` | WELL-259 | RUN-38 [Owner and Master Gate](https://app.plane.so/symphony-development/browse/WELL-259#comment-f3678a44-d87a-42f0-8f62-2ccc3c682e26) | Positive dispute simulation unavailable in TEST. No provider observation. |
-| `PAYSTACK-EV-046` | 5 | `PHASE8_NEWYOU_PROOF` | `NOT_EXECUTED` | WELL-259 | WELL-259 scope | Refund/dispute collision not executed |
+| `PAYSTACK-EV-046` | 5 | `PHASE8_NEWYOU_PROOF` | `PASS` | WELL-259 | [Phase 8 Master Gate](https://app.plane.so/symphony-development/browse/WELL-259#comment-d49212f4-8813-417e-bbaa-c1c602d60169) | Both refund/dispute orderings and independent contention preserve one settled source through processed refund and restoration. No provider collision observed. |
 | `PAYSTACK-EV-049` | 5 | `PRE_JIT_PROVIDER_SANDBOX_IF_SUPPORTED` | `GOVERNED_NA` | WELL-259 | RUN-38 [Owner and Master Gate](https://app.plane.so/symphony-development/browse/WELL-259#comment-f3678a44-d87a-42f0-8f62-2ccc3c682e26) | Positive dispute simulation unavailable in TEST. No provider observation. |
-| `PAYSTACK-EV-049` | 5 | `PHASE8_NEWYOU_PROOF` | `NOT_EXECUTED` | WELL-259 | WELL-259 scope | Component non-identity not executed |
+| `PAYSTACK-EV-049` | 5 | `PHASE8_NEWYOU_PROOF` | `PASS` | WELL-259 | [Phase 8 Master Gate](https://app.plane.so/symphony-development/browse/WELL-259#comment-d49212f4-8813-417e-bbaa-c1c602d60169) | A pending partial amount equal to a standalone price identifies no component. Sibling and unrelated rights survive. A resolved partial receipt cannot qualify whole-payment finality. |
 | `PAYSTACK-EV-049` | 5 | `RELEASE_CONFIRMATION_IF_REQUIRED` | `NOT_EXECUTED` | WELL-260 | WELL-260 scope (release confirmation if required) | Conditional release confirmation |
-| `PAYSTACK-EV-054` | 5 | `PHASE8_PRIVACY_AUDIT_CONTRACT` | `NOT_EXECUTED` | WELL-259 | WELL-259 scope | Dispute evidence minimisation not executed |
+| `PAYSTACK-EV-054` | 5 | `PHASE8_PRIVACY_AUDIT_CONTRACT` | `NOT_EXECUTED` | WELL-259 | [Phase 8 Master Gate](https://app.plane.so/symphony-development/browse/WELL-259#comment-d49212f4-8813-417e-bbaa-c1c602d60169) | Partial acceptance only for inbound minimisation, scoped Privacy/Audit and disabled outbound submission. No whole-stage or evidence-builder credit. |
 | `PAYSTACK-EV-043` | 6 | `PHASE8_NEWYOU_PROOF` | `NOT_EXECUTED` | WELL-196 | E1c reconciliation proof | Provider outage in-flight checkout not executed |
 | `PAYSTACK-EV-044` | 6 | `PHASE8_RECONCILIATION_PROOF` | `NOT_EXECUTED` | WELL-196 | E1c reconciliation proof | Verification rate-limit backlog not executed |
 | `PAYSTACK-EV-042` | 6 | `PHASE8_NEWYOU_PROOF` | `NOT_EXECUTED` | WELL-199 / WELL-22 | S3 and programme operational proof | Manual Finance correction bypass proof not executed |
@@ -148,3 +148,4 @@ WELL-176 retains provider-mechanics scope. WELL-190 intentionally retains E1a-07
 - The [WELL-254 readiness disposition](https://app.plane.so/symphony-development/browse/WELL-254#comment-459394bb-77b8-42d7-b705-25fff556ba1b) accepts R100 and CAM-001/002 as reported documentary observations. EV-001B remains unqualified. CAM proves neither full EV-041 nor expiry or replacement safety.
 - EV-052 preserves the earlier failure and the accepted correction to the direct TEST payment arm. The full adapter stage is inconclusive.
 - The bounded evidence accepted for WELL-191 remains tied to FP-002 v0.3.0. Current FP-002 v0.4.0 adds S3 obligations without invalidating those historical receipts.
+- [Phase 8 Master Gate](https://app.plane.so/symphony-development/browse/WELL-259#comment-d49212f4-8813-417e-bbaa-c1c602d60169) at `5dc0078d965e2170cfc2a076e0d3d28d2889330e` supersedes earlier open descriptions in the v1.0.3 index and gap register for the five controlled NewYou stages above. No genuine dispute lifecycle or provider resend was observed. EV-054 remains partial.

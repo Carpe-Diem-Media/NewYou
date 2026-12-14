@@ -29,6 +29,7 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
     PaystackRefundSource,
     PaystackDisputeCase,
     PaystackDisputeEvidence,
+    PaystackDisputeException,
     PaystackDisputeFence,
     PaystackDisputeReceipt,
     Purchase,
@@ -2460,32 +2461,7 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
         grant_original_plan(source)
         raw = source |> paystack_dispute_event("787", "pending", nil) |> Jason.encode!()
 
-        {pid, monitor} =
-          spawn_monitor(fn ->
-            receive do
-              :start ->
-                Sandbox.unboxed_run(Repo, fn ->
-                  dispute_post(raw, key)
-                end)
-            end
-          end)
-
-        handler = {__MODULE__, make_ref()}
-
-        :ok =
-          :telemetry.attach(
-            handler,
-            [:new_you, :commerce, :paystack_dispute, :webhook_committed],
-            fn _, _, _, target -> if self() == target, do: Process.exit(self(), :kill) end,
-            pid
-          )
-
-        try do
-          send(pid, :start)
-          assert_receive {:DOWN, ^monitor, :process, ^pid, :killed}, 3_000
-        after
-          :telemetry.detach(handler)
-        end
+        interrupt_after_commit(raw, key)
 
         dispute = dispute_case(source.payment_id, "787")
 
@@ -2863,6 +2839,229 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
       assert payment == source.payment_id
       refute dispute_case(payment, "972").state in [:restored, :lost]
     end)
+  end
+
+  test "signed ambiguous dispute JSON is rejected before any ownership decision" do
+    with_dispute_fixture_key(fn ->
+      key = Application.fetch_env!(:new_you, :fixture_webhook_key)
+      payer = verified_party()
+      publish!(:plan)
+      source = qualified_plan_source(payer, verified_party())
+      grant_original_plan(source)
+      event = paystack_dispute_event(source, "973", "pending", nil)
+      data = event["data"] |> Map.put("integration", 259)
+      transaction = data["transaction"]
+
+      for {object, member, foreign, wrap} <- [
+            {event, "event", "charge.dispute.resolve", &Function.identity/1},
+            {data, "domain", "live", &~s({"event":"charge.dispute.create","data":#{&1}})},
+            {data, "integration", 987, &~s({"event":"charge.dispute.create","data":#{&1}})},
+            {transaction, "reference", "other",
+             fn json ->
+               String.replace(Jason.encode!(event), Jason.encode!(transaction), json)
+             end},
+            {transaction, "id", "123456789",
+             fn json ->
+               String.replace(Jason.encode!(event), Jason.encode!(transaction), json)
+             end}
+          ],
+          order <- [:first, :last] do
+        extra = Jason.encode!(member) <> ":" <> Jason.encode!(foreign)
+        encoded = Jason.encode!(object)
+        inner = binary_part(encoded, 1, byte_size(encoded) - 2)
+        members = if order == :first, do: [extra, inner], else: [inner, extra]
+        body = wrap.("{" <> Enum.join(members, ",") <> "}")
+        :ok = NewYou.Proof.P805.track_webhook_receipt_digest(:crypto.hash(:sha256, body))
+        assert 400 == dispute_post(body, key)
+      end
+
+      assert 0 == Ash.count!(PaystackDisputeException, authorize?: false)
+      assert 0 == Ash.count!(PaystackDisputeReceipt, authorize?: false)
+      assert 0 == Ash.count!(PaystackDisputeCase, authorize?: false)
+      assert_source_right(source, :held_unconsumed)
+      assert 200 == dispute_post(Jason.encode!(event), key)
+      assert :contested == dispute_case(source.payment_id, "973").state
+    end)
+  end
+
+  test "independent signed deliveries retain one unbound exception and recover before ACK" do
+    with_dispute_fixture_key(fn ->
+      key = Application.fetch_env!(:new_you, :fixture_webhook_key)
+
+      raw =
+        Jason.encode!(%{
+          "event" => "charge.dispute.remind",
+          "data" => %{"domain" => "test", "note" => operation()}
+        })
+
+      digest = :crypto.hash(:sha256, raw)
+      :ok = NewYou.Proof.P805.track_webhook_receipt_digest(digest)
+      assert [200, 200] == contend(fn -> dispute_post(raw, key) end)
+
+      assert [%{digest: ^digest, dispute_id: nil} = original] =
+               Ash.read!(PaystackDisputeException, authorize?: false)
+
+      interrupted =
+        Jason.encode!(%{
+          "event" => "charge.dispute.create",
+          "data" => %{"domain" => "test", "note" => operation()}
+        })
+
+      interrupted_digest = :crypto.hash(:sha256, interrupted)
+      :ok = NewYou.Proof.P805.track_webhook_receipt_digest(interrupted_digest)
+      interrupt_after_commit(interrupted, key)
+      query = Ash.Query.filter(PaystackDisputeException, digest == ^interrupted_digest)
+      assert [committed] = Ash.read!(query, authorize?: false)
+      assert 200 == dispute_post(interrupted, key)
+      assert [^committed] = Ash.read!(query, authorize?: false)
+
+      assert [^original] =
+               Ash.Query.filter(PaystackDisputeException, digest == ^digest)
+               |> Ash.read!(authorize?: false)
+
+      assert 0 == Ash.count!(PaystackDisputeReceipt, authorize?: false)
+      assert 0 == Ash.count!(PaystackDisputeCase, authorize?: false)
+    end)
+  end
+
+  test "competing first dispute bindings preserve only the winning payment and effect" do
+    with_dispute_fixture_key(fn ->
+      key = Application.fetch_env!(:new_you, :fixture_webhook_key)
+      payer = verified_party()
+      publish!(:plan)
+
+      sources =
+        for _ <- 1..2 do
+          source = qualified_plan_source(payer, verified_party())
+          grant_original_plan(source)
+          source
+        end
+
+      bodies =
+        for source <- sources do
+          body = Jason.encode!(paystack_dispute_event(source, "974", "pending", nil))
+          :ok = NewYou.Proof.P805.track_webhook_receipt_digest(:crypto.hash(:sha256, body))
+          body
+        end
+
+      [first, second] = bodies
+
+      results =
+        contend_pair(fn -> dispute_post(first, key) end, fn -> dispute_post(second, key) end)
+
+      assert [%{payment_id: winner, state: :contested} = dispute] =
+               Ash.read!(PaystackDisputeCase, authorize?: false)
+
+      {won, lost} =
+        Enum.split_with(Enum.zip([sources, bodies, results]), fn {source, _, _} ->
+          source.payment_id == winner
+        end)
+
+      assert [{winning, accepted, 200}] = won
+      assert [{losing, rejected, status}] = lost
+      assert status in [200, 503]
+      if status == 503, do: assert(200 == dispute_post(rejected, key))
+
+      assert [%{payment_id: ^winner, digest: accepted_digest}] =
+               Ash.read!(PaystackDisputeReceipt, authorize?: false)
+
+      assert accepted_digest == :crypto.hash(:sha256, accepted)
+
+      assert [%{reason: :unmatched, digest: rejected_digest}] =
+               Ash.read!(PaystackDisputeException, authorize?: false)
+
+      assert rejected_digest == :crypto.hash(:sha256, rejected)
+      assert :ok == Commerce.deliver_paystack_dispute(dispute.id)
+      assert_source_right(winning, :suspended)
+      assert_source_right(losing, :held_unconsumed)
+    end)
+  end
+
+  test "scoped Finance discovers an opaque exception and opens missing-ID work separately" do
+    with_dispute_fixture_key(fn ->
+      key = Application.fetch_env!(:new_you, :fixture_webhook_key)
+
+      raw =
+        Jason.encode!(%{
+          "event" => "charge.dispute.create",
+          "data" => %{"domain" => "test", "note" => operation()}
+        })
+
+      :ok = NewYou.Proof.P805.track_webhook_receipt_digest(:crypto.hash(:sha256, raw))
+      assert 200 == dispute_post(raw, key)
+      actor = verified_party()
+      target = verified_party()
+      projection = NewYou.Commerce.FixtureDisputeProjection
+      index = projection.exception_index_id()
+      {op, finance, privacy, audit} = disclosure_scope(actor, target, index)
+
+      assert {:error, :evidence_unavailable} =
+               projection.discover_exceptions(target.credentials, finance, privacy, audit)
+
+      assert {:ok, [id]} =
+               projection.discover_exceptions(actor.credentials, finance, privacy, audit)
+
+      assert {:ok, ^id} = Ecto.UUID.cast(id)
+
+      assert {:ok, []} =
+               projection.discover_exceptions(actor.credentials, finance, privacy, audit, id)
+
+      assert [%{dispute_id: ^index, field_set: "paystack_exception_ids_v1"}] =
+               NewYou.Audit.FixtureDisputeDisclosure
+               |> Ash.Query.filter(operation_id == ^op)
+               |> Ash.read!(authorize?: false)
+
+      assert {:error, :evidence_unavailable} =
+               projection.read_paystack(actor.credentials, id, finance, privacy, audit)
+
+      assert {:ok, :withdrawn} =
+               NewYou.Privacy.FixtureDisputePurpose.withdraw(target.account_id, op, index)
+
+      assert {:error, :evidence_unavailable} =
+               projection.discover_exceptions(actor.credentials, finance, privacy, audit)
+
+      {_, f, p, a} = disclosure_scope(actor, target, id)
+
+      assert {:error, :evidence_unavailable} =
+               projection.discover_exceptions(actor.credentials, f, p, a)
+
+      assert {:ok,
+              %{
+                dispute_id: nil,
+                status: :unresolved,
+                response: :manual_paystack_dashboard,
+                deadline_status: :missing
+              }} = projection.read_paystack(actor.credentials, id, f, p, a)
+    end)
+  end
+
+  defp interrupt_after_commit(raw, key) do
+    {pid, monitor} =
+      spawn_monitor(fn ->
+        receive do
+          :start ->
+            Sandbox.unboxed_run(Repo, fn ->
+              dispute_post(raw, key)
+            end)
+        end
+      end)
+
+    handler = {__MODULE__, make_ref()}
+
+    :ok =
+      :telemetry.attach(
+        handler,
+        [:new_you, :commerce, :paystack_dispute, :webhook_committed],
+        fn _, _, _, target -> if self() == target, do: Process.exit(self(), :kill) end,
+        pid
+      )
+
+    try do
+      send(pid, :start)
+      assert_receive {:DOWN, ^monitor, :process, ^pid, :killed}, 3_000
+    after
+      :telemetry.detach(handler)
+    end
   end
 
   defp dispute_post(body, key, signed \\ nil) do
