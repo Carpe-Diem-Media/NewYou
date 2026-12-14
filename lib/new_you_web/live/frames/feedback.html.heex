@@ -1,0 +1,17 @@
+<section id="feedback-demo" class="site-feedback" phx-hook="FrameFeedback">
+  <div class="site-notice">
+    <.design_icon name="hero-information-circle" />
+    <p>{@body}</p>
+    <button
+      aria-label="Dismiss"
+      data-dismiss
+      type="button"
+    ><.design_icon name="hero-x-mark" /></button>
+  </div>
+  <div class="site-panel">
+    <h2>{@title}</h2>
+    <button type="button" class="site-link" data-banner>Show notice</button>
+    <button type="button" class="frame-action" data-toast>{@action}</button>
+  </div>
+  <p class="site-toast" role="status" hidden>Reminder added to this preview.</p>
+</section>

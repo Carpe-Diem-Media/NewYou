@@ -14,7 +14,7 @@
     "WELL-187"
   ],
   "implementation_revision": {
-    "git_sha": "9d655b116a2f6555dec2e4f510d639c8d39c0ca5",
+    "git_sha": "3186d0087a69ac5b1133ce4fa48bfcc3a8513adc",
     "semantics": "Snapshot of the committed WELL-134 application and proof source. This map is descriptive; inspect current source, routed authority and live Plane before reuse. WELL-134 author review strengthens the shared browser boundary: all endpoint events are redacted, legal routes avoid router telemetry, unknown routes fail closed, and parsing/method handling runs inside bounded class-only failure handling. Master Gate AC-12 correction verifies the same artifact bytes before embedding and both pinned sources at compile time, retaining runtime fail-closed eligibility. Ordinary browser proof now doubles computed text sizes at each of five widths and restores inline styles. WELL-112 preserves both session CSP directives, the owning sign-in interfaces and the encrypted Identity cookie transport. The shared endpoint/boundary isolates the DEV-only guide with a fresh rendering connection and a cookie-free, origin-checked LiveView transport. The normal /live socket and sign-in controller dispatch remain unchanged. WELL-114 changes test observations only: fixture queries filter before hydration, registration inputs are unique, and global Session/token maintenance proofs use rollback to preserve retained data. Business ownership and lifecycle are unchanged. Source-linked proof and refreshed hashes do not certify runtime completion, merge or resulting main. WELL-136 refreshes shared source references after independent semantic review; this mapped capability remains unchanged. WELL-156 refreshes locators in shared source files. The new ordinary primary-email-change routes and context do not change this capability contract. The WELL-156 correction refreshes its shared source locators. WELL-143 extends shared TEST creation ownership to MessageIntent and Session identifiers. Magic request observations and full-row Token/Session fingerprints exclude independent fixtures while retaining unexpected owned consequences. Maintenance proof separately checks foreign expired rows are restored after actual global maintenance rollback. P815 retains reset operation and account identifiers before JTI-based delivery. Production lifecycle and fixed proof inventory are unchanged; this evidence does not clear the unresolved P809 canonical failure. WELL-86 scopes interrupted Session issuance rollback to creation-owned full-row Token/Session fingerprints and retains failed assertion labels with boolean matches before raising. Permanent independent-owner and unexpected-owned-consequence tests preserve all existing guards and foreign rows. Backend absence is observed separately; no wait or retry is added. This repairs a demonstrated false-inclusion mechanism, without claiming attribution of historical intermittent failures or canonical success. WELL-163 adds a bounded EN/AF participant Session inventory and individual remote revocation with material Audit E2. WELL-170 serializes global termination with issuance under the Account lock, reuses reset's linked-token and device invalidation actions, and establishes Audit E2 within the same transaction. The PR #292 review follow-up extends the proof without changing the application transaction or policy. WELL-177 adds a current self-only PMR projection inside the existing Account, Token and Session lock boundary. The protected browser response displays the projection in the selected locale with a local clipboard control. The protected controller removes the PMR assign after Phoenix renders and before sending so Bandit request telemetry cannot retain the reference. WELL-187 adds locale-exact ordinary Recovery discovery to sign-in, gated by the existing Recovery entry and approved Content reader. WELL-189 refreshes shared source references. The mapped behavior is unchanged. WELL-210 refreshes the shared browser proof source references after the Recovery packet path moved to v0.3.0. The mapped behavior is unchanged. WELL-270 refreshes shared source references after magic-login request execution moved into the private BoundedRequest helper. The mapped behavior is unchanged. WELL-275 binds magic-login proofs to credential_version and security_version with a v2 namespace. A committed generation advance permanently invalidates earlier proof delivery and consumption, including after security-hold release; v1 bindings fail closed. A queued magic-login intent whose proof was generation-invalidated before execution closes terminally as source_invalid without provider invocation; provider I/O already fenced after admission is not retroactively cancelled. The underlying proof remains purpose-scoped and fresh issuance uses existing eligibility rules. FP-003 E01 (PR #373) refreshes the shared browser proof reference after it reads the v0.4.0 Recovery packet path. The mapped behavior is unchanged."
   },
   "authoritative_domain": "Identity",
@@ -1342,7 +1342,7 @@
       "id": "session",
       "path": "lib/new_you/identity/session.ex",
       "symbol": "update :logout",
-      "sha256": "5fcbb35bd25d9b16dfb683030078cc0d8447b9a01c43b95423c40c682cf4eb37"
+      "sha256": "51ad3f743a750d8a148c7d1c5906088deb19caa688791234058314c35ed0ab0d"
     },
     {
       "id": "token",
@@ -1372,13 +1372,13 @@
       "id": "boundary",
       "path": "lib/new_you_web/registration_boundary.ex",
       "symbol": "defp dispatch_browser_request",
-      "sha256": "e3e36ade54664044220c63781b0e8e2738c60c44038702ef396bb5a626155442"
+      "sha256": "6e455f74f86ac1c2d7f4a571f2c3da83d0c5ab6c0539914c45b3ea558149b59d"
     },
     {
       "id": "endpoint",
       "path": "lib/new_you_web/endpoint.ex",
       "symbol": "Plug.Session",
-      "sha256": "41b09c06fd8fe829af7bf5d12e8236c5f8ba26bd79b32a6f2c163d5d9e9fefff"
+      "sha256": "59c00c03f11bfa27fd9d80bfcf0647ca95e9a020ebaaa2a545cf597e1cf47b65"
     },
     {
       "id": "copy",
@@ -1540,7 +1540,7 @@
       "id": "browser_telemetry_test",
       "path": "test/new_you_web/privacy_telemetry_test.exs",
       "symbol": "defmodule NewYouWeb.PrivacyTelemetryTest",
-      "sha256": "24dd9eb3919733da1b121ea93b408e89d0facb36b05f799655e82f84b31ab423"
+      "sha256": "524f25f2f593ccc4920660a6e3512a14bbb3b3cbe4afe27aa40693a5a2781138"
     },
     {
       "id": "magic_timing_test",
@@ -1648,7 +1648,7 @@
       "id": "session_revocation_audit_interface",
       "path": "lib/new_you/audit.ex",
       "symbol": "defdelegate establish_identity_security_obligation",
-      "sha256": "de3d4d0329b604588ef5a1a9fdd3f5f50b0c59eb8a1ca3526832707883f6f32a"
+      "sha256": "95282c3e8bcf49084735b88b5064d34fa21784eef60a4de8f402a35f4e25eaff"
     },
     {
       "id": "session_scope_revocation",
@@ -1660,7 +1660,7 @@
       "id": "step_up_for_global_revocation",
       "path": "lib/new_you/identity/privileged_access.ex",
       "symbol": "def step_up_for_revocation",
-      "sha256": "bbad02f1336c943c7ae73dedc87deff517a440f7a6578219879a1d2db81d7695"
+      "sha256": "dee50f4b5c6113b7adcc5fecae5bf96ca779515aa96be6b0aa54f615586f12ef"
     },
     {
       "id": "global_device_assurance",

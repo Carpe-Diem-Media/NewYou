@@ -16,7 +16,7 @@ defmodule NewYou.Proof.P805 do
   @privacy "NEWYOU-PRIVACY-EN-DEV-2026-10-27-001"
   @tables ~w(accounts tokens registration_operations resend_operations message_intents communications_protected_envelopes communications_envelope_nonces evidence_obligations oban_jobs identity_pmr_reservations identity_grants privacy_purpose_authorities privacy_purpose_events)
   @fault_tables @tables ++
-                  ~w(commerce_hosted_payment_receipts commerce_fixture_refund_receipts commerce_fixture_dispute_receipts commerce_fixture_disputes audit_fixture_dispute_disclosures privacy_fixture_dispute_purpose_events commerce_payment_consequences commerce_synthetic_collection_receipts entitlements_plan_rights commerce_assessment_admissions)
+                  ~w(commerce_hosted_payment_receipts commerce_fixture_refund_receipts commerce_fixture_dispute_receipts commerce_fixture_disputes audit_fixture_dispute_disclosures privacy_fixture_dispute_purpose_events commerce_payment_consequences commerce_synthetic_collection_receipts entitlements_plan_rights commerce_assessment_admissions temperament_declarations temperament_profile_selections)
   @environment ~w(fp001_development_entry identity_registration_binding_keys identity_token_signing_secret identity_mfa_keyring communications_keyring p8_05_browser_development_fixtures p8_07_browser_development_fixtures p8_09_browser_development_fixtures p8_08_browser_development_fixtures p8_12_browser_development_fixtures p8_15_browser_development_fixtures identity_pmr_generator)a
 
   def run(case_id), do: with_credential_fixture(fn -> execute(case_id) end)
@@ -1586,7 +1586,30 @@ defmodule NewYou.Proof.P805 do
         [emails]
       )
 
-    operations = Enum.uniq(operations ++ Enum.map(discovered, &hd/1))
+    # Dashboard drafts use server-generated IDs. Only remove offers created by
+    # this fixture's actors, never an existing offer observed in their history.
+    Repo.query!(
+      "DELETE FROM audit_pricing_outcomes WHERE attempt_id IN (SELECT id FROM audit_pricing_attempts WHERE actor_id IN (SELECT id FROM accounts WHERE email = ANY($1::text[])))",
+      [emails]
+    )
+
+    %{rows: drafts} =
+      Repo.query!(
+        """
+        DELETE FROM audit_pricing_attempts
+        WHERE actor_id IN (SELECT id FROM accounts WHERE email = ANY($1::text[]))
+        RETURNING CASE WHEN operation = 'draft' THEN result_id END
+        """,
+        [emails]
+      )
+
+    Repo.query!(
+      "DELETE FROM audit_pricing_denials WHERE actor_id IN (SELECT id FROM accounts WHERE email = ANY($1::text[]))",
+      [emails]
+    )
+
+    draft_ids = for [id] when not is_nil(id) <- drafts, do: id
+    operations = Enum.uniq(operations ++ Enum.map(discovered, &hd/1) ++ draft_ids)
 
     %{rows: nonces} =
       Repo.query!(
@@ -1910,11 +1933,15 @@ defmodule NewYou.Proof.P805 do
         operations
       ])
 
+      Repo.query!("DELETE FROM commerce_allocation_approvals WHERE offer_id = ANY($1::uuid[])", [
+        operations
+      ])
+
       Repo.query!("DELETE FROM commerce_offer_versions WHERE id = ANY($1::uuid[])", [operations])
     end
 
     for table <-
-          ~w(entitlements_assessment_credit_evidence temperament_assessment_delivery_evidence) do
+          ~w(entitlements_assessment_credit_evidence temperament_assessment_delivery_evidence temperament_declarations) do
       Repo.query!(
         "DELETE FROM #{table} WHERE recipient_id IN (SELECT id FROM accounts WHERE email = ANY($1::text[]))",
         [emails]

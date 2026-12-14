@@ -252,6 +252,55 @@ defmodule NewYou.Commerce.AssessmentRecoveryTest do
     end)
   end
 
+  test "variable offer component corrections use accepted allocation after replacement and withdrawal" do
+    P805.with_fixture(fn ->
+      {payer, recipient} = ready_parties()
+      id = uuid()
+
+      {:ok, draft} =
+        draft_offer(:bundle, %{
+          price_version: "pricing-" <> id,
+          amount_minor: 57_100,
+          assessment_discount_minor: 2_800,
+          plan_discount_minor: 4_900
+        })
+
+      {:ok, bindings} = Commerce.PricingDisclosure.approvals(draft)
+      {:ok, _} = Commerce.OfferCatalogue.approve(approval(draft, bindings))
+      authority = parties(payer, recipient)
+      quote = quote!(authority, :bundle, :af)
+      {:ok, accepted} = OfferAdmission.accept(authority, acceptance(quote))
+      replacement = publish!(:bundle)
+      {:ok, _} = Commerce.OfferCatalogue.withdraw(withdrawal(replacement))
+      assert {:ok, ^quote} = OfferAdmission.read_quote(payer.credentials, quote.quote_id)
+      assert {:ok, ^accepted} = OfferAdmission.snapshot(payer.credentials, accepted.purchase_id)
+      observed = payment(accepted)
+      assert {:ok, _} = Commerce.apply_payment_observation(observed)
+
+      assert {:ok, %{kind: :component_end, amount_minor: 22_100, id: assessment_id}} =
+               SyntheticCorrections.observe_correction(
+                 correction(accepted, observed, 22_100, :assessment)
+               )
+
+      assert {:ok, %{kind: :component_end, amount_minor: 35_000, id: plan_id}} =
+               SyntheticCorrections.observe_correction(
+                 correction(accepted, observed, 35_000, :plan)
+               )
+
+      fresh_vm!(
+        "pricing_history",
+        accepted.purchase_id,
+        Jason.encode!(%{
+          quote_id: quote.quote_id,
+          price_version: quote.price_version,
+          disclosure_id: quote.disclosure_id,
+          assessment_id: assessment_id,
+          plan_id: plan_id
+        })
+      )
+    end)
+  end
+
   test "qualified component correction after repricing uses the accepted allocation and keeps an independent right" do
     P805.with_fixture(fn ->
       {payer, recipient} = ready_parties()
