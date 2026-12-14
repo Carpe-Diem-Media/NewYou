@@ -6,7 +6,7 @@
     "WELL-223"
   ],
   "implementation_revision": {
-    "git_sha": "0e1441ea7eb4af1a0af0ac38d85d38a15663a3c6",
+    "git_sha": "df80d78e1433cca07e920a415ebd2c3aba5acd47",
     "semantics": "Provider-disabled dispute intake, receipt and case recovery, source-specific correction, and local disclosure under independent revocable Finance and Audit grants."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -1383,7 +1383,7 @@
       "id": "cleanup",
       "path": "test/support/proof/p8_05.ex",
       "symbol": "defp cleanup_fixture_disputes",
-      "sha256": "75bc77e7ed54b80ade1cc97b773165d74a9a0c9e8de581dc05ebc53dadbcf688"
+      "sha256": "73a8ef6bd76b423a49858bc3b019995f7bf963d10a64da5449477eb72ebc12d9"
     },
     {
       "id": "discovery",
