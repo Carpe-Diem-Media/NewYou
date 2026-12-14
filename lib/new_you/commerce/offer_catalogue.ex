@@ -36,7 +36,7 @@ defmodule NewYou.Commerce.OfferCatalogue do
   @doc "Read current and historical synthetic offers after a fresh scoped access check."
   @spec history(map()) :: {:ok, [map()]} | {:error, atom()}
   def history(session) do
-    protected(session, :read, nil, nil, Ecto.UUID.generate(), %{}, fn ->
+    protected(session, :read, nil, nil, Ecto.UUID.generate(), %{}, fn _authority ->
       with {:ok, offers} <-
              OfferVersion |> Ash.Query.sort(created_at: :desc) |> Ash.read(authorize?: false),
            {:ok, approvals} <- Ash.read(AllocationApproval, authorize?: false) do
@@ -55,7 +55,7 @@ defmodule NewYou.Commerce.OfferCatalogue do
       :crypto.hash(:sha256, :erlang.term_to_binary(parsed, [:deterministic]))
       |> Base.encode16(case: :lower)
 
-    protected(session, :draft, nil, nil, request, %{terms_digest: digest}, fn ->
+    protected(session, :draft, nil, nil, request, %{terms_digest: digest}, fn _authority ->
       with {:ok, terms} <- parsed do
         Ash.create(OfferVersion, PricingTerms.version(terms), action: :draft, authorize?: false)
       end
@@ -65,9 +65,10 @@ defmodule NewYou.Commerce.OfferCatalogue do
   @doc "Approve only the exact immutable bundle allocation, without publishing it."
   @spec approve_allocation(map(), Ecto.UUID.t(), Ecto.UUID.t()) :: decision()
   def approve_allocation(session, id, request) do
-    protected(session, :allocation_approve, id, nil, request, %{}, fn ->
+    protected(session, :allocation_approve, id, nil, request, %{}, fn authority ->
       with {:ok, %{product: :bundle} = offer} <- pricing_draft(id),
            {:ok, nil} <- allocation(id),
+           :ok <- revalidate(session, :allocation_approve, authority),
            {:ok, _} <-
              Ash.create(AllocationApproval, %{id: request, offer_id: id},
                action: :approve,
@@ -75,6 +76,7 @@ defmodule NewYou.Commerce.OfferCatalogue do
              ) do
         {:ok, offer}
       else
+        {:error, :forbidden} = error -> error
         _ -> {:error, :stale}
       end
     end)
@@ -83,17 +85,18 @@ defmodule NewYou.Commerce.OfferCatalogue do
   @doc "Publish an exact draft only against its observed predecessor. Never revive a terminal version."
   @spec publish(map(), Ecto.UUID.t(), Ecto.UUID.t() | nil, Ecto.UUID.t()) :: decision()
   def publish(session, id, expected, request) do
-    protected(session, :approve, id, expected, request, %{}, fn ->
+    protected(session, :approve, id, expected, request, %{}, fn authority ->
       with {:ok, draft} <- pricing_draft(id),
            {:ok, current} <- approved(draft.product, "FOR UPDATE"),
            true <- (current && current.id) == expected,
            {:ok, split} <- approved_split(draft),
            {:ok, disclosures} <- PricingDisclosure.approvals(draft),
            attrs = Map.merge(disclosures, %{approval_id: request, allocation_approval_id: split}),
+           :ok <- revalidate(session, :approve, authority),
            %OfferVersion{} = offer <- publish(draft, current, attrs) do
         {:ok, offer}
       else
-        {:error, :allocation_required} = error -> error
+        {:error, reason} = error when reason in [:allocation_required, :forbidden] -> error
         _ -> {:error, :stale}
       end
     end)
@@ -102,12 +105,25 @@ defmodule NewYou.Commerce.OfferCatalogue do
   @doc "End the selected active version without selecting a previous price."
   @spec withdraw(map(), Ecto.UUID.t(), Ecto.UUID.t()) :: decision()
   def withdraw(session, id, request) do
-    protected(session, :withdraw, id, id, request, %{}, fn ->
-      case withdraw_locked(id, request) do
-        %OfferVersion{} = withdrawn -> {:ok, withdrawn}
+    protected(session, :withdraw, id, id, request, %{}, fn authority ->
+      with {:ok, %{state: :approved} = offer} <- locked(id),
+           :ok <- revalidate(session, :withdraw, authority),
+           %OfferVersion{} = withdrawn <- withdraw_offer(offer, request) do
+        {:ok, withdrawn}
+      else
+        {:error, :forbidden} = error -> error
         _ -> {:error, :stale}
       end
     end)
+  end
+
+  # Identity rows remain locked by Audit, but their deadlines can pass while
+  # Commerce waits for the draft or its predecessor.
+  defp revalidate(session, operation, authority) do
+    case Pricing.authorize(session, operation, true) do
+      {:ok, ^authority} -> :ok
+      _ -> {:error, :forbidden}
+    end
   end
 
   defp pricing_draft(id) do
@@ -146,7 +162,7 @@ defmodule NewYou.Commerce.OfferCatalogue do
           expected,
           request,
           changes,
-          effect,
+          fn -> effect.(authority) end,
           session
         )
 
@@ -307,17 +323,17 @@ defmodule NewYou.Commerce.OfferCatalogue do
         offer
 
       {:ok, %{state: :approved} = offer} ->
-        with {:ok, withdrawn} <-
-               Ash.update(offer, %{withdrawal_id: withdrawal},
-                 action: :withdraw,
-                 authorize?: false
-               ) do
-          withdrawn
-        end
+        withdraw_offer(offer, withdrawal)
 
       _ ->
         {:error, :offer_unavailable}
     end
+  end
+
+  defp withdraw_offer(offer, withdrawal) do
+    with {:ok, withdrawn} <-
+           Ash.update(offer, %{withdrawal_id: withdrawal}, action: :withdraw, authorize?: false),
+         do: withdrawn
   end
 
   defp locked(id) do

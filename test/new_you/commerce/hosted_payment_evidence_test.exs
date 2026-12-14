@@ -745,6 +745,63 @@ defmodule NewYou.Commerce.HostedPaymentEvidenceTest do
     end)
   end
 
+  test "legacy bundle review omits unsupported savings after standalone repricing and withdrawal" do
+    P805.with_fixture(fn ->
+      payer = verified_party()
+      establish_clear_eligibility(payer)
+      publish_browser_offer!(:assessment)
+      publish_browser_offer!(:plan)
+      bundle = publish_browser_offer!(:bundle)
+
+      {:ok, plan} =
+        draft_offer(:plan, %{
+          price_version: "pricing-" <> uuid(),
+          amount_minor: 20_000,
+          plan_list_minor: 20_000
+        })
+
+      {:ok, bindings} = Commerce.PricingDisclosure.approvals(plan)
+      {:ok, replacement} = Commerce.OfferCatalogue.approve(approval(plan, bindings))
+      _ = Plug.CSRFProtection.get_csrf_token()
+      state = Plug.CSRFProtection.dump_state()
+
+      for phase <- [:repriced, :withdrawn] do
+        if phase == :withdrawn do
+          assert {:ok, _} = Commerce.OfferCatalogue.withdraw(withdrawal(replacement))
+        end
+
+        for {locale, separator} <- [{"en", "."}, {"af", ","}] do
+          offers = checkout_request(payer, :get, "/checkout/" <> locale, %{}, state)
+          assert offers.status == 200
+          assert offers.resp_body =~ ~s(name="product" value="plan") == (phase == :repriced)
+          [_, csrf] = Regex.run(~r/name="_csrf_token"[^>]*value="([^"]+)"/, offers.resp_body)
+
+          review =
+            checkout_request(
+              payer,
+              :post,
+              "/checkout/" <> locale <> "/review",
+              %{"operation" => operation(), "product" => "bundle", "_csrf_token" => csrf},
+              state
+            )
+
+          assert review.status == 200
+
+          for amount <- [549, 200, 349],
+              do: assert(review.resp_body =~ "ZAR #{amount}#{separator}00")
+
+          refute review.resp_body =~ "compared with buying"
+          refute review.resp_body =~ "teenoor die afsonderlike"
+        end
+      end
+
+      assert {:ok, %{offer_id: id, discount_minor: 9_900}} =
+               Commerce.OfferCatalogue.effective(:bundle)
+
+      assert id == bundle.id
+    end)
+  end
+
   test "variable bundle versions render exact prices and allocations in both locales" do
     P805.with_fixture(fn ->
       payer = verified_party()

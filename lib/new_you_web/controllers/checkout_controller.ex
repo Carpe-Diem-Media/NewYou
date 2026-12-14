@@ -181,6 +181,7 @@ if Mix.env() == :test do
       end
     end
 
+    # A stored discount does not establish a same-version standalone comparison.
     defp allocation(%{product: :bundle} = quote, locale) do
       [
         text!("commerce.product.bundle.allocation.title", locale),
@@ -193,20 +194,10 @@ if Mix.env() == :test do
           "plan_component_amount" =>
             CheckoutCopy.amount(quote.components.plan.amount_minor, locale)
         })
-      ] ++ legacy_saving(quote, locale)
+      ]
     end
 
     defp allocation(_, _), do: []
-
-    defp legacy_saving(%{price_version: "pricing-" <> _}, _locale), do: []
-
-    defp legacy_saving(quote, locale) do
-      [
-        text!("commerce.product.catalogue.price.saving", locale, %{
-          "bundle_saving" => CheckoutCopy.amount(quote.discount_minor, locale)
-        })
-      ]
-    end
 
     defp text!(key, locale, tokens \\ %{}) do
       {:ok, value} = CheckoutCopy.fetch(key, locale, tokens)

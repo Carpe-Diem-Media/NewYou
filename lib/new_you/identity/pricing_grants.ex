@@ -41,8 +41,6 @@ defmodule NewYou.Identity.PricingGrants do
     end
 
     defp issue_locked(credentials, approval_id, subject_id, scope, approval_scope, expires_at) do
-      now = DateTime.utc_now()
-
       with {:ok, authority} <-
              PrivilegedAccess.authorize_locked(
                credentials,
@@ -53,6 +51,7 @@ defmodule NewYou.Identity.PricingGrants do
            true <- authority.actor.id != subject_id,
            true <- authority.grant.scope == approval_scope,
            true <- match?(%DateTime{}, expires_at),
+           now = DateTime.utc_now(),
            :gt <- DateTime.compare(expires_at, now),
            true <- DateTime.compare(expires_at, authority.grant.expires_at) != :gt,
            {:ok, grant} <-

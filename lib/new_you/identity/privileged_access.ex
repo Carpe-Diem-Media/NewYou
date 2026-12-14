@@ -131,7 +131,7 @@ defmodule NewYou.Identity.PrivilegedAccess do
          {:ok, %{session: session, token: token}} <-
            lock_session_after_account(credentials, actor, claims["sub"], claims["jti"]),
          {:ok, grant} <- lock_grant(grant_id),
-         true <- actor.mfa_enrollment_state == :active,
+         true <- capability != :pricing or session_current?(session, token),
          true <- valid_step_up?(session, actor, capability),
          true <- valid_grant?(grant, actor, target, capability),
          {:ok, %{"sub" => subject, "jti" => jti}, Account} <-
@@ -195,8 +195,8 @@ defmodule NewYou.Identity.PrivilegedAccess do
   def authorize_pricing_locked(credentials, scope) do
     with true <- @pricing_test_enabled,
          true <- Ash.DataLayer.in_transaction?(Account),
-         {:ok, %{actor: actor, session: session}} <- lock_current_session(credentials),
-         true <- valid_step_up?(session, actor, :pricing),
+         {:ok, %{actor: actor, session: session, token: token}} <-
+           lock_current_session(credentials),
          {:ok, [grant]} <-
            IdentityGrant
            |> Ash.Query.filter(
@@ -206,8 +206,10 @@ defmodule NewYou.Identity.PrivilegedAccess do
            |> Ash.Query.lock(:for_update)
            |> Ash.read(domain: NewYou.Identity, authorize?: false),
          true <- grant.target_account_id == actor.id and grant.approver_account_id != actor.id,
-         true <- current_pricing_grant?(grant),
          {:ok, approval} <- lock_grant(grant.approval_grant_id),
+         true <- session_current?(session, token),
+         true <- valid_step_up?(session, actor, :pricing),
+         true <- current_pricing_grant?(grant),
          true <- valid_pricing_approval?(approval, grant, scope) do
       {:ok, %{actor_id: actor.id, grant_id: grant.id, version: grant.version}}
     else
@@ -509,14 +511,16 @@ defmodule NewYou.Identity.PrivilegedAccess do
          true <- not_revoked?(jti),
          {:ok, [session]} <- lock_session(id, jti, account.id),
          {:ok, %{"sub" => ^subject, "jti" => ^jti}, Account} <- Jwt.verify(bearer, Account),
-         true <- session.state == :active,
-         true <-
-           before?(token.expires_at) and before?(session.expires_at) and
-             before?(session.idle_expires_at) do
+         true <- session_current?(session, token) do
       {:ok, %{token: token, session: session}}
     else
       _ -> unavailable()
     end
+  end
+
+  defp session_current?(session, token) do
+    session.state == :active and before?(token.expires_at) and
+      before?(session.expires_at) and before?(session.idle_expires_at)
   end
 
   defp verified_claims(%{token: bearer}) when is_binary(bearer) do
