@@ -63,6 +63,9 @@ if Mix.env() in [:dev, :test] do
     @doc false
     def compatibility(response, window) do
       case compatibility_page(response) do
+        {:ok, rows, :terminal} when window.feed == :refund ->
+          refund_counts(window, rows)
+
         {:ok, rows, :terminal} ->
           if Enum.all?(rows, &compatible?(window, &1)),
             do: {:ok, length(rows)},
@@ -97,6 +100,23 @@ if Mix.env() in [:dev, :test] do
     defp unique_members(list) when is_list(list), do: Enum.map(list, &unique_members/1)
     defp unique_members(value), do: value
 
+    defp refund_counts(window, rows) do
+      refunds =
+        for row <- rows,
+            {:ok, %{in_window: true, status: _} = refund} <-
+              [NewYou.Commerce.PaystackListRow.normalize(window, row)],
+            do: refund
+
+      count = length(rows)
+
+      if length(Enum.uniq_by(refunds, & &1.provider_object_id)) == count and
+           length(Enum.uniq_by(refunds, &String.downcase(&1.reference, :ascii))) == count do
+        {:ok, Enum.frequencies_by(refunds, & &1.status)}
+      else
+        {:error, :invalid_page}
+      end
+    end
+
     defp compatible?(window, row) do
       case NewYou.Commerce.PaystackListRow.normalize(window, row) do
         {:ok, %{in_window: true, contradictory: false, outcome: :succeeded}} ->
@@ -104,9 +124,6 @@ if Mix.env() in [:dev, :test] do
 
         {:ok, %{in_window: true, outcome: :reversed, contradictory: false, amount_minor: _}} ->
           row["channel"] == "card" and row["currency"] == "ZAR"
-
-        {:ok, %{in_window: true, status: :processed}} ->
-          true
 
         _ ->
           false
