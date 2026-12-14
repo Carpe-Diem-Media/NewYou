@@ -130,3 +130,58 @@ html:has(.desk__drawer[open]) { overflow: hidden; }
 .water-log span { width: var(--text-heading-md); block-size: var(--text-heading-md); }
 .desk summary { cursor: pointer; }
 .desk details[open] > summary { margin-bottom: var(--space-sm); }
+.pricing-workspace {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-lg);
+  font-variant-numeric: tabular-nums;
+}
+.pricing-workspace form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  align-items: end;
+  gap: var(--space-base);
+}
+.pricing-workspace label {
+  display: grid;
+  gap: var(--space-xs);
+  min-width: 0;
+  font-weight: var(--weight-medium);
+}
+.pricing-workspace :is(input, select) {
+  width: 100%;
+  min-width: 0;
+  min-height: var(--space-button-height);
+  padding-inline: var(--space-md);
+  border: var(--border-control);
+  border-radius: var(--radius-sm);
+}
+.pricing-workspace button {
+  padding: var(--space-sm) var(--space-base);
+  border-radius: var(--radius-sm);
+  background: var(--primary);
+  color: var(--on-primary);
+  font-weight: var(--weight-medium);
+}
+.pricing-workspace button:hover { background: var(--primary-hover); }
+.pricing-workspace button[phx-click=cancel] {
+  background: transparent;
+  color: inherit;
+  border: var(--border-control);
+}
+.pricing-workspace article {
+  padding-block: var(--space-base);
+  border-block-start: var(--design-border-width) solid var(--hairline);
+}
+.pricing-workspace h3 { font-weight: var(--weight-bold); }
+.pricing-workspace dl {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: var(--space-sm) var(--space-base);
+  margin-block: var(--space-base);
+}
+.pricing-workspace dd { min-width: 0; }
+.pricing-workspace [role=status] {
+  padding-inline-start: var(--space-md);
+  border-inline-start: calc(3 * var(--design-border-width)) solid var(--primary);
+}

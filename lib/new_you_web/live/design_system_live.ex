@@ -19,6 +19,8 @@ defmodule NewYouWeb.DesignSystemLive do
   import NewYouWeb.DesignSystemContracts
   import NewYouWeb.Components.Design.Icon
   import NewYouWeb.DesignSystemLayouts
+  import NewYouWeb.DesignSystemSections, only: [section_layouts: 1]
+  import NewYouWeb.DesignSystemPhotos
   import NewYouWeb.DesignSystemComponents
   import NewYouWeb.DesignSystemTypography
 
@@ -87,6 +89,9 @@ defmodule NewYouWeb.DesignSystemLive do
         into: %{},
         do: {key, value}
   end
+
+  defp display_url(:frames, _params), do: "/dev/frames"
+  defp display_url(:frame_preview, _params), do: "/dev/frames/preview"
 
   defp display_url(action, params) do
     path = if action == :preview, do: "/dev/design-system/preview", else: "/dev/design-system"

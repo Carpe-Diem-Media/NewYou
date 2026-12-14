@@ -16,6 +16,8 @@ defmodule NewYouWeb.PrivacyTelemetryTest do
     "/dev/participant/progress",
     "/dev/participant/health",
     "/dev/participant/care",
+    "/dev/frames",
+    "/dev/frames/preview",
     "/dev/operations",
     "/dev/operations/participants",
     "/dev/operations/health",
@@ -314,11 +316,18 @@ defmodule NewYouWeb.PrivacyTelemetryTest do
       |> Enum.uniq()
 
     assert views == [
+             NewYouWeb.PricingLive,
              NewYouWeb.DashboardLive,
              NewYouWeb.OperationsLive,
              NewYouWeb.ParticipantLive,
              NewYouWeb.DesignSystemLive
            ]
+
+    assert {_, _, options} = List.keyfind(@endpoint.__sockets__(), "/live", 0)
+
+    for transport <- [:websocket, :longpoll] do
+      assert options[transport][:connect_info][:session][:store] == NewYouWeb.PricingTransport
+    end
   end
 
   test "production compiles neither guide dispatch nor its sessionless transport" do
@@ -342,7 +351,7 @@ defmodule NewYouWeb.PrivacyTelemetryTest do
     boundary = Module.concat(NewYouWeb, "DesignSystemProductionBoundary")
     endpoint = Module.concat(NewYouWeb, "DesignSystemProductionEndpoint")
 
-    for path <- @preview_paths do
+    for path <- ["/operations/pricing" | @preview_paths] do
       conn = Phoenix.ConnTest.build_conn(:get, path)
       assert boundary.call(conn, []).status == 404
     end
