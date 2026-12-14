@@ -17,7 +17,7 @@
     "WELL-143"
   ],
   "implementation_revision": {
-    "git_sha": "e70975359f22e7faa676411d3f8ec25bcd9fa9d0",
+    "git_sha": "81f66ed43629e513e48e7ffa63dd661380691320",
     "semantics": "WELL-131 replaces the starter entry with the existing governed registration composition, adds Content-owned current development eligibility to presentation and Identity acceptance, and proves the ordinary EN/AF journey. Existing durable registration, PMR, verification, Communications and Audit lifecycles are reused unchanged. Master Gate correction validates both complete approved legal-context lists, independent of order, rejecting unexpected scope, removed prohibitions, overlap, duplicates and malformed metadata. WELL-134 refreshes the shared browser-boundary source after global endpoint redaction, explicit legal dispatch, unknown-path denial and bounded parser-error handling. Domain registration/recovery ownership and durable lifecycle are unchanged. WELL-112 retains the registration and verification owner interfaces and exact semantic copy while using the shared native controls and approved font policy. The shared router/boundary also declares an isolated DEV-only design guide; no registration transaction, eligibility rule or Account lifecycle is changed. WELL-114 changes test observations only: fixture queries filter before hydration, registration inputs are unique, and global Session/token maintenance proofs use rollback to preserve retained data. Business ownership and lifecycle are unchanged. Source-linked proof and refreshed hashes do not certify runtime completion, merge or resulting main. WELL-136 refreshes shared source references after independent semantic review; this mapped capability remains unchanged. WELL-156 refreshes locators in shared source files. The new ordinary primary-email-change routes and context do not change this capability contract. WELL-143 extends shared TEST creation ownership to MessageIntent and Session identifiers. Magic request observations and full-row Token/Session fingerprints exclude independent fixtures while retaining unexpected owned consequences. Maintenance proof separately checks foreign expired rows are restored after actual global maintenance rollback. P815 retains reset operation and account identifiers before JTI-based delivery. Production lifecycle and fixed proof inventory are unchanged; this evidence does not clear the unresolved P809 canonical failure. WELL-189 refreshes shared source references. The mapped behavior is unchanged."
   },
   "authoritative_domain": "NewYou.Identity",
@@ -671,7 +671,7 @@
       "id": "identity",
       "path": "lib/new_you/identity.ex",
       "symbol": "def register(request)",
-      "sha256": "a8dd2645773ce96fd8f544336899a09bde56180bd1447a761c14d1a90a93d4ba"
+      "sha256": "8949277e30a0311946d69cc4e46f300696d772bfa575067c238e406a94051930"
     },
     {
       "id": "accept",
@@ -737,7 +737,7 @@
       "id": "controller",
       "path": "lib/new_you_web/controllers/registration_controller.ex",
       "symbol": "def create(",
-      "sha256": "1799025a7ba59a7ebcc29193e775c5f86282ddcab18d816bedab28ae0724284c"
+      "sha256": "02948a374f7354c8d5fb6c0babf6b54e37689c0b3177da2288565ad00ca62a85"
     },
     {
       "id": "account",

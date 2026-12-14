@@ -1,0 +1,36 @@
+<.auth_shell
+  title={Pending.text!("identity.login.verification_pending.title", @locale)}
+  locale={@locale}
+>
+  <p
+    id="sign-in-verification-pending"
+    role="status"
+    class="max-w-prose text-design-body-sm leading-design-body-sm"
+  >
+    {Pending.text!("identity.login.unverified", @locale)}
+  </p>
+  <.form
+    :if={@resend_available?}
+    for={%{}}
+    action="/verification/resend"
+    method="post"
+    id="verification-resend-form"
+    class="grid w-full max-w-prose gap-design-base justify-items-start"
+  >
+    <p class="text-design-body-sm leading-design-body-sm">
+      {Pending.text!("identity.login.verification_pending.resend_prompt", @locale)}
+    </p>
+    <input type="hidden" name="resend[operation_id]" value={@resend_operation_id} />
+    <input type="hidden" name="resend[preferred_language]" value={@locale} />
+    <input type="hidden" name="resend[email]" value={@email} />
+    <.primary_button type="submit" adaptive>{Pending.text!(
+      "identity.verification.resend.action",
+      @locale
+    )}</.primary_button>
+  </.form>
+  <a
+    id="verification-pending-back"
+    href={"/login?locale=#{@locale}"}
+    class="min-h-11 w-fit content-center text-design-body-xs leading-design-body-xs text-design-ink underline decoration-design-primary underline-offset-4 hover:text-design-primary active:text-design-primary-deep focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-design-primary"
+  >{Pending.text!("identity.login.verification_pending.back", @locale)}</a>
+</.auth_shell>

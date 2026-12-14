@@ -239,6 +239,12 @@ defmodule NewYouWeb.RegistrationController do
     end
   end
 
+  @doc false
+  # Lets the WELL-329 sign-in pending view offer the existing resend only when
+  # this controller would accept it.
+  @spec resend_available?() :: boolean()
+  def resend_available?, do: development_browser_enabled?()
+
   defp development_browser_enabled? do
     :erlang.andalso(
       @development_environment,

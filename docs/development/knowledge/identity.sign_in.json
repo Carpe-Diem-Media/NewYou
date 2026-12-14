@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "capability_id": "identity.sign_in",
-  "purpose": "WELL-134 bounded FP-001 EN/AF development sign-in and current-session protected access. This source map grants no release or review approval. WELL-163 adds a current-use Session inventory and revocation of one other Session on the same Account. WELL-170 adds development-only global sign-out with fresh purpose-bound password and applicable TOTP proof. WELL-177 adds a bounded self-display of the presenting Session holder's current Platform Member Reference in English and Afrikaans.",
+  "purpose": "WELL-134 bounded FP-001 EN/AF development sign-in and current-session protected access. This source map grants no release or review approval. WELL-163 adds a current-use Session inventory and revocation of one other Session on the same Account. WELL-170 adds development-only global sign-out with fresh purpose-bound password and applicable TOTP proof. WELL-177 adds a bounded self-display of the presenting Session holder's current Platform Member Reference in English and Afrikaans. WELL-329 adds a bounded verification-pending outcome to browser password sign-in: only after the current correct password is re-proven under the Account lock, an otherwise eligible Account blocked solely by an unverified email address sees the owner-approved EN/AF pending view with the existing neutral resend; no Session, Token or message is created by the attempt.",
   "implementing_tickets": [
     "WELL-134",
     "WELL-112",
@@ -11,10 +11,11 @@
     "WELL-163",
     "WELL-170",
     "WELL-177",
-    "WELL-187"
+    "WELL-187",
+    "WELL-329"
   ],
   "implementation_revision": {
-    "git_sha": "e70975359f22e7faa676411d3f8ec25bcd9fa9d0",
+    "git_sha": "51ca6e93ba1b280e58dfad855e860e48b0c46ef5",
     "semantics": "Snapshot of the committed WELL-134 application and proof source. This map is descriptive; inspect current source, routed authority and live Plane before reuse. WELL-134 author review strengthens the shared browser boundary: all endpoint events are redacted, legal routes avoid router telemetry, unknown routes fail closed, and parsing/method handling runs inside bounded class-only failure handling. Master Gate AC-12 correction verifies the same artifact bytes before embedding and both pinned sources at compile time, retaining runtime fail-closed eligibility. Ordinary browser proof now doubles computed text sizes at each of five widths and restores inline styles. WELL-112 preserves both session CSP directives, the owning sign-in interfaces and the encrypted Identity cookie transport. The shared endpoint/boundary isolates the DEV-only guide with a fresh rendering connection and a cookie-free, origin-checked LiveView transport. The normal /live socket and sign-in controller dispatch remain unchanged. WELL-114 changes test observations only: fixture queries filter before hydration, registration inputs are unique, and global Session/token maintenance proofs use rollback to preserve retained data. Business ownership and lifecycle are unchanged. Source-linked proof and refreshed hashes do not certify runtime completion, merge or resulting main. WELL-136 refreshes shared source references after independent semantic review; this mapped capability remains unchanged. WELL-156 refreshes locators in shared source files. The new ordinary primary-email-change routes and context do not change this capability contract. The WELL-156 correction refreshes its shared source locators. WELL-143 extends shared TEST creation ownership to MessageIntent and Session identifiers. Magic request observations and full-row Token/Session fingerprints exclude independent fixtures while retaining unexpected owned consequences. Maintenance proof separately checks foreign expired rows are restored after actual global maintenance rollback. P815 retains reset operation and account identifiers before JTI-based delivery. Production lifecycle and fixed proof inventory are unchanged; this evidence does not clear the unresolved P809 canonical failure. WELL-86 scopes interrupted Session issuance rollback to creation-owned full-row Token/Session fingerprints and retains failed assertion labels with boolean matches before raising. Permanent independent-owner and unexpected-owned-consequence tests preserve all existing guards and foreign rows. Backend absence is observed separately; no wait or retry is added. This repairs a demonstrated false-inclusion mechanism, without claiming attribution of historical intermittent failures or canonical success. WELL-163 adds a bounded EN/AF participant Session inventory and individual remote revocation with material Audit E2. WELL-170 serializes global termination with issuance under the Account lock, reuses reset's linked-token and device invalidation actions, and establishes Audit E2 within the same transaction. The PR #292 review follow-up extends the proof without changing the application transaction or policy. WELL-177 adds a current self-only PMR projection inside the existing Account, Token and Session lock boundary. The protected browser response displays the projection in the selected locale with a local clipboard control. The protected controller removes the PMR assign after Phoenix renders and before sending so Bandit request telemetry cannot retain the reference. WELL-187 adds locale-exact ordinary Recovery discovery to sign-in, gated by the existing Recovery entry and approved Content reader. WELL-189 refreshes shared source references. The mapped behavior is unchanged. WELL-210 refreshes the shared browser proof source references after the Recovery packet path moved to v0.3.0. The mapped behavior is unchanged. WELL-270 refreshes shared source references after magic-login request execution moved into the private BoundedRequest helper. The mapped behavior is unchanged. WELL-275 binds magic-login proofs to credential_version and security_version with a v2 namespace. A committed generation advance permanently invalidates earlier proof delivery and consumption, including after security-hold release; v1 bindings fail closed. A queued magic-login intent whose proof was generation-invalidated before execution closes terminally as source_invalid without provider invocation; provider I/O already fenced after admission is not retroactively cancelled. The underlying proof remains purpose-scoped and fresh issuance uses existing eligibility rules. FP-003 E01 (PR #373) refreshes the shared browser proof reference after it reads the v0.4.0 Recovery packet path. The mapped behavior is unchanged."
   },
   "authoritative_domain": "Identity",
@@ -54,6 +55,16 @@
       "source_ids": [
         "session_revocation_audit",
         "session_revocation_audit_interface"
+      ]
+    },
+    {
+      "domain": "Content",
+      "interface": "NewYou.Content.LoginVerificationPendingCopy.available?/0 and text!/2",
+      "ownership": "Exact WELL-329 owner-approved development wording (NEWYOU-LOGIN-VERIFICATION-PENDING-EN-AF-V1.0, decision 3e70e85f-14ca-4d02-aa39-b61211ac903f). It narrowly succeeds the WELL-134 C-01 identity.login.unverified prohibition for the correct-password context only; WELL-134 evidence is unchanged. identity.verification.resend.action keeps the registry's existing bytes. The pinned COPY_REGISTRY.json and verification-pending.yaml are not edited, because EntryCopy pins their bytes.",
+      "source_ids": [
+        "pending_copy",
+        "pending_approval",
+        "pending_payload"
       ]
     }
   ],
@@ -417,6 +428,31 @@
         "self_member_reference_guard",
         "password_web"
       ]
+    },
+    {
+      "module": "NewYou.Identity",
+      "function": "sign_in_with_password",
+      "arity": 2,
+      "visibility": "supported",
+      "arguments": [
+        "Untrusted email",
+        "Transient password"
+      ],
+      "returns": [
+        "{:ok, %{session_id: id, token: bearer}}",
+        "{:error, :verification_pending}",
+        "{:error, :authentication_unavailable}"
+      ],
+      "side_effects": [
+        "Same as authenticate_password/2 for issuance. The pending outcome writes nothing: no Session, Token, message or verification change."
+      ],
+      "source_ids": [
+        "sign_in_interface",
+        "pending_guard"
+      ],
+      "caller_constraints": [
+        "Browser sign-in only. Render the pending outcome without a Session and keep every other failure generic. Other callers use authenticate_password/2."
+      ]
     }
   ],
   "persistence": [
@@ -603,6 +639,14 @@
         "self_member_reference_template",
         "self_member_reference_copy",
         "self_member_reference_clipboard"
+      ]
+    },
+    {
+      "summary": "WELL-329: POST /login calls Identity.sign_in_with_password/2. {:error, :verification_pending} renders password_session_html/verification_pending without a Session; its resend form posts to the existing /verification/resend (RegistrationController.resend -> Identity.resend_verification_by_email/1) and is shown only when RegistrationController.resend_available?/0. No GET route renders the pending view.",
+      "source_ids": [
+        "pending_web",
+        "pending_template",
+        "resend_gate"
       ]
     }
   ],
@@ -810,6 +854,14 @@
         "self_member_reference_test",
         "password_web_test"
       ]
+    },
+    {
+      "summary": "WELL-329 pending outcome is decided by Identity under the Account FOR UPDATE lock after Argon2 verification, matching canonical email and unchanged password hash, and only when credential active, Account open and posture normal. Unknown, wrong, malformed, restricted, changed or ambiguous attempts keep :authentication_unavailable and the generic page. authenticate_password/2 still collapses pending to :authentication_unavailable for other callers. Request parameters cannot assert the outcome.",
+      "source_ids": [
+        "pending_guard",
+        "pending_identity_test",
+        "pending_web_test"
+      ]
     }
   ],
   "concurrency": [
@@ -855,6 +907,12 @@
         "password",
         "self_member_reference_guard",
         "self_member_reference_test"
+      ]
+    },
+    {
+      "summary": "WELL-329: a hold, password hash change or email change committed while sign-in waits for the Account lock yields the generic failure and writes nothing.",
+      "source_ids": [
+        "pending_identity_test"
       ]
     }
   ],
@@ -1247,6 +1305,53 @@
       "source_ids": [
         "magic_security_generation_test"
       ]
+    },
+    {
+      "path": "test/new_you/identity/password_sign_in_verification_pending_test.exs",
+      "cases": [
+        "correct password on an otherwise eligible unverified Account is verification pending",
+        "unknown, wrong, malformed and restricted attempts stay non-enumerating",
+        "verified Accounts still sign in normally through the pending-aware interface",
+        "verification committed while sign-in waits for the Account lock issues exactly one Session",
+        "a concurrent hold/credential/email change while waiting for the Account lock fails generic"
+      ],
+      "proves": "Identity owner decides verification-pending only after current correct password under the Account lock; restricted, wrong, unknown, malformed and concurrent hold, credential or email changes stay generic and write nothing. Verification committed before the locked read permits exactly one Session.",
+      "limits": "Shared TEST, synthetic Accounts. Does not measure response timing.",
+      "source_ids": [
+        "pending_identity_test",
+        "pending_guard"
+      ]
+    },
+    {
+      "path": "test/new_you_web/controllers/login_verification_pending_test.exs",
+      "cases": [
+        "correct password on an unverified Account renders the approved EN/AF pending view",
+        "wrong, unknown, restricted and client-asserted attempts keep the generic response",
+        "the pending view's resend uses the existing neutral recovery and creates no Session"
+      ],
+      "proves": "Exact EN/AF pending view, no Session/Token/cookie or message from the attempt, generic page for every other case, no GET or parameter path to the view, resend reuses the neutral idempotent owner interface and supersedes the earlier proof.",
+      "limits": "Phoenix ConnTest without a browser engine; Chromium was not driven for this view.",
+      "source_ids": [
+        "pending_web_test",
+        "pending_web",
+        "resend_gate"
+      ]
+    },
+    {
+      "path": "test/new_you/content/login_verification_pending_copy_test.exs",
+      "cases": [
+        "serves every exact approved EN/AF string without fallback",
+        "a tampered or out-of-scope payload is rejected at compile time",
+        "missing, changed or withdrawn runtime artifacts stop consumption"
+      ],
+      "proves": "Exact approved bytes, canonical digests, compile-time tamper/scope rejection and runtime missing/changed/withdrawn fail-closed behaviour.",
+      "limits": "Development builds only; no production or publication eligibility.",
+      "source_ids": [
+        "pending_copy",
+        "pending_approval",
+        "pending_payload",
+        "pending_copy_test"
+      ]
     }
   ],
   "safe_extensions": [
@@ -1324,13 +1429,13 @@
       "id": "identity",
       "path": "lib/new_you/identity.ex",
       "symbol": "def authenticate_password",
-      "sha256": "a8dd2645773ce96fd8f544336899a09bde56180bd1447a761c14d1a90a93d4ba"
+      "sha256": "8949277e30a0311946d69cc4e46f300696d772bfa575067c238e406a94051930"
     },
     {
       "id": "password",
       "path": "lib/new_you/identity/password_session.ex",
       "symbol": "def authorize",
-      "sha256": "f56f7e1f27cb50763da938185405eefedbba0e97eef7139d4c9c143441f98ae1"
+      "sha256": "df9a3860bc6120b7c9c09c68535a58d89dca989030582d018e5f46480271dfcd"
     },
     {
       "id": "magic",
@@ -1360,7 +1465,7 @@
       "id": "password_web",
       "path": "lib/new_you_web/controllers/password_session_controller.ex",
       "symbol": "def protected",
-      "sha256": "92b5e7adbee8e5e61bac91d81878ed4f892c9c6d6b376226dbf276be16283723"
+      "sha256": "87d5f476968781900eabead760826a93065193cf5296b8ec55b29dd0a6d13038"
     },
     {
       "id": "magic_web",
@@ -1612,7 +1717,7 @@
       "id": "session_test_acknowledgement",
       "path": "lib/new_you/identity/password_session.ex",
       "symbol": ":lose_revocation_acknowledgement",
-      "sha256": "f56f7e1f27cb50763da938185405eefedbba0e97eef7139d4c9c143441f98ae1"
+      "sha256": "df9a3860bc6120b7c9c09c68535a58d89dca989030582d018e5f46480271dfcd"
     },
     {
       "id": "session_inventory_copy_test",
@@ -1732,13 +1837,13 @@
       "id": "self_member_reference_interface",
       "path": "lib/new_you/identity.ex",
       "symbol": "def self_member_reference(credentials)",
-      "sha256": "a8dd2645773ce96fd8f544336899a09bde56180bd1447a761c14d1a90a93d4ba"
+      "sha256": "8949277e30a0311946d69cc4e46f300696d772bfa575067c238e406a94051930"
     },
     {
       "id": "self_member_reference_guard",
       "path": "lib/new_you/identity/password_session.ex",
       "symbol": "defp member_reference_locked",
-      "sha256": "f56f7e1f27cb50763da938185405eefedbba0e97eef7139d4c9c143441f98ae1"
+      "sha256": "df9a3860bc6120b7c9c09c68535a58d89dca989030582d018e5f46480271dfcd"
     },
     {
       "id": "self_member_reference_template",
@@ -1750,7 +1855,7 @@
       "id": "self_member_reference_copy",
       "path": "lib/new_you_web/controllers/password_session_html.ex",
       "symbol": "def member_reference_copy(\"af\")",
-      "sha256": "5cc16ca4160c001b544da9c9150824a69c7c5475c12ea0f443afc9d203a6d721"
+      "sha256": "eb92916e25b7a6813f32355e157f15ef7b18da76f5b5a56cb38e4e211057a63f"
     },
     {
       "id": "self_member_reference_clipboard",
@@ -1811,6 +1916,72 @@
       "path": "test/new_you/identity/magic_login_security_generation_test.exs",
       "symbol": "NewYou.Identity.MagicLoginSecurityGenerationTest",
       "sha256": "8f161c10219dc93b651ae31b67903bcee8aa44deab8d22380ca17d8ce7746ea0"
+    },
+    {
+      "id": "sign_in_interface",
+      "path": "lib/new_you/identity.ex",
+      "symbol": "def sign_in_with_password",
+      "sha256": "8949277e30a0311946d69cc4e46f300696d772bfa575067c238e406a94051930"
+    },
+    {
+      "id": "pending_guard",
+      "path": "lib/new_you/identity/password_session.ex",
+      "symbol": "defp sign_in_eligibility",
+      "sha256": "df9a3860bc6120b7c9c09c68535a58d89dca989030582d018e5f46480271dfcd"
+    },
+    {
+      "id": "pending_web",
+      "path": "lib/new_you_web/controllers/password_session_controller.ex",
+      "symbol": "defp verification_pending",
+      "sha256": "87d5f476968781900eabead760826a93065193cf5296b8ec55b29dd0a6d13038"
+    },
+    {
+      "id": "pending_template",
+      "path": "lib/new_you_web/controllers/password_session_html/verification_pending.html.heex",
+      "symbol": "verification-resend-form",
+      "sha256": "8765afac363c68fa108a02cf4d5beddfcbd8991494ca456ba015b99d747e1247"
+    },
+    {
+      "id": "resend_gate",
+      "path": "lib/new_you_web/controllers/registration_controller.ex",
+      "symbol": "def resend_available?",
+      "sha256": "02948a374f7354c8d5fb6c0babf6b54e37689c0b3177da2288565ad00ca62a85"
+    },
+    {
+      "id": "pending_copy",
+      "path": "lib/new_you/content/login_verification_pending_copy.ex",
+      "symbol": "def available?",
+      "sha256": "0872133285fa20250e2c3ca5ffdc3cfb6ac98484d8a766f75d797124aa2499b5"
+    },
+    {
+      "id": "pending_approval",
+      "path": "docs/development/fixtures/well329-login-verification-pending-owner-approval.json",
+      "symbol": "3e70e85f-14ca-4d02-aa39-b61211ac903f",
+      "sha256": "c766d2ed40bb5fec6585c2f1df190c87f26a45db0dbfbb9b2089e8a926cc3e85"
+    },
+    {
+      "id": "pending_payload",
+      "path": "docs/development/fixtures/well329-login-verification-pending-v1.0.json",
+      "symbol": "NEWYOU-LOGIN-VERIFICATION-PENDING-EN-AF-V1.0",
+      "sha256": "cae8376dda3759c142d16ceb2c611fa3c88b4207fc4e9d994e1f96290ff735ad"
+    },
+    {
+      "id": "pending_identity_test",
+      "path": "test/new_you/identity/password_sign_in_verification_pending_test.exs",
+      "symbol": "fails generic",
+      "sha256": "fa1ae253ae9105c286ca45a7666bf0f7e33638f4106d03697f0b1728389a1412"
+    },
+    {
+      "id": "pending_web_test",
+      "path": "test/new_you_web/controllers/login_verification_pending_test.exs",
+      "symbol": "client-asserted",
+      "sha256": "89b1b04743dc8f82f77f2aa3e10075d2dd3618b63626b4aab9f598e696ec51c3"
+    },
+    {
+      "id": "pending_copy_test",
+      "path": "test/new_you/content/login_verification_pending_copy_test.exs",
+      "symbol": "withdrawn runtime artifacts",
+      "sha256": "444ea5349dfdc6127d4e1602b7da8264e759ede4c8ef35be0153efa7159fdf76"
     }
   ]
 }
