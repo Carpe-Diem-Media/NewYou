@@ -7,7 +7,7 @@
     "WELL-326"
   ],
   "implementation_revision": {
-    "git_sha": "754a0c6e54b535dd80c9c3fc3e763ac5342e7bc9",
+    "git_sha": "da412573c03d865d2c443538f8baf24c997eef81",
     "semantics": "FP-003 VS-01 T01 and T02. Only settled fixture Plan sources, current synthetic permission and scoped v0.1.1 copy allow the TEST journey."
   },
   "authoritative_domain": "Temperament",
@@ -23,10 +23,11 @@
     },
     {
       "domain": "Entitlements",
-      "interface": "locked_declaration_source/1",
+      "interface": "declaration_purchase/1 and locked_declaration_source/1",
       "ownership": "Checks a held Plan right for the exact paid recipient and excludes withheld, suspended and ended access.",
       "source_ids": [
-        "rights"
+        "rights",
+        "discovery"
       ]
     },
     {
@@ -219,13 +220,14 @@
   ],
   "request_flow": [
     {
-      "summary": "GET /temperament/en or /temperament/af in TEST. A lone visible Plan identifies the source on first entry. A positive owner read binds that purchase in the encrypted session. Save and choose are separate POST intents. Pause and resume recheck access. POST /temperament/:locale/continue requires the same current choice and ends at a read-only summary.",
+      "summary": "GET /temperament/en or /temperament/af in TEST. Unbound entry reads up to three held Plan rights. A third row denies discovery. With at most two, exactly one must be visible and the locked source must be exercisable. A positive owner read binds that purchase in the encrypted session. Save and choose are separate POST intents. Pause and resume recheck access. POST /temperament/:locale/continue requires the same current choice and ends at a read-only summary.",
       "source_ids": [
         "dispatch",
         "browser",
         "copy",
         "journey",
-        "view"
+        "view",
+        "discovery"
       ]
     },
     {
@@ -345,12 +347,13 @@
       ]
     },
     {
-      "summary": "Only the exact approved TEST copy is available. Encrypted form intents bind the session, purchase, language path, action and copy digest. Current owner checks still apply to every operation. No protected response caching or raw dispatch telemetry.",
+      "summary": "Only the exact approved TEST copy is available. Encrypted form intents bind the session, purchase, language path, action and copy digest. Current owner checks still apply to every operation. No protected response caching or raw dispatch telemetry. The TEST declaration boundary retains the consumed transport on malformed input and scrubs the returned connection after response callbacks, including rejected paths and queries.",
       "source_ids": [
         "copy",
         "dispatch",
         "browser",
-        "actions"
+        "actions",
+        "transport"
       ]
     }
   ],
@@ -411,15 +414,21 @@
         "AC017/036/057/070",
         "AC067/072 B-D",
         "AC070 actual recovery",
-        "AC072 missing approved variant"
+        "AC072 missing approved variant",
+        "AC043 Bandit stop",
+        "AC067 unbound discovery"
       ],
-      "proves": "Eight origin, product and locale paths, current source, denied changes, unselected recovery, real competing PostgreSQL requests, fresh reads after lost responses and unchanged rights.",
+      "proves": "Eight origin, product and locale paths, current source, denied changes, unselected recovery, real competing PostgreSQL requests, fresh reads after lost responses and unchanged rights. A loopback HTTP control detects sentinels in Bandit stop metadata. Supported, rejected and malformed declaration requests exclude them. Arity-only tracing bounds ambiguous discovery to nine statements with three and ten held rights, including contested sources.",
       "limits": "Isolated synthetic fixtures. Process recovery on one database, no provider, scoring or downstream application.",
       "source_ids": [
         "endpoint_test",
         "race",
         "actions",
-        "browser"
+        "browser",
+        "discovery",
+        "transport",
+        "stop_test",
+        "budget_test"
       ]
     },
     {
@@ -529,7 +538,7 @@
       "id": "rights",
       "path": "lib/new_you/entitlements.ex",
       "symbol": "def locked_declaration_source",
-      "sha256": "f4959a96c34f1e35d8f449780a0c8930b6c46f9c17ed474bc99007643ed99483"
+      "sha256": "78c2116a346fe268b505d08c6ec9fb765700f1ef118ad5c0f5f266f67361a664"
     },
     {
       "id": "source",
@@ -547,7 +556,7 @@
       "id": "test",
       "path": "test/new_you/temperament/declarations_test.exs",
       "symbol": "test \"AC067 rejected inserts",
-      "sha256": "bb982467d16e619357abccb534d947546263a296abbbbcc4caf391c49e915cb0"
+      "sha256": "50a96f487456d1a1f4414c3160e6cb7e5d86c0395423ddd5b3992ec80a9a2a5c"
     },
     {
       "id": "journey",
@@ -559,13 +568,13 @@
       "id": "browser",
       "path": "lib/new_you_web/controllers/declared_profile_controller.ex",
       "symbol": "defp display",
-      "sha256": "51cdfc67804c91ff6088949e3451a839804936180f71644dce3fc4b3f4012f2d"
+      "sha256": "59521ef7f1b2c954861917ce6a46b4f6728568472f77371aa4ec2ea860213a24"
     },
     {
       "id": "dispatch",
       "path": "lib/new_you_web/registration_boundary.ex",
       "symbol": "NewYouWeb.DeclaredProfileController",
-      "sha256": "1e5f426e2519a3f044661edc928a8a2d4b0434aab1e45c1fcc97ac0120a5df71"
+      "sha256": "8951ecbb833f8c30788859414a3a2724dff74fe6181a4d6ffa72cd24c771157a"
     },
     {
       "id": "view",
@@ -583,13 +592,13 @@
       "id": "race",
       "path": "test/support/proof/declaration_fixtures.ex",
       "symbol": "def contend",
-      "sha256": "360e77dd1067fc87af3cb9b94eb51d550bc58bb7955a9411b652773b585ad2d9"
+      "sha256": "bddd21bc743a7b447a7bbb507a8d1f112dd6d000094cfbc01586a91af41421a4"
     },
     {
       "id": "endpoint_test",
       "path": "test/new_you_web/controllers/declared_profile_controller_test.exs",
       "symbol": "AC067/072 B-D",
-      "sha256": "356feb9f43f70fcab874cf3d476c26f684607e09b29878ce517cc94f5745749b"
+      "sha256": "f545989f00595be8c1d04e66aa6fb26991cbf63463e703b31b5bf1fee9a6df99"
     },
     {
       "id": "browser_test",
@@ -602,6 +611,30 @@
       "path": "test/proof/well326_profile_browser.mjs",
       "symbol": "stage = 'handoff'",
       "sha256": "cc2a528ac37cc611f610d9726c938a2901d75ac2da93ff9a115acf87e063579a"
+    },
+    {
+      "id": "discovery",
+      "path": "lib/new_you/entitlements.ex",
+      "symbol": "def declaration_purchase",
+      "sha256": "78c2116a346fe268b505d08c6ec9fb765700f1ef118ad5c0f5f266f67361a664"
+    },
+    {
+      "id": "transport",
+      "path": "lib/new_you_web/registration_boundary.ex",
+      "symbol": "def declaration_body",
+      "sha256": "8951ecbb833f8c30788859414a3a2724dff74fe6181a4d6ffa72cd24c771157a"
+    },
+    {
+      "id": "stop_test",
+      "path": "test/new_you_web/controllers/declared_profile_controller_test.exs",
+      "symbol": "AC043 Bandit stop",
+      "sha256": "f545989f00595be8c1d04e66aa6fb26991cbf63463e703b31b5bf1fee9a6df99"
+    },
+    {
+      "id": "budget_test",
+      "path": "test/new_you_web/controllers/declared_profile_controller_test.exs",
+      "symbol": "AC067 unbound discovery",
+      "sha256": "f545989f00595be8c1d04e66aa6fb26991cbf63463e703b31b5bf1fee9a6df99"
     }
   ]
 }
