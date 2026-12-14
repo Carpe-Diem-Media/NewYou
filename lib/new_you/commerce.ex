@@ -18,6 +18,7 @@ defmodule NewYou.Commerce do
     resource NewYou.Commerce.HostedPaymentReceipt
     resource NewYou.Commerce.PaystackVerifyGate
     resource NewYou.Commerce.OfferVersion
+    resource NewYou.Commerce.AllocationApproval
     resource NewYou.Commerce.PurchaseQuote
     resource NewYou.Commerce.AssessmentAdmission
     resource VerifiedPayment

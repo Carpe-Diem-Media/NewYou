@@ -12,8 +12,8 @@
     "WELL-289"
   ],
   "implementation_revision": {
-    "git_sha": "df80d78e1433cca07e920a415ebd2c3aba5acd47",
-    "semantics": "WELL-219 fixture receipt, WELL-191 DEV-only Voelgoedwinkel Paystack TEST recovery, and WELL-224 bounded failure diagnostics. WELL-198 adds three-product local TEST checkout, exact component recovery and scoped browser status. The live TEST checkout adapts draft PR #339\u2019s responsive review and status layout and uses the canonical approval packet. A current unexpired Verify reservation supplies the active verification phase. The Chromium proof runs the owning scheduled Verify after handoff and reconnects to the original result. The payer projection classifies a transient Verify read failure without issuing a new payment request. The proof covers actor and session denial, ambiguous handoff, receipt-correction messages, Chromium accessibility semantics and bounded status reads. Master Gate corrections bind the display reason to the current Verify reservation, gate all checkout status and actions on the approved accepted fixture, and allow localized handoff without changing accepted disclosure identity. The founder-approved review places the complete disclosure before acceptance in document and visual order. Signed DEV Paystack dispute events are rejected as unsupported before persistence; they create no dispute receipt, case, effect or job. Controlled TEST dispute fixtures use the durable receipt path before acknowledgement. The verified checkout status page can also show a separate payer refund-history section supplied by the commercial authority capability (WELL-277); its S2 status, copy packet and disclosure identities are unchanged. For bundle purchases the status read includes that refund-history read, whose bounded qualification and disclosure evidence add 12 statements and whose two access revalidation reads add 24, and the post-observation snapshot re-read, which authenticates the session and applies current party Privacy, adds 12 in place of the earlier 7-statement session recheck, so the bundle status budget rose from 57 to 105; Assessment and Plan status reads do not call it. The stale-review 409 page shares the status template with no refund section. WELL-289. The TEST Phoenix Resume action and external redirect require a retained URL. A claimed attempt without a URL stays on its original status page. Bounded Verify retains the original claim across abandonment, timeout and miss through qualified late success."
+    "git_sha": "4dd6e70fa84a5536eff3ca8204c946e41852fe50",
+    "semantics": "WELL-219 fixture receipt, WELL-191 DEV-only Voelgoedwinkel Paystack TEST recovery, and WELL-224 bounded failure diagnostics. WELL-198 adds three-product local TEST checkout, exact component recovery and scoped browser status. The live TEST checkout adapts draft PR #339’s responsive review and status layout and uses the canonical approval packet. A current unexpired Verify reservation supplies the active verification phase. The Chromium proof runs the owning scheduled Verify after handoff and reconnects to the original result. The payer projection classifies a transient Verify read failure without issuing a new payment request. The proof covers actor and session denial, ambiguous handoff, receipt-correction messages, Chromium accessibility semantics and bounded status reads. Master Gate corrections bind the display reason to the current Verify reservation, gate all checkout status and actions on the approved accepted fixture, and allow localized handoff without changing accepted disclosure identity. The founder-approved review places the complete disclosure before acceptance in document and visual order. Signed DEV Paystack dispute events are rejected as unsupported before persistence; they create no dispute receipt, case, effect or job. Controlled TEST dispute fixtures use the durable receipt path before acknowledgement. The verified checkout status page can also show a separate payer refund-history section supplied by the commercial authority capability (WELL-277); its S2 status, copy packet and disclosure identities are unchanged. For bundle purchases the status read includes that refund-history read, whose bounded qualification and disclosure evidence add 12 statements and whose two access revalidation reads add 24, and the post-observation snapshot re-read, which authenticates the session and applies current party Privacy, adds 12 in place of the earlier 7-statement session recheck, so the bundle status budget rose from 57 to 105; Assessment and Plan status reads do not call it. The stale-review 409 page shares the status template with no refund section. WELL-289. The TEST Phoenix Resume action and external redirect require a retained URL. A claimed attempt without a URL stays on its original status page. Bounded Verify retains the original claim across abandonment, timeout and miss through qualified late success."
   },
   "authoritative_domain": "NewYou.Commerce",
   "collaborating_domains": [
@@ -369,7 +369,7 @@
           "Due time matches a claimable dispatch"
         ],
         "side_effects": [
-          "Reserve the next attempt and check its visibility independently before HTTP. Backoff grows from 30 seconds to a 900-second cap. The fixture accepts one integer Retry-After value, clamps it to 60\u2013900 seconds and only extends the current due time. Other forms use a 60-second fallback. Actual provider rate limiting is outside this fixture policy.",
+          "Reserve the next attempt and check its visibility independently before HTTP. Backoff grows from 30 seconds to a 900-second cap. The fixture accepts one integer Retry-After value, clamps it to 60–900 seconds and only extends the current due time. Other forms use a 60-second fallback. Actual provider rate limiting is outside this fixture policy.",
           "In local TEST the current unexpired reservation supplies active verification status. Apply immutable receipt evidence before retaining a current reason, even when the receipt was deduplicated. Stale completions cannot replace a newer reason. Historical pending evidence alone does not report active Verify. Genuine DEV retains its existing bounded reason set."
         ],
         "terminal": false,
@@ -824,7 +824,7 @@
       "id": "commerce",
       "path": "lib/new_you/commerce.ex",
       "symbol": "def apply_hosted_payment_evidence(id)",
-      "sha256": "333912faf2fb485aecad6c9e08ea04c6e74edad5756177baa8d351947ac1ce67"
+      "sha256": "63912cf6690b16cbe36fef19a45d44c3f16658e0cdca38d354961dbbbd41f183"
     },
     {
       "id": "checkout",
@@ -884,7 +884,7 @@
       "id": "accepted_source",
       "path": "lib/new_you/commerce/offer_admission.ex",
       "symbol": "def bound_snapshot(purchase)",
-      "sha256": "f5863cf1b0cd9170f41d207e26e3562f65f03fa3f40540756b1836a08d45ab7f"
+      "sha256": "85aecb7d4e437185c29543ceecf19694e60e3a72d3068569fb260ca3f653d090"
     },
     {
       "id": "transport",
@@ -896,7 +896,7 @@
       "id": "endpoint",
       "path": "lib/new_you_web/endpoint.ex",
       "symbol": "plug NewYouWeb.FixtureWebhook",
-      "sha256": "41b09c06fd8fe829af7bf5d12e8236c5f8ba26bd79b32a6f2c163d5d9e9fefff"
+      "sha256": "59c00c03f11bfa27fd9d80bfcf0647ca95e9a020ebaaa2a545cf597e1cf47b65"
     },
     {
       "id": "ingress",
@@ -914,13 +914,13 @@
       "id": "test",
       "path": "test/new_you/commerce/hosted_payment_evidence_test.exs",
       "symbol": "defmodule NewYou.Commerce.HostedPaymentEvidenceTest",
-      "sha256": "9cbd8989f70bd1bdc2a2da59faf810e33ac5d8c64b6281150c1371ab1c294a9a"
+      "sha256": "8f2c24c623f6ce23009c0e9e82b90e33a23efd5f135ec05656dd71f14b3c445e"
     },
     {
       "id": "fixture_cleanup",
       "path": "test/support/proof/p8_05.ex",
       "symbol": "defp cleanup_hosted_fixture_evidence(",
-      "sha256": "73a8ef6bd76b423a49858bc3b019995f7bf963d10a64da5449477eb72ebc12d9"
+      "sha256": "c4d4eafabe33322b3ec554318404a3eb7fcebaf765b66ff38a45cbea1016172c"
     },
     {
       "id": "fixture_ownership",
@@ -1076,13 +1076,13 @@
       "id": "s2_checkout",
       "path": "lib/new_you_web/controllers/checkout_controller.ex",
       "symbol": "def handoff(",
-      "sha256": "0b94c8aafcb09f7c24509dd91d8bd6cebe361f278936d220956db2e1b52ab79c"
+      "sha256": "dc96d69e6908ba704d88d49cda20ed4732808a9eddb1c12e1f9b940f4af6b16a"
     },
     {
       "id": "s2_copy",
       "path": "lib/new_you_web/checkout_copy.ex",
       "symbol": "def eligible_disclosure?(",
-      "sha256": "e54e5636e590e5e42eab0a6ca945829f517dec95435df9eae2683c904ff135f2"
+      "sha256": "36aefd4249dab3ae05b4a2fc48638645876328fe7209cc142544bd8af128fabf"
     },
     {
       "id": "s2_status",

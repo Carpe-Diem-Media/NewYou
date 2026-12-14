@@ -1586,7 +1586,30 @@ defmodule NewYou.Proof.P805 do
         [emails]
       )
 
-    operations = Enum.uniq(operations ++ Enum.map(discovered, &hd/1))
+    # Dashboard drafts use server-generated IDs. Only remove offers created by
+    # this fixture's actors, never an existing offer observed in their history.
+    Repo.query!(
+      "DELETE FROM audit_pricing_outcomes WHERE attempt_id IN (SELECT id FROM audit_pricing_attempts WHERE actor_id IN (SELECT id FROM accounts WHERE email = ANY($1::text[])))",
+      [emails]
+    )
+
+    %{rows: drafts} =
+      Repo.query!(
+        """
+        DELETE FROM audit_pricing_attempts
+        WHERE actor_id IN (SELECT id FROM accounts WHERE email = ANY($1::text[]))
+        RETURNING CASE WHEN operation = 'draft' THEN result_id END
+        """,
+        [emails]
+      )
+
+    Repo.query!(
+      "DELETE FROM audit_pricing_denials WHERE actor_id IN (SELECT id FROM accounts WHERE email = ANY($1::text[]))",
+      [emails]
+    )
+
+    draft_ids = for [id] when not is_nil(id) <- drafts, do: id
+    operations = Enum.uniq(operations ++ Enum.map(discovered, &hd/1) ++ draft_ids)
 
     %{rows: nonces} =
       Repo.query!(
@@ -1907,6 +1930,10 @@ defmodule NewYou.Proof.P805 do
       ])
 
       Repo.query!("DELETE FROM commerce_purchase_quotes WHERE operation_id = ANY($1::uuid[])", [
+        operations
+      ])
+
+      Repo.query!("DELETE FROM commerce_allocation_approvals WHERE offer_id = ANY($1::uuid[])", [
         operations
       ])
 

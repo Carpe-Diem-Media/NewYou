@@ -90,6 +90,10 @@ if Mix.env() == :test do
     @allocation @scope["allocation_minor"]
 
     @doc false
+    def eligible_offer?(%{price_version: "pricing-" <> _} = terms) do
+      match?({:ok, _}, NewYou.Commerce.PricingDisclosure.approvals(terms))
+    end
+
     def eligible_offer?(%{
           currency: @currency,
           product: product,
@@ -141,6 +145,34 @@ if Mix.env() == :test do
     end
 
     @doc false
+    def eligible_disclosure?(
+          %{price_version: "pricing-" <> _, disclosure_id: id, language: language} = terms,
+          locale
+        )
+        when language in [:en, :af] and locale in ["en", "af"] do
+      with true <- Atom.to_string(language) == locale,
+           {:ok, approvals} <- NewYou.Commerce.PricingDisclosure.approvals(terms) do
+        id ==
+          Map.fetch!(
+            approvals,
+            if(language == :en, do: :disclosure_en_id, else: :disclosure_af_id)
+          )
+      else
+        _ -> false
+      end
+    end
+
+    def eligible_disclosure?(
+          %{price_version: "pricing-" <> _, disclosure_en_id: en, disclosure_af_id: af} = terms,
+          locale
+        )
+        when locale in ["en", "af"] do
+      case NewYou.Commerce.PricingDisclosure.approvals(terms) do
+        {:ok, %{disclosure_en_id: ^en, disclosure_af_id: ^af}} -> true
+        _ -> false
+      end
+    end
+
     def eligible_disclosure?(%{product: product, disclosure_id: id, language: language}, locale)
         when product in [:assessment, :plan, :bundle] and locale in ["en", "af"] do
       Atom.to_string(language) == locale and disclosure_id(product, locale) == id

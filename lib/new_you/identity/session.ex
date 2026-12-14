@@ -176,6 +176,7 @@ defmodule NewYou.Identity.Session do
                     :complete_manual_recovery,
                     :lookup_identity,
                     :commercial_case,
+                    :pricing,
                     :revoke_all_sessions
                   ]
 
