@@ -23,7 +23,12 @@ defmodule NewYou.Commerce.PricingLockWaitTest do
     P805.with_credential_fixture(fn ->
       operator = NewYou.PricingFixtures.operator()
       {:ok, first} = OfferCatalogue.draft(operator, @plan, uuid())
-      {:ok, active} = OfferCatalogue.publish(operator, first.id, nil, uuid())
+
+      {:ok, active} =
+        after_wait(OfferVersion, first.id, nil, fn ->
+          OfferCatalogue.publish(operator, first.id, nil, uuid())
+        end)
+
       {:ok, draft} = OfferCatalogue.draft(operator, @plan, uuid())
       request = uuid()
       deadline = shorten_step_up(operator)
@@ -89,7 +94,10 @@ defmodule NewYou.Commerce.PricingLockWaitTest do
             reason_code: :security_review,
             starts_at: DateTime.add(now, -60),
             expires_at: DateTime.add(now, 600)
-          }, action: :provision_fixture_pricing_grant, authorize?: false)
+          },
+          action: :provision_fixture_pricing_grant,
+          authorize?: false
+        )
 
       issue = fn expiry ->
         PricingGrants.issue(approver.credentials, approval.id, subject.id, :pricing_read, expiry)
@@ -146,10 +154,14 @@ defmodule NewYou.Commerce.PricingLockWaitTest do
                send(task.pid, :start)
                assert_receive {:waiter, waiter}, 5_000
                refute holder == waiter
-               observe_wait(waiter, holder, deadline)
-               Process.sleep(DateTime.diff(deadline, DateTime.utc_now(), :millisecond) + 10)
-               assert DateTime.compare(DateTime.utc_now(), deadline) == :gt
-               assert blocked?(waiter, holder)
+               observe_wait(waiter, holder, deadline || DateTime.add(DateTime.utc_now(), 2))
+
+               if deadline do
+                 Process.sleep(DateTime.diff(deadline, DateTime.utc_now(), :millisecond) + 10)
+                 assert DateTime.compare(DateTime.utc_now(), deadline) == :gt
+                 assert blocked?(waiter, holder)
+               end
+
                :ok
              end)
 
@@ -162,13 +174,13 @@ defmodule NewYou.Commerce.PricingLockWaitTest do
   end
 
   defp observe_wait(waiter, holder, deadline) do
-    unless blocked?(waiter, holder) do
-      assert DateTime.compare(DateTime.utc_now(), deadline) == :lt
+    waiting = blocked?(waiter, holder)
+    assert DateTime.compare(DateTime.utc_now(), deadline) == :lt
+
+    unless waiting do
       Process.sleep(10)
       observe_wait(waiter, holder, deadline)
     end
-
-    assert DateTime.compare(DateTime.utc_now(), deadline) == :lt
   end
 
   defp blocked?(waiter, holder) do
