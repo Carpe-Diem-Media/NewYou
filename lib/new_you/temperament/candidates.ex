@@ -78,6 +78,9 @@ if Mix.env() == :test do
       end
     end
 
+    @doc false
+    def with_publisher(access, operation), do: protected(access, :publish, operation)
+
     defp load_review(request), do: Ash.get(CandidateReview, request, authorize?: false)
 
     # Each synthetic author is the target of one grant-scoped version stream.

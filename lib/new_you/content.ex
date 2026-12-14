@@ -7,6 +7,7 @@ defmodule NewYou.Content do
   resources do
     resource CandidateReview
     resource NewYou.Content.CandidateApproval
+    resource NewYou.Content.AssessmentPublication
   end
 
   @doc "Refuse empty-scope reconciliation when either account has attributable Content evidence."
@@ -16,16 +17,18 @@ defmodule NewYou.Content do
     ids = [candidate, canonical]
     query = Ash.Query.filter(CandidateReview, actor_id in ^ids or author_id in ^ids)
 
-    case Ash.exists(query, authorize?: false) do
-      {:ok, false} ->
-        {:ok,
-         %{
-           "candidate_id" => candidate,
-           "canonical_id" => canonical,
-           "policy" => "empty_content_scope",
-           "commands" => []
-         }}
+    publishers = Ash.Query.filter(NewYou.Content.AssessmentPublication, actor_id in ^ids)
 
+    with {:ok, false} <- Ash.exists(publishers, authorize?: false),
+         {:ok, false} <- Ash.exists(query, authorize?: false) do
+      {:ok,
+       %{
+         "candidate_id" => candidate,
+         "canonical_id" => canonical,
+         "policy" => "empty_content_scope",
+         "commands" => []
+       }}
+    else
       _ ->
         {:error, :content_scope_unavailable}
     end

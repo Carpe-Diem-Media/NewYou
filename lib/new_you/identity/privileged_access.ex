@@ -220,6 +220,50 @@ defmodule NewYou.Identity.PrivilegedAccess do
       end
     end
 
+    @doc false
+    def lock_assessment_stream(author_id) do
+      with true <- Ash.DataLayer.in_transaction?(Account),
+           {:ok, account} <- lock_account(author_id),
+           true <- eligible?(account) do
+        :ok
+      else
+        _ -> unavailable()
+      end
+    end
+
+    @doc false
+    def current_assessment_grants?(decisions) do
+      # Evaluate time only after the last lock wait, including when an earlier
+      # delegation expires while another grant is being revoked.
+      ids = Enum.map(decisions, & &1.grant_id)
+
+      query =
+        IdentityGrant
+        |> Ash.Query.filter(id in ^ids)
+        |> Ash.Query.sort(:id)
+        |> Ash.Query.lock(:for_update)
+
+      with true <- Ash.DataLayer.in_transaction?(Account),
+           {:ok, grants} <- Ash.read(query, authorize?: false) do
+        by_id = Map.new(grants, &{&1.id, &1})
+
+        Enum.all?(decisions, fn decision ->
+          grant = by_id[decision.grant_id]
+
+          not is_nil(grant) and grant.version == decision.grant_version and
+            grant.scope == decision.scope and
+            valid_grant?(
+              grant,
+              %{id: decision.actor_id},
+              %{id: decision.author_id},
+              :assessment_review
+            )
+        end)
+      else
+        _ -> false
+      end
+    end
+
     # The author account is already locked by authorize_locked. Replacing a
     # delegation cannot make a subject created under a revoked grant current.
     def current_authorship?(id, version, author_id) do

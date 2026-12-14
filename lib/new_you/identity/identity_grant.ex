@@ -20,7 +20,7 @@ defmodule NewYou.Identity.IdentityGrant do
     check_constraints do
       check_constraint :role, "identity_grants_role",
         check: """
-        role IN ('support', 'finance', 'audit_reader', 'finance_disclosure_approver', 'audit_access_approver', 'commercial_grant_approver', 'pricing', 'pricing_grant_approver', 'assessment_author', 'methodology_reviewer', 'content_reviewer', 'language_reviewer', 'editorial_reviewer')
+        role IN ('support', 'finance', 'audit_reader', 'finance_disclosure_approver', 'audit_access_approver', 'commercial_grant_approver', 'pricing', 'pricing_grant_approver', 'assessment_author', 'methodology_reviewer', 'content_reviewer', 'language_reviewer', 'editorial_reviewer', 'assessment_publisher')
         """
 
       check_constraint :scope, "identity_grants_scope",
@@ -31,7 +31,7 @@ defmodule NewYou.Identity.IdentityGrant do
             (role = 'assessment_author' AND scope = 'author' AND target_account_id = subject_account_id)
             OR (target_account_id <> subject_account_id AND (role, scope) IN (
               ('methodology_reviewer', 'methodology'), ('content_reviewer', 'content'),
-              ('language_reviewer', 'en'), ('language_reviewer', 'af'), ('editorial_reviewer', 'editorial')
+              ('language_reviewer', 'en'), ('language_reviewer', 'af'), ('editorial_reviewer', 'editorial'), ('assessment_publisher', 'publish')
             ))
             OR (role = 'support' AND scope IN ('security_hold_restriction', 'security_hold_review', 'security_hold_release', 'identity_reconciliation', 'identity_recovery', 'identity_lookup'))
             OR (role, scope) IN (
@@ -120,6 +120,7 @@ defmodule NewYou.Identity.IdentityGrant do
 
         validate one_of(:role, [
                    :assessment_author,
+                   :assessment_publisher,
                    :methodology_reviewer,
                    :content_reviewer,
                    :language_reviewer,
@@ -276,6 +277,7 @@ defmodule NewYou.Identity.IdentityGrant do
                     :pricing,
                     :pricing_grant_approver,
                     :assessment_author,
+                    :assessment_publisher,
                     :methodology_reviewer,
                     :content_reviewer,
                     :language_reviewer,
@@ -319,6 +321,7 @@ defmodule NewYou.Identity.IdentityGrant do
                     :pricing_allocation_approve,
                     :pricing_withdraw,
                     :author,
+                    :publish,
                     :methodology,
                     :content,
                     :en,
@@ -428,6 +431,7 @@ defmodule NewYou.Identity.IdentityGrant do
       do:
         {role, scope} in [
           {:assessment_author, :author},
+          {:assessment_publisher, :publish},
           {:methodology_reviewer, :methodology},
           {:content_reviewer, :content},
           {:language_reviewer, :en},

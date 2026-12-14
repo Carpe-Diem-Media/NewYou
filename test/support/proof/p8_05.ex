@@ -16,7 +16,7 @@ defmodule NewYou.Proof.P805 do
   @privacy "NEWYOU-PRIVACY-EN-DEV-2026-10-27-001"
   @tables ~w(accounts tokens registration_operations resend_operations message_intents communications_protected_envelopes communications_envelope_nonces evidence_obligations oban_jobs identity_pmr_reservations identity_grants privacy_purpose_authorities privacy_purpose_events)
   @fault_tables @tables ++
-                  ~w(commerce_hosted_payment_receipts commerce_fixture_refund_receipts commerce_fixture_dispute_receipts commerce_fixture_disputes audit_fixture_dispute_disclosures privacy_fixture_dispute_purpose_events commerce_payment_consequences commerce_synthetic_collection_receipts entitlements_plan_rights commerce_assessment_admissions temperament_declarations temperament_profile_selections audit_candidate_events)
+                  ~w(commerce_hosted_payment_receipts commerce_fixture_refund_receipts commerce_fixture_dispute_receipts commerce_fixture_disputes audit_fixture_dispute_disclosures privacy_fixture_dispute_purpose_events commerce_payment_consequences commerce_synthetic_collection_receipts entitlements_plan_rights commerce_assessment_admissions temperament_declarations temperament_profile_selections audit_candidate_events audit_assessment_publications content_assessment_publications temperament_assessment_publications)
   @environment ~w(fp001_development_entry identity_registration_binding_keys identity_token_signing_secret identity_mfa_keyring communications_keyring p8_05_browser_development_fixtures p8_07_browser_development_fixtures p8_09_browser_development_fixtures p8_08_browser_development_fixtures p8_12_browser_development_fixtures p8_15_browser_development_fixtures identity_pmr_generator)a
 
   def run(case_id), do: with_credential_fixture(fn -> execute(case_id) end)
@@ -1570,6 +1570,18 @@ defmodule NewYou.Proof.P805 do
     Process.delete({__MODULE__, :emails})
   end
 
+  defp cleanup_publications(emails) do
+    if scalar("SELECT to_regclass('temperament_assessment_publications') IS NOT NULL") do
+      for table <-
+            ~w(audit_assessment_publications content_assessment_publications temperament_assessment_publications) do
+        Repo.query!(
+          "DELETE FROM #{table} WHERE author_id IN (SELECT id FROM accounts WHERE email = ANY($1::text[]))",
+          [emails]
+        )
+      end
+    end
+  end
+
   defp cleanup(operations, emails, projection_key, cleanup_hook, webhook_receipt_digests) do
     if is_function(cleanup_hook, 0), do: cleanup_hook.()
     :ok = cleanup_test_oban_queue(projection_key)
@@ -1697,6 +1709,8 @@ defmodule NewYou.Proof.P805 do
     Repo.query!("DELETE FROM registration_operations WHERE operation_id = ANY($1::uuid[])", [
       operations
     ])
+
+    cleanup_publications(emails)
 
     for table <- ~w(audit_candidate_events content_candidate_approvals) do
       Repo.query!(
