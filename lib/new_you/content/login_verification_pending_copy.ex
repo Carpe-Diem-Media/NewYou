@@ -68,16 +68,20 @@ defmodule NewYou.Content.LoginVerificationPendingCopy do
 
   payload = Jason.decode!(payload_bytes)
 
-  unless payload["version"] == @version and payload["applicability"] == @applicability and
-           Map.keys(payload["entries"]) |> Enum.sort() ==
-             Map.keys(@locale_evidence) |> Enum.sort() and
-           Enum.all?(@locale_evidence, fn {key, locales} ->
-             Map.keys(payload["entries"][key]) |> Enum.sort() == ~w(af en) and
-               Enum.all?(locales, fn {locale, {size, digest}} ->
-                 text = payload["entries"][key][locale]
-                 is_binary(text) and byte_size(text) == size and sha.(text) == digest
-               end)
-           end) do
+  locale_matches? = fn key, {locale, {size, digest}} ->
+    text = payload["entries"][key][locale]
+    is_binary(text) and byte_size(text) == size and sha.(text) == digest
+  end
+
+  in_scope? =
+    payload["version"] == @version and payload["applicability"] == @applicability and
+      Enum.sort(Map.keys(payload["entries"])) == Enum.sort(Map.keys(@locale_evidence)) and
+      Enum.all?(@locale_evidence, fn {key, locales} ->
+        Enum.sort(Map.keys(payload["entries"][key])) == ~w(af en) and
+          Enum.all?(locales, &locale_matches?.(key, &1))
+      end)
+
+  unless in_scope? do
     raise ArgumentError,
           "WELL-329 approved payload is out of scope or its locale evidence differs"
   end
