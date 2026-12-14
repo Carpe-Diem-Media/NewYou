@@ -50,17 +50,17 @@
     },
     {
       "document_id": "FP002_FINAL_FEATURE_PACK",
-      "canonical_filename": "FP-002_FINAL_FEATURE_PACK_CONTRACT_v0.4.0.md",
-      "repository_path": "docs/delivery/feature-contracts/fp-002/FP-002_FINAL_FEATURE_PACK_CONTRACT_v0.4.0.md",
-      "sha256": "20e85e1e8c5757abeb03cb68a70104bed5c5d558fb6c776737b17edc2e07d910",
+      "canonical_filename": "FP-002_FINAL_FEATURE_PACK_CONTRACT_v0.5.0.md",
+      "repository_path": "docs/delivery/feature-contracts/fp-002/FP-002_FINAL_FEATURE_PACK_CONTRACT_v0.5.0.md",
+      "sha256": "b4adbad89ec5dc7a938ad7ee843eeb9ef188bc1d1d815f43272b60cff04a9878",
       "contract_type": "feature_contract",
       "status": "COMPLETE; CERTIFIED; CURRENT; NO_DEVELOPMENT_OR_RELEASE_AUTHORITY"
     },
     {
       "document_id": "DELIVERY_ATLAS",
-      "canonical_filename": "DELIVERY_ATLAS_WORKING_v0.4.31.md",
-      "repository_path": "docs/delivery/execution/DELIVERY_ATLAS_WORKING_v0.4.31.md",
-      "sha256": "eb1c888b2e13b594767e4a5008552d669e92c1418f3460183c855f6c19ae0ca0",
+      "canonical_filename": "DELIVERY_ATLAS_WORKING_v0.4.32.md",
+      "repository_path": "docs/delivery/execution/DELIVERY_ATLAS_WORKING_v0.4.32.md",
+      "sha256": "c5a9d723cab8555e28087fe1866c0929cc5e1eec4cc45cdb909ecf1df9b55603",
       "contract_type": "execution"
     },
     {
@@ -388,6 +388,22 @@
       "sha256": "05bd083893e90ada04611ebcabb102ad61e00472a88c3becba430c0863c32bd9",
       "contract_type": "content_evidence",
       "status": "OWNER_APPROVED_BOUNDED_NONPRODUCTION_BROWSER_COPY; CONDITIONAL_ON_VERIFIED_INTEGRATION_AND_INDEPENDENT_READY; NO_RUNTIME_OR_RELEASE_AUTHORITY"
+    },
+    {
+      "document_id": "FP002_PRICING_DISCLOSURE_APPROVED",
+      "canonical_filename": "FP002_PRICING_DISCLOSURE_APPROVED_v0.1.0.json",
+      "repository_path": "docs/delivery/content-evidence/copy/evidence/FP002_PRICING_DISCLOSURE_APPROVED_v0.1.0.json",
+      "sha256": "e4c296456fb48f5b385305f035edb3aa758ec5cf7199475d12ec7ed212d55847",
+      "contract_type": "content_evidence",
+      "status": "DEVELOPMENT_APPROVED_PROVIDER_DISABLED_SYNTHETIC_ONLY; CONDITIONAL_ON_VERIFIED_INTEGRATION_AND_INDEPENDENT_READY; NO_RUNTIME_OR_RELEASE_AUTHORITY"
+    },
+    {
+      "document_id": "FP002_PRICING_OPERATOR_APPROVED",
+      "canonical_filename": "FP002_PRICING_OPERATOR_APPROVED_v0.1.0.json",
+      "repository_path": "docs/delivery/content-evidence/copy/evidence/FP002_PRICING_OPERATOR_APPROVED_v0.1.0.json",
+      "sha256": "f42094cd28c5c7c66527ec78d155bb225798ed32899daeb42f34bdd9652385a9",
+      "contract_type": "content_evidence",
+      "status": "DEVELOPMENT_APPROVED_PROVIDER_DISABLED_SYNTHETIC_ONLY; CONDITIONAL_ON_VERIFIED_INTEGRATION_AND_INDEPENDENT_READY; NO_RUNTIME_OR_RELEASE_AUTHORITY"
     },
     {
       "document_id": "FP002_REFUND_HISTORY_BROWSER_COPY_APPROVED",

@@ -1,4 +1,4 @@
-.frames__mast, .frames__toolbar, .frames__subbar, .frames__tools {
+.frames__mast, .frames__links, .frames__toolbar, .frames__subbar, .frames__tools {
   @apply flex flex-wrap items-center justify-between gap-design-md;
 }
 .frames__mast {

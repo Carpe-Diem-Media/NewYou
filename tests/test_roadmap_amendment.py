@@ -386,7 +386,7 @@ class RoadmapAmendmentIntegrityTests(unittest.TestCase):
         self.assertEqual("1.2.4", current["ROADMAP"]["semver"])
         self.assertEqual("05_ROADMAP_v1.2.4.md", frozen_roadmap.name)
         self.assertEqual(_sha256(frozen_roadmap), current["ROADMAP"]["sha256"])
-        self.assertEqual("05_ROADMAP_v1.2.5.md", ROADMAP_CURRENT.name)
+        self.assertEqual("05_ROADMAP_v1.3.0.md", ROADMAP_CURRENT.name)
         self.assertEqual(17, self.manifest["integrity_rules"]["expected_counts"]["feature_packs"])
         self.assertEqual(20, self.manifest["integrity_rules"]["expected_counts"]["domains"])
         self.assertEqual(61, self.manifest["integrity_rules"]["expected_counts"]["ownership_rows"])

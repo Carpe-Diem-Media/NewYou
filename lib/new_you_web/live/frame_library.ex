@@ -785,7 +785,7 @@ defmodule NewYouWeb.FrameLibrary do
        {:link, "Action text", ".juliet-footer__invite a", "See the event"},
        {:copyright, "Copyright", "small", "© 2026 NewYou"}
      ]},
-    {:success_bravo, "Success Page Bravo", "Pages", "forest",
+    {:success_bravo, "Success Page Bravo", "States", "forest",
      [
        {:label, "Eyebrow", ".trail-copy__label", "NewYou newsletter"},
        {:title, "Heading", "h2", "You’re on the list"},
@@ -1034,10 +1034,12 @@ defmodule NewYouWeb.FrameLibrary do
       phx-hook="FrameLibrary"
     >
       <header class="frames__mast">
-        <h1><strong>NewYou</strong> Frame library</h1>
+        <h1><strong>NewYou</strong> Layout library</h1>
         <small>{length(@catalog) - length(@frames)} pages · {length(@frames)} layouts</small>
-        <a href="/dev/design-system">Design system
-        <.design_icon name="hero-arrow-up-right" size="sm" /></a>
+        <nav aria-label="Development tools" class="frames__links">
+          <a href="/dev/dashboard"><.design_icon name="hero-arrow-left" size="sm" /> Dashboard</a>
+          <a href="/dev/design-system">Design guide <.design_icon name="hero-book-open" size="sm" /></a>
+        </nav>
       </header>
       <div class="frames__body">
         <aside class="frames__catalog">

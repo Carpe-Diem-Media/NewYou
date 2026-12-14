@@ -1008,7 +1008,9 @@ Run [the Chrome checks](../../test/assets/photo_sections_browser.mjs) with the s
 
 ## Frame library
 
-Open `/dev/frames` to search the section examples by name or category.
+Choose **Layout library** in the `/dev/dashboard` sidebar, or open `/dev/frames` directly.
+Use **Dashboard** in the library header to return. Search by name or category, or
+select **Pages** to explore full compositions. The catalogue is available only in DEV/TEST.
 The phone, tablet and desktop controls resize the actual preview document at
 `/dev/frames/preview`. The moon button changes the preview background only.
 These routes use the guide's sessionless DEV/TEST boundary.

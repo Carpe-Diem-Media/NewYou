@@ -35,6 +35,17 @@ defmodule NewYouWeb.DashboardLiveTest do
     refute has_element?(view, "tbody")
   end
 
+  test "the dashboard links to the editable library and back", %{conn: conn} do
+    {:ok, dashboard, _} = live(conn, "/dev/dashboard")
+    assert has_element?(dashboard, ~s(nav a[href="/dev/frames"]), "Layout library")
+
+    {:ok, library, _} = live(conn, "/dev/frames")
+    assert has_element?(library, ~s(header a[href="/dev/dashboard"]), "Dashboard")
+    assert has_element?(library, ~s(button[data-frame="home"][data-category="Pages"]))
+    assert has_element?(library, ~s(button[data-frame="success_bravo"][data-category="States"]))
+    assert has_element?(library, ~s(iframe[src="/dev/frames/preview"]))
+  end
+
   test "filters preview items, exposes details and recovers from a failed preview", %{conn: conn} do
     {:ok, view, _} = live(conn, "/dev/dashboard")
     view |> form("#queue-search", q: "oats") |> render_change()

@@ -42,8 +42,8 @@ class Well70RoadmapExecutionRoutingTests(unittest.TestCase):
 
     def test_router_points_at_current_roadmap_successor(self) -> None:
         entry = next(row for row in self.router["governing_documents"] if row["document_id"] == "GOVERNING_ROADMAP")
-        self.assertEqual("05_ROADMAP_v1.2.5.md", entry["canonical_filename"])
-        self.assertEqual("1.2.5", entry["semver"])
+        self.assertEqual("05_ROADMAP_v1.3.0.md", entry["canonical_filename"])
+        self.assertEqual("1.3.0", entry["semver"])
         digest = hashlib.sha256(self.roadmap_path.read_bytes()).hexdigest()
         self.assertEqual(entry["sha256"], digest)
 
