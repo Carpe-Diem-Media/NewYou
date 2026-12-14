@@ -1348,7 +1348,8 @@
       "source_ids": [
         "pending_copy",
         "pending_approval",
-        "pending_payload"
+        "pending_payload",
+        "pending_copy_test"
       ]
     }
   ],
@@ -1973,6 +1974,12 @@
       "id": "pending_web_test",
       "path": "test/new_you_web/controllers/login_verification_pending_test.exs",
       "symbol": "client-asserted",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "id": "pending_copy_test",
+      "path": "test/new_you/content/login_verification_pending_copy_test.exs",
+      "symbol": "withdrawn runtime artifacts",
       "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
     }
   ]
