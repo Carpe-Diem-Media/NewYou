@@ -27,6 +27,31 @@ defmodule NewYou.Commerce.PaystackDisputeObservation do
         }
 
   @doc """
+  Check explicit provider scope against the authenticated receiver before
+  retaining even unrecognized dispute events. Missing source fields cannot
+  qualify a payment through this check.
+  """
+  def scoped_data(%{"event" => "charge.dispute." <> _} = envelope, domain, integration)
+      when is_binary(domain) and is_integer(integration) and integration > 0 do
+    data = object(envelope["data"])
+    scopes = [envelope, data, object(data["transaction"])]
+
+    if Enum.all?(scopes, fn scope ->
+         Map.get(scope, "domain", domain) == domain and
+           Map.get(scope, "integration", integration) === integration
+       end) do
+      {:ok, data}
+    else
+      {:error, :unsupported}
+    end
+  end
+
+  def scoped_data(_, _, _), do: {:error, :unsupported}
+
+  defp object(value) when is_map(value), do: value
+  defp object(_), do: %{}
+
+  @doc """
   Normalizes documented Paystack dispute fields into evidence only.
 
   This function does not decide a Commerce outcome or assign an ordering revision.
@@ -128,6 +153,14 @@ defmodule NewYou.Commerce.PaystackDisputeObservation do
   defp normalize(_, _), do: {:error, :unsupported}
 
   # Matches the persisted 20-digit identifier bound for numeric and string IDs.
+  @doc false
+  def safe_id(value) do
+    case lossless_id(value) do
+      {:ok, id} -> id
+      :error -> nil
+    end
+  end
+
   defp lossless_id(value) when is_integer(value) and value in 1..99_999_999_999_999_999_999,
     do: {:ok, Integer.to_string(value)}
 

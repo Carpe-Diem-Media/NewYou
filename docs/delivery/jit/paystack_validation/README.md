@@ -1,24 +1,26 @@
-# NewYou Paystack Pre-JIT — Current Working Context v1.0.3
+# NewYou Paystack Pre-JIT — Current Working Context v1.0.4
 
-- **Status:** WORKING / NON-AUTHORITATIVE / STAGE-RESULT RECONCILIATION (WELL-254)
+- **Status:** WORKING / NON-AUTHORITATIVE / STAGE-RESULT RECONCILIATION (WELL-254 and WELL-259)
 - **Patch character:** EVIDENCE RECONCILIATION ONLY — no provider request, no new provider semantics, no Product or Architecture change, no EV case change
-- **Repository baseline:** `5f8968fe2882b4586c1f59a489646c0ed6f1dc96`
+- **Repository baseline:** `d854c6b583341bf81979c0e1ac60ab4dfdde12f1`
 - **Provider validation status:** `OQ-004 / FP-002 APPLICABLE SCOPE — BLOCKED ON EMPIRICAL TESTS`
-- **Product authority:** DEC-314 and Product §21R.2 settle G-01. EV-049 empirical attribution proof remains open.
+- **Product authority:** DEC-314 and Product §21R.2 settle G-01. EV-049 controlled non-attribution proof passed. Conditional release confirmation remains open.
 - **Deep provenance ledger:** `docs/delivery/jit/paystack_validation/deep/NEWYOU_PAYSTACK_VALIDATION_PREJIT_WORKING_v0.11.0.md`
+
+WELL-259 preserves the v1.0.3 manifest and routes v1.0.4 through the existing index and gap register. Manifest §5 records the accepted controlled Phase 8 scope. RUN-38 records the unsupported TEST dispute stages. EV-033 refund resend and WELL-260 remain open.
 
 ## Execution summary (derived)
 
-| Measure | v1.0.3 value |
+| Measure | v1.0.4 value |
 |---|---:|
-| Cases with any executed stage | 18 / 59 |
-| Fully satisfied cases | 6 / 59 |
-| Executed stage slots | 23 / 85 |
+| Cases with any executed stage | 23 / 59 |
+| Fully satisfied cases | 9 / 59 |
+| Executed stage slots | 28 / 85 |
 | Stage dispositions: `FAIL` | 0 |
-| Stage dispositions: `GOVERNED_NA` | 0 |
+| Stage dispositions: `GOVERNED_NA` | 4 |
 | Stage dispositions: `INCONCLUSIVE` | 8 |
-| Stage dispositions: `NOT_EXECUTED` | 62 |
-| Stage dispositions: `PASS` | 15 |
+| Stage dispositions: `NOT_EXECUTED` | 53 |
+| Stage dispositions: `PASS` | 20 |
 
 ## Start here
 
@@ -26,7 +28,7 @@ For ordinary FP-002 planning or JIT work, load these files in this order:
 
 1. `NEWYOU_PAYSTACK_PREJIT_CONTRACT_WORKING_v1.0.0.md` — current effective semantics and invariants; unchanged.
 2. `NEWYOU_PAYSTACK_GAP_REGISTER_WORKING_v1.0.3.md` — open blockers split by stage reconciliation, provider mechanics, Phase 8, and release, with owner tickets.
-3. `NEWYOU_PAYSTACK_EMPIRICAL_MANIFEST_WORKING_v1.0.3.md` — routing (Wave, Execution Stage, Gate Effect) and the per-stage disposition table, with Master Gate flags in §5.
+3. `NEWYOU_PAYSTACK_EMPIRICAL_MANIFEST_WORKING_v1.0.4.md` — routing (Wave, Execution Stage, Gate Effect) and the per-stage disposition table, with Master Gate flags in §5.
 4. `NEWYOU_PAYSTACK_EVIDENCE_INDEX_WORKING_v1.0.3.md` — Paystack documentary sources, run register (`RUN-nn`), owner-attested statements and scope limits.
 
 Superseded working files (v1.0.2 gap register, manifest, evidence index, and this README at v1.0.2) are preserved unchanged. Do not use them for current routing.
@@ -35,7 +37,7 @@ Superseded working files (v1.0.2 gap register, manifest, evidence index, and thi
 
 Before executing any empirical case, load its exact `### PAYSTACK-EV-...` definition from the deep v0.11.0 ledger unless the full setup, PASS and FAIL definition has been promoted into the empirical manifest. The one-line purpose in the manifest is not enough to invent a test procedure.
 
-Use the compact contract for semantics, the v1.0.3 manifest for stage routing and disposition, and the deep ledger for detailed procedure and provenance. Escalate any conflict before executing a case.
+Use the compact contract for semantics, the v1.0.4 manifest for stage routing and disposition, and the deep ledger for detailed procedure and provenance. Escalate any conflict before executing a case.
 
 ## What v1.0.3 changed
 
@@ -78,11 +80,11 @@ Two sets of hashes are recorded. The v1.0.2 bundle column is what the v1.0.2 bun
 | `NEWYOU_PAYSTACK_EVIDENCE_INDEX_WORKING_v1.0.2.md` | `6d25e419d6c20ea0aa8d2218def381ba679c2dbc1430b6441594ee1dae5b0764` | `97fd4fd18dcaee6d42466440524c3fd617d9b7ac229aba7ea5bb7da94a88c178` | preserved; path-reference drift since bundle |
 | `deep/NEWYOU_PAYSTACK_VALIDATION_PREJIT_WORKING_v0.11.0.md` | `8399645c5c7f8ecb4e5d263b3c37379e7d710262ad9b7b388929bca3c54d0a6d` | `7a94df2acc7bba3c0593af0910235991a830a021e7f0dddbb3018085d2625e15` | unchanged content; path-reference drift since bundle |
 | `docs/history/delivery-packs/paystack_validation/deep/archive/NEWYOU_PAYSTACK_VALIDATION_PREJIT_WORKING_v0.10.0.md` | `770a32bc3217443c2fbcbd47fe1919de027226fc078f83f2a556f79972814aaa` | `770a32bc3217443c2fbcbd47fe1919de027226fc078f83f2a556f79972814aaa` | archived, unchanged |
-| `NEWYOU_PAYSTACK_EMPIRICAL_MANIFEST_WORKING_v1.0.3.md` | — | `470601ad51972ba7d43a325d93290e589160bcfb58d406e7ebcbdbdcfcfdcd42` | current |
-| `NEWYOU_PAYSTACK_GAP_REGISTER_WORKING_v1.0.3.md` | — | `91662d52e8a1472e39a4c716890430b44039ac4eeab773b1178fabc931d16060` | current |
-| `NEWYOU_PAYSTACK_EVIDENCE_INDEX_WORKING_v1.0.3.md` | — | `4d445308836747cc5f5c8de9ccde765e7b90cc7ca7b0b438af593c9b00ec5939` | current |
+| `NEWYOU_PAYSTACK_EMPIRICAL_MANIFEST_WORKING_v1.0.4.md` | — | `64bf2b6170ba5f43d104bf0181c6ef07d42c95bac8690aca75a8d8270b30701f` | current |
+| `NEWYOU_PAYSTACK_GAP_REGISTER_WORKING_v1.0.3.md` | — | `2321834317b8ee82d9a2cec17e460dfbf6937b7e9cb9cbf8757297bd32853dde` | current |
+| `NEWYOU_PAYSTACK_EVIDENCE_INDEX_WORKING_v1.0.3.md` | — | `bd766ec6da5e12bba854765bda61287c236119448956029880455c45c04c3339` | current |
 
-The three v1.0.3 document digests above are the values at the time this README was written. Any later edit changes them, and the README must be updated in the same change.
+The three current document digests above are the values at the time this README was written. Any later edit changes them, and the README must be updated in the same change.
 
 The checker verifies those current documents and the frozen v1.0.2 manifest and deep v0.11.0 ledger. These are the frozen values in `tools/check_paystack_empirical_ledger.py`. The v1.0.2 bundle column is recorded for provenance only.
 
