@@ -7,13 +7,21 @@ die() {
   exit 1
 }
 
+handoff_id=
+if [[ ${2:-} == --handoff-id ]]; then
+  [[ ${3:-} =~ ^[0-9a-f]{32}$ ]] || die 'Invalid handoff execution ID.'
+  handoff_id=$3
+  set -- "$1" "${@:4}"
+fi
+
 [[ $# -ge 3 && $2 == -- && $3 == mix ]] ||
   die 'Usage: bash tools/disposable_test.sh PORT -- mix <task>'
 
 port=$1
 shift 2
-[[ $port =~ ^[1-9][0-9]{3,4}$ ]] && (( port >= 1024 && port <= 65535 )) ||
+if ! [[ $port =~ ^[1-9][0-9]{3,4}$ ]] || (( port < 1024 || port > 65535 )); then
   die 'Specify a loopback port between 1024 and 65535.'
+fi
 case $port in
   5432|55432|55433) die 'The selected port is reserved for existing PostgreSQL services.' ;;
 esac
@@ -34,16 +42,21 @@ with socket.socket() as probe:
         sys.exit(1)
 PY
 
-run_id=$(openssl rand -hex 16)
+run_id=${handoff_id:-$(openssl rand -hex 16)}
 container_name="newyou-test-$run_id"
 evidence=$(mktemp -d /tmp/newyou-disposable-test.XXXXXXXX)
 container=
+owned() {
+  local identity
+  identity=$("${docker[@]}" inspect --format '{{.Id}} {{index .Config.Labels "io.newyou.disposable-test"}}' "$container") &&
+    [[ $identity == "$container $run_id" ]]
+}
+
 cleanup() {
-  local result=$? identity=
+  local result=$? remaining=
   trap - EXIT
   if [[ -n $container ]]; then
-    identity=$("${docker[@]}" inspect --format '{{.Id}} {{index .Config.Labels "io.newyou.disposable-test"}}' "$container" 2>/dev/null) || true
-    if [[ $identity != "$container $run_id" ]]; then
+    if ! owned; then
       printf '%s\n' 'Container ownership verification failed. No cleanup was attempted.' >&2
       result=1
     else
@@ -51,12 +64,17 @@ cleanup() {
         "${docker[@]}" logs "$container" >"$evidence/postgres.log" 2>&1 || true
       fi
       "${docker[@]}" rm -fv "$container" >/dev/null || result=1
+      remaining=$("${docker[@]}" ps -aq --no-trunc --filter "id=$container") || result=1
+      [[ -z $remaining ]] || result=1
     fi
   fi
   rm -f -- "$evidence/admin-password"
   if (( result == 0 )); then
     rm -f -- "$evidence/mix.log" "$evidence/provision.log" "$evidence/allocation.log"
     rmdir -- "$evidence"
+    if [[ -n $handoff_id ]]; then
+      printf '\nDisposable TEST cleaned: %s %s %s\n' "$run_id" "$port" "$container"
+    fi
   else
     printf 'Disposable TEST diagnostics: %s\n' "$evidence" >&2
   fi
@@ -86,6 +104,7 @@ created_id=$("${docker[@]}" create \
 [[ $created_id =~ ^[0-9a-f]{64}$ ]] || die 'Docker did not return an exact container ID.'
 container=$created_id
 printf 'container=%s\n' "$container" >>"$evidence/allocation.log"
+owned || die 'Container ownership verification failed before start.'
 "${docker[@]}" start "$container" >/dev/null
 [[ $("${docker[@]}" port "$container" 5432/tcp) == "127.0.0.1:$port" ]] ||
   die 'The disposable server did not bind to the selected loopback address.'

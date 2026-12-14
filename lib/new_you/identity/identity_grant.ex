@@ -20,7 +20,7 @@ defmodule NewYou.Identity.IdentityGrant do
     check_constraints do
       check_constraint :role, "identity_grants_role",
         check: """
-        role IN ('support', 'finance', 'audit_reader', 'finance_disclosure_approver', 'audit_access_approver', 'commercial_grant_approver')
+        role IN ('support', 'finance', 'audit_reader', 'finance_disclosure_approver', 'audit_access_approver', 'commercial_grant_approver', 'pricing', 'pricing_grant_approver')
         """
 
       check_constraint :scope, "identity_grants_scope",
@@ -51,6 +51,10 @@ defmodule NewYou.Identity.IdentityGrant do
                 'finance_correct_approve', 'finance_correct_apply', 'finance_reconcile', 'finance_close'))
             ))
           )
+        ) OR (
+          commercial_case_id IS NULL AND dispute_id IS NULL AND source_operation_id IS NULL
+          AND ((role = 'pricing_grant_approver' AND scope IN ('approve_pricing_read', 'approve_pricing_draft', 'approve_pricing_approve', 'approve_pricing_allocation_approve', 'approve_pricing_withdraw') AND approval_grant_id IS NULL)
+            OR (role = 'pricing' AND scope IN ('pricing_read', 'pricing_draft', 'pricing_approve', 'pricing_allocation_approve', 'pricing_withdraw') AND approval_grant_id IS NOT NULL))
         )
         """
 
@@ -95,6 +99,24 @@ defmodule NewYou.Identity.IdentityGrant do
     end
 
     if Mix.env() == :test do
+      create :provision_fixture_pricing_grant do
+        public? false
+
+        accept [
+          :role,
+          :scope,
+          :subject_account_id,
+          :target_account_id,
+          :approver_account_id,
+          :approval_grant_id,
+          :reason_code,
+          :starts_at,
+          :expires_at
+        ]
+
+        validate one_of(:role, [:pricing, :pricing_grant_approver])
+      end
+
       create :provision_fixture_commercial_approver do
         description "Seed one exact synthetic commercial grant approval scope in TEST."
         public? false
@@ -222,7 +244,9 @@ defmodule NewYou.Identity.IdentityGrant do
                     :audit_reader,
                     :finance_disclosure_approver,
                     :audit_access_approver,
-                    :commercial_grant_approver
+                    :commercial_grant_approver,
+                    :pricing,
+                    :pricing_grant_approver
                   ]
 
       public? false
@@ -250,7 +274,17 @@ defmodule NewYou.Identity.IdentityGrant do
                     :finance_correct_apply,
                     :finance_reconcile,
                     :finance_close,
-                    :support_commercial_read
+                    :support_commercial_read,
+                    :approve_pricing_read,
+                    :approve_pricing_draft,
+                    :approve_pricing_approve,
+                    :approve_pricing_allocation_approve,
+                    :approve_pricing_withdraw,
+                    :pricing_read,
+                    :pricing_draft,
+                    :pricing_approve,
+                    :pricing_allocation_approve,
+                    :pricing_withdraw
                   ]
 
       public? false
@@ -339,6 +373,16 @@ defmodule NewYou.Identity.IdentityGrant do
       do: true
 
   def permits?(%{role: :support, scope: :identity_lookup}, _capability), do: false
+
+  def permits?(%{role: :pricing_grant_approver, scope: scope}, :pricing),
+    do:
+      scope in [
+        :approve_pricing_read,
+        :approve_pricing_draft,
+        :approve_pricing_approve,
+        :approve_pricing_allocation_approve,
+        :approve_pricing_withdraw
+      ]
 
   if Mix.env() == :test do
     def permits?(%{commercial_case_id: case_id}, :commercial_case) when is_binary(case_id),

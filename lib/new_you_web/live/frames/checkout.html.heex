@@ -1,0 +1,93 @@
+<section class="commerce" id="commerce-checkout">
+  <div class="commerce-heading">
+    <p class="commerce-eyebrow">NEWYOU / YOUR WELLNESS RHYTHM</p>
+    <h2>{@title}</h2>
+    <p class="commerce-intro">
+      {@body}
+    </p>
+  </div>
+  <div class="commerce-checkout" id="commerce-checkout-form" phx-hook="CommerceCheckout">
+    <div class="commerce-flow">
+      <div class="commerce-step">
+        <span>01</span>
+        <div>
+          <h3>Your selection</h3>
+          <p>Your wellness rhythm · Four-week programme</p>
+          <a
+            class="site-link"
+            href="#frame-offer_selection"
+          >Change selection</a>
+        </div>
+      </div>
+      <div class="commerce-step">
+        <span>02</span>
+        <div>
+          <h3>Payment method</h3>
+          <p>
+            This is a visual demonstration. No payment details are collected.
+          </p>
+          <fieldset class="commerce-options">
+            <legend>Choose an example payment method</legend>
+            <label>
+              <input
+                type="radio"
+                name="commerce-payment"
+                value="card"
+                checked
+              /> Card <small>Example only</small>
+            </label>
+            <label>
+              <input
+                type="radio"
+                name="commerce-payment"
+                value="eft"
+              /> EFT <small>Example only</small>
+            </label>
+          </fieldset>
+        </div>
+      </div>
+      <div class="commerce-step">
+        <span>03</span>
+        <div>
+          <h3>Discount code</h3>
+          <p>Try the sample code WELL10.</p>
+          <form data-discount method="dialog">
+            <label for="commerce-code">Code</label>
+            <div class="commerce-code">
+              <input id="commerce-code" name="code" autocomplete="off" />
+              <button type="submit">Apply</button>
+            </div>
+            <p data-discount-message role="status"></p>
+          </form>
+        </div>
+      </div>
+    </div>
+    <aside class="commerce-summary">
+      <p class="commerce-eyebrow">ORDER SUMMARY</p>
+      <h3>Your wellness rhythm</h3>
+      <p>
+        Four-week programme
+      </p>
+      <div class="commerce-line">
+        <span>Programme</span>
+        <span>R349</span>
+      </div>
+      <div
+        class="commerce-line"
+        data-discount-line
+        hidden
+      >
+        <span>Sample discount</span>
+        <span>−R35</span>
+      </div>
+      <div class="commerce-line commerce-total">
+        <span>Total</span>
+        <strong data-total>R349</strong>
+      </div>
+      <a class="frame-action commerce-full" href="#frame-checkout_processing">Continue to payment</a>
+      <p class="commerce-note">
+        Demonstration only. No transaction will be made.
+      </p>
+    </aside>
+  </div>
+</section>

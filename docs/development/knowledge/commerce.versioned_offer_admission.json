@@ -1,15 +1,16 @@
 {
   "schema_version": 1,
   "capability_id": "commerce.versioned_offer_admission",
-  "purpose": "Offer and accept an exact versioned Assessment, Plan or bundle in TEST. Preserve component allocations and prevent a competing ordinary Assessment sale while credit or the accepted obligation blocks admission. Local DEV also supports one explicitly configured R399 self-purchase for Paystack TEST.",
+  "purpose": "Offer and accept an exact versioned Assessment, Plan or bundle in TEST. Preserve component allocations and prevent a competing ordinary Assessment sale while credit or the accepted obligation blocks admission. Local DEV also supports one explicitly configured R399 self-purchase for Paystack TEST. Scoped TEST operators can draft, approve allocations, publish and withdraw immutable versions in Commerce / Pricing & Offers.",
   "implementing_tickets": [
     "WELL-197",
     "WELL-198",
-    "WELL-291"
+    "WELL-291",
+    "WELL-211"
   ],
   "implementation_revision": {
-    "git_sha": "63e1913ac5727b68fcd074e36a0db5977aad6196",
-    "semantics": "WELL-197 S1 with Master Gate corrections for terminal Assessment reconciliation and integrated Identity owner reviews. WELL-190 adds explicit local DEV approval for one synthetic self-payer and exact versioned Plan. It leaves Assessment, bundle, fixture-only authorities and production activation excluded from DEV. WELL-198 composes the same owner boundary for the exact locale-approved quote and original hosted attempt in the provider-disabled TEST fixture. WELL-291 applies DEC-329 at standalone Assessment and bundle admission."
+    "git_sha": "4dd6e70fa84a5536eff3ca8204c946e41852fe50",
+    "semantics": "WELL-197 S1 with Master Gate corrections for terminal Assessment reconciliation and integrated Identity owner reviews. WELL-190 adds explicit local DEV approval for one synthetic self-payer and exact versioned Plan. It leaves Assessment, bundle, fixture-only authorities and production activation excluded from DEV. WELL-198 composes the same owner boundary for the exact locale-approved quote and original hosted attempt in the provider-disabled TEST fixture. WELL-291 applies DEC-329 at standalone Assessment and bundle admission. WELL-211 adds provider-disabled administration and binds the approved EN and AF templates to exact synthetic terms."
   },
   "authoritative_domain": "NewYou.Commerce",
   "collaborating_domains": [
@@ -46,6 +47,26 @@
         "delivery",
         "delivery_fixture"
       ]
+    },
+    {
+      "domain": "NewYou.Identity",
+      "interface": "Pricing.authorize/3",
+      "ownership": "Locks the current account, session, step-up, scope and independent approval. Grant approvers have no pricing authority.",
+      "source_ids": [
+        "pricing_identity",
+        "pricing_grants",
+        "pricing_access"
+      ]
+    },
+    {
+      "domain": "NewYou.Audit",
+      "interface": "Pricing.run/8",
+      "ownership": "Admits an exact request and owns its receipt, denial and terminal evidence.",
+      "source_ids": [
+        "pricing_audit",
+        "pricing_receipt",
+        "pricing_outcome"
+      ]
     }
   ],
   "ash": [
@@ -58,7 +79,7 @@
         "supersede",
         "withdraw"
       ],
-      "caller_boundary": "Private Commerce actions after exact signed TEST evidence.",
+      "caller_boundary": "Private Commerce actions after qualified fixture evidence or current scoped pricing authorization.",
       "source_ids": [
         "offer",
         "catalogue"
@@ -141,6 +162,18 @@
       "source_ids": [
         "delivery_resource",
         "delivery_fixture"
+      ]
+    },
+    {
+      "domain": "NewYou.Commerce",
+      "resource": "NewYou.Commerce.AllocationApproval",
+      "actions": [
+        "approve"
+      ],
+      "caller_boundary": "One separate approval per immutable draft, under allocation scope.",
+      "source_ids": [
+        "split",
+        "catalogue"
       ]
     }
   ],
@@ -372,6 +405,116 @@
         "terminal_resolution",
         "correction_outcome"
       ]
+    },
+    {
+      "module": "NewYou.Commerce.OfferCatalogue",
+      "function": "history",
+      "arity": 1,
+      "visibility": "supported",
+      "arguments": [
+        "Session."
+      ],
+      "returns": [
+        "Approved scope result or bounded denial, conflict or evidence error."
+      ],
+      "side_effects": [
+        "Reads versions and allocation evidence."
+      ],
+      "caller_constraints": [
+        "Authenticated TEST pricing operator with current step-up and operation scope."
+      ],
+      "source_ids": [
+        "catalogue",
+        "workspace"
+      ]
+    },
+    {
+      "module": "NewYou.Commerce.OfferCatalogue",
+      "function": "draft",
+      "arity": 3,
+      "visibility": "supported",
+      "arguments": [
+        "Session, ZAR component terms and request ID."
+      ],
+      "returns": [
+        "Approved scope result or bounded denial, conflict or evidence error."
+      ],
+      "side_effects": [
+        "Creates immutable price, allocation and promotion identities as applicable."
+      ],
+      "caller_constraints": [
+        "Authenticated TEST pricing operator with current step-up and operation scope."
+      ],
+      "source_ids": [
+        "catalogue",
+        "workspace"
+      ]
+    },
+    {
+      "module": "NewYou.Commerce.OfferCatalogue",
+      "function": "approve_allocation",
+      "arity": 3,
+      "visibility": "supported",
+      "arguments": [
+        "Session, draft and request IDs."
+      ],
+      "returns": [
+        "Approved scope result or bounded denial, conflict or evidence error."
+      ],
+      "side_effects": [
+        "Records separate evidence for the exact split."
+      ],
+      "caller_constraints": [
+        "Authenticated TEST pricing operator with current step-up and operation scope."
+      ],
+      "source_ids": [
+        "catalogue",
+        "workspace"
+      ]
+    },
+    {
+      "module": "NewYou.Commerce.OfferCatalogue",
+      "function": "publish",
+      "arity": 4,
+      "visibility": "supported",
+      "arguments": [
+        "Session, draft, expected predecessor and request IDs."
+      ],
+      "returns": [
+        "Approved scope result or bounded denial, conflict or evidence error."
+      ],
+      "side_effects": [
+        "Supersedes the predecessor and publishes the bound draft atomically."
+      ],
+      "caller_constraints": [
+        "Authenticated TEST pricing operator with current step-up and operation scope."
+      ],
+      "source_ids": [
+        "catalogue",
+        "workspace"
+      ]
+    },
+    {
+      "module": "NewYou.Commerce.OfferCatalogue",
+      "function": "withdraw",
+      "arity": 3,
+      "visibility": "supported",
+      "arguments": [
+        "Session, active offer and request IDs."
+      ],
+      "returns": [
+        "Approved scope result or bounded denial, conflict or evidence error."
+      ],
+      "side_effects": [
+        "Ends availability without revival."
+      ],
+      "caller_constraints": [
+        "Authenticated TEST pricing operator with current step-up and operation scope."
+      ],
+      "source_ids": [
+        "catalogue",
+        "workspace"
+      ]
     }
   ],
   "persistence": [
@@ -408,6 +551,46 @@
       ],
       "source_ids": [
         "payment_migration"
+      ]
+    },
+    {
+      "migration": "priv/repo/migrations/20261213180100_pricing_grants.exs",
+      "tables": [
+        "identity_grants"
+      ],
+      "constraints": [
+        "identity_grants_role",
+        "identity_grants_scope"
+      ],
+      "source_ids": [
+        "pricing_migration"
+      ]
+    },
+    {
+      "migration": "priv/repo/migrations/20261213180200_well211_pricing_audit.exs",
+      "tables": [
+        "audit_pricing_attempts",
+        "audit_pricing_outcomes",
+        "audit_pricing_denials"
+      ],
+      "constraints": [
+        "audit_pricing_attempts_request_index",
+        "audit_pricing_outcomes_attempt_index"
+      ],
+      "source_ids": [
+        "audit_migration"
+      ]
+    },
+    {
+      "migration": "priv/repo/migrations/20261213180300_well211_allocation_approval.exs",
+      "tables": [
+        "commerce_allocation_approvals"
+      ],
+      "constraints": [
+        "commerce_allocation_approvals_offer_index"
+      ],
+      "source_ids": [
+        "allocation_migration"
       ]
     }
   ],
@@ -458,6 +641,14 @@
         "terminal_resolution",
         "assessment",
         "correction_grant_race"
+      ]
+    },
+    {
+      "summary": "The protected HTTP mount and socket project encrypted session credentials before LiveView telemetry. Events refresh history and confirm server-held decisions. The preview socket supplies no session.",
+      "source_ids": [
+        "transport",
+        "workspace",
+        "operator_copy"
       ]
     }
   ],
@@ -712,6 +903,16 @@
         "admission",
         "payment"
       ]
+    },
+    {
+      "summary": "Commerce recomputes both locale bindings from exact terms at publication and checks them at quote and acceptance. Legacy and variable bundle reviews omit comparative savings because neither binds a verified standalone price set. They still show the original allocation.",
+      "source_ids": [
+        "pricing_copy",
+        "admission",
+        "checkout_copy",
+        "pricing_terms",
+        "pricing_checkout"
+      ]
     }
   ],
   "concurrency": [
@@ -729,6 +930,17 @@
         "claim",
         "migration",
         "race_test"
+      ]
+    },
+    {
+      "summary": "Identity checks session, step-up and grant deadlines after locking both grants. Issuance evaluates the requested expiry after its approval lock. Audit locks the admission before Commerce locks the offer rows. Commerce rechecks the same actor, grant and version after those waits and before allocation approval, publication or withdrawal. The partial unique index limits each product to one active offer.",
+      "source_ids": [
+        "pricing_access",
+        "catalogue",
+        "pricing_test",
+        "pricing_grants",
+        "pricing_audit",
+        "pricing_lock_test"
       ]
     }
   ],
@@ -756,6 +968,13 @@
         "assessment",
         "correction_before_grant"
       ]
+    },
+    {
+      "summary": "Request identity binds the actor, grant version, operation, target, predecessor and draft digest. Exact retries read the committed result. Conflicts fail closed.",
+      "source_ids": [
+        "pricing_audit",
+        "pricing_receipt"
+      ]
     }
   ],
   "failure_recovery": [
@@ -781,6 +1000,14 @@
         "migration",
         "payment_migration",
         "migration_test"
+      ]
+    },
+    {
+      "summary": "The Commerce transaction also completes the receipt. Pricing.recover/1 locks that admission and derives one outcome without reapplying the effect. Use recover_pending/0 for controlled restart reconciliation.",
+      "source_ids": [
+        "pricing_audit",
+        "pricing_outcome",
+        "pricing_test"
       ]
     }
   ],
@@ -881,6 +1108,101 @@
         "credit",
         "delivery"
       ]
+    },
+    {
+      "path": "test/new_you_web/live/pricing_live_test.exs",
+      "cases": [
+        "Authenticated publication, copy parity and read revocation"
+      ],
+      "proves": "Authenticated publication, copy parity and read revocation.",
+      "limits": "Synthetic TEST only, without provider traffic.",
+      "source_ids": [
+        "operator_test"
+      ]
+    },
+    {
+      "path": "test/new_you_web/live/pricing_browser_test.exs",
+      "cases": [
+        "Chromium keyboard, reflow, validation, stale decision and session loss"
+      ],
+      "proves": "Chromium keyboard, reflow, validation, stale decision and session loss.",
+      "limits": "Synthetic TEST only, without provider traffic.",
+      "source_ids": [
+        "browser_test"
+      ]
+    },
+    {
+      "path": "test/new_you/commerce/pricing_test.exs",
+      "cases": [
+        "Minor-unit reconciliation, same-total replacement, PostgreSQL contention and restart replay"
+      ],
+      "proves": "Minor-unit reconciliation, same-total replacement, PostgreSQL contention and restart replay.",
+      "limits": "Synthetic TEST only, without provider traffic.",
+      "source_ids": [
+        "pricing_test"
+      ]
+    },
+    {
+      "path": "test/new_you/identity/pricing_test.exs",
+      "cases": [
+        "Independent synthetic issuance, scoped access and revocation ordering"
+      ],
+      "proves": "Independent synthetic issuance, scoped access and revocation ordering.",
+      "limits": "Synthetic TEST only, without provider traffic.",
+      "source_ids": [
+        "pricing_identity_test"
+      ]
+    },
+    {
+      "path": "test/new_you/audit/pricing_test.exs",
+      "cases": [
+        "Admission failure, rollback and outcome recovery"
+      ],
+      "proves": "Admission failure, rollback and outcome recovery.",
+      "limits": "Synthetic TEST only, without provider traffic.",
+      "source_ids": [
+        "pricing_audit_test"
+      ]
+    },
+    {
+      "path": "test/new_you/commerce/hosted_payment_evidence_test.exs",
+      "cases": [
+        "Variable product and checkout amounts in both languages",
+        "Legacy bundle review after standalone repricing and withdrawal"
+      ],
+      "proves": "EN and AF reviews retain exact prices and allocations and omit unverified savings across legacy and variable offers.",
+      "limits": "Synthetic TEST only, without provider traffic.",
+      "source_ids": [
+        "pricing_checkout_test"
+      ]
+    },
+    {
+      "path": "test/new_you/commerce/fixture_reconciliation_effect_test.exs",
+      "cases": [
+        "Processed refund reloaded after replacement and withdrawal in a fresh BEAM"
+      ],
+      "proves": "Processed refund reloaded after replacement and withdrawal in a fresh BEAM.",
+      "limits": "Synthetic TEST only, without provider traffic.",
+      "source_ids": [
+        "pricing_refund_test"
+      ]
+    },
+    {
+      "path": "test/new_you/commerce/pricing_lock_wait_test.exs",
+      "cases": [
+        "Publication after predecessor contention",
+        "Step-up expiry at the approval lock",
+        "Requested grant expiry during issuance"
+      ],
+      "proves": "Independent PostgreSQL sessions observe real blocking across a deadline. Expired publication leaves the draft and predecessor intact with a failed Audit outcome. Valid contended publication succeeds.",
+      "limits": "Synthetic TEST grants and offers.",
+      "source_ids": [
+        "pricing_lock_test",
+        "pricing_access",
+        "pricing_grants",
+        "catalogue",
+        "pricing_audit"
+      ]
     }
   ],
   "safe_extensions": [
@@ -936,10 +1258,18 @@
         "credit_fixture",
         "recovery_test"
       ]
+    },
+    {
+      "summary": "Do not roll back the grant constraint while pricing grants remain or discard pricing evidence during reversal. No production grants, provider activation or launch pricing.",
+      "source_ids": [
+        "pricing_migration",
+        "audit_migration",
+        "allocation_migration"
+      ]
     }
   ],
   "proof_limitations": [
-    "S1 is bounded TEST admission and recovery. There is no provider I/O, actual sale, checkout UI, production delivery evidence or full three-product materialization.",
+    "TEST covers synthetic administration, product display and checkout. No production sale, provider I/O or release authorization.",
     "The approved synthetic amounts and both disclosure IDs are fixture evidence. Launch pricing and exact commercial copy require governed approval.",
     "Store source inspection informs patterns. The Store tests were read rather than executed."
   ],
@@ -953,7 +1283,7 @@
       "id": "catalogue",
       "path": "lib/new_you/commerce/offer_catalogue.ex",
       "symbol": "defmodule NewYou.Commerce.OfferCatalogue",
-      "sha256": "ae3a8cb423efb7db8b48523fbf415947b6afffbc677b9c2cb4b001e2a1435f1d"
+      "sha256": "bbcf0e8fc7acaac1e1def7593fa58db397ed040bf4e52e85c6378db1c848e413"
     },
     {
       "id": "offer",
@@ -965,7 +1295,7 @@
       "id": "admission",
       "path": "lib/new_you/commerce/offer_admission.ex",
       "symbol": "defmodule NewYou.Commerce.OfferAdmission",
-      "sha256": "f5863cf1b0cd9170f41d207e26e3562f65f03fa3f40540756b1836a08d45ab7f"
+      "sha256": "85aecb7d4e437185c29543ceecf19694e60e3a72d3068569fb260ca3f653d090"
     },
     {
       "id": "quote",
@@ -995,7 +1325,7 @@
       "id": "payment",
       "path": "lib/new_you/commerce.ex",
       "symbol": "def apply_payment_observation",
-      "sha256": "333912faf2fb485aecad6c9e08ea04c6e74edad5756177baa8d351947ac1ce67"
+      "sha256": "63912cf6690b16cbe36fef19a45d44c3f16658e0cdca38d354961dbbbd41f183"
     },
     {
       "id": "consequence",
@@ -1019,13 +1349,13 @@
       "id": "privacy",
       "path": "test/support/privacy/synthetic_suppression.ex",
       "symbol": "def locked_status",
-      "sha256": "eafa121cf31afc857430d5cf18fd0c09312f71fb7c5b36edce2b8ae268e7c2d5"
+      "sha256": "b3997cdc59daa2f5ed674a2a916869c56b2ecd9b6422bb2a670cc8b8d0c6a2e8"
     },
     {
       "id": "credit",
       "path": "lib/new_you/entitlements.ex",
       "symbol": "def ordinary_assessment_credit",
-      "sha256": "6c936e8809a17cd4347ffa6eaeab8e91a318ef49bb75443d2b69da31332d6883"
+      "sha256": "a1e2fc2307fc209108c79631ad3aae3d08961de79184bcf9c8189006bf1faf90"
     },
     {
       "id": "credit_resource",
@@ -1043,7 +1373,7 @@
       "id": "delivery",
       "path": "lib/new_you/temperament.ex",
       "symbol": "def latest_paid_assessment_delivery",
-      "sha256": "1eb50d4819b883218dd5fba631cc2ed8559339c22e1db8f67e1173509f8d9d8a"
+      "sha256": "8337a739ceefada288b26e2aa5a0eb9ec3a4339fcddc66726d2153e6e7c8e4d3"
     },
     {
       "id": "delivery_resource",
@@ -1079,7 +1409,7 @@
       "id": "prices_test",
       "path": "test/new_you/commerce/versioned_offer_test.exs",
       "symbol": "repricing changes the active quote",
-      "sha256": "281c0e62dd1c90f2a9d41be683e7ecd85fd94b31a4a2df40507c6b019f08e090"
+      "sha256": "ee1fa171dbf716debcea7b360f78912c468ce78cd889a823155b8b4690db5173"
     },
     {
       "id": "eligibility_test",
@@ -1097,7 +1427,7 @@
       "id": "recovery_test",
       "path": "test/new_you/commerce/assessment_recovery_test.exs",
       "symbol": "fresh BEAM replay, grant and acknowledgement",
-      "sha256": "d0574e3c8d85364fe59dde4772930156a86138ac0ae05c39e25ec7a5561e3493"
+      "sha256": "01ee74aee0fa6e07aed422e2ccd0104b74e5ca0b125593b2e188bcb6165c139c"
     },
     {
       "id": "migration_test",
@@ -1109,7 +1439,7 @@
       "id": "restart",
       "path": "test/proof/well197_admission_restart.exs",
       "symbol": "S1_COMPLETED",
-      "sha256": "6cd5e687f57f415c8641628c879e009997d3d00a1af9aba970ecc9e6b8b9b222"
+      "sha256": "f0af112cf74cd6f499c0f240d363bbd5b6f389ea91922b6c59c22d74ea74bd83"
     },
     {
       "id": "terminal_resolution",
@@ -1133,13 +1463,163 @@
       "id": "correction_before_grant",
       "path": "test/new_you/commerce/assessment_recovery_test.exs",
       "symbol": "a delivered Assessment correction before grant",
-      "sha256": "d0574e3c8d85364fe59dde4772930156a86138ac0ae05c39e25ec7a5561e3493"
+      "sha256": "01ee74aee0fa6e07aed422e2ccd0104b74e5ca0b125593b2e188bcb6165c139c"
     },
     {
       "id": "correction_grant_race",
       "path": "test/new_you/commerce/assessment_recovery_test.exs",
       "symbol": "a correction wins a database race with grant",
-      "sha256": "d0574e3c8d85364fe59dde4772930156a86138ac0ae05c39e25ec7a5561e3493"
+      "sha256": "01ee74aee0fa6e07aed422e2ccd0104b74e5ca0b125593b2e188bcb6165c139c"
+    },
+    {
+      "id": "pricing_identity",
+      "path": "lib/new_you/identity/pricing.ex",
+      "symbol": "defmodule NewYou.Identity.Pricing do",
+      "sha256": "726caa0f5309cc21bb45ecdb0b3a1f9b3131d56e36e4af70b7ac09d188e69fb6"
+    },
+    {
+      "id": "pricing_grants",
+      "path": "lib/new_you/identity/pricing_grants.ex",
+      "symbol": "defmodule NewYou.Identity.PricingGrants do",
+      "sha256": "c5bc1ca2bbc2111dbfc060cbe74bdb013a50f42866777df470b7f4c6355dc5df"
+    },
+    {
+      "id": "pricing_access",
+      "path": "lib/new_you/identity/privileged_access.ex",
+      "symbol": "defmodule NewYou.Identity.PrivilegedAccess do",
+      "sha256": "dee50f4b5c6113b7adcc5fecae5bf96ca779515aa96be6b0aa54f615586f12ef"
+    },
+    {
+      "id": "pricing_audit",
+      "path": "lib/new_you/audit/pricing.ex",
+      "symbol": "defmodule NewYou.Audit.Pricing do",
+      "sha256": "0eed1bb6389b68c7e8ac196977293e12e0b866cbbf2fcca87b8307f861cc55e8"
+    },
+    {
+      "id": "pricing_receipt",
+      "path": "lib/new_you/audit/pricing_attempt.ex",
+      "symbol": "defmodule NewYou.Audit.PricingAttempt do",
+      "sha256": "34458ec7366f255f0b84736a006023323cc6a69bab02c5c1dd1821ea1c03a3da"
+    },
+    {
+      "id": "pricing_outcome",
+      "path": "lib/new_you/audit/pricing_outcome.ex",
+      "symbol": "defmodule NewYou.Audit.PricingOutcome do",
+      "sha256": "c7bda4f93abc10e4a89e3e5829cb61b3d5bed5f3936e18a05a2cd12aaf929fcc"
+    },
+    {
+      "id": "split",
+      "path": "lib/new_you/commerce/allocation_approval.ex",
+      "symbol": "defmodule NewYou.Commerce.AllocationApproval do",
+      "sha256": "65fd604a796d6c682a1b98e04f76cddd887d0bb5935b8ad76a0079b1df16a717"
+    },
+    {
+      "id": "pricing_terms",
+      "path": "lib/new_you/commerce/pricing_terms.ex",
+      "symbol": "defmodule NewYou.Commerce.PricingTerms do",
+      "sha256": "e14604bb0743a6f2882837ca4f4e79a4d5f6c266ffc56abed30d7fbeaeeb16fb"
+    },
+    {
+      "id": "pricing_copy",
+      "path": "lib/new_you/commerce/pricing_disclosure.ex",
+      "symbol": "defmodule NewYou.Commerce.PricingDisclosure do",
+      "sha256": "8d44a622d50d09c26d9ac1e1468c216161d58daefad463b7e729c89a50549529"
+    },
+    {
+      "id": "workspace",
+      "path": "lib/new_you_web/live/pricing_live.ex",
+      "symbol": "defmodule NewYouWeb.PricingLive do",
+      "sha256": "5355ff6dca4657ace2c1a493873968c434a2b6f7bde52a2ceab42f7cabc00130"
+    },
+    {
+      "id": "transport",
+      "path": "lib/new_you_web/pricing_transport.ex",
+      "symbol": "defmodule NewYouWeb.PricingTransport do",
+      "sha256": "d3c3be061c59ee1dde5dd3a45c51ccc5ab04269ce8699a32890f5e44d3c3ba12"
+    },
+    {
+      "id": "operator_copy",
+      "path": "lib/new_you_web/pricing_operator_copy.ex",
+      "symbol": "defmodule NewYouWeb.PricingOperatorCopy do",
+      "sha256": "5bc22db74205c675d186cf7933411b20f96ff3f38872542486ced290d69b4663"
+    },
+    {
+      "id": "checkout_copy",
+      "path": "lib/new_you_web/checkout_copy.ex",
+      "symbol": "if Mix.env() == :test do",
+      "sha256": "36aefd4249dab3ae05b4a2fc48638645876328fe7209cc142544bd8af128fabf"
+    },
+    {
+      "id": "pricing_migration",
+      "path": "priv/repo/migrations/20261213180100_pricing_grants.exs",
+      "symbol": "defmodule NewYou.Repo.Migrations.PricingGrants do",
+      "sha256": "e24b9848afacdc13872264a316ca9f29733d3931b0ec15497b8166e392d35b4c"
+    },
+    {
+      "id": "audit_migration",
+      "path": "priv/repo/migrations/20261213180200_well211_pricing_audit.exs",
+      "symbol": "defmodule NewYou.Repo.Migrations.Well211PricingAudit do",
+      "sha256": "14b6be200254365dd57ba85ac7404c49017ea7a8f216da76f0e0350720435910"
+    },
+    {
+      "id": "allocation_migration",
+      "path": "priv/repo/migrations/20261213180300_well211_allocation_approval.exs",
+      "symbol": "defmodule NewYou.Repo.Migrations.Well211AllocationApproval do",
+      "sha256": "d72aee182b4d305700ac59b2bfe675e04169761281a3ed76cb9545bb1ca0c959"
+    },
+    {
+      "id": "operator_test",
+      "path": "test/new_you_web/live/pricing_live_test.exs",
+      "symbol": "defmodule NewYouWeb.PricingLiveTest do",
+      "sha256": "2eb5a6cfd4f2cb8fd1332d405f8dc0f19de819fc5eac5c1015f441fe394978c2"
+    },
+    {
+      "id": "browser_test",
+      "path": "test/new_you_web/live/pricing_browser_test.exs",
+      "symbol": "defmodule NewYouWeb.PricingBrowserTest do",
+      "sha256": "af0e13b35a057623f787c82391b5ee07fe39af7e5991ac964ae6912b3f7ee1cf"
+    },
+    {
+      "id": "pricing_test",
+      "path": "test/new_you/commerce/pricing_test.exs",
+      "symbol": "defmodule NewYou.Commerce.PricingTest do",
+      "sha256": "86075b61c164dc457a0e81b4bd8d8632ad2b19ec5c5e0642b4b3608813699240"
+    },
+    {
+      "id": "pricing_identity_test",
+      "path": "test/new_you/identity/pricing_test.exs",
+      "symbol": "defmodule NewYou.Identity.PricingTest do",
+      "sha256": "7d9906a54f33fdc019c8f21006f5bf41670fd20055623b454e452322eb00088d"
+    },
+    {
+      "id": "pricing_audit_test",
+      "path": "test/new_you/audit/pricing_test.exs",
+      "symbol": "defmodule NewYou.Audit.PricingTest do",
+      "sha256": "532e8694f806523eb7989035bccdee60000748a3011fe60604a96e1d60595c11"
+    },
+    {
+      "id": "pricing_checkout_test",
+      "path": "test/new_you/commerce/hosted_payment_evidence_test.exs",
+      "symbol": "defmodule NewYou.Commerce.HostedPaymentEvidenceTest do",
+      "sha256": "8f2c24c623f6ce23009c0e9e82b90e33a23efd5f135ec05656dd71f14b3c445e"
+    },
+    {
+      "id": "pricing_refund_test",
+      "path": "test/new_you/commerce/fixture_reconciliation_effect_test.exs",
+      "symbol": "defmodule NewYou.Commerce.FixtureReconciliationEffectTest do",
+      "sha256": "3ffa507e098a4b21e18811526f56b0bfd6ad0bc8233ab6935e918ffd5d44c8ff"
+    },
+    {
+      "id": "pricing_lock_test",
+      "path": "test/new_you/commerce/pricing_lock_wait_test.exs",
+      "symbol": "defmodule NewYou.Commerce.PricingLockWaitTest do",
+      "sha256": "40ac3fc354b1bdae016bcb09059b88d6cc04584e9d05e4fa275288b9224ba7c4"
+    },
+    {
+      "id": "pricing_checkout",
+      "path": "lib/new_you_web/controllers/checkout_controller.ex",
+      "symbol": "defp allocation(%{product: :bundle} = quote, locale) do",
+      "sha256": "dc96d69e6908ba704d88d49cda20ed4732808a9eddb1c12e1f9b940f4af6b16a"
     }
   ]
 }

@@ -24,18 +24,35 @@ import {Socket} from "phoenix"
 import {LiveSocket} from "phoenix_live_view"
 import {hooks as colocatedHooks} from "phoenix-colocated/new_you"
 import {DesignSystem} from "./design_system"
+import navigationFrames from "./frames_navigation"
+import discoveryFrames from "./frames_discovery"
+import eventsFrames from "./frames_events"
+import participantFrames from "./frames_participant"
+import commerceFrames from "./frames_commerce"
+import supportFrames from "./frames_support"
+import {EmailPreview, FrameLibrary, FramePreview} from "./frame_library"
+import {AccountPreview, FrameSlider, RomeoCards} from "./interactive_frames"
+import {PhotoGallery} from "./photo_gallery"
+import {ArticleGuide, ContactPreview} from "./journal_frames"
+import {MediaViewer} from "./media_viewer"
+import {DashboardDetail} from "./dashboard"
 import topbar from "../vendor/topbar"
 
 const csrfToken = document.querySelector("meta[name='csrf-token']").getAttribute("content")
-const guide = document.querySelector("#design-system[data-live-socket]")
-if (guide) {
-  // Only bounded display choices reach the guide's sessionless connection.
-  window.history.replaceState(window.history.state, "", guide.dataset.liveUrl + window.location.hash)
+const preview = document.querySelector("#design-system[data-live-socket], #dashboard-preview[data-live-socket]")
+if (preview) {
+  // Only bounded display choices reach the sessionless previews.
+  window.history.replaceState(window.history.state, "", preview.dataset.liveUrl + window.location.hash)
 }
-const liveSocket = new LiveSocket(guide ? guide.dataset.liveSocket : "/live", Socket, {
+const liveSocket = new LiveSocket(preview ? preview.dataset.liveSocket : "/live", Socket, {
   longPollFallbackMs: 2500,
   params: {_csrf_token: csrfToken},
-  hooks: {...colocatedHooks, DesignSystem},
+  hooks: {
+    ...colocatedHooks, FramePreview,
+    ...navigationFrames, ...discoveryFrames, ...eventsFrames, ...participantFrames, ...commerceFrames, ...supportFrames,
+    DesignSystem, DashboardDetail, PhotoGallery, MediaViewer, EmailPreview,
+    ArticleGuide, ContactPreview, FrameLibrary, AccountPreview, FrameSlider, BravoTimeline: FrameSlider, RomeoCards,
+  },
 })
 
 // Show progress bar on live navigation and form submits
