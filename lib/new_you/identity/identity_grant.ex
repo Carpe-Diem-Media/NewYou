@@ -20,7 +20,7 @@ defmodule NewYou.Identity.IdentityGrant do
     check_constraints do
       check_constraint :role, "identity_grants_role",
         check: """
-        role IN ('support', 'finance', 'audit_reader', 'finance_disclosure_approver', 'audit_access_approver', 'commercial_grant_approver', 'pricing', 'pricing_grant_approver')
+        role IN ('support', 'finance', 'audit_reader', 'finance_disclosure_approver', 'audit_access_approver', 'commercial_grant_approver', 'pricing', 'pricing_grant_approver', 'assessment_author', 'methodology_reviewer', 'content_reviewer', 'language_reviewer', 'editorial_reviewer')
         """
 
       check_constraint :scope, "identity_grants_scope",
@@ -28,7 +28,12 @@ defmodule NewYou.Identity.IdentityGrant do
         (
           commercial_case_id IS NULL AND dispute_id IS NULL AND source_operation_id IS NULL AND approval_grant_id IS NULL
           AND (
-            (role = 'support' AND scope IN ('security_hold_restriction', 'security_hold_review', 'security_hold_release', 'identity_reconciliation', 'identity_recovery', 'identity_lookup'))
+            (role = 'assessment_author' AND scope = 'author' AND target_account_id = subject_account_id)
+            OR (target_account_id <> subject_account_id AND (role, scope) IN (
+              ('methodology_reviewer', 'methodology'), ('content_reviewer', 'content'),
+              ('language_reviewer', 'en'), ('language_reviewer', 'af'), ('editorial_reviewer', 'editorial')
+            ))
+            OR (role = 'support' AND scope IN ('security_hold_restriction', 'security_hold_review', 'security_hold_release', 'identity_reconciliation', 'identity_recovery', 'identity_lookup'))
             OR (role, scope) IN (
               ('finance_disclosure_approver', 'approve_finance_dispute_disclosure'),
               ('audit_access_approver', 'approve_audit_dispute_evidence')
@@ -99,6 +104,29 @@ defmodule NewYou.Identity.IdentityGrant do
     end
 
     if Mix.env() == :test do
+      create :provision_fixture_assessment do
+        public? false
+
+        accept [
+          :role,
+          :scope,
+          :subject_account_id,
+          :target_account_id,
+          :approver_account_id,
+          :reason_code,
+          :starts_at,
+          :expires_at
+        ]
+
+        validate one_of(:role, [
+                   :assessment_author,
+                   :methodology_reviewer,
+                   :content_reviewer,
+                   :language_reviewer,
+                   :editorial_reviewer
+                 ])
+      end
+
       create :provision_fixture_pricing_grant do
         public? false
 
@@ -246,7 +274,12 @@ defmodule NewYou.Identity.IdentityGrant do
                     :audit_access_approver,
                     :commercial_grant_approver,
                     :pricing,
-                    :pricing_grant_approver
+                    :pricing_grant_approver,
+                    :assessment_author,
+                    :methodology_reviewer,
+                    :content_reviewer,
+                    :language_reviewer,
+                    :editorial_reviewer
                   ]
 
       public? false
@@ -284,7 +317,13 @@ defmodule NewYou.Identity.IdentityGrant do
                     :pricing_draft,
                     :pricing_approve,
                     :pricing_allocation_approve,
-                    :pricing_withdraw
+                    :pricing_withdraw,
+                    :author,
+                    :methodology,
+                    :content,
+                    :en,
+                    :af,
+                    :editorial
                   ]
 
       public? false
@@ -385,6 +424,17 @@ defmodule NewYou.Identity.IdentityGrant do
       ]
 
   if Mix.env() == :test do
+    def permits?(%{role: role, scope: scope}, :assessment_review),
+      do:
+        {role, scope} in [
+          {:assessment_author, :author},
+          {:methodology_reviewer, :methodology},
+          {:content_reviewer, :content},
+          {:language_reviewer, :en},
+          {:language_reviewer, :af},
+          {:editorial_reviewer, :editorial}
+        ]
+
     def permits?(%{commercial_case_id: case_id}, :commercial_case) when is_binary(case_id),
       do: true
   end
