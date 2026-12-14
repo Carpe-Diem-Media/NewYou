@@ -89,6 +89,22 @@ defmodule NewYou.Identity.PasswordSignInVerificationPendingTest do
     end)
   end
 
+  test "verification committed while sign-in waits for the Account lock issues exactly one Session" do
+    P805.with_fixture(fn ->
+      {request, registration, account_id} = registered()
+      assert {_, 0} = counts(account_id)
+
+      result =
+        race(request, account_id, fn ->
+          assert {:ok, :verified} = Identity.verify_email(registration.verification_proof)
+          assert {_, 0} = counts(account_id)
+        end)
+
+      assert result == :issued
+      assert {_, 1} = counts(account_id)
+    end)
+  end
+
   for {name, mutation} <- [
         hold: "UPDATE accounts SET security_posture = 'held' WHERE id = $1",
         credential: "UPDATE accounts SET hashed_password = hashed_password || 'x' WHERE id = $1",
@@ -99,7 +115,9 @@ defmodule NewYou.Identity.PasswordSignInVerificationPendingTest do
         {request, _registration, account_id} = registered()
         before = counts(account_id)
 
-        assert race(request, account_id, unquote(mutation)) ==
+        assert race(request, account_id, fn ->
+                 NewYou.Repo.query!(unquote(mutation), [account_id])
+               end) ==
                  {:error, :authentication_unavailable}
 
         assert counts(account_id) == before
@@ -154,7 +172,7 @@ defmodule NewYou.Identity.PasswordSignInVerificationPendingTest do
                    System.monotonic_time(:millisecond) + 10_000
                  )
 
-          NewYou.Repo.query!(mutation, [account_id])
+          mutation.()
           monitor
         end)
 
