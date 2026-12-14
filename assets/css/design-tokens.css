@@ -646,6 +646,10 @@
 /* Register each asset once. UI family selection belongs to the tokens above. */
 @font-face {
   font-family: "Black Mango";
+  /* Fit the 1.2em display line while preserving the original 110% − 42% baseline offset. */
+  ascent-override: 94%;
+  descent-override: 26%;
+  line-gap-override: 0%;
   font-style: normal;
   font-weight: 100 900;
   font-display: swap;
