@@ -6,7 +6,7 @@
     "WELL-323"
   ],
   "implementation_revision": {
-    "git_sha": "df80d78e1433cca07e920a415ebd2c3aba5acd47",
+    "git_sha": "5f634a63aee9001b70b7b1da20226d33310cf77b",
     "semantics": "FP-003 VS-01 T01. Only synthetic fixture permissions and settled fixture Plan sources can authorize processing."
   },
   "authoritative_domain": "Temperament",
@@ -193,7 +193,7 @@
   ],
   "request_flow": [
     {
-      "summary": "Start at the Temperament delegates. The TEST transaction locks the purchase and right, verifies the session, then locks the Privacy scope before reading or writing profiles. Other builds deny access.",
+      "summary": "Start at the Temperament delegates. The TEST transaction locks the purchase and right, verifies the canonical session, then locks the Privacy scope. Identity rechecks the same recipient's session and token after that wait, before any read, write or replay. Other builds deny access.",
       "source_ids": [
         "domain",
         "actions",
@@ -345,11 +345,12 @@
         "AC007/053/072/083",
         "AC001/003/057/067",
         "AC002/016/078",
+        "AC002/057",
         "AC017",
         "AC036/057/070",
         "AC043"
       ],
-      "proves": "Four source and origin combinations, unchanged credits, receipt replay, fresh process recovery, independent PostgreSQL contention, account recovery, redaction, deletion and suppression.",
+      "proves": "Four source and origin combinations, unchanged credits, receipt replay, fresh process recovery, independent PostgreSQL contention, account recovery, redaction, deletion and suppression. When a session expires during a verified wait for an allowed Privacy row, the reader, new declaration and selection replay all deny access and leave both tables unchanged.",
       "limits": "Synthetic TEST only. The process restart checks use the same database. No whole-system restore, UI or capacity claim.",
       "source_ids": [
         "test"
@@ -407,7 +408,7 @@
       "id": "actions",
       "path": "lib/new_you/temperament/declarations.ex",
       "symbol": "defp apply_locked",
-      "sha256": "d10cb156ea30708131a13afbb513ccef0293866fa31d9ff1299f4daf10b714ec"
+      "sha256": "af5d5f11bb5813d4b5c1d22fd17f41208a55ab0b183a66b06d5279935a68bc7d"
     },
     {
       "id": "declaration",
@@ -467,7 +468,7 @@
       "id": "test",
       "path": "test/new_you/temperament/declarations_test.exs",
       "symbol": "defp contend",
-      "sha256": "e13aeb2e7759212d1758c070013fe979b2c5c9ed12d651ee74bf766c8e2c5219"
+      "sha256": "45ed6b68e2c9bfb3b04cc83e49f716139864f7cc9b9b85be44204d82f554b542"
     }
   ]
 }
