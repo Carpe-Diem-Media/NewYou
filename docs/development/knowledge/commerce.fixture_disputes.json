@@ -6,7 +6,7 @@
     "WELL-223"
   ],
   "implementation_revision": {
-    "git_sha": "d2368774bcb16c9b761141d2e87d5dec2e2aba9e",
+    "git_sha": "df80d78e1433cca07e920a415ebd2c3aba5acd47",
     "semantics": "Provider-disabled dispute intake, receipt and case recovery, source-specific correction, and local disclosure under independent revocable Finance and Audit grants."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -1257,7 +1257,7 @@
       "id": "commerce",
       "path": "lib/new_you/commerce.ex",
       "symbol": "def apply_fixture_dispute_receipt",
-      "sha256": "63912cf6690b16cbe36fef19a45d44c3f16658e0cdca38d354961dbbbd41f183"
+      "sha256": "333912faf2fb485aecad6c9e08ea04c6e74edad5756177baa8d351947ac1ce67"
     },
     {
       "id": "ingress",
@@ -1383,13 +1383,13 @@
       "id": "cleanup",
       "path": "test/support/proof/p8_05.ex",
       "symbol": "defp cleanup_fixture_disputes",
-      "sha256": "901767190c2f2eb00106bb111341ad10a64334e9f808165c9687c0ba232fd61d"
+      "sha256": "73a8ef6bd76b423a49858bc3b019995f7bf963d10a64da5449477eb72ebc12d9"
     },
     {
       "id": "discovery",
       "path": "mix.exs",
       "symbol": "well223_dispute_restart",
-      "sha256": "ca1b87853d6401d4b051a8e0a4376de13030d4bc5c9be8029a798a59dca79e29"
+      "sha256": "5dd9020b891729713ec6790475c472393a758ccce88c9f248e2ce86bdae4f31d"
     },
     {
       "id": "privacy_telemetry",
@@ -1485,7 +1485,7 @@
       "id": "grant_resource",
       "path": "lib/new_you/identity/identity_grant.ex",
       "symbol": "create :approve_fixture_dispute_disclosure",
-      "sha256": "d8b16b98ceb992aa410353af7cd8dee8bc15ce7f416b3ea6d2191369254e2fee"
+      "sha256": "9bccd89b788dd7cfe780d2fbd5436018c73730c7f51695bcc5241d38f9f90ac0"
     },
     {
       "id": "grant_migration",

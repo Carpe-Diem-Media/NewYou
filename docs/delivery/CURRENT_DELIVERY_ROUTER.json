@@ -58,9 +58,9 @@
     },
     {
       "document_id": "DELIVERY_ATLAS",
-      "canonical_filename": "DELIVERY_ATLAS_WORKING_v0.4.31.md",
-      "repository_path": "docs/delivery/execution/DELIVERY_ATLAS_WORKING_v0.4.31.md",
-      "sha256": "eb1c888b2e13b594767e4a5008552d669e92c1418f3460183c855f6c19ae0ca0",
+      "canonical_filename": "DELIVERY_ATLAS_WORKING_v0.4.32.md",
+      "repository_path": "docs/delivery/execution/DELIVERY_ATLAS_WORKING_v0.4.32.md",
+      "sha256": "c5a9d723cab8555e28087fe1866c0929cc5e1eec4cc45cdb909ecf1df9b55603",
       "contract_type": "execution"
     },
     {
