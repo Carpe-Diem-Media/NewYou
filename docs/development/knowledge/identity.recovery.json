@@ -1745,7 +1745,7 @@
     {
       "id": "sign_in_controller",
       "path": "lib/new_you_web/controllers/password_session_controller.ex",
-      "symbol": "Identity.authenticate_password",
+      "symbol": "Identity.sign_in_with_password",
       "sha256": "92b5e7adbee8e5e61bac91d81878ed4f892c9c6d6b376226dbf276be16283723"
     },
     {
