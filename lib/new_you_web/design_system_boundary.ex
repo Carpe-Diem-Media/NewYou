@@ -17,6 +17,12 @@ defmodule NewYouWeb.DesignSystemBoundary do
           {"Design system",
            DesignSystemLive.display_params(Plug.Conn.fetch_query_params(conn).query_params)}
 
+        NewYouWeb.OperationsLive ->
+          {"Operations preview", %{}}
+
+        NewYouWeb.ParticipantLive ->
+          {"Participant preview", %{}}
+
         NewYouWeb.DashboardLive ->
           {"Dashboard preview", %{}}
       end

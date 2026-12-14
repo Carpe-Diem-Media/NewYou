@@ -10,6 +10,7 @@ defmodule NewYouWeb.Dashboard do
   attr :workspace, :string, required: true
   attr :title, :string, required: true
   attr :links, :list, required: true
+  attr :patch_links, :boolean, default: false
   attr :language, :string, default: "en"
   slot :badge
   slot :tools
@@ -54,7 +55,8 @@ defmodule NewYouWeb.Dashboard do
         <nav aria-label={@workspace}>
           <.link
             :for={{label, icon, path} <- @links}
-            href={path}
+            patch={if @patch_links, do: path}
+            href={unless @patch_links, do: path}
             title={label}
             aria-label={label}
             aria-current={label == @title && "page"}

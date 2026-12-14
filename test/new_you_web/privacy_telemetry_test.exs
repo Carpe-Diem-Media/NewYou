@@ -6,6 +6,28 @@ defmodule NewYouWeb.PrivacyTelemetryTest do
   import Phoenix.LiveViewTest
 
   @endpoint NewYouWeb.Endpoint
+  @preview_paths [
+    "/dev/design-system",
+    "/dev/design-system/preview",
+    "/dev/dashboard",
+    "/dev/participant",
+    "/dev/participant/week",
+    "/dev/participant/track",
+    "/dev/participant/progress",
+    "/dev/participant/health",
+    "/dev/participant/care",
+    "/dev/frames",
+    "/dev/frames/preview",
+    "/dev/operations",
+    "/dev/operations/participants",
+    "/dev/operations/health",
+    "/dev/operations/food",
+    "/dev/operations/recipes",
+    "/dev/operations/nutrition",
+    "/dev/operations/plans",
+    "/dev/operations/safety",
+    "/dev/operations/care"
+  ]
 
   test "endpoint events redact transport and payload on every request path" do
     events = [[:well134, :browser, :start], [:well134, :browser, :stop]]
@@ -128,8 +150,6 @@ defmodule NewYouWeb.PrivacyTelemetryTest do
       :telemetry.detach(handler)
     end
   end
-
-  @preview_paths ~w(/dev/design-system /dev/design-system/preview /dev/dashboard /dev/frames /dev/frames/preview)
 
   test "DEV guide paths render without exposing session transport to router telemetry" do
     handler =
@@ -295,7 +315,13 @@ defmodule NewYouWeb.PrivacyTelemetryTest do
       end)
       |> Enum.uniq()
 
-    assert views == [NewYouWeb.PricingLive, NewYouWeb.DashboardLive, NewYouWeb.DesignSystemLive]
+    assert views == [
+             NewYouWeb.PricingLive,
+             NewYouWeb.DashboardLive,
+             NewYouWeb.OperationsLive,
+             NewYouWeb.ParticipantLive,
+             NewYouWeb.DesignSystemLive
+           ]
 
     assert {_, _, options} = List.keyfind(@endpoint.__sockets__(), "/live", 0)
 
