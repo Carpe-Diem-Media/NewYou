@@ -40,7 +40,7 @@ DESIGN.md + executable tokens + semantic components
 
 - DESIGN.md is the authority for every visual concept and state it defines.
 - assets/css/design-tokens.css maps those concepts into namespaced Tailwind v4 theme utilities. It is executable representation, not a second source of truth.
-- The owner approved self-hosted Inter on 2026-11-12. Its existing line-height values retain DESIGN.md's approximately 5% increase to the extracted values.
+- Black Mango sets headings and display text. Inter sets body text and controls. Existing line heights retain DESIGN.md's approximately 5% increase to the extracted values.
 - New recurring visual primitives use semantic Phoenix components, beginning with NewYouWeb.Components.Design.Button.primary_button/1.
 - New tokens or design primitives require an explicit authority change in DESIGN.md first.
 
@@ -74,7 +74,7 @@ The scanner reads each source file as one buffer and reports the line from each 
 - Preserve native elements, ARIA attributes, form semantics, and LiveView phx-* bindings.
 - Keep browser focus indication; do not add outline-none without an approved visible focus treatment.
 - The primary button preserves its native disabled attribute. DESIGN.md does not define a disabled appearance, so a new disabled visual treatment requires an authority decision first.
-- Inter is self-hosted under the owner's 2026-11-12 decision. Register font assets only in design-tokens.css and retain their licenses. Other brand fonts and illustrations still require explicit approval.
+- NewYou self-hosts Black Mango and Inter. Register font assets only in design-tokens.css and retain their licenses. Other brand fonts and illustrations still require explicit approval.
 
 ## Classes, data attributes and native state
 
@@ -326,18 +326,18 @@ The old dirty-TEST failures above are historical. The merged WELL-114 correction
 
 Final visual correction at `52a56259b912c930cd44517d0cbe5c942387babb`: empty endpoint probes are explicitly excluded from layout. A browser regression first failed because the probes had nonzero height; it then passed after the CSS correction, while all computed endpoint outputs still matched. The final browser suite, asset build, supported Hallmark render and design check passed again. The final change after the recorded engineering suite affects only CSS probe display and the corresponding browser assertion; it changes no Elixir or HEEx source. Exact-head hosted CI remains required for integration.
 
-## Central font selection, 2026-11-12
+## Central font selection
 
-The owner approved locally served Inter and required future family changes to propagate throughout the site from one CSS edit. The editable family tokens live in `assets/css/design-tokens.css`:
+The owner selected Black Mango Variable for headings on 2026-12-14. The two family tokens live in `assets/css/design-tokens.css`:
 
 ```css
 --font-body: Inter, sans-serif;
---font-display: var(--font-body);
+--font-display: "Black Mango", var(--font-body);
 ```
 
-Change `--font-body` to select the site-wide family. Headings follow automatically. A deliberately separate heading family uses `--font-display` in that same token block. The root HTML and headings, canonical Tailwind family utilities, default sans/serif utility mappings and legacy `--ny-font-body`/`--ny-font-display` aliases consume those roles. Existing legacy family literals were removed rather than granting an enforcement exception. Legacy colors, sizing, states and composition remain on their existing lane. Source-code samples retain their existing monospace treatment.
+Use semantic headings or `font-design-display` for display text. Body copy and controls use Inter. The Tailwind aliases and legacy `--ny-font-*` aliases read these same roles. Each family has one local variable face with weights 100–900 and `font-display: swap`. Keep the existing type sizes, tracking and weights.
 
-A token selects a font; it does not download an arbitrary family. A replacement custom font needs its licensed WOFF2 asset and one `@font-face` registration in the same CSS file. Change the family token after registering it. No per-page font declarations or Sass build is required. The single Inter variable asset preserves existing weights, including legacy 600, while canonical components keep 400/500/700. `font-display: swap` keeps fallback text available while loading. No metrics override is guessed; font-swap layout stability remains a measured review concern.
+The owner supplied [Black Mango Variable](../../priv/static/fonts/black-mango/LICENSE.md) as WOFF2. Its character map lacks the single Afrikaans character ŉ (U+0149). The browser uses the next available font for missing glyphs. Keep the original wording.
 
 The official upstream Inter 4.1 archive supplies `priv/static/fonts/inter/InterVariable.woff2` and its unmodified SIL Open Font License. `priv/static/fonts/inter/README.md` records upstream provenance and the font hash. The application already serves the fonts static path. No runtime CDN request or application dependency is added.
 
@@ -347,7 +347,7 @@ Repeatable read-only browser proof:
 BROWSER_TOOLS_ROOT=/tmp/newyou-refinement-tools DESIGN_SYSTEM_URL=http://127.0.0.1:4237 CHROME_PATH=/usr/bin/google-chrome node test/assets/design_typography_browser.mjs
 ```
 
-The proof checks real font loading at weights 400/500/700; one-token family propagation across the guide, EN/AF registration, its language-choice page, the homepage and the guide preview; independent heading selection; five viewport widths; and readable server-rendered registration with visible inputs when font requests fail and JavaScript is disabled. This adds no form submission or Domain state mutation. The broader field/state/layout migration remains separate from this font baseline.
+The proof loads both fonts at weights 100, 400, 500, 700 and 900. It checks independent body and heading selection on the dashboard, guide, preview, EN/AF registration, default registration and home page. It also checks five viewport widths, keyboard focus and readable registration when fonts and JavaScript are unavailable.
 
 Authentication proof pages retain their strict Content Security Policy, with `font-src 'self'` added so the same local font can load. Scripts, external fonts, arbitrary origins and frames remain disallowed by their existing policy. Exact-header controller regressions cover magic login, password reset, password session and verification. These proof pages remain behind their existing development gates; the browser test does not enable those gates.
 
