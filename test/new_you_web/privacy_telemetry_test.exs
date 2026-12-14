@@ -145,7 +145,6 @@ defmodule NewYouWeb.PrivacyTelemetryTest do
     end
   end
 
-
   test "DEV guide paths render without exposing session transport to router telemetry" do
     handler =
       attach([
