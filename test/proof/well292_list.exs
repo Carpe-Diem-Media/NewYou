@@ -90,7 +90,7 @@ defmodule NewYou.Proof.ListCompatibility do
       {:error, :unavailable} = PaystackListCompatibility.observe(:payment)
       quiet()
       approve(directory, :refund)
-      {:ok, 1} = PaystackListCompatibility.observe(:refund)
+      true = PaystackListCompatibility.observe(:refund) == {:ok, %{processed: 2, failed: 1}}
       expect(:refund)
 
       withdraw_after_reservation(directory)
@@ -145,7 +145,7 @@ defmodule NewYou.Proof.ListCompatibility do
       ^before = owner_state()
 
       IO.puts(
-        "WELL-292 DEV List proof passed: 8 payment GETs, 1 refund GET, 0 unauthorized or repeated sends, unchanged owners"
+        "WELL-292 DEV List proof passed: 8 payment GETs, 1 refund GET (2 processed, 1 failed), 0 unauthorized or repeated sends, unchanged owners"
       )
     after
       :ok = :logger.remove_handler(:well292)
@@ -394,26 +394,30 @@ defmodule NewYou.Proof.ListCompatibility do
       created_at: "2026-12-03T18:00:33Z"
     }
 
-    row =
-      if feed == :refund,
-        do: %{
-          id: 42,
-          transaction: row.id,
-          reference: "refund-test-42",
-          domain: "test",
-          currency: "ZAR",
-          amount: 39900,
-          status: "processed",
-          createdAt: "2026-12-03T18:15:32Z"
-        },
-        else: row
+    rows =
+      if feed == :refund do
+        for {id, status} <- [{42, "processed"}, {43, "processed"}, {44, "failed"}] do
+          %{
+            id: id,
+            transaction: row.id,
+            reference: "refund-test-#{id}",
+            domain: "test",
+            currency: "ZAR",
+            amount: 100,
+            status: status,
+            createdAt: "2026-12-03T18:15:32Z"
+          }
+        end
+      else
+        [row]
+      end
 
     page = if reply == "page", do: 2, else: 1
 
     Jason.encode!(%{
       status: true,
-      data: [row],
-      meta: %{total: 1, page: page, perPage: 20, pageCount: 1}
+      data: rows,
+      meta: %{total: length(rows), page: page, perPage: 20, pageCount: 1}
     })
   end
 

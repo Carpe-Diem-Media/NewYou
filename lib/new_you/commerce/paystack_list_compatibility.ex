@@ -6,7 +6,7 @@ if Mix.env() == :dev do
     The operator independently pins the exact WELL-176 approval file in the
     current private campaign ledger. Its account/grant and synthetic-window
     attestations are preflight evidence. No scanner or owner action consumes
-    the returned count. An interrupted reservation is permanently spent.
+    the returned counts. An interrupted reservation is permanently spent.
 
     The fixed files are `list-payment.json` and `list-refund.json`. The
     trusted operator supplies `NEWYOU_LIST_APPROVAL_SHA256` for one approved
@@ -33,11 +33,13 @@ if Mix.env() == :dev do
     @denied {:error, :unavailable}
 
     @doc """
-    Observe one separately approved TEST List page. Returns only its compatible
-    row count or a bounded failure. Never retries, follows redirects or advances a scan.
+    Observe one separately approved TEST List page. Returns a payment row
+    count, refund counts by qualified status, or a bounded failure.
+    Never retries, follows redirects or advances a scan.
     """
     @spec observe(:payment | :refund) ::
-            {:ok, pos_integer()} | {:error, :unavailable | :invalid_page | :rate_limited}
+            {:ok, pos_integer() | %{optional(atom()) => pos_integer()}}
+            | {:error, :unavailable | :invalid_page | :rate_limited}
     def observe(feed) when is_map_key(@windows, feed) do
       {path, first, last} = Map.fetch!(@windows, feed)
 
