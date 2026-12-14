@@ -103,7 +103,10 @@ defmodule NewYou.Temperament.Declarations do
       with {:ok, recipient} <- NewYou.Entitlements.locked_declaration_recipient(purchase),
            {:ok, %{account_id: ^recipient}} <-
              NewYou.Identity.authorize_canonical_session(credentials),
-           :allowed <- NewYou.Privacy.SyntheticSuppression.declaration_status_locked(recipient) do
+           :allowed <- NewYou.Privacy.SyntheticSuppression.declaration_status_locked(recipient),
+           # The session or token can expire while we wait for the Privacy lock.
+           {:ok, %{account_id: ^recipient}} <-
+             NewYou.Identity.authorize_canonical_session(credentials) do
         operation.(recipient)
       else
         _ -> @unavailable

@@ -377,6 +377,50 @@ defmodule NewYou.Temperament.DeclarationsTest do
     end)
   end
 
+  for operation <- [:read, :declare, :replay_selection] do
+    test "AC002/057 #{operation} denies absolute session expiry while waiting for allowed Privacy" do
+      with_source(:plan, fn party, purchase ->
+        allow(party)
+        c = party.credentials
+        {:ok, id} = Temperament.declare(c, purchase, declaration())
+        op = uuid()
+        select = fn -> Temperament.select_profile(c, purchase, id, op) end
+        assert {:ok, ^id} = select.()
+        read = fn -> Temperament.selected_profile(c, purchase) end
+        lock = fn -> SyntheticSuppression.declaration_status_locked(party.account_id) end
+        assert {:allowed, {:ok, %{id: ^id}}} = contend(lock, read)
+        declarations = rows(Declaration, party)
+        selections = rows(ProfileSelection, party)
+
+        request =
+          case unquote(operation) do
+            :read -> read
+            :declare -> fn -> Temperament.declare(c, purchase, declaration(:book_derived)) end
+            :replay_selection -> select
+          end
+
+        deadline = DateTime.add(DateTime.utc_now(:second), 3)
+
+        assert %{num_rows: 1} =
+                 Repo.query!("UPDATE sessions SET expires_at = $1 WHERE id = $2", [
+                   DateTime.to_naive(deadline),
+                   Ecto.UUID.dump!(c.session_id)
+                 ])
+
+        assert {:allowed, @denied} =
+                 contend(lock, request, fn ->
+                   now = DateTime.utc_now()
+                   assert DateTime.before?(now, deadline)
+                   Process.sleep(DateTime.diff(deadline, now, :millisecond) + 1)
+                   refute DateTime.before?(DateTime.utc_now(), deadline)
+                 end)
+
+        assert rows(Declaration, party) == declarations
+        assert rows(ProfileSelection, party) == selections
+      end)
+    end
+  end
+
   test "AC036 deletion and selection roll back together and committed deletion wins over a waiting read" do
     with_source(:plan, fn party, purchase ->
       allow(party)
@@ -469,7 +513,7 @@ defmodule NewYou.Temperament.DeclarationsTest do
 
   # Hold the first actual effect uncommitted until PostgreSQL identifies it as
   # the second connection's blocker. The fixture owner observes committed state.
-  defp contend(first, second) do
+  defp contend(first, second, while_blocked \\ fn -> :ok end) do
     parent = self()
 
     holder =
@@ -501,6 +545,7 @@ defmodule NewYou.Temperament.DeclarationsTest do
       assert_receive {:waiting, waiter}, 5_000
       assert length(Enum.uniq([blocker, waiter, P805.scalar("SELECT pg_backend_pid()")])) == 3
       await_block(waiter, blocker, 150)
+      while_blocked.()
     after
       send(holder.pid, :commit)
     end
