@@ -37,8 +37,8 @@ if Mix.env() == :test do
     defp source(conn, credentials) do
       case get_session(conn, :declaration_purchase_id) do
         nil ->
-          case NewYou.Entitlements.plan_rights(credentials) do
-            {:ok, [right]} -> right.purchase_id
+          case NewYou.Entitlements.declaration_purchase(credentials) do
+            {:ok, purchase} -> purchase
             _ -> nil
           end
 

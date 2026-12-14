@@ -311,37 +311,6 @@ defmodule NewYou.Temperament.DeclarationsTest do
 
   defp fresh(callback), do: Task.await(P805.independent_fixture_task(callback), 10_000)
 
-  defp contest(right) do
-    payment = Ash.get!(NewYou.Commerce.VerifiedPayment, right.payment_id, authorize?: false)
-
-    receipt =
-      Ash.get!(NewYou.Commerce.HostedPaymentReceipt, payment.fixture_receipt_id,
-        authorize?: false
-      )
-
-    data = %{
-      "scope" => "newyou_dispute_fixture",
-      "reference" => receipt.reference,
-      "transaction" => payment.fixture_transaction_id,
-      "id" => large_provider_id(),
-      "amount" => 39_900,
-      "currency" => "ZAR",
-      "revision" => 1,
-      "outcome" => "contested"
-    }
-
-    {:ok, observation} = NewYou.Commerce.FixtureDisputeEvidence.normalize_discovery(data)
-
-    {:ok, event} =
-      NewYou.Commerce.FixtureDisputeEvidence.record_discovery(
-        :crypto.hash(:sha256, Jason.encode!(data)),
-        observation
-      )
-
-    :ok = NewYou.Commerce.apply_fixture_dispute_receipt(event.id)
-    assert {:ok, :suspend} = NewYou.Commerce.FixtureDisputes.right_effect(payment.id, :plan)
-  end
-
   test "AC002/057 expired assurance denies a previously permitted read and replay" do
     with_source(:plan, fn party, purchase ->
       allow(party)

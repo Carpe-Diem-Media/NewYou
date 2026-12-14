@@ -142,6 +142,82 @@ defmodule NewYouWeb.DeclaredProfileControllerTest do
     end)
   end
 
+  test "AC067 unbound discovery has a fixed statement budget even with a contested Plan and many sources" do
+    with_source(:plan, fn party, purchase ->
+      allow(party)
+      unbound = Map.delete(session(party, purchase), :declaration_purchase_id)
+      assert get(unbound).status == 200
+      disputed = PaidFixtureBundle.grant_unrelated_plan!(party)
+      contest(disputed)
+
+      assert {:ok, [%{purchase_id: ^purchase}]} =
+               NewYou.Entitlements.plan_rights(party.credentials)
+
+      assert get(session(party, disputed.purchase_id)).status == 404
+      assert get(unbound).status == 200
+
+      third = PaidFixtureBundle.grant_unrelated_plan!(party)
+      {small, initial} = count_statements(fn -> get(unbound) end)
+      assert small.status == 404
+      assert initial in 1..9
+
+      # Even a lone visible right cannot establish uniqueness once the
+      # discovery window is full. An explicitly bound source still works.
+      contest(third)
+
+      assert {:ok, [%{purchase_id: ^purchase}]} =
+               NewYou.Entitlements.plan_rights(party.credentials)
+
+      assert get(unbound).status == 404
+      assert get(session(party, purchase)).status == 200
+
+      for _ <- 1..7, do: PaidFixtureBundle.grant_unrelated_plan!(party)
+      before = rights(party)
+      assert length(elem(before, 0)) == 10
+      {many, expanded} = count_statements(fn -> get(unbound) end)
+      assert many.status == 404
+      assert expanded == initial
+      assert rows(Declaration, party) == []
+      assert rows(ProfileSelection, party) == []
+      assert rights(party) == before
+    end)
+  end
+
+  # Trace arities only so this proof can count database statements without
+  # enabling query telemetry or collecting statement parameters.
+  defp count_statements(request) do
+    caller = self()
+    collector = spawn(fn -> collect_statement_count(caller, 0) end)
+    session = :trace.session_create(:declaration_entry_budget, collector, [])
+
+    try do
+      for action <- [:prepare_execute, :execute] do
+        assert 1 == :trace.function(session, {DBConnection, action, 4}, true, [])
+      end
+
+      assert 1 == :trace.process(session, caller, true, [:call, :arity])
+      response = request.()
+      delivered = :trace.delivered(session, caller)
+      assert_receive {:trace_delivered, ^caller, ^delivered}, 2_000
+      send(collector, :report)
+      assert_receive {:statement_count, ^collector, count}, 2_000
+      {response, count}
+    after
+      :trace.session_destroy(session)
+      Process.exit(collector, :kill)
+    end
+  end
+
+  defp collect_statement_count(caller, count) do
+    receive do
+      {:trace, ^caller, :call, {DBConnection, _, 4}} ->
+        collect_statement_count(caller, count + 1)
+
+      :report ->
+        send(caller, {:statement_count, self(), count})
+    end
+  end
+
   test "AC070 actual recovery invalidates the prior session and cannot grant declaration purpose" do
     with_recovered_source(fn party, purchase, fresh ->
       recovered = session(%{party | credentials: fresh}, purchase)
@@ -234,6 +310,122 @@ defmodule NewYouWeb.DeclaredProfileControllerTest do
 
       if :binary.match(:erlang.term_to_binary(metadata), needles) != :nomatch,
         do: send(owner, {:leak, event})
+    end
+  end
+
+  test "AC043 Bandit stop metadata excludes rejected, malformed and accepted declaration transport" do
+    with_source(:plan, fn party, purchase ->
+      allow(party)
+      before = rights(party)
+      s = session(party, purchase)
+      fields = form(get(s), "save", @fields)
+      body = URI.encode_query(fields)
+      marker = "private-" <> uuid()
+      needles = [marker, fields["intent"], fields["_csrf_token"], s.identity_token, purchase]
+      # Bandit includes plug options in metadata. Pass only a fixture PID.
+      fixture = start_supervised!({Agent, fn -> s end})
+
+      server =
+        start_supervised!(
+          {Bandit, plug: {__MODULE__.Transport, fixture}, ip: {127, 0, 0, 1}, port: 0}
+        )
+
+      {:ok, {_, port}} = ThousandIsland.listener_info(server)
+      handler = make_ref()
+
+      :ok =
+        :telemetry.attach(
+          handler,
+          [:bandit, :request, :stop],
+          &__MODULE__.stop/4,
+          {self(), port, needles}
+        )
+
+      request = fn method, path, type, payload ->
+        response =
+          Req.request!(
+            method: method,
+            url: "http://127.0.0.1:#{port}" <> path,
+            headers: [{"content-type", type}, {"x-private", marker}, {"connection", "close"}],
+            body: payload,
+            retry: false,
+            redirect: false
+          )
+
+        status = response.status
+        assert_receive {:stop, ^port, pid, ^status, leaked}, 2_000
+        refute pid == self()
+        {response, leaked}
+      end
+
+      form_type = "application/x-www-form-urlencoded"
+
+      try do
+        # A deliberately unsanitized control must trip the same HTTP detector.
+        assert {%{status: 204}, true} = request.(:get, "/control", form_type, "")
+
+        {entry, leaked} = request.(:get, "/temperament/en", form_type, "")
+        refute leaked
+        assert entry.status == 200
+        assert [_ | _] = entry.headers["set-cookie"]
+        assert entry.body =~ ~s(id="save")
+
+        for {method, path, type, payload, expected} <- [
+              {:post, "/temperament/en?raw=" <> marker, form_type, body, 404},
+              {:get, "/temperament/af?raw=" <> marker, form_type, "", 404},
+              {:post, "/temperament/xx", form_type, body, 404},
+              {:post, "/temperament/en/" <> marker, form_type, body, 404},
+              {:post, "/temperament/en/", form_type, body, 404},
+              {:put, "/temperament/en", form_type, body, 404},
+              {:post, "/temperament/en", form_type, body <> "&raw=%FF" <> marker, 400},
+              {:post, "/temperament/en", "application/json", "{" <> marker, 400},
+              {:post, "/temperament/en", form_type, "intent=" <> marker, 403},
+              {:post, "/temperament/en", form_type, body <> "&raw=" <> marker, 404},
+              {:post, "/temperament/en", form_type, body, 200}
+            ] do
+          {response, leaked} = request.(method, path, type, payload)
+          refute leaked, "Bandit stop retained protected transport for #{method} (#{expected})"
+          assert response.status == expected
+          assert response.headers["cache-control"] == ["no-store"]
+          assert response.headers["referrer-policy"] == ["no-referrer"]
+          refute response.body =~ marker
+
+          if expected == 200 do
+            assert response.body =~ "Blue"
+            assert [_ | _] = response.headers["set-cookie"]
+            assert [_] = rows(Declaration, party)
+          else
+            assert rows(Declaration, party) == []
+          end
+
+          assert rows(ProfileSelection, party) == []
+        end
+
+        assert rights(party) == before
+      after
+        :telemetry.detach(handler)
+      end
+    end)
+  end
+
+  def stop(_, _, %{conn: %{port: port, status: status}} = metadata, {owner, port, needles}) do
+    leaked = :binary.match(:erlang.term_to_binary(metadata), needles) != :nomatch
+    send(owner, {:stop, port, self(), status, leaked})
+  end
+
+  def stop(_, _, _, _), do: :ok
+
+  defmodule Transport do
+    @behaviour Plug
+    def init(opts), do: opts
+    def call(%{request_path: "/control"} = conn, _), do: Plug.Conn.send_resp(conn, 204, "")
+
+    def call(conn, fixture) do
+      Ecto.Adapters.SQL.Sandbox.unboxed_run(NewYou.Repo, fn ->
+        conn
+        |> Plug.Test.init_test_session(Agent.get(fixture, & &1))
+        |> NewYouWeb.Endpoint.call([])
+      end)
     end
   end
 

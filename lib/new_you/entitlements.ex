@@ -202,6 +202,20 @@ defmodule NewYou.Entitlements do
   end
 
   if Mix.env() == :test do
+    @doc """
+    Resolve a single visible TEST Plan source for unbound declaration entry.
+    Inspect at most a pair (one may be contested). A third held right means
+    the evidence is incomplete, so no member of the prefix can be chosen.
+    The caller must still check exercise authority under the purchase lock.
+    """
+    @spec declaration_purchase(map()) :: {:ok, Ecto.UUID.t()} | {:error, :rights_unavailable}
+    def declaration_purchase(credentials) do
+      case Ash.transact(PlanRight, fn -> recipient_rights(credentials, 3) end) do
+        {:ok, [%PlanRight{purchase_id: id}]} -> {:ok, id}
+        _ -> {:error, :rights_unavailable}
+      end
+    end
+
     @doc "Return the exercisable Plan recipient under the caller’s TEST transaction."
     @spec locked_declaration_recipient(Ecto.UUID.t()) ::
             {:ok, Ecto.UUID.t()} | {:error, :rights_unavailable}
@@ -531,7 +545,7 @@ defmodule NewYou.Entitlements do
     end
   end
 
-  defp recipient_rights(credentials) do
+  defp recipient_rights(credentials, limit \\ nil) do
     with {:ok, %{account_id: recipient_id}} <-
            Identity.authorize_canonical_session(credentials),
          {:ok, true} <- scope_visible?(recipient_id),
@@ -540,8 +554,11 @@ defmodule NewYou.Entitlements do
            |> Ash.Query.filter(
              recipient_id == ^recipient_id and component == :plan and state == :held_unconsumed
            )
+           |> Ash.Query.limit(limit)
            |> Ash.read(authorize?: false) do
-      visible_plan_rights(rights)
+      if limit && length(rights) == limit,
+        do: {:error, :rights_unavailable},
+        else: visible_plan_rights(rights)
     else
       {:ok, false} -> []
       {:error, _} = error -> error
