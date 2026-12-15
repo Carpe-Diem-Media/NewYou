@@ -144,6 +144,42 @@ defmodule NewYou.Identity.PasswordSession do
     end
   end
 
+  def public_navigation_status(%{session_id: nil, token: nil}), do: :public
+
+  def public_navigation_status(credentials) do
+    case with_current_session(credentials, fn session, account, _token, _linked ->
+           if usable_deadlines?(session),
+             do: {:navigation, account.preferred_language},
+             else: :denied
+         end) do
+      {:ok, {:navigation, language}} -> {:ok, %{preferred_language: language}}
+      _ -> :unavailable
+    end
+  end
+
+  def update_preferred_language(credentials, language) when language in ["en", "af"] do
+    language = if language == "en", do: :en, else: :af
+
+    case with_current_session(credentials, fn session, account, _token, _linked ->
+           if usable_deadlines?(session) do
+             case Ash.update(account, %{preferred_language: language},
+                    action: :set_preferred_language,
+                    authorize?: false
+                  ) do
+               {:ok, updated} -> {:preference, updated.preferred_language}
+               _ -> :denied
+             end
+           else
+             :denied
+           end
+         end) do
+      {:ok, {:preference, selected}} -> {:ok, selected}
+      _ -> {:error, :authentication_unavailable}
+    end
+  end
+
+  def update_preferred_language(_, _), do: {:error, :authentication_unavailable}
+
   @doc false
   def authorize_canonical(credentials) do
     result =
