@@ -25,6 +25,29 @@ P805.with_credential_fixture(fn ->
   query = Ash.Query.filter(AssessmentDisclosure, candidate_id == ^c.id)
   [event] = Ash.read!(query, authorize?: false)
 
+  outcomes = 20_261_215_125_918
+  [^outcomes] = Ecto.Migrator.run(Repo, :up, to: outcomes, log: false)
+  {:ok, [id]} = NewYou.Audit.pending_assessment_disclosures(c.id)
+  true = id == event.id
+  {:ok, settled} = NewYou.Audit.settle_assessment_disclosure(id, :unknown)
+  {:ok, ^settled} = NewYou.Audit.settle_assessment_disclosure(id, :unknown)
+  {:ok, []} = NewYou.Audit.pending_assessment_disclosures(c.id)
+
+  try do
+    Ecto.Migrator.down(Repo, outcomes, NewYou.Repo.Migrations.Well333DisclosureOutcomes,
+      log: false
+    )
+
+    raise "rollback erased disclosure outcomes"
+  rescue
+    e in Postgrex.Error ->
+      %{code: :raise_exception, message: "retained disclosure outcomes require forward recovery"} =
+        e.postgres
+  end
+
+  true = outcomes in Ecto.Migrator.migrated_versions(Repo)
+  {:ok, ^settled} = NewYou.Audit.settle_assessment_disclosure(id, :unknown)
+
   attrs =
     Map.take(event, [
       :candidate_id,

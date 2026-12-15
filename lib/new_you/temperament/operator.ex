@@ -20,12 +20,12 @@ if Mix.env() == :test do
     @scopes [:methodology, :content, :en, :af, :editorial]
     @denied {:error, :unavailable}
 
-    def read(access, selection, locale, mode)
+    def read(access, selection, locale, mode, recovery \\ nil)
         when locale in ["en", "af"] and mode in [:status, :open, :preview] do
       if mode != :status and Ash.DataLayer.in_transaction?(Candidate) do
         @denied
       else
-        operation = fn -> inspect_stream(access, selection, locale, mode) end
+        operation = fn -> inspect_stream(access, selection, locale, mode, recovery) end
         result = NewYou.Repo.without_query_telemetry(fn -> Ash.transact(Candidate, operation) end)
 
         case result do
@@ -35,19 +35,28 @@ if Mix.env() == :test do
       end
     end
 
-    defp inspect_stream(%{scope: scope, author_id: author} = access, selection, locale, mode) do
+    defp inspect_stream(
+           %{scope: scope, author_id: author} = access,
+           selection,
+           locale,
+           mode,
+           recovery
+         ) do
       with {:ok, versions} <- versions(author, selection),
            target <- if(selection == :open, do: List.first(versions), else: selection),
            {:ok, %{scope: ^scope} = auth, state, pinned} <-
              Publications.inspect_version(access, target),
            {:ok, ^versions} <- versions(author, selection),
            {:ok, view} <- snapshot(target, access, locale, versions, state, pinned),
-           {:ok, payload} <- disclose(access, view, locale, mode),
+           confirmed = confirmed?(recovery, view, auth),
+           {:ok, payload, admission} <- disclose(access, view, locale, mode),
            {:ok, ^auth, ^state, ^pinned} <- Publications.inspect_version(access, target) do
         Map.merge(Map.delete(view, :row), %{
           versions: versions,
           target: target,
           scope: scope,
+          confirmed: confirmed,
+          admission_id: admission,
           payload: payload
         })
       else
@@ -55,9 +64,39 @@ if Mix.env() == :test do
       end
     end
 
+    defp confirmed?(nil, _, _), do: nil
+
+    defp confirmed?({:create, id, version}, %{row: row}, auth) do
+      row.id == id and row.version == version and row.grant_id == auth.grant_id and
+        row.grant_version == auth.grant_version
+    end
+
+    defp confirmed?({action, id}, view, auth) when action in [:record, :approve] do
+      case view.decisions[auth.scope] do
+        {:approved, ^id} -> true
+        {:recorded, ^id} -> action == :record
+        _ -> false
+      end
+    end
+
+    defp confirmed?({action, reviews}, %{row: row}, auth) do
+      stage = Map.fetch!(%{publish: :published, retire: :retired, withdraw: :withdrawn}, action)
+
+      auth
+      |> Map.delete(:scope)
+      |> Map.merge(%{
+        candidate_id: row.id,
+        digest: row.digest,
+        version: row.version,
+        stage: stage,
+        reviews: reviews
+      })
+      |> Publications.recorded?()
+    end
+
     defp disclose(access, %{preview: true, row: row}, locale, :preview) do
       case Audit.admit_assessment_disclosure(access, row, locale, :approved_preview) do
-        {:ok, _} -> {:ok, questions(row, locale)}
+        {:ok, admission} -> {:ok, questions(row, locale), admission.id}
         _ -> @denied
       end
     end
@@ -71,16 +110,17 @@ if Mix.env() == :test do
          when scope in @scopes do
       language = if scope in [:en, :af], do: Atom.to_string(scope), else: locale
 
-      with {:ok, _} <- Audit.admit_assessment_disclosure(access, row, language, :review_input),
+      with {:ok, admission} <-
+             Audit.admit_assessment_disclosure(access, row, language, :review_input),
            true <-
              PrivilegedAccess.current_authorship?(row.grant_id, row.grant_version, row.author_id) do
-        {:ok, questions(row, language)}
+        {:ok, questions(row, language), admission.id}
       else
         _ -> @denied
       end
     end
 
-    defp disclose(_, _, _, _), do: {:ok, nil}
+    defp disclose(_, _, _, _), do: {:ok, nil, nil}
 
     defp questions(row, locale) do
       %{
@@ -187,6 +227,14 @@ if Mix.env() == :test do
          Ash.exists?(Ash.Query.filter(CandidateApproval, review_id == ^row.id), authorize?: false)}
       end)
     end
+
+    # Creation names the new immutable version, not the page it was submitted from.
+    def recovery_target(_, {:create, id, version}) do
+      {:ok, digest} = CandidatePackage.validate(CandidatePackage.neutral(version))
+      %{id: id, version: version, digest: digest}
+    end
+
+    def recovery_target(target, _), do: target
 
     def execute(access, %{scope: :author}, {:create, id, version}) do
       Temperament.create_candidate(access, CandidatePackage.neutral(version), id)

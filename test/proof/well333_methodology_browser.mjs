@@ -38,8 +38,14 @@ try {
   })
   await page.click('#publish button')
   assert.equal(await page.evaluate(() => document.body.dataset.waiting), 'true')
+  stage = 'timeout recovery'
+  await page.waitForSelector('#recover:not([hidden]) button', {visible:true, timeout:20000})
+  assert(await page.$eval('#publish button', button => button.disabled))
+  assert(await page.evaluate(() => document.activeElement.matches('#recover button')))
+  await follow('#recover button')
+  assert((await page.$eval('[role=alert]', el => el.innerText)).includes('not been confirmed'))
+  assert(await page.$('#publish button'))
   stage = 'publication'
-  await follow('#refresh button')
   await follow('#publish button')
   await follow('#preview-action button')
   assert((await page.$eval('#preview', el => el.innerText)).includes('One'))

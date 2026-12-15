@@ -72,6 +72,9 @@ defmodule NewYou.Audit.AssessmentDisclosure do
   end
 
   relationships do
+    has_one :outcome, NewYou.Audit.AssessmentDisclosureOutcome,
+      destination_attribute: :disclosure_id
+
     belongs_to :candidate, NewYou.Temperament.Candidate,
       allow_nil?: false,
       attribute_writable?: true

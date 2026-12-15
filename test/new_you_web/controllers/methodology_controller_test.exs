@@ -132,6 +132,7 @@ defmodule NewYouWeb.MethodologyControllerTest do
       assert event.grant_id == f.publisher.grant_id
       assert event.digest == c.digest
       assert event.locale == "en"
+      assert outcome(event).observation == :response_sent
       assert event.field_set == :approved_preview
       assert text(open(session(f.en), :en, "af")) =~ "Die goedgekeurde"
     end)
@@ -142,19 +143,34 @@ defmodule NewYouWeb.MethodologyControllerTest do
       {:ok, c} = Temperament.create_candidate(f.writer, package(), Ecto.UUID.generate())
       s = session(f.methodology)
       review = form(open(s, :methodology), "record")
+      assert [input] = admissions(c)
+      assert input.field_set == :review_input
+      assert outcome(input).observation == :response_sent
 
-      P805.with_rejected_insert("audit_assessment_disclosures", fn reached ->
-        response = post(s, review)
-        assert reached.()
-        assert response.status == 503
-        assert text(response) =~ "The outcome has not been confirmed"
-        refute response.resp_body =~ "Review recorded"
-      end)
+      recovery =
+        P805.with_rejected_insert("audit_assessment_disclosures", fn reached ->
+          response = post(s, review)
+          assert reached.()
+          assert response.status == 503
+          assert text(response) =~ "The outcome has not been confirmed"
+          refute response.resp_body =~ "Review recorded"
+          form(response, "recover")
+        end)
 
-      recovered = open(s, :methodology)
+      confirmed = post(s, recovery)
+      assert text(confirmed) =~ "Review recorded"
+      assert text(post(s, form(confirmed, "approve"))) =~ "Approval recorded"
+
+      assert {:ok, successor} =
+               Temperament.create_candidate(f.writer, package(2), Ecto.UUID.generate())
+
+      assert text(open(s, :methodology), "#digest") == successor.digest
+      recovered = post(s, recovery)
       assert text(recovered, "#digest") == c.digest
-      assert text(recovered) =~ "Review recorded"
-      assert text(post(s, form(recovered, "approve"))) =~ "Approval recorded"
+      assert text(recovered) =~ "Approval recorded"
+      refute recovered.resp_body =~ ~s(id="approve")
+      assert post(session(f.writer), recovery).status == 403
+      assert text(post(s, recovery), "#digest") == c.digest
     end)
   end
 
@@ -189,7 +205,10 @@ defmodule NewYouWeb.MethodologyControllerTest do
     fixture(fn f ->
       c = approved(f, package())
       s = session(f.publisher)
-      action = form(open(s, :publish), "publish")
+      page = open(s, :publish)
+      action = form(page, "publish")
+      [token] = controls(page, "#publish") |> LazyHTML.attribute("data-recovery")
+      recover = %{action | "intent" => token}
 
       P805.with_rejected_insert("audit_assessment_publications", fn reached ->
         failed = post(s, action)
@@ -201,6 +220,11 @@ defmodule NewYouWeb.MethodologyControllerTest do
       assert {:error, _} = Temperament.eligible_version(f.author.id, "en")
       _discarded = post(s, action)
       assert text(open(s, :publish)) =~ "Eligible for synthetic test use"
+      assert {:ok, _} = Temperament.create_candidate(f.writer, package(2), Ecto.UUID.generate())
+      recovered = post(s, recover)
+      assert text(recovered, "#digest") == c.digest
+      assert text(recovered, "[role=alert]") == ""
+      assert text(recovered) =~ "Eligible for synthetic test use"
       assert {:ok, %{binding: ^c}} = Temperament.eligible_version(f.author.id, "en")
     end)
   end
@@ -225,6 +249,208 @@ defmodule NewYouWeb.MethodologyControllerTest do
         assert {:ok, %{preview: false}} = read.()
       end)
     end
+  end
+
+  test "MG-333-02 recovery cannot confirm another review request on the same version" do
+    fixture(fn f ->
+      {:ok, _} = Temperament.create_candidate(f.writer, package(), Ecto.UUID.generate())
+      s = session(f.methodology)
+      page = open(s, :methodology)
+      [token] = controls(page, "#record") |> LazyHTML.attribute("data-recovery")
+      recovery = %{form(page, "record") | "intent" => token}
+      other = form(open(s, :methodology), "record")
+      assert text(post(s, other)) =~ "Review recorded"
+      recovered = post(s, recovery)
+      assert text(recovered, "[role=alert]") =~ "The outcome has not been confirmed"
+      assert text(recovered) =~ "Review recorded"
+    end)
+  end
+
+  test "MG-333-02 a timed-out create can only inspect its own immutable result" do
+    fixture(fn f ->
+      s = session(f.writer)
+      page = open(s, :author)
+      create = form(page, "create")
+      [token] = controls(page, "#create") |> LazyHTML.attribute("data-recovery")
+      recovery = %{create | "intent" => token}
+      assert post(s, recovery).status == 403
+      assert text(open(s, :author)) =~ "No versions"
+      first = post(s, create)
+      second = post(s, form(first, "successor"))
+      recovered = post(s, recovery)
+      assert text(recovered, "#digest") == text(first, "#digest")
+      refute text(recovered, "#digest") == text(second, "#digest")
+      assert text(open(s, :author), "#digest") == text(second, "#digest")
+    end)
+  end
+
+  test "MG-333-01 interrupted settlement leaves a recoverable exact obligation" do
+    fixture(fn f ->
+      c = approved(f, package())
+      assert {:ok, _} = Temperament.publish_candidate(f.publisher, c)
+      s = session(f.publisher)
+      preview = form(open(s, :publish), "preview-action")
+
+      P805.with_rejected_insert("audit_assessment_disclosure_outcomes", fn reached ->
+        assert text(post(s, preview), "#preview") =~ "One"
+        assert reached.()
+      end)
+
+      [event] = admissions(c)
+      assert is_nil(outcome(event))
+      assert {:ok, [id]} = NewYou.Audit.pending_assessment_disclosures(c.id)
+      assert id == event.id
+
+      recover = fn -> NewYou.Audit.settle_assessment_disclosure(id, :unknown) end
+
+      assert {{:ok, settled}, {:ok, replay}} =
+               NewYou.Proof.DeclarationFixtures.contend(recover, recover)
+
+      assert settled == replay
+      assert settled.disclosure_id == event.id
+      assert settled.observation == :unknown
+      assert {:ok, []} = NewYou.Audit.pending_assessment_disclosures(c.id)
+      assert {:error, _} = NewYou.Audit.settle_assessment_disclosure(id, :response_sent)
+      assert Map.take(outcome(event), Map.keys(settled)) == settled
+      assert [^event] = admissions(c)
+    end)
+  end
+
+  test "MG-333-01 an interrupted disclosure survives the originating connection" do
+    fixture(fn f ->
+      c = approved(f, package())
+      assert {:ok, _} = Temperament.publish_candidate(f.publisher, c)
+      access = Map.put(f.publisher, :scope, :publish)
+
+      task =
+        P805.independent_fixture_task(fn ->
+          {:ok, %{admission_id: id, payload: %{locale: "af"}}} =
+            Temperament.Operator.read(access, Map.delete(c, :reviews), "af", :preview)
+
+          id
+        end)
+
+      id = Task.await(task)
+
+      {program, args} =
+        NewYou.Proof.FreshMix.command(["run", "--no-compile", "test/proof/well333_restart.exs"])
+
+      payload = Jason.encode!(%{candidate: c.id, admission: id})
+
+      assert %{status: :ok, cleanup: :confirmed, marker: :s1_completed} =
+               NewYou.Proof.P815Port.run(program, args, payload, 60_000)
+
+      assert {:ok, %{disclosure_id: ^id, observation: :unknown}} =
+               NewYou.Audit.settle_assessment_disclosure(id, :unknown)
+
+      assert {:ok, []} = NewYou.Audit.pending_assessment_disclosures(c.id)
+    end)
+  end
+
+  test "MG-333-03 a preview rechecks assurance after waiting for the candidate FK" do
+    fixture(fn f ->
+      c = approved(f, package())
+      assert {:ok, _} = Temperament.publish_candidate(f.publisher, c)
+      s = session(f.publisher)
+      intent = form(open(s, :publish), "preview-action")
+
+      session =
+        Ash.get!(NewYou.Identity.Session, f.publisher.credentials.session_id, authorize?: false)
+
+      deadline = DateTime.add(DateTime.utc_now(), 2)
+
+      Ash.update!(session, %{step_up_expires_at: deadline},
+        action: :set_step_up,
+        authorize?: false
+      )
+
+      lock = fn -> Ash.get!(Temperament.Candidate, c.id, authorize?: false, lock: :for_update) end
+
+      wait = fn ->
+        now = DateTime.utc_now()
+        assert DateTime.before?(now, deadline)
+        Process.sleep(DateTime.diff(deadline, now, :millisecond) + 5)
+      end
+
+      {_, denied} =
+        NewYou.Proof.DeclarationFixtures.contend(lock, fn -> post(s, intent) end, wait)
+
+      assert denied.status == 403
+      refute denied.resp_body =~ "One"
+      assert admissions(c) == []
+    end)
+  end
+
+  test "MG-333-03 audited preview and withdrawal serialize before release in both orders" do
+    for first <- [:preview, :withdraw] do
+      fixture(fn f ->
+        c = approved(f, package())
+        assert {:ok, _} = Temperament.publish_candidate(f.publisher, c)
+        s = session(f.publisher)
+        intent = form(open(s, :publish), "preview-action")
+        preview = fn -> post(s, intent) end
+        withdrawal = fn -> Temperament.withdraw_candidate(f.publisher, c) end
+        unseen = fn -> assert admissions(c) == [] end
+
+        if first == :preview do
+          holder = fn barrier -> at_admission(barrier, preview) end
+
+          assert {page, {:ok, :withdrawn}} =
+                   NewYou.Proof.DeclarationFixtures.contend_at_commit(holder, withdrawal, unseen)
+
+          assert text(page, "#preview") =~ "One"
+          assert [event] = admissions(c)
+          assert event.field_set == :approved_preview
+          assert event.digest == c.digest
+          assert event.grant_id == f.publisher.grant_id
+          assert outcome(event).observation == :response_sent
+        else
+          assert {{:ok, :withdrawn}, page} =
+                   NewYou.Proof.DeclarationFixtures.contend(withdrawal, preview, unseen)
+
+          assert text(page) =~ "Withdrawn"
+          refute page.resp_body =~ "One"
+          assert admissions(c) == []
+        end
+
+        before = admissions(c)
+        stale = preview.()
+        assert text(stale) =~ "Withdrawn"
+        assert text(stale, "#preview") == ""
+        assert admissions(c) == before
+      end)
+    end
+  end
+
+  defp at_admission(barrier, preview) do
+    id = make_ref()
+    event = [:ash, Ash.Domain.Info.short_name(NewYou.Audit), :create, :stop]
+    :ok = :telemetry.attach(id, event, &__MODULE__.hold_admission/4, {self(), barrier})
+
+    try do
+      preview.()
+    after
+      :telemetry.detach(id)
+    end
+  end
+
+  def hold_admission(_, _, %{resource: NewYou.Audit.AssessmentDisclosure}, {pid, barrier})
+      when pid == self(), do: barrier.()
+
+  def hold_admission(_, _, _, _), do: :ok
+
+  defp admissions(c) do
+    require Ash.Query
+
+    Ash.Query.filter(NewYou.Audit.AssessmentDisclosure, candidate_id == ^c.id)
+    |> Ash.read!(authorize?: false)
+  end
+
+  defp outcome(event) do
+    Ash.get!(NewYou.Audit.AssessmentDisclosureOutcome, event.id,
+      authorize?: false,
+      not_found_error?: false
+    )
   end
 
   defp hash(bytes), do: :crypto.hash(:sha256, bytes) |> Base.encode16(case: :lower)
@@ -260,7 +486,7 @@ defmodule NewYouWeb.MethodologyControllerTest do
   end
 
   defp form(page, id) do
-    assert page.status == 200
+    assert page.status == if(id == "recover", do: 503, else: 200)
 
     for key <- ~w(_csrf_token intent), into: %{} do
       [value] = controls(page, "##{id} input[name=#{key}]") |> LazyHTML.attribute("value")

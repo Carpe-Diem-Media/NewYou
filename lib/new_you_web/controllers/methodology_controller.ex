@@ -45,9 +45,13 @@ if Mix.env() == :test do
       with {:ok, {^binding, key, target, action}} <-
              Phoenix.Token.decrypt(conn, @salt, token, max_age: 900),
            access = Map.put(key, :credentials, conn.assigns.credentials),
-           mode = if(action in [:open, :preview], do: action, else: :status),
-           {:ok, view} <- Operator.read(access, target || :open, conn.assigns.page_language, mode) do
-        handle(conn, key, access, view, action)
+           {mode, recovery} = read_mode(action),
+           {:ok, view} <-
+             Operator.read(access, target || :open, conn.assigns.page_language, mode, recovery) do
+        case handle(conn, key, access, view, action) do
+          {:show, current, status} -> display(conn, key, current, action, status)
+          response -> response
+        end
       else
         _ -> denied(conn)
       end
@@ -55,33 +59,59 @@ if Mix.env() == :test do
 
     def submit(conn, _), do: denied(conn)
 
-    defp handle(conn, key, _, view, action) when action in [:open, :preview],
-      do: display(conn, key, view, action, nil)
+    defp read_mode({:recover, action}), do: {:open, action}
+    defp read_mode(action) when action in [:open, :preview], do: {action, nil}
+    defp read_mode(_), do: {:status, nil}
+
+    defp handle(_conn, _key, _, view, action) when action in [:open, :preview],
+      do: {:show, view, nil}
+
+    # Recovery is a fresh authorized read only. Never dispatch the enclosed command.
+    defp handle(_conn, _key, _, view, {:recover, _operation}),
+      do: {:show, view, if(view.confirmed, do: nil, else: "status.unknown")}
 
     defp handle(conn, key, access, view, action) do
-      {target, status} =
-        case Operator.execute(access, view, action) do
-          {:ok, %{version: _} = created} when elem(action, 0) == :create -> {created, nil}
-          {:ok, _} -> {view.target, nil}
-          {:error, _} -> {view.target, "status.failed"}
-        end
+      case Operator.execute(access, view, action) do
+        {:ok, _} ->
+          refresh(conn, key, access, Operator.recovery_target(view.target, action), action, nil)
 
-      case Operator.read(access, target || :open, conn.assigns.page_language, :open) do
-        {:ok, current} -> display(conn, key, current, :open, status)
-        _ -> unknown(conn)
+        {:error, _} ->
+          refresh(conn, key, access, view.target, action, "status.failed")
       end
     rescue
-      _ -> unknown(conn)
+      _ -> unknown(conn, key, view.target, action)
+    end
+
+    defp refresh(conn, key, access, target, action, status) do
+      case Operator.read(access, target || :open, conn.assigns.page_language, :open) do
+        {:ok, current} ->
+          {:show, current, status}
+
+        _ when status == "status.failed" ->
+          conn |> put_status(503) |> text(conn.assigns.copy[status])
+
+        _ ->
+          unknown(conn, key, target, action)
+      end
     end
 
     defp display(conn, key, view, action, status) do
-      render(conn, :show,
-        view: view,
-        key: key,
-        token: tokenizer(conn),
-        status: status,
-        preview: action == :preview
-      )
+      sent =
+        render(conn, :show,
+          view: view,
+          key: key,
+          token: tokenizer(conn),
+          status: status,
+          preview: action == :preview
+        )
+
+      # A failed append leaves the committed admission discoverable. Never
+      # send a second response or infer that the browser received the first.
+      if view.admission_id do
+        NewYou.Audit.settle_assessment_disclosure(view.admission_id, :response_sent)
+      end
+
+      sent
     end
 
     defp tokenizer(conn) do
@@ -92,7 +122,11 @@ if Mix.env() == :test do
       end
     end
 
-    defp unknown(conn), do: conn |> put_status(503) |> render(:unknown)
+    defp unknown(conn, key, target, action) do
+      exact = Operator.recovery_target(target, action)
+      token = tokenizer(conn).(key, exact, {:recover, action}, conn.request_path)
+      conn |> put_status(503) |> render(:unknown, recovery: token)
+    end
 
     defp denied(conn),
       do: conn |> put_status(403) |> text(conn.assigns.copy["status.unavailable"])

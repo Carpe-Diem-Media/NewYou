@@ -27,16 +27,23 @@ if Mix.env() == :test do
       ~H"""
       <.frame copy={@copy}>
         <p role="alert">{@copy["status.unknown"]}</p>
-        <a class="underline" href={@path}>{@copy["status.refresh"]}</a>
+        <.action id="recover" path={@path} intent={@recovery} label={@copy["status.refresh"]} />
       </.frame>
       """
     end
 
     def show(assigns) do
-      assigns =
-        Map.put(assigns, :current, fn action ->
-          assigns.token.(assigns.key, assigns.view.target, action, assigns.path)
-        end)
+      current = fn action ->
+        assigns.token.(assigns.key, assigns.view.target, action, assigns.path)
+      end
+
+      command = fn action ->
+        target = NewYou.Temperament.Operator.recovery_target(assigns.view.target, action)
+        recovery = assigns.token.(assigns.key, target, {:recover, action}, assigns.path)
+        %{intent: current.(action), recovery: recovery}
+      end
+
+      assigns = Map.merge(assigns, %{current: current, command: command})
 
       ~H"""
       <.frame copy={@copy}>
@@ -50,13 +57,17 @@ if Mix.env() == :test do
           />
           <.action id="refresh" path={@path} intent={@current.(:open)} label={@copy["status.refresh"]} />
         </nav>
+        <.form for={%{}} action={@path} id="recover" hidden>
+          <input type="hidden" name="intent" />
+          <.secondary_button type="submit">{@copy["status.refresh"]}</.secondary_button>
+        </.form>
         <p :if={@status} role="alert">{@copy[@status]}</p>
         <p :if={!@view.target}>{@copy["status.no_versions"]}</p>
         <.action
           :if={!@view.target and @view.scope == :author}
           id="create"
           path={@path}
-          intent={@current.({:create, Ecto.UUID.generate(), 1})}
+          {@command.({:create, Ecto.UUID.generate(), 1})}
           label={@copy["candidate.create"]}
         />
         <%= if @view.target do %>
@@ -84,7 +95,7 @@ if Mix.env() == :test do
                 :if={@view.scope == :author and @view.latest}
                 id="successor"
                 path={@path}
-                intent={@current.({:create, Ecto.UUID.generate(), @view.target.version + 1})}
+                {@command.({:create, Ecto.UUID.generate(), @view.target.version + 1})}
                 label={@copy["candidate.successor"]}
               />
             </div>
@@ -118,14 +129,14 @@ if Mix.env() == :test do
                     :if={state == :missing}
                     id="record"
                     path={@path}
-                    intent={@current.({:record, Ecto.UUID.generate()})}
+                    {@command.({:record, Ecto.UUID.generate()})}
                     label={@copy["review.record"]}
                   />
                   <.action
                     :if={state == :recorded}
                     id="approve"
                     path={@path}
-                    intent={@current.({:approve, request})}
+                    {@command.({:approve, request})}
                     label={@copy["review.approve"]}
                   />
                 </dd>
@@ -143,7 +154,7 @@ if Mix.env() == :test do
                 :if={@view.latest and @view.state == :unpublished and map_size(@view.reviews) == 5}
                 id="publish"
                 path={@path}
-                intent={@current.({:publish, @view.reviews})}
+                {@command.({:publish, @view.reviews})}
                 label={@copy["publication.publish"]}
               />
               <div :for={stage <- transitions(@view.state)} class="space-y-design-sm">
@@ -151,7 +162,7 @@ if Mix.env() == :test do
                 <.action
                   id={to_string(stage)}
                   path={@path}
-                  intent={@current.({stage, @view.reviews})}
+                  {@command.({stage, @view.reviews})}
                   label={@copy["publication.#{stage}"]}
                 />
               </div>
@@ -237,7 +248,7 @@ if Mix.env() == :test do
 
     defp action(assigns) do
       ~H"""
-      <.form for={%{}} action={@path} id={@id} data-methodology>
+      <.form for={%{}} action={@path} id={@id} data-methodology data-recovery={assigns[:recovery]}>
         <input type="hidden" name="intent" value={@intent} />
         <.secondary_button :if={@id in ["refresh", "language"]} type="submit">{@label}</.secondary_button>
         <.primary_button :if={@id not in ["refresh", "language"]} type="submit" adaptive>{@label}</.primary_button>

@@ -4,6 +4,7 @@ false = Code.ensure_loaded?(NewYou.Temperament.Operator)
 false = Code.ensure_loaded?(NewYouWeb.MethodologyController)
 false = Code.ensure_loaded?(NewYouWeb.MethodologyHTML)
 nil = Ash.Resource.Info.action(NewYou.Audit.AssessmentDisclosure, :admit)
+nil = Ash.Resource.Info.action(NewYou.Audit.AssessmentDisclosureOutcome, :settle)
 
 for method <- ["GET", "POST"] do
   :error =
