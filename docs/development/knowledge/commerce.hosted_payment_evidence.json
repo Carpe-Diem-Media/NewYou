@@ -12,7 +12,7 @@
     "WELL-289"
   ],
   "implementation_revision": {
-    "git_sha": "553268ff8e71ad9e34fe39452b8d1680f95d62b1",
+    "git_sha": "39325077b83cc6bc77a86e2a45cea9b0e9a9bfc8",
     "semantics": "WELL-219 fixture receipt, WELL-191 DEV-only Voelgoedwinkel Paystack TEST recovery, and WELL-224 bounded failure diagnostics. WELL-198 adds three-product local TEST checkout, exact component recovery and scoped browser status. The live TEST checkout adapts draft PR #339\u2019s responsive review and status layout and uses the canonical approval packet. A current unexpired Verify reservation supplies the active verification phase. The Chromium proof runs the owning scheduled Verify after handoff and reconnects to the original result. The payer projection classifies a transient Verify read failure without issuing a new payment request. The proof covers actor and session denial, ambiguous handoff, receipt-correction messages, Chromium accessibility semantics and bounded status reads. Master Gate corrections bind the display reason to the current Verify reservation, gate all checkout status and actions on the approved accepted fixture, and allow localized handoff without changing accepted disclosure identity. The founder-approved review places the complete disclosure before acceptance in document and visual order. Signed DEV Paystack dispute events are rejected as unsupported before persistence; they create no dispute receipt, case, effect or job. Controlled TEST dispute fixtures use the durable receipt path before acknowledgement. The verified checkout status page can also show a separate payer refund-history section supplied by the commercial authority capability (WELL-277); its S2 status, copy packet and disclosure identities are unchanged. For bundle purchases the status read includes that refund-history read, whose bounded qualification and disclosure evidence add 12 statements and whose two access revalidation reads add 24, and the post-observation snapshot re-read, which authenticates the session and applies current party Privacy, adds 12 in place of the earlier 7-statement session recheck, so the bundle status budget rose from 57 to 105; Assessment and Plan status reads do not call it. The stale-review 409 page shares the status template with no refund section. WELL-289. The TEST Phoenix Resume action and external redirect require a retained URL. A claimed attempt without a URL stays on its original status page. Bounded Verify retains the original claim across abandonment, timeout and miss through qualified late success."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -920,7 +920,7 @@
       "id": "fixture_cleanup",
       "path": "test/support/proof/p8_05.ex",
       "symbol": "defp cleanup_hosted_fixture_evidence(",
-      "sha256": "ab7041776dc2bc0e61c27d17dbd47c4ad180cc23089ce2b96ae23c6325b10b2c"
+      "sha256": "e2e50d4f2847502747de4d0cec1cbb90556bc801a1c7f24d31d5e69c2786ef9d"
     },
     {
       "id": "fixture_ownership",
