@@ -7,7 +7,7 @@
     "WELL-336"
   ],
   "implementation_revision": {
-    "git_sha": "64c182149579a02773e3d7d03cb3ac6928426911",
+    "git_sha": "a5354e27d246708befa4cab2322adeb13ae14bc9",
     "semantics": "FP-003 VS-03 T01 only. One exact original paid component, neutral publication and scoped synthetic participant. No claim or external delivery."
   },
   "sources": [
@@ -27,7 +27,7 @@
       "id": "owner",
       "path": "lib/new_you/temperament/attempts.ex",
       "symbol": "def start_attempt",
-      "sha256": "2f5079e11bb710123969be4bf2c617627bdd5a3c3ab3d7b19b5f7acb86e74a5c"
+      "sha256": "9ff78502924b776b33843711408d91e4762fc7275ed27ab4b89ec7614421d287"
     },
     {
       "id": "pin",
