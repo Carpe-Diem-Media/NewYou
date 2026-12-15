@@ -20,8 +20,14 @@ if Mix.env() == :test do
     @scopes [:methodology, :content, :en, :af, :editorial]
     @denied {:error, :unavailable}
 
-    def read(access, selection, locale, mode, recovery \\ nil)
-        when locale in ["en", "af"] and mode in [:status, :open, :preview] do
+    def read(access, selection, locale, {:recover, action}) when is_map(selection) do
+      read(access, selection, locale, :open, action)
+    end
+
+    def read(access, selection, locale, mode), do: read(access, selection, locale, mode, nil)
+
+    defp read(access, selection, locale, mode, recovery)
+         when locale in ["en", "af"] and mode in [:status, :open, :preview] do
       if mode != :status and Ash.DataLayer.in_transaction?(Candidate) do
         @denied
       else

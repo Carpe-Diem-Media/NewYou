@@ -45,9 +45,9 @@ if Mix.env() == :test do
       with {:ok, {^binding, key, target, action}} <-
              Phoenix.Token.decrypt(conn, @salt, token, max_age: 900),
            access = Map.put(key, :credentials, conn.assigns.credentials),
-           {mode, recovery} = read_mode(action),
+           mode = read_mode(action),
            {:ok, view} <-
-             Operator.read(access, target || :open, conn.assigns.page_language, mode, recovery) do
+             Operator.read(access, target || :open, conn.assigns.page_language, mode) do
         case handle(conn, key, access, view, action) do
           {:show, current, status} -> display(conn, key, current, action, status)
           response -> response
@@ -59,9 +59,9 @@ if Mix.env() == :test do
 
     def submit(conn, _), do: denied(conn)
 
-    defp read_mode({:recover, action}), do: {:open, action}
-    defp read_mode(action) when action in [:open, :preview], do: {action, nil}
-    defp read_mode(_), do: {:status, nil}
+    defp read_mode({:recover, _} = recovery), do: recovery
+    defp read_mode(action) when action in [:open, :preview], do: action
+    defp read_mode(_), do: :status
 
     defp handle(_conn, _key, _, view, action) when action in [:open, :preview],
       do: {:show, view, nil}
