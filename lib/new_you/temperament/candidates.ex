@@ -79,7 +79,8 @@ if Mix.env() == :test do
     end
 
     @doc false
-    def with_publisher(access, operation), do: protected(access, :publish, operation)
+    def with_publisher(access, stage, ids, operation),
+      do: protected(access, {:publish, stage, ids}, operation)
 
     defp load_review(request), do: Ash.get(CandidateReview, request, authorize?: false)
 
@@ -200,12 +201,22 @@ if Mix.env() == :test do
       end)
     end
 
+    defp locked(access, {:publish, stage, ids}, operation) do
+      run_locked(:publish, operation, fn ->
+        PrivilegedAccess.assessment_authority(access, stage, ids)
+      end)
+    end
+
     defp locked(access, scope, operation) do
+      run_locked(scope, operation, fn -> PrivilegedAccess.assessment_authority(access) end)
+    end
+
+    defp run_locked(scope, operation, authorize) do
       # Check again before commit, including after a wait on the subject,
       # delegation, evidence or unique key. An expired operation rolls back.
-      with {:ok, %{scope: ^scope} = auth} <- PrivilegedAccess.assessment_authority(access),
+      with {:ok, %{scope: ^scope} = auth} <- authorize.(),
            {:ok, result} <- operation.(auth),
-           {:ok, ^auth} <- PrivilegedAccess.assessment_authority(access) do
+           {:ok, ^auth} <- authorize.() do
         result
       else
         _ -> @denied

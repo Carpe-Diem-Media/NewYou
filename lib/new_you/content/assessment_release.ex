@@ -23,9 +23,19 @@ if Mix.env() == :test do
       end)
     end
 
+    @scopes [:content, :en, :af, :editorial]
+
+    def reviewer_ids(reviews) do
+      ids = Enum.map(@scopes, &reviews[Atom.to_string(&1)])
+      query = Ash.Query.filter(CandidateReview, id in ^ids)
+
+      with {:ok, rows} <- Ash.read(query, authorize?: false),
+           do: {:ok, Enum.map(rows, & &1.actor_id)}
+    end
+
     def approvals(candidate, reviews) do
       if neutral?(candidate.subject) do
-        Enum.reduce_while([:content, :en, :af, :editorial], {:ok, []}, fn scope, {:ok, acc} ->
+        Enum.reduce_while(@scopes, {:ok, []}, fn scope, {:ok, acc} ->
           load_approval(candidate, reviews, scope, acc)
         end)
       else
@@ -55,15 +65,51 @@ if Mix.env() == :test do
 
     def record(attrs) do
       with true <- Ash.DataLayer.in_transaction?(AssessmentPublication),
-           true <- NewYou.Audit.publication_recorded?(attrs) do
+           true <- NewYou.Temperament.Publications.recorded?(attrs),
+           {:ok, events} <- history(attrs.candidate_id),
+           true <- allowed?(attrs, events) do
         Ash.create(AssessmentPublication, attrs, action: :record, authorize?: false)
+      else
+        _ -> {:error, :unavailable}
+      end
+    end
+
+    defp allowed?(%{stage: :published} = attrs, []) do
+      with {:ok, candidate} <-
+             Ash.get(NewYou.Temperament.Candidate, attrs.candidate_id, authorize?: false),
+           true <-
+             candidate.version == attrs.version and candidate.digest == attrs.digest and
+               candidate.author_id == attrs.author_id,
+           {:ok, _} <- approvals(candidate, attrs.reviews) do
+        true
+      else
+        _ -> false
+      end
+    end
+
+    defp allowed?(%{stage: stage} = attrs, events) when stage in [:retired, :withdrawn] do
+      stages = Enum.map(events, & &1.stage) |> Enum.sort()
+      keys = [:candidate_id, :author_id, :version, :digest, :reviews]
+
+      (stages == [:published] or (stage == :withdrawn and stages == [:published, :retired])) and
+        Enum.all?(events, &(Map.take(&1, keys) == Map.take(attrs, keys)))
+    end
+
+    defp allowed?(_, _), do: false
+
+    defp history(id),
+      do:
+        Ash.read(Ash.Query.filter(AssessmentPublication, candidate_id == ^id), authorize?: false)
+
+    def recorded?(attrs) do
+      case history(attrs.candidate_id) do
+        {:ok, events} -> Enum.any?(events, &(Map.take(&1, Map.keys(attrs)) == attrs))
+        _ -> false
       end
     end
 
     def current?(attrs) do
-      query = Ash.Query.filter(AssessmentPublication, candidate_id == ^attrs.candidate_id)
-
-      case Ash.read(query, authorize?: false) do
+      case history(attrs.candidate_id) do
         {:ok, [row]} -> Map.take(row, Map.keys(attrs)) == attrs
         _ -> false
       end

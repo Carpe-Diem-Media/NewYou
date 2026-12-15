@@ -50,11 +50,16 @@ if Mix.env() == :test do
     end
 
     defp resolve_locked(author, locale) do
-      with :ok <- PrivilegedAccess.lock_assessment_stream(author),
-           {:ok, %AssessmentPublication{} = event} <- latest_publication(author),
+      # Discover only the lock set first. Re-read the current version after
+      # locking and reject a changed selection instead of switching bindings.
+      with {:ok, %AssessmentPublication{} = event} <- latest_publication(author),
+           {:ok, ids} <- reviewer_ids(version_binding(event), :published),
+           {:ok, accounts} <-
+             PrivilegedAccess.lock_assessment_stream([author, event.actor_id | ids]),
+           {:ok, ^event} <- latest_publication(author),
            {:ok, [^event]} <- history(event.candidate_id),
            {:ok, candidate} <- Ash.get(Candidate, event.candidate_id, authorize?: false),
-           true <- eligible?(candidate, Map.take(event, @fields)) do
+           true <- eligible?(candidate, Map.take(event, @fields), accounts) do
         %{binding: version_binding(event), locale: locale}
       else
         _ -> @denied
@@ -71,16 +76,28 @@ if Mix.env() == :test do
         when map_size(binding) == 4 and is_binary(digest) and byte_size(digest) == 64 and
                is_integer(version) and map_size(reviews) == 5 and
                stage in [:published, :retired, :withdrawn] do
-      if uuid?(id) and Enum.all?(~w(methodology content en af editorial), &uuid?(reviews[&1])) do
-        NewYou.Temperament.Candidates.with_publisher(access, fn auth ->
+      with true <-
+             uuid?(id) and Enum.all?(~w(methodology content en af editorial), &uuid?(reviews[&1])),
+           {:ok, ids} <- reviewer_ids(binding, stage) do
+        NewYou.Temperament.Candidates.with_publisher(access, stage, ids, fn auth ->
           transition_locked(access, auth, binding, stage)
         end)
       else
-        @denied
+        _ -> @denied
       end
     end
 
     def transition(_, _, _), do: @denied
+
+    defp reviewer_ids(binding, :published) do
+      with {:ok, %CandidateReview{actor_id: actor}} <-
+             Ash.get(CandidateReview, binding.reviews["methodology"], authorize?: false),
+           {:ok, ids} <- AssessmentRelease.reviewer_ids(binding.reviews) do
+        {:ok, [actor | ids]}
+      end
+    end
+
+    defp reviewer_ids(_, _), do: {:ok, []}
 
     defp uuid?(value),
       do: is_binary(value) and byte_size(value) == 36 and Ecto.UUID.cast(value) == {:ok, value}
@@ -94,7 +111,7 @@ if Mix.env() == :test do
            {:ok, events} <- history(row.id),
            true <- Enum.all?(events, &(version_binding(&1) == binding)) do
         attrs =
-          Map.merge(Map.delete(auth, :scope), %{
+          Map.merge(Map.drop(auth, [:scope, :accounts]), %{
             candidate_id: row.id,
             digest: row.digest,
             version: row.version,
@@ -102,25 +119,25 @@ if Mix.env() == :test do
             stage: stage
           })
 
-        apply_transition(access, row, attrs, events)
+        apply_transition(access, row, attrs, events, Map.get(auth, :accounts))
       else
         _ -> @denied
       end
     end
 
-    defp apply_transition(access, row, %{stage: :published} = attrs, events) do
+    defp apply_transition(access, row, %{stage: :published} = attrs, events, accounts) do
       with true <- latest_candidate?(row),
            true <- available_slot?(row.author_id, row.id),
-           true <- approvals?(row, attrs),
+           true <- approvals?(row, attrs, accounts),
            :ok <- record_once(access, attrs, events),
-           true <- eligible?(row, attrs) do
+           true <- eligible?(row, attrs, accounts) do
         {:ok, version_binding(attrs)}
       else
         _ -> @denied
       end
     end
 
-    defp apply_transition(access, _row, attrs, events) do
+    defp apply_transition(access, _row, attrs, events, _accounts) do
       stages = Enum.map(events, & &1.stage)
 
       with true <- :published in stages,
@@ -135,26 +152,35 @@ if Mix.env() == :test do
     defp record_once(access, attrs, events) do
       case Enum.find(events, &(&1.stage == attrs.stage)) do
         nil ->
-          # Synchronous, append-only Audit evidence precedes both writes.
-          # No exporter or materializer participates in restriction acceptance.
-          with {:ok, _} <- Audit.record_publication(access, attrs),
+          # Stage both owner decisions under the same locks. Neither is
+          # visible or eligible until Audit accepts the exact pair and the
+          # transaction commits. Any denial rolls back all three writes.
+          with {:ok, _} <-
+                 Ash.create(AssessmentPublication, attrs, action: :record, authorize?: false),
                {:ok, _} <- AssessmentRelease.record(attrs),
-               {:ok, _} <-
-                 Ash.create(AssessmentPublication, attrs, action: :record, authorize?: false) do
+               {:ok, _} <- Audit.record_publication(access, attrs) do
             :ok
           end
 
         event ->
-          if Map.take(event, @fields) == attrs, do: :ok, else: @denied
+          if Map.take(event, @fields) == attrs and AssessmentRelease.recorded?(attrs) and
+               Audit.publication_recorded?(attrs), do: :ok, else: @denied
       end
     end
 
-    defp eligible?(row, attrs) do
-      AssessmentRelease.current?(attrs) and Audit.publication_recorded?(attrs) and
-        approvals?(row, attrs)
+    def recorded?(attrs) do
+      case history(attrs.candidate_id) do
+        {:ok, events} -> Enum.any?(events, &(Map.take(&1, @fields) == attrs))
+        _ -> false
+      end
     end
 
-    defp approvals?(row, attrs) do
+    defp eligible?(row, attrs, accounts) do
+      AssessmentRelease.current?(attrs) and Audit.publication_recorded?(attrs) and
+        approvals?(row, attrs, accounts)
+    end
+
+    defp approvals?(row, attrs, accounts) do
       id = attrs.reviews["methodology"]
 
       with {:ok, digest} <- CandidatePackage.validate(row.subject),
@@ -178,7 +204,11 @@ if Mix.env() == :test do
         }
 
         publisher = Map.put(attrs, :scope, :publish)
-        PrivilegedAccess.current_assessment_grants?([author, publisher, review | content])
+
+        PrivilegedAccess.current_assessment_grants?(
+          [author, publisher, review | content],
+          accounts
+        )
       else
         _ -> false
       end

@@ -1,7 +1,7 @@
 defmodule NewYou.Temperament.PublicationsTest do
   use ExUnit.Case, async: false
   alias NewYou.Temperament
-  alias NewYou.Proof.P805
+  alias NewYou.Proof.{P805, P813HoldFixture}
   alias NewYou.Identity.{IdentityGrant, Session}
   import NewYou.CandidateFixtures
   import NewYou.Proof.DeclarationFixtures
@@ -137,6 +137,11 @@ defmodule NewYou.Temperament.PublicationsTest do
 
         assert :ack_lost = Task.await(task)
         restart(f, c, expected)
+
+        assert List.last(stages(c)) ==
+                 %{"active" => :published, "retired" => :retired, "withdrawn" => :withdrawn}[
+                   expected
+                 ]
       end
 
       assert [:published, :retired, :withdrawn] = stages(c)
@@ -195,11 +200,8 @@ defmodule NewYou.Temperament.PublicationsTest do
       assert [:published] = stages(c)
       assert {:ok, %{binding: ^c}} = resolve(f)
 
-      P805.with_rejected_insert("evidence_obligations", fn reached ->
-        assert {:ok, :withdrawn} = withdraw(f, c)
-        refute reached.()
-      end)
-
+      # Direct atomic Audit evidence. There is no asynchronous materializer.
+      assert {:ok, :withdrawn} = withdraw(f, c)
       assert [:published, :withdrawn] = stages(c)
       assert @denied = resolve(f)
     end)
@@ -248,6 +250,167 @@ defmodule NewYou.Temperament.PublicationsTest do
     end)
   end
 
+  test "MG-330-01 a publisher cannot create detached Audit or Content transitions" do
+    fixture(fn f ->
+      c = approved(f, package(), :editorial)
+      assert_direct_denial(f, c, :published)
+
+      assert {:ok, _} =
+               NewYou.Content.AssessmentReview.approve(
+                 f.editorial,
+                 :editorial,
+                 c.reviews["editorial"],
+                 c.digest
+               )
+
+      assert_direct_denial(f, put_in(c.reviews["af"], c.reviews["en"]), :published)
+      assert_direct_denial(f, %{c | version: c.version + 1}, :published)
+      for stage <- [:withdrawn, :retired, :published], do: assert_direct_denial(f, c, stage)
+      assert [] = stages(c)
+      assert {:ok, ^c} = publish(f, c)
+      assert_direct_denial(f, put_in(c.reviews["af"], uuid()), :withdrawn)
+      assert [:published] = stages(c)
+      assert {:ok, :withdrawn} = withdraw(f, c)
+      assert_direct_denial(f, c, :retired)
+      assert [:published, :withdrawn] = stages(c)
+    end)
+  end
+
+  defp assert_direct_denial(f, c, stage) do
+    assert {:ok, {false, false}} =
+             Ash.transact(Temperament.Candidate, fn ->
+               {:ok, auth} = NewYou.Identity.PrivilegedAccess.assessment_authority(f.publisher)
+
+               attrs =
+                 Map.merge(Map.delete(auth, :scope), %{
+                   candidate_id: c.id,
+                   version: c.version,
+                   digest: c.digest,
+                   reviews: c.reviews,
+                   stage: stage
+                 })
+
+               audit = NewYou.Audit.record_publication(f.publisher, attrs)
+               content = NewYou.Content.AssessmentRelease.record(attrs)
+               {match?({:ok, _}, audit), match?({:ok, _}, content)}
+             end)
+  end
+
+  test "MG-330-02 historical sessions can end but a held reviewer cannot support publication" do
+    fixture(fn f ->
+      c = approved(f, package())
+      assert :ok = NewYou.Identity.revoke_session(f.reviewer.credentials)
+      assert {:ok, ^c} = publish(f, c)
+      assert {:ok, %{binding: ^c}} = resolve(f)
+      assert {:ok, :retired} = retire(f, c)
+    end)
+
+    fixture(fn f ->
+      c = approved(f, package())
+      assert {:ok, %{status: :held}} = hold(f, f.reviewer).()
+      assert_active(f.methodology)
+      assert @denied = publish(f, c)
+      assert [] = stages(c)
+    end)
+  end
+
+  test "MG-330-02 current publisher and language reviewer restrictions suppress eligibility with active grants" do
+    for role <- [:publisher, :af] do
+      fixture(fn f ->
+        member = P813HoldFixture.factor_member()
+        {:ok, :ok} = P813HoldFixture.step_up(member, :assessment_review)
+        actor = access(member, f.author, f.signer, if(role == :af, do: :af, else: :publish))
+        f = Map.put(f, role, actor)
+        c = approved(f, package())
+        assert {:ok, ^c} = publish(f, c)
+        assert {:ok, %{binding: ^c}} = resolve(f)
+        assert {:ok, %{status: :held}} = hold(f, member).()
+        assert_active(actor)
+        assert @denied = resolve(f)
+        assert @denied = publish(f, c)
+
+        if role == :publisher do
+          assert @denied = withdraw(f, c)
+          assert @denied = retire(f, c)
+        end
+
+        assert [:published] = stages(c)
+      end)
+    end
+  end
+
+  test "MG-330-02 a held target cannot prevent independent retirement or withdrawal" do
+    fixture(fn f ->
+      c = approved(f, package())
+      assert {:ok, ^c} = publish(f, c)
+      assert {:ok, %{status: :held}} = hold(f, f.author).()
+      assert_active(f.writer)
+      assert @denied = resolve(f)
+      assert @denied = publish(f, c)
+      assert {:ok, :retired} = retire(f, c)
+      assert {:ok, :withdrawn} = withdraw(f, c)
+      assert {:ok, :withdrawn} = withdraw(f, c)
+      assert [:published, :retired, :withdrawn] = stages(c)
+      assert P805.account!(f.author.id).security_posture == :held
+    end)
+  end
+
+  test "MG-330-02 a real security hold orders against both publication and eligibility" do
+    for effect <- [:publish, :resolve], first <- [:hold, :effect] do
+      fixture(fn f ->
+        c = approved(f, package())
+        if effect == :resolve, do: assert({:ok, ^c} = publish(f, c))
+
+        use_version =
+          if effect == :publish, do: fn -> publish(f, c) end, else: fn -> resolve(f) end
+
+        restrict = hold(f, f.reviewer)
+        assert_hold_order(first, restrict, use_version)
+        assert_active(f.methodology)
+        assert @denied = resolve(f)
+        expected = if effect == :publish and first == :hold, do: [], else: [:published]
+        assert ^expected = stages(c)
+      end)
+    end
+  end
+
+  defp assert_hold_order(:effect, restrict, use_version) do
+    assert {{:ok, _}, {:ok, %{status: :held}}} = contend(use_version, restrict)
+  end
+
+  defp assert_hold_order(:hold, restrict, use_version) do
+    holder = fn barrier ->
+      Process.put(NewYou.Proof.SecurityHoldSeam, fn
+        :after_hold_before_commit -> barrier.()
+        _ -> :ok
+      end)
+
+      restrict.()
+    end
+
+    assert {{:ok, %{status: :held}}, @denied} = contend_at_commit(holder, use_version)
+  end
+
+  defp assert_active(access) do
+    assert %{state: :active, revoked_at: nil} =
+             Ash.get!(IdentityGrant, access.grant_id, authorize?: false)
+  end
+
+  defp hold(f, member) do
+    officer = P813HoldFixture.factor_member()
+    {:ok, :ok} = P813HoldFixture.step_up(officer, :place_security_hold)
+    grant = P813HoldFixture.grant(officer, member, f.signer, :security_hold_restriction)
+
+    request =
+      P813HoldFixture.request(
+        %{actor: officer, target: member, grants: %{place: grant}},
+        :place,
+        0
+      )
+
+    fn -> NewYou.Identity.place_security_hold(request) end
+  end
+
   defp stages(c) do
     results =
       for resource <- [
@@ -259,14 +422,16 @@ defmodule NewYou.Temperament.PublicationsTest do
         |> Ash.Query.filter(candidate_id == ^c.id)
         |> Ash.read!(authorize?: false)
         |> Enum.map(fn event ->
-          assert event.digest == c.digest and event.reviews == c.reviews
-          event.stage
+          assert event.digest == c.digest and event.reviews == c.reviews and
+                   event.version == c.version
+
+          Map.take(event, [:stage, :author_id, :actor_id, :grant_id, :grant_version])
         end)
-        |> Enum.sort()
+        |> Enum.sort_by(& &1.stage)
       end
 
-    assert [stages] = Enum.uniq(results)
-    stages
+    assert [events] = Enum.uniq(results)
+    Enum.map(events, & &1.stage)
   end
 
   defp fixture(fun) do

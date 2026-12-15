@@ -71,11 +71,13 @@ defmodule NewYou.Audit do
     @doc false
     def record_publication(access, attrs) do
       with true <- Ash.DataLayer.in_transaction?(NewYou.Audit.AssessmentPublication),
+           true <- NewYou.Temperament.Publications.recorded?(attrs),
+           true <- NewYou.Content.AssessmentRelease.recorded?(attrs),
            {:ok, %{scope: :publish} = auth} <-
-             NewYou.Identity.PrivilegedAccess.assessment_authority(access),
+             NewYou.Identity.PrivilegedAccess.assessment_authority(access, attrs.stage, []),
            true <-
              Map.take(attrs, [:actor_id, :author_id, :grant_id, :grant_version]) ==
-               Map.delete(auth, :scope) do
+               Map.drop(auth, [:scope, :accounts]) do
         Ash.create(NewYou.Audit.AssessmentPublication, attrs, action: :record, authorize?: false)
       end
     end
