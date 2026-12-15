@@ -7,3 +7,89 @@ This is a proof-only addendum to `knowledge/commerce.fixture_reconciliation.json
 - EV-055: `paystack_list_integration_test.exs` tests each feed's pagination, overlap, late pass and source identities, as well as 429 and checkpoint retention. A terminal intake with unresolved observations explicitly remains incomplete. `fixture_reconciliation_recovery_test.exs` tests both checkpoint cuts and fresh processes, and measures per-feed intake at 20 and 40 objects. `fixture_reconciliation_effect_test.exs` independently tests owner-qualified payment, refund and dispute effects on the original collection, replay and recovery. Intake identities and owner-effect identities are separate proof obligations; synthetic feed rows do not themselves prove qualified payment effects.
 
 EV-043, EV-044 and EV-055 provider-stage qualification, genuine provider operations, settlement evidence and release authorization remain outside this internal proof. No whole-stage PASS or GOVERNED_NA follows from these cases.
+
+## Final internal evidence, 15 December 2026
+
+[Master Gate adjudication](https://app.plane.so/symphony-development/browse/WELL-196#comment-f80bb81b-61a4-47f3-9f35-4af4514ea05f)
+at NewYou `791b241fdcf8b9bbfd414c1410acbf5e12e5e455`, tree `ba87afb179359ea29f21b4125d8ae19e7470bc78`,
+accepts E1c-01–16 and E1c-18–19 for the internal payment, refund and dispute case.
+The [named EV-043/044 decisions](https://app.plane.so/symphony-development/browse/WELL-196#comment-cdea3001-e72f-4793-b1c3-c5871155d9b8)
+and [superseding EV-055 PASS](https://app.plane.so/symphony-development/browse/WELL-176#comment-f0aff819-95f9-4acc-8b07-37016bd97382)
+depend on the combined evidence. See [evidence index §13](../delivery/jit/paystack_validation/NEWYOU_PAYSTACK_EVIDENCE_INDEX_WORKING_v1.0.4.md#13-well-196-internal-proof-and-compatibility-observations)
+for the two spent reservations, earlier INCONCLUSIVE finding and provider limits.
+
+### E1c-17 retained measurements
+
+Master Gate extracted these samples from [run 49359492624, attempt 1](https://github.com/Carpe-Diem-Media/NewYou/actions/runs/49359492624/attempts/1).
+Each pair gives the 20-row then 40-row result. Durations are microseconds.
+
+| [Intake job 151903737983](https://github.com/Carpe-Diem-Media/NewYou/actions/runs/49359492624/job/151903737983) | Reads | SQL calls | Elapsed µs |
+|---|---|---|---|
+| Payment | 2 / 3 | 68 / 95 | 76,514 / 90,801 |
+| Refund | 2 / 3 | 68 / 95 | 44,212 / 68,264 |
+| Dispute | 2 / 3 | 68 / 95 | 79,722 / 170,813 |
+| WELL-235 local fixture | Separate local path | 24 / 48 | 15,949 / 29,341 |
+
+[Job 151903738008](https://github.com/Carpe-Diem-Media/NewYou/actions/runs/49359492624/job/151903738008)
+drained payment qualification backlogs of 20 and 40 to zero in 209,248 and 351,801 µs.
+Checkout plus backend probe took 835–1,234 µs. Observers detected two blocked workers
+after 24,124–25,791 µs. The observation ended while those workers were still blocked.
+See [intake](../../test/new_you/commerce/fixture_reconciliation_recovery_test.exs#L339)
+and [contention](../../test/new_you/commerce/fixture_reconciliation_effect_test.exs#L523).
+
+### E1c-17 supplemental local sample
+
+No separate pool, full lock or numeric oldest-age sample was available in those receipts.
+At 05:29:41 UTC on 15 December, a single disposable TEST measurement used a local fixture
+reader, independent unboxed PostgreSQL sessions and a one-connection Postgrex pool on loopback.
+No provider transport or business owner qualification ran. The test used Elixir 1.20.5 and OTP 29.1.2.
+The disposable wrapper ran `HEX_OFFLINE=1 bash tools/disposable_test.sh 55596 -- mix test test/well196_sample_test.exs`
+(1 passed, seed 900135). The temporary measurement source had SHA-256
+`eee8e7309a5c12d1c046f04f87c22dcfe2fc1344b5570d719fe6e753f8433bd4` and was retained locally outside the tracked tree.
+
+- **Oldest unresolved age, 8,356 µs.** Open one local payment window and read a terminal page with one fixture slot.
+  [Status](../../lib/new_you/commerce/fixture_reconciliation.ex#L618) returned one unresolved observation.
+  Subtract its minimum insertion timestamp 05:29:41.000414Z from the immediate UTC sample 05:29:41.008770Z.
+- **Row-lock wait, 33,133–33,866 µs.** One transaction held the window row FOR UPDATE.
+  A second backend waited for the same row. Verify the blocker with pg_blocking_pids and
+  sample its waiter's ungranted pg_locks.waitstart at 05:29:41.016639Z. After an intentional
+  30 ms hold, the last server clock sample before commit was 05:29:41.049772Z.
+  The first separate clock query after acquisition returned 05:29:41.050505Z.
+  These bound the actual wait. The upper bound includes commit and query overhead.
+- **Pool wait, 30,923 µs.** Hold the only connection in a transaction for 30 ms while another task
+  requests SELECT pg_backend_pid(). Convert DBConnection.LogEntry native time units to microseconds.
+  The waiting probe recorded pool_time 30,923, connection_time 204 and decode_time 1.
+  This measures deliberate local contention. No production threshold or provider rate follows.
+
+### E1c-20 Store review cross-reference
+
+The [independent review](https://app.plane.so/symphony-development/browse/WELL-196#comment-f80bb81b-61a4-47f3-9f35-4af4514ea05f)
+pins [Carpe-Diem-Media/Store_Blueprint_Hardening at 949821ac589addb6e595f6333370ed65cf8d5ef7](https://github.com/Carpe-Diem-Media/Store_Blueprint_Hardening/tree/949821ac589addb6e595f6333370ed65cf8d5ef7).
+Worker paths below are relative to `lib/store/workers/`.
+
+| Reviewed source | Verdict and NewYou application |
+|---|---|
+| `lib/store/payments/domain.ex:671–688` | EXTEND bounded pending selection for due work only. Reject timed cancellation and direct Repo business writes. |
+| `lib/store/subscriptions/access_effect.ex:172–295` | EXTEND bounded timestamp/ID selection and partial indexing for local recovery. Provider ordering remains independent. |
+| `verify_subscription_access_worker.ex:31–128` | COMPOSE bounded verification with exact repair continuation. |
+| `reconcile_subscription_access_effect_target_order_worker.ex:11–74` | COMPOSE fixed cutoff, cursor and bounded owner repair. |
+| `inventory_subscription_access_authority_worker.ex:43–131` | COMPOSE fixed high-water reporting. Missing authority stays unresolved. |
+| `run_subscription_access_effect_recovery_worker.ex:12–133` | COMPOSE independent recovery streams. Durable owner state controls progress. |
+
+Store migrations reviewed were `20261023045334_f0_access_effect_effective_recovery_index.exs` and
+`20261023135931_f0_5_access_effect_target_order_reconciliation.exs`.
+Tests covered `access_effect_effective_execution_test.exs:515–645,2543–2741` and cursor denials,
+`jc248_access_verification_indexes_test.exs` rollback/reapply,
+`reconcile_subscription_access_effect_target_order_worker_test.exs:11–59` and
+`run_subscription_access_effect_recovery_worker_test.exs:24–109`.
+
+NewYou applies these decisions in [fixture_reconciliation.ex:99–164](../../lib/new_you/commerce/fixture_reconciliation.ex#L99),
+[245–252](../../lib/new_you/commerce/fixture_reconciliation.ex#L245) and [618–644](../../lib/new_you/commerce/fixture_reconciliation.ex#L618),
+and [reconciliation_observation.ex:29–34](../../lib/new_you/commerce/reconciliation_observation.ex#L29),
+[65–83](../../lib/new_you/commerce/reconciliation_observation.ex#L65) and its `:evidence` identity.
+INTRODUCE the mixed provider scan, overlap and 429 handling in NewYou.
+Reject Store subscription and inventory semantics, Oban uniqueness as authority and direct Repo business writes.
+No Store code was imported. [NewYou migrations and tests](https://github.com/Carpe-Diem-Media/NewYou/pull/381),
+[owner effects](../../test/new_you/commerce/fixture_reconciliation_effect_test.exs#L611) and
+[accepted composition](https://app.plane.so/symphony-development/browse/WELL-196#comment-49fe560b-0d9c-4616-a03c-b92b02475069)
+supply the implementation evidence.
