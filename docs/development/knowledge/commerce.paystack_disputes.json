@@ -8,7 +8,7 @@
     "WELL-259"
   ],
   "implementation_revision": {
-    "git_sha": "264f1bd045667818a5debb2fe84dcdfb8ace8d5d",
+    "git_sha": "64c182149579a02773e3d7d03cb3ac6928426911",
     "semantics": "Controlled TEST dispute admission, source-bound TEST terminal qualification, one Commerce aggregate precedence reflected by Entitlements, bounded read/restart recovery, terminal contradiction fencing, and source-specific correction. Signed DEV dispute webhooks return HTTP 400 for every charge.dispute event and create no receipt, case, effect, or job. DEV dispute reads are denied before case reservation, legacy campaign reservation, and Finch. Request construction precedes reservation; stale expected rounds are rejected under the locked case before allowance mutation, and reservations still commit before I/O. Controlled synthetic TEST ingress and loopback reconciliation remain available. Restoration rechecks payer and recipient privacy before dispute-right mutation, delayed original Plan delivery, and every hosted component materialized under restored authority. A privacy-withheld hosted bundle leaves its admission unreconciled and consequence outstanding. Final loss ends only the affected right, including when delivery occurs later. A processed refund remains evidence until Entitlements applies the right transition. Partial bundle amounts remain unresolved without qualified component adjudication. Effective dispute access reads select the distinct persisted qualified_effect set in one bounded-result SQL statement, preserving the existing end > suspend > pending restore > none > correction > restore precedence across a single snapshot. Pending receipt and competing-correction fence checks remain owner-derived. The operator projection caps its displayed case list separately; the decisive access effect is never truncated by that display limit."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -881,7 +881,7 @@
       "id": "entitlements",
       "path": "lib/new_you/entitlements.ex",
       "symbol": "NewYou.Entitlements",
-      "sha256": "78c2116a346fe268b505d08c6ec9fb765700f1ef118ad5c0f5f266f67361a664"
+      "sha256": "f331f6c5ac39587af025defe0ef7ca864cfbdf5bb1821090d537dc96d351f639"
     },
     {
       "id": "tests",
@@ -983,7 +983,7 @@
       "id": "privacy_test",
       "path": "test/support/privacy/synthetic_suppression.ex",
       "symbol": "NewYou.Privacy.SyntheticSuppression",
-      "sha256": "b3997cdc59daa2f5ed674a2a916869c56b2ecd9b6422bb2a670cc8b8d0c6a2e8"
+      "sha256": "0b2b5b4b30bcdeaa0ead4bdcaa3a9376ed23fe0e6ba3ccce6a6eb69b3ad5272c"
     },
     {
       "id": "deadline_migration",
