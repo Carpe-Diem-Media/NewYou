@@ -66,7 +66,7 @@ if Mix.env() == :test do
             </h2>
             <dl>
               <dt>{@copy["version_identity.label"]}</dt><dd>{@view.target.id}</dd>
-              <dt>{@copy["digest.label"]}</dt><dd id="digest" class="font-mono">
+              <dt>{@copy["digest.label"]}</dt><dd id="digest">
                 {@view.target.digest}
               </dd>
             </dl>
