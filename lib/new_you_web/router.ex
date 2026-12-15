@@ -60,6 +60,8 @@ defmodule NewYouWeb.Router do
     scope "/operations", NewYouWeb do
       pipe_through :browser
 
+      get "/methodology/:locale", MethodologyController, :index, log: false
+      post "/methodology/:locale", MethodologyController, :submit, log: false
       live "/pricing", PricingLive, :index
     end
 

@@ -4,11 +4,12 @@
   "purpose": "Record exact synthetic Assessment candidates, independent decisions, bilingual activation, current eligibility and restrictions in TEST.",
   "implementing_tickets": [
     "WELL-328",
-    "WELL-330"
+    "WELL-330",
+    "WELL-333"
   ],
   "implementation_revision": {
-    "git_sha": "73514d1372c8e84ecdf518d851a4749313de8dab",
-    "semantics": "FP-003 VS-02 T01 and T02. Approval alone is inert. Only the closed neutral TEST package may become eligible. No participant admission."
+    "git_sha": "001301abf4cbca2bfe31807db9f55ae981e35049",
+    "semantics": "FP-003 VS-02 T01 through T03. Synthetic TEST only. The operator can inspect and act on exact versions. A disclosure admission records no participant use or delivery confirmation."
   },
   "authoritative_domain": "Temperament",
   "sources": [
@@ -28,7 +29,7 @@
       "id": "package",
       "path": "lib/new_you/temperament/candidate_package.ex",
       "symbol": "def validate(",
-      "sha256": "aff8cd6171cb1f27ceb6153ff66c376c8362c978642770c3e5e0d256f94076e8"
+      "sha256": "8e8ceb42dfac96cb753a9df949fbedc07e8034c76b07d6dfa510971ca95475ca"
     },
     {
       "id": "candidate",
@@ -52,13 +53,13 @@
       "id": "content",
       "path": "lib/new_you/content/assessment_review.ex",
       "symbol": "def review(",
-      "sha256": "fcbfd8b7edd21987fb3a8d4c18d3dfe4daa415f329ed9c00eb46a3bc6b42a8a6"
+      "sha256": "06ce9e9b571cc9438aefbb8de27409dc812d682a29664efd7f5981315ee5a29a"
     },
     {
       "id": "authority",
       "path": "lib/new_you/identity/privileged_access.ex",
       "symbol": "def assessment_authority",
-      "sha256": "82146e16a4b4cd32023b8d263adb4b879d9682c2caea5a5a9420ebc19a1f6dfe"
+      "sha256": "158aa4a07cd6e869715f628aa0e409f1ba78d5d8f1e6a305cc8008b2c348565d"
     },
     {
       "id": "grant",
@@ -70,7 +71,7 @@
       "id": "audit",
       "path": "lib/new_you/audit.ex",
       "symbol": "def record_candidate_event",
-      "sha256": "c310d7d6f09391dfafb6a740c1daebebe58cefff566875993adb4e34b36ec953"
+      "sha256": "d36729dcc95db71646f829fb70a9a99471045c5f8fd4b15ddc6faa33369bc472"
     },
     {
       "id": "events",
@@ -142,7 +143,7 @@
       "id": "publication",
       "path": "lib/new_you/temperament/publications.ex",
       "symbol": "defp resolve_locked",
-      "sha256": "5ed15fc489b99e9866130ed7a5b4aafed39609ea70e4b96d4b4cd3e5ba83132d"
+      "sha256": "ab467c8ac6c4cb1751d173fa148b08ed30f752fbff45a1c184193451176f81d9"
     },
     {
       "id": "release",
@@ -197,6 +198,96 @@
       "path": "test/proof/well330_release.exs",
       "symbol": ":prod = Mix.env()",
       "sha256": "78462a663287802abad6b884b36bf32586d3f363c9cb93f31dd9f3c2fd9b37cb"
+    },
+    {
+      "id": "operator",
+      "path": "lib/new_you/temperament/operator.ex",
+      "symbol": "def read(",
+      "sha256": "679fb3d473d0362fcfd990fc509f08d1b31ad72936c6d5e6d96190d4b38a57f8"
+    },
+    {
+      "id": "transport",
+      "path": "lib/new_you_web/registration_boundary.ex",
+      "symbol": "/operations/methodology/",
+      "sha256": "db56b44e045ecd5fae71c75d1bc1990a3ea3afadf2cf0a1f7cea9b4431a2d1da"
+    },
+    {
+      "id": "controller",
+      "path": "lib/new_you_web/controllers/methodology_controller.ex",
+      "symbol": "def submit(",
+      "sha256": "c6028e5c0784066aca3e8b908e528a92a4d862387d2951efcf272b815befa1b8"
+    },
+    {
+      "id": "interface",
+      "path": "lib/new_you_web/controllers/methodology_html.ex",
+      "symbol": "def show(",
+      "sha256": "2d46c9a261217586009a69704ec2ea9cb90109dc96dbe3ef9df9d0bc4f0dca1c"
+    },
+    {
+      "id": "disclosure",
+      "path": "lib/new_you/audit/assessment_disclosure.ex",
+      "symbol": "create :admit",
+      "sha256": "45ff0b20ec4f02c3d7cf4829b3f49f1d5bb0946be48961cf152c45bdebbfa764"
+    },
+    {
+      "id": "disclosure_ddl",
+      "path": "priv/repo/migrations/20261215110512_well333_assessment_disclosures.exs",
+      "symbol": "assessment_disclosure_scope",
+      "sha256": "170dfea6cc75a1246c73c2bf9a0b8fcd012e3035f0fef0e0cdef4811c72c90ca"
+    },
+    {
+      "id": "operator_tests",
+      "path": "test/new_you_web/controllers/methodology_controller_test.exs",
+      "symbol": "AC042/049",
+      "sha256": "d099b6762c1f5509f19d3d0930d220f9daa2285528b721870ff1816a3edf4e25"
+    },
+    {
+      "id": "browser",
+      "path": "test/new_you_web/controllers/methodology_browser_test.exs",
+      "symbol": "AC051/081",
+      "sha256": "3069ea3ac21177eb4c76db4bbcec99a0eea5875d2152e9708e1a62e0a2ec8e44"
+    },
+    {
+      "id": "chrome",
+      "path": "test/proof/well333_methodology_browser.mjs",
+      "symbol": "preview-action",
+      "sha256": "c5fe06dda04960032030e0613542c60204c09ec54620f40d1925e7329dbb5078"
+    },
+    {
+      "id": "disclosure_migration",
+      "path": "test/proof/well333_migration.exs",
+      "symbol": "Ecto.Migrator.down",
+      "sha256": "578e4523220e6cce9088ec6f6be1f4128b8aa0f45bf9ae979cc2aa16f128ec26"
+    },
+    {
+      "id": "operator_release",
+      "path": "test/proof/well333_release.exs",
+      "symbol": "Phoenix.Router.route_info",
+      "sha256": "1df48f5b29f23a047ed9b5754946d17e0db206126dc3a55bbcc71133ad2b5ff5"
+    },
+    {
+      "id": "outcome",
+      "path": "lib/new_you/audit/assessment_disclosure_outcome.ex",
+      "symbol": "create :settle",
+      "sha256": "e056f2597451e5c610fd338aaed35a988a034fe80077f050687bef914a2a0419"
+    },
+    {
+      "id": "outcome_ddl",
+      "path": "priv/repo/migrations/20261215125918_well333_disclosure_outcomes.exs",
+      "symbol": "assessment_disclosure_observation",
+      "sha256": "cb4a40aa8cc4f429c6bca7aeb92ba943a94192782646cc53cc72c929a0b90a2a"
+    },
+    {
+      "id": "disclosure_restart",
+      "path": "test/proof/well333_restart.exs",
+      "symbol": "pending_assessment_disclosures",
+      "sha256": "6329c69b64cfc9b95f1609f195b0580c34103d224d5ceb0b2d90adde51043128"
+    },
+    {
+      "id": "timeout",
+      "path": "assets/js/app.js",
+      "symbol": "recovery.elements.intent",
+      "sha256": "515f55a03fdbe2532c650df9ea4a555a2b34abdcefd2100e1a4bf53e627c9445"
     }
   ],
   "collaborating_domains": [
@@ -211,7 +302,7 @@
     },
     {
       "domain": "Content",
-      "interface": "AssessmentReview.review/5 and approve/4, AssessmentRelease.approvals/2, record/1 and current?/1",
+      "interface": "AssessmentReview.review/5, approve/4 and exact_decision/2, AssessmentRelease.approvals/2, record/1 and current?/1",
       "ownership": "Content owns independent content, editorial, English and Afrikaans decisions. It requires the matching Temperament transition and checks the neutral package, exact version, reviews and its own lifecycle before recording a release or restriction.",
       "source_ids": [
         "content",
@@ -224,12 +315,14 @@
     },
     {
       "domain": "Audit",
-      "interface": "record_candidate_event/2 and require_candidate_event/2, record_publication/2 and publication_recorded?/1",
+      "interface": "record_candidate_event/2 and require_candidate_event/2, record_publication/2 and publication_recorded?/1, admit_assessment_disclosure/4, pending_assessment_disclosures/1 and settle_assessment_disclosure/2",
       "ownership": "Checks review and approval sources. Requires both exact staged owner records and live publisher authority before recording evidence in the same transaction. No transition takes effect before commit.",
       "source_ids": [
         "audit",
         "events",
-        "audit_event"
+        "audit_event",
+        "disclosure",
+        "outcome"
       ]
     }
   ],
@@ -351,6 +444,34 @@
         "publication",
         "release",
         "audit"
+      ]
+    },
+    {
+      "domain": "Audit",
+      "resource": "NewYou.Audit.AssessmentDisclosure",
+      "actions": [
+        "read",
+        "admit"
+      ],
+      "caller_boundary": "Private TEST admission inside the locked inspection. Release only after commit.",
+      "source_ids": [
+        "disclosure",
+        "audit",
+        "operator"
+      ]
+    },
+    {
+      "domain": "Audit",
+      "resource": "NewYou.Audit.AssessmentDisclosureOutcome",
+      "actions": [
+        "read",
+        "settle"
+      ],
+      "caller_boundary": "Internal TEST settlement. One immutable observation per admission. Browser receipt remains unknown.",
+      "source_ids": [
+        "outcome",
+        "audit",
+        "controller"
       ]
     }
   ],
@@ -541,6 +662,34 @@
         "authority",
         "audit"
       ]
+    },
+    {
+      "module": "NewYou.Temperament.Operator",
+      "function": "read",
+      "arity": 4,
+      "visibility": "internal",
+      "arguments": [
+        "Current credentials and scoped grant selector",
+        "Exact candidate binding or initial open",
+        "en or af",
+        "Status, open, preview or an exact operation to reconcile under the version lock."
+      ],
+      "returns": [
+        "{:ok, view}",
+        "{:error, :unavailable}"
+      ],
+      "side_effects": [
+        "Returns the admission ID with selected payloads. A committed admission remains an open Audit obligation until its matching outcome exists."
+      ],
+      "caller_constraints": [
+        "TEST only. Do not nest disclosure in an outer transaction. Refresh before acting."
+      ],
+      "source_ids": [
+        "operator",
+        "authority",
+        "publication",
+        "audit"
+      ]
     }
   ],
   "persistence": [
@@ -603,6 +752,34 @@
       "source_ids": [
         "publication_ddl"
       ]
+    },
+    {
+      "migration": "priv/repo/migrations/20261215110512_well333_assessment_disclosures.exs",
+      "tables": [
+        "audit_assessment_disclosures"
+      ],
+      "constraints": [
+        "immutable_candidate",
+        "assessment_disclosure_scope",
+        "audit_assessment_disclosures_candidate_id_fkey"
+      ],
+      "source_ids": [
+        "disclosure_ddl"
+      ]
+    },
+    {
+      "migration": "priv/repo/migrations/20261215125918_well333_disclosure_outcomes.exs",
+      "tables": [
+        "audit_assessment_disclosure_outcomes"
+      ],
+      "constraints": [
+        "immutable_candidate",
+        "assessment_disclosure_observation",
+        "audit_assessment_disclosure_outcomes_disclosure_id_fkey"
+      ],
+      "source_ids": [
+        "outcome_ddl"
+      ]
     }
   ],
   "request_flow": [
@@ -623,6 +800,16 @@
         "release",
         "authority",
         "audit"
+      ]
+    },
+    {
+      "summary": "The protected TEST browser endpoint accepts English or Afrikaans forms. Identity discovers scoped grants. The controller binds the session, path, version and explicit action in an encrypted intent. Operator reads fresh state and delegates writes to the established owners.",
+      "source_ids": [
+        "transport",
+        "controller",
+        "operator",
+        "interface",
+        "authority"
       ]
     }
   ],
@@ -649,6 +836,16 @@
         "authority",
         "audit"
       ]
+    },
+    {
+      "summary": "Neutral candidate input is distinct from an approved preview. Language grants restrict the payload. Both reads require direct Audit admission, exact author and current authority. Only eligible publications can supply an approved preview.",
+      "source_ids": [
+        "operator",
+        "disclosure",
+        "audit",
+        "publication",
+        "content"
+      ]
     }
   ],
   "concurrency": [
@@ -669,6 +866,14 @@
         "release",
         "authority",
         "audit"
+      ]
+    },
+    {
+      "summary": "Discover the immutable publisher and reviewer Account set before taking ordered locks. Recheck the exact state, selection and grant after disclosure admission.",
+      "source_ids": [
+        "operator",
+        "publication",
+        "authority"
       ]
     }
   ],
@@ -713,6 +918,21 @@
         "release",
         "authority",
         "audit"
+      ]
+    },
+    {
+      "summary": "Admission failure withholds the payload. Audit records a server send only after Plug returns. An interrupted send or append leaves a discoverable admission. Audit can settle it as unknown under a row lock. Identical replay returns the receipt and conflicting evidence is refused. A timeout or unconfirmed command offers a session-bound read of the exact operation and version, even after a successor. No automatic retry. Recovery reads the immutable request from Temperament or Content and checks the candidate, digest, current scoped grant and Audit events. The bounded display and publication pin do not determine confirmation.",
+      "source_ids": [
+        "audit",
+        "operator",
+        "controller",
+        "interface",
+        "timeout",
+        "operator_tests",
+        "outcome",
+        "disclosure_restart",
+        "content",
+        "authority"
       ]
     }
   ],
@@ -1035,6 +1255,63 @@
       "source_ids": [
         "production_boundary",
         "publication"
+      ]
+    },
+    {
+      "path": "test/new_you_web/controllers/methodology_controller_test.exs",
+      "cases": [
+        "AC001",
+        "AC005",
+        "AC018",
+        "AC033",
+        "AC042",
+        "AC051",
+        "AC081"
+      ],
+      "proves": "Both PostgreSQL orderings for status and audited preview against withdrawal, post-wait denial, exact recovery across successors, evidence replay and restart on a fresh BEAM. A methodology review and Afrikaans approval survive lost confirmation when publication selects a different grant. The pinned request cannot confirm the other reviewer\u2019s operation.",
+      "limits": "Synthetic operator only. Browser proof is opt-in. No release certification.",
+      "source_ids": [
+        "operator_tests",
+        "operator",
+        "disclosure_restart",
+        "outcome",
+        "content"
+      ]
+    },
+    {
+      "path": "test/new_you_web/controllers/methodology_browser_test.exs",
+      "cases": [
+        "AC051/081"
+      ],
+      "proves": "Real Chrome with synthetic session, keyboard, timeout recovery and focus, English and Afrikaans previews, theme contrast, enlargement, retirement and withdrawal.",
+      "limits": "Synthetic operator only. Browser proof is opt-in. No release certification.",
+      "source_ids": [
+        "browser",
+        "chrome"
+      ]
+    },
+    {
+      "path": "test/proof/well333_migration.exs",
+      "cases": [
+        "AC049"
+      ],
+      "proves": "Populated upgrade, retained publication, composite binding, pre-existing open disclosure settlement and both retained-evidence rollback guards.",
+      "limits": "Synthetic operator only. Browser proof is opt-in. No release certification.",
+      "source_ids": [
+        "disclosure_migration",
+        "disclosure_ddl",
+        "outcome_ddl"
+      ]
+    },
+    {
+      "path": "test/proof/well333_release.exs",
+      "cases": [
+        "AC055"
+      ],
+      "proves": "Compiled production excludes both routes, operator module, admission and settlement actions.",
+      "limits": "Synthetic operator only. Browser proof is opt-in. No release certification.",
+      "source_ids": [
+        "operator_release"
       ]
     }
   ],

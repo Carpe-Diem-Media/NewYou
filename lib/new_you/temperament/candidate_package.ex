@@ -29,6 +29,37 @@ defmodule NewYou.Temperament.CandidatePackage do
   @axes ~w(a b c d)
   @invalid {:error, :invalid_candidate}
 
+  if Mix.env() == :test do
+    def neutral(version \\ 1) do
+      options =
+        for {axis, n} <- Enum.with_index(~w(a b c d), 1), into: %{} do
+          {"o#{n}", %{"meaning" => "m#{n}", "weight" => 1, "contributions" => %{axis => 1}}}
+        end
+
+      %{
+        "source" => "neutral-test-v1",
+        "requirements" => ~w(methodology content en af editorial),
+        "version" => version,
+        "scored" => ["q1"],
+        "questions" => %{"q1" => %{"weight" => 1, "options" => options}},
+        "policy" => @policy,
+        "tie_breaks" => [],
+        "distance_thresholds" => [],
+        "en" => locale("Test", ~w(One Two Three Four)),
+        "af" => locale("Toets", ~w(Een Twee Drie Vier))
+      }
+    end
+
+    defp locale(text, labels) do
+      options =
+        for {label, n} <- Enum.with_index(labels, 1), into: %{} do
+          {"o#{n}", %{"meaning" => "m#{n}", "text" => label}}
+        end
+
+      %{"q1" => %{"text" => text, "options" => options}}
+    end
+  end
+
   @spec validate(term()) :: {:ok, String.t()} | {:error, :invalid_candidate}
   def validate(%{"tie_breaks" => [], "distance_thresholds" => []} = subject) do
     with {:ok, ^subject} <- represent(subject),
