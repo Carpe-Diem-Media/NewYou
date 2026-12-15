@@ -121,7 +121,6 @@ defmodule NewYou.MixProject do
       {:dialyxir, "== 1.4.9", only: [:dev, :test], runtime: false},
       {:phoenix, "~> 1.8.17"},
       {:phoenix_ecto, "~> 4.5"},
-      # Ash 3.42 requires Ecto 3.15. Keep the P8-18 Oban retry isolation regression.
       {:ecto_sql, "~> 3.15.0"},
       {:postgrex, ">= 0.0.0"},
       {:phoenix_html, "== 4.4.0"},
