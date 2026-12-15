@@ -77,7 +77,7 @@ defmodule NewYou.Content.PublicHomeCopy do
   """
   @spec fetch(term()) :: {:ok, %{String.t() => String.t()}} | :error
   def fetch(locale) when locale in ["en", "af"] do
-    if @development_build and Enum.all?(@packets, &current_packet?/1) do
+    if :erlang.andalso(@development_build, Enum.all?(@packets, &current_packet?/1)) do
       {:ok, Map.fetch!(@copies, locale)}
     else
       :error
