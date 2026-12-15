@@ -39,13 +39,32 @@ and [contention](../../test/new_you/commerce/fixture_reconciliation_effect_test.
 
 ### E1c-17 supplemental local sample
 
-No separate pool, full lock or numeric oldest-age sample was available in those receipts.
-At 05:29:41 UTC on 15 December, a single disposable TEST measurement used a local fixture
-reader, independent unboxed PostgreSQL sessions and a one-connection Postgrex pool on loopback.
-No provider transport or business owner qualification ran. The test used Elixir 1.20.5 and OTP 29.1.2.
-The disposable wrapper ran `HEX_OFFLINE=1 bash tools/disposable_test.sh 55596 -- mix test test/well196_sample_test.exs`
-(1 passed, seed 900135). The temporary measurement source had SHA-256
-`eee8e7309a5c12d1c046f04f87c22dcfe2fc1344b5570d719fe6e753f8433bd4` and was retained locally outside the tracked tree.
+[Master Gate accepted all twenty E1c criteria](https://app.plane.so/symphony-development/browse/WELL-196#comment-32182634-0a52-4b9a-b3c7-028fa88087fe)
+and independently verified the [original source and combined stdout/stderr](https://app.plane.so/symphony-development/browse/WELL-196#comment-c47d35ee-3a66-4a2d-860b-030443d709c0).
+The [operator handback](https://app.plane.so/symphony-development/browse/WELL-196#comment-b3ea3da9-c98c-4dc4-9ed0-24e63f10beb1)
+records the runtime binding and limits. These measurements describe only the original local run
+before WELL-331. They do not qualify throughput on the updated dependency set.
+
+| Retained artifact | Bytes | SHA-256 |
+|---|---:|---|
+| Temporary test source | 2,795 | `eee8e7309a5c12d1c046f04f87c22dcfe2fc1344b5570d719fe6e753f8433bd4` |
+| Combined output | 5,884 | `802ef3a0a4d5cd20024e969e51d92b5eb41dae550edb91eda4b721a110838eeb` |
+
+The temporary test ran against commit `791b241fdcf8b9bbfd414c1410acbf5e12e5e455`,
+tree `ba87afb179359ea29f21b4125d8ae19e7470bc78`, with `mix.lock` Git blob
+`e61bb9b3a1836b23934bd12e5587e5b6c2447074` (SHA-256
+`ea8e8aca5d833c717853f3f0faa61b4a741ba70c3d17c4d9b480260dbe9f0b18`).
+Mise selected Elixir 1.20.5-otp-29 and Erlang/OTP 29.1.2 (ERTS 17.1.1).
+The lockfile pinned DBConnection 2.10.3. No signed runtime attestation was captured.
+
+At 05:29:41 UTC on 15 December 2026, the operator ran
+`HEX_OFFLINE=1 bash tools/disposable_test.sh 55596 -- mix test test/well196_sample_test.exs`.
+ExUnit reported one pass with seed 900135. The wrapper's separate exit status and
+container-specific cleanup receipt were unavailable. Cleanup was not independently verified.
+The test used a local fixture reader, independent PostgreSQL sessions and a one-connection
+Postgrex pool on loopback in disposable TEST. It invoked no provider transport or business
+owner qualification. Mix ran on the host. `HEX_OFFLINE` restricts Hex operations only.
+Neither that setting nor loopback database access establishes host-wide egress enforcement.
 
 - **Oldest unresolved age, 8,356 µs.** Open one local payment window and read a terminal page with one fixture slot.
   [Status](../../lib/new_you/commerce/fixture_reconciliation.ex#L618) returned one unresolved observation.
@@ -58,7 +77,10 @@ The disposable wrapper ran `HEX_OFFLINE=1 bash tools/disposable_test.sh 55596 --
   These bound the actual wait. The upper bound includes commit and query overhead.
 - **Pool wait, 30,923 µs.** Hold the only connection in a transaction for 30 ms while another task
   requests SELECT pg_backend_pid(). Convert DBConnection.LogEntry native time units to microseconds.
-  The waiting probe recorded pool_time 30,923, connection_time 204 and decode_time 1.
+  The probe waited 30,923 µs for checkout (`pool_time`), used the checked-out connection
+  for 204 µs (`connection_time`) and spent 1 µs decoding the result (`decode_time`).
+  Connection establishment was not measured. The query returned one row. The log contains
+  only the converted microsecond values. The original native integers were not retained.
   This measures deliberate local contention. No production threshold or provider rate follows.
 
 ### E1c-20 Store review cross-reference
