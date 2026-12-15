@@ -80,6 +80,26 @@ if Mix.env() == :test do
       end
     end
 
+    # Retiring a version only closes new starts. Exceptional withdrawal closes existing pins.
+    def pinned(%{candidate_id: id, author_id: author}) do
+      with {:ok, events} <- history(id),
+           %{author_id: ^author} = event <- Enum.find(events, &(&1.stage == :published)),
+           {:ok, ids} <- reviewer_ids(version_binding(event), :published),
+           {:ok, accounts} <-
+             PrivilegedAccess.lock_assessment_stream([author, event.actor_id | ids]),
+           {:ok, current} <- history(id),
+           false <- Enum.any?(current, &(&1.stage == :withdrawn)),
+           {:ok, candidate} <- Ash.get(Candidate, id, authorize?: false),
+           attrs = Map.take(event, @fields),
+           true <-
+             AssessmentRelease.recorded?(attrs) and Audit.publication_recorded?(attrs) and
+               approvals?(candidate, attrs, accounts) do
+        {:ok, version_binding(event)}
+      else
+        _ -> @denied
+      end
+    end
+
     defp resolve(author, locale) do
       result =
         NewYou.Repo.without_query_telemetry(fn ->

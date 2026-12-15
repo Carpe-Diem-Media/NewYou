@@ -13,6 +13,7 @@ defmodule NewYou.Temperament do
 
   resources do
     resource AssessmentDeliveryEvidence
+    resource NewYou.Temperament.Attempt
     resource Declaration
     resource ProfileSelection
     resource NewYou.Temperament.Candidate
@@ -22,6 +23,14 @@ defmodule NewYou.Temperament do
   end
 
   if Mix.env() == :test do
+    @doc "Start an exact, unclaimed synthetic Assessment for the current participant."
+    @spec start_attempt(map(), map()) :: {:ok, map()} | {:error, :unavailable}
+    defdelegate start_attempt(credentials, request), to: NewYou.Temperament.Attempts
+
+    @doc "Read the caller's current TEST attempt with its original publication pin."
+    @spec attempt_status(map(), Ecto.UUID.t()) :: {:ok, map()} | {:error, :unavailable}
+    defdelegate attempt_status(credentials, id), to: NewYou.Temperament.Attempts
+
     alias NewYou.Temperament.Candidates
     alias NewYou.Temperament.Publications
 
@@ -112,6 +121,20 @@ defmodule NewYou.Temperament do
   defdelegate selected_profile(credentials, purchase), to: NewYou.Temperament.Declarations
 
   if Mix.env() == :test do
+    @doc "Erase all TEST attempts only under terminal Privacy authority."
+    @spec erase_attempts_locked(Ecto.UUID.t()) :: :ok | {:error, :profile_unavailable}
+    def erase_attempts_locked(id) do
+      with :erase <- NewYou.Privacy.SyntheticSuppression.attempt_status_locked(id),
+           %Ash.BulkResult{status: :success} <-
+             NewYou.Temperament.Attempt
+             |> Ash.Query.filter(recipient_id == ^id)
+             |> Ash.bulk_destroy(:erase, %{}, strategy: :atomic, authorize?: false) do
+        :ok
+      else
+        _ -> {:error, :profile_unavailable}
+      end
+    end
+
     @doc "Erase all TEST declarations and dependent choices only under terminal Privacy authority."
     @spec erase_declarations_locked(Ecto.UUID.t()) :: :ok | {:error, :profile_unavailable}
     def erase_declarations_locked(id) do
@@ -155,7 +178,11 @@ defmodule NewYou.Temperament do
         actor_id in ^[candidate_id, canonical_id]
       )
 
-    with {:ok, false} <- Ash.exists(publishers, authorize?: false),
+    attempts =
+      Ash.Query.filter(NewYou.Temperament.Attempt, recipient_id in ^[candidate_id, canonical_id])
+
+    with {:ok, false} <- Ash.exists(attempts, authorize?: false),
+         {:ok, false} <- Ash.exists(publishers, authorize?: false),
          {:ok, false} <- Ash.exists(authors, authorize?: false),
          {:ok, false} <- Ash.exists(reviewers, authorize?: false),
          {:ok, false} <- Ash.exists(query, authorize?: false),
