@@ -7,7 +7,7 @@
     "WELL-326"
   ],
   "implementation_revision": {
-    "git_sha": "553268ff8e71ad9e34fe39452b8d1680f95d62b1",
+    "git_sha": "1d89f15598d34082f8cb56a8c9a65f02446bb360",
     "semantics": "FP-003 VS-01 T01 and T02. Only settled fixture Plan sources, current synthetic permission and scoped v0.1.1 copy allow the TEST journey."
   },
   "authoritative_domain": "Temperament",
@@ -514,13 +514,13 @@
       "id": "session",
       "path": "lib/new_you/identity/password_session.ex",
       "symbol": "def authorize_canonical",
-      "sha256": "df9a3860bc6120b7c9c09c68535a58d89dca989030582d018e5f46480271dfcd"
+      "sha256": "e2bb7c906585fd63efe7de18e3b7462de66bd8be5acb00656772c47096806df7"
     },
     {
       "id": "age",
       "path": "lib/new_you/identity/account.ex",
       "symbol": "accounts_adult_confirmation",
-      "sha256": "1bae4faef571d8f1b50f8d36759408c66656448f7d9721774c82c0f664b88e50"
+      "sha256": "0bf299116c04f6527af755495092eb615f22b353111122751b7b15f7a1d0833a"
     },
     {
       "id": "privacy",
@@ -574,7 +574,7 @@
       "id": "dispatch",
       "path": "lib/new_you_web/registration_boundary.ex",
       "symbol": "NewYouWeb.DeclaredProfileController",
-      "sha256": "db56b44e045ecd5fae71c75d1bc1990a3ea3afadf2cf0a1f7cea9b4431a2d1da"
+      "sha256": "6a66d7ba948438147b3e65fc0b37523a327a551091ad8a08e150542dedc7bd49"
     },
     {
       "id": "view",
@@ -622,7 +622,7 @@
       "id": "transport",
       "path": "lib/new_you_web/registration_boundary.ex",
       "symbol": "def declaration_body",
-      "sha256": "db56b44e045ecd5fae71c75d1bc1990a3ea3afadf2cf0a1f7cea9b4431a2d1da"
+      "sha256": "6a66d7ba948438147b3e65fc0b37523a327a551091ad8a08e150542dedc7bd49"
     },
     {
       "id": "stop_test",
