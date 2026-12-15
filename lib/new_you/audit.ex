@@ -35,6 +35,7 @@ defmodule NewYou.Audit do
     resource NewYou.Audit.FixtureDisputeDisclosure
     resource NewYou.Audit.CandidateEvent
     resource NewYou.Audit.AssessmentPublication
+    resource NewYou.Audit.AssessmentDisclosure
   end
 
   @doc "Commit or replay the same minimised E1 attempt before the caller opens its protected source transaction."
@@ -67,6 +68,27 @@ defmodule NewYou.Audit do
     require Ash.Query
     alias NewYou.Audit.CandidateEvent
     alias NewYou.Temperament.{CandidateReview, CandidateApproval}
+
+    @doc false
+    def admit_assessment_disclosure(access, row, locale, fields) do
+      with true <- Ash.DataLayer.in_transaction?(NewYou.Audit.AssessmentDisclosure),
+           {:ok, auth} <- NewYou.Identity.PrivilegedAccess.assessment_authority(access),
+           true <- auth.author_id == row.author_id and auth.scope == access.scope,
+           true <- auth.scope not in [:en, :af] or Atom.to_string(auth.scope) == locale do
+        attrs =
+          Map.take(auth, [:actor_id, :author_id, :grant_id, :grant_version])
+          |> Map.merge(%{
+            candidate_id: row.id,
+            digest: row.digest,
+            locale: locale,
+            field_set: fields
+          })
+
+        Ash.create(NewYou.Audit.AssessmentDisclosure, attrs, action: :admit, authorize?: false)
+      else
+        _ -> {:error, :unavailable}
+      end
+    end
 
     @doc false
     def record_publication(access, attrs) do

@@ -39,6 +39,35 @@ if Mix.env() == :test do
 
     defp load_review(request), do: Ash.get(CandidateReview, request, authorize?: false)
 
+    @doc false
+    def decisions(access, id) do
+      with {:ok, auth} <-
+             NewYou.Identity.PrivilegedAccess.assessment_authority(access, :inspect, []),
+           decisions = Map.new(@scopes, &{&1, decisions(id, &1, auth.author_id)}),
+           {:ok, ^auth} <-
+             NewYou.Identity.PrivilegedAccess.assessment_authority(access, :inspect, []) do
+        {:ok, decisions}
+      else
+        _ -> @denied
+      end
+    end
+
+    defp decisions(id, scope, author) do
+      CandidateReview
+      |> Ash.Query.filter(candidate_id == ^id and scope == ^scope and author_id == ^author)
+      |> Ash.Query.sort(created_at: :desc, id: :asc)
+      |> Ash.Query.limit(16)
+      |> Ash.read!(authorize?: false)
+      |> Enum.map(fn row ->
+        approved =
+          Ash.exists?(Ash.Query.filter(CandidateApproval, review_id == ^row.id),
+            authorize?: false
+          )
+
+        {row, approved}
+      end)
+    end
+
     defp record_review(auth, id, digest, request) do
       attrs = Map.merge(auth, %{candidate_id: id, digest: digest, id: request})
 

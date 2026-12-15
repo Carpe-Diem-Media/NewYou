@@ -103,3 +103,18 @@ if (process.env.NODE_ENV === "development") {
     window.liveReloader = reloader
   })
 }
+
+const pending = document.querySelector("[data-methodology-pending]")
+if (pending) {
+  document.addEventListener("submit", event => {
+    if (!event.target.matches("form[data-methodology]")) return
+    pending.hidden = false
+    pending.scrollIntoView({block: "nearest"})
+    window.setTimeout(() => {
+      pending.textContent = pending.dataset.unknown
+    }, 15000)
+  })
+  window.addEventListener("pageshow", event => {
+    if (event.persisted) window.location.replace(location.pathname)
+  })
+}
