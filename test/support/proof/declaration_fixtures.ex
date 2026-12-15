@@ -13,24 +13,36 @@ defmodule NewYou.Proof.DeclarationFixtures do
   # Hold the first actual effect uncommitted until PostgreSQL identifies it as
   # the second connection's blocker. The fixture owner observes committed state.
   def contend(first, second, while_blocked \\ fn -> :ok end) do
+    holder = fn barrier ->
+      {:ok, result} =
+        Ash.transact(Declaration, fn ->
+          result = first.()
+          barrier.()
+          result
+        end)
+
+      result
+    end
+
+    contend_at_commit(holder, second, while_blocked)
+  end
+
+  # Some owners require a top-level transaction. Their own pre-commit
+  # checkpoint can hold the first connection at the same PostgreSQL barrier.
+  def contend_at_commit(first, second, while_blocked \\ fn -> :ok end) do
     parent = self()
 
-    holder =
-      P805.independent_fixture_task(fn ->
-        {:ok, result} =
-          Ash.transact(Declaration, fn ->
-            result = first.()
-            send(parent, {:held, P805.scalar("SELECT pg_backend_pid()")})
+    barrier = fn ->
+      send(parent, {:held, P805.scalar("SELECT pg_backend_pid()")})
 
-            receive do
-              :commit -> result
-            after
-              10_000 -> raise "selection barrier timed out"
-            end
-          end)
+      receive do
+        :commit -> :ok
+      after
+        10_000 -> raise "selection barrier timed out"
+      end
+    end
 
-        result
-      end)
+    holder = P805.independent_fixture_task(fn -> first.(barrier) end)
 
     assert_receive {:held, blocker}, 5_000
 

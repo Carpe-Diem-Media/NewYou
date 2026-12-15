@@ -1,6 +1,7 @@
 defmodule NewYou.Temperament do
   @moduledoc """
   Temperament owns declared profiles, explicit selection and paid Assessment delivery provenance.
+  TEST-only publication binds a methodology to exact Content decisions.
   S1 exposes an authoritative history read backed by bounded TEST fixtures.
   """
 
@@ -17,10 +18,31 @@ defmodule NewYou.Temperament do
     resource NewYou.Temperament.Candidate
     resource NewYou.Temperament.CandidateReview
     resource NewYou.Temperament.CandidateApproval
+    resource NewYou.Temperament.AssessmentPublication
   end
 
   if Mix.env() == :test do
     alias NewYou.Temperament.Candidates
+    alias NewYou.Temperament.Publications
+
+    @doc "Activate an exact, fully approved synthetic binding. Both language variants are required."
+    @spec publish_candidate(map(), map()) :: {:ok, map()} | {:error, :unavailable}
+    def publish_candidate(access, binding),
+      do: Publications.transition(access, binding, :published)
+
+    @doc "End new eligibility without invalidating existing historical pins."
+    @spec retire_candidate(map(), map()) :: {:ok, :retired} | {:error, :unavailable}
+    def retire_candidate(access, binding), do: Publications.transition(access, binding, :retired)
+
+    @doc "Suppress current use, including for a previously retired version."
+    @spec withdraw_candidate(map(), map()) :: {:ok, :withdrawn} | {:error, :unavailable}
+    def withdraw_candidate(access, binding),
+      do: Publications.transition(access, binding, :withdrawn)
+
+    @doc "Resolve a TEST binding at this instant. This is not admission or a reusable permit."
+    @spec eligible_version(Ecto.UUID.t(), String.t()) :: {:ok, map()} | {:error, :unavailable}
+    defdelegate eligible_version(author_id, locale), to: Publications
+
     @typep decision :: {:ok, map()} | {:error, :unavailable}
 
     @doc "Append a neutral, inert candidate to the synthetic author’s version stream."
@@ -127,7 +149,14 @@ defmodule NewYou.Temperament do
         actor_id in ^[candidate_id, canonical_id]
       )
 
-    with {:ok, false} <- Ash.exists(authors, authorize?: false),
+    publishers =
+      Ash.Query.filter(
+        NewYou.Temperament.AssessmentPublication,
+        actor_id in ^[candidate_id, canonical_id]
+      )
+
+    with {:ok, false} <- Ash.exists(publishers, authorize?: false),
+         {:ok, false} <- Ash.exists(authors, authorize?: false),
          {:ok, false} <- Ash.exists(reviewers, authorize?: false),
          {:ok, false} <- Ash.exists(query, authorize?: false),
          {:ok, false} <- Ash.exists(declarations, authorize?: false) do

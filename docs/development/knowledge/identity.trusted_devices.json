@@ -6,7 +6,7 @@
     "WELL-178"
   ],
   "implementation_revision": {
-    "git_sha": "81f66ed43629e513e48e7ffa63dd661380691320",
+    "git_sha": "73514d1372c8e84ecdf518d851a4749313de8dab",
     "semantics": "WELL-178 extends the existing private DeviceAssurance Resource and Session management page with participant-owned device trust. Master Gate corrections bound the trusted set and use eligible copy. A scoped Audit insert fault proves grant rollback and cookie suppression. WELL-189 refreshes shared source references. The mapped behavior is unchanged. WELL-270 refreshes shared source references. The mapped behavior is unchanged."
   },
   "authoritative_domain": "NewYou.Identity",
@@ -403,7 +403,7 @@
       "id": "hold",
       "path": "lib/new_you/identity/security_hold.ex",
       "symbol": "SessionRevocation.revoke_devices",
-      "sha256": "04b007a1674881caecfe674c94b0c545d62088e47c3907deea55dcab4f2b84af"
+      "sha256": "34a9ed0eecb853fe575cb88b68843a221304e0a8e03cb376877495ca081e3a08"
     },
     {
       "id": "revocation",
