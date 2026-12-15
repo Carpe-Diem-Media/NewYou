@@ -6,6 +6,7 @@ if Mix.env() == :test do
     alias NewYou.Privacy.SyntheticSuppression
     require Ash.Query
     @denied {:error, :unavailable}
+
     def start_attempt(
           credentials,
           %{
@@ -20,18 +21,7 @@ if Mix.env() == :test do
                map_size(binding) == 4 do
       with true <- bounded?(credentials, binding),
            true <- Enum.all?([purchase, op, author], &uuid?/1) do
-        transaction(fn ->
-          with {:ok, right} <- Entitlements.locked_attempt_source(purchase),
-               {:ok, %{binding: ^binding}} <- Publications.eligible_version(author, locale),
-               :ok <- authorize(credentials, right.recipient_id),
-               {:ok, history} <- Temperament.latest_paid_assessment_delivery(right.recipient_id),
-               now = DateTime.utc_now(),
-               true <- eligible?(history, now) do
-            admit(right, request, now)
-          else
-            _ -> @denied
-          end
-        end)
+        transaction(fn -> start_locked(credentials, request) end)
       else
         _ -> @denied
       end
@@ -83,42 +73,66 @@ if Mix.env() == :test do
       with {:ok, _} <- Ash.update(row, %{}, action: :expire, authorize?: false), do: :ok
     end
 
-    defp bounded?(%{session_id: id, token: token}, %{
+    defp start_locked(
+           credentials,
+           %{purchase_id: purchase, author_id: author, locale: locale, binding: binding} = request
+         ) do
+      with {:ok, right} <- Entitlements.locked_attempt_source(purchase),
+           {:ok, %{binding: ^binding}} <- Publications.eligible_version(author, locale),
+           :ok <- authorize(credentials, right.recipient_id),
+           {:ok, history} <- Temperament.latest_paid_assessment_delivery(right.recipient_id),
+           now = DateTime.utc_now(),
+           true <- eligible?(history, now) do
+        admit(right, request, now)
+      else
+        _ -> @denied
+      end
+    end
+
+    defp credentials?(%{session_id: id, token: token})
+         when is_binary(token) and byte_size(token) <= 8192, do: uuid?(id)
+
+    defp credentials?(_), do: false
+
+    defp bounded?(credentials, %{
            id: candidate,
            digest: digest,
            version: version,
            reviews: reviews
          })
-         when is_binary(token) and byte_size(token) <= 8192 and is_binary(digest) and
+         when is_binary(digest) and
                 byte_size(digest) == 64 and
                 is_integer(version) and version > 0 and is_map(reviews) and map_size(reviews) == 5 do
-      uuid?(id) and uuid?(candidate) and
+      credentials?(credentials) and uuid?(candidate) and
         Enum.all?(~w(methodology content editorial en af), &uuid?(reviews[&1]))
     end
 
     defp bounded?(_, _), do: false
 
     defp current(id, operation) do
-      if uuid?(id) do
-        transaction(fn ->
-          with {:ok, %Attempt{} = original} <- Ash.get(Attempt, id, authorize?: false),
-               {:ok, %{id: credit, recipient_id: recipient}} <-
-                 Entitlements.locked_attempt_source(original.purchase_id),
-               true <- credit == original.right_id and recipient == original.recipient_id,
-               {:ok, binding} <- Publications.pinned(original),
-               :ok <- access(operation, recipient),
-               {:ok, %Attempt{} = row} <-
-                 Ash.get(Attempt, id, lock: :for_update, authorize?: false),
-               {:ok, history} <- Temperament.latest_paid_assessment_delivery(recipient),
-               now = DateTime.utc_now(),
-               true <- eligible?(history, now) do
-            perform(operation, row, binding, now)
-          else
-            _ -> @denied
-          end
-        end)
+      if uuid?(id) and valid_access?(operation),
+        do: transaction(fn -> current_locked(id, operation) end),
+        else: @denied
+    end
+
+    defp valid_access?(:post), do: true
+    defp valid_access?({_, credentials}), do: credentials?(credentials)
+
+    defp current_locked(id, operation) do
+      with {:ok, %Attempt{} = original} <- Ash.get(Attempt, id, authorize?: false),
+           {:ok, %{id: credit, recipient_id: recipient}} <-
+             Entitlements.locked_attempt_source(original.purchase_id),
+           true <- credit == original.right_id and recipient == original.recipient_id,
+           {:ok, binding} <- Publications.pinned(original),
+           :ok <- access(operation, recipient),
+           {:ok, %Attempt{} = row} <-
+             Ash.get(Attempt, id, lock: :for_update, authorize?: false),
+           {:ok, history} <- Temperament.latest_paid_assessment_delivery(recipient),
+           now = DateTime.utc_now(),
+           true <- eligible?(history, now) do
+        perform(operation, row, binding, now)
       else
-        @denied
+        _ -> @denied
       end
     end
 
