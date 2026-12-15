@@ -1,0 +1,194 @@
+{
+  "version": "0.2.0",
+  "owner_receipt": "https://app.plane.so/symphony-development/browse/WELL-225#comment-303540ab-abd3-4ad7-b1c3-ef61142ae1bf",
+  "artifact": "FP002_S2_CHECKOUT_CANDIDATE_v0.2.0.md",
+  "artifact_sha256": "4d7a336fe1aefdbdfa50237ca3caf42be5077425a4f8a5902edbc854217d4bbe",
+  "locale_hash_encoding": "UTF-8, exact string bytes, no trailing delimiter or normalization",
+  "key_locale_sha256_index": [
+    {
+      "key": "commerce.checkout.review.title",
+      "en": "2d4aaacbe221741042144f29d512ca23f70c0318cfab32735d61ff7c497fc681",
+      "af": "21e5a96e61ca16981f3bbb0be13029faaf660ffb6723a76af2153130ddaee15f"
+    },
+    {
+      "key": "commerce.checkout.review.total",
+      "en": "db37e88fef6824eec21acbd7baf281bfc4f8c63c0c231419112ceef3718c3e36",
+      "af": "ae53dddd4216d4fc59c4922f01a8183f3bee6e3589a3e5f4b4a75788a532a761"
+    },
+    {
+      "key": "commerce.checkout.review.payer",
+      "en": "5dee8dc4ee45611b40b1a5f3d4aef68540bd4f8d1f231ac97e094672c094158f",
+      "af": "c49fd7fffdc6c0980137c19d9dbbf3b043eb030588f60b019c6fc3f315f11cdd"
+    },
+    {
+      "key": "commerce.checkout.review.recipient",
+      "en": "4f27f6847ded0064db0431ed575021e97860d1ef63931c051e6a4b26ea13776c",
+      "af": "1301e535c31ab9da8a01e78582fe87998599fb529396b3110cf437da7a191255"
+    },
+    {
+      "key": "commerce.checkout.review.changed",
+      "en": "744487a76d1c52774d57379b2fdb4d11705414097156da807637672d7207daa0",
+      "af": "83a637246efc6e32e5069a4a55df44807eccb214cc1376cc244c44597f60b5b0"
+    },
+    {
+      "key": "commerce.checkout.review.unavailable",
+      "en": "9869e72def3a369e6b321922ebbb4e01926a44d731150ccb40bb7ba089b21497",
+      "af": "6dd2667f8497e44a3528b6d89659ed0b29abe413fd05982a2ca538b631247b8a"
+    },
+    {
+      "key": "commerce.checkout.accept.action",
+      "en": "ba343a0d0f36c712948b7243d5f757916b3e61f767d4de377a911ae19dee98f6",
+      "af": "c9a00e2018dc985cce77f7aa25c264de1032adbceb0276e3f7b500ab435d3395"
+    },
+    {
+      "key": "commerce.checkout.accept.processing",
+      "en": "798e6cd4d106de436bab5e40ec22c9d96ad2f5955e8558c04eb1b55894a0785b",
+      "af": "fe174272a9b1c0ddd69ad6c02cf8f4be472c8cf61f956afde5c783480c7f1079"
+    },
+    {
+      "key": "commerce.checkout.accept.saved",
+      "en": "733709c0a69684976a67b4717836a032543eca1b3305bee28f6d53fd971608e6",
+      "af": "6735b95cb0bfee0beddf038caf8d3a52a31ff343ccb5eb021d752b090c1abe07"
+    },
+    {
+      "key": "commerce.checkout.redirect.body",
+      "en": "fd2864c37facd5f2e6e83eb5e83c2e887478b36b1d3e2a7190748dc412a429da",
+      "af": "bc74822f2e0d33bb60cddcf13820372bf8547ab6e0ed6baeb17015c7fbafbead"
+    },
+    {
+      "key": "commerce.checkout.redirect.action",
+      "en": "efadf3732e559f891359adad54eb55b894ca1667fec7bc60e514ebf8d5f21c26",
+      "af": "970a1d76446639b2c75880b781bd115a5bc252217993e592062b4ba42e46a3fb"
+    },
+    {
+      "key": "commerce.checkout.redirect.resume",
+      "en": "9152b5b4d40b296b696cec9f1c4287419f74f7c426faf2d0209d5aecf9b282dd",
+      "af": "9bfd98c1546ff78f6908c879b18fccf7a03079db387eb9e529651a88bc714247"
+    },
+    {
+      "key": "commerce.checkout.session.required",
+      "en": "9fcd785fc969dcbad3238db674828e064ed2bc60c61f99a19d7cf5c420b7bafe",
+      "af": "71e25cfb024c5bd098d02da85606b29c37948c8168f0e99ee3c183905a82bc32"
+    },
+    {
+      "key": "commerce.checkout.status.unavailable",
+      "en": "b422bbbf75f3d02ca28fdb7a24c4350f7c2fefc3d81d55c2ab59e9c359fb7093",
+      "af": "f18ed91a5f0eda5bd217852217762907c65950f9899a9c2aecd203b49fe48f94"
+    },
+    {
+      "key": "commerce.checkout.status.refresh",
+      "en": "69cd3590300a68c6ec0a910990164d492a4ff779ce9ddc471acbd87247332600",
+      "af": "e8c27753135b49a56447770d002faab345a4b88d3c36b56143d6cded24dc8ce7"
+    },
+    {
+      "key": "commerce.checkout.status.refreshing",
+      "en": "66c016408d142d8b9a9c4c1eb26062be5004a1934ed1b2da5a863d629fad4182",
+      "af": "6c1df4aecd7024e25acd97116d4daa00d16899ef6d9ceada38c2c485fd85f71e"
+    },
+    {
+      "key": "commerce.checkout.status.degraded",
+      "en": "12ce074cd075b41894a03dfed6812aef027558b559a82db9f87c487456fd519c",
+      "af": "e0fcd1711f3a56ac7b722f30e5c00dd7137933bccb620fc7ab13477ab590bc3f"
+    },
+    {
+      "key": "commerce.payment.pending.title",
+      "en": "98206b46bf46c63ad91ce93cd5fc5d4a7409a9bb85c1102d9fbb770f9a254c85",
+      "af": "e7ffb59d1f2c54c79132170cc631713ea0dfd6fd38f605a7b7dc715da1af482d"
+    },
+    {
+      "key": "commerce.payment.pending.body",
+      "en": "f7c81151488c308d03fb0589596acde2b9397365a363e95b3c55f80602e94ad4",
+      "af": "c1a926c8a3a2733b18df4359ebc699ce3044786395ab1f6e6e0017d5795a9b80"
+    },
+    {
+      "key": "commerce.payment.pending.do_not_pay_again",
+      "en": "010842db3e4b40a76d738bcd97add0cdd6e459a6695b83f01971b7d5eb70fa39",
+      "af": "5ec658141b9c664c1e6703f73be215051441eb8ace8ea94a346409016bff1a61"
+    },
+    {
+      "key": "commerce.payment.verifying",
+      "en": "2f87f10a1aaf339097fa21fcef2b46064f3ceda028e025c0e44fb9ad897de633",
+      "af": "48256962fb9a829b98dcadb7a0891b51ab852c90c9a24ff34deb73b53e559ade"
+    },
+    {
+      "key": "commerce.payment.reason.awaiting_payment_evidence",
+      "en": "7d77bd7c36faab70534fa289138a92a2d702c1815c422da79d1be12fc8554563",
+      "af": "8c596ac7bb6c8771094a7c7a7193d5524b950ef389a8bcbb6f582fa0520d4b64"
+    },
+    {
+      "key": "commerce.payment.reason.initialize_unresolved",
+      "en": "c89937785e4c8c80900be95172105829156a5fef0c5546304c1c6c933f40112b",
+      "af": "7ad23968799d8abff0ffe0b705e0102b01c94ba0d3b04e585cebdedde159e306"
+    },
+    {
+      "key": "commerce.payment.reason.payment_failed",
+      "en": "c4357a7f8398a22158aee6787cb691eea7e7e6ab34dbc8ae623b9f2b120d5645",
+      "af": "5f0dcaa17812fc033ce8d41cf49da6f6ec6dcb151532a922034d93f9a6f7c222"
+    },
+    {
+      "key": "commerce.payment.reason.insufficient_funds",
+      "en": "3497de9d6547aa9231c5cac8a52b68f08fddfef726877592fb7e5f32a826edc8",
+      "af": "733761ecbdb065fb73bb83b59c7bb6a5431596b6f9ea4f1d1ecc89823ea119e7"
+    },
+    {
+      "key": "commerce.payment.reason.checkout_abandoned",
+      "en": "d3a7c5244a8c462e838c5494149d600c0c8ba8de977cd6a4df6a327dc755ee53",
+      "af": "32b3067f3816bf7626457516d927ae6f5bbe2d8f889347c316ea0789851293a3"
+    },
+    {
+      "key": "commerce.payment.reason.verified",
+      "en": "3450b635b99ae5ff69921221c8ceb57c988dc09bf5c95e0156993b5a6add1c11",
+      "af": "9a17861864162617ed6099789d8109021eb6807193c864644ed5871f4fc6711f"
+    },
+    {
+      "key": "commerce.payment.receipt.amount",
+      "en": "b7be86c71b07553636cbab567955c680764b05f2af9990e4ca22658bbfd491b0",
+      "af": "b6193f8086d86b299291db5003f63e32e9938e222cec244eb8a8721d50a88802"
+    },
+    {
+      "key": "commerce.payment.receipt.grant_pending",
+      "en": "77d46e914a718e97bbf9b148440d0ecbb911a78f83ba43ba95f79d7523644a50",
+      "af": "488f5928f7d0003acbf53364a75bcadba2738cd2b0baf03db29b498f19ff2259"
+    },
+    {
+      "key": "commerce.entitlement.assessment.available",
+      "en": "ec1b5780e3bf21fb9c2604a633bd3aaf10eb228e565c5246a1b34b85226a0c2b",
+      "af": "9a8fd690a8fbdf83366cb556447528b21d6ad86423775d1b42200bd41def5acd"
+    },
+    {
+      "key": "commerce.entitlement.plan.held",
+      "en": "703e9d64a25b0ae903a2bda61b33568d9e9273ce0e77509e255f348a8d92b6d3",
+      "af": "8b760f4e7a475d0abe21372b57b33b63de9086e2c2b49a7febb4fd454b705376"
+    },
+    {
+      "key": "commerce.entitlement.assessment.suspended",
+      "en": "f01f57a12f7252bc0126637778065172ee16c3df36fbc80eedb9951ebe2401cb",
+      "af": "ed1867f3058bb19c879bbefbd3e73c36a014a1e5de43584783328211d62d3380"
+    },
+    {
+      "key": "commerce.entitlement.plan.suspended",
+      "en": "1b342f141043ae31db4112e724c4420dd3ec4800e9743a5396aa0ec298e0739b",
+      "af": "5fb6edcd3c102de738476006147707383bd34df01552793677b464adb10018e2"
+    },
+    {
+      "key": "commerce.entitlement.assessment.restored",
+      "en": "0b2c8cb011004e3bac9fc9802290e7d7e9b2b38f9a9881ccc61d8e0a600c01f1",
+      "af": "9704d3cd7861b8f6edb5c06252489bc3023c83711c1d1fd8010989ec664bfe56"
+    },
+    {
+      "key": "commerce.entitlement.plan.restored",
+      "en": "130ad8a394f4189c8801d9f5c87cb93b0e42a3734b90814643808f0c11767914",
+      "af": "2e8af39e22627701177aac8049384deebcabc3a4976d5480b7e1e109ab9cad1f"
+    },
+    {
+      "key": "commerce.entitlement.assessment.lost",
+      "en": "3760619da17f8e524a4abf33fc58760826275b9011c3111d94879027434ff0aa",
+      "af": "6f2daea91f144120238b51167736193eb127abc8e774847a4bfa413e3d6368c9"
+    },
+    {
+      "key": "commerce.entitlement.plan.lost",
+      "en": "c0cea7cc1a272195a31902478bf74ef20a43e4133baffb2c59458612d0ec6223",
+      "af": "fb3365f1353f5ead78c7cbad8a4ffc57c83d34d72f6a5b452685b91d1dd97813"
+    }
+  ]
+}

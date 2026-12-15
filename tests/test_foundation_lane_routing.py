@@ -29,6 +29,13 @@ def _route(paths: list[str]) -> dict[str, bool]:
 class ApplicationAndEngineeringRoutingTests(unittest.TestCase):
     """Application and engineering changes retain the fast route."""
 
+    def test_application_ci_builds_browser_assets_before_fast_gate(self):
+        workflow = (WORKFLOWS / 'application-ci.yml').read_text()
+        setup = (WORKFLOWS.parent / "actions/application-test-setup/action.yml").read_text()
+        shards = workflow.split("  shards:\n", 1)[1].split("  coverage:\n", 1)[0]
+        self.assertIn("run: mix assets.build", setup)
+        self.assertLess(shards.index("application-test-setup"), shards.index("tools.exunit_ci execute"))
+
     def test_application_source_runs_application_ci_without_full(self):
         decision = _route(["lib/new_you/accounts.ex"])
         self.assertEqual({"application_changes": True}, decision)
@@ -67,13 +74,45 @@ class ApplicationAndEngineeringRoutingTests(unittest.TestCase):
             "mix.exs",
             "mix.lock",
             ".credo.exs",
+            ".ex_dna.exs",
             "tools/architecture/ash_write_boundary.ex",
+            "tools/local_verification.py",
+            "tools/parallel_admission.py",
             ".github/workflows/application-ci.yml",
             "config/test.exs",
             "priv/repo/migrations/20261022104847_initialize_extensions_1.exs",
         ]:
             with self.subTest(path=path):
                 self.assertEqual("application", classify_path(path))
+
+    def test_ex_dna_config_routes_like_credo_config(self):
+        path = ".ex_dna.exs"
+        self.assertEqual("application", classify_path(path))
+        self.assertEqual(classify_path(".credo.exs"), classify_path(path))
+        self.assertEqual(_route([".credo.exs"]), _route([path]))
+        self.assertEqual(
+            classify_deep_application_changes([".credo.exs"]),
+            classify_deep_application_changes([path]),
+        )
+        self.assertEqual(
+            classify_hex_audit_changes([".credo.exs"]), classify_hex_audit_changes([path])
+        )
+        for near_miss in [".ex_dna.ex", "ex_dna.exs", ".ex_dna.exs.bak"]:
+            with self.subTest(path=near_miss):
+                self.assertEqual("unknown", classify_path(near_miss))
+                with self.assertRaises(ValueError):
+                    _route([near_miss])
+
+    def test_ex_dna_pr_range_selects_application_deep_and_hex_lanes(self):
+        paths = [".credo.exs", ".ex_dna.exs", "mix.exs", "mix.lock"]
+        self.assertEqual({"application_changes": True}, _route(paths))
+        self.assertTrue(classify_deep_application_changes(paths))
+        self.assertTrue(classify_hex_audit_changes(paths))
+
+    def test_phase8_proof_workflow_routes_application_ci(self):
+        self.assertEqual(
+            {"application_changes": True}, _route([".github/workflows/phase8-proof.yml"])
+        )
 
     def test_cache_warmer_is_explicitly_routed_and_unknown_workflows_fail(self):
         path = ".github/workflows/application-cache.yml"
@@ -102,6 +141,8 @@ class ApplicationAndEngineeringRoutingTests(unittest.TestCase):
             "tools/check_magic_login_evidence.py",
             "tools/check_password_reset_message_evidence.py",
             "tools/check_email_change_message_evidence.py",
+            "tools/check_well157_email_applicability.py",
+            "tools/check_paystack_empirical_ledger.py",
         ]:
             with self.subTest(path=path):
                 self.assertEqual("application", classify_path(path))
@@ -148,6 +189,9 @@ class MixedAndUnknownRoutingTests(unittest.TestCase):
     def test_mixed_application_and_governance_runs_both(self):
         decision = _route(["lib/new_you/accounts.ex", "docs/history/02_OPEN_WORK_v1.2.90.md"])
         self.assertEqual({"application_changes": True}, decision)
+
+    def test_disposable_test_runner_selects_application_ci(self):
+        self.assertEqual({"application_changes": True}, _route(["tools/disposable_test.sh"]))
 
     def test_unknown_paths_fail_closed_without_selecting_full(self):
         for path in ["new-surface/authority.md", "tools/unclassified.py", "vendor/blob.bin"]:
@@ -435,10 +479,11 @@ class TopologyTests(unittest.TestCase):
 
     def test_application_ci_runs_canonical_gates_and_never_historical_full(self):
         workflow = (WORKFLOWS / "application-ci.yml").read_text(encoding="utf-8")
-        self.assertIn("run: mix check\n", workflow)
+        self.assertIn("run: mix check.static\n", workflow)
+        self.assertIn("tools.exunit_ci execute", workflow)
         self.assertIn("run: mix check.deep", workflow)
         lowered = workflow.lower()
-        self.assertNotIn("unittest", lowered)
+        self.assertNotIn("foundation_full", lowered)
         self.assertNotIn("foundation_integrity", lowered)
         self.assertNotIn("redis", lowered)
         self.assertNotIn("dev_database", lowered)

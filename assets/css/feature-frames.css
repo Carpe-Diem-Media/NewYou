@@ -1,0 +1,156 @@
+.trail-copy {
+  @apply grid gap-design-base;
+  font-size: var(--fluid-body);
+  line-height: var(--leading-body-xs);
+  overflow-wrap: anywhere;
+}
+.trail-copy__label {
+  @apply uppercase text-design-button-md font-design-bold;
+  letter-spacing: var(--tracking-caption);
+}
+.trail-copy h2 {
+  @apply font-design-bold leading-design-display-lg tracking-design-display-lg;
+  font-size: var(--fluid-display);
+  text-wrap: balance;
+}
+.trail-copy__actions { @apply flex flex-wrap items-center gap-design-lg mt-design-sm; }
+.trail-copy__actions a {
+  @apply inline-flex items-center gap-design-md font-design-bold underline underline-offset-4;
+  min-block-size: var(--space-button-height);
+}
+:is(.tango, .golf) .trail-copy__actions a:first-child {
+  @apply bg-design-ink-strong text-design-on-primary rounded-design-full px-design-lg py-design-md no-underline;
+}
+.trail-copy__actions a:hover { text-decoration: underline; }
+:is(.trail-copy, .bravo, .jakarta) :is(button, a):focus-visible {
+  outline: calc(3 * var(--design-border-width)) solid currentColor;
+  outline-offset: var(--space-xxs);
+}
+.trail-copy__actions a:first-child:focus-visible { outline-color: var(--primary); }
+
+.jakarta { overflow-wrap: anywhere; }
+.jakarta .trail-copy {
+  @apply text-center mx-auto;
+  max-inline-size: 56ch;
+  margin-block-end: var(--fluid-space);
+}
+.jakarta__grid {
+  @apply grid grid-cols-3;
+  gap: min(var(--fluid-space), var(--grid-gap));
+  grid-auto-rows: minmax(16vw, auto);
+}
+.jakarta__grid > *, .tango__photos img, .uniform__photos img, .bravo__tiles button {
+  min-inline-size: 0;
+  border-radius: var(--radius);
+}
+.jakarta__grid > img, .jakarta__film img, .uniform__photos img {
+  @apply size-full object-cover;
+  min-block-size: 0;
+  contain: size;
+}
+.jakarta__portrait { grid-row: span 2; }
+.jakarta__film, .jakarta__story:first-child { grid-column: span 2; }
+.jakarta__film, .bravo__tiles button { @apply relative overflow-hidden cursor-pointer; }
+.jakarta__film > span {
+  @apply absolute grid place-items-center bg-design-ink-strong text-design-on-primary rounded-design-full;
+  inset: 0;
+  @apply m-auto;
+  inline-size: calc(var(--space-xl) * 2);
+  block-size: calc(var(--space-xl) * 2);
+}
+.jakarta__film:hover > span { background: var(--orb-saffron); color: var(--ink-strong); }
+.jakarta__note, .jakarta__story, .jakarta__rating {
+  @apply flex flex-col items-start justify-center gap-design-md bg-design-surface text-design-ink;
+  padding: min(var(--space-xl), var(--fluid-space));
+}
+.jakarta__note { @apply border border-design-hairline; }
+.jakarta__note > .ds-design-icon { @apply mb-design-md; }
+.jakarta__note h3 { @apply text-design-heading-sm font-design-bold leading-design-heading-sm; }
+.jakarta__story { @apply justify-between gap-design-lg; }
+.jakarta__story blockquote { font-size: calc(var(--fluid-body) * 1.2); line-height: var(--leading-heading-sm); }
+.jakarta__story:first-child blockquote { font-size: calc(var(--fluid-body) * 1.5); }
+.jakarta__story figcaption { @apply flex items-center gap-design-md; }
+.jakarta__story figcaption img { @apply rounded-design-full; inline-size: var(--space-2xl); }
+.jakarta__story figcaption span { @apply block text-design-button-md text-design-ink-muted; }
+.jakarta__rating { @apply bg-design-ink-strong text-design-on-primary; }
+.jakarta__rating strong { font-size: var(--fluid-display); line-height: var(--leading-display-xl); color: var(--orb-saffron); }
+.jakarta__rating span { @apply font-design-bold; font-size: var(--fluid-body); }
+
+.tango, .uniform, .golf {
+  @apply grid items-center;
+  gap: var(--fluid-space);
+  grid-template-columns: 1.35fr 1fr;
+}
+.tango__photos, .golf__people { @apply grid grid-cols-2 gap-design-base; }
+.tango__photos img { @apply w-full object-cover; aspect-ratio: 7/5; }
+.tango__photos img:first-child { grid-column: span 2; inline-size: 90%; justify-self: end; aspect-ratio: 16/9; }
+.tango__photos img:nth-child(2) { aspect-ratio: 16/9; }
+.uniform {
+  @apply bg-design-ink-strong text-design-on-primary overflow-hidden;
+  grid-template-columns: 2fr 3fr;
+  padding-block: var(--space-md);
+  padding-inline-start: var(--fluid-space);
+}
+.uniform .trail-copy { padding-block: var(--fluid-space); }
+.uniform .trail-copy__actions a { color: var(--orb-saffron); }
+.uniform__photos {
+  @apply grid self-stretch gap-design-md;
+  grid-template-columns: repeat(3, 35%);
+  min-block-size: 34vw;
+}
+.golf { grid-template-columns: 4fr 5fr; }
+.golf__people { @apply items-center justify-items-center; }
+.golf__people figure { @apply relative; inline-size: 94%; }
+.golf__people figure:nth-child(4n+1), .golf__people figure:nth-child(4n) { inline-size: 74%; }
+.golf__people img { @apply rounded-design-full w-full object-cover; aspect-ratio: 1; }
+.golf__people figcaption {
+  @apply relative bg-design-surface text-design-ink py-design-sm px-design-base text-design-button-md rounded-design-sm;
+  inline-size: fit-content;
+  margin: max(-20%, calc(-1 * var(--space-2xl))) -5% 0 auto;
+  box-shadow: 0 var(--space-sm) var(--space-lg) color-mix(in srgb, var(--ink-strong) 10%, transparent);
+  overflow-wrap: anywhere;
+}
+.golf__people strong { display: block; }
+
+.bravo__tiles { @apply grid grid-cols-4 gap-design-md; }
+.bravo__tiles button:first-child { grid-column: span 2; grid-row: span 2; }
+.bravo__tiles button:not(:first-child) { aspect-ratio: 16/10; }
+.bravo__tiles img { @apply absolute inset-0 size-full object-cover; }
+.bravo__more > span {
+  @apply absolute inset-0 flex flex-col gap-design-sm items-center justify-center text-design-on-primary;
+  background: color-mix(in srgb, var(--ink-strong) 65%, transparent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .bravo__tiles img, .jakarta__film img { transition: transform .35s ease; }
+  .bravo__tiles button:hover img, .jakarta__film:hover img { transform: scale(1.05); }
+}
+.media-viewer {
+  @apply m-auto bg-design-ink-strong text-design-on-primary;
+  inline-size: min(100%, var(--content-width));
+  max-inline-size: 100%;
+  max-block-size: 100%;
+}
+.media-viewer::backdrop { background: color-mix(in srgb, var(--ink-strong) 90%, transparent); }
+.media-viewer :is(img, video) { @apply w-full object-contain; max-block-size: 95dvh; }
+.media-viewer img { block-size: calc(95dvh - var(--space-2xl) - 2 * var(--space-sm)); }
+.media-viewer form { @apply absolute top-design-sm right-design-sm z-10; }
+.media-viewer button {
+  @apply grid place-items-center rounded-design-full bg-design-surface text-design-ink cursor-pointer;
+  inline-size: var(--space-button-height);
+  block-size: var(--space-button-height);
+}
+.media-viewer__nav { @apply flex items-center justify-center gap-design-lg py-design-sm tabular-nums; }
+@media (width < theme(--breakpoint-design-tablet)) {
+  .tango, .uniform, .golf, .jakarta__grid { grid-template-columns: 1fr; }
+  .tango .trail-copy { grid-row: 1; }
+  .golf__people figcaption { margin-block-start: calc(-1 * var(--space-base)); padding-inline: var(--space-sm); }
+  .uniform { padding-inline-start: 0; }
+  .uniform .trail-copy { padding-inline: var(--fluid-space); }
+  .uniform__photos { min-block-size: 58vw; padding-inline-start: var(--space-md); }
+  .jakarta__grid > * { grid-column: auto; grid-row: auto; }
+  .jakarta__story:first-child { grid-column: auto; }
+  .jakarta__grid > img, .jakarta__film { block-size: 56vw; }
+  .bravo__tiles { @apply grid-cols-2 gap-design-sm; }
+  .bravo__tiles button:first-child { aspect-ratio: 16/10; }
+  .bravo__more > span { @apply gap-design-xxs text-design-button-md; }
+}

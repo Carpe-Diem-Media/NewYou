@@ -1,0 +1,59 @@
+<section class="bravo" id="walk-photos" phx-hook="MediaViewer" aria-label="Everyday wellness">
+  <div class="bravo__tiles">
+    <button type="button" data-open>
+      <img data-photo="1" src={@image} alt={@alt} />
+    </button>
+    <button
+      type="button"
+      data-open
+    >
+      <img data-photo="2" src={@second_image} alt={@second_alt} />
+    </button>
+    <button
+      type="button"
+      data-open
+    >
+      <img data-photo="3" src={@third_image} alt={@third_alt} />
+    </button>
+    <button
+      type="button"
+      data-open
+    >
+      <img data-photo="4" src={@fourth_image} alt={@fourth_alt} />
+    </button>
+    <button
+      type="button"
+      data-open
+      class="bravo__more"
+    >
+      <img data-photo="5" src={@fifth_image} alt={@fifth_alt} />
+      <span>
+        <.design_icon name="hero-photo" />
+        <strong>{@action}</strong>
+      </span>
+    </button>
+    <div hidden>
+      <img data-photo="6" src={@sixth_image} alt={@sixth_alt} />
+    </div>
+    <div hidden>
+      <img data-photo="7" src={@seventh_image} alt={@seventh_alt} />
+    </div>
+  </div>
+  <dialog class="media-viewer" aria-label="Photo viewer">
+    <form method="dialog">
+      <button type="submit" aria-label="Close">
+        <.design_icon name="hero-x-mark" />
+      </button>
+    </form>
+    <img alt="" />
+    <div class="media-viewer__nav">
+      <button type="button" data-step="-1" aria-label="Previous photo">
+        <.design_icon name="hero-arrow-left" />
+      </button>
+      <span role="status"></span>
+      <button type="button" data-step="1" aria-label="Next photo">
+        <.design_icon name="hero-arrow-right" />
+      </button>
+    </div>
+  </dialog>
+</section>

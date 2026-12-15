@@ -1,0 +1,21 @@
+<h1
+  tabindex="-1"
+  phx-mounted={Phoenix.LiveView.JS.focus()}
+  class="mb-6 break-words text-4xl font-design-bold"
+>
+  {text(@locale, "offers")}
+</h1>
+<ul>
+  <li
+    :for={{key, amount} <- @offers}
+    class="flex flex-wrap items-center justify-between gap-4 border-t border-design-hairline py-4"
+  >
+    <div>
+      <h2 class="text-xl font-design-bold">{text(@locale, key)}</h2>
+      <p>{money(@locale, amount)}</p>
+    </div>
+    <.secondary_button id={"offer-#{key}"} phx-click="choose" phx-value-offer={key}>
+      {text(@locale, if(key == "bundle", do: "preview", else: "add"))}
+    </.secondary_button>
+  </li>
+</ul>

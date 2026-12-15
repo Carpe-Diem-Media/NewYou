@@ -48,11 +48,40 @@ defmodule NewYouWeb.Router do
     get "/legal/privacy", RegistrationController, :privacy
   end
 
+  if Mix.env() == :test do
+    scope "/temperament", NewYouWeb do
+      pipe_through :browser
+      get "/:locale", DeclaredProfileController, :show, log: false
+      get "/:locale/pause", DeclaredProfileController, :pause, log: false
+      post "/:locale", DeclaredProfileController, :submit, log: false
+      post "/:locale/continue", DeclaredProfileController, :submit, log: false
+    end
+
+    scope "/operations", NewYouWeb do
+      pipe_through :browser
+
+      live "/pricing", PricingLive, :index
+    end
+
+    scope "/checkout", NewYouWeb do
+      pipe_through :browser
+
+      get "/:locale", CheckoutController, :offers, log: false
+      post "/:locale/review", CheckoutController, :review, log: false
+      post "/:locale/accept", CheckoutController, :accept, log: false
+      post "/:locale/status/:id/handoff", CheckoutController, :handoff, log: false
+      get "/:locale/status/:id", CheckoutStatusController, :show, log: false
+    end
+  end
+
   # The design reference is a development tool, never a production route.
   if Mix.env() in [:dev, :test] do
     scope "/dev", NewYouWeb do
       pipe_through :browser
 
+      live "/dashboard", DashboardLive, :index
+      live "/frames", DesignSystemLive, :frames
+      live "/frames/preview", DesignSystemLive, :frame_preview
       live "/design-system", DesignSystemLive, :index
       live "/design-system/preview", DesignSystemLive, :preview
     end

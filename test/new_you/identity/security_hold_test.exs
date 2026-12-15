@@ -5,6 +5,23 @@ defmodule NewYou.Identity.SecurityHoldTest do
   alias NewYou.Proof.{P805, P813HoldFixture}
   require Ash.Query
 
+  test "suspected compromise terminates participant device trust before a hold can be released" do
+    P813HoldFixture.with_fixture(fn f ->
+      artifact = :crypto.strong_rand_bytes(32)
+      credentials = f.target.credentials
+      assert {:ok, %{id: id}} = Identity.manage_trusted_devices(credentials, {:grant, artifact})
+      assert {:ok, :ok} = P813HoldFixture.step_up(f.actor, :place_security_hold)
+
+      hold = P813HoldFixture.request(f, :place, 0)
+
+      assert {:ok, %{status: :held}} =
+               Identity.place_security_hold(%{hold | reason_code: :suspected_compromise})
+
+      assert %{state: :revoked} = Ash.get!(NewYou.Identity.DeviceAssurance, id, authorize?: false)
+      assert {:error, :device_unavailable} = Identity.manage_trusted_devices(credentials, :list)
+    end)
+  end
+
   test "release without an independent review cannot establish E1 admission" do
     P813HoldFixture.with_fixture(fn f ->
       {:ok, :ok} = P813HoldFixture.step_up(f.actor, :place_security_hold)
@@ -120,17 +137,51 @@ defmodule NewYou.Identity.SecurityHoldTest do
   end
 
   test "a caller claim without current Session, grant and step-up cannot release a hold" do
-    request = %{
-      credentials: %{account_id: Ecto.UUID.generate(), role: :support, step_up: true},
-      grant_id: Ecto.UUID.generate(),
-      target_id: Ecto.UUID.generate(),
-      expected_version: 1,
-      operation_id: Ecto.UUID.generate(),
-      reason_code: :security_review
-    }
+    P813HoldFixture.with_fixture(fn f ->
+      valid_request = P813HoldFixture.reviewed_hold(f)
 
-    assert {:error, :security_hold_unavailable} =
-             Identity.release_security_hold(request)
+      request = %{
+        valid_request
+        | credentials: %{account_id: f.actor.id, role: :support, step_up: true},
+          grant_id: Ecto.UUID.generate(),
+          operation_id: Ecto.UUID.generate()
+      }
+
+      assert %{rows: [[1]]} = NewYou.Repo.query!("SELECT 1")
+      refute Ash.DataLayer.in_transaction?(Identity.Account)
+      before = P805.account!(f.target.id)
+      assert before.security_posture == :held
+      assert {:error, :security_hold_unavailable} = Identity.release_security_hold(request)
+      after_denial = P805.account!(f.target.id)
+      assert after_denial.security_posture == before.security_posture
+      assert after_denial.hold_version == before.hold_version
+      assert after_denial.hold_operations == before.hold_operations
+      assert admissions(request.operation_id) == []
+      assert outcomes(request.operation_id) == []
+
+      missing_session_id = Ecto.UUID.generate()
+
+      assert {:ok, nil} =
+               Identity.Session
+               |> Ash.Query.filter(id == ^missing_session_id)
+               |> Ash.read_one(authorize?: false)
+
+      missing_session = %{
+        valid_request
+        | credentials: Map.put(valid_request.credentials, :session_id, missing_session_id),
+          operation_id: Ecto.UUID.generate()
+      }
+
+      assert {:error, :security_hold_unavailable} =
+               Identity.release_security_hold(missing_session)
+
+      assert P805.account!(f.target.id).hold_operations == before.hold_operations
+      assert admissions(missing_session.operation_id) == []
+      assert outcomes(missing_session.operation_id) == []
+
+      assert {:ok, %{status: :released, version: 2}} =
+               Identity.release_security_hold(valid_request)
+    end)
   end
 
   defp admissions(operation_id) do

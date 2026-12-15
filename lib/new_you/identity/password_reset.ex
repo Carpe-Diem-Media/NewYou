@@ -11,7 +11,17 @@ defmodule NewYou.Identity.PasswordReset do
   if @enabled do
     require Ash.Query
     alias AshAuthentication.{Jwt, Jwt.Config}
-    alias NewYou.Identity.{Account, Email, Session, Token, DeviceAssurance, RegistrationOperation}
+
+    alias NewYou.Identity.{
+      Account,
+      Email,
+      Session,
+      Token,
+      DeviceAssurance,
+      RegistrationOperation,
+      SessionRevocation
+    }
+
     alias NewYou.Audit.EvidenceObligation
     alias NewYou.Communications.{MessageIntent, DeliveryAttempt}
 
@@ -31,54 +41,15 @@ defmodule NewYou.Identity.PasswordReset do
     @spec request(term(), term(), term(), :p8_12 | :well136) :: :ok
     def request(email, locale, operation_id, context) do
       started = System.monotonic_time(:millisecond)
-      deadline = started + @request_work_timeout_ms
-      response_at = started + @request_response_floor_ms
 
-      try do
-        callback =
-          request_callback(fn -> request_transaction(email, locale, operation_id, context) end)
-
-        task =
-          Task.Supervisor.async_nolink(
-            NewYou.Identity.PasswordReset.RequestSupervisor,
-            fn -> bounded_request(callback, deadline) end
-          )
-
-        Task.yield(task, remaining(deadline)) || Task.shutdown(task, :brutal_kill)
-      rescue
-        _ -> :ok
-      catch
-        _, _ -> :ok
-      after
-        # Pad every outcome after work finishes or cancellation, outside all locks.
-        # Host/scheduler pauses are outside this deliberate timing treatment.
-        Process.sleep(remaining(response_at))
-      end
-
-      :ok
+      NewYou.Identity.BoundedRequest.run(
+        started,
+        NewYou.Identity.PasswordReset.RequestSupervisor,
+        fn -> request_transaction(email, locale, operation_id, context) end,
+        @request_work_timeout_ms,
+        @request_response_floor_ms
+      )
     end
-
-    defp bounded_request(callback, deadline) do
-      if remaining(deadline) > 0 do
-        # An unlinked one-shot timer survives caller death. The worker cannot keep
-        # issuing after its deadline merely because the request process vanished.
-        {:ok, timer} = :timer.kill_after(remaining(deadline))
-
-        try do
-          callback.()
-        rescue
-          _ -> :ok
-        catch
-          _, _ -> :ok
-        after
-          :timer.cancel(timer)
-        end
-      end
-
-      :ok
-    end
-
-    defp remaining(deadline), do: max(deadline - System.monotonic_time(:millisecond), 0)
 
     defp request_transaction(email, locale, operation_id, context) do
       Ash.transact(
@@ -95,13 +66,6 @@ defmodule NewYou.Identity.PasswordReset do
         end,
         timeout: @request_work_timeout_ms
       )
-    end
-
-    if Mix.env() == :test do
-      defp request_callback(callback),
-        do: NewYou.Proof.RegistrationSeam.inherit(callback)
-    else
-      defp request_callback(callback), do: callback
     end
 
     defp issue_locked(id, email, locale, operation_id, context) do
@@ -297,8 +261,8 @@ defmodule NewYou.Identity.PasswordReset do
                action: :replace_password,
                authorize?: false
              ),
-           :ok <- revoke_sessions(account.id),
-           :ok <- revoke_devices(account.id),
+           :ok <- SessionRevocation.revoke_sessions(account.id),
+           :ok <- SessionRevocation.revoke_devices(account.id),
            :ok <- NewYou.Identity.invalidate_registration_operations(account.id),
            {:ok, _} <-
              NewYou.Audit.establish_identity_security_obligation(%{
@@ -314,65 +278,6 @@ defmodule NewYou.Identity.PasswordReset do
       else
         _ -> {:error, :reset_unavailable}
       end
-    end
-
-    defp revoke_sessions(id) do
-      active_session_jtis =
-        Session
-        |> Ash.Query.filter(account_id == ^id and state == :active)
-        |> Ash.Query.sort(:id)
-        |> Ash.read!(authorize?: false)
-        |> Enum.map(& &1.token_jti)
-        |> Enum.uniq()
-
-      linked_tokens =
-        case active_session_jtis do
-          [] ->
-            %{}
-
-          jtis ->
-            Token
-            |> Ash.Query.filter(account_id == ^id and jti in ^jtis)
-            |> Ash.Query.sort(:jti)
-            |> Ash.Query.lock(:for_update)
-            |> Ash.read!(authorize?: false)
-            |> Map.new(&{&1.jti, &1})
-        end
-
-      # Account-level security writes lock related Token rows before Sessions.
-      # Keep password reset aligned with primary-email apply and recovery.
-      sessions =
-        Session
-        |> Ash.Query.filter(account_id == ^id and state == :active)
-        |> Ash.Query.sort(:id)
-        |> Ash.Query.lock(:for_update)
-        |> Ash.read!(authorize?: false)
-
-      Enum.each(sessions, fn session ->
-        # Invalidate only linked authentication authority, never other purposes.
-        case Map.get(linked_tokens, session.token_jti) do
-          %Token{purpose: "user"} = linked ->
-            Ash.update!(linked, %{}, action: :revoke_authentication, authorize?: false)
-
-          _ ->
-            :ok
-        end
-
-        Ash.update!(session, %{}, action: :revoke, authorize?: false)
-      end)
-
-      :ok
-    end
-
-    defp revoke_devices(id) do
-      DeviceAssurance
-      |> Ash.Query.filter(account_id == ^id and state == :trusted)
-      |> Ash.Query.sort(:id)
-      |> Ash.Query.lock(:for_update)
-      |> Ash.read!(authorize?: false)
-      |> Enum.each(&Ash.update!(&1, %{}, action: :revoke, authorize?: false))
-
-      :ok
     end
 
     defp valid_current?(%Token{} = proof, %Account{} = account) do

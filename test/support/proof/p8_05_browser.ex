@@ -17,14 +17,23 @@ defmodule NewYou.Proof.P805Browser do
 
   # Fixed TEST progress labels, never expression text, page state or input.
   @failure_checkpoints ~w(
+    operator_reconciliation.sign_in operator_reconciliation.detect operator_reconciliation.candidate
+    operator_reconciliation.review operator_reconciliation.conflict operator_reconciliation.control
+    operator_reconciliation.approved operator_reconciliation.progress-case operator_reconciliation.cancel
+    operator_reconciliation.resume operator_reconciliation.apply-case operator_reconciliation.history
+    session_management.other_login session_management.initiator_login session_management.list session_management.cancel session_management.confirm
+    session_management.initiator_reload
+    trusted_devices.consent trusted_devices.granted trusted_devices.rename trusted_devices.remove trusted_devices.removed
+
     reset.public_entry reset.prior_login reset.request_entry reset.request_layout
     reset.request_csrf reset.request_submit reset.delivery reset.confirm_entry
     reset.confirm_submit reset.session_revocation reset.replay_submit
     reset.retry_navigation reset.old_login reset.fresh_login reset.new_request
     reset.expired_link reset.withdrawal
+    recovery.request recovery.delivery recovery.confirm recovery.confirm_denied recovery.credential_missing recovery.complete recovery.replay recovery.sign_in
   )
 
-  def run_login(request, locale) do
+  def run_login(request, locale, pmr \\ nil) do
     reference = make_ref()
 
     {:ok, server} =
@@ -40,6 +49,7 @@ defmodule NewYou.Proof.P805Browser do
       payload =
         Jason.encode!(%{
           mode: "login",
+          pmr: pmr,
           port: port,
           locale: locale,
           email: request.email,
@@ -270,7 +280,8 @@ defmodule NewYou.Proof.P805Browser do
         :binary,
         :exit_status,
         :use_stdio,
-        args: [script]
+        args: [script],
+        env: browser_temp_environment()
       ])
 
     Port.command(port, payload <> "\n")
@@ -300,6 +311,30 @@ defmodule NewYou.Proof.P805Browser do
     end
 
     result
+  end
+
+  @doc false
+  @spec failure_detail(String.t()) :: String.t() | nil
+  def failure_detail("proof browser failed with bounded diagnostic: " <> detail) do
+    case String.split(detail, "; checkpoint: ", parts: 2) do
+      [code] when code in @failure_codes ->
+        code
+
+      [code, checkpoint] when code in @failure_codes and checkpoint in @failure_checkpoints ->
+        detail
+
+      _ ->
+        nil
+    end
+  end
+
+  def failure_detail(_message), do: nil
+
+  defp browser_temp_environment do
+    case System.get_env("NEWYOU_BROWSER_TMPDIR") do
+      nil -> []
+      directory -> [{~c"TMPDIR", String.to_charlist(directory)}]
+    end
   end
 
   defp collect_sessions(reference, sessions) do

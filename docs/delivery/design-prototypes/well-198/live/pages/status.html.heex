@@ -1,0 +1,36 @@
+<div class="grid gap-6 md:grid-cols-[minmax(0,5fr)_minmax(0,4fr)]">
+  <section class="space-y-4">
+    <h1
+      tabindex="-1"
+      phx-mounted={Phoenix.LiveView.JS.focus()}
+      class="break-words text-4xl font-design-bold"
+    >
+      {text(@locale, "status")}
+    </h1>
+    <p class="text-sm">{text(@locale, entry_key(@entry))}</p>
+    <div class="space-y-2" aria-live="polite">
+      <h2 class="text-xl font-design-bold">{text(@locale, @status)}</h2>
+      <p>{text(@locale, status_detail(assigns))}</p>
+      <p :if={@checked}>{text(@locale, "checked")}</p>
+    </div>
+    <.primary_button :if={@status != "confirmed"} phx-click="refresh">
+      {text(@locale, "refresh")}
+    </.primary_button>
+    <details>
+      <summary class="cursor-pointer py-3 focus-visible:outline-2 focus-visible:outline-design-primary">
+        {text(@locale, "fixtures")}
+      </summary>
+      <div class="flex flex-wrap gap-3">
+        <.secondary_button
+          :for={status <- @statuses}
+          id={"status-#{status}"}
+          phx-click="fixture"
+          phx-value-status={status}
+        >
+          {text(@locale, status)}
+        </.secondary_button>
+      </div>
+    </details>
+  </section>
+  <.summary {assigns} />
+</div>

@@ -7,7 +7,7 @@ defmodule NewYou.Proof.P812 do
   require Ash.Query
 
   def run(id) do
-    P805.with_fixture(fn ->
+    P805.with_credential_fixture(fn ->
       {request, registration} = account()
       {proof, bearer} = issue(request, registration)
 
@@ -32,7 +32,7 @@ defmodule NewYou.Proof.P812 do
 
     try do
       {first, first_monitor} =
-        Scenario.spawn(scenario, :reset_first, fn ->
+        Scenario.spawn_credential(scenario, :reset_first, fn ->
           :ok = Sandbox.checkout(Repo, sandbox: false)
           Process.put(RegistrationSeam, {:pause, parent, reference})
 
@@ -47,7 +47,7 @@ defmodule NewYou.Proof.P812 do
       {first_backend, _first_transaction} = await_checkpoint(reference)
 
       {_second, second_monitor} =
-        Scenario.spawn(scenario, :reset_second, fn ->
+        Scenario.spawn_credential(scenario, :reset_second, fn ->
           :ok = Sandbox.checkout(Repo, sandbox: false)
 
           try do
@@ -117,7 +117,7 @@ defmodule NewYou.Proof.P812 do
 
     try do
       {reset_worker, reset_monitor} =
-        Scenario.spawn(scenario, :reset, fn ->
+        Scenario.spawn_credential(scenario, :reset, fn ->
           :ok = Sandbox.checkout(Repo, sandbox: false)
           Process.put(RegistrationSeam, {:pause, parent, reference})
 
@@ -132,7 +132,7 @@ defmodule NewYou.Proof.P812 do
       {reset_backend, _reset_transaction} = await_checkpoint(reference)
 
       {_login_worker, login_monitor} =
-        Scenario.spawn(scenario, :old_password_login, fn ->
+        Scenario.spawn_credential(scenario, :old_password_login, fn ->
           :ok = Sandbox.checkout(Repo, sandbox: false)
 
           try do
@@ -178,7 +178,7 @@ defmodule NewYou.Proof.P812 do
 
     try do
       {worker, monitor} =
-        Scenario.spawn(scenario, :reset, fn ->
+        Scenario.spawn_credential(scenario, :reset, fn ->
           :ok = Sandbox.checkout(Repo, sandbox: false)
 
           Process.put(

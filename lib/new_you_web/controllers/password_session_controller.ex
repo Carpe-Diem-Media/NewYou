@@ -2,7 +2,8 @@ defmodule NewYouWeb.PasswordSessionController do
   use NewYouWeb, :controller
 
   alias NewYou.Identity
-  alias NewYouWeb.{DevelopmentEntry, SignInCopy}
+  alias NewYou.Content.LoginVerificationPendingCopy
+  alias NewYouWeb.{DevelopmentEntry, RecoveryController, RegistrationController, SignInCopy}
   @development_environment Mix.env() in [:dev, :test]
   plug :require_proof_environment
 
@@ -28,7 +29,7 @@ defmodule NewYouWeb.PasswordSessionController do
 
   def create(conn, %{"locale" => locale, "email" => email, "password" => password})
       when locale in ["en", "af"] do
-    case Identity.authenticate_password(email, password) do
+    case Identity.sign_in_with_password(email, password) do
       {:ok, %{session_id: id, token: token}} ->
         conn
         |> configure_session(renew: true)
@@ -38,6 +39,9 @@ defmodule NewYouWeb.PasswordSessionController do
         |> put_session(:identity_locale, locale)
         |> put_resp_header("cache-control", "no-store")
         |> redirect(to: "/session/protected")
+
+      {:error, :verification_pending} ->
+        verification_pending(conn, locale, email)
 
       _ ->
         page(conn, locale, "identity.login.credential_failure")
@@ -49,9 +53,13 @@ defmodule NewYouWeb.PasswordSessionController do
   def protected(conn, params) do
     case locale(conn, params) do
       locale when locale in ["en", "af"] ->
-        case Identity.authorize_session(credentials(conn)) do
-          {:ok, _} ->
-            render_page(conn, :protected, locale, %{})
+        case Identity.self_member_reference(credentials(conn)) do
+          {:ok, pmr} ->
+            render_page(conn, :protected, locale, %{
+              pmr: pmr,
+              email_change_copy: email_change_copy(locale),
+              session_management_title: session_management_title(locale)
+            })
 
           _ ->
             conn
@@ -96,6 +104,24 @@ defmodule NewYouWeb.PasswordSessionController do
     end
   end
 
+  defp email_change_copy(locale) do
+    with true <- DevelopmentEntry.enabled?(),
+         {:ok, copy} <- NewYou.Content.PrimaryEmailChangeBrowserCopy.load(locale) do
+      Map.fetch!(copy, "identity.change_email.start.title")
+    else
+      _ -> nil
+    end
+  end
+
+  defp session_management_title(locale) do
+    with true <- DevelopmentEntry.enabled?(),
+         {:ok, copy} <- NewYou.Content.SessionManagementCopy.load(locale) do
+      Map.fetch!(copy, "identity.sessions.page.title")
+    else
+      _ -> nil
+    end
+  end
+
   defp locale(conn, params),
     do: Map.get(params, "locale", get_session(conn, :identity_locale) || "en")
 
@@ -105,19 +131,51 @@ defmodule NewYouWeb.PasswordSessionController do
       token: get_session(conn, :identity_token)
     }
 
-  defp page(conn, locale, error_key),
-    do: render_page(conn, :login, locale, %{error_key: error_key})
+  # WELL-329: reached only from Identity's locked, credential-proven outcome.
+  # No Session is written; existing session state is left untouched. Without the
+  # pinned copy the response stays the generic non-enumerating failure.
+  defp verification_pending(conn, locale, email) do
+    if LoginVerificationPendingCopy.available?() do
+      render_page(conn, :verification_pending, locale, %{
+        email: email,
+        resend_available?: RegistrationController.resend_available?(),
+        resend_operation_id: Ecto.UUID.generate()
+      })
+    else
+      page(conn, locale, "identity.login.credential_failure")
+    end
+  end
+
+  defp page(conn, locale, error_key) do
+    render_page(conn, :login, locale, %{
+      error_key: error_key,
+      recovery_title: RecoveryController.discovery_title(locale)
+    })
+  end
 
   defp render_page(conn, template, locale, assigns) do
+    script_policy = if template == :protected, do: " script-src 'self';", else: ""
+
     conn
     |> put_resp_header("cache-control", "no-store")
     |> put_resp_header("referrer-policy", "no-referrer")
     |> put_resp_header(
       "content-security-policy",
-      "default-src 'none'; style-src 'self'; font-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
+      "default-src 'none';#{script_policy} style-src 'self'; font-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
     )
     |> put_root_layout(false)
     |> put_view(html: NewYouWeb.PasswordSessionHTML)
-    |> render(template, Map.merge(%{locale: locale}, assigns))
+    |> redact_reference_before_send(template)
+    |> render(template, Map.put(assigns, :locale, locale))
   end
+
+  defp redact_reference_before_send(conn, :protected) do
+    # The template has rendered by this point. Bandit emits the returned
+    # connection in request telemetry, so remove the private render assign.
+    register_before_send(conn, fn response ->
+      %{response | assigns: Map.delete(response.assigns, :pmr)}
+    end)
+  end
+
+  defp redact_reference_before_send(conn, _template), do: conn
 end

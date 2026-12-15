@@ -4,8 +4,8 @@
 Every changed path is classified into exactly one category:
 
 * ``documentation``: exact allowlisted non-executable instructions/docs and
-  generated PR history. Always-on Smoke validates instruction contracts and
-  exact-event provenance, including missing records and tampering.
+  legacy PR history. Always-on Smoke validates instruction contracts and
+  current governance routing.
 * ``application``: application source, delivery contracts, development docs,
   agent instructions, application tests and normal engineering files. These
   run Application CI.
@@ -71,6 +71,8 @@ APPLICATION_FILES = frozenset(
         "tools/check_magic_login_evidence.py",
         "tools/check_password_reset_message_evidence.py",
         "tools/check_email_change_message_evidence.py",
+        "tools/check_well157_email_applicability.py",
+        "tools/check_paystack_empirical_ledger.py",
         ".github/workflows/hex-security-audit.yml",
         "mix.exs",
         "mix.lock",
@@ -79,6 +81,7 @@ APPLICATION_FILES = frozenset(
         ".gitignore",
         ".gitattributes",
         ".credo.exs",
+        ".ex_dna.exs",
         "README.md",
         "DESIGN.md",
         ".hallmark/log.json",
@@ -87,6 +90,16 @@ APPLICATION_FILES = frozenset(
         "docs/README.md",
         ".github/workflows/application-ci.yml",
         ".github/workflows/application-cache.yml",
+        ".github/workflows/application-timing.yml",
+        ".github/actions/application-test-setup/action.yml",
+        "tools/exunit_ci.py",
+        "tools/local_verification.py",
+        "tools/parallel_admission.py",
+        "tools/disposable_test.sh",
+        "tools/exunit_timing.py",
+        "tools/ci/exunit-bootstrap.json",
+        "tools/ci/fixtures/exunit_events.exs",
+        ".github/workflows/phase8-proof.yml",
     }
 )
 

@@ -10,7 +10,7 @@ defmodule NewYou.Proof.SignInJourney do
   def run(locale) do
     Mix.Task.run("assets.build")
 
-    P805.with_fixture(fn ->
+    P805.with_credential_fixture(fn ->
       input = P805.request()
       {:ok, registration} = Identity.register(input)
       {:ok, :verified} = Identity.verify_email(registration.verification_proof)

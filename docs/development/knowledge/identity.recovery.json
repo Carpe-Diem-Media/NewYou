@@ -1,20 +1,31 @@
 {
   "schema_version": 1,
   "capability_id": "identity.recovery",
-  "purpose": "Bounded Phase-8 graduated recovery through Identity, Communications, Content and Audit owners. Ordinary verified-email recovery and proof-backed stronger manual recovery are distinct from password reset; zero-factor completion is denied.",
+  "purpose": "Bounded FP-001 account Recovery through Identity, Communications, Content and Audit. Phase 9 admits ordinary verified-factor Recovery for synthetic EN/AF accounts. Historical P8-15 retains its separate proof and manual Recovery context.",
   "implementing_tickets": [
     "WELL-16",
-    "WELL-112"
+    "WELL-112",
+    "WELL-153",
+    "WELL-159",
+    "WELL-157",
+    "WELL-161",
+    "WELL-148",
+    "WELL-143",
+    "WELL-164",
+    "WELL-166",
+    "WELL-168",
+    "WELL-167",
+    "WELL-183"
   ],
   "implementation_revision": {
-    "git_sha": "95d733bb8069a77d5ec7a58edc3c8e10ef36d9e8",
-    "semantics": "WELL-16 recovery capability introduced in PR #228. WELL-17 changes shared Identity, Account and Token source bytes without changing recovery authority; the real primary-email-change/recovery PostgreSQL race in both commit orders is linked here and in identity.primary_email_change.json. File hashes bind inspected implementation bytes; this is not independent merge certification. WELL-20 extracts existing proof assertions into shared scenarios; original test names remain callable wrappers. Business semantics are unchanged. WELL-131 refreshes source evidence for shared files only; this capability lifecycle is unchanged. WELL-134 refreshes the shared browser-boundary source after global endpoint redaction, explicit legal dispatch, unknown-path denial and bounded parser-error handling. Domain registration/recovery ownership and durable lifecycle are unchanged. WELL-112 adds exact DEV-only guide dispatch in the shared browser boundary. Recovery controller dispatch and all owning recovery interfaces, guards and durable state remain unchanged. WELL-137 updates exact current Product and Decision lineage checks to v1.18.0 while retaining existing recovery content and approval boundaries. WELL-136 refreshes shared source references after independent semantic review; this mapped capability remains unchanged."
+    "git_sha": "73514d1372c8e84ecdf518d851a4749313de8dab",
+    "semantics": "WELL-16 recovery capability introduced in PR #228. WELL-17 changes shared Identity, Account and Token source bytes without changing recovery authority; the real primary-email-change/recovery PostgreSQL race in both commit orders is linked here and in identity.primary_email_change.json. File hashes bind inspected implementation bytes; this is not independent merge certification. WELL-20 extracts existing proof assertions into shared scenarios; original test names remain callable wrappers. Business semantics are unchanged. WELL-131 refreshes source evidence for shared files only; this capability lifecycle is unchanged. WELL-134 refreshes the shared browser-boundary source after global endpoint redaction, explicit legal dispatch, unknown-path denial and bounded parser-error handling. Domain registration/recovery ownership and durable lifecycle are unchanged. WELL-112 adds exact DEV-only guide dispatch in the shared browser boundary. Recovery controller dispatch and all owning recovery interfaces, guards and durable state remain unchanged. WELL-137 updates exact current Product and Decision lineage checks to v1.18.0 while retaining existing recovery content and approval boundaries. WELL-136 refreshes shared source references after independent semantic review; this mapped capability remains unchanged. WELL-153 changes TEST-only recovery restart diagnostics and proof; Identity and password-reset business semantics remain unchanged. WELL-153 coordinates registered TEST restart workers with P805 cleanup; no business lifecycle or Domain authority changed. WELL-153 now owns fixture admission before any global snapshot through safe scoped cleanup, restoration and release. VM-local quarantine retains exact synthetic targets across guardian failure; explicit reconciliation verifies registered workers and recorded OS process groups before retrying cleanup. No production Domain semantics changed. WELL-153 correlates each sequential TEST external-launch reservation. Proven pre-open validation or missing/non-executable launcher failure settles only its matching reservation; post-open uncertainty retains admission and reports unconfirmed cleanup. Production business behavior is unchanged. WELL-159 replaces the timed child sleep and mixed interruption/retry loop with an observed pre-commit checkpoint handshake, registered process-group termination, independent rollback assertions and a fresh-VM retry of the same case/operation. Fixed TEST-only transaction phases distinguish early failures; the 250ms public request cap and all Domain/business semantics are unchanged. PR271 failure diagnosis distinguishes a neutral public acknowledgement from committed fixture state. Initial unverified fixture setup and ordinary child resume use at most three same-operation requests with durable state reads; the child retains the historical ordinary :requested result. Interruption-enabled requests remain single-attempt. Explicit TEST rollback and bounded-exhaustion cases prove retry and fail-closed setup; fixed restart diagnostics survive aggregate exception redaction. WELL-159 independently proves real 250ms lease expiry at transaction entry, after Account lock and after uncommitted Token/MessageIntent work. The worker reports its own PostgreSQL XID; a separate parent connection observes aborted before release, then the old lease must raise DBConnection.ConnectionError. Full Case/Account and zero partial effects are checked before explicit fresh-BEAM retry, which must commit one version/proof/intent. Initial fixture requests now own isolated Scenario worker checkouts so a bounded request cannot disconnect the fixture owner. Shared atomics are TEST fault counters only. Failed cleaned-up requests log identifier-free durable observations and still fail the cut/retry assertion; skipped-cut control must have committed a valid request. WELL-157 advances current Product-route verification to v1.19.0 through the exact v1.18.0 predecessor; the existing Phase-8 content meanings and delivery boundaries remain unchanged. WELL-161 evaluates the accumulated TEST port output on the READY transition and after later data messages. It checks the existing absolute deadline and output cap before accepting the complete interruption handshake, and sends stdin only after verified process-group ownership and READY. WELL-148 moves the verified-channel resume test onto an isolated unboxed recovery request worker and shares the existing restart fixture request mechanism. The fixture guardian registers the worker before it acquires the checkout, and the test waits for worker cleanup before reading durable state. WELL-156 refreshes locators in shared source files. The new ordinary primary-email-change routes and context do not change this capability contract. The WELL-156 correction refreshes shared source references. Verified recovery containment also terminalizes an active Phase-9 primary-email change in its existing transaction where applicable. WELL-146 refreshes the shared EmailChangeScenarios source locator after the held-notice proof correction. WELL-143 extends shared TEST creation ownership to MessageIntent and Session identifiers. Magic request observations and full-row Token/Session fingerprints exclude independent fixtures while retaining unexpected owned consequences. Maintenance proof separately checks foreign expired rows are restored after actual global maintenance rollback. P815 retains reset operation and account identifiers before JTI-based delivery. Production lifecycle and fixed proof inventory are unchanged; this evidence does not clear the unresolved P809 canonical failure. WELL-143 reconciles the retained reset proof with the WELL-148 lease. A registered worker uses its own unboxed connection and observation scope under the single lease. The proof verifies the foreign reset remains valid and unchanged after the race. The stale-reset race uses the existing registered Recovery fixture request worker and verifies the committed operation before proceeding. WELL-164 adds fixed TEST diagnostics for restart child transaction failures. WELL-166 strengthens TEST-only request replay and completion guards with durable proof linkage and adds a separate same-VM request cut. It preserves fresh-BEAM and lease-expiry evidence and changes no runtime lifecycle or owner interface. WELL-168 gives Recovery signing-key unavailability its own source-guard outcome so Communications can retry the same obligation. WELL-167 adds TEST-only ownership-proxy exit and first-query-failure observation on the fresh hosted request. The second deliverable changes the actual request transaction budget to 350 ms and retains the 500 ms public response floor. The expiry and cut controls use the owning Recovery budget. WELL-175 verifies the exact current Product v1.20.0 pair before reading the historical approval chain. The routed Phase-9 applicability packet records four existing locale versions. The runtime still consumes the P8-15 packet, with no normal-entry Phase-9 path. WELL-183 adds the bounded ordinary Phase-9 entry and preserves the separate historical P8-15 transport. Identity persists the entry context on each RecoveryCase. Communications persists the corresponding render schema on each intent and revalidates Identity and the routed WELL-175 evidence before invocation. The browser renders only WELL-184 copy in the ordinary context and directs a completed claimant to the existing password-session route for fresh authentication. The WELL-183 review follow-up proves Phase-9 versus Phase-9 requests and both Phase-9 versus P8-15 commit orders on distinct PostgreSQL backends. The Master Gate follow-up proves historical operator approval and completion for the same synthetic target, then tests the separate Phase-9 approval and completion denials. WELL-189 refreshes shared source references. The mapped behavior is unchanged. WELL-210 refreshes shared source references after semantic review: the controller test and the approved Recovery packet path now point at v0.3.0. The approved wording and loader checks are unchanged. The mapped behavior is unchanged. WELL-210 reconciles source evidence from integrated main b7e0e1fb6f600d6ad9fddf5b41633b1e19a46c14 and draft 63e4224811e3e0ac3de83b51f3c97c6db0b7858c. WELL-197 extends shared TEST cleanup or restart markers for bounded Commerce proof. WELL-167 corrective readiness loads the measured Recovery request code before the application starts children in interactive DEV and TEST. The production build compiles Recovery out and declares no modules. FP-003 E01 (PR #373) refreshes shared source references after semantic review of the v1.22.0 authority-pin and v0.4.0 Recovery packet changes. The mapped behavior is unchanged. PR #373 Option B integrates the immutable v0.5.0 approval envelope after five fresh owner receipts and a separate technical receipt bound the exact candidate digest. The current route and DEV/TEST-only loader pin that envelope and require current Product and Decision authority bindings. Loader tests require all 18 existing semantic keys in EN and AF; all 36 locale text values match v0.4.0 exactly, whose historical envelope remains unchanged. Loader tests deny stale candidate bindings for EN and AF using the exact historical v0.4.0 envelope, temporary route and digest after ProductAuthority validates the current authority pair. This integration grants no runtime, production or release authority."
   },
   "authoritative_domain": "NewYou.Identity",
   "collaborating_domains": [
     {
       "domain": "NewYou.Communications",
-      "interface": "establish_recovery/1, establish_recovery_notice/1, bind_recovery_content/1 (internal), execute/1",
+      "interface": "establish_recovery/2, establish_recovery_notice/2, bind_recovery_content/1 (internal), execute/1. The original one-argument establishment calls select P8-15.",
       "ownership": "Immutable source-bound MessageIntent and exact render snapshot, DeliveryAttempt/provider reconciliation; no recovery authority.",
       "source_ids": [
         "communications",
@@ -24,10 +35,12 @@
     },
     {
       "domain": "Content & Media",
-      "interface": "RecoveryMessage.binding/2, eligible/1, support_contact/0",
-      "ownership": "Exact WELL-110 immutable EN/AF development content and current approval revalidation; no sender or Identity authority.",
+      "interface": "RecoveryMessage.binding/3, eligible/2, support_contact/1, RecoveryBrowserCopy.load/1",
+      "ownership": "Exact EN/AF proof, notice and Phase-9 browser wording. Current applicability must match the selected context.",
       "source_ids": [
-        "content"
+        "content",
+        "phase9_message",
+        "phase9_browser_copy"
       ]
     },
     {
@@ -187,6 +200,75 @@
       "source_ids": [
         "identity",
         "manual"
+      ]
+    },
+    {
+      "module": "NewYou.Identity.DeliveryEligibility",
+      "function": "recovery",
+      "arity": 4,
+      "visibility": "internal",
+      "arguments": [
+        "Proof JTI, exact issued destination and locale, and source operation UUID."
+      ],
+      "returns": [
+        ":ok for a current bound proof, {:error, :source_invalid} for an invalid source, or {:error, :capability_unavailable} when the signing key is unavailable after the other source checks pass."
+      ],
+      "side_effects": [
+        "Reads under Account, RecoveryCase and Token locks without serializing the bearer or changing Identity state."
+      ],
+      "caller_constraints": [
+        "Communications calls within its existing transaction. Content and provider admission have their own guards."
+      ],
+      "source_ids": [
+        "delivery_eligibility",
+        "recovery",
+        "executor"
+      ]
+    },
+    {
+      "module": "NewYou.Identity",
+      "function": "request_recovery",
+      "arity": 4,
+      "visibility": "supported",
+      "arguments": [
+        "Email, exact EN/AF locale, operation UUID and server-selected recovery context."
+      ],
+      "returns": [
+        "Neutral :ok."
+      ],
+      "side_effects": [
+        "Creates or reuses the exact-context case and required proof obligation."
+      ],
+      "caller_constraints": [
+        "WELL-183 requires enabled ordinary development and a synthetic destination."
+      ],
+      "source_ids": [
+        "identity",
+        "recovery",
+        "case"
+      ]
+    },
+    {
+      "module": "NewYou.Identity",
+      "function": "submit_recovery_proof",
+      "arity": 4,
+      "visibility": "supported",
+      "arguments": [
+        "Signed proof, acceptance UUID, exact locale and trusted context."
+      ],
+      "returns": [
+        "Accepted, held, expired, failed or unavailable."
+      ],
+      "side_effects": [
+        "Commits explicit proof acceptance and required assurance/hold consequences."
+      ],
+      "caller_constraints": [
+        "The browser requires explicit CSRF-protected POST. Identity owns admission."
+      ],
+      "source_ids": [
+        "identity",
+        "controller",
+        "recovery"
       ]
     }
   ],
@@ -366,6 +448,22 @@
       "source_ids": [
         "migration_20261112182053"
       ]
+    },
+    {
+      "migration": "priv/repo/migrations/20261122155232_well183_recovery_entry.exs",
+      "tables": [
+        "recovery_cases",
+        "message_intents"
+      ],
+      "constraints": [
+        "recovery_cases_entry_context",
+        "message_intents_role_purpose_schema"
+      ],
+      "source_ids": [
+        "migration_20261122155232",
+        "case",
+        "intent"
+      ]
     }
   ],
   "request_flow": [
@@ -406,6 +504,24 @@
         "manual",
         "audit",
         "communications"
+      ]
+    },
+    {
+      "summary": "Ordinary DEV/TEST entry selects WELL-183 on the server, requires current exact browser Content and admits only synthetic example.test Accounts. The scoped P8-15 fixture selects historical entry when ordinary entry is off.",
+      "source_ids": [
+        "controller",
+        "phase9_browser_copy",
+        "phase9_browser_approval",
+        "recovery"
+      ]
+    },
+    {
+      "summary": "After explicit confirmation, Identity requires current matching case, locale and proof. A hold renders the unavailable page. Successful completion clears the browser session and uses the existing /login and /session/protected dispatch for a new password authentication. Ordinary completion calls Identity.complete_recovery/5 with signed proof, replacement password, operation UUID, exact locale and server-selected context.",
+      "source_ids": [
+        "controller",
+        "recovery",
+        "secrecy",
+        "sign_in_controller"
       ]
     }
   ],
@@ -772,6 +888,16 @@
         "provider",
         "controller"
       ]
+    },
+    {
+      "summary": "The ordinary context cannot consume historical proof or enter the historical manual approval/completion path. The executor checks the context against the durable case and rechecks both locale bindings before using a queued proof or notice.",
+      "source_ids": [
+        "recovery",
+        "manual",
+        "case",
+        "executor",
+        "phase9_message"
+      ]
     }
   ],
   "concurrency": [
@@ -804,6 +930,15 @@
       "source_ids": [
         "executor"
       ]
+    },
+    {
+      "summary": "The proof observes the contender blocked by the winning Account transaction and verifies its return after release. Two ordinary requests and both mixed-context commit orders retain one case and one proof obligation in the winning context. Correct proof acceptance and its identical retry advance the case once. Cross-context proof and wrong-locale Phase-9 proof leave the case and Token untouched.",
+      "source_ids": [
+        "recovery",
+        "case",
+        "concurrent_helper",
+        "concurrency_test"
+      ]
     }
   ],
   "idempotency_retry": [
@@ -835,6 +970,13 @@
         "controller",
         "recovery",
         "browser_test"
+      ]
+    },
+    {
+      "summary": "An ordinary completion retry requires the original signed proof and operation ID plus the still-current committed Account binding and replacement password. It returns the receipt without a new credential, Session, device revocation, Audit or notice write.",
+      "source_ids": [
+        "recovery",
+        "case"
       ]
     }
   ],
@@ -869,16 +1011,71 @@
         "content",
         "executor"
       ]
+    },
+    {
+      "summary": "An unavailable signing key keeps an otherwise current proof intent held with no new admission. A reconciliation-required intent continues waiting for provider evidence. Restoring the same key permits the existing intent to pass the current guards again before proof expiry. A revoked or mismatched proof still closes without submission.",
+      "source_ids": [
+        "delivery_eligibility",
+        "recovery",
+        "executor",
+        "delivery_test"
+      ]
+    },
+    {
+      "summary": "The TEST guardian admits one correlated outstanding launch. It records the Port before OS identity lookup and completes the matching reservation after transfer. Proven no-child failures settle that reservation; an interrupted launch without recorded identity remains quarantined and rejects later launches. An interrupted transfer with a recorded target can reconcile only after existing worker, Port and OS-group checks pass.",
+      "source_ids": [
+        "fixture_ownership",
+        "fixture_lifecycle_test",
+        "launch_failure_probe"
+      ]
+    },
+    {
+      "summary": "TEST restart proof accepts a cut only after complete checkpoint markers and confirmed cleanup of the registered process group. It reads durable rollback before retrying the same operation/case in a fresh VM. An interruption request has one attempt: early failure, missing checkpoint, deadline or uncertain cleanup remains failed proof. Ordinary fixture setup/resume may explicitly repeat the same public request at most three times, checking durable state each time; exhaustion is not success. The child reports a rejected await_proof transition separately from fixed database failure categories observed on its own checkout. A closed lease establishes that the connection became unusable. Attribution to a deadline or another test requires separate evidence.",
+      "source_ids": [
+        "restart_port",
+        "restart_child",
+        "concurrent_helper",
+        "concurrency_test",
+        "recovery_test_seam"
+      ]
+    },
+    {
+      "summary": "TEST real-deadline proof is independent of final-checkpoint child termination. It requires PostgreSQL to report the exact worker transaction aborted and the old connection to be unusable; elapsed time or a neutral public acknowledgement is insufficient. Manual retry is driven by the TEST controller and does not prove automatic browser retry. Initial fixture requests use isolated registered worker leases and acknowledged cleanup.",
+      "source_ids": [
+        "recovery",
+        "concurrent_helper",
+        "concurrency_test",
+        "recovery_test_seam"
+      ]
+    },
+    {
+      "summary": "Unavailable message Content leaves a durable held obligation. Withdrawal after admission closes the attempt before invocation. Reopening confirmation can recover a current proof-acceptance receipt and a separate BEAM can recover the completion receipt.",
+      "source_ids": [
+        "executor",
+        "delivery_test",
+        "restart_child",
+        "concurrency_test"
+      ]
+    },
+    {
+      "summary": "Before any child starts or a request is admitted, DEV and TEST application start loads the measured Recovery request modules with native BEAM loading. A load failure stops startup and reports a count and at most five module/reason pairs. prepare/0 calls only the native loader: it makes no Recovery call, query, lock or write. The list was measured on the resumed proof_pending and held request paths; other paths are not claimed. An embedded release already loads these modules from its boot script.",
+      "source_ids": [
+        "readiness",
+        "application",
+        "readiness_test"
+      ]
     }
   ],
   "tests": [
     {
       "path": "test/new_you/identity/recovery_test.exs",
       "cases": [
-        "Explicit proof and completion, assurance, anonymous restrictions, terminal/replay, hold causation, rollback and expiry."
+        "Explicit proof and completion, assurance, anonymous restrictions, terminal/replay, hold causation, rollback and expiry.",
+        "A valid verified-channel resume reaches proof-pending with a Token and held MessageIntent inside its transaction. An injected wait before COMMIT expires the configured request lease. The fixture owner retains its PostgreSQL backend and observes the exact XID aborted, the held Case and Account unchanged, and no recovery Token, MessageIntent or hold obligation. The original operation then advances the same Case once with one linked Token and held intent.",
+        "Verified issuance and request replay preserve one case with exactly one linked recovery Token and account_recovery MessageIntent. Early completion with a valid unconsumed proof leaves the case, Account and pending effects unchanged, then the same completion identity succeeds once after explicit acceptance."
       ],
       "proves": "Real owner actions and PostgreSQL constraints.",
-      "limits": "Synthetic fixtures; no released participant service.",
+      "limits": "Synthetic fixtures with a controlled pre-COMMIT lease expiry. The historical hosted stack was in COMMIT, so the original transaction outcome and cause of the delay are unknown. The neutral acknowledgement is not a commit receipt.",
       "source_ids": [
         "lifecycle_test",
         "recovery_scenarios"
@@ -887,7 +1084,8 @@
     {
       "path": "test/new_you/identity/manual_recovery_test.exs",
       "cases": [
-        "Current scoped step-up, distinct reviewer/actor, zero-factor denial, E1 before effect, failed source and hold-release independence."
+        "Current scoped step-up, distinct reviewer/actor, zero-factor denial, E1 before effect, failed source and hold-release independence.",
+        "The same current P8-15 operator grants, sessions and synthetic target permit historical approval and completion. Phase-9 approval is denied before Audit admission. A test-only current review reaches the separate Phase-9 completion guard, which denies before admission, outcome evidence, notice or credential change."
       ],
       "proves": "Proof-backed higher-assurance positive and unsupported-factor negative paths.",
       "limits": "Does not implement future lost-all-factor verification.",
@@ -898,12 +1096,26 @@
     {
       "path": "test/new_you/identity/recovery_concurrency_test.exs",
       "cases": [
-        "Separate PostgreSQL transactions, duplicate proof/completion, stale login/reset/email fixture, hold escalation, crash and fresh BEAM restart."
+        "Separate PostgreSQL transactions, duplicate proof/completion, stale login/reset/email fixture, hold escalation, crash and fresh BEAM restart.",
+        "Observed pre-commit child termination, unchanged entire RecoveryCase and Account plus zero tokens/intents before same-operation retry; one final proof/intent, preserved zero assurance and strict missing-checkpoint denial with cleanup.",
+        "First neutral setup transaction rolls back, then valid same-operation fixture commits; three failed setup attempts fail closed; an observed child pre-commit rollback retries with one final proof/intent. Interruption requests cannot use these ordinary retries to claim an unobserved cut.",
+        "Real pre-checkpoint lease expiry at transaction entry, Account lock and after uncommitted Token/Intent creation. Bound XID observed aborted independently, expired worker lease confirmed, unchanged complete Case/Account and0effects before manual fresh-BEAM retry with exactly1version/proof/intent. Valid commit without expiry is rejected. A real initial lease timeout must leave fixture owner usable. Missing-cut control must have committed valid proof work before denial.",
+        "stale-reset recovery race preserves a valid independent owner's reset proof",
+        "A separate connection confirms the parked same-VM worker's PostgreSQL backend holds its exact in-progress XID before authorizing the registered cut. It observes that XID aborted after the monitored worker exits and before the earliest possible configured lease expiry, with unchanged Account and case and no partial effects. A new unboxed worker resumes the original operation and commits one correctly linked proof and intent. The negative control waits for real lease expiry and rejects the already-aborted XID before authorizing a cut.",
+        "On GitHub-hosted runners or the explicitly selected Blacksmith 2-vCPU runner, calibration checks a per-job database marker and the same committed case and operation in both processes before inducing expiry or explicit check-in. Successful and timing-only resumes provide comparison controls.",
+        "Opt-in hosted budget characterization records stage and public durations for first and repeated requests on separate fixtures, with independent durable-effect checks.",
+        "WELL-183 observes real lock contention and committed returns for two Phase-9 requests and both mixed-context orders. With a now-verified channel, conflicting same-operation and distinct-operation locale/context retries cannot resume the original held case. The eligible retry advances it once with one bound Token and intent.",
+        "A wrong-context claimant cannot replay the committed proof-acceptance operation."
       ],
-      "proves": "Owner-side serialization and restart from durable truth.",
-      "limits": "This recovery-specific legacy test still uses a fixture email competitor; the real owner-interface integration is covered by the WELL-17 test below.",
+      "proves": "Owner-side serialization and restart from durable truth. Reset prerequisite lookup uses its operation and account identifiers while a valid independent reset proof remains unchanged and usable.",
+      "limits": "This recovery-specific legacy test still uses a fixture email competitor; the real owner-interface integration is covered by the WELL-17 test below. The same-VM cut does not exercise child boot, Port acknowledgment or process-group handling. The existing fresh-BEAM positive and live negative controls cover those boundaries separately.",
       "source_ids": [
-        "concurrency_test"
+        "concurrency_test",
+        "restart_child",
+        "restart_port",
+        "concurrent_helper",
+        "recovery_lease",
+        "recovery_lease_test"
       ]
     },
     {
@@ -924,9 +1136,10 @@
       "path": "test/new_you/communications/recovery_delivery_test.exs",
       "cases": [
         "Exact EN/AF proof and notice, provider acceptance/unknown/rejection, withdrawal at invocation fence, three crash cuts and competing executors.",
-        "Missing-content completion notice and proof recover after current eligibility restoration; one-time binding, private policies and revoked-source denial."
+        "Missing-content completion notice and proof recover after current eligibility restoration; one-time binding, private policies and revoked-source denial.",
+        "Temporary signing-key outage and restoration on the same unexpired content-bound intent, revoked proof during outage, and accepted or unknown provider evidence during outage."
       ],
-      "proves": "Actual Communications executor, DeliveryAttempt fencing and deterministic P8-04 provider non-authority.",
+      "proves": "Actual Communications executor, DeliveryAttempt fencing and deterministic P8-04 provider non-authority. A separate PostgreSQL checkout verifies the held and terminal dispositions and attempt counts. The fixture observes zero provider calls during outage and one across restoration and replay.",
       "limits": "No external email, mailbox reachability, production or provider permission.",
       "source_ids": [
         "delivery_test"
@@ -967,6 +1180,20 @@
       ]
     },
     {
+      "path": "test/new_you/content/recovery_browser_copy_test.exs",
+      "cases": [
+        "Current v0.5.0 approval loads all 18 semantic keys in EN and AF under the current Product pair.",
+        "Exact historical v0.4.0 bytes, route and digest are denied in both locales when candidate authority bindings are stale."
+      ],
+      "proves": "The loader requires current Product authority and candidate bindings after exact route and envelope digest validation.",
+      "limits": "The historical route and pins use a test-only seam; browser journey proof remains separate.",
+      "source_ids": [
+        "phase9_browser_copy_test",
+        "phase9_browser_copy",
+        "phase9_browser_approval"
+      ]
+    },
+    {
       "path": "test/new_you_web/controllers/recovery_controller_test.exs",
       "cases": [
         "Scanner GET/HEAD, localized forms, actual CSRF-protected confirmation/password replacement/fresh sign-in, non-enumeration and telemetry.",
@@ -988,6 +1215,66 @@
       "limits": "Central evidence is derived from owner source outcomes.",
       "source_ids": [
         "audit_test"
+      ]
+    },
+    {
+      "path": "test/new_you/proof/p8_15_port_test.exs",
+      "cases": [
+        "Safe bounded child status and marker classification, startup failure, output overflow, deadlines, cancellation, and process-group cleanup.",
+        "Complete checkpoint handshake permits registered-child termination; incomplete final line cannot authorize a cut. Returned phase diagnostics discard arbitrary output.",
+        "A single write coalesces READY and all checkpoint lines before a silent child. An incomplete buffered line must await its newline, and a missing newline cannot authorize interruption. Observations include confirmed cleanup, no live child and no leaked port messages.",
+        "The parser keeps allow-listed transition and database failure markers and discards arbitrary child output."
+      ],
+      "proves": "TEST-only subprocess outcomes and bounded cleanup under exercised Linux process conditions.",
+      "limits": "Does not reconstruct the lost historical child status or certify production recovery. The deterministic reproducer establishes the buffer defect. The chunk boundaries of the failed hosted attempts were not captured.",
+      "source_ids": [
+        "restart_port",
+        "restart_port_test",
+        "restart_fixture"
+      ]
+    },
+    {
+      "path": "test/new_you/proof/fixture_lifecycle_test.exs",
+      "cases": [
+        "Competing admission and rejection before any global environment snapshot; ownership retained during cleanup.",
+        "Real external child surviving worker death retains Account, RecoveryCase and recovery intent, denies new fixtures and rejects unsafe reconciliation.",
+        "Guardian death preserves the exact target; verified process-group absence permits scoped cleanup and restoration; stale reconciliation cannot release another fixture.",
+        "Proven no-child launch failure settles safely; stale settlement and overlapping reservation are rejected; successful sequential launches preserve all recorded targets.",
+        "A real post-open interruption in a separate TEST BEAM reports harness failure and unconfirmed cleanup, denies the next launch and retains quarantine after the exact child has stopped."
+      ],
+      "proves": "TEST fixture ownership, exact-target quarantine and actual database cleanup after independently observed external termination. Correlated sequential launch reservation settlement and truthful post-open diagnostics.",
+      "limits": "VM-local coordination and controlled Linux process groups; no claim to reconstruct the lost historical failure or certify production Recovery.",
+      "source_ids": [
+        "fixture_ownership",
+        "fixture_lifecycle_test",
+        "fixture_connection_test",
+        "launch_failure_probe"
+      ]
+    },
+    {
+      "path": "test/new_you_web/controllers/well183_browser_test.exs",
+      "cases": [
+        "Real Chromium EN and AF request, controlled proof delivery, passive retrieval, explicit POST, credential replacement, replay denial and fresh sign-in."
+      ],
+      "proves": "Exact approved bilingual copy, keyboard focus, responsive layout, reduced motion, revoked device trust and a durable completion notice.",
+      "limits": "Loopback server, repository synthetic fixture and TEST-only delivery adapter. No external provider or mailbox proof.",
+      "source_ids": [
+        "phase9_browser_test",
+        "phase9_browser_support",
+        "phase9_browser_approval"
+      ]
+    },
+    {
+      "path": "test/new_you/identity/recovery_readiness_test.exs",
+      "cases": [
+        "Application start leaves every declared module loaded. The declared modules are unique, have BEAM files, exclude TEST proof seams and declare no on_load hook.",
+        "A module that cannot load fails readiness with a bounded diagnostic. Readiness emits no Repo query telemetry."
+      ],
+      "proves": "Every declared module is loaded after application start, the declared list carries no TEST seam or on_load hook, a load failure returns a bounded diagnostic, and calling prepare/0 after start emits no Repo query telemetry.",
+      "limits": "It checks the declared list, not whether that list covers every Recovery request path, and its telemetry check runs after the modules are already loaded. The fresh-BEAM first-request check in the concurrency test covers the resumed proof_pending path only. The list is a measured set and must be remeasured when the Recovery request path changes.",
+      "source_ids": [
+        "readiness_test",
+        "readiness"
       ]
     }
   ],
@@ -1058,7 +1345,17 @@
     "WELL-111 accepts proof-backed manual positive proof and zero-factor negative proof for Phase 8. Successful lost-all-factor recovery is unimplemented and remains a pre-release obligation under WELL-115; privileged hardening remains WELL-65.",
     "Historical PR #217, PR #228 and Markdown handoffs remain historical evidence. The current WELL-20 candidate requires its own exact-head proof, CI and independent review.",
     "WELL-112 source-reference refresh records the reconciled implementation, not a full-suite or integration pass. Current-base Content eligibility failures remain recorded under WELL-138 and WELL-136; canonical/deep, OCR, exact-head CI and independent certification remain separate obligations.",
-    "WELL-136 verification corrected only the P815 reset-versus-recovery fixture lookup to its own Account. The strengthened case creates an unrelated reset proof through Identity and asserts that Token remains unchanged after contention. Deterministic RED failed at the previous global-purpose lookup; GREEN passed all 13 recovery-concurrency tests with seed 441709 and four schedulers. No recovery business API or lifecycle was changed and no retained shared records were deleted. Full gate results remain separately required."
+    "WELL-136 verification corrected only the P815 reset-versus-recovery fixture lookup to its own Account. The strengthened case creates an unrelated reset proof through Identity and asserts that Token remains unchanged after contention. Deterministic RED failed at the previous global-purpose lookup; GREEN passed all 13 recovery-concurrency tests with seed 441709 and four schedulers. No recovery business API or lifecycle was changed and no retained shared records were deleted. Full gate results remain separately required.",
+    "WELL-153 historically used a 400ms checkpoint sleep to observe a 250ms lease timeout. WELL-159 now observes parent-directed child termination after the checkpoint and independently checks rollback; connection_lost is not fabricated. Neither correction establishes the lost historical seed38448 cause or PR270 attempt1 seed243046 cause.",
+    "WELL-153 fixture ownership and retained targets are local to the running TEST BEAM. They survive guardian failure, not termination of the whole VM. External evidence is limited to recorded Linux process groups from the controlled restart launcher. Missing launch identity or uncertain process state remains fail-closed; reconciliation has no assertion-based or force-release override. This is not deployed recovery certification.",
+    "WELL-159 original-seed full local execution at PR270 head55537186 passed993 tests; normal-resource focused seeds243046 and253534 passed35 each. A deliberately saturated two-core run with two CPU workers reproduced interruption_not_proven with transaction_entered/transaction_error and no checkpoint, and failed17/35 overall. This demonstrates a resource-sensitive failure signature, not the cause of the historical hosted run. Local Ubuntu26.04.1 and existing exclusive TEST allocation do not reproduce the exact historical hosted image or fresh CI database. Required final candidate checks and independent causal/impact adjudication remain separate; no guarantee of reaching a checkpoint under arbitrary CPU starvation is claimed.",
+    "PR271 headcd4747ff hosted seed524940 failed994/996: controller-owner death ordering and aggregate p819.recovery_unverified_restart_proof. The latter hid exceptions as probe.failed. Focused actual-catalog diagnostics reproduced initial empty-case failure and resumed transaction error under CPU saturation; deterministic TEST faults prove those fixture/retry failure modes, not which occurred in the historical hosted aggregate. WELL160 separately tracks the controller acknowledgement consumer correction. No unchanged-input CI retry resolves these failures; the corrected exact head needs fresh final checks and independent disposition.",
+    "Latest a4dc89d6 hosted run44371632198 failed998/999,seed476398: final cut reached await_proof then transaction_error without checkpoint. Cause remains unclassified. New actual-deadline proofs passed normal focused testing; deterministic negative control rejects a normal committed request. Severe2core/2CPUworker timeout-only experiment passed0/3 before fixture isolation, exposing two lost fixture-owner leases and one unavailable retry after successful rollback checks. After isolated setup, four distinct cases passed0/4: two target prerequisites were not reached and two bounded manual retries stayed unavailable. This is not observed corruption and is not a production capacity or automatic retry certification. The old17/35 metric is heterogeneous test failures in one treatment, not repeated single-test probability. Independent reliability/impact adjudication and fresh exact-head CI remain mandatory; no timeout was increased and missed checkpoint still fails.",
+    "WELL-168 uses the existing synthetic Recovery fixture and its TEST provider. The signing-key recovery proof covers restoration of the same key before expiry. The intermittent hosted transaction failure remains tracked by WELL-167.",
+    "WELL-183 reconciles only the bounded Recovery portion of WELL-172 and FP-001 Q.3/AC-08. WELL-115/WELL-167 and OQ-035/036 still govern release. WELL-183 does not close WELL-21.",
+    "WELL-183 AC1 entry is direct at /recovery?locale=en and /recovery?locale=af. WELL-184 approves the Recovery screens and completion link to sign-in. A sign-in or registration link into Recovery needs eligible localized navigation copy in that context.",
+    "WELL-167 PR #326 changes TEST proof for Recovery budget and load characterization. The predeclared plan and Addendum A1 preserve the experiments and hosted evidence. MG-326-09 requires a successful transaction that locks exactly one Account row before settlement. MG-326-10 preserves all planned request ordinals and partial task or lease observations on failure. The workflow uses the normal inventory with both temporary characterization switches removed. Master Gate retained the 350 ms transaction budget and 500 ms public response floor. The historical lease-loss initiating event remains UNKNOWN and the release-risk disposition remains open.",
+    "WELL-167 corrective readiness: a fresh TEST child's first Recovery request attempt after readiness loads no additional non-seam modules, commits without a retry and reaches proof_pending with one Token and one message intent. This covers the resumed proof_pending path only. The embedded-release boot check is author evidence recorded in PR #354, not a repository test. This removes the measured first-use cost; it does not prove the historical PR #348/#350 deadline cause, and one passing run does not guarantee reliability. The 350 ms transaction budget and 500 ms public floor are unchanged."
   ],
   "follow_up_tickets": [
     "WELL-17",
@@ -1071,31 +1368,37 @@
       "id": "identity",
       "path": "lib/new_you/identity.ex",
       "symbol": "def request_recovery",
-      "sha256": "0a2fc564c87ab0e36a46d055e25270cdc12f9b86d5ac4628dbf59a0180d20fbe"
+      "sha256": "8949277e30a0311946d69cc4e46f300696d772bfa575067c238e406a94051930"
     },
     {
       "id": "recovery",
       "path": "lib/new_you/identity/recovery.ex",
       "symbol": "defmodule NewYou.Identity.Recovery",
-      "sha256": "15b4c7283c65d701e1016001b34e5c80a0bc97f121803f43d255582c53f83752"
+      "sha256": "e4ea6c3be8cd287caa0ad33af53d0127ffd316d9de7f7ab671c44c499327ef6f"
+    },
+    {
+      "id": "delivery_eligibility",
+      "path": "lib/new_you/identity/delivery_eligibility.ex",
+      "symbol": "def recovery(reference",
+      "sha256": "3f379d4ba0a6d7cb2e80ea48078ecb838449453ba0c86e637eea1618258fc0ce"
     },
     {
       "id": "case",
       "path": "lib/new_you/identity/recovery_case.ex",
       "symbol": "defmodule NewYou.Identity.RecoveryCase",
-      "sha256": "ed53e361d8e05d6df22e50f28b2f134742a27681487b9b182e2ce39eadfdfb66"
+      "sha256": "adb072cfdd34b1bd38c89332a52447fb370b6ceabab233055302562213356b2b"
     },
     {
       "id": "manual",
       "path": "lib/new_you/identity/manual_recovery.ex",
       "symbol": "defmodule NewYou.Identity.ManualRecovery",
-      "sha256": "f051ab7b23b12b05b27ed249226f7254abb080fe8d6bdfe767d0b6e5d6bbb9f5"
+      "sha256": "14e6f70502976858fda496b78a0f1439df403ddb4a7ba5f6aeda998754ea78f9"
     },
     {
       "id": "account",
       "path": "lib/new_you/identity/account.ex",
       "symbol": ":hold_for_recovery",
-      "sha256": "515114144a2ba38bd4858e2a5be297ef3d33bd9da50666a4859638f3125bc3ce"
+      "sha256": "1bae4faef571d8f1b50f8d36759408c66656448f7d9721774c82c0f664b88e50"
     },
     {
       "id": "token",
@@ -1107,67 +1410,67 @@
       "id": "session",
       "path": "lib/new_you/identity/session.ex",
       "symbol": "defmodule NewYou.Identity.Session",
-      "sha256": "e59451e7a1c8341c9fa88c0d90b0c819cc58c8ca3dc1aebb2f8745b65d24d8ce"
+      "sha256": "609af32e9d99ca75912f91b2687571f4ee7f586f19bac42cf3637b8c8b6665fc"
     },
     {
       "id": "privilege",
       "path": "lib/new_you/identity/privileged_access.ex",
       "symbol": "defmodule NewYou.Identity.PrivilegedAccess",
-      "sha256": "c3cabe7fd241751a268b030242cbd21adf3e7df81f286aa492f6c14e864eacad"
+      "sha256": "82146e16a4b4cd32023b8d263adb4b879d9682c2caea5a5a9420ebc19a1f6dfe"
     },
     {
       "id": "communications",
       "path": "lib/new_you/communications.ex",
       "symbol": "def establish_recovery",
-      "sha256": "b1dff58da7f739e9baf68f3ff33f9e4659662aa5e07dc64295bdd29d2ef99d54"
+      "sha256": "da05bcf17b3265605034e8665a676243bc856f1b3b7964533dfada8334a3a41b"
     },
     {
       "id": "intent",
       "path": "lib/new_you/communications/message_intent.ex",
       "symbol": ":establish_recovery_notice",
-      "sha256": "e18bbffa7c33a57d060d717898aa6b4ada142a2a6a38bff8a4e19eadd1cbad37"
+      "sha256": "7a26c4ed954ad64d2ce3adb8472f35ae92f0ca7ca8007503215836a190e310a5"
     },
     {
       "id": "executor",
       "path": "lib/new_you/communications/executor.ex",
       "symbol": "defp recovery_payload",
-      "sha256": "14d7b714ad7620df1edef309f7d616c5efb47f9987e36d1d0c43d2132c11619d"
+      "sha256": "174cc6c1cb00d0a71b5dc7e3c26dcfd0ace536a76931398578a303e612b20a90"
     },
     {
       "id": "provider",
       "path": "lib/new_you/communications/delivery_provider.ex",
       "symbol": "defmodule NewYou.Communications.DeliveryProvider",
-      "sha256": "de22620f43bfd1a9129898d6034038290860d64e856c30ca5160d586a0f7ec2f"
+      "sha256": "aae6cea9588aa2411fa61a13d53d08d87174792edd5b0e6ad7732fc8b0636859"
     },
     {
       "id": "content",
       "path": "lib/new_you/content/recovery_message.ex",
       "symbol": "defmodule NewYou.Content.RecoveryMessage",
-      "sha256": "434c0e6fd92837b3df07af3a9b872e50739fdbdab4c993afda291d413cdadae3"
+      "sha256": "f94746c019eb7784ba14d7e402ba3810b3cdf299161baccd819209fe47095629"
     },
     {
       "id": "audit",
       "path": "lib/new_you/audit.ex",
       "symbol": "def admit_recovery",
-      "sha256": "4c526021acbd6c1eddbe723815c2a35a7a6f0beec6ca06c2892f829386d2f0e7"
+      "sha256": "c310d7d6f09391dfafb6a740c1daebebe58cefff566875993adb4e34b36ec953"
     },
     {
       "id": "evidence",
       "path": "lib/new_you/audit/privileged_evidence.ex",
       "symbol": "defmodule NewYou.Audit.PrivilegedEvidence",
-      "sha256": "da1aed8fba3fa54d096f2dcaff62048eff2eda5142db3c1e873e0db33c48cd81"
+      "sha256": "b798fbe77884540d705d1ba21fd5747b43a88e9a94c8157a273b26744e3d7894"
     },
     {
       "id": "controller",
       "path": "lib/new_you_web/controllers/recovery_controller.ex",
       "symbol": "defmodule NewYouWeb.RecoveryController",
-      "sha256": "165241ac5895da37866f60cfa88185d2fecc5f3c21b658cad4d9789a98332d59"
+      "sha256": "d26599c20e81e086387766558e7906002b32828aa5af7605d655e08ea0d0264a"
     },
     {
       "id": "html",
       "path": "lib/new_you_web/controllers/recovery_html/journey.html.heex",
       "symbol": "recovery-form",
-      "sha256": "131b3844c5f202d1093117e981fb73256137137e9242ecf46b6de0515e1873ee"
+      "sha256": "06c2474e936367fff53b75f9cef6361f3d4006a5d5e2fe3633d8a794b3c6df6a"
     },
     {
       "id": "copy",
@@ -1179,43 +1482,43 @@
       "id": "secrecy",
       "path": "lib/new_you_web/registration_boundary.ex",
       "symbol": "/recovery",
-      "sha256": "d2f0230bd21a84ecfc2566e92c0ff75e58f7d3cb62ec0176b1a9e162b0527254"
+      "sha256": "d284000374dfd8f17e87ca3d96daa7f627c4b7e43c64e8eccf6e3e27ce317a8c"
     },
     {
       "id": "concurrent_helper",
       "path": "test/support/proof/p8_15.ex",
       "symbol": "defmodule NewYou.Proof.P815",
-      "sha256": "96d5037117c038f7ce0f117b4d6ec1b4fc0fbc9c27e6ea96420cab122e2e0c74"
+      "sha256": "7c76ed5e8bb76057ac79fbaa85d1b3d18c6e210ca64d686b2fd25cda612eeb4f"
     },
     {
       "id": "lifecycle_test",
       "path": "test/new_you/identity/recovery_test.exs",
-      "symbol": "defmodule ",
-      "sha256": "ca07d3129b5f34b96c497c99e1ae77d2e74cd9be53514bb92bef0c26aa3c5f97"
+      "symbol": "defmodule NewYou.Identity.RecoveryTest",
+      "sha256": "c3dd24694c501b73cd58f2d49466ab215410e57ad9a6efffef32e84adaed00df"
     },
     {
       "id": "primary_email_change_test",
       "path": "test/new_you/identity/primary_email_change_test.exs",
       "symbol": "primary-email apply and recovery completion serialize",
-      "sha256": "58a07baf16ccc226a06a341cb37fc4b0260163ba7c53e9975d520d516de8bc86"
+      "sha256": "feb6d6bdab958b23d797c2e14b69e45e2a58a3e9c02afbc0874d55c0f97060eb"
     },
     {
       "id": "manual_test",
       "path": "test/new_you/identity/manual_recovery_test.exs",
       "symbol": "defmodule ",
-      "sha256": "e377be99db77af4f0790a7733901054954ccf460d8e61f5326bbfc282a2af04c"
+      "sha256": "f0274daf0f9f33808364c9e4f2afa195517039752d21dad8b47493b35c65c49e"
     },
     {
       "id": "concurrency_test",
       "path": "test/new_you/identity/recovery_concurrency_test.exs",
       "symbol": "defmodule ",
-      "sha256": "dca26068b191e9d69b031577ea4457ecffa2b6a69f0cf79e3237a0090e071905"
+      "sha256": "3953dc189ce534a91cb50b9f518b28f55506ff2966010bf84c36b9f4230f3476"
     },
     {
       "id": "delivery_test",
       "path": "test/new_you/communications/recovery_delivery_test.exs",
       "symbol": "defmodule ",
-      "sha256": "e0205b1341e0e4545326e7637623aea7ee017fba382f3aa22ca1ccb98d213d19"
+      "sha256": "530f50a05863d8179c96af6d899505ae540c833ef7fc01c6dbfa90fb29c3c896"
     },
     {
       "id": "source_test",
@@ -1233,13 +1536,13 @@
       "id": "content_test",
       "path": "test/new_you/content/recovery_message_test.exs",
       "symbol": "defmodule ",
-      "sha256": "b150a101893d1c2cc637285c5a68ab6fd00e7513b5d0725ad10a9c2730cfa037"
+      "sha256": "68790c2c55a95c35e41194857348c8c9148538b903d0298092a69180d58abe61"
     },
     {
       "id": "browser_test",
       "path": "test/new_you_web/controllers/recovery_controller_test.exs",
       "symbol": "defmodule ",
-      "sha256": "535c522a225b64ee9c3f6458181ceed531c62ca249e2062b02689fa53a8821e2"
+      "sha256": "cbf20eb2ebb5c9ee401e2331b4018b34d4257974a8426cca196f31a11f693b9d"
     },
     {
       "id": "audit_test",
@@ -1317,19 +1620,175 @@
       "id": "recovery_scenarios",
       "path": "test/support/proof/recovery_scenarios.ex",
       "symbol": "defmodule NewYou.Proof.RecoveryScenarios",
-      "sha256": "4de5f351c522cbe596324eb74fa8a9b17e545bda3058ab45d059218ea12dfb2b"
+      "sha256": "2614201e11f00d9f1d6ad89547ae5c0a929bba14eed32d468c0c0e901a563061"
     },
     {
       "id": "email_scenarios",
       "path": "test/support/proof/email_change_scenarios.ex",
       "symbol": "defmodule NewYou.Proof.EmailChangeScenarios",
-      "sha256": "8722549357ee72c357992e3e8335fb8a7ed35e1e029754020c953478f8fd5b21"
+      "sha256": "7164c96fdd0ad0990b5583d79d1069c58a33e778cb881aa19cc3d25b07ded6e4"
     },
     {
       "id": "web_scenarios",
       "path": "test/support/proof/web_scenarios.ex",
       "symbol": "defmodule NewYou.Proof.WebScenarios",
-      "sha256": "d33e18605b1495218a788d5e000c47977f410811a2af11cc2c480d9387df7a58"
+      "sha256": "131be082a85b19c41ce854114292bebc96b6ccf6cabed74976ed61dff55eebfa"
+    },
+    {
+      "id": "restart_child",
+      "path": "test/proof/p8_15_restart.exs",
+      "symbol": "defmodule NewYou.Proof.P815RestartRequest",
+      "sha256": "ef5a54ca12f71f53856d130d44a36fcc593cd0da707849fafa54769ba637eff6"
+    },
+    {
+      "id": "restart_port",
+      "path": "test/support/proof/p8_15_port.ex",
+      "symbol": "defmodule NewYou.Proof.P815Port",
+      "sha256": "8e68b10131c7ee68f6ff283306db131edd0534b44fcad6c6821fea45d426f62e"
+    },
+    {
+      "id": "restart_port_test",
+      "path": "test/new_you/proof/p8_15_port_test.exs",
+      "symbol": "defmodule NewYou.Proof.P815PortTest",
+      "sha256": "5443a3951fc4aa397b0d17b6ea4fc24ce288f8ba10a7581196531e6e8ceec597"
+    },
+    {
+      "id": "restart_fixture",
+      "path": "test/support/proof/p8_05.ex",
+      "symbol": "defmodule NewYou.Proof.P805",
+      "sha256": "abb478e97587ed1907151b84e49c169a85ee4704bb516adbd156284e6365d636"
+    },
+    {
+      "id": "fixture_ownership",
+      "path": "test/support/proof/p8_05_fixture.ex",
+      "symbol": "defmodule NewYou.Proof.P805Fixture",
+      "sha256": "46001f4a9c912a671e4757d201d7c4ecf8c098a7b8e764a77aa14a215de880c1"
+    },
+    {
+      "id": "fixture_lifecycle_test",
+      "path": "test/new_you/proof/fixture_lifecycle_test.exs",
+      "symbol": "defmodule NewYou.Proof.FixtureLifecycleTest",
+      "sha256": "d0142caa336b8cde113f8fcec74cca8547671a45cb02f99dbb15e07fd73ed2fc"
+    },
+    {
+      "id": "fixture_connection_test",
+      "path": "test/new_you/proof/fixture_connection_test.exs",
+      "symbol": "defmodule NewYou.Proof.FixtureConnectionTest",
+      "sha256": "7609374d3c6c0f6e92530440bb4d78b682525f579b329b96138167b2d38686e3"
+    },
+    {
+      "id": "launch_failure_probe",
+      "path": "test/support/proof/p8_15_launch_failure.exs",
+      "symbol": "# An intentionally unidentified launch must keep its fixture quarantined.",
+      "sha256": "c861107d07265ee509a9aade45e61a87437273789f385b0ffe2462535151c5ea"
+    },
+    {
+      "id": "recovery_test_seam",
+      "path": "test/support/proof/recovery_seam.ex",
+      "symbol": "defmodule NewYou.Proof.RecoverySeam",
+      "sha256": "4abe59d44877129f854004431be5d3e5b0b032a9f4e27c25537c99ae70c945b7"
+    },
+    {
+      "id": "recovery_lease",
+      "path": "test/support/proof/recovery_lease.ex",
+      "symbol": "defmodule NewYou.Proof.RecoveryLease",
+      "sha256": "0ba4f40efcfb6d5786f49a5b96cc79683e67412ed95cf65174d14acdcd36f331"
+    },
+    {
+      "id": "recovery_lease_test",
+      "path": "test/new_you/proof/recovery_lease_test.exs",
+      "symbol": "defmodule NewYou.Proof.RecoveryLeaseTest",
+      "sha256": "00a752f0be1ba418a1f8ea137abad8ccfa64ff1d4d5b136017bfbdcb8ba6085c"
+    },
+    {
+      "id": "recovery_budget",
+      "path": "test/support/proof/recovery_budget.ex",
+      "symbol": "defmodule NewYou.Proof.RecoveryBudget",
+      "sha256": "f1a3532b5a1c550426e36cee14b90f04ad69e34e391006fa23fa4fbcbc60d764"
+    },
+    {
+      "id": "recovery_budget_test",
+      "path": "test/new_you/proof/recovery_budget_test.exs",
+      "symbol": "defmodule NewYou.Proof.RecoveryBudgetTest",
+      "sha256": "3665ece291babc19a7dfd783f031130c60cf27ee6d4ca79cc16a3236b0c00090"
+    },
+    {
+      "id": "recovery_load",
+      "path": "test/support/proof/recovery_load.ex",
+      "symbol": "defmodule NewYou.Proof.RecoveryLoad",
+      "sha256": "4ee59fe04a30e4536d844625b438c1fc6e75542d57cfd563a979cf4b20b6ae45"
+    },
+    {
+      "id": "recovery_load_test",
+      "path": "test/new_you/proof/recovery_load_test.exs",
+      "symbol": "defmodule NewYou.Proof.RecoveryLoadTest",
+      "sha256": "eb6b792dfe582cd4e5739379e403e7ef5a948f157d396fbd274d6f229f4093d0"
+    },
+    {
+      "id": "phase9_message",
+      "path": "docs/delivery/content-evidence/content_media/recovery_messages/WELL175_PHASE9_APPLICABILITY_EVIDENCE_v0.1.0.json",
+      "symbol": "exact_product_applicability_decision",
+      "sha256": "7d2e2db74229970748eb121459ca4b264bb8bb739f3de0adce2f3f0550b483ae"
+    },
+    {
+      "id": "phase9_browser_approval",
+      "path": "docs/delivery/content-evidence/copy/evidence/FP001_RECOVERY_PHASE9_BROWSER_COPY_APPROVED_v0.5.0.json",
+      "symbol": "development_approved",
+      "sha256": "9404a53c6027b399636861a44e156c953db47eafb49a177773b8f7529cdbc3ec"
+    },
+    {
+      "id": "phase9_browser_copy",
+      "path": "lib/new_you/content/recovery_browser_copy.ex",
+      "symbol": "def load",
+      "sha256": "a8db63f7b437731f300d49b7447305146ef49bb7a4051610a3682c054f03f746"
+    },
+    {
+      "id": "sign_in_controller",
+      "path": "lib/new_you_web/controllers/password_session_controller.ex",
+      "symbol": "Identity.sign_in_with_password",
+      "sha256": "87d5f476968781900eabead760826a93065193cf5296b8ec55b29dd0a6d13038"
+    },
+    {
+      "id": "phase9_browser_test",
+      "path": "test/new_you_web/controllers/well183_browser_test.exs",
+      "symbol": "browser Recovery with fresh sign-in",
+      "sha256": "8b7d7d72f1b15d946e59475d6c5ce07002cfce8b056fe5aa6e19a7f4c5e04a2c"
+    },
+    {
+      "id": "phase9_browser_support",
+      "path": "test/support/proof/well183_browser.ex",
+      "symbol": "Communications.execute",
+      "sha256": "85a69680068f6a35f3438cf3a8bda84f8397de3514cc570669753a1cc16ad5c4"
+    },
+    {
+      "id": "migration_20261122155232",
+      "path": "priv/repo/migrations/20261122155232_well183_recovery_entry.exs",
+      "symbol": "recovery_cases_entry_context",
+      "sha256": "7b6274b37a9753ec7c13d1749e4e6de0834bbc21b0e3b3063bf283af595a11c6"
+    },
+    {
+      "id": "readiness",
+      "path": "lib/new_you/identity/recovery_readiness.ex",
+      "symbol": "defmodule NewYou.Identity.RecoveryReadiness",
+      "sha256": "d86f6a18d1e692d45c39eec164016b0c0c7fcc77e189025b141a9878c00c01ba"
+    },
+    {
+      "id": "application",
+      "path": "lib/new_you/application.ex",
+      "symbol": "NewYou.Identity.RecoveryReadiness.prepare()",
+      "sha256": "d2291e4a4d78e274c14ff1ba8bb8f1734fa3fbd42ca0c2a3e32ddbb95fabd657"
+    },
+    {
+      "id": "readiness_test",
+      "path": "test/new_you/identity/recovery_readiness_test.exs",
+      "symbol": "defmodule NewYou.Identity.RecoveryReadinessTest",
+      "sha256": "2d4bf60ecd63be534c6df709e4506636cff02c9965e5b3f5da3acc9ceb625b59"
+    },
+    {
+      "id": "phase9_browser_copy_test",
+      "path": "test/new_you/content/recovery_browser_copy_test.exs",
+      "symbol": "defmodule NewYou.Content.RecoveryBrowserCopyTest",
+      "sha256": "5bf2d89963c1abbea7d6c4294eee0ea057f96f7a0b29afb09551ff7480a4086d"
     }
   ]
 }

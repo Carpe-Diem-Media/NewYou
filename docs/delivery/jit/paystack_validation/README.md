@@ -1,84 +1,107 @@
-# NewYou Paystack Pre-JIT — Current Working Context v1.0.2
+# NewYou Paystack Pre-JIT — Current Working Context v1.0.6
 
-- **Status:** WORKING / NON-AUTHORITATIVE / DOCUMENTARY DISCOVERY FROZEN
-- **Patch character:** STAGE-RESULT RECORDING / USABILITY ONLY — no new provider semantics, Product semantics, EV cases or Paystack research
-- **Repository baseline:** `a9c9a8d176e8d62044ca069efeefa60b8f666c8d`
+- **Status:** WORKING / NON-AUTHORITATIVE / STAGE-RESULT RECONCILIATION (WELL-332)
+- **Patch character:** EVIDENCE RECONCILIATION ONLY — no provider request, no new provider semantics, no Product or Architecture change, no EV case change
+- **Repository baseline:** `b9cafa5ab6dc8d6f713917967e36fc8164b264fa`
 - **Provider validation status:** `OQ-004 / FP-002 APPLICABLE SCOPE — BLOCKED ON EMPIRICAL TESTS`
-- **Formal Product promotion:** outstanding
-- **Empirical stage results recorded:** **NONE**
-- **Execution summary:** cases with any executed stage `0 / 59`; fully satisfied cases `0 / 59`; executed stage slots `0 / 85`
+- **Product authority:** DEC-314 and Product §21R.2 settle G-01. EV-049 controlled non-attribution proof passed. Conditional release confirmation remains open.
 - **Deep provenance ledger:** `docs/delivery/jit/paystack_validation/deep/NEWYOU_PAYSTACK_VALIDATION_PREJIT_WORKING_v0.11.0.md`
+
+WELL-332 publishes 22 accepted stage decisions under the [WELL-22 adjudication](https://app.plane.so/symphony-development/browse/WELL-22#comment-bc2c7875-8116-4bb6-8023-93e7fb42b4a8). See evidence index §14 for TEST card scope and the gap register for remaining obligations. No new experiment or whole-stage exemption was added.
+
+WELL-196 records EV-043/044 PASS and EV-055 PASS for the internal three-feed case. See evidence index §13 and [WELL-196 proof and measurements](../../../development/well-196-residual-proof.md). RUN-38 and the WELL-259 dispute limitations remain unchanged. Both compatibility reservations are spent.
+
+## Execution summary (derived)
+
+| Measure | v1.0.6 value |
+|---|---:|
+| Cases with any executed stage | 40 / 59 |
+| Fully satisfied cases | 25 / 59 |
+| Executed stage slots | 51 / 85 |
+| Stage dispositions: `FAIL` | 0 |
+| Stage dispositions: `GOVERNED_NA` | 4 |
+| Stage dispositions: `INCONCLUSIVE` | 6 |
+| Stage dispositions: `NOT_EXECUTED` | 30 |
+| Stage dispositions: `PASS` | 45 |
 
 ## Start here
 
-For ordinary FP-002 planning/JIT work, load these files in this order:
+For ordinary FP-002 planning or JIT work, load these files in this order:
 
-1. `NEWYOU_PAYSTACK_PREJIT_CONTRACT_WORKING_v1.0.0.md` — current effective semantics/invariants; unchanged by v1.0.2.
-2. `NEWYOU_PAYSTACK_GAP_REGISTER_WORKING_v1.0.2.md` — actually-open blockers split by Product governance, provider mechanics, Phase 8 and release.
-3. `NEWYOU_PAYSTACK_EMPIRICAL_MANIFEST_WORKING_v1.0.2.md` — current execution routing/result state: Wave + Execution Stage + Gate Effect + per-stage dispositions.
-4. `NEWYOU_PAYSTACK_EVIDENCE_INDEX_WORKING_v1.0.2.md` — authority/provider evidence index.
+1. `NEWYOU_PAYSTACK_PREJIT_CONTRACT_WORKING_v1.0.0.md` — current effective semantics and invariants; unchanged.
+2. `NEWYOU_PAYSTACK_GAP_REGISTER_WORKING_v1.0.5.md` — open blockers split by stage reconciliation, provider mechanics, Phase 8, and release, with owner tickets.
+3. `NEWYOU_PAYSTACK_EMPIRICAL_MANIFEST_WORKING_v1.0.6.md` — routing (Wave, Execution Stage, Gate Effect) and the per-stage disposition table, with Master Gate flags in §5.
+4. `NEWYOU_PAYSTACK_EVIDENCE_INDEX_WORKING_v1.0.5.md` — Paystack documentary sources, run register (`RUN-nn`), owner-attested statements and scope limits.
+
+Superseded working files (v1.0.2 gap register, manifest, evidence index, and this README at v1.0.2) are preserved unchanged. Do not use them for current routing.
 
 ### Mandatory empirical-case locator rule
 
-Before executing any empirical case, load its exact `### PAYSTACK-EV-...` definition from the deep v0.11 ledger **unless the full setup/PASS/FAIL definition has been promoted into the empirical manifest**. The one-line purpose in the manifest is not sufficient to invent a test procedure.
+Before executing any empirical case, load its exact `### PAYSTACK-EV-...` definition from the deep v0.11.0 ledger unless the full setup, PASS and FAIL definition has been promoted into the empirical manifest. The one-line purpose in the manifest is not enough to invent a test procedure.
 
-Use the compact contract for current semantics, the v1.0.2 manifest for execution-stage/gate routing and stage-result disposition, and the deep ledger for exact detailed procedure/provenance. If those conflict, STOP and patch the working proof artifact rather than silently reconciling them.
+Use the compact contract for semantics, the v1.0.6 manifest for stage routing and disposition, and the deep ledger for detailed procedure and provenance. Escalate any conflict before executing a case.
 
-## v1.0.2 stage-result recording correction
+## What v1.0.3 changed
 
-v1.0.1 correctly separated Wave, Execution Stage and Gate Effect but still exposed one lossy case-level `Status` field. v1.0.2 removes that field. Every case now records a disposition for each execution stage independently.
+- The v1.0.2 statement "empirical stage results recorded: NONE" is superseded. Stage dispositions now come from the most recent Master Gate disposition that names the exact case and stage. Author-only results remain `NOT_EXECUTED` and are flagged.
+- Stage dispositions use the five existing values. Run observations and scope limits are recorded alongside them.
+- Authority pointers were corrected to the current governance router (see evidence index §1). `CURRENT_AUTHORITY_MANIFEST_v1.0.0.json` is frozen provenance and is not a current router.
+- The v1.0.2 gap register, manifest and evidence index are preserved. Their content is not rewritten.
 
-This means, for example, `EV-050` can truthfully record:
+## Evidence-recording procedure
 
-- `PRE_JIT_HARNESS_SANITY=PASS`;
-- `PHASE8_ACTUAL_HTTP_STACK=NOT_EXECUTED`.
+Use this procedure whenever a new run is reconciled into this pack. Reconciliation does not authorise a new run.
 
-No derived case-level `PARTIALLY_EXECUTED` state is required. Summary reporting separately counts cases with any executed stage, fully satisfied cases, and executed stage slots. Individual run history remains evidence and must not be erased when a current stage disposition later changes after remediation/retest.
+1. **Check authority.** Confirm the run was authorised by the owner or Master Gate for that exact scope. A run without that authority is recorded as an observation only, and no stage is credited.
+2. **Add a run record.** Add one row to the run register in the evidence index (§7), using a sanitised `RUN-nn` alias. Record exact UTC, source revision and runner digest, isolation, authorization and limits, actual operation counts, fault point, expected and observed outcomes, safe aliases, applicable stage and exact run/review links. Mark missing fields unavailable. Keep source payloads in approved private custody. Never include keys, authorisation codes, checkout URLs, card data or customer identifiers.
+3. **Update a disposition only on Master Gate.** A stage moves only when a Master Gate comment names that exact case and stage. Record the disposition in the manifest table with its scope limit. An author-reported result stays `NOT_EXECUTED` until that disposition exists.
+4. **Keep history.** Earlier dispositions are superseded by a later named disposition, not erased. Cite the superseded disposition in the evidence index.
+5. **Flag shared identifiers and conflicts.** Where a proof identifier is cited for more than one stage, or two comments disagree, add a flag to manifest §5 and do not choose silently.
+6. **Run the checker** (below) and resolve every failure before handoff.
+7. **Do not repeat runs to backfill evidence.** A new run needs its own owner and Master Gate authorisation.
 
-## v1.0.1 routing correction
+## Checker
 
-The previous compact pack correctly ordered cases by risk wave but could make **Wave** look like the same thing as **proof stage/gate effect**. v1.0.1 separates them explicitly:
+```bash
+python3 -I tools/check_paystack_empirical_ledger.py
+```
 
-- `Wave` = dependency/risk execution order;
-- `Execution Stage` = `PRE_JIT_*`, `PHASE8_*`, `RELEASE_*`, or `FUTURE_RECURRING`;
-- `Gate Effect` = provider-mechanics freeze, Phase-8 proof, FP-002 outcome, channel admission, paid release, supporting evidence, or future-only.
+The checker validates case, wave and stage parity, the five canonical dispositions, disposition and run receipt locators, both summaries, and the current and selected historical digests. A supplementary pattern scan reports file, line and category only. Review the sanitized evidence for sensitive content before publication.
 
-Therefore release-only cases inside Waves 4/5/7 no longer appear to block safe internal Phase-8 proof merely because of wave number.
-
-`EV-050` and `EV-051` now have an explicit two-stage requirement: a Pre-JIT harness-sanity result proves only the harness emits one mutation; the selected Elixir HTTP client/middleware/proxy stack must be re-proven in Phase 8 before the actual integration claim is satisfied.
-
-## What remains frozen
-
-The documentary/semantic discovery stream remains mature. Broad Paystack reading is stopped unless Paystack changes an affected contract, empirical evidence contradicts the model, FP-002 scope changes, live NewYou authority changes, or a new mandatory expert constraint appears.
-
-The compact pack does **not** mean Paystack is validated. There are still zero empirical PASS results.
-
-## Current decision boundary
-
-Two Product semantics were discovered and accepted in working form but are not yet governed Product Law:
-
-- duplicate/excess genuine collection -> exactly one valid right; full excess customer amount remains owed until made whole;
-- partial final reversal/chargeback without deterministic component attribution -> record financial loss, but do not invent which component/right to revoke.
-
-These should be promoted through normal Product governance before FP-002 Phase 7C relies on them. No repository mutation has been made by this compact stage-result recording patch.
-
-## Recommended immediate empirical action
-
-Start only the provider-only/harness-sanity portion of Wave 1: `EV-001/001A/001B/001C/002/009/009A/009B/041` plus `EV-050` stage A. Do **not** try to make Phase-8-only cases green before the actual NewYou proof environment exists.
-
-The shortest safe provider scope remains **Paystack + South Africa + ZAR + card only** as a proof-scope recommendation, not permanent Product Law.
-
-## Provenance integrity
-
-The v1.0.1 compact pack remains preserved separately, and v1.0.0 remains preserved separately. Deep `v0.11.0` and its byte-prefix predecessor `v0.10.0` are copied unchanged into this v1.0.2 bundle.
+Run the focused negative tests with `python3 -m unittest tests.test_paystack_empirical_ledger`.
 
 ## File hashes
 
-| File | SHA-256 |
-|---|---|
-| `NEWYOU_PAYSTACK_PREJIT_CONTRACT_WORKING_v1.0.0.md` | `1ba714b884fd8952f0c3f92157ce9bc0ca9b353db2f33cf613bc75ef34e5e44e` |
-| `NEWYOU_PAYSTACK_GAP_REGISTER_WORKING_v1.0.2.md` | `abfb419ad00fc848cb6c8f32166b1902a1a719110c2c1fb0e8e0164274c835f2` |
-| `NEWYOU_PAYSTACK_EMPIRICAL_MANIFEST_WORKING_v1.0.2.md` | `efb9cec5b2875eea53bd6023ddeadba7f3e5fe5b46722a8e2695a6fd29192b96` |
-| `NEWYOU_PAYSTACK_EVIDENCE_INDEX_WORKING_v1.0.2.md` | `6d25e419d6c20ea0aa8d2218def381ba679c2dbc1430b6441594ee1dae5b0764` |
-| `docs/delivery/jit/paystack_validation/deep/NEWYOU_PAYSTACK_VALIDATION_PREJIT_WORKING_v0.11.0.md` | `8399645c5c7f8ecb4e5d263b3c37379e7d710262ad9b7b388929bca3c54d0a6d` |
-| `docs/history/delivery-packs/paystack_validation/deep/archive/NEWYOU_PAYSTACK_VALIDATION_PREJIT_WORKING_v0.10.0.md` | `770a32bc3217443c2fbcbd47fe1919de027226fc078f83f2a556f79972814aaa` |
+The v1.0.2 bundle column preserves original digests. The repository column covers the files listed here, including later path-reference edits and versioned successors.
+
+| File | v1.0.2 bundle SHA-256 | Repository SHA-256 | Status |
+|---|---|---|---|
+| `NEWYOU_PAYSTACK_PREJIT_CONTRACT_WORKING_v1.0.0.md` | `1ba714b884fd8952f0c3f92157ce9bc0ca9b353db2f33cf613bc75ef34e5e44e` | `1ba714b884fd8952f0c3f92157ce9bc0ca9b353db2f33cf613bc75ef34e5e44e` | unchanged |
+| `NEWYOU_PAYSTACK_GAP_REGISTER_WORKING_v1.0.2.md` | `abfb419ad00fc848cb6c8f32166b1902a1a719110c2c1fb0e8e0164274c835f2` | `abfb419ad00fc848cb6c8f32166b1902a1a719110c2c1fb0e8e0164274c835f2` | preserved (superseded by v1.0.3) |
+| `NEWYOU_PAYSTACK_EMPIRICAL_MANIFEST_WORKING_v1.0.2.md` | `efb9cec5b2875eea53bd6023ddeadba7f3e5fe5b46722a8e2695a6fd29192b96` | `b5692c56e36c0989d0582064f9b9f7e965fbd23a2bf1a692c7bcfd127ce1c1c8` | preserved; path-reference drift since bundle |
+| `NEWYOU_PAYSTACK_EVIDENCE_INDEX_WORKING_v1.0.2.md` | `6d25e419d6c20ea0aa8d2218def381ba679c2dbc1430b6441594ee1dae5b0764` | `97fd4fd18dcaee6d42466440524c3fd617d9b7ac229aba7ea5bb7da94a88c178` | preserved; path-reference drift since bundle |
+| `deep/NEWYOU_PAYSTACK_VALIDATION_PREJIT_WORKING_v0.11.0.md` | `8399645c5c7f8ecb4e5d263b3c37379e7d710262ad9b7b388929bca3c54d0a6d` | `7a94df2acc7bba3c0593af0910235991a830a021e7f0dddbb3018085d2625e15` | unchanged content; path-reference drift since bundle |
+| `docs/history/delivery-packs/paystack_validation/deep/archive/NEWYOU_PAYSTACK_VALIDATION_PREJIT_WORKING_v0.10.0.md` | `770a32bc3217443c2fbcbd47fe1919de027226fc078f83f2a556f79972814aaa` | `770a32bc3217443c2fbcbd47fe1919de027226fc078f83f2a556f79972814aaa` | archived, unchanged |
+| `NEWYOU_PAYSTACK_EMPIRICAL_MANIFEST_WORKING_v1.0.4.md` | — | `64bf2b6170ba5f43d104bf0181c6ef07d42c95bac8690aca75a8d8270b30701f` | preserved (superseded) |
+| `NEWYOU_PAYSTACK_EMPIRICAL_MANIFEST_WORKING_v1.0.5.md` | — | `716910add5362a3e2a8ed4d71b37cb8ae139b4611a3f4d2932d0d26e184a22c7` | preserved (superseded) |
+| `NEWYOU_PAYSTACK_EMPIRICAL_MANIFEST_WORKING_v1.0.6.md` | — | `78e336b6cc5b61dc8b5ac2c5864528a2fa68a489674cb78212573ae3a04cab54` | current |
+| `NEWYOU_PAYSTACK_GAP_REGISTER_WORKING_v1.0.3.md` | — | `2321834317b8ee82d9a2cec17e460dfbf6937b7e9cb9cbf8757297bd32853dde` | preserved (superseded) |
+| `NEWYOU_PAYSTACK_GAP_REGISTER_WORKING_v1.0.4.md` | — | `7c8293b88f2104be38c246a9dd0712f2895089025e14d016529c906b5b1695e9` | preserved (superseded) |
+| `NEWYOU_PAYSTACK_GAP_REGISTER_WORKING_v1.0.5.md` | — | `6ceb487399ffb1193b0f7bb993ebf57b154862d6c791e6b0e84ca548da4db858` | current |
+| `NEWYOU_PAYSTACK_EVIDENCE_INDEX_WORKING_v1.0.3.md` | — | `bd766ec6da5e12bba854765bda61287c236119448956029880455c45c04c3339` | preserved (superseded) |
+| `NEWYOU_PAYSTACK_EVIDENCE_INDEX_WORKING_v1.0.4.md` | — | `17d45143370f84ea849b20e24f4328acace08fd10e1b0efb7eb262e7c426ae4a` | preserved (superseded) |
+| `NEWYOU_PAYSTACK_EVIDENCE_INDEX_WORKING_v1.0.5.md` | — | `aa33e9a8341704f45b4a62779ce5c825724379af96c2af8927244ba905f67983` | current |
+
+The three current document digests above are the values at the time this README was written. Any later edit changes them, and the README must be updated in the same change.
+
+The checker verifies the three current files against this table and pins manifests v1.0.2–v1.0.5, the v1.0.3 and v1.0.4 evidence indexes and gap registers, and the deep v0.11.0 ledger. The original bundle column records provenance only.
+
+## Recommended next empirical action
+
+No empirical action is started by this reconciliation. Any future run needs its own owner and Master Gate authorisation.
+
+1. Reconcile retained evidence for EV-001/009 and the remaining webhook, refund and operator assertions in the gap register. WELL-190 E1a-09 remains partial.
+2. Preserve the accepted application, transport and E1c results. WELL-22 retains programme accountability. WELL-257 and WELL-260 retain their separate release obligations.
+3. Inspect private custody only when needed to resolve a specific evidence question. Keep unavailable provenance explicit.
+
+The shortest proof scope remains **Paystack + South Africa + ZAR + card only** as a recommendation, not permanent Product Law.

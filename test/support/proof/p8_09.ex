@@ -2,10 +2,10 @@ defmodule NewYou.Proof.P809 do
   @moduledoc false
   alias Ecto.Adapters.SQL.Sandbox
   alias NewYou.{Identity, Repo}
-  alias NewYou.Proof.{P805, Scenario, CutPoints, RegistrationSeam}
+  alias NewYou.Proof.{FixtureObservation, P805, Scenario, CutPoints, RegistrationSeam}
 
   def run(id) do
-    P805.with_fixture(fn ->
+    P805.with_credential_fixture(fn ->
       request = P805.request()
       {:ok, registration} = Identity.register(request)
       {:ok, :verified} = Identity.verify_email(registration.verification_proof)
@@ -90,7 +90,7 @@ defmodule NewYou.Proof.P809 do
 
     try do
       {_worker, login_monitor} =
-        Scenario.spawn(scenario, :login, fn ->
+        Scenario.spawn_credential(scenario, :login, fn ->
           :ok = Sandbox.checkout(Repo, sandbox: false)
           Process.put(RegistrationSeam, {:pause, parent, reference})
 
@@ -113,7 +113,7 @@ defmodule NewYou.Proof.P809 do
         end
 
       {_holder, holder_monitor} =
-        Scenario.spawn(scenario, :holder, fn ->
+        Scenario.spawn_credential(scenario, :holder, fn ->
           :ok = Sandbox.checkout(Repo, sandbox: false)
 
           try do
@@ -182,14 +182,14 @@ defmodule NewYou.Proof.P809 do
     parent = self()
     reference = make_ref()
     scenario = Scenario.start()
-    tokens_before = P805.scalar("SELECT count(*) FROM tokens")
-    sessions_before = P805.scalar("SELECT count(*) FROM sessions")
+    tokens_before = FixtureObservation.fingerprint(:tokens)
+    sessions_before = FixtureObservation.fingerprint(:sessions)
 
     try do
       :ok = CutPoints.arm(scenario, "transaction.before_commit", :login, :terminate)
 
       {worker, monitor} =
-        Scenario.spawn(scenario, :login, fn ->
+        Scenario.spawn_credential(scenario, :login, fn ->
           :ok = Sandbox.checkout(Repo, sandbox: false)
 
           Process.put(
@@ -226,12 +226,12 @@ defmodule NewYou.Proof.P809 do
       P805.check(
         id,
         "atomic_rollback",
-        tokens_before == P805.scalar("SELECT count(*) FROM tokens") and
-          sessions_before == P805.scalar("SELECT count(*) FROM sessions")
+        tokens_before == FixtureObservation.fingerprint(:tokens) and
+          sessions_before == FixtureObservation.fingerprint(:sessions)
       )
 
       {backend, result} =
-        Task.async(fn ->
+        NewYou.Proof.FixtureFailure.async(fn ->
           Sandbox.unboxed_run(Repo, fn ->
             {P805.scalar("SELECT pg_backend_pid()"),
              Identity.authenticate_password(request.email, request.password)}
@@ -257,7 +257,8 @@ defmodule NewYou.Proof.P809 do
     end
   end
 
-  defp restart_process(credentials) do
+  @doc false
+  def restart_process(credentials) do
     payload =
       Jason.encode!(%{
         session_id: credentials.session_id,
@@ -304,7 +305,7 @@ defmodule NewYou.Proof.P809 do
   end
 
   defp fresh(credentials) do
-    Task.async(fn ->
+    NewYou.Proof.FixtureFailure.async(fn ->
       :ok = Sandbox.checkout(Repo, sandbox: false)
 
       try do

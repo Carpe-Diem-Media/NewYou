@@ -20,3 +20,101 @@ Run Elixir and Mix tasks with the pinned Mise runtime and the selected DevCore p
 - TEST: `mise exec -- devcore-project run test -- mix <task>`
 
 Never print or commit credentials or rendered environment files. Do not start, stop, recreate, reset or delete shared DevCore services or databases. Redis is disabled; both PostgreSQL roles must remain `NOCREATEDB`.
+
+## Disposable TEST on demand
+
+Use ordinary DevCore TEST unless a proof needs an independently owned database. For that case, choose a free loopback port other than the reserved PostgreSQL ports and run from the checkout:
+
+```sh
+bash tools/disposable_test.sh 55434 -- mix test test/new_you/local_config_test.exs
+bash tools/disposable_test.sh 55434 -- mix check
+```
+
+For a canonical serial receipt on a clean committed candidate, select a free port explicitly. For example, from the repository root:
+
+```sh
+python3 .agents/skills/code-change-verification/scripts/handoff.py local \
+  --verification serial --disposable-port 55434 \
+  --focused 'mise exec -- devcore-project run test -- mix test test/new_you/local_config_test.exs'
+```
+
+Use the normal focused command syntax. The executor validates the test paths and sends each focused Mix command, `mix check` and any required `mix check.deep` through the wrapper in sequence. Each gets a fresh database on the same port. Python tests stay local. The executor records each actual command, execution ID, port and container ID and checks cleanup before issuing its candidate-bound receipt. Standalone wrapper output cannot be imported. On failure or cancellation inspect the private diagnostics before any new invocation. There is no automatic retry or fallback.
+
+Omit `--disposable-port` for shared serial TEST. The flag is incompatible with parallel verification and needs no parallel approval.
+
+The wrapper requires the local Docker socket, Python 3, OpenSSL and Mise. It creates a fresh PostgreSQL 18.6 container and publishes only the selected port on `127.0.0.1`. Docker must claim that exact port. Use one invocation for related tasks that need the same database, such as `mix do check + check.deep`. Each invocation starts with an empty database.
+
+Mix and its child BEAMs inherit the execution's TEST configuration. Runtime startup verifies the database marker, PostgreSQL version and restricted owner before migrations or tests. Existing CI-only harnesses retain their runner requirements. DEV and shared TEST continue to use the commands above.
+
+The wrapper records the execution ID, intended container name and port in a private `allocation.log` before contacting Docker. After a successful create it appends the returned container ID. Automatic cleanup requires that exact ID and its matching execution label. Failed runs retain available Mix and PostgreSQL logs in the diagnostic directory. Review those logs before sharing them.
+
+If create is interrupted and no ID is recorded, inspect the local Docker daemon for the exact name in the allocation record. Verify the container name and `io.newyou.disposable-test` label against that record, and use the inspected full container ID for any authorised cleanup. A matching port alone cannot establish ownership. If Docker cannot confirm both the name and label, leave the resource untouched.
+
+## Parallel verification
+
+Serial is the canonical default. After independent Master Gate certification, obtain explicit owner approval for each opt-in invocation and select parallel at the canonical handoff:
+
+```sh
+python3 .agents/skills/code-change-verification/scripts/handoff.py local \
+  --verification parallel --approve-parallel \
+  --focused 'python3 -m unittest tests.test_devcore_verification'
+```
+
+Choose focused tests for the ticket. The approval flag confirms that the owner approved this invocation. The handoff holds a user-wide lock across NewYou worktrees and requests up to two workers. Use `--workers 1` to request one. Use the handoff as the NewYou opt-in entry point.
+
+Before focused checks or DevCore preparation, the handoff samples host resources for 120 seconds. It requires at least 7 GiB effective available memory, a stable workload and pressure, and at most 16 MiB of host swap-out. Effective memory uses the smallest headroom reported by the host and the calling cgroup's memory limits and high thresholds, including its ancestors. Three consecutive intervals with swap-out also defer execution. The handoff rechecks conditions before launching DevCore and limits admission waiting to one second. After admission, the adapter verifies the launch binding, a sample at most five seconds old, and current pressure before cache preparation or database startup. A busy lock, expired preflight, or unsuitable conditions defer the invocation. Private preflight evidence is saved in the worktree's handoff directory. Diagnose any deferral or failure before explicitly selecting another invocation.
+
+DevCore owns disposable PostgreSQL, cache compatibility, scheduling and cleanup. Its 1 GiB runtime swap-out guard, 2 GiB runtime memory floor and aggregate four-worker limit continue to apply. The NewYou adapter owns independent ExUnit coverage, migrations, static checks and applicable deep checks. The handoff verifies the candidate, evidence and cleanup before writing the canonical receipt.
+
+The reviewed DevCore release is 1.3.1 at `41765e14e55a37fea8d4ed2d0c52034f698df84d`. The approved executable SHA-256 is `7ec4597f8f4ddbc1c82a17f8bea43c8c71d97fae86931ee3b8d51b50e2009406`. A missing, incompatible or shadowed executable blocks parallel verification. Install the reviewed release through the centrally governed DevCore installer.
+
+For explicit serial rollback, select `--verification serial` and omit `--approve-parallel` and `--workers`. Keep using the normal DevCore TEST profile for focused development. Hosted CI retains its independent evidence rules.
+
+Automatic or default parallel adoption requires three comparable passing pairs with at least 20% end-to-end improvement, real two-agent operational acceptance and independent cutover approval.
+
+## Owner-pinned campaign DEV binding
+
+The owner supplies `NEWYOU_CAMPAIGN_RECORD` as an absolute path to a private
+record and `NEWYOU_CAMPAIGN_RECORD_SHA256` as the lowercase SHA-256 of its exact
+bytes, pinned independently. Both are required. The record and password file
+must be regular files owned by the current user, mode `0600`, with one link.
+Each must have an owner-owned mode `0700` parent directory. The record uses
+these exact JSON keys:
+
+```json
+{"version":1,"allocation_id":"<32 lowercase hex>","generation":"<distinct 32 lowercase hex>","expires_at":0,"project_root":"<absolute checkout path>","project_source":"<40 lowercase hex commit>","project_tree":"<40 lowercase hex tree>","database":"new_you_campaign","runtime_role":"new_you_campaign_app","expected_owner":"devcore_campaign_admin","host":"127.0.0.1","port":55438,"marker":"newyou-campaign:<allocation_id>","password_file":"<absolute private file path>"}
+```
+
+The expiration is an epoch second in the future. The checkout must match the
+recorded root, commit and tree and contain no tracked changes or non-ignored untracked
+files. The runtime verifies tracked bytes directly without Git clean filters.
+Legacy `DEVCORE_CAMPAIGN_*` inputs are rejected. A partial opt-in fails closed.
+
+The runtime probes the exact PostgreSQL 18.6 identity before boot. Every Repo
+connection, including temporary migration pools and reconnects, must pass the
+same database, marker, owner and restricted-role checks. The BEAM stops at the
+record deadline. Migrations use the committed migration path. Storage creation,
+deletion, structure dump/load and Ash reset are unavailable in campaign mode.
+
+The campaign BEAM is headless and has no automatic queues or periodic plugins.
+The record grants no provider authority. Allocation, cleanup and any external
+operation require their own authorization.
+
+Before the authorized run, the owner prepares the mode `0700` ledger directory
+`paystack-ledger-<allocation_id>` beside the record's pinned password file. Keep that directory
+with the retained database across BEAM exits. Never reset it after an uncertain
+outcome. Each approved request reserves its slot at the Req adapter before
+Finch runs. A spent slot stays spent after process or response loss.
+
+The three POST slots cover primary Initialize, secondary Initialize and the
+excess Refund Create. The 16 GET slots cover the two collection Verifies, one
+scheduled reconciliation and one optional manual reconciliation. Each round
+allows three pages per exact Refund List filter and one numeric Fetch. The
+application releases each hosted capability once. The operator controls the
+actual browser completion and stops on an uncertain result.
+
+Scheduled reads open only after the Refund Create attempt returns, including
+a normal transport error. The manual round follows the scheduled round. If a
+process dies before recording the end of either phase, retain the spent slots
+and owning obligation. The bounded campaign stops there for an exact recovery
+decision. A missing end marker cannot release the original mutation fence.

@@ -1,4 +1,14 @@
 defmodule NewYou.Identity.Account do
+  @moduledoc """
+  Identity's authoritative Ash resource for Account eligibility, credentials,
+  security posture and Platform Member Reference. It also stores the current
+  primary-email-change operation and its security binding.
+
+  Application callers use `NewYou.Identity` for account use cases. The private
+  actions here implement parts of those use cases, including writes that rely on
+  owner-managed locks, proof checks and transaction boundaries.
+  """
+
   use Ash.Resource,
     otp_app: :new_you,
     domain: NewYou.Identity,
@@ -202,6 +212,7 @@ defmodule NewYou.Identity.Account do
         :primary_email_change_operation_id,
         :primary_email_change_target,
         :primary_email_change_locale,
+        :primary_email_change_content_context,
         :primary_email_change_requested_at,
         :primary_email_change_expires_at,
         :primary_email_change_security_version,
@@ -593,6 +604,12 @@ defmodule NewYou.Identity.Account do
 
     attribute :primary_email_change_locale, :string,
       constraints: [match: ~r/\A(en|af)\z/],
+      public?: false
+
+    attribute :primary_email_change_content_context, :atom,
+      constraints: [one_of: [:p8_16, :well156]],
+      allow_nil?: false,
+      default: :p8_16,
       public?: false
 
     attribute :primary_email_change_version, :integer,

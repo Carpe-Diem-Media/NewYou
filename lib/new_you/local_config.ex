@@ -4,6 +4,8 @@ defmodule NewYou.LocalConfig do
   Production uses its separate runtime configuration.
   """
 
+  @disposable_test_id "NEWYOU_DISPOSABLE_TEST_ID"
+
   def repo(env, get_env \\ &System.get_env/1) when env in [:dev, :test] do
     if env == :test and get_env.("MIX_TEST_PARTITION") not in [nil, ""] do
       raise ArgumentError, "MIX_TEST_PARTITION is unsupported while TEST has NOCREATEDB"
@@ -12,7 +14,7 @@ defmodule NewYou.LocalConfig do
     {prefix, port, name} =
       case env do
         :dev -> {"DEV", 55432, "new_you_dev"}
-        :test -> {"TEST", 55433, "new_you_test"}
+        :test -> {"TEST", test_port(get_env), "new_you_test"}
       end
 
     for {suffix, expected} <- [
@@ -40,6 +42,63 @@ defmodule NewYou.LocalConfig do
     [hostname: "127.0.0.1", port: port, username: name, database: name, password: password]
   end
 
+  @doc false
+  def verify_disposable_test!(configuration) do
+    if id = System.get_env(@disposable_test_id) do
+      with {:ok, _} <- Application.ensure_all_started(:postgrex),
+           {:ok, connection} <-
+             Postgrex.start_link(configuration ++ [sync_connect: true, connect_timeout: 3_000]),
+           {:ok, %{rows: [[true]]}} <- disposable_identity(connection, id) do
+        :ok
+      else
+        _ -> reject_disposable_test!()
+      end
+    else
+      :ok
+    end
+  end
+
+  defp disposable_identity(connection, id) do
+    Postgrex.query(
+      connection,
+      """
+      SELECT current_database() = 'new_you_test' AND current_user = 'new_you_test'
+         AND current_setting('server_version_num')::integer = 180006
+         AND pg_catalog.shobj_description(db.oid, 'pg_database') = $1
+         AND db.datdba = role.oid
+         AND NOT (role.rolcreatedb OR role.rolsuper OR role.rolcreaterole
+                  OR role.rolreplication OR role.rolbypassrls)
+      FROM pg_catalog.pg_database db
+      JOIN pg_catalog.pg_roles role ON role.rolname = current_user
+      WHERE db.datname = current_database()
+      """,
+      ["newyou-disposable:" <> id],
+      timeout: 3_000
+    )
+  after
+    GenServer.stop(connection)
+  end
+
+  defp test_port(get_env) do
+    case get_env.(@disposable_test_id) do
+      nil ->
+        55433
+
+      id ->
+        with true <- Regex.match?(~r/\A[0-9a-f]{32}\z/, id),
+             {port, ""} <- Integer.parse(get_env.("TEST_DATABASE_PORT") || ""),
+             true <- port in 1024..65535 and port not in [5432, 55432, 55433] do
+          port
+        else
+          _ -> reject_disposable_test!()
+        end
+    end
+  end
+
+  defp reject_disposable_test! do
+    raise ArgumentError, "Disposable TEST database identity could not be verified"
+  end
+
   def port(worktree?, value) do
     case {worktree?, value && Integer.parse(value)} do
       {false, nil} ->
@@ -54,6 +113,24 @@ defmodule NewYou.LocalConfig do
       _ ->
         raise ArgumentError,
               "NEW_YOU_PORT must be 4220 in the primary checkout or explicitly 4221..4239 in a worktree"
+    end
+  end
+
+  if Mix.env() == :dev do
+    @doc false
+    def paystack_development_plan do
+      fields = ~w(approval_id disclosure_af_id disclosure_en_id offer_id operation_id payer_id)
+
+      with json when is_binary(json) and byte_size(json) <= 2_048 <-
+             System.get_env("NEW_YOU_PAYSTACK_DEV_PLAN_APPROVAL"),
+           {:ok, source} when is_map(source) <- Jason.decode(json),
+           true <- Enum.sort(Map.keys(source)) == fields,
+           true <- Enum.all?(source, fn {_, id} -> match?({:ok, ^id}, Ecto.UUID.cast(id)) end),
+           true <- source["disclosure_en_id"] != source["disclosure_af_id"] do
+        {:ok, source}
+      else
+        _ -> {:error, :purchase_unavailable}
+      end
     end
   end
 end

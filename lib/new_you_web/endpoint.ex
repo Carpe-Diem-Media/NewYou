@@ -1,5 +1,6 @@
 defmodule NewYouWeb.Endpoint do
   use Phoenix.Endpoint, otp_app: :new_you
+  use Sentry.PlugCapture
 
   # The browser carries the Identity token in an encrypted, authenticated cookie.
   @session_options [
@@ -12,9 +13,13 @@ defmodule NewYouWeb.Endpoint do
     secure: true
   ]
 
+  @live_session if Mix.env() == :test,
+                  do: Keyword.put(@session_options, :store, NewYouWeb.PricingTransport),
+                  else: @session_options
+
   socket "/live", Phoenix.LiveView.Socket,
-    websocket: [connect_info: [session: @session_options]],
-    longpoll: [connect_info: [session: @session_options]]
+    websocket: [connect_info: [session: @live_session]],
+    longpoll: [connect_info: [session: @live_session]]
 
   if Mix.env() in [:dev, :test] do
     # The guide has no business authority or cookie session. Bind its transport
@@ -22,6 +27,11 @@ defmodule NewYouWeb.Endpoint do
     socket "/dev/design-system/live", Phoenix.LiveView.Socket,
       websocket: [connect_info: [], check_origin: :conn],
       longpoll: [connect_info: [], check_origin: :conn]
+  end
+
+  # Authenticate the raw TEST webhook before development plugs or telemetry.
+  if Mix.env() in [:dev, :test] do
+    plug NewYouWeb.PaystackTestWebhook
   end
 
   # Serve at "/" the static files from "priv/static" directory.
@@ -47,6 +57,11 @@ defmodule NewYouWeb.Endpoint do
     plug Phoenix.LiveReloader
     plug Phoenix.CodeReloader
     plug Phoenix.Ecto.CheckRepoStatus, otp_app: :new_you
+  end
+
+  if Mix.env() == :test do
+    # Handle exact raw bytes before session, body parsing or request telemetry.
+    plug NewYouWeb.FixtureWebhook
   end
 
   plug Plug.RequestId

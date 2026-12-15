@@ -6,63 +6,95 @@ defmodule NewYou.Proof.P805 do
   """
   alias Ecto.Adapters.SQL.Sandbox
   alias NewYou.{Audit, Communications, Identity, Repo}
-  alias NewYou.Proof.{CutPoints, Scenario, SelfTest, RegistrationSeam}
+
+  alias NewYou.Proof.{CutPoints, Scenario, SelfTest, RegistrationSeam, P805Fixture}
+  alias NewYou.Proof.FixtureFailure
 
   require Ash.Query
 
   @terms "NEWYOU-TERMS-EN-DEV-2026-10-27-001"
   @privacy "NEWYOU-PRIVACY-EN-DEV-2026-10-27-001"
   @tables ~w(accounts tokens registration_operations resend_operations message_intents communications_protected_envelopes communications_envelope_nonces evidence_obligations oban_jobs identity_pmr_reservations identity_grants privacy_purpose_authorities privacy_purpose_events)
+  @fault_tables @tables ++
+                  ~w(commerce_hosted_payment_receipts commerce_fixture_refund_receipts commerce_fixture_dispute_receipts commerce_fixture_disputes audit_fixture_dispute_disclosures privacy_fixture_dispute_purpose_events commerce_payment_consequences commerce_synthetic_collection_receipts entitlements_plan_rights commerce_assessment_admissions temperament_declarations temperament_profile_selections audit_candidate_events audit_assessment_publications content_assessment_publications temperament_assessment_publications)
   @environment ~w(fp001_development_entry identity_registration_binding_keys identity_token_signing_secret identity_mfa_keyring communications_keyring p8_05_browser_development_fixtures p8_07_browser_development_fixtures p8_09_browser_development_fixtures p8_08_browser_development_fixtures p8_12_browser_development_fixtures p8_15_browser_development_fixtures identity_pmr_generator)a
 
-  def run(case_id), do: with_fixture(fn -> execute(case_id) end)
+  def run(case_id), do: with_credential_fixture(fn -> execute(case_id) end)
 
   @doc false
   def with_fixture(callback) when is_function(callback, 0) do
-    previous = Map.new(@environment, &{&1, Application.fetch_env(:new_you, &1)})
+    NewYou.Proof.FixtureObservation.with_scope(fn -> fixture(callback, :standard) end)
+  end
+
+  @doc "Runs the same fixture lifecycle with credential-safe setup and callback diagnostics."
+  def with_credential_fixture(callback) when is_function(callback, 0) do
+    NewYou.Proof.FixtureObservation.with_scope(fn -> fixture(callback, :credential_safe) end)
+  end
+
+  defp fixture(callback, diagnostic_mode) do
     projection_key = "p817_test_" <> Ecto.UUID.generate()
     previous_projection_key = Process.get({NewYou.Analytics, :p817_test_projection_key}, :missing)
-    SelfTest.cleanup_manifest!(connections_released: false, locks_released: false)
+    cleanup_hook = Process.get({__MODULE__, :fixture_cleanup_hook})
+    fixture = P805Fixture.acquire(@environment, projection_key, cleanup_hook)
+    Process.put({__MODULE__, :fixture}, fixture)
 
     outcome =
       try do
         Process.put({NewYou.Analytics, :p817_test_projection_key}, projection_key)
         Process.put({__MODULE__, :operations}, [])
         Process.put({__MODULE__, :emails}, [])
-        configure()
-        fixture_setup_checkpoint(:configured)
-
-        cleanup_hook = Process.get({__MODULE__, :fixture_cleanup_hook})
-
-        {guardian, guardian_monitor} =
-          start_fixture_guardian(previous, projection_key, cleanup_hook)
+        Process.put({__MODULE__, :fault_names}, [])
+        SelfTest.cleanup_manifest!(connections_released: false, locks_released: false)
+        {guardian, guardian_monitor} = start_fixture_guardian(fixture)
+        :ok = P805Fixture.attach(fixture, guardian)
 
         Process.put({__MODULE__, :guardian}, guardian)
         Process.put({__MODULE__, :guardian_monitor}, guardian_monitor)
+        configure()
+        fixture_setup_checkpoint(:configured)
         fixture_setup_checkpoint(:guardian_started)
         :ok = NewYou.Proof.Scenario.register_cleanup_guardian(guardian)
         :ok = Sandbox.checkout(Repo, sandbox: false)
         Process.put({__MODULE__, :fixture_checked_out}, true)
         fixture_setup_checkpoint(:sandbox_checked_out)
         Process.put({__MODULE__, :consequence_baseline}, capture_consequence_ids())
-        {:returned, callback.()}
+        fixture_callback(diagnostic_mode, callback)
       catch
-        kind, reason -> {:raised, kind, reason, __STACKTRACE__}
+        kind, reason -> fixture_setup_error(diagnostic_mode, kind, reason, __STACKTRACE__)
       end
 
     cleanup_result =
       try do
-        finish_fixture(previous, projection_key, previous_projection_key)
+        finish_fixture(fixture, projection_key, previous_projection_key)
       catch
         _, _ -> :unconfirmed
       end
 
     case outcome do
-      {:returned, value} when cleanup_result == :confirmed -> value
-      {:returned, _value} -> raise "P8-05 fixture cleanup unconfirmed"
-      {:raised, kind, reason, stacktrace} -> :erlang.raise(kind, reason, stacktrace)
+      {:returned, value} when cleanup_result == :confirmed ->
+        value
+
+      {:returned, _value} ->
+        raise "P8-05 fixture cleanup unconfirmed"
+
+      {:raised, kind, reason, stacktrace} when cleanup_result == :confirmed ->
+        :erlang.raise(kind, reason, stacktrace)
+
+      {:raised, _, _, _} ->
+        raise "P8-05 fixture cleanup unconfirmed after callback failure"
     end
   end
+
+  defp fixture_callback(:standard, callback), do: {:returned, callback.()}
+
+  defp fixture_callback(:credential_safe, callback),
+    do: FixtureFailure.capture(:callback, callback)
+
+  defp fixture_setup_error(:standard, kind, reason, stacktrace),
+    do: {:raised, kind, reason, stacktrace}
+
+  defp fixture_setup_error(:credential_safe, kind, reason, stacktrace),
+    do: FixtureFailure.caught(:setup, kind, reason, stacktrace)
 
   defp configure do
     Application.put_env(:new_you, :identity_registration_binding_keys, %{
@@ -92,7 +124,7 @@ defmodule NewYou.Proof.P805 do
     end
   end
 
-  defp finish_fixture(previous, projection_key, previous_projection_key) do
+  defp finish_fixture(fixture, projection_key, previous_projection_key) do
     clear_fixture_execution_state()
     checked_out? = fixture_checked_out?()
     guardian = Process.get({__MODULE__, :guardian})
@@ -104,7 +136,7 @@ defmodule NewYou.Proof.P805 do
         projection_key,
         guardian,
         guardian_monitor,
-        previous,
+        fixture,
         previous_projection_key
       )
 
@@ -124,30 +156,59 @@ defmodule NewYou.Proof.P805 do
          projection_key,
          guardian,
          guardian_monitor,
-         previous,
+         fixture,
          previous_projection_key
        ) do
-    perform_fixture_cleanup(checked_out?, projection_key)
-    :confirmed
+    :ok = P805Fixture.settling(fixture)
+    workers = await_registered_workers(guardian, guardian_monitor)
+
+    cleanup = fn target ->
+      perform_fixture_cleanup(checked_out?, projection_key, target)
+      :ok
+    end
+
+    if workers == :pending do
+      :ok = P805Fixture.quarantine(fixture)
+      :unconfirmed
+    else
+      case P805Fixture.finish(fixture, cleanup) do
+        :ok ->
+          worker_cleanup_result(workers)
+
+        {:error, :cleanup_failed} ->
+          recover_fixture_cleanup(checked_out?, guardian, guardian_monitor)
+
+        {:error, _} ->
+          :unconfirmed
+      end
+    end
   rescue
     _ -> recover_fixture_cleanup(checked_out?, guardian, guardian_monitor)
   catch
     _, _ -> recover_fixture_cleanup(checked_out?, guardian, guardian_monitor)
   after
-    restore_fixture_runtime(guardian, guardian_monitor, previous, previous_projection_key)
+    restore_fixture_runtime(guardian, guardian_monitor, fixture, previous_projection_key)
   end
 
-  defp perform_fixture_cleanup(true, projection_key) do
+  defp worker_cleanup_result(:confirmed), do: :confirmed
+  defp worker_cleanup_result(_), do: :unconfirmed
+
+  defp perform_fixture_cleanup(true, projection_key, fixture) do
     # Teardown needs its own live connection if a cancelled worker
     # disconnected the borrowed lease.
+    names = Process.get({__MODULE__, :fault_names}, [])
+
     Sandbox.unboxed_run(Repo, fn ->
-      cleanup(projection_key)
+      cleanup_fixture_rows(fixture, projection_key)
+
+      Process.delete({__MODULE__, :operations})
+      Process.delete({__MODULE__, :emails})
       false = Repo.in_transaction?()
-      0 = scalar("SELECT count(*) FROM pg_trigger WHERE tgname LIKE 'p805_fault_%'")
+      0 = scalar("SELECT count(*) FROM pg_trigger WHERE tgname = ANY($1::text[])", [names])
     end)
   end
 
-  defp perform_fixture_cleanup(false, _projection_key) do
+  defp perform_fixture_cleanup(false, _projection_key, _fixture) do
     Process.delete({__MODULE__, :operations})
     Process.delete({__MODULE__, :emails})
   end
@@ -158,29 +219,26 @@ defmodule NewYou.Proof.P805 do
 
   defp recover_fixture_cleanup(_checked_out?, _guardian, _monitor), do: :unconfirmed
 
-  defp restore_fixture_runtime(guardian, guardian_monitor, previous, previous_projection_key) do
-    if is_pid(guardian) and is_reference(guardian_monitor),
-      do: stop_fixture_guardian(guardian, guardian_monitor)
+  defp restore_fixture_runtime(guardian, guardian_monitor, fixture, previous_projection_key) do
+    if P805Fixture.active?(fixture) do
+      :ok = P805Fixture.quarantine(fixture)
+      if is_pid(guardian), do: send(guardian, :contain_fixture)
+    else
+      if is_pid(guardian) and is_reference(guardian_monitor),
+        do: stop_fixture_guardian(guardian, guardian_monitor)
+    end
   after
-    restore_environment(previous)
-
-    restore_process_value(
-      {NewYou.Analytics, :p817_test_projection_key},
-      previous_projection_key
-    )
-
+    restore_process_value({NewYou.Analytics, :p817_test_projection_key}, previous_projection_key)
+    Process.delete({__MODULE__, :fixture})
     Process.delete({__MODULE__, :guardian})
     Process.delete({__MODULE__, :guardian_monitor})
     Process.delete({__MODULE__, :setup_checkpoint})
+    Process.delete({__MODULE__, :fault_names})
   end
 
-  defp record_fixture_cleanup(true, cleanup_result) do
+  defp record_fixture_cleanup(_checked_out?, cleanup_result) do
     confirmed? = cleanup_result == :confirmed
     SelfTest.cleanup_manifest!(connections_released: confirmed?, locks_released: confirmed?)
-  end
-
-  defp record_fixture_cleanup(false, _cleanup_result) do
-    SelfTest.cleanup_manifest!(connections_released: true, locks_released: true)
   end
 
   defp recover_fixture_guardian(guardian) do
@@ -188,10 +246,18 @@ defmodule NewYou.Proof.P805 do
     send(guardian, {:recover_fixture, self(), reference})
 
     receive do
-      {:fixture_recovered, ^reference, :ok} -> :confirmed
-      {:fixture_recovered, ^reference, _failure} -> :unconfirmed
+      {:fixture_recovered, ^reference, :ok} ->
+        :confirmed
+
+      {:fixture_recovered, ^reference, :pending} ->
+        :unconfirmed
+
+      {:fixture_recovered, ^reference, _failure} ->
+        :unconfirmed
     after
-      15_000 -> :unconfirmed
+      15_000 ->
+        send(guardian, :contain_fixture)
+        :unconfirmed
     end
   end
 
@@ -221,13 +287,69 @@ defmodule NewYou.Proof.P805 do
     request
   end
 
+  # The worker uses the owner's environment lease but a distinct connection,
+  # observation scope and cleanup identities. Record its identities in the
+  # lease as a fallback if the worker terminates before its own teardown.
+  def independent_fixture_task(callback) when is_function(callback, 0) do
+    fixture = Process.get({__MODULE__, :fixture})
+    true = P805Fixture.owned?(fixture)
+    owner = self()
+    reference = make_ref()
+
+    task =
+      Task.async(fn ->
+        receive do
+          {^owner, ^reference} ->
+            FixtureFailure.protect(:worker, fn -> run_independent_fixture(fixture, callback) end)
+        end
+      end)
+
+    :ok = register_cleanup_worker(task.pid)
+    send(task.pid, {owner, reference})
+    task
+  end
+
+  defp run_independent_fixture(fixture, callback) do
+    Process.put({__MODULE__, :cleanup_fallback}, fixture)
+    projection_key = "p817_test_" <> Ecto.UUID.generate()
+    :ok = P805Fixture.track(fixture, :foreign_projection, projection_key)
+    Process.put({NewYou.Analytics, :p817_test_projection_key}, projection_key)
+
+    NewYou.Proof.FixtureObservation.with_scope(fn ->
+      Sandbox.unboxed_run(Repo, fn ->
+        try do
+          callback.()
+        after
+          cleanup(projection_key)
+        end
+      end)
+    end)
+  end
+
   def track_operation(operation), do: track(%{operation_id: operation})
+
+  @doc false
+  @spec track_webhook_receipt_digest(binary()) :: :ok
+  def track_webhook_receipt_digest(<<_::256>> = digest) do
+    guardian = Process.get({__MODULE__, :guardian})
+    true = is_pid(guardian)
+    register_fixture_value(guardian, :webhook_receipt_digest, digest)
+  end
 
   defp track(request) do
     guardian = Process.get({__MODULE__, :guardian})
 
     if is_pid(guardian) do
       register_fixture_value(guardian, :operation, request.operation_id)
+    end
+
+    if fallback = Process.get({__MODULE__, :cleanup_fallback}) do
+      :ok = P805Fixture.track(fallback, :foreign_operation, request.operation_id)
+
+      if request[:email] do
+        {:ok, email} = Identity.Email.canonicalize(request.email)
+        :ok = P805Fixture.track(fallback, :foreign_email, email)
+      end
     end
 
     Process.put({__MODULE__, :operations}, [
@@ -252,17 +374,114 @@ defmodule NewYou.Proof.P805 do
     end
   end
 
-  defp start_fixture_guardian(previous, projection_key, cleanup_hook) do
+  defp start_fixture_guardian(fixture) do
     owner = self()
+    launch_checkpoint = Process.get({__MODULE__, :launch_checkpoint})
 
-    {pid, monitor} =
-      spawn_monitor(fn ->
-        owner_monitor = Process.monitor(owner)
-        fixture_guardian(owner, owner_monitor, previous, projection_key, cleanup_hook, [], [])
-      end)
+    spawn_monitor(fn ->
+      Process.flag(:trap_exit, true)
+      owner_monitor = Process.monitor(owner)
 
-    {pid, monitor}
+      state = %{
+        fixture: fixture,
+        owner: owner,
+        owner_monitor: owner_monitor,
+        monitors: %{},
+        failed?: false,
+        launch_checkpoint: launch_checkpoint,
+        ports: %{}
+      }
+
+      FixtureFailure.protect(:guardian, fn -> fixture_guardian(state) end)
+    end)
   end
+
+  @doc false
+  def register_cleanup_worker(worker) when is_pid(worker) do
+    guardian = Process.get({__MODULE__, :guardian})
+
+    if is_pid(guardian) do
+      reference = make_ref()
+      send(guardian, {:track_cleanup_worker, self(), reference, worker})
+
+      receive do
+        {:cleanup_worker_tracked, ^reference} -> :ok
+      after
+        5_000 -> raise "P8-05 fixture guardian did not register cleanup worker"
+      end
+    else
+      :ok
+    end
+  end
+
+  @doc false
+  def open_restart_port(guardian, executable, options) when is_pid(guardian) do
+    reference = make_ref()
+    send(guardian, {:open_restart_port, self(), reference, executable, options})
+
+    receive do
+      {:restart_port, ^reference, result} -> result
+    after
+      5_000 -> {:error, :unconfirmed}
+    end
+  end
+
+  @doc "Safe diagnostic view of the current TEST fixture's retained synthetic scope."
+  def fixture_status, do: P805Fixture.info()
+
+  @doc "Reconcile the exact quarantined fixture only after recorded workers and OS groups have stopped."
+  def reconcile_fixture(reference) when is_reference(reference) do
+    guardian =
+      case P805Fixture.info() do
+        %{reference: ^reference, guardian: guardian} -> guardian
+        _ -> nil
+      end
+
+    result = P805Fixture.reconcile(reference, &cleanup_retained_fixture/1)
+    if result == :ok and is_pid(guardian), do: send(guardian, :fixture_reconciled)
+    result
+  end
+
+  defp cleanup_retained_fixture(fixture) do
+    Sandbox.unboxed_run(Repo, fn ->
+      cleanup_fixture_rows(fixture, fixture.projection_key)
+      :ok = SelfTest.cleanup_manifest!(connections_released: true, locks_released: true)
+    end)
+  end
+
+  defp cleanup_fixture_rows(fixture, projection_key) do
+    cleanup(
+      fixture.operations ++ fixture.foreign_operations,
+      fixture.emails ++ fixture.foreign_emails,
+      projection_key,
+      fixture.cleanup_hook,
+      fixture.webhook_receipt_digests
+    )
+
+    Enum.each(fixture.foreign_projections, fn key ->
+      :ok = cleanup_test_oban_queue(key)
+      :ok = cleanup_test_analytics_projection(key)
+    end)
+  end
+
+  defp await_registered_workers(guardian, monitor)
+       when is_pid(guardian) and is_reference(monitor) do
+    reference = make_ref()
+    send(guardian, {:await_cleanup_workers, self(), reference})
+
+    receive do
+      {:cleanup_workers_finished, ^reference, result} ->
+        result
+
+      {:DOWN, ^monitor, :process, ^guardian, _} = event ->
+        send(self(), event)
+        :unconfirmed
+    after
+      5_000 -> :pending
+    end
+  end
+
+  defp await_registered_workers(_, _), do: :confirmed
 
   defp stop_fixture_guardian(guardian, monitor) do
     send(guardian, :fixture_complete)
@@ -274,111 +493,196 @@ defmodule NewYou.Proof.P805 do
     end
   end
 
-  defp fixture_guardian(
-         owner,
-         owner_monitor,
-         previous,
-         projection_key,
-         cleanup_hook,
-         operations,
-         emails
-       ) do
+  defp fixture_guardian(state) do
     receive do
-      {:track, ^owner, reference, :operation, operation} ->
+      {:track_cleanup_worker, owner, reference, worker} when owner == state.owner ->
+        :ok = P805Fixture.worker(state.fixture, worker)
+        monitor = Process.monitor(worker)
+        send(owner, {:cleanup_worker_tracked, reference})
+        fixture_guardian(%{state | monitors: Map.put(state.monitors, monitor, worker)})
+
+      {:open_restart_port, worker, reference, executable, options} ->
+        {result, state} = open_tracked_port(state, worker, executable, options)
+        send(worker, {:restart_port, reference, result})
+        fixture_guardian(state)
+
+      {:await_cleanup_workers, owner, reference} when owner == state.owner ->
+        {result, state} = wait_fixture_workers(state, System.monotonic_time(:millisecond) + 4_000)
+        send(owner, {:cleanup_workers_finished, reference, result})
+        fixture_guardian(state)
+
+      {:track, owner, reference, kind, value} when owner == state.owner ->
+        :ok = P805Fixture.track(state.fixture, kind, value)
         send(owner, {:fixture_tracked, reference})
+        fixture_guardian(state)
 
-        fixture_guardian(
-          owner,
-          owner_monitor,
-          previous,
-          projection_key,
-          cleanup_hook,
-          [operation | operations],
-          emails
-        )
+      {:fixture_values, owner, reference} when owner == state.owner ->
+        fixture = P805Fixture.info()
+        send(owner, {:fixture_values, reference, fixture.operations, fixture.emails})
+        fixture_guardian(state)
 
-      {:track, ^owner, reference, :email, email} ->
-        send(owner, {:fixture_tracked, reference})
+      {:recover_fixture, owner, reference} when owner == state.owner ->
+        {result, state} = wait_fixture_workers(state, System.monotonic_time(:millisecond) + 4_000)
+        recovered = if result == :pending, do: :pending, else: settle_retained_fixture(state)
+        send(owner, {:fixture_recovered, reference, recovered})
+        fixture_guardian(state)
 
-        fixture_guardian(
-          owner,
-          owner_monitor,
-          previous,
-          projection_key,
-          cleanup_hook,
-          operations,
-          [email | emails]
-        )
+      :contain_fixture ->
+        contain_fixture_workers(state)
 
-      {:fixture_values, ^owner, reference} ->
-        send(owner, {:fixture_values, reference, Enum.uniq(operations), Enum.uniq(emails)})
-
-        fixture_guardian(
-          owner,
-          owner_monitor,
-          previous,
-          projection_key,
-          cleanup_hook,
-          operations,
-          emails
-        )
-
-      {:recover_fixture, ^owner, reference} ->
-        result =
-          try do
-            cleanup_orphaned_fixture(operations, emails, projection_key, cleanup_hook)
-          rescue
-            error -> {:error, error.__struct__}
-          catch
-            kind, _reason -> {:error, kind}
-          end
-
-        send(owner, {:fixture_recovered, reference, result})
-
-        fixture_guardian(
-          owner,
-          owner_monitor,
-          previous,
-          projection_key,
-          cleanup_hook,
-          operations,
-          emails
-        )
-
-      :fixture_complete ->
-        Process.demonitor(owner_monitor, [:flush])
+      :fixture_reconciled ->
         :ok
 
-      {:DOWN, ^owner_monitor, :process, ^owner, _reason} ->
-        try do
-          cleanup_orphaned_fixture(operations, emails, projection_key, cleanup_hook)
-        after
-          restore_environment(previous)
-        end
+      :fixture_complete ->
+        if P805Fixture.active?(state.fixture), do: contain_fixture_workers(state), else: :ok
+
+      {:DOWN, monitor, :process, owner, _reason}
+      when monitor == state.owner_monitor and owner == state.owner ->
+        contain_fixture_workers(state)
+
+      {:DOWN, monitor, :process, _worker, reason} ->
+        fixture_guardian(record_fixture_worker_down(state, monitor, reason))
+
+      {port, _event} = event when is_port(port) ->
+        if worker = state.ports[port], do: send(worker, event)
+        fixture_guardian(state)
+
+      {:EXIT, _port, _reason} ->
+        fixture_guardian(state)
     end
   end
 
-  defp restore_environment(previous) do
-    Enum.each(previous, fn
-      {key, {:ok, value}} -> Application.put_env(:new_you, key, value)
-      {key, :error} -> Application.delete_env(:new_you, key)
-    end)
+  defp open_tracked_port(state, worker, executable, options) do
+    with true <- worker in Map.values(state.monitors) and Process.alive?(state.owner),
+         {:ok, launch} <- P805Fixture.begin_external(state.fixture) do
+      open_reserved_port(state, worker, launch, executable, options)
+    else
+      _ -> {{:error, :unconfirmed}, state}
+    end
+  rescue
+    _ -> {{:error, :unconfirmed}, state}
+  catch
+    _, _ -> {{:error, :unconfirmed}, state}
   end
 
-  defp cleanup_orphaned_fixture(operations, emails, projection_key, cleanup_hook) do
-    :ok = Sandbox.checkout(Repo, sandbox: false)
+  defp open_reserved_port(state, worker, launch, executable, options) do
+    case open_external_port(executable, options) do
+      {:ok, port} ->
+        :ok = P805Fixture.opened(state.fixture, launch, port)
+        launch_checkpoint(state, :opened, port)
+        {:os_pid, pid} = Port.info(port, :os_pid)
+        :ok = P805Fixture.port(state.fixture, launch, port, pid)
+        {:ok, ^port} = transfer_fixture_port(port, worker)
+        :ok = P805Fixture.settle_external(state.fixture, launch, :started)
+        {{:ok, port}, %{state | ports: Map.put(state.ports, port, worker)}}
 
-    try do
-      cleanup(operations, emails, projection_key, cleanup_hook)
-      :ok = SelfTest.cleanup_manifest!(connections_released: true, locks_released: true)
-    after
-      :ok = Sandbox.checkin(Repo)
+      {:error, :not_started} ->
+        :ok = P805Fixture.settle_external(state.fixture, launch, :not_started)
+        {{:error, :not_started}, state}
+    end
+  end
+
+  defp open_external_port(executable, options) do
+    {:ok, Port.open({:spawn_executable, executable}, options)}
+  rescue
+    # Synchronous validation and missing/non-executable files prove no child started.
+    # Exceptions in later registration/transfer must retain this reservation.
+    ArgumentError ->
+      {:error, :not_started}
+
+    error in ErlangError ->
+      if error.original in [:enoent, :eacces],
+        do: {:error, :not_started},
+        else: reraise(error, __STACKTRACE__)
+  end
+
+  defp launch_checkpoint(state, stage, port) do
+    if is_function(state.launch_checkpoint, 2), do: state.launch_checkpoint.(stage, port)
+  end
+
+  defp transfer_fixture_port(port, worker) do
+    true = Port.connect(port, worker)
+    Process.unlink(port)
+    {:ok, port}
+  rescue
+    _ ->
+      if Port.info(port), do: Port.close(port)
+      :error
+  end
+
+  defp record_fixture_worker_down(state, monitor, reason) do
+    if Map.has_key?(state.monitors, monitor) do
+      %{
+        state
+        | monitors: Map.delete(state.monitors, monitor),
+          failed?: state.failed? or reason != :normal
+      }
+    else
+      state
+    end
+  end
+
+  defp wait_fixture_workers(state, deadline) do
+    if map_size(state.monitors) == 0 do
+      {if(state.failed?, do: :unconfirmed, else: :confirmed), state}
+    else
+      receive do
+        {:DOWN, monitor, :process, _worker, reason} when is_map_key(state.monitors, monitor) ->
+          wait_fixture_workers(record_fixture_worker_down(state, monitor, reason), deadline)
+
+        {:open_restart_port, worker, reference, _executable, _options} ->
+          send(worker, {:restart_port, reference, {:error, :unconfirmed}})
+          wait_fixture_workers(state, deadline)
+      after
+        max(deadline - System.monotonic_time(:millisecond), 0) -> {:pending, state}
+      end
+    end
+  end
+
+  defp settle_retained_fixture(state) do
+    case P805Fixture.finish(state.fixture, &cleanup_retained_fixture/1) do
+      :ok -> :ok
+      {:error, _} -> :unconfirmed
+    end
+  end
+
+  defp contain_fixture_workers(state) do
+    failed_cleanup? = match?(%{quarantine_reason: :cleanup_failed}, P805Fixture.info())
+
+    case P805Fixture.quarantine(state.fixture) do
+      :ok -> contain_active_fixture_workers(state, failed_cleanup?)
+      {:error, :stale_fixture} -> :ok
+    end
+  end
+
+  defp contain_active_fixture_workers(state, failed_cleanup?) do
+    {result, state} = wait_fixture_workers(state, System.monotonic_time(:millisecond) + 4_000)
+
+    if not failed_cleanup? and result != :pending and settle_retained_fixture(state) == :ok do
+      :ok
+    else
+      # No polling or assertion-based override. A new explicit reconciliation
+      # rechecks the retained workers/OS targets and retries this exact scope.
+      receive do
+        :fixture_reconciled ->
+          :ok
+
+        {:DOWN, monitor, :process, _worker, reason} ->
+          contain_fixture_workers(record_fixture_worker_down(state, monitor, reason))
+
+        {:open_restart_port, worker, reference, _executable, _options} ->
+          send(worker, {:restart_port, reference, {:error, :unconfirmed}})
+          contain_fixture_workers(state)
+      end
     end
   end
 
   def check(case_id, assertion, observed, expected \\ true) do
+    # Record the fixed assertion label and match only, before expect! raises.
+    # Aggregate failures then retain the failing guard without raw values.
+    SelfTest.observe_manifest!(case_id <> "." <> assertion, observed === expected)
     SelfTest.expect_manifest!(case_id <> "." <> assertion, observed, expected)
-    SelfTest.observe_manifest!(case_id <> "." <> assertion, observed == expected)
+    :ok
   end
 
   defp execute("p805.accepted" = id) do
@@ -488,7 +792,7 @@ defmodule NewYou.Proof.P805 do
       reference = make_ref()
 
       {worker, monitor} =
-        Scenario.spawn(scenario, :registration, fn ->
+        Scenario.spawn_credential(scenario, :registration, fn ->
           :ok = Sandbox.checkout(Repo, sandbox: false)
 
           try do
@@ -667,7 +971,7 @@ defmodule NewYou.Proof.P805 do
       :ok = CutPoints.arm(scenario, "transaction.after_commit", :registration, :terminate)
 
       {worker, worker_monitor} =
-        Scenario.spawn(scenario, :registration, fn ->
+        Scenario.spawn_credential(scenario, :registration, fn ->
           :ok = Sandbox.checkout(Repo, sandbox: false)
 
           try do
@@ -697,7 +1001,7 @@ defmodule NewYou.Proof.P805 do
       consumed = CutPoints.verify_consumed(scenario)
 
       {reader, reader_monitor} =
-        Scenario.spawn(scenario, :recovery, fn ->
+        Scenario.spawn_credential(scenario, :recovery, fn ->
           :ok = Sandbox.checkout(Repo, sandbox: false)
 
           try do
@@ -959,34 +1263,14 @@ defmodule NewYou.Proof.P805 do
     end
   end
 
-  # Identifier snapshots bound observations to writes after this synchronous
-  # fixture began. They never authorise cleanup. Unboxed proofs require
-  # exclusive TEST access; sandbox callers also retain their transaction isolation.
+  # Child identifiers come from fixture-owned writes, independently of parent
+  # associations. Captured IDs select observations and never authorize cleanup.
   @doc false
-  def capture_consequence_ids do
-    Map.new([:tokens, :nonces, :jobs], fn kind ->
-      {table, column, _type} = consequence_key(kind)
-      %{rows: rows} = Repo.query!("SELECT #{column} FROM #{table}")
-      {kind, Enum.map(rows, &hd/1)}
-    end)
-  end
+  def capture_consequence_ids, do: NewYou.Proof.FixtureObservation.snapshot()
 
   @doc false
-  def new_consequence_ids(baseline, kind) do
-    {table, column, type} = consequence_key(kind)
-
-    %{rows: rows} =
-      Repo.query!(
-        "SELECT #{column} FROM #{table} WHERE NOT (#{column} = ANY($1::#{type}[]))",
-        [Map.fetch!(baseline, kind)]
-      )
-
-    Enum.map(rows, &hd/1)
-  end
-
-  defp consequence_key(:tokens), do: {"tokens", "jti", "text"}
-  defp consequence_key(:nonces), do: {"communications_envelope_nonces", "nonce", "bytea"}
-  defp consequence_key(:jobs), do: {"oban_jobs", "id", "bigint"}
+  def new_consequence_ids(baseline, kind),
+    do: NewYou.Proof.FixtureObservation.new_ids(baseline, kind)
 
   defp scoped_counts(operations, emails) do
     operations = operations |> Enum.uniq() |> Enum.map(&Ecto.UUID.dump!/1)
@@ -1211,34 +1495,61 @@ defmodule NewYou.Proof.P805 do
     end
   end
 
-  defp with_rejected_insert(table, callback) do
-    suffix = System.unique_integer([:positive])
-    name = "p805_fault_#{suffix}"
+  @doc """
+  Reject inserts only on the caller's checked-out proof connection.
 
-    try do
-      Repo.query!("CREATE TEMP SEQUENCE #{name}")
+  The callback receives a rollback-resistant reached probe. Call outside a
+  transaction; the callback may start transactions. Temporary function/sequence
+  dependencies also remove the owned trigger if that connection terminates.
+  """
+  def with_rejected_insert(table, callback, occurrence \\ 1)
+      when table in @fault_tables and is_integer(occurrence) and occurrence > 0 do
+    if Repo.in_transaction?(), do: raise("proof insertion cut requires no enclosing transaction")
 
-      Repo.query!("""
-      CREATE FUNCTION pg_temp.#{name}() RETURNS trigger LANGUAGE plpgsql AS $$
-      BEGIN
-        PERFORM nextval('pg_temp.#{name}');
-        RAISE EXCEPTION 'bounded proof insertion cut' USING ERRCODE = '23514';
-      END; $$
-      """)
+    # Keep the SQL client checked out throughout the callback. DBConnection's
+    # ownership proxy disconnects an active client on abrupt owner death, so
+    # PostgreSQL removes its temporary objects and dependent trigger together.
+    Repo.checkout(fn ->
+      name = "p805_fault_" <> String.replace(Ecto.UUID.generate(), "-", "")
+      previous = scalar("SELECT current_setting('newyou.proof_cut', true)")
 
-      Repo.query!("SELECT set_config('newyou.proof_cut', $1, false)", [name])
+      if is_pid(Process.get({__MODULE__, :guardian})) do
+        Process.put({__MODULE__, :fault_names}, [
+          name | Process.get({__MODULE__, :fault_names}, [])
+        ])
+      end
 
-      Repo.query!(
-        "CREATE TRIGGER #{name} BEFORE INSERT ON #{table} FOR EACH ROW WHEN (current_setting('newyou.proof_cut', true) = '#{name}') EXECUTE FUNCTION pg_temp.#{name}()"
-      )
+      try do
+        Repo.query!("CREATE TEMP SEQUENCE #{name}")
 
-      callback.(fn -> scalar("SELECT is_called FROM pg_temp.#{name}") end)
-    after
-      Repo.query!("DROP TRIGGER IF EXISTS #{name} ON #{table}")
-      Repo.query!("DROP FUNCTION IF EXISTS pg_temp.#{name}()")
-      Repo.query!("DROP SEQUENCE IF EXISTS pg_temp.#{name}")
-      Repo.query!("RESET newyou.proof_cut")
-    end
+        Repo.query!("""
+        CREATE FUNCTION pg_temp.#{name}() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN
+          IF nextval('pg_temp.#{name}') = #{occurrence} THEN
+            RAISE EXCEPTION 'bounded proof insertion cut' USING ERRCODE = '23514';
+          END IF;
+          RETURN NEW;
+        END; $$
+        """)
+
+        Repo.query!("SELECT set_config('newyou.proof_cut', $1, false)", [name])
+
+        Repo.query!(
+          "CREATE TRIGGER #{name} BEFORE INSERT ON #{table} FOR EACH ROW WHEN (current_setting('newyou.proof_cut', true) = '#{name}') EXECUTE FUNCTION pg_temp.#{name}()"
+        )
+
+        callback.(fn ->
+          scalar("SELECT is_called AND last_value >= #{occurrence} FROM pg_temp.#{name}")
+        end)
+      after
+        Repo.query!("DROP TRIGGER IF EXISTS #{name} ON #{table}")
+        Repo.query!("DROP FUNCTION IF EXISTS pg_temp.#{name}()")
+        Repo.query!("DROP SEQUENCE IF EXISTS pg_temp.#{name}")
+        # PostgreSQL retains an empty custom-setting placeholder after RESET.
+        # Both missing and empty mean inactive; preserve any actual prior cut.
+        Repo.query!("SELECT set_config('newyou.proof_cut', $1, false)", [previous || ""])
+      end
+    end)
   end
 
   # Fixture teardown only, never an application mutation interface. PMR
@@ -1246,12 +1557,32 @@ defmodule NewYou.Proof.P805 do
   defp cleanup(projection_key) do
     operations = Process.get({__MODULE__, :operations}, [])
     emails = Process.get({__MODULE__, :emails}, [])
-    cleanup(operations, emails, projection_key, Process.get({__MODULE__, :fixture_cleanup_hook}))
+
+    cleanup(
+      operations,
+      emails,
+      projection_key,
+      Process.get({__MODULE__, :fixture_cleanup_hook}),
+      []
+    )
+
     Process.delete({__MODULE__, :operations})
     Process.delete({__MODULE__, :emails})
   end
 
-  defp cleanup(operations, emails, projection_key, cleanup_hook) do
+  defp cleanup_publications(emails) do
+    if scalar("SELECT to_regclass('temperament_assessment_publications') IS NOT NULL") do
+      for table <-
+            ~w(audit_assessment_publications content_assessment_publications temperament_assessment_publications) do
+        Repo.query!(
+          "DELETE FROM #{table} WHERE author_id IN (SELECT id FROM accounts WHERE email = ANY($1::text[]))",
+          [emails]
+        )
+      end
+    end
+  end
+
+  defp cleanup(operations, emails, projection_key, cleanup_hook, webhook_receipt_digests) do
     if is_function(cleanup_hook, 0), do: cleanup_hook.()
     :ok = cleanup_test_oban_queue(projection_key)
     :ok = cleanup_test_analytics_projection(projection_key)
@@ -1267,7 +1598,30 @@ defmodule NewYou.Proof.P805 do
         [emails]
       )
 
-    operations = Enum.uniq(operations ++ Enum.map(discovered, &hd/1))
+    # Dashboard drafts use server-generated IDs. Only remove offers created by
+    # this fixture's actors, never an existing offer observed in their history.
+    Repo.query!(
+      "DELETE FROM audit_pricing_outcomes WHERE attempt_id IN (SELECT id FROM audit_pricing_attempts WHERE actor_id IN (SELECT id FROM accounts WHERE email = ANY($1::text[])))",
+      [emails]
+    )
+
+    %{rows: drafts} =
+      Repo.query!(
+        """
+        DELETE FROM audit_pricing_attempts
+        WHERE actor_id IN (SELECT id FROM accounts WHERE email = ANY($1::text[]))
+        RETURNING CASE WHEN operation = 'draft' THEN result_id END
+        """,
+        [emails]
+      )
+
+    Repo.query!(
+      "DELETE FROM audit_pricing_denials WHERE actor_id IN (SELECT id FROM accounts WHERE email = ANY($1::text[]))",
+      [emails]
+    )
+
+    draft_ids = for [id] when not is_nil(id) <- drafts, do: id
+    operations = Enum.uniq(operations ++ Enum.map(discovered, &hd/1) ++ draft_ids)
 
     %{rows: nonces} =
       Repo.query!(
@@ -1356,6 +1710,30 @@ defmodule NewYou.Proof.P805 do
       operations
     ])
 
+    cleanup_publications(emails)
+
+    for table <- ~w(audit_candidate_events content_candidate_approvals) do
+      Repo.query!(
+        "DELETE FROM #{table} WHERE review_id IN (SELECT id FROM content_candidate_reviews WHERE author_id IN (SELECT id FROM accounts WHERE email = ANY($1::text[])))",
+        [emails]
+      )
+    end
+
+    for table <- ~w(audit_candidate_events temperament_candidate_approvals) do
+      Repo.query!(
+        "DELETE FROM #{table} WHERE review_id IN (SELECT id FROM temperament_candidate_reviews WHERE author_id IN (SELECT id FROM accounts WHERE email = ANY($1::text[])))",
+        [emails]
+      )
+    end
+
+    for table <-
+          ~w(content_candidate_reviews temperament_candidate_reviews temperament_candidates) do
+      Repo.query!(
+        "DELETE FROM #{table} WHERE author_id IN (SELECT id FROM accounts WHERE email = ANY($1::text[]))",
+        [emails]
+      )
+    end
+
     Repo.query!(
       "DELETE FROM identity_grants WHERE subject_account_id IN (SELECT id FROM accounts WHERE email = ANY($1::text[])) OR target_account_id IN (SELECT id FROM accounts WHERE email = ANY($1::text[])) OR approver_account_id IN (SELECT id FROM accounts WHERE email = ANY($1::text[]))",
       [emails]
@@ -1426,7 +1804,383 @@ defmodule NewYou.Proof.P805 do
         :ok
       end)
 
+    cleanup_fixture_refunds(operations, webhook_receipt_digests)
+    cleanup_fixture_disputes(operations, webhook_receipt_digests)
+    cleanup_paystack_disputes(operations)
+
+    if operations != [] do
+      Repo.query!(
+        """
+        DELETE FROM oban_jobs
+        WHERE worker = 'NewYou.Commerce.Workers.ReadPaystackRefund' AND
+          args->'primary_key'->>'id' IN (
+            SELECT i.id::text FROM commerce_paystack_refund_intents i
+            JOIN commerce_plan_purchases p ON p.id = i.purchase_id
+            WHERE p.operation_id = ANY($1::uuid[])
+          )
+        """,
+        [operations]
+      )
+
+      Repo.query!(
+        """
+        DELETE FROM commerce_paystack_refund_unresolved_observations
+        WHERE intent_id IN (
+          SELECT i.id FROM commerce_paystack_refund_intents i
+          JOIN commerce_plan_purchases p ON p.id = i.purchase_id
+          WHERE p.operation_id = ANY($1::uuid[])
+        )
+        """,
+        [operations]
+      )
+
+      Repo.query!(
+        """
+        DELETE FROM commerce_paystack_refund_receipts
+        WHERE intent_id IN (
+          SELECT i.id FROM commerce_paystack_refund_intents i
+          JOIN commerce_plan_purchases p ON p.id = i.purchase_id
+          WHERE p.operation_id = ANY($1::uuid[])
+        )
+        """,
+        [operations]
+      )
+
+      Repo.query!(
+        """
+        DELETE FROM commerce_paystack_refund_intents
+        WHERE purchase_id IN (
+          SELECT id FROM commerce_plan_purchases WHERE operation_id = ANY($1::uuid[])
+        )
+        """,
+        [operations]
+      )
+
+      Repo.query!(
+        """
+        DELETE FROM commerce_synthetic_collection_receipts WHERE collection_id IN (
+          SELECT c.collection_id FROM commerce_synthetic_collections c WHERE c.source_id IN (
+            SELECT id FROM commerce_synthetic_correction_orders WHERE operation_id = ANY($1::uuid[])
+            UNION SELECT id FROM commerce_plan_purchases WHERE operation_id = ANY($1::uuid[])
+          )
+        )
+        """,
+        [operations]
+      )
+
+      Repo.query!(
+        """
+        DELETE FROM commerce_synthetic_correction_receipts WHERE correction_id IN (
+          SELECT c.id FROM commerce_synthetic_corrections c WHERE c.source_id IN (
+            SELECT id FROM commerce_synthetic_correction_orders WHERE operation_id = ANY($1::uuid[])
+            UNION SELECT id FROM commerce_plan_purchases WHERE operation_id = ANY($1::uuid[])
+          )
+        )
+        """,
+        [operations]
+      )
+
+      Repo.query!(
+        """
+        DELETE FROM commerce_synthetic_corrections WHERE source_id IN (
+          SELECT id FROM commerce_synthetic_correction_orders WHERE operation_id = ANY($1::uuid[])
+          UNION SELECT id FROM commerce_plan_purchases WHERE operation_id = ANY($1::uuid[])
+        )
+        """,
+        [operations]
+      )
+
+      Repo.query!(
+        "DELETE FROM entitlements_plan_rights WHERE purchase_id IN (SELECT id FROM commerce_synthetic_correction_orders WHERE operation_id = ANY($1::uuid[]))",
+        [operations]
+      )
+
+      Repo.query!(
+        "DELETE FROM commerce_synthetic_excess_claims WHERE source_id IN (SELECT id FROM commerce_synthetic_correction_orders WHERE operation_id = ANY($1::uuid[]))",
+        [operations]
+      )
+
+      Repo.query!(
+        "DELETE FROM commerce_synthetic_collections WHERE source_id IN (SELECT id FROM commerce_synthetic_correction_orders WHERE operation_id = ANY($1::uuid[]))",
+        [operations]
+      )
+
+      Repo.query!(
+        "DELETE FROM commerce_synthetic_correction_orders WHERE operation_id = ANY($1::uuid[])",
+        [operations]
+      )
+
+      Repo.query!(
+        "DELETE FROM commerce_synthetic_excess_claims WHERE source_id IN (SELECT id FROM commerce_plan_purchases WHERE operation_id = ANY($1::uuid[]))",
+        [operations]
+      )
+
+      Repo.query!(
+        "DELETE FROM commerce_synthetic_collections WHERE source_id IN (SELECT id FROM commerce_plan_purchases WHERE operation_id = ANY($1::uuid[]))",
+        [operations]
+      )
+
+      Repo.query!(
+        "DELETE FROM oban_jobs WHERE args->'primary_key'->>'id' IN (SELECT c.id::text FROM commerce_payment_consequences c JOIN commerce_plan_purchases p ON p.id = c.purchase_id WHERE p.operation_id = ANY($1::uuid[]))",
+        [operations]
+      )
+
+      Repo.query!(
+        "DELETE FROM entitlements_plan_rights WHERE purchase_id IN (SELECT id FROM commerce_plan_purchases WHERE operation_id = ANY($1::uuid[]))",
+        [operations]
+      )
+
+      Repo.query!(
+        "DELETE FROM commerce_payment_consequences WHERE purchase_id IN (SELECT id FROM commerce_plan_purchases WHERE operation_id = ANY($1::uuid[]))",
+        [operations]
+      )
+
+      cleanup_paystack_excess_sources(operations)
+
+      Repo.query!(
+        "DELETE FROM commerce_verified_payments WHERE purchase_id IN (SELECT id FROM commerce_plan_purchases WHERE operation_id = ANY($1::uuid[]))",
+        [operations]
+      )
+
+      Repo.query!(
+        "DELETE FROM commerce_assessment_admissions WHERE purchase_id IN (SELECT id FROM commerce_plan_purchases WHERE operation_id = ANY($1::uuid[]))",
+        [operations]
+      )
+    end
+
+    cleanup_hosted_fixture_evidence(operations, webhook_receipt_digests)
+
+    if operations != [] do
+      Repo.query!(
+        """
+        DELETE FROM commerce_hosted_dispatches
+        WHERE attempt_id IN (
+          SELECT attempt_id FROM commerce_plan_purchases WHERE operation_id = ANY($1::uuid[])
+        )
+        """,
+        [operations]
+      )
+
+      Repo.query!("DELETE FROM commerce_plan_purchases WHERE operation_id = ANY($1::uuid[])", [
+        operations
+      ])
+
+      Repo.query!("DELETE FROM commerce_purchase_quotes WHERE operation_id = ANY($1::uuid[])", [
+        operations
+      ])
+
+      Repo.query!("DELETE FROM commerce_allocation_approvals WHERE offer_id = ANY($1::uuid[])", [
+        operations
+      ])
+
+      Repo.query!("DELETE FROM commerce_offer_versions WHERE id = ANY($1::uuid[])", [operations])
+    end
+
+    for table <-
+          ~w(entitlements_assessment_credit_evidence temperament_assessment_delivery_evidence temperament_declarations) do
+      Repo.query!(
+        "DELETE FROM #{table} WHERE recipient_id IN (SELECT id FROM accounts WHERE email = ANY($1::text[]))",
+        [emails]
+      )
+    end
+
+    Repo.query!(
+      "DELETE FROM privacy_synthetic_deletion_scopes WHERE subject_id IN (SELECT id FROM accounts WHERE email = ANY($1::text[]))",
+      [emails]
+    )
+
     Repo.query!("DELETE FROM accounts WHERE email = ANY($1::text[])", [emails])
+  end
+
+  defp cleanup_fixture_refunds([], []), do: :ok
+
+  defp cleanup_fixture_refunds(operations, webhook_receipt_digests) do
+    Repo.query!(
+      """
+      WITH removed_refunds AS (
+        DELETE FROM commerce_fixture_refunds
+        WHERE purchase_id IN (
+          SELECT id FROM commerce_plan_purchases WHERE operation_id = ANY($1::uuid[])
+        )
+        RETURNING id, reference
+      ),
+      removed_receipts AS (
+        DELETE FROM commerce_fixture_refund_receipts
+        WHERE reference IN (SELECT reference FROM removed_refunds) OR
+              requested_reference IN (SELECT reference FROM removed_refunds) OR
+              (source = 'webhook' AND digest = ANY($2::bytea[]))
+        RETURNING id
+      )
+      DELETE FROM oban_jobs
+      WHERE queue = 'commerce_fixture_refund' AND (
+        args->'primary_key'->>'id' IN (SELECT id::text FROM removed_receipts) OR
+        args->'primary_key'->>'id' IN (SELECT id::text FROM removed_refunds)
+      )
+      """,
+      [operations, webhook_receipt_digests]
+    )
+  end
+
+  defp cleanup_fixture_disputes([], []), do: :ok
+
+  defp cleanup_fixture_disputes(operations, webhook_receipt_digests) do
+    Repo.query!(
+      "DELETE FROM commerce_paystack_dispute_exceptions WHERE digest = ANY($1::bytea[])",
+      [webhook_receipt_digests]
+    )
+
+    for table <- ~w(privacy_fixture_dispute_purpose_events privacy_fixture_dispute_purposes) do
+      Repo.query!("DELETE FROM #{table} WHERE source_operation_id = ANY($1::uuid[])", [operations])
+    end
+
+    Repo.query!(
+      """
+      WITH owned_payments AS (
+        SELECT v.id FROM commerce_verified_payments v
+        JOIN commerce_plan_purchases p ON p.id = v.purchase_id
+        WHERE p.operation_id = ANY($1::uuid[])
+      ),
+      removed_disclosures AS (
+        DELETE FROM audit_fixture_dispute_disclosures
+        WHERE operation_id = ANY($1::uuid[])
+      ),
+      removed_disputes AS (
+        DELETE FROM commerce_fixture_disputes
+        WHERE payment_id IN (SELECT id FROM owned_payments)
+        RETURNING id
+      ),
+      removed_receipts AS (
+        DELETE FROM commerce_fixture_dispute_receipts
+        WHERE payment_id IN (SELECT id FROM owned_payments) OR
+              (source = 'webhook' AND digest = ANY($2::bytea[]))
+        RETURNING id
+      )
+      DELETE FROM oban_jobs
+      WHERE queue = 'commerce_fixture_dispute' AND (
+        args->'primary_key'->>'id' IN (SELECT id::text FROM removed_receipts) OR
+        args->'primary_key'->>'id' IN (SELECT id::text FROM removed_disputes)
+      )
+      """,
+      [operations, webhook_receipt_digests]
+    )
+  end
+
+  defp cleanup_paystack_disputes([]), do: :ok
+
+  defp cleanup_paystack_disputes(operations) do
+    Repo.query!(
+      """
+      WITH owned_payments AS (
+        SELECT id FROM commerce_verified_payments
+        WHERE purchase_id IN (
+          SELECT id FROM commerce_plan_purchases WHERE operation_id = ANY($1::uuid[])
+        )
+      ), removed_cases AS (
+        DELETE FROM commerce_paystack_dispute_cases
+        WHERE payment_id IN (SELECT id FROM owned_payments)
+        RETURNING id
+      )
+      DELETE FROM oban_jobs
+      WHERE worker IN (
+        'NewYou.Commerce.Workers.ReadPaystackDisputeCase',
+        'NewYou.Commerce.Workers.DeliverPaystackDisputeCase'
+      ) AND
+        args->'primary_key'->>'id' IN (SELECT id::text FROM removed_cases)
+      """,
+      [operations]
+    )
+
+    Repo.query!(
+      """
+      DELETE FROM commerce_paystack_dispute_receipts
+      WHERE payment_id IN (
+        SELECT id FROM commerce_verified_payments
+        WHERE purchase_id IN (
+          SELECT id FROM commerce_plan_purchases WHERE operation_id = ANY($1::uuid[])
+        )
+      )
+      """,
+      [operations]
+    )
+  end
+
+  defp cleanup_paystack_excess_sources(operations) do
+    Repo.query!(
+      """
+      DELETE FROM commerce_verified_payments
+      WHERE collection_kind = 'excess' AND provider_receipt_id IS NOT NULL AND purchase_id IN (
+        SELECT id FROM commerce_plan_purchases WHERE operation_id = ANY($1::uuid[])
+      )
+      """,
+      [operations]
+    )
+
+    Repo.query!(
+      """
+      DELETE FROM commerce_hosted_payment_receipts
+      WHERE excess_verify_operation_id IN (
+        SELECT c.id FROM commerce_paystack_excess_verify_claims c
+        JOIN commerce_paystack_excess_bindings b ON b.id = c.binding_id
+        JOIN commerce_verified_payments v ON v.id = b.primary_payment_id
+        JOIN commerce_plan_purchases p ON p.id = v.purchase_id
+        WHERE p.operation_id = ANY($1::uuid[])
+      )
+      """,
+      [operations]
+    )
+
+    Repo.query!(
+      """
+      DELETE FROM commerce_paystack_excess_verify_claims
+      WHERE binding_id IN (
+        SELECT b.id FROM commerce_paystack_excess_bindings b
+        JOIN commerce_verified_payments v ON v.id = b.primary_payment_id
+        JOIN commerce_plan_purchases p ON p.id = v.purchase_id
+        WHERE p.operation_id = ANY($1::uuid[])
+      )
+      """,
+      [operations]
+    )
+
+    Repo.query!(
+      """
+      DELETE FROM commerce_paystack_excess_bindings
+      WHERE primary_payment_id IN (
+        SELECT v.id FROM commerce_verified_payments v
+        JOIN commerce_plan_purchases p ON p.id = v.purchase_id
+        WHERE p.operation_id = ANY($1::uuid[])
+      )
+      """,
+      [operations]
+    )
+  end
+
+  defp cleanup_hosted_fixture_evidence([], []), do: :ok
+
+  defp cleanup_hosted_fixture_evidence(operations, webhook_receipt_digests) do
+    Repo.query!(
+      """
+      WITH dispatches AS (
+        SELECT d.reference, d.attempt_id
+        FROM commerce_hosted_dispatches d
+        JOIN commerce_plan_purchases p ON p.attempt_id = d.attempt_id
+        WHERE p.operation_id = ANY($1::uuid[])
+      ),
+      removed_receipts AS (
+        DELETE FROM commerce_hosted_payment_receipts
+        WHERE reference IN (SELECT reference FROM dispatches) OR
+              requested_reference IN (SELECT reference FROM dispatches) OR
+              (source = 'webhook' AND digest = ANY($2::bytea[]))
+        RETURNING id
+      )
+      DELETE FROM oban_jobs
+      WHERE queue = 'commerce_fixture' AND (
+        args->'primary_key'->>'attempt_id' IN (SELECT attempt_id::text FROM dispatches) OR
+        args->'primary_key'->>'id' IN (SELECT id::text FROM removed_receipts)
+      )
+      """,
+      [operations, webhook_receipt_digests]
+    )
   end
 
   defp cleanup_test_oban_queue("p817_test_" <> suffix) when suffix != "" do

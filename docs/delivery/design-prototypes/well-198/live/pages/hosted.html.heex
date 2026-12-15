@@ -1,0 +1,24 @@
+<div class="grid md:grid-cols-[minmax(0,5fr)_minmax(0,4fr)]">
+  <section class="space-y-4 pb-6 md:pr-10">
+    <.progress locale={@locale} current="payment" />
+    <h1
+      tabindex="-1"
+      phx-mounted={Phoenix.LiveView.JS.focus()}
+      class="break-words text-4xl font-design-bold"
+    >
+      {text(@locale, "hosted")}
+    </h1>
+    <p>{text(@locale, "hostedNote")}</p>
+    <div class="flex flex-wrap gap-3">
+      <.secondary_button
+        :for={entry <- @exits}
+        id={"exit-#{entry}"}
+        phx-click="exit"
+        phx-value-entry={entry}
+      >
+        {text(@locale, entry)}
+      </.secondary_button>
+    </div>
+  </section>
+  <.summary {assigns} />
+</div>

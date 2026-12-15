@@ -8,7 +8,17 @@ defmodule NewYou.Identity.Recovery do
   import Kernel, except: [binding: 1]
   require Ash.Query
   alias AshAuthentication.{Jwt, Jwt.Config}
-  alias NewYou.Identity.{Account, Token, RecoveryCase, Session, DeviceAssurance, IdentityGrant}
+
+  alias NewYou.Identity.{
+    Account,
+    Token,
+    RecoveryCase,
+    Session,
+    DeviceAssurance,
+    IdentityGrant,
+    PrimaryEmailChange
+  }
+
   alias NewYou.{Audit, Communications, Identity}
 
   @enabled Mix.env() in [:dev, :test] and
@@ -26,61 +36,141 @@ defmodule NewYou.Identity.Recovery do
     Communications.MessageIntent
   ]
 
-  defmacrop checkpoint do
+  defmacrop trace(stage) do
     if Mix.env() == :test do
-      quote do: NewYou.Proof.RegistrationSeam.checkpoint()
+      quote do: NewYou.Proof.RecoverySeam.trace(unquote(stage))
     else
       quote do: :ok
     end
   end
 
+  defmacrop lease_stage(stage) do
+    if Mix.env() == :test do
+      quote do: NewYou.Proof.RecoveryLease.stage(unquote(stage))
+    else
+      quote do: :ok
+    end
+  end
+
+  defmacrop budget_stage(stage) do
+    if Mix.env() == :test do
+      quote do: NewYou.Proof.RecoveryBudget.stage(unquote(stage))
+    else
+      quote do: :ok
+    end
+  end
+
+  defmacrop checkpoint do
+    if Mix.env() == :test do
+      quote do
+        NewYou.Proof.RecoverySeam.trace(:checkpoint)
+        NewYou.Proof.RegistrationSeam.checkpoint()
+      end
+    else
+      quote do: :ok
+    end
+  end
+
+  defmacrop trace_transition_failure(action, result) do
+    if Mix.env() == :test do
+      quote do
+        if unquote(action) == :await_proof and match?({:error, _}, unquote(result)),
+          do: NewYou.Proof.RecoverySeam.trace(:await_proof_rejected)
+      end
+    else
+      quote do: :ok
+    end
+  end
+
+  @doc false
+  @spec request_transaction_timeout_ms() :: pos_integer()
+  def request_transaction_timeout_ms, do: 350
+
+  @doc """
+  Start or resume a recovery request with a neutral result. Unusable input,
+  unavailable proof fixtures and accepted requests all return `:ok`.
+  The request itself grants no recovery assurance.
+  """
+  @spec request(term(), term(), term(), Identity.recovery_context()) :: :ok
+  def request(email, locale, operation_id, context \\ :p8_15)
+
   if @enabled do
-    @spec request(term(), term(), term()) :: :ok
-    def request(email, locale, operation_id) do
+    def request(email, locale, operation_id, context) do
       started = System.monotonic_time(:millisecond)
 
       try do
         with {:ok, email} <- NewYou.Identity.Email.canonicalize(email),
-             true <- locale in ["en", "af"],
+             true <- locale in ["en", "af"] and allowed_entry?(email, context),
              {:ok, operation_id} <- Ecto.UUID.cast(operation_id) do
-          transaction(fn -> request_locked(email, locale, operation_id) end, timeout: 250)
+          lease_stage(:before_transact)
+
+          result =
+            transaction(
+              fn ->
+                lease_stage(:transaction_entered)
+                lease_stage(:request_locked)
+                trace(:transaction_entered)
+                request_locked(email, locale, operation_id, context)
+              end,
+              timeout: request_transaction_timeout_ms()
+            )
+
+          lease_stage(:finished)
+
+          case result do
+            {:ok, _} -> trace(:transaction_returned)
+            _ -> trace(:transaction_error)
+          end
         end
       rescue
-        _ -> :ok
+        _ -> trace(:transaction_exception)
       after
+        budget_stage(:padding)
         Process.sleep(max(500 - (System.monotonic_time(:millisecond) - started), 0))
       end
 
       :ok
     end
   else
-    @spec request(term(), term(), term()) :: :ok
-    def request(_email, _locale, _operation_id), do: :ok
+    def request(_email, _locale, _operation_id, _context), do: :ok
   end
 
-  defp request_locked(email, locale, operation_id) do
+  defp allowed_entry?(_email, :p8_15), do: true
+
+  defp allowed_entry?(email, :well183),
+    do:
+      Application.get_env(:new_you, :fp001_development_entry) == true and
+        String.ends_with?(email, "@example.test")
+
+  defp allowed_entry?(_email, _context), do: false
+
+  defp request_locked(email, locale, operation_id, context) do
     with {:ok, %Account{} = account} <-
            Account
            |> Ash.Query.filter(email == ^email)
            |> Ash.Query.lock(:for_update)
            |> Ash.read_one(authorize?: false),
+         :ok <- trace(:account_locked),
+         :ok <- budget_stage(:case_lookup),
          true <- account.account_status == :open and account.credential_status == :active,
          {:ok, prior} <-
            RecoveryCase
            |> Ash.Query.filter(operation_id == ^operation_id)
            |> Ash.read_one(authorize?: false) do
-      reuse_or_start(prior, account, locale, operation_id)
+      reuse_or_start(prior, account, locale, operation_id, context)
     else
       _ -> unavailable()
     end
   end
 
   defp reuse_or_start(
-         %RecoveryCase{account_id: id} = recovery,
+         %RecoveryCase{account_id: id, entry_context: context, locale: original_locale} = recovery,
          %{id: id} = account,
-         _locale,
-         _operation_id
-       ) do
+         locale,
+         _operation_id,
+         context
+       )
+       when context == :p8_15 or locale == original_locale do
     cond do
       recovery.state in @terminal ->
         {:ok, :pending}
@@ -95,27 +185,30 @@ defmodule NewYou.Identity.Recovery do
     end
   end
 
-  defp reuse_or_start(%RecoveryCase{}, _account, _locale, _operation_id), do: unavailable()
+  defp reuse_or_start(%RecoveryCase{}, _account, _locale, _operation_id, _context),
+    do: unavailable()
 
-  defp reuse_or_start(nil, account, locale, operation_id) do
+  defp reuse_or_start(nil, account, locale, operation_id, context) do
     current =
       RecoveryCase
       |> Ash.Query.filter(account_id == ^account.id and state not in ^@terminal)
       |> Ash.read_one!(authorize?: false)
 
-    start_or_resume(current, account, locale, operation_id)
+    start_or_resume(current, account, locale, operation_id, context)
   end
 
-  defp start_or_resume(nil, account, locale, operation_id),
-    do: start_case(account, locale, operation_id)
+  defp start_or_resume(nil, account, locale, operation_id, context),
+    do: start_case(account, locale, operation_id, context)
 
-  defp start_or_resume(current, account, locale, operation_id) do
+  defp start_or_resume(current, account, locale, operation_id, context) do
     if DateTime.compare(now(), current.expires_at) == :lt do
-      resume_verified_channel(current, account)
+      if current.entry_context == context and (context == :p8_15 or current.locale == locale),
+        do: resume_verified_channel(current, account),
+        else: {:ok, :pending}
     else
       with {:ok, _} <- transition(current, :expire, %{terminated_at: now()}),
            :ok <- revoke_case_proof(current) do
-        start_case(account, locale, operation_id)
+        start_case(account, locale, operation_id, context)
       end
     end
   end
@@ -127,9 +220,12 @@ defmodule NewYou.Identity.Recovery do
          %{state: :held_manual_review, satisfied_assurance: 0, proof_jti: nil} = recovery,
          %{email_verified?: true} = account
        ) do
+    lease_stage(:resume_verified_channel)
+
     if recovery.account_binding ==
          binding(%{account | email_verified?: false}, recovery.required_assurance) and
          recovery.required_assurance >= required_assurance(account) do
+      trace(:resume_verified_channel)
       issue_proof(account, recovery)
     else
       {:ok, :pending}
@@ -156,7 +252,7 @@ defmodule NewYou.Identity.Recovery do
     end
   end
 
-  defp start_case(account, locale, operation_id) do
+  defp start_case(account, locale, operation_id, context) do
     required = required_assurance(account)
 
     with {:ok, recovery} <-
@@ -168,6 +264,7 @@ defmodule NewYou.Identity.Recovery do
                required_assurance: required,
                account_binding: binding(account, required),
                locale: locale,
+               entry_context: context,
                expires_at: DateTime.add(now(), 3600, :second),
                history: [%{"state" => "requested", "version" => 0}]
              },
@@ -205,6 +302,8 @@ defmodule NewYou.Identity.Recovery do
   end
 
   defp issue_proof(account, recovery) do
+    lease_stage(:issue_proof)
+
     with {:ok, bearer, claims} <-
            Joken.generate_and_sign(
              Config.default_claims(Account, token_lifetime: {15, :minutes}),
@@ -215,6 +314,7 @@ defmodule NewYou.Identity.Recovery do
              },
              Config.token_signer(Account)
            ),
+         :ok <- budget_stage(:token),
          {:ok, proof} <-
            Ash.create(
              Token,
@@ -223,20 +323,27 @@ defmodule NewYou.Identity.Recovery do
              authorize?: false,
              context: %{ash_authentication: %{user: account}}
            ),
+         :ok <- budget_stage(:communications),
          {:ok, _} <-
-           Communications.establish_recovery(%{
-             source_operation_id: recovery.operation_id,
-             source_reference: proof.jti,
-             destination: account.email,
-             destination_provenance: "identity_recovery_issuance",
-             destination_authorized_at: proof.created_at,
-             locale: recovery.locale
-           }),
+           Communications.establish_recovery(
+             %{
+               source_operation_id: recovery.operation_id,
+               source_reference: proof.jti,
+               destination: account.email,
+               destination_provenance: "identity_recovery_issuance",
+               destination_authorized_at: proof.created_at,
+               locale: recovery.locale
+             },
+             recovery.entry_context
+           ),
+         :ok <- trace(:await_proof),
+         :ok <- lease_stage(:binding),
          {:ok, _} <-
            transition(recovery, :await_proof, %{
              proof_jti: proof.jti,
              account_binding: binding(account, recovery.required_assurance)
            }) do
+      budget_stage(:commit)
       checkpoint()
       {:ok, :pending}
     else
@@ -244,42 +351,49 @@ defmodule NewYou.Identity.Recovery do
     end
   end
 
-  @spec delivery(term(), term(), term()) :: {:ok, binary()} | {:error, atom()}
+  @doc """
+  Serialize a current proof for trusted Communications use inside its delivery
+  transaction. The bearer is transient. An invalid source and unavailable
+  delivery authority have separate results.
+  """
+  @spec delivery(term(), term(), term()) ::
+          {:ok, binary()} | {:error, :source_invalid | :capability_unavailable}
   def delivery(reference, destination, locale) do
-    with {:ok, _recovery, proof} <- delivery_source(reference, destination, locale),
+    with {:ok, account, recovery, proof} <- delivery_source(reference, destination, locale),
+         :ok <- verify_delivery_binding(account, recovery),
          {:ok, bearer, claims} <-
            Joken.encode_and_sign(proof.recovery_claims, Config.token_signer(Account)),
          true <- claims == proof.recovery_claims,
          {:ok, ^claims, Account} <- Jwt.verify(bearer, Account) do
       {:ok, bearer}
     else
+      {:error, :capability_unavailable} = unavailable -> unavailable
       _ -> {:error, :source_invalid}
     end
-  rescue
-    _ -> {:error, :capability_unavailable}
   end
 
   @doc false
-  @spec delivery_eligibility(term(), term(), term(), term()) :: :ok | {:error, :source_invalid}
-  def delivery_eligibility(reference, destination, locale, operation_id) do
-    with {:ok, recovery, _proof} <- delivery_source(reference, destination, locale),
-         true <- recovery.operation_id == operation_id do
-      :ok
-    else
-      _ -> {:error, :source_invalid}
+  @spec delivery_eligibility(term(), term(), term(), term(), Identity.recovery_context()) ::
+          :ok | {:error, :source_invalid | :capability_unavailable}
+  def delivery_eligibility(reference, destination, locale, operation_id, context) do
+    case delivery_source(reference, destination, locale) do
+      {:ok, account, %{operation_id: ^operation_id, entry_context: ^context} = recovery, _proof} ->
+        verify_delivery_binding(account, recovery)
+
+      _ ->
+        {:error, :source_invalid}
     end
-  rescue
-    _ -> {:error, :source_invalid}
   end
 
   @doc false
-  @spec notice_eligibility(term(), term(), term()) :: :ok | {:error, :source_invalid}
-  def notice_eligibility(reference, locale, completion_id) do
+  @spec notice_eligibility(term(), term(), term(), Identity.recovery_context()) ::
+          :ok | {:error, :source_invalid}
+  def notice_eligibility(reference, locale, completion_id, context) do
     with {:ok, _account, recovery, _proof} <- lock_delivery_source(reference),
          true <- recovery.state == :completed and recovery.completion_id == completion_id,
          true <- not is_nil(recovery.completed_at) and not is_nil(recovery.terminated_at),
          true <- recovery.satisfied_assurance >= recovery.required_assurance,
-         true <- recovery.locale == locale do
+         true <- recovery.locale == locale and recovery.entry_context == context do
       :ok
     else
       _ -> {:error, :source_invalid}
@@ -290,14 +404,26 @@ defmodule NewYou.Identity.Recovery do
 
   defp delivery_source(reference, destination, locale) do
     with {:ok, account, recovery, proof} <- lock_delivery_source(reference),
-         true <- current?(recovery, account) and recovery.state == :proof_pending,
+         true <- current_account?(recovery, account) and recovery.state == :proof_pending,
          true <- DateTime.compare(now(), recovery.expires_at) == :lt,
          true <- proof.purpose == "recovery" and DateTime.compare(now(), proof.expires_at) == :lt,
          true <- account.email_verified? and account.email == destination,
          true <- recovery.locale == locale do
-      {:ok, recovery, proof}
+      {:ok, account, recovery, proof}
     else
       _ -> {:error, :source_invalid}
+    end
+  end
+
+  defp verify_delivery_binding(account, recovery) do
+    case binding_secret() do
+      {:ok, secret} ->
+        if recovery.account_binding == binding(account, recovery.required_assurance, secret),
+          do: :ok,
+          else: {:error, :source_invalid}
+
+      :error ->
+        {:error, :capability_unavailable}
     end
   end
 
@@ -316,7 +442,28 @@ defmodule NewYou.Identity.Recovery do
     end
   end
 
-  @spec run(atom(), map()) :: {:ok, atom() | map()} | {:error, :recovery_unavailable}
+  @doc """
+  Dispatch an Identity recovery action outside an existing Account transaction.
+  Claimant actions revalidate the proof and entry context under lock. Manual
+  actions use the separate scoped review and completion path. Disabled builds
+  return `{:error, :recovery_unavailable}`.
+  """
+  @spec run(
+          :submit_recovery_proof
+          | :complete_recovery
+          | :cancel_recovery
+          | :approve_manual_recovery
+          | :complete_manual_recovery,
+          map()
+        ) ::
+          {:ok,
+           :accepted
+           | :held
+           | :completed
+           | :already_completed
+           | :cancelled
+           | %{status: :approved, version: pos_integer()}}
+          | {:error, :recovery_unavailable}
   def run(operation, request) do
     with true <- :erlang.andalso(@enabled, is_map(request)),
          false <- Ash.DataLayer.in_transaction?(Account) do
@@ -349,32 +496,49 @@ defmodule NewYou.Identity.Recovery do
     with {:ok, account} <- lock_account(locator.account_id),
          {:ok, recovery} <- lock_case(locator.recovery_case_id),
          {:ok, proof} <- token(locator.jti, true),
-         true <- proof.recovery_claims == claims and recovery.proof_jti == proof.jti do
+         true <- proof.recovery_claims == claims and recovery.proof_jti == proof.jti,
+         true <- matches_entry?(recovery, account, request) do
       claimant_locked(operation, request, operation_id, recovery, account, proof)
     else
       _ -> unavailable()
     end
   end
 
+  defp matches_entry?(%{entry_context: :p8_15}, _account, request),
+    do: Map.get(request, :entry_context, :p8_15) == :p8_15
+
+  defp matches_entry?(%{entry_context: :well183, locale: locale}, account, request),
+    do:
+      request[:entry_context] == :well183 and request[:locale] == locale and
+        allowed_entry?(account.email, :well183)
+
   defp claimant_locked(
          :complete_recovery,
-         _request,
+         request,
          id,
-         %{state: :completed, completion_id: id},
-         _account,
+         %{state: :completed, completion_id: id} = recovery,
+         account,
          _proof
-       ),
-       do: {:ok, :already_completed}
+       ) do
+    if recovery.entry_context == :p8_15 or
+         (current?(recovery, account) and current_replacement?(request[:password], account)),
+       do: {:ok, :already_completed},
+       else: unavailable()
+  end
 
   defp claimant_locked(
          :submit_recovery_proof,
          _request,
          id,
-         %{proof_acceptance_id: id, state: state},
-         _account,
-         %{purpose: "recovery_consumed"}
+         %{proof_acceptance_id: id, state: state} = recovery,
+         account,
+         %{purpose: "recovery_consumed"} = proof
        )
-       when state not in @terminal, do: {:ok, :accepted}
+       when state not in @terminal do
+    if recovery.entry_context == :p8_15 or current_proof?(recovery, account, proof),
+      do: proof_outcome(recovery),
+      else: unavailable()
+  end
 
   defp claimant_locked(:cancel_recovery, _request, _id, %{state: :cancelled}, _account, _proof),
     do: {:ok, :cancelled}
@@ -384,7 +548,8 @@ defmodule NewYou.Identity.Recovery do
       recovery.state in @terminal ->
         unavailable()
 
-      DateTime.compare(now(), recovery.expires_at) != :lt ->
+      DateTime.compare(now(), recovery.expires_at) != :lt or
+          (recovery.entry_context == :well183 and DateTime.compare(now(), proof.expires_at) != :lt) ->
         terminate(recovery, proof, :expire, :expired)
 
       not current?(recovery, account) ->
@@ -392,6 +557,15 @@ defmodule NewYou.Identity.Recovery do
 
       true ->
         fresh_claimant_action(operation, request, id, recovery, account, proof)
+    end
+  end
+
+  defp current_replacement?(password, account) do
+    with true <- is_binary(password) and byte_size(password) in 1..1024,
+         {:ok, strategy} <- AshAuthentication.Info.strategy(Account, :password) do
+      strategy.hash_provider.valid?(password, account.hashed_password)
+    else
+      _ -> false
     end
   end
 
@@ -424,11 +598,19 @@ defmodule NewYou.Identity.Recovery do
     do: terminate(recovery, proof, :cancel, :cancelled)
 
   defp accept_assurance(account, recovery) do
-    with {:ok, _} <- graduate_assurance(account, recovery) do
+    with {:ok, advanced} <- graduate_assurance(account, recovery) do
       checkpoint()
-      {:ok, :accepted}
+      proof_outcome(advanced)
     end
   end
+
+  defp current_proof?(recovery, account, proof),
+    do:
+      DateTime.compare(now(), recovery.expires_at) == :lt and
+        DateTime.compare(now(), proof.expires_at) == :lt and current?(recovery, account)
+
+  defp proof_outcome(%{entry_context: :well183, state: :held_manual_review}), do: {:ok, :held}
+  defp proof_outcome(_recovery), do: {:ok, :accepted}
 
   defp graduate_assurance(account, %{required_assurance: 2} = recovery),
     do: hold_case(account, recovery)
@@ -450,6 +632,7 @@ defmodule NewYou.Identity.Recovery do
 
   defp ensure_hold(account, recovery) do
     with {:ok, held} <- Ash.update(account, %{}, action: :hold_for_recovery, authorize?: false),
+         :ok <- PrimaryEmailChange.terminalize_for_security_hold(held),
          {:ok, _} <-
            Audit.establish_identity_security_obligation(%{
              source_operation_id: recovery.operation_id,
@@ -469,10 +652,11 @@ defmodule NewYou.Identity.Recovery do
 
   @doc false
   def finish(recovery, account, proof, password, operation_id, authority) do
-    with true <- is_binary(password) and byte_size(password) in 1..1024,
+    with true <- recovery.entry_context == :p8_15 or is_nil(authority),
+         true <- is_binary(password) and byte_size(password) in 1..1024,
          {:ok, strategy} <- AshAuthentication.Info.strategy(Account, :password),
          false <- strategy.hash_provider.valid?(password, account.hashed_password),
-         {:ok, _} <-
+         {:ok, updated_account} <-
            Ash.update(account, %{password: password},
              action: :replace_password,
              authorize?: false
@@ -480,14 +664,17 @@ defmodule NewYou.Identity.Recovery do
          :ok <- invalidate_sessions_and_devices(account.id),
          :ok <- Identity.invalidate_registration_operations(account.id),
          {:ok, _} <-
-           Communications.establish_recovery_notice(%{
-             source_operation_id: operation_id,
-             source_reference: proof.jti,
-             destination: account.email,
-             destination_provenance: "identity_recovery_completion",
-             destination_authorized_at: now(),
-             locale: recovery.locale
-           }),
+           Communications.establish_recovery_notice(
+             %{
+               source_operation_id: operation_id,
+               source_reference: proof.jti,
+               destination: account.email,
+               destination_provenance: "identity_recovery_completion",
+               destination_authorized_at: now(),
+               locale: recovery.locale
+             },
+             recovery.entry_context
+           ),
          {:ok, _} <-
            Audit.establish_identity_security_obligation(%{
              source_operation_id: operation_id,
@@ -505,6 +692,7 @@ defmodule NewYou.Identity.Recovery do
          {:ok, _} <-
            transition(recovery, :finish, %{
              completion_id: operation_id,
+             account_binding: completion_binding(recovery, updated_account),
              completed_at: now(),
              terminated_at: now(),
              satisfied_assurance: recovery.required_assurance
@@ -515,6 +703,11 @@ defmodule NewYou.Identity.Recovery do
       _ -> unavailable()
     end
   end
+
+  defp completion_binding(%{entry_context: :well183} = recovery, updated_account),
+    do: binding(updated_account, recovery.required_assurance)
+
+  defp completion_binding(recovery, _updated_account), do: recovery.account_binding
 
   @doc false
   def invalidate_sessions_and_devices(id) do
@@ -580,37 +773,52 @@ defmodule NewYou.Identity.Recovery do
 
   @doc false
   def transition(recovery, action, attrs) do
+    lease_stage(:transition)
     event = %{"action" => Atom.to_string(action), "version" => recovery.version + 1}
 
-    Ash.update(recovery, Map.put(attrs, :history, recovery.history ++ [event]),
-      action: action,
-      authorize?: false
-    )
+    result =
+      Ash.update(recovery, Map.put(attrs, :history, recovery.history ++ [event]),
+        action: action,
+        authorize?: false
+      )
+
+    trace_transition_failure(action, result)
+    result
   end
 
   @doc false
   def current?(recovery, account),
     do:
+      current_account?(recovery, account) and
+        recovery.account_binding == binding(account, recovery.required_assurance)
+
+  defp current_account?(recovery, account),
+    do:
       recovery.account_id == account.id and account.account_status == :open and
         account.credential_status == :active and
-        recovery.account_binding == binding(account, recovery.required_assurance) and
         recovery.required_assurance >= required_assurance(account)
 
   @doc false
-  # The final digest member is case-owned required assurance. Its v1 encoding
-  # also preserves existing case bindings without retaining an Account-wide floor.
   def binding(account, required_assurance) do
+    {:ok, secret} = binding_secret()
+    binding(account, required_assurance, secret)
+  end
+
+  defp binding_secret do
     {:ok, {module, opts}} = AshAuthentication.Info.authentication_tokens_signing_secret(Account)
 
-    {:ok, secret} =
-      AshAuthentication.Secret.secret_for(
-        module,
-        [:authentication, :tokens, :signing_secret],
-        Account,
-        opts,
-        %{}
-      )
+    AshAuthentication.Secret.secret_for(
+      module,
+      [:authentication, :tokens, :signing_secret],
+      Account,
+      opts,
+      %{}
+    )
+  end
 
+  # The final digest member is case-owned required assurance. Its v1 encoding
+  # also preserves existing case bindings without retaining an Account-wide floor.
+  defp binding(account, required_assurance, secret) do
     :crypto.mac(
       :hmac,
       :sha256,

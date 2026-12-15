@@ -1,0 +1,46 @@
+<div class="grid md:grid-cols-[minmax(0,5fr)_minmax(0,4fr)]">
+  <section class="space-y-4 pb-6 md:pr-10">
+    <.progress locale={@locale} current="detailsStep" />
+    <h1
+      tabindex="-1"
+      phx-mounted={Phoenix.LiveView.JS.focus()}
+      class="break-words text-4xl font-design-bold"
+    >
+      {text(@locale, "checkout")}
+    </h1>
+    <form id="details" phx-submit="review" novalidate class="space-y-6">
+      <fieldset class="space-y-3">
+        <legend class="mb-2 text-xl font-design-bold">{text(@locale, "people")}</legend>
+        <p>{text(@locale, "payer")}<br />{text(@locale, "recipient")}</p>
+        <.design_field
+          id="email"
+          name="email"
+          type="email"
+          label={text(@locale, "email")}
+          value={@email}
+          required
+          autocomplete="off"
+          error={text(@locale, @errors[:email])}
+        />
+        <.secondary_button phx-click="sample">{text(@locale, "useSample")}</.secondary_button>
+      </fieldset>
+      <fieldset class="space-y-3">
+        <legend class="mb-2 text-xl font-design-bold">{text(@locale, "payment")}</legend>
+        <p>{text(@locale, "disclosure")}</p>
+        <p class="text-sm">{text(@locale, "legal")}</p>
+        <.design_checkbox
+          id="reviewed"
+          name="reviewed"
+          label={text(@locale, "acknowledge")}
+          checked={@reviewed}
+          error={text(@locale, @errors[:reviewed])}
+        />
+      </fieldset>
+      <div class="flex flex-wrap gap-3">
+        <.primary_button type="submit">{text(@locale, "nextReview")}</.primary_button>
+        <.secondary_button phx-click="cart">{text(@locale, "back")}</.secondary_button>
+      </div>
+    </form>
+  </section>
+  <.summary {assigns} />
+</div>

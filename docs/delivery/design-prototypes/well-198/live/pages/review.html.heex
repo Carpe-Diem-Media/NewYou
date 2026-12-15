@@ -1,0 +1,22 @@
+<div class="grid md:grid-cols-[minmax(0,5fr)_minmax(0,4fr)]">
+  <section class="space-y-4 pb-6 md:pr-10">
+    <.progress locale={@locale} current="reviewStep" />
+    <h1
+      tabindex="-1"
+      phx-mounted={Phoenix.LiveView.JS.focus()}
+      class="break-words text-4xl font-design-bold"
+    >
+      {text(@locale, "reviewOrder")}
+    </h1>
+    <h2 class="text-xl font-design-bold">{text(@locale, "people")}</h2>
+    <p>{text(@locale, "payer")}<br />{@email}<br />{text(@locale, "recipient")}</p>
+    <h2 class="text-xl font-design-bold">{text(@locale, "payment")}</h2>
+    <p>{text(@locale, "disclosure")}</p>
+    <p class="text-sm">{text(@locale, "legal")}</p>
+    <div class="flex flex-wrap gap-3">
+      <.primary_button id="handoff" phx-click="handoff">{text(@locale, "continue")}</.primary_button>
+      <.secondary_button phx-click="checkout">{text(@locale, "editDetails")}</.secondary_button>
+    </div>
+  </section>
+  <.summary {assigns} />
+</div>

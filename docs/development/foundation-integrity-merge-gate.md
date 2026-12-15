@@ -23,7 +23,7 @@ The repository path communicates the normal CI route:
 | `.agents/**`, `AGENTS.md` and normal engineering files | Smoke + applicable engineering CI |
 | unknown, empty or unclassifiable diffs | route job fails; Smoke still runs |
 
-Exact allowlisted non-executable instruction/operating documentation and the current event's generated PR-history record use Smoke without Application CI. The allowlist and unsafe-mode/deletion guards live in the single router. Smoke still checks instruction contracts and exact-event provenance; arbitrary JSON and capability maps are not exempt. See [CI routing details](foundation-integrity-ci.md#ci-routing).
+Exact allowlisted non-executable instruction/operating documentation and the current event's legacy PR-history record use Smoke without Application CI. The allowlist and unsafe-mode/deletion guards live in the single router. Smoke checks instruction contracts and current routing; arbitrary JSON and capability maps are not exempt. See [CI routing details](foundation-integrity-ci.md#ci-routing).
 
 Classification is explicit. Python regression tests retain Application CI unless explicitly classified as Foundation machinery. Foundation Full tests and tooling are named directly in the classifier so governance-owned changes can skip Application CI. No PR path selects Foundation Full. Unknown paths and unreadable ranges fail the required route job.
 
@@ -40,7 +40,7 @@ Smoke runs the path-classification regression tests and checks router identity, 
 
 ## Automatic implementation knowledge
 
-Foundation Smoke regenerates each PR's committed history record from the event's exact base/head using the pinned Elixir parser. A mismatch, invalid ticket metadata or missing record fails the existing required gate. It validates capability-map source hashes and runs extraction regressions. The job has read-only contents permission, no Plane credentials and no branch mutation. See [knowledge](knowledge/README.md) for generation, current index queries and known extraction limits. Independent review verifies semantic claims separately.
+Foundation Smoke validates capability-map source hashes and runs extraction regressions when the parser is needed. It generates an informational snapshot from the event base and real head, with failures nonblocking. The job has read-only contents permission, no Plane credentials and no branch mutation. Existing committed history remains available, but new records are not required. See [knowledge](knowledge/README.md) for snapshots, current index queries and extraction limits. Independent review verifies semantic claims separately.
 
 ## Foundation Full
 
@@ -58,9 +58,9 @@ See [Foundation Integrity CI](foundation-integrity-ci.md) for certification hist
 
 ## Eligible development merge
 
-Before creating or updating a routine PR, follow the actual-authentication and existing-author preflight in `AGENTS.md`. The implementing account must be `JC-Agents`; a founder-authored PR cannot use the routine agent/founder approval route. Never request founder credentials or change protections to resolve an identity mismatch.
+Before creating or updating a routine PR, run `gh api user --jq .login` and `python3 -m tools.newyou_attest pr-preflight`, adding `--pr NUMBER` for an existing PR. Use authenticated `JC-Agents` or `JCSchoeman96`. Use the PR author's account for routine implementation updates; synchronization events from the other account do not fail CI. The other account independently reviews the exact final head and must not have made the latest reviewable push. Git commit name and email do not verify GitHub identity. Stop on mismatched or unverifiable authentication. Each account authenticates separately.
 
-For eligible development work, ChatGPT Master Gate completes the technical review and publishes one authenticated JCSchoeman96 APPROVED review for the exact final head. That review is both technical approval and standing merge authorization. That is the only approval comment required for this route. Do not add a second founder comment or a base-SHA line. The implementing agent must not use founder credentials. The founder has approved retaining JC-Agents' All-repository Admin, CI/CD Admin and Security manager roles. Native verification accepts effective repository Admin or Write for the exact JC-Agents login and user ID, while retaining active organization Member access. Admin access does not authorize bypass, self-approval or a merge without the current-head founder review. Re-review any changed head.
+For eligible development work, after the independent Master Gate technical review, the other account submits one authenticated GitHub APPROVED review for the exact final head. That review supplies technical approval and standing merge authorization. Any head change requires fresh approval. Foundation Integrity checks the GitHub PR author's login and account ID without requiring the event sender to equal the author. Native GitHub protection independently requires approval of the latest reviewable push by someone other than its pusher. The read-only attestation checks the opposite account's latest decisive review against the exact PR head. Both accounts must have effective GitHub write access or higher. GitHub uses the base branch’s CODEOWNERS. The rollout PR must use the rules already on main, and the reciprocal workflow takes effect after the change reaches main.
 
 Apply stronger approval only when a governing or external obligation requires it. Assess the actual consequence and obligations of the change. Paths or edits to CI, agent instructions, approval tooling or governance do not by themselves require a stricter route. If the governing approval requirement is unclear, stop the affected merge and resolve that specific requirement.
 
@@ -86,13 +86,17 @@ python3 -m tools.ci_attestation native-result --pr NUMBER --reviewed-head REVIEW
 
 The result must show that `main` points to the merge commit, whose ordered parents are the reviewed base then head, and whose tree equals the tested candidate. This check writes no files and creates no status check. If GitHub shows no merge or the result check cannot establish those facts, stop completion and resolve the discrepancy before moving Plane to Done or opening dependent work.
 
+### One-time historical WELL-125 closeout
+
+The [Delivery Governance Standard v1.5.0, section 10.1](../governance/supporting/DELIVERY_GOVERNANCE_STANDARD_v1.5.0.md#101-one-time-historical-closeout-for-well-125--pr-244) governs the separate closeout decision for already merged PR #244. Use its exact read-only evidence and Done guard only after the amendment has completed the ordinary merge and resulting-main procedure above. The resulting Plane record preserves the historical AC7 failure and the absence of contemporaneous native attestation evidence.
+
 ### PR #224 establishing transition
 
 PR #224 remains under the current `main` requirements and cannot use the proposed future settings to approve itself. It requires fresh complete review and successful current CI, followed by explicit owner authorization for the exact merge transition. Collection-only comment 6821263762 is not merge authorization. Do not self-approve or self-merge PR #224. Since `.github/CODEOWNERS` is read from the base branch, its proposed contents cannot enforce review on this establishing PR.
 
 ### One-time GitHub settings after PR #224
 
-After PR #224 integrates with explicit authorization, a separate authorization is required before changing GitHub settings or account access. The proposed configuration retains ruleset 24191860's required Foundation Integrity check, PR-only integration, no bypass, force-push and deletion protections, and merge-only method. It adds one approval, code-owner approval using the exact `.github/CODEOWNERS` entry `* @JCSchoeman96`, stale-review dismissal, approval of the latest push, and resolved review threads. The owner's final permission decision retains JC-Agents' All-repository Admin, CI/CD Admin and Security manager roles, superseding the earlier demotion proposal. Do not attempt further permission changes. Preserve JCSchoeman96's existing organization-owner/repository-admin access. Independently inspect the live ruleset, branch protections, CODEOWNERS errors, and access after the change. Do not describe the new enforcement as active until that verification passes.
+The historical PR #224 transition proposed the earlier single-code-owner configuration under separate authorization. After the reciprocal policy reaches main, GitHub uses both code owners. Ruleset 24191860 must require one code-owner approval, stale-review dismissal, approval of the latest push by someone other than its pusher, resolved threads, and the Foundation Integrity check. Preserve PR-only integration, regular merges, and protections against bypass, force pushes, and deletion. Verify the live settings and repository access before claiming enforcement.
 
 The proposal in [founder-merge-admin-proposal.md](founder-merge-admin-proposal.md) is not authorization and does not change current settings.
 

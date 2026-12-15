@@ -1,0 +1,2048 @@
+{
+  "inventory_id": "FP003_D052_PROOF_IMPACT_INVENTORY",
+  "version": "0.2.0",
+  "status": "DRAFT_RECONCILIATION_OVERLAY; NO_ACCEPTED_ARCHIVE_EDIT; NO_PLANE_TRANSITION; E01_ADOPTION_PENDING",
+  "archive": {
+    "filename": "FP-003_DELIVERY_v1.0.0.zip",
+    "sha256": "7f235248296121c97610df2ab2a8479ad016b90a240222015a74b629bfac6389",
+    "index_filename": "FP-003_E01_PROOF_IMPACT_INDEX_v0.1.0.json",
+    "index_sha256": "266df7191a1fea5f355896a5aadf2b23fd4bc55e8fc458307b0285f3d70f838a",
+    "index_source_member": "supporting/PASS_10_RECONCILIATION_TRACE.json",
+    "index_source_member_sha256": "eae622389cea726517bd911c772dd5987de66ccee83556ac4170c036aabfa17c",
+    "index_rows_total": 206,
+    "index_rows_tagged_any_pending_decision": 206,
+    "index_rows_tagged_D_052": 98,
+    "d052_missing_indexed_source_clauses": [
+      618,
+      619,
+      620,
+      621
+    ]
+  },
+  "canonical_mapping": {
+    "D-049": "DEC-329",
+    "D-051": "DEC-330",
+    "D-052": "DEC-331"
+  },
+  "source_review": {
+    "exact_indexed_clause_sources_present_and_reviewed": 94,
+    "indexed_source_clauses_not_present_as_archive_members": 4,
+    "secondary_evidence_reviewed_for_missing_source_clauses": [
+      "slices/FP003-SL-X01/SLICE.md",
+      "slices/FP003-SL-X01/PROOF_RECEIPTS.md"
+    ],
+    "untagged_scan": "Targeted source scan; not an exhaustive archive-wide search."
+  },
+  "rows": [
+    {
+      "row_index_0_based": 96,
+      "collector": "FP-003-VS-03-T01",
+      "kind": "first_introduction",
+      "record": "FI-05/FP003-AC-024",
+      "source_locator": "PASS_09_B_TRACE.json/tickets/FP-003-VS-03-T01/first_introduction/4",
+      "source_clause_sha256": "f12d9226a27ede9401176d9d28259c049615bc3084633df018d3b446a1a65b32",
+      "pending_decision_tags": [
+        "D-051",
+        "D-052"
+      ],
+      "harness": [
+        "A",
+        "B-R if linked actual contender",
+        "B-D if linked durable cut"
+      ],
+      "overlay_disposition": "PRESERVE_EXPIRY_RELEASE_RECLAIM_WITHOUT_STICKY_CUTOFF",
+      "disposition_rationale": "Preserve same-credit expiry/release/reclaim and stale-attempt assertions. Remove only sticky-cutoff implications and prevent replay from restoring a separately closed/refunded right.",
+      "required_proof_harness_disposition": "Retain indexed harness classes where the actual claim, contender, durable cut, capacity assertion or recovery behavior remains; do not remove a class solely because the D-052 tag is stale.",
+      "source_locator_availability": "SOURCE_CLAUSE_PRESENT_AND_REVIEWED"
+    },
+    {
+      "row_index_0_based": 101,
+      "collector": "FP-003-VS-03-T01",
+      "kind": "first_introduction",
+      "record": "FI-10/FP003-AC-061",
+      "source_locator": "PASS_09_B_TRACE.json/tickets/FP-003-VS-03-T01/first_introduction/9",
+      "source_clause_sha256": "a944fd933e1ac0374e4b1d2c6475043ed65152c1fa55decb40eeecb61236ea40",
+      "pending_decision_tags": [
+        "D-051",
+        "D-052"
+      ],
+      "harness": [
+        "A",
+        "B-R if linked actual contender"
+      ],
+      "overlay_disposition": "PRESERVE_ACTUAL_CLAIM_AND_APPLICABLE_HARNESS",
+      "disposition_rationale": "Direct clause review found no first-answer cutoff claim requiring rewrite in this record. A D-052 tag alone does not authorize changing the clause or dropping its proof class; preserve its actual assertion and update only a named cross-reference if needed.",
+      "required_proof_harness_disposition": "Retain indexed harness classes where the actual claim, contender, durable cut, capacity assertion or recovery behavior remains; do not remove a class solely because the D-052 tag is stale.",
+      "source_locator_availability": "SOURCE_CLAUSE_PRESENT_AND_REVIEWED"
+    },
+    {
+      "row_index_0_based": 104,
+      "collector": "FP-003-VS-03-T01",
+      "kind": "first_introduction",
+      "record": "FI-13/FP003-AC-075",
+      "source_locator": "PASS_09_B_TRACE.json/tickets/FP-003-VS-03-T01/first_introduction/12",
+      "source_clause_sha256": "00eb31d51583104453c6177dc07867192990c90e0235f5d601fbb14df8702750",
+      "pending_decision_tags": [
+        "D-051",
+        "D-052"
+      ],
+      "harness": [
+        "A",
+        "B-R if linked actual contender",
+        "B-D if linked durable cut"
+      ],
+      "overlay_disposition": "PRESERVE_EXPIRY_RELEASE_RECLAIM_WITHOUT_STICKY_CUTOFF",
+      "disposition_rationale": "Preserve same-credit expiry/release/reclaim and stale-attempt assertions. Remove only sticky-cutoff implications and prevent replay from restoring a separately closed/refunded right.",
+      "required_proof_harness_disposition": "Retain indexed harness classes where the actual claim, contender, durable cut, capacity assertion or recovery behavior remains; do not remove a class solely because the D-052 tag is stale.",
+      "source_locator_availability": "SOURCE_CLAUSE_PRESENT_AND_REVIEWED"
+    },
+    {
+      "row_index_0_based": 109,
+      "collector": "FP-003-VS-03-T02",
+      "kind": "local",
+      "record": "FP003-AC-001",
+      "source_locator": "PASS_09_B_TRACE.json/tickets/FP-003-VS-03-T02/witnesses/FP003-AC-001",
+      "source_clause_sha256": "239779e2dea75862c0c8af5b94e111baa6dc850a4d777703210f9fed291c4b0a",
+      "pending_decision_tags": [
+        "D-052"
+      ],
+      "harness": [
+        "A",
+        "B-R if linked actual contender"
+      ],
+      "overlay_disposition": "PRESERVE_ACTUAL_CLAIM_AND_APPLICABLE_HARNESS",
+      "disposition_rationale": "Direct clause review found no first-answer cutoff claim requiring rewrite in this record. A D-052 tag alone does not authorize changing the clause or dropping its proof class; preserve its actual assertion and update only a named cross-reference if needed.",
+      "required_proof_harness_disposition": "Retain indexed harness classes where the actual claim, contender, durable cut, capacity assertion or recovery behavior remains; do not remove a class solely because the D-052 tag is stale.",
+      "source_locator_availability": "SOURCE_CLAUSE_PRESENT_AND_REVIEWED"
+    },
+    {
+      "row_index_0_based": 110,
+      "collector": "FP-003-VS-03-T02",
+      "kind": "local",
+      "record": "FP003-AC-002",
+      "source_locator": "PASS_09_B_TRACE.json/tickets/FP-003-VS-03-T02/witnesses/FP003-AC-002",
+      "source_clause_sha256": "e42b17acf79a989cf01dafc0e66eadc33ef99d44059005aea3ffca7f3901f821",
+      "pending_decision_tags": [
+        "D-052"
+      ],
+      "harness": [
+        "A",
+        "B-R if linked actual contender"
+      ],
+      "overlay_disposition": "PRESERVE_ACTUAL_CLAIM_AND_APPLICABLE_HARNESS",
+      "disposition_rationale": "Direct clause review found no first-answer cutoff claim requiring rewrite in this record. A D-052 tag alone does not authorize changing the clause or dropping its proof class; preserve its actual assertion and update only a named cross-reference if needed.",
+      "required_proof_harness_disposition": "Retain indexed harness classes where the actual claim, contender, durable cut, capacity assertion or recovery behavior remains; do not remove a class solely because the D-052 tag is stale.",
+      "source_locator_availability": "SOURCE_CLAUSE_PRESENT_AND_REVIEWED"
+    },
+    {
+      "row_index_0_based": 111,
+      "collector": "FP-003-VS-03-T02",
+      "kind": "local",
+      "record": "FP003-AC-009",
+      "source_locator": "PASS_09_B_TRACE.json/tickets/FP-003-VS-03-T02/witnesses/FP003-AC-009",
+      "source_clause_sha256": "e8138233fcd44cfe3ec3cbd10d20cd6b44c205844b2247213b7c8193434b4a96",
+      "pending_decision_tags": [
+        "D-052"
+      ],
+      "harness": [
+        "A",
+        "B-R",
+        "B-D"
+      ],
+      "overlay_disposition": "PRESERVE_CURRENT_RIGHT_FENCE",
+      "disposition_rationale": "The actual claim concerns current right, same-credit admission, suspension, expiry or unknown-state guards. Preserve it and make clear a binding refund/applicable restriction blocks conflicting claim or exercise independently of cutoff.",
+      "required_proof_harness_disposition": "Retain indexed harness classes where the actual claim, contender, durable cut, capacity assertion or recovery behavior remains; do not remove a class solely because the D-052 tag is stale.",
+      "source_locator_availability": "SOURCE_CLAUSE_PRESENT_AND_REVIEWED"
+    },
+    {
+      "row_index_0_based": 112,
+      "collector": "FP-003-VS-03-T02",
+      "kind": "local",
+      "record": "FP003-AC-010",
+      "source_locator": "PASS_09_B_TRACE.json/tickets/FP-003-VS-03-T02/witnesses/FP003-AC-010",
+      "source_clause_sha256": "8cb5992c09eab9c71f69c959d8eae1e0142bd9cca4d67c878925cdf3252f9684",
+      "pending_decision_tags": [
+        "D-052"
+      ],
+      "harness": [
+        "A",
+        "B-D if linked durable cut"
+      ],
+      "overlay_disposition": "PRESERVE_FIRST_ANSWER_CLAIM_WITHOUT_CUTOFF",
+      "disposition_rationale": "The source assertion concerns first-answer claim/hold or starter fact. Preserve it without treating it as ordinary refund cutoff; apply any separate binding-current-right guard.",
+      "required_proof_harness_disposition": "Retain indexed harness classes where the actual claim, contender, durable cut, capacity assertion or recovery behavior remains; do not remove a class solely because the D-052 tag is stale.",
+      "source_locator_availability": "SOURCE_CLAUSE_PRESENT_AND_REVIEWED"
+    },
+    {
+      "row_index_0_based": 113,
+      "collector": "FP-003-VS-03-T02",
+      "kind": "local",
+      "record": "FP003-AC-011",
+      "source_locator": "PASS_09_B_TRACE.json/tickets/FP-003-VS-03-T02/witnesses/FP003-AC-011",
+      "source_clause_sha256": "d324aba2d7b47e3680a8ab7e8c7814961cecc38d9ab6f0eed87048eac548269f",
+      "pending_decision_tags": [
+        "D-052"
+      ],
+      "harness": [
+        "A",
+        "B-D"
+      ],
+      "overlay_disposition": "SPLIT_CLAIM_FENCE_FROM_FINAL_SUBMISSION_CUTOFF",
+      "disposition_rationale": "Retain first-answer claim and binding-current-right fence at VS03; route only the ordinary cutoff-specific commitment race to final valid submission at VS04; preserve VS06 integrated correction and right consequences.",
+      "required_proof_harness_disposition": "Retain indexed harness classes where the actual claim, contender, durable cut, capacity assertion or recovery behavior remains; do not remove a class solely because the D-052 tag is stale.",
+      "source_locator_availability": "SOURCE_CLAUSE_PRESENT_AND_REVIEWED",
+      "stable_overlay_routes": [
+        "FP003-AC-011/V03-first-introduction-current-right-fence",
+        "FP003-AC-011/V03-race-current-right-fence",
+        "FP003-AC-011/V04-final-submission-refund-cutoff",
+        "FP003-AC-011/V06-integrated-correction"
+      ]
+    },
+    {
+      "row_index_0_based": 114,
+      "collector": "FP-003-VS-03-T02",
+      "kind": "local",
+      "record": "FP003-AC-012",
+      "source_locator": "PASS_09_B_TRACE.json/tickets/FP-003-VS-03-T02/witnesses/FP003-AC-012",
+      "source_clause_sha256": "cc37a3c462e43d3533aad8c3ed7efc3812974ce0061943b4182c1a963dc2631d",
+      "pending_decision_tags": [
+        "D-052"
+      ],
+      "harness": [
+        "A",
+        "B-R",
+        "B-D if linked durable cut"
+      ],
+      "overlay_disposition": "PRESERVE_ACTUAL_CLAIM_AND_APPLICABLE_HARNESS",
+      "disposition_rationale": "Direct clause review found no first-answer cutoff claim requiring rewrite in this record. A D-052 tag alone does not authorize changing the clause or dropping its proof class; preserve its actual assertion and update only a named cross-reference if needed.",
+      "required_proof_harness_disposition": "Retain indexed harness classes where the actual claim, contender, durable cut, capacity assertion or recovery behavior remains; do not remove a class solely because the D-052 tag is stale.",
+      "source_locator_availability": "SOURCE_CLAUSE_PRESENT_AND_REVIEWED"
+    },
+    {
+      "row_index_0_based": 115,
+      "collector": "FP-003-VS-03-T02",
+      "kind": "local",
+      "record": "FP003-AC-022",
+      "source_locator": "PASS_09_B_TRACE.json/tickets/FP-003-VS-03-T02/witnesses/FP003-AC-022",
+      "source_clause_sha256": "99880f13aff20506abc282fc2f8cb68ef90fea9445c45a4ac17dc6fb9c23aedf",
+      "pending_decision_tags": [
+        "D-051",
+        "D-052"
+      ],
+      "harness": [
+        "A",
+        "B-R"
+      ],
+      "overlay_disposition": "PRESERVE_ACTUAL_CLAIM_AND_APPLICABLE_HARNESS",
+      "disposition_rationale": "Direct clause review found no first-answer cutoff claim requiring rewrite in this record. A D-052 tag alone does not authorize changing the clause or dropping its proof class; preserve its actual assertion and update only a named cross-reference if needed.",
+      "required_proof_harness_disposition": "Retain indexed harness classes where the actual claim, contender, durable cut, capacity assertion or recovery behavior remains; do not remove a class solely because the D-052 tag is stale.",
+      "source_locator_availability": "SOURCE_CLAUSE_PRESENT_AND_REVIEWED"
+    },
+    {
+      "row_index_0_based": 116,
+      "collector": "FP-003-VS-03-T02",
+      "kind": "local",
+      "record": "FP003-AC-024",
+      "source_locator": "PASS_09_B_TRACE.json/tickets/FP-003-VS-03-T02/witnesses/FP003-AC-024",
+      "source_clause_sha256": "7716ed7df5befaaf7644752e66cbec5cb203ce10ec2ef6a385b8eefce04cfd56",
+      "pending_decision_tags": [
+        "D-051",
+        "D-052"
+      ],
+      "harness": [
+        "A",
+        "B-D"
+      ],
+      "overlay_disposition": "PRESERVE_EXPIRY_RELEASE_RECLAIM_WITHOUT_STICKY_CUTOFF",
+      "disposition_rationale": "Preserve same-credit expiry/release/reclaim and stale-attempt assertions. Remove only sticky-cutoff implications and prevent replay from restoring a separately closed/refunded right.",
+      "required_proof_harness_disposition": "Retain indexed harness classes where the actual claim, contender, durable cut, capacity assertion or recovery behavior remains; do not remove a class solely because the D-052 tag is stale.",
+      "source_locator_availability": "SOURCE_CLAUSE_PRESENT_AND_REVIEWED"
+    },
+    {
+      "row_index_0_based": 117,
+      "collector": "FP-003-VS-03-T02",
+      "kind": "local",
+      "record": "FP003-AC-025",
+      "source_locator": "PASS_09_B_TRACE.json/tickets/FP-003-VS-03-T02/witnesses/FP003-AC-025",
+      "source_clause_sha256": "456266eeefa2c0ec7e678887ad4907b017eecb413f3d0ab264cf8fe6137d6aac",
+      "pending_decision_tags": [
+        "D-051",
+        "D-052"
+      ],
+      "harness": [
+        "A",
+        "B-R",
+        "B-D"
+      ],
+      "overlay_disposition": "PRESERVE_EXPIRY_RELEASE_RECLAIM_WITHOUT_STICKY_CUTOFF",
+      "disposition_rationale": "Preserve same-credit expiry/release/reclaim and stale-attempt assertions. Remove only sticky-cutoff implications and prevent replay from restoring a separately closed/refunded right.",
+      "required_proof_harness_disposition": "Retain indexed harness classes where the actual claim, contender, durable cut, capacity assertion or recovery behavior remains; do not remove a class solely because the D-052 tag is stale.",
+      "source_locator_availability": "SOURCE_CLAUSE_PRESENT_AND_REVIEWED"
+    },
+    {
+      "row_index_0_based": 118,
+      "collector": "FP-003-VS-03-T02",
+      "kind": "local",
+      "record": "FP003-AC-029",
+      "source_locator": "PASS_09_B_TRACE.json/tickets/FP-003-VS-03-T02/witnesses/FP003-AC-029",
+      "source_clause_sha256": "79a1a73852d417fc69326d2257d4b2e248bf70012fc352ef8e40ca5b1405b346",
+      "pending_decision_tags": [
+        "D-052"
+      ],
+      "harness": [
+        "A",
+        "B-R",
+        "B-D"
+      ],
+      "overlay_disposition": "SPLIT_CLAIM_FENCE_FROM_FINAL_SUBMISSION_CUTOFF",
+      "disposition_rationale": "Retain first-answer claim and binding-current-right fence at VS03; route only the ordinary cutoff-specific commitment race to final valid submission at VS04; preserve VS06 integrated correction and right consequences.",
+      "required_proof_harness_disposition": "Retain indexed harness classes where the actual claim, contender, durable cut, capacity assertion or recovery behavior remains; do not remove a class solely because the D-052 tag is stale.",
+      "source_locator_availability": "SOURCE_CLAUSE_PRESENT_AND_REVIEWED",
+      "stable_overlay_routes": [
+        "FP003-AC-029/V03-claim-current-right-fence",
+        "FP003-AC-029/V04-final-submission-refund-cutoff",
+        "FP003-AC-029/V06-integrated-correction"
+      ]
+    },
+    {
+      "row_index_0_based": 119,
+      "collector": "FP-003-VS-03-T02",
+      "kind": "local",
+      "record": "FP003-AC-036",
+      "source_locator": "PASS_09_B_TRACE.json/tickets/FP-003-VS-03-T02/witnesses/FP003-AC-036",
+      "source_clause_sha256": "6bf4461345a9f48d3df750ff2ea6c9b196376ac2e670751bcdb238c0df5bfaaa",
+      "pending_decision_tags": [
+        "D-052"
+      ],
+      "harness": [
+        "A",
+        "B-D if linked durable cut",
+        "B-R if linked actual contender"
+      ],
+      "overlay_disposition": "PRESERVE_ACTUAL_CLAIM_AND_APPLICABLE_HARNESS",
+      "disposition_rationale": "Direct clause review found no first-answer cutoff claim requiring rewrite in this record. A D-052 tag alone does not authorize changing the clause or dropping its proof class; preserve its actual assertion and update only a named cross-reference if needed.",
+      "required_proof_harness_disposition": "Retain indexed harness classes where the actual claim, contender, durable cut, capacity assertion or recovery behavior remains; do not remove a class solely because the D-052 tag is stale.",
+      "source_locator_availability": "SOURCE_CLAUSE_PRESENT_AND_REVIEWED"
+    },
+    {
+      "row_index_0_based": 120,
+      "collector": "FP-003-VS-03-T02",
+      "kind": "local",
+      "record": "FP003-AC-043",
+      "source_locator": "PASS_09_B_TRACE.json/tickets/FP-003-VS-03-T02/witnesses/FP003-AC-043",
+      "source_clause_sha256": "0c151cb0f071ec60a557610053b798b675c73e9abcb83f835d61d6318d81947e",
+      "pending_decision_tags": [
+        "D-052"
+      ],
+      "harness": [
+        "A"
+      ],
+      "overlay_disposition": "PRESERVE_ACTUAL_CLAIM_AND_APPLICABLE_HARNESS",
+      "disposition_rationale": "Direct clause review found no first-answer cutoff claim requiring rewrite in this record. A D-052 tag alone does not authorize changing the clause or dropping its proof class; preserve its actual assertion and update only a named cross-reference if needed.",
+      "required_proof_harness_disposition": "Retain indexed harness classes where the actual claim, contender, durable cut, capacity assertion or recovery behavior remains; do not remove a class solely because the D-052 tag is stale.",
+      "source_locator_availability": "SOURCE_CLAUSE_PRESENT_AND_REVIEWED"
+    },
+    {
+      "row_index_0_based": 122,
+      "collector": "FP-003-VS-03-T02",
+      "kind": "local",
+      "record": "FP003-AC-046",
+      "source_locator": "PASS_09_B_TRACE.json/tickets/FP-003-VS-03-T02/witnesses/FP003-AC-046",
+      "source_clause_sha256": "a20ba8639d8ad8fc358cda708ba6981054d4ca5b87b03e585237644d8ff89048",
+      "pending_decision_tags": [
+        "D-052"
+      ],
+      "harness": [
+        "A",
+        "B-D"
+      ],
+      "overlay_disposition": "PRESERVE_ACTUAL_CLAIM_AND_APPLICABLE_HARNESS",
+      "disposition_rationale": "Direct clause review found no first-answer cutoff claim requiring rewrite in this record. A D-052 tag alone does not authorize changing the clause or dropping its proof class; preserve its actual assertion and update only a named cross-reference if needed.",
+      "required_proof_harness_disposition": "Retain indexed harness classes where the actual claim, contender, durable cut, capacity assertion or recovery behavior remains; do not remove a class solely because the D-052 tag is stale.",
+      "source_locator_availability": "SOURCE_CLAUSE_PRESENT_AND_REVIEWED"
+    },
+    {
+      "row_index_0_based": 123,
+      "collector": "FP-003-VS-03-T02",
+      "kind": "local",
+      "record": "FP003-AC-047",
+      "source_locator": "PASS_09_B_TRACE.json/tickets/FP-003-VS-03-T02/witnesses/FP003-AC-047",
+      "source_clause_sha256": "7d1d2a07a185dc18c04fc9d7dab9c26b73139a5729a0b91c19e7c77a50e63894",
+      "pending_decision_tags": [
+        "D-052"
+      ],
+      "harness": [
+        "A",
+        "B-R",
+        "B-C if actual local capacity assertion"
+      ],
+      "overlay_disposition": "PRESERVE_ACTUAL_CLAIM_AND_APPLICABLE_HARNESS",
+      "disposition_rationale": "Direct clause review found no first-answer cutoff claim requiring rewrite in this record. A D-052 tag alone does not authorize changing the clause or dropping its proof class; preserve its actual assertion and update only a named cross-reference if needed.",
+      "required_proof_harness_disposition": "Retain indexed harness classes where the actual claim, contender, durable cut, capacity assertion or recovery behavior remains; do not remove a class solely because the D-052 tag is stale.",
+      "source_locator_availability": "SOURCE_CLAUSE_PRESENT_AND_REVIEWED"
+    },
+    {
+      "row_index_0_based": 124,
+      "collector": "FP-003-VS-03-T02",
+      "kind": "local",
+      "record": "FP003-AC-061",
+      "source_locator": "PASS_09_B_TRACE.json/tickets/FP-003-VS-03-T02/witnesses/FP003-AC-061",
+      "source_clause_sha256": "b70a4871fef29d7c81d9e046c700196f834bb1cd1b0245280311fed36d57ff8d",
+      "pending_decision_tags": [
+        "D-051",
+        "D-052"
+      ],
+      "harness": [
+        "A",
+        "B-D if linked durable cut"
+      ],
+      "overlay_disposition": "CLARIFY_U004_TIMELY_SUBMISSION_OBLIGATION",
+      "disposition_rationale": "Retain D-051 unfinished-attempt deadline assertion. It does not expire timely accepted submission or automatically release/cancel/forfeit its outstanding paid fulfilment obligation. DEC-330/DEC-313 unchanged.",
+      "required_proof_harness_disposition": "Retain indexed harness classes where the actual claim, contender, durable cut, capacity assertion or recovery behavior remains; do not remove a class solely because the D-052 tag is stale.",
+      "source_locator_availability": "SOURCE_CLAUSE_PRESENT_AND_REVIEWED"
+    },
+    {
+      "row_index_0_based": 125,
+      "collector": "FP-003-VS-03-T02",
+      "kind": "local",
+      "record": "FP003-AC-062",
+      "source_locator": "PASS_09_B_TRACE.json/tickets/FP-003-VS-03-T02/witnesses/FP003-AC-062",
+      "source_clause_sha256": "756dab57a0c6ee09d17af64861f8b222d2a99363a58e8cceb84a5af84797bc37",
+      "pending_decision_tags": [
+        "D-052"
+      ],
+      "harness": [
+        "A",
+        "B-R"
+      ],
+      "overlay_disposition": "PRESERVE_CURRENT_RIGHT_FENCE",
+      "disposition_rationale": "The actual claim concerns current right, same-credit admission, suspension, expiry or unknown-state guards. Preserve it and make clear a binding refund/applicable restriction blocks conflicting claim or exercise independently of cutoff.",
+      "required_proof_harness_disposition": "Retain indexed harness classes where the actual claim, contender, durable cut, capacity assertion or recovery behavior remains; do not remove a class solely because the D-052 tag is stale.",
+      "source_locator_availability": "SOURCE_CLAUSE_PRESENT_AND_REVIEWED"
+    },
+    {
+      "row_index_0_based": 126,
+      "collector": "FP-003-VS-03-T02",
+      "kind": "local",
+      "record": "FP003-AC-066",
+      "source_locator": "PASS_09_B_TRACE.json/tickets/FP-003-VS-03-T02/witnesses/FP003-AC-066",
+      "source_clause_sha256": "5609412cdfde861654ae9d430e3e71e669d256b587c248e4922a99d7ad92fcd6",
+      "pending_decision_tags": [
+        "D-052"
+      ],
+      "harness": [
+        "A"
+      ],
+      "overlay_disposition": "PRESERVE_ACTUAL_CLAIM_AND_APPLICABLE_HARNESS",
+      "disposition_rationale": "Direct clause review found no first-answer cutoff claim requiring rewrite in this record. A D-052 tag alone does not authorize changing the clause or dropping its proof class; preserve its actual assertion and update only a named cross-reference if needed.",
+      "required_proof_harness_disposition": "Retain indexed harness classes where the actual claim, contender, durable cut, capacity assertion or recovery behavior remains; do not remove a class solely because the D-052 tag is stale.",
+      "source_locator_availability": "SOURCE_CLAUSE_PRESENT_AND_REVIEWED"
+    },
+    {
+      "row_index_0_based": 127,
+      "collector": "FP-003-VS-03-T02",
+      "kind": "local",
+      "record": "FP003-AC-074",
+      "source_locator": "PASS_09_B_TRACE.json/tickets/FP-003-VS-03-T02/witnesses/FP003-AC-074",
+      "source_clause_sha256": "fdcbcde502db45d223e006df69ad1b309a29b5f8048325edcf0a836b0a8ab907",
+      "pending_decision_tags": [
+        "D-052"
+      ],
+      "harness": [
+        "A"
+      ],
+      "overlay_disposition": "PRESERVE_ACTUAL_CLAIM_AND_APPLICABLE_HARNESS",
+      "disposition_rationale": "Direct clause review found no first-answer cutoff claim requiring rewrite in this record. A D-052 tag alone does not authorize changing the clause or dropping its proof class; preserve its actual assertion and update only a named cross-reference if needed.",
+      "required_proof_harness_disposition": "Retain indexed harness classes where the actual claim, contender, durable cut, capacity assertion or recovery behavior remains; do not remove a class solely because the D-052 tag is stale.",
+      "source_locator_availability": "SOURCE_CLAUSE_PRESENT_AND_REVIEWED"
+    },
+    {
+      "row_index_0_based": 128,
+      "collector": "FP-003-VS-03-T02",
+      "kind": "local",
+      "record": "FP003-AC-075",
+      "source_locator": "PASS_09_B_TRACE.json/tickets/FP-003-VS-03-T02/witnesses/FP003-AC-075",
+      "source_clause_sha256": "8bc2b48a1834b65592c361a88a7a028a412b1c27d8ef88a71ca9dd3085337ed0",
+      "pending_decision_tags": [
+        "D-051",
+        "D-052"
+      ],
+      "harness": [
+        "A",
+        "B-D"
+      ],
+      "overlay_disposition": "PRESERVE_EXPIRY_RELEASE_RECLAIM_WITHOUT_STICKY_CUTOFF",
+      "disposition_rationale": "Preserve same-credit expiry/release/reclaim and stale-attempt assertions. Remove only sticky-cutoff implications and prevent replay from restoring a separately closed/refunded right.",
+      "required_proof_harness_disposition": "Retain indexed harness classes where the actual claim, contender, durable cut, capacity assertion or recovery behavior remains; do not remove a class solely because the D-052 tag is stale.",
+      "source_locator_availability": "SOURCE_CLAUSE_PRESENT_AND_REVIEWED"
+    },
+    {
+      "row_index_0_based": 129,
+      "collector": "FP-003-VS-03-T02",
+      "kind": "local",
+      "record": "FP003-AC-084",
+      "source_locator": "PASS_09_B_TRACE.json/tickets/FP-003-VS-03-T02/witnesses/FP003-AC-084",
+      "source_clause_sha256": "651df4268268fcb2f3613d6307bedd01c8c1b34625d1d9c08b4e3f80f8084aca",
+      "pending_decision_tags": [
+        "D-052"
+      ],
+      "harness": [
+        "A",
+        "B-R if linked actual contender"
+      ],
+      "overlay_disposition": "PRESERVE_ACTUAL_CLAIM_AND_APPLICABLE_HARNESS",
+      "disposition_rationale": "Direct clause review found no first-answer cutoff claim requiring rewrite in this record. A D-052 tag alone does not authorize changing the clause or dropping its proof class; preserve its actual assertion and update only a named cross-reference if needed.",
+      "required_proof_harness_disposition": "Retain indexed harness classes where the actual claim, contender, durable cut, capacity assertion or recovery behavior remains; do not remove a class solely because the D-052 tag is stale.",
+      "source_locator_availability": "SOURCE_CLAUSE_PRESENT_AND_REVIEWED"
+    },
+    {
+      "row_index_0_based": 130,
+      "collector": "FP-003-VS-03-T02",
+      "kind": "first_introduction",
+      "record": "FI-01/FP003-AC-003",
+      "source_locator": "PASS_09_B_TRACE.json/tickets/FP-003-VS-03-T02/first_introduction/0",
+      "source_clause_sha256": "f0fd00a693f46cf5b7327ad680dfdc72e76d0358447bb19bc7f7977d255e4999",
+      "pending_decision_tags": [
+        "D-052"
+      ],
+      "harness": [
+        "A"
+      ],
+      "overlay_disposition": "PRESERVE_ACTUAL_CLAIM_AND_APPLICABLE_HARNESS",
+      "disposition_rationale": "Direct clause review found no first-answer cutoff claim requiring rewrite in this record. A D-052 tag alone does not authorize changing the clause or dropping its proof class; preserve its actual assertion and update only a named cross-reference if needed.",
+      "required_proof_harness_disposition": "Retain indexed harness classes where the actual claim, contender, durable cut, capacity assertion or recovery behavior remains; do not remove a class solely because the D-052 tag is stale.",
+      "source_locator_availability": "SOURCE_CLAUSE_PRESENT_AND_REVIEWED"
+    },
+    {
+      "row_index_0_based": 131,
+      "collector": "FP-003-VS-03-T02",
+      "kind": "first_introduction",
+      "record": "FI-02/FP003-AC-006",
+      "source_locator": "PASS_09_B_TRACE.json/tickets/FP-003-VS-03-T02/first_introduction/1",
+      "source_clause_sha256": "056e728b814d226da3bd0341735b58f0e3361fc170131cb7b4e1807ab20adaad",
+      "pending_decision_tags": [
+        "D-052"
+      ],
+      "harness": [
+        "A",
+        "B-R if linked actual contender"
+      ],
+      "overlay_disposition": "PRESERVE_ACTUAL_CLAIM_AND_APPLICABLE_HARNESS",
+      "disposition_rationale": "Direct clause review found no first-answer cutoff claim requiring rewrite in this record. A D-052 tag alone does not authorize changing the clause or dropping its proof class; preserve its actual assertion and update only a named cross-reference if needed.",
+      "required_proof_harness_disposition": "Retain indexed harness classes where the actual claim, contender, durable cut, capacity assertion or recovery behavior remains; do not remove a class solely because the D-052 tag is stale.",
+      "source_locator_availability": "SOURCE_CLAUSE_PRESENT_AND_REVIEWED"
+    },
+    {
+      "row_index_0_based": 132,
+      "collector": "FP-003-VS-03-T02",
+      "kind": "first_introduction",
+      "record": "FI-03/FP003-AC-008",
+      "source_locator": "PASS_09_B_TRACE.json/tickets/FP-003-VS-03-T02/first_introduction/2",
+      "source_clause_sha256": "c3321b40dc3a29b37a672ce1cf5dfccf0179c6e3487d76243472a90445514a62",
+      "pending_decision_tags": [
+        "D-052"
+      ],
+      "harness": [
+        "A",
+        "B-R"
+      ],
+      "overlay_disposition": "PRESERVE_CURRENT_RIGHT_FENCE",
+      "disposition_rationale": "The actual claim concerns current right, same-credit admission, suspension, expiry or unknown-state guards. Preserve it and make clear a binding refund/applicable restriction blocks conflicting claim or exercise independently of cutoff.",
+      "required_proof_harness_disposition": "Retain indexed harness classes where the actual claim, contender, durable cut, capacity assertion or recovery behavior remains; do not remove a class solely because the D-052 tag is stale.",
+      "source_locator_availability": "SOURCE_CLAUSE_PRESENT_AND_REVIEWED"
+    },
+    {
+      "row_index_0_based": 133,
+      "collector": "FP-003-VS-03-T02",
+      "kind": "first_introduction",
+      "record": "FI-04/FP003-AC-019",
+      "source_locator": "PASS_09_B_TRACE.json/tickets/FP-003-VS-03-T02/first_introduction/3",
+      "source_clause_sha256": "896a6734d0bb2034ad56578db9d13caf40d97a8262ea24cabdd0c6c2a94af63e",
+      "pending_decision_tags": [
+        "D-052"
+      ],
+      "harness": [
+        "A",
+        "B-D if linked durable cut"
+      ],
+      "overlay_disposition": "PRESERVE_ACTUAL_CLAIM_AND_APPLICABLE_HARNESS",
+      "disposition_rationale": "Direct clause review found no first-answer cutoff claim requiring rewrite in this record. A D-052 tag alone does not authorize changing the clause or dropping its proof class; preserve its actual assertion and update only a named cross-reference if needed.",
+      "required_proof_harness_disposition": "Retain indexed harness classes where the actual claim, contender, durable cut, capacity assertion or recovery behavior remains; do not remove a class solely because the D-052 tag is stale.",
+      "source_locator_availability": "SOURCE_CLAUSE_PRESENT_AND_REVIEWED"
+    },
+    {
+      "row_index_0_based": 134,
+      "collector": "FP-003-VS-03-T02",
+      "kind": "first_introduction",
+      "record": "FI-05/FP003-AC-023",
+      "source_locator": "PASS_09_B_TRACE.json/tickets/FP-003-VS-03-T02/first_introduction/4",
+      "source_clause_sha256": "d1de1a07a7de2ac3597da911cf6b26259b59d192aeccb7018f28a67c71132b9b",
+      "pending_decision_tags": [
+        "D-051",
+        "D-052"
+      ],
+      "harness": [
+        "A"
+      ],
+      "overlay_disposition": "PRESERVE_ACTUAL_CLAIM_AND_APPLICABLE_HARNESS",
+      "disposition_rationale": "Direct clause review found no first-answer cutoff claim requiring rewrite in this record. A D-052 tag alone does not authorize changing the clause or dropping its proof class; preserve its actual assertion and update only a named cross-reference if needed.",
+      "required_proof_harness_disposition": "Retain indexed harness classes where the actual claim, contender, durable cut, capacity assertion or recovery behavior remains; do not remove a class solely because the D-052 tag is stale.",
+      "source_locator_availability": "SOURCE_CLAUSE_PRESENT_AND_REVIEWED"
+    },
+    {
+      "row_index_0_based": 135,
+      "collector": "FP-003-VS-03-T02",
+      "kind": "first_introduction",
+      "record": "FI-06/FP003-AC-027",
+      "source_locator": "PASS_09_B_TRACE.json/tickets/FP-003-VS-03-T02/first_introduction/5",
+      "source_clause_sha256": "315531f17d7c3c76465f3eb78dfe987af897fab75f7aaad750b86fd8f227fb15",
+      "pending_decision_tags": [
+        "D-049",
+        "D-052"
+      ],
+      "harness": [
+        "A",
+        "B-R if linked actual contender"
+      ],
+      "overlay_disposition": "PRESERVE_ACTUAL_CLAIM_AND_APPLICABLE_HARNESS",
+      "disposition_rationale": "Direct clause review found no first-answer cutoff claim requiring rewrite in this record. A D-052 tag alone does not authorize changing the clause or dropping its proof class; preserve its actual assertion and update only a named cross-reference if needed.",
+      "required_proof_harness_disposition": "Retain indexed harness classes where the actual claim, contender, durable cut, capacity assertion or recovery behavior remains; do not remove a class solely because the D-052 tag is stale.",
+      "source_locator_availability": "SOURCE_CLAUSE_PRESENT_AND_REVIEWED"
+    },
+    {
+      "row_index_0_based": 136,
+      "collector": "FP-003-VS-03-T02",
+      "kind": "first_introduction",
+      "record": "FI-07/FP003-AC-028",
+      "source_locator": "PASS_09_B_TRACE.json/tickets/FP-003-VS-03-T02/first_introduction/6",
+      "source_clause_sha256": "9f03e591cd009f336faae65d25970042d1bed5906ced11ce698c8c129e0d2d06",
+      "pending_decision_tags": [
+        "D-049",
+        "D-052"
+      ],
+      "harness": [
+        "A"
+      ],
+      "overlay_disposition": "PRESERVE_ACTUAL_CLAIM_AND_APPLICABLE_HARNESS",
+      "disposition_rationale": "Direct clause review found no first-answer cutoff claim requiring rewrite in this record. A D-052 tag alone does not authorize changing the clause or dropping its proof class; preserve its actual assertion and update only a named cross-reference if needed.",
+      "required_proof_harness_disposition": "Retain indexed harness classes where the actual claim, contender, durable cut, capacity assertion or recovery behavior remains; do not remove a class solely because the D-052 tag is stale.",
+      "source_locator_availability": "SOURCE_CLAUSE_PRESENT_AND_REVIEWED"
+    },
+    {
+      "row_index_0_based": 137,
+      "collector": "FP-003-VS-03-T02",
+      "kind": "first_introduction",
+      "record": "FI-08/FP003-AC-034",
+      "source_locator": "PASS_09_B_TRACE.json/tickets/FP-003-VS-03-T02/first_introduction/7",
+      "source_clause_sha256": "432aa234f42f6bf37c42dd3c304daa353cf9d1eb9d7c7a92ebcbf462e87da8fe",
+      "pending_decision_tags": [
+        "D-052"
+      ],
+      "harness": [
+        "A"
+      ],
+      "overlay_disposition": "PRESERVE_ACTUAL_CLAIM_AND_APPLICABLE_HARNESS",
+      "disposition_rationale": "Direct clause review found no first-answer cutoff claim requiring rewrite in this record. A D-052 tag alone does not authorize changing the clause or dropping its proof class; preserve its actual assertion and update only a named cross-reference if needed.",
+      "required_proof_harness_disposition": "Retain indexed harness classes where the actual claim, contender, durable cut, capacity assertion or recovery behavior remains; do not remove a class solely because the D-052 tag is stale.",
+      "source_locator_availability": "SOURCE_CLAUSE_PRESENT_AND_REVIEWED"
+    },
+    {
+      "row_index_0_based": 138,
+      "collector": "FP-003-VS-03-T02",
+      "kind": "first_introduction",
+      "record": "FI-09/FP003-AC-041",
+      "source_locator": "PASS_09_B_TRACE.json/tickets/FP-003-VS-03-T02/first_introduction/8",
+      "source_clause_sha256": "47de27700b6710c44683ac0ff84dff2ea6b4ac3cf3d691fb802479f94d855d64",
+      "pending_decision_tags": [
+        "D-051",
+        "D-052"
+      ],
+      "harness": [
+        "A",
+        "B-D if linked durable cut"
+      ],
+      "overlay_disposition": "PRESERVE_ACTUAL_CLAIM_AND_APPLICABLE_HARNESS",
+      "disposition_rationale": "Direct clause review found no first-answer cutoff claim requiring rewrite in this record. A D-052 tag alone does not authorize changing the clause or dropping its proof class; preserve its actual assertion and update only a named cross-reference if needed.",
+      "required_proof_harness_disposition": "Retain indexed harness classes where the actual claim, contender, durable cut, capacity assertion or recovery behavior remains; do not remove a class solely because the D-052 tag is stale.",
+      "source_locator_availability": "SOURCE_CLAUSE_PRESENT_AND_REVIEWED"
+    },
+    {
+      "row_index_0_based": 139,
+      "collector": "FP-003-VS-03-T02",
+      "kind": "first_introduction",
+      "record": "FI-10/FP003-AC-049",
+      "source_locator": "PASS_09_B_TRACE.json/tickets/FP-003-VS-03-T02/first_introduction/9",
+      "source_clause_sha256": "2bd830c99e97a2b6f1096e703c42e86863ceef3d096f98bfbeea9d29ddc16044",
+      "pending_decision_tags": [
+        "D-052"
+      ],
+      "harness": [
+        "A",
+        "B-D"
+      ],
+      "overlay_disposition": "PRESERVE_ACTUAL_CLAIM_AND_APPLICABLE_HARNESS",
+      "disposition_rationale": "Direct clause review found no first-answer cutoff claim requiring rewrite in this record. A D-052 tag alone does not authorize changing the clause or dropping its proof class; preserve its actual assertion and update only a named cross-reference if needed.",
+      "required_proof_harness_disposition": "Retain indexed harness classes where the actual claim, contender, durable cut, capacity assertion or recovery behavior remains; do not remove a class solely because the D-052 tag is stale.",
+      "source_locator_availability": "SOURCE_CLAUSE_PRESENT_AND_REVIEWED"
+    },
+    {
+      "row_index_0_based": 140,
+      "collector": "FP-003-VS-03-T02",
+      "kind": "first_introduction",
+      "record": "FI-11/FP003-AC-068",
+      "source_locator": "PASS_09_B_TRACE.json/tickets/FP-003-VS-03-T02/first_introduction/10",
+      "source_clause_sha256": "10d024c615da6a62b1b198c4e08f437f73c2b16a28655001ca3902e19fc00675",
+      "pending_decision_tags": [
+        "D-052"
+      ],
+      "harness": [
+        "A"
+      ],
+      "overlay_disposition": "PRESERVE_ACTUAL_CLAIM_AND_APPLICABLE_HARNESS",
+      "disposition_rationale": "Direct clause review found no first-answer cutoff claim requiring rewrite in this record. A D-052 tag alone does not authorize changing the clause or dropping its proof class; preserve its actual assertion and update only a named cross-reference if needed.",
+      "required_proof_harness_disposition": "Retain indexed harness classes where the actual claim, contender, durable cut, capacity assertion or recovery behavior remains; do not remove a class solely because the D-052 tag is stale.",
+      "source_locator_availability": "SOURCE_CLAUSE_PRESENT_AND_REVIEWED"
+    },
+    {
+      "row_index_0_based": 141,
+      "collector": "FP-003-VS-03-T02",
+      "kind": "first_introduction",
+      "record": "FI-12/FP003-AC-069",
+      "source_locator": "PASS_09_B_TRACE.json/tickets/FP-003-VS-03-T02/first_introduction/11",
+      "source_clause_sha256": "5520abf3b9f00da564254c31db717040a472d002b54125af2bd6b2dd680e4ff2",
+      "pending_decision_tags": [
+        "D-052"
+      ],
+      "harness": [
+        "A"
+      ],
+      "overlay_disposition": "PRESERVE_ACTUAL_CLAIM_AND_APPLICABLE_HARNESS",
+      "disposition_rationale": "Direct clause review found no first-answer cutoff claim requiring rewrite in this record. A D-052 tag alone does not authorize changing the clause or dropping its proof class; preserve its actual assertion and update only a named cross-reference if needed.",
+      "required_proof_harness_disposition": "Retain indexed harness classes where the actual claim, contender, durable cut, capacity assertion or recovery behavior remains; do not remove a class solely because the D-052 tag is stale.",
+      "source_locator_availability": "SOURCE_CLAUSE_PRESENT_AND_REVIEWED"
+    },
+    {
+      "row_index_0_based": 142,
+      "collector": "FP-003-VS-03-T02",
+      "kind": "first_introduction",
+      "record": "FI-13/FP003-AC-070",
+      "source_locator": "PASS_09_B_TRACE.json/tickets/FP-003-VS-03-T02/first_introduction/12",
+      "source_clause_sha256": "c8c689d450e2e376e8fa493fe7616608b158cb20d3ee654ce437df7a85b537c9",
+      "pending_decision_tags": [
+        "D-052"
+      ],
+      "harness": [
+        "A",
+        "B-D if linked durable cut"
+      ],
+      "overlay_disposition": "PRESERVE_ACTUAL_CLAIM_AND_APPLICABLE_HARNESS",
+      "disposition_rationale": "Direct clause review found no first-answer cutoff claim requiring rewrite in this record. A D-052 tag alone does not authorize changing the clause or dropping its proof class; preserve its actual assertion and update only a named cross-reference if needed.",
+      "required_proof_harness_disposition": "Retain indexed harness classes where the actual claim, contender, durable cut, capacity assertion or recovery behavior remains; do not remove a class solely because the D-052 tag is stale.",
+      "source_locator_availability": "SOURCE_CLAUSE_PRESENT_AND_REVIEWED"
+    },
+    {
+      "row_index_0_based": 144,
+      "collector": "FP-003-VS-03-T02",
+      "kind": "race_matrix",
+      "record": "RACE-01",
+      "source_locator": "PASS_09_B_TRACE.json/tickets/FP-003-VS-03-T02/race_matrix/0",
+      "source_clause_sha256": "c07106c2fd8e0cb10d19763aa90929d4eb70c213116263368b27b0b1d4d4f238",
+      "pending_decision_tags": [
+        "D-052"
+      ],
+      "harness": [
+        "A",
+        "B-R",
+        "B-D"
+      ],
+      "overlay_disposition": "SPLIT_CLAIM_FENCE_FROM_FINAL_SUBMISSION_CUTOFF",
+      "disposition_rationale": "Retain first-answer claim and binding-current-right fence at VS03; route only the ordinary cutoff-specific commitment race to final valid submission at VS04; preserve VS06 integrated correction and right consequences.",
+      "required_proof_harness_disposition": "Retain indexed harness classes where the actual claim, contender, durable cut, capacity assertion or recovery behavior remains; do not remove a class solely because the D-052 tag is stale.",
+      "source_locator_availability": "SOURCE_CLAUSE_PRESENT_AND_REVIEWED",
+      "stable_overlay_routes": [
+        "FP003-RACE-01/V03-first-introduction-current-right-fence",
+        "FP003-RACE-01/V03-race-current-right-fence",
+        "FP003-RACE-01/V04-final-submission-refund-cutoff"
+      ]
+    },
+    {
+      "row_index_0_based": 158,
+      "collector": "FP-003-VS-03-T03",
+      "kind": "first_introduction",
+      "record": "FI-07/FP003-AC-010",
+      "source_locator": "PASS_09_B_TRACE.json/tickets/FP-003-VS-03-T03/first_introduction/6",
+      "source_clause_sha256": "66f37293421efab9eee1c73f62268b7d6fb3d4856e5a2df847b33f1fa26a7c21",
+      "pending_decision_tags": [
+        "D-052"
+      ],
+      "harness": [
+        "A",
+        "B-R if linked actual contender"
+      ],
+      "overlay_disposition": "PRESERVE_ACTUAL_CLAIM_AND_APPLICABLE_HARNESS",
+      "disposition_rationale": "Direct clause review found no first-answer cutoff claim requiring rewrite in this record. A D-052 tag alone does not authorize changing the clause or dropping its proof class; preserve its actual assertion and update only a named cross-reference if needed.",
+      "required_proof_harness_disposition": "Retain indexed harness classes where the actual claim, contender, durable cut, capacity assertion or recovery behavior remains; do not remove a class solely because the D-052 tag is stale.",
+      "source_locator_availability": "SOURCE_CLAUSE_PRESENT_AND_REVIEWED"
+    },
+    {
+      "row_index_0_based": 165,
+      "collector": "FP-003-VS-03-T03",
+      "kind": "first_introduction",
+      "record": "FI-14/FP003-AC-061",
+      "source_locator": "PASS_09_B_TRACE.json/tickets/FP-003-VS-03-T03/first_introduction/13",
+      "source_clause_sha256": "7e7175de144f2c1b32744058cce26d1f47c51b8c114b6d08e0c08e44b5ab998d",
+      "pending_decision_tags": [
+        "D-051",
+        "D-052"
+      ],
+      "harness": [
+        "A",
+        "B-R if linked actual contender"
+      ],
+      "overlay_disposition": "CLARIFY_U004_TIMELY_SUBMISSION_OBLIGATION",
+      "disposition_rationale": "Retain D-051 unfinished-attempt deadline assertion. It does not expire timely accepted submission or automatically release/cancel/forfeit its outstanding paid fulfilment obligation. DEC-330/DEC-313 unchanged.",
+      "required_proof_harness_disposition": "Retain indexed harness classes where the actual claim, contender, durable cut, capacity assertion or recovery behavior remains; do not remove a class solely because the D-052 tag is stale.",
+      "source_locator_availability": "SOURCE_CLAUSE_PRESENT_AND_REVIEWED"
+    },
+    {
+      "row_index_0_based": 192,
+      "collector": "FP-003-VS-04-T02",
+      "kind": "local",
+      "record": "FP003-AC-061",
+      "source_locator": "PASS_09_B_TRACE.json/tickets/FP-003-VS-04-T02/witnesses/FP003-AC-061",
+      "source_clause_sha256": "41a92a2758e707d9229ac0be89cc5418f1c6b9f1032e7d32fd6b814064630fce",
+      "pending_decision_tags": [
+        "D-049",
+        "D-051",
+        "D-052"
+      ],
+      "harness": [
+        "A",
+        "B-D"
+      ],
+      "overlay_disposition": "CLARIFY_U004_TIMELY_SUBMISSION_OBLIGATION",
+      "disposition_rationale": "Retain D-051 unfinished-attempt deadline assertion. It does not expire timely accepted submission or automatically release/cancel/forfeit its outstanding paid fulfilment obligation. DEC-330/DEC-313 unchanged.",
+      "required_proof_harness_disposition": "Retain indexed harness classes where the actual claim, contender, durable cut, capacity assertion or recovery behavior remains; do not remove a class solely because the D-052 tag is stale.",
+      "source_locator_availability": "SOURCE_CLAUSE_PRESENT_AND_REVIEWED"
+    },
+    {
+      "row_index_0_based": 206,
+      "collector": "FP-003-VS-04-T02",
+      "kind": "first_introduction",
+      "record": "FI-10/FP003-AC-030",
+      "source_locator": "PASS_09_B_TRACE.json/tickets/FP-003-VS-04-T02/first_introduction/9",
+      "source_clause_sha256": "86019777780b5081d37da132d23faeabefbc39e201a082432180d68eb8bd20d9",
+      "pending_decision_tags": [
+        "D-049",
+        "D-052"
+      ],
+      "harness": [
+        "A",
+        "B-R if linked actual contender"
+      ],
+      "overlay_disposition": "PRESERVE_ACTUAL_CLAIM_AND_APPLICABLE_HARNESS",
+      "disposition_rationale": "Direct clause review found no first-answer cutoff claim requiring rewrite in this record. A D-052 tag alone does not authorize changing the clause or dropping its proof class; preserve its actual assertion and update only a named cross-reference if needed.",
+      "required_proof_harness_disposition": "Retain indexed harness classes where the actual claim, contender, durable cut, capacity assertion or recovery behavior remains; do not remove a class solely because the D-052 tag is stale.",
+      "source_locator_availability": "SOURCE_CLAUSE_PRESENT_AND_REVIEWED"
+    },
+    {
+      "row_index_0_based": 208,
+      "collector": "FP-003-VS-04-T02",
+      "kind": "first_introduction",
+      "record": "FI-12/FP003-AC-035",
+      "source_locator": "PASS_09_B_TRACE.json/tickets/FP-003-VS-04-T02/first_introduction/11",
+      "source_clause_sha256": "0466fdd757b455dfe6a02ddde04afde2877ce0fa7a3a98821a5a151d37b9e15f",
+      "pending_decision_tags": [
+        "D-049",
+        "D-052"
+      ],
+      "harness": [
+        "A",
+        "B-R if linked actual contender"
+      ],
+      "overlay_disposition": "PRESERVE_ACTUAL_CLAIM_AND_APPLICABLE_HARNESS",
+      "disposition_rationale": "Direct clause review found no first-answer cutoff claim requiring rewrite in this record. A D-052 tag alone does not authorize changing the clause or dropping its proof class; preserve its actual assertion and update only a named cross-reference if needed.",
+      "required_proof_harness_disposition": "Retain indexed harness classes where the actual claim, contender, durable cut, capacity assertion or recovery behavior remains; do not remove a class solely because the D-052 tag is stale.",
+      "source_locator_availability": "SOURCE_CLAUSE_PRESENT_AND_REVIEWED"
+    },
+    {
+      "row_index_0_based": 235,
+      "collector": "FP-003-VS-04-T03",
+      "kind": "local",
+      "record": "FP003-AC-029",
+      "source_locator": "PASS_09_B_TRACE.json/tickets/FP-003-VS-04-T03/witnesses/FP003-AC-029",
+      "source_clause_sha256": "6e7a9bd9b3e9777063867e7e1b2e2b17b386fb6c1d526d6a2579f431dbe70dc4",
+      "pending_decision_tags": [
+        "D-052"
+      ],
+      "harness": [
+        "A",
+        "B-R"
+      ],
+      "overlay_disposition": "PRESERVE_ACTUAL_CLAIM_AND_APPLICABLE_HARNESS",
+      "disposition_rationale": "Direct clause review found no first-answer cutoff claim requiring rewrite in this record. A D-052 tag alone does not authorize changing the clause or dropping its proof class; preserve its actual assertion and update only a named cross-reference if needed.",
+      "required_proof_harness_disposition": "Retain indexed harness classes where the actual claim, contender, durable cut, capacity assertion or recovery behavior remains; do not remove a class solely because the D-052 tag is stale.",
+      "source_locator_availability": "SOURCE_CLAUSE_PRESENT_AND_REVIEWED"
+    },
+    {
+      "row_index_0_based": 236,
+      "collector": "FP-003-VS-04-T03",
+      "kind": "local",
+      "record": "FP003-AC-030",
+      "source_locator": "PASS_09_B_TRACE.json/tickets/FP-003-VS-04-T03/witnesses/FP003-AC-030",
+      "source_clause_sha256": "b499e89d95699af145b18785b2f21d46a79d18f709153b2279ba64f80419881c",
+      "pending_decision_tags": [
+        "D-052"
+      ],
+      "harness": [
+        "A",
+        "B-R"
+      ],
+      "overlay_disposition": "PRESERVE_ACTUAL_CLAIM_AND_APPLICABLE_HARNESS",
+      "disposition_rationale": "Direct clause review found no first-answer cutoff claim requiring rewrite in this record. A D-052 tag alone does not authorize changing the clause or dropping its proof class; preserve its actual assertion and update only a named cross-reference if needed.",
+      "required_proof_harness_disposition": "Retain indexed harness classes where the actual claim, contender, durable cut, capacity assertion or recovery behavior remains; do not remove a class solely because the D-052 tag is stale.",
+      "source_locator_availability": "SOURCE_CLAUSE_PRESENT_AND_REVIEWED"
+    },
+    {
+      "row_index_0_based": 240,
+      "collector": "FP-003-VS-04-T03",
+      "kind": "local",
+      "record": "FP003-AC-035",
+      "source_locator": "PASS_09_B_TRACE.json/tickets/FP-003-VS-04-T03/witnesses/FP003-AC-035",
+      "source_clause_sha256": "8cac88baba066d2a3a5ccc47823fe5370a6d5612c646e74b263cd07fb660c672",
+      "pending_decision_tags": [
+        "D-052"
+      ],
+      "harness": [
+        "A",
+        "B-R"
+      ],
+      "overlay_disposition": "PRESERVE_ACTUAL_CLAIM_AND_APPLICABLE_HARNESS",
+      "disposition_rationale": "Direct clause review found no first-answer cutoff claim requiring rewrite in this record. A D-052 tag alone does not authorize changing the clause or dropping its proof class; preserve its actual assertion and update only a named cross-reference if needed.",
+      "required_proof_harness_disposition": "Retain indexed harness classes where the actual claim, contender, durable cut, capacity assertion or recovery behavior remains; do not remove a class solely because the D-052 tag is stale.",
+      "source_locator_availability": "SOURCE_CLAUSE_PRESENT_AND_REVIEWED"
+    },
+    {
+      "row_index_0_based": 252,
+      "collector": "FP-003-VS-04-T03",
+      "kind": "local",
+      "record": "FP003-AC-075",
+      "source_locator": "PASS_09_B_TRACE.json/tickets/FP-003-VS-04-T03/witnesses/FP003-AC-075",
+      "source_clause_sha256": "4214d0c9869ddbaff4cc1afa74e8356c7dc712735467666a1a85b2ac00ab7ecf",
+      "pending_decision_tags": [
+        "D-051",
+        "D-052"
+      ],
+      "harness": [
+        "A",
+        "B-D"
+      ],
+      "overlay_disposition": "PRESERVE_ACTUAL_CLAIM_AND_APPLICABLE_HARNESS",
+      "disposition_rationale": "Direct clause review found no first-answer cutoff claim requiring rewrite in this record. A D-052 tag alone does not authorize changing the clause or dropping its proof class; preserve its actual assertion and update only a named cross-reference if needed.",
+      "required_proof_harness_disposition": "Retain indexed harness classes where the actual claim, contender, durable cut, capacity assertion or recovery behavior remains; do not remove a class solely because the D-052 tag is stale.",
+      "source_locator_availability": "SOURCE_CLAUSE_PRESENT_AND_REVIEWED"
+    },
+    {
+      "row_index_0_based": 254,
+      "collector": "FP-003-VS-04-T03",
+      "kind": "local",
+      "record": "FP003-AC-079",
+      "source_locator": "PASS_09_B_TRACE.json/tickets/FP-003-VS-04-T03/witnesses/FP003-AC-079",
+      "source_clause_sha256": "7e6a4658a77f510a4b7f41db16e5cc27a17d307e8c73adb0462f57139c5db289",
+      "pending_decision_tags": [
+        "D-052"
+      ],
+      "harness": [
+        "A",
+        "B-R"
+      ],
+      "overlay_disposition": "PRESERVE_ACTUAL_CLAIM_AND_APPLICABLE_HARNESS",
+      "disposition_rationale": "Direct clause review found no first-answer cutoff claim requiring rewrite in this record. A D-052 tag alone does not authorize changing the clause or dropping its proof class; preserve its actual assertion and update only a named cross-reference if needed.",
+      "required_proof_harness_disposition": "Retain indexed harness classes where the actual claim, contender, durable cut, capacity assertion or recovery behavior remains; do not remove a class solely because the D-052 tag is stale.",
+      "source_locator_availability": "SOURCE_CLAUSE_PRESENT_AND_REVIEWED"
+    },
+    {
+      "row_index_0_based": 267,
+      "collector": "FP-003-VS-04-T03",
+      "kind": "first_introduction",
+      "record": "FI-10/FP003-AC-061",
+      "source_locator": "PASS_09_B_TRACE.json/tickets/FP-003-VS-04-T03/first_introduction/9",
+      "source_clause_sha256": "8b75e57c581d8949b7294984d3df6079a21071062e1c05810c9a7f880d5eab6e",
+      "pending_decision_tags": [
+        "D-051",
+        "D-052"
+      ],
+      "harness": [
+        "A",
+        "B-D if linked durable cut"
+      ],
+      "overlay_disposition": "CLARIFY_U004_TIMELY_SUBMISSION_OBLIGATION",
+      "disposition_rationale": "Retain D-051 unfinished-attempt deadline assertion. It does not expire timely accepted submission or automatically release/cancel/forfeit its outstanding paid fulfilment obligation. DEC-330/DEC-313 unchanged.",
+      "required_proof_harness_disposition": "Retain indexed harness classes where the actual claim, contender, durable cut, capacity assertion or recovery behavior remains; do not remove a class solely because the D-052 tag is stale.",
+      "source_locator_availability": "SOURCE_CLAUSE_PRESENT_AND_REVIEWED"
+    },
+    {
+      "row_index_0_based": 295,
+      "collector": "FP-003-VS-04-T04",
+      "kind": "first_introduction",
+      "record": "FI-13/FP003-AC-030",
+      "source_locator": "PASS_09_B_TRACE.json/tickets/FP-003-VS-04-T04/first_introduction/12",
+      "source_clause_sha256": "175d5533a643011378baf9c5cacd775123ef123ec8ca05bca9cea35f1ad796c8",
+      "pending_decision_tags": [
+        "D-052"
+      ],
+      "harness": [
+        "A",
+        "B-R if linked actual contender"
+      ],
+      "overlay_disposition": "PRESERVE_ACTUAL_CLAIM_AND_APPLICABLE_HARNESS",
+      "disposition_rationale": "Direct clause review found no first-answer cutoff claim requiring rewrite in this record. A D-052 tag alone does not authorize changing the clause or dropping its proof class; preserve its actual assertion and update only a named cross-reference if needed.",
+      "required_proof_harness_disposition": "Retain indexed harness classes where the actual claim, contender, durable cut, capacity assertion or recovery behavior remains; do not remove a class solely because the D-052 tag is stale.",
+      "source_locator_availability": "SOURCE_CLAUSE_PRESENT_AND_REVIEWED"
+    },
+    {
+      "row_index_0_based": 300,
+      "collector": "FP-003-VS-04-T04",
+      "kind": "first_introduction",
+      "record": "FI-18/FP003-AC-035",
+      "source_locator": "PASS_09_B_TRACE.json/tickets/FP-003-VS-04-T04/first_introduction/17",
+      "source_clause_sha256": "81c5fe83c8cf5ddf72ad44e67247f5cf1bd2dc1f43b3a23a24020545e2f768c4",
+      "pending_decision_tags": [
+        "D-052"
+      ],
+      "harness": [
+        "A",
+        "B-R if linked actual contender"
+      ],
+      "overlay_disposition": "PRESERVE_ACTUAL_CLAIM_AND_APPLICABLE_HARNESS",
+      "disposition_rationale": "Direct clause review found no first-answer cutoff claim requiring rewrite in this record. A D-052 tag alone does not authorize changing the clause or dropping its proof class; preserve its actual assertion and update only a named cross-reference if needed.",
+      "required_proof_harness_disposition": "Retain indexed harness classes where the actual claim, contender, durable cut, capacity assertion or recovery behavior remains; do not remove a class solely because the D-052 tag is stale.",
+      "source_locator_availability": "SOURCE_CLAUSE_PRESENT_AND_REVIEWED"
+    },
+    {
+      "row_index_0_based": 317,
+      "collector": "FP-003-VS-04-T04",
+      "kind": "first_introduction",
+      "record": "FI-35/FP003-AC-075",
+      "source_locator": "PASS_09_B_TRACE.json/tickets/FP-003-VS-04-T04/first_introduction/34",
+      "source_clause_sha256": "89b33e25c3e53ee88f0c0c81d4c44132a430b26d7dac9969ba05682c0b09c92c",
+      "pending_decision_tags": [
+        "D-051",
+        "D-052"
+      ],
+      "harness": [
+        "A",
+        "B-R if linked actual contender",
+        "B-D if linked durable cut"
+      ],
+      "overlay_disposition": "PRESERVE_ACTUAL_CLAIM_AND_APPLICABLE_HARNESS",
+      "disposition_rationale": "Direct clause review found no first-answer cutoff claim requiring rewrite in this record. A D-052 tag alone does not authorize changing the clause or dropping its proof class; preserve its actual assertion and update only a named cross-reference if needed.",
+      "required_proof_harness_disposition": "Retain indexed harness classes where the actual claim, contender, durable cut, capacity assertion or recovery behavior remains; do not remove a class solely because the D-052 tag is stale.",
+      "source_locator_availability": "SOURCE_CLAUSE_PRESENT_AND_REVIEWED"
+    },
+    {
+      "row_index_0_based": 335,
+      "collector": "FP-003-VS-05-T01",
+      "kind": "first_introduction",
+      "record": "FI-03/FP003-AC-035",
+      "source_locator": "PASS_09_C_TRACE.json/tickets/FP-003-VS-05-T01/first_introduction/FP003-AC-035",
+      "source_clause_sha256": "0dbbd92404ec60d87a4520f7555dabf9d143efb927ab962bb6c3005d5facbf2e",
+      "pending_decision_tags": [
+        "D-052"
+      ],
+      "harness": [
+        "A"
+      ],
+      "overlay_disposition": "PRESERVE_ACTUAL_CLAIM_AND_APPLICABLE_HARNESS",
+      "disposition_rationale": "Direct clause review found no first-answer cutoff claim requiring rewrite in this record. A D-052 tag alone does not authorize changing the clause or dropping its proof class; preserve its actual assertion and update only a named cross-reference if needed.",
+      "required_proof_harness_disposition": "Retain indexed harness classes where the actual claim, contender, durable cut, capacity assertion or recovery behavior remains; do not remove a class solely because the D-052 tag is stale.",
+      "source_locator_availability": "SOURCE_CLAUSE_PRESENT_AND_REVIEWED"
+    },
+    {
+      "row_index_0_based": 356,
+      "collector": "FP-003-VS-05-T02",
+      "kind": "first_introduction",
+      "record": "FI-04/FP003-AC-035",
+      "source_locator": "PASS_09_C_TRACE.json/tickets/FP-003-VS-05-T02/first_introduction/FP003-AC-035",
+      "source_clause_sha256": "33f9e9441466d0b07352386b400f55fa0dec2715a0c681f09f9f69039836c17f",
+      "pending_decision_tags": [
+        "D-052"
+      ],
+      "harness": [
+        "A",
+        "B-R if linked actual contender"
+      ],
+      "overlay_disposition": "PRESERVE_ACTUAL_CLAIM_AND_APPLICABLE_HARNESS",
+      "disposition_rationale": "Direct clause review found no first-answer cutoff claim requiring rewrite in this record. A D-052 tag alone does not authorize changing the clause or dropping its proof class; preserve its actual assertion and update only a named cross-reference if needed.",
+      "required_proof_harness_disposition": "Retain indexed harness classes where the actual claim, contender, durable cut, capacity assertion or recovery behavior remains; do not remove a class solely because the D-052 tag is stale.",
+      "source_locator_availability": "SOURCE_CLAUSE_PRESENT_AND_REVIEWED"
+    },
+    {
+      "row_index_0_based": 368,
+      "collector": "FP-003-VS-05-T03",
+      "kind": "local",
+      "record": "FP003-AC-035",
+      "source_locator": "PASS_09_C_TRACE.json/tickets/FP-003-VS-05-T03/witnesses/FP003-AC-035",
+      "source_clause_sha256": "335ff9ea537c3e1a348a8917d6d6eb16352ad62bb656dfaf0a67deec44152104",
+      "pending_decision_tags": [
+        "D-051",
+        "D-052"
+      ],
+      "harness": [
+        "A",
+        "B-R",
+        "B-D if linked durable cut"
+      ],
+      "overlay_disposition": "PRESERVE_ACTUAL_CLAIM_AND_APPLICABLE_HARNESS",
+      "disposition_rationale": "Direct clause review found no first-answer cutoff claim requiring rewrite in this record. A D-052 tag alone does not authorize changing the clause or dropping its proof class; preserve its actual assertion and update only a named cross-reference if needed.",
+      "required_proof_harness_disposition": "Retain indexed harness classes where the actual claim, contender, durable cut, capacity assertion or recovery behavior remains; do not remove a class solely because the D-052 tag is stale.",
+      "source_locator_availability": "SOURCE_CLAUSE_PRESENT_AND_REVIEWED"
+    },
+    {
+      "row_index_0_based": 370,
+      "collector": "FP-003-VS-05-T03",
+      "kind": "local",
+      "record": "FP003-AC-061",
+      "source_locator": "PASS_09_C_TRACE.json/tickets/FP-003-VS-05-T03/witnesses/FP003-AC-061",
+      "source_clause_sha256": "5f0c33b3e9b2ff5b9425abb9427aa320a8c174dfd2a6d542f20a2303f27a8254",
+      "pending_decision_tags": [
+        "D-051",
+        "D-052"
+      ],
+      "harness": [
+        "A",
+        "B-D if linked durable cut"
+      ],
+      "overlay_disposition": "CLARIFY_U004_TIMELY_SUBMISSION_OBLIGATION",
+      "disposition_rationale": "Retain D-051 unfinished-attempt deadline assertion. It does not expire timely accepted submission or automatically release/cancel/forfeit its outstanding paid fulfilment obligation. DEC-330/DEC-313 unchanged.",
+      "required_proof_harness_disposition": "Retain indexed harness classes where the actual claim, contender, durable cut, capacity assertion or recovery behavior remains; do not remove a class solely because the D-052 tag is stale.",
+      "source_locator_availability": "SOURCE_CLAUSE_PRESENT_AND_REVIEWED"
+    },
+    {
+      "row_index_0_based": 396,
+      "collector": "FP-003-VS-06-T01",
+      "kind": "local",
+      "record": "FP003-AC-027",
+      "source_locator": "PASS_09_C_TRACE.json/tickets/FP-003-VS-06-T01/witnesses/FP003-AC-027",
+      "source_clause_sha256": "c7b1bdcfdab64b4cb92124c6cf9e8a972f295269744ef60bdefcfb3bc455c0b0",
+      "pending_decision_tags": [
+        "D-049",
+        "D-052"
+      ],
+      "harness": [
+        "A",
+        "B-R",
+        "B-D if linked durable cut"
+      ],
+      "overlay_disposition": "PRESERVE_ACTUAL_CLAIM_AND_APPLICABLE_HARNESS",
+      "disposition_rationale": "Direct clause review found no first-answer cutoff claim requiring rewrite in this record. A D-052 tag alone does not authorize changing the clause or dropping its proof class; preserve its actual assertion and update only a named cross-reference if needed.",
+      "required_proof_harness_disposition": "Retain indexed harness classes where the actual claim, contender, durable cut, capacity assertion or recovery behavior remains; do not remove a class solely because the D-052 tag is stale.",
+      "source_locator_availability": "SOURCE_CLAUSE_PRESENT_AND_REVIEWED"
+    },
+    {
+      "row_index_0_based": 397,
+      "collector": "FP-003-VS-06-T01",
+      "kind": "local",
+      "record": "FP003-AC-028",
+      "source_locator": "PASS_09_C_TRACE.json/tickets/FP-003-VS-06-T01/witnesses/FP003-AC-028",
+      "source_clause_sha256": "2dffca92b0b7c99172e8c3ab4204605fca2032a2a79dec4f829e861121b24de4",
+      "pending_decision_tags": [
+        "D-049",
+        "D-052"
+      ],
+      "harness": [
+        "A"
+      ],
+      "overlay_disposition": "PRESERVE_ACTUAL_CLAIM_AND_APPLICABLE_HARNESS",
+      "disposition_rationale": "Direct clause review found no first-answer cutoff claim requiring rewrite in this record. A D-052 tag alone does not authorize changing the clause or dropping its proof class; preserve its actual assertion and update only a named cross-reference if needed.",
+      "required_proof_harness_disposition": "Retain indexed harness classes where the actual claim, contender, durable cut, capacity assertion or recovery behavior remains; do not remove a class solely because the D-052 tag is stale.",
+      "source_locator_availability": "SOURCE_CLAUSE_PRESENT_AND_REVIEWED"
+    },
+    {
+      "row_index_0_based": 403,
+      "collector": "FP-003-VS-06-T01",
+      "kind": "first_introduction",
+      "record": "FI-02/FP003-AC-010",
+      "source_locator": "PASS_09_C_TRACE.json/tickets/FP-003-VS-06-T01/first_introduction/FP003-AC-010",
+      "source_clause_sha256": "8b59806307d5f0a52a5342405fd0464ceae1ce84a442c729008f2acb5657b29c",
+      "pending_decision_tags": [
+        "D-049",
+        "D-052"
+      ],
+      "harness": [
+        "A"
+      ],
+      "overlay_disposition": "PRESERVE_FIRST_ANSWER_CLAIM_WITHOUT_CUTOFF",
+      "disposition_rationale": "The source assertion concerns first-answer claim/hold or starter fact. Preserve it without treating it as ordinary refund cutoff; apply any separate binding-current-right guard.",
+      "required_proof_harness_disposition": "Retain indexed harness classes where the actual claim, contender, durable cut, capacity assertion or recovery behavior remains; do not remove a class solely because the D-052 tag is stale.",
+      "source_locator_availability": "SOURCE_CLAUSE_PRESENT_AND_REVIEWED"
+    },
+    {
+      "row_index_0_based": 404,
+      "collector": "FP-003-VS-06-T01",
+      "kind": "first_introduction",
+      "record": "FI-03/FP003-AC-021",
+      "source_locator": "PASS_09_C_TRACE.json/tickets/FP-003-VS-06-T01/first_introduction/FP003-AC-021",
+      "source_clause_sha256": "4c4fc300a15bfabc013b8169a251c80d27f55f6ba81c9d3334c7fca20cbf958c",
+      "pending_decision_tags": [
+        "D-049",
+        "D-052"
+      ],
+      "harness": [
+        "A"
+      ],
+      "overlay_disposition": "PRESERVE_ACTUAL_CLAIM_AND_APPLICABLE_HARNESS",
+      "disposition_rationale": "Direct clause review found no first-answer cutoff claim requiring rewrite in this record. A D-052 tag alone does not authorize changing the clause or dropping its proof class; preserve its actual assertion and update only a named cross-reference if needed.",
+      "required_proof_harness_disposition": "Retain indexed harness classes where the actual claim, contender, durable cut, capacity assertion or recovery behavior remains; do not remove a class solely because the D-052 tag is stale.",
+      "source_locator_availability": "SOURCE_CLAUSE_PRESENT_AND_REVIEWED"
+    },
+    {
+      "row_index_0_based": 410,
+      "collector": "FP-003-VS-06-T01",
+      "kind": "first_introduction",
+      "record": "FI-09/FP003-AC-075",
+      "source_locator": "PASS_09_C_TRACE.json/tickets/FP-003-VS-06-T01/first_introduction/FP003-AC-075",
+      "source_clause_sha256": "bfd9342d8ae0125af424b383303a13706ad58bc92067f1f768841b68af21b7bc",
+      "pending_decision_tags": [
+        "D-051",
+        "D-052"
+      ],
+      "harness": [
+        "A",
+        "B-R if linked actual contender",
+        "B-D if linked durable cut"
+      ],
+      "overlay_disposition": "PRESERVE_ACTUAL_CLAIM_AND_APPLICABLE_HARNESS",
+      "disposition_rationale": "Direct clause review found no first-answer cutoff claim requiring rewrite in this record. A D-052 tag alone does not authorize changing the clause or dropping its proof class; preserve its actual assertion and update only a named cross-reference if needed.",
+      "required_proof_harness_disposition": "Retain indexed harness classes where the actual claim, contender, durable cut, capacity assertion or recovery behavior remains; do not remove a class solely because the D-052 tag is stale.",
+      "source_locator_availability": "SOURCE_CLAUSE_PRESENT_AND_REVIEWED"
+    },
+    {
+      "row_index_0_based": 411,
+      "collector": "FP-003-VS-06-T01",
+      "kind": "first_introduction",
+      "record": "FI-10/FP003-AC-079",
+      "source_locator": "PASS_09_C_TRACE.json/tickets/FP-003-VS-06-T01/first_introduction/FP003-AC-079",
+      "source_clause_sha256": "46e7e00a04e840132ddc9e5880626f27a74088ef0a75ff9f7403161f6379abf9",
+      "pending_decision_tags": [
+        "D-052"
+      ],
+      "harness": [
+        "A",
+        "B-R if linked actual contender",
+        "B-D if linked durable cut"
+      ],
+      "overlay_disposition": "PRESERVE_ACTUAL_CLAIM_AND_APPLICABLE_HARNESS",
+      "disposition_rationale": "Direct clause review found no first-answer cutoff claim requiring rewrite in this record. A D-052 tag alone does not authorize changing the clause or dropping its proof class; preserve its actual assertion and update only a named cross-reference if needed.",
+      "required_proof_harness_disposition": "Retain indexed harness classes where the actual claim, contender, durable cut, capacity assertion or recovery behavior remains; do not remove a class solely because the D-052 tag is stale.",
+      "source_locator_availability": "SOURCE_CLAUSE_PRESENT_AND_REVIEWED"
+    },
+    {
+      "row_index_0_based": 413,
+      "collector": "FP-003-VS-06-T01",
+      "kind": "scenario",
+      "record": "A1",
+      "source_locator": "PASS_09_C_TRACE.json/tickets/FP-003-VS-06-T01/scenarios/0",
+      "source_clause_sha256": "f159bbb9383ea011aa07775efc9cfc0a9f23acc869d0519a53ffe6b15704bdc4",
+      "pending_decision_tags": [
+        "D-049",
+        "D-052"
+      ],
+      "harness": [
+        "A"
+      ],
+      "overlay_disposition": "PRESERVE_ACTUAL_CLAIM_AND_APPLICABLE_HARNESS",
+      "disposition_rationale": "Direct clause review found no first-answer cutoff claim requiring rewrite in this record. A D-052 tag alone does not authorize changing the clause or dropping its proof class; preserve its actual assertion and update only a named cross-reference if needed.",
+      "required_proof_harness_disposition": "Retain indexed harness classes where the actual claim, contender, durable cut, capacity assertion or recovery behavior remains; do not remove a class solely because the D-052 tag is stale.",
+      "source_locator_availability": "SOURCE_CLAUSE_PRESENT_AND_REVIEWED"
+    },
+    {
+      "row_index_0_based": 417,
+      "collector": "FP-003-VS-06-T02",
+      "kind": "local",
+      "record": "FP003-AC-001",
+      "source_locator": "PASS_09_C_TRACE.json/tickets/FP-003-VS-06-T02/witnesses/FP003-AC-001",
+      "source_clause_sha256": "b4f93b4417cb3713e0a938fcd056e981b3514a37b5763272f524c3ad592971fd",
+      "pending_decision_tags": [
+        "D-052"
+      ],
+      "harness": [
+        "A",
+        "B-R",
+        "B-D"
+      ],
+      "overlay_disposition": "PRESERVE_ACTUAL_CLAIM_AND_APPLICABLE_HARNESS",
+      "disposition_rationale": "Direct clause review found no first-answer cutoff claim requiring rewrite in this record. A D-052 tag alone does not authorize changing the clause or dropping its proof class; preserve its actual assertion and update only a named cross-reference if needed.",
+      "required_proof_harness_disposition": "Retain indexed harness classes where the actual claim, contender, durable cut, capacity assertion or recovery behavior remains; do not remove a class solely because the D-052 tag is stale.",
+      "source_locator_availability": "SOURCE_CLAUSE_PRESENT_AND_REVIEWED"
+    },
+    {
+      "row_index_0_based": 418,
+      "collector": "FP-003-VS-06-T02",
+      "kind": "local",
+      "record": "FP003-AC-010",
+      "source_locator": "PASS_09_C_TRACE.json/tickets/FP-003-VS-06-T02/witnesses/FP003-AC-010",
+      "source_clause_sha256": "31943bd1eabd743a340bd37a1040d2582e9ffe8dd21110dfc1d1c3bef88814f9",
+      "pending_decision_tags": [
+        "D-052"
+      ],
+      "harness": [
+        "A",
+        "B-R",
+        "B-D"
+      ],
+      "overlay_disposition": "PRESERVE_FIRST_ANSWER_CLAIM_WITHOUT_CUTOFF",
+      "disposition_rationale": "The source assertion concerns first-answer claim/hold or starter fact. Preserve it without treating it as ordinary refund cutoff; apply any separate binding-current-right guard.",
+      "required_proof_harness_disposition": "Retain indexed harness classes where the actual claim, contender, durable cut, capacity assertion or recovery behavior remains; do not remove a class solely because the D-052 tag is stale.",
+      "source_locator_availability": "SOURCE_CLAUSE_PRESENT_AND_REVIEWED"
+    },
+    {
+      "row_index_0_based": 419,
+      "collector": "FP-003-VS-06-T02",
+      "kind": "local",
+      "record": "FP003-AC-011",
+      "source_locator": "PASS_09_C_TRACE.json/tickets/FP-003-VS-06-T02/witnesses/FP003-AC-011",
+      "source_clause_sha256": "5baf667d5c4fa76419f20c16b0178f51d8fa7a0f437cfb9b504ad5ca46200913",
+      "pending_decision_tags": [
+        "D-052"
+      ],
+      "harness": [
+        "A",
+        "B-R",
+        "B-D"
+      ],
+      "overlay_disposition": "SPLIT_CLAIM_FENCE_FROM_FINAL_SUBMISSION_CUTOFF",
+      "disposition_rationale": "Retain first-answer claim and binding-current-right fence at VS03; route only the ordinary cutoff-specific commitment race to final valid submission at VS04; preserve VS06 integrated correction and right consequences.",
+      "required_proof_harness_disposition": "Retain indexed harness classes where the actual claim, contender, durable cut, capacity assertion or recovery behavior remains; do not remove a class solely because the D-052 tag is stale.",
+      "source_locator_availability": "SOURCE_CLAUSE_PRESENT_AND_REVIEWED",
+      "stable_overlay_routes": [
+        "FP003-AC-011/V03-first-introduction-current-right-fence",
+        "FP003-AC-011/V03-race-current-right-fence",
+        "FP003-AC-011/V04-final-submission-refund-cutoff",
+        "FP003-AC-011/V06-integrated-correction"
+      ]
+    },
+    {
+      "row_index_0_based": 422,
+      "collector": "FP-003-VS-06-T02",
+      "kind": "local",
+      "record": "FP003-AC-024",
+      "source_locator": "PASS_09_C_TRACE.json/tickets/FP-003-VS-06-T02/witnesses/FP003-AC-024",
+      "source_clause_sha256": "e42a8c71645002b5a367e52c1d3a56fe6245f89c22b7d5b7b0c7e82eb0071144",
+      "pending_decision_tags": [
+        "D-049",
+        "D-051",
+        "D-052"
+      ],
+      "harness": [
+        "A",
+        "B-R",
+        "B-D"
+      ],
+      "overlay_disposition": "PRESERVE_EXPIRY_RELEASE_RECLAIM_WITHOUT_STICKY_CUTOFF",
+      "disposition_rationale": "Preserve same-credit expiry/release/reclaim and stale-attempt assertions. Remove only sticky-cutoff implications and prevent replay from restoring a separately closed/refunded right.",
+      "required_proof_harness_disposition": "Retain indexed harness classes where the actual claim, contender, durable cut, capacity assertion or recovery behavior remains; do not remove a class solely because the D-052 tag is stale.",
+      "source_locator_availability": "SOURCE_CLAUSE_PRESENT_AND_REVIEWED"
+    },
+    {
+      "row_index_0_based": 423,
+      "collector": "FP-003-VS-06-T02",
+      "kind": "local",
+      "record": "FP003-AC-025",
+      "source_locator": "PASS_09_C_TRACE.json/tickets/FP-003-VS-06-T02/witnesses/FP003-AC-025",
+      "source_clause_sha256": "0e630dd5d2bed8035b5c790e17c6dfc82a52ff6bc19071103846eb2ae38ea8d6",
+      "pending_decision_tags": [
+        "D-049",
+        "D-051",
+        "D-052"
+      ],
+      "harness": [
+        "A",
+        "B-R",
+        "B-D"
+      ],
+      "overlay_disposition": "PRESERVE_EXPIRY_RELEASE_RECLAIM_WITHOUT_STICKY_CUTOFF",
+      "disposition_rationale": "Preserve same-credit expiry/release/reclaim and stale-attempt assertions. Remove only sticky-cutoff implications and prevent replay from restoring a separately closed/refunded right.",
+      "required_proof_harness_disposition": "Retain indexed harness classes where the actual claim, contender, durable cut, capacity assertion or recovery behavior remains; do not remove a class solely because the D-052 tag is stale.",
+      "source_locator_availability": "SOURCE_CLAUSE_PRESENT_AND_REVIEWED"
+    },
+    {
+      "row_index_0_based": 424,
+      "collector": "FP-003-VS-06-T02",
+      "kind": "local",
+      "record": "FP003-AC-029",
+      "source_locator": "PASS_09_C_TRACE.json/tickets/FP-003-VS-06-T02/witnesses/FP003-AC-029",
+      "source_clause_sha256": "29d4c41339a9cc3a687a3d96233415033d47be0ce69d2d67ade2f9503e2672ad",
+      "pending_decision_tags": [
+        "D-052"
+      ],
+      "harness": [
+        "A",
+        "B-R",
+        "B-D"
+      ],
+      "overlay_disposition": "SPLIT_CLAIM_FENCE_FROM_FINAL_SUBMISSION_CUTOFF",
+      "disposition_rationale": "Retain first-answer claim and binding-current-right fence at VS03; route only the ordinary cutoff-specific commitment race to final valid submission at VS04; preserve VS06 integrated correction and right consequences.",
+      "required_proof_harness_disposition": "Retain indexed harness classes where the actual claim, contender, durable cut, capacity assertion or recovery behavior remains; do not remove a class solely because the D-052 tag is stale.",
+      "source_locator_availability": "SOURCE_CLAUSE_PRESENT_AND_REVIEWED",
+      "stable_overlay_routes": [
+        "FP003-AC-029/V03-claim-current-right-fence",
+        "FP003-AC-029/V04-final-submission-refund-cutoff",
+        "FP003-AC-029/V06-integrated-correction"
+      ]
+    },
+    {
+      "row_index_0_based": 425,
+      "collector": "FP-003-VS-06-T02",
+      "kind": "local",
+      "record": "FP003-AC-030",
+      "source_locator": "PASS_09_C_TRACE.json/tickets/FP-003-VS-06-T02/witnesses/FP003-AC-030",
+      "source_clause_sha256": "85b79897ba7019add50c77fada1b0a765191a8944152c24b4f4358176baac205",
+      "pending_decision_tags": [
+        "D-052"
+      ],
+      "harness": [
+        "A",
+        "B-R",
+        "B-D"
+      ],
+      "overlay_disposition": "PRESERVE_ACTUAL_CLAIM_AND_APPLICABLE_HARNESS",
+      "disposition_rationale": "Direct clause review found no first-answer cutoff claim requiring rewrite in this record. A D-052 tag alone does not authorize changing the clause or dropping its proof class; preserve its actual assertion and update only a named cross-reference if needed.",
+      "required_proof_harness_disposition": "Retain indexed harness classes where the actual claim, contender, durable cut, capacity assertion or recovery behavior remains; do not remove a class solely because the D-052 tag is stale.",
+      "source_locator_availability": "SOURCE_CLAUSE_PRESENT_AND_REVIEWED"
+    },
+    {
+      "row_index_0_based": 426,
+      "collector": "FP-003-VS-06-T02",
+      "kind": "local",
+      "record": "FP003-AC-035",
+      "source_locator": "PASS_09_C_TRACE.json/tickets/FP-003-VS-06-T02/witnesses/FP003-AC-035",
+      "source_clause_sha256": "cccc0a1e88f539882ebd3fe0a256662b3310d17e754c9faa6535c4324bbc6add",
+      "pending_decision_tags": [
+        "D-049",
+        "D-051",
+        "D-052"
+      ],
+      "harness": [
+        "A",
+        "B-R",
+        "B-D"
+      ],
+      "overlay_disposition": "PRESERVE_ACTUAL_CLAIM_AND_APPLICABLE_HARNESS",
+      "disposition_rationale": "Direct clause review found no first-answer cutoff claim requiring rewrite in this record. A D-052 tag alone does not authorize changing the clause or dropping its proof class; preserve its actual assertion and update only a named cross-reference if needed.",
+      "required_proof_harness_disposition": "Retain indexed harness classes where the actual claim, contender, durable cut, capacity assertion or recovery behavior remains; do not remove a class solely because the D-052 tag is stale.",
+      "source_locator_availability": "SOURCE_CLAUSE_PRESENT_AND_REVIEWED"
+    },
+    {
+      "row_index_0_based": 429,
+      "collector": "FP-003-VS-06-T02",
+      "kind": "local",
+      "record": "FP003-AC-062",
+      "source_locator": "PASS_09_C_TRACE.json/tickets/FP-003-VS-06-T02/witnesses/FP003-AC-062",
+      "source_clause_sha256": "9e2b6d882d5a60b31bab5942bc4d0b5334a8958924b9ab82f48a4e7ab68a856c",
+      "pending_decision_tags": [
+        "D-049",
+        "D-051",
+        "D-052"
+      ],
+      "harness": [
+        "A",
+        "B-R",
+        "B-D"
+      ],
+      "overlay_disposition": "PRESERVE_ACTUAL_CLAIM_AND_APPLICABLE_HARNESS",
+      "disposition_rationale": "Direct clause review found no first-answer cutoff claim requiring rewrite in this record. A D-052 tag alone does not authorize changing the clause or dropping its proof class; preserve its actual assertion and update only a named cross-reference if needed.",
+      "required_proof_harness_disposition": "Retain indexed harness classes where the actual claim, contender, durable cut, capacity assertion or recovery behavior remains; do not remove a class solely because the D-052 tag is stale.",
+      "source_locator_availability": "SOURCE_CLAUSE_PRESENT_AND_REVIEWED"
+    },
+    {
+      "row_index_0_based": 431,
+      "collector": "FP-003-VS-06-T02",
+      "kind": "local",
+      "record": "FP003-AC-075",
+      "source_locator": "PASS_09_C_TRACE.json/tickets/FP-003-VS-06-T02/witnesses/FP003-AC-075",
+      "source_clause_sha256": "6e4939bb8ee9962cfd6facea0ff99cc5806a06e6785720d822a67aacbc2fb1d9",
+      "pending_decision_tags": [
+        "D-049",
+        "D-051",
+        "D-052"
+      ],
+      "harness": [
+        "A",
+        "B-R",
+        "B-D"
+      ],
+      "overlay_disposition": "PRESERVE_ACTUAL_CLAIM_AND_APPLICABLE_HARNESS",
+      "disposition_rationale": "Direct clause review found no first-answer cutoff claim requiring rewrite in this record. A D-052 tag alone does not authorize changing the clause or dropping its proof class; preserve its actual assertion and update only a named cross-reference if needed.",
+      "required_proof_harness_disposition": "Retain indexed harness classes where the actual claim, contender, durable cut, capacity assertion or recovery behavior remains; do not remove a class solely because the D-052 tag is stale.",
+      "source_locator_availability": "SOURCE_CLAUSE_PRESENT_AND_REVIEWED"
+    },
+    {
+      "row_index_0_based": 432,
+      "collector": "FP-003-VS-06-T02",
+      "kind": "local",
+      "record": "FP003-AC-079",
+      "source_locator": "PASS_09_C_TRACE.json/tickets/FP-003-VS-06-T02/witnesses/FP003-AC-079",
+      "source_clause_sha256": "e7f4e3bf7cba9f53acf0f42d466ccfdb7edabae4a431be812767b84249ca8680",
+      "pending_decision_tags": [
+        "D-049",
+        "D-051",
+        "D-052"
+      ],
+      "harness": [
+        "A",
+        "B-R",
+        "B-D"
+      ],
+      "overlay_disposition": "PRESERVE_ACTUAL_CLAIM_AND_APPLICABLE_HARNESS",
+      "disposition_rationale": "Direct clause review found no first-answer cutoff claim requiring rewrite in this record. A D-052 tag alone does not authorize changing the clause or dropping its proof class; preserve its actual assertion and update only a named cross-reference if needed.",
+      "required_proof_harness_disposition": "Retain indexed harness classes where the actual claim, contender, durable cut, capacity assertion or recovery behavior remains; do not remove a class solely because the D-052 tag is stale.",
+      "source_locator_availability": "SOURCE_CLAUSE_PRESENT_AND_REVIEWED"
+    },
+    {
+      "row_index_0_based": 434,
+      "collector": "FP-003-VS-06-T02",
+      "kind": "first_introduction",
+      "record": "FI-01/FP003-AC-027",
+      "source_locator": "PASS_09_C_TRACE.json/tickets/FP-003-VS-06-T02/first_introduction/FP003-AC-027",
+      "source_clause_sha256": "6f4968f027f9ec7177413ec341ef74f85571635c41f91f698ea4b019364b1ffd",
+      "pending_decision_tags": [
+        "D-049",
+        "D-051",
+        "D-052"
+      ],
+      "harness": [
+        "A",
+        "B-D if linked durable cut"
+      ],
+      "overlay_disposition": "PRESERVE_ACTUAL_CLAIM_AND_APPLICABLE_HARNESS",
+      "disposition_rationale": "Direct clause review found no first-answer cutoff claim requiring rewrite in this record. A D-052 tag alone does not authorize changing the clause or dropping its proof class; preserve its actual assertion and update only a named cross-reference if needed.",
+      "required_proof_harness_disposition": "Retain indexed harness classes where the actual claim, contender, durable cut, capacity assertion or recovery behavior remains; do not remove a class solely because the D-052 tag is stale.",
+      "source_locator_availability": "SOURCE_CLAUSE_PRESENT_AND_REVIEWED"
+    },
+    {
+      "row_index_0_based": 440,
+      "collector": "FP-003-VS-06-T02",
+      "kind": "first_introduction",
+      "record": "FI-07/FP003-AC-057",
+      "source_locator": "PASS_09_C_TRACE.json/tickets/FP-003-VS-06-T02/first_introduction/FP003-AC-057",
+      "source_clause_sha256": "ee61830bb2d4f53327993705ab8f3e9ca97f869f954d7e4028037949d681fe16",
+      "pending_decision_tags": [
+        "D-052"
+      ],
+      "harness": [
+        "A",
+        "B-R if linked actual contender",
+        "B-D if linked durable cut"
+      ],
+      "overlay_disposition": "PRESERVE_ACTUAL_CLAIM_AND_APPLICABLE_HARNESS",
+      "disposition_rationale": "Direct clause review found no first-answer cutoff claim requiring rewrite in this record. A D-052 tag alone does not authorize changing the clause or dropping its proof class; preserve its actual assertion and update only a named cross-reference if needed.",
+      "required_proof_harness_disposition": "Retain indexed harness classes where the actual claim, contender, durable cut, capacity assertion or recovery behavior remains; do not remove a class solely because the D-052 tag is stale.",
+      "source_locator_availability": "SOURCE_CLAUSE_PRESENT_AND_REVIEWED"
+    },
+    {
+      "row_index_0_based": 446,
+      "collector": "FP-003-VS-06-T02",
+      "kind": "scenario",
+      "record": "C1",
+      "source_locator": "PASS_09_C_TRACE.json/tickets/FP-003-VS-06-T02/scenarios/0",
+      "source_clause_sha256": "5184b2dd6f5465342b2e2cb38587f5d7141ee3d1b0743e8ad47926292f37baac",
+      "pending_decision_tags": [
+        "D-052"
+      ],
+      "harness": [
+        "A",
+        "B-R",
+        "B-D"
+      ],
+      "overlay_disposition": "SPLIT_CLAIM_FENCE_FROM_FINAL_SUBMISSION_CUTOFF",
+      "disposition_rationale": "Retain first-answer claim and binding-current-right fence at VS03; route only the ordinary cutoff-specific commitment race to final valid submission at VS04; preserve VS06 integrated correction and right consequences.",
+      "required_proof_harness_disposition": "Retain indexed harness classes where the actual claim, contender, durable cut, capacity assertion or recovery behavior remains; do not remove a class solely because the D-052 tag is stale.",
+      "source_locator_availability": "SOURCE_CLAUSE_PRESENT_AND_REVIEWED",
+      "stable_overlay_routes": [
+        "FP003-C1/V03-first-introduction-current-right-fence",
+        "FP003-C1/V03-race-current-right-fence",
+        "FP003-C1/V04-final-submission-refund-cutoff",
+        "FP003-C1/V06-integrated-correction"
+      ]
+    },
+    {
+      "row_index_0_based": 448,
+      "collector": "FP-003-VS-06-T02",
+      "kind": "scenario",
+      "record": "C3",
+      "source_locator": "PASS_09_C_TRACE.json/tickets/FP-003-VS-06-T02/scenarios/2",
+      "source_clause_sha256": "29dc93f388c567963c340a375332b125ae9566d20fa2ce5a284a90703ef35216",
+      "pending_decision_tags": [
+        "D-049",
+        "D-051",
+        "D-052"
+      ],
+      "harness": [
+        "A",
+        "B-D"
+      ],
+      "overlay_disposition": "PRESERVE_EXPIRY_RELEASE_RECLAIM_WITHOUT_STICKY_CUTOFF",
+      "disposition_rationale": "Preserve same-credit expiry/release/reclaim and stale-attempt assertions. Remove only sticky-cutoff implications and prevent replay from restoring a separately closed/refunded right.",
+      "required_proof_harness_disposition": "Retain indexed harness classes where the actual claim, contender, durable cut, capacity assertion or recovery behavior remains; do not remove a class solely because the D-052 tag is stale.",
+      "source_locator_availability": "SOURCE_CLAUSE_PRESENT_AND_REVIEWED"
+    },
+    {
+      "row_index_0_based": 454,
+      "collector": "FP-003-VS-06-T03",
+      "kind": "local",
+      "record": "FP003-AC-060",
+      "source_locator": "PASS_09_C_TRACE.json/tickets/FP-003-VS-06-T03/witnesses/FP003-AC-060",
+      "source_clause_sha256": "a2de41461c363caec5471e0c85f912c54a2fc19a7141a948a545cd2a5f1cbe84",
+      "pending_decision_tags": [
+        "D-052"
+      ],
+      "harness": [
+        "A",
+        "B-D if linked durable cut"
+      ],
+      "overlay_disposition": "PRESERVE_ACTUAL_CLAIM_AND_APPLICABLE_HARNESS",
+      "disposition_rationale": "Direct clause review found no first-answer cutoff claim requiring rewrite in this record. A D-052 tag alone does not authorize changing the clause or dropping its proof class; preserve its actual assertion and update only a named cross-reference if needed.",
+      "required_proof_harness_disposition": "Retain indexed harness classes where the actual claim, contender, durable cut, capacity assertion or recovery behavior remains; do not remove a class solely because the D-052 tag is stale.",
+      "source_locator_availability": "SOURCE_CLAUSE_PRESENT_AND_REVIEWED"
+    },
+    {
+      "row_index_0_based": 456,
+      "collector": "FP-003-VS-06-T03",
+      "kind": "local",
+      "record": "FP003-AC-081",
+      "source_locator": "PASS_09_C_TRACE.json/tickets/FP-003-VS-06-T03/witnesses/FP003-AC-081",
+      "source_clause_sha256": "336b65174aa91b79435149c27db03a0844a189e8f60199752b37491970bc059d",
+      "pending_decision_tags": [
+        "D-052"
+      ],
+      "harness": [
+        "A",
+        "B-D if linked durable cut"
+      ],
+      "overlay_disposition": "PRESERVE_ACTUAL_CLAIM_AND_APPLICABLE_HARNESS",
+      "disposition_rationale": "Direct clause review found no first-answer cutoff claim requiring rewrite in this record. A D-052 tag alone does not authorize changing the clause or dropping its proof class; preserve its actual assertion and update only a named cross-reference if needed.",
+      "required_proof_harness_disposition": "Retain indexed harness classes where the actual claim, contender, durable cut, capacity assertion or recovery behavior remains; do not remove a class solely because the D-052 tag is stale.",
+      "source_locator_availability": "SOURCE_CLAUSE_PRESENT_AND_REVIEWED"
+    },
+    {
+      "row_index_0_based": 458,
+      "collector": "FP-003-VS-06-T03",
+      "kind": "first_introduction",
+      "record": "FI-02/FP003-AC-029",
+      "source_locator": "PASS_09_C_TRACE.json/tickets/FP-003-VS-06-T03/first_introduction/FP003-AC-029",
+      "source_clause_sha256": "4182471cd649e151b5b9229dbd66fe177ce0dcb080ac1be212fbb2ca65a3a99b",
+      "pending_decision_tags": [
+        "D-052"
+      ],
+      "harness": [
+        "A",
+        "B-D if linked durable cut"
+      ],
+      "overlay_disposition": "PRESERVE_ACTUAL_CLAIM_AND_APPLICABLE_HARNESS",
+      "disposition_rationale": "Direct clause review found no first-answer cutoff claim requiring rewrite in this record. A D-052 tag alone does not authorize changing the clause or dropping its proof class; preserve its actual assertion and update only a named cross-reference if needed.",
+      "required_proof_harness_disposition": "Retain indexed harness classes where the actual claim, contender, durable cut, capacity assertion or recovery behavior remains; do not remove a class solely because the D-052 tag is stale.",
+      "source_locator_availability": "SOURCE_CLAUSE_PRESENT_AND_REVIEWED"
+    },
+    {
+      "row_index_0_based": 459,
+      "collector": "FP-003-VS-06-T03",
+      "kind": "first_introduction",
+      "record": "FI-03/FP003-AC-030",
+      "source_locator": "PASS_09_C_TRACE.json/tickets/FP-003-VS-06-T03/first_introduction/FP003-AC-030",
+      "source_clause_sha256": "38b31602f2fcecb29e41334cab794be00a3818f14f6537861a5d0e70a2de4cf2",
+      "pending_decision_tags": [
+        "D-052"
+      ],
+      "harness": [
+        "A",
+        "B-D if linked durable cut"
+      ],
+      "overlay_disposition": "PRESERVE_ACTUAL_CLAIM_AND_APPLICABLE_HARNESS",
+      "disposition_rationale": "Direct clause review found no first-answer cutoff claim requiring rewrite in this record. A D-052 tag alone does not authorize changing the clause or dropping its proof class; preserve its actual assertion and update only a named cross-reference if needed.",
+      "required_proof_harness_disposition": "Retain indexed harness classes where the actual claim, contender, durable cut, capacity assertion or recovery behavior remains; do not remove a class solely because the D-052 tag is stale.",
+      "source_locator_availability": "SOURCE_CLAUSE_PRESENT_AND_REVIEWED"
+    },
+    {
+      "row_index_0_based": 460,
+      "collector": "FP-003-VS-06-T03",
+      "kind": "first_introduction",
+      "record": "FI-04/FP003-AC-035",
+      "source_locator": "PASS_09_C_TRACE.json/tickets/FP-003-VS-06-T03/first_introduction/FP003-AC-035",
+      "source_clause_sha256": "42098f2e7bafb4ed5017b41f79f40fd970b3194ba5273b556c6c8b9ee30be121",
+      "pending_decision_tags": [
+        "D-052"
+      ],
+      "harness": [
+        "A",
+        "B-D if linked durable cut"
+      ],
+      "overlay_disposition": "PRESERVE_ACTUAL_CLAIM_AND_APPLICABLE_HARNESS",
+      "disposition_rationale": "Direct clause review found no first-answer cutoff claim requiring rewrite in this record. A D-052 tag alone does not authorize changing the clause or dropping its proof class; preserve its actual assertion and update only a named cross-reference if needed.",
+      "required_proof_harness_disposition": "Retain indexed harness classes where the actual claim, contender, durable cut, capacity assertion or recovery behavior remains; do not remove a class solely because the D-052 tag is stale.",
+      "source_locator_availability": "SOURCE_CLAUSE_PRESENT_AND_REVIEWED"
+    },
+    {
+      "row_index_0_based": 461,
+      "collector": "FP-003-VS-06-T03",
+      "kind": "first_introduction",
+      "record": "FI-05/FP003-AC-038",
+      "source_locator": "PASS_09_C_TRACE.json/tickets/FP-003-VS-06-T03/first_introduction/FP003-AC-038",
+      "source_clause_sha256": "0d770dbd535036bc0e294d1a5d7ca2190a48101809c88ab148f1d9b67159c8a8",
+      "pending_decision_tags": [
+        "D-052"
+      ],
+      "harness": [
+        "A",
+        "B-D if linked durable cut"
+      ],
+      "overlay_disposition": "PRESERVE_ACTUAL_CLAIM_AND_APPLICABLE_HARNESS",
+      "disposition_rationale": "Direct clause review found no first-answer cutoff claim requiring rewrite in this record. A D-052 tag alone does not authorize changing the clause or dropping its proof class; preserve its actual assertion and update only a named cross-reference if needed.",
+      "required_proof_harness_disposition": "Retain indexed harness classes where the actual claim, contender, durable cut, capacity assertion or recovery behavior remains; do not remove a class solely because the D-052 tag is stale.",
+      "source_locator_availability": "SOURCE_CLAUSE_PRESENT_AND_REVIEWED"
+    },
+    {
+      "row_index_0_based": 464,
+      "collector": "FP-003-VS-06-T03",
+      "kind": "first_introduction",
+      "record": "FI-08/FP003-AC-062",
+      "source_locator": "PASS_09_C_TRACE.json/tickets/FP-003-VS-06-T03/first_introduction/FP003-AC-062",
+      "source_clause_sha256": "c9cb4c4e1db48c4adb62d62c94dcffa26c717a8c5acc8342b327442e75e3fa36",
+      "pending_decision_tags": [
+        "D-052"
+      ],
+      "harness": [
+        "A",
+        "B-D if linked durable cut"
+      ],
+      "overlay_disposition": "PRESERVE_ACTUAL_CLAIM_AND_APPLICABLE_HARNESS",
+      "disposition_rationale": "Direct clause review found no first-answer cutoff claim requiring rewrite in this record. A D-052 tag alone does not authorize changing the clause or dropping its proof class; preserve its actual assertion and update only a named cross-reference if needed.",
+      "required_proof_harness_disposition": "Retain indexed harness classes where the actual claim, contender, durable cut, capacity assertion or recovery behavior remains; do not remove a class solely because the D-052 tag is stale.",
+      "source_locator_availability": "SOURCE_CLAUSE_PRESENT_AND_REVIEWED"
+    },
+    {
+      "row_index_0_based": 465,
+      "collector": "FP-003-VS-06-T03",
+      "kind": "first_introduction",
+      "record": "FI-09/FP003-AC-079",
+      "source_locator": "PASS_09_C_TRACE.json/tickets/FP-003-VS-06-T03/first_introduction/FP003-AC-079",
+      "source_clause_sha256": "78f7a1211c3bbbc78107d1f77a2ed58be8dad7cda504ec78888b3add4fa04741",
+      "pending_decision_tags": [
+        "D-052"
+      ],
+      "harness": [
+        "A",
+        "B-D if linked durable cut"
+      ],
+      "overlay_disposition": "PRESERVE_ACTUAL_CLAIM_AND_APPLICABLE_HARNESS",
+      "disposition_rationale": "Direct clause review found no first-answer cutoff claim requiring rewrite in this record. A D-052 tag alone does not authorize changing the clause or dropping its proof class; preserve its actual assertion and update only a named cross-reference if needed.",
+      "required_proof_harness_disposition": "Retain indexed harness classes where the actual claim, contender, durable cut, capacity assertion or recovery behavior remains; do not remove a class solely because the D-052 tag is stale.",
+      "source_locator_availability": "SOURCE_CLAUSE_PRESENT_AND_REVIEWED"
+    },
+    {
+      "row_index_0_based": 468,
+      "collector": "FP-003-VS-06-T03",
+      "kind": "scenario",
+      "record": "O2",
+      "source_locator": "PASS_09_C_TRACE.json/tickets/FP-003-VS-06-T03/scenarios/1",
+      "source_clause_sha256": "0be6788a38b72e39345875d9f9fd624c35a058f1957732be3011221de05ef92b",
+      "pending_decision_tags": [
+        "D-052"
+      ],
+      "harness": [
+        "A",
+        "B-D"
+      ],
+      "overlay_disposition": "PRESERVE_ACTUAL_CLAIM_AND_APPLICABLE_HARNESS",
+      "disposition_rationale": "Direct clause review found no first-answer cutoff claim requiring rewrite in this record. A D-052 tag alone does not authorize changing the clause or dropping its proof class; preserve its actual assertion and update only a named cross-reference if needed.",
+      "required_proof_harness_disposition": "Retain indexed harness classes where the actual claim, contender, durable cut, capacity assertion or recovery behavior remains; do not remove a class solely because the D-052 tag is stale.",
+      "source_locator_availability": "SOURCE_CLAUSE_PRESENT_AND_REVIEWED"
+    },
+    {
+      "row_index_0_based": 494,
+      "collector": "FP-003-VS-08-T02",
+      "kind": "scenario",
+      "record": "R3",
+      "source_locator": "PASS_09_D_TRACE.json/tickets/FP-003-VS-08-T02/scenarios/2",
+      "source_clause_sha256": "0daef1188e2b3ac030f78369c9c37ea7778d06ee626c50f121b6c731122587ba",
+      "pending_decision_tags": [
+        "D-049",
+        "D-051",
+        "D-052"
+      ],
+      "harness": [
+        "A",
+        "B-R",
+        "B-D"
+      ],
+      "overlay_disposition": "PRESERVE_ACTUAL_CLAIM_AND_APPLICABLE_HARNESS",
+      "disposition_rationale": "Direct clause review found no first-answer cutoff claim requiring rewrite in this record. A D-052 tag alone does not authorize changing the clause or dropping its proof class; preserve its actual assertion and update only a named cross-reference if needed.",
+      "required_proof_harness_disposition": "Retain indexed harness classes where the actual claim, contender, durable cut, capacity assertion or recovery behavior remains; do not remove a class solely because the D-052 tag is stale.",
+      "source_locator_availability": "SOURCE_CLAUSE_PRESENT_AND_REVIEWED"
+    },
+    {
+      "row_index_0_based": 507,
+      "collector": "FP-003-VS-08-T04",
+      "kind": "local",
+      "record": "FP003-AC-010",
+      "source_locator": "PASS_09_D_TRACE.json/tickets/FP-003-VS-08-T04/original_local_records/FP003-AC-010",
+      "source_clause_sha256": "914f7b3659a7f2c000a5e384edcbb9eb20b4209ce0044065e8a2f24b3895a108",
+      "pending_decision_tags": [
+        "D-052"
+      ],
+      "harness": [
+        "A"
+      ],
+      "overlay_disposition": "PRESERVE_ACTUAL_CLAIM_AND_APPLICABLE_HARNESS",
+      "disposition_rationale": "Direct clause review found no first-answer cutoff claim requiring rewrite in this record. A D-052 tag alone does not authorize changing the clause or dropping its proof class; preserve its actual assertion and update only a named cross-reference if needed.",
+      "required_proof_harness_disposition": "Retain indexed harness classes where the actual claim, contender, durable cut, capacity assertion or recovery behavior remains; do not remove a class solely because the D-052 tag is stale.",
+      "source_locator_availability": "SOURCE_CLAUSE_PRESENT_AND_REVIEWED"
+    },
+    {
+      "row_index_0_based": 508,
+      "collector": "FP-003-VS-08-T04",
+      "kind": "local",
+      "record": "FP003-AC-020",
+      "source_locator": "PASS_09_D_TRACE.json/tickets/FP-003-VS-08-T04/original_local_records/FP003-AC-020",
+      "source_clause_sha256": "7e2f25f563340871d6c67cf3036a9a4a64eea689a25c4612661b6bd628364574",
+      "pending_decision_tags": [
+        "D-052"
+      ],
+      "harness": [
+        "A"
+      ],
+      "overlay_disposition": "PRESERVE_ACTUAL_CLAIM_AND_APPLICABLE_HARNESS",
+      "disposition_rationale": "Direct clause review found no first-answer cutoff claim requiring rewrite in this record. A D-052 tag alone does not authorize changing the clause or dropping its proof class; preserve its actual assertion and update only a named cross-reference if needed.",
+      "required_proof_harness_disposition": "Retain indexed harness classes where the actual claim, contender, durable cut, capacity assertion or recovery behavior remains; do not remove a class solely because the D-052 tag is stale.",
+      "source_locator_availability": "SOURCE_CLAUSE_PRESENT_AND_REVIEWED"
+    },
+    {
+      "row_index_0_based": 527,
+      "collector": "FP-003-VS-07-T01",
+      "kind": "local",
+      "record": "FP003-AC-035",
+      "source_locator": "PASS_09_D_TRACE.json/tickets/FP-003-VS-07-T01/original_local_records/FP003-AC-035",
+      "source_clause_sha256": "337d5bac2981eb83593897f4f341c440d0f1ef66d0c0e939c1bfa7a61ff1878d",
+      "pending_decision_tags": [
+        "D-051",
+        "D-052"
+      ],
+      "harness": [
+        "A",
+        "B-R if linked actual contender",
+        "B-D if linked durable cut"
+      ],
+      "overlay_disposition": "PRESERVE_ACTUAL_CLAIM_AND_APPLICABLE_HARNESS",
+      "disposition_rationale": "Direct clause review found no first-answer cutoff claim requiring rewrite in this record. A D-052 tag alone does not authorize changing the clause or dropping its proof class; preserve its actual assertion and update only a named cross-reference if needed.",
+      "required_proof_harness_disposition": "Retain indexed harness classes where the actual claim, contender, durable cut, capacity assertion or recovery behavior remains; do not remove a class solely because the D-052 tag is stale.",
+      "source_locator_availability": "SOURCE_CLAUSE_PRESENT_AND_REVIEWED"
+    },
+    {
+      "row_index_0_based": 529,
+      "collector": "FP-003-VS-07-T01",
+      "kind": "local",
+      "record": "FP003-AC-061",
+      "source_locator": "PASS_09_D_TRACE.json/tickets/FP-003-VS-07-T01/original_local_records/FP003-AC-061",
+      "source_clause_sha256": "936b9cbcd63015ed6d7ebcc74b8954be090fc6075709134920efeddd5adfcefd",
+      "pending_decision_tags": [
+        "D-051",
+        "D-052"
+      ],
+      "harness": [
+        "A",
+        "B-D if linked durable cut"
+      ],
+      "overlay_disposition": "CLARIFY_U004_TIMELY_SUBMISSION_OBLIGATION",
+      "disposition_rationale": "Retain D-051 unfinished-attempt deadline assertion. It does not expire timely accepted submission or automatically release/cancel/forfeit its outstanding paid fulfilment obligation. DEC-330/DEC-313 unchanged.",
+      "required_proof_harness_disposition": "Retain indexed harness classes where the actual claim, contender, durable cut, capacity assertion or recovery behavior remains; do not remove a class solely because the D-052 tag is stale.",
+      "source_locator_availability": "SOURCE_CLAUSE_PRESENT_AND_REVIEWED"
+    },
+    {
+      "row_index_0_based": 543,
+      "collector": "FP-003-VS-07-T02",
+      "kind": "first_introduction",
+      "record": "FI-04/FP003-AC-079",
+      "source_locator": "supporting/PASS_09_D_TRACE.json/tickets/FP-003-VS-07-T02/additional_first_introduction_witnesses/079",
+      "source_clause_sha256": "468b58619d2e37c753c6bc4668bd9e8eefacd3a0fbb0fdba3d2e4719c64468dd",
+      "pending_decision_tags": [
+        "D-052"
+      ],
+      "harness": [
+        "A",
+        "B-R if linked actual contender",
+        "B-D if linked durable cut"
+      ],
+      "overlay_disposition": "PRESERVE_ACTUAL_CLAIM_AND_APPLICABLE_HARNESS",
+      "disposition_rationale": "Direct clause review found no first-answer cutoff claim requiring rewrite in this record. A D-052 tag alone does not authorize changing the clause or dropping its proof class; preserve its actual assertion and update only a named cross-reference if needed.",
+      "required_proof_harness_disposition": "Retain indexed harness classes where the actual claim, contender, durable cut, capacity assertion or recovery behavior remains; do not remove a class solely because the D-052 tag is stale.",
+      "source_locator_availability": "SOURCE_CLAUSE_PRESENT_AND_REVIEWED"
+    },
+    {
+      "row_index_0_based": 553,
+      "collector": "FP-003-VS-07-T03",
+      "kind": "local",
+      "record": "FP003-AC-079",
+      "source_locator": "PASS_09_D_TRACE.json/tickets/FP-003-VS-07-T03/original_local_records/FP003-AC-079",
+      "source_clause_sha256": "ae4c250c5c729015beac1d13a5c2a7695a0e1d9c7944ca2a362ee4f9bde323e6",
+      "pending_decision_tags": [
+        "D-052"
+      ],
+      "harness": [
+        "A",
+        "B-R if linked actual contender",
+        "B-D if linked durable cut"
+      ],
+      "overlay_disposition": "PRESERVE_ACTUAL_CLAIM_AND_APPLICABLE_HARNESS",
+      "disposition_rationale": "Direct clause review found no first-answer cutoff claim requiring rewrite in this record. A D-052 tag alone does not authorize changing the clause or dropping its proof class; preserve its actual assertion and update only a named cross-reference if needed.",
+      "required_proof_harness_disposition": "Retain indexed harness classes where the actual claim, contender, durable cut, capacity assertion or recovery behavior remains; do not remove a class solely because the D-052 tag is stale.",
+      "source_locator_availability": "SOURCE_CLAUSE_PRESENT_AND_REVIEWED"
+    },
+    {
+      "row_index_0_based": 591,
+      "collector": "FP003-SL-E01",
+      "kind": "scenario",
+      "record": "3",
+      "source_locator": "PASS_09_A_TRACE.json/accountable_receipts/FP003-SL-E01/rows/2",
+      "source_clause_sha256": "11c06311d0dc29a9717783945e403b382d4e4197bdc155f435ad2453a545c333",
+      "pending_decision_tags": [
+        "D-052"
+      ],
+      "harness": [
+        "RECEIPT"
+      ],
+      "overlay_disposition": "PRESERVE_RECEIPT_REFRESH_PENDING_STATUS",
+      "disposition_rationale": "Keep accepted E01 receipt and independent Legal/owner gates. Reconcile D-052 cutoff conclusion to final submission; E01 adoption and U-014 remain pending.",
+      "required_proof_harness_disposition": "Retain indexed harness classes where the actual claim, contender, durable cut, capacity assertion or recovery behavior remains; do not remove a class solely because the D-052 tag is stale.",
+      "source_locator_availability": "SOURCE_CLAUSE_PRESENT_AND_REVIEWED"
+    },
+    {
+      "row_index_0_based": 618,
+      "collector": "FP003-SL-X01",
+      "kind": "integrated_journey",
+      "record": "FP003-IA-001",
+      "source_locator": "accepted source/08_EXIT_CRITERIA.md:719–741",
+      "source_clause_sha256": "c48aea876405dc97d51eaa323c2b0fb870b5ad1298f1292bc663c7d64fe4fb56",
+      "pending_decision_tags": [
+        "D-049",
+        "D-051",
+        "D-052"
+      ],
+      "harness": [
+        "A",
+        "B-R if linked actual contender",
+        "B-D",
+        "RECEIPT"
+      ],
+      "overlay_disposition": "PRESERVE_ACTUAL_CLAIM_AND_APPLICABLE_HARNESS",
+      "disposition_rationale": "Direct clause review found no first-answer cutoff claim requiring rewrite in this record. A D-052 tag alone does not authorize changing the clause or dropping its proof class; preserve its actual assertion and update only a named cross-reference if needed.",
+      "required_proof_harness_disposition": "Retain indexed harness classes where the actual claim, contender, durable cut, capacity assertion or recovery behavior remains; do not remove a class solely because the D-052 tag is stale.",
+      "source_locator_availability": "INDEXED_SOURCE_CLAUSE_NOT_PRESENT_AS_ARCHIVE_MEMBER; secondary X01 SLICE.md and PROOF_RECEIPTS.md inspected"
+    },
+    {
+      "row_index_0_based": 619,
+      "collector": "FP003-SL-X01",
+      "kind": "integrated_journey",
+      "record": "FP003-IA-002",
+      "source_locator": "accepted source/08_EXIT_CRITERIA.md:742–764",
+      "source_clause_sha256": "8c41dae75138daf411012b9264cdda47ba742e15d04b577af219aa089444c6d4",
+      "pending_decision_tags": [
+        "D-049",
+        "D-051",
+        "D-052"
+      ],
+      "harness": [
+        "A",
+        "B-R if linked actual contender",
+        "B-D if linked durable cut",
+        "RECEIPT"
+      ],
+      "overlay_disposition": "PRESERVE_ACTUAL_CLAIM_AND_APPLICABLE_HARNESS",
+      "disposition_rationale": "Direct clause review found no first-answer cutoff claim requiring rewrite in this record. A D-052 tag alone does not authorize changing the clause or dropping its proof class; preserve its actual assertion and update only a named cross-reference if needed.",
+      "required_proof_harness_disposition": "Retain indexed harness classes where the actual claim, contender, durable cut, capacity assertion or recovery behavior remains; do not remove a class solely because the D-052 tag is stale.",
+      "source_locator_availability": "INDEXED_SOURCE_CLAUSE_NOT_PRESENT_AS_ARCHIVE_MEMBER; secondary X01 SLICE.md and PROOF_RECEIPTS.md inspected"
+    },
+    {
+      "row_index_0_based": 620,
+      "collector": "FP003-SL-X01",
+      "kind": "integrated_journey",
+      "record": "FP003-IA-003",
+      "source_locator": "accepted source/08_EXIT_CRITERIA.md:765–787",
+      "source_clause_sha256": "bedb7180642aad90e135225d3940702e009acff4efdad35f698f3fb1cd6f4e6d",
+      "pending_decision_tags": [
+        "D-049",
+        "D-051",
+        "D-052"
+      ],
+      "harness": [
+        "A",
+        "B-R",
+        "B-D",
+        "RECEIPT"
+      ],
+      "overlay_disposition": "PRESERVE_EXPIRY_RELEASE_RECLAIM_WITHOUT_STICKY_CUTOFF",
+      "disposition_rationale": "Preserve same-credit expiry/release/reclaim and stale-attempt assertions. Remove only sticky-cutoff implications and prevent replay from restoring a separately closed/refunded right.",
+      "required_proof_harness_disposition": "Retain indexed harness classes where the actual claim, contender, durable cut, capacity assertion or recovery behavior remains; do not remove a class solely because the D-052 tag is stale.",
+      "source_locator_availability": "INDEXED_SOURCE_CLAUSE_NOT_PRESENT_AS_ARCHIVE_MEMBER; secondary X01 SLICE.md and PROOF_RECEIPTS.md inspected"
+    },
+    {
+      "row_index_0_based": 621,
+      "collector": "FP003-SL-X01",
+      "kind": "integrated_journey",
+      "record": "FP003-IA-004",
+      "source_locator": "accepted source/08_EXIT_CRITERIA.md:788–815",
+      "source_clause_sha256": "ff96d01fe084c4f0c8661fcda515c225946f4cc922a25d07cd57df741a2d6fe7",
+      "pending_decision_tags": [
+        "D-049",
+        "D-052"
+      ],
+      "harness": [
+        "A",
+        "B-R",
+        "B-D",
+        "RECEIPT"
+      ],
+      "overlay_disposition": "SPLIT_CLAIM_FENCE_FROM_FINAL_SUBMISSION_CUTOFF",
+      "disposition_rationale": "Retain first-answer claim and binding-current-right fence at VS03; route only the ordinary cutoff-specific commitment race to final valid submission at VS04; preserve VS06 integrated correction and right consequences.",
+      "required_proof_harness_disposition": "Retain indexed harness classes where the actual claim, contender, durable cut, capacity assertion or recovery behavior remains; do not remove a class solely because the D-052 tag is stale.",
+      "source_locator_availability": "INDEXED_SOURCE_CLAUSE_NOT_PRESENT_AS_ARCHIVE_MEMBER; secondary X01 SLICE.md and PROOF_RECEIPTS.md inspected",
+      "stable_overlay_routes": [
+        "FP003-IA-004/V03-first-introduction-current-right-fence",
+        "FP003-IA-004/V03-race-current-right-fence",
+        "FP003-IA-004/V04-final-submission-refund-cutoff",
+        "FP003-IA-004/V06-integrated-correction"
+      ]
+    }
+  ],
+  "newly_affected_or_completed_untagged_sources": [
+    {
+      "source_locator": "supporting/PASS_09_B_TRACE.json/tickets/FP-003-VS-04-T02/witnesses/FP003-AC-012; supporting/PASS_10_TRACE.json/witness_routing[183]",
+      "claim": "Actual edit-versus-final-submit race; complete freeze; stale edits denied; one scored set/result.",
+      "disposition": "Add the ordinary-refund commitment contender to the final submission acceptance boundary while retaining edit/submit race, B-R and B-D where the actual durable cut is exercised. Keep final acceptance, commercial guard and durable fulfilment obligation in VS04-T02."
+    },
+    {
+      "source_locator": "supporting/PASS_09_B_TRACE.json/tickets/FP-003-VS-04-T02/witnesses/FP003-AC-074; supporting/PASS_10_TRACE.json/witness_routing[196]",
+      "claim": "Partial valid saves and missing-input rejection precede complete valid final submission and immutable outcome.",
+      "disposition": "Retain partial/incomplete guards and add final-submission/refund arbitration at accepted-submit boundary; preserve B-R for an actual contender and do not split reachable acceptance from guard or durable obligation."
+    },
+    {
+      "source_locator": "slices/FP003-SL-E02/SLICE.md:101 (O-091); slices/FP003-SL-R01/SLICE.md:86; slices/FP003-SL-R01/WORK_RECEIPTS.md:19-20",
+      "claim": "E02 contains a first-answer cutoff formulation; R01 records first valid saved answer as starter metric.",
+      "disposition": "Rebase only E02 refund cutoff language to final submission. Preserve R01 first-valid-answer starter metric as analytics fact, not refund rule."
+    },
+    {
+      "source_locator": "slices/FP003-SL-E01/WORK_RECEIPTS.md:scenario 3; slices/FP003-SL-X01/SLICE.md:110; slices/FP003-SL-X01/PROOF_RECEIPTS.md:22-25,129-160",
+      "claim": "E01 keeps adoption receipt and independent Legal gate; X01 IA-004 explicitly composes first-save/refund, correction, sibling and replay proof. Four indexed X01 exit locators 618-621 are absent from accepted archive member set.",
+      "disposition": "Keep E01 receipt and adoption pending; preserve Legal separately. Rebase IA-004 ordinary-cutoff contender to final submission, keep VS03 claim/current-right guard and VS06 correction/right consequence. IA-001/002/003 retain actual standalone, Plan-only, and expiry/reclaim claims. The four indexed source clauses are conditional: secondary X01 evidence was inspected, not exact-source verified."
+    },
+    {
+      "source_locator": "slices/FP003-SL-R01/SLICE.md:178,188,191; slices/FP003-SL-E02/SLICE.md:244; slices/FP003-SL-H01/SLICE.md:141,151,154; slices/FP003-SL-P01/SLICE.md:227,237,240; slices/FP003-SL-D01/SLICE.md:137,147,150",
+      "claim": "Repeated U-004/U-014/U-017 and PR-010 status/route statements outside old D-052 tag inventory.",
+      "disposition": "Clarify U-004 as D-051 attempt-expiry scope only. Keep U-014 and E01 adoption pending, preserve independent Legal gate, and retain U-017 first-answer claim/starter semantics while separating refund cutoff."
+    },
+    {
+      "source_locator": "supporting/PASS_06_TRACE.json/dependencies/FP003-DEP-005..007; supporting/PASS_10_TRACE.json/witness_routing[112,113,118,125,128,183,196]",
+      "claim": "Cross-FP same-right claim/consume/release, unused cap/annual admission, correction/current access/sibling preservation; proof routing for first save, refund race, right guard, expiry and VS04 submit.",
+      "disposition": "DEP-005 and DEP-007 retain same-right/correction claims and acquire revised split only where first-answer cutoff is expressly asserted. DEP-006 annual/cap guard remains unchanged. Preserve A/B-R/B-D/B-C/recovery where actual assertion remains."
+    }
+  ]
+}

@@ -28,6 +28,13 @@ defmodule NewYou.Audit do
         get_by: [:obligation_id],
         not_found_error?: false
     end
+
+    resource NewYou.Audit.PricingOutcome
+    resource NewYou.Audit.PricingDenial
+    resource NewYou.Audit.PricingAttempt
+    resource NewYou.Audit.FixtureDisputeDisclosure
+    resource NewYou.Audit.CandidateEvent
+    resource NewYou.Audit.AssessmentPublication
   end
 
   @doc "Commit or replay the same minimised E1 attempt before the caller opens its protected source transaction."
@@ -55,4 +62,87 @@ defmodule NewYou.Audit do
   defdelegate establish_identity_security_obligation(envelope),
     to: NewYou.Audit.PrivilegedEvidence,
     as: :establish_outcome
+
+  if Mix.env() == :test do
+    require Ash.Query
+    alias NewYou.Audit.CandidateEvent
+    alias NewYou.Temperament.{CandidateReview, CandidateApproval}
+
+    @doc false
+    def record_publication(access, attrs) do
+      with true <- Ash.DataLayer.in_transaction?(NewYou.Audit.AssessmentPublication),
+           true <- NewYou.Temperament.Publications.recorded?(attrs),
+           true <- NewYou.Content.AssessmentRelease.recorded?(attrs),
+           {:ok, %{scope: :publish} = auth} <-
+             NewYou.Identity.PrivilegedAccess.assessment_authority(access, attrs.stage, []),
+           true <-
+             Map.take(attrs, [:actor_id, :author_id, :grant_id, :grant_version]) ==
+               Map.drop(auth, [:scope, :accounts]) do
+        Ash.create(NewYou.Audit.AssessmentPublication, attrs, action: :record, authorize?: false)
+      end
+    end
+
+    @doc false
+    def publication_recorded?(attrs) do
+      query =
+        Ash.Query.filter(
+          NewYou.Audit.AssessmentPublication,
+          candidate_id == ^attrs.candidate_id and stage == ^attrs.stage
+        )
+
+      case Ash.read_one(query, authorize?: false) do
+        {:ok, %{} = event} -> Map.take(event, Map.keys(attrs)) == attrs
+        _ -> false
+      end
+    end
+
+    @doc false
+    def record_candidate_event(%resource{} = review, stage)
+        when resource in [CandidateReview, NewYou.Content.CandidateReview] and
+               stage in [:reviewed, :approved] do
+      attrs = %{
+        review_id: review.id,
+        actor_id: review.actor_id,
+        grant_id: review.grant_id,
+        stage: stage
+      }
+
+      with true <- Ash.DataLayer.in_transaction?(CandidateEvent),
+           {:ok, source} <- Ash.get(resource, review.id, authorize?: false),
+           true <- source.actor_id == review.actor_id and source.grant_id == review.grant_id,
+           true <- decision_present?(review, stage),
+           {:ok, _} <- Ash.create(CandidateEvent, attrs, action: :record, authorize?: false) do
+        :ok
+      else
+        _ -> {:error, :unavailable}
+      end
+    end
+
+    def record_candidate_event(_, _), do: {:error, :unavailable}
+
+    defp decision_present?(_, :reviewed), do: true
+
+    defp decision_present?(review, :approved) do
+      resource =
+        case review do
+          %CandidateReview{} -> CandidateApproval
+          %NewYou.Content.CandidateReview{} -> NewYou.Content.CandidateApproval
+        end
+
+      Ash.exists(Ash.Query.filter(resource, review_id == ^review.id), authorize?: false) ==
+        {:ok, true}
+    end
+
+    @doc false
+    def require_candidate_event(review, stage) do
+      query =
+        Ash.Query.filter(
+          CandidateEvent,
+          review_id == ^review.id and actor_id == ^review.actor_id and
+            grant_id == ^review.grant_id and stage == ^stage
+        )
+
+      with {:ok, true} <- Ash.exists(query, authorize?: false), do: :ok
+    end
+  end
 end

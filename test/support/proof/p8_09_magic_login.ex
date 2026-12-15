@@ -8,7 +8,7 @@ defmodule NewYou.Proof.P809MagicLogin do
   require Ash.Query
 
   def run(id) do
-    P805.with_fixture(fn ->
+    P805.with_credential_fixture(fn ->
       request = P805.request()
       {:ok, registration} = Identity.register(request)
       {:ok, :verified} = Identity.verify_email(registration.verification_proof)
@@ -41,7 +41,7 @@ defmodule NewYou.Proof.P809MagicLogin do
 
     try do
       {first, first_monitor} =
-        Scenario.spawn(scenario, :magic_first, fn ->
+        Scenario.spawn_credential(scenario, :magic_first, fn ->
           :ok = Sandbox.checkout(Repo, sandbox: false)
           Process.put(RegistrationSeam, {:pause, parent, reference})
 
@@ -61,7 +61,7 @@ defmodule NewYou.Proof.P809MagicLogin do
         end
 
       {_second, second_monitor} =
-        Scenario.spawn(scenario, :magic_second, fn ->
+        Scenario.spawn_credential(scenario, :magic_second, fn ->
           :ok = Sandbox.checkout(Repo, sandbox: false)
 
           try do
@@ -166,7 +166,7 @@ defmodule NewYou.Proof.P809MagicLogin do
 
     try do
       {_issuer, issuer_monitor} =
-        Scenario.spawn(scenario, :magic_issuer, fn ->
+        Scenario.spawn_credential(scenario, :magic_issuer, fn ->
           :ok = Sandbox.checkout(Repo, sandbox: false)
           Process.put(RegistrationSeam, {:pause, parent, reference})
 
@@ -189,7 +189,7 @@ defmodule NewYou.Proof.P809MagicLogin do
         end
 
       {_consumer, consumer_monitor} =
-        Scenario.spawn(scenario, :magic_consumer, fn ->
+        Scenario.spawn_credential(scenario, :magic_consumer, fn ->
           :ok = Sandbox.checkout(Repo, sandbox: false)
 
           try do

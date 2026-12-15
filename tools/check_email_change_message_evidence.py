@@ -29,18 +29,30 @@ CAPACITY_SHA256 = "a3c84d4458afaaf8df2cf0f4e9fcaf4040e424da8950a1d6ef3f63efbf225
 
 PRODUCT_DOCUMENTS = {
     "PLATFORM_PRODUCT_LAW": {
-        "path": Path("docs/governance/product/00_PLATFORM_v1.17.0.md"),
-        "sha256": "ad38c25c49ba9d1de40e90d74b494705156605af724bc0e1d5a66d38b81cc39f",
-        "predecessor": Path("docs/governance/product/00_PLATFORM_v1.16.0.md"),
-        "predecessor_sha256": "bcc26cec59b8157a4d284d6bb533ec16bf41e85b88d7c5c14ff1ec1141019174",
-        "transition": "**SemVer transition:** `v1.16.0 → v1.17.0`",
+        "path": Path("docs/governance/product/00_PLATFORM_v1.22.0.md"),
+        "sha256": "19a2caca5575c6ec9d9c9e58a2643086c7089d81fcc51f36f06c1f1b9bf6b50a",
+        "predecessor": Path("docs/governance/product/00_PLATFORM_v1.21.0.md"),
+        "v1_20": Path("docs/governance/product/00_PLATFORM_v1.20.0.md"),
+        "v1_20_sha256": "5308e09f668b4a9762f98fb0bcbddf2f84595703b69c6ed511e8f511c3da36b1",
+        "v1_19": Path("docs/governance/product/00_PLATFORM_v1.19.0.md"),
+        "v1_19_sha256": "e94fd66f09aa4033fb66ffa3d73ab6f28a650c589dce33c086c746e2e508e9b9",
+        "v1_18": Path("docs/governance/product/00_PLATFORM_v1.18.0.md"),
+        "v1_18_sha256": "a4f59321e6de36314633bf3bd202d365cd2f99fa52bfcb5639482a71ddcd392f",
+        "predecessor_sha256": "d366c68e6d5f012f59f7f98071030f739dc3314287d59989e6433a3b62f2f9ff",
+        "transition": "**SemVer transition:** `v1.21.0 → v1.22.0`",
     },
     "PRODUCT_DECISIONS": {
-        "path": Path("docs/governance/product/01_DECISIONS_v1.17.0.md"),
-        "sha256": "1d2c3cf6ec3ea4cd318ceccda8fa0a9b2c9797eec8f934a399e8d59f93090d8b",
-        "predecessor": Path("docs/governance/product/01_DECISIONS_v1.16.0.md"),
-        "predecessor_sha256": "1a5d6d7c2bb0ca2a595dd28e2e371340298aa0b62ff613939c5de141831eb7f8",
-        "transition": "**SemVer transition:** `v1.16.0 → v1.17.0`",
+        "path": Path("docs/governance/product/01_DECISIONS_v1.22.0.md"),
+        "sha256": "403b70d0ba07218c3f1f0e416dfe3f1cfbffe7220149deeb32e9d97f1d66ec41",
+        "predecessor": Path("docs/governance/product/01_DECISIONS_v1.21.0.md"),
+        "v1_20": Path("docs/governance/product/01_DECISIONS_v1.20.0.md"),
+        "v1_20_sha256": "7282344c42e850a2683e15dcce21b46bb3ecca28d9fac22b91b01ec7e8f32b16",
+        "v1_19": Path("docs/governance/product/01_DECISIONS_v1.19.0.md"),
+        "v1_19_sha256": "ed90a1ec6adb201de094f130fc091c10bca6145e142a6e225fc840794553f4c2",
+        "v1_18": Path("docs/governance/product/01_DECISIONS_v1.18.0.md"),
+        "v1_18_sha256": "937c4555c8f0d319c85a2f1fca02c60f181e9ad157d0f1c4349d2ab1f38996d0",
+        "predecessor_sha256": "722dce49c248987ea00fe237319083d26062fbbc2132c72eb32edca3ecd0013a",
+        "transition": "**SemVer transition:** `v1.21.0 → v1.22.0`",
     },
 }
 
@@ -146,6 +158,9 @@ def check_product_lineage(root: Path, router: dict[str, Any], errors: list[str])
         try:
             current_bytes = read_bytes(root, path)
             predecessor_bytes = read_bytes(root, expected["predecessor"])
+            v1_20_bytes = read_bytes(root, expected["v1_20"])
+            v1_19_bytes = read_bytes(root, expected["v1_19"])
+            v1_18_bytes = read_bytes(root, expected["v1_18"])
         except OSError:
             errors.append(f"Product successor or predecessor is unreadable: {document_id}")
             continue
@@ -155,7 +170,7 @@ def check_product_lineage(root: Path, router: dict[str, Any], errors: list[str])
             "canonical_filename": path.name,
             "repository_path": path.as_posix(),
             "sha256": expected["sha256"],
-            "semver": "1.17.0",
+            "semver": "1.22.0",
         }
         if {key: route.get(key) for key in expected_route} != expected_route:
             errors.append(f"current Product route mismatch: {document_id}")
@@ -163,6 +178,13 @@ def check_product_lineage(root: Path, router: dict[str, Any], errors: list[str])
             errors.append(f"Product successor digest mismatch: {document_id}")
         if sha256(predecessor_bytes) != expected["predecessor_sha256"]:
             errors.append(f"Product predecessor digest mismatch: {document_id}")
+
+        if sha256(v1_20_bytes) != expected["v1_20_sha256"]:
+            errors.append(f"Product v1.20.0 digest mismatch: {document_id}")
+        if sha256(v1_19_bytes) != expected["v1_19_sha256"]:
+            errors.append(f"Product v1.19.0 digest mismatch: {document_id}")
+        if sha256(v1_18_bytes) != expected["v1_18_sha256"]:
+            errors.append(f"Product v1.18.0 digest mismatch: {document_id}")
 
         text = current_bytes.decode("utf-8")
         if f"**Predecessor:** `{expected['predecessor'].as_posix()}`" not in text:
@@ -180,6 +202,7 @@ def check_product_lineage(root: Path, router: dict[str, Any], errors: list[str])
     required_platform_text = [
         "## 21E.27 Primary-email-change message classifications",
         "## 21E.28 Bounded P8-16 development content eligibility",
+        "## 21E.30 WELL-156 bounded Phase-9 primary-email-change message applicability",
         "primary_email_change_confirmation_message",
         "primary_email_change_old_address_notice",
         "Both types are Class A with `identity_security` content risk.",
@@ -187,7 +210,7 @@ def check_product_lineage(root: Path, router: dict[str, Any], errors: list[str])
     ]
     if any(fragment not in platform for fragment in required_platform_text):
         errors.append("Product successor is missing approved WELL-122 classifications or scope")
-    if "## DEC-324 Primary-email-change message classifications and bounded development eligibility" not in decisions:
+    if "## DEC-324 Primary-email-change message classifications and bounded development eligibility" not in decisions or "## DEC-326 WELL-156 primary-email-change bounded Phase-9 development exception" not in decisions:
         errors.append("DEC-324 is missing from the Product decision successor")
 
 

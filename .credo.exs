@@ -213,6 +213,51 @@
           #
         ]
       }
+    },
+    %{
+      #
+      # Opt-in duplication audit: `mix credo --config-name exdna-audit --strict`.
+      #
+      # Runs only the ExDNA.Credo check, using the same detection settings as
+      # `.ex_dna.exs` (the Credo check does not read that file, so keep both in
+      # agreement). The default config above is unchanged and does not load
+      # this plugin.
+      #
+      name: "exdna-audit",
+      files: %{
+        included: ["lib/"],
+        excluded: [~r"/_build/", ~r"/deps/", ~r"/node_modules/"]
+      },
+      # Registering the plugin with empty params: the explicitly enabled
+      # ExDNA.Credo check below owns the detection settings.
+      plugins: [{ExDNA.Credo, []}],
+      requires: [],
+      strict: true,
+      parse_timeout: 5000,
+      color: true,
+      checks: %{
+        # An explicit enabled list replaces the plugin's registered `extra`
+        # check, so ExDNA.Credo must be listed here; these params are the
+        # effective detection settings.
+        # Listing only ExDNA keeps every built-in check out of this profile,
+        # and DuplicatedCode stays disabled so it never runs beside ExDNA.
+        enabled: [
+          {ExDNA.Credo,
+           [
+             paths: ["lib/"],
+             min_mass: 40,
+             min_occurrences: 2,
+             min_similarity: 1.0,
+             literal_mode: :keep,
+             normalize_pipes: true,
+             excluded_macros: [],
+             ignore: []
+           ]}
+        ],
+        disabled: [
+          {Credo.Check.Design.DuplicatedCode, false}
+        ]
+      }
     }
   ]
 }

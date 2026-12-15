@@ -72,6 +72,30 @@ defmodule NewYou.LocalConfigTest do
     end
   end
 
+  test "disposable TEST requires an explicit valid port and execution identity" do
+    settings = %{
+      "NEWYOU_DISPOSABLE_TEST_ID" => String.duplicate("a", 32),
+      "TEST_DATABASE_PORT" => "55434"
+    }
+
+    assert LocalConfig.repo(:test, environment(settings))[:port] == 55434
+    assert LocalConfig.repo(:dev, environment(settings))[:port] == 55432
+
+    for overrides <- [
+          %{"NEWYOU_DISPOSABLE_TEST_ID" => nil},
+          %{"NEWYOU_DISPOSABLE_TEST_ID" => "invalid"},
+          %{"TEST_DATABASE_PORT" => "55432"},
+          %{"TEST_DATABASE_PORT" => "55433"},
+          %{"TEST_DATABASE_PORT" => "65536"},
+          %{"TEST_DATABASE_PORT" => "55434oops"},
+          %{"TEST_DATABASE_HOST" => "localhost"}
+        ] do
+      assert_raise ArgumentError, fn ->
+        LocalConfig.repo(:test, environment(Map.merge(settings, overrides)))
+      end
+    end
+  end
+
   test "primary checkout uses only 4220" do
     assert LocalConfig.port(false, nil) == 4220
     assert LocalConfig.port(false, "4220") == 4220

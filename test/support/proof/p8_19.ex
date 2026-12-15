@@ -30,7 +30,7 @@ defmodule NewYou.Proof.P819 do
     do: DeliveryRecoveryScenarios.pre_invocation_recheck(:provider_unavailable)
 
   def registration_neutral do
-    P805.with_fixture(fn ->
+    P805.with_credential_fixture(fn ->
       request = P805.request()
 
       projections =

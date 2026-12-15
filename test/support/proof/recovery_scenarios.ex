@@ -7,7 +7,7 @@ defmodule NewYou.Proof.RecoveryScenarios do
   alias NewYou.Proof.P805
 
   def scenario_explicit_proof_acceptance_and_completion_are_separate_durable_and_replay_safe() do
-    P805.with_fixture(fn ->
+    P805.with_credential_fixture(fn ->
       {request, registered} = account()
       {:ok, session} = Identity.authenticate_password(request.email, request.password)
       device_id = Ecto.UUID.generate()
@@ -24,25 +24,39 @@ defmodule NewYou.Proof.RecoveryScenarios do
       :ok = invoke(:request_recovery, [request.email, "af", operation()])
       {:ok, [recovery]} = cases(registered.account_id)
       {:ok, bearer} = delivery(recovery, request.email)
+      before = Ash.get!(Account, registered.account_id, authorize?: false)
+      completion = operation()
+      password = "new independent recovery credential"
+      pending_effects = assert_recovery_proof(recovery)
+
+      assert Identity.complete_recovery(bearer, password, completion) ==
+               {:error, :recovery_unavailable}
+
+      assert {:ok, [^recovery]} = cases(registered.account_id)
+      assert assert_recovery_proof(recovery) == pending_effects
+      assert P805.intents(completion) == []
+      assert Ash.get!(Account, registered.account_id, authorize?: false) == before
+
       confirmation = operation()
       assert invoke(:submit_recovery_proof, [bearer, confirmation]) == {:ok, :accepted}
       {:ok, [accepted]} = cases(registered.account_id)
       assert accepted.state == :additional_assurance
       assert accepted.satisfied_assurance == 1
-      before = Ash.get!(Account, registered.account_id, authorize?: false)
-      completion = operation()
+      assert accepted.proof_acceptance_id == confirmation
+      assert Identity.complete_recovery(bearer, password, completion) == {:ok, :completed}
 
-      assert invoke(:complete_recovery, [
-               bearer,
-               "new independent recovery credential",
-               completion
-             ]) == {:ok, :completed}
+      assert {:ok, [%{state: :completed, completion_id: ^completion} = completed]} =
+               cases(registered.account_id)
+
+      assert completed.completed_at
 
       assert invoke(:complete_recovery, [bearer, "ignored retry credential", completion]) ==
                {:ok, :already_completed}
 
       assert invoke(:complete_recovery, [bearer, "replay credential", operation()]) ==
                {:error, :recovery_unavailable}
+
+      assert {:ok, [^completed]} = cases(registered.account_id)
 
       after_account = Ash.get!(Account, registered.account_id, authorize?: false)
       assert after_account.credential_version == before.credential_version + 1
@@ -69,7 +83,7 @@ defmodule NewYou.Proof.RecoveryScenarios do
       assert {:ok, fresh_session} =
                Identity.authenticate_password(
                  request.email,
-                 "new independent recovery credential"
+                 password
                )
 
       assert fresh_session.session_id != session.session_id
@@ -79,7 +93,7 @@ defmodule NewYou.Proof.RecoveryScenarios do
   end
 
   def scenario_proof_and_assurance_rollback_together_at_the_existing_source_transaction_cut() do
-    P805.with_fixture(fn ->
+    P805.with_credential_fixture(fn ->
       {request, registered} = account()
       :ok = Identity.request_recovery(request.email, "af", operation())
       {:ok, [recovery]} = cases(registered.account_id)
@@ -104,7 +118,7 @@ defmodule NewYou.Proof.RecoveryScenarios do
   end
 
   def scenario_duplicates_reuse_one_case_and_never_lower_the_required_assurance() do
-    P805.with_fixture(fn ->
+    P805.with_credential_fixture(fn ->
       {request, registered} = account()
       current = Ash.get!(Account, registered.account_id, authorize?: false)
 
@@ -168,7 +182,7 @@ defmodule NewYou.Proof.RecoveryScenarios do
 
   def scenario_cancelled_expired_and_stale_security_cases_remain_terminal() do
     for expected <- [:cancelled, :expired, :failed] do
-      P805.with_fixture(fn ->
+      P805.with_credential_fixture(fn ->
         scenario_cancelled_expired_and_stale_security_cases_remain_terminal_fixture(expected)
       end)
     end
@@ -213,7 +227,7 @@ defmodule NewYou.Proof.RecoveryScenarios do
   end
 
   def scenario_completion_failure_rolls_back_credential_and_keeps_its_durable_e2_and_notice_absent() do
-    P805.with_fixture(fn ->
+    P805.with_credential_fixture(fn ->
       {request, registered} = account()
       :ok = Identity.request_recovery(request.email, "af", operation())
       {:ok, [recovery]} = cases(registered.account_id)
@@ -259,7 +273,7 @@ defmodule NewYou.Proof.RecoveryScenarios do
   end
 
   def scenario_foreign_purpose_and_unauthorized_ash_access_cannot_advance_a_case() do
-    P805.with_fixture(fn ->
+    P805.with_credential_fixture(fn ->
       {request, registered} = account()
       :ok = Identity.request_recovery(request.email, "af", operation())
       {:ok, [recovery]} = cases(registered.account_id)
@@ -276,7 +290,7 @@ defmodule NewYou.Proof.RecoveryScenarios do
   end
 
   def scenario_revoked_proof_and_reused_credentials_fail_without_creating_authority() do
-    P805.with_fixture(fn ->
+    P805.with_credential_fixture(fn ->
       {request, registered} = account()
       :ok = Identity.request_recovery(request.email, "af", operation())
       {:ok, [recovery]} = cases(registered.account_id)
@@ -298,7 +312,7 @@ defmodule NewYou.Proof.RecoveryScenarios do
   end
 
   def scenario_recovery_bearer_and_replacement_input_never_enter_cases_notices_audit_or_jobs() do
-    P805.with_fixture(fn ->
+    P805.with_credential_fixture(fn ->
       {request, registered} = account()
       :ok = Identity.request_recovery(request.email, "af", operation())
       {:ok, [recovery]} = cases(registered.account_id)
@@ -324,7 +338,7 @@ defmodule NewYou.Proof.RecoveryScenarios do
   end
 
   def scenario_a_locked_known_account_cannot_extend_the_neutral_public_request_window() do
-    P805.with_fixture(fn ->
+    P805.with_credential_fixture(fn ->
       {request, registered} = account()
       alias NewYou.Proof.Scenario
       scenario = Scenario.start()
@@ -333,7 +347,7 @@ defmodule NewYou.Proof.RecoveryScenarios do
 
       try do
         {worker, _monitor} =
-          Scenario.spawn(scenario, :held_account, fn ->
+          Scenario.spawn_credential(scenario, :held_account, fn ->
             :ok = Ecto.Adapters.SQL.Sandbox.checkout(NewYou.Repo, sandbox: false)
 
             try do
@@ -367,6 +381,20 @@ defmodule NewYou.Proof.RecoveryScenarios do
         Scenario.stop(scenario)
       end
     end)
+  end
+
+  def assert_recovery_proof(recovery) do
+    assert [token] =
+             Token
+             |> Ash.Query.filter(recovery_case_id == ^recovery.id)
+             |> Ash.read!(authorize?: false)
+
+    assert token.account_id == recovery.account_id
+    assert token.jti == recovery.proof_jti
+    assert token.purpose == "recovery"
+    assert [%{role: :account_recovery} = intent] = P805.intents(recovery.operation_id)
+    assert intent.source_reference == token.jti
+    {token, intent}
   end
 
   def cases(id) do

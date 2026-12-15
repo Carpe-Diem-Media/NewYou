@@ -1,0 +1,571 @@
+{
+  "packet_id": "FP002_S2_CHECKOUT_BROWSER_COPY_APPROVED",
+  "version": "0.2.0",
+  "source_candidate": {
+    "filename": "FP002_S2_CHECKOUT_CANDIDATE_v0.2.0.md",
+    "sha256": "4d7a336fe1aefdbdfa50237ca3caf42be5077425a4f8a5902edbc854217d4bbe",
+    "locale_index_filename": "FP002_S2_CHECKOUT_CANDIDATE_v0.2.0.sha256.json",
+    "locale_index_sha256": "0c8068e741f13b8fb53b727e6d36486bb94d5d2a2bcf2449fb7169ec9810ad28",
+    "candidate_flags": {
+      "development_eligible": false,
+      "production_eligible": false
+    }
+  },
+  "development_approval": {
+    "previous_state": "candidate",
+    "state": "development_approved",
+    "context": "fp002_s2_provider_disabled_synthetic_three_product_development_and_browser_proof",
+    "requires_canonical_integration": true,
+    "requires_current_eligibility_and_independent_ready_check": true,
+    "runtime_authority": false,
+    "production_eligible": false
+  },
+  "approval_source": {
+    "work_item": "WELL-198",
+    "work_item_id": "c155adc8-bb08-45c2-8df6-9133a991cc40",
+    "attribution": "One accountable owner self-attested five personally held capacities. Separate receipts record each decision. The attestation supplies neither credential verification nor runtime role grants.",
+    "comment_digest_format": "SHA-256 of exact UTF-8 Plane comment_stripped bytes. No added newline.",
+    "authority": [
+      "Copy governance §6",
+      "DEC-320"
+    ],
+    "precedent": "WELL-183 evidence packet structure. Its approvals apply to its own scope."
+  },
+  "approval_receipts": [
+    {
+      "comment_id": "9bf891f5-a93c-4256-8aaa-bfa013ac35f1",
+      "actor": "2d75ac08-a11c-4fe1-9545-c1d885f83955",
+      "created_by": "2d75ac08-a11c-4fe1-9545-c1d885f83955",
+      "created_at": "2026-11-30T12:30:34.457750Z",
+      "updated_at": "2026-11-30T12:30:34.457763Z",
+      "edited_at": null,
+      "capacity": "owner_capacity_attestation",
+      "decision": "attested",
+      "comment_sha256": "02f7311098285f2e38307d85f414466258fc9bebf5074055689c1b67932aa3da",
+      "candidate_sha256": "4d7a336fe1aefdbdfa50237ca3caf42be5077425a4f8a5902edbc854217d4bbe"
+    },
+    {
+      "comment_id": "75b7839b-8131-461f-9cd8-42725a631025",
+      "actor": "2d75ac08-a11c-4fe1-9545-c1d885f83955",
+      "created_by": "2d75ac08-a11c-4fe1-9545-c1d885f83955",
+      "created_at": "2026-11-30T12:30:40.684901Z",
+      "updated_at": "2026-11-30T12:30:40.684914Z",
+      "edited_at": null,
+      "capacity": "english_language",
+      "decision": "approved_with_restrictions",
+      "comment_sha256": "d2b4889d064f7758dccae0b74e53146f032635fd619f5a9f3b84f0b579c47b40",
+      "candidate_sha256": "4d7a336fe1aefdbdfa50237ca3caf42be5077425a4f8a5902edbc854217d4bbe",
+      "scope": "All 37 exact English strings and 14 scoped offer reuse English strings, with applicable token/meaning guards; no new wording or other contexts."
+    },
+    {
+      "comment_id": "bb31b74d-ad01-4b27-aaed-f89fcc6483c7",
+      "actor": "2d75ac08-a11c-4fe1-9545-c1d885f83955",
+      "created_by": "2d75ac08-a11c-4fe1-9545-c1d885f83955",
+      "created_at": "2026-11-30T12:30:43.657195Z",
+      "updated_at": "2026-11-30T12:30:43.657208Z",
+      "edited_at": null,
+      "capacity": "afrikaans_language",
+      "decision": "approved_with_restrictions",
+      "comment_sha256": "112f2f5800361901f9d7c1a1779485b0a35fb36eca96e5f9c316048d66d91f57",
+      "candidate_sha256": "4d7a336fe1aefdbdfa50237ca3caf42be5077425a4f8a5902edbc854217d4bbe",
+      "scope": "All 37 exact Afrikaans strings and 14 scoped offer reuse Afrikaans strings, terminology and applicable token/meaning guards; no new wording or other contexts."
+    },
+    {
+      "comment_id": "ba95cc17-41d4-4d2b-ac57-b4e7833b8fa1",
+      "actor": "2d75ac08-a11c-4fe1-9545-c1d885f83955",
+      "created_by": "2d75ac08-a11c-4fe1-9545-c1d885f83955",
+      "created_at": "2026-11-30T12:30:45.745650Z",
+      "updated_at": "2026-11-30T12:30:45.745663Z",
+      "edited_at": null,
+      "capacity": "content_media",
+      "decision": "approved_with_restrictions",
+      "comment_sha256": "4824f8a0e2e1da59c724ef6bc9a12f096dae1f14d6c442e5a25ec3e67846c54c",
+      "candidate_sha256": "4d7a336fe1aefdbdfa50237ca3caf42be5077425a4f8a5902edbc854217d4bbe",
+      "scope": "Exact 37 paired checkout keys and 14 scoped offer reuse keys only; preserve version/digests, fail closed, exclude four shared actions; canonical evidence integration and independent Ready required."
+    },
+    {
+      "comment_id": "da50dbc5-d1ae-44a8-abfe-34f62a585c2a",
+      "actor": "2d75ac08-a11c-4fe1-9545-c1d885f83955",
+      "created_by": "2d75ac08-a11c-4fe1-9545-c1d885f83955",
+      "created_at": "2026-11-30T12:30:48.222926Z",
+      "updated_at": "2026-11-30T12:30:48.222940Z",
+      "edited_at": null,
+      "capacity": "commerce",
+      "decision": "approved_with_restrictions",
+      "comment_sha256": "d17fcee185ac9102340b376707d1b1866f822dd73add6af73bebbed4528b2820",
+      "candidate_sha256": "4d7a336fe1aefdbdfa50237ca3caf42be5077425a4f8a5902edbc854217d4bbe",
+      "scope": "Synthetic order/price/allocation/disclosure, acceptance, original redirect/recovery, six payment reasons, payer commercial receipt and permitted next actions. No actual transaction, final nonpayability or provider approval. Exact test disclosure version and owner facts must be bound."
+    },
+    {
+      "comment_id": "200b9200-05f6-4aff-a450-e55c26cb31e7",
+      "actor": "2d75ac08-a11c-4fe1-9545-c1d885f83955",
+      "created_by": "2d75ac08-a11c-4fe1-9545-c1d885f83955",
+      "created_at": "2026-11-30T12:30:50.060036Z",
+      "updated_at": "2026-11-30T12:30:50.060045Z",
+      "edited_at": null,
+      "capacity": "entitlements",
+      "decision": "approved_with_restrictions",
+      "comment_sha256": "f80e8af2658ccb8ca0cd9fca396c38ca49b155a3a587e636d011e6020eb640e4",
+      "candidate_sha256": "4d7a336fe1aefdbdfa50237ca3caf42be5077425a4f8a5902edbc854217d4bbe",
+      "scope": "Grant-pending and source-specific recipient right states, credit/Plan eligibility and scoped corrections. No delivery or access grant by copy; owner-authorized reads, no unsupported or stale state."
+    }
+  ],
+  "independent_technical_review": {
+    "work_item": "WELL-198",
+    "comment_id": "451e8c0d-b248-4fdb-a089-1fc0765a9c0b",
+    "reviewed_candidate_sha256": "4d7a336fe1aefdbdfa50237ca3caf42be5077425a4f8a5902edbc854217d4bbe",
+    "reviewed_source_head": "4905f05c80e9984b48907a1d3cd68be6f2cbc53b",
+    "baseline": "df739856fdf0e8fdd228fbc2e8e5ae0e8fac7726",
+    "disposition": "Advisory evidence and reuse restrictions accepted. Review of the publication head and independent Ready assessment are separate.",
+    "not_a_github_approved_review": true
+  },
+  "advisory_review_evidence": {
+    "comment_id": "ae600a4a-5019-46c8-8db5-797ec8d27875",
+    "reviewers": [
+      "/root/english",
+      "/root/afrikaans",
+      "/root/content",
+      "/root/commerce",
+      "/root/safety",
+      "/root/legal"
+    ],
+    "decision_authority": false,
+    "scope": "Six AI advisory reviews of the exact candidate and scoped reuse contexts. See the receipt for per-review scope, findings and exclusions."
+  },
+  "synthetic_proof_scope": {
+    "currency": "ZAR",
+    "assessment_minor": 24900,
+    "plan_minor": 39900,
+    "bundle_minor": 54900,
+    "allocation_minor": {
+      "assessment": 20000,
+      "plan": 34900
+    },
+    "saving_minor": 9900,
+    "requirement": "Bind the approved versioned test quote and immutable exact allocation disclosure to acceptance and verify current owner evidence. Fixture amounts have no launch-price or real-sale authority.",
+    "provider_disabled": true,
+    "existing_provider_entry_evidence_comment_id": "3ec8164b-de58-40c5-8eee-24357054438e"
+  },
+  "rendering_restrictions": {
+    "excluded_shared_actions": [
+      "shared.action.back",
+      "shared.action.continue",
+      "shared.action.retry",
+      "shared.action.contact_support"
+    ],
+    "existing_credit_body_and_plan_cta": "Render only with both authoritative unused-credit denial and current Commerce-confirmed Plan-only eligibility, plus exact checkout-context eligibility. Suppress both when Plan eligibility is unavailable or unknown. The heading requires its own eligible copy and supported denial fact.",
+    "fail_closed": "Require supported owner facts, exact eligible key and context, locale, tokens and versions. No fallback, ad hoc replacement, or charge retry.",
+    "payment": "Use latest reservation-scoped observations and eligible do-not-pay-again guidance. Failed and insufficient-funds observations convey no final nonpayability or duplicate Initialize authority."
+  },
+  "specialist_applicability": {
+    "decision_basis": "Owner-accepted scope restrictions. No Safety, Temperament/IP, Legal or Privacy professional signoff was attested. Keep intrinsically required specialist decisions open and stop affected use pending approval. Record reasoned non-applicability when justified.",
+    "safety": "Non-clinical checkout only. Exclude clinical guidance, claims, Assessment delivery and Plan delivery.",
+    "temperament_ip": "Product identification and gated purchase status only. Exclude licensed methodology, report, Plan delivery and LiveFrames code, design or asset reuse.",
+    "legal": "Synthetic test transactions and versioned test disclosure only. Exclude real contractual acceptance, lawful sale and final legal approval.",
+    "privacy": "Synthetic identities and minimized, authorized actor-bound reads only. Exclude real participant or health data.",
+    "release_requirements": "Public checkout, real participant use, production or paid pilot require separate applicable commercial, clinical, licensing, legal, Privacy, provider-operation and release decisions. No release approval is recorded."
+  },
+  "scoped_product_copy_reuse": {
+    "filename": "FP002_PRODUCT_AND_OFFER_PAGES_BROWSER_COPY_OWNER_APPROVED_v0.1.0.json",
+    "git_blob": "f6be8a4a94b0fe722cd663b045bc742e3050da9b",
+    "sha256": "84fbac70adec68617a0bc7366b71637c536f7a3fb800115ac1d1b284095eed3e",
+    "copy_items": [
+      {
+        "key": "commerce.product.assessment.title",
+        "en_sha256": "c992fa2e323e95cb76ae61b6527d91ef89472283c65d610f823d0bd6bf95f834",
+        "af_sha256": "0fe13b3eb98c46fe94c9417b028e96903120c54ade76772dac323d53eb8e6ff8",
+        "class": "B",
+        "context": "Selected, effective and actor-eligible offer identity."
+      },
+      {
+        "key": "commerce.product.plan.title",
+        "en_sha256": "d2daff60d7c9a11e2ec4f8c205d8cb9f9ce624f87f6f8de6d47013887cf4cfaf",
+        "af_sha256": "e87d80156af4bbf95801e7cb9af3f9fcb7290180b74e3ab1b37d8d513ff94925",
+        "class": "B",
+        "context": "Selected, effective and actor-eligible offer identity."
+      },
+      {
+        "key": "commerce.product.bundle.title",
+        "en_sha256": "8dbb13f561999d5b896e703ac86bc449fda89e60b6a4fe2b4d9e7a98011f3f25",
+        "af_sha256": "633fee5b4ca07396b447a149501a66cccc2734b63ab863a97e16600488db02c5",
+        "class": "B",
+        "context": "Selected, effective and actor-eligible offer identity."
+      },
+      {
+        "key": "commerce.product.catalogue.price.value",
+        "en_sha256": "11ce85c6237da128bde1a6c71e937a89361c5a97a7d2e71242b0e772952fe7d5",
+        "af_sha256": "11ce85c6237da128bde1a6c71e937a89361c5a97a7d2e71242b0e772952fe7d5",
+        "class": "A",
+        "context": "Version-bound authoritative ZAR amount."
+      },
+      {
+        "key": "commerce.product.catalogue.price.saving",
+        "en_sha256": "5c23162807be76557f37579bf1c8f87f19b863269279c1fece3fd40eaa0dec8f",
+        "af_sha256": "9fe026860a1a760851d98c0f36905dc1d3ef2dc53e8e122b5be98e60c463cdb4",
+        "class": "A",
+        "context": "Validated same-price-set bundle saving."
+      },
+      {
+        "key": "commerce.product.bundle.allocation.title",
+        "en_sha256": "0264dac3fc64c1ad918c14008b48750bee62eb933fd40759e73d52a5e4502c48",
+        "af_sha256": "2857836b47ff4b23fbbc2a0c1e0938c2cedd1666776f6e25ad2d37bce61a56b7",
+        "class": "A",
+        "context": "Exact approved versioned synthetic allocation and immutable disclosure."
+      },
+      {
+        "key": "commerce.product.bundle.allocation.intro",
+        "en_sha256": "41b74625392b76f20b055e320c712f29e50d43fb082f2578d45cdb6113364d71",
+        "af_sha256": "60ab41451f6d497f073ee5da0b4673844d5feada09ab3eb4716961d41351a769",
+        "class": "A",
+        "context": "Exact approved versioned synthetic allocation and immutable disclosure."
+      },
+      {
+        "key": "commerce.product.bundle.allocation.assessment",
+        "en_sha256": "cb7fe414381de67f9875a9d2f5c1ba57f9bfc9948a0c96f02808b441a82a80ed",
+        "af_sha256": "fd0413c9cd6f7dc9cdcfe7926d94e8c6e2e52362e12ea237ab90114d3a507b6f",
+        "class": "A",
+        "context": "Exact approved versioned synthetic allocation and immutable disclosure."
+      },
+      {
+        "key": "commerce.product.bundle.allocation.plan",
+        "en_sha256": "e8cb0435426c2d58c1816621348d448c93a3abe8c79e72e0cb6ab8d4d3306cf2",
+        "af_sha256": "398215c5ac5a6b58f3a869bc7f6c2c14d5f178b3c52f2e3d6d871d5ec54c8988",
+        "class": "A",
+        "context": "Exact approved versioned synthetic allocation and immutable disclosure."
+      },
+      {
+        "key": "commerce.product.eligibility.already_have_credit.title",
+        "en_sha256": "df06849321e57f49d373d541977bf858829a7ddfba9690842165ec6d3c3a8a24",
+        "af_sha256": "06e0e964ab0d8087b0d900c84a1491130fb03d68533748bbb5d3cedcb62c6009",
+        "class": "A",
+        "context": "Matching authoritative unused-credit denial."
+      },
+      {
+        "key": "commerce.product.eligibility.already_have_credit.body",
+        "en_sha256": "025a02f04b6bd511a54d1848bcdda5839894106604cbaabc130aeec51474096e",
+        "af_sha256": "ea1051a5f1577be525bbcd571319d6fcc4e7d0e19e85d5e54348f5c39c3921c5",
+        "class": "A",
+        "context": "Matching authoritative unused-credit denial and current Commerce-confirmed Plan-only eligibility."
+      },
+      {
+        "key": "commerce.product.eligibility.assessment_interval.title",
+        "en_sha256": "ac661584b1ce3880f6baac41945d6f2f082a64610f615c337a828a64a19ef526",
+        "af_sha256": "a98876c9c04416e0e373fd87bbcd3143687d2319951efc536be773bb3a18f657",
+        "class": "A",
+        "context": "Matching authoritative assessment interval denial."
+      },
+      {
+        "key": "commerce.product.eligibility.assessment_interval.body",
+        "en_sha256": "2bfc3d972740782c426255c5bed95691928e3c701d91bbb517ecd95f86bbc3dc",
+        "af_sha256": "edf5425dde7151a7edadb5b12e639efc5a2be48f5efb914de457083c0d8e1ef4",
+        "class": "A",
+        "context": "Matching authoritative assessment interval denial."
+      },
+      {
+        "key": "commerce.product.plan.action.review",
+        "en_sha256": "eaf74b7b6d9a1365ef1f3a306addbad38996aafd1611877ac94f12caa68f6393",
+        "af_sha256": "ba4f1d32de6bc36def9664de8fd0265c2877f361affecf02327e8b318313140d",
+        "class": "B",
+        "context": "Current Commerce-confirmed Plan-only eligibility and matching unused-credit denial in this reuse composition."
+      }
+    ]
+  },
+  "checkout_copy_items": [
+    {
+      "key": "commerce.checkout.review.title",
+      "context": "order review",
+      "en": "Review your order",
+      "af": "Gaan jou bestelling na",
+      "en_sha256": "2d4aaacbe221741042144f29d512ca23f70c0318cfab32735d61ff7c497fc681",
+      "af_sha256": "21e5a96e61ca16981f3bbb0be13029faaf660ffb6723a76af2153130ddaee15f"
+    },
+    {
+      "key": "commerce.checkout.review.total",
+      "context": "quote or bound accepted amount",
+      "en": "Total: {{active_price}}",
+      "af": "Totaal: {{active_price}}",
+      "en_sha256": "db37e88fef6824eec21acbd7baf281bfc4f8c63c0c231419112ceef3718c3e36",
+      "af_sha256": "ae53dddd4216d4fc59c4922f01a8183f3bee6e3589a3e5f4b4a75788a532a761"
+    },
+    {
+      "key": "commerce.checkout.review.payer",
+      "context": "authorized commercial review",
+      "en": "Payer: {{payer_label}}",
+      "af": "Betaler: {{payer_label}}",
+      "en_sha256": "5dee8dc4ee45611b40b1a5f3d4aef68540bd4f8d1f231ac97e094672c094158f",
+      "af_sha256": "c49fd7fffdc6c0980137c19d9dbbf3b043eb030588f60b019c6fc3f315f11cdd"
+    },
+    {
+      "key": "commerce.checkout.review.recipient",
+      "context": "authorized commercial review",
+      "en": "Purchase for: {{recipient_label}}",
+      "af": "Aankoop vir: {{recipient_label}}",
+      "en_sha256": "4f27f6847ded0064db0431ed575021e97860d1ef63931c051e6a4b26ea13776c",
+      "af_sha256": "1301e535c31ab9da8a01e78582fe87998599fb529396b3110cf437da7a191255"
+    },
+    {
+      "key": "commerce.checkout.review.changed",
+      "context": "quote expired or terms changed",
+      "en": "Please review the current offer before continuing.",
+      "af": "Gaan asseblief die huidige aanbod na voordat jy voortgaan.",
+      "en_sha256": "744487a76d1c52774d57379b2fdb4d11705414097156da807637672d7207daa0",
+      "af_sha256": "83a637246efc6e32e5069a4a55df44807eccb214cc1376cc244c44597f60b5b0"
+    },
+    {
+      "key": "commerce.checkout.review.unavailable",
+      "context": "unavailable quote or incomplete disclosure",
+      "en": "This offer is currently unavailable for purchase.",
+      "af": "Hierdie aanbod is tans nie beskikbaar om te koop nie.",
+      "en_sha256": "9869e72def3a369e6b321922ebbb4e01926a44d731150ccb40bb7ba089b21497",
+      "af_sha256": "6dd2667f8497e44a3528b6d89659ed0b29abe413fd05982a2ca538b631247b8a"
+    },
+    {
+      "key": "commerce.checkout.accept.action",
+      "context": "exact approved quote and disclosure available",
+      "en": "Accept order and continue to payment",
+      "af": "Aanvaar bestelling en gaan voort na betaling",
+      "en_sha256": "ba343a0d0f36c712948b7243d5f757916b3e61f767d4de377a911ae19dee98f6",
+      "af_sha256": "c9a00e2018dc985cce77f7aa25c264de1032adbceb0276e3f7b500ab435d3395"
+    },
+    {
+      "key": "commerce.checkout.accept.processing",
+      "context": "server acceptance in progress, accessible status",
+      "en": "Saving your order…",
+      "af": "Ons stoor jou bestelling…",
+      "en_sha256": "798e6cd4d106de436bab5e40ec22c9d96ad2f5955e8558c04eb1b55894a0785b",
+      "af_sha256": "fe174272a9b1c0ddd69ad6c02cf8f4be472c8cf61f956afde5c783480c7f1079"
+    },
+    {
+      "key": "commerce.checkout.accept.saved",
+      "context": "owner confirms accepted, no dispatch",
+      "en": "Your order has been saved. Payment has not started yet.",
+      "af": "Jou bestelling is gestoor. Betaling het nog nie begin nie.",
+      "en_sha256": "733709c0a69684976a67b4717836a032543eca1b3305bee28f6d53fd971608e6",
+      "af_sha256": "6735b95cb0bfee0beddf038caf8d3a52a31ff343ccb5eb021d752b090c1abe07"
+    },
+    {
+      "key": "commerce.checkout.redirect.body",
+      "context": "authorized hosted capability available",
+      "en": "You’ll enter your card details on our payment provider’s page.",
+      "af": "Jy sal jou kaartbesonderhede op ons betaalverskaffer se bladsy invul.",
+      "en_sha256": "fd2864c37facd5f2e6e83eb5e83c2e887478b36b1d3e2a7190748dc412a429da",
+      "af_sha256": "bc74822f2e0d33bb60cddcf13820372bf8547ab6e0ed6baeb17015c7fbafbead"
+    },
+    {
+      "key": "commerce.checkout.redirect.action",
+      "context": "authorized original capability",
+      "en": "Continue to payment",
+      "af": "Gaan voort na betaling",
+      "en_sha256": "efadf3732e559f891359adad54eb55b894ca1667fec7bc60e514ebf8d5f21c26",
+      "af_sha256": "970a1d76446639b2c75880b781bd115a5bc252217993e592062b4ba42e46a3fb"
+    },
+    {
+      "key": "commerce.checkout.redirect.resume",
+      "context": "same retained valid capability",
+      "en": "Return to the payment page",
+      "af": "Keer terug na die betaalbladsy",
+      "en_sha256": "9152b5b4d40b296b696cec9f1c4287419f74f7c426faf2d0209d5aecf9b282dd",
+      "af_sha256": "9bfd98c1546ff78f6908c879b18fccf7a03079db387eb9e529651a88bc714247"
+    },
+    {
+      "key": "commerce.checkout.session.required",
+      "context": "expired or missing session",
+      "en": "Sign in to view your order status.",
+      "af": "Meld aan om jou bestelling se status te sien.",
+      "en_sha256": "9fcd785fc969dcbad3238db674828e064ed2bc60c61f99a19d7cf5c420b7bafe",
+      "af_sha256": "71e25cfb024c5bd098d02da85606b29c37948c8168f0e99ee3c183905a82bc32"
+    },
+    {
+      "key": "commerce.checkout.status.unavailable",
+      "context": "indistinguishable missing or unauthorized record",
+      "en": "This order status is unavailable.",
+      "af": "Hierdie bestelling se status is nie beskikbaar nie.",
+      "en_sha256": "b422bbbf75f3d02ca28fdb7a24c4350f7c2fefc3d81d55c2ab59e9c359fb7093",
+      "af_sha256": "f18ed91a5f0eda5bd217852217762907c65950f9899a9c2aecd203b49fe48f94"
+    },
+    {
+      "key": "commerce.checkout.status.refresh",
+      "context": "read only",
+      "en": "Check status",
+      "af": "Gaan status na",
+      "en_sha256": "69cd3590300a68c6ec0a910990164d492a4ff779ce9ddc471acbd87247332600",
+      "af_sha256": "e8c27753135b49a56447770d002faab345a4b88d3c36b56143d6cded24dc8ce7"
+    },
+    {
+      "key": "commerce.checkout.status.refreshing",
+      "context": "read in progress, accessible status",
+      "en": "Checking your order status…",
+      "af": "Ons gaan jou bestelling se status na…",
+      "en_sha256": "66c016408d142d8b9a9c4c1eb26062be5004a1934ed1b2da5a863d629fad4182",
+      "af_sha256": "6c1df4aecd7024e25acd97116d4daa00d16899ef6d9ceada38c2c485fd85f71e"
+    },
+    {
+      "key": "commerce.checkout.status.degraded",
+      "context": "transient read issue",
+      "en": "We can’t check your order status right now. Please try checking again later.",
+      "af": "Ons kan nie nou jou bestelling se status nagaan nie. Probeer asseblief later weer.",
+      "en_sha256": "12ce074cd075b41894a03dfed6812aef027558b559a82db9f87c487456fd519c",
+      "af_sha256": "e0fcd1711f3a56ac7b722f30e5c00dd7137933bccb620fc7ab13477ab590bc3f"
+    },
+    {
+      "key": "commerce.payment.pending.title",
+      "context": "owner-approved successor wording, unresolved",
+      "en": "Payment not yet confirmed",
+      "af": "Betaling nog nie bevestig nie",
+      "en_sha256": "98206b46bf46c63ad91ce93cd5fc5d4a7409a9bb85c1102d9fbb770f9a254c85",
+      "af_sha256": "e7ffb59d1f2c54c79132170cc631713ea0dfd6fd38f605a7b7dc715da1af482d"
+    },
+    {
+      "key": "commerce.payment.pending.body",
+      "context": "owner-approved successor wording, only when absence of grant is also established",
+      "en": "We’re still confirming your payment. Access for this purchase has not been granted yet.",
+      "af": "Ons bevestig nog jou betaling. Toegang vir hierdie aankoop is nog nie toegestaan nie.",
+      "en_sha256": "f7c81151488c308d03fb0589596acde2b9397365a363e95b3c55f80602e94ad4",
+      "af_sha256": "c1a926c8a3a2733b18df4359ebc699ce3044786395ab1f6e6e0017d5795a9b80"
+    },
+    {
+      "key": "commerce.payment.pending.do_not_pay_again",
+      "context": "owner-approved successor wording, unresolved guidance",
+      "en": "Please do not pay again while we confirm the result.",
+      "af": "Moet asseblief nie weer betaal terwyl ons die uitslag bevestig nie.",
+      "en_sha256": "010842db3e4b40a76d738bcd97add0cdd6e459a6695b83f01971b7d5eb70fa39",
+      "af_sha256": "5ec658141b9c664c1e6703f73be215051441eb8ace8ea94a346409016bff1a61"
+    },
+    {
+      "key": "commerce.payment.verifying",
+      "context": "owner-approved successor wording, actual verification activity",
+      "en": "Verifying your payment…",
+      "af": "Ons verifieer jou betaling…",
+      "en_sha256": "2f87f10a1aaf339097fa21fcef2b46064f3ceda028e025c0e44fb9ad897de633",
+      "af_sha256": "48256962fb9a829b98dcadb7a0891b51ab852c90c9a24ff34deb73b53e559ade"
+    },
+    {
+      "key": "commerce.payment.reason.awaiting_payment_evidence",
+      "context": "awaiting_payment_evidence",
+      "en": "We’re waiting for confirmation of your payment.",
+      "af": "Ons wag nog op bevestiging van jou betaling.",
+      "en_sha256": "7d77bd7c36faab70534fa289138a92a2d702c1815c422da79d1be12fc8554563",
+      "af_sha256": "8c596ac7bb6c8771094a7c7a7193d5524b950ef389a8bcbb6f582fa0520d4b64"
+    },
+    {
+      "key": "commerce.payment.reason.initialize_unresolved",
+      "context": "initialize_unresolved",
+      "en": "We can’t yet confirm whether the payment process has started. Please check your order status later.",
+      "af": "Ons kan nog nie bevestig of die betaalproses begin het nie. Gaan asseblief jou bestelling se status later na.",
+      "en_sha256": "c89937785e4c8c80900be95172105829156a5fef0c5546304c1c6c933f40112b",
+      "af_sha256": "7ad23968799d8abff0ffe0b705e0102b01c94ba0d3b04e585cebdedde159e306"
+    },
+    {
+      "key": "commerce.payment.reason.payment_failed",
+      "context": "payment_failed, latest qualified observation",
+      "en": "Our payment provider reported an unsuccessful payment. We’re still confirming the final outcome.",
+      "af": "Volgens ons betaalverskaffer was die betaling onsuksesvol. Ons bevestig nog die finale uitslag.",
+      "en_sha256": "c4357a7f8398a22158aee6787cb691eea7e7e6ab34dbc8ae623b9f2b120d5645",
+      "af_sha256": "5f0dcaa17812fc033ce8d41cf49da6f6ec6dcb151532a922034d93f9a6f7c222"
+    },
+    {
+      "key": "commerce.payment.reason.insufficient_funds",
+      "context": "insufficient_funds, latest qualified observation",
+      "en": "Our payment provider reported that there were insufficient funds for this payment. We’re still confirming the final outcome.",
+      "af": "Volgens ons betaalverskaffer was daar onvoldoende fondse vir hierdie betaling. Ons bevestig nog die finale uitslag.",
+      "en_sha256": "3497de9d6547aa9231c5cac8a52b68f08fddfef726877592fb7e5f32a826edc8",
+      "af_sha256": "733761ecbdb065fb73bb83b59c7bb6a5431596b6f9ea4f1d1ecc89823ea119e7"
+    },
+    {
+      "key": "commerce.payment.reason.checkout_abandoned",
+      "context": "checkout_abandoned, latest qualified observation",
+      "en": "Our payment provider reported that the checkout process was not completed. We’re still confirming the payment outcome.",
+      "af": "Volgens ons betaalverskaffer is die betaalproses nie voltooi nie. Ons bevestig nog die uitslag van jou betaling.",
+      "en_sha256": "d3a7c5244a8c462e838c5494149d600c0c8ba8de977cd6a4df6a327dc755ee53",
+      "af_sha256": "32b3067f3816bf7626457516d927ae6f5bbe2d8f889347c316ea0789851293a3"
+    },
+    {
+      "key": "commerce.payment.reason.verified",
+      "context": "verified, payer only, durable primary Commerce payment",
+      "en": "Payment confirmed",
+      "af": "Betaling bevestig",
+      "en_sha256": "3450b635b99ae5ff69921221c8ceb57c988dc09bf5c95e0156993b5a6add1c11",
+      "af_sha256": "9a17861864162617ed6099789d8109021eb6807193c864644ed5871f4fc6711f"
+    },
+    {
+      "key": "commerce.payment.receipt.amount",
+      "context": "accepted amount of verified primary payment, payer only",
+      "en": "Amount paid: {{active_price}}",
+      "af": "Bedrag betaal: {{active_price}}",
+      "en_sha256": "b7be86c71b07553636cbab567955c680764b05f2af9990e4ca22658bbfd491b0",
+      "af_sha256": "b6193f8086d86b299291db5003f63e32e9938e222cec244eb8a8721d50a88802"
+    },
+    {
+      "key": "commerce.payment.receipt.grant_pending",
+      "context": "verified primary payment and an authoritative outstanding component",
+      "en": "Your payment is confirmed. We’re still confirming access for this purchase.",
+      "af": "Jou betaling is bevestig. Ons bevestig nog die toegang wat by hierdie aankoop ingesluit is.",
+      "en_sha256": "77d46e914a718e97bbf9b148440d0ecbb911a78f83ba43ba95f79d7523644a50",
+      "af_sha256": "488f5928f7d0003acbf53364a75bcadba2738cd2b0baf03db29b498f19ff2259"
+    },
+    {
+      "key": "commerce.entitlement.assessment.available",
+      "context": "authorized recipient, available_unused source",
+      "en": "You have an unused assessment credit from this purchase.",
+      "af": "Jy het ’n ongebruikte assesseringsreg uit hierdie aankoop.",
+      "en_sha256": "ec1b5780e3bf21fb9c2604a633bd3aaf10eb228e565c5246a1b34b85226a0c2b",
+      "af_sha256": "9a8fd690a8fbdf83366cb556447528b21d6ad86423775d1b42200bd41def5acd"
+    },
+    {
+      "key": "commerce.entitlement.plan.held",
+      "context": "authorized recipient, held_unconsumed source",
+      "en": "Your right to a personalised plan is confirmed. Your plan itself is not yet available.",
+      "af": "Jou reg op ’n persoonlike plan is bevestig. Jou plan self is nog nie beskikbaar nie.",
+      "en_sha256": "703e9d64a25b0ae903a2bda61b33568d9e9273ce0e77509e255f348a8d92b6d3",
+      "af_sha256": "8b760f4e7a475d0abe21372b57b33b63de9086e2c2b49a7febb4fd454b705376"
+    },
+    {
+      "key": "commerce.entitlement.assessment.suspended",
+      "context": "authorized recipient, affected source suspended",
+      "en": "This assessment credit is currently suspended.",
+      "af": "Hierdie assesseringsreg is tans opgeskort.",
+      "en_sha256": "f01f57a12f7252bc0126637778065172ee16c3df36fbc80eedb9951ebe2401cb",
+      "af_sha256": "ed1867f3058bb19c879bbefbd3e73c36a014a1e5de43584783328211d62d3380"
+    },
+    {
+      "key": "commerce.entitlement.plan.suspended",
+      "context": "authorized recipient, affected source suspended",
+      "en": "Your right to a plan from this purchase is currently suspended.",
+      "af": "Jou reg op ’n plan uit hierdie aankoop is tans opgeskort.",
+      "en_sha256": "1b342f141043ae31db4112e724c4420dd3ec4800e9743a5396aa0ec298e0739b",
+      "af_sha256": "5fb6edcd3c102de738476006147707383bd34df01552793677b464adb10018e2"
+    },
+    {
+      "key": "commerce.entitlement.assessment.restored",
+      "context": "authorized recipient, source restored to unused",
+      "en": "This assessment credit is available again.",
+      "af": "Hierdie assesseringsreg is weer beskikbaar.",
+      "en_sha256": "0b2c8cb011004e3bac9fc9802290e7d7e9b2b38f9a9881ccc61d8e0a600c01f1",
+      "af_sha256": "9704d3cd7861b8f6edb5c06252489bc3023c83711c1d1fd8010989ec664bfe56"
+    },
+    {
+      "key": "commerce.entitlement.plan.restored",
+      "context": "authorized recipient, source restored to held",
+      "en": "Your right to a plan from this purchase has been restored.",
+      "af": "Jy het weer die reg op ’n plan uit hierdie aankoop.",
+      "en_sha256": "130ad8a394f4189c8801d9f5c87cb93b0e42a3734b90814643808f0c11767914",
+      "af_sha256": "2e8af39e22627701177aac8049384deebcabc3a4976d5480b7e1e109ab9cad1f"
+    },
+    {
+      "key": "commerce.entitlement.assessment.lost",
+      "context": "authorized recipient, authoritative final source loss",
+      "en": "This assessment credit is no longer available.",
+      "af": "Hierdie assesseringsreg is nie meer beskikbaar nie.",
+      "en_sha256": "3760619da17f8e524a4abf33fc58760826275b9011c3111d94879027434ff0aa",
+      "af_sha256": "6f2daea91f144120238b51167736193eb127abc8e774847a4bfa413e3d6368c9"
+    },
+    {
+      "key": "commerce.entitlement.plan.lost",
+      "context": "authorized recipient, authoritative final source loss",
+      "en": "You no longer have a right to a plan from this purchase.",
+      "af": "Jy het nie meer ’n reg op ’n plan uit hierdie aankoop nie.",
+      "en_sha256": "c0cea7cc1a272195a31902478bf74ef20a43e4133baffb2c59458612d0ec6223",
+      "af_sha256": "fb3365f1353f5ead78c7cbad8a4ffc57c83d34d72f6a5b452685b91d1dd97813"
+    }
+  ]
+}

@@ -5,7 +5,7 @@ defmodule NewYou.Proof.VerificationCases do
   alias NewYou.Proof.P805
 
   def fail_closed() do
-    P805.with_fixture(fn -> fail_closed_fixture() end)
+    P805.with_credential_fixture(fn -> fail_closed_fixture() end)
   end
 
   defp fail_closed_fixture() do
@@ -84,7 +84,7 @@ defmodule NewYou.Proof.ResetCases do
   alias NewYou.Proof.P805
 
   def fail_closed() do
-    P805.with_fixture(fn -> fail_closed_fixture() end)
+    P805.with_credential_fixture(fn -> fail_closed_fixture() end)
   end
 
   defp fail_closed_fixture() do
@@ -217,7 +217,7 @@ defmodule NewYou.Proof.MagicCases do
   alias NewYou.Proof.P805
 
   def fail_closed() do
-    P805.with_fixture(fn -> fail_closed_fixture() end)
+    P805.with_credential_fixture(fn -> fail_closed_fixture() end)
   end
 
   defp fail_closed_fixture() do
@@ -398,7 +398,7 @@ defmodule NewYou.Proof.VerificationScannerCases do
   @endpoint NewYouWeb.Endpoint
   def scanner() do
     for locale <- ["en", "af"] do
-      P805.with_fixture(fn -> scanner_fixture(locale) end)
+      P805.with_credential_fixture(fn -> scanner_fixture(locale) end)
     end
   end
 
@@ -489,7 +489,7 @@ defmodule NewYou.Proof.ResetScannerCases do
   require Ash.Query
   @endpoint NewYouWeb.Endpoint
   def scanner() do
-    P805.with_fixture(fn -> scanner_fixture() end)
+    P805.with_credential_fixture(fn -> scanner_fixture() end)
   end
 
   defp scanner_fixture() do
@@ -604,7 +604,7 @@ defmodule NewYou.Proof.MagicScannerCases do
   require Ash.Query
   @endpoint NewYouWeb.Endpoint
   def scanner() do
-    P805.with_fixture(fn -> scanner_fixture() end)
+    P805.with_credential_fixture(fn -> scanner_fixture() end)
   end
 
   defp scanner_fixture() do

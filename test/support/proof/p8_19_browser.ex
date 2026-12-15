@@ -5,7 +5,7 @@ defmodule NewYou.Proof.P819Browser do
   require Ash.Query
 
   def run(locale) do
-    P805.with_fixture(fn ->
+    P805.with_credential_fixture(fn ->
       input = P805.request(%{preferred_language: String.to_existing_atom(locale)})
       reference = make_ref()
 

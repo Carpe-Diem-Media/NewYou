@@ -1,0 +1,64 @@
+defmodule NewYou.Privacy.SyntheticDeletionScope do
+  @moduledoc false
+
+  use Ash.Resource,
+    otp_app: :new_you,
+    domain: NewYou.Privacy,
+    data_layer: AshPostgres.DataLayer,
+    authorizers: [Ash.Policy.Authorizer]
+
+  postgres do
+    table "privacy_synthetic_deletion_scopes"
+    repo NewYou.Repo
+  end
+
+  actions do
+    read :read do
+      primary? true
+      public? false
+    end
+
+    create :register do
+      public? false
+      accept [:subject_id]
+    end
+
+    if Mix.env() == :test do
+      update :allow_declarations do
+        public? false
+        accept []
+        change filter(expr(not suppressed? and declaration_purpose == :unset))
+        change atomic_update(:declaration_purpose, :allowed)
+      end
+
+      update :withdraw_declarations do
+        public? false
+        accept []
+        change atomic_update(:declaration_purpose, :withdrawn)
+      end
+    end
+
+    update :suppress do
+      public? false
+      accept []
+      change atomic_update(:suppressed?, true)
+    end
+  end
+
+  policies do
+    policy always() do
+      forbid_if always()
+    end
+  end
+
+  attributes do
+    attribute :subject_id, :uuid, primary_key?: true, allow_nil?: false
+
+    attribute :declaration_purpose, :atom,
+      allow_nil?: false,
+      default: :unset,
+      constraints: [one_of: [:unset, :allowed, :withdrawn]]
+
+    attribute :suppressed?, :boolean, allow_nil?: false, default: false, source: :suppressed
+  end
+end

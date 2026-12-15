@@ -1,0 +1,640 @@
+{
+  "schema_version": 1,
+  "capability_id": "temperament.declarations",
+  "purpose": "Record and explicitly choose declared profiles through protected owner actions and the English and Afrikaans TEST journey.",
+  "implementing_tickets": [
+    "WELL-323",
+    "WELL-326"
+  ],
+  "implementation_revision": {
+    "git_sha": "73514d1372c8e84ecdf518d851a4749313de8dab",
+    "semantics": "FP-003 VS-01 T01 and T02. Only settled fixture Plan sources, current synthetic permission and scoped v0.1.1 copy allow the TEST journey."
+  },
+  "authoritative_domain": "Temperament",
+  "collaborating_domains": [
+    {
+      "domain": "Identity",
+      "interface": "authorize_canonical_session/1",
+      "ownership": "Locks and validates the current individual Account, token and session. Account registration requires adult confirmation.",
+      "source_ids": [
+        "session",
+        "age"
+      ]
+    },
+    {
+      "domain": "Entitlements",
+      "interface": "declaration_purchase/1 and locked_declaration_source/1",
+      "ownership": "Checks a held Plan right for the exact paid recipient and excludes withheld, suspended and ended access.",
+      "source_ids": [
+        "rights",
+        "discovery"
+      ]
+    },
+    {
+      "domain": "Commerce",
+      "interface": "fixture_recipient_grant_source/1",
+      "ownership": "Owns the accepted purchase, verified fixture payment, grant delivery and correction facts.",
+      "source_ids": [
+        "rights",
+        "source"
+      ]
+    },
+    {
+      "domain": "Privacy",
+      "interface": "SyntheticSuppression.declaration_status_locked/1",
+      "ownership": "Owns synthetic permission, terminal withdrawal and deletion. Calls Temperament to erase inside the same transaction.",
+      "source_ids": [
+        "scope",
+        "privacy",
+        "domain"
+      ]
+    }
+  ],
+  "ash": [
+    {
+      "domain": "Temperament",
+      "resource": "NewYou.Temperament.Declaration",
+      "actions": [
+        "read",
+        "declare",
+        "erase"
+      ],
+      "caller_boundary": "Private append and terminal erasure only. No update action.",
+      "source_ids": [
+        "declaration",
+        "actions",
+        "domain"
+      ]
+    },
+    {
+      "domain": "Temperament",
+      "resource": "NewYou.Temperament.ProfileSelection",
+      "actions": [
+        "read",
+        "select_profile"
+      ],
+      "caller_boundary": "Only explicit selection appends a receipt. Parent erasure removes its selections.",
+      "source_ids": [
+        "choice",
+        "actions",
+        "ddl"
+      ]
+    },
+    {
+      "domain": "Privacy",
+      "resource": "NewYou.Privacy.SyntheticDeletionScope",
+      "actions": [
+        "read",
+        "allow_declarations",
+        "withdraw_declarations",
+        "suppress"
+      ],
+      "caller_boundary": "Only signed isolated fixture actions establish or withdraw the declaration purpose.",
+      "source_ids": [
+        "scope",
+        "privacy"
+      ]
+    }
+  ],
+  "interfaces": [
+    {
+      "module": "NewYou.Temperament",
+      "function": "declare",
+      "arity": 3,
+      "visibility": "internal",
+      "arguments": [
+        "Session credentials",
+        "Purchase UUID",
+        "Operation UUID, origin, primary and optional distinct secondary"
+      ],
+      "returns": [
+        "{:ok, declaration_id}",
+        "{:error, :profile_unavailable}"
+      ],
+      "side_effects": [
+        "Append once per recipient and operation. Leave any prior choice intact."
+      ],
+      "caller_constraints": [
+        "Use a current canonical recipient session and the exact paid TEST purchase under explicit declaration permission."
+      ],
+      "source_ids": [
+        "domain",
+        "actions"
+      ]
+    },
+    {
+      "module": "NewYou.Temperament",
+      "function": "select_profile",
+      "arity": 4,
+      "visibility": "internal",
+      "arguments": [
+        "Session credentials",
+        "Purchase UUID",
+        "Owned declaration UUID",
+        "Operation UUID"
+      ],
+      "returns": [
+        "{:ok, declaration_id}",
+        "{:error, :profile_unavailable}"
+      ],
+      "side_effects": [
+        "Record explicit selection. A replay confirms the original operation only."
+      ],
+      "caller_constraints": [
+        "Use a current canonical recipient session and the exact paid TEST purchase under explicit declaration permission."
+      ],
+      "source_ids": [
+        "domain",
+        "actions"
+      ]
+    },
+    {
+      "module": "NewYou.Temperament",
+      "function": "selected_profile",
+      "arity": 2,
+      "visibility": "internal",
+      "arguments": [
+        "Session credentials",
+        "Purchase UUID"
+      ],
+      "returns": [
+        "{:ok, %{id: id, origin: origin, primary: primary, secondary: secondary}}",
+        "{:error, :profile_unavailable}"
+      ],
+      "side_effects": [
+        "Revalidate and touch the session. Return only the selected facts for this purchase."
+      ],
+      "caller_constraints": [
+        "Use a current canonical recipient session and the exact paid TEST purchase under explicit declaration permission."
+      ],
+      "source_ids": [
+        "domain",
+        "actions"
+      ]
+    },
+    {
+      "module": "NewYou.Temperament",
+      "function": "declaration_journey",
+      "arity": 2,
+      "visibility": "internal",
+      "arguments": [
+        "Session credentials",
+        "Purchase UUID"
+      ],
+      "returns": [
+        "{:ok, %{product: product, current: profile_or_nil, saved: profile_or_nil}}",
+        "{:error, :profile_unavailable}"
+      ],
+      "side_effects": [
+        "Read only. Returns the original offer, matching current selection and latest other saved declaration."
+      ],
+      "caller_constraints": [
+        "Require the same current recipient, exercisable TEST Plan and Privacy permission as a write."
+      ],
+      "source_ids": [
+        "journey",
+        "actions",
+        "rights"
+      ]
+    }
+  ],
+  "persistence": [
+    {
+      "migration": "priv/repo/migrations/20261213204037_well323_declarations.exs",
+      "tables": [
+        "temperament_declarations",
+        "temperament_profile_selections",
+        "privacy_synthetic_deletion_scopes"
+      ],
+      "constraints": [
+        "temperament_declaration_shape",
+        "temperament_declarations_operation_index",
+        "temperament_declarations_owned_declaration_index",
+        "temperament_profile_selections_operation_index",
+        "temperament_profile_selections_declaration_id_fkey"
+      ],
+      "source_ids": [
+        "ddl"
+      ]
+    }
+  ],
+  "request_flow": [
+    {
+      "summary": "GET /temperament/en or /temperament/af in TEST. Unbound entry reads up to three held Plan rights. A third row denies discovery. With at most two, exactly one must be visible and the locked source must be exercisable. A positive owner read binds that purchase in the encrypted session. Save and choose are separate POST intents. Pause and resume recheck access. POST /temperament/:locale/continue requires the same current choice and ends at a read-only summary.",
+      "source_ids": [
+        "dispatch",
+        "browser",
+        "copy",
+        "journey",
+        "view",
+        "discovery"
+      ]
+    },
+    {
+      "summary": "Start at the Temperament delegates. The TEST transaction locks the purchase and right, verifies the canonical session, then locks the Privacy scope. Identity rechecks the same recipient's session and token after that wait, before any read, write or replay. Other builds deny access.",
+      "source_ids": [
+        "domain",
+        "actions",
+        "rights",
+        "session",
+        "privacy"
+      ]
+    },
+    {
+      "summary": "Read the last explicit receipt for this recipient before matching the purchase and declaration. An invalid choice yields no prior profile.",
+      "source_ids": [
+        "choice",
+        "actions"
+      ]
+    }
+  ],
+  "lifecycle": {
+    "states": [
+      "unselected",
+      "selected",
+      "erased"
+    ],
+    "transitions": [
+      {
+        "from_state": "unselected",
+        "to_state": "unselected",
+        "guards": [
+          "Current authority and valid declaration"
+        ],
+        "side_effects": [
+          "Append provenance without selecting."
+        ],
+        "terminal": false,
+        "source_ids": [
+          "actions",
+          "declaration"
+        ]
+      },
+      {
+        "from_state": "unselected",
+        "to_state": "selected",
+        "guards": [
+          "Explicit owned eligible choice"
+        ],
+        "side_effects": [
+          "Record the first choice."
+        ],
+        "terminal": false,
+        "source_ids": [
+          "actions",
+          "choice"
+        ]
+      },
+      {
+        "from_state": "selected",
+        "to_state": "selected",
+        "guards": [
+          "New authorized explicit selection"
+        ],
+        "side_effects": [
+          "Append a receipt without rewriting retained declarations. Loss of eligibility blocks disclosure."
+        ],
+        "terminal": false,
+        "source_ids": [
+          "actions",
+          "choice",
+          "rights"
+        ]
+      },
+      {
+        "from_state": "unselected",
+        "to_state": "erased",
+        "guards": [
+          "Signed withdrawal or completed deletion"
+        ],
+        "side_effects": [
+          "Erase declarations and dependent choices. Terminal Privacy state prevents replay."
+        ],
+        "terminal": true,
+        "source_ids": [
+          "domain",
+          "privacy",
+          "ddl"
+        ]
+      },
+      {
+        "from_state": "selected",
+        "to_state": "erased",
+        "guards": [
+          "Signed withdrawal or completed deletion"
+        ],
+        "side_effects": [
+          "Erase declarations and dependent choices. Terminal Privacy state prevents replay."
+        ],
+        "terminal": true,
+        "source_ids": [
+          "domain",
+          "privacy",
+          "ddl"
+        ]
+      }
+    ]
+  },
+  "security_invariants": [
+    {
+      "summary": "A private record for either reconciliation party blocks empty-scope review. Ordinary Ash actors cannot query protected rows. SQL diagnostics are suppressed during profile operations.",
+      "source_ids": [
+        "review",
+        "declaration",
+        "choice",
+        "actions",
+        "test"
+      ]
+    },
+    {
+      "summary": "Only the exact approved TEST copy is available. Encrypted form intents bind the session, purchase, language path, action and copy digest. Current owner checks still apply to every operation. No protected response caching or raw dispatch telemetry. The TEST declaration boundary retains the consumed transport on malformed input and scrubs the returned connection after response callbacks, including rejected paths and queries.",
+      "source_ids": [
+        "copy",
+        "dispatch",
+        "browser",
+        "actions",
+        "transport"
+      ]
+    }
+  ],
+  "concurrency": [
+    {
+      "summary": "The canonical Account lock serializes even different purchases. PostgreSQL assigns the selection sequence inside that lock. The composite foreign key excludes foreign declarations.",
+      "source_ids": [
+        "session",
+        "actions",
+        "ddl"
+      ]
+    }
+  ],
+  "idempotency_retry": [
+    {
+      "summary": "Each action binds recipient and operation to its original inputs. Conflicts fail. Recheck authority before returning a receipt.",
+      "source_ids": [
+        "actions",
+        "ddl"
+      ]
+    }
+  ],
+  "failure_recovery": [
+    {
+      "summary": "Retry an unconfirmed operation with the original key. Transaction errors roll back. Recover by reading committed rows in a fresh process. Roll the schema forward to preserve history and terminal decisions.",
+      "source_ids": [
+        "actions",
+        "ddl",
+        "test"
+      ]
+    }
+  ],
+  "tests": [
+    {
+      "path": "test/new_you/temperament/declarations_test.exs",
+      "cases": [
+        "AC007/053/072/083",
+        "AC001/003/057/067",
+        "AC002/016/078",
+        "AC002/057",
+        "AC017",
+        "AC036/057/070",
+        "AC043"
+      ],
+      "proves": "Four source and origin combinations, unchanged credits, receipt replay, fresh process recovery, independent PostgreSQL contention, account recovery, redaction, deletion and suppression. When a session expires during a verified wait for an allowed Privacy row, the reader, new declaration and selection replay all deny access and leave both tables unchanged.",
+      "limits": "Synthetic TEST only. The process restart checks use the same database. No whole-system restore, UI or capacity claim.",
+      "source_ids": [
+        "test",
+        "race"
+      ]
+    },
+    {
+      "path": "test/new_you_web/controllers/declared_profile_controller_test.exs",
+      "cases": [
+        "AC007/053/072/078/083",
+        "AC001/002/003/016/057/070/078",
+        "AC043/067",
+        "AC017/036/057/070",
+        "AC067/072 B-D",
+        "AC070 actual recovery",
+        "AC072 missing approved variant",
+        "AC043 Bandit stop",
+        "AC067 unbound discovery"
+      ],
+      "proves": "Eight origin, product and locale paths, current source, denied changes, unselected recovery, real competing PostgreSQL requests, fresh reads after lost responses and unchanged rights. A loopback HTTP control detects sentinels in Bandit stop metadata. Supported, rejected and malformed declaration requests exclude them. Arity-only tracing bounds ambiguous discovery to nine statements with three and ten held rights, including contested sources.",
+      "limits": "Isolated synthetic fixtures. Process recovery on one database, no provider, scoring or downstream application.",
+      "source_ids": [
+        "endpoint_test",
+        "race",
+        "actions",
+        "browser",
+        "discovery",
+        "transport",
+        "stop_test",
+        "budget_test"
+      ]
+    },
+    {
+      "path": "test/new_you_web/controllers/declared_profile_browser_test.exs",
+      "cases": [
+        "AC043/072 real signed-in journey"
+      ],
+      "proves": "Opt-in Chromium sign-in, keyboard focus, reflow, language switch, explicit choice, handoff and storage checks.",
+      "limits": "WELL326_BROWSER_PROOF=1 with local Puppeteer and Chrome. One book-derived Plan-only example. All four combinations run through the endpoint suite.",
+      "source_ids": [
+        "browser_test",
+        "chromium"
+      ]
+    }
+  ],
+  "safe_extensions": [
+    {
+      "summary": "Call the protected reader for the exact purchase. Reassess authorization and disposition before enabling any additional processing scope.",
+      "source_ids": [
+        "domain",
+        "rights",
+        "privacy"
+      ]
+    }
+  ],
+  "reuse": [
+    {
+      "summary": "Use existing Identity, Privacy, Commerce and Entitlements owners in one Ash transaction. No asynchronous reaction or historical as-of query is needed.",
+      "source_ids": [
+        "actions",
+        "rights",
+        "scope"
+      ]
+    }
+  ],
+  "prohibited_shortcuts": [
+    {
+      "summary": "Do not infer permission from visibility, payer status or a member reference. Never choose by latest declaration or consume an Assessment credit.",
+      "source_ids": [
+        "actions",
+        "rights",
+        "test"
+      ]
+    }
+  ],
+  "proof_limitations": [
+    "The TEST purpose supplies no legal basis or production permission. Digital scoring, paid reports and downstream Plan use remain outside this boundary.",
+    "The surface resumes the latest other saved profile for the exact purchase. No general history browser or cross-purchase selection is exposed."
+  ],
+  "follow_up_tickets": [],
+  "sources": [
+    {
+      "id": "domain",
+      "path": "lib/new_you/temperament.ex",
+      "symbol": "defdelegate declare",
+      "sha256": "c268b5684dedd5dfa6f1db9e35c5e22b34101ee96408fcb4a2be1ed21c05362f"
+    },
+    {
+      "id": "review",
+      "path": "lib/new_you/temperament.ex",
+      "symbol": "def review_identity_reconciliation",
+      "sha256": "c268b5684dedd5dfa6f1db9e35c5e22b34101ee96408fcb4a2be1ed21c05362f"
+    },
+    {
+      "id": "actions",
+      "path": "lib/new_you/temperament/declarations.ex",
+      "symbol": "defp apply_locked",
+      "sha256": "0190086916730945bce44c4a1ef79d97d3caa8661a25ddff3db3bf79608eba2d"
+    },
+    {
+      "id": "declaration",
+      "path": "lib/new_you/temperament/declaration.ex",
+      "symbol": "create :declare",
+      "sha256": "480ea4129fde8ca11ca6f0b11ec743fa3a108042526d96be6d9c1d7b1ffc4b4e"
+    },
+    {
+      "id": "choice",
+      "path": "lib/new_you/temperament/profile_selection.ex",
+      "symbol": "create :select_profile",
+      "sha256": "600cbea1e8de8de2b2a3dbbaa4e171a71e22eb201444b097bc3259645be309ab"
+    },
+    {
+      "id": "session",
+      "path": "lib/new_you/identity/password_session.ex",
+      "symbol": "def authorize_canonical",
+      "sha256": "df9a3860bc6120b7c9c09c68535a58d89dca989030582d018e5f46480271dfcd"
+    },
+    {
+      "id": "age",
+      "path": "lib/new_you/identity/account.ex",
+      "symbol": "accounts_adult_confirmation",
+      "sha256": "1bae4faef571d8f1b50f8d36759408c66656448f7d9721774c82c0f664b88e50"
+    },
+    {
+      "id": "privacy",
+      "path": "test/support/privacy/synthetic_suppression.ex",
+      "symbol": "def declaration_status_locked",
+      "sha256": "b3997cdc59daa2f5ed674a2a916869c56b2ecd9b6422bb2a670cc8b8d0c6a2e8"
+    },
+    {
+      "id": "scope",
+      "path": "lib/new_you/privacy/synthetic_deletion_scope.ex",
+      "symbol": "update :allow_declarations",
+      "sha256": "d51d7cc048d7221981219ebf15135e6441c377f519d114cf9389ed547d696b3b"
+    },
+    {
+      "id": "rights",
+      "path": "lib/new_you/entitlements.ex",
+      "symbol": "def locked_declaration_source",
+      "sha256": "78c2116a346fe268b505d08c6ec9fb765700f1ef118ad5c0f5f266f67361a664"
+    },
+    {
+      "id": "source",
+      "path": "lib/new_you/commerce.ex",
+      "symbol": "def fixture_recipient_grant_source",
+      "sha256": "b66b593108ca044780ba170a8f84977b356b2a3c3d5ca536d7f32f5350757db8"
+    },
+    {
+      "id": "ddl",
+      "path": "priv/repo/migrations/20261213204037_well323_declarations.exs",
+      "symbol": "temperament_declaration_shape",
+      "sha256": "f5135592c7e805581e1fbfe18b8ba8a48f06dfe5ce8b2c7805b9b28e39213246"
+    },
+    {
+      "id": "test",
+      "path": "test/new_you/temperament/declarations_test.exs",
+      "symbol": "test \"AC067 rejected inserts",
+      "sha256": "50a96f487456d1a1f4414c3160e6cb7e5d86c0395423ddd5b3992ec80a9a2a5c"
+    },
+    {
+      "id": "journey",
+      "path": "lib/new_you/temperament.ex",
+      "symbol": "defdelegate declaration_journey",
+      "sha256": "c268b5684dedd5dfa6f1db9e35c5e22b34101ee96408fcb4a2be1ed21c05362f"
+    },
+    {
+      "id": "browser",
+      "path": "lib/new_you_web/controllers/declared_profile_controller.ex",
+      "symbol": "defp display",
+      "sha256": "59521ef7f1b2c954861917ce6a46b4f6728568472f77371aa4ec2ea860213a24"
+    },
+    {
+      "id": "dispatch",
+      "path": "lib/new_you_web/registration_boundary.ex",
+      "symbol": "NewYouWeb.DeclaredProfileController",
+      "sha256": "d284000374dfd8f17e87ca3d96daa7f627c4b7e43c64e8eccf6e3e27ce317a8c"
+    },
+    {
+      "id": "view",
+      "path": "lib/new_you_web/controllers/declared_profile_html.ex",
+      "symbol": "def handoff",
+      "sha256": "17131ee5cb926b3950e170b5e33e3dc59d394c897de8d10d7d8b880501439d00"
+    },
+    {
+      "id": "copy",
+      "path": "lib/new_you_web/declared_profile_copy.ex",
+      "symbol": "FP003_DECLARED_PROFILE_BROWSER_COPY_APPROVED_v0.1.1.json",
+      "sha256": "9fae50729c0a4de93e12ad1c6722cd5aac13af0b6136eebc9974adc4cfcd964d"
+    },
+    {
+      "id": "race",
+      "path": "test/support/proof/declaration_fixtures.ex",
+      "symbol": "def contend",
+      "sha256": "2a57326eb2f1bd7ee9ac25c98ad623da9578c61a0ad38ce66778f4c40da7a356"
+    },
+    {
+      "id": "endpoint_test",
+      "path": "test/new_you_web/controllers/declared_profile_controller_test.exs",
+      "symbol": "AC067/072 B-D",
+      "sha256": "f545989f00595be8c1d04e66aa6fb26991cbf63463e703b31b5bf1fee9a6df99"
+    },
+    {
+      "id": "browser_test",
+      "path": "test/new_you_web/controllers/declared_profile_browser_test.exs",
+      "symbol": "AC043/072 real signed-in journey",
+      "sha256": "1b720a28b9376ed9154c303652a26c4f3b23a3e37023767fbe4d938230e7fa34"
+    },
+    {
+      "id": "chromium",
+      "path": "test/proof/well326_profile_browser.mjs",
+      "symbol": "stage = 'handoff'",
+      "sha256": "cc2a528ac37cc611f610d9726c938a2901d75ac2da93ff9a115acf87e063579a"
+    },
+    {
+      "id": "discovery",
+      "path": "lib/new_you/entitlements.ex",
+      "symbol": "def declaration_purchase",
+      "sha256": "78c2116a346fe268b505d08c6ec9fb765700f1ef118ad5c0f5f266f67361a664"
+    },
+    {
+      "id": "transport",
+      "path": "lib/new_you_web/registration_boundary.ex",
+      "symbol": "def declaration_body",
+      "sha256": "d284000374dfd8f17e87ca3d96daa7f627c4b7e43c64e8eccf6e3e27ce317a8c"
+    },
+    {
+      "id": "stop_test",
+      "path": "test/new_you_web/controllers/declared_profile_controller_test.exs",
+      "symbol": "AC043 Bandit stop",
+      "sha256": "f545989f00595be8c1d04e66aa6fb26991cbf63463e703b31b5bf1fee9a6df99"
+    },
+    {
+      "id": "budget_test",
+      "path": "test/new_you_web/controllers/declared_profile_controller_test.exs",
+      "symbol": "AC067 unbound discovery",
+      "sha256": "f545989f00595be8c1d04e66aa6fb26991cbf63463e703b31b5bf1fee9a6df99"
+    }
+  ]
+}

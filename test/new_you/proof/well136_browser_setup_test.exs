@@ -1,6 +1,6 @@
 defmodule NewYou.Proof.Well136BrowserSetupTest do
   use ExUnit.Case, async: false
-  alias NewYou.Proof.Well136Browser
+  alias NewYou.Proof.{FixtureFailure, Well136Browser}
 
   test "failed evidence copy removes only its owned temporary directory" do
     Process.put({Well136Browser, :setup_checkpoint}, fn
@@ -10,7 +10,10 @@ defmodule NewYou.Proof.Well136BrowserSetupTest do
     end)
 
     try do
-      assert_raise File.CopyError, fn -> Well136Browser.run("en") end
+      assert_raise FixtureFailure, "P8-05 fixture callback failed (File.CopyError)", fn ->
+        Well136Browser.run("en")
+      end
+
       path = Process.get(:well136_owned_directory)
       assert is_binary(path)
       refute File.exists?(path)
@@ -31,7 +34,7 @@ defmodule NewYou.Proof.Well136BrowserSetupTest do
     end)
 
     try do
-      assert_raise RuntimeError, "synthetic listener setup failure", fn ->
+      assert_raise FixtureFailure, ~r/RuntimeError.*synthetic listener setup failure/, fn ->
         Well136Browser.run("af")
       end
 

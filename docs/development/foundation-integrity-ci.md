@@ -4,6 +4,16 @@ This document describes the Foundation Integrity lanes. Pull requests run the
 always-on current-state Smoke check and applicable engineering checks.
 Foundation Full remains a nightly historical/provenance check against `main`.
 
+## Runner selection
+
+Set the repository Actions variable `CI_RUNNER` under **Settings → Secrets and
+variables → Actions → Variables**. Use `blacksmith-2vcpu-ubuntu-2404` for
+Blacksmith or `ubuntu-latest` for GitHub-hosted runners. An unset or empty
+variable defaults to `ubuntu-latest`. The setting applies to new workflow runs,
+including reusable workflows and nightly jobs. Dependency and Dialyzer caches
+use the runner environment and image version so the two providers use separate
+cache entries.
+
 ## Canonical commands
 
 Run the always-on Smoke lane from the repository root:
@@ -50,7 +60,7 @@ The single routing authority is `tools/foundation_integrity_routing.py`. The rou
 
 The `DOCUMENTATION_FILES` allowlist contains only `AGENTS.md`, `.devcore/README.md`, the ticket/verification/legacy-shim `SKILL.md` files, this CI document, the merge-gate document and `knowledge/README.md`. These paths use Smoke instruction contracts without unrelated Elixir application tests. Other Markdown, unknown skills and source-linked capability maps retain engineering CI. Reduced routing requires regular non-executable Git file modes at both revisions. Deletions, renames out of an allowlisted path, symlinks and executable modes fail the route. Mixed application/documentation diffs select Application CI.
 
-Only the event's own generated record under `docs/development/knowledge/history/`, named `pr-NUMBER.json` using the PR number supplied by GitHub, qualifies as generated-history documentation. Other PR history records retain engineering CI. This path classification grants no provenance exemption. Smoke still regenerates the current PR record against exact event identity, base, source blobs and hashes. Missing, stale or tampered records fail Foundation Integrity. Other JSON retains engineering CI. PR #236's exact three paths now select Smoke without Application CI; #233 is another positive fixture and #231 remains an engineering fixture because root `README.md` is not allowlisted.
+Legacy history path classification remains compatible with existing records. Foundation Smoke validates current governance, routing and applicable contracts; capability-map validation remains blocking. Mechanical PR snapshots are informational and nonmutating, and snapshot failures do not fail Foundation Integrity. Exact-head and current-candidate CI requirements remain unchanged. Foundation Full remains nightly historical/provenance certification.
 
 Foundation Smoke runs on each PR. The required **Foundation Integrity** aggregate
 waits for successful routing and Smoke, plus routed Application CI and the

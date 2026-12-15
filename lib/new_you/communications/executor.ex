@@ -30,7 +30,14 @@ defmodule NewYou.Communications.Executor do
   @safe [:rejected_before_submission, :bounced_or_failed]
   @observations [:accepted, :delivered, :rejected_before_submission, :bounced_or_failed, :unknown]
 
-  @spec execute(String.t()) :: {:ok, atom()} | {:error, atom()}
+  @doc """
+  Process one intent by ID outside any Repo transaction. Success describes the
+  executor's disposition. Even `:processed` only means a provider observation
+  was recorded, which can be `:unknown`. After an invocation marker, a retry
+  waits for evidence if submission cannot be ruled out.
+  """
+  @spec execute(binary()) ::
+          {:ok, Communications.execution_result()} | {:error, term()}
   def execute(id) do
     with {:ok, id} <- Ecto.UUID.cast(id),
          false <- NewYou.Repo.in_transaction?(),
@@ -74,6 +81,11 @@ defmodule NewYou.Communications.Executor do
 
       {:error, :source_invalid} ->
         close_source(intent)
+
+      {:error, :capability_unavailable}
+      when intent.role == :account_recovery and
+             intent.dispatch_disposition == :reconciliation_required ->
+        {:ok, :waiting}
 
       {:error, :capability_unavailable} ->
         with {:ok, _} <- disposition(intent, :held), do: {:ok, :held}
@@ -123,7 +135,8 @@ defmodule NewYou.Communications.Executor do
         intent.source_reference,
         intent.destination,
         intent.locale,
-        intent.source_operation_id
+        intent.source_operation_id,
+        Communications.recovery_context(intent)
       )
 
   defp source_eligibility(
@@ -133,7 +146,8 @@ defmodule NewYou.Communications.Executor do
          NewYou.Identity.DeliveryEligibility.recovery_notice(
            intent.source_reference,
            intent.locale,
-           intent.source_operation_id
+           intent.source_operation_id,
+           Communications.recovery_context(intent)
          )
 
   defp source_eligibility(%{role: role})
@@ -195,7 +209,11 @@ defmodule NewYou.Communications.Executor do
 
   defp recovery_payload(intent) do
     with :ok <- source_eligibility(intent),
-         {:ok, bytes} <- NewYou.Content.RecoveryMessage.eligible(intent),
+         {:ok, bytes} <-
+           NewYou.Content.RecoveryMessage.eligible(
+             intent,
+             Communications.recovery_context(intent)
+           ),
          true <- valid_recovery_render?(intent),
          {:ok, replacement} <- recovery_replacement(intent),
          true <- DeliveryProvider.available?() do
@@ -230,7 +248,8 @@ defmodule NewYou.Communications.Executor do
   end
 
   defp recovery_replacement(%{role: :recovery_security_notice} = intent) do
-    with {:ok, contact} <- NewYou.Content.RecoveryMessage.support_contact(),
+    with {:ok, contact} <-
+           NewYou.Content.RecoveryMessage.support_contact(Communications.recovery_context(intent)),
          true <- contact == intent.support_contact do
       {:ok, contact}
     else
@@ -440,7 +459,14 @@ defmodule NewYou.Communications.Executor do
     _, _ -> :unknown
   end
 
-  @spec reconcile(String.t(), atom(), String.t(), binary()) :: {:ok, :recorded} | {:error, atom()}
+  @doc """
+  Authenticate attempt evidence before applying it under the intent lock.
+  Duplicate or stale evidence can return `:recorded` without a new transition.
+  Invalid evidence returns `:unauthenticated`. Storage failures can return an
+  Ash error from the observation transaction.
+  """
+  @spec reconcile(binary(), Communications.evidence_outcome(), String.t(), binary()) ::
+          {:ok, :recorded} | {:error, term()}
   def reconcile(id, outcome, reference, signature) do
     with {:ok, id} <- Ecto.UUID.cast(id),
          true <- outcome in (@observations ++ [:confirmed_no_operation]),

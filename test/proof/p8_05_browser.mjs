@@ -80,13 +80,13 @@ try {
   const cdp = (method, params) => call(method, params, sessionId);
   await cdp('Page.enable');
   await cdp('Runtime.enable');
-  const evaluate = async expression => {
-    const value = await cdp('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
+  const evaluate = async (expression, targetSession = sessionId) => {
+    const value = await call('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true }, targetSession);
     if (value.exceptionDetails) throw new Error('browser.evaluation');
     return value.result.value;
   };
-  const navigation = async action => {
-    const key = `${sessionId}:Page.loadEventFired`;
+  const navigation = async (action, targetSession = sessionId) => {
+    const key = `${targetSession}:Page.loadEventFired`;
     let timer;
     const loaded = new Promise((resolve, reject) => {
       timer = setTimeout(() => { events.delete(key); reject(new Error('browser.navigation_timeout')); }, 20000);
@@ -107,6 +107,54 @@ try {
     await navigation(() => evaluate(`document.querySelector('form[action="/login"]').requestSubmit()`));
     checks.protected_access = await evaluate(`location.pathname === '/session/protected'`);
     checks.reloaded_access = await evaluate(`fetch('/session/protected').then(r => r.status === 200)`);
+    if (input.pmr) {
+      const pmr = JSON.stringify(input.pmr);
+      const label = input.locale === 'en' ? 'Platform Member Reference' : 'Platformlidverwysing';
+      const otherLocale = input.locale === 'en' ? 'af' : 'en';
+      const otherLabel = otherLocale === 'en' ? 'Platform Member Reference' : 'Platformlidverwysing';
+      const copy = input.locale === 'en' ? 'Copy reference' : 'Kopieer verwysing';
+      const copied = input.locale === 'en' ? 'Reference copied.' : 'Verwysing gekopieer.';
+      await cdp('Emulation.setDeviceMetricsOverride', {width: 320, height: 900, deviceScaleFactor: 1, mobile: true});
+      await cdp('Emulation.setEmulatedMedia', {features: [{name: 'prefers-reduced-motion', value: 'reduce'}]});
+      checks.member_reference = await evaluate(`document.querySelector('#member-reference-value')?.textContent === ${pmr}
+        && document.querySelector('#member-reference-label')?.textContent === ${JSON.stringify(label)}
+        && !location.href.includes(${pmr}) && document.documentElement.scrollWidth <= innerWidth
+        && document.getAnimations().length === 0`);
+      await call('Browser.grantPermissions', {
+        origin: base, browserContextId: context.browserContextId,
+        permissions: ['clipboardReadWrite', 'clipboardSanitizedWrite']
+      });
+      for (let tab = 0; tab < 7 && !(await evaluate(`document.activeElement.id === 'copy-member-reference'`)); tab++) {
+        await cdp('Input.dispatchKeyEvent', {type: 'keyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9});
+        await cdp('Input.dispatchKeyEvent', {type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9});
+      }
+      checks.member_reference_keyboard = await evaluate(`document.activeElement.id === 'copy-member-reference'
+        && document.activeElement.matches(':focus-visible')
+        && parseFloat(getComputedStyle(document.activeElement).outlineWidth) >= 2
+        && document.activeElement.textContent.trim() === ${JSON.stringify(copy)}`);
+      await cdp('Input.dispatchKeyEvent', {type: 'keyDown', key: ' ', code: 'Space', windowsVirtualKeyCode: 32, text: ' '});
+      await cdp('Input.dispatchKeyEvent', {type: 'keyUp', key: ' ', code: 'Space', windowsVirtualKeyCode: 32});
+      checks.member_reference_announced = await evaluate(`(async () => {
+        const status = document.querySelector('#member-reference-copy-status[role="status"]');
+        for (let frame = 0; status && !status.textContent.trim() && frame < 60; frame++) {
+          await new Promise(resolve => requestAnimationFrame(resolve));
+        }
+        return status?.textContent === ${JSON.stringify(copied)};
+      })()`);
+      checks.member_reference_copied = await evaluate(`navigator.clipboard.readText().then(text => text === ${pmr}, () => false)`);
+      await navigation(() => evaluate(`document.querySelector('a[lang="${otherLocale}"]').click()`));
+      checks.member_reference_locale_switch = await evaluate(`document.documentElement.lang === ${JSON.stringify(otherLocale)}
+        && document.querySelector('#member-reference-label')?.textContent === ${JSON.stringify(otherLabel)}
+        && document.querySelector('#member-reference-value')?.textContent === ${pmr}`);
+      await navigation(() => evaluate(`document.querySelector('#session-logout').requestSubmit()`));
+      checks.member_reference_reconnect_denied = await evaluate(`fetch('/session/protected', {cache: 'no-store'})
+        .then(async response => response.status === 401 && !(await response.text()).includes(${pmr}))`);
+      await navigation(() => cdp('Page.navigate', {url: loginUrl.toString()}));
+      await evaluate(`document.querySelector('[name="email"]').value=${JSON.stringify(input.email)};
+        document.querySelector('[name="password"]').value=${JSON.stringify(input.password)};`);
+      await navigation(() => evaluate(`document.querySelector('form[action="/login"]').requestSubmit()`));
+      checks.member_reference_reauthenticated = await evaluate(`document.querySelector('#member-reference-value')?.textContent === ${pmr}`);
+    }
   } else if (input.mode === 'stale_session') {
     await navigation(() => cdp('Page.navigate', {url: loginUrl.toString()}));
     checks.login_form = await evaluate(`!!document.querySelector('form[action="/login"] [name="_csrf_token"]')`);
@@ -199,6 +247,789 @@ try {
     await navigation(() => evaluate(`document.querySelector('a[href="/login?locale=${input.locale}"]').click()`));
     await passwordSubmit(input.input.password);
     checks.recovery = await hasTitle('identity.session.protected.title');
+  } else if (input.mode === 'session_management') {
+    const second = await createBrowserContext(call);
+    try {
+      const target = await call('Target.createTarget', {url: 'about:blank', browserContextId: second.browserContextId});
+      const attached = await call('Target.attachToTarget', {targetId: target.targetId, flatten: true});
+      const otherSession = attached.sessionId;
+      await call('Page.enable', {}, otherSession);
+      await call('Runtime.enable', {}, otherSession);
+
+      const signIn = async targetSession => {
+        await navigation(() => call('Page.navigate', {url: `${base}/login?locale=${input.locale}`}, targetSession), targetSession);
+        await evaluate(`document.querySelector('#email').value=${JSON.stringify(input.email)}; document.querySelector('#password').value=${JSON.stringify(input.password)};`, targetSession);
+        await navigation(() => evaluate(`document.querySelector('#password-login').requestSubmit()`, targetSession), targetSession);
+      };
+
+      checkpoint = "session_management.other_login";
+      await signIn(otherSession);
+      checkpoint = "session_management.initiator_login";
+      await signIn(sessionId);
+      checkpoint = "session_management.list";
+      const link = 'a[href^="/session/manage?"]';
+      checks.protected_entry = await evaluate(`location.pathname === '/session/protected' && !!document.querySelector('${link}')`);
+      await navigation(() => evaluate(`document.querySelector('${link}').click()`));
+
+      const packet = JSON.parse(readFileSync('docs/delivery/content-evidence/copy/evidence/FP001_SESSION_AND_TRUSTED_DEVICE_BROWSER_COPY_APPROVED_v0.1.1.json', 'utf8'));
+      const copy = key => JSON.stringify(packet.copy_items.find(item => item.key === 'identity.sessions.' + key)[input.locale].text);
+      const unrelated = input.unrelated_session;
+      if (input.trusted_devices) {
+        const deviceText = key => JSON.stringify(packet.copy_items.find(item => item.key === 'identity.trusted_devices.' + key)[input.locale].text);
+        const form = operation => `document.querySelector('#trusted-devices').closest('section').querySelector('input[name="operation"][value="${operation}"]').form`;
+        checkpoint = 'trusted_devices.consent';
+        await cdp('Emulation.setDeviceMetricsOverride', {width: 375, height: 740, deviceScaleFactor: 1, mobile: true});
+        checks.empty = await evaluate(`document.querySelector('#trusted-devices').closest('section').textContent.includes(${deviceText('active.empty')})`);
+        checks.responsive = await evaluate('document.documentElement.scrollWidth <= innerWidth');
+        await cdp('Emulation.setEmulatedMedia', {features: [{name: 'prefers-reduced-motion', value: 'reduce'}]});
+        checks.reduced_motion = await evaluate("matchMedia('(prefers-reduced-motion: reduce)').matches && document.getAnimations().length === 0");
+        await navigation(() => evaluate(`${form('consent')}.requestSubmit()`));
+        checkpoint = 'trusted_devices.granted';
+        checks.cookie_private = await evaluate('!document.cookie.includes("new_you_device")');
+        checks.current = await evaluate(`!!${form('rename')} && !document.querySelector('input[name="device_proof"]')`);
+
+        checkpoint = 'trusted_devices.rename';
+        await evaluate(`${form('rename')}.elements.device_name.value = 'Synthetic laptop'`);
+        await navigation(() => evaluate(`${form('rename')}.requestSubmit()`));
+        checks.name_saved = await evaluate(`${form('rename')}.elements.device_name.value === 'Synthetic laptop'`);
+
+        checkpoint = 'trusted_devices.remove';
+        const detail = "document.querySelector('#trusted-devices').closest('section').querySelector('details')";
+        await evaluate(`${detail}.querySelector('summary').focus()`);
+        await cdp('Input.dispatchKeyEvent', {type: 'keyDown', key: 'Enter', code: 'Enter', text: '\r', windowsVirtualKeyCode: 13});
+        await cdp('Input.dispatchKeyEvent', {type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13});
+        checks.explicit_confirm = await evaluate(`${detail}.open && ${detail}.textContent.includes(${deviceText('revoke.confirm.body')})`);
+        await navigation(() => evaluate(`${form('revoke')}.requestSubmit()`));
+        checkpoint = 'trusted_devices.removed';
+        checks.removed = await evaluate(`document.querySelector('#trusted-devices')?.closest('section').querySelector('[role="status"]')?.textContent.trim() === ${deviceText('revoke.completed')}`);
+        await navigation(() => cdp('Page.navigate', {url: `${base}/session/manage?locale=${input.locale}`}));
+        checks.refreshed = await evaluate(`!document.querySelector('input[name="device_id"]') && !!document.querySelector('input[name="device_proof"]')`);
+        await navigation(() => cdp('Page.navigate', {url: `${base}/session/protected`}));
+        checks.session_survives = await evaluate(`!!document.querySelector('#session-logout')`);
+      } else if (input.global_revocation) {
+        const all = 'a[href^="/session/manage/all?"]';
+        const confirmation = '#revoke-all-sessions';
+        const protectedStatus = status => `fetch('/session/protected', {cache: 'no-store'}).then(response => response.status === ${status})`;
+        await navigation(() => evaluate(`document.querySelector('${all}').click()`));
+        checks.confirmation = await evaluate(`document.documentElement.lang === '${input.locale}' && document.querySelector('h1')?.textContent.trim() === ${copy('all.confirm.title')}`);
+
+        await cdp('Emulation.setEmulatedMedia', {features: [{name: 'prefers-reduced-motion', value: 'reduce'}]});
+        checks.reduced_motion = await evaluate(`matchMedia('(prefers-reduced-motion: reduce)').matches && document.getAnimations().length === 0`);
+        checks.responsive = true;
+        for (const width of [320, 768, 1280]) {
+          await cdp('Emulation.setDeviceMetricsOverride', {width, height: 900, deviceScaleFactor: 1, mobile: width < 768});
+          checks.responsive &&= await evaluate(`document.documentElement.scrollWidth <= innerWidth && document.querySelector('link[rel="stylesheet"]')?.sheet?.cssRules.length > 0`);
+        }
+
+        for (let tab = 0; tab < 7 && !(await evaluate(`document.activeElement.matches('#sign-out-password')`)); tab++) {
+          await cdp('Input.dispatchKeyEvent', {type: 'keyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9});
+          await cdp('Input.dispatchKeyEvent', {type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9});
+        }
+        checks.focus = await evaluate(`document.activeElement.matches('#sign-out-password:focus-visible') && parseFloat(getComputedStyle(document.activeElement).outlineWidth) >= 2`);
+        await navigation(() => evaluate(`document.querySelector('${confirmation} a').click()`));
+        checks.cancel = await evaluate(`location.pathname === '/session/manage' && !!document.querySelector('${all}')`) &&
+          await evaluate(protectedStatus(200), otherSession);
+        await navigation(() => evaluate(`document.querySelector('${all}').click()`));
+        await evaluate(`document.querySelector('#sign-out-password').value = ${JSON.stringify(input.password)}`);
+
+        const submit = () => navigation(() => evaluate(`document.querySelector('${confirmation}').requestSubmit()`));
+        if (input.lose_response) {
+          const eventKey = `${sessionId}:Fetch.requestPaused`;
+          await cdp('Fetch.enable', {patterns: [{urlPattern: `${base}/session/manage/all`, requestStage: 'Response'}]});
+          let timer;
+          try {
+            const lost = new Promise((resolve, reject) => {
+              timer = setTimeout(() => reject(new Error('browser.protocol_timeout')), 20000);
+              events.set(eventKey, {resolve, timer});
+            }).then(async ({requestId, request, responseStatusCode}) => {
+              if (request.method !== 'POST' || responseStatusCode !== 200) throw new Error('browser.protocol');
+              await cdp('Fetch.failRequest', {requestId, errorReason: 'ConnectionClosed'});
+            });
+            await Promise.all([lost, submit()]);
+          } finally {
+            clearTimeout(timer);
+            events.delete(eventKey);
+            await cdp('Fetch.disable');
+          }
+          checks.response_lost = await evaluate(`location.protocol === 'chrome-error:' && !document.querySelector('[role="status"]')`);
+          await navigation(() => cdp('Page.navigate', {url: `${base}/login?locale=${input.locale}`}));
+        } else {
+          await submit();
+          checks.completed = await evaluate(`document.querySelector('[role="status"]')?.textContent.trim() === ${copy('all.completed')}`);
+        }
+
+        checks.target_denied = await evaluate(protectedStatus(401), otherSession);
+        await navigation(() => cdp('Page.navigate', {url: `${base}/session/protected?locale=${input.locale}`}));
+        checks.initiator_denied = await evaluate(`!!document.querySelector('#password-login') && !document.querySelector('#session-logout')`);
+        await signIn(sessionId);
+        await navigation(() => evaluate(`document.querySelector('${link}').click()`));
+        checks.reconciled = await evaluate(`document.querySelectorAll('li').length === 1 && document.documentElement.lang === '${input.locale}'`);
+      } else if (unrelated) {
+        const form = `form[data-session-revoke-form]:not(:has(input[name="target"][value="${unrelated}"]))`;
+        const fields = await evaluate(`[...new FormData(document.querySelector(${JSON.stringify(form)}))]`);
+        const targetId = fields.find(([name]) => name === 'target')[1];
+        const protectedStatus = status => `fetch('/session/protected', {cache: 'no-store'}).then(response => response.status === ${status})`;
+        checks.target_usable_before_submit = fields.length === 3 && await evaluate(protectedStatus(200), otherSession);
+        await evaluate(`document.querySelector(${JSON.stringify(form)}).closest('details').open = true`);
+        // Let the ordinary POST finish on the server, then fail the browser
+        // request at the response boundary before the page sees any result.
+        const revokeUrl = `${base}/session/manage/revoke`;
+        const eventKey = `${sessionId}:Fetch.requestPaused`;
+        await cdp('Fetch.enable', {patterns: [{urlPattern: revokeUrl, requestStage: 'Response'}]});
+        let timer;
+        try {
+          const cutResponse = new Promise((resolve, reject) => {
+            timer = setTimeout(() => reject(new Error('browser.protocol_timeout')), 20000);
+            events.set(eventKey, {resolve, timer});
+          }).then(async ({requestId, request, responseStatusCode}) => {
+            if (request.method !== 'POST' || responseStatusCode !== 200) throw new Error('browser.protocol');
+            await cdp('Fetch.failRequest', {requestId, errorReason: 'ConnectionClosed'});
+          });
+          await Promise.all([
+            cutResponse,
+            navigation(() => evaluate(`document.querySelector(${JSON.stringify(form)}).requestSubmit()`))
+          ]);
+        } finally {
+          clearTimeout(timer);
+          events.delete(eventKey);
+          await cdp('Fetch.disable');
+        }
+        checks.response_lost = await evaluate(`location.protocol === 'chrome-error:' && !document.querySelector('[role="status"]')`);
+
+        await navigation(() => cdp('Page.navigate', {url: `${base}/session/manage?locale=${input.locale}`}));
+        const targetField = id => `input[name="target"][value="${id}"]`;
+        checks.refreshed_inventory = await evaluate(`location.pathname === '/session/manage' &&
+          !document.querySelector(${JSON.stringify(targetField(targetId))}) &&
+          !!document.querySelector(${JSON.stringify(targetField(unrelated))}) &&
+          !document.querySelector('[role="status"]')`);
+        checks.target_denied = await evaluate(protectedStatus(401), otherSession);
+
+        await navigation(() => evaluate(`(() => {
+          const replay = document.createElement('form');
+          replay.method = 'POST';
+          replay.action = '/session/manage/revoke';
+          for (const [name, value] of ${JSON.stringify(fields)}) {
+            const field = document.createElement('input');
+            Object.assign(field, {type: 'hidden', name, value});
+            replay.appendChild(field);
+          }
+          document.body.appendChild(replay);
+          replay.requestSubmit();
+        })()`));
+        checks.replay_already_ended = await evaluate(`document.querySelector('[role="status"]')?.textContent.trim() === ${copy('revoke.already_ended')}`);
+        await navigation(() => cdp('Page.navigate', {url: `${base}/session/protected`}));
+        checks.initiator_survives = await evaluate(`!!document.querySelector('#session-logout')`);
+      } else {
+        checks.locale = await evaluate(`document.documentElement.lang === '${input.locale}' && document.querySelector('h1')?.textContent.trim() === ${copy('page.title')}`);
+        checks.active_list = await evaluate(`document.querySelectorAll('li').length === 2 && document.querySelectorAll('form[data-session-revoke-form]').length === 1 && [...document.querySelectorAll('h3')].some(heading => heading.textContent.trim() === ${copy('item.current.label')})`);
+
+        await cdp('Emulation.setEmulatedMedia', {features: [{name: 'prefers-reduced-motion', value: 'reduce'}]});
+        checks.reduced_motion = await evaluate(`matchMedia('(prefers-reduced-motion: reduce)').matches && document.getAnimations().length === 0`);
+        checks.responsive = true;
+        for (const width of [320, 768, 1280]) {
+          await cdp('Emulation.setDeviceMetricsOverride', {width, height: 900, deviceScaleFactor: 1, mobile: width < 768});
+          checks.responsive &&= await evaluate(`document.documentElement.scrollWidth <= innerWidth && document.querySelector('link[rel="stylesheet"]')?.sheet?.cssRules.length > 0`);
+        }
+
+        for (let tab = 0; tab < 7 && !(await evaluate(`document.activeElement.matches('summary')`)); tab++) {
+          await cdp('Input.dispatchKeyEvent', {type: 'keyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9});
+          await cdp('Input.dispatchKeyEvent', {type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9});
+        }
+        checks.focus = await evaluate(`document.activeElement.matches('summary:focus-visible') && parseFloat(getComputedStyle(document.activeElement).outlineWidth) >= 2`);
+        await cdp('Input.dispatchKeyEvent', {type: 'keyDown', key: 'Enter', code: 'Enter', text: '\r', windowsVirtualKeyCode: 13});
+        await cdp('Input.dispatchKeyEvent', {type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13});
+        checks.explicit_confirm = await evaluate(`document.querySelector('details').open && document.querySelector('details h4')?.textContent.trim() === ${copy('revoke.confirm.title')}`);
+        checkpoint = 'session_management.cancel';
+        await navigation(() => evaluate(`document.querySelector('details a').click()`));
+        checks.cancel = await evaluate(`!document.querySelector('details').open`) &&
+          await evaluate(`fetch('/session/protected').then(response => response.status === 200)`, otherSession);
+
+        checkpoint = 'session_management.confirm';
+        await evaluate(`document.querySelector('details summary').click()`);
+        await navigation(() => evaluate(`document.querySelector('form[data-session-revoke-form]').requestSubmit()`));
+        checks.revoked = await evaluate(`document.querySelector('[role="status"]')?.textContent.trim() === ${copy('revoke.completed')} && !document.querySelector('form[data-session-revoke-form]')`);
+        checks.target_denied = await evaluate(`fetch('/session/protected').then(response => response.status === 401)`, otherSession);
+        checkpoint = "session_management.initiator_reload";
+        await navigation(() => cdp('Page.navigate', {url: `${base}/session/protected`}));
+        checks.initiator_survives = await evaluate(`!!document.querySelector('#session-logout')`);
+      }
+    } finally {
+      await call('Target.disposeBrowserContext', {browserContextId: second.browserContextId});
+    }
+  } else if (input.mode === 'operator_reconciliation') {
+    const path = '/dev/support/reconciliation';
+    const result = state => `document.querySelector('#case-status')?.textContent.trim() === ${JSON.stringify(state)}`;
+    const wait = (condition, session) => evaluate(`(async () => {
+      const deadline = performance.now() + 7000;
+      while (performance.now() < deadline) {
+        if (${condition}) return true;
+        await new Promise(resolve => setTimeout(resolve, 25));
+      }
+      return false;
+    })()`, session);
+    const open = (pathname, session = sessionId) =>
+      navigation(() => call('Page.navigate', {url: base + pathname}, session), session);
+    const signIn = async (account, session = sessionId) => {
+      await open(loginPath, session);
+      await evaluate(`
+        document.querySelector('#email').value = ${JSON.stringify(account.email)};
+        document.querySelector('#password').value = ${JSON.stringify(account.password)};
+      `, session);
+      await navigation(() => evaluate("document.querySelector('#password-login').requestSubmit()", session), session);
+      await open(path, session);
+      return wait("!!document.querySelector('#detect button:enabled')", session);
+    };
+
+    const history = async () => {
+      const entries = await cdp('Page.getNavigationHistory');
+      return entries.entries[entries.currentIndex].id;
+    };
+    let requestCount = 0;
+    const submit = async (form, values, condition, session = sessionId, decision = '') => {
+      checkpoint = `operator_reconciliation.${decision || form}`;
+      const selector = decision ? `button[value="${decision}"]` : 'button[type="submit"]';
+      const payload = {...values};
+      if ('password' in payload) payload.code = input.codes[requestCount];
+      requestCount++;
+      const started = await evaluate(`(() => {
+        const form = document.getElementById(${JSON.stringify(form)});
+        if (!form) return false;
+        form.closest('details')?.setAttribute('open', '');
+        for (const [name, value] of Object.entries(${JSON.stringify(payload)})) {
+          form.elements.namedItem(name).value = value;
+        }
+        form.querySelector(${JSON.stringify(selector)}).click();
+        return true;
+      })()`, session);
+      if (!started || !await wait(`(${condition}) && !document.querySelector('#reconciliation[aria-busy]')`, session)) {
+        throw new Error('browser.evaluation');
+      }
+      return true;
+    };
+
+    checkpoint = 'operator_reconciliation.sign_in';
+    checks.signed_in = await signIn(input.operator);
+    await cdp('Emulation.setDeviceMetricsOverride', {width: 320, height: 900, deviceScaleFactor: 1, mobile: true});
+    await cdp('Emulation.setEmulatedMedia', {features: [{name: 'prefers-reduced-motion', value: 'reduce'}]});
+    checks.reflow = await evaluate('document.documentElement.scrollWidth <= innerWidth && document.getAnimations().length === 0');
+    for (let tab = 0; tab < 3 && !(await evaluate("document.activeElement.id === 'detect-candidate_id'")); tab++) {
+      await cdp('Input.dispatchKeyEvent', {type: 'keyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9});
+      await cdp('Input.dispatchKeyEvent', {type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9});
+    }
+    checks.keyboard = await evaluate(`document.activeElement.id === 'detect-candidate_id'
+      && document.activeElement.labels.length === 1 && document.activeElement.matches(':focus-visible')
+      && parseFloat(getComputedStyle(document.activeElement).outlineWidth) >= 2`);
+    const authority = {...input.grants, password: input.operator.password};
+    checks.detected = await submit('detect', {...authority, ...input.pair}, result('Detected'));
+    const reference = await evaluate("document.querySelector('#case-reference')?.textContent");
+    checks.focused_result = await evaluate("document.activeElement.id === 'reconciliation-result'");
+    checks.candidate = await submit('progress-case', {}, result('Candidate'), sessionId, 'candidate');
+    checks.review = await submit('progress-case', {}, result('In review'), sessionId, 'review');
+    checks.conflict = await submit('progress-case', {}, result('Conflict recorded'), sessionId, 'conflict');
+    checks.review_again = await submit('progress-case', {}, result('In review'), sessionId, 'review');
+
+    const controls = [];
+    for (const account of input.accounts) {
+      const controlContext = await createBrowserContext(call);
+      try {
+        const target = await call('Target.createTarget', {url: 'about:blank', browserContextId: controlContext.browserContextId});
+        const {sessionId: controlSession} = await call('Target.attachToTarget', {targetId: target.targetId, flatten: true});
+        await call('Page.enable', {}, controlSession);
+        await call('Runtime.enable', {}, controlSession);
+        const signedIn = await signIn(account, controlSession);
+        const issued = signedIn && await submit('control', {case_id: reference}, "!!document.querySelector('#control-proof')", controlSession);
+        if (issued) controls.push(await evaluate("document.querySelector('#control-proof').value", controlSession));
+      } finally {
+        await call('Target.disposeBrowserContext', {browserContextId: controlContext.browserContextId});
+      }
+    }
+    checks.independent_controls = controls.length === 2 && controls[0] !== controls[1];
+    if (!checks.independent_controls) throw new Error('browser.evaluation');
+
+    checks.approved = await submit('progress-case', {
+      candidate_control: controls[0], canonical_control: controls[1],
+    }, result('Approved'), sessionId, 'approved');
+
+    const confirmation = "!!document.querySelector('#apply-case button:enabled')";
+    checks.confirmation = await submit('progress-case', {password: input.operator.password}, confirmation);
+    checks.confirmed_pair = await evaluate(`Object.values(${JSON.stringify(input.pair)})
+      .every(id => document.querySelector('#reconciliation-result dl')?.textContent.includes(id))
+      && document.documentElement.scrollWidth <= innerWidth`);
+    checkpoint = 'operator_reconciliation.cancel';
+    await navigation(() => evaluate("document.querySelector('#apply-case [data-operator-reset]').click()"));
+    checks.cancelled = await wait("!!document.querySelector('#detect button:enabled') && !document.querySelector('#apply-case')");
+    const firstEntry = await history();
+    checks.resumed_approved = await submit('resume', {...authority, case_id: reference}, result('Approved'));
+    checks.reconfirmed = await submit('progress-case', {password: input.operator.password}, confirmation);
+    const applyState = await evaluate("document.querySelector('#apply-case [name=state]').value");
+    checks.applied = await submit('apply-case', {}, result('Applied'));
+
+    checks.private_history = (await history()) === firstEntry && await evaluate(`location.pathname === ${JSON.stringify(path)}
+      && !location.search && history.state === null && sessionStorage.length === 0 && localStorage.length === 0
+      && ${JSON.stringify([...Object.values(input.grants), ...Object.values(input.pair), input.operator.password, ...controls, applyState])}
+        .every(value => !document.body.innerHTML.includes(value))`);
+    await evaluate(`window.addEventListener('pagehide', () => {
+      sessionStorage.setItem('well174_cleared', String(!document.querySelector('#case-reference')));
+    }, {once: true})`);
+    await open('/legal/privacy');
+    checks.scrubbed_on_leave = await evaluate("sessionStorage.getItem('well174_cleared') === 'true'");
+    const neutralEntry = await history();
+    checkpoint = 'operator_reconciliation.history';
+    const traverse = async (entryId, condition) => {
+      const previous = await evaluate('performance.timeOrigin');
+      await cdp('Page.navigateToHistoryEntry', {entryId});
+      const deadline = performance.now() + 5000;
+      while (performance.now() < deadline) {
+        try {
+          if (await evaluate(`performance.timeOrigin !== ${previous} && (${condition})`)) return true;
+        } catch (error) {
+          if (error.message !== 'browser.context_lost') throw error;
+        }
+        await new Promise(resolve => setTimeout(resolve, 25));
+      }
+      return false;
+    };
+    checks.back_blank = await traverse(firstEntry, "!!document.querySelector('#detect button:enabled') && !document.querySelector('#case-reference')");
+    checks.forward = await traverse(neutralEntry, "location.pathname === '/legal/privacy'");
+    await open(path);
+    checks.resumed_applied = await submit('resume', {...authority, case_id: reference}, result('Applied'));
+  } else if (input.mode === 'support_lookup') {
+    const path = '/dev/support/account-access';
+    const openLookup = () => navigation(() => cdp('Page.navigate', {url: base + path}));
+    await navigation(() => cdp('Page.navigate', {url: loginUrl.toString()}));
+    await evaluate(`document.querySelector('#email').value=${JSON.stringify(input.email)}; document.querySelector('#password').value=${JSON.stringify(input.password)};`);
+    await navigation(() => evaluate(`document.querySelector('#password-login').requestSubmit()`));
+    checks.signed_in = await evaluate(`location.pathname === '/session/protected'`);
+    await openLookup();
+
+    await cdp('Input.dispatchKeyEvent', {type: 'keyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9});
+    await cdp('Input.dispatchKeyEvent', {type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9});
+    checks.keyboard = await evaluate(`document.activeElement.id === 'grant_id' &&
+      document.activeElement.matches(':focus-visible') &&
+      document.activeElement.labels.length === 1 &&
+      getComputedStyle(document.activeElement).outlineStyle !== 'none'`);
+
+    await cdp('Emulation.setDeviceMetricsOverride', {width: 320, height: 900, deviceScaleFactor: 1, mobile: true});
+    checks.reflow = await evaluate(`document.documentElement.scrollWidth <= innerWidth`);
+    await cdp('Emulation.clearDeviceMetricsOverride');
+
+    const fillLookup = code => {
+      const values = {grant_id: input.grant_id, target_account_id: input.target_account_id,
+        email: input.target_email, password: input.password, code};
+      return evaluate(`Object.entries(${JSON.stringify(values)}).forEach(([id, value]) => {
+        document.getElementById(id).value = value;
+      });`);
+    };
+    const submitLookup = async code => {
+      await fillLookup(code);
+      await navigation(() => evaluate(`document.querySelector('#support-lookup').requestSubmit()`));
+    };
+    const cleanLookup = `!document.querySelector('#support-diagnostics') &&
+      [...document.querySelectorAll('#support-lookup input:not([type=hidden])')].every(input => input.value === '')`;
+    const loadedAt = pathname => `location.pathname === ${JSON.stringify(pathname)} && document.readyState === 'complete'`;
+    const open = pathname => navigation(() => cdp('Page.navigate', {url: base + pathname}));
+    const currentEntry = async () => {
+      const entries = await cdp('Page.getNavigationHistory');
+      return entries.entries[entries.currentIndex].id;
+    };
+    const waitForPage = async (previous, condition) => {
+      const deadline = performance.now() + 5000;
+      while (performance.now() < deadline) {
+        try {
+          if (await evaluate(`performance.timeOrigin !== ${previous} && (${condition})`)) return true;
+        } catch (error) {
+          if (error.message !== 'browser.context_lost') throw error;
+        }
+        await new Promise(resolve => setTimeout(resolve, 25));
+      }
+      return false;
+    };
+    const traverse = async (entryId, condition) => {
+      const previous = await evaluate('performance.timeOrigin');
+      await cdp('Page.navigateToHistoryEntry', {entryId});
+      return waitForPage(previous, condition);
+    };
+    const observePagehide = () => evaluate(`
+      sessionStorage.removeItem('lookup_pagehide');
+      window.addEventListener('pagehide', () => sessionStorage.setItem('lookup_pagehide', String(${cleanLookup})), {once: true});
+    `);
+    const authorizeBlankForm = `${loadedAt(path)} && !!document.querySelector('#support-lookup') && (${cleanLookup})`;
+
+    const form = await currentEntry();
+    const formDocument = await evaluate('performance.timeOrigin');
+    await fillLookup(input.codes[0]);
+    await observePagehide();
+    await open('/legal/privacy');
+    checks.form_cleared_on_leave = await evaluate(`sessionStorage.getItem('lookup_pagehide') === 'true'`);
+    const neutral = await currentEntry();
+    checks.form_back_blank = await traverse(form, `${authorizeBlankForm} && performance.timeOrigin !== ${formDocument}`);
+    const restoredForm = await currentEntry();
+    const restoredDocument = await evaluate('performance.timeOrigin');
+    await fillLookup(input.codes[0]);
+    await observePagehide();
+    checks.form_forward = await traverse(neutral, loadedAt('/legal/privacy')) &&
+      await evaluate(`sessionStorage.getItem('lookup_pagehide') === 'true'`);
+    checks.form_back_again_blank = await traverse(restoredForm, `${authorizeBlankForm} && performance.timeOrigin !== ${restoredDocument}`);
+
+    await submitLookup(input.codes[0]);
+    checks.diagnostics = await evaluate(`document.querySelector('#support-diagnostics')?.textContent.includes('Email verified')`);
+    const sensitive = [input.grant_id, input.target_account_id, input.target_email, input.password, ...input.codes];
+    checks.private_response = await evaluate(`location.pathname === ${JSON.stringify(path)} && !location.search &&
+      ${JSON.stringify(sensitive)}.every(value => !document.body.innerHTML.includes(value))`);
+
+    // Exercise the persisted event on the actual POST document even when
+    // Chromium elects not to retain a no-store history entry.
+    await fillLookup(input.codes[1]);
+    checks.result_cleared_on_leave = await evaluate(`
+      window.dispatchEvent(new PageTransitionEvent('pagehide', {persisted: true}));
+      ${cleanLookup};
+    `);
+    const resultDocument = await evaluate('performance.timeOrigin');
+    await evaluate(`window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted: true}));`)
+      .catch(error => { if (error.message !== 'browser.context_lost') throw error; });
+    checks.result_restored_as_get = await waitForPage(resultDocument, authorizeBlankForm);
+
+    const cleanResultEntry = await currentEntry();
+    const cleanResultDocument = await evaluate('performance.timeOrigin');
+    await open('/legal/privacy');
+    const afterResult = await currentEntry();
+    checks.revoked_back_blank = await traverse(cleanResultEntry,
+      `${authorizeBlankForm} && performance.timeOrigin !== ${cleanResultDocument}`);
+    const restoredResultEntry = await currentEntry();
+    const restoredResultDocument = await evaluate('performance.timeOrigin');
+    checks.revoked_forward = await traverse(afterResult, loadedAt('/legal/privacy'));
+    checks.revoked_back_again_blank = await traverse(restoredResultEntry,
+      `${authorizeBlankForm} && performance.timeOrigin !== ${restoredResultDocument}`);
+
+    await submitLookup(input.codes[1]);
+    checks.revoked = await evaluate(`document.querySelector('[role="alert"]')?.textContent.includes('Lookup unavailable') &&
+      !document.querySelector('#support-diagnostics')`);
+
+    await openLookup();
+    const firstBeforeLogout = await currentEntry();
+    await fillLookup(input.codes[0]);
+    await open('/legal/privacy');
+    await openLookup();
+    const secondBeforeLogout = await currentEntry();
+    await fillLookup(input.codes[1]);
+    await open('/session/protected');
+    await navigation(() => evaluate(`document.querySelector('#session-logout').requestSubmit()`));
+    const restoreSignedOut = async entry => {
+      const blank = await traverse(entry, `document.readyState === 'complete' &&
+        !document.querySelector('#support-lookup') && (${cleanLookup})`);
+      // Chromium may present its internal error document for an empty 404.
+      const {frameTree: {frame}} = await cdp('Page.getFrameTree');
+      return blank && (frame.unreachableUrl || frame.url) === base + path;
+    };
+    checks.logout_back_denied = await restoreSignedOut(firstBeforeLogout);
+    checks.logout_forward_denied = await restoreSignedOut(secondBeforeLogout);
+  } else if (input.mode === 'commercial_case') {
+    // WELL-264: the TEST-only Finance view in one locale. Facts only; no page
+    // bodies, identifiers or credentials leave this process.
+    const path = `/dev/operator/commercial-case/${input.locale}`;
+    await navigation(() => cdp('Page.navigate', {url: loginUrl.toString()}));
+    await evaluate(`document.querySelector('#email').value=${JSON.stringify(input.email)}; document.querySelector('#password').value=${JSON.stringify(input.password)};`);
+    await navigation(() => evaluate(`document.querySelector('#password-login').requestSubmit()`));
+    checks.signed_in = await evaluate(`location.pathname === '/session/protected'`);
+    await navigation(() => cdp('Page.navigate', {url: base + path}));
+    checks.language = await evaluate(`document.documentElement.lang === ${JSON.stringify(input.locale)} &&
+      document.querySelector('h1')?.textContent.trim() === ${JSON.stringify(input.expect.title)}`);
+
+    const tab = async () => {
+      await cdp('Input.dispatchKeyEvent', {type: 'keyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9});
+      await cdp('Input.dispatchKeyEvent', {type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9});
+    };
+    // Tab forward until the target is focused; every stop must show a visible
+    // focus indicator and every focused field must have exactly one label.
+    const keyboardReaches = async (target, limit) => {
+      for (let step = 0; step < limit; step += 1) {
+        await tab();
+        const stop = await evaluate(`(() => {
+          const element = document.activeElement;
+          if (!element || element === document.body) return 'none';
+          const style = getComputedStyle(element);
+          const visible = element.matches(':focus-visible') && style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) > 0;
+          const labelled = !('labels' in element) || element.type === 'submit' || element.labels.length === 1;
+          if (!visible || !labelled) return 'invalid';
+          return element.id === ${JSON.stringify(target)} ? 'target' : 'next';
+        })()`);
+        if (stop === 'target') return true;
+        if (stop === 'invalid') return false;
+      }
+      return false;
+    };
+    const reflows = async () => {
+      let fits = true;
+      for (const [width, mobile] of [[320, true], [1280, false]]) {
+        await cdp('Emulation.setDeviceMetricsOverride', {width, height: 900, deviceScaleFactor: 1, mobile});
+        fits = fits && await evaluate(`document.documentElement.scrollWidth <= innerWidth`);
+      }
+      await cdp('Emulation.clearDeviceMetricsOverride');
+      return fits;
+    };
+    const structure = `(() => {
+      const ids = [...document.querySelectorAll('[id]')].map(element => element.id);
+      const fields = [...document.querySelectorAll('input:not([type=hidden])')];
+      return new Set(ids).size === ids.length && document.querySelectorAll('h1').length === 1 &&
+        fields.every(field => field.labels.length === 1) &&
+        [...document.querySelectorAll('button')].every(button => button.textContent.trim() !== '');
+    })()`;
+
+    checks.start_keyboard = await keyboardReaches('case-open-case', 8);
+    checks.start_reflow = await reflows();
+    checks.start_structure = await evaluate(structure);
+
+    const sensitive = [input.password, input.grant_id, input.propose_grant, input.code];
+    const fill = values => evaluate(`Object.entries(${JSON.stringify(values)}).forEach(([id, value]) => {
+      document.getElementById(id).value = value;
+    });`);
+    await fill({'case-open-case': input.case_id, 'case-open-grant': input.grant_id,
+      'case-open-password': input.password, 'case-open-code': input.code});
+    await navigation(() => evaluate(`document.querySelector('#case-open').requestSubmit()`));
+    checks.case_open = await evaluate(`!!document.querySelector('#commercial-case') &&
+      document.querySelector('#case-summary-heading')?.textContent.trim() === ${JSON.stringify(input.expect.view)} &&
+      document.body.textContent.includes(${JSON.stringify(input.expect.amount)})`);
+    checks.case_reflow = await reflows();
+    checks.case_structure = await evaluate(structure);
+    checks.case_keyboard = await keyboardReaches('case-propose-grant', 40);
+
+    // Choose the component with the keyboard, then submit the proposal.
+    await evaluate(`document.querySelector('#case-propose input[name=component][value=plan]').focus()`);
+    await cdp('Input.dispatchKeyEvent', {type: 'keyDown', key: ' ', code: 'Space', windowsVirtualKeyCode: 32});
+    await cdp('Input.dispatchKeyEvent', {type: 'keyUp', key: ' ', code: 'Space', windowsVirtualKeyCode: 32});
+    checks.component_keyboard = await evaluate(`document.querySelector('#case-propose input[value=plan]').checked`);
+    await fill({'case-propose-grant': input.propose_grant});
+    await navigation(() => evaluate(`document.querySelector('#case-propose').requestSubmit()`));
+    checks.proposed = await evaluate(`document.querySelector('#case-result[role=status]')?.textContent.trim() === ${JSON.stringify(input.expect.proposed)} &&
+      document.querySelectorAll('article[aria-current=true]').length === 1 &&
+      document.querySelector('#case-open-decisions')?.textContent.trim() === ${JSON.stringify(input.expect.open)}`);
+    checks.result_reflow = await reflows();
+    checks.result_structure = await evaluate(structure);
+    checks.private_response = await evaluate(`location.pathname === ${JSON.stringify(path)} && !location.search &&
+      ${JSON.stringify(sensitive)}.every(value => !document.body.innerHTML.includes(value))`);
+  } else if (input.mode === 'ordinary_email_change') {
+    const packet = JSON.parse(readFileSync('docs/delivery/content-evidence/copy/evidence/FP001_PRIMARY_EMAIL_CHANGE_PHASE9_BROWSER_COPY_APPROVED_v0.1.1.json', 'utf8'));
+    const copy = key => JSON.stringify(packet.copy_items.find(item => item.semantic_key === `identity.change_email.${key}`)[input.locale]);
+    const title = key => evaluate(`document.querySelector('h1')?.textContent.trim() === ${copy(key)}`);
+    const path = `/primary-email-change?locale=${input.locale}`;
+    const submit = selector => navigation(() => evaluate(`document.querySelector(${JSON.stringify(selector)}).requestSubmit()`));
+    const signIn = async email => {
+      await evaluate(`document.querySelector('#email').value=${JSON.stringify(email)}; document.querySelector('#password').value=${JSON.stringify(input.password)};`);
+      await submit('#password-login');
+    };
+
+    await navigation(() => cdp('Page.navigate', {url: loginUrl.toString()}));
+    await signIn(input.email);
+    await navigation(() => evaluate(`document.querySelector('a[href="${path}"]').click()`));
+    checks.entry = await title('start.title') && await evaluate(`document.documentElement.lang === ${JSON.stringify(input.locale)}`);
+    checks.stylesheet = await evaluate(`document.querySelector('link[rel="stylesheet"]')?.sheet?.cssRules.length > 0`);
+    checks.accessible_form = await evaluate(`!!document.querySelector('main section[aria-labelledby="primary-email-change-heading"]') && !!document.querySelector('label[for="email-change-target"]') && !!document.querySelector('input[name="_csrf_token"]')`);
+    const focus = async selector => {
+      const focused = () => evaluate(`document.activeElement.matches(${JSON.stringify(selector)}) && document.activeElement.matches(':focus-visible') && parseFloat(getComputedStyle(document.activeElement).outlineWidth) >= 2`);
+      for (let tab = 0; tab < 8 && !(await focused()); tab++) {
+        await cdp('Input.dispatchKeyEvent', {type: 'keyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9});
+        await cdp('Input.dispatchKeyEvent', {type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9});
+      }
+      return focused();
+    };
+    const layout = async () => {
+      await cdp('Emulation.setDeviceMetricsOverride', {width: 320, height: 900, deviceScaleFactor: 1, mobile: true});
+      const reflow = await evaluate(`document.documentElement.scrollWidth <= innerWidth`);
+      const resize = await evaluate(`(() => {
+        const nodes = [...document.querySelectorAll('h1, p, a, label, button, dd, dt')];
+        const styles = nodes.map(node => ({node, size: parseFloat(getComputedStyle(node).fontSize), line: parseFloat(getComputedStyle(node).lineHeight)}));
+        try {
+          for (const {node, size, line} of styles) {
+            node.style.fontSize = (size * 2) + 'px';
+            if (Number.isFinite(line)) node.style.lineHeight = (line * 2) + 'px';
+          }
+          return document.documentElement.scrollWidth <= innerWidth && nodes.every(node => node.scrollHeight <= node.clientHeight + 1);
+        } finally { for (const {node} of styles) node.removeAttribute('style'); }
+      })()`);
+      await cdp('Emulation.clearDeviceMetricsOverride');
+      return {reflow, resize};
+    };
+    const openStatus = () => navigation(() => cdp('Page.navigate', {url: base + path}));
+    const request = async (target, operation) => {
+      await evaluate(`document.querySelector('#email-change-target').value=${JSON.stringify(target)}; document.querySelector('[name="operation_id"]').value=${JSON.stringify(operation)};`);
+      await submit('#email-change-request');
+    };
+    const advance = async () => {
+      await evaluate(`document.querySelector('#email-change-password').value=${JSON.stringify(input.password)};`);
+      await submit('#email-change-advance');
+    };
+    const proofUrl = async operation => {
+      const response = await fetch(`${base}/__well156/proof/${operation}`);
+      const {proof} = await response.json();
+      return `${base}/primary-email-change/confirmation?${new URLSearchParams({locale: input.locale, proof})}`;
+    };
+    const fixtureTransition = async (action, operation) => {
+      const response = await fetch(`${base}/__well156/${action}/${operation}`, {method: 'POST'});
+      if (response.status !== 204) throw new Error('browser.evaluation');
+    };
+    const operations = input.operations;
+    checks.keyboard_focus = await focus('#email-change-target');
+    await cdp('Emulation.setEmulatedMedia', {features: [{name: 'prefers-reduced-motion', value: 'reduce'}]});
+    checks.reduced_motion = await evaluate(`matchMedia('(prefers-reduced-motion: reduce)').matches && document.getAnimations().length === 0`);
+    const startLayout = await layout();
+    checks.reflow = startLayout.reflow;
+    checks.text_resize = startLayout.resize;
+
+    await request(input.email, operations.cancel);
+    checks.rejected = await evaluate(`document.querySelector('#email-change-target').getAttribute('aria-invalid') === 'true' &&
+      document.querySelector('#email-change-target').getAttribute('aria-describedby') === 'email-change-error' &&
+      document.querySelector('[role="alert"]')?.textContent.includes(${copy('request.neutral')})`);
+    checks.error_focus = await focus('#email-change-target');
+    const errorLayout = await layout();
+    checks.error_layout = errorLayout.reflow && errorLayout.resize;
+
+    await request(input.target, operations.cancel);
+    checks.requested = await evaluate(`document.querySelector('[role="status"]')?.textContent.trim() === ${copy('request.neutral')}`);
+    checks.reauthentication_label = await evaluate(`document.querySelector('#email-change-advance button')?.textContent.trim() === ${JSON.stringify(input.locale === 'af' ? 'Bevestig jou identiteit' : 'Confirm your identity')}`);
+    await submit('#email-change-cancel');
+    checks.cancelled = await title('cancelled.title');
+
+    await request(input.target, operations.expire);
+    await fixtureTransition('expire', operations.expire);
+    await openStatus();
+    checks.expired = await title('uncertain.title') && await evaluate(`!!document.querySelector('#email-change-request') && !document.querySelector('#email-change-advance')`);
+
+    await request(input.target, operations.apply);
+    await advance();
+    checks.pending = await title('pending.title');
+    const confirmation = await proofUrl(operations.apply);
+    await navigation(() => cdp('Page.navigate', {url: confirmation}));
+    checks.confirm = await title('confirm.title');
+    await submit('#phase9-email-change-confirmation');
+    checks.confirmed = await title('confirmed.title') && await evaluate(`!document.querySelector('input[name="proof"]')`);
+    await navigation(() => cdp('Page.navigate', {url: confirmation}));
+    await submit('#phase9-email-change-confirmation');
+    checks.replay_unavailable = await title('unavailable.title') && await evaluate(`document.querySelector('[role="status"]')?.textContent.trim() === ${copy('unavailable.body')} && !document.querySelector('input[name="proof"]')`);
+
+    await openStatus();
+    checks.delayed = await title('review.title') && await evaluate(`!document.querySelector('#email-change-advance') && !!document.querySelector('#email-change-cancel')`);
+    await fixtureTransition('due', operations.apply);
+    await openStatus();
+    checks.review = await evaluate(`!!document.querySelector('label[for="email-change-password"]') && !!document.querySelector('#email-change-advance')`);
+    const reviewLayout = await layout();
+    checks.review_layout = reviewLayout.reflow && reviewLayout.resize && await focus('#email-change-password');
+    await advance();
+    checks.reviewed = await title('review.title') && await evaluate(`!!document.querySelector('#email-change-advance') && document.querySelector('dd').textContent.trim() === ${JSON.stringify(input.email)}`);
+    await advance();
+    checks.applied = await title('applied.title');
+    await navigation(() => evaluate(`document.querySelector('a[href="/login?locale=${input.locale}"]').click()`));
+    await signIn(input.target);
+    checks.fresh_sign_in = await evaluate(`location.pathname === '/session/protected'`);
+
+    await openStatus();
+    await request(input.email, operations.hold);
+    await advance();
+    const heldConfirmation = await proofUrl(operations.hold);
+    await fixtureTransition('hold', operations.hold);
+    await openStatus();
+    checks.held_denial = await title('uncertain.title') && await evaluate(`!!document.querySelector('a[href="/login?locale=${input.locale}"]') && !document.querySelector('form') && !document.querySelector('dd')`);
+    await navigation(() => cdp('Page.navigate', {url: heldConfirmation}));
+    await submit('#phase9-email-change-confirmation');
+    checks.held_confirmation = await title('unavailable.title');
+    await navigation(() => cdp('Page.navigate', {url: loginUrl.toString()}));
+    await signIn(input.target);
+    checks.held_login = await evaluate(`location.pathname === '/login' && !!document.querySelector('#password-login')`);
+  } else if (input.mode === 'ordinary_recovery') {
+    const approved = JSON.parse(readFileSync('docs/delivery/content-evidence/copy/evidence/FP001_RECOVERY_PHASE9_BROWSER_COPY_APPROVED_v0.5.0.json', 'utf8'));
+    const text = key => JSON.stringify(approved.candidate.copy_items.find(item => item.key === key).locales[input.locale].text);
+    const stage = name => evaluate(`document.documentElement.lang === ${JSON.stringify(input.locale)} && document.querySelector('h1')?.textContent.trim() === ${text(`identity.recovery.${name}.title`)} && document.querySelector('[role="status"]')?.textContent.trim() === ${text(`identity.recovery.${name}.body`)}`);
+    const navigate = url => navigation(() => cdp('Page.navigate', {url}));
+    const submit = selector => navigation(() => evaluate(`document.querySelector(${JSON.stringify(selector)}).requestSubmit()`));
+    const fill = (selector, value) => evaluate(`document.querySelector(${JSON.stringify(selector)}).value = ${JSON.stringify(value)}`);
+    const operation = async () => {
+      const id = await evaluate(`document.querySelector('[name="operation_id"]').value`);
+      operations.push(id);
+      return id;
+    };
+    const requestUrl = `${base}/recovery?locale=${input.locale}`;
+
+    checkpoint = 'recovery.sign_in_discovery';
+    await navigate(`${base}/login?locale=${input.locale}`);
+    const recoveryLink = `a[href="/recovery?locale=${input.locale}"]`;
+    const linkSelector = JSON.stringify(recoveryLink);
+    checks.discovery_copy = await evaluate(`document.querySelector(${linkSelector})?.textContent.trim() === ${text('identity.recovery.request.title')}`);
+    const key = async (name, code) => {
+      await cdp('Input.dispatchKeyEvent', {type: 'keyDown', key: name, code: name, text: name === 'Enter' ? '\r' : undefined, windowsVirtualKeyCode: code});
+      await cdp('Input.dispatchKeyEvent', {type: 'keyUp', key: name, code: name, windowsVirtualKeyCode: code});
+    };
+    for (let step = 0; step < 16; step++) {
+      await key('Tab', 9);
+      if (await evaluate(`document.activeElement.matches(${linkSelector})`)) break;
+    }
+    checks.discovery_keyboard = await evaluate(`document.activeElement.matches(${linkSelector} + ':focus-visible') && parseFloat(getComputedStyle(document.activeElement).outlineWidth) >= 2`);
+    await navigation(() => key('Enter', 13));
+    checks.discovery_destination = await evaluate(`location.href === ${JSON.stringify(requestUrl)}`);
+    checkpoint = 'recovery.request';
+    checks.request_copy = await stage('request');
+    checks.usable_form = await evaluate(`!!document.querySelector('#recovery-form[method="post"] [name="_csrf_token"]') && document.querySelector('label[for="email"]')?.textContent.trim() === ${text('identity.registration.email.label')} && document.querySelector('#email')?.autocomplete === 'email' && document.querySelector('link[rel="stylesheet"]')?.sheet?.cssRules.length > 0`);
+    await cdp('Input.dispatchKeyEvent', {type: 'keyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9});
+    await cdp('Input.dispatchKeyEvent', {type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9});
+    checks.keyboard_focus = await evaluate(`document.activeElement.matches('#email:focus-visible') && parseFloat(getComputedStyle(document.activeElement).outlineWidth) >= 2`);
+    checks.responsive = true;
+    for (const width of [320, 768, 1280]) {
+      await cdp('Emulation.setDeviceMetricsOverride', {width, height: 900, deviceScaleFactor: 1, mobile: width < 768});
+      checks.responsive &&= await evaluate(`document.documentElement.scrollWidth <= innerWidth && document.querySelector('#email').getBoundingClientRect().right <= innerWidth`);
+    }
+    await cdp('Emulation.setEmulatedMedia', {features: [{name: 'prefers-reduced-motion', value: 'reduce'}]});
+    checks.reduced_motion = await evaluate(`matchMedia('(prefers-reduced-motion: reduce)').matches && document.getAnimations().length === 0`);
+
+    await operation();
+    await fill('#email', `unknown-${randomUUID()}@example.test`);
+    await submit('#recovery-form');
+    const unknown = await stage('requested');
+    await navigate(requestUrl);
+    const requestId = await operation();
+    await fill('#email', input.email);
+    await submit('#recovery-form');
+    checks.neutral_request = unknown && await stage('requested');
+
+    checkpoint = 'recovery.delivery';
+    const {proof} = await fetch(`${base}/__well183/delivery?operation=${requestId}`).then(response => response.json());
+    checks.real_delivery = typeof proof === 'string';
+    const confirmationUrl = `${base}/recovery/confirm?${new URLSearchParams({locale:input.locale, proof})}`;
+
+    checkpoint = 'recovery.confirm';
+    const head = await fetch(confirmationUrl, {method: 'HEAD'});
+    const prefetch = await fetch(confirmationUrl, {headers: {purpose: 'prefetch'}});
+    await navigate(confirmationUrl);
+    checks.confirmation_copy = await stage('confirmation') && await evaluate(`!document.querySelector('#password')`);
+    await operation();
+    await submit('#recovery-form');
+    checks.credential_copy = await stage('credential') && await evaluate(`document.querySelector('label[for="password"]')?.textContent.trim() === ${text('identity.registration.password.label')} && document.querySelector('#password')?.autocomplete === 'new-password'`);
+    checks.passive_safe = head.status === 200 && prefetch.status === 200 && checks.credential_copy;
+
+    if (!checks.credential_copy) {
+      checkpoint = await stage('unavailable') ? 'recovery.confirm_denied' : 'recovery.credential_missing';
+      throw new Error('browser.evaluation');
+    }
+    checkpoint = 'recovery.complete';
+    await operation();
+    await fill('#password', input.replacement);
+    await submit('#recovery-form');
+    checks.completed_copy = await stage('completed') && await evaluate(`!document.querySelector('[name="proof"]')`);
+    await navigate(`${base}/session/protected?locale=${input.locale}`);
+    checks.no_automatic_login = await evaluate(`!!document.querySelector('#password-login #password') && !!document.querySelector('#sign-in-error')`);
+
+    checkpoint = 'recovery.replay';
+    await navigate(confirmationUrl);
+    await submit('#recovery-form');
+    checks.replay_denied = await stage('unavailable') && await evaluate(`!document.querySelector('#password')`);
+
+    checkpoint = 'recovery.sign_in';
+    await navigate(loginUrl.toString());
+    await fill('#email', input.email);
+    await fill('#password', input.password);
+    await submit('#password-login');
+    checks.old_password_denied = await evaluate(`!!document.querySelector('#sign-in-error')`);
+    await fill('#email', input.email);
+    await fill('#password', input.replacement);
+    await submit('#password-login');
+    checks.fresh_sign_in = await evaluate(`location.pathname === '/session/protected' && fetch('/session/protected').then(r => r.status === 200)`);
   } else if (input.mode === 'ordinary_reset') {
     const approved = JSON.parse(readFileSync('docs/development/fixtures/well136-c02-v0.1.json', 'utf8'));
     const text = key => approved.entries[key][input.locale].text;

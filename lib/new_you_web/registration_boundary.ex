@@ -17,15 +17,81 @@ defmodule NewYouWeb.RegistrationBoundary do
   def init(opts), do: opts
 
   @impl Plug
-  def call(conn, opts) do
+  if Mix.env() in [:dev, :test] do
+    # The commercial case operator view is a TEST-only browser surface.
+    @operator_paths ["/dev/support/account-access", "/dev/support/reconciliation"] ++
+                      if(Mix.env() == :test,
+                        do: [
+                          "/dev/operator/commercial-case/en",
+                          "/dev/operator/commercial-case/af"
+                        ],
+                        else: []
+                      )
+
+    def call(%{request_path: path} = conn, opts) when path in @operator_paths do
+      conn =
+        conn
+        |> Plug.Conn.put_resp_header("cache-control", "no-store")
+        |> Plug.Conn.put_resp_header("referrer-policy", "no-referrer")
+
+      if conn.query_string == "" do
+        NewYou.Repo.without_query_telemetry(fn -> parse_and_dispatch(conn, opts) end)
+      else
+        fail_closed_response(conn, 404)
+      end
+      |> scrub_support_response()
+    end
+  end
+
+  if Mix.env() == :test do
+    def call(%{path_info: ["temperament" | _]} = conn, opts) do
+      conn =
+        conn
+        |> Plug.Conn.put_resp_header("cache-control", "no-store")
+        |> Plug.Conn.put_resp_header("referrer-policy", "no-referrer")
+
+      # Retain the advanced transport even when parsing raises. Reusing the
+      # original connection can leave the raw body in Bandit's stop event.
+      response =
+        case Plug.Conn.read_body(conn, length: 1_000_000) do
+          {:ok, body, conn} when conn.query_string == "" and conn.method in ["GET", "POST"] ->
+            NewYou.Repo.without_query_telemetry(fn ->
+              parse_and_dispatch(conn, opts,
+                parsers: [:urlencoded, :json],
+                body_reader: {__MODULE__, :declaration_body, [body]}
+              )
+            end)
+
+          {:ok, _, conn} ->
+            fail_closed_response(conn, 404)
+
+          {:more, _, conn} ->
+            fail_closed_response(conn, 413)
+
+          {:error, _} ->
+            fail_closed_response(conn, 400)
+        end
+
+      # Session and CSRF callbacks have already sent the real response.
+      scrubbed = scrub_support_response(response)
+      %{scrubbed | request_path: "/temperament", path_info: ["temperament"]}
+    end
+  end
+
+  def call(conn, opts), do: parse_and_dispatch(conn, opts)
+
+  if Mix.env() == :test do
+    @doc false
+    def declaration_body(conn, _options, body), do: {:ok, body, conn}
+  end
+
+  defp parse_and_dispatch(
+         conn,
+         opts,
+         parsers \\ [parsers: [:urlencoded, :multipart, :json], pass: ["*/*"]]
+       ) do
     conn
-    |> Plug.Parsers.call(
-      Plug.Parsers.init(
-        parsers: [:urlencoded, :multipart, :json],
-        pass: ["*/*"],
-        json_decoder: Phoenix.json_library()
-      )
-    )
+    |> Plug.Parsers.call(Plug.Parsers.init([json_decoder: Phoenix.json_library()] ++ parsers))
     |> Plug.MethodOverride.call(Plug.MethodOverride.init([]))
     |> Plug.Head.call(Plug.Head.init([]))
     |> dispatch(opts)
@@ -77,6 +143,43 @@ defmodule NewYouWeb.RegistrationBoundary do
        ) do
     dispatch_browser_request(conn, :confirm, PrimaryEmailChangeController)
   end
+
+  defp dispatch(
+         %Plug.Conn{method: "GET", request_path: "/primary-email-change/confirmation"} = conn,
+         _opts
+       ),
+       do:
+         dispatch_browser_request(
+           conn,
+           :confirmation,
+           NewYouWeb.OrdinaryPrimaryEmailChangeController
+         )
+
+  defp dispatch(
+         %Plug.Conn{method: "POST", request_path: "/primary-email-change/confirmation"} = conn,
+         _opts
+       ),
+       do:
+         dispatch_browser_request(conn, :confirm, NewYouWeb.OrdinaryPrimaryEmailChangeController)
+
+  defp dispatch(%Plug.Conn{method: "GET", request_path: "/primary-email-change"} = conn, _opts),
+    do: dispatch_browser_request(conn, :show, NewYouWeb.OrdinaryPrimaryEmailChangeController)
+
+  defp dispatch(%Plug.Conn{method: "POST", request_path: "/primary-email-change"} = conn, _opts),
+    do: dispatch_browser_request(conn, :request, NewYouWeb.OrdinaryPrimaryEmailChangeController)
+
+  defp dispatch(
+         %Plug.Conn{method: "POST", request_path: "/primary-email-change/advance"} = conn,
+         _opts
+       ),
+       do:
+         dispatch_browser_request(conn, :advance, NewYouWeb.OrdinaryPrimaryEmailChangeController)
+
+  defp dispatch(
+         %Plug.Conn{method: "POST", request_path: "/primary-email-change/cancel"} = conn,
+         _opts
+       ),
+       do: dispatch_browser_request(conn, :cancel, NewYouWeb.OrdinaryPrimaryEmailChangeController)
 
   defp dispatch(%Plug.Conn{method: "GET", request_path: "/recovery"} = conn, _opts),
     do: dispatch_browser_request(conn, :new, NewYouWeb.RecoveryController)
@@ -132,6 +235,24 @@ defmodule NewYouWeb.RegistrationBoundary do
   defp dispatch(%Plug.Conn{method: "GET", request_path: "/session/protected"} = conn, _opts),
     do: dispatch_browser_request(conn, :protected, PasswordSessionController)
 
+  defp dispatch(%Plug.Conn{method: "GET", request_path: "/session/manage"} = conn, _opts),
+    do: dispatch_browser_request(conn, :show, NewYouWeb.SessionManagementController)
+
+  defp dispatch(%Plug.Conn{method: "GET", request_path: "/session/manage/all"} = conn, _opts),
+    do: dispatch_browser_request(conn, :confirm_all, NewYouWeb.SessionManagementController)
+
+  defp dispatch(%Plug.Conn{method: "POST", request_path: "/session/manage/all"} = conn, _opts),
+    do: dispatch_browser_request(conn, :revoke_all, NewYouWeb.SessionManagementController)
+
+  defp dispatch(%Plug.Conn{method: "POST", request_path: "/session/manage/revoke"} = conn, _opts),
+    do: dispatch_browser_request(conn, :revoke, NewYouWeb.SessionManagementController)
+
+  defp dispatch(
+         %Plug.Conn{method: "POST", request_path: "/session/manage/devices"} = conn,
+         _opts
+       ),
+       do: dispatch_browser_request(conn, :manage_device, NewYouWeb.SessionManagementController)
+
   defp dispatch(%Plug.Conn{method: "POST", request_path: "/session/logout"} = conn, _opts),
     do: dispatch_browser_request(conn, :logout, PasswordSessionController)
 
@@ -142,15 +263,175 @@ defmodule NewYouWeb.RegistrationBoundary do
     do: dispatch_browser_request(conn, :privacy)
 
   if Mix.env() in [:dev, :test] do
+    defp dispatch(
+           %Plug.Conn{method: method, request_path: "/dev/support/account-access"} = conn,
+           _opts
+         )
+         when method in ["GET", "POST"] do
+      action = if method == "POST", do: :lookup, else: :show
+      dispatch_browser_request(conn, action, NewYouWeb.SupportLookupController)
+    end
+
+    defp dispatch(
+           %Plug.Conn{method: "GET", request_path: "/dev/support/reconciliation"} = conn,
+           _opts
+         ) do
+      dispatch_browser_request(conn, :show, NewYouWeb.ReconciliationController)
+    end
+
+    defp dispatch(
+           %Plug.Conn{method: "POST", request_path: "/dev/support/reconciliation"} = conn,
+           _opts
+         ) do
+      if Plug.Conn.get_req_header(conn, "x-newyou-operator-request") == ["1"] do
+        dispatch_browser_request(conn, :submit, NewYouWeb.ReconciliationController)
+      else
+        fail_closed_response(conn, 403)
+      end
+    end
+
     defp dispatch(%Plug.Conn{method: "GET", request_path: path} = conn, _opts)
-         when path in ["/dev/design-system", "/dev/design-system/preview"] do
+         when path in [
+                "/dev/design-system",
+                "/dev/design-system/preview",
+                "/dev/dashboard",
+                "/dev/frames",
+                "/dev/frames/preview"
+              ] do
       NewYouWeb.DesignSystemBoundary.render(conn)
+    end
+  end
+
+  if Mix.env() == :test do
+    defp dispatch(
+           %Plug.Conn{
+             method: method,
+             request_path: "/temperament/" <> <<locale::binary-size(2), rest::binary>>,
+             query_string: ""
+           } = conn,
+           _
+         )
+         when locale in ["en", "af"] and
+                ((method == "GET" and rest in ["", "/pause"]) or
+                   (method == "POST" and rest in ["", "/continue"])) do
+      action =
+        case {method, rest} do
+          {"POST", _} -> :submit
+          {"GET", "/pause"} -> :pause
+          _ -> :show
+        end
+
+      conn
+      |> Plug.Conn.assign(:page_language, locale)
+      |> dispatch_browser_request(action, NewYouWeb.DeclaredProfileController)
+    end
+
+    defp dispatch(
+           %Plug.Conn{method: "GET", request_path: "/operations/pricing", query_string: ""} = conn,
+           _
+         ) do
+      NewYou.Repo.without_query_telemetry(fn ->
+        conn
+        |> Plug.Conn.put_resp_header("cache-control", "no-store")
+        |> Plug.Conn.put_resp_header("referrer-policy", "no-referrer")
+        |> dispatch_browser_request(:index, NewYouWeb.PricingTransport)
+      end)
+      |> scrub_support_response()
+    end
+
+    # Matches the exact request_path the privacy wrapper admits. path_info drops
+    # empty segments, so "/en/" or "//dev/..." aliases must not reach this clause.
+    defp dispatch(%Plug.Conn{method: method, request_path: path} = conn, _opts)
+         when method in ["GET", "POST"] and
+                path in ["/dev/operator/commercial-case/en", "/dev/operator/commercial-case/af"] do
+      action = if method == "POST", do: :submit, else: :show
+      dispatch_browser_request(conn, action, NewYouWeb.CommercialCaseController)
+    end
+
+    defp dispatch(
+           %Plug.Conn{method: "GET", path_info: ["checkout", locale], query_string: ""} = conn,
+           _
+         ) do
+      fixture_checkout_request(conn, :offers, %{"locale" => locale})
+    end
+
+    defp dispatch(
+           %Plug.Conn{method: "POST", path_info: ["checkout", locale, action], query_string: ""} =
+             conn,
+           _
+         )
+         when action in ["review", "accept"] do
+      action = if action == "review", do: :review, else: :accept
+      fixture_checkout_request(conn, action, %{"locale" => locale})
+    end
+
+    defp dispatch(
+           %Plug.Conn{
+             method: "POST",
+             path_info: ["checkout", locale, "status", id, "handoff"],
+             query_string: ""
+           } = conn,
+           _
+         ) do
+      response = fixture_checkout_request(conn, :handoff, %{"locale" => locale, "id" => id})
+
+      # Location has already been sent. Stop metadata must not retain the capability.
+      %{response | resp_headers: Enum.reject(response.resp_headers, &(elem(&1, 0) == "location"))}
+    end
+
+    defp dispatch(
+           %Plug.Conn{
+             method: "GET",
+             path_info: ["checkout", locale, "status", id],
+             query_string: ""
+           } = conn,
+           _opts
+         ) do
+      conn = %{conn | params: %{"locale" => locale, "id" => id}}
+
+      NewYou.Repo.without_query_telemetry(fn ->
+        dispatch_browser_request(conn, :show, NewYouWeb.CheckoutStatusController)
+      end)
+      |> scrub_support_response()
     end
   end
 
   # Every current browser route is dispatched above. A Router fallback would
   # expose session-bearing connections through dispatch or error telemetry.
   defp dispatch(%Plug.Conn{} = conn, _opts), do: fail_closed_response(conn, 404)
+
+  if Mix.env() in [:dev, :test] do
+    # Bandit publishes the returned, already-sent connection in request-stop
+    # metadata. The session and CSRF callbacks have run before we clear it.
+    defp scrub_support_response(conn) do
+      %{
+        conn
+        | assigns: %{},
+          body_params: %{},
+          params: %{},
+          private: %{},
+          cookies: %{},
+          query_params: %{},
+          query_string: "",
+          req_cookies: %{},
+          req_headers: [],
+          resp_cookies: %{},
+          resp_headers: Enum.reject(conn.resp_headers, fn {name, _} -> name == "set-cookie" end),
+          secret_key_base: nil
+      }
+    end
+  end
+
+  if Mix.env() == :test do
+    defp fixture_checkout_request(conn, action, path) do
+      conn = %{conn | params: Map.merge(conn.body_params, path)}
+
+      NewYou.Repo.without_query_telemetry(fn ->
+        dispatch_browser_request(conn, action, NewYouWeb.CheckoutController)
+      end)
+      |> scrub_support_response()
+    end
+  end
 
   defp dispatch_browser_request(conn, action, controller \\ RegistrationController) do
     conn

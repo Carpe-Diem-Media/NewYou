@@ -7,11 +7,17 @@
     "WELL-131",
     "WELL-134",
     "WELL-112",
-    "WELL-114"
+    "WELL-114",
+    "WELL-146",
+    "WELL-141",
+    "WELL-142",
+    "WELL-143",
+    "WELL-86",
+    "WELL-240"
   ],
   "implementation_revision": {
-    "git_sha": "658a4c1afb604ad4d6c81635b2d2a1a500ce2ea5",
-    "semantics": "WELL-131 reuses the certified fixed TB-001 proof unchanged in scope. The shared Chromium driver adds an ordinary entry mode and exact-text locale assertions; isolated production exclusion additionally checks the normal entry/content runtime flags. This record grants no new certification or release authority. WELL-134 adds a separately tested ordinary sign-in browser mode without changing the fixed TB-001 inventory. The stale-session browser check now verifies the approved confirmed-logout page rather than an empty 204 response. Isolated production exclusion additionally checks SignInCopy and both sign-in fixture flags. Shared browser failure diagnostics expose only existing allowlisted codes. No TB-001 certification or release is granted by this refresh. WELL-112 reconciles the stronger current-main scanner scenario and adds the self-hosted-font CSP assertion in its existing shared helper. Scenario owner-state checks and the fixed TB-001 inventory remain unchanged. Source/hash refresh is not a fresh TB-001 certification. WELL-114 changes test observations only: fixture queries filter before hydration, registration inputs are unique, and global Session/token maintenance proofs use rollback to preserve retained data. Business ownership and lifecycle are unchanged. Source-linked proof and refreshed hashes do not certify runtime completion, merge or resulting main. WELL-136 refreshes shared source references after independent semantic review; this mapped capability remains unchanged. The ordinary_reset Chromium mode is separate from the fixed TB-001 inventory and grants no certification. Shared P805 TEST guardian now also restores the ordinary-entry flag after normal completion or owner death; mapped business behavior is unchanged."
+    "git_sha": "73514d1372c8e84ecdf518d851a4749313de8dab",
+    "semantics": "WELL-131 reuses the certified fixed TB-001 proof unchanged in scope. The shared Chromium driver adds an ordinary entry mode and exact-text locale assertions; isolated production exclusion additionally checks the normal entry/content runtime flags. This record grants no new certification or release authority. WELL-134 adds a separately tested ordinary sign-in browser mode without changing the fixed TB-001 inventory. The stale-session browser check now verifies the approved confirmed-logout page rather than an empty 204 response. Isolated production exclusion additionally checks SignInCopy and both sign-in fixture flags. Shared browser failure diagnostics expose only existing allowlisted codes. No TB-001 certification or release is granted by this refresh. WELL-112 reconciles the stronger current-main scanner scenario and adds the self-hosted-font CSP assertion in its existing shared helper. Scenario owner-state checks and the fixed TB-001 inventory remain unchanged. Source/hash refresh is not a fresh TB-001 certification. WELL-114 changes test observations only: fixture queries filter before hydration, registration inputs are unique, and global Session/token maintenance proofs use rollback to preserve retained data. Business ownership and lifecycle are unchanged. Source-linked proof and refreshed hashes do not certify runtime completion, merge or resulting main. WELL-136 refreshes shared source references after independent semantic review; this mapped capability remains unchanged. The ordinary_reset Chromium mode is separate from the fixed TB-001 inventory and grants no certification. Shared P805 TEST guardian now also restores the ordinary-entry flag after normal completion or owner death; mapped business behavior is unchanged. WELL-153 coordinates registered TEST restart workers with P805 cleanup; no business lifecycle or Domain authority changed. WELL-153 now owns fixture admission before any global snapshot through safe scoped cleanup, restoration and release. VM-local quarantine retains exact synthetic targets across guardian failure; explicit reconciliation verifies registered workers and recorded OS process groups before retrying cleanup. No production Domain semantics changed. WELL-153 correlates each sequential TEST external-launch reservation. Proven pre-open validation or missing/non-executable launcher failure settles only its matching reservation; post-open uncertainty retains admission and reports unconfirmed cleanup. Production business behavior is unchanged. WELL-156 refreshes locators in shared source files. The new ordinary primary-email-change routes and context do not change this capability contract. The WELL-156 correction refreshes its shared source locators. WELL-146 scopes the held-email proof to DeliveryAttempt inserts issued by the synchronous TEST fixture. Returned UUIDs locate durable rows before teardown, including attempts under a foreign parent. A successful insert without an attributable UUID fails the observation. WELL-143 extends shared TEST creation ownership to MessageIntent and Session identifiers. Magic request observations and full-row Token/Session fingerprints exclude independent fixtures while retaining unexpected owned consequences. Maintenance proof separately checks foreign expired rows are restored after actual global maintenance rollback. P815 retains reset operation and account identifiers before JTI-based delivery. Production lifecycle and fixed proof inventory are unchanged; this evidence does not clear the unresolved P809 canonical failure. WELL-86 scopes interrupted Session issuance rollback to creation-owned full-row Token/Session fingerprints and retains failed assertion labels with boolean matches before raising. Permanent independent-owner and unexpected-owned-consequence tests preserve all existing guards and foreign rows. Backend absence is observed separately; no wait or retry is added. This repairs a demonstrated false-inclusion mechanism, without claiming attribution of historical intermittent failures or canonical success. The reconciled candidate keeps the WELL-148 active/quarantined lease and WELL-146 observer. The independent worker shares the lease environment but has a separate checkout and observation scope. Fallback cleanup retains only that worker\u2019s explicit synthetic operations, emails and projection key. P809 proof remains separately attributed to WELL-86. WELL-189 refreshes shared source references. The mapped behavior is unchanged. WELL-210 refreshes the shared browser proof source reference after the Recovery packet path moved to v0.3.0. The mapped behavior is unchanged. WELL-210 reconciles source evidence from integrated main b7e0e1fb6f600d6ad9fddf5b41633b1e19a46c14 and draft 63e4224811e3e0ac3de83b51f3c97c6db0b7858c. WELL-197 extends shared TEST cleanup or restart markers for bounded Commerce proof. WELL-238 bounds P813 and Commerce TEST fixture failures to phase, known error category, approved missing scope and argument-free source frames. The scoped entry uses the existing P805 cleanup and recovery lifecycle. WELL-240 protects the selected P805 callers and worker boundaries. Residual credential-bearing standard-entry callers are tracked in WELL-247 for Communications, WELL-248 for Commerce and Privacy, and WELL-249 for inline Identity, web and fixture-consequence proofs. FP-003 E01 (PR #373) refreshes the shared browser proof reference after it reads the v0.4.0 Recovery packet path. The mapped behavior is unchanged."
   },
   "authoritative_domain": "Engineering proof code; business truth remains with each existing owning Domain.",
   "collaborating_domains": [
@@ -307,6 +313,14 @@
         "email_scenarios",
         "reconciliation_scenarios"
       ]
+    },
+    {
+      "summary": "The TEST guardian admits one correlated outstanding launch. It records the Port before OS identity lookup and completes the matching reservation after transfer. Proven no-child failures settle that reservation; an interrupted launch without recorded identity remains quarantined and rejects later launches. An interrupted transfer with a recorded target can reconcile only after existing worker, Port and OS-group checks pass.",
+      "source_ids": [
+        "fixture_ownership",
+        "fixture_lifecycle_test",
+        "launch_failure_probe"
+      ]
     }
   ],
   "tests": [
@@ -334,10 +348,11 @@
       "path": "test/new_you/proof/p8_05_test.exs",
       "cases": [
         "runner executes every reviewed obligation and evaluates complete TB-001",
+        "aggregate diagnostics report a late owner callback abort without claiming assertion execution",
         "fixture guardian cleans committed records when the fixture owner is killed"
       ],
-      "proves": "Executes all 133 reviewed cases through the shared executor and verifies cleanup and assertion coverage.",
-      "limits": "Pure full-result evaluation in an ExUnit run does not supply final clean-head provenance.",
+      "proves": "Executes all 133 reviewed cases through the shared executor and verifies cleanup and assertion coverage. The negative regression runs the registered P819 email-notice callback through FullCatalog with fixture admission deliberately occupied. The aggregate report retains the failed case and reason and names the required completion assertion as unrecorded. Actual false guard observations remain separate.",
+      "limits": "The negative regression supplies synthetic earlier passing observations to the same formatter. It does not identify which internal owner check raised, attribute the historical intermittent failure, or supply final clean-head provenance.",
       "source_ids": [
         "matrix_test",
         "integration",
@@ -355,6 +370,116 @@
       "source_ids": [
         "fixture_observation_test",
         "fixture"
+      ]
+    },
+    {
+      "path": "test/new_you/proof/fixture_lifecycle_test.exs",
+      "cases": [
+        "Competing admission and rejection before any global environment snapshot; ownership retained during cleanup.",
+        "Real external child surviving worker death retains Account, RecoveryCase and recovery intent, denies new fixtures and rejects unsafe reconciliation.",
+        "Guardian death preserves the exact target; verified process-group absence permits scoped cleanup and restoration; stale reconciliation cannot release another fixture.",
+        "Proven no-child launch failure settles safely; stale settlement and overlapping reservation are rejected; successful sequential launches preserve all recorded targets.",
+        "A real post-open interruption in a separate TEST BEAM reports harness failure and unconfirmed cleanup, denies the next launch and retains quarantine after the exact child has stopped."
+      ],
+      "proves": "TEST fixture ownership, exact-target quarantine and actual database cleanup after independently observed external termination. Correlated sequential launch reservation settlement and truthful post-open diagnostics.",
+      "limits": "VM-local coordination and controlled Linux process groups; no claim to reconstruct the lost historical failure or certify production Recovery.",
+      "source_ids": [
+        "fixture_ownership",
+        "fixture_lifecycle_test",
+        "fixture_connection_test",
+        "launch_failure_probe"
+      ]
+    },
+    {
+      "path": "test/new_you/proof/held_email_change_observation_test.exs",
+      "cases": [
+        "the held email-change scenario passes with an independent delivery attempt",
+        "the held email-change assertion detects a local attempt under the foreign parent",
+        "an owned insert without a returned UUID fails the observation"
+      ],
+      "proves": "The real held-email scenario passes with an independent attempt already committed and another inserted by a separate process during observation. An insert by the held-email fixture under the same valid foreign parent fails the held assertion. A successful Ash bulk insert without a returned UUID fails visibly. The original foreign row survives both normal and raised teardown.",
+      "limits": "Creation attribution covers the current synchronous TEST fixture and observed PostgreSQL INSERT results. Historical aggregate-failure causation remains unconfirmed.",
+      "source_ids": [
+        "email_scenarios",
+        "delivery_attempt_observation",
+        "held_email_observation_test"
+      ]
+    },
+    {
+      "path": "test/new_you/proof/fixture_consequence_observation_test.exs",
+      "cases": [
+        "Independent fixture writes do not change the selected owner's observations.",
+        "Owned Tokens with wrong account association and parentless nonce/job writes remain observable.",
+        "Foreign retained rows survive successful and raised owner teardown.",
+        "Explicit fresh recovery ownership observes unlinked writes and excludes rolled-back rows.",
+        "An owned generated key that cannot be captured fails observation visibly.",
+        "Foreign retained rows survive abrupt owner cancellation and guardian teardown."
+      ],
+      "proves": "Bounded fixture attribution, foreign preservation and orphan sensitivity through real Ash/PostgreSQL writes and deterministic owner barriers.",
+      "limits": "Test source and focused evidence do not certify all proof callbacks, historical registration errors, canonical verification or merge readiness.",
+      "source_ids": [
+        "fixture_observation",
+        "fixture_consequence_observation_test"
+      ]
+    },
+    {
+      "path": "test/new_you/proof/fault_injection_test.exs",
+      "cases": [
+        "Prior cut setting and only owned DDL restored on return, raise, throw and exit.",
+        "Nested cuts preserve the outer reached probe.",
+        "Abrupt owner death disconnects the active SQL client and removes its temporary fault dependency."
+      ],
+      "proves": "Session-bound fault lifetime, rollback-resistant reached evidence and precise cleanup without a second runner.",
+      "limits": "Does not attribute the three historical registration failures or certify canonical gates.",
+      "source_ids": [
+        "fault_injection_test"
+      ]
+    },
+    {
+      "path": "test/new_you/identity/password_reset_lifecycle_test.exs",
+      "cases": [
+        "Independent registration commits all expected consequences while each Audit/job reset fault stays installed.",
+        "Owned reset reaches the intended failure and preserves the full security and Audit snapshot.",
+        "Foreign fixture teardown does not invoke recovery for another owner's active trigger."
+      ],
+      "proves": "Separate backend registration isolation with valid fixture and signing-key lifetimes, without weakening existing reset rollback assertions.",
+      "limits": "Historical registration error provenance remains unknown; this is a deterministic fault-leak regression.",
+      "source_ids": [
+        "password_reset_lifecycle_test"
+      ]
+    },
+    {
+      "path": "test/new_you/proof/interrupted_issue_observation_test.exs",
+      "cases": [
+        "interrupted issuance observes foreign consequences by creation owner",
+        "interrupted issuance observes tokens consequences by creation owner",
+        "interrupted issuance observes sessions consequences by creation owner"
+      ],
+      "proves": "The real interrupted issuance callback excludes independent committed issuance while detecting unexpected owned Token and orphan Session consequences with wrong associations. Foreign fingerprints remain unchanged; terminated SQL backend absence and exact failed guard diagnostics are asserted.",
+      "limits": "Does not identify the provenance of the historical intermittent failures or replace canonical gates, OCR, CI or independent review.",
+      "source_ids": [
+        "interrupted_issue_observation_test"
+      ]
+    },
+    {
+      "path": "test/new_you/proof/fixture_diagnostics_test.exs",
+      "cases": [
+        "a missing finance scope keeps fixture credentials out of failure diagnostics",
+        "callback errors preserve category and source without rendering arbitrary values",
+        "an independent fixture worker fails before a crash report can render its arguments",
+        "a guardian crash report retains only safe context and fixture teardown still runs",
+        "actual ExUnit subprocess output preserves failure without fixture arguments",
+        "credential worker renders a bounded failure before monitor and Logger delivery",
+        "real Recovery failure keeps credential operands out of ExUnit subprocess output",
+        "an earlier Recovery assertion cannot satisfy the credential disclosure proof"
+      ],
+      "proves": "Uses inert canaries in exception payloads, assertion operands and stack arguments. Checks rendered errors, captured Logger reports and actual failing ExUnit subprocess output. The Recovery subprocess must emit a fixed marker after the real race and report the exact injected assertion frame. A separate earlier-failure subprocess proves the parent rejects failure before injection. Authenticates a real TEST fixture actor and verifies backing Account, Session and token absence after confirmed teardown.",
+      "limits": "Covers the credential-safe P805 entry, P813, the P815 reset-versus-recovery callback, monitored credential workers and directly implicated guardian reports. Fixed admission, launch and restoration controls can still exercise the standard entry. Residual credential-bearing paths in WELL-247, WELL-248 and WELL-249 require their own diagnostic proof.",
+      "source_ids": [
+        "fixture_diagnostics_test",
+        "fixture_failure",
+        "fixture",
+        "fixture_connection_test"
       ]
     }
   ],
@@ -405,9 +530,14 @@
     "WELL-112 source-reference refresh records the reconciled implementation, not a full-suite or integration pass. Current-base Content eligibility failures remain recorded under WELL-138 and WELL-136; canonical/deep, OCR, exact-head CI and independent certification remain separate obligations.",
     "WELL-114 source checkpoint 145c2be adds fixture-isolation regression coverage and assertion-preserving test corrections. See docs/superpowers/plans/2026-11-16-retained-fixture-observations.md for observed commands, test limits and current resource handling. Full applicable gates, OCR, exact-head CI and independent post-merge certification remain required. The original all-job privacy secret scan remains intentionally broad to detect incorrectly addressed leakage. The seven-file focused run passed 111/111, seed 985650. Canonical on clean 96a8455 passed 831/831, seed 813027, in 547.2 seconds under a command-scoped lock, after preserving and diagnosing a five-failure overlapping attempt and a same-seed 47/47 targeted pass. The focused plan records exact commands, fingerprints and limits. OCR, exact-final-head hosted CI and independent resulting-main certification remain separate requirements. Global maintenance tests use native Ecto sandbox checkout/checkin with signature restoration, rather than an outer Repo transaction that can be aborted by expected Ash denials.",
     "Current-base WELL-114 proof: clean 9f4b8fd1975e0b1f67b12463e01156529ce7d57b incorporates main 2736a9c6925c8c126cbba007f404b2e38ec2080d with identical executable correction. Canonical passed 831/831, seed 813027, in 508.2 seconds; content compatibility passed 34/34 and routing/knowledge/smoke checks passed 71/71. Private per-row digest multisets preserve all preexisting rows across 15 tables, including membership in growing nonce and PMR sets, with no unexpected additions. DeliveryAttempt baseline was empty; permanent synthetic own/foreign coverage is separate. The focused plan records exact commands, hashes, observed counts, review limits and lost historical raw logs. Fresh OCR, final-head CI and independent integration/resulting-main certification remain separate requirements.",
-    "WELL-112 incorporates independently integrated WELL-114 from main f72cf637453408896a5037dcb2f8d37f0d29e3af. Earlier proof notes describe their historical checkpoints; new complete branch gates, OCR and independent review remain required. The floating-label variant is opt-in and does not migrate registration or change owner lifecycles."
+    "WELL-112 incorporates independently integrated WELL-114 from main f72cf637453408896a5037dcb2f8d37f0d29e3af. Earlier proof notes describe their historical checkpoints; new complete branch gates, OCR and independent review remain required. The floating-label variant is opt-in and does not migrate registration or change owner lifecycles.",
+    "WELL-153 fixture ownership and retained targets are local to the running TEST BEAM. They survive guardian failure, not termination of the whole VM. External evidence is limited to recorded Linux process groups from the controlled restart launcher. Missing launch identity or uncertain process state remains fail-closed; reconciliation has no assertion-based or force-release override. This is not deployed recovery certification."
   ],
-  "follow_up_tickets": [],
+  "follow_up_tickets": [
+    "WELL-247",
+    "WELL-248",
+    "WELL-249"
+  ],
   "sources": [
     {
       "id": "catalog",
@@ -425,7 +555,7 @@
       "id": "runner",
       "path": "test/support/proof/runner.ex",
       "symbol": "defmodule NewYou.Proof.Runner",
-      "sha256": "652218899f519791037eb9a1f1d01030052834d678665f2d8966ffabe48f69b6"
+      "sha256": "c1e6a3eb38efef3e603e6b92281f30d51d46a3a5c855a7b6fb8b51b248304a41"
     },
     {
       "id": "executor",
@@ -455,25 +585,25 @@
       "id": "negative",
       "path": "test/proof/tb001_broken.exs",
       "symbol": "Code.compile_string",
-      "sha256": "53c118978c322a1198e51497d7c0b9e0b8cb186cea8c0502a601f4a120977252"
+      "sha256": "1ce46c4c39abb7ae2894ec4c4f7136c45a51d6b2b574ae5b035033a7e54ab70f"
     },
     {
       "id": "browser",
       "path": "test/support/proof/p8_19_browser.ex",
       "symbol": "defmodule NewYou.Proof.P819Browser",
-      "sha256": "1cb2adbf1c2abe3cd30553aec82dcd7c2b10527805a0316c9d9be5560b562bec"
+      "sha256": "370624283fb97112d3008d47c9022870a6f8f5c9c311d37e024883e06032be94"
     },
     {
       "id": "browser_script",
       "path": "test/proof/p8_05_browser.mjs",
       "symbol": "input.mode === 'spine'",
-      "sha256": "079aef336a83c074d1bf6c5c976157db418f29bc6a1c91f6df0b9f5d55556df9"
+      "sha256": "66b740c09422e794e54b827618d5d71cf9f69726fe8ce980f964ec7fd7442976"
     },
     {
       "id": "fixture",
       "path": "test/support/proof/p8_05.ex",
       "symbol": "defmodule NewYou.Proof.P805",
-      "sha256": "b95b22b6c828563a9144268b72baeed6c37bcfbb0dea87e5c57df32ce235655a"
+      "sha256": "abb478e97587ed1907151b84e49c169a85ee4704bb516adbd156284e6365d636"
     },
     {
       "id": "delivery_scenarios",
@@ -485,13 +615,13 @@
       "id": "recovery_scenarios",
       "path": "test/support/proof/recovery_scenarios.ex",
       "symbol": "defmodule NewYou.Proof.RecoveryScenarios",
-      "sha256": "4de5f351c522cbe596324eb74fa8a9b17e545bda3058ab45d059218ea12dfb2b"
+      "sha256": "2614201e11f00d9f1d6ad89547ae5c0a929bba14eed32d468c0c0e901a563061"
     },
     {
       "id": "email_scenarios",
       "path": "test/support/proof/email_change_scenarios.ex",
       "symbol": "defmodule NewYou.Proof.EmailChangeScenarios",
-      "sha256": "8722549357ee72c357992e3e8335fb8a7ed35e1e029754020c953478f8fd5b21"
+      "sha256": "7164c96fdd0ad0990b5583d79d1069c58a33e778cb881aa19cc3d25b07ded6e4"
     },
     {
       "id": "reconciliation_scenarios",
@@ -503,13 +633,13 @@
       "id": "web_scenarios",
       "path": "test/support/proof/web_scenarios.ex",
       "symbol": "def recovery_neutral()",
-      "sha256": "d33e18605b1495218a788d5e000c47977f410811a2af11cc2c480d9387df7a58"
+      "sha256": "131be082a85b19c41ce854114292bebc96b6ccf6cabed74976ed61dff55eebfa"
     },
     {
       "id": "capability_scenarios",
       "path": "test/support/proof/capability_scenarios.ex",
       "symbol": "defmodule NewYou.Proof.MagicScannerCases",
-      "sha256": "10407b6e0d9042989d2b05b686f586918902a82f5a2708a43c1dc909d8df4372"
+      "sha256": "af32a33788b19ee47444793e8a02cd425d6de738895ecb2f8be34914d38f1ce1"
     },
     {
       "id": "integration_test",
@@ -521,43 +651,43 @@
       "id": "matrix_test",
       "path": "test/new_you/proof/p8_05_test.exs",
       "symbol": "runner executes every reviewed obligation",
-      "sha256": "955a036e6b26b1862fdbfff0aede0d2277777824286c847601535ef527cf7678"
+      "sha256": "16667039c97774a7ff2ac33e3246de732cb5553dad3520f2f0d285783b485375"
     },
     {
       "id": "identity",
       "path": "lib/new_you/identity.ex",
       "symbol": "defmodule NewYou.Identity",
-      "sha256": "0a2fc564c87ab0e36a46d055e25270cdc12f9b86d5ac4628dbf59a0180d20fbe"
+      "sha256": "8949277e30a0311946d69cc4e46f300696d772bfa575067c238e406a94051930"
     },
     {
       "id": "account",
       "path": "lib/new_you/identity/account.ex",
       "symbol": "defmodule NewYou.Identity.Account",
-      "sha256": "515114144a2ba38bd4858e2a5be297ef3d33bd9da50666a4859638f3125bc3ce"
+      "sha256": "1bae4faef571d8f1b50f8d36759408c66656448f7d9721774c82c0f664b88e50"
     },
     {
       "id": "communications",
       "path": "lib/new_you/communications.ex",
       "symbol": "defmodule NewYou.Communications",
-      "sha256": "b1dff58da7f739e9baf68f3ff33f9e4659662aa5e07dc64295bdd29d2ef99d54"
+      "sha256": "da05bcf17b3265605034e8665a676243bc856f1b3b7964533dfada8334a3a41b"
     },
     {
       "id": "intent",
       "path": "lib/new_you/communications/message_intent.ex",
       "symbol": "defmodule NewYou.Communications.MessageIntent",
-      "sha256": "e18bbffa7c33a57d060d717898aa6b4ada142a2a6a38bff8a4e19eadd1cbad37"
+      "sha256": "7a26c4ed954ad64d2ce3adb8472f35ae92f0ca7ca8007503215836a190e310a5"
     },
     {
       "id": "audit",
       "path": "lib/new_you/audit.ex",
       "symbol": "defmodule NewYou.Audit",
-      "sha256": "4c526021acbd6c1eddbe723815c2a35a7a6f0beec6ca06c2892f829386d2f0e7"
+      "sha256": "c310d7d6f09391dfafb6a740c1daebebe58cefff566875993adb4e34b36ec953"
     },
     {
       "id": "privacy",
       "path": "lib/new_you/privacy.ex",
       "symbol": "defmodule NewYou.Privacy",
-      "sha256": "355c81a487c9ca14a138b8bae731f30ed104340500dbc95b8cb6a50d22f369df"
+      "sha256": "3ea55a8c788ccb201f3fe79a7f8baef6bb7a0d588b7630e6ebb10e175f1401c8"
     },
     {
       "id": "delivery_migration",
@@ -594,6 +724,84 @@
       "path": "test/new_you/proof/fixture_observation_test.exs",
       "symbol": "defmodule NewYou.Proof.FixtureObservationTest",
       "sha256": "6a2608cbe5e0c9d7ac54f9783156af823040d16b5f63c81ccdbffc22a4cfae51"
+    },
+    {
+      "id": "fixture_ownership",
+      "path": "test/support/proof/p8_05_fixture.ex",
+      "symbol": "defmodule NewYou.Proof.P805Fixture",
+      "sha256": "46001f4a9c912a671e4757d201d7c4ecf8c098a7b8e764a77aa14a215de880c1"
+    },
+    {
+      "id": "fixture_lifecycle_test",
+      "path": "test/new_you/proof/fixture_lifecycle_test.exs",
+      "symbol": "defmodule NewYou.Proof.FixtureLifecycleTest",
+      "sha256": "d0142caa336b8cde113f8fcec74cca8547671a45cb02f99dbb15e07fd73ed2fc"
+    },
+    {
+      "id": "fixture_connection_test",
+      "path": "test/new_you/proof/fixture_connection_test.exs",
+      "symbol": "defmodule NewYou.Proof.FixtureConnectionTest",
+      "sha256": "7609374d3c6c0f6e92530440bb4d78b682525f579b329b96138167b2d38686e3"
+    },
+    {
+      "id": "launch_failure_probe",
+      "path": "test/support/proof/p8_15_launch_failure.exs",
+      "symbol": "# An intentionally unidentified launch must keep its fixture quarantined.",
+      "sha256": "c861107d07265ee509a9aade45e61a87437273789f385b0ffe2462535151c5ea"
+    },
+    {
+      "id": "delivery_attempt_observation",
+      "path": "test/support/proof/delivery_attempt_observation.ex",
+      "symbol": "defmodule NewYou.Proof.DeliveryAttemptObservation",
+      "sha256": "8414a0b198e176a575a40e8934af8a44cb4a18afc72c4ad6215095cc3b5c1a96"
+    },
+    {
+      "id": "held_email_observation_test",
+      "path": "test/new_you/proof/held_email_change_observation_test.exs",
+      "symbol": "defmodule NewYou.Proof.HeldEmailChangeObservationTest",
+      "sha256": "dcb754a8628c5229bc7eabc6dff7a67ecafe09bae49cdbf75c2bd7cd96f619be"
+    },
+    {
+      "id": "fixture_observation",
+      "path": "test/support/proof/fixture_observation.ex",
+      "symbol": "defmodule NewYou.Proof.FixtureObservation",
+      "sha256": "4a6894b4d381db61022d3adf0787bfb6b71153e145502f4b04221c6d47986c49"
+    },
+    {
+      "id": "fixture_consequence_observation_test",
+      "path": "test/new_you/proof/fixture_consequence_observation_test.exs",
+      "symbol": "defmodule NewYou.Proof.FixtureConsequenceObservationTest",
+      "sha256": "78ff68a0c618bfac0c53f9d638880bc61413643744a53bfc0034bd0c8d9c833d"
+    },
+    {
+      "id": "fault_injection_test",
+      "path": "test/new_you/proof/fault_injection_test.exs",
+      "symbol": "defmodule NewYou.Proof.FaultInjectionTest",
+      "sha256": "0cec4822be8f48fe3659a009b2a20c8674a32658534d9a75940352e7c209f1ed"
+    },
+    {
+      "id": "password_reset_lifecycle_test",
+      "path": "test/new_you/identity/password_reset_lifecycle_test.exs",
+      "symbol": "defmodule NewYou.Identity.PasswordResetLifecycleTest",
+      "sha256": "eeb93078e230625441bd24035d6b6729d1dcb3e520b751953cac156dc1c905b3"
+    },
+    {
+      "id": "interrupted_issue_observation_test",
+      "path": "test/new_you/proof/interrupted_issue_observation_test.exs",
+      "symbol": "interrupted issuance observes",
+      "sha256": "08f6ed7ea526f42028f5039c6d2079f2893209f44a0528be8464d97f217c9155"
+    },
+    {
+      "id": "fixture_failure",
+      "path": "test/support/proof/fixture_failure.ex",
+      "symbol": "defmodule NewYou.Proof.FixtureFailure",
+      "sha256": "601ac0e6f32ebd65ed56088f7842aa209b14c40e78ae10b6fd5a51ae8f64f3b1"
+    },
+    {
+      "id": "fixture_diagnostics_test",
+      "path": "test/new_you/proof/fixture_diagnostics_test.exs",
+      "symbol": "defmodule NewYou.Proof.FixtureDiagnosticsTest",
+      "sha256": "995382fe9e3c89343ecdbbc99c7443121f2d83d7446dcfbefb6c307651635eb3"
     }
   ]
 }

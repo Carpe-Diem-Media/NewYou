@@ -5,19 +5,54 @@ defmodule NewYou.Identity.PrivilegedAccess do
 
   alias AshAuthentication.{Argon2Provider, Jwt}
   alias NewYou.Audit
+  @pricing_test_enabled Mix.env() == :test
+
   alias NewYou.Identity.{Account, IdentityGrant, Session, Token}
 
   @purposes [
-    :place_security_hold,
-    :review_security_hold,
-    :release_security_hold,
-    :review_reconciliation,
-    :apply_reconciliation,
-    :change_primary_email,
-    :approve_manual_recovery,
-    :complete_manual_recovery,
-    :lookup_identity
-  ]
+              :place_security_hold,
+              :review_security_hold,
+              :release_security_hold,
+              :review_reconciliation,
+              :apply_reconciliation,
+              :change_primary_email,
+              :approve_manual_recovery,
+              :complete_manual_recovery,
+              :lookup_identity
+            ] ++
+              if(Mix.env() == :test,
+                do: [:commercial_case, :pricing, :assessment_review],
+                else: []
+              )
+  @typep capability ::
+           :place_security_hold
+           | :review_security_hold
+           | :release_security_hold
+           | :review_reconciliation
+           | :apply_reconciliation
+           | :change_primary_email
+           | :approve_manual_recovery
+           | :complete_manual_recovery
+           | :lookup_identity
+           | :commercial_case
+           | :pricing
+           | :assessment_review
+  @typep authority :: %{
+           actor: Account.t(),
+           target: Account.t(),
+           session: Session.t(),
+           grant: IdentityGrant.t(),
+           accounts: %{optional(Ecto.UUID.t()) => Account.t()}
+         }
+
+  @pricing_approval_scopes %{
+    pricing_read: :approve_pricing_read,
+    pricing_draft: :approve_pricing_draft,
+    pricing_approve: :approve_pricing_approve,
+    pricing_allocation_approve: :approve_pricing_allocation_approve,
+    pricing_withdraw: :approve_pricing_withdraw
+  }
+
   @step_up_seconds 5 * 60
   @max_failed_codes 5
   @cooldown_seconds 15 * 60
@@ -65,6 +100,13 @@ defmodule NewYou.Identity.PrivilegedAccess do
   end
 
   @doc false
+  @spec authorize_locked(
+          NewYou.Identity.session_credentials(),
+          Ecto.UUID.t(),
+          Ecto.UUID.t(),
+          capability()
+        ) ::
+          {:ok, authority()} | {:error, :privileged_access_unavailable}
   def authorize_locked(credentials, grant_id, target_id, capability)
       when capability in @purposes do
     authorize_locked(credentials, grant_id, target_id, capability, [])
@@ -73,6 +115,16 @@ defmodule NewYou.Identity.PrivilegedAccess do
   def authorize_locked(_, _, _, _), do: unavailable()
 
   @doc false
+  # The caller owns the transaction. Lock all participating Accounts before
+  # checking current Token, Session, step-up and scoped grant authority.
+  @spec authorize_locked(
+          NewYou.Identity.session_credentials(),
+          Ecto.UUID.t(),
+          Ecto.UUID.t(),
+          capability(),
+          [Ecto.UUID.t()]
+        ) ::
+          {:ok, authority()} | {:error, :privileged_access_unavailable}
   def authorize_locked(credentials, grant_id, target_id, capability, additional_account_ids)
       when capability in @purposes and is_list(additional_account_ids) do
     with true <- Ash.DataLayer.in_transaction?(Account),
@@ -84,7 +136,8 @@ defmodule NewYou.Identity.PrivilegedAccess do
          {:ok, %{session: session, token: token}} <-
            lock_session_after_account(credentials, actor, claims["sub"], claims["jti"]),
          {:ok, grant} <- lock_grant(grant_id),
-         true <- actor.mfa_enrollment_state == :active,
+         true <-
+           capability not in [:pricing, :assessment_review] or session_current?(session, token),
          true <- valid_step_up?(session, actor, capability),
          true <- valid_grant?(grant, actor, target, capability),
          {:ok, %{"sub" => subject, "jti" => jti}, Account} <-
@@ -100,6 +153,8 @@ defmodule NewYou.Identity.PrivilegedAccess do
   def authorize_locked(_, _, _, _, _), do: unavailable()
 
   @doc false
+  # Recheck the recorded reviewer against current authority inside the caller's
+  # transaction. The caller must already hold the participating Account locks.
   def authorize_recorded_locked(review, target_id, capability, actor)
       when is_map(review) and capability in @purposes do
     with true <- Ash.DataLayer.in_transaction?(Account),
@@ -133,6 +188,151 @@ defmodule NewYou.Identity.PrivilegedAccess do
   end
 
   def authorize_recorded_locked(_, _, _, _), do: unavailable()
+
+  @doc false
+  def authenticated_actor_id(credentials) do
+    case Ash.transact([Account, Token, Session], fn -> lock_current_session(credentials) end) do
+      {:ok, {:ok, %{actor: actor}}} -> actor.id
+      _ -> nil
+    end
+  end
+
+  if Mix.env() == :test do
+    @doc false
+    def assessment_authority(access), do: assessment_authority(access, :review, [])
+
+    # Include all immutable decision actors in the same ordered Account lock
+    # set as the caller, before session or grant locks. Only the invoking
+    # publisher needs a current session. Narrowing requires no target consent.
+    def assessment_authority(
+          %{credentials: credentials, grant_id: grant_id, author_id: author_id},
+          stage,
+          reviewer_ids
+        ) do
+      with {:ok, %{target: author, grant: grant, actor: actor, accounts: accounts}} <-
+             authorize_locked(credentials, grant_id, author_id, :assessment_review, reviewer_ids),
+           true <-
+             eligible?(author) or (grant.scope == :publish and stage in [:retired, :withdrawn]) do
+        auth = %{
+          actor_id: actor.id,
+          author_id: author.id,
+          scope: grant.scope,
+          grant_id: grant.id,
+          grant_version: grant.version
+        }
+
+        if stage == :published,
+          do: {:ok, Map.put(auth, :accounts, eligible_accounts(accounts))},
+          else: {:ok, auth}
+      else
+        _ -> unavailable()
+      end
+    end
+
+    @doc false
+    def lock_assessment_stream(ids) do
+      with true <- Ash.DataLayer.in_transaction?(Account),
+           {:ok, accounts} <- lock_accounts(ids) do
+        {:ok, eligible_accounts(accounts)}
+      else
+        _ -> unavailable()
+      end
+    end
+
+    # Keep Account data inside Identity. Only eligible, locked IDs can
+    # support a recorded decision in this transaction.
+    defp eligible_accounts(accounts) do
+      for {id, account} <- accounts,
+          eligible?(account),
+          into: %{},
+          do: {id, Map.take(account, [:id])}
+    end
+
+    @doc false
+    def current_assessment_grants?(decisions, accounts) do
+      # Evaluate time only after the last lock wait, including when an earlier
+      # delegation expires while another grant is being revoked.
+      ids = Enum.map(decisions, & &1.grant_id)
+
+      query =
+        IdentityGrant
+        |> Ash.Query.filter(id in ^ids)
+        |> Ash.Query.sort(:id)
+        |> Ash.Query.lock(:for_update)
+
+      with true <- Ash.DataLayer.in_transaction?(Account),
+           {:ok, grants} <- Ash.read(query, authorize?: false) do
+        by_id = Map.new(grants, &{&1.id, &1})
+
+        Enum.all?(decisions, &current_decision?(&1, by_id, accounts))
+      else
+        _ -> false
+      end
+    end
+
+    defp current_decision?(decision, grants, accounts) do
+      with %{id: _} = actor <- accounts[decision.actor_id],
+           %{id: _} = author <- accounts[decision.author_id],
+           %IdentityGrant{} = grant <- grants[decision.grant_id] do
+        grant.version == decision.grant_version and
+          grant.scope == decision.scope and valid_grant?(grant, actor, author, :assessment_review)
+      else
+        _ -> false
+      end
+    end
+
+    # The author account is already locked by authorize_locked. Replacing a
+    # delegation cannot make a subject created under a revoked grant current.
+    def current_authorship?(id, version, author_id) do
+      case lock_grant(id) do
+        {:ok, %{version: ^version, scope: :author} = grant} ->
+          valid_grant?(grant, %{id: author_id}, %{id: author_id}, :assessment_review)
+
+        _ ->
+          false
+      end
+    end
+  end
+
+  @doc false
+  def authorize_pricing_locked(credentials, scope) do
+    with true <- @pricing_test_enabled,
+         true <- Ash.DataLayer.in_transaction?(Account),
+         {:ok, %{actor: actor, session: session, token: token}} <-
+           lock_current_session(credentials),
+         {:ok, [grant]} <-
+           IdentityGrant
+           |> Ash.Query.filter(
+             subject_account_id == ^actor.id and role == :pricing and scope == ^scope and
+               state == :active
+           )
+           |> Ash.Query.lock(:for_update)
+           |> Ash.read(domain: NewYou.Identity, authorize?: false),
+         true <- grant.target_account_id == actor.id and grant.approver_account_id != actor.id,
+         {:ok, approval} <- lock_grant(grant.approval_grant_id),
+         true <- session_current?(session, token),
+         true <- valid_step_up?(session, actor, :pricing),
+         true <- current_pricing_grant?(grant),
+         true <- valid_pricing_approval?(approval, grant, scope) do
+      {:ok, %{actor_id: actor.id, grant_id: grant.id, version: grant.version}}
+    else
+      _ -> unavailable()
+    end
+  end
+
+  defp current_pricing_grant?(grant) do
+    grant.state == :active and is_nil(grant.revoked_at) and
+      DateTime.compare(now_usec(), grant.starts_at) != :lt and before?(grant.expires_at)
+  end
+
+  defp valid_pricing_approval?(approval, grant, scope) do
+    approval.role == :pricing_grant_approver and
+      approval.scope == Map.fetch!(@pricing_approval_scopes, scope) and
+      approval.subject_account_id == grant.approver_account_id and
+      approval.target_account_id == grant.subject_account_id and
+      approval.approver_account_id != approval.subject_account_id and
+      current_pricing_grant?(approval)
+  end
 
   defp transact_session(credentials, callback) do
     case transaction([Account, Token, Session], fn ->
@@ -238,6 +438,29 @@ defmodule NewYou.Identity.PrivilegedAccess do
     end
   end
 
+  # Called only by the Account-locked participant revocation transaction.
+  # Kept separate from @purposes so it cannot admit privileged Grant use.
+  def step_up_for_revocation(account, session, password, code) do
+    case account.mfa_enrollment_state do
+      :active ->
+        if valid_code_shape?(code) do
+          step_up_locked(account, session, password, code, :revoke_all_sessions)
+        else
+          {:denied, :invalid_code}
+        end
+
+      :disabled ->
+        with :ok <- not_locked?(account),
+             :ok <- reauthenticate_or_record_failure(account, password),
+             {:ok, _session} <- set_step_up(session, account, :revoke_all_sessions) do
+          :ok
+        end
+    end
+  end
+
+  def current_revocation_step_up?(session, account),
+    do: current_step_up?(session, account, :revoke_all_sessions)
+
   defp step_up_locked(account, session, password, code, purpose) do
     with :ok <- not_locked?(account),
          :ok <- reauthenticate_or_record_failure(account, password),
@@ -248,8 +471,6 @@ defmodule NewYou.Identity.PrivilegedAccess do
          true <-
            is_nil(current.mfa_last_accepted_period) or period > current.mfa_last_accepted_period,
          true <- valid_totp?(current.totp_secret, code, period) do
-      now = now_usec()
-
       with {:ok, _updated} <-
              update_account(current, %{
                mfa_last_accepted_period: period,
@@ -257,18 +478,7 @@ defmodule NewYou.Identity.PrivilegedAccess do
                mfa_locked_until: nil
              }),
            {:ok, _session} <-
-             Ash.update(
-               session,
-               %{
-                 step_up_purpose: purpose,
-                 step_up_at: now,
-                 step_up_expires_at: DateTime.add(now, @step_up_seconds, :second),
-                 step_up_mfa_version: current.mfa_version,
-                 step_up_security_version: current.security_version
-               },
-               action: :set_step_up,
-               authorize?: false
-             ) do
+             set_step_up(session, current, purpose) do
         :ok
       else
         _ -> {:error, :unavailable}
@@ -286,6 +496,23 @@ defmodule NewYou.Identity.PrivilegedAccess do
       _ ->
         {:error, :unavailable}
     end
+  end
+
+  defp set_step_up(session, account, purpose) do
+    now = now_usec()
+
+    Ash.update(
+      session,
+      %{
+        step_up_purpose: purpose,
+        step_up_at: now,
+        step_up_expires_at: DateTime.add(now, @step_up_seconds, :second),
+        step_up_mfa_version: account.mfa_version,
+        step_up_security_version: account.security_version
+      },
+      action: :set_step_up,
+      authorize?: false
+    )
   end
 
   defp reauthenticate(account, password)
@@ -387,14 +614,16 @@ defmodule NewYou.Identity.PrivilegedAccess do
          true <- not_revoked?(jti),
          {:ok, [session]} <- lock_session(id, jti, account.id),
          {:ok, %{"sub" => ^subject, "jti" => ^jti}, Account} <- Jwt.verify(bearer, Account),
-         true <- session.state == :active,
-         true <-
-           before?(token.expires_at) and before?(session.expires_at) and
-             before?(session.idle_expires_at) do
+         true <- session_current?(session, token) do
       {:ok, %{token: token, session: session}}
     else
       _ -> unavailable()
     end
+  end
+
+  defp session_current?(session, token) do
+    session.state == :active and before?(token.expires_at) and
+      before?(session.expires_at) and before?(session.idle_expires_at)
   end
 
   defp verified_claims(%{token: bearer}) when is_binary(bearer) do
@@ -473,7 +702,10 @@ defmodule NewYou.Identity.PrivilegedAccess do
       DateTime.compare(now, grant.expires_at) == :lt
   end
 
-  defp valid_step_up?(session, account, purpose) do
+  defp valid_step_up?(session, account, purpose),
+    do: account.mfa_enrollment_state == :active and current_step_up?(session, account, purpose)
+
+  defp current_step_up?(session, account, purpose) do
     now = now_usec()
 
     session.step_up_purpose == purpose and not is_nil(session.step_up_at) and
@@ -481,8 +713,7 @@ defmodule NewYou.Identity.PrivilegedAccess do
       DateTime.compare(now, session.step_up_at) != :lt and
       DateTime.compare(now, session.step_up_expires_at) == :lt and
       session.step_up_mfa_version == account.mfa_version and
-      session.step_up_security_version == account.security_version and
-      account.mfa_enrollment_state == :active
+      session.step_up_security_version == account.security_version
   end
 
   defp load_account(id, fields) do
