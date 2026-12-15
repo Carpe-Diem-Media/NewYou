@@ -65,7 +65,8 @@ class AuditEvidenceTests(unittest.TestCase):
     def test_locked_graph_contains_the_security_refresh(self):
         deps = audit.locked_dependencies((ROOT / "mix.lock").read_text())
         for package, version in [
-            ("ash", "3.40.1"),
+            ("ash", "3.42.1"),
+            ("phoenix_live_view", "1.2.17"),
             ("ash_authentication", "5.0.0-rc.21"),
             ("ash_sql", "0.9.2"),
             ("assent", "0.4.0"),

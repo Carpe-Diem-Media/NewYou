@@ -112,7 +112,7 @@ defmodule NewYou.MixProject do
       {:ash_authentication, "== 5.0.0-rc.21"},
       {:tidewave, "== 0.9.2", only: [:dev]},
       {:ash_postgres, "== 2.16.0"},
-      {:ash, "== 3.40.1"},
+      {:ash, "== 3.42.1"},
       {:reactor, "== 1.0.8"},
       {:igniter, "~> 0.9.0", only: [:dev, :test]},
       {:usage_rules, "== 1.3.1", only: [:dev, :test], runtime: false},
@@ -121,8 +121,8 @@ defmodule NewYou.MixProject do
       {:dialyxir, "== 1.4.9", only: [:dev, :test], runtime: false},
       {:phoenix, "~> 1.8.17"},
       {:phoenix_ecto, "~> 4.5"},
-      # 3.15.0 drops the target-row join from Oban's retry update.
-      {:ecto_sql, "~> 3.14.0"},
+      # Ash 3.42 requires Ecto 3.15. Keep the P8-18 Oban retry isolation regression.
+      {:ecto_sql, "~> 3.15.0"},
       {:postgrex, ">= 0.0.0"},
       {:phoenix_html, "== 4.4.0"},
       {:phoenix_live_reload, "~> 1.2", only: :dev},
