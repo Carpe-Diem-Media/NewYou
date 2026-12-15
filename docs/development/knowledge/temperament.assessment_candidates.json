@@ -8,7 +8,7 @@
     "WELL-333"
   ],
   "implementation_revision": {
-    "git_sha": "b506b1a1cd1b6a38b38d6a15c4e2b58ac80ea3e7",
+    "git_sha": "001301abf4cbca2bfe31807db9f55ae981e35049",
     "semantics": "FP-003 VS-02 T01 through T03. Synthetic TEST only. The operator can inspect and act on exact versions. A disclosure admission records no participant use or delivery confirmation."
   },
   "authoritative_domain": "Temperament",
@@ -53,7 +53,7 @@
       "id": "content",
       "path": "lib/new_you/content/assessment_review.ex",
       "symbol": "def review(",
-      "sha256": "d9588bbd43c88ce8eb0c10b56bbc9cd61b6f4f26e9a76cf17671a91bcf4b6dcc"
+      "sha256": "06ce9e9b571cc9438aefbb8de27409dc812d682a29664efd7f5981315ee5a29a"
     },
     {
       "id": "authority",
@@ -203,7 +203,7 @@
       "id": "operator",
       "path": "lib/new_you/temperament/operator.ex",
       "symbol": "def read(",
-      "sha256": "7120f5deae6061d2a19390c47385d17fd51ab601f80b0d455a8a15f45d9ec3db"
+      "sha256": "679fb3d473d0362fcfd990fc509f08d1b31ad72936c6d5e6d96190d4b38a57f8"
     },
     {
       "id": "transport",
@@ -239,7 +239,7 @@
       "id": "operator_tests",
       "path": "test/new_you_web/controllers/methodology_controller_test.exs",
       "symbol": "AC042/049",
-      "sha256": "cace8d9f3014cd7555483b3e2333ad5e74a2fb9454a89a6088f9eecb99da9ff8"
+      "sha256": "d099b6762c1f5509f19d3d0930d220f9daa2285528b721870ff1816a3edf4e25"
     },
     {
       "id": "browser",
@@ -302,7 +302,7 @@
     },
     {
       "domain": "Content",
-      "interface": "AssessmentReview.review/5 and approve/4, AssessmentRelease.approvals/2, record/1 and current?/1",
+      "interface": "AssessmentReview.review/5, approve/4 and exact_decision/2, AssessmentRelease.approvals/2, record/1 and current?/1",
       "ownership": "Content owns independent content, editorial, English and Afrikaans decisions. It requires the matching Temperament transition and checks the neutral package, exact version, reviews and its own lifecycle before recording a release or restriction.",
       "source_ids": [
         "content",
@@ -921,7 +921,7 @@
       ]
     },
     {
-      "summary": "Admission failure withholds the payload. Audit records a server send only after Plug returns. An interrupted send or append leaves a discoverable admission. Audit can settle it as unknown under a row lock. Identical replay returns the receipt and conflicting evidence is refused. A timeout or unconfirmed command offers a session-bound read of the exact operation and version, even after a successor. No automatic retry.",
+      "summary": "Admission failure withholds the payload. Audit records a server send only after Plug returns. An interrupted send or append leaves a discoverable admission. Audit can settle it as unknown under a row lock. Identical replay returns the receipt and conflicting evidence is refused. A timeout or unconfirmed command offers a session-bound read of the exact operation and version, even after a successor. No automatic retry. Recovery reads the immutable request from Temperament or Content and checks the candidate, digest, current scoped grant and Audit events. The bounded display and publication pin do not determine confirmation.",
       "source_ids": [
         "audit",
         "operator",
@@ -930,7 +930,9 @@
         "timeout",
         "operator_tests",
         "outcome",
-        "disclosure_restart"
+        "disclosure_restart",
+        "content",
+        "authority"
       ]
     }
   ],
@@ -1266,13 +1268,14 @@
         "AC051",
         "AC081"
       ],
-      "proves": "Both PostgreSQL orderings for status and audited preview against withdrawal, post-wait denial, exact recovery across successors, evidence replay and restart on a fresh BEAM.",
+      "proves": "Both PostgreSQL orderings for status and audited preview against withdrawal, post-wait denial, exact recovery across successors, evidence replay and restart on a fresh BEAM. A methodology review and Afrikaans approval survive lost confirmation when publication selects a different grant. The pinned request cannot confirm the other reviewer\u2019s operation.",
       "limits": "Synthetic operator only. Browser proof is opt-in. No release certification.",
       "source_ids": [
         "operator_tests",
         "operator",
         "disclosure_restart",
-        "outcome"
+        "outcome",
+        "content"
       ]
     },
     {
