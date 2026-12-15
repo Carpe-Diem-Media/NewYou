@@ -67,7 +67,7 @@ class AuditEvidenceTests(unittest.TestCase):
         for package, version in [
             ("ash", "3.42.1"),
             ("phoenix_live_view", "1.2.17"),
-            ("ash_authentication", "5.0.0-rc.21"),
+            ("ash_authentication", "5.0.0-rc.22"),
             ("ash_sql", "0.9.2"),
             ("assent", "0.4.0"),
             ("yaml_elixir", "2.13.0"),
