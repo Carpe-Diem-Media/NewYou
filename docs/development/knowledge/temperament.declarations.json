@@ -7,7 +7,7 @@
     "WELL-326"
   ],
   "implementation_revision": {
-    "git_sha": "1d89f15598d34082f8cb56a8c9a65f02446bb360",
+    "git_sha": "36cc3ea62c7d01c3a1179f679ec0f137d8dc691b",
     "semantics": "FP-003 VS-01 T01 and T02. Only settled fixture Plan sources, current synthetic permission and scoped v0.1.1 copy allow the TEST journey."
   },
   "authoritative_domain": "Temperament",
@@ -514,7 +514,7 @@
       "id": "session",
       "path": "lib/new_you/identity/password_session.ex",
       "symbol": "def authorize_canonical",
-      "sha256": "e2bb7c906585fd63efe7de18e3b7462de66bd8be5acb00656772c47096806df7"
+      "sha256": "ebe096b50631bb5c556f2e493a86937e60688a2b18076c9084f6045667cf7edb"
     },
     {
       "id": "age",
