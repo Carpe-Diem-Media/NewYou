@@ -54,7 +54,7 @@ if Mix.env() == :test do
              Publications.inspect_version(access, target),
            {:ok, ^versions} <- versions(author, selection),
            {:ok, view} <- snapshot(target, access, locale, versions, state, pinned),
-           confirmed = confirmed?(recovery, view, auth),
+           confirmed = confirmed?(recovery, view[:row], auth, access),
            {:ok, payload, admission} <- disclose(access, view, locale, mode),
            {:ok, ^auth, ^state, ^pinned} <- Publications.inspect_version(access, target) do
         Map.merge(Map.delete(view, :row), %{
@@ -70,22 +70,28 @@ if Mix.env() == :test do
       end
     end
 
-    defp confirmed?(nil, _, _), do: nil
+    defp confirmed?(nil, _, _, _), do: nil
 
-    defp confirmed?({:create, id, version}, %{row: row}, auth) do
+    defp confirmed?({:create, id, version}, row, auth, _) do
       row.id == id and row.version == version and row.grant_id == auth.grant_id and
         row.grant_version == auth.grant_version
     end
 
-    defp confirmed?({action, id}, view, auth) when action in [:record, :approve] do
-      case view.decisions[auth.scope] do
-        {:approved, ^id} -> true
-        {:recorded, ^id} -> action == :record
+    # Publication pins the displayed decision. The caller's request can be
+    # a different immutable review, even outside the bounded display window.
+    defp confirmed?({action, id}, row, auth, access) when action in [:record, :approve] do
+      with {:ok, review, approved} <- exact_decision(access, id),
+           true <- review.candidate_id == row.id and review.digest == row.digest,
+           true <- Map.take(review, Map.keys(auth)) == auth,
+           :ok <- Audit.require_candidate_event(review, :reviewed) do
+        action == :record or
+          (approved and Audit.require_candidate_event(review, :approved) == :ok)
+      else
         _ -> false
       end
     end
 
-    defp confirmed?({action, reviews}, %{row: row}, auth) do
+    defp confirmed?({action, reviews}, row, auth, _) do
       stage = Map.fetch!(%{publish: :published, retire: :retired, withdraw: :withdrawn}, action)
 
       auth
@@ -99,6 +105,16 @@ if Mix.env() == :test do
       })
       |> Publications.recorded?()
     end
+
+    defp exact_decision(%{scope: :methodology}, id) do
+      with {:ok, review} <- Ash.get(CandidateReview, id, authorize?: false),
+           {:ok, approved} <-
+             Ash.exists(Ash.Query.filter(CandidateApproval, review_id == ^id), authorize?: false) do
+        {:ok, review, approved}
+      end
+    end
+
+    defp exact_decision(access, id), do: AssessmentReview.exact_decision(access, id)
 
     defp disclose(access, %{preview: true, row: row}, locale, :preview) do
       case Audit.admit_assessment_disclosure(access, row, locale, :approved_preview) do

@@ -251,6 +251,57 @@ defmodule NewYouWeb.MethodologyControllerTest do
     end
   end
 
+  for {scope, action} <- [methodology: "record", af: "approve"] do
+    test "MG-333-02 recovers #{scope} #{action} when publication pins another grant" do
+      fixture(fn f ->
+        binding = approved(f, package())
+        reviewer = NewYou.Proof.P813HoldFixture.factor_member()
+        assert {:ok, :ok} = NewYou.Proof.P813HoldFixture.step_up(reviewer, :assessment_review)
+        grant = access(reviewer, f.author, f.signer, unquote(scope))
+        s = session(grant)
+        page = open(s, unquote(scope))
+        record = form(page, "record")
+
+        command =
+          if unquote(action) == "record" do
+            record
+          else
+            form(post(s, record), "approve")
+          end
+
+        recovery =
+          P805.with_rejected_insert("audit_assessment_disclosures", fn reached ->
+            unknown = post(s, command)
+            assert reached.()
+            assert text(unknown) =~ "The outcome has not been confirmed"
+            form(unknown, "recover")
+          end)
+
+        scope = unquote(scope)
+        access = Map.put(grant, :scope, scope)
+        target = Map.delete(binding, :reviews)
+        pinned = binding.reviews[Atom.to_string(scope)]
+        assert {:ok, before} = Temperament.Operator.read(access, target, "en", :status)
+        {state, original} = before.decisions[scope]
+        assert state == unquote(if action == "record", do: :recorded, else: :approved)
+        refute original == pinned
+
+        assert {:ok, ^binding} = Temperament.publish_candidate(f.publisher, binding)
+
+        assert {:ok, %{confirmed: false, decisions: %{^scope => {:approved, ^pinned}}}} =
+                 Temperament.Operator.read(access, target, "en", {:recover, {:record, pinned}})
+
+        recovered = post(s, recovery)
+        assert recovered.status == 200
+        assert text(recovered, "#digest") == binding.digest
+        assert text(recovered, "[role=alert]") == ""
+        assert {:ok, %{binding: ^binding}} = Temperament.eligible_version(f.author.id, "af")
+        revoke(grant, f.signer)
+        assert post(s, recovery).status == 403
+      end)
+    end
+  end
+
   test "MG-333-02 recovery cannot confirm another review request on the same version" do
     fixture(fn f ->
       {:ok, _} = Temperament.create_candidate(f.writer, package(), Ecto.UUID.generate())

@@ -40,6 +40,21 @@ if Mix.env() == :test do
     defp load_review(request), do: Ash.get(CandidateReview, request, authorize?: false)
 
     @doc false
+    def exact_decision(access, request) do
+      with {:ok, auth} <- NewYou.Identity.PrivilegedAccess.assessment_authority(access),
+           {:ok, review} <- load_review(request),
+           true <- Map.take(review, Map.keys(auth)) == auth,
+           {:ok, approved} <-
+             Ash.exists(Ash.Query.filter(CandidateApproval, review_id == ^request),
+               authorize?: false
+             ) do
+        {:ok, review, approved}
+      else
+        _ -> @denied
+      end
+    end
+
+    @doc false
     def decisions(access, id) do
       with {:ok, auth} <-
              NewYou.Identity.PrivilegedAccess.assessment_authority(access, :inspect, []),
