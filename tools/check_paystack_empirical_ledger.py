@@ -1,6 +1,6 @@
 """Validate the Paystack FP-002 empirical ledger (stdlib only).
 
-Checks the v1.0.4 stage table against the v1.0.2 routing matrix and the deep v0.11.0 case headings,
+Checks the v1.0.5 stage table against the v1.0.2 routing matrix and the deep v0.11.0 case headings,
 validates receipt references, summary counts and hashes, and scans for secret-like values.
 
 Usage: python3 tools/check_paystack_empirical_ledger.py
@@ -14,13 +14,13 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 BASE = ROOT / "docs/delivery/jit/paystack_validation"
 MANIFEST_V102 = BASE / "NEWYOU_PAYSTACK_EMPIRICAL_MANIFEST_WORKING_v1.0.2.md"
-MANIFEST_V104 = BASE / "NEWYOU_PAYSTACK_EMPIRICAL_MANIFEST_WORKING_v1.0.4.md"
+MANIFEST_V105 = BASE / "NEWYOU_PAYSTACK_EMPIRICAL_MANIFEST_WORKING_v1.0.5.md"
 DEEP = BASE / "deep/NEWYOU_PAYSTACK_VALIDATION_PREJIT_WORKING_v0.11.0.md"
 README = BASE / "README.md"
 LEDGER_FILES = [
-    MANIFEST_V104,
-    BASE / "NEWYOU_PAYSTACK_EVIDENCE_INDEX_WORKING_v1.0.3.md",
-    BASE / "NEWYOU_PAYSTACK_GAP_REGISTER_WORKING_v1.0.3.md",
+    MANIFEST_V105,
+    BASE / "NEWYOU_PAYSTACK_EVIDENCE_INDEX_WORKING_v1.0.4.md",
+    BASE / "NEWYOU_PAYSTACK_GAP_REGISTER_WORKING_v1.0.4.md",
     README,
 ]
 
@@ -130,7 +130,7 @@ def main():
     if len(routing) != 59 or sum(len(stages) for _, stages in routing.values()) != 85:
         errors.append("expected 59 historical cases and 85 stage slots")
 
-    manifest = MANIFEST_V104.read_text(encoding="utf-8")
+    manifest = MANIFEST_V105.read_text(encoding="utf-8")
     readme = README.read_text(encoding="utf-8")
     rows = list(stage_rows(manifest))
     errors.extend(validate_stage_rows(rows, routing))
@@ -161,13 +161,16 @@ def main():
     for disp in sorted(VOCAB):
         expected[f"Stage dispositions: `{disp}`"] = str(sum(1 for _, _, _, d, _ in rows if d == disp))
 
-    errors.extend(validate_summary(manifest, expected, MANIFEST_V104.name))
+    errors.extend(validate_summary(manifest, expected, MANIFEST_V105.name))
     errors.extend(validate_summary(readme, expected, README.name))
     errors.extend(validate_digests(readme, LEDGER_FILES[:-1]))
 
     # Current digests at 5f8968fe. The v1.0.2 bundle README records older digests, because
     # path-reference edits landed after the bundle was recorded (see README §Hashes).
     frozen = {
+        BASE / "NEWYOU_PAYSTACK_EMPIRICAL_MANIFEST_WORKING_v1.0.4.md": "64bf2b6170ba5f43d104bf0181c6ef07d42c95bac8690aca75a8d8270b30701f",
+        BASE / "NEWYOU_PAYSTACK_EVIDENCE_INDEX_WORKING_v1.0.3.md": "bd766ec6da5e12bba854765bda61287c236119448956029880455c45c04c3339",
+        BASE / "NEWYOU_PAYSTACK_GAP_REGISTER_WORKING_v1.0.3.md": "2321834317b8ee82d9a2cec17e460dfbf6937b7e9cb9cbf8757297bd32853dde",
         BASE / "NEWYOU_PAYSTACK_EMPIRICAL_MANIFEST_WORKING_v1.0.3.md": "470601ad51972ba7d43a325d93290e589160bcfb58d406e7ebcbdbdcfcfdcd42",
         MANIFEST_V102: "b5692c56e36c0989d0582064f9b9f7e965fbd23a2bf1a692c7bcfd127ce1c1c8",
         DEEP: "7a94df2acc7bba3c0593af0910235991a830a021e7f0dddbb3018085d2625e15",
