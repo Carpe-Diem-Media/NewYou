@@ -147,38 +147,43 @@ defmodule NewYou.Identity.PasswordSession do
   def public_navigation_status(%{session_id: nil, token: nil}), do: :public
 
   def public_navigation_status(credentials) do
-    case with_current_session(credentials, fn session, account, _token, _linked ->
-           if usable_deadlines?(session),
-             do: {:navigation, account.preferred_language},
-             else: :denied
-         end) do
+    case with_current_session(credentials, &navigation_status/4) do
       {:ok, {:navigation, language}} -> {:ok, %{preferred_language: language}}
       _ -> :unavailable
     end
   end
 
-  def update_preferred_language(credentials, language) when language in ["en", "af"] do
-    language = if language == "en", do: :en, else: :af
+  defp navigation_status(session, account, _token, _linked) do
+    if usable_deadlines?(session), do: {:navigation, account.preferred_language}, else: :denied
+  end
 
-    case with_current_session(credentials, fn session, account, _token, _linked ->
-           if usable_deadlines?(session) do
-             case Ash.update(account, %{preferred_language: language},
-                    action: :set_preferred_language,
-                    authorize?: false
-                  ) do
-               {:ok, updated} -> {:preference, updated.preferred_language}
-               _ -> :denied
-             end
-           else
-             :denied
-           end
-         end) do
-      {:ok, {:preference, selected}} -> {:ok, selected}
+  def update_preferred_language(credentials, language) when language in ["en", "af"] do
+    selected = if language == "en", do: :en, else: :af
+
+    operation = fn session, account, _token, _linked ->
+      save_language(session, account, selected)
+    end
+
+    case with_current_session(credentials, operation) do
+      {:ok, {:preference, ^selected}} -> {:ok, selected}
       _ -> {:error, :authentication_unavailable}
     end
   end
 
   def update_preferred_language(_, _), do: {:error, :authentication_unavailable}
+
+  defp save_language(session, account, language) do
+    with true <- usable_deadlines?(session),
+         {:ok, updated} <-
+           Ash.update(account, %{preferred_language: language},
+             action: :set_preferred_language,
+             authorize?: false
+           ) do
+      {:preference, updated.preferred_language}
+    else
+      _ -> :denied
+    end
+  end
 
   @doc false
   def authorize_canonical(credentials) do
