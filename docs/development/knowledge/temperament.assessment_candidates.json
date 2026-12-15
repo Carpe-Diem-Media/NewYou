@@ -7,7 +7,7 @@
     "WELL-330"
   ],
   "implementation_revision": {
-    "git_sha": "009fc55b5c64cd326eb1a92a6bd79e404bec0034",
+    "git_sha": "73514d1372c8e84ecdf518d851a4749313de8dab",
     "semantics": "FP-003 VS-02 T01 and T02. Approval alone is inert. Only the closed neutral TEST package may become eligible. No participant admission."
   },
   "authoritative_domain": "Temperament",
@@ -22,7 +22,7 @@
       "id": "actions",
       "path": "lib/new_you/temperament/candidates.ex",
       "symbol": "defp locked(",
-      "sha256": "1d40b6bb50845384baf46bff3544dfb697102bbfdd15fac8958b2da4172c4cea"
+      "sha256": "6d9aaa3b7eb3944fb103645549b56bab9d5d276c9e47001d3079f3ff3114d7af"
     },
     {
       "id": "package",
@@ -58,7 +58,7 @@
       "id": "authority",
       "path": "lib/new_you/identity/privileged_access.ex",
       "symbol": "def assessment_authority",
-      "sha256": "7ff945a44c3bc9fdf03b6fdc45acbd31c39c19e4afee3dbcdd6af209e1ee55ec"
+      "sha256": "82146e16a4b4cd32023b8d263adb4b879d9682c2caea5a5a9420ebc19a1f6dfe"
     },
     {
       "id": "grant",
@@ -70,7 +70,7 @@
       "id": "audit",
       "path": "lib/new_you/audit.ex",
       "symbol": "def record_candidate_event",
-      "sha256": "5f157dd5d058b1a5f20f5401591c3bbe8e77de7ec17bcd3529ab6f1413768ea5"
+      "sha256": "c310d7d6f09391dfafb6a740c1daebebe58cefff566875993adb4e34b36ec953"
     },
     {
       "id": "events",
@@ -112,7 +112,7 @@
       "id": "race",
       "path": "test/support/proof/declaration_fixtures.ex",
       "symbol": "pg_blocking_pids",
-      "sha256": "bddd21bc743a7b447a7bbb507a8d1f112dd6d000094cfbc01586a91af41421a4"
+      "sha256": "2a57326eb2f1bd7ee9ac25c98ad623da9578c61a0ad38ce66778f4c40da7a356"
     },
     {
       "id": "content_domain",
@@ -142,13 +142,13 @@
       "id": "publication",
       "path": "lib/new_you/temperament/publications.ex",
       "symbol": "defp resolve_locked",
-      "sha256": "36d51305df07513756793ecd23652ee73a70a6d17e14eb562f18987414bef06d"
+      "sha256": "5ed15fc489b99e9866130ed7a5b4aafed39609ea70e4b96d4b4cd3e5ba83132d"
     },
     {
       "id": "release",
       "path": "lib/new_you/content/assessment_release.ex",
       "symbol": "def approvals",
-      "sha256": "1d900e9117c77eef436b915386f233c0f429c3ce3bd8e104c7bb841077a30b43"
+      "sha256": "f42f6d0bc00751fa561f86e57c684dbd96cc3a646ebb6f28a5e7bcd70036d2c7"
     },
     {
       "id": "publication_ddl",
@@ -178,7 +178,7 @@
       "id": "publication_test",
       "path": "test/new_you/temperament/publications_test.exs",
       "symbol": "test \"AC005/018",
-      "sha256": "869a157c1e31f4dcd9beb77dfd3658dc0335c3a24f1e1f949fa7edf476d60822"
+      "sha256": "dffd29b097a72c8fa2d974345adfb017423da676d91ed0a5753a4867429bcfb5"
     },
     {
       "id": "publication_restart",
@@ -202,8 +202,8 @@
   "collaborating_domains": [
     {
       "domain": "Identity",
-      "interface": "PrivilegedAccess.assessment_authority/1 and current_authorship?/3, current_assessment_grants?/1",
-      "ownership": "Locks accounts, session, token and exact delegation. Requires current MFA step-up and grant version. Locks all recorded grants before checking expiry.",
+      "interface": "PrivilegedAccess.assessment_authority/1 and /3, current_authorship?/3, lock_assessment_stream/1 and current_assessment_grants?/2",
+      "ownership": "Locks all decision Accounts in order before grants. Checks current eligibility and exact grant versions after waits. Only the invoking actor needs a live session and step-up. A held author cannot prevent an eligible independent publisher from retiring or withdrawing the version.",
       "source_ids": [
         "authority",
         "grant"
@@ -212,7 +212,7 @@
     {
       "domain": "Content",
       "interface": "AssessmentReview.review/5 and approve/4, AssessmentRelease.approvals/2, record/1 and current?/1",
-      "ownership": "Content owns the content, editorial, English and Afrikaans reviews and decisions. Review binds access, scope, candidate ID, full package and request ID. Approval binds access, scope, request ID and digest. Temperament owns the methodology decisions. Owns bilingual publication and restriction facts for the neutral package.",
+      "ownership": "Content owns independent content, editorial, English and Afrikaans decisions. It requires the matching Temperament transition and checks the neutral package, exact version, reviews and its own lifecycle before recording a release or restriction.",
       "source_ids": [
         "content",
         "content_domain",
@@ -225,7 +225,7 @@
     {
       "domain": "Audit",
       "interface": "record_candidate_event/2 and require_candidate_event/2, record_publication/2 and publication_recorded?/1",
-      "ownership": "Checks source records and retains the attributable review and approval events without subject text. Writes a minimal receipt before the protected writes in their transaction.",
+      "ownership": "Checks review and approval sources. Requires both exact staged owner records and live publisher authority before recording evidence in the same transaction. No transition takes effect before commit.",
       "source_ids": [
         "audit",
         "events",
@@ -662,7 +662,7 @@
       ]
     },
     {
-      "summary": "The author Account orders publication, successor submission, restrictions and resolution. Identity locks the recorded grants before checking their expiry and rechecks publisher assurance after writes.",
+      "summary": "The author Account orders publication, successor submission, restrictions and resolution. Resolution discovers the decision actors and rechecks the selection after ordered Account locks. Identity checks grant expiry after lock waits and rechecks publisher assurance before commit.",
       "source_ids": [
         "owner",
         "publication",
@@ -988,9 +988,11 @@
         "AC004",
         "AC034",
         "AC042",
-        "AC081"
+        "AC081",
+        "MG-330-01",
+        "MG-330-02"
       ],
-      "proves": "Independent PostgreSQL orders, expiry, scoped approvals, owner rollback and duplicate commands.",
+      "proves": "Detached Audit and Content calls fail. PostgreSQL orders real holds against publication and resolution with active grants. Ended historical sessions preserve approvals. Held authors cannot block independent narrowing. Recovery compares all three durable records.",
       "limits": "No genuine activation, participant attempt, scheduling or external service.",
       "source_ids": [
         "publication_test",

@@ -7,7 +7,7 @@
     "WELL-326"
   ],
   "implementation_revision": {
-    "git_sha": "009fc55b5c64cd326eb1a92a6bd79e404bec0034",
+    "git_sha": "73514d1372c8e84ecdf518d851a4749313de8dab",
     "semantics": "FP-003 VS-01 T01 and T02. Only settled fixture Plan sources, current synthetic permission and scoped v0.1.1 copy allow the TEST journey."
   },
   "authoritative_domain": "Temperament",
@@ -592,7 +592,7 @@
       "id": "race",
       "path": "test/support/proof/declaration_fixtures.ex",
       "symbol": "def contend",
-      "sha256": "bddd21bc743a7b447a7bbb507a8d1f112dd6d000094cfbc01586a91af41421a4"
+      "sha256": "2a57326eb2f1bd7ee9ac25c98ad623da9578c61a0ad38ce66778f4c40da7a356"
     },
     {
       "id": "endpoint_test",
