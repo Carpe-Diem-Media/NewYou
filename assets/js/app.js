@@ -103,3 +103,32 @@ if (process.env.NODE_ENV === "development") {
     window.liveReloader = reloader
   })
 }
+
+const pending = document.querySelector("[data-methodology-pending]")
+if (pending) {
+  let confirmationTimer
+  const recovery = document.querySelector("#recover[hidden]")
+  document.addEventListener("submit", event => {
+    if (!event.target.matches("form[data-methodology]")) return
+    window.clearTimeout(confirmationTimer)
+    const token = event.target.dataset.recovery
+    if (token && recovery) {
+      document.querySelectorAll("form[data-recovery] button").forEach(button => {
+        button.disabled = true
+      })
+      recovery.elements.intent.value = token
+    }
+    pending.hidden = false
+    pending.scrollIntoView({block: "nearest"})
+    confirmationTimer = window.setTimeout(() => {
+      pending.textContent = pending.dataset.unknown
+      if (token && recovery) {
+        recovery.hidden = false
+        recovery.querySelector("button").focus()
+      }
+    }, 15000)
+  })
+  window.addEventListener("pageshow", event => {
+    if (event.persisted) window.location.replace(location.pathname)
+  })
+}

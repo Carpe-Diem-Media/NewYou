@@ -35,6 +35,8 @@ defmodule NewYou.Audit do
     resource NewYou.Audit.FixtureDisputeDisclosure
     resource NewYou.Audit.CandidateEvent
     resource NewYou.Audit.AssessmentPublication
+    resource NewYou.Audit.AssessmentDisclosure
+    resource NewYou.Audit.AssessmentDisclosureOutcome
   end
 
   @doc "Commit or replay the same minimised E1 attempt before the caller opens its protected source transaction."
@@ -65,8 +67,77 @@ defmodule NewYou.Audit do
 
   if Mix.env() == :test do
     require Ash.Query
-    alias NewYou.Audit.CandidateEvent
+    alias NewYou.Audit.{AssessmentDisclosure, AssessmentDisclosureOutcome, CandidateEvent}
     alias NewYou.Temperament.{CandidateReview, CandidateApproval}
+
+    # The committed admission itself is the E2 obligation until its one
+    # outcome exists. No job or browser state is needed to find interrupted sends.
+    @doc false
+    def pending_assessment_disclosures(candidate_id) do
+      AssessmentDisclosure
+      |> Ash.Query.filter(candidate_id == ^candidate_id and not exists(outcome, true))
+      |> Ash.Query.sort(id: :asc)
+      |> Ash.Query.limit(20)
+      |> Ash.Query.select([:id])
+      |> Ash.read(authorize?: false)
+      |> case do
+        {:ok, rows} -> {:ok, Enum.map(rows, & &1.id)}
+        error -> error
+      end
+    end
+
+    @doc false
+    def settle_assessment_disclosure(id, observation)
+        when observation in [:response_sent, :unknown] do
+      Ash.transact(AssessmentDisclosure, fn ->
+        admission =
+          AssessmentDisclosure |> Ash.Query.filter(id == ^id) |> Ash.Query.lock(:for_update)
+
+        with {:ok, %AssessmentDisclosure{}} <- Ash.read_one(admission, authorize?: false),
+             {:ok, result} <- append_observation(id, observation) do
+          Map.take(result, [:disclosure_id, :observation, :recorded_at])
+        else
+          _ -> {:error, :unavailable}
+        end
+      end)
+    end
+
+    defp append_observation(id, observation) do
+      case Ash.get(AssessmentDisclosureOutcome, id, authorize?: false, not_found_error?: false) do
+        {:ok, nil} ->
+          Ash.create(AssessmentDisclosureOutcome, %{disclosure_id: id, observation: observation},
+            action: :settle,
+            authorize?: false
+          )
+
+        {:ok, %{observation: ^observation}} = replay ->
+          replay
+
+        _ ->
+          {:error, :unavailable}
+      end
+    end
+
+    @doc false
+    def admit_assessment_disclosure(access, row, locale, fields) do
+      with true <- Ash.DataLayer.in_transaction?(NewYou.Audit.AssessmentDisclosure),
+           {:ok, auth} <- NewYou.Identity.PrivilegedAccess.assessment_authority(access),
+           true <- auth.author_id == row.author_id and auth.scope == access.scope,
+           true <- auth.scope not in [:en, :af] or Atom.to_string(auth.scope) == locale do
+        attrs =
+          Map.take(auth, [:actor_id, :author_id, :grant_id, :grant_version])
+          |> Map.merge(%{
+            candidate_id: row.id,
+            digest: row.digest,
+            locale: locale,
+            field_set: fields
+          })
+
+        Ash.create(NewYou.Audit.AssessmentDisclosure, attrs, action: :admit, authorize?: false)
+      else
+        _ -> {:error, :unavailable}
+      end
+    end
 
     @doc false
     def record_publication(access, attrs) do

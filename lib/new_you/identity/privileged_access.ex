@@ -199,6 +199,35 @@ defmodule NewYou.Identity.PrivilegedAccess do
 
   if Mix.env() == :test do
     @doc false
+    def assessment_scopes(credentials) do
+      case authenticated_actor_id(credentials) do
+        actor when is_binary(actor) ->
+          scopes = [:author, :methodology, :content, :en, :af, :editorial, :publish]
+
+          grants =
+            IdentityGrant
+            |> Ash.Query.filter(
+              subject_account_id == ^actor and state == :active and scope in ^scopes
+            )
+            |> Ash.Query.sort(:id)
+            |> Ash.Query.limit(16)
+            |> Ash.read!(authorize?: false)
+
+          for grant <- grants,
+              key = %{grant_id: grant.id, author_id: grant.target_account_id, scope: grant.scope},
+              access = Map.put(key, :credentials, credentials),
+              {:ok, {:ok, _}} <- [
+                Ash.transact(Account, fn -> assessment_authority(access, :inspect, []) end)
+              ] do
+            key
+          end
+
+        _ ->
+          []
+      end
+    end
+
+    @doc false
     def assessment_authority(access), do: assessment_authority(access, :review, [])
 
     # Include all immutable decision actors in the same ordered Account lock
@@ -212,7 +241,8 @@ defmodule NewYou.Identity.PrivilegedAccess do
       with {:ok, %{target: author, grant: grant, actor: actor, accounts: accounts}} <-
              authorize_locked(credentials, grant_id, author_id, :assessment_review, reviewer_ids),
            true <-
-             eligible?(author) or (grant.scope == :publish and stage in [:retired, :withdrawn]) do
+             eligible?(author) or
+               (grant.scope == :publish and stage in [:retired, :withdrawn, :inspect]) do
         auth = %{
           actor_id: actor.id,
           author_id: author.id,
@@ -221,7 +251,7 @@ defmodule NewYou.Identity.PrivilegedAccess do
           grant_version: grant.version
         }
 
-        if stage == :published,
+        if stage in [:published, :inspect],
           do: {:ok, Map.put(auth, :accounts, eligible_accounts(accounts))},
           else: {:ok, auth}
       else

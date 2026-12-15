@@ -37,6 +37,49 @@ if Mix.env() == :test do
 
     def eligible_version(_, _), do: @denied
 
+    # Discover the full Account lock set before the operator's session and grant.
+    # A concurrent publication changes the event and invalidates this read.
+    def inspect_version(access, nil) do
+      with {:ok, auth} <- PrivilegedAccess.assessment_authority(access, :inspect, []),
+           do: {:ok, Map.drop(auth, [:accounts]), :empty, nil}
+    end
+
+    def inspect_version(access, %{id: id, digest: digest, version: version}) do
+      with {:ok, events} <- history(id),
+           {:ok, ids} <- inspection_actors(Enum.find(events, &(&1.stage == :published))),
+           {:ok, auth} <- PrivilegedAccess.assessment_authority(access, :inspect, ids),
+           {:ok, current} <- history(id),
+           {:ok, ^ids} <- inspection_actors(Enum.find(current, &(&1.stage == :published))),
+           {:ok, %Candidate{digest: ^digest, version: ^version} = row} <-
+             Ash.get(Candidate, id, authorize?: false),
+           true <- row.author_id == auth.author_id,
+           state = inspection_state(row, current, auth.accounts),
+           {:ok, ^auth} <- PrivilegedAccess.assessment_authority(access, :inspect, ids) do
+        {:ok, Map.drop(auth, [:accounts]), state, if(current != [], do: hd(current).reviews)}
+      else
+        _ -> @denied
+      end
+    end
+
+    defp inspection_actors(nil), do: {:ok, []}
+
+    defp inspection_actors(event) do
+      with {:ok, ids} <- reviewer_ids(version_binding(event), :published),
+           do: {:ok, [event.actor_id | ids]}
+    end
+
+    defp inspection_state(row, events, accounts) do
+      stages = Enum.map(events, & &1.stage)
+
+      cond do
+        :withdrawn in stages -> :withdrawn
+        :retired in stages -> :retired
+        events == [] -> :unpublished
+        eligible?(row, Map.take(hd(events), @fields), accounts) -> :eligible
+        true -> :ineligible
+      end
+    end
+
     defp resolve(author, locale) do
       result =
         NewYou.Repo.without_query_telemetry(fn ->

@@ -6,7 +6,7 @@
     "WELL-221"
   ],
   "implementation_revision": {
-    "git_sha": "009fc55b5c64cd326eb1a92a6bd79e404bec0034",
+    "git_sha": "39325077b83cc6bc77a86e2a45cea9b0e9a9bfc8",
     "semantics": "Provider-disabled refund dispatch, recoverable capped reads, source-qualified excess, durable provider ID conflict classification and privacy-safe Entitlements convergence."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -908,7 +908,7 @@
       "id": "cleanup",
       "path": "test/support/proof/p8_05.ex",
       "symbol": "defp cleanup_fixture_refunds",
-      "sha256": "abb478e97587ed1907151b84e49c169a85ee4704bb516adbd156284e6365d636"
+      "sha256": "e2e50d4f2847502747de4d0cec1cbb90556bc801a1c7f24d31d5e69c2786ef9d"
     },
     {
       "id": "test",
