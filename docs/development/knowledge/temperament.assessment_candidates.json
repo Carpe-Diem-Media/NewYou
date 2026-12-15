@@ -1,13 +1,14 @@
 {
   "schema_version": 1,
   "capability_id": "temperament.assessment_candidates",
-  "purpose": "Record inert synthetic Assessment versions and exact scoped decisions in TEST.",
+  "purpose": "Record exact synthetic Assessment candidates, independent decisions, bilingual activation, current eligibility and restrictions in TEST.",
   "implementing_tickets": [
-    "WELL-328"
+    "WELL-328",
+    "WELL-330"
   ],
   "implementation_revision": {
-    "git_sha": "e70975359f22e7faa676411d3f8ec25bcd9fa9d0",
-    "semantics": "FP-003 VS-02 T01. Only the neutral synthetic source and review basis are eligible. No decision admits a participant or publishes a method."
+    "git_sha": "73514d1372c8e84ecdf518d851a4749313de8dab",
+    "semantics": "FP-003 VS-02 T01 and T02. Approval alone is inert. Only the closed neutral TEST package may become eligible. No participant admission."
   },
   "authoritative_domain": "Temperament",
   "sources": [
@@ -15,13 +16,13 @@
       "id": "owner",
       "path": "lib/new_you/temperament.ex",
       "symbol": "defdelegate create_candidate",
-      "sha256": "6cee6ba917a5324e4ce2ada07025d370873188bbc5cc5b6a833fbbdbaa3e2bd4"
+      "sha256": "c268b5684dedd5dfa6f1db9e35c5e22b34101ee96408fcb4a2be1ed21c05362f"
     },
     {
       "id": "actions",
       "path": "lib/new_you/temperament/candidates.ex",
       "symbol": "defp locked(",
-      "sha256": "03f657f228ed38a9e3817ca80fb20e0e2d48cef5cfcf7f7e21462c04d18fda95"
+      "sha256": "6d9aaa3b7eb3944fb103645549b56bab9d5d276c9e47001d3079f3ff3114d7af"
     },
     {
       "id": "package",
@@ -57,19 +58,19 @@
       "id": "authority",
       "path": "lib/new_you/identity/privileged_access.ex",
       "symbol": "def assessment_authority",
-      "sha256": "56ec376a11888f0ec9aa6d0909afb29079ce6d3c4fac610de21807cdba8c7bc2"
+      "sha256": "82146e16a4b4cd32023b8d263adb4b879d9682c2caea5a5a9420ebc19a1f6dfe"
     },
     {
       "id": "grant",
       "path": "lib/new_you/identity/identity_grant.ex",
       "symbol": "create :provision_fixture_assessment",
-      "sha256": "26db5b8b0e0bbc6b4053e88ab783e705f6b49f9be8d9fd4ebca61e12d2954dbe"
+      "sha256": "1d35dffa8a3bbcd5882983fb9a563735f5ff4f26b1625d86c733c1afdce5ab76"
     },
     {
       "id": "audit",
       "path": "lib/new_you/audit.ex",
       "symbol": "def record_candidate_event",
-      "sha256": "4c348a1fc923325016de3c564eb3f6e69b1a4c9857fd51457795e17524fd6a38"
+      "sha256": "c310d7d6f09391dfafb6a740c1daebebe58cefff566875993adb4e34b36ec953"
     },
     {
       "id": "events",
@@ -111,13 +112,13 @@
       "id": "race",
       "path": "test/support/proof/declaration_fixtures.ex",
       "symbol": "pg_blocking_pids",
-      "sha256": "bddd21bc743a7b447a7bbb507a8d1f112dd6d000094cfbc01586a91af41421a4"
+      "sha256": "2a57326eb2f1bd7ee9ac25c98ad623da9578c61a0ad38ce66778f4c40da7a356"
     },
     {
       "id": "content_domain",
       "path": "lib/new_you/content.ex",
       "symbol": "def review_identity_reconciliation",
-      "sha256": "d719189861a72e72fd99d7bf279ee91b6dce90c955d70422eca2c75b6dac615b"
+      "sha256": "966cb8dfd917834e5705dcec3ae388078b12ae57effd8f275ad8a7be7d343e03"
     },
     {
       "id": "content_review",
@@ -136,13 +137,73 @@
       "path": "priv/repo/migrations/20261214154257_well328_content_decisions.exs",
       "symbol": "content_independent_review",
       "sha256": "bcd6340c7bcc90210dc9f09937b493803da0533701d07ece0e38ea881acf599e"
+    },
+    {
+      "id": "publication",
+      "path": "lib/new_you/temperament/publications.ex",
+      "symbol": "defp resolve_locked",
+      "sha256": "5ed15fc489b99e9866130ed7a5b4aafed39609ea70e4b96d4b4cd3e5ba83132d"
+    },
+    {
+      "id": "release",
+      "path": "lib/new_you/content/assessment_release.ex",
+      "symbol": "def approvals",
+      "sha256": "f42f6d0bc00751fa561f86e57c684dbd96cc3a646ebb6f28a5e7bcd70036d2c7"
+    },
+    {
+      "id": "publication_ddl",
+      "path": "priv/repo/migrations/20261214185802_well330_assessment_publications.exs",
+      "symbol": "retained publication evidence requires forward recovery",
+      "sha256": "829424e618f604d95118fa76a853a2e9f240824b6a864ba3ef4dcb8b160060f1"
+    },
+    {
+      "id": "temperament_event",
+      "path": "lib/new_you/temperament/assessment_publication.ex",
+      "symbol": "create :record",
+      "sha256": "6687490ceffe624ff120680d9559c3483cbd74178515e4c9159d7f128c58a02c"
+    },
+    {
+      "id": "content_event",
+      "path": "lib/new_you/content/assessment_publication.ex",
+      "symbol": "create :record",
+      "sha256": "b22fa83363e432488f45d8f9d100c49e6bbd015bb7e92b6e84ac13c4dd9efc82"
+    },
+    {
+      "id": "audit_event",
+      "path": "lib/new_you/audit/assessment_publication.ex",
+      "symbol": "create :record",
+      "sha256": "eadb1f1495d041ac6318c41c595d41f667fecd1ee42e20e88793490a2c83a3a5"
+    },
+    {
+      "id": "publication_test",
+      "path": "test/new_you/temperament/publications_test.exs",
+      "symbol": "test \"AC005/018",
+      "sha256": "dffd29b097a72c8fa2d974345adfb017423da676d91ed0a5753a4867429bcfb5"
+    },
+    {
+      "id": "publication_restart",
+      "path": "test/proof/well330_restart.exs",
+      "symbol": "Temperament.eligible_version",
+      "sha256": "197e24e8c4ae8ce89608f7c7969fa5610e61d6cf37d3fcff338f816d829d0330"
+    },
+    {
+      "id": "publication_migration",
+      "path": "test/proof/well330_migration.exs",
+      "symbol": "Ecto.Migrator.down",
+      "sha256": "f643dd1a855863b275744ec84359fb130a759a1584e9d0a5e5fc7c780d28935e"
+    },
+    {
+      "id": "production_boundary",
+      "path": "test/proof/well330_release.exs",
+      "symbol": ":prod = Mix.env()",
+      "sha256": "78462a663287802abad6b884b36bf32586d3f363c9cb93f31dd9f3c2fd9b37cb"
     }
   ],
   "collaborating_domains": [
     {
       "domain": "Identity",
-      "interface": "PrivilegedAccess.assessment_authority/1 and current_authorship?/3",
-      "ownership": "Locks accounts, session, token and exact delegation. Requires current MFA step-up and grant version.",
+      "interface": "PrivilegedAccess.assessment_authority/1 and /3, current_authorship?/3, lock_assessment_stream/1 and current_assessment_grants?/2",
+      "ownership": "Locks all decision Accounts in order before grants. Checks current eligibility and exact grant versions after waits. Only the invoking actor needs a live session and step-up. A held author cannot prevent an eligible independent publisher from retiring or withdrawing the version.",
       "source_ids": [
         "authority",
         "grant"
@@ -150,23 +211,25 @@
     },
     {
       "domain": "Content",
-      "interface": "AssessmentReview.review/5 and approve/4",
-      "ownership": "Content owns the content, editorial, English and Afrikaans reviews and decisions. Review binds access, scope, candidate ID, full package and request ID. Approval binds access, scope, request ID and digest. Temperament owns the methodology decisions.",
+      "interface": "AssessmentReview.review/5 and approve/4, AssessmentRelease.approvals/2, record/1 and current?/1",
+      "ownership": "Content owns independent content, editorial, English and Afrikaans decisions. It requires the matching Temperament transition and checks the neutral package, exact version, reviews and its own lifecycle before recording a release or restriction.",
       "source_ids": [
         "content",
         "content_domain",
         "content_review",
         "content_approval",
-        "actions"
+        "actions",
+        "release"
       ]
     },
     {
       "domain": "Audit",
-      "interface": "record_candidate_event/2 and require_candidate_event/2",
-      "ownership": "Checks source records and retains the attributable review and approval events without subject text.",
+      "interface": "record_candidate_event/2 and require_candidate_event/2, record_publication/2 and publication_recorded?/1",
+      "ownership": "Checks review and approval sources. Requires both exact staged owner records and live publisher authority before recording evidence in the same transaction. No transition takes effect before commit.",
       "source_ids": [
         "audit",
-        "events"
+        "events",
+        "audit_event"
       ]
     }
   ],
@@ -243,6 +306,51 @@
       "source_ids": [
         "content",
         "content_approval"
+      ]
+    },
+    {
+      "domain": "Temperament",
+      "resource": "NewYou.Temperament.AssessmentPublication",
+      "actions": [
+        "read",
+        "record"
+      ],
+      "caller_boundary": "Private TEST transition under the author lock. The Domain records its exact immutable fact in the shared transaction.",
+      "source_ids": [
+        "temperament_event",
+        "publication",
+        "release",
+        "audit"
+      ]
+    },
+    {
+      "domain": "Content",
+      "resource": "NewYou.Content.AssessmentPublication",
+      "actions": [
+        "read",
+        "record"
+      ],
+      "caller_boundary": "Private TEST transition under the author lock. The Domain records its exact immutable fact in the shared transaction.",
+      "source_ids": [
+        "content_event",
+        "publication",
+        "release",
+        "audit"
+      ]
+    },
+    {
+      "domain": "Audit",
+      "resource": "NewYou.Audit.AssessmentPublication",
+      "actions": [
+        "read",
+        "record"
+      ],
+      "caller_boundary": "Private TEST transition under the author lock. The Domain records its exact immutable fact in the shared transaction.",
+      "source_ids": [
+        "audit_event",
+        "publication",
+        "release",
+        "audit"
       ]
     }
   ],
@@ -325,6 +433,114 @@
         "actions",
         "approval"
       ]
+    },
+    {
+      "module": "NewYou.Temperament",
+      "function": "publish_candidate",
+      "arity": 2,
+      "visibility": "internal",
+      "arguments": [
+        "Current scoped publisher access",
+        "Candidate ID, version, digest and five scoped review IDs"
+      ],
+      "returns": [
+        "{:ok, binding}",
+        "{:error, :unavailable}"
+      ],
+      "side_effects": [
+        "Publish the latest exact approved version when no other publication remains current."
+      ],
+      "caller_constraints": [
+        "Synthetic TEST only. Revalidate at use."
+      ],
+      "source_ids": [
+        "owner",
+        "publication",
+        "release",
+        "authority",
+        "audit"
+      ]
+    },
+    {
+      "module": "NewYou.Temperament",
+      "function": "retire_candidate",
+      "arity": 2,
+      "visibility": "internal",
+      "arguments": [
+        "Current scoped publisher access",
+        "Candidate ID, version, digest and five scoped review IDs"
+      ],
+      "returns": [
+        "{:ok, :retired}",
+        "{:error, :unavailable}"
+      ],
+      "side_effects": [
+        "Exclude new use and retain historical pins."
+      ],
+      "caller_constraints": [
+        "Synthetic TEST only. Revalidate at use."
+      ],
+      "source_ids": [
+        "owner",
+        "publication",
+        "release",
+        "authority",
+        "audit"
+      ]
+    },
+    {
+      "module": "NewYou.Temperament",
+      "function": "withdraw_candidate",
+      "arity": 2,
+      "visibility": "internal",
+      "arguments": [
+        "Current scoped publisher access",
+        "Candidate ID, version, digest and five scoped review IDs"
+      ],
+      "returns": [
+        "{:ok, :withdrawn}",
+        "{:error, :unavailable}"
+      ],
+      "side_effects": [
+        "Suppress current use even after retirement. Preserve history."
+      ],
+      "caller_constraints": [
+        "Synthetic TEST only. Revalidate at use."
+      ],
+      "source_ids": [
+        "owner",
+        "publication",
+        "release",
+        "authority",
+        "audit"
+      ]
+    },
+    {
+      "module": "NewYou.Temperament",
+      "function": "eligible_version",
+      "arity": 2,
+      "visibility": "internal",
+      "arguments": [
+        "Author UUID",
+        "en or af"
+      ],
+      "returns": [
+        "{:ok, resolution}",
+        "{:error, :unavailable}"
+      ],
+      "side_effects": [
+        "Resolve the latest publication after checking both owners and current grants. No admission or fallback."
+      ],
+      "caller_constraints": [
+        "Synthetic TEST only. Revalidate at use."
+      ],
+      "source_ids": [
+        "owner",
+        "publication",
+        "release",
+        "authority",
+        "audit"
+      ]
     }
   ],
   "persistence": [
@@ -368,6 +584,25 @@
       "source_ids": [
         "split"
       ]
+    },
+    {
+      "migration": "priv/repo/migrations/20261214185802_well330_assessment_publications.exs",
+      "tables": [
+        "temperament_assessment_publications",
+        "content_assessment_publications",
+        "audit_assessment_publications",
+        "identity_grants"
+      ],
+      "constraints": [
+        "immutable_candidate",
+        "identity_grants_scope",
+        "temperament_assessment_publications_transition_index",
+        "content_assessment_publications_candidate_id_fkey",
+        "audit_publication_stage"
+      ],
+      "source_ids": [
+        "publication_ddl"
+      ]
     }
   ],
   "request_flow": [
@@ -378,6 +613,16 @@
         "package",
         "actions",
         "content"
+      ]
+    },
+    {
+      "summary": "Start at Temperament.publish_candidate/2. Candidates checks scoped publisher access. Publications verifies the exact digest and reviews, then records Audit, Content and Temperament together. eligible_version/2 returns only the validated version binding and locale.",
+      "source_ids": [
+        "owner",
+        "publication",
+        "release",
+        "authority",
+        "audit"
       ]
     }
   ],
@@ -394,6 +639,16 @@
         "content_review",
         "split"
       ]
+    },
+    {
+      "summary": "Publisher authority is separate from methodology approval. The closed neutral vocabulary excludes unsupported specialist text. A grant replacement never validates an old decision. No participant data or purpose is processed.",
+      "source_ids": [
+        "owner",
+        "publication",
+        "release",
+        "authority",
+        "audit"
+      ]
     }
   ],
   "concurrency": [
@@ -405,6 +660,16 @@
         "ddl",
         "race"
       ]
+    },
+    {
+      "summary": "The author Account orders publication, successor submission, restrictions and resolution. Resolution discovers the decision actors and rechecks the selection after ordered Account locks. Identity checks grant expiry after lock waits and rechecks publisher assurance before commit.",
+      "source_ids": [
+        "owner",
+        "publication",
+        "release",
+        "authority",
+        "audit"
+      ]
     }
   ],
   "idempotency_retry": [
@@ -414,6 +679,16 @@
         "actions",
         "review",
         "approval"
+      ]
+    },
+    {
+      "summary": "One event per candidate and stage per owner. Replay the original exact command under current authority. Never select an earlier version after retirement or withdrawal.",
+      "source_ids": [
+        "owner",
+        "publication",
+        "release",
+        "authority",
+        "audit"
       ]
     }
   ],
@@ -428,6 +703,16 @@
         "ddl",
         "split",
         "migration"
+      ]
+    },
+    {
+      "summary": "Any write failure rolls back all three facts. Restrictions commit with direct Audit evidence and require no materializer. After lost acknowledgement, re-read committed facts and retry through the owner. Retained history requires forward migration.",
+      "source_ids": [
+        "owner",
+        "publication",
+        "release",
+        "authority",
+        "audit"
       ]
     }
   ],
@@ -468,7 +753,10 @@
       "submitted",
       "reviewed",
       "approved",
-      "historical"
+      "historical",
+      "published",
+      "retired",
+      "withdrawn"
     ],
     "transitions": [
       {
@@ -558,6 +846,78 @@
           "content",
           "split"
         ]
+      },
+      {
+        "from_state": "approved",
+        "to_state": "published",
+        "guards": [
+          "Current publisher, latest exact version, free slot, neutral pair and five approved scopes"
+        ],
+        "side_effects": [
+          "Activate the exact binding."
+        ],
+        "terminal": false,
+        "source_ids": [
+          "owner",
+          "publication",
+          "release",
+          "authority",
+          "audit"
+        ]
+      },
+      {
+        "from_state": "published",
+        "to_state": "retired",
+        "guards": [
+          "Scoped publisher and exact active binding"
+        ],
+        "side_effects": [
+          "Stop new eligibility and preserve pins."
+        ],
+        "terminal": false,
+        "source_ids": [
+          "owner",
+          "publication",
+          "release",
+          "authority",
+          "audit"
+        ]
+      },
+      {
+        "from_state": "published",
+        "to_state": "withdrawn",
+        "guards": [
+          "Scoped publisher and exact binding"
+        ],
+        "side_effects": [
+          "Suppress use and retain provenance."
+        ],
+        "terminal": true,
+        "source_ids": [
+          "owner",
+          "publication",
+          "release",
+          "authority",
+          "audit"
+        ]
+      },
+      {
+        "from_state": "retired",
+        "to_state": "withdrawn",
+        "guards": [
+          "Scoped publisher and exact historical binding"
+        ],
+        "side_effects": [
+          "Record exceptional suppression without changing later versions."
+        ],
+        "terminal": true,
+        "source_ids": [
+          "owner",
+          "publication",
+          "release",
+          "authority",
+          "audit"
+        ]
       }
     ]
   },
@@ -614,10 +974,72 @@
         "ddl",
         "split"
       ]
+    },
+    {
+      "path": "test/new_you/temperament/publications_test.exs",
+      "cases": [
+        "AC005",
+        "AC006",
+        "AC018",
+        "AC033",
+        "AC063",
+        "AC076",
+        "AC001",
+        "AC004",
+        "AC034",
+        "AC042",
+        "AC081",
+        "MG-330-01",
+        "MG-330-02"
+      ],
+      "proves": "Detached Audit and Content calls fail. PostgreSQL orders real holds against publication and resolution with active grants. Ended historical sessions preserve approvals. Held authors cannot block independent narrowing. Recovery compares all three durable records.",
+      "limits": "No genuine activation, participant attempt, scheduling or external service.",
+      "source_ids": [
+        "publication_test",
+        "publication"
+      ]
+    },
+    {
+      "path": "test/proof/well330_restart.exs",
+      "cases": [
+        "AC006",
+        "AC033",
+        "AC081"
+      ],
+      "proves": "A new BEAM reads committed bindings and replays commands after acknowledgement loss.",
+      "limits": "No genuine activation, participant attempt, scheduling or external service.",
+      "source_ids": [
+        "publication_restart",
+        "publication"
+      ]
+    },
+    {
+      "path": "test/proof/well330_migration.exs",
+      "cases": [
+        "AC049"
+      ],
+      "proves": "Populated migration, retained decisions, rejected duplicate and mismatched digest, rollback guard and non-resurrection.",
+      "limits": "No genuine activation, participant attempt, scheduling or external service.",
+      "source_ids": [
+        "publication_migration",
+        "publication"
+      ]
+    },
+    {
+      "path": "test/proof/well330_release.exs",
+      "cases": [
+        "AC055"
+      ],
+      "proves": "Compiled production modules omit fixture authority and publication commands.",
+      "limits": "No genuine activation, participant attempt, scheduling or external service.",
+      "source_ids": [
+        "production_boundary",
+        "publication"
+      ]
     }
   ],
   "proof_limitations": [
-    "Neutral TEST subjects only. Approval has no publication, scoring, reporting, commercial or clinical effect. Restart uses the same durable database. No pre-existing published Assessment versions exist in this schema."
+    "Synthetic TEST only. Ordinary retirement retains version pins. Attempt continuation belongs to VS-03. Genuine source and specialist rights, real remedies, release and independent review remain separate."
   ],
   "follow_up_tickets": []
 }

@@ -199,24 +199,85 @@ defmodule NewYou.Identity.PrivilegedAccess do
 
   if Mix.env() == :test do
     @doc false
-    def assessment_authority(%{
-          credentials: credentials,
-          grant_id: grant_id,
-          author_id: author_id
-        }) do
-      with {:ok, %{target: author, grant: grant, actor: actor}} <-
-             authorize_locked(credentials, grant_id, author_id, :assessment_review),
-           true <- eligible?(author) do
-        {:ok,
-         %{
-           actor_id: actor.id,
-           author_id: author.id,
-           scope: grant.scope,
-           grant_id: grant.id,
-           grant_version: grant.version
-         }}
+    def assessment_authority(access), do: assessment_authority(access, :review, [])
+
+    # Include all immutable decision actors in the same ordered Account lock
+    # set as the caller, before session or grant locks. Only the invoking
+    # publisher needs a current session. Narrowing requires no target consent.
+    def assessment_authority(
+          %{credentials: credentials, grant_id: grant_id, author_id: author_id},
+          stage,
+          reviewer_ids
+        ) do
+      with {:ok, %{target: author, grant: grant, actor: actor, accounts: accounts}} <-
+             authorize_locked(credentials, grant_id, author_id, :assessment_review, reviewer_ids),
+           true <-
+             eligible?(author) or (grant.scope == :publish and stage in [:retired, :withdrawn]) do
+        auth = %{
+          actor_id: actor.id,
+          author_id: author.id,
+          scope: grant.scope,
+          grant_id: grant.id,
+          grant_version: grant.version
+        }
+
+        if stage == :published,
+          do: {:ok, Map.put(auth, :accounts, eligible_accounts(accounts))},
+          else: {:ok, auth}
       else
         _ -> unavailable()
+      end
+    end
+
+    @doc false
+    def lock_assessment_stream(ids) do
+      with true <- Ash.DataLayer.in_transaction?(Account),
+           {:ok, accounts} <- lock_accounts(ids) do
+        {:ok, eligible_accounts(accounts)}
+      else
+        _ -> unavailable()
+      end
+    end
+
+    # Keep Account data inside Identity. Only eligible, locked IDs can
+    # support a recorded decision in this transaction.
+    defp eligible_accounts(accounts) do
+      for {id, account} <- accounts,
+          eligible?(account),
+          into: %{},
+          do: {id, Map.take(account, [:id])}
+    end
+
+    @doc false
+    def current_assessment_grants?(decisions, accounts) do
+      # Evaluate time only after the last lock wait, including when an earlier
+      # delegation expires while another grant is being revoked.
+      ids = Enum.map(decisions, & &1.grant_id)
+
+      query =
+        IdentityGrant
+        |> Ash.Query.filter(id in ^ids)
+        |> Ash.Query.sort(:id)
+        |> Ash.Query.lock(:for_update)
+
+      with true <- Ash.DataLayer.in_transaction?(Account),
+           {:ok, grants} <- Ash.read(query, authorize?: false) do
+        by_id = Map.new(grants, &{&1.id, &1})
+
+        Enum.all?(decisions, &current_decision?(&1, by_id, accounts))
+      else
+        _ -> false
+      end
+    end
+
+    defp current_decision?(decision, grants, accounts) do
+      with %{id: _} = actor <- accounts[decision.actor_id],
+           %{id: _} = author <- accounts[decision.author_id],
+           %IdentityGrant{} = grant <- grants[decision.grant_id] do
+        grant.version == decision.grant_version and
+          grant.scope == decision.scope and valid_grant?(grant, actor, author, :assessment_review)
+      else
+        _ -> false
       end
     end
 

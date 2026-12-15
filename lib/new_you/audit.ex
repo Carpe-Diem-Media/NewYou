@@ -34,6 +34,7 @@ defmodule NewYou.Audit do
     resource NewYou.Audit.PricingAttempt
     resource NewYou.Audit.FixtureDisputeDisclosure
     resource NewYou.Audit.CandidateEvent
+    resource NewYou.Audit.AssessmentPublication
   end
 
   @doc "Commit or replay the same minimised E1 attempt before the caller opens its protected source transaction."
@@ -66,6 +67,34 @@ defmodule NewYou.Audit do
     require Ash.Query
     alias NewYou.Audit.CandidateEvent
     alias NewYou.Temperament.{CandidateReview, CandidateApproval}
+
+    @doc false
+    def record_publication(access, attrs) do
+      with true <- Ash.DataLayer.in_transaction?(NewYou.Audit.AssessmentPublication),
+           true <- NewYou.Temperament.Publications.recorded?(attrs),
+           true <- NewYou.Content.AssessmentRelease.recorded?(attrs),
+           {:ok, %{scope: :publish} = auth} <-
+             NewYou.Identity.PrivilegedAccess.assessment_authority(access, attrs.stage, []),
+           true <-
+             Map.take(attrs, [:actor_id, :author_id, :grant_id, :grant_version]) ==
+               Map.drop(auth, [:scope, :accounts]) do
+        Ash.create(NewYou.Audit.AssessmentPublication, attrs, action: :record, authorize?: false)
+      end
+    end
+
+    @doc false
+    def publication_recorded?(attrs) do
+      query =
+        Ash.Query.filter(
+          NewYou.Audit.AssessmentPublication,
+          candidate_id == ^attrs.candidate_id and stage == ^attrs.stage
+        )
+
+      case Ash.read_one(query, authorize?: false) do
+        {:ok, %{} = event} -> Map.take(event, Map.keys(attrs)) == attrs
+        _ -> false
+      end
+    end
 
     @doc false
     def record_candidate_event(%resource{} = review, stage)
