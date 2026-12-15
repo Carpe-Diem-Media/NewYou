@@ -8,7 +8,7 @@
     "WELL-333"
   ],
   "implementation_revision": {
-    "git_sha": "553268ff8e71ad9e34fe39452b8d1680f95d62b1",
+    "git_sha": "a149556f11f7a2d6c8420482d0de16aa52038192",
     "semantics": "FP-003 VS-02 T01 through T03. Synthetic TEST only. The operator can inspect and act on exact versions. A disclosure admission records no participant use or delivery confirmation."
   },
   "authoritative_domain": "Temperament",
@@ -221,7 +221,7 @@
       "id": "interface",
       "path": "lib/new_you_web/controllers/methodology_html.ex",
       "symbol": "def show(",
-      "sha256": "cbe800b29f4aa10aa994937ae4106bc60de90e659c2f15f25a1541575de37e06"
+      "sha256": "2eb83213b614d1e147dc5271bdb00aba65d4a298beee283f614e67aabd13de20"
     },
     {
       "id": "disclosure",
