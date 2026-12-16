@@ -30,6 +30,28 @@ try do
 
       IO.puts("S1_COMPLETED")
 
+    ["preserve", cycle] ->
+      %{deadline: deadline, claim_id: ^cycle} = Ash.get!(Attempt, id, authorize?: false)
+      Process.put({Temperament.Attempts, :clock}, DateTime.add(deadline, 1, :microsecond))
+
+      preserve = fn claim ->
+        NewYou.Proof.PlanPaymentObservation.produce(%{
+          scope: :assessment_technical_failure,
+          attempt_id: id,
+          claim_id: claim
+        })
+        |> Temperament.preserve_attempt()
+      end
+
+      {:error, :unavailable} = preserve.(Ecto.UUID.generate())
+      {:ok, %{state: :recovery_required}} = preserve.(cycle)
+      {:error, :unavailable} = Temperament.Attempts.expire(id)
+
+      {:ok, [{{_, ^id}, {:error, :unavailable}}]} =
+        NewYou.Communications.run_assessment_reminders(nil)
+
+      IO.puts("S1_COMPLETED")
+
     "reconcile" ->
       {:ok, [{{_, ^id}, {:ok, :closed}}]} = NewYou.Communications.run_assessment_reminders(nil)
       {:ok, :closed} = Temperament.Attempts.reconcile(id)

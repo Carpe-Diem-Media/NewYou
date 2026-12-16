@@ -409,6 +409,13 @@ defmodule NewYou.Temperament.AttemptsTest do
       assert {:error, _} =
                Ash.transact(PlanRight, fn -> Entitlements.release_assessment(x.id, first) end)
 
+      for attempt <- [a, b] do
+        stale =
+          proof(%{scope: :assessment_technical_failure, attempt_id: attempt.id, claim_id: first})
+
+        assert @denied = Temperament.preserve_attempt(stale)
+      end
+
       assert credit(p) == %{x | claim_id: second}
       assert @denied = Temperament.resume_attempt(p.credentials, a.id)
       assert {:ok, %{answers: %{"q1" => "o2"}}} = Temperament.resume_attempt(p.credentials, b.id)
@@ -672,9 +679,9 @@ defmodule NewYou.Temperament.AttemptsTest do
   alias NewYou.Commerce.OfferFixtures, as: Offers
   alias NewYou.Commerce.{OfferAdmission, AssessmentAdmissions}
 
-  for first <- [:preserve, :correction] do
+  for first <- [:preserve, :correction, :suspension, :settlement] do
     @first first
-    test "MG-341-02 #{@first} first, only a closed obligation clears the active fence" do
+    test "MG-341-02A #{@first} first, only a closed obligation clears the active fence" do
       P813HoldFixture.with_fixture(fn finance ->
         paid_attempt(3600, fn p, r, f ->
           assert {:ok, a} = Temperament.start_attempt(p.credentials, r)
@@ -689,15 +696,28 @@ defmodule NewYou.Temperament.AttemptsTest do
 
           preserve = fn -> Temperament.preserve_attempt(evidence) end
           apply_refund = approved_refund(finance, f.paid)
+
+          if @first == :suspension do
+            suspended = Ash.update!(x, %{}, action: :suspend_component, authorize?: false)
+            assert {:ok, %{state: :recovery_required}} = preserve.()
+            assert_held(p, r, a, %{x | state: :suspended})
+            Ash.update!(suspended, %{}, action: :restore_component, authorize?: false)
+          end
+
           refund_id = order_correction(@first, preserve, apply_refund)
           refund = Ash.get!(Commerce.FixtureRefund, refund_id, authorize?: false)
           assert refund.state == :owed
           assert credit(p) == x
+          if @first == :correction, do: assert_held(p, r, a, x)
           assert :ok = PaidFixtureBundle.settle!(f.paid, refund)
           assert @denied = preserve.()
           assert credit(p) == %{x | state: :ended}
 
-          if @first == :preserve do
+          if @first == :settlement do
+            assert [%{state: :active, recovery_required: false}] = rows(Attempt, p)
+            shift(a, 721)
+            assert {:ok, :expired} = Temperament.Attempts.expire(a.id)
+          else
             assert %{status: :ok, marker: :s1_completed, cleanup: :confirmed} =
                      restart(p, a, "reconcile")
 
@@ -708,16 +728,29 @@ defmodule NewYou.Temperament.AttemptsTest do
 
             assert @denied = Temperament.Attempts.expire(a.id)
             assert credit(p) == %{x | state: :ended}
-          else
-            assert [%{state: :active, recovery_required: false}] = rows(Attempt, p)
-            shift(a, 721)
-            assert {:ok, :expired} = Temperament.Attempts.expire(a.id)
           end
 
           assert_new_admission(p, r, a)
         end)
       end)
     end
+  end
+
+  defp assert_held(p, r, a, x) do
+    assert [held] = rows(Attempt, p)
+    assert held.recovery_required and held.state == :active
+    assert held.claim_id == x.claim_id and held.deadline == a.deadline
+    assert @denied = Temperament.save_progress(p.credentials, a.id, edit(a, 1, %{"q1" => "o2"}))
+    assert @denied = Temperament.resume_attempt(p.credentials, a.id)
+
+    assert @denied =
+             Temperament.start_attempt(p.credentials, %{r | operation_id: Ecto.UUID.generate()})
+
+    assert %{status: :ok, marker: :s1_completed, cleanup: :confirmed} =
+             restart(p, a, ["preserve", x.claim_id])
+
+    assert rows(Attempt, p) == [held]
+    assert credit(p) == x
   end
 
   defp order_correction(:preserve, preserve, apply_refund) do
@@ -729,9 +762,14 @@ defmodule NewYou.Temperament.AttemptsTest do
   end
 
   defp order_correction(:correction, preserve, apply_refund) do
-    assert {{:ok, %{refund_id: id}}, @denied} =
+    assert {{:ok, %{refund_id: id}}, {:ok, %{state: :recovery_required}}} =
              contend_at_commit(refund_holder(:refund, apply_refund), preserve)
 
+    id
+  end
+
+  defp order_correction(first, _, apply_refund) when first in [:suspension, :settlement] do
+    assert {:ok, %{refund_id: id}} = apply_refund.()
     id
   end
 

@@ -75,7 +75,7 @@ if Mix.env() == :test do
 
     defp preserve_locked(id, cycle) do
       with {:ok, %{claim_id: ^cycle} = source} <- Ash.get(Attempt, id, authorize?: false),
-           {:ok, _} <- claim_source(source),
+           {:ok, :outstanding} <- claim_source(source),
            {:ok, %{state: :active, claim_id: ^cycle} = row} <-
              Ash.get(Attempt, id, lock: :for_update, authorize?: false),
            {:ok, _} <- Ash.update(row, %{}, action: :preserve, authorize?: false) do
@@ -86,7 +86,7 @@ if Mix.env() == :test do
     end
 
     defp claim_source(row) do
-      Entitlements.locked_attempt_source(
+      Entitlements.locked_attempt_claim(
         row.purchase_id,
         {row.recipient_id, row.right_id, row.claim_id}
       )

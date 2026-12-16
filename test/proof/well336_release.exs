@@ -11,7 +11,7 @@ for {module, function, arity} <- [
       {NewYou.Communications, :assessment_warning, 2},
       {NewYou.Communications, :run_assessment_reminders, 1},
       {NewYou.Communications, :execute_assessment_warning, 1},
-      {NewYou.Entitlements, :locked_attempt_source, 2},
+      {NewYou.Entitlements, :locked_attempt_claim, 2},
       {NewYou.Entitlements, :locked_attempt_source, 1}
     ] do
   true = Code.ensure_loaded?(module)
