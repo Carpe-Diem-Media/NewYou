@@ -7,7 +7,7 @@
     "WELL-336"
   ],
   "implementation_revision": {
-    "git_sha": "a5354e27d246708befa4cab2322adeb13ae14bc9",
+    "git_sha": "bf7566d5d5a6ba7dc48fb9b9e8aa802ad80fb6ac",
     "semantics": "FP-003 VS-03 T01 only. One exact original paid component, neutral publication and scoped synthetic participant. No claim or external delivery."
   },
   "sources": [
@@ -21,19 +21,19 @@
       "id": "attempt",
       "path": "lib/new_you/temperament/attempt.ex",
       "symbol": "create :start",
-      "sha256": "b12148cae03b761161a092494efbc2e88200b1cc834bc4f590f81c88bd264338"
+      "sha256": "578b0963b5eec913e706161311d49c1eadee385164296a48d1dcf1ef42f8197d"
     },
     {
       "id": "owner",
       "path": "lib/new_you/temperament/attempts.ex",
       "symbol": "def start_attempt",
-      "sha256": "9ff78502924b776b33843711408d91e4762fc7275ed27ab4b89ec7614421d287"
+      "sha256": "fe9ce6451488de34007616bbff875ed3a01c38823ed9f5bc0b9b4db3647688bb"
     },
     {
       "id": "pin",
       "path": "lib/new_you/temperament/publications.ex",
       "symbol": "def pinned",
-      "sha256": "6c00e6d0e8de9f7cc2a86cbc85ed8cc28176e82c7f8085dbbd86b1a2ff57285f"
+      "sha256": "b7c17f410641b6c2ddafb50935b3445afee10a365797d702abf15f800276a2a1"
     },
     {
       "id": "proof",
@@ -63,7 +63,7 @@
       "id": "credit",
       "path": "lib/new_you/entitlements.ex",
       "symbol": "def locked_attempt_source",
-      "sha256": "f331f6c5ac39587af025defe0ef7ca864cfbdf5bb1821090d537dc96d351f639"
+      "sha256": "3d586e2d00fd726e446fb68412b19ab70645a56e602e6dab70480849b59628dd"
     },
     {
       "id": "purchase",
@@ -81,7 +81,7 @@
       "id": "inbox",
       "path": "lib/new_you/communications.ex",
       "symbol": "def run_assessment_reminders",
-      "sha256": "5d28a8a77b44714da1aaad25b773a76f3075875df0d176f44a50c089b9b9548b"
+      "sha256": "7239d343f302b10641eb8a418ef083a6db5d7a17edbfb32043a444a0988bfe00"
     },
     {
       "id": "unclaimed",
@@ -99,25 +99,43 @@
       "id": "test",
       "path": "test/new_you/temperament/attempts_test.exs",
       "symbol": "RACE-01",
-      "sha256": "cea878beb2c29fa35259a2c47d43c887a10bfacfda7912bf262d57eec22eb8e3"
+      "sha256": "ff966a420ee8f799055404080286cbfa46ded7543e5757b10c6f5cf86536eba8"
     },
     {
       "id": "restart",
       "path": "test/proof/well336_restart.exs",
       "symbol": "S1_COMPLETED",
-      "sha256": "437ab9b473afca7135bdd1a6a4f33627762d641a548af2a36d294ae64605e5ca"
+      "sha256": "ac8863fa9a65c7c7e7761d329157f69c9dd8efc2106504f7bc4759ab0f7fe3fd"
     },
     {
       "id": "migration",
       "path": "test/proof/well336_migration.exs",
       "symbol": "Ecto.Migrator.down",
-      "sha256": "7d7eb5fffbdb3ca91b8b4844a38ae3a46cf419204c9dadec9946c8589dda9f11"
+      "sha256": "afd9f6e72d5cebb6883b1a2304392de791d2fecfba2cc88386cde5b789ebded2"
     },
     {
       "id": "release",
       "path": "test/proof/well336_release.exs",
       "symbol": "function_exported?",
-      "sha256": "b177b36fe7a596573e3a0103969e244e12966ae58cf47234394e3407d2b15962"
+      "sha256": "566750adc27e0c8e98dcbb1487fbfe4cbc1f4cdf885dc910c3096d812093b179"
+    },
+    {
+      "id": "delivery",
+      "path": "lib/new_you/communications/assessment_inbox.ex",
+      "symbol": "def execute",
+      "sha256": "f33a1a0e7c7ffb1fcb3fada0b4e19339c96777a177e7923b596d2c451adbff70"
+    },
+    {
+      "id": "receipt",
+      "path": "lib/new_you/communications/assessment_reminder.ex",
+      "symbol": "create :resolve",
+      "sha256": "180d2755f032aeb962fbd3c9370a777525ae988c6d609d266d7d1aa92699487b"
+    },
+    {
+      "id": "transfer",
+      "path": "priv/repo/migrations/20261216051839_well336_reminder_owner.exs",
+      "symbol": "communications_assessment_reminders",
+      "sha256": "0405d9efcbb5c1098e89e8bfa13c11a6f18d21dc4b940e6e4f5fa1c4123fd6a8"
     }
   ],
   "collaborating_domains": [
@@ -164,9 +182,12 @@
     {
       "domain": "Communications",
       "interface": "run_assessment_reminders",
-      "ownership": "Bounded TEST inbox posting and effective expiry. No remote provider.",
+      "ownership": "Own the inbox item and reconcile posting or suppression. Erase it with its originating attempt. No external delivery.",
       "source_ids": [
-        "inbox"
+        "inbox",
+        "delivery",
+        "receipt",
+        "transfer"
       ]
     }
   ],
@@ -267,6 +288,29 @@
         "inbox",
         "owner"
       ]
+    },
+    {
+      "module": "NewYou.Communications",
+      "function": "execute_assessment_warning",
+      "arity": 1,
+      "visibility": "internal",
+      "arguments": [
+        "Attempt ID"
+      ],
+      "returns": [
+        "{:ok, :posted}",
+        "{:error, :unavailable}"
+      ],
+      "side_effects": [
+        "Resolve a due item once. Suppression discloses no source detail."
+      ],
+      "caller_constraints": [
+        "Synthetic TEST only."
+      ],
+      "source_ids": [
+        "inbox",
+        "delivery"
+      ]
     }
   ],
   "tests": [
@@ -283,9 +327,13 @@
         "AC022/023/024/061",
         "AC027/028",
         "AC009/062",
-        "AC043/047/067/084"
+        "AC043/047/067/084",
+        "MG-336-01",
+        "MG-336-02",
+        "MG-336-03",
+        "MG-336-04"
       ],
-      "proves": "Committed contention, rollback, exact right, denial, current recipient, effective expiry, original pin, redaction and bounded work.",
+      "proves": "Retired exact retry, terminal and reversible decisions, receipt rollback, grant expiry across PostgreSQL waits, deadline microseconds, isolated reconciliation, first-write withdrawal races and continuation past 16 unavailable items.",
       "limits": "Bounded T01 proof only. No paid release or FLOW-03 certification.",
       "source_ids": [
         "test",
@@ -310,7 +358,7 @@
       "cases": [
         "AC049"
       ],
-      "proves": "Populated migration and guarded rollback.",
+      "proves": "Preserve existing rights, attempts and all three legacy reminder states. Reject destructive rollback with retained work.",
       "limits": "Bounded T01 proof only. No paid release or FLOW-03 certification.",
       "source_ids": [
         "migration",
@@ -356,6 +404,20 @@
       "source_ids": [
         "attempts"
       ]
+    },
+    {
+      "migration": "priv/repo/migrations/20261216051839_well336_reminder_owner.exs",
+      "tables": [
+        "communications_assessment_reminders",
+        "temperament_attempts"
+      ],
+      "constraints": [
+        "assessment_reminder_outcome",
+        "communications_assessment_reminders_attempt_id_fkey"
+      ],
+      "source_ids": [
+        "transfer"
+      ]
     }
   ],
   "follow_up_tickets": [],
@@ -367,13 +429,25 @@
         "read",
         "start",
         "expire",
-        "resolve_warning",
         "erase"
       ],
       "caller_boundary": "Deny direct caller access. Only the TEST owner exposes mutations.",
       "source_ids": [
         "attempt",
         "owner"
+      ]
+    },
+    {
+      "domain": "Communications",
+      "resource": "NewYou.Communications.AssessmentReminder",
+      "actions": [
+        "read",
+        "resolve"
+      ],
+      "caller_boundary": "Only the TEST inbox records a terminal decision, keyed by attempt.",
+      "source_ids": [
+        "delivery",
+        "receipt"
       ]
     }
   ],
@@ -413,18 +487,23 @@
   ],
   "idempotency_retry": [
     {
-      "summary": "An exact active operation can replay. A duplicate inbox post reuses its durable state.",
+      "summary": "Only an exact active operation can recover across retirement. Recheck the pin and recipient after lock waits. Duplicate posts reuse the same inbox item.",
       "source_ids": [
         "owner",
-        "attempt"
+        "pin",
+        "delivery",
+        "receipt"
       ]
     }
   ],
   "failure_recovery": [
     {
-      "summary": "A failed insert leaves no reminder. Retry a due sweep after interruption. Re-read committed inbox state after unknown acknowledgement.",
+      "summary": "The attempt carries its due time atomically. Unavailable authority, reversible restriction or failed posting leaves it retryable. Ended rights and withdrawn versions suppress delivery. Resume with the last warning time and ID.",
       "source_ids": [
         "owner",
+        "credit",
+        "pin",
+        "delivery",
         "inbox",
         "restart"
       ]
@@ -485,16 +564,16 @@
         "from_state": "active",
         "to_state": "active",
         "guards": [
-          "Due, current and before deadline"
+          "Due, before deadline and current owner decision available"
         ],
         "side_effects": [
-          "Post once to the synthetic inbox."
+          "Communications posts once or records terminal obsolescence."
         ],
         "terminal": false,
         "source_ids": [
           "owner",
-          "purpose",
-          "attempt"
+          "delivery",
+          "receipt"
         ]
       },
       {
@@ -504,7 +583,7 @@
           "At or beyond deadline"
         ],
         "side_effects": [
-          "Suppress the reminder without changing the credit."
+          "Close inbox access and pending work without changing the credit."
         ],
         "terminal": true,
         "source_ids": [
