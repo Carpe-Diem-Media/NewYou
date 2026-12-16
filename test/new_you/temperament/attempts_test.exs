@@ -420,7 +420,8 @@ defmodule NewYou.Temperament.AttemptsTest do
       suspended = Ash.update!(held, %{}, action: :suspend_component, authorize?: false)
       assert @denied = Temperament.save_progress(p.credentials, a.id, edit(a, 0, %{"q1" => "o1"}))
       assert @denied = Temperament.resume_attempt(p.credentials, a.id)
-      assert held == Ash.update!(suspended, %{}, action: :restore_component, authorize?: false)
+      Ash.update!(suspended, %{}, action: :restore_component, authorize?: false)
+      assert held == credit(p)
       assert %{status: :ok, marker: :s1_completed, cleanup: :confirmed} = child.("retry")
       assert held == credit(p)
 
