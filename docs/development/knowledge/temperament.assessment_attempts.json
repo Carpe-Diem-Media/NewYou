@@ -8,7 +8,7 @@
     "WELL-341"
   ],
   "implementation_revision": {
-    "git_sha": "f440680478d88bff75c3bb359045cf501a68e427",
+    "git_sha": "2a6cbdf928cff6f9993f72988f16ce9e4a77bffd",
     "semantics": "FP-003 VS-03 T01 and T02. TEST only. DEC-331 keeps ordinary refunds open after first save."
   },
   "sources": [
@@ -100,7 +100,7 @@
       "id": "test",
       "path": "test/new_you/temperament/attempts_test.exs",
       "symbol": "RACE-01",
-      "sha256": "03c707d11099aeaf35b5058cae3dba70a7c6ad1c0b0e50f53192039a316643db"
+      "sha256": "e3c4428e29b38db2ea454783f8a45704a884d67d797f174ac666d3fdeb2371d6"
     },
     {
       "id": "restart",
