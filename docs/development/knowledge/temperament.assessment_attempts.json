@@ -8,7 +8,7 @@
     "WELL-341"
   ],
   "implementation_revision": {
-    "git_sha": "72464e4ac62ec128b7c770cd56e3f37a8e970a51",
+    "git_sha": "dfab00781b82e555be2dcbf8e9730f0077e931ee",
     "semantics": "FP-003 VS-03 T01 and T02. TEST only. DEC-331 keeps ordinary refunds open after first save."
   },
   "sources": [
@@ -28,7 +28,7 @@
       "id": "owner",
       "path": "lib/new_you/temperament/attempts.ex",
       "symbol": "def start_attempt",
-      "sha256": "beddca2d19cfd80e60ddd829ea3d2fb24b3527f5ee92e25f60169a1be58aff7c"
+      "sha256": "c8166cb8428ca9dafbef80c1eecd33e6a0c3b42d9528454fe4b6e8ac03f4535c"
     },
     {
       "id": "pin",
@@ -64,7 +64,7 @@
       "id": "credit",
       "path": "lib/new_you/entitlements.ex",
       "symbol": "def locked_attempt_source",
-      "sha256": "541daa30d9d634dce06a7521b72a066d907e519026fb09741a7e9793378769c1"
+      "sha256": "4c9e9f2a23623c5435f1825ff183210a12df81274a8d787924a78472ae4d5135"
     },
     {
       "id": "purchase",
@@ -100,7 +100,7 @@
       "id": "test",
       "path": "test/new_you/temperament/attempts_test.exs",
       "symbol": "RACE-01",
-      "sha256": "b600308f91a1480b72217019153aeee5063cd185da2cc4d2152df565a537ffe1"
+      "sha256": "30981179258ee0c003e89edc710f037a9015c41bf03721a385621c4e8b02d188"
     },
     {
       "id": "restart",
@@ -118,7 +118,7 @@
       "id": "release",
       "path": "test/proof/well336_release.exs",
       "symbol": "function_exported?",
-      "sha256": "259b2336a94d17dc10190e2ca3b0be75bde0127efefc63eb6d1f77cbc0724f35"
+      "sha256": "95cba793445fae838d312d527fda47a427f303838cfdf08dc50351fc5a98f156"
     },
     {
       "id": "delivery",
@@ -172,7 +172,7 @@
       "id": "cuts",
       "path": "test/proof/well341_restart.exs",
       "symbol": "P815_INTERRUPT_READY",
-      "sha256": "47ca671fd0dacf49d224dbb77e357469dad1316abc2c37d605fcf31bad24e8dc"
+      "sha256": "ccbaa7867057906f2c9cfe7b9dadf3a5fec974362182dfd5234557adb1639ee0"
     },
     {
       "id": "populated",
@@ -191,6 +191,12 @@
       "path": "test/support/proof/p8_05.ex",
       "symbol": "def with_rejected_attempt_update",
       "sha256": "67018d77661b1779ecc6a7aec152e49032da94feafa1c838c3051ae39eaac8f3"
+    },
+    {
+      "id": "claim_status",
+      "path": "lib/new_you/entitlements.ex",
+      "symbol": "def locked_attempt_claim",
+      "sha256": "4c9e9f2a23623c5435f1825ff183210a12df81274a8d787924a78472ae4d5135"
     }
   ],
   "collaborating_domains": [
@@ -245,6 +251,15 @@
         "delivery",
         "receipt",
         "transfer"
+      ]
+    },
+    {
+      "domain": "Entitlements",
+      "interface": "locked_attempt_claim",
+      "ownership": "Distinguish the exact outstanding claim from terminal closure under purchase and original right locks. This check grants no exercise.",
+      "source_ids": [
+        "claim_status",
+        "right"
       ]
     }
   ],
@@ -435,7 +450,7 @@
         "{:error, reason}"
       ],
       "side_effects": [
-        "Exclude the original work and paid obligation from ordinary expiry without extending the deadline."
+        "Keep the original work and claim past the fixed deadline during suspension or an unsettled refund. Leave Commerce unchanged and continue to deny exercise."
       ],
       "caller_constraints": [
         "Isolated synthetic TEST only."
@@ -444,7 +459,8 @@
         "domain",
         "owner",
         "progress",
-        "credit"
+        "credit",
+        "claim_status"
       ]
     }
   ],
@@ -476,10 +492,10 @@
         "WELL-341 RACE-05",
         "WELL-341 AC034",
         "MG-341-01",
-        "MG-341-02",
+        "MG-341-02A",
         "MG-341-03"
       ],
-      "proves": "Retired exact retry, terminal and reversible decisions, receipt rollback, grant expiry across PostgreSQL waits, deadline microseconds, isolated reconciliation, first-write withdrawal races and continuation past 16 unavailable items. O023/024/025 cover editable partial answers, separate feedback and resume. O026/081 prove the first claim and Commerce arbitration. O030 preserves technical recovery. O084 proves exact-cycle release and reclaim. Mixed edit retries, both preservation orders, later admission, second-owner write failures, competing Commerce rollback and an unresolved refund.",
+      "proves": "Retired exact retry, terminal and reversible decisions, receipt rollback, grant expiry across PostgreSQL waits, deadline microseconds, isolated reconciliation, first-write withdrawal races and continuation past 16 unavailable items. O023/024/025 cover editable partial answers, separate feedback and resume. O026/081 prove the first claim and Commerce arbitration. O030 preserves technical recovery. O084 proves exact-cycle release and reclaim. Mixed edit retries, both preservation orders, later admission, second-owner write failures, competing Commerce rollback and an unresolved refund. O030 distinguishes an owed refund or suspension from terminal settlement and rejects a prior claim after reclaim.",
       "limits": "The 40 historical routes retain their IDs and lanes. DEC-331 supersedes every first-save cutoff expectation including AC011, AC029 and RACE-01. No FLOW-03 or AC082 certification.",
       "source_ids": [
         "test",
@@ -535,9 +551,10 @@
         "retry",
         "release",
         "mixed",
-        "reconcile"
+        "reconcile",
+        "preserve"
       ],
-      "proves": "Interrupt the TEST BEAM before and after commit and retry on a fresh connection. Verify causal acknowledgement and repeat settled recovery in a fresh BEAM.",
+      "proves": "Interrupt the TEST BEAM before and after commit and retry on a fresh connection. Verify causal acknowledgement and repeat settled recovery in a fresh BEAM. Retry preservation past the deadline while owed or suspended and reject ordinary release.",
       "limits": "Isolated synthetic PostgreSQL only.",
       "source_ids": [
         "cuts",
@@ -767,7 +784,7 @@
       ]
     },
     {
-      "summary": "A rejected attempt update rolls back the claim or release. Preserve signed failures only against the locked original live cycle. The 16-row reminder sweep rechecks holds without posting or releasing. Outstanding or uncertain obligations stay held. Confirmed closure removes the active fence without changing credit or deadline.",
+      "summary": "A rejected attempt update rolls back the claim or release. A verified technical failure preserves the exact outstanding cycle even under reversible restrictions. The 16-row sweep rechecks holds without posting or releasing. Unknown or mismatched evidence cannot establish closure. Only verified terminal closure removes the recovery fence without changing credit or deadline.",
       "source_ids": [
         "owner",
         "progress",
@@ -775,7 +792,8 @@
         "cuts",
         "credit",
         "delivery",
-        "fault"
+        "fault",
+        "claim_status"
       ]
     }
   ],
@@ -917,7 +935,7 @@
         "from_state": "active",
         "to_state": "recovery_required",
         "guards": [
-          "Verified failure on the current usable original right and exact cycle under purchase and right locks"
+          "Verified failure on the exact outstanding recipient, purchase, original right and cycle under purchase, right and attempt locks. A reversible restriction still permits protection."
         ],
         "side_effects": [
           "Preserve work and paid obligation. Block ordinary expiry and edits."
@@ -928,7 +946,8 @@
           "progress",
           "right",
           "purpose",
-          "credit"
+          "credit",
+          "claim_status"
         ]
       },
       {
@@ -962,7 +981,8 @@
           "owner",
           "credit",
           "attempt",
-          "recovery_schema"
+          "recovery_schema",
+          "claim_status"
         ]
       },
       {
