@@ -120,6 +120,7 @@ defmodule NewYouWeb.PasswordSessionController do
     case NewYou.Content.PublicHomeCopy.fetch(locale) do
       {:ok, copy} ->
         %{
+          retry: copy["shared.language.change"],
           failed: copy["public.shell.header.language.failed"],
           uncertain: copy["public.shell.header.language.uncertain"]
         }

@@ -23,6 +23,16 @@ try {
     }
     return request.continue()
   })
+  if (input.mode === "lost") {
+    await page.evaluateOnNewDocument(() => {
+      const send = window.fetch.bind(window)
+      window.fetch = async (url, options) => {
+        const response = await send(url, options)
+        if (url === "/language" && response.status === 204) throw Error("lost acknowledgement")
+        return response
+      }
+    })
+  }
   page.setDefaultTimeout(10000)
   if (input.mode === "recovery") {
     await recovery(page, () => posts)
@@ -58,6 +68,12 @@ async function handoff(page, posts) {
     // Displaying the original locale again must not replace the deliberate choice.
     await page.goto(base + "/" + input.initial)
   }
+  if (input.mode === "register") {
+    await follow('footer a[href="/register?locale=' + target + '"]')
+    await follow('nav a[lang="' + input.initial + '"]')
+    await register(page)
+    await page.goto(base + "/" + input.initial)
+  }
   const displayed = await page.evaluate(() => document.documentElement.lang)
   await follow('footer a[href="/login?locale=' + displayed + '"]')
   if (input.mode === "transfer") {
@@ -68,21 +84,75 @@ async function handoff(page, posts) {
   }
   await login(input.password)
   assert.equal(page.url(), base + "/session/protected")
-  if (deliberate) {
+  if (deliberate && input.mode !== "register") {
     const outcome = input.mode === "transfer" ? "applied" : "uncertain"
     await page.waitForSelector('#language-handoff[data-state="' + outcome + '"]')
     if (outcome === "uncertain") {
       assert(await page.$eval("#language-handoff", el => el.checkVisibility() && el.textContent === el.dataset.uncertain))
+      await page.setOfflineMode(true)
+      await Promise.all([
+        page.waitForRequest(r => r.method() === "GET" && r.url() === base + "/" + target),
+        page.click("#language-handoff-retry")
+      ])
+      await page.waitForSelector('#language-handoff-retry:enabled', {visible: true})
+      assert.equal(await page.$eval("#language-handoff", el => el.dataset.state), "uncertain")
+      await page.setOfflineMode(false)
+      await page.click("#language-handoff-retry")
+      const resolved = input.mode === "lost" ? "applied" : "failed"
+      await page.waitForSelector('#language-handoff[data-state="' + resolved + '"]')
+      assert.equal(posts(), 1)
+      if (resolved === "failed") {
+        await follow("#language-handoff-retry")
+        assert.equal(page.url(), base + "/" + target)
+        assert.equal(posts(), 1)
+      }
     }
     assert.equal(await stored(), null)
   }
   await page.goto(base + "/" + target)
-  const expected = input.mode === "transfer" ? target : input.initial
+  const expected = ["transfer", "lost"].includes(input.mode) ? target : input.initial
   assert.equal(await page.$eval("#language-choice", el => el.dataset.preference), expected)
   assert.equal(await page.evaluate(() => document.documentElement.lang), target)
   await page.goto(base + "/session/protected")
   assert.equal(await page.$("#language-handoff"), null)
-  assert.equal(posts(), deliberate ? 1 : 0)
+  const writes = deliberate && input.mode !== "register" ? 1 : 0
+  assert.equal(posts(), writes)
+  if (input.magic) {
+    await follow('#session-logout button[type="submit"]')
+    await page.goto(base + "/en")
+    assert.equal(await page.$eval("#language-choice", el => el.dataset.owner), "local")
+    assert.equal(await stored(), null)
+    // The second Account starts in Afrikaans. Only a new choice may replace it.
+    const fresh = input.mode === "transfer"
+    if (fresh) await follow('#language-choice a[hreflang="en"]')
+    const query = new URLSearchParams({locale: "en", proof: input.magic})
+    await page.goto(base + "/login/magic/confirm?" + query)
+    await follow('#magic-login-confirmation button[type="submit"]')
+    assert.equal(new URL(page.url()).pathname, "/session/protected")
+    if (fresh) await page.waitForSelector('#language-handoff[data-state="applied"]')
+    await page.goto(base + "/en")
+    assert.equal(await page.$eval("#language-choice", el => el.dataset.preference), fresh ? "en" : "af")
+    assert.equal(posts(), writes + Number(fresh))
+  }
+}
+
+async function register(page) {
+  const operation = await page.$eval('#registration-form [name="registration[operation_id]"]', el => el.value)
+  await page.type("#registration-first-name", "Proof")
+  await page.type("#registration-surname", "Participant")
+  await page.type("#registration-email", input.email)
+  await page.type("#registration-password", input.password)
+  for (const id of ["age", "terms", "privacy"]) await page.click("#registration-" + id)
+  const submit = selector => Promise.all([page.waitForNavigation(), page.$eval(selector, form => form.requestSubmit())])
+  await submit("#registration-form")
+  assert(await page.$("#pending-heading"))
+  assert.equal(await page.evaluate(() => localStorage.getItem("newyou.interface.language")), null)
+  const proof = await page.evaluate(async operation => {
+    const response = await fetch("/__proof/delivery?" + new URLSearchParams({operation}))
+    return (await response.json()).proof
+  }, operation)
+  await page.goto(base + "/verification/confirm?" + new URLSearchParams({proof, locale: input.initial}))
+  await submit("#email-confirmation")
 }
 
 async function recovery(page, posts) {

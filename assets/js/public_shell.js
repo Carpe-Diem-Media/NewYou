@@ -1,3 +1,15 @@
+import {languageKey, readAccountLanguage} from "./account_language"
+
+// Registration submits its own preferred_language. The neutral response is
+// identical for new and existing addresses and says nothing about Account state.
+if (document.querySelector("[data-registration-submitted]")) {
+  try {
+    localStorage.removeItem(languageKey)
+  } catch {
+    // Registration and email verification must work without browser storage.
+  }
+}
+
 // A locale URL controls the displayed page. Only a deliberate choice persists it.
 const shell = document.querySelector("#public-top")
 if (shell) {
@@ -36,7 +48,6 @@ if (shell) {
   const choice = shell.querySelector("#language-choice")
   const help = choice.querySelector("#language-help")
   const feedback = choice.querySelector("[role=status]")
-  const key = "newyou.interface.language"
   const owner = choice.dataset.owner
   const recovery = choice.querySelector("#language-retry")
   let pending
@@ -51,7 +62,7 @@ if (shell) {
     announce(stored === current ? "applied" : "current")
   }
   try {
-    showPreference(owner === "local" ? localStorage.getItem(key) : choice.dataset.preference)
+    showPreference(owner === "local" ? localStorage.getItem(languageKey) : choice.dataset.preference)
   } catch {
     announce("uncertain")
   }
@@ -61,14 +72,10 @@ if (shell) {
     try {
       let stored
       if (owner === "account") {
-        // Reuse the private, read-only homepage projection. Never replay the write.
-        const response = await fetch(pending.destination, {cache: "no-store"})
-        if (!response.ok) return announce("uncertain")
-        const page = new DOMParser().parseFromString(await response.text(), "text/html")
-        stored = page.querySelector('#language-choice[data-owner="account"]')?.dataset.preference
-        if (!["en", "af"].includes(stored)) return announce("uncertain")
+        stored = await readAccountLanguage(pending.destination)
+        if (!stored) return announce("uncertain")
       } else {
-        stored = localStorage.getItem(key)
+        stored = localStorage.getItem(languageKey)
       }
       if (!pending) return showPreference(stored)
       if (stored !== pending.locale) return announce("failed")
@@ -102,7 +109,7 @@ if (shell) {
       }
     } else if (choice.dataset.owner === "local") {
       try {
-        localStorage.setItem(key, locale)
+        localStorage.setItem(languageKey, locale)
       } catch {
         announce("failed")
         // Leave explicit locale navigation usable without browser storage.
@@ -111,7 +118,7 @@ if (shell) {
         return
       }
       try {
-        if (localStorage.getItem(key) !== locale) return announce("uncertain")
+        if (localStorage.getItem(languageKey) !== locale) return announce("uncertain")
       } catch {
         return announce("uncertain")
       }
