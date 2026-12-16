@@ -1,6 +1,6 @@
 """Validate the Paystack FP-002 empirical ledger (stdlib only).
 
-Checks the v1.0.6 stage table against the v1.0.2 routing matrix and the deep v0.11.0 case headings,
+Checks the v1.0.7 stage table against the v1.0.2 routing matrix and the deep v0.11.0 case headings,
 validates receipt references, summary counts and hashes, and scans for secret-like values.
 
 Usage: python3 tools/check_paystack_empirical_ledger.py
@@ -14,13 +14,13 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 BASE = ROOT / "docs/delivery/jit/paystack_validation"
 MANIFEST_V102 = BASE / "NEWYOU_PAYSTACK_EMPIRICAL_MANIFEST_WORKING_v1.0.2.md"
-MANIFEST_V106 = BASE / "NEWYOU_PAYSTACK_EMPIRICAL_MANIFEST_WORKING_v1.0.6.md"
+MANIFEST_V107 = BASE / "NEWYOU_PAYSTACK_EMPIRICAL_MANIFEST_WORKING_v1.0.7.md"
 DEEP = BASE / "deep/NEWYOU_PAYSTACK_VALIDATION_PREJIT_WORKING_v0.11.0.md"
 README = BASE / "README.md"
 LEDGER_FILES = [
-    MANIFEST_V106,
-    BASE / "NEWYOU_PAYSTACK_EVIDENCE_INDEX_WORKING_v1.0.5.md",
-    BASE / "NEWYOU_PAYSTACK_GAP_REGISTER_WORKING_v1.0.5.md",
+    MANIFEST_V107,
+    BASE / "NEWYOU_PAYSTACK_EVIDENCE_INDEX_WORKING_v1.0.6.md",
+    BASE / "NEWYOU_PAYSTACK_GAP_REGISTER_WORKING_v1.0.6.md",
     README,
 ]
 
@@ -130,7 +130,7 @@ def main():
     if len(routing) != 59 or sum(len(stages) for _, stages in routing.values()) != 85:
         errors.append("expected 59 historical cases and 85 stage slots")
 
-    manifest = MANIFEST_V106.read_text(encoding="utf-8")
+    manifest = MANIFEST_V107.read_text(encoding="utf-8")
     readme = README.read_text(encoding="utf-8")
     rows = list(stage_rows(manifest))
     errors.extend(validate_stage_rows(rows, routing))
@@ -161,12 +161,15 @@ def main():
     for disp in sorted(VOCAB):
         expected[f"Stage dispositions: `{disp}`"] = str(sum(1 for _, _, _, d, _ in rows if d == disp))
 
-    errors.extend(validate_summary(manifest, expected, MANIFEST_V106.name))
+    errors.extend(validate_summary(manifest, expected, MANIFEST_V107.name))
     errors.extend(validate_summary(readme, expected, README.name))
     errors.extend(validate_digests(readme, LEDGER_FILES[:-1]))
 
     # Preserve superseded ledger bytes independently of the current README.
     frozen = {
+        BASE / "NEWYOU_PAYSTACK_EMPIRICAL_MANIFEST_WORKING_v1.0.6.md": "78e336b6cc5b61dc8b5ac2c5864528a2fa68a489674cb78212573ae3a04cab54",
+        BASE / "NEWYOU_PAYSTACK_EVIDENCE_INDEX_WORKING_v1.0.5.md": "aa33e9a8341704f45b4a62779ce5c825724379af96c2af8927244ba905f67983",
+        BASE / "NEWYOU_PAYSTACK_GAP_REGISTER_WORKING_v1.0.5.md": "6ceb487399ffb1193b0f7bb993ebf57b154862d6c791e6b0e84ca548da4db858",
         BASE / "NEWYOU_PAYSTACK_EMPIRICAL_MANIFEST_WORKING_v1.0.5.md": "716910add5362a3e2a8ed4d71b37cb8ae139b4611a3f4d2932d0d26e184a22c7",
         BASE / "NEWYOU_PAYSTACK_EVIDENCE_INDEX_WORKING_v1.0.4.md": "17d45143370f84ea849b20e24f4328acace08fd10e1b0efb7eb262e7c426ae4a",
         BASE / "NEWYOU_PAYSTACK_GAP_REGISTER_WORKING_v1.0.4.md": "7c8293b88f2104be38c246a9dd0712f2895089025e14d016529c906b5b1695e9",
