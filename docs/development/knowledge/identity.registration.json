@@ -17,7 +17,7 @@
     "WELL-143"
   ],
   "implementation_revision": {
-    "git_sha": "956b5826aa3f0d0f6520db5edecdc2a3429b8ea8",
+    "git_sha": "9edb534e12fcc472655c2eb305504232d083626d",
     "semantics": "WELL-131 replaces the starter entry with the existing governed registration composition, adds Content-owned current development eligibility to presentation and Identity acceptance, and proves the ordinary EN/AF journey. Existing durable registration, PMR, verification, Communications and Audit lifecycles are reused unchanged. Master Gate correction validates both complete approved legal-context lists, independent of order, rejecting unexpected scope, removed prohibitions, overlap, duplicates and malformed metadata. WELL-134 refreshes the shared browser-boundary source after global endpoint redaction, explicit legal dispatch, unknown-path denial and bounded parser-error handling. Domain registration/recovery ownership and durable lifecycle are unchanged. WELL-112 retains the registration and verification owner interfaces and exact semantic copy while using the shared native controls and approved font policy. The shared router/boundary also declares an isolated DEV-only design guide; no registration transaction, eligibility rule or Account lifecycle is changed. WELL-114 changes test observations only: fixture queries filter before hydration, registration inputs are unique, and global Session/token maintenance proofs use rollback to preserve retained data. Business ownership and lifecycle are unchanged. Source-linked proof and refreshed hashes do not certify runtime completion, merge or resulting main. WELL-136 refreshes shared source references after independent semantic review; this mapped capability remains unchanged. WELL-156 refreshes locators in shared source files. The new ordinary primary-email-change routes and context do not change this capability contract. WELL-143 extends shared TEST creation ownership to MessageIntent and Session identifiers. Magic request observations and full-row Token/Session fingerprints exclude independent fixtures while retaining unexpected owned consequences. Maintenance proof separately checks foreign expired rows are restored after actual global maintenance rollback. P815 retains reset operation and account identifiers before JTI-based delivery. Production lifecycle and fixed proof inventory are unchanged; this evidence does not clear the unresolved P809 canonical failure. WELL-189 refreshes shared source references. The mapped behavior is unchanged."
   },
   "authoritative_domain": "NewYou.Identity",
@@ -261,10 +261,13 @@
       ]
     },
     {
-      "summary": "RegistrationController.create/2 validates browser input, then calls Identity.register/1; response is neutral and creates no session.",
+      "summary": "RegistrationController.create/2 validates browser input, then calls Identity.register/1; response is neutral and creates no session. The neutral submitted-registration notice clears the older browser choice after the form sends preferred_language. This does not disclose whether an Account was created. Resend and validation errors do not trigger cleanup.",
       "source_ids": [
         "controller",
-        "identity"
+        "identity",
+        "pending",
+        "registration_language",
+        "account_language"
       ]
     },
     {
@@ -833,7 +836,7 @@
       "id": "pending",
       "path": "lib/new_you_web/controllers/registration_html/pending.html.heex",
       "symbol": "identity.verification.pending.home",
-      "sha256": "328c845a759aacb21e9f7d1402ba2ba9b38e8c7d542e7639fcd2fb8cd73fdbad"
+      "sha256": "419642f9950faf3bf008cf8cde4bbf214592f92299af83f5f076f7898c058f57"
     },
     {
       "id": "boundary",
@@ -870,6 +873,18 @@
       "path": "test/new_you/identity/password_reset_lifecycle_test.exs",
       "symbol": "defmodule NewYou.Identity.PasswordResetLifecycleTest",
       "sha256": "eeb93078e230625441bd24035d6b6729d1dcb3e520b751953cac156dc1c905b3"
+    },
+    {
+      "id": "account_language",
+      "path": "assets/js/account_language.js",
+      "symbol": "export const languageKey",
+      "sha256": "a2bf3715c6d7f090bb695f40a6f7a78ef810aeae4d8510e3fa48b0e4282992f6"
+    },
+    {
+      "id": "registration_language",
+      "path": "assets/js/public_shell.js",
+      "symbol": "data-registration-submitted",
+      "sha256": "d72f29ad805129c7dd0b1cabb762607de9cc79c3e0999a064e66eee6b8aebdce"
     }
   ]
 }
