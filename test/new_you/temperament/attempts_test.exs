@@ -27,6 +27,414 @@ defmodule NewYou.Temperament.AttemptsTest do
   alias NewYou.Communications.AssessmentReminder
   defp receipt(id), do: Ash.get!(AssessmentReminder, id, authorize?: false, error?: false)
 
+  alias NewYou.Entitlements.PlanRight
+
+  defp edit(a, revision, change) do
+    %{binding: a.binding, locale: a.locale, revision: revision, change: change}
+  end
+
+  defp credit(p), do: Enum.find(rows(PlanRight, p), &(&1.component == :assessment))
+
+  test "WELL-341 AC010/012/044/066/074 exact editable progress and one original claim" do
+    fixture(fn p, r, f ->
+      x = credit(p)
+      assert {:ok, a} = Temperament.start_attempt(p.credentials, r)
+      save = fn input -> Temperament.save_progress(p.credentials, a.id, input) end
+      initial = edit(a, 0, %{"q1" => "o1"})
+      assert @denied = Temperament.save_progress(f.payer.credentials, a.id, initial)
+
+      for bad <- [
+            %{},
+            %{"q1" => "unknown"},
+            %{"other" => "o1"},
+            %{"q1" => nil},
+            %{"q1" => "o1", "other" => "o2"}
+          ] do
+        assert @denied = save.(edit(a, 0, bad))
+      end
+
+      assert @denied = save.(%{initial | locale: "af"})
+      assert @denied = save.(%{initial | binding: %{a.binding | version: 0}})
+
+      assert {:ok, %{revision: 1, answers: %{}, feedback: true}} =
+               save.(edit(a, 0, {:feedback, true}))
+
+      assert x == credit(p)
+      assert [%{started_scoring_at: nil}] = rows(Attempt, p)
+      input = edit(a, 1, %{"q1" => "o1"})
+      assert {:ok, %{revision: 2} = saved} = save.(input)
+      assert {:ok, ^saved} = save.(input)
+      assert [%{started_scoring_at: at, claim_id: cycle}] = rows(Attempt, p)
+      assert at && cycle
+      assert credit(p) == %{x | claim_id: cycle}
+      assert {:ok, :retired} = Temperament.retire_candidate(f.publisher, r.binding)
+
+      assert {:ok, %{revision: 3, answers: %{"q1" => "o2"}} = edited} =
+               save.(edit(a, 2, %{"q1" => "o2"}))
+
+      assert @denied = save.(input)
+      assert @denied = save.(edit(a, 3, %{"q1" => "bad"}))
+      assert {:ok, ^edited} = Temperament.resume_attempt(p.credentials, a.id)
+      assert [%{started_scoring_at: ^at, claim_id: ^cycle}] = rows(Attempt, p)
+      assert {:ok, :withdrawn} = Temperament.withdraw_candidate(f.publisher, r.binding)
+      assert @denied = Temperament.resume_attempt(p.credentials, a.id)
+    end)
+  end
+
+  alias NewYou.{Commerce, Entitlements}
+  alias NewYou.Proof.P813HoldFixture
+  alias NewYou.Identity.CommercialGrantFixture, as: Grants
+
+  for winner <- [:save, :refund, :rollback, :lost_ack] do
+    @winner winner
+    test "WELL-341 RACE-01 AC011/029 DEC-331 #{@winner} at the Commerce obligation" do
+      P813HoldFixture.with_fixture(fn finance ->
+        paid_attempt(3600, fn p, r, f ->
+          paid = f.paid
+          apply_refund = approved_refund(finance, paid)
+          assert {:ok, a} = Temperament.start_attempt(p.credentials, r)
+
+          save = fn ->
+            Temperament.save_progress(p.credentials, a.id, edit(a, 0, %{"q1" => "o1"}))
+          end
+
+          plan = Enum.find(rows(PlanRight, p), &(&1.component == :plan))
+          x = credit(p)
+          race_refund(@winner, save, apply_refund, p, x)
+          assert @denied = save.()
+          assert @denied = Temperament.resume_attempt(p.credentials, a.id)
+          require Ash.Query
+
+          assert [refund] =
+                   Commerce.FixtureRefund
+                   |> Ash.Query.filter(payment_id == ^paid.payment.id)
+                   |> Ash.read!(authorize?: false)
+
+          assert refund.state == :owed and refund.allocation == :assessment
+          assert refund.payment_id == paid.payment.id
+          assert :ok = PaidFixtureBundle.settle!(paid, refund)
+          assert credit(p).state == :ended
+          shift(a, 721)
+          assert {:ok, :expired} = Temperament.Attempts.expire(a.id)
+          assert credit(p).id == x.id and credit(p).state == :ended
+          assert plan in rows(PlanRight, p)
+
+          assert @denied =
+                   Temperament.start_attempt(p.credentials, %{
+                     r
+                     | operation_id: Ecto.UUID.generate()
+                   })
+        end)
+      end)
+    end
+  end
+
+  defp race_refund(order, save, apply_refund, p, x) do
+    case order do
+      :save ->
+        P805.with_rejected_insert("evidence_obligations", fn reached? ->
+          assert {:error, :commercial_correction_unavailable} = apply_refund.()
+          assert reached?.()
+        end)
+
+        require Ash.Query
+
+        assert [] =
+                 Commerce.FixtureRefund
+                 |> Ash.Query.filter(payment_id == ^x.payment_id)
+                 |> Ash.read!(authorize?: false)
+
+        assert {{:ok, _}, {:ok, _}} = contend(save, apply_refund)
+        assert credit(p).claim_id
+
+      :rollback ->
+        assert {{:error, _}, {:ok, _}} =
+                 contend_at_commit(
+                   rollback_holder(save),
+                   apply_refund
+                 )
+
+        assert x == credit(p)
+
+      order ->
+        first = refund_holder(order, apply_refund)
+        assert {result, @denied} = contend_at_commit(first, save)
+        assert result == :lost or match?({:ok, _}, result)
+        assert x == credit(p)
+    end
+  end
+
+  defp rollback_holder(save) do
+    fn barrier ->
+      Ash.transact(Attempt, fn ->
+        assert {:ok, _} = save.()
+        barrier.()
+        Ash.DataLayer.rollback(Attempt, :abort)
+      end)
+    end
+  end
+
+  defp refund_holder(order, apply_refund) do
+    fn barrier ->
+      event = [:new_you, :commerce, :fixture_commercial_decision, :checkpoint]
+      key = make_ref()
+      :ok = :telemetry.attach(key, event, &__MODULE__.obligation/4, barrier)
+
+      try do
+        if order == :lost_ack do
+          Process.put({Commerce.FixtureCommercialDecisions, :answer_fault}, :after_commit)
+          assert_raise RuntimeError, "fixture owner answer fault", apply_refund
+          :lost
+        else
+          apply_refund.()
+        end
+      after
+        :telemetry.detach(key)
+      end
+    end
+  end
+
+  def obligation(_, _, %{stage: :obligation_written}, barrier), do: barrier.()
+
+  defp approved_refund(f, paid) do
+    id = paid.accepted.purchase_id
+    payer = paid.payer.account_id
+    issuer = P813HoldFixture.factor_member()
+    approval = Grants.approve(id, payer, issuer, f.approver, :approve_finance_commercial_grant)
+    Grants.step_up!(issuer)
+    propose = Grants.issue!(issuer, approval, f.actor, :finance_correct_propose)
+    check = Grants.issue!(issuer, approval, f.reviewer, :finance_correct_approve)
+    apply = Grants.issue!(issuer, approval, f.actor, :finance_correct_apply)
+    maker = Grants.step_up!(f.actor)
+    checker = Grants.step_up!(f.reviewer)
+    :ok = NewYou.Privacy.allow_fixture_commercial_case(payer, id)
+
+    assert {:ok, %{id: decision}} =
+             Commerce.propose_fixture_commercial_correction(maker, propose.id, %{
+               purchase_id: id,
+               payment_id: paid.payment.id,
+               allocation: :assessment,
+               amount_minor:
+                 Commerce.OfferAdmission.accepted_component_minor(
+                   paid.accepted.terms,
+                   :assessment
+                 ),
+               reason: :unused_component
+             })
+
+    assert {:ok, %{state: :approved}} =
+             Commerce.review_fixture_commercial_correction(checker, check.id, decision, :approve)
+
+    fn -> Commerce.apply_fixture_commercial_correction(maker, apply.id, decision) end
+  end
+
+  test "WELL-341 RACE-02/03/04 concurrent edits, exact deadline, reclaim and stale A" do
+    fixture(fn p, r, _ ->
+      x = credit(p)
+      assert {:ok, a} = Temperament.start_attempt(p.credentials, r)
+
+      save = fn option ->
+        Temperament.save_progress(p.credentials, a.id, edit(a, 0, %{"q1" => option}))
+      end
+
+      assert {{:ok, saved}, @denied} = contend(fn -> save.("o1") end, fn -> save.("o2") end)
+      assert {:ok, ^saved} = save.("o1")
+      first = credit(p).claim_id
+      assert first
+
+      assert {:ok, %{assessment: :held_unconsumed}} =
+               Entitlements.fixture_purchase_rights(p.credentials, r.purchase_id)
+
+      clock = fn offset ->
+        Process.put(
+          {Temperament.Attempts, :clock},
+          DateTime.add(a.deadline, offset, :microsecond)
+        )
+      end
+
+      expire = fn ->
+        clock.(0)
+        Temperament.Attempts.expire(a.id)
+      end
+
+      late = fn ->
+        clock.(1)
+        save.("o2")
+      end
+
+      timely = fn ->
+        clock.(-1)
+        Temperament.save_progress(p.credentials, a.id, edit(a, 1, %{"q1" => "o3"}))
+      end
+
+      assert {{:ok, %{deadline: deadline}}, {:ok, :expired}} = contend(timely, expire)
+      assert deadline == a.deadline
+      assert {{:ok, :expired}, @denied} = contend(expire, late)
+      assert credit(p) == x
+
+      assert {:ok, %{assessment: :available_unused}} =
+               Entitlements.fixture_purchase_rights(p.credentials, r.purchase_id)
+
+      assert {:ok, b} =
+               Temperament.start_attempt(p.credentials, %{r | operation_id: Ecto.UUID.generate()})
+
+      claim_b = fn ->
+        Temperament.save_progress(p.credentials, b.id, edit(b, 0, %{"q1" => "o2"}))
+      end
+
+      assert {{:ok, _}, {:ok, :expired}} = contend(claim_b, expire)
+      second = credit(p).claim_id
+      assert second && second != first
+      assert {{:ok, :expired}, {:ok, _}} = contend(expire, claim_b)
+
+      assert {:error, _} =
+               Ash.transact(PlanRight, fn -> Entitlements.release_assessment(x.id, first) end)
+
+      assert credit(p) == %{x | claim_id: second}
+      assert @denied = Temperament.resume_attempt(p.credentials, a.id)
+      assert {:ok, %{answers: %{"q1" => "o2"}}} = Temperament.resume_attempt(p.credentials, b.id)
+    end)
+  end
+
+  test "WELL-341 AC022/023 expiry rolls back coherently and wins at the exact deadline" do
+    fixture(fn p, r, _ ->
+      x = credit(p)
+      assert {:ok, a} = Temperament.start_attempt(p.credentials, r)
+
+      save = fn revision, option ->
+        Temperament.save_progress(p.credentials, a.id, edit(a, revision, %{"q1" => option}))
+      end
+
+      assert {{:ok, _}, @denied} = contend(fn -> save.(0, "o2") end, fn -> save.(0, "o1") end)
+      held = credit(p)
+
+      expire = fn ->
+        Process.put({Temperament.Attempts, :clock}, a.deadline)
+        Temperament.Attempts.expire(a.id)
+      end
+
+      assert {:error, _} =
+               Ash.transact(Attempt, fn ->
+                 assert {:ok, :expired} = expire.()
+                 assert credit(p) == x
+                 Ash.DataLayer.rollback(Attempt, :abort)
+               end)
+
+      assert held == credit(p)
+      assert [%{state: :active}] = rows(Attempt, p)
+
+      for offset <- [0, 1] do
+        Process.put(
+          {Temperament.Attempts, :clock},
+          DateTime.add(a.deadline, offset, :microsecond)
+        )
+
+        assert @denied = save.(1, "o1")
+        assert @denied = Temperament.resume_attempt(p.credentials, a.id)
+      end
+
+      assert {{:ok, :expired}, @denied} = contend(expire, fn -> save.(1, "o1") end)
+      assert credit(p) == x
+      assert [%{state: :expired, revision: 1, answers: %{"q1" => "o2"}}] = rows(Attempt, p)
+    end)
+  end
+
+  test "WELL-341 AC061 verified technical failure preserves work and obligation across expiry" do
+    fixture(fn p, r, _ ->
+      assert {:ok, a} = Temperament.start_attempt(p.credentials, r)
+
+      assert {:ok, _} =
+               Temperament.save_progress(p.credentials, a.id, edit(a, 0, %{"q1" => "o1"}))
+
+      held = credit(p)
+      assert @denied = Temperament.preserve_attempt(%{attempt_id: a.id})
+
+      evidence =
+        proof(%{scope: :assessment_technical_failure, attempt_id: a.id, claim_id: held.claim_id})
+
+      assert {:ok, %{state: :recovery_required}} = Temperament.preserve_attempt(evidence)
+      shift(a, 721)
+      assert @denied = Temperament.Attempts.expire(a.id)
+      assert @denied = Temperament.resume_attempt(p.credentials, a.id)
+
+      assert @denied =
+               Temperament.start_attempt(p.credentials, %{r | operation_id: Ecto.UUID.generate()})
+
+      assert credit(p) == held
+      assert [%{answers: %{"q1" => "o1"}, recovery_required: true}] = rows(Attempt, p)
+    end)
+  end
+
+  test "WELL-341 AC047/084 bounded simultaneous retries, conflicts and oversized input" do
+    fixture(fn p, r, _ ->
+      assert {:ok, a} = Temperament.start_attempt(p.credentials, r)
+      oversized = String.duplicate("x", 8192)
+
+      {elapsed, results} =
+        :timer.tc(fn ->
+          ["o1", "o2", "o1", "o2", oversized, oversized]
+          |> Enum.map(fn value ->
+            P805.independent_fixture_task(fn ->
+              Temperament.save_progress(p.credentials, a.id, edit(a, 0, %{"q1" => value}))
+            end)
+          end)
+          |> Task.await_many(15_000)
+        end)
+
+      assert Enum.count(results, &match?({:ok, _}, &1)) == 2
+      assert Enum.count(results, &(&1 == @denied)) == 4
+      assert [%{revision: 1, claim_id: cycle}] = rows(Attempt, p)
+      assert cycle && credit(p).claim_id == cycle
+      IO.puts("WELL-341 synthetic save batch: 6 calls, 1 revision, 4 denied, #{elapsed} us")
+    end)
+  end
+
+  @tag timeout: 180_000
+  test "WELL-341 RACE-05 AC046 actual BEAM loss around save and release" do
+    fixture(fn p, r, _ ->
+      x = credit(p)
+      assert {:ok, a} = Temperament.start_attempt(p.credentials, r)
+
+      {program, args} =
+        NewYou.Proof.FreshMix.command(["run", "--no-compile", "test/proof/well341_restart.exs"])
+
+      child = fn cut ->
+        payload =
+          Jason.encode!(%{
+            id: a.id,
+            cut: cut,
+            credentials: p.credentials,
+            fixture_key:
+              Base.encode64(Application.fetch_env!(:new_you, :identity_token_signing_secret))
+          })
+
+        NewYou.Proof.P815Port.run(program, args, payload, 60_000)
+      end
+
+      assert %{status: :interrupted, cleanup: :confirmed} = child.("before")
+      assert x == credit(p)
+      assert [%{revision: 0, claim_id: nil}] = rows(Attempt, p)
+      assert %{status: :interrupted, cleanup: :confirmed} = child.("after")
+      held = credit(p)
+      assert held.claim_id
+      suspended = Ash.update!(held, %{}, action: :suspend_component, authorize?: false)
+      assert @denied = Temperament.save_progress(p.credentials, a.id, edit(a, 0, %{"q1" => "o1"}))
+      assert @denied = Temperament.resume_attempt(p.credentials, a.id)
+      assert held == Ash.update!(suspended, %{}, action: :restore_component, authorize?: false)
+      assert %{status: :ok, marker: :s1_completed, cleanup: :confirmed} = child.("retry")
+      assert held == credit(p)
+
+      assert {:ok, %{revision: 1, answers: %{"q1" => "o1"}}} =
+               Temperament.resume_attempt(p.credentials, a.id)
+
+      shift(a, 721)
+      assert %{status: :interrupted, cleanup: :confirmed} = child.("release")
+      assert credit(p) == x
+      assert {:ok, :expired} = Temperament.Attempts.expire(a.id)
+      assert credit(p) == x
+    end)
+  end
+
   for order <- [:first, :second, :rollback] do
     @order order
     test "RACE-01 AC008 two starts #{order}" do
@@ -157,6 +565,8 @@ defmodule NewYou.Temperament.AttemptsTest do
       assert {:ok, :posted} = Communications.execute_assessment_warning(a.id)
       assert @denied = Communications.assessment_warning(other, a.id)
       restrict(p, :session)
+      assert @denied = Temperament.save_progress(p.credentials, a.id, edit(a, 0, %{"q1" => "o1"}))
+      assert @denied = Temperament.resume_attempt(p.credentials, a.id)
       assert @denied = Temperament.attempt_status(p.credentials, a.id)
       assert @denied = Communications.assessment_warning(p.credentials, a.id)
     end)
@@ -168,8 +578,21 @@ defmodule NewYou.Temperament.AttemptsTest do
       fixture(fn p, r, _ ->
         assert {:ok, a} = Temperament.start_attempt(p.credentials, r)
 
+        assert {:ok, _} =
+                 Temperament.save_progress(p.credentials, a.id, edit(a, 0, %{"q1" => "o2"}))
+
+        held = credit(p)
+        assert held.claim_id
+
+        assert {:error, :temperament_scope_unavailable} =
+                 Temperament.review_identity_reconciliation(p.account_id, Ecto.UUID.generate())
+
+        assert {:error, :entitlements_scope_unavailable} =
+                 Entitlements.review_identity_reconciliation(p.account_id, Ecto.UUID.generate())
+
         shift(a, 673)
         assert {:ok, :posted} = Communications.execute_assessment_warning(a.id)
+        assert {:ok, _} = Communications.assessment_warning(p.credentials, a.id)
         assert %{outcome: :posted} = receipt(a.id)
 
         case @change do
@@ -184,6 +607,9 @@ defmodule NewYou.Temperament.AttemptsTest do
         end
 
         assert [] = rows(Attempt, p)
+        assert held == credit(p)
+        assert @denied = Temperament.resume_attempt(p.credentials, a.id)
+        assert @denied = Temperament.Attempts.expire(a.id)
         assert is_nil(receipt(a.id))
         assert @denied = Communications.execute_assessment_warning(a.id)
         assert @denied = Temperament.start_attempt(p.credentials, r)
@@ -370,6 +796,17 @@ defmodule NewYou.Temperament.AttemptsTest do
                   )
 
             assert {:ok, a} = Temperament.start_attempt(p.credentials, r)
+
+            assert @denied =
+                     Temperament.save_progress(
+                       p.credentials,
+                       a.id,
+                       edit(a, 0, %{"q1" => sentinel})
+                     )
+
+            assert {:ok, _} =
+                     Temperament.save_progress(p.credentials, a.id, edit(a, 0, %{"q1" => "o1"}))
+
             send(self(), {:admitted, a})
           end)
 
@@ -444,7 +881,7 @@ defmodule NewYou.Temperament.AttemptsTest do
     end)
   end
 
-  for effect <- [:admission, :retry, :status, :post, :inbox] do
+  for effect <- [:admission, :retry, :status, :post, :inbox, :save, :resume] do
     @effect effect
     test "MG-336-03 reviewer expires during a real later lock wait for #{@effect}" do
       fixture(5, fn p, r, f ->
@@ -462,10 +899,25 @@ defmodule NewYou.Temperament.AttemptsTest do
 
         effect =
           case @effect do
-            :status -> fn -> Temperament.attempt_status(p.credentials, a.id) end
-            :post -> fn -> Communications.execute_assessment_warning(a.id) end
-            :inbox -> fn -> Communications.assessment_warning(p.credentials, a.id) end
-            _ -> start
+            :save ->
+              fn ->
+                Temperament.save_progress(p.credentials, a.id, edit(a, 0, %{"q1" => "o1"}))
+              end
+
+            :resume ->
+              fn -> Temperament.resume_attempt(p.credentials, a.id) end
+
+            :status ->
+              fn -> Temperament.attempt_status(p.credentials, a.id) end
+
+            :post ->
+              fn -> Communications.execute_assessment_warning(a.id) end
+
+            :inbox ->
+              fn -> Communications.assessment_warning(p.credentials, a.id) end
+
+            _ ->
+              start
           end
 
         deadline =
@@ -523,6 +975,8 @@ defmodule NewYou.Temperament.AttemptsTest do
       shift(a, 673)
       right = Enum.find(elem(before, 0), &(&1.component == :assessment))
       held = Ash.update!(right, %{}, action: :suspend_component, authorize?: false)
+      save = fn -> Temperament.save_progress(p.credentials, a.id, edit(a, 0, %{"q1" => "o1"})) end
+      assert @denied = save.()
       assert @denied = Communications.execute_assessment_warning(a.id)
       assert is_nil(receipt(a.id))
       Ash.update!(held, %{}, action: :restore_component, authorize?: false)
@@ -532,6 +986,8 @@ defmodule NewYou.Temperament.AttemptsTest do
                set_delivery(p, :unavailable, %{prior_evidence_id: prior.evidence_id})
 
       assert @denied = Communications.execute_assessment_warning(a.id)
+      assert @denied = save.()
+      assert @denied = Temperament.resume_attempt(p.credentials, a.id)
       assert is_nil(receipt(a.id))
 
       assert {:ok, _} =
@@ -539,6 +995,8 @@ defmodule NewYou.Temperament.AttemptsTest do
                  prior_evidence_id: unknown.evidence_id,
                  successful_at: ~U[2024-02-29 21:59:59.000000Z]
                })
+
+      assert {:ok, _} = save.()
 
       P805.with_rejected_insert("communications_assessment_reminders", fn reached? ->
         assert @denied = Communications.execute_assessment_warning(a.id)
@@ -634,28 +1092,62 @@ defmodule NewYou.Temperament.AttemptsTest do
   end
 
   defp fixture(seconds \\ 3600, run) do
-    P805.with_credential_fixture(fn ->
-      f = with_publisher(parties(seconds))
-      c = approved(f, package())
-      assert {:ok, ^c} = Temperament.publish_candidate(f.publisher, c)
+    P805.with_credential_fixture(fn -> paid_attempt(seconds, run) end)
+  end
 
-      PaidFixtureBundle.with_paid_bundle(fn paid ->
-        p = paid.recipient
-        grant = proof(%{scope: :allow_attempts, subject_id: p.account_id})
-        assert :ok = SyntheticSuppression.allow_attempts(grant)
+  test "WELL-341 AC034/074 pinned AF partial answers resume without replacing earlier answers" do
+    neutral = package()
 
-        run.(
-          p,
-          %{
-            purchase_id: paid.accepted.purchase_id,
-            author_id: f.author.id,
-            binding: c,
-            locale: "en",
-            operation_id: Ecto.UUID.generate()
-          },
-          Map.put(f, :payer, paid.payer)
-        )
+    subject =
+      Enum.reduce(~w(questions en af), neutral, fn key, acc ->
+        put_in(acc, [key, "q2"], neutral[key]["q1"])
       end)
+      |> Map.put("scored", ["q1", "q2"])
+
+    P805.with_credential_fixture(fn ->
+      paid_attempt(
+        3600,
+        fn p, r, _ ->
+          assert {:ok, a} = Temperament.start_attempt(p.credentials, %{r | locale: "af"})
+
+          assert {:ok, partial} =
+                   Temperament.save_progress(p.credentials, a.id, edit(a, 0, %{"q2" => "o2"}))
+
+          assert partial.answers == %{"q2" => "o2"}
+          assert {:ok, ^partial} = Temperament.resume_attempt(p.credentials, a.id)
+
+          assert {:ok, complete} =
+                   Temperament.save_progress(p.credentials, a.id, edit(a, 1, %{"q1" => "o1"}))
+
+          assert complete.answers == %{"q2" => "o2", "q1" => "o1"}
+          assert complete.locale == "af"
+        end,
+        subject
+      )
+    end)
+  end
+
+  defp paid_attempt(seconds, run, subject \\ package()) do
+    f = with_publisher(parties(seconds))
+    c = approved(f, subject)
+    assert {:ok, ^c} = Temperament.publish_candidate(f.publisher, c)
+
+    PaidFixtureBundle.with_paid_bundle(fn paid ->
+      p = paid.recipient
+      grant = proof(%{scope: :allow_attempts, subject_id: p.account_id})
+      assert :ok = SyntheticSuppression.allow_attempts(grant)
+
+      run.(
+        p,
+        %{
+          purchase_id: paid.accepted.purchase_id,
+          author_id: f.author.id,
+          binding: c,
+          locale: "en",
+          operation_id: Ecto.UUID.generate()
+        },
+        Map.merge(f, %{payer: paid.payer, paid: paid})
+      )
     end)
   end
 end

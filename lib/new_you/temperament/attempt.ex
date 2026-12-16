@@ -21,6 +21,10 @@ defmodule NewYou.Temperament.Attempt do
         check:
           "deadline = started_at + interval '720 hours' AND warning_at = deadline - interval '48 hours'"
 
+      check_constraint [:claim_id, :started_scoring_at, :answers], "attempt_starter",
+        check:
+          "jsonb_typeof(answers) = 'object' AND ((claim_id IS NULL AND started_scoring_at IS NULL AND answers = '{}'::jsonb) OR (claim_id IS NOT NULL AND started_scoring_at IS NOT NULL AND answers <> '{}'::jsonb))"
+
       check_constraint [:state, :locale], "attempt_unclaimed",
         check: "state IN ('active','expired') AND locale IN ('en','af')"
     end
@@ -50,9 +54,23 @@ defmodule NewYou.Temperament.Attempt do
         ]
       end
 
+      update :save_progress do
+        public? false
+        accept [:answers, :feedback, :revision, :claim_id, :started_scoring_at]
+        change filter(expr(state == :active and not recovery_required))
+      end
+
+      update :preserve do
+        public? false
+        accept []
+        change filter(expr(state == :active))
+        change atomic_update(:recovery_required, true)
+      end
+
       update :expire do
         public? false
         accept []
+        change filter(expr(not recovery_required))
         change atomic_update(:state, :expired)
       end
 
@@ -80,6 +98,13 @@ defmodule NewYou.Temperament.Attempt do
     attribute :started_at, AshPostgres.TimestamptzUsec, allow_nil?: false
     attribute :warning_at, AshPostgres.TimestamptzUsec, allow_nil?: false
     attribute :deadline, AshPostgres.TimestamptzUsec, allow_nil?: false
+
+    attribute :answers, :map, allow_nil?: false, default: %{}, sensitive?: true
+    attribute :feedback, :boolean, sensitive?: true
+    attribute :revision, :integer, allow_nil?: false, default: 0
+    attribute :claim_id, :uuid
+    attribute :started_scoring_at, AshPostgres.TimestamptzUsec
+    attribute :recovery_required, :boolean, allow_nil?: false, default: false
 
     attribute :state, :atom,
       allow_nil?: false,

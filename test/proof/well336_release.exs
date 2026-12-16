@@ -1,6 +1,11 @@
 :prod = Mix.env()
 
 for {module, function, arity} <- [
+      {NewYou.Temperament, :save_progress, 3},
+      {NewYou.Temperament, :resume_attempt, 2},
+      {NewYou.Temperament, :preserve_attempt, 1},
+      {NewYou.Entitlements, :claim_assessment, 2},
+      {NewYou.Entitlements, :release_assessment, 2},
       {NewYou.Temperament, :start_attempt, 2},
       {NewYou.Temperament, :attempt_status, 2},
       {NewYou.Communications, :assessment_warning, 2},
@@ -17,7 +22,12 @@ false = Code.ensure_loaded?(NewYou.Content.AssessmentWarning)
 false = Code.ensure_loaded?(NewYou.Communications.AssessmentInbox)
 nil = Ash.Resource.Info.action(NewYou.Communications.AssessmentReminder, :resolve)
 
-for action <- [:start, :expire, :resolve_warning, :erase],
+false = Code.ensure_loaded?(NewYou.Temperament.Progress)
+
+for action <- [:claim, :release],
+    do: nil = Ash.Resource.Info.action(NewYou.Entitlements.PlanRight, action)
+
+for action <- [:save_progress, :preserve, :start, :expire, :resolve_warning, :erase],
     do: nil = Ash.Resource.Info.action(NewYou.Temperament.Attempt, action)
 
-IO.puts("WELL-336 TEST-only entry, warning and mutations absent in production")
+IO.puts("WELL-336 and WELL-341 TEST-only entry, warning and mutations absent in production")

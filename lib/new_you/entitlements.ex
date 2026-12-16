@@ -245,7 +245,7 @@ defmodule NewYou.Entitlements do
             } = right} <-
              PlanRight
              |> Ash.Query.filter(id == ^credit)
-             |> Ash.Query.lock("FOR SHARE")
+             |> Ash.Query.lock(:for_update)
              |> Ash.read_one(authorize?: false),
            :ok <- usable_component(state),
            {:ok, nil} <- NewYou.Commerce.SyntheticCorrections.assessment_end_for_locked_source(id),
@@ -264,6 +264,36 @@ defmodule NewYou.Entitlements do
         {:ok, %NewYou.Commerce.FixtureRefund{}} -> {:error, :obsolete}
         _ -> {:error, :rights_unavailable}
       end
+    end
+
+    @doc "Claim the exact locked TEST credit once. No answers or participant data cross this boundary."
+    @spec claim_assessment(PlanRight.t(), Ecto.UUID.t()) :: :ok | {:error, :rights_unavailable}
+    def claim_assessment(right, cycle) do
+      with true <- Ash.DataLayer.in_transaction?(PlanRight),
+           {:ok, _} <- Ash.update(right, %{claim_id: cycle}, action: :claim, authorize?: false) do
+        :ok
+      else
+        _ -> {:error, :rights_unavailable}
+      end
+    end
+
+    @doc "Release only the matching original cycle. A correction always retains its commercial state."
+    @spec release_assessment(Ecto.UUID.t(), Ecto.UUID.t()) :: :ok | {:error, :rights_unavailable}
+    def release_assessment(id, cycle) do
+      with true <- Ash.DataLayer.in_transaction?(PlanRight),
+           {:ok, %PlanRight{component: :assessment, claim_id: ^cycle} = right} <-
+             Ash.get(PlanRight, id, lock: :for_update, authorize?: false) do
+        release_cycle(right, cycle)
+      else
+        _ -> {:error, :rights_unavailable}
+      end
+    end
+
+    defp release_cycle(%{state: :ended}, _), do: :ok
+
+    defp release_cycle(right, cycle) do
+      with {:ok, _} <- Ash.update(right, %{cycle: cycle}, action: :release, authorize?: false),
+           do: :ok
     end
 
     defp usable_component(:held_unconsumed), do: :ok
@@ -560,6 +590,10 @@ defmodule NewYou.Entitlements do
     defp fixture_effect_state(:end, _right), do: {:ok, :ended}
     defp fixture_effect_state(:suspend, _right), do: {:ok, :suspended}
     defp fixture_effect_state(_effect, %PlanRight{state: :suspended}), do: {:ok, :suspended}
+
+    defp fixture_effect_state(effect, %PlanRight{component: :assessment, claim_id: cycle})
+         when not is_nil(cycle) and effect in [:withhold, :restore, :available],
+         do: {:ok, :held_unconsumed}
 
     defp fixture_effect_state(effect, %PlanRight{component: :assessment, state: :held_unconsumed})
          when effect in [:withhold, :restore, :available], do: {:ok, :available_unused}

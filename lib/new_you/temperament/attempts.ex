@@ -2,7 +2,7 @@ if Mix.env() == :test do
   defmodule NewYou.Temperament.Attempts do
     @moduledoc false
     alias NewYou.{Identity, Entitlements, Temperament, Repo}
-    alias NewYou.Temperament.{Attempt, Publications}
+    alias NewYou.Temperament.{Attempt, Progress, Publications}
     alias NewYou.Privacy.SyntheticSuppression
     require Ash.Query
     @denied {:error, :unavailable}
@@ -30,6 +30,14 @@ if Mix.env() == :test do
     def start_attempt(_, _), do: @denied
     def attempt_status(credentials, id), do: current(id, {:status, credentials})
 
+    def resume_attempt(credentials, id), do: current(id, {:resume, credentials})
+
+    def save_progress(credentials, id, input) do
+      if Progress.valid?(input) and bounded?(credentials, input.binding),
+        do: current(id, {{:save, input}, credentials}),
+        else: @denied
+    end
+
     # A page cursor lets the TEST dispatcher advance past an unavailable
     # source without losing that obligation on the next sweep.
     def due(cursor) do
@@ -38,7 +46,7 @@ if Mix.env() == :test do
       Repo.without_query_telemetry(fn ->
         Attempt
         |> Ash.Query.filter(
-          state == :active and
+          state == :active and not recovery_required and
             (deadline <= ^now or (not exists(reminder, true) and warning_at <= ^now))
         )
         |> after_cursor(cursor)
@@ -54,9 +62,31 @@ if Mix.env() == :test do
     defp after_cursor(query, {time, id}),
       do: Ash.Query.filter(query, warning_at > ^time or (warning_at == ^time and id > ^id))
 
+    def preserve_attempt(evidence) do
+      with {:ok, %{scope: :assessment_technical_failure, attempt_id: id, claim_id: cycle}} <-
+             NewYou.Proof.PlanPaymentObservation.verify(evidence),
+           true <- uuid?(id) and uuid?(cycle) do
+        transaction(fn -> preserve_locked(id, cycle) end)
+      else
+        _ -> @denied
+      end
+    end
+
+    defp preserve_locked(id, cycle) do
+      with {:ok, %Attempt{state: :active, claim_id: ^cycle} = row} <-
+             Ash.get(Attempt, id, lock: :for_update, authorize?: false),
+           {:ok, _} <- Ash.update(row, %{}, action: :preserve, authorize?: false) do
+        %{state: :recovery_required}
+      else
+        _ -> @denied
+      end
+    end
+
     def expire(id) do
       transaction(fn ->
-        with {:ok, %Attempt{} = row} <- Ash.get(Attempt, id, lock: :for_update, authorize?: false),
+        with {:ok, %Attempt{} = source} <- Ash.get(Attempt, id, authorize?: false),
+             {:ok, _} <- NewYou.Commerce.FixtureCorrectionSource.lock_purchase(source.purchase_id),
+             {:ok, %Attempt{} = row} <- Ash.get(Attempt, id, lock: :for_update, authorize?: false),
              false <- DateTime.before?(now(), row.deadline),
              :ok <- settle(row) do
           :expired
@@ -68,9 +98,16 @@ if Mix.env() == :test do
 
     defp settle(%{state: :expired}), do: :ok
 
+    defp settle(%{recovery_required: true}), do: @denied
+
     defp settle(row) do
-      with {:ok, _} <- Ash.update(row, %{}, action: :expire, authorize?: false), do: :ok
+      with :ok <- release(row),
+           {:ok, _} <- Ash.update(row, %{}, action: :expire, authorize?: false),
+           do: :ok
     end
+
+    defp release(%{claim_id: nil}), do: :ok
+    defp release(row), do: Entitlements.release_assessment(row.right_id, row.claim_id)
 
     defp now, do: Process.get({__MODULE__, :clock}, DateTime.utc_now())
 
@@ -116,6 +153,7 @@ if Mix.env() == :test do
            at = now(),
            true <- eligible?(history, at),
            :ok <- vacant(active, at),
+           true <- is_nil(right.claim_id) or (active != nil and active.claim_id == right.claim_id),
            {:ok, row} <- insert_attempt(right, request, at) do
         view(row, binding)
       else
@@ -154,7 +192,7 @@ if Mix.env() == :test do
 
     defp current_locked(id, operation) do
       case locked_source(id, operation) do
-        {:ok, row, binding, at} -> perform(operation, row, binding, at)
+        {:ok, row, binding, at, right} -> perform(operation, row, binding, at, right)
         _ -> @denied
       end
     end
@@ -164,7 +202,7 @@ if Mix.env() == :test do
     def warning_source_locked(id, operation) do
       with true <-
              Ash.DataLayer.in_transaction?(Attempt) and uuid?(id) and valid_access?(operation),
-           {:ok, row, _, at} <- locked_source(id, operation),
+           {:ok, row, _, at, _} <- locked_source(id, operation),
            true <- open?(row, at) and not DateTime.before?(at, row.warning_at) do
         {:ok, Map.take(row, [:locale, :deadline])}
       else
@@ -195,10 +233,11 @@ if Mix.env() == :test do
     end
 
     defp source_authority(original, operation) do
-      with {:ok, %{id: credit, recipient_id: recipient}} <-
+      with {:ok, %{id: credit, recipient_id: recipient} = right} <-
              Entitlements.locked_attempt_source(original.purchase_id),
-           true <- credit == original.right_id and recipient == original.recipient_id do
-        authorized_row(original, operation)
+           true <- credit == original.right_id and recipient == original.recipient_id,
+           {:ok, row, binding, at} <- authorized_row(original, operation) do
+        {:ok, row, binding, at, right}
       end
     end
 
@@ -227,10 +266,22 @@ if Mix.env() == :test do
 
     defp access({_, credentials}, id), do: authorize(credentials, id)
 
-    defp perform({:status, _}, row, binding, now) do
+    defp perform({operation, _}, row, binding, at, right) when operation != :status do
+      if open?(row, at) and right.claim_id == row.claim_id do
+        case operation do
+          :resume -> Progress.view(row, binding)
+          {:save, input} -> Progress.save(row, right, binding, input, at)
+        end
+      else
+        @denied
+      end
+    end
+
+    defp perform({:status, _}, %{recovery_required: true}, _, _, _), do: @denied
+
+    defp perform({:status, _}, row, binding, now, _) do
       if row.state == :active and not DateTime.before?(now, row.deadline) do
-        with {:ok, expired} <- Ash.update(row, %{}, action: :expire, authorize?: false),
-             do: view(expired, binding)
+        with :ok <- settle(row), do: view(%{row | state: :expired}, binding)
       else
         view(row, binding)
       end
@@ -241,7 +292,12 @@ if Mix.env() == :test do
         Map.put(Map.take(row, [:id, :state, :started_at, :deadline, :locale]), :binding, binding)
 
     defp uuid?(id), do: is_binary(id) and byte_size(id) == 36 and Ecto.UUID.cast(id) == {:ok, id}
-    def open?(row, now), do: row.state == :active and DateTime.before?(now, row.deadline)
+
+    def open?(row, now),
+      do:
+        row.state == :active and not Map.get(row, :recovery_required, false) and
+          DateTime.before?(now, row.deadline)
+
     def eligible?(:none, _), do: true
     def eligible?(%{anniversary: date}, now), do: DateTime.compare(now, date) != :lt
 
