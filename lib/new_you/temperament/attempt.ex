@@ -12,7 +12,7 @@ defmodule NewYou.Temperament.Attempt do
 
     custom_indexes do
       index [:recipient_id], unique: true, where: "state = 'active'"
-      index [:warning_at, :id], where: "warning = 'pending'"
+      index [:warning_at, :id], where: "state = 'active'"
       index [:deadline, :id], where: "state = 'active'"
     end
 
@@ -21,9 +21,8 @@ defmodule NewYou.Temperament.Attempt do
         check:
           "deadline = started_at + interval '720 hours' AND warning_at = deadline - interval '48 hours'"
 
-      check_constraint [:state, :warning, :locale], "attempt_unclaimed",
-        check:
-          "state IN ('active','expired') AND warning IN ('pending','posted','suppressed') AND locale IN ('en','af')"
+      check_constraint [:state, :locale], "attempt_unclaimed",
+        check: "state IN ('active','expired') AND locale IN ('en','af')"
     end
   end
 
@@ -55,12 +54,6 @@ defmodule NewYou.Temperament.Attempt do
         public? false
         accept []
         change atomic_update(:state, :expired)
-        change atomic_update(:warning, :suppressed)
-      end
-
-      update :resolve_warning do
-        public? false
-        accept [:warning]
       end
 
       destroy :erase do
@@ -92,11 +85,12 @@ defmodule NewYou.Temperament.Attempt do
       allow_nil?: false,
       default: :active,
       constraints: [one_of: [:active, :expired]]
+  end
 
-    attribute :warning, :atom,
-      allow_nil?: false,
-      default: :pending,
-      constraints: [one_of: [:pending, :posted, :suppressed]]
+  relationships do
+    has_one :reminder, NewYou.Communications.AssessmentReminder do
+      destination_attribute :attempt_id
+    end
   end
 
   identities do

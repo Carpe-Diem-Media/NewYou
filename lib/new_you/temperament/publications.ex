@@ -88,7 +88,7 @@ if Mix.env() == :test do
            {:ok, accounts} <-
              PrivilegedAccess.lock_assessment_stream([author, event.actor_id | ids]),
            {:ok, current} <- history(id),
-           false <- Enum.any?(current, &(&1.stage == :withdrawn)),
+           :ok <- check_withdrawal(current),
            {:ok, candidate} <- Ash.get(Candidate, id, authorize?: false),
            attrs = Map.take(event, @fields),
            true <-
@@ -96,8 +96,13 @@ if Mix.env() == :test do
                approvals?(candidate, attrs, accounts) do
         {:ok, version_binding(event)}
       else
+        :withdrawn -> {:error, :obsolete}
         _ -> @denied
       end
+    end
+
+    defp check_withdrawal(events) do
+      if Enum.any?(events, &(&1.stage == :withdrawn)), do: :withdrawn, else: :ok
     end
 
     defp resolve(author, locale) do

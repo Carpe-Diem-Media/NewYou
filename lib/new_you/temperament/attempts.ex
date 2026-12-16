@@ -29,18 +29,17 @@ if Mix.env() == :test do
 
     def start_attempt(_, _), do: @denied
     def attempt_status(credentials, id), do: current(id, {:status, credentials})
-    def inbox(credentials, id), do: current(id, {:inbox, credentials})
-    def post(id), do: current(id, :post)
 
     # A page cursor lets the TEST dispatcher advance past an unavailable
     # source without losing that obligation on the next sweep.
     def due(cursor) do
-      now = DateTime.utc_now()
+      now = now()
 
       Repo.without_query_telemetry(fn ->
         Attempt
         |> Ash.Query.filter(
-          state == :active and (deadline <= ^now or (warning == :pending and warning_at <= ^now))
+          state == :active and
+            (deadline <= ^now or (not exists(reminder, true) and warning_at <= ^now))
         )
         |> after_cursor(cursor)
         |> Ash.Query.sort([:warning_at, :id])
@@ -58,7 +57,7 @@ if Mix.env() == :test do
     def expire(id) do
       transaction(fn ->
         with {:ok, %Attempt{} = row} <- Ash.get(Attempt, id, lock: :for_update, authorize?: false),
-             false <- DateTime.before?(DateTime.utc_now(), row.deadline),
+             false <- DateTime.before?(now(), row.deadline),
              :ok <- settle(row) do
           :expired
         else
@@ -73,17 +72,52 @@ if Mix.env() == :test do
       with {:ok, _} <- Ash.update(row, %{}, action: :expire, authorize?: false), do: :ok
     end
 
-    defp start_locked(
-           credentials,
-           %{purchase_id: purchase, author_id: author, locale: locale, binding: binding} = request
-         ) do
-      with {:ok, right} <- Entitlements.locked_attempt_source(purchase),
-           {:ok, %{binding: ^binding}} <- Publications.eligible_version(author, locale),
+    defp now, do: Process.get({__MODULE__, :clock}, DateTime.utc_now())
+
+    defp start_locked(credentials, request) do
+      with {:ok, right} <- Entitlements.locked_attempt_source(request.purchase_id),
+           query = Ash.Query.filter(Attempt, recipient_id == ^right.recipient_id),
+           {:ok, previous} <-
+             Ash.read_one(Ash.Query.filter(query, operation_id == ^request.operation_id),
+               authorize?: false
+             ) do
+        recover_or_start(previous, credentials, request, right, query)
+      else
+        _ -> @denied
+      end
+    end
+
+    # Only the exact committed operation may use a retired pin.
+    defp recover_or_start(%Attempt{} = row, credentials, request, right, _) do
+      with true <-
+             row.right_id == right.id and row.purchase_id == request.purchase_id and
+               row.author_id == request.author_id and row.locale == request.locale,
+           {:ok, current, binding, at} <- authorized_row(row, {:status, credentials}),
+           true <- binding == request.binding and open?(current, at) do
+        view(current, binding)
+      else
+        _ -> @denied
+      end
+    end
+
+    defp recover_or_start(nil, credentials, request, right, query) do
+      %{author_id: author, locale: locale, binding: binding} = request
+
+      with {:ok, %{binding: ^binding}} <- Publications.eligible_version(author, locale),
            :ok <- authorize(credentials, right.recipient_id),
+           {:ok, active} <-
+             query
+             |> Ash.Query.filter(state == :active)
+             |> Ash.Query.lock(:for_update)
+             |> Ash.read_one(authorize?: false),
            {:ok, history} <- Temperament.latest_paid_assessment_delivery(right.recipient_id),
-           now = DateTime.utc_now(),
-           true <- eligible?(history, now) do
-        admit(right, request, now)
+           :ok <- authorize(credentials, right.recipient_id),
+           {:ok, %{binding: ^binding}} <- Publications.eligible_version(author, locale),
+           at = now(),
+           true <- eligible?(history, at),
+           :ok <- vacant(active, at),
+           {:ok, row} <- insert_attempt(right, request, at) do
+        view(row, binding)
       else
         _ -> @denied
       end
@@ -119,20 +153,69 @@ if Mix.env() == :test do
     defp valid_access?({_, credentials}), do: credentials?(credentials)
 
     defp current_locked(id, operation) do
-      with {:ok, %Attempt{} = original} <- Ash.get(Attempt, id, authorize?: false),
-           {:ok, %{id: credit, recipient_id: recipient}} <-
-             Entitlements.locked_attempt_source(original.purchase_id),
-           true <- credit == original.right_id and recipient == original.recipient_id,
-           {:ok, binding} <- Publications.pinned(original),
-           :ok <- access(operation, recipient),
+      case locked_source(id, operation) do
+        {:ok, row, binding, at} -> perform(operation, row, binding, at)
+        _ -> @denied
+      end
+    end
+
+    # Communications calls inside its own transaction. Only an explicit
+    # terminal owner decision can close the pending reminder.
+    def warning_source_locked(id, operation) do
+      with true <-
+             Ash.DataLayer.in_transaction?(Attempt) and uuid?(id) and valid_access?(operation),
+           {:ok, row, _, at} <- locked_source(id, operation),
+           true <- open?(row, at) and not DateTime.before?(at, row.warning_at) do
+        {:ok, Map.take(row, [:locale, :deadline])}
+      else
+        {:error, :obsolete} -> {:error, :obsolete}
+        _ -> @denied
+      end
+    end
+
+    defp locked_source(id, operation) do
+      with {:ok, %Attempt{} = original} <- Ash.get(Attempt, id, authorize?: false) do
+        case source_authority(original, operation) do
+          {:error, :obsolete} when operation == :post -> obsolete_locked(original)
+          result -> result
+        end
+      end
+    end
+
+    defp obsolete_locked(original) do
+      with :allowed <- SyntheticSuppression.attempt_status_locked(original.recipient_id),
            {:ok, %Attempt{} = row} <-
-             Ash.get(Attempt, id, lock: :for_update, authorize?: false),
-           {:ok, history} <- Temperament.latest_paid_assessment_delivery(recipient),
-           now = DateTime.utc_now(),
-           true <- eligible?(history, now) do
-        perform(operation, row, binding, now)
+             Ash.get(Attempt, original.id, lock: :for_update, authorize?: false),
+           at = now(),
+           true <- open?(row, at) and not DateTime.before?(at, row.warning_at) do
+        {:error, :obsolete}
       else
         _ -> @denied
+      end
+    end
+
+    defp source_authority(original, operation) do
+      with {:ok, %{id: credit, recipient_id: recipient}} <-
+             Entitlements.locked_attempt_source(original.purchase_id),
+           true <- credit == original.right_id and recipient == original.recipient_id do
+        authorized_row(original, operation)
+      end
+    end
+
+    defp authorized_row(original, operation) do
+      recipient = original.recipient_id
+      # Acquire publication locks before participant and Privacy locks. Recheck
+      # natural expiry after the last potentially blocking row lock.
+      with {:ok, binding} <- Publications.pinned(original),
+           :ok <- access(operation, recipient),
+           {:ok, %Attempt{} = row} <-
+             Ash.get(Attempt, original.id, lock: :for_update, authorize?: false),
+           {:ok, history} <- Temperament.latest_paid_assessment_delivery(recipient),
+           :ok <- access(operation, recipient),
+           {:ok, ^binding} <- Publications.pinned(row),
+           at = now(),
+           true <- eligible?(history, at) do
+        {:ok, row, binding, at}
       end
     end
 
@@ -153,30 +236,6 @@ if Mix.env() == :test do
       end
     end
 
-    defp perform(operation, row, _, now) do
-      cond do
-        not open?(row, now) ->
-          @denied
-
-        DateTime.before?(now, row.warning_at) ->
-          @denied
-
-        operation == :post and row.warning == :pending ->
-          with {:ok, _} <-
-                 Ash.update(row, %{warning: :posted}, action: :resolve_warning, authorize?: false),
-               do: :posted
-
-        operation == :post and row.warning == :posted ->
-          :posted
-
-        row.warning == :posted ->
-          %{locale: row.locale, deadline: row.deadline}
-
-        true ->
-          @denied
-      end
-    end
-
     defp view(row, binding),
       do:
         Map.put(Map.take(row, [:id, :state, :started_at, :deadline, :locale]), :binding, binding)
@@ -188,8 +247,7 @@ if Mix.env() == :test do
 
     defp authorize(credentials, id) do
       with {:ok, %{account_id: ^id}} <- Identity.authorize_canonical_session(credentials),
-           :allowed <- SyntheticSuppression.attempt_status_locked(id),
-           {:ok, %{account_id: ^id}} <- Identity.authorize_canonical_session(credentials) do
+           :allowed <- SyntheticSuppression.attempt_status_locked(id) do
         :ok
       else
         _ -> @denied
@@ -198,52 +256,25 @@ if Mix.env() == :test do
 
     defp transaction(fun) do
       case Repo.without_query_telemetry(fn -> Ash.transact(Attempt, fun) end) do
-        {:ok, status} when status in [:posted, :expired] -> {:ok, status}
+        {:ok, status} when status == :expired -> {:ok, status}
         {:ok, %{} = result} -> {:ok, result}
         _ -> @denied
       end
     end
 
-    defp admit(right, request, now) do
+    defp insert_attempt(right, request, at) do
       attrs =
         Map.take(request, [:purchase_id, :author_id, :operation_id, :locale])
         |> Map.merge(%{
           recipient_id: right.recipient_id,
           right_id: right.id,
-          candidate_id: request.binding.id
+          candidate_id: request.binding.id,
+          started_at: at,
+          deadline: DateTime.add(at, 720, :hour),
+          warning_at: DateTime.add(at, 672, :hour)
         })
 
-      query = Ash.Query.filter(Attempt, recipient_id == ^right.recipient_id)
-
-      with {:ok, previous} <-
-             Ash.read_one(Ash.Query.filter(query, operation_id == ^request.operation_id),
-               authorize?: false
-             ),
-           {:ok, row} <- save(previous, query, attrs, now) do
-        view(row, request.binding)
-      else
-        _ -> @denied
-      end
-    end
-
-    defp save(nil, query, attrs, now) do
-      with {:ok, active} <-
-             Ash.read_one(Ash.Query.filter(query, state == :active), authorize?: false),
-           :ok <- vacant(active, now) do
-        times = %{
-          started_at: now,
-          deadline: DateTime.add(now, 720, :hour),
-          warning_at: DateTime.add(now, 672, :hour)
-        }
-
-        Ash.create(Attempt, Map.merge(attrs, times), action: :start, authorize?: false)
-      end
-    end
-
-    defp save(row, _, attrs, now) do
-      if open?(row, now) and Map.take(row, Map.keys(attrs)) == attrs,
-        do: {:ok, row},
-        else: @denied
+      Ash.create(Attempt, attrs, action: :start, authorize?: false)
     end
 
     defp vacant(nil, _), do: :ok

@@ -24,6 +24,8 @@ defmodule NewYou.Temperament.AttemptsTest do
   @denied {:error, :unavailable}
   alias NewYou.Temperament.{Attempt, AssessmentDeliveryEvidence}
   alias NewYou.Communications
+  alias NewYou.Communications.AssessmentReminder
+  defp receipt(id), do: Ash.get!(AssessmentReminder, id, authorize?: false, error?: false)
 
   for order <- [:first, :second, :rollback] do
     @order order
@@ -59,7 +61,8 @@ defmodule NewYou.Temperament.AttemptsTest do
           assert {:ok, ^attempt} = left.()
         end
 
-        assert [%{warning: :pending}] = rows(Attempt, p)
+        assert [only] = rows(Attempt, p)
+        assert is_nil(receipt(only.id))
         assert before == rights(p)
       end)
     end
@@ -165,6 +168,10 @@ defmodule NewYou.Temperament.AttemptsTest do
       fixture(fn p, r, _ ->
         assert {:ok, a} = Temperament.start_attempt(p.credentials, r)
 
+        shift(a, 673)
+        assert {:ok, :posted} = Communications.execute_assessment_warning(a.id)
+        assert %{outcome: :posted} = receipt(a.id)
+
         case @change do
           :withdrawal ->
             assert :ok =
@@ -177,6 +184,7 @@ defmodule NewYou.Temperament.AttemptsTest do
         end
 
         assert [] = rows(Attempt, p)
+        assert is_nil(receipt(a.id))
         assert @denied = Communications.execute_assessment_warning(a.id)
         assert @denied = Temperament.start_attempt(p.credentials, r)
       end)
@@ -273,7 +281,9 @@ defmodule NewYou.Temperament.AttemptsTest do
       post = fn -> Communications.execute_assessment_warning(a.id) end
       assert {{:ok, :expired}, @denied} = contend(expire, post)
       assert {:ok, :expired} = expire.()
-      assert [%{state: :expired, warning: :suppressed}] = rows(Attempt, p)
+      assert [%{state: :expired}] = rows(Attempt, p)
+      assert is_nil(receipt(a.id))
+      assert {:ok, []} = Communications.run_assessment_reminders(nil)
       assert before == rights(p)
     end)
   end
@@ -327,7 +337,8 @@ defmodule NewYou.Temperament.AttemptsTest do
       assert @denied = Communications.execute_assessment_warning(a.id)
       assert @denied = Temperament.attempt_status(p.credentials, a.id)
       assert @denied = Temperament.start_attempt(p.credentials, r)
-      assert [%{warning: :pending}] = rows(Attempt, p)
+      assert %{outcome: :suppressed} = receipt(a.id)
+      assert {:ok, []} = Communications.run_assessment_reminders(nil)
     end)
   end
 
@@ -374,7 +385,7 @@ defmodule NewYou.Temperament.AttemptsTest do
       shift(a, 673)
       post = fn -> Communications.execute_assessment_warning(a.id) end
       assert {{:ok, :posted}, {:ok, :posted}} = contend(post, post)
-      assert [%{warning: :posted}] = rows(Attempt, p)
+      assert %{outcome: :posted} = receipt(a.id)
       assert {:ok, []} = Communications.run_assessment_reminders(nil)
     end)
   end
@@ -398,9 +409,230 @@ defmodule NewYou.Temperament.AttemptsTest do
     )
   end
 
-  defp fixture(run) do
+  test "MG-336-01 lost admission ACK survives retirement only for the original operation" do
+    fixture(fn p, r, f ->
+      before = rights(p)
+      assert {:ok, a} = Temperament.start_attempt(p.credentials, r)
+      original = rows(Attempt, p)
+      assert {:ok, :retired} = Temperament.retire_candidate(f.publisher, r.binding)
+      assert {:ok, ^a} = Temperament.start_attempt(p.credentials, r)
+
+      for changed <- [
+            %{r | locale: "af"},
+            %{r | operation_id: Ecto.UUID.generate()},
+            put_in(r.binding.version, 99)
+          ] do
+        assert @denied = Temperament.start_attempt(p.credentials, changed)
+      end
+
+      assert {:ok, :withdrawn} = Temperament.withdraw_candidate(f.publisher, r.binding)
+      assert @denied = Temperament.start_attempt(p.credentials, r)
+      assert original == rows(Attempt, p)
+      assert before == rights(p)
+    end)
+  end
+
+  test "MG-336-02 withdrawal settles the due obligation once" do
+    fixture(fn p, r, f ->
+      assert {:ok, a} = Temperament.start_attempt(p.credentials, r)
+      shift(a, 673)
+      assert {:ok, :withdrawn} = Temperament.withdraw_candidate(f.publisher, r.binding)
+      assert @denied = Communications.execute_assessment_warning(a.id)
+      assert %{outcome: :suppressed} = receipt(a.id)
+      assert {:ok, []} = Communications.run_assessment_reminders(nil)
+      assert @denied = Communications.assessment_warning(p.credentials, a.id)
+    end)
+  end
+
+  for effect <- [:admission, :retry, :status, :post, :inbox] do
+    @effect effect
+    test "MG-336-03 reviewer expires during a real later lock wait for #{@effect}" do
+      fixture(5, fn p, r, f ->
+        start = fn -> Temperament.start_attempt(p.credentials, r) end
+
+        a =
+          if @effect != :admission do
+            assert {:ok, a} = start.()
+            shift(a, 673)
+            a
+          end
+
+        if @effect == :inbox,
+          do: assert({:ok, :posted} = Communications.execute_assessment_warning(a.id))
+
+        effect =
+          case @effect do
+            :status -> fn -> Temperament.attempt_status(p.credentials, a.id) end
+            :post -> fn -> Communications.execute_assessment_warning(a.id) end
+            :inbox -> fn -> Communications.assessment_warning(p.credentials, a.id) end
+            _ -> start
+          end
+
+        deadline =
+          Ash.get!(NewYou.Identity.IdentityGrant, f.en.grant_id, authorize?: false).expires_at
+
+        lock = fn ->
+          Ash.get!(NewYou.Privacy.SyntheticDeletionScope, p.account_id,
+            lock: :for_update,
+            authorize?: false
+          )
+        end
+
+        before = rows(Attempt, p)
+
+        assert {_, @denied} =
+                 contend(lock, effect, fn ->
+                   now = DateTime.utc_now()
+                   assert DateTime.before?(now, deadline)
+                   Process.sleep(DateTime.diff(deadline, now, :millisecond) + 5)
+                 end)
+
+        if @effect == :post, do: assert(is_nil(receipt(a.id)))
+        assert rows(Attempt, p) == before
+      end)
+    end
+  end
+
+  test "MG-336-04 actual status and exact replay at one microsecond either side of deadline" do
+    fixture(fn p, r, _ ->
+      before = rights(p)
+      assert {:ok, a} = Temperament.start_attempt(p.credentials, r)
+
+      for offset <- [-1, 0, 1] do
+        Process.put(
+          {Temperament.Attempts, :clock},
+          DateTime.add(a.deadline, offset, :microsecond)
+        )
+
+        expected = if offset < 0, do: :active, else: :expired
+        assert {:ok, status} = Temperament.attempt_status(p.credentials, a.id)
+        assert status == %{a | state: expected}
+        retry = Temperament.start_attempt(p.credentials, r)
+        assert retry == if(offset < 0, do: {:ok, a}, else: @denied)
+        assert [row] = rows(Attempt, p)
+        assert row.deadline == a.deadline and row.id == a.id
+        assert before == rights(p)
+      end
+    end)
+  end
+
+  test "MG-336-02 restriction, unavailable history and a failed receipt remain retryable" do
+    fixture(fn p, r, _ ->
+      before = rights(p)
+      assert {:ok, a} = Temperament.start_attempt(p.credentials, r)
+      shift(a, 673)
+      right = Enum.find(elem(before, 0), &(&1.component == :assessment))
+      held = Ash.update!(right, %{}, action: :suspend_component, authorize?: false)
+      assert @denied = Communications.execute_assessment_warning(a.id)
+      assert is_nil(receipt(a.id))
+      Ash.update!(held, %{}, action: :restore_component, authorize?: false)
+      prior = Ash.get!(AssessmentDeliveryEvidence, p.account_id, authorize?: false)
+
+      assert {:ok, unknown} =
+               set_delivery(p, :unavailable, %{prior_evidence_id: prior.evidence_id})
+
+      assert @denied = Communications.execute_assessment_warning(a.id)
+      assert is_nil(receipt(a.id))
+
+      assert {:ok, _} =
+               set_delivery(p, :successful, %{
+                 prior_evidence_id: unknown.evidence_id,
+                 successful_at: ~U[2024-02-29 21:59:59.000000Z]
+               })
+
+      P805.with_rejected_insert("communications_assessment_reminders", fn reached? ->
+        assert @denied = Communications.execute_assessment_warning(a.id)
+        assert reached?.()
+      end)
+
+      assert is_nil(receipt(a.id))
+      assert {:ok, [{_, {:ok, :posted}}]} = Communications.run_assessment_reminders(nil)
+      assert {:ok, :posted} = Communications.execute_assessment_warning(a.id)
+      assert %{outcome: :posted} = receipt(a.id)
+      assert {:ok, []} = Communications.run_assessment_reminders(nil)
+    end)
+  end
+
+  test "MG-336-04 AC036 an attempt alone fences either reconciliation direction" do
     P805.with_credential_fixture(fn ->
-      f = with_publisher(parties())
+      p = Offers.verified_party()
+      other = Offers.verified_party()
+      assert {:ok, _} = Temperament.review_identity_reconciliation(p.account_id, other.account_id)
+      isolated_attempt(p, DateTime.utc_now())
+
+      for {a, b} <- [{p, other}, {other, p}] do
+        assert {:error, :temperament_scope_unavailable} =
+                 Temperament.review_identity_reconciliation(a.account_id, b.account_id)
+      end
+    end)
+  end
+
+  for order <- [:start, :withdraw] do
+    @first order
+    test "MG-336-04 AC036 first attempt contends with withdrawal, #{@first} first" do
+      fixture(fn p, r, _ ->
+        before = rights(p)
+        start = fn -> Temperament.start_attempt(p.credentials, r) end
+
+        withdraw = fn ->
+          SyntheticSuppression.withdraw_attempts(
+            proof(%{scope: :withdraw_attempts, subject_id: p.account_id})
+          )
+        end
+
+        if @first == :start do
+          assert {{:ok, _}, :ok} = contend(start, withdraw)
+        else
+          assert {:ok, @denied} = contend(withdraw, start)
+        end
+
+        assert [] = rows(Attempt, p)
+        assert @denied = start.()
+        assert rights(p) == before
+      end)
+    end
+  end
+
+  test "MG-336-04 AC047/084 continue beyond sixteen tied unavailable warnings" do
+    fixture(fn p, r, _ ->
+      assert {:ok, a} = Temperament.start_attempt(p.credentials, r)
+      shift(a, 673)
+      started = DateTime.add(DateTime.utc_now(), -674, :hour)
+      ids = for _ <- 1..16, do: isolated_attempt(Offers.verified_party(), started).id
+      assert {:ok, page} = Communications.run_assessment_reminders(nil)
+      assert Enum.map(page, fn {{_, id}, @denied} -> id end) == Enum.sort(ids)
+      cursor = elem(List.last(page), 0)
+
+      assert {:ok, [{{_, id} = last, {:ok, :posted}}]} =
+               Communications.run_assessment_reminders(cursor)
+
+      assert id == a.id
+      assert {:ok, []} = Communications.run_assessment_reminders(last)
+      assert {:ok, ^page} = Communications.run_assessment_reminders(nil)
+    end)
+  end
+
+  # A retained row without any other Temperament or purchase evidence.
+  defp isolated_attempt(p, start) do
+    Ash.create!(
+      Attempt,
+      %{
+        recipient_id: p.account_id,
+        purchase_id: Ecto.UUID.generate(),
+        author_id: Ecto.UUID.generate(),
+        candidate_id: Ecto.UUID.generate(),
+        right_id: Ecto.UUID.generate(),
+        operation_id: Ecto.UUID.generate(),
+        locale: "en",
+        started_at: start,
+        warning_at: DateTime.add(start, 672, :hour),
+        deadline: DateTime.add(start, 720, :hour)
+      }, action: :start, authorize?: false)
+  end
+
+  defp fixture(seconds \\ 3600, run) do
+    P805.with_credential_fixture(fn ->
+      f = with_publisher(parties(seconds))
       c = approved(f, package())
       assert {:ok, ^c} = Temperament.publish_candidate(f.publisher, c)
 

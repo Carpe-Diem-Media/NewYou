@@ -14,6 +14,8 @@ end
 
 false = Code.ensure_loaded?(NewYou.Temperament.Attempts)
 false = Code.ensure_loaded?(NewYou.Content.AssessmentWarning)
+false = Code.ensure_loaded?(NewYou.Communications.AssessmentInbox)
+nil = Ash.Resource.Info.action(NewYou.Communications.AssessmentReminder, :resolve)
 
 for action <- [:start, :expire, :resolve_warning, :erase],
     do: nil = Ash.Resource.Info.action(NewYou.Temperament.Attempt, action)

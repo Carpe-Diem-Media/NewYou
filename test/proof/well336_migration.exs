@@ -59,6 +59,34 @@ P805.with_credential_fixture(fn ->
           e.postgres
     end
 
+    # The original active obligation is pending. Seed both historical outcomes
+    # in the old schema and verify that their exact identities survive.
+    legacy =
+      for outcome <- ["posted", "suppressed"] do
+        id = Ecto.UUID.generate()
+
+        Repo.query!(
+          """
+          INSERT INTO temperament_attempts
+            (id,recipient_id,purchase_id,right_id,operation_id,author_id,candidate_id,locale,started_at,warning_at,deadline,state,warning)
+          SELECT $1,recipient_id,purchase_id,right_id,uuid_generate_v7(),author_id,candidate_id,locale,started_at,warning_at,deadline,'expired',$2
+          FROM temperament_attempts WHERE id=$3
+          """,
+          [Ecto.UUID.dump!(id), outcome, Ecto.UUID.dump!(a.id)]
+        )
+
+        {id, outcome}
+      end
+
+    [20_261_216_051_839] = Ecto.Migrator.run(Repo, :up, to: 20_261_216_051_839, log: false)
+    alias NewYou.Communications.AssessmentReminder
+    nil = Ash.get!(AssessmentReminder, a.id, authorize?: false, error?: false)
+
+    for {id, outcome} <- legacy do
+      row = Ash.get!(AssessmentReminder, id, authorize?: false)
+      ^outcome = Atom.to_string(row.outcome)
+    end
+
     {:ok, ^a} = Temperament.attempt_status(p.credentials, a.id)
     ^before = rights(p)
   end)

@@ -27,14 +27,15 @@ defmodule NewYou.Communications do
 
     @doc "Post one due reminder into the synthetic participant inbox, with no external transport."
     @spec execute_assessment_warning(Ecto.UUID.t()) :: {:ok, :posted} | {:error, :unavailable}
-    defdelegate execute_assessment_warning(id), to: NewYou.Temperament.Attempts, as: :post
+    defdelegate execute_assessment_warning(id),
+      to: NewYou.Communications.AssessmentInbox,
+      as: :execute
 
     @doc "Render only a posted, still relevant reminder for its current participant."
     @spec assessment_warning(map(), Ecto.UUID.t()) :: {:ok, map()} | {:error, :unavailable}
-    def assessment_warning(credentials, id) do
-      with {:ok, source} <- NewYou.Temperament.Attempts.inbox(credentials, id),
-           do: {:ok, NewYou.Content.AssessmentWarning.render(source.locale, source.deadline)}
-    end
+    defdelegate assessment_warning(credentials, id),
+      to: NewYou.Communications.AssessmentInbox,
+      as: :read
   end
 
   @doc "Confirm the fixed policy for implemented verification and magic-login records. Preserve original source associations; execution rechecks Identity eligibility. This does not inspect individual records."
@@ -55,6 +56,7 @@ defmodule NewYou.Communications do
 
   resources do
     resource MessageIntent
+    resource NewYou.Communications.AssessmentReminder
     resource ProtectedEnvelope
     resource EnvelopeNonce
     resource NewYou.Communications.DeliveryAttempt
