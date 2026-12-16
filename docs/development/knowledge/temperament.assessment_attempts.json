@@ -7,7 +7,7 @@
     "WELL-336"
   ],
   "implementation_revision": {
-    "git_sha": "bf7566d5d5a6ba7dc48fb9b9e8aa802ad80fb6ac",
+    "git_sha": "f08b84191618020e29896cb6f9f9da52d1353952",
     "semantics": "FP-003 VS-03 T01 only. One exact original paid component, neutral publication and scoped synthetic participant. No claim or external delivery."
   },
   "sources": [
@@ -99,7 +99,7 @@
       "id": "test",
       "path": "test/new_you/temperament/attempts_test.exs",
       "symbol": "RACE-01",
-      "sha256": "ff966a420ee8f799055404080286cbfa46ded7543e5757b10c6f5cf86536eba8"
+      "sha256": "ba7d4d9d8e0a29604ee224e0e5a332e8a1acf4c5944596b260bcdc1a36869534"
     },
     {
       "id": "restart",
