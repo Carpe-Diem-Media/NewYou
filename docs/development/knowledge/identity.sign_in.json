@@ -12,11 +12,12 @@
     "WELL-170",
     "WELL-177",
     "WELL-187",
-    "WELL-329"
+    "WELL-329",
+    "WELL-335"
   ],
   "implementation_revision": {
-    "git_sha": "72464e4ac62ec128b7c770cd56e3f37a8e970a51",
-    "semantics": "Snapshot of the committed WELL-134 application and proof source. This map is descriptive; inspect current source, routed authority and live Plane before reuse. WELL-134 author review strengthens the shared browser boundary: all endpoint events are redacted, legal routes avoid router telemetry, unknown routes fail closed, and parsing/method handling runs inside bounded class-only failure handling. Master Gate AC-12 correction verifies the same artifact bytes before embedding and both pinned sources at compile time, retaining runtime fail-closed eligibility. Ordinary browser proof now doubles computed text sizes at each of five widths and restores inline styles. WELL-112 preserves both session CSP directives, the owning sign-in interfaces and the encrypted Identity cookie transport. The shared endpoint/boundary isolates the DEV-only guide with a fresh rendering connection and a cookie-free, origin-checked LiveView transport. The normal /live socket and sign-in controller dispatch remain unchanged. WELL-114 changes test observations only: fixture queries filter before hydration, registration inputs are unique, and global Session/token maintenance proofs use rollback to preserve retained data. Business ownership and lifecycle are unchanged. Source-linked proof and refreshed hashes do not certify runtime completion, merge or resulting main. WELL-136 refreshes shared source references after independent semantic review; this mapped capability remains unchanged. WELL-156 refreshes locators in shared source files. The new ordinary primary-email-change routes and context do not change this capability contract. The WELL-156 correction refreshes its shared source locators. WELL-143 extends shared TEST creation ownership to MessageIntent and Session identifiers. Magic request observations and full-row Token/Session fingerprints exclude independent fixtures while retaining unexpected owned consequences. Maintenance proof separately checks foreign expired rows are restored after actual global maintenance rollback. P815 retains reset operation and account identifiers before JTI-based delivery. Production lifecycle and fixed proof inventory are unchanged; this evidence does not clear the unresolved P809 canonical failure. WELL-86 scopes interrupted Session issuance rollback to creation-owned full-row Token/Session fingerprints and retains failed assertion labels with boolean matches before raising. Permanent independent-owner and unexpected-owned-consequence tests preserve all existing guards and foreign rows. Backend absence is observed separately; no wait or retry is added. This repairs a demonstrated false-inclusion mechanism, without claiming attribution of historical intermittent failures or canonical success. WELL-163 adds a bounded EN/AF participant Session inventory and individual remote revocation with material Audit E2. WELL-170 serializes global termination with issuance under the Account lock, reuses reset's linked-token and device invalidation actions, and establishes Audit E2 within the same transaction. The PR #292 review follow-up extends the proof without changing the application transaction or policy. WELL-177 adds a current self-only PMR projection inside the existing Account, Token and Session lock boundary. The protected browser response displays the projection in the selected locale with a local clipboard control. The protected controller removes the PMR assign after Phoenix renders and before sending so Bandit request telemetry cannot retain the reference. WELL-187 adds locale-exact ordinary Recovery discovery to sign-in, gated by the existing Recovery entry and approved Content reader. WELL-189 refreshes shared source references. The mapped behavior is unchanged. WELL-210 refreshes the shared browser proof source references after the Recovery packet path moved to v0.3.0. The mapped behavior is unchanged. WELL-270 refreshes shared source references after magic-login request execution moved into the private BoundedRequest helper. The mapped behavior is unchanged. WELL-275 binds magic-login proofs to credential_version and security_version with a v2 namespace. A committed generation advance permanently invalidates earlier proof delivery and consumption, including after security-hold release; v1 bindings fail closed. A queued magic-login intent whose proof was generation-invalidated before execution closes terminally as source_invalid without provider invocation; provider I/O already fenced after admission is not retroactively cancelled. The underlying proof remains purpose-scoped and fresh issuance uses existing eligibility rules. FP-003 E01 (PR #373) refreshes the shared browser proof reference after it reads the v0.4.0 Recovery packet path. The mapped behavior is unchanged."
+    "git_sha": "9edb534e12fcc472655c2eb305504232d083626d",
+    "semantics": "Snapshot of the committed WELL-134 application and proof source. This map is descriptive; inspect current source, routed authority and live Plane before reuse. WELL-134 author review strengthens the shared browser boundary: all endpoint events are redacted, legal routes avoid router telemetry, unknown routes fail closed, and parsing/method handling runs inside bounded class-only failure handling. Master Gate AC-12 correction verifies the same artifact bytes before embedding and both pinned sources at compile time, retaining runtime fail-closed eligibility. Ordinary browser proof now doubles computed text sizes at each of five widths and restores inline styles. WELL-112 preserves both session CSP directives, the owning sign-in interfaces and the encrypted Identity cookie transport. The shared endpoint/boundary isolates the DEV-only guide with a fresh rendering connection and a cookie-free, origin-checked LiveView transport. The normal /live socket and sign-in controller dispatch remain unchanged. WELL-114 changes test observations only: fixture queries filter before hydration, registration inputs are unique, and global Session/token maintenance proofs use rollback to preserve retained data. Business ownership and lifecycle are unchanged. Source-linked proof and refreshed hashes do not certify runtime completion, merge or resulting main. WELL-136 refreshes shared source references after independent semantic review; this mapped capability remains unchanged. WELL-156 refreshes locators in shared source files. The new ordinary primary-email-change routes and context do not change this capability contract. The WELL-156 correction refreshes its shared source locators. WELL-143 extends shared TEST creation ownership to MessageIntent and Session identifiers. Magic request observations and full-row Token/Session fingerprints exclude independent fixtures while retaining unexpected owned consequences. Maintenance proof separately checks foreign expired rows are restored after actual global maintenance rollback. P815 retains reset operation and account identifiers before JTI-based delivery. Production lifecycle and fixed proof inventory are unchanged; this evidence does not clear the unresolved P809 canonical failure. WELL-86 scopes interrupted Session issuance rollback to creation-owned full-row Token/Session fingerprints and retains failed assertion labels with boolean matches before raising. Permanent independent-owner and unexpected-owned-consequence tests preserve all existing guards and foreign rows. Backend absence is observed separately; no wait or retry is added. This repairs a demonstrated false-inclusion mechanism, without claiming attribution of historical intermittent failures or canonical success. WELL-163 adds a bounded EN/AF participant Session inventory and individual remote revocation with material Audit E2. WELL-170 serializes global termination with issuance under the Account lock, reuses reset's linked-token and device invalidation actions, and establishes Audit E2 within the same transaction. The PR #292 review follow-up extends the proof without changing the application transaction or policy. WELL-177 adds a current self-only PMR projection inside the existing Account, Token and Session lock boundary. The protected browser response displays the projection in the selected locale with a local clipboard control. The protected controller removes the PMR assign after Phoenix renders and before sending so Bandit request telemetry cannot retain the reference. WELL-187 adds locale-exact ordinary Recovery discovery to sign-in, gated by the existing Recovery entry and approved Content reader. WELL-189 refreshes shared source references. The mapped behavior is unchanged. WELL-210 refreshes the shared browser proof source references after the Recovery packet path moved to v0.3.0. The mapped behavior is unchanged. WELL-270 refreshes shared source references after magic-login request execution moved into the private BoundedRequest helper. The mapped behavior is unchanged. WELL-275 binds magic-login proofs to credential_version and security_version with a v2 namespace. A committed generation advance permanently invalidates earlier proof delivery and consumption, including after security-hold release; v1 bindings fail closed. A queued magic-login intent whose proof was generation-invalidated before execution closes terminally as source_invalid without provider invocation; provider I/O already fenced after admission is not retroactively cancelled. The underlying proof remains purpose-scoped and fresh issuance uses existing eligibility rules. FP-003 E01 (PR #373) refreshes the shared browser proof reference after it reads the v0.4.0 Recovery packet path. The mapped behavior is unchanged. WELL-335 adds a DEV/TEST public shell with read-only account navigation and an explicit session-bound interface language update."
   },
   "authoritative_domain": "Identity",
   "collaborating_domains": [
@@ -74,7 +75,8 @@
       "resource": "NewYou.Identity.Account",
       "actions": [
         "authenticate_magic_link",
-        "read"
+        "read",
+        "set_preferred_language"
       ],
       "caller_boundary": "Web callers use Identity interfaces. Trusted owner code performs current Account checks inside existing Ash transactions.",
       "source_ids": [
@@ -453,6 +455,56 @@
       "caller_constraints": [
         "Browser sign-in only. Render the pending outcome without a Session and keep every other failure generic. Other callers use authenticate_password/2."
       ]
+    },
+    {
+      "module": "NewYou.Identity",
+      "function": "public_navigation_status",
+      "arity": 1,
+      "visibility": "supported",
+      "arguments": [
+        "Session credentials"
+      ],
+      "returns": [
+        ":public",
+        ":unavailable",
+        "{:ok, %{preferred_language: language}}"
+      ],
+      "side_effects": [
+        "Read current Account, Token and Session without extending or expiring activity."
+      ],
+      "caller_constraints": [
+        "Use only credentials from the browser session. Never infer signed-out state from failed checks."
+      ],
+      "source_ids": [
+        "identity",
+        "navigation",
+        "home"
+      ]
+    },
+    {
+      "module": "NewYou.Identity",
+      "function": "update_preferred_language",
+      "arity": 2,
+      "visibility": "supported",
+      "arguments": [
+        "Session credentials",
+        "Explicit en or af selection"
+      ],
+      "returns": [
+        "{:ok, language}",
+        "{:error, :authentication_unavailable}"
+      ],
+      "side_effects": [
+        "Recheck authority under lock and update only the presenting Account preference."
+      ],
+      "caller_constraints": [
+        "Use only credentials from the browser session. Never infer signed-out state from failed checks."
+      ],
+      "source_ids": [
+        "identity",
+        "language",
+        "home"
+      ]
     }
   ],
   "persistence": [
@@ -647,6 +699,25 @@
         "pending_web",
         "pending_template",
         "resend_gate"
+      ]
+    },
+    {
+      "summary": "DEV/TEST GET or HEAD /en and /af use 65 pinned bilingual pairs. The public shell offers eligible normal entry only to known public visitors. Registration remains at / and /register. Explicit anonymous choices use local storage. CSRF-protected POST /language for signed-in visitors re-reads the Account preference before confirmation. URL selection alone never persists a preference. Recovery checks the retained target against local storage or a fresh private Account projection without resubmitting. A match resumes the original fragment, a mismatch reports failure and an unavailable read keeps recovery available. After password or magic-link authentication the first authorized protected page consumes a one-time handoff marker. Only a deliberate local EN/AF choice triggers the existing CSRF-protected language update. The browser removes the choice before dispatch to avoid replay on another Account. A missing choice leaves the Account unchanged. Unconfirmed writes never show success. Registration retains its existing preferred_language field. Registration submission supersedes the anonymous choice. A deliberate handoff retry reads the private Account projection. A match ends recovery, a mismatch offers the public controls for a fresh selection and an unavailable read leaves retry available. Recovery never repeats the write.",
+      "source_ids": [
+        "home",
+        "home_copy",
+        "public_shell",
+        "home_sections",
+        "boundary",
+        "language_ui",
+        "navigation",
+        "language",
+        "password_web",
+        "magic_web",
+        "self_member_reference_template",
+        "self_member_reference_clipboard",
+        "language_handoff",
+        "account_language"
       ]
     }
   ],
@@ -1352,6 +1423,59 @@
         "pending_payload",
         "pending_copy_test"
       ]
+    },
+    {
+      "path": "test/new_you_web/controllers/public_home_controller_test.exs",
+      "cases": [
+        "a signed-in visitor changes language explicitly without extending the session"
+      ],
+      "proves": "Entry eligibility, bilingual pages, private headers and CSRF",
+      "limits": "DEV/TEST only, no publication authority.",
+      "source_ids": [
+        "home_test"
+      ]
+    },
+    {
+      "path": "test/new_you/identity/public_navigation_test.exs",
+      "cases": [
+        "status and preference use current credentials without changing the session"
+      ],
+      "proves": "Non-mutating projection and session-bound updates",
+      "limits": "DEV/TEST only, no publication authority.",
+      "source_ids": [
+        "navigation_test"
+      ]
+    },
+    {
+      "path": "test/assets/public_home_browser.mjs",
+      "cases": [
+        "storage unavailable passed",
+        "local read recovery and passive navigation passed"
+      ],
+      "proves": "Responsive EN/AF keyboard focus, anonymous read recovery, storage denial and independent display locale",
+      "limits": "DEV/TEST only, no publication authority.",
+      "source_ids": [
+        "home_browser"
+      ]
+    },
+    {
+      "path": "test/new_you_web/controllers/public_home_language_browser_test.exs",
+      "cases": [
+        "lost acknowledgements reconcile against Identity without extending the Session",
+        "an anonymous Afrikaans choice transfers to an English Account after login",
+        "an anonymous English choice transfers to an Afrikaans Account after login",
+        "passive locale navigation leaves the Account preference intact",
+        "uncertain handoff does not confirm a save or replay on reload",
+        "a committed handoff with a lost response is reconciled without another write",
+        "English registration supersedes an anonymous Afrikaans choice",
+        "Afrikaans registration supersedes an anonymous English choice"
+      ],
+      "proves": "Both registration-language overrides through verification and password login, deliberate transfer and passive navigation, uncertainty before dispatch and after commit, failed and successful reads, unchanged Session, logout and subsequent magic-link login on a different Account with and without a fresh choice. Public-shell recovery preserves the destination.",
+      "limits": "Opt-in TEST with WELL335_BROWSER_PROOF=1 and the existing browser tools.",
+      "source_ids": [
+        "language_browser_test",
+        "language_browser"
+      ]
     }
   ],
   "safe_extensions": [
@@ -1429,13 +1553,13 @@
       "id": "identity",
       "path": "lib/new_you/identity.ex",
       "symbol": "def authenticate_password",
-      "sha256": "8949277e30a0311946d69cc4e46f300696d772bfa575067c238e406a94051930"
+      "sha256": "2b39c403d8fd2b022528d87f9e6de9c1b39ca37e58833e05056949250f24eff2"
     },
     {
       "id": "password",
       "path": "lib/new_you/identity/password_session.ex",
       "symbol": "def authorize",
-      "sha256": "df9a3860bc6120b7c9c09c68535a58d89dca989030582d018e5f46480271dfcd"
+      "sha256": "ebe096b50631bb5c556f2e493a86937e60688a2b18076c9084f6045667cf7edb"
     },
     {
       "id": "magic",
@@ -1459,25 +1583,25 @@
       "id": "account",
       "path": "lib/new_you/identity/account.ex",
       "symbol": "action :authenticate_magic_link",
-      "sha256": "1bae4faef571d8f1b50f8d36759408c66656448f7d9721774c82c0f664b88e50"
+      "sha256": "0bf299116c04f6527af755495092eb615f22b353111122751b7b15f7a1d0833a"
     },
     {
       "id": "password_web",
       "path": "lib/new_you_web/controllers/password_session_controller.ex",
       "symbol": "def protected",
-      "sha256": "87d5f476968781900eabead760826a93065193cf5296b8ec55b29dd0a6d13038"
+      "sha256": "0856965a0750516ef70a410c0b2a0ebe40b1bc7ad9634c8ca752273342229cc2"
     },
     {
       "id": "magic_web",
       "path": "lib/new_you_web/controllers/magic_login_controller.ex",
       "symbol": "def confirm",
-      "sha256": "d600871376cb9e47fa5ccd161bfed12531debf6457de13efaba6f0ed107bb335"
+      "sha256": "bf4be5c2496628047bb75618ccad3d73df3770b934b4f94c9168bf3c326dfa7a"
     },
     {
       "id": "boundary",
       "path": "lib/new_you_web/registration_boundary.ex",
       "symbol": "defp dispatch_browser_request",
-      "sha256": "db56b44e045ecd5fae71c75d1bc1990a3ea3afadf2cf0a1f7cea9b4431a2d1da"
+      "sha256": "6a66d7ba948438147b3e65fc0b37523a327a551091ad8a08e150542dedc7bd49"
     },
     {
       "id": "endpoint",
@@ -1513,7 +1637,7 @@
       "id": "communications",
       "path": "lib/new_you/communications.ex",
       "symbol": "def execute",
-      "sha256": "5b3d42a214f43fc36472f576fcf63eafa4210b1e9fd4f12b69716cd66089527e"
+      "sha256": "7239d343f302b10641eb8a418ef083a6db5d7a17edbfb32043a444a0988bfe00"
     },
     {
       "id": "shell",
@@ -1585,7 +1709,7 @@
       "id": "magic_web_test",
       "path": "test/new_you_web/controllers/magic_login_controller_test.exs",
       "symbol": "defmodule",
-      "sha256": "4604dcc44e86b1c4110d730a06571f798f49579c239db3e2192c753e6b12ce40"
+      "sha256": "b859bbb9739fcfd41ba1db1c72eb19d4004c7a37aa0aaf47dd74a0c670a2fc76"
     },
     {
       "id": "privacy_test",
@@ -1645,7 +1769,7 @@
       "id": "browser_telemetry_test",
       "path": "test/new_you_web/privacy_telemetry_test.exs",
       "symbol": "defmodule NewYouWeb.PrivacyTelemetryTest",
-      "sha256": "524f25f2f593ccc4920660a6e3512a14bbb3b3cbe4afe27aa40693a5a2781138"
+      "sha256": "128205f6254552d63a747deff8ed53453c04113907367bb369926ec02db17b86"
     },
     {
       "id": "magic_timing_test",
@@ -1717,7 +1841,7 @@
       "id": "session_test_acknowledgement",
       "path": "lib/new_you/identity/password_session.ex",
       "symbol": ":lose_revocation_acknowledgement",
-      "sha256": "df9a3860bc6120b7c9c09c68535a58d89dca989030582d018e5f46480271dfcd"
+      "sha256": "ebe096b50631bb5c556f2e493a86937e60688a2b18076c9084f6045667cf7edb"
     },
     {
       "id": "session_inventory_copy_test",
@@ -1837,19 +1961,19 @@
       "id": "self_member_reference_interface",
       "path": "lib/new_you/identity.ex",
       "symbol": "def self_member_reference(credentials)",
-      "sha256": "8949277e30a0311946d69cc4e46f300696d772bfa575067c238e406a94051930"
+      "sha256": "2b39c403d8fd2b022528d87f9e6de9c1b39ca37e58833e05056949250f24eff2"
     },
     {
       "id": "self_member_reference_guard",
       "path": "lib/new_you/identity/password_session.ex",
       "symbol": "defp member_reference_locked",
-      "sha256": "df9a3860bc6120b7c9c09c68535a58d89dca989030582d018e5f46480271dfcd"
+      "sha256": "ebe096b50631bb5c556f2e493a86937e60688a2b18076c9084f6045667cf7edb"
     },
     {
       "id": "self_member_reference_template",
       "path": "lib/new_you_web/controllers/password_session_html/protected.html.heex",
       "symbol": "id=\"member-reference-value\"",
-      "sha256": "9681bde8ee5bc7ab5eb95a50d8f6703353592e44e433444a357e0e5a836f29c2"
+      "sha256": "b495055a0e04f379a2044819668722f0025aee0a38d1ad04895e3a897c2bd2cf"
     },
     {
       "id": "self_member_reference_copy",
@@ -1861,7 +1985,7 @@
       "id": "self_member_reference_clipboard",
       "path": "assets/js/member_reference.js",
       "symbol": "navigator.clipboard.writeText",
-      "sha256": "0dc6e93f7fc58efd776bb2ab2cbffe0109f4d5065b7af4c05d91ba03740061a6"
+      "sha256": "abf9ddee488e54f1743fcd341c38a8c0ac331a97333b210b39491a0fe478e6ce"
     },
     {
       "id": "self_member_reference_test",
@@ -1921,19 +2045,19 @@
       "id": "sign_in_interface",
       "path": "lib/new_you/identity.ex",
       "symbol": "def sign_in_with_password",
-      "sha256": "8949277e30a0311946d69cc4e46f300696d772bfa575067c238e406a94051930"
+      "sha256": "2b39c403d8fd2b022528d87f9e6de9c1b39ca37e58833e05056949250f24eff2"
     },
     {
       "id": "pending_guard",
       "path": "lib/new_you/identity/password_session.ex",
       "symbol": "defp sign_in_eligibility",
-      "sha256": "df9a3860bc6120b7c9c09c68535a58d89dca989030582d018e5f46480271dfcd"
+      "sha256": "ebe096b50631bb5c556f2e493a86937e60688a2b18076c9084f6045667cf7edb"
     },
     {
       "id": "pending_web",
       "path": "lib/new_you_web/controllers/password_session_controller.ex",
       "symbol": "defp verification_pending",
-      "sha256": "87d5f476968781900eabead760826a93065193cf5296b8ec55b29dd0a6d13038"
+      "sha256": "0856965a0750516ef70a410c0b2a0ebe40b1bc7ad9634c8ca752273342229cc2"
     },
     {
       "id": "pending_template",
@@ -1982,6 +2106,90 @@
       "path": "test/new_you/content/login_verification_pending_copy_test.exs",
       "symbol": "withdrawn runtime artifacts",
       "sha256": "444ea5349dfdc6127d4e1602b7da8264e759ede4c8ef35be0153efa7159fdf76"
+    },
+    {
+      "id": "navigation",
+      "path": "lib/new_you/identity/password_session.ex",
+      "symbol": "def public_navigation_status",
+      "sha256": "ebe096b50631bb5c556f2e493a86937e60688a2b18076c9084f6045667cf7edb"
+    },
+    {
+      "id": "language",
+      "path": "lib/new_you/identity/password_session.ex",
+      "symbol": "def update_preferred_language",
+      "sha256": "ebe096b50631bb5c556f2e493a86937e60688a2b18076c9084f6045667cf7edb"
+    },
+    {
+      "id": "home",
+      "path": "lib/new_you_web/controllers/public_home_controller.ex",
+      "symbol": "def show",
+      "sha256": "3ae2d477a362f2358c35202815a74a7da8815b8d9fe091ce713a8e8e597e94b1"
+    },
+    {
+      "id": "home_copy",
+      "path": "lib/new_you/content/public_home_copy.ex",
+      "symbol": "def fetch",
+      "sha256": "eb4d5af0b7b380eb4e5a10a03eb7f97bb80cf6286c9fe2d4f95568831f1076e3"
+    },
+    {
+      "id": "public_shell",
+      "path": "lib/new_you_web/components/public_shell.ex",
+      "symbol": "def shell",
+      "sha256": "c6efa381c2a4cedc304b10fec8793a55b5d56897dd635300af1bc6be37a2042a"
+    },
+    {
+      "id": "language_ui",
+      "path": "assets/js/public_shell.js",
+      "symbol": "const choice",
+      "sha256": "d72f29ad805129c7dd0b1cabb762607de9cc79c3e0999a064e66eee6b8aebdce"
+    },
+    {
+      "id": "home_sections",
+      "path": "lib/new_you_web/components/public_home_sections.ex",
+      "symbol": "def page",
+      "sha256": "953340f459ceca602c2f8aaf90327107d9c55db4c77b684b571950f1a3ccfad9"
+    },
+    {
+      "id": "home_test",
+      "path": "test/new_you_web/controllers/public_home_controller_test.exs",
+      "symbol": "defmodule",
+      "sha256": "956269095b0d779a46222ce90082e95630873e2eaaf74bef0e4a4e524ce748df"
+    },
+    {
+      "id": "navigation_test",
+      "path": "test/new_you/identity/public_navigation_test.exs",
+      "symbol": "defmodule",
+      "sha256": "eeeecc9ac2d1d8c33a9bbc6c3a6efb4e8f7f5419fb8457be765a8c1e5ea44809"
+    },
+    {
+      "id": "home_browser",
+      "path": "test/assets/public_home_browser.mjs",
+      "symbol": "const browser",
+      "sha256": "8f7fee764d228a3df5452cd2c4e39763494dbdb9df8aeacad863df116f203b76"
+    },
+    {
+      "id": "language_browser_test",
+      "path": "test/new_you_web/controllers/public_home_language_browser_test.exs",
+      "symbol": "defmodule",
+      "sha256": "3e2c5d30c3a860acdb178035eadd433b6abafe4246520385b988741488843699"
+    },
+    {
+      "id": "language_browser",
+      "path": "test/proof/public_home_language.mjs",
+      "symbol": "const recover",
+      "sha256": "00b3a0f1091c8d61675b0535275d1a41000082c92dad02471b0db0e8e0b5cb7f"
+    },
+    {
+      "id": "language_handoff",
+      "path": "assets/js/language_handoff.js",
+      "symbol": "async function transferPreference",
+      "sha256": "bbeba5c197d1d2b1bd34cdabedc2efe9a9d21759d63fe50fcc8c6c9bf615ff0b"
+    },
+    {
+      "id": "account_language",
+      "path": "assets/js/account_language.js",
+      "symbol": "export const languageKey",
+      "sha256": "a2bf3715c6d7f090bb695f40a6f7a78ef810aeae4d8510e3fa48b0e4282992f6"
     }
   ]
 }

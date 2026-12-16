@@ -7,7 +7,7 @@
     "WELL-192"
   ],
   "implementation_revision": {
-    "git_sha": "a8173ebc898a582e187150ed1cff6a397be9f0db",
+    "git_sha": "956b5826aa3f0d0f6520db5edecdc2a3429b8ea8",
     "semantics": "WELL-192 E2a with immutable receipt binding, fail-closed grants, terminal convergence under suppression, and rejected and unresolved correction evidence. WELL-197 preserves P1 and E2a while evolving the Purchase constraints and isolating S1 payment consequences from P1 delivery. The migration entries for WELL-189 describe the original schema. WELL-197 MG-01 reuses E2a's acknowledged Assessment end as the original S1 claim's terminal evidence. Existing P1 and E2a effect identities remain valid."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -1101,19 +1101,19 @@
       "id": "entitlements",
       "path": "lib/new_you/entitlements.ex",
       "symbol": "def grant_paid_plan",
-      "sha256": "806ddff3e23aaf6c01286b97da1d6397b884c244f9b30ceda585fa88543f86c8"
+      "sha256": "3d586e2d00fd726e446fb68412b19ab70645a56e602e6dab70480849b59628dd"
     },
     {
       "id": "right",
       "path": "lib/new_you/entitlements/plan_right.ex",
       "symbol": "create :grant",
-      "sha256": "e993a85a4497c4f195b18ecc391d862a728a01c8648a097d0fbae8b6cb1f2990"
+      "sha256": "8a4fcfefdc48a29cf8eecb308fb60a30b4dfd9bcd6b6ded96c82838dda0f608e"
     },
     {
       "id": "identity",
       "path": "lib/new_you/identity.ex",
       "symbol": "def authorize_canonical_session",
-      "sha256": "8949277e30a0311946d69cc4e46f300696d772bfa575067c238e406a94051930"
+      "sha256": "2b39c403d8fd2b022528d87f9e6de9c1b39ca37e58833e05056949250f24eff2"
     },
     {
       "id": "review",
@@ -1329,7 +1329,7 @@
       "id": "plan_recipient",
       "path": "lib/new_you/identity.ex",
       "symbol": "def locked_plan_recipient",
-      "sha256": "8949277e30a0311946d69cc4e46f300696d772bfa575067c238e406a94051930"
+      "sha256": "2b39c403d8fd2b022528d87f9e6de9c1b39ca37e58833e05056949250f24eff2"
     },
     {
       "id": "original_hold_test",

@@ -8,7 +8,7 @@
     "WELL-333"
   ],
   "implementation_revision": {
-    "git_sha": "f440680478d88bff75c3bb359045cf501a68e427",
+    "git_sha": "956b5826aa3f0d0f6520db5edecdc2a3429b8ea8",
     "semantics": "FP-003 VS-02 T01 through T03. Synthetic TEST only. The operator can inspect and act on exact versions. A disclosure admission records no participant use or delivery confirmation."
   },
   "authoritative_domain": "Temperament",
@@ -17,7 +17,7 @@
       "id": "owner",
       "path": "lib/new_you/temperament.ex",
       "symbol": "defdelegate create_candidate",
-      "sha256": "39d655556e80d7a5c49c624dcc28a0115c0edbced6f3aea9a7a104a7d50645ab"
+      "sha256": "f4119ee52109b7b508faec9739648876849e9a98fab5687c1ab8d74b53ee803f"
     },
     {
       "id": "actions",
@@ -209,7 +209,7 @@
       "id": "transport",
       "path": "lib/new_you_web/registration_boundary.ex",
       "symbol": "/operations/methodology/",
-      "sha256": "db56b44e045ecd5fae71c75d1bc1990a3ea3afadf2cf0a1f7cea9b4431a2d1da"
+      "sha256": "6a66d7ba948438147b3e65fc0b37523a327a551091ad8a08e150542dedc7bd49"
     },
     {
       "id": "controller",
@@ -287,7 +287,7 @@
       "id": "timeout",
       "path": "assets/js/app.js",
       "symbol": "recovery.elements.intent",
-      "sha256": "515f55a03fdbe2532c650df9ea4a555a2b34abdcefd2100e1a4bf53e627c9445"
+      "sha256": "6f486ae8005579504073972deedbc15d83dcebde77118381dba1b86de88b625d"
     }
   ],
   "collaborating_domains": [
