@@ -9,6 +9,16 @@
   <p class="max-w-prose text-design-body-sm leading-design-body-sm">
     {Copy.text!("identity.session.protected.body", @locale)}
   </p>
+  <p
+    :if={@language_handoff}
+    id="language-handoff"
+    hidden
+    role="status"
+    data-csrf={get_csrf_token()}
+    data-failed={@language_handoff.failed}
+    data-uncertain={@language_handoff.uncertain}
+  >
+  </p>
   <% reference_copy = member_reference_copy(@locale) %>
   <script defer src={~p"/assets/js/member_reference.js"}>
   </script>

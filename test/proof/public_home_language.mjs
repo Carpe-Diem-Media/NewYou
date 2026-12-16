@@ -16,8 +16,76 @@ try {
     if (request.method() === "POST" && request.url() === base + "/language") posts++
   })
   await page.setRequestInterception(true)
-  page.on("request", request => new URL(request.url()).origin === base ? request.continue() : request.abort())
+  page.on("request", request => {
+    if (new URL(request.url()).origin !== base) return request.abort()
+    if (input.mode === "uncertain" && request.url() === base + "/language") {
+      return request.respond({status: 503})
+    }
+    return request.continue()
+  })
   page.setDefaultTimeout(10000)
+  if (input.mode === "recovery") {
+    await recovery(page, () => posts)
+  } else {
+    await handoff(page, () => posts)
+  }
+  console.log(JSON.stringify({recovered:true}))
+} finally {
+  await browser.close()
+  process.stdin.destroy()
+}
+
+async function handoff(page, posts) {
+  const target = input.initial === "en" ? "af" : "en"
+  const deliberate = input.mode !== "passive"
+  const follow = selector => Promise.all([page.waitForNavigation(), page.click(selector)])
+  const login = async password => {
+    await page.type("#email", input.email)
+    await page.type("#password", password)
+    await follow('#password-login button[type="submit"]')
+  }
+  const stored = () => page.evaluate(() => localStorage.getItem("newyou.interface.language"))
+  if (deliberate) {
+    await page.goto(base + "/" + input.initial)
+    await follow('#language-choice a[hreflang="' + target + '"]')
+    assert.equal(await stored(), target)
+  } else {
+    await page.goto(base + "/" + target)
+  }
+  if (input.mode === "transfer") {
+    await follow('footer a[href="/register?locale=' + target + '"]')
+    assert.equal(await page.$eval('[name="registration[preferred_language]"]', el => el.value), target)
+    // Displaying the original locale again must not replace the deliberate choice.
+    await page.goto(base + "/" + input.initial)
+  }
+  const displayed = await page.evaluate(() => document.documentElement.lang)
+  await follow('footer a[href="/login?locale=' + displayed + '"]')
+  if (input.mode === "transfer") {
+    await login("incorrect password")
+    assert(await page.$("#sign-in-error"))
+    assert.equal(posts(), 0)
+    assert.equal(await stored(), target)
+  }
+  await login(input.password)
+  assert.equal(page.url(), base + "/session/protected")
+  if (deliberate) {
+    const outcome = input.mode === "transfer" ? "applied" : "uncertain"
+    await page.waitForSelector('#language-handoff[data-state="' + outcome + '"]')
+    if (outcome === "uncertain") {
+      assert(await page.$eval("#language-handoff", el => el.checkVisibility() && el.textContent === el.dataset.uncertain))
+    }
+    assert.equal(await stored(), null)
+  }
+  await page.goto(base + "/" + target)
+  const expected = input.mode === "transfer" ? target : input.initial
+  assert.equal(await page.$eval("#language-choice", el => el.dataset.preference), expected)
+  assert.equal(await page.evaluate(() => document.documentElement.lang), target)
+  await page.goto(base + "/session/protected")
+  assert.equal(await page.$("#language-handoff"), null)
+  assert.equal(posts(), deliberate ? 1 : 0)
+}
+
+async function recovery(page, posts) {
   await page.goto(base + "/login?locale=en")
   await page.type('[name="email"]', input.email)
   await page.type('[name="password"]', input.password)
@@ -72,9 +140,5 @@ try {
   await Promise.all([page.waitForNavigation(), recover()])
   await state("applied")
   await check("af", "af")
-  assert.equal(posts, 1)
-  console.log(JSON.stringify({recovered:true}))
-} finally {
-  await browser.close()
-  process.stdin.destroy()
+  assert.equal(posts(), 1)
 }

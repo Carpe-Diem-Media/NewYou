@@ -37,6 +37,7 @@ defmodule NewYouWeb.PasswordSessionController do
         |> put_session(:identity_session_id, id)
         |> put_session(:identity_token, token)
         |> put_session(:identity_locale, locale)
+        |> put_session(:language_handoff, true)
         |> put_resp_header("cache-control", "no-store")
         |> redirect(to: "/session/protected")
 
@@ -55,7 +56,10 @@ defmodule NewYouWeb.PasswordSessionController do
       locale when locale in ["en", "af"] ->
         case Identity.self_member_reference(credentials(conn)) do
           {:ok, pmr} ->
+            {conn, handoff} = take_language_handoff(conn, locale)
+
             render_page(conn, :protected, locale, %{
+              language_handoff: handoff,
               pmr: pmr,
               email_change_copy: email_change_copy(locale),
               session_management_title: session_management_title(locale)
@@ -101,6 +105,27 @@ defmodule NewYouWeb.PasswordSessionController do
             |> put_status(:service_unavailable)
             |> render_page(:logout, locale, %{confirmed?: false})
         end
+    end
+  end
+
+  defp take_language_handoff(conn, locale) do
+    if get_session(conn, :language_handoff) do
+      {delete_session(conn, :language_handoff), language_messages(locale)}
+    else
+      {conn, nil}
+    end
+  end
+
+  defp language_messages(locale) do
+    case NewYou.Content.PublicHomeCopy.fetch(locale) do
+      {:ok, copy} ->
+        %{
+          failed: copy["public.shell.header.language.failed"],
+          uncertain: copy["public.shell.header.language.uncertain"]
+        }
+
+      :error ->
+        nil
     end
   end
 
