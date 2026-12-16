@@ -8,7 +8,7 @@
     "WELL-341"
   ],
   "implementation_revision": {
-    "git_sha": "a8173ebc898a582e187150ed1cff6a397be9f0db",
+    "git_sha": "833300dfdd8bd7458c631c1c9f3f73e3a5e647f6",
     "semantics": "FP-003 VS-03 T01 and T02. TEST only. DEC-331 keeps ordinary refunds open after first save."
   },
   "sources": [
@@ -52,7 +52,7 @@
       "id": "session",
       "path": "lib/new_you/identity.ex",
       "symbol": "def authorize_canonical_session",
-      "sha256": "8949277e30a0311946d69cc4e46f300696d772bfa575067c238e406a94051930"
+      "sha256": "2b39c403d8fd2b022528d87f9e6de9c1b39ca37e58833e05056949250f24eff2"
     },
     {
       "id": "purpose",
