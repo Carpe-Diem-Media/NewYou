@@ -1,0 +1,632 @@
+{
+  "schema_version": 1,
+  "capability_id": "temperament.assessment_attempts",
+  "purpose": "Start and expire one unclaimed synthetic Assessment and post its bilingual advance reminder.",
+  "authoritative_domain": "Temperament",
+  "implementing_tickets": [
+    "WELL-336"
+  ],
+  "implementation_revision": {
+    "git_sha": "f08b84191618020e29896cb6f9f9da52d1353952",
+    "semantics": "FP-003 VS-03 T01 only. One exact original paid component, neutral publication and scoped synthetic participant. No claim or external delivery."
+  },
+  "sources": [
+    {
+      "id": "domain",
+      "path": "lib/new_you/temperament.ex",
+      "symbol": "defdelegate start_attempt",
+      "sha256": "f4119ee52109b7b508faec9739648876849e9a98fab5687c1ab8d74b53ee803f"
+    },
+    {
+      "id": "attempt",
+      "path": "lib/new_you/temperament/attempt.ex",
+      "symbol": "create :start",
+      "sha256": "578b0963b5eec913e706161311d49c1eadee385164296a48d1dcf1ef42f8197d"
+    },
+    {
+      "id": "owner",
+      "path": "lib/new_you/temperament/attempts.ex",
+      "symbol": "def start_attempt",
+      "sha256": "fe9ce6451488de34007616bbff875ed3a01c38823ed9f5bc0b9b4db3647688bb"
+    },
+    {
+      "id": "pin",
+      "path": "lib/new_you/temperament/publications.ex",
+      "symbol": "def pinned",
+      "sha256": "b7c17f410641b6c2ddafb50935b3445afee10a365797d702abf15f800276a2a1"
+    },
+    {
+      "id": "proof",
+      "path": "test/support/proof/well336-routing.json",
+      "symbol": "RACE-03",
+      "sha256": "640f67bc285e47432a3e85aa36b7ae5a768279b418d27a1e3aa7649056495a1a"
+    },
+    {
+      "id": "race",
+      "path": "test/support/proof/declaration_fixtures.ex",
+      "symbol": "pg_blocking_pids",
+      "sha256": "2a57326eb2f1bd7ee9ac25c98ad623da9578c61a0ad38ce66778f4c40da7a356"
+    },
+    {
+      "id": "session",
+      "path": "lib/new_you/identity.ex",
+      "symbol": "def authorize_canonical_session",
+      "sha256": "8949277e30a0311946d69cc4e46f300696d772bfa575067c238e406a94051930"
+    },
+    {
+      "id": "purpose",
+      "path": "test/support/privacy/synthetic_suppression.ex",
+      "symbol": "def attempt_status_locked",
+      "sha256": "0b2b5b4b30bcdeaa0ead4bdcaa3a9376ed23fe0e6ba3ccce6a6eb69b3ad5272c"
+    },
+    {
+      "id": "credit",
+      "path": "lib/new_you/entitlements.ex",
+      "symbol": "def locked_attempt_source",
+      "sha256": "3d586e2d00fd726e446fb68412b19ab70645a56e602e6dab70480849b59628dd"
+    },
+    {
+      "id": "purchase",
+      "path": "test/support/commerce/fixture_correction_source.ex",
+      "symbol": "def lock_purchase",
+      "sha256": "996acbe595e14aa3c76b20d11b5d775301e17773c3e9972300bbe877e9509d6d"
+    },
+    {
+      "id": "copy",
+      "path": "lib/new_you/content/assessment_warning.ex",
+      "symbol": "def render",
+      "sha256": "b9b4fe9e9ae808ecba0311a86c5d3e8ca59cf12f5d1f74110509bcde4878d702"
+    },
+    {
+      "id": "inbox",
+      "path": "lib/new_you/communications.ex",
+      "symbol": "def run_assessment_reminders",
+      "sha256": "7239d343f302b10641eb8a418ef083a6db5d7a17edbfb32043a444a0988bfe00"
+    },
+    {
+      "id": "unclaimed",
+      "path": "priv/repo/migrations/20261215191150_well336_unclaimed.exs",
+      "symbol": "temperament_attempts",
+      "sha256": "e821e85299ee03181e816f9f416068fea4a36325954b89e6ff22fe566fb15d01"
+    },
+    {
+      "id": "attempts",
+      "path": "priv/repo/migrations/20261215191110_well336_attempts.exs",
+      "symbol": "privacy_synthetic_deletion_scopes",
+      "sha256": "4c2f0354d4ba5e4820abe602e742d5c578a825c5061337b75d6e4de850b1d9ef"
+    },
+    {
+      "id": "test",
+      "path": "test/new_you/temperament/attempts_test.exs",
+      "symbol": "RACE-01",
+      "sha256": "ba7d4d9d8e0a29604ee224e0e5a332e8a1acf4c5944596b260bcdc1a36869534"
+    },
+    {
+      "id": "restart",
+      "path": "test/proof/well336_restart.exs",
+      "symbol": "S1_COMPLETED",
+      "sha256": "ac8863fa9a65c7c7e7761d329157f69c9dd8efc2106504f7bc4759ab0f7fe3fd"
+    },
+    {
+      "id": "migration",
+      "path": "test/proof/well336_migration.exs",
+      "symbol": "Ecto.Migrator.down",
+      "sha256": "afd9f6e72d5cebb6883b1a2304392de791d2fecfba2cc88386cde5b789ebded2"
+    },
+    {
+      "id": "release",
+      "path": "test/proof/well336_release.exs",
+      "symbol": "function_exported?",
+      "sha256": "566750adc27e0c8e98dcbb1487fbfe4cbc1f4cdf885dc910c3096d812093b179"
+    },
+    {
+      "id": "delivery",
+      "path": "lib/new_you/communications/assessment_inbox.ex",
+      "symbol": "def execute",
+      "sha256": "f33a1a0e7c7ffb1fcb3fada0b4e19339c96777a177e7923b596d2c451adbff70"
+    },
+    {
+      "id": "receipt",
+      "path": "lib/new_you/communications/assessment_reminder.ex",
+      "symbol": "create :resolve",
+      "sha256": "180d2755f032aeb962fbd3c9370a777525ae988c6d609d266d7d1aa92699487b"
+    },
+    {
+      "id": "transfer",
+      "path": "priv/repo/migrations/20261216051839_well336_reminder_owner.exs",
+      "symbol": "communications_assessment_reminders",
+      "sha256": "0405d9efcbb5c1098e89e8bfa13c11a6f18d21dc4b940e6e4f5fa1c4123fd6a8"
+    }
+  ],
+  "collaborating_domains": [
+    {
+      "domain": "Identity",
+      "interface": "authorize_canonical_session",
+      "ownership": "Canonical verified session. A locked recipient check replaces presentation only for background posting.",
+      "source_ids": [
+        "session"
+      ]
+    },
+    {
+      "domain": "Privacy",
+      "interface": "attempt_status_locked",
+      "ownership": "Signed isolated purpose. Withdrawal and suppression erase the attempt under the same lock.",
+      "source_ids": [
+        "purpose"
+      ]
+    },
+    {
+      "domain": "Entitlements",
+      "interface": "locked_attempt_source",
+      "ownership": "Return the original held, unused Assessment component after source and correction checks.",
+      "source_ids": [
+        "credit"
+      ]
+    },
+    {
+      "domain": "Commerce",
+      "interface": "lock_purchase",
+      "ownership": "Serialize against accepted purchase and corrections.",
+      "source_ids": [
+        "purchase"
+      ]
+    },
+    {
+      "domain": "Content",
+      "interface": "render",
+      "ownership": "Compile against exact candidate and separate approval. Format the original SAST deadline.",
+      "source_ids": [
+        "copy"
+      ]
+    },
+    {
+      "domain": "Communications",
+      "interface": "run_assessment_reminders",
+      "ownership": "Own the inbox item and reconcile posting or suppression. Erase it with its originating attempt. No external delivery.",
+      "source_ids": [
+        "inbox",
+        "delivery",
+        "receipt",
+        "transfer"
+      ]
+    }
+  ],
+  "interfaces": [
+    {
+      "module": "NewYou.Temperament",
+      "function": "start_attempt",
+      "arity": 2,
+      "visibility": "internal",
+      "arguments": [
+        "Current credentials",
+        "Purchase, author, operation, locale and exact publication binding"
+      ],
+      "returns": [
+        "{:ok, result}",
+        "{:error, reason}"
+      ],
+      "side_effects": [
+        "Create once with warning due 48 hours before expiry."
+      ],
+      "caller_constraints": [
+        "Isolated synthetic TEST only."
+      ],
+      "source_ids": [
+        "owner",
+        "domain",
+        "credit",
+        "pin"
+      ]
+    },
+    {
+      "module": "NewYou.Temperament",
+      "function": "attempt_status",
+      "arity": 2,
+      "visibility": "internal",
+      "arguments": [
+        "Current credentials",
+        "Attempt ID"
+      ],
+      "returns": [
+        "{:ok, result}",
+        "{:error, reason}"
+      ],
+      "side_effects": [
+        "Read the authorized pin and settle overdue work."
+      ],
+      "caller_constraints": [
+        "Isolated synthetic TEST only."
+      ],
+      "source_ids": [
+        "owner",
+        "domain"
+      ]
+    },
+    {
+      "module": "NewYou.Communications",
+      "function": "assessment_warning",
+      "arity": 2,
+      "visibility": "internal",
+      "arguments": [
+        "Current credentials",
+        "Attempt ID"
+      ],
+      "returns": [
+        "{:ok, result}",
+        "{:error, reason}"
+      ],
+      "side_effects": [
+        "Render the current posted reminder only."
+      ],
+      "caller_constraints": [
+        "Isolated synthetic TEST only."
+      ],
+      "source_ids": [
+        "inbox",
+        "copy"
+      ]
+    },
+    {
+      "module": "NewYou.Communications",
+      "function": "run_assessment_reminders",
+      "arity": 1,
+      "visibility": "internal",
+      "arguments": [
+        "Nil or timestamp and ID cursor"
+      ],
+      "returns": [
+        "{:ok, result}",
+        "{:error, reason}"
+      ],
+      "side_effects": [
+        "Resolve at most 16 due items, one transaction per item."
+      ],
+      "caller_constraints": [
+        "Isolated synthetic TEST only."
+      ],
+      "source_ids": [
+        "inbox",
+        "owner"
+      ]
+    },
+    {
+      "module": "NewYou.Communications",
+      "function": "execute_assessment_warning",
+      "arity": 1,
+      "visibility": "internal",
+      "arguments": [
+        "Attempt ID"
+      ],
+      "returns": [
+        "{:ok, :posted}",
+        "{:error, :unavailable}"
+      ],
+      "side_effects": [
+        "Resolve a due item once. Suppression discloses no source detail."
+      ],
+      "caller_constraints": [
+        "Synthetic TEST only."
+      ],
+      "source_ids": [
+        "inbox",
+        "delivery"
+      ]
+    }
+  ],
+  "tests": [
+    {
+      "path": "test/new_you/temperament/attempts_test.exs",
+      "cases": [
+        "AC003/008/019/034",
+        "RACE-01",
+        "RACE-02/03",
+        "AC041/069/023",
+        "AC001/002/007/009/034/043/067/068/069",
+        "AC036/070",
+        "AC019/028/041/046/075",
+        "AC022/023/024/061",
+        "AC027/028",
+        "AC009/062",
+        "AC043/047/067/084",
+        "MG-336-01",
+        "MG-336-02",
+        "MG-336-03",
+        "MG-336-04"
+      ],
+      "proves": "Retired exact retry, terminal and reversible decisions, receipt rollback, grant expiry across PostgreSQL waits, deadline microseconds, isolated reconciliation, first-write withdrawal races and continuation past 16 unavailable items.",
+      "limits": "Bounded T01 proof only. No paid release or FLOW-03 certification.",
+      "source_ids": [
+        "test",
+        "proof"
+      ]
+    },
+    {
+      "path": "test/proof/well336_restart.exs",
+      "cases": [
+        "pending",
+        "posted"
+      ],
+      "proves": "Reopen the same committed database in a fresh BEAM before and after inbox posting.",
+      "limits": "Bounded T01 proof only. No paid release or FLOW-03 certification.",
+      "source_ids": [
+        "restart",
+        "proof"
+      ]
+    },
+    {
+      "path": "test/proof/well336_migration.exs",
+      "cases": [
+        "AC049"
+      ],
+      "proves": "Preserve existing rights, attempts and all three legacy reminder states. Reject destructive rollback with retained work.",
+      "limits": "Bounded T01 proof only. No paid release or FLOW-03 certification.",
+      "source_ids": [
+        "migration",
+        "proof"
+      ]
+    },
+    {
+      "path": "test/proof/well336_release.exs",
+      "cases": [
+        "production"
+      ],
+      "proves": "Compiled production entry points absent.",
+      "limits": "Bounded T01 proof only. No paid release or FLOW-03 certification.",
+      "source_ids": [
+        "release",
+        "proof"
+      ]
+    }
+  ],
+  "persistence": [
+    {
+      "migration": "priv/repo/migrations/20261215191150_well336_unclaimed.exs",
+      "tables": [
+        "temperament_attempts"
+      ],
+      "constraints": [
+        "attempt_elapsed_clock",
+        "attempt_unclaimed",
+        "temperament_attempts_operation_index"
+      ],
+      "source_ids": [
+        "unclaimed"
+      ]
+    },
+    {
+      "migration": "priv/repo/migrations/20261215191110_well336_attempts.exs",
+      "tables": [
+        "privacy_synthetic_deletion_scopes"
+      ],
+      "constraints": [
+        "attempt_purpose"
+      ],
+      "source_ids": [
+        "attempts"
+      ]
+    },
+    {
+      "migration": "priv/repo/migrations/20261216051839_well336_reminder_owner.exs",
+      "tables": [
+        "communications_assessment_reminders",
+        "temperament_attempts"
+      ],
+      "constraints": [
+        "assessment_reminder_outcome",
+        "communications_assessment_reminders_attempt_id_fkey"
+      ],
+      "source_ids": [
+        "transfer"
+      ]
+    }
+  ],
+  "follow_up_tickets": [],
+  "ash": [
+    {
+      "domain": "Temperament",
+      "resource": "NewYou.Temperament.Attempt",
+      "actions": [
+        "read",
+        "start",
+        "expire",
+        "erase"
+      ],
+      "caller_boundary": "Deny direct caller access. Only the TEST owner exposes mutations.",
+      "source_ids": [
+        "attempt",
+        "owner"
+      ]
+    },
+    {
+      "domain": "Communications",
+      "resource": "NewYou.Communications.AssessmentReminder",
+      "actions": [
+        "read",
+        "resolve"
+      ],
+      "caller_boundary": "Only the TEST inbox records a terminal decision, keyed by attempt.",
+      "source_ids": [
+        "delivery",
+        "receipt"
+      ]
+    }
+  ],
+  "request_flow": [
+    {
+      "summary": "Check exact source, neutral publication, verified participant, scoped permission and annual history before creating the unclaimed row.",
+      "source_ids": [
+        "owner",
+        "credit",
+        "pin",
+        "session",
+        "purpose"
+      ]
+    }
+  ],
+  "security_invariants": [
+    {
+      "summary": "Reauthorize reads and inbox eligibility. Deny nonempty reconciliation. Keep original locale and suppress exceptional withdrawal.",
+      "source_ids": [
+        "domain",
+        "owner",
+        "pin"
+      ]
+    }
+  ],
+  "concurrency": [
+    {
+      "summary": "Purchase, publication, account and Privacy locks order owner changes. The unique active recipient index arbitrates competing starts.",
+      "source_ids": [
+        "credit",
+        "pin",
+        "owner",
+        "unclaimed",
+        "race"
+      ]
+    }
+  ],
+  "idempotency_retry": [
+    {
+      "summary": "Only an exact active operation can recover across retirement. Recheck the pin and recipient after lock waits. Duplicate posts reuse the same inbox item.",
+      "source_ids": [
+        "owner",
+        "pin",
+        "delivery",
+        "receipt"
+      ]
+    }
+  ],
+  "failure_recovery": [
+    {
+      "summary": "The attempt carries its due time atomically. Unavailable authority, reversible restriction or failed posting leaves it retryable. Ended rights and withdrawn versions suppress delivery. Resume with the last warning time and ID.",
+      "source_ids": [
+        "owner",
+        "credit",
+        "pin",
+        "delivery",
+        "inbox",
+        "restart"
+      ]
+    }
+  ],
+  "safe_extensions": [
+    {
+      "summary": "Keep later first-save claims and submitted fulfilment outside this unclaimed lifecycle.",
+      "source_ids": [
+        "attempt"
+      ]
+    }
+  ],
+  "reuse": [
+    {
+      "summary": "Use the existing Johannesburg anniversary and explicit negative history. Never infer eligibility from missing observations.",
+      "source_ids": [
+        "domain",
+        "owner"
+      ]
+    }
+  ],
+  "prohibited_shortcuts": [
+    {
+      "summary": "Never grant, claim or replace a credit on admission. Do not route the reminder through an Identity message.",
+      "source_ids": [
+        "credit",
+        "owner",
+        "inbox"
+      ]
+    }
+  ],
+  "lifecycle": {
+    "states": [
+      "absent",
+      "active",
+      "expired",
+      "erased"
+    ],
+    "transitions": [
+      {
+        "from_state": "absent",
+        "to_state": "active",
+        "guards": [
+          "All current admission guards pass"
+        ],
+        "side_effects": [
+          "Pin candidate and locale with a fixed 720-hour deadline."
+        ],
+        "terminal": false,
+        "source_ids": [
+          "owner",
+          "purpose",
+          "attempt"
+        ]
+      },
+      {
+        "from_state": "active",
+        "to_state": "active",
+        "guards": [
+          "Due, before deadline and current owner decision available"
+        ],
+        "side_effects": [
+          "Communications posts once or records terminal obsolescence."
+        ],
+        "terminal": false,
+        "source_ids": [
+          "owner",
+          "delivery",
+          "receipt"
+        ]
+      },
+      {
+        "from_state": "active",
+        "to_state": "expired",
+        "guards": [
+          "At or beyond deadline"
+        ],
+        "side_effects": [
+          "Close inbox access and pending work without changing the credit."
+        ],
+        "terminal": true,
+        "source_ids": [
+          "owner",
+          "purpose",
+          "attempt"
+        ]
+      },
+      {
+        "from_state": "active",
+        "to_state": "erased",
+        "guards": [
+          "Withdrawal or deletion"
+        ],
+        "side_effects": [
+          "Erase private work."
+        ],
+        "terminal": true,
+        "source_ids": [
+          "owner",
+          "purpose",
+          "attempt"
+        ]
+      },
+      {
+        "from_state": "expired",
+        "to_state": "erased",
+        "guards": [
+          "Withdrawal or deletion"
+        ],
+        "side_effects": [
+          "Erase retained work."
+        ],
+        "terminal": true,
+        "source_ids": [
+          "owner",
+          "purpose",
+          "attempt"
+        ]
+      }
+    ]
+  },
+  "proof_limitations": [
+    "AC082 requires independent review. No provider, production, participant UI, scoring, claim or operational capacity certification."
+  ]
+}

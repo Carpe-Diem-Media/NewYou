@@ -7,6 +7,37 @@ defmodule NewYou.Communications do
   commits admission, then invokes its provider outside authoritative transactions.
   Provider evidence never changes Identity truth. Production egress is disabled.
   """
+  if Mix.env() == :test do
+    @doc "Run one bounded TEST inbox sweep. Resume with the last timestamp and ID, or nil for a new sweep."
+    @spec run_assessment_reminders(nil | {DateTime.t(), Ecto.UUID.t()}) ::
+            {:ok, list()} | {:error, term()}
+    def run_assessment_reminders(cursor) do
+      with {:ok, rows} <- NewYou.Temperament.Attempts.due(cursor) do
+        {:ok,
+         Enum.map(rows, fn row ->
+           result =
+             if DateTime.before?(DateTime.utc_now(), row.deadline),
+               do: execute_assessment_warning(row.id),
+               else: NewYou.Temperament.Attempts.expire(row.id)
+
+           {{row.warning_at, row.id}, result}
+         end)}
+      end
+    end
+
+    @doc "Post one due reminder into the synthetic participant inbox, with no external transport."
+    @spec execute_assessment_warning(Ecto.UUID.t()) :: {:ok, :posted} | {:error, :unavailable}
+    defdelegate execute_assessment_warning(id),
+      to: NewYou.Communications.AssessmentInbox,
+      as: :execute
+
+    @doc "Render only a posted, still relevant reminder for its current participant."
+    @spec assessment_warning(map(), Ecto.UUID.t()) :: {:ok, map()} | {:error, :unavailable}
+    defdelegate assessment_warning(credentials, id),
+      to: NewYou.Communications.AssessmentInbox,
+      as: :read
+  end
+
   @doc "Confirm the fixed policy for implemented verification and magic-login records. Preserve original source associations; execution rechecks Identity eligibility. This does not inspect individual records."
   @spec review_identity_reconciliation(String.t(), String.t()) :: {:ok, map()}
   def review_identity_reconciliation(candidate_id, canonical_id) do
@@ -25,6 +56,7 @@ defmodule NewYou.Communications do
 
   resources do
     resource MessageIntent
+    resource NewYou.Communications.AssessmentReminder
     resource ProtectedEnvelope
     resource EnvelopeNonce
     resource NewYou.Communications.DeliveryAttempt

@@ -7,7 +7,7 @@
     "WELL-326"
   ],
   "implementation_revision": {
-    "git_sha": "553268ff8e71ad9e34fe39452b8d1680f95d62b1",
+    "git_sha": "bf7566d5d5a6ba7dc48fb9b9e8aa802ad80fb6ac",
     "semantics": "FP-003 VS-01 T01 and T02. Only settled fixture Plan sources, current synthetic permission and scoped v0.1.1 copy allow the TEST journey."
   },
   "authoritative_domain": "Temperament",
@@ -484,13 +484,13 @@
       "id": "domain",
       "path": "lib/new_you/temperament.ex",
       "symbol": "defdelegate declare",
-      "sha256": "c268b5684dedd5dfa6f1db9e35c5e22b34101ee96408fcb4a2be1ed21c05362f"
+      "sha256": "f4119ee52109b7b508faec9739648876849e9a98fab5687c1ab8d74b53ee803f"
     },
     {
       "id": "review",
       "path": "lib/new_you/temperament.ex",
       "symbol": "def review_identity_reconciliation",
-      "sha256": "c268b5684dedd5dfa6f1db9e35c5e22b34101ee96408fcb4a2be1ed21c05362f"
+      "sha256": "f4119ee52109b7b508faec9739648876849e9a98fab5687c1ab8d74b53ee803f"
     },
     {
       "id": "actions",
@@ -526,19 +526,19 @@
       "id": "privacy",
       "path": "test/support/privacy/synthetic_suppression.ex",
       "symbol": "def declaration_status_locked",
-      "sha256": "b3997cdc59daa2f5ed674a2a916869c56b2ecd9b6422bb2a670cc8b8d0c6a2e8"
+      "sha256": "0b2b5b4b30bcdeaa0ead4bdcaa3a9376ed23fe0e6ba3ccce6a6eb69b3ad5272c"
     },
     {
       "id": "scope",
       "path": "lib/new_you/privacy/synthetic_deletion_scope.ex",
       "symbol": "update :allow_declarations",
-      "sha256": "d51d7cc048d7221981219ebf15135e6441c377f519d114cf9389ed547d696b3b"
+      "sha256": "f4722014c362a4c8f7ac9878f1df8afccc12dfcc3bff6dd09c63a99db9523376"
     },
     {
       "id": "rights",
       "path": "lib/new_you/entitlements.ex",
       "symbol": "def locked_declaration_source",
-      "sha256": "78c2116a346fe268b505d08c6ec9fb765700f1ef118ad5c0f5f266f67361a664"
+      "sha256": "3d586e2d00fd726e446fb68412b19ab70645a56e602e6dab70480849b59628dd"
     },
     {
       "id": "source",
@@ -562,7 +562,7 @@
       "id": "journey",
       "path": "lib/new_you/temperament.ex",
       "symbol": "defdelegate declaration_journey",
-      "sha256": "c268b5684dedd5dfa6f1db9e35c5e22b34101ee96408fcb4a2be1ed21c05362f"
+      "sha256": "f4119ee52109b7b508faec9739648876849e9a98fab5687c1ab8d74b53ee803f"
     },
     {
       "id": "browser",
@@ -616,7 +616,7 @@
       "id": "discovery",
       "path": "lib/new_you/entitlements.ex",
       "symbol": "def declaration_purchase",
-      "sha256": "78c2116a346fe268b505d08c6ec9fb765700f1ef118ad5c0f5f266f67361a664"
+      "sha256": "3d586e2d00fd726e446fb68412b19ab70645a56e602e6dab70480849b59628dd"
     },
     {
       "id": "transport",

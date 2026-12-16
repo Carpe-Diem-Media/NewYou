@@ -223,6 +223,53 @@ defmodule NewYou.Entitlements do
       with {:ok, {recipient, _}} <- locked_declaration_source(id), do: {:ok, recipient}
     end
 
+    @doc "Lock the original reconciled TEST Assessment component and reject outstanding corrections."
+    @spec locked_attempt_source(Ecto.UUID.t()) ::
+            {:ok, PlanRight.t()} | {:error, :rights_unavailable | :obsolete}
+    def locked_attempt_source(id) do
+      with true <- Ash.DataLayer.in_transaction?(PlanRight),
+           {:ok, %{recipient_id: recipient} = purchase} <-
+             NewYou.Commerce.FixtureCorrectionSource.lock_purchase(id),
+           {:ok, %{product: product, components: %{assessment: _}}}
+           when product in [:assessment, :bundle] <-
+             NewYou.Commerce.OfferAdmission.accepted_terms(purchase),
+           {:ok, %{state: :reconciled, recipient_id: ^recipient, resolution_id: credit}} <-
+             Ash.get(NewYou.Commerce.AssessmentAdmission, id, authorize?: false),
+           {:ok,
+            %PlanRight{
+              component: :assessment,
+              state: state,
+              recipient_id: ^recipient,
+              purchase_id: ^id,
+              payment_id: payment
+            } = right} <-
+             PlanRight
+             |> Ash.Query.filter(id == ^credit)
+             |> Ash.Query.lock("FOR SHARE")
+             |> Ash.read_one(authorize?: false),
+           :ok <- usable_component(state),
+           {:ok, nil} <- NewYou.Commerce.SyntheticCorrections.assessment_end_for_locked_source(id),
+           {:ok, nil} <-
+             NewYou.Commerce.FixtureRefunds.processed_component_refund(right, :assessment),
+           {:ok, %{status: status}} when status not in [:unresolved, :owed] <-
+             NewYou.Commerce.FixtureRefunds.payment_correction(payment),
+           {:ok, true} <- NewYou.Commerce.FixtureDisputes.refund_clear?(payment),
+           {:ok, effect} when effect in [:available, :restore] <-
+             NewYou.Commerce.paystack_dispute_right_effect_locked(payment, :assessment) do
+        {:ok, right}
+      else
+        :ended -> {:error, :obsolete}
+        {:ok, :end} -> {:error, :obsolete}
+        {:ok, %NewYou.Commerce.SyntheticCorrection{}} -> {:error, :obsolete}
+        {:ok, %NewYou.Commerce.FixtureRefund{}} -> {:error, :obsolete}
+        _ -> {:error, :rights_unavailable}
+      end
+    end
+
+    defp usable_component(:held_unconsumed), do: :ok
+    defp usable_component(:ended), do: :ended
+    defp usable_component(_), do: :unavailable
+
     @doc """
     Lock a delivered TEST fixture purchase before Identity and Privacy, in grant order.
     Return its recipient and original offer only when the exact Plan component can be exercised.
