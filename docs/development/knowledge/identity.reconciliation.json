@@ -9,7 +9,7 @@
     "WELL-328"
   ],
   "implementation_revision": {
-    "git_sha": "bf7566d5d5a6ba7dc48fb9b9e8aa802ad80fb6ac",
+    "git_sha": "956b5826aa3f0d0f6520db5edecdc2a3429b8ea8",
     "semantics": "Preserves the existing P8-14 owner actions and adds private DEV/TEST browser access, guarded case status, case-bound control evidence and apply confirmation. The Master Gate proof correction exercises the controller's existing control-token guards with real scoped fixtures. WELL-189 binds the empty-scope Commerce and Entitlements reviews. Earlier approvals need fresh review before apply. WELL-210 refreshes the shared browser proof source reference after the Recovery packet path moved to v0.3.0. The mapped behavior is unchanged. WELL-210 reconciles source evidence from integrated main b7e0e1fb6f600d6ad9fddf5b41633b1e19a46c14 and draft 63e4224811e3e0ac3de83b51f3c97c6db0b7858c. WELL-197 makes Commerce review either party and requires empty Entitlements credit and Temperament delivery scopes. An unapplied approval from the prior owner set requires fresh review. MG-02 proves prior-owner approval denial, fresh empty-scope review and post-approval history guards through Identity's apply interface. FP-003 E01 (PR #373) refreshes the shared browser proof reference after it reads the v0.4.0 Recovery packet path. The mapped behavior is unchanged. WELL-323 also refuses empty-scope review when either account has retained declarations. WELL-328 requires current Content owner evidence."
   },
   "authoritative_domain": "NewYou.Identity",
@@ -682,7 +682,7 @@
       "id": "identity",
       "path": "lib/new_you/identity.ex",
       "symbol": "open_reconciliation",
-      "sha256": "8949277e30a0311946d69cc4e46f300696d772bfa575067c238e406a94051930"
+      "sha256": "2b39c403d8fd2b022528d87f9e6de9c1b39ca37e58833e05056949250f24eff2"
     },
     {
       "id": "owner",
@@ -700,7 +700,7 @@
       "id": "account",
       "path": "lib/new_you/identity/account.ex",
       "symbol": ":retire_reconciled_identity",
-      "sha256": "1bae4faef571d8f1b50f8d36759408c66656448f7d9721774c82c0f664b88e50"
+      "sha256": "0bf299116c04f6527af755495092eb615f22b353111122751b7b15f7a1d0833a"
     },
     {
       "id": "privilege",
@@ -736,7 +736,7 @@
       "id": "boundary",
       "path": "lib/new_you_web/registration_boundary.ex",
       "symbol": "/dev/support/reconciliation",
-      "sha256": "db56b44e045ecd5fae71c75d1bc1990a3ea3afadf2cf0a1f7cea9b4431a2d1da"
+      "sha256": "6a66d7ba948438147b3e65fc0b37523a327a551091ad8a08e150542dedc7bd49"
     },
     {
       "id": "template",

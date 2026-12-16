@@ -30,6 +30,8 @@
 @import "./design-forms.css";
 @import "./design-pilot.css";
 @import "./dashboard.css";
+@import "./public-home.css";
+@import "./public-shell.css";
 @import "phoenix-colocated/new_you/colocated.css";
 @source "../css";
 @source "../js";

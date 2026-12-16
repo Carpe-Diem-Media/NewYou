@@ -297,6 +297,25 @@ defmodule NewYou.Identity do
   def authorize_session(credentials), do: NewYou.Identity.PasswordSession.authorize(credentials)
 
   @doc """
+  Read the current Session holder's language for public navigation without extending
+  or expiring the Session. Missing credentials return `:public`; invalid or
+  unavailable authority returns `:unavailable`.
+  """
+  @spec public_navigation_status(term()) ::
+          :public | :unavailable | {:ok, %{preferred_language: :en | :af}}
+  def public_navigation_status(credentials),
+    do: NewYou.Identity.PasswordSession.public_navigation_status(credentials)
+
+  @doc """
+  Update the current Session holder's preferred language through Identity. The
+  Session is revalidated without extending it. Repeating the same selection is safe.
+  """
+  @spec update_preferred_language(term(), term()) ::
+          {:ok, :en | :af} | {:error, :authentication_unavailable}
+  def update_preferred_language(credentials, language),
+    do: NewYou.Identity.PasswordSession.update_preferred_language(credentials, language)
+
+  @doc """
   Authorize a current verified session whose Account still owns an active
   member reference. The transaction holds the Account lock until the owning
   caller's transaction ends when called within the same data layer.
