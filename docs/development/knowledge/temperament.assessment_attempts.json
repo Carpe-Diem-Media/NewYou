@@ -8,7 +8,7 @@
     "WELL-341"
   ],
   "implementation_revision": {
-    "git_sha": "2a6cbdf928cff6f9993f72988f16ce9e4a77bffd",
+    "git_sha": "72464e4ac62ec128b7c770cd56e3f37a8e970a51",
     "semantics": "FP-003 VS-03 T01 and T02. TEST only. DEC-331 keeps ordinary refunds open after first save."
   },
   "sources": [
@@ -22,13 +22,13 @@
       "id": "attempt",
       "path": "lib/new_you/temperament/attempt.ex",
       "symbol": "create :start",
-      "sha256": "ca43825819392448e4b9c28ee2d4f8fa882af169742cacf9ac65f6750bc90f4d"
+      "sha256": "a42d7a2fc54b05e518286905d5496bac6fdad0ae2b8e9db7ea53f83631c080f9"
     },
     {
       "id": "owner",
       "path": "lib/new_you/temperament/attempts.ex",
       "symbol": "def start_attempt",
-      "sha256": "9f7b5638e48ce4797f1121323026fdadf97d2ea811a78e05afb4445819cf5e54"
+      "sha256": "beddca2d19cfd80e60ddd829ea3d2fb24b3527f5ee92e25f60169a1be58aff7c"
     },
     {
       "id": "pin",
@@ -64,7 +64,7 @@
       "id": "credit",
       "path": "lib/new_you/entitlements.ex",
       "symbol": "def locked_attempt_source",
-      "sha256": "b72848acbc399a047b285dc1bb7b5891f1c0277b55383e11c6a372f4e8bdde64"
+      "sha256": "541daa30d9d634dce06a7521b72a066d907e519026fb09741a7e9793378769c1"
     },
     {
       "id": "purchase",
@@ -82,7 +82,7 @@
       "id": "inbox",
       "path": "lib/new_you/communications.ex",
       "symbol": "def run_assessment_reminders",
-      "sha256": "7239d343f302b10641eb8a418ef083a6db5d7a17edbfb32043a444a0988bfe00"
+      "sha256": "5b3d42a214f43fc36472f576fcf63eafa4210b1e9fd4f12b69716cd66089527e"
     },
     {
       "id": "unclaimed",
@@ -100,7 +100,7 @@
       "id": "test",
       "path": "test/new_you/temperament/attempts_test.exs",
       "symbol": "RACE-01",
-      "sha256": "e3c4428e29b38db2ea454783f8a45704a884d67d797f174ac666d3fdeb2371d6"
+      "sha256": "b600308f91a1480b72217019153aeee5063cd185da2cc4d2152df565a537ffe1"
     },
     {
       "id": "restart",
@@ -118,7 +118,7 @@
       "id": "release",
       "path": "test/proof/well336_release.exs",
       "symbol": "function_exported?",
-      "sha256": "47dcd334c8523031b2c8b1bf70682a0687b9352aac98fce3ab19461fc0d2e0ac"
+      "sha256": "259b2336a94d17dc10190e2ca3b0be75bde0127efefc63eb6d1f77cbc0724f35"
     },
     {
       "id": "delivery",
@@ -142,7 +142,7 @@
       "id": "progress",
       "path": "lib/new_you/temperament/progress.ex",
       "symbol": "def save",
-      "sha256": "47bda57776dca352260bcd8a3a9c8c3a247ebb06573ea1b6911aeecf221a30c7"
+      "sha256": "49e5a51a62d8e7ce2c3b3164bf23f57ca84ed301d9aaedf340250082cc52ca5a"
     },
     {
       "id": "right",
@@ -172,13 +172,25 @@
       "id": "cuts",
       "path": "test/proof/well341_restart.exs",
       "symbol": "P815_INTERRUPT_READY",
-      "sha256": "520d35722688fdde2b3f7d1e4622e097d3d1cd3d3df17b02fd0f35be72b8eaa5"
+      "sha256": "47ca671fd0dacf49d224dbb77e357469dad1316abc2c37d605fcf31bad24e8dc"
     },
     {
       "id": "populated",
       "path": "test/proof/well341_migration.exs",
       "symbol": "Ecto.Migrator.down",
-      "sha256": "b4a49267afa076b4ae4faf444308a747f9e9ba06c7f741073573d2caad32e653"
+      "sha256": "a909f3b61653b3fcd37dc6c49434997965cd71234d32524e6b5c5ed9a3b53cae"
+    },
+    {
+      "id": "recovery_schema",
+      "path": "priv/repo/migrations/20261216180653_well341_replay_recovery.exs",
+      "symbol": "add :last_edit",
+      "sha256": "7aad90e6db56d7f6d764293784b5cd2e7785dc9841b9a634418c7f7289f999c7"
+    },
+    {
+      "id": "fault",
+      "path": "test/support/proof/p8_05.ex",
+      "symbol": "def with_rejected_attempt_update",
+      "sha256": "67018d77661b1779ecc6a7aec152e49032da94feafa1c838c3051ae39eaac8f3"
     }
   ],
   "collaborating_domains": [
@@ -462,16 +474,20 @@
         "WELL-341 AC061",
         "WELL-341 AC047",
         "WELL-341 RACE-05",
-        "WELL-341 AC034"
+        "WELL-341 AC034",
+        "MG-341-01",
+        "MG-341-02",
+        "MG-341-03"
       ],
-      "proves": "Retired exact retry, terminal and reversible decisions, receipt rollback, grant expiry across PostgreSQL waits, deadline microseconds, isolated reconciliation, first-write withdrawal races and continuation past 16 unavailable items. O023/024/025 cover editable partial answers, separate feedback and resume. O026/081 prove the first claim and Commerce arbitration. O030 preserves technical recovery. O084 proves exact-cycle release and reclaim.",
+      "proves": "Retired exact retry, terminal and reversible decisions, receipt rollback, grant expiry across PostgreSQL waits, deadline microseconds, isolated reconciliation, first-write withdrawal races and continuation past 16 unavailable items. O023/024/025 cover editable partial answers, separate feedback and resume. O026/081 prove the first claim and Commerce arbitration. O030 preserves technical recovery. O084 proves exact-cycle release and reclaim. Mixed edit retries, both preservation orders, later admission, second-owner write failures, competing Commerce rollback and an unresolved refund.",
       "limits": "The 40 historical routes retain their IDs and lanes. DEC-331 supersedes every first-save cutoff expectation including AC011, AC029 and RACE-01. No FLOW-03 or AC082 certification.",
       "source_ids": [
         "test",
         "proof",
         "routes",
         "obligation",
-        "cuts"
+        "cuts",
+        "fault"
       ]
     },
     {
@@ -517,9 +533,11 @@
         "before",
         "after",
         "retry",
-        "release"
+        "release",
+        "mixed",
+        "reconcile"
       ],
-      "proves": "Interrupt the TEST BEAM before and after commit and retry on a fresh connection.",
+      "proves": "Interrupt the TEST BEAM before and after commit and retry on a fresh connection. Verify causal acknowledgement and repeat settled recovery in a fresh BEAM.",
       "limits": "Isolated synthetic PostgreSQL only.",
       "source_ids": [
         "cuts",
@@ -531,7 +549,7 @@
       "cases": [
         "AC049"
       ],
-      "proves": "Preserve populated attempts, absent work and original commercial states. Refuse destructive rollback with progress.",
+      "proves": "Preserve populated attempts, absent work and original commercial states. Refuse destructive rollback with progress. Preserve legacy progress without inventing a last edit.",
       "limits": "Isolated synthetic PostgreSQL only.",
       "source_ids": [
         "populated",
@@ -594,6 +612,19 @@
         "progress_schema",
         "populated"
       ]
+    },
+    {
+      "migration": "priv/repo/migrations/20261216180653_well341_replay_recovery.exs",
+      "tables": [
+        "temperament_attempts"
+      ],
+      "constraints": [
+        "attempt_unclaimed"
+      ],
+      "source_ids": [
+        "recovery_schema",
+        "populated"
+      ]
     }
   ],
   "follow_up_tickets": [],
@@ -607,7 +638,8 @@
         "expire",
         "erase",
         "save_progress",
-        "preserve"
+        "preserve",
+        "close_obligation"
       ],
       "caller_boundary": "Deny direct caller access. Only the TEST owner exposes mutations.",
       "source_ids": [
@@ -673,7 +705,7 @@
       ]
     },
     {
-      "summary": "Answers and feedback stay on the private attempt. Erasure removes them and the reminder, leaving only an opaque commercial cycle. Identity restoration cannot recreate erased work.",
+      "summary": "Answers, feedback and the last edited field stay on the private attempt. Erasure removes them and the reminder, leaving only an opaque commercial cycle. Identity restoration cannot recreate erased work.",
       "source_ids": [
         "attempt",
         "owner",
@@ -715,7 +747,7 @@
       ]
     },
     {
-      "summary": "Accept the expected revision or acknowledge an already matching edit one revision behind. Reject conflicts. Resume returns the current revision after a lost reply.",
+      "summary": "Accept the expected revision. After reauthorization, acknowledge a one-revision retry only for the last edited field and its saved value. Older rows without a field marker require resume. No duplicate answer history.",
       "source_ids": [
         "progress",
         "cuts"
@@ -735,12 +767,15 @@
       ]
     },
     {
-      "summary": "A failed transaction rolls back both owners. Signed technical failure preserves the active row and held cycle for reconciliation. No extension, replacement or automatic remedy.",
+      "summary": "A rejected attempt update rolls back the claim or release. Preserve signed failures only against the locked original live cycle. The 16-row reminder sweep rechecks holds without posting or releasing. Outstanding or uncertain obligations stay held. Confirmed closure removes the active fence without changing credit or deadline.",
       "source_ids": [
         "owner",
         "progress",
         "right",
-        "cuts"
+        "cuts",
+        "credit",
+        "delivery",
+        "fault"
       ]
     }
   ],
@@ -777,7 +812,8 @@
       "active",
       "expired",
       "erased",
-      "recovery_required"
+      "recovery_required",
+      "closed"
     ],
     "transitions": [
       {
@@ -881,7 +917,7 @@
         "from_state": "active",
         "to_state": "recovery_required",
         "guards": [
-          "Verified failure on the exact cycle"
+          "Verified failure on the current usable original right and exact cycle under purchase and right locks"
         ],
         "side_effects": [
           "Preserve work and paid obligation. Block ordinary expiry and edits."
@@ -891,11 +927,46 @@
           "owner",
           "progress",
           "right",
+          "purpose",
+          "credit"
+        ]
+      },
+      {
+        "from_state": "recovery_required",
+        "to_state": "erased",
+        "guards": [
+          "Withdrawal or deletion"
+        ],
+        "side_effects": [
+          "Erase private work without issuing a commercial release."
+        ],
+        "terminal": true,
+        "source_ids": [
+          "owner",
+          "progress",
+          "right",
           "purpose"
         ]
       },
       {
         "from_state": "recovery_required",
+        "to_state": "closed",
+        "guards": [
+          "Commercial authority confirms terminal closure of the same original claim"
+        ],
+        "side_effects": [
+          "Clear the active fence and keep private progress. No release, replacement or deadline change."
+        ],
+        "terminal": true,
+        "source_ids": [
+          "owner",
+          "credit",
+          "attempt",
+          "recovery_schema"
+        ]
+      },
+      {
+        "from_state": "closed",
         "to_state": "erased",
         "guards": [
           "Withdrawal or deletion"

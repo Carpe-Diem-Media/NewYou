@@ -7,7 +7,7 @@
     "WELL-326"
   ],
   "implementation_revision": {
-    "git_sha": "f440680478d88bff75c3bb359045cf501a68e427",
+    "git_sha": "72464e4ac62ec128b7c770cd56e3f37a8e970a51",
     "semantics": "FP-003 VS-01 T01 and T02. Only settled fixture Plan sources, current synthetic permission and scoped v0.1.1 copy allow the TEST journey."
   },
   "authoritative_domain": "Temperament",
@@ -538,7 +538,7 @@
       "id": "rights",
       "path": "lib/new_you/entitlements.ex",
       "symbol": "def locked_declaration_source",
-      "sha256": "b72848acbc399a047b285dc1bb7b5891f1c0277b55383e11c6a372f4e8bdde64"
+      "sha256": "541daa30d9d634dce06a7521b72a066d907e519026fb09741a7e9793378769c1"
     },
     {
       "id": "source",
@@ -616,7 +616,7 @@
       "id": "discovery",
       "path": "lib/new_you/entitlements.ex",
       "symbol": "def declaration_purchase",
-      "sha256": "b72848acbc399a047b285dc1bb7b5891f1c0277b55383e11c6a372f4e8bdde64"
+      "sha256": "541daa30d9d634dce06a7521b72a066d907e519026fb09741a7e9793378769c1"
     },
     {
       "id": "transport",
