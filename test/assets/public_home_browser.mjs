@@ -70,7 +70,11 @@ try {
         assert(await page.evaluate(() => document.activeElement.id === "menu-toggle" && document.querySelector("#public-menu").hidden))
         await page.click("#menu-toggle")
       }
-      await page.click('#public-menu a[href="#faq"]')
+      await page.focus('#public-menu a[href="#faq"]')
+      await page.keyboard.press("Enter")
+      if (device !== "desktop") {
+        assert(await page.evaluate(() => document.activeElement.id === "faq" && document.querySelector("#public-menu").hidden))
+      }
       assert.equal(new URL(page.url()).hash, "#faq")
       await page.click("#faq summary")
       assert(await page.$("#faq details[open]"))
@@ -91,6 +95,35 @@ try {
       await context.close()
     }
   }
+  const local = await browser.newPage()
+  await local.goto(base + "/en#faq")
+  await local.evaluate(() => {
+    const read = Storage.prototype.getItem
+    Storage.prototype.getItem = function(key) {
+      if (window.denyRead) throw Error("unavailable")
+      return read.call(this, key)
+    }
+    window.denyRead = true
+  })
+  await local.click('#language-choice a[hreflang="af"]')
+  await local.waitForSelector('#language-choice[data-state="uncertain"]')
+  await local.click("#language-retry")
+  assert.equal(local.url(), base + "/en#faq")
+  assert.equal(await local.$eval("#language-choice", el => el.dataset.state), "uncertain")
+  await local.evaluate(() => { window.denyRead = false })
+  assert.equal(await local.evaluate(() => localStorage.getItem("newyou.interface.language")), "af")
+  await Promise.all([local.waitForNavigation(), local.click("#language-retry")])
+  assert.equal(local.url(), base + "/af#faq")
+  await local.waitForSelector('#language-choice[data-state="applied"]')
+  await local.goto(base + "/en#faq")
+  await local.waitForSelector('#language-choice[data-state="current"]')
+  assert.equal(await local.evaluate(() => document.documentElement.lang), "en")
+  assert.equal(await local.evaluate(() => localStorage.getItem("newyou.interface.language")), "af")
+  await local.$eval('#language-choice a[hreflang="af"]', link => { link.hreflang = ""; link.click() })
+  await local.waitForSelector('#language-choice[data-state="unavailable"]')
+  assert.equal(await local.evaluate(() => localStorage.getItem("newyou.interface.language")), "af")
+  console.log("local read recovery and passive navigation passed")
+
   const page = await browser.newPage()
   await page.evaluateOnNewDocument(() => {
     Object.defineProperty(window, "localStorage", {get() { throw new Error("storage unavailable") }})

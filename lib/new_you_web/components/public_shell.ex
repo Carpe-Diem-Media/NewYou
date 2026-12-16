@@ -163,7 +163,7 @@ defmodule NewYouWeb.PublicShell do
         >{name}</a>
       </nav>
       <span role="status"></span>
-      <a hidden id="language-retry" href={"/" <> @locale}>{@copy["shared.language.change"]}</a>
+      <button hidden type="button" id="language-retry">{@copy["shared.language.change"]}</button>
     </div>
     """
   end

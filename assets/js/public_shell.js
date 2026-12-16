@@ -21,7 +21,14 @@ if (shell) {
     }
   })
   menu.addEventListener("click", event => {
-    if (event.target.closest("a")) setMenu(false)
+    const link = event.target.closest("a")
+    if (!link || !narrow.matches) return
+    setMenu(false)
+    if (link.hash) {
+      const section = document.getElementById(link.hash.slice(1))
+      section.tabIndex = -1
+      section.focus({preventScroll: true})
+    }
   })
   const retry = shell.querySelector("[data-checking]")
   retry?.addEventListener("click", () => { retry.textContent = retry.dataset.checking })
@@ -31,32 +38,55 @@ if (shell) {
   const feedback = choice.querySelector("[role=status]")
   const key = "newyou.interface.language"
   const owner = choice.dataset.owner
+  const recovery = choice.querySelector("#language-retry")
+  let pending
   const announce = state => {
     choice.dataset.state = state
     feedback.textContent = choice.dataset[state] || ""
-    choice.querySelector("#language-retry").hidden = state !== "uncertain"
+    recovery.hidden = state !== "uncertain"
   }
   const current = document.documentElement.lang
-  announce("current")
-  if (owner === "local") {
+  function showPreference(stored) {
+    help.hidden = owner !== "local" || ["af", "en"].includes(stored)
+    announce(stored === current ? "applied" : "current")
+  }
+  try {
+    showPreference(owner === "local" ? localStorage.getItem(key) : choice.dataset.preference)
+  } catch {
+    announce("uncertain")
+  }
+
+  recovery.addEventListener("click", async () => {
+    announce("changing")
     try {
-      const stored = localStorage.getItem(key)
-      help.hidden = ["af", "en"].includes(stored)
-      if (stored === current) announce("applied")
+      let stored
+      if (owner === "account") {
+        // Reuse the private, read-only homepage projection. Never replay the write.
+        const response = await fetch(pending.destination, {cache: "no-store"})
+        if (!response.ok) return announce("uncertain")
+        const page = new DOMParser().parseFromString(await response.text(), "text/html")
+        stored = page.querySelector('#language-choice[data-owner="account"]')?.dataset.preference
+        if (!["en", "af"].includes(stored)) return announce("uncertain")
+      } else {
+        stored = localStorage.getItem(key)
+      }
+      if (!pending) return showPreference(stored)
+      if (stored !== pending.locale) return announce("failed")
+      location.assign(pending.destination)
     } catch {
       announce("uncertain")
     }
-  } else {
-    help.hidden = true
-    if (choice.dataset.preference === current) announce("applied")
-  }
-  choice.addEventListener("click", async event => {
+  })
+
+  choice.querySelector("nav").addEventListener("click", async event => {
     const link = event.target.closest("a")
     if (!link || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
     event.preventDefault()
     if (choice.dataset.state === "changing") return
     const locale = link.hreflang
+    if (!["en", "af"].includes(locale)) return announce("unavailable")
     const destination = link.pathname + location.hash
+    pending = {locale, destination}
     announce("changing")
     if (owner === "account") {
       try {
@@ -73,13 +103,17 @@ if (shell) {
     } else if (choice.dataset.owner === "local") {
       try {
         localStorage.setItem(key, locale)
-        if (localStorage.getItem(key) !== locale) return announce("uncertain")
       } catch {
         announce("failed")
         // Leave explicit locale navigation usable without browser storage.
         help.hidden = false
         choice.dataset.owner = "unavailable"
         return
+      }
+      try {
+        if (localStorage.getItem(key) !== locale) return announce("uncertain")
+      } catch {
+        return announce("uncertain")
       }
     }
     location.assign(destination)
