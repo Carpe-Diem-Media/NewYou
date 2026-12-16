@@ -679,6 +679,126 @@ defmodule NewYou.Temperament.AttemptsTest do
   alias NewYou.Commerce.OfferFixtures, as: Offers
   alias NewYou.Commerce.{OfferAdmission, AssessmentAdmissions}
 
+  test "MG-341-02A Commerce withhold protects the original claim without permitting exercise" do
+    P805.with_credential_fixture(fn ->
+      f = with_publisher(parties())
+      c = approved(f, package())
+      assert {:ok, ^c} = Temperament.publish_candidate(f.publisher, c)
+      p = Offers.verified_party()
+      Offers.establish_clear_eligibility(p)
+
+      assert :ok =
+               SyntheticSuppression.allow_attempts(
+                 proof(%{scope: :allow_attempts, subject_id: p.account_id})
+               )
+
+      purchase_id = dispute_assessment(p)
+
+      r = %{
+        author_id: f.author.id,
+        purchase_id: purchase_id,
+        locale: "en",
+        binding: c,
+        operation_id: Ecto.UUID.generate()
+      }
+
+      assert {:ok, a} = Temperament.start_attempt(p.credentials, r)
+
+      assert {:ok, _} =
+               Temperament.save_progress(p.credentials, a.id, edit(a, 0, %{"q1" => "o1"}))
+
+      x = credit(p)
+
+      assert {:ok, _} =
+               Commerce.PaystackDisputeReconciliation.admit_known(
+                 x.payment_id,
+                 Offers.large_provider_id()
+               )
+
+      assert {:ok, {:ok, :withhold}} =
+               Ash.transact(Commerce.Purchase, fn ->
+                 Commerce.paystack_dispute_right_effect_locked(x.payment_id, :assessment)
+               end)
+
+      assert @denied = Temperament.resume_attempt(p.credentials, a.id)
+
+      evidence =
+        proof(%{scope: :assessment_technical_failure, attempt_id: a.id, claim_id: x.claim_id})
+
+      assert {:ok, %{state: :recovery_required}} = Temperament.preserve_attempt(evidence)
+      assert_held(p, r, a, x)
+    end)
+  end
+
+  # Known disputes require a qualified TEST receipt. Bind synthetic evidence directly
+  # through the owner actions without initializing a provider checkout.
+  defp dispute_assessment(p) do
+    Offers.publish!(:assessment)
+    auth = Offers.parties(Offers.verified_party(), p)
+
+    assert {:ok, accepted} =
+             OfferAdmission.accept(auth, Offers.acceptance(Offers.quote!(auth, :assessment)))
+
+    id = accepted.purchase_id
+    reference = Ecto.UUID.generate()
+    transaction = Offers.large_provider_id()
+
+    receipt =
+      Ash.create!(
+        Commerce.HostedPaymentReceipt,
+        %{
+          source: :verify,
+          integration: :voelgoedwinkel,
+          digest: :crypto.hash(:sha256, reference),
+          requested_reference: reference,
+          reference: reference,
+          transaction_id: transaction,
+          amount_minor: accepted.terms.amount_minor,
+          currency: accepted.terms.currency,
+          outcome: :succeeded
+        },
+        action: :receive_evidence,
+        authorize?: false
+      )
+
+    payment =
+      Ash.create!(
+        Commerce.VerifiedPayment,
+        %{purchase_id: id, provider_receipt_id: receipt.id, provider_transaction_id: transaction},
+        action: :apply,
+        authorize?: false
+      )
+
+    Ash.update!(receipt, %{state: :qualified, classification: :applied},
+      action: :classify,
+      authorize?: false
+    )
+
+    assert :ok =
+             AssessmentAdmissions.record_payment(
+               Ash.get!(Commerce.Purchase, id, authorize?: false),
+               :s1_fixture
+             )
+
+    source = %{purchase_id: id, payment_id: payment.id}
+
+    consequence =
+      Ash.create!(Commerce.PaymentConsequence, Map.put(source, :delivery_kind, :s1_fixture),
+        action: :establish,
+        authorize?: false
+      )
+
+    Ash.create!(
+      PlanRight,
+      Map.merge(source, %{recipient_id: p.account_id, component: :assessment}),
+      action: :grant,
+      authorize?: false
+    )
+
+    assert :ok = AssessmentAdmissions.acknowledge_credit(consequence.id)
+    id
+  end
+
   for first <- [:preserve, :correction, :suspension, :settlement] do
     @first first
     test "MG-341-02A #{@first} first, only a closed obligation clears the active fence" do

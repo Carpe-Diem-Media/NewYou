@@ -271,7 +271,7 @@ defmodule NewYou.Entitlements do
            {:ok, nil} <- NewYou.Commerce.SyntheticCorrections.assessment_end_for_locked_source(id),
            {:ok, nil} <-
              NewYou.Commerce.FixtureRefunds.processed_component_refund(right, :assessment),
-           {:ok, effect} when effect in [:available, :restore, :suspend] <-
+           {:ok, effect} when effect in [:available, :restore, :suspend, :withhold] <-
              NewYou.Commerce.paystack_dispute_right_effect_locked(payment, :assessment) do
         {:ok, right, effect}
       else
