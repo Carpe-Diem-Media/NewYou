@@ -627,7 +627,10 @@ defmodule NewYou.Temperament.AttemptsTest do
         started_at: start,
         warning_at: DateTime.add(start, 672, :hour),
         deadline: DateTime.add(start, 720, :hour)
-      }, action: :start, authorize?: false)
+      },
+      action: :start,
+      authorize?: false
+    )
   end
 
   defp fixture(seconds \\ 3600, run) do
