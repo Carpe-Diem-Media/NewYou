@@ -1,33 +1,34 @@
 {
   "schema_version": 1,
   "capability_id": "temperament.assessment_attempts",
-  "purpose": "Start and expire one unclaimed synthetic Assessment and post its bilingual advance reminder.",
+  "purpose": "Start, edit, resume and expire a synthetic Assessment with its original credit and bilingual advance reminder.",
   "authoritative_domain": "Temperament",
   "implementing_tickets": [
-    "WELL-336"
+    "WELL-336",
+    "WELL-341"
   ],
   "implementation_revision": {
-    "git_sha": "f08b84191618020e29896cb6f9f9da52d1353952",
-    "semantics": "FP-003 VS-03 T01 only. One exact original paid component, neutral publication and scoped synthetic participant. No claim or external delivery."
+    "git_sha": "f440680478d88bff75c3bb359045cf501a68e427",
+    "semantics": "FP-003 VS-03 T01 and T02. TEST only. DEC-331 keeps ordinary refunds open after first save."
   },
   "sources": [
     {
       "id": "domain",
       "path": "lib/new_you/temperament.ex",
       "symbol": "defdelegate start_attempt",
-      "sha256": "f4119ee52109b7b508faec9739648876849e9a98fab5687c1ab8d74b53ee803f"
+      "sha256": "39d655556e80d7a5c49c624dcc28a0115c0edbced6f3aea9a7a104a7d50645ab"
     },
     {
       "id": "attempt",
       "path": "lib/new_you/temperament/attempt.ex",
       "symbol": "create :start",
-      "sha256": "578b0963b5eec913e706161311d49c1eadee385164296a48d1dcf1ef42f8197d"
+      "sha256": "ca43825819392448e4b9c28ee2d4f8fa882af169742cacf9ac65f6750bc90f4d"
     },
     {
       "id": "owner",
       "path": "lib/new_you/temperament/attempts.ex",
       "symbol": "def start_attempt",
-      "sha256": "fe9ce6451488de34007616bbff875ed3a01c38823ed9f5bc0b9b4db3647688bb"
+      "sha256": "9f7b5638e48ce4797f1121323026fdadf97d2ea811a78e05afb4445819cf5e54"
     },
     {
       "id": "pin",
@@ -63,7 +64,7 @@
       "id": "credit",
       "path": "lib/new_you/entitlements.ex",
       "symbol": "def locked_attempt_source",
-      "sha256": "3d586e2d00fd726e446fb68412b19ab70645a56e602e6dab70480849b59628dd"
+      "sha256": "b72848acbc399a047b285dc1bb7b5891f1c0277b55383e11c6a372f4e8bdde64"
     },
     {
       "id": "purchase",
@@ -99,7 +100,7 @@
       "id": "test",
       "path": "test/new_you/temperament/attempts_test.exs",
       "symbol": "RACE-01",
-      "sha256": "ba7d4d9d8e0a29604ee224e0e5a332e8a1acf4c5944596b260bcdc1a36869534"
+      "sha256": "03c707d11099aeaf35b5058cae3dba70a7c6ad1c0b0e50f53192039a316643db"
     },
     {
       "id": "restart",
@@ -117,7 +118,7 @@
       "id": "release",
       "path": "test/proof/well336_release.exs",
       "symbol": "function_exported?",
-      "sha256": "566750adc27e0c8e98dcbb1487fbfe4cbc1f4cdf885dc910c3096d812093b179"
+      "sha256": "47dcd334c8523031b2c8b1bf70682a0687b9352aac98fce3ab19461fc0d2e0ac"
     },
     {
       "id": "delivery",
@@ -136,6 +137,48 @@
       "path": "priv/repo/migrations/20261216051839_well336_reminder_owner.exs",
       "symbol": "communications_assessment_reminders",
       "sha256": "0405d9efcbb5c1098e89e8bfa13c11a6f18d21dc4b940e6e4f5fa1c4123fd6a8"
+    },
+    {
+      "id": "progress",
+      "path": "lib/new_you/temperament/progress.ex",
+      "symbol": "def save",
+      "sha256": "47bda57776dca352260bcd8a3a9c8c3a247ebb06573ea1b6911aeecf221a30c7"
+    },
+    {
+      "id": "right",
+      "path": "lib/new_you/entitlements/plan_right.ex",
+      "symbol": "update :claim",
+      "sha256": "e993a85a4497c4f195b18ecc391d862a728a01c8648a097d0fbae8b6cb1f2990"
+    },
+    {
+      "id": "obligation",
+      "path": "test/support/commerce/fixture_commercial_decisions.ex",
+      "symbol": "defp apply_bound",
+      "sha256": "154a3408b2fae8597c37a0072e13e1a125804c3234cdc0da86f455ab6a5c4afc"
+    },
+    {
+      "id": "progress_schema",
+      "path": "priv/repo/migrations/20261216165804_well341_progress.exs",
+      "symbol": "attempt_starter",
+      "sha256": "3cc5f9e13274d3bfbf36753a344fe1a5da3647e718aaab8df36305e971438625"
+    },
+    {
+      "id": "routes",
+      "path": "test/support/proof/well341-routing.json",
+      "symbol": "RACE-05",
+      "sha256": "1df74af18ae5fc8850937bf473ad12753cc8451770fb8de3f962029ed87e2312"
+    },
+    {
+      "id": "cuts",
+      "path": "test/proof/well341_restart.exs",
+      "symbol": "P815_INTERRUPT_READY",
+      "sha256": "520d35722688fdde2b3f7d1e4622e097d3d1cd3d3df17b02fd0f35be72b8eaa5"
+    },
+    {
+      "id": "populated",
+      "path": "test/proof/well341_migration.exs",
+      "symbol": "Ecto.Migrator.down",
+      "sha256": "b4a49267afa076b4ae4faf444308a747f9e9ba06c7f741073573d2caad32e653"
     }
   ],
   "collaborating_domains": [
@@ -158,17 +201,19 @@
     {
       "domain": "Entitlements",
       "interface": "locked_attempt_source",
-      "ownership": "Return the original held, unused Assessment component after source and correction checks.",
+      "ownership": "Own the claim cycle on the original right. A null cycle on an exercisable Assessment means available_unused. Suspension preserves the cycle. Ending always wins.",
       "source_ids": [
-        "credit"
+        "credit",
+        "right"
       ]
     },
     {
       "domain": "Commerce",
       "interface": "lock_purchase",
-      "ownership": "Serialize against accepted purchase and corrections.",
+      "ownership": "Serialize commitment and exercise on the original purchase. A proposal or approval alone creates no refund. Applied obligations restrict exercise while settlement is pending.",
       "source_ids": [
-        "purchase"
+        "purchase",
+        "obligation"
       ]
     },
     {
@@ -311,6 +356,84 @@
         "inbox",
         "delivery"
       ]
+    },
+    {
+      "module": "NewYou.Temperament",
+      "function": "save_progress",
+      "arity": 3,
+      "visibility": "internal",
+      "arguments": [
+        "Current credentials",
+        "Attempt ID",
+        "Pinned binding, locale, expected revision and one selection or feedback"
+      ],
+      "returns": [
+        "{:ok, result}",
+        "{:error, reason}"
+      ],
+      "side_effects": [
+        "Write a valid edit and its first scored claim atomically."
+      ],
+      "caller_constraints": [
+        "Isolated synthetic TEST only."
+      ],
+      "source_ids": [
+        "domain",
+        "owner",
+        "progress",
+        "credit"
+      ]
+    },
+    {
+      "module": "NewYou.Temperament",
+      "function": "resume_attempt",
+      "arity": 2,
+      "visibility": "internal",
+      "arguments": [
+        "Current credentials",
+        "Attempt ID"
+      ],
+      "returns": [
+        "{:ok, result}",
+        "{:error, reason}"
+      ],
+      "side_effects": [
+        "Return only open, authorized progress."
+      ],
+      "caller_constraints": [
+        "Isolated synthetic TEST only."
+      ],
+      "source_ids": [
+        "domain",
+        "owner",
+        "progress",
+        "credit"
+      ]
+    },
+    {
+      "module": "NewYou.Temperament",
+      "function": "preserve_attempt",
+      "arity": 1,
+      "visibility": "internal",
+      "arguments": [
+        "Signed synthetic technical failure for the exact claimed cycle"
+      ],
+      "returns": [
+        "{:ok, result}",
+        "{:error, reason}"
+      ],
+      "side_effects": [
+        "Exclude the original work and paid obligation from ordinary expiry without extending the deadline."
+      ],
+      "caller_constraints": [
+        "Isolated synthetic TEST only."
+      ],
+      "source_ids": [
+        "domain",
+        "owner",
+        "progress",
+        "credit"
+      ]
     }
   ],
   "tests": [
@@ -331,13 +454,24 @@
         "MG-336-01",
         "MG-336-02",
         "MG-336-03",
-        "MG-336-04"
+        "MG-336-04",
+        "WELL-341 AC010",
+        "WELL-341 RACE-01",
+        "WELL-341 RACE-02/03/04",
+        "WELL-341 AC022",
+        "WELL-341 AC061",
+        "WELL-341 AC047",
+        "WELL-341 RACE-05",
+        "WELL-341 AC034"
       ],
-      "proves": "Retired exact retry, terminal and reversible decisions, receipt rollback, grant expiry across PostgreSQL waits, deadline microseconds, isolated reconciliation, first-write withdrawal races and continuation past 16 unavailable items.",
-      "limits": "Bounded T01 proof only. No paid release or FLOW-03 certification.",
+      "proves": "Retired exact retry, terminal and reversible decisions, receipt rollback, grant expiry across PostgreSQL waits, deadline microseconds, isolated reconciliation, first-write withdrawal races and continuation past 16 unavailable items. O023/024/025 cover editable partial answers, separate feedback and resume. O026/081 prove the first claim and Commerce arbitration. O030 preserves technical recovery. O084 proves exact-cycle release and reclaim.",
+      "limits": "The 40 historical routes retain their IDs and lanes. DEC-331 supersedes every first-save cutoff expectation including AC011, AC029 and RACE-01. No FLOW-03 or AC082 certification.",
       "source_ids": [
         "test",
-        "proof"
+        "proof",
+        "routes",
+        "obligation",
+        "cuts"
       ]
     },
     {
@@ -371,10 +505,37 @@
         "production"
       ],
       "proves": "Compiled production entry points absent.",
-      "limits": "Bounded T01 proof only. No paid release or FLOW-03 certification.",
+      "limits": "Compile inspection only. No production activation.",
       "source_ids": [
         "release",
         "proof"
+      ]
+    },
+    {
+      "path": "test/proof/well341_restart.exs",
+      "cases": [
+        "before",
+        "after",
+        "retry",
+        "release"
+      ],
+      "proves": "Interrupt the TEST BEAM before and after commit and retry on a fresh connection.",
+      "limits": "Isolated synthetic PostgreSQL only.",
+      "source_ids": [
+        "cuts",
+        "routes"
+      ]
+    },
+    {
+      "path": "test/proof/well341_migration.exs",
+      "cases": [
+        "AC049"
+      ],
+      "proves": "Preserve populated attempts, absent work and original commercial states. Refuse destructive rollback with progress.",
+      "limits": "Isolated synthetic PostgreSQL only.",
+      "source_ids": [
+        "populated",
+        "routes"
       ]
     }
   ],
@@ -418,6 +579,21 @@
       "source_ids": [
         "transfer"
       ]
+    },
+    {
+      "migration": "priv/repo/migrations/20261216165804_well341_progress.exs",
+      "tables": [
+        "temperament_attempts",
+        "entitlements_plan_rights"
+      ],
+      "constraints": [
+        "attempt_starter",
+        "assessment_claim_only"
+      ],
+      "source_ids": [
+        "progress_schema",
+        "populated"
+      ]
     }
   ],
   "follow_up_tickets": [],
@@ -429,7 +605,9 @@
         "read",
         "start",
         "expire",
-        "erase"
+        "erase",
+        "save_progress",
+        "preserve"
       ],
       "caller_boundary": "Deny direct caller access. Only the TEST owner exposes mutations.",
       "source_ids": [
@@ -449,6 +627,19 @@
         "delivery",
         "receipt"
       ]
+    },
+    {
+      "domain": "Entitlements",
+      "resource": "NewYou.Entitlements.PlanRight",
+      "actions": [
+        "claim",
+        "release"
+      ],
+      "caller_boundary": "Private Assessment actions in the owning TEST transaction.",
+      "source_ids": [
+        "credit",
+        "right"
+      ]
     }
   ],
   "request_flow": [
@@ -461,6 +652,15 @@
         "session",
         "purpose"
       ]
+    },
+    {
+      "summary": "Revalidate the current participant, purpose, history, exact pin and deadline after lock waits. Validate the option in the pinned scored set. Only the first scored edit creates a starter timestamp and cycle. No provider calls.",
+      "source_ids": [
+        "owner",
+        "progress",
+        "pin",
+        "credit"
+      ]
     }
   ],
   "security_invariants": [
@@ -470,6 +670,15 @@
         "domain",
         "owner",
         "pin"
+      ]
+    },
+    {
+      "summary": "Answers and feedback stay on the private attempt. Erasure removes them and the reminder, leaving only an opaque commercial cycle. Identity restoration cannot recreate erased work.",
+      "source_ids": [
+        "attempt",
+        "owner",
+        "right",
+        "purpose"
       ]
     }
   ],
@@ -483,6 +692,16 @@
         "unclaimed",
         "race"
       ]
+    },
+    {
+      "summary": "Purchase then original right locks serialize with Commerce. A binding refund blocks conflicting exercise. Saving first permits a later valid refund. Expiry can clear only the matching cycle and never restore an ended right.",
+      "source_ids": [
+        "purchase",
+        "credit",
+        "owner",
+        "obligation",
+        "right"
+      ]
     }
   ],
   "idempotency_retry": [
@@ -493,6 +712,13 @@
         "pin",
         "delivery",
         "receipt"
+      ]
+    },
+    {
+      "summary": "Accept the expected revision or acknowledge an already matching edit one revision behind. Reject conflicts. Resume returns the current revision after a lost reply.",
+      "source_ids": [
+        "progress",
+        "cuts"
       ]
     }
   ],
@@ -507,11 +733,20 @@
         "inbox",
         "restart"
       ]
+    },
+    {
+      "summary": "A failed transaction rolls back both owners. Signed technical failure preserves the active row and held cycle for reconciliation. No extension, replacement or automatic remedy.",
+      "source_ids": [
+        "owner",
+        "progress",
+        "right",
+        "cuts"
+      ]
     }
   ],
   "safe_extensions": [
     {
-      "summary": "Keep later first-save claims and submitted fulfilment outside this unclaimed lifecycle.",
+      "summary": "Keep final submission, cutoff arbitration, scoring, delivery and consumption outside this lifecycle.",
       "source_ids": [
         "attempt"
       ]
@@ -541,7 +776,8 @@
       "absent",
       "active",
       "expired",
-      "erased"
+      "erased",
+      "recovery_required"
     ],
     "transitions": [
       {
@@ -580,16 +816,16 @@
         "from_state": "active",
         "to_state": "expired",
         "guards": [
-          "At or beyond deadline"
+          "Deadline reached without technical recovery"
         ],
         "side_effects": [
-          "Close inbox access and pending work without changing the credit."
+          "Close inbox access and release only the matching live cycle. Leave unclaimed and ended rights unchanged."
         ],
         "terminal": true,
         "source_ids": [
           "owner",
-          "purpose",
-          "attempt"
+          "credit",
+          "right"
         ]
       },
       {
@@ -623,10 +859,61 @@
           "purpose",
           "attempt"
         ]
+      },
+      {
+        "from_state": "active",
+        "to_state": "active",
+        "guards": [
+          "Authorized valid edit before deadline"
+        ],
+        "side_effects": [
+          "Keep original deadline and pin. Claim once on first scored save."
+        ],
+        "terminal": false,
+        "source_ids": [
+          "owner",
+          "progress",
+          "right",
+          "purpose"
+        ]
+      },
+      {
+        "from_state": "active",
+        "to_state": "recovery_required",
+        "guards": [
+          "Verified failure on the exact cycle"
+        ],
+        "side_effects": [
+          "Preserve work and paid obligation. Block ordinary expiry and edits."
+        ],
+        "terminal": false,
+        "source_ids": [
+          "owner",
+          "progress",
+          "right",
+          "purpose"
+        ]
+      },
+      {
+        "from_state": "recovery_required",
+        "to_state": "erased",
+        "guards": [
+          "Withdrawal or deletion"
+        ],
+        "side_effects": [
+          "Erase private work without issuing a commercial release."
+        ],
+        "terminal": true,
+        "source_ids": [
+          "owner",
+          "progress",
+          "right",
+          "purpose"
+        ]
       }
     ]
   },
   "proof_limitations": [
-    "AC082 requires independent review. No provider, production, participant UI, scoring, claim or operational capacity certification."
+    "Independent AC082 and resulting-main review remain open. No real participants, provider operations, production, submission, scoring, consumption or capacity certification."
   ]
 }

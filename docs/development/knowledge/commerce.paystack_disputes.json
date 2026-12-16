@@ -8,7 +8,7 @@
     "WELL-259"
   ],
   "implementation_revision": {
-    "git_sha": "bf7566d5d5a6ba7dc48fb9b9e8aa802ad80fb6ac",
+    "git_sha": "f440680478d88bff75c3bb359045cf501a68e427",
     "semantics": "Controlled TEST dispute admission, source-bound TEST terminal qualification, one Commerce aggregate precedence reflected by Entitlements, bounded read/restart recovery, terminal contradiction fencing, and source-specific correction. Signed DEV dispute webhooks return HTTP 400 for every charge.dispute event and create no receipt, case, effect, or job. DEV dispute reads are denied before case reservation, legacy campaign reservation, and Finch. Request construction precedes reservation; stale expected rounds are rejected under the locked case before allowance mutation, and reservations still commit before I/O. Controlled synthetic TEST ingress and loopback reconciliation remain available. Restoration rechecks payer and recipient privacy before dispute-right mutation, delayed original Plan delivery, and every hosted component materialized under restored authority. A privacy-withheld hosted bundle leaves its admission unreconciled and consequence outstanding. Final loss ends only the affected right, including when delivery occurs later. A processed refund remains evidence until Entitlements applies the right transition. Partial bundle amounts remain unresolved without qualified component adjudication. Effective dispute access reads select the distinct persisted qualified_effect set in one bounded-result SQL statement, preserving the existing end > suspend > pending restore > none > correction > restore precedence across a single snapshot. Pending receipt and competing-correction fence checks remain owner-derived. The operator projection caps its displayed case list separately; the decisive access effect is never truncated by that display limit."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -881,7 +881,7 @@
       "id": "entitlements",
       "path": "lib/new_you/entitlements.ex",
       "symbol": "NewYou.Entitlements",
-      "sha256": "3d586e2d00fd726e446fb68412b19ab70645a56e602e6dab70480849b59628dd"
+      "sha256": "b72848acbc399a047b285dc1bb7b5891f1c0277b55383e11c6a372f4e8bdde64"
     },
     {
       "id": "tests",
@@ -1013,7 +1013,7 @@
       "id": "plan_right",
       "path": "lib/new_you/entitlements/plan_right.ex",
       "symbol": "NewYou.Entitlements.PlanRight",
-      "sha256": "8a4fcfefdc48a29cf8eecb308fb60a30b4dfd9bcd6b6ded96c82838dda0f608e"
+      "sha256": "e993a85a4497c4f195b18ecc391d862a728a01c8648a097d0fbae8b6cb1f2990"
     },
     {
       "id": "dev_webhook_proof",
