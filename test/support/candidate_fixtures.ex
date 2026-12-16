@@ -27,7 +27,7 @@ defmodule NewYou.CandidateFixtures do
     |> Map.merge(%{"tie_breaks" => ["tie"], "distance_thresholds" => [2, 5]})
   end
 
-  def access(member, author, signer, scope) do
+  def access(member, author, signer, scope, seconds \\ 3600) do
     now = DateTime.utc_now()
 
     role =
@@ -51,7 +51,7 @@ defmodule NewYou.CandidateFixtures do
           scope: scope,
           reason_code: :security_review,
           starts_at: DateTime.add(now, -60),
-          expires_at: DateTime.add(now, 3600)
+          expires_at: DateTime.add(now, seconds)
         },
         action: :provision_fixture_assessment,
         authorize?: false
@@ -60,7 +60,7 @@ defmodule NewYou.CandidateFixtures do
     %{credentials: member.credentials, grant_id: grant.id, author_id: author.id}
   end
 
-  def parties do
+  def parties(language_seconds \\ 3600) do
     author = P813HoldFixture.factor_member()
     reviewer = P813HoldFixture.factor_member()
 
@@ -72,7 +72,15 @@ defmodule NewYou.CandidateFixtures do
     grants =
       for scope <- [:methodology, :content, :en, :af, :editorial],
           into: %{},
-          do: {scope, access(reviewer, author, signer, scope)}
+          do:
+            {scope,
+             access(
+               reviewer,
+               author,
+               signer,
+               scope,
+               if(scope == :en, do: language_seconds, else: 3600)
+             )}
 
     Map.merge(grants, %{
       author: author,

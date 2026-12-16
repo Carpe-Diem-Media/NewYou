@@ -1101,7 +1101,7 @@
       "id": "entitlements",
       "path": "lib/new_you/entitlements.ex",
       "symbol": "def grant_paid_plan",
-      "sha256": "78c2116a346fe268b505d08c6ec9fb765700f1ef118ad5c0f5f266f67361a664"
+      "sha256": "3d586e2d00fd726e446fb68412b19ab70645a56e602e6dab70480849b59628dd"
     },
     {
       "id": "right",
@@ -1233,13 +1233,13 @@
       "id": "suppression",
       "path": "test/support/privacy/synthetic_suppression.ex",
       "symbol": "def locked_status",
-      "sha256": "b3997cdc59daa2f5ed674a2a916869c56b2ecd9b6422bb2a670cc8b8d0c6a2e8"
+      "sha256": "0b2b5b4b30bcdeaa0ead4bdcaa3a9376ed23fe0e6ba3ccce6a6eb69b3ad5272c"
     },
     {
       "id": "suppression_scope",
       "path": "lib/new_you/privacy/synthetic_deletion_scope.ex",
       "symbol": "update :suppress",
-      "sha256": "d51d7cc048d7221981219ebf15135e6441c377f519d114cf9389ed547d696b3b"
+      "sha256": "f4722014c362a4c8f7ac9878f1df8afccc12dfcc3bff6dd09c63a99db9523376"
     },
     {
       "id": "right_convergence",

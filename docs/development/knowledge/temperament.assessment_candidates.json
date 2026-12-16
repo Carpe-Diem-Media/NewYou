@@ -17,7 +17,7 @@
       "id": "owner",
       "path": "lib/new_you/temperament.ex",
       "symbol": "defdelegate create_candidate",
-      "sha256": "c268b5684dedd5dfa6f1db9e35c5e22b34101ee96408fcb4a2be1ed21c05362f"
+      "sha256": "f4119ee52109b7b508faec9739648876849e9a98fab5687c1ab8d74b53ee803f"
     },
     {
       "id": "actions",
@@ -143,7 +143,7 @@
       "id": "publication",
       "path": "lib/new_you/temperament/publications.ex",
       "symbol": "defp resolve_locked",
-      "sha256": "ab467c8ac6c4cb1751d173fa148b08ed30f752fbff45a1c184193451176f81d9"
+      "sha256": "b7c17f410641b6c2ddafb50935b3445afee10a365797d702abf15f800276a2a1"
     },
     {
       "id": "release",

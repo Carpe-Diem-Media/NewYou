@@ -1611,7 +1611,7 @@
       "id": "communications",
       "path": "lib/new_you/communications.ex",
       "symbol": "def execute",
-      "sha256": "da05bcf17b3265605034e8665a676243bc856f1b3b7964533dfada8334a3a41b"
+      "sha256": "7239d343f302b10641eb8a418ef083a6db5d7a17edbfb32043a444a0988bfe00"
     },
     {
       "id": "shell",
