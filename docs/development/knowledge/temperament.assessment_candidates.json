@@ -8,7 +8,7 @@
     "WELL-333"
   ],
   "implementation_revision": {
-    "git_sha": "1d89f15598d34082f8cb56a8c9a65f02446bb360",
+    "git_sha": "956b5826aa3f0d0f6520db5edecdc2a3429b8ea8",
     "semantics": "FP-003 VS-02 T01 through T03. Synthetic TEST only. The operator can inspect and act on exact versions. A disclosure admission records no participant use or delivery confirmation."
   },
   "authoritative_domain": "Temperament",

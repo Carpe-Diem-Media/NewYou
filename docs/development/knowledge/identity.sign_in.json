@@ -16,7 +16,7 @@
     "WELL-335"
   ],
   "implementation_revision": {
-    "git_sha": "eebf58fddd179d606bcf321e5650f4ce78b5219d",
+    "git_sha": "956b5826aa3f0d0f6520db5edecdc2a3429b8ea8",
     "semantics": "Snapshot of the committed WELL-134 application and proof source. This map is descriptive; inspect current source, routed authority and live Plane before reuse. WELL-134 author review strengthens the shared browser boundary: all endpoint events are redacted, legal routes avoid router telemetry, unknown routes fail closed, and parsing/method handling runs inside bounded class-only failure handling. Master Gate AC-12 correction verifies the same artifact bytes before embedding and both pinned sources at compile time, retaining runtime fail-closed eligibility. Ordinary browser proof now doubles computed text sizes at each of five widths and restores inline styles. WELL-112 preserves both session CSP directives, the owning sign-in interfaces and the encrypted Identity cookie transport. The shared endpoint/boundary isolates the DEV-only guide with a fresh rendering connection and a cookie-free, origin-checked LiveView transport. The normal /live socket and sign-in controller dispatch remain unchanged. WELL-114 changes test observations only: fixture queries filter before hydration, registration inputs are unique, and global Session/token maintenance proofs use rollback to preserve retained data. Business ownership and lifecycle are unchanged. Source-linked proof and refreshed hashes do not certify runtime completion, merge or resulting main. WELL-136 refreshes shared source references after independent semantic review; this mapped capability remains unchanged. WELL-156 refreshes locators in shared source files. The new ordinary primary-email-change routes and context do not change this capability contract. The WELL-156 correction refreshes its shared source locators. WELL-143 extends shared TEST creation ownership to MessageIntent and Session identifiers. Magic request observations and full-row Token/Session fingerprints exclude independent fixtures while retaining unexpected owned consequences. Maintenance proof separately checks foreign expired rows are restored after actual global maintenance rollback. P815 retains reset operation and account identifiers before JTI-based delivery. Production lifecycle and fixed proof inventory are unchanged; this evidence does not clear the unresolved P809 canonical failure. WELL-86 scopes interrupted Session issuance rollback to creation-owned full-row Token/Session fingerprints and retains failed assertion labels with boolean matches before raising. Permanent independent-owner and unexpected-owned-consequence tests preserve all existing guards and foreign rows. Backend absence is observed separately; no wait or retry is added. This repairs a demonstrated false-inclusion mechanism, without claiming attribution of historical intermittent failures or canonical success. WELL-163 adds a bounded EN/AF participant Session inventory and individual remote revocation with material Audit E2. WELL-170 serializes global termination with issuance under the Account lock, reuses reset's linked-token and device invalidation actions, and establishes Audit E2 within the same transaction. The PR #292 review follow-up extends the proof without changing the application transaction or policy. WELL-177 adds a current self-only PMR projection inside the existing Account, Token and Session lock boundary. The protected browser response displays the projection in the selected locale with a local clipboard control. The protected controller removes the PMR assign after Phoenix renders and before sending so Bandit request telemetry cannot retain the reference. WELL-187 adds locale-exact ordinary Recovery discovery to sign-in, gated by the existing Recovery entry and approved Content reader. WELL-189 refreshes shared source references. The mapped behavior is unchanged. WELL-210 refreshes the shared browser proof source references after the Recovery packet path moved to v0.3.0. The mapped behavior is unchanged. WELL-270 refreshes shared source references after magic-login request execution moved into the private BoundedRequest helper. The mapped behavior is unchanged. WELL-275 binds magic-login proofs to credential_version and security_version with a v2 namespace. A committed generation advance permanently invalidates earlier proof delivery and consumption, including after security-hold release; v1 bindings fail closed. A queued magic-login intent whose proof was generation-invalidated before execution closes terminally as source_invalid without provider invocation; provider I/O already fenced after admission is not retroactively cancelled. The underlying proof remains purpose-scoped and fresh issuance uses existing eligibility rules. FP-003 E01 (PR #373) refreshes the shared browser proof reference after it reads the v0.4.0 Recovery packet path. The mapped behavior is unchanged. WELL-335 adds a DEV/TEST public shell with read-only account navigation and an explicit session-bound interface language update."
   },
   "authoritative_domain": "Identity",
@@ -702,7 +702,7 @@
       ]
     },
     {
-      "summary": "DEV/TEST GET or HEAD /en and /af use 65 pinned bilingual pairs. The public shell offers eligible normal entry only to known public visitors. Registration remains at / and /register. Explicit anonymous choices use local storage. CSRF-protected POST /language for signed-in visitors re-reads the Account preference before confirmation. URL selection alone never persists a preference.",
+      "summary": "DEV/TEST GET or HEAD /en and /af use 65 pinned bilingual pairs. The public shell offers eligible normal entry only to known public visitors. Registration remains at / and /register. Explicit anonymous choices use local storage. CSRF-protected POST /language for signed-in visitors re-reads the Account preference before confirmation. URL selection alone never persists a preference. Recovery checks the retained target against local storage or a fresh private Account projection without resubmitting. A match resumes the original fragment, a mismatch reports failure and an unavailable read keeps recovery available.",
       "source_ids": [
         "home",
         "home_copy",
@@ -1443,12 +1443,25 @@
     {
       "path": "test/assets/public_home_browser.mjs",
       "cases": [
-        "storage unavailable passed"
+        "storage unavailable passed",
+        "local read recovery and passive navigation passed"
       ],
-      "proves": "Responsive EN/AF navigation and language recovery",
+      "proves": "Responsive EN/AF keyboard focus, anonymous read recovery, storage denial and independent display locale",
       "limits": "DEV/TEST only, no publication authority.",
       "source_ids": [
         "home_browser"
+      ]
+    },
+    {
+      "path": "test/new_you_web/controllers/public_home_language_browser_test.exs",
+      "cases": [
+        "lost acknowledgements reconcile against Identity without extending the Session"
+      ],
+      "proves": "Real login, failed dispatch, lost acknowledgement after commit, unavailable re-read, destination recovery and unchanged Session",
+      "limits": "Opt-in TEST with WELL335_BROWSER_PROOF=1 and the existing browser tools.",
+      "source_ids": [
+        "language_browser_test",
+        "language_browser"
       ]
     }
   ],
@@ -2109,13 +2122,13 @@
       "id": "public_shell",
       "path": "lib/new_you_web/components/public_shell.ex",
       "symbol": "def shell",
-      "sha256": "ceb0651d6ed44310cc0e2daf880e1aaa0b4254ac6502ad58b60424b1a0f726bd"
+      "sha256": "c6efa381c2a4cedc304b10fec8793a55b5d56897dd635300af1bc6be37a2042a"
     },
     {
       "id": "language_ui",
       "path": "assets/js/public_shell.js",
       "symbol": "const choice",
-      "sha256": "1833e8779cf4e219627a0e9eca819124d8a1859b010a07230711fc9a8b778b18"
+      "sha256": "74c1090fa6adc84c5f9eadb784e7cddbfdef8f83937f927bf917df103f791daa"
     },
     {
       "id": "home_sections",
@@ -2139,7 +2152,19 @@
       "id": "home_browser",
       "path": "test/assets/public_home_browser.mjs",
       "symbol": "const browser",
-      "sha256": "33dc9428a0c39555fe84ec45a4bc111e3f4291be9a698b11eb1060f5bcc46c94"
+      "sha256": "8f7fee764d228a3df5452cd2c4e39763494dbdb9df8aeacad863df116f203b76"
+    },
+    {
+      "id": "language_browser_test",
+      "path": "test/new_you_web/controllers/public_home_language_browser_test.exs",
+      "symbol": "defmodule",
+      "sha256": "23e209d7cb9449d59701eae717e2f697fe760d900f41417ac44a3373f87a228b"
+    },
+    {
+      "id": "language_browser",
+      "path": "test/proof/public_home_language.mjs",
+      "symbol": "const recover",
+      "sha256": "3fc986c75f5ba113dbfec3b6e33a8248dc1a18ea7808173eecdddb88f00dc504"
     }
   ]
 }
