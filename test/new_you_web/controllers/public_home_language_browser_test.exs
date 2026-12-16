@@ -14,8 +14,7 @@ if System.get_env("WELL335_BROWSER_PROOF") == "1" do
           if response.request_path == "/af" do
             id = Plug.Conn.get_session(response, :identity_session_id)
 
-            if id,
-              do: send(observer, {:session, Ash.get!(Identity.Session, id, authorize?: false)})
+            send(observer, {:session, Ash.get!(Identity.Session, id, authorize?: false)})
           end
 
           response
