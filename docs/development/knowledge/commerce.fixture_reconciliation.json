@@ -10,7 +10,7 @@
     "WELL-321"
   ],
   "implementation_revision": {
-    "git_sha": "f440680478d88bff75c3bb359045cf501a68e427",
+    "git_sha": "a8f0c57663b4141a209b0f6be470d853eb2bc611",
     "semantics": "TEST-only fenced fixture and provider-shaped loopback page intake with separate provenance, bounded replay and owner qualification. Genuine provider reads remain separately gated. A source-bound unknown refund List observation can converge against the qualified same-ID processed owner receipt and required Entitlements acknowledgement without rewriting its evidence. A separate manual DEV compatibility read returns a payment count, qualified refund status counts or a sanitized rejection. It cannot enter the scanner."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -951,7 +951,7 @@
       "id": "discovery",
       "path": "mix.exs",
       "symbol": "well235_reconciliation_restart",
-      "sha256": "480184a9d10e9100e2d313e19ae2bc9649d7099b832d0e0d65a99cb35dbb7e64"
+      "sha256": "76eb27c797defbd531e4abc66a92a2fc6cd258f26629b5d15a92b5196b700d4d"
     },
     {
       "id": "roundtrip",
