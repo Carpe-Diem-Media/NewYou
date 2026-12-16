@@ -67,6 +67,14 @@ Ecto.Adapters.SQL.Sandbox.unboxed_run(Repo, fn ->
   end
 
   ^prior = read.()
+  recovery = 20_261_216_180_653
+  [^recovery] = Ecto.Migrator.run(Repo, :up, to: recovery, log: false)
+  ^prior = read.()
+
+  [[1, true, nil]] =
+    Repo.query!(
+      "SELECT revision, feedback, last_edit FROM temperament_attempts WHERE state='active'"
+    ).rows
 end)
 
 IO.puts("WELL-341 populated migration preserved original rights and attempt state")

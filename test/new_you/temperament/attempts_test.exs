@@ -35,6 +35,32 @@ defmodule NewYou.Temperament.AttemptsTest do
 
   defp credit(p), do: Enum.find(rows(PlanRight, p), &(&1.component == :assessment))
 
+  test "MG-341-01 only the edit that advanced the revision can be acknowledged" do
+    fixture(fn p, r, _ ->
+      assert {:ok, a} = Temperament.start_attempt(p.credentials, r)
+
+      save = fn n, change ->
+        Temperament.save_progress(p.credentials, a.id, edit(a, n, change))
+      end
+
+      answer = %{"q1" => "o1"}
+      feedback = {:feedback, true}
+      assert {:ok, %{revision: 1}} = save.(0, answer)
+      held = credit(p)
+      assert [%{started_scoring_at: at}] = rows(Attempt, p)
+      assert {:ok, %{revision: 2} = second} = save.(1, feedback)
+      assert %{status: :ok, marker: :s1_completed, cleanup: :confirmed} = restart(p, a, "mixed")
+      assert @denied = save.(1, answer)
+      assert @denied = save.(1, {:feedback, false})
+      assert {:ok, ^second} = save.(1, feedback)
+      assert {:ok, %{revision: 3} = third} = save.(2, answer)
+      assert @denied = save.(2, feedback)
+      assert {:ok, ^third} = save.(2, answer)
+      assert [%{started_scoring_at: ^at, revision: 3}] = rows(Attempt, p)
+      assert held == credit(p)
+    end)
+  end
+
   test "WELL-341 AC010/012/044/066/074 exact editable progress and one original claim" do
     fixture(fn p, r, f ->
       x = credit(p)
@@ -85,7 +111,88 @@ defmodule NewYou.Temperament.AttemptsTest do
   alias NewYou.Proof.P813HoldFixture
   alias NewYou.Identity.CommercialGrantFixture, as: Grants
 
-  for winner <- [:save, :refund, :rollback, :lost_ack] do
+  test "MG-341-03 rejected second owner updates roll back claim and release" do
+    fixture(fn p, r, _ ->
+      x = credit(p)
+      assert {:ok, a} = Temperament.start_attempt(p.credentials, r)
+
+      assert {:ok, _} =
+               Temperament.save_progress(p.credentials, a.id, edit(a, 0, {:feedback, true}))
+
+      save = fn -> Temperament.save_progress(p.credentials, a.id, edit(a, 1, %{"q1" => "o1"})) end
+      reject_update(p, :claim, save)
+      assert {:ok, %{revision: 2, feedback: true} = saved} = save.()
+      assert {:ok, ^saved} = save.()
+      assert [%{claim_id: cycle, started_scoring_at: at}] = rows(Attempt, p)
+      assert at && cycle && credit(p) == %{x | claim_id: cycle}
+      Process.put({Temperament.Attempts, :clock}, a.deadline)
+      expire = fn -> Temperament.Attempts.expire(a.id) end
+      reject_update(p, :release, expire)
+      assert {:ok, :expired} = expire.()
+      assert {:ok, :expired} = expire.()
+      assert credit(p) == x
+
+      assert [%{state: :expired, revision: 2, started_scoring_at: ^at, claim_id: ^cycle}] =
+               rows(Attempt, p)
+    end)
+  end
+
+  defp reject_update(p, operation, run) do
+    before = rows(Attempt, p)
+    x = credit(p)
+
+    P805.with_rejected_attempt_update(operation, fn reached? ->
+      assert @denied = run.()
+      assert reached?.()
+    end)
+
+    assert rows(Attempt, p) == before
+    assert credit(p) == x
+  end
+
+  test "MG-341-03 unresolved monetary outcome fences progress without ending X" do
+    P813HoldFixture.with_fixture(fn _ ->
+      paid_attempt(3600, fn p, r, %{paid: paid} ->
+        assert {:ok, a} = Temperament.start_attempt(p.credentials, r)
+        before = rows(Attempt, p)
+        x = credit(p)
+        credentials = paid.payer.credentials
+
+        authorization =
+          proof(%{
+            scope: :hosted_refund_authorization,
+            purchase_id: r.purchase_id,
+            quote_id: paid.accepted.terms.quote_id,
+            payment_id: paid.payment.id,
+            transaction_id: paid.payment.fixture_transaction_id,
+            payer_id: paid.payer.account_id,
+            recipient_id: p.account_id,
+            amount_minor:
+              Commerce.OfferAdmission.accepted_component_minor(paid.accepted.terms, :assessment),
+            currency: "ZAR",
+            allocation: :assessment
+          })
+
+        assert {:ok, refund} = Commerce.authorize_fixture_refund(credentials, authorization)
+        assert {:ok, _} = Commerce.reserve_fixture_refund(credentials, refund.id)
+
+        assert {:ok, %{state: :unresolved}} =
+                 Commerce.dispatch_fixture_refund(credentials, refund.id)
+
+        assert {:ok, %{status: :unresolved}} =
+                 Commerce.FixtureRefunds.payment_correction(paid.payment.id)
+
+        assert @denied =
+                 Temperament.save_progress(p.credentials, a.id, edit(a, 0, %{"q1" => "o1"}))
+
+        assert @denied = Temperament.resume_attempt(p.credentials, a.id)
+        assert rows(Attempt, p) == before
+        assert credit(p) == x
+      end)
+    end)
+  end
+
+  for winner <- [:save, :refund, :rollback, :lost_ack, :refund_rollback] do
     @winner winner
     test "WELL-341 RACE-01 AC011/029 DEC-331 #{@winner} at the Commerce obligation" do
       P813HoldFixture.with_fixture(fn finance ->
@@ -131,11 +238,11 @@ defmodule NewYou.Temperament.AttemptsTest do
 
   defp race_refund(order, save, apply_refund, p, x) do
     case order do
-      :save ->
-        P805.with_rejected_insert("evidence_obligations", fn reached? ->
-          assert {:error, :commercial_correction_unavailable} = apply_refund.()
-          assert reached?.()
-        end)
+      :refund_rollback ->
+        failed = fn -> reject_refund_evidence(apply_refund) end
+
+        assert {{:error, :commercial_correction_unavailable}, {:ok, %{revision: 1}}} =
+                 contend_at_commit(refund_holder(:refund, failed), save)
 
         require Ash.Query
 
@@ -144,6 +251,10 @@ defmodule NewYou.Temperament.AttemptsTest do
                  |> Ash.Query.filter(payment_id == ^x.payment_id)
                  |> Ash.read!(authorize?: false)
 
+        assert credit(p).claim_id
+        assert {:ok, _} = apply_refund.()
+
+      :save ->
         assert {{:ok, _}, {:ok, _}} = contend(save, apply_refund)
         assert credit(p).claim_id
 
@@ -162,6 +273,14 @@ defmodule NewYou.Temperament.AttemptsTest do
         assert result == :lost or match?({:ok, _}, result)
         assert x == credit(p)
     end
+  end
+
+  defp reject_refund_evidence(apply_refund) do
+    P805.with_rejected_insert("evidence_obligations", fn reached? ->
+      result = apply_refund.()
+      assert reached?.()
+      result
+    end)
   end
 
   defp rollback_holder(save) do
@@ -352,7 +471,19 @@ defmodule NewYou.Temperament.AttemptsTest do
       evidence =
         proof(%{scope: :assessment_technical_failure, attempt_id: a.id, claim_id: held.claim_id})
 
+      wrong =
+        proof(%{
+          scope: :assessment_technical_failure,
+          attempt_id: a.id,
+          claim_id: Ecto.UUID.generate()
+        })
+
+      assert @denied = Temperament.preserve_attempt(wrong)
       assert {:ok, %{state: :recovery_required}} = Temperament.preserve_attempt(evidence)
+      assert {:ok, %{state: :recovery_required}} = Temperament.preserve_attempt(evidence)
+      assert {:ok, [{_, @denied}]} = Communications.run_assessment_reminders(nil)
+      assert [%{deadline: deadline, recovery_required: true}] = rows(Attempt, p)
+      assert deadline == a.deadline
       shift(a, 721)
       assert @denied = Temperament.Attempts.expire(a.id)
       assert @denied = Temperament.resume_attempt(p.credentials, a.id)
@@ -389,28 +520,29 @@ defmodule NewYou.Temperament.AttemptsTest do
     end)
   end
 
+  defp restart(p, a, cut) do
+    {program, args} =
+      NewYou.Proof.FreshMix.command(["run", "--no-compile", "test/proof/well341_restart.exs"])
+
+    payload =
+      Jason.encode!(%{
+        id: a.id,
+        cut: cut,
+        credentials: p.credentials,
+        fixture_key:
+          Base.encode64(Application.fetch_env!(:new_you, :identity_token_signing_secret))
+      })
+
+    NewYou.Proof.P815Port.run(program, args, payload, 60_000)
+  end
+
   @tag timeout: 180_000
   test "WELL-341 RACE-05 AC046 actual BEAM loss around save and release" do
     fixture(fn p, r, _ ->
       x = credit(p)
       assert {:ok, a} = Temperament.start_attempt(p.credentials, r)
 
-      {program, args} =
-        NewYou.Proof.FreshMix.command(["run", "--no-compile", "test/proof/well341_restart.exs"])
-
-      child = fn cut ->
-        payload =
-          Jason.encode!(%{
-            id: a.id,
-            cut: cut,
-            credentials: p.credentials,
-            fixture_key:
-              Base.encode64(Application.fetch_env!(:new_you, :identity_token_signing_secret))
-          })
-
-        NewYou.Proof.P815Port.run(program, args, payload, 60_000)
-      end
-
+      child = fn cut -> restart(p, a, cut) end
       assert %{status: :interrupted, cleanup: :confirmed} = child.("before")
       assert x == credit(p)
       assert [%{revision: 0, claim_id: nil}] = rows(Attempt, p)
@@ -539,6 +671,86 @@ defmodule NewYou.Temperament.AttemptsTest do
 
   alias NewYou.Commerce.OfferFixtures, as: Offers
   alias NewYou.Commerce.{OfferAdmission, AssessmentAdmissions}
+
+  for first <- [:preserve, :correction] do
+    @first first
+    test "MG-341-02 #{@first} first, only a closed obligation clears the active fence" do
+      P813HoldFixture.with_fixture(fn finance ->
+        paid_attempt(3600, fn p, r, f ->
+          assert {:ok, a} = Temperament.start_attempt(p.credentials, r)
+
+          assert {:ok, _} =
+                   Temperament.save_progress(p.credentials, a.id, edit(a, 0, %{"q1" => "o1"}))
+
+          x = credit(p)
+
+          evidence =
+            proof(%{scope: :assessment_technical_failure, attempt_id: a.id, claim_id: x.claim_id})
+
+          preserve = fn -> Temperament.preserve_attempt(evidence) end
+          apply_refund = approved_refund(finance, f.paid)
+          refund_id = order_correction(@first, preserve, apply_refund)
+          refund = Ash.get!(Commerce.FixtureRefund, refund_id, authorize?: false)
+          assert refund.state == :owed
+          assert credit(p) == x
+          assert :ok = PaidFixtureBundle.settle!(f.paid, refund)
+          assert @denied = preserve.()
+          assert credit(p) == %{x | state: :ended}
+
+          if @first == :preserve do
+            assert %{status: :ok, marker: :s1_completed, cleanup: :confirmed} =
+                     restart(p, a, "reconcile")
+
+            assert {:ok, []} = Communications.run_assessment_reminders(nil)
+
+            assert [%{state: :closed, recovery_required: false, answers: %{"q1" => "o1"}}] =
+                     rows(Attempt, p)
+
+            assert @denied = Temperament.Attempts.expire(a.id)
+            assert credit(p) == %{x | state: :ended}
+          else
+            assert [%{state: :active, recovery_required: false}] = rows(Attempt, p)
+            shift(a, 721)
+            assert {:ok, :expired} = Temperament.Attempts.expire(a.id)
+          end
+
+          assert_new_admission(p, r, a)
+        end)
+      end)
+    end
+  end
+
+  defp order_correction(:preserve, preserve, apply_refund) do
+    assert {{:ok, %{state: :recovery_required}}, {:ok, %{refund_id: id}}} =
+             contend(preserve, apply_refund)
+
+    assert {:ok, [{_, @denied}]} = Communications.run_assessment_reminders(nil)
+    id
+  end
+
+  defp order_correction(:correction, preserve, apply_refund) do
+    assert {{:ok, %{refund_id: id}}, @denied} =
+             contend_at_commit(refund_holder(:refund, apply_refund), preserve)
+
+    id
+  end
+
+  defp assert_new_admission(p, r, a) do
+    Offers.publish!(:assessment)
+    auth = Offers.parties(Offers.verified_party(), p)
+
+    assert {:ok, accepted} =
+             OfferAdmission.accept(auth, Offers.acceptance(Offers.quote!(auth, :assessment)))
+
+    assert {:ok, _} = Commerce.apply_payment_observation(Offers.payment(accepted))
+    assert {:ok, consequence} = AssessmentAdmissions.open_credit_consequence(accepted.purchase_id)
+    assert {:ok, right} = Entitlements.SyntheticAssessmentCredit.grant(consequence)
+    assert :ok = AssessmentAdmissions.acknowledge_credit(consequence)
+    request = %{r | purchase_id: accepted.purchase_id, operation_id: Ecto.UUID.generate()}
+    assert {:ok, b} = Temperament.start_attempt(p.credentials, request)
+    assert b.id != a.id
+    assert Ash.get!(Attempt, b.id, authorize?: false).right_id == right.id
+  end
 
   test "AC001/002/007/009/034/043/067/068/069 foreign, malformed and stale calls have no effect" do
     fixture(fn p, r, f ->

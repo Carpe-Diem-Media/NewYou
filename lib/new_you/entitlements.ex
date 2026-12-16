@@ -226,7 +226,15 @@ defmodule NewYou.Entitlements do
     @doc "Lock the original reconciled TEST Assessment component and reject outstanding corrections."
     @spec locked_attempt_source(Ecto.UUID.t()) ::
             {:ok, PlanRight.t()} | {:error, :rights_unavailable | :obsolete}
-    def locked_attempt_source(id) do
+    def locked_attempt_source(id), do: locked_attempt_source(id, nil)
+
+    @doc "Require the exact recipient, original right and claim before classifying closure."
+    @spec locked_attempt_source(
+            Ecto.UUID.t(),
+            nil | {Ecto.UUID.t(), Ecto.UUID.t(), Ecto.UUID.t()}
+          ) ::
+            {:ok, PlanRight.t()} | {:error, :rights_unavailable | :obsolete}
+    def locked_attempt_source(id, expected) do
       with true <- Ash.DataLayer.in_transaction?(PlanRight),
            {:ok, %{recipient_id: recipient} = purchase} <-
              NewYou.Commerce.FixtureCorrectionSource.lock_purchase(id),
@@ -247,6 +255,7 @@ defmodule NewYou.Entitlements do
              |> Ash.Query.filter(id == ^credit)
              |> Ash.Query.lock(:for_update)
              |> Ash.read_one(authorize?: false),
+           true <- is_nil(expected) or expected == {recipient, credit, right.claim_id},
            :ok <- usable_component(state),
            {:ok, nil} <- NewYou.Commerce.SyntheticCorrections.assessment_end_for_locked_source(id),
            {:ok, nil} <-

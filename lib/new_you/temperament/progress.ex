@@ -46,7 +46,9 @@ if Mix.env() == :test do
       end
     end
 
-    defp attributes(_, {:feedback, value}), do: {:ok, %{feedback: value}}
+    # The revision identifies the predecessor. The field and its current value
+    # identify the one edit that advanced it, without retaining prior answers.
+    defp attributes(_, {:feedback, value}), do: {:ok, %{last_edit: "feedback", feedback: value}}
 
     defp attributes(row, change) do
       [{question, option}] = Map.to_list(change)
@@ -54,7 +56,7 @@ if Mix.env() == :test do
       with {:ok, %{subject: subject}} <- Ash.get(Candidate, row.candidate_id, authorize?: false),
            true <- question in subject["scored"],
            true <- is_map(get_in(subject, ["questions", question, "options", option])) do
-        {:ok, %{answers: Map.merge(row.answers, change)}}
+        {:ok, %{last_edit: "answer:" <> question, answers: Map.merge(row.answers, change)}}
       else
         _ -> @denied
       end

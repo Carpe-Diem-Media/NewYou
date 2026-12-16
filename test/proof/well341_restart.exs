@@ -19,32 +19,49 @@ try do
 
   IO.puts("P815_OPERATION")
 
-  if cut == "release" do
-    {:ok, :expired} = Temperament.Attempts.expire(id)
-    interrupt.()
-  else
-    {:ok, a} = Temperament.attempt_status(credentials, id)
-    input = %{binding: a.binding, locale: a.locale, revision: 0, change: %{"q1" => "o1"}}
+  case cut do
+    "mixed" ->
+      {:ok, a} = Temperament.attempt_status(credentials, id)
+      input = %{binding: a.binding, locale: a.locale, revision: 1, change: %{"q1" => "o1"}}
+      {:error, :unavailable} = Temperament.save_progress(credentials, id, input)
 
-    save = fn ->
-      {:ok, %{revision: 1}} = Temperament.save_progress(credentials, id, input)
-    end
+      {:ok, %{revision: 2}} =
+        Temperament.save_progress(credentials, id, %{input | change: {:feedback, true}})
 
-    case cut do
-      "before" ->
-        Ash.transact(Attempt, fn ->
+      IO.puts("S1_COMPLETED")
+
+    "reconcile" ->
+      {:ok, [{{_, ^id}, {:ok, :closed}}]} = NewYou.Communications.run_assessment_reminders(nil)
+      {:ok, :closed} = Temperament.Attempts.reconcile(id)
+      IO.puts("S1_COMPLETED")
+
+    "release" ->
+      {:ok, :expired} = Temperament.Attempts.expire(id)
+      interrupt.()
+
+    _ ->
+      {:ok, a} = Temperament.attempt_status(credentials, id)
+      input = %{binding: a.binding, locale: a.locale, revision: 0, change: %{"q1" => "o1"}}
+
+      save = fn ->
+        {:ok, %{revision: 1}} = Temperament.save_progress(credentials, id, input)
+      end
+
+      case cut do
+        "before" ->
+          Ash.transact(Attempt, fn ->
+            save.()
+            interrupt.()
+          end)
+
+        "after" ->
           save.()
           interrupt.()
-        end)
 
-      "after" ->
-        save.()
-        interrupt.()
-
-      "retry" ->
-        save.()
-        IO.puts("S1_COMPLETED")
-    end
+        "retry" ->
+          save.()
+          IO.puts("S1_COMPLETED")
+      end
   end
 after
   Sandbox.checkin(Repo)

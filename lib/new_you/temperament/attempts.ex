@@ -46,12 +46,13 @@ if Mix.env() == :test do
       Repo.without_query_telemetry(fn ->
         Attempt
         |> Ash.Query.filter(
-          state == :active and not recovery_required and
-            (deadline <= ^now or (not exists(reminder, true) and warning_at <= ^now))
+          state == :active and
+            (recovery_required or deadline <= ^now or
+               (not exists(reminder, true) and warning_at <= ^now))
         )
         |> after_cursor(cursor)
         |> Ash.Query.sort([:warning_at, :id])
-        |> Ash.Query.select([:id, :warning_at, :deadline])
+        |> Ash.Query.select([:id, :warning_at, :deadline, :recovery_required])
         |> Ash.Query.limit(16)
         |> Ash.read(authorize?: false)
       end)
@@ -73,7 +74,9 @@ if Mix.env() == :test do
     end
 
     defp preserve_locked(id, cycle) do
-      with {:ok, %Attempt{state: :active, claim_id: ^cycle} = row} <-
+      with {:ok, %{claim_id: ^cycle} = source} <- Ash.get(Attempt, id, authorize?: false),
+           {:ok, _} <- claim_source(source),
+           {:ok, %{state: :active, claim_id: ^cycle} = row} <-
              Ash.get(Attempt, id, lock: :for_update, authorize?: false),
            {:ok, _} <- Ash.update(row, %{}, action: :preserve, authorize?: false) do
         %{state: :recovery_required}
@@ -81,6 +84,38 @@ if Mix.env() == :test do
         _ -> @denied
       end
     end
+
+    defp claim_source(row) do
+      Entitlements.locked_attempt_source(
+        row.purchase_id,
+        {row.recipient_id, row.right_id, row.claim_id}
+      )
+    end
+
+    # A reversible restriction does not settle the paid obligation. Only a
+    # terminal owner decision may remove the active fence without a release.
+    def reconcile(id) do
+      transaction(fn ->
+        with {:ok, %Attempt{claim_id: cycle} = source} when not is_nil(cycle) <-
+               Ash.get(Attempt, id, authorize?: false),
+             {:error, :obsolete} <- claim_source(source),
+             {:ok, %{claim_id: ^cycle} = row} <-
+               Ash.get(Attempt, id, lock: :for_update, authorize?: false) do
+          close_obligation(row)
+        else
+          _ -> @denied
+        end
+      end)
+    end
+
+    defp close_obligation(%{state: :closed}), do: :closed
+
+    defp close_obligation(%{state: :active, recovery_required: true} = row) do
+      with {:ok, _} <- Ash.update(row, %{}, action: :close_obligation, authorize?: false),
+           do: :closed
+    end
+
+    defp close_obligation(_), do: @denied
 
     def expire(id) do
       transaction(fn ->
@@ -98,6 +133,7 @@ if Mix.env() == :test do
 
     defp settle(%{state: :expired}), do: :ok
 
+    defp settle(%{state: :closed}), do: @denied
     defp settle(%{recovery_required: true}), do: @denied
 
     defp settle(row) do
@@ -312,7 +348,7 @@ if Mix.env() == :test do
 
     defp transaction(fun) do
       case Repo.without_query_telemetry(fn -> Ash.transact(Attempt, fun) end) do
-        {:ok, status} when status == :expired -> {:ok, status}
+        {:ok, status} when status in [:expired, :closed] -> {:ok, status}
         {:ok, %{} = result} -> {:ok, result}
         _ -> @denied
       end
