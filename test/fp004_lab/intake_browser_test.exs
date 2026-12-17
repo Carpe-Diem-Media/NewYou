@@ -130,6 +130,56 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
       assert {:ok, [_, _, _]} = FP004Lab.history(c.subject, c.credentials)
     end
 
+    test "a stale empty form cannot write when the answer returns to missing", c do
+      stale = form(request(c, :get, "en"), "unknown")
+      good = form(request(c, :get, "en"), "negative")
+      assert %{status: 200} = request(c, :post, "en", good)
+      {:ok, [event]} = FP004Lab.history(c.subject, c.credentials)
+
+      assert {:ok, 1} =
+               FP004Lab.set_policy(c.subject, c.owner, event.id, :remove, :fixture_basis, nil, 0)
+
+      assert :ok = FP004Lab.dispose(c.subject, c.owner, event.id, 1)
+      refute form(request(c, :get, "en"), "unknown")["basis"] == stale["basis"]
+      assert %{status: 409} = request(c, :post, "en", stale)
+      assert {:ok, []} = FP004Lab.history(c.subject, c.credentials)
+    end
+
+    test "unchanged operations bind the exact request without a second assertion", c do
+      first = form(request(c, :get, "en"), "negative")
+      accepted = request(c, :post, "en", first)
+      noop = form(accepted, "negative")
+      assert request(c, :post, "en", noop).resp_body =~ ~s(data-state="unchanged")
+      assert request(c, :post, "en", noop).resp_body =~ ~s(data-state="unchanged")
+
+      assert {:error, :denied} =
+               FP004Lab.write(c.subject, c.credentials, %{
+                 c.input
+                 | operation_id: noop["operation_id"]
+               })
+
+      assert %{status: 409} = request(c, :post, "en", %{noop | "value" => "unknown"})
+      changed = request(c, :post, "en", form(request(c, :get, "en"), "present"))
+      assert changed.resp_body =~ ~s(data-state="saved")
+      assert request(c, :post, "en", noop).resp_body =~ ~s(data-state="resumed")
+      assert {:ok, [_, _]} = FP004Lab.history(c.subject, c.credentials)
+    end
+
+    test "form basis is owner-bound and erased operation IDs cannot be claimed by a no-op", c do
+      other = FP004Lab.Fixture.subject()
+
+      refute form(request(other, :get, "en"), "unknown")["basis"] ==
+               form(request(c, :get, "en"), "unknown")["basis"]
+
+      {:ok, old} = FP004Lab.write(c.subject, c.credentials, c.input)
+      {:ok, 1} = FP004Lab.set_policy(c.subject, c.owner, old.id, :remove, :fixture_basis, nil, 0)
+      :ok = FP004Lab.dispose(c.subject, c.owner, old.id, 1)
+      saved = request(c, :post, "en", form(request(c, :get, "en"), "negative"))
+      duplicate = %{form(saved, "negative") | "operation_id" => c.input.operation_id}
+      assert %{status: 409} = request(c, :post, "en", duplicate)
+      assert {:ok, []} = Ash.read(FP004Lab.FormReceipt, authorize?: true)
+    end
+
     test "a changed retry cannot overwrite the earlier owner result", c do
       first = request(c, :get, "en")
       params = form(first, "negative")

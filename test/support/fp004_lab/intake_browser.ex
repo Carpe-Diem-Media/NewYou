@@ -87,7 +87,7 @@ defmodule NewYou.FP004Lab.IntakeBrowser do
           locale,
           current,
           200,
-          IntakeBrowserDraft.receipt_state(receipt, current.form_basis)
+          IntakeBrowserDraft.receipt_state(receipt, current.current_event_id)
         )
 
       {:ok, current} ->
