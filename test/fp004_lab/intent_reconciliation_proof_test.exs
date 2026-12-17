@@ -69,6 +69,30 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
                {:unresolved, :fixture_scope_matches}
     end
 
+    test "the same origin requires an exact destination, locale, content version and purpose" do
+      {:ok, ledger} = IntentReconciliationProof.record(%{}, @first, @original)
+
+      for {position, changed} <- [
+            {1, :destination_two},
+            {2, :locale_two},
+            {3, :version_two},
+            {4, :purpose_two}
+          ] do
+        one_difference = put_elem(@original, position, changed)
+        observation = {:fixture_scope, @first, one_difference}
+
+        assert IntentReconciliationProof.observe(ledger, @first, observation) ==
+                 {:unresolved, :fixture_scope_unavailable}
+      end
+
+      assert IntentReconciliationProof.observe(
+               ledger,
+               @first,
+               {:fixture_scope, @first, @original}
+             ) ==
+               {:unresolved, :fixture_scope_matches}
+    end
+
     test "a missing, stale or withdrawn scope keeps the recorded obligation unresolved" do
       {:ok, ledger} = IntentReconciliationProof.record(%{}, @first, @original)
 
