@@ -8,7 +8,7 @@
     "WELL-341"
   ],
   "implementation_revision": {
-    "git_sha": "790310b70f736d454e2780c55c1e060390057abd",
+    "git_sha": "302d8cde5a93432e99ca1c0c883dbe518b9190e9",
     "semantics": "FP-003 VS-03 T01 and T02. TEST only. DEC-331 keeps ordinary refunds open after first save."
   },
   "sources": [
@@ -100,7 +100,7 @@
       "id": "test",
       "path": "test/new_you/temperament/attempts_test.exs",
       "symbol": "RACE-01",
-      "sha256": "07637c9337c0d696189a3b582e8a00e98747457b12ae54275b838869df050eb9"
+      "sha256": "db3f8ca4123c6e92a13fce6d91d015283cd28ac11b091e1c576aa0f01b18bff0"
     },
     {
       "id": "restart",
@@ -491,11 +491,12 @@
         "WELL-341 AC047",
         "WELL-341 RACE-05",
         "WELL-341 AC034",
+        "WELL-341 AC034/074 foreign and missing resumes have the same denial",
         "MG-341-01",
         "MG-341-02A",
         "MG-341-03"
       ],
-      "proves": "Retired exact retry, terminal and reversible decisions, receipt rollback, grant expiry across PostgreSQL waits, deadline microseconds, isolated reconciliation, first-write withdrawal races and continuation past 16 unavailable items. O023/024/025 cover editable partial answers, separate feedback and resume. O026/081 prove the first claim and Commerce arbitration. O030 preserves technical recovery. O084 proves exact-cycle release and reclaim. Mixed edit retries, both preservation orders, later admission, second-owner write failures, competing Commerce rollback and an unresolved refund. O030 distinguishes an owed refund, suspension or Commerce :withhold effect from terminal settlement and rejects a prior claim after reclaim. MG-341-05 holds purchase A and ended right X in reconciliation order while purchase B admits, then proves denial without deadlock, unchanged A, X and Y, original-source expiry and later B admission.",
+      "proves": "Retired exact retry, terminal and reversible decisions, receipt rollback, grant expiry across PostgreSQL waits, deadline microseconds, isolated reconciliation, first-write withdrawal races and continuation past 16 unavailable items. O023/024/025 cover editable partial answers, separate feedback and resume. Foreign and missing resumes return the same denial while the owner can still resume unchanged saved progress; the failed reads do not alter the attempt or its claim. AC043 checks that a valid saved synthetic answer is absent from captured logs and query telemetry, with positive controls for the telemetry detector. O026/081 prove the first claim and Commerce arbitration. O030 preserves technical recovery. O084 proves exact-cycle release and reclaim. Mixed edit retries, both preservation orders, later admission, second-owner write failures, competing Commerce rollback and an unresolved refund. O030 distinguishes an owed refund, suspension or Commerce :withhold effect from terminal settlement and rejects a prior claim after reclaim. MG-341-05 holds purchase A and ended right X in reconciliation order while purchase B admits, then proves denial without deadlock, unchanged A, X and Y, original-source expiry and later B admission.",
       "limits": "The 40 historical routes retain their IDs and lanes. DEC-331 supersedes every first-save cutoff expectation including AC011, AC029 and RACE-01. No FLOW-03 or AC082 certification.",
       "source_ids": [
         "test",
