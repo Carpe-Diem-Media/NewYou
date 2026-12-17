@@ -9,11 +9,21 @@ defmodule NewYou.FP004Lab.GiftChoiceProof do
   they do not enact Product Law or the separate staff review clock.
   """
 
+  alias NewYou.FP004Lab.StaffReviewClockProof, as: Staff
+
   @binding {:fixture_order, :plan_component_one, :notice_v1}
   @window_seconds 14 * 24 * 60 * 60
   @choices [:keep, :request_refund]
 
   def new, do: :not_started
+
+  def observe(state, @binding, :fixture_purchaser, {:staff_extension, staff}, at)
+      when is_integer(at) and at >= 0 do
+    with {:ok, {@binding, _, _}} <- Staff.extension_for(staff, @binding) do
+      # A matching staff extension is observable but never alters the customer's clock.
+      transition(state, :reminder, at)
+    end
+  end
 
   def observe(state, @binding, :fixture_purchaser, event, at)
       when is_integer(at) and at >= 0 do
@@ -32,7 +42,7 @@ defmodule NewYou.FP004Lab.GiftChoiceProof do
   defp transition(state, {:notice, _, _}, _), do: {:ok, state}
 
   defp transition(state, event, _)
-       when event in [:reminder, :staff_deadline_extended, :recipient_used_gift],
+       when event in [:reminder, :recipient_used_gift],
        do: {:ok, state}
 
   defp transition({:open, origin, deadline}, event, _)
@@ -50,6 +60,23 @@ defmodule NewYou.FP004Lab.GiftChoiceProof do
       else: {:ok, {:needs_review, :access_lost_and_account_deleted, origin, due}}
   end
 
+  defp transition({:intent_only, _, chosen_at, _, _} = intent, event, at)
+       when event in [:access_lost, :account_deleted] do
+    if at >= chosen_at,
+      do: {:ok, {:intent_review, event, intent}},
+      else: {:review, :timing_uncertain}
+  end
+
+  defp transition({:intent_review, why, intent} = state, event, _)
+       when why in [:access_lost, :account_deleted, :access_lost_and_account_deleted] and
+              event in [:access_lost, :account_deleted] do
+    if why == event or why == :access_lost_and_account_deleted,
+      do: {:ok, state},
+      else: {:ok, {:intent_review, :access_lost_and_account_deleted, intent}}
+  end
+
+  defp transition({:intent_review, why, _}, :check_no_response, _), do: {:review, why}
+
   defp transition({:open, _, deadline}, :check_no_response, at) when at >= deadline,
     do: {:review, :commerce_closeout_evidence_required}
 
@@ -61,6 +88,7 @@ defmodule NewYou.FP004Lab.GiftChoiceProof do
 
   defp transition(_, _, _), do: {:error, :unavailable}
 
+  defp elect({:intent_review, why, _}, _, _), do: {:review, why}
   defp elect(:not_started, _, _), do: {:review, :before_notice}
   defp elect({:needs_review, why, _, _}, _, _), do: {:review, why}
 

@@ -10,6 +10,10 @@ defmodule NewYou.FP004Lab.StaffReviewClockProof do
     case_a: {20, 30},
     case_b: {50, 40}
   }
+  @orders %{
+    case_a: {:fixture_order, :plan_component_one, :notice_v1},
+    case_b: {:fixture_order_b, :plan_component_two, :notice_v1}
+  }
   @leads %{case_a: :fixture_lead_a, case_b: :fixture_lead_b}
 
   def open({:fixture_commerce_paid, ref, payment}, {:fixture_onboarding_complete, ref, intake}) do
@@ -45,4 +49,33 @@ defmodule NewYou.FP004Lab.StaffReviewClockProof do
   end
 
   def extend(_, _, _, _, _), do: {:error, :unavailable}
+
+  # Join only a recorded extension for this closed case and order. Replay the
+  # staff history against its fixture source rather than trusting a loose tag.
+  def extension_for(%{case_ref: ref, history: [_ | _] = history} = staff, order) do
+    with %{^ref => ^order} <- @orders,
+         %{^ref => {paid, onboarded}} <- @sources,
+         {:ok, initial} <-
+           open(
+             {:fixture_commerce_paid, ref, paid},
+             {:fixture_onboarding_complete, ref, onboarded}
+           ),
+         {:ok, ^staff, entry} <- replay_extensions(initial, history, nil) do
+      {:ok, {order, ref, entry}}
+    else
+      _ -> {:error, :unavailable}
+    end
+  end
+
+  def extension_for(_, _), do: {:error, :unavailable}
+
+  defp replay_extensions(staff, [], entry), do: {:ok, staff, entry}
+
+  defp replay_extensions(staff, [{actor, previous, next, reason} = entry | rest], _) do
+    with {:ok, updated} <- extend(staff, actor, previous, next, reason) do
+      replay_extensions(updated, rest, entry)
+    end
+  end
+
+  defp replay_extensions(_, _, _), do: {:error, :unavailable}
 end
