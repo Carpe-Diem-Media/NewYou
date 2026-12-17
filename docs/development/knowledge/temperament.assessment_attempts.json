@@ -8,7 +8,7 @@
     "WELL-341"
   ],
   "implementation_revision": {
-    "git_sha": "833300dfdd8bd7458c631c1c9f3f73e3a5e647f6",
+    "git_sha": "175da1cefd41c4fcf24f953bc7922ccd67a63f5c",
     "semantics": "FP-003 VS-03 T01 and T02. TEST only. DEC-331 keeps ordinary refunds open after first save."
   },
   "sources": [
@@ -28,7 +28,7 @@
       "id": "owner",
       "path": "lib/new_you/temperament/attempts.ex",
       "symbol": "def start_attempt",
-      "sha256": "c8166cb8428ca9dafbef80c1eecd33e6a0c3b42d9528454fe4b6e8ac03f4535c"
+      "sha256": "a685788a0a64c22d21896e936bdccc8bf3c5cee0eef8820bb5117ee9694a2ec0"
     },
     {
       "id": "pin",
@@ -100,7 +100,7 @@
       "id": "test",
       "path": "test/new_you/temperament/attempts_test.exs",
       "symbol": "RACE-01",
-      "sha256": "9694d30ea78762fd3c093b204681747d2fb8326ce2d361059f59683b4a96c79f"
+      "sha256": "07637c9337c0d696189a3b582e8a00e98747457b12ae54275b838869df050eb9"
     },
     {
       "id": "restart",
@@ -178,13 +178,13 @@
       "id": "populated",
       "path": "test/proof/well341_migration.exs",
       "symbol": "Ecto.Migrator.down",
-      "sha256": "a909f3b61653b3fcd37dc6c49434997965cd71234d32524e6b5c5ed9a3b53cae"
+      "sha256": "61e4c485b0239cbc4b1f3cf159dd421bbd4f39e596fa4029948de837d35f9c9e"
     },
     {
       "id": "recovery_schema",
       "path": "priv/repo/migrations/20261216180653_well341_replay_recovery.exs",
       "symbol": "add :last_edit",
-      "sha256": "7aad90e6db56d7f6d764293784b5cd2e7785dc9841b9a634418c7f7289f999c7"
+      "sha256": "b9dd31242ed689cd03e1c86d0e5fe44e2604649ab6a70d9558ae165a7f9cd732"
     },
     {
       "id": "fault",
@@ -495,7 +495,7 @@
         "MG-341-02A",
         "MG-341-03"
       ],
-      "proves": "Retired exact retry, terminal and reversible decisions, receipt rollback, grant expiry across PostgreSQL waits, deadline microseconds, isolated reconciliation, first-write withdrawal races and continuation past 16 unavailable items. O023/024/025 cover editable partial answers, separate feedback and resume. O026/081 prove the first claim and Commerce arbitration. O030 preserves technical recovery. O084 proves exact-cycle release and reclaim. Mixed edit retries, both preservation orders, later admission, second-owner write failures, competing Commerce rollback and an unresolved refund. O030 distinguishes an owed refund, suspension or Commerce :withhold effect from terminal settlement and rejects a prior claim after reclaim.",
+      "proves": "Retired exact retry, terminal and reversible decisions, receipt rollback, grant expiry across PostgreSQL waits, deadline microseconds, isolated reconciliation, first-write withdrawal races and continuation past 16 unavailable items. O023/024/025 cover editable partial answers, separate feedback and resume. O026/081 prove the first claim and Commerce arbitration. O030 preserves technical recovery. O084 proves exact-cycle release and reclaim. Mixed edit retries, both preservation orders, later admission, second-owner write failures, competing Commerce rollback and an unresolved refund. O030 distinguishes an owed refund, suspension or Commerce :withhold effect from terminal settlement and rejects a prior claim after reclaim. MG-341-05 holds purchase A and ended right X in reconciliation order while purchase B admits, then proves denial without deadlock, unchanged A, X and Y, original-source expiry and later B admission.",
       "limits": "The 40 historical routes retain their IDs and lanes. DEC-331 supersedes every first-save cutoff expectation including AC011, AC029 and RACE-01. No FLOW-03 or AC082 certification.",
       "source_ids": [
         "test",
@@ -566,7 +566,7 @@
       "cases": [
         "AC049"
       ],
-      "proves": "Preserve populated attempts, absent work and original commercial states. Refuse destructive rollback with progress. Preserve legacy progress without inventing a last edit.",
+      "proves": "Preserve populated attempts, absent work and original commercial states. Refuse destructive rollback with progress. Preserve legacy progress without inventing a last edit. Refuse the replay rollback with a last edit, including one committed by a concurrent writer, or a closed obligation, preserving version, schema and rows. Roll back and forward again when no causal evidence exists.",
       "limits": "Isolated synthetic PostgreSQL only.",
       "source_ids": [
         "populated",
@@ -743,7 +743,7 @@
       ]
     },
     {
-      "summary": "Purchase then original right locks serialize with Commerce. A binding refund blocks conflicting exercise. Saving first permits a later valid refund. Expiry can clear only the matching cycle and never restore an ended right.",
+      "summary": "Purchase then original right locks serialize with Commerce. A binding refund blocks conflicting exercise. Saving first permits a later valid refund. Expiry can clear only the matching cycle and never restore an ended right. Admission settles only a due attempt from its own locked purchase. Another purchase's due attempt is denied and settles through expiry under its original purchase lock.",
       "source_ids": [
         "purchase",
         "credit",
