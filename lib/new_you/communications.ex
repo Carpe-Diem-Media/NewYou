@@ -16,9 +16,16 @@ defmodule NewYou.Communications do
         {:ok,
          Enum.map(rows, fn row ->
            result =
-             if DateTime.before?(DateTime.utc_now(), row.deadline),
-               do: execute_assessment_warning(row.id),
-               else: NewYou.Temperament.Attempts.expire(row.id)
+             cond do
+               row.recovery_required ->
+                 NewYou.Temperament.Attempts.reconcile(row.id)
+
+               DateTime.before?(DateTime.utc_now(), row.deadline) ->
+                 execute_assessment_warning(row.id)
+
+               true ->
+                 NewYou.Temperament.Attempts.expire(row.id)
+             end
 
            {{row.warning_at, row.id}, result}
          end)}

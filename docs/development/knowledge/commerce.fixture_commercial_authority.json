@@ -1130,7 +1130,7 @@
       "id": "rights",
       "path": "lib/new_you/entitlements.ex",
       "symbol": "def fixture_commercial_right_status_locked",
-      "sha256": "3d586e2d00fd726e446fb68412b19ab70645a56e602e6dab70480849b59628dd"
+      "sha256": "806ddff3e23aaf6c01286b97da1d6397b884c244f9b30ceda585fa88543f86c8"
     },
     {
       "id": "migration",
@@ -1328,13 +1328,13 @@
       "id": "operator_right_projection",
       "path": "lib/new_you/entitlements.ex",
       "symbol": "def fixture_commercial_operator_right_status_locked",
-      "sha256": "3d586e2d00fd726e446fb68412b19ab70645a56e602e6dab70480849b59628dd"
+      "sha256": "806ddff3e23aaf6c01286b97da1d6397b884c244f9b30ceda585fa88543f86c8"
     },
     {
       "id": "recipient_access_boundary",
       "path": "lib/new_you/entitlements.ex",
       "symbol": "defp fixture_rights",
-      "sha256": "3d586e2d00fd726e446fb68412b19ab70645a56e602e6dab70480849b59628dd"
+      "sha256": "806ddff3e23aaf6c01286b97da1d6397b884c244f9b30ceda585fa88543f86c8"
     },
     {
       "id": "operator_qualification_tests",

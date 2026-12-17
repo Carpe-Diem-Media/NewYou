@@ -15,6 +15,9 @@ defmodule NewYou.Entitlements.PlanRight do
       check_constraint :component, "entitlements_plan_rights_component",
         check: "component IN ('assessment', 'plan')"
 
+      check_constraint :claim_id, "assessment_claim_only",
+        check: "claim_id IS NULL OR component = 'assessment'"
+
       check_constraint :state, "entitlements_plan_rights_state",
         check: "state IN ('held_unconsumed', 'suspended', 'ended')"
     end
@@ -46,6 +49,28 @@ defmodule NewYou.Entitlements.PlanRight do
     end
 
     if Mix.env() == :test do
+      update :claim do
+        public? false
+        accept [:claim_id]
+        require_attributes [:claim_id]
+
+        change filter(
+                 expr(component == :assessment and state == :held_unconsumed and is_nil(claim_id))
+               )
+      end
+
+      update :release do
+        public? false
+        accept []
+        argument :cycle, :uuid, allow_nil?: false
+
+        change filter(
+                 expr(component == :assessment and claim_id == ^arg(:cycle) and state != :ended)
+               )
+
+        change atomic_update(:claim_id, nil)
+      end
+
       update :suspend_component do
         public? false
         accept []
@@ -92,6 +117,7 @@ defmodule NewYou.Entitlements.PlanRight do
 
   attributes do
     uuid_v7_primary_key :id
+    attribute :claim_id, :uuid
     attribute :purchase_id, :uuid, allow_nil?: false
     attribute :payment_id, :uuid, allow_nil?: false
     attribute :recipient_id, :uuid, allow_nil?: false
