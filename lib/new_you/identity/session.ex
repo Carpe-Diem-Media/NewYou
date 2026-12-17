@@ -177,6 +177,7 @@ defmodule NewYou.Identity.Session do
                     :lookup_identity,
                     :commercial_case,
                     :pricing,
+                    :assessment_review,
                     :revoke_all_sessions
                   ]
 

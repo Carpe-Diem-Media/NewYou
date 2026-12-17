@@ -36,6 +36,7 @@ import {PhotoGallery} from "./photo_gallery"
 import {ArticleGuide, ContactPreview} from "./journal_frames"
 import {MediaViewer} from "./media_viewer"
 import {DashboardDetail} from "./dashboard"
+import "./public_shell"
 import topbar from "../vendor/topbar"
 
 const csrfToken = document.querySelector("meta[name='csrf-token']").getAttribute("content")
@@ -101,5 +102,34 @@ if (process.env.NODE_ENV === "development") {
     }, true)
 
     window.liveReloader = reloader
+  })
+}
+
+const pending = document.querySelector("[data-methodology-pending]")
+if (pending) {
+  let confirmationTimer
+  const recovery = document.querySelector("#recover[hidden]")
+  document.addEventListener("submit", event => {
+    if (!event.target.matches("form[data-methodology]")) return
+    window.clearTimeout(confirmationTimer)
+    const token = event.target.dataset.recovery
+    if (token && recovery) {
+      document.querySelectorAll("form[data-recovery] button").forEach(button => {
+        button.disabled = true
+      })
+      recovery.elements.intent.value = token
+    }
+    pending.hidden = false
+    pending.scrollIntoView({block: "nearest"})
+    confirmationTimer = window.setTimeout(() => {
+      pending.textContent = pending.dataset.unknown
+      if (token && recovery) {
+        recovery.hidden = false
+        recovery.querySelector("button").focus()
+      }
+    }, 15000)
+  })
+  window.addEventListener("pageshow", event => {
+    if (event.persisted) window.location.replace(location.pathname)
   })
 }
