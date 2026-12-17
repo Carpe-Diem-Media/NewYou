@@ -8,6 +8,13 @@
       name="description"
       content={assigns[:page_description]}
     />
+    <meta :if={assigns[:public_home]} name="robots" content="noindex, nofollow" />
+    <link
+      :for={language <- if(assigns[:public_home], do: ["en", "af"], else: [])}
+      rel="alternate"
+      hreflang={language}
+      href={"/" <> language}
+    />
     <meta name="csrf-token" content={get_csrf_token()} />
     <.live_title default={NewYou.platform_name()} phx-no-format>{assigns[:page_title]}</.live_title>
     <link phx-track-static rel="stylesheet" href={~p"/assets/css/app.css"} />
@@ -29,7 +36,11 @@
           }
         };
         if (!document.documentElement.hasAttribute("data-theme")) {
-          setTheme(localStorage.getItem("phx:theme") || "system");
+          try {
+            setTheme(localStorage.getItem("phx:theme") || "system");
+          } catch {
+            document.documentElement.setAttribute("data-theme", systemTheme());
+          }
         }
         window.addEventListener("storage", (e) => e.key === "phx:theme" && setTheme(e.newValue || "system"));
         window.addEventListener("phx:set-theme", (e) => setTheme(e.target.dataset.phxTheme));

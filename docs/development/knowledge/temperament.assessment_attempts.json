@@ -7,7 +7,7 @@
     "WELL-336"
   ],
   "implementation_revision": {
-    "git_sha": "f08b84191618020e29896cb6f9f9da52d1353952",
+    "git_sha": "956b5826aa3f0d0f6520db5edecdc2a3429b8ea8",
     "semantics": "FP-003 VS-03 T01 only. One exact original paid component, neutral publication and scoped synthetic participant. No claim or external delivery."
   },
   "sources": [
@@ -51,7 +51,7 @@
       "id": "session",
       "path": "lib/new_you/identity.ex",
       "symbol": "def authorize_canonical_session",
-      "sha256": "8949277e30a0311946d69cc4e46f300696d772bfa575067c238e406a94051930"
+      "sha256": "2b39c403d8fd2b022528d87f9e6de9c1b39ca37e58833e05056949250f24eff2"
     },
     {
       "id": "purpose",

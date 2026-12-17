@@ -28,6 +28,30 @@ defmodule NewYouWeb.RegistrationBoundary do
                         else: []
                       )
 
+    def call(%{request_path: path} = conn, opts) when path in ["/en", "/af", "/language"] do
+      conn =
+        conn
+        |> Plug.Conn.put_resp_header("cache-control", "private, no-store")
+        |> Plug.Conn.put_resp_header("referrer-policy", "no-referrer")
+
+      cond do
+        conn.query_string != "" ->
+          fail_closed_response(conn, 404)
+
+        path == "/language" and conn.method == "POST" ->
+          NewYou.Repo.without_query_telemetry(fn ->
+            parse_and_dispatch(conn, opts, parsers: [:urlencoded], length: 2048)
+          end)
+
+        path in ["/en", "/af"] and conn.method in ["GET", "HEAD"] ->
+          NewYou.Repo.without_query_telemetry(fn -> parse_and_dispatch(conn, opts) end)
+
+        true ->
+          fail_closed_response(conn, 404)
+      end
+      |> scrub_support_response()
+    end
+
     def call(%{request_path: path} = conn, opts) when path in @operator_paths do
       conn =
         conn
@@ -269,6 +293,13 @@ defmodule NewYouWeb.RegistrationBoundary do
     do: dispatch_browser_request(conn, :privacy)
 
   if Mix.env() in [:dev, :test] do
+    defp dispatch(%Plug.Conn{method: "GET", request_path: path} = conn, _)
+         when path in ["/en", "/af"],
+         do: dispatch_browser_request(conn, :show, NewYouWeb.PublicHomeController)
+
+    defp dispatch(%Plug.Conn{method: "POST", request_path: "/language"} = conn, _),
+      do: dispatch_browser_request(conn, :language, NewYouWeb.PublicHomeController)
+
     defp dispatch(
            %Plug.Conn{method: method, request_path: "/dev/support/account-access"} = conn,
            _opts
