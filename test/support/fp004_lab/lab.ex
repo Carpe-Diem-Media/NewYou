@@ -750,7 +750,7 @@ defmodule NewYou.FP004Lab do
   # The synthetic owner reports its own inventory, including an explicit empty list.
   def confirm_inventory(subject, owner, id, version, copy_ids) do
     current_request(subject, owner, id, version, fn request ->
-      if Enum.sort(copy_ids) == request.copy_ids do
+      if inventory_ids?(copy_ids) and Enum.sort(copy_ids) == request.copy_ids do
         Ash.update!(request, %{confirmed_version: version}, action: :change, authorize?: false)
         :ok
       else
@@ -758,6 +758,14 @@ defmodule NewYou.FP004Lab do
       end
     end)
   end
+
+  defp inventory_ids?([]), do: true
+
+  defp inventory_ids?([id | rest]) when is_binary(id) do
+    match?({:ok, ^id}, Ecto.UUID.cast(id)) and inventory_ids?(rest)
+  end
+
+  defp inventory_ids?(_), do: false
 
   def invalidate_inventory(subject, owner, id, version) do
     current_request(subject, owner, id, version, fn request ->
