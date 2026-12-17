@@ -31,6 +31,11 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
       id
     end
 
+    defp form(conn, value) do
+      [_, basis] = Regex.run(~r/name="basis" value="([^"]+)"/, conn.resp_body)
+      %{"operation_id" => operation(conn), "basis" => basis, "value" => value}
+    end
+
     defp assert_private(conn) do
       assert get_resp_header(conn, "cache-control") == ["no-store"]
       assert get_resp_header(conn, "set-cookie") == []
@@ -48,7 +53,7 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
       refute first.resp_body =~ ~s(data-state="saved")
       refute Enum.any?(Map.values(c.credentials), &String.contains?(first.resp_body, &1))
 
-      params = %{"operation_id" => operation(first), "value" => "negative"}
+      params = form(first, "negative")
 
       for _ <- 1..2 do
         acknowledged = request(c, :post, "en", params)
@@ -69,7 +74,7 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
     test "unavailable locale, withdrawn grant, and failed save never acknowledge work", c do
       assert %{status: 404, resp_body: ""} = request(c, :get, "xx")
       first = request(c, :get, "en")
-      params = %{"operation_id" => operation(first), "value" => "synthetic-invalid"}
+      params = form(first, "synthetic-invalid")
       invalid = request(c, :post, "en", params)
       assert invalid.status == 422
       assert invalid.resp_body =~ ~s(role="alert")
@@ -84,9 +89,50 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
                request(c, :post, "en", %{params | "value" => "negative"})
     end
 
+    test "fresh unchanged submit is a no-op; changing an answer replaces only the rendered parent",
+         c do
+      first = request(c, :get, "en")
+      accepted = request(c, :post, "en", form(first, "negative"))
+      assert accepted.status == 200
+      stale_edit = form(accepted, "unknown")
+
+      resumed = request(c, :get, "af")
+      unchanged = request(c, :post, "af", form(resumed, "negative"))
+      assert unchanged.status == 200
+      assert unchanged.resp_body =~ ~s(data-state="unchanged")
+      assert {:ok, [original]} = FP004Lab.history(c.subject, c.credentials)
+
+      edit = form(unchanged, "present")
+
+      for _ <- 1..2 do
+        assert %{status: 200, resp_body: body} = request(c, :post, "af", edit)
+        assert body =~ ~s(data-state="saved")
+      end
+
+      assert %{status: 409} = request(c, :post, "en", stale_edit)
+      assert {:ok, [^original, correction]} = FP004Lab.history(c.subject, c.credentials)
+      assert correction.parent_id == original.id
+      assert correction.kind == :correction
+      assert correction.value == "present"
+      assert request(c, :get, "en").resp_body =~ ~s(value="present" checked)
+    end
+
+    test "an old retry cannot report its historical assertion as the current saved one", c do
+      first = form(request(c, :get, "en"), "negative")
+      saved = request(c, :post, "en", first)
+      changed = request(c, :post, "en", form(saved, "present"))
+      restored = request(c, :post, "en", form(changed, "negative"))
+      assert restored.resp_body =~ ~s(data-state="saved")
+
+      replay = request(c, :post, "en", first)
+      assert replay.status == 200
+      assert replay.resp_body =~ ~s(data-state="resumed")
+      assert {:ok, [_, _, _]} = FP004Lab.history(c.subject, c.credentials)
+    end
+
     test "a changed retry cannot overwrite the earlier owner result", c do
       first = request(c, :get, "en")
-      params = %{"operation_id" => operation(first), "value" => "negative"}
+      params = form(first, "negative")
       assert %{status: 200} = request(c, :post, "en", params)
 
       mismatch = request(c, :post, "en", %{params | "value" => "present"})
