@@ -92,6 +92,31 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
       assert {:error, :unavailable} = old.(c.subject, c.credentials)
     end
 
+    test "disposing a later event cannot make a stale observation current again", c do
+      assert {:ok, before} = FP004Lab.history(c.subject, c.credentials)
+
+      assert {:ok, old} =
+               MinObservation.capture(c.subject, c.credentials, c.bindings.scope_min_obs)
+
+      assert {:ok, event} =
+               FP004Lab.write(c.subject, c.credentials, %{
+                 c.input
+                 | operation_id: Ecto.UUID.generate()
+               })
+
+      assert {:ok, 1} =
+               FP004Lab.set_policy(c.subject, c.owner, event.id, :remove, :fixture_basis, nil, 0)
+
+      assert :ok = FP004Lab.dispose(c.subject, c.owner, event.id, 1)
+      assert {:ok, ^before} = FP004Lab.history(c.subject, c.credentials)
+      assert {:error, :unavailable} = old.(c.subject, c.credentials)
+
+      assert {:ok, current} =
+               MinObservation.capture(c.subject, c.credentials, c.bindings.scope_min_obs)
+
+      assert :current_fixture = current.(c.subject, c.credentials)
+    end
+
     test "protocol replacement also fences exposure without a refresh", c do
       assert {:ok, receipt} =
                MinObservation.capture(c.subject, c.credentials, c.bindings.scope_min_obs_rotate)
