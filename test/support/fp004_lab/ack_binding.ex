@@ -3,16 +3,24 @@ defmodule NewYou.FP004Lab.AckBinding do
 
   # A value-only witness. It does not determine whether to hold, present any
   # text, authenticate a person, or certify a durable owner/audit receipt.
-  @first {:fixture_subject, :episode_one, :version_one}
-  @next {:fixture_subject, :episode_one, :version_two}
+  # Synthetic approved variants only. No locale fallback or real guidance.
+  @default_variant {:fixture_region_a, :en}
+  @variants [@default_variant, {:fixture_region_a, :af}, {:fixture_region_b, :en}]
+  @first {:fixture_subject, :episode_one, :version_one, @default_variant}
 
   defstruct current: @first,
             fixture_index: 1,
+            variant: @default_variant,
             hold: true,
             shown: MapSet.new(),
             acknowledged: MapSet.new()
 
   def new, do: %__MODULE__{}
+
+  def for_variant(variant) when variant in @variants,
+    do: {:ok, %__MODULE__{current: put_elem(@first, 3, variant), variant: variant}}
+
+  def for_variant(_), do: {:error, :unavailable}
 
   def record_display(%__MODULE__{current: binding} = state, binding)
       when not is_nil(binding) do
@@ -36,8 +44,11 @@ defmodule NewYou.FP004Lab.AckBinding do
 
   # This position is a fixed lab scenario, not a proposed re-presentation or
   # withdrawal policy. Old evidence stays historical and cannot satisfy it.
-  def advance(%__MODULE__{fixture_index: 1} = state),
-    do: {:ok, %{state | current: @next, fixture_index: 2}}
+  def advance(%__MODULE__{fixture_index: 1, variant: variant} = state)
+      when variant in @variants do
+    next = {:fixture_subject, :episode_one, :version_two, variant}
+    {:ok, %{state | current: next, fixture_index: 2}}
+  end
 
   def advance(_), do: {:error, :unavailable}
 end

@@ -224,6 +224,10 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
                  first.id
                )
 
+      assert {:ok, original_handoff} =
+               ContinuingHandoffProof.prepare(s.subject, s.credentials, scope, owner, 1, first.id)
+
+      assert {:ok, :fixture_match} = original_handoff.(s.subject, s.credentials)
       assert :ok = Protocol.approve(scope, owner, 2, expiry)
       assert :ok = Protocol.activate(scope, owner, 2)
       assert {:ok, second} = Protocol.evaluate(scope, owner, 2, :a, :not_requested)
@@ -250,12 +254,26 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
                  second.id
                )
 
+      assert {:ok, replacement_handoff} =
+               ContinuingHandoffProof.prepare(
+                 s.subject,
+                 s.credentials,
+                 scope,
+                 owner,
+                 2,
+                 second.id
+               )
+
+      assert {:ok, :fixture_match} = replacement_handoff.(s.subject, s.credentials)
+      assert {:error, :denied} = original_handoff.(s.subject, s.credentials)
       assert {:ok, :current} = current.(s.subject, s.credentials)
       assert {:ok, {:stale, ^old_id}} = impact.(s.subject, s.credentials)
       assert :ok = Protocol.advance_clock(scope, owner, expiry)
       assert {:ok, {:stale, new_id}} = current.(s.subject, s.credentials)
       refute old_id == new_id
       assert {:ok, {:stale, ^new_id}} = current.(s.subject, s.credentials)
+      assert {:error, :denied} = replacement_handoff.(s.subject, s.credentials)
+      assert {:error, :denied} = original_handoff.(s.subject, s.credentials)
       assert {:ok, history} = Protocol.history(scope, owner)
       assert MapSet.new(history) == MapSet.new([first, second])
     end
