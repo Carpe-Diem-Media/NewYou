@@ -61,6 +61,48 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
       assert {:error, :denied} = FP004Lab.history(c.subject, c.credentials)
     end
 
+    test "a clock before the request cannot cancel or start deletion", c do
+      id = Ecto.UUID.generate()
+      {:ok, request} = FP004Lab.request_deletion(c.subject, c.owner, id, true)
+      before_request = fn -> DateTime.add(request.requested_at, -1, :microsecond) end
+
+      assert {:error, :denied} =
+               FP004Lab.execute_deletion(c.subject, c.owner, id, before_request)
+
+      assert {:error, :denied} =
+               FP004Lab.cancel_deletion(c.subject, c.owner, id, true, before_request)
+
+      assert %{state: :requested, cancelled_at: nil, executed_at: nil} =
+               Ash.get!(DeletionRequest, id, authorize?: false)
+
+      assert :ok =
+               FP004Lab.cancel_deletion(c.subject, c.owner, id, true, fn ->
+                 request.requested_at
+               end)
+    end
+
+    test "a pending deletion cannot be completed with a timestamp before execution", c do
+      id = Ecto.UUID.generate()
+      {:ok, request} = FP004Lab.request_deletion(c.subject, c.owner, id, true)
+      started = DateTime.add(request.requested_at, 14, :day)
+
+      assert {:ok, :pending} =
+               FP004Lab.execute_deletion(c.subject, c.owner, id, fn -> started end)
+
+      assert :ok = FP004Lab.confirm_inventory(c.subject, c.owner, id, 1, [])
+
+      assert {:error, :denied} =
+               FP004Lab.execute_deletion(c.subject, c.owner, id, fn ->
+                 DateTime.add(started, -1, :microsecond)
+               end)
+
+      assert %{state: :pending, completed_at: nil, executed_at: ^started} =
+               Ash.get!(DeletionRequest, id, authorize?: false)
+
+      assert {:ok, :completed} =
+               FP004Lab.execute_deletion(c.subject, c.owner, id, fn -> started end)
+    end
+
     test "the exact cutoff switches from cancellation to execution", c do
       id = Ecto.UUID.generate()
       {:ok, request} = FP004Lab.request_deletion(c.subject, c.owner, id, true)
