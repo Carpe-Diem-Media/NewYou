@@ -7,6 +7,7 @@ defmodule NewYou.FP004Lab.Protocol.Domain do
     resource NewYou.FP004Lab.Protocol.Obligation
     resource NewYou.FP004Lab.Protocol.Evidence
     resource NewYou.FP004Lab.Protocol.Decision
+    resource NewYou.FP004Lab.Protocol.Impact
   end
 end
 
@@ -237,5 +238,46 @@ defmodule NewYou.FP004Lab.Protocol.Evidence do
 
   identities do
     identity :obligation, [:obligation_id]
+  end
+end
+
+defmodule NewYou.FP004Lab.Protocol.Impact do
+  use Ash.Resource,
+    otp_app: :new_you,
+    domain: NewYou.FP004Lab.Protocol.Domain,
+    data_layer: AshPostgres.DataLayer,
+    authorizers: [Ash.Policy.Authorizer]
+
+  postgres do
+    table "fp004_protocol_impacts"
+    repo NewYou.Repo
+  end
+
+  actions do
+    read :read do
+      primary? true
+      public? false
+    end
+
+    create :establish do
+      public? false
+      accept [:decision_id, :fingerprint]
+    end
+  end
+
+  policies do
+    policy always() do
+      forbid_if always()
+    end
+  end
+
+  attributes do
+    uuid_primary_key :id
+    attribute :decision_id, :uuid, allow_nil?: false
+    attribute :fingerprint, :string, allow_nil?: false
+  end
+
+  identities do
+    identity :wave, [:decision_id, :fingerprint]
   end
 end
