@@ -224,15 +224,15 @@ defmodule NewYou.FP004Lab.Protocol do
       # Health remains the first owner lock. A denied source cannot generate work.
       with {:ok, actual} <- FP004Lab.fixture_basis(subject, credentials),
            {:ok, s} <- locked(scope, owner) do
-        case current_decision(s, ver, id) do
-          {:ok, _} when actual == expected -> {:ok, :current}
-          {:ok, _} -> record_impact(id, expected)
-          {:error, :denied} -> record_impact(id, expected)
-          {:error, _} = error -> error
-        end
+        impact_result(current_decision(s, ver, id), actual, expected, id)
       end
     end)
   end
+
+  defp impact_result({:ok, _}, actual, expected, _) when actual == expected, do: {:ok, :current}
+  defp impact_result({:ok, _}, _, expected, id), do: record_impact(id, expected)
+  defp impact_result({:error, :denied}, _, expected, id), do: record_impact(id, expected)
+  defp impact_result({:error, _} = error, _, _, _), do: error
 
   defp record_impact(id, basis) do
     fingerprint =
