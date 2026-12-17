@@ -21,6 +21,16 @@ defmodule NewYou.FP004Lab.OutcomeReviewRoutingProof do
   ]
   @referral {:referred, :fixture_clinical_approver}
 
+  # Uncertainty on an already referred case is not another referral or a decision.
+  def route(
+        %{@first => @referral} = ledger,
+        {:fixture_clinical_approver, @case_id, :current},
+        @next,
+        :uncertain
+      )
+      when not is_map_key(ledger, @next),
+      do: {:ok, ledger}
+
   def route(ledger, {role, @case_id, :current}, binding, event)
       when role in @reviewers and is_map(ledger) do
     with :ok <- step_allowed(ledger, binding, role),
