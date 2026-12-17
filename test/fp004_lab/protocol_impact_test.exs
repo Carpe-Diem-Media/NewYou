@@ -4,7 +4,7 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
 
     alias Ecto.Adapters.SQL.Sandbox
     alias NewYou.{FP004Lab, Repo}
-    alias NewYou.FP004Lab.{Fixture, OrderedRace, Protocol}
+    alias NewYou.FP004Lab.{Fixture, OrderedRace, Protocol, WorkReceiptProof}
     require Ash.Query
 
     setup_all do
@@ -58,6 +58,31 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
                Protocol.Impact
                |> Ash.Query.filter(decision_id == ^decision_id)
                |> Ash.read(authorize?: false)
+
+      # A lost or unavailable observer cannot complete work or consume the source.
+      pin = {decision_id, id}
+      assert WorkReceiptProof.observe(pin, {:error, :fixture_offline}) == {:error, :unavailable}
+
+      for _restart <- 1..2 do
+        result =
+          Task.async(fn ->
+            :ok = Sandbox.checkout(Repo, sandbox: false)
+
+            # Independent test oracle, not a new staff read interface.
+            source =
+              Protocol.Impact
+              |> Ash.Query.filter(id == ^id and decision_id == ^decision_id)
+              |> Ash.Query.select([:id, :decision_id])
+              |> Ash.read_one(authorize?: false)
+
+            WorkReceiptProof.observe(pin, source)
+          end)
+          |> Task.await()
+
+        assert result == {:ok, :fixture_receipt_present}
+      end
+
+      assert {:ok, {:stale, ^id}} = replay.()
 
       assert {:ok, []} = Ash.read(Protocol.Impact, authorize?: true)
 
