@@ -13,11 +13,13 @@ eligibility.
 From the experimental worktree, run:
 
 ```sh
-mise exec -- elixir -r test/labs/fp003_vs04_t01/scoring_boundary.exs test/labs/fp003_vs04_t01/scoring_boundary_proof.exs
+mise exec -- elixir -e 'ExUnit.start(); Code.require_file(hd(System.argv()))' -- test/labs/fp003_vs04_t01/scoring_boundary_test.exs
 ```
 
-This opt-in proof does not compile into NewYou, connect to a database, load app
-configuration or credentials, start an application, or access the network.
+Mix also discovers the `_test.exs` file in its normal test suite. The test file
+loads its sibling `.ex` helper; neither is part of NewYou's runtime. The
+standalone command above does not connect to a database, load app configuration
+or credentials, start NewYou, or access the network.
 The `:fictional_fixture` marker is a test label, not a signature, consent check,
 publication approval or security control. Input maps are already decoded. The
 proof cannot establish safe parsing, duplicate keys at the wire boundary, or
