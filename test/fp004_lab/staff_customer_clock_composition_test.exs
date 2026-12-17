@@ -33,7 +33,7 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
       assert extended.staff_due == new_staff_due
       assert [{:fixture_lead_a, old_due, ^new_staff_due, :fixture_capacity}] = extended.history
       assert old_due == staff.original_due
-      assert {:ok, ^open} = Gift.observe(open, @order, @payer, :staff_deadline_extended, 200)
+      assert {:ok, ^open} = Gift.observe(open, @order, @payer, {:staff_extension, extended}, 200)
 
       for actor <- [:fixture_lead_a, :fixture_recipient] do
         assert {:error, :unavailable} =
@@ -47,6 +47,37 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
                Gift.observe(open, @order, @payer, {:choose, :request_refund}, customer_due)
 
       assert extended.staff_due > customer_due
+    end
+
+    test "a real extension from the other fixture case cannot be joined to this order" do
+      order_b = {:fixture_order_b, :plan_component_two, :notice_v1}
+
+      {:ok, staff_b} =
+        Staff.open(
+          {:fixture_commerce_paid, :case_b, 50},
+          {:fixture_onboarding_complete, :case_b, 40}
+        )
+
+      {:ok, extended_b} =
+        Staff.extend(
+          staff_b,
+          :fixture_lead_b,
+          staff_b.staff_due,
+          staff_b.staff_due + 1,
+          :fixture_capacity
+        )
+
+      assert {:ok, {^order_b, :case_b, _entry}} = Staff.extension_for(extended_b, order_b)
+      assert {:error, :unavailable} = Staff.extension_for(extended_b, @order)
+
+      {:ok, open} =
+        Gift.observe(Gift.new(), @order, @payer, {:notice, :qualified_delivery, true}, 100)
+
+      assert {:error, :unavailable} =
+               Gift.observe(open, @order, @payer, {:staff_extension, extended_b}, 150)
+
+      assert {:error, :unavailable} =
+               Gift.observe(open, @order, @payer, :staff_deadline_extended, 150)
     end
   end
 end

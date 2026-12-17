@@ -16,6 +16,29 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
       Choice.observe(state, @order, actor, {:choose, decision}, at)
     end
 
+    test "deletion after either intent preserves the exact uncommitted choice for adjudication" do
+      {:ok, open} = notice(Choice.new(), 100)
+
+      for pick <- [:keep, :request_refund] do
+        {:ok, intent} = elect(open, pick, 110)
+
+        assert {:ok, {:intent_review, :account_deleted, ^intent} = held} =
+                 Choice.observe(intent, @order, @purchaser, :account_deleted, 112)
+
+        assert {:ok, ^held} = Choice.observe(held, @order, @purchaser, :account_deleted, 113)
+        assert {:review, :account_deleted} = elect(held, pick, 115)
+
+        assert {:ok, {:intent_review, :access_lost_and_account_deleted, ^intent} = both} =
+                 Choice.observe(held, @order, @purchaser, :access_lost, 116)
+
+        assert {:review, :access_lost_and_account_deleted} =
+                 Choice.observe(both, @order, @purchaser, :check_no_response, 100 + @window)
+
+        {:ok, lost} = Choice.observe(intent, @order, @purchaser, :access_lost, 111)
+        assert {:ok, ^both} = Choice.observe(lost, @order, @purchaser, :account_deleted, 118)
+      end
+    end
+
     test "repeated or reordered access-loss and deletion leave both facts for review" do
       {:ok, open} = notice(Choice.new(), 100)
 
@@ -35,7 +58,7 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
         assert open == {:open, 100, 100 + @window}
         assert {:ok, ^open} = notice(open, 200)
 
-        for event <- [:reminder, :staff_deadline_extended, :recipient_used_gift] do
+        for event <- [:reminder, :recipient_used_gift] do
           assert {:ok, ^open} = Choice.observe(open, @order, @purchaser, event, 150)
         end
       end
