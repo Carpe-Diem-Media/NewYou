@@ -62,11 +62,24 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
       assert {:ok, :current} = impact.(s.subject, s.credentials)
 
       extra = %{s.input | operation_id: Ecto.UUID.generate()}
-      assert {:ok, _} = FP004Lab.write(s.subject, s.credentials, extra)
+      assert {:ok, added} = FP004Lab.write(s.subject, s.credentials, extra)
       assert {:error, :denied} = probe.(s.subject, s.credentials)
       replay = fn -> impact.(s.subject, s.credentials) end
       assert {:reply_lost, :reply_lost} = OrderedRace.lose_replies(Protocol.Scope, replay, replay)
       assert {:ok, {:stale, id}} = replay.()
+      # Erasing the extra fixture restores the previous visible IDs but does not
+      # undo the observed change, even for a probe not called in the interim.
+      assert {:ok, 1} =
+               FP004Lab.set_policy(s.subject, s.owner, added.id, :remove, :fixture_basis, nil, 0)
+
+      assert :ok = FP004Lab.dispose(s.subject, s.owner, added.id, 1)
+      assert {:error, :denied} = probe.(s.subject, s.credentials)
+      assert {:ok, {:stale, ^id}} = replay.()
+
+      assert {:ok, fresh} =
+               Protocol.prepare_impact_fixture(s.subject, s.credentials, scope, owner, 1, d.id)
+
+      assert {:ok, :current} = fresh.(s.subject, s.credentials)
       decision_id = d.id
 
       assert {:ok, [%{id: ^id}]} =
