@@ -28,15 +28,8 @@ defmodule NewYou.FP004Lab.MinObservation do
     end
   end
 
-  defp current_basis(subject, credentials, {scope, owner, version, decision_id}) do
-    case Ash.transact(Protocol.Scope, fn ->
-           with {:ok, basis} <- FP004Lab.fixture_basis(subject, credentials),
-                {:ok, _} <- Protocol.current_locked(scope, owner, version, decision_id) do
-             {:ok, {subject, basis}}
-           else
-             _ -> :unavailable
-           end
-         end) do
+  defp current_basis(subject, credentials, {_, _, _, _} = binding) do
+    case Ash.transact(Protocol.Scope, fn -> locked_basis(subject, credentials, binding) end) do
       {:ok, {:ok, baseline}} -> {:ok, baseline}
       _ -> @unavailable
     end
@@ -45,4 +38,13 @@ defmodule NewYou.FP004Lab.MinObservation do
   end
 
   defp current_basis(_, _, _), do: @unavailable
+
+  defp locked_basis(subject, credentials, {scope, owner, version, decision_id}) do
+    with {:ok, basis} <- FP004Lab.fixture_basis(subject, credentials),
+         {:ok, _} <- Protocol.current_locked(scope, owner, version, decision_id) do
+      {:ok, {subject, basis}}
+    else
+      _ -> :unavailable
+    end
+  end
 end
