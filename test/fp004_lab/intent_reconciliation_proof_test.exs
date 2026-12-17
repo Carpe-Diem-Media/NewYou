@@ -85,7 +85,11 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
                  {:unresolved, :fixture_scope_unavailable}
       end
 
-      assert IntentReconciliationProof.observe(ledger, @first, {:fixture_scope, @first, @original}) ==
+      assert IntentReconciliationProof.observe(
+               ledger,
+               @first,
+               {:fixture_scope, @first, @original}
+             ) ==
                {:unresolved, :fixture_scope_matches}
     end
 
