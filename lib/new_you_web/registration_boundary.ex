@@ -332,6 +332,15 @@ defmodule NewYouWeb.RegistrationBoundary do
                 "/dev/design-system",
                 "/dev/design-system/preview",
                 "/dev/dashboard",
+                "/dev/operations",
+                "/dev/operations/participants",
+                "/dev/operations/health",
+                "/dev/operations/food",
+                "/dev/operations/recipes",
+                "/dev/operations/nutrition",
+                "/dev/operations/plans",
+                "/dev/operations/safety",
+                "/dev/operations/care",
                 "/dev/frames",
                 "/dev/frames/preview"
               ] do
