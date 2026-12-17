@@ -52,6 +52,35 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
       assert {:ok, :requires_owner_review} = current.(c.left.credentials, c.right.credentials)
     end
 
+    test "disposing a later assertion cannot restore an earlier lineage review", c do
+      assert {:ok, old} = prepare(c.left, c.right)
+      right = c.right
+      assert {:ok, before} = FP004Lab.history(right.subject, right.credentials)
+
+      assert {:ok, event} =
+               FP004Lab.write(right.subject, right.credentials, %{
+                 right.input
+                 | operation_id: Ecto.UUID.generate()
+               })
+
+      assert {:ok, 1} =
+               FP004Lab.set_policy(
+                 right.subject,
+                 right.owner,
+                 event.id,
+                 :remove,
+                 :fixture_basis,
+                 nil,
+                 0
+               )
+
+      assert :ok = FP004Lab.dispose(right.subject, right.owner, event.id, 1)
+      assert {:ok, ^before} = FP004Lab.history(right.subject, right.credentials)
+      assert {:error, :denied} = old.(c.left.credentials, right.credentials)
+      assert {:ok, current} = prepare(c.left, right)
+      assert {:ok, :requires_owner_review} = current.(c.left.credentials, right.credentials)
+    end
+
     test "reversing the pair preserves both independent sources and either order becomes stale",
          c do
       assert {:ok, forward} = prepare(c.left, c.right)
