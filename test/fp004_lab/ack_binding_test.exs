@@ -52,6 +52,37 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
       assert {:error, :unavailable} = fixture(:for_variant, [{:fixture_region_b, :af}])
     end
 
+    test "changing variant keeps the same episode and historical displays but not their authority" do
+      initial = fixture(:new, [])
+      en = initial.current
+      {:ok, shown} = fixture(:record_display, [initial, en])
+      {:ok, acknowledged} = fixture(:acknowledge, [shown, en])
+      {:ok, next} = fixture(:advance, [acknowledged])
+      {:ok, afrikaans} = fixture(:change_variant, [next, @afrikaans])
+
+      af = put_elem(next.current, 3, @afrikaans)
+      assert afrikaans.current == af
+      assert afrikaans.shown == MapSet.new([en])
+      assert afrikaans.acknowledged == MapSet.new([en])
+      assert {:error, :unavailable} = fixture(:acknowledge, [afrikaans, af])
+      assert {:error, :unavailable} = fixture(:acknowledge, [afrikaans, en])
+
+      {:ok, shown_af} = fixture(:record_display, [afrikaans, af])
+      {:ok, ack_af} = fixture(:acknowledge, [shown_af, af])
+      {:ok, regional} = fixture(:change_variant, [ack_af, @other_region])
+      assert regional.current == put_elem(next.current, 3, @other_region)
+      assert regional.shown == MapSet.new([en, af])
+      assert regional.acknowledged == regional.shown
+      assert regional.hold
+      assert {:error, :unavailable} = fixture(:acknowledge, [regional, regional.current])
+
+      assert {:error, :unavailable} =
+               fixture(:change_variant, [regional, {:fixture_region_b, :af}])
+
+      assert {:error, :unavailable} =
+               fixture(:change_variant, [fixture(:withdraw, [regional]), @english])
+    end
+
     test "withdrawal and a newer fixture stay unresolved until the newer exact binding is shown" do
       first = {:fixture_subject, :episode_one, :version_one, @english}
       next = {:fixture_subject, :episode_one, :version_two, @english}
