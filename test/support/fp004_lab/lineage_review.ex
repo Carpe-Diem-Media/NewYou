@@ -29,17 +29,19 @@ defmodule NewYou.FP004Lab.LineageReview do
   defp revisions(left, left_credentials, right, right_credentials) do
     # Lock independently authorized sources in deterministic order, even when
     # callers name the same pair in reverse. Never read rows across owners.
-    [{first, first_credentials}, {second, second_credentials}] =
+    [first, second] =
       Enum.sort_by([{left, left_credentials}, {right, right_credentials}], &elem(&1, 0))
 
-    case Ash.transact(Authority, fn ->
-           with {:ok, first_revision} <- FP004Lab.fixture_basis(first, first_credentials),
-                {:ok, second_revision} <- FP004Lab.fixture_basis(second, second_credentials) do
-             {first_revision, second_revision}
-           end
-         end) do
+    case Ash.transact(Authority, fn -> locked_revisions(first, second) end) do
       {:ok, {{_, _}, {_, _}} = revisions} -> {:ok, revisions}
       _ -> {:error, :denied}
+    end
+  end
+
+  defp locked_revisions({first, first_credentials}, {second, second_credentials}) do
+    with {:ok, first_revision} <- FP004Lab.fixture_basis(first, first_credentials),
+         {:ok, second_revision} <- FP004Lab.fixture_basis(second, second_credentials) do
+      {first_revision, second_revision}
     end
   end
 end
