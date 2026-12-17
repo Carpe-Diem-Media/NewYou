@@ -178,6 +178,27 @@
         <dd id="case-amount">{money(@case.amount_minor, @case.currency, @locale)}</dd>
         <dt class="font-design-bold">{t(:allocation_version, @locale)}</dt>
         <dd>{@case.allocation_version}</dd>
+        <%= if @case[:dispute_match] do %>
+          <dt class="font-design-bold">{t(:price_version, @locale)}</dt>
+          <dd class="break-all">{@case.price_version}</dd>
+          <dt class="font-design-bold">{t(:terms_reference, @locale)}</dt>
+          <dd class="break-all">{@case.disclosure_id}</dd>
+          <dt class="font-design-bold">{t(:accepted_at, @locale)}</dt>
+          <dd>{DateTime.to_iso8601(@case.accepted_at)}</dd>
+          <dt class="font-design-bold">{t(:verified_at, @locale)}</dt>
+          <dd>{DateTime.to_iso8601(@case.verified_at)}</dd>
+          <%= if @case.dispute_match == :unresolved do %>
+            <dt class="font-design-bold">{t(:dispute_match, @locale)}</dt>
+            <dd>{t(:unmatched, @locale)}</dd>
+          <% else %>
+            <dt class="font-design-bold">{t(:recorded_at, @locale)}</dt>
+            <dd>{DateTime.to_iso8601(@case.dispute_match.recorded_at)}</dd>
+            <dt class="font-design-bold">{t(:dispute_match, @locale)}</dt>
+            <dd id="case-dispute-match" class="break-all">{@case.dispute_match.digest}</dd>
+          <% end %>
+          <dt class="font-design-bold">{t(:product_delivery, @locale)}</dt>
+          <dd>{t(:delivery, @locale)}</dd>
+        <% end %>
         <dt class="font-design-bold">{t(:outstanding_refund, @locale)}</dt>
         <dd id="case-outstanding">
           {money(@case.outstanding_amount_minor, @case.currency, @locale)}
