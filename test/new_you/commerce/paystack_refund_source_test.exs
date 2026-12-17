@@ -5096,6 +5096,89 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
     end)
   end
 
+  test "Finance correlates one disputed Plan without exposing provider identifiers" do
+    with_operator_entry(fn ->
+      with_dispute_fixture_key(fn fixture ->
+        %{source: source, payment: payment, receipt: receipt} = commerce_qualified_plan()
+        grant = operator_inspection_grant(fixture, source, fixture.actor)
+
+        assert :ok =
+                 NewYou.Privacy.allow_fixture_commercial_case(source.payer_id, source.purchase_id)
+
+        open = fn offset ->
+          fixture.actor
+          |> open_commercial_case("finance", source.purchase_id, grant, offset)
+          |> html_response(200)
+        end
+
+        refute open.(0) =~ "case-dispute-match"
+
+        ingest = fn id ->
+          raw = Jason.encode!(paystack_dispute_event(source, id, "pending", nil))
+
+          assert :ok =
+                   HostedPaymentEvidence.ingest_paystack_dispute_fixture(raw, [
+                     sign_paystack_fixture(raw)
+                   ])
+        end
+
+        ingest.("342001000000000001")
+        purchase = Ash.get!(Purchase, source.purchase_id, authorize?: false)
+        assert {:ok, terms} = OfferAdmission.accepted_terms(purchase)
+        dispute = dispute_case(payment.id, "342001000000000001")
+        before_read = commercial_disclosure_count(source.purchase_id)
+        body = open.(60)
+
+        fingerprint = fn id, transaction ->
+          :crypto.hash(:sha256, "#{id}:#{transaction}:#{receipt.reference}")
+          |> Base.encode16(case: :lower)
+        end
+
+        assert body =~ fingerprint.("342001000000000001", receipt.transaction_id)
+        refute body =~ fingerprint.("342001000000000002", receipt.transaction_id)
+        refute body =~ fingerprint.("342001000000000001", "999")
+
+        for value <- [
+              purchase.price_version,
+              terms.disclosure_id,
+              DateTime.to_iso8601(purchase.accepted_at),
+              DateTime.to_iso8601(payment.verified_at),
+              DateTime.to_iso8601(dispute.inserted_at),
+              "Plan delivery unverified",
+              "Held",
+              "Suspended"
+            ] do
+          assert body =~ value
+        end
+
+        for value <- ["342001000000000001", receipt.transaction_id, receipt.reference, payment.id] do
+          refute body =~ value
+        end
+
+        assert commercial_disclosure_count(source.purchase_id) == before_read + 1
+
+        assert [
+                 %{actor_id: actor, grant_id: ^grant, commercial_context: %{"view" => "finance"}}
+                 | _
+               ] =
+                 NewYou.Audit.EvidenceObligation
+                 |> Ash.Query.filter(
+                   case_id == ^source.purchase_id and
+                     evidence_type == :fixture_commercial_case_disclosed
+                 )
+                 |> Ash.Query.sort(source_occurred_at: :desc)
+                 |> Ash.read!(authorize?: false)
+
+        assert actor == fixture.actor.id
+
+        ingest.("342001000000000002")
+        ambiguous = open.(120)
+        refute ambiguous =~ "case-dispute-match"
+        assert ambiguous =~ "Dispute match unresolved"
+      end)
+    end)
+  end
+
   test "provider-backed Finance and Support routes stay read-only in English and Afrikaans" do
     with_operator_entry(fn ->
       with_dispute_fixture_key(fn fixture ->
@@ -5164,6 +5247,7 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
 
         finance_af_body = html_response(finance_af, 200)
         assert finance_af_body =~ "Finansiesiening"
+        assert finance_af_body =~ "Planlewering ongeverifieer"
         assert finance_af_body =~ "slegs-lees"
         assert get_resp_header(finance_af, "cache-control") == ["no-store"]
         assert get_resp_header(finance_af, "referrer-policy") == ["no-referrer"]
@@ -5195,6 +5279,9 @@ defmodule NewYou.Commerce.PaystackRefundSourceTest do
 
         for hidden <- [
               "Accepted allocation",
+              "case-dispute-match",
+              "Accepted disclosure reference",
+              "Payment verified (UTC)",
               "Qualified primary collection",
               "Additional collection evidence",
               "case-propose",
