@@ -20,8 +20,7 @@ defmodule NewYou.FP004Lab.RemedyObservationProof do
         {:fp005_terminal_fixture, case_ref, plan},
         {:commerce_commit_fixture, obligation, plan},
         receipts
-      )
-      when is_list(receipts) do
+      ) do
     case @originals do
       %{^case_ref => {^obligation, ^plan}} -> reconcile_evidence(plan, obligation, receipts)
       _ -> :no_established_obligation
@@ -32,6 +31,15 @@ defmodule NewYou.FP004Lab.RemedyObservationProof do
 
   defp reconcile_evidence(plan, obligation, receipts) do
     settled = {:commerce_settled_fixture, obligation, plan}
-    if settled in receipts, do: {:settled, plan}, else: {:owed, plan}
+    if settled_in?(receipts, settled, false), do: {:settled, plan}, else: {:owed, plan}
   end
+
+  # Only a complete collection can corroborate settlement. Its absence does
+  # not undo the independently established commitment to the original Plan.
+  defp settled_in?([], _, found), do: found
+
+  defp settled_in?([receipt | rest], expected, found),
+    do: settled_in?(rest, expected, found or receipt == expected)
+
+  defp settled_in?(_, _, _), do: false
 end
