@@ -8,7 +8,7 @@
     "WELL-341"
   ],
   "implementation_revision": {
-    "git_sha": "175da1cefd41c4fcf24f953bc7922ccd67a63f5c",
+    "git_sha": "790310b70f736d454e2780c55c1e060390057abd",
     "semantics": "FP-003 VS-03 T01 and T02. TEST only. DEC-331 keeps ordinary refunds open after first save."
   },
   "sources": [
