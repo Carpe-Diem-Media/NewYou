@@ -5,6 +5,10 @@ defmodule NewYou.Labs.FP003.SyntheticScoringBoundaryProof do
 
   alias NewYou.Labs.FP003.SyntheticScoringBoundary, as: Boundary
 
+  defmodule UnexpectedContainer do
+    defstruct [:payload]
+  end
+
   @fixture %{
     kind: :fictional_fixture,
     version: "fixture-v1",
@@ -60,6 +64,21 @@ defmodule NewYou.Labs.FP003.SyntheticScoringBoundaryProof do
     end
 
     assert Boundary.lookup(Map.put(@request, :feedback, true), @fixture) == {:error, :unavailable}
+  end
+
+  test "rejects a struct in place of the question map" do
+    questions = %UnexpectedContainer{payload: @fixture.questions}
+    assert Boundary.lookup(@request, %{@fixture | questions: questions}) == {:error, :unavailable}
+  end
+
+  test "rejects a struct in place of the vector map" do
+    vectors = %UnexpectedContainer{payload: @fixture.vectors}
+    assert Boundary.lookup(@request, %{@fixture | vectors: vectors}) == {:error, :unavailable}
+  end
+
+  test "rejects a struct in place of the answer map" do
+    answers = %UnexpectedContainer{payload: @request.answers}
+    assert Boundary.lookup(%{@request | answers: answers}, @fixture) == {:error, :unavailable}
   end
 
   test "rejects malformed fixture vectors and fixture metadata instead of deriving scores" do

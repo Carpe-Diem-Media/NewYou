@@ -6,6 +6,8 @@ defmodule NewYou.Labs.FP003.SyntheticScoringBoundary do
 
   @unavailable {:error, :unavailable}
 
+  defguardp plain_map?(value) when is_map(value) and not is_map_key(value, :__struct__)
+
   def lookup(
         %{version: version, locale: locale, answers: answers} = request,
         %{
@@ -16,12 +18,15 @@ defmodule NewYou.Labs.FP003.SyntheticScoringBoundary do
         } =
           fixture
       )
-      when map_size(request) == 3 and map_size(fixture) == 4 and
+      when plain_map?(request) and map_size(request) == 3 and
+             plain_map?(fixture) and map_size(fixture) == 4 and
              locale in ["en", "af"] and
              is_binary(version) and byte_size(version) in 1..64 and
              is_binary(fixture_version) and byte_size(fixture_version) in 1..64 and
              version == fixture_version and
-             map_size(answers) == 2 and map_size(questions) == 2 and map_size(vectors) in 1..4 do
+             plain_map?(answers) and map_size(answers) == 2 and
+             plain_map?(questions) and map_size(questions) == 2 and
+             plain_map?(vectors) and map_size(vectors) in 1..4 do
     with true <- Enum.all?(questions, fn {id, options} -> label?(id) and options?(options) end),
          [{left_id, left}, {right_id, right}] <- Enum.sort(questions),
          true <- Enum.all?(vectors, &fixture_entry?(&1, left, right)),
