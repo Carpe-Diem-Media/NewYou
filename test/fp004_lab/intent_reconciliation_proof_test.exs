@@ -50,27 +50,46 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
       assert {:ok, ^both} = IntentReconciliationProof.record(both, @first, @original)
       assert {:ok, ^both} = IntentReconciliationProof.record(both, @later, @replacement)
 
-      assert IntentReconciliationProof.observe(both, @later, {:fixture_scope, @original}) ==
+      assert IntentReconciliationProof.observe(both, @later, {:fixture_scope, @first, @original}) ==
                {:unresolved, :fixture_scope_unavailable}
+    end
+
+    test "two actions with identical contact and content still require distinct source observations" do
+      twin = {:fixture_origin, :action_three, :fixture_role}
+      {:ok, first} = IntentReconciliationProof.record(%{}, @first, @original)
+      {:ok, both} = IntentReconciliationProof.record(first, twin, @original)
+
+      assert IntentReconciliationProof.observe(both, twin, {:fixture_scope, @first, @original}) ==
+               {:unresolved, :fixture_scope_unavailable}
+
+      assert IntentReconciliationProof.observe(both, twin, {:fixture_scope, @original}) ==
+               {:unresolved, :fixture_scope_unavailable}
+
+      assert IntentReconciliationProof.observe(both, twin, {:fixture_scope, twin, @original}) ==
+               {:unresolved, :fixture_scope_matches}
     end
 
     test "a missing, stale or withdrawn scope keeps the recorded obligation unresolved" do
       {:ok, ledger} = IntentReconciliationProof.record(%{}, @first, @original)
 
-      assert IntentReconciliationProof.observe(ledger, @first, {:fixture_scope, @original}) ==
+      assert IntentReconciliationProof.observe(
+               ledger,
+               @first,
+               {:fixture_scope, @first, @original}
+             ) ==
                {:unresolved, :fixture_scope_matches}
 
       for observation <- [
             nil,
             :fixture_scope_withdrawn,
             {:stale, :prior_fixture_receipt},
-            {:fixture_scope, @replacement}
+            {:fixture_scope, @later, @replacement}
           ] do
         assert IntentReconciliationProof.observe(ledger, @first, observation) ==
                  {:unresolved, :fixture_scope_unavailable}
       end
 
-      assert IntentReconciliationProof.observe(%{}, @first, {:fixture_scope, @original}) ==
+      assert IntentReconciliationProof.observe(%{}, @first, {:fixture_scope, @first, @original}) ==
                {:error, :unavailable}
 
       assert {:ok, ^ledger} = IntentReconciliationProof.record(ledger, @first, @original)
@@ -78,7 +97,7 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
 
     test "even a recorded inert acknowledgement is not a current scope observation" do
       {:ok, ledger} = IntentReconciliationProof.record(%{}, @first, @original)
-      binding = {:fixture_subject, :episode_one, :version_one}
+      binding = AckBinding.new().current
       {:ok, shown} = AckBinding.record_display(AckBinding.new(), binding)
       {:ok, acknowledged} = AckBinding.acknowledge(shown, binding)
 
