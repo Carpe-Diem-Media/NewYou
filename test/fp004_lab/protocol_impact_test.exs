@@ -13,6 +13,8 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
       Protocol
     }
 
+    alias NewYou.FP004Lab.PlanRequestWitness, as: Request
+
     require Ash.Query
 
     setup_all do
@@ -201,6 +203,7 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
                ContinuingHandoffProof.prepare(s.subject, s.credentials, scope, owner, 1, first.id)
 
       assert {:ok, :fixture_match} = original_handoff.(s.subject, s.credentials)
+      terminal = close_original_request(s, original_handoff)
       assert :ok = Protocol.approve(scope, owner, 2, expiry)
       assert :ok = Protocol.activate(scope, owner, 2)
       assert {:ok, second} = Protocol.evaluate(scope, owner, 2, :a, :not_requested)
@@ -238,6 +241,7 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
                )
 
       assert {:ok, :fixture_match} = replacement_handoff.(s.subject, s.credentials)
+      assert_terminal_and_fresh_request(s, terminal, original_handoff, replacement_handoff)
       assert {:error, :denied} = original_handoff.(s.subject, s.credentials)
       assert {:ok, :current} = current.(s.subject, s.credentials)
       assert {:ok, {:stale, ^old_id}} = impact.(s.subject, s.credentials)
@@ -249,6 +253,47 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
       assert {:error, :denied} = original_handoff.(s.subject, s.credentials)
       assert {:ok, history} = Protocol.history(scope, owner)
       assert MapSet.new(history) == MapSet.new([first, second])
+    end
+
+    defp close_original_request(s, current) do
+      ref = {:fixture_plans_reference, s.subject, :fixture_original_request}
+      {:ok, pending} = Request.admit(Request.new(s.subject), ref)
+      assert {:ok, seen} = Request.observe(pending, ref, :handoff, current, s.credentials)
+      assert {:ok, terminal} = Request.close(seen, ref)
+      terminal
+    end
+
+    defp assert_terminal_and_fresh_request(s, terminal, prior, renewed) do
+      original = :fixture_original_request
+      fresh = :fixture_separate_request
+      original_ref = {:fixture_plans_reference, s.subject, original}
+      fresh_ref = {:fixture_plans_reference, s.subject, fresh}
+
+      for event <- [:handoff, :late_completion] do
+        assert {:blocked, :terminal, ^terminal} =
+                 Request.observe(terminal, original_ref, event, renewed, s.credentials)
+      end
+
+      assert {:error, :unavailable} = Request.admit(terminal, original_ref)
+
+      assert {:error, :unavailable} =
+               Request.observe(terminal, fresh_ref, :handoff, renewed, s.credentials)
+
+      assert {:error, :unavailable} =
+               Request.admit(terminal, {:fixture_plans_reference, :unrelated, fresh})
+
+      assert {:ok, admitted} = Request.admit(terminal, fresh_ref)
+
+      assert {:error, :unavailable} =
+               Request.observe(admitted, fresh_ref, :handoff, prior, s.credentials)
+
+      assert {:ok, observed} =
+               Request.observe(admitted, fresh_ref, :handoff, renewed, s.credentials)
+
+      assert observed.refs == %{original => :terminal, fresh => :handoff_observed}
+
+      assert {:blocked, :terminal, ^observed} =
+               Request.observe(observed, original_ref, :late_completion, renewed, s.credentials)
     end
   end
 end
