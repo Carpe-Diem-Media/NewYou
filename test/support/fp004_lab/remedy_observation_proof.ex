@@ -39,7 +39,7 @@ defmodule NewYou.FP004Lab.RemedyObservationProof do
   defp settled_in?([], _, found), do: found
 
   defp settled_in?([receipt | rest], expected, found),
-    do: settled_in?(rest, expected, found or receipt == expected)
+    do: settled_in?(rest, expected, found or receipt === expected)
 
   defp settled_in?(_, _, _), do: false
 end
