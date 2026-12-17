@@ -121,6 +121,7 @@ defmodule NewYouWeb.OperationsLive do
               <div :if={@attention} class="desk__tabs">
                 <button
                   :for={filter <- ["All", "Needs attention"]}
+                  type="button"
                   aria-pressed={to_string(filter == @filter)}
                   phx-click="filter"
                   phx-value-filter={filter}
