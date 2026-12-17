@@ -4,7 +4,7 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
     alias NewYou.{Commerce, Entitlements, Identity}
     alias NewYou.Commerce.{PaymentConsequence, SyntheticCorrections}
     alias NewYou.Entitlements.PlanRight
-    alias NewYou.FP004Lab.{HeldRight, OrderedRace}
+    alias NewYou.FP004Lab.{HeldRight, OrderedRace, Protocol}
     alias NewYou.Privacy.SyntheticSuppression
     alias NewYou.Proof.{P805, PlanPaymentObservation}
 
@@ -80,6 +80,63 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
         assert identity(remaining) == identity(sibling)
         assert Ash.get!(PaymentConsequence, grant, authorize?: false).fulfilled_at == acknowledged
         assert {:error, :unavailable} = HeldRight.observe(foreign.credentials, grant)
+      end)
+    end
+
+    test "repeating closed protocol outcomes or losing context does not change the original held right" do
+      :ok = Protocol.Fixture.migrate()
+
+      P805.with_credential_fixture(fn ->
+        payer = session()
+        purchase = accept(payer)
+        assert {:ok, _} = Commerce.apply_payment_observation(observation(purchase))
+        assert {:ok, [grant]} = Commerce.open_plan_payment_consequences(purchase.id)
+        assert {:ok, right} = Commerce.deliver_plan_payment_consequence(grant)
+
+        # The protocol is an abstract fixture, not a clinical or participant-bound decision.
+        # Roll its fixed scope back so another test can use the same synthetic identity.
+        completed = make_ref()
+
+        assert {:error, _} =
+                 Ash.transact(Protocol.Scope, fn ->
+                   :ok = Protocol.setup(:scope_a, :owner_a)
+
+                   :ok =
+                     Protocol.approve(
+                       :scope_a,
+                       :owner_a,
+                       1,
+                       DateTime.add(DateTime.utc_now(), 86_400)
+                     )
+
+                   :ok = Protocol.activate(:scope_a, :owner_a, 1)
+                   repeat_protocol_outcomes(payer, grant, right)
+                   send(self(), completed)
+                   {:error, :discard_protocol_fixture}
+                 end)
+
+        assert_received ^completed
+        assert_unchanged_right(payer, grant, right)
+        assert {:ok, []} = SyntheticCorrections.open_consequences(purchase.id)
+      end)
+    end
+
+    test "temporary suspension is not evidence of closure; restoration shows the same original right" do
+      P805.with_credential_fixture(fn ->
+        payer = session()
+        purchase = accept(payer)
+        assert {:ok, _} = Commerce.apply_payment_observation(observation(purchase))
+        assert {:ok, [grant]} = Commerce.open_plan_payment_consequences(purchase.id)
+        assert {:ok, right} = Commerce.deliver_plan_payment_consequence(grant)
+        assert {:ok, :held} = HeldRight.observe(payer.credentials, grant)
+
+        suspended = Ash.update!(right, %{}, action: :suspend_component, authorize?: false)
+        assert suspended.state == :suspended
+        assert {:error, :unavailable} = HeldRight.observe(payer.credentials, grant)
+
+        restored = Ash.update!(suspended, %{}, action: :restore_component, authorize?: false)
+        assert identity(restored) == identity(right)
+        assert {:ok, :held} = HeldRight.observe(payer.credentials, grant)
       end)
     end
 
@@ -225,6 +282,46 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
           assert {:ok, :closed} = read.()
         end
       end)
+    end
+
+    defp repeat_protocol_outcomes(payer, grant, right) do
+      last =
+        Enum.reduce([:a, :b, :c, :d], nil, fn fixture_case, previous ->
+          assert {:ok, decision} =
+                   Protocol.evaluate(
+                     :scope_a,
+                     :owner_a,
+                     1,
+                     fixture_case,
+                     :not_requested,
+                     previous
+                   )
+
+          assert {:ok, ^decision} =
+                   Protocol.evaluate(
+                     :scope_a,
+                     :owner_a,
+                     1,
+                     fixture_case,
+                     :not_requested,
+                     previous
+                   )
+
+          assert_unchanged_right(payer, grant, right)
+          decision.id
+        end)
+
+      assert {:error, :unavailable} =
+               Protocol.evaluate(:scope_a, :owner_a, 1, :a, :unavailable, last)
+
+      assert_unchanged_right(payer, grant, right)
+    end
+
+    defp assert_unchanged_right(payer, grant, right) do
+      assert {:ok, :held} = HeldRight.observe(payer.credentials, grant)
+      assert {:ok, [retained]} = Entitlements.plan_rights(payer.credentials)
+      assert identity(retained) == identity(right)
+      assert retained.state == :held_unconsumed
     end
 
     defp identity(right),

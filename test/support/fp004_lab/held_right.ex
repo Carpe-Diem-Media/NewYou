@@ -64,9 +64,10 @@ defmodule NewYou.FP004Lab.HeldRight do
       cond do
         MapSet.member?(scope.ended_components, :plan) -> :closed
         right && Enum.any?(rights, &(&1.id == right.id)) -> :held
-        right -> :closed
-        is_nil(consequence.fulfilled_at) -> :pending
-        true -> :closed
+        match?(%PlanRight{state: :ended}, right) -> :closed
+        is_nil(right) and is_nil(consequence.fulfilled_at) -> :pending
+        # Temporary invisibility or incomplete owner evidence is not a terminal closure.
+        true -> {:error, :unavailable}
       end
     else
       _ -> {:error, :unavailable}
