@@ -9,6 +9,15 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
     @owed {:commerce_commit_fixture, :obligation_a, @plan}
     @paid {:commerce_settled_fixture, :obligation_a, @plan}
 
+    test "invalid or unavailable settlement collection cannot erase a valid commitment" do
+      for evidence <- [nil, :unavailable, %{}, [@paid | :incomplete]] do
+        assert Proof.observe_receipts(@qualifies, @owed, evidence) == {:owed, @plan}
+        assert Proof.observe_receipts(@qualifies, nil, evidence) == :no_established_obligation
+      end
+
+      assert Proof.observe_receipts(@qualifies, @owed, [@paid]) == {:settled, @plan}
+    end
+
     test "two legitimate Plan sources remain separately reconcilable" do
       plan_b = {:original_purchase_b, :plan_line_b, :zar, 8_500}
       qualified_b = {:fp005_terminal_fixture, :case_b, plan_b}
