@@ -188,7 +188,7 @@ if Mix.env() == :test do
            {:ok, %{binding: ^binding}} <- Publications.eligible_version(author, locale),
            at = now(),
            true <- eligible?(history, at),
-           :ok <- vacant(active, at),
+           :ok <- vacant(active, request.purchase_id, at),
            true <- is_nil(right.claim_id) or (active != nil and active.claim_id == right.claim_id),
            {:ok, row} <- insert_attempt(right, request, at) do
         view(row, binding)
@@ -369,11 +369,16 @@ if Mix.env() == :test do
       Ash.create(Attempt, attrs, action: :start, authorize?: false)
     end
 
-    defp vacant(nil, _), do: :ok
+    defp vacant(nil, _, _), do: :ok
 
-    defp vacant(row, now) do
+    # Only the locked purchase may settle its own due attempt here. Another
+    # purchase's attempt settles through expire/1 under its original purchase
+    # lock; settling it here would invert the purchase, right and attempt order.
+    defp vacant(%{purchase_id: purchase} = row, purchase, now) do
       with false <- DateTime.before?(now, row.deadline),
            do: settle(row)
     end
+
+    defp vacant(_, _, _), do: @denied
   end
 end

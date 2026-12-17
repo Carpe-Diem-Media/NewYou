@@ -894,6 +894,14 @@ defmodule NewYou.Temperament.AttemptsTest do
   end
 
   defp assert_new_admission(p, r, a) do
+    {request, right} = new_purchase(p, r)
+    assert {:ok, b} = Temperament.start_attempt(p.credentials, request)
+    assert b.id != a.id
+    assert Ash.get!(Attempt, b.id, authorize?: false).right_id == right.id
+  end
+
+  # An independently paid purchase B and its own original right Y, through owners.
+  defp new_purchase(p, r) do
     Offers.publish!(:assessment)
     auth = Offers.parties(Offers.verified_party(), p)
 
@@ -904,11 +912,87 @@ defmodule NewYou.Temperament.AttemptsTest do
     assert {:ok, consequence} = AssessmentAdmissions.open_credit_consequence(accepted.purchase_id)
     assert {:ok, right} = Entitlements.SyntheticAssessmentCredit.grant(consequence)
     assert :ok = AssessmentAdmissions.acknowledge_credit(consequence)
-    request = %{r | purchase_id: accepted.purchase_id, operation_id: Ecto.UUID.generate()}
-    assert {:ok, b} = Temperament.start_attempt(p.credentials, request)
-    assert b.id != a.id
-    assert Ash.get!(Attempt, b.id, authorize?: false).right_id == right.id
+    {%{r | purchase_id: accepted.purchase_id, operation_id: Ecto.UUID.generate()}, right}
   end
+
+  test "MG-341-05 cross-purchase admission leaves a due original attempt to its own source" do
+    P813HoldFixture.with_fixture(fn finance ->
+      paid_attempt(3600, fn p, r, f ->
+        assert {:ok, a} = Temperament.start_attempt(p.credentials, r)
+
+        assert {:ok, _} =
+                 Temperament.save_progress(p.credentials, a.id, edit(a, 0, %{"q1" => "o1"}))
+
+        # Lawful terminal correction of X: an approved, applied and settled refund.
+        assert {:ok, %{refund_id: id}} = approved_refund(finance, f.paid).()
+        refund = Ash.get!(Commerce.FixtureRefund, id, authorize?: false)
+        assert :ok = PaidFixtureBundle.settle!(f.paid, refund)
+        x = credit(p)
+        assert x.state == :ended and x.claim_id
+        shift(a, 721)
+
+        assert [%{state: :active, recovery_required: false, claim_id: cycle} = held] =
+                 rows(Attempt, p)
+
+        assert cycle == x.claim_id
+        {request, y} = new_purchase(p, r)
+        parent = self()
+
+        # Hold the original-source boundary in reconcile/1 lock order:
+        # purchase A and right X first, then attempt A.
+        holder =
+          P805.independent_fixture_task(fn ->
+            Ash.transact(Attempt, fn ->
+              result =
+                Entitlements.locked_attempt_claim(r.purchase_id, {p.account_id, x.id, cycle})
+
+              send(parent, {:held, result})
+
+              receive do
+                :lock_attempt -> :ok
+              after
+                10_000 -> raise "holder timed out"
+              end
+
+              Ash.get(Attempt, a.id, lock: :for_update, authorize?: false)
+            end)
+          end)
+
+        assert_receive {:held, {:error, :obsolete}}, 5_000
+
+        contender =
+          P805.independent_fixture_task(fn ->
+            Temperament.start_attempt(p.credentials, request)
+          end)
+
+        admission = Task.yield(contender, 3_000)
+        send(holder.pid, :lock_attempt)
+        source = Task.await(holder, 15_000)
+        outcome = {admission, source, admission || {:late, Task.await(contender, 15_000)}}
+
+        assert {{:ok, @denied}, {:ok, {:ok, %Attempt{state: :active}}}, {:ok, @denied}} =
+                 outcome
+
+        assert rows(Attempt, p) == [held]
+        assert reload(x) == x
+        assert %{state: :held_unconsumed, claim_id: nil} = reload(y)
+        assert @denied = Temperament.resume_attempt(p.credentials, a.id)
+
+        # The existing original-source path settles A; B is then admissible.
+        assert {:ok, :expired} = Temperament.Attempts.expire(a.id)
+        assert [%{state: :expired, answers: %{"q1" => "o1"}, claim_id: ^cycle}] = rows(Attempt, p)
+        assert reload(x) == x
+        assert {:ok, b} = Temperament.start_attempt(p.credentials, request)
+        assert {:ok, ^b} = Temperament.start_attempt(p.credentials, request)
+        assert Ash.get!(Attempt, b.id, authorize?: false).right_id == y.id
+        assert [%{id: active}] = Enum.filter(rows(Attempt, p), &(&1.state == :active))
+        assert active == b.id
+        assert %{state: :held_unconsumed, claim_id: nil} = reload(y)
+      end)
+    end)
+  end
+
+  defp reload(right), do: Ash.get!(PlanRight, right.id, authorize?: false)
 
   test "AC001/002/007/009/034/043/067/068/069 foreign, malformed and stale calls have no effect" do
     fixture(fn p, r, f ->

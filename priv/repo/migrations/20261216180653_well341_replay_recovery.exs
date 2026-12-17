@@ -21,7 +21,21 @@ defmodule NewYou.Repo.Migrations.Well341ReplayRecovery do
            )
   end
 
+  # The lock is held until the migration transaction commits, so no writer can
+  # record replay evidence or close an obligation between the check and the DDL.
+  # Rows without causal evidence stay as they are and remain safe to roll back.
   def down do
+    execute """
+    DO $$
+    BEGIN
+      LOCK TABLE temperament_attempts IN ACCESS EXCLUSIVE MODE;
+      IF EXISTS (SELECT 1 FROM temperament_attempts WHERE last_edit IS NOT NULL OR state = 'closed') THEN
+        RAISE EXCEPTION 'retained Assessment replay requires forward recovery';
+      END IF;
+    END
+    $$
+    """
+
     drop_if_exists constraint(:temperament_attempts, :attempt_unclaimed)
 
     create constraint(:temperament_attempts, :attempt_unclaimed,
