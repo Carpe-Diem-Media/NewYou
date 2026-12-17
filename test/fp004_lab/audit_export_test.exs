@@ -12,6 +12,16 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
       :ok
     end
 
+    test "receipt byte counts must be nonnegative integers within the reported size" do
+      assert ExportAudit.outcome(0, 8) == :none
+      assert ExportAudit.outcome(3, 8) == :partial
+      assert ExportAudit.outcome(8, 8) == :complete
+
+      for {count, size} <- [{-1, -1}, {0, -1}, {9, 8}, {3.5, 8}, {:unknown, :unknown}] do
+        assert ExportAudit.outcome(count, size) == {:error, :mismatch}
+      end
+    end
+
     defp ready do
       c = FP004Lab.Fixture.subject()
       {:ok, _} = FP004Lab.write(c.subject, c.credentials, c.input)
