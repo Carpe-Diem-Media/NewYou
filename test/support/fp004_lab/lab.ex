@@ -267,6 +267,32 @@ defmodule NewYou.FP004Lab do
     end)
   end
 
+  @doc "Authorized TEST form view; basis includes erased history but returns only active assertions."
+  def form_snapshot(subject, credentials, operation) do
+    with true <- NewYou.Repo.in_transaction?(),
+         {:ok, a} <- authorized(subject, credentials),
+         {:ok, history} <- events(subject) do
+      visible = active(history)
+
+      head =
+        case List.last(history) do
+          nil -> 0
+          event -> event.version
+        end
+
+      basis = {subject, a.generation, head, Enum.map(visible, & &1.id)}
+
+      token =
+        :sha256
+        |> :crypto.hash(:erlang.term_to_binary(basis))
+        |> Base.url_encode64(padding: false)
+
+      {:ok, visible, token, Enum.any?(history, &(&1.operation_id == operation))}
+    else
+      _ -> {:error, :denied}
+    end
+  end
+
   @doc "An ephemeral TEST revision, usable inside the caller's transaction only."
   def fixture_basis(subject, credentials) do
     with true <- NewYou.Repo.in_transaction?(),
@@ -291,9 +317,22 @@ defmodule NewYou.FP004Lab do
          {:ok, events} <- events(subject),
          {:ok, attrs} <- payload(input, scope) do
       case Enum.find(events, &(&1.operation_id == attrs.operation_id)) do
-        nil -> append_active(authority, attrs, events) |> remember_trigger(authority)
-        existing -> replay(existing, attrs)
+        nil ->
+          reserve_event(authority, attrs, events)
+
+        existing ->
+          replay(existing, attrs)
       end
+    end
+  end
+
+  defp reserve_event(authority, attrs, events) do
+    receipt = NewYou.FP004Lab.FormReceipt.for_operation(authority.subject_id, attrs.operation_id)
+
+    case Ash.exists(receipt, authorize?: false) do
+      {:ok, true} -> {:error, :replay_mismatch}
+      {:ok, false} -> append_active(authority, attrs, events) |> remember_trigger(authority)
+      {:error, _} = error -> error
     end
   end
 
