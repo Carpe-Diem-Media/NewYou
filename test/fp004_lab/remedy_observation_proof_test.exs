@@ -9,6 +9,29 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
     @owed {:commerce_commit_fixture, :obligation_a, @plan}
     @paid {:commerce_settled_fixture, :obligation_a, @plan}
 
+    test "two legitimate Plan sources remain separately reconcilable" do
+      plan_b = {:original_purchase_b, :plan_line_b, :zar, 8_500}
+      qualified_b = {:fp005_terminal_fixture, :case_b, plan_b}
+      owed_b = {:commerce_commit_fixture, :obligation_b, plan_b}
+      settled_b = {:commerce_settled_fixture, :obligation_b, plan_b}
+
+      assert Proof.observe(qualified_b, owed_b, settled_b) == {:settled, plan_b}
+      assert Proof.observe(qualified_b, owed_b, @paid) == {:owed, plan_b}
+      assert Proof.observe(@qualifies, @owed, settled_b) == {:owed, @plan}
+      assert Proof.observe(qualified_b, @owed, settled_b) == :no_established_obligation
+    end
+
+    test "duplicate and reordered observations cannot undo an exact settlement in the evidence set" do
+      receipts = [:provider_accepted, @paid, :provider_timeout, @paid]
+      assert Proof.observe_receipts(@qualifies, @owed, receipts) == {:settled, @plan}
+
+      assert Proof.observe_receipts(@qualifies, @owed, Enum.reverse(receipts)) ==
+               {:settled, @plan}
+
+      assert Proof.observe_receipts(@qualifies, @owed, [:provider_timeout]) == {:owed, @plan}
+      assert Proof.observe_receipts(@qualifies, nil, receipts) == :no_established_obligation
+    end
+
     test "neither a health status nor a provisional result establishes an obligation" do
       for input <- [
             nil,

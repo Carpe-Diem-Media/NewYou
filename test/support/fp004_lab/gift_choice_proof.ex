@@ -42,6 +42,14 @@ defmodule NewYou.FP004Lab.GiftChoiceProof do
   defp transition(:not_started, event, _) when event in [:access_lost, :account_deleted],
     do: {:ok, {:needs_review, event, nil, nil}}
 
+  defp transition({:needs_review, why, origin, due} = state, event, _)
+       when why in [:access_lost, :account_deleted, :access_lost_and_account_deleted] and
+              event in [:access_lost, :account_deleted] do
+    if event == why or why == :access_lost_and_account_deleted,
+      do: {:ok, state},
+      else: {:ok, {:needs_review, :access_lost_and_account_deleted, origin, due}}
+  end
+
   defp transition({:open, _, deadline}, :check_no_response, at) when at >= deadline,
     do: {:review, :commerce_closeout_evidence_required}
 

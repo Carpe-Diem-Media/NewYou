@@ -8,6 +8,24 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
     @dietitian {:fixture_dietitian, @case, :current}
     @approver {:fixture_clinical_approver, @case, :current}
 
+    test "a still-uncertain referral remains open for the clinical approver to resolve" do
+      {:ok, referred} = OutcomeReviewRoutingProof.route(%{}, @dietitian, {@case, 1}, :uncertain)
+
+      assert {:ok, ^referred} =
+               OutcomeReviewRoutingProof.route(referred, @approver, {@case, 2}, :uncertain)
+
+      assert {:ok, reviewed} =
+               OutcomeReviewRoutingProof.route(
+                 referred,
+                 @approver,
+                 {@case, 2},
+                 {:classified, :insufficient_information}
+               )
+
+      assert {:error, :unavailable} =
+               OutcomeReviewRoutingProof.route(reviewed, @approver, {@case, 2}, :uncertain)
+    end
+
     test "either scoped reviewer may record any of the four preclassified outcomes" do
       for reviewer <- [@dietitian, @approver],
           outcome <- [
