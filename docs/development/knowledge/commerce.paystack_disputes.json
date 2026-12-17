@@ -4,10 +4,11 @@
   "purpose": "Record authenticated Paystack TEST dispute evidence and coordinate source-specific correction through Commerce and Entitlements.",
   "implementing_tickets": [
     "WELL-195",
-    "WELL-262"
+    "WELL-262",
+    "WELL-259"
   ],
   "implementation_revision": {
-    "git_sha": "da412573c03d865d2c443538f8baf24c997eef81",
+    "git_sha": "0947c602f487bf45add304215642f30748ba5c72",
     "semantics": "Controlled TEST dispute admission, source-bound TEST terminal qualification, one Commerce aggregate precedence reflected by Entitlements, bounded read/restart recovery, terminal contradiction fencing, and source-specific correction. Signed DEV dispute webhooks return HTTP 400 for every charge.dispute event and create no receipt, case, effect, or job. DEV dispute reads are denied before case reservation, legacy campaign reservation, and Finch. Request construction precedes reservation; stale expected rounds are rejected under the locked case before allowance mutation, and reservations still commit before I/O. Controlled synthetic TEST ingress and loopback reconciliation remain available. Restoration rechecks payer and recipient privacy before dispute-right mutation, delayed original Plan delivery, and every hosted component materialized under restored authority. A privacy-withheld hosted bundle leaves its admission unreconciled and consequence outstanding. Final loss ends only the affected right, including when delivery occurs later. A processed refund remains evidence until Entitlements applies the right transition. Partial bundle amounts remain unresolved without qualified component adjudication. Effective dispute access reads select the distinct persisted qualified_effect set in one bounded-result SQL statement, preserving the existing end > suspend > pending restore > none > correction > restore precedence across a single snapshot. Pending receipt and competing-correction fence checks remain owner-derived. The operator projection caps its displayed case list separately; the decisive access effect is never truncated by that display limit."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -34,7 +35,7 @@
     {
       "domain": "NewYou.Audit",
       "interface": "FixtureDisputeDisclosureEvidence.record_in_transaction/4",
-      "ownership": "Records the exact actor, purpose, source and deadline field set for TEST disclosure.",
+      "ownership": "Records the exact actor, purpose, source and disclosure field set for TEST attention and exception reads.",
       "source_ids": [
         "audit",
         "audit_writer",
@@ -102,6 +103,20 @@
       "caller_boundary": "TEST projection requires current Finance and Audit grants and current Privacy purpose.",
       "source_ids": [
         "audit",
+        "projection"
+      ]
+    },
+    {
+      "domain": "NewYou.Commerce",
+      "resource": "NewYou.Commerce.PaystackDisputeException",
+      "actions": [
+        "retain",
+        "read"
+      ],
+      "caller_boundary": "TEST-only retention and scoped disclosure. No payment, case or entitlement authority.",
+      "source_ids": [
+        "exception",
+        "evidence",
         "projection"
       ]
     }
@@ -225,6 +240,33 @@
         "campaign_transport_tests",
         "dev_webhook_proof"
       ]
+    },
+    {
+      "module": "NewYou.Commerce.FixtureDisputeProjection",
+      "function": "discover_exceptions",
+      "arity": 4,
+      "visibility": "internal",
+      "arguments": [
+        "session credentials",
+        "Finance scope",
+        "Privacy purpose",
+        "Audit scope"
+      ],
+      "returns": [
+        "up to 20 opaque TEST exception IDs in UUID order or evidence_unavailable"
+      ],
+      "side_effects": [
+        "Commits paystack_exception_ids_v1 disclosure before returning IDs."
+      ],
+      "caller_constraints": [
+        "Synthetic TEST only. Pass the last UUID to discover_exceptions/5 for the next page. Scope both grants and current purpose to exception_index_id/0. Opening an ID through read_paystack/5 requires separate exact-record authority, including when the provider ID is missing."
+      ],
+      "source_ids": [
+        "projection",
+        "privacy",
+        "audit",
+        "audit_writer"
+      ]
     }
   ],
   "persistence": [
@@ -263,6 +305,32 @@
       "source_ids": [
         "deadline_migration"
       ]
+    },
+    {
+      "migration": "priv/repo/migrations/20261214094054_well259_dispute_attention.exs",
+      "tables": [
+        "commerce_paystack_dispute_exceptions",
+        "audit_fixture_dispute_disclosures"
+      ],
+      "constraints": [
+        "paystack_dispute_exception_shape",
+        "audit_fixture_dispute_disclosures_field_set"
+      ],
+      "source_ids": [
+        "attention_migration"
+      ]
+    },
+    {
+      "migration": "priv/repo/migrations/20261214125109_well259_exception_discovery.exs",
+      "tables": [
+        "audit_fixture_dispute_disclosures"
+      ],
+      "constraints": [
+        "audit_fixture_dispute_disclosures_field_set"
+      ],
+      "source_ids": [
+        "discovery_migration"
+      ]
     }
   ],
   "request_flow": [
@@ -272,6 +340,16 @@
         "evidence",
         "reconcile",
         "case"
+      ]
+    },
+    {
+      "summary": "Signed TEST disputes enter before body parsing. The owner checks the environment and integration, then retains matched evidence or a restricted exception before HTTP 200. The scoped read returns status, deadline classification, manual Dashboard response and up to 20 observations for a bound case.",
+      "source_ids": [
+        "phoenix_receiver",
+        "webhook_ingress",
+        "evidence",
+        "exception",
+        "projection"
       ]
     }
   ],
@@ -402,6 +480,14 @@
         "case",
         "tests"
       ]
+    },
+    {
+      "summary": "Reject duplicate JSON members recursively before qualifying signed evidence or retaining any exception.",
+      "source_ids": [
+        "decoder",
+        "evidence",
+        "phoenix_receiver"
+      ]
     }
   ],
   "concurrency": [
@@ -495,7 +581,9 @@
         "a Commerce-qualified Paystack payment is restored by a won dispute",
         "a Commerce-qualified Paystack payment ends on a lost dispute and stale success replays",
         "Paystack TEST receipts qualify only against the exact claimed dispatch",
-        "qualified dispute effect reads stay bounded beyond the operator case limit"
+        "qualified dispute effect reads stay bounded beyond the operator case limit",
+        "signed TEST ingress acknowledges only committed matched or restricted dispute evidence",
+        "deadline attention requires current Finance, Privacy and Audit authority"
       ],
       "proves": "Synthetic TEST source binding, qualified terminal evidence, one Commerce aggregate precedence projected consistently to visibility and Entitlements, terminal contradiction fencing, privacy-guarded rights mutation, component convergence, and bounded AshOban recovery through Commerce and Entitlements. A 26-case regression puts the decisive lost effect outside the displayed 25 rows and checks the single-query effect result, the unlocked Entitlements visibility path, and the operator projection; the existing precedence and pending/fence guards remain in place.",
       "limits": "Does not establish Paystack empirical behavior, provider ordering, sandbox support, or provider-stage qualification.",
@@ -508,7 +596,10 @@
         "webhook_ingress",
         "rights",
         "refund",
-        "dispute_projection_test"
+        "dispute_projection_test",
+        "exception",
+        "projection",
+        "phoenix_receiver"
       ]
     },
     {
@@ -602,6 +693,25 @@
         "rights",
         "commerce"
       ]
+    },
+    {
+      "path": "test/new_you/commerce/paystack_refund_source_test.exs",
+      "cases": [
+        "signed ambiguous dispute JSON is rejected before any ownership decision",
+        "independent signed deliveries retain one unbound exception and recover before ACK",
+        "competing first dispute bindings preserve only the winning payment and effect",
+        "scoped Finance discovers an opaque exception and opens missing-ID work separately"
+      ],
+      "proves": "Signed duplicate members fail in both orders. Independent PostgreSQL contenders retain one exception per digest and bind a disputed identity to one payment only. Replay after commit and before ACK converges. Index and detail scopes are separate.",
+      "limits": "Synthetic TEST evidence only. Dashboard response remains manual.",
+      "source_ids": [
+        "tests",
+        "projection",
+        "exception",
+        "evidence",
+        "decoder",
+        "audit_writer"
+      ]
     }
   ],
   "safe_extensions": [
@@ -622,7 +732,7 @@
   ],
   "reuse": [
     {
-      "summary": "REUSE — At Store source revision 949821ac589addb6e595f6333370ed65cf8d5ef7, reuse only generic verified-evidence identity patterns: lib/store/payments/provider_event.ex#Store.Payments.ProviderEvent (identity and :ingest, lines 56–90), lib/store/payments/observation_evidence.ex#record/2 (lines 8–53), and test/store/payments/provider_observation_test.exs#Store.Payments.ProviderObservationTest (exact target matching and unresolved outcomes). NewYou owns its receipts and semantics; the corresponding NewYou proof is “authenticated Paystack dispute evidence is durable, replay safe, and fences refunds” and “equal purchases remain separate when one is disputed and the other refunded.” NewYou persistence is in priv/repo/migrations/20261205144846_well195_paystack_dispute_receipts.exs and priv/repo/migrations/20261205145310_well195_paystack_dispute_cases.exs. Store dispute business semantics are not reused as-is.",
+      "summary": "REUSE \u2014 At Store source revision 949821ac589addb6e595f6333370ed65cf8d5ef7, reuse only generic verified-evidence identity patterns: lib/store/payments/provider_event.ex#Store.Payments.ProviderEvent (identity and :ingest, lines 56\u201390), lib/store/payments/observation_evidence.ex#record/2 (lines 8\u201353), and test/store/payments/provider_observation_test.exs#Store.Payments.ProviderObservationTest (exact target matching and unresolved outcomes). NewYou owns its receipts and semantics; the corresponding NewYou proof is \u201cauthenticated Paystack dispute evidence is durable, replay safe, and fences refunds\u201d and \u201cequal purchases remain separate when one is disputed and the other refunded.\u201d NewYou persistence is in priv/repo/migrations/20261205144846_well195_paystack_dispute_receipts.exs and priv/repo/migrations/20261205145310_well195_paystack_dispute_cases.exs. Store dispute business semantics are not reused as-is.",
       "source_ids": [
         "store_assessment",
         "evidence",
@@ -634,7 +744,7 @@
       ]
     },
     {
-      "summary": "EXTEND — At Store source revision 949821ac589addb6e595f6333370ed65cf8d5ef7, extend the provider-event, receipt-first and known-reference patterns from lib/store/payments/provider_event.ex#Store.Payments.ProviderEvent, lib/store/payments/webhook_receipt.ex#Store.Payments.WebhookReceipt (ingest and idempotency, lines 100–152 and 218–246), and lib/store/payments/refunds.ex#process_refund_webhook_receipt/2 and ingest_provider_event/4 (lines 157–183 and 346–363) with NewYou minimized source-bound dispute observations and bounded AshOban read/delivery triggers. NewYou tests “reservation commit process loss recovers through the generated worker,” “AshOban recovers a known dispute read after restart when no read job exists,” and “AshOban stops dispute reads after six rounds, including after restart” prove NewYou recovery. Do not inherit Store Paystack verification or claim Store workers prove NewYou recovery. NewYou persistence is linked to the dispute receipt, case, and bound-read-history migrations.",
+      "summary": "EXTEND \u2014 At Store source revision 949821ac589addb6e595f6333370ed65cf8d5ef7, extend the provider-event, receipt-first and known-reference patterns from lib/store/payments/provider_event.ex#Store.Payments.ProviderEvent, lib/store/payments/webhook_receipt.ex#Store.Payments.WebhookReceipt (ingest and idempotency, lines 100\u2013152 and 218\u2013246), and lib/store/payments/refunds.ex#process_refund_webhook_receipt/2 and ingest_provider_event/4 (lines 157\u2013183 and 346\u2013363) with NewYou minimized source-bound dispute observations and bounded AshOban read/delivery triggers. NewYou tests \u201creservation commit process loss recovers through the generated worker,\u201d \u201cAshOban recovers a known dispute read after restart when no read job exists,\u201d and \u201cAshOban stops dispute reads after six rounds, including after restart\u201d prove NewYou recovery. Do not inherit Store Paystack verification or claim Store workers prove NewYou recovery. NewYou persistence is linked to the dispute receipt, case, and bound-read-history migrations.",
       "source_ids": [
         "store_assessment",
         "evidence",
@@ -648,7 +758,7 @@
       ]
     },
     {
-      "summary": "COMPOSE — At Store source revision 949821ac589addb6e595f6333370ed65cf8d5ef7, compose the generic source-convergence validation in lib/store/entitlements/source_convergence.ex#derive_locked_source_state/2 and test/store/entitlements/source_convergence_validator_test.exs#Store.Entitlements.SourceConvergenceValidatorTest (including fail-closed source identity cases) through NewYou Commerce’s purchase-locked refund/dispute fence and Entitlements’ source-specific right actions. NewYou tests “the Paystack correction fence holds dispute-first and refund-first orderings,” “competing refund and terminal disagreement preserve the refund fence,” and “an ambiguous dispute after a refund claim withholds grants without suspending rights” cover the composed behavior. NewYou persistence is in the Paystack dispute consequence and qualified-effect migrations; Store source-convergence rules are not imported as business authority.",
+      "summary": "COMPOSE \u2014 At Store source revision 949821ac589addb6e595f6333370ed65cf8d5ef7, compose the generic source-convergence validation in lib/store/entitlements/source_convergence.ex#derive_locked_source_state/2 and test/store/entitlements/source_convergence_validator_test.exs#Store.Entitlements.SourceConvergenceValidatorTest (including fail-closed source identity cases) through NewYou Commerce\u2019s purchase-locked refund/dispute fence and Entitlements\u2019 source-specific right actions. NewYou tests \u201cthe Paystack correction fence holds dispute-first and refund-first orderings,\u201d \u201ccompeting refund and terminal disagreement preserve the refund fence,\u201d and \u201can ambiguous dispute after a refund claim withholds grants without suspending rights\u201d cover the composed behavior. NewYou persistence is in the Paystack dispute consequence and qualified-effect migrations; Store source-convergence rules are not imported as business authority.",
       "source_ids": [
         "store_assessment",
         "case",
@@ -662,7 +772,7 @@
       ]
     },
     {
-      "summary": "INTRODUCE — At Store source revision 949821ac589addb6e595f6333370ed65cf8d5ef7, introduce the NewYou-owned Paystack dispute-versus-refund lifecycle, minimized receipt/case state, terminal disagreement fence, and unresolved partial-bundle disposition. Store’s priv/repo/migrations/20261010120000_jc_287_provider_observation_evidence.exs (provider-observation fields and indexes), priv/repo/migrations/20260310100000_phase_28_webhook_receipt_evidence_retention.exs (evidence_purged_at), and priv/repo/migrations/20260222162948_phase_05_uniqueness.exs (receipt idempotency) are reference patterns only; no Store dispute lifecycle is copied. NewYou tests “contradictory terminal evidence keeps restored access suspended until explicit qualification,” “contradictory terminal evidence cannot resurrect a lost right,” and “a partial amount equal to a standalone component price stays unresolved and source-bound” establish the NewYou behavior.",
+      "summary": "INTRODUCE \u2014 At Store source revision 949821ac589addb6e595f6333370ed65cf8d5ef7, introduce the NewYou-owned Paystack dispute-versus-refund lifecycle, minimized receipt/case state, terminal disagreement fence, and unresolved partial-bundle disposition. Store\u2019s priv/repo/migrations/20261010120000_jc_287_provider_observation_evidence.exs (provider-observation fields and indexes), priv/repo/migrations/20260310100000_phase_28_webhook_receipt_evidence_retention.exs (evidence_purged_at), and priv/repo/migrations/20260222162948_phase_05_uniqueness.exs (receipt idempotency) are reference patterns only; no Store dispute lifecycle is copied. NewYou tests \u201ccontradictory terminal evidence keeps restored access suspended until explicit qualification,\u201d \u201ccontradictory terminal evidence cannot resurrect a lost right,\u201d and \u201ca partial amount equal to a standalone component price stays unresolved and source-bound\u201d establish the NewYou behavior.",
       "source_ids": [
         "store_assessment",
         "case",
@@ -678,7 +788,7 @@
       ]
     },
     {
-      "summary": "REPLACE — None. Store Paystack dispute semantics and its incomplete provider adapter are not substituted for NewYou Commerce behavior; no Store module or migration replaces a NewYou owner interface. NewYou tests “the Paystack correction fence holds dispute-first and refund-first orderings” and “a partial amount equal to a standalone component price stays unresolved and source-bound” protect the NewYou lifecycle.",
+      "summary": "REPLACE \u2014 None. Store Paystack dispute semantics and its incomplete provider adapter are not substituted for NewYou Commerce behavior; no Store module or migration replaces a NewYou owner interface. NewYou tests \u201cthe Paystack correction fence holds dispute-first and refund-first orderings\u201d and \u201ca partial amount equal to a standalone component price stays unresolved and source-bound\u201d protect the NewYou lifecycle.",
       "source_ids": [
         "store_assessment",
         "case",
@@ -704,21 +814,20 @@
     }
   ],
   "proof_limitations": [
-    "E2c-16 empirical stage ledger: EV-013 — NOT_EXECUTED; no PASS claim.",
-    "E2c-16 empirical stage ledger: EV-032 — NOT_EXECUTED; no PASS claim.",
-    "E2c-16 empirical stage ledger: EV-033 — NOT_EXECUTED; no PASS claim.",
-    "E2c-16 empirical stage ledger: EV-046 — NOT_EXECUTED; no PASS claim.",
-    "E2c-16 empirical stage ledger: EV-049 — NOT_EXECUTED; no PASS claim.",
-    "E2c-16 empirical stage ledger: EV-012 — NOT_EXECUTED; no PASS claim.",
-    "E2c-16 empirical stage ledger: EV-054 — NOT_EXECUTED; no PASS claim.",
-    "E2c-16 empirical stage ledger: EV-030 — NOT_EXECUTED / RELEASE_ONLY; no PASS claim.",
-    "E2c-16 empirical stage ledger: EV-031 — NOT_EXECUTED / RELEASE_ONLY; no PASS claim.",
+    "EV-013/032/046/049 positive dispute sandbox stages only are GOVERNED_NA under WELL-259. Application proofs and conditional release stages remain separate.",
+    "EV-033 dispute sandbox arm only is GOVERNED_NA. Refund resend remains NOT_EXECUTED.",
+    "Master Gate d49212f4-8813-417e-bbaa-c1c602d60169 accepted only PHASE8_NEWYOU_PROOF for EV-012/032/033/046/049. See the v1.0.4 empirical manifest for each scope.",
+    "EV-054 remains partial. Only inbound minimisation, scoped Privacy/Audit and disabled outbound submission have credit.",
+    "E2c-16 empirical stage ledger: EV-030 \u2014 NOT_EXECUTED / RELEASE_ONLY; no PASS claim.",
+    "E2c-16 empirical stage ledger: EV-031 \u2014 NOT_EXECUTED / RELEASE_ONLY; no PASS claim.",
     "Synthetic TEST fixtures and loopback proof do not establish provider behavior, Paystack ordering, or stage qualification.",
     "This descriptive map does not certify current source or replace independent review.",
-    "The audited deadline projection and outcome qualification are synthetic TEST mechanisms; DEV webhook dispute admission remains closed.",
+    "Only synthetic TEST enables the audited attention read and manual Dashboard direction. No outbound evidence builder, genuine DEV reception or production activation.",
     "WELL-262 composes Commerce-qualified synthetic Plan payments with the controlled TEST dispute lifecycle. Receipts are persisted at the receipt boundary, not through signed Paystack ingress, and no provider stage is qualified."
   ],
-  "follow_up_tickets": [],
+  "follow_up_tickets": [
+    "WELL-260"
+  ],
   "sources": [
     {
       "id": "case",
@@ -736,7 +845,7 @@
       "id": "evidence",
       "path": "lib/new_you/commerce/paystack_dispute_evidence.ex",
       "symbol": "NewYou.Commerce.PaystackDisputeEvidence",
-      "sha256": "7261e5e127b8997abc7330d552cedf62f1a83c23b895fcb4a61a1487402b3d5d"
+      "sha256": "49ad85fda7bc62db9e6768a24699ca65cf7f89427377319c811384fcdbf9bafc"
     },
     {
       "id": "reconcile",
@@ -748,7 +857,7 @@
       "id": "observation",
       "path": "lib/new_you/commerce/paystack_dispute_observation.ex",
       "symbol": "NewYou.Commerce.PaystackDisputeObservation",
-      "sha256": "256a9462a462845fa80b79480befa0a7f11d09a06e4b278b1f03a41f56b605ac"
+      "sha256": "3806129ffd160b47c28d95a82354ea725a5cc6d4538603a9c3214410f65c598e"
     },
     {
       "id": "fence",
@@ -772,13 +881,13 @@
       "id": "entitlements",
       "path": "lib/new_you/entitlements.ex",
       "symbol": "NewYou.Entitlements",
-      "sha256": "78c2116a346fe268b505d08c6ec9fb765700f1ef118ad5c0f5f266f67361a664"
+      "sha256": "3d586e2d00fd726e446fb68412b19ab70645a56e602e6dab70480849b59628dd"
     },
     {
       "id": "tests",
       "path": "test/new_you/commerce/paystack_refund_source_test.exs",
       "symbol": "NewYou.Commerce.PaystackRefundSourceTest",
-      "sha256": "9689f91d1576e54b9e4b1a0e5cff782593849ae0feb3c12b85a7be3737be1895"
+      "sha256": "9fde6361c851aea709becfb9d1ff5af46b31f4bb31477b4afe980d0f39c40222"
     },
     {
       "id": "parser_tests",
@@ -850,19 +959,19 @@
       "id": "projection",
       "path": "test/support/commerce/fixture_dispute_projection.ex",
       "symbol": "NewYou.Commerce.FixtureDisputeProjection",
-      "sha256": "f4b53c5782c2301a2158e4acb6ce10525707954b9a593b1c8588b7e187fa6fb1"
+      "sha256": "8116a73ca3c770893f4fd6be16ab5b7f8c27724ccabc8f416fcd6a7a7700939e"
     },
     {
       "id": "audit",
       "path": "lib/new_you/audit/fixture_dispute_disclosure.ex",
       "symbol": "NewYou.Audit.FixtureDisputeDisclosure",
-      "sha256": "cf63f66a737e21b20364a8d11e0f6ed14dbbee6b39960fc664e7baa34de493ed"
+      "sha256": "1d6779bc550958d193f62649fd358366e7331530722f6740922a5d0c69a83c1c"
     },
     {
       "id": "audit_writer",
       "path": "test/support/audit/fixture_dispute_disclosure_evidence.ex",
       "symbol": "NewYou.Audit.FixtureDisputeDisclosureEvidence",
-      "sha256": "e540251516916126307fa9126b738dcbe6f1edf6568a6ad07e52a53ec19a151e"
+      "sha256": "972e1dfa71da91b70b165e3c0bd51b0b6900ada46e308570f0a4eab16742e2cc"
     },
     {
       "id": "privacy",
@@ -874,7 +983,7 @@
       "id": "privacy_test",
       "path": "test/support/privacy/synthetic_suppression.ex",
       "symbol": "NewYou.Privacy.SyntheticSuppression",
-      "sha256": "b3997cdc59daa2f5ed674a2a916869c56b2ecd9b6422bb2a670cc8b8d0c6a2e8"
+      "sha256": "0b2b5b4b30bcdeaa0ead4bdcaa3a9376ed23fe0e6ba3ccce6a6eb69b3ad5272c"
     },
     {
       "id": "deadline_migration",
@@ -892,13 +1001,13 @@
       "id": "commerce",
       "path": "lib/new_you/commerce.ex",
       "symbol": "NewYou.Commerce",
-      "sha256": "63912cf6690b16cbe36fef19a45d44c3f16658e0cdca38d354961dbbbd41f183"
+      "sha256": "b66b593108ca044780ba170a8f84977b356b2a3c3d5ca536d7f32f5350757db8"
     },
     {
       "id": "webhook_ingress",
       "path": "lib/new_you/commerce/hosted_payment_evidence.ex",
       "symbol": "NewYou.Commerce.HostedPaymentEvidence",
-      "sha256": "27753b34c6352131c0d94384730df5b199e4f43c378fbce2098ac5f11e581841"
+      "sha256": "4bd1d898f823e67d611114610dae93ba35a698937b539d98becf54a1cfcea3d3"
     },
     {
       "id": "plan_right",
@@ -910,7 +1019,7 @@
       "id": "dev_webhook_proof",
       "path": "test/proof/well190_dev_checkout.exs",
       "symbol": "NewYou.Proof.DevelopmentCheckout",
-      "sha256": "3a114aaead24107a1ccc31cfff4135a24e1bddd5ddd6f5a3a679eb4369eb31dd"
+      "sha256": "ecb7236be03f323293716ca4427b605c7ad2b08579ff7ae7b43d2f4a2751b826"
     },
     {
       "id": "campaign_transport",
@@ -934,7 +1043,37 @@
       "id": "dispute_projection_test",
       "path": "test/new_you/commerce/paystack_refund_source_test.exs",
       "symbol": "test \"qualified dispute effect reads stay bounded beyond the operator case limit\"",
-      "sha256": "9689f91d1576e54b9e4b1a0e5cff782593849ae0feb3c12b85a7be3737be1895"
+      "sha256": "9fde6361c851aea709becfb9d1ff5af46b31f4bb31477b4afe980d0f39c40222"
+    },
+    {
+      "id": "exception",
+      "path": "lib/new_you/commerce/paystack_dispute_exception.ex",
+      "symbol": "NewYou.Commerce.PaystackDisputeException",
+      "sha256": "99fdcdb6e90f22d1078a154ffeb3afb9f37d2a6a10a6ce161670564f254cca89"
+    },
+    {
+      "id": "attention_migration",
+      "path": "priv/repo/migrations/20261214094054_well259_dispute_attention.exs",
+      "symbol": "NewYou.Repo.Migrations.Well259DisputeAttention",
+      "sha256": "1f0bcc132e7b7505b00c3f9aed9d523a0662026c71d56e8c1082879f1b0fcca9"
+    },
+    {
+      "id": "phoenix_receiver",
+      "path": "lib/new_you_web/paystack_test_webhook.ex",
+      "symbol": "NewYouWeb.PaystackTestWebhook",
+      "sha256": "552ea1c83c4d9fc9cfd74fb733c6dade109cd3036c5f13c9ce00b8f3f4d36818"
+    },
+    {
+      "id": "discovery_migration",
+      "path": "priv/repo/migrations/20261214125109_well259_exception_discovery.exs",
+      "symbol": "NewYou.Repo.Migrations.Well259ExceptionDiscovery",
+      "sha256": "0a8ae38810e95626b0a3fa5e19db49125730ac033876802d45be2e858ad6907a"
+    },
+    {
+      "id": "decoder",
+      "path": "lib/new_you/commerce/paystack_response.ex",
+      "symbol": "NewYou.Commerce.PaystackResponse",
+      "sha256": "b6cfc37358c39eec557e8258b4ab7d1db57144794b7d6d41bd8f050ae8ca91cc"
     }
   ]
 }

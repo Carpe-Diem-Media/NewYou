@@ -7,7 +7,7 @@
     "WELL-192"
   ],
   "implementation_revision": {
-    "git_sha": "da412573c03d865d2c443538f8baf24c997eef81",
+    "git_sha": "956b5826aa3f0d0f6520db5edecdc2a3429b8ea8",
     "semantics": "WELL-192 E2a with immutable receipt binding, fail-closed grants, terminal convergence under suppression, and rejected and unresolved correction evidence. WELL-197 preserves P1 and E2a while evolving the Purchase constraints and isolating S1 payment consequences from P1 delivery. The migration entries for WELL-189 describe the original schema. WELL-197 MG-01 reuses E2a's acknowledged Assessment end as the original S1 claim's terminal evidence. Existing P1 and E2a effect identities remain valid."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -1077,7 +1077,7 @@
       "id": "commerce",
       "path": "lib/new_you/commerce.ex",
       "symbol": "defmodule NewYou.Commerce",
-      "sha256": "63912cf6690b16cbe36fef19a45d44c3f16658e0cdca38d354961dbbbd41f183"
+      "sha256": "b66b593108ca044780ba170a8f84977b356b2a3c3d5ca536d7f32f5350757db8"
     },
     {
       "id": "purchase",
@@ -1101,7 +1101,7 @@
       "id": "entitlements",
       "path": "lib/new_you/entitlements.ex",
       "symbol": "def grant_paid_plan",
-      "sha256": "78c2116a346fe268b505d08c6ec9fb765700f1ef118ad5c0f5f266f67361a664"
+      "sha256": "3d586e2d00fd726e446fb68412b19ab70645a56e602e6dab70480849b59628dd"
     },
     {
       "id": "right",
@@ -1113,13 +1113,13 @@
       "id": "identity",
       "path": "lib/new_you/identity.ex",
       "symbol": "def authorize_canonical_session",
-      "sha256": "a8dd2645773ce96fd8f544336899a09bde56180bd1447a761c14d1a90a93d4ba"
+      "sha256": "2b39c403d8fd2b022528d87f9e6de9c1b39ca37e58833e05056949250f24eff2"
     },
     {
       "id": "review",
       "path": "lib/new_you/identity/reconciliation.ex",
       "symbol": "defp owner_reviews",
-      "sha256": "6b5ebcda73fceddc8ba10316e581e86e6d915a8f2294e9618967b189eb2f1dcd"
+      "sha256": "ca730455e61fb0052bee4f308dce94484dbb8ba7f240617f27ace5a9e4f92bf3"
     },
     {
       "id": "fixture",
@@ -1137,7 +1137,7 @@
       "id": "identity_cases",
       "path": "test/new_you/identity/reconciliation_test.exs",
       "symbol": "Commerce history committed on another connection",
-      "sha256": "801b9c3ae4d1d4003a2580ffb45cbf0732a418ca051589f5b77d0f7bf5c2d64b"
+      "sha256": "99e83d93ceb90a79c45ac3e059e378488cfcf42338060fa87b5e6d415010de3e"
     },
     {
       "id": "production",
@@ -1233,13 +1233,13 @@
       "id": "suppression",
       "path": "test/support/privacy/synthetic_suppression.ex",
       "symbol": "def locked_status",
-      "sha256": "b3997cdc59daa2f5ed674a2a916869c56b2ecd9b6422bb2a670cc8b8d0c6a2e8"
+      "sha256": "0b2b5b4b30bcdeaa0ead4bdcaa3a9376ed23fe0e6ba3ccce6a6eb69b3ad5272c"
     },
     {
       "id": "suppression_scope",
       "path": "lib/new_you/privacy/synthetic_deletion_scope.ex",
       "symbol": "update :suppress",
-      "sha256": "d51d7cc048d7221981219ebf15135e6441c377f519d114cf9389ed547d696b3b"
+      "sha256": "f4722014c362a4c8f7ac9878f1df8afccc12dfcc3bff6dd09c63a99db9523376"
     },
     {
       "id": "right_convergence",
@@ -1329,7 +1329,7 @@
       "id": "plan_recipient",
       "path": "lib/new_you/identity.ex",
       "symbol": "def locked_plan_recipient",
-      "sha256": "a8dd2645773ce96fd8f544336899a09bde56180bd1447a761c14d1a90a93d4ba"
+      "sha256": "2b39c403d8fd2b022528d87f9e6de9c1b39ca37e58833e05056949250f24eff2"
     },
     {
       "id": "original_hold_test",

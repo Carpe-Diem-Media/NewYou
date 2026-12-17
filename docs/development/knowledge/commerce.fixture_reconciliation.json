@@ -10,7 +10,7 @@
     "WELL-321"
   ],
   "implementation_revision": {
-    "git_sha": "da412573c03d865d2c443538f8baf24c997eef81",
+    "git_sha": "0947c602f487bf45add304215642f30748ba5c72",
     "semantics": "TEST-only fenced fixture and provider-shaped loopback page intake with separate provenance, bounded replay and owner qualification. Genuine provider reads remain separately gated. A source-bound unknown refund List observation can converge against the qualified same-ID processed owner receipt and required Entitlements acknowledgement without rewriting its evidence. A separate manual DEV compatibility read returns a payment count, qualified refund status counts or a sanitized rejection. It cannot enter the scanner."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -903,13 +903,13 @@
       "id": "payment",
       "path": "lib/new_you/commerce.ex",
       "symbol": "def apply_hosted_payment_evidence(id)",
-      "sha256": "63912cf6690b16cbe36fef19a45d44c3f16658e0cdca38d354961dbbbd41f183"
+      "sha256": "b66b593108ca044780ba170a8f84977b356b2a3c3d5ca536d7f32f5350757db8"
     },
     {
       "id": "right",
       "path": "lib/new_you/entitlements.ex",
       "symbol": "def grant_paid_plan(consequence_id)",
-      "sha256": "78c2116a346fe268b505d08c6ec9fb765700f1ef118ad5c0f5f266f67361a664"
+      "sha256": "3d586e2d00fd726e446fb68412b19ab70645a56e602e6dab70480849b59628dd"
     },
     {
       "id": "migration",
@@ -951,7 +951,7 @@
       "id": "discovery",
       "path": "mix.exs",
       "symbol": "well235_reconciliation_restart",
-      "sha256": "ca1b87853d6401d4b051a8e0a4376de13030d4bc5c9be8029a798a59dca79e29"
+      "sha256": "480184a9d10e9100e2d313e19ae2bc9649d7099b832d0e0d65a99cb35dbb7e64"
     },
     {
       "id": "roundtrip",
@@ -969,7 +969,7 @@
       "id": "list_page",
       "path": "lib/new_you/commerce/paystack_list_page.ex",
       "symbol": "defmodule NewYou.Commerce.PaystackListPage",
-      "sha256": "cac7e7c4ec2db6c27a9ab732b21e589dcf6fbc42e3b27baad1382ccbe6e03f2e"
+      "sha256": "88105475f51137202de97f2a26be434646bb8510c3c6a5fd3c5c961631558392"
     },
     {
       "id": "list_evidence",
@@ -1011,7 +1011,7 @@
       "id": "list_owner_effects",
       "path": "test/new_you/commerce/paystack_refund_source_test.exs",
       "symbol": "a dispute discovered before payment waits",
-      "sha256": "9689f91d1576e54b9e4b1a0e5cff782593849ae0feb3c12b85a7be3737be1895"
+      "sha256": "9fde6361c851aea709becfb9d1ff5af46b31f4bb31477b4afe980d0f39c40222"
     },
     {
       "id": "list_read_fences",

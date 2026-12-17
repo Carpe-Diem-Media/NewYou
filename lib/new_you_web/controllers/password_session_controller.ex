@@ -2,7 +2,8 @@ defmodule NewYouWeb.PasswordSessionController do
   use NewYouWeb, :controller
 
   alias NewYou.Identity
-  alias NewYouWeb.{DevelopmentEntry, RecoveryController, SignInCopy}
+  alias NewYou.Content.LoginVerificationPendingCopy
+  alias NewYouWeb.{DevelopmentEntry, RecoveryController, RegistrationController, SignInCopy}
   @development_environment Mix.env() in [:dev, :test]
   plug :require_proof_environment
 
@@ -28,7 +29,7 @@ defmodule NewYouWeb.PasswordSessionController do
 
   def create(conn, %{"locale" => locale, "email" => email, "password" => password})
       when locale in ["en", "af"] do
-    case Identity.authenticate_password(email, password) do
+    case Identity.sign_in_with_password(email, password) do
       {:ok, %{session_id: id, token: token}} ->
         conn
         |> configure_session(renew: true)
@@ -36,8 +37,12 @@ defmodule NewYouWeb.PasswordSessionController do
         |> put_session(:identity_session_id, id)
         |> put_session(:identity_token, token)
         |> put_session(:identity_locale, locale)
+        |> put_session(:language_handoff, true)
         |> put_resp_header("cache-control", "no-store")
         |> redirect(to: "/session/protected")
+
+      {:error, :verification_pending} ->
+        verification_pending(conn, locale, email)
 
       _ ->
         page(conn, locale, "identity.login.credential_failure")
@@ -51,7 +56,10 @@ defmodule NewYouWeb.PasswordSessionController do
       locale when locale in ["en", "af"] ->
         case Identity.self_member_reference(credentials(conn)) do
           {:ok, pmr} ->
+            {conn, handoff} = take_language_handoff(conn, locale)
+
             render_page(conn, :protected, locale, %{
+              language_handoff: handoff,
               pmr: pmr,
               email_change_copy: email_change_copy(locale),
               session_management_title: session_management_title(locale)
@@ -100,6 +108,28 @@ defmodule NewYouWeb.PasswordSessionController do
     end
   end
 
+  defp take_language_handoff(conn, locale) do
+    if get_session(conn, :language_handoff) do
+      {delete_session(conn, :language_handoff), language_messages(locale)}
+    else
+      {conn, nil}
+    end
+  end
+
+  defp language_messages(locale) do
+    case NewYou.Content.PublicHomeCopy.fetch(locale) do
+      {:ok, copy} ->
+        %{
+          retry: copy["shared.language.change"],
+          failed: copy["public.shell.header.language.failed"],
+          uncertain: copy["public.shell.header.language.uncertain"]
+        }
+
+      :error ->
+        nil
+    end
+  end
+
   defp email_change_copy(locale) do
     with true <- DevelopmentEntry.enabled?(),
          {:ok, copy} <- NewYou.Content.PrimaryEmailChangeBrowserCopy.load(locale) do
@@ -126,6 +156,21 @@ defmodule NewYouWeb.PasswordSessionController do
       session_id: get_session(conn, :identity_session_id),
       token: get_session(conn, :identity_token)
     }
+
+  # WELL-329: reached only from Identity's locked, credential-proven outcome.
+  # No Session is written; existing session state is left untouched. Without the
+  # pinned copy the response stays the generic non-enumerating failure.
+  defp verification_pending(conn, locale, email) do
+    if LoginVerificationPendingCopy.available?() do
+      render_page(conn, :verification_pending, locale, %{
+        email: email,
+        resend_available?: RegistrationController.resend_available?(),
+        resend_operation_id: Ecto.UUID.generate()
+      })
+    else
+      page(conn, locale, "identity.login.credential_failure")
+    end
+  end
 
   defp page(conn, locale, error_key) do
     render_page(conn, :login, locale, %{

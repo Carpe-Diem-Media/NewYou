@@ -179,6 +179,27 @@ defmodule NewYou.Commerce.PaystackResponse do
     }
   end
 
+  @doc "Decode provider JSON only when every object has unique member names."
+  @spec decode_unique(binary()) :: {:ok, term()} | :error
+  def decode_unique(body) when is_binary(body) do
+    case Jason.decode(body, objects: :ordered_objects) do
+      {:ok, object} -> {:ok, unique_members(object)}
+      {:error, _} -> :error
+    end
+  catch
+    :duplicate_member -> :error
+  end
+
+  # Preserve every member until uniqueness is checked, including objects inside arrays.
+  defp unique_members(%Jason.OrderedObject{values: pairs}) do
+    object = Map.new(pairs, fn {key, value} -> {key, unique_members(value)} end)
+    if map_size(object) != length(pairs), do: throw(:duplicate_member)
+    object
+  end
+
+  defp unique_members(list) when is_list(list), do: Enum.map(list, &unique_members/1)
+  defp unique_members(value), do: value
+
   @doc false
   def decode_envelope(body) when is_binary(body) do
     case Jason.decode(body) do

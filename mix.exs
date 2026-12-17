@@ -14,7 +14,7 @@ defmodule NewYou.MixProject do
         end
       ],
       test_ignore_filters: [
-        ~r"^test/proof/(self_test|run|tb001_broken|tb001_inventory_broken|postgresql_probe|p8_09_restart|p8_09_magic_restart|p8_10_restart|p8_11_restart|p8_12_restart|p8_13_restart|p8_14_restart|p8_15_restart|p8_16_restart|p8_17_privacy_restart|well189_plan_payment_production|well189_plan_payment_restart|well189_scheduler_restart|well190_dev_checkout|well292_list|well192_correction_restart|well195_paystack_dispute_restart|well197_admission_restart|well211_pricing_restart|well211_refund_history_restart|well218_hosted_checkout_restart|well218_provider_disabled|well219_payment_restart|well221_refund_restart|well223_dispute_restart|well223_provider_disabled|well235_reconciliation_restart|well235_provider_disabled|well237_provider_disabled|well286_unknown_refund_restart|fixtures/provider_fixtures)\.exs$"
+        ~r"^test/proof/(self_test|run|tb001_broken|tb001_inventory_broken|postgresql_probe|p8_09_restart|p8_09_magic_restart|p8_10_restart|p8_11_restart|p8_12_restart|p8_13_restart|p8_14_restart|p8_15_restart|p8_16_restart|p8_17_privacy_restart|well189_plan_payment_production|well189_plan_payment_restart|well189_scheduler_restart|well190_dev_checkout|well292_list|well192_correction_restart|well195_paystack_dispute_restart|well197_admission_restart|well211_pricing_restart|well211_refund_history_restart|well218_hosted_checkout_restart|well218_provider_disabled|well219_payment_restart|well221_refund_restart|well223_dispute_restart|well223_provider_disabled|well235_reconciliation_restart|well235_provider_disabled|well237_provider_disabled|well286_unknown_refund_restart|well328_candidate_restart|well328_candidate_migration|well330_migration|well330_release|well330_restart|well333_release|well333_migration|well333_restart|well336_release|well336_migration|well336_restart|fixtures/provider_fixtures)\.exs$"
       ],
       start_permanent: Mix.env() == :prod,
       aliases: aliases(),
@@ -109,10 +109,10 @@ defmodule NewYou.MixProject do
       {:ash_oban, "== 0.10.3"},
       {:argon2_elixir, "== 4.1.3"},
       {:picosat_elixir, "~> 0.2"},
-      {:ash_authentication, "== 5.0.0-rc.21"},
+      {:ash_authentication, "== 5.0.0-rc.22"},
       {:tidewave, "== 0.9.2", only: [:dev]},
       {:ash_postgres, "== 2.16.0"},
-      {:ash, "== 3.40.1"},
+      {:ash, "== 3.42.1"},
       {:reactor, "== 1.0.8"},
       {:igniter, "~> 0.9.0", only: [:dev, :test]},
       {:usage_rules, "== 1.3.1", only: [:dev, :test], runtime: false},
@@ -121,9 +121,8 @@ defmodule NewYou.MixProject do
       {:dialyxir, "== 1.4.9", only: [:dev, :test], runtime: false},
       {:phoenix, "~> 1.8.17"},
       {:phoenix_ecto, "~> 4.5"},
-      # 3.15.0 drops the target-row join from Oban's retry update.
-      {:ecto_sql, "~> 3.14.0"},
-      {:postgrex, ">= 0.0.0"},
+      {:ecto_sql, "~> 3.15.0"},
+      {:postgrex, ">= 0.23.1"},
       {:phoenix_html, "== 4.4.0"},
       {:phoenix_live_reload, "~> 1.2", only: :dev},
       {:phoenix_live_view, "~> 1.2.0"},

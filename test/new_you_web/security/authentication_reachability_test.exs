@@ -51,6 +51,7 @@ defmodule NewYouWeb.Security.AuthenticationReachabilityTest do
                {:update, :retire_reconciled_identity},
                {:update, :review_primary_email_change},
                {:update, :review_security_hold},
+               {:update, :set_preferred_language},
                {:update, :supersede_primary_email_change},
                {:update, :update_privileged_mfa}
              ]
@@ -111,10 +112,16 @@ defmodule NewYouWeb.Security.AuthenticationReachabilityTest do
 
     assert routes ==
              Enum.sort([
+               {:get, "/en", NewYouWeb.PublicHomeController, :show},
+               {:get, "/af", NewYouWeb.PublicHomeController, :show},
+               {:post, "/language", NewYouWeb.PublicHomeController, :language},
                {:get, "/", NewYouWeb.RegistrationController, :new},
                {:get, "/dev/frames", Phoenix.LiveView.Plug, :frames},
                {:get, "/dev/frames/preview", Phoenix.LiveView.Plug, :frame_preview},
                {:get, "/operations/pricing", Phoenix.LiveView.Plug, :index},
+               {:get, "/operations/methodology/:locale", NewYouWeb.MethodologyController, :index},
+               {:post, "/operations/methodology/:locale", NewYouWeb.MethodologyController,
+                :submit},
                {:get, "/checkout/:locale", NewYouWeb.CheckoutController, :offers},
                {:post, "/checkout/:locale/review", NewYouWeb.CheckoutController, :review},
                {:post, "/checkout/:locale/accept", NewYouWeb.CheckoutController, :accept},
