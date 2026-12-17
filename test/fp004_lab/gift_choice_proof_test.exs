@@ -16,6 +16,19 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
       Choice.observe(state, @order, actor, {:choose, decision}, at)
     end
 
+    test "repeated or reordered access-loss and deletion leave both facts for review" do
+      {:ok, open} = notice(Choice.new(), 100)
+
+      for {first, second} <- [access_lost: :account_deleted, account_deleted: :access_lost] do
+        {:ok, held} = Choice.observe(open, @order, @purchaser, first, 105)
+        assert {:ok, ^held} = Choice.observe(held, @order, @purchaser, first, 106)
+        assert {:ok, both} = Choice.observe(held, @order, @purchaser, second, 107)
+        assert both == {:needs_review, :access_lost_and_account_deleted, 100, 100 + @window}
+        assert {:ok, ^both} = Choice.observe(both, @order, @purchaser, first, 108)
+        assert {:review, :access_lost_and_account_deleted} = elect(both, :keep, 109)
+      end
+    end
+
     test "an exact, usable notice starts one customer window, not the staff timer" do
       for proof <- [:qualified_delivery, :authenticated_acknowledgement] do
         {:ok, open} = notice(Choice.new(), 100, @purchaser, proof)
