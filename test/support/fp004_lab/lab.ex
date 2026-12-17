@@ -273,7 +273,7 @@ defmodule NewYou.FP004Lab do
          {:ok, a} <- authorized(subject, credentials),
          {:ok, history} <- events(subject),
          [_ | _] = ids <- Enum.map(active(history), & &1.id) do
-      {:ok, {a.generation, ids}}
+      {:ok, {a.generation, {List.last(history).version, ids}}}
     else
       {:error, _} = error -> error
       _ -> {:error, :denied}
