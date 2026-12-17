@@ -52,6 +52,20 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
       assert {:ok, :requires_owner_review} = current.(c.left.credentials, c.right.credentials)
     end
 
+    test "reversing the pair preserves both independent sources and either order becomes stale",
+         c do
+      assert {:ok, forward} = prepare(c.left, c.right)
+      assert {:ok, reversed} = prepare(c.right, c.left)
+      assert {:ok, :requires_owner_review} = reversed.(c.right.credentials, c.left.credentials)
+      assert {:ok, :requires_owner_review} = forward.(c.left.credentials, c.right.credentials)
+
+      updated = %{c.right.input | operation_id: Ecto.UUID.generate()}
+      assert {:ok, _} = FP004Lab.write(c.right.subject, c.right.credentials, updated)
+      assert {:error, :denied} = forward.(c.left.credentials, c.right.credentials)
+      assert {:error, :denied} = reversed.(c.right.credentials, c.left.credentials)
+      assert {:ok, [_]} = FP004Lab.history(c.left.subject, c.left.credentials)
+    end
+
     test "fresh lookup refuses suppression and disposition fences without reusing the other owner",
          c do
       assert {:ok, check} = prepare(c.left, c.right)

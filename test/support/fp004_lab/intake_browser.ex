@@ -3,7 +3,7 @@ defmodule NewYou.FP004Lab.IntakeBrowser do
   # Unmounted HTML seam for disposable synthetic TEST. No application router,
   # public actor, approved notice, or actual health field is provided here.
   import Plug.Conn
-  alias NewYou.FP004Lab
+  alias NewYou.FP004Lab.IntakeBrowserDraft
 
   @copy %{
     "en" => %{
@@ -16,6 +16,7 @@ defmodule NewYou.FP004Lab.IntakeBrowser do
       submit: "Save fixture",
       empty: "No fixture saved.",
       saved: "Fixture saved.",
+      unchanged: "This fixture choice is already saved.",
       resumed: "Restored the owner’s saved fixture.",
       unresolved: "Review the current fixture state before continuing.",
       invalid: "The fixture was not saved. Choose an example.",
@@ -31,6 +32,7 @@ defmodule NewYou.FP004Lab.IntakeBrowser do
       submit: "Stoor toetskeuse",
       empty: "Geen toetskeuse is gestoor nie.",
       saved: "Toetskeuse gestoor.",
+      unchanged: "Hierdie toetskeuse is reeds gestoor.",
       resumed: "Die eienaar se gestoorde toetskeuse is herstel.",
       unresolved: "Gaan die huidige toetsstatus na voordat jy voortgaan.",
       invalid: "Die toetskeuse is nie gestoor nie. Kies ’n voorbeeld.",
@@ -49,7 +51,7 @@ defmodule NewYou.FP004Lab.IntakeBrowser do
          true <- is_map_key(@copy, locale),
          ["intake-lab"] <- conn.path_info,
          "" <- conn.query_string,
-         {:ok, projection} <- FP004Lab.progress(subject, credentials, :standard) do
+         {:ok, projection} <- IntakeBrowserDraft.read(subject, credentials) do
       respond(conn, subject, credentials, locale, projection)
     else
       _ -> send_resp(conn, 404, "")
@@ -61,19 +63,12 @@ defmodule NewYou.FP004Lab.IntakeBrowser do
   end
 
   defp respond(%{method: "POST"} = conn, subject, credentials, locale, before) do
-    with %{"operation_id" => operation, "value" => value} = params when map_size(params) == 2 <-
+    with %{"operation_id" => operation, "value" => value, "basis" => basis} = params
+         when map_size(params) == 3 and is_binary(basis) <-
            conn.params,
          true <- value in ["negative", "present", "unknown"],
          {:ok, ^operation} <- Ecto.UUID.cast(operation) do
-      input = %{
-        operation_id: operation,
-        field: :weight,
-        value: value,
-        kind: :observation,
-        effective_at: ~U[2026-01-01 00:00:00Z]
-      }
-
-      result = FP004Lab.save_intake(subject, credentials, input)
+      result = IntakeBrowserDraft.save(subject, credentials, operation, value, basis)
       respond_to_save(result, conn, subject, credentials, locale, value)
     else
       _ -> page(conn, locale, before, 422, :invalid)
@@ -84,17 +79,28 @@ defmodule NewYou.FP004Lab.IntakeBrowser do
 
   # Recheck fresh authority and current owner state after an accepted write.
   # An accepted observation can still leave conflict.
-  defp respond_to_save({:ok, _event}, conn, subject, credentials, locale, value) do
-    case FP004Lab.progress(subject, credentials, :standard) do
-      {:ok, %{fields: %{weight: ^value}} = current} -> page(conn, locale, current, 200, :saved)
-      {:ok, current} -> page(conn, locale, current, 200, progress_state(current))
-      _ -> send_resp(conn, 404, "")
+  defp respond_to_save({:ok, receipt}, conn, subject, credentials, locale, value) do
+    case IntakeBrowserDraft.read(subject, credentials) do
+      {:ok, %{fields: %{weight: ^value}} = current} ->
+        page(
+          conn,
+          locale,
+          current,
+          200,
+          IntakeBrowserDraft.receipt_state(receipt, current.form_basis)
+        )
+
+      {:ok, current} ->
+        page(conn, locale, current, 200, progress_state(current))
+
+      _ ->
+        send_resp(conn, 404, "")
     end
   end
 
   defp respond_to_save({:error, reason}, conn, subject, credentials, locale, _value)
        when reason in [:invalid_payload, :invalid_lineage, :replay_mismatch] do
-    case FP004Lab.progress(subject, credentials, :standard) do
+    case IntakeBrowserDraft.read(subject, credentials) do
       {:ok, current} -> page(conn, locale, current, 409, :conflict)
       _ -> send_resp(conn, 404, "")
     end
@@ -106,7 +112,13 @@ defmodule NewYou.FP004Lab.IntakeBrowser do
   defp progress_state(%{fields: %{weight: :conflict}}), do: :unresolved
   defp progress_state(_), do: :resumed
 
-  defp page(conn, locale, %{version: version, fields: %{weight: weight}}, status, state) do
+  defp page(
+         conn,
+         locale,
+         %{version: version, fields: %{weight: weight}, form_basis: basis},
+         status,
+         state
+       ) do
     copy = @copy[locale]
     operation = Ecto.UUID.generate()
     role = if status >= 400, do: "alert", else: "status"
@@ -123,6 +135,7 @@ defmodule NewYou.FP004Lab.IntakeBrowser do
     <p>#{copy.notice}</p>
     <p role="#{role}">#{Map.fetch!(copy, state)}</p>
     <form method="post">
+    <input type="hidden" name="basis" value="#{basis}">
     <input type="hidden" name="operation_id" value="#{operation}">
     <fieldset><legend>#{copy.field}</legend>
     #{choice("negative", copy.negative, weight)}

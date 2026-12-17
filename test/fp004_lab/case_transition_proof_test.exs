@@ -32,6 +32,20 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
                Proof.advance(recorded, scope, {:clear_case, :fixture_case_a, 2, :fixture_op_b})
     end
 
+    test "the closed receipt never forwards unmodelled snapshot fields" do
+      fixture = Proof.fixture()
+      scope = {:fixture_scope_a, :fixture_recorder, :current, 1}
+      command = {:record_receipt, :fixture_case_a, 1, :fixture_op_a}
+      assert {:ok, recorded} = Proof.advance(fixture, scope, command)
+
+      for state <- [fixture, recorded] do
+        assert {:error, :denied} =
+                 state
+                 |> Map.put(:future_field, :synthetic_marker)
+                 |> Proof.advance(scope, command)
+      end
+    end
+
     test "unsupported scope, expired or revoked fixture role, and stale provenance all deny" do
       fixture = Proof.fixture()
       command = {:record_receipt, :fixture_case_a, 1, :fixture_op_a}

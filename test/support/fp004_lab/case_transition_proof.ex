@@ -22,7 +22,7 @@ defmodule NewYou.FP004Lab.CaseTransitionProof do
         {:fixture_scope_a, :fixture_recorder, :current, 1},
         {:record_receipt, :fixture_case_a, 1, operation}
       )
-      when operation in [:fixture_op_a, :fixture_op_b] do
+      when operation in [:fixture_op_a, :fixture_op_b] and map_size(snapshot) == 6 do
     case snapshot do
       %{revision: 1, status: :awaiting_receipt, receipt: nil} ->
         {:ok, %{snapshot | revision: 2, status: :receipt_recorded, receipt: operation}}
