@@ -17,10 +17,14 @@ defmodule NewYou.FP004Lab.AckBinding do
 
   def new, do: %__MODULE__{}
 
-  def for_variant(variant) when variant in @variants,
-    do: {:ok, %__MODULE__{current: put_elem(@first, 3, variant), variant: variant}}
+  def for_variant(variant), do: change_variant(new(), variant)
 
-  def for_variant(_), do: {:error, :unavailable}
+  def change_variant(%__MODULE__{current: {subject, episode, version, _}} = state, variant)
+      when variant in @variants do
+    {:ok, %{state | current: {subject, episode, version, variant}, variant: variant}}
+  end
+
+  def change_variant(_, _), do: {:error, :unavailable}
 
   def record_display(%__MODULE__{current: binding} = state, binding)
       when not is_nil(binding) do
