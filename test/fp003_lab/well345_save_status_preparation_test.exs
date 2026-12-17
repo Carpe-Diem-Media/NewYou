@@ -1,11 +1,5 @@
-# Opt-in, standalone planning witness: does not require Mix, boot NewYou or perform I/O.
-unless System.fetch_env!("FP003_WELL345_PREPARATION") == "synthetic-only" do
-  raise "WELL-345 witness is standalone synthetic preparation only"
-end
-
-ExUnit.start()
-
-defmodule FP003Lab.Well345SaveStatusPreparation do
+# Synthetic planning witness; no application or database calls.
+defmodule FP003Lab.Well345SaveStatusPreparationTest do
   use ExUnit.Case, async: true
 
   # Labels point to the exact WELL-345 copy rows. The fixture never renders copy
