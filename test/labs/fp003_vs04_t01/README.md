@@ -16,8 +16,8 @@ From the experimental worktree, run:
 mise exec -- elixir -e 'ExUnit.start(); Code.require_file(hd(System.argv()))' -- test/labs/fp003_vs04_t01/scoring_boundary_test.exs
 ```
 
-Mix also discovers the `_test.exs` file in its normal test suite. The test file
-loads its sibling `.ex` helper; neither is part of NewYou's runtime. The
+Mix discovers `scoring_boundary_test.exs` in its normal test suite. Both the
+lookup helper and ExUnit test modules are in that file, outside NewYou's runtime. The
 standalone command above does not connect to a database, load app configuration
 or credentials, start NewYou, or access the network.
 The `:fictional_fixture` marker is a test label, not a signature, consent check,
