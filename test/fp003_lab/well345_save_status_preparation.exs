@@ -79,7 +79,7 @@ defmodule FP003Lab.Well345SaveStatusPreparation do
   end
 
   for locale <- @valid_locales do
-    test "#{locale}: scheduled and disconnected are not saved; identical observed retry stays one hold" do
+    test "#{locale}: pending and disconnect differ from confirmation of a matching fictional receipt" do
       p = pending(unquote(locale))
       receipt = mock_receipt(p)
 
@@ -101,7 +101,18 @@ defmodule FP003Lab.Well345SaveStatusPreparation do
       assert :changes_saved_elsewhere == expected_copy({:fresh_authorized_read, later}, p)
     end
 
-    test "#{locale}: equivalent-looking progress on a different source or locale is unavailable" do
+    test "#{locale}: a one-step-newer revision for another edit never confirms this save" do
+      p = pending(unquote(locale))
+      next_other_edit = mock_receipt(p, %{matches_edit: :fixture_edit_b})
+
+      assert next_other_edit.revision == p.revision + 1
+      assert :save_uncertain == expected_copy({:matching_commit_observed, next_other_edit}, p)
+
+      assert :changes_saved_elsewhere ==
+               expected_copy({:fresh_authorized_read, next_other_edit}, p)
+    end
+
+    test "#{locale}: wrong attempt, publication or locale is unavailable in each observation" do
       p = pending(unquote(locale))
       other_locale = if p.locale == :en, do: :af, else: :en
 
@@ -111,6 +122,7 @@ defmodule FP003Lab.Well345SaveStatusPreparation do
             %{locale: other_locale}
           ] do
         other_source = mock_receipt(p, change)
+        assert :generic_unavailable == expected_copy({:matching_commit_observed, other_source}, p)
         assert :generic_unavailable == expected_copy({:fresh_authorized_read, other_source}, p)
       end
     end
