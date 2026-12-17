@@ -253,6 +253,19 @@ defmodule NewYou.FP004Lab do
     end)
   end
 
+  @doc "An ephemeral TEST revision, usable inside the caller's transaction only."
+  def fixture_basis(subject, credentials) do
+    with true <- NewYou.Repo.in_transaction?(),
+         {:ok, a} <- authorized(subject, credentials),
+         {:ok, history} <- events(subject),
+         [_ | _] = ids <- Enum.map(active(history), & &1.id) do
+      {:ok, {a.generation, ids}}
+    else
+      {:error, _} = error -> error
+      _ -> {:error, :denied}
+    end
+  end
+
   defp active(events), do: Enum.filter(events, &(&1.disposition == :active))
 
   @fields [:operation_id, :kind, :value, :parent_id, :effective_at]
@@ -1032,6 +1045,9 @@ defmodule NewYou.FP004Lab do
        } = authority} ->
         {:ok, authority}
 
+      {:error, _} = error ->
+        error
+
       _ ->
         {:error, :denied}
     end
@@ -1040,10 +1056,17 @@ defmodule NewYou.FP004Lab do
   defp authorized(_, _), do: {:error, :denied}
 
   defp locked(subject) do
-    Authority
-    |> Ash.Query.filter(subject_id == ^subject)
-    |> Ash.Query.lock(:for_update)
-    |> Ash.read_one(authorize?: false)
+    # PostgreSQL clears the local marker at transaction end, including rollback.
+    case NewYou.Repo.query!("SELECT current_setting('fp004.scope_locked', true)") do
+      %{rows: [["yes"]]} ->
+        {:error, :lock_order}
+
+      _ ->
+        Authority
+        |> Ash.Query.filter(subject_id == ^subject)
+        |> Ash.Query.lock(:for_update)
+        |> Ash.read_one(authorize?: false)
+    end
   end
 
   defp events(subject) do

@@ -1,0 +1,74 @@
+defmodule NewYou.FP004Lab.Protocol.Migration do
+  use Ecto.Migration
+
+  def change do
+    System.fetch_env!("NEWYOU_DISPOSABLE_TEST_ID")
+
+    create table(:fp004_protocol_scopes, primary_key: false) do
+      add :id, :uuid, primary_key: true
+      add :scope, :text, null: false
+      add :owner, :text, null: false
+      add :clock_floor, :utc_datetime_usec
+      add :active_version, :integer
+      add :highest_version, :integer, null: false
+      add :current_decision_id, :uuid
+    end
+
+    create unique_index(:fp004_protocol_scopes, [:scope])
+
+    create constraint(:fp004_protocol_scopes, :fp004_protocol_closed_scope,
+             check:
+               "(scope = 'scope_a' AND owner = 'owner_a') OR (scope = 'scope_b' AND owner = 'owner_b') OR (scope = 'scope_orders' AND owner = 'owner_orders') OR (scope = 'scope_label' AND owner = 'owner_label') OR (scope = 'scope_clock' AND owner = 'owner_clock') OR (scope = 'scope_reverse' AND owner = 'owner_reverse')"
+           )
+
+    create table(:fp004_protocol_versions, primary_key: false) do
+      add :id, :uuid, primary_key: true
+      add :scope, :text, null: false
+      add :version, :integer, null: false
+      add :expires_at, :utc_datetime_usec, null: false
+    end
+
+    create unique_index(:fp004_protocol_versions, [:scope, :version])
+
+    create constraint(:fp004_protocol_versions, :fp004_protocol_closed_version,
+             check:
+               "scope IN ('scope_a', 'scope_b', 'scope_orders', 'scope_reverse', 'scope_clock', 'scope_label') AND version IN (1, 2)"
+           )
+
+    create table(:fp004_protocol_decisions, primary_key: false) do
+      add :id, :uuid, primary_key: true
+      add :scope, :text, null: false
+      add :version, :integer, null: false
+      add :fixture_case, :text, null: false
+      add :context, :text, null: false
+      add :outcome, :text, null: false
+    end
+
+    create unique_index(:fp004_protocol_decisions, [:scope, :version, :fixture_case, :context],
+             name: :fp004_protocol_basis_index
+           )
+
+    create constraint(:fp004_protocol_decisions, :fp004_protocol_closed_decision,
+             check:
+               "scope IN ('scope_a', 'scope_b', 'scope_orders', 'scope_reverse', 'scope_clock', 'scope_label') AND version IN (1, 2) AND fixture_case IN ('a', 'b', 'c', 'd') AND context = 'not_requested' AND outcome IN ('eligible_automated', 'general_wellness_only', 'professional_review_required', 'insufficient_information')"
+           )
+  end
+end
+
+defmodule NewYou.FP004Lab.Protocol.Fixture do
+  alias Ecto.Adapters.SQL.Sandbox
+  alias NewYou.{FP004Lab.Protocol, Repo}
+
+  def migrate do
+    System.fetch_env!("NEWYOU_DISPOSABLE_TEST_ID")
+    Sandbox.mode(Repo, :auto)
+
+    try do
+      result = Ecto.Migrator.up(Repo, 20_261_212_000_002, Protocol.Migration, log: false)
+      true = result in [:ok, :already_up]
+      :ok
+    after
+      Sandbox.mode(Repo, :manual)
+    end
+  end
+end
