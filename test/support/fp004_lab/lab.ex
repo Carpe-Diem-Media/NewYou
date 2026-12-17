@@ -22,7 +22,17 @@ defmodule NewYou.FP004Lab do
   decision must establish its own observed version and use time; neither
   insertion time nor version proves that anyone relied on this assertion.
   """
-  alias NewYou.FP004Lab.{Authority, DeletionRequest, Event, Hold, Intake, Policy, Representation}
+  alias NewYou.FP004Lab.{
+    Authority,
+    DeletionRequest,
+    Event,
+    ExportRequest,
+    Hold,
+    Intake,
+    Policy,
+    Representation
+  }
+
   require Ash.Query
 
   def register(subject, session, right, purpose, owner) do
@@ -179,6 +189,7 @@ defmodule NewYou.FP004Lab do
     transaction(fn ->
       with {:ok, authority} <- current_empty(subject, owner),
            true <- authority.review_id == token,
+           :ok <- revoke_exports(authority.subject_id),
            {:ok, _} <-
              Ash.update(authority, %{retired: true, review_id: nil},
                action: :change,
@@ -218,6 +229,7 @@ defmodule NewYou.FP004Lab do
     transaction(fn ->
       with {:ok, %Authority{owner_id: ^owner} = a} <- locked(subject),
            attrs when is_map(attrs) <- fun.(a),
+           :ok <- invalidate_exports(a, attrs),
            {:ok, _} <- Ash.update(a, attrs, action: :change, authorize?: false) do
         :ok
       else
@@ -622,6 +634,7 @@ defmodule NewYou.FP004Lab do
        ) do
     with {:ok, events} <- events(a.subject_id),
          {:ok, copies} <- representations(a.subject_id),
+         :ok <- revoke_exports(a.subject_id),
          {:ok, request} <-
            Ash.create(
              DeletionRequest,
@@ -849,7 +862,8 @@ defmodule NewYou.FP004Lab do
   end
 
   defp reconcile_request(a, request, now) do
-    with {:ok, request} <- start_execution(request, now),
+    with :ok <- revoke_exports(a.subject_id),
+         {:ok, request} <- start_execution(request, now),
          {:ok, all} <- events(a.subject_id),
          :ok <- delete_families(a.subject_id, all),
          {:ok, verified} <- events(a.subject_id),
@@ -959,6 +973,242 @@ defmodule NewYou.FP004Lab do
     end
   end
 
+  defp invalidate_exports(a, attrs) do
+    keys = [
+      :generation,
+      :suppressed,
+      :closed_at,
+      :purpose_active,
+      :session_id,
+      :purpose_id,
+      :right_id
+    ]
+
+    if Enum.any?(keys, &Map.has_key?(attrs, &1)), do: revoke_exports(a.subject_id), else: :ok
+  end
+
+  # All export boundaries run under the same Authority row lock as mutations.
+  def export_request(subject, owner, credentials, %DateTime{} = expires_at) do
+    export_transaction(fn ->
+      with {:ok, ^subject} when is_binary(subject) <- Ecto.UUID.cast(subject),
+           {:ok, a} <- authorized(subject, credentials),
+           true <- a.owner_id == owner and DateTime.compare(expires_at, DateTime.utc_now()) == :gt,
+           {:ok, projection} <- export_projection(subject) do
+        request =
+          Ash.create!(
+            ExportRequest,
+            %{
+              subject_id: subject,
+              authority_id: a.id,
+              generation: a.generation,
+              credential_digest: digest(credentials),
+              projection_digest: digest(projection),
+              expires_at: expires_at
+            },
+            action: :request,
+            authorize?: false
+          )
+
+        {:ok, request.id}
+      else
+        {:error, :unavailable} = error -> error
+        _ -> {:error, :denied}
+      end
+    end)
+  end
+
+  def export_request(_, _, _, _), do: {:error, :denied}
+
+  def export_generate(subject, owner, credentials, id) do
+    export_transaction(fn ->
+      with {:ok, request} <- export_authorized(subject, owner, credentials, id, :requested),
+           {:ok, _, _} <- current_projection(request, &DateTime.utc_now/0) do
+        token = :crypto.strong_rand_bytes(32)
+
+        Ash.update!(
+          request,
+          %{
+            state: :ready,
+            capability_digest: digest(token)
+          },
+          action: :change,
+          authorize?: false
+        )
+
+        {:ok, Base.url_encode64(token, padding: false)}
+      end
+    end)
+  end
+
+  @doc """
+  Consumes one internal authorization. `:released` and `released_at` record
+  that commit only. WELL-304 must independently recheck current policy at
+  sink admission, order it against revocation and track ambiguous outcomes
+  and recovery. Neither receipt nor permission to send later follows from
+  this result. Recovery must never restore a spent or revoked capability.
+
+  Expiry is decided under the lock after projection verification. The
+  sampled instant must strictly precede expiry and becomes released_at
+  only if the transaction commits. The clock is a trusted TEST fixture.
+  """
+  def export_release(subject, owner, credentials, id, token, clock \\ &DateTime.utc_now/0)
+
+  def export_release(subject, owner, credentials, id, token, clock) when is_binary(token) do
+    if NewYou.Repo.in_transaction?() do
+      {:error, :denied}
+    else
+      release_export(subject, owner, credentials, id, token, clock)
+    end
+  end
+
+  def export_release(_, _, _, _, _, _), do: {:error, :denied}
+
+  defp release_export(subject, owner, credentials, id, token, clock) do
+    export_transaction(fn ->
+      with {:ok, request} <- export_authorized(subject, owner, credentials, id, :ready),
+           {:ok, raw} <- Base.url_decode64(token, padding: false),
+           true <-
+             byte_size(raw) == 32 and
+               Plug.Crypto.secure_compare(request.capability_digest, digest(raw)),
+           {:ok, projection, authorized_at} <- current_projection(request, clock) do
+        Ash.update!(
+          request,
+          %{
+            state: :released,
+            capability_digest: nil,
+            projection_digest: nil,
+            released_at: authorized_at
+          },
+          action: :change,
+          authorize?: false
+        )
+
+        {:ok, projection}
+      else
+        {:error, :unavailable} = error -> error
+        _ -> {:error, :denied}
+      end
+    end)
+  end
+
+  defp export_transaction(fun) do
+    # A denied attempt can have a committed revocation. A failed owner
+    # transaction must never be reported as an empty successful projection.
+    case Ash.transact(Authority, fn -> {fun.()} end) do
+      {:ok, {result}} -> result
+      {:error, _} -> {:error, :unavailable}
+    end
+  rescue
+    # Ash bang cleanup and database exceptions unwind the transaction first.
+    # A rolled-back denial carries no evidence of committed revocation.
+    _error in [
+      Ash.Error.Unknown,
+      Ash.Error.Invalid,
+      Ash.Error.Framework,
+      Postgrex.Error,
+      DBConnection.ConnectionError
+    ] ->
+      {:error, :unavailable}
+  end
+
+  # Expiry is lazy. Dormant digests remain until an authorized attempt or
+  # invalidation. First use checks the persisted deadline even after restart.
+  defp current_projection(request, clock) do
+    with {:ok, projection} <- export_projection(request.subject_id) do
+      matches = Plug.Crypto.secure_compare(request.projection_digest, digest(projection))
+      now = clock.()
+
+      if matches and DateTime.compare(now, request.expires_at) == :lt do
+        {:ok, projection, now}
+      else
+        revoke_export(request)
+        {:error, :denied}
+      end
+    end
+  end
+
+  defp export_authorized(subject, owner, credentials, id, state) do
+    with {:ok, ^subject} when is_binary(subject) <- Ecto.UUID.cast(subject),
+         {:ok, a} <- authorized(subject, credentials),
+         true <- a.owner_id == owner,
+         {:ok, uuid} when is_binary(uuid) <- Ecto.UUID.cast(id),
+         %ExportRequest{subject_id: ^subject, authority_id: authority_id, state: ^state} = request <-
+           Ash.get!(ExportRequest, uuid, authorize?: false, not_found_error?: false),
+         true <- authority_id == a.id and request.generation == a.generation,
+         true <- Plug.Crypto.secure_compare(request.credential_digest, digest(credentials)) do
+      {:ok, request}
+    else
+      {:error, :unavailable} = error -> error
+      _ -> {:error, :denied}
+    end
+  end
+
+  defp export_history(events) do
+    eligible =
+      events
+      |> active()
+      |> Enum.filter(&(is_nil(&1.field) and &1.value in ["synthetic-a", "synthetic-b"]))
+      |> MapSet.new(& &1.id)
+
+    Enum.filter(events, fn event ->
+      MapSet.member?(eligible, event.id) or
+        (event.disposition == :active and event.kind == :retraction and
+           MapSet.member?(eligible, event.parent_id))
+    end)
+  end
+
+  defp export_projection(subject) do
+    # Both allowed policy modes (:restricted and :remove) exclude a family
+    # on commit. Later versions cannot restore eligibility in this fixture.
+    policies =
+      Policy |> Ash.Query.filter(subject_id == ^subject) |> Ash.Query.select([:family_id])
+
+    with {:ok, events} <- events(subject),
+         {:ok, decisions} <- Ash.read(policies, authorize?: false) do
+      roots = MapSet.new(decisions, & &1.family_id)
+      excluded = Enum.reduce(events, roots, &include_descendant/2)
+
+      {:ok,
+       events
+       |> Enum.reject(&MapSet.member?(excluded, &1.id))
+       |> export_history()
+       |> Enum.map(
+         &Map.take(&1, [
+           :id,
+           :kind,
+           :value,
+           :parent_id,
+           :effective_at,
+           :version,
+           :operation_at,
+           :recorded_at
+         ])
+       )}
+    else
+      _ ->
+        {:error, :unavailable}
+    end
+  end
+
+  defp digest(value), do: :crypto.hash(:sha256, :erlang.term_to_binary(value, [:deterministic]))
+
+  defp revoke_export(request) do
+    Ash.update!(request, %{state: :revoked, capability_digest: nil, projection_digest: nil},
+      action: :change,
+      authorize?: false
+    )
+  end
+
+  defp revoke_exports(subject) do
+    with {:ok, requests} <-
+           ExportRequest
+           |> Ash.Query.filter(subject_id == ^subject and state in [:requested, :ready])
+           |> Ash.read(authorize?: false) do
+      Enum.each(requests, &revoke_export/1)
+      :ok
+    end
+  end
+
   defp representations(subject) do
     Representation
     |> Ash.Query.filter(subject_id == ^subject)
@@ -1031,6 +1281,9 @@ defmodule NewYou.FP004Lab do
          reviewed_generation: g
        } = authority} ->
         {:ok, authority}
+
+      {:error, _} ->
+        {:error, :unavailable}
 
       _ ->
         {:error, :denied}
