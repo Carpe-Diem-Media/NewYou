@@ -23,7 +23,7 @@ defmodule NewYou.Lab.Fp003Vs04T02.SubmissionWitness do
         %{operation: :example_submit, pin: pin, revision: n, answers: answers} = request
       )
       when map_size(request) == 4 do
-    if complete?(answers) do
+    if fixture_pin?(pin) and complete?(answers) do
       {:ok, %{state | phase: :accepted, frozen: request}}
     else
       {:error, :cannot_freeze}
@@ -59,6 +59,11 @@ defmodule NewYou.Lab.Fp003Vs04T02.SubmissionWitness do
   def status(%__MODULE__{phase: :accepted, output: nil}), do: :pending
   def status(%__MODULE__{phase: :accepted}), do: :fixture_report_ready
   def status(%__MODULE__{phase: phase}), do: phase
+
+  defp fixture_pin?(%{version: "fictional-pack-v1", locale: locale} = pin),
+    do: map_size(pin) == 2 and locale in [:en, :af]
+
+  defp fixture_pin?(_), do: false
 
   defp complete?(%{tile: tile, connector: connector} = answers) do
     map_size(answers) == 2 and tile in [:square, :circle] and connector in [:curve, :line]

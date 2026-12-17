@@ -38,6 +38,33 @@ defmodule NewYou.Lab.Fp003Vs04T02.FreezeTest do
     assert Witness.status(complete) == :draft
   end
 
+  test "an equal malformed pin cannot establish an obligation" do
+    malformed_pins = [
+      nil,
+      %{version: "fictional-pack-v1"},
+      %{@pin | locale: "af"},
+      %{@pin | locale: :unsupported},
+      %{@pin | version: "unlisted-fictional-pack"},
+      Map.put(@pin, :extra, :example)
+    ]
+
+    for pin <- malformed_pins do
+      draft = Witness.new(pin, @answers)
+      request = %{@request | pin: pin}
+
+      assert {:error, :cannot_freeze} = Witness.submit(draft, request),
+             "invalid equal pin: #{inspect(pin)}"
+
+      assert Witness.status(draft) == :draft
+    end
+  end
+
+  test "the other allowed fixture locale can also be frozen" do
+    pin = %{@pin | locale: :en}
+    assert {:ok, accepted} = Witness.submit(Witness.new(pin, @answers), %{@request | pin: pin})
+    assert accepted.frozen.pin == pin
+  end
+
   test "edit-before-submit requires the current exact durable revision and answers" do
     assert {:ok, edited} = Witness.edit(Witness.new(@pin, @answers), 0, @changed)
     assert {:error, :cannot_freeze} = Witness.submit(edited, @request)

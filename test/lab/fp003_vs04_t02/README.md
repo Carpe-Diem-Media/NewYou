@@ -9,6 +9,8 @@ Only fictional tile/connector atoms and a hardcoded, opinion-free output are
 used. The injection point for the two-result stub is not a scorer, report
 template, task adapter, endpoint, or service; no runtime module, database,
 provider, Identity/Commerce/Entitlements owner path, or other party is touched.
+The only accepted pin shape is the named fictional version plus an EN/AF atom;
+equal malformed pins cannot freeze, and this checks no real publication.
 
 Run from this experimental worktree (no Mix app or dependency boot):
 
