@@ -28,20 +28,18 @@ defmodule NewYou.FP004Lab.Intake do
   def allowed?(_, _), do: false
 
   @doc "Return surviving assertions. Independent observations never supersede each other."
-  def current(events, field) do
-    active = if field == :conditional_detail, do: activation_id(events)
+  def current(events, field, active \\ nil) do
     selected = Enum.filter(events, &(&1.field == field and &1.activation_id == active))
     parents = MapSet.new(selected, & &1.parent_id)
     Enum.reject(selected, &(MapSet.member?(parents, &1.id) or &1.kind == :retraction))
   end
 
-  # A withdrawal can expose an earlier positive observation. The transition
-  # reopening the section starts a fresh activation, never the old answers.
-  def activation_id(events) do
-    triggers = Enum.filter(events, &(&1.field == :conditional_trigger))
-
-    case current(triggers, :conditional_trigger) do
-      [%{value: "present"}] -> Enum.max_by(triggers, & &1.version).id
+  # A withdrawal opens a new epoch on the surviving positive trigger. Its
+  # identity remains valid even after the competing family loses its contents.
+  def activation_id(events, transition) do
+    case {current(events, :conditional_trigger), transition} do
+      {[%{value: "present", id: id}], %{id: id}} -> id
+      {[%{value: "present"}], %{kind: :retraction, id: id}} -> id
       _ -> nil
     end
   end
@@ -50,23 +48,22 @@ defmodule NewYou.FP004Lab.Intake do
   WELL-297's fixture requires a unique surviving assertion, even for matching
   tokens. Conflict denotes unresolved lineage here, not clinical disagreement.
   """
-  def resolve(events, field) do
-    case current(events, field) do
+  def resolve(events, field, active \\ nil) do
+    case current(events, field, active) do
       [] -> :missing
       [one] -> {:resolved, one}
       many -> {:unresolved, many}
     end
   end
 
-  def status(events, catalogue) do
+  def status(events, catalogue, active) do
     case required(catalogue) do
       nil -> {:error, :invalid_catalogue}
-      required -> {:ok, project(events, catalogue, required)}
+      required -> {:ok, project(events, catalogue, required, active)}
     end
   end
 
-  defp project(events, catalogue, required) do
-    active = activation_id(events)
+  defp project(events, catalogue, required, active) do
     states = Map.new(@fields, fn field -> {field, state(events, field, active)} end)
     required = if active, do: required ++ [:conditional_detail], else: required
 
@@ -76,7 +73,7 @@ defmodule NewYou.FP004Lab.Intake do
 
         value == :conflict or
           (field in required and value not in ["negative", "present"]) or
-          (field == :conditional_trigger and value == "unknown")
+          (field == :conditional_trigger and value in ["unknown", :reconfirm])
       end)
 
     %{
@@ -92,11 +89,21 @@ defmodule NewYou.FP004Lab.Intake do
 
   defp state(_, :conditional_detail, nil), do: :inactive
 
-  defp state(events, field, _) do
-    case resolve(events, field) do
-      :missing -> :missing
-      {:resolved, event} -> event.value
-      {:unresolved, _} -> :conflict
+  defp state(events, field, active) do
+    scope = if field == :conditional_detail, do: active
+
+    case resolve(events, field, scope) do
+      {:resolved, %{field: :conditional_trigger, value: "present"}} when is_nil(active) ->
+        :reconfirm
+
+      :missing ->
+        :missing
+
+      {:resolved, event} ->
+        event.value
+
+      {:unresolved, _} ->
+        :conflict
     end
   end
 end
