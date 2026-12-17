@@ -2,11 +2,13 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
   defmodule NewYou.FP004Lab.HeldRightTest do
     use ExUnit.Case, async: false
     alias NewYou.{Commerce, Entitlements, Identity}
-    alias NewYou.Commerce.{PaymentConsequence, SyntheticCorrections}
+    alias NewYou.Commerce.{PaymentConsequence, SyntheticCorrection, SyntheticCorrections}
     alias NewYou.Entitlements.PlanRight
     alias NewYou.FP004Lab.{HeldRight, OrderedRace, Protocol}
     alias NewYou.Privacy.SyntheticSuppression
     alias NewYou.Proof.{P805, PlanPaymentObservation}
+
+    require Ash.Query
 
     test "qualified original is pending, held, then closed without affecting a sibling" do
       P805.with_credential_fixture(fn ->
@@ -63,6 +65,9 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
         assert {:ok, %{id: effect}} = SyntheticCorrections.observe_correction(correction)
         assert {:ok, %{acknowledged_at: corrected_at}} = SyntheticCorrections.deliver(effect)
         assert corrected_at
+        # The same probe used below sees even acknowledged corrections, on the exact source only.
+        assert [^effect] = purchase_correction_ids(purchase.id)
+        assert [] = purchase_correction_ids(sibling_purchase.id)
         assert {:ok, :closed} = HeldRight.observe(payer.credentials, grant)
         assert {:ok, :held} = HeldRight.observe(payer.credentials, sibling_grant)
         assert %PlanRight{state: :ended} = Ash.get!(PlanRight, right.id, authorize?: false)
@@ -297,6 +302,8 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
                      previous
                    )
 
+          assert_unchanged_right(payer, grant, right)
+
           assert {:ok, ^decision} =
                    Protocol.evaluate(
                      :scope_a,
@@ -322,6 +329,16 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
       assert {:ok, [retained]} = Entitlements.plan_rights(payer.credentials)
       assert identity(retained) == identity(right)
       assert retained.state == :held_unconsumed
+      assert right.component == :plan
+      # Inspect this plan-only purchase before rollback can erase a spurious correction.
+      assert [] = purchase_correction_ids(right.purchase_id)
+    end
+
+    defp purchase_correction_ids(id) do
+      SyntheticCorrection
+      |> Ash.Query.filter(source_id == ^id)
+      |> Ash.read!(authorize?: false)
+      |> Enum.map(& &1.id)
     end
 
     defp identity(right),
