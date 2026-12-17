@@ -107,6 +107,25 @@ defmodule NewYou.Temperament.AttemptsTest do
     end)
   end
 
+  test "WELL-341 AC034/074 foreign and missing resumes have the same denial" do
+    fixture(fn p, r, f ->
+      assert {:ok, a} = Temperament.start_attempt(p.credentials, r)
+      answers = %{"q1" => "o1"}
+
+      assert {:ok, %{revision: 1, answers: ^answers} = saved} =
+               Temperament.save_progress(p.credentials, a.id, edit(a, 0, answers))
+
+      before = rows(Attempt, p)
+      held = credit(p)
+      other = f.payer.credentials
+      assert @denied = Temperament.resume_attempt(other, Ecto.UUID.generate())
+      assert @denied = Temperament.resume_attempt(other, a.id)
+      assert {:ok, ^saved} = Temperament.resume_attempt(p.credentials, a.id)
+      assert rows(Attempt, p) == before
+      assert credit(p) == held
+    end)
+  end
+
   alias NewYou.{Commerce, Entitlements}
   alias NewYou.Proof.P813HoldFixture
   alias NewYou.Identity.CommercialGrantFixture, as: Grants
@@ -1224,9 +1243,32 @@ defmodule NewYou.Temperament.AttemptsTest do
   end
 
   test "AC043/047/067/084 bounded diagnostics and an independently committed inbox replay" do
-    fixture(fn p, r, _ ->
+    question = "ac043-synthetic-saved-answer"
+    option = "o1"
+    <<_version, encoded_option::binary>> = :erlang.term_to_binary(option)
+
+    subject =
+      Enum.reduce(~w(questions en af), package(), fn section, subject ->
+        update_in(subject, [section], fn questions ->
+          {neutral_question, questions} = Map.pop!(questions, "q1")
+          Map.put(questions, question, neutral_question)
+        end)
+      end)
+      |> Map.put("scored", [question])
+
+    check = fn p, r, _ ->
       sentinel = String.duplicate("private-sentinel", 4096)
-      needles = [sentinel, r.operation_id, Ecto.UUID.dump!(r.operation_id), p.credentials.token]
+
+      needles = [
+        sentinel,
+        question,
+        inspect(option),
+        encoded_option,
+        r.operation_id,
+        Ecto.UUID.dump!(r.operation_id),
+        p.credentials.token
+      ]
+
       handler = make_ref()
 
       :ok =
@@ -1256,11 +1298,13 @@ defmodule NewYou.Temperament.AttemptsTest do
                      Temperament.save_progress(
                        p.credentials,
                        a.id,
-                       edit(a, 0, %{"q1" => sentinel})
+                       edit(a, 0, %{question => sentinel})
                      )
 
-            assert {:ok, _} =
-                     Temperament.save_progress(p.credentials, a.id, edit(a, 0, %{"q1" => "o1"}))
+            answers = %{question => option}
+
+            assert {:ok, %{revision: 1, answers: ^answers}} =
+                     Temperament.save_progress(p.credentials, a.id, edit(a, 0, answers))
 
             send(self(), {:admitted, a})
           end)
@@ -1268,6 +1312,10 @@ defmodule NewYou.Temperament.AttemptsTest do
         assert :binary.match(log, needles) == :nomatch
         refute_received :leaked
         NewYou.Repo.query!("SELECT $1::text", [sentinel], log: false)
+        assert_received :leaked
+        NewYou.Repo.query!("SELECT $1::text", [question], log: false)
+        assert_received :leaked
+        NewYou.Repo.query!("SELECT $1::text", [option], log: false)
         assert_received :leaked
       after
         :telemetry.detach(handler)
@@ -1279,7 +1327,9 @@ defmodule NewYou.Temperament.AttemptsTest do
       assert {{:ok, :posted}, {:ok, :posted}} = contend(post, post)
       assert %{outcome: :posted} = receipt(a.id)
       assert {:ok, []} = Communications.run_assessment_reminders(nil)
-    end)
+    end
+
+    P805.with_credential_fixture(fn -> paid_attempt(3600, check, subject) end)
   end
 
   def observe(_, _, metadata, {owner, needles}) do
