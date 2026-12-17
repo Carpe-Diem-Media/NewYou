@@ -197,6 +197,21 @@ defmodule NewYou.FP004Lab.Migration do
              name: :fp004_lab_events_operation_index
            )
 
+    create unique_index(:fp004_lab_events, [:id, :subject_id])
+
+    create table(:fp004_lab_form_receipts, primary_key: false) do
+      add :id, :uuid, primary_key: true
+      add :subject_id, :uuid, null: false
+      add :operation_id, :uuid, null: false
+
+      add :event_id, references(:fp004_lab_events, type: :uuid, with: [subject_id: :subject_id]),
+        null: false
+
+      add :basis, :text, null: false
+      add :unchanged, :boolean, null: false
+    end
+
+    create unique_index(:fp004_lab_form_receipts, [:subject_id, :operation_id])
     create unique_index(:fp004_lab_events, [:subject_id, :version])
     create unique_index(:fp004_lab_events, [:trigger_id, :subject_id])
 

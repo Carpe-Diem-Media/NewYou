@@ -8,6 +8,7 @@ defmodule NewYou.FP004Lab.Domain do
     resource NewYou.FP004Lab.Policy
     resource NewYou.FP004Lab.Hold
     resource NewYou.FP004Lab.Event
+    resource NewYou.FP004Lab.FormReceipt
     resource NewYou.FP004Lab.DeletionRequest
     resource NewYou.FP004Lab.ExportRequest
     resource NewYou.FP004Lab.Representation
