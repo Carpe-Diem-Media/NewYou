@@ -12,7 +12,11 @@ provider, Identity/Commerce/Entitlements owner path, or other party is touched.
 The only accepted pin shape is the named fictional version plus an EN/AF atom;
 equal malformed pins cannot freeze, and this checks no real publication.
 
-Run from this experimental worktree (no Mix app or dependency boot):
+Mix discovers `freeze_test.exs` as the only test entry for this witness. The
+helper is defined in that test file so it loads only with the witness, not as
+part of the app or general TEST support compilation.
+For a standalone run from this experimental worktree, without booting the Mix
+app or its dependencies:
 
 ```sh
 elixir -e 'ExUnit.start(seed: 0); Code.require_file("test/lab/fp003_vs04_t02/freeze_test.exs")'
