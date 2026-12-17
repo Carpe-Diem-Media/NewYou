@@ -32,6 +32,23 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
       assert {:ok, :completed} = FP004Lab.execute_deletion(c.subject, c.owner, id)
     end
 
+    test "invalid owner inventory never changes the confirmed version", c do
+      id = Ecto.UUID.generate()
+      {:ok, request} = FP004Lab.request_deletion(c.subject, c.owner, id, true)
+      age(request)
+
+      for invalid <- [%{}, nil, :unavailable, "", [42], ["bad-id"], [id | :unknown]] do
+        assert {:error, :denied} = FP004Lab.confirm_inventory(c.subject, c.owner, id, 1, invalid)
+        assert %{confirmed_version: nil} = Ash.get!(DeletionRequest, id, authorize?: false)
+      end
+
+      assert {:ok, :pending} = FP004Lab.execute_deletion(c.subject, c.owner, id)
+      assert :ok = FP004Lab.confirm_inventory(c.subject, c.owner, id, 1, [])
+      assert {:error, :denied} = FP004Lab.confirm_inventory(c.subject, c.owner, id, 1, %{})
+      assert %{confirmed_version: 1} = Ash.get!(DeletionRequest, id, authorize?: false)
+      assert {:ok, :completed} = FP004Lab.execute_deletion(c.subject, c.owner, id)
+    end
+
     test "a restricted family retains its value-free retraction through deletion", c do
       {:ok, first} = FP004Lab.write(c.subject, c.credentials, c.input)
 
