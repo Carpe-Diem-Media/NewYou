@@ -8,7 +8,7 @@
     "WELL-333"
   ],
   "implementation_revision": {
-    "git_sha": "963d865c39857b6c4d97df35395370da4d610b7f",
+    "git_sha": "5c20de600b970f1fcc46c932fe2baf3a7f47bdab",
     "semantics": "FP-003 VS-02 T01 through T03. Synthetic TEST only. The operator can inspect and act on exact versions. A disclosure admission records no participant use or delivery confirmation."
   },
   "authoritative_domain": "Temperament",
@@ -287,7 +287,7 @@
       "id": "timeout",
       "path": "assets/js/app.js",
       "symbol": "recovery.elements.intent",
-      "sha256": "6f486ae8005579504073972deedbc15d83dcebde77118381dba1b86de88b625d"
+      "sha256": "0ecc8b1c1fcea4726ab6898824c836d1c400054dbf9f0d2db1bb8650b7e3baa5"
     }
   ],
   "collaborating_domains": [
