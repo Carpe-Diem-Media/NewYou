@@ -4,7 +4,15 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
 
     alias Ecto.Adapters.SQL.Sandbox
     alias NewYou.{FP004Lab, Repo}
-    alias NewYou.FP004Lab.{Fixture, OrderedRace, Protocol}
+
+    alias NewYou.FP004Lab.{
+      CaseTransitionProof,
+      ContinuingHandoffProof,
+      Fixture,
+      OrderedRace,
+      Protocol
+    }
+
     require Ash.Query
 
     setup_all do
@@ -43,6 +51,10 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
       assert {:ok, impact} =
                Protocol.prepare_impact_fixture(s.subject, s.credentials, scope, owner, 1, d.id)
 
+      assert {:ok, witness} =
+               ContinuingHandoffProof.prepare(s.subject, s.credentials, scope, owner, 1, d.id)
+
+      assert {:ok, :fixture_match} = witness.(s.subject, s.credentials)
       assert {:ok, :fixture_match} = probe.(s.subject, s.credentials)
       assert {:ok, :current} = impact.(s.subject, s.credentials)
 
@@ -59,6 +71,7 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
                |> Ash.Query.filter(decision_id == ^decision_id)
                |> Ash.read(authorize?: false)
 
+      assert {:error, :denied} = witness.(s.subject, s.credentials)
       assert {:ok, []} = Ash.read(Protocol.Impact, authorize?: true)
 
       refute Enum.any?(
@@ -73,6 +86,98 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
 
       assert {:error, :denied} =
                impact.(s.subject, %{s.credentials | session: other.credentials.session})
+
+      assert_continuing_handoff(scope, owner, d.id, other)
+    end
+
+    # A separate synthetic subject and revocation wave leave the predecessor's
+    # two-worker first-write test intact. Neither a case receipt nor history is a grant.
+    defp assert_continuing_handoff(scope, owner, id, s) do
+      assert {:ok, _} = FP004Lab.write(s.subject, s.credentials, s.input)
+
+      assert {:error, :denied} =
+               ContinuingHandoffProof.prepare(
+                 s.subject,
+                 s.credentials,
+                 scope,
+                 :wrong_owner,
+                 1,
+                 id
+               )
+
+      assert {:error, :denied} =
+               ContinuingHandoffProof.prepare(
+                 s.subject,
+                 s.credentials,
+                 scope,
+                 owner,
+                 1,
+                 Ecto.UUID.generate()
+               )
+
+      assert {:ok, witness} =
+               ContinuingHandoffProof.prepare(s.subject, s.credentials, scope, owner, 1, id)
+
+      assert {:ok, :fixture_match} = witness.(s.subject, s.credentials)
+      bookkeeping = CaseTransitionProof.fixture()
+
+      assert {:ok, receipt} =
+               CaseTransitionProof.advance(
+                 bookkeeping,
+                 {:fixture_scope_a, :fixture_recorder, :current, 1},
+                 {:record_receipt, :fixture_case_a, 1, :fixture_op_a}
+               )
+
+      assert receipt.holds == bookkeeping.holds
+      assert {:error, :denied} = witness.(s.subject, receipt)
+
+      withdrawn = Fixture.subject()
+      assert {:ok, _} = FP004Lab.write(withdrawn.subject, withdrawn.credentials, withdrawn.input)
+      assert {:error, :denied} = witness.(withdrawn.subject, withdrawn.credentials)
+      assert {:error, :denied} = witness.(s.subject, withdrawn.credentials)
+
+      assert {:ok, source_witness} =
+               ContinuingHandoffProof.prepare(
+                 withdrawn.subject,
+                 withdrawn.credentials,
+                 scope,
+                 owner,
+                 1,
+                 id
+               )
+
+      assert {:ok, :fixture_match} = source_witness.(withdrawn.subject, withdrawn.credentials)
+
+      assert :ok =
+               FP004Lab.withdraw(
+                 withdrawn.subject,
+                 withdrawn.owner,
+                 withdrawn.credentials.purpose
+               )
+
+      assert {:error, :denied} = source_witness.(withdrawn.subject, withdrawn.credentials)
+
+      row_ids = fn ->
+        {:ok, rows} =
+          Protocol.Impact |> Ash.Query.filter(decision_id == ^id) |> Ash.read(authorize?: false)
+
+        MapSet.new(rows, & &1.id)
+      end
+
+      # Only the first subject's old wave is present; denied actors generate nothing.
+      before_ids = row_ids.()
+      assert MapSet.size(before_ids) == 1
+      assert {:ok, :fixture_match} = witness.(s.subject, s.credentials)
+      assert :ok = Protocol.withdraw(scope, owner, 1)
+      assert {:error, :denied} = witness.(s.subject, s.credentials)
+      after_ids = row_ids.()
+      assert MapSet.subset?(before_ids, after_ids)
+      assert MapSet.size(after_ids) == 2
+      assert {:error, :denied} = witness.(s.subject, s.credentials)
+      assert after_ids == row_ids.()
+
+      assert {:error, :denied} =
+               ContinuingHandoffProof.prepare(s.subject, s.credentials, scope, owner, 1, id)
     end
 
     test "replacement protocol leaves history unchanged and old handoff stays exact", %{
