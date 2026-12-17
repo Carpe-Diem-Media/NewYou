@@ -141,7 +141,8 @@ defmodule NewYou.FP004Lab do
   end
 
   def within_window?(closed_at, now) do
-    DateTime.diff(now, closed_at, :microsecond) < 30 * 86_400 * 1_000_000
+    elapsed = DateTime.diff(now, closed_at, :microsecond)
+    elapsed >= 0 and elapsed < 30 * 86_400 * 1_000_000
   end
 
   def invalidate_review(subject, owner),
