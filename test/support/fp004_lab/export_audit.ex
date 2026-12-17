@@ -83,12 +83,12 @@ defmodule NewYou.FP004Lab.ExportAudit do
   defp recover_phase(_, _), do: {:error, :mismatch}
 
   def reconcile(id, proof) when is_binary(proof) do
-    case Phoenix.Token.verify(NewYouWeb.Endpoint, "fp004-sink", proof, max_age: :infinity) do
-      {:ok, {^id, binding, count, size}} ->
-        transaction(fn -> reconcile_locked(id, binding, outcome(count, size)) end)
-
-      _ ->
-        {:error, :mismatch}
+    with {:ok, {^id, binding, count, size}} <-
+           Phoenix.Token.verify(NewYouWeb.Endpoint, "fp004-sink", proof, max_age: :infinity),
+         observed when observed in [:none, :partial, :complete] <- outcome(count, size) do
+      transaction(fn -> reconcile_locked(id, binding, observed) end)
+    else
+      _ -> {:error, :mismatch}
     end
   end
 
@@ -103,9 +103,14 @@ defmodule NewYou.FP004Lab.ExportAudit do
     end
   end
 
-  def outcome(0, _), do: :none
-  def outcome(size, size), do: :complete
-  def outcome(count, size) when count > 0 and count < size, do: :partial
+  def outcome(0, size) when is_integer(size) and size >= 0, do: :none
+  def outcome(size, size) when is_integer(size) and size > 0, do: :complete
+
+  def outcome(count, size)
+      when is_integer(count) and is_integer(size) and count > 0 and count < size,
+      do: :partial
+
+  def outcome(_, _), do: {:error, :mismatch}
 
   defp resolve(%{phase: :unknown} = attempt, outcome),
     do: append(attempt, :resolution, outcome, :reconciled)
