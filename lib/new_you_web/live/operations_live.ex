@@ -30,7 +30,7 @@ defmodule NewYouWeb.OperationsLive do
 
     if page in @teams[socket.assigns.team] do
       {_, title, _} = List.keyfind(@pages, page, 0)
-      {:noreply, assign(socket, page_title: title, filter: "All", q: "", detail: nil)}
+      {:noreply, assign(socket, page_title: title, filter: "All", detail: nil)}
     else
       {:noreply, push_patch(socket, to: "/dev/operations", replace: true)}
     end
@@ -40,9 +40,6 @@ defmodule NewYouWeb.OperationsLive do
   def handle_event("team", %{"team" => team}, socket) when is_map_key(@teams, team) do
     {:noreply, socket |> assign(team: team) |> push_patch(to: "/dev/operations")}
   end
-
-  def handle_event("search", %{"q" => query}, socket),
-    do: {:noreply, assign(socket, q: String.trim(query))}
 
   def handle_event("filter", %{"filter" => filter}, socket)
       when filter in ["All", "Needs attention"], do: {:noreply, assign(socket, filter: filter)}
@@ -56,13 +53,7 @@ defmodule NewYouWeb.OperationsLive do
   defp visible(assigns) do
     {_, _, items} = OperationsSamples.page(assigns.live_action)
 
-    Enum.filter(items, fn item ->
-      (assigns.filter == "All" or item.attention) and
-        String.contains?(
-          String.downcase(Enum.join([item.name | item.cells], " ")),
-          String.downcase(assigns.q)
-        )
-    end)
+    Enum.filter(items, &(assigns.filter == "All" or &1.attention))
   end
 
   defp path(:centre), do: "/dev/operations"
@@ -115,9 +106,13 @@ defmodule NewYouWeb.OperationsLive do
           ]}
         />
         <div class="desk__split">
-          <section class="desk__panel">
+          <section
+            id={"operations-results-#{@live_action}-#{String.replace(@team, " ", "-")}"}
+            class="desk__panel"
+            phx-hook="DashboardPreviewSearch"
+          >
             <h2>{@description}</h2>
-            <.search query={@q} placeholder={"Search " <> String.downcase(@page_title)}>
+            <.search local_preview placeholder={"Search " <> String.downcase(@page_title)}>
               <div :if={@attention} class="desk__tabs">
                 <button
                   :for={filter <- ["All", "Needs attention"]}
@@ -128,7 +123,7 @@ defmodule NewYouWeb.OperationsLive do
                 >{filter}</button>
               </div>
             </.search>
-            <.records caption={@page_title} headings={@headings} rows={@rows} />
+            <.records local_preview caption={@page_title} headings={@headings} rows={@rows} />
           </section>
           <.chart
             :if={@live_action == :centre}

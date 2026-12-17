@@ -280,10 +280,15 @@ defmodule NewYouWeb.PrivacyTelemetryTest do
     assert_patch(view, "/dev/operations/food")
     assert_guide_metadata(observed_metadata(), [:handle_params])
 
-    view |> form("#queue-search", q: "avocado") |> render_change()
+    assert has_element?(view, "#queue-search input[data-preview-search]")
+
+    refute has_element?(
+             view,
+             "#queue-search input[name], #queue-search[phx-change], #queue-search[phx-submit]"
+           )
+
     assert has_element?(view, "tbody", "Avocado")
-    refute has_element?(view, "tbody", "Chicken")
-    assert_guide_metadata(observed_metadata(), [:handle_event])
+    assert observed_metadata() == []
 
     view |> element("tbody button", "Avocado") |> render_click()
     assert has_element?(view, "dialog", "14.66")

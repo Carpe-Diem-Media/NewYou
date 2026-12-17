@@ -16,8 +16,9 @@ defmodule NewYouWeb.OperationsLiveTest do
              "Demo data"
            )
 
-    view |> form("#queue-search", q: "avocado") |> render_change()
-    refute has_element?(view, "tbody", "Chicken")
+    assert has_element?(view, "#queue-search input[data-preview-search]")
+    refute has_element?(view, "#queue-search input[name]")
+    refute has_element?(view, "#queue-search[phx-change], #queue-search[phx-submit]")
     view |> element("tbody button", "Avocado") |> render_click()
     assert has_element?(view, "dialog", "100 g")
     assert has_element?(view, "dialog", "14.66")
@@ -66,13 +67,7 @@ defmodule NewYouWeb.OperationsLiveTest do
     assert has_element?(view, "tbody", "Safety hold")
     refute has_element?(view, "tbody", "Delivered")
 
-    view |> form("#queue-search", q: "Lee") |> render_change()
-    assert has_element?(view, "tbody", "Lee Adams")
-    refute has_element?(view, "tbody", "Awaiting intake")
-
-    view |> form("#queue-search", q: "Mia") |> render_change()
-    assert has_element?(view, "[role=status]", "No matches. Try a different search or filter.")
-    refute has_element?(view, "tbody")
+    assert has_element?(view, "[data-preview-no-matches][hidden]")
     view |> element("#queue-search button", "All") |> render_click()
     assert has_element?(view, "tbody", "Delivered")
   end
@@ -81,13 +76,12 @@ defmodule NewYouWeb.OperationsLiveTest do
     {:ok, view, _} = live(conn, "/dev/operations/plans")
 
     view |> element("button", "Needs attention") |> render_click()
-    view |> form("#queue-search", q: "Lee") |> render_change()
     view |> element("tbody button", "Lee Adams") |> render_click()
     assert has_element?(view, "dialog", "Safety review pending")
 
     view |> element("nav a", "Command centre") |> render_click()
     assert_patch(view, "/dev/operations")
-    assert has_element?(view, "#queue-search input[value='']")
+    assert has_element?(view, "#queue-search input[data-preview-search][value='']")
     assert has_element?(view, "#queue-search button[aria-pressed='true']", "All")
     refute has_element?(view, "#queue-search button[aria-pressed='true']", "Needs attention")
     refute has_element?(view, "dialog")
