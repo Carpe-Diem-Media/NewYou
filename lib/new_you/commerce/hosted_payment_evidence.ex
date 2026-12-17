@@ -26,6 +26,7 @@ defmodule NewYou.Commerce.HostedPaymentEvidence do
     @excess_verify_scope "NEW_YOU_PAYSTACK_TEST_APPROVED_EXCESS_VERIFY"
 
     if Mix.env() == :test do
+      @synthetic_dispute_integration 259
       @max_amount_minor 9_223_372_036_854_775_807
 
       @spec ingest(binary(), [binary()]) ::
@@ -74,6 +75,28 @@ defmodule NewYou.Commerce.HostedPaymentEvidence do
       end
 
       def ingest_paystack_dispute_fixture(_, _), do: rejected()
+
+      @doc false
+      def ingest_paystack_test(raw, signatures, []) when byte_size(raw) <= @body_limit do
+        with <<_::256>> = key <- Application.get_env(:new_you, :fixture_webhook_key),
+             true <-
+               PaystackPaymentObservation.authenticated?(
+                 raw,
+                 signatures,
+                 [],
+                 {:v1, [key]},
+                 System.system_time(:second)
+               ) do
+          NewYou.Commerce.PaystackDisputeEvidence.receive_authenticated(
+            raw,
+            @synthetic_dispute_integration
+          )
+        else
+          _ -> rejected()
+        end
+      end
+
+      def ingest_paystack_test(_, _, _), do: rejected()
 
       defp rejected do
         emit(:receipt, :unauthenticated)

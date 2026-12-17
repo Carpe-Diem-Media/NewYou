@@ -10,7 +10,7 @@
     "WELL-277"
   ],
   "implementation_revision": {
-    "git_sha": "2430afc04f937f767818ce438753482b0970e1bc",
+    "git_sha": "956b5826aa3f0d0f6520db5edecdc2a3429b8ea8",
     "semantics": "TEST commercial authority with owner-backed corrections and a bounded read-only provider projection for exact qualified Paystack TEST primary Plan cases. Finance shows the original accepted allocation, source-qualified collection/refund obligations, and only independently verified excess collections; Support receives minimized dispute/refund statuses. Purchase-wide correction status uses database-side EXISTS and SUM aggregates, while exhausted Paystack work uses one correlated EXISTS inside the Purchase transaction; neither query loads refund or intent rows. Payer retains only its existing correction status and applicable dispute statuses, without provider refund evidence fields. Recipient Entitlements access exposes effective rights and outstanding status only; stored right state is available only through the operator projection. Stored entitlement state, effective access restrictions, and durable consequence acknowledgement remain distinct. Both provider-backed operator views hide mutation forms and the Commerce owner rechecks source under the Purchase lock before every browser mutation branch; local-fixture mutation remains supported. No migration, Resource, provider adapter, or network operation was introduced. Qualified dispute effects use one distinct query over the four persisted effect values, so operator and Entitlements readers apply the existing precedence to one database snapshot. A committed processed refund remains processed; the bounded owner conflict check reports a later same-provider nonterminal receipt as conflicting and reports equal-time or potentially deduplicated observations as inconclusive. Finance and Support operator projections show integrity separately from the processed obligation; payer and recipient projections do not expose integrity fields. No additional collection has a neutral display state and omits non-applicable refund/evidence rows. WELL-276 adds test-only integrated proof: a browser-created self-purchase from Phoenix checkout keeps the same purchase, accepted snapshot, attempt, payment and rights through Finance correction after repricing and back to its original checkout status page; no application code changed. WELL-277 adds the payer refund history to that checkout status page: Commerce.read_fixture_payer_refund_history reads, under the Purchase lock, only a current self-purchase bundle payer's qualified local fixture component refunds (recomputed source fingerprint, the original verified payment, accepted component amounts, non-dispatchable rows without claim or provider fields, a commercial_fixture receipt for processed rows and an applied decision bound to each refund) and commits one payer disclosure evidence row per successful read in the same transaction. Owed and processed are the only rendered states; acknowledgement does not change processed wording. Recipient-only and gift parties are not disclosed; foreign sessions and unknown purchases are not disclosed and leave read-denial evidence; any failure in the qualification, privacy, purpose or disclosure steps after the bundle terms are established, including the disclosure write, renders the approved unavailable line; earlier failures render no section. The status page reads the access projection before and after the refund read; a change in access across that gap means a settlement interleaved, so the section renders the approved unavailable line instead of pairing refund wording with the earlier access. Before authorization, a lock or read failure renders no refund section, and a session that lapses before the recheck receives the session-required response. Authorized failures, including unqualified facts, invalid presentation and a failed disclosure write, render the approved unavailable line after the owner transaction rolls back; Ash.transact wraps rolled-back reasons, so the owner returns denials as values and raises only for authorized failures. The controller only maps returned lines to the six approved bilingual refund keys pinned by digest; no Resource, migration or lifecycle was added. The status page requests refund history only for bundle purchases."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -1056,7 +1056,7 @@
       "id": "commerce",
       "path": "lib/new_you/commerce.ex",
       "symbol": "def propose_fixture_commercial_correction",
-      "sha256": "63912cf6690b16cbe36fef19a45d44c3f16658e0cdca38d354961dbbbd41f183"
+      "sha256": "b66b593108ca044780ba170a8f84977b356b2a3c3d5ca536d7f32f5350757db8"
     },
     {
       "id": "decision",
@@ -1080,7 +1080,7 @@
       "id": "identity",
       "path": "lib/new_you/identity.ex",
       "symbol": "def issue_fixture_commercial_grant",
-      "sha256": "a8dd2645773ce96fd8f544336899a09bde56180bd1447a761c14d1a90a93d4ba"
+      "sha256": "2b39c403d8fd2b022528d87f9e6de9c1b39ca37e58833e05056949250f24eff2"
     },
     {
       "id": "grants",
@@ -1092,7 +1092,7 @@
       "id": "authority",
       "path": "lib/new_you/identity/privileged_access.ex",
       "symbol": "def authorize_recorded_locked",
-      "sha256": "dee50f4b5c6113b7adcc5fecae5bf96ca779515aa96be6b0aa54f615586f12ef"
+      "sha256": "158aa4a07cd6e869715f628aa0e409f1ba78d5d8f1e6a305cc8008b2c348565d"
     },
     {
       "id": "privacy",
@@ -1128,7 +1128,7 @@
       "id": "rights",
       "path": "lib/new_you/entitlements.ex",
       "symbol": "def fixture_commercial_right_status_locked",
-      "sha256": "a1e2fc2307fc209108c79631ad3aae3d08961de79184bcf9c8189006bf1faf90"
+      "sha256": "3d586e2d00fd726e446fb68412b19ab70645a56e602e6dab70480849b59628dd"
     },
     {
       "id": "migration",
@@ -1212,7 +1212,7 @@
       "id": "operator_boundary",
       "path": "lib/new_you_web/registration_boundary.ex",
       "symbol": "@operator_paths",
-      "sha256": "2eda4ccb284e806987389ba26b010c17712658e3306658e0a7ed213d2079c863"
+      "sha256": "6a66d7ba948438147b3e65fc0b37523a327a551091ad8a08e150542dedc7bd49"
     },
     {
       "id": "test_operator",
@@ -1224,7 +1224,7 @@
       "id": "test_operator_provider",
       "path": "test/new_you/commerce/paystack_refund_source_test.exs",
       "symbol": "the operator case view exposes qualified Paystack disputes without provider identifiers",
-      "sha256": "9689f91d1576e54b9e4b1a0e5cff782593849ae0feb3c12b85a7be3737be1895"
+      "sha256": "1e46524a3c0fc7638682a57b3628e3136dc40a8f821962212aa4564193a2f3d1"
     },
     {
       "id": "operator_action",
@@ -1284,31 +1284,31 @@
       "id": "operator_source_tests",
       "path": "test/new_you/commerce/paystack_refund_source_test.exs",
       "symbol": "operator Paystack inspection denies foreign and unqualified receipts",
-      "sha256": "9689f91d1576e54b9e4b1a0e5cff782593849ae0feb3c12b85a7be3737be1895"
+      "sha256": "1e46524a3c0fc7638682a57b3628e3136dc40a8f821962212aa4564193a2f3d1"
     },
     {
       "id": "operator_projection_tests",
       "path": "test/new_you/commerce/paystack_refund_source_test.exs",
       "symbol": "operator projection separates qualified dispute outcomes and durable consequence acknowledgement",
-      "sha256": "9689f91d1576e54b9e4b1a0e5cff782593849ae0feb3c12b85a7be3737be1895"
+      "sha256": "1e46524a3c0fc7638682a57b3628e3136dc40a8f821962212aa4564193a2f3d1"
     },
     {
       "id": "operator_refund_tests",
       "path": "test/new_you/commerce/paystack_refund_source_test.exs",
       "symbol": "operator refund projection separates owed unresolved and processed obligations",
-      "sha256": "9689f91d1576e54b9e4b1a0e5cff782593849ae0feb3c12b85a7be3737be1895"
+      "sha256": "1e46524a3c0fc7638682a57b3628e3136dc40a8f821962212aa4564193a2f3d1"
     },
     {
       "id": "operator_excess_tests",
       "path": "test/new_you/commerce/paystack_refund_source_test.exs",
       "symbol": "verified excess collection stays separate from replay and primary refund facts",
-      "sha256": "9689f91d1576e54b9e4b1a0e5cff782593849ae0feb3c12b85a7be3737be1895"
+      "sha256": "1e46524a3c0fc7638682a57b3628e3136dc40a8f821962212aa4564193a2f3d1"
     },
     {
       "id": "operator_mutation_tests",
       "path": "test/new_you/commerce/paystack_refund_source_test.exs",
       "symbol": "provider-backed browser POSTs deny every mutation before lifecycle side effects",
-      "sha256": "9689f91d1576e54b9e4b1a0e5cff782593849ae0feb3c12b85a7be3737be1895"
+      "sha256": "1e46524a3c0fc7638682a57b3628e3136dc40a8f821962212aa4564193a2f3d1"
     },
     {
       "id": "operator_discovery_source_test",
@@ -1320,31 +1320,31 @@
       "id": "operator_stale_page_tests",
       "path": "test/new_you/commerce/paystack_refund_source_test.exs",
       "symbol": "a stale pre-qualification local case page cannot mutate after Paystack qualification",
-      "sha256": "9689f91d1576e54b9e4b1a0e5cff782593849ae0feb3c12b85a7be3737be1895"
+      "sha256": "1e46524a3c0fc7638682a57b3628e3136dc40a8f821962212aa4564193a2f3d1"
     },
     {
       "id": "operator_right_projection",
       "path": "lib/new_you/entitlements.ex",
       "symbol": "def fixture_commercial_operator_right_status_locked",
-      "sha256": "a1e2fc2307fc209108c79631ad3aae3d08961de79184bcf9c8189006bf1faf90"
+      "sha256": "3d586e2d00fd726e446fb68412b19ab70645a56e602e6dab70480849b59628dd"
     },
     {
       "id": "recipient_access_boundary",
       "path": "lib/new_you/entitlements.ex",
       "symbol": "defp fixture_rights",
-      "sha256": "a1e2fc2307fc209108c79631ad3aae3d08961de79184bcf9c8189006bf1faf90"
+      "sha256": "3d586e2d00fd726e446fb68412b19ab70645a56e602e6dab70480849b59628dd"
     },
     {
       "id": "operator_qualification_tests",
       "path": "test/new_you/commerce/paystack_refund_source_test.exs",
       "symbol": "operator Paystack inspection denies unsupported products and receipt integration",
-      "sha256": "9689f91d1576e54b9e4b1a0e5cff782593849ae0feb3c12b85a7be3737be1895"
+      "sha256": "1e46524a3c0fc7638682a57b3628e3136dc40a8f821962212aa4564193a2f3d1"
     },
     {
       "id": "operator_read_snapshot_tests",
       "path": "test/new_you/commerce/paystack_refund_source_test.exs",
       "symbol": "provider-backed Finance and Support routes stay read-only in English and Afrikaans",
-      "sha256": "9689f91d1576e54b9e4b1a0e5cff782593849ae0feb3c12b85a7be3737be1895"
+      "sha256": "1e46524a3c0fc7638682a57b3628e3136dc40a8f821962212aa4564193a2f3d1"
     },
     {
       "id": "paystack_refund_dispatch",
@@ -1362,7 +1362,7 @@
       "id": "dispute_projection_test",
       "path": "test/new_you/commerce/paystack_refund_source_test.exs",
       "symbol": "test \"qualified dispute effect reads stay bounded beyond the operator case limit\"",
-      "sha256": "9689f91d1576e54b9e4b1a0e5cff782593849ae0feb3c12b85a7be3737be1895"
+      "sha256": "1e46524a3c0fc7638682a57b3628e3136dc40a8f821962212aa4564193a2f3d1"
     },
     {
       "id": "test_integrated_checkout",
@@ -1380,7 +1380,7 @@
       "id": "payer_refund_interface",
       "path": "lib/new_you/commerce.ex",
       "symbol": "def read_fixture_payer_refund_history",
-      "sha256": "63912cf6690b16cbe36fef19a45d44c3f16658e0cdca38d354961dbbbd41f183"
+      "sha256": "b66b593108ca044780ba170a8f84977b356b2a3c3d5ca536d7f32f5350757db8"
     },
     {
       "id": "payer_refund_read",

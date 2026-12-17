@@ -560,6 +560,7 @@ defmodule NewYou.Identity.Reconciliation do
                NewYou.Privacy,
                NewYou.Analytics,
                NewYou.Commerce,
+               NewYou.Content,
                NewYou.Entitlements,
                NewYou.Temperament
              ]),
@@ -581,6 +582,11 @@ defmodule NewYou.Identity.Reconciliation do
              current.candidate_id,
              current.canonical_id
            ),
+         {:ok, content} <-
+           NewYou.Content.review_identity_reconciliation(
+             current.candidate_id,
+             current.canonical_id
+           ),
          {:ok, temperament} <-
            NewYou.Temperament.review_identity_reconciliation(
              current.candidate_id,
@@ -592,6 +598,7 @@ defmodule NewYou.Identity.Reconciliation do
          "audit" => audit,
          "commerce" => commerce,
          "entitlements" => entitlements,
+         "content" => content,
          "temperament" => temperament
        }}
     else

@@ -203,17 +203,85 @@ defmodule NewYou.Entitlements do
 
   if Mix.env() == :test do
     @doc """
-    Lock a delivered TEST fixture purchase before Identity and Privacy, in grant order.
-    Return only its recipient when the exact Plan component can be exercised.
-    Visibility alone is insufficient. Withheld or ended rights deny use.
+    Resolve a single visible TEST Plan source for unbound declaration entry.
+    Inspect at most a pair (one may be contested). A third held right means
+    the evidence is incomplete, so no member of the prefix can be chosen.
+    The caller must still check exercise authority under the purchase lock.
     """
+    @spec declaration_purchase(map()) :: {:ok, Ecto.UUID.t()} | {:error, :rights_unavailable}
+    def declaration_purchase(credentials) do
+      case Ash.transact(PlanRight, fn -> recipient_rights(credentials, 3) end) do
+        {:ok, [%PlanRight{purchase_id: id}]} -> {:ok, id}
+        _ -> {:error, :rights_unavailable}
+      end
+    end
+
+    @doc "Return the exercisable Plan recipient under the caller’s TEST transaction."
     @spec locked_declaration_recipient(Ecto.UUID.t()) ::
             {:ok, Ecto.UUID.t()} | {:error, :rights_unavailable}
     def locked_declaration_recipient(id) do
+      with {:ok, {recipient, _}} <- locked_declaration_source(id), do: {:ok, recipient}
+    end
+
+    @doc "Lock the original reconciled TEST Assessment component and reject outstanding corrections."
+    @spec locked_attempt_source(Ecto.UUID.t()) ::
+            {:ok, PlanRight.t()} | {:error, :rights_unavailable | :obsolete}
+    def locked_attempt_source(id) do
       with true <- Ash.DataLayer.in_transaction?(PlanRight),
            {:ok, %{recipient_id: recipient} = purchase} <-
              NewYou.Commerce.FixtureCorrectionSource.lock_purchase(id),
-           {:ok, %{components: %{plan: _}}} <-
+           {:ok, %{product: product, components: %{assessment: _}}}
+           when product in [:assessment, :bundle] <-
+             NewYou.Commerce.OfferAdmission.accepted_terms(purchase),
+           {:ok, %{state: :reconciled, recipient_id: ^recipient, resolution_id: credit}} <-
+             Ash.get(NewYou.Commerce.AssessmentAdmission, id, authorize?: false),
+           {:ok,
+            %PlanRight{
+              component: :assessment,
+              state: state,
+              recipient_id: ^recipient,
+              purchase_id: ^id,
+              payment_id: payment
+            } = right} <-
+             PlanRight
+             |> Ash.Query.filter(id == ^credit)
+             |> Ash.Query.lock("FOR SHARE")
+             |> Ash.read_one(authorize?: false),
+           :ok <- usable_component(state),
+           {:ok, nil} <- NewYou.Commerce.SyntheticCorrections.assessment_end_for_locked_source(id),
+           {:ok, nil} <-
+             NewYou.Commerce.FixtureRefunds.processed_component_refund(right, :assessment),
+           {:ok, %{status: status}} when status not in [:unresolved, :owed] <-
+             NewYou.Commerce.FixtureRefunds.payment_correction(payment),
+           {:ok, true} <- NewYou.Commerce.FixtureDisputes.refund_clear?(payment),
+           {:ok, effect} when effect in [:available, :restore] <-
+             NewYou.Commerce.paystack_dispute_right_effect_locked(payment, :assessment) do
+        {:ok, right}
+      else
+        :ended -> {:error, :obsolete}
+        {:ok, :end} -> {:error, :obsolete}
+        {:ok, %NewYou.Commerce.SyntheticCorrection{}} -> {:error, :obsolete}
+        {:ok, %NewYou.Commerce.FixtureRefund{}} -> {:error, :obsolete}
+        _ -> {:error, :rights_unavailable}
+      end
+    end
+
+    defp usable_component(:held_unconsumed), do: :ok
+    defp usable_component(:ended), do: :ended
+    defp usable_component(_), do: :unavailable
+
+    @doc """
+    Lock a delivered TEST fixture purchase before Identity and Privacy, in grant order.
+    Return its recipient and original offer only when the exact Plan component can be exercised.
+    Visibility alone is insufficient. Withheld or ended rights deny use.
+    """
+    @spec locked_declaration_source(Ecto.UUID.t()) ::
+            {:ok, {Ecto.UUID.t(), :plan | :bundle}} | {:error, :rights_unavailable}
+    def locked_declaration_source(id) do
+      with true <- Ash.DataLayer.in_transaction?(PlanRight),
+           {:ok, %{recipient_id: recipient} = purchase} <-
+             NewYou.Commerce.FixtureCorrectionSource.lock_purchase(id),
+           {:ok, %{product: product, components: %{plan: _}}} when product in [:plan, :bundle] <-
              NewYou.Commerce.OfferAdmission.accepted_terms(purchase),
            {:ok, %{payment_id: payment, outstanding?: false}} <-
              NewYou.Commerce.fixture_recipient_grant_source(id),
@@ -227,7 +295,7 @@ defmodule NewYou.Entitlements do
              |> Ash.read_one(authorize?: false),
            {:ok, false} <- NewYou.Commerce.FixtureRefunds.plan_ended?(right),
            {:ok, effect} when effect in [:available, :restore] <- visible_plan_effect(payment) do
-        {:ok, recipient}
+        {:ok, {recipient, product}}
       else
         _ -> {:error, :rights_unavailable}
       end
@@ -524,7 +592,7 @@ defmodule NewYou.Entitlements do
     end
   end
 
-  defp recipient_rights(credentials) do
+  defp recipient_rights(credentials, limit \\ nil) do
     with {:ok, %{account_id: recipient_id}} <-
            Identity.authorize_canonical_session(credentials),
          {:ok, true} <- scope_visible?(recipient_id),
@@ -533,8 +601,11 @@ defmodule NewYou.Entitlements do
            |> Ash.Query.filter(
              recipient_id == ^recipient_id and component == :plan and state == :held_unconsumed
            )
+           |> Ash.Query.limit(limit)
            |> Ash.read(authorize?: false) do
-      visible_plan_rights(rights)
+      if limit && length(rights) == limit,
+        do: {:error, :rights_unavailable},
+        else: visible_plan_rights(rights)
     else
       {:ok, false} -> []
       {:error, _} = error -> error

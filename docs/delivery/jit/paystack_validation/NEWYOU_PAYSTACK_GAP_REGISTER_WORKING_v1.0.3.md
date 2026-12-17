@@ -3,7 +3,7 @@
 - **Status:** OPEN ITEMS ONLY / NON-AUTHORITATIVE / STAGE-RESULT RECONCILIATION (WELL-254)
 - **Repository baseline:** `5f8968fe2882b4586c1f59a489646c0ed6f1dc96`
 - **Predecessor:** `NEWYOU_PAYSTACK_GAP_REGISTER_WORKING_v1.0.2.md` (preserved unchanged)
-- **Routing authority for empirical execution:** `NEWYOU_PAYSTACK_EMPIRICAL_MANIFEST_WORKING_v1.0.3.md`
+- **Routing authority for empirical execution:** `NEWYOU_PAYSTACK_EMPIRICAL_MANIFEST_WORKING_v1.0.4.md`
 - **Documentary research:** frozen; this is not a list of settled findings.
 - **Owner column:** ticket identifiers are taken from the manifest's owner column or from the cited Plane comment. WELL-22 retains programme accountability for residuals without a specific executable assignment. No ticket is created by this register.
 
@@ -63,7 +63,7 @@ These do not block the one-off FP-002 path but keep global OQ-004 open as applic
 
 Wave number is **not** sufficient to decide whether a case may execute or what it blocks. Before running a case:
 
-1. read its `Execution stage` in the v1.0.3 empirical manifest, and its `Gate effect` in v1.0.2 manifest §4, which v1.0.3 carries unchanged;
+1. read its `Execution stage` in the v1.0.4 empirical manifest, and its `Gate effect` in v1.0.2 manifest §4, which v1.0.3 carries unchanged;
 2. load its exact case definition from the deep v0.11.0 ledger unless the full definition is present in the manifest;
 3. execute only in an environment capable of satisfying that stage;
 4. never mark a multi-stage case fully PASS from an earlier harness-only stage;

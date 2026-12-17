@@ -30,6 +30,9 @@ defmodule NewYouWeb.PrivacyTelemetryTest do
     try do
       for path <- [
             "/",
+            "/en",
+            "/af",
+            "/language",
             "/login",
             "/session/protected",
             "/legal/terms",
@@ -344,7 +347,9 @@ defmodule NewYouWeb.PrivacyTelemetryTest do
     boundary = Module.concat(NewYouWeb, "DesignSystemProductionBoundary")
     endpoint = Module.concat(NewYouWeb, "DesignSystemProductionEndpoint")
 
-    for path <- ["/operations/pricing" | @preview_paths] do
+    assert boundary.call(Phoenix.ConnTest.build_conn(:post, "/language"), []).status == 404
+
+    for path <- ["/en", "/af", "/operations/pricing" | @preview_paths] do
       conn = Phoenix.ConnTest.build_conn(:get, path)
       assert boundary.call(conn, []).status == 404
     end

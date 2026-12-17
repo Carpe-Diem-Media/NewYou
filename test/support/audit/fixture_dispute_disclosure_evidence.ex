@@ -6,6 +6,13 @@ defmodule NewYou.Audit.FixtureDisputeDisclosureEvidence do
   require Ash.Query
 
   @field_set "commercial_dispute_v1"
+  @field_sets [
+    "commercial_dispute_v1",
+    "paystack_dispute_deadline_v1",
+    "paystack_dispute_attention_v1",
+    "paystack_dispute_exception_v1",
+    "paystack_exception_ids_v1"
+  ]
   @unavailable {:error, :disclosure_unavailable}
 
   @doc false
@@ -17,7 +24,7 @@ defmodule NewYou.Audit.FixtureDisputeDisclosureEvidence do
 
   @doc false
   def record_in_transaction(operation_id, actor_id, dispute_id, field_set)
-      when field_set in ["commercial_dispute_v1", "paystack_dispute_deadline_v1"] do
+      when field_set in @field_sets do
     with true <- Ash.DataLayer.in_transaction?(FixtureDisputeDisclosure),
          {:ok, operation_id} <- uuid(operation_id),
          {:ok, actor_id} <- uuid(actor_id),
@@ -41,7 +48,7 @@ defmodule NewYou.Audit.FixtureDisputeDisclosureEvidence do
 
   @doc false
   def independently_committed?(operation_id, actor_id, dispute_id, field_set)
-      when field_set in ["commercial_dispute_v1", "paystack_dispute_deadline_v1"] do
+      when field_set in @field_sets do
     with {:ok, operation_id} <- uuid(operation_id),
          {:ok, actor_id} <- uuid(actor_id),
          {:ok, dispute_id} <- uuid(dispute_id) do

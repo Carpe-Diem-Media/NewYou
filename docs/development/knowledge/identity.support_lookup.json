@@ -7,7 +7,7 @@
     "WELL-173"
   ],
   "implementation_revision": {
-    "git_sha": "2430afc04f937f767818ce438753482b0970e1bc",
+    "git_sha": "956b5826aa3f0d0f6520db5edecdc2a3429b8ea8",
     "semantics": "WELL-173 adds the private DEV/TEST operator browser workflow around the existing Identity lookup. The owning interface, grant lifecycle and standard Audit selection are preserved. The review correction clears form values and diagnostics on pagehide and navigate-replaces persisted restorations with an authorized GET. WELL-174 wraps private parsing and dispatch so response scrubbing covers parser failures and removes Set-Cookie from returned telemetry metadata. WELL-189 refreshes shared source references. The mapped behavior is unchanged. WELL-210 refreshes the shared browser proof source reference after the Recovery packet path moved to v0.3.0. The mapped behavior is unchanged. FP-003 E01 (PR #373) refreshes the shared browser proof reference after it reads the v0.4.0 Recovery packet path. The mapped behavior is unchanged."
   },
   "authoritative_domain": "NewYou.Identity",
@@ -365,7 +365,7 @@
       "id": "identity_api",
       "path": "lib/new_you/identity.ex",
       "symbol": "lookup_support_identity",
-      "sha256": "a8dd2645773ce96fd8f544336899a09bde56180bd1447a761c14d1a90a93d4ba"
+      "sha256": "2b39c403d8fd2b022528d87f9e6de9c1b39ca37e58833e05056949250f24eff2"
     },
     {
       "id": "lookup",
@@ -377,25 +377,25 @@
       "id": "grant",
       "path": "lib/new_you/identity/identity_grant.ex",
       "symbol": "identity_lookup",
-      "sha256": "d8b16b98ceb992aa410353af7cd8dee8bc15ce7f416b3ea6d2191369254e2fee"
+      "sha256": "1d35dffa8a3bbcd5882983fb9a563735f5ff4f26b1625d86c733c1afdce5ab76"
     },
     {
       "id": "privilege",
       "path": "lib/new_you/identity/privileged_access.ex",
       "symbol": ":lookup_identity",
-      "sha256": "dee50f4b5c6113b7adcc5fecae5bf96ca779515aa96be6b0aa54f615586f12ef"
+      "sha256": "158aa4a07cd6e869715f628aa0e409f1ba78d5d8f1e6a305cc8008b2c348565d"
     },
     {
       "id": "session",
       "path": "lib/new_you/identity/session.ex",
       "symbol": ":lookup_identity",
-      "sha256": "51ad3f743a750d8a148c7d1c5906088deb19caa688791234058314c35ed0ab0d"
+      "sha256": "609af32e9d99ca75912f91b2687571f4ee7f586f19bac42cf3637b8c8b6665fc"
     },
     {
       "id": "account",
       "path": "lib/new_you/identity/account.ex",
       "symbol": "defmodule NewYou.Identity.Account",
-      "sha256": "1bae4faef571d8f1b50f8d36759408c66656448f7d9721774c82c0f664b88e50"
+      "sha256": "0bf299116c04f6527af755495092eb615f22b353111122751b7b15f7a1d0833a"
     },
     {
       "id": "grant_migration",
@@ -425,7 +425,7 @@
       "id": "browser_dispatch",
       "path": "lib/new_you_web/registration_boundary.ex",
       "symbol": "/dev/support/account-access",
-      "sha256": "2eda4ccb284e806987389ba26b010c17712658e3306658e0a7ed213d2079c863"
+      "sha256": "6a66d7ba948438147b3e65fc0b37523a327a551091ad8a08e150542dedc7bd49"
     },
     {
       "id": "browser_controller",

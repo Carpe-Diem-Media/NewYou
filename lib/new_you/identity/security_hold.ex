@@ -159,6 +159,7 @@ defmodule NewYou.Identity.SecurityHold do
          :ok <- revoke_target_sessions(target.id),
          :ok <- SessionRevocation.revoke_devices(target.id),
          {:ok, _} <- establish_outcome(kind, authority, request, :succeeded, nil) do
+      :ok = checkpoint(:after_hold_before_commit)
       {:ok, %{status: :held, version: target.hold_version}}
     else
       _ -> unavailable()

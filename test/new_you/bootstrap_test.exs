@@ -19,6 +19,7 @@ defmodule NewYou.BootstrapTest do
              NewYou.Analytics,
              NewYou.Communications,
              NewYou.Commerce,
+             NewYou.Content,
              NewYou.Entitlements,
              NewYou.Temperament,
              NewYou.Identity,

@@ -1,0 +1,104 @@
+{
+  "schema_version": 1,
+  "packet_id": "FP003_ASSESSMENT_EXPIRY_WARNING_COPY_APPROVED",
+  "version": "0.1.0",
+  "ticket": "WELL-336",
+  "plane_work_item": "c0f74fef-51e8-4f4c-bf37-abe37933ecbe",
+  "status": "DEVELOPMENT_APPROVED_PROVIDER_DISABLED_SYNTHETIC_ONLY; CONDITIONAL_ON_VERIFIED_INTEGRATION_AND_INDEPENDENT_READY; NO_RUNTIME_OR_RELEASE_AUTHORITY",
+  "baseline_main_sha": "2a70e5cf35aa140cc2cdc7ebea1307e07d2b81bf",
+  "source_candidate": {
+    "filename": "FP-003-VS-03-T01_EXPIRY_WARNING_COPY_CANDIDATE_v0.1.0.json",
+    "sha256": "d0a1f44095e08484f5549e1498a21692a0b434d675637ecdc72031b67ac8d65a",
+    "historical_status": "PROPOSED_NOT_APPROVED",
+    "preserve_exact_bytes": true
+  },
+  "development_approval": {
+    "isolated_synthetic_test_only": true,
+    "real_participant_processing": false,
+    "provider_egress": false,
+    "production_eligible": false,
+    "runtime_grant": false,
+    "release_authority": false,
+    "condition": "Dependency-cleared Plane Ready and exact source/approval evidence binding in implementation; no candidate registry promotion."
+  },
+  "approval_source": {
+    "kind": "master_gate_relay_of_explicit_owner_chat_decision",
+    "owner_statement": "I approve the exact WELL-336 v0.1.0 warning candidate in all four capacities: Content & Media, English language, Afrikaans language and Product/Temperament. I also approve the proposed scoped P01 architectural proof classification using WELL-336 as the bounded proof vehicle. Isolated synthetic TEST development only. Proceed with final Ready clearance.",
+    "independent_specialist_credentials_verified": false,
+    "direct_owner_authored_plane_events": false
+  },
+  "approval_receipts": {
+    "owner_wording": {
+      "comment_id": "2b0f58f7-89af-46cb-9e51-773993d19a98",
+      "url": "https://app.plane.so/symphony-development/browse/WELL-336#comment-2b0f58f7-89af-46cb-9e51-773993d19a98"
+    },
+    "owner_capacity_attestation": {
+      "comment_id": "fc3db270-d0df-4cf1-a3bd-b2fe2b6dced9",
+      "url": "https://app.plane.so/symphony-development/browse/WELL-336#comment-fc3db270-d0df-4cf1-a3bd-b2fe2b6dced9"
+    },
+    "content_media": {
+      "comment_id": "2cb97d8b-27db-457c-986b-3f627b9fec3e",
+      "url": "https://app.plane.so/symphony-development/browse/WELL-336#comment-2cb97d8b-27db-457c-986b-3f627b9fec3e"
+    },
+    "english_language": {
+      "comment_id": "d5b84a3e-f82a-4351-a9c2-95e2cde31058",
+      "url": "https://app.plane.so/symphony-development/browse/WELL-336#comment-d5b84a3e-f82a-4351-a9c2-95e2cde31058"
+    },
+    "afrikaans_language": {
+      "comment_id": "d46a92ad-3e6c-4a39-8fd4-7283369ddc82",
+      "url": "https://app.plane.so/symphony-development/browse/WELL-336#comment-d46a92ad-3e6c-4a39-8fd4-7283369ddc82"
+    },
+    "product_temperament": {
+      "comment_id": "5e541208-86c0-44de-bef2-2bd4819112b4",
+      "url": "https://app.plane.so/symphony-development/browse/WELL-336#comment-5e541208-86c0-44de-bef2-2bd4819112b4"
+    }
+  },
+  "authority": [
+    "Product Law v1.22.0 §21B.3",
+    "DEC-330",
+    "FP003-O-028",
+    "FP003-AC-041",
+    "FP003-AC-069"
+  ],
+  "render_inputs": {
+    "deadline": {
+      "source": "Temperament authoritative effective deadline",
+      "meaning": "Locale-formatted exact date and time including explicit time-zone label; no reset, relative-only time, inferred or user-supplied deadline.",
+      "type": "bounded immutable non-secret display value"
+    }
+  },
+  "copy_items": [
+    {
+      "key": "assessment.warning.expiry.subject",
+      "class": "A",
+      "en": {
+        "text": "Assessment reminder",
+        "sha256": "26682bcdc1864cf6a39e445fec90672690465121ac9b247c412f60dd58a8b7a9"
+      },
+      "af": {
+        "text": "Herinnering aan jou assessering",
+        "sha256": "cdbf5159be79742084d94d218897173e88a1ffc7cc46a606e40fc2fad7ef08b5"
+      }
+    },
+    {
+      "key": "assessment.warning.expiry.body",
+      "class": "A",
+      "en": {
+        "text": "Your unfinished assessment expires at {{deadline}}. Complete and submit it before this deadline.",
+        "sha256": "bea89347771b52ab8dc230b5fffe7a1660f1168d0e04b214031829a66282d601"
+      },
+      "af": {
+        "text": "Jou onvoltooide assessering verval op {{deadline}}. Voltooi en dien dit voor hierdie sperdatum in.",
+        "sha256": "e92681d83cf1e35a3fdfeb6dae2492e5918b2f8df9a84fad9d23e0ac0a6b145f"
+      }
+    }
+  ],
+  "restrictions": [
+    "Before actual expiry only; current eligible intended participant, exact approved locale, current scoped Privacy purpose and source authority.",
+    "No private answers, scores, financial details, payer delivery, actual provider dispatch or production eligibility.",
+    "No channel or warning lead selected; no new route or link promised. Subject used only if the selected controlled TEST channel requires one.",
+    "Suppress obsolete or ineligible intent; no claims about delivery success, refund, entitlement or deadline extension.",
+    "Exact four capacity decisions recorded separately; this approval does not establish real processing, retention, genuine methodology, or actual provider permission. Current synthetic purpose and recipient authority must be proved on actual owner path.",
+    "No further governed wording is authorized. Preserve source candidate historical status and exact bytes."
+  ]
+}

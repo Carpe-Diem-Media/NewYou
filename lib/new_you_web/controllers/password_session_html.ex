@@ -3,6 +3,7 @@ defmodule NewYouWeb.PasswordSessionHTML do
   import NewYouWeb.SignInComponents
   import NewYouWeb.Components.Design.Button, only: [primary_button: 1, secondary_button: 1]
   alias NewYouWeb.SignInCopy, as: Copy
+  alias NewYou.Content.LoginVerificationPendingCopy, as: Pending
   embed_templates "password_session_html/*"
 
   # Mechanical JIT labels for the ticket's bounded development display.

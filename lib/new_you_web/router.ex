@@ -22,6 +22,12 @@ defmodule NewYouWeb.Router do
   scope "/", NewYouWeb do
     pipe_through :browser
 
+    if Mix.env() in [:dev, :test] do
+      get "/en", PublicHomeController, :show, log: false
+      get "/af", PublicHomeController, :show, log: false
+      post "/language", PublicHomeController, :language, log: false
+    end
+
     get "/", RegistrationController, :new, log: false
     get "/register", RegistrationController, :new
     post "/register", RegistrationController, :create, log: false
@@ -49,9 +55,19 @@ defmodule NewYouWeb.Router do
   end
 
   if Mix.env() == :test do
+    scope "/temperament", NewYouWeb do
+      pipe_through :browser
+      get "/:locale", DeclaredProfileController, :show, log: false
+      get "/:locale/pause", DeclaredProfileController, :pause, log: false
+      post "/:locale", DeclaredProfileController, :submit, log: false
+      post "/:locale/continue", DeclaredProfileController, :submit, log: false
+    end
+
     scope "/operations", NewYouWeb do
       pipe_through :browser
 
+      get "/methodology/:locale", MethodologyController, :index, log: false
+      post "/methodology/:locale", MethodologyController, :submit, log: false
       live "/pricing", PricingLive, :index
     end
 

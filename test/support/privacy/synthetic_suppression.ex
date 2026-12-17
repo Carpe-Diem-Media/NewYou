@@ -36,6 +36,14 @@ defmodule NewYou.Privacy.SyntheticSuppression do
           :ok | {:error, :suppression_unavailable}
   def withdraw_declarations(observation), do: change_purpose(observation, :withdraw_declarations)
 
+  @doc "Record scoped synthetic Assessment permission under the subject lock."
+  @spec allow_attempts(PlanPaymentObservation.t()) :: :ok | {:error, :suppression_unavailable}
+  def allow_attempts(observation), do: change_purpose(observation, :allow_attempts)
+
+  @doc "Withdraw synthetic Assessment permission and erase its private work."
+  @spec withdraw_attempts(PlanPaymentObservation.t()) :: :ok | {:error, :suppression_unavailable}
+  def withdraw_attempts(observation), do: change_purpose(observation, :withdraw_attempts)
+
   defp change_purpose(observation, action) do
     with {:ok, %{scope: ^action, subject_id: id}} <- PlanPaymentObservation.verify(observation),
          {:ok, :ok} <- transact(fn -> change_purpose_locked(id, action) end) do
@@ -61,11 +69,34 @@ defmodule NewYou.Privacy.SyntheticSuppression do
   defp apply_purpose(%{declaration_purpose: :withdrawn}, :allow_declarations),
     do: {:error, :suppression_unavailable}
 
+  defp apply_purpose(%{attempt_purpose: :allowed}, :allow_attempts), do: :ok
+
+  defp apply_purpose(scope, :withdraw_attempts) do
+    with {:ok, _} <- Ash.update(scope, %{}, action: :withdraw_attempts, authorize?: false),
+         do: NewYou.Temperament.erase_attempts_locked(scope.subject_id)
+  end
+
   defp apply_purpose(scope, action) do
     with {:ok, updated} <- Ash.update(scope, %{}, action: action, authorize?: false) do
       if updated.declaration_purpose == :withdrawn,
         do: NewYou.Temperament.erase_declarations_locked(scope.subject_id),
         else: :ok
+    end
+  end
+
+  @doc "Read current attempt authority under the deletion lock through the caller's commit."
+  @spec attempt_status_locked(Ecto.UUID.t()) :: :allowed | :erase | :unavailable
+  def attempt_status_locked(id) do
+    with true <- Ash.DataLayer.in_transaction?(SyntheticDeletionScope),
+         {:ok, scope} <- locked_scope(id) do
+      case scope do
+        %{suppressed?: true} -> :erase
+        %{attempt_purpose: :withdrawn} -> :erase
+        %{attempt_purpose: :allowed} -> :allowed
+        _ -> :unavailable
+      end
+    else
+      _ -> :unavailable
     end
   end
 
@@ -124,6 +155,7 @@ defmodule NewYou.Privacy.SyntheticSuppression do
   defp suppress_locked(id) do
     with {:ok, %SyntheticDeletionScope{} = record} <- locked_scope(id),
          {:ok, suppressed} <- Ash.update(record, %{}, action: :suppress, authorize?: false),
+         :ok <- NewYou.Temperament.erase_attempts_locked(id),
          :ok <- NewYou.Temperament.erase_declarations_locked(id) do
       suppressed
     else
