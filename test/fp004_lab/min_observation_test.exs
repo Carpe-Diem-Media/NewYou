@@ -46,6 +46,17 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
       assert :current_fixture = receipt.(c.subject, c.credentials)
     end
 
+    test "a fixture observation can recheck only the participant for whom it was captured", c do
+      other = Fixture.subject()
+      assert {:ok, _} = FP004Lab.write(other.subject, other.credentials, other.input)
+
+      assert {:ok, receipt} =
+               MinObservation.capture(c.subject, c.credentials, c.bindings.scope_min_obs)
+
+      assert {:error, :unavailable} = receipt.(other.subject, other.credentials)
+      assert :current_fixture = receipt.(c.subject, c.credentials)
+    end
+
     test "stale-first admission still denies after suppression without a newer receipt", c do
       assert {:ok, receipt} =
                MinObservation.capture(c.subject, c.credentials, c.bindings.scope_min_obs)

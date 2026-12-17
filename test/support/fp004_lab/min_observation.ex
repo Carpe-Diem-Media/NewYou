@@ -15,8 +15,9 @@ defmodule NewYou.FP004Lab.MinObservation do
   def capture(subject, credentials, binding) do
     with {:ok, baseline} <- current_basis(subject, credentials, binding) do
       {:ok,
-       fn current_subject, current_credentials ->
-         verify(current_subject, current_credentials, binding, baseline)
+       fn
+         ^subject, current_credentials -> verify(subject, current_credentials, binding, baseline)
+         _, _ -> @unavailable
        end}
     end
   end
