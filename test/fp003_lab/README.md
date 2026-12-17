@@ -6,15 +6,20 @@ Base is the independently verified original T02 integration, caf598bb.
 The source for terms and copy is the delivery ZIP T03/CONTEXT/PROOF and the
 exact scoped v0.2 owner-approved text on WELL-345, not this fixture's labels.
 
-Run with the repository's pinned OTP/Elixir toolchain from the repo root:
+The suite is discoverable by standard Mix test inventory and shards. For a
+focused run using the usual isolated TEST profile from the repository root:
 
-    FP003_WELL345_PREPARATION=synthetic-only elixir test/fp003_lab/well345_save_status_preparation.exs
+    mise exec -- devcore-project run test -- mix test test/fp003_lab/well345_save_status_preparation_test.exs
 
-The standalone, in-memory ExUnit cases do not start Phoenix, connect to a
-database, call an owner or provider, add any routes, render participant copy,
-or authorize access. They use fictional revision labels and explicitly marked
-fictional observation records. Mix does not discover or compile this script.
-No edits to official owner APIs, canonical maps, config, or live records.
+To run only these in-memory cases without booting the application or starting
+a database, use the pinned toolchain directly:
+
+    mise exec -- elixir -e 'ExUnit.start()' -r test/fp003_lab/well345_save_status_preparation_test.exs
+
+The cases themselves never call Phoenix, a database, an owner or provider.
+They do not add routes, render participant copy, or authorize access. They
+use only fictional revision labels and observation records and do not edit
+official owner APIs, canonical maps, configuration, or real records.
 
 The mock oracle exercises a planned distinction: confirmed save versus pending,
 lost acknowledgement, definite rejection, independently observed newer version,
