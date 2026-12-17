@@ -24,7 +24,9 @@ defmodule NewYou.FP004Lab.Protocol do
     scope_orders: :owner_orders,
     scope_label: :owner_label,
     scope_clock: :owner_clock,
-    scope_reverse: :owner_reverse
+    scope_reverse: :owner_reverse,
+    scope_min_obs: :owner_min_obs,
+    scope_min_obs_rotate: :owner_min_obs_rotate
   }
 
   def setup(scope, owner) do
