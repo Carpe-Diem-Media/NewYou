@@ -307,9 +307,11 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
       assert authority(c).suppressed
     end
 
-    test "the fixture's elapsed recovery window ends exactly at day thirty" do
+    test "the fixture's elapsed recovery window starts at closure and ends exactly at day thirty" do
       closed = ~U[2026-01-01 00:00:00.123456Z]
       cutoff = ~U[2026-01-31 00:00:00.123456Z]
+      refute FP004Lab.within_window?(closed, DateTime.add(closed, -1, :microsecond))
+      assert FP004Lab.within_window?(closed, closed)
       assert FP004Lab.within_window?(closed, DateTime.add(cutoff, -1, :microsecond))
       refute FP004Lab.within_window?(closed, cutoff)
       refute FP004Lab.within_window?(closed, DateTime.add(cutoff, 1, :microsecond))
