@@ -8,9 +8,12 @@ defmodule NewYou.Temperament.AssessmentBrowserProof do
   alias Ecto.Adapters.SQL.Sandbox
   alias NewYou.{Identity, Repo, Temperament}
   alias NewYou.Commerce.PaidFixtureBundle
+  alias NewYou.Entitlements.PlanRight
   alias NewYou.Privacy.SyntheticSuppression
   alias NewYou.Proof.P805
   alias NewYouWeb.Endpoint
+
+  require Ash.Query
 
   @browser_fixture_keys ~w(
     fp001_development_entry
@@ -109,7 +112,7 @@ defmodule NewYou.Temperament.AssessmentBrowserProof do
     )
   end
 
-  defp visit(%{recipient: participant}, request, publisher, locale, port) do
+  defp visit(%{recipient: participant} = paid, request, publisher, locale, port) do
     assert :ok =
              SyntheticSuppression.allow_attempts(
                proof(%{scope: :allow_attempts, subject_id: participant.account_id})
@@ -119,8 +122,6 @@ defmodule NewYou.Temperament.AssessmentBrowserProof do
     :ok = Sandbox.mode(Repo, {:shared, self()})
 
     try do
-      args = ["test/assets/assessment_journey_browser.mjs"]
-
       env = [
         {"ASSESSMENT_PROOF_URL", "http://localhost:#{port}"},
         {"ASSESSMENT_PROOF_RECOVERY_URL", "http://localhost:#{@recovery_port}"},
@@ -131,15 +132,76 @@ defmodule NewYou.Temperament.AssessmentBrowserProof do
         {"ASSESSMENT_PROOF_LOCALE", locale}
       ]
 
-      {output, status} = System.cmd("node", args, env: env, stderr_to_stdout: true)
-      IO.write(output)
-      assert status == 0
+      exercise_browser(env, paid.accepted.purchase_id, participant.account_id)
 
       assert {:ok, %{answers: %{"q1" => "o2"}, revision: 1}} =
                Temperament.participant_assessment(participant.credentials, locale, :screen)
     after
       :ok = Sandbox.mode(Repo, :manual)
       Application.delete_env(:new_you, :synthetic_participant_assessment_publisher)
+    end
+  end
+
+  # Private proof control, not a web endpoint. The canonical fixture owns the
+  # selected right and exposes no identifier or payload to the browser process.
+  defp exercise_browser(env, purchase, owner) do
+    node = System.find_executable("node")
+    assert is_binary(node)
+
+    child =
+      Port.open({:spawn_executable, to_charlist(node)}, [
+        :binary,
+        :exit_status,
+        :stderr_to_stdout,
+        {:line, 1024},
+        {:args, [~c"test/assets/assessment_journey_browser.mjs"]},
+        {:env, Enum.map(env, fn {name, value} -> {to_charlist(name), to_charlist(value)} end)}
+      ])
+
+    try do
+      await_browser(child, purchase, owner, :started)
+    after
+      if Port.info(child), do: Port.close(child)
+    end
+  end
+
+  defp await_browser(child, purchase, owner, state) do
+    receive do
+      {^child, {:data, {:eol, "MG450:suspend"}}} when state == :started ->
+        right =
+          PlanRight
+          |> Ash.Query.filter(
+            purchase_id == ^purchase and recipient_id == ^owner and component == :assessment
+          )
+          |> Ash.read_one!(authorize?: false)
+
+        assert %{state: :held_unconsumed, claim_id: claim} = right
+        assert is_binary(claim)
+        suspended = Ash.update!(right, %{}, action: :suspend_component, authorize?: false)
+        assert Port.command(child, "OK\n")
+        await_browser(child, purchase, owner, {:suspended, suspended, claim})
+
+      {^child, {:data, {:eol, "MG450:restore"}}} ->
+        assert {:suspended, right, claim} = state
+
+        assert %{state: :held_unconsumed, claim_id: ^claim} =
+                 Ash.update!(right, %{}, action: :restore_component, authorize?: false)
+
+        assert Port.command(child, "OK\n")
+        await_browser(child, purchase, owner, :restored)
+
+      {^child, {:data, {:eol, line}}} ->
+        if String.starts_with?(line, ["PASS ", "FAIL "]), do: IO.puts(line)
+        await_browser(child, purchase, owner, state)
+
+      {^child, {:data, {:noeol, _}}} ->
+        await_browser(child, purchase, owner, state)
+
+      {^child, {:exit_status, status}} ->
+        assert status == 0
+        assert state == :restored
+    after
+      150_000 -> flunk("browser proof timed out")
     end
   end
 

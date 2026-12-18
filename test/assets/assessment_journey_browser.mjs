@@ -1,5 +1,7 @@
 import assert from "node:assert/strict"
 import {spawn} from "node:child_process"
+import {once} from "node:events"
+import {createInterface} from "node:readline"
 import {setTimeout as delay} from "node:timers/promises"
 import {createRequire} from "node:module"
 import {resolve} from "node:path"
@@ -31,6 +33,13 @@ const home = `${base}/participant/${locale}`
 const form = "#assessment-question"
 const radio = `${form} input[type=radio]`
 let recovery
+const control = createInterface({input: process.stdin})
+
+async function controlRight(command) {
+  const response = once(control, "line", {signal: AbortSignal.timeout(8_000)})
+  console.log("MG450:" + command)
+  assert.deepEqual(await response, ["OK"])
+}
 
 async function signIn(page, endpoint) {
   page.on("pageerror", () => errors.push("page error"))
@@ -147,10 +156,31 @@ try {
   await startPage.waitForFunction(() => {
     const action = document.querySelector("#assessment-reconnected-check")
     return action && !action.hidden && !action.disabled
-  })
-  stage = "explicit check returns current status"
+  }, {timeout:30_000})
+  stage = "an unavailable recheck keeps the notice and exposes no prior screen"
+  const noticeKey = await startPage.$eval("#assessment-connection", n =>
+    "newyou-assessment-notice:" + n.dataset.noticeScope
+  )
+  assert.equal(await startPage.evaluate(key => sessionStorage.getItem(key), noticeKey), "1")
+  await controlRight("suspend")
+  await startPage.click("#assessment-reconnected-check")
+  await startPage.waitForSelector(form, {hidden:true})
+  await startPage.waitForSelector("#assessment-connection-status", {visible:true})
+  assert.equal(await startPage.evaluate(key => sessionStorage.getItem(key), noticeKey), "1")
+  assert.notEqual(await startPage.$eval("#assessment-save-status", n => n.textContent.trim()), messages.saved)
+
+  stage = "authorized recheck after restoration displays actual progress without claiming a save"
+  await controlRight("restore")
   await startPage.click("#assessment-reconnected-check")
   await startPage.waitForSelector("#assessment-connection-status", {hidden:true})
+  stage = "actual saved choice is present after the owner read"
+  await startPage.waitForSelector("#assessment-question-heading")
+  const currentQuestion = await startPage.$eval("#assessment-question-heading", n => n.textContent.trim())
+  if (currentQuestion === messages.q2) await navigateWithKeyboard(startPage, "back", messages.q1)
+  else assert.equal(currentQuestion, messages.q1)
+  await startPage.waitForFunction(sel => [...document.querySelectorAll(sel)][1]?.checked, {}, radio)
+  assert.equal(await startPage.evaluate(key => sessionStorage.getItem(key), noticeKey), null)
+  assert.notEqual(await startPage.$eval("#assessment-save-status", n => n.textContent.trim()), messages.saved)
   await first.close()
 
   stage = "fresh BEAM startup"
@@ -173,11 +203,12 @@ try {
   assert.deepEqual(errors, [])
   await second.close()
 
-  console.log(`PASS ${locale}: sign-in, native keyboard, 320px reflow at 200% text, deliberately lost confirmation, fresh browser and BEAM durable resume`)
+  console.log(`PASS ${locale}: sign-in, native keyboard, 320px reflow at 200% text, deliberately lost confirmation, unresolved recheck retains pending marker, authoritative recovery clears it, fresh browser and BEAM durable resume`)
 } catch (error) {
   console.error(`FAIL ${locale} at ${stage}: ${error.constructor.name}, client errors=${errors.length}`)
   process.exitCode = 1
 } finally {
+  control.close()
   await browser.close()
   await stopRecovery()
 }

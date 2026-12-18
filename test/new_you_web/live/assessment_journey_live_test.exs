@@ -11,6 +11,8 @@ defmodule NewYouWeb.AssessmentJourneyLiveTest do
   alias NewYou.Proof.P805
   alias NewYou.Temperament
 
+  require Ash.Query
+
   @endpoint NewYouWeb.Endpoint
 
   test "signed-in Home discovers only the owner's saved draft without rendering answers" do
@@ -199,30 +201,137 @@ defmodule NewYouWeb.AssessmentJourneyLiveTest do
     end)
   end
 
-  test "a confirmed due attempt shows expiry without an editable answer form" do
+  for locale <- ["en", "af"] do
+    @expiry_locale locale
+    test "confirmed expiry and original credit release survive both mounts and repeated reads (#{locale})" do
+      locale = @expiry_locale
+
+      fixture(fn paid, author, binding ->
+        owner = paid.recipient
+        credit = assessment_credit(paid)
+        assert is_nil(credit.claim_id)
+        clock = {NewYou.Temperament.Attempts, :clock}
+        Process.put(clock, DateTime.add(DateTime.utc_now(), -721, :hour))
+
+        attempt =
+          try do
+            attempt = start_attempt!(paid, author, binding, locale)
+            save_fixture_answer!(paid, attempt)
+            attempt
+          after
+            Process.delete(clock)
+          end
+
+        assert %{id: original_credit, claim_id: claim} = assessment_credit(paid)
+        assert original_credit == credit.id
+        assert is_binary(claim)
+        assert DateTime.diff(attempt.deadline, attempt.started_at, :hour) == 720
+        path = "/participant/#{locale}/assessment"
+        conn = get(signed_in(owner, locale), path)
+        copy = NewYouWeb.AssessmentJourneyCopy.fetch(locale) |> elem(1)
+        assert html_response(conn, 200) =~ copy.expired
+        assert %{id: ^original_credit, claim_id: nil} = released = assessment_credit(paid)
+        assert released.state == credit.state
+
+        assert {:ok, connected, html} = live(conn)
+        assert html =~ copy.expired
+        refute has_element?(connected, "#assessment-question")
+
+        assert {:ok, %{state: :expired, deadline: deadline}} =
+                 Temperament.attempt_status(owner.credentials, attempt.id)
+
+        assert deadline == attempt.deadline
+
+        for _ <- 1..2 do
+          assert {:ok, %{state: :expired}} =
+                   Temperament.participant_assessment(owner.credentials, locale, :screen)
+
+          assert html_response(get(signed_in(owner, locale), path), 200) =~ copy.expired
+          assert assessment_credit(paid) == released
+        end
+
+        refute html_response(get(signed_in(owner, locale), "/participant/#{locale}"), 200) =~
+                 copy.expired
+
+        other_locale = if locale == "en", do: "af", else: "en"
+
+        assert {:error, :unavailable} =
+                 Temperament.participant_assessment(owner.credentials, other_locale, :screen)
+
+        suspended = Ash.update!(released, %{}, action: :suspend_component, authorize?: false)
+
+        assert {:error, :unavailable} =
+                 Temperament.participant_assessment(owner.credentials, locale, :screen)
+
+        Ash.update!(suspended, %{}, action: :restore_component, authorize?: false)
+
+        newer = start_attempt!(paid, author, binding, locale)
+        refute newer.id == attempt.id
+
+        assert {:ok, %{state: :editing, id: current}} =
+                 Temperament.participant_assessment(owner.credentials, locale, :screen)
+
+        assert current == newer.id
+        assert %{id: ^original_credit, claim_id: nil} = assessment_credit(paid)
+      end)
+    end
+  end
+
+  test "an unavailable owner recheck does not resolve uncertain progress; a later authoritative recheck can" do
     fixture(fn paid, author, binding ->
-      participant = paid.recipient
-      owner_clock = {NewYou.Temperament.Attempts, :clock}
-      Process.put(owner_clock, DateTime.add(DateTime.utc_now(), -721, :hour))
+      owner = paid.recipient
+      attempt = start_attempt!(paid, author, binding, "en")
+      save_fixture_answer!(paid, attempt)
+      assert {:ok, view, _} = live(signed_in(owner, "en"), "/participant/en/assessment")
+      assert has_element?(view, "#assessment-question input[type=radio]:checked")
+      held = assessment_credit(paid)
+      suspended = Ash.update!(held, %{}, action: :suspend_component, authorize?: false)
 
-      try do
-        assert {:ok, _} =
-                 Temperament.start_attempt(participant.credentials, %{
-                   purchase_id: paid.accepted.purchase_id,
-                   author_id: author,
-                   operation_id: Ecto.UUID.generate(),
-                   locale: "en",
-                   binding: binding
-                 })
-      after
-        Process.delete(owner_clock)
-      end
+      view |> element("#assessment-reconnected-check") |> render_click()
+      assert_push_event(view, "assessment-progress-checked", %{resolved: false})
+      refute has_element?(view, "#assessment-question")
+      assert has_element?(view, "#assessment-reconnected-check")
+      assert render(view) =~ "We can’t open this assessment right now."
+      refute render(view) =~ "Your progress is saved."
 
-      conn = get(signed_in(participant, "en"), "/participant/en/assessment")
-      html = html_response(conn, 200)
-      assert html =~ "This assessment attempt has expired. You can no longer edit it."
-      refute html =~ ~s(id="assessment-question")
+      Ash.update!(suspended, %{}, action: :restore_component, authorize?: false)
+      view |> element("#assessment-reconnected-check") |> render_click()
+      assert_push_event(view, "assessment-progress-checked", %{resolved: true})
+      assert has_element?(view, "#assessment-question input[type=radio]:checked")
+      refute render(view) =~ "Your progress is saved."
+      assert assessment_credit(paid).claim_id == held.claim_id
     end)
+  end
+
+  defp start_attempt!(paid, author, binding, locale) do
+    assert {:ok, attempt} =
+             Temperament.start_attempt(paid.recipient.credentials, %{
+               purchase_id: paid.accepted.purchase_id,
+               author_id: author,
+               operation_id: Ecto.UUID.generate(),
+               locale: locale,
+               binding: binding
+             })
+
+    attempt
+  end
+
+  defp save_fixture_answer!(paid, attempt) do
+    assert {:ok, %{revision: 1}} =
+             Temperament.save_progress(paid.recipient.credentials, attempt.id, %{
+               binding: attempt.binding,
+               locale: attempt.locale,
+               revision: 0,
+               change: %{"q1" => "o1"}
+             })
+  end
+
+  defp assessment_credit(paid) do
+    purchase = paid.accepted.purchase_id
+
+    NewYou.Entitlements.PlanRight
+    |> Ash.Query.filter(purchase_id == ^purchase and component == :assessment)
+    |> Ash.read_one!(authorize?: false)
   end
 
   @doc false

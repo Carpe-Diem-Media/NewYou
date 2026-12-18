@@ -60,7 +60,7 @@ if Mix.env() == :test do
     defp discover(credentials, locale, view) do
       with {:ok, %{account_id: recipient}} <- Identity.authorize_canonical_session(credentials),
            {:ok, active} <- active_id(recipient) do
-        participant_view(credentials, locale, view, active)
+        participant_view(credentials, recipient, locale, view, active)
       else
         _ -> @denied
       end
@@ -79,17 +79,36 @@ if Mix.env() == :test do
       |> Ash.read_one(authorize?: false)
     end
 
-    defp participant_view(credentials, locale, view, %{id: id}),
+    defp participant_view(credentials, _, locale, view, %{id: id}),
       do: current(id, {{:participant, locale, view}, credentials})
 
-    defp participant_view(credentials, locale, :home, nil) do
+    defp participant_view(credentials, _, locale, :home, nil) do
       case start_source(credentials, locale) do
         {:ok, _} -> {:ok, %{state: :start}}
         _ -> {:ok, %{state: :unavailable}}
       end
     end
 
-    defp participant_view(_, _, _, _), do: @denied
+    defp participant_view(credentials, recipient, locale, :screen, nil) do
+      # With no active draft, only rediscover an unambiguous terminal attempt
+      # on the existing single held purchase. Never choose among old cycles.
+      with {:ok, purchase} <- Entitlements.assessment_purchase(credentials),
+           {:ok, %{id: id}} <- terminal_id(recipient, purchase) do
+        current(id, {{:participant, locale, :screen}, credentials})
+      else
+        _ -> @denied
+      end
+    end
+
+    defp terminal_id(recipient, purchase) do
+      Attempt
+      |> Ash.Query.filter(
+        recipient_id == ^recipient and purchase_id == ^purchase and state in [:expired, :closed]
+      )
+      |> Ash.Query.select([:id])
+      |> Ash.Query.limit(2)
+      |> Ash.read_one(authorize?: false)
+    end
 
     defp start_source(credentials, locale) do
       # Only synthetic test setup can select this publisher. Neither a URL,
@@ -369,9 +388,31 @@ if Mix.env() == :test do
 
     defp access({_, credentials}, id), do: authorize(credentials, id)
 
-    defp perform({{:participant, locale, view}, _}, row, binding, at, right) do
+    defp perform({{:participant, locale, _}, _}, %{locale: original}, _, _, _)
+         when locale != original,
+         do: @denied
+
+    # Expiry kept the historical cycle on the attempt but released its
+    # exact original right. The locked source has already rechecked owner,
+    # publication, Privacy, and Commercial authority before this projection.
+    defp perform(
+           {{:participant, _, :screen}, _},
+           %{state: :expired, recovery_required: false} = row,
+           _,
+           at,
+           %{claim_id: nil}
+         ) do
+      with false <- DateTime.before?(at, row.deadline),
+           {:ok, nil} <- active_id(row.recipient_id) do
+        %{state: :expired}
+      else
+        _ -> @denied
+      end
+    end
+
+    defp perform({{:participant, _, view}, _}, row, binding, at, right) do
       cond do
-        locale != row.locale or right.claim_id != row.claim_id ->
+        right.claim_id != row.claim_id ->
           @denied
 
         open?(row, at) ->

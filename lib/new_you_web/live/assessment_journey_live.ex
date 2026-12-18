@@ -59,8 +59,11 @@ if Mix.env() == :test do
       {:noreply, push_event(updated, "assessment-save-response", %{known: known?})}
     end
 
-    def handle_event("check", _, socket),
-      do: {:noreply, push_event(refresh_open(socket), "assessment-progress-checked", %{})}
+    def handle_event("check", _, %{assigns: %{page: "assessment"}} = socket) do
+      current = if socket.assigns.sealed, do: refresh_open(socket), else: reload(socket)
+      resolved? = current.assigns.state == :editing
+      {:noreply, push_event(current, "assessment-progress-checked", %{resolved: resolved?})}
+    end
 
     def handle_event(direction, _, socket) when direction in ["back", "next"],
       do: {:noreply, move(socket, direction)}
@@ -389,7 +392,7 @@ if Mix.env() == :test do
           {if @status && @status != :validation, do: Map.fetch!(@copy, @status)}
         </p>
         <div
-          :if={@display}
+          :if={@page == "assessment" && @state != :expired}
           id="assessment-connection"
           phx-hook=".AssessmentConnection"
           phx-update="ignore"
@@ -422,7 +425,8 @@ if Mix.env() == :test do
                 this.storeNotice(!known)
                 this.renderUncertainty(true)
               })
-              this.handleEvent("assessment-progress-checked", () => {
+              this.handleEvent("assessment-progress-checked", ({resolved}) => {
+                if (resolved !== true) return
                 this.awaiting = false
                 this.uncertain = false
                 this.storeNotice(false)
