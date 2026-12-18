@@ -9,7 +9,7 @@
     "WELL-328"
   ],
   "implementation_revision": {
-    "git_sha": "833300dfdd8bd7458c631c1c9f3f73e3a5e647f6",
+    "git_sha": "dc532b23f92d4c209aa276dd6441a02dbf913bf7",
     "semantics": "Preserves the existing P8-14 owner actions and adds private DEV/TEST browser access, guarded case status, case-bound control evidence and apply confirmation. The Master Gate proof correction exercises the controller's existing control-token guards with real scoped fixtures. WELL-189 binds the empty-scope Commerce and Entitlements reviews. Earlier approvals need fresh review before apply. WELL-210 refreshes the shared browser proof source reference after the Recovery packet path moved to v0.3.0. The mapped behavior is unchanged. WELL-210 reconciles source evidence from integrated main b7e0e1fb6f600d6ad9fddf5b41633b1e19a46c14 and draft 63e4224811e3e0ac3de83b51f3c97c6db0b7858c. WELL-197 makes Commerce review either party and requires empty Entitlements credit and Temperament delivery scopes. An unapplied approval from the prior owner set requires fresh review. MG-02 proves prior-owner approval denial, fresh empty-scope review and post-approval history guards through Identity's apply interface. FP-003 E01 (PR #373) refreshes the shared browser proof reference after it reads the v0.4.0 Recovery packet path. The mapped behavior is unchanged. WELL-323 also refuses empty-scope review when either account has retained declarations. WELL-328 requires current Content owner evidence."
   },
   "authoritative_domain": "NewYou.Identity",
@@ -736,7 +736,7 @@
       "id": "boundary",
       "path": "lib/new_you_web/registration_boundary.ex",
       "symbol": "/dev/support/reconciliation",
-      "sha256": "6a66d7ba948438147b3e65fc0b37523a327a551091ad8a08e150542dedc7bd49"
+      "sha256": "de2c9630ccb51be16cc2e7772d11c3b0fbe89459bdef9b7c5ced6634646d126d"
     },
     {
       "id": "template",
@@ -802,7 +802,7 @@
       "id": "entitlements_review",
       "path": "lib/new_you/entitlements.ex",
       "symbol": "def review_identity_reconciliation",
-      "sha256": "806ddff3e23aaf6c01286b97da1d6397b884c244f9b30ceda585fa88543f86c8"
+      "sha256": "820708507cec3c5f8871ab949f983751e210b89e8a82e695a4c1e05ee6a2cb3e"
     },
     {
       "id": "content_domain",

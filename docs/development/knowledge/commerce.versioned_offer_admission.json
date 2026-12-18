@@ -9,7 +9,7 @@
     "WELL-211"
   ],
   "implementation_revision": {
-    "git_sha": "a8173ebc898a582e187150ed1cff6a397be9f0db",
+    "git_sha": "dc532b23f92d4c209aa276dd6441a02dbf913bf7",
     "semantics": "WELL-197 S1 with Master Gate corrections for terminal Assessment reconciliation and integrated Identity owner reviews. WELL-190 adds explicit local DEV approval for one synthetic self-payer and exact versioned Plan. It leaves Assessment, bundle, fixture-only authorities and production activation excluded from DEV. WELL-198 composes the same owner boundary for the exact locale-approved quote and original hosted attempt in the provider-disabled TEST fixture. WELL-291 applies DEC-329 at standalone Assessment and bundle admission. WELL-211 adds provider-disabled administration and binds the approved EN and AF templates to exact synthetic terms."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -1355,7 +1355,7 @@
       "id": "credit",
       "path": "lib/new_you/entitlements.ex",
       "symbol": "def ordinary_assessment_credit",
-      "sha256": "806ddff3e23aaf6c01286b97da1d6397b884c244f9b30ceda585fa88543f86c8"
+      "sha256": "820708507cec3c5f8871ab949f983751e210b89e8a82e695a4c1e05ee6a2cb3e"
     },
     {
       "id": "credit_resource",
@@ -1373,7 +1373,7 @@
       "id": "delivery",
       "path": "lib/new_you/temperament.ex",
       "symbol": "def latest_paid_assessment_delivery",
-      "sha256": "39d655556e80d7a5c49c624dcc28a0115c0edbced6f3aea9a7a104a7d50645ab"
+      "sha256": "7dc3813d270e4f0d1c8938ef954e5d7e95c3789be15e87a437c6bdd58f864697"
     },
     {
       "id": "delivery_resource",
@@ -1535,7 +1535,7 @@
       "id": "transport",
       "path": "lib/new_you_web/pricing_transport.ex",
       "symbol": "defmodule NewYouWeb.PricingTransport do",
-      "sha256": "d3c3be061c59ee1dde5dd3a45c51ccc5ab04269ce8699a32890f5e44d3c3ba12"
+      "sha256": "a81039fe38f37574209e5d60cb058d2293d990d75babe4c4a1c85835f34dd279"
     },
     {
       "id": "operator_copy",
