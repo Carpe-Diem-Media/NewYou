@@ -9,7 +9,7 @@
     "WELL-345"
   ],
   "implementation_revision": {
-    "git_sha": "ec3d3374a519bf8b050cc65c54e1b118e7679f45",
+    "git_sha": "8c0e6af76552e8554a051c395fd7b825f7815a9b",
     "semantics": "FP-003 VS-03 T01\u2013T03. TEST only. DEC-330/331 preserve the original deadline and leave ordinary refunds open after first save."
   },
   "sources": [
@@ -227,7 +227,7 @@
       "id": "participant_test",
       "path": "test/new_you_web/live/assessment_journey_live_test.exs",
       "symbol": "LiveView waits for the independent committed owner edit",
-      "sha256": "cd84586aff5908812ec2d5d1b785a5e227f36a5140e23be72b0373e050c1c2f8"
+      "sha256": "667253771d512395167663a4c50f32c2ec62337c23839390ec69732ab4a91efb"
     },
     {
       "id": "participant_browser",
