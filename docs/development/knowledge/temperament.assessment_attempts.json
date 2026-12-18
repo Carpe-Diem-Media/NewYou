@@ -9,7 +9,7 @@
     "WELL-345"
   ],
   "implementation_revision": {
-    "git_sha": "4185015544ecddecc5dc4be5e5880f1b4742fe72",
+    "git_sha": "e7c143e3382de5693fd53ab13df7b7b49bfcd432",
     "semantics": "FP-003 VS-03 T01\u2013T03. TEST only. DEC-330/331 preserve the original deadline and leave ordinary refunds open after first save."
   },
   "sources": [
@@ -29,7 +29,7 @@
       "id": "owner",
       "path": "lib/new_you/temperament/attempts.ex",
       "symbol": "def start_attempt",
-      "sha256": "4c4f914b1ddd510649a2d0268c805eb8fbd43fff837b48fe87c1b14e96747d30"
+      "sha256": "d3aa187272f9cdd671a83535c0330a5dbad00a9ae4c2db5d5d0a29d38b54e7b8"
     },
     {
       "id": "pin",
@@ -215,7 +215,7 @@
       "id": "participant_live",
       "path": "lib/new_you_web/live/assessment_journey_live.ex",
       "symbol": "defp current_screen",
-      "sha256": "7c4262606859d1b1a5513aab434364909ed834e77aa1abb5cd4e5006c3878509"
+      "sha256": "18421ca12a9584551332e6d2da27445c0a35081dd46f8557c2c12c59c39063eb"
     },
     {
       "id": "participant_copy",
@@ -227,19 +227,19 @@
       "id": "participant_test",
       "path": "test/new_you_web/live/assessment_journey_live_test.exs",
       "symbol": "LiveView waits for the independent committed owner edit",
-      "sha256": "3fca92ddbc3e65ee63f6f466465fc8de90e7162de9dbf2f60cf7736eacf4c729"
+      "sha256": "996e6fe3a2cf93482824a3815ba880fcf72368b49ef84184a7aa905950e3d01c"
     },
     {
       "id": "participant_browser",
       "path": "test/assets/assessment_journey_browser.mjs",
       "symbol": "save reply loss after durable write",
-      "sha256": "0cf14296a210e55224726d5832cfaa0ed049fd84d309b7403ed5f1f6e17fdf59"
+      "sha256": "4ff3adebf97029ef6a8d7ad6e32119c8b54aa508ad2d233009ca8aae811a9a8d"
     },
     {
       "id": "participant_driver",
       "path": "test/support/temperament/assessment_browser_proof.ex",
       "symbol": "def serve_recovery",
-      "sha256": "db22327756a523529642dad0765db28f9883504a42b9969fcfbb13ef0809b7df"
+      "sha256": "ae6e8995d3bab6d7a8639cae6bee34ec43e081006fe4226d987ca7a1d0616f81"
     }
   ],
   "collaborating_domains": [
@@ -684,9 +684,12 @@
         "opaque save diagnostics",
         "stale independent tabs",
         "PostgreSQL effective lock contention",
-        "no final-submit route"
+        "no final-submit route",
+        "confirmed expiry survives disconnected and connected mounts",
+        "unavailable owner recheck leaves recovery",
+        "authoritative recheck without Saved"
       ],
-      "proves": "Actual TEST HTTP and connected LiveView compose the existing scoped owner projection and durable writes.",
+      "proves": "Actual TEST HTTP and connected LiveView compose the existing scoped owner projection and durable writes. Verifies the same exact credit and deadline after settled/repeated expiry, preserved deny boundaries, and explicit unresolved/authoritative progress check responses.",
       "limits": "Run in disposable TEST. This is not a production deployment, full accessibility certification or external provider proof.",
       "source_ids": [
         "participant_test",
@@ -946,11 +949,21 @@
       ]
     },
     {
-      "summary": "If the connection drops after a durable save but before the browser applies its reply, a fresh signed-in browser on a newly booted BEAM uses the same committed PostgreSQL answers and original deadline. No automatic client write replay. The reconnected browser keeps the approved uncertainty message until Check saved progress performs an owning read.",
+      "summary": "A dropped save acknowledgement leaves a same-session marker until an authoritative editable projection is read. An unavailable check hides protected answers but keeps the marker and recovery control. The subsequent read can reveal the committed progress, never says Saved, and does not replay a write. A fresh signed-in browser on a fresh BEAM resumes with the same committed answers and deadline.",
       "source_ids": [
         "participant_live",
         "participant_browser",
         "participant_driver"
+      ]
+    },
+    {
+      "summary": "A unique terminal attempt on the current exact held purchase may show confirmed expiry only on the owner's Assessment screen under the existing locked source checks. It has no active draft and no remaining claim on that right. Repeated reads neither re-release the original credit nor edit progress; ambiguous or unavailable sources are denied.",
+      "source_ids": [
+        "owner",
+        "credit",
+        "pin",
+        "participant_live",
+        "participant_test"
       ]
     }
   ],
