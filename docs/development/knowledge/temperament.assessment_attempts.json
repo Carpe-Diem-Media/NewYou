@@ -689,9 +689,10 @@
         "unavailable owner recheck leaves recovery",
         "authoritative recheck without Saved",
         "confirmed second-cycle expiry without arbitrary terminal ordering",
-        "pending progress remains bound to the original attempt across replacement"
+        "pending progress remains bound to the original attempt across replacement",
+        "rejected transport input before and after the first save"
       ],
-      "proves": "Actual TEST HTTP and connected LiveView compose the existing scoped owner projection and durable writes. Verifies the same exact credit and deadline after settled/repeated expiry, preserved deny boundaries, and explicit unresolved/authoritative progress check responses. Multipart proof covers exact second-cycle HTTP-to-connected context, generic ambiguous fresh discovery, and a same-login successor that cannot resolve an earlier pending check.",
+      "proves": "Actual TEST HTTP and connected LiveView compose the existing scoped owner projection and durable writes. Verifies the same exact credit and deadline after settled/repeated expiry, preserved deny boundaries, and explicit unresolved/authoritative progress check responses. Multipart proof covers exact second-cycle HTTP-to-connected context, generic ambiguous fresh discovery, and a same-login successor that cannot resolve an earlier pending check. Missing, malformed, oversized and foreign-page choice references in EN and AF show the linked validation alert, never Saved, and leave revision, answers and the credit claim unchanged before and after the first accepted save.",
       "limits": "Run in disposable TEST. This is not a production deployment, full accessibility certification or external provider proof.",
       "source_ids": [
         "participant_test",

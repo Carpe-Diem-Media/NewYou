@@ -372,6 +372,59 @@ defmodule NewYouWeb.AssessmentJourneyLiveTest do
     end)
   end
 
+  for locale <- ["en", "af"] do
+    @invalid_locale locale
+    test "MG-450-04 AC-050/067 rejected transport input leaves committed progress and claim unchanged (#{locale})" do
+      locale = @invalid_locale
+
+      fixture(fn paid, author, binding ->
+        owner = paid.recipient
+        attempt = start_attempt!(paid, author, binding, locale)
+        claim = assessment_credit(paid).claim_id
+        copy = NewYouWeb.AssessmentJourneyCopy.fetch(locale) |> elem(1)
+        {:ok, view, _} = live(signed_in(owner, locale), "/participant/#{locale}/assessment")
+
+        {:ok, other, _} =
+          live(signed_in(new_session(owner), locale), "/participant/#{locale}/assessment")
+
+        foreign = choice(other, 0)
+
+        committed = fn ->
+          {:ok, current} = Temperament.participant_assessment(owner.credentials, locale, :screen)
+          {current.revision, current.answers, assessment_credit(paid).claim_id}
+        end
+
+        rejected = [nil, "", "not-a-token", String.duplicate("x", 2048), foreign]
+
+        for {before, phase} <- [{{0, %{}, claim}, :before_first_save}, {nil, :after_save}] do
+          expected =
+            if phase == :after_save do
+              view |> form("#assessment-question", choice: choice(view, 0)) |> render_submit()
+              assert has_element?(view, "#assessment-save-status", copy.saved)
+              committed.()
+            else
+              before
+            end
+
+          for token <- rejected do
+            html = render_hook(view, "save", if(token, do: %{"choice" => token}, else: %{}))
+            assert has_element?(view, "#assessment-answer-error[role=alert]", copy.validation)
+            assert has_element?(view, "fieldset[aria-describedby=assessment-answer-error]")
+            refute has_element?(view, "#assessment-save-status", copy.saved)
+            assert_push_event(view, "assessment-save-response", %{known: true})
+            refute html =~ attempt.id
+            assert committed.() == expected
+          end
+        end
+
+        # The first accepted save claims the original right; rejected input claims nothing.
+        assert is_nil(claim)
+        assert {1, %{"q1" => "o1"}, saved_claim} = committed.()
+        assert is_binary(saved_claim)
+      end)
+    end
+  end
+
   defp notice_scope(html) do
     html
     |> LazyHTML.from_fragment()
