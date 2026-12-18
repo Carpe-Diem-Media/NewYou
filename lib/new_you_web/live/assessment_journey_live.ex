@@ -302,7 +302,7 @@ if Mix.env() == :test do
       assigns = assign(assigns, display: display(assigns))
 
       ~H"""
-      <main id="main-content" lang={@locale} class="mx-auto max-w-2xl px-4 py-8">
+      <main id="main-content" lang={@locale} class="mx-auto max-w-2xl px-design-base py-design-xl">
         <section :if={@page == "home" and @state == :start} aria-labelledby="assessment-title">
           <h1 id="assessment-title">{@copy.start}</h1>
           <p>{@copy.start_details}</p>
@@ -338,7 +338,7 @@ if Mix.env() == :test do
           >
             <fieldset aria-describedby={@status == :validation && "assessment-answer-error"}>
               <legend>{@display.question}</legend>
-              <label :for={{token, answer, checked} <- @display.options} class="block py-2">
+              <label :for={{token, answer, checked} <- @display.options} class="block py-design-sm">
                 <input type="radio" name="choice" value={token} checked={checked} required />
                 {answer}
               </label>
