@@ -102,7 +102,10 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
                  DateTime.add(DateTime.utc_now(), 1, :day)
                )
 
-      assert_family(c, members, :active, nil)
+      assert_family(c, members, :protected, nil)
+
+      assert {:error, :denied} = FP004Lab.write(c.subject, c.credentials, correction)
+      assert_edit_denied(c, child.id)
 
       assert {:ok, b} =
                FP004Lab.place_hold(
@@ -114,7 +117,7 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
                  DateTime.add(DateTime.utc_now(), 1, :day)
                )
 
-      assert_family(c, members, :active, nil)
+      assert_family(c, members, :protected, nil)
       assert {:ok, :deferred} = FP004Lab.dispose(c.subject, c.owner, first.id, 1)
       assert_family(c, members, :deferred, 1)
       assert {:ok, [only]} = FP004Lab.history(c.subject, c.credentials)
@@ -213,8 +216,9 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
                )
 
       assert {:error, :denied} = FP004Lab.dispose(c.subject, c.owner, first.id, 1)
-      assert {:ok, [visible, latest]} = FP004Lab.history(c.subject, c.credentials)
-      assert {visible.id, latest.id} == {first.id, child.id}
+      assert_family(c, [first, child], :protected, nil)
+      assert {:error, :denied} = FP004Lab.write(c.subject, c.credentials, edit)
+      assert_edit_denied(c, child.id)
       assert {:error, :denied} = FP004Lab.dispose(c.subject, wrong, first.id, 2)
       assert :ok = FP004Lab.dispose(c.subject, c.owner, first.id, 2)
       assert {:ok, []} = FP004Lab.history(c.subject, c.credentials)

@@ -135,7 +135,7 @@ defmodule NewYou.FP004Lab.Migration do
              source = 'synthetic_self_report' AND
              (activation_id IS NOT NULL) = (field IS NOT DISTINCT FROM 'conditional_detail') AND (
                (disposition = 'disposed' AND value IS NULL AND field IS NULL) OR
-               (disposition IN ('active', 'deferred', 'restricted') AND (
+               (disposition IN ('active', 'protected', 'deferred', 'restricted') AND (
                  (field IS NULL AND (value IS NULL OR value IN ('synthetic', 'synthetic-a', 'synthetic-b'))) OR
                  (field IS NOT NULL AND field IN (#{fields}) AND (
                    value IS NULL OR value IN ('negative', 'unknown', 'present') OR
@@ -149,7 +149,7 @@ defmodule NewYou.FP004Lab.Migration do
 
     create constraint(:fp004_lab_events, :fp004_lab_disposition,
              check: """
-             (disposition = 'active') = (disposition_version IS NULL) AND
+             (disposition IN ('active', 'protected')) = (disposition_version IS NULL) AND
              (disposition = 'disposed') = (disposed_at IS NOT NULL)
              """
            )
