@@ -1,0 +1,155 @@
+import assert from "node:assert/strict"
+import {spawn} from "node:child_process"
+import {setTimeout as delay} from "node:timers/promises"
+import {createRequire} from "node:module"
+import {resolve} from "node:path"
+
+const require = createRequire(resolve(process.env.BROWSER_TOOLS_ROOT || ".", "package.json"))
+const {launch} = require("puppeteer-core")
+const base = process.env.ASSESSMENT_PROOF_URL
+const recoveryBase = process.env.ASSESSMENT_PROOF_RECOVERY_URL
+const locale = process.env.ASSESSMENT_PROOF_LOCALE
+assert.ok(/^http:\/\/localhost:\d+$/.test(base) && ["en", "af"].includes(locale))
+assert.ok(/^http:\/\/localhost:\d+$/.test(recoveryBase) && recoveryBase !== base)
+assert.ok(process.env.ASSESSMENT_PROOF_EMAIL.endsWith("@example.test"))
+
+const messages = locale === "af"
+  ? {saved: "Jou vordering is gestoor.", q2: "Vraag 2 van 2"}
+  : {saved: "Your progress is saved.", q2: "Question 2 of 2"}
+
+const browser = await launch({
+  executablePath: process.env.CHROME_PATH || "/usr/bin/google-chrome",
+  headless: true,
+  args: ["--disable-dev-shm-usage"]
+})
+
+let stage = "initialization"
+const errors = []
+const home = `${base}/participant/${locale}`
+const form = "#assessment-question"
+const radio = `${form} input[type=radio]`
+let recovery
+
+async function signIn(page, endpoint) {
+  page.on("pageerror", () => errors.push("page error"))
+  await page.goto(`${endpoint}/login?locale=${locale}`)
+  await page.type("#email", process.env.ASSESSMENT_PROOF_EMAIL)
+  await page.type("#password", process.env.ASSESSMENT_PROOF_PASSWORD)
+  await Promise.all([page.waitForNavigation(), page.click("#password-login button[type=submit]")])
+  assert.ok(new URL(page.url()).pathname === "/session/protected")
+}
+
+async function bootRecovery() {
+  recovery = spawn("mise", [
+    "exec", "--", "mix", "run", "--no-start", "--no-compile", "-e",
+    "NewYou.Temperament.AssessmentBrowserProof.serve_recovery()"
+  ], {detached:true, stdio:"ignore"})
+  for (let attempt = 0; attempt < 100; attempt++) {
+    if (recovery.exitCode !== null || recovery.signalCode !== null) throw new Error("Recovery server exited")
+    try {
+      const response = await fetch(`${recoveryBase}/login?locale=${locale}`, {signal: AbortSignal.timeout(250)})
+      if (response.ok) return
+    } catch { /* wait for the independently booted application */ }
+    await delay(100)
+  }
+  throw new Error("Recovery server did not start")
+}
+
+async function stopRecovery() {
+  if (!recovery?.pid || recovery.exitCode !== null || recovery.signalCode !== null) return
+  const exited = new Promise(resolve => recovery.once("exit", resolve))
+  process.kill(-recovery.pid, "SIGTERM")
+  await Promise.race([exited, delay(2000)])
+  if (recovery.exitCode === null && recovery.signalCode === null) {
+    process.kill(-recovery.pid, "SIGKILL")
+    await exited
+  }
+}
+
+async function connected(page) {
+  await page.waitForSelector("[data-phx-session].phx-connected")
+}
+
+try {
+  const first = await browser.createBrowserContext()
+  const startPage = await first.newPage()
+
+  stage = "sign in and start"
+  await startPage.evaluateOnNewDocument(saved => {
+    const property = Object.getOwnPropertyDescriptor(WebSocket.prototype, "onmessage")
+    Object.defineProperty(WebSocket.prototype, "onmessage", {
+      ...property,
+      set(listener) {
+        property.set.call(this, function(event) {
+          if (window.__dropAssessmentReceipt && typeof event.data === "string" && event.data.includes(saved)) {
+            window.__dropAssessmentReceipt = false
+            document.documentElement.dataset.assessmentReceiptDropped = "true"
+            this.close()
+            return
+          }
+          if (typeof listener === "function") return listener.call(this, event)
+        })
+      }
+    })
+  }, messages.saved)
+
+  await signIn(startPage, base)
+  await startPage.goto(home)
+  await connected(startPage)
+  await Promise.all([startPage.waitForNavigation(), startPage.click("#assessment-start")])
+  await connected(startPage)
+  assert.equal(await startPage.$eval("html", html => html.lang), locale)
+  const deadline = await startPage.$eval("#assessment-deadline", time => time.dateTime)
+
+  stage = "native keyboard and reflow"
+  await startPage.focus(radio)
+  await startPage.keyboard.press("ArrowDown")
+  await startPage.waitForFunction(sel =>
+    [...document.querySelectorAll(sel)][1].checked, {}, radio)
+  assert.ok(await startPage.evaluate(() =>
+    document.activeElement.matches("input[type=radio]") && document.activeElement.matches(":focus-visible")
+  ))
+  await startPage.setViewport({width: 320, height: 800})
+  await startPage.evaluate(() => { document.documentElement.style.fontSize = "200%" })
+  assert.ok(await startPage.evaluate(() =>
+    document.documentElement.scrollWidth <= innerWidth + 1
+  ))
+  await startPage.evaluate(() => { document.documentElement.style.removeProperty("font-size") })
+  await startPage.keyboard.press("Tab")
+  assert.ok(await startPage.evaluate(() => document.activeElement.matches("button[type=submit]")))
+
+  stage = "save reply loss after durable write"
+  await startPage.evaluate(() => { window.__dropAssessmentReceipt = true })
+  await startPage.keyboard.press("Enter")
+  await startPage.waitForFunction(() => document.documentElement.dataset.assessmentReceiptDropped === "true")
+  assert.notEqual(await startPage.$eval("#assessment-save-status", n => n.textContent.trim()), messages.saved)
+  await first.close()
+
+  stage = "fresh BEAM startup"
+  await bootRecovery()
+
+  stage = "fresh signed-in browser resumes on the fresh BEAM"
+  const second = await browser.createBrowserContext()
+  const returnPage = await second.newPage()
+  await signIn(returnPage, recoveryBase)
+  await returnPage.goto(`${recoveryBase}/participant/${locale}`)
+  await connected(returnPage)
+  await returnPage.waitForSelector("#assessment-continue")
+  assert.equal(await returnPage.$(form), null)
+  await Promise.all([returnPage.waitForNavigation(), returnPage.click("#assessment-continue")])
+  await connected(returnPage)
+  assert.equal((await returnPage.$eval("#assessment-question-heading", n => n.textContent)).trim(), messages.q2)
+  assert.equal(await returnPage.$eval("#assessment-deadline", n => n.dateTime), deadline)
+  await returnPage.click('button[phx-click="back"]')
+  await returnPage.waitForFunction(sel => [...document.querySelectorAll(sel)][1].checked, {}, radio)
+  assert.deepEqual(errors, [])
+  await second.close()
+
+  console.log(`PASS ${locale}: sign-in, native keyboard, 320px reflow at 200% text, deliberately lost confirmation, fresh browser and BEAM durable resume`)
+} catch (error) {
+  console.error(`FAIL ${locale} at ${stage}: ${error.constructor.name}`)
+  process.exitCode = 1
+} finally {
+  await browser.close()
+  await stopRecovery()
+}

@@ -1,0 +1,359 @@
+defmodule NewYouWeb.AssessmentJourneyLiveTest do
+  use ExUnit.Case, async: false
+
+  import Phoenix.ConnTest
+  import Phoenix.LiveViewTest
+  import NewYou.CandidateFixtures
+  import NewYou.Commerce.OfferFixtures, only: [proof: 1]
+
+  alias NewYou.Commerce.PaidFixtureBundle
+  alias NewYou.Privacy.SyntheticSuppression
+  alias NewYou.Proof.P805
+  alias NewYou.Temperament
+
+  @endpoint NewYouWeb.Endpoint
+
+  test "signed-in Home discovers only the owner's saved draft without rendering answers" do
+    fixture(fn paid, author, binding ->
+      participant = paid.recipient
+
+      assert {:ok, attempt} =
+               Temperament.start_attempt(participant.credentials, %{
+                 purchase_id: paid.accepted.purchase_id,
+                 author_id: author,
+                 operation_id: Ecto.UUID.generate(),
+                 locale: "af",
+                 binding: binding
+               })
+
+      assert {:ok, saved} =
+               Temperament.save_progress(participant.credentials, attempt.id, %{
+                 binding: binding,
+                 locale: "af",
+                 revision: 0,
+                 change: %{"q1" => "o2"}
+               })
+
+      fresh = new_session(participant)
+      owner_conn = get(signed_in(fresh, "af"), "/participant/af")
+      owner_html = html_response(owner_conn, 200)
+      assert owner_html =~ ~r/<html[^>]+lang="af"/
+      {:ok, owner_home, html} = live(owner_conn)
+      assert has_element?(owner_home, "#assessment-continue")
+      refute html =~ "Twee"
+      refute html =~ attempt.id
+
+      {:ok, gift_payer_home, _} = live(signed_in(paid.payer, "af"), "/participant/af")
+      refute has_element?(gift_payer_home, "#assessment-continue")
+
+      {:ok, resumed, _} = live(signed_in(fresh, "af"), "/participant/af/assessment")
+      assert has_element?(resumed, "#assessment-question input[type=radio]:checked")
+
+      assert has_element?(
+               resumed,
+               "#assessment-deadline[datetime='#{DateTime.to_iso8601(saved.deadline)}']"
+             )
+    end)
+  end
+
+  test "can start and confirm an English save through the actual LiveView" do
+    fixture(fn paid, _, _ ->
+      participant = paid.recipient
+      conn = get(signed_in(participant, "en"), "/participant/en")
+      assert html_response(conn, 200)
+      {:ok, home, _} = live(conn)
+
+      {:ok, form_conn} =
+        home
+        |> element("#assessment-start")
+        |> render_click()
+        |> follow_redirect(signed_in(participant, "en"))
+
+      {:ok, form_view, _} = live(form_conn)
+      assert has_element?(form_view, "#assessment-question-heading", "Question 1 of 1")
+      refute has_element?(form_view, "#assessment-save-status", "Your progress is saved.")
+
+      form_view |> form("#assessment-question", choice: choice(form_view, 0)) |> render_submit()
+      assert has_element?(form_view, "#assessment-save-status", "Your progress is saved.")
+    end)
+  end
+
+  test "a separate signed-in tab with an older revision cannot replace a confirmed save" do
+    fixture(fn paid, _, _ ->
+      participant = paid.recipient
+      {:ok, home, _} = live(signed_in(participant, "en"), "/participant/en")
+
+      assert {:error, {:redirect, %{to: "/participant/en/assessment"}}} =
+               home |> element("#assessment-start") |> render_click()
+
+      {:ok, original, _} = live(signed_in(participant, "en"), "/participant/en/assessment")
+      {:ok, stale, _} = live(signed_in(participant, "en"), "/participant/en/assessment")
+
+      original |> form("#assessment-question", choice: choice(original, 0)) |> render_submit()
+      assert has_element?(original, "#assessment-save-status", "Your progress is saved.")
+
+      stale |> form("#assessment-question", choice: choice(stale, 1)) |> render_submit()
+      assert has_element?(stale, "#assessment-save-status", "There’s a newer saved version.")
+      refute has_element?(stale, "#assessment-save-status", "Your progress is saved.")
+
+      assert {:ok, %{revision: 1, answers: %{"q1" => "o1"}}} =
+               Temperament.participant_assessment(participant.credentials, "en", :screen)
+    end)
+  end
+
+  test "LiveView waits for the independent committed owner edit before reporting a stale save" do
+    fixture(fn paid, _, _ ->
+      participant = paid.recipient
+      {:ok, home, _} = live(signed_in(participant, "en"), "/participant/en")
+      assert {:error, {:redirect, _}} = home |> element("#assessment-start") |> render_click()
+
+      {:ok, browser, _} =
+        live(signed_in(new_session(participant), "en"), "/participant/en/assessment")
+
+      assert {:ok, attempt} =
+               Temperament.participant_assessment(participant.credentials, "en", :screen)
+
+      parent = self()
+
+      holder =
+        P805.independent_fixture_task(fn ->
+          Ash.transact(NewYou.Temperament.Attempt, fn ->
+            assert {:ok, saved} =
+                     Temperament.save_progress(participant.credentials, attempt.id, %{
+                       binding: attempt.binding,
+                       locale: "en",
+                       revision: 0,
+                       change: %{"q1" => "o1"}
+                     })
+
+            send(parent, {:holding_assessment, P805.scalar("SELECT pg_backend_pid()")})
+
+            receive do
+              :commit_assessment -> saved
+            after
+              8_000 -> flunk("assessment commit barrier timed out")
+            end
+          end)
+        end)
+
+      assert_receive {:holding_assessment, backend}, 5_000
+      submit = form(browser, "#assessment-question", choice: choice(browser, 1))
+      waiter = Task.async(fn -> render_submit(submit) end)
+
+      try do
+        observer = P805.independent_fixture_task(fn -> await_browser_block(backend, 150) end)
+        Task.await(observer, 5_000)
+      after
+        send(holder.pid, :commit_assessment)
+      end
+
+      assert {:ok, %{revision: 1}} = Task.await(holder, 8_000)
+      assert Task.await(waiter, 8_000) =~ "There’s a newer saved version."
+      refute has_element?(browser, "#assessment-save-status", "Your progress is saved.")
+
+      assert {:ok, %{revision: 1, answers: %{"q1" => "o1"}}} =
+               Temperament.participant_assessment(participant.credentials, "en", :screen)
+    end)
+  end
+
+  test "anonymous browser access is redirected and no final-submission route exists" do
+    assert get(build_conn(), "/participant/en").status == 302
+    assert get(build_conn(), "/participant/en/assessment/submit").status == 404
+  end
+
+  test "a valid save sends no plaintext choice or answer map to LiveView diagnostics" do
+    fixture(fn paid, _, _ ->
+      participant = paid.recipient
+      {:ok, home, _} = live(signed_in(participant, "en"), "/participant/en")
+      assert {:error, {:redirect, _}} = home |> element("#assessment-start") |> render_click()
+      {:ok, form_view, _} = live(signed_in(participant, "en"), "/participant/en/assessment")
+
+      listener = make_ref()
+
+      :ok =
+        :telemetry.attach_many(
+          listener,
+          [
+            [:phoenix, :live_view, :handle_event, :start],
+            [:phoenix, :live_view, :handle_event, :stop]
+          ],
+          &__MODULE__.collect_save_diagnostics/4,
+          self()
+        )
+
+      try do
+        token = choice(form_view, 0)
+
+        logs =
+          ExUnit.CaptureLog.capture_log([level: :debug], fn ->
+            form_view |> form("#assessment-question", choice: token) |> render_submit()
+          end)
+
+        assert has_element?(form_view, "#assessment-save-status", "Your progress is saved.")
+        assert_receive {:assessment_save_diagnostic, %{choice: ^token, cleartext?: false}}
+        assert byte_size(token) > 32
+        refute logs =~ token
+      after
+        :telemetry.detach(listener)
+      end
+    end)
+  end
+
+  test "a confirmed due attempt shows expiry without an editable answer form" do
+    fixture(fn paid, author, binding ->
+      participant = paid.recipient
+      owner_clock = {NewYou.Temperament.Attempts, :clock}
+      Process.put(owner_clock, DateTime.add(DateTime.utc_now(), -721, :hour))
+
+      try do
+        assert {:ok, _} =
+                 Temperament.start_attempt(participant.credentials, %{
+                   purchase_id: paid.accepted.purchase_id,
+                   author_id: author,
+                   operation_id: Ecto.UUID.generate(),
+                   locale: "en",
+                   binding: binding
+                 })
+      after
+        Process.delete(owner_clock)
+      end
+
+      conn = get(signed_in(participant, "en"), "/participant/en/assessment")
+      html = html_response(conn, 200)
+      assert html =~ "This assessment attempt has expired. You can no longer edit it."
+      refute html =~ ~s(id="assessment-question")
+    end)
+  end
+
+  @doc false
+  def collect_save_diagnostics(_, _, %{event: "save", params: params, socket: socket}, target) do
+    marker = inspect(socket.assigns, limit: :infinity, printable_limit: :infinity)
+    cleartext? = Map.has_key?(socket.assigns, :answers) or marker =~ ~s("q1" => "o1")
+
+    send(
+      target,
+      {:assessment_save_diagnostic, %{choice: params["choice"], cleartext?: cleartext?}}
+    )
+  end
+
+  def collect_save_diagnostics(_, _, _, _), do: :ok
+
+  test "returning to a partially saved assessment starts at the first unanswered question" do
+    subject = package()
+
+    subject =
+      Enum.reduce(~w(questions en af), subject, fn key, acc ->
+        put_in(acc, [key, "q2"], subject[key]["q1"])
+      end)
+      |> Map.put("scored", ["q1", "q2"])
+
+    fixture(
+      fn paid, _, _ ->
+        participant = paid.recipient
+        {:ok, home, _} = live(signed_in(participant, "en"), "/participant/en")
+        assert {:error, {:redirect, _}} = home |> element("#assessment-start") |> render_click()
+        {:ok, page, _} = live(signed_in(participant, "en"), "/participant/en/assessment")
+        page |> form("#assessment-question", choice: choice(page, 0)) |> render_submit()
+        assert has_element?(page, "#assessment-save-status", "Your progress is saved.")
+
+        {:ok, resume, _} =
+          live(signed_in(new_session(participant), "en"), "/participant/en/assessment")
+
+        assert has_element?(resume, "#assessment-question-heading", "Question 2 of 2")
+      end,
+      subject
+    )
+  end
+
+  test "a signed-out browser does not retain protected questions through page controls" do
+    fixture(fn paid, _, _ ->
+      participant = paid.recipient
+      {:ok, home, _} = live(signed_in(participant, "en"), "/participant/en")
+      assert {:error, {:redirect, _}} = home |> element("#assessment-start") |> render_click()
+
+      first_session = new_session(participant)
+      {:ok, first, _} = live(signed_in(first_session, "en"), "/participant/en/assessment")
+      first |> form("#assessment-question", choice: choice(first, 0)) |> render_change()
+      assert :ok = NewYou.Identity.PasswordSession.logout(first_session.credentials)
+      first |> element(~s(button[phx-click="home"])) |> render_click()
+      refute has_element?(first, "#assessment-question")
+
+      second_session = new_session(participant)
+      {:ok, second, _} = live(signed_in(second_session, "en"), "/participant/en/assessment")
+      second |> form("#assessment-question", choice: choice(second, 0)) |> render_change()
+      second |> element(~s(button[phx-click="home"])) |> render_click()
+      assert :ok = NewYou.Identity.PasswordSession.logout(second_session.credentials)
+      second |> element(~s(button[phx-click="edit"])) |> render_click()
+      refute has_element?(second, "#assessment-question")
+    end)
+  end
+
+  defp await_browser_block(_, 0), do: flunk("expected PostgreSQL browser contention")
+
+  defp await_browser_block(backend, remaining) do
+    unless P805.scalar(
+             "SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE $1::integer = ANY(pg_blocking_pids(pid)))",
+             [backend]
+           ) do
+      Process.sleep(10)
+      await_browser_block(backend, remaining - 1)
+    end
+  end
+
+  defp choice(view, index) do
+    matches = Regex.scan(~r/name="choice" value="([^"]+)"/, render(view))
+    [_, token] = Enum.fetch!(matches, index)
+    token
+  end
+
+  defp new_session(participant) do
+    account = Ash.get!(NewYou.Identity.Account, participant.account_id, authorize?: false)
+    assert {:ok, credentials} = NewYou.Identity.PasswordSession.issue_current(account)
+    assert credentials.session_id != participant.credentials.session_id
+    %{participant | credentials: credentials}
+  end
+
+  defp signed_in(p, locale) do
+    Plug.Test.init_test_session(build_conn(), %{
+      identity_session_id: p.credentials.session_id,
+      identity_token: p.credentials.token,
+      identity_locale: locale
+    })
+  end
+
+  defp fixture(fun), do: fixture(fun, package())
+
+  defp fixture(fun, subject) do
+    P805.with_credential_fixture(fn ->
+      f = with_publisher(parties())
+      binding = approved(f, subject)
+      assert {:ok, ^binding} = Temperament.publish_candidate(f.publisher, binding)
+
+      PaidFixtureBundle.with_paid_bundle(&with_paid_assessment(&1, f.author.id, binding, fun))
+    end)
+  end
+
+  defp with_paid_assessment(paid, author, binding, fun) do
+    assert :ok =
+             SyntheticSuppression.allow_attempts(
+               proof(%{scope: :allow_attempts, subject_id: paid.recipient.account_id})
+             )
+
+    with_publisher_selection(author, fn -> fun.(paid, author, binding) end)
+  end
+
+  defp with_publisher_selection(author, fun) do
+    key = :synthetic_participant_assessment_publisher
+    previous = Application.fetch_env(:new_you, key)
+    Application.put_env(:new_you, key, author)
+
+    try do
+      fun.()
+    after
+      case previous do
+        {:ok, value} -> Application.put_env(:new_you, key, value)
+        :error -> Application.delete_env(:new_you, key)
+      end
+    end
+  end
+end

@@ -35,6 +35,17 @@ defmodule NewYou.Temperament do
     @spec save_progress(map(), Ecto.UUID.t(), map()) :: {:ok, map()} | {:error, :unavailable}
     defdelegate save_progress(credentials, id, input), to: NewYou.Temperament.Attempts
 
+    @doc "Discover the current TEST participant attempt without trusting any browser ID."
+    @spec participant_assessment(map(), String.t(), :home | :screen) ::
+            {:ok, map()} | {:error, :unavailable}
+    defdelegate participant_assessment(credentials, locale, view), to: NewYou.Temperament.Attempts
+
+    @doc "Start from the single server-selected TEST purchase and synthetic publication."
+    @spec start_participant_assessment(map(), String.t(), Ecto.UUID.t()) ::
+            {:ok, map()} | {:error, :unavailable}
+    defdelegate start_participant_assessment(credentials, locale, operation),
+      to: NewYou.Temperament.Attempts
+
     @doc "Retain the original TEST obligation on verified technical failure without extending admission."
     @spec preserve_attempt(term()) :: {:ok, map()} | {:error, :unavailable}
     defdelegate preserve_attempt(evidence), to: NewYou.Temperament.Attempts

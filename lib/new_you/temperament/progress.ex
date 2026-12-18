@@ -28,6 +28,28 @@ if Mix.env() == :test do
       )
     end
 
+    def presentation(row, binding) do
+      with {:ok, %{digest: digest, subject: subject}} <-
+             Ash.get(Candidate, row.candidate_id, authorize?: false),
+           true <- digest == binding.digest,
+           variants when is_map(variants) <- subject[row.locale] do
+        {:ok, Enum.map(subject["scored"], &question(variants, &1))}
+      else
+        _ -> @denied
+      end
+    end
+
+    defp question(variants, id) do
+      %{"text" => label, "options" => options} = Map.fetch!(variants, id)
+
+      choices =
+        options
+        |> Enum.sort_by(&elem(&1, 0))
+        |> Enum.map(fn {key, %{"text" => text}} -> {key, text} end)
+
+      %{id: id, label: label, options: choices}
+    end
+
     def save(row, right, binding, input, at) do
       with true <- input.binding == binding and input.locale == row.locale,
            {:ok, attrs} <- attributes(row, input.change) do

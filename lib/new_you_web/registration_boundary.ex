@@ -71,6 +71,9 @@ defmodule NewYouWeb.RegistrationBoundary do
     def call(%{path_info: ["operations", "methodology" | _]} = conn, opts),
       do: protected_form(conn, opts, "/operations/methodology", 8192)
 
+    def call(%{path_info: ["participant" | _]} = conn, opts),
+      do: protective_participant_request(conn, opts)
+
     def call(%{path_info: ["temperament" | _]} = conn, opts),
       do: protected_form(conn, opts, "/temperament", 1_000_000)
   end
@@ -78,6 +81,19 @@ defmodule NewYouWeb.RegistrationBoundary do
   def call(conn, opts), do: parse_and_dispatch(conn, opts)
 
   if Mix.env() == :test do
+    defp protective_participant_request(conn, opts) do
+      conn =
+        conn
+        |> Plug.Conn.put_resp_header("cache-control", "private, no-store")
+        |> Plug.Conn.put_resp_header("referrer-policy", "no-referrer")
+
+      if conn.method in ["GET", "HEAD"] and conn.query_string == "" do
+        NewYou.Repo.without_query_telemetry(fn -> parse_and_dispatch(conn, opts) end)
+      else
+        conn |> fail_closed_response(404) |> scrub_support_response()
+      end
+    end
+
     defp protected_form(conn, opts, path, limit) do
       conn =
         conn
@@ -378,6 +394,19 @@ defmodule NewYouWeb.RegistrationBoundary do
       conn
       |> Plug.Conn.assign(:page_language, locale)
       |> dispatch_browser_request(action, NewYouWeb.DeclaredProfileController)
+    end
+
+    defp dispatch(
+           %Plug.Conn{
+             method: "GET",
+             request_path: "/participant/" <> <<locale::binary-size(2), rest::binary>>,
+             query_string: ""
+           } = conn,
+           _
+         )
+         when locale in ["en", "af"] and rest in ["", "/assessment"] do
+      view = if rest == "", do: "home", else: "assessment"
+      dispatch_browser_request(conn, {locale, view}, NewYouWeb.AssessmentJourneyTransport)
     end
 
     defp dispatch(
