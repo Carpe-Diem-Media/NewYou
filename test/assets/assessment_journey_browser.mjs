@@ -151,17 +151,26 @@ try {
   stage = "uncertainty message becomes visible"
   await startPage.waitForSelector("#assessment-connection-status", {visible:true})
   assert.equal(await startPage.$eval("#assessment-connection-status", n => n.textContent.trim()), messages.uncertain)
-  stage = "browser reconnects and enables check"
-  await connected(startPage)
-  await startPage.waitForFunction(() => {
-    const action = document.querySelector("#assessment-reconnected-check")
-    return action && !action.hidden && !action.disabled
-  }, {timeout:30_000})
-  stage = "an unavailable recheck keeps the notice and exposes no prior screen"
   const noticeKey = await startPage.$eval("#assessment-connection", n =>
     "newyou-assessment-notice:" + n.dataset.noticeScope
   )
   assert.equal(await startPage.evaluate(key => sessionStorage.getItem(key), noticeKey), "1")
+
+  // Recover the same tab explicitly; this proves a real fresh connection
+  // without relying on the browser's variable automatic backoff.
+  stage = "same-tab reconnect keeps the pending marker and enables check"
+  await startPage.reload({waitUntil:"domcontentloaded"})
+  await connected(startPage)
+  await startPage.waitForFunction(() => {
+    const action = document.querySelector("#assessment-reconnected-check")
+    return action && !action.hidden && !action.disabled
+  })
+  assert.equal(await startPage.$eval("#assessment-connection", n =>
+    "newyou-assessment-notice:" + n.dataset.noticeScope
+  ), noticeKey)
+  assert.equal(await startPage.evaluate(key => sessionStorage.getItem(key), noticeKey), "1")
+
+  stage = "an unavailable recheck keeps the notice and exposes no prior screen"
   await controlRight("suspend")
   await startPage.click("#assessment-reconnected-check")
   await startPage.waitForSelector(form, {hidden:true})
