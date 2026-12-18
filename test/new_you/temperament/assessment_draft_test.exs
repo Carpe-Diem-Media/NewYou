@@ -172,6 +172,66 @@ defmodule NewYou.Temperament.AssessmentDraftTest do
     assert {:error, :invalid_draft} = AssessmentDraft.save(readded, 3, empty)
   end
 
+  test "an exact contribution remap changes a same-version successor digest and score, not the pinned parent",
+       ctx do
+    change = put_in(ctx.form, ["en", "q1", "text"], "A fictional question.")
+
+    remap =
+      change
+      |> put_in(["questions", "q1", "options", "o1", "contributions"], %{"d" => 1})
+      |> put_in(["questions", "q1", "options", "o4", "contributions"], %{"a" => 1})
+
+    assert {:ok, first} = AssessmentDraft.save(ctx.draft, 0, change)
+    assert {:ok, second} = AssessmentDraft.save(first, 1, remap)
+    assert {:ok, x} = AssessmentDraft.prepare(first, 1, 8)
+    assert {:ok, y} = AssessmentDraft.prepare(second, 2, 8)
+    assert x.pin.version == y.pin.version
+    refute x.pin.digest == y.pin.digest
+
+    for id <- ~w(o1 o4) do
+      assert x.subject["questions"]["q1"]["options"][id]["meaning"] ==
+               y.subject["questions"]["q1"]["options"][id]["meaning"]
+    end
+
+    answer = %{"q1" => "o1"}
+
+    assert {:ok, %{raw: %{"a" => 1, "b" => 0, "c" => 0, "d" => 0}}} =
+             original = UnitScoring.score(ctx.parent, ctx.pin, answer)
+
+    assert UnitScoring.score(x.subject, x.pin, answer) == original
+
+    assert {:ok, %{raw: %{"a" => 0, "b" => 0, "c" => 0, "d" => 1}}} =
+             UnitScoring.score(y.subject, y.pin, answer)
+
+    assert UnitScoring.score(ctx.parent, ctx.pin, answer) == original
+  end
+
+  test "rejects a retired option ID mixed into otherwise valid edits on a still-present question",
+       ctx do
+    replacement = swap_option(ctx.form, "o1", "fresh", "mfresh")
+    assert {:ok, edited} = AssessmentDraft.save(ctx.draft, 0, replacement)
+    assert {:ok, _} = AssessmentDraft.prepare(edited, 1, 8)
+
+    clean = swap_option(replacement, "o2", "next", "mnext")
+    assert {:ok, _} = AssessmentDraft.save(edited, 1, clean)
+
+    mixed =
+      put_in(swap_option(clean, "fresh", "o1", "mfirst"), ["en", "q1", "text"], "Another edit.")
+
+    assert {:ok, _} = CandidatePackage.represent(Map.merge(ctx.parent, mixed))
+    assert {:error, :invalid_draft} = AssessmentDraft.save(edited, 1, mixed)
+    assert %{revision: 1, form: ^replacement} = AssessmentDraft.snapshot(edited)
+  end
+
+  defp swap_option(form, from, to, meaning) do
+    Enum.reduce(~w(questions en af), form, fn key, acc ->
+      update_in(acc, [key, "q1", "options"], fn options ->
+        {old, remainder} = Map.pop!(options, from)
+        Map.put(remainder, to, %{old | "meaning" => meaning})
+      end)
+    end)
+  end
+
   defp add_question(form, id) do
     Enum.reduce(~w(questions en af), %{form | "scored" => form["scored"] ++ [id]}, fn key, acc ->
       put_in(acc, [key, id], form[key]["q1"])
