@@ -9,7 +9,7 @@
     "WELL-345"
   ],
   "implementation_revision": {
-    "git_sha": "dc532b23f92d4c209aa276dd6441a02dbf913bf7",
+    "git_sha": "07cce87b49213318dc84991fe6377739eb3b2e88",
     "semantics": "FP-003 VS-03 T01–T03. TEST only. DEC-330/331 preserve the original deadline and leave ordinary refunds open after first save."
   },
   "sources": [
@@ -209,13 +209,13 @@
       "id": "participant_transport",
       "path": "lib/new_you_web/assessment_journey_transport.ex",
       "symbol": "def choice(",
-      "sha256": "4b906e6369626a786f0d874148fa3f53f81d0e96f788c7e726de8c24541b0c01"
+      "sha256": "6455200c5e878006c61cdbce03e525ffa884e9e1ebff3fbba7ae2b3cdf1aaf1e"
     },
     {
       "id": "participant_live",
       "path": "lib/new_you_web/live/assessment_journey_live.ex",
       "symbol": "defp current_screen",
-      "sha256": "729d65c0d7ff9ee03111e370b9625adc42c0d403bff87a285e3052dd9fda0de3"
+      "sha256": "5d10c3a5ad7dd5ae99d815c0bc031c5b9c91ff7fa285a0d9797b0a9bf6e9431f"
     },
     {
       "id": "participant_copy",
@@ -233,7 +233,7 @@
       "id": "participant_browser",
       "path": "test/assets/assessment_journey_browser.mjs",
       "symbol": "save reply loss after durable write",
-      "sha256": "7c8c9a7c7ae5bdc287522237889ecbc50356306c49bf0c5fb1b07173c9706dec"
+      "sha256": "0cf14296a210e55224726d5832cfaa0ed049fd84d309b7403ed5f1f6e17fdf59"
     },
     {
       "id": "participant_driver",
@@ -833,7 +833,7 @@
       ]
     },
     {
-      "summary": "Signed-in TEST Home projects only Start, Continue or generic unavailable. Open the same owner-bound pinned Assessment without a browser ID. A fresh session uses the first unanswered question and the unchanged original deadline; acknowledged, failed, stale and uncertain saves are visibly distinct.",
+      "summary": "Signed-in TEST Home projects only Start, Continue or generic unavailable. Open the same owner-bound pinned Assessment without a browser ID. A fresh session uses the first unanswered question and the unchanged original deadline; acknowledged, failed, stale and uncertain saves are visibly distinct. Keyboard Back/Next moves focus to the new localized question heading.",
       "source_ids": [
         "participant_route",
         "participant_transport",
@@ -863,7 +863,7 @@
       ]
     },
     {
-      "summary": "Normal participant Home renders no answers or attempt identifier. Protected events refresh the same current authority; explicit denial clears the sealed screen. Plaintext answers stay out of LiveView params and assigns in diagnostics; option references are encrypted and default LiveView event logging is disabled.",
+      "summary": "Normal participant Home renders no answers or attempt identifier. Protected events refresh the same current authority; explicit denial clears the sealed screen. Plaintext answers stay out of LiveView params and assigns in diagnostics; option references are encrypted and default LiveView event logging is disabled. A same-login, same-tab notice stores only whether confirmation is pending; it holds no answer or attempt identifier.",
       "source_ids": [
         "participant_route",
         "participant_transport",
@@ -946,7 +946,7 @@
       ]
     },
     {
-      "summary": "If the connection drops after a durable save but before the browser applies its reply, a fresh signed-in browser on a newly booted BEAM uses the same committed PostgreSQL answers and original deadline. No automatic client write replay.",
+      "summary": "If the connection drops after a durable save but before the browser applies its reply, a fresh signed-in browser on a newly booted BEAM uses the same committed PostgreSQL answers and original deadline. No automatic client write replay. The reconnected browser keeps the approved uncertainty message until Check saved progress performs an owning read.",
       "source_ids": [
         "participant_live",
         "participant_browser",
@@ -1163,6 +1163,6 @@
   },
   "proof_limitations": [
     "Independent AC082, exact hosted CI and resulting-main review remain open. No release, real participants/providers, final submission, scoring or consumption.",
-    "The optional local Chrome proof covers both languages, real password sign-in, keyboard, one narrow text-zoom check, a deliberately dropped post-commit reply and recovery in a fresh browser on a separate BEAM. It does not claim complete accessibility certification or provider behavior."
+    "The optional local Chrome proof covers both languages, real password sign-in, keyboard Back/Next focus, one narrow text-zoom check, a deliberately dropped post-commit reply, the reconnect notice and authoritative progress check, and a fresh browser on a separate BEAM. It does not claim complete accessibility certification or provider behavior."
   ]
 }
