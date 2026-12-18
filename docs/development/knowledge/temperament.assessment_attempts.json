@@ -9,7 +9,7 @@
     "WELL-345"
   ],
   "implementation_revision": {
-    "git_sha": "e7c143e3382de5693fd53ab13df7b7b49bfcd432",
+    "git_sha": "f23f1b1db7f0e283079bec695102199e7237c587",
     "semantics": "FP-003 VS-03 T01\u2013T03. TEST only. DEC-330/331 preserve the original deadline and leave ordinary refunds open after first save."
   },
   "sources": [
@@ -17,7 +17,7 @@
       "id": "domain",
       "path": "lib/new_you/temperament.ex",
       "symbol": "defdelegate start_attempt",
-      "sha256": "7dc3813d270e4f0d1c8938ef954e5d7e95c3789be15e87a437c6bdd58f864697"
+      "sha256": "dcc50830426a291f360b33bf0d53e180bde7bcd9bcc1cdb52f77b1eaac3a0542"
     },
     {
       "id": "attempt",
@@ -29,7 +29,7 @@
       "id": "owner",
       "path": "lib/new_you/temperament/attempts.ex",
       "symbol": "def start_attempt",
-      "sha256": "d3aa187272f9cdd671a83535c0330a5dbad00a9ae4c2db5d5d0a29d38b54e7b8"
+      "sha256": "bc3cbde14bc51c267a0205ce95cc4192d41756b9755f0b9596bba71e50299ae6"
     },
     {
       "id": "pin",
@@ -209,13 +209,13 @@
       "id": "participant_transport",
       "path": "lib/new_you_web/assessment_journey_transport.ex",
       "symbol": "def choice(",
-      "sha256": "6455200c5e878006c61cdbce03e525ffa884e9e1ebff3fbba7ae2b3cdf1aaf1e"
+      "sha256": "da1475822cc0c68cc470badb16867056f3c409707e26afb64166ba27fc6a963c"
     },
     {
       "id": "participant_live",
       "path": "lib/new_you_web/live/assessment_journey_live.ex",
       "symbol": "defp current_screen",
-      "sha256": "18421ca12a9584551332e6d2da27445c0a35081dd46f8557c2c12c59c39063eb"
+      "sha256": "333009df05261b0e2f63ce53ff5ef2ed6f48b13f6e0db9bb69a556f3e708b4be"
     },
     {
       "id": "participant_copy",
@@ -227,7 +227,7 @@
       "id": "participant_test",
       "path": "test/new_you_web/live/assessment_journey_live_test.exs",
       "symbol": "LiveView waits for the independent committed owner edit",
-      "sha256": "996e6fe3a2cf93482824a3815ba880fcf72368b49ef84184a7aa905950e3d01c"
+      "sha256": "cd84586aff5908812ec2d5d1b785a5e227f36a5140e23be72b0373e050c1c2f8"
     },
     {
       "id": "participant_browser",
@@ -687,9 +687,11 @@
         "no final-submit route",
         "confirmed expiry survives disconnected and connected mounts",
         "unavailable owner recheck leaves recovery",
-        "authoritative recheck without Saved"
+        "authoritative recheck without Saved",
+        "confirmed second-cycle expiry without arbitrary terminal ordering",
+        "pending progress remains bound to the original attempt across replacement"
       ],
-      "proves": "Actual TEST HTTP and connected LiveView compose the existing scoped owner projection and durable writes. Verifies the same exact credit and deadline after settled/repeated expiry, preserved deny boundaries, and explicit unresolved/authoritative progress check responses.",
+      "proves": "Actual TEST HTTP and connected LiveView compose the existing scoped owner projection and durable writes. Verifies the same exact credit and deadline after settled/repeated expiry, preserved deny boundaries, and explicit unresolved/authoritative progress check responses. Multipart proof covers exact second-cycle HTTP-to-connected context, generic ambiguous fresh discovery, and a same-login successor that cannot resolve an earlier pending check.",
       "limits": "Run in disposable TEST. This is not a production deployment, full accessibility certification or external provider proof.",
       "source_ids": [
         "participant_test",
@@ -949,7 +951,7 @@
       ]
     },
     {
-      "summary": "A dropped save acknowledgement leaves a same-session marker until an authoritative editable projection is read. An unavailable check hides protected answers but keeps the marker and recovery control. The subsequent read can reveal the committed progress, never says Saved, and does not replay a write. A fresh signed-in browser on a fresh BEAM resumes with the same committed answers and deadline.",
+      "summary": "The pending marker is keyed by a purpose-specific opaque digest of login, locale and exact attempt. An unavailable or unauthorized check hides protected answers without clearing it. Under the transport's encrypted attempt context, an authoritative read of that same attempt may clear it, never says Saved, and never replays a write. A new attempt cannot resolve the prior marker. Fresh authorized resume follows the original committed answers and deadline.",
       "source_ids": [
         "participant_live",
         "participant_browser",
@@ -957,7 +959,7 @@
       ]
     },
     {
-      "summary": "A unique terminal attempt on the current exact held purchase may show confirmed expiry only on the owner's Assessment screen under the existing locked source checks. It has no active draft and no remaining claim on that right. Repeated reads neither re-release the original credit nor edit progress; ambiguous or unavailable sources are denied.",
+      "summary": "A fresh screen may rediscover only a unique terminal attempt on the exact held purchase. For an already authorized HTTP render, an encrypted login+locale+attempt reference carries the exact confirmed expiry to the connected mount, including a later cycle of that purchase. Both mounts and checks reauthorize the original right, Privacy, pin and owner. No expired scope masks an active draft, ambiguous fresh discovery stays unavailable, and settled reads cannot repeat release.",
       "source_ids": [
         "owner",
         "credit",
