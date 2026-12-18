@@ -100,8 +100,10 @@ export const verifyTypeScaleOverrides = () => {
     near(size("type-candidate-body-xs"),parseFloat(getComputedStyle(root).getPropertyValue("--text-body-xs")),"semantic body floor")
 
     root.style.setProperty("--font-body","serif")
-    for(const id of ["type-current-body-xs","type-candidate-body-xs","type-current-display-xl","type-candidate-display-xl"])
-      check(getComputedStyle(document.getElementById(id)).fontFamily==="serif","one root font selection propagates")
+    for(const id of ["type-current-body-xs","type-candidate-body-xs"])
+      check(getComputedStyle(document.getElementById(id)).fontFamily==="serif","body selection propagates")
+    for(const id of ["type-current-display-xl","type-candidate-display-xl"])
+      check(getComputedStyle(document.getElementById(id)).fontFamily.includes("Black Mango"),"body selection preserves headings")
     root.style.setProperty("--font-display","monospace")
     check(getComputedStyle(document.getElementById("type-candidate-display-xl")).fontFamily==="monospace","independent display font token")
     check(getComputedStyle(document.getElementById("type-candidate-body-xs")).fontFamily==="serif","display selection isolates body")

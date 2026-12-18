@@ -12,6 +12,9 @@
 .ds-registration-header a[aria-current="page"] { @apply font-design-bold; text-decoration-thickness: var(--design-border-width); }
 .ds-registration-content { @apply py-design-section; }
 .ds-registration-heading { @apply text-design-display-sm font-design-bold leading-design-display-sm tracking-design-display-sm; }
+.ds-registration-heading:where(:lang(af)) {
+  font-size: clamp(var(--text-heading-sm), (100vi - 2 * var(--gutter)) / 12, var(--text-display-sm));
+}
 .ds-registration-intro > p { @apply text-design-body-sm leading-design-body-sm; align-self: end; }
 .ds-registration-form { @apply mt-design-lg; }
 .ds-registration-form > :is(fieldset, .ds-registration-wide, .ds-registration-submit) { grid-column: 1 / -1; min-inline-size: 0; }
