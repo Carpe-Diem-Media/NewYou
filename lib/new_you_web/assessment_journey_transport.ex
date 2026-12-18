@@ -42,6 +42,12 @@ if Mix.env() == :test do
       }
     end
 
+    def notice_scope(%{session_id: id}) do
+      :hmac
+      |> :crypto.mac(:sha256, Endpoint.config(:secret_key_base), "assessment-notice:" <> id)
+      |> Base.url_encode64(padding: false)
+    end
+
     def seal_identity(credentials) when is_map(credentials),
       do: Phoenix.Token.encrypt(Endpoint, @identity, credentials)
 

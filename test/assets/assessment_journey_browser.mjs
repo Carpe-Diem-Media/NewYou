@@ -14,8 +14,10 @@ assert.ok(/^http:\/\/localhost:\d+$/.test(recoveryBase) && recoveryBase !== base
 assert.ok(process.env.ASSESSMENT_PROOF_EMAIL.endsWith("@example.test"))
 
 const messages = locale === "af"
-  ? {saved: "Jou vordering is gestoor.", q2: "Vraag 2 van 2"}
-  : {saved: "Your progress is saved.", q2: "Question 2 of 2"}
+  ? {saved: "Jou vordering is gestoor.", q1: "Vraag 1 van 2", q2: "Vraag 2 van 2",
+     uncertain: "Ons kon nie bevestig of jou veranderinge gestoor is nie. Gaan jou internetkonneksie na. Sodra jy weer aanlyn is, kyk of jou jongste antwoorde gestoor is."}
+  : {saved: "Your progress is saved.", q1: "Question 1 of 2", q2: "Question 2 of 2",
+     uncertain: "We couldn’t confirm whether your changes were saved. Reconnect and check your saved progress."}
 
 const browser = await launch({
   executablePath: process.env.CHROME_PATH || "/usr/bin/google-chrome",
@@ -37,6 +39,14 @@ async function signIn(page, endpoint) {
   await page.type("#password", process.env.ASSESSMENT_PROOF_PASSWORD)
   await Promise.all([page.waitForNavigation(), page.click("#password-login button[type=submit]")])
   assert.ok(new URL(page.url()).pathname === "/session/protected")
+}
+
+async function navigateWithKeyboard(page, direction, expected) {
+  await page.focus(`button[phx-click="${direction}"]`)
+  await page.keyboard.press("Enter")
+  await page.waitForFunction(text =>
+    document.activeElement.id === "assessment-question-heading" &&
+      document.activeElement.textContent.trim() === text, {}, expected)
 }
 
 async function bootRecovery() {
@@ -73,6 +83,7 @@ async function connected(page) {
 try {
   const first = await browser.createBrowserContext()
   const startPage = await first.newPage()
+  startPage.setDefaultTimeout(8_000)
 
   stage = "sign in and start"
   await startPage.evaluateOnNewDocument(saved => {
@@ -84,7 +95,7 @@ try {
           if (window.__dropAssessmentReceipt && typeof event.data === "string" && event.data.includes(saved)) {
             window.__dropAssessmentReceipt = false
             document.documentElement.dataset.assessmentReceiptDropped = "true"
-            this.close()
+            this.close(4000, "synthetic connection interruption")
             return
           }
           if (typeof listener === "function") return listener.call(this, event)
@@ -100,6 +111,10 @@ try {
   await connected(startPage)
   assert.equal(await startPage.$eval("html", html => html.lang), locale)
   const deadline = await startPage.$eval("#assessment-deadline", time => time.dateTime)
+
+  stage = "keyboard Back/Next focus and localized announcement"
+  await navigateWithKeyboard(startPage, "next", messages.q2)
+  await navigateWithKeyboard(startPage, "back", messages.q1)
 
   stage = "native keyboard and reflow"
   await startPage.focus(radio)
@@ -123,6 +138,19 @@ try {
   await startPage.keyboard.press("Enter")
   await startPage.waitForFunction(() => document.documentElement.dataset.assessmentReceiptDropped === "true")
   assert.notEqual(await startPage.$eval("#assessment-save-status", n => n.textContent.trim()), messages.saved)
+
+  stage = "uncertainty message becomes visible"
+  await startPage.waitForSelector("#assessment-connection-status", {visible:true})
+  assert.equal(await startPage.$eval("#assessment-connection-status", n => n.textContent.trim()), messages.uncertain)
+  stage = "browser reconnects and enables check"
+  await connected(startPage)
+  await startPage.waitForFunction(() => {
+    const action = document.querySelector("#assessment-reconnected-check")
+    return action && !action.hidden && !action.disabled
+  })
+  stage = "explicit check returns current status"
+  await startPage.click("#assessment-reconnected-check")
+  await startPage.waitForSelector("#assessment-connection-status", {hidden:true})
   await first.close()
 
   stage = "fresh BEAM startup"
@@ -147,7 +175,7 @@ try {
 
   console.log(`PASS ${locale}: sign-in, native keyboard, 320px reflow at 200% text, deliberately lost confirmation, fresh browser and BEAM durable resume`)
 } catch (error) {
-  console.error(`FAIL ${locale} at ${stage}: ${error.constructor.name}`)
+  console.error(`FAIL ${locale} at ${stage}: ${error.constructor.name}, client errors=${errors.length}`)
   process.exitCode = 1
 } finally {
   await browser.close()

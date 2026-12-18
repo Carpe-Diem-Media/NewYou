@@ -18,10 +18,12 @@ if Mix.env() == :test do
         socket =
           assign(socket,
             scope: Transport.seal_identity(credentials),
+            notice_scope: Transport.notice_scope(credentials),
             locale: locale,
             page: page,
             copy: copy,
             index: nil,
+            moved: false,
             operation: Ecto.UUID.generate(),
             sealed: nil,
             state: :unavailable,
@@ -51,10 +53,14 @@ if Mix.env() == :test do
     def handle_event("select", %{"choice" => token}, socket),
       do: {:noreply, select(socket, token)}
 
-    def handle_event("save", params, socket),
-      do: {:noreply, save(socket, params["choice"])}
+    def handle_event("save", params, socket) do
+      updated = save(socket, params["choice"])
+      known? = updated.assigns.status in [:saved, :stale, :failed, :validation]
+      {:noreply, push_event(updated, "assessment-save-response", %{known: known?})}
+    end
 
-    def handle_event("check", _, socket), do: {:noreply, refresh_open(socket)}
+    def handle_event("check", _, socket),
+      do: {:noreply, push_event(refresh_open(socket), "assessment-progress-checked", %{})}
 
     def handle_event(direction, _, socket) when direction in ["back", "next"],
       do: {:noreply, move(socket, direction)}
@@ -92,7 +98,7 @@ if Mix.env() == :test do
       with %{state: :editing} = old <- Transport.read_screen(socket.assigns.sealed),
            %{state: :editing} = current <- current_screen(socket, old) do
         index = socket.assigns.index + if(direction == "next", do: 1, else: -1)
-        socket |> assign(index: index) |> fresh(current, nil, nil)
+        socket |> assign(index: index, moved: true) |> fresh(current, nil, nil)
       else
         {:stale, changed} -> fresh(socket, changed, :stale, nil)
         %{state: _} = cleared -> fresh(socket, cleared, nil, nil)
@@ -310,12 +316,18 @@ if Mix.env() == :test do
         </section>
 
         <section :if={@display} aria-labelledby="assessment-question-heading">
-          <h1 id="assessment-question-heading">
+          <h1 id="assessment-question-heading" tabindex="-1">
             {String.replace(@copy.question, ["{current}", "{total}"], fn
               "{current}" -> Integer.to_string(@index + 1)
               "{total}" -> Integer.to_string(@display.count)
             end)}
           </h1>
+          <span
+            :if={@moved}
+            id={"assessment-question-focus-#{@index}"}
+            hidden
+            phx-mounted={JS.focus(to: "#assessment-question-heading")}
+          ></span>
           <p>{@copy.choose}</p>
 
           <form
@@ -376,16 +388,77 @@ if Mix.env() == :test do
         <p id="assessment-save-status" role="status" aria-live="polite" aria-atomic="true">
           {if @status && @status != :validation, do: Map.fetch!(@copy, @status)}
         </p>
-        <p
+        <div
           :if={@display}
-          id="assessment-connection-status"
-          role="status"
-          class="hidden"
-          phx-disconnected={JS.show()}
-          phx-connected={JS.hide()}
+          id="assessment-connection"
+          phx-hook=".AssessmentConnection"
+          phx-update="ignore"
+          data-notice-scope={@notice_scope}
         >
-          {@copy.uncertain}
-        </p>
+          <p id="assessment-connection-status" role="status" aria-live="polite" hidden>
+            {@copy.uncertain}
+          </p>
+          <button type="button" id="assessment-reconnected-check" phx-click="check" hidden>
+            {@copy.check}
+          </button>
+        </div>
+        <script :type={Phoenix.LiveView.ColocatedHook} name=".AssessmentConnection">
+          // A same-login, same-tab marker remembers only that confirmation
+          // is pending. It carries no answer, attempt ID, or write authority.
+          export default {
+            mounted() {
+              this.key = "newyou-assessment-notice:" + this.el.dataset.noticeScope
+              this.awaiting = false
+              this.uncertain = this.readNotice()
+              this.submitListener = event => {
+                if (event.target.id !== "assessment-question") return
+                this.awaiting = true
+                this.storeNotice(true)
+              }
+              document.addEventListener("submit", this.submitListener, true)
+              this.handleEvent("assessment-save-response", ({known}) => {
+                this.awaiting = false
+                this.uncertain = !known
+                this.storeNotice(!known)
+                this.renderUncertainty(true)
+              })
+              this.handleEvent("assessment-progress-checked", () => {
+                this.awaiting = false
+                this.uncertain = false
+                this.storeNotice(false)
+                this.renderUncertainty(true)
+              })
+              this.renderUncertainty(true)
+            },
+            disconnected() {
+              if (this.awaiting) this.uncertain = true
+              this.renderUncertainty(false)
+            },
+            reconnected() {
+              this.uncertain ||= this.readNotice()
+              this.renderUncertainty(true)
+            },
+            destroyed() {
+              document.removeEventListener("submit", this.submitListener, true)
+            },
+            readNotice() {
+              try { return sessionStorage.getItem(this.key) === "1" } catch { return this.awaiting }
+            },
+            storeNotice(pending) {
+              try {
+                if (pending) sessionStorage.setItem(this.key, "1")
+                else sessionStorage.removeItem(this.key)
+              } catch { /* Storage is optional. The owning read is still required. */ }
+            },
+            renderUncertainty(connected) {
+              const message = this.el.querySelector("#assessment-connection-status")
+              const action = this.el.querySelector("#assessment-reconnected-check")
+              message.hidden = !this.uncertain
+              action.hidden = !this.uncertain
+              action.disabled = !connected
+            }
+          }
+        </script>
         <button
           :if={@display && @status in [:stale, :failed, :uncertain]}
           type="button"
