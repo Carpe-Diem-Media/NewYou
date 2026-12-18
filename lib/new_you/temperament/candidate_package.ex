@@ -32,6 +32,11 @@ defmodule NewYou.Temperament.CandidatePackage do
   # Candidate containers are document objects, not structs with custom Access/Enumerable behaviour.
   defguardp document?(value) when is_map(value) and not is_map_key(value, :__struct__)
 
+  defguardp same_question_sets_size?(questions, en, af)
+            when document?(questions) and document?(en) and document?(af) and
+                   map_size(questions) in 1..128 and map_size(en) == map_size(questions) and
+                   map_size(af) == map_size(questions)
+
   if Mix.env() == :test do
     def neutral(version \\ 1) do
       options =
@@ -99,9 +104,7 @@ defmodule NewYou.Temperament.CandidatePackage do
         } = subject
       )
       when map_size(subject) == 10 and is_integer(version) and version in 1..2_147_483_647 and
-             document?(questions) and document?(en) and document?(af) and
-             map_size(questions) in 1..128 and map_size(en) == map_size(questions) and
-             map_size(af) == map_size(questions) do
+             same_question_sets_size?(questions, en, af) do
     with true <- policy === @policy or policy === @reversed,
          {:ok, remaining} <- consume(order, questions),
          {:ok, empty} when map_size(empty) == 0 <- consume(ties, remaining),

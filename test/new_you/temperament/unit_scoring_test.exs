@@ -22,6 +22,26 @@ defmodule NewYou.Temperament.UnitScoringTest do
     assert UnitScoring.score(ctx.subject, ctx.pin, selected) == expected
   end
 
+  test "reversing the allowed edition presentation does not change counts or ties", ctx do
+    revised =
+      put_in(ctx.subject, ["policy"], NewYou.CandidateFixtures.revised_package()["policy"])
+
+    choices = selections(ctx.subject, ~w(o4 o1 o4 o2))
+    assert ctx.subject["policy"]["presentation"] == ~w(a b c d)
+    assert revised["policy"]["presentation"] == ~w(d c b a)
+    assert ctx.pin.digest != pin(revised).digest
+
+    expected =
+      {:ok,
+       %{
+         raw: %{"a" => 1, "b" => 1, "c" => 0, "d" => 2},
+         rank_groups: [MapSet.new(["d"]), MapSet.new(~w(a b)), MapSet.new(["c"])]
+       }}
+
+    assert UnitScoring.score(ctx.subject, ctx.pin, choices) == expected
+    assert UnitScoring.score(revised, pin(revised), choices) == expected
+  end
+
   test "top ties and a four-way tie remain unordered groups", ctx do
     for {choices, expected} <- [
           {~w(o1 o2 o2 o1), [MapSet.new(~w(a b)), MapSet.new(~w(c d))]},
@@ -92,11 +112,7 @@ defmodule NewYou.Temperament.UnitScoringTest do
           put_in(ctx.subject, ["af", "q1", "options", "o1", "meaning"], "different")
         ] do
       # Exact candidate bytes are pinned; failure must be validation, not a stale digest.
-      digest =
-        :crypto.hash(:sha256, :erlang.term_to_binary(different, [:deterministic]))
-        |> Base.encode16(case: :lower)
-
-      assert UnitScoring.score(different, %{version: 1, digest: digest}, choices) ==
+      assert UnitScoring.score(different, content_pin(different), choices) ==
                {:error, :invalid_scoring_input}
     end
   end
@@ -134,8 +150,15 @@ defmodule NewYou.Temperament.UnitScoringTest do
     assert UnitScoring.score(subject, pin(subject), Map.put(answers, "q129", "o4")) ==
              {:error, :invalid_scoring_input}
 
+    # Test the bank limit at its owning seam; with 129 corresponding answers the
+    # scoring boundary can (and should) reject by answer count before validation.
     large = subject(129)
-    assert UnitScoring.score(large, pin(subject), answers) == {:error, :invalid_scoring_input}
+    large_answers = Map.put(answers, "q129", "o4")
+    assert Map.keys(large_answers) |> MapSet.new() == MapSet.new(large["scored"])
+    assert {:error, :invalid_candidate} = CandidatePackage.validate(large)
+
+    assert UnitScoring.score(large, content_pin(large), large_answers) ==
+             {:error, :invalid_scoring_input}
   end
 
   test "non-package terms and non-plain locale containers are refused", ctx do
@@ -144,7 +167,9 @@ defmodule NewYou.Temperament.UnitScoringTest do
     assert {:ok, _} = UnitScoring.score(two, pin(two), good_answers)
     assert UnitScoring.score(nil, ctx.pin, good_answers) == {:error, :invalid_scoring_input}
     bad = %{two | "en" => MapSet.new()}
-    assert UnitScoring.score(bad, pin(two), good_answers) == {:error, :invalid_scoring_input}
+
+    assert UnitScoring.score(bad, content_pin(bad), good_answers) ==
+             {:error, :invalid_scoring_input}
   end
 
   defp selections(subject, options), do: subject["scored"] |> Enum.zip(options) |> Map.new()
@@ -156,6 +181,14 @@ defmodule NewYou.Temperament.UnitScoringTest do
     Enum.reduce(["questions", "en", "af"], %{seed | "scored" => ids}, fn key, acc ->
       Map.put(acc, key, Map.new(ids, &{&1, seed[key]["q1"]}))
     end)
+  end
+
+  defp content_pin(subject) do
+    digest =
+      :crypto.hash(:sha256, :erlang.term_to_binary(subject, [:deterministic]))
+      |> Base.encode16(case: :lower)
+
+    %{version: subject["version"], digest: digest}
   end
 
   defp pin(subject) do
