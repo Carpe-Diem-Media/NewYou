@@ -104,10 +104,8 @@ defmodule NewYou.FP004Lab.IntakeBrowserDraft do
 
   defp with_snapshot(subject, credentials, operation, action) do
     transaction = fn ->
-      with {:ok, history, basis, reserved?} <-
-             FP004Lab.form_snapshot(subject, credentials, operation) do
-        tag_refusal(action.(history, basis, reserved?))
-      else
+      case FP004Lab.form_snapshot(subject, credentials, operation) do
+        {:ok, history, basis, reserved?} -> tag_refusal(action.(history, basis, reserved?))
         {:error, :denied} -> {:refused, :denied}
         error -> error
       end
