@@ -230,10 +230,9 @@ if Mix.env() == :test do
     defp projection(%{assigns: %{locale: locale, anchor: anchor}} = socket) do
       credentials = credentials(socket)
 
-      with {:ok, id} <- Transport.attempt(credentials, locale, anchor) do
-        assessment_projection(credentials, locale, {:screen, id})
-      else
-        _ -> %{state: :unavailable}
+      case Transport.attempt(credentials, locale, anchor) do
+        {:ok, id} -> assessment_projection(credentials, locale, {:screen, id})
+        :error -> %{state: :unavailable}
       end
     end
 

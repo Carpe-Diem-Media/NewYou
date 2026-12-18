@@ -68,16 +68,18 @@ if Mix.env() == :test do
     def attempt(_, _, _), do: :error
 
     def notice_scope(%{session_id: login} = credentials, locale, sealed) do
-      with {:ok, id} <- attempt(credentials, locale, sealed) do
-        :hmac
-        |> :crypto.mac(
-          :sha256,
-          Endpoint.config(:secret_key_base),
-          "assessment-notice-v2:" <> login <> ":" <> locale <> ":" <> id
-        )
-        |> Base.url_encode64(padding: false)
-      else
-        _ -> nil
+      case attempt(credentials, locale, sealed) do
+        {:ok, id} ->
+          :hmac
+          |> :crypto.mac(
+            :sha256,
+            Endpoint.config(:secret_key_base),
+            "assessment-notice-v2:" <> login <> ":" <> locale <> ":" <> id
+          )
+          |> Base.url_encode64(padding: false)
+
+        :error ->
+          nil
       end
     end
 
