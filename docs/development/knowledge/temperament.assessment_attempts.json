@@ -9,8 +9,8 @@
     "WELL-345"
   ],
   "implementation_revision": {
-    "git_sha": "07cce87b49213318dc84991fe6377739eb3b2e88",
-    "semantics": "FP-003 VS-03 T01–T03. TEST only. DEC-330/331 preserve the original deadline and leave ordinary refunds open after first save."
+    "git_sha": "7b8010d1bfe718087d52a7dd32bcb32de71ad6a0",
+    "semantics": "FP-003 VS-03 T01\u2013T03. TEST only. DEC-330/331 preserve the original deadline and leave ordinary refunds open after first save."
   },
   "sources": [
     {
@@ -215,7 +215,7 @@
       "id": "participant_live",
       "path": "lib/new_you_web/live/assessment_journey_live.ex",
       "symbol": "defp current_screen",
-      "sha256": "5d10c3a5ad7dd5ae99d815c0bc031c5b9c91ff7fa285a0d9797b0a9bf6e9431f"
+      "sha256": "7c4262606859d1b1a5513aab434364909ed834e77aa1abb5cd4e5006c3878509"
     },
     {
       "id": "participant_copy",
