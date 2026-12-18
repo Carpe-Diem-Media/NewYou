@@ -9,7 +9,7 @@
     "WELL-365"
   ],
   "implementation_revision": {
-    "git_sha": "4c9de45e90d2c2cb8d8d89a680ff5e1b0f7e057d",
+    "git_sha": "c5d92ebaba3334f93ad2dbfebaccaf6cd6259f93",
     "semantics": "FP-003 VS-02 T01 through T03. Synthetic TEST only. The operator can inspect and act on exact versions. A disclosure admission records no participant use or delivery confirmation. WELL-365 also provides inert unit counting for pinned neutral packages, independent of operator and participant runtime."
   },
   "authoritative_domain": "Temperament",
@@ -30,7 +30,7 @@
       "id": "package",
       "path": "lib/new_you/temperament/candidate_package.ex",
       "symbol": "def validate(",
-      "sha256": "d376f7f9ecf30ba2f18890600a66f9fabf78cc907b77ed65d636713508a031cd"
+      "sha256": "895800c751c25e11777a8af2e41cf860dce3e64e5e7cbade2e692174e5b5b268"
     },
     {
       "id": "candidate",
@@ -300,7 +300,7 @@
       "id": "unit_scoring_tests",
       "path": "test/new_you/temperament/unit_scoring_test.exs",
       "symbol": "top ties and a four-way tie",
-      "sha256": "4c6ce1317d1d59fddcfb28c76b640cdd11c038d57b7e9463cc803d0dcdcf57a8"
+      "sha256": "54232d2e9a721e51f5e985164be4dbc0edbe4f0dfb87f65767165bc7ce32d6ee"
     }
   ],
   "collaborating_domains": [
@@ -1360,9 +1360,10 @@
         "option contribution, not option ordinal",
         "version and digest",
         "future weights",
-        "maximum neutral bank"
+        "maximum neutral bank",
+        "reversing the allowed edition presentation"
       ],
-      "proves": "Synthetic worked totals, unresolved ties, deterministic repeat, locale semantic selection, exact pins, limits and opaque errors.",
+      "proves": "Synthetic worked totals, unresolved ties, deterministic repeat, reversed edition, locale semantic selection, exact pins, candidate and answer size limits, and opaque errors.",
       "limits": "Does not certify any licensed methodology, real participant result, submission, presentation or clinical interpretation.",
       "source_ids": [
         "unit_scoring",
@@ -1373,7 +1374,8 @@
   ],
   "proof_limitations": [
     "Synthetic TEST only. Ordinary retirement retains version pins. Attempt continuation belongs to VS-03. Genuine source and specialist rights, real remedies, release and independent review remain separate.",
-    "WELL-365 is a pure synthetic scoring foundation, not authority to use official methodology, expose results, or reinterpret existing attempts."
+    "WELL-365 is a pure synthetic scoring foundation, not authority to use official methodology, expose results, or reinterpret existing attempts.",
+    "The digest uses the existing candidate-package encoding. This isolated check does not establish persisted pin compatibility across runtime upgrades."
   ],
   "follow_up_tickets": []
 }
