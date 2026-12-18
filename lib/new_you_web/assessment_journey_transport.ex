@@ -2,9 +2,11 @@ if Mix.env() == :test do
   defmodule NewYouWeb.AssessmentJourneyTransport do
     @moduledoc false
 
+    alias NewYou.Temperament
     alias NewYouWeb.{AssessmentJourneyLive, Endpoint, PricingTransport}
     @seal "assessment-journey-screen-v1"
     @choice "assessment-journey-choice-v1"
+    @anchor "assessment-journey-owner-attempt-v1"
     @identity "assessment-journey-socket-identity-v1"
 
     def call(conn, {locale, view}) do
@@ -15,7 +17,8 @@ if Mix.env() == :test do
         |> Plug.Conn.assign(:page_language, locale)
         |> PricingTransport.render_view(AssessmentJourneyLive, %{
           "assessment_locale" => locale,
-          "assessment_view" => view
+          "assessment_view" => view,
+          "assessment_anchor" => anchor(projected, locale, view)
         })
 
       # Preserve only the projected transport required by LiveView's runtime
@@ -42,10 +45,40 @@ if Mix.env() == :test do
       }
     end
 
-    def notice_scope(%{session_id: id}) do
-      :hmac
-      |> :crypto.mac(:sha256, Endpoint.config(:secret_key_base), "assessment-notice:" <> id)
-      |> Base.url_encode64(padding: false)
+    defp anchor(projected, locale, "assessment") do
+      with %{session_id: login} = credentials <- PricingTransport.credentials(projected),
+           {:ok, %{id: id}} <- Temperament.participant_assessment(credentials, locale, :screen) do
+        # The LiveView session envelope is signed, not private. Encrypt the
+        # exact mount selection before it crosses that envelope.
+        Phoenix.Token.encrypt(Endpoint, @anchor, {login, locale, id})
+      else
+        _ -> nil
+      end
+    end
+
+    defp anchor(_, _, _), do: nil
+
+    def attempt(%{session_id: login}, locale, sealed) when is_binary(sealed) do
+      case Phoenix.Token.decrypt(Endpoint, @anchor, sealed, max_age: 3600) do
+        {:ok, {^login, ^locale, id}} -> {:ok, id}
+        _ -> :error
+      end
+    end
+
+    def attempt(_, _, _), do: :error
+
+    def notice_scope(%{session_id: login} = credentials, locale, sealed) do
+      with {:ok, id} <- attempt(credentials, locale, sealed) do
+        :hmac
+        |> :crypto.mac(
+          :sha256,
+          Endpoint.config(:secret_key_base),
+          "assessment-notice-v2:" <> login <> ":" <> locale <> ":" <> id
+        )
+        |> Base.url_encode64(padding: false)
+      else
+        _ -> nil
+      end
     end
 
     def seal_identity(credentials) when is_map(credentials),

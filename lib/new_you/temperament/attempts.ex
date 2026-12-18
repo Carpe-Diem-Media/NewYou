@@ -45,6 +45,10 @@ if Mix.env() == :test do
         else: @denied
     end
 
+    # A server-owned screen reference selects one attempt but grants no authority.
+    def participant_assessment(credentials, locale, {:screen, id}) when locale in ["en", "af"],
+      do: current(id, {{:participant, locale, :screen}, credentials})
+
     def participant_assessment(_, _, _), do: @denied
 
     def start_participant_assessment(credentials, locale, operation)
@@ -404,7 +408,7 @@ if Mix.env() == :test do
          ) do
       with false <- DateTime.before?(at, row.deadline),
            {:ok, nil} <- active_id(row.recipient_id) do
-        %{state: :expired}
+        expiry_projection(:screen, row)
       else
         _ -> @denied
       end
@@ -420,7 +424,7 @@ if Mix.env() == :test do
 
         row.state == :active and not row.recovery_required and
             not DateTime.before?(at, row.deadline) ->
-          with :ok <- settle(row), do: %{state: :expired}
+          with :ok <- settle(row), do: expiry_projection(view, row)
 
         true ->
           @denied
@@ -447,6 +451,9 @@ if Mix.env() == :test do
         view(row, binding)
       end
     end
+
+    defp expiry_projection(:screen, row), do: %{state: :expired, id: row.id}
+    defp expiry_projection(:home, _), do: %{state: :expired}
 
     defp participant_projection(_, _, :home), do: %{state: :continue}
 

@@ -18,7 +18,9 @@ if Mix.env() == :test do
         socket =
           assign(socket,
             scope: Transport.seal_identity(credentials),
-            notice_scope: Transport.notice_scope(credentials),
+            anchor: session["assessment_anchor"],
+            notice_scope:
+              Transport.notice_scope(credentials, locale, session["assessment_anchor"]),
             locale: locale,
             page: page,
             copy: copy,
@@ -222,10 +224,21 @@ if Mix.env() == :test do
 
     defp reload(socket), do: fresh(socket, projection(socket), nil, nil)
 
-    defp projection(socket) do
-      view = if socket.assigns.page == "home", do: :home, else: :screen
+    defp projection(%{assigns: %{page: "home", locale: locale}} = socket),
+      do: assessment_projection(credentials(socket), locale, :home)
 
-      case Temperament.participant_assessment(credentials(socket), socket.assigns.locale, view) do
+    defp projection(%{assigns: %{locale: locale, anchor: anchor}} = socket) do
+      credentials = credentials(socket)
+
+      with {:ok, id} <- Transport.attempt(credentials, locale, anchor) do
+        assessment_projection(credentials, locale, {:screen, id})
+      else
+        _ -> %{state: :unavailable}
+      end
+    end
+
+    defp assessment_projection(credentials, locale, view) do
+      case Temperament.participant_assessment(credentials, locale, view) do
         {:ok, result} -> result
         _ -> %{state: :unavailable}
       end
@@ -392,7 +405,7 @@ if Mix.env() == :test do
           {if @status && @status != :validation, do: Map.fetch!(@copy, @status)}
         </p>
         <div
-          :if={@page == "assessment" && @state != :expired}
+          :if={@notice_scope && @state != :expired}
           id="assessment-connection"
           phx-hook=".AssessmentConnection"
           phx-update="ignore"
@@ -406,7 +419,7 @@ if Mix.env() == :test do
           </button>
         </div>
         <script :type={Phoenix.LiveView.ColocatedHook} name=".AssessmentConnection">
-          // A same-login, same-tab marker remembers only that confirmation
+          // A same-login, same-attempt, same-tab marker remembers only that confirmation
           // is pending. It carries no answer, attempt ID, or write authority.
           export default {
             mounted() {

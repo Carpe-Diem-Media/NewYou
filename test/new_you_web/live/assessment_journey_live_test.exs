@@ -303,6 +303,95 @@ defmodule NewYouWeb.AssessmentJourneyLiveTest do
     end)
   end
 
+  test "a confirmed second-cycle expiry survives its connected mount without guessing from prior history" do
+    fixture(fn paid, author, binding ->
+      owner = paid.recipient
+      first = due_attempt!(paid, author, binding, -1500)
+      assert {:ok, :expired} = NewYou.Temperament.Attempts.expire(first.id)
+      second = due_attempt!(paid, author, binding, -721)
+      refute first.id == second.id
+      assert %{id: original_credit, claim_id: claim} = assessment_credit(paid)
+      assert is_binary(claim)
+      copy = NewYouWeb.AssessmentJourneyCopy.fetch("en") |> elem(1)
+      conn = get(signed_in(owner, "en"), "/participant/en/assessment")
+      assert html_response(conn, 200) =~ copy.expired
+      assert {:ok, _, connected} = live(conn)
+      assert connected =~ copy.expired
+      refute connected =~ second.id
+      assert %{id: ^original_credit, claim_id: nil} = assessment_credit(paid)
+
+      fresh = get(signed_in(owner, "en"), "/participant/en/assessment")
+      assert html_response(fresh, 200) =~ copy.unavailable
+      refute html_response(fresh, 200) =~ copy.expired
+    end)
+  end
+
+  test "a replacement attempt cannot resolve the previous attempt’s pending read in the same login" do
+    fixture(fn paid, author, binding ->
+      owner = paid.recipient
+      old = start_attempt!(paid, author, binding, "en")
+      save_fixture_answer!(paid, old)
+
+      assert {:ok, old_view, html} = live(signed_in(owner, "en"), "/participant/en/assessment")
+      assert [old_scope] = notice_scope(html)
+      clock = {NewYou.Temperament.Attempts, :clock}
+      Process.put(clock, DateTime.add(old.deadline, 1, :minute))
+
+      try do
+        assert {:ok, :expired} = NewYou.Temperament.Attempts.expire(old.id)
+      after
+        Process.delete(clock)
+      end
+
+      replacement = start_attempt!(paid, author, binding, "en")
+      refute replacement.id == old.id
+
+      for _ <- 1..2 do
+        old_view |> element("#assessment-reconnected-check") |> render_click()
+        assert_push_event(old_view, "assessment-progress-checked", %{resolved: false})
+        refute has_element?(old_view, "#assessment-question")
+
+        assert [^old_scope] =
+                 notice_scope(render(old_view))
+      end
+
+      assert {:ok, fresh, new_html} = live(signed_in(owner, "en"), "/participant/en/assessment")
+
+      assert [new_scope] =
+               notice_scope(new_html)
+
+      refute new_scope == old_scope
+
+      for id <- [old.id, replacement.id], page <- [html, new_html] do
+        refute page =~ id
+      end
+
+      fresh |> element("#assessment-reconnected-check") |> render_click()
+      assert_push_event(fresh, "assessment-progress-checked", %{resolved: true})
+      refute render(fresh) =~ "Your progress is saved."
+    end)
+  end
+
+  defp notice_scope(html) do
+    html
+    |> LazyHTML.from_fragment()
+    |> LazyHTML.query("#assessment-connection")
+    |> LazyHTML.attribute("data-notice-scope")
+  end
+
+  defp due_attempt!(paid, author, binding, hours) do
+    clock = {NewYou.Temperament.Attempts, :clock}
+    Process.put(clock, DateTime.add(DateTime.utc_now(), hours, :hour))
+
+    try do
+      attempt = start_attempt!(paid, author, binding, "en")
+      save_fixture_answer!(paid, attempt)
+      attempt
+    after
+      Process.delete(clock)
+    end
+  end
+
   defp start_attempt!(paid, author, binding, locale) do
     assert {:ok, attempt} =
              Temperament.start_attempt(paid.recipient.credentials, %{
