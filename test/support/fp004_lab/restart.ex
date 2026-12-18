@@ -1,5 +1,25 @@
 defmodule NewYou.FP004Lab.Restart do
   @moduledoc false
+  def form do
+    System.fetch_env!("NEWYOU_DISPOSABLE_TEST_ID")
+    :ok = Ecto.Adapters.SQL.Sandbox.checkout(NewYou.Repo, sandbox: false)
+
+    %{"subject" => subject, "credentials" => creds, "op" => op, "basis" => basis, "id" => id} =
+      IO.gets("") |> Jason.decode!()
+
+    credentials = %{session: creds["session"], purpose: creds["purpose"], right: creds["right"]}
+
+    replay = fn actor ->
+      NewYou.FP004Lab.IntakeBrowserDraft.save(subject, actor, op, "negative", basis)
+    end
+
+    {:error, _} = replay.(%{credentials | session: Ecto.UUID.generate()})
+    {:ok, [%{id: ^id} = event]} = NewYou.FP004Lab.history(subject, credentials)
+    {:ok, ^event} = replay.(credentials)
+  catch
+    _, _ -> System.halt(1)
+  end
+
   def check_protocol do
     System.fetch_env!("NEWYOU_DISPOSABLE_TEST_ID")
     alias NewYou.FP004Lab.Protocol
