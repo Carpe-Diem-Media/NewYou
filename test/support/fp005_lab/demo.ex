@@ -13,7 +13,10 @@ defmodule FP005Lab.Demo do
     :ok = FP005Lab.WorkspaceMigration.migrate()
   end
 
-  def start do
+  def start, do: start(:scope_impact, :owner_impact)
+  def second_purchase, do: start(:scope_b, :owner_b)
+
+  defp start(scope, owner) do
     System.fetch_env!("NEWYOU_DISPOSABLE_TEST_ID")
     payer = session()
     purchase = accept(payer)
@@ -22,12 +25,12 @@ defmodule FP005Lab.Demo do
     {:ok, [grant]} = Commerce.open_plan_payment_consequences(purchase.id)
     {:ok, right} = Commerce.deliver_plan_payment_consequence(grant)
     health = register_health(payer.account_id, right.id)
-    :ok = Protocol.setup(:scope_impact, :owner_impact)
+    :ok = Protocol.setup(scope, owner)
 
     :ok =
-      Protocol.approve(:scope_impact, :owner_impact, 1, DateTime.add(DateTime.utc_now(), 7200))
+      Protocol.approve(scope, owner, 1, DateTime.add(DateTime.utc_now(), 7200))
 
-    :ok = Protocol.activate(:scope_impact, :owner_impact, 1)
+    :ok = Protocol.activate(scope, owner, 1)
 
     correction =
       original.fields
@@ -43,6 +46,9 @@ defmodule FP005Lab.Demo do
       |> PlanPaymentObservation.produce()
 
     ctx = %{
+      purchase_id: purchase.id,
+      scope: scope,
+      owner: owner,
       correction: correction,
       subject: payer.account_id,
       grant: grant,

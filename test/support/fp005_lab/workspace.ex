@@ -21,6 +21,9 @@ defmodule FP005Lab.Workspace do
 
   def open(ctx) do
     WorkspaceStore.open(ctx, %{
+      scope: ctx.scope,
+      owner: ctx.owner,
+      purchase_id: ctx.purchase_id,
       editorial: Editorial.example_state(),
       titles: %{"shared-1" => %{en: "Your week", af: "Jou week"}},
       status: :intake,
@@ -70,7 +73,9 @@ defmodule FP005Lab.Workspace do
     end
   end
 
-  defp prepare_settlement(%{status: :refund_pending, entitlement: :held} = s, ctx) do
+  defp prepare_settlement(%{status: :refund_pending, entitlement: :held} = s, ctx)
+       when ctx.correction.fields.purchase_id == s.purchase_id and
+              ctx.correction.fields.source_id == s.purchase_id do
     case NewYou.Commerce.SyntheticCorrections.observe_correction(ctx.correction) do
       {:ok, %{kind: :component_end, component: :plan, id: id, amount_minor: amount}}
       when amount == s.refund.amount_minor ->
@@ -305,7 +310,7 @@ defmodule FP005Lab.Workspace do
            FP004Lab.write(ctx.subject, ctx.health, Demo.observation_input("synthetic-" <> choice)),
          {:ok, basis} <- FP004Lab.fixture_basis(ctx.subject, ctx.health),
          {:ok, d} <-
-           Protocol.evaluate(:scope_impact, :owner_impact, 1, kind, :not_requested, s.decision) do
+           Protocol.evaluate(s.scope, s.owner, 1, kind, :not_requested, s.decision) do
       request = Ecto.UUID.generate()
       status = if d.outcome == :eligible_automated, do: :ready, else: :wellness
 
@@ -366,17 +371,17 @@ defmodule FP005Lab.Workspace do
          {:ok, events} <- FP004Lab.history(ctx.subject, ctx.health),
          %{kind: :correction, parent_id: parent, value: "synthetic-a"}
          when parent == s.changed_event <- List.last(events),
-         {:ok, _} <- Protocol.current_locked(:scope_impact, :owner_impact, 1, s.decision),
+         {:ok, _} <- Protocol.current_locked(s.scope, s.owner, 1, s.decision),
          :ok <-
            Protocol.approve(
-             :scope_impact,
-             :owner_impact,
+             s.scope,
+             s.owner,
              2,
              DateTime.add(DateTime.utc_now(), 3600)
            ),
-         :ok <- Protocol.activate(:scope_impact, :owner_impact, 2),
+         :ok <- Protocol.activate(s.scope, s.owner, 2),
          {:ok, %{outcome: :eligible_automated} = d} <-
-           Protocol.evaluate(:scope_impact, :owner_impact, 2, :a, :not_requested) do
+           Protocol.evaluate(s.scope, s.owner, 2, :a, :not_requested) do
       {:ok, %{s | status: :paused, decision: d.id, protocol_version: 2}}
     end
   end
@@ -465,7 +470,7 @@ defmodule FP005Lab.Workspace do
     with {:ok, basis} <- FP004Lab.fixture_basis(ctx.subject, ctx.health),
          true <- hash(basis) == s.basis,
          {:ok, %{outcome: :eligible_automated}} <-
-           Protocol.current_locked(:scope_impact, :owner_impact, s.protocol_version, s.decision),
+           Protocol.current_locked(s.scope, s.owner, s.protocol_version, s.decision),
          {:ok, _} <- ContentCompatibility.pin(s.editorial.current),
          true <- retained?(s) do
       :ok

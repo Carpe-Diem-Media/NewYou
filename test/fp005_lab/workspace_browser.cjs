@@ -15,6 +15,26 @@ let step = "launch";
       if(res.status()!==200) console.log("status=",res.status());
       assert.equal(res.status(),200);
     }
+    if(process.env.FP005_CASE==="browser_pair"){
+      const [second,,secondCommerce] = process.argv.slice(7);
+      await page.goto(participant);
+      await act(page,'intake');
+      await act(page,'generate');
+      await staff.goto(second);
+      assert.equal(await staff.locator('.day').count(),0);
+      await staff.selectOption('#choice','b');
+      await act(staff,'intake');
+      await act(staff,'refund');
+      await staff.goto(secondCommerce);
+      await act(staff,'settle');
+      await staff.goto(second);
+      assert.equal(await staff.locator('.status').textContent(),'Refunded');
+      await page.reload();
+      assert.equal(await page.locator('.day').count(),7);
+      await act(page,'activate');
+      console.log("PASS: two participants, independent assessment, delivery and refund");
+      return;
+    }
     if(process.env.FP005_CASE==="browser_refund"){
       await page.goto(participant);
       await page.selectOption('#choice','b');
