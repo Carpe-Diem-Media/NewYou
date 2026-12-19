@@ -37,12 +37,30 @@ try {
         await page.keyboard.press('Enter')
         assert(await page.evaluate(() => document.activeElement.id === 'workspace'))
         stage = 'navigation'
-        await page.focus('nav a[href^="/account/security"]')
+        // Start at the skip link's real destination. Traverse the two native
+        // menu links in both directions; do not assign focus with script.
+        const focusedLink = () => page.evaluate(() => document.activeElement.closest('nav') &&
+          document.activeElement.getAttribute('href'))
+        const previousLink = async () => {
+          await page.keyboard.down('Shift')
+          try { await page.keyboard.press('Tab') } finally { await page.keyboard.up('Shift') }
+        }
+        await previousLink()
+        assert.equal(await focusedLink(), '/account/security?locale='+locale)
+        await previousLink()
+        assert.equal(await focusedLink(), '/account/profile?locale='+locale)
+        await page.keyboard.press('Tab')
+        assert.equal(await focusedLink(), '/account/security?locale='+locale)
+        assert(await page.evaluate(() => document.activeElement.matches(':focus-visible') &&
+          parseFloat(getComputedStyle(document.activeElement).outlineWidth) >= 2))
         await Promise.all([page.waitForNavigation(),page.keyboard.press('Enter')])
         assert.equal(await page.$eval('nav [aria-current=page]', n => n.getAttribute('href')),'/account/security?locale='+locale)
         assert.equal(await page.$eval('main a', n => n.getAttribute('href')),'/session/manage?locale='+locale)
         await page.goBack()
         assert.equal(await page.$eval('main a', n => n.getAttribute('href')),'/primary-email-change?locale='+locale)
+        await page.goForward()
+        assert.equal(await page.$eval('nav [aria-current=page]', n => n.getAttribute('href')),'/account/security?locale='+locale)
+        assert.equal(await page.$eval('main a', n => n.getAttribute('href')),'/session/manage?locale='+locale)
       }
     } finally { await ctx.close() }
   }
