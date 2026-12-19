@@ -15,6 +15,52 @@ if System.get_env("FP005_WORKSPACE") == "1" do
         ctx = Demo.start()
 
         case System.get_env("FP005_CASE") do
+          "publication" ->
+            assert {:ok, 1} =
+                     Workspace.command(ctx, :participant, 0, %{
+                       "action" => "intake",
+                       "choice" => "a"
+                     })
+
+            assert {:ok, 2} = Workspace.command(ctx, :participant, 1, %{"action" => "generate"})
+            assert {:ok, 3} = Workspace.command(ctx, :publisher, 2, %{"action" => "revoke_media"})
+            assert {:ok, %{status: :withdrawn, days: []}} = Workspace.view(ctx, :participant)
+
+            assert {:error, _} =
+                     Workspace.command(ctx, :participant, 3, %{"action" => "activate"})
+
+            assert {:ok, 4} =
+                     Workspace.command(ctx, :publisher, 3, %{"action" => "restore_media"})
+
+            assert {:ok, %{status: :delivered}} = Workspace.view(ctx, :participant)
+            wrong = put_in(ctx.staff.reviewer, ctx.staff.editor)
+            assert {:error, :denied} = Workspace.view(wrong, :reviewer)
+
+            assert {:error, :denied} =
+                     Workspace.command(wrong, :reviewer, 4, %{"action" => "revoke_af"})
+
+            assert {:ok, 5} = Workspace.command(ctx, :reviewer, 4, %{"action" => "revoke_af"})
+            assert {:ok, %{status: :withdrawn, days: []}} = Workspace.view(ctx, :participant)
+            assert {:ok, 6} = Workspace.command(ctx, :reviewer, 5, %{"action" => "approve_af"})
+
+            assert {:ok, 7} =
+                     Workspace.command(ctx, :editor, 6, %{
+                       "action" => "save",
+                       "en" => "Updated",
+                       "af" => "Bygewerk"
+                     })
+
+            assert {:ok, 8} = Workspace.command(ctx, :reviewer, 7, %{"action" => "approve_en"})
+            assert {:ok, 9} = Workspace.command(ctx, :reviewer, 8, %{"action" => "approve_af"})
+            assert {:ok, 10} = Workspace.command(ctx, :publisher, 9, %{"action" => "correct"})
+            assert {:ok, %{status: :withdrawn, days: []}} = Workspace.view(ctx, :participant)
+            assert {:ok, 11} = Workspace.command(ctx, :participant, 10, %{"action" => "repair"})
+
+            assert {:ok, %{title: "Updated", credit: nil, previous: []}} =
+                     Workspace.view(ctx, :participant)
+
+            assert {:ok, 1} = Ash.count(NewYou.Entitlements.LabFulfilment, authorize?: false)
+
           "fulfilment" ->
             assert {:ok, 1} =
                      Workspace.command(ctx, :participant, 0, %{

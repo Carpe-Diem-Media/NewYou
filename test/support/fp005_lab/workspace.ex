@@ -6,8 +6,7 @@ defmodule FP005Lab.Workspace do
   """
   alias FP005Lab.{
     WorkspaceStore,
-    Editorial,
-    Publication,
+    EditorialWorkflow,
     Nutrition,
     Catalogue,
     Lifecycle,
@@ -20,12 +19,14 @@ defmodule FP005Lab.Workspace do
   alias NewYou.FP004Lab.Protocol
 
   def open(ctx) do
+    workflow = EditorialWorkflow.new(ctx.purchase_id)
+
     WorkspaceStore.open(ctx, %{
       scope: ctx.scope,
       owner: ctx.owner,
       purchase_id: ctx.purchase_id,
-      editorial: Editorial.example_state(),
-      titles: %{"shared-1" => %{en: "Your week", af: "Jou week"}},
+      editorial: %{workflow.editorial | actors: ctx.staff},
+      titles: workflow.titles,
       status: :intake,
       locale: :en,
       editor_locale: :en,
@@ -164,23 +165,19 @@ defmodule FP005Lab.Workspace do
       cond do
         is_nil(s.lifecycle) or s.status == :safety_hold -> {:ok, base}
         eligible(s, ctx) == :ok -> {:ok, participant_plan(base, s)}
-        true -> {:ok, %{base | status: :withdrawn}}
+        true -> {:ok, Map.put(%{base | status: :withdrawn}, :repair, repairable?(s))}
       end
     end)
   end
 
   def view(ctx, role) when role in [:editor, :reviewer, :publisher] do
     WorkspaceStore.run(ctx, :read, fn s, v ->
-      {:ok,
-       %{
-         role: role,
-         version: v,
-         locale: s.editor_locale,
-         revision: s.editorial.revision,
-         published: s.editorial.current != nil,
-         draft: s.titles[target(s)],
-         message: nil
-       }}
+      if s.editorial.actors[role] == ctx.staff[role] do
+        view = EditorialWorkflow.view(s, role, System.system_time(:second))
+        {:ok, Map.merge(view, %{version: v, locale: s.editor_locale, message: nil})}
+      else
+        {:error, :denied}
+      end
     end)
   end
 
@@ -201,6 +198,7 @@ defmodule FP005Lab.Workspace do
 
     Map.merge(base, %{
       days: days,
+      illustration: "data:image/svg+xml;base64," <> Base.encode64(s.editorial.media.bytes),
       shopping: quantities(edition.shopping, s.locale),
       checkins: library.entries |> Map.values() |> Enum.sort_by(& &1.id),
       entries: map_size(library.entries),
@@ -252,77 +250,30 @@ defmodule FP005Lab.Workspace do
 
   defp dispatch(:participant, action, s, ctx, params), do: apply_command(s, ctx, action, params)
 
-  defp dispatch(_, "switch_locale", s, _, _),
-    do: {:ok, %{s | editor_locale: toggle(s.editor_locale)}}
+  defp dispatch(role, "switch_locale", s, ctx, _) do
+    if s.editorial.actors[role] == ctx.staff[role],
+      do: {:ok, %{s | editor_locale: toggle(s.editor_locale)}},
+      else: {:error, :denied}
+  end
 
-  defp dispatch(:editor, "save", s, _, params), do: edit(s, "save", params)
-
-  defp dispatch(:reviewer, a, s, _, params) when a in ["approve_en", "approve_af"],
-    do: edit(s, a, params)
-
-  defp dispatch(:publisher, a, s, _, params) when a in ["publish", "withdraw"],
-    do: edit(s, a, params)
-
-  defp dispatch(_, _, _, _, _), do: {:error, :denied}
+  defp dispatch(role, action, s, ctx, params) do
+    actor = %{id: ctx.staff[role], role: role, scope: ctx.purchase_id}
+    EditorialWorkflow.command(s, actor, action, params, System.system_time(:second))
+  end
 
   defp previous(s, locale) do
     for key <- tl(s.history),
-        s.lifecycle.continuity.history[key].pin == s.lifecycle.library.delivery.pin do
+        EditorialWorkflow.available?(
+          s,
+          s.lifecycle.continuity.history[key].pin.shared,
+          System.system_time(:second)
+        ) do
       for day <- s.menus[key][s.unit], do: Enum.map_join(day.meals, ", ", & &1.name[locale])
     end
   end
 
   defp toggle(:en), do: :af
   defp toggle(:af), do: :en
-  defp target(s), do: "shared-#{s.editorial.revision}"
-  defp actor(role), do: %{id: Atom.to_string(role), role: role, scope: "item"}
-
-  defp edit(s, "save", %{"en" => en, "af" => af})
-       when is_binary(en) and is_binary(af) and byte_size(en) <= 120 and byte_size(af) <= 120 do
-    rev = s.editorial.revision + 1
-    key = "shared-#{rev}"
-
-    with true <- String.trim(en) != "" and String.trim(af) != "",
-         {:ok, draft} <- Publication.save(s.editorial, rev - 1, actor(:editor)),
-         {:ok, cut} <- Publication.cut(draft, rev, key, "en-#{rev}", "af-#{rev}", actor(:editor)) do
-      {:ok, %{s | editorial: cut, titles: Map.put(s.titles, key, %{en: en, af: af})}}
-    else
-      _ -> {:error, :invalid}
-    end
-  end
-
-  defp edit(s, action, _) do
-    current = s.editorial.current && s.editorial.current.shared
-
-    result =
-      case action do
-        "approve_en" ->
-          Publication.approve(s.editorial, target(s), :en, actor(:reviewer))
-
-        "approve_af" ->
-          Publication.approve(s.editorial, target(s), :af, actor(:reviewer))
-
-        "publish" ->
-          if target(s) == current or target(s) in Map.values(s.editorial.withdrawals),
-            do: {:error, :stale},
-            else:
-              Publication.publish(s.editorial, %{
-                target: target(s),
-                predecessor: current,
-                due: 0,
-                now: 0,
-                actor: actor(:publisher)
-              })
-
-        "withdraw" when not is_nil(current) ->
-          Publication.withdraw(s.editorial, current, Ecto.UUID.generate(), actor(:publisher))
-
-        _ ->
-          {:error, :denied}
-      end
-
-    with {:ok, editorial} <- result, do: {:ok, %{s | editorial: editorial}}
-  end
 
   defp apply_command(%{status: :intake} = s, ctx, "intake", %{"choice" => choice} = params)
        when choice in ["a", "b"] do
@@ -472,6 +423,28 @@ defmodule FP005Lab.Workspace do
     end
   end
 
+  defp apply_command(%{lifecycle: life} = s, ctx, "repair", _) when not is_nil(life) do
+    with true <- repairable?(s),
+         :ok <- current_basis(s, ctx),
+         {:ok, next, menus} <- compose(s, ctx, hd(s.menus[life.continuity.current].kj).recipe),
+         {:ok, repaired} <-
+           Lifecycle.apply_action(life, :correct, %{
+             predecessor: life.continuity.current,
+             successor: next,
+             allowed: true
+           }) do
+      repaired = put_in(repaired.continuity.status, s.status)
+
+      {:ok,
+       %{
+         s
+         | lifecycle: repaired,
+           menus: Map.put(s.menus, next.plan, menus),
+           history: [next.plan | s.history]
+       }}
+    end
+  end
+
   defp apply_command(%{lifecycle: life} = s, ctx, action, p) when not is_nil(life) do
     with :ok <- eligible(s, ctx) do
       transition(s, ctx, action, p)
@@ -495,13 +468,27 @@ defmodule FP005Lab.Workspace do
      }}
   end
 
+  defp repairable?(s) do
+    old = s.lifecycle.library.delivery.pin.shared
+    current = s.editorial.current
+
+    not is_nil(current) and s.editorial.corrections[old] == current.shared and
+      EditorialWorkflow.available?(s, current.shared, System.system_time(:second))
+  end
+
   defp eligible(s, ctx) do
+    with :ok <- current_basis(s, ctx) do
+      if retained?(s), do: :ok, else: {:error, :denied}
+    end
+  end
+
+  defp current_basis(s, ctx) do
     with {:ok, basis} <- FP004Lab.fixture_basis(ctx.subject, ctx.health),
          true <- hash(basis) == s.basis,
          {:ok, %{outcome: :eligible_automated}} <-
            Protocol.current_locked(s.scope, s.owner, s.protocol_version, s.decision),
-         {:ok, _} <- ContentCompatibility.pin(s.editorial.current),
-         true <- retained?(s) do
+         {:ok, pin} <- ContentCompatibility.pin(s.editorial.current),
+         true <- EditorialWorkflow.available?(s, pin.shared, System.system_time(:second)) do
       :ok
     else
       _ -> {:error, :denied}
@@ -513,7 +500,7 @@ defmodule FP005Lab.Workspace do
   defp retained?(s) do
     pin = s.lifecycle.library.delivery.pin
 
-    pin.shared not in Map.values(s.editorial.withdrawals) and
+    EditorialWorkflow.available?(s, pin.shared, System.system_time(:second)) and
       ContentCompatibility.pin(s.editorial.cuts[pin.shared]) == {:ok, pin}
   end
 
