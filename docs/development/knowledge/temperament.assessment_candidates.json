@@ -5,11 +5,12 @@
   "implementing_tickets": [
     "WELL-328",
     "WELL-330",
-    "WELL-333"
+    "WELL-333",
+    "WELL-395"
   ],
   "implementation_revision": {
-    "git_sha": "f23f1b1db7f0e283079bec695102199e7237c587",
-    "semantics": "FP-003 VS-02 T01 through T03. Synthetic TEST only. The operator can inspect and act on exact versions. A disclosure admission records no participant use or delivery confirmation."
+    "git_sha": "9f046cd1e2359a6228efb5162f966f3385e7154c",
+    "semantics": "FP-003 VS-02 T01 through T03. Synthetic TEST only. The operator can inspect and act on exact versions. A disclosure admission records no participant use or delivery confirmation. WELL-395 projects only the known TEST outcome for the exact admission, never delivery."
   },
   "authoritative_domain": "Temperament",
   "sources": [
@@ -71,7 +72,7 @@
       "id": "audit",
       "path": "lib/new_you/audit.ex",
       "symbol": "def record_candidate_event",
-      "sha256": "d36729dcc95db71646f829fb70a9a99471045c5f8fd4b15ddc6faa33369bc472"
+      "sha256": "1b2bae804b82a3cc6e3e36767b7049a87f03e48288b41ddf37e05f2a89a5f0dd"
     },
     {
       "id": "events",
@@ -239,7 +240,7 @@
       "id": "operator_tests",
       "path": "test/new_you_web/controllers/methodology_controller_test.exs",
       "symbol": "AC042/049",
-      "sha256": "d099b6762c1f5509f19d3d0930d220f9daa2285528b721870ff1816a3edf4e25"
+      "sha256": "adab7f95620c7987a9d1109b6009d685ab050abdcf700cb1de1bb29965e4bd9d"
     },
     {
       "id": "browser",
@@ -288,6 +289,18 @@
       "path": "assets/js/app.js",
       "symbol": "recovery.elements.intent",
       "sha256": "6f486ae8005579504073972deedbc15d83dcebde77118381dba1b86de88b625d"
+    },
+    {
+      "id": "observation_projection",
+      "path": "lib/new_you/audit/assessment_observation.ex",
+      "symbol": "def project",
+      "sha256": "9d78aa0966f3cd38baf338d1c3fe9c26725cbc3695fb20d8f6b59bc818a0891d"
+    },
+    {
+      "id": "observation_projection_test",
+      "path": "test/new_you/audit/assessment_observation_test.exs",
+      "symbol": "only successful explicit absence means pending",
+      "sha256": "6ff438c8bc5df71d5b4aca877a85d2e88bc4e352e88876c697fd7b0781f10f24"
     }
   ],
   "collaborating_domains": [
@@ -1313,10 +1326,26 @@
       "source_ids": [
         "operator_release"
       ]
+    },
+    {
+      "path": "test/new_you/audit/assessment_observation_test.exs",
+      "cases": [
+        "explicit pending and unavailable",
+        "minimal exact unknown and response_sent",
+        "mismatched, malformed or unsupported outcome"
+      ],
+      "proves": "Already-read fictional outcomes correlate to the exact trusted admission and project only the existing three receipt fields.",
+      "limits": "No authority/read/write, actual browser receipt, new Audit event selection, or official WELL-377 proof.",
+      "source_ids": [
+        "observation_projection",
+        "observation_projection_test",
+        "audit"
+      ]
     }
   ],
   "proof_limitations": [
-    "Synthetic TEST only. Ordinary retirement retains version pins. Attempt continuation belongs to VS-03. Genuine source and specialist rights, real remedies, release and independent review remain separate."
+    "Synthetic TEST only. Ordinary retirement retains version pins. Attempt continuation belongs to VS-03. Genuine source and specialist rights, real remedies, release and independent review remain separate.",
+    "WELL-395 does not select new Assessment events or certify release. Explicit successful no-outcome is pending only within an already verified TEST admission; malformed, mismatched or failed input is unavailable. The existing TEST settlement continues to return only a stored outcome receipt."
   ],
   "follow_up_tickets": []
 }
