@@ -6,11 +6,12 @@
     "WELL-328",
     "WELL-330",
     "WELL-333",
-    "WELL-365"
+    "WELL-365",
+    "WELL-372"
   ],
   "implementation_revision": {
-    "git_sha": "c5d92ebaba3334f93ad2dbfebaccaf6cd6259f93",
-    "semantics": "FP-003 VS-02 T01 through T03. Synthetic TEST only. The operator can inspect and act on exact versions. A disclosure admission records no participant use or delivery confirmation. WELL-365 also provides inert unit counting for pinned neutral packages, independent of operator and participant runtime."
+    "git_sha": "0547b6a9506b1dc7372d3c3a850942f6df115948",
+    "semantics": "FP-003 VS-02 T01 through T03. Synthetic TEST only. The operator can inspect and act on exact versions. A disclosure admission records no participant use or delivery confirmation. WELL-365 also provides inert unit counting for pinned neutral packages, independent of operator and participant runtime. WELL-372 projects the closed fictional policy's exact unreduced shares in TEST only."
   },
   "authoritative_domain": "Temperament",
   "sources": [
@@ -294,13 +295,19 @@
       "id": "unit_scoring",
       "path": "lib/new_you/temperament/unit_scoring.ex",
       "symbol": "def score(",
-      "sha256": "4ae6b64903d39e09b64ac9e07357085b28a592680071be5c9a20eee7978a9233"
+      "sha256": "8adb767107a51974aee9df3511359a4d78a47c9e03d2cb344a3af87f8dbdc09a"
     },
     {
       "id": "unit_scoring_tests",
       "path": "test/new_you/temperament/unit_scoring_test.exs",
       "symbol": "top ties and a four-way tie",
       "sha256": "54232d2e9a721e51f5e985164be4dbc0edbe4f0dfb87f65767165bc7ce32d6ee"
+    },
+    {
+      "id": "unit_distribution_tests",
+      "path": "test/new_you/temperament/unit_distribution_test.exs",
+      "symbol": "four unreduced fractions",
+      "sha256": "c2457ef5f98c3cc925f4a4b62cf04904e0063ac2471fbb00d284ddd389c40e90"
     }
   ],
   "collaborating_domains": [
@@ -723,6 +730,31 @@
       ],
       "caller_constraints": [
         "A pin is input, not proof of authorization. No participant route, real question bank or production invocation."
+      ],
+      "source_ids": [
+        "package",
+        "unit_scoring"
+      ]
+    },
+    {
+      "module": "NewYou.Temperament.UnitScoring",
+      "function": "distribution",
+      "arity": 3,
+      "visibility": "internal",
+      "arguments": [
+        "Closed synthetic unit package",
+        "Trusted version and digest",
+        "Complete stable question-to-option map"
+      ],
+      "returns": [
+        "{:ok, %{raw: counts, rank_groups: tied_sets, fractions: axis_to_integer_pair}}",
+        "{:error, :invalid_scoring_input}"
+      ],
+      "side_effects": [
+        "None; pure TEST-only computation."
+      ],
+      "caller_constraints": [
+        "No runtime caller, input storage, official methodology or participant report. Zero totals have no scored projection."
       ],
       "source_ids": [
         "package",
@@ -1369,6 +1401,22 @@
         "unit_scoring",
         "unit_scoring_tests",
         "package"
+      ]
+    },
+    {
+      "path": "test/new_you/temperament/unit_distribution_test.exs",
+      "cases": [
+        "exact policy reference vector",
+        "one common denominator",
+        "four-way ties",
+        "no result on empty"
+      ],
+      "proves": "Valid neutral unit counts become exact integer shares without rounding or arbitrary tie breaks, and unsupported inputs remain opaque.",
+      "limits": "No official normalization, real questions, display, persisted result or interpretation.",
+      "source_ids": [
+        "package",
+        "unit_scoring",
+        "unit_distribution_tests"
       ]
     }
   ],
