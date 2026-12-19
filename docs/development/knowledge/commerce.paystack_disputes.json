@@ -8,7 +8,7 @@
     "WELL-259"
   ],
   "implementation_revision": {
-    "git_sha": "0947c602f487bf45add304215642f30748ba5c72",
+    "git_sha": "4185015544ecddecc5dc4be5e5880f1b4742fe72",
     "semantics": "Controlled TEST dispute admission, source-bound TEST terminal qualification, one Commerce aggregate precedence reflected by Entitlements, bounded read/restart recovery, terminal contradiction fencing, and source-specific correction. Signed DEV dispute webhooks return HTTP 400 for every charge.dispute event and create no receipt, case, effect, or job. DEV dispute reads are denied before case reservation, legacy campaign reservation, and Finch. Request construction precedes reservation; stale expected rounds are rejected under the locked case before allowance mutation, and reservations still commit before I/O. Controlled synthetic TEST ingress and loopback reconciliation remain available. Restoration rechecks payer and recipient privacy before dispute-right mutation, delayed original Plan delivery, and every hosted component materialized under restored authority. A privacy-withheld hosted bundle leaves its admission unreconciled and consequence outstanding. Final loss ends only the affected right, including when delivery occurs later. A processed refund remains evidence until Entitlements applies the right transition. Partial bundle amounts remain unresolved without qualified component adjudication. Effective dispute access reads select the distinct persisted qualified_effect set in one bounded-result SQL statement, preserving the existing end > suspend > pending restore > none > correction > restore precedence across a single snapshot. Pending receipt and competing-correction fence checks remain owner-derived. The operator projection caps its displayed case list separately; the decisive access effect is never truncated by that display limit."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -732,7 +732,7 @@
   ],
   "reuse": [
     {
-      "summary": "REUSE \u2014 At Store source revision 949821ac589addb6e595f6333370ed65cf8d5ef7, reuse only generic verified-evidence identity patterns: lib/store/payments/provider_event.ex#Store.Payments.ProviderEvent (identity and :ingest, lines 56\u201390), lib/store/payments/observation_evidence.ex#record/2 (lines 8\u201353), and test/store/payments/provider_observation_test.exs#Store.Payments.ProviderObservationTest (exact target matching and unresolved outcomes). NewYou owns its receipts and semantics; the corresponding NewYou proof is \u201cauthenticated Paystack dispute evidence is durable, replay safe, and fences refunds\u201d and \u201cequal purchases remain separate when one is disputed and the other refunded.\u201d NewYou persistence is in priv/repo/migrations/20261205144846_well195_paystack_dispute_receipts.exs and priv/repo/migrations/20261205145310_well195_paystack_dispute_cases.exs. Store dispute business semantics are not reused as-is.",
+      "summary": "REUSE — At Store source revision 949821ac589addb6e595f6333370ed65cf8d5ef7, reuse only generic verified-evidence identity patterns: lib/store/payments/provider_event.ex#Store.Payments.ProviderEvent (identity and :ingest, lines 56–90), lib/store/payments/observation_evidence.ex#record/2 (lines 8–53), and test/store/payments/provider_observation_test.exs#Store.Payments.ProviderObservationTest (exact target matching and unresolved outcomes). NewYou owns its receipts and semantics; the corresponding NewYou proof is “authenticated Paystack dispute evidence is durable, replay safe, and fences refunds” and “equal purchases remain separate when one is disputed and the other refunded.” NewYou persistence is in priv/repo/migrations/20261205144846_well195_paystack_dispute_receipts.exs and priv/repo/migrations/20261205145310_well195_paystack_dispute_cases.exs. Store dispute business semantics are not reused as-is.",
       "source_ids": [
         "store_assessment",
         "evidence",
@@ -744,7 +744,7 @@
       ]
     },
     {
-      "summary": "EXTEND \u2014 At Store source revision 949821ac589addb6e595f6333370ed65cf8d5ef7, extend the provider-event, receipt-first and known-reference patterns from lib/store/payments/provider_event.ex#Store.Payments.ProviderEvent, lib/store/payments/webhook_receipt.ex#Store.Payments.WebhookReceipt (ingest and idempotency, lines 100\u2013152 and 218\u2013246), and lib/store/payments/refunds.ex#process_refund_webhook_receipt/2 and ingest_provider_event/4 (lines 157\u2013183 and 346\u2013363) with NewYou minimized source-bound dispute observations and bounded AshOban read/delivery triggers. NewYou tests \u201creservation commit process loss recovers through the generated worker,\u201d \u201cAshOban recovers a known dispute read after restart when no read job exists,\u201d and \u201cAshOban stops dispute reads after six rounds, including after restart\u201d prove NewYou recovery. Do not inherit Store Paystack verification or claim Store workers prove NewYou recovery. NewYou persistence is linked to the dispute receipt, case, and bound-read-history migrations.",
+      "summary": "EXTEND — At Store source revision 949821ac589addb6e595f6333370ed65cf8d5ef7, extend the provider-event, receipt-first and known-reference patterns from lib/store/payments/provider_event.ex#Store.Payments.ProviderEvent, lib/store/payments/webhook_receipt.ex#Store.Payments.WebhookReceipt (ingest and idempotency, lines 100–152 and 218–246), and lib/store/payments/refunds.ex#process_refund_webhook_receipt/2 and ingest_provider_event/4 (lines 157–183 and 346–363) with NewYou minimized source-bound dispute observations and bounded AshOban read/delivery triggers. NewYou tests “reservation commit process loss recovers through the generated worker,” “AshOban recovers a known dispute read after restart when no read job exists,” and “AshOban stops dispute reads after six rounds, including after restart” prove NewYou recovery. Do not inherit Store Paystack verification or claim Store workers prove NewYou recovery. NewYou persistence is linked to the dispute receipt, case, and bound-read-history migrations.",
       "source_ids": [
         "store_assessment",
         "evidence",
@@ -758,7 +758,7 @@
       ]
     },
     {
-      "summary": "COMPOSE \u2014 At Store source revision 949821ac589addb6e595f6333370ed65cf8d5ef7, compose the generic source-convergence validation in lib/store/entitlements/source_convergence.ex#derive_locked_source_state/2 and test/store/entitlements/source_convergence_validator_test.exs#Store.Entitlements.SourceConvergenceValidatorTest (including fail-closed source identity cases) through NewYou Commerce\u2019s purchase-locked refund/dispute fence and Entitlements\u2019 source-specific right actions. NewYou tests \u201cthe Paystack correction fence holds dispute-first and refund-first orderings,\u201d \u201ccompeting refund and terminal disagreement preserve the refund fence,\u201d and \u201can ambiguous dispute after a refund claim withholds grants without suspending rights\u201d cover the composed behavior. NewYou persistence is in the Paystack dispute consequence and qualified-effect migrations; Store source-convergence rules are not imported as business authority.",
+      "summary": "COMPOSE — At Store source revision 949821ac589addb6e595f6333370ed65cf8d5ef7, compose the generic source-convergence validation in lib/store/entitlements/source_convergence.ex#derive_locked_source_state/2 and test/store/entitlements/source_convergence_validator_test.exs#Store.Entitlements.SourceConvergenceValidatorTest (including fail-closed source identity cases) through NewYou Commerce’s purchase-locked refund/dispute fence and Entitlements’ source-specific right actions. NewYou tests “the Paystack correction fence holds dispute-first and refund-first orderings,” “competing refund and terminal disagreement preserve the refund fence,” and “an ambiguous dispute after a refund claim withholds grants without suspending rights” cover the composed behavior. NewYou persistence is in the Paystack dispute consequence and qualified-effect migrations; Store source-convergence rules are not imported as business authority.",
       "source_ids": [
         "store_assessment",
         "case",
@@ -772,7 +772,7 @@
       ]
     },
     {
-      "summary": "INTRODUCE \u2014 At Store source revision 949821ac589addb6e595f6333370ed65cf8d5ef7, introduce the NewYou-owned Paystack dispute-versus-refund lifecycle, minimized receipt/case state, terminal disagreement fence, and unresolved partial-bundle disposition. Store\u2019s priv/repo/migrations/20261010120000_jc_287_provider_observation_evidence.exs (provider-observation fields and indexes), priv/repo/migrations/20260310100000_phase_28_webhook_receipt_evidence_retention.exs (evidence_purged_at), and priv/repo/migrations/20260222162948_phase_05_uniqueness.exs (receipt idempotency) are reference patterns only; no Store dispute lifecycle is copied. NewYou tests \u201ccontradictory terminal evidence keeps restored access suspended until explicit qualification,\u201d \u201ccontradictory terminal evidence cannot resurrect a lost right,\u201d and \u201ca partial amount equal to a standalone component price stays unresolved and source-bound\u201d establish the NewYou behavior.",
+      "summary": "INTRODUCE — At Store source revision 949821ac589addb6e595f6333370ed65cf8d5ef7, introduce the NewYou-owned Paystack dispute-versus-refund lifecycle, minimized receipt/case state, terminal disagreement fence, and unresolved partial-bundle disposition. Store’s priv/repo/migrations/20261010120000_jc_287_provider_observation_evidence.exs (provider-observation fields and indexes), priv/repo/migrations/20260310100000_phase_28_webhook_receipt_evidence_retention.exs (evidence_purged_at), and priv/repo/migrations/20260222162948_phase_05_uniqueness.exs (receipt idempotency) are reference patterns only; no Store dispute lifecycle is copied. NewYou tests “contradictory terminal evidence keeps restored access suspended until explicit qualification,” “contradictory terminal evidence cannot resurrect a lost right,” and “a partial amount equal to a standalone component price stays unresolved and source-bound” establish the NewYou behavior.",
       "source_ids": [
         "store_assessment",
         "case",
@@ -788,7 +788,7 @@
       ]
     },
     {
-      "summary": "REPLACE \u2014 None. Store Paystack dispute semantics and its incomplete provider adapter are not substituted for NewYou Commerce behavior; no Store module or migration replaces a NewYou owner interface. NewYou tests \u201cthe Paystack correction fence holds dispute-first and refund-first orderings\u201d and \u201ca partial amount equal to a standalone component price stays unresolved and source-bound\u201d protect the NewYou lifecycle.",
+      "summary": "REPLACE — None. Store Paystack dispute semantics and its incomplete provider adapter are not substituted for NewYou Commerce behavior; no Store module or migration replaces a NewYou owner interface. NewYou tests “the Paystack correction fence holds dispute-first and refund-first orderings” and “a partial amount equal to a standalone component price stays unresolved and source-bound” protect the NewYou lifecycle.",
       "source_ids": [
         "store_assessment",
         "case",
@@ -818,8 +818,8 @@
     "EV-033 dispute sandbox arm only is GOVERNED_NA. Refund resend remains NOT_EXECUTED.",
     "Master Gate d49212f4-8813-417e-bbaa-c1c602d60169 accepted only PHASE8_NEWYOU_PROOF for EV-012/032/033/046/049. See the v1.0.4 empirical manifest for each scope.",
     "EV-054 remains partial. Only inbound minimisation, scoped Privacy/Audit and disabled outbound submission have credit.",
-    "E2c-16 empirical stage ledger: EV-030 \u2014 NOT_EXECUTED / RELEASE_ONLY; no PASS claim.",
-    "E2c-16 empirical stage ledger: EV-031 \u2014 NOT_EXECUTED / RELEASE_ONLY; no PASS claim.",
+    "E2c-16 empirical stage ledger: EV-030 — NOT_EXECUTED / RELEASE_ONLY; no PASS claim.",
+    "E2c-16 empirical stage ledger: EV-031 — NOT_EXECUTED / RELEASE_ONLY; no PASS claim.",
     "Synthetic TEST fixtures and loopback proof do not establish provider behavior, Paystack ordering, or stage qualification.",
     "This descriptive map does not certify current source or replace independent review.",
     "Only synthetic TEST enables the audited attention read and manual Dashboard direction. No outbound evidence builder, genuine DEV reception or production activation.",
@@ -881,7 +881,7 @@
       "id": "entitlements",
       "path": "lib/new_you/entitlements.ex",
       "symbol": "NewYou.Entitlements",
-      "sha256": "806ddff3e23aaf6c01286b97da1d6397b884c244f9b30ceda585fa88543f86c8"
+      "sha256": "820708507cec3c5f8871ab949f983751e210b89e8a82e695a4c1e05ee6a2cb3e"
     },
     {
       "id": "tests",

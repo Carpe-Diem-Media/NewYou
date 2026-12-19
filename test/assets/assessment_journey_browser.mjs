@@ -1,0 +1,223 @@
+import assert from "node:assert/strict"
+import {spawn} from "node:child_process"
+import {once} from "node:events"
+import {createInterface} from "node:readline"
+import {setTimeout as delay} from "node:timers/promises"
+import {createRequire} from "node:module"
+import {resolve} from "node:path"
+
+const require = createRequire(resolve(process.env.BROWSER_TOOLS_ROOT || ".", "package.json"))
+const {launch} = require("puppeteer-core")
+const base = process.env.ASSESSMENT_PROOF_URL
+const recoveryBase = process.env.ASSESSMENT_PROOF_RECOVERY_URL
+const locale = process.env.ASSESSMENT_PROOF_LOCALE
+assert.ok(/^http:\/\/localhost:\d+$/.test(base) && ["en", "af"].includes(locale))
+assert.ok(/^http:\/\/localhost:\d+$/.test(recoveryBase) && recoveryBase !== base)
+assert.ok(process.env.ASSESSMENT_PROOF_EMAIL.endsWith("@example.test"))
+
+const messages = locale === "af"
+  ? {saved: "Jou vordering is gestoor.", q1: "Vraag 1 van 2", q2: "Vraag 2 van 2",
+     uncertain: "Ons kon nie bevestig of jou veranderinge gestoor is nie. Gaan jou internetkonneksie na. Sodra jy weer aanlyn is, kyk of jou jongste antwoorde gestoor is."}
+  : {saved: "Your progress is saved.", q1: "Question 1 of 2", q2: "Question 2 of 2",
+     uncertain: "We couldn’t confirm whether your changes were saved. Reconnect and check your saved progress."}
+
+const browser = await launch({
+  executablePath: process.env.CHROME_PATH || "/usr/bin/google-chrome",
+  headless: true,
+  args: ["--disable-dev-shm-usage"]
+})
+
+let stage = "initialization"
+const errors = []
+const home = `${base}/participant/${locale}`
+const form = "#assessment-question"
+const radio = `${form} input[type=radio]`
+let recovery
+const control = createInterface({input: process.stdin})
+
+async function controlRight(command) {
+  const response = once(control, "line", {signal: AbortSignal.timeout(8_000)})
+  console.log("MG450:" + command)
+  assert.deepEqual(await response, ["OK"])
+}
+
+async function signIn(page, endpoint) {
+  page.on("pageerror", () => errors.push("page error"))
+  await page.goto(`${endpoint}/login?locale=${locale}`)
+  await page.type("#email", process.env.ASSESSMENT_PROOF_EMAIL)
+  await page.type("#password", process.env.ASSESSMENT_PROOF_PASSWORD)
+  await Promise.all([page.waitForNavigation(), page.click("#password-login button[type=submit]")])
+  assert.ok(new URL(page.url()).pathname === "/session/protected")
+}
+
+async function navigateWithKeyboard(page, direction, expected) {
+  await page.focus(`button[phx-click="${direction}"]`)
+  await page.keyboard.press("Enter")
+  await page.waitForFunction(text =>
+    document.activeElement.id === "assessment-question-heading" &&
+      document.activeElement.textContent.trim() === text, {}, expected)
+}
+
+async function bootRecovery() {
+  recovery = spawn("mise", [
+    "exec", "--", "mix", "run", "--no-start", "--no-compile", "-e",
+    "NewYou.Temperament.AssessmentBrowserProof.serve_recovery()"
+  ], {detached:true, stdio:"ignore"})
+  for (let attempt = 0; attempt < 100; attempt++) {
+    if (recovery.exitCode !== null || recovery.signalCode !== null) throw new Error("Recovery server exited")
+    try {
+      const response = await fetch(`${recoveryBase}/login?locale=${locale}`, {signal: AbortSignal.timeout(250)})
+      if (response.ok) return
+    } catch { /* wait for the independently booted application */ }
+    await delay(100)
+  }
+  throw new Error("Recovery server did not start")
+}
+
+async function stopRecovery() {
+  if (!recovery?.pid || recovery.exitCode !== null || recovery.signalCode !== null) return
+  const exited = new Promise(resolve => recovery.once("exit", resolve))
+  process.kill(-recovery.pid, "SIGTERM")
+  await Promise.race([exited, delay(2000)])
+  if (recovery.exitCode === null && recovery.signalCode === null) {
+    process.kill(-recovery.pid, "SIGKILL")
+    await exited
+  }
+}
+
+async function connected(page) {
+  await page.waitForSelector("[data-phx-session].phx-connected")
+}
+
+try {
+  const first = await browser.createBrowserContext()
+  const startPage = await first.newPage()
+  startPage.setDefaultTimeout(8_000)
+
+  stage = "sign in and start"
+  await startPage.evaluateOnNewDocument(saved => {
+    const property = Object.getOwnPropertyDescriptor(WebSocket.prototype, "onmessage")
+    Object.defineProperty(WebSocket.prototype, "onmessage", {
+      ...property,
+      set(listener) {
+        property.set.call(this, function(event) {
+          if (window.__dropAssessmentReceipt && typeof event.data === "string" && event.data.includes(saved)) {
+            window.__dropAssessmentReceipt = false
+            document.documentElement.dataset.assessmentReceiptDropped = "true"
+            this.close(4000, "synthetic connection interruption")
+            return
+          }
+          if (typeof listener === "function") return listener.call(this, event)
+        })
+      }
+    })
+  }, messages.saved)
+
+  await signIn(startPage, base)
+  await startPage.goto(home)
+  await connected(startPage)
+  await Promise.all([startPage.waitForNavigation(), startPage.click("#assessment-start")])
+  await connected(startPage)
+  assert.equal(await startPage.$eval("html", html => html.lang), locale)
+  const deadline = await startPage.$eval("#assessment-deadline", time => time.dateTime)
+
+  stage = "keyboard Back/Next focus and localized announcement"
+  await navigateWithKeyboard(startPage, "next", messages.q2)
+  await navigateWithKeyboard(startPage, "back", messages.q1)
+
+  stage = "native keyboard and reflow"
+  await startPage.focus(radio)
+  await startPage.keyboard.press("ArrowDown")
+  await startPage.waitForFunction(sel =>
+    [...document.querySelectorAll(sel)][1].checked, {}, radio)
+  assert.ok(await startPage.evaluate(() =>
+    document.activeElement.matches("input[type=radio]") && document.activeElement.matches(":focus-visible")
+  ))
+  await startPage.setViewport({width: 320, height: 800})
+  await startPage.evaluate(() => { document.documentElement.style.fontSize = "200%" })
+  assert.ok(await startPage.evaluate(() =>
+    document.documentElement.scrollWidth <= innerWidth + 1
+  ))
+  await startPage.evaluate(() => { document.documentElement.style.removeProperty("font-size") })
+  await startPage.keyboard.press("Tab")
+  assert.ok(await startPage.evaluate(() => document.activeElement.matches("button[type=submit]")))
+
+  stage = "save reply loss after durable write"
+  await startPage.evaluate(() => { window.__dropAssessmentReceipt = true })
+  await startPage.keyboard.press("Enter")
+  await startPage.waitForFunction(() => document.documentElement.dataset.assessmentReceiptDropped === "true")
+  assert.notEqual(await startPage.$eval("#assessment-save-status", n => n.textContent.trim()), messages.saved)
+
+  stage = "uncertainty message becomes visible"
+  await startPage.waitForSelector("#assessment-connection-status", {visible:true})
+  assert.equal(await startPage.$eval("#assessment-connection-status", n => n.textContent.trim()), messages.uncertain)
+  const noticeKey = await startPage.$eval("#assessment-connection", n =>
+    "newyou-assessment-notice:" + n.dataset.noticeScope
+  )
+  assert.equal(await startPage.evaluate(key => sessionStorage.getItem(key), noticeKey), "1")
+
+  // Recover the same tab explicitly; this proves a real fresh connection
+  // without relying on the browser's variable automatic backoff.
+  stage = "same-tab reconnect keeps the pending marker and enables check"
+  await startPage.reload({waitUntil:"domcontentloaded"})
+  await connected(startPage)
+  await startPage.waitForFunction(() => {
+    const action = document.querySelector("#assessment-reconnected-check")
+    return action && !action.hidden && !action.disabled
+  })
+  assert.equal(await startPage.$eval("#assessment-connection", n =>
+    "newyou-assessment-notice:" + n.dataset.noticeScope
+  ), noticeKey)
+  assert.equal(await startPage.evaluate(key => sessionStorage.getItem(key), noticeKey), "1")
+
+  stage = "an unavailable recheck keeps the notice and exposes no prior screen"
+  await controlRight("suspend")
+  await startPage.click("#assessment-reconnected-check")
+  await startPage.waitForSelector(form, {hidden:true})
+  await startPage.waitForSelector("#assessment-connection-status", {visible:true})
+  assert.equal(await startPage.evaluate(key => sessionStorage.getItem(key), noticeKey), "1")
+  assert.notEqual(await startPage.$eval("#assessment-save-status", n => n.textContent.trim()), messages.saved)
+
+  stage = "authorized recheck after restoration displays actual progress without claiming a save"
+  await controlRight("restore")
+  await startPage.click("#assessment-reconnected-check")
+  await startPage.waitForSelector("#assessment-connection-status", {hidden:true})
+  stage = "actual saved choice is present after the owner read"
+  await startPage.waitForSelector("#assessment-question-heading")
+  const currentQuestion = await startPage.$eval("#assessment-question-heading", n => n.textContent.trim())
+  if (currentQuestion === messages.q2) await navigateWithKeyboard(startPage, "back", messages.q1)
+  else assert.equal(currentQuestion, messages.q1)
+  await startPage.waitForFunction(sel => [...document.querySelectorAll(sel)][1]?.checked, {}, radio)
+  assert.equal(await startPage.evaluate(key => sessionStorage.getItem(key), noticeKey), null)
+  assert.notEqual(await startPage.$eval("#assessment-save-status", n => n.textContent.trim()), messages.saved)
+  await first.close()
+
+  stage = "fresh BEAM startup"
+  await bootRecovery()
+
+  stage = "fresh signed-in browser resumes on the fresh BEAM"
+  const second = await browser.createBrowserContext()
+  const returnPage = await second.newPage()
+  await signIn(returnPage, recoveryBase)
+  await returnPage.goto(`${recoveryBase}/participant/${locale}`)
+  await connected(returnPage)
+  await returnPage.waitForSelector("#assessment-continue")
+  assert.equal(await returnPage.$(form), null)
+  await Promise.all([returnPage.waitForNavigation(), returnPage.click("#assessment-continue")])
+  await connected(returnPage)
+  assert.equal((await returnPage.$eval("#assessment-question-heading", n => n.textContent)).trim(), messages.q2)
+  assert.equal(await returnPage.$eval("#assessment-deadline", n => n.dateTime), deadline)
+  await returnPage.click('button[phx-click="back"]')
+  await returnPage.waitForFunction(sel => [...document.querySelectorAll(sel)][1].checked, {}, radio)
+  assert.deepEqual(errors, [])
+  await second.close()
+
+  console.log(`PASS ${locale}: sign-in, native keyboard, 320px reflow at 200% text, deliberately lost confirmation, unresolved recheck retains pending marker, authoritative recovery clears it, fresh browser and BEAM durable resume`)
+} catch (error) {
+  console.error(`FAIL ${locale} at ${stage}: ${error.constructor.name}, client errors=${errors.length}`)
+  process.exitCode = 1
+} finally {
+  control.close()
+  await browser.close()
+  await stopRecovery()
+}

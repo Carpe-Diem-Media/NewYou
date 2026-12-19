@@ -1,0 +1,487 @@
+if Mix.env() == :test do
+  defmodule NewYouWeb.AssessmentJourneyLive do
+    @moduledoc false
+    use Phoenix.LiveView, log: false
+    import NewYouWeb.Components.Design.Button, only: [primary_button: 1]
+
+    alias Phoenix.LiveView.JS
+    alias NewYou.{Identity, Temperament}
+    alias NewYouWeb.{AssessmentJourneyCopy, AssessmentJourneyTransport, PricingTransport}
+    alias AssessmentJourneyTransport, as: Transport
+
+    @impl true
+    def mount(_, %{"assessment_locale" => locale, "assessment_view" => page} = session, socket)
+        when page in ["home", "assessment"] do
+      with {:ok, copy} <- AssessmentJourneyCopy.fetch(locale),
+           credentials when is_map(credentials) <- PricingTransport.credentials(session),
+           {:ok, _} <- Identity.authorize_canonical_session(credentials) do
+        socket =
+          assign(socket,
+            scope: Transport.seal_identity(credentials),
+            anchor: session["assessment_anchor"],
+            notice_scope:
+              Transport.notice_scope(credentials, locale, session["assessment_anchor"]),
+            locale: locale,
+            page: page,
+            copy: copy,
+            index: nil,
+            moved: false,
+            operation: Ecto.UUID.generate(),
+            sealed: nil,
+            state: :unavailable,
+            status: nil,
+            draft: nil,
+            leaving: false
+          )
+
+        {:ok, reload(socket)}
+      else
+        _ -> {:ok, redirect(socket, to: "/login/magic")}
+      end
+    end
+
+    def mount(_, _, socket), do: {:ok, redirect(socket, to: "/login/magic")}
+
+    @impl true
+    def handle_event("start", _, %{assigns: %{page: "home", state: :start}} = socket) do
+      %{locale: locale, operation: operation} = socket.assigns
+
+      case Temperament.start_participant_assessment(credentials(socket), locale, operation) do
+        {:ok, _} -> {:noreply, redirect(socket, to: path(locale) <> "/assessment")}
+        _ -> {:noreply, assign(reload(socket), status: :failed)}
+      end
+    end
+
+    def handle_event("select", %{"choice" => token}, socket),
+      do: {:noreply, select(socket, token)}
+
+    def handle_event("save", params, socket) do
+      updated = save(socket, params["choice"])
+      known? = updated.assigns.status in [:saved, :stale, :failed, :validation]
+      {:noreply, push_event(updated, "assessment-save-response", %{known: known?})}
+    end
+
+    def handle_event("check", _, %{assigns: %{page: "assessment"}} = socket) do
+      current = if socket.assigns.sealed, do: refresh_open(socket), else: reload(socket)
+      resolved? = current.assigns.state == :editing
+      {:noreply, push_event(current, "assessment-progress-checked", %{resolved: resolved?})}
+    end
+
+    def handle_event(direction, _, socket) when direction in ["back", "next"],
+      do: {:noreply, move(socket, direction)}
+
+    def handle_event("home", _, %{assigns: %{draft: draft}} = socket) when not is_nil(draft),
+      do: {:noreply, show_leave_confirmation(socket)}
+
+    def handle_event(action, _, socket) when action in ["home", "leave"],
+      do: {:noreply, redirect(socket, to: path(socket.assigns.locale))}
+
+    def handle_event("edit", _, socket),
+      do: {:noreply, refresh_open(socket, preserve_draft: true)}
+
+    def handle_event(_, _, socket), do: {:noreply, socket}
+
+    defp select(socket, token) do
+      with %{state: :editing} = screen <- Transport.read_screen(socket.assigns.sealed),
+           {:ok, key} <- selection(socket, screen, token),
+           %{state: :editing} = current <- current_screen(socket, screen) do
+        %{id: id} = Enum.at(screen.questions, socket.assigns.index)
+        draft = if screen.answers[id] == key, do: nil, else: token
+        status = if draft, do: :unsaved
+        fresh(socket, current, status, draft)
+      else
+        {:stale, changed} -> fresh(socket, changed, :stale, nil)
+        %{state: _} = cleared -> fresh(socket, cleared, nil, nil)
+        _ -> refresh_open(socket)
+      end
+    end
+
+    defp move(%{assigns: %{draft: draft}} = socket, _) when not is_nil(draft),
+      do: refresh_open(socket, preserve_draft: true)
+
+    defp move(socket, direction) do
+      with %{state: :editing} = old <- Transport.read_screen(socket.assigns.sealed),
+           %{state: :editing} = current <- current_screen(socket, old) do
+        index = socket.assigns.index + if(direction == "next", do: 1, else: -1)
+        socket |> assign(index: index, moved: true) |> fresh(current, nil, nil)
+      else
+        {:stale, changed} -> fresh(socket, changed, :stale, nil)
+        %{state: _} = cleared -> fresh(socket, cleared, nil, nil)
+        _ -> refresh_open(socket)
+      end
+    end
+
+    defp save(socket, token) do
+      with %{state: :editing} = screen <- Transport.read_screen(socket.assigns.sealed),
+           {:ok, option} <- selection(socket, screen, token) do
+        question = Enum.at(screen.questions, socket.assigns.index)
+        confirm_save(socket, screen, question.id, option)
+      else
+        :error ->
+          case refresh_open(socket) do
+            %{assigns: %{state: :editing}} = current -> assign(current, status: :validation)
+            other -> other
+          end
+
+        _ ->
+          refresh_open(socket)
+      end
+    end
+
+    defp confirm_save(socket, screen, question, option) do
+      input = %{
+        binding: screen.binding,
+        locale: screen.locale,
+        revision: screen.revision,
+        change: %{question => option}
+      }
+
+      case Temperament.save_progress(credentials(socket), screen.id, input) do
+        {:ok, receipt} -> acknowledge(socket, screen, receipt, question, option)
+        _ -> failed_save(socket, screen)
+      end
+    end
+
+    defp acknowledge(socket, screen, receipt, question, option) do
+      exact =
+        Map.take(receipt, [:id, :binding, :locale, :deadline]) ==
+          Map.take(screen, [:id, :binding, :locale, :deadline]) and
+          receipt.revision == screen.revision + 1 and receipt.answers[question] == option
+
+      case current_screen(socket, screen, receipt.revision) do
+        %{state: :editing} = current when exact -> fresh(socket, current, :saved, nil)
+        {:stale, changed} -> fresh(socket, changed, :stale, nil)
+        %{state: :editing} = current -> fresh(socket, current, :uncertain, nil)
+        other -> fresh(socket, other, nil, nil)
+      end
+    end
+
+    defp failed_save(socket, screen) do
+      case current_screen(socket, screen) do
+        {:stale, changed} -> fresh(socket, changed, :stale, nil)
+        %{state: :editing} = current -> fresh(socket, current, :failed, socket.assigns.draft)
+        other -> fresh(socket, other, nil, nil)
+      end
+    end
+
+    defp selection(socket, screen, token) do
+      %{id: id, options: options} = question = Enum.at(screen.questions, socket.assigns.index)
+
+      with {:ok, key} <-
+             Transport.read_choice(choice_binding(socket, screen, question), token),
+           true <- List.keymember?(options, key, 0),
+           true <- is_binary(id) do
+        {:ok, key}
+      else
+        _ -> :error
+      end
+    end
+
+    defp current_screen(socket, expected),
+      do: current_screen(socket, expected, expected.revision)
+
+    defp current_screen(socket, expected, revision) do
+      case projection(socket) do
+        %{state: :editing, id: id, revision: n} = screen when id == expected.id ->
+          if revision == n, do: screen, else: {:stale, screen}
+
+        %{state: :editing} ->
+          %{state: :unavailable}
+
+        other ->
+          other
+      end
+    end
+
+    defp show_leave_confirmation(socket) do
+      case refresh_open(socket, preserve_draft: true) do
+        %{assigns: %{state: :editing, draft: token}} = current when not is_nil(token) ->
+          assign(current, leaving: true)
+
+        current ->
+          current
+      end
+    end
+
+    defp refresh_open(socket, opts \\ []) do
+      case Transport.read_screen(socket.assigns.sealed) do
+        %{state: :editing} = original ->
+          apply_refresh(socket, current_screen(socket, original), opts)
+
+        _ ->
+          fresh(socket, %{state: :unavailable}, nil, nil)
+      end
+    end
+
+    defp apply_refresh(socket, %{state: :editing} = current, opts) do
+      draft = if opts[:preserve_draft], do: socket.assigns.draft
+      status = if draft, do: :unsaved
+      fresh(socket, current, status, draft)
+    end
+
+    defp apply_refresh(socket, {:stale, changed}, _), do: fresh(socket, changed, :stale, nil)
+    defp apply_refresh(socket, denied, _), do: fresh(socket, denied, nil, nil)
+
+    defp reload(socket), do: fresh(socket, projection(socket), nil, nil)
+
+    defp projection(%{assigns: %{page: "home", locale: locale}} = socket),
+      do: assessment_projection(credentials(socket), locale, :home)
+
+    defp projection(%{assigns: %{locale: locale, anchor: anchor}} = socket) do
+      credentials = credentials(socket)
+
+      case Transport.attempt(credentials, locale, anchor) do
+        {:ok, id} -> assessment_projection(credentials, locale, {:screen, id})
+        :error -> %{state: :unavailable}
+      end
+    end
+
+    defp assessment_projection(credentials, locale, view) do
+      case Temperament.participant_assessment(credentials, locale, view) do
+        {:ok, result} -> result
+        _ -> %{state: :unavailable}
+      end
+    end
+
+    defp fresh(socket, %{state: :editing, questions: questions} = screen, status, draft) do
+      last = length(questions) - 1
+      preferred = socket.assigns.index || first_unanswered(screen, last)
+
+      assign(socket,
+        state: :editing,
+        scope: Transport.seal_identity(credentials(socket)),
+        index: min(last, max(0, preferred)),
+        sealed: Transport.screen(screen),
+        status: status,
+        draft: draft,
+        leaving: false
+      )
+    end
+
+    defp fresh(socket, %{state: state}, status, _) do
+      assign(socket, state: state, status: status, sealed: nil, draft: nil, leaving: false)
+    end
+
+    defp first_unanswered(screen, last),
+      do: Enum.find_index(screen.questions, &(not Map.has_key?(screen.answers, &1.id))) || last
+
+    # Each rendered option is an opaque, short-lived reference tied to this
+    # page instance and view of the attempt. It is not an authorization grant.
+    defp choice_binding(%{assigns: assigns}, screen, question),
+      do: {assigns.operation, screen.id, screen.revision, screen.binding.digest, question.id}
+
+    defp credentials(socket), do: Transport.identity(socket.assigns.scope)
+    defp path(locale), do: "/participant/" <> locale
+
+    defp display(assigns) do
+      case Transport.read_screen(assigns.sealed) do
+        %{state: :editing} = screen ->
+          question = Enum.at(screen.questions, assigns.index)
+          binding = choice_binding(%{assigns: assigns}, screen, question)
+
+          selected =
+            case Transport.read_choice(binding, assigns.draft) do
+              {:ok, option} -> option
+              _ -> screen.answers[question.id]
+            end
+
+          options =
+            Enum.map(question.options, fn {key, text} ->
+              {Transport.choice(binding, key), text, selected == key}
+            end)
+
+          %{
+            options: options,
+            question: question.label,
+            count: length(screen.questions),
+            deadline: screen.deadline
+          }
+
+        _ ->
+          nil
+      end
+    end
+
+    defp deadline_text(deadline, "af") do
+      months = ~w(Jan Feb Mrt Apr Mei Jun Jul Aug Sep Okt Nov Des)
+
+      Calendar.strftime(deadline, "%d %b %Y, %H:%M UTC",
+        abbreviated_month_names: &Enum.at(months, &1 - 1)
+      )
+    end
+
+    defp deadline_text(deadline, "en"), do: Calendar.strftime(deadline, "%d %b %Y, %H:%M UTC")
+
+    @impl true
+    def render(assigns) do
+      assigns = assign(assigns, display: display(assigns))
+
+      ~H"""
+      <main id="main-content" lang={@locale} class="mx-auto max-w-2xl px-design-base py-design-xl">
+        <section :if={@page == "home" and @state == :start} aria-labelledby="assessment-title">
+          <h1 id="assessment-title">{@copy.start}</h1>
+          <p>{@copy.start_details}</p>
+          <.primary_button id="assessment-start" phx-click="start">{@copy.start_button}</.primary_button>
+        </section>
+
+        <section :if={@page == "home" and @state == :continue} aria-labelledby="assessment-title">
+          <h1 id="assessment-title">{@copy.continue}</h1>
+          <p>{@copy.continue_details}</p>
+          <a id="assessment-continue" href={path(@locale) <> "/assessment"}>{@copy.continue}</a>
+        </section>
+
+        <section :if={@display} aria-labelledby="assessment-question-heading">
+          <h1 id="assessment-question-heading" tabindex="-1">
+            {String.replace(@copy.question, ["{current}", "{total}"], fn
+              "{current}" -> Integer.to_string(@index + 1)
+              "{total}" -> Integer.to_string(@display.count)
+            end)}
+          </h1>
+          <span
+            :if={@moved}
+            id={"assessment-question-focus-#{@index}"}
+            hidden
+            phx-mounted={JS.focus(to: "#assessment-question-heading")}
+          ></span>
+          <p>{@copy.choose}</p>
+
+          <form
+            id="assessment-question"
+            phx-change="select"
+            phx-submit="save"
+            phx-auto-recover="ignore"
+          >
+            <fieldset aria-describedby={@status == :validation && "assessment-answer-error"}>
+              <legend>{@display.question}</legend>
+              <label :for={{token, answer, checked} <- @display.options} class="block py-design-sm">
+                <input type="radio" name="choice" value={token} checked={checked} required />
+                {answer}
+              </label>
+            </fieldset>
+            <p
+              :if={@status == :validation}
+              id="assessment-answer-error"
+              role="alert"
+              tabindex="-1"
+              phx-mounted={JS.focus()}
+            >
+              {@copy.validation}
+            </p>
+            <.primary_button type="submit" phx-disable-with={@copy.saving}>{@copy.save}</.primary_button>
+            <p class="hidden phx-submit-loading:block" role="status" aria-live="polite">
+              {@copy.saving}
+            </p>
+          </form>
+          <nav aria-labelledby="assessment-question-heading">
+            <button :if={@index > 0} type="button" phx-click="back">{@copy.back}</button>
+            <button :if={@index + 1 < @display.count} type="button" phx-click="next">{@copy.next}</button>
+          </nav>
+          <p>
+            <strong>{@copy.deadline}</strong>
+            <time id="assessment-deadline" datetime={DateTime.to_iso8601(@display.deadline)}>
+              {String.replace(
+                @copy.deadline_details,
+                "{deadline}",
+                deadline_text(@display.deadline, @locale)
+              )}
+            </time>
+          </p>
+          <button :if={!@leaving} type="button" phx-click="home">{@copy.home}</button>
+          <section :if={@leaving} aria-labelledby="assessment-leave">
+            <h2 id="assessment-leave" tabindex="-1" phx-mounted={JS.focus()}>{@copy.leave}</h2>
+            <p>{@copy.leave_details}</p>
+            <button type="button" phx-click="edit">{@copy.edit}</button>
+            <button type="button" phx-click="leave">{@copy.leave_home}</button>
+          </section>
+        </section>
+
+        <section :if={@state in [:expired, :unavailable]} role="status">
+          <p>{if @state == :expired, do: @copy.expired, else: @copy.unavailable}</p>
+          <a :if={@page != "home"} href={path(@locale)}>{@copy.home}</a>
+        </section>
+
+        <p id="assessment-save-status" role="status" aria-live="polite" aria-atomic="true">
+          {if @status && @status != :validation, do: Map.fetch!(@copy, @status)}
+        </p>
+        <div
+          :if={@notice_scope && @state != :expired}
+          id="assessment-connection"
+          phx-hook=".AssessmentConnection"
+          phx-update="ignore"
+          data-notice-scope={@notice_scope}
+        >
+          <p id="assessment-connection-status" role="status" aria-live="polite" hidden>
+            {@copy.uncertain}
+          </p>
+          <button type="button" id="assessment-reconnected-check" phx-click="check" hidden>
+            {@copy.check}
+          </button>
+        </div>
+        <script :type={Phoenix.LiveView.ColocatedHook} name=".AssessmentConnection">
+          // A same-login, same-attempt, same-tab marker remembers only that confirmation
+          // is pending. It carries no answer, attempt ID, or write authority.
+          export default {
+            mounted() {
+              this.key = "newyou-assessment-notice:" + this.el.dataset.noticeScope
+              this.awaiting = false
+              this.uncertain = this.readNotice()
+              this.submitListener = event => {
+                if (event.target.id !== "assessment-question") return
+                this.awaiting = true
+                this.storeNotice(true)
+              }
+              document.addEventListener("submit", this.submitListener, true)
+              this.handleEvent("assessment-save-response", ({known}) => {
+                this.awaiting = false
+                this.uncertain = !known
+                this.storeNotice(!known)
+                this.renderUncertainty(true)
+              })
+              this.handleEvent("assessment-progress-checked", ({resolved}) => {
+                if (resolved !== true) return
+                this.awaiting = false
+                this.uncertain = false
+                this.storeNotice(false)
+                this.renderUncertainty(true)
+              })
+              this.renderUncertainty(true)
+            },
+            disconnected() {
+              if (this.awaiting) this.uncertain = true
+              this.renderUncertainty(false)
+            },
+            reconnected() {
+              this.uncertain ||= this.readNotice()
+              this.renderUncertainty(true)
+            },
+            destroyed() {
+              document.removeEventListener("submit", this.submitListener, true)
+            },
+            readNotice() {
+              try { return sessionStorage.getItem(this.key) === "1" } catch { return this.awaiting }
+            },
+            storeNotice(pending) {
+              try {
+                if (pending) sessionStorage.setItem(this.key, "1")
+                else sessionStorage.removeItem(this.key)
+              } catch { /* Storage is optional. The owning read is still required. */ }
+            },
+            renderUncertainty(connected) {
+              const message = this.el.querySelector("#assessment-connection-status")
+              const action = this.el.querySelector("#assessment-reconnected-check")
+              message.hidden = !this.uncertain
+              action.hidden = !this.uncertain
+              action.disabled = !connected
+            }
+          }
+        </script>
+        <button
+          :if={@display && @status in [:stale, :failed, :uncertain]}
+          type="button"
+          phx-click="check"
+        >{@copy.check}</button>
+      </main>
+      """
+    end
+  end
+end

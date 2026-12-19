@@ -1,22 +1,23 @@
 {
   "schema_version": 1,
   "capability_id": "temperament.assessment_attempts",
-  "purpose": "Start, edit, resume and expire a synthetic Assessment with its original credit and bilingual advance reminder.",
+  "purpose": "Start, save, return and resume a synthetic bilingual Assessment with its original credit, deadline and private answers.",
   "authoritative_domain": "Temperament",
   "implementing_tickets": [
     "WELL-336",
-    "WELL-341"
+    "WELL-341",
+    "WELL-345"
   ],
   "implementation_revision": {
-    "git_sha": "302d8cde5a93432e99ca1c0c883dbe518b9190e9",
-    "semantics": "FP-003 VS-03 T01 and T02. TEST only. DEC-331 keeps ordinary refunds open after first save."
+    "git_sha": "8c0e6af76552e8554a051c395fd7b825f7815a9b",
+    "semantics": "FP-003 VS-03 T01\u2013T03. TEST only. DEC-330/331 preserve the original deadline and leave ordinary refunds open after first save."
   },
   "sources": [
     {
       "id": "domain",
       "path": "lib/new_you/temperament.ex",
       "symbol": "defdelegate start_attempt",
-      "sha256": "39d655556e80d7a5c49c624dcc28a0115c0edbced6f3aea9a7a104a7d50645ab"
+      "sha256": "dcc50830426a291f360b33bf0d53e180bde7bcd9bcc1cdb52f77b1eaac3a0542"
     },
     {
       "id": "attempt",
@@ -28,7 +29,7 @@
       "id": "owner",
       "path": "lib/new_you/temperament/attempts.ex",
       "symbol": "def start_attempt",
-      "sha256": "a685788a0a64c22d21896e936bdccc8bf3c5cee0eef8820bb5117ee9694a2ec0"
+      "sha256": "bc3cbde14bc51c267a0205ce95cc4192d41756b9755f0b9596bba71e50299ae6"
     },
     {
       "id": "pin",
@@ -64,7 +65,7 @@
       "id": "credit",
       "path": "lib/new_you/entitlements.ex",
       "symbol": "def locked_attempt_source",
-      "sha256": "806ddff3e23aaf6c01286b97da1d6397b884c244f9b30ceda585fa88543f86c8"
+      "sha256": "820708507cec3c5f8871ab949f983751e210b89e8a82e695a4c1e05ee6a2cb3e"
     },
     {
       "id": "purchase",
@@ -142,7 +143,7 @@
       "id": "progress",
       "path": "lib/new_you/temperament/progress.ex",
       "symbol": "def save",
-      "sha256": "49e5a51a62d8e7ce2c3b3164bf23f57ca84ed301d9aaedf340250082cc52ca5a"
+      "sha256": "491efc719b342efc05a37d96bced6cd158c5ff95776789a689199e7fbb0fc1be"
     },
     {
       "id": "right",
@@ -196,7 +197,49 @@
       "id": "claim_status",
       "path": "lib/new_you/entitlements.ex",
       "symbol": "def locked_attempt_claim",
-      "sha256": "806ddff3e23aaf6c01286b97da1d6397b884c244f9b30ceda585fa88543f86c8"
+      "sha256": "820708507cec3c5f8871ab949f983751e210b89e8a82e695a4c1e05ee6a2cb3e"
+    },
+    {
+      "id": "participant_route",
+      "path": "lib/new_you_web/registration_boundary.ex",
+      "symbol": "protective_participant_request",
+      "sha256": "de2c9630ccb51be16cc2e7772d11c3b0fbe89459bdef9b7c5ced6634646d126d"
+    },
+    {
+      "id": "participant_transport",
+      "path": "lib/new_you_web/assessment_journey_transport.ex",
+      "symbol": "def choice(",
+      "sha256": "a183f318c3a50a35beda1240f44fca17944193e12a7c21cab4b2ed1fdfd2b5ba"
+    },
+    {
+      "id": "participant_live",
+      "path": "lib/new_you_web/live/assessment_journey_live.ex",
+      "symbol": "defp current_screen",
+      "sha256": "4b0150a9edc90944689d1ff0433140e1090ae24c6986547624307083d232c5ca"
+    },
+    {
+      "id": "participant_copy",
+      "path": "lib/new_you_web/assessment_journey_copy.ex",
+      "symbol": "WELL-345 v0.2 scoped synthetic copy",
+      "sha256": "be7442647dd06f5c185b3b84781d793f29fcee57cfa98f0a4f3fd5a9a1dcb7f3"
+    },
+    {
+      "id": "participant_test",
+      "path": "test/new_you_web/live/assessment_journey_live_test.exs",
+      "symbol": "LiveView waits for the independent committed owner edit",
+      "sha256": "667253771d512395167663a4c50f32c2ec62337c23839390ec69732ab4a91efb"
+    },
+    {
+      "id": "participant_browser",
+      "path": "test/assets/assessment_journey_browser.mjs",
+      "symbol": "save reply loss after durable write",
+      "sha256": "b631136435eb98b9942c721bce6b477338cd7b7c2bc8ba039e01524899db8f9c"
+    },
+    {
+      "id": "participant_driver",
+      "path": "test/support/temperament/assessment_browser_proof.ex",
+      "symbol": "def serve_recovery",
+      "sha256": "ae6e8995d3bab6d7a8639cae6bee34ec43e081006fe4226d987ca7a1d0616f81"
     }
   ],
   "collaborating_domains": [
@@ -462,6 +505,62 @@
         "credit",
         "claim_status"
       ]
+    },
+    {
+      "module": "NewYou.Temperament",
+      "function": "participant_assessment",
+      "arity": 3,
+      "visibility": "internal",
+      "arguments": [
+        "Current browser bearer",
+        "Exact EN/AF locale",
+        "Home summary or assessment screen"
+      ],
+      "returns": [
+        "{:ok, scoped projection}",
+        "{:error, :unavailable}"
+      ],
+      "side_effects": [
+        "Discovery performs a scoped owner read; an authorized due attempt settles through the existing owner expiry interlock."
+      ],
+      "caller_constraints": [
+        "Isolated synthetic TEST only.",
+        "Discover only from the verified owner, not a browser-provided attempt ID."
+      ],
+      "source_ids": [
+        "domain",
+        "owner",
+        "progress",
+        "participant_live"
+      ]
+    },
+    {
+      "module": "NewYou.Temperament",
+      "function": "start_participant_assessment",
+      "arity": 3,
+      "visibility": "internal",
+      "arguments": [
+        "Current browser bearer",
+        "Exact EN/AF locale",
+        "Server-generated operation ID"
+      ],
+      "returns": [
+        "{:ok, attempt}",
+        "{:error, :unavailable}"
+      ],
+      "side_effects": [
+        "Create or replay through the existing start authority; no hold or consumption on start."
+      ],
+      "caller_constraints": [
+        "Isolated synthetic TEST only.",
+        "Exactly one owner-visible Assessment credit and an explicitly configured eligible synthetic publisher; the URL or form cannot select either."
+      ],
+      "source_ids": [
+        "domain",
+        "owner",
+        "credit",
+        "pin"
+      ]
     }
   ],
   "tests": [
@@ -572,6 +671,33 @@
       "source_ids": [
         "populated",
         "routes"
+      ]
+    },
+    {
+      "path": "test/new_you_web/live/assessment_journey_live_test.exs",
+      "cases": [
+        "WELL-345 owner-only Home",
+        "fresh canonical Identity session",
+        "same-attempt live authority",
+        "first unanswered question",
+        "confirmed expiry",
+        "opaque save diagnostics",
+        "stale independent tabs",
+        "PostgreSQL effective lock contention",
+        "no final-submit route",
+        "confirmed expiry survives disconnected and connected mounts",
+        "unavailable owner recheck leaves recovery",
+        "authoritative recheck without Saved",
+        "confirmed second-cycle expiry without arbitrary terminal ordering",
+        "pending progress remains bound to the original attempt across replacement",
+        "rejected transport input before and after the first save"
+      ],
+      "proves": "Actual TEST HTTP and connected LiveView compose the existing scoped owner projection and durable writes. Verifies the same exact credit and deadline after settled/repeated expiry, preserved deny boundaries, and explicit unresolved/authoritative progress check responses. Multipart proof covers exact second-cycle HTTP-to-connected context, generic ambiguous fresh discovery, and a same-login successor that cannot resolve an earlier pending check. Missing, malformed, oversized and foreign-page choice references in EN and AF show the linked validation alert, never Saved, and leave revision, answers and the credit claim unchanged before and after the first accepted save.",
+      "limits": "Run in disposable TEST. This is not a production deployment, full accessibility certification or external provider proof.",
+      "source_ids": [
+        "participant_test",
+        "participant_route",
+        "participant_live"
       ]
     }
   ],
@@ -711,6 +837,17 @@
         "pin",
         "credit"
       ]
+    },
+    {
+      "summary": "Signed-in TEST Home projects only Start, Continue or generic unavailable. Open the same owner-bound pinned Assessment without a browser ID. A fresh session uses the first unanswered question and the unchanged original deadline; acknowledged, failed, stale and uncertain saves are visibly distinct. Keyboard Back/Next moves focus to the new localized question heading.",
+      "source_ids": [
+        "participant_route",
+        "participant_transport",
+        "participant_live",
+        "participant_copy",
+        "owner",
+        "progress"
+      ]
     }
   ],
   "security_invariants": [
@@ -729,6 +866,15 @@
         "owner",
         "right",
         "purpose"
+      ]
+    },
+    {
+      "summary": "Normal participant Home renders no answers or attempt identifier. Protected events refresh the same current authority; explicit denial clears the sealed screen. Plaintext answers stay out of LiveView params and assigns in diagnostics; option references are encrypted and default LiveView event logging is disabled. A same-login, same-tab notice stores only whether confirmation is pending; it holds no answer or attempt identifier.",
+      "source_ids": [
+        "participant_route",
+        "participant_transport",
+        "participant_live",
+        "owner"
       ]
     }
   ],
@@ -751,6 +897,14 @@
         "owner",
         "obligation",
         "right"
+      ]
+    },
+    {
+      "summary": "A separate committed owner write still arbitrates stale LiveView edits. The stale browser re-reads the authoritative revision rather than overwriting the first accepted choice.",
+      "source_ids": [
+        "progress",
+        "participant_live",
+        "participant_test"
       ]
     }
   ],
@@ -795,6 +949,24 @@
         "delivery",
         "fault",
         "claim_status"
+      ]
+    },
+    {
+      "summary": "The pending marker is keyed by a purpose-specific opaque digest of login, locale and exact attempt. An unavailable or unauthorized check hides protected answers without clearing it. Under the transport's encrypted attempt context, an authoritative read of that same attempt may clear it, never says Saved, and never replays a write. A new attempt cannot resolve the prior marker. Fresh authorized resume follows the original committed answers and deadline.",
+      "source_ids": [
+        "participant_live",
+        "participant_browser",
+        "participant_driver"
+      ]
+    },
+    {
+      "summary": "A fresh screen may rediscover only a unique terminal attempt on the exact held purchase. For an already authorized HTTP render, an encrypted login+locale+attempt reference carries the exact confirmed expiry to the connected mount, including a later cycle of that purchase. Both mounts and checks reauthorize the original right, Privacy, pin and owner. No expired scope masks an active draft, ambiguous fresh discovery stays unavailable, and settled reads cannot repeat release.",
+      "source_ids": [
+        "owner",
+        "credit",
+        "pin",
+        "participant_live",
+        "participant_test"
       ]
     }
   ],
@@ -1006,6 +1178,7 @@
     ]
   },
   "proof_limitations": [
-    "Independent AC082 and resulting-main review remain open. No real participants, provider operations, production, submission, scoring, consumption or capacity certification."
+    "Independent AC082, exact hosted CI and resulting-main review remain open. No release, real participants/providers, final submission, scoring or consumption.",
+    "The optional local Chrome proof covers both languages, real password sign-in, keyboard Back/Next focus, one narrow text-zoom check, a deliberately dropped post-commit reply, the reconnect notice and authoritative progress check, and a fresh browser on a separate BEAM. It does not claim complete accessibility certification or provider behavior."
   ]
 }
