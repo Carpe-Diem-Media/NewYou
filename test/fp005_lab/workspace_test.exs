@@ -15,7 +15,7 @@ if System.get_env("FP005_WORKSPACE") == "1" do
         ctx = Demo.start()
 
         case System.get_env("FP005_CASE") do
-          "race" ->
+          race when race in ["race", "refund_race"] ->
             assert {:ok, 1} =
                      Workspace.command(ctx, :participant, 0, %{
                        "action" => "intake",
@@ -28,13 +28,29 @@ if System.get_env("FP005_WORKSPACE") == "1" do
 
             refund = fn -> Workspace.command(ctx, :participant, 1, %{"action" => "refund"}) end
 
+            {first, second} = if race == "race", do: {generate, refund}, else: {refund, generate}
+
             assert {{:ok, 2}, {:error, :stale}} =
-                     NewYou.FP004Lab.OrderedRace.run(FP005Lab.WorkspaceStore, generate, refund)
+                     NewYou.FP004Lab.OrderedRace.run(FP005Lab.WorkspaceStore, first, second)
 
-            assert {:ok, %{status: :delivered, history_count: 1}} =
-                     Workspace.view(ctx, :participant)
+            if race == "race" do
+              assert {:ok, %{status: :delivered, history_count: 1}} =
+                       Workspace.view(ctx, :participant)
 
-            assert {:ok, %{deliveries: 1, attempts: 1}} = Workspace.usage(ctx)
+              assert {:ok, %{deliveries: 1, attempts: 1}} = Workspace.usage(ctx)
+            else
+              assert {:ok, %{status: :refund_pending, days: []}} =
+                       Workspace.view(ctx, :participant)
+
+              assert {:ok, 0} = Ash.count(FP005Lab.Receipt, authorize?: false)
+              assert {:ok, _} = Workspace.settle(ctx, 2)
+              assert {:ok, :closed} = NewYou.FP004Lab.HeldRight.observe(ctx.session, ctx.grant)
+
+              assert {:error, _} =
+                       Workspace.command(ctx, :participant, 4, %{"action" => "generate"})
+
+              assert {:ok, %{status: :refunded, days: []}} = Workspace.view(ctx, :participant)
+            end
 
           "expiry" ->
             assert {:ok, 1} =
@@ -187,6 +203,28 @@ if System.get_env("FP005_WORKSPACE") == "1" do
         FP005Lab.Local.run(ctx)
       else
         assert {:ok, %{status: :intake, version: 0}} = Workspace.view(ctx, :participant)
+
+        for {role, action} <- [
+              editor: "approve_en",
+              reviewer: "publish",
+              publisher: "save",
+              participant: "settle"
+            ] do
+          assert {:error, :denied} =
+                   Workspace.command(ctx, role, 0, %{
+                     "action" => action,
+                     "en" => "Title",
+                     "af" => "Titel"
+                   })
+        end
+
+        assert {:error, :denied} =
+                 Workspace.command(ctx, :participant, 0, %{
+                   "action" => "intake",
+                   "choice" => "a",
+                   "exclude" => "unknown"
+                 })
+
         assert {:error, _} = Workspace.command(ctx, :participant, 0, %{"action" => "publish"})
 
         assert {:ok, _} =

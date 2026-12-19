@@ -41,6 +41,7 @@ defmodule FP005Lab.Screens do
           .notice { margin-top: 24px; padding: 14px 18px; border-left: 4px solid #0061ef; background: #fff; border-radius: 8px; }
           .days { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); gap: 12px; margin-top: 16px; }
           .day { background: #f9f4f2; border-radius: 12px; padding: 16px; overflow-wrap: anywhere; }
+          summary { cursor: pointer; } summary:focus-visible { outline: 3px solid #0061ef; outline-offset: 2px; }
           ul { padding-left: 20px; margin: 8px 0; } li + li { margin-top: 4px; }
           button, select, input { font: inherit; } button { cursor: pointer; }
           button { border: 1px solid #0061ef; border-radius: 8px; background: #0061ef; color: white; font-weight: 700; padding: 10px 15px; }
@@ -149,7 +150,13 @@ defmodule FP005Lab.Screens do
             <article :for={day <- @view.days} class="day">
               <h3>{t(@view, "Day", "Dag")} {day.day}</h3>
               <ul>
-                <li :for={meal <- day.meals}>{meal}</li>
+                <li :for={{meal, index} <- Enum.with_index(day.meals)}>
+                  <details :if={Map.has_key?(day, :methods)}>
+                    <summary>{meal}</summary>
+                    <p>{Enum.at(day.methods, index)}</p>
+                  </details>
+                  <span :if={not Map.has_key?(day, :methods)}>{meal}</span>
+                </li>
               </ul>
               <p class="meta">{day.energy} {if @view.unit == :kj, do: "kJ", else: "kcal"}</p>
             </article>

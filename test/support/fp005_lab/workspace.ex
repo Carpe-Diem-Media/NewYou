@@ -168,7 +168,12 @@ defmodule FP005Lab.Workspace do
 
     days =
       for d <- menu,
-          do: %{day: d.day, meals: Enum.map(d.meals, & &1.name[s.locale]), energy: d.energy.value}
+          do: %{
+            day: d.day,
+            meals: Enum.map(d.meals, & &1.name[s.locale]),
+            methods: Enum.map(d.meals, & &1.method[s.locale]),
+            energy: d.energy.value
+          }
 
     Map.merge(base, %{
       days: days,

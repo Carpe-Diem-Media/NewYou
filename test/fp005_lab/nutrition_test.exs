@@ -30,4 +30,36 @@ defmodule FP005Lab.NutritionTest do
     assert {:error, :infeasible} =
              Nutrition.compose(input, %{unit: :kcal, excluded_ingredients: ["oats", "yogurt"]})
   end
+
+  test "only exact approved fixture methods and meal versions can use the nutrition table" do
+    base = Catalogue.example(Editorial.example())
+
+    for candidate <- [
+          put_in(base.goal.id, "fasting"),
+          put_in(base.protocol.version, "unverified"),
+          Map.update!(base, :goal, &Map.put(&1, :fasting, true)),
+          %{
+            base
+            | recipes: Enum.map(base.recipes, &%{&1 | version: "other"}),
+              composition: %{
+                base.composition
+                | catalogue: Enum.map(base.composition.catalogue, &%{&1 | version: "other"})
+              }
+          }
+        ] do
+      assert {:error, _} = Nutrition.compose(candidate, %{unit: :kj, excluded_ingredients: []})
+    end
+
+    assert {:error, _} = Nutrition.compose(base, %{unit: :kj, excluded_ingredients: ["unknown"]})
+  end
+
+  test "seven days rotate approved meal sets, preserving exclusions and bilingual instructions" do
+    base = Catalogue.example(Editorial.example())
+    assert {:ok, week} = Nutrition.compose(base, %{unit: :kj, excluded_ingredients: []})
+    assert length(Enum.uniq_by(week.days, & &1.recipe)) == 2
+
+    assert Enum.all?(week.days, fn day ->
+             Enum.all?(day.meals, fn meal -> meal.method.en != "" and meal.method.af != "" end)
+           end)
+  end
 end
