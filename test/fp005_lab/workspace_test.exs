@@ -15,6 +15,60 @@ if System.get_env("FP005_WORKSPACE") == "1" do
         ctx = Demo.start()
 
         case System.get_env("FP005_CASE") do
+          "fulfilment" ->
+            assert {:ok, 1} =
+                     Workspace.command(ctx, :participant, 0, %{
+                       "action" => "intake",
+                       "choice" => "a"
+                     })
+
+            assert {:error, _} =
+                     Workspace.view(%{ctx | purchase_id: Ecto.UUID.generate()}, :participant)
+
+            assert {:ok, %{request: request}} = Workspace.view(ctx, :participant)
+            assert {:error, :denied} = Workspace.recover(ctx, request)
+
+            generate = fn ->
+              Workspace.command(ctx, :participant, 1, %{"action" => "generate"})
+            end
+
+            rollback =
+              Ash.DataLayer.transaction(
+                FP005Lab.WorkspaceStore,
+                fn ->
+                  assert {:ok, 2} = generate.()
+
+                  assert {:ok, 1} =
+                           Ash.count(NewYou.Entitlements.LabFulfilment, authorize?: false)
+
+                  {:error, :disconnect}
+                end,
+                nil,
+                %{type: :custom, metadata: %{}},
+                rollback_on_error?: true
+              )
+
+            assert {:error, :disconnect} = rollback
+            assert {:ok, 0} = Ash.count(FP005Lab.Receipt, authorize?: false)
+            assert {:ok, 0} = Ash.count(NewYou.Entitlements.LabFulfilment, authorize?: false)
+
+            assert {:ok, %{version: 1, status: :ready, days: []}} =
+                     Workspace.view(ctx, :participant)
+
+            assert {{:ok, 2}, {:error, :stale}} =
+                     NewYou.FP004Lab.OrderedRace.run(FP005Lab.WorkspaceStore, generate, generate)
+
+            assert {:ok, %{request_id: ^request, receipt_id: receipt, plan: plan} = recovered} =
+                     Task.async(fn -> Workspace.recover(ctx, request) end) |> Task.await()
+
+            assert is_binary(receipt) and is_binary(plan)
+            assert {:ok, ^recovered} = Workspace.recover(ctx, request)
+            assert {:error, :denied} = Workspace.recover(ctx, Ecto.UUID.generate())
+            assert {:ok, 1} = Ash.count(NewYou.Entitlements.LabFulfilment, authorize?: false)
+            assert {:ok, 1} = Ash.count(FP005Lab.Receipt, authorize?: false)
+            assert {:ok, 3} = Workspace.command(ctx, :publisher, 2, %{"action" => "withdraw"})
+            assert {:error, :denied} = Workspace.recover(ctx, request)
+
           "purchases" ->
             second = Demo.second_purchase()
             refute ctx.subject == second.subject
@@ -174,7 +228,10 @@ if System.get_env("FP005_WORKSPACE") == "1" do
             assert {:ok, 6} =
                      Workspace.command(ctx, :participant, 5, %{"action" => "safety_update"})
 
-            assert {:ok, %{status: :safety_hold, days: []}} = Workspace.view(ctx, :participant)
+            assert {:ok, %{status: :safety_hold, days: [], request: original}} =
+                     Workspace.view(ctx, :participant)
+
+            assert {:error, :denied} = Workspace.recover(ctx, original)
             assert {:error, _} = Workspace.command(ctx, :participant, 6, %{"action" => "resume"})
 
             assert {:error, :correction_required} =
