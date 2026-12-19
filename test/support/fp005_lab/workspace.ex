@@ -1,0 +1,374 @@
+defmodule FP005Lab.Workspace do
+  @moduledoc """
+  Single-purchase disposable scenario. Every command locks its workspace before
+  rechecking the source. FP-004 locks Health before Protocol. The receipt and
+  LAB entitlement consequence commit with the library, never to native commerce.
+  """
+  alias FP005Lab.{
+    WorkspaceStore,
+    Editorial,
+    Publication,
+    Nutrition,
+    Catalogue,
+    Lifecycle,
+    Receipt,
+    Demo,
+    ContentCompatibility
+  }
+
+  alias NewYou.FP004Lab
+  alias NewYou.FP004Lab.Protocol
+
+  def open(ctx) do
+    WorkspaceStore.open(ctx, %{
+      editorial: Editorial.example_state(),
+      titles: %{"shared-1" => %{en: "Your week", af: "Jou week"}},
+      status: :intake,
+      locale: :en,
+      editor_locale: :en,
+      unit: :kj,
+      lifecycle: nil,
+      decision: nil,
+      basis: nil,
+      entitlement: :held,
+      request: nil,
+      refund: nil,
+      menus: %{},
+      history: [],
+      credit: nil,
+      generated_at: nil
+    })
+  end
+
+  # The Commerce fixture requires its own commit before Entitlements delivery.
+  # Retry after a lost reply resumes the same effect without a second correction.
+  def settle(ctx, version) do
+    alias NewYou.Commerce.SyntheticCorrections
+
+    with {:ok, v} <-
+           WorkspaceStore.run(ctx, version, fn
+             %{status: :refund_pending, entitlement: :held} = s, _ ->
+               with {:ok, %{kind: :component_end, component: :plan, id: id, amount_minor: amount}}
+                    when amount == s.refund.amount_minor <-
+                      SyntheticCorrections.observe_correction(ctx.correction) do
+                 {:ok, %{s | status: :settling, refund: Map.put(s.refund, :effect, id)}}
+               else
+                 _ -> {:error, :unavailable}
+               end
+
+             %{status: :settling} = s, _ ->
+               {:ok, s}
+
+             _, _ ->
+               {:error, :denied}
+           end),
+         {:ok, id} <- WorkspaceStore.run(ctx, :read, fn s, _ -> {:ok, s.refund.effect} end),
+         {:ok, %{acknowledged_at: at}} when not is_nil(at) <- SyntheticCorrections.deliver(id) do
+      WorkspaceStore.run(ctx, v, fn
+        %{status: :settling, refund: %{effect: ^id}} = s, _ ->
+          {:ok, %{s | status: :refunded, entitlement: :closed}}
+
+        _, _ ->
+          {:error, :stale}
+      end)
+    end
+  end
+
+  def view(ctx, :commerce) do
+    WorkspaceStore.run(ctx, :read, fn s, v ->
+      {:ok,
+       %{
+         role: :commerce,
+         version: v,
+         locale: :en,
+         status: if(s.refund, do: s.status, else: :none),
+         message: nil
+       }}
+    end)
+  end
+
+  def view(ctx, role) when role in [:participant, :editor] do
+    WorkspaceStore.run(ctx, :read, fn s, v ->
+      participant = role == :participant
+      locale = if participant, do: s.locale, else: s.editor_locale
+      current = s.editorial.current
+      visible = participant and s.lifecycle != nil and eligible(s, ctx) == :ok
+
+      status =
+        if participant and s.lifecycle != nil and not visible, do: :withdrawn, else: s.status
+
+      menu = if visible, do: s.menus[s.lifecycle.continuity.current][s.unit], else: []
+
+      days =
+        for d <- menu,
+            do: %{day: d.day, meals: Enum.map(d.meals, & &1.name[locale]), energy: d.energy.value}
+
+      {:ok,
+       %{
+         version: v,
+         role: role,
+         locale: locale,
+         unit: s.unit,
+         status: status,
+         days: days,
+         entries: if(visible, do: map_size(s.lifecycle.library.entries), else: 0),
+         revision: s.editorial.revision,
+         published: current != nil,
+         draft: if(role == :editor, do: s.titles[target(s)]),
+         title: if(visible, do: s.titles[current.shared][locale]),
+         previous: if(visible, do: previous(s, locale), else: []),
+         history_count: if(visible, do: length(s.history), else: 0),
+         credit: if(visible, do: s.credit),
+         message: nil
+       }}
+    end)
+  end
+
+  def command(ctx, :commerce, v, %{"action" => "settle"}) when is_integer(v), do: settle(ctx, v)
+
+  def command(ctx, role, v, %{"action" => action} = params)
+      when is_integer(v) and role in [:participant, :editor] do
+    WorkspaceStore.run(ctx, v, fn s, _ ->
+      case {role, action} do
+        {:editor, "switch_locale"} ->
+          {:ok, %{s | editor_locale: toggle(s.editor_locale)}}
+
+        {:editor, _} ->
+          edit(s, action, params)
+
+        {:participant, "switch_locale"} ->
+          {:ok, %{s | locale: toggle(s.locale)}}
+
+        {:participant, "switch_unit"} ->
+          {:ok, %{s | unit: if(s.unit == :kj, do: :kcal, else: :kj)}}
+
+        {:participant, _} ->
+          apply_command(s, ctx, action, params)
+      end
+    end)
+  end
+
+  def command(_, _, _, _), do: {:error, :invalid}
+
+  defp previous(s, locale) do
+    for key <- tl(s.history),
+        s.lifecycle.continuity.history[key].pin == s.lifecycle.library.delivery.pin do
+      for day <- s.menus[key][s.unit], do: Enum.map_join(day.meals, ", ", & &1.name[locale])
+    end
+  end
+
+  defp toggle(:en), do: :af
+  defp toggle(:af), do: :en
+  defp target(s), do: "shared-#{s.editorial.revision}"
+  defp actor(role), do: %{id: Atom.to_string(role), role: role, scope: "item"}
+
+  defp edit(s, "save", %{"en" => en, "af" => af})
+       when is_binary(en) and is_binary(af) and byte_size(en) <= 120 and byte_size(af) <= 120 do
+    rev = s.editorial.revision + 1
+    key = "shared-#{rev}"
+
+    with true <- String.trim(en) != "" and String.trim(af) != "",
+         {:ok, draft} <- Publication.save(s.editorial, rev - 1, actor(:editor)),
+         {:ok, cut} <- Publication.cut(draft, rev, key, "en-#{rev}", "af-#{rev}", actor(:editor)) do
+      {:ok, %{s | editorial: cut, titles: Map.put(s.titles, key, %{en: en, af: af})}}
+    else
+      _ -> {:error, :invalid}
+    end
+  end
+
+  defp edit(s, action, _) do
+    current = s.editorial.current && s.editorial.current.shared
+
+    result =
+      case action do
+        "approve_en" ->
+          Publication.approve(s.editorial, target(s), :en, actor(:reviewer))
+
+        "approve_af" ->
+          Publication.approve(s.editorial, target(s), :af, actor(:reviewer))
+
+        "publish" ->
+          if target(s) == current or target(s) in Map.values(s.editorial.withdrawals),
+            do: {:error, :stale},
+            else:
+              Publication.publish(s.editorial, %{
+                target: target(s),
+                predecessor: current,
+                due: 0,
+                now: 0,
+                actor: actor(:publisher)
+              })
+
+        "withdraw" when not is_nil(current) ->
+          Publication.withdraw(s.editorial, current, Ecto.UUID.generate(), actor(:publisher))
+
+        _ ->
+          {:error, :denied}
+      end
+
+    with {:ok, editorial} <- result, do: {:ok, %{s | editorial: editorial}}
+  end
+
+  defp apply_command(%{status: :intake} = s, ctx, "intake", %{"choice" => choice})
+       when choice in ["a", "b"] do
+    kind = if choice == "a", do: :a, else: :b
+
+    with {:ok, _} <-
+           FP004Lab.write(ctx.subject, ctx.health, Demo.observation_input("synthetic-" <> choice)),
+         {:ok, basis} <- FP004Lab.fixture_basis(ctx.subject, ctx.health),
+         {:ok, d} <-
+           Protocol.evaluate(:scope_impact, :owner_impact, 1, kind, :not_requested, s.decision) do
+      status = if d.outcome == :eligible_automated, do: :ready, else: :wellness
+
+      {:ok,
+       %{s | status: status, decision: d.id, basis: hash(basis), request: Ecto.UUID.generate()}}
+    end
+  end
+
+  defp apply_command(%{status: :wellness} = s, _, "retain", _), do: {:ok, %{s | status: :intake}}
+
+  defp apply_command(%{status: status, entitlement: :held} = s, ctx, "refund", _)
+       when status in [:ready, :wellness] do
+    {:ok,
+     %{
+       s
+       | status: :refund_pending,
+         refund: %{
+           id: Ecto.UUID.generate(),
+           grant: ctx.grant,
+           component: :plan,
+           amount_minor: 39900,
+           currency: :zar
+         }
+     }}
+  end
+
+  defp apply_command(%{status: :ready, entitlement: :held} = s, ctx, "generate", _) do
+    with :ok <- eligible(s, ctx),
+         {:ok, delivery, menus} <- compose(s, ctx, "recipe-a"),
+         {:ok, id} <-
+           Receipt.record(
+             {ctx.subject, ctx.health.right, ctx.grant, s.decision,
+              hash({s.request, s.basis, delivery.plan})}
+           ),
+         {:ok, life} <- Lifecycle.new(Map.put(delivery, :receipt_id, id)) do
+      {:ok,
+       %{
+         s
+         | status: :delivered,
+           generated_at: System.system_time(:second),
+           lifecycle: life,
+           entitlement: {:consumed, id},
+           menus: %{delivery.plan => menus},
+           history: [delivery.plan]
+       }}
+    end
+  end
+
+  defp apply_command(%{lifecycle: life} = s, ctx, action, p) when not is_nil(life) do
+    with :ok <- eligible(s, ctx) do
+      transition(s, ctx, action, p)
+    end
+  end
+
+  defp apply_command(_, _, _, _), do: {:error, :denied}
+
+  defp eligible(s, ctx) do
+    with {:ok, basis} <- FP004Lab.fixture_basis(ctx.subject, ctx.health),
+         true <- hash(basis) == s.basis,
+         {:ok, %{outcome: :eligible_automated}} <-
+           Protocol.current_locked(:scope_impact, :owner_impact, 1, s.decision),
+         {:ok, pin} <- ContentCompatibility.pin(s.editorial.current),
+         true <- is_nil(s.lifecycle) or s.lifecycle.library.delivery.pin == pin do
+      :ok
+    else
+      _ -> {:error, :denied}
+    end
+  end
+
+  defp compose(s, ctx, preferred) do
+    input = Catalogue.example(s.editorial.current)
+    input = put_in(input.composition.preferred, [preferred])
+
+    with {:ok, kj} <- Nutrition.compose(input, %{unit: :kj, excluded_ingredients: []}),
+         {:ok, kcal} <- Nutrition.compose(input, %{unit: :kcal, excluded_ingredients: []}) do
+      plan = hash({kj.digest, kj.days, s.titles[kj.pin.shared]})
+
+      delivery = %{
+        subject: ctx.subject,
+        right: ctx.health.right,
+        plan: plan,
+        pin: kj.pin,
+        result: kj.result
+      }
+
+      {:ok, delivery, %{kj: kj.days, kcal: kcal.days}}
+    end
+  end
+
+  defp transition(s, ctx, "progress", %{"rating" => rating})
+       when rating in ["good", "hard"] and s.status in [:active, :paused] do
+    entry = %{id: Date.to_iso8601(Date.utc_today()), period: :daily, value: rating}
+
+    params = %{
+      entry: entry,
+      actor: ctx.subject,
+      authority: %{right: ctx.health.right, purpose: true, access: true},
+      referral: :accepted
+    }
+
+    with {:ok, life} <- Lifecycle.apply_action(s.lifecycle, :progress, params),
+         do: {:ok, %{s | lifecycle: life}}
+  end
+
+  defp transition(s, _, action, _) when action in ["activate", "pause", "resume"] do
+    kind = Map.fetch!(%{"activate" => :activate, "pause" => :pause, "resume" => :resume}, action)
+
+    with {:ok, life} <-
+           Lifecycle.apply_action(s.lifecycle, kind, %{
+             plan: s.lifecycle.continuity.current,
+             allowed: true,
+             safety: true
+           }) do
+      {:ok, %{s | lifecycle: life, status: life.continuity.status}}
+    end
+  end
+
+  # Explicit synthetic reassessment observation. No live materiality decision.
+  defp transition(%{credit: nil} = s, _, "reassess", _) do
+    q = %{
+      included_credit: true,
+      digital: true,
+      materially_different: true,
+      selected: true,
+      original_at: s.generated_at,
+      completed_at: System.system_time(:second)
+    }
+
+    {:ok, %{s | credit: %{id: Ecto.UUID.generate(), qualification: q}}}
+  end
+
+  defp transition(%{credit: %{id: id, qualification: q}} = s, ctx, "regenerate", _) do
+    with {:ok, life} <-
+           Lifecycle.apply_action(s.lifecycle, :reserve_credit, %{
+             id: id,
+             qualification: Map.put(q, :requested_at, System.system_time(:second))
+           }),
+         {:ok, next, menus} <- compose(s, ctx, "recipe-b"),
+         {:ok, life} <-
+           Lifecycle.apply_action(life, :deliver_credit, %{id: id, successor: next, allowed: true}) do
+      {:ok,
+       %{
+         s
+         | lifecycle: life,
+           status: :active,
+           credit: :used,
+           menus: Map.put(s.menus, next.plan, menus),
+           history: [next.plan | s.history]
+       }}
+    end
+  end
+
+  defp transition(_, _, _, _), do: {:error, :denied}
+  defp hash(value), do: :crypto.hash(:sha256, :erlang.term_to_binary(value, [:deterministic]))
+end
