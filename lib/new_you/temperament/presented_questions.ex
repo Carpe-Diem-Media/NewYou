@@ -71,14 +71,16 @@ if Mix.env() == :test do
     end
 
     defp selection(questions, answers) do
-      Enum.reduce_while(questions, {:ok, []}, fn question, {:ok, rows} ->
-        selected = Map.get(answers, question.id)
+      Enum.reduce_while(questions, {:ok, []}, &append_selection(&1, &2, answers))
+    end
 
-        case Enum.find(question.options, fn {id, _text} -> id === selected end) do
-          {_, text} -> {:cont, {:ok, [{question.label, text} | rows]}}
-          nil -> {:halt, @unavailable}
-        end
-      end)
+    defp append_selection(question, {:ok, rows}, answers) do
+      selected = Map.get(answers, question.id)
+
+      case Enum.find(question.options, fn {id, _text} -> id === selected end) do
+        {_, text} -> {:cont, {:ok, [{question.label, text} | rows]}}
+        nil -> {:halt, @unavailable}
+      end
     end
   end
 end
