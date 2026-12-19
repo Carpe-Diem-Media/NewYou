@@ -5,11 +5,14 @@
   "implementing_tickets": [
     "WELL-328",
     "WELL-330",
-    "WELL-333"
+    "WELL-333",
+    "WELL-365",
+    "WELL-372",
+    "WELL-403"
   ],
   "implementation_revision": {
-    "git_sha": "f23f1b1db7f0e283079bec695102199e7237c587",
-    "semantics": "FP-003 VS-02 T01 through T03. Synthetic TEST only. The operator can inspect and act on exact versions. A disclosure admission records no participant use or delivery confirmation."
+    "git_sha": "5f397fcb30e72d94ff1e2a12b57b7f3c2316be24",
+    "semantics": "FP-003 VS-02 T01 through T03. Synthetic TEST only. The operator can inspect and act on exact versions. A disclosure admission records no participant use or delivery confirmation. WELL-365 also provides inert unit counting for pinned neutral packages, independent of operator and participant runtime. WELL-372 projects the closed fictional policy's exact unreduced shares in TEST only. WELL-403 composes exact fictional saved inputs with neutral scoring; it freezes calculation provenance, not accepted participant state."
   },
   "authoritative_domain": "Temperament",
   "sources": [
@@ -29,7 +32,7 @@
       "id": "package",
       "path": "lib/new_you/temperament/candidate_package.ex",
       "symbol": "def validate(",
-      "sha256": "8e8ceb42dfac96cb753a9df949fbedc07e8034c76b07d6dfa510971ca95475ca"
+      "sha256": "895800c751c25e11777a8af2e41cf860dce3e64e5e7cbade2e692174e5b5b268"
     },
     {
       "id": "candidate",
@@ -288,6 +291,36 @@
       "path": "assets/js/app.js",
       "symbol": "recovery.elements.intent",
       "sha256": "6f486ae8005579504073972deedbc15d83dcebde77118381dba1b86de88b625d"
+    },
+    {
+      "id": "unit_scoring",
+      "path": "lib/new_you/temperament/unit_scoring.ex",
+      "symbol": "def score(",
+      "sha256": "8adb767107a51974aee9df3511359a4d78a47c9e03d2cb344a3af87f8dbdc09a"
+    },
+    {
+      "id": "unit_scoring_tests",
+      "path": "test/new_you/temperament/unit_scoring_test.exs",
+      "symbol": "top ties and a four-way tie",
+      "sha256": "54232d2e9a721e51f5e985164be4dbc0edbe4f0dfb87f65767165bc7ce32d6ee"
+    },
+    {
+      "id": "unit_distribution_tests",
+      "path": "test/new_you/temperament/unit_distribution_test.exs",
+      "symbol": "four unreduced fractions",
+      "sha256": "c2457ef5f98c3cc925f4a4b62cf04904e0063ac2471fbb00d284ddd389c40e90"
+    },
+    {
+      "id": "submission_score",
+      "path": "lib/new_you/temperament/submission_input.ex",
+      "symbol": "def score(",
+      "sha256": "4b5186aac7624d62b9ef2c0233a9ad22050e8ae5681e5e407553a46853567376"
+    },
+    {
+      "id": "submission_score_test",
+      "path": "test/new_you/temperament/submission_input_score_test.exs",
+      "symbol": "composes exact native input and scoring",
+      "sha256": "51b2a4657a1cb7828d913bd1967fea5c4ad564128b2216bf39d720787c3529dd"
     }
   ],
   "collaborating_domains": [
@@ -689,6 +722,56 @@
         "authority",
         "publication",
         "audit"
+      ]
+    },
+    {
+      "module": "NewYou.Temperament.UnitScoring",
+      "function": "score",
+      "arity": 3,
+      "visibility": "internal",
+      "arguments": [
+        "Complete neutral unit package",
+        "Trusted exact version and digest",
+        "One stable option ID for each scored question ID"
+      ],
+      "returns": [
+        "{:ok, %{raw: counts, rank_groups: unordered_sets}}",
+        "{:error, :invalid_scoring_input}"
+      ],
+      "side_effects": [
+        "None: pure calculation; no record lookup, write, telemetry, or delivery."
+      ],
+      "caller_constraints": [
+        "A pin is input, not proof of authorization. No participant route, real question bank or production invocation."
+      ],
+      "source_ids": [
+        "package",
+        "unit_scoring"
+      ]
+    },
+    {
+      "module": "NewYou.Temperament.UnitScoring",
+      "function": "distribution",
+      "arity": 3,
+      "visibility": "internal",
+      "arguments": [
+        "Closed synthetic unit package",
+        "Trusted version and digest",
+        "Complete stable question-to-option map"
+      ],
+      "returns": [
+        "{:ok, %{raw: counts, rank_groups: tied_sets, fractions: axis_to_integer_pair}}",
+        "{:error, :invalid_scoring_input}"
+      ],
+      "side_effects": [
+        "None; pure TEST-only computation."
+      ],
+      "caller_constraints": [
+        "No runtime caller, input storage, official methodology or participant report. Zero totals have no scored projection."
+      ],
+      "source_ids": [
+        "package",
+        "unit_scoring"
       ]
     }
   ],
@@ -1313,10 +1396,66 @@
       "source_ids": [
         "operator_release"
       ]
+    },
+    {
+      "path": "test/new_you/temperament/unit_scoring_test.exs",
+      "cases": [
+        "returns every dimension including zero",
+        "top ties and a four-way tie",
+        "option contribution, not option ordinal",
+        "version and digest",
+        "future weights",
+        "maximum neutral bank",
+        "reversing the allowed edition presentation"
+      ],
+      "proves": "Synthetic worked totals, unresolved ties, deterministic repeat, reversed edition, locale semantic selection, exact pins, candidate and answer size limits, and opaque errors.",
+      "limits": "Does not certify any licensed methodology, real participant result, submission, presentation or clinical interpretation.",
+      "source_ids": [
+        "unit_scoring",
+        "unit_scoring_tests",
+        "package"
+      ]
+    },
+    {
+      "path": "test/new_you/temperament/unit_distribution_test.exs",
+      "cases": [
+        "exact policy reference vector",
+        "one common denominator",
+        "four-way ties",
+        "no result on empty"
+      ],
+      "proves": "Valid neutral unit counts become exact integer shares without rounding or arbitrary tie breaks, and unsupported inputs remain opaque.",
+      "limits": "No official normalization, real questions, display, persisted result or interpretation.",
+      "source_ids": [
+        "package",
+        "unit_scoring",
+        "unit_distribution_tests"
+      ]
+    },
+    {
+      "path": "test/new_you/temperament/submission_input_score_test.exs",
+      "cases": [
+        "composes exact native input and scoring",
+        "matching EN and AF semantic choices",
+        "a later bank version or saved revision",
+        "fictitious stale pins",
+        "separate future weight",
+        "returned value does not expose"
+      ],
+      "proves": "The existing exact saved-input preparation and neutral scorer compose without reinterpretation, silent ties, locale variation, feedback scoring, or private diagnostic fields.",
+      "limits": "Fictional current projection and exact neutral unit bank only; no launch method, authoritative submission, state freeze or delivery proof.",
+      "source_ids": [
+        "submission_score",
+        "submission_score_test",
+        "unit_scoring"
+      ]
     }
   ],
   "proof_limitations": [
-    "Synthetic TEST only. Ordinary retirement retains version pins. Attempt continuation belongs to VS-03. Genuine source and specialist rights, real remedies, release and independent review remain separate."
+    "Synthetic TEST only. Ordinary retirement retains version pins. Attempt continuation belongs to VS-03. Genuine source and specialist rights, real remedies, release and independent review remain separate.",
+    "WELL-365 is a pure synthetic scoring foundation, not authority to use official methodology, expose results, or reinterpret existing attempts.",
+    "The digest uses the existing candidate-package encoding. This isolated check does not establish persisted pin compatibility across runtime upgrades.",
+    "SubmissionInput.score/5 is internal TEST-only; the current map interface schema covers arities 0\u20134, so this operation is tracked through its source and test locators. WELL-403 does not clear official WELL-362, prove approved content or vectors, persist submission state or make a participant result available."
   ],
   "follow_up_tickets": []
 }
