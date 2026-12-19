@@ -98,7 +98,9 @@ if System.get_env("FP005_DELETION") == "1" do
                    {:error, :interrupted}
                  end,
                  nil,
-                 %{type: :custom, metadata: %{}}, rollback_on_error?: true)
+                 %{type: :custom, metadata: %{}},
+                 rollback_on_error?: true
+               )
 
       assert Map.has_key?(snapshot(ctx), :menus)
       assert %{state: :pending} = Ash.get!(FP004Lab.DeletionRequest, id, authorize?: false)

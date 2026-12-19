@@ -25,6 +25,8 @@ Run each row against a fresh database. The protocol scopes have single-use histo
 ```bash
 bash tools/disposable_test.sh 55592 -- mix test test/fp004_lab test/fp005_lab --seed 0
 FP005_JOINT=1 bash tools/disposable_test.sh 55592 -- mix test test/fp005_lab/joint_journey_test.exs --seed 0
+FP005_PAID_BURST=1 bash tools/disposable_test.sh 55592 -- mix test test/fp005_lab/paid_burst_test.exs --seed 0
+FP005_DELETION=1 bash tools/disposable_test.sh 55592 -- mix test test/fp005_lab/paid_deletion_test.exs --seed 0
 for scenario in primary routes publication fulfilment recovery health refund usage expiry race refund_race purchases browser browser_routes browser_refund browser_pair; do
   browser=0
   case "$scenario" in browser*) browser=1;; esac
@@ -33,3 +35,6 @@ done
 ```
 
 The purchase, FP-004 observations, initial receipt, snapshots and synthetic correction use disposable PostgreSQL. The LAB records successful consumption through an Entitlements TEST resource keyed to the paid right in the same transaction as the locked workspace. Native Entitlements still reports the source held after generation. The refund path uses the existing TEST Commercial correction and entitlement closure. Approval, nutrition, reassessment, profile differences and protocol outcomes are controlled fixtures. This harness supplies no production route or approved clinical methodology.
+
+
+The burst test uses six workers and two purchases. Its timings describe this local run only. The deletion test exercises pending access refusal, cancellation, interrupted completion, replay and an owed refund. A completed deletion removes the private workspace snapshot. The disposable fixture retains a tombstone and separate receipt evidence. It does not define production retention periods or implement erasure across the full platform.
