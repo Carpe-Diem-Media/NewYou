@@ -24,7 +24,7 @@ defmodule FP005Lab.Demo do
     {:ok, _} = Commerce.apply_payment_observation(original)
     {:ok, [grant]} = Commerce.open_plan_payment_consequences(purchase.id)
     {:ok, right} = Commerce.deliver_plan_payment_consequence(grant)
-    health = register_health(payer.account_id, right.id)
+    {health, health_owner} = register_health(payer.account_id, right.id)
     :ok = Protocol.setup(scope, owner)
 
     :ok =
@@ -47,7 +47,8 @@ defmodule FP005Lab.Demo do
 
     ctx = %{
       purchase_id: purchase.id,
-      staff: Map.new([:editor, :reviewer, :publisher], &{&1, Ecto.UUID.generate()}),
+      health_owner: health_owner,
+      staff: Map.new([:editor, :reviewer, :publisher, :safety], &{&1, Ecto.UUID.generate()}),
       scope: scope,
       owner: owner,
       correction: correction,
@@ -67,7 +68,7 @@ defmodule FP005Lab.Demo do
     :ok = FP004Lab.register(subject, proof.session, right, proof.purpose, owner)
     :ok = FP004Lab.review(subject, owner)
 
-    proof
+    {proof, owner}
   end
 
   def observation_input(value) do

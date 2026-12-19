@@ -1,7 +1,7 @@
 // Disposable loopback browser journey. Never persist pages, form values or traces.
 const {chromium} = require("playwright");
 const assert = require("node:assert/strict");
-const [participant, editor, commerce, reviewer, publisher] = process.argv.slice(2);
+const [participant, editor, commerce, reviewer, publisher, safety] = process.argv.slice(2);
 let step = "launch";
 (async () => {
   const browser = await chromium.launch({headless:true});
@@ -15,8 +15,44 @@ let step = "launch";
       if(res.status()!==200) console.log("status=",res.status());
       assert.equal(res.status(),200);
     }
+    if(process.env.FP005_CASE==="browser_routes"){
+      await page.goto(participant);
+      await page.selectOption('#choice','d');
+      await page.selectOption('#stage','save');
+      await page.selectOption('#meals','4');
+      await act(page,'intake');
+      await page.reload();
+      assert.equal(await page.inputValue('#choice'),'d');
+      assert.equal(await page.inputValue('#meals'),'4');
+      await act(page,'intake');
+      assert.equal(await page.locator('.status').textContent(),'More information needed');
+      await page.selectOption('#choice','c');
+      await act(page,'intake');
+      assert.equal(await page.locator('.status').textContent(),'Waiting for review');
+      assert.equal(await page.locator('[data-action=generate]').count(),0);
+      await staff.goto(safety);
+      await act(staff,'return_intake');
+      await page.reload();
+      await page.selectOption('#choice','a');
+      await act(page,'intake');
+      await act(page,'generate');
+      assert.equal(await page.locator('.day li').count(),28);
+      await act(page,'activate');
+      await page.selectOption('#rating','concern');
+      await act(page,'progress');
+      await act(page,'switch_locale');
+      assert.equal(await page.locator('.status').textContent(),'Veiligheidshersiening nodig');
+      assert.equal(await page.locator('.day').count(),0);
+      await act(page,'correct_observation');
+      await act(page,'recheck');
+      await act(page,'resume');
+      assert.equal(await page.locator('.day').count(),7);
+      assert(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth));
+      console.log("PASS: resume, incomplete, professional review, four meals, safety referral and correction");
+      return;
+    }
     if(process.env.FP005_CASE==="browser_pair"){
-      const [second,,secondCommerce] = process.argv.slice(7);
+      const [second,,secondCommerce] = process.argv.slice(8);
       await page.goto(participant);
       await act(page,'intake');
       await act(page,'generate');
