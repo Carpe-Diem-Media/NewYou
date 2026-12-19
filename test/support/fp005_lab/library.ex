@@ -18,7 +18,8 @@ defmodule FP005Lab.Library do
              is_binary(plan) and plan != "" and is_binary(shared) and shared != "" and
              is_binary(en) and en != "" and is_binary(af) and af != "" and is_list(result) and
              result != [] do
-    {:ok, %{delivery: delivery, restriction: :none, entries: %{}, evidence: []}}
+    {:ok,
+     %{delivery: delivery, restriction: :none, entries: %{}, fingerprints: %{}, evidence: []}}
   end
 
   def new(_), do: {:error, :invalid_delivery}
@@ -52,7 +53,7 @@ defmodule FP005Lab.Library do
              value != "" and is_function(owner, 1) do
     cond do
       not allowed?(state, actor, authority) -> {:error, :denied}
-      Map.get(state.entries, id) == entry -> {:ok, state}
+      Map.get(state.fingerprints, id) == fingerprint(entry) -> {:ok, state}
       Map.has_key?(state.entries, id) -> {:error, :conflict}
       not valid_entry?(entry) -> {:error, :invalid_entry}
       true -> save(state, entry, owner)
@@ -61,7 +62,9 @@ defmodule FP005Lab.Library do
 
   def record(_, _, _, _, _), do: {:error, :invalid_entry}
 
-  def restrict(state, :deleted), do: %{state | restriction: :deleted, entries: %{}}
+  def restrict(state, :deleted),
+    do: %{state | restriction: :deleted, entries: %{}, fingerprints: %{}, evidence: []}
+
   def restrict(%{restriction: :deleted} = state, :access), do: state
   def restrict(state, :access), do: %{state | restriction: :access}
 
@@ -96,6 +99,9 @@ defmodule FP005Lab.Library do
     end
   end
 
+  defp fingerprint(entry),
+    do: :crypto.hash(:sha256, :erlang.term_to_binary(entry, [:deterministic]))
+
   defp put_entry(state, entry, referred?) do
     evidence =
       [{:progress_recorded, entry.id}] ++
@@ -104,7 +110,8 @@ defmodule FP005Lab.Library do
     {:ok,
      %{
        state
-       | entries: Map.put(state.entries, entry.id, entry),
+       | entries: Map.put(state.entries, entry.id, Map.delete(entry, :health_fact)),
+         fingerprints: Map.put(state.fingerprints, entry.id, fingerprint(entry)),
          evidence: state.evidence ++ evidence
      }}
   end

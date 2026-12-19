@@ -73,7 +73,11 @@ defmodule FP005Lab.Continuity do
   def fail_benefit(_, _), do: {:error, :stale}
 
   def deliver_benefit(
-        %{benefit: :reserved, reservation: %{id: id, predecessor: predecessor}} = state,
+        %{
+          current: predecessor,
+          benefit: :reserved,
+          reservation: %{id: id, predecessor: predecessor}
+        } = state,
         id,
         successor,
         allowed

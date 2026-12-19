@@ -5,12 +5,17 @@ defmodule NewYou.FP005Lab.RequestWitness do
   """
 
   @binding {:request, :subject, :basis, :right, :receipt}
-  @success {:success, @binding, :current_authority, :plan, :available, :owner_consequence}
   @terminal [:cancelled, :invalidated, :unfulfillable]
 
   defstruct binding: @binding, status: :open, right: :held_unconsumed, attempts: %{}, success: nil
 
   def new(@binding), do: %__MODULE__{}
+
+  def new({subject, right, grant, decision, digest} = binding)
+      when is_binary(subject) and is_binary(right) and is_binary(grant) and is_binary(decision) and
+             is_binary(digest),
+      do: %__MODULE__{binding: binding}
+
   def new(_), do: {:error, :unavailable}
 
   def start(%__MODULE__{status: :open, attempts: attempts} = request, id)
@@ -39,7 +44,11 @@ defmodule NewYou.FP005Lab.RequestWitness do
 
   def close(_, _), do: {:error, :unavailable}
 
-  def complete(%__MODULE__{status: :open, attempts: attempts} = request, id, @success) do
+  def complete(
+        %__MODULE__{status: :open, attempts: attempts, binding: binding} = request,
+        id,
+        {:success, binding, :current_authority, :plan, :available, :owner_consequence} = success
+      ) do
     case attempts do
       %{^id => :running} ->
         {:ok,
@@ -48,7 +57,7 @@ defmodule NewYou.FP005Lab.RequestWitness do
            | status: :fulfilled,
              right: :consumed_witness,
              attempts: Map.put(attempts, id, :succeeded),
-             success: {id, @success}
+             success: {id, success}
          }}
 
       _ ->
@@ -56,7 +65,7 @@ defmodule NewYou.FP005Lab.RequestWitness do
     end
   end
 
-  def complete(%__MODULE__{status: :fulfilled, success: {id, @success}} = request, id, @success),
+  def complete(%__MODULE__{status: :fulfilled, success: {id, success}} = request, id, success),
     do: {:ok, request}
 
   def complete(_, _, _), do: {:error, :unavailable}

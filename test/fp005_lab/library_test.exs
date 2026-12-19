@@ -49,7 +49,8 @@ defmodule FP005Lab.LibraryTest do
     assert {:error, :conflict} =
              Library.record(state, "alice", authority(), %{entry | value: "other"}, owner)
 
-    assert {:ok, [^entry]} = Library.progress(state, "alice", authority())
+    visible = Map.delete(entry, :health_fact)
+    assert {:ok, [^visible]} = Library.progress(state, "alice", authority())
     assert {:error, :denied} = Library.progress(state, "bob", authority())
     assert state.delivery == delivery()
     assert state.evidence == [{:progress_recorded, "entry"}, {:safety_referred, "entry"}]
