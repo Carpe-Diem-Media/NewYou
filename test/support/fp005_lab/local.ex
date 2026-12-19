@@ -1,7 +1,7 @@
 defmodule FP005Lab.Local do
   @moduledoc """
-  Three loopback-only synthetic consoles for the disposable test operator.
-  Roles are fixed by listener. Neither listener is mounted in the application.
+  Five loopback-only synthetic consoles for the disposable test operator.
+  Roles are fixed by listener. No listener is mounted in the application.
   """
   import Plug.Conn
   alias FP005Lab.{Screens, Workspace}
@@ -10,7 +10,7 @@ defmodule FP005Lab.Local do
     System.fetch_env!("NEWYOU_DISPOSABLE_TEST_ID")
 
     servers =
-      for role <- [:participant, :editor, :commerce] do
+      for role <- [:participant, :editor, :commerce, :reviewer, :publisher] do
         opts = {ctx, role, :crypto.strong_rand_bytes(32)}
 
         {:ok, pid} =
@@ -26,19 +26,26 @@ defmodule FP005Lab.Local do
       end
 
     try do
-      [{_, participant}, {_, editor}, {_, commerce}] = servers
+      [{_, participant}, {_, editor}, {_, commerce}, {_, reviewer}, {_, publisher}] = servers
 
       if System.get_env("FP005_BROWSER") == "1" do
         {_, 0} =
           System.cmd(
             "node",
-            ["test/fp005_lab/workspace_browser.cjs", participant, editor, commerce],
+            [
+              "test/fp005_lab/workspace_browser.cjs",
+              participant,
+              editor,
+              commerce,
+              reviewer,
+              publisher
+            ],
             stderr_to_stdout: true,
             into: IO.stream(:stdio, :line)
           )
       else
         IO.puts(
-          "Participant #{participant} · Editor #{editor} · Commerce #{commerce} · Disposable fictional data only. Closes in 30 minutes."
+          "Participant #{participant} · Editor #{editor} · Review #{reviewer} · Publish #{publisher} · Commerce #{commerce} · Disposable fictional data only. Closes in 30 minutes."
         )
 
         Process.sleep(:timer.minutes(30))

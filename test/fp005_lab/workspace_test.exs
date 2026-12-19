@@ -15,6 +15,39 @@ if System.get_env("FP005_WORKSPACE") == "1" do
         ctx = Demo.start()
 
         case System.get_env("FP005_CASE") do
+          "recovery" ->
+            assert {:ok, 1} =
+                     Workspace.command(ctx, :participant, 0, %{
+                       "action" => "intake",
+                       "choice" => "a"
+                     })
+
+            assert {:ok, 2} = Workspace.command(ctx, :participant, 1, %{"action" => "revise"})
+
+            assert {:ok, 3} =
+                     Workspace.command(ctx, :participant, 2, %{
+                       "action" => "intake",
+                       "choice" => "a",
+                       "exclude" => "oats"
+                     })
+
+            assert {:error, :stale} =
+                     Workspace.command(ctx, :participant, 1, %{"action" => "generate"})
+
+            assert {:ok, 4} = Workspace.command(ctx, :participant, 3, %{"action" => "generate"})
+            assert {:ok, %{days: days}} = Workspace.view(ctx, :participant)
+            refute Enum.any?(days, fn d -> "Oats and apple" in d.meals end)
+            assert {:ok, 5} = Workspace.command(ctx, :participant, 4, %{"action" => "activate"})
+
+            assert {:ok, 6} =
+                     Workspace.command(ctx, :participant, 5, %{"action" => "safety_update"})
+
+            assert {:ok, %{status: :safety_hold, days: []}} = Workspace.view(ctx, :participant)
+            assert {:error, _} = Workspace.command(ctx, :participant, 6, %{"action" => "resume"})
+            assert {:ok, 7} = Workspace.command(ctx, :participant, 6, %{"action" => "recheck"})
+            assert {:ok, %{status: :paused}} = Workspace.view(ctx, :participant)
+            assert {:ok, 8} = Workspace.command(ctx, :participant, 7, %{"action" => "resume"})
+
           "refund" ->
             assert {:ok, 1} =
                      Workspace.command(ctx, :participant, 0, %{
@@ -32,7 +65,7 @@ if System.get_env("FP005_WORKSPACE") == "1" do
             assert {:ok, _} = Workspace.settle(ctx, 2)
             assert {:ok, %{status: :refunded, days: []}} = Workspace.view(ctx, :participant)
             assert {:ok, :closed} = NewYou.FP004Lab.HeldRight.observe(ctx.session, ctx.grant)
-            assert {:error, _} = Workspace.settle(ctx, 2)
+            assert {:error, :stale} = Workspace.settle(ctx, 2)
 
           "health" ->
             assert {:ok, 1} =
@@ -96,7 +129,7 @@ if System.get_env("FP005_WORKSPACE") == "1" do
         assert {:ok, %{history_count: 2, days: new_days}} = Workspace.view(ctx, :participant)
         refute hd(new_days).meals == hd(days).meals
         assert {:error, _} = Workspace.command(ctx, :participant, 10, %{"action" => "regenerate"})
-        assert {:ok, _} = Workspace.command(ctx, :editor, 10, %{"action" => "withdraw"})
+        assert {:ok, _} = Workspace.command(ctx, :publisher, 10, %{"action" => "withdraw"})
         assert {:ok, %{status: :withdrawn, days: []}} = Workspace.view(ctx, :participant)
 
         assert {:error, _} =

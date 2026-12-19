@@ -54,8 +54,21 @@ defmodule FP005Lab.ScreensTest do
   test "editor exposes synthetic bilingual draft and publication actions" do
     html = FP005Lab.Screens.render(view(%{role: :editor, published: true, revision: 2}))
 
-    for value <- ["save", "approve_en", "approve_af", "publish", "withdraw"] do
-      assert html =~ ~s(value="#{value}")
+    assert html =~ ~s(value="save")
+    draft = %{en: "Sample", af: "Voorbeeld"}
+    reviewer = FP005Lab.Screens.render(view(%{role: :reviewer, draft: draft}))
+    publisher = FP005Lab.Screens.render(view(%{role: :publisher, draft: draft, published: true}))
+
+    for action <- ["approve_en", "approve_af"] do
+      assert reviewer =~ ~s(value="#{action}")
+      refute publisher =~ ~s(value="#{action}")
+      refute html =~ ~s(value="#{action}")
+    end
+
+    for action <- ["publish", "withdraw"] do
+      assert publisher =~ ~s(value="#{action}")
+      refute reviewer =~ ~s(value="#{action}")
+      refute html =~ ~s(value="#{action}")
     end
 
     assert html =~ ~s(name="en")
