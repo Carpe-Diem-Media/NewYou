@@ -57,22 +57,7 @@ defmodule FP005Lab.Workspace do
     alias NewYou.Commerce.SyntheticCorrections
 
     with {:ok, v} <-
-           WorkspaceStore.run(ctx, version, fn
-             %{status: :refund_pending, entitlement: :held} = s, _ ->
-               with {:ok, %{kind: :component_end, component: :plan, id: id, amount_minor: amount}}
-                    when amount == s.refund.amount_minor <-
-                      SyntheticCorrections.observe_correction(ctx.correction) do
-                 {:ok, %{s | status: :settling, refund: Map.put(s.refund, :effect, id)}}
-               else
-                 _ -> {:error, :unavailable}
-               end
-
-             %{status: :settling} = s, _ ->
-               {:ok, s}
-
-             _, _ ->
-               {:error, :denied}
-           end),
+           WorkspaceStore.run(ctx, version, fn s, _ -> prepare_settlement(s, ctx) end),
          {:ok, id} <- WorkspaceStore.run(ctx, :read, fn s, _ -> {:ok, s.refund.effect} end),
          {:ok, %{acknowledged_at: at}} when not is_nil(at) <- SyntheticCorrections.deliver(id) do
       WorkspaceStore.run(ctx, v, fn
@@ -85,24 +70,40 @@ defmodule FP005Lab.Workspace do
     end
   end
 
+  defp prepare_settlement(%{status: :refund_pending, entitlement: :held} = s, ctx) do
+    case NewYou.Commerce.SyntheticCorrections.observe_correction(ctx.correction) do
+      {:ok, %{kind: :component_end, component: :plan, id: id, amount_minor: amount}}
+      when amount == s.refund.amount_minor ->
+        {:ok, %{s | status: :settling, refund: Map.put(s.refund, :effect, id)}}
+
+      _ ->
+        {:error, :unavailable}
+    end
+  end
+
+  defp prepare_settlement(%{status: :settling} = s, _), do: {:ok, s}
+  defp prepare_settlement(_, _), do: {:error, :denied}
+
   # Synthetic per-purchase counts only. No entry value or subject leaves this projection.
   def usage(ctx) do
     WorkspaceStore.run(ctx, :read, fn s, _ ->
       with true <- s.status in [:delivered, :active, :paused],
            :ok <- eligible(s, ctx) do
-        FP005Lab.Evidence.export(s.facts, true, fn report ->
-          {:ok,
-           %{
-             definition: report.definition,
-             numerator: report.numerator,
-             denominator: report.denominator,
-             attempts: length(report.attempts),
-             deliveries: length(report.delivered),
-             actions: length(report.actions)
-           }}
-        end)
+        FP005Lab.Evidence.export(s.facts, true, &counts/1)
       end
     end)
+  end
+
+  defp counts(report) do
+    {:ok,
+     %{
+       definition: report.definition,
+       numerator: report.numerator,
+       denominator: report.denominator,
+       attempts: length(report.attempts),
+       deliveries: length(report.delivered),
+       actions: length(report.actions)
+     }}
   end
 
   defp fact(kind, request, id), do: %{kind: kind, request: request, id: id, day: Date.utc_today()}
@@ -120,68 +121,77 @@ defmodule FP005Lab.Workspace do
     end)
   end
 
-  def view(ctx, role) when role in [:participant, :editor, :reviewer, :publisher] do
+  def view(ctx, :participant) do
     WorkspaceStore.run(ctx, :read, fn s, v ->
-      participant = role == :participant
-      locale = if participant, do: s.locale, else: s.editor_locale
-      current = s.editorial.current
+      base = %{
+        role: :participant,
+        version: v,
+        locale: s.locale,
+        unit: s.unit,
+        status: s.status,
+        deadline: s.election.window && elem(s.election.window, 1),
+        corrected: s.corrected,
+        days: [],
+        entries: 0,
+        history_count: 0,
+        message: nil,
+        safety_update: false,
+        credit: nil
+      }
 
-      visible =
-        participant and s.status != :safety_hold and s.lifecycle != nil and
-          eligible(s, ctx) == :ok
+      cond do
+        is_nil(s.lifecycle) or s.status == :safety_hold -> {:ok, base}
+        eligible(s, ctx) == :ok -> {:ok, participant_plan(base, s)}
+        true -> {:ok, %{base | status: :withdrawn}}
+      end
+    end)
+  end
 
-      status =
-        cond do
-          not participant -> :editorial
-          s.status == :safety_hold -> :safety_hold
-          s.lifecycle != nil and not visible -> :withdrawn
-          true -> s.status
-        end
-
-      menu = if visible, do: s.menus[s.lifecycle.continuity.current][s.unit], else: []
-
-      days =
-        for d <- menu,
-            do: %{day: d.day, meals: Enum.map(d.meals, & &1.name[locale]), energy: d.energy.value}
-
+  def view(ctx, role) when role in [:editor, :reviewer, :publisher] do
+    WorkspaceStore.run(ctx, :read, fn s, v ->
       {:ok,
        %{
-         version: v,
          role: role,
-         locale: locale,
-         unit: s.unit,
-         status: status,
-         days: days,
-         checkins:
-           if(visible,
-             do: s.lifecycle.library.entries |> Map.values() |> Enum.sort_by(& &1.id),
-             else: []
-           ),
-         deadline: if(participant and s.election.window != nil, do: elem(s.election.window, 1)),
-         entries: if(visible, do: map_size(s.lifecycle.library.entries), else: 0),
+         version: v,
+         locale: s.editor_locale,
          revision: s.editorial.revision,
-         published: current != nil,
-         draft: if(not participant, do: s.titles[target(s)]),
-         title: if(visible, do: s.titles[s.lifecycle.library.delivery.pin.shared][locale]),
-         previous: if(visible, do: previous(s, locale), else: []),
-         history_count: if(visible, do: length(s.history), else: 0),
-         corrected: participant and s.corrected,
-         safety_update: visible and s.protocol_version == 1,
-         credit: if(visible, do: s.credit),
+         published: s.editorial.current != nil,
+         draft: s.titles[target(s)],
          message: nil
        }}
     end)
+  end
+
+  defp participant_plan(base, s) do
+    library = s.lifecycle.library
+    menu = s.menus[s.lifecycle.continuity.current][s.unit]
+
+    days =
+      for d <- menu,
+          do: %{day: d.day, meals: Enum.map(d.meals, & &1.name[s.locale]), energy: d.energy.value}
+
+    Map.merge(base, %{
+      days: days,
+      checkins: library.entries |> Map.values() |> Enum.sort_by(& &1.id),
+      entries: map_size(library.entries),
+      title: s.titles[library.delivery.pin.shared][s.locale],
+      previous: previous(s, s.locale),
+      history_count: length(s.history),
+      safety_update: s.protocol_version == 1,
+      credit: s.credit
+    })
   end
 
   # Only the test clock can supply an instant. Browser parameters never set time.
   def expire(ctx, version, instant) do
     WorkspaceStore.run(ctx, version, fn
       %{status: :wellness} = s, _ ->
-        with {:ok, %{obligation: {:refund_original_plan_allocation, _, _}} = election} <-
-               FP005Lab.EarlyElection.observe(s.election, ctx.grant, :prove_expiry, instant) do
-          refund(%{s | election: election}, ctx)
-        else
-          _ -> {:error, :not_due}
+        case FP005Lab.EarlyElection.observe(s.election, ctx.grant, :prove_expiry, instant) do
+          {:ok, %{obligation: {:refund_original_plan_allocation, _, _}} = election} ->
+            refund(%{s | election: election}, ctx)
+
+          _ ->
+            {:error, :not_due}
         end
 
       _, _ ->
@@ -194,35 +204,32 @@ defmodule FP005Lab.Workspace do
   def command(ctx, role, v, %{"action" => action} = params)
       when is_integer(v) and role in [:participant, :editor, :reviewer, :publisher] do
     WorkspaceStore.run(ctx, v, fn s, _ ->
-      case {role, action} do
-        {r, "switch_locale"} when r in [:editor, :reviewer, :publisher] ->
-          {:ok, %{s | editor_locale: toggle(s.editor_locale)}}
-
-        {:editor, "save"} ->
-          edit(s, action, params)
-
-        {:reviewer, a} when a in ["approve_en", "approve_af"] ->
-          edit(s, action, params)
-
-        {:publisher, a} when a in ["publish", "withdraw"] ->
-          edit(s, action, params)
-
-        {:participant, "switch_locale"} ->
-          {:ok, %{s | locale: toggle(s.locale)}}
-
-        {:participant, "switch_unit"} ->
-          {:ok, %{s | unit: if(s.unit == :kj, do: :kcal, else: :kj)}}
-
-        {:participant, _} ->
-          apply_command(s, ctx, action, params)
-
-        _ ->
-          {:error, :denied}
-      end
+      dispatch(role, action, s, ctx, params)
     end)
   end
 
   def command(_, _, _, _), do: {:error, :invalid}
+
+  defp dispatch(:participant, "switch_locale", s, _, _),
+    do: {:ok, %{s | locale: toggle(s.locale)}}
+
+  defp dispatch(:participant, "switch_unit", s, _, _),
+    do: {:ok, %{s | unit: if(s.unit == :kj, do: :kcal, else: :kj)}}
+
+  defp dispatch(:participant, action, s, ctx, params), do: apply_command(s, ctx, action, params)
+
+  defp dispatch(_, "switch_locale", s, _, _),
+    do: {:ok, %{s | editor_locale: toggle(s.editor_locale)}}
+
+  defp dispatch(:editor, "save", s, _, params), do: edit(s, "save", params)
+
+  defp dispatch(:reviewer, a, s, _, params) when a in ["approve_en", "approve_af"],
+    do: edit(s, a, params)
+
+  defp dispatch(:publisher, a, s, _, params) when a in ["publish", "withdraw"],
+    do: edit(s, a, params)
+
+  defp dispatch(_, _, _, _, _), do: {:error, :denied}
 
   defp previous(s, locale) do
     for key <- tl(s.history),

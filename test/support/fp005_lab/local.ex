@@ -77,38 +77,34 @@ defmodule FP005Lab.Local do
         render(conn, ctx, role, key)
 
       conn.method == "POST" and get_req_header(conn, "origin") == [origin] ->
-        with {:ok, body, conn} <- read_body(conn, length: 4096),
-             %{"token" => token} = params <- URI.decode_query(body),
-             [version, mac] <- String.split(token, ".", parts: 2),
-             {n, ""} <- Integer.parse(version),
-             true <- Plug.Crypto.secure_compare(mac, sign(key, n)),
-             {:ok, _} <- unboxed(fn -> Workspace.command(ctx, role, n, params) end) do
-          conn |> put_resp_header("location", "/") |> send_resp(303, "")
-        else
-          _ -> render(conn, ctx, role, key, 409)
-        end
+        command(conn, ctx, role, key)
 
       true ->
         send_resp(conn, 403, "")
     end
   end
 
+  defp command(conn, ctx, role, key) do
+    with {:ok, body, conn} <- read_body(conn, length: 4096),
+         %{"token" => token} = params <- URI.decode_query(body),
+         [version, mac] <- String.split(token, ".", parts: 2),
+         {n, ""} <- Integer.parse(version),
+         true <- Plug.Crypto.secure_compare(mac, sign(key, n)),
+         {:ok, _} <- unboxed(fn -> Workspace.command(ctx, role, n, params) end) do
+      conn |> put_resp_header("location", "/") |> send_resp(303, "")
+    else
+      _ -> render(conn, ctx, role, key, 409)
+    end
+  end
+
   defp render(conn, ctx, role, key, status \\ 200) do
     case unboxed(fn -> Workspace.view(ctx, role) end) do
       {:ok, view} ->
-        message =
-          if status == 409,
-            do:
-              if(view.locale == :af,
-                do: "Nie gestoor nie. Gaan die huidige weergawe na.",
-                else: "Changes weren’t saved. Check the current version."
-              )
-
         html =
           Screens.render(
             Map.merge(view, %{
               token: "#{view.version}.#{sign(key, view.version)}",
-              message: message
+              message: message(status, view)
             })
           )
 
@@ -118,6 +114,14 @@ defmodule FP005Lab.Local do
         send_resp(conn, 403, "")
     end
   end
+
+  defp message(409, view) do
+    if view.locale == :af,
+      do: "Nie gestoor nie. Gaan die huidige weergawe na.",
+      else: "Changes weren’t saved. Check the current version."
+  end
+
+  defp message(_status, _view), do: nil
 
   defp sign(key, v),
     do:
