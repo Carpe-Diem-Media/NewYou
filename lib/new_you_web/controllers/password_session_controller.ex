@@ -61,6 +61,7 @@ defmodule NewYouWeb.PasswordSessionController do
             render_page(conn, :protected, locale, %{
               language_handoff: handoff,
               pmr: pmr,
+              account_navigation: NewYouWeb.AccountWorkspaceNavigation.for_locale(locale),
               email_change_copy: email_change_copy(locale),
               session_management_title: session_management_title(locale)
             })

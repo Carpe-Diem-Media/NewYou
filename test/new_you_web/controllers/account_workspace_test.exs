@@ -21,6 +21,11 @@ defmodule NewYouWeb.AccountWorkspaceTest do
           ] do
         signed = login(input, locale)
         assert redirected_to(signed) == "/session/protected"
+        landing = get(recycle(signed), redirected_to(signed))
+        assert get_resp_header(landing, "cache-control") == ["no-store"]
+        link = profile_link(html_response(landing, 200))
+        assert LazyHTML.attribute(link, "href") == ["/account/profile?locale=" <> locale]
+        assert String.trim(LazyHTML.text(link)) == workspace
         {:ok, email_copy} = Content.PrimaryEmailChangeBrowserCopy.load(locale)
         {:ok, session_copy} = Content.SessionManagementCopy.load(locale)
 
@@ -62,6 +67,20 @@ defmodule NewYouWeb.AccountWorkspaceTest do
     end)
   end
 
+  test "the signed-in landing page hides the link when the workspace is unavailable" do
+    P805.with_credential_fixture(fn ->
+      Application.put_env(:new_you, :fp001_development_entry, false)
+      input = P805.request()
+      {:ok, reg} = Identity.register(input)
+      {:ok, :verified} = Identity.verify_email(reg.verification_proof)
+      signed = login(input, "en")
+      landing = get(recycle(signed), redirected_to(signed))
+      assert get_resp_header(landing, "cache-control") == ["no-store"]
+      assert LazyHTML.attribute(profile_link(html_response(landing, 200)), "href") == []
+      assert get(recycle(signed), "/account/profile?locale=en").status == 404
+    end)
+  end
+
   test "only intentional exact localized GETs are admitted; denied sessions have a fixed localized sign-in path" do
     P805.with_credential_fixture(fn ->
       Application.put_env(:new_you, :fp001_development_entry, true)
@@ -69,6 +88,9 @@ defmodule NewYouWeb.AccountWorkspaceTest do
       for tab <- ["profile", "security"], locale <- ["en", "af"] do
         path = "/account/#{tab}?locale=#{locale}"
         assert redirected_to(get(build_conn(), path)) == "/login?locale=#{locale}"
+        denied = get(build_conn(), "/session/protected?locale=#{locale}")
+        assert LazyHTML.attribute(profile_link(html_response(denied, 401)), "href") == []
+        assert get_resp_header(denied, "cache-control") == ["no-store"]
         assert head(build_conn(), path).status == 404
         assert post(build_conn(), path, %{}).status == 404
         assert get(put_req_header(build_conn(), "sec-purpose", "prefetch"), path).status == 404
@@ -111,6 +133,9 @@ defmodule NewYouWeb.AccountWorkspaceTest do
         response = get(recycle(target), "/account/#{tab}?locale=#{locale}")
         assert redirected_to(response) == "/login?locale=#{locale}"
         refute response.resp_body =~ "desk__rail"
+        denied = get(recycle(target), "/session/protected")
+        assert LazyHTML.attribute(profile_link(html_response(denied, 401)), "href") == []
+        assert get_resp_header(denied, "cache-control") == ["no-store"]
       end
     end)
   end
@@ -169,5 +194,9 @@ defmodule NewYouWeb.AccountWorkspaceTest do
       "locale" => locale,
       "_csrf_token" => csrf
     })
+  end
+
+  defp profile_link(body) do
+    body |> LazyHTML.from_document() |> LazyHTML.query("a[href^='/account/profile']")
   end
 end
