@@ -1,0 +1,158 @@
+defmodule NewYou.Temperament.SubmissionInputScoreTest do
+  use ExUnit.Case, async: true
+
+  alias NewYou.Temperament.{CandidatePackage, Progress, SubmissionInput}
+
+  setup do
+    %{subject: subject, binding: binding} = method(1)
+
+    answers = %{"q1" => "o1", "q2" => "o2", "q3" => "o1", "q4" => "o3"}
+
+    row = %{
+      id: "fictional-attempt-not-in-result",
+      locale: "en",
+      deadline: ~U[2026-10-15 12:00:00Z],
+      revision: 8,
+      answers: answers,
+      feedback: false
+    }
+
+    %{subject: subject, binding: binding, row: row}
+  end
+
+  test "composes exact native input and scoring with immutable provenance and ties", c do
+    assert {:ok, result} = calculate(c)
+
+    expected = %{
+      raw: %{"a" => 2, "b" => 1, "c" => 1, "d" => 0},
+      fractions: %{"a" => {2, 4}, "b" => {1, 4}, "c" => {1, 4}, "d" => {0, 4}},
+      rank_groups: [MapSet.new(["a"]), MapSet.new(["b", "c"]), MapSet.new(["d"])]
+    }
+
+    assert Map.from_struct(result) === %{
+             pin: Map.take(c.binding, [:id, :version, :digest]),
+             source_revision: 8,
+             distribution: expected
+           }
+
+    assert {:ok, ^result} = calculate(c)
+  end
+
+  test "matching EN and AF semantic choices and optional feedback give the same result", c do
+    assert {:ok, result} = calculate(c)
+    assert {:ok, ^result} = calculate(%{c | row: %{c.row | locale: "af", feedback: true}})
+
+    assert {:error, :unavailable} =
+             SubmissionInput.score(
+               c.subject,
+               c.binding,
+               "af",
+               8,
+               Progress.view(c.row, c.binding)
+             )
+  end
+
+  test "a later bank version or saved revision cannot replace an exact result", c do
+    assert {:ok, original} = calculate(c)
+    %{subject: next, binding: pin} = method(2)
+
+    assert {:error, :unavailable} =
+             SubmissionInput.score(next, pin, "en", 8, Progress.view(c.row, c.binding))
+
+    progressed = %{c.row | answers: %{c.row.answers | "q4" => "o4"}, revision: 9}
+
+    assert {:error, :unavailable} =
+             SubmissionInput.score(
+               c.subject,
+               c.binding,
+               "en",
+               8,
+               Progress.view(progressed, c.binding)
+             )
+
+    assert {:ok, revised} = calculate(%{c | subject: next, binding: pin, row: progressed})
+    assert revised.pin.version == 2
+    assert revised.source_revision == 9
+    assert revised.distribution.raw == %{"a" => 2, "b" => 1, "c" => 0, "d" => 1}
+    assert {:ok, ^original} = calculate(c)
+  end
+
+  test "fictitious stale pins or bad selections return only unavailability", c do
+    progress = Progress.view(c.row, c.binding)
+    altered = put_in(c.subject, ["af", "q1", "text"], "ander toets weergawe")
+    assert {:ok, alternate_pin} = CandidatePackage.validate(altered)
+    refute alternate_pin == c.binding.digest
+
+    for {subject, supplied} <- [
+          {altered, progress},
+          {c.subject, %{progress | binding: %{c.binding | id: "foreign-fixture"}}},
+          {c.subject, %{progress | answers: %{"q1" => "o2"}}},
+          {c.subject, Map.update!(progress, :answers, &Map.put(&1, "q2", "not-an-option"))},
+          {c.subject, Map.update!(progress, :answers, &Map.put(&1, "feedback", "not-scored"))},
+          {c.subject, nil}
+        ] do
+      assert {:error, :unavailable} =
+               SubmissionInput.score(subject, c.binding, "en", 8, supplied)
+    end
+  end
+
+  test "separate future weight or method shape is not automatically eligible", c do
+    invalid = put_in(c.subject, ["questions", "q1", "weight"], 2)
+    assert {:ok, ^invalid} = CandidatePackage.represent(invalid)
+    changed = %{c.binding | digest: digest(invalid)}
+    assert {:error, :unavailable} = calculate(%{c | subject: invalid, binding: changed})
+  end
+
+  test "returned value does not expose selected IDs, private metadata or scores in inspection",
+       c do
+    assert {:ok, result} = calculate(c)
+    inspected = inspect(result)
+
+    for canary <- [
+          c.row.id,
+          c.binding.id,
+          c.binding.digest,
+          "fictional-review",
+          "q1",
+          "o1",
+          "raw"
+        ] do
+      refute String.contains?(inspected, canary)
+    end
+  end
+
+  defp calculate(c) do
+    SubmissionInput.score(
+      c.subject,
+      c.binding,
+      c.row.locale,
+      c.row.revision,
+      Progress.view(c.row, c.binding)
+    )
+  end
+
+  defp method(version) do
+    seed = CandidatePackage.neutral(version)
+    ids = ~w(q1 q2 q3 q4)
+
+    subject =
+      Enum.reduce(~w(questions en af), %{seed | "scored" => ids}, fn field, acc ->
+        Map.put(acc, field, Map.new(ids, &{&1, seed[field]["q1"]}))
+      end)
+
+    binding = %{
+      id: "fictional-method-#{version}",
+      version: version,
+      digest: digest(subject),
+      reviews: %{"methodology" => "fictional-review"}
+    }
+
+    %{subject: subject, binding: binding}
+  end
+
+  defp digest(subject) do
+    :sha256
+    |> :crypto.hash(:erlang.term_to_binary(subject, [:deterministic]))
+    |> Base.encode16(case: :lower)
+  end
+end
