@@ -6,11 +6,12 @@
   "implementing_tickets": [
     "WELL-336",
     "WELL-341",
-    "WELL-345"
+    "WELL-345",
+    "WELL-368"
   ],
   "implementation_revision": {
-    "git_sha": "8c0e6af76552e8554a051c395fd7b825f7815a9b",
-    "semantics": "FP-003 VS-03 T01\u2013T03. TEST only. DEC-330/331 preserve the original deadline and leave ordinary refunds open after first save."
+    "git_sha": "121303814d0e78d3f22de85ec5838d1d23ca3351",
+    "semantics": "FP-003 VS-03 T01\u2013T03. TEST only. DEC-330/331 preserve the original deadline and leave ordinary refunds open after first save. WELL-368 adds a structural selection check against the same pinned presentation; it is not submission."
   },
   "sources": [
     {
@@ -143,7 +144,7 @@
       "id": "progress",
       "path": "lib/new_you/temperament/progress.ex",
       "symbol": "def save",
-      "sha256": "491efc719b342efc05a37d96bced6cd158c5ff95776789a689199e7fbb0fc1be"
+      "sha256": "d796d5e1a38b339c9d5ec2e3f1cabf3b120559c5c074f675d7903b42e750c6a5"
     },
     {
       "id": "right",
@@ -240,6 +241,18 @@
       "path": "test/support/temperament/assessment_browser_proof.ex",
       "symbol": "def serve_recovery",
       "sha256": "ae6e8995d3bab6d7a8639cae6bee34ec43e081006fe4226d987ca7a1d0616f81"
+    },
+    {
+      "id": "presented",
+      "path": "lib/new_you/temperament/presented_questions.ex",
+      "symbol": "def validate_complete",
+      "sha256": "bc9a9e0377c6ff43044857a8617d4851bb76b2299ebc7318d71adf713cad06d5"
+    },
+    {
+      "id": "presented_test",
+      "path": "test/new_you/temperament/presented_questions_test.exs",
+      "symbol": "the saved locale and exact owner binding",
+      "sha256": "5e2026482c2ca308995d0b59039d0373288f8ac0c2583557b2152f4ee0e3e522"
     }
   ],
   "collaborating_domains": [
@@ -561,6 +574,34 @@
         "credit",
         "pin"
       ]
+    },
+    {
+      "module": "NewYou.Temperament.PresentedQuestions",
+      "function": "validate_complete",
+      "arity": 4,
+      "visibility": "internal",
+      "arguments": [
+        "Synthetic neutral package",
+        "Independently trusted owner binding",
+        "Owner-pinned locale",
+        "Server-read progress with its original binding, locale and answers"
+      ],
+      "returns": [
+        ":ok",
+        "{:error, :unavailable}"
+      ],
+      "side_effects": [
+        "None. No read, write, score, report, submission or delivery."
+      ],
+      "caller_constraints": [
+        "TEST only; a caller must separately recheck current owner authority. A matching presentation is not authorization or acceptance."
+      ],
+      "source_ids": [
+        "presented",
+        "progress",
+        "pin",
+        "presented_test"
+      ]
     }
   ],
   "tests": [
@@ -698,6 +739,21 @@
         "participant_test",
         "participant_route",
         "participant_live"
+      ]
+    },
+    {
+      "path": "test/new_you/temperament/presented_questions_test.exs",
+      "cases": [
+        "Exact semantic IDs and locale",
+        "Feedback separation and completeness",
+        "Wrong option, locale, binding, version or digest"
+      ],
+      "proves": "Fictional answers match every presented scored question exactly. The existing participant screen uses the same ordered question and option projection. No submission is accepted.",
+      "limits": "Pure structural preparation, no freeze or submission authority.",
+      "source_ids": [
+        "presented",
+        "presented_test",
+        "progress"
       ]
     }
   ],
@@ -1179,6 +1235,7 @@
   },
   "proof_limitations": [
     "Independent AC082, exact hosted CI and resulting-main review remain open. No release, real participants/providers, final submission, scoring or consumption.",
-    "The optional local Chrome proof covers both languages, real password sign-in, keyboard Back/Next focus, one narrow text-zoom check, a deliberately dropped post-commit reply, the reconnect notice and authoritative progress check, and a fresh browser on a separate BEAM. It does not claim complete accessibility certification or provider behavior."
+    "The optional local Chrome proof covers both languages, real password sign-in, keyboard Back/Next focus, one narrow text-zoom check, a deliberately dropped post-commit reply, the reconnect notice and authoritative progress check, and a fresh browser on a separate BEAM. It does not claim complete accessibility certification or provider behavior.",
+    "WELL-368 checks a current pinned synthetic presentation, not a historical snapshot or proof of an accepted submission. The future owner must recheck attempt, revision, deadline, claim, purpose and access, and atomically freeze with the durable report obligation; no new route or official scoring is enabled."
   ]
 }
