@@ -1,0 +1,32 @@
+# FP-004 and FP-005 disposable workspace
+
+Use a trusted single-user workstation. All five loopback consoles are available to the local operator. The synthetic roles demonstrate different operations and cannot establish independent human approval. Never enter personal data. Menus and energy values are fictional examples, unsuitable for dietary use.
+
+Run from the repository root after DevCore doctor passes. Use a free disposable database port.
+
+```bash
+FP005_WORKSPACE=1 FP005_SERVE=1 bash tools/disposable_test.sh 55592 -- mix test test/fp005_lab/workspace_test.exs
+```
+
+Open the five addresses printed by the test. The workspace closes after 30 minutes. The wrapper removes its own database on exit. Refresh a tab after using a different role. Old forms are rejected.
+
+1. Save fictional titles in Editor. Open Review and approve both languages. Open Publish and publish the reviewed edition.
+2. In Participant select A, optionally exclude an ingredient and generate. Start the plan, record a check-in, pause, resume and change language or units. Reload to restore the saved choices.
+3. Select the sample reassessment and regenerate once. Expand the previous plan. Simulate a safety change, run the second fixture assessment and manually resume. A successor publication preserves the pinned title. Withdrawal suppresses current use.
+4. For the alternative journey, restart with a fresh disposable database. Choose B, request a refund and open Commerce to apply the synthetic correction. Reload Participant to see the acknowledged outcome.
+
+## Verification
+
+Run each row against a fresh database. The protocol scopes have single-use histories. Browser tests require Node, Playwright available to Node and its installed Chromium. Set NODE_PATH to the existing module directory when necessary.
+
+```bash
+bash tools/disposable_test.sh 55592 -- mix test test/fp004_lab test/fp005_lab --seed 0
+FP005_JOINT=1 bash tools/disposable_test.sh 55592 -- mix test test/fp005_lab/joint_journey_test.exs --seed 0
+for scenario in primary recovery health refund browser browser_refund; do
+  browser=0
+  case "$scenario" in browser*) browser=1;; esac
+  FP005_WORKSPACE=1 FP005_CASE="$scenario" FP005_BROWSER="$browser" bash tools/disposable_test.sh 55592 -- mix test test/fp005_lab/workspace_test.exs --seed 0 || exit 1
+done
+```
+
+The purchase, FP-004 observations, initial receipt, snapshots and synthetic correction use disposable PostgreSQL. The LAB records successful consumption inside its own locked workspace. Native Entitlements still reports the source held after generation. The refund path uses the existing TEST Commercial correction and entitlement closure. Approval, nutrition, reassessment, profile differences and protocol outcomes are controlled fixtures. This harness supplies no production route or approved clinical methodology.

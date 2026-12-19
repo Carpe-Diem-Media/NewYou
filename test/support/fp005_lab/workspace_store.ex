@@ -101,7 +101,9 @@ defmodule FP005Lab.WorkspaceStore do
         end
       end,
       nil,
-      %{type: :custom, metadata: %{}}, rollback_on_error?: true)
+      %{type: :custom, metadata: %{}},
+      rollback_on_error?: true
+    )
     |> case do
       {:ok, :stale} -> {:error, :stale}
       {:error, reason} when is_atom(reason) -> {:error, reason}
