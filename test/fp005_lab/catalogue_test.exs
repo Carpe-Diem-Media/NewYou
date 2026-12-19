@@ -63,4 +63,50 @@ defmodule FP005Lab.CatalogueTest do
     assert {:ok, second} = Catalogue.compose(changed)
     refute first.digest == second.digest
   end
+
+  test "only the exact synthetic catalogue, goal and approved substitution qualify" do
+    input = Catalogue.example(snapshot())
+    [a, b] = input.recipes
+    [ca, cb] = input.composition.catalogue
+
+    for bad <- [
+          %{input | recipes: [a, a]},
+          Map.put(input, :unapproved_override, true),
+          put_in(input.snapshot.locales.af.id, " "),
+          put_in(input, [:snapshot, :locales, :fr], input.snapshot.locales.en),
+          %{input | substitutions: input.substitutions ++ input.substitutions},
+          put_in(input.goal.id, "other"),
+          put_in(input.snapshot.locales.af.id, "en-1"),
+          put_in(input.composition.catalogue, [ca, ca]),
+          put_in(input.composition.catalogue, [ca, %{cb | locales: ["en"]}]),
+          %{
+            input
+            | recipes: [a, %{b | version: "foreign"}],
+              composition: %{input.composition | catalogue: [ca, %{cb | version: "foreign"}]}
+          },
+          put_in(input.composition.pins.input, "foreign")
+          |> put_in([:composition, :input_version], "foreign")
+        ],
+        do: assert({:error, _} = Catalogue.compose(bad))
+  end
+
+  test "display language and unordered options do not change the approved witness" do
+    input = Catalogue.example(snapshot())
+    assert {:ok, w} = Catalogue.compose(input)
+    c = input.composition
+
+    reordered = %{
+      c
+      | locale: "af",
+        slots: Enum.map(Enum.reverse(c.slots), &%{&1 | options: Enum.reverse(&1.options)}),
+        catalogue: Enum.map(Enum.reverse(c.catalogue), &%{&1 | locales: Enum.reverse(&1.locales)})
+    }
+
+    assert {:ok, ^w} =
+             Catalogue.compose(%{
+               input
+               | recipes: Enum.reverse(input.recipes),
+                 composition: reordered
+             })
+  end
 end

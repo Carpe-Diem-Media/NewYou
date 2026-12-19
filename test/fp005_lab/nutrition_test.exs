@@ -2,6 +2,20 @@ defmodule FP005Lab.NutritionTest do
   use ExUnit.Case, async: true
   alias FP005Lab.{Catalogue, Editorial, Nutrition}
 
+  test "four-meal fixtures respect the same exclusions and include the complete shopping list" do
+    input = Catalogue.example(Editorial.example())
+    opts = %{unit: :kj, excluded_ingredients: ["apple"], meals: 4}
+    assert {:ok, week} = Nutrition.compose(input, opts)
+    assert Enum.all?(week.days, &(length(&1.meals) == 4))
+    assert Enum.all?(week.days, &(&1.recipe == "recipe-b"))
+    assert Enum.find(week.shopping, &(&1.id == "pear")).grams == 14 * 90
+    refute Enum.any?(week.shopping, &(&1.id == "apple"))
+    assert {:ok, three} = Nutrition.compose(input, %{opts | meals: 3})
+    refute three.digest == week.digest
+    assert {:error, _} = Nutrition.compose(input, %{opts | meals: 2})
+    assert {:error, _} = Nutrition.compose(input, Map.put(opts, :fasting, true))
+  end
+
   test "seven deterministic days have three bilingual meals and unit totals" do
     input = Catalogue.example(Editorial.example())
     assert {:ok, result} = Nutrition.compose(input, %{unit: :kcal, excluded_ingredients: []})
@@ -61,5 +75,61 @@ defmodule FP005Lab.NutritionTest do
     assert Enum.all?(week.days, fn day ->
              Enum.all?(day.meals, fn meal -> meal.method.en != "" and meal.method.af != "" end)
            end)
+  end
+
+  test "exact constraints survive rotation and equivalent display projections" do
+    input = Catalogue.example(Editorial.example())
+    opts = %{unit: :kcal, excluded_ingredients: ["apple", "oats"]}
+    assert {:ok, a} = Nutrition.compose(input, opts)
+
+    assert {:ok, b} =
+             Nutrition.compose(put_in(input.composition.locale, "af"), %{
+               unit: :kj,
+               excluded_ingredients: ["oats", "apple"]
+             })
+
+    assert a.digest == b.digest
+    assert a.provenance == b.provenance
+    assert {:ok, c} = Nutrition.compose(input, %{opts | excluded_ingredients: ["apple"]})
+    assert a.days == c.days
+    refute a.digest == c.digest
+
+    for day <- a.days,
+        meal <- day.meals,
+        id <- meal.ingredients,
+        do: refute(id in opts.excluded_ingredients)
+
+    assert {:error, _} =
+             Nutrition.compose(input, %{opts | excluded_ingredients: ["apple", "apple"]})
+
+    assert {:error, _} =
+             Nutrition.compose(
+               put_in(input.composition.forbidden, ["recipe-a", "recipe-a"]),
+               opts
+             )
+  end
+
+  test "each ingredient has a bilingual measured portion and totals sum rounded meals" do
+    input = Catalogue.example(Editorial.example())
+
+    for unit <- [:kcal, :kj] do
+      assert {:ok, week} = Nutrition.compose(input, %{unit: unit, excluded_ingredients: []})
+      assert week.energy == %{unit: unit, value: Enum.sum_by(week.days, & &1.energy.value)}
+
+      for day <- week.days do
+        values = if day.recipe == "recipe-a", do: [300, 350, 280], else: [260, 410, 310]
+        expected = if unit == :kj, do: Enum.map(values, &round(&1 * 4.184)), else: values
+        assert Enum.map(day.meals, & &1.energy.value) == expected
+
+        for meal <- day.meals do
+          assert Enum.map(meal.portions, & &1.id) == meal.ingredients
+
+          for p <- meal.portions do
+            assert p.grams > 0
+            assert p.en != "" and p.af != ""
+          end
+        end
+      end
+    end
   end
 end
