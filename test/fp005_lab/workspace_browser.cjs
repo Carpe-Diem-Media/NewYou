@@ -44,6 +44,18 @@ let step = "launch";
     await publish();
     step="participant";
     await page.goto(participant);
+    async function rejectedForm(selector, field, value, message) {
+      const form = page.locator('[data-action="'+selector+'"]');
+      await form.locator('[name="'+field+'"]').evaluate((el,value)=>{
+        if (el.tagName === 'SELECT') el.add(new Option(value,value));
+        el.value=value;
+      },value);
+      const [response] = await Promise.all([page.waitForNavigation(),form.locator('button').click()]);
+      assert.equal(response.status(),422);
+      assert.match(await page.locator('[role=status]').textContent(),message);
+    }
+    step='invalid intake';
+    await rejectedForm('intake','exclude','unknown',/not allowed or invalid/);
     const stale = await browser.newPage();
     await stale.goto(participant);
     await act(page,'intake');
@@ -73,6 +85,7 @@ let step = "launch";
     assert.equal(await page.locator('form[data-action="regenerate"]').count(),0);
     await act(page,'safety_update');
     assert.equal(await page.locator('.day').count(),0);
+    await rejectedForm('correct_observation','action','recheck',/Korrigeer/);
     await act(page,'correct_observation');
     await act(page,'recheck');
     await act(page,'resume');

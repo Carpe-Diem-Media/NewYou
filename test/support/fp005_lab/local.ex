@@ -93,7 +93,20 @@ defmodule FP005Lab.Local do
          {:ok, _} <- unboxed(fn -> Workspace.command(ctx, role, n, params) end) do
       conn |> put_resp_header("location", "/") |> send_resp(303, "")
     else
-      _ -> render(conn, ctx, role, key, 409)
+      {:error, :stale} ->
+        render(conn, ctx, role, key, 409)
+
+      {:error, :correction_required} ->
+        render(conn, ctx, role, key, :correction_required)
+
+      {:error, reason} when reason in [:unavailable, :write_failed] ->
+        render(conn, ctx, role, key, 503)
+
+      {:error, _} ->
+        render(conn, ctx, role, key, 422)
+
+      _ ->
+        send_resp(conn, 403, "")
     end
   end
 
@@ -108,7 +121,9 @@ defmodule FP005Lab.Local do
             })
           )
 
-        conn |> put_resp_content_type("text/html") |> send_resp(status, html)
+        conn
+        |> put_resp_content_type("text/html")
+        |> send_resp(if(status == :correction_required, do: 422, else: status), html)
 
       _ ->
         send_resp(conn, 403, "")
@@ -119,6 +134,24 @@ defmodule FP005Lab.Local do
     if view.locale == :af,
       do: "Nie gestoor nie. Gaan die huidige weergawe na.",
       else: "Changes weren’t saved. Check the current version."
+  end
+
+  defp message(:correction_required, view) do
+    if view.locale == :af,
+      do: "Korrigeer die waarneming voor die volgende beoordeling.",
+      else: "Correct the observation before reassessment."
+  end
+
+  defp message(422, view) do
+    if view.locale == :af,
+      do: "Die keuse is ongeldig of word nie toegelaat nie.",
+      else: "This choice is not allowed or invalid. Check your selection."
+  end
+
+  defp message(503, view) do
+    if view.locale == :af,
+      do: "Tydelik onbeskikbaar. Gaan die huidige status na voor jy weer probeer.",
+      else: "Temporarily unavailable. Check the current status before retrying."
   end
 
   defp message(_status, _view), do: nil
