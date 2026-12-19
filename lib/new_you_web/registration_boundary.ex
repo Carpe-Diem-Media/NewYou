@@ -68,6 +68,33 @@ defmodule NewYouWeb.RegistrationBoundary do
   end
 
   if Mix.env() == :test do
+    # Check the original method before Plug.Head rewrites it to GET. Prefetch
+    # must not count as intentional Session activity.
+    def call(%{request_path: "/account/" <> _} = conn, _opts) do
+      conn =
+        conn
+        |> Plug.Conn.put_resp_header("cache-control", "no-store")
+        |> Plug.Conn.put_resp_header("referrer-policy", "no-referrer")
+        |> Plug.Conn.put_resp_header(
+          "content-security-policy",
+          "default-src 'none'; style-src 'self'; font-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'"
+        )
+
+      if conn.method == "GET" and conn.request_path in ["/account/profile", "/account/security"] and
+           conn.query_string in ["locale=en", "locale=af"] and
+           Enum.all?(
+             ["purpose", "sec-purpose", "x-moz"],
+             &(Plug.Conn.get_req_header(conn, &1) == [])
+           ) do
+        NewYou.Repo.without_query_telemetry(fn ->
+          dispatch_browser_request(conn, :show, NewYouWeb.AccountWorkspaceController)
+        end)
+      else
+        fail_closed_response(conn, 404)
+      end
+      |> scrub_support_response()
+    end
+
     def call(%{path_info: ["operations", "methodology" | _]} = conn, opts),
       do: protected_form(conn, opts, "/operations/methodology", 8192)
 

@@ -11,6 +11,7 @@ defmodule NewYouWeb.Dashboard do
   attr :title, :string, required: true
   attr :links, :list, required: true
   attr :language, :string, default: "en"
+  attr :static_navigation, :boolean, default: false
   slot :badge
   slot :tools
   slot :inner_block, required: true
@@ -21,6 +22,7 @@ defmodule NewYouWeb.Dashboard do
       <a class="desk__skip" href="#workspace">{word(@language, "Skip to content", "Gaan na inhoud")}</a>
       <header class="desk__bar">
         <button
+          :if={!@static_navigation}
           class="desk__toggle"
           aria-controls="destinations"
           aria-expanded="true"
@@ -42,6 +44,7 @@ defmodule NewYouWeb.Dashboard do
               {"light", "hero-sun", word(@language, "Light", "Lig")}
             ]
           }
+          :if={!@static_navigation}
           class="desk__theme"
           phx-click={JS.dispatch("phx:set-theme")}
           data-phx-theme={theme}
