@@ -23,7 +23,7 @@ defmodule FP005Lab.Intake do
 
     with true <-
            stage in ["save", "submit"] and meals in ["3", "4"] and
-             excluded in ["", "oats", "yogurt"],
+             excluded in ["", "oats", "yogurt", "both"],
          {:ok, event} <- save_answer(ctx, s.answer, choice),
          {:ok, basis} <- FP004Lab.fixture_basis(ctx.subject, ctx.health) do
       saved = %{s | draft: draft, answer: event.id, basis: digest(basis), status: :intake}
@@ -73,12 +73,17 @@ defmodule FP005Lab.Intake do
          | status: status,
            decision: d.id,
            meals: String.to_integer(s.draft.meals),
-           excluded: if(s.draft.excluded == "", do: [], else: [s.draft.excluded]),
+           excluded: exclusions(s.draft.excluded),
+           generation: %{s.generation | failures: 0},
            request: request,
            facts: facts
        }}
     end
   end
+
+  defp exclusions("both"), do: ["oats", "yogurt"]
+  defp exclusions(""), do: []
+  defp exclusions(value), do: [value]
 
   def return_intake(%{status: :professional_review} = s, ctx) do
     with true <- s.editorial.actors.safety == ctx.staff.safety,

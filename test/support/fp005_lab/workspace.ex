@@ -7,6 +7,7 @@ defmodule FP005Lab.Workspace do
   alias FP005Lab.{
     WorkspaceStore,
     EditorialWorkflow,
+    Generation,
     Nutrition,
     Catalogue,
     Lifecycle,
@@ -44,6 +45,7 @@ defmodule FP005Lab.Workspace do
       entitlement: :held,
       request: nil,
       facts: [],
+      generation: Generation.new(),
       refund: nil,
       election:
         FP005Lab.EarlyElection.new(
@@ -269,6 +271,28 @@ defmodule FP005Lab.Workspace do
     end)
   end
 
+  # Only the disposable worker harness can inject faults or reconcile a lost worker.
+  # Browser requests cannot set an attempt outcome or reset a retry budget.
+  def claim(ctx, version, id) when is_integer(version) do
+    WorkspaceStore.run(ctx, version, fn s, _ ->
+      with :ok <- eligible(s, ctx), do: Generation.start(s, id)
+    end)
+  end
+
+  def finish_attempt(ctx, version, id, outcome)
+      when is_integer(version) and
+             outcome in [:compose, :unavailable, :interrupted, :invalid_fixture] do
+    WorkspaceStore.run(ctx, version, fn s, _ ->
+      if Generation.current?(s, id), do: execute(s, ctx, outcome), else: {:error, :denied}
+    end)
+  end
+
+  def resume_generation(ctx, version, request) when is_integer(version) do
+    WorkspaceStore.run(ctx, version, fn s, _ ->
+      with :ok <- eligible(s, ctx), do: Generation.resume(s, request)
+    end)
+  end
+
   def command(ctx, :commerce, v, %{"action" => "settle"}) when is_integer(v), do: settle(ctx, v)
 
   def command(ctx, role, v, %{"action" => action} = params)
@@ -319,8 +343,9 @@ defmodule FP005Lab.Workspace do
        when status in [:intake, :incomplete],
        do: FP005Lab.Intake.submit(s, ctx, params)
 
-  defp apply_command(%{status: :ready} = s, _, "revise", _) do
-    old = Map.take(s, [:request, :basis, :decision, :excluded, :meals])
+  defp apply_command(%{status: status} = s, _, "revise", _)
+       when status in [:ready, :unfulfillable, :generation_error, :delayed] do
+    old = Map.take(s, [:status, :request, :basis, :decision, :excluded, :meals])
     {:ok, %{s | status: :intake, request: nil, superseded: [old | s.superseded]}}
   end
 
@@ -422,33 +447,13 @@ defmodule FP005Lab.Workspace do
     end
   end
 
-  defp apply_command(%{status: :ready, entitlement: :held} = s, ctx, "refund", _),
-    do: refund(s, ctx)
+  defp apply_command(%{status: status, entitlement: :held} = s, ctx, "refund", _)
+       when status in [:ready, :unfulfillable, :generation_error, :delayed, :generating],
+       do: refund(s, ctx)
 
   defp apply_command(%{status: :ready, entitlement: :held} = s, ctx, "generate", _) do
-    with :ok <- eligible(s, ctx),
-         {:ok, delivery, menus} <- compose(s, ctx, "recipe-a"),
-         {:ok, id} <-
-           Receipt.record(
-             {ctx.subject, ctx.health.right, ctx.grant, s.decision,
-              hash({s.request, s.basis, delivery.plan})}
-           ),
-         {:ok, life} <- Lifecycle.new(Map.put(delivery, :receipt_id, id)),
-         :ok <- NewYou.Entitlements.LabFulfilment.consume(ctx, s, id, delivery.plan) do
-      {:ok,
-       %{
-         s
-         | status: :delivered,
-           generated_at: System.system_time(:second),
-           facts: [
-             fact(:attempt, s.request, Ecto.UUID.generate()),
-             fact(:delivery, s.request, id) | s.facts
-           ],
-           lifecycle: life,
-           entitlement: {:consumed, id},
-           menus: %{delivery.plan => menus},
-           history: [delivery.plan]
-       }}
+    with {:ok, started} <- Generation.start(s, Ecto.UUID.generate()) do
+      execute(started, ctx, :compose)
     end
   end
 
@@ -481,6 +486,46 @@ defmodule FP005Lab.Workspace do
   end
 
   defp apply_command(_, _, _, _), do: {:error, :denied}
+
+  defp execute(s, _, outcome) when outcome in [:interrupted, :unavailable],
+    do: {:ok, Generation.finish(s, outcome)}
+
+  defp execute(s, ctx, outcome) do
+    with :ok <- eligible(s, ctx) do
+      input = if outcome == :invalid_fixture, do: %{s | meals: 0}, else: s
+
+      case compose(input, ctx, "recipe-a") do
+        {:ok, delivery, menus} -> deliver(s, ctx, delivery, menus)
+        {:error, :infeasible} -> {:ok, Generation.finish(s, :unfulfillable)}
+        {:error, _} -> {:ok, Generation.finish(s, :invariant)}
+      end
+    end
+  end
+
+  defp deliver(s, ctx, delivery, menus) do
+    with {:ok, id} <-
+           Receipt.record(
+             {ctx.subject, ctx.health.right, ctx.grant, s.decision,
+              hash({s.request, s.basis, delivery.plan})}
+           ),
+         {:ok, life} <- Lifecycle.new(Map.put(delivery, :receipt_id, id)),
+         :ok <- NewYou.Entitlements.LabFulfilment.consume(ctx, s, id, delivery.plan) do
+      {:ok,
+       %{
+         Generation.finish(s, :delivered)
+         | generated_at: System.system_time(:second),
+           facts: [
+             fact(:delivery, s.request, id) | s.facts
+           ],
+           lifecycle: life,
+           entitlement: {:consumed, id},
+           menus: %{delivery.plan => menus},
+           history: [delivery.plan]
+       }}
+    end
+  end
+
+  defp refund(%{status: :generating} = s, ctx), do: refund(Generation.finish(s, :cancelled), ctx)
 
   defp refund(s, ctx) do
     {:ok,

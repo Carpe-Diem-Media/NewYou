@@ -32,6 +32,19 @@ defmodule FP005Lab.ScreensTest do
     assert af =~ ~s(lang="af")
   end
 
+  test "unfinished generation preserves the unused remedy without a second generation control" do
+    for status <- [:generating, :delayed, :generation_error, :unfulfillable],
+        locale <- [:en, :af] do
+      html = FP005Lab.Screens.render(view(%{status: status, locale: locale}))
+      assert html =~ ~s(value="refund")
+      refute html =~ ~s(value="generate")
+      refute html =~ ~s(value="activate")
+
+      if status == :delayed,
+        do: assert(html =~ if(locale == :en, do: "delayed", else: "vertraag"))
+    end
+  end
+
   test "escapes supplied content and shows active controls and meals" do
     html =
       FP005Lab.Screens.render(

@@ -27,7 +27,8 @@ bash tools/disposable_test.sh 55592 -- mix test test/fp004_lab test/fp005_lab --
 FP005_JOINT=1 bash tools/disposable_test.sh 55592 -- mix test test/fp005_lab/joint_journey_test.exs --seed 0
 FP005_PAID_BURST=1 bash tools/disposable_test.sh 55592 -- mix test test/fp005_lab/paid_burst_test.exs --seed 0
 FP005_DELETION=1 bash tools/disposable_test.sh 55592 -- mix test test/fp005_lab/paid_deletion_test.exs --seed 0
-for scenario in primary routes publication fulfilment recovery health refund usage expiry race refund_race purchases browser browser_routes browser_refund browser_pair; do
+FP005_GENERATION=1 bash tools/disposable_test.sh 55592 -- mix test test/fp005_lab/generation_recovery_test.exs --seed 0
+for scenario in primary routes publication fulfilment recovery health refund usage expiry race refund_race purchases browser browser_infeasible browser_routes browser_refund browser_pair; do
   browser=0
   case "$scenario" in browser*) browser=1;; esac
   FP005_WORKSPACE=1 FP005_CASE="$scenario" FP005_BROWSER="$browser" bash tools/disposable_test.sh 55592 -- mix test test/fp005_lab/workspace_test.exs --seed 0 || exit 1
@@ -38,3 +39,6 @@ The purchase, FP-004 observations, initial receipt, snapshots and synthetic corr
 
 
 The burst test uses six workers and two purchases. Its timings describe this local run only. The deletion test exercises pending access refusal, cancellation, interrupted completion, replay and an owed refund. A completed deletion removes the private workspace snapshot. The disposable fixture retains a tombstone and separate receipt evidence. It does not define production retention periods or implement erasure across the full platform.
+
+
+To exercise infeasibility, select A and exclude both oats and yogurt. Neither fictional set can satisfy the request. No plan appears. Revise the choices to start a separate request or use the unused-right refund. The generation test also interrupts a worker after its claim commits. Two failed attempts exhaust the fixture budget and record an alert in the workspace. Only the TEST worker interface can reconcile or resume processing. The test does not provision an operational queue, notification channel or real-world retry budget.
