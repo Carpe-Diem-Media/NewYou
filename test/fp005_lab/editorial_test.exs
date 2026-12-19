@@ -1,0 +1,61 @@
+defmodule FP005Lab.EditorialTest do
+  use ExUnit.Case, async: true
+  alias FP005Lab.{ContentCompatibility, Editorial}
+
+  @editor %{id: "editor", role: :editor, scope: "item"}
+  @reviewer %{id: "reviewer", role: :reviewer, scope: "item"}
+  @publisher %{id: "publisher", role: :publisher, scope: "item"}
+
+  test "draft revision fencing, exact cuts and paired approvals" do
+    state = Editorial.new("item")
+
+    assert {:error, :forbidden} =
+             Editorial.save(state, %{revision: 0}, %{@editor | scope: "other"})
+
+    assert {:ok, state} = Editorial.save(state, %{revision: 0}, @editor)
+    assert {:error, :stale} = Editorial.save(state, %{revision: 0}, @editor)
+    assert {:ok, state} = Editorial.cut(state, 1, "shared-1", "en-1", "af-1", @editor)
+    assert {:ok, state} = Editorial.approve(state, "shared-1", :en, @reviewer)
+    assert {:error, :ineligible} = Editorial.schedule(state, "shared-1", nil, 10, @publisher)
+    assert {:ok, state} = Editorial.approve(state, "shared-1", :af, @reviewer)
+    assert {:ok, state} = Editorial.schedule(state, "shared-1", nil, 10, @publisher)
+    assert {:error, :not_due} = Editorial.execute(state, 9)
+    assert {:ok, state} = Editorial.execute(state, 10)
+
+    assert {:ok, %{shared: "shared-1", en: "en-1", af: "af-1"}} =
+             ContentCompatibility.pin(state.current)
+
+    assert {:ok, ^state} = Editorial.execute(state, 10)
+  end
+
+  test "stale approval blocks scheduled activation without replacing current" do
+    state = Editorial.example_state()
+    assert {:ok, state} = Editorial.save(state, %{revision: 1}, @editor)
+    assert {:ok, state} = Editorial.cut(state, 2, "shared-2", "en-2", "af-2", @editor)
+    assert {:ok, state} = Editorial.approve(state, "shared-2", :en, @reviewer)
+    assert {:ok, state} = Editorial.approve(state, "shared-2", :af, @reviewer)
+    assert {:ok, state} = Editorial.schedule(state, "shared-2", "shared-1", 20, @publisher)
+    assert {:ok, state} = Editorial.revoke(state, "shared-2", :af, @reviewer)
+    assert {:error, :ineligible} = Editorial.execute(state, 20)
+    assert state.current.shared == "shared-1"
+  end
+
+  test "correction and withdrawal require exact current target and replay converges" do
+    state = Editorial.example_state()
+    assert {:error, :stale} = Editorial.withdraw(state, "wrong", "w1", @publisher)
+    assert {:ok, withdrawn} = Editorial.withdraw(state, "shared-1", "w1", @publisher)
+    assert withdrawn.current == nil
+    assert {:ok, ^withdrawn} = Editorial.withdraw(withdrawn, "shared-1", "w1", @publisher)
+    assert {:error, :stale} = Editorial.withdraw(withdrawn, "shared-1", "w2", @publisher)
+    assert {:error, :forbidden} = Editorial.withdraw(state, "shared-1", "w1", @reviewer)
+    assert {:ok, state} = Editorial.save(state, %{revision: 1}, @editor)
+    assert {:ok, state} = Editorial.cut(state, 2, "shared-2", "en-2", "af-2", @editor)
+    assert {:ok, state} = Editorial.approve(state, "shared-2", :en, @reviewer)
+    assert {:ok, state} = Editorial.approve(state, "shared-2", :af, @reviewer)
+    assert {:ok, state} = Editorial.schedule(state, "shared-2", "shared-1", 20, @publisher)
+    assert {:ok, state} = Editorial.execute(state, 20)
+    assert {:error, :stale} = Editorial.withdraw(state, "shared-1", "old-correction", @publisher)
+    assert state.current.shared == "shared-2"
+    assert Enum.find(state.history, &(&1.shared == "shared-1")).current == false
+  end
+end
