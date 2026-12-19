@@ -492,7 +492,44 @@ defmodule NewYouWeb.RegistrationControllerTest do
         assert link_target(html, browse_label) == "/?locale=#{locale}#launch-heading"
         assert link_target(html, home_label) == "/?locale=#{locale}"
         refute link_target(html, browse_label) == link_target(html, home_label)
-        assert html =~ ~r/<a href="\/\?locale=#{locale}" class="[^"]*whitespace-nowrap/
+        dom = LazyHTML.from_document(html)
+        pending = LazyHTML.query(dom, ~s(main[data-design-pilot="registration-pending"]))
+        assert Enum.count(pending) == 1
+        assert Enum.count(LazyHTML.query(pending, "h1#pending-heading")) == 1
+
+        assert Enum.count(
+                 LazyHTML.query(
+                   pending,
+                   "article[aria-labelledby='resend-heading'] h2#resend-heading"
+                 )
+               ) == 1
+
+        assert LazyHTML.query(pending, "dl dd") |> LazyHTML.text() |> String.trim() ==
+                 registration["email"]
+
+        form = LazyHTML.query(pending, "form#verification-resend-form")
+        assert LazyHTML.attribute(form, "action") == ["/verification/resend"]
+        assert LazyHTML.attribute(form, "method") == ["post"]
+
+        assert LazyHTML.query(form, "input[name='_csrf_token']") |> LazyHTML.attribute("value") !=
+                 []
+
+        assert LazyHTML.query(form, "input[name='resend[preferred_language]']")
+               |> LazyHTML.attribute("value") == [locale]
+
+        assert LazyHTML.query(form, "input[name='resend[email]']") |> LazyHTML.attribute("value") ==
+                 [registration["email"]]
+
+        assert LazyHTML.query(form, "input[name='resend[operation_id]']")
+               |> LazyHTML.attribute("value") != []
+
+        assert Enum.count(LazyHTML.query(form, "button.ds-design-button[type=submit]")) == 1
+        assert Enum.count(LazyHTML.query(pending, "a.ds-design-link")) == 2
+
+        assert Enum.count(LazyHTML.query(pending, "[data-registration-submitted][role=status]")) ==
+                 1
+
+        refute html =~ "whitespace-nowrap"
       end
     end
 
@@ -962,9 +999,13 @@ defmodule NewYouWeb.RegistrationControllerTest do
   end
 
   defp link_target(html, label) do
-    pattern = ~r/<a href="([^"]+)"[^>]*>\s*#{Regex.escape(label)}\s*<\/a>/s
+    link =
+      html
+      |> LazyHTML.from_document()
+      |> LazyHTML.query("a")
+      |> Enum.find(fn link -> String.trim(LazyHTML.text(link)) == label end)
 
-    case Regex.run(pattern, html, capture: :all_but_first) do
+    case link && LazyHTML.attribute(link, "href") do
       [target] -> target
       _ -> flunk("expected a link for #{inspect(label)}")
     end
