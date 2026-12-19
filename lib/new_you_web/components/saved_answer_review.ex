@@ -43,7 +43,7 @@ if Mix.env() == :test do
             <h2>{@heading}</h2>
             <dl class="space-y-design-sm">
               <div :for={{question, answer} <- @rows} class="break-words">
-                <dt class="font-semibold">{question}</dt>
+                <dt class="font-design-bold">{question}</dt>
                 <dd>{answer}</dd>
               </div>
             </dl>
