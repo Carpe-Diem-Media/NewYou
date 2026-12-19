@@ -26,29 +26,26 @@ if Mix.env() == :test do
 
     @doc "Prepare the exact validated fictional value; do not perform or acknowledge a submission."
     @spec prepare(term(), term(), term(), term(), term()) :: {:ok, t()} | {:error, :unavailable}
-    def prepare(
-          subject,
-          binding,
-          locale,
-          revision,
-          %{revision: revision, answers: answers} = saved
-        )
-        when is_integer(revision) and revision >= 0 and not is_map_key(saved, :__struct__) do
-      case PresentedQuestions.validate_complete(subject, binding, locale, saved) do
-        :ok ->
-          {:ok,
-           %__MODULE__{
-             pin: Map.take(binding, [:id, :version, :digest]),
-             locale: locale,
-             revision: revision,
-             scored_answers: answers
-           }}
-
-        _ ->
-          @unavailable
+    def prepare(subject, binding, locale, revision, saved) do
+      with {:ok, _rows} <- review(subject, binding, locale, revision, saved) do
+        {:ok,
+         %__MODULE__{
+           pin: Map.take(binding, [:id, :version, :digest]),
+           locale: locale,
+           revision: revision,
+           scored_answers: saved.answers
+         }}
       end
     end
 
-    def prepare(_, _, _, _, _), do: @unavailable
+    @doc "Read the exact fictional saved revision as labels, not IDs or submission state."
+    @spec review(term(), term(), term(), term(), term()) ::
+            {:ok, [{String.t(), String.t()}]} | {:error, :unavailable}
+    def review(subject, binding, locale, revision, %{revision: revision} = saved)
+        when is_integer(revision) and revision >= 0 and not is_map_key(saved, :__struct__) do
+      PresentedQuestions.review(subject, binding, locale, saved)
+    end
+
+    def review(_, _, _, _, _), do: @unavailable
   end
 end
