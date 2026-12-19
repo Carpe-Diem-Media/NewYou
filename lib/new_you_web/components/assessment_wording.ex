@@ -98,7 +98,7 @@ defmodule NewYouWeb.AssessmentWording do
   @doc "Apply wording only to the supplied latest draft; retain it unchanged on error."
   @spec edit(AssessmentDraft.t(), term()) ::
           {:ok, AssessmentDraft.t()} | {:error, :invalid_draft | :stale_draft}
-  def edit(%AssessmentDraft{} = draft, %{
+  def edit(draft, %{
         "wording" => %{"revision" => expected, "question" => qid, "en" => en, "af" => af} = change
       })
       when map_size(change) == 4 and is_binary(expected) and is_binary(qid) do
