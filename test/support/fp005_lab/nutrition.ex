@@ -102,11 +102,7 @@ defmodule FP005Lab.Nutrition do
          true <-
            Enum.uniq(excluded) == excluded and Enum.all?(excluded, &Map.has_key?(@portions, &1)),
          {:ok, original} <- Catalogue.compose(input) do
-      sets =
-        if count == 3,
-          do: @meals,
-          else: Map.new(@meals, fn {id, meals} -> {id, meals ++ [@fourth[id]]} end)
-
+      sets = meal_sets(count)
       blocked = for {id, meals} <- sets, Enum.any?(meals, &excluded?(&1, excluded)), do: id
       forbidden = Enum.uniq(input.composition.forbidden ++ blocked)
       constrained = put_in(input.composition.forbidden, forbidden)
@@ -133,6 +129,9 @@ defmodule FP005Lab.Nutrition do
   end
 
   def compose(_, _), do: {:error, :invalid_fixture}
+
+  defp meal_sets(3), do: @meals
+  defp meal_sets(4), do: Map.new(@meals, fn {id, meals} -> {id, meals ++ [@fourth[id]]} end)
 
   # Vary only the two approved fixture sets. Validate original substitutions
   # before narrowing any slot so an invalid alternative cannot disappear.
