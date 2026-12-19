@@ -1,7 +1,8 @@
 if Mix.env() == :test do
   defmodule NewYou.Temperament.Progress do
     @moduledoc false
-    alias NewYou.{Entitlements, Temperament.Candidate}
+    alias NewYou.Entitlements
+    alias NewYou.Temperament.{Candidate, PresentedQuestions}
     @denied {:error, :unavailable}
 
     def valid?(%{binding: binding, locale: locale, revision: n, change: change} = input)
@@ -29,25 +30,12 @@ if Mix.env() == :test do
     end
 
     def presentation(row, binding) do
-      with {:ok, %{digest: digest, subject: subject}} <-
-             Ash.get(Candidate, row.candidate_id, authorize?: false),
-           true <- digest == binding.digest,
-           variants when is_map(variants) <- subject[row.locale] do
-        {:ok, Enum.map(subject["scored"], &question(variants, &1))}
+      with {:ok, candidate} <- Ash.get(Candidate, row.candidate_id, authorize?: false),
+           true <- candidate.id == binding.id and candidate.digest == binding.digest do
+        PresentedQuestions.render(candidate.subject, binding, row.locale)
       else
         _ -> @denied
       end
-    end
-
-    defp question(variants, id) do
-      %{"text" => label, "options" => options} = Map.fetch!(variants, id)
-
-      choices =
-        options
-        |> Enum.sort_by(&elem(&1, 0))
-        |> Enum.map(fn {key, %{"text" => text}} -> {key, text} end)
-
-      %{id: id, label: label, options: choices}
     end
 
     def save(row, right, binding, input, at) do
