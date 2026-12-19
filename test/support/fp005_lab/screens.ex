@@ -235,7 +235,13 @@ defmodule FP005Lab.Screens do
               secondary={true}
             />
             <.action
-              :if={@view.status == :safety_hold}
+              :if={@view.status == :safety_hold and not @view.corrected}
+              view={@view}
+              action="correct_observation"
+              label={t(@view, "Correct the sample observation", "Korrigeer die voorbeeldwaarneming")}
+            />
+            <.action
+              :if={@view.status == :safety_hold and @view.corrected}
               view={@view}
               action="recheck"
               label={t(@view, "Run new fixture assessment", "Doen nuwe toetsassessering")}

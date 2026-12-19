@@ -59,6 +59,7 @@ let step = "launch";
     assert.equal(await page.locator('form[data-action="regenerate"]').count(),0);
     await act(page,'safety_update');
     assert.equal(await page.locator('.day').count(),0);
+    await act(page,'correct_observation');
     await act(page,'recheck');
     await act(page,'resume');
     await staff.goto(editor);

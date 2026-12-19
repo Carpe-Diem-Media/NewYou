@@ -39,6 +39,8 @@ defmodule FP005Lab.Workspace do
       menus: %{},
       history: [],
       credit: nil,
+      changed_event: nil,
+      corrected: false,
       generated_at: nil
     })
   end
@@ -129,6 +131,7 @@ defmodule FP005Lab.Workspace do
          title: if(visible, do: s.titles[s.lifecycle.library.delivery.pin.shared][locale]),
          previous: if(visible, do: previous(s, locale), else: []),
          history_count: if(visible, do: length(s.history), else: 0),
+         corrected: participant and s.corrected,
          safety_update: visible and s.protocol_version == 1,
          credit: if(visible, do: s.credit),
          message: nil
@@ -263,19 +266,41 @@ defmodule FP005Lab.Workspace do
   defp apply_command(%{status: :active, protocol_version: 1} = s, ctx, "safety_update", _) do
     with {:ok, basis} <- FP004Lab.fixture_basis(ctx.subject, ctx.health),
          true <- hash(basis) == s.basis,
-         {:ok, _} <-
+         {:ok, event} <-
            FP004Lab.write(ctx.subject, ctx.health, Demo.observation_input("synthetic-b")),
          {:ok, basis} <- FP004Lab.fixture_basis(ctx.subject, ctx.health),
          {:ok, life} <-
            Lifecycle.apply_action(s.lifecycle, :pause, %{plan: s.lifecycle.continuity.current}) do
-      {:ok, %{s | status: :safety_hold, basis: hash(basis), lifecycle: life}}
+      {:ok,
+       %{s | status: :safety_hold, changed_event: event.id, basis: hash(basis), lifecycle: life}}
     end
   end
+
+  defp apply_command(%{status: :safety_hold, corrected: false} = s, ctx, "correct_observation", _) do
+    input =
+      Map.merge(Demo.observation_input("synthetic-a"), %{
+        kind: :correction,
+        parent_id: s.changed_event
+      })
+
+    with {:ok, basis} <- FP004Lab.fixture_basis(ctx.subject, ctx.health),
+         true <- hash(basis) == s.basis,
+         {:ok, _} <- FP004Lab.write(ctx.subject, ctx.health, input),
+         {:ok, updated} <- FP004Lab.fixture_basis(ctx.subject, ctx.health) do
+      {:ok, %{s | basis: hash(updated), corrected: true}}
+    end
+  end
+
+  defp apply_command(%{status: :safety_hold, corrected: false}, _, "recheck", _),
+    do: {:error, :correction_required}
 
   # A distinct second TEST protocol decision is needed before manual resume.
   defp apply_command(%{status: :safety_hold} = s, ctx, "recheck", _) do
     with {:ok, basis} <- FP004Lab.fixture_basis(ctx.subject, ctx.health),
          true <- hash(basis) == s.basis,
+         {:ok, events} <- FP004Lab.history(ctx.subject, ctx.health),
+         %{kind: :correction, parent_id: parent, value: "synthetic-a"}
+         when parent == s.changed_event <- List.last(events),
          {:ok, _} <- Protocol.current_locked(:scope_impact, :owner_impact, 1, s.decision),
          :ok <-
            Protocol.approve(

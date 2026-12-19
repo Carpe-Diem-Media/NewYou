@@ -44,9 +44,19 @@ if System.get_env("FP005_WORKSPACE") == "1" do
 
             assert {:ok, %{status: :safety_hold, days: []}} = Workspace.view(ctx, :participant)
             assert {:error, _} = Workspace.command(ctx, :participant, 6, %{"action" => "resume"})
-            assert {:ok, 7} = Workspace.command(ctx, :participant, 6, %{"action" => "recheck"})
+
+            assert {:error, :correction_required} =
+                     Workspace.command(ctx, :participant, 6, %{"action" => "recheck"})
+
+            assert {:error, :denied} =
+                     Workspace.command(ctx, :participant, 6, %{"action" => "refund"})
+
+            assert {:ok, 7} =
+                     Workspace.command(ctx, :participant, 6, %{"action" => "correct_observation"})
+
+            assert {:ok, 8} = Workspace.command(ctx, :participant, 7, %{"action" => "recheck"})
             assert {:ok, %{status: :paused}} = Workspace.view(ctx, :participant)
-            assert {:ok, 8} = Workspace.command(ctx, :participant, 7, %{"action" => "resume"})
+            assert {:ok, 9} = Workspace.command(ctx, :participant, 8, %{"action" => "resume"})
 
           "refund" ->
             assert {:ok, 1} =

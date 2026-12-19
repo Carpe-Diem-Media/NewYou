@@ -78,7 +78,7 @@ defmodule FP005Lab.WorkspaceStore do
                )
                |> Ash.Query.lock(:for_update)
                |> Ash.read_one(authorize?: false),
-             true <- version == :read or row.version == version,
+             :ok <- if(version == :read or row.version == version, do: :ok, else: :stale),
              state = :erlang.binary_to_term(row.snapshot, [:safe]),
              {:ok, right_state} <- NewYou.FP004Lab.HeldRight.observe(ctx.session, ctx.grant),
              :ok <- allow_source(state, right_state),
@@ -95,7 +95,7 @@ defmodule FP005Lab.WorkspaceStore do
             end
           end
         else
-          false -> :stale
+          :stale -> :stale
           {:error, reason} when is_atom(reason) -> {:error, reason}
           _ -> {:error, :denied}
         end
