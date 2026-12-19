@@ -7,11 +7,12 @@
     "WELL-330",
     "WELL-333",
     "WELL-365",
-    "WELL-366"
+    "WELL-366",
+    "WELL-369"
   ],
   "implementation_revision": {
-    "git_sha": "e6247000fd58b29ab09cbd2186ed14df0db93836",
-    "semantics": "FP-003 VS-02 T01 through T03. Synthetic TEST only. The operator can inspect and act on exact versions. A disclosure admission records no participant use or delivery confirmation. WELL-365 also provides inert unit counting for pinned neutral packages, independent of operator and participant runtime. WELL-366 provides inert revision-checked editing of a pinned neutral package."
+    "git_sha": "68ba938f926b5bbffd5065c658bc4b051ad3c6c7",
+    "semantics": "FP-003 VS-02 T01 through T03. Synthetic TEST only. The operator can inspect and act on exact versions. A disclosure admission records no participant use or delivery confirmation. WELL-365 also provides inert unit counting for pinned neutral packages, independent of operator and participant runtime. WELL-366 provides inert revision-checked editing of a pinned neutral package. WELL-369 provides an unmounted, in-memory bilingual wording preview; it grants no authority."
   },
   "authoritative_domain": "Temperament",
   "sources": [
@@ -314,6 +315,18 @@
       "path": "test/new_you/temperament/assessment_draft_test.exs",
       "symbol": "changes both locale copies",
       "sha256": "356c1d2fc86c5e5879c182f66edaff51c8df93918f8de6d837d001024d534d7d"
+    },
+    {
+      "id": "wording_preview",
+      "path": "lib/new_you_web/components/assessment_wording.ex",
+      "symbol": "def editor(",
+      "sha256": "2a55877d84979f297b92048565ab3b33ab4ac03881fa719f366b17b6d55b0642"
+    },
+    {
+      "id": "wording_preview_tests",
+      "path": "test/new_you_web/live/assessment_wording_test.exs",
+      "symbol": "the dashboard test host previews",
+      "sha256": "c15ca2e064e45dde5a6a1fa630b7c48ff660baa4791406608bfe1a9bdcc42be2"
     }
   ],
   "collaborating_domains": [
@@ -836,6 +849,30 @@
       "source_ids": [
         "package",
         "assessment_draft"
+      ]
+    },
+    {
+      "module": "NewYouWeb.AssessmentWording",
+      "function": "edit",
+      "arity": 2,
+      "visibility": "internal",
+      "arguments": [
+        "Latest in-memory AssessmentDraft owned by one host",
+        "A complete pair of language wordings for one question, with stable option IDs and supplied draft revision"
+      ],
+      "returns": [
+        "{:ok, AssessmentDraft.t()}",
+        "{:error, :invalid_draft | :stale_draft}"
+      ],
+      "side_effects": [
+        "None. The optional unmounted editor function renders a caller-owned snapshot; the host chooses whether to use an accepted new in-memory draft."
+      ],
+      "caller_constraints": [
+        "The host owns the trusted source and current draft. Revision is not an access check or a cross-process lock. Only neutral TEST fixtures have an interactive host. No live route, prepare, approval or publish operation."
+      ],
+      "source_ids": [
+        "assessment_draft",
+        "wording_preview"
       ]
     }
   ],
@@ -1502,13 +1539,31 @@
         "package",
         "unit_scoring"
       ]
+    },
+    {
+      "path": "test/new_you_web/live/assessment_wording_test.exs",
+      "cases": [
+        "the dashboard test host previews",
+        "applying a wording edit by question and option identity",
+        "stale, invalid and misidentified proposals",
+        "the accepted source and every non-wording field",
+        "an empty accepted draft"
+      ],
+      "proves": "A fictional isolated LiveView host renders both exact locale variants in question order, changes wording without changing IDs, mappings or the caller's original; rejects incomplete, malformed or stale attempts and keeps the last accepted preview; no-op edits preserve revision.",
+      "limits": "LiveView interaction rather than native browser walkthrough. No application route, cross-process persistence, staff authorization, review, publication or production integration.",
+      "source_ids": [
+        "assessment_draft",
+        "wording_preview",
+        "wording_preview_tests"
+      ]
     }
   ],
   "proof_limitations": [
     "Synthetic TEST only. Ordinary retirement retains version pins. Attempt continuation belongs to VS-03. Genuine source and specialist rights, real remedies, release and independent review remain separate.",
     "WELL-365 is a pure synthetic scoring foundation, not authority to use official methodology, expose results, or reinterpret existing attempts.",
     "The digest uses the existing candidate-package encoding. This isolated check does not establish persisted pin compatibility across runtime upgrades.",
-    "WELL-366 versions and retirements are scoped to one supplied draft. No persisted revision, global allocation, option display order, semantic language judgment, publisher or runtime integration."
+    "WELL-366 versions and retirements are scoped to one supplied draft. No persisted revision, global allocation, option display order, semantic language judgment, publisher or runtime integration.",
+    "WELL-369 has no runtime caller. Its workflow is tested via a fictional dashboard test host; real role, durable change history, error recovery and publication remain WELL-364 concerns. Displayed option order is by stable ID for comparison only."
   ],
   "follow_up_tickets": []
 }
