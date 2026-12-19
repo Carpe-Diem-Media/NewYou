@@ -500,7 +500,7 @@ defmodule NewYouWeb.RegistrationControllerTest do
         assert Enum.count(
                  LazyHTML.query(
                    pending,
-                   "article[aria-labelledby='resend-heading'] h2#resend-heading"
+                   "section[aria-labelledby='resend-heading'] article h2#resend-heading"
                  )
                ) == 1
 

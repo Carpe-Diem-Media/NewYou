@@ -4,7 +4,7 @@
   </header>
 
   <div class="ds-container py-design-section">
-    <div class="ds-auto-grid items-start">
+    <div class="ds-auto-grid items-start [--design-grid-columns:2]">
       <section aria-labelledby="pending-heading" class="ds-stack">
         <h1 id="pending-heading" class="ds-registration-heading">
           {copy("identity.verification.pending.title", @locale)}
@@ -36,41 +36,42 @@
         </p>
       </section>
 
-      <.design_card
-        heading_id="resend-heading"
-        heading_level={2}
-        title={copy("identity.verification.pending.not_arrived.title", @locale)}
-        aria-labelledby="resend-heading"
-      >
-        <div class="ds-stack">
-          <p>{copy("identity.verification.pending.not_arrived.body", @locale)}</p>
+      <section aria-labelledby="resend-heading" class="min-w-0">
+        <.design_card
+          heading_id="resend-heading"
+          heading_level={2}
+          title={copy("identity.verification.pending.not_arrived.title", @locale)}
+        >
+          <div class="ds-stack">
+            <p>{copy("identity.verification.pending.not_arrived.body", @locale)}</p>
 
-          <.form
-            for={@resend_form}
-            action={~p"/verification/resend"}
-            method="post"
-            id="verification-resend-form"
-            class="grid min-w-0 justify-items-start gap-design-base"
-          >
-            <input type="hidden" name="resend[operation_id]" value={@resend_operation_id} />
-            <input type="hidden" name="resend[preferred_language]" value={@locale} />
-            <input type="hidden" name="resend[email]" value={@email} />
-            <.primary_button id="verification-resend-submit" type="submit" adaptive>
-              {copy("identity.verification.resend.action", @locale)}
-            </.primary_button>
-          </.form>
+            <.form
+              for={@resend_form}
+              action={~p"/verification/resend"}
+              method="post"
+              id="verification-resend-form"
+              class="grid min-w-0 justify-items-start gap-design-base"
+            >
+              <input type="hidden" name="resend[operation_id]" value={@resend_operation_id} />
+              <input type="hidden" name="resend[preferred_language]" value={@locale} />
+              <input type="hidden" name="resend[email]" value={@email} />
+              <.primary_button id="verification-resend-submit" type="submit" adaptive>
+                {copy("identity.verification.resend.action", @locale)}
+              </.primary_button>
+            </.form>
 
-          <p>{copy("identity.verification.pending.access_limitation", @locale)}</p>
-          <div class="ds-row border-t border-design-hairline pt-design-base">
-            <.text_link href={"/?locale=#{@locale}#launch-heading"}>
-              {copy("identity.verification.pending.browse_public", @locale)}
-            </.text_link>
-            <.text_link href={"/?locale=#{@locale}"}>
-              {copy("identity.verification.pending.home", @locale)}
-            </.text_link>
+            <p>{copy("identity.verification.pending.access_limitation", @locale)}</p>
+            <div class="ds-row border-t border-design-hairline pt-design-base [&>a]:inline-flex [&>a]:min-h-11 [&>a]:items-center">
+              <.text_link href={"/?locale=#{@locale}#launch-heading"}>
+                {copy("identity.verification.pending.browse_public", @locale)}
+              </.text_link>
+              <.text_link href={"/?locale=#{@locale}"}>
+                {copy("identity.verification.pending.home", @locale)}
+              </.text_link>
+            </div>
           </div>
-        </div>
-      </.design_card>
+        </.design_card>
+      </section>
     </div>
   </div>
 </main>
