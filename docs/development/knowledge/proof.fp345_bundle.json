@@ -1,0 +1,417 @@
+{
+  "schema_version": 1,
+  "capability_id": "proof.fp345_bundle",
+  "purpose": "Exercise one paid Bundle recipient across the FP-003 draft assessment, FP-004 expanded intake and FP-005 calculated plan in disposable TEST.",
+  "implementing_tickets": [
+    "WELL-436"
+  ],
+  "implementation_revision": {
+    "git_sha": "0db198be448ddf755c53c78189e8ae1e8d931316",
+    "semantics": "Overlay and TEST fixtures only. The branch contains no changes to application code or production migrations."
+  },
+  "authoritative_domain": "Plans & Nutrition owns the plan. The disposable WorkspaceStore records the fixture journey.",
+  "collaborating_domains": [
+    {
+      "domain": "Temperament",
+      "interface": "resume_attempt and the combined SubmissionInput.review and score functions",
+      "ownership": "Own the saved attempt, pinned candidate and neutral result.",
+      "source_ids": [
+        "assembly",
+        "review"
+      ]
+    },
+    {
+      "domain": "Commerce and Entitlements",
+      "interface": "locked_hosted_component_source, locked_declaration_source and processed_component_refund",
+      "ownership": "Own the delivered Bundle, rights and component allocation.",
+      "source_ids": [
+        "opening",
+        "admission",
+        "refund"
+      ]
+    },
+    {
+      "domain": "Health Records and Safety & Eligibility",
+      "interface": "FP004Lab.progress and Protocol.current_locked",
+      "ownership": "Own the expanded answers and current synthetic decision.",
+      "source_ids": [
+        "inputs",
+        "gate"
+      ]
+    }
+  ],
+  "ash": [
+    {
+      "domain": "FP005Lab.WorkspaceDomain",
+      "resource": "FP005Lab.WorkspaceStore",
+      "actions": [
+        "open",
+        "read",
+        "save"
+      ],
+      "caller_boundary": "Private fixture actions deny ordinary access. The TEST store checks subject, grant and current right for workspace operations.",
+      "source_ids": [
+        "store",
+        "admission"
+      ]
+    }
+  ],
+  "interfaces": [
+    {
+      "module": "FP345Lab.Assessment",
+      "function": "attach",
+      "arity": 4,
+      "visibility": "internal",
+      "arguments": [
+        "Fixture context",
+        "Workspace version",
+        "Attempt ID",
+        "Saved revision"
+      ],
+      "returns": [
+        "New workspace version or error"
+      ],
+      "side_effects": [
+        "Store the current attempt, method, locale, revision and fictional menu preference."
+      ],
+      "caller_constraints": [
+        "Opt-in overlay only. The subject and purchase must match the authorized attempt."
+      ],
+      "source_ids": [
+        "review",
+        "store"
+      ]
+    }
+  ],
+  "persistence": [
+    {
+      "migration": "test/support/fp005_lab/workspace_store.ex",
+      "tables": [
+        "fp005_workspaces",
+        "fp005_fulfilments"
+      ],
+      "constraints": [
+        "primary_key: true",
+        "unique_index(:fp005_fulfilments, [:receipt_id])",
+        "unique_index(:fp005_fulfilments, [:grant_id])",
+        "unique_index(:fp005_fulfilments, [:request_id])"
+      ],
+      "source_ids": [
+        "schema"
+      ]
+    }
+  ],
+  "request_flow": [
+    {
+      "summary": "Assemble the draft sources, deliver a synthetic Bundle, save and review the recipient’s answers, attach a scorable revision and complete expanded intake. Check the current basis and approved foods before storing a seven-day edition.",
+      "source_ids": [
+        "assembly",
+        "opening",
+        "review",
+        "inputs",
+        "gate",
+        "delivery",
+        "journeys"
+      ]
+    }
+  ],
+  "lifecycle": {
+    "states": [
+      "intake",
+      "incomplete",
+      "ready",
+      "delivered",
+      "wellness",
+      "refund_pending",
+      "refunded"
+    ],
+    "transitions": [
+      {
+        "from_state": "intake",
+        "to_state": "incomplete",
+        "guards": [
+          "Partial expanded answers"
+        ],
+        "side_effects": [
+          "Withhold a generation request."
+        ],
+        "terminal": false,
+        "source_ids": [
+          "inputs"
+        ]
+      },
+      {
+        "from_state": "incomplete",
+        "to_state": "ready",
+        "guards": [
+          "Complete answers and eligible fixture decision"
+        ],
+        "side_effects": [
+          "Create a request and capture food references."
+        ],
+        "terminal": false,
+        "source_ids": [
+          "inputs"
+        ]
+      },
+      {
+        "from_state": "intake",
+        "to_state": "wellness",
+        "guards": [
+          "General wellness decision"
+        ],
+        "side_effects": [
+          "Offer the unused component election."
+        ],
+        "terminal": false,
+        "source_ids": [
+          "inputs",
+          "journeys"
+        ]
+      },
+      {
+        "from_state": "ready",
+        "to_state": "delivered",
+        "guards": [
+          "Current attempt and eligibility with a feasible approved menu"
+        ],
+        "side_effects": [
+          "Retain the plan and TEST fulfilment."
+        ],
+        "terminal": false,
+        "source_ids": [
+          "gate",
+          "delivery",
+          "store"
+        ]
+      },
+      {
+        "from_state": "wellness",
+        "to_state": "refund_pending",
+        "guards": [
+          "Unused Plan elected for refund"
+        ],
+        "side_effects": [
+          "Record the accepted Plan amount."
+        ],
+        "terminal": false,
+        "source_ids": [
+          "refund",
+          "journeys"
+        ]
+      },
+      {
+        "from_state": "refund_pending",
+        "to_state": "refunded",
+        "guards": [
+          "Matching acknowledged refund and closed right"
+        ],
+        "side_effects": [
+          "Record the effect and keep Assessment progress."
+        ],
+        "terminal": true,
+        "source_ids": [
+          "refund",
+          "journeys"
+        ]
+      }
+    ]
+  },
+  "security_invariants": [
+    {
+      "summary": "Authorize the participant before reading the pinned candidate. The edition retains attempt, revision and method without answers, feedback or scores.",
+      "source_ids": [
+        "review",
+        "delivery",
+        "admission"
+      ]
+    }
+  ],
+  "concurrency": [
+    {
+      "summary": "Workspace commands use a version and row lock. A stale form or changed assessment cannot complete a claimed generation.",
+      "source_ids": [
+        "store",
+        "gate",
+        "journeys"
+      ]
+    }
+  ],
+  "idempotency_retry": [
+    {
+      "summary": "A repeated start or saved edit can replay. Recovery reads the original receipt after checking current eligibility.",
+      "source_ids": [
+        "journeys",
+        "gate",
+        "schema"
+      ]
+    }
+  ],
+  "failure_recovery": [
+    {
+      "summary": "Interrupt a stale claim, revise and reattach the latest reviewed attempt. Withdrawal prevents access. A refund can reconcile only after Commerce confirms the exact component.",
+      "source_ids": [
+        "journeys",
+        "refund"
+      ]
+    }
+  ],
+  "tests": [
+    {
+      "path": "test/fp345_lab/inputs_test.exs",
+      "cases": [
+        "only a sole leading b changes the fictional menu order",
+        "incomplete expanded intake overrides every route without erasing an exclusion",
+        "each hard restriction alone excludes the fixture food and they never duplicate it"
+      ],
+      "proves": "Menu ties, incomplete routing and each hard restriction.",
+      "limits": "Pure fixture inputs only.",
+      "source_ids": [
+        "unit"
+      ]
+    },
+    {
+      "path": "test/fp345_lab/bundle_test.exs",
+      "cases": [
+        "only the actual bundle recipient can observe the held plan component"
+      ],
+      "proves": "Only the recipient in the tested payer and recipient pair sees a held Plan.",
+      "limits": "Disposable TEST required.",
+      "source_ids": [
+        "recipient"
+      ]
+    },
+    {
+      "path": "test/fp345_lab/connected_test.exs",
+      "cases": [
+        "the complete expanded intake and AF review produce the same paid seven-day edition on replay",
+        "a changed assessment fences a claimed generation and a fresh review restores eligibility",
+        "review, wellness and conflicting exclusions never consume the Plan",
+        "conditional intake remains incomplete until the active follow-up is answered",
+        "repeated signed-in LiveView saves feed the same mobile plan and safety journey",
+        "refunding only the unused bundle Plan preserves the paid Assessment and its answers"
+      ],
+      "proves": "Paid EN and AF paths, denial, correction, stale work, replay, follow-ups, exclusions, rights and refund isolation.",
+      "limits": "Requires the pinned overlay and FP345_JOINT. The LiveView and Chromium case also requires the browser flags.",
+      "source_ids": [
+        "journeys"
+      ]
+    }
+  ],
+  "safe_extensions": [
+    {
+      "summary": "Reconcile changed draft versions in the overlay and rerun all participating suites before changing the pins.",
+      "source_ids": [
+        "assembly",
+        "journeys"
+      ]
+    }
+  ],
+  "reuse": [
+    {
+      "summary": "Start with the connected tests and trace the Bundle through admission, the reviewed revision and the stored edition.",
+      "source_ids": [
+        "journeys",
+        "admission",
+        "review",
+        "delivery"
+      ]
+    }
+  ],
+  "prohibited_shortcuts": [
+    {
+      "summary": "Never infer entitlement from payment alone, use an unreviewed score or allow recipe preference to override an exclusion.",
+      "source_ids": [
+        "admission",
+        "inputs",
+        "review"
+      ]
+    }
+  ],
+  "proof_limitations": [
+    "The draft source overlay runs outside the ordinary checkout. The LiveView and loopback browser use separate clients with the same recipient.",
+    "Fictional scoring, safety routes and menu order do not validate a licensed method, clinical decisions or individual targets.",
+    "The TEST fulfilment records usage. Paid generation leaves the native Plan right held. No production submission, freeze, delivery or payment is performed."
+  ],
+  "follow_up_tickets": [],
+  "sources": [
+    {
+      "id": "assembly",
+      "path": "test/fp345_lab/assemble.py",
+      "symbol": "def overlay(destination):",
+      "sha256": "95a1a2c038d301a6dc60afde9d38add9d5863d9358712e746dcd710a50773aaf"
+    },
+    {
+      "id": "admission",
+      "path": "test/support/fp004_lab/held_right.ex",
+      "symbol": "defp classify(:s1_fixture",
+      "sha256": "dbf4bd4249cb9ca6f393665d859996ec5009579a500f62a3fd133092255c174b"
+    },
+    {
+      "id": "opening",
+      "path": "test/support/fp005_lab/demo.ex",
+      "symbol": "def bundle(paid, scope, owner)",
+      "sha256": "c79e06267f04822c4ce4423b32623ac40c253cac875199d00ccd6fba45a28ecd"
+    },
+    {
+      "id": "review",
+      "path": "test/fp345_lab/connected_test.exs",
+      "symbol": "def attach(ctx, version, id, revision)",
+      "sha256": "109f599ece92279b1f7cb392286e8311c15487dda1be3136a96c93f5c1287ce3"
+    },
+    {
+      "id": "inputs",
+      "path": "test/support/fp005_lab/intake.ex",
+      "symbol": "def bundle_inputs(progress, kind)",
+      "sha256": "7a315b342d24a7209c54457b8b1fac82043722efdf38e6d34d0f2dcda12e53a5"
+    },
+    {
+      "id": "gate",
+      "path": "test/support/fp005_lab/workspace.ex",
+      "symbol": "defp current_basis(s, ctx)",
+      "sha256": "700872287482bba49c1106b4cf53c3dee45aab72d179aad0bea0ad891b9f579d"
+    },
+    {
+      "id": "delivery",
+      "path": "test/support/fp005_lab/workspace.ex",
+      "symbol": "defp pin_assessment(provenance, assessment)",
+      "sha256": "700872287482bba49c1106b4cf53c3dee45aab72d179aad0bea0ad891b9f579d"
+    },
+    {
+      "id": "refund",
+      "path": "test/support/fp005_lab/workspace.ex",
+      "symbol": "def settle(%{correction: nil}",
+      "sha256": "700872287482bba49c1106b4cf53c3dee45aab72d179aad0bea0ad891b9f579d"
+    },
+    {
+      "id": "store",
+      "path": "test/support/fp005_lab/workspace_store.ex",
+      "symbol": "defp run_locked",
+      "sha256": "9a561bae544d0d84c905d0efccf6c72b9208617bd018298d354e6cf39b7d2d9b"
+    },
+    {
+      "id": "schema",
+      "path": "test/support/fp005_lab/workspace_store.ex",
+      "symbol": "defmodule FP005Lab.WorkspaceMigration do",
+      "sha256": "9a561bae544d0d84c905d0efccf6c72b9208617bd018298d354e6cf39b7d2d9b"
+    },
+    {
+      "id": "unit",
+      "path": "test/fp345_lab/inputs_test.exs",
+      "symbol": "defmodule FP345Lab.",
+      "sha256": "727701dc433fc12de5f54ffabe0b6e233f58f9c7687bdc8c9afd38fb6586741c"
+    },
+    {
+      "id": "recipient",
+      "path": "test/fp345_lab/bundle_test.exs",
+      "symbol": "defmodule FP345Lab.",
+      "sha256": "470932528457920a99a35949883b1e1458b6202ac30639cda433df197c89a8da"
+    },
+    {
+      "id": "journeys",
+      "path": "test/fp345_lab/connected_test.exs",
+      "symbol": "defmodule FP345Lab.",
+      "sha256": "109f599ece92279b1f7cb392286e8311c15487dda1be3136a96c93f5c1287ce3"
+    }
+  ]
+}
