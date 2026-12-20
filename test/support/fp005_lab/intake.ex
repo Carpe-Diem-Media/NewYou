@@ -76,6 +76,7 @@ defmodule FP005Lab.Intake do
            excluded: exclusions(s.draft.excluded),
            generation: %{s.generation | failures: 0},
            request: request,
+           food_pins: if(request, do: FP005Lab.FoodSource.pins()),
            facts: facts
        }}
     end

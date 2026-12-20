@@ -1,10 +1,10 @@
 defmodule FP005Lab.Local do
   @moduledoc """
-  Six loopback-only synthetic consoles for the disposable test operator.
+  Seven loopback-only synthetic consoles for the disposable test operator.
   Roles are fixed by listener. No listener is mounted in the application.
   """
   import Plug.Conn
-  alias FP005Lab.{Screens, Workspace}
+  alias FP005Lab.{FoodConsole, Screens, Workspace}
 
   def run(ctx) do
     System.fetch_env!("NEWYOU_DISPOSABLE_TEST_ID")
@@ -28,10 +28,10 @@ defmodule FP005Lab.Local do
           into: IO.stream(:stdio, :line)
         )
     else
-      for {[participant, editor, commerce, reviewer, publisher, safety], number} <-
+      for {[participant, editor, commerce, reviewer, publisher, safety, nutrition], number} <-
             Enum.with_index(groups, 1) do
         IO.puts(
-          "Purchase #{number} · Participant #{participant} · Editor #{editor} · Review #{reviewer} · Publish #{publisher} · Commerce #{commerce} · Safety #{safety} · Disposable fictional data only. Closes in 30 minutes."
+          "Purchase #{number} · Participant #{participant} · Editor #{editor} · Review #{reviewer} · Publish #{publisher} · Commerce #{commerce} · Safety #{safety} · Nutrition #{nutrition} · Disposable TEST only. Use fictional participants. Closes in 30 minutes."
         )
       end
 
@@ -41,8 +41,8 @@ defmodule FP005Lab.Local do
 
   defp with_servers(ctx, fun) do
     servers =
-      for role <- [:participant, :editor, :commerce, :reviewer, :publisher, :safety] do
-        opts = {ctx, role, :crypto.strong_rand_bytes(32)}
+      for role <- [:participant, :editor, :commerce, :reviewer, :publisher, :safety, :nutrition] do
+        opts = {if(role == :nutrition, do: nil, else: ctx), role, :crypto.strong_rand_bytes(32)}
 
         {:ok, pid} =
           Bandit.start_link(
@@ -81,6 +81,9 @@ defmodule FP005Lab.Local do
       conn.host != "127.0.0.1" or conn.request_path != "/" ->
         send_resp(conn, 404, "")
 
+      role == :nutrition and byte_size(conn.query_string) > 1024 ->
+        send_resp(conn, 414, "")
+
       conn.method == "GET" ->
         render(conn, ctx, role, key)
 
@@ -98,8 +101,9 @@ defmodule FP005Lab.Local do
          [version, mac] <- String.split(token, ".", parts: 2),
          {n, ""} <- Integer.parse(version),
          true <- Plug.Crypto.secure_compare(mac, sign(key, n)),
-         {:ok, _} <- unboxed(fn -> Workspace.command(ctx, role, n, params) end) do
-      conn |> put_resp_header("location", "/") |> send_resp(303, "")
+         {:ok, _} <- unboxed(fn -> dispatch(ctx, role, n, params) end) do
+      location = if role == :nutrition, do: "/?" <> conn.query_string, else: "/"
+      conn |> put_resp_header("location", location) |> send_resp(303, "")
     else
       {:error, :stale} ->
         render(conn, ctx, role, key, 409)
@@ -118,7 +122,28 @@ defmodule FP005Lab.Local do
     end
   end
 
-  defp render(conn, ctx, role, key, status \\ 200) do
+  defp dispatch(nil, :nutrition, revision, params), do: FoodConsole.command(revision, params)
+  defp dispatch(ctx, role, n, params), do: Workspace.command(ctx, role, n, params)
+
+  defp render(conn, ctx, role, key, status \\ 200)
+
+  defp render(conn, nil, :nutrition, key, status) do
+    token = fn revision -> "#{revision}.#{sign(key, revision)}" end
+
+    case unboxed(fn -> FoodConsole.view(conn.query_string, token) end) do
+      {:ok, view} ->
+        html = Screens.render(Map.put(view, :message, message(status, view)))
+        conn |> put_resp_content_type("text/html") |> send_resp(status, html)
+
+      {:error, :invalid} ->
+        send_resp(conn, 400, "Invalid food search")
+
+      _ ->
+        send_resp(conn, 503, "Food catalogue unavailable")
+    end
+  end
+
+  defp render(conn, ctx, role, key, status) do
     case unboxed(fn -> Workspace.view(ctx, role) end) do
       {:ok, view} ->
         html =

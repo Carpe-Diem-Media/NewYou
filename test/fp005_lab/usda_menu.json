@@ -1,0 +1,362 @@
+[
+  {
+    "source": "sr_legacy",
+    "release": "b80817294b8850530aaedf2e515c02593b1824f763a0ff356e5c2081643e6fd0",
+    "native_id": "169118",
+    "name": "Pears, raw",
+    "nutrients": {
+      "kcal": "57",
+      "kj": "239",
+      "protein": "0.36",
+      "carbs": "15.23",
+      "fat": "0.14"
+    },
+    "measures": [
+      {
+        "label": "1 cup, slices",
+        "grams": "140"
+      },
+      {
+        "label": "1 cup, cubes",
+        "grams": "161"
+      },
+      {
+        "label": "1 small",
+        "grams": "148"
+      },
+      {
+        "label": "1 medium",
+        "grams": "178"
+      },
+      {
+        "label": "1 large",
+        "grams": "230"
+      },
+      {
+        "label": "1 NLEA serving",
+        "grams": "166"
+      }
+    ],
+    "ingredient": "pear"
+  },
+  {
+    "source": "sr_legacy",
+    "release": "b80817294b8850530aaedf2e515c02593b1824f763a0ff356e5c2081643e6fd0",
+    "native_id": "169757",
+    "name": "Rice, white, long-grain, regular, unenriched, cooked without salt",
+    "nutrients": {
+      "kcal": "130",
+      "kj": "544",
+      "protein": "2.69",
+      "carbs": "28.17",
+      "fat": "0.28"
+    },
+    "measures": [
+      {
+        "label": "1 cup",
+        "grams": "158"
+      }
+    ],
+    "ingredient": "rice"
+  },
+  {
+    "source": "sr_legacy",
+    "release": "b80817294b8850530aaedf2e515c02593b1824f763a0ff356e5c2081643e6fd0",
+    "native_id": "170093",
+    "name": "Potatoes, baked, flesh and skin, without salt",
+    "nutrients": {
+      "kcal": "93",
+      "kj": "390",
+      "protein": "2.5",
+      "carbs": "21.15",
+      "fat": "0.13"
+    },
+    "measures": [
+      {
+        "label": "1 NLEA serving",
+        "grams": "148"
+      },
+      {
+        "label": "1 potato large",
+        "grams": "299"
+      },
+      {
+        "label": "1 potato medium",
+        "grams": "173"
+      },
+      {
+        "label": "1 potato small",
+        "grams": "138"
+      }
+    ],
+    "ingredient": "potato"
+  },
+  {
+    "source": "sr_legacy",
+    "release": "b80817294b8850530aaedf2e515c02593b1824f763a0ff356e5c2081643e6fd0",
+    "native_id": "170394",
+    "name": "Carrots, cooked, boiled, drained, without salt",
+    "nutrients": {
+      "kcal": "35",
+      "kj": "147",
+      "protein": "0.76",
+      "carbs": "8.22",
+      "fat": "0.18"
+    },
+    "measures": [
+      {
+        "label": "1 tbsp",
+        "grams": "9.7"
+      },
+      {
+        "label": "0.5 cup slices",
+        "grams": "78"
+      },
+      {
+        "label": "1 carrot",
+        "grams": "46"
+      }
+    ],
+    "ingredient": "carrots"
+  },
+  {
+    "source": "sr_legacy",
+    "release": "b80817294b8850530aaedf2e515c02593b1824f763a0ff356e5c2081643e6fd0",
+    "native_id": "171077",
+    "name": "Chicken, broiler or fryers, breast, skinless, boneless, meat only, raw",
+    "nutrients": {
+      "kcal": "120",
+      "kj": "501",
+      "protein": "22.5",
+      "carbs": "0",
+      "fat": "2.62"
+    },
+    "measures": [
+      {
+        "label": "4 oz",
+        "grams": "113"
+      },
+      {
+        "label": "1 piece",
+        "grams": "272"
+      },
+      {
+        "label": "1 package",
+        "grams": "926"
+      }
+    ],
+    "ingredient": "raw_chicken"
+  },
+  {
+    "source": "sr_legacy",
+    "release": "b80817294b8850530aaedf2e515c02593b1824f763a0ff356e5c2081643e6fd0",
+    "native_id": "171284",
+    "name": "Yogurt, plain, whole milk",
+    "nutrients": {
+      "kcal": "61",
+      "kj": "257",
+      "protein": "3.47",
+      "carbs": "4.66",
+      "fat": "3.25"
+    },
+    "measures": [
+      {
+        "label": "1 container (6 oz)",
+        "grams": "170"
+      },
+      {
+        "label": "1 container (8 oz)",
+        "grams": "227"
+      },
+      {
+        "label": "0.5 container (4 oz)",
+        "grams": "113"
+      },
+      {
+        "label": "1 cup (8 fl oz)",
+        "grams": "245"
+      }
+    ],
+    "ingredient": "yogurt"
+  },
+  {
+    "source": "sr_legacy",
+    "release": "b80817294b8850530aaedf2e515c02593b1824f763a0ff356e5c2081643e6fd0",
+    "native_id": "171477",
+    "name": "Chicken, broilers or fryers, breast, meat only, cooked, roasted",
+    "nutrients": {
+      "kcal": "165",
+      "kj": "690",
+      "protein": "31.02",
+      "carbs": "0",
+      "fat": "3.57"
+    },
+    "measures": [
+      {
+        "label": "1 cup, chopped or diced",
+        "grams": "140"
+      },
+      {
+        "label": "1 unit (yield from 1 lb ready-to-cook chicken)",
+        "grams": "52"
+      },
+      {
+        "label": "0.5 breast, bone and skin removed",
+        "grams": "86"
+      }
+    ],
+    "ingredient": "chicken"
+  },
+  {
+    "source": "sr_legacy",
+    "release": "b80817294b8850530aaedf2e515c02593b1824f763a0ff356e5c2081643e6fd0",
+    "native_id": "171688",
+    "name": "Apples, raw, with skin (Includes foods for USDA's Food Distribution Program)",
+    "nutrients": {
+      "kcal": "52",
+      "kj": "218",
+      "protein": "0.26",
+      "carbs": "13.81",
+      "fat": "0.17"
+    },
+    "measures": [
+      {
+        "label": "1 cup, quartered or chopped",
+        "grams": "125"
+      },
+      {
+        "label": "1 cup slices",
+        "grams": "109"
+      },
+      {
+        "label": "1 large (3-1/4\" dia)",
+        "grams": "223"
+      },
+      {
+        "label": "1 medium (3\" dia)",
+        "grams": "182"
+      },
+      {
+        "label": "1 small (2-3/4\" dia)",
+        "grams": "149"
+      },
+      {
+        "label": "1 extra small (2-1/2\" dia)",
+        "grams": "101"
+      },
+      {
+        "label": "1 NLEA serving",
+        "grams": "242"
+      }
+    ],
+    "ingredient": "apple"
+  },
+  {
+    "source": "sr_legacy",
+    "release": "b80817294b8850530aaedf2e515c02593b1824f763a0ff356e5c2081643e6fd0",
+    "native_id": "171705",
+    "name": "Avocados, raw, all commercial varieties",
+    "nutrients": {
+      "kcal": "160",
+      "kj": "670",
+      "protein": "2",
+      "carbs": "8.53",
+      "fat": "14.66"
+    },
+    "measures": [
+      {
+        "label": "1 cup, cubes",
+        "grams": "150"
+      },
+      {
+        "label": "1 cup, pureed",
+        "grams": "230"
+      },
+      {
+        "label": "1 cup, sliced",
+        "grams": "146"
+      },
+      {
+        "label": "1 avocado, NS as to Florida or California",
+        "grams": "201"
+      },
+      {
+        "label": "1 NLEA Serving",
+        "grams": "50"
+      }
+    ],
+    "ingredient": "avocado"
+  },
+  {
+    "source": "sr_legacy",
+    "release": "b80817294b8850530aaedf2e515c02593b1824f763a0ff356e5c2081643e6fd0",
+    "native_id": "172421",
+    "name": "Lentils, mature seeds, cooked, boiled, without salt",
+    "nutrients": {
+      "kcal": "116",
+      "kj": "487",
+      "protein": "9.02",
+      "carbs": "20.13",
+      "fat": "0.38"
+    },
+    "measures": [
+      {
+        "label": "1 cup",
+        "grams": "198"
+      },
+      {
+        "label": "1 tbsp",
+        "grams": "12.3"
+      }
+    ],
+    "ingredient": "lentils"
+  },
+  {
+    "source": "sr_legacy",
+    "release": "b80817294b8850530aaedf2e515c02593b1824f763a0ff356e5c2081643e6fd0",
+    "native_id": "173735",
+    "name": "Beans, black, mature seeds, cooked, boiled, without salt",
+    "nutrients": {
+      "kcal": "132",
+      "kj": "552",
+      "protein": "8.86",
+      "carbs": "23.71",
+      "fat": "0.54"
+    },
+    "measures": [
+      {
+        "label": "1 cup",
+        "grams": "172"
+      }
+    ],
+    "ingredient": "beans"
+  },
+  {
+    "source": "sr_legacy",
+    "release": "b80817294b8850530aaedf2e515c02593b1824f763a0ff356e5c2081643e6fd0",
+    "native_id": "173905",
+    "name": "Cereals, oats, regular and quick, unenriched, cooked with water (includes boiling and microwaving), without salt",
+    "nutrients": {
+      "kcal": "71",
+      "kj": "297",
+      "protein": "2.54",
+      "carbs": "12",
+      "fat": "1.52"
+    },
+    "measures": [
+      {
+        "label": "1 cup",
+        "grams": "234"
+      },
+      {
+        "label": "1 tbsp",
+        "grams": "14.6"
+      },
+      {
+        "label": "0.75 cup",
+        "grams": "175"
+      }
+    ],
+    "ingredient": "oats"
+  }
+]

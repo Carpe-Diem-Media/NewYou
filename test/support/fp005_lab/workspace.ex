@@ -8,6 +8,7 @@ defmodule FP005Lab.Workspace do
     WorkspaceStore,
     EditorialWorkflow,
     Generation,
+    FoodSource,
     Nutrition,
     Catalogue,
     Lifecycle,
@@ -40,6 +41,7 @@ defmodule FP005Lab.Workspace do
       protocol_version: 1,
       excluded: [],
       meals: 3,
+      food_pins: nil,
       superseded: [],
       basis: nil,
       entitlement: :held,
@@ -327,6 +329,7 @@ defmodule FP005Lab.Workspace do
 
   defp previous(s, locale) do
     for key <- tl(s.history),
+        FoodSource.retained?(s.menus[key].provenance.foods),
         EditorialWorkflow.available?(
           s,
           s.lifecycle.continuity.history[key].pin.shared,
@@ -495,9 +498,17 @@ defmodule FP005Lab.Workspace do
       input = if outcome == :invalid_fixture, do: %{s | meals: 0}, else: s
 
       case compose(input, ctx, "recipe-a") do
-        {:ok, delivery, menus} -> deliver(s, ctx, delivery, menus)
-        {:error, :infeasible} -> {:ok, Generation.finish(s, :unfulfillable)}
-        {:error, _} -> {:ok, Generation.finish(s, :invariant)}
+        {:ok, delivery, menus} ->
+          deliver(s, ctx, delivery, menus)
+
+        {:error, reason} when reason in [:unavailable, :invalid_nutrition] ->
+          {:ok, Generation.finish(s, :unavailable)}
+
+        {:error, :infeasible} ->
+          {:ok, Generation.finish(s, :unfulfillable)}
+
+        {:error, _} ->
+          {:ok, Generation.finish(s, :invariant)}
       end
     end
   end
@@ -574,22 +585,20 @@ defmodule FP005Lab.Workspace do
   defp retained?(s) do
     pin = s.lifecycle.library.delivery.pin
 
-    EditorialWorkflow.available?(s, pin.shared, System.system_time(:second)) and
+    FoodSource.retained?(s.menus[s.lifecycle.continuity.current].provenance.foods) and
+      EditorialWorkflow.available?(s, pin.shared, System.system_time(:second)) and
       ContentCompatibility.pin(s.editorial.cuts[pin.shared]) == {:ok, pin}
   end
 
   defp compose(s, ctx, preferred) do
-    input = Catalogue.example(s.editorial.current)
+    input = Catalogue.for_edition(s.editorial.current)
     input = put_in(input.composition.preferred, [preferred])
 
-    with {:ok, kj} <-
-           Nutrition.compose(input, %{unit: :kj, excluded_ingredients: s.excluded, meals: s.meals}),
-         {:ok, kcal} <-
-           Nutrition.compose(input, %{
-             unit: :kcal,
-             excluded_ingredients: s.excluded,
-             meals: s.meals
-           }) do
+    opts = %{unit: :kj, excluded_ingredients: s.excluded, meals: s.meals}
+
+    with {:ok, foods} <- FoodSource.resolve(s.food_pins),
+         {:ok, kj} <- Nutrition.compose(input, opts, foods) do
+      kcal = Nutrition.project(kj, :kcal)
       plan = hash({kj.digest, kj.days, s.titles[kj.pin.shared]})
 
       delivery = %{

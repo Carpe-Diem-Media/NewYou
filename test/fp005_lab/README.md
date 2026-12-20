@@ -1,6 +1,6 @@
 # FP-004 and FP-005 disposable workspace
 
-Use a trusted single-user workstation. All six loopback consoles are available to the local operator. The synthetic roles demonstrate different operations and cannot establish independent human approval. Never enter personal data. Menus and energy values are fictional examples, unsuitable for dietary use.
+Use a trusted single-user workstation. All seven loopback consoles are available to the local operator. The synthetic roles demonstrate different operations and cannot establish independent human approval. Never enter personal data. The example menus use real USDA food observations. The selections, equivalence rules and portion sizes are fictional. Never use these menus as dietary guidance.
 
 Run from the repository root after DevCore doctor passes. Use a free disposable database port.
 
@@ -17,6 +17,44 @@ Open the six addresses printed by the test. The workspace closes after 30 minute
 5. For the alternative journey, restart with a fresh disposable database. Choose B, request a refund and open Commerce to apply the synthetic correction. Reload Participant to see the acknowledged outcome.
 
 For two separate purchases, add `FP005_CASE=browser_pair` to the serve command. Use the first participant to generate and the second to request a refund. Settle it in the second Commerce console. Reload the first participant to continue the original plan. Each purchase uses a separate fictional publication and protocol scope.
+
+## Food catalogue
+
+The Nutrition address opens a separate English operator console. It has no participant or purchase context. The default run seeds twelve SR Legacy foods from `usda_menu.json`. The two menus use ten, with raw chicken and avocado available for the calculation check. The operator can withdraw or reapprove an exact revision. When a selected food is withdrawn, generation leaves the paid right unused. Current access to an affected edition is suppressed. Reapproval allows access to the original snapshot. Both purchases share the same catalogue.
+
+For a larger search corpus, use the three original USDA CSV ZIPs in `~/Downloads/FAO` and the Open Food Facts JSONL gzip. Keep projections outside Git. Run in Bash from the checkout root.
+
+```bash
+set -eo pipefail
+data="$HOME/Documents/NewYou/food-lab"
+mkdir -p "$data"
+python3 test/fp005_lab/extract_usda.py "$data/usda.jsonl"
+archive="$HOME/Downloads/openfoodfacts-products.jsonl.gz"
+release="$(sha256sum "$archive" | cut -d' ' -f1)"
+pigz -dc "$archive" | python3 test/fp005_lab/extract_off.py "$release" > "$data/off-za.jsonl"
+```
+
+The extractor checks each USDA archive digest and uses release-specific nutrient codes. It retains reported energy and decimal gram values per 100 g, including zero. Missing or negative observations can be inspected but cannot become recipe inputs. Household factors are specific to the named preparation. Decimal calculations add edible quantities before rounding. The soup uses a two-serving cooked batch. Serving allocation does not infer cooking retention. The LAB uses reported kcal, converts by 4.184, rounds each meal half up and adds the displayed meals. Reloading or changing units uses the stored projections.
+
+To use the prepared files, set the two paths for the command below. The ZA projection contains 10,235 rows with original line identities. Use `--global-scope` on the extractor for a separate worldwide file. Text search returns up to 20 matches. Barcode search preserves leading zeros and shows every match in the loaded corpus. A reviewer selects an individual product and a reviewed food. The link supplies no nutrient values. Raw product data, exports and observations outside the menu stay off Git.
+
+```bash
+data="$HOME/Documents/NewYou/food-lab"
+FP005_USDA="$data/usda.jsonl" FP005_OFF="$data/off-za.jsonl" \
+  FP005_WORKSPACE=1 FP005_SERVE=1 bash tools/disposable_test.sh 55592 -- mix test test/fp005_lab/workspace_test.exs
+```
+
+The import proof checks the original release counts and performs 31 local lookups per query through Ash. Use `FP005_FULL_OFF=1` and point `FP005_OFF` at the worldwide projection to check all 4,755,629 products. Allow several minutes and enough memory for the disposable PostgreSQL filesystem. The timings describe this machine and query set only. The full import is opt-in.
+
+```bash
+python3 -B -m unittest discover -s test/fp005_lab -p 'test_extract*.py'
+FP005_FOOD=1 bash tools/disposable_test.sh 55592 -- mix test test/fp005_lab/food_source_test.exs --seed 0
+data="$HOME/Documents/NewYou/food-lab"
+FP005_USDA="$data/usda.jsonl" FP005_OFF="$data/off-za.jsonl" \
+  FP005_IMPORT=1 bash tools/disposable_test.sh 55592 -- mix test test/fp005_lab/food_import_test.exs --seed 0
+FP005_USDA="$data/usda.jsonl" FP005_OFF="$data/off-za.jsonl" \
+  FP005_WORKSPACE=1 FP005_BROWSER=1 FP005_CASE=browser_food bash tools/disposable_test.sh 55592 -- mix test test/fp005_lab/workspace_test.exs --seed 0
+```
 
 ## Verification
 
@@ -35,7 +73,7 @@ for scenario in primary routes publication fulfilment recovery health refund usa
 done
 ```
 
-The purchase, FP-004 observations, initial receipt, snapshots and synthetic correction use disposable PostgreSQL. The LAB records successful consumption through an Entitlements TEST resource keyed to the paid right in the same transaction as the locked workspace. Native Entitlements still reports the source held after generation. The refund path uses the existing TEST Commercial correction and entitlement closure. Approval, nutrition, reassessment, profile differences and protocol outcomes are controlled fixtures. This harness supplies no production route or approved clinical methodology.
+The purchase, FP-004 observations, initial receipt, snapshots and synthetic correction use disposable PostgreSQL. The LAB records successful consumption through an Entitlements TEST resource keyed to the paid right in the same transaction as the locked workspace. Native Entitlements still reports the source held after generation. The refund path uses the existing TEST Commercial correction and entitlement closure. Approvals, recipe choices, reassessment, profile differences and protocol outcomes are controlled fixtures. This harness supplies no production route or approved clinical methodology.
 
 
 The burst test uses six workers and two purchases. Its timings describe this local run only. The deletion test exercises pending access refusal, cancellation, interrupted completion, replay and an owed refund. A completed deletion removes the private workspace snapshot. The disposable fixture retains a tombstone and separate receipt evidence. It does not define production retention periods or implement erasure across the full platform.

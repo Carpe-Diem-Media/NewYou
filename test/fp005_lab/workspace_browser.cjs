@@ -1,7 +1,7 @@
 // Disposable loopback browser journey. Never persist pages, form values or traces.
 const {chromium} = require("playwright");
 const assert = require("node:assert/strict");
-const [participant, editor, commerce, reviewer, publisher, safety] = process.argv.slice(2);
+const [participant, editor, commerce, reviewer, publisher, safety, nutrition] = process.argv.slice(2);
 let step = "launch";
 (async () => {
   const browser = await chromium.launch({headless:true});
@@ -14,6 +14,45 @@ let step = "launch";
       const [res] = await Promise.all([tab.waitForNavigation(),form.locator('button').click()]);
       if(res.status()!==200) console.log("status=",res.status());
       assert.equal(res.status(),200);
+    }
+    if(process.env.FP005_CASE==="browser_food"){
+      step="nutrition listener";
+      assert(nutrition);
+      await staff.setViewportSize({width:390,height:844});
+      await staff.goto(nutrition);
+      assert.equal(await staff.locator('[data-food]').count(),12);
+      async function search(scope, query) {
+        await staff.selectOption('#scope',scope);
+        await staff.fill('#query',query);
+        await act(staff,'search');
+        assert(await staff.evaluate(()=>document.documentElement.scrollWidth <= innerWidth));
+        return staff.locator('#results').textContent();
+      }
+      assert.match(await search('usda','167512'),/Pillsbury/);
+      assert.match(await search('za','Granola'),/Open Food Facts row/);
+      assert.match(await search('barcode','0075070350560'),/Granola French Vanilla/);
+      assert.match(await search('barcode','6009207860350'),/apple/);
+      assert.equal(await staff.inputValue('[name=target]'),'');
+      await staff.selectOption('[name=target]',{label:'apple'});
+      await act(staff,'match');
+      assert.match(await staff.locator('#results').textContent(),/Linked to apple/);
+      await page.goto(participant);
+      await act(page,'intake');
+      const old = await browser.newPage();
+      await old.goto(nutrition);
+      await act(staff,'withdraw-oats');
+      const [staleFood] = await Promise.all([old.waitForNavigation(),old.locator('[data-action=withdraw-oats] button').click()]);
+      assert.equal(staleFood.status(),409);
+      await old.close();
+      assert.match(await staff.locator('[data-food=oats]').textContent(),/Withdrawn/);
+      await act(page,'generate');
+      assert.equal(await page.locator('.day').count(),0);
+      await act(staff,'approve-oats');
+      await act(page,'generate');
+      assert.equal(await page.locator('.day').count(),7);
+      assert(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth));
+      console.log("PASS: food search, explicit match, withdrawal and paid retry");
+      return;
     }
     if(process.env.FP005_CASE==="browser_infeasible"){
       await page.goto(participant);
@@ -71,7 +110,7 @@ let step = "launch";
       return;
     }
     if(process.env.FP005_CASE==="browser_pair"){
-      const [second,,secondCommerce] = process.argv.slice(8);
+      const [second,,secondCommerce] = process.argv.slice(9);
       await page.goto(participant);
       await act(page,'intake');
       await act(page,'generate');
@@ -142,6 +181,7 @@ let step = "launch";
     await act(page,'generate');
     assert.equal(await page.locator('.day').count(),7);
     assert.equal(await page.locator('.day li').count(),21);
+    assert.match(await page.locator('.day').first().textContent(),/3002 kJ/);
     assert.equal(await page.locator('#plan-heading').textContent(),'Sample week');
     await page.locator('.day summary').first().click();
     assert.match(await page.locator('.day details[open] p').textContent(),/apple/);
@@ -151,7 +191,7 @@ let step = "launch";
     await page.reload();
     assert.equal(await page.locator('html').getAttribute('lang'),'af');
     assert.equal(await page.locator('#plan-heading').textContent(),'Voorbeeldweek');
-    assert.match(await page.locator('.day').first().textContent(),/kcal/);
+    assert.match(await page.locator('.day').first().textContent(),/717 kcal/);
     await page.locator('.day summary').first().click();
     assert.match(await page.locator('.day details[open] p').textContent(),/appel/);
     await act(page,'reassess');
