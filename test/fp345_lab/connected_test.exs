@@ -71,7 +71,7 @@ if System.get_env("FP345_JOINT") == "1" do
     end
 
     test "the complete expanded intake and AF review produce the same paid seven-day edition on replay" do
-      journey(:scope_a, :owner_a, "af", fn ctx, attempt, paid, _ ->
+      journey(:scope_bundle_replay, :owner_bundle_replay, "af", fn ctx, attempt, paid, _ ->
         assert {:error, _} = Assessment.attach(ctx, 0, attempt.id, 0)
         assert {:error, _} = Workspace.command(ctx, :participant, 0, intake("a"))
         assert {:ok, first} = edit(ctx, attempt, 0, %{"q1" => "o2"})
@@ -137,7 +137,7 @@ if System.get_env("FP345_JOINT") == "1" do
     end
 
     test "a changed assessment fences a claimed generation and a fresh review restores eligibility" do
-      journey(:scope_b, :owner_b, "en", fn ctx, a, _, f ->
+      journey(:scope_bundle_stale, :owner_bundle_stale, "en", fn ctx, a, _, f ->
         complete(ctx, a)
         fill_health(ctx)
         assert {:ok, 2} = Workspace.command(ctx, :participant, 1, intake("a"))
@@ -163,7 +163,7 @@ if System.get_env("FP345_JOINT") == "1" do
     end
 
     test "review, wellness and conflicting exclusions never consume the Plan" do
-      journey(:scope_orders, :owner_orders, "en", fn ctx, a, _, _ ->
+      journey(:scope_bundle_exclusions, :owner_bundle_exclusions, "en", fn ctx, a, _, _ ->
         complete(ctx, a)
         fill_health(ctx, %{allergy: "present"})
         assert {:ok, 2} = Workspace.command(ctx, :participant, 1, intake("c"))
@@ -199,7 +199,7 @@ if System.get_env("FP345_JOINT") == "1" do
     end
 
     test "conditional intake remains incomplete until the active follow-up is answered" do
-      journey(:scope_label, :owner_label, "en", fn ctx, a, _, _ ->
+      journey(:scope_bundle_conditional, :owner_bundle_conditional, "en", fn ctx, a, _, _ ->
         complete(ctx, a)
         fill_health(ctx)
         trigger = Map.put(Demo.observation_input("present"), :field, :conditional_trigger)
@@ -232,7 +232,7 @@ if System.get_env("FP345_JOINT") == "1" do
       import Phoenix.LiveViewTest
       @endpoint NewYouWeb.Endpoint
       test "repeated signed-in LiveView saves feed the same mobile plan and safety journey" do
-        journey(:scope_clock, :owner_clock, "en", fn ctx, a, _, _ ->
+        journey(:scope_bundle_browser, :owner_bundle_browser, "en", fn ctx, a, _, _ ->
           for n <- 1..4 do
             conn =
               Plug.Test.init_test_session(build_conn(), %{
@@ -272,7 +272,7 @@ if System.get_env("FP345_JOINT") == "1" do
 
     test "refunding only the unused bundle Plan preserves the paid Assessment and its answers" do
       NewYou.Proof.P813HoldFixture.with_fixture(fn finance ->
-        with_recipient(:scope_reverse, :owner_reverse, "en", fn ctx, a, paid, _ ->
+        with_recipient(:scope_bundle_refund, :owner_bundle_refund, "en", fn ctx, a, paid, _ ->
           complete(ctx, a)
           fill_health(ctx)
           assert {:ok, before} = Temperament.resume_attempt(ctx.session, a.id)
