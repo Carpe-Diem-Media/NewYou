@@ -25,13 +25,6 @@ defmodule FP005Lab.Demo do
     {:ok, _} = Commerce.apply_payment_observation(original)
     {:ok, [grant]} = Commerce.open_plan_payment_consequences(purchase.id)
     {:ok, right} = Commerce.deliver_plan_payment_consequence(grant)
-    {health, health_owner} = register_health(payer.account_id, right.id)
-    :ok = Protocol.setup(scope, owner)
-
-    :ok =
-      Protocol.approve(scope, owner, 1, DateTime.add(DateTime.utc_now(), 7200))
-
-    :ok = Protocol.activate(scope, owner, 1)
 
     correction =
       original.fields
@@ -46,16 +39,46 @@ defmodule FP005Lab.Demo do
       })
       |> PlanPaymentObservation.produce()
 
+    open(payer, right, grant, scope, owner, correction, correction.fields.amount_minor)
+  end
+
+  @doc "Open the existing hosted bundle's Plan component for its recipient."
+  def bundle(paid, scope, owner) do
+    System.fetch_env!("NEWYOU_DISPOSABLE_TEST_ID")
+    recipient = paid.recipient
+    {:ok, :held} = FP004Lab.HeldRight.observe(recipient.credentials, paid.consequence)
+    {:ok, rights} = NewYou.Entitlements.plan_rights(recipient.credentials)
+
+    [right] =
+      Enum.filter(
+        rights,
+        &(&1.purchase_id == paid.accepted.purchase_id and &1.payment_id == paid.payment.id)
+      )
+
+    amount = paid.accepted.terms.components.plan.amount_minor
+    open(recipient, right, paid.consequence, scope, owner, nil, amount)
+  end
+
+  defp open(recipient, right, grant, scope, owner, correction, amount) do
+    {health, health_owner} = register_health(recipient.account_id, right.id)
+    :ok = Protocol.setup(scope, owner)
+
+    :ok =
+      Protocol.approve(scope, owner, 1, DateTime.add(DateTime.utc_now(), 7200))
+
+    :ok = Protocol.activate(scope, owner, 1)
+
     ctx = %{
-      purchase_id: purchase.id,
+      purchase_id: right.purchase_id,
       health_owner: health_owner,
       staff: Map.new([:editor, :reviewer, :publisher, :safety], &{&1, Ecto.UUID.generate()}),
       scope: scope,
       owner: owner,
       correction: correction,
-      subject: payer.account_id,
+      plan_amount: amount,
+      subject: recipient.account_id,
       grant: grant,
-      session: payer.credentials,
+      session: recipient.credentials,
       health: health
     }
 

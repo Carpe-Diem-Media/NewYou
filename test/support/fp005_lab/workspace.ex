@@ -27,6 +27,7 @@ defmodule FP005Lab.Workspace do
       scope: ctx.scope,
       owner: ctx.owner,
       purchase_id: ctx.purchase_id,
+      assessment: if(is_nil(ctx.correction), do: :required),
       editorial: %{workflow.editorial | actors: ctx.staff},
       titles: workflow.titles,
       status: :intake,
@@ -52,7 +53,7 @@ defmodule FP005Lab.Workspace do
       election:
         FP005Lab.EarlyElection.new(
           ctx.grant,
-          {:plan_allocation, :zar, ctx.correction.fields.amount_minor}
+          {:plan_allocation, :zar, ctx.plan_amount}
         ),
       menus: %{},
       history: [],
@@ -61,6 +62,28 @@ defmodule FP005Lab.Workspace do
       corrected: false,
       generated_at: nil
     })
+  end
+
+  # A hosted Bundle uses its own acknowledged Plan refund. Never send its
+  # payment to the older Plan-only correction fixture.
+  def settle(%{correction: nil} = ctx, version) do
+    WorkspaceStore.commerce(ctx, version, fn
+      %{status: :refund_pending, entitlement: :held} = s, _ ->
+        with {:ok, source} <- NewYou.Commerce.locked_hosted_component_source(ctx.grant),
+             true <- source.purchase_id == s.purchase_id,
+             {:ok, %{acknowledged_at: %DateTime{}, amount_minor: amount, id: id}}
+             when amount == s.refund.amount_minor <-
+               NewYou.Commerce.FixtureRefunds.processed_component_refund(source, :plan),
+             {:ok, :closed} <- NewYou.FP004Lab.HeldRight.observe(ctx.session, ctx.grant) do
+          {:ok,
+           %{s | status: :refunded, entitlement: :closed, refund: Map.put(s.refund, :effect, id)}}
+        else
+          _ -> {:error, :unavailable}
+        end
+
+      _, _ ->
+        {:error, :denied}
+    end)
   end
 
   # The Commerce fixture requires its own commit before Entitlements delivery.
@@ -497,7 +520,9 @@ defmodule FP005Lab.Workspace do
     with :ok <- eligible(s, ctx) do
       input = if outcome == :invalid_fixture, do: %{s | meals: 0}, else: s
 
-      case compose(input, ctx, "recipe-a") do
+      preferred = if is_map(s.assessment), do: s.assessment.preferred, else: "recipe-a"
+
+      case compose(input, ctx, preferred) do
         {:ok, delivery, menus} ->
           deliver(s, ctx, delivery, menus)
 
@@ -539,6 +564,8 @@ defmodule FP005Lab.Workspace do
   defp refund(%{status: :generating} = s, ctx), do: refund(Generation.finish(s, :cancelled), ctx)
 
   defp refund(s, ctx) do
+    {:plan_allocation, :zar, amount} = s.election.allocation
+
     {:ok,
      %{
        s
@@ -547,7 +574,7 @@ defmodule FP005Lab.Workspace do
            id: Ecto.UUID.generate(),
            grant: ctx.grant,
            component: :plan,
-           amount_minor: ctx.correction.fields.amount_minor,
+           amount_minor: amount,
            currency: :zar
          }
      }}
@@ -568,7 +595,8 @@ defmodule FP005Lab.Workspace do
   end
 
   defp current_basis(s, ctx) do
-    with {:ok, basis} <- FP004Lab.fixture_basis(ctx.subject, ctx.health),
+    with :ok <- FP005Lab.Intake.current_assessment(s, ctx),
+         {:ok, basis} <- FP004Lab.fixture_basis(ctx.subject, ctx.health),
          true <- hash(basis) == s.basis,
          {:ok, %{outcome: :eligible_automated}} <-
            Protocol.current_locked(s.scope, s.owner, s.protocol_version, s.decision),
@@ -599,7 +627,8 @@ defmodule FP005Lab.Workspace do
     with {:ok, foods} <- FoodSource.resolve(s.food_pins),
          {:ok, kj} <- Nutrition.compose(input, opts, foods) do
       kcal = Nutrition.project(kj, :kcal)
-      plan = hash({kj.digest, kj.days, s.titles[kj.pin.shared]})
+      provenance = pin_assessment(kj.provenance, s.assessment)
+      plan = hash({Catalogue.digest(provenance), kj.days, s.titles[kj.pin.shared]})
 
       delivery = %{
         subject: ctx.subject,
@@ -610,9 +639,14 @@ defmodule FP005Lab.Workspace do
       }
 
       {:ok, delivery,
-       %{kj: kj.days, kcal: kcal.days, shopping: kj.shopping, provenance: kj.provenance}}
+       %{kj: kj.days, kcal: kcal.days, shopping: kj.shopping, provenance: provenance}}
     end
   end
+
+  defp pin_assessment(provenance, nil), do: provenance
+
+  defp pin_assessment(provenance, assessment),
+    do: Map.put(provenance, :assessment, Map.take(assessment, [:attempt, :method, :revision]))
 
   defp transition(s, ctx, "progress", %{"rating" => rating} = input)
        when rating in ["good", "hard"] and s.status in [:active, :paused] do

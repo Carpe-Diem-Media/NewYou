@@ -185,6 +185,9 @@ defmodule FP005Lab.WorkspaceStore do
     end
   end
 
+  defp allow_source(%{status: :refund_pending, assessment: pin}, :closed, nil)
+       when is_map(pin), do: :ok
+
   defp allow_source(%{status: status}, :closed, nil) when status in [:settling, :refunded],
     do: :ok
 
