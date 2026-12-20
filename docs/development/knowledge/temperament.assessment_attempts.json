@@ -9,7 +9,7 @@
     "WELL-345"
   ],
   "implementation_revision": {
-    "git_sha": "8c0e6af76552e8554a051c395fd7b825f7815a9b",
+    "git_sha": "75cb9d7d42c18f67af8bad5e3d2ccd11341570ff",
     "semantics": "FP-003 VS-03 T01\u2013T03. TEST only. DEC-330/331 preserve the original deadline and leave ordinary refunds open after first save."
   },
   "sources": [
@@ -29,7 +29,7 @@
       "id": "owner",
       "path": "lib/new_you/temperament/attempts.ex",
       "symbol": "def start_attempt",
-      "sha256": "bc3cbde14bc51c267a0205ce95cc4192d41756b9755f0b9596bba71e50299ae6"
+      "sha256": "34980da4a7c0762a7da3c1529155082cd58f5bc6d21409fa9c4a54800376d950"
     },
     {
       "id": "pin",
@@ -101,7 +101,7 @@
       "id": "test",
       "path": "test/new_you/temperament/attempts_test.exs",
       "symbol": "RACE-01",
-      "sha256": "db3f8ca4123c6e92a13fce6d91d015283cd28ac11b091e1c576aa0f01b18bff0"
+      "sha256": "cbb84b11b1453163368fef29b6168213fac85272611a352899cae4bff7d1aef0"
     },
     {
       "id": "restart",
@@ -215,7 +215,7 @@
       "id": "participant_live",
       "path": "lib/new_you_web/live/assessment_journey_live.ex",
       "symbol": "defp current_screen",
-      "sha256": "4b0150a9edc90944689d1ff0433140e1090ae24c6986547624307083d232c5ca"
+      "sha256": "5aca058f568833ca952d363b6517f58852b0a7019df7e07e3c2a3984b33a601a"
     },
     {
       "id": "participant_copy",
@@ -227,19 +227,19 @@
       "id": "participant_test",
       "path": "test/new_you_web/live/assessment_journey_live_test.exs",
       "symbol": "LiveView waits for the independent committed owner edit",
-      "sha256": "667253771d512395167663a4c50f32c2ec62337c23839390ec69732ab4a91efb"
+      "sha256": "b96248abcc1f1bc2b78801fc5ecfd03cad0220b3a07c0a06031451568eee7f84"
     },
     {
       "id": "participant_browser",
       "path": "test/assets/assessment_journey_browser.mjs",
       "symbol": "save reply loss after durable write",
-      "sha256": "b631136435eb98b9942c721bce6b477338cd7b7c2bc8ba039e01524899db8f9c"
+      "sha256": "3e93f115e98db03fa0acc7a2561f2f9053ac199ec1da610bf4f4341180c47f64"
     },
     {
       "id": "participant_driver",
       "path": "test/support/temperament/assessment_browser_proof.ex",
       "symbol": "def serve_recovery",
-      "sha256": "ae6e8995d3bab6d7a8639cae6bee34ec43e081006fe4226d987ca7a1d0616f81"
+      "sha256": "04cdb12fd4ca0e75e36ab4385ee4c0e2a2c0946886d0646dd89336921c762baf"
     }
   ],
   "collaborating_domains": [
@@ -690,7 +690,9 @@
         "authoritative recheck without Saved",
         "confirmed second-cycle expiry without arbitrary terminal ordering",
         "pending progress remains bound to the original attempt across replacement",
-        "rejected transport input before and after the first save"
+        "rejected transport input before and after the first save",
+        "MG450-02/03 purpose denial, withdrawal, annual admission and concurrent Start recovery",
+        "MG450-04 one overdue settlement and consistent Home across mounts"
       ],
       "proves": "Actual TEST HTTP and connected LiveView compose the existing scoped owner projection and durable writes. Verifies the same exact credit and deadline after settled/repeated expiry, preserved deny boundaries, and explicit unresolved/authoritative progress check responses. Multipart proof covers exact second-cycle HTTP-to-connected context, generic ambiguous fresh discovery, and a same-login successor that cannot resolve an earlier pending check. Missing, malformed, oversized and foreign-page choice references in EN and AF show the linked validation alert, never Saved, and leave revision, answers and the credit claim unchanged before and after the first accepted save.",
       "limits": "Run in disposable TEST. This is not a production deployment, full accessibility certification or external provider proof.",
@@ -839,7 +841,7 @@
       ]
     },
     {
-      "summary": "Signed-in TEST Home projects only Start, Continue or generic unavailable. Open the same owner-bound pinned Assessment without a browser ID. A fresh session uses the first unanswered question and the unchanged original deadline; acknowledged, failed, stale and uncertain saves are visibly distinct. Keyboard Back/Next moves focus to the new localized question heading.",
+      "summary": "Signed-in TEST Home settles overdue attempts before projecting Start, Continue or generic unavailable. Start requires owner-confirmed purpose, commercial clearance, a vacant right and annual admission. The command rechecks eligibility under lock. On denial, Home offers Continue only for a confirmed draft and otherwise shows generic unavailability. Open the same owner-bound pinned Assessment without a browser ID. A fresh session uses the first unanswered question and the unchanged original deadline; acknowledged, failed, stale and uncertain saves are visibly distinct. Keyboard Back/Next moves focus to the new localized question heading.",
       "source_ids": [
         "participant_route",
         "participant_transport",
@@ -1179,6 +1181,6 @@
   },
   "proof_limitations": [
     "Independent AC082, exact hosted CI and resulting-main review remain open. No release, real participants/providers, final submission, scoring or consumption.",
-    "The optional local Chrome proof covers both languages, real password sign-in, keyboard Back/Next focus, one narrow text-zoom check, a deliberately dropped post-commit reply, the reconnect notice and authoritative progress check, and a fresh browser on a separate BEAM. It does not claim complete accessibility certification or provider behavior."
+    "The optional local Chrome proof covers both languages, real password sign-in, overdue Home settlement across mounts, Start denial and recovery, ordinary mouse and keyboard empty submission with approved linked error focus and unchanged durable state, keyboard Back/Next focus, one narrow text-zoom check, a deliberately dropped post-commit reply, the reconnect notice and authoritative progress check, and a fresh browser on a separate BEAM. It does not claim complete accessibility certification or provider behavior."
   ]
 }
