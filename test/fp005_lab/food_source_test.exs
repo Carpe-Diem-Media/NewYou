@@ -74,6 +74,10 @@ if System.get_env("FP005_FOOD") == "1" do
         assert :ok = FoodSource.ingest([oats])
         assert {:ok, 3} = Workspace.finish_attempt(ctx, 2, attempt, :compose)
         assert {:ok, %{status: :ready, days: []}} = Workspace.view(ctx, :participant)
+
+        assert {:ok, %{failures: 1, attempts: [%{id: ^attempt, outcome: :unavailable}]}} =
+                 WorkspaceStore.run(ctx, :read, fn state, _ -> {:ok, state.generation} end)
+
         assert {:ok, 0} = Ash.count(Receipt, authorize?: false)
         assert {:ok, :held} = HeldRight.observe(ctx.session, ctx.grant)
         assert {:ok, _} = FoodSource.review(@reviewer, id, 2, :approve)

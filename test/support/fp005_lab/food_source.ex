@@ -128,29 +128,29 @@ defmodule FP005Lab.FoodSource do
          true <- Enum.all?(stored, &(incoming[&1.id] == &1.evidence)) do
       pending = Map.drop(incoming, Enum.map(stored, & &1.id))
 
-      stage(
-        Enum.map(pending, fn {id, row} ->
-          fields =
-            if row["source"] == "off",
-              do: [row["name"], row["brand"]],
-              else: [row["name"], row["ingredient"], row["native_id"]]
-
-          text = fields |> Enum.join(" ") |> String.trim() |> String.downcase()
-
-          %{
-            id: id,
-            source: row["source"],
-            search_text: if(text != "", do: text),
-            barcode: if(row["barcode"] != "", do: row["barcode"]),
-            za: row["za"] || false,
-            evidence: row
-          }
-        end)
-      )
+      stage(Enum.map(pending, &attributes_for/1))
     else
       false -> {:error, :conflict}
       _ -> {:error, :unavailable}
     end
+  end
+
+  defp attributes_for({id, row}) do
+    fields =
+      if row["source"] == "off",
+        do: [row["name"], row["brand"]],
+        else: [row["name"], row["ingredient"], row["native_id"]]
+
+    text = fields |> Enum.join(" ") |> String.trim() |> String.downcase()
+
+    %{
+      id: id,
+      source: row["source"],
+      search_text: if(text != "", do: text),
+      barcode: if(row["barcode"] != "", do: row["barcode"]),
+      za: row["za"] || false,
+      evidence: row
+    }
   end
 
   defp valid_locator?(%{

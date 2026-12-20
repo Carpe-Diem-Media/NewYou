@@ -184,13 +184,7 @@ defmodule FP005Lab.Nutrition do
 
       count = if meal[:batch], do: meal.batch.portions, else: 1
 
-      ingredients =
-        for %{id: id, grams: grams} <- portions do
-          case foods[id] do
-            %{"ingredient" => ^id} = food -> {food, grams * count}
-            _ -> :invalid_food
-          end
-        end
+      ingredients = Enum.map(portions, &ingredient(&1, foods, count))
 
       case calculate(meal, ingredients) do
         {:ok, facts} ->
@@ -201,6 +195,13 @@ defmodule FP005Lab.Nutrition do
           {:halt, error}
       end
     end)
+  end
+
+  defp ingredient(%{id: id, grams: grams}, foods, count) do
+    case foods[id] do
+      %{"ingredient" => ^id} = food -> {food, grams * count}
+      _ -> :invalid_food
+    end
   end
 
   # A serving is a share of the cooked batch. Shopping stays in per-person grams.

@@ -37,21 +37,23 @@ defmodule FP005Lab.RecipeMath do
   end
 
   defp ingredient({%{"nutrients" => facts}, weight}) when is_map(facts) do
-    with {:ok, grams} <- positive(weight) do
-      Enum.reduce_while(@fields, {:ok, %{}}, fn key, {:ok, acc} ->
-        case number(facts[Atom.to_string(key)]) do
-          {:ok, value} ->
-            contribution = value |> D.mult(grams) |> D.div(100)
-            {:cont, {:ok, Map.put(acc, key, contribution)}}
-
-          error ->
-            {:halt, error}
-        end
-      end)
-    end
+    with {:ok, grams} <- positive(weight), do: contribution(facts, grams)
   end
 
   defp ingredient(_), do: @invalid
+
+  defp contribution(facts, grams) do
+    Enum.reduce_while(@fields, {:ok, %{}}, fn key, {:ok, acc} ->
+      case number(facts[Atom.to_string(key)]) do
+        {:ok, value} ->
+          contribution = value |> D.mult(grams) |> D.div(100)
+          {:cont, {:ok, Map.put(acc, key, contribution)}}
+
+        error ->
+          {:halt, error}
+      end
+    end)
+  end
 
   def serving(batch, yield_grams, serving_grams) do
     with {:ok, weight} <- positive(yield_grams),
