@@ -6,7 +6,7 @@
     "WELL-435"
   ],
   "implementation_revision": {
-    "git_sha": "3dd4c632ac8c3126a407f7c9941b9c3162e56d35",
+    "git_sha": "fe88a204b5a1ad30f6b1f73bcd6170d02bca14a0",
     "semantics": "TEST-only ingestion, review, calculated meals, product discovery and current-use checks above the paid recovery experiment."
   },
   "authoritative_domain": "Plans & Nutrition owns the plan snapshot. FP005Lab.FoodDomain holds disposable evidence only.",
@@ -287,9 +287,10 @@
     {
       "path": "test/fp005_lab/food_source_test.exs",
       "cases": [
-        "withdrawing a food fences a running paid delivery, retry and current use"
+        "withdrawing a food fences a running paid delivery, retry and current use",
+        "discovery never edits a reviewed source or resolves an ambiguous barcode automatically"
       ],
-      "proves": "An unavailable ingredient cannot produce a receipt. The same delivery survives withdrawal and reapproval. A reviewed product link never overwrites nutrition.",
+      "proves": "An unavailable ingredient records a failed attempt without a receipt. The same delivery survives withdrawal and reapproval. A reviewed product link never overwrites nutrition.",
       "limits": "Synthetic LAB only. Database and browser scenarios require their explicit environment flags.",
       "source_ids": [
         "food_source-test"
@@ -382,13 +383,13 @@
       "id": "foods",
       "path": "test/support/fp005_lab/food_source.ex",
       "symbol": "defmodule FP005Lab.FoodSource do",
-      "sha256": "5c61aea4a447d2ee9ff20edd3ed3ac28cc4885f1c3eeaa47ad8bba159c264d92"
+      "sha256": "227be7c33eb5f109dbdf171c0c9cccc6ce38ab01270950400921a4d425371446"
     },
     {
       "id": "migration",
       "path": "test/support/fp005_lab/food_source.ex",
       "symbol": "defmodule FP005Lab.FoodMigration do",
-      "sha256": "5c61aea4a447d2ee9ff20edd3ed3ac28cc4885f1c3eeaa47ad8bba159c264d92"
+      "sha256": "227be7c33eb5f109dbdf171c0c9cccc6ce38ab01270950400921a4d425371446"
     },
     {
       "id": "console",
@@ -412,13 +413,13 @@
       "id": "compose",
       "path": "test/support/fp005_lab/nutrition.ex",
       "symbol": "def compose(input,",
-      "sha256": "ec2d528c0916df083347b8d01f8d3701fd54dfd4b922599eef4747048da627ee"
+      "sha256": "3adf1082ff4ed0c8750b7bd8ba24c3aac140e9725ce64f8baceac5a0789533ec"
     },
     {
       "id": "math",
       "path": "test/support/fp005_lab/recipe_math.ex",
       "symbol": "def batch(",
-      "sha256": "ac19b4cab7d695fe3e677ccb03b7eaee15db8604ba28cdb5b67c0e123b922cbf"
+      "sha256": "960162de60c70d572f2b306e5a810f64770f7b676d0acee0507e2f6531339b65"
     },
     {
       "id": "workspace",
@@ -472,7 +473,7 @@
       "id": "food_source-test",
       "path": "test/fp005_lab/food_source_test.exs",
       "symbol": "withdrawing a food fences a running paid delivery, retry and current use",
-      "sha256": "1f2876c6622a124309a25f91ebaa3302cf26716fd77bd154bcd62913f23c2891"
+      "sha256": "c2018906cdd7e7d9deec4088767e2f51dc8177fcb2cc37076141e4a73ab7d7d5"
     },
     {
       "id": "food_import-test",
