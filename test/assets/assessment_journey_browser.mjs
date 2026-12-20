@@ -142,7 +142,9 @@ try {
     if (method === "mouse") {
       await startPage.click(submit)
     } else {
+      stage = "second empty submit on the same question refocuses the linked error"
       await startPage.focus(submit)
+      assert.ok(await startPage.$eval(submit, button => button === document.activeElement))
       await startPage.keyboard.press("Enter")
     }
     await startPage.waitForFunction(expected => {
@@ -151,9 +153,7 @@ try {
         document.querySelector("#assessment-question fieldset").getAttribute("aria-describedby") === error.id
     }, {timeout: 5000}, validation)
     await controlRight("unchanged")
-    if (method === "mouse") await navigateWithKeyboard(startPage, "next", messages.q2)
   }
-  await navigateWithKeyboard(startPage, "back", messages.q1)
 
   stage = "keyboard Back/Next focus and localized announcement"
   await navigateWithKeyboard(startPage, "next", messages.q2)
@@ -204,6 +204,32 @@ try {
   ), noticeKey)
   assert.equal(await startPage.evaluate(key => sessionStorage.getItem(key), noticeKey), "1")
 
+  stage = "same-tab Home warns about the unconfirmed save until the participant chooses to leave"
+  const backHome = 'button[phx-click="home"]'
+  const leaveTitle = locale === "af" ? "Wil jy weggaan sonder dat jou veranderinge as gestoor bevestig is?" :
+    "Leave without a confirmed save?"
+  for (const action of ["edit", "leave"]) {
+    await startPage.focus(backHome)
+    await startPage.keyboard.press("Enter")
+    await startPage.waitForFunction(expected =>
+      document.activeElement.id === "assessment-leave" && document.activeElement.textContent.trim() === expected,
+      {}, leaveTitle)
+    assert.equal(await startPage.evaluate(key => sessionStorage.getItem(key), noticeKey), "1")
+    assert.notEqual(await startPage.$eval("#assessment-save-status", n => n.textContent.trim()), messages.saved)
+    const choice = `button[phx-click="${action}"]`
+    if (action === "edit") {
+      await startPage.click(choice)
+      await startPage.waitForSelector(backHome)
+      await startPage.waitForSelector("#assessment-connection-status", {visible:true})
+    } else {
+      await Promise.all([startPage.waitForNavigation(), startPage.click(choice)])
+      assert.equal(startPage.url(), home)
+      await Promise.all([startPage.waitForNavigation(), startPage.click("#assessment-continue")])
+      await connected(startPage)
+      await startPage.waitForSelector("#assessment-connection-status", {visible:true})
+    }
+  }
+
   stage = "an unavailable recheck keeps the notice and exposes no prior screen"
   await controlRight("suspend")
   await startPage.click("#assessment-reconnected-check")
@@ -224,6 +250,9 @@ try {
   await startPage.waitForFunction(sel => [...document.querySelectorAll(sel)][1]?.checked, {}, radio)
   assert.equal(await startPage.evaluate(key => sessionStorage.getItem(key), noticeKey), null)
   assert.notEqual(await startPage.$eval("#assessment-save-status", n => n.textContent.trim()), messages.saved)
+  stage = "Home returns directly after the owner check clears uncertainty"
+  await Promise.all([startPage.waitForNavigation(), startPage.click(backHome)])
+  assert.equal(startPage.url(), home)
   await first.close()
 
   stage = "fresh BEAM startup"
@@ -246,7 +275,7 @@ try {
   assert.deepEqual(errors, [])
   await second.close()
 
-  console.log(`PASS ${locale}: sign-in, overdue Home settlement, denied Start recovery, mouse and keyboard empty-submit validation with linked focus, native keyboard, 320px reflow at 200% text, deliberately lost confirmation, unresolved recheck retains pending marker, authoritative recovery clears it, fresh browser and BEAM durable resume`)
+  console.log(`PASS ${locale}: sign-in, overdue Home settlement, denied Start recovery, repeated empty saves refocus the linked error, native keyboard, 320px reflow at 200% text, lost confirmation and reload, Home warning with both choices, unresolved recheck retains pending marker, authoritative recovery clears it and permits direct Home, fresh browser and BEAM durable resume`)
 } catch (error) {
   console.error(`FAIL ${locale} at ${stage}: ${error.constructor.name}, client errors=${errors.length}`)
   process.exitCode = 1

@@ -70,8 +70,11 @@ if Mix.env() == :test do
     def handle_event(direction, _, socket) when direction in ["back", "next"],
       do: {:noreply, move(socket, direction)}
 
+    def handle_event("home", %{"unconfirmed" => "true"}, %{assigns: %{state: :editing}} = socket),
+      do: {:noreply, show_leave_confirmation(socket, true)}
+
     def handle_event("home", _, %{assigns: %{draft: draft}} = socket) when not is_nil(draft),
-      do: {:noreply, show_leave_confirmation(socket)}
+      do: {:noreply, show_leave_confirmation(socket, false)}
 
     def handle_event(action, _, socket) when action in ["home", "leave"],
       do: {:noreply, redirect(socket, to: path(socket.assigns.locale))}
@@ -200,9 +203,10 @@ if Mix.env() == :test do
       end
     end
 
-    defp show_leave_confirmation(socket) do
+    defp show_leave_confirmation(socket, unconfirmed?) do
       case refresh_open(socket, preserve_draft: true) do
-        %{assigns: %{state: :editing, draft: token}} = current when not is_nil(token) ->
+        %{assigns: %{state: :editing, draft: token}} = current
+        when unconfirmed? or not is_nil(token) ->
           assign(current, leaving: true)
 
         current ->
@@ -371,7 +375,6 @@ if Mix.env() == :test do
               id="assessment-answer-error"
               role="alert"
               tabindex="-1"
-              phx-mounted={JS.focus()}
             >
               {@copy.validation}
             </p>
@@ -439,11 +442,20 @@ if Mix.env() == :test do
                 this.storeNotice(true)
               }
               document.addEventListener("submit", this.submitListener, true)
+              this.homeListener = event => {
+                const home = event.target.closest('button[phx-click="home"]')
+                if (home) home.setAttribute("phx-value-unconfirmed", String(this.awaiting || this.uncertain))
+              }
+              this.main = this.el.closest("main")
+              this.main.addEventListener("click", this.homeListener)
               this.handleEvent("assessment-save-response", ({known}) => {
                 this.awaiting = false
                 this.uncertain = !known
                 this.storeNotice(!known)
                 this.renderUncertainty(true)
+                const error = this.main.querySelector("#assessment-answer-error")
+                // LiveView restores focus to the submitter when it finishes processing the reply.
+                if (error) requestAnimationFrame(() => error.focus())
               })
               this.handleEvent("assessment-progress-checked", ({resolved}) => {
                 if (resolved !== true) return
@@ -464,6 +476,7 @@ if Mix.env() == :test do
             },
             destroyed() {
               document.removeEventListener("submit", this.submitListener, true)
+              this.main.removeEventListener("click", this.homeListener)
             },
             readNotice() {
               try { return sessionStorage.getItem(this.key) === "1" } catch { return this.awaiting }
