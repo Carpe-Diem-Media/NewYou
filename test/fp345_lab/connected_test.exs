@@ -228,6 +228,7 @@ if System.get_env("FP345_JOINT") == "1" do
           refund = approve_plan_refund(finance, paid)
           assert refund.amount_minor == paid.accepted.terms.components.plan.amount_minor
           assert :ok = PaidFixtureBundle.settle!(paid, refund)
+          assert {:error, :denied} = command(ctx, 3, "generate")
           assert {:ok, 4} = Workspace.settle(ctx, 3)
           assert {:error, :stale} = Workspace.settle(ctx, 3)
           assert {:ok, %{status: :refunded}} = Workspace.view(ctx, :commerce)

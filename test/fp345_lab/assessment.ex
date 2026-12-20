@@ -29,7 +29,7 @@ defmodule FP345Lab.Assessment do
           revision: revision,
           method: score.pin,
           locale: saved.locale,
-          preferred: preference(score.distribution.rank_groups)
+          preferred: FP005Lab.Intake.menu_order(score.distribution.rank_groups)
         }
 
         {:ok, %{state | assessment: assessment}}
@@ -37,12 +37,6 @@ defmodule FP345Lab.Assessment do
         _ -> {:error, :denied}
       end
     end)
-  end
-
-  # A deterministic variation of menu order for testing data flow only.
-  # No interpretation, tie-break, calorie change or safety override.
-  defp preference([leading | _]) do
-    if MapSet.equal?(leading, MapSet.new(["b"])), do: "recipe-b", else: "recipe-a"
   end
 
   defp load(ctx, id, revision) do

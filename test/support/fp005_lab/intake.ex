@@ -68,13 +68,23 @@ defmodule FP005Lab.Intake do
 
   defp inputs(_s, ctx, kind) do
     with {:ok, progress} <- FP004Lab.progress(ctx.subject, ctx.health, :expanded) do
-      # FP-004 uses one fictional food for the hard exclusion fields.
-      # Bind it to oats here. A preference cannot undo a hard exclusion.
-      exclusions = [:allergy, :intolerance, :ethical_exclusion, :religious_exclusion]
-      blocked = Enum.any?(exclusions, &(progress.fields[&1] == "present"))
-      route = if progress.status == :partial, do: :d, else: kind
-      {:ok, route, if(blocked, do: ["oats"], else: [])}
+      bundle_inputs(progress, kind)
     end
+  end
+
+  # A deterministic variation of menu order for testing data flow only.
+  # No interpretation, tie-break, calorie change or safety override.
+  def menu_order([leading | _]) do
+    if MapSet.equal?(leading, MapSet.new(["b"])), do: "recipe-b", else: "recipe-a"
+  end
+
+  def bundle_inputs(progress, kind) do
+    # FP-004 uses one fictional food for the hard exclusion fields.
+    # Bind it to oats here. A preference cannot undo a hard exclusion.
+    exclusions = [:allergy, :intolerance, :ethical_exclusion, :religious_exclusion]
+    blocked = Enum.any?(exclusions, &(progress.fields[&1] == "present"))
+    route = if progress.status == :partial, do: :d, else: kind
+    {:ok, route, if(blocked, do: ["oats"], else: [])}
   end
 
   defp evaluate(s, ctx) do
