@@ -9,7 +9,7 @@
     "WELL-345"
   ],
   "implementation_revision": {
-    "git_sha": "75cb9d7d42c18f67af8bad5e3d2ccd11341570ff",
+    "git_sha": "00671b9d64d142e24a8761d9e804f96c315ca4cd",
     "semantics": "FP-003 VS-03 T01\u2013T03. TEST only. DEC-330/331 preserve the original deadline and leave ordinary refunds open after first save."
   },
   "sources": [
@@ -215,7 +215,7 @@
       "id": "participant_live",
       "path": "lib/new_you_web/live/assessment_journey_live.ex",
       "symbol": "defp current_screen",
-      "sha256": "5aca058f568833ca952d363b6517f58852b0a7019df7e07e3c2a3984b33a601a"
+      "sha256": "e7375d0ee0bbe9b0bec3888e03b6fb50f0ff06bf9468e7226d905f52c9480114"
     },
     {
       "id": "participant_copy",
@@ -233,7 +233,7 @@
       "id": "participant_browser",
       "path": "test/assets/assessment_journey_browser.mjs",
       "symbol": "save reply loss after durable write",
-      "sha256": "3e93f115e98db03fa0acc7a2561f2f9053ac199ec1da610bf4f4341180c47f64"
+      "sha256": "7da6fecc3bd2d52eccef8b6c8b8d5f247e3e43f0c91792e44dd3769e0a193472"
     },
     {
       "id": "participant_driver",
@@ -1181,6 +1181,6 @@
   },
   "proof_limitations": [
     "Independent AC082, exact hosted CI and resulting-main review remain open. No release, real participants/providers, final submission, scoring or consumption.",
-    "The optional local Chrome proof covers both languages, real password sign-in, overdue Home settlement across mounts, Start denial and recovery, ordinary mouse and keyboard empty submission with approved linked error focus and unchanged durable state, keyboard Back/Next focus, one narrow text-zoom check, a deliberately dropped post-commit reply, the reconnect notice and authoritative progress check, and a fresh browser on a separate BEAM. It does not claim complete accessibility certification or provider behavior."
+    "The local Chrome proof covers password sign-in, overdue Home settlement, Start denial and recovery, keyboard Back/Next focus, one narrow text-zoom check and fresh-browser resume on a separate BEAM in both languages. Two empty saves on the same question each focus its linked validation error and leave durable progress unchanged. After a dropped acknowledgement and same-tab reload, Back to Home prompts on each attempt. Keep editing and Go to Home preserve the pending notice. An authorized progress check clears it and restores direct Home navigation. This proof covers synthetic TEST only."
   ]
 }
