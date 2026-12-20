@@ -202,25 +202,91 @@ defmodule NewYouWeb.AssessmentJourneyLiveTest do
   end
 
   for locale <- ["en", "af"] do
-    @expiry_locale locale
+    @locale locale
+    test "MG450-02/03 Home needs attempt permission and reconciles withdrawal (#{locale})" do
+      locale = @locale
+
+      before_permission(package(), fn paid, _, _ ->
+        owner = paid.recipient
+        assert_start_denied(paid, locale)
+        allow_attempts(paid)
+        {:ok, home, _} = live(signed_in(owner, locale), "/participant/#{locale}")
+        assert has_element?(home, "#assessment-start")
+
+        assert :ok =
+                 SyntheticSuppression.withdraw_attempts(
+                   proof(%{scope: :withdraw_attempts, subject_id: owner.account_id})
+                 )
+
+        {:ok, copy} = NewYouWeb.AssessmentJourneyCopy.fetch(locale)
+        html = home |> element("#assessment-start") |> render_click()
+        refute html =~ copy.failed
+        assert html =~ copy.unavailable
+        assert_start_denied(paid, locale)
+      end)
+    end
+
+    test "MG450-03 Start racing a committed draft offers Continue (#{locale})" do
+      locale = @locale
+
+      fixture(fn paid, author, binding ->
+        {:ok, home, _} = live(signed_in(paid.recipient, locale), "/participant/#{locale}")
+        attempt = start_attempt!(paid, author, binding, locale)
+        {:ok, copy} = NewYouWeb.AssessmentJourneyCopy.fetch(locale)
+        html = home |> element("#assessment-start") |> render_click()
+        assert has_element?(home, "#assessment-continue")
+        refute html =~ copy.failed
+
+        assert {:ok, %{id: id, revision: 0, answers: answers}} =
+                 Temperament.participant_assessment(paid.recipient.credentials, locale, :screen)
+
+        assert id == attempt.id and answers == %{}
+        assert is_nil(assessment_credit(paid).claim_id)
+      end)
+    end
+
+    test "MG450-04 overdue Home settles once before projecting Start (#{locale})" do
+      locale = @locale
+
+      fixture(fn paid, author, binding ->
+        owner = paid.recipient
+        attempt = due_attempt!(paid, author, binding, -721, locale)
+        %{id: credit, claim_id: claim} = assessment_credit(paid)
+        assert is_binary(claim)
+        path = "/participant/#{locale}"
+        conn = get(signed_in(owner, locale), path)
+        html = html_response(conn, 200)
+        assert html =~ "assessment-start"
+
+        assert %{id: ^credit, claim_id: nil, state: :held_unconsumed} =
+                 released = assessment_credit(paid)
+
+        {:ok, view, connected} = live(conn)
+        assert has_element?(view, "#assessment-start")
+
+        for body <- [html, connected, html_response(get(signed_in(owner, locale), path), 200)] do
+          assert body =~ "assessment-start"
+          refute body =~ "assessment-question"
+          refute body =~ attempt.id
+          refute body =~ if(locale == "af", do: "Een", else: "One")
+        end
+
+        assert {:ok, %{state: :expired, deadline: deadline}} =
+                 Temperament.attempt_status(owner.credentials, attempt.id)
+
+        assert deadline == attempt.deadline
+        assert assessment_credit(paid) == released
+      end)
+    end
+
     test "confirmed expiry and original credit release survive both mounts and repeated reads (#{locale})" do
-      locale = @expiry_locale
+      locale = @locale
 
       fixture(fn paid, author, binding ->
         owner = paid.recipient
         credit = assessment_credit(paid)
         assert is_nil(credit.claim_id)
-        clock = {NewYou.Temperament.Attempts, :clock}
-        Process.put(clock, DateTime.add(DateTime.utc_now(), -721, :hour))
-
-        attempt =
-          try do
-            attempt = start_attempt!(paid, author, binding, locale)
-            save_fixture_answer!(paid, attempt)
-            attempt
-          after
-            Process.delete(clock)
-          end
+        attempt = due_attempt!(paid, author, binding, -721, locale)
 
         assert %{id: original_credit, claim_id: claim} = assessment_credit(paid)
         assert original_credit == credit.id
@@ -432,17 +498,55 @@ defmodule NewYouWeb.AssessmentJourneyLiveTest do
     |> LazyHTML.attribute("data-notice-scope")
   end
 
-  defp due_attempt!(paid, author, binding, hours) do
+  defp due_attempt!(paid, author, binding, hours, locale \\ "en") do
     clock = {NewYou.Temperament.Attempts, :clock}
     Process.put(clock, DateTime.add(DateTime.utc_now(), hours, :hour))
 
     try do
-      attempt = start_attempt!(paid, author, binding, "en")
+      attempt = start_attempt!(paid, author, binding, locale)
       save_fixture_answer!(paid, attempt)
       attempt
     after
       Process.delete(clock)
     end
+  end
+
+  defp assert_start_denied(paid, locale) do
+    owner = paid.recipient
+    {:ok, copy} = NewYouWeb.AssessmentJourneyCopy.fetch(locale)
+    {:ok, home, html} = live(signed_in(owner, locale), "/participant/#{locale}")
+    refute has_element?(home, "#assessment-start")
+    assert html =~ copy.unavailable
+
+    assert {:error, :unavailable} =
+             Temperament.start_participant_assessment(
+               owner.credentials,
+               locale,
+               Ecto.UUID.generate()
+             )
+
+    assert is_nil(assessment_credit(paid).claim_id)
+
+    refute Ash.exists?(Ash.Query.filter(Temperament.Attempt, recipient_id == ^owner.account_id),
+             authorize?: false
+           )
+  end
+
+  test "MG450-02 a recent paid delivery prevents another Start" do
+    fixture(fn paid, _, _ ->
+      owner = paid.recipient
+
+      prior =
+        Ash.get!(Temperament.AssessmentDeliveryEvidence, owner.account_id, authorize?: false)
+
+      assert {:ok, _} =
+               NewYou.Commerce.OfferFixtures.set_delivery(owner, :successful, %{
+                 prior_evidence_id: prior.evidence_id,
+                 successful_at: DateTime.add(DateTime.utc_now(), -1, :day)
+               })
+
+      assert_start_denied(paid, "en")
+    end)
   end
 
   defp start_attempt!(paid, author, binding, locale) do
@@ -575,22 +679,29 @@ defmodule NewYouWeb.AssessmentJourneyLiveTest do
   defp fixture(fun), do: fixture(fun, package())
 
   defp fixture(fun, subject) do
+    before_permission(subject, fn paid, author, binding ->
+      allow_attempts(paid)
+      fun.(paid, author, binding)
+    end)
+  end
+
+  defp before_permission(subject, fun) do
     P805.with_credential_fixture(fn ->
       f = with_publisher(parties())
       binding = approved(f, subject)
       assert {:ok, ^binding} = Temperament.publish_candidate(f.publisher, binding)
 
-      PaidFixtureBundle.with_paid_bundle(&with_paid_assessment(&1, f.author.id, binding, fun))
+      with_publisher_selection(f.author.id, fn ->
+        PaidFixtureBundle.with_paid_bundle(&fun.(&1, f.author.id, binding))
+      end)
     end)
   end
 
-  defp with_paid_assessment(paid, author, binding, fun) do
+  defp allow_attempts(paid) do
     assert :ok =
              SyntheticSuppression.allow_attempts(
                proof(%{scope: :allow_attempts, subject_id: paid.recipient.account_id})
              )
-
-    with_publisher_selection(author, fn -> fun.(paid, author, binding) end)
   end
 
   defp with_publisher_selection(author, fun) do

@@ -114,12 +114,46 @@ try {
   }, messages.saved)
 
   await signIn(startPage, base)
+  stage = "overdue Home settles before either mount offers Start"
+  const response = await startPage.goto(home)
+  assert.match(await response.text(), /id="assessment-start"/)
+  await connected(startPage)
+  await startPage.waitForSelector("#assessment-start")
+  stage = "restriction after mount rejects Start without a save notice"
+  await controlRight("restrict")
+  await startPage.click("#assessment-start")
+  await startPage.waitForFunction(text => document.querySelector("section[role=status] p")?.textContent.trim() === text,
+    {}, locale === "af" ? "Ons kan nie nou hierdie assessering oopmaak nie. Gaan terug na Tuis." :
+      "We can’t open this assessment right now. Go back to Home.")
+  assert.equal(await startPage.$("#assessment-start, #assessment-question"), null)
+  assert.ok(!(await startPage.evaluate(() => document.body.innerText)).includes(messages.saved))
+  await controlRight("reopen")
   await startPage.goto(home)
   await connected(startPage)
   await Promise.all([startPage.waitForNavigation(), startPage.click("#assessment-start")])
   await connected(startPage)
   assert.equal(await startPage.$eval("html", html => html.lang), locale)
   const deadline = await startPage.$eval("#assessment-deadline", time => time.dateTime)
+
+  stage = "empty mouse and keyboard submit focus the approved linked error"
+  const validation = locale === "af" ? "Kies ’n antwoord voordat jy stoor." : "Choose an answer before saving."
+  const submit = form + " button[type=submit]"
+  for (const method of ["mouse", "keyboard"]) {
+    if (method === "mouse") {
+      await startPage.click(submit)
+    } else {
+      await startPage.focus(submit)
+      await startPage.keyboard.press("Enter")
+    }
+    await startPage.waitForFunction(expected => {
+      const error = document.querySelector("#assessment-answer-error[role=alert]")
+      return error && error === document.activeElement && error.textContent.trim() === expected &&
+        document.querySelector("#assessment-question fieldset").getAttribute("aria-describedby") === error.id
+    }, {timeout: 5000}, validation)
+    await controlRight("unchanged")
+    if (method === "mouse") await navigateWithKeyboard(startPage, "next", messages.q2)
+  }
+  await navigateWithKeyboard(startPage, "back", messages.q1)
 
   stage = "keyboard Back/Next focus and localized announcement"
   await navigateWithKeyboard(startPage, "next", messages.q2)
@@ -212,7 +246,7 @@ try {
   assert.deepEqual(errors, [])
   await second.close()
 
-  console.log(`PASS ${locale}: sign-in, native keyboard, 320px reflow at 200% text, deliberately lost confirmation, unresolved recheck retains pending marker, authoritative recovery clears it, fresh browser and BEAM durable resume`)
+  console.log(`PASS ${locale}: sign-in, overdue Home settlement, denied Start recovery, mouse and keyboard empty-submit validation with linked focus, native keyboard, 320px reflow at 200% text, deliberately lost confirmation, unresolved recheck retains pending marker, authoritative recovery clears it, fresh browser and BEAM durable resume`)
 } catch (error) {
   console.error(`FAIL ${locale} at ${stage}: ${error.constructor.name}, client errors=${errors.length}`)
   process.exitCode = 1

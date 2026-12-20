@@ -132,13 +132,49 @@ defmodule NewYou.Temperament.AssessmentBrowserProof do
         {"ASSESSMENT_PROOF_LOCALE", locale}
       ]
 
-      exercise_browser(env, paid.accepted.purchase_id, participant.account_id)
+      purchase = paid.accepted.purchase_id
+      expired = overdue_attempt(participant.credentials, locale)
+      %{id: credit, claim_id: claim} = browser_right(purchase, participant.account_id)
+      assert is_binary(claim)
+      exercise_browser(env, purchase, participant.account_id)
+
+      assert {:ok, %{state: :expired, deadline: deadline}} =
+               Temperament.attempt_status(participant.credentials, expired.id)
+
+      assert deadline == expired.deadline
+
+      assert %{id: ^credit, claim_id: next_claim} =
+               browser_right(purchase, participant.account_id)
+
+      assert is_binary(next_claim) and next_claim != claim
 
       assert {:ok, %{answers: %{"q1" => "o2"}, revision: 1}} =
                Temperament.participant_assessment(participant.credentials, locale, :screen)
     after
       :ok = Sandbox.mode(Repo, :manual)
       Application.delete_env(:new_you, :synthetic_participant_assessment_publisher)
+    end
+  end
+
+  defp overdue_attempt(credentials, locale) do
+    clock = {Temperament.Attempts, :clock}
+    Process.put(clock, DateTime.add(DateTime.utc_now(), -721, :hour))
+
+    try do
+      assert {:ok, attempt} =
+               Temperament.start_participant_assessment(credentials, locale, Ecto.UUID.generate())
+
+      assert {:ok, %{revision: 1}} =
+               Temperament.save_progress(credentials, attempt.id, %{
+                 binding: attempt.binding,
+                 locale: locale,
+                 revision: 0,
+                 change: %{"q1" => "o1"}
+               })
+
+      attempt
+    after
+      Process.delete(clock)
     end
   end
 
@@ -167,14 +203,36 @@ defmodule NewYou.Temperament.AssessmentBrowserProof do
 
   defp await_browser(child, purchase, owner, state) do
     receive do
-      {^child, {:data, {:eol, "MG450:suspend"}}} when state == :started ->
-        right =
-          PlanRight
+      {^child, {:data, {:eol, "MG450:restrict"}}} when state == :started ->
+        assert %{claim_id: nil} = right = browser_right(purchase, owner)
+        suspended = Ash.update!(right, %{}, action: :suspend_component, authorize?: false)
+        assert Port.command(child, "OK\n")
+        await_browser(child, purchase, owner, {:restricted, suspended})
+
+      {^child, {:data, {:eol, "MG450:reopen"}}} ->
+        assert {:restricted, suspended} = state
+
+        assert %{claim_id: nil} =
+                 Ash.update!(suspended, %{}, action: :restore_component, authorize?: false)
+
+        assert Port.command(child, "OK\n")
+        await_browser(child, purchase, owner, :started)
+
+      {^child, {:data, {:eol, "MG450:unchanged"}}} when state == :started ->
+        attempt =
+          Temperament.Attempt
           |> Ash.Query.filter(
-            purchase_id == ^purchase and recipient_id == ^owner and component == :assessment
+            purchase_id == ^purchase and recipient_id == ^owner and state == :active
           )
           |> Ash.read_one!(authorize?: false)
 
+        assert attempt.revision == 0 and attempt.answers == %{} and is_nil(attempt.claim_id)
+        assert is_nil(browser_right(purchase, owner).claim_id)
+        assert Port.command(child, "OK\n")
+        await_browser(child, purchase, owner, state)
+
+      {^child, {:data, {:eol, "MG450:suspend"}}} when state == :started ->
+        right = browser_right(purchase, owner)
         assert %{state: :held_unconsumed, claim_id: claim} = right
         assert is_binary(claim)
         suspended = Ash.update!(right, %{}, action: :suspend_component, authorize?: false)
@@ -203,6 +261,14 @@ defmodule NewYou.Temperament.AssessmentBrowserProof do
     after
       150_000 -> flunk("browser proof timed out")
     end
+  end
+
+  defp browser_right(purchase, owner) do
+    PlanRight
+    |> Ash.Query.filter(
+      purchase_id == ^purchase and recipient_id == ^owner and component == :assessment
+    )
+    |> Ash.read_one!(authorize?: false)
   end
 
   defp runtime do

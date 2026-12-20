@@ -48,7 +48,7 @@ if Mix.env() == :test do
 
       case Temperament.start_participant_assessment(credentials(socket), locale, operation) do
         {:ok, _} -> {:noreply, redirect(socket, to: path(locale) <> "/assessment")}
-        _ -> {:noreply, assign(reload(socket), status: :failed)}
+        _ -> {:noreply, reconcile_start(socket)}
       end
     end
 
@@ -80,6 +80,13 @@ if Mix.env() == :test do
       do: {:noreply, refresh_open(socket, preserve_draft: true)}
 
     def handle_event(_, _, socket), do: {:noreply, socket}
+
+    defp reconcile_start(socket) do
+      case projection(socket) do
+        %{state: :continue} = current -> fresh(socket, current, nil, nil)
+        _ -> fresh(socket, %{state: :unavailable}, nil, nil)
+      end
+    end
 
     defp select(socket, token) do
       with %{state: :editing} = screen <- Transport.read_screen(socket.assigns.sealed),
@@ -347,6 +354,7 @@ if Mix.env() == :test do
 
           <form
             id="assessment-question"
+            novalidate
             phx-change="select"
             phx-submit="save"
             phx-auto-recover="ignore"
