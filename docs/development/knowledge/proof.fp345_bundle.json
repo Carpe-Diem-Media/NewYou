@@ -6,7 +6,7 @@
     "WELL-436"
   ],
   "implementation_revision": {
-    "git_sha": "0db198be448ddf755c53c78189e8ae1e8d931316",
+    "git_sha": "c1c39b6beb8d04f4a4d885770cd01f3203691317",
     "semantics": "Overlay and TEST fixtures only. The branch contains no changes to application code or production migrations."
   },
   "authoritative_domain": "Plans & Nutrition owns the plan. The disposable WorkspaceStore records the fixture journey.",
@@ -98,6 +98,23 @@
       ],
       "source_ids": [
         "schema"
+      ]
+    },
+    {
+      "migration": "test/support/fp004_lab/protocol_migration.ex",
+      "tables": [
+        "fp004_protocol_scopes",
+        "fp004_protocol_versions",
+        "fp004_protocol_decisions"
+      ],
+      "constraints": [
+        "fp004_protocol_closed_scope",
+        "fp004_protocol_closed_version",
+        "fp004_protocol_closed_decision"
+      ],
+      "source_ids": [
+        "pairs",
+        "scopes"
       ]
     }
   ],
@@ -229,11 +246,13 @@
   ],
   "concurrency": [
     {
-      "summary": "Workspace commands use a version and row lock. A stale form or changed assessment cannot complete a claimed generation.",
+      "summary": "The six journeys have distinct fixed scope and owner pairs so they can share a database with committed FP-004 cases. Workspace commands use a version and row lock. A stale form or changed assessment cannot complete a claimed generation.",
       "source_ids": [
         "store",
         "gate",
-        "journeys"
+        "journeys",
+        "pairs",
+        "scopes"
       ]
     }
   ],
@@ -342,6 +361,18 @@
       "sha256": "95a1a2c038d301a6dc60afde9d38add9d5863d9358712e746dcd710a50773aaf"
     },
     {
+      "id": "scopes",
+      "path": "test/support/fp004_lab/protocol.ex",
+      "symbol": "def fixture_owners, do: @owners",
+      "sha256": "664e8d84107ae7bb02bb9fc1461ffd4bb60dd7877a186604a6e388c9b5ad0989"
+    },
+    {
+      "id": "pairs",
+      "path": "test/support/fp004_lab/protocol_migration.ex",
+      "symbol": "check: owners",
+      "sha256": "1cf8f10bf49e85812a8709f534284df3911ce8360870a7736c03ea60a5620103"
+    },
+    {
       "id": "admission",
       "path": "test/support/fp004_lab/held_right.ex",
       "symbol": "defp classify(:s1_fixture",
@@ -357,7 +388,7 @@
       "id": "review",
       "path": "test/fp345_lab/connected_test.exs",
       "symbol": "def attach(ctx, version, id, revision)",
-      "sha256": "109f599ece92279b1f7cb392286e8311c15487dda1be3136a96c93f5c1287ce3"
+      "sha256": "64eb7769b1194b5f2f9d2dd1d362a2fb0d19e9048865019606655ad351426ef6"
     },
     {
       "id": "inputs",
@@ -411,7 +442,7 @@
       "id": "journeys",
       "path": "test/fp345_lab/connected_test.exs",
       "symbol": "defmodule FP345Lab.",
-      "sha256": "109f599ece92279b1f7cb392286e8311c15487dda1be3136a96c93f5c1287ce3"
+      "sha256": "64eb7769b1194b5f2f9d2dd1d362a2fb0d19e9048865019606655ad351426ef6"
     }
   ]
 }
