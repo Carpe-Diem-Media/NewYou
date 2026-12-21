@@ -36,16 +36,19 @@ defmodule NewYouWeb.AssessmentWordingTest do
     end
   end
 
-  def fixture do
+  def fixture, do: fork(package())
+
+  defp package do
     one = CandidatePackage.neutral(3)
     two = Enum.reduce(~w(questions en af), one, fn k, p -> put_in(p, [k, "q2"], p[k]["q1"]) end)
 
-    package =
-      two
-      |> Map.replace!("scored", ~w(q2 q1))
-      |> put_in(["en", "q2", "text"], "Choose a shape")
-      |> put_in(["af", "q2", "text"], "Kies 'n vorm")
+    two
+    |> Map.replace!("scored", ~w(q2 q1))
+    |> put_in(["en", "q2", "text"], "Choose a shape")
+    |> put_in(["af", "q2", "text"], "Kies 'n vorm")
+  end
 
+  defp fork(package) do
     {:ok, digest} = CandidatePackage.validate(package)
     {:ok, draft} = AssessmentDraft.fork(package, %{version: 3, digest: digest})
     draft
@@ -166,6 +169,105 @@ defmodule NewYouWeb.AssessmentWordingTest do
            }
 
     assert AssessmentDraft.snapshot(draft) == snapshot
+  end
+
+  @tag :tmp_dir
+  test "submitting rendered multiline wording preserves every untouched byte", %{tmp_dir: dir} do
+    source =
+      package()
+      |> put_in(["en", "q1", "text"], "\nFirst\r\nsecond")
+      |> put_in(["af", "q1", "text"], "Eerste\rtweede")
+      |> put_in(["en", "q1", "options", "o1", "text"], "Café\nblue")
+      |> put_in(["af", "q1", "options", "o1", "text"], "Hoër\r\nblou")
+
+    draft = fork(source)
+
+    html =
+      render_component(&AssessmentWording.editor/1,
+        id: "editor",
+        draft: draft,
+        language: "af",
+        on_edit: "edit-wording"
+      )
+
+    if System.get_env("WELL369_BROWSER_PROOF") == "1" do
+      [noop, edit, wire_noop, wire_edit] = browser_submissions(html, dir)
+      assert_round_trip(draft, noop, edit, "\n")
+      assert_round_trip(draft, wire_noop, wire_edit, "\r\n")
+    end
+
+    form = html |> LazyHTML.from_fragment() |> LazyHTML.query(~s([data-question="q1"] form))
+
+    params =
+      for control <- LazyHTML.query(form, "input, textarea") do
+        [name] = LazyHTML.attribute(control, "name")
+        value = List.first(LazyHTML.attribute(control, "value")) || LazyHTML.text(control)
+        {name, value}
+      end
+      |> URI.encode_query()
+      |> Plug.Conn.Query.decode()
+
+    proposal = put_in(params, ["wording", "af", "options", "o2"], "Ander\nkeuse")
+    assert_round_trip(draft, params, proposal, "\n")
+  end
+
+  defp assert_round_trip(draft, params, proposal, eol) do
+    wording = params["wording"]
+    assert wording["en"]["text"] == "#{eol}First#{eol}second"
+    assert wording["af"]["text"] == "Eerste#{eol}tweede"
+    assert wording["en"]["options"]["o1"] == "Café#{eol}blue"
+    assert wording["af"]["options"]["o1"] == "Hoër#{eol}blou"
+    assert {:ok, ^draft} = AssessmentWording.edit(draft, params)
+    assert {:ok, changed} = AssessmentWording.edit(draft, proposal)
+
+    expected_form =
+      put_in(
+        AssessmentDraft.snapshot(draft).form,
+        ["af", "q1", "options", "o2", "text"],
+        "Ander#{eol}keuse"
+      )
+
+    assert changed == %{draft | form: expected_form, revision: 1}
+  end
+
+  defp browser_submissions(html, dir) do
+    path = Path.join(dir, "wording.html")
+
+    File.write!(path, [
+      "<!doctype html><meta charset=utf-8>",
+      html,
+      ~S"""
+      <output id="submissions"></output>
+      <script type="module">
+        const form = document.querySelector('[data-question="q1"] form')
+        const noop = new FormData(form)
+        form.elements.namedItem('wording[af][options][o2]').value = 'Ander\nkeuse'
+        const edit = new FormData(form)
+        const wire = data => new Response(data).formData()
+        const entries = [noop, edit, await wire(noop), await wire(edit)]
+        document.querySelector('#submissions').textContent =
+          JSON.stringify(entries.map(data => new URLSearchParams(data).toString()))
+      </script>
+      """
+    ])
+
+    {dom, 0} =
+      System.cmd(System.get_env("CHROME_PATH", "google-chrome"), [
+        "--headless",
+        "--disable-background-networking",
+        "--no-first-run",
+        "--user-data-dir=#{Path.join(dir, "chrome")}",
+        "--virtual-time-budget=3000",
+        "--dump-dom",
+        "file://" <> Path.expand(path)
+      ])
+
+    dom
+    |> LazyHTML.from_document()
+    |> LazyHTML.query("#submissions")
+    |> LazyHTML.text()
+    |> Jason.decode!()
+    |> Enum.map(&Plug.Conn.Query.decode/1)
   end
 
   test "an empty accepted draft contains no write controls or invented question" do

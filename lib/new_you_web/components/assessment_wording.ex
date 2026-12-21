@@ -11,7 +11,6 @@ defmodule NewYouWeb.AssessmentWording do
   use NewYouWeb, :html
 
   import NewYouWeb.Components.Design.Button, only: [secondary_button: 1]
-  import NewYouWeb.Components.Design.Field, only: [design_field: 1]
   alias NewYou.Temperament.AssessmentDraft
 
   attr :id, :string, required: true
@@ -50,20 +49,18 @@ defmodule NewYouWeb.AssessmentWording do
             <input type="hidden" name="wording[question]" value={qid} />
             <fieldset :for={locale <- ~w(en af)} lang={locale}>
               <legend>{word(locale, "English", "Afrikaans")}</legend>
-              <.design_field
+              <.wording_field
                 id={"#{@id}:#{qid}:#{locale}:question"}
                 name={"wording[#{locale}][text]"}
                 label={word(locale, "Question", "Vraag")}
                 value={@form[locale][qid]["text"]}
-                required
               />
-              <.design_field
+              <.wording_field
                 :for={{oid, option} <- Enum.sort(@form[locale][qid]["options"])}
                 id={"#{@id}:#{qid}:#{locale}:option:#{oid}"}
                 name={"wording[#{locale}][options][#{oid}]"}
                 label={"#{word(locale, "Answer option", "Antwoordopsie")} (#{oid})"}
                 value={option["text"]}
-                required
               />
             </fieldset>
             <.secondary_button type="submit">
@@ -73,6 +70,21 @@ defmodule NewYouWeb.AssessmentWording do
         </details>
       </section>
     </section>
+    """
+  end
+
+  attr :id, :string, required: true
+  attr :name, :string, required: true
+  attr :label, :string, required: true
+  attr :value, :string, required: true
+
+  defp wording_field(assigns) do
+    ~H"""
+    <div class="ds-design-field">
+      <label for={@id}>{@label}</label>
+      <%!-- The HTML parser discards the first newline after the opening textarea tag. --%>
+      <textarea id={@id} name={@name} rows="2" class="ds-design-field-input resize-y" required>{"\n" <> @value}</textarea>
+    </div>
     """
   end
 
@@ -128,12 +140,27 @@ defmodule NewYouWeb.AssessmentWording do
     if map_size(options) == map_size(labels) and
          Enum.all?(options, fn {id, _} -> is_binary(Map.get(labels, id)) end) do
       # The sender supplies text only; stable IDs and meanings always come from the draft.
-      amended = Map.new(options, fn {id, opt} -> {id, %{opt | "text" => labels[id]}} end)
-      {:ok, %{original | "text" => text, "options" => amended}}
+      amended =
+        Map.new(options, fn {id, opt} ->
+          {id, %{opt | "text" => retain_untouched(opt["text"], labels[id])}}
+        end)
+
+      {:ok,
+       %{original | "text" => retain_untouched(original["text"], text), "options" => amended}}
     else
       :error
     end
   end
 
   defp reword(_, _), do: :error
+
+  # Browsers normalize line endings when parsing or submitting textarea values.
+  # If that is the only difference, keep the original accepted wording bytes.
+  defp retain_untouched(original, submitted) do
+    if textarea_text(original) == textarea_text(submitted), do: original, else: submitted
+  end
+
+  defp textarea_text(text) do
+    text |> String.replace("\r\n", "\n") |> String.replace("\r", "\n")
+  end
 end
