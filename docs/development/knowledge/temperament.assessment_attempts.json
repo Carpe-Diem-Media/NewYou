@@ -9,7 +9,7 @@
     "WELL-345"
   ],
   "implementation_revision": {
-    "git_sha": "5461352b205963689839d4dbc8fdd6f3caa5ed3b",
+    "git_sha": "e4799221f893d393e536b85e6b67afa465790461",
     "semantics": "FP-003 VS-03 T01\u2013T03. TEST only. DEC-330/331 preserve the original deadline and leave ordinary refunds open after first save."
   },
   "sources": [
@@ -215,7 +215,7 @@
       "id": "participant_live",
       "path": "lib/new_you_web/live/assessment_journey_live.ex",
       "symbol": "defp current_screen",
-      "sha256": "3c43efac6423792830d6a9ea46f1c3e4552a0d9f6685506af28cfe7bc0c15f42"
+      "sha256": "d9e1e9049ae07a3d7393846bdae8ec18948336f5ed916e9c7d1b9a3b76822e64"
     },
     {
       "id": "participant_copy",
@@ -227,7 +227,7 @@
       "id": "participant_test",
       "path": "test/new_you_web/live/assessment_journey_live_test.exs",
       "symbol": "LiveView waits for the independent committed owner edit",
-      "sha256": "01b4bd5d423ddf3ccdfd346bedff9f6e60d284b8752408c7df793d49011570b0"
+      "sha256": "2ae97dd406b5cd77127aa8390a73359b362d302f1b29aa24e969e54d4eef415e"
     },
     {
       "id": "participant_browser",
@@ -701,10 +701,12 @@
         "MG450-04 one overdue settlement and consistent Home across mounts",
         "successful mount, sign-in redirect and missing participant route return redacted requests",
         "normal save and empty-choice validation keep credentials and answers out of observed diagnostics",
-        "unavailable page reference rejects the edit and a fresh mount resumes the original deadline"
+        "unavailable page reference rejects the edit and a fresh mount resumes the original deadline",
+        "ordinary empty submit in a stale tab",
+        "only a confirmed failure offers the approved localized retry label"
       ],
-      "proves": "Actual TEST HTTP and connected LiveView compose the existing scoped owner projection and durable writes. Verifies the same exact credit and deadline after settled/repeated expiry, preserved deny boundaries, and explicit unresolved/authoritative progress check responses. Multipart proof covers exact second-cycle HTTP-to-connected context, generic ambiguous fresh discovery, and a same-login successor that cannot resolve an earlier pending check. Missing, malformed, oversized and foreign-page choice references in EN and AF show the linked validation alert, never Saved, and leave revision, answers and the credit claim unchanged before and after the first accepted save.",
-      "limits": "Run in disposable TEST. This is not a production deployment, full accessibility certification or external provider proof.",
+      "proves": "Actual TEST HTTP and connected LiveView compose the existing scoped owner projection and durable writes. Verifies the same exact credit and deadline after settled/repeated expiry, preserved deny boundaries, and explicit unresolved/authoritative progress check responses. Multipart proof covers exact second-cycle HTTP-to-connected context, generic ambiguous fresh discovery, and a same-login successor that cannot resolve an earlier pending check. Missing, malformed, oversized and foreign-page choice references in EN and AF show the linked validation alert, never Saved, and leave revision, answers and the credit claim unchanged before and after the first accepted save. The ordinary stale-tab empty submit asserts newer-version feedback and a recovery action, without claiming Saved or showing an answer validation alert. The in-memory EN/AF render check distinguishes the existing Save label from the approved confirmed-failure retry.",
+      "limits": "Run in disposable TEST. This is not a production deployment, full accessibility certification or external provider proof. The in-memory render alone does not prove the connected route or the first unavailable reload.",
       "source_ids": [
         "participant_test",
         "participant_route",
