@@ -95,13 +95,13 @@ try {
   startPage.setDefaultTimeout(8_000)
 
   stage = "sign in and start"
-  await startPage.evaluateOnNewDocument(saved => {
+  await startPage.evaluateOnNewDocument(() => {
     const property = Object.getOwnPropertyDescriptor(WebSocket.prototype, "onmessage")
     Object.defineProperty(WebSocket.prototype, "onmessage", {
       ...property,
       set(listener) {
         property.set.call(this, function(event) {
-          if (window.__dropAssessmentReceipt && typeof event.data === "string" && event.data.includes(saved)) {
+          if (window.__dropAssessmentReceipt && typeof event.data === "string" && event.data.includes("assessment-save-response")) {
             window.__dropAssessmentReceipt = false
             document.documentElement.dataset.assessmentReceiptDropped = "true"
             this.close(4000, "synthetic connection interruption")
@@ -111,7 +111,7 @@ try {
         })
       }
     })
-  }, messages.saved)
+  })
 
   await signIn(startPage, base)
   stage = "overdue Home settles before either mount offers Start"
@@ -176,11 +176,18 @@ try {
   await startPage.keyboard.press("Tab")
   assert.ok(await startPage.evaluate(() => document.activeElement.matches("button[type=submit]")))
 
+  stage = "first save is visibly confirmed"
+  await startPage.keyboard.press("Enter")
+  await startPage.waitForFunction(text => {
+    const status = document.querySelector("#assessment-save-status")
+    return status.checkVisibility() && status.textContent.trim() === text
+  }, {}, messages.saved)
+
   stage = "save reply loss after durable write"
   await startPage.evaluate(() => { window.__dropAssessmentReceipt = true })
-  await startPage.keyboard.press("Enter")
+  await startPage.click(submit)
   await startPage.waitForFunction(() => document.documentElement.dataset.assessmentReceiptDropped === "true")
-  assert.notEqual(await startPage.$eval("#assessment-save-status", n => n.textContent.trim()), messages.saved)
+  assert.ok(await startPage.$eval("#assessment-save-status", (n, saved) => !n.checkVisibility() || n.textContent.trim() !== saved, messages.saved))
 
   stage = "uncertainty message becomes visible"
   await startPage.waitForSelector("#assessment-connection-status", {visible:true})
@@ -203,6 +210,14 @@ try {
     "newyou-assessment-notice:" + n.dataset.noticeScope
   ), noticeKey)
   assert.equal(await startPage.evaluate(key => sessionStorage.getItem(key), noticeKey), "1")
+
+  stage = "empty submission on the next question preserves prior uncertainty"
+  await startPage.waitForSelector("#assessment-question-heading")
+  assert.equal(await startPage.$eval("#assessment-question-heading", n => n.textContent.trim()), messages.q2)
+  await startPage.click(submit)
+  await startPage.waitForSelector("#assessment-answer-error", {visible:true})
+  assert.equal(await startPage.evaluate(key => sessionStorage.getItem(key), noticeKey), "1")
+  await startPage.waitForSelector("#assessment-connection-status", {visible:true})
 
   stage = "same-tab Home warns about the unconfirmed save until the participant chooses to leave"
   const backHome = 'button[phx-click="home"]'
@@ -237,6 +252,15 @@ try {
   await startPage.waitForSelector("#assessment-connection-status", {visible:true})
   assert.equal(await startPage.evaluate(key => sessionStorage.getItem(key), noticeKey), "1")
   assert.notEqual(await startPage.$eval("#assessment-save-status", n => n.textContent.trim()), messages.saved)
+
+  stage = "fallback Home also warns and Keep editing returns to recovery"
+  await startPage.click(backHome)
+  await startPage.waitForFunction(text => document.activeElement.id === "assessment-leave" &&
+    document.activeElement.textContent.trim() === text, {}, leaveTitle)
+  await startPage.click('button[phx-click="edit"]')
+  await startPage.waitForSelector("#assessment-leave", {hidden:true})
+  await startPage.waitForSelector("#assessment-reconnected-check", {visible:true})
+  assert.equal(await startPage.evaluate(key => sessionStorage.getItem(key), noticeKey), "1")
 
   stage = "authorized recheck after restoration displays actual progress without claiming a save"
   await controlRight("restore")

@@ -148,7 +148,7 @@ defmodule NewYou.Temperament.AssessmentBrowserProof do
 
       assert is_binary(next_claim) and next_claim != claim
 
-      assert {:ok, %{answers: %{"q1" => "o2"}, revision: 1}} =
+      assert {:ok, %{answers: %{"q1" => "o2"}, revision: 2}} =
                Temperament.participant_assessment(participant.credentials, locale, :screen)
     after
       :ok = Sandbox.mode(Repo, :manual)

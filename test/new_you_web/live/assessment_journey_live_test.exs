@@ -80,6 +80,42 @@ defmodule NewYouWeb.AssessmentJourneyLiveTest do
     end)
   end
 
+  test "a save requires the current page reference; a fresh mount resumes the same attempt" do
+    fixture(fn paid, author, binding ->
+      owner = paid.recipient
+      attempt = start_attempt!(paid, author, binding, "en")
+      path = "/participant/en/assessment"
+      {:ok, view, _} = live(signed_in(owner, "en"), path)
+      submit = form(view, "#assessment-question", choice: choice(view, 0))
+
+      # Discard only the ephemeral page reference. This exercises the unavailable
+      # reference result without changing either the session or the attempt clock.
+      :sys.replace_state(view.pid, fn state ->
+        update_in(state.socket.assigns, &Map.put(&1, :anchor, nil))
+      end)
+
+      render_submit(submit)
+      assert has_element?(view, ~s(a[href="#{path}"]), "Check saved progress")
+      assert has_element?(view, "#assessment-save-status", "We couldn’t save your changes.")
+      assert_push_event(view, "assessment-save-response", %{known: true})
+      refute has_element?(view, "#assessment-question")
+      refute has_element?(view, "#assessment-save-status", "Your progress is saved.")
+
+      assert {:ok, %{revision: 0, answers: %{}}} =
+               Temperament.participant_assessment(owner.credentials, "en", {:screen, attempt.id})
+
+      {:ok, fresh, _} = live(signed_in(owner, "en"), path)
+      fresh |> form("#assessment-question", choice: choice(fresh, 0)) |> render_submit()
+      assert has_element?(fresh, "#assessment-save-status", "Your progress is saved.")
+
+      assert {:ok, current} =
+               Temperament.participant_assessment(owner.credentials, "en", {:screen, attempt.id})
+
+      assert {current.id, current.revision, current.answers, current.deadline} ==
+               {attempt.id, 1, %{"q1" => "o1"}, attempt.deadline}
+    end)
+  end
+
   test "a separate signed-in tab with an older revision cannot replace a confirmed save" do
     fixture(fn paid, _, _ ->
       participant = paid.recipient
@@ -163,7 +199,56 @@ defmodule NewYouWeb.AssessmentJourneyLiveTest do
     assert get(build_conn(), "/participant/en/assessment/submit").status == 404
   end
 
-  test "a valid save sends no plaintext choice or answer map to LiveView diagnostics" do
+  test "participant HTTP outcomes expose only the redacted request and necessary LiveView context" do
+    fixture(fn paid, _, _ ->
+      owner = paid.recipient
+
+      request = fn path ->
+        :get
+        |> Plug.Test.conn(path)
+        |> Plug.Test.init_test_session(%{
+          identity_session_id: owner.credentials.session_id,
+          identity_token: owner.credentials.token,
+          identity_locale: "en"
+        })
+        |> @endpoint.call(@endpoint.init([]))
+      end
+
+      mount = request.("/participant/en")
+      redirect = Plug.Test.conn(:get, "/participant/en") |> @endpoint.call(@endpoint.init([]))
+      missing = request.("/participant/en/assessment/submit")
+      assert [mount.status, redirect.status, missing.status] == [200, 302, 404]
+
+      for response <- [mount, redirect, missing] do
+        assert Enum.all?(
+                 [:params, :body_params, :query_params, :cookies, :req_cookies, :resp_cookies],
+                 &(Map.fetch!(response, &1) == %{})
+               )
+
+        assert response.req_headers == [] and response.query_string == ""
+        assert is_nil(response.secret_key_base)
+        assert Plug.Conn.get_resp_header(response, "set-cookie") == []
+      end
+
+      assert mount.assigns == %{live_module: NewYouWeb.AssessmentJourneyLive}
+
+      assert Map.keys(mount.private) |> Enum.sort() == [
+               :phoenix_endpoint,
+               :plug_session,
+               :plug_session_fetch
+             ]
+
+      assert Map.keys(mount.private.plug_session) --
+               ~w(_csrf_token identity_locale pricing_credentials) == []
+
+      for response <- [redirect, missing],
+          do: assert(response.private == %{} and response.assigns == %{})
+
+      assert missing.request_path == "/participant" and missing.path_info == ["participant"]
+    end)
+  end
+
+  test "save and empty-choice validation return redacted LiveView diagnostics" do
     fixture(fn paid, _, _ ->
       participant = paid.recipient
       {:ok, home, _} = live(signed_in(participant, "en"), "/participant/en")
@@ -180,21 +265,34 @@ defmodule NewYouWeb.AssessmentJourneyLiveTest do
             [:phoenix, :live_view, :handle_event, :stop]
           ],
           &__MODULE__.collect_save_diagnostics/4,
-          self()
+          {self(), participant.credentials}
         )
 
       try do
+        validation_log =
+          ExUnit.CaptureLog.capture_log([level: :debug], fn ->
+            form_view |> form("#assessment-question") |> render_submit()
+          end)
+
+        assert has_element?(form_view, "#assessment-answer-error")
         token = choice(form_view, 0)
 
-        logs =
+        save_log =
           ExUnit.CaptureLog.capture_log([level: :debug], fn ->
             form_view |> form("#assessment-question", choice: token) |> render_submit()
           end)
 
         assert has_element?(form_view, "#assessment-save-status", "Your progress is saved.")
-        assert_receive {:assessment_save_diagnostic, %{choice: ^token, cleartext?: false}}
-        assert byte_size(token) > 32
-        refute logs =~ token
+
+        for submission <- [nil, :crypto.hash(:sha256, token)], phase <- [:start, :stop] do
+          assert_receive {:assessment_save_diagnostic, ^phase, ^submission, true}
+        end
+
+        refute String.contains?(validation_log <> save_log, [
+                 token,
+                 participant.credentials.token,
+                 ~s("q1" => "o1")
+               ])
       after
         :telemetry.detach(listener)
       end
@@ -581,14 +679,22 @@ defmodule NewYouWeb.AssessmentJourneyLiveTest do
   end
 
   @doc false
-  def collect_save_diagnostics(_, _, %{event: "save", params: params, socket: socket}, target) do
-    marker = inspect(socket.assigns, limit: :infinity, printable_limit: :infinity)
-    cleartext? = Map.has_key?(socket.assigns, :answers) or marker =~ ~s("q1" => "o1")
+  def collect_save_diagnostics(
+        event,
+        _,
+        %{event: "save", params: params, socket: socket},
+        {target, credentials}
+      ) do
+    choice = params["choice"]
+    fingerprint = if choice, do: :crypto.hash(:sha256, choice)
+    opaque? = is_nil(choice) or byte_size(choice) > 32
+    fields = inspect({params, socket.assigns}, limit: :infinity, printable_limit: :infinity)
 
-    send(
-      target,
-      {:assessment_save_diagnostic, %{choice: params["choice"], cleartext?: cleartext?}}
-    )
+    redacted? =
+      opaque? and not Map.has_key?(socket.assigns, :answers) and
+        not String.contains?(fields, [~s("q1" => "o1"), credentials.token, credentials.session_id])
+
+    send(target, {:assessment_save_diagnostic, List.last(event), fingerprint, redacted?})
   end
 
   def collect_save_diagnostics(_, _, _, _), do: :ok
