@@ -126,9 +126,22 @@ defmodule NewYouWeb.AssessmentJourneyLiveTest do
 
       {:ok, original, _} = live(signed_in(participant, "en"), "/participant/en/assessment")
       {:ok, stale, _} = live(signed_in(participant, "en"), "/participant/en/assessment")
+      {:ok, empty_stale, _} = live(signed_in(participant, "en"), "/participant/en/assessment")
 
       original |> form("#assessment-question", choice: choice(original, 0)) |> render_submit()
       assert has_element?(original, "#assessment-save-status", "Your progress is saved.")
+
+      empty_stale |> form("#assessment-question") |> render_submit()
+
+      assert has_element?(
+               empty_stale,
+               ~s(#assessment-save-status[data-save-status="stale"]),
+               "There’s a newer saved version."
+             )
+
+      assert has_element?(empty_stale, ~s(button[phx-click="check"]), "Check saved progress")
+      refute has_element?(empty_stale, "#assessment-answer-error")
+      refute has_element?(empty_stale, "#assessment-save-status", "Your progress is saved.")
 
       stale |> form("#assessment-question", choice: choice(stale, 1)) |> render_submit()
       assert has_element?(stale, "#assessment-save-status", "There’s a newer saved version.")
@@ -137,6 +150,47 @@ defmodule NewYouWeb.AssessmentJourneyLiveTest do
       assert {:ok, %{revision: 1, answers: %{"q1" => "o1"}}} =
                Temperament.participant_assessment(participant.credentials, "en", :screen)
     end)
+  end
+
+  test "only a confirmed failure offers the approved localized retry label" do
+    for locale <- ~w(en af) do
+      {:ok, copy} = NewYouWeb.AssessmentJourneyCopy.fetch(locale)
+
+      screen = %{
+        state: :editing,
+        id: "synthetic-attempt",
+        revision: 0,
+        binding: %{digest: "synthetic-package"},
+        questions: [%{id: "q1", label: "Synthetic", options: [{"o1", "Example"}]}],
+        answers: %{},
+        deadline: ~U[2026-12-22 10:00:00Z]
+      }
+
+      for {status, expected} <- [{nil, copy.save}, {:failed, copy.retry}, {:stale, copy.save}] do
+        html =
+          render_component(&NewYouWeb.AssessmentJourneyLive.render/1, %{
+            page: "assessment",
+            state: :editing,
+            locale: locale,
+            copy: copy,
+            sealed: NewYouWeb.AssessmentJourneyTransport.screen(screen),
+            index: 0,
+            moved: false,
+            operation: "synthetic-operation",
+            draft: nil,
+            leaving: false,
+            notice_scope: nil,
+            status: status
+          })
+
+        button =
+          html
+          |> LazyHTML.from_fragment()
+          |> LazyHTML.query("#assessment-question button[type=submit]")
+
+        assert button |> LazyHTML.text() |> String.trim() == expected
+      end
+    end
   end
 
   test "LiveView waits for the independent committed owner edit before reporting a stale save" do

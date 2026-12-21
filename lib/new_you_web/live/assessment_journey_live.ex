@@ -139,6 +139,7 @@ if Mix.env() == :test do
       else
         :error ->
           case refresh_open(socket) do
+            %{assigns: %{state: :editing, status: :stale}} = current -> current
             %{assigns: %{state: :editing}} = current -> assign(current, status: :validation)
             other -> other
           end
@@ -383,7 +384,9 @@ if Mix.env() == :test do
             >
               {@copy.validation}
             </p>
-            <.primary_button type="submit" phx-disable-with={@copy.saving}>{@copy.save}</.primary_button>
+            <.primary_button type="submit" phx-disable-with={@copy.saving}>
+              {if @status == :failed, do: @copy.retry, else: @copy.save}
+            </.primary_button>
             <p class="hidden phx-submit-loading:block" role="status" aria-live="polite">
               {@copy.saving}
             </p>
@@ -427,7 +430,13 @@ if Mix.env() == :test do
           <button type="button" phx-click="leave">{@copy.leave_home}</button>
         </section>
 
-        <p id="assessment-save-status" role="status" aria-live="polite" aria-atomic="true">
+        <p
+          id="assessment-save-status"
+          role="status"
+          aria-live="polite"
+          aria-atomic="true"
+          data-save-status={@status}
+        >
           {if @status && @status != :validation, do: Map.fetch!(@copy, @status)}
         </p>
         <div
@@ -507,7 +516,9 @@ if Mix.env() == :test do
             renderUncertainty(connected) {
               const message = this.el.querySelector("#assessment-connection-status")
               const action = this.el.querySelector("#assessment-reconnected-check")
-              this.main.querySelector("#assessment-save-status").hidden = this.awaiting || this.uncertain
+              const status = this.main.querySelector("#assessment-save-status")
+              const actionable = ["stale", "failed"].includes(status.dataset.saveStatus)
+              status.hidden = this.awaiting || (this.uncertain && !actionable)
               message.hidden = !this.uncertain
               action.hidden = !this.uncertain
               action.disabled = !connected
