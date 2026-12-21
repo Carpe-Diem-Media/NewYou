@@ -11,8 +11,8 @@
     "WELL-369"
   ],
   "implementation_revision": {
-    "git_sha": "d047cd753c9ab5a6fa251040d3756c09282dd49d",
-    "semantics": "FP-003 VS-02 T01 through T03. Synthetic TEST only. The operator can inspect and act on exact versions. A disclosure admission records no participant use or delivery confirmation. WELL-365 also provides inert unit counting for pinned neutral packages, independent of operator and participant runtime. WELL-366 provides inert revision-checked editing of a pinned neutral package. WELL-369 provides an unmounted, in-memory bilingual wording preview; it grants no authority."
+    "git_sha": "46a35abea034637b1036380a7be04b406a65ca2e",
+    "semantics": "FP-003 VS-02 T01 through T03. Synthetic TEST only. The operator can inspect and act on exact versions. A disclosure admission records no participant use or delivery confirmation. WELL-365 also provides inert unit counting for pinned neutral packages, independent of operator and participant runtime. WELL-366 provides inert revision-checked editing of a pinned neutral package. WELL-369 provides an unmounted, in-memory bilingual wording preview; it grants no authority. The unmounted editor preserves untouched prompt and option bytes across native form newline normalization."
   },
   "authoritative_domain": "Temperament",
   "sources": [
@@ -320,13 +320,13 @@
       "id": "wording_preview",
       "path": "lib/new_you_web/components/assessment_wording.ex",
       "symbol": "def editor(",
-      "sha256": "fb2060576fd33dba85ba659204cd1081f81a4a0cf4061b1402883392e7085fa8"
+      "sha256": "8bb20ca08c12b53eda11ac023152a7690cfe42c75e56494bfa35fdfd4bef4535"
     },
     {
       "id": "wording_preview_tests",
       "path": "test/new_you_web/live/assessment_wording_test.exs",
       "symbol": "the dashboard test host previews",
-      "sha256": "c15ca2e064e45dde5a6a1fa630b7c48ff660baa4791406608bfe1a9bdcc42be2"
+      "sha256": "be0604a6e5c11fa036f3759eb5b3c00bd279e84de08ead9e43499a220fb6500e"
     }
   ],
   "collaborating_domains": [
@@ -1547,10 +1547,11 @@
         "applying a wording edit by question and option identity",
         "stale, invalid and misidentified proposals",
         "the accepted source and every non-wording field",
+        "submitting rendered multiline wording preserves every untouched byte",
         "an empty accepted draft"
       ],
-      "proves": "A fictional isolated LiveView host renders both exact locale variants in question order, changes wording without changing IDs, mappings or the caller's original; rejects incomplete, malformed or stale attempts and keeps the last accepted preview; no-op edits preserve revision.",
-      "limits": "LiveView interaction rather than native browser walkthrough. No application route, cross-process persistence, staff authorization, review, publication or production integration.",
+      "proves": "A fictional isolated LiveView host renders both exact locale variants in question order, changes wording without changing IDs, mappings or the caller's original, and rejects incomplete, malformed or stale edits. Rendered native fields keep leading line breaks and Unicode; an unchanged browser-normalized value keeps the stored bytes and an exact no-op preserves the revision.",
+      "limits": "LiveView host plus an opt-in Chromium FormData and multipart check of rendered fictional controls, not a mounted application route, browser-to-LiveView deployment walkthrough, cross-process persistence, staff authorization, review or publication.",
       "source_ids": [
         "assessment_draft",
         "wording_preview",
