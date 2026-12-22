@@ -1,7 +1,7 @@
 """Assemble the offline FP-003 lab from the checkout and local Git objects."""
 
+import argparse
 import subprocess
-import sys
 from pathlib import Path
 
 BASE = "caf598bbaebd28ee1723a4a0202ef53ad9ab3eaa"
@@ -27,35 +27,58 @@ DRAFTS = {
     468: "860427b3a74e86cd32b941c5d2d82ebfc7a4324a",
 }
 SUBMISSION = "lib/new_you/temperament/submission_input.ex"
+# Explicit local-only correction above published DRAFTS[467], not a GitHub head.
+LOCAL_NEUTRAL_467 = "ac084b34cdfcd0d9d728d1b5ecccc0310ddc4b20"
+REVIEW_DOC = b'    @doc "Read the exact fictional saved revision as labels'
 
 
 def git(*args):
     return subprocess.check_output(["git", *args])
 
 
-def overlay(destination):
+def local_sources(candidate):
+    if candidate != LOCAL_NEUTRAL_467:
+        raise ValueError("the reviewed local #467 candidate is required; no GitHub-head substitute")
+    try:
+        git("cat-file", "-e", f"{candidate}^{{commit}}")
+        git("merge-base", "--is-ancestor", DRAFTS[467], candidate)
+    except subprocess.CalledProcessError as exc:
+        raise ValueError("local #467 correction is missing; this stack is not portable yet") from exc
+    return {**DRAFTS, 467: candidate}
+
+
+def submission_module(score, review):
+    # #467 supplies its unmodified score AND validated prepare. #468's
+    # PresentedQuestions.validate_complete delegates to its ordered review.
+    # Append only the additive public saved-answer review command from #468.
+    tail = b"  end\nend\n"
+    if not score.endswith(tail) or REVIEW_DOC in score or review.count(REVIEW_DOC) != 1:
+        raise ValueError("unexpected pinned submission-module layout")
+    return score.removesuffix(tail) + b"\n" + review[review.index(REVIEW_DOC):]
+
+
+def overlay(destination, sources_by_pr):
     # The stacked drafts repeat earlier files. #467 supplies UnitScoring.
     # #468 retains #450's journey fixes and #456's Progress integration,
     # and supplies the reviewed PresentedQuestions.
     sources = {}
-    for revision in DRAFTS.values():
+    for revision in sources_by_pr.values():
         paths = git("diff", "--name-only", BASE, revision, "--", "lib", "test")
         sources.update(dict.fromkeys(paths.decode().splitlines(), revision))
 
     for path, revision in sources.items():
         content = git("show", f"{revision}:{path}")
         if path == SUBMISSION:
-            # #467 adds the scorer before prepare. #468 replaces prepare
-            # and adds review. Keep the common documentation exactly once.
-            score = git("show", f"{DRAFTS[467]}:{path}")
-            boundary = b'    @doc "Prepare the exact validated fictional value'
-            content = score[:score.index(boundary)] + content[content.index(boundary):]
+            content = submission_module(
+                git("show", f"{sources_by_pr[467]}:{path}"),
+                git("show", f"{sources_by_pr[468]}:{path}"),
+            )
         target = destination / path
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(content)
 
 
-def assemble(destination):
+def assemble(destination, sources_by_pr):
     destination.mkdir(parents=True)
     copy = ["rsync", "-a", "--exclude=.git", "--exclude=.env*"]
     subprocess.run(
@@ -74,8 +97,12 @@ def assemble(destination):
         subprocess.run(["git", "-C", destination / path, "remote", "set-url",
                         "origin", f"https://github.com/{repo}.git"], check=True)
     subprocess.run([*copy, "--relative", *caches, destination], check=True)
-    overlay(destination)
+    overlay(destination, sources_by_pr)
 
 
 if __name__ == "__main__":
-    assemble(Path(sys.argv[1]))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("destination", type=Path)
+    parser.add_argument("--local-neutral-467", required=True, choices=[LOCAL_NEUTRAL_467])
+    args = parser.parse_args()
+    assemble(args.destination, local_sources(args.local_neutral_467))

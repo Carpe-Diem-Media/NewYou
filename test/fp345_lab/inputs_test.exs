@@ -1,13 +1,15 @@
 defmodule FP345Lab.InputsTest do
   use ExUnit.Case, async: true
-  alias FP005Lab.Intake
+  alias FP005Lab.{Catalogue, Editorial, Intake}
 
-  test "only a sole leading b changes the fictional menu order" do
-    assert Intake.menu_order([MapSet.new(["b"]), MapSet.new(["a"])]) == "recipe-b"
-
-    for first <- [["a"], ["c"], ["d"], ["a", "b"], ["b", "c", "d"]] do
-      assert Intake.menu_order([MapSet.new(first)]) == "recipe-a"
-    end
+  test "catalogue order needs no assessment ranking and never overrides a hard exclusion" do
+    edition = Catalogue.for_edition(Editorial.example())
+    assert edition.composition.preferred == ["recipe-a"]
+    assert {:ok, normal} = Catalogue.compose(edition)
+    assert Enum.all?(normal.result, &(&1.option == "recipe-a"))
+    blocked = put_in(edition.composition.forbidden, ["recipe-a"])
+    assert {:ok, excluded} = Catalogue.compose(blocked)
+    assert Enum.all?(excluded.result, &(&1.option == "recipe-b"))
   end
 
   test "incomplete expanded intake overrides every route without erasing an exclusion" do

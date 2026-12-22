@@ -10,6 +10,7 @@ if System.get_env("FP345_JOINT") == "1" do
     alias FP005Lab.WorkspaceStore
     alias NewYou.Temperament
     alias NewYou.Temperament.{Attempt, Candidate, SubmissionInput}
+    alias SubmissionInput.NeutralResult
 
     def review(ctx, id, revision) do
       WorkspaceStore.run(ctx, :read, fn _, _ ->
@@ -26,14 +27,10 @@ if System.get_env("FP345_JOINT") == "1" do
              {:ok, _} <-
                SubmissionInput.review(package, saved.binding, saved.locale, revision, saved),
              {:ok, score} <-
-               SubmissionInput.score(package, saved.binding, saved.locale, revision, saved) do
-          assessment = %{
-            attempt: id,
-            revision: revision,
-            method: score.pin,
-            locale: saved.locale,
-            preferred: FP005Lab.Intake.menu_order(score.distribution.rank_groups)
-          }
+               SubmissionInput.score(package, saved.binding, saved.locale, revision, saved),
+             %{pin: method, source_revision: ^revision} <- NeutralResult.project(score) do
+          # Preserve only provenance, not a menu choice derived from a score.
+          assessment = %{attempt: id, revision: revision, method: method, locale: saved.locale}
 
           {:ok, %{state | assessment: assessment}}
         else
@@ -108,7 +105,7 @@ if System.get_env("FP345_JOINT") == "1" do
         edition = edition(ctx, receipt)
 
         assert Enum.map(edition.kj, & &1.recipe) ==
-                 ~w(recipe-b recipe-a recipe-b recipe-a recipe-b recipe-a recipe-b)
+                 ~w(recipe-a recipe-b recipe-a recipe-b recipe-a recipe-b recipe-a)
 
         assert edition.provenance.assessment == %{
                  method: Map.take(attempt.binding, [:id, :version, :digest]),
@@ -117,7 +114,8 @@ if System.get_env("FP345_JOINT") == "1" do
                }
 
         assert length(edition.shopping) == 10
-        assert Enum.find(edition.shopping, &(&1.id == "pear")).grams == 720
+        # Three B days contain two 90 g pear portions each; A days contain none.
+        assert Enum.find(edition.shopping, &(&1.id == "pear")).grams == 3 * 2 * 90
         assert {:ok, 5} = command(ctx, 4, "switch_unit")
         assert {:ok, %{days: projected}} = Workspace.view(ctx, :participant)
         assert Enum.map(projected, & &1.energy) == Enum.map(edition.kcal, & &1.energy.value)

@@ -520,9 +520,7 @@ defmodule FP005Lab.Workspace do
     with :ok <- eligible(s, ctx) do
       input = if outcome == :invalid_fixture, do: %{s | meals: 0}, else: s
 
-      preferred = if is_map(s.assessment), do: s.assessment.preferred, else: "recipe-a"
-
-      case compose(input, ctx, preferred) do
+      case compose(input, ctx, :catalogue_default) do
         {:ok, delivery, menus} ->
           deliver(s, ctx, delivery, menus)
 
@@ -620,7 +618,12 @@ defmodule FP005Lab.Workspace do
 
   defp compose(s, ctx, preferred) do
     input = Catalogue.for_edition(s.editorial.current)
-    input = put_in(input.composition.preferred, [preferred])
+    # Initial generation uses the edition's existing, synthetic catalogue order.
+    # Explicit correction/regeneration selections still use their original basis.
+    input =
+      if preferred == :catalogue_default,
+        do: input,
+        else: put_in(input.composition.preferred, [preferred])
 
     opts = %{unit: :kj, excluded_ingredients: s.excluded, meals: s.meals}
 

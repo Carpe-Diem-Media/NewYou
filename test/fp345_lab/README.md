@@ -6,12 +6,12 @@
 
 Start from a clean checkout with the pinned Mise toolchain, DevCore, rsync, prepared Mix dependencies and TEST build, and Node with Playwright and its Chromium executable. Set `NODE_PATH` to the operator's installed Node modules if needed. Run `devcore-project doctor` in the checkout first. Use a free loopback port and a new scratch directory.
 
-[assemble.py](assemble.py) lists the 19 exact FP-003 revisions. Fetch any missing Git objects from the repository before assembly. The script copies tracked files and local build dependencies into a separate directory, omits rendered environments and overlays application and test sources there. The draft stack repeats earlier files. #468 retains #450’s assessment journey and #456’s progress integration. Where #467 and #468 both change SubmissionInput, the combined module uses #467’s scorer and #468’s review and preparation. No application file in the checkout changes.
+[assemble.py](assemble.py) retains the 19 published FP-003 historical pins. **Local correction candidate:** the connected bridge requires the explicitly supplied, signed #467 descendant `ac084b34cdfcd0d9d728d1b5ecccc0310ddc4b20` (source `48a0185f`); it is not the published PR head `2ca587fb`. A checkout lacking that exact local object cannot run this candidate. Do not substitute the old GitHub head or infer ranks. Publication of the dependency and a fresh integrated run remain separate gates. The script copies tracked files and local build dependencies into a separate directory, omits rendered environments and overlays application and test sources there. The draft stack repeats earlier files. #468 retains #450’s assessment journey and #456’s progress integration. Where #467 and #468 both change SubmissionInput, the combined module preserves #467’s score, neutral projection and nonblank-ID preparation, then adds #468’s saved-answer review. The shared question validator remains #468’s version. No application file in the checkout changes.
 
 ```bash
 set -e
 scratch="$(mktemp -d)"
-python3 test/fp345_lab/assemble.py "$scratch/app"
+python3 test/fp345_lab/assemble.py "$scratch/app" --local-neutral-467 ac084b34cdfcd0d9d728d1b5ecccc0310ddc4b20
 cd "$scratch/app"
 FP345_JOINT=1 FP005_BROWSER=1 FP005_CASE=browser_routes \
   bash tools/disposable_test.sh 55756 -- mix test \
@@ -33,13 +33,13 @@ Run the [separate FP-005 scenarios](../fp005_lab/README.md#verification) from th
 
 ## What the tests establish
 
-- [Bundle admission](bundle_test.exs) distinguishes the recipient from the payer. [Unit tests](inputs_test.exs) cover ties, incomplete intake and the four hard food restrictions.
+- [Bundle admission](bundle_test.exs) distinguishes the recipient from the payer. [Unit tests](inputs_test.exs) cover the catalogue default, incomplete intake and the four hard food restrictions.
 - [Connected journeys](connected_test.exs) exercise start and save replay, ordered Afrikaans review, incomplete answers, assessment edits during generation, withdrawal, conditional follow-up, safety review, correction and receipt recovery. The Plan-only refund of a Bundle uses separate proposer and reviewer fixtures. Generation stays closed through settlement, while Assessment progress survives.
 - The English case submits four signed-in forms through Phoenix LiveViewTest. The harness saves additional expanded intake fields through FP-004. Playwright then uses the same recipient’s loopback workspace through generation, activation and correction. These are two clients using one stored journey.
 - The plan records the attempt ID, method pin and revision. Feedback-only edits also invalidate current use. A changed attempt can be reviewed again before delivery. Post-delivery reattachment is outside this fixture.
 
 ## Limits
 
-Scoring uses a fictional four-question package. A sole leading B changes which recipe is tried first. Ties retain the default order. An active hard restriction excludes the fixture food oats. These choices demonstrate data flow and do not define assessment interpretation, clinical eligibility or personal nutrition targets. Recipes use the reviewed LAB catalogue.
+Scoring uses a fictional four-question package. The bridge reads only the method pin and exact source revision from the neutral score. It does not derive a recipe, winner or stored participant preference from counts or ties. Initial menu order comes from the fictional reviewed catalogue, not from Assessment; existing corrective/regeneration selections remain distinct. An active hard restriction excludes the fixture food oats. These choices demonstrate data flow and do not define assessment interpretation, clinical eligibility or personal nutrition targets. Recipes use the reviewed LAB catalogue.
 
 The exercise stops at neutral scoring for Assessment. It cannot certify official submission, freeze or reporting. The disposable fulfilment records Plan use while the native right remains held after generation. The unused Plan refund uses synthetic Commerce acknowledgement. There is no live payment, production route or release approval.
