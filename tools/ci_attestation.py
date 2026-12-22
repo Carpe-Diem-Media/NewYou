@@ -6,6 +6,7 @@ module does not establish the provenance of supplied JSON or perform a review.
 from __future__ import annotations
 
 import re
+from urllib.parse import quote
 
 
 class AttestationError(ValueError):
@@ -218,6 +219,21 @@ def _has_named_ref_witnesses(jobs_by_name: dict) -> bool:
     return True
 
 
+def _legacy_aggregate_only(jobs: dict) -> bool:
+    """The old final aggregate ran one decision step with no checkout."""
+    route_name, bind_label = _PAIR_WITNESS_STEPS[0]
+    route_steps = jobs[route_name].get("steps", [])
+    steps = jobs["Foundation Integrity"].get("steps")
+    if not isinstance(route_steps, list) or any(not isinstance(step, dict) or step.get("name") == bind_label
+                                                for step in route_steps):
+        return False
+    if not isinstance(steps, list) or not all(isinstance(step, dict) for step in steps):
+        return False
+    decisions = [step for step in steps if step.get("name") not in ("Set up job", "Complete job")]
+    return (len(decisions) == 1 and decisions[0].get("name") == "Require Smoke and routed Application CI"
+            and decisions[0].get("status") == "completed" and decisions[0].get("conclusion") == "success")
+
+
 def _check_reported_base(snapshot: dict, tested_base: str, witnessed: bool) -> None:
     reported = snapshot.get("base", {}).get("sha")
     require(isinstance(reported, str) and re.fullmatch(r"[0-9a-f]{40}", reported),
@@ -235,12 +251,36 @@ def _main_tip(repo: str) -> str:
     return sha
 
 
+def _source_identity(pr: dict) -> tuple[int, str, str]:
+    head = pr.get("head") or {}
+    source = head.get("repo") or {}
+    repo_id, repo_name, branch = source.get("id"), source.get("full_name"), head.get("ref")
+    require(type(repo_id) is int and repo_id > 0 and isinstance(repo_name, str)
+            and re.fullmatch(r"[\w.-]+/[\w.-]+", repo_name, flags=re.ASCII)
+            and isinstance(branch, str) and branch, "named source repository or branch is unavailable")
+    return repo_id, repo_name, branch
+
+
+def _verify_named_source(pr: dict, source: tuple[int, str, str] | None, head: str) -> None:
+    require(source is not None and _source_identity(pr) == source, "named source identity changed")
+    repo_id, repo_name, branch = source
+    endpoint = f"repos/{quote(repo_name, safe='/')}"
+    repository = _api(endpoint)
+    require(repository.get("full_name") == repo_name and type(repository.get("id")) is int
+            and repository["id"] == repo_id, "named source repository changed")
+    ref = _api(f"{endpoint}/git/ref/heads/{quote(branch, safe='/')}")
+    obj = ref.get("object") or {}
+    require(ref.get("ref") == f"refs/heads/{branch}" and obj.get("type") == "commit"
+            and obj.get("sha") == head, "named source branch differs from the reviewed head")
+
+
 def _verify_pr_refs(repo: str, number: int, pr: dict, head: str, main: str,
-                    merge: str, after_merge: bool) -> None:
+                    merge: str, after_merge: bool, named_source: tuple[int, str, str] | None) -> None:
     require(pr.get("base", {}).get("ref") == "main" and pr.get("head", {}).get("sha") == head
             and pr.get("merged") is after_merge and pr.get("state") == ("closed" if after_merge else "open")
             and pr.get("merge_commit_sha") == merge, "PR identity or merge state changed")
     if not after_merge:
+        _verify_named_source(pr, named_source, head)
         source = _api(f"repos/{repo}/commits/refs/pull/{number}/head")
         require(source.get("sha") == head, "live PR head ref differs from reviewed head")
         live = _api(f"repos/{repo}/commits/refs/pull/{number}/merge")
@@ -252,7 +292,15 @@ def _verify_pr_refs(repo: str, number: int, pr: dict, head: str, main: str,
 
 def collect(pr_number: int, reviewed_head: str, run_id: int, *, candidate_sha: str | None = None,
             after_merge: bool = False, trust_mode: str | None = None) -> dict:
-    """Collect run, checkout, PR, Git and repository evidence directly from GitHub."""
+    """Keep the persisted pre/post proof shape independent of source-branch lifetime."""
+    proof, _ = _collect_with_source(pr_number, reviewed_head, run_id, candidate_sha=candidate_sha,
+                                    after_merge=after_merge, trust_mode=trust_mode)
+    return proof
+
+
+def _collect_with_source(pr_number: int, reviewed_head: str, run_id: int, *, candidate_sha: str | None,
+                         after_merge: bool, trust_mode: str | None) -> tuple[dict, tuple[int, str, str] | None]:
+    """Carry open-PR source identity to the native final read, without requiring it after merge."""
     repo = "Carpe-Diem-Media/NewYou"
     require(trust_mode in ("private-procedural", "public-protected"), "explicit trust mode is required")
     repository_response = _api(f"repos/{repo}")
@@ -268,6 +316,7 @@ def collect(pr_number: int, reviewed_head: str, run_id: int, *, candidate_sha: s
             and pr.get("state") == ("closed" if after_merge else "open"),
             "PR merge state is unexpected")
     head = pr["head"]["sha"]
+    named_source = None if after_merge else _source_identity(pr)
     candidate = candidate_sha if after_merge else pr.get("merge_commit_sha")
     require(isinstance(candidate, str) and re.fullmatch(r"[0-9a-f]{40}", candidate),
             "GitHub did not provide a merge candidate")
@@ -281,7 +330,7 @@ def collect(pr_number: int, reviewed_head: str, run_id: int, *, candidate_sha: s
             and parents[1] == reviewed_head == head, "tested object or ordered parents differ")
     base = parents[0] if after_merge else main
     require(parents[0] == base, "tested first parent is not current main")
-    _verify_pr_refs(repo, pr_number, pr, head, main, pr["merge_commit_sha"], after_merge)
+    _verify_pr_refs(repo, pr_number, pr, head, main, pr["merge_commit_sha"], after_merge, named_source)
     run = _api(f"repos/{repo}/actions/runs/{run_id}")
     require(run.get("path", "").split("@")[0] == ".github/workflows/foundation-integrity.yml",
             "unexpected workflow")
@@ -315,6 +364,7 @@ def collect(pr_number: int, reviewed_head: str, run_id: int, *, candidate_sha: s
     for association in associations:
         if association.get("number") == pr_number and "base" in association:
             _check_reported_base(association, base, witnessed)
+    require(witnessed or _legacy_aggregate_only(by_name), "missing complete named-ref witnesses or legacy aggregate steps")
     aggregate = by_name["Foundation Integrity"]
     check = _api(f"repos/{repo}/check-runs/{aggregate['id']}")
     require(check.get("app", {}).get("slug") == "github-actions"
@@ -328,7 +378,7 @@ def collect(pr_number: int, reviewed_head: str, run_id: int, *, candidate_sha: s
         if name.startswith("Foundation Full"):
             continue
         job_evidence.append({k: job.get(k) for k in ("id", "name", "status", "conclusion")})
-        if name == "Foundation Integrity":
+        if name == "Foundation Integrity" and not witnessed:
             continue
         require(job.get("status") == "completed", f"job {name} is incomplete")
         if job.get("conclusion") == "skipped":
@@ -353,7 +403,7 @@ def collect(pr_number: int, reviewed_head: str, run_id: int, *, candidate_sha: s
     verify_candidate(e)
     fresh_pr = _api(f"repos/{repo}/pulls/{pr_number}")
     _check_reported_base(fresh_pr, base, witnessed)
-    _verify_pr_refs(repo, pr_number, fresh_pr, head, main, pr["merge_commit_sha"], after_merge)
+    _verify_pr_refs(repo, pr_number, fresh_pr, head, main, pr["merge_commit_sha"], after_merge, named_source)
     fresh_run = _api(f"repos/{repo}/actions/runs/{run_id}")
     require(all(fresh_run.get(k) == run.get(k) for k in
                 ("id", "run_attempt", "head_sha", "check_suite_id", "event", "path")),
@@ -377,8 +427,8 @@ def collect(pr_number: int, reviewed_head: str, run_id: int, *, candidate_sha: s
                   "main": main, "parents": parents, "tree": merge["tree"]["sha"]}
         verify_result(e, result)
         require(_main_tip(repo) == main, "main changed while verifying result")
-        return {"candidate": e, "result": result}
-    return e
+        return {"candidate": e, "result": result}, None
+    return e, named_source
 
 
 def verify_native_review(pr: dict, reviews: list) -> dict:
@@ -428,8 +478,8 @@ def collect_native(pr_number: int, reviewed_head: str, run_id: int, *,
     from tools.newyou_attest import AGENT_LOGIN, CODEOWNERS, FOUNDER_LOGIN, founder_account_id, pr_account
     repo = "Carpe-Diem-Media/NewYou"
     require(after_merge == (candidate_sha is not None), "result verification requires the tested candidate SHA")
-    proof = collect(pr_number, reviewed_head, run_id, candidate_sha=candidate_sha,
-                    after_merge=after_merge, trust_mode="public-protected")
+    proof, named_source = _collect_with_source(pr_number, reviewed_head, run_id, candidate_sha=candidate_sha,
+                                              after_merge=after_merge, trust_mode="public-protected")
     candidate = proof["candidate"] if after_merge else proof
     verify_native_review_rules(candidate["ruleset"]["rules"])
     effective = [r for r in candidate["effective_rules"] if r.get("ruleset_id") == 24191860]
@@ -467,7 +517,7 @@ def collect_native(pr_number: int, reviewed_head: str, run_id: int, *,
     fresh_pr = _api(f"repos/{repo}/pulls/{pr_number}")
     require(fresh_pr.get("user") == pr.get("user"), "PR author changed after CI verification")
     _check_reported_base(fresh_pr, candidate["base"], candidate.get("named_ref_witnesses") is True)
-    _verify_pr_refs(repo, pr_number, fresh_pr, reviewed_head, current, merge, after_merge)
+    _verify_pr_refs(repo, pr_number, fresh_pr, reviewed_head, current, merge, after_merge, named_source)
     # GitHub enforces review threads, latest push approval and all required checks
     # atomically when the ordinary expected-head merge request is made.
     return proof

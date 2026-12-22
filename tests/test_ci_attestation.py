@@ -275,6 +275,23 @@ class CheckoutLogTest(unittest.TestCase):
                         self.assertEqual(expected, checkout_from_log(log))
 
 
+SOURCE_REPO = {"id": 1234, "full_name": "Example/Contributor"}
+SOURCE_REF = "draft/example"
+SOURCE_IDENTITY = (SOURCE_REPO["id"], SOURCE_REPO["full_name"], SOURCE_REF)
+
+
+def fixture_head(sha):
+    return {"repo": SOURCE_REPO.copy(), "ref": SOURCE_REF, "sha": sha}
+
+
+def source_ref_fixture(path, head):
+    if path == "repos/Example/Contributor":
+        return SOURCE_REPO.copy()
+    if path == "repos/Example/Contributor/git/ref/heads/draft/example":
+        return {"ref": "refs/heads/draft/example", "object": {"type": "commit", "sha": head}}
+    return None
+
+
 class GitHubCollectionTest(unittest.TestCase):
     def setUp(self):
         from unittest.mock import patch
@@ -283,12 +300,14 @@ class GitHubCollectionTest(unittest.TestCase):
         self.run = {"id": 100, "path": ".github/workflows/foundation-integrity.yml", "status": "completed",
                     "event": "pull_request", "head_sha": self.e["head"], "run_attempt": 1,
                     "check_suite_id": 77, "pull_requests": [{"number": 42}]}
-        self.pr = {"merged": False, "state": "open", "head": {"sha": self.e["head"]},
+        self.pr = {"merged": False, "state": "open", "head": fixture_head(self.e["head"]),
                    "base": {"sha": self.e["base"], "ref": "main"},
                    "merge_commit_sha": self.e["candidate"]}
         self.jobs = [{"id": 1, "name": "Route CI lanes", "status": "completed", "conclusion": "success"},
                      {"id": 2, "name": "Foundation Smoke", "status": "completed", "conclusion": "success"},
                      {"id": 12, "name": "Foundation Integrity", "status": "completed", "conclusion": "success"}]
+        self.jobs[2]["steps"] = [{"name": "Require Smoke and routed Application CI",
+                                 "status": "completed", "conclusion": "success"}]
         self.check = dict(self.e["required_check"], app={"slug": "github-actions"},
                           check_suite={"id": 77}, head_sha=self.e["head"])
         for job in self.jobs:
@@ -305,6 +324,8 @@ class GitHubCollectionTest(unittest.TestCase):
                                  "status": "completed", "conclusion": "success"}]
 
     def api(self, path):
+        if source := source_ref_fixture(path, self.e["head"]):
+            return source
         if path == "repos/Carpe-Diem-Media/NewYou":
             return self.repository
         if path.endswith("branches/main"):
@@ -495,6 +516,42 @@ class GitHubCollectionTest(unittest.TestCase):
                     self.patch("tools.ci_attestation._command", side_effect=self.log), self.assertRaises(AttestationError):
                 collect(42, self.e["head"], 100, trust_mode="private-procedural")
 
+    def test_named_source_is_independent_of_the_pr_refs_at_each_collection_boundary(self):
+        from tools.ci_attestation import collect
+        for changed_read in (1, 2):
+            reads = 0
+            def api(path):
+                nonlocal reads
+                result = self.api(path)
+                if path == "repos/Example/Contributor/git/ref/heads/draft/example":
+                    reads += 1
+                    if reads == changed_read:
+                        result["object"]["sha"] = "9" * 40
+                return result
+            with self.subTest(read=changed_read), self.patch("tools.ci_attestation._api", side_effect=api), \
+                    self.patch("tools.ci_attestation._command", side_effect=self.log), \
+                    self.assertRaisesRegex(AttestationError, "named source"):
+                collect(42, self.e["head"], 100, trust_mode="private-procedural")
+
+    def test_witnessed_aggregate_must_have_an_exact_checkout_not_just_a_green_step(self):
+        self.add_current_pair_witnesses()
+        self.assertEqual([1, 2, 12], self.collect()["job_ids"])
+        normal = self.log
+        for final_log in ("", normal().replace(self.e["candidate"], self.e["head"])):
+            def log(*args):
+                return final_log if args[-1].endswith("jobs/12/logs") else normal(*args)
+            with self.subTest(final_log=final_log), self.patch.object(self, "log", side_effect=log), \
+                    self.assertRaises(AttestationError):
+                self.collect()
+
+    def test_partial_or_unknown_aggregate_cannot_use_legacy_checkout_exemption(self):
+        for mode in ("partial", "missing"):
+            self.jobs[2]["steps"] = ([] if mode == "missing" else [
+                {"name": "Recheck named refs before reporting a current pair",
+                 "status": "completed", "conclusion": "success"}])
+            with self.subTest(mode=mode), self.assertRaises(AttestationError):
+                self.collect()
+
     def test_current_checkout_does_not_replace_current_base_parent_or_attempt(self):
         for field in ("parents", "commit", "attempt"):
             self.setUp()
@@ -669,6 +726,7 @@ class ResultCollectionTest(GitHubCollectionTest):
         old_api = self.api
         merge_sha = "f" * 40
         self.pr.update(merged=True, state="closed", merge_commit_sha=merge_sha)
+        self.pr["head"].update(repo=None, ref=None)  # Source may be deleted after merge.
         GitHubCollectionTest.add_current_pair_witnesses(self)
         self.pr["base"]["sha"] = "8" * 40  # PR snapshot is not the tested first parent.
         self.run["pull_requests"] = []
@@ -809,6 +867,7 @@ class PublicProtectedCollectionTest(unittest.TestCase):
         from tools.ci_attestation import collect
         merge_sha = "f" * 40
         self.pr.update(merged=True, state="closed", merge_commit_sha=merge_sha)
+        self.pr["head"].update(repo=None, ref=None)  # Source may be deleted after merge.
         GitHubCollectionTest.add_current_pair_witnesses(self)
         self.pr["base"]["sha"] = "8" * 40  # PR snapshot is not the tested first parent.
         self.run["pull_requests"] = []
@@ -831,7 +890,7 @@ class PublicProtectedCollectionTest(unittest.TestCase):
 
 class NativeReviewTests(unittest.TestCase):
     def setUp(self):
-        self.pr = {"number": 42, "head": {"sha": "a" * 40},
+        self.pr = {"number": 42, "head": fixture_head("a" * 40),
                    "user": {"id": 355419376, "login": "JC-Agents"}}
         self.review = {"id": 7, "state": "APPROVED", "commit_id": "a" * 40,
                        "user": {"id": 216185530, "login": "JCSchoeman96"},
@@ -913,6 +972,8 @@ class NativeCollectionTests(unittest.TestCase):
         self.owners = {'encoding': 'base64', 'content': base64.b64encode(b'* @JCSchoeman96 @JC-Agents\n').decode()}
 
     def api(self, path):
+        if source := source_ref_fixture(path, self.e["head"]):
+            return source
         if path.endswith("git/ref/heads/main"):
             return {"ref": "refs/heads/main", "object": {"type": "commit", "sha": self.e["base"]}}
         if path.endswith("/commits/refs/pull/42/head"):
@@ -940,7 +1001,7 @@ class NativeCollectionTests(unittest.TestCase):
     def test_live_native_collection_has_no_custom_approval_body_or_private_files(self):
         import json
         from tools import ci_attestation as ci
-        with self.patch.object(ci, 'collect', return_value=self.e), \
+        with self.patch.object(ci, '_collect_with_source', return_value=(self.e, SOURCE_IDENTITY)), \
              self.patch.object(ci, '_api', side_effect=self.api), \
              self.patch.object(ci, '_command', return_value=json.dumps([[self.pr.review]])) as command, \
              self.patch('tools.newyou_attest.founder_account_id', return_value=216185530), \
@@ -950,6 +1011,27 @@ class NativeCollectionTests(unittest.TestCase):
             self.assertEqual(('gh', 'api', '--paginate', '--slurp',
                               'repos/Carpe-Diem-Media/NewYou/pulls/42/reviews?per_page=100'), command.call_args.args)
             file.assert_not_called()
+
+    def test_native_final_rechecks_the_original_named_source(self):
+        import json
+        from tools import ci_attestation as ci
+        for change in ("branch moved", "source repository changed", "source branch name changed"):
+            def api(path):
+                result = self.api(path)
+                if change == "branch moved" and path.endswith("/git/ref/heads/draft/example"):
+                    result["object"]["sha"] = "9" * 40
+                if change == "source repository changed" and path == "repos/Example/Contributor":
+                    result["id"] += 1
+                if change == "source branch name changed" and path.endswith("/pulls/42"):
+                    result["head"] = dict(result["head"], ref="another-name")
+                return result
+            with self.subTest(change=change), \
+                    self.patch.object(ci, "_collect_with_source", return_value=(self.e, SOURCE_IDENTITY)), \
+                    self.patch.object(ci, "_api", side_effect=api), \
+                    self.patch.object(ci, "_command", return_value=json.dumps([[self.pr.review]])), \
+                    self.patch("tools.newyou_attest.founder_account_id", return_value=216185530), \
+                    self.assertRaisesRegex(AttestationError, "named source"):
+                ci.collect_native(42, self.e["head"], 100)
 
     def test_native_candidate_and_result_accept_approved_agent_permissions(self):
         import json
@@ -965,7 +1047,7 @@ class NativeCollectionTests(unittest.TestCase):
                     return self.api(path)
                 collected = {'candidate': self.e, 'result': {'merge_sha': self.e['base']}} if after_merge else self.e
                 with self.subTest(permission=permission, after_merge=after_merge), \
-                     self.patch.object(ci, 'collect', return_value=collected) as collect, \
+                     self.patch.object(ci, '_collect_with_source', return_value=(collected, None if after_merge else SOURCE_IDENTITY)) as collect, \
                      self.patch.object(ci, '_api', side_effect=api), \
                      self.patch.object(ci, '_command', return_value=json.dumps([[self.pr.review]])), \
                      self.patch('tools.newyou_attest.founder_account_id', return_value=216185530):
@@ -990,7 +1072,7 @@ class NativeCollectionTests(unittest.TestCase):
             return self.api(path)
 
         review = dict(self.pr.review, user=self.pr.pr['user'])
-        with self.patch.object(ci, 'collect', return_value=self.e), \
+        with self.patch.object(ci, '_collect_with_source', return_value=(self.e, SOURCE_IDENTITY)), \
              self.patch.object(ci, '_api', side_effect=api), \
              self.patch.object(ci, '_command', return_value=json.dumps([[review]])), \
              self.patch('tools.newyou_attest.founder_account_id', return_value=216185530):
@@ -1015,7 +1097,7 @@ class NativeCollectionTests(unittest.TestCase):
                     return permission
                 return self.api(path)
             with self.subTest(permission=permission), \
-                 self.patch.object(ci, 'collect', return_value=self.e), \
+                 self.patch.object(ci, '_collect_with_source', return_value=(self.e, SOURCE_IDENTITY)), \
                  self.patch.object(ci, '_api', side_effect=api), \
                  self.patch.object(ci, '_command', return_value=json.dumps([[self.pr.review]])), \
                  self.assertRaisesRegex(AttestationError, 'agent must have effective Write or Admin'):
@@ -1031,7 +1113,7 @@ class NativeCollectionTests(unittest.TestCase):
                     return {'permission': 'admin', 'role_name': 'admin'}
                 return self.api(path)
             with self.subTest(reviews=reviews), \
-                 self.patch.object(ci, 'collect', return_value=self.e), \
+                 self.patch.object(ci, '_collect_with_source', return_value=(self.e, SOURCE_IDENTITY)), \
                  self.patch.object(ci, '_api', side_effect=api), \
                  self.patch.object(ci, '_command', return_value=json.dumps([reviews])), \
                  self.patch('tools.newyou_attest.founder_account_id', return_value=216185530), \
@@ -1057,7 +1139,7 @@ class NativeCollectionTests(unittest.TestCase):
                     return dict(self.api(path), head={'sha': 'f' * 40})
                 return self.api(path)
             with self.subTest(change=change), \
-                 self.patch.object(ci, 'collect', return_value=self.e), \
+                 self.patch.object(ci, '_collect_with_source', return_value=(self.e, SOURCE_IDENTITY)), \
                  self.patch.object(ci, '_api', side_effect=api), \
                  self.patch.object(ci, '_command', return_value=json.dumps([[self.pr.review]])), \
                  self.patch('tools.newyou_attest.founder_account_id', return_value=216185530), \
@@ -1066,7 +1148,7 @@ class NativeCollectionTests(unittest.TestCase):
 
     def test_uncertain_network_result_fails_once_without_any_merge_or_retry(self):
         from tools import ci_attestation as ci
-        with self.patch.object(ci, 'collect', side_effect=AttestationError('uncertain API response')) as collect, \
+        with self.patch.object(ci, '_collect_with_source', side_effect=AttestationError('uncertain API response')) as collect, \
              self.patch.object(ci, '_command') as command, self.assertRaises(AttestationError):
             try:
                 ci.collect_native(42, self.e['head'], 100)
