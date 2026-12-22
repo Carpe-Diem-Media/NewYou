@@ -10,7 +10,7 @@
     "WELL-368"
   ],
   "implementation_revision": {
-    "git_sha": "121303814d0e78d3f22de85ec5838d1d23ca3351",
+    "git_sha": "4e608d0dbb36b54b80ca278933d2ea0cca0016ea",
     "semantics": "FP-003 VS-03 T01\u2013T03. TEST only. DEC-330/331 preserve the original deadline and leave ordinary refunds open after first save. WELL-368 adds a structural selection check against the same pinned presentation; it is not submission."
   },
   "sources": [
@@ -252,7 +252,7 @@
       "id": "presented_test",
       "path": "test/new_you/temperament/presented_questions_test.exs",
       "symbol": "the saved locale and exact owner binding",
-      "sha256": "5e2026482c2ca308995d0b59039d0373288f8ac0c2583557b2152f4ee0e3e522"
+      "sha256": "0bf3a9b56a38cff220f882bb0943ab42be2662e6be102f0491860900edbddf9f"
     }
   ],
   "collaborating_domains": [
