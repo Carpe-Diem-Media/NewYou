@@ -862,7 +862,8 @@ defmodule NewYou.FP004Lab do
     with {:ok, request} <- start_execution(request, now),
          {:ok, all} <- events(a.subject_id),
          {:ok, registered} <- representations(a.subject_id),
-         {:ok, plan} <- DeletionInventory.plan(request, all, registered, &policy(a.subject_id, &1)),
+         {:ok, plan} <-
+           DeletionInventory.plan(request, all, registered, &policy(a.subject_id, &1)),
          :ok <- delete_families(a.subject_id, plan),
          {:ok, verified} <- events(a.subject_id),
          {:ok, copies} <- representations(a.subject_id) do
