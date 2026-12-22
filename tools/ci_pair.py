@@ -47,12 +47,36 @@ def snapshot(payload, env, checked):
     require(run > 0 and attempt > 0, "missing workflow run or attempt")
     for side in (base, head):
         require(isinstance(side["ref"], str) and side["ref"]
-                and isinstance(side["repo"]["full_name"], str) and side["repo"]["full_name"],
+                and isinstance(side["repo"]["full_name"], str) and side["repo"]["full_name"]
+                and type(side["repo"]["id"]) is int and side["repo"]["id"] > 0,
                 "missing named branch or repository")
     return {"kind": "integration-pair-v1", "repository": repo, "pr": number,
             "sha": sha, "tree": tree, "base": parents[0], "head": parents[1],
+            "repository_id": base["repo"]["id"], "head_repository_id": head["repo"]["id"],
             "base_ref": base["ref"], "head_repository": head["repo"]["full_name"],
             "head_ref": head["ref"], "event_base": base["sha"], "run": run, "attempt": attempt}
+
+
+def read_pr(repo, number):
+    path = f"repos/{quote(repo, safe='/')}/pulls/{number}"
+    return json.loads(subprocess.check_output(["gh", "api", path], text=True, timeout=30))
+
+
+def check_pr(binding, current):
+    # A retarget between same-tip branches need not move any commit or pull ref.
+    # The API identifies the PR and named branches; only the named *Git ref*
+    # supplies the current base SHA (the PR metadata's base SHA may lag).
+    base, head = current["base"], current["head"]
+    require(current["state"] == "open" and type(current["number"]) is int
+            and current["number"] == binding["pr"] and head["sha"] == binding["head"],
+            "stale PR identity: wrong state, number, or head")
+    for side, repo, repo_id, ref in (
+        (base, binding["repository"], binding["repository_id"], binding["base_ref"]),
+        (head, binding["head_repository"], binding["head_repository_id"], binding["head_ref"]),
+    ):
+        require(type(side["repo"]["id"]) is int and side["repo"]["id"] == repo_id
+                and side["repo"]["full_name"] == repo and side["ref"] == ref,
+                "stale PR identity: repository or branch changed")
 
 
 def read_ref(repo, ref):
@@ -77,11 +101,16 @@ def check_refs(binding, read):
                 "a new current pair needs new evidence")
 
 
+def same_json(actual, expected):
+    # Ordinary Python equality considers true == 1; evidence JSON must not.
+    return json.dumps(actual, sort_keys=True) == json.dumps(expected, sort_keys=True)
+
+
 def match_pinned(binding, value):
     # Strict shape/types as well as values: a source receipt, old schema, or another
     # run attempt cannot be upgraded into integration evidence at aggregation time.
     pinned = json.loads(value)
-    require(json.dumps(pinned, sort_keys=True) == json.dumps(binding, sort_keys=True),
+    require(same_json(pinned, binding),
             "checkout/run does not match the previously pinned integration receipt")
 
 
@@ -97,6 +126,7 @@ def main():
     stage = parser.parse_args().stage
     binding = (snapshot(event(), os.environ, checkout()) if stage == "bind" else bound_checkout())
     check_refs(binding, read_ref)
+    check_pr(binding, read_pr(binding["repository"], binding["pr"]))
     if stage == "bind":
         print("pair=" + json.dumps(binding, separators=(",", ":")))
         print("base=" + binding["base"])

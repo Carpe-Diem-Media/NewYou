@@ -26,6 +26,9 @@ permissions:
 
 jobs:
   route:
+    permissions:
+      contents: read
+      pull-requests: read
     name: Route CI lanes
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     outputs:
@@ -152,6 +155,9 @@ jobs:
     uses: ./.github/workflows/hex-security-audit.yml
 
   foundation-integrity:
+    permissions:
+      contents: read
+      pull-requests: read
     name: Foundation Integrity
     needs: [route, foundation-smoke, application-ci, hex-security-audit]
     if: always()

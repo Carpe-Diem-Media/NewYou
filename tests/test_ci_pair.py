@@ -26,10 +26,12 @@ REFS = {(REPO, "heads/stack/parent"): BASE, (REPO, "heads/stack/child"): HEAD,
 
 
 class CurrentPairTest(unittest.TestCase):
-    def stage(self, stage, refs, **env):
+    def stage(self, stage, refs, live=None, **env):
         output = io.StringIO()
         with (patch.dict(os.environ, {**ENV, **env}), patch.object(ci_pair, "event", return_value=EVENT),
               patch.object(ci_pair, "checkout", return_value=CHECKOUT),
+              patch.object(ci_pair, "read_pr",
+                           return_value=live if live is not None else {**EVENT["pull_request"], "state": "open"}),
               patch.object(ci_pair, "read_ref", side_effect=lambda repo, ref: refs[repo, ref]),
               patch("sys.argv", ["ci_pair", stage]), redirect_stdout(output), redirect_stderr(io.StringIO())):
             ci_pair.main()
@@ -59,6 +61,24 @@ class CurrentPairTest(unittest.TestCase):
         del missing[REPO, "pull/461/merge"]
         with self.assertRaises(KeyError):
             self.stage("recheck", missing, CI_PAIR=saved)
+
+    def test_live_open_pr_identity_is_checked_even_when_all_four_refs_still_match(self):
+        saved = self.stage("bind", REFS)["pair"]
+        for label in ("closed", "number", "base ref", "head ref", "base repo", "head repo", "head sha"):
+            live = {"state": "open", **deepcopy(EVENT["pull_request"])}
+            if label == "closed":
+                live["state"] = "closed"
+            elif label == "number":
+                live["number"] += 1
+            elif label.endswith("ref"):
+                live[label.split()[0]]["ref"] += "-same-tip"
+            elif label.endswith("repo"):
+                live[label.split()[0]]["repo"]["id"] += 1
+            else:
+                live["head"]["sha"] = OLD
+            for stage in ("bind", "recheck"):
+                with self.subTest(change=label, stage=stage), self.assertRaisesRegex(ValueError, "PR identity"):
+                    self.stage(stage, REFS, live=live, CI_PAIR=saved)
 
     def test_head_checkout_wrong_second_parent_and_extra_parent_are_not_integration(self):
         for cand in [(HEAD, TREE, [BASE]), (MERGE, TREE, [BASE, OLD]), (MERGE, TREE, [BASE, HEAD, OLD])]:
@@ -97,6 +117,13 @@ class CurrentPairTest(unittest.TestCase):
         saved = ci_pair.snapshot(msg, ENV, CHECKOUT)
         ci_pair.check_refs(saved, lambda repo, ref: BASE if ref == "heads/main" else REFS[repo, ref])
         ci_pair.match_pinned(saved, json.dumps(saved))
+
+    def test_live_pr_metadata_is_read_at_the_exact_repository_and_pull_number(self):
+        live = {"state": "open", **EVENT["pull_request"]}
+        with patch("subprocess.check_output", return_value=json.dumps(live)) as get:
+            self.assertEqual(ci_pair.read_pr(REPO, 461), live)
+            get.assert_called_once_with(["gh", "api", "repos/Carpe-Diem-Media/NewYou/pulls/461"],
+                                        text=True, timeout=30)
 
     def test_named_ref_reads_exact_commit_and_does_not_match_similar_prefix(self):
         expected = {"ref": "refs/heads/stack/parent", "object": {"type": "commit", "sha": BASE}}

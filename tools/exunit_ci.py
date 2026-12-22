@@ -353,7 +353,8 @@ def verified_job(evidence, jobs, artifacts, name, key, binding):
     metadata = path / "job.json"
     require(metadata.is_file(), f"{name}: missing downloaded metadata for {key}. {rerun}")
     env = json.loads(metadata.read_text())
-    require(all(env.get(field) == value for field, value in binding.items())
+    witnessed = {field: env[field] for field in binding if field in env}
+    require(ci_pair.same_json(witnessed, binding)
             and env["runner"] == job["runner_name"], f"{name}: wrong execution binding")
     return path, job, env
 
