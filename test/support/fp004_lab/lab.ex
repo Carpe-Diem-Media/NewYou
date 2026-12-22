@@ -1136,7 +1136,7 @@ defmodule NewYou.FP004Lab do
     case pending do
       {:ok, pending} ->
         if DateTime.compare(expires_at, DateTime.utc_now()) == :gt do
-          outcome = sink(pending, mode, projection)
+          outcome = sink(pending, mode, projection, hooks)
           :ok = hook(hooks, :after_handoff, pending)
           observe!(pending, outcome)
           {:ok, attempt.id, []}
@@ -1175,7 +1175,7 @@ defmodule NewYou.FP004Lab do
   end
 
   # Count in the lock-owning process so no detached sender can outlive it.
-  defp sink(attempt, mode, projection) do
+  defp sink(attempt, mode, projection, hooks) do
     bytes = :erlang.term_to_binary(projection)
     size = byte_size(bytes)
     split = div(size, 2)
@@ -1188,26 +1188,42 @@ defmodule NewYou.FP004Lab do
         _ -> [first, second]
       end
 
-    count =
-      Enum.reduce(chunks, 0, fn chunk, total ->
-        send(self(), {:synthetic_handoff, attempt.id, byte_size(chunk)})
-        total + byte_size(chunk)
+    observed_lengths =
+      Enum.map(chunks, fn chunk ->
+        length = byte_size(chunk)
+        send(self(), {:synthetic_handoff, attempt.id, length})
+        length
       end)
+
+    count = Enum.sum(observed_lengths)
 
     if mode == :unknown do
       :unknown
     else
-      proof =
-        Phoenix.Token.sign(
-          NewYouWeb.Endpoint,
-          "fp004-sink",
-          {attempt.id, attempt.binding, count, size}
-        )
+      issue_sink_observation(attempt, count, size)
 
-      send(self(), {:sink_evidence, attempt.id, proof})
+      # A test can request a second independent reading of the completed
+      # handoff, not choose a count, an identity, or run the handoff again.
+      if Keyword.get(hooks, :sample_completed_sink_again) == true do
+        issue_sink_observation(attempt, Enum.sum(observed_lengths), size)
+      end
+
       if count > 0, do: send(self(), {:sink_report, attempt.id, count})
       ExportAudit.outcome(count, size)
     end
+  end
+
+  defp issue_sink_observation(attempt, count, size) do
+    receipt = Ecto.UUID.generate()
+
+    proof =
+      Phoenix.Token.sign(
+        NewYouWeb.Endpoint,
+        "fp004-sink",
+        {attempt.id, attempt.binding, receipt, count, size}
+      )
+
+    send(self(), {:sink_evidence, attempt.id, proof})
   end
 
   # Both independent transactions resolve the current owner and exact projection.
