@@ -6,8 +6,8 @@
     "WELL-436"
   ],
   "implementation_revision": {
-    "git_sha": "ce3b4b27da252948cbdd69356844fb2c0135e4b0",
-    "semantics": "Overlay and TEST fixtures only. An explicit local #467 correction supplies neutral provenance; no ranked score chooses a recipe. The catalogue owns initial fixture selection. No changes to application code or production migrations."
+    "git_sha": "c395e687e7eec13d1dd427acd4cd9bc8d136cb54",
+    "semantics": "Overlay and TEST fixtures only. The exact published #467 correction supplies neutral provenance; no ranked score chooses a recipe. The catalogue owns initial fixture selection. No changes to application code or production migrations."
   },
   "authoritative_domain": "Plans & Nutrition owns the plan. The disposable WorkspaceStore records the fixture journey.",
   "collaborating_domains": [
@@ -348,7 +348,7 @@
     }
   ],
   "proof_limitations": [
-    "This local draft overlay explicitly requires unpublished #467 correction ac084b34cdfcd0d9d728d1b5ecccc0310ddc4b20; it cannot be reproduced from remote PR pins alone or certified by earlier hosted/connected results. LiveView and loopback browser use separate clients with the same recipient.",
+    "The overlay uses the published #467 correction ac084b34cdfcd0d9d728d1b5ecccc0310ddc4b20 and pinned #468; all historical pins remain recorded. Earlier hosted/connected results do not certify the current combination. LiveView and loopback browser use separate clients with the same recipient.",
     "Fictional scoring, safety routes and menu order do not validate a licensed method, clinical decisions or individual targets.",
     "The TEST fulfilment records usage. Paid generation leaves the native Plan right held. No production submission, freeze, delivery or payment is performed."
   ],
@@ -358,7 +358,7 @@
       "id": "assembly",
       "path": "test/fp345_lab/assemble.py",
       "symbol": "def overlay(destination, sources_by_pr):",
-      "sha256": "ce380c538be6661118c4b5c18000546a7feaec94bf1c0b5f5142cf4732709748"
+      "sha256": "b8b127c150291ac21a8538be3b235effac4a3fd0853b0a1eeb98adbec8750d48"
     },
     {
       "id": "scopes",
