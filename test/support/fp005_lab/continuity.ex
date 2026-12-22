@@ -42,7 +42,7 @@ defmodule FP005Lab.Continuity do
   def resume(_, _, _, _), do: {:error, :stale}
 
   def correct(state, predecessor, successor, allowed) do
-    advance(state, predecessor, successor, allowed)
+    advance(state, predecessor, successor, allowed, :correction)
   end
 
   def reserve_benefit(%{benefit: :available} = state, id, qualification) do
@@ -78,13 +78,13 @@ defmodule FP005Lab.Continuity do
         successor,
         allowed
       ) do
-    with {:ok, advanced} <- advance(state, predecessor, successor, allowed) do
+    with {:ok, advanced} <- advance(state, predecessor, successor, allowed, {:benefit, id}) do
       {:ok,
        %{
          advanced
          | benefit: :consumed,
            reservation: nil,
-           completed: %{id: id, successor: successor}
+           completed: %{id: id, predecessor: predecessor, successor: successor}
        }}
     end
   end
@@ -99,7 +99,7 @@ defmodule FP005Lab.Continuity do
 
   def deliver_benefit(_, _, _, _), do: {:error, :stale}
 
-  defp advance(state, predecessor, successor, allowed) do
+  defp advance(state, predecessor, successor, allowed, operation) do
     cond do
       not valid_delivery?(successor) or successor.subject != state.subject or
           successor.right != state.right ->
@@ -108,8 +108,16 @@ defmodule FP005Lab.Continuity do
       allowed != true ->
         {:error, :denied}
 
-      Map.get(state.successors, predecessor) == successor.plan and
-          state.history[successor.plan] == successor ->
+      true ->
+        advance_successor(state, predecessor, successor, operation)
+    end
+  end
+
+  defp advance_successor(state, predecessor, successor, operation) do
+    edge = {operation, successor.plan}
+
+    cond do
+      state.successors[predecessor] == edge and state.history[successor.plan] == successor ->
         {:ok, state}
 
       state.current != predecessor or Map.has_key?(state.successors, predecessor) ->
@@ -125,7 +133,7 @@ defmodule FP005Lab.Continuity do
            | current: successor.plan,
              status: :active,
              history: Map.put(state.history, successor.plan, successor),
-             successors: Map.put(state.successors, predecessor, successor.plan)
+             successors: Map.put(state.successors, predecessor, edge)
          }}
     end
   end
