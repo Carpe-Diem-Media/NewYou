@@ -11,7 +11,7 @@ Start with [identity.registration.json](identity.registration.json), the canonic
 
 ## CI snapshots and historical records
 
-Foundation Integrity generates an informational, nonmutating snapshot for each PR run. Open the workflow run in GitHub Actions to find its summary and the `pr-knowledge-<PR>-<run>-<attempt>` artifact. Artifacts expire after 14 days and are not authority. Snapshot failure is visible but does not block the required gate. A push, rebase or merge-based branch update produces a new run; advancing main alone does not guarantee one.
+Foundation Integrity generates an informational, nonmutating snapshot for each PR run. Open the workflow run in GitHub Actions to find its summary and the `pr-knowledge-<PR>-<run>-<attempt>` artifact. Artifacts expire after 14 days. The snapshot records the event-reported source and base, not the required integration result. Mandatory parser-test selection instead uses the immutable integration checkout; an unverifiable range runs the tests. Snapshot failure is visible but does not block the required gate. A push, rebase or merge-based branch update produces a new run; advancing main alone does not guarantee one.
 
 Existing `history/pr-*.json` records remain searchable with the commands below. New PRs do not require local history generation, checks or a committed record. Use GitHub PRs and commits for newer historical changes. A changed base does not require a knowledge-record commit; current-candidate CI and independent review remain required.
 
