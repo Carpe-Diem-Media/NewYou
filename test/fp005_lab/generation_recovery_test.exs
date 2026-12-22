@@ -96,13 +96,7 @@ if System.get_env("FP005_GENERATION") == "1" do
         assert {:ok, 0} = Ash.count(Receipt, authorize?: false)
         assert {:ok, 13} = Workspace.command(a, :reviewer, 12, %{"action" => "approve_en"})
 
-        assert {:ok, 14} =
-                 Task.async(fn -> Workspace.finish_attempt(a, 13, third, :compose) end)
-                 |> Task.await()
-
-        assert {:error, _} = Workspace.finish_attempt(a, 14, third, :compose)
-        assert {:ok, %{request_id: ^request}} = Workspace.recover(a, request)
-        assert {:ok, %{attempts: 3, deliveries: 1, denominator: 1}} = Workspace.usage(a)
+        assert_lost_ack_recovery(a, request, third)
 
         assert {:ok, 1} = submit(b, 0, "both")
         assert {:ok, 2} = act(b, 1, "generate")
@@ -136,6 +130,45 @@ if System.get_env("FP005_GENERATION") == "1" do
         assert {:ok, 1} = Ash.count(Receipt, authorize?: false)
         assert {:ok, 1} = Ash.count(NewYou.Entitlements.LabFulfilment, authorize?: false)
       end)
+    end
+
+    defp assert_lost_ack_recovery(ctx, request, attempt) do
+      {worker, ref} =
+        spawn_monitor(fn ->
+          Ecto.Adapters.SQL.Sandbox.unboxed_run(NewYou.Repo, fn ->
+            {:ok, 14} = Workspace.finish_attempt(ctx, 13, attempt, :compose)
+          end)
+
+          # The ordinary completion returned in the worker, but no reply was sent to its caller.
+          exit(:completion_reply_lost)
+        end)
+
+      assert_receive {:DOWN, ^ref, :process, ^worker, :completion_reply_lost}, 5000
+
+      assert {:ok, %{status: :delivered, version: 14, request: ^request}} =
+               Workspace.view(ctx, :participant)
+
+      assert {:ok, %{request_id: ^request, receipt_id: receipt_id, plan: plan} = recovered} =
+               Workspace.recover(ctx, request)
+
+      assert {:ok, %{id: ^receipt_id, right_id: right}} =
+               Ash.get(Receipt, receipt_id, authorize?: false)
+
+      assert right == ctx.health.right
+
+      assert {:ok, %{request_id: ^request, receipt_id: ^receipt_id, plan: ^plan}} =
+               WorkspaceStore.run(ctx, :read, fn _, _ ->
+                 NewYou.Entitlements.LabFulfilment.resolve(ctx)
+               end)
+
+      assert {:error, :denied} = Workspace.finish_attempt(ctx, 14, attempt, :unavailable)
+      assert {:error, :denied} = Workspace.claim(ctx, 14, Ecto.UUID.generate())
+      assert {:error, :denied} = Workspace.resume_generation(ctx, 14, request)
+      assert {:error, :denied} = act(ctx, 14, "generate")
+      assert {:ok, ^recovered} = Workspace.recover(ctx, request)
+      assert {:ok, %{attempts: 3, deliveries: 1, denominator: 1}} = Workspace.usage(ctx)
+      assert {:ok, 1} = Ash.count(Receipt, authorize?: false)
+      assert {:ok, 1} = Ash.count(NewYou.Entitlements.LabFulfilment, authorize?: false)
     end
 
     defp generation(ctx) do
