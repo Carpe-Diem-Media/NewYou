@@ -15,6 +15,18 @@ defmodule NewYouWeb.AssessmentJourneyLiveTest do
 
   @endpoint NewYouWeb.Endpoint
 
+  test "reload display hints use the same signed-in login and language only" do
+    alias NewYouWeb.AssessmentJourneyTransport, as: Transport
+    first = %{session_id: "fictional-login-one"}
+    second = %{session_id: "fictional-login-two"}
+
+    context = Transport.notice_context(first, "en")
+    assert context == Transport.notice_context(first, "en")
+    refute context == Transport.notice_context(first, "af")
+    refute context == Transport.notice_context(second, "en")
+    refute context =~ first.session_id
+  end
+
   test "signed-in Home discovers only the owner's saved draft without rendering answers" do
     fixture(fn paid, author, binding ->
       participant = paid.recipient
@@ -179,6 +191,7 @@ defmodule NewYouWeb.AssessmentJourneyLiveTest do
             operation: "synthetic-operation",
             draft: nil,
             leaving: false,
+            notice_context: "synthetic-context",
             notice_scope: nil,
             status: status
           })

@@ -262,8 +262,38 @@ try {
   await startPage.waitForSelector("#assessment-reconnected-check", {visible:true})
   assert.equal(await startPage.evaluate(key => sessionStorage.getItem(key), noticeKey), "1")
 
+  stage = "first owner read unavailable on same-tab hard reload"
+  await startPage.reload({waitUntil:"domcontentloaded"})
+  await connected(startPage)
+  assert.equal(await startPage.$(form), null)
+  await startPage.waitForSelector("#assessment-connection-status", {visible:true, timeout:5000})
+  assert.equal(await startPage.$eval("#assessment-connection-status", n => n.textContent.trim()), messages.uncertain)
+  assert.equal(await startPage.evaluate(key => sessionStorage.getItem(key), noticeKey), "1")
+  await startPage.click('a[href="/participant/' + locale + '"]')
+  await startPage.waitForFunction(text => document.activeElement.id === "assessment-leave" &&
+    document.activeElement.textContent.trim() === text, {}, leaveTitle)
+  await startPage.click('button[phx-click="edit"]')
+  assert.equal(await startPage.$(form), null)
+  assert.notEqual(await startPage.$eval("#assessment-save-status", n => n.textContent.trim()), messages.saved)
+  // The unavailable owner cannot identify the attempt to the server. A new visit
+  // to the same route has no entry-bound notice; do not imply it has a pending save.
+  const cleanVisit = await first.newPage()
+  // Even when sessionStorage already contains this exact marker (e.g. copied
+  // from an opener), a fresh history entry cannot use another entry's pointer.
+  await cleanVisit.evaluateOnNewDocument(key => sessionStorage.setItem(key, "1"), noticeKey)
+  await cleanVisit.goto(home + "/assessment")
+  await connected(cleanVisit)
+  assert.equal(await cleanVisit.$(form), null)
+  assert.equal(await cleanVisit.$eval("#assessment-save-status", n => n.textContent.trim()), "")
+  assert.equal(await cleanVisit.$$eval("#assessment-connection-status", ns => ns.some(n => n.checkVisibility())), false)
+  await cleanVisit.close()
+
   stage = "authorized recheck after restoration displays actual progress without claiming a save"
   await controlRight("restore")
+  await Promise.all([startPage.waitForNavigation(), startPage.click("#assessment-reconnected-check")])
+  await connected(startPage)
+  await startPage.waitForSelector("#assessment-reconnected-check", {visible:true})
+  assert.equal(await startPage.$eval("#assessment-connection", n => "newyou-assessment-notice:" + n.dataset.noticeScope), noticeKey)
   await startPage.click("#assessment-reconnected-check")
   await startPage.waitForSelector("#assessment-connection-status", {hidden:true})
   stage = "actual saved choice is present after the owner read"
@@ -299,7 +329,7 @@ try {
   assert.deepEqual(errors, [])
   await second.close()
 
-  console.log(`PASS ${locale}: sign-in, overdue Home settlement, denied Start recovery, repeated empty saves refocus the linked error, native keyboard, 320px reflow at 200% text, lost confirmation and reload, Home warning with both choices, unresolved recheck retains pending marker, authoritative recovery clears it and permits direct Home, fresh browser and BEAM durable resume`)
+  console.log(`PASS ${locale}: sign-in, overdue Home settlement, denied Start recovery, repeated empty saves refocus the linked error, native keyboard, 320px reflow at 200% text, lost confirmation and reload, Home warning with both choices, first unavailable hard reload preserves prior uncertainty, fresh entry never reuses it, authoritative recovery clears it and permits direct Home, fresh browser and BEAM durable resume`)
 } catch (error) {
   console.error(`FAIL ${locale} at ${stage}: ${error.constructor.name}, client errors=${errors.length}`)
   process.exitCode = 1

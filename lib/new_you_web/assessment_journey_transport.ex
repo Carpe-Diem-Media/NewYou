@@ -43,6 +43,18 @@ if Mix.env() == :test do
 
     def attempt(_, _, _), do: :error
 
+    # This discriminator only filters a tab's own display hint after a hard
+    # reload. It cannot identify an attempt or be used by any owner operation.
+    def notice_context(%{session_id: login}, locale) do
+      :hmac
+      |> :crypto.mac(
+        :sha256,
+        Endpoint.config(:secret_key_base),
+        "assessment-notice-page-v1:" <> login <> ":" <> locale
+      )
+      |> Base.url_encode64(padding: false)
+    end
+
     def notice_scope(%{session_id: login} = credentials, locale, sealed) do
       case attempt(credentials, locale, sealed) do
         {:ok, id} ->
