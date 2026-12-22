@@ -282,9 +282,30 @@ defmodule FP005Lab.Workspace do
   def finish_attempt(ctx, version, id, outcome)
       when is_integer(version) and
              outcome in [:compose, :unavailable, :interrupted, :invalid_fixture] do
+    case run_attempt(ctx, version, id, &execute(&1, ctx, outcome)) do
+      {:error, reason}
+      when reason in [:unavailable, :write_failed, :conflict, :invalid_delivery] ->
+        reconcile_failure(ctx, version, id, reason)
+
+      other ->
+        other
+    end
+  end
+
+  defp run_attempt(ctx, version, id, operation) do
     WorkspaceStore.run(ctx, version, fn s, _ ->
-      if Generation.current?(s, id), do: execute(s, ctx, outcome), else: {:error, :denied}
+      if Generation.current?(s, id), do: operation.(s), else: {:error, :denied}
     end)
+  end
+
+  # The delivery transaction has ended. Re-lock the original version before
+  # charging a failure: a committed delivery or refund has already advanced it.
+  defp reconcile_failure(ctx, version, id, reason) do
+    outcome = if reason in [:conflict, :invalid_delivery], do: :invariant, else: :unavailable
+
+    with {:ok, _} <- run_attempt(ctx, version, id, &{:ok, Generation.finish(&1, outcome)}) do
+      {:error, reason}
+    end
   end
 
   def resume_generation(ctx, version, request) when is_integer(version) do
