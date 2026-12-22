@@ -37,6 +37,7 @@ defmodule FP005Lab.Workspace do
       lifecycle: nil,
       decision: nil,
       protocol_version: 1,
+      review_intent: Ecto.UUID.generate(),
       excluded: [],
       meals: 3,
       superseded: [],
@@ -243,7 +244,7 @@ defmodule FP005Lab.Workspace do
       title: s.titles[library.delivery.pin.shared][s.locale],
       previous: previous(s, s.locale),
       history_count: length(s.history),
-      safety_update: s.protocol_version == 1,
+      safety_update: s.protocol_version in [1, 2],
       credit: s.credit
     })
   end
@@ -274,7 +275,14 @@ defmodule FP005Lab.Workspace do
   def command(ctx, role, v, %{"action" => action} = params)
       when is_integer(v) and role in [:participant, :editor, :reviewer, :publisher, :safety] do
     WorkspaceStore.run(ctx, v, fn s, _ ->
-      dispatch(role, action, s, ctx, params)
+      # Older disposable snapshots acquire an intent inside the same atomic command.
+      dispatch(
+        role,
+        action,
+        Map.put_new_lazy(s, :review_intent, &Ecto.UUID.generate/0),
+        ctx,
+        params
+      )
     end)
   end
 
@@ -327,21 +335,23 @@ defmodule FP005Lab.Workspace do
   # Health owns the new observation. Take its lock before Protocol, then
   # commit the referral, restriction and check-in in this same transaction.
   defp apply_command(
-         %{status: :active, protocol_version: 1} = s,
+         %{status: :active, protocol_version: version} = s,
          ctx,
          "progress",
          %{"rating" => "concern"} = p
-       ) do
+       )
+       when version in [1, 2] do
     with {:ok, held} <- apply_command(s, ctx, "safety_update", %{}),
          {:ok, %{outcome: :eligible_automated}} <-
-           Protocol.current_locked(s.scope, s.owner, 1, s.decision) do
+           Protocol.current_locked(s.scope, s.owner, version, s.decision) do
       progress(held, ctx, p, held.changed_event)
     else
       _ -> {:error, :denied}
     end
   end
 
-  defp apply_command(%{status: :active, protocol_version: 1} = s, ctx, "safety_update", _) do
+  defp apply_command(%{status: :active, protocol_version: version} = s, ctx, "safety_update", _)
+       when version in [1, 2] do
     with {:ok, basis} <- FP004Lab.fixture_basis(ctx.subject, ctx.health),
          true <- hash(basis) == s.basis,
          {:ok, event} <-
@@ -350,7 +360,14 @@ defmodule FP005Lab.Workspace do
          {:ok, life} <-
            Lifecycle.apply_action(s.lifecycle, :pause, %{plan: s.lifecycle.continuity.current}) do
       {:ok,
-       %{s | status: :safety_hold, changed_event: event.id, basis: hash(basis), lifecycle: life}}
+       %{
+         s
+         | status: :safety_hold,
+           corrected: false,
+           changed_event: event.id,
+           basis: hash(basis),
+           lifecycle: life
+       }}
     end
   end
 
@@ -372,25 +389,28 @@ defmodule FP005Lab.Workspace do
   defp apply_command(%{status: :safety_hold, corrected: false}, _, "recheck", _),
     do: {:error, :correction_required}
 
-  # A distinct second TEST protocol decision is needed before manual resume.
+  # Every correction needs its own current TEST decision before manual resume.
   defp apply_command(%{status: :safety_hold} = s, ctx, "recheck", _) do
     with {:ok, basis} <- FP004Lab.fixture_basis(ctx.subject, ctx.health),
          true <- hash(basis) == s.basis,
          {:ok, events} <- FP004Lab.history(ctx.subject, ctx.health),
          %{kind: :correction, parent_id: parent, value: "synthetic-a"}
          when parent == s.changed_event <- List.last(events),
-         {:ok, _} <- Protocol.current_locked(s.scope, s.owner, 1, s.decision),
-         :ok <-
-           Protocol.approve(
-             s.scope,
-             s.owner,
-             2,
-             DateTime.add(DateTime.utc_now(), 3600)
-           ),
-         :ok <- Protocol.activate(s.scope, s.owner, 2),
          {:ok, %{outcome: :eligible_automated} = d} <-
-           Protocol.evaluate(s.scope, s.owner, 2, :a, :not_requested) do
-      {:ok, %{s | status: :paused, decision: d.id, protocol_version: 2}}
+           Protocol.reassess_fixture(
+             {ctx.subject, ctx.health},
+             {s.scope, s.owner, s.protocol_version},
+             {s.review_intent, s.decision, :a},
+             :recover
+           ) do
+      {:ok,
+       %{
+         s
+         | status: :paused,
+           decision: d.id,
+           protocol_version: d.version,
+           review_intent: Ecto.UUID.generate()
+       }}
     end
   end
 

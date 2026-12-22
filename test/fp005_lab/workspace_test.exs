@@ -15,6 +15,9 @@ if System.get_env("FP005_WORKSPACE") == "1" do
         ctx = Demo.start()
 
         case System.get_env("FP005_CASE") do
+          "reassessments" ->
+            repeat_assessment(ctx)
+
           "routes" ->
             assert {:ok, 1} =
                      Workspace.command(ctx, :participant, 0, %{
@@ -447,6 +450,63 @@ if System.get_env("FP005_WORKSPACE") == "1" do
             exercise(ctx)
         end
       end)
+    end
+
+    # All operations are ordinary consecutive TEST requests with fictional choices.
+    # Inspect owner receipts, not the participant's screen label, for freshness.
+    defp repeat_assessment(ctx) do
+      submit = fn version, choice ->
+        Workspace.command(ctx, :participant, version, %{"action" => "intake", "choice" => choice})
+      end
+
+      assert {:ok, 1} = submit.(0, "d")
+      assert {:ok, 2} = submit.(1, "c")
+      assert {:ok, 3} = Workspace.command(ctx, :safety, 2, %{"action" => "return_intake"})
+      assert {:ok, 4} = submit.(3, "d")
+      assert {:ok, %{status: :incomplete}} = Workspace.view(ctx, :participant)
+      assert {:ok, 5} = submit.(4, "a")
+      assert {:ok, 6} = Workspace.command(ctx, :participant, 5, %{"action" => "generate"})
+      assert {:ok, 7} = Workspace.command(ctx, :participant, 6, %{"action" => "activate"})
+
+      for {v, period, count} <- [{7, "daily", 1}, {11, "weekly", 2}] do
+        assert {:ok, %{status: :active, safety_update: true}} = Workspace.view(ctx, :participant)
+
+        assert {:ok, concern} =
+                 Workspace.command(ctx, :participant, v, %{
+                   "action" => "progress",
+                   "rating" => "concern",
+                   "period" => period
+                 })
+
+        assert {:ok, %{status: :safety_hold, corrected: false}} =
+                 Workspace.view(ctx, :participant)
+
+        assert {:error, :correction_required} =
+                 Workspace.command(ctx, :participant, concern, %{"action" => "recheck"})
+
+        assert {:ok, corrected} =
+                 Workspace.command(ctx, :participant, concern, %{
+                   "action" => "correct_observation"
+                 })
+
+        assert {:ok, checked} =
+                 Workspace.command(ctx, :participant, corrected, %{"action" => "recheck"})
+
+        assert {:ok, %{status: :paused, entries: ^count}} = Workspace.view(ctx, :participant)
+
+        assert {:ok, resumed} =
+                 Workspace.command(ctx, :participant, checked, %{"action" => "resume"})
+
+        assert resumed == v + 4
+      end
+
+      assert {:ok, rows} = NewYou.FP004Lab.Protocol.history(ctx.scope, ctx.owner)
+
+      assert Enum.frequencies_by(rows, &{&1.version, &1.fixture_case}) ==
+               %{{1, :d} => 2, {1, :c} => 1, {1, :a} => 1, {2, :a} => 2}
+
+      assert length(Enum.uniq_by(rows, & &1.id)) == 6
+      assert length(Enum.uniq_by(rows, & &1.review_operation)) == 6
     end
 
     defp exercise(ctx) do

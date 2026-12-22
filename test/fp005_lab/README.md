@@ -25,7 +25,8 @@ Run each row against a fresh database. The protocol scopes have single-use histo
 ```bash
 bash tools/disposable_test.sh 55592 -- mix test test/fp004_lab test/fp005_lab --seed 0
 FP005_JOINT=1 bash tools/disposable_test.sh 55592 -- mix test test/fp005_lab/joint_journey_test.exs --seed 0
-for scenario in primary routes publication fulfilment recovery health refund usage expiry race refund_race purchases browser browser_routes browser_refund browser_pair; do
+FP005_REASSESSMENT=1 bash tools/disposable_test.sh 55592 -- mix test test/fp004_lab/protocol_reassessment_test.exs --seed 0
+for scenario in primary routes reassessments publication fulfilment recovery health refund usage expiry race refund_race purchases browser browser_routes browser_refund browser_pair; do
   browser=0
   case "$scenario" in browser*) browser=1;; esac
   FP005_WORKSPACE=1 FP005_CASE="$scenario" FP005_BROWSER="$browser" bash tools/disposable_test.sh 55592 -- mix test test/fp005_lab/workspace_test.exs --seed 0 || exit 1
@@ -33,3 +34,5 @@ done
 ```
 
 The purchase, FP-004 observations, initial receipt, snapshots and synthetic correction use disposable PostgreSQL. The LAB records successful consumption through an Entitlements TEST resource keyed to the paid right in the same transaction as the locked workspace. Native Entitlements still reports the source held after generation. The refund path uses the existing TEST Commercial correction and entitlement closure. Approval, nutrition, reassessment, profile differences and protocol outcomes are controlled fixtures. This harness supplies no production route or approved clinical methodology.
+
+The `reassessments` scenario revisits an earlier intake outcome and completes two consecutive concern/correction/manual-resume cycles. Each fresh assessment receives its own immutable Safety decision ID; an exact retry reuses the current receipt. The later episode stays on the existing second TEST protocol version.
