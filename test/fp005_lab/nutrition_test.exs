@@ -19,6 +19,46 @@ defmodule FP005Lab.NutritionTest do
     assert hd(kj.days).energy.value > hd(result.days).energy.value
   end
 
+  test "display units preserve the selected bilingual meals and round each fictional meal exactly" do
+    input = Catalogue.example(Editorial.example())
+
+    for locale <- ["en", "af"],
+        {excluded, recipe, kcal_values, kj_values} <- [
+          {[], "recipe-a", [300, 350, 280], [1255, 1464, 1172]},
+          {["oats"], "recipe-b", [260, 410, 310], [1088, 1715, 1297]}
+        ] do
+      localized = put_in(input.composition.locale, locale)
+
+      assert {:ok, kcal} =
+               Nutrition.compose(localized, %{unit: :kcal, excluded_ingredients: excluded})
+
+      assert {:ok, kj} =
+               Nutrition.compose(localized, %{unit: :kj, excluded_ingredients: excluded})
+
+      assert Map.delete(kcal, :days) === Map.delete(kj, :days)
+
+      assert Enum.map(kcal.days, & &1.day) == Enum.to_list(1..7)
+      assert Enum.map(kj.days, & &1.day) == Enum.to_list(1..7)
+
+      for {kcal_day, kj_day} <- Enum.zip(kcal.days, kj.days) do
+        assert kcal_day.recipe == recipe
+        assert Map.drop(kcal_day, [:energy, :meals]) === Map.drop(kj_day, [:energy, :meals])
+
+        assert Enum.map(kcal_day.meals, &Map.delete(&1, :energy)) ===
+                 Enum.map(kj_day.meals, &Map.delete(&1, :energy))
+
+        assert Enum.map(kcal_day.meals, & &1.energy) ==
+                 Enum.map(kcal_values, &%{unit: :kcal, value: &1})
+
+        assert Enum.map(kj_day.meals, & &1.energy) ==
+                 Enum.map(kj_values, &%{unit: :kj, value: &1})
+
+        assert kcal_day.energy == %{unit: :kcal, value: Enum.sum(kcal_values)}
+        assert kj_day.energy == %{unit: :kj, value: Enum.sum(kj_values)}
+      end
+    end
+  end
+
   test "exclusions choose an approved substitute or report infeasibility" do
     input = Catalogue.example(Editorial.example())
 
