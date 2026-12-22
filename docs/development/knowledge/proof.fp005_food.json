@@ -6,7 +6,7 @@
     "WELL-435"
   ],
   "implementation_revision": {
-    "git_sha": "a60f09693c8cd347bee138402079d00576c97152",
+    "git_sha": "afcc8a2497a03e1d85222e644b56fea7d31d9f6a",
     "semantics": "TEST-only ingestion, review, calculated meals, product discovery and current-use checks above the paid recovery experiment."
   },
   "authoritative_domain": "Plans & Nutrition owns the plan snapshot. FP005Lab.FoodDomain holds disposable evidence only.",
@@ -164,7 +164,7 @@
   ],
   "request_flow": [
     {
-      "summary": "Project local archives, load restartable batches and admit the reviewed SR rows. The operator can search and review on a separate listener. Intake pins keys. The locked workspace resolves approved records, calculates portions and both units and commits the menu with the receipt.",
+      "summary": "Project local archives, load restartable batches and admit the reviewed SR rows. The operator can search and review on a separate listener. Intake pins keys. The locked workspace resolves approved records, calculates portions and both units and commits the menu with the receipt. A running TEST attempt cannot compose under a different published bilingual edition than the one it claimed.",
       "source_ids": [
         "usda",
         "off",
@@ -425,13 +425,13 @@
       "id": "workspace",
       "path": "test/support/fp005_lab/workspace.ex",
       "symbol": "defp compose(s, ctx, preferred)",
-      "sha256": "8a940e3b9de0e23e65a65d3b455c123c390edf68e85ceb3e864d730241f87641"
+      "sha256": "5a7f270a956cb7bc5a5a4563b656a773c821ad2d8ca5f9d080370f3b34a4b4bf"
     },
     {
       "id": "current",
       "path": "test/support/fp005_lab/workspace.ex",
       "symbol": "defp current_basis",
-      "sha256": "8a940e3b9de0e23e65a65d3b455c123c390edf68e85ceb3e864d730241f87641"
+      "sha256": "5a7f270a956cb7bc5a5a4563b656a773c821ad2d8ca5f9d080370f3b34a4b4bf"
     },
     {
       "id": "locking",
