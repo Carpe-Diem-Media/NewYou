@@ -64,6 +64,21 @@ defmodule NewYou.Temperament.SubmissionInputScoreTest do
     end
   end
 
+  test "matching saved and expected bindings still need a nonblank fictional method ID", c do
+    assert {:ok, valid} = calculate(c)
+    assert valid.pin.id === c.binding.id
+
+    for id <- ["", " \t "] do
+      binding = %{c.binding | id: id}
+      progress = Progress.view(c.row, binding)
+
+      assert {:error, :unavailable} =
+               SubmissionInput.prepare(c.subject, binding, c.row.locale, c.row.revision, progress)
+
+      assert {:error, :unavailable} = calculate(%{c | binding: binding})
+    end
+  end
+
   test "matching EN and AF semantic choices and optional feedback give the same result", c do
     assert {:ok, result} = calculate(c)
     assert {:ok, ^result} = calculate(%{c | row: %{c.row | locale: "af", feedback: true}})

@@ -74,18 +74,17 @@ if Mix.env() == :test do
           %{revision: revision, answers: answers} = saved
         )
         when is_integer(revision) and revision >= 0 and not is_map_key(saved, :__struct__) do
-      case PresentedQuestions.validate_complete(subject, binding, locale, saved) do
-        :ok ->
-          {:ok,
-           %__MODULE__{
-             pin: Map.take(binding, [:id, :version, :digest]),
-             locale: locale,
-             revision: revision,
-             scored_answers: answers
-           }}
-
-        _ ->
-          @unavailable
+      with :ok <- PresentedQuestions.validate_complete(subject, binding, locale, saved),
+           true <- String.trim(binding.id) != "" do
+        {:ok,
+         %__MODULE__{
+           pin: Map.take(binding, [:id, :version, :digest]),
+           locale: locale,
+           revision: revision,
+           scored_answers: answers
+         }}
+      else
+        _ -> @unavailable
       end
     end
 
