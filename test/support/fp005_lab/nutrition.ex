@@ -89,8 +89,10 @@ defmodule FP005Lab.Nutrition do
 
   def compose(input, opts), do: compose(input, opts, FoodSource.menu())
 
-  def compose(input, %{unit: unit, excluded_ingredients: excluded} = opts, foods)
-      when unit in [:kj, :kcal] and is_list(excluded) and is_map(foods) do
+  def compose(input, opts, foods), do: compose(input, opts, foods, %{})
+
+  def compose(input, %{unit: unit, excluded_ingredients: excluded} = opts, foods, refusals)
+      when unit in [:kj, :kcal] and is_list(excluded) and is_map(foods) and is_map(refusals) do
     count = Map.get(opts, :meals, 3)
 
     with true <- count in [3, 4] and Map.drop(opts, [:unit, :excluded_ingredients, :meals]) == %{},
@@ -103,6 +105,7 @@ defmodule FP005Lab.Nutrition do
       constrained = put_in(input.composition.forbidden, forbidden)
 
       with {:ok, result} <- Catalogue.compose(rotate(constrained)),
+           :ok <- check_selected_sources(result.result, sets, refusals),
            {:ok, days} <- compose_days(result.result, sets, foods) do
         shopping = shopping(days)
 
@@ -127,7 +130,21 @@ defmodule FP005Lab.Nutrition do
     end
   end
 
-  def compose(_, _, _), do: {:error, :invalid_fixture}
+  def compose(_, _, _, _), do: {:error, :invalid_fixture}
+
+  defp check_selected_sources(selections, sets, refusals) do
+    outcomes =
+      for %{option: option} <- selections,
+          meal <- Map.fetch!(sets, option),
+          name <- meal.ingredients,
+          do: refusals[name]
+
+    cond do
+      :invalidated in outcomes -> {:error, :invalidated}
+      :unavailable in outcomes -> {:error, :unavailable}
+      true -> :ok
+    end
+  end
 
   defp meal_sets(3), do: @meals
   defp meal_sets(4), do: Map.new(@meals, fn {id, meals} -> {id, meals ++ [@fourth[id]]} end)

@@ -267,18 +267,59 @@ defmodule FP005Lab.FoodSource do
 
   @doc "Hold a shared lock through workspace commit so a withdrawal cannot race delivery."
   def resolve(pins) do
+    with {:ok, rows} <- locked_pins(pins) do
+      {:ok, for({name, %{approved: true, evidence: food}} <- rows, into: %{}, do: {name, food})}
+    end
+  end
+
+  def approval_pins(pins) do
+    with {:ok, rows} <- locked_pins(pins) do
+      {:ok, for({name, %{approved: true, revision: rev}} <- rows, into: %{}, do: {name, rev})}
+    end
+  end
+
+  def generation_inputs(pins, approvals) do
+    with {:ok, rows} <- locked_pins(pins) do
+      {foods, refusals} =
+        Enum.reduce(pins, {%{}, %{}}, fn {name, _}, acc ->
+          collect_input(acc, name, rows[name], approvals[name])
+        end)
+
+      {:ok, foods, refusals}
+    end
+  end
+
+  defp collect_input(
+         {foods, refusals},
+         name,
+         %{approved: true, revision: rev, evidence: food},
+         rev
+       ),
+       do: {Map.put(foods, name, food), refusals}
+
+  defp collect_input({foods, refusals}, name, nil, _),
+    do: {foods, Map.put(refusals, name, :unavailable)}
+
+  # A later approval is new current authority, not the old Request's authority.
+  defp collect_input({foods, refusals}, name, _row, _),
+    do: {foods, Map.put(refusals, name, :invalidated)}
+
+  defp locked_pins(pins) do
     System.fetch_env!("NEWYOU_DISPOSABLE_TEST_ID")
     ids = Map.values(pins)
 
     with true <- Ash.DataLayer.in_transaction?(__MODULE__),
          {:ok, rows} <-
            __MODULE__
-           |> Ash.Query.filter(id in ^ids and approved == true)
+           |> Ash.Query.filter(id in ^ids)
            |> Ash.Query.sort(:id)
            |> Ash.Query.lock("FOR SHARE")
-           |> Ash.read(authorize?: false),
-         true <- Enum.all?(rows, &(pins[&1.evidence["ingredient"]] == &1.id)) do
-      {:ok, Map.new(rows, &{&1.evidence["ingredient"], &1.evidence})}
+           |> Ash.read(authorize?: false) do
+      if Enum.all?(rows, &(pins[&1.evidence["ingredient"]] == &1.id)) do
+        {:ok, Map.new(rows, &{&1.evidence["ingredient"], &1})}
+      else
+        {:error, :invalid_nutrition}
+      end
     else
       _ -> {:error, :unavailable}
     end

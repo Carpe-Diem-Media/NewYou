@@ -20,7 +20,7 @@ For two separate purchases, add `FP005_CASE=browser_pair` to the serve command. 
 
 ## Food catalogue
 
-The Nutrition address opens a separate English operator console. It has no participant or purchase context. The default run seeds twelve SR Legacy foods from `usda_menu.json`. The two menus use ten, with raw chicken and avocado available for the calculation check. The operator can withdraw or reapprove an exact revision. When a selected food is withdrawn, generation leaves the paid right unused. Current access to an affected edition is suppressed. Reapproval allows access to the original snapshot. Both purchases share the same catalogue.
+The Nutrition address opens a separate English operator console. It has no participant or purchase context. The default run seeds twelve SR Legacy foods from `usda_menu.json`. The two menus use ten, with raw chicken and avocado available for the calculation check. The operator can withdraw or reapprove an exact revision. A running TEST request binds the approval revisions captured at admission. Withdrawal of a selected food, even if followed by reapproval before the worker returns, invalidates that request without spending a retry or the paid right. A new request may use new approvals; an unavailable worker/read is retryable, and a withdrawal unrelated to the selected menu is not a blocker. An already fulfilled edition remains the original snapshot: withdrawal suppresses current access, and reapproval may restore that original access without a new fulfilment. Both purchases share the same catalogue.
 
 For a larger search corpus, use the three original USDA CSV ZIPs in `~/Downloads/FAO` and the Open Food Facts JSONL gzip. Keep projections outside Git. Run in Bash from the checkout root.
 

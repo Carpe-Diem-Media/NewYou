@@ -80,50 +80,93 @@ if System.get_env("FP005_FOOD") == "1" do
       end)
     end
 
-    test "withdrawing a food fences a running paid delivery, retry and current use" do
+    test "only a new request can use material reapproval; technical failure can retry" do
       NewYou.Proof.P805.with_credential_fixture(fn ->
         ctx = Demo.start()
+        assert {:ok, 1} = intake(ctx, 0)
+        assert {:ok, %{request: original}} = Workspace.view(ctx, :participant)
 
-        assert {:ok, 1} =
-                 Workspace.command(ctx, :participant, 0, %{"action" => "intake", "choice" => "a"})
+        first = Ecto.UUID.generate()
+        assert {:ok, 2} = Workspace.claim(ctx, 1, first)
+        assert {:ok, 3} = Workspace.finish_attempt(ctx, 2, first, :unavailable)
 
-        assert {:ok, %{request: request}} = Workspace.view(ctx, :participant)
-        attempt = Ecto.UUID.generate()
-        assert {:ok, 2} = Workspace.claim(ctx, 1, attempt)
+        assert {:ok, %{status: :ready, request: ^original, days: []}} =
+                 Workspace.view(ctx, :participant)
+
+        second = Ecto.UUID.generate()
+        assert {:ok, 4} = Workspace.claim(ctx, 3, second)
         oats = FoodSource.menu()["oats"]
-        id = FoodSource.key(oats)
-
-        assert {:error, _} =
-                 FoodSource.review(%{role: :editor, id: "lab-nutrition"}, id, 1, :withdraw)
-
-        assert {:ok, _} = FoodSource.review(@reviewer, id, 1, :withdraw)
-        assert {:error, :stale} = FoodSource.review(@reviewer, id, 1, :approve)
+        key = FoodSource.key(oats)
+        assert {:ok, %{revision: withdrawn}} = FoodSource.review(@reviewer, key, 1, :withdraw)
         assert :ok = FoodSource.ingest([oats])
-        assert {:ok, 3} = Workspace.finish_attempt(ctx, 2, attempt, :compose)
-        assert {:ok, %{status: :ready, days: []}} = Workspace.view(ctx, :participant)
 
-        assert {:ok, %{failures: 1, attempts: [%{id: ^attempt, outcome: :unavailable}]}} =
+        assert {:ok, %{revision: reapproved}} =
+                 FoodSource.review(@reviewer, key, withdrawn, :approve)
+
+        assert {:ok, 5} = Workspace.finish_attempt(ctx, 4, second, :compose)
+
+        assert {:ok, %{status: :invalidated, request: ^original, days: []}} =
+                 Workspace.view(ctx, :participant)
+
+        assert {:ok,
+                %{
+                  failures: 1,
+                  attempts: [
+                    %{id: ^second, outcome: :invalidated},
+                    %{id: ^first, outcome: :unavailable}
+                  ]
+                }} =
                  WorkspaceStore.run(ctx, :read, fn state, _ -> {:ok, state.generation} end)
 
+        assert {:error, :denied} = Workspace.finish_attempt(ctx, 5, second, :compose)
+        assert {:error, :denied} = Workspace.claim(ctx, 5, Ecto.UUID.generate())
+        assert {:error, :denied} = Workspace.resume_generation(ctx, 5, original)
+        assert {:error, :denied} = act(ctx, 5, "generate")
+        assert {:error, :denied} = Workspace.recover(ctx, original)
         assert {:ok, 0} = Ash.count(Receipt, authorize?: false)
+        assert {:ok, 0} = Ash.count(NewYou.Entitlements.LabFulfilment, authorize?: false)
         assert {:ok, :held} = HeldRight.observe(ctx.session, ctx.grant)
-        assert {:ok, _} = FoodSource.review(@reviewer, id, 2, :approve)
-        assert {:ok, 4} = Workspace.command(ctx, :participant, 3, %{"action" => "generate"})
-        assert {:ok, %{days: [first | _]}} = Workspace.view(ctx, :participant)
-        assert {:ok, receipt} = Workspace.recover(ctx, request)
+
+        assert {:ok, 6} = act(ctx, 5, "revise")
+        assert {:ok, 7} = intake(ctx, 6, "yogurt")
+        assert {:ok, %{request: next}} = Workspace.view(ctx, :participant)
+        assert next != original
+        yogurt = FoodSource.key(FoodSource.menu()["yogurt"])
+
+        assert {:ok, %{revision: yogurt_gone}} =
+                 FoodSource.review(@reviewer, yogurt, 1, :withdraw)
+
+        assert {:ok, 8} = act(ctx, 7, "generate")
+        assert {:ok, %{days: [first_day | _]}} = Workspace.view(ctx, :participant)
+        assert {:ok, receipt} = Workspace.recover(ctx, next)
+        assert {:error, :denied} = Workspace.recover(ctx, original)
 
         assert {:ok, edition} =
                  WorkspaceStore.run(ctx, :read, fn s, _ -> {:ok, s.menus[receipt.plan]} end)
 
         assert edition.provenance.foods["oats"] == oats
-        assert first.energy == hd(edition.kj).energy.value
-        assert {:ok, _} = FoodSource.review(@reviewer, id, 3, :withdraw)
+        refute Map.has_key?(edition.provenance.foods, "yogurt")
+        assert {:ok, _} = FoodSource.review(@reviewer, yogurt, yogurt_gone, :approve)
+        assert first_day.energy == hd(edition.kj).energy.value
+        assert {:ok, %{revision: gone}} = FoodSource.review(@reviewer, key, reapproved, :withdraw)
         assert {:ok, %{status: :withdrawn, days: []}} = Workspace.view(ctx, :participant)
-        assert {:error, :denied} = Workspace.recover(ctx, request)
-        assert {:ok, _} = FoodSource.review(@reviewer, id, 4, :approve)
-        assert {:ok, ^receipt} = Workspace.recover(ctx, request)
+        assert {:error, :denied} = Workspace.recover(ctx, next)
+        assert {:ok, _} = FoodSource.review(@reviewer, key, gone, :approve)
+        assert {:ok, ^receipt} = Workspace.recover(ctx, next)
         assert {:ok, 1} = Ash.count(Receipt, authorize?: false)
+        assert {:ok, 1} = Ash.count(NewYou.Entitlements.LabFulfilment, authorize?: false)
       end)
     end
+
+    defp intake(ctx, version, excluded \\ ""),
+      do:
+        Workspace.command(ctx, :participant, version, %{
+          "action" => "intake",
+          "choice" => "a",
+          "exclude" => excluded
+        })
+
+    defp act(ctx, version, action),
+      do: Workspace.command(ctx, :participant, version, %{"action" => action})
   end
 end

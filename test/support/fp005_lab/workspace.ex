@@ -42,6 +42,7 @@ defmodule FP005Lab.Workspace do
       excluded: [],
       meals: 3,
       food_pins: nil,
+      food_approvals: nil,
       superseded: [],
       basis: nil,
       entitlement: :held,
@@ -347,8 +348,8 @@ defmodule FP005Lab.Workspace do
        do: FP005Lab.Intake.submit(s, ctx, params)
 
   defp apply_command(%{status: status} = s, _, "revise", _)
-       when status in [:ready, :unfulfillable, :generation_error, :delayed] do
-    old = Map.take(s, [:status, :request, :basis, :decision, :excluded, :meals])
+       when status in [:ready, :invalidated, :unfulfillable, :generation_error, :delayed] do
+    old = Map.take(s, [:status, :request, :basis, :decision, :excluded, :meals, :food_approvals])
     {:ok, %{s | status: :intake, request: nil, superseded: [old | s.superseded]}}
   end
 
@@ -451,7 +452,14 @@ defmodule FP005Lab.Workspace do
   end
 
   defp apply_command(%{status: status, entitlement: :held} = s, ctx, "refund", _)
-       when status in [:ready, :unfulfillable, :generation_error, :delayed, :generating],
+       when status in [
+              :ready,
+              :invalidated,
+              :unfulfillable,
+              :generation_error,
+              :delayed,
+              :generating
+            ],
        do: refund(s, ctx)
 
   defp apply_command(%{status: :ready, entitlement: :held} = s, ctx, "generate", _) do
@@ -498,12 +506,15 @@ defmodule FP005Lab.Workspace do
          :ok <- Generation.check_publication(s) do
       input = if outcome == :invalid_fixture, do: %{s | meals: 0}, else: s
 
-      case compose(input, ctx, "recipe-a") do
+      case compose(input, ctx, "recipe-a", :request) do
         {:ok, delivery, menus} ->
           deliver(s, ctx, delivery, menus)
 
-        {:error, reason} when reason in [:unavailable, :invalid_nutrition] ->
+        {:error, :unavailable} ->
           {:ok, Generation.finish(s, :unavailable)}
+
+        {:error, :invalidated} ->
+          {:ok, Generation.finish(s, :invalidated)}
 
         {:error, :infeasible} ->
           {:ok, Generation.finish(s, :unfulfillable)}
@@ -591,14 +602,14 @@ defmodule FP005Lab.Workspace do
       ContentCompatibility.pin(s.editorial.cuts[pin.shared]) == {:ok, pin}
   end
 
-  defp compose(s, ctx, preferred) do
+  defp compose(s, ctx, preferred, scope \\ :current_use) do
     input = Catalogue.for_edition(s.editorial.current)
     input = put_in(input.composition.preferred, [preferred])
 
     opts = %{unit: :kj, excluded_ingredients: s.excluded, meals: s.meals}
 
-    with {:ok, foods} <- FoodSource.resolve(s.food_pins),
-         {:ok, kj} <- Nutrition.compose(input, opts, foods) do
+    with {:ok, foods, refusals} <- sources(s, scope),
+         {:ok, kj} <- Nutrition.compose(input, opts, foods, refusals) do
       kcal = Nutrition.project(kj, :kcal)
       plan = hash({kj.digest, kj.days, s.titles[kj.pin.shared]})
 
@@ -613,6 +624,14 @@ defmodule FP005Lab.Workspace do
       {:ok, delivery,
        %{kj: kj.days, kcal: kcal.days, shopping: kj.shopping, provenance: kj.provenance}}
     end
+  end
+
+  defp sources(s, :request) do
+    FoodSource.generation_inputs(s.food_pins, Map.get(s, :food_approvals) || %{})
+  end
+
+  defp sources(s, :current_use) do
+    with {:ok, foods} <- FoodSource.resolve(s.food_pins), do: {:ok, foods, %{}}
   end
 
   defp transition(s, ctx, "progress", %{"rating" => rating} = input)
