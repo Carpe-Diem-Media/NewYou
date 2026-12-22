@@ -183,6 +183,40 @@ try {
     return status.checkVisibility() && status.textContent.trim() === text
   }, {}, messages.saved)
 
+  const backHome = 'button[phx-click="home"]'
+  const leaveTitle = locale === "af" ? "Wil jy weggaan sonder dat jou veranderinge as gestoor bevestig is?" :
+    "Leave without a confirmed save?"
+  stage = "a disconnected edit invalidates the old confirmation and permits a safe keyboard exit"
+  await startPage.evaluate(() => window.liveSocket.disconnect())
+  await startPage.waitForFunction(() => !window.liveSocket.socket.isConnected())
+  await startPage.focus(radio)
+  await startPage.keyboard.press("Space")
+  await startPage.waitForFunction(() => !document.querySelector("#assessment-save-status").checkVisibility())
+  await startPage.waitForSelector("#assessment-offline-edit", {visible:true})
+  await startPage.click(submit)
+  assert.equal(await startPage.$eval("#assessment-offline-edit", n => n.checkVisibility()), true)
+  for (const keep of [true, false]) {
+    await startPage.focus(backHome)
+    await startPage.keyboard.press("Enter")
+    await startPage.waitForFunction(text =>
+      document.activeElement.textContent.trim() === text, {}, leaveTitle)
+    if (keep) {
+      await startPage.keyboard.press("Tab")
+      await startPage.keyboard.press("Enter")
+      assert.ok(await startPage.$eval(backHome, el => el === document.activeElement))
+      assert.ok(await startPage.$eval(radio, el => el.checked))
+    } else {
+      await startPage.focus("#assessment-offline-leave a")
+      await Promise.all([startPage.waitForNavigation(), startPage.keyboard.press("Enter")])
+      assert.equal(startPage.url(), home)
+    }
+  }
+  await connected(startPage)
+  await Promise.all([startPage.waitForNavigation(), startPage.click("#assessment-continue")])
+  await connected(startPage)
+  await navigateWithKeyboard(startPage, "back", messages.q1)
+  assert.ok(await startPage.$$eval(radio, choices => choices[1].checked))
+
   stage = "save reply loss after durable write"
   await startPage.evaluate(() => { window.__dropAssessmentReceipt = true })
   await startPage.click(submit)
@@ -220,9 +254,6 @@ try {
   await startPage.waitForSelector("#assessment-connection-status", {visible:true})
 
   stage = "same-tab Home warns about the unconfirmed save until the participant chooses to leave"
-  const backHome = 'button[phx-click="home"]'
-  const leaveTitle = locale === "af" ? "Wil jy weggaan sonder dat jou veranderinge as gestoor bevestig is?" :
-    "Leave without a confirmed save?"
   for (const action of ["edit", "leave"]) {
     await startPage.focus(backHome)
     await startPage.keyboard.press("Enter")
@@ -231,7 +262,7 @@ try {
       {}, leaveTitle)
     assert.equal(await startPage.evaluate(key => sessionStorage.getItem(key), noticeKey), "1")
     assert.notEqual(await startPage.$eval("#assessment-save-status", n => n.textContent.trim()), messages.saved)
-    const choice = `button[phx-click="${action}"]`
+    const choice = action === "edit" ? 'button[phx-click="edit"]' : "#assessment-leave-home"
     if (action === "edit") {
       await startPage.click(choice)
       await startPage.waitForSelector(backHome)
@@ -355,8 +386,15 @@ try {
   await connected(startPage)
   await startPage.waitForSelector("#assessment-reconnected-check", {visible:true})
   assert.equal(await startPage.$eval("#assessment-connection", n => "newyou-assessment-notice:" + n.dataset.noticeScope), noticeKey)
+  stage = "checking the earlier save preserves a new unsaved answer"
+  await startPage.click(radio)
+  await startPage.waitForSelector('[data-save-status="unsaved"]')
   await startPage.click("#assessment-reconnected-check")
   await startPage.waitForSelector("#assessment-connection-status", {hidden:true})
+  assert.ok(await startPage.$eval(radio, el => el.checked))
+  await startPage.waitForSelector('[data-save-status="unsaved"]', {visible:true})
+  await startPage.reload()
+  await connected(startPage)
   stage = "actual saved choice is present after the owner read"
   await startPage.waitForSelector("#assessment-question-heading")
   const currentQuestion = await startPage.$eval("#assessment-question-heading", n => n.textContent.trim())
@@ -390,7 +428,7 @@ try {
   assert.deepEqual(errors, [])
   await second.close()
 
-  console.log(`PASS ${locale}: sign-in, overdue Home settlement, denied Start recovery, repeated empty saves refocus the linked error, native keyboard, 320px reflow at 200% text, lost confirmation and reload, Home warning with both choices, first unavailable hard reload warns before LiveView and after socket loss, fresh entry never borrows its pending marker, authoritative recovery clears it and permits direct Home, fresh browser and BEAM durable resume`)
+  console.log(`PASS ${locale}: sign-in, overdue Home settlement, denied Start recovery, repeated empty saves refocus the linked error, native keyboard, 320px reflow at 200% text, offline edit and keyboard exit, draft retained on recheck, lost confirmation and reload, Home warning with both choices, first unavailable hard reload warns before LiveView and after socket loss, fresh entry never borrows its pending marker, authoritative recovery clears it and permits direct Home, fresh browser and BEAM durable resume`)
 } catch (error) {
   console.error(`FAIL ${locale} at ${stage}: ${error.constructor.name}, client errors=${errors.length}`)
   process.exitCode = 1

@@ -164,6 +164,67 @@ defmodule NewYouWeb.AssessmentJourneyLiveTest do
     end)
   end
 
+  test "checking progress keeps a compatible unsaved selection and its Home warning" do
+    fixture(fn paid, author, binding ->
+      start_attempt!(paid, author, binding, "en")
+      {:ok, view, _} = live(signed_in(paid.recipient, "en"), "/participant/en/assessment")
+      view |> form("#assessment-question", choice: choice(view, 1)) |> render_change()
+      assert has_element?(view, "#assessment-save-status[data-save-status=unsaved]")
+
+      render_hook(view, "check", %{})
+      assert_push_event(view, "assessment-progress-checked", %{resolved: true})
+      assert has_element?(view, "#assessment-save-status[data-save-status=unsaved]")
+      assert has_element?(view, "label:nth-of-type(2) input[checked]")
+      view |> element(~s(button[phx-click="home"])) |> render_click()
+      assert has_element?(view, "#assessment-leave")
+      assert is_nil(assessment_credit(paid).claim_id)
+    end)
+  end
+
+  test "malformed and replayed saves alongside a valid edit cannot duplicate its effect" do
+    fixture(fn paid, author, binding ->
+      owner = paid.recipient
+      attempt = start_attempt!(paid, author, binding, "en")
+      path = "/participant/en/assessment"
+      {:ok, noisy, _} = live(signed_in(owner, "en"), path)
+      replay = choice(noisy, 0)
+      noisy |> form("#assessment-question", choice: replay) |> render_submit()
+      assert %{claim_id: claim} = assessment_credit(paid)
+      assert is_binary(claim)
+
+      other = new_session(owner)
+      {:ok, valid, _} = live(signed_in(other, "en"), path)
+      edit = form(valid, "#assessment-question", choice: choice(valid, 1))
+      tokens = [replay | Enum.map(1023..1025, &String.duplicate("x", &1))]
+      parent = self()
+
+      burst =
+        Task.async(fn ->
+          for round <- 1..3, token <- tokens do
+            html = render_hook(noisy, "save", %{"choice" => token})
+            refute html =~ "Your progress is saved."
+            refute html =~ attempt.id
+            if round == 1 and token == replay, do: send(parent, :rejected)
+          end
+        end)
+
+      assert_receive :rejected, 5_000
+      render_submit(edit)
+      assert has_element?(valid, "#assessment-save-status", "Your progress is saved.")
+      Task.await(burst, 10_000)
+      current_token = choice(noisy, 0)
+      assert :ok = NewYou.Identity.PasswordSession.logout(owner.credentials)
+      render_hook(noisy, "save", %{"choice" => current_token})
+      refute has_element?(noisy, "#assessment-question")
+      refute has_element?(noisy, "#assessment-save-status", "Your progress is saved.")
+
+      assert {:ok, %{revision: 2, answers: %{"q1" => "o2"}}} =
+               Temperament.participant_assessment(other.credentials, "en", :screen)
+
+      assert %{claim_id: ^claim, state: :held_unconsumed} = assessment_credit(paid)
+    end)
+  end
+
   test "only a confirmed failure offers the approved localized retry label" do
     for locale <- ~w(en af) do
       {:ok, copy} = NewYouWeb.AssessmentJourneyCopy.fetch(locale)

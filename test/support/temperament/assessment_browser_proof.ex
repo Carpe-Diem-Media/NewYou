@@ -136,7 +136,7 @@ defmodule NewYou.Temperament.AssessmentBrowserProof do
       expired = overdue_attempt(participant.credentials, locale)
       %{id: credit, claim_id: claim} = browser_right(purchase, participant.account_id)
       assert is_binary(claim)
-      exercise_browser(env, purchase, participant.account_id)
+      verify_diagnostics(fn -> exercise_browser(env, purchase, participant.account_id) end)
 
       assert {:ok, %{state: :expired, deadline: deadline}} =
                Temperament.attempt_status(participant.credentials, expired.id)
@@ -154,6 +154,64 @@ defmodule NewYou.Temperament.AssessmentBrowserProof do
       :ok = Sandbox.mode(Repo, :manual)
       Application.delete_env(:new_you, :synthetic_participant_assessment_publisher)
     end
+  end
+
+  # Observe the real adapter and channel during validation, lost replies,
+  # unavailable reads and recovery. Only pass/fail flags leave each handler.
+  defp verify_diagnostics(run) do
+    events = [[:bandit, :request, :stop], [:phoenix, :live_view, :handle_event, :stop]]
+    ref = make_ref()
+    :ok = :telemetry.attach_many(ref, events, &__MODULE__.observe/4, {self(), ref})
+
+    try do
+      log = ExUnit.CaptureLog.capture_log(run)
+      assert clean?(log)
+
+      for kind <- [:request, :validation, :saved, :unavailable, :recovered] do
+        assert_received {^ref, ^kind, true}
+      end
+
+      refute_received {^ref, _, false}
+      assert Enum.any?(:telemetry.list_handlers([:bandit, :request, :stop]), &(&1.id == ref))
+    after
+      :telemetry.detach(ref)
+    end
+  end
+
+  @doc false
+  def observe(_, _, %{conn: %{request_path: "/participant/" <> _} = conn}, {pid, ref}) do
+    clean =
+      conn.req_headers == [] and conn.cookies == %{} and conn.params == %{} and
+        conn.resp_body in [nil, ""] and clean?(inspect(conn.private, limit: :infinity))
+
+    send(pid, {ref, :request, clean})
+  end
+
+  def observe(
+        _,
+        _,
+        %{
+          socket: %{view: NewYouWeb.AssessmentJourneyLive, assigns: assigns},
+          event: event,
+          params: params
+        },
+        {pid, ref}
+      ) do
+    kind =
+      case {event, assigns.state} do
+        {"check", :editing} -> :recovered
+        {"check", :unavailable} -> :unavailable
+        _ -> assigns.status
+      end
+
+    fields = inspect({params, assigns}, limit: :infinity, printable_limit: :infinity)
+    send(pid, {ref, kind, not Map.has_key?(assigns, :answers) and clean?(fields)})
+  end
+
+  def observe(_, _, _, _), do: :ok
+
+  defp clean?(text) do
+    not String.contains?(text, [~s("o1"), ~s("o2"), ~s("q1"), ~s("q2")])
   end
 
   defp overdue_attempt(credentials, locale) do

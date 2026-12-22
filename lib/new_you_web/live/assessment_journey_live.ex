@@ -66,7 +66,11 @@ if Mix.env() == :test do
       do: {:noreply, redirect(socket, to: path(locale) <> "/assessment")}
 
     def handle_event("check", _, %{assigns: %{page: "assessment"}} = socket) do
-      current = if socket.assigns.sealed, do: refresh_open(socket), else: reload(socket)
+      current =
+        if socket.assigns.sealed,
+          do: refresh_open(socket, preserve_draft: true),
+          else: reload(socket)
+
       resolved? = current.assigns.state == :editing
       {:noreply, push_event(current, "assessment-progress-checked", %{resolved: resolved?})}
     end
@@ -80,7 +84,7 @@ if Mix.env() == :test do
     def handle_event("home", _, %{assigns: %{draft: draft}} = socket) when not is_nil(draft),
       do: {:noreply, show_leave_confirmation(socket, false)}
 
-    def handle_event(action, _, socket) when action in ["home", "leave"],
+    def handle_event("home", _, socket),
       do: {:noreply, redirect(socket, to: path(socket.assigns.locale))}
 
     def handle_event("edit", _, %{assigns: %{sealed: nil}} = socket),
@@ -484,7 +488,7 @@ if Mix.env() == :test do
           <h2 id="assessment-leave" tabindex="-1" phx-mounted={JS.focus()}>{@copy.leave}</h2>
           <p>{@copy.leave_details}</p>
           <button type="button" phx-click="edit">{@copy.edit}</button>
-          <button type="button" phx-click="leave">{@copy.leave_home}</button>
+          <a id="assessment-leave-home" href={path(@locale)}>{@copy.leave_home}</a>
         </section>
 
         <p
@@ -515,6 +519,13 @@ if Mix.env() == :test do
           >
             {@copy.check}
           </button>
+          <p id="assessment-offline-edit" role="status" hidden>{@copy.unsaved}</p>
+          <dialog id="assessment-offline-leave" aria-labelledby="assessment-offline-heading">
+            <h2 id="assessment-offline-heading" tabindex="-1">{@copy.leave}</h2>
+            <p>{@copy.leave_details}</p>
+            <form method="dialog"><button type="submit">{@copy.edit}</button></form>
+            <a href={path(@locale)}>{@copy.leave_home}</a>
+          </dialog>
         </div>
         <script :type={Phoenix.LiveView.ColocatedHook} name=".AssessmentConnection">
           // A same-login, same-attempt, same-tab marker remembers only that confirmation
@@ -528,8 +539,23 @@ if Mix.env() == :test do
               catch { /* An optional hint; the owning read remains authoritative. */ }
               this.awaiting = false
               this.uncertain = this.readNotice()
+              this.main = this.el.closest("main")
+              this.offlineEdit = this.el.querySelector("#assessment-offline-edit")
+              this.inputListener = event => {
+                if (!event.target.matches("#assessment-question input[name=choice]")) return
+                const status = this.main.querySelector("#assessment-save-status")
+                if (status.dataset.saveStatus === "saved") status.hidden = true
+                if (!this.connected()) this.offlineEdit.hidden = false
+              }
+              this.main.addEventListener("input", this.inputListener)
               this.submitListener = event => {
                 if (event.target.id !== "assessment-question") return
+                if (!this.connected()) {
+                  event.preventDefault()
+                  event.stopPropagation()
+                  this.offlineEdit.hidden = false
+                  return
+                }
                 this.awaiting = true
                 this.main.querySelector("#assessment-save-status").hidden = true
                 this.storeNotice(true)
@@ -537,9 +563,22 @@ if Mix.env() == :test do
               document.addEventListener("submit", this.submitListener, true)
               this.homeListener = event => {
                 const home = event.target.closest('button[phx-click="home"]')
-                if (home) home.setAttribute("phx-value-unconfirmed", String(this.awaiting || this.uncertain))
+                if (!home) return
+                if (this.connected()) {
+                  home.setAttribute("phx-value-unconfirmed", String(this.awaiting || this.uncertain))
+                  return
+                }
+                event.preventDefault()
+                event.stopPropagation()
+                const dialog = this.el.querySelector("#assessment-offline-leave")
+                const status = this.main.querySelector("#assessment-save-status").dataset.saveStatus
+                if (this.awaiting || this.uncertain || !this.offlineEdit.hidden || ["unsaved", "failed"].includes(status)) {
+                  dialog.showModal()
+                  dialog.querySelector("h2").focus()
+                } else {
+                  location.assign(dialog.querySelector("a").href)
+                }
               }
-              this.main = this.el.closest("main")
               this.main.addEventListener("click", this.homeListener)
               this.handleEvent("assessment-save-response", ({known}) => {
                 this.awaiting = false
@@ -559,17 +598,22 @@ if Mix.env() == :test do
               })
               this.renderUncertainty(true)
             },
+            connected() {
+              return this.liveSocket.isConnected() && !!this.el.closest(".phx-connected")
+            },
             disconnected() {
               if (this.awaiting) this.uncertain = true
               this.renderUncertainty(false)
             },
             reconnected() {
-              this.uncertain ||= this.readNotice()
+              this.uncertain ||= this.readNotice() || !this.offlineEdit.hidden
+              this.offlineEdit.hidden = true
               this.renderUncertainty(true)
             },
             destroyed() {
               document.removeEventListener("submit", this.submitListener, true)
               this.main.removeEventListener("click", this.homeListener)
+              this.main.removeEventListener("input", this.inputListener)
             },
             readNotice() {
               try { return sessionStorage.getItem(this.key) === "1" } catch { return this.awaiting }
