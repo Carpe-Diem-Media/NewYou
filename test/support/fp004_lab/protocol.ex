@@ -8,7 +8,7 @@ defmodule NewYou.FP004Lab.Protocol do
   in memory and provides no durable binding or restart guarantee.
   It does not authorize any product action.
   """
-  alias NewYou.FP004Lab.Protocol.{Decision, Obligation, Scope, Version}
+  alias NewYou.FP004Lab.Protocol.{Decision, Impact, Obligation, Scope, Version}
   alias NewYou.{FP004Lab, Repo}
   require Ash.Query
 
@@ -24,7 +24,9 @@ defmodule NewYou.FP004Lab.Protocol do
     scope_orders: :owner_orders,
     scope_label: :owner_label,
     scope_clock: :owner_clock,
-    scope_reverse: :owner_reverse
+    scope_reverse: :owner_reverse,
+    scope_impact: :owner_impact,
+    scope_impact_protocol: :owner_impact_protocol
   }
 
   def setup(scope, owner) do
@@ -194,22 +196,88 @@ defmodule NewYou.FP004Lab.Protocol do
   defp compare_basis(basis, basis), do: {:ok, :fixture_match}
   defp compare_basis(_, _), do: {:error, :denied}
 
+  @doc """
+  Prepare an exact synthetic wave. The closure keeps the expected revision in
+  memory; the durable local record contains only a decision ID and revision
+  fingerprint. Neither represents eligibility or invokes a consumer.
+  """
+  def prepare_impact_fixture(subject, credentials, scope, owner, ver, id)
+      when scope in [:scope_impact, :scope_impact_protocol] do
+    binding = {scope, owner, ver, id}
+
+    with {:ok, basis} <- match_basis(subject, credentials, binding, :prepare) do
+      {:ok,
+       fn
+         ^subject, ^credentials ->
+           observe_impact(subject, credentials, binding, basis)
+
+         _, _ ->
+           {:error, :denied}
+       end}
+    end
+  end
+
+  def prepare_impact_fixture(_, _, _, _, _, _), do: {:error, :denied}
+
+  defp observe_impact(subject, credentials, {scope, owner, ver, id}, expected) do
+    transaction(fn ->
+      # Health remains the first owner lock. A denied source cannot generate work.
+      with {:ok, actual} <- FP004Lab.fixture_basis(subject, credentials),
+           {:ok, s} <- locked(scope, owner) do
+        impact_result(current_decision(s, ver, id), actual, expected, id)
+      end
+    end)
+  end
+
+  defp impact_result({:ok, _}, actual, expected, _) when actual == expected, do: {:ok, :current}
+  defp impact_result({:ok, _}, _, expected, id), do: record_impact(id, expected)
+  defp impact_result({:error, :denied}, _, expected, id), do: record_impact(id, expected)
+  defp impact_result({:error, _} = error, _, _, _), do: error
+
+  defp record_impact(id, basis) do
+    fingerprint =
+      :crypto.hash(:sha256, :erlang.term_to_binary(basis)) |> Base.encode16(case: :lower)
+
+    with {:ok, row} <-
+           Impact
+           |> Ash.Query.filter(decision_id == ^id and fingerprint == ^fingerprint)
+           |> Ash.read_one(authorize?: false),
+         {:ok, impact} <- get_or_create_impact(row, id, fingerprint) do
+      {:ok, {:stale, impact.id}}
+    end
+  end
+
+  defp get_or_create_impact(nil, id, fingerprint) do
+    Ash.create(Impact, %{decision_id: id, fingerprint: fingerprint},
+      action: :establish,
+      authorize?: false
+    )
+  end
+
+  defp get_or_create_impact(impact, _, _), do: {:ok, impact}
+
   def current_locked(scope, owner, ver, decision_id) do
     if Repo.in_transaction?() do
-      with {:ok, s} <- locked(scope, owner),
-           true <-
-             s.active_version == ver and ver in [1, 2] and s.current_decision_id == decision_id,
-           {:ok, %Version{} = v} <- version(scope, ver),
-           {:ok, %Decision{} = d} <- decision(scope, ver, decision_id),
-           true <- future?(s, v.expires_at) do
-        {:ok, d}
-      else
+      case locked(scope, owner) do
+        {:ok, s} -> current_decision(s, ver, decision_id)
         {:error, :denied} -> {:error, :denied}
         {:error, _} -> {:error, :technical_failure}
-        _ -> {:error, :denied}
       end
     else
       {:error, :denied}
+    end
+  end
+
+  defp current_decision(s, ver, decision_id) do
+    with true <-
+           s.active_version == ver and ver in [1, 2] and s.current_decision_id == decision_id,
+         {:ok, %Version{} = v} <- version(s.scope, ver),
+         {:ok, %Decision{} = d} <- decision(s.scope, ver, decision_id),
+         true <- future?(s, v.expires_at) do
+      {:ok, d}
+    else
+      {:error, _} -> {:error, :technical_failure}
+      _ -> {:error, :denied}
     end
   end
 
