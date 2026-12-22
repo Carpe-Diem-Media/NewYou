@@ -45,6 +45,42 @@ defmodule FP005Lab.EvidenceTest do
     assert {:error, :denied} = Evidence.export(facts, false, fn _ -> flunk() end)
   end
 
+  test "records one delivery observation without turning payment or retry into Plan use" do
+    day = ~D[2026-12-19]
+    delivery = fact("r-delivery", :delivery, "delivered", day)
+
+    facts = [
+      fact("r-delivery", :request, "r-delivery", day),
+      fact("r-payment", :request, "r-payment", day),
+      fact("r-delivery", :attempt, "try-1", day),
+      fact("r-delivery", :attempt, "try-2", day),
+      delivery,
+      fact("r-payment", :payment_verified, "payment-observed", day),
+      delivery
+    ]
+
+    expected = %{
+      definition: 1,
+      requests: ["r-delivery", "r-payment"],
+      attempts: ["try-1", "try-2"],
+      delivered: ["r-delivery"],
+      actions: [],
+      unknown: [],
+      numerator: :unknown,
+      denominator: :unknown,
+      dates: [day]
+    }
+
+    assert {:ok, ^expected} = projection(facts)
+    assert {:ok, ^expected} = projection(Enum.reverse(facts))
+
+    # A rebuilt source view can remove the delivery without inventing one for the
+    # other request or turning absence of verified evidence into zero usage.
+    without_delivery = Enum.reject(facts, &(&1 == delivery))
+    assert {:ok, empty_inventory} = projection(without_delivery)
+    assert empty_inventory == %{expected | delivered: []}
+  end
+
   test "an action after the delivery date is still unresolved without the originating receipts" do
     day = ~D[2026-12-19]
     request = fact("r", :request, "r", day)
