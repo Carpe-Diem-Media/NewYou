@@ -1,7 +1,7 @@
 # FP-003 WELL-345 inert test preparation
 
-Experimental, local, **do not merge**. WELL-345 remains in Planning; this does
-not implement the ticket or demonstrate AC-050, AC-052, AC-067 or AC-082.
+Experimental, **do not merge**. This fixture does not implement WELL-345
+or demonstrate AC-050, AC-052, AC-067 or AC-082.
 Base is the independently verified original T02 integration, caf598bb.
 The source for terms and copy is the delivery ZIP T03/CONTEXT/PROOF and the
 exact scoped v0.2 owner-approved text on WELL-345, not this fixture's labels.
@@ -23,10 +23,12 @@ official owner APIs, canonical maps, configuration, or real records.
 
 The mock oracle exercises a planned distinction: confirmed save versus pending,
 lost acknowledgement, definite rejection, independently observed newer version,
-or externally indistinguishable unavailability. A fictional exact-retry fixture
-shows the *shape* of a one-revision/one-hold assertion; it does not verify a real
-hold, persistence, or idempotency. The fresh authorized-read sentinel and the
-match token represent a future test assertion, not fields to expose or accept.
+or externally indistinguishable unavailability. Holding the edit constant, the
+tests compare the same, next and skipped revisions for two fictional observation
+kinds. Reading a fabricated receipt twice and checking its fixed hold label is
+not retrying a write: it proves neither persistence, one held credit nor
+idempotency. The fresh authorized-read sentinel and the match token are test
+labels, not fields to expose or accept.
 Never output a confirmed recovery hold from the current owner's generic result.
 
 After independent Ready, replace each mock receipt with the canonical owner

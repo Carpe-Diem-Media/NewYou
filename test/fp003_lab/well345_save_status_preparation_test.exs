@@ -85,6 +85,21 @@ defmodule FP003Lab.Well345SaveStatusPreparationTest do
       assert receipt.claim == @claim
     end
 
+    test "#{locale}: with the same edit, only the exact next revision confirms the save" do
+      p = pending(unquote(locale))
+      same_edit = mock_receipt(p)
+
+      for {offset, commit_status, read_status} <- [
+            {0, :save_uncertain, :save_uncertain},
+            {1, :save_confirmed, :save_confirmed},
+            {2, :save_uncertain, :changes_saved_elsewhere}
+          ] do
+        receipt = %{same_edit | revision: p.revision + offset}
+        assert expected_copy({:matching_commit_observed, receipt}, p) == commit_status
+        assert expected_copy({:fresh_authorized_read, receipt}, p) == read_status
+      end
+    end
+
     test "#{locale}: lost response needs a new authorized read, not existing saved work" do
       p = pending(unquote(locale))
       prior = mock_receipt(p, %{revision: p.revision, matches_edit: p.previous})
