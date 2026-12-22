@@ -73,36 +73,34 @@ defmodule NewYou.FP004Lab.IntakeBrowser do
         effective_at: ~U[2026-01-01 00:00:00Z]
       }
 
-      case FP004Lab.save_intake(subject, credentials, input) do
-        {:ok, _event} ->
-          # Fresh authority and current owner state, never a local simulation of
-          # the state machine. An accepted observation can still leave conflict.
-          case FP004Lab.progress(subject, credentials, :standard) do
-            {:ok, %{fields: %{weight: ^value}} = current} ->
-              page(conn, locale, current, 200, :saved)
-
-            {:ok, current} ->
-              page(conn, locale, current, 200, progress_state(current))
-
-            _ ->
-              send_resp(conn, 404, "")
-          end
-
-        {:error, reason} when reason in [:invalid_payload, :invalid_lineage, :replay_mismatch] ->
-          case FP004Lab.progress(subject, credentials, :standard) do
-            {:ok, current} -> page(conn, locale, current, 409, :conflict)
-            _ -> send_resp(conn, 404, "")
-          end
-
-        _ ->
-          send_resp(conn, 404, "")
-      end
+      result = FP004Lab.save_intake(subject, credentials, input)
+      respond_to_save(result, conn, subject, credentials, locale, value)
     else
       _ -> page(conn, locale, before, 422, :invalid)
     end
   end
 
   defp respond(conn, _, _, _, _), do: send_resp(conn, 404, "")
+
+  # Recheck fresh authority and current owner state after an accepted write.
+  # An accepted observation can still leave conflict.
+  defp respond_to_save({:ok, _event}, conn, subject, credentials, locale, value) do
+    case FP004Lab.progress(subject, credentials, :standard) do
+      {:ok, %{fields: %{weight: ^value}} = current} -> page(conn, locale, current, 200, :saved)
+      {:ok, current} -> page(conn, locale, current, 200, progress_state(current))
+      _ -> send_resp(conn, 404, "")
+    end
+  end
+
+  defp respond_to_save({:error, reason}, conn, subject, credentials, locale, _value)
+       when reason in [:invalid_payload, :invalid_lineage, :replay_mismatch] do
+    case FP004Lab.progress(subject, credentials, :standard) do
+      {:ok, current} -> page(conn, locale, current, 409, :conflict)
+      _ -> send_resp(conn, 404, "")
+    end
+  end
+
+  defp respond_to_save(_, conn, _, _, _, _), do: send_resp(conn, 404, "")
 
   defp progress_state(%{fields: %{weight: :missing}}), do: :empty
   defp progress_state(%{fields: %{weight: :conflict}}), do: :unresolved

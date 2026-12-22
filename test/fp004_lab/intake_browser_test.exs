@@ -23,7 +23,7 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
         credentials: ctx.credentials,
         locale: locale
       })
-      |> then(&apply(NewYou.FP004Lab.IntakeBrowser, :call, [&1, []]))
+      |> FP004Lab.IntakeBrowser.call([])
     end
 
     defp operation(conn) do
