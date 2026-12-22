@@ -145,6 +145,7 @@ defmodule NewYou.Lab.Fp003Vs04T02.FreezeTest do
              Witness.submit(edited, %{@request | revision: 1})
 
     current = %{@request | revision: 1, answers: @changed}
+    assert {:error, :cannot_freeze} = Witness.submit(edited, %{current | revision: 0})
     assert {:ok, accepted} = Witness.submit(edited, current)
     assert accepted.frozen == current
   end
