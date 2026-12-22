@@ -14,6 +14,26 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
       FP004Lab.Fixture.subject()
     end
 
+    test "owner revision follows accepted history and remains stable on a reread", c do
+      read = fn ->
+        Repo.transact(fn -> FP004Lab.fixture_basis(c.subject, c.credentials) end)
+      end
+
+      assert {:ok, first} = FP004Lab.write(c.subject, c.credentials, c.input)
+      first_id = first.id
+      first_version = first.version
+      assert {:ok, {generation, {^first_version, [^first_id]}}} = read.()
+
+      next = %{c.input | operation_id: Ecto.UUID.generate(), value: "synthetic-b"}
+      assert {:ok, second} = FP004Lab.write(c.subject, c.credentials, next)
+      second_id = second.id
+      second_version = second.version
+      assert second_version > first_version
+
+      assert {:ok, {^generation, {^second_version, [^first_id, ^second_id]}} = basis} = read.()
+      assert {:ok, ^basis} = read.()
+    end
+
     test "writes, replays, and retains corrected and retracted history", c do
       op = Ecto.UUID.generate()
 
