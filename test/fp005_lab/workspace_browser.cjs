@@ -15,6 +15,53 @@ let step = "launch";
       if(res.status()!==200) console.log("status=",res.status());
       assert.equal(res.status(),200);
     }
+    if (process.env.FP005_CASE === "browser_repeat_concern") {
+      await page.goto(participant);
+      await page.selectOption("#choice", "a");
+      await act(page, "intake");
+      await act(page, "generate");
+      await act(page, "activate");
+
+      for (const [locale, period, count, label, receipt, hold, paused, active] of [
+        ["en", "daily", 1, "Day", "Safety change reported", "Safety review needed", "Paused", "Active"],
+        ["af", "weekly", 2, "Week", "Veiligheidsverandering aangemeld", "Veiligheidshersiening nodig", "Onderbreek", "Aktief"],
+      ]) {
+        if (locale === "af") await act(page, "switch_locale");
+        assert.equal(await page.locator("html").getAttribute("lang"), locale);
+        assert.equal(await page.locator(".status").innerText(), active);
+
+        await page.selectOption("#period", period);
+        await page.selectOption("#rating", "concern");
+        await act(page, "progress");
+        await page.reload();
+        step = "concern hold " + locale;
+        assert.equal(await page.locator(".status").innerText(), hold);
+        assert.equal(await page.locator(".day").count(), 0);
+
+        await act(page, "correct_observation");
+        await act(page, "recheck");
+        await page.reload();
+        step = "manual resume still required " + locale;
+        assert.equal(await page.locator(".status").innerText(), paused);
+        assert.equal(await page.locator('form[data-action="resume"]').count(), 1);
+
+        await act(page, "resume");
+        await page.reload();
+        step = "concern history " + locale;
+        assert.equal(await page.locator(".status").innerText(), active);
+        assert.equal(await page.locator(".day").count(), 7);
+        const rows = await page.locator('[aria-labelledby="progress-heading"] li').allTextContents();
+        assert.equal(rows.length, count);
+        const current = rows.map((row) => row.replace(/\s+/gu, " ").trim());
+        assert.equal(
+          current.filter((row) => row.startsWith(label + " ") && row.endsWith(receipt)).length,
+          1,
+        );
+      }
+
+      console.log("PASS: daily and weekly synthetic concern holds each require corrected manual resume");
+      return;
+    }
     if(process.env.FP005_CASE==="browser_routes"){
       await page.goto(participant);
       await page.selectOption('#choice','d');
