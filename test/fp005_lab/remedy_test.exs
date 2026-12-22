@@ -7,6 +7,11 @@ defmodule FP005Lab.RemedyTest do
   @payer :fixture_purchaser
   @plan_a {:original_purchase_a, :plan_line_a, :zar, 7_000}
   @plan_b {:original_purchase_b, :plan_line_b, :zar, 8_500}
+  @qualified_a {:fp005_terminal_fixture, :case_a, @plan_a}
+  @qualified_b {:fp005_terminal_fixture, :case_b, @plan_b}
+  @commit_a {:commerce_commit_fixture, :obligation_a, @plan_a}
+  @commit_b {:commerce_commit_fixture, :obligation_b, @plan_b}
+  @receipt_a {:commerce_settled_fixture, :obligation_a, @plan_a}
   @window 14 * 86_400
 
   defp notice(state),
@@ -74,18 +79,35 @@ defmodule FP005Lab.RemedyTest do
     refute chosen.plan_fulfilled
   end
 
-  test "refund intent is not settlement and exact owner fixture observations stay independent" do
+  test "refund intent alone establishes no obligation" do
     {:ok, state} = notice(Remedy.new())
     {:ok, state} = Remedy.event(state, @order, @payer, {:choose, :request_refund}, 200)
     assert state.outcome == :refund_intent_pending_commerce
-    assert Remedy.settlement(:case_a, []) == {:owed, @plan_a}
+    assert Remedy.settlement(state.outcome, nil, []) == :no_established_obligation
+  end
 
-    assert Remedy.settlement(:case_a, [{:commerce_settled_fixture, :obligation_b, @plan_b}]) ==
-             {:owed, @plan_a}
+  test "even a matching receipt requires independent qualification and commitment" do
+    for {qualification, commitment} <- [
+          {nil, @commit_a},
+          {@qualified_a, nil},
+          {:case_a, @commit_a},
+          {@qualified_a, @commit_b},
+          {@qualified_a, {:commerce_commit_fixture, :obligation_b, @plan_a}}
+        ] do
+      assert Remedy.settlement(qualification, commitment, [@receipt_a]) ==
+               :no_established_obligation
+    end
+  end
 
-    assert Remedy.settlement(:case_b, []) == {:owed, @plan_b}
-    receipt = {:commerce_settled_fixture, :obligation_a, @plan_a}
-    assert Remedy.settlement(:case_a, [receipt, receipt]) == {:settled, @plan_a}
-    assert Remedy.settlement(:case_b, [receipt]) == {:owed, @plan_b}
+  test "only the exact receipt settles a committed original allocation, including on replay" do
+    assert Remedy.settlement(@qualified_a, @commit_a, []) == {:owed, @plan_a}
+    assert Remedy.settlement(@qualified_b, @commit_b, []) == {:owed, @plan_b}
+
+    receipt_b = {:commerce_settled_fixture, :obligation_b, @plan_b}
+    assert Remedy.settlement(@qualified_a, @commit_a, [receipt_b]) == {:owed, @plan_a}
+    assert Remedy.settlement(@qualified_b, @commit_b, [@receipt_a]) == {:owed, @plan_b}
+
+    assert Remedy.settlement(@qualified_a, @commit_a, [@receipt_a, @receipt_a]) ==
+             {:settled, @plan_a}
   end
 end
