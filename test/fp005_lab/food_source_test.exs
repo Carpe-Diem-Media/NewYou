@@ -43,7 +43,34 @@ if System.get_env("FP005_FOOD") == "1" do
         assert :ok = FoodSource.ingest([candidate])
         assert {:error, _} = FoodSource.review(@reviewer, FoodSource.key(candidate), 0, :approve)
         assert {:error, _} = FoodSource.match(@reviewer, local.id, FoodSource.key(candidate))
-        assert {:ok, %{match_id: ^target}} = FoodSource.match(@reviewer, local.id, target)
+
+        assert {:ok, %{revision: approval_revision, approved: true}} =
+                 Ash.get(FoodSource, target, authorize?: false)
+
+        assert {:ok, %{match_id: ^target, match_revision: ^approval_revision}} =
+                 FoodSource.match(@reviewer, local.id, target)
+
+        # Exercise review turnover without changing the shared menu fixture for other scenarios.
+        assert {:error, :discard_review_cycle} =
+                 NewYou.Repo.transact(fn ->
+                   assert {:ok, %{revision: withdrawn}} =
+                            FoodSource.review(@reviewer, target, approval_revision, :withdraw)
+
+                   assert {:ok, %{revision: reapproved}} =
+                            FoodSource.review(@reviewer, target, withdrawn, :approve)
+
+                   assert reapproved > approval_revision
+
+                   assert {:ok,
+                           %{
+                             match_id: ^target,
+                             match_revision: ^approval_revision,
+                             approved: false
+                           }} =
+                            Ash.get(FoodSource, local.id, authorize?: false)
+
+                   {:error, :discard_review_cycle}
+                 end)
 
         assert {:error, _} =
                  FoodSource.match(@reviewer, local.id, FoodSource.key(FoodSource.menu()["apple"]))

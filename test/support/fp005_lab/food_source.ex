@@ -40,7 +40,7 @@ defmodule FP005Lab.FoodSource do
 
     update :decide do
       public? false
-      accept [:approved, :reviewer, :revision, :match_id]
+      accept [:approved, :reviewer, :revision, :match_id, :match_revision]
     end
   end
 
@@ -61,6 +61,7 @@ defmodule FP005Lab.FoodSource do
     attribute :reviewer, :string
     attribute :revision, :integer, default: 0, allow_nil?: false
     attribute :match_id, :string
+    attribute :match_revision, :integer
     update_timestamp :updated_at
   end
 
@@ -226,12 +227,12 @@ defmodule FP005Lab.FoodSource do
 
   def review(_, _, _, _), do: {:error, :denied}
 
-  # Match by the precise export row and target revision, never by barcode.
+  # Pin the approval revision under the target row lock; this is lineage, not ongoing approval.
   def match(@reviewer, product, target) when product != target do
     decide(fn ->
       with {:ok, %{source: "off", match_id: nil} = row} <- locked(product),
-           {:ok, %{source: "sr_legacy", approved: true}} <- locked(target) do
-        save(row, %{match_id: target})
+           {:ok, %{source: "sr_legacy", approved: true, revision: revision}} <- locked(target) do
+        save(row, %{match_id: target, match_revision: revision})
       else
         _ -> {:error, :denied}
       end
@@ -308,6 +309,7 @@ defmodule FP005Lab.FoodMigration do
       add :reviewer, :text
       add :revision, :integer, null: false, default: 0
       add :match_id, references(:fp005_food_sources, type: :text)
+      add :match_revision, :integer
       add :updated_at, :utc_datetime_usec, null: false
     end
 
