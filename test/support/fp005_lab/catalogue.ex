@@ -78,6 +78,13 @@ defmodule FP005Lab.Catalogue do
        )
        when is_list(recipes) and recipes != [] and is_list(substitutions) and is_list(catalogue) and
               is_list(slots) do
+    valid_recipes?(recipes, pin) and valid_catalogue_items?(catalogue, recipes) and
+      valid_substitutions?(substitutions, recipes) and valid_slots?(slots, substitutions)
+  end
+
+  defp valid_catalogue?(_, _, _, _, _), do: false
+
+  defp valid_recipes?(recipes, pin) do
     Enum.all?(recipes, fn
       %{id: id, version: recipe_version, content: shared, approved: true} ->
         is_binary(id) and id != "" and is_binary(recipe_version) and recipe_version != "" and
@@ -85,33 +92,39 @@ defmodule FP005Lab.Catalogue do
 
       _ ->
         false
-    end) and
-      length(recipes) == length(Enum.uniq_by(recipes, & &1.id)) and
-      Enum.all?(catalogue, fn
-        %{id: id, version: recipe_version} ->
-          Enum.any?(recipes, &(&1.id == id and &1.version == recipe_version))
-
-        _ ->
-          false
-      end) and length(catalogue) == length(recipes) and
-      Enum.all?(substitutions, fn
-        %{from: from, to: to, equivalent: true, approved: true} ->
-          from != to and Enum.any?(recipes, &(&1.id == from)) and
-            Enum.any?(recipes, &(&1.id == to))
-
-        _ ->
-          false
-      end) and
-      Enum.all?(slots, fn
-        %{options: [primary | alternatives]} when is_list(alternatives) ->
-          Enum.all?(alternatives, fn alternative ->
-            Enum.any?(substitutions, &(&1.from == primary and &1.to == alternative))
-          end)
-
-        _ ->
-          false
-      end)
+    end) and length(recipes) == length(Enum.uniq_by(recipes, & &1.id))
   end
 
-  defp valid_catalogue?(_, _, _, _, _), do: false
+  defp valid_catalogue_items?(catalogue, recipes) do
+    Enum.all?(catalogue, fn
+      %{id: id, version: recipe_version} ->
+        Enum.any?(recipes, &(&1.id == id and &1.version == recipe_version))
+
+      _ ->
+        false
+    end) and length(catalogue) == length(recipes)
+  end
+
+  defp valid_substitutions?(substitutions, recipes) do
+    Enum.all?(substitutions, fn
+      %{from: from, to: to, equivalent: true, approved: true} ->
+        from != to and Enum.any?(recipes, &(&1.id == from)) and
+          Enum.any?(recipes, &(&1.id == to))
+
+      _ ->
+        false
+    end)
+  end
+
+  defp valid_slots?(slots, substitutions) do
+    Enum.all?(slots, fn
+      %{options: [primary | alternatives]} when is_list(alternatives) ->
+        Enum.all?(alternatives, fn alternative ->
+          Enum.any?(substitutions, &(&1.from == primary and &1.to == alternative))
+        end)
+
+      _ ->
+        false
+    end)
+  end
 end
