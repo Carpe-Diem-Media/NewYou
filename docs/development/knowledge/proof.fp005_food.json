@@ -6,7 +6,7 @@
     "WELL-435"
   ],
   "implementation_revision": {
-    "git_sha": "fe88a204b5a1ad30f6b1f73bcd6170d02bca14a0",
+    "git_sha": "a60f09693c8cd347bee138402079d00576c97152",
     "semantics": "TEST-only ingestion, review, calculated meals, product discovery and current-use checks above the paid recovery experiment."
   },
   "authoritative_domain": "Plans & Nutrition owns the plan snapshot. FP005Lab.FoodDomain holds disposable evidence only.",
@@ -114,7 +114,7 @@
         "Updated product or refusal."
       ],
       "side_effects": [
-        "Record one evidence link without changing nutrients."
+        "Record the product link with the exact approved target row and its review revision; later review changes do not repin the link or admit the discovery row for nutrition."
       ],
       "caller_constraints": [
         "Disposable TEST only. Mutating review actions require the fixture nutrition reviewer."
@@ -290,7 +290,7 @@
         "withdrawing a food fences a running paid delivery, retry and current use",
         "discovery never edits a reviewed source or resolves an ambiguous barcode automatically"
       ],
-      "proves": "An unavailable ingredient records a failed attempt without a receipt. The same delivery survives withdrawal and reapproval. A reviewed product link never overwrites nutrition.",
+      "proves": "An unavailable ingredient records a failed attempt without a receipt. The same delivery survives withdrawal and reapproval. A reviewed product link never overwrites nutrition. A discovery link retains the originally observed target approval revision across a synthetic withdraw/reapprove cycle and never approves the discovery row.",
       "limits": "Synthetic LAB only. Database and browser scenarios require their explicit environment flags.",
       "source_ids": [
         "food_source-test"
@@ -383,13 +383,13 @@
       "id": "foods",
       "path": "test/support/fp005_lab/food_source.ex",
       "symbol": "defmodule FP005Lab.FoodSource do",
-      "sha256": "227be7c33eb5f109dbdf171c0c9cccc6ce38ab01270950400921a4d425371446"
+      "sha256": "946d54921698c61998f4d9f6cf74080e07a2558062f114778f86212c0b649ce4"
     },
     {
       "id": "migration",
       "path": "test/support/fp005_lab/food_source.ex",
       "symbol": "defmodule FP005Lab.FoodMigration do",
-      "sha256": "227be7c33eb5f109dbdf171c0c9cccc6ce38ab01270950400921a4d425371446"
+      "sha256": "946d54921698c61998f4d9f6cf74080e07a2558062f114778f86212c0b649ce4"
     },
     {
       "id": "console",
@@ -473,7 +473,7 @@
       "id": "food_source-test",
       "path": "test/fp005_lab/food_source_test.exs",
       "symbol": "withdrawing a food fences a running paid delivery, retry and current use",
-      "sha256": "c2018906cdd7e7d9deec4088767e2f51dc8177fcb2cc37076141e4a73ab7d7d5"
+      "sha256": "45fbc4ddaa11234a324fb412052a5c672cc8ca08630846dc49e69148691442d3"
     },
     {
       "id": "food_import-test",
