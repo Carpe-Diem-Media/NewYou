@@ -113,6 +113,59 @@ defmodule FP005Lab.Workspace do
 
   defp fact(kind, request, id), do: %{kind: kind, request: request, id: id, day: Date.utc_today()}
 
+  @doc "TEST proof: open the current first day without recording participant use."
+  def proof_first_day(ctx) do
+    WorkspaceStore.run(ctx, :read, fn s, revision ->
+      with :ok <- eligible(s, ctx),
+           {:ok, shown, occurrence} <- FP005Lab.FirstDayEvidence.inspect_source(s) do
+        {:ok, %{shown: shown, occurrence: occurrence, revision: revision}}
+      end
+    end)
+  end
+
+  @doc "TEST proof only: an explicit first-day confirmation, not the existing Start plan command."
+  def proof_confirm_first_day(ctx, shown) do
+    case proof_first_day(ctx) do
+      {:ok, %{shown: ^shown, occurrence: :unknown, revision: revision}} ->
+        save_first_day(ctx, shown, revision)
+
+      {:ok, %{shown: ^shown, occurrence: receipt}} ->
+        {:ok, receipt}
+
+      {:ok, _other} ->
+        {:error, :unknown}
+
+      error ->
+        error
+    end
+  end
+
+  defp save_first_day(ctx, shown, revision) do
+    result =
+      WorkspaceStore.run(ctx, revision, fn state, current ->
+        with :ok <- eligible(state, ctx) do
+          FP005Lab.FirstDayEvidence.confirm(state, shown, current + 1)
+        end
+      end)
+
+    # Only a committed occurrence from the same visible edition acknowledges a
+    # save. A simultaneous first confirmation can win. Never retry a write into
+    # a different edition or manufacture a receipt on a stale command.
+    case result do
+      {:ok, _committed_revision} -> read_first_day_receipt(ctx, shown)
+      {:error, :stale} -> read_first_day_receipt(ctx, shown)
+      other -> other
+    end
+  end
+
+  defp read_first_day_receipt(ctx, shown) do
+    case proof_first_day(ctx) do
+      {:ok, %{shown: ^shown, occurrence: receipt}} when is_map(receipt) -> {:ok, receipt}
+      {:ok, _} -> {:error, :unknown}
+      error -> error
+    end
+  end
+
   @doc "Recovers the original receipt after a lost reply, subject to current access."
   @spec recover(map(), String.t()) :: {:ok, map()} | {:error, atom()}
   def recover(ctx, request) do
