@@ -15,6 +15,41 @@ if System.get_env("FP005_WORKSPACE") == "1" do
         ctx = Demo.start()
 
         case System.get_env("FP005_CASE") do
+          "edition" ->
+            assert {:ok, 1} =
+                     Workspace.command(ctx, :participant, 0, %{
+                       "action" => "intake",
+                       "choice" => "a"
+                     })
+
+            assert {:ok, 2} = Workspace.command(ctx, :participant, 1, %{"action" => "generate"})
+            assert {:ok, %{days: days, title: title}} = Workspace.view(ctx, :participant)
+            assert length(days) == 7
+
+            assert {:ok, 3} =
+                     Workspace.command(ctx, :editor, 2, %{
+                       "action" => "save",
+                       "en" => "Later edition",
+                       "af" => "Latere uitgawe"
+                     })
+
+            assert {:ok, 4} = Workspace.command(ctx, :reviewer, 3, %{"action" => "approve_en"})
+            assert {:ok, 5} = Workspace.command(ctx, :reviewer, 4, %{"action" => "approve_af"})
+            assert {:ok, 6} = Workspace.command(ctx, :publisher, 5, %{"action" => "publish"})
+            assert {:ok, 7} = Workspace.command(ctx, :participant, 6, %{"action" => "reassess"})
+            assert {:ok, 8} = Workspace.command(ctx, :publisher, 7, %{"action" => "withdraw"})
+
+            assert {:ok, %{status: :delivered, days: ^days, title: ^title, published: false}} =
+                     Workspace.view(ctx, :participant)
+
+            assert {:error, :denied} =
+                     Workspace.command(ctx, :participant, 8, %{"action" => "regenerate"})
+
+            assert {:ok, 9} = Workspace.command(ctx, :participant, 8, %{"action" => "activate"})
+
+            assert {:ok, %{status: :active, days: ^days, title: ^title}} =
+                     Workspace.view(ctx, :participant)
+
           "recovery" ->
             assert {:ok, 1} =
                      Workspace.command(ctx, :participant, 0, %{

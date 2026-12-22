@@ -100,7 +100,7 @@ defmodule FP005Lab.Workspace do
 
       visible =
         participant and s.status != :safety_hold and s.lifecycle != nil and
-          eligible(s, ctx) == :ok
+          eligible(s, ctx, :purchased) == :ok
 
       status =
         cond do
@@ -337,7 +337,7 @@ defmodule FP005Lab.Workspace do
   end
 
   defp apply_command(%{status: :ready, entitlement: :held} = s, ctx, "generate", _) do
-    with :ok <- eligible(s, ctx),
+    with :ok <- eligible(s, ctx, :publication),
          {:ok, delivery, menus} <- compose(s, ctx, "recipe-a"),
          {:ok, id} <-
            Receipt.record(
@@ -359,25 +359,32 @@ defmodule FP005Lab.Workspace do
   end
 
   defp apply_command(%{lifecycle: life} = s, ctx, action, p) when not is_nil(life) do
-    with :ok <- eligible(s, ctx) do
+    source =
+      if action in ["activate", "progress", "pause", "resume"], do: :purchased, else: :publication
+
+    with :ok <- eligible(s, ctx, source) do
       transition(s, ctx, action, p)
     end
   end
 
   defp apply_command(_, _, _, _), do: {:error, :denied}
 
-  defp eligible(s, ctx) do
+  defp eligible(s, ctx, source) do
     with {:ok, basis} <- FP004Lab.fixture_basis(ctx.subject, ctx.health),
          true <- hash(basis) == s.basis,
          {:ok, %{outcome: :eligible_automated}} <-
            Protocol.current_locked(:scope_impact, :owner_impact, s.protocol_version, s.decision),
-         {:ok, _} <- ContentCompatibility.pin(s.editorial.current),
-         true <- retained?(s) do
+         true <- available?(s, source) do
       :ok
     else
       _ -> {:error, :denied}
     end
   end
+
+  defp available?(s, :publication),
+    do: match?({:ok, _}, ContentCompatibility.pin(s.editorial.current)) and retained?(s)
+
+  defp available?(s, :purchased), do: not is_nil(s.lifecycle) and retained?(s)
 
   defp retained?(%{lifecycle: nil}), do: true
 
