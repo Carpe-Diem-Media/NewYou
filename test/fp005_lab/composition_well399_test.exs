@@ -76,6 +76,32 @@ defmodule FP005Lab.CompositionWell399Test do
     end
   end
 
+  test "permuting approved locale lists preserves the exact bilingual selection" do
+    input = %{
+      basis()
+      | locale: "af",
+        preferred: ["a", "c"],
+        catalogue: [
+          %{id: "a", version: "a-1", locales: ["en"]},
+          %{id: "b", version: "b-1", locales: ["af", "en"]},
+          %{id: "c", version: "c-1", locales: ["en", "af"]}
+        ]
+    }
+
+    reordered = %{
+      input
+      | catalogue: Enum.map(input.catalogue, &%{&1 | locales: Enum.reverse(&1.locales)})
+    }
+
+    assert {:ok, witness} = Composition.compose(input)
+    assert witness.result == Enum.map(1..7, &%{slot: &1, option: "c", version: "c-1"})
+    assert {:ok, ^witness} = Composition.compose(reordered)
+    assert Composition.bound?(witness, reordered)
+
+    assert {:ok, english} = Composition.compose(%{input | locale: "en"})
+    assert english.result == Enum.map(1..7, &%{slot: &1, option: "a", version: "a-1"})
+  end
+
   test "binding includes exact inputs and selected content versions" do
     input = basis()
     assert {:ok, witness} = Composition.compose(input)
