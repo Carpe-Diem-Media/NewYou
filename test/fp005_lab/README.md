@@ -80,3 +80,5 @@ The burst test uses six workers and two purchases. Its timings describe this loc
 
 
 To exercise infeasibility, select A and exclude both oats and yogurt. Neither fictional set can satisfy the request. No plan appears. Revise the choices to start a separate request or use the unused-right refund. The generation test also interrupts a worker after its claim commits. Two failed attempts exhaust the fixture budget and record an alert in the workspace. Only the TEST worker interface can reconcile or resume processing. The test does not provision an operational queue, notification channel or real-world retry budget.
+
+Each TEST worker claim pins the shared content edition and both locale revisions. Publishing a different approved edition while a worker is away prevents that attempt from delivering it. This leaves the attempt unchanged for explicit reconciliation: the mismatch does not spend a retry, consume the held right, or create a delivery. A missing pin on a historical running claim cannot establish a match.
