@@ -29,6 +29,8 @@ jobs:
     name: Route CI lanes
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     outputs:
+      pair: ${{ steps.binding.outputs.pair }}
+      base: ${{ steps.binding.outputs.base }}
       hex_audit_changes: ${{ steps.classify.outputs.hex_audit_changes }}
       application_changes: ${{ steps.classify.outputs.application_changes }}
       deep_application_changes: ${{ steps.classify.outputs.deep_application_changes }}
@@ -43,12 +45,17 @@ jobs:
         run: >-
           python -c 'import json, os; from tools.newyou_attest import verify_pr_event;
           verify_pr_event(json.load(open(os.environ["GITHUB_EVENT_PATH"])))'
+      - name: Bind current named refs to the immutable integration checkout
+        id: binding
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -m tools.ci_pair bind >> "$GITHUB_OUTPUT"
       - name: Classify changed paths
         id: classify
         env:
           GITHUB_EVENT_NAME: ${{ github.event_name }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
-          BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          BASE_SHA: ${{ steps.binding.outputs.base }}
           HEAD_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
         run: python tools/foundation_integrity_routing.py --root . >> "$GITHUB_OUTPUT"
 
@@ -95,6 +102,8 @@ jobs:
         run: python -m unittest discover -s tests -p 'test_hex_security_audit.py' -v
       - name: Run Foundation Smoke tests
         run: python -m unittest discover -s tests -p 'test_foundation_smoke.py' -v
+      - name: Verify current pair and independent draft source contracts
+        run: python3 -m unittest tests.test_ci_pair tests.test_draft_source_workflow -v
       - name: Run CI attestation regression tests
         run: python -m unittest discover -s tests -p 'test_ci_attestation.py' -v
       - name: Run repository-transfer identity regression tests
@@ -133,6 +142,7 @@ jobs:
       actions: read
     uses: ./.github/workflows/application-ci.yml
     with:
+      pair: ${{ needs.route.outputs.pair }}
       deep_application_changes: ${{ needs.route.outputs.deep_application_changes == 'true' }}
 
   hex-security-audit:
@@ -147,6 +157,19 @@ jobs:
     if: always()
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     steps:
+      - name: Check out the same immutable candidate for final freshness verification
+        if: needs.route.result == 'success'
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Recheck named refs before reporting a current pair
+        if: needs.route.result == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CI_PAIR: ${{ needs.route.outputs.pair }}
+        run: python3 -m tools.ci_pair recheck
       - name: Require Smoke and routed Application CI
         env:
           ROUTE_RESULT: ${{ needs.route.result }}

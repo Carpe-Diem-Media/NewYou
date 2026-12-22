@@ -70,7 +70,7 @@ Before merge, verify the PR still targets the expected base, the exact final hea
 python3 -m tools.ci_attestation native-candidate --pr NUMBER --reviewed-head REVIEWED_HEAD_SHA --run RUN_ID
 ```
 
-The check verifies the current PR, base/head, review, required run, exact tested candidate, and live protected-main settings. It writes no evidence files and stores no merge intent. If it passes, perform the ordinary merge bound to the reviewed head:
+The check verifies the current PR, base/head, review, required run, exact tested candidate, and live protected-main settings. The displayed PR base SHA is not by itself current-base evidence. Before integration, read the current named main and PR refs and verify the tested merge commit’s ordered parents and exact checkouts. After integration, use the tested candidate’s immutable first parent rather than treating the already advanced main as its own predecessor. A source-only draft receipt cannot satisfy this check. It writes no evidence files and stores no merge intent. If it passes, perform the ordinary merge bound to the reviewed head:
 
 ```bash
 gh pr merge --repo Carpe-Diem-Media/NewYou --merge --match-head-commit REVIEWED_HEAD_SHA NUMBER

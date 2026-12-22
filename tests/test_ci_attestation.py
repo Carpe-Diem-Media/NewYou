@@ -291,10 +291,18 @@ class GitHubCollectionTest(unittest.TestCase):
                      {"id": 12, "name": "Foundation Integrity", "status": "completed", "conclusion": "success"}]
         self.check = dict(self.e["required_check"], app={"slug": "github-actions"},
                           check_suite={"id": 77}, head_sha=self.e["head"])
-        self.commit = {"tree": {"sha": self.e["tree"]},
+        for job in self.jobs:
+            job.update(run_id=100, run_attempt=1)
+        self.commit = {"sha": self.e["candidate"], "tree": {"sha": self.e["tree"]},
                        "parents": [{"sha": x} for x in self.e["candidate_parents"]]}
         self.repository = self.e["repository"].copy()
         self.branch = self.e["branch"].copy()
+
+    def add_current_pair_witnesses(self):
+        self.jobs[0]["steps"] = [{"name": "Bind current named refs to the immutable integration checkout",
+                                 "status": "completed", "conclusion": "success"}]
+        self.jobs[2]["steps"] = [{"name": "Recheck named refs before reporting a current pair",
+                                 "status": "completed", "conclusion": "success"}]
 
     def api(self, path):
         if path == "repos/Carpe-Diem-Media/NewYou":
@@ -303,8 +311,12 @@ class GitHubCollectionTest(unittest.TestCase):
             return self.branch
         if path.endswith("pulls/42"):
             return self.pr
-        if path.endswith("commits/main"):
-            return {"sha": self.e["base"]}
+        if path.endswith("git/ref/heads/main"):
+            return {"ref": "refs/heads/main", "object": {"type": "commit", "sha": self.e["base"]}}
+        if path.endswith("/commits/refs/pull/42/head"):
+            return {"sha": self.e["head"]}
+        if path.endswith("/commits/refs/pull/42/merge"):
+            return {"sha": self.e["candidate"]}
         if path.endswith("actions/runs/100"):
             return self.run
         if "/workflows/" in path:
@@ -431,6 +443,69 @@ class GitHubCollectionTest(unittest.TestCase):
         with self.patch("tools.ci_attestation._api", side_effect=AttestationError("API failure")):
             with self.assertRaises(AttestationError):
                 collect(42, self.e["head"], 100, trust_mode="private-procedural")
+
+    def test_stale_reported_base_with_current_named_refs(self):
+        self.pr["base"]["sha"] = "8" * 40
+        self.add_current_pair_witnesses()
+        result = self.collect()
+        self.assertEqual(self.e["base"], result["base"])
+        self.assertEqual([result["base"], self.e["head"]], result["candidate_parents"])
+
+    def test_legacy_workflow_is_not_new_pair_evidence(self):
+        self.assertEqual(self.e["base"], self.collect()["base"])  # Matching v0 run remains usable.
+        self.pr["base"]["sha"] = "8" * 40
+        with self.assertRaisesRegex(AttestationError, "same-attempt named-ref witnesses"):
+            self.collect()
+        for defect in ("missing route", "missing final", "duplicate", "skipped"):
+            self.add_current_pair_witnesses()
+            if defect == "missing route":
+                self.jobs[0]["steps"] = []
+            elif defect == "missing final":
+                self.jobs[2]["steps"] = []
+            elif defect == "duplicate":
+                self.jobs[2]["steps"] *= 2
+            else:
+                self.jobs[2]["steps"][0]["conclusion"] = "skipped"
+            with self.subTest(defect=defect), self.assertRaisesRegex(AttestationError, "same-attempt named-ref witnesses"):
+                self.collect()
+
+    def test_run_association_snapshot_discrepancy_also_needs_producer_witnesses(self):
+        self.run["pull_requests"][0]["base"] = {"sha": "8" * 40}
+        with self.assertRaisesRegex(AttestationError, "same-attempt named-ref witnesses"):
+            self.collect()
+        self.add_current_pair_witnesses()
+        self.assertIs(self.collect()["named_ref_witnesses"], True)
+
+    def test_named_refs_must_stay_fixed_during_collection(self):
+        from tools.ci_attestation import collect
+        for suffix in ("/git/ref/heads/main", "/commits/refs/pull/42/head", "/commits/refs/pull/42/merge"):
+            reads = 0
+            def changing(path):
+                nonlocal reads
+                record = self.api(path)
+                if path.endswith(suffix):
+                    reads += 1
+                    if reads > 1:
+                        if suffix.endswith("main"):
+                            record["object"]["sha"] = "9" * 40
+                        else:
+                            record["sha"] = "9" * 40
+                return record
+            with self.subTest(ref=suffix), self.patch("tools.ci_attestation._api", side_effect=changing), \
+                    self.patch("tools.ci_attestation._command", side_effect=self.log), self.assertRaises(AttestationError):
+                collect(42, self.e["head"], 100, trust_mode="private-procedural")
+
+    def test_current_checkout_does_not_replace_current_base_parent_or_attempt(self):
+        for field in ("parents", "commit", "attempt"):
+            self.setUp()
+            if field == "parents":
+                self.commit["parents"][0]["sha"] = "8" * 40
+            elif field == "commit":
+                self.commit["sha"] = "8" * 40
+            else:
+                self.jobs[1]["run_attempt"] = 2
+            with self.subTest(field=field), self.assertRaises(AttestationError):
+                self.collect()
 
     def test_superseded_run_cannot_be_reused(self):
         old_api = self.api
@@ -594,12 +669,14 @@ class ResultCollectionTest(GitHubCollectionTest):
         old_api = self.api
         merge_sha = "f" * 40
         self.pr.update(merged=True, state="closed", merge_commit_sha=merge_sha)
+        GitHubCollectionTest.add_current_pair_witnesses(self)
+        self.pr["base"]["sha"] = "8" * 40  # PR snapshot is not the tested first parent.
         self.run["pull_requests"] = []
         def api(path):
-            if path.endswith("commits/main"):
-                return {"sha": merge_sha}
+            if path.endswith("git/ref/heads/main"):
+                return {"ref": "refs/heads/main", "object": {"type": "commit", "sha": merge_sha}}
             if path.endswith("git/commits/" + merge_sha):
-                return self.commit
+                return dict(self.commit, sha=merge_sha)
             return old_api(path)
         with self.patch("tools.ci_attestation._api", side_effect=api), self.patch("tools.ci_attestation._command", side_effect=self.log):
             result = collect(42, self.e["head"], 100, candidate_sha=self.e["candidate"], after_merge=True,
@@ -732,13 +809,15 @@ class PublicProtectedCollectionTest(unittest.TestCase):
         from tools.ci_attestation import collect
         merge_sha = "f" * 40
         self.pr.update(merged=True, state="closed", merge_commit_sha=merge_sha)
+        GitHubCollectionTest.add_current_pair_witnesses(self)
+        self.pr["base"]["sha"] = "8" * 40  # PR snapshot is not the tested first parent.
         self.run["pull_requests"] = []
         old_api = self.api
         def api(path):
-            if path.endswith("commits/main"):
-                return {"sha": merge_sha}
+            if path.endswith("git/ref/heads/main"):
+                return {"ref": "refs/heads/main", "object": {"type": "commit", "sha": merge_sha}}
             if path.endswith("git/commits/" + merge_sha):
-                return {"tree": {"sha": self.e["tree"]},
+                return {"sha": merge_sha, "tree": {"sha": self.e["tree"]},
                         "parents": [{"sha": self.e["base"]}, {"sha": self.e["head"]}]}
             return old_api(path)
         with self.patch("tools.ci_attestation._api", side_effect=api), \
@@ -826,6 +905,7 @@ class NativeCollectionTests(unittest.TestCase):
         self.patch = patch
         self.e = evidence()
         params = NativeProtectionTests().parameters()
+        self.e['named_ref_witnesses'] = True
         self.e['ruleset'] = {'rules': [{'type': 'pull_request', 'parameters': params}]}
         self.e['effective_rules'] = [{'type': 'pull_request', 'parameters': params, 'ruleset_id': 24191860}]
         self.pr = NativeReviewTests()
@@ -833,6 +913,12 @@ class NativeCollectionTests(unittest.TestCase):
         self.owners = {'encoding': 'base64', 'content': base64.b64encode(b'* @JCSchoeman96 @JC-Agents\n').decode()}
 
     def api(self, path):
+        if path.endswith("git/ref/heads/main"):
+            return {"ref": "refs/heads/main", "object": {"type": "commit", "sha": self.e["base"]}}
+        if path.endswith("/commits/refs/pull/42/head"):
+            return {"sha": self.e["head"]}
+        if path.endswith("/commits/refs/pull/42/merge"):
+            return {"sha": self.e["candidate"]}
         if path == 'user':
             return {'login': 'JC-Agents', 'id': 355419376}
         if path.endswith('/JC-Agents/permission'):
@@ -845,7 +931,8 @@ class NativeCollectionTests(unittest.TestCase):
             self.assertTrue(path.endswith('?ref=' + self.e['base']))
             return self.owners
         if path.endswith('/pulls/42'):
-            return dict(self.pr.pr, base={'sha': self.e['base']}, merged=False)
+            return dict(self.pr.pr, base={'ref': 'main', 'sha': '8' * 40}, state='open', merged=False,
+                        merge_commit_sha=self.e['candidate'])
         if path == 'repos/Carpe-Diem-Media/NewYou':
             return {}
         raise AssertionError(path)
@@ -873,9 +960,10 @@ class NativeCollectionTests(unittest.TestCase):
                     if path.endswith('/JC-Agents/permission'):
                         return {'permission': permission, 'role_name': permission}
                     if path.endswith('/pulls/42'):
-                        return dict(self.api(path), merged=after_merge)
+                        return dict(self.api(path), merged=after_merge, state='closed' if after_merge else 'open',
+                                    merge_commit_sha=self.e['base'] if after_merge else self.e['candidate'])
                     return self.api(path)
-                collected = {'candidate': self.e} if after_merge else self.e
+                collected = {'candidate': self.e, 'result': {'merge_sha': self.e['base']}} if after_merge else self.e
                 with self.subTest(permission=permission, after_merge=after_merge), \
                      self.patch.object(ci, 'collect', return_value=collected) as collect, \
                      self.patch.object(ci, '_api', side_effect=api), \

@@ -200,6 +200,56 @@ def _api_rules(path: str) -> list:
     return value
 
 
+_PAIR_WITNESS_STEPS = (
+    ("Route CI lanes", "Bind current named refs to the immutable integration checkout"),
+    ("Foundation Integrity", "Recheck named refs before reporting a current pair"),
+)
+
+
+def _has_named_ref_witnesses(jobs_by_name: dict) -> bool:
+    """Only provider-reported steps of the selected Foundation run and attempt count."""
+    for job, label in _PAIR_WITNESS_STEPS:
+        steps = jobs_by_name[job].get("steps")
+        if not isinstance(steps, list):
+            return False
+        matched = [step for step in steps if isinstance(step, dict) and step.get("name") == label]
+        if len(matched) != 1 or matched[0].get("status") != "completed" or matched[0].get("conclusion") != "success":
+            return False
+    return True
+
+
+def _check_reported_base(snapshot: dict, tested_base: str, witnessed: bool) -> None:
+    reported = snapshot.get("base", {}).get("sha")
+    require(isinstance(reported, str) and re.fullmatch(r"[0-9a-f]{40}", reported),
+            "reported PR base SHA is missing or malformed")
+    require(reported == tested_base or witnessed, "base discrepancy lacks same-attempt named-ref witnesses")
+
+
+def _main_tip(repo: str) -> str:
+    ref = _api(f"repos/{repo}/git/ref/heads/main")
+    obj = ref.get("object") or {}
+    sha = obj.get("sha")
+    require(ref.get("ref") == "refs/heads/main" and obj.get("type") == "commit"
+            and isinstance(sha, str) and re.fullmatch(r"[0-9a-f]{40}", sha),
+            "exact named main commit is unavailable")
+    return sha
+
+
+def _verify_pr_refs(repo: str, number: int, pr: dict, head: str, main: str,
+                    merge: str, after_merge: bool) -> None:
+    require(pr.get("base", {}).get("ref") == "main" and pr.get("head", {}).get("sha") == head
+            and pr.get("merged") is after_merge and pr.get("state") == ("closed" if after_merge else "open")
+            and pr.get("merge_commit_sha") == merge, "PR identity or merge state changed")
+    if not after_merge:
+        source = _api(f"repos/{repo}/commits/refs/pull/{number}/head")
+        require(source.get("sha") == head, "live PR head ref differs from reviewed head")
+        live = _api(f"repos/{repo}/commits/refs/pull/{number}/merge")
+        require(live.get("sha") == merge, "live PR merge ref differs from candidate")
+    else:
+        require(main == merge, "resulting main is not the PR merge")
+    require(_main_tip(repo) == main, "main changed while collecting evidence")
+
+
 def collect(pr_number: int, reviewed_head: str, run_id: int, *, candidate_sha: str | None = None,
             after_merge: bool = False, trust_mode: str | None = None) -> dict:
     """Collect run, checkout, PR, Git and repository evidence directly from GitHub."""
@@ -218,11 +268,20 @@ def collect(pr_number: int, reviewed_head: str, run_id: int, *, candidate_sha: s
             and pr.get("state") == ("closed" if after_merge else "open"),
             "PR merge state is unexpected")
     head = pr["head"]["sha"]
-    base = pr["base"]["sha"]
     candidate = candidate_sha if after_merge else pr.get("merge_commit_sha")
     require(isinstance(candidate, str) and re.fullmatch(r"[0-9a-f]{40}", candidate),
             "GitHub did not provide a merge candidate")
-    main = _api(f"repos/{repo}/commits/main")["sha"]
+    main = _main_tip(repo)
+    # The PR API can retain an old base SHA. Before merge, only the current
+    # named main and tested merge object can establish B. After merge, recover
+    # B from the same tested object, never from the now-advanced main tip.
+    commit = _api(f"repos/{repo}/git/commits/{candidate}")
+    parents = [p.get("sha") for p in commit.get("parents", [])]
+    require(commit.get("sha") == candidate and len(parents) == 2
+            and parents[1] == reviewed_head == head, "tested object or ordered parents differ")
+    base = parents[0] if after_merge else main
+    require(parents[0] == base, "tested first parent is not current main")
+    _verify_pr_refs(repo, pr_number, pr, head, main, pr["merge_commit_sha"], after_merge)
     run = _api(f"repos/{repo}/actions/runs/{run_id}")
     require(run.get("path", "").split("@")[0] == ".github/workflows/foundation-integrity.yml",
             "unexpected workflow")
@@ -239,15 +298,23 @@ def collect(pr_number: int, reviewed_head: str, run_id: int, *, candidate_sha: s
     require(relevant and relevant[0].get("id") == run_id, "run is superseded or unavailable")
     require(runs.get("total_count", 0) <= 100, "too many runs to establish latest run")
     attempt = run.get("run_attempt")
-    require(isinstance(attempt, int) and attempt > 0, "run attempt is missing")
+    require(run.get("id") == run_id and type(attempt) is int and attempt > 0,
+            "run identity or attempt is missing")
     jobs_response = _api(f"repos/{repo}/actions/runs/{run_id}/attempts/{attempt}/jobs?per_page=100")
     jobs = jobs_response.get("jobs", [])
     require(jobs_response.get("total_count", 0) == len(jobs), "job list is incomplete")
+    require(all(job.get("run_id") == run_id and job.get("run_attempt") == attempt for job in jobs),
+            "job evidence belongs to another run or attempt")
     by_name = {job.get("name"): job for job in jobs}
     require(len(by_name) == len(jobs), "duplicate job names")
     for name in ("Route CI lanes", "Foundation Smoke", "Foundation Integrity"):
         require(name in by_name and by_name[name].get("status") == "completed"
                 and by_name[name].get("conclusion") == "success", f"{name} did not succeed")
+    witnessed = _has_named_ref_witnesses(by_name)
+    _check_reported_base(pr, base, witnessed)
+    for association in associations:
+        if association.get("number") == pr_number and "base" in association:
+            _check_reported_base(association, base, witnessed)
     aggregate = by_name["Foundation Integrity"]
     check = _api(f"repos/{repo}/check-runs/{aggregate['id']}")
     require(check.get("app", {}).get("slug") == "github-actions"
@@ -271,9 +338,8 @@ def collect(pr_number: int, reviewed_head: str, run_id: int, *, candidate_sha: s
                        f"repos/{repo}/actions/jobs/{job['id']}/logs")
         checkouts.append(checkout_from_log(log))
         job_ids.append(job["id"])
-    commit = _api(f"repos/{repo}/git/commits/{candidate}")
     e = {"pr": pr_number, "head": head, "base": base, "candidate": candidate,
-         "tree": commit["tree"]["sha"], "candidate_parents": [p["sha"] for p in commit["parents"]],
+         "tree": commit["tree"]["sha"], "candidate_parents": parents,
          "current_head": head, "current_base": base, "premerge_main": base if after_merge else main,
          "run_head": run["head_sha"], "run_event": run["event"], "run_pr": pr_number,
          "required_check": {k: check.get(k) for k in ("id", "name", "status", "conclusion")},
@@ -282,21 +348,21 @@ def collect(pr_number: int, reviewed_head: str, run_id: int, *, candidate_sha: s
          "check_suite_id": run["check_suite_id"], "job_ids": job_ids, "jobs": job_evidence}
     if trust_mode == "public-protected":
         e.update(ruleset=ruleset, effective_rules=effective_rules)
+    if witnessed:
+        e["named_ref_witnesses"] = True
     verify_candidate(e)
     fresh_pr = _api(f"repos/{repo}/pulls/{pr_number}")
-    require(fresh_pr["head"]["sha"] == head and fresh_pr["base"]["sha"] == base
-            and fresh_pr.get("merged") is after_merge
-            and fresh_pr.get("state") == ("closed" if after_merge else "open")
-            and fresh_pr.get("merge_commit_sha") == pr.get("merge_commit_sha"),
-            "PR changed while collecting evidence")
+    _check_reported_base(fresh_pr, base, witnessed)
+    _verify_pr_refs(repo, pr_number, fresh_pr, head, main, pr["merge_commit_sha"], after_merge)
     fresh_run = _api(f"repos/{repo}/actions/runs/{run_id}")
-    require(fresh_run.get("run_attempt") == attempt, "workflow was rerun while collecting evidence")
+    require(all(fresh_run.get(k) == run.get(k) for k in
+                ("id", "run_attempt", "head_sha", "check_suite_id", "event", "path")),
+            "workflow identity or attempt changed while collecting evidence")
     fresh_runs = _api(f"repos/{repo}/actions/workflows/foundation-integrity.yml/runs?event=pull_request&head_sha={head}&per_page=100")
     fresh_relevant = [item for item in fresh_runs.get("workflow_runs", [])
                       if (after_merge and not item.get("pull_requests"))
                       or any(p.get("number") == pr_number for p in item.get("pull_requests", []))]
     require(fresh_relevant and fresh_relevant[0].get("id") == run_id, "run was superseded while collecting evidence")
-    require(_api(f"repos/{repo}/commits/main")["sha"] == main, "main changed while collecting evidence")
     fresh_ruleset = _api(f"repos/{repo}/rulesets/24191860") if trust_mode == "public-protected" else None
     fresh_rules = _api_rules(f"repos/{repo}/rules/branches/main") if trust_mode == "public-protected" else None
     verify_trust_mode(trust_mode, _api(f"repos/{repo}"), _api(f"repos/{repo}/branches/main"), fresh_ruleset, fresh_rules)
@@ -305,11 +371,12 @@ def collect(pr_number: int, reviewed_head: str, run_id: int, *, candidate_sha: s
         merge_sha = pr.get("merge_commit_sha")
         require(isinstance(merge_sha, str) and re.fullmatch(r"[0-9a-f]{40}", merge_sha), "missing PR merge SHA")
         merge = _api(f"repos/{repo}/git/commits/{merge_sha}")
+        require(merge.get("sha") == merge_sha, "resulting merge object identity differs")
         parents = [p["sha"] for p in merge["parents"]]
         result = {"method": "merge" if len(parents) == 2 else "unknown", "merge_sha": merge_sha,
                   "main": main, "parents": parents, "tree": merge["tree"]["sha"]}
         verify_result(e, result)
-        require(_api(f"repos/{repo}/commits/main")["sha"] == main, "main changed while verifying result")
+        require(_main_tip(repo) == main, "main changed while verifying result")
         return {"candidate": e, "result": result}
     return e
 
@@ -385,8 +452,8 @@ def collect_native(pr_number: int, reviewed_head: str, run_id: int, *,
     require(ownership in (CODEOWNERS, f"* @{FOUNDER_LOGIN}\n"),
             "base-branch CODEOWNERS must cover every file and itself")
     pr = _api(f"repos/{repo}/pulls/{pr_number}")
-    require(pr["head"]["sha"] == reviewed_head and pr["base"]["sha"] == candidate["base"]
-            and pr.get("merged") is after_merge, "PR changed after CI verification")
+    require(pr.get("number") == pr_number and pr["head"]["sha"] == reviewed_head,
+            "PR changed after CI verification")
     if ownership != CODEOWNERS:
         require(pr_account(pr["user"]) == AGENT_LOGIN,
                 "the previous base-branch CODEOWNERS requires a JC-Agents PR")
@@ -395,6 +462,12 @@ def collect_native(pr_number: int, reviewed_head: str, run_id: int, *,
             "GitHub review pagination is incomplete")
     review = verify_native_review(pr, [r for page in pages for r in page])
     candidate["independent_review"] = {k: review[k] for k in ("id", "commit_id", "html_url", "submitted_at", "user")}
+    current = proof["result"]["merge_sha"] if after_merge else candidate["base"]
+    merge = current if after_merge else candidate["candidate"]
+    fresh_pr = _api(f"repos/{repo}/pulls/{pr_number}")
+    require(fresh_pr.get("user") == pr.get("user"), "PR author changed after CI verification")
+    _check_reported_base(fresh_pr, candidate["base"], candidate.get("named_ref_witnesses") is True)
+    _verify_pr_refs(repo, pr_number, fresh_pr, reviewed_head, current, merge, after_merge)
     # GitHub enforces review threads, latest push approval and all required checks
     # atomically when the ordinary expected-head merge request is made.
     return proof
