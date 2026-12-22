@@ -35,6 +35,50 @@ let step = "launch";
       console.log("PASS: two participants, independent assessment, delivery and refund");
       return;
     }
+    if (process.env.FP005_CASE === "browser_four_meals") {
+      await page.goto(participant);
+      await page.selectOption("#choice", "a");
+      await page.selectOption("#meals", "4");
+      await act(page, "intake");
+      await act(page, "generate");
+
+      // Exact synthetic quantities, asserted against both localized projections.
+      const shopping = [
+        [640, "diced apple", "appelblokkies"],
+        [400, "cooked beans", "gaar bone"],
+        [700, "cooked carrots", "gaar wortels"],
+        [360, "fully cooked chicken", "deurgaar hoender"],
+        [600, "cooked lentils in cooking water", "gaar lensies in kookwater"],
+        [720, "prepared oats", "voorbereide hawermout"],
+        [540, "sliced pear", "peerskyfies"],
+        [800, "baked potato", "gebakte aartappel"],
+        [1050, "cooked rice", "gaar rys"],
+        [450, "yogurt", "jogurt"],
+      ];
+
+      async function verifyWeek(locale, caption, labelColumn) {
+        step = "four-meal document language " + locale;
+        assert.equal(await page.locator("html").getAttribute("lang"), locale);
+        const days = await page.locator(".day").all();
+        assert.equal(days.length, 7);
+        step = "four meals per day " + locale;
+        for (const day of days) assert.equal(await day.locator("li").count(), 4);
+        step = "four-meal shopping list " + locale;
+        const summary = page.getByText(caption, { exact: true });
+        await summary.click();
+        assert.equal(
+          await summary.locator("xpath=..").locator("p").textContent(),
+          shopping.map((row) => row[0] + " g " + row[labelColumn]).join(", "),
+        );
+      }
+
+      await verifyWeek("en", "Shopping list", 1);
+      await act(page, "switch_locale");
+      await page.reload();
+      await verifyWeek("af", "Inkopielys", 2);
+      console.log("PASS: four meals per synthetic day and exact bilingual shopping quantities");
+      return;
+    }
     if(process.env.FP005_CASE==="browser_refund"){
       await page.goto(participant);
       await page.selectOption('#choice','b');

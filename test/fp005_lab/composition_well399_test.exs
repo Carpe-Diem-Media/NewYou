@@ -106,4 +106,11 @@ defmodule FP005Lab.CompositionWell399Test do
     slots = List.replace_at(input.slots, 6, %{last | options: ["b"]})
     assert {:error, :infeasible} = Composition.compose(%{input | slots: slots})
   end
+
+  test "whitespace cannot identify a version even when pins agree" do
+    input = basis()
+
+    assert {:error, :invalid_basis} =
+             Composition.compose(%{input | input_version: " ", pins: %{input.pins | input: " "}})
+  end
 end

@@ -63,4 +63,103 @@ defmodule FP005Lab.CatalogueTest do
     assert {:ok, second} = Catalogue.compose(changed)
     refute first.digest == second.digest
   end
+
+  test "only the exact synthetic catalogue, goal and approved substitution qualify" do
+    input = Catalogue.example(snapshot())
+    [a, b] = input.recipes
+    [ca, cb] = input.composition.catalogue
+
+    for bad <- [
+          %{input | recipes: [a, a]},
+          Map.put(input, :unapproved_override, true),
+          put_in(input.snapshot.locales.af.id, " "),
+          put_in(input, [:snapshot, :locales, :fr], input.snapshot.locales.en),
+          %{input | substitutions: input.substitutions ++ input.substitutions},
+          put_in(input.goal.id, "other"),
+          put_in(input.snapshot.locales.af.id, "en-1"),
+          put_in(input.composition.catalogue, [ca, ca]),
+          put_in(input.composition.catalogue, [ca, %{cb | locales: ["en"]}]),
+          %{
+            input
+            | recipes: [a, %{b | version: "foreign"}],
+              composition: %{input.composition | catalogue: [ca, %{cb | version: "foreign"}]}
+          },
+          put_in(input.composition.pins.input, "foreign")
+          |> put_in([:composition, :input_version], "foreign")
+        ],
+        do: assert({:error, _} = Catalogue.compose(bad))
+  end
+
+  test "display language and unordered options do not change the approved witness" do
+    input = Catalogue.example(snapshot())
+    assert {:ok, w} = Catalogue.compose(input)
+    c = input.composition
+
+    reordered = %{
+      c
+      | locale: "af",
+        slots: Enum.map(Enum.reverse(c.slots), &%{&1 | options: Enum.reverse(&1.options)}),
+        catalogue: Enum.map(Enum.reverse(c.catalogue), &%{&1 | locales: Enum.reverse(&1.locales)})
+    }
+
+    assert {:ok, ^w} =
+             Catalogue.compose(%{
+               input
+               | recipes: Enum.reverse(input.recipes),
+                 composition: reordered
+             })
+  end
+
+  test "an approved alternate retains the authored recipe and exact versions for either option order" do
+    fixture = Catalogue.example(snapshot())
+    primary = %{id: "recipe-a", version: "recipe-a-1"}
+
+    for order <- [["recipe-a", "recipe-b"], ["recipe-b", "recipe-a"]] do
+      input =
+        put_in(fixture.composition.forbidden, ["recipe-a"])
+        |> update_in([:composition, :slots], fn slots ->
+          Enum.map(slots, &%{&1 | options: order})
+        end)
+
+      assert {:ok, witness} = Catalogue.compose(input)
+      assert Enum.all?(witness.provenance.basis.slots, &(Map.get(&1, :primary) == primary))
+      assert Enum.all?(witness.result, &(&1.option == "recipe-b" and &1.version == "recipe-b-1"))
+    end
+  end
+
+  test "option membership and preference do not supply a missing authored primary" do
+    fixture = Catalogue.example(snapshot())
+
+    input =
+      put_in(fixture.composition.preferred, ["recipe-b"])
+      |> update_in([:composition, :slots], fn slots ->
+        Enum.map(slots, &Map.delete(&1, :primary))
+      end)
+
+    assert {:error, :invalid_catalogue} = Catalogue.compose(input)
+  end
+
+  test "a reversed or differently versioned primary cannot grant an alternate" do
+    fixture = Catalogue.example(snapshot())
+
+    reversed = [%{from: "recipe-b", to: "recipe-a", equivalent: true, approved: true}]
+    assert {:error, :invalid_catalogue} = Catalogue.compose(%{fixture | substitutions: reversed})
+
+    for primary <- [
+          %{id: "recipe-b", version: "recipe-b-1"},
+          %{id: "recipe-a", version: "recipe-a-other"}
+        ],
+        order <- [["recipe-a", "recipe-b"], ["recipe-b", "recipe-a"]] do
+      input =
+        update_in(fixture.composition.slots, fn slots ->
+          List.update_at(
+            slots,
+            0,
+            &(&1 |> Map.put(:primary, primary) |> Map.put(:options, order))
+          )
+        end)
+
+      assert {:error, :invalid_catalogue} = Catalogue.compose(input)
+    end
+  end
 end
