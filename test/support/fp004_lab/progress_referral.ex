@@ -1,11 +1,8 @@
 defmodule NewYou.FP004Lab.ProgressReferral do
   @moduledoc """
-  Disposable TEST adapter from a single mixed progress operation to the Health
-  owner. Only the opaque event ID crosses back. The original occurrence time is
-  supplied by the fixture and must be retained on retries, not read from a clock.
-
-  The existing owner enforces authorization, exact replay and disposition in
-  PostgreSQL. Its generic rejection is not evidence that any fact was accepted.
+  Both check-in types reserve the same scoped Progress operation before any
+  Health write. A failed observation rolls back the reservation. Only Health
+  compares clinical values on retries, using the original occurrence time.
   """
 
   alias FP005Lab.ProgressIntent
@@ -17,18 +14,12 @@ defmodule NewYou.FP004Lab.ProgressReferral do
         %DateTime{} = effective_at
       )
       when is_binary(subject) and is_binary(right) and is_binary(plan) and is_binary(entry_id) do
-    input = %{
-      operation_id: operation_id(operation),
-      kind: :observation,
-      effective_at: effective_at,
-      value: fact
-    }
+    id = operation_id(operation)
+    kind = if is_nil(fact), do: :ordinary, else: :mixed
 
-    # Health locks the subject until this outer transaction finishes. A retry
-    # sees both the accepted observation and its original Progress intent.
     save = fn ->
-      with {:ok, %{id: receipt}} <- FP004Lab.write(subject, credentials, input) do
-        ProgressIntent.reconcile(receipt, period, value)
+      with :ok <- ProgressIntent.reconcile(id, kind, period, value) do
+        observe(subject, credentials, id, effective_at, fact)
       end
     end
 
@@ -40,6 +31,16 @@ defmodule NewYou.FP004Lab.ProgressReferral do
   end
 
   def accept(_, _, _), do: {:error, :referral_failed}
+
+  defp observe(_, _, _, _, nil), do: {:ok, nil}
+
+  defp observe(subject, credentials, id, effective_at, fact) do
+    input = %{operation_id: id, kind: :observation, effective_at: effective_at, value: fact}
+
+    with {:ok, %{id: receipt}} <- FP004Lab.write(subject, credentials, input) do
+      {:ok, receipt}
+    end
+  end
 
   # An application-defined UUIDv8 names the operation, not the data: retries use
   # the same ID across processes; changing the fact must *not* change the ID.

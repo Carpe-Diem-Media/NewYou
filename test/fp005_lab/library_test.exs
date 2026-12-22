@@ -72,10 +72,14 @@ defmodule FP005Lab.LibraryTest do
   test "an ordinary progress-only entry and its replay need no Health referral" do
     {:ok, original} = Library.new(delivery())
     entry = %{id: "ordinary", period: :weekly, value: "helpful"}
-    no_referral = fn _ -> flunk("ordinary progress invoked Health") end
 
-    assert {:ok, state} = Library.record(original, "alice", authority(), entry, no_referral)
-    assert {:ok, ^state} = Library.record(state, "alice", authority(), entry, no_referral)
+    progress_owner = fn
+      {{:progress, "alice", "right", "digest", "ordinary"}, :weekly, "helpful", nil} -> {:ok, nil}
+      _ -> flunk("ordinary progress sent a Health fact")
+    end
+
+    assert {:ok, state} = Library.record(original, "alice", authority(), entry, progress_owner)
+    assert {:ok, ^state} = Library.record(state, "alice", authority(), entry, progress_owner)
     assert {:ok, [^entry]} = Library.progress(state, "alice", authority())
     assert state.evidence == [{:progress_recorded, "ordinary"}]
   end

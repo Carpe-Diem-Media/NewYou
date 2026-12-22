@@ -14,7 +14,7 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
         System.fetch_env!("NEWYOU_DISPOSABLE_TEST_ID")
 
         create table(:fp005_lab_progress_intents, primary_key: false) do
-          add :health_receipt, references(:fp004_lab_events, type: :uuid), primary_key: true
+          add :operation_id, :uuid, primary_key: true
           add :intent, :binary, null: false
         end
       end
@@ -38,7 +38,7 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
       Fixture.subject()
     end
 
-    test "lost progress acknowledgement reconciles to one persisted Health observation", c do
+    defp check_in(c) do
       delivery = %{
         subject: c.subject,
         right: c.credentials.right,
@@ -52,9 +52,46 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
       owner = &ProgressReferral.accept(&1, c.credentials, c.input.effective_at)
       {:ok, original} = Library.new(delivery)
 
+      {original, authority, entry, owner}
+    end
+
+    test "a rejected observation leaves the operation available for ordinary progress", c do
+      {original, authority, mixed, owner} = check_in(c)
+      rejected = %{mixed | health_fact: "invalid"}
+
+      assert {:error, :referral_failed} =
+               Library.record(original, c.subject, authority, rejected, owner)
+
+      ordinary = Map.delete(mixed, :health_fact)
+      assert {:ok, _} = Library.record(original, c.subject, authority, ordinary, owner)
+      assert {:ok, []} = FP004Lab.history(c.subject, c.credentials)
+    end
+
+    test "ordinary progress cannot become a mixed entry on retry", c do
+      {original, authority, mixed, owner} = check_in(c)
+      ordinary = Map.delete(mixed, :health_fact)
+      assert {:ok, saved} = Library.record(original, c.subject, authority, ordinary, owner)
+      assert {:ok, ^saved} = Library.record(original, c.subject, authority, ordinary, owner)
+
+      for state <- [original, saved] do
+        assert {:error, :conflict} = Library.record(state, c.subject, authority, mixed, owner)
+      end
+
+      assert {:ok, []} = FP004Lab.history(c.subject, c.credentials)
+    end
+
+    test "lost progress acknowledgement reconciles to one persisted Health observation", c do
+      {original, authority, entry, owner} = check_in(c)
+
       # The Health write succeeded but the progress process did not retain its
       # returned state. Retrying the original command must not create another.
-      assert {:ok, _lost} = Library.record(original, c.subject, authority, entry, owner)
+      assert {:ok, saved} = Library.record(original, c.subject, authority, entry, owner)
+
+      ordinary = Map.delete(entry, :health_fact)
+
+      for state <- [original, saved] do
+        assert {:error, :conflict} = Library.record(state, c.subject, authority, ordinary, owner)
+      end
 
       for changed <- [%{entry | value: "other"}, %{entry | period: :weekly}] do
         assert {:error, :conflict} =

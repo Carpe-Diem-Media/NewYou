@@ -8,8 +8,8 @@ end
 
 defmodule FP005Lab.ProgressIntent do
   @moduledoc """
-  Disposable TEST replay binding for the behavioural part of a mixed check-in.
-  Health owns the observation and returns the same event ID on an exact retry.
+  Disposable TEST replay binding for ordinary and mixed progress. Only the
+  submission type and behavioural fields contribute to the intent digest.
   """
   use Ash.Resource,
     otp_app: :new_you,
@@ -30,7 +30,11 @@ defmodule FP005Lab.ProgressIntent do
 
     create :record do
       public? false
-      accept [:health_receipt, :intent]
+      accept [:operation_id, :intent]
+      upsert? true
+      upsert_fields []
+      upsert_condition expr(false)
+      return_skipped_upsert? true
     end
   end
 
@@ -41,29 +45,18 @@ defmodule FP005Lab.ProgressIntent do
   end
 
   attributes do
-    attribute :health_receipt, :uuid, primary_key?: true, allow_nil?: false, public?: false
+    attribute :operation_id, :uuid, primary_key?: true, allow_nil?: false, public?: false
     attribute :intent, :binary, allow_nil?: false, public?: false, sensitive?: true
   end
 
-  def reconcile(receipt, period, value) do
-    intent = :crypto.hash(:sha256, :erlang.term_to_binary({period, value}))
+  def reconcile(operation_id, kind, period, value) do
+    intent = :crypto.hash(:sha256, :erlang.term_to_binary({kind, period, value}))
+    attrs = %{operation_id: operation_id, intent: intent}
 
-    case Ash.get(__MODULE__, receipt, authorize?: false, not_found_error?: false) do
-      {:ok, nil} ->
-        attrs = %{health_receipt: receipt, intent: intent}
-
-        with {:ok, _} <- Ash.create(__MODULE__, attrs, action: :record, authorize?: false) do
-          {:ok, receipt}
-        end
-
-      {:ok, %{intent: ^intent}} ->
-        {:ok, receipt}
-
-      {:ok, %__MODULE__{}} ->
-        :conflict
-
-      {:error, _} = error ->
-        error
+    case Ash.create(__MODULE__, attrs, action: :record, authorize?: false) do
+      {:ok, %{intent: ^intent}} -> :ok
+      {:ok, %__MODULE__{}} -> :conflict
+      {:error, _} = error -> error
     end
   end
 end

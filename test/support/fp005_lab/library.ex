@@ -98,11 +98,11 @@ defmodule FP005Lab.Library do
     end
   end
 
-  defp reconcile(state, entry, _owner) do
+  defp reconcile(state, entry, owner) do
     case Map.fetch(state.entries, entry.id) do
       {:ok, ^entry} -> {:ok, state}
       {:ok, _} -> {:error, :conflict}
-      :error -> put_entry(state, entry, false)
+      :error -> refer(state, entry, nil, owner, nil)
     end
   end
 
@@ -111,16 +111,27 @@ defmodule FP005Lab.Library do
   defp refer(%{delivery: delivery} = state, entry, fact, owner, previous) do
     operation = {:progress, delivery.subject, delivery.right, delivery.plan, entry.id}
 
-    with {:ok, receipt} <- owner.({operation, entry.period, entry.value, fact}),
-         {:ok, ^receipt} <- Ecto.UUID.cast(receipt) do
-      case previous do
-        nil -> put_entry(state, Map.put(entry, :health_receipt, receipt), true)
-        ^receipt -> {:ok, state}
-        _ -> {:error, :conflict}
-      end
-    else
+    case owner.({operation, entry.period, entry.value, fact}) do
+      {:ok, nil} when is_nil(fact) -> put_entry(state, entry, false)
+      {:ok, receipt} when is_binary(fact) -> accept_receipt(state, entry, receipt, previous)
       {:error, :conflict} -> {:error, :conflict}
       _ -> {:error, :referral_failed}
+    end
+  end
+
+  defp accept_receipt(state, entry, receipt, previous) do
+    case Ecto.UUID.cast(receipt) do
+      {:ok, ^receipt} when is_nil(previous) ->
+        put_entry(state, Map.put(entry, :health_receipt, receipt), true)
+
+      {:ok, ^receipt} when previous == receipt ->
+        {:ok, state}
+
+      {:ok, ^receipt} ->
+        {:error, :conflict}
+
+      _ ->
+        {:error, :referral_failed}
     end
   end
 
