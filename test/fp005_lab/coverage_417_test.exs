@@ -49,12 +49,15 @@ defmodule FP005Lab.Coverage417Test do
   end
 
   test "matching obligation with a different component or amount remains owed" do
+    qualification = {:fp005_terminal_fixture, :case_a, @plan}
+    commitment = {:commerce_commit_fixture, :obligation_a, @plan}
+
     for plan <- [
           {:original_purchase_a, :other_plan_line, :zar, 7_000},
           {:original_purchase_a, :plan_line_a, :zar, 7_001}
         ] do
       receipt = {:commerce_settled_fixture, :obligation_a, plan}
-      assert Remedy.settlement(:case_a, [receipt]) == {:owed, @plan}
+      assert Remedy.settlement(qualification, commitment, [receipt]) == {:owed, @plan}
     end
   end
 end
