@@ -278,7 +278,6 @@ defmodule NewYou.FP004Lab.Protocol do
          true <- future?(s, v.expires_at) do
       {:ok, d}
     else
-      {:error, :denied} -> {:error, :denied}
       {:error, _} -> {:error, :technical_failure}
       _ -> {:error, :denied}
     end
