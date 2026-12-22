@@ -52,10 +52,8 @@ defmodule FP005Lab.Library do
              value != "" and is_function(owner, 1) do
     cond do
       not allowed?(state, actor, authority) -> {:error, :denied}
-      Map.get(state.entries, id) == entry -> {:ok, state}
-      Map.has_key?(state.entries, id) -> {:error, :conflict}
       not valid_entry?(entry) -> {:error, :invalid_entry}
-      true -> save(state, entry, owner)
+      true -> reconcile(state, entry, owner)
     end
   end
 
@@ -83,16 +81,45 @@ defmodule FP005Lab.Library do
          (is_binary(entry.health_fact) and entry.health_fact != ""))
   end
 
-  defp save(state, entry, owner) do
-    case Map.fetch(entry, :health_fact) do
-      :error ->
-        put_entry(state, entry, false)
+  defp reconcile(state, %{health_fact: fact} = entry, owner) do
+    progress = Map.delete(entry, :health_fact)
 
-      {:ok, fact} ->
-        case owner.(fact) do
-          :accepted -> put_entry(state, entry, true)
-          _ -> {:error, :referral_failed}
-        end
+    case Map.get(state.entries, entry.id) do
+      nil ->
+        refer(state, progress, fact, owner, nil)
+
+      %{health_receipt: receipt} = saved ->
+        if Map.delete(saved, :health_receipt) == progress,
+          do: refer(state, progress, fact, owner, receipt),
+          else: {:error, :conflict}
+
+      _ ->
+        {:error, :conflict}
+    end
+  end
+
+  defp reconcile(state, entry, _owner) do
+    case Map.fetch(state.entries, entry.id) do
+      {:ok, ^entry} -> {:ok, state}
+      {:ok, _} -> {:error, :conflict}
+      :error -> put_entry(state, entry, false)
+    end
+  end
+
+  # Only Health can compare the Health part of a retry. Progress never keeps the
+  # value or a derivative of it, and cannot treat a failed recheck as success.
+  defp refer(%{delivery: delivery} = state, entry, fact, owner, previous) do
+    operation = {:progress, delivery.subject, delivery.right, delivery.plan, entry.id}
+
+    with {:ok, receipt} <- owner.({operation, fact}),
+         {:ok, ^receipt} <- Ecto.UUID.cast(receipt) do
+      case previous do
+        nil -> put_entry(state, Map.put(entry, :health_receipt, receipt), true)
+        ^receipt -> {:ok, state}
+        _ -> {:error, :conflict}
+      end
+    else
+      _ -> {:error, :referral_failed}
     end
   end
 

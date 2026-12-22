@@ -38,21 +38,42 @@ defmodule FP005Lab.LibraryTest do
              Library.read(state, "alice", authority(), [%{snapshot() | current: false}], :af, :kj)
   end
 
-  test "private progress deduplicates retries and routes a health fact to its owner" do
-    {:ok, state} = Library.new(delivery())
-    entry = %{id: "entry", period: :daily, value: "helpful", health_fact: "fact-ref"}
-    owner = fn "fact-ref" -> :accepted end
-    assert {:ok, state} = Library.record(state, "alice", authority(), entry, owner)
-    assert {:ok, same} = Library.record(state, "alice", authority(), entry, owner)
-    assert same == state
+  test "mixed progress keeps only an owner receipt and reconciles an exact retry" do
+    {:ok, original} = Library.new(delivery())
+    entry = %{id: "entry", period: :daily, value: "helpful", health_fact: "synthetic-a"}
+    receipt = "8ec55995-6e65-4f5b-8133-288117478682"
+    expected = %{id: "entry", period: :daily, value: "helpful", health_receipt: receipt}
+
+    owner = fn
+      {{:progress, "alice", "right", "digest", "entry"}, "synthetic-a"} ->
+        send(self(), :reconciled_with_owner)
+        {:ok, receipt}
+    end
+
+    assert {:ok, state} = Library.record(original, "alice", authority(), entry, owner)
+    assert_received :reconciled_with_owner
+    assert {:ok, ^state} = Library.record(state, "alice", authority(), entry, owner)
+    assert_received :reconciled_with_owner
 
     assert {:error, :conflict} =
              Library.record(state, "alice", authority(), %{entry | value: "other"}, owner)
 
-    assert {:ok, [^entry]} = Library.progress(state, "alice", authority())
+    assert state.entries == %{"entry" => expected}
+    assert {:ok, [^expected]} = Library.progress(state, "alice", authority())
     assert {:error, :denied} = Library.progress(state, "bob", authority())
     assert state.delivery == delivery()
     assert state.evidence == [{:progress_recorded, "entry"}, {:safety_referred, "entry"}]
+  end
+
+  test "an ordinary progress-only entry and its replay need no Health referral" do
+    {:ok, original} = Library.new(delivery())
+    entry = %{id: "ordinary", period: :weekly, value: "helpful"}
+    no_referral = fn _ -> flunk("ordinary progress invoked Health") end
+
+    assert {:ok, state} = Library.record(original, "alice", authority(), entry, no_referral)
+    assert {:ok, ^state} = Library.record(state, "alice", authority(), entry, no_referral)
+    assert {:ok, [^entry]} = Library.progress(state, "alice", authority())
+    assert state.evidence == [{:progress_recorded, "ordinary"}]
   end
 
   test "failed owner referral is not reported as a complete save" do
