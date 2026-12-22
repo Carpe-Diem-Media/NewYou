@@ -3,7 +3,7 @@ if System.get_env("FP005_WORKSPACE") == "1" do
 
   defmodule FP005Lab.WorkspaceTest do
     use ExUnit.Case, async: false
-    alias FP005Lab.{Workspace, Demo}
+    alias FP005Lab.{Workspace, WorkspaceStore, Demo}
 
     setup_all do
       Demo.migrate()
@@ -236,6 +236,8 @@ if System.get_env("FP005_WORKSPACE") == "1" do
         assert {:ok, _} = Workspace.command(ctx, :participant, 1, %{"action" => "generate"})
         assert {:ok, %{status: :delivered, days: days}} = Workspace.view(ctx, :participant)
         assert length(days) == 7 and Enum.all?(days, &(length(&1.meals) == 3))
+        assert {:ok, original_meals} = meal_identity(ctx)
+        assert original_meals == expected_meals("recipe-a", "recipe-b")
         assert {:error, _} = Workspace.command(ctx, :participant, 2, %{"action" => "refund"})
         assert {:error, _} = Workspace.view(%{ctx | subject: Ecto.UUID.generate()}, :participant)
 
@@ -251,11 +253,16 @@ if System.get_env("FP005_WORKSPACE") == "1" do
         assert {:ok, %{status: :active, locale: :af, unit: :kcal, entries: 1}} =
                  Workspace.view(ctx, :participant)
 
+        assert {:ok, ^original_meals} = meal_identity(ctx)
         assert {:error, _} = Workspace.command(ctx, :participant, 8, %{"action" => "regenerate"})
         assert {:ok, 9} = Workspace.command(ctx, :participant, 8, %{"action" => "reassess"})
         assert {:ok, 10} = Workspace.command(ctx, :participant, 9, %{"action" => "regenerate"})
-        assert {:ok, %{history_count: 2, days: new_days}} = Workspace.view(ctx, :participant)
-        refute hd(new_days).meals == hd(days).meals
+
+        assert {:ok, %{history_count: 2, locale: :af, unit: :kcal}} =
+                 Workspace.view(ctx, :participant)
+
+        assert {:ok, replacement_meals} = meal_identity(ctx)
+        assert replacement_meals == expected_meals("recipe-b", "recipe-a")
         assert {:error, _} = Workspace.command(ctx, :participant, 10, %{"action" => "regenerate"})
         assert {:ok, _} = Workspace.command(ctx, :publisher, 10, %{"action" => "withdraw"})
         assert {:ok, %{status: :withdrawn, days: []}} = Workspace.view(ctx, :participant)
@@ -266,6 +273,20 @@ if System.get_env("FP005_WORKSPACE") == "1" do
                    "rating" => "hard"
                  })
       end
+    end
+
+    defp meal_identity(ctx) do
+      WorkspaceStore.run(ctx, :read, fn state, _version ->
+        {:ok,
+         Enum.map(state.lifecycle.library.delivery.result, &{&1.slot, &1.option, &1.version})}
+      end)
+    end
+
+    defp expected_meals(odd, even) do
+      Enum.map(1..7, fn slot ->
+        recipe = if rem(slot, 2) == 0, do: even, else: odd
+        {slot, recipe, recipe <> "-1"}
+      end)
     end
   end
 end
