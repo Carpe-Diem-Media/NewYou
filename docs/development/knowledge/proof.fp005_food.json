@@ -6,7 +6,7 @@
     "WELL-435"
   ],
   "implementation_revision": {
-    "git_sha": "101cb29f52dfa5b3fed10e47ffcfe9709ef05391",
+    "git_sha": "26f58f594570553d92674ac3e95ceb7d3af221fb",
     "semantics": "TEST-only ingestion, review, calculated meals, product discovery and current-use checks above the paid recovery experiment."
   },
   "authoritative_domain": "Plans & Nutrition owns the plan snapshot. FP005Lab.FoodDomain holds disposable evidence only.",
@@ -290,7 +290,7 @@
         "only a new request can use material reapproval; technical failure can retry",
         "discovery never edits a reviewed source or resolves an ambiguous barcode automatically"
       ],
-      "proves": "Technical unavailability preserves the same request; a selected material withdrawal and reapproval invalidate the old request without a receipt, fulfilment or additional retry. A new request can fulfil on the same held right after revalidation. Withdrawal of an excluded ingredient does not block that delivery. An already fulfilled edition retains its receipt across suppression and reapproval. Discovery links retain their original approval revision without becoming calculation inputs.",
+      "proves": "Technical unavailability preserves the same request; a selected material withdrawal and reapproval invalidate the old request without a receipt, fulfilment or additional retry. A new request can fulfil on the same held right after revalidation. Withdrawal of an excluded ingredient does not block that delivery. An already fulfilled edition retains its receipt across suppression and reapproval. Discovery links retain their original approval revision without becoming calculation inputs. A fresh request preserves the prior request\u2019s exact food IDs and approval revisions together and stale review commands remain refused.",
       "limits": "Synthetic LAB only. Food and worker database scenarios require separate owned disposable runs; this does not establish native policy, release readiness, or concurrent interleavings.",
       "source_ids": [
         "food_source-test"
@@ -425,13 +425,13 @@
       "id": "workspace",
       "path": "test/support/fp005_lab/workspace.ex",
       "symbol": "defp compose(s, ctx, preferred, scope",
-      "sha256": "068e3d058bffdd7c7f7e763ed2f3dad94aff00f78bfa28da5737a9282b26f4fd"
+      "sha256": "2663b86d2c0ba60e636b8b9f37e9c4ea92763b14a4fcd4e0db1eb092dcda8917"
     },
     {
       "id": "current",
       "path": "test/support/fp005_lab/workspace.ex",
       "symbol": "defp current_basis",
-      "sha256": "068e3d058bffdd7c7f7e763ed2f3dad94aff00f78bfa28da5737a9282b26f4fd"
+      "sha256": "2663b86d2c0ba60e636b8b9f37e9c4ea92763b14a4fcd4e0db1eb092dcda8917"
     },
     {
       "id": "locking",
@@ -473,7 +473,7 @@
       "id": "food_source-test",
       "path": "test/fp005_lab/food_source_test.exs",
       "symbol": "only a new request can use material reapproval; technical failure can retry",
-      "sha256": "60c53de01890e647f92747e488bbfaa815c85649076a3da94b7ad9d229053a55"
+      "sha256": "adfdd2592764dc5dfe8aade78eacc4abdab1cd5565f968b99d8d4bc7a5b111a5"
     },
     {
       "id": "food_import-test",
