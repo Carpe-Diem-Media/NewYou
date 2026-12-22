@@ -111,7 +111,7 @@ defmodule FP005Lab.Library do
   defp refer(%{delivery: delivery} = state, entry, fact, owner, previous) do
     operation = {:progress, delivery.subject, delivery.right, delivery.plan, entry.id}
 
-    with {:ok, receipt} <- owner.({operation, fact}),
+    with {:ok, receipt} <- owner.({operation, entry.period, entry.value, fact}),
          {:ok, ^receipt} <- Ecto.UUID.cast(receipt) do
       case previous do
         nil -> put_entry(state, Map.put(entry, :health_receipt, receipt), true)
@@ -119,6 +119,7 @@ defmodule FP005Lab.Library do
         _ -> {:error, :conflict}
       end
     else
+      {:error, :conflict} -> {:error, :conflict}
       _ -> {:error, :referral_failed}
     end
   end
@@ -126,7 +127,7 @@ defmodule FP005Lab.Library do
   defp put_entry(state, entry, referred?) do
     evidence =
       [{:progress_recorded, entry.id}] ++
-        if(referred?, do: [{:safety_referred, entry.id}], else: [])
+        if(referred?, do: [{:health_observation_accepted, entry.id}], else: [])
 
     {:ok,
      %{

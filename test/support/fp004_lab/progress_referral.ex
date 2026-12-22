@@ -8,10 +8,11 @@ defmodule NewYou.FP004Lab.ProgressReferral do
   PostgreSQL. Its generic rejection is not evidence that any fact was accepted.
   """
 
+  alias FP005Lab.ProgressIntent
   alias NewYou.FP004Lab
 
   def accept(
-        {{:progress, subject, right, plan, entry_id} = operation, fact},
+        {{:progress, subject, right, plan, entry_id} = operation, period, value, fact},
         %{right: right} = credentials,
         %DateTime{} = effective_at
       )
@@ -23,8 +24,17 @@ defmodule NewYou.FP004Lab.ProgressReferral do
       value: fact
     }
 
-    case FP004Lab.write(subject, credentials, input) do
-      {:ok, %{id: receipt}} -> {:ok, receipt}
+    # Health locks the subject until this outer transaction finishes. A retry
+    # sees both the accepted observation and its original Progress intent.
+    save = fn ->
+      with {:ok, %{id: receipt}} <- FP004Lab.write(subject, credentials, input) do
+        ProgressIntent.reconcile(receipt, period, value)
+      end
+    end
+
+    case Ash.transact(ProgressIntent, save) do
+      {:ok, {:ok, receipt}} -> {:ok, receipt}
+      {:ok, :conflict} -> {:error, :conflict}
       _ -> {:error, :referral_failed}
     end
   end

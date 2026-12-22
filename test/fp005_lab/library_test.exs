@@ -45,7 +45,7 @@ defmodule FP005Lab.LibraryTest do
     expected = %{id: "entry", period: :daily, value: "helpful", health_receipt: receipt}
 
     owner = fn
-      {{:progress, "alice", "right", "digest", "entry"}, "synthetic-a"} ->
+      {{:progress, "alice", "right", "digest", "entry"}, :daily, "helpful", "synthetic-a"} ->
         send(self(), :reconciled_with_owner)
         {:ok, receipt}
     end
@@ -62,7 +62,11 @@ defmodule FP005Lab.LibraryTest do
     assert {:ok, [^expected]} = Library.progress(state, "alice", authority())
     assert {:error, :denied} = Library.progress(state, "bob", authority())
     assert state.delivery == delivery()
-    assert state.evidence == [{:progress_recorded, "entry"}, {:safety_referred, "entry"}]
+
+    assert state.evidence == [
+             {:progress_recorded, "entry"},
+             {:health_observation_accepted, "entry"}
+           ]
   end
 
   test "an ordinary progress-only entry and its replay need no Health referral" do

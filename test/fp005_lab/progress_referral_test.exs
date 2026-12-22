@@ -7,8 +7,30 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
     alias NewYou.{FP004Lab, Repo}
     alias NewYou.FP004Lab.{Fixture, ProgressReferral}
 
+    defmodule Migration do
+      use Ecto.Migration
+
+      def change do
+        System.fetch_env!("NEWYOU_DISPOSABLE_TEST_ID")
+
+        create table(:fp005_lab_progress_intents, primary_key: false) do
+          add :health_receipt, references(:fp004_lab_events, type: :uuid), primary_key: true
+          add :intent, :binary, null: false
+        end
+      end
+    end
+
     setup_all do
-      Fixture.migrate()
+      :ok = Fixture.migrate()
+      Sandbox.mode(Repo, :auto)
+
+      try do
+        result = Ecto.Migrator.up(Repo, 20_261_222_000_479, Migration, log: false)
+        true = result in [:ok, :already_up]
+        :ok
+      after
+        Sandbox.mode(Repo, :manual)
+      end
     end
 
     setup do
@@ -33,6 +55,12 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
       # The Health write succeeded but the progress process did not retain its
       # returned state. Retrying the original command must not create another.
       assert {:ok, _lost} = Library.record(original, c.subject, authority, entry, owner)
+
+      for changed <- [%{entry | value: "other"}, %{entry | period: :weekly}] do
+        assert {:error, :conflict} =
+                 Library.record(original, c.subject, authority, changed, owner)
+      end
+
       assert {:ok, state} = Library.record(original, c.subject, authority, entry, owner)
       assert {:ok, ^state} = Library.record(state, c.subject, authority, entry, owner)
 
