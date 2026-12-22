@@ -9,7 +9,7 @@
     "WELL-345"
   ],
   "implementation_revision": {
-    "git_sha": "e4799221f893d393e536b85e6b67afa465790461",
+    "git_sha": "d1a7c0ddd940a010d53eb8de148fc9db3e53ff92",
     "semantics": "FP-003 VS-03 T01\u2013T03. TEST only. DEC-330/331 preserve the original deadline and leave ordinary refunds open after first save."
   },
   "sources": [
@@ -209,13 +209,13 @@
       "id": "participant_transport",
       "path": "lib/new_you_web/assessment_journey_transport.ex",
       "symbol": "def choice(",
-      "sha256": "2bf9f4490e092d80b529e2e85315b92ee2c710245a335c4e72b89b3a33dd3b83"
+      "sha256": "6c1bf4b3646c2b5b93d351da7ad8a0dc12bb7ca712e80be6b44dc002c2aa1730"
     },
     {
       "id": "participant_live",
       "path": "lib/new_you_web/live/assessment_journey_live.ex",
       "symbol": "defp current_screen",
-      "sha256": "d9e1e9049ae07a3d7393846bdae8ec18948336f5ed916e9c7d1b9a3b76822e64"
+      "sha256": "019111e22e3e031b3de70ba0f3870b2d98e63ab8db8cc1721e0a6e4cdf900de4"
     },
     {
       "id": "participant_copy",
@@ -227,13 +227,13 @@
       "id": "participant_test",
       "path": "test/new_you_web/live/assessment_journey_live_test.exs",
       "symbol": "LiveView waits for the independent committed owner edit",
-      "sha256": "2ae97dd406b5cd77127aa8390a73359b362d302f1b29aa24e969e54d4eef415e"
+      "sha256": "965dcfa595a0a61f0281d88dddd1f0de408e7c79638e19d89324efc704c59604"
     },
     {
       "id": "participant_browser",
       "path": "test/assets/assessment_journey_browser.mjs",
       "symbol": "save reply loss after durable write",
-      "sha256": "efb325a474c45b94b82e26fb0d24166c3ab9f2bf7779d3424df484ca3dd5dc3a"
+      "sha256": "472509236a49c1063f7eef9d9ae223e635e568600aae042f20a87ae71b13dc80"
     },
     {
       "id": "participant_driver",
@@ -1204,7 +1204,7 @@
   },
   "proof_limitations": [
     "Independent AC082, exact hosted CI and resulting-main review remain open. No release, real participants/providers, final submission, scoring or consumption.",
-    "The local Chrome proof covers password sign-in, overdue Home settlement, Start denial and recovery, keyboard Back/Next focus, one narrow text-zoom check and fresh-browser resume on a separate BEAM in both languages. Two empty saves on the same question each focus its linked validation error and leave durable progress unchanged. After a dropped acknowledgement and same-tab reload, Back to Home prompts on each attempt. Keep editing and Go to Home preserve the pending notice. An authorized progress check clears it and restores direct Home navigation. This proof covers synthetic TEST only.",
+    "The local Chrome proof covers password sign-in, overdue Home settlement, Start denial and recovery, keyboard Back/Next focus, one narrow text-zoom check and fresh-browser resume on a separate BEAM in both languages. Two empty saves on the same question each focus its linked validation error and leave durable progress unchanged. After a dropped acknowledgement, the same-tab hard reload preserves the existing uncertainty and Home warning even if the first owner read is unavailable. A fresh history entry does not borrow the marker. This display hint never selects an attempt or acknowledges a save. Keep editing and Go to Home preserve the pending notice. An authorized progress check clears it and restores direct Home navigation. This proof covers synthetic TEST only.",
     "T03 author evidence uses FP-003_DELIVERY_v1.0.0.zip (SHA-256 7f235248296121c97610df2ab2a8479ad016b90a240222015a74b629bfac6389), member slices/FP-003-VS-03/tickets/FP-003-VS-03-T03_PROOF.md (SHA-256 cf431310ddde6405e57b736b527f41fbb2458234eab5f18cc70a2b7075f5d5a0). Its local rows are AC-050, AC-052 and AC-067. DEC-330 fixes the original deadline and DEC-331 retains ordinary refund eligibility after first save.",
     "FI-02/AC-002 and FI-03/AC-003 have participant evidence for stale tabs, replacement attempts, the gift payer and purpose denial. FI-06/AC-008 has independent database contention, lost reply and separate-BEAM browser resume. FI-07/AC-010 and FI-08/AC-012 have ordinary input rejection, the original claim and an absent final-submit route. FI-09/AC-023 and FI-12/AC-041 have original-deadline, expiry and repeated Home reads. FI-10/AC-034 uses the approved WELL-345 v0.2 table and the two browser locales. FI-13/AC-043 covers returned HTTP requests, observed LiveView save and validation diagnostics. FI-18/AC-074 covers partial resume and the absent submission route.",
     "FI-01/AC-001, FI-04/AC-006, FI-05/AC-007, FI-11/AC-036, FI-14/AC-061, FI-15/AC-066, FI-16/AC-069 and FI-17/AC-070 also have owner-level requirements. The attempts tests exercise eligibility, retirement, irreversible withdrawal/deletion, technical failure, optional feedback and inbox authority. The participant cases cover signed-out controls and owner-only Home. These observations do not establish every first-introduction route, contender or interruption witness. FI-19/AC-082 requires a separate independent receipt on the exact candidate."
