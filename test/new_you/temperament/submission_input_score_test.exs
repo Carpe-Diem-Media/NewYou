@@ -38,6 +38,32 @@ defmodule NewYou.Temperament.SubmissionInputScoreTest do
     assert {:ok, ^result} = calculate(c)
   end
 
+  test "the same option IDs score against their own question mappings", %{row: row} do
+    bank = method(3)
+
+    # In q1, o1 contributes to a and o2 to b. Only q2 reverses that
+    # association. Labels, option IDs and unit weights stay unchanged.
+    subject =
+      bank.subject
+      |> put_in(["questions", "q2", "options", "o1", "contributions"], %{"b" => 1})
+      |> put_in(["questions", "q2", "options", "o2", "contributions"], %{"a" => 1})
+
+    {:ok, pin} = CandidatePackage.validate(subject)
+    binding = %{bank.binding | digest: pin}
+    swapped = %{row.answers | "q1" => "o2", "q2" => "o1"}
+
+    # The selected option IDs have identical frequencies in both revisions.
+    # Only their association with q1 and q2 determines the different totals.
+    for locale <- ["en", "af"] do
+      first = %{row | locale: locale}
+      second = %{first | answers: swapped, revision: first.revision + 1}
+      assert {:ok, before} = calculate(%{subject: subject, binding: binding, row: first})
+      assert {:ok, after_edit} = calculate(%{subject: subject, binding: binding, row: second})
+      assert before.distribution.raw == %{"a" => 3, "b" => 0, "c" => 1, "d" => 0}
+      assert after_edit.distribution.raw == %{"a" => 1, "b" => 2, "c" => 1, "d" => 0}
+    end
+  end
+
   test "matching EN and AF semantic choices and optional feedback give the same result", c do
     assert {:ok, result} = calculate(c)
     assert {:ok, ^result} = calculate(%{c | row: %{c.row | locale: "af", feedback: true}})
