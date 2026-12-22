@@ -39,7 +39,9 @@ if System.get_env("FP005_FIRST_DAY_PROOF") == "1" do
               {:error, :discarded_confirmation}
             end,
             nil,
-            %{type: :custom, metadata: %{}}, rollback_on_error?: true)
+            %{type: :custom, metadata: %{}},
+            rollback_on_error?: true
+          )
 
         assert {:error, :discarded_confirmation} = rollback
         assert {:ok, %{revision: 3, occurrence: :unknown}} = Workspace.proof_first_day(ctx)
