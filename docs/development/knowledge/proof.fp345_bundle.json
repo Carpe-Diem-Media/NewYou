@@ -6,8 +6,8 @@
     "WELL-436"
   ],
   "implementation_revision": {
-    "git_sha": "c1c39b6beb8d04f4a4d885770cd01f3203691317",
-    "semantics": "Overlay and TEST fixtures only. The branch contains no changes to application code or production migrations."
+    "git_sha": "ce3b4b27da252948cbdd69356844fb2c0135e4b0",
+    "semantics": "Overlay and TEST fixtures only. An explicit local #467 correction supplies neutral provenance; no ranked score chooses a recipe. The catalogue owns initial fixture selection. No changes to application code or production migrations."
   },
   "authoritative_domain": "Plans & Nutrition owns the plan. The disposable WorkspaceStore records the fixture journey.",
   "collaborating_domains": [
@@ -72,7 +72,7 @@
         "New workspace version or error"
       ],
       "side_effects": [
-        "Store the current attempt, method, locale, revision and fictional menu preference."
+        "Store only current attempt, method, locale and exact revision. No assessment-derived recipe preference."
       ],
       "caller_constraints": [
         "Opt-in overlay only. The subject and purchase must match the authorized attempt."
@@ -120,7 +120,7 @@
   ],
   "request_flow": [
     {
-      "summary": "Assemble the draft sources, deliver a synthetic Bundle, save and review the recipient’s answers, attach a scorable revision and complete expanded intake. Check the current basis and approved foods before storing a seven-day edition.",
+      "summary": "Assemble the draft sources, deliver a synthetic Bundle, save and review the recipient\u2019s answers, attach a scorable revision and complete expanded intake. Check the current basis and approved foods before storing a seven-day edition.",
       "source_ids": [
         "assembly",
         "opening",
@@ -279,11 +279,11 @@
     {
       "path": "test/fp345_lab/inputs_test.exs",
       "cases": [
-        "only a sole leading b changes the fictional menu order",
+        "catalogue order needs no assessment ranking and never overrides a hard exclusion",
         "incomplete expanded intake overrides every route without erasing an exclusion",
         "each hard restriction alone excludes the fixture food and they never duplicate it"
       ],
-      "proves": "Menu ties, incomplete routing and each hard restriction.",
+      "proves": "Initial fictional catalogue order independent of assessment ranking, incomplete routing and each hard restriction.",
       "limits": "Pure fixture inputs only.",
       "source_ids": [
         "unit"
@@ -348,7 +348,7 @@
     }
   ],
   "proof_limitations": [
-    "The draft source overlay runs outside the ordinary checkout. The LiveView and loopback browser use separate clients with the same recipient.",
+    "This local draft overlay explicitly requires unpublished #467 correction ac084b34cdfcd0d9d728d1b5ecccc0310ddc4b20; it cannot be reproduced from remote PR pins alone or certified by earlier hosted/connected results. LiveView and loopback browser use separate clients with the same recipient.",
     "Fictional scoring, safety routes and menu order do not validate a licensed method, clinical decisions or individual targets.",
     "The TEST fulfilment records usage. Paid generation leaves the native Plan right held. No production submission, freeze, delivery or payment is performed."
   ],
@@ -357,8 +357,8 @@
     {
       "id": "assembly",
       "path": "test/fp345_lab/assemble.py",
-      "symbol": "def overlay(destination):",
-      "sha256": "95a1a2c038d301a6dc60afde9d38add9d5863d9358712e746dcd710a50773aaf"
+      "symbol": "def overlay(destination, sources_by_pr):",
+      "sha256": "ce380c538be6661118c4b5c18000546a7feaec94bf1c0b5f5142cf4732709748"
     },
     {
       "id": "scopes",
@@ -388,31 +388,31 @@
       "id": "review",
       "path": "test/fp345_lab/connected_test.exs",
       "symbol": "def attach(ctx, version, id, revision)",
-      "sha256": "64eb7769b1194b5f2f9d2dd1d362a2fb0d19e9048865019606655ad351426ef6"
+      "sha256": "5948389fe137f05880aad6756d7fe74165ef73c8bd6b037998ef82c15332ccc4"
     },
     {
       "id": "inputs",
       "path": "test/support/fp005_lab/intake.ex",
       "symbol": "def bundle_inputs(progress, kind)",
-      "sha256": "7a315b342d24a7209c54457b8b1fac82043722efdf38e6d34d0f2dcda12e53a5"
+      "sha256": "a89659dc5603afa2054d95ddd1925a6ecd6fe797818baa8b6b06423e3c75247d"
     },
     {
       "id": "gate",
       "path": "test/support/fp005_lab/workspace.ex",
       "symbol": "defp current_basis(s, ctx)",
-      "sha256": "700872287482bba49c1106b4cf53c3dee45aab72d179aad0bea0ad891b9f579d"
+      "sha256": "0f8678acc9a015846b1a873d51f57b6d3c22a2b241acd2cafee956ed2a6e34e4"
     },
     {
       "id": "delivery",
       "path": "test/support/fp005_lab/workspace.ex",
       "symbol": "defp pin_assessment(provenance, assessment)",
-      "sha256": "700872287482bba49c1106b4cf53c3dee45aab72d179aad0bea0ad891b9f579d"
+      "sha256": "0f8678acc9a015846b1a873d51f57b6d3c22a2b241acd2cafee956ed2a6e34e4"
     },
     {
       "id": "refund",
       "path": "test/support/fp005_lab/workspace.ex",
       "symbol": "def settle(%{correction: nil}",
-      "sha256": "700872287482bba49c1106b4cf53c3dee45aab72d179aad0bea0ad891b9f579d"
+      "sha256": "0f8678acc9a015846b1a873d51f57b6d3c22a2b241acd2cafee956ed2a6e34e4"
     },
     {
       "id": "store",
@@ -430,7 +430,7 @@
       "id": "unit",
       "path": "test/fp345_lab/inputs_test.exs",
       "symbol": "defmodule FP345Lab.",
-      "sha256": "727701dc433fc12de5f54ffabe0b6e233f58f9c7687bdc8c9afd38fb6586741c"
+      "sha256": "1eba24c6dae3def75d21827b0e9b57bda3a8ee98756b82ecac902f534c6f9201"
     },
     {
       "id": "recipient",
@@ -442,7 +442,7 @@
       "id": "journeys",
       "path": "test/fp345_lab/connected_test.exs",
       "symbol": "defmodule FP345Lab.",
-      "sha256": "64eb7769b1194b5f2f9d2dd1d362a2fb0d19e9048865019606655ad351426ef6"
+      "sha256": "5948389fe137f05880aad6756d7fe74165ef73c8bd6b037998ef82c15332ccc4"
     }
   ]
 }
