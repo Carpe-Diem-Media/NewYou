@@ -5,6 +5,8 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
     alias NewYou.{FP004Lab, Repo}
     alias NewYou.FP004Lab.{Authority, OrderedRace, Protocol}
 
+    require Ash.Query
+
     @scope :scope_orders
     @owner :owner_orders
 
@@ -66,6 +68,7 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
 
       check_health_orders(first)
       check_protocol_orders(first, expiry)
+      reconcile_after_lost_replies()
     end
 
     test "replacement first denies the previous probe, and a completed match can precede withdrawal" do
@@ -107,6 +110,64 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
 
       assert {:error, _} = second.()
       assert {:ok, [_, _]} = Protocol.history(scope, owner)
+      restart_pending_materializer()
+    end
+
+    defp reconcile_after_lost_replies do
+      assert {:ok, %{state: :pending, id: id}} = Protocol.Audit.obligation(@scope, 2)
+      reconcile = fn -> Protocol.Audit.reconcile(@scope, 2) end
+
+      assert {:error, _} =
+               Ash.transact(Protocol.Obligation, fn ->
+                 assert {:ok, _} = reconcile.()
+                 {:error, :fixture_rollback}
+               end)
+
+      assert {:ok, %{state: :pending, id: ^id}} = Protocol.Audit.obligation(@scope, 2)
+      assert [] = evidence(id)
+
+      assert {:reply_lost, :reply_lost} =
+               OrderedRace.lose_replies(Protocol.Obligation, reconcile, reconcile)
+
+      assert [%{id: row, event: :withdrawn}] = evidence(id)
+      assert {:ok, %{state: :fulfilled, id: ^id}} = Protocol.Audit.obligation(@scope, 2)
+      assert {:ok, %{id: ^row}} = reconcile.()
+      assert {:error, :denied} = evaluate(2)
+    end
+
+    defp restart_pending_materializer do
+      assert {:ok, %{state: :pending, id: id}} = Protocol.Audit.obligation(:scope_reverse, 2)
+      assert [] = evidence(id)
+      # The child knows only the fixed scope. It must discover the committed
+      # obligation from PostgreSQL without being passed any worker state.
+      {output, status} =
+        System.cmd(
+          "mise",
+          [
+            "exec",
+            "--",
+            "mix",
+            "run",
+            "--no-compile",
+            "-e",
+            "NewYou.FP004Lab.Restart.check_protocol()"
+          ],
+          env: [{"ERL_FLAGS", "+S 2:2"}],
+          stderr_to_stdout: true
+        )
+
+      assert status == 0
+      assert String.contains?(output, "FP004_WITHDRAWAL_RESTART_OK")
+      assert {:ok, %{state: :fulfilled, id: ^id}} = Protocol.Audit.obligation(:scope_reverse, 2)
+      assert [%{id: row, event: :withdrawn}] = evidence(id)
+      assert {:ok, %{id: ^row}} = Protocol.Audit.reconcile(:scope_reverse, 2)
+      assert {:ok, [_, _]} = Protocol.history(:scope_reverse, :owner_reverse)
+    end
+
+    defp evidence(id) do
+      Protocol.Evidence
+      |> Ash.Query.filter(obligation_id == ^id)
+      |> Ash.read!(authorize?: false)
     end
 
     test "a historical label cannot itself authorize a simulated owner effect" do
@@ -296,6 +357,8 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
       assert first.id != second.id
       assert {:ok, check2} = prepare(c, second)
 
+      assert_withdrawal_rollback()
+
       assert {:ok, {:error, _}} =
                race(fn -> Protocol.withdraw(@scope, @owner, 2) end, fn ->
                  check2.(c.subject, c.credentials)
@@ -304,6 +367,27 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
       assert {:error, _} = Protocol.activate(@scope, @owner, 2)
       assert {:ok, history} = Protocol.history(@scope, @owner)
       assert Enum.sort(Enum.map(history, &{&1.version, &1.id})) == [{1, first.id}, {2, second.id}]
+    end
+
+    defp assert_withdrawal_rollback do
+      # The source UPDATE follows the obligation INSERT in this transaction.
+      Repo.query!(
+        "ALTER TABLE fp004_protocol_scopes ADD CONSTRAINT fail_withdrawal CHECK (active_version IS NOT NULL) NOT VALID"
+      )
+
+      try do
+        assert {:error, :technical_failure} = Protocol.withdraw(@scope, @owner, 2)
+        assert {:ok, nil} = Protocol.Audit.obligation(@scope, 2)
+
+        assert {:ok, %{active_version: 2, withdrawals: %{}} = source} =
+                 Protocol.Scope
+                 |> Ash.Query.filter(scope == ^@scope)
+                 |> Ash.read_one(authorize?: false)
+
+        assert source.withdrawals == %{}
+      after
+        Repo.query!("ALTER TABLE fp004_protocol_scopes DROP CONSTRAINT fail_withdrawal")
+      end
     end
 
     defp race(first, second), do: OrderedRace.run(Protocol.Scope, first, second)
