@@ -2,6 +2,7 @@ defmodule NewYou.Temperament.SubmissionInputScoreTest do
   use ExUnit.Case, async: true
 
   alias NewYou.Temperament.{CandidatePackage, Progress, SubmissionInput}
+  alias NewYou.Temperament.SubmissionInput.NeutralResult
 
   setup do
     %{subject: subject, binding: binding} = method(1)
@@ -26,16 +27,27 @@ defmodule NewYou.Temperament.SubmissionInputScoreTest do
     expected = %{
       raw: %{"a" => 2, "b" => 1, "c" => 1, "d" => 0},
       fractions: %{"a" => {2, 4}, "b" => {1, 4}, "c" => {1, 4}, "d" => {0, 4}},
-      rank_groups: [MapSet.new(["a"]), MapSet.new(["b", "c"]), MapSet.new(["d"])]
+      ties: MapSet.new([MapSet.new(["b", "c"])])
     }
 
-    assert Map.from_struct(result) === %{
+    assert NeutralResult.project(result) === %{
              pin: Map.take(c.binding, [:id, :version, :digest]),
              source_revision: 8,
              distribution: expected
            }
 
     assert {:ok, ^result} = calculate(c)
+  end
+
+  test "separate equal-score groups have no relative rank in the neutral projection", c do
+    across = %{c.row | answers: %{"q1" => "o1", "q2" => "o2", "q3" => "o1", "q4" => "o2"}}
+    assert {:ok, result} = calculate(%{c | row: across})
+
+    assert NeutralResult.project(result).distribution === %{
+             raw: %{"a" => 2, "b" => 2, "c" => 0, "d" => 0},
+             fractions: %{"a" => {2, 4}, "b" => {2, 4}, "c" => {0, 4}, "d" => {0, 4}},
+             ties: MapSet.new([MapSet.new(~w(a b)), MapSet.new(~w(c d))])
+           }
   end
 
   test "the same option IDs score against their own question mappings", %{row: row} do
@@ -59,14 +71,26 @@ defmodule NewYou.Temperament.SubmissionInputScoreTest do
       second = %{first | answers: swapped, revision: first.revision + 1}
       assert {:ok, before} = calculate(%{subject: subject, binding: binding, row: first})
       assert {:ok, after_edit} = calculate(%{subject: subject, binding: binding, row: second})
-      assert before.distribution.raw == %{"a" => 3, "b" => 0, "c" => 1, "d" => 0}
-      assert after_edit.distribution.raw == %{"a" => 1, "b" => 2, "c" => 1, "d" => 0}
+
+      assert NeutralResult.project(before).distribution.raw == %{
+               "a" => 3,
+               "b" => 0,
+               "c" => 1,
+               "d" => 0
+             }
+
+      assert NeutralResult.project(after_edit).distribution.raw == %{
+               "a" => 1,
+               "b" => 2,
+               "c" => 1,
+               "d" => 0
+             }
     end
   end
 
   test "matching saved and expected bindings still need a nonblank fictional method ID", c do
     assert {:ok, valid} = calculate(c)
-    assert valid.pin.id === c.binding.id
+    assert NeutralResult.project(valid).pin.id === c.binding.id
 
     for id <- ["", " \t "] do
       binding = %{c.binding | id: id}
@@ -112,9 +136,10 @@ defmodule NewYou.Temperament.SubmissionInputScoreTest do
              )
 
     assert {:ok, revised} = calculate(%{c | subject: next, binding: pin, row: progressed})
-    assert revised.pin.version == 2
-    assert revised.source_revision == 9
-    assert revised.distribution.raw == %{"a" => 2, "b" => 1, "c" => 0, "d" => 1}
+    projection = NeutralResult.project(revised)
+    assert projection.pin.version == 2
+    assert projection.source_revision == 9
+    assert projection.distribution.raw == %{"a" => 2, "b" => 1, "c" => 0, "d" => 1}
     assert {:ok, ^original} = calculate(c)
   end
 

@@ -25,20 +25,44 @@ if Mix.env() == :test do
     @unavailable {:error, :unavailable}
 
     defmodule NeutralResult do
-      @moduledoc "Inert neutral calculation; not submission acceptance or interpretation."
+      @moduledoc """
+      Inert TEST calculation, not submission acceptance or interpretation.
+      Use `project/1` for the supported neutral value. Opacity describes this
+      interface; it does not provide access control.
+      """
       @derive {Inspect, only: []}
-      @enforce_keys [:pin, :source_revision, :distribution]
+      @enforce_keys [:projection]
       defstruct @enforce_keys
 
-      @type t :: %__MODULE__{
-              pin: %{id: String.t(), version: pos_integer(), digest: String.t()},
+      @typep pin :: %{id: String.t(), version: pos_integer(), digest: String.t()}
+      @type projection :: %{
+              pin: pin(),
               source_revision: non_neg_integer(),
               distribution: %{
                 raw: %{required(String.t()) => non_neg_integer()},
-                rank_groups: [MapSet.t(String.t())],
-                fractions: %{required(String.t()) => {non_neg_integer(), pos_integer()}}
+                fractions: %{required(String.t()) => {non_neg_integer(), pos_integer()}},
+                ties: MapSet.t(MapSet.t(String.t()))
               }
             }
+      @opaque t :: %__MODULE__{projection: projection()}
+
+      @doc false
+      @spec from_distribution(pin(), non_neg_integer(), map()) :: t()
+      def from_distribution(pin, revision, %{raw: raw, fractions: fractions, rank_groups: groups}) do
+        ties = groups |> Enum.filter(&(MapSet.size(&1) > 1)) |> MapSet.new()
+
+        %__MODULE__{
+          projection: %{
+            pin: pin,
+            source_revision: revision,
+            distribution: %{raw: raw, fractions: fractions, ties: ties}
+          }
+        }
+      end
+
+      @doc "Four neutral counts and exact shares, provenance, and unordered unresolved ties only."
+      @spec project(t()) :: projection()
+      def project(%__MODULE__{projection: projection}), do: projection
     end
 
     @doc """
@@ -53,12 +77,7 @@ if Mix.env() == :test do
            scorer_pin = Map.take(input.pin, [:version, :digest]),
            {:ok, distribution} <-
              UnitScoring.distribution(subject, scorer_pin, input.scored_answers) do
-        {:ok,
-         %NeutralResult{
-           pin: input.pin,
-           source_revision: input.revision,
-           distribution: distribution
-         }}
+        {:ok, NeutralResult.from_distribution(input.pin, input.revision, distribution)}
       else
         _ -> @unavailable
       end
