@@ -11,7 +11,7 @@
     "WELL-403"
   ],
   "implementation_revision": {
-    "git_sha": "e2297e8c9386dd5b130770670b04e8c0b4f64604",
+    "git_sha": "48a0185fb109e9b20ce1b29c00dff27eefdc19fe",
     "semantics": "FP-003 VS-02 T01 through T03. Synthetic TEST only. The operator can inspect and act on exact versions. A disclosure admission records no participant use or delivery confirmation. WELL-365 also provides inert unit counting for pinned neutral packages, independent of operator and participant runtime. WELL-372 projects the closed fictional policy's exact unreduced shares in TEST only. WELL-403 composes exact fictional saved inputs with neutral scoring; it freezes calculation provenance, not accepted participant state."
   },
   "authoritative_domain": "Temperament",
@@ -314,13 +314,13 @@
       "id": "submission_score",
       "path": "lib/new_you/temperament/submission_input.ex",
       "symbol": "def score(",
-      "sha256": "d18e8ac16be5e4e4b0423e945a5601e906c8369e224b3246068e049a7e2a5c4a"
+      "sha256": "b9a7f270b07ee4fc405590397723f5ab5503a08cff018b51c169d61f89660b82"
     },
     {
       "id": "submission_score_test",
       "path": "test/new_you/temperament/submission_input_score_test.exs",
       "symbol": "composes exact native input and scoring",
-      "sha256": "7545484b72315bef4e4279b2f935db5d1f84042f25e512d95ac2b87d09b7ea36"
+      "sha256": "dda5123a671a1298c9293129ec1e6328398b77dd78ac70f5070727d0b6d72ac7"
     }
   ],
   "collaborating_domains": [
@@ -767,11 +767,33 @@
         "None; pure TEST-only computation."
       ],
       "caller_constraints": [
-        "No runtime caller, input storage, official methodology or participant report. Zero totals have no scored projection."
+        "Called by the TEST-only neutral submission adapter; no participant-facing runtime caller, input storage, official methodology or participant report. Zero totals have no scored projection."
       ],
       "source_ids": [
         "package",
         "unit_scoring"
+      ]
+    },
+    {
+      "module": "NewYou.Temperament.SubmissionInput.NeutralResult",
+      "function": "project",
+      "arity": 1,
+      "visibility": "internal",
+      "arguments": [
+        "Opaque result returned by the TEST-only exact input/scoring composition."
+      ],
+      "returns": [
+        "Method identity/version/digest, source revision, four raw counts, exact fractions, and unordered sets of tied axes only."
+      ],
+      "side_effects": [
+        "None; no rank, winner, participant display, persistence or acceptance decision."
+      ],
+      "caller_constraints": [
+        "Use the projection rather than reading the struct layout. Opaque type and redacted inspection do not grant or enforce access."
+      ],
+      "source_ids": [
+        "submission_score",
+        "submission_score_test"
       ]
     }
   ],
@@ -1436,6 +1458,7 @@
       "path": "test/new_you/temperament/submission_input_score_test.exs",
       "cases": [
         "composes exact native input and scoring",
+        "separate equal-score groups have no relative rank",
         "the same option IDs score against their own question mappings",
         "matching EN and AF semantic choices",
         "a later bank version or saved revision",
@@ -1443,7 +1466,7 @@
         "separate future weight",
         "returned value does not expose"
       ],
-      "proves": "The existing exact saved-input preparation and neutral scorer compose without reinterpretation, silent ties, locale variation, feedback scoring, or private diagnostic fields. With identical option frequencies, swapping two responses across differently mapped questions changes the four raw counts as expected in both fixture locales.",
+      "proves": "The existing exact saved-input preparation and neutral scorer compose without reinterpretation, silent ties, locale variation, feedback scoring, or private diagnostic fields. With identical option frequencies, swapping two responses across differently mapped questions changes the four raw counts as expected in both fixture locales. The returned neutral projection preserves equal-score groups without ordering them or adding a winner.",
       "limits": "Fictional current projection and exact neutral unit bank only; no launch method, authoritative submission, state freeze or delivery proof. Fictional locale parity is not evidence of real bilingual wording equivalence.",
       "source_ids": [
         "submission_score",
