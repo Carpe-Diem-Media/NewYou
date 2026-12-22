@@ -11,7 +11,7 @@
     "WELL-403"
   ],
   "implementation_revision": {
-    "git_sha": "c996924a1745788c690a78a96a85e7990ced64c2",
+    "git_sha": "e2297e8c9386dd5b130770670b04e8c0b4f64604",
     "semantics": "FP-003 VS-02 T01 through T03. Synthetic TEST only. The operator can inspect and act on exact versions. A disclosure admission records no participant use or delivery confirmation. WELL-365 also provides inert unit counting for pinned neutral packages, independent of operator and participant runtime. WELL-372 projects the closed fictional policy's exact unreduced shares in TEST only. WELL-403 composes exact fictional saved inputs with neutral scoring; it freezes calculation provenance, not accepted participant state."
   },
   "authoritative_domain": "Temperament",
@@ -314,13 +314,13 @@
       "id": "submission_score",
       "path": "lib/new_you/temperament/submission_input.ex",
       "symbol": "def score(",
-      "sha256": "4b5186aac7624d62b9ef2c0233a9ad22050e8ae5681e5e407553a46853567376"
+      "sha256": "d18e8ac16be5e4e4b0423e945a5601e906c8369e224b3246068e049a7e2a5c4a"
     },
     {
       "id": "submission_score_test",
       "path": "test/new_you/temperament/submission_input_score_test.exs",
       "symbol": "composes exact native input and scoring",
-      "sha256": "56cd48cf699a8be6049b2f0bb7b1705caec24ad69f8c2bfaf26998b758974fec"
+      "sha256": "7545484b72315bef4e4279b2f935db5d1f84042f25e512d95ac2b87d09b7ea36"
     }
   ],
   "collaborating_domains": [
