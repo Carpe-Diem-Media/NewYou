@@ -72,6 +72,26 @@ defmodule NewYou.FP005Lab.RequestWitnessTest do
     end
   end
 
+  test "cancellation keeps failed and in-flight attempts as historical evidence" do
+    {:ok, running} = W.start(W.new(@binding), :first)
+    {:ok, failed} = W.finish_attempt(running, :first, :technical_failure)
+    {:ok, retrying} = W.start(failed, :second)
+    assert {:ok, cancelled} = W.close(retrying, :cancelled)
+
+    # The attempt values describe the history at closure, not permission to continue.
+    assert %W{
+             status: :cancelled,
+             binding: @binding,
+             right: :held_unconsumed,
+             attempts: %{first: :technical_failure, second: :running},
+             success: nil
+           } = cancelled
+
+    assert {:error, :unavailable} = W.finish_attempt(cancelled, :second, :technical_failure)
+    assert {:error, :unavailable} = W.complete(cancelled, :second, @evidence)
+    assert {:error, :unavailable} = W.start(cancelled, :third)
+  end
+
   test "technical failure preserves the right and records a distinct attempt" do
     {:ok, running} = W.start(W.new(@binding), :attempt_one)
     {:ok, failed} = W.finish_attempt(running, :attempt_one, :technical_failure)
