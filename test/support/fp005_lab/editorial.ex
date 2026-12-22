@@ -77,7 +77,7 @@ defmodule FP005Lab.Editorial do
       not allowed?(state, actor, :publisher) ->
         {:error, :forbidden}
 
-      current_id(state) != predecessor ->
+      current_id(state) != predecessor or (not is_nil(predecessor) and shared == predecessor) ->
         {:error, :stale}
 
       not eligible?(state, shared) ->

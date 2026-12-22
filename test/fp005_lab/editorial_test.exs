@@ -28,6 +28,25 @@ defmodule FP005Lab.EditorialTest do
     assert {:ok, ^state} = Editorial.execute(state, 10)
   end
 
+  test "a new schedule cannot republish the current cut or duplicate its history" do
+    state = Editorial.example_state()
+    current = state.current.shared
+
+    assert {:error, :stale} = Editorial.schedule(state, current, current, 10, @publisher)
+    assert {:ok, ^state} = Editorial.execute(state, 10)
+
+    {:ok, draft} = Editorial.save(state, %{revision: 1}, @editor)
+    {:ok, cut} = Editorial.cut(draft, 2, "shared-2", "en-2", "af-2", @editor)
+    {:ok, reviewed} = Editorial.approve(cut, "shared-2", :en, @reviewer)
+    {:ok, approved} = Editorial.approve(reviewed, "shared-2", :af, @reviewer)
+    {:ok, scheduled} = Editorial.schedule(approved, "shared-2", current, 20, @publisher)
+    {:ok, published} = Editorial.execute(scheduled, 20)
+
+    assert published.current.shared == "shared-2"
+    assert [%{shared: ^current, current: false}] = published.history
+    assert {:ok, ^published} = Editorial.execute(published, 20)
+  end
+
   test "revoking a published locale blocks current use without erasing the pinned identity" do
     state = Editorial.example_state()
     {:ok, pin} = ContentCompatibility.pin(state.current)
