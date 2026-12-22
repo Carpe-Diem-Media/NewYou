@@ -5,6 +5,8 @@ defmodule FP005Lab.Library do
   """
   alias FP005Lab.ContentCompatibility
 
+  defguardp token(value) when is_binary(value) and value != ""
+
   def new(
         %{
           subject: subject,
@@ -14,10 +16,8 @@ defmodule FP005Lab.Library do
           result: result
         } = delivery
       )
-      when is_binary(subject) and subject != "" and is_binary(right) and right != "" and
-             is_binary(plan) and plan != "" and is_binary(shared) and shared != "" and
-             is_binary(en) and en != "" and is_binary(af) and af != "" and is_list(result) and
-             result != [] do
+      when token(subject) and token(right) and token(plan) and token(shared) and
+             token(en) and token(af) and is_list(result) and result != [] do
     {:ok, %{delivery: delivery, restriction: :none, entries: %{}, evidence: []}}
   end
 
