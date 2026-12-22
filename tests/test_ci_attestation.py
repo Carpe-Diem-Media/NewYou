@@ -306,6 +306,7 @@ class GitHubCollectionTest(unittest.TestCase):
         self.jobs = [{"id": 1, "name": "Route CI lanes", "status": "completed", "conclusion": "success"},
                      {"id": 2, "name": "Foundation Smoke", "status": "completed", "conclusion": "success"},
                      {"id": 12, "name": "Foundation Integrity", "status": "completed", "conclusion": "success"}]
+        self.jobs[0]["steps"] = [{"name": "Classify changed paths", "status": "completed", "conclusion": "success"}]
         self.jobs[2]["steps"] = [{"name": "Require Smoke and routed Application CI",
                                  "status": "completed", "conclusion": "success"}]
         self.check = dict(self.e["required_check"], app={"slug": "github-actions"},
@@ -550,6 +551,13 @@ class GitHubCollectionTest(unittest.TestCase):
                 {"name": "Recheck named refs before reporting a current pair",
                  "status": "completed", "conclusion": "success"}])
             with self.subTest(mode=mode), self.assertRaises(AttestationError):
+                self.collect()
+
+    def test_legacy_requires_positive_route_step_metadata(self):
+        self.assertEqual([1, 2], self.collect()["job_ids"])
+        for steps in (None, [], [{"name": "unrelated"}]):
+            self.jobs[0]["steps"] = steps
+            with self.subTest(steps=steps), self.assertRaisesRegex(AttestationError, "legacy aggregate"):
                 self.collect()
 
     def test_current_checkout_does_not_replace_current_base_parent_or_attempt(self):
@@ -964,6 +972,7 @@ class NativeCollectionTests(unittest.TestCase):
         self.patch = patch
         self.e = evidence()
         params = NativeProtectionTests().parameters()
+        self.e.update(run_id=100, run_attempt=1)
         self.e['named_ref_witnesses'] = True
         self.e['ruleset'] = {'rules': [{'type': 'pull_request', 'parameters': params}]}
         self.e['effective_rules'] = [{'type': 'pull_request', 'parameters': params, 'ruleset_id': 24191860}]
@@ -980,6 +989,12 @@ class NativeCollectionTests(unittest.TestCase):
             return {"sha": self.e["head"]}
         if path.endswith("/commits/refs/pull/42/merge"):
             return {"sha": self.e["candidate"]}
+        if path.endswith("/actions/runs/100"):
+            return {"id": 100, "run_attempt": 1, "event": "pull_request", "head_sha": self.e["head"],
+                    "pull_requests": [{"number": 42, "head": fixture_head(self.e["head"]),
+                                       "base": {"ref": "main", "sha": "8" * 40,
+                                                "repo": {"id": self.e["repository"]["id"], "name": "NewYou",
+                                                         "url": "https://api.github.com/repos/Carpe-Diem-Media/NewYou"}}}]}
         if path == 'user':
             return {'login': 'JC-Agents', 'id': 355419376}
         if path.endswith('/JC-Agents/permission'):
@@ -992,7 +1007,7 @@ class NativeCollectionTests(unittest.TestCase):
             self.assertTrue(path.endswith('?ref=' + self.e['base']))
             return self.owners
         if path.endswith('/pulls/42'):
-            return dict(self.pr.pr, base={'ref': 'main', 'sha': '8' * 40}, state='open', merged=False,
+            return dict(self.pr.pr, base={'ref': 'main', 'sha': '8' * 40, 'repo': self.e['repository']}, state='open', merged=False,
                         merge_commit_sha=self.e['candidate'])
         if path == 'repos/Carpe-Diem-Media/NewYou':
             return {}
@@ -1008,9 +1023,53 @@ class NativeCollectionTests(unittest.TestCase):
              self.patch('builtins.open') as file:
             proof = ci.collect_native(42, self.e['head'], 100)
             self.assertEqual(7, proof['independent_review']['id'])
+            self.assertEqual(proof["run_pr_association"],
+                             {"base": {"ref": "main", "repository_id": self.e["repository"]["id"],
+                                       "repository": self.e["repository"]["full_name"]},
+                              "head": {"ref": SOURCE_REF, "repository_id": SOURCE_REPO["id"],
+                                       "repository": SOURCE_REPO["full_name"]}})
             self.assertEqual(('gh', 'api', '--paginate', '--slurp',
                               'repos/Carpe-Diem-Media/NewYou/pulls/42/reviews?per_page=100'), command.call_args.args)
             file.assert_not_called()
+
+    def test_native_cannot_relabel_a_run_from_another_named_pair_at_the_same_commits(self):
+        import json
+        from tools import ci_attestation as ci
+        for change in ("base ref", "head ref", "base repo", "head repo", "base missing", "head missing",
+                       "wrong head full_name", "wrong base url", "inconsistent leaf", "missing full identity",
+                       "ambiguous", "no association", "attempt"):
+            def api(path):
+                result = self.api(path)
+                if path.endswith("/actions/runs/100"):
+                    match = result["pull_requests"][0]
+                    if change.endswith("ref"):
+                        match[change.split()[0]]["ref"] = "old-name-at-same-tip"
+                    elif change.endswith("repo"):
+                        match[change.split()[0]]["repo"]["id"] += 1
+                    elif change.endswith("missing"):
+                        del match[change.split()[0]]["ref"]
+                    elif change == "wrong head full_name":
+                        match["head"]["repo"]["full_name"] = "Renamed/Contributor"
+                    elif change == "wrong base url":
+                        match["base"]["repo"]["url"] = "https://api.github.com/repos/Other/NewYou"
+                    elif change == "inconsistent leaf":
+                        match["base"]["repo"]["name"] = "Other"
+                    elif change == "missing full identity":
+                        del match["base"]["repo"]["url"]
+                    elif change == "ambiguous":
+                        result["pull_requests"].append(copy.deepcopy(match))
+                    elif change == "no association":
+                        result["pull_requests"] = []
+                    else:
+                        result["run_attempt"] += 1
+                return result
+            with self.subTest(change=change), \
+                    self.patch.object(ci, "_collect_with_source", return_value=(self.e, SOURCE_IDENTITY)), \
+                    self.patch.object(ci, "_api", side_effect=api), \
+                    self.patch.object(ci, "_command", return_value=json.dumps([[self.pr.review]])), \
+                    self.patch("tools.newyou_attest.founder_account_id", return_value=216185530), \
+                    self.assertRaisesRegex(AttestationError, "run (association|identity)"):
+                ci.collect_native(42, self.e["head"], 100)
 
     def test_native_final_rechecks_the_original_named_source(self):
         import json

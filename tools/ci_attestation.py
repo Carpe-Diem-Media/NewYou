@@ -222,10 +222,13 @@ def _has_named_ref_witnesses(jobs_by_name: dict) -> bool:
 def _legacy_aggregate_only(jobs: dict) -> bool:
     """The old final aggregate ran one decision step with no checkout."""
     route_name, bind_label = _PAIR_WITNESS_STEPS[0]
-    route_steps = jobs[route_name].get("steps", [])
+    route_steps = jobs[route_name].get("steps")
     steps = jobs["Foundation Integrity"].get("steps")
     if not isinstance(route_steps, list) or any(not isinstance(step, dict) or step.get("name") == bind_label
                                                 for step in route_steps):
+        return False
+    classified = [step for step in route_steps if step.get("name") == "Classify changed paths"]
+    if len(classified) != 1 or classified[0].get("status") != "completed" or classified[0].get("conclusion") != "success":
         return False
     if not isinstance(steps, list) or not all(isinstance(step, dict) for step in steps):
         return False
@@ -464,6 +467,47 @@ def verify_native_review_rules(rules: list) -> None:
         require(params.get(key) is True, f"native review protection missing: {key}")
 
 
+def _native_run_pair(run: dict, candidate: dict, pr: dict) -> dict:
+    """Bind the selected Actions run's recorded PR branches, not just their possibly shared tips."""
+    require(type(run.get("id")) is int and run["id"] == candidate["run_id"]
+            and type(run.get("run_attempt")) is int and run["run_attempt"] == candidate["run_attempt"]
+            and run.get("event") == "pull_request" and run.get("head_sha") == candidate["head"],
+            "run identity or attempt changed after CI verification")
+    associations = run.get("pull_requests")
+    require(isinstance(associations, list) and all(isinstance(row, dict) for row in associations),
+            "run association list is unavailable")
+    matches = [row for row in associations if type(row.get("number")) is int and row["number"] == candidate["pr"]]
+    require(len(matches) == 1, "run association with the open PR is missing or ambiguous")
+    association = matches[0]
+    require(isinstance(association.get("head"), dict) and association["head"].get("sha") == candidate["head"],
+            "run association head changed")
+    captured = {}
+    for side in ("base", "head"):
+        recorded = association.get(side)
+        require(isinstance(recorded, dict) and isinstance(recorded.get("repo"), dict),
+                f"run association {side} branch or repository is unavailable")
+        repo = recorded["repo"]
+        current = pr[side]
+        live = current.get("repo") or {}
+        name = live.get("full_name")
+        require(isinstance(name, str) and "/" in name and type(repo.get("id")) is int and repo["id"] > 0
+                and type(live.get("id")) is int and repo["id"] == live["id"]
+                and isinstance(recorded.get("ref"), str) and recorded["ref"] and recorded["ref"] == current.get("ref"),
+                f"run association {side} repository or branch differs from the current pair")
+        # The compact Actions representation normally contains id/name/url, not
+        # full_name. Require positive full identity, and agreement of all names it supplies.
+        require(("full_name" in repo or "url" in repo)
+                and ("full_name" not in repo or repo["full_name"] == name)
+                and ("url" not in repo or repo["url"] == f"https://api.github.com/repos/{name}")
+                and ("name" not in repo or repo["name"] == name.split("/")[1]),
+                f"run association {side} repository name is missing or differs")
+        captured[side] = {"ref": recorded["ref"], "repository_id": repo["id"], "repository": name}
+    require(captured["base"]["repository_id"] == candidate["repository"]["id"]
+            and captured["base"]["repository"] == candidate["repository"]["full_name"],
+            "run association does not target the verified repository")
+    return captured
+
+
 def collect_native(pr_number: int, reviewed_head: str, run_id: int, *,
                    candidate_sha: str | None = None, after_merge: bool = False) -> dict:
     """Read live native protection, review, CI and integration facts. Never merge.
@@ -518,6 +562,13 @@ def collect_native(pr_number: int, reviewed_head: str, run_id: int, *,
     require(fresh_pr.get("user") == pr.get("user"), "PR author changed after CI verification")
     _check_reported_base(fresh_pr, candidate["base"], candidate.get("named_ref_witnesses") is True)
     _verify_pr_refs(repo, pr_number, fresh_pr, reviewed_head, current, merge, after_merge, named_source)
+    if not after_merge:
+        # Two branch names may temporarily share B/H/M. The authenticated run's
+        # own association must name today's pair before we pass a native candidate.
+        # Its reported base SHA remains advisory; native-result still validates the
+        # carried M after merge even if GitHub deleted the branch/association.
+        run = _api(f"repos/{repo}/actions/runs/{run_id}")
+        candidate["run_pr_association"] = _native_run_pair(run, candidate, fresh_pr)
     # GitHub enforces review threads, latest push approval and all required checks
     # atomically when the ordinary expected-head merge request is made.
     return proof
