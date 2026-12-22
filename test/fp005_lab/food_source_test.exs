@@ -98,6 +98,7 @@ if System.get_env("FP005_FOOD") == "1" do
         oats = FoodSource.menu()["oats"]
         key = FoodSource.key(oats)
         assert {:ok, %{revision: withdrawn}} = FoodSource.review(@reviewer, key, 1, :withdraw)
+        assert {:error, :stale} = FoodSource.review(@reviewer, key, 1, :approve)
         assert :ok = FoodSource.ingest([oats])
 
         assert {:ok, %{revision: reapproved}} =
@@ -131,6 +132,22 @@ if System.get_env("FP005_FOOD") == "1" do
         assert {:ok, 7} = intake(ctx, 6, "yogurt")
         assert {:ok, %{request: next}} = Workspace.view(ctx, :participant)
         assert next != original
+
+        assert {:ok,
+                %{
+                  food_pins: %{"oats" => ^key},
+                  food_approvals: %{"oats" => ^reapproved},
+                  entitlement: :held,
+                  superseded: [
+                    %{
+                      request: ^original,
+                      status: :invalidated,
+                      food_pins: %{"oats" => ^key},
+                      food_approvals: %{"oats" => 1}
+                    }
+                  ]
+                }} = WorkspaceStore.run(ctx, :read, fn state, _ -> {:ok, state} end)
+
         yogurt = FoodSource.key(FoodSource.menu()["yogurt"])
 
         assert {:ok, %{revision: yogurt_gone}} =

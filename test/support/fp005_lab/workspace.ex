@@ -349,7 +349,18 @@ defmodule FP005Lab.Workspace do
 
   defp apply_command(%{status: status} = s, _, "revise", _)
        when status in [:ready, :invalidated, :unfulfillable, :generation_error, :delayed] do
-    old = Map.take(s, [:status, :request, :basis, :decision, :excluded, :meals, :food_approvals])
+    old =
+      Map.take(s, [
+        :status,
+        :request,
+        :basis,
+        :decision,
+        :excluded,
+        :meals,
+        :food_pins,
+        :food_approvals
+      ])
+
     {:ok, %{s | status: :intake, request: nil, superseded: [old | s.superseded]}}
   end
 
