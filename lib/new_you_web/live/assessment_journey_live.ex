@@ -411,9 +411,8 @@ if Mix.env() == :test do
         <section :if={@state in [:expired, :unavailable, :reload_required]} role="status">
           <p>{if @state == :expired, do: @copy.expired, else: @copy.unavailable}</p>
           <a
-            :if={@page == "assessment" && @state == :reload_required}
+            :if={@page == "assessment" && @state == :reload_required && @notice_scope}
             href={path(@locale) <> "/assessment"}
-            data-assessment-reload
           >
             {@copy.check}
           </a>
@@ -423,9 +422,63 @@ if Mix.env() == :test do
           <button :if={@notice_scope && @state != :expired} type="button" phx-click="home">
             {@copy.home}
           </button>
-          <a :if={!@notice_scope || @state == :expired} href={path(@locale)} data-assessment-home>
-            {@copy.home}
+          <a :if={@state == :expired} href={path(@locale)}>{@copy.home}</a>
+        </div>
+        <div
+          :if={@page == "assessment" && !@notice_scope && @state != :expired}
+          id="assessment-entry-recovery"
+          phx-update="ignore"
+          data-notice-context={@notice_context}
+        >
+          <p id="assessment-connection-status" role="status" aria-live="polite" hidden>
+            {@copy.uncertain}
+          </p>
+          <section id="assessment-local-warning" aria-labelledby="assessment-local-leave" hidden>
+            <h2 id="assessment-local-leave" tabindex="-1">{@copy.leave}</h2>
+            <p>{@copy.leave_details}</p>
+            <button data-assessment-keep type="button">{@copy.edit}</button>
+            <a data-assessment-leave href={path(@locale)}>{@copy.leave_home}</a>
+          </section>
+          <%!-- Run before the native links are exposed, not after LiveView joins.
+                A prior local notice can prompt, never select an attempt or confirm a save. --%>
+          <script>
+            (() => {
+              const box = document.currentScript.parentElement
+              let pending = false
+              try {
+                const prior = history.state?.assessmentNotice
+                if (performance.getEntriesByType("navigation")[0]?.type === "reload" &&
+                    Array.isArray(prior) && prior[0] === box.dataset.noticeContext &&
+                    typeof prior[1] === "string" && /^[A-Za-z0-9_-]{43}$/.test(prior[1])) {
+                  pending = sessionStorage.getItem("newyou-assessment-notice:" + prior[1]) === "1"
+                }
+              } catch { /* No evidence: keep the ordinary native navigation. */ }
+              if (!pending) return
+              box.querySelector("#assessment-connection-status").hidden = false
+              const warning = box.querySelector("#assessment-local-warning")
+              box.addEventListener("click", event => {
+                if (event.target.closest("a[data-assessment-home]")) {
+                  event.preventDefault()
+                  warning.hidden = false
+                  box.querySelector("#assessment-local-leave").focus()
+                } else if (event.target.closest("button[data-assessment-keep]")) {
+                  warning.hidden = true
+                  box.querySelector("a[data-assessment-home]").focus()
+                } else if (event.target.closest("a[data-assessment-reload]")) {
+                  event.preventDefault()
+                  location.reload()
+                }
+              })
+            })()
+          </script>
+          <a
+            id="assessment-reconnected-check"
+            data-assessment-reload
+            href={path(@locale) <> "/assessment"}
+          >
+            {@copy.check}
           </a>
+          <a data-assessment-home href={path(@locale)}>{@copy.home}</a>
         </div>
         <section :if={@leaving} aria-labelledby="assessment-leave">
           <h2 id="assessment-leave" tabindex="-1" phx-mounted={JS.focus()}>{@copy.leave}</h2>
@@ -444,7 +497,7 @@ if Mix.env() == :test do
           {if @status && @status != :validation, do: Map.fetch!(@copy, @status)}
         </p>
         <div
-          :if={@page == "assessment" && @state != :expired}
+          :if={@notice_scope && @state != :expired}
           id="assessment-connection"
           phx-hook=".AssessmentConnection"
           phx-update="ignore"
@@ -457,7 +510,7 @@ if Mix.env() == :test do
           <button
             type="button"
             id="assessment-reconnected-check"
-            phx-click={if @notice_scope, do: "check"}
+            phx-click="check"
             hidden
           >
             {@copy.check}
@@ -468,8 +521,11 @@ if Mix.env() == :test do
           // is pending. It carries no answer, attempt ID, or write authority.
           export default {
             mounted() {
-              this.anchored = Boolean(this.el.dataset.noticeScope)
-              this.key = this.noticeKey()
+              const {noticeContext, noticeScope} = this.el.dataset
+              this.key = "newyou-assessment-notice:" + noticeScope
+              // A new authoritative selection replaces only this entry's local pointer.
+              try { history.replaceState({...history.state, assessmentNotice: [noticeContext, noticeScope]}, "") }
+              catch { /* An optional hint; the owning read remains authoritative. */ }
               this.awaiting = false
               this.uncertain = this.readNotice()
               this.submitListener = event => {
@@ -482,14 +538,6 @@ if Mix.env() == :test do
               this.homeListener = event => {
                 const home = event.target.closest('button[phx-click="home"]')
                 if (home) home.setAttribute("phx-value-unconfirmed", String(this.awaiting || this.uncertain))
-                if (this.anchored || !this.uncertain) return
-                if (event.target.closest("a[data-assessment-home]")) {
-                  event.preventDefault()
-                  this.pushEvent("home", {unconfirmed: "true"})
-                } else if (event.target.closest("#assessment-reconnected-check, a[data-assessment-reload]")) {
-                  event.preventDefault()
-                  window.location.reload()
-                }
               }
               this.main = this.el.closest("main")
               this.main.addEventListener("click", this.homeListener)
@@ -523,29 +571,10 @@ if Mix.env() == :test do
               document.removeEventListener("submit", this.submitListener, true)
               this.main.removeEventListener("click", this.homeListener)
             },
-            noticeKey() {
-              const {noticeContext, noticeScope} = this.el.dataset
-              // Per-history-entry only: never search the tab's other notices.
-              // The pointer is local UI state, not an owner input or a result.
-              try {
-                if (noticeScope) {
-                  history.replaceState({...history.state, assessmentNotice: [noticeContext, noticeScope]}, "")
-                } else if (performance.getEntriesByType("navigation")[0]?.type === "reload") {
-                  const prior = history.state?.assessmentNotice
-                  if (Array.isArray(prior) && prior[0] === noticeContext &&
-                      typeof prior[1] === "string" && /^[A-Za-z0-9_-]{43}$/.test(prior[1])) {
-                    return "newyou-assessment-notice:" + prior[1]
-                  }
-                }
-              } catch { /* History is optional; do not guess another notice. */ }
-              return noticeScope ? "newyou-assessment-notice:" + noticeScope : null
-            },
             readNotice() {
-              if (!this.key) return false
               try { return sessionStorage.getItem(this.key) === "1" } catch { return this.awaiting }
             },
             storeNotice(pending) {
-              if (!this.anchored || !this.key) return
               try {
                 if (pending) sessionStorage.setItem(this.key, "1")
                 else sessionStorage.removeItem(this.key)

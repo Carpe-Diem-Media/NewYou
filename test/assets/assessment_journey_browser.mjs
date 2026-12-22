@@ -263,16 +263,52 @@ try {
   assert.equal(await startPage.evaluate(key => sessionStorage.getItem(key), noticeKey), "1")
 
   stage = "first owner read unavailable on same-tab hard reload"
-  await startPage.reload({waitUntil:"domcontentloaded"})
-  await connected(startPage)
+  await startPage.setRequestInterception(true)
+  let appRequest
+  const holdApp = r => {
+    if (new URL(r.url()).pathname === "/assets/js/app.js") appRequest = r
+    else void r.continue()
+  }
+  startPage.on("request", holdApp)
+  const oldOrigin = await startPage.evaluate(() => performance.timeOrigin)
+  const firstHttp = startPage.waitForResponse(r =>
+    r.request().isNavigationRequest() && r.url() === home + "/assessment")
+  const reloading = startPage.reload({waitUntil:"domcontentloaded"})
+  const rawHtml = await (await firstHttp).text()
+  const unavailable = locale === "af" ? "Ons kan nie nou hierdie assessering oopmaak nie. Gaan terug na Tuis." :
+    "We can’t open this assessment right now. Go back to Home."
+  assert.ok(rawHtml.includes(unavailable))
+  assert.ok(!rawHtml.includes('id="assessment-question"'))
+  await startPage.waitForFunction(t => performance.timeOrigin !== t &&
+    document.querySelector("a[data-assessment-home]"), {}, oldOrigin)
+  assert.equal(await startPage.$("[data-phx-session].phx-connected"), null)
   assert.equal(await startPage.$(form), null)
+  const nativeHome = "a[data-assessment-home]"
+  await startPage.focus(nativeHome)
+  await startPage.keyboard.press("Enter")
+  await startPage.waitForFunction(text => document.activeElement.id === "assessment-local-leave" &&
+    document.activeElement.textContent.trim() === text, {timeout:3500}, leaveTitle)
+  await startPage.click("button[data-assessment-keep]")
+  assert.equal(await startPage.$eval(nativeHome, n => n === document.activeElement), true)
+  startPage.off("request", holdApp)
+  await startPage.setRequestInterception(false)
+  if (appRequest && !appRequest.isInterceptResolutionHandled()) await appRequest.continue()
+  await reloading
+  await connected(startPage)
   await startPage.waitForSelector("#assessment-connection-status", {visible:true, timeout:5000})
   assert.equal(await startPage.$eval("#assessment-connection-status", n => n.textContent.trim()), messages.uncertain)
   assert.equal(await startPage.evaluate(key => sessionStorage.getItem(key), noticeKey), "1")
-  await startPage.click('a[href="/participant/' + locale + '"]')
-  await startPage.waitForFunction(text => document.activeElement.id === "assessment-leave" &&
+  stage = "pending Home choices remain usable with the WebSocket disconnected"
+  await startPage.evaluate(() => window.liveSocket.disconnect())
+  await startPage.waitForFunction(() => !window.liveSocket.socket.isConnected())
+  await startPage.focus(nativeHome)
+  await startPage.keyboard.press("Enter")
+  await startPage.waitForFunction(text => document.activeElement.id === "assessment-local-leave" &&
     document.activeElement.textContent.trim() === text, {}, leaveTitle)
-  await startPage.click('button[phx-click="edit"]')
+  const goHome = "a[data-assessment-leave]"
+  assert.equal(await startPage.$eval(goHome, n => n.href), home)
+  await startPage.click("button[data-assessment-keep]")
+  assert.equal(await startPage.$eval(nativeHome, n => n === document.activeElement), true)
   assert.equal(await startPage.$(form), null)
   assert.notEqual(await startPage.$eval("#assessment-save-status", n => n.textContent.trim()), messages.saved)
   // The unavailable owner cannot identify the attempt to the server. A new visit
@@ -286,11 +322,36 @@ try {
   assert.equal(await cleanVisit.$(form), null)
   assert.equal(await cleanVisit.$eval("#assessment-save-status", n => n.textContent.trim()), "")
   assert.equal(await cleanVisit.$$eval("#assessment-connection-status", ns => ns.some(n => n.checkVisibility())), false)
+  await cleanVisit.focus(nativeHome)
+  await Promise.all([cleanVisit.waitForNavigation(), cleanVisit.keyboard.press("Enter")])
+  assert.equal(cleanVisit.url(), home)
+
+  // With scripts off, no participant marker can be inspected; keep the generic
+  // native Home action rather than trapping the participant or guessing a save.
+  await cleanVisit.setJavaScriptEnabled(false)
+  await cleanVisit.goto(home + "/assessment")
+  assert.equal(await cleanVisit.$(form), null)
+  await cleanVisit.focus(nativeHome)
+  await Promise.all([cleanVisit.waitForNavigation(), cleanVisit.keyboard.press("Enter")])
+  assert.equal(cleanVisit.url(), home)
   await cleanVisit.close()
 
   stage = "authorized recheck after restoration displays actual progress without claiming a save"
-  await controlRight("restore")
+  // A retry is a real reload and keeps the pending warning if the owner is still unavailable.
   await Promise.all([startPage.waitForNavigation(), startPage.click("#assessment-reconnected-check")])
+  await connected(startPage)
+  await startPage.waitForSelector("#assessment-connection-status", {visible:true})
+  await startPage.evaluate(() => window.liveSocket.disconnect())
+  await startPage.waitForFunction(() => !window.liveSocket.socket.isConnected())
+  await startPage.focus(nativeHome)
+  await startPage.keyboard.press("Enter")
+  await startPage.focus(goHome)
+  await Promise.all([startPage.waitForNavigation(), startPage.keyboard.press("Enter")])
+  assert.equal(startPage.url(), home)
+  assert.equal(await startPage.evaluate(key => sessionStorage.getItem(key), noticeKey), "1")
+
+  await controlRight("restore")
+  await startPage.goto(home + "/assessment")
   await connected(startPage)
   await startPage.waitForSelector("#assessment-reconnected-check", {visible:true})
   assert.equal(await startPage.$eval("#assessment-connection", n => "newyou-assessment-notice:" + n.dataset.noticeScope), noticeKey)
@@ -329,7 +390,7 @@ try {
   assert.deepEqual(errors, [])
   await second.close()
 
-  console.log(`PASS ${locale}: sign-in, overdue Home settlement, denied Start recovery, repeated empty saves refocus the linked error, native keyboard, 320px reflow at 200% text, lost confirmation and reload, Home warning with both choices, first unavailable hard reload preserves prior uncertainty, fresh entry never reuses it, authoritative recovery clears it and permits direct Home, fresh browser and BEAM durable resume`)
+  console.log(`PASS ${locale}: sign-in, overdue Home settlement, denied Start recovery, repeated empty saves refocus the linked error, native keyboard, 320px reflow at 200% text, lost confirmation and reload, Home warning with both choices, first unavailable hard reload warns before LiveView and after socket loss, fresh entry never borrows its pending marker, authoritative recovery clears it and permits direct Home, fresh browser and BEAM durable resume`)
 } catch (error) {
   console.error(`FAIL ${locale} at ${stage}: ${error.constructor.name}, client errors=${errors.length}`)
   process.exitCode = 1
