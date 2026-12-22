@@ -1,4 +1,4 @@
-"""Assemble the offline FP-003 lab from the checkout and local Git objects."""
+"""Assemble the offline FP-003 lab from exact published commits present in the checkout."""
 
 import argparse
 import subprocess
@@ -27,8 +27,9 @@ DRAFTS = {
     468: "860427b3a74e86cd32b941c5d2d82ebfc7a4324a",
 }
 SUBMISSION = "lib/new_you/temperament/submission_input.ex"
-# Explicit local-only correction above published DRAFTS[467], not a GitHub head.
-LOCAL_NEUTRAL_467 = "ac084b34cdfcd0d9d728d1b5ecccc0310ddc4b20"
+# DRAFTS preserves the historical 19-PR register; only this reviewed public
+# successor replaces its earlier #467 input in the connected overlay.
+NEUTRAL_467 = "ac084b34cdfcd0d9d728d1b5ecccc0310ddc4b20"
 REVIEW_DOC = b'    @doc "Read the exact fictional saved revision as labels'
 
 
@@ -36,15 +37,21 @@ def git(*args):
     return subprocess.check_output(["git", *args])
 
 
-def local_sources(candidate):
-    if candidate != LOCAL_NEUTRAL_467:
-        raise ValueError("the reviewed local #467 candidate is required; no GitHub-head substitute")
+def pinned_sources():
+    """Use exact public inputs, never a moving branch tip. Fetch separately."""
+    sources = {**DRAFTS, 467: NEUTRAL_467}
+    for pr, revision in (*DRAFTS.items(), (467, NEUTRAL_467)):
+        try:
+            git("cat-file", "-e", f"{revision}^{{commit}}")
+        except subprocess.CalledProcessError as exc:
+            raise ValueError(
+                f"missing exact #{pr} input {revision}; fetch the full PR history in the README"
+            ) from exc
     try:
-        git("cat-file", "-e", f"{candidate}^{{commit}}")
-        git("merge-base", "--is-ancestor", DRAFTS[467], candidate)
+        git("merge-base", "--is-ancestor", DRAFTS[467], NEUTRAL_467)
     except subprocess.CalledProcessError as exc:
-        raise ValueError("local #467 correction is missing; this stack is not portable yet") from exc
-    return {**DRAFTS, 467: candidate}
+        raise ValueError("cannot establish the pinned #467 ancestry; use a full checkout") from exc
+    return sources
 
 
 def submission_module(score, review):
@@ -103,6 +110,5 @@ def assemble(destination, sources_by_pr):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("destination", type=Path)
-    parser.add_argument("--local-neutral-467", required=True, choices=[LOCAL_NEUTRAL_467])
     args = parser.parse_args()
-    assemble(args.destination, local_sources(args.local_neutral_467))
+    assemble(args.destination, pinned_sources())

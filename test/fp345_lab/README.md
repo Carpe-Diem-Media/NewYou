@@ -6,12 +6,13 @@
 
 Start from a clean checkout with the pinned Mise toolchain, DevCore, rsync, prepared Mix dependencies and TEST build, and Node with Playwright and its Chromium executable. Set `NODE_PATH` to the operator's installed Node modules if needed. Run `devcore-project doctor` in the checkout first. Use a free loopback port and a new scratch directory.
 
-[assemble.py](assemble.py) retains the 19 published FP-003 historical pins. **Local correction candidate:** the connected bridge requires the explicitly supplied, signed #467 descendant `ac084b34cdfcd0d9d728d1b5ecccc0310ddc4b20` (source `48a0185f`); it is not the published PR head `2ca587fb`. A checkout lacking that exact local object cannot run this candidate. Do not substitute the old GitHub head or infer ranks. Publication of the dependency and a fresh integrated run remain separate gates. The script copies tracked files and local build dependencies into a separate directory, omits rendered environments and overlays application and test sources there. The draft stack repeats earlier files. #468 retains #450’s assessment journey and #456’s progress integration. Where #467 and #468 both change SubmissionInput, the combined module preserves #467’s score, neutral projection and nonblank-ID preparation, then adds #468’s saved-answer review. The shared question validator remains #468’s version. No application file in the checkout changes.
+[assemble.py](assemble.py) retains the 19 published FP-003 historical pins. The connected overlay uses the [published #467](https://github.com/Carpe-Diem-Media/NewYou/pull/467) correction `ac084b34cdfcd0d9d728d1b5ecccc0310ddc4b20` (source `48a0185f`) in place of historical `2ca587fb`, and still uses the exact #468 input `860427b3a74e86cd32b941c5d2d82ebfc7a4324a`. Newer moving PR heads are not selected automatically. In a full (non-shallow) clone, fetch the public PR histories below before assembly. The assembler itself works offline and stops on a missing pinned input. A new connected TEST run remains a separate integration gate. The script copies tracked files and local build dependencies into a separate directory, omits rendered environments and overlays application and test sources there. The draft stack repeats earlier files. #468 retains #450’s assessment journey and #456’s progress integration. Where #467 and #468 both change SubmissionInput, the combined module preserves #467’s score, neutral projection and nonblank-ID preparation, then adds #468’s saved-answer review. The shared question validator remains #468’s version. No application file in the checkout changes.
 
 ```bash
 set -e
+git fetch --no-tags origin refs/pull/{446,447,448,450,452,453,456,457,458,459,460,461,462,463,464,465,466,467,468}/head
 scratch="$(mktemp -d)"
-python3 test/fp345_lab/assemble.py "$scratch/app" --local-neutral-467 ac084b34cdfcd0d9d728d1b5ecccc0310ddc4b20
+python3 test/fp345_lab/assemble.py "$scratch/app"
 cd "$scratch/app"
 FP345_JOINT=1 FP005_BROWSER=1 FP005_CASE=browser_routes \
   bash tools/disposable_test.sh 55756 -- mix test \
