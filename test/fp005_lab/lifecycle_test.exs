@@ -2,6 +2,16 @@ defmodule FP005Lab.LifecycleTest do
   use ExUnit.Case, async: true
   alias FP005Lab.{Library, Lifecycle}
 
+  test "settlement forwards independent owner evidence without inferring a commitment" do
+    plan = {:original_purchase_a, :plan_line_a, :zar, 7_000}
+    qualification = {:fp005_terminal_fixture, :case_a, plan}
+    commitment = {:commerce_commit_fixture, :obligation_a, plan}
+    receipt = {:commerce_settled_fixture, :obligation_a, plan}
+
+    assert Lifecycle.settlement(qualification, nil, [receipt]) == :no_established_obligation
+    assert Lifecycle.settlement(qualification, commitment, [receipt]) == {:settled, plan}
+  end
+
   test "activation, progress and correction retain serializable history" do
     delivery = %{
       subject: "person",
