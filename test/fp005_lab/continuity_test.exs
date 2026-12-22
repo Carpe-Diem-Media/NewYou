@@ -43,12 +43,28 @@ defmodule FP005Lab.ContinuityTest do
     {:ok, state} = Continuity.pause(state, "v1")
     assert {:error, :denied} = Continuity.correct(state, "v1", delivery("v2"), false)
     {:ok, corrected} = Continuity.correct(state, "v1", delivery("v2"), true)
+    assert corrected.status == :paused
     assert corrected.history["v1"] == delivery()
     assert corrected.history["v2"] == delivery("v2")
     assert corrected.benefit == :available
     assert {:ok, ^corrected} = Continuity.correct(corrected, "v1", delivery("v2"), true)
     assert {:error, :stale} = Continuity.correct(corrected, "v1", delivery("v3"), true)
     assert {:error, :stale} = Continuity.resume(corrected, "v1", true, true)
+    assert {:ok, %{status: :active}} = Continuity.resume(corrected, "v2", true, true)
+  end
+
+  test "a pause after reservation still applies to the regenerated plan" do
+    {:ok, state} = Continuity.new(delivery())
+    {:ok, active} = Continuity.activate(state, "v1", true)
+    {:ok, reserved} = Continuity.reserve_benefit(active, "r", qualification())
+    {:ok, paused} = Continuity.pause(reserved, "v1")
+    {:ok, successor} = Continuity.deliver_benefit(paused, "r", delivery("v2"), true)
+
+    assert successor.status == :paused
+    assert successor.benefit == :consumed
+    assert {:error, :denied} = Continuity.activate(successor, "v2", true)
+    assert {:error, :denied} = Continuity.resume(successor, "v2", false, true)
+    assert {:ok, %{status: :active}} = Continuity.resume(successor, "v2", true, true)
   end
 
   test "a retained-access repair cannot complete a reservation for its old predecessor" do
@@ -97,6 +113,7 @@ defmodule FP005Lab.ContinuityTest do
     {:ok, regenerated} =
       Continuity.deliver_benefit(reserved, "regeneration", delivery("v2"), true)
 
+    assert regenerated.status == :delivered
     assert {:error, :stale} = Continuity.correct(regenerated, "v1", delivery("v2"), true)
   end
 
@@ -118,7 +135,10 @@ defmodule FP005Lab.ContinuityTest do
     assert {:error, :unavailable} = Continuity.reserve_benefit(reserved, "other", qualification())
     {:ok, failed} = Continuity.fail_benefit(reserved, "r")
     assert failed.benefit == :available
+    assert {:error, :stale} = Continuity.reserve_benefit(failed, "r", qualification())
     {:ok, retried} = Continuity.reserve_benefit(failed, "r2", qualification())
+    assert {:error, :stale} = Continuity.deliver_benefit(retried, "r", delivery("late"), true)
+    assert {:error, :stale} = Continuity.fail_benefit(retried, "r")
     assert {:error, :denied} = Continuity.deliver_benefit(retried, "r2", delivery("v2"), false)
     {:ok, delivered} = Continuity.deliver_benefit(retried, "r2", delivery("v2"), true)
     assert delivered.benefit == :consumed

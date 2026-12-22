@@ -16,6 +16,7 @@ defmodule FP005Lab.Continuity do
          history: %{delivery.plan => delivery},
          successors: %{},
          benefit: :available,
+         failed_attempts: MapSet.new(),
          reservation: nil,
          completed: nil
        }}
@@ -46,15 +47,16 @@ defmodule FP005Lab.Continuity do
   end
 
   def reserve_benefit(%{benefit: :available} = state, id, qualification) do
-    if token?(id) and eligible?(qualification) do
-      {:ok,
-       %{
-         state
-         | benefit: :reserved,
-           reservation: %{id: id, qualification: qualification, predecessor: state.current}
-       }}
-    else
-      {:error, :ineligible}
+    cond do
+      MapSet.member?(state.failed_attempts, id) ->
+        {:error, :stale}
+
+      not token?(id) or not eligible?(qualification) ->
+        {:error, :ineligible}
+
+      true ->
+        reservation = %{id: id, qualification: qualification, predecessor: state.current}
+        {:ok, %{state | benefit: :reserved, reservation: reservation}}
     end
   end
 
@@ -67,8 +69,10 @@ defmodule FP005Lab.Continuity do
 
   def reserve_benefit(_, _, _), do: {:error, :unavailable}
 
-  def fail_benefit(%{benefit: :reserved, reservation: %{id: id}} = state, id),
-    do: {:ok, %{state | benefit: :available, reservation: nil}}
+  def fail_benefit(%{benefit: :reserved, reservation: %{id: id}} = state, id) do
+    failed = MapSet.put(state.failed_attempts, id)
+    {:ok, %{state | benefit: :available, reservation: nil, failed_attempts: failed}}
+  end
 
   def fail_benefit(_, _), do: {:error, :stale}
 
@@ -131,7 +135,6 @@ defmodule FP005Lab.Continuity do
          %{
            state
            | current: successor.plan,
-             status: :active,
              history: Map.put(state.history, successor.plan, successor),
              successors: Map.put(state.successors, predecessor, edge)
          }}
