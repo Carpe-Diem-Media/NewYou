@@ -143,6 +143,10 @@ class CurrentPairTest(unittest.TestCase):
         self.assertIn("pair: ${{ needs.route.outputs.pair }}", foundation)
         self.assertIn("CI_PAIR: ${{ inputs.pair }}", application)
         self.assertIn("DESIGN_SYSTEM_BASE_SHA: ${{ fromJSON(inputs.pair).base }}", application)
+        smoke = foundation.split("  foundation-smoke:\n", 1)[1].split("  application-ci:\n", 1)[0]
+        self.assertNotIn("needs:", smoke.partition("    steps:")[0])
+        self.assertIn('needs-parser --integration-checkout --metadata-json "$GITHUB_EVENT_PATH"', smoke)
+        self.assertIn("continue-on-error: true", smoke.split("Capture informational PR knowledge snapshot", 1)[1])
         aggregate = foundation.split("  foundation-integrity:\n", 1)[1]
         self.assertLess(aggregate.index("tools.ci_pair recheck"), aggregate.index("Require Smoke and routed"))
         self.assertIn("CI_PAIR: ${{ needs.route.outputs.pair }}", aggregate)

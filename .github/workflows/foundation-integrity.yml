@@ -79,7 +79,7 @@ jobs:
           python-version: "3.12"
       - name: Detect whether knowledge extraction needs Elixir
         id: knowledge_parser
-        run: python -m tools.knowledge_capture needs-parser --metadata-json "$GITHUB_EVENT_PATH"
+        run: python -m tools.knowledge_capture needs-parser --integration-checkout --metadata-json "$GITHUB_EVENT_PATH"
       - name: Set Blacksmith BEAM image
         run: |
           if [[ "$RUNNER_ENVIRONMENT" == self-hosted && "$RUNNER_NAME" == blacksmith-* ]]; then

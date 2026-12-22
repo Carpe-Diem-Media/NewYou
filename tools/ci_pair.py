@@ -18,10 +18,10 @@ def event():
     return json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
 
 
-def checkout():
+def checkout(repo=None):
     """Use the commit object's real parents, even in the depth-two shard checkout."""
     data = subprocess.check_output(["git", "show", "-s", "--format=%H%n%T%n%P", "HEAD"],
-                                   text=True).splitlines()
+                                   text=True, cwd=repo).splitlines()
     sha, tree, parents = data
     return sha, tree, parents.split()
 

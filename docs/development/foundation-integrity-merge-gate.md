@@ -40,7 +40,7 @@ Smoke runs the path-classification regression tests and checks router identity, 
 
 ## Automatic implementation knowledge
 
-Foundation Smoke validates capability-map source hashes and runs extraction regressions when the parser is needed. It generates an informational snapshot from the event base and real head, with failures nonblocking. The job has read-only contents permission, no Plane credentials and no branch mutation. Existing committed history remains available, but new records are not required. See [knowledge](knowledge/README.md) for snapshots, current index queries and extraction limits. Independent review verifies semantic claims separately.
+Foundation Smoke validates capability-map source hashes and runs extraction regressions when the parser is needed. Its mandatory parser-test selection uses the immutable integration checkout. It separately generates an informational snapshot from the event-reported base and head, with failures nonblocking. The job has read-only contents permission, no Plane credentials and no branch mutation. Existing committed history remains available, but new records are not required. See [knowledge](knowledge/README.md) for snapshots, current index queries and extraction limits. Independent review verifies semantic claims separately.
 
 ## Foundation Full
 
