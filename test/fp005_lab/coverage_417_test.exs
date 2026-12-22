@@ -15,8 +15,11 @@ defmodule FP005Lab.Coverage417Test do
     assert {:ok, ^open} =
              Remedy.event(open, @order, @payer, :check_no_response, 100 + @window - 1)
 
-    assert {:review, :commerce_closeout_evidence_required} =
+    assert {:ok, expired} =
              Remedy.event(open, @order, @payer, :check_no_response, 100 + @window)
+
+    assert expired.choice == {:expired, 100, 100 + @window}
+    assert expired.outcome == :commerce_closeout_evidence_required
   end
 
   test "only a usable notice opens the election once" do

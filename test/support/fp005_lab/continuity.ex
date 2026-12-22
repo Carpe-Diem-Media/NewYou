@@ -105,8 +105,7 @@ defmodule FP005Lab.Continuity do
 
   defp advance(state, predecessor, successor, allowed) do
     cond do
-      not valid_delivery?(successor) or successor.subject != state.subject or
-          successor.right != state.right ->
+      not matching_delivery?(state, successor) ->
         {:error, :invalid_delivery}
 
       allowed != true ->
@@ -132,6 +131,11 @@ defmodule FP005Lab.Continuity do
              successors: Map.put(state.successors, predecessor, successor.plan)
          }}
     end
+  end
+
+  defp matching_delivery?(state, successor) do
+    valid_delivery?(successor) and successor.subject == state.subject and
+      successor.right == state.right
   end
 
   defp eligible?(%{
