@@ -55,9 +55,20 @@ defmodule FP005Lab.Editorial do
 
   defp approval(state, shared, locale, actor, value) do
     cond do
-      not allowed?(state, actor, :reviewer) -> {:error, :forbidden}
-      locale not in [:en, :af] or not Map.has_key?(state.cuts, shared) -> {:error, :invalid}
-      true -> {:ok, put_in(state.cuts[shared].locales[locale].approved, value)}
+      not allowed?(state, actor, :reviewer) ->
+        {:error, :forbidden}
+
+      locale not in [:en, :af] or not Map.has_key?(state.cuts, shared) ->
+        {:error, :invalid}
+
+      true ->
+        updated = put_in(state.cuts[shared].locales[locale].approved, value)
+
+        if current_id(state) == shared do
+          {:ok, %{updated | current: updated.cuts[shared]}}
+        else
+          {:ok, updated}
+        end
     end
   end
 
@@ -128,13 +139,14 @@ defmodule FP005Lab.Editorial do
         {:error, :stale}
 
       true ->
-        history = [%{state.current | current: false} | state.history]
+        retired = %{state.current | current: false}
 
         {:ok,
          %{
            state
            | current: nil,
-             history: history,
+             cuts: Map.put(state.cuts, target, retired),
+             history: [retired | state.history],
              withdrawals: Map.put(state.withdrawals, command, target)
          }}
     end

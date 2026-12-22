@@ -28,6 +28,16 @@ defmodule FP005Lab.EditorialTest do
     assert {:ok, ^state} = Editorial.execute(state, 10)
   end
 
+  test "revoking a published locale blocks current use without erasing the pinned identity" do
+    state = Editorial.example_state()
+    {:ok, pin} = ContentCompatibility.pin(state.current)
+    {:ok, revoked} = Editorial.revoke(state, pin.shared, :af, @reviewer)
+    assert {:ok, ^pin} = ContentCompatibility.reconstruct(pin, [revoked.current])
+    assert :ineligible = ContentCompatibility.current_use(pin, [revoked.current])
+    {:ok, restored} = Editorial.approve(revoked, pin.shared, :af, @reviewer)
+    assert :eligible = ContentCompatibility.current_use(pin, [restored.current])
+  end
+
   test "stale approval blocks scheduled activation without replacing current" do
     state = Editorial.example_state()
     assert {:ok, state} = Editorial.save(state, %{revision: 1}, @editor)
@@ -38,6 +48,32 @@ defmodule FP005Lab.EditorialTest do
     assert {:ok, state} = Editorial.revoke(state, "shared-2", :af, @reviewer)
     assert {:error, :ineligible} = Editorial.execute(state, 20)
     assert state.current.shared == "shared-1"
+  end
+
+  test "a withdrawn cut remains historical when a new publication replaces it" do
+    state = Editorial.example_state()
+    {:ok, original} = ContentCompatibility.pin(state.current)
+    {:ok, withdrawn} = Editorial.withdraw(state, original.shared, "withdraw-first", @publisher)
+    assert is_nil(withdrawn.current)
+    assert {:ok, ^original} = ContentCompatibility.reconstruct(original, withdrawn.history)
+
+    assert {:error, :ineligible} =
+             Editorial.schedule(withdrawn, original.shared, nil, 10, @publisher)
+
+    {:ok, draft} = Editorial.save(withdrawn, %{revision: 1}, @editor)
+    {:ok, cut} = Editorial.cut(draft, 2, "shared-2", "en-2", "af-2", @editor)
+    {:ok, approved_en} = Editorial.approve(cut, "shared-2", :en, @reviewer)
+    {:ok, approved_pair} = Editorial.approve(approved_en, "shared-2", :af, @reviewer)
+    {:ok, scheduled} = Editorial.schedule(approved_pair, "shared-2", nil, 20, @publisher)
+    {:ok, published} = Editorial.execute(scheduled, 20)
+
+    assert {:ok, %{shared: "shared-2", en: "en-2", af: "af-2"}} =
+             ContentCompatibility.pin(published.current)
+
+    assert published.history == withdrawn.history
+
+    assert :ineligible =
+             ContentCompatibility.current_use(original, [published.cuts[original.shared]])
   end
 
   test "correction and withdrawal require exact current target and replay converges" do
