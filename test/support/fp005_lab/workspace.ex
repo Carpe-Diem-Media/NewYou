@@ -491,7 +491,8 @@ defmodule FP005Lab.Workspace do
     do: {:ok, Generation.finish(s, outcome)}
 
   defp execute(s, ctx, outcome) do
-    with :ok <- eligible(s, ctx) do
+    with :ok <- eligible(s, ctx),
+         :ok <- Generation.check_publication(s) do
       input = if outcome == :invalid_fixture, do: %{s | meals: 0}, else: s
 
       case compose(input, ctx, "recipe-a") do

@@ -4,6 +4,8 @@ defmodule FP005Lab.Generation do
   fixture budget only. Interrupted work is reconciled under the same row lock
   as delivery, so a late result cannot compete with the next attempt.
   """
+  alias FP005Lab.ContentCompatibility
+
   @budget 2
 
   def new, do: %{attempts: [], alerts: [], failures: 0}
@@ -11,13 +13,15 @@ defmodule FP005Lab.Generation do
   def start(%{status: :ready, entitlement: :held} = s, id) when is_binary(id) do
     log = s.generation
 
-    if match?({:ok, ^id}, Ecto.UUID.cast(id)) and not Enum.any?(log.attempts, &(&1.id == id)) do
-      attempt = %{id: id, request: s.request, outcome: :running}
+    with {:ok, ^id} <- Ecto.UUID.cast(id),
+         false <- Enum.any?(log.attempts, &(&1.id == id)),
+         {:ok, pin} <- ContentCompatibility.pin(s.editorial.current) do
+      attempt = %{id: id, request: s.request, outcome: :running, publication: pin}
       fact = %{id: id, request: s.request, kind: :attempt, day: Date.utc_today()}
       log = %{log | attempts: [attempt | log.attempts]}
       {:ok, %{s | generation: log, status: :generating, facts: [fact | s.facts]}}
     else
-      {:error, :denied}
+      _ -> {:error, :denied}
     end
   end
 
@@ -38,6 +42,17 @@ defmodule FP005Lab.Generation do
       do: true
 
   def current?(_, _), do: false
+
+  # A newer, equally approved edition is not the edition the worker claimed.
+  # A historical running attempt without a publication pin cannot establish a match.
+  def check_publication(%{
+        generation: %{attempts: [%{publication: pin} | _]},
+        editorial: editorial
+      }) do
+    if ContentCompatibility.pin(editorial.current) == {:ok, pin}, do: :ok, else: {:error, :denied}
+  end
+
+  def check_publication(_), do: {:error, :denied}
 
   def finish(s, outcome) do
     [attempt | rest] = s.generation.attempts
