@@ -46,12 +46,19 @@ let step = "launch";
       await old.close();
       assert.match(await staff.locator('[data-food=oats]').textContent(),/Withdrawn/);
       await act(page,'generate');
+      step = "invalidated food request";
+      assert.match(await page.locator('.status').textContent(),/We couldn’t complete your plan\. Your purchase is still available\./);
+      assert.equal(await page.locator('[data-action=generate]').count(),0);
       assert.equal(await page.locator('.day').count(),0);
       await act(staff,'approve-oats');
+      await page.reload();
+      assert.equal(await page.locator('[data-action=generate]').count(),0);
+      await act(page,'revise');
+      await act(page,'intake');
       await act(page,'generate');
       assert.equal(await page.locator('.day').count(),7);
       assert(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth));
-      console.log("PASS: food search, explicit match, withdrawal and paid retry");
+      console.log("PASS: food search, explicit match, invalidation and seven days from fresh intake");
       return;
     }
     if(process.env.FP005_CASE==="browser_infeasible"){
