@@ -93,9 +93,10 @@ defmodule NewYou.FP004Lab do
   # A verified owner can narrow processing while the account is closed.
   def withdraw(subject, owner, purpose) do
     change_authority(subject, owner, fn a ->
-      if a.purpose_active and a.purpose_id == purpose and not a.suppressed and
-           not a.retired,
-         do: %{purpose_active: false, review_id: nil, used_purposes: [purpose | a.used_purposes]}
+      if a.purpose_active and not a.suppressed and not a.retired and
+           Ecto.UUID.cast(purpose) == {:ok, a.purpose_id} do
+        %{purpose_active: false, review_id: nil, used_purposes: [a.purpose_id | a.used_purposes]}
+      end
     end)
   end
 
