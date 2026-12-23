@@ -542,6 +542,63 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
       assert {:ok, %{status: :partial}} = FP004Lab.progress(c.subject, c.credentials, :standard)
     end
 
+    test "the synthetic catalogue preserves each permitted answer through progress and history",
+         c do
+      required =
+        ~w(birth_date_marker height weight outcome weight_change pregnancy breastfeeding allergy intolerance condition medication screening symptoms activity meals frequency hunger energy sleep)a
+
+      optional = ~w(ethical_exclusion religious_exclusion dislike preference supplement)a
+      fields = [:conditional_trigger, :conditional_detail | required ++ optional]
+      assert Enum.sort(FP004Lab.Intake.fields()) == Enum.sort(fields)
+      assert {:ok, empty} = FP004Lab.progress(c.subject, c.credentials, :standard)
+      assert empty.required == required
+      assert empty.status == :partial
+      assert empty.fields.conditional_detail == :inactive
+
+      for field <- [:conditional_trigger | required ++ optional],
+          do: assert(empty.fields[field] == :missing)
+
+      events = Enum.flat_map(fields, &catalogue_answers(c, &1))
+
+      assert {:ok, %{fields: answers, status: :complete, version: version}} =
+               FP004Lab.progress(c.subject, c.credentials, :standard)
+
+      assert version == length(events)
+      for field <- fields, do: assert(answers[field] == "present")
+      assert {:ok, history} = FP004Lab.history(c.subject, c.credentials)
+      assert Enum.map(history, & &1.id) == Enum.map(events, & &1.id)
+    end
+
+    defp catalogue_answers(c, field) do
+      assert {:ok, before} = FP004Lab.progress(c.subject, c.credentials, :standard)
+
+      scope =
+        if field == :conditional_detail, do: %{activation_id: before.activation_id}, else: %{}
+
+      withheld =
+        if field in [:allergy, :intolerance, :supplement], do: ["prefer_not_to_answer"], else: []
+
+      not_tested = if field == :supplement, do: ["not_tested"], else: []
+      values = ["negative", "unknown"] ++ withheld ++ not_tested ++ ["present"]
+
+      {events, _} =
+        Enum.map_reduce(values, nil, fn value, parent ->
+          binding =
+            if parent,
+              do: Map.merge(scope, %{parent_id: parent.id, kind: :correction}),
+              else: scope
+
+          assert {:ok, event} =
+                   FP004Lab.save_intake(c.subject, c.credentials, input(field, value, binding))
+
+          assert {:ok, progress} = FP004Lab.progress(c.subject, c.credentials, :standard)
+          assert Map.fetch!(progress.fields, field) == value
+          {event, event}
+        end)
+
+      events
+    end
+
     defp input(field, value, overrides \\ %{}) do
       Map.merge(
         %{
