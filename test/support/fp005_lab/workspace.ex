@@ -76,6 +76,11 @@ defmodule FP005Lab.Workspace do
         _ -> {:error, :denied}
       end
     end)
+    |> case do
+      # Commerce can roll back the shared transaction before the callback returns.
+      {:error, :purchase_unavailable} -> {:error, :denied}
+      result -> result
+    end
   end
 
   def request_bundle_refund(_, _, _), do: {:error, :denied}
