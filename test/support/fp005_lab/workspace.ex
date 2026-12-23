@@ -193,7 +193,7 @@ defmodule FP005Lab.Workspace do
 
   def command(ctx, role, v, %{"action" => action} = params)
       when is_integer(v) and role in [:participant, :editor, :reviewer, :publisher] do
-    WorkspaceStore.run(ctx, v, fn s, _ ->
+    WorkspaceStore.run(ctx, v, fn s, version ->
       case {role, action} do
         {r, "switch_locale"} when r in [:editor, :reviewer, :publisher] ->
           {:ok, %{s | editor_locale: toggle(s.editor_locale)}}
@@ -214,7 +214,7 @@ defmodule FP005Lab.Workspace do
           {:ok, %{s | unit: if(s.unit == :kj, do: :kcal, else: :kj)}}
 
         {:participant, _} ->
-          apply_command(s, ctx, action, params)
+          apply_command(s, Map.put(ctx, :write_version, version + 1), action, params)
 
         _ ->
           {:error, :denied}
@@ -416,7 +416,7 @@ defmodule FP005Lab.Workspace do
            generated_at: System.system_time(:second),
            facts: [
              fact(:attempt, s.request, Ecto.UUID.generate()),
-             fact(:delivery, s.request, id) | s.facts
+             Map.put(fact(:delivery, s.request, id), :version, ctx.write_version) | s.facts
            ],
            lifecycle: life,
            entitlement: {:consumed, id},
@@ -511,9 +511,18 @@ defmodule FP005Lab.Workspace do
 
     with {:ok, life} <- Lifecycle.apply_action(s.lifecycle, :progress, params) do
       facts =
-        if life == s.lifecycle,
-          do: s.facts,
-          else: [fact(:action, s.request, Ecto.UUID.generate()) | s.facts]
+        if life == s.lifecycle do
+          s.facts
+        else
+          # A credit replacement has no initial receipt. Never borrow the consumed right's ID.
+          action =
+            Map.merge(fact(:action, s.request, Ecto.UUID.generate()), %{
+              receipt_id: life.library.delivery[:receipt_id],
+              version: ctx.write_version
+            })
+
+          [action | s.facts]
+        end
 
       {:ok, %{s | lifecycle: life, facts: facts}}
     end
