@@ -112,17 +112,7 @@ if System.get_env("FP005_JOINT") == "1" do
 
         {:ok, initial} = Continuity.new(delivery)
         {:ok, active} = Continuity.activate(initial, delivery.plan, true)
-        entry = %{id: "day-1", period: :daily, value: "logged", health_fact: "updated"}
-
-        refer = fn "updated" ->
-          {:ok, _} = FP004Lab.write(subject, health, observation_input("synthetic-b"))
-          :accepted
-        end
-
-        {:ok, logged} = Library.record(history, subject, access, entry, refer)
-
-        assert {:ok, ^logged} =
-                 Library.record(logged, subject, access, entry, fn _ -> flunk("duplicate") end)
+        assert_progress_replay(history, subject, access, health)
 
         assert {:error, :denied} = Journey.finish(request, context, input, available, consequence)
         assert {:ok, %{status: :paused}} = Continuity.pause(active, delivery.plan)
@@ -130,6 +120,44 @@ if System.get_env("FP005_JOINT") == "1" do
         assert {:ok, [original]} = Entitlements.plan_rights(payer.credentials)
         assert original.id == right.id
       end)
+    end
+
+    defp assert_progress_replay(history, subject, access, health) do
+      entry = %{id: "day-1", period: :daily, value: "logged", health_fact: "synthetic-b"}
+      operation = {:progress, subject, access.right, history.delivery.plan, entry.id}
+      referral = {operation, entry.period, entry.value, entry.health_fact}
+
+      # The standalone journey has no ProgressIntent migration. Reuse one Health
+      # operation for both calls and verify the persisted observation on retry.
+      observation = observation_input(entry.health_fact)
+
+      refer = fn ^referral ->
+        {:ok, %{id: receipt}} = FP004Lab.write(subject, health, observation)
+        send(self(), {:checked, receipt})
+        {:ok, receipt}
+      end
+
+      assert {:ok, logged} = Library.record(history, subject, access, entry, refer)
+
+      assert {:ok, [%{value: "synthetic-a"}, %{id: receipt, value: "synthetic-b"}] = events} =
+               FP004Lab.history(subject, health)
+
+      assert_received {:checked, ^receipt}
+      refute_received {:checked, _}
+      assert {:ok, ^receipt} = Ecto.UUID.cast(receipt)
+
+      saved = %{id: entry.id, period: entry.period, value: entry.value, health_receipt: receipt}
+      assert logged.entries == %{entry.id => saved}
+
+      assert logged.evidence == [
+               {:progress_recorded, entry.id},
+               {:health_observation_accepted, entry.id}
+             ]
+
+      assert {:ok, ^logged} = Library.record(logged, subject, access, entry, refer)
+      assert_received {:checked, ^receipt}
+      refute_received {:checked, _}
+      assert {:ok, ^events} = FP004Lab.history(subject, health)
     end
 
     defp register_health(subject, right) do
