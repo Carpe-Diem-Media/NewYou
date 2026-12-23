@@ -44,10 +44,18 @@ defmodule NewYouWeb.AssessmentObligationStatusPreviewTest do
           attrs |> Enum.map(&elem(&1, 0)) |> Enum.sort()
         end
 
-      assert attribute_names == [["class", "data-surface", "lang"], ["class"], ["class"], []]
+      assert attribute_names == [
+               ["class", "data-surface", "lang", "phx-r"],
+               ["class", "phx-r"],
+               ["class"],
+               []
+             ]
+
       panel = LazyHTML.query(dom, "div")
       assert LazyHTML.attribute(panel, "data-surface") == ["panel"]
       assert LazyHTML.attribute(panel, "lang") == [language]
+      assert LazyHTML.attribute(panel, "phx-r") == [""]
+      assert LazyHTML.attribute(LazyHTML.query(dom, "dl"), "phx-r") == [""]
     end
   end
 
