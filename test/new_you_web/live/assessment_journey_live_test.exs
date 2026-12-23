@@ -4,11 +4,11 @@ defmodule NewYouWeb.AssessmentJourneyLiveTest do
   import Phoenix.ConnTest
   import Phoenix.LiveViewTest
   import NewYou.CandidateFixtures
-  import NewYou.Commerce.OfferFixtures, only: [proof: 1]
+  import NewYou.Commerce.OfferFixtures, only: [proof: 1, verified_party: 0]
 
   alias NewYou.Commerce.PaidFixtureBundle
   alias NewYou.Privacy.SyntheticSuppression
-  alias NewYou.Proof.P805
+  alias NewYou.Proof.{DeclarationFixtures, P805}
   alias NewYou.Temperament
 
   require Ash.Query
@@ -57,8 +57,15 @@ defmodule NewYouWeb.AssessmentJourneyLiveTest do
       refute html =~ "Twee"
       refute html =~ attempt.id
 
-      {:ok, gift_payer_home, _} = live(signed_in(paid.payer, "af"), "/participant/af")
-      refute has_element?(gift_payer_home, "#assessment-continue")
+      before = assessment_snapshot(paid)
+      unrelated = verified_party()
+
+      for outsider <- [unrelated, paid.payer] do
+        assert_unavailable(outsider, "af", private_markers(paid, attempt))
+        assert [] = DeclarationFixtures.rows(Temperament.Attempt, outsider)
+      end
+
+      assert assessment_snapshot(paid) == before
 
       {:ok, resumed, _} = live(signed_in(fresh, "af"), "/participant/af/assessment")
       assert has_element?(resumed, "#assessment-question input[type=radio]:checked")
@@ -68,6 +75,182 @@ defmodule NewYouWeb.AssessmentJourneyLiveTest do
                "#assessment-deadline[datetime='#{DateTime.to_iso8601(saved.deadline)}']"
              )
     end)
+  end
+
+  test "T03-07 revoked, expired and closed owner sessions cannot discover a saved draft" do
+    fixture(fn paid, author, binding ->
+      owner = paid.recipient
+      attempt = start_attempt!(paid, author, binding, "en")
+      save_fixture_answer!(paid, attempt)
+      before = assessment_snapshot(paid)
+      revoked = new_session(owner)
+      expired = new_session(owner)
+      assert :ok = NewYou.Identity.PasswordSession.logout(revoked.credentials)
+
+      assert %{num_rows: 1} =
+               NewYou.Repo.query!(
+                 "UPDATE sessions SET expires_at = now() - interval '1 second' WHERE id = $1",
+                 [Ecto.UUID.dump!(expired.credentials.session_id)]
+               )
+
+      for participant <- [revoked, expired] do
+        assert_login_required(participant, private_markers(paid, attempt))
+      end
+
+      assert_continuation(owner, attempt)
+
+      assert %{num_rows: 1} =
+               NewYou.Repo.query!(
+                 "UPDATE accounts SET account_status = 'closed_terminal' WHERE id = $1",
+                 [Ecto.UUID.dump!(owner.account_id)]
+               )
+
+      assert_login_required(owner, private_markers(paid, attempt))
+      assert assessment_snapshot(paid) == before
+    end)
+  end
+
+  test "AC036 synthetic completed-deletion suppression removes access to a saved draft" do
+    fixture(fn paid, author, binding ->
+      owner = paid.recipient
+      attempt = start_attempt!(paid, author, binding, "af")
+      save_fixture_answer!(paid, attempt)
+      assert_continuation(owner, attempt)
+      credit = assessment_credit(paid)
+      assert :ok = DeclarationFixtures.restrict(owner, :deletion)
+      assert_unavailable(owner, "af", private_markers(paid, attempt))
+      assert assessment_snapshot(paid) == {[], credit}
+    end)
+  end
+
+  test "AC006 retirement denies a previously offered Start and direct entry" do
+    with_publication(package(), fn f, binding ->
+      PaidFixtureBundle.with_paid_bundle(fn paid ->
+        allow_attempts(paid)
+        owner = paid.recipient
+        {:ok, home, _} = live(signed_in(owner, "en"), "/participant/en")
+        assert has_element?(home, "#assessment-start")
+        before = assessment_snapshot(paid)
+        assert {:ok, :retired} = Temperament.retire_candidate(f.publisher, binding)
+        {:ok, copy} = NewYouWeb.AssessmentJourneyCopy.fetch("en")
+        assert home |> element("#assessment-start") |> render_click() =~ copy.unavailable
+        assert_unavailable(owner, "en", [paid.accepted.purchase_id])
+        assert assessment_snapshot(paid) == before
+      end)
+    end)
+  end
+
+  test "AC006 retirement keeps the saved draft on its original binding" do
+    with_publication(package(), fn f, binding ->
+      PaidFixtureBundle.with_paid_bundle(fn paid ->
+        allow_attempts(paid)
+        attempt = start_attempt!(paid, f.author.id, binding, "af")
+        save_fixture_answer!(paid, attempt)
+        before = assessment_snapshot(paid)
+        assert {:ok, :retired} = Temperament.retire_candidate(f.publisher, binding)
+        assert_continuation(paid.recipient, attempt)
+        assert assessment_snapshot(paid) == before
+      end)
+    end)
+  end
+
+  test "AC007 a selected declaration on a plan alone cannot open a digital assessment" do
+    with_publication(package(), fn _, _ ->
+      owner = verified_party()
+      assert {:ok, _} = NewYou.Commerce.OfferFixtures.set_credit(owner, :none)
+      plan = PaidFixtureBundle.grant_unrelated_plan!(owner)
+      DeclarationFixtures.allow(owner)
+      input = %{operation_id: Ecto.UUID.generate(), origin: :self_reported, primary: :blue}
+      assert {:ok, id} = Temperament.declare(owner.credentials, plan.purchase_id, input)
+
+      operation = Ecto.UUID.generate()
+
+      assert {:ok, ^id} =
+               Temperament.select_profile(owner.credentials, plan.purchase_id, id, operation)
+
+      rights = DeclarationFixtures.rights(owner)
+      assert_unavailable(owner, "en", [id, plan.purchase_id])
+      assert [] = DeclarationFixtures.rows(Temperament.Attempt, owner)
+      assert DeclarationFixtures.rights(owner) == rights
+      assert {:ok, %{id: ^id}} = Temperament.selected_profile(owner.credentials, plan.purchase_id)
+    end)
+  end
+
+  test "AC061 a verified technical hold is unavailable, never shown as ordinary expiry" do
+    fixture(fn paid, author, binding ->
+      attempt = start_attempt!(paid, author, binding, "en")
+      save_fixture_answer!(paid, attempt)
+
+      evidence =
+        proof(%{
+          scope: :assessment_technical_failure,
+          attempt_id: attempt.id,
+          claim_id: assessment_credit(paid).claim_id
+        })
+
+      assert {:ok, %{state: :recovery_required}} = Temperament.preserve_attempt(evidence)
+      before = assessment_snapshot(paid)
+      assert_unavailable(paid.recipient, "en", private_markers(paid, attempt))
+      assert assessment_snapshot(paid) == before
+    end)
+  end
+
+  defp assessment_snapshot(paid) do
+    {DeclarationFixtures.rows(Temperament.Attempt, paid.recipient), assessment_credit(paid)}
+  end
+
+  defp private_markers(paid, attempt) do
+    [
+      attempt.id,
+      paid.recipient.account_id,
+      paid.accepted.purchase_id,
+      DateTime.to_iso8601(attempt.deadline),
+      ~s("q1"),
+      ~s("o1"),
+      ~s("o2")
+    ]
+  end
+
+  defp assert_continuation(owner, attempt) do
+    locale = attempt.locale
+    {:ok, home, _} = live(signed_in(owner, locale), "/participant/#{locale}")
+    assert has_element?(home, "#assessment-continue")
+    {:ok, view, _} = live(signed_in(owner, locale), "/participant/#{locale}/assessment")
+    assert has_element?(view, "#assessment-question input:checked")
+    deadline = DateTime.to_iso8601(attempt.deadline)
+    assert has_element?(view, "#assessment-deadline[datetime='#{deadline}']")
+  end
+
+  defp assert_login_required(participant, markers) do
+    for path <- ["/participant/en", "/participant/en/assessment"] do
+      conn = get(signed_in(participant, "en"), path)
+      assert redirected_to(conn) == "/login/magic"
+      refute String.contains?(conn.resp_body, markers)
+    end
+  end
+
+  defp assert_unavailable(participant, locale, markers) do
+    {:ok, copy} = NewYouWeb.AssessmentJourneyCopy.fetch(locale)
+
+    for path <- ["/participant/#{locale}", "/participant/#{locale}/assessment"] do
+      conn = get(signed_in(participant, locale), path)
+      initial = html_response(conn, 200)
+      {:ok, _view, connected} = live(conn)
+
+      for html <- [initial, connected] do
+        assert html =~ copy.unavailable
+
+        refute String.contains?(html, [
+                 copy.start,
+                 copy.continue,
+                 copy.expired,
+                 copy.hold | markers
+               ])
+
+        refute html =~ ~r/id="assessment-(start|continue|question|deadline)"|data-save-status=/
+        refute html =~ ~r/>\s*(One|Two|Een|Twee)\s*</
+      end
+    end
   end
 
   test "can start and confirm an English save through the actual LiveView" do
@@ -962,13 +1145,19 @@ defmodule NewYouWeb.AssessmentJourneyLiveTest do
   end
 
   defp before_permission(subject, fun) do
+    with_publication(subject, fn f, binding ->
+      PaidFixtureBundle.with_paid_bundle(&fun.(&1, f.author.id, binding))
+    end)
+  end
+
+  defp with_publication(subject, fun) do
     P805.with_credential_fixture(fn ->
       f = with_publisher(parties())
       binding = approved(f, subject)
       assert {:ok, ^binding} = Temperament.publish_candidate(f.publisher, binding)
 
       with_publisher_selection(f.author.id, fn ->
-        PaidFixtureBundle.with_paid_bundle(&fun.(&1, f.author.id, binding))
+        fun.(f, binding)
       end)
     end)
   end
