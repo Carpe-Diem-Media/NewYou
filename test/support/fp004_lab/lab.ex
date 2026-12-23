@@ -1150,10 +1150,40 @@ defmodule NewYou.FP004Lab do
       |> Enum.filter(&(is_nil(&1.field) and &1.value in ["synthetic-a", "synthetic-b"]))
       |> MapSet.new(& &1.id)
 
-    Enum.filter(events, fn event ->
-      MapSet.member?(eligible, event.id) or
-        (event.disposition == :active and event.kind == :retraction and
-           MapSet.member?(eligible, event.parent_id))
+    {visible, hidden} =
+      Enum.split_with(events, fn event ->
+        MapSet.member?(eligible, event.id) or
+          (event.disposition == :active and event.kind == :retraction and
+             MapSet.member?(eligible, event.parent_id))
+      end)
+
+    parents_with_hidden_children = MapSet.new(hidden, & &1.parent_id)
+
+    Enum.map(visible, fn event ->
+      row =
+        Map.take(event, [
+          :id,
+          :kind,
+          :value,
+          :parent_id,
+          :effective_at,
+          :version,
+          :operation_at,
+          :recorded_at
+        ])
+
+      row =
+        if event.parent_id && not MapSet.member?(eligible, event.parent_id) do
+          Map.merge(row, %{parent_id: nil, parent_gap: true})
+        else
+          row
+        end
+
+      if MapSet.member?(parents_with_hidden_children, event.id) do
+        Map.put(row, :child_gap, true)
+      else
+        row
+      end
     end)
   end
 
@@ -1171,19 +1201,7 @@ defmodule NewYou.FP004Lab do
       {:ok,
        events
        |> Enum.reject(&MapSet.member?(excluded, &1.id))
-       |> export_history()
-       |> Enum.map(
-         &Map.take(&1, [
-           :id,
-           :kind,
-           :value,
-           :parent_id,
-           :effective_at,
-           :version,
-           :operation_at,
-           :recorded_at
-         ])
-       )}
+       |> export_history()}
     else
       _ ->
         {:error, :unavailable}
