@@ -8,6 +8,8 @@ if System.get_env("FP005_DELETION") == "1" do
     """
     use ExUnit.Case, async: false
     alias FP005Lab.{Demo, Workspace, WorkspaceStore}
+    alias NewYou.Commerce.SyntheticCorrection
+    alias NewYou.Entitlements.PlanRight
     alias NewYou.FP004Lab
     alias NewYou.FP004Lab.{Authority, HeldRight, OrderedRace}
 
@@ -20,7 +22,13 @@ if System.get_env("FP005_DELETION") == "1" do
         delivered = Demo.start()
         refund = Demo.second_purchase()
 
-        for {ctx, choice, action} <- [{delivered, "a", "generate"}, {refund, "b", "refund"}] do
+        retry = Demo.third_purchase()
+
+        for {ctx, choice, action} <- [
+              {delivered, "a", "generate"},
+              {refund, "b", "refund"},
+              {retry, "b", "refund"}
+            ] do
           assert {:ok, 1} =
                    Workspace.command(ctx, :participant, 0, %{
                      "action" => "intake",
@@ -45,6 +53,12 @@ if System.get_env("FP005_DELETION") == "1" do
         assert :ok = FP004Lab.cancel_deletion(delivered.subject, owner, id, true)
         assert {:ok, %{days: ^days}} = read.()
         assert {:error, _} = WorkspaceStore.complete_deletion(delivered, owner, id)
+
+        next_id = Ecto.UUID.generate()
+        delete = fn -> FP004Lab.request_deletion(delivered.subject, owner, next_id, true) end
+        assert {{:ok, %{days: ^days}}, {:ok, _}} = OrderedRace.run(Authority, read, delete)
+        assert {:error, :denied} = read.()
+        assert :ok = FP004Lab.cancel_deletion(delivered.subject, owner, next_id, true)
         erase(delivered, owner)
         assert {:error, :denied} = read.()
         assert {:error, :denied} = Workspace.recover(delivered, request)
@@ -52,17 +66,80 @@ if System.get_env("FP005_DELETION") == "1" do
         assert {:ok, 1} = Ash.count(NewYou.Entitlements.LabFulfilment, authorize?: false)
         assert {:ok, :held} = HeldRight.observe(delivered.session, delivered.grant)
         assert {:ok, %{status: :refund_pending}} = Workspace.view(refund, :participant)
-        erase(refund, removal_policy(refund))
-        assert {:error, :denied} = Workspace.view(refund, :participant)
-
-        assert {:ok, %{version: version, status: :refund_pending}} =
-                 Workspace.view(refund, :commerce)
-
-        assert {:ok, _} = Workspace.settle(refund, version)
-        assert {:ok, :closed} = HeldRight.observe(refund.session, refund.grant)
-        assert {:error, :denied} = Workspace.view(refund, :participant)
-        assert {:ok, 1} = Ash.count(NewYou.Commerce.SyntheticCorrection, authorize?: false)
+        assert {:error, _} = Workspace.settle(delivered, 3)
+        race_refund(refund, retry, :deletion_first)
+        race_refund(retry, delivered, :settlement_first)
+        assert {:ok, 2} = Ash.count(SyntheticCorrection, authorize?: false)
       end)
+    end
+
+    defp race_refund(ctx, other, order) do
+      owner = removal_policy(ctx)
+      assert :ok = NewYou.Identity.revoke_session(ctx.session)
+      assert {:error, _} = HeldRight.observe(ctx.session, ctx.grant)
+      assert {:error, _} = Workspace.view(ctx, :participant)
+      assert {:error, _} = Workspace.command(ctx, :participant, 2, %{"action" => "switch_locale"})
+
+      commerce = Map.delete(ctx, :session)
+      assert {:ok, %{version: 2, status: :refund_pending}} = Workspace.view(commerce, :commerce)
+      id = Ecto.UUID.generate()
+      {:ok, req} = FP004Lab.request_deletion(ctx.subject, owner, id, true)
+      due = fn -> DateTime.add(req.requested_at, 15, :day) end
+      complete = fn -> WorkspaceStore.complete_deletion(ctx, owner, id, due) end
+      assert {:ok, :pending} = complete.()
+      assert :ok = FP004Lab.confirm_inventory(ctx.subject, owner, id, 1, [])
+      settle = fn -> Workspace.settle(commerce, 2) end
+
+      case order do
+        :deletion_first ->
+          assert {{:ok, :completed}, {:error, :stale}} =
+                   OrderedRace.run(WorkspaceStore, complete, settle)
+
+          assert %{deleted: true, status: :refund_pending} = snapshot(ctx)
+
+        :settlement_first ->
+          # The holder commits preparation. Delivery refuses its enclosing transaction,
+          # so deletion must preserve the committed effect for a fresh worker.
+          assert {{:error, :delivery_unavailable}, {:ok, :completed}} =
+                   OrderedRace.run(WorkspaceStore, settle, complete)
+
+          assert %{deleted: true, status: :settling, refund: %{effect: effect}} = snapshot(ctx)
+          assert %{acknowledged_at: nil} = Ash.get!(SyntheticCorrection, effect, authorize?: false)
+      end
+
+      assert %{state: :completed} = Ash.get!(FP004Lab.DeletionRequest, id, authorize?: false)
+      assert {:ok, :completed} = complete.()
+      assert {:error, :stale} = settle.()
+      assert {:ok, %{version: version} = view} = Workspace.view(commerce, :commerce)
+      assert Map.keys(view) -- [:role, :version, :locale, :status, :message] == []
+
+      for forged <- [
+            %{commerce | correction: other.correction},
+            %{commerce | correction: %{ctx.correction | signature: <<>>}},
+            %{commerce | purchase_id: other.purchase_id},
+            %{commerce | grant: other.grant},
+            %{commerce | subject: other.subject},
+            %{commerce | health: other.health}
+          ] do
+        assert {:error, _} = Workspace.settle(forged, version)
+      end
+
+      assert {:ok, final} = Workspace.settle(commerce, version)
+      assert {:error, :stale} = Workspace.settle(commerce, version)
+      assert {:error, :denied} = Workspace.settle(commerce, final)
+      assert {:ok, %{version: ^final, status: :refunded}} = Workspace.view(commerce, :commerce)
+      assert {:error, _} = Workspace.view(ctx, :participant)
+      assert %{state: :ended} = Ash.get!(PlanRight, ctx.health.right, authorize?: false)
+      assert %{deleted: true, entitlement: :closed, refund: refund} = state = snapshot(ctx)
+      assert Map.keys(state) -- [:deleted, :purchase_id, :refund, :entitlement, :status] == []
+      assert refund.grant == ctx.grant
+      assert refund.amount_minor == ctx.correction.fields.amount_minor
+      effect = Ash.get!(SyntheticCorrection, refund.effect, authorize?: false)
+      assert effect.source_id == ctx.purchase_id
+      assert effect.receipt_id == ctx.correction.fields.receipt_id
+      assert effect.kind == :component_end and effect.component == :plan
+      assert effect.amount_minor == refund.amount_minor
+      refute is_nil(effect.acknowledged_at)
     end
 
     defp removal_policy(ctx) do
