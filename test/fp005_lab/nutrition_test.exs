@@ -132,4 +132,27 @@ defmodule FP005Lab.NutritionTest do
       end
     end
   end
+
+  test "rotation preserves the authored primary and only delivers an exact approved recipe" do
+    fixture = Catalogue.example(Editorial.example())
+    primary = %{id: "recipe-a", version: "recipe-a-1"}
+    opts = %{unit: :kj, excluded_ingredients: [], meals: 4}
+
+    for preference <- [["recipe-a"], ["recipe-b"]] do
+      input = put_in(fixture.composition.preferred, preference)
+      assert {:ok, week} = Nutrition.compose(input, opts)
+
+      assert Enum.all?(week.provenance.basis.slots, &(Map.get(&1, :primary) == primary))
+
+      assert MapSet.new(Enum.map(week.days, &{&1.recipe, &1.version})) ==
+               MapSet.new([{"recipe-a", "recipe-a-1"}, {"recipe-b", "recipe-b-1"}])
+
+      reordered =
+        update_in(input.composition.slots, fn slots ->
+          Enum.map(Enum.reverse(slots), &%{&1 | options: Enum.reverse(&1.options)})
+        end)
+
+      assert {:ok, ^week} = Nutrition.compose(reordered, opts)
+    end
+  end
 end
