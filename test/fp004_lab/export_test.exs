@@ -55,6 +55,72 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
       assert {:error, :denied} = release(c, request, token)
     end
 
+    test "release marks both sides of gaps without exporting excluded history", c do
+      {:ok, root} = FP004Lab.write(c.subject, c.credentials, c.input)
+      excluded_parent = correct(c, root, "synthetic")
+      middle = correct(c, excluded_parent, "synthetic-b")
+      excluded_child = correct(c, middle, "synthetic")
+      retained = correct(c, excluded_child, "synthetic-a")
+      linked = correct(c, retained, "synthetic-b")
+
+      {:ok, id} = request(c)
+      token = issued!(FP004Lab.export_generate(c.subject, c.owner, c.credentials, id))
+      result = FP004Lab.export_release(c.subject, c.owner, c.credentials, id, token)
+
+      expected = [
+        Map.put(export_row(root), :child_gap, true),
+        Map.merge(export_row(middle), %{parent_id: nil, parent_gap: true, child_gap: true}),
+        Map.merge(export_row(retained), %{parent_id: nil, parent_gap: true}),
+        export_row(linked)
+      ]
+
+      unless result === {:ok, expected}, do: flunk("unexpected mixed export projection")
+      assert {:error, :denied} = release(c, id, token)
+    end
+
+    test "a new excluded child changes the projection of an eligible correction", c do
+      {:ok, excluded} = FP004Lab.write(c.subject, c.credentials, %{c.input | value: "synthetic"})
+      correction = correct(c, excluded, "synthetic-b")
+      {:ok, id} = request(c)
+      token = issued!(FP004Lab.export_generate(c.subject, c.owner, c.credentials, id))
+
+      correct(c, correction, "synthetic")
+      assert {:error, :denied} = release(c, id, token)
+      assert %{state: :revoked} = Ash.get!(FP004Lab.ExportRequest, id, authorize?: false)
+
+      {:ok, fresh} = request(c)
+      next = issued!(FP004Lab.export_generate(c.subject, c.owner, c.credentials, fresh))
+      result = FP004Lab.export_release(c.subject, c.owner, c.credentials, fresh, next)
+      expected = Map.merge(export_row(correction), %{parent_id: nil, parent_gap: true, child_gap: true})
+      unless result === {:ok, [expected]}, do: flunk("unexpected isolated correction")
+    end
+
+    defp correct(c, parent, value) do
+      input =
+        Map.merge(c.input, %{
+          operation_id: Ecto.UUID.generate(),
+          kind: :correction,
+          parent_id: parent.id,
+          value: value
+        })
+
+      {:ok, event} = FP004Lab.write(c.subject, c.credentials, input)
+      event
+    end
+
+    defp export_row(event) do
+      Map.take(event, [
+        :id,
+        :kind,
+        :value,
+        :parent_id,
+        :effective_at,
+        :version,
+        :operation_at,
+        :recorded_at
+      ])
+    end
+
     test "restriction closes ordinary access while pending removal only excludes export",
          c do
       [root, _] = lineage(c)
