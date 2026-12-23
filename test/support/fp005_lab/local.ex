@@ -72,7 +72,7 @@ defmodule FP005Lab.Local do
       |> put_resp_header("referrer-policy", "same-origin")
       |> put_resp_header(
         "content-security-policy",
-        "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
+        "default-src 'none'; img-src data:; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
       )
 
     origin = "http://127.0.0.1:#{conn.port}"

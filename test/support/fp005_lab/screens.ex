@@ -138,8 +138,21 @@ defmodule FP005Lab.Screens do
     <div class="layout">
       <div class="stack">
         <section class="card" aria-labelledby="plan-heading">
+          <img
+            :if={Map.get(@view, :illustration)}
+            src={@view.illustration}
+            width="64"
+            height="48"
+            alt=""
+          />
           <h2 id="plan-heading">{Map.get(@view, :title) || t(@view, "Your week", "Jou week")}</h2>
-          <p :if={@view.days == []} class="muted">
+          <.action
+            :if={Map.get(@view, :repair, false)}
+            view={@view}
+            action="repair"
+            label={t(@view, "Use corrected edition", "Gebruik die reggestelde uitgawe")}
+          />
+          <p :if={@view.days == [] and @view.status in [:intake, :ready]} class="muted">
             {t(
               @view,
               "Your sample meals will appear here after you generate a plan.",
@@ -418,7 +431,74 @@ defmodule FP005Lab.Screens do
             do: t(@view, "Published", "Gepubliseer"),
             else: t(@view, "Not published", "Nie gepubliseer nie")}</span>
         </p>
+        <p :if={Map.has_key?(@view, :approved_en)}>
+          {t(@view, "Approved languages", "Goedgekeurde tale")} · {if @view.approved_en,
+            do: "EN",
+            else: "–"} / {if @view.approved_af, do: "AF", else: "–"}
+        </p>
+        <div :if={@view.role == :publisher}>
+          <form
+            :if={Map.get(@view, :target) != Map.get(@view, :current)}
+            action="/"
+            method="post"
+            data-action="schedule"
+          >
+            <input type="hidden" name="token" value={@view.token} />
+            <input type="hidden" name="action" value="schedule" />
+            <label for="due">{t(@view, "Publish after (UTC)", "Publiseer ná (UTC)")}</label>
+            <input type="datetime-local" id="due" name="utc" required />
+            <button type="submit">{t(@view, "Schedule", "Skeduleer")}</button>
+          </form>
+          <div :if={Map.get(@view, :schedule) && !@view.schedule.applied}>
+            <p>
+              {@view.schedule.target} · {DateTime.from_unix!(@view.schedule.due)
+              |> DateTime.to_iso8601()}
+            </p>
+            <.action
+              view={@view}
+              action="execute"
+              label={t(@view, "Run scheduled release", "Voer geskeduleerde publikasie uit")}
+            />
+          </div>
+        </div>
         <div class="actions">
+          <.action
+            :if={@view.role == :reviewer and Map.get(@view, :approved_en, false)}
+            view={@view}
+            action="revoke_en"
+            label={t(@view, "Revoke English approval", "Herroep Engelse goedkeuring")}
+            secondary={true}
+          />
+          <.action
+            :if={@view.role == :reviewer and Map.get(@view, :approved_af, false)}
+            view={@view}
+            action="revoke_af"
+            label={t(@view, "Revoke Afrikaans approval", "Herroep Afrikaanse goedkeuring")}
+            secondary={true}
+          />
+          <.action
+            :if={@view.role == :publisher and Map.get(@view, :media_allowed, false)}
+            view={@view}
+            action="revoke_media"
+            label={t(@view, "Withdraw illustration", "Onttrek illustrasie")}
+            secondary={true}
+          />
+          <.action
+            :if={@view.role == :publisher and Map.get(@view, :media_allowed) == false}
+            view={@view}
+            action="restore_media"
+            label={t(@view, "Restore illustration", "Herstel illustrasie")}
+          />
+          <.action
+            :if={
+              @view.role == :publisher and @view.published and
+                Map.get(@view, :target) != Map.get(@view, :current)
+            }
+            view={@view}
+            action="correct"
+            label={t(@view, "Publish as correction", "Publiseer as regstelling")}
+            secondary={true}
+          />
           <.action
             :if={@view.role == :reviewer}
             view={@view}
