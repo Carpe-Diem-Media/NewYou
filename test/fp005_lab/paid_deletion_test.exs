@@ -21,7 +21,6 @@ if System.get_env("FP005_DELETION") == "1" do
       NewYou.Proof.P805.with_credential_fixture(fn ->
         delivered = Demo.start()
         refund = Demo.second_purchase()
-
         retry = Demo.third_purchase()
 
         for {ctx, choice, action} <- [
@@ -80,14 +79,18 @@ if System.get_env("FP005_DELETION") == "1" do
       assert {:error, _} = Workspace.view(ctx, :participant)
       assert {:error, _} = Workspace.command(ctx, :participant, 2, %{"action" => "switch_locale"})
 
-      commerce = Map.delete(ctx, :session)
+      assert {:ok, %{status: :refund_pending}} = Workspace.view(ctx, :commerce)
+
+      commerce = %{
+        subject: ctx.subject,
+        health: %{right: ctx.health.right},
+        grant: ctx.grant,
+        purchase_id: ctx.purchase_id,
+        correction: ctx.correction
+      }
+
       assert {:ok, %{version: 2, status: :refund_pending}} = Workspace.view(commerce, :commerce)
-      id = Ecto.UUID.generate()
-      {:ok, req} = FP004Lab.request_deletion(ctx.subject, owner, id, true)
-      due = fn -> DateTime.add(req.requested_at, 15, :day) end
-      complete = fn -> WorkspaceStore.complete_deletion(ctx, owner, id, due) end
-      assert {:ok, :pending} = complete.()
-      assert :ok = FP004Lab.confirm_inventory(ctx.subject, owner, id, 1, [])
+      {id, complete} = prepare_deletion(ctx, owner)
       settle = fn -> Workspace.settle(commerce, 2) end
 
       case order do
@@ -104,16 +107,22 @@ if System.get_env("FP005_DELETION") == "1" do
                    OrderedRace.run(WorkspaceStore, settle, complete)
 
           assert %{deleted: true, status: :settling, refund: %{effect: effect}} = snapshot(ctx)
-          assert %{acknowledged_at: nil} = Ash.get!(SyntheticCorrection, effect, authorize?: false)
+
+          assert %{acknowledged_at: nil} =
+                   Ash.get!(SyntheticCorrection, effect, authorize?: false)
       end
 
       assert %{state: :completed} = Ash.get!(FP004Lab.DeletionRequest, id, authorize?: false)
       assert {:ok, :completed} = complete.()
       assert {:error, :stale} = settle.()
+      assert {:error, _} = Workspace.view(commerce, :participant)
       assert {:ok, %{version: version} = view} = Workspace.view(commerce, :commerce)
       assert Map.keys(view) -- [:role, :version, :locale, :status, :message] == []
 
+      changed = %{ctx.correction.fields | operation_id: Ecto.UUID.generate()}
+
       for forged <- [
+            %{commerce | correction: NewYou.Proof.PlanPaymentObservation.produce(changed)},
             %{commerce | correction: other.correction},
             %{commerce | correction: %{ctx.correction | signature: <<>>}},
             %{commerce | purchase_id: other.purchase_id},
@@ -121,9 +130,11 @@ if System.get_env("FP005_DELETION") == "1" do
             %{commerce | subject: other.subject},
             %{commerce | health: other.health}
           ] do
-        assert {:error, _} = Workspace.settle(forged, version)
+        assert {:error, :denied} = Workspace.view(forged, :commerce)
+        assert {:error, :denied} = Workspace.settle(forged, version)
       end
 
+      assert {:error, :denied} = Workspace.settle(commerce, :read)
       assert {:ok, final} = Workspace.settle(commerce, version)
       assert {:error, :stale} = Workspace.settle(commerce, version)
       assert {:error, :denied} = Workspace.settle(commerce, final)
@@ -154,7 +165,7 @@ if System.get_env("FP005_DELETION") == "1" do
       owner
     end
 
-    defp erase(ctx, owner) do
+    defp prepare_deletion(ctx, owner) do
       id = Ecto.UUID.generate()
       {:ok, req} = FP004Lab.request_deletion(ctx.subject, owner, id, true)
       due = fn -> DateTime.add(req.requested_at, 15, :day) end
@@ -181,8 +192,13 @@ if System.get_env("FP005_DELETION") == "1" do
 
       assert Map.has_key?(snapshot(ctx), :menus)
       assert %{state: :pending} = Ash.get!(FP004Lab.DeletionRequest, id, authorize?: false)
-      assert {:ok, :completed} = WorkspaceStore.complete_deletion(ctx, owner, id, due)
-      assert {:ok, :completed} = WorkspaceStore.complete_deletion(ctx, owner, id, due)
+      {id, fn -> WorkspaceStore.complete_deletion(ctx, owner, id, due) end}
+    end
+
+    defp erase(ctx, owner) do
+      {_, complete} = prepare_deletion(ctx, owner)
+      assert {:ok, :completed} = complete.()
+      assert {:ok, :completed} = complete.()
       assert %{deleted: true} = state = snapshot(ctx)
       assert Map.keys(state) -- [:deleted, :purchase_id, :refund, :entitlement, :status] == []
     end
