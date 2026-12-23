@@ -249,6 +249,7 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
                ContinuingHandoffProof.prepare(s.subject, s.credentials, scope, owner, 1, first.id)
 
       assert {:ok, :fixture_match} = original_handoff.(s.subject, s.credentials)
+      assert_last_family_loss(scope, owner, first.id)
       terminal = close_original_request(s, original_handoff)
       assert :ok = Protocol.approve(scope, owner, 2, expiry)
       assert :ok = Protocol.activate(scope, owner, 2)
@@ -299,6 +300,41 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
       assert {:error, :denied} = original_handoff.(s.subject, s.credentials)
       assert {:ok, history} = Protocol.history(scope, owner)
       assert MapSet.new(history) == MapSet.new([first, second])
+    end
+
+    defp assert_last_family_loss(scope, owner, decision_id) do
+      impacts = Protocol.Impact |> Ash.Query.filter(decision_id == ^decision_id)
+
+      for control <- [:revoked, :authorized] do
+        s = Fixture.subject()
+        assert {:ok, root} = FP004Lab.write(s.subject, s.credentials, s.input)
+
+        prepare = fn ->
+          Protocol.prepare_impact_fixture(s.subject, s.credentials, scope, owner, 1, decision_id)
+        end
+
+        assert {:ok, observe} = prepare.()
+        assert {:ok, :current} = observe.(s.subject, s.credentials)
+
+        assert {:ok, 1} =
+                 FP004Lab.set_policy(s.subject, s.owner, root.id, :remove, :fixture_basis, nil, 0)
+
+        assert :ok = FP004Lab.dispose(s.subject, s.owner, root.id, 1)
+        assert {:ok, []} = FP004Lab.history(s.subject, s.credentials)
+        assert {:error, :denied} = prepare.()
+
+        case control do
+          :revoked ->
+            assert :ok = FP004Lab.withdraw(s.subject, s.owner, s.credentials.purpose)
+            assert {:error, :denied} = observe.(s.subject, s.credentials)
+            assert {:ok, []} = Ash.read(impacts, authorize?: false)
+
+          :authorized ->
+            assert {:ok, {:stale, id}} = observe.(s.subject, s.credentials)
+            assert {:ok, {:stale, ^id}} = observe.(s.subject, s.credentials)
+            assert {:ok, [%{id: ^id}]} = Ash.read(impacts, authorize?: false)
+        end
+      end
     end
 
     defp observe_in_fresh_beam(decision_id, id) do
