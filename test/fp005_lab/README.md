@@ -12,7 +12,7 @@ Open the six addresses printed by the test. The workspace closes after 30 minute
 
 1. Save fictional titles in Editor. Open Review and approve both languages. Open Publish and publish the reviewed edition.
 2. In Participant select A, optionally exclude an ingredient and generate. Expand a meal to see its preparation instructions. Start the plan, record daily and weekly check-ins, pause, resume and change language or units. Reload to restore the saved choices.
-3. Select the sample reassessment and regenerate once. Expand the previous plan. Simulate a safety change, correct the changed observation, run the second fixture assessment and manually resume. A successor publication preserves the pinned title. Withdrawal suppresses current use.
+3. Select the sample reassessment and regenerate once. Expand the previous plan. Simulate a safety change, correct the changed observation, run the second fixture assessment and manually resume. Publish and withdraw a newer edition. The original purchase keeps its title and seven days while its own approvals and media rights remain valid. Revoke the shared illustration rights to hide the plan and image.
 4. On a fresh purchase, save D with four meals and reload. Submit D to see missing information. Submit C and use Safety to request updated information. Return to Participant, reload, select A, submit, generate and activate. Report a sample safety change through the check-in. Correct the observation, reassess and manually resume.
 5. For the alternative journey, restart with a fresh disposable database. Choose B, request a refund and open Commerce to apply the synthetic correction. Reload Participant to see the acknowledged outcome.
 

@@ -118,6 +118,50 @@ defmodule FP005Lab.EditorialWorkflowTest do
     assert EditorialWorkflow.available?(s, "shared-2", 12)
   end
 
+  test "repair follows only correction links and rechecks the final edition" do
+    s =
+      ready()
+      |> run(@publisher, "correct")
+      |> run(@editor, "save", @draft)
+      |> run(@reviewer, "approve_en")
+      |> run(@reviewer, "approve_af", %{"expires_at" => 20})
+      |> run(@publisher, "correct")
+
+    assert Enum.map(s.editorial.history, & &1.shared) == ["shared-2", "shared-1"]
+    assert {:ok, %{shared: "shared-3"}} = EditorialWorkflow.repair_cut(s, "shared-1", 19)
+    assert EditorialWorkflow.repairable?(s, "shared-1", 19)
+    refute EditorialWorkflow.repairable?(s, "shared-1", 20)
+    refute EditorialWorkflow.repairable?(s, "shared-3", 19)
+
+    for {actor, action} <- [
+          {@publisher, "withdraw"},
+          {@publisher, "revoke_media"},
+          {@reviewer, "revoke_en"}
+        ] do
+      refute EditorialWorkflow.repairable?(run(s, actor, action), "shared-1", 19)
+    end
+
+    refute EditorialWorkflow.repairable?(run(ready(), @publisher, "publish"), "shared-1", 19)
+  end
+
+  test "ordinary publication leaves the linked correction available for repair" do
+    corrected = run(ready(), @publisher, "correct")
+
+    s =
+      corrected
+      |> run(@editor, "save", %{"en" => "Unrelated", "af" => "Onverwant"})
+      |> run(@reviewer, "approve_en")
+      |> run(@reviewer, "approve_af")
+      |> run(@publisher, "publish")
+
+    assert s.editorial.current.shared == "shared-3"
+    assert EditorialWorkflow.available?(s, "shared-2", 19)
+    assert EditorialWorkflow.repairable?(s, "shared-1", 19)
+    assert EditorialWorkflow.repair_cut(s, "shared-1", 19) == {:ok, corrected.editorial.current}
+    refute EditorialWorkflow.repairable?(s, "shared-2", 19)
+    refute EditorialWorkflow.repairable?(s, "shared-1", 30)
+  end
+
   test "media rights are scoped, checked at activation and read, and recoverable" do
     s = ready()
     s = run(s, @publisher, "revoke_media")
