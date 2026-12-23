@@ -5,11 +5,12 @@
   "implementing_tickets": [
     "WELL-328",
     "WELL-330",
-    "WELL-333"
+    "WELL-333",
+    "WELL-437"
   ],
   "implementation_revision": {
-    "git_sha": "5461352b205963689839d4dbc8fdd6f3caa5ed3b",
-    "semantics": "FP-003 VS-02 T01 through T03. Synthetic TEST only. The operator can inspect and act on exact versions. A disclosure admission records no participant use or delivery confirmation."
+    "git_sha": "8b76a8f822994a9d3560b2dfa28a4f51983e0e51",
+    "semantics": "FP-003 VS-02 T01 through T03. Synthetic TEST only. The operator can inspect and act on exact versions. A disclosure admission records no participant use or delivery confirmation. WELL-437 also rejects struct containers for locales, options and contributions with the closed validation error."
   },
   "authoritative_domain": "Temperament",
   "sources": [
@@ -29,7 +30,7 @@
       "id": "package",
       "path": "lib/new_you/temperament/candidate_package.ex",
       "symbol": "def validate(",
-      "sha256": "8e8ceb42dfac96cb753a9df949fbedc07e8034c76b07d6dfa510971ca95475ca"
+      "sha256": "895800c751c25e11777a8af2e41cf860dce3e64e5e7cbade2e692174e5b5b268"
     },
     {
       "id": "candidate",
@@ -108,6 +109,12 @@
       "path": "test/new_you/temperament/candidate_package_test.exs",
       "symbol": "test \"AC034 FI02",
       "sha256": "27006733d33368bb3693837f9539a57d6a97382632eb514965f2a807ad272b22"
+    },
+    {
+      "id": "container_regression",
+      "path": "test/new_you/temperament/submission_input_test.exs",
+      "symbol": "test \"struct containers in a candidate package",
+      "sha256": "32067fbbe9cf6439e835ab1e2693f6630a140974856901c31d1174696a71c2a2"
     },
     {
       "id": "race",
@@ -1154,6 +1161,18 @@
       "limits": "Isolated synthetic TEST only. No production source, deployment or participant data.",
       "source_ids": [
         "structure",
+        "package"
+      ]
+    },
+    {
+      "path": "test/new_you/temperament/submission_input_test.exs",
+      "cases": [
+        "struct containers in a candidate package yield the same opaque error"
+      ],
+      "proves": "Struct locale, label, option, question and contribution containers return {:error, :unavailable} through SubmissionInput.prepare/5. Each malformed term is pinned by its own digest, and a valid two-question package passes the same path.",
+      "limits": "Fictional TEST input preparation only. No accepted submission, scoring, persistence or participant caller.",
+      "source_ids": [
+        "container_regression",
         "package"
       ]
     },
