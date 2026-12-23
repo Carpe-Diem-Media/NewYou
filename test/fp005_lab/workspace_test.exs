@@ -15,7 +15,7 @@ if System.get_env("FP005_WORKSPACE") == "1" do
         ctx = Demo.start()
 
         case System.get_env("FP005_CASE") do
-          "race" ->
+          race when race in ["race", "refund_race"] ->
             assert {:ok, 1} =
                      Workspace.command(ctx, :participant, 0, %{
                        "action" => "intake",
@@ -28,13 +28,29 @@ if System.get_env("FP005_WORKSPACE") == "1" do
 
             refund = fn -> Workspace.command(ctx, :participant, 1, %{"action" => "refund"}) end
 
+            {first, second} = if race == "race", do: {generate, refund}, else: {refund, generate}
+
             assert {{:ok, 2}, {:error, :stale}} =
-                     NewYou.FP004Lab.OrderedRace.run(FP005Lab.WorkspaceStore, generate, refund)
+                     NewYou.FP004Lab.OrderedRace.run(FP005Lab.WorkspaceStore, first, second)
 
-            assert {:ok, %{status: :delivered, history_count: 1}} =
-                     Workspace.view(ctx, :participant)
+            if race == "race" do
+              assert {:ok, %{status: :delivered, history_count: 1}} =
+                       Workspace.view(ctx, :participant)
 
-            assert {:ok, %{deliveries: 1, attempts: 1}} = Workspace.usage(ctx)
+              assert {:ok, %{deliveries: 1, attempts: 1}} = Workspace.usage(ctx)
+            else
+              assert {:ok, %{status: :refund_pending, days: []}} =
+                       Workspace.view(ctx, :participant)
+
+              assert {:ok, 0} = Ash.count(FP005Lab.Receipt, authorize?: false)
+              assert {:ok, _} = Workspace.settle(ctx, 2)
+              assert {:ok, :closed} = NewYou.FP004Lab.HeldRight.observe(ctx.session, ctx.grant)
+
+              assert {:error, _} =
+                       Workspace.command(ctx, :participant, 4, %{"action" => "generate"})
+
+              assert {:ok, %{status: :refunded, days: []}} = Workspace.view(ctx, :participant)
+            end
 
           "expiry" ->
             assert {:ok, 1} =
@@ -94,6 +110,38 @@ if System.get_env("FP005_WORKSPACE") == "1" do
                    }
 
             assert {:error, _} = Workspace.usage(%{ctx | subject: Ecto.UUID.generate()})
+
+          "replacement_usage" ->
+            for {action, v} <-
+                  Enum.with_index(~w(intake generate activate progress reassess regenerate)) do
+              assert {:ok, _} =
+                       Workspace.command(ctx, :participant, v, %{
+                         "action" => action,
+                         "choice" => "a",
+                         "rating" => "good"
+                       })
+            end
+
+            assert {:ok, %{history_count: 2, entries: 1}} = Workspace.view(ctx, :participant)
+            assert {:ok, %{actions: 1, numerator: 1, denominator: 1}} = Workspace.usage(ctx)
+
+            weekly = %{"action" => "progress", "period" => "weekly", "rating" => "good"}
+            assert {:ok, 7} = Workspace.command(ctx, :participant, 6, weekly)
+
+            assert {:ok, %{actions: 1, numerator: :unknown, denominator: :unknown} = report} =
+                     Workspace.usage(ctx)
+
+            observations = fn ->
+              FP005Lab.WorkspaceStore.run(ctx, :read, fn state, _ ->
+                FP005Lab.Evidence.export(state.facts, true, &{:ok, &1})
+              end)
+            end
+
+            assert {:ok, %{actions: [_], unknown: [_]} = before_replay} = observations.()
+            assert {:ok, 8} = Workspace.command(ctx, :participant, 7, weekly)
+            assert {:ok, ^before_replay} = observations.()
+            assert {:ok, ^report} = Workspace.usage(ctx)
+            assert {:ok, %{entries: 2}} = Workspace.view(ctx, :participant)
 
           "recovery" ->
             assert {:ok, 1} =
