@@ -50,4 +50,68 @@ defmodule NewYou.FP004Lab.Restart do
     {{:error, :denied}, {:error, :denied}} = operation.(suppressed)
     IO.puts("FP004_RESTART_OK")
   end
+
+  def intake do
+    System.fetch_env!("NEWYOU_DISPOSABLE_TEST_ID")
+    alias NewYou.FP004Lab
+    :ok = Ecto.Adapters.SQL.Sandbox.checkout(NewYou.Repo, sandbox: false)
+
+    %{
+      "subject" => subject,
+      "credentials" => creds,
+      "id" => id,
+      "input" => attrs,
+      "session_ref" => session_ref,
+      "recorded_at" => recorded_at
+    } =
+      IO.gets("") |> Jason.decode!()
+
+    credentials = %{session: creds["session"], right: creds["right"], purpose: creds["purpose"]}
+    {:ok, at, 0} = DateTime.from_iso8601(attrs["effective_at"])
+    active = attrs["activation_id"]
+
+    input = %{
+      operation_id: attrs["operation_id"],
+      effective_at: at,
+      field: :conditional_detail,
+      kind: :observation,
+      activation_id: active,
+      value: attrs["value"]
+    }
+
+    {:ok, [trigger, old, rival, reopened, committed]} = FP004Lab.history(subject, credentials)
+    true = old.activation_id == trigger.id and old.value == "present"
+    true = reopened.parent_id == rival.id
+    %{kind: :retraction, value: nil, id: ^active} = reopened
+
+    %{
+      id: ^id,
+      activation_id: ^active,
+      reviewed_generation: 1,
+      session_ref: ^session_ref,
+      version: 5
+    } = committed
+
+    true = DateTime.to_iso8601(committed.recorded_at) == recorded_at
+
+    {:ok,
+     %{
+       activation_id: ^active,
+       version: 5,
+       status: :partial,
+       fields: %{conditional_detail: "negative"}
+     }} = FP004Lab.progress(subject, credentials, :standard)
+
+    {:ok, ^committed} = FP004Lab.save_intake(subject, credentials, input)
+
+    {:error, :invalid_lineage} =
+      FP004Lab.save_intake(subject, credentials, %{
+        input
+        | activation_id: trigger.id,
+          operation_id: Ecto.UUID.generate()
+      })
+
+    {:error, :replay_mismatch} =
+      FP004Lab.save_intake(subject, credentials, %{input | value: "present"})
+  end
 end
