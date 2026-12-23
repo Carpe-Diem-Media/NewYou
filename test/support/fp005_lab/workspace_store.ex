@@ -70,36 +70,7 @@ defmodule FP005Lab.WorkspaceStore do
 
     Ash.DataLayer.transaction(
       __MODULE__,
-      fn ->
-        with {:ok, %__MODULE__{} = row} <-
-               __MODULE__
-               |> Ash.Query.filter(
-                 id == ^ctx.health.right and subject == ^ctx.subject and grant == ^ctx.grant
-               )
-               |> Ash.Query.lock(:for_update)
-               |> Ash.read_one(authorize?: false),
-             :ok <- if(version == :read or row.version == version, do: :ok, else: :stale),
-             state = :erlang.binary_to_term(row.snapshot, [:safe]),
-             {:ok, right_state} <- NewYou.FP004Lab.HeldRight.observe(ctx.session, ctx.grant),
-             :ok <- allow_source(state, right_state),
-             {:ok, result} <- handler.(state, row.version) do
-          if version == :read do
-            result
-          else
-            case Ash.update(row, %{snapshot: encode(result), version: row.version + 1},
-                   action: :save,
-                   authorize?: false
-                 ) do
-              {:ok, _} -> row.version + 1
-              _ -> {:error, :write_failed}
-            end
-          end
-        else
-          :stale -> :stale
-          {:error, reason} when is_atom(reason) -> {:error, reason}
-          _ -> {:error, :denied}
-        end
-      end,
+      fn -> run_locked(ctx, version, handler) end,
       nil,
       %{type: :custom, metadata: %{}},
       rollback_on_error?: true
@@ -109,6 +80,39 @@ defmodule FP005Lab.WorkspaceStore do
       {:error, reason} when is_atom(reason) -> {:error, reason}
       {:error, _} -> {:error, :unavailable}
       result -> result
+    end
+  end
+
+  defp run_locked(ctx, version, handler) do
+    with {:ok, %__MODULE__{} = row} <-
+           __MODULE__
+           |> Ash.Query.filter(
+             id == ^ctx.health.right and subject == ^ctx.subject and grant == ^ctx.grant
+           )
+           |> Ash.Query.lock(:for_update)
+           |> Ash.read_one(authorize?: false),
+         :ok <- if(version == :read or row.version == version, do: :ok, else: :stale),
+         state = :erlang.binary_to_term(row.snapshot, [:safe]),
+         {:ok, right_state} <- NewYou.FP004Lab.HeldRight.observe(ctx.session, ctx.grant),
+         :ok <- allow_source(state, right_state),
+         {:ok, result} <- handler.(state, row.version) do
+      save_result(version, row, result)
+    else
+      :stale -> :stale
+      {:error, reason} when is_atom(reason) -> {:error, reason}
+      _ -> {:error, :denied}
+    end
+  end
+
+  defp save_result(:read, _row, result), do: result
+
+  defp save_result(_version, row, result) do
+    case Ash.update(row, %{snapshot: encode(result), version: row.version + 1},
+           action: :save,
+           authorize?: false
+         ) do
+      {:ok, _} -> row.version + 1
+      _ -> {:error, :write_failed}
     end
   end
 

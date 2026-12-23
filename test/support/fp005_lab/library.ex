@@ -5,6 +5,8 @@ defmodule FP005Lab.Library do
   """
   alias FP005Lab.ContentCompatibility
 
+  defguardp token(value) when is_binary(value) and value != ""
+
   def new(
         %{
           subject: subject,
@@ -14,9 +16,8 @@ defmodule FP005Lab.Library do
           result: result
         } = delivery
       )
-      when is_binary(subject) and subject != "" and is_binary(right) and right != "" and
-             is_binary(plan) and plan != "" and is_binary(shared) and shared != "" and
-             is_binary(en) and en != "" and is_binary(af) and af != "" and is_list(result) and
+      when token(subject) and token(right) and token(plan) and token(shared) and token(en) and
+             token(af) and is_list(result) and
              result != [] do
     {:ok,
      %{delivery: delivery, restriction: :none, entries: %{}, fingerprints: %{}, evidence: []}}
@@ -49,8 +50,7 @@ defmodule FP005Lab.Library do
   end
 
   def record(state, actor, authority, %{id: id, period: period, value: value} = entry, owner)
-      when is_binary(id) and id != "" and period in [:daily, :weekly] and is_binary(value) and
-             value != "" and is_function(owner, 1) do
+      when token(id) and period in [:daily, :weekly] and token(value) and is_function(owner, 1) do
     cond do
       not allowed?(state, actor, authority) -> {:error, :denied}
       Map.get(state.fingerprints, id) == fingerprint(entry) -> {:ok, state}
