@@ -5,6 +5,7 @@ if System.get_env("FP005_GENERATION") == "1" do
     use ExUnit.Case, async: false
     alias FP005Lab.{Demo, Receipt, Workspace, WorkspaceStore}
     alias NewYou.FP004Lab.HeldRight
+    alias NewYou.Repo
 
     setup_all do
       Demo.migrate()
@@ -87,16 +88,18 @@ if System.get_env("FP005_GENERATION") == "1" do
 
         assert {:ok, 10} = Workspace.resume_generation(a, 9, request)
         assert {:error, _} = Workspace.resume_generation(a, 10, request)
-        third = Ecto.UUID.generate()
-        assert {:ok, 11} = Workspace.claim(a, 10, third)
+        assert_write_exhaustion(a, request)
+        assert {:ok, 15} = Workspace.resume_generation(a, 14, request)
+        final_attempt = Ecto.UUID.generate()
+        assert {:ok, 16} = Workspace.claim(a, 15, final_attempt)
 
-        assert {:ok, 12} = Workspace.command(a, :reviewer, 11, %{"action" => "revoke_en"})
-        assert {:error, :stale} = Workspace.finish_attempt(a, 11, third, :compose)
-        assert {:error, :denied} = Workspace.finish_attempt(a, 12, third, :compose)
+        assert {:ok, 17} = Workspace.command(a, :reviewer, 16, %{"action" => "revoke_en"})
+        assert {:error, :stale} = Workspace.finish_attempt(a, 16, final_attempt, :compose)
+        assert {:error, :denied} = Workspace.finish_attempt(a, 17, final_attempt, :compose)
         assert {:ok, 0} = Ash.count(Receipt, authorize?: false)
-        assert {:ok, 13} = Workspace.command(a, :reviewer, 12, %{"action" => "approve_en"})
+        assert {:ok, 18} = Workspace.command(a, :reviewer, 17, %{"action" => "approve_en"})
 
-        assert_lost_ack_recovery(a, request, third)
+        assert_lost_ack_recovery(a, request, final_attempt)
 
         assert {:ok, 1} = submit(b, 0, "both")
         assert {:ok, 2} = act(b, 1, "generate")
@@ -132,11 +135,63 @@ if System.get_env("FP005_GENERATION") == "1" do
       end)
     end
 
+    defp assert_write_exhaustion(ctx, request) do
+      first = Ecto.UUID.generate()
+      second = Ecto.UUID.generate()
+      assert {:ok, 11} = Workspace.claim(ctx, 10, first)
+      fail_write(ctx, 11, first, "LOCK TABLE fp005_initial_receipts IN SHARE MODE")
+      assert {:ok, %{status: :ready, version: 12}} = Workspace.view(ctx, :participant)
+      assert {:error, :denied} = Workspace.finish_attempt(ctx, 12, first, :compose)
+      assert {:ok, 13} = Workspace.claim(ctx, 12, second)
+      fail_write(ctx, 13, second, "LOCK TABLE fp005_fulfilments IN SHARE MODE")
+
+      assert {:ok, %{status: :delayed, version: 14, request: ^request, days: []}} =
+               Workspace.view(ctx, :participant)
+
+      assert %{
+               attempts: [
+                 %{id: ^second, outcome: :unavailable},
+                 %{id: ^first, outcome: :unavailable} | _
+               ],
+               failures: 2,
+               alerts: [%{reason: :retry_exhausted, request: ^request}]
+             } = generation(ctx)
+
+      assert {:error, :denied} = Workspace.claim(ctx, 14, Ecto.UUID.generate())
+      assert {:ok, :held} = HeldRight.observe(ctx.session, ctx.grant)
+      assert {:ok, 0} = Ash.count(Receipt, authorize?: false)
+      assert {:ok, 0} = Ash.count(NewYou.Entitlements.LabFulfilment, authorize?: false)
+    end
+
+    # A separate transaction permits reads but blocks the actual delivery insert.
+    defp fail_write(ctx, version, id, lock) do
+      assert {:ok, :blocked} =
+               Repo.transact(fn ->
+                 Repo.query!(lock)
+
+                 worker = Task.async(fn -> finish_with_timeout(ctx, version, id) end)
+                 assert {:error, :unavailable} = Task.await(worker)
+                 {:ok, :blocked}
+               end)
+    end
+
+    defp finish_with_timeout(ctx, version, id) do
+      Ecto.Adapters.SQL.Sandbox.unboxed_run(Repo, fn ->
+        Repo.query!("SET lock_timeout = '120ms'")
+
+        try do
+          Workspace.finish_attempt(ctx, version, id, :compose)
+        after
+          Repo.query!("RESET lock_timeout")
+        end
+      end)
+    end
+
     defp assert_lost_ack_recovery(ctx, request, attempt) do
       {worker, ref} =
         spawn_monitor(fn ->
           Ecto.Adapters.SQL.Sandbox.unboxed_run(NewYou.Repo, fn ->
-            {:ok, 14} = Workspace.finish_attempt(ctx, 13, attempt, :compose)
+            {:ok, 19} = Workspace.finish_attempt(ctx, 18, attempt, :compose)
           end)
 
           # The ordinary completion returned in the worker, but no reply was sent to its caller.
@@ -145,7 +200,7 @@ if System.get_env("FP005_GENERATION") == "1" do
 
       assert_receive {:DOWN, ^ref, :process, ^worker, :completion_reply_lost}, 5000
 
-      assert {:ok, %{status: :delivered, version: 14, request: ^request}} =
+      assert {:ok, %{status: :delivered, version: 19, request: ^request}} =
                Workspace.view(ctx, :participant)
 
       assert {:ok, %{request_id: ^request, receipt_id: receipt_id, plan: plan} = recovered} =
@@ -161,12 +216,12 @@ if System.get_env("FP005_GENERATION") == "1" do
                  NewYou.Entitlements.LabFulfilment.resolve(ctx)
                end)
 
-      assert {:error, :denied} = Workspace.finish_attempt(ctx, 14, attempt, :unavailable)
-      assert {:error, :denied} = Workspace.claim(ctx, 14, Ecto.UUID.generate())
-      assert {:error, :denied} = Workspace.resume_generation(ctx, 14, request)
-      assert {:error, :denied} = act(ctx, 14, "generate")
+      assert {:error, :denied} = Workspace.finish_attempt(ctx, 19, attempt, :unavailable)
+      assert {:error, :denied} = Workspace.claim(ctx, 19, Ecto.UUID.generate())
+      assert {:error, :denied} = Workspace.resume_generation(ctx, 19, request)
+      assert {:error, :denied} = act(ctx, 19, "generate")
       assert {:ok, ^recovered} = Workspace.recover(ctx, request)
-      assert {:ok, %{attempts: 3, deliveries: 1, denominator: 1}} = Workspace.usage(ctx)
+      assert {:ok, %{attempts: 5, deliveries: 1, denominator: 1}} = Workspace.usage(ctx)
       assert {:ok, 1} = Ash.count(Receipt, authorize?: false)
       assert {:ok, 1} = Ash.count(NewYou.Entitlements.LabFulfilment, authorize?: false)
     end
