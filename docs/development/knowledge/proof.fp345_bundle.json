@@ -6,7 +6,7 @@
     "WELL-436"
   ],
   "implementation_revision": {
-    "git_sha": "55d547a06f0d004c60de2bb7faa1538244b1fd51",
+    "git_sha": "86df9f6adecc5db8d0386c8335147e3968b4f34c",
     "semantics": "Overlay and TEST fixtures only. The exact published #467 correction supplies neutral provenance; no ranked score chooses a recipe. The catalogue owns initial fixture selection. No changes to application code or production migrations."
   },
   "authoritative_domain": "Plans & Nutrition owns the plan. The disposable WorkspaceStore records the fixture journey.",
@@ -313,7 +313,7 @@
         "repeated signed-in LiveView saves feed the same mobile plan and safety journey",
         "refunding only the unused bundle Plan preserves the paid Assessment and its answers"
       ],
-      "proves": "Paid EN and AF paths, denial, correction, stale work, replay, follow-ups, exclusions, payer-only refund requests, one acknowledged Plan allocation and preserved Assessment answers.",
+      "proves": "Paid EN and AF paths, denial, correction, stale work, replay, follow-ups, exclusions, payer-only refund requests, no recipient acknowledgement or expiry on an incomplete gift notice, one acknowledged Plan allocation and preserved Assessment answers.",
       "limits": "Requires the pinned overlay and FP345_JOINT. The LiveView and Chromium case also requires the browser flags.",
       "source_ids": [
         "journeys"
@@ -391,7 +391,7 @@
       "id": "review",
       "path": "test/fp345_lab/connected_test.exs",
       "symbol": "def attach(ctx, version, id, revision)",
-      "sha256": "6ecf4f2a7b1f1327c7809edce11d0314f6501ce82cdede450bf37e1ee4b252e6"
+      "sha256": "72f92ecc14b27df4ee3fe8c6ae85ab73004aa5b4b2cb9af2c0395209d900a065"
     },
     {
       "id": "inputs",
@@ -403,25 +403,25 @@
       "id": "gate",
       "path": "test/support/fp005_lab/workspace.ex",
       "symbol": "defp current_basis(s, ctx)",
-      "sha256": "31ff0bdc477ae77a01ef7037990637344905224e65dc6af48cb03077899cf19c"
+      "sha256": "6b85debb7f2509068bc50e1bf1bf0ba82d521653dfc166ebe8e65b8913751adc"
     },
     {
       "id": "delivery",
       "path": "test/support/fp005_lab/workspace.ex",
       "symbol": "defp pin_assessment(provenance, assessment)",
-      "sha256": "31ff0bdc477ae77a01ef7037990637344905224e65dc6af48cb03077899cf19c"
+      "sha256": "6b85debb7f2509068bc50e1bf1bf0ba82d521653dfc166ebe8e65b8913751adc"
     },
     {
       "id": "request",
       "path": "test/support/fp005_lab/workspace.ex",
       "symbol": "def request_bundle_refund(ctx, version, credentials)",
-      "sha256": "31ff0bdc477ae77a01ef7037990637344905224e65dc6af48cb03077899cf19c"
+      "sha256": "6b85debb7f2509068bc50e1bf1bf0ba82d521653dfc166ebe8e65b8913751adc"
     },
     {
       "id": "refund",
       "path": "test/support/fp005_lab/workspace.ex",
       "symbol": "def settle(%{correction: nil}",
-      "sha256": "31ff0bdc477ae77a01ef7037990637344905224e65dc6af48cb03077899cf19c"
+      "sha256": "6b85debb7f2509068bc50e1bf1bf0ba82d521653dfc166ebe8e65b8913751adc"
     },
     {
       "id": "store",
@@ -451,7 +451,7 @@
       "id": "journeys",
       "path": "test/fp345_lab/connected_test.exs",
       "symbol": "defmodule FP345Lab.",
-      "sha256": "6ecf4f2a7b1f1327c7809edce11d0314f6501ce82cdede450bf37e1ee4b252e6"
+      "sha256": "72f92ecc14b27df4ee3fe8c6ae85ab73004aa5b4b2cb9af2c0395209d900a065"
     }
   ]
 }
