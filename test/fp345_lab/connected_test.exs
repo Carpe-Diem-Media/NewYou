@@ -95,6 +95,7 @@ if System.get_env("FP345_JOINT") == "1" do
                  FP004Lab.progress(ctx.subject, ctx.health, :expanded)
 
         assert {:ok, %{request: request}} = Workspace.view(ctx, :participant)
+        assert {:error, :denied} = command(ctx, 3, "refund")
         assert {:ok, 4} = command(ctx, 3, "generate")
         assert {:error, :stale} = command(ctx, 3, "generate")
         assert {:ok, %{days: days, status: :delivered}} = Workspace.view(ctx, :participant)
@@ -171,6 +172,7 @@ if System.get_env("FP345_JOINT") == "1" do
         assert {:ok, 4} = Workspace.command(ctx, :participant, 3, intake("b"))
         assert {:ok, %{status: :wellness, days: []}} = Workspace.view(ctx, :participant)
         assert {:error, _} = command(ctx, 4, "generate")
+        assert {:error, :denied} = command(ctx, 4, "refund")
         assert {:ok, 5} = command(ctx, 4, "retain")
 
         assert {:ok, 6} =
@@ -275,7 +277,24 @@ if System.get_env("FP345_JOINT") == "1" do
           fill_health(ctx)
           assert {:ok, before} = Temperament.resume_attempt(ctx.session, a.id)
           assert {:ok, 2} = Workspace.command(ctx, :participant, 1, intake("b"))
-          assert {:ok, 3} = command(ctx, 2, "refund")
+          payer = paid.payer.credentials
+          stranger = OfferFixtures.verified_party()
+          spoof = %{ctx.session | session_id: payer.session_id}
+          assert {:error, _} = Workspace.view(%{ctx | session: payer}, :participant)
+          assert {:error, :denied} = command(ctx, 2, "refund")
+
+          for credentials <- [ctx.session, stranger.credentials, %{}, spoof] do
+            assert {:error, :denied} = Workspace.request_bundle_refund(ctx, 2, credentials)
+          end
+
+          assert {:ok, %{version: 2, status: :wellness} = view} =
+                   Workspace.view(ctx, :participant)
+
+          refute FP005Lab.Screens.render(Map.put(view, :token, "test")) =~ ~s(value="refund")
+          assert {:ok, %{status: :none}} = Workspace.view(ctx, :commerce)
+          assert {:ok, ^before} = Temperament.resume_attempt(ctx.session, a.id)
+          assert {:ok, 3} = Workspace.request_bundle_refund(ctx, 2, payer)
+          assert {:error, :denied} = Workspace.request_bundle_refund(ctx, 3, payer)
           assert {:error, _} = Workspace.settle(ctx, 3)
           assert {:error, _} = command(ctx, 3, "generate")
           refund = approve_plan_refund(finance, paid)
@@ -285,6 +304,17 @@ if System.get_env("FP345_JOINT") == "1" do
           assert {:ok, 4} = Workspace.settle(ctx, 3)
           assert {:error, :stale} = Workspace.settle(ctx, 3)
           assert {:ok, %{status: :refunded}} = Workspace.view(ctx, :commerce)
+
+          assert {:ok, effect} =
+                   WorkspaceStore.commerce(ctx, :read, fn s, _ -> {:ok, s.refund} end)
+
+          assert effect.component == :plan
+          assert effect.effect == refund.id
+          assert effect.amount_minor == refund.amount_minor
+
+          assert %DateTime{} =
+                   Ash.get!(NewYou.Commerce.FixtureRefund, refund.id, authorize?: false).acknowledged_at
+
           assert {:ok, ^before} = Temperament.resume_attempt(ctx.session, a.id)
           assert {:error, _} = command(ctx, 4, "generate")
           assert_receipts(ctx, 0)
