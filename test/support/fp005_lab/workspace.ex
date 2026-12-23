@@ -95,7 +95,7 @@ defmodule FP005Lab.Workspace do
   def usage(ctx) do
     WorkspaceStore.run(ctx, :read, fn s, _ ->
       with true <- s.status in [:delivered, :active, :paused],
-           :ok <- eligible(s, ctx) do
+           :ok <- eligible(s, ctx, :purchased) do
         FP005Lab.Evidence.export(s.facts, true, &counts/1)
       end
     end)
@@ -121,7 +121,7 @@ defmodule FP005Lab.Workspace do
     WorkspaceStore.run(ctx, :read, fn
       %{request: ^request, entitlement: {:consumed, id}} = s, _
       when s.status in [:delivered, :active, :paused] ->
-        with :ok <- eligible(s, ctx) do
+        with :ok <- eligible(s, ctx, :purchased) do
           {:ok, %{request_id: request, receipt_id: id, plan: List.last(s.history)}}
         end
 
@@ -164,7 +164,7 @@ defmodule FP005Lab.Workspace do
 
       cond do
         is_nil(s.lifecycle) or s.status == :safety_hold -> {:ok, base}
-        eligible(s, ctx) == :ok -> {:ok, participant_plan(base, s)}
+        eligible(s, ctx, :purchased) == :ok -> {:ok, participant_plan(base, s)}
         true -> {:ok, Map.put(%{base | status: :withdrawn}, :repair, repairable?(s))}
       end
     end)
@@ -397,7 +397,7 @@ defmodule FP005Lab.Workspace do
     do: refund(s, ctx)
 
   defp apply_command(%{status: :ready, entitlement: :held} = s, ctx, "generate", _) do
-    with :ok <- eligible(s, ctx),
+    with :ok <- eligible(s, ctx, :publication),
          {:ok, delivery, menus} <- compose(s, ctx, "recipe-a"),
          {:ok, id} <-
            Receipt.record(
@@ -424,8 +424,7 @@ defmodule FP005Lab.Workspace do
   end
 
   defp apply_command(%{lifecycle: life} = s, ctx, "repair", _) when not is_nil(life) do
-    with true <- repairable?(s),
-         :ok <- current_basis(s, ctx),
+    with :ok <- eligible(s, ctx, :repair),
          {:ok, next, menus} <- compose(s, ctx, hd(s.menus[life.continuity.current].kj).recipe),
          {:ok, repaired} <-
            Lifecycle.apply_action(life, :correct, %{
@@ -446,7 +445,10 @@ defmodule FP005Lab.Workspace do
   end
 
   defp apply_command(%{lifecycle: life} = s, ctx, action, p) when not is_nil(life) do
-    with :ok <- eligible(s, ctx) do
+    source =
+      if action in ["activate", "progress", "pause", "resume"], do: :purchased, else: :publication
+
+    with :ok <- eligible(s, ctx, source) do
       transition(s, ctx, action, p)
     end
   end
@@ -469,26 +471,28 @@ defmodule FP005Lab.Workspace do
   end
 
   defp repairable?(s) do
-    old = s.lifecycle.library.delivery.pin.shared
-    current = s.editorial.current
-
-    not is_nil(current) and s.editorial.corrections[old] == current.shared and
-      EditorialWorkflow.available?(s, current.shared, System.system_time(:second))
+    EditorialWorkflow.repairable?(
+      s,
+      s.lifecycle.library.delivery.pin.shared,
+      System.system_time(:second)
+    )
   end
 
-  defp eligible(s, ctx) do
-    with :ok <- current_basis(s, ctx) do
-      if retained?(s), do: :ok, else: {:error, :denied}
-    end
+  defp available?(s, :repair), do: repairable?(s)
+  defp available?(s, :purchased), do: not is_nil(s.lifecycle) and retained?(s)
+
+  defp available?(s, :publication) do
+    match?({:ok, _}, ContentCompatibility.pin(s.editorial.current)) and
+      EditorialWorkflow.available?(s, s.editorial.current.shared, System.system_time(:second)) and
+      retained?(s)
   end
 
-  defp current_basis(s, ctx) do
+  defp eligible(s, ctx, source) do
     with {:ok, basis} <- FP004Lab.fixture_basis(ctx.subject, ctx.health),
          true <- hash(basis) == s.basis,
          {:ok, %{outcome: :eligible_automated}} <-
            Protocol.current_locked(s.scope, s.owner, s.protocol_version, s.decision),
-         {:ok, pin} <- ContentCompatibility.pin(s.editorial.current),
-         true <- EditorialWorkflow.available?(s, pin.shared, System.system_time(:second)) do
+         true <- available?(s, source) do
       :ok
     else
       _ -> {:error, :denied}

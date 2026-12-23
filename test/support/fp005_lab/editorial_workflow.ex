@@ -78,6 +78,24 @@ defmodule FP005Lab.EditorialWorkflow do
       eligible?(s, key, now)
   end
 
+  @doc "Only a chain of explicit corrections can replace a purchased edition."
+  @spec repairable?(map(), String.t(), integer()) :: boolean()
+  def repairable?(%{editorial: e} = s, purchased, now) do
+    target = current(e)
+
+    not is_nil(target) and corrected_to?(e.corrections, purchased, target) and
+      available?(s, target, now)
+  end
+
+  # Each correction points to a newer immutable revision.
+  defp corrected_to?(corrections, key, target) do
+    case corrections[key] do
+      nil -> false
+      ^target -> true
+      successor -> corrected_to?(corrections, successor, target)
+    end
+  end
+
   @doc "Projects review and activation status without returning protected media bytes."
   @spec view(map(), atom(), integer()) :: map()
   def view(%{editorial: e} = s, role, now) when role in [:editor, :reviewer, :publisher] do
