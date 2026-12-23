@@ -211,6 +211,36 @@ defmodule NewYou.Temperament.AttemptsTest do
     end)
   end
 
+  test "MG450-02 an outstanding commercial correction prevents Home Start on a held right" do
+    P813HoldFixture.with_fixture(fn finance ->
+      paid_attempt(3600, fn p, r, f ->
+        key = :synthetic_participant_assessment_publisher
+        previous = Application.fetch_env(:new_you, key)
+        Application.put_env(:new_you, key, r.author_id)
+
+        try do
+          assert {:ok, %{state: :start}} =
+                   Temperament.participant_assessment(p.credentials, "en", :home)
+
+          assert {:ok, _} = approved_refund(finance, f.paid).()
+          assert %{state: :held_unconsumed, claim_id: nil} = credit(p)
+
+          assert {:ok, %{state: :unavailable}} =
+                   Temperament.participant_assessment(p.credentials, "en", :home)
+
+          assert @denied = Temperament.start_attempt(p.credentials, r)
+          assert [] = rows(Attempt, p)
+          assert is_nil(credit(p).claim_id)
+        after
+          case previous do
+            {:ok, value} -> Application.put_env(:new_you, key, value)
+            :error -> Application.delete_env(:new_you, key)
+          end
+        end
+      end)
+    end)
+  end
+
   for winner <- [:save, :refund, :rollback, :lost_ack, :refund_rollback] do
     @winner winner
     test "WELL-341 RACE-01 AC011/029 DEC-331 #{@winner} at the Commerce obligation" do
