@@ -126,7 +126,11 @@ let step = "launch";
     assert.equal(await page.locator('img').evaluate(img=>img.naturalWidth>0),true);
     await act(staff,'withdraw');
     await page.reload();
-    assert.equal(await page.locator('.day').count(),0);
-    console.log("PASS: bilingual publication, mobile journey, reload and withdrawal");
+    assert.equal(await page.locator('.day').count(),7);
+    assert.equal(await page.locator('#plan-heading').textContent(),'Voorbeeldweek');
+    await act(staff,'revoke_media');
+    await page.reload();
+    assert.equal(await page.locator('.day, img').count(),0);
+    console.log("PASS: bilingual publication, retained purchase after withdrawal and loss of shared media rights");
   } finally {await browser.close();}
 })().catch(error=>{console.error("Browser failure at",step,error.name);process.exitCode=1;});

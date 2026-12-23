@@ -12,7 +12,7 @@ Open the five addresses printed by the test. The workspace closes after 30 minut
 
 1. Save fictional titles in Editor. Open Review and approve both languages. Open Publish and publish the reviewed edition.
 2. In Participant select A, optionally exclude an ingredient and generate. Expand a meal to see its preparation instructions. Start the plan, record daily and weekly check-ins, pause, resume and change language or units. Reload to restore the saved choices.
-3. Select the sample reassessment and regenerate once. Expand the previous plan. Simulate a safety change, correct the changed observation, run the second fixture assessment and manually resume. A successor publication preserves the pinned title. Withdrawal suppresses current use.
+3. Select the sample reassessment and regenerate once. Expand the previous plan. Simulate a safety change, correct the changed observation, run the second fixture assessment and manually resume. Publish and withdraw a newer edition. The original purchase keeps its title and seven days while its own approvals and media rights remain valid. Revoke the shared illustration rights to hide the plan and image.
 4. For the alternative journey, restart with a fresh disposable database. Choose B, request a refund and open Commerce to apply the synthetic correction. Reload Participant to see the acknowledged outcome.
 
 For two separate purchases, add `FP005_CASE=browser_pair` to the serve command. Use the first participant to generate and the second to request a refund. Settle it in the second Commerce console. Reload the first participant to continue the original plan. Each purchase uses a separate fictional publication and protocol scope.
@@ -24,7 +24,7 @@ Run each row against a fresh database. The protocol scopes have single-use histo
 ```bash
 bash tools/disposable_test.sh 55592 -- mix test test/fp004_lab test/fp005_lab --seed 0
 FP005_JOINT=1 bash tools/disposable_test.sh 55592 -- mix test test/fp005_lab/joint_journey_test.exs --seed 0
-for scenario in primary recovery health refund usage expiry race refund_race purchases browser browser_refund browser_pair; do
+for scenario in primary publication recovery health refund usage expiry race refund_race purchases browser browser_refund browser_pair; do
   browser=0
   case "$scenario" in browser*) browser=1;; esac
   FP005_WORKSPACE=1 FP005_CASE="$scenario" FP005_BROWSER="$browser" bash tools/disposable_test.sh 55592 -- mix test test/fp005_lab/workspace_test.exs --seed 0 || exit 1
