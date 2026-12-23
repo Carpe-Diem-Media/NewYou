@@ -143,6 +143,23 @@ defmodule FP005Lab.EditorialWorkflowTest do
     refute EditorialWorkflow.repairable?(run(ready(), @publisher, "publish"), "shared-1", 19)
   end
 
+  test "ordinary publication leaves the linked correction available for repair" do
+    corrected = run(ready(), @publisher, "correct")
+
+    s =
+      corrected
+      |> run(@editor, "save", %{"en" => "Unrelated", "af" => "Onverwant"})
+      |> run(@reviewer, "approve_en")
+      |> run(@reviewer, "approve_af")
+      |> run(@publisher, "publish")
+
+    assert s.editorial.current.shared == "shared-3"
+    assert EditorialWorkflow.available?(s, "shared-2", 19)
+    assert EditorialWorkflow.repairable?(s, "shared-1", 19)
+    refute EditorialWorkflow.repairable?(s, "shared-2", 19)
+    refute EditorialWorkflow.repairable?(s, "shared-1", 30)
+  end
+
   test "media rights are scoped, checked at activation and read, and recoverable" do
     s = ready()
     s = run(s, @publisher, "revoke_media")
