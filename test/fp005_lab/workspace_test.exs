@@ -111,6 +111,7 @@ if System.get_env("FP005_WORKSPACE") == "1" do
       rejected = commerce(ctx, :post, "invalid")
       assert rejected.status == 409
       assert rejected.resp_body =~ "Changes weren’t saved."
+      assert rejected.resp_body =~ "Nie gestoor nie."
       assert effects(ctx) == []
 
       interrupted = commerce(Map.put(ctx, :interrupt_after_prepare, true), :post, token(form))
@@ -123,6 +124,7 @@ if System.get_env("FP005_WORKSPACE") == "1" do
       refute interrupted.resp_body =~ ctx.purchase_id
       refute interrupted.resp_body =~ "delivery_unavailable"
       refute interrupted.resp_body =~ "Changes weren’t saved."
+      refute interrupted.resp_body =~ "Nie gestoor nie."
 
       assert [%{id: id, acknowledged_at: nil}] = effects(ctx)
       assert {:ok, %{status: :settling, version: 3}} = Workspace.view(ctx, :commerce)
