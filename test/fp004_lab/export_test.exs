@@ -91,7 +91,10 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
       {:ok, fresh} = request(c)
       next = issued!(FP004Lab.export_generate(c.subject, c.owner, c.credentials, fresh))
       result = FP004Lab.export_release(c.subject, c.owner, c.credentials, fresh, next)
-      expected = Map.merge(export_row(correction), %{parent_id: nil, parent_gap: true, child_gap: true})
+
+      expected =
+        Map.merge(export_row(correction), %{parent_id: nil, parent_gap: true, child_gap: true})
+
       unless result === {:ok, [expected]}, do: flunk("unexpected isolated correction")
     end
 
