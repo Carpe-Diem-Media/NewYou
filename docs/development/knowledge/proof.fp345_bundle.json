@@ -6,7 +6,7 @@
     "WELL-436"
   ],
   "implementation_revision": {
-    "git_sha": "86df9f6adecc5db8d0386c8335147e3968b4f34c",
+    "git_sha": "355ad3e2a9dbfde01390b9dbdf96a3bf519d8619",
     "semantics": "Overlay and TEST fixtures only. The exact published #467 correction supplies neutral provenance; no ranked score chooses a recipe. The catalogue owns initial fixture selection. No changes to application code or production migrations."
   },
   "authoritative_domain": "Plans & Nutrition owns the plan. The disposable WorkspaceStore records the fixture journey.",
@@ -403,25 +403,25 @@
       "id": "gate",
       "path": "test/support/fp005_lab/workspace.ex",
       "symbol": "defp current_basis(s, ctx)",
-      "sha256": "6b85debb7f2509068bc50e1bf1bf0ba82d521653dfc166ebe8e65b8913751adc"
+      "sha256": "c890f34fe862b4c5a8b70451c657990add4e603490e5dba3749e2a30e5ceb531"
     },
     {
       "id": "delivery",
       "path": "test/support/fp005_lab/workspace.ex",
       "symbol": "defp pin_assessment(provenance, assessment)",
-      "sha256": "6b85debb7f2509068bc50e1bf1bf0ba82d521653dfc166ebe8e65b8913751adc"
+      "sha256": "c890f34fe862b4c5a8b70451c657990add4e603490e5dba3749e2a30e5ceb531"
     },
     {
       "id": "request",
       "path": "test/support/fp005_lab/workspace.ex",
       "symbol": "def request_bundle_refund(ctx, version, credentials)",
-      "sha256": "6b85debb7f2509068bc50e1bf1bf0ba82d521653dfc166ebe8e65b8913751adc"
+      "sha256": "c890f34fe862b4c5a8b70451c657990add4e603490e5dba3749e2a30e5ceb531"
     },
     {
       "id": "refund",
       "path": "test/support/fp005_lab/workspace.ex",
       "symbol": "def settle(%{correction: nil}",
-      "sha256": "6b85debb7f2509068bc50e1bf1bf0ba82d521653dfc166ebe8e65b8913751adc"
+      "sha256": "c890f34fe862b4c5a8b70451c657990add4e603490e5dba3749e2a30e5ceb531"
     },
     {
       "id": "store",
