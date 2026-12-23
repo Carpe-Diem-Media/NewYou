@@ -1523,6 +1523,18 @@ defmodule NewYou.FP004Lab do
 
   defp equivalent?(left, right), do: left == right
 
+  @doc "Checks account closure and deletion inside the dependent TEST transaction. Never grants Health access."
+  @spec account_open(String.t()) :: :ok | {:error, :denied}
+  def account_open(subject) do
+    with true <- Ash.DataLayer.in_transaction?(Authority),
+         {:ok, %Authority{} = authority} <- locked(subject),
+         true <- open?(authority) do
+      :ok
+    else
+      _ -> {:error, :denied}
+    end
+  end
+
   defp authorized(subject, %{session: session, right: right, purpose: purpose}) do
     case locked(subject) do
       {:ok,

@@ -45,6 +45,7 @@ defmodule FP005Lab.Workspace do
       request: nil,
       facts: [],
       refund: nil,
+      correction_digest: :crypto.hash(:sha256, ctx.correction.signature),
       election:
         FP005Lab.EarlyElection.new(
           ctx.grant,
@@ -61,14 +62,14 @@ defmodule FP005Lab.Workspace do
 
   # The Commerce fixture requires its own commit before Entitlements delivery.
   # Retry after a lost reply resumes the same effect without a second correction.
-  def settle(ctx, version) do
+  def settle(ctx, version) when is_integer(version) do
     alias NewYou.Commerce.SyntheticCorrections
 
     with {:ok, v} <-
-           WorkspaceStore.run(ctx, version, fn s, _ -> prepare_settlement(s, ctx) end),
-         {:ok, id} <- WorkspaceStore.run(ctx, :read, fn s, _ -> {:ok, s.refund.effect} end),
+           WorkspaceStore.commerce(ctx, version, fn s, _ -> prepare_settlement(s, ctx) end),
+         {:ok, id} <- WorkspaceStore.commerce(ctx, :read, fn s, _ -> {:ok, s.refund.effect} end),
          {:ok, %{acknowledged_at: at}} when not is_nil(at) <- SyntheticCorrections.deliver(id) do
-      WorkspaceStore.run(ctx, v, fn
+      WorkspaceStore.commerce(ctx, v, fn
         %{status: :settling, refund: %{effect: ^id}} = s, _ ->
           {:ok, %{s | status: :refunded, entitlement: :closed}}
 
@@ -77,6 +78,8 @@ defmodule FP005Lab.Workspace do
       end)
     end
   end
+
+  def settle(_, _), do: {:error, :denied}
 
   defp prepare_settlement(%{status: :refund_pending, entitlement: :held} = s, ctx)
        when ctx.correction.fields.purchase_id == s.purchase_id and
@@ -151,7 +154,7 @@ defmodule FP005Lab.Workspace do
   end
 
   def view(ctx, :commerce) do
-    WorkspaceStore.run(ctx, :read, fn s, v ->
+    WorkspaceStore.commerce(ctx, :read, fn s, v ->
       {:ok,
        %{
          role: :commerce,
@@ -483,6 +486,8 @@ defmodule FP005Lab.Workspace do
   defp apply_command(_, _, _, _), do: {:error, :denied}
 
   defp refund(s, ctx) do
+    {:plan_allocation, :zar, amount} = s.election.allocation
+
     {:ok,
      %{
        s
@@ -491,7 +496,8 @@ defmodule FP005Lab.Workspace do
            id: Ecto.UUID.generate(),
            grant: ctx.grant,
            component: :plan,
-           amount_minor: ctx.correction.fields.amount_minor,
+           amount_minor: amount,
+           correction_digest: s.correction_digest,
            currency: :zar
          }
      }}
