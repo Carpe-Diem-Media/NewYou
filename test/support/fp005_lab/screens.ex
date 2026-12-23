@@ -457,15 +457,14 @@ defmodule FP005Lab.Screens do
             />
             <.action
               :if={
-                !Map.get(@view, :bundle, false) and
-                  @view.status in [
-                    :ready,
-                    :wellness,
-                    :generating,
-                    :delayed,
-                    :generation_error,
-                    :unfulfillable
-                  ]
+                @view.status in [
+                  :ready,
+                  :wellness,
+                  :generating,
+                  :delayed,
+                  :generation_error,
+                  :unfulfillable
+                ] and not Map.get(@view, :bundle, false)
               }
               view={@view}
               action="refund"
