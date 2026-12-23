@@ -80,19 +80,23 @@ defmodule FP005Lab.EditorialWorkflow do
 
   @doc "Only a chain of explicit corrections can replace a purchased edition."
   @spec repairable?(map(), String.t(), integer()) :: boolean()
-  def repairable?(%{editorial: e} = s, purchased, now) do
-    target = current(e)
+  def repairable?(s, purchased, now), do: match?({:ok, _}, repair_cut(s, purchased, now))
 
-    not is_nil(target) and corrected_to?(e.corrections, purchased, target) and
-      available?(s, target, now)
+  @doc "Returns the eligible final correction even after an unrelated publication."
+  @spec repair_cut(map(), String.t(), integer()) :: {:ok, map()} | {:error, :denied}
+  def repair_cut(%{editorial: e} = s, purchased, now) do
+    target = final_cut(e.corrections, purchased)
+
+    if target != purchased and available?(s, target, now),
+      do: {:ok, e.cuts[target]},
+      else: {:error, :denied}
   end
 
   # Each correction points to a newer immutable revision.
-  defp corrected_to?(corrections, key, target) do
+  defp final_cut(corrections, key) do
     case corrections[key] do
-      nil -> false
-      ^target -> true
-      successor -> corrected_to?(corrections, successor, target)
+      nil -> key
+      successor -> final_cut(corrections, successor)
     end
   end
 

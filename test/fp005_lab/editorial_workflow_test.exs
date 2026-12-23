@@ -128,6 +128,7 @@ defmodule FP005Lab.EditorialWorkflowTest do
       |> run(@publisher, "correct")
 
     assert Enum.map(s.editorial.history, & &1.shared) == ["shared-2", "shared-1"]
+    assert {:ok, %{shared: "shared-3"}} = EditorialWorkflow.repair_cut(s, "shared-1", 19)
     assert EditorialWorkflow.repairable?(s, "shared-1", 19)
     refute EditorialWorkflow.repairable?(s, "shared-1", 20)
     refute EditorialWorkflow.repairable?(s, "shared-3", 19)
@@ -156,6 +157,7 @@ defmodule FP005Lab.EditorialWorkflowTest do
     assert s.editorial.current.shared == "shared-3"
     assert EditorialWorkflow.available?(s, "shared-2", 19)
     assert EditorialWorkflow.repairable?(s, "shared-1", 19)
+    assert EditorialWorkflow.repair_cut(s, "shared-1", 19) == {:ok, corrected.editorial.current}
     refute EditorialWorkflow.repairable?(s, "shared-2", 19)
     refute EditorialWorkflow.repairable?(s, "shared-1", 30)
   end
