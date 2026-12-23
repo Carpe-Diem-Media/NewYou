@@ -7,7 +7,7 @@
     "WELL-326"
   ],
   "implementation_revision": {
-    "git_sha": "963d865c39857b6c4d97df35395370da4d610b7f",
+    "git_sha": "0fcd133f9a148b6f5526cf4ddb3775a6ae4df7c9",
     "semantics": "FP-003 VS-01 T01 and T02. Only settled fixture Plan sources, current synthetic permission and scoped v0.1.1 copy allow the TEST journey."
   },
   "authoritative_domain": "Temperament",
