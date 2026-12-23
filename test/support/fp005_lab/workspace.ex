@@ -111,39 +111,48 @@ defmodule FP005Lab.Workspace do
 
   def view(ctx, role) when role in [:participant, :editor] do
     WorkspaceStore.run(ctx, :read, fn s, v ->
-      participant = role == :participant
-      locale = if participant, do: s.locale, else: s.editor_locale
-      current = s.editorial.current
-      visible = participant and s.lifecycle != nil and eligible(s, ctx) == :ok
+      base = %{
+        version: v,
+        role: role,
+        locale: if(role == :participant, do: s.locale, else: s.editor_locale),
+        unit: s.unit,
+        status: s.status,
+        days: [],
+        entries: 0,
+        revision: s.editorial.revision,
+        published: s.editorial.current != nil,
+        draft: if(role == :editor, do: s.titles[target(s)]),
+        title: nil,
+        previous: [],
+        history_count: 0,
+        credit: nil,
+        message: nil
+      }
 
-      status =
-        if participant and s.lifecycle != nil and not visible, do: :withdrawn, else: s.status
-
-      menu = if visible, do: s.menus[s.lifecycle.continuity.current][s.unit], else: []
-
-      days =
-        for d <- menu,
-            do: %{day: d.day, meals: Enum.map(d.meals, & &1.name[locale]), energy: d.energy.value}
-
-      {:ok,
-       %{
-         version: v,
-         role: role,
-         locale: locale,
-         unit: s.unit,
-         status: status,
-         days: days,
-         entries: if(visible, do: map_size(s.lifecycle.library.entries), else: 0),
-         revision: s.editorial.revision,
-         published: current != nil,
-         draft: if(role == :editor, do: s.titles[target(s)]),
-         title: if(visible, do: s.titles[current.shared][locale]),
-         previous: if(visible, do: previous(s, locale), else: []),
-         history_count: if(visible, do: length(s.history), else: 0),
-         credit: if(visible, do: s.credit),
-         message: nil
-       }}
+      cond do
+        role == :editor or is_nil(s.lifecycle) -> {:ok, base}
+        eligible(s, ctx) == :ok -> {:ok, participant_plan(base, s)}
+        true -> {:ok, %{base | status: :withdrawn}}
+      end
     end)
+  end
+
+  defp participant_plan(base, s) do
+    menu = s.menus[s.lifecycle.continuity.current][s.unit]
+
+    days =
+      for d <- menu,
+          do: %{day: d.day, meals: Enum.map(d.meals, & &1.name[s.locale]), energy: d.energy.value}
+
+    %{
+      base
+      | days: days,
+        entries: map_size(s.lifecycle.library.entries),
+        title: s.titles[s.editorial.current.shared][s.locale],
+        previous: previous(s, s.locale),
+        history_count: length(s.history),
+        credit: s.credit
+    }
   end
 
   def command(ctx, :commerce, v, %{"action" => "settle"}) when is_integer(v), do: settle(ctx, v)

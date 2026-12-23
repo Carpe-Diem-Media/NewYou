@@ -70,23 +70,27 @@ defmodule FP005Lab.Local do
         render(conn, ctx, role, key)
 
       conn.method == "POST" and get_req_header(conn, "origin") == [origin] ->
-        with {:ok, body, conn} <- read_body(conn, length: 4096),
-             %{"token" => token} = params <- URI.decode_query(body),
-             [version, mac] <- String.split(token, ".", parts: 2),
-             {n, ""} <- Integer.parse(version),
-             true <- Plug.Crypto.secure_compare(mac, sign(key, n)),
-             {:ok, _} <- unboxed(fn -> Workspace.command(ctx, role, n, params) end) do
-          conn |> put_resp_header("location", "/") |> send_resp(303, "")
-        else
-          {:error, :delivery_unavailable} when role == :commerce ->
-            render(conn, ctx, role, key, :settlement_unconfirmed)
-
-          _ ->
-            render(conn, ctx, role, key, 409)
-        end
+        command(conn, ctx, role, key)
 
       true ->
         send_resp(conn, 403, "")
+    end
+  end
+
+  defp command(conn, ctx, role, key) do
+    with {:ok, body, conn} <- read_body(conn, length: 4096),
+         %{"token" => token} = params <- URI.decode_query(body),
+         [version, mac] <- String.split(token, ".", parts: 2),
+         {n, ""} <- Integer.parse(version),
+         true <- Plug.Crypto.secure_compare(mac, sign(key, n)),
+         {:ok, _} <- unboxed(fn -> Workspace.command(ctx, role, n, params) end) do
+      conn |> put_resp_header("location", "/") |> send_resp(303, "")
+    else
+      {:error, :delivery_unavailable} when role == :commerce ->
+        render(conn, ctx, role, key, :settlement_unconfirmed)
+
+      _ ->
+        render(conn, ctx, role, key, 409)
     end
   end
 
