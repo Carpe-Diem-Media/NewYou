@@ -43,6 +43,7 @@ defmodule FP005Lab.Workspace do
       excluded: [],
       meals: 3,
       food_pins: nil,
+      food_approvals: nil,
       superseded: [],
       basis: nil,
       entitlement: :held,
@@ -329,9 +330,30 @@ defmodule FP005Lab.Workspace do
   def finish_attempt(ctx, version, id, outcome)
       when is_integer(version) and
              outcome in [:compose, :unavailable, :interrupted, :invalid_fixture] do
+    case run_attempt(ctx, version, id, &execute(&1, ctx, outcome)) do
+      {:error, reason}
+      when reason in [:unavailable, :write_failed, :conflict, :invalid_delivery] ->
+        reconcile_failure(ctx, version, id, reason)
+
+      other ->
+        other
+    end
+  end
+
+  defp run_attempt(ctx, version, id, operation) do
     WorkspaceStore.run(ctx, version, fn s, _ ->
-      if Generation.current?(s, id), do: execute(s, ctx, outcome), else: {:error, :denied}
+      if Generation.current?(s, id), do: operation.(s), else: {:error, :denied}
     end)
+  end
+
+  # The delivery transaction has ended. Re-lock the original version before
+  # charging a failure: a committed delivery or refund has already advanced it.
+  defp reconcile_failure(ctx, version, id, reason) do
+    outcome = if reason in [:conflict, :invalid_delivery], do: :invariant, else: :unavailable
+
+    with {:ok, _} <- run_attempt(ctx, version, id, &{:ok, Generation.finish(&1, outcome)}) do
+      {:error, reason}
+    end
   end
 
   def resume_generation(ctx, version, request) when is_integer(version) do
@@ -397,8 +419,19 @@ defmodule FP005Lab.Workspace do
        do: FP005Lab.Intake.submit(s, ctx, params)
 
   defp apply_command(%{status: status} = s, _, "revise", _)
-       when status in [:ready, :unfulfillable, :generation_error, :delayed] do
-    old = Map.take(s, [:status, :request, :basis, :decision, :excluded, :meals])
+       when status in [:ready, :invalidated, :unfulfillable, :generation_error, :delayed] do
+    old =
+      Map.take(s, [
+        :status,
+        :request,
+        :basis,
+        :decision,
+        :excluded,
+        :meals,
+        :food_pins,
+        :food_approvals
+      ])
+
     {:ok, %{s | status: :intake, request: nil, superseded: [old | s.superseded]}}
   end
 
@@ -501,7 +534,14 @@ defmodule FP005Lab.Workspace do
   end
 
   defp apply_command(%{status: status, entitlement: :held} = s, ctx, "refund", _)
-       when status in [:ready, :unfulfillable, :generation_error, :delayed, :generating],
+       when status in [
+              :ready,
+              :invalidated,
+              :unfulfillable,
+              :generation_error,
+              :delayed,
+              :generating
+            ],
        do: refund(s, ctx)
 
   defp apply_command(%{status: :ready, entitlement: :held} = s, ctx, "generate", _) do
@@ -544,15 +584,19 @@ defmodule FP005Lab.Workspace do
     do: {:ok, Generation.finish(s, outcome)}
 
   defp execute(s, ctx, outcome) do
-    with :ok <- eligible(s, ctx) do
+    with :ok <- eligible(s, ctx),
+         :ok <- Generation.check_publication(s) do
       input = if outcome == :invalid_fixture, do: %{s | meals: 0}, else: s
 
-      case compose(input, ctx, :catalogue_default) do
+      case compose(input, ctx, :catalogue_default, :request) do
         {:ok, delivery, menus} ->
           deliver(s, ctx, delivery, menus)
 
-        {:error, reason} when reason in [:unavailable, :invalid_nutrition] ->
+        {:error, :unavailable} ->
           {:ok, Generation.finish(s, :unavailable)}
+
+        {:error, :invalidated} ->
+          {:ok, Generation.finish(s, :invalidated)}
 
         {:error, :infeasible} ->
           {:ok, Generation.finish(s, :unfulfillable)}
@@ -643,7 +687,7 @@ defmodule FP005Lab.Workspace do
       ContentCompatibility.pin(s.editorial.cuts[pin.shared]) == {:ok, pin}
   end
 
-  defp compose(s, ctx, preferred) do
+  defp compose(s, ctx, preferred, scope \\ :current_use) do
     input = Catalogue.for_edition(s.editorial.current)
     # Initial generation uses the edition's existing, synthetic catalogue order.
     # Explicit correction/regeneration selections still use their original basis.
@@ -654,8 +698,8 @@ defmodule FP005Lab.Workspace do
 
     opts = %{unit: :kj, excluded_ingredients: s.excluded, meals: s.meals}
 
-    with {:ok, foods} <- FoodSource.resolve(s.food_pins),
-         {:ok, kj} <- Nutrition.compose(input, opts, foods) do
+    with {:ok, foods, refusals} <- sources(s, scope),
+         {:ok, kj} <- Nutrition.compose(input, opts, foods, refusals) do
       kcal = Nutrition.project(kj, :kcal)
       provenance = pin_assessment(kj.provenance, s.assessment)
       plan = hash({Catalogue.digest(provenance), kj.days, s.titles[kj.pin.shared]})
@@ -677,6 +721,14 @@ defmodule FP005Lab.Workspace do
 
   defp pin_assessment(provenance, assessment),
     do: Map.put(provenance, :assessment, Map.take(assessment, [:attempt, :method, :revision]))
+
+  defp sources(s, :request) do
+    FoodSource.generation_inputs(s.food_pins, Map.get(s, :food_approvals) || %{})
+  end
+
+  defp sources(s, :current_use) do
+    with {:ok, foods} <- FoodSource.resolve(s.food_pins), do: {:ok, foods, %{}}
+  end
 
   defp transition(s, ctx, "progress", %{"rating" => rating} = input)
        when rating in ["good", "hard"] and s.status in [:active, :paused] do

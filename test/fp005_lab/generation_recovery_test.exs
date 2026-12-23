@@ -5,6 +5,7 @@ if System.get_env("FP005_GENERATION") == "1" do
     use ExUnit.Case, async: false
     alias FP005Lab.{Demo, Receipt, Workspace, WorkspaceStore}
     alias NewYou.FP004Lab.HeldRight
+    alias NewYou.Repo
 
     setup_all do
       Demo.migrate()
@@ -32,18 +33,48 @@ if System.get_env("FP005_GENERATION") == "1" do
         assert {:ok, %{status: :generating, days: []}} = Workspace.view(a, :participant)
         assert {:error, _} = Workspace.claim(a, 2, Ecto.UUID.generate())
         assert {:error, _} = Workspace.finish_attempt(a, 2, Ecto.UUID.generate(), :compose)
-        assert {:ok, 3} = Workspace.finish_attempt(a, 2, first, :interrupted)
-        assert {:error, _} = Workspace.claim(a, 3, first)
+        # Publishing an approved successor is normal editorial work. It cannot silently
+        # change the bilingual content a previous worker was asked to deliver.
+        assert {:ok, 3} =
+                 Workspace.command(a, :editor, 2, %{
+                   "action" => "save",
+                   "en" => "Next week",
+                   "af" => "Volgende week"
+                 })
+
+        assert {:ok, 4} = Workspace.command(a, :reviewer, 3, %{"action" => "approve_en"})
+        assert {:ok, 5} = Workspace.command(a, :reviewer, 4, %{"action" => "approve_af"})
+        assert {:ok, 6} = Workspace.command(a, :publisher, 5, %{"action" => "publish"})
+        assert {:error, :denied} = Workspace.finish_attempt(a, 6, first, :compose)
+
+        assert %{
+                 attempts: [
+                   %{
+                     id: ^first,
+                     outcome: :running,
+                     publication: %{shared: "shared-1", en: "en-1", af: "af-1"}
+                   }
+                 ],
+                 failures: 0,
+                 alerts: []
+               } = generation(a)
+
+        assert {:ok, %{status: :generating, days: []}} = Workspace.view(a, :participant)
+        assert {:ok, :held} = HeldRight.observe(a.session, a.grant)
+        assert {:ok, 0} = Ash.count(Receipt, authorize?: false)
+        assert {:ok, 0} = Ash.count(NewYou.Entitlements.LabFulfilment, authorize?: false)
+        assert {:ok, 7} = Workspace.finish_attempt(a, 6, first, :interrupted)
+        assert {:error, _} = Workspace.claim(a, 7, first)
         second = Ecto.UUID.generate()
-        assert {:ok, 4} = Workspace.claim(a, 3, second)
-        assert {:error, _} = Workspace.finish_attempt(a, 4, first, :compose)
-        assert {:ok, 5} = Workspace.finish_attempt(a, 4, second, :unavailable)
+        assert {:ok, 8} = Workspace.claim(a, 7, second)
+        assert {:error, _} = Workspace.finish_attempt(a, 8, first, :compose)
+        assert {:ok, 9} = Workspace.finish_attempt(a, 8, second, :unavailable)
 
         assert {:ok, %{status: :delayed, days: [], request: ^request}} =
                  Workspace.view(a, :participant)
 
-        assert {:error, _} = Workspace.claim(a, 5, Ecto.UUID.generate())
-        assert {:error, _} = act(a, 5, "generate")
+        assert {:error, _} = Workspace.claim(a, 9, Ecto.UUID.generate())
+        assert {:error, _} = act(a, 9, "generate")
         assert {:ok, :held} = HeldRight.observe(a.session, a.grant)
         assert {:ok, 0} = Ash.count(Receipt, authorize?: false)
 
@@ -55,24 +86,20 @@ if System.get_env("FP005_GENERATION") == "1" do
                  ]
                } = generation(a)
 
-        assert {:ok, 6} = Workspace.resume_generation(a, 5, request)
-        assert {:error, _} = Workspace.resume_generation(a, 6, request)
-        third = Ecto.UUID.generate()
-        assert {:ok, 7} = Workspace.claim(a, 6, third)
+        assert {:ok, 10} = Workspace.resume_generation(a, 9, request)
+        assert {:error, _} = Workspace.resume_generation(a, 10, request)
+        assert_write_exhaustion(a, request)
+        assert {:ok, 15} = Workspace.resume_generation(a, 14, request)
+        final_attempt = Ecto.UUID.generate()
+        assert {:ok, 16} = Workspace.claim(a, 15, final_attempt)
 
-        assert {:ok, 8} = Workspace.command(a, :reviewer, 7, %{"action" => "revoke_en"})
-        assert {:error, :stale} = Workspace.finish_attempt(a, 7, third, :compose)
-        assert {:error, :denied} = Workspace.finish_attempt(a, 8, third, :compose)
+        assert {:ok, 17} = Workspace.command(a, :reviewer, 16, %{"action" => "revoke_en"})
+        assert {:error, :stale} = Workspace.finish_attempt(a, 16, final_attempt, :compose)
+        assert {:error, :denied} = Workspace.finish_attempt(a, 17, final_attempt, :compose)
         assert {:ok, 0} = Ash.count(Receipt, authorize?: false)
-        assert {:ok, 9} = Workspace.command(a, :reviewer, 8, %{"action" => "approve_en"})
+        assert {:ok, 18} = Workspace.command(a, :reviewer, 17, %{"action" => "approve_en"})
 
-        assert {:ok, 10} =
-                 Task.async(fn -> Workspace.finish_attempt(a, 9, third, :compose) end)
-                 |> Task.await()
-
-        assert {:error, _} = Workspace.finish_attempt(a, 10, third, :compose)
-        assert {:ok, %{request_id: ^request}} = Workspace.recover(a, request)
-        assert {:ok, %{attempts: 3, deliveries: 1, denominator: 1}} = Workspace.usage(a)
+        assert_lost_ack_recovery(a, request, final_attempt)
 
         assert {:ok, 1} = submit(b, 0, "both")
         assert {:ok, 2} = act(b, 1, "generate")
@@ -106,6 +133,97 @@ if System.get_env("FP005_GENERATION") == "1" do
         assert {:ok, 1} = Ash.count(Receipt, authorize?: false)
         assert {:ok, 1} = Ash.count(NewYou.Entitlements.LabFulfilment, authorize?: false)
       end)
+    end
+
+    defp assert_write_exhaustion(ctx, request) do
+      first = Ecto.UUID.generate()
+      second = Ecto.UUID.generate()
+      assert {:ok, 11} = Workspace.claim(ctx, 10, first)
+      fail_write(ctx, 11, first, "LOCK TABLE fp005_initial_receipts IN SHARE MODE")
+      assert {:ok, %{status: :ready, version: 12}} = Workspace.view(ctx, :participant)
+      assert {:error, :denied} = Workspace.finish_attempt(ctx, 12, first, :compose)
+      assert {:ok, 13} = Workspace.claim(ctx, 12, second)
+      fail_write(ctx, 13, second, "LOCK TABLE fp005_fulfilments IN SHARE MODE")
+
+      assert {:ok, %{status: :delayed, version: 14, request: ^request, days: []}} =
+               Workspace.view(ctx, :participant)
+
+      assert %{
+               attempts: [
+                 %{id: ^second, outcome: :unavailable},
+                 %{id: ^first, outcome: :unavailable} | _
+               ],
+               failures: 2,
+               alerts: [%{reason: :retry_exhausted, request: ^request}]
+             } = generation(ctx)
+
+      assert {:error, :denied} = Workspace.claim(ctx, 14, Ecto.UUID.generate())
+      assert {:ok, :held} = HeldRight.observe(ctx.session, ctx.grant)
+      assert {:ok, 0} = Ash.count(Receipt, authorize?: false)
+      assert {:ok, 0} = Ash.count(NewYou.Entitlements.LabFulfilment, authorize?: false)
+    end
+
+    # A separate transaction permits reads but blocks the actual delivery insert.
+    defp fail_write(ctx, version, id, lock) do
+      assert {:ok, :blocked} =
+               Repo.transact(fn ->
+                 Repo.query!(lock)
+
+                 worker = Task.async(fn -> finish_with_timeout(ctx, version, id) end)
+                 assert {:error, :unavailable} = Task.await(worker)
+                 {:ok, :blocked}
+               end)
+    end
+
+    defp finish_with_timeout(ctx, version, id) do
+      Ecto.Adapters.SQL.Sandbox.unboxed_run(Repo, fn ->
+        Repo.query!("SET lock_timeout = '120ms'")
+
+        try do
+          Workspace.finish_attempt(ctx, version, id, :compose)
+        after
+          Repo.query!("RESET lock_timeout")
+        end
+      end)
+    end
+
+    defp assert_lost_ack_recovery(ctx, request, attempt) do
+      {worker, ref} =
+        spawn_monitor(fn ->
+          Ecto.Adapters.SQL.Sandbox.unboxed_run(NewYou.Repo, fn ->
+            {:ok, 19} = Workspace.finish_attempt(ctx, 18, attempt, :compose)
+          end)
+
+          # The ordinary completion returned in the worker, but no reply was sent to its caller.
+          exit(:completion_reply_lost)
+        end)
+
+      assert_receive {:DOWN, ^ref, :process, ^worker, :completion_reply_lost}, 5000
+
+      assert {:ok, %{status: :delivered, version: 19, request: ^request}} =
+               Workspace.view(ctx, :participant)
+
+      assert {:ok, %{request_id: ^request, receipt_id: receipt_id, plan: plan} = recovered} =
+               Workspace.recover(ctx, request)
+
+      assert {:ok, %{id: ^receipt_id, right_id: right}} =
+               Ash.get(Receipt, receipt_id, authorize?: false)
+
+      assert right == ctx.health.right
+
+      assert {:ok, %{request_id: ^request, receipt_id: ^receipt_id, plan: ^plan}} =
+               WorkspaceStore.run(ctx, :read, fn _, _ ->
+                 NewYou.Entitlements.LabFulfilment.resolve(ctx)
+               end)
+
+      assert {:error, :denied} = Workspace.finish_attempt(ctx, 19, attempt, :unavailable)
+      assert {:error, :denied} = Workspace.claim(ctx, 19, Ecto.UUID.generate())
+      assert {:error, :denied} = Workspace.resume_generation(ctx, 19, request)
+      assert {:error, :denied} = act(ctx, 19, "generate")
+      assert {:ok, ^recovered} = Workspace.recover(ctx, request)
+      assert {:ok, %{attempts: 5, deliveries: 1, denominator: 1}} = Workspace.usage(ctx)
+      assert {:ok, 1} = Ash.count(Receipt, authorize?: false)
+      assert {:ok, 1} = Ash.count(NewYou.Entitlements.LabFulfilment, authorize?: false)
     end
 
     defp generation(ctx) do

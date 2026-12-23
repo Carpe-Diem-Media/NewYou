@@ -6,7 +6,7 @@
     "WELL-435"
   ],
   "implementation_revision": {
-    "git_sha": "355ad3e2a9dbfde01390b9dbdf96a3bf519d8619",
+    "git_sha": "df420c450956ad14df3ee2879484c083dd1de14c",
     "semantics": "TEST-only ingestion, review, calculated meals, product discovery and current-use checks above the paid recovery experiment."
   },
   "authoritative_domain": "Plans & Nutrition owns the plan snapshot. FP005Lab.FoodDomain holds disposable evidence only.",
@@ -114,7 +114,7 @@
         "Updated product or refusal."
       ],
       "side_effects": [
-        "Record one evidence link without changing nutrients."
+        "Record the product link with the exact approved target row and its review revision; later review changes do not repin the link or admit the discovery row for nutrition."
       ],
       "caller_constraints": [
         "Disposable TEST only. Mutating review actions require the fixture nutrition reviewer."
@@ -164,7 +164,7 @@
   ],
   "request_flow": [
     {
-      "summary": "Project local archives, load restartable batches and admit the reviewed SR rows. The operator can search and review on a separate listener. Intake pins keys. The locked workspace resolves approved records, calculates portions and both units and commits the menu with the receipt.",
+      "summary": "Project local archives, load restartable batches and admit the reviewed SR rows. The operator can search and review on a separate listener. Intake pins keys. The locked workspace resolves approved records, calculates portions and both units and commits the menu with the receipt. A running TEST attempt cannot compose under a different published bilingual edition than the one it claimed. The TEST request also captures exact food approval revisions at admission. Nutrition evaluates those revisions only for the ingredients selected by the existing composition.",
       "source_ids": [
         "usda",
         "off",
@@ -266,7 +266,7 @@
   ],
   "idempotency_retry": [
     {
-      "summary": "Dataset, release digest and native ID identify a row. A changed payload conflicts. Identical imports preserve decisions. Unavailable selected foods consume the bounded retry budget without fulfilment.",
+      "summary": "Dataset, release digest and native ID identify a row. A changed payload conflicts. Identical imports preserve decisions. Temporary unavailability may spend a bounded attempt but never fulfils the request. A selected material withdrawal or changed approval revision terminally invalidates that request, preserving the original held right for a newly authorised request or its existing remedy.",
       "source_ids": [
         "foods",
         "workspace"
@@ -287,11 +287,11 @@
     {
       "path": "test/fp005_lab/food_source_test.exs",
       "cases": [
-        "withdrawing a food fences a running paid delivery, retry and current use",
+        "only a new request can use material reapproval; technical failure can retry",
         "discovery never edits a reviewed source or resolves an ambiguous barcode automatically"
       ],
-      "proves": "An unavailable ingredient records a failed attempt without a receipt. The same delivery survives withdrawal and reapproval. A reviewed product link never overwrites nutrition.",
-      "limits": "Synthetic LAB only. Database and browser scenarios require their explicit environment flags.",
+      "proves": "Technical unavailability preserves the same request; a selected material withdrawal and reapproval invalidate the old request without a receipt, fulfilment or additional retry. A new request can fulfil on the same held right after revalidation. Withdrawal of an excluded ingredient does not block that delivery. An already fulfilled edition retains its receipt across suppression and reapproval. Discovery links retain their original approval revision without becoming calculation inputs. A fresh request preserves the prior request\u2019s exact food IDs and approval revisions together and stale review commands remain refused.",
+      "limits": "Synthetic LAB only. Food and worker database scenarios require separate owned disposable runs; this does not establish native policy, release readiness, or concurrent interleavings.",
       "source_ids": [
         "food_source-test"
       ]
@@ -383,13 +383,13 @@
       "id": "foods",
       "path": "test/support/fp005_lab/food_source.ex",
       "symbol": "defmodule FP005Lab.FoodSource do",
-      "sha256": "227be7c33eb5f109dbdf171c0c9cccc6ce38ab01270950400921a4d425371446"
+      "sha256": "c7d61002bf9d0bdfc6e50850dc43a0b75d1b1090c2d685961dfbbfc3197b42cd"
     },
     {
       "id": "migration",
       "path": "test/support/fp005_lab/food_source.ex",
       "symbol": "defmodule FP005Lab.FoodMigration do",
-      "sha256": "227be7c33eb5f109dbdf171c0c9cccc6ce38ab01270950400921a4d425371446"
+      "sha256": "c7d61002bf9d0bdfc6e50850dc43a0b75d1b1090c2d685961dfbbfc3197b42cd"
     },
     {
       "id": "console",
@@ -407,13 +407,13 @@
       "id": "intake",
       "path": "test/support/fp005_lab/intake.ex",
       "symbol": "food_pins:",
-      "sha256": "a89659dc5603afa2054d95ddd1925a6ecd6fe797818baa8b6b06423e3c75247d"
+      "sha256": "f8c19cad1a743133459e66d384d5bec211f2dc1050c7d7bbf20e6f7824d52117"
     },
     {
       "id": "compose",
       "path": "test/support/fp005_lab/nutrition.ex",
       "symbol": "def compose(input,",
-      "sha256": "3adf1082ff4ed0c8750b7bd8ba24c3aac140e9725ce64f8baceac5a0789533ec"
+      "sha256": "78f1a93ef6d9800eb42acb4f64dfb373d9b79b3b5a4377fb9ed858789af6f527"
     },
     {
       "id": "math",
@@ -424,14 +424,14 @@
     {
       "id": "workspace",
       "path": "test/support/fp005_lab/workspace.ex",
-      "symbol": "defp compose(s, ctx, preferred)",
-      "sha256": "c890f34fe862b4c5a8b70451c657990add4e603490e5dba3749e2a30e5ceb531"
+      "symbol": "defp compose(s, ctx, preferred, scope",
+      "sha256": "0d660bf4828a5fe1a8d221d518e1ca2c23256e0133a90b9a6410c3590fe24a38"
     },
     {
       "id": "current",
       "path": "test/support/fp005_lab/workspace.ex",
       "symbol": "defp current_basis",
-      "sha256": "c890f34fe862b4c5a8b70451c657990add4e603490e5dba3749e2a30e5ceb531"
+      "sha256": "0d660bf4828a5fe1a8d221d518e1ca2c23256e0133a90b9a6410c3590fe24a38"
     },
     {
       "id": "locking",
@@ -443,7 +443,7 @@
       "id": "paid",
       "path": "test/support/fp005_lab/fulfilment.ex",
       "symbol": "def consume(",
-      "sha256": "7949ebabd5e5dde6097021040ea9fccc1f9c94464bcb0e6a0207608b368d0f98"
+      "sha256": "4149e2cdd3305c984b2d40248609be072948073376e6708ddedf80ae459b70b9"
     },
     {
       "id": "usda",
@@ -467,13 +467,13 @@
       "id": "browser",
       "path": "test/fp005_lab/workspace_browser.cjs",
       "symbol": "browser_food",
-      "sha256": "79834ef28c5b97a39ceb626a07b5c440dd892b5db052010a6e6b0086c5d3e424"
+      "sha256": "655b76290ba32c540c96a772d92ab0c85e29bbd19fd3001bf3a6beb84308ad1e"
     },
     {
       "id": "food_source-test",
       "path": "test/fp005_lab/food_source_test.exs",
-      "symbol": "withdrawing a food fences a running paid delivery, retry and current use",
-      "sha256": "c2018906cdd7e7d9deec4088767e2f51dc8177fcb2cc37076141e4a73ab7d7d5"
+      "symbol": "only a new request can use material reapproval; technical failure can retry",
+      "sha256": "adfdd2592764dc5dfe8aade78eacc4abdab1cd5565f968b99d8d4bc7a5b111a5"
     },
     {
       "id": "food_import-test",

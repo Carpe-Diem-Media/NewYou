@@ -379,7 +379,9 @@ defmodule FP005Lab.Screens do
           </form>
           <div class="actions">
             <.action
-              :if={@view.status in [:ready, :delayed, :generation_error, :unfulfillable]}
+              :if={
+                @view.status in [:ready, :delayed, :generation_error, :invalidated, :unfulfillable]
+              }
               view={@view}
               action="revise"
               label={t(@view, "Change choices", "Verander keuses")}
@@ -463,6 +465,7 @@ defmodule FP005Lab.Screens do
                   :generating,
                   :delayed,
                   :generation_error,
+                  :invalidated,
                   :unfulfillable
                 ] and not Map.get(@view, :bundle, false)
               }
@@ -666,6 +669,8 @@ defmodule FP005Lab.Screens do
 
   defp rating(view, "good"), do: t(view, "Going well", "Dit gaan goed")
   defp rating(view, "hard"), do: t(view, "Finding it hard", "Ek vind dit moeilik")
+
+  defp status(%{status: :invalidated} = view), do: status(%{view | status: :generation_error})
 
   defp status(view) do
     {en, af} =
