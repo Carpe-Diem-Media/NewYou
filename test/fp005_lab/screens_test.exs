@@ -32,6 +32,23 @@ defmodule FP005Lab.ScreensTest do
     assert af =~ ~s(lang="af")
   end
 
+  test "only a complete wellness choice offers acknowledgement and a deadline" do
+    for locale <- [:en, :af] do
+      wellness = view(%{status: :wellness, locale: locale})
+      gift = FP005Lab.Screens.render(Map.put(wellness, :bundle, true))
+      assert gift =~ ~s(value="retain")
+      refute gift =~ ~s(value="refund")
+      refute gift =~ ~s(value="acknowledge")
+      refute gift =~ "336"
+
+      own = FP005Lab.Screens.render(Map.put(wellness, :bundle, false))
+      assert own =~ ~s(value="retain")
+      assert own =~ ~s(value="refund")
+      assert own =~ ~s(value="acknowledge")
+      assert own =~ "336"
+    end
+  end
+
   test "unfinished generation preserves the unused remedy without a second generation control" do
     for status <- [:generating, :delayed, :generation_error, :unfulfillable],
         locale <- [:en, :af] do

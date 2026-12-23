@@ -287,7 +287,11 @@ if System.get_env("FP345_JOINT") == "1" do
             assert {:error, :denied} = Workspace.request_bundle_refund(ctx, 2, credentials)
           end
 
-          assert {:ok, %{version: 2, status: :wellness} = view} =
+          assert {:error, :denied} = command(ctx, 2, "acknowledge")
+          after_window = System.system_time(:second) + 336 * 60 * 60 + 1
+          assert {:error, :not_due} = Workspace.expire(ctx, 2, after_window)
+
+          assert {:ok, %{version: 2, status: :wellness, deadline: nil} = view} =
                    Workspace.view(ctx, :participant)
 
           refute FP005Lab.Screens.render(Map.put(view, :token, "test")) =~ ~s(value="refund")
