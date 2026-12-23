@@ -225,45 +225,68 @@ defmodule NewYouWeb.AssessmentJourneyLiveTest do
     end)
   end
 
-  test "only a confirmed failure offers the approved localized retry label" do
-    for locale <- ~w(en af) do
+  for locale <- ~w(en af) do
+    @retry_locale locale
+    test "R3-450-1 rejected valid save retains the selection for one successful retry (#{locale})" do
+      locale = @retry_locale
       {:ok, copy} = NewYouWeb.AssessmentJourneyCopy.fetch(locale)
 
-      screen = %{
-        state: :editing,
-        id: "synthetic-attempt",
-        revision: 0,
-        binding: %{digest: "synthetic-package"},
-        questions: [%{id: "q1", label: "Synthetic", options: [{"o1", "Example"}]}],
-        answers: %{},
-        deadline: ~U[2026-12-22 10:00:00Z]
-      }
+      fixture(fn paid, author, binding ->
+        owner = paid.recipient
+        %{id: id, deadline: deadline} = start_attempt!(paid, author, binding, locale)
+        %{id: credit, claim_id: nil} = assessment_credit(paid)
+        path = "/participant/#{locale}/assessment"
+        {:ok, view, _} = live(signed_in(owner, locale), path)
+        {:ok, stale, _} = live(signed_in(owner, locale), path)
+        submit = "#assessment-question button[type=submit]"
+        selected = "#assessment-question label:nth-of-type(2) input:checked"
+        assert has_element?(view, submit, copy.save)
 
-      for {status, expected} <- [{nil, copy.save}, {:failed, copy.retry}, {:stale, copy.save}] do
-        html =
-          render_component(&NewYouWeb.AssessmentJourneyLive.render/1, %{
-            page: "assessment",
-            state: :editing,
-            locale: locale,
-            copy: copy,
-            sealed: NewYouWeb.AssessmentJourneyTransport.screen(screen),
-            index: 0,
-            moved: false,
-            operation: "synthetic-operation",
-            draft: nil,
-            leaving: false,
-            notice_context: "synthetic-context",
-            notice_scope: nil,
-            status: status
-          })
+        view |> form("#assessment-question", choice: choice(view, 1)) |> render_change()
+        assert has_element?(view, selected)
+        assert has_element?(view, "#assessment-save-status", copy.unsaved)
 
-        button =
-          html
-          |> LazyHTML.from_fragment()
-          |> LazyHTML.query("#assessment-question button[type=submit]")
+        Temperament.AssessmentBrowserProof.with_rejected_save(assessment_credit(paid), fn ->
+          view |> form("#assessment-question") |> render_submit()
+        end)
 
-        assert button |> LazyHTML.text() |> String.trim() == expected
-      end
+        assert_push_event(view, "assessment-save-response", %{known: true})
+        assert has_element?(view, "#assessment-save-status[role=status]", copy.failed)
+        refute has_element?(view, "#assessment-save-status", copy.saved)
+        assert has_element?(view, selected)
+        assert has_element?(view, submit <> ":not([disabled])", copy.retry)
+
+        assert {:ok, %{id: ^id, revision: 0, answers: answers}} =
+                 Temperament.resume_attempt(owner.credentials, id)
+
+        assert answers == %{}
+        assert %{id: ^credit, state: :held_unconsumed, claim_id: nil} = assessment_credit(paid)
+
+        view |> form("#assessment-question") |> render_submit()
+        assert has_element?(view, "#assessment-save-status", copy.saved)
+        assert has_element?(view, submit, copy.save)
+        assert %{id: ^credit, state: :held_unconsumed, claim_id: claim} = assessment_credit(paid)
+        assert is_binary(claim)
+
+        stale |> form("#assessment-question", choice: choice(stale, 0)) |> render_submit()
+        assert has_element?(stale, "#assessment-save-status", copy.stale)
+        assert has_element?(stale, submit, copy.save)
+        refute has_element?(stale, submit, copy.retry)
+
+        fresh = new_session(owner)
+        {:ok, resumed, _} = live(signed_in(fresh, locale), path)
+        assert has_element?(resumed, selected)
+
+        assert {:ok, %{id: ^id, deadline: ^deadline, revision: 1, answers: saved}} =
+                 Temperament.participant_assessment(fresh.credentials, locale, :screen)
+
+        assert saved == %{"q1" => "o2"}
+
+        assert %{claim_id: ^claim, right_id: ^credit} =
+                 Ash.get!(Temperament.Attempt, id, authorize?: false)
+
+        assert %{id: ^credit, state: :held_unconsumed, claim_id: ^claim} = assessment_credit(paid)
+      end)
     end
   end
 
@@ -376,55 +399,74 @@ defmodule NewYouWeb.AssessmentJourneyLiveTest do
     end)
   end
 
-  test "save and empty-choice validation return redacted LiveView diagnostics" do
-    fixture(fn paid, _, _ ->
-      participant = paid.recipient
-      {:ok, home, _} = live(signed_in(participant, "en"), "/participant/en")
-      assert {:error, {:redirect, _}} = home |> element("#assessment-start") |> render_click()
-      {:ok, form_view, _} = live(signed_in(participant, "en"), "/participant/en/assessment")
+  for locale <- ~w(en af) do
+    @diagnostic_locale locale
+    test "valid, missing and foreign choices return redacted LiveView diagnostics (#{locale})" do
+      locale = @diagnostic_locale
+      {:ok, copy} = NewYouWeb.AssessmentJourneyCopy.fetch(locale)
 
-      listener = make_ref()
+      fixture(fn paid, _, _ ->
+        participant = paid.recipient
+        {:ok, home, _} = live(signed_in(participant, locale), "/participant/#{locale}")
+        assert {:error, {:redirect, _}} = home |> element("#assessment-start") |> render_click()
 
-      :ok =
-        :telemetry.attach_many(
-          listener,
-          [
-            [:phoenix, :live_view, :handle_event, :start],
-            [:phoenix, :live_view, :handle_event, :stop]
-          ],
-          &__MODULE__.collect_save_diagnostics/4,
-          {self(), participant.credentials}
-        )
+        {:ok, form_view, _} =
+          live(signed_in(participant, locale), "/participant/#{locale}/assessment")
 
-      try do
-        validation_log =
-          ExUnit.CaptureLog.capture_log([level: :debug], fn ->
-            form_view |> form("#assessment-question") |> render_submit()
-          end)
+        {:ok, other, _} =
+          live(signed_in(new_session(participant), locale), "/participant/#{locale}/assessment")
 
-        assert has_element?(form_view, "#assessment-answer-error")
-        token = choice(form_view, 0)
+        foreign = choice(other, 0)
+        listener = make_ref()
 
-        save_log =
-          ExUnit.CaptureLog.capture_log([level: :debug], fn ->
-            form_view |> form("#assessment-question", choice: token) |> render_submit()
-          end)
+        :ok =
+          :telemetry.attach_many(
+            listener,
+            [
+              [:phoenix, :live_view, :handle_event, :start],
+              [:phoenix, :live_view, :handle_event, :stop]
+            ],
+            &__MODULE__.collect_save_diagnostics/4,
+            {self(), participant.credentials}
+          )
 
-        assert has_element?(form_view, "#assessment-save-status", "Your progress is saved.")
+        try do
+          validation_log =
+            ExUnit.CaptureLog.capture_log([level: :debug], fn ->
+              form_view |> form("#assessment-question") |> render_submit()
+              assert has_element?(form_view, "#assessment-answer-error", copy.validation)
+              render_hook(form_view, "save", %{"choice" => foreign})
+            end)
 
-        for submission <- [nil, :crypto.hash(:sha256, token)], phase <- [:start, :stop] do
-          assert_receive {:assessment_save_diagnostic, ^phase, ^submission, true}
+          assert has_element?(form_view, "#assessment-answer-error")
+          token = choice(form_view, 0)
+
+          save_log =
+            ExUnit.CaptureLog.capture_log([level: :debug], fn ->
+              form_view |> form("#assessment-question", choice: token) |> render_submit()
+            end)
+
+          assert has_element?(form_view, "#assessment-save-status", copy.saved)
+
+          for submission <- [nil, :crypto.hash(:sha256, foreign), :crypto.hash(:sha256, token)],
+              phase <- [:start, :stop] do
+            assert_receive {:assessment_save_diagnostic, ^phase, ^submission, true}
+          end
+
+          leaked? =
+            String.contains?(validation_log <> save_log, [
+              token,
+              foreign,
+              participant.credentials.token,
+              ~s("q1" => "o1")
+            ])
+
+          refute leaked?
+        after
+          :telemetry.detach(listener)
         end
-
-        refute String.contains?(validation_log <> save_log, [
-                 token,
-                 participant.credentials.token,
-                 ~s("q1" => "o1")
-               ])
-      after
-        :telemetry.detach(listener)
-      end
-    end)
+      end)
+    end
   end
 
   for locale <- ["en", "af"] do

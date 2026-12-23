@@ -16,9 +16,11 @@ assert.ok(/^http:\/\/localhost:\d+$/.test(recoveryBase) && recoveryBase !== base
 assert.ok(process.env.ASSESSMENT_PROOF_EMAIL.endsWith("@example.test"))
 
 const messages = locale === "af"
-  ? {saved: "Jou vordering is gestoor.", q1: "Vraag 1 van 2", q2: "Vraag 2 van 2",
+  ? {failed: "Ons kon nie jou veranderinge stoor nie. Probeer weer.", retry: "Probeer weer stoor",
+     saved: "Jou vordering is gestoor.", q1: "Vraag 1 van 2", q2: "Vraag 2 van 2",
      uncertain: "Ons kon nie bevestig of jou veranderinge gestoor is nie. Gaan jou internetkonneksie na. Sodra jy weer aanlyn is, kyk of jou jongste antwoorde gestoor is."}
-  : {saved: "Your progress is saved.", q1: "Question 1 of 2", q2: "Question 2 of 2",
+  : {failed: "We couldn’t save your changes. Try again.", retry: "Try saving again",
+     saved: "Your progress is saved.", q1: "Question 1 of 2", q2: "Question 2 of 2",
      uncertain: "We couldn’t confirm whether your changes were saved. Reconnect and check your saved progress."}
 
 const browser = await launch({
@@ -41,13 +43,35 @@ async function controlRight(command) {
   assert.deepEqual(await response, ["OK"])
 }
 
-async function signIn(page, endpoint) {
+function observePage(page) {
+  const inspect = text => {
+    if (/(?:^|[^a-z0-9_-])[qo][12](?:$|[^a-z0-9_-])/i.test(text)) errors.push("assessment identifier")
+  }
+  page.on("console", message => inspect(message.text()))
+  page.on("request", request => inspect(decodeURIComponent(request.url())))
+  page.on("framenavigated", frame => inspect(decodeURIComponent(frame.url())))
   page.on("pageerror", () => errors.push("page error"))
+}
+
+async function signIn(page, endpoint) {
+  observePage(page)
   await page.goto(`${endpoint}/login?locale=${locale}`)
   await page.type("#email", process.env.ASSESSMENT_PROOF_EMAIL)
   await page.type("#password", process.env.ASSESSMENT_PROOF_PASSWORD)
   await Promise.all([page.waitForNavigation(), page.click("#password-login button[type=submit]")])
   assert.ok(new URL(page.url()).pathname === "/session/protected")
+}
+
+async function visibleDeadline(page) {
+  const time = await page.waitForSelector("#assessment-deadline", {visible:true})
+  const [iso, text] = await time.evaluate(node => [node.dateTime, node.innerText.trim()])
+  const date = new Date(iso)
+  const months = locale === "af" ? "Jan Feb Mrt Apr Mei Jun Jul Aug Sep Okt Nov Des" :
+    "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec"
+  const stamp = `${iso.slice(8, 10)} ${months.split(" ")[date.getUTCMonth()]} ${iso.slice(0, 4)}, ${iso.slice(11, 16)} UTC`
+  assert.equal(text, locale === "af" ? `Jou onvoltooide assessering verval op ${stamp}.` :
+    `Your unfinished assessment expires at ${stamp}.`)
+  return iso
 }
 
 async function navigateWithKeyboard(page, direction, expected) {
@@ -62,7 +86,7 @@ async function bootRecovery() {
   recovery = spawn("mise", [
     "exec", "--", "mix", "run", "--no-start", "--no-compile", "-e",
     "NewYou.Temperament.AssessmentBrowserProof.serve_recovery()"
-  ], {detached:true, stdio:"ignore"})
+  ], {detached:true, stdio:["pipe", "ignore", "ignore"]})
   for (let attempt = 0; attempt < 100; attempt++) {
     if (recovery.exitCode !== null || recovery.signalCode !== null) throw new Error("Recovery server exited")
     try {
@@ -133,7 +157,7 @@ try {
   await Promise.all([startPage.waitForNavigation(), startPage.click("#assessment-start")])
   await connected(startPage)
   assert.equal(await startPage.$eval("html", html => html.lang), locale)
-  const deadline = await startPage.$eval("#assessment-deadline", time => time.dateTime)
+  const deadline = await visibleDeadline(startPage)
 
   stage = "empty mouse and keyboard submit focus the approved linked error"
   const validation = locale === "af" ? "Kies ’n antwoord voordat jy stoor." : "Choose an answer before saving."
@@ -176,7 +200,21 @@ try {
   await startPage.keyboard.press("Tab")
   assert.ok(await startPage.evaluate(() => document.activeElement.matches("button[type=submit]")))
 
-  stage = "first save is visibly confirmed"
+  stage = "owner rejection keeps the selected answer and offers a localized retry"
+  await startPage.waitForSelector('[data-save-status="unsaved"]')
+  await controlRight("reject")
+  await startPage.keyboard.press("Enter")
+  await startPage.waitForFunction(({failed, retry}) => {
+    const status = document.querySelector("#assessment-save-status")
+    const button = document.querySelector("#assessment-question button[type=submit]")
+    return status.checkVisibility() && status.textContent.trim() === failed &&
+      button.checkVisibility() && !button.disabled && button.textContent.trim() === retry
+  }, {}, messages)
+  assert.ok(await startPage.$$eval(radio, choices => choices[1].checked))
+  await controlRight("unchanged")
+
+  stage = "first save is visibly confirmed on retry without reselecting"
+  await startPage.focus(submit)
   await startPage.keyboard.press("Enter")
   await startPage.waitForFunction(text => {
     const status = document.querySelector("#assessment-save-status")
@@ -345,6 +383,7 @@ try {
   // The unavailable owner cannot identify the attempt to the server. A new visit
   // to the same route has no entry-bound notice; do not imply it has a pending save.
   const cleanVisit = await first.newPage()
+  observePage(cleanVisit)
   // Even when sessionStorage already contains this exact marker (e.g. copied
   // from an opener), a fresh history entry cannot use another entry's pointer.
   await cleanVisit.evaluateOnNewDocument(key => sessionStorage.setItem(key, "1"), noticeKey)
@@ -422,13 +461,17 @@ try {
   await Promise.all([returnPage.waitForNavigation(), returnPage.click("#assessment-continue")])
   await connected(returnPage)
   assert.equal((await returnPage.$eval("#assessment-question-heading", n => n.textContent)).trim(), messages.q2)
-  assert.equal(await returnPage.$eval("#assessment-deadline", n => n.dateTime), deadline)
+  assert.equal(await visibleDeadline(returnPage), deadline)
   await returnPage.click('button[phx-click="back"]')
   await returnPage.waitForFunction(sel => [...document.querySelectorAll(sel)][1].checked, {}, radio)
-  assert.deepEqual(errors, [])
   await second.close()
+  stage = "recovery BEAM diagnostic checks"
+  const verified = once(recovery, "exit", {signal: AbortSignal.timeout(10_000)})
+  recovery.stdin.end("verify\n")
+  assert.deepEqual(await verified, [0, null])
+  assert.deepEqual(errors, [])
 
-  console.log(`PASS ${locale}: sign-in, overdue Home settlement, denied Start recovery, repeated empty saves refocus the linked error, native keyboard, 320px reflow at 200% text, offline edit and keyboard exit, draft retained on recheck, lost confirmation and reload, Home warning with both choices, first unavailable hard reload warns before LiveView and after socket loss, fresh entry never borrows its pending marker, authoritative recovery clears it and permits direct Home, fresh browser and BEAM durable resume`)
+  console.log(`PASS ${locale}: sign-in, overdue Home settlement, denied Start recovery, repeated empty saves refocus the linked error, owner rejection and retry, both BEAM diagnostics, browser signals, native keyboard, 320px reflow at 200% text, offline edit and keyboard exit, draft retained on recheck, lost confirmation and reload, Home warning with both choices, first unavailable hard reload warns before LiveView and after socket loss, fresh entry never borrows its pending marker, authoritative recovery clears it and permits direct Home, fresh browser and BEAM durable resume`)
 } catch (error) {
   console.error(`FAIL ${locale} at ${stage}: ${error.constructor.name}, client errors=${errors.length}`)
   process.exitCode = 1
