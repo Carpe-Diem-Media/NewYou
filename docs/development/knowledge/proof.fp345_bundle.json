@@ -6,7 +6,7 @@
     "WELL-436"
   ],
   "implementation_revision": {
-    "git_sha": "c395e687e7eec13d1dd427acd4cd9bc8d136cb54",
+    "git_sha": "55d547a06f0d004c60de2bb7faa1538244b1fd51",
     "semantics": "Overlay and TEST fixtures only. The exact published #467 correction supplies neutral provenance; no ranked score chooses a recipe. The catalogue owns initial fixture selection. No changes to application code or production migrations."
   },
   "authoritative_domain": "Plans & Nutrition owns the plan. The disposable WorkspaceStore records the fixture journey.",
@@ -22,7 +22,7 @@
     },
     {
       "domain": "Commerce and Entitlements",
-      "interface": "locked_hosted_component_source, locked_declaration_source and processed_component_refund",
+      "interface": "fixture_purchase_payment_status, locked_hosted_component_source, locked_declaration_source and processed_component_refund",
       "ownership": "Own the delivered Bundle, rights and component allocation.",
       "source_ids": [
         "opening",
@@ -206,13 +206,14 @@
         "from_state": "wellness",
         "to_state": "refund_pending",
         "guards": [
-          "Unused Plan elected for refund"
+          "Commerce verifies the original payer session for a requested unused Plan refund. The separate test clock can establish expiry."
         ],
         "side_effects": [
           "Record the accepted Plan amount."
         ],
         "terminal": false,
         "source_ids": [
+          "request",
           "refund",
           "journeys"
         ]
@@ -292,11 +293,13 @@
     {
       "path": "test/fp345_lab/bundle_test.exs",
       "cases": [
-        "only the actual bundle recipient can observe the held plan component"
+        "only the actual bundle recipient can observe the held plan component",
+        "a contended Bundle rechecks the recipient and session after releasing Identity"
       ],
-      "proves": "Only the recipient in the tested payer and recipient pair sees a held Plan.",
-      "limits": "Disposable TEST required.",
+      "proves": "Only the recipient sees the held Plan. With FP345_CONTENTION=1, the observer releases Identity, waits on the hosted purchase and rechecks the session and original component.",
+      "limits": "Disposable TEST required. Run contention separately.",
       "source_ids": [
+        "admission",
         "recipient"
       ]
     },
@@ -310,7 +313,7 @@
         "repeated signed-in LiveView saves feed the same mobile plan and safety journey",
         "refunding only the unused bundle Plan preserves the paid Assessment and its answers"
       ],
-      "proves": "Paid EN and AF paths, denial, correction, stale work, replay, follow-ups, exclusions, rights and refund isolation.",
+      "proves": "Paid EN and AF paths, denial, correction, stale work, replay, follow-ups, exclusions, payer-only refund requests, one acknowledged Plan allocation and preserved Assessment answers.",
       "limits": "Requires the pinned overlay and FP345_JOINT. The LiveView and Chromium case also requires the browser flags.",
       "source_ids": [
         "journeys"
@@ -376,7 +379,7 @@
       "id": "admission",
       "path": "test/support/fp004_lab/held_right.ex",
       "symbol": "defp classify(:s1_fixture",
-      "sha256": "dbf4bd4249cb9ca6f393665d859996ec5009579a500f62a3fd133092255c174b"
+      "sha256": "e2e0959c8a8ad3e604c3bd1458f28d8531140f6182b0a01f585f45efb79fd50e"
     },
     {
       "id": "opening",
@@ -388,7 +391,7 @@
       "id": "review",
       "path": "test/fp345_lab/connected_test.exs",
       "symbol": "def attach(ctx, version, id, revision)",
-      "sha256": "5948389fe137f05880aad6756d7fe74165ef73c8bd6b037998ef82c15332ccc4"
+      "sha256": "6ecf4f2a7b1f1327c7809edce11d0314f6501ce82cdede450bf37e1ee4b252e6"
     },
     {
       "id": "inputs",
@@ -400,19 +403,25 @@
       "id": "gate",
       "path": "test/support/fp005_lab/workspace.ex",
       "symbol": "defp current_basis(s, ctx)",
-      "sha256": "0f8678acc9a015846b1a873d51f57b6d3c22a2b241acd2cafee956ed2a6e34e4"
+      "sha256": "31ff0bdc477ae77a01ef7037990637344905224e65dc6af48cb03077899cf19c"
     },
     {
       "id": "delivery",
       "path": "test/support/fp005_lab/workspace.ex",
       "symbol": "defp pin_assessment(provenance, assessment)",
-      "sha256": "0f8678acc9a015846b1a873d51f57b6d3c22a2b241acd2cafee956ed2a6e34e4"
+      "sha256": "31ff0bdc477ae77a01ef7037990637344905224e65dc6af48cb03077899cf19c"
+    },
+    {
+      "id": "request",
+      "path": "test/support/fp005_lab/workspace.ex",
+      "symbol": "def request_bundle_refund(ctx, version, credentials)",
+      "sha256": "31ff0bdc477ae77a01ef7037990637344905224e65dc6af48cb03077899cf19c"
     },
     {
       "id": "refund",
       "path": "test/support/fp005_lab/workspace.ex",
       "symbol": "def settle(%{correction: nil}",
-      "sha256": "0f8678acc9a015846b1a873d51f57b6d3c22a2b241acd2cafee956ed2a6e34e4"
+      "sha256": "31ff0bdc477ae77a01ef7037990637344905224e65dc6af48cb03077899cf19c"
     },
     {
       "id": "store",
@@ -436,13 +445,13 @@
       "id": "recipient",
       "path": "test/fp345_lab/bundle_test.exs",
       "symbol": "defmodule FP345Lab.",
-      "sha256": "470932528457920a99a35949883b1e1458b6202ac30639cda433df197c89a8da"
+      "sha256": "5e3b20d630264b510be3a14dce16db4092989e181325e514a9c4985421b6bfe5"
     },
     {
       "id": "journeys",
       "path": "test/fp345_lab/connected_test.exs",
       "symbol": "defmodule FP345Lab.",
-      "sha256": "5948389fe137f05880aad6756d7fe74165ef73c8bd6b037998ef82c15332ccc4"
+      "sha256": "6ecf4f2a7b1f1327c7809edce11d0314f6501ce82cdede450bf37e1ee4b252e6"
     }
   ]
 }
