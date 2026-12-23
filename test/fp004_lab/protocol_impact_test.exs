@@ -111,6 +111,13 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
         assert result == {:ok, :fixture_receipt_present}
       end
 
+      observe_in_fresh_beam(decision_id, id)
+
+      assert {:ok, [%{id: ^id}]} =
+               Protocol.Impact
+               |> Ash.Query.filter(decision_id == ^decision_id)
+               |> Ash.read(authorize?: false)
+
       assert {:ok, {:stale, ^id}} = replay.()
 
       assert {:ok, []} = Ash.read(Protocol.Impact, authorize?: true)
@@ -292,6 +299,29 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
       assert {:error, :denied} = original_handoff.(s.subject, s.credentials)
       assert {:ok, history} = Protocol.history(scope, owner)
       assert MapSet.new(history) == MapSet.new([first, second])
+    end
+
+    defp observe_in_fresh_beam(decision_id, id) do
+      port =
+        Port.open({:spawn_executable, System.find_executable("mise")}, [
+          :binary,
+          :exit_status,
+          :stderr_to_stdout,
+          args: [
+            "exec",
+            "--",
+            "mix",
+            "run",
+            "--no-compile",
+            "-e",
+            "NewYou.FP004Lab.Restart.observe_work_receipt()"
+          ],
+          env: [{~c"ERL_FLAGS", ~c"+S 2:2"}]
+        ])
+
+      # Only opaque IDs from the owned disposable fixture cross the private pipe.
+      true = Port.command(port, Jason.encode!([decision_id, id]) <> "\n")
+      assert_receive {^port, {:exit_status, 0}}, 30_000
     end
 
     defp close_original_request(s, current) do
