@@ -22,7 +22,7 @@ Run each row against a fresh database. The protocol scopes have single-use histo
 ```bash
 bash tools/disposable_test.sh 55592 -- mix test test/fp004_lab test/fp005_lab --seed 0
 FP005_JOINT=1 bash tools/disposable_test.sh 55592 -- mix test test/fp005_lab/joint_journey_test.exs --seed 0
-for scenario in primary edition recovery health refund browser browser_refund; do
+for scenario in primary edition recovery scoped_recovery health refund purchases interruption browser browser_refund; do
   browser=0
   case "$scenario" in browser*) browser=1;; esac
   FP005_WORKSPACE=1 FP005_CASE="$scenario" FP005_BROWSER="$browser" bash tools/disposable_test.sh 55592 -- mix test test/fp005_lab/workspace_test.exs --seed 0 || exit 1

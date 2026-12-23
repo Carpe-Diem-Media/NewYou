@@ -48,35 +48,14 @@ defmodule FP005Lab.Nutrition do
       blocked =
         for {id, meals} <- @meals,
             Enum.any?(composition.catalogue, &(Map.get(&1, :id) == id)),
-            Enum.any?(meals, fn meal -> Enum.any?(meal.ingredients, &(&1 in excluded)) end),
+            Enum.any?(meals, &excluded?(&1, excluded)),
             do: id
 
       forbidden = Enum.uniq(composition.forbidden ++ blocked) |> Enum.sort()
       constrained = put_in(input.composition.forbidden, forbidden)
 
       with {:ok, result} <- Catalogue.compose(constrained) do
-        days =
-          Enum.map(result.result, fn selection ->
-            meals =
-              Map.fetch!(@meals, selection.option)
-              |> Enum.map(fn meal ->
-                energy = if unit == :kcal, do: meal.kcal, else: round(meal.kcal * 4.184)
-
-                %{
-                  name: meal.name,
-                  ingredients: meal.ingredients,
-                  energy: %{value: energy, unit: unit}
-                }
-              end)
-
-            %{
-              day: selection.slot,
-              recipe: selection.option,
-              version: selection.version,
-              meals: meals,
-              energy: %{value: Enum.sum(Enum.map(meals, & &1.energy.value)), unit: unit}
-            }
-          end)
+        days = Enum.map(result.result, &compose_day(&1, unit))
 
         {:ok, Map.put(result, :days, days)}
       end
@@ -87,9 +66,32 @@ defmodule FP005Lab.Nutrition do
 
   def compose(_, _), do: {:error, :invalid_fixture}
 
+  defp excluded?(meal, excluded), do: Enum.any?(meal.ingredients, &(&1 in excluded))
+
+  defp compose_day(selection, unit) do
+    meals =
+      Map.fetch!(@meals, selection.option)
+      |> Enum.map(fn meal ->
+        energy = if unit == :kcal, do: meal.kcal, else: round(meal.kcal * 4.184)
+
+        %{name: meal.name, ingredients: meal.ingredients, energy: %{value: energy, unit: unit}}
+      end)
+
+    %{
+      day: selection.slot,
+      recipe: selection.option,
+      version: selection.version,
+      meals: meals,
+      energy: %{value: Enum.sum(Enum.map(meals, & &1.energy.value)), unit: unit}
+    }
+  end
+
   defp valid_fixtures?(%{catalogue: catalogue, forbidden: forbidden})
        when is_list(catalogue) and is_list(forbidden) do
-    Enum.all?(catalogue, fn item -> is_map(item) and Map.has_key?(@meals, Map.get(item, :id)) end)
+    Enum.all?(catalogue, fn item ->
+      is_map(item) and Map.has_key?(@meals, Map.get(item, :id)) and
+        Map.get(item, :version) == item.id <> "-1"
+    end)
   end
 
   defp valid_fixtures?(_), do: false

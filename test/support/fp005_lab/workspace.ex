@@ -16,11 +16,15 @@ defmodule FP005Lab.Workspace do
     ContentCompatibility
   }
 
+  alias NewYou.Commerce.SyntheticCorrections
   alias NewYou.FP004Lab
   alias NewYou.FP004Lab.Protocol
 
   def open(ctx) do
     WorkspaceStore.open(ctx, %{
+      purchase_id: ctx.purchase_id,
+      scope: ctx.scope,
+      owner: ctx.owner,
       editorial: Editorial.example_state(),
       titles: %{"shared-1" => %{en: "Your week", af: "Jou week"}},
       status: :intake,
@@ -48,35 +52,53 @@ defmodule FP005Lab.Workspace do
   # The Commerce fixture requires its own commit before Entitlements delivery.
   # Retry after a lost reply resumes the same effect without a second correction.
   def settle(ctx, version) do
-    alias NewYou.Commerce.SyntheticCorrections
-
-    with {:ok, v} <-
-           WorkspaceStore.run(ctx, version, fn
-             %{status: :refund_pending, entitlement: :held} = s, _ ->
-               with {:ok, %{kind: :component_end, component: :plan, id: id, amount_minor: amount}}
-                    when amount == s.refund.amount_minor <-
-                      SyntheticCorrections.observe_correction(ctx.correction) do
-                 {:ok, %{s | status: :settling, refund: Map.put(s.refund, :effect, id)}}
-               else
-                 _ -> {:error, :unavailable}
-               end
-
-             %{status: :settling} = s, _ ->
-               {:ok, s}
-
-             _, _ ->
-               {:error, :denied}
-           end),
-         {:ok, id} <- WorkspaceStore.run(ctx, :read, fn s, _ -> {:ok, s.refund.effect} end),
-         {:ok, %{acknowledged_at: at}} when not is_nil(at) <- SyntheticCorrections.deliver(id) do
-      WorkspaceStore.run(ctx, v, fn
-        %{status: :settling, refund: %{effect: ^id}} = s, _ ->
-          {:ok, %{s | status: :refunded, entitlement: :closed}}
-
-        _, _ ->
-          {:error, :stale}
-      end)
+    with {:ok, prepared} <-
+           WorkspaceStore.run(ctx, version, fn s, _ -> prepare_settlement(s, ctx) end) do
+      confirm_settlement(ctx, prepared)
     end
+  end
+
+  defp prepare_settlement(%{status: status, entitlement: :held} = s, ctx)
+       when status in [:refund_pending, :settling] and
+              ctx.correction.fields.purchase_id == s.purchase_id and
+              ctx.correction.fields.source_id == s.purchase_id and
+              ctx.grant == s.refund.grant do
+    if status == :settling, do: {:ok, s}, else: record_correction(s, ctx.correction)
+  end
+
+  defp prepare_settlement(_, _), do: {:error, :denied}
+
+  defp record_correction(s, correction) do
+    case SyntheticCorrections.observe_correction(correction) do
+      {:ok, %{kind: :component_end, component: :plan, id: id, amount_minor: amount}}
+      when amount == s.refund.amount_minor ->
+        {:ok, %{s | status: :settling, refund: Map.put(s.refund, :effect, id)}}
+
+      _ ->
+        {:error, :unavailable}
+    end
+  end
+
+  defp confirm_settlement(ctx, prepared) do
+    with {:ok, id} <- WorkspaceStore.run(ctx, :read, fn s, _ -> {:ok, s.refund.effect} end),
+         # Only the fixture can interrupt delivery. Request parameters never enter ctx.
+         false <- Map.get(ctx, :interrupt_after_prepare, false),
+         {:ok, %{acknowledged_at: at}} when not is_nil(at) <- SyntheticCorrections.deliver(id),
+         {:ok, _} = result <- close_refund(ctx, prepared, id) do
+      result
+    else
+      _ -> {:error, :delivery_unavailable}
+    end
+  end
+
+  defp close_refund(ctx, prepared, id) do
+    WorkspaceStore.run(ctx, prepared, fn
+      %{status: :settling, refund: %{effect: ^id}} = s, _ ->
+        {:ok, %{s | status: :refunded, entitlement: :closed}}
+
+      _, _ ->
+        {:error, :stale}
+    end)
   end
 
   def view(ctx, :commerce) do
@@ -94,85 +116,91 @@ defmodule FP005Lab.Workspace do
 
   def view(ctx, role) when role in [:participant, :editor, :reviewer, :publisher] do
     WorkspaceStore.run(ctx, :read, fn s, v ->
-      participant = role == :participant
-      locale = if participant, do: s.locale, else: s.editor_locale
-      current = s.editorial.current
+      base = base_view(s, role, v)
 
-      visible =
-        participant and s.status != :safety_hold and s.lifecycle != nil and
-          eligible(s, ctx, :purchased) == :ok
-
-      status =
-        cond do
-          not participant -> :editorial
-          s.status == :safety_hold -> :safety_hold
-          s.lifecycle != nil and not visible -> :withdrawn
-          true -> s.status
-        end
-
-      menu = if visible, do: s.menus[s.lifecycle.continuity.current][s.unit], else: []
-
-      days =
-        for d <- menu,
-            do: %{day: d.day, meals: Enum.map(d.meals, & &1.name[locale]), energy: d.energy.value}
-
-      {:ok,
-       %{
-         version: v,
-         role: role,
-         locale: locale,
-         unit: s.unit,
-         status: status,
-         days: days,
-         entries: if(visible, do: map_size(s.lifecycle.library.entries), else: 0),
-         revision: s.editorial.revision,
-         published: current != nil,
-         draft: if(not participant, do: s.titles[target(s)]),
-         title: if(visible, do: s.titles[s.lifecycle.library.delivery.pin.shared][locale]),
-         previous: if(visible, do: previous(s, locale), else: []),
-         history_count: if(visible, do: length(s.history), else: 0),
-         corrected: participant and s.corrected,
-         safety_update: visible and s.protocol_version == 1,
-         credit: if(visible, do: s.credit),
-         message: nil
-       }}
+      cond do
+        role != :participant -> {:ok, base}
+        is_nil(s.lifecycle) or s.status == :safety_hold -> {:ok, base}
+        eligible(s, ctx, :purchased) == :ok -> {:ok, participant_plan(base, s)}
+        true -> {:ok, %{base | status: :withdrawn}}
+      end
     end)
+  end
+
+  defp base_view(s, role, version) do
+    participant = role == :participant
+
+    %{
+      version: version,
+      role: role,
+      locale: if(participant, do: s.locale, else: s.editor_locale),
+      unit: s.unit,
+      status: if(participant, do: s.status, else: :editorial),
+      days: [],
+      entries: 0,
+      revision: s.editorial.revision,
+      published: s.editorial.current != nil,
+      draft: if(not participant, do: s.titles[target(s)]),
+      title: nil,
+      previous: [],
+      history_count: 0,
+      corrected: participant and s.corrected,
+      safety_update: false,
+      credit: nil,
+      message: nil
+    }
+  end
+
+  # The purchased pin supplies the title after a later publication or withdrawal.
+  defp participant_plan(base, s) do
+    library = s.lifecycle.library
+    menu = s.menus[s.lifecycle.continuity.current][s.unit]
+
+    days =
+      for d <- menu,
+          do: %{day: d.day, meals: Enum.map(d.meals, & &1.name[s.locale]), energy: d.energy.value}
+
+    %{
+      base
+      | days: days,
+        entries: map_size(library.entries),
+        title: s.titles[library.delivery.pin.shared][s.locale],
+        previous: previous(s, s.locale),
+        history_count: length(s.history),
+        safety_update: s.protocol_version == 1,
+        credit: s.credit
+    }
   end
 
   def command(ctx, :commerce, v, %{"action" => "settle"}) when is_integer(v), do: settle(ctx, v)
 
   def command(ctx, role, v, %{"action" => action} = params)
       when is_integer(v) and role in [:participant, :editor, :reviewer, :publisher] do
-    WorkspaceStore.run(ctx, v, fn s, _ ->
-      case {role, action} do
-        {r, "switch_locale"} when r in [:editor, :reviewer, :publisher] ->
-          {:ok, %{s | editor_locale: toggle(s.editor_locale)}}
-
-        {:editor, "save"} ->
-          edit(s, action, params)
-
-        {:reviewer, a} when a in ["approve_en", "approve_af"] ->
-          edit(s, action, params)
-
-        {:publisher, a} when a in ["publish", "withdraw"] ->
-          edit(s, action, params)
-
-        {:participant, "switch_locale"} ->
-          {:ok, %{s | locale: toggle(s.locale)}}
-
-        {:participant, "switch_unit"} ->
-          {:ok, %{s | unit: if(s.unit == :kj, do: :kcal, else: :kj)}}
-
-        {:participant, _} ->
-          apply_command(s, ctx, action, params)
-
-        _ ->
-          {:error, :denied}
-      end
-    end)
+    WorkspaceStore.run(ctx, v, fn s, _ -> dispatch(role, action, s, ctx, params) end)
   end
 
   def command(_, _, _, _), do: {:error, :invalid}
+
+  defp dispatch(:participant, "switch_locale", s, _, _),
+    do: {:ok, %{s | locale: toggle(s.locale)}}
+
+  defp dispatch(:participant, "switch_unit", s, _, _),
+    do: {:ok, %{s | unit: if(s.unit == :kj, do: :kcal, else: :kj)}}
+
+  defp dispatch(:participant, action, s, ctx, params), do: apply_command(s, ctx, action, params)
+
+  defp dispatch(_, "switch_locale", s, _, _),
+    do: {:ok, %{s | editor_locale: toggle(s.editor_locale)}}
+
+  defp dispatch(:editor, "save", s, _, params), do: edit(s, "save", params)
+
+  defp dispatch(:reviewer, action, s, _, params) when action in ["approve_en", "approve_af"],
+    do: edit(s, action, params)
+
+  defp dispatch(:publisher, action, s, _, params) when action in ["publish", "withdraw"],
+    do: edit(s, action, params)
+
+  defp dispatch(_, _, _, _, _), do: {:error, :denied}
 
   defp previous(s, locale) do
     for key <- tl(s.history),
@@ -243,7 +271,7 @@ defmodule FP005Lab.Workspace do
            FP004Lab.write(ctx.subject, ctx.health, Demo.observation_input("synthetic-" <> choice)),
          {:ok, basis} <- FP004Lab.fixture_basis(ctx.subject, ctx.health),
          {:ok, d} <-
-           Protocol.evaluate(:scope_impact, :owner_impact, 1, kind, :not_requested, s.decision) do
+           Protocol.evaluate(s.scope, s.owner, 1, kind, :not_requested, s.decision) do
       status = if d.outcome == :eligible_automated, do: :ready, else: :wellness
 
       {:ok,
@@ -301,17 +329,12 @@ defmodule FP005Lab.Workspace do
          {:ok, events} <- FP004Lab.history(ctx.subject, ctx.health),
          %{kind: :correction, parent_id: parent, value: "synthetic-a"}
          when parent == s.changed_event <- List.last(events),
-         {:ok, _} <- Protocol.current_locked(:scope_impact, :owner_impact, 1, s.decision),
+         {:ok, _} <- Protocol.current_locked(s.scope, s.owner, 1, s.decision),
          :ok <-
-           Protocol.approve(
-             :scope_impact,
-             :owner_impact,
-             2,
-             DateTime.add(DateTime.utc_now(), 3600)
-           ),
-         :ok <- Protocol.activate(:scope_impact, :owner_impact, 2),
+           Protocol.approve(s.scope, s.owner, 2, DateTime.add(DateTime.utc_now(), 3600)),
+         :ok <- Protocol.activate(s.scope, s.owner, 2),
          {:ok, %{outcome: :eligible_automated} = d} <-
-           Protocol.evaluate(:scope_impact, :owner_impact, 2, :a, :not_requested) do
+           Protocol.evaluate(s.scope, s.owner, 2, :a, :not_requested) do
       {:ok, %{s | status: :paused, decision: d.id, protocol_version: 2}}
     end
   end
@@ -373,7 +396,7 @@ defmodule FP005Lab.Workspace do
     with {:ok, basis} <- FP004Lab.fixture_basis(ctx.subject, ctx.health),
          true <- hash(basis) == s.basis,
          {:ok, %{outcome: :eligible_automated}} <-
-           Protocol.current_locked(:scope_impact, :owner_impact, s.protocol_version, s.decision),
+           Protocol.current_locked(s.scope, s.owner, s.protocol_version, s.decision),
          true <- available?(s, source) do
       :ok
     else
