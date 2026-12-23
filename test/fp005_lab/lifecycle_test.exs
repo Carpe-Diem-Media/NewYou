@@ -95,4 +95,60 @@ defmodule FP005Lab.LifecycleTest do
     assert Lifecycle.history(replayed) == %{"p1" => original, "p2" => first, "p3" => second}
     assert replayed == current
   end
+
+  test "replaying a consumed credit preserves the later correction and progress evidence" do
+    original = %{
+      subject: "fixture-participant",
+      right: "fixture-right",
+      plan: "p1",
+      pin: %{shared: "s", en: "e", af: "a"},
+      result: [%{slot: 1}]
+    }
+
+    first = %{original | plan: "p2", result: [%{slot: 2}]}
+    second = %{original | plan: "p3", result: [%{slot: 3}]}
+
+    qualification = %{
+      included_credit: true,
+      digital: true,
+      materially_different: true,
+      selected: true,
+      original_at: 0,
+      completed_at: 1,
+      requested_at: 2
+    }
+
+    credit = %{id: "credit", successor: first, allowed: true}
+    assert {:ok, state} = Lifecycle.new(original)
+
+    reservation = %{id: credit.id, qualification: qualification}
+    assert {:ok, reserved} = Lifecycle.apply_action(state, :reserve_credit, reservation)
+
+    assert {:ok, regenerated} = Lifecycle.apply_action(reserved, :deliver_credit, credit)
+    assert regenerated.library.delivery == first
+    assert regenerated.continuity.current == first.plan
+
+    assert {:ok, corrected} =
+             Lifecycle.apply_action(regenerated, :correct, %{
+               predecessor: first.plan,
+               successor: second,
+               allowed: true
+             })
+
+    assert {:ok, current} =
+             Lifecycle.apply_action(corrected, :progress, %{
+               actor: original.subject,
+               authority: %{right: original.right, access: true, purpose: true},
+               entry: %{id: "1", period: :daily, value: "done"},
+               referral: :accepted
+             })
+
+    assert current.library.delivery == second
+    assert current.library.evidence == [{:progress_recorded, "1"}]
+    assert current.continuity.current == second.plan
+    assert current.continuity.benefit == :consumed
+    assert current.continuity.completed == %{id: credit.id, successor: first}
+    assert Lifecycle.history(current) == %{"p1" => original, "p2" => first, "p3" => second}
+    assert {:ok, ^current} = Lifecycle.apply_action(current, :deliver_credit, credit)
+  end
 end

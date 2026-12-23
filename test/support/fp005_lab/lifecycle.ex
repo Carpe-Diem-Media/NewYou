@@ -21,14 +21,8 @@ defmodule FP005Lab.Lifecycle do
   def apply_action(state, :resume, %{plan: plan, safety: safety, allowed: allowed}),
     do: update(state, :continuity, Continuity.resume(state.continuity, plan, safety, allowed))
 
-  def apply_action(state, :correct, %{predecessor: old, successor: new, allowed: allowed}) do
-    continuity = state.continuity
-
-    case Continuity.correct(continuity, old, new, allowed) do
-      {:ok, ^continuity} -> {:ok, state}
-      result -> advance(state, result, new)
-    end
-  end
+  def apply_action(state, :correct, %{predecessor: old, successor: new, allowed: allowed}),
+    do: advance(state, Continuity.correct(state.continuity, old, new, allowed), new)
 
   def apply_action(state, :reserve_credit, %{id: id, qualification: q}),
     do: update(state, :continuity, Continuity.reserve_benefit(state.continuity, id, q))
@@ -69,6 +63,8 @@ defmodule FP005Lab.Lifecycle do
 
   def history(state), do: state.continuity.history
   defdelegate settlement(qualification, commitment, receipts), to: Remedy
+
+  defp advance(%{continuity: continuity} = state, {:ok, continuity}, _delivery), do: {:ok, state}
 
   defp advance(state, {:ok, continuity}, delivery),
     do: {:ok, %{state | continuity: continuity, library: %{state.library | delivery: delivery}}}

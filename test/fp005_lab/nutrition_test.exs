@@ -70,4 +70,20 @@ defmodule FP005Lab.NutritionTest do
     assert {:error, :infeasible} =
              Nutrition.compose(input, %{unit: :kcal, excluded_ingredients: ["oats", "yogurt"]})
   end
+
+  test "a matching recipe ID with another edition cannot use the nutrition table" do
+    base = Catalogue.example(Editorial.example())
+
+    candidate = %{
+      base
+      | recipes: Enum.map(base.recipes, &%{&1 | version: "other"}),
+        composition: %{
+          base.composition
+          | catalogue: Enum.map(base.composition.catalogue, &%{&1 | version: "other"})
+        }
+    }
+
+    assert {:error, :invalid_fixture} =
+             Nutrition.compose(candidate, %{unit: :kj, excluded_ingredients: []})
+  end
 end
