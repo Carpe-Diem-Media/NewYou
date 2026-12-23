@@ -35,8 +35,8 @@ defmodule NewYou.Temperament do
     @spec save_progress(map(), Ecto.UUID.t(), map()) :: {:ok, map()} | {:error, :unavailable}
     defdelegate save_progress(credentials, id, input), to: NewYou.Temperament.Attempts
 
-    @doc "Discover the current TEST participant attempt without trusting any browser ID."
-    @spec participant_assessment(map(), String.t(), :home | :screen) ::
+    @doc "Discover the TEST participant attempt or reauthorize a server-selected screen reference."
+    @spec participant_assessment(map(), String.t(), :home | :screen | {:screen, Ecto.UUID.t()}) ::
             {:ok, map()} | {:error, :unavailable}
     defdelegate participant_assessment(credentials, locale, view), to: NewYou.Temperament.Attempts
 

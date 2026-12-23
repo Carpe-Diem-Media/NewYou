@@ -87,10 +87,41 @@ defmodule NewYouWeb.RegistrationBoundary do
         |> Plug.Conn.put_resp_header("cache-control", "private, no-store")
         |> Plug.Conn.put_resp_header("referrer-policy", "no-referrer")
 
-      if conn.method in ["GET", "HEAD"] and conn.query_string == "" do
-        NewYou.Repo.without_query_telemetry(fn -> parse_and_dispatch(conn, opts) end)
-      else
-        conn |> fail_closed_response(404) |> scrub_support_response()
+      # This read-only surface accepts no body. Keep the advanced connection on
+      # rejection too, as the HTTP adapter returns it with request-stop metadata.
+      response =
+        case Plug.Conn.read_body(conn, length: 2048) do
+          {:ok, "", conn} when conn.method in ["GET", "HEAD"] and conn.query_string == "" ->
+            NewYou.Repo.without_query_telemetry(fn -> parse_and_dispatch(conn, opts) end)
+
+          {:ok, _, conn} ->
+            fail_closed_response(conn, 404)
+
+          {:more, _, conn} ->
+            fail_closed_response(conn, 413)
+
+          {:error, _} ->
+            fail_closed_response(conn, 400)
+        end
+
+      # Send the real response first. Only a successful mount needs projected
+      # session data for LiveView. Diagnostics on rejected paths use a fixed label.
+      scrubbed = scrub_support_response(response)
+
+      case response do
+        %{status: 200, assigns: %{live_module: NewYouWeb.AssessmentJourneyLive}} ->
+          %{
+            scrubbed
+            | assigns: %{live_module: NewYouWeb.AssessmentJourneyLive},
+              private: %{
+                phoenix_endpoint: NewYouWeb.Endpoint,
+                plug_session: NewYouWeb.PricingTransport.project(Plug.Conn.get_session(response)),
+                plug_session_fetch: :done
+              }
+          }
+
+        _ ->
+          %{scrubbed | request_path: "/participant", path_info: ["participant"]}
       end
     end
 
