@@ -24,6 +24,7 @@ defmodule NewYou.FP004Lab do
   """
   alias NewYou.FP004Lab.{
     Authority,
+    DeletionInventory,
     DeletionRequest,
     Event,
     ExportAdmission,
@@ -108,9 +109,10 @@ defmodule NewYou.FP004Lab do
   # A verified owner can narrow processing while the account is closed.
   def withdraw(subject, owner, purpose) do
     change_authority(subject, owner, fn a ->
-      if a.purpose_active and a.purpose_id == purpose and not a.suppressed and
-           not a.retired,
-         do: %{purpose_active: false, review_id: nil, used_purposes: [purpose | a.used_purposes]}
+      if a.purpose_active and not a.suppressed and not a.retired and
+           Ecto.UUID.cast(purpose) == {:ok, a.purpose_id} do
+        %{purpose_active: false, review_id: nil, used_purposes: [a.purpose_id | a.used_purposes]}
+      end
     end)
   end
 
@@ -940,12 +942,15 @@ defmodule NewYou.FP004Lab do
     with :ok <- revoke_exports(a.subject_id),
          {:ok, request} <- start_execution(request, now),
          {:ok, all} <- events(a.subject_id),
-         :ok <- delete_families(a.subject_id, all),
+         {:ok, registered} <- representations(a.subject_id),
+         {:ok, plan} <-
+           DeletionInventory.plan(request, all, registered, &policy(a.subject_id, &1)),
+         :ok <- delete_families(a.subject_id, plan),
          {:ok, verified} <- events(a.subject_id),
          {:ok, copies} <- representations(a.subject_id) do
       # Check persisted evidence, not the return value of a disposition command.
       if request.confirmed_version == request.inventory_version and
-           ids(verified) == request.event_ids and ids(copies) == request.copy_ids and
+           DeletionInventory.matches?(request, verified, copies) and
            Enum.all?(copies, &retired_copy?(&1, request)) and verified_families?(a, verified) do
         Ash.update!(request, %{state: :completed, completed_at: now},
           action: :change,
@@ -957,6 +962,9 @@ defmodule NewYou.FP004Lab do
       else
         {:ok, :pending}
       end
+    else
+      :pending -> {:ok, :pending}
+      {:error, _} = error -> error
     end
   end
 
@@ -1019,11 +1027,9 @@ defmodule NewYou.FP004Lab do
 
   defp start_execution(request, _), do: {:ok, request}
 
-  defp delete_families(subject, all) do
-    all
-    |> Enum.filter(&(&1.kind == :observation and is_nil(&1.parent_id)))
-    |> Enum.reduce_while(:ok, fn root, :ok ->
-      case delete_family(subject, root) do
+  defp delete_families(subject, plan) do
+    Enum.reduce_while(plan, :ok, fn {root, policy}, :ok ->
+      case delete_family(subject, root, policy) do
         :ok -> {:cont, :ok}
         {:ok, :deferred} -> {:cont, :ok}
         error -> {:halt, error}
@@ -1031,19 +1037,11 @@ defmodule NewYou.FP004Lab do
     end)
   end
 
-  # Never replay destructive work over an erased root. If final verification
-  # finds inconsistent descendants, leave the request pending. Controlled
-  # fixture repair must verify policy and holds, correct only the descendants
-  # without restoring erased values, then retry the same request.
-  defp delete_family(_, %Event{disposition: :disposed}), do: :ok
-
-  defp delete_family(subject, root) do
+  defp delete_family(subject, root, policy) do
     with {:ok, members} <- family(subject, root.id),
-         {:ok, %Policy{} = policy} <- policy(subject, root.id),
          {:ok, holds} <- holds(subject, root.id) do
       apply_disposition(members, policy, holds)
     else
-      {:ok, nil} -> {:ok, :deferred}
       _ -> {:error, :inventory_failed}
     end
   end
@@ -1204,7 +1202,7 @@ defmodule NewYou.FP004Lab do
     case pending do
       {:ok, pending} ->
         if DateTime.compare(expires_at, DateTime.utc_now()) == :gt do
-          outcome = sink(pending, mode, projection)
+          outcome = sink(pending, mode, projection, hooks)
           :ok = hook(hooks, :after_handoff, pending)
           observe!(pending, outcome)
           {:ok, attempt.id, []}
@@ -1243,7 +1241,7 @@ defmodule NewYou.FP004Lab do
   end
 
   # Count in the lock-owning process so no detached sender can outlive it.
-  defp sink(attempt, mode, projection) do
+  defp sink(attempt, mode, projection, hooks) do
     bytes = :erlang.term_to_binary(projection)
     size = byte_size(bytes)
     split = div(size, 2)
@@ -1256,26 +1254,42 @@ defmodule NewYou.FP004Lab do
         _ -> [first, second]
       end
 
-    count =
-      Enum.reduce(chunks, 0, fn chunk, total ->
-        send(self(), {:synthetic_handoff, attempt.id, byte_size(chunk)})
-        total + byte_size(chunk)
+    observed_lengths =
+      Enum.map(chunks, fn chunk ->
+        length = byte_size(chunk)
+        send(self(), {:synthetic_handoff, attempt.id, length})
+        length
       end)
+
+    count = Enum.sum(observed_lengths)
 
     if mode == :unknown do
       :unknown
     else
-      proof =
-        Phoenix.Token.sign(
-          NewYouWeb.Endpoint,
-          "fp004-sink",
-          {attempt.id, attempt.binding, count, size}
-        )
+      issue_sink_observation(attempt, count, size)
 
-      send(self(), {:sink_evidence, attempt.id, proof})
+      # A test can request a second independent reading of the completed
+      # handoff, not choose a count, an identity, or run the handoff again.
+      if Keyword.get(hooks, :sample_completed_sink_again) == true do
+        issue_sink_observation(attempt, Enum.sum(observed_lengths), size)
+      end
+
       if count > 0, do: send(self(), {:sink_report, attempt.id, count})
       ExportAudit.outcome(count, size)
     end
+  end
+
+  defp issue_sink_observation(attempt, count, size) do
+    receipt = Ecto.UUID.generate()
+
+    proof =
+      Phoenix.Token.sign(
+        NewYouWeb.Endpoint,
+        "fp004-sink",
+        {attempt.id, attempt.binding, receipt, count, size}
+      )
+
+    send(self(), {:sink_evidence, attempt.id, proof})
   end
 
   # Both independent transactions resolve the current owner and exact projection.
@@ -1408,10 +1422,40 @@ defmodule NewYou.FP004Lab do
       |> Enum.filter(&(is_nil(&1.field) and &1.value in ["synthetic-a", "synthetic-b"]))
       |> MapSet.new(& &1.id)
 
-    Enum.filter(events, fn event ->
-      MapSet.member?(eligible, event.id) or
-        (event.disposition == :active and event.kind == :retraction and
-           MapSet.member?(eligible, event.parent_id))
+    {visible, hidden} =
+      Enum.split_with(events, fn event ->
+        MapSet.member?(eligible, event.id) or
+          (event.disposition == :active and event.kind == :retraction and
+             MapSet.member?(eligible, event.parent_id))
+      end)
+
+    parents_with_hidden_children = MapSet.new(hidden, & &1.parent_id)
+
+    Enum.map(visible, fn event ->
+      row =
+        Map.take(event, [
+          :id,
+          :kind,
+          :value,
+          :parent_id,
+          :effective_at,
+          :version,
+          :operation_at,
+          :recorded_at
+        ])
+
+      row =
+        if event.parent_id && not MapSet.member?(eligible, event.parent_id) do
+          Map.merge(row, %{parent_id: nil, parent_gap: true})
+        else
+          row
+        end
+
+      if MapSet.member?(parents_with_hidden_children, event.id) do
+        Map.put(row, :child_gap, true)
+      else
+        row
+      end
     end)
   end
 
@@ -1429,19 +1473,7 @@ defmodule NewYou.FP004Lab do
       {:ok,
        events
        |> Enum.reject(&MapSet.member?(excluded, &1.id))
-       |> export_history()
-       |> Enum.map(
-         &Map.take(&1, [
-           :id,
-           :kind,
-           :value,
-           :parent_id,
-           :effective_at,
-           :version,
-           :operation_at,
-           :recorded_at
-         ])
-       )}
+       |> export_history()}
     else
       _ ->
         {:error, :unavailable}
