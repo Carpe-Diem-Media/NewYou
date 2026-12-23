@@ -55,7 +55,32 @@ defmodule NewYou.Temperament.AssessmentReportProvenanceTest do
     assert AssessmentReportProvenance.prepare(scope, original, successor) == @unavailable
   end
 
-  test "malformed references, generation dates, unknown locale or extra inputs stay unavailable" do
+  test "identifier bounds and nonblank checks hold even when all three records agree" do
+    {scope, original, successor} = fixtures("af")
+
+    for {key, valid, invalid} <- [
+          {:result_ref, String.duplicate("x", 128), String.duplicate("x", 129)},
+          {:assessment_version, "fictional-assessment-v2", " "}
+        ] do
+      prepare_matching = fn value ->
+        AssessmentReportProvenance.prepare(
+          Map.put(scope, key, value),
+          Map.put(original, key, value),
+          Map.put(successor, key, value)
+        )
+      end
+
+      valid_original = Map.put(original, key, valid)
+      valid_successor = Map.put(successor, key, valid)
+
+      assert {:ok, %{original: ^valid_original, successor: ^valid_successor}} =
+               prepare_matching.(valid)
+
+      assert prepare_matching.(invalid) == @unavailable
+    end
+  end
+
+  test "malformed shapes, generation dates, unknown locale or extra inputs stay unavailable" do
     {scope, original, successor} = fixtures("af")
 
     assert AssessmentReportProvenance.prepare(
@@ -66,9 +91,7 @@ defmodule NewYou.Temperament.AssessmentReportProvenanceTest do
 
     for malformed_scope <- [
           nil,
-          Map.put(scope, :extra, "fictional-extra"),
-          %{scope | result_ref: String.duplicate("x", 129)},
-          %{scope | assessment_version: " "}
+          Map.put(scope, :extra, "fictional-extra")
         ] do
       assert AssessmentReportProvenance.prepare(malformed_scope, original, successor) ==
                @unavailable
