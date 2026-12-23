@@ -9,7 +9,7 @@
     "WELL-345"
   ],
   "implementation_revision": {
-    "git_sha": "a017e8d5ebdae9b8e61afcb6bcc273127cf5e02a",
+    "git_sha": "464d279ba3a932fa6b69a75db32a65f5f66de52f",
     "semantics": "FP-003 VS-03 T01\u2013T03. TEST only. DEC-330/331 preserve the original deadline and leave ordinary refunds open after first save."
   },
   "sources": [
@@ -227,7 +227,7 @@
       "id": "participant_test",
       "path": "test/new_you_web/live/assessment_journey_live_test.exs",
       "symbol": "LiveView waits for the independent committed owner edit",
-      "sha256": "060ca39c8aef17e5a842d1531f42eecc09d545645a6af23b653ec63f421374ec"
+      "sha256": "8cdb6c0a4fc78381a51f40d504398ef7534b76df04cc53a1b32cc1ccd9bf9fa8"
     },
     {
       "id": "participant_browser",
@@ -683,6 +683,11 @@
       "path": "test/new_you_web/live/assessment_journey_live_test.exs",
       "cases": [
         "WELL-345 owner-only Home",
+        "T03-07 unrelated account and nonrecipient gift payer on Home and direct entry",
+        "revoked and expired sessions, closed account and synthetic suppression after save",
+        "AC006 retirement before Start and after a confirmed save",
+        "AC007 selected declaration with a plan alone",
+        "AC061 verified technical hold and generic unavailability",
         "fresh canonical Identity session",
         "same-attempt live authority",
         "first unanswered question",
@@ -1210,6 +1215,8 @@
     "The local Chrome proof covers password sign-in, overdue Home settlement, Start denial and recovery, keyboard Back/Next focus, one narrow text-zoom check and fresh-browser resume on a separate BEAM in both languages. Chrome checks the visible localized UTC deadline at entry and after recovery. A rejected keyboard save leaves the answer checked and the approved retry enabled. Two empty saves on the same question each focus its linked validation error and leave durable progress unchanged. After a dropped acknowledgement, the same-tab hard reload preserves the existing uncertainty and Home warning even if the first owner read is unavailable. The unanchored fallback does not borrow a pending marker from another entry. With a matching marker, its approved leave warning, Keep editing and native Go to Home work independently of the WebSocket. No marker leaves native Home available. This display hint never selects an attempt or acknowledges a save. Keep editing and Go to Home preserve the pending notice. An authorized progress check clears it and restores direct Home navigation. The open form also exercises a disconnected edit, keyboard cancellation and native Home exit, plus a subsequent draft retained across an authorized recheck. This proof covers synthetic TEST only.",
     "T03 author evidence uses FP-003_DELIVERY_v1.0.0.zip (SHA-256 7f235248296121c97610df2ab2a8479ad016b90a240222015a74b629bfac6389), member slices/FP-003-VS-03/tickets/FP-003-VS-03-T03_PROOF.md (SHA-256 cf431310ddde6405e57b736b527f41fbb2458234eab5f18cc70a2b7075f5d5a0). Its local rows are AC-050, AC-052 and AC-067. DEC-330 fixes the original deadline and DEC-331 retains ordinary refund eligibility after first save.",
     "FI-02/AC-002 and FI-03/AC-003 have participant evidence for stale tabs, replacement attempts, the gift payer and purpose denial. FI-06/AC-008 has independent database contention, lost reply and separate-BEAM browser resume. FI-07/AC-010 and FI-08/AC-012 have ordinary input rejection, the original claim and an absent final-submit route. FI-09/AC-023 and FI-12/AC-041 have original-deadline, expiry and repeated Home reads. FI-10/AC-034 uses the approved WELL-345 v0.2 table and the two browser locales. FI-13/AC-043 checks synthetic question and option identifiers in captured logs, Bandit participant request diagnostics and connected events on the initial and recovery BEAMs. The initial run includes validation, rejection, retry, unavailable reads and recovery. The fresh BEAM checks participant requests and Back before reporting by exit status. Chrome checks console text and request and navigation URLs. LiveView tests check missing and foreign choices alongside a valid save. These scoped checks do not cover external exporters or every possible payload. FI-18/AC-074 covers partial resume and the absent submission route.",
-    "FI-01/AC-001, FI-04/AC-006, FI-05/AC-007, FI-11/AC-036, FI-14/AC-061, FI-15/AC-066, FI-16/AC-069 and FI-17/AC-070 also have owner-level requirements. The attempts tests exercise eligibility, retirement, irreversible withdrawal/deletion, technical failure, optional feedback and inbox authority. The participant cases cover signed-out controls and owner-only Home. These observations do not establish every first-introduction route, contender or interruption witness. FI-19/AC-082 requires a separate independent receipt on the exact candidate."
+    "T03-07 checks HTTP and connected Home and direct entry for an unrelated account with no draft and the nonrecipient gift payer. Invalid owner sessions and a closed Account redirect to sign-in. The eligible owner can still resume after other sessions lose access. FI-11/AC-036 also checks both routes after synthetic completed-deletion suppression. The fixture establishes suppression only. Account deletion itself remains unverified.",
+    "FI-04/AC-006 checks a stale Start after retirement and continued access to the original saved binding. FI-05/AC-007 checks that a selected declaration and plan alone expose no digital assessment or attempt and leave the profile and rights unchanged. FI-14/AC-061 checks that a verified recovery hold shows generic unavailability and preserves the saved attempt and claim. Ordinary expiry has distinct confirmed copy.",
+    "T02 attempts tests retain the owner proofs for retirement ordering and replay, malformed admission, withdrawal and suppression cleanup, recovery preservation and exact expiry. FI-01/AC-001, FI-15/AC-066, FI-16/AC-069 and FI-17/AC-070 retain their owner-level eligibility, feedback and inbox requirements. FI-19/AC-082 requires a separate independent receipt on the exact candidate."
   ]
 }
