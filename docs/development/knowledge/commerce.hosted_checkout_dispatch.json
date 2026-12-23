@@ -9,7 +9,7 @@
     "WELL-289"
   ],
   "implementation_revision": {
-    "git_sha": "833300dfdd8bd7458c631c1c9f3f73e3a5e647f6",
+    "git_sha": "4c3533b90a706a3cfd3fb26b2ca119e9b1db6894",
     "semantics": "WELL-190 allows local DEV execution for an exact operator-approved Plan and current self-payer. HostedCheckout alone builds and runs Initialize after independently observing its newly committed dispatch claim. TEST fixture isolation, runtime activation, request redaction and no-retry behavior are verified locally. WELL-198 composes the same owner boundary for the exact locale-approved quote and original hosted attempt in the provider-disabled TEST fixture. In local TEST, this composition supports eligible Assessment, Plan and bundle. WELL-289. Only the winning Initialize execution may return the retained provider URL after current source, claim, payer, Privacy and settings checks and successful campaign release. Prepare, recovery and Initialize replay recheck exact settings under the purchase lock before returning identity and status without spending a release. Primary dispatch checks the same approval again after committing the claim and before sending. Denial leaves the claim consumed. Controlled local TEST fixtures remain resumable."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -616,8 +616,8 @@
     {
       "id": "dev_proof_ci",
       "path": ".github/workflows/application-ci.yml",
-      "symbol": "Run isolated Paystack proof",
-      "sha256": "bd4a4132fa26e9a0a5b8d91b97034d2398ac52e2e0d8528e24b3e663a74ebaf2"
+      "symbol": "name: Paystack fast proof",
+      "sha256": "fdfdcbe4d640cd06ea5888bb8d760df5d8d513052533ce36905cb456286b4e43"
     },
     {
       "id": "checkout",
@@ -719,7 +719,7 @@
       "id": "test_discovery",
       "path": "mix.exs",
       "symbol": "test_ignore_filters",
-      "sha256": "76eb27c797defbd531e4abc66a92a2fc6cd258f26629b5d15a92b5196b700d4d"
+      "sha256": "e776c2a345381de13e7a0e009e9ffe3e81a053080d27159829bd070f58ff8b31"
     },
     {
       "id": "test_integration",

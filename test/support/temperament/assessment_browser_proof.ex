@@ -8,9 +8,12 @@ defmodule NewYou.Temperament.AssessmentBrowserProof do
   alias Ecto.Adapters.SQL.Sandbox
   alias NewYou.{Identity, Repo, Temperament}
   alias NewYou.Commerce.PaidFixtureBundle
+  alias NewYou.Entitlements.PlanRight
   alias NewYou.Privacy.SyntheticSuppression
   alias NewYou.Proof.P805
   alias NewYouWeb.Endpoint
+
+  require Ash.Query
 
   @browser_fixture_keys ~w(
     fp001_development_entry
@@ -57,9 +60,13 @@ defmodule NewYou.Temperament.AssessmentBrowserProof do
     end
 
     Application.put_env(:new_you, :synthetic_participant_assessment_publisher, publisher)
-    start_endpoint(@recovery_port)
-    :ok = Sandbox.mode(Repo, :auto)
-    Process.sleep(:infinity)
+    {:ok, _} = Application.ensure_all_started(:ex_unit)
+
+    verify_diagnostics([:request, :back], fn ->
+      start_endpoint(@recovery_port)
+      :ok = Sandbox.mode(Repo, :auto)
+      assert IO.read(:stdio, :line) == "verify\n"
+    end)
   end
 
   defp assert_disposable do
@@ -109,7 +116,7 @@ defmodule NewYou.Temperament.AssessmentBrowserProof do
     )
   end
 
-  defp visit(%{recipient: participant}, request, publisher, locale, port) do
+  defp visit(%{recipient: participant} = paid, request, publisher, locale, port) do
     assert :ok =
              SyntheticSuppression.allow_attempts(
                proof(%{scope: :allow_attempts, subject_id: participant.account_id})
@@ -119,8 +126,6 @@ defmodule NewYou.Temperament.AssessmentBrowserProof do
     :ok = Sandbox.mode(Repo, {:shared, self()})
 
     try do
-      args = ["test/assets/assessment_journey_browser.mjs"]
-
       env = [
         {"ASSESSMENT_PROOF_URL", "http://localhost:#{port}"},
         {"ASSESSMENT_PROOF_RECOVERY_URL", "http://localhost:#{@recovery_port}"},
@@ -131,16 +136,269 @@ defmodule NewYou.Temperament.AssessmentBrowserProof do
         {"ASSESSMENT_PROOF_LOCALE", locale}
       ]
 
-      {output, status} = System.cmd("node", args, env: env, stderr_to_stdout: true)
-      IO.write(output)
-      assert status == 0
+      purchase = paid.accepted.purchase_id
+      expired = overdue_attempt(participant.credentials, locale)
+      %{id: credit, claim_id: claim} = browser_right(purchase, participant.account_id)
+      assert is_binary(claim)
 
-      assert {:ok, %{answers: %{"q1" => "o2"}, revision: 1}} =
+      verify_diagnostics([:request, :validation, :failed, :saved, :unavailable, :recovered], fn ->
+        exercise_browser(env, purchase, participant.account_id)
+      end)
+
+      assert {:ok, %{state: :expired, deadline: deadline}} =
+               Temperament.attempt_status(participant.credentials, expired.id)
+
+      assert deadline == expired.deadline
+
+      assert %{id: ^credit, claim_id: next_claim} =
+               browser_right(purchase, participant.account_id)
+
+      assert is_binary(next_claim) and next_claim != claim
+
+      assert {:ok, %{answers: %{"q1" => "o2"}, revision: 2}} =
                Temperament.participant_assessment(participant.credentials, locale, :screen)
     after
       :ok = Sandbox.mode(Repo, :manual)
       Application.delete_env(:new_you, :synthetic_participant_assessment_publisher)
     end
+  end
+
+  # Observe the real adapter and channel during validation, lost replies,
+  # unavailable reads and recovery. Only pass/fail flags leave each handler.
+  defp verify_diagnostics(expected, run) do
+    events = [[:bandit, :request, :stop], [:phoenix, :live_view, :handle_event, :stop]]
+    ref = make_ref()
+    :ok = :telemetry.attach_many(ref, events, &__MODULE__.observe/4, {self(), ref})
+
+    try do
+      log = ExUnit.CaptureLog.capture_log(run)
+      clean_log? = clean?(log)
+      assert clean_log?, "assessment identifiers in captured diagnostics"
+
+      for kind <- expected do
+        assert_received {^ref, ^kind, true}
+      end
+
+      refute_received {^ref, _, false}
+      assert Enum.any?(:telemetry.list_handlers([:bandit, :request, :stop]), &(&1.id == ref))
+    after
+      :telemetry.detach(ref)
+    end
+  end
+
+  @doc false
+  def observe(_, _, %{conn: %{request_path: "/participant/" <> _} = conn}, {pid, ref}) do
+    clean =
+      conn.req_headers == [] and conn.cookies == %{} and conn.params == %{} and
+        conn.resp_body in [nil, ""] and clean?(inspect(conn.private, limit: :infinity))
+
+    send(pid, {ref, :request, clean})
+  end
+
+  def observe(
+        _,
+        _,
+        %{
+          socket: %{view: NewYouWeb.AssessmentJourneyLive, assigns: assigns},
+          event: event,
+          params: params
+        },
+        {pid, ref}
+      ) do
+    kind =
+      case {event, assigns.state} do
+        {"back", :editing} -> :back
+        {"check", :editing} -> :recovered
+        {"check", :unavailable} -> :unavailable
+        _ -> assigns.status
+      end
+
+    fields = inspect({params, assigns}, limit: :infinity, printable_limit: :infinity)
+    send(pid, {ref, kind, not Map.has_key?(assigns, :answers) and clean?(fields)})
+  end
+
+  def observe(_, _, _, _), do: :ok
+
+  defp clean?(text) do
+    not Regex.match?(~r/(?<![A-Za-z0-9_-])[qo][12](?![A-Za-z0-9_-])/, text)
+  end
+
+  defp overdue_attempt(credentials, locale) do
+    clock = {Temperament.Attempts, :clock}
+    Process.put(clock, DateTime.add(DateTime.utc_now(), -721, :hour))
+
+    try do
+      assert {:ok, attempt} =
+               Temperament.start_participant_assessment(credentials, locale, Ecto.UUID.generate())
+
+      assert {:ok, %{revision: 1}} =
+               Temperament.save_progress(credentials, attempt.id, %{
+                 binding: attempt.binding,
+                 locale: locale,
+                 revision: 0,
+                 change: %{"q1" => "o1"}
+               })
+
+      attempt
+    after
+      Process.delete(clock)
+    end
+  end
+
+  # The save locks and reads a suspended credit. Restore it only when the
+  # same channel starts the subsequent owner read, after the denied transaction.
+  def with_rejected_save(%PlanRight{claim_id: nil} = right, submit) do
+    ref = make_ref()
+    suspended = Ash.update!(right, %{}, action: :suspend_component, authorize?: false)
+    assert suspended.state == :suspended
+
+    events = [
+      [:phoenix, :live_view, :handle_event, :start],
+      [:ash, :entitlements, :read, :stop],
+      [:ash, :temperament, :read, :start]
+    ]
+
+    :ok =
+      :telemetry.attach_many(
+        ref,
+        events,
+        &__MODULE__.restore_on_recheck/4,
+        {self(), ref, suspended}
+      )
+
+    try do
+      submit.()
+      assert_receive {^ref, :restored}, 5_000
+    after
+      :telemetry.detach(ref)
+    end
+  end
+
+  @doc false
+  def restore_on_recheck(
+        _,
+        _,
+        %{event: "save", socket: %{view: NewYouWeb.AssessmentJourneyLive}},
+        {_, ref, _}
+      ) do
+    Process.put(ref, :saving)
+  end
+
+  def restore_on_recheck(_, _, %{resource: PlanRight}, {_, ref, _}) do
+    if Process.get(ref) == :saving, do: Process.put(ref, :credit_read)
+  end
+
+  def restore_on_recheck(_, _, %{resource: Temperament.Attempt}, {parent, ref, suspended}) do
+    if Process.get(ref) == :credit_read do
+      Process.delete(ref)
+
+      %{claim_id: nil, state: :held_unconsumed} =
+        Ash.update!(suspended, %{}, action: :restore_component, authorize?: false)
+
+      send(parent, {ref, :restored})
+    end
+  end
+
+  def restore_on_recheck(_, _, _, _), do: :ok
+
+  # Private proof control, not a web endpoint. The canonical fixture owns the
+  # selected right and exposes no identifier or payload to the browser process.
+  defp exercise_browser(env, purchase, owner) do
+    node = System.find_executable("node")
+    assert is_binary(node)
+
+    child =
+      Port.open({:spawn_executable, to_charlist(node)}, [
+        :binary,
+        :exit_status,
+        :stderr_to_stdout,
+        {:line, 1024},
+        {:args, [~c"test/assets/assessment_journey_browser.mjs"]},
+        {:env, Enum.map(env, fn {name, value} -> {to_charlist(name), to_charlist(value)} end)}
+      ])
+
+    try do
+      await_browser(child, purchase, owner, :started)
+    after
+      if Port.info(child), do: Port.close(child)
+    end
+  end
+
+  defp await_browser(child, purchase, owner, state) do
+    receive do
+      {^child, {:data, {:eol, "MG450:restrict"}}} when state == :started ->
+        assert %{claim_id: nil} = right = browser_right(purchase, owner)
+        suspended = Ash.update!(right, %{}, action: :suspend_component, authorize?: false)
+        assert Port.command(child, "OK\n")
+        await_browser(child, purchase, owner, {:restricted, suspended})
+
+      {^child, {:data, {:eol, "MG450:reopen"}}} ->
+        assert {:restricted, suspended} = state
+
+        assert %{claim_id: nil} =
+                 Ash.update!(suspended, %{}, action: :restore_component, authorize?: false)
+
+        assert Port.command(child, "OK\n")
+        await_browser(child, purchase, owner, :started)
+
+      {^child, {:data, {:eol, "MG450:reject"}}} when state == :started ->
+        with_rejected_save(browser_right(purchase, owner), fn ->
+          assert Port.command(child, "OK\n")
+        end)
+
+        await_browser(child, purchase, owner, state)
+
+      {^child, {:data, {:eol, "MG450:unchanged"}}} when state == :started ->
+        attempt =
+          Temperament.Attempt
+          |> Ash.Query.filter(
+            purchase_id == ^purchase and recipient_id == ^owner and state == :active
+          )
+          |> Ash.read_one!(authorize?: false)
+
+        assert attempt.revision == 0 and attempt.answers == %{} and is_nil(attempt.claim_id)
+        assert is_nil(browser_right(purchase, owner).claim_id)
+        assert Port.command(child, "OK\n")
+        await_browser(child, purchase, owner, state)
+
+      {^child, {:data, {:eol, "MG450:suspend"}}} when state == :started ->
+        right = browser_right(purchase, owner)
+        assert %{state: :held_unconsumed, claim_id: claim} = right
+        assert is_binary(claim)
+        suspended = Ash.update!(right, %{}, action: :suspend_component, authorize?: false)
+        assert Port.command(child, "OK\n")
+        await_browser(child, purchase, owner, {:suspended, suspended, claim})
+
+      {^child, {:data, {:eol, "MG450:restore"}}} ->
+        assert {:suspended, right, claim} = state
+
+        assert %{state: :held_unconsumed, claim_id: ^claim} =
+                 Ash.update!(right, %{}, action: :restore_component, authorize?: false)
+
+        assert Port.command(child, "OK\n")
+        await_browser(child, purchase, owner, :restored)
+
+      {^child, {:data, {:eol, line}}} ->
+        if String.starts_with?(line, ["PASS ", "FAIL "]), do: IO.puts(line)
+        await_browser(child, purchase, owner, state)
+
+      {^child, {:data, {:noeol, _}}} ->
+        await_browser(child, purchase, owner, state)
+
+      {^child, {:exit_status, status}} ->
+        assert status == 0
+        assert state == :restored
+    after
+      150_000 -> flunk("browser proof timed out")
+    end
+  end
+
+  defp browser_right(purchase, owner) do
+    PlanRight
+    |> Ash.Query.filter(
+      purchase_id == ^purchase and recipient_id == ^owner and component == :assessment
+    )
+    |> Ash.read_one!(authorize?: false)
   end
 
   defp runtime do
