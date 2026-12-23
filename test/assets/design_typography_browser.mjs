@@ -11,6 +11,19 @@ const page = await browser.newPage()
 const errors = []
 page.on("pageerror", error => errors.push(error.message))
 
+async function checkRegistrationFocus(page, path) {
+  const controls = await page.$$eval(".registration-page a[href], .registration-page button:not([disabled]), .registration-page input:not([type='hidden']):not([disabled])", elements => elements.filter(element => element.getClientRects().length && element.tabIndex >= 0).length)
+  assert.ok(controls > 0, `registration controls: ${path}`)
+  for (let index = 0; index < controls; index++) {
+    await page.keyboard.press("Tab")
+    assert.equal(await page.evaluate(() => {
+      const control = document.activeElement
+      const style = getComputedStyle(control)
+      return Boolean(control.closest(".registration-page")) && control.matches(":focus-visible") && style.outlineStyle !== "none" && parseFloat(style.outlineWidth) > 0
+    }), true, `visible product focus ${index + 1}: ${path}`)
+  }
+}
+
 try {
   for (const path of ["/dev/dashboard", "/dev/design-system", "/dev/design-system/preview", "/register?locale=en", "/register?locale=af", "/register", "/"]) {
     await page.setViewport({width: 1440, height: 900})
@@ -69,16 +82,56 @@ try {
     }
 
     if (path.startsWith("/register")) {
-      const controls = await page.$$eval(".registration-page a[href], .registration-page button:not([disabled]), .registration-page input:not([type='hidden']):not([disabled])", elements => elements.filter(element => element.getClientRects().length && element.tabIndex >= 0).length)
-      for (let index = 0; index < controls; index++) {
-        await page.keyboard.press("Tab")
-        assert.equal(await page.evaluate(() => {
-          const control = document.activeElement
-          const style = getComputedStyle(control)
-          return Boolean(control.closest(".registration-page")) && control.matches(":focus-visible") && style.outlineStyle !== "none" && parseFloat(style.outlineWidth) > 0
-        }), true, `visible product focus ${index + 1}: ${path}`)
-      }
+      await checkRegistrationFocus(page, path)
     }
+  }
+
+  // Check the rendered glyphs, since the computed family list survives a failed download.
+  for (const locale of ["en", "af"]) {
+    const path = `/register?locale=${locale}`
+    const fallback = await browser.newPage()
+    await fallback.setViewport({width: 320, height: 900})
+    await fallback.setJavaScriptEnabled(false)
+    await fallback.setCacheEnabled(false)
+    await fallback.setRequestInterception(true)
+    let blockedHeadingFont = false
+    fallback.on("request", request => {
+      if (new URL(request.url()).pathname === "/fonts/black-mango/BlackMangoVariable.woff2") {
+        blockedHeadingFont = true
+        return request.abort()
+      }
+      return request.continue()
+    })
+    const response = await fallback.goto(`${base}${path}`, {waitUntil: "networkidle0"})
+    assert.equal(response.status(), 200, path)
+    assert.ok(blockedHeadingFont, `Black Mango request intercepted: ${path}`)
+    const recovery = await fallback.evaluate(async () => {
+      await document.fonts.ready
+      const status = name => [...document.fonts].find(face => face.family.replaceAll('"', "") === name)?.status
+      return {
+        locale: document.documentElement.lang,
+        heading: status("Black Mango"),
+        body: status("Inter"),
+        inputVisible: document.querySelector("#registration-first-name").getBoundingClientRect().width > 0,
+        overflow: document.documentElement.scrollWidth > innerWidth
+      }
+    })
+    assert.deepEqual(recovery, {locale, heading: "error", body: "loaded", inputVisible: true, overflow: false}, path)
+
+    const session = await fallback.createCDPSession()
+    await session.send("DOM.enable")
+    await session.send("CSS.enable")
+    const {root} = await session.send("DOM.getDocument")
+    for (const selector of ["#launch-heading", "#registration-heading"]) {
+      const {nodeId} = await session.send("DOM.querySelector", {nodeId: root.nodeId, selector})
+      const {fonts} = await session.send("CSS.getPlatformFontsForNode", {nodeId})
+      assert.ok(fonts.some(font => font.isCustomFont && /^Inter( ?Variable)?$/.test(font.familyName) && font.glyphCount > 0),
+        `Inter renders ${selector}: ${path}`)
+      assert.ok(await fallback.$eval(selector, heading => heading.getBoundingClientRect().height > 0),
+        `visible ${selector}: ${path}`)
+    }
+    await checkRegistrationFocus(fallback, path)
+    await fallback.close()
   }
 
   // A font network failure must preserve usable server-rendered content.
