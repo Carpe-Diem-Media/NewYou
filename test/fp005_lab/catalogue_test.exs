@@ -22,6 +22,35 @@ defmodule FP005Lab.CatalogueTest do
     assert {:ok, ^witness} = Catalogue.compose(input)
   end
 
+  test "recipe and catalogue permutations preserve the result and outer digest" do
+    input = Catalogue.example(snapshot())
+    assert {:ok, expected} = Catalogue.compose(input)
+
+    for recipes <- [input.recipes, Enum.reverse(input.recipes)],
+        catalogue <- [input.composition.catalogue, Enum.reverse(input.composition.catalogue)] do
+      reordered = put_in(%{input | recipes: recipes}.composition.catalogue, catalogue)
+      assert {:ok, ^expected} = Catalogue.compose(reordered)
+    end
+  end
+
+  test "the first option binds the primary even when preference selects the same recipe" do
+    input = Catalogue.example(snapshot())
+    [forward] = input.substitutions
+    reverse = %{forward | from: forward.to, to: forward.from}
+    [slot | rest] = input.composition.slots
+
+    swapped =
+      put_in(input.composition.slots, [%{slot | options: Enum.reverse(slot.options)} | rest])
+
+    assert {:error, :invalid_catalogue} = Catalogue.compose(swapped)
+
+    approvals = [forward, reverse]
+    assert {:ok, first} = Catalogue.compose(%{input | substitutions: approvals})
+    assert {:ok, second} = Catalogue.compose(%{swapped | substitutions: approvals})
+    assert first.result == second.result
+    refute first.digest == second.digest
+  end
+
   test "hard exclusions take precedence and only approved equivalent substitutes are selectable" do
     input = Catalogue.example(snapshot())
     input = put_in(input.composition.forbidden, ["recipe-a"])

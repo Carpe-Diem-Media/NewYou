@@ -56,8 +56,21 @@ defmodule FP005Lab.Catalogue do
     with {:ok, pin} <- ContentCompatibility.pin(snapshot),
          true <- valid_catalogue?(recipes, substitutions, composition, pin, version),
          {:ok, witness} <- CompositionWell399.compose(composition) do
+      # The selector sorts all options, but the first authored option directs substitutions.
+      primaries = Map.new(composition.slots, &{&1.id, hd(&1.options)})
+
+      canonical = %{
+        input
+        | recipes: Enum.sort_by(recipes, & &1.id),
+          substitutions: Enum.sort(substitutions),
+          composition: witness.basis
+      }
+
       digest =
-        :crypto.hash(:sha256, :erlang.term_to_binary({input, witness}, [:deterministic]))
+        :crypto.hash(
+          :sha256,
+          :erlang.term_to_binary({canonical, primaries, witness}, [:deterministic])
+        )
         |> Base.encode16(case: :lower)
 
       {:ok, %{digest: digest, result: witness.result, pin: pin}}
