@@ -352,8 +352,9 @@ defmodule FP005Lab.Workspace do
   defp dispatch(:participant, "switch_unit", s, _, _),
     do: {:ok, %{s | unit: if(s.unit == :kj, do: :kcal, else: :kj)}}
 
-  defp dispatch(:participant, "refund", %{assessment: assessment}, _, _)
-       when not is_nil(assessment),
+  # A gift recipient can retain the Plan. Only the payer can request a refund.
+  defp dispatch(:participant, action, %{assessment: assessment}, _, _)
+       when not is_nil(assessment) and action in ["refund", "acknowledge"],
        do: {:error, :denied}
 
   defp dispatch(:participant, action, s, ctx, params), do: apply_command(s, ctx, action, params)

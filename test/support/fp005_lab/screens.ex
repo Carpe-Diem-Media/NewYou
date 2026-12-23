@@ -270,15 +270,15 @@ defmodule FP005Lab.Screens do
                   "Keep the unused plan right or request a plan refund.",
                   "Behou die ongebruikte planreg of versoek terugbetaling."
                 )}
+                {t(
+                  @view,
+                  "Acknowledging starts a single 336-hour window. When time runs out without a choice, a refund is due. The test clock and settlement run separately.",
+                  "Erkenning begin een tydperk van 336 uur. Sonder ’n keuse is terugbetaling by verstryking verskuldig. Die toetsklok en vereffening loop afsonderlik."
+                )}
               </span>
-              {t(
-                @view,
-                "Acknowledging starts a single 336-hour window. When time runs out without a choice, a refund is due. The test clock and settlement run separately.",
-                "Erkenning begin een tydperk van 336 uur. Sonder ’n keuse is terugbetaling by verstryking verskuldig. Die toetsklok en vereffening loop afsonderlik."
-              )}
             </p>
             <.action
-              :if={is_nil(Map.get(@view, :deadline))}
+              :if={not Map.get(@view, :bundle, false) and is_nil(Map.get(@view, :deadline))}
               view={@view}
               action="acknowledge"
               label={t(@view, "Acknowledge options", "Erken keuses")}
