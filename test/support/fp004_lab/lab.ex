@@ -299,6 +299,14 @@ defmodule NewYou.FP004Lab do
 
   @doc "An ephemeral TEST revision, usable inside the caller's transaction only."
   def fixture_basis(subject, credentials) do
+    case observe_fixture_basis(subject, credentials) do
+      {:ok, :empty} -> {:error, :denied}
+      result -> result
+    end
+  end
+
+  @doc "An existing observer can detect loss of the last active family under the owner lock."
+  def observe_fixture_basis(subject, credentials) do
     with true <- NewYou.Repo.in_transaction?(),
          {:ok, a} <- authorized(subject, credentials),
          {:ok, history} <- events(subject),
@@ -307,6 +315,7 @@ defmodule NewYou.FP004Lab do
       # list by disposing a later event must never revive the earlier basis.
       {:ok, {a.generation, {List.last(history).version, ids}}}
     else
+      [] -> {:ok, :empty}
       {:error, _} = error -> error
       _ -> {:error, :denied}
     end

@@ -224,7 +224,7 @@ defmodule NewYou.FP004Lab.Protocol do
   defp observe_impact(subject, credentials, {scope, owner, ver, id}, expected) do
     transaction(fn ->
       # Health remains the first owner lock. A denied source cannot generate work.
-      with {:ok, actual} <- FP004Lab.fixture_basis(subject, credentials),
+      with {:ok, actual} <- FP004Lab.observe_fixture_basis(subject, credentials),
            {:ok, s} <- locked(scope, owner) do
         impact_result(current_decision(s, ver, id), actual, expected, id)
       end
