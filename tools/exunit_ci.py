@@ -13,6 +13,7 @@ import subprocess
 import sys
 import time
 
+from tools import ci_pair
 from tools import exunit_timing as timing
 
 SHARDS = 8
@@ -173,15 +174,7 @@ def observe_shard(rows, seed, expected, files, number):
 
 
 def candidate():
-    sha = git("rev-parse", "HEAD")
-    require(sha == os.environ["GITHUB_SHA"], "checkout differs from workflow candidate")
-    base, head = git("rev-parse", "HEAD^1", "HEAD^2").splitlines()
-    require(base == os.environ["CI_BASE"] and head == os.environ["CI_HEAD"],
-            "checkout parents differ from PR base and head")
-    return {"sha": sha, "tree": git("rev-parse", "HEAD^{tree}"), "base": base, "head": head,
-            "repository": os.environ["GITHUB_REPOSITORY"], "pr": int(os.environ["CI_PR"]),
-            "run": int(os.environ["GITHUB_RUN_ID"]),
-            "attempt": int(os.environ["GITHUB_RUN_ATTEMPT"])}
+    return ci_pair.bound_checkout()
 
 
 def runner():
@@ -360,7 +353,8 @@ def verified_job(evidence, jobs, artifacts, name, key, binding):
     metadata = path / "job.json"
     require(metadata.is_file(), f"{name}: missing downloaded metadata for {key}. {rerun}")
     env = json.loads(metadata.read_text())
-    require(all(env.get(field) == value for field, value in binding.items())
+    witnessed = {field: env[field] for field in binding if field in env}
+    require(ci_pair.same_json(witnessed, binding)
             and env["runner"] == job["runner_name"], f"{name}: wrong execution binding")
     return path, job, env
 

@@ -19,6 +19,7 @@ if Mix.env() == :test do
           assign(socket,
             scope: Transport.seal_identity(credentials),
             anchor: session["assessment_anchor"],
+            notice_context: Transport.notice_context(credentials, locale),
             notice_scope:
               Transport.notice_scope(credentials, locale, session["assessment_anchor"]),
             locale: locale,
@@ -48,7 +49,7 @@ if Mix.env() == :test do
 
       case Temperament.start_participant_assessment(credentials(socket), locale, operation) do
         {:ok, _} -> {:noreply, redirect(socket, to: path(locale) <> "/assessment")}
-        _ -> {:noreply, assign(reload(socket), status: :failed)}
+        _ -> {:noreply, reconcile_start(socket)}
       end
     end
 
@@ -61,8 +62,15 @@ if Mix.env() == :test do
       {:noreply, push_event(updated, "assessment-save-response", %{known: known?})}
     end
 
+    def handle_event("check", _, %{assigns: %{state: :reload_required, locale: locale}} = socket),
+      do: {:noreply, redirect(socket, to: path(locale) <> "/assessment")}
+
     def handle_event("check", _, %{assigns: %{page: "assessment"}} = socket) do
-      current = if socket.assigns.sealed, do: refresh_open(socket), else: reload(socket)
+      current =
+        if socket.assigns.sealed,
+          do: refresh_open(socket, preserve_draft: true),
+          else: reload(socket)
+
       resolved? = current.assigns.state == :editing
       {:noreply, push_event(current, "assessment-progress-checked", %{resolved: resolved?})}
     end
@@ -70,16 +78,29 @@ if Mix.env() == :test do
     def handle_event(direction, _, socket) when direction in ["back", "next"],
       do: {:noreply, move(socket, direction)}
 
-    def handle_event("home", _, %{assigns: %{draft: draft}} = socket) when not is_nil(draft),
-      do: {:noreply, show_leave_confirmation(socket)}
+    def handle_event("home", %{"unconfirmed" => "true"}, socket),
+      do: {:noreply, show_leave_confirmation(socket, true)}
 
-    def handle_event(action, _, socket) when action in ["home", "leave"],
+    def handle_event("home", _, %{assigns: %{draft: draft}} = socket) when not is_nil(draft),
+      do: {:noreply, show_leave_confirmation(socket, false)}
+
+    def handle_event("home", _, socket),
       do: {:noreply, redirect(socket, to: path(socket.assigns.locale))}
+
+    def handle_event("edit", _, %{assigns: %{sealed: nil}} = socket),
+      do: {:noreply, assign(socket, leaving: false)}
 
     def handle_event("edit", _, socket),
       do: {:noreply, refresh_open(socket, preserve_draft: true)}
 
     def handle_event(_, _, socket), do: {:noreply, socket}
+
+    defp reconcile_start(socket) do
+      case projection(socket) do
+        %{state: :continue} = current -> fresh(socket, current, nil, nil)
+        _ -> fresh(socket, %{state: :unavailable}, nil, nil)
+      end
+    end
 
     defp select(socket, token) do
       with %{state: :editing} = screen <- Transport.read_screen(socket.assigns.sealed),
@@ -112,23 +133,28 @@ if Mix.env() == :test do
     end
 
     defp save(socket, token) do
-      with %{state: :editing} = screen <- Transport.read_screen(socket.assigns.sealed),
+      credentials = credentials(socket)
+
+      with %{state: :editing, id: id} = screen <- Transport.read_screen(socket.assigns.sealed),
+           true <-
+             Transport.attempt(credentials, screen.locale, socket.assigns.anchor) == {:ok, id},
            {:ok, option} <- selection(socket, screen, token) do
         question = Enum.at(screen.questions, socket.assigns.index)
-        confirm_save(socket, screen, question.id, option)
+        confirm_save(socket, credentials, screen, question.id, option)
       else
         :error ->
           case refresh_open(socket) do
+            %{assigns: %{state: :editing, status: :stale}} = current -> current
             %{assigns: %{state: :editing}} = current -> assign(current, status: :validation)
             other -> other
           end
 
         _ ->
-          refresh_open(socket)
+          fresh(socket, %{state: :reload_required}, :failed, nil)
       end
     end
 
-    defp confirm_save(socket, screen, question, option) do
+    defp confirm_save(socket, credentials, screen, question, option) do
       input = %{
         binding: screen.binding,
         locale: screen.locale,
@@ -136,19 +162,24 @@ if Mix.env() == :test do
         change: %{question => option}
       }
 
-      case Temperament.save_progress(credentials(socket), screen.id, input) do
-        {:ok, receipt} -> acknowledge(socket, screen, receipt, question, option)
-        _ -> failed_save(socket, screen)
+      result = Temperament.save_progress(credentials, screen.id, input)
+      # Both owner actions authorize the same login and attempt. A page reference
+      # reaching its age limit between these actions cannot change the selection.
+      current = assessment_projection(credentials, screen.locale, {:screen, screen.id})
+
+      case result do
+        {:ok, receipt} -> acknowledge(socket, screen, current, receipt, question, option)
+        _ -> failed_save(socket, screen, current)
       end
     end
 
-    defp acknowledge(socket, screen, receipt, question, option) do
+    defp acknowledge(socket, screen, current, receipt, question, option) do
       exact =
         Map.take(receipt, [:id, :binding, :locale, :deadline]) ==
           Map.take(screen, [:id, :binding, :locale, :deadline]) and
           receipt.revision == screen.revision + 1 and receipt.answers[question] == option
 
-      case current_screen(socket, screen, receipt.revision) do
+      case compare_screen(current, screen.id, receipt.revision) do
         %{state: :editing} = current when exact -> fresh(socket, current, :saved, nil)
         {:stale, changed} -> fresh(socket, changed, :stale, nil)
         %{state: :editing} = current -> fresh(socket, current, :uncertain, nil)
@@ -156,8 +187,8 @@ if Mix.env() == :test do
       end
     end
 
-    defp failed_save(socket, screen) do
-      case current_screen(socket, screen) do
+    defp failed_save(socket, screen, current) do
+      case compare_screen(current, screen.id, screen.revision) do
         {:stale, changed} -> fresh(socket, changed, :stale, nil)
         %{state: :editing} = current -> fresh(socket, current, :failed, socket.assigns.draft)
         other -> fresh(socket, other, nil, nil)
@@ -178,29 +209,20 @@ if Mix.env() == :test do
     end
 
     defp current_screen(socket, expected),
-      do: current_screen(socket, expected, expected.revision)
+      do: compare_screen(projection(socket), expected.id, expected.revision)
 
-    defp current_screen(socket, expected, revision) do
-      case projection(socket) do
-        %{state: :editing, id: id, revision: n} = screen when id == expected.id ->
-          if revision == n, do: screen, else: {:stale, screen}
-
-        %{state: :editing} ->
-          %{state: :unavailable}
-
-        other ->
-          other
-      end
+    defp compare_screen(%{state: :editing, id: id} = screen, id, revision) do
+      if screen.revision == revision, do: screen, else: {:stale, screen}
     end
 
-    defp show_leave_confirmation(socket) do
-      case refresh_open(socket, preserve_draft: true) do
-        %{assigns: %{state: :editing, draft: token}} = current when not is_nil(token) ->
-          assign(current, leaving: true)
+    defp compare_screen(%{state: :editing}, _, _), do: %{state: :unavailable}
+    defp compare_screen(other, _, _), do: other
 
-        current ->
-          current
-      end
+    defp show_leave_confirmation(socket, unconfirmed?) do
+      current =
+        if socket.assigns.sealed, do: refresh_open(socket, preserve_draft: true), else: socket
+
+      assign(current, leaving: unconfirmed? or not is_nil(current.assigns.draft))
     end
 
     defp refresh_open(socket, opts \\ []) do
@@ -209,7 +231,7 @@ if Mix.env() == :test do
           apply_refresh(socket, current_screen(socket, original), opts)
 
         _ ->
-          fresh(socket, %{state: :unavailable}, nil, nil)
+          fresh(socket, %{state: :reload_required}, nil, nil)
       end
     end
 
@@ -232,7 +254,7 @@ if Mix.env() == :test do
 
       case Transport.attempt(credentials, locale, anchor) do
         {:ok, id} -> assessment_projection(credentials, locale, {:screen, id})
-        :error -> %{state: :unavailable}
+        :error -> %{state: :reload_required}
       end
     end
 
@@ -347,6 +369,7 @@ if Mix.env() == :test do
 
           <form
             id="assessment-question"
+            novalidate
             phx-change="select"
             phx-submit="save"
             phx-auto-recover="ignore"
@@ -363,11 +386,12 @@ if Mix.env() == :test do
               id="assessment-answer-error"
               role="alert"
               tabindex="-1"
-              phx-mounted={JS.focus()}
             >
               {@copy.validation}
             </p>
-            <.primary_button type="submit" phx-disable-with={@copy.saving}>{@copy.save}</.primary_button>
+            <.primary_button type="submit" phx-disable-with={@copy.saving}>
+              {if @status == :failed, do: @copy.retry, else: @copy.save}
+            </.primary_button>
             <p class="hidden phx-submit-loading:block" role="status" aria-live="polite">
               {@copy.saving}
             </p>
@@ -386,21 +410,94 @@ if Mix.env() == :test do
               )}
             </time>
           </p>
-          <button :if={!@leaving} type="button" phx-click="home">{@copy.home}</button>
-          <section :if={@leaving} aria-labelledby="assessment-leave">
-            <h2 id="assessment-leave" tabindex="-1" phx-mounted={JS.focus()}>{@copy.leave}</h2>
-            <p>{@copy.leave_details}</p>
-            <button type="button" phx-click="edit">{@copy.edit}</button>
-            <button type="button" phx-click="leave">{@copy.leave_home}</button>
-          </section>
         </section>
 
-        <section :if={@state in [:expired, :unavailable]} role="status">
+        <section :if={@state in [:expired, :unavailable, :reload_required]} role="status">
           <p>{if @state == :expired, do: @copy.expired, else: @copy.unavailable}</p>
-          <a :if={@page != "home"} href={path(@locale)}>{@copy.home}</a>
+          <a
+            :if={@page == "assessment" && @state == :reload_required && @notice_scope}
+            href={path(@locale) <> "/assessment"}
+          >
+            {@copy.check}
+          </a>
         </section>
 
-        <p id="assessment-save-status" role="status" aria-live="polite" aria-atomic="true">
+        <div :if={@page == "assessment" && !@leaving}>
+          <button :if={@notice_scope && @state != :expired} type="button" phx-click="home">
+            {@copy.home}
+          </button>
+          <a :if={@state == :expired} href={path(@locale)}>{@copy.home}</a>
+        </div>
+        <div
+          :if={@page == "assessment" && !@notice_scope && @state != :expired}
+          id="assessment-entry-recovery"
+          phx-update="ignore"
+          data-notice-context={@notice_context}
+        >
+          <p id="assessment-connection-status" role="status" aria-live="polite" hidden>
+            {@copy.uncertain}
+          </p>
+          <section id="assessment-local-warning" aria-labelledby="assessment-local-leave" hidden>
+            <h2 id="assessment-local-leave" tabindex="-1">{@copy.leave}</h2>
+            <p>{@copy.leave_details}</p>
+            <button data-assessment-keep type="button">{@copy.edit}</button>
+            <a data-assessment-leave href={path(@locale)}>{@copy.leave_home}</a>
+          </section>
+          <%!-- Run before the native links are exposed, not after LiveView joins.
+                A prior local notice can prompt, never select an attempt or confirm a save. --%>
+          <script>
+            (() => {
+              const box = document.currentScript.parentElement
+              let pending = false
+              try {
+                const prior = history.state?.assessmentNotice
+                if (performance.getEntriesByType("navigation")[0]?.type === "reload" &&
+                    Array.isArray(prior) && prior[0] === box.dataset.noticeContext &&
+                    typeof prior[1] === "string" && /^[A-Za-z0-9_-]{43}$/.test(prior[1])) {
+                  pending = sessionStorage.getItem("newyou-assessment-notice:" + prior[1]) === "1"
+                }
+              } catch { /* No evidence: keep the ordinary native navigation. */ }
+              if (!pending) return
+              box.querySelector("#assessment-connection-status").hidden = false
+              const warning = box.querySelector("#assessment-local-warning")
+              box.addEventListener("click", event => {
+                if (event.target.closest("a[data-assessment-home]")) {
+                  event.preventDefault()
+                  warning.hidden = false
+                  box.querySelector("#assessment-local-leave").focus()
+                } else if (event.target.closest("button[data-assessment-keep]")) {
+                  warning.hidden = true
+                  box.querySelector("a[data-assessment-home]").focus()
+                } else if (event.target.closest("a[data-assessment-reload]")) {
+                  event.preventDefault()
+                  location.reload()
+                }
+              })
+            })()
+          </script>
+          <a
+            id="assessment-reconnected-check"
+            data-assessment-reload
+            href={path(@locale) <> "/assessment"}
+          >
+            {@copy.check}
+          </a>
+          <a data-assessment-home href={path(@locale)}>{@copy.home}</a>
+        </div>
+        <section :if={@leaving} aria-labelledby="assessment-leave">
+          <h2 id="assessment-leave" tabindex="-1" phx-mounted={JS.focus()}>{@copy.leave}</h2>
+          <p>{@copy.leave_details}</p>
+          <button type="button" phx-click="edit">{@copy.edit}</button>
+          <a id="assessment-leave-home" href={path(@locale)}>{@copy.leave_home}</a>
+        </section>
+
+        <p
+          id="assessment-save-status"
+          role="status"
+          aria-live="polite"
+          aria-atomic="true"
+          data-save-status={@status}
+        >
           {if @status && @status != :validation, do: Map.fetch!(@copy, @status)}
         </p>
         <div
@@ -409,33 +506,88 @@ if Mix.env() == :test do
           phx-hook=".AssessmentConnection"
           phx-update="ignore"
           data-notice-scope={@notice_scope}
+          data-notice-context={@notice_context}
         >
           <p id="assessment-connection-status" role="status" aria-live="polite" hidden>
             {@copy.uncertain}
           </p>
-          <button type="button" id="assessment-reconnected-check" phx-click="check" hidden>
+          <button
+            type="button"
+            id="assessment-reconnected-check"
+            phx-click="check"
+            hidden
+          >
             {@copy.check}
           </button>
+          <p id="assessment-offline-edit" role="status" hidden>{@copy.unsaved}</p>
+          <dialog id="assessment-offline-leave" aria-labelledby="assessment-offline-heading">
+            <h2 id="assessment-offline-heading" tabindex="-1">{@copy.leave}</h2>
+            <p>{@copy.leave_details}</p>
+            <form method="dialog"><button type="submit">{@copy.edit}</button></form>
+            <a href={path(@locale)}>{@copy.leave_home}</a>
+          </dialog>
         </div>
         <script :type={Phoenix.LiveView.ColocatedHook} name=".AssessmentConnection">
           // A same-login, same-attempt, same-tab marker remembers only that confirmation
           // is pending. It carries no answer, attempt ID, or write authority.
           export default {
             mounted() {
-              this.key = "newyou-assessment-notice:" + this.el.dataset.noticeScope
+              const {noticeContext, noticeScope} = this.el.dataset
+              this.key = "newyou-assessment-notice:" + noticeScope
+              // A new authoritative selection replaces only this entry's local pointer.
+              try { history.replaceState({...history.state, assessmentNotice: [noticeContext, noticeScope]}, "") }
+              catch { /* An optional hint; the owning read remains authoritative. */ }
               this.awaiting = false
               this.uncertain = this.readNotice()
+              this.main = this.el.closest("main")
+              this.offlineEdit = this.el.querySelector("#assessment-offline-edit")
+              this.inputListener = event => {
+                if (!event.target.matches("#assessment-question input[name=choice]")) return
+                const status = this.main.querySelector("#assessment-save-status")
+                if (status.dataset.saveStatus === "saved") status.hidden = true
+                if (!this.connected()) this.offlineEdit.hidden = false
+              }
+              this.main.addEventListener("input", this.inputListener)
               this.submitListener = event => {
                 if (event.target.id !== "assessment-question") return
+                if (!this.connected()) {
+                  event.preventDefault()
+                  event.stopPropagation()
+                  this.offlineEdit.hidden = false
+                  return
+                }
                 this.awaiting = true
+                this.main.querySelector("#assessment-save-status").hidden = true
                 this.storeNotice(true)
               }
               document.addEventListener("submit", this.submitListener, true)
+              this.homeListener = event => {
+                const home = event.target.closest('button[phx-click="home"]')
+                if (!home) return
+                if (this.connected()) {
+                  home.setAttribute("phx-value-unconfirmed", String(this.awaiting || this.uncertain))
+                  return
+                }
+                event.preventDefault()
+                event.stopPropagation()
+                const dialog = this.el.querySelector("#assessment-offline-leave")
+                const status = this.main.querySelector("#assessment-save-status").dataset.saveStatus
+                if (this.awaiting || this.uncertain || !this.offlineEdit.hidden || ["unsaved", "failed"].includes(status)) {
+                  dialog.showModal()
+                  dialog.querySelector("h2").focus()
+                } else {
+                  location.assign(dialog.querySelector("a").href)
+                }
+              }
+              this.main.addEventListener("click", this.homeListener)
               this.handleEvent("assessment-save-response", ({known}) => {
                 this.awaiting = false
-                this.uncertain = !known
-                this.storeNotice(!known)
+                this.uncertain ||= !known
+                this.storeNotice(this.uncertain)
                 this.renderUncertainty(true)
+                const error = this.main.querySelector("#assessment-answer-error")
+                // LiveView restores focus to the submitter when it finishes processing the reply.
+                if (error) requestAnimationFrame(() => error.focus())
               })
               this.handleEvent("assessment-progress-checked", ({resolved}) => {
                 if (resolved !== true) return
@@ -446,16 +598,22 @@ if Mix.env() == :test do
               })
               this.renderUncertainty(true)
             },
+            connected() {
+              return this.liveSocket.isConnected() && !!this.el.closest(".phx-connected")
+            },
             disconnected() {
               if (this.awaiting) this.uncertain = true
               this.renderUncertainty(false)
             },
             reconnected() {
-              this.uncertain ||= this.readNotice()
+              this.uncertain ||= this.readNotice() || !this.offlineEdit.hidden
+              this.offlineEdit.hidden = true
               this.renderUncertainty(true)
             },
             destroyed() {
               document.removeEventListener("submit", this.submitListener, true)
+              this.main.removeEventListener("click", this.homeListener)
+              this.main.removeEventListener("input", this.inputListener)
             },
             readNotice() {
               try { return sessionStorage.getItem(this.key) === "1" } catch { return this.awaiting }
@@ -469,6 +627,9 @@ if Mix.env() == :test do
             renderUncertainty(connected) {
               const message = this.el.querySelector("#assessment-connection-status")
               const action = this.el.querySelector("#assessment-reconnected-check")
+              const status = this.main.querySelector("#assessment-save-status")
+              const actionable = ["stale", "failed"].includes(status.dataset.saveStatus)
+              status.hidden = this.awaiting || (this.uncertain && !actionable)
               message.hidden = !this.uncertain
               action.hidden = !this.uncertain
               action.disabled = !connected
