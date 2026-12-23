@@ -22,7 +22,7 @@ defmodule NewYou.FP004Lab do
   decision must establish its own observed version and use time; neither
   insertion time nor version proves that anyone relied on this assertion.
   """
-  alias NewYou.FP004Lab.{Authority, Event, Intake}
+  alias NewYou.FP004Lab.{Authority, Event, Hold, Intake, Policy}
   require Ash.Query
 
   def register(subject, session, right, purpose, owner) do
@@ -233,18 +233,22 @@ defmodule NewYou.FP004Lab do
   @doc "Derive synthetic participation progress from current accepted events."
   def progress(subject, credentials, catalogue) do
     intake_transaction(fn ->
-      with {:ok, _} <- authorized(subject, credentials),
+      with {:ok, authority} <- authorized(subject, credentials),
            {:ok, history} <- events(subject) do
-        Intake.status(history, catalogue)
+        Intake.status(active(history), catalogue, activation(authority, history))
       end
     end)
   end
 
   def history(subject, credentials) do
     transaction(fn ->
-      with {:ok, _} <- authorized(subject, credentials), do: events(subject)
+      with {:ok, _} <- authorized(subject, credentials),
+           {:ok, all} <- events(subject),
+           do: {:ok, active(all)}
     end)
   end
+
+  defp active(events), do: Enum.filter(events, &(&1.disposition == :active))
 
   @fields [:operation_id, :kind, :value, :parent_id, :effective_at]
 
@@ -255,7 +259,7 @@ defmodule NewYou.FP004Lab do
          {:ok, events} <- events(subject),
          {:ok, attrs} <- payload(input, scope) do
       case Enum.find(events, &(&1.operation_id == attrs.operation_id)) do
-        nil -> append(authority, attrs, events)
+        nil -> append_active(authority, attrs, events) |> remember_trigger(authority)
         existing -> replay(existing, attrs)
       end
     end
@@ -293,10 +297,31 @@ defmodule NewYou.FP004Lab do
 
   defp valid_payload?(_), do: false
 
-  defp valid_activation?(%{field: :conditional_detail, activation_id: id}, events),
-    do: is_binary(id) and id == Intake.activation_id(events)
+  # A family's disposition may hide the last trigger transition. Keep its
+  # identity under the subject lock so an older form can never become current.
+  defp remember_trigger({:ok, %{field: :conditional_trigger} = event}, authority) do
+    with {:ok, _} <-
+           Ash.update(authority, %{trigger_transition_id: event.id},
+             action: :change,
+             authorize?: false
+           ) do
+      {:ok, event}
+    end
+  end
 
-  defp valid_activation?(attrs, _events), do: is_nil(attrs.activation_id)
+  defp remember_trigger(result, _authority), do: result
+
+  defp activation(authority, events) do
+    last = Enum.find(events, &(&1.id == authority.trigger_transition_id))
+    Intake.activation_id(active(events), last)
+  end
+
+  defp valid_activation?(%{field: :conditional_detail, activation_id: id}, authority, events),
+    do: is_binary(id) and id == activation(authority, events)
+
+  defp valid_activation?(attrs, _authority, _events), do: is_nil(attrs.activation_id)
+
+  defp replay(%{disposition: state}, _) when state != :active, do: {:error, :denied}
 
   defp replay(existing, attrs) do
     if Enum.all?(attrs, fn {key, val} -> equivalent?(Map.fetch!(existing, key), val) end),
@@ -304,8 +329,14 @@ defmodule NewYou.FP004Lab do
       else: {:error, :replay_mismatch}
   end
 
+  defp append_active(authority, attrs, events) do
+    if Enum.any?(events, &(&1.id == attrs.parent_id and &1.disposition != :active)),
+      do: {:error, :denied},
+      else: append(authority, attrs, events)
+  end
+
   defp append(authority, attrs, events) do
-    if valid_activation?(attrs, events) and valid_parent?(attrs, events) do
+    if valid_activation?(attrs, authority, events) and valid_parent?(attrs, events) do
       Ash.create(
         Event,
         Map.merge(attrs, %{
@@ -337,10 +368,257 @@ defmodule NewYou.FP004Lab do
   defp valid_parent?(%{parent_id: parent} = attrs, events) do
     Enum.any?(
       events,
-      &(&1.id == parent and &1.kind != :retraction and &1.field == attrs.field and
+      &(&1.id == parent and &1.kind != :retraction and &1.disposition == :active and
+          &1.field == attrs.field and
           &1.activation_id == attrs.activation_id)
     ) and
       not Enum.any?(events, &(&1.parent_id == parent))
+  end
+
+  # Only the fixture owner can make a version effective. No real category or
+  # duration is inferred. A stale command cannot overwrite a newer decision.
+  def set_policy(subject, owner, family, mode, :fixture_basis, purpose, expected)
+      when mode in [:remove, :restricted] and is_integer(expected) and expected >= 0 do
+    owner_action(subject, owner, fn authority ->
+      with true <- valid_basis?(mode, purpose),
+           {:ok, _} <- live_family(subject, family),
+           {:ok, current} <- policy(subject, family),
+           ^expected <- policy_version(current) do
+        Ash.create(
+          Policy,
+          %{
+            subject_id: subject,
+            family_id: family,
+            version: expected + 1,
+            authority_id: authority.id,
+            reason: "fixture_basis",
+            mode: mode,
+            purpose_id: purpose
+          },
+          action: :set,
+          authorize?: false
+        )
+        |> issue_version()
+      else
+        _ -> {:error, :denied}
+      end
+    end)
+  end
+
+  def set_policy(_, _, _, _, _, _, _), do: {:error, :denied}
+
+  defp policy_version(nil), do: 0
+  defp policy_version(policy), do: policy.version
+
+  defp issue_version({:ok, policy}), do: {:ok, policy.version}
+  defp issue_version(_), do: {:error, :denied}
+
+  defp valid_basis?(:remove, nil), do: true
+  defp valid_basis?(:restricted, id), do: match?({:ok, ^id}, Ecto.UUID.cast(id))
+  defp valid_basis?(_, _), do: false
+
+  def place_hold(subject, owner, family, :fixture_review, id, %DateTime{} = review) do
+    owner_action(subject, owner, fn authority ->
+      with {:ok, ^id} <- Ecto.UUID.cast(id),
+           {:ok, _} <- live_family(subject, family),
+           {:ok, existing} <- Ash.get(Hold, id, authorize?: false, not_found_error?: false) do
+        ensure_hold(existing, authority, family, id, review)
+      else
+        _ -> {:error, :denied}
+      end
+    end)
+  end
+
+  def place_hold(_, _, _, _, _, _), do: {:error, :denied}
+
+  defp ensure_hold(nil, a, family, id, review) do
+    with :gt <- DateTime.compare(review, DateTime.utc_now()),
+         {:ok, _} <-
+           Ash.create(
+             Hold,
+             %{
+               id: id,
+               subject_id: a.subject_id,
+               family_id: family,
+               reason: "fixture_review",
+               authority_id: a.id,
+               review_at: review
+             },
+             action: :place,
+             authorize?: false
+           ) do
+      {:ok, id}
+    else
+      _ -> {:error, :denied}
+    end
+  end
+
+  defp ensure_hold(
+         %Hold{authority_id: owner, family_id: family, released_at: nil, review_at: time},
+         %{id: owner},
+         family,
+         id,
+         review
+       ) do
+    if DateTime.compare(time, review) == :eq, do: {:ok, id}, else: {:error, :denied}
+  end
+
+  defp ensure_hold(_, _, _, _, _), do: {:error, :denied}
+
+  # The review date does not release a hold. Only this explicit owner action does.
+  def release_hold(subject, owner, hold_id) do
+    owner_action(subject, owner, fn authority ->
+      with {:ok, %Hold{subject_id: ^subject} = hold} <- Ash.get(Hold, hold_id, authorize?: false),
+           true <- hold.authority_id == authority.id do
+        release(hold)
+      else
+        _ -> {:error, :denied}
+      end
+    end)
+  end
+
+  defp release(%Hold{released_at: nil} = hold) do
+    with {:ok, _} <-
+           Ash.update(hold, %{released_at: DateTime.utc_now()},
+             action: :release,
+             authorize?: false
+           ),
+         do: :ok
+  end
+
+  defp release(_), do: :ok
+
+  @doc """
+  Disposes synthetic content only. Subject, operation and parent identifiers,
+  event kind, source, versions and timestamps remain linked tombstone evidence
+  for replay and lineage checks. This does not establish anonymisation.
+  """
+  def dispose(subject, owner, root, version) do
+    owner_action(subject, owner, fn _ ->
+      with {:ok, members} <- family(subject, root),
+           {:ok, %Policy{version: ^version} = policy} <- policy(subject, root),
+           {:ok, holds} <- holds(subject, root) do
+        apply_disposition(members, policy, holds)
+      else
+        _ -> {:error, :denied}
+      end
+    end)
+  end
+
+  defp apply_disposition(members, policy, holds) do
+    if Enum.any?(members, &(&1.disposition == :disposed)) do
+      verify_disposal(members, policy, holds)
+    else
+      transition(members, policy, holds)
+    end
+  end
+
+  defp verify_disposal(members, %Policy{mode: :remove, version: version}, []) do
+    if Enum.all?(members, &complete_tombstone?(&1, version)),
+      do: {:ok, :already_disposed},
+      else: {:error, :denied}
+  end
+
+  defp verify_disposal(_, _, _), do: {:error, :denied}
+
+  defp complete_tombstone?(event, version) do
+    event.disposition == :disposed and event.disposition_version == version and
+      is_nil(event.value) and is_nil(event.field) and is_nil(event.activation_id) and
+      match?(%DateTime{}, event.disposed_at)
+  end
+
+  defp transition(members, policy, holds) do
+    state =
+      cond do
+        holds != [] -> :deferred
+        policy.mode == :restricted -> :restricted
+        true -> :disposed
+      end
+
+    attrs = %{disposition: state, disposition_version: policy.version}
+
+    attrs =
+      if state == :disposed,
+        do:
+          Map.merge(attrs, %{
+            value: nil,
+            field: nil,
+            activation_id: nil,
+            disposed_at: DateTime.utc_now()
+          }),
+        else: attrs
+
+    # Parent and child lineage keys must change in the same SQL statement.
+    ids = Enum.map(members, & &1.id)
+
+    Event
+    |> Ash.Query.filter(id in ^ids)
+    |> Ash.bulk_update!(:disposition, attrs, strategy: :atomic, authorize?: false)
+
+    if state == :deferred, do: {:ok, :deferred}, else: :ok
+  end
+
+  def restricted_history(subject, owner, root, version, purpose) do
+    owner_action(subject, owner, fn a ->
+      with true <- not a.suppressed and not a.retired and a.reviewed_generation == a.generation,
+           {:ok, %Policy{version: ^version, mode: :restricted, purpose_id: ^purpose}} <-
+             policy(subject, root),
+           {:ok, members} <- family(subject, root),
+           true <-
+             Enum.all?(
+               members,
+               &(&1.disposition == :restricted and &1.disposition_version == version)
+             ) do
+        {:ok, members}
+      else
+        _ -> {:error, :denied}
+      end
+    end)
+  end
+
+  defp owner_action(subject, owner, fun) do
+    transaction(fn ->
+      case locked(subject) do
+        {:ok, %Authority{owner_id: ^owner} = authority} -> fun.(authority)
+        _ -> {:error, :denied}
+      end
+    end)
+  end
+
+  defp live_family(subject, root) do
+    case family(subject, root) do
+      {:ok, [%Event{disposition: :disposed} | _]} -> {:error, :denied}
+      result -> result
+    end
+  end
+
+  defp policy(subject, family) do
+    Policy
+    |> Ash.Query.filter(subject_id == ^subject and family_id == ^family)
+    |> Ash.Query.sort(version: :desc)
+    |> Ash.Query.limit(1)
+    |> Ash.read_one(authorize?: false)
+  end
+
+  defp holds(subject, family) do
+    Hold
+    |> Ash.Query.filter(subject_id == ^subject and family_id == ^family and is_nil(released_at))
+    |> Ash.read(authorize?: false)
+  end
+
+  defp family(subject, root) do
+    with {:ok, events} <- events(subject),
+         %Event{kind: :observation, parent_id: nil} <- Enum.find(events, &(&1.id == root)) do
+      # Events arrive in version order and each parent is committed before its child.
+      ids = Enum.reduce(events, MapSet.new([root]), &include_descendant/2)
+      {:ok, Enum.filter(events, &MapSet.member?(ids, &1.id))}
+    else
+      _ -> {:error, :denied}
+    end
+  end
+
+  defp include_descendant(event, ids) do
+    if MapSet.member?(ids, event.parent_id), do: MapSet.put(ids, event.id), else: ids
   end
 
   defp equivalent?(%DateTime{} = left, %DateTime{} = right),
