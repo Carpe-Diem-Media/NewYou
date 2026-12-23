@@ -6,7 +6,7 @@
     "WELL-435"
   ],
   "implementation_revision": {
-    "git_sha": "df420c450956ad14df3ee2879484c083dd1de14c",
+    "git_sha": "a8330e4a79e038ed5aebbfa73ace610670c4972c",
     "semantics": "TEST-only ingestion, review, calculated meals, product discovery and current-use checks above the paid recovery experiment."
   },
   "authoritative_domain": "Plans & Nutrition owns the plan snapshot. FP005Lab.FoodDomain holds disposable evidence only.",

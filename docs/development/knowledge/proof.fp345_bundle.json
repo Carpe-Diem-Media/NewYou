@@ -6,7 +6,7 @@
     "WELL-436"
   ],
   "implementation_revision": {
-    "git_sha": "355ad3e2a9dbfde01390b9dbdf96a3bf519d8619",
+    "git_sha": "a8330e4a79e038ed5aebbfa73ace610670c4972c",
     "semantics": "Overlay and TEST fixtures only. The exact published #467 correction supplies neutral provenance; no ranked score chooses a recipe. The catalogue owns initial fixture selection. No changes to application code or production migrations."
   },
   "authoritative_domain": "Plans & Nutrition owns the plan. The disposable WorkspaceStore records the fixture journey.",
@@ -397,31 +397,31 @@
       "id": "inputs",
       "path": "test/support/fp005_lab/intake.ex",
       "symbol": "def bundle_inputs(progress, kind)",
-      "sha256": "a89659dc5603afa2054d95ddd1925a6ecd6fe797818baa8b6b06423e3c75247d"
+      "sha256": "f8c19cad1a743133459e66d384d5bec211f2dc1050c7d7bbf20e6f7824d52117"
     },
     {
       "id": "gate",
       "path": "test/support/fp005_lab/workspace.ex",
       "symbol": "defp current_basis(s, ctx)",
-      "sha256": "c890f34fe862b4c5a8b70451c657990add4e603490e5dba3749e2a30e5ceb531"
+      "sha256": "0d660bf4828a5fe1a8d221d518e1ca2c23256e0133a90b9a6410c3590fe24a38"
     },
     {
       "id": "delivery",
       "path": "test/support/fp005_lab/workspace.ex",
       "symbol": "defp pin_assessment(provenance, assessment)",
-      "sha256": "c890f34fe862b4c5a8b70451c657990add4e603490e5dba3749e2a30e5ceb531"
+      "sha256": "0d660bf4828a5fe1a8d221d518e1ca2c23256e0133a90b9a6410c3590fe24a38"
     },
     {
       "id": "request",
       "path": "test/support/fp005_lab/workspace.ex",
       "symbol": "def request_bundle_refund(ctx, version, credentials)",
-      "sha256": "c890f34fe862b4c5a8b70451c657990add4e603490e5dba3749e2a30e5ceb531"
+      "sha256": "0d660bf4828a5fe1a8d221d518e1ca2c23256e0133a90b9a6410c3590fe24a38"
     },
     {
       "id": "refund",
       "path": "test/support/fp005_lab/workspace.ex",
       "symbol": "def settle(%{correction: nil}",
-      "sha256": "c890f34fe862b4c5a8b70451c657990add4e603490e5dba3749e2a30e5ceb531"
+      "sha256": "0d660bf4828a5fe1a8d221d518e1ca2c23256e0133a90b9a6410c3590fe24a38"
     },
     {
       "id": "store",
