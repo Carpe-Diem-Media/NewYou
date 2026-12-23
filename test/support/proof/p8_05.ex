@@ -1504,7 +1504,31 @@ defmodule NewYou.Proof.P805 do
   """
   def with_rejected_insert(table, callback, occurrence \\ 1)
       when table in @fault_tables and is_integer(occurrence) and occurrence > 0 do
-    if Repo.in_transaction?(), do: raise("proof insertion cut requires no enclosing transaction")
+    with_rejected_write(table, callback, occurrence, "INSERT", "")
+  end
+
+  @doc "Reject the attempt update only after observing the matching Entitlements change."
+  def with_rejected_attempt_update(operation, callback) when operation in [:claim, :release] do
+    effect =
+      case operation do
+        :claim ->
+          "OLD.claim_id IS NULL AND r.claim_id = NEW.claim_id AND NEW.revision = OLD.revision + 1"
+
+        :release ->
+          "OLD.claim_id IS NOT NULL AND r.claim_id IS NULL AND NEW.state = 'expired'"
+      end
+
+    guard = """
+    IF NOT EXISTS (SELECT 1 FROM entitlements_plan_rights r WHERE r.id = OLD.right_id AND #{effect}) THEN
+      RETURN NEW;
+    END IF;
+    """
+
+    with_rejected_write("temperament_attempts", callback, 1, "UPDATE", guard)
+  end
+
+  defp with_rejected_write(table, callback, occurrence, event, guard) do
+    if Repo.in_transaction?(), do: raise("proof write cut requires no enclosing transaction")
 
     # Keep the SQL client checked out throughout the callback. DBConnection's
     # ownership proxy disconnects an active client on abrupt owner death, so
@@ -1525,6 +1549,7 @@ defmodule NewYou.Proof.P805 do
         Repo.query!("""
         CREATE FUNCTION pg_temp.#{name}() RETURNS trigger LANGUAGE plpgsql AS $$
         BEGIN
+          #{guard}
           IF nextval('pg_temp.#{name}') = #{occurrence} THEN
             RAISE EXCEPTION 'bounded proof insertion cut' USING ERRCODE = '23514';
           END IF;
@@ -1535,7 +1560,7 @@ defmodule NewYou.Proof.P805 do
         Repo.query!("SELECT set_config('newyou.proof_cut', $1, false)", [name])
 
         Repo.query!(
-          "CREATE TRIGGER #{name} BEFORE INSERT ON #{table} FOR EACH ROW WHEN (current_setting('newyou.proof_cut', true) = '#{name}') EXECUTE FUNCTION pg_temp.#{name}()"
+          "CREATE TRIGGER #{name} BEFORE #{event} ON #{table} FOR EACH ROW WHEN (current_setting('newyou.proof_cut', true) = '#{name}') EXECUTE FUNCTION pg_temp.#{name}()"
         )
 
         callback.(fn ->

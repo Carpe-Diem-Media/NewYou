@@ -6,7 +6,7 @@
     "WELL-223"
   ],
   "implementation_revision": {
-    "git_sha": "956b5826aa3f0d0f6520db5edecdc2a3429b8ea8",
+    "git_sha": "90b185ee19d0b400f50a782579e07a42efb4f6e0",
     "semantics": "Provider-disabled dispute intake, receipt and case recovery, source-specific correction, and local disclosure under independent revocable Finance and Audit grants."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -1156,7 +1156,7 @@
         "Disclosure grant provisioning and approval actions are absent in DEV, and Identity issue, revoke and require wrappers fail closed."
       ],
       "proves": "F-07 DEV compile and read denial for all five Commerce, Audit and Privacy dispute resources, with and without authorization.",
-      "limits": "Runs in DEV without starting Repo or the endpoint. Application CI executes it in the existing static job after compiling DEV and loading static project policies.",
+      "limits": "Runs in DEV without starting Repo or the endpoint. Application CI executes it in the dedicated DEV environment exclusion job after compiling DEV and loading static project policies.",
       "source_ids": [
         "non_test",
         "dispute",
@@ -1305,7 +1305,7 @@
       "id": "rights",
       "path": "lib/new_you/entitlements/plan_right.ex",
       "symbol": "update :restore_component",
-      "sha256": "8a4fcfefdc48a29cf8eecb308fb60a30b4dfd9bcd6b6ded96c82838dda0f608e"
+      "sha256": "e993a85a4497c4f195b18ecc391d862a728a01c8648a097d0fbae8b6cb1f2990"
     },
     {
       "id": "convergence",
@@ -1383,13 +1383,13 @@
       "id": "cleanup",
       "path": "test/support/proof/p8_05.ex",
       "symbol": "defp cleanup_fixture_disputes",
-      "sha256": "4ef5414fc0a151f80dff9c32dbbdc72f9971a88c87142b62198b492d2fc0ced3"
+      "sha256": "67018d77661b1779ecc6a7aec152e49032da94feafa1c838c3051ae39eaac8f3"
     },
     {
       "id": "discovery",
       "path": "mix.exs",
       "symbol": "well223_dispute_restart",
-      "sha256": "480184a9d10e9100e2d313e19ae2bc9649d7099b832d0e0d65a99cb35dbb7e64"
+      "sha256": "76eb27c797defbd531e4abc66a92a2fc6cd258f26629b5d15a92b5196b700d4d"
     },
     {
       "id": "privacy_telemetry",
@@ -1437,7 +1437,7 @@
       "id": "application_ci",
       "path": ".github/workflows/application-ci.yml",
       "symbol": "Prove TEST fixtures are absent in DEV",
-      "sha256": "bd4a4132fa26e9a0a5b8d91b97034d2398ac52e2e0d8528e24b3e663a74ebaf2"
+      "sha256": "fdfdcbe4d640cd06ea5888bb8d760df5d8d513052533ce36905cb456286b4e43"
     },
     {
       "id": "receipt_restart_test",

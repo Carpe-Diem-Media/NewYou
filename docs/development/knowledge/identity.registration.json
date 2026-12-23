@@ -698,7 +698,7 @@
       "id": "communications",
       "path": "lib/new_you/communications.ex",
       "symbol": "def establish_verification",
-      "sha256": "7239d343f302b10641eb8a418ef083a6db5d7a17edbfb32043a444a0988bfe00"
+      "sha256": "5b3d42a214f43fc36472f576fcf63eafa4210b1e9fd4f12b69716cd66089527e"
     },
     {
       "id": "audit",

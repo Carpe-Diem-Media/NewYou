@@ -31,6 +31,18 @@ defmodule NewYou.Temperament do
     @spec attempt_status(map(), Ecto.UUID.t()) :: {:ok, map()} | {:error, :unavailable}
     defdelegate attempt_status(credentials, id), to: NewYou.Temperament.Attempts
 
+    @doc "Save one pinned scored selection or separate feedback against the current TEST revision."
+    @spec save_progress(map(), Ecto.UUID.t(), map()) :: {:ok, map()} | {:error, :unavailable}
+    defdelegate save_progress(credentials, id, input), to: NewYou.Temperament.Attempts
+
+    @doc "Retain the original TEST obligation on verified technical failure without extending admission."
+    @spec preserve_attempt(term()) :: {:ok, map()} | {:error, :unavailable}
+    defdelegate preserve_attempt(evidence), to: NewYou.Temperament.Attempts
+
+    @doc "Resume the current participant's open TEST attempt under live owner authority."
+    @spec resume_attempt(map(), Ecto.UUID.t()) :: {:ok, map()} | {:error, :unavailable}
+    defdelegate resume_attempt(credentials, id), to: NewYou.Temperament.Attempts
+
     alias NewYou.Temperament.Candidates
     alias NewYou.Temperament.Publications
 

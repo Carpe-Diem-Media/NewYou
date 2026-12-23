@@ -1,0 +1,162 @@
+name: Draft source evidence
+
+# Advisory only. A missing/conflicting PR merge ref may suppress this event;
+# no privileged alternate trigger and no substitute for required integration.
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, edited, converted_to_draft]
+
+permissions: {}
+concurrency:
+  group: draft-source-only-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  start:
+    name: Bind draft source
+    if: github.event.pull_request.draft && github.event.pull_request.head.repo.id == github.event.repository.id
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      tree: ${{ steps.snapshot.outputs.tree }}
+      run_stamp: ${{ steps.snapshot.outputs.run_stamp }}
+    steps:
+      - &snapshot
+        name: Read current named source and PR target
+        id: snapshot
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -I - <<'PY'
+          import json, os, re, subprocess
+          from pathlib import Path
+          from urllib.parse import quote
+
+          def require(condition, message):
+              if not condition:
+                  raise SystemExit(message)
+
+          env = os.environ
+          event = json.loads(Path(env["GITHUB_EVENT_PATH"]).read_text())
+          repo = env["GITHUB_REPOSITORY"]
+          repo_id = int(env["GITHUB_REPOSITORY_ID"])
+          number = event["number"]
+          require(type(number) is int and number > 0 and event["repository"]["id"] == repo_id,
+                  "wrong repository or PR number")
+
+          def api(endpoint):
+              return json.loads(subprocess.check_output(["gh", "api", f"repos/{repo}/{endpoint}"]))
+
+          captured = event["pull_request"]
+          current = api(f"pulls/{number}")
+          for pr in (captured, current):
+              require(pr["number"] == number and pr["id"] == captured["id"]
+                      and pr["state"] == "open" and pr["draft"] is True, "not the same open draft")
+              for side in ("base", "head"):
+                  require(pr[side]["repo"]["id"] == repo_id and pr[side]["repo"]["full_name"] == repo
+                          and pr[side]["ref"] == captured[side]["ref"], "PR repository or branch changed")
+          head = captured["head"]["sha"]
+          require(re.fullmatch(r"[0-9a-f]{40}", head) and current["head"]["sha"] == head,
+                  "current PR head differs from event")
+          branch = current["head"]["ref"]
+          named = api("git/ref/heads/" + quote(branch, safe="/"))
+          require(named["ref"] == "refs/heads/" + branch and named["object"]["type"] == "commit"
+                  and named["object"]["sha"] == head, "named source no longer matches")
+          commit = api("git/commits/" + head)
+          tree = commit["tree"]["sha"]
+          require(commit["sha"] == head and re.fullmatch(r"[0-9a-f]{40}", tree), "no exact source tree")
+          with open(env["GITHUB_OUTPUT"], "a") as out:
+              print("tree=" + tree, file=out)
+              print("run_stamp=" + env["GITHUB_RUN_ID"] + "/" + env["GITHUB_RUN_ATTEMPT"], file=out)
+          record = {"schema": "newyou/draft-source/v1", "mode": "draft-source-only",
+                    "repository_id": repo_id, "repository": repo, "pr": number, "source_ref": branch,
+                    "head_sha": head, "tree_sha": tree, "target_ref": current["base"]["ref"],
+                    "run_id": env["GITHUB_RUN_ID"], "run_attempt": env["GITHUB_RUN_ATTEMPT"]}
+          Path(env["RUNNER_TEMP"], "draft-source.json").write_text(json.dumps(record, indent=2) + "\n")
+          PY
+
+  source:
+    name: Draft source routing unit checks
+    needs: start
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      run_stamp: ${{ steps.units.outputs.run_stamp }}
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the immutable source, not a merge ref
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Check the source tree and run two existing routing units
+        id: units
+        env:
+          START_RUN: ${{ needs.start.outputs.run_stamp }}
+          SOURCE_SHA: ${{ github.event.pull_request.head.sha }}
+          SOURCE_TREE: ${{ needs.start.outputs.tree }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$START_RUN" = "$GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT"
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$SOURCE_TREE"
+          python3 -I - <<'PY'
+          import os, sys, unittest
+          sys.path.insert(0, os.getcwd())
+          case = "tests.test_foundation_lane_routing.ApplicationAndEngineeringRoutingTests."
+          names = [case + "test_application_source_runs_application_ci_without_full",
+                   case + "test_root_engineering_files_run_engineering_checks_without_full"]
+          suite = unittest.defaultTestLoader.loadTestsFromNames(names)
+          result = unittest.TextTestRunner(verbosity=2).run(suite)
+          if result.testsRun != 2 or result.skipped or result.expectedFailures or not result.wasSuccessful():
+              raise SystemExit("both source routing units must pass")
+          PY
+          printf 'run_stamp=%s/%s\n' "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+
+  receipt:
+    name: Draft source snapshot (not integration)
+    needs: [start, source]
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      # Fresh runner: never expose the API token or receipt job to source code.
+      - *snapshot
+      - name: Record exactly the checks that succeeded
+        env:
+          START_RUN: ${{ needs.start.outputs.run_stamp }}
+          SOURCE_RUN: ${{ needs.source.outputs.run_stamp }}
+          FIRST_TREE: ${{ needs.start.outputs.tree }}
+          FINAL_TREE: ${{ steps.snapshot.outputs.tree }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$START_RUN" = "$GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT"
+          test "$SOURCE_RUN" = "$GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT"
+          test "$FIRST_TREE" = "$FINAL_TREE"
+          python3 -I - <<'PY'
+          import json, os
+          from pathlib import Path
+          path = Path(os.environ["RUNNER_TEMP"], "draft-source.json")
+          record = json.loads(path.read_text())
+          record["checks"] = {"source_checkout_tree": "passed", "foundation_routing_units": 2}
+          record["scope"] = "Source only. No combined tree, feature test, integration or merge attestation."
+          path.write_text(json.dumps(record, indent=2) + "\n")
+          PY
+      - name: Preserve the source-only receipt
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: draft-source-only-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/draft-source.json
+          if-no-files-found: error
+          retention-days: 7

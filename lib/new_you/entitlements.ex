@@ -227,6 +227,26 @@ defmodule NewYou.Entitlements do
     @spec locked_attempt_source(Ecto.UUID.t()) ::
             {:ok, PlanRight.t()} | {:error, :rights_unavailable | :obsolete}
     def locked_attempt_source(id) do
+      with {:ok, %{state: :held_unconsumed, payment_id: payment} = right, effect}
+           when effect in [:available, :restore] <- locked_component(id, nil),
+           {:ok, %{status: status}} when status in [:none, :processed] <-
+             NewYou.Commerce.FixtureRefunds.payment_correction(payment),
+           {:ok, true} <- NewYou.Commerce.FixtureDisputes.refund_clear?(payment) do
+        {:ok, right}
+      else
+        {:error, :obsolete} -> {:error, :obsolete}
+        _ -> {:error, :rights_unavailable}
+      end
+    end
+
+    @doc "Protect an outstanding TEST claim without granting exercise during a restriction."
+    @spec locked_attempt_claim(Ecto.UUID.t(), {Ecto.UUID.t(), Ecto.UUID.t(), Ecto.UUID.t()}) ::
+            {:ok, :outstanding} | {:error, :rights_unavailable | :obsolete}
+    def locked_attempt_claim(id, {_, _, cycle} = expected) when not is_nil(cycle) do
+      with {:ok, _, _} <- locked_component(id, expected), do: {:ok, :outstanding}
+    end
+
+    defp locked_component(id, expected) do
       with true <- Ash.DataLayer.in_transaction?(PlanRight),
            {:ok, %{recipient_id: recipient} = purchase} <-
              NewYou.Commerce.FixtureCorrectionSource.lock_purchase(id),
@@ -238,25 +258,22 @@ defmodule NewYou.Entitlements do
            {:ok,
             %PlanRight{
               component: :assessment,
-              state: state,
               recipient_id: ^recipient,
               purchase_id: ^id,
               payment_id: payment
             } = right} <-
              PlanRight
              |> Ash.Query.filter(id == ^credit)
-             |> Ash.Query.lock("FOR SHARE")
+             |> Ash.Query.lock(:for_update)
              |> Ash.read_one(authorize?: false),
-           :ok <- usable_component(state),
+           true <- is_nil(expected) or expected == {recipient, credit, right.claim_id},
+           state when state in [:held_unconsumed, :suspended] <- right.state,
            {:ok, nil} <- NewYou.Commerce.SyntheticCorrections.assessment_end_for_locked_source(id),
            {:ok, nil} <-
              NewYou.Commerce.FixtureRefunds.processed_component_refund(right, :assessment),
-           {:ok, %{status: status}} when status not in [:unresolved, :owed] <-
-             NewYou.Commerce.FixtureRefunds.payment_correction(payment),
-           {:ok, true} <- NewYou.Commerce.FixtureDisputes.refund_clear?(payment),
-           {:ok, effect} when effect in [:available, :restore] <-
+           {:ok, effect} when effect in [:available, :restore, :suspend, :withhold] <-
              NewYou.Commerce.paystack_dispute_right_effect_locked(payment, :assessment) do
-        {:ok, right}
+        {:ok, right, effect}
       else
         :ended -> {:error, :obsolete}
         {:ok, :end} -> {:error, :obsolete}
@@ -266,9 +283,35 @@ defmodule NewYou.Entitlements do
       end
     end
 
-    defp usable_component(:held_unconsumed), do: :ok
-    defp usable_component(:ended), do: :ended
-    defp usable_component(_), do: :unavailable
+    @doc "Claim the exact locked TEST credit once. No answers or participant data cross this boundary."
+    @spec claim_assessment(PlanRight.t(), Ecto.UUID.t()) :: :ok | {:error, :rights_unavailable}
+    def claim_assessment(right, cycle) do
+      with true <- Ash.DataLayer.in_transaction?(PlanRight),
+           {:ok, _} <- Ash.update(right, %{claim_id: cycle}, action: :claim, authorize?: false) do
+        :ok
+      else
+        _ -> {:error, :rights_unavailable}
+      end
+    end
+
+    @doc "Release only the matching original cycle. A correction always retains its commercial state."
+    @spec release_assessment(Ecto.UUID.t(), Ecto.UUID.t()) :: :ok | {:error, :rights_unavailable}
+    def release_assessment(id, cycle) do
+      with true <- Ash.DataLayer.in_transaction?(PlanRight),
+           {:ok, %PlanRight{component: :assessment, claim_id: ^cycle} = right} <-
+             Ash.get(PlanRight, id, lock: :for_update, authorize?: false) do
+        release_cycle(right, cycle)
+      else
+        _ -> {:error, :rights_unavailable}
+      end
+    end
+
+    defp release_cycle(%{state: :ended}, _), do: :ok
+
+    defp release_cycle(right, cycle) do
+      with {:ok, _} <- Ash.update(right, %{cycle: cycle}, action: :release, authorize?: false),
+           do: :ok
+    end
 
     @doc """
     Lock a delivered TEST fixture purchase before Identity and Privacy, in grant order.
@@ -560,6 +603,10 @@ defmodule NewYou.Entitlements do
     defp fixture_effect_state(:end, _right), do: {:ok, :ended}
     defp fixture_effect_state(:suspend, _right), do: {:ok, :suspended}
     defp fixture_effect_state(_effect, %PlanRight{state: :suspended}), do: {:ok, :suspended}
+
+    defp fixture_effect_state(effect, %PlanRight{component: :assessment, claim_id: cycle})
+         when not is_nil(cycle) and effect in [:withhold, :restore, :available],
+         do: {:ok, :held_unconsumed}
 
     defp fixture_effect_state(effect, %PlanRight{component: :assessment, state: :held_unconsumed})
          when effect in [:withhold, :restore, :available], do: {:ok, :available_unused}
