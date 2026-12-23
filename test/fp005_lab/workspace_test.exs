@@ -54,11 +54,49 @@ if System.get_env("FP005_WORKSPACE") == "1" do
             assert {:ok, 9} = Workspace.command(ctx, :reviewer, 8, %{"action" => "approve_af"})
             assert {:ok, 10} = Workspace.command(ctx, :publisher, 9, %{"action" => "correct"})
             assert {:ok, %{status: :withdrawn, days: []}} = Workspace.view(ctx, :participant)
-            assert {:ok, 11} = Workspace.command(ctx, :participant, 10, %{"action" => "repair"})
+            release(ctx, 10, "correct", "Third", "Derde")
 
-            assert {:ok, %{title: "Updated", credit: nil, previous: []}} =
+            assert {:ok, %{status: :withdrawn, days: [], repair: true}} =
                      Workspace.view(ctx, :participant)
 
+            assert {:ok, 15} = Workspace.command(ctx, :participant, 14, %{"action" => "repair"})
+
+            assert {:ok, %{title: "Third", history_count: 2, previous: [], credit: nil}} =
+                     Workspace.view(ctx, :participant)
+
+            release(ctx, 15, "correct", "Fourth", "Vierde")
+            assert {:ok, 20} = Workspace.command(ctx, :participant, 19, %{"action" => "repair"})
+
+            assert {:error, :stale} =
+                     Workspace.command(ctx, :participant, 19, %{"action" => "repair"})
+
+            assert {:ok, %{title: "Fourth", history_count: 3, previous: [], credit: nil}} =
+                     Workspace.view(ctx, :participant)
+
+            assert {:ok, 21} = Workspace.command(ctx, :participant, 20, %{"action" => "activate"})
+            assert {:ok, 22} = Workspace.command(ctx, :participant, 21, %{"action" => "reassess"})
+            release(ctx, 22, "publish", "Fifth", "Vyfde")
+            assert {:ok, 27} = Workspace.command(ctx, :publisher, 26, %{"action" => "withdraw"})
+
+            assert {:ok, %{title: "Fourth", days: [_ | _], request: request}} =
+                     Workspace.view(ctx, :participant)
+
+            assert {:ok, _} = Workspace.recover(ctx, request)
+            assert {:ok, _} = Workspace.usage(ctx)
+
+            assert {:error, :denied} =
+                     Workspace.command(ctx, :participant, 27, %{"action" => "regenerate"})
+
+            assert {:ok, 28} = Workspace.command(ctx, :participant, 27, %{"action" => "pause"})
+
+            assert {:ok, 29} =
+                     Workspace.command(ctx, :reviewer, 28, %{
+                       "action" => "revoke_en",
+                       "target" => "shared-4"
+                     })
+
+            assert {:ok, %{status: :withdrawn, days: []}} = Workspace.view(ctx, :participant)
+            assert {:error, :denied} = Workspace.recover(ctx, request)
             assert {:ok, 1} = Ash.count(NewYou.Entitlements.LabFulfilment, authorize?: false)
 
           "fulfilment" ->
@@ -335,6 +373,23 @@ if System.get_env("FP005_WORKSPACE") == "1" do
             exercise(ctx)
         end
       end)
+    end
+
+    defp release(ctx, version, action, en, af) do
+      assert {:ok, saved} =
+               Workspace.command(ctx, :editor, version, %{
+                 "action" => "save",
+                 "en" => en,
+                 "af" => af
+               })
+
+      assert {:ok, reviewed} =
+               Workspace.command(ctx, :reviewer, saved, %{"action" => "approve_en"})
+
+      assert {:ok, approved} =
+               Workspace.command(ctx, :reviewer, reviewed, %{"action" => "approve_af"})
+
+      assert {:ok, _} = Workspace.command(ctx, :publisher, approved, %{"action" => action})
     end
 
     defp exercise(ctx) do
