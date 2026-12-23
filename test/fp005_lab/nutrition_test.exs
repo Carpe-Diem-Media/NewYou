@@ -53,6 +53,27 @@ defmodule FP005Lab.NutritionTest do
     assert {:error, _} = Nutrition.compose(base, %{unit: :kj, excluded_ingredients: ["unknown"]})
   end
 
+  for {locale, alternate_locale} <- [{"en", "af"}, {"af", "en"}] do
+    test "rotation keeps the original #{locale} week when the alternate is #{alternate_locale} only" do
+      base = Catalogue.example(Editorial.example())
+      [primary, alternate] = base.composition.catalogue
+
+      catalogue = [primary, %{alternate | locales: [unquote(alternate_locale)]}]
+
+      input =
+        put_in(base.composition, %{
+          base.composition
+          | locale: unquote(locale),
+            catalogue: catalogue
+        })
+
+      assert {:ok, original} = Catalogue.compose(input)
+      assert {:ok, week} = Nutrition.compose(input, %{unit: :kj, excluded_ingredients: []})
+      assert week.result == original.result
+      assert Enum.map(week.days, & &1.recipe) == List.duplicate(primary.id, 7)
+    end
+  end
+
   test "seven days rotate approved meal sets, preserving exclusions and bilingual instructions" do
     base = Catalogue.example(Editorial.example())
     assert {:ok, week} = Nutrition.compose(base, %{unit: :kj, excluded_ingredients: []})
