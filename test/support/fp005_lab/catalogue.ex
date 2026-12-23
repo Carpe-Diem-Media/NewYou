@@ -20,7 +20,16 @@ defmodule FP005Lab.Catalogue do
         %{id: "recipe-a", version: "recipe-a-1", content: snapshot.shared, approved: true},
         %{id: "recipe-b", version: "recipe-b-1", content: snapshot.shared, approved: true}
       ],
-      substitutions: [%{from: "recipe-a", to: "recipe-b", equivalent: true, approved: true}],
+      substitutions: [
+        %{
+          from: "recipe-a",
+          from_version: "recipe-a-1",
+          to: "recipe-b",
+          to_version: "recipe-b-1",
+          equivalent: true,
+          approved: true
+        }
+      ],
       composition: %{
         pins: %{
           input: "input-1",
@@ -110,7 +119,8 @@ defmodule FP005Lab.Catalogue do
 
   defp valid_catalogue_items?(catalogue, recipes) do
     Enum.all?(catalogue, fn
-      %{id: id, version: recipe_version} ->
+      %{id: id, version: recipe_version, locales: locales}
+      when locales in [["en", "af"], ["af", "en"]] ->
         Enum.any?(recipes, &(&1.id == id and &1.version == recipe_version))
 
       _ ->
@@ -119,10 +129,19 @@ defmodule FP005Lab.Catalogue do
   end
 
   defp valid_substitutions?(substitutions, recipes) do
+    versions = Map.new(recipes, &{&1.id, &1.version})
+
     Enum.all?(substitutions, fn
-      %{from: from, to: to, equivalent: true, approved: true} ->
-        from != to and Enum.any?(recipes, &(&1.id == from)) and
-          Enum.any?(recipes, &(&1.id == to))
+      %{
+        from: from,
+        from_version: from_version,
+        to: to,
+        to_version: to_version,
+        equivalent: true,
+        approved: true
+      } ->
+        from != to and Map.fetch(versions, from) == {:ok, from_version} and
+          Map.fetch(versions, to) == {:ok, to_version}
 
       _ ->
         false
