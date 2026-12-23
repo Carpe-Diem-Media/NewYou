@@ -30,12 +30,18 @@ For just the connected tests without a browser, run this in the assembled direct
 FP345_JOINT=1 bash tools/disposable_test.sh 55755 -- mix test test/fp345_lab --seed 0
 ```
 
+Run the Bundle lock test separately in fresh disposable TEST. It uses three connections and checks the PostgreSQL blocking edge before the holder commits. The ordinary recipient test and the FP-004 Plan-only controls remain independent.
+
+```bash
+FP345_CONTENTION=1 bash tools/disposable_test.sh 55757 -- mix test test/fp345_lab/bundle_test.exs test/fp004_lab/held_right_test.exs --seed 0
+```
+
 Run the [separate FP-005 scenarios](../fp005_lab/README.md#verification) from the same assembled directory. Each invocation needs its own fresh disposable database. The food import and reviewer browser cases also need the local projections described in that guide. Ordinary CI does not assemble the drafts or opt into these journeys.
 
 ## What the tests establish
 
 - [Bundle admission](bundle_test.exs) distinguishes the recipient from the payer. [Unit tests](inputs_test.exs) cover the catalogue default, incomplete intake and the four hard food restrictions.
-- [Connected journeys](connected_test.exs) exercise start and save replay, ordered Afrikaans review, incomplete answers, assessment edits during generation, withdrawal, conditional follow-up, safety review, correction and receipt recovery. The Plan-only refund of a Bundle uses separate proposer and reviewer fixtures. Generation stays closed through settlement, while Assessment progress survives.
+- [Connected journeys](connected_test.exs) exercise start and save replay, ordered Afrikaans review, incomplete answers, assessment edits during generation, withdrawal, conditional follow-up, safety review, correction and receipt recovery. The harness passes the payer’s own session to `Workspace.request_bundle_refund/3`. Commerce checks the original purchase. The recipient keeps the assessment and Plan workspace, and cannot initiate the gift refund. Separate proposer and reviewer fixtures process the original Plan allocation. Generation stays closed through settlement, while Assessment progress survives.
 - The English case submits four signed-in forms through Phoenix LiveViewTest. The harness saves additional expanded intake fields through FP-004. Playwright then uses the same recipient’s loopback workspace through generation, activation and correction. These are two clients using one stored journey.
 - The plan records the attempt ID, method pin and revision. Feedback-only edits also invalidate current use. A changed attempt can be reviewed again before delivery. Post-delivery reattachment is outside this fixture.
 

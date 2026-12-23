@@ -261,8 +261,20 @@ defmodule FP005Lab.Screens do
             <p>
               {t(
                 @view,
-                "The sample decision offers general wellness only. Keep the unused plan right or request a plan refund. Acknowledging starts a single 336-hour window. When time runs out without a choice, a refund is due. The test clock and settlement run separately.",
-                "Die toetsbesluit bied slegs algemene welstand. Behou die ongebruikte planreg of versoek terugbetaling. Erkenning begin een tydperk van 336 uur. Sonder ’n keuse is terugbetaling by verstryking verskuldig. Die toetsklok en vereffening loop afsonderlik."
+                "The sample decision offers general wellness only.",
+                "Die toetsbesluit bied slegs algemene welstand."
+              )}
+              <span :if={!Map.get(@view, :bundle, false)}>
+                {t(
+                  @view,
+                  "Keep the unused plan right or request a plan refund.",
+                  "Behou die ongebruikte planreg of versoek terugbetaling."
+                )}
+              </span>
+              {t(
+                @view,
+                "Acknowledging starts a single 336-hour window. When time runs out without a choice, a refund is due. The test clock and settlement run separately.",
+                "Erkenning begin een tydperk van 336 uur. Sonder ’n keuse is terugbetaling by verstryking verskuldig. Die toetsklok en vereffening loop afsonderlik."
               )}
             </p>
             <.action
@@ -445,14 +457,15 @@ defmodule FP005Lab.Screens do
             />
             <.action
               :if={
-                @view.status in [
-                  :ready,
-                  :wellness,
-                  :generating,
-                  :delayed,
-                  :generation_error,
-                  :unfulfillable
-                ]
+                !Map.get(@view, :bundle, false) and
+                  @view.status in [
+                    :ready,
+                    :wellness,
+                    :generating,
+                    :delayed,
+                    :generation_error,
+                    :unfulfillable
+                  ]
               }
               view={@view}
               action="refund"

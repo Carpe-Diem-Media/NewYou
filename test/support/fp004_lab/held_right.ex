@@ -17,8 +17,8 @@ defmodule NewYou.FP004Lab.HeldRight do
       {:ok, status} when status in [:pending, :held, :closed] ->
         {:ok, status}
 
-      {:ok, :busy} when retry? ->
-        wait_and_recheck(credentials, id)
+      {:ok, {:busy, kind}} when retry? ->
+        wait_and_recheck(credentials, id, kind)
 
       _ ->
         {:error, :unavailable}
@@ -27,28 +27,36 @@ defmodule NewYou.FP004Lab.HeldRight do
 
   # Drop Identity locks before waiting behind a grant. Never reuse the
   # previous session or source decision after the wait.
-  defp wait_and_recheck(credentials, id) do
-    case Ash.transact(Purchase, fn -> SyntheticCorrections.locked_p1_grant_scope(id) end) do
+  defp wait_and_recheck(credentials, id, kind) do
+    case Ash.transact(Purchase, fn -> wait_for_source(kind, id) end) do
       {:ok, {:ok, _}} -> observe(credentials, id, false)
       _ -> {:error, :unavailable}
     end
   end
+
+  defp wait_for_source(:plan, id), do: SyntheticCorrections.locked_p1_grant_scope(id)
+  defp wait_for_source(:s1_fixture, id), do: Commerce.locked_hosted_component_source(id)
+  defp wait_for_source(_, _), do: {:error, :unavailable}
 
   # Purchase replay takes Account first, while grant delivery takes Purchase
   # first. Do not wait for either while holding the other's required lock.
   defp observe_locked(credentials, id) do
     with {:ok, %{account_id: account_id}} <- Identity.authorize_canonical_session(credentials),
          {:ok, %PaymentConsequence{purchase_id: pid, delivery_kind: kind}} <-
-           Ash.get(PaymentConsequence, id, authorize?: false),
-         {:ok, %Purchase{}} <-
-           Purchase
-           |> Ash.Query.filter(id == ^pid)
-           |> Ash.Query.select([:id])
-           |> Ash.Query.lock("FOR UPDATE SKIP LOCKED")
-           |> Ash.read_one(authorize?: false) do
-      classify(kind, account_id, credentials, id)
+           Ash.get(PaymentConsequence, id, authorize?: false) do
+      purchase =
+        Purchase
+        |> Ash.Query.filter(id == ^pid)
+        |> Ash.Query.select([:id])
+        |> Ash.Query.lock("FOR UPDATE SKIP LOCKED")
+        |> Ash.read_one(authorize?: false)
+
+      case purchase do
+        {:ok, %Purchase{}} -> classify(kind, account_id, credentials, id)
+        {:ok, nil} -> {:busy, kind}
+        _ -> {:error, :unavailable}
+      end
     else
-      {:ok, nil} -> :busy
       _ -> {:error, :unavailable}
     end
   end

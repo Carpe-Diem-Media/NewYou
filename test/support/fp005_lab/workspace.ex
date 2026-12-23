@@ -64,6 +64,22 @@ defmodule FP005Lab.Workspace do
     })
   end
 
+  # The harness supplies the recipient workspace. Only Commerce authenticates
+  # the separate requester against the original purchase.
+  def request_bundle_refund(ctx, version, credentials) when is_integer(version) do
+    WorkspaceStore.run(ctx, version, fn s, _ ->
+      with true <- is_map(s.assessment),
+           {:ok, :verified} <-
+             NewYou.Commerce.fixture_purchase_payment_status(credentials, s.purchase_id) do
+        apply_command(s, ctx, "refund", %{})
+      else
+        _ -> {:error, :denied}
+      end
+    end)
+  end
+
+  def request_bundle_refund(_, _, _), do: {:error, :denied}
+
   # A hosted Bundle uses its own acknowledged Plan refund. Never send its
   # payment to the older Plan-only correction fixture.
   def settle(%{correction: nil} = ctx, version) do
@@ -194,6 +210,7 @@ defmodule FP005Lab.Workspace do
     WorkspaceStore.run(ctx, :read, fn s, v ->
       base = %{
         role: :participant,
+        bundle: not is_nil(s.assessment),
         request: s.request,
         draft: nil,
         version: v,
@@ -334,6 +351,10 @@ defmodule FP005Lab.Workspace do
 
   defp dispatch(:participant, "switch_unit", s, _, _),
     do: {:ok, %{s | unit: if(s.unit == :kj, do: :kcal, else: :kj)}}
+
+  defp dispatch(:participant, "refund", %{assessment: assessment}, _, _)
+       when not is_nil(assessment),
+       do: {:error, :denied}
 
   defp dispatch(:participant, action, s, ctx, params), do: apply_command(s, ctx, action, params)
 
