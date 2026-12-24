@@ -12,7 +12,7 @@
     "WELL-402"
   ],
   "implementation_revision": {
-    "git_sha": "298516a0ca94356fa4bae2885f32c0e2bcc8ddc7",
+    "git_sha": "dce2c6901a6f56c12493beedacc7e5958ad3842b",
     "semantics": "FP-003 VS-03 T01\u2013T03. TEST only. DEC-330/331 preserve the original deadline and leave ordinary refunds open after first save. WELL-368 adds a structural selection check against the same pinned presentation; it is not submission. WELL-397 captures bounded fictional inputs. WELL-402 uses the same complete pinned selections for an unmounted review; only the exact ordered labels render."
   },
   "sources": [
@@ -266,7 +266,7 @@
       "id": "submission_input",
       "path": "lib/new_you/temperament/submission_input.ex",
       "symbol": "def prepare",
-      "sha256": "68b7221439f31182f8760513e85f986a7b3ff7e45c99521c0acf8853da7ac16f"
+      "sha256": "ec8e7ad13f04b7cdb548e3b8ffd04bf43af8ab8cff6b0bec44fba2bbba448463"
     },
     {
       "id": "submission_input_test",

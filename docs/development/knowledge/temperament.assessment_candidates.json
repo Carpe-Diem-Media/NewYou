@@ -10,12 +10,13 @@
     "WELL-366",
     "WELL-372",
     "WELL-397",
+    "WELL-402",
     "WELL-403",
     "WELL-437"
   ],
   "implementation_revision": {
-    "git_sha": "70d40858f2179fdab47ab2ffc540dafe34076b4a",
-    "semantics": "FP-003 VS-02 T01 through T03. Synthetic TEST only. The operator can inspect and act on exact versions. A disclosure admission records no participant use or delivery confirmation. WELL-365 also provides inert unit counting for pinned neutral packages, independent of operator and participant runtime. WELL-366 provides inert revision-checked editing of a pinned neutral package. WELL-372 projects the closed fictional policy's exact unreduced shares in TEST only. WELL-397 prepares an unaccepted, caller-supplied fictional input snapshot in TEST. WELL-437 covers the shared validator through that same preparation path. WELL-403 composes exact fictional saved inputs with neutral scoring; it freezes calculation provenance, not accepted participant state."
+    "git_sha": "dce2c6901a6f56c12493beedacc7e5958ad3842b",
+    "semantics": "FP-003 VS-02 T01 through T03. Synthetic TEST only. The operator can inspect and act on exact versions. A disclosure admission records no participant use or delivery confirmation. WELL-365 also provides inert unit counting for pinned neutral packages, independent of operator and participant runtime. WELL-366 provides inert revision-checked editing of a pinned neutral package. WELL-372 projects the closed fictional policy's exact unreduced shares in TEST only. WELL-397 prepares an unaccepted, caller-supplied fictional input snapshot in TEST. WELL-437 covers the shared validator through that same preparation path. WELL-403 composes exact fictional saved inputs with neutral scoring; it freezes calculation provenance, not accepted participant state. WELL-402 separately projects exact ordered saved-answer labels for the unmounted fictional TEST preview."
   },
   "authoritative_domain": "Temperament",
   "sources": [
@@ -329,7 +330,7 @@
       "id": "submission_input",
       "path": "lib/new_you/temperament/submission_input.ex",
       "symbol": "def prepare(",
-      "sha256": "b9a7f270b07ee4fc405590397723f5ab5503a08cff018b51c169d61f89660b82"
+      "sha256": "ec8e7ad13f04b7cdb548e3b8ffd04bf43af8ab8cff6b0bec44fba2bbba448463"
     },
     {
       "id": "submission_input_tests",
@@ -340,8 +341,8 @@
     {
       "id": "complete_input_validator",
       "path": "lib/new_you/temperament/presented_questions.ex",
-      "symbol": "def validate_complete(",
-      "sha256": "bc9a9e0377c6ff43044857a8617d4851bb76b2299ebc7318d71adf713cad06d5"
+      "symbol": "def review(",
+      "sha256": "eb5c07fd003b9ab7ed48f98768a718f6f5ccc27f8eb4393e242d9afbd9e88c40"
     },
     {
       "id": "container_regression",
@@ -353,7 +354,7 @@
       "id": "submission_score",
       "path": "lib/new_you/temperament/submission_input.ex",
       "symbol": "def score(",
-      "sha256": "b9a7f270b07ee4fc405590397723f5ab5503a08cff018b51c169d61f89660b82"
+      "sha256": "ec8e7ad13f04b7cdb548e3b8ffd04bf43af8ab8cff6b0bec44fba2bbba448463"
     },
     {
       "id": "submission_score_test",
@@ -1197,7 +1198,7 @@
       ]
     },
     {
-      "summary": "SubmissionInput.prepare/5 reuses PresentedQuestions.validate_complete/4 for a supplied fictional package, expected binding, locale, saved revision and progress. It returns an input snapshot or :unavailable, without storage, reads of current authority or accepted submission.",
+      "summary": "SubmissionInput.prepare/5 preserves its nonblank method ID and exact supplied revision checks, and calls PresentedQuestions.validate_complete/4. The separate SubmissionInput.review/5 checks the supplied revision and calls PresentedQuestions.review/4 to return ordered labels only to the unmounted TEST preview. Both use the same complete pinned selection rules. Neither path reads current authority or accepts a submission.",
       "source_ids": [
         "submission_input",
         "complete_input_validator",
