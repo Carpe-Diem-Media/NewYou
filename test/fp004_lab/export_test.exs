@@ -124,7 +124,7 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
       ])
     end
 
-    test "committed restriction excludes a whole active family and preserves eligible lineage",
+    test "restriction closes ordinary access while pending removal only excludes export",
          c do
       [root, _] = lineage(c)
       [first, second] = lineage(%{c | input: %{c.input | operation_id: Ecto.UUID.generate()}})
@@ -144,12 +144,57 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
                  0
                )
 
+      assert {:ok, history} = FP004Lab.history(c.subject, c.credentials)
+      assert Enum.map(history, & &1.id) == [first.id, second.id, pending.id]
+
       {:ok, id} = request(c)
       token = issued!(FP004Lab.export_generate(c.subject, c.owner, c.credentials, id))
 
       FP004Lab.Fixture.assert_projection!(
         FP004Lab.export_release(c.subject, c.owner, c.credentials, id, token),
         [first, second]
+      )
+    end
+
+    test "a hold alone invalidates an issued release before disposition", c do
+      [root, _] = lineage(c)
+      siblings = lineage(%{c | input: %{c.input | operation_id: Ecto.UUID.generate()}})
+      {:ok, queued} = request(c)
+      {:ok, id} = request(c)
+      token = issued!(FP004Lab.export_generate(c.subject, c.owner, c.credentials, id))
+
+      assert {:ok, hold} =
+               FP004Lab.place_hold(
+                 c.subject,
+                 c.owner,
+                 root.id,
+                 :fixture_review,
+                 Ecto.UUID.generate(),
+                 DateTime.add(DateTime.utc_now(), 1, :day)
+               )
+
+      assert {:error, :denied} =
+               generation_status(
+                 FP004Lab.export_generate(c.subject, c.owner, c.credentials, queued)
+               )
+
+      assert {:error, :denied} = release(c, id, token)
+
+      for export <- [queued, id] do
+        assert %{state: :revoked, capability_digest: nil} =
+                 Ash.get!(FP004Lab.ExportRequest, export, authorize?: false)
+      end
+
+      assert :ok = FP004Lab.release_hold(c.subject, c.owner, hold)
+      assert {:ok, history} = FP004Lab.history(c.subject, c.credentials)
+      assert Enum.map(history, & &1.id) == Enum.map(siblings, & &1.id)
+
+      {:ok, fresh} = request(c)
+      capability = issued!(FP004Lab.export_generate(c.subject, c.owner, c.credentials, fresh))
+
+      FP004Lab.Fixture.assert_projection!(
+        FP004Lab.export_release(c.subject, c.owner, c.credentials, fresh, capability),
+        siblings
       )
     end
 
