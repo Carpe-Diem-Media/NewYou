@@ -94,7 +94,7 @@ if Mix.env() == :test do
         )
         when is_integer(revision) and revision >= 0 and not is_map_key(saved, :__struct__) do
       with :ok <- PresentedQuestions.validate_complete(subject, binding, locale, saved),
-           true <- String.trim(binding.id) != "" do
+           true <- nonblank_method_id?(binding) do
         {:ok,
          %__MODULE__{
            pin: Map.take(binding, [:id, :version, :digest]),
@@ -108,5 +108,23 @@ if Mix.env() == :test do
     end
 
     def prepare(_, _, _, _, _), do: @unavailable
+
+    @doc "Read the exact fictional saved revision as labels, not IDs or submission state."
+    @spec review(term(), term(), term(), term(), term()) ::
+            {:ok, [{String.t(), String.t()}]} | {:error, :unavailable}
+    def review(subject, binding, locale, revision, %{revision: revision} = saved)
+        when is_integer(revision) and revision >= 0 and not is_map_key(saved, :__struct__) do
+      with {:ok, rows} <- PresentedQuestions.review(subject, binding, locale, saved),
+           true <- nonblank_method_id?(binding) do
+        {:ok, rows}
+      else
+        _ -> @unavailable
+      end
+    end
+
+    def review(_, _, _, _, _), do: @unavailable
+
+    defp nonblank_method_id?(%{id: id}) when is_binary(id), do: String.trim(id) != ""
+    defp nonblank_method_id?(_), do: false
   end
 end
