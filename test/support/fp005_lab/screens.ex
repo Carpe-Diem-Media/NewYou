@@ -104,12 +104,31 @@ defmodule FP005Lab.Screens do
               label="Apply synthetic settlement"
             />
           </section>
-          <h1 :if={@view.role != :commerce}>
+          <section :if={@view.role == :safety} class="card">
+            <h1>{t(@view, "Sample review", "Voorbeeldhersiening")}</h1>
+            <p>
+              {if @view.pending,
+                do:
+                  t(
+                    @view,
+                    "The participant needs a review before submitting again.",
+                    "Hersiening is nodig voordat die deelnemer weer kan indien."
+                  ),
+                else: t(@view, "No review pending.", "Geen hersiening hangende nie.")}
+            </p>
+            <.action
+              :if={@view.pending}
+              view={@view}
+              action="return_intake"
+              label={t(@view, "Request updated information", "Versoek bygewerkte inligting")}
+            />
+          </section>
+          <h1 :if={@view.role not in [:commerce, :safety]}>
             {if @view.role == :participant,
               do: t(@view, "Your sample plan", "Jou voorbeeldplan"),
               else: t(@view, "Content workshop", "Inhoudswerkswinkel")}
           </h1>
-          <p :if={@view.role != :commerce} class="intro">
+          <p :if={@view.role not in [:commerce, :safety]} class="intro">
             {if @view.role == :participant,
               do:
                 t(
@@ -211,6 +230,15 @@ defmodule FP005Lab.Screens do
                 name="rating"
               ><option value="good">{t(@view, "Going well", "Dit gaan goed")}</option><option value="hard">
                 {t(@view, "Finding it hard", "Ek vind dit moeilik")}
+              </option><option
+                :if={@view.status == :active and Map.get(@view, :safety_update, false)}
+                value="concern"
+              >
+                {t(
+                  @view,
+                  "Report a sample safety change",
+                  "Meld ’n voorbeeldverandering in veiligheid aan"
+                )}
               </option></select>
             </div>
             <button type="submit">{t(@view, "Save check-in", "Stoor terugvoer")}</button>
@@ -218,9 +246,7 @@ defmodule FP005Lab.Screens do
           <ul>
             <li :for={entry <- Map.get(@view, :checkins, [])}>
               {if entry.period == :daily, do: t(@view, "Day", "Dag"), else: t(@view, "Week", "Week")}
-              {List.last(String.split(entry.id, ":"))} · {if entry.value == "good",
-                do: t(@view, "Going well", "Dit gaan goed"),
-                else: t(@view, "Finding it hard", "Ek vind dit moeilik")}
+              {List.last(String.split(entry.id, ":"))} · {rating(@view, entry.value)}
             </li>
           </ul>
           <p class="meta">{t(@view, "Check-ins", "Terugvoerinskrywings")}: {@view.entries}</p>
@@ -249,31 +275,91 @@ defmodule FP005Lab.Screens do
               |> DateTime.to_iso8601()}
             </p>
           </div>
-          <form :if={@view.status == :intake} action="/" method="post" data-action="intake">
+          <p :if={@view.status == :professional_review}>
+            {t(
+              @view,
+              "Your sample is waiting for review. Your plan remains unused.",
+              "Jou voorbeeld wag op hersiening. Jou plan bly ongebruik."
+            )}
+          </p>
+          <p :if={@view.status == :incomplete}>
+            {t(
+              @view,
+              "Choose a complete sample to continue.",
+              "Kies ’n volledige voorbeeld om voort te gaan."
+            )}
+          </p>
+          <p :if={@view.status == :intake and not is_nil(Map.get(@view, :draft))}>
+            {t(
+              @view,
+              "Your saved choices are ready to review.",
+              "Jou gestoorde keuses is gereed vir hersiening."
+            )}
+          </p>
+          <form
+            :if={@view.status in [:intake, :incomplete]}
+            action="/"
+            method="post"
+            data-action="intake"
+          >
             <input type="hidden" name="token" value={@view.token} /><input
               type="hidden"
               name="action"
               value="intake"
             />
             <div class="field">
-              <label for="choice">{t(@view, "Choose a sample preference", "Kies 'n voorbeeldvoorkeur")}</label><select
-                id="choice"
-                name="choice"
-              ><option value="a">{t(@view, "Option A", "Opsie A")}</option><option value="b">
-                {t(@view, "Option B", "Opsie B")}
-              </option></select>
+              <label for="choice">{t(@view, "Choose a fictional case", "Kies ’n denkbeeldige geval")}</label>
+              <select id="choice" name="choice">
+                <option
+                  :for={
+                    {value, en, af} <- [
+                      {"a", "A · Eligible", "A · Geskik"},
+                      {"b", "B · General wellness", "B · Algemene welstand"},
+                      {"c", "C · Review required", "C · Hersiening nodig"},
+                      {"d", "D · Missing information", "D · Inligting ontbreek"}
+                    ]
+                  }
+                  value={value}
+                  selected={get_in(@view, [:draft, :choice]) == value}
+                >
+                  {t(@view, en, af)}
+                </option>
+              </select>
             </div>
             <label for="meals">{t(@view, "Meals per day", "Maaltye per dag")}</label>
-            <select id="meals" name="meals"><option value="3">3</option><option value="4">4</option></select>
+            <select id="meals" name="meals"><option
+              :for={n <- ["3", "4"]}
+              value={n}
+              selected={get_in(@view, [:draft, :meals]) == n}
+            >
+              {n}
+            </option></select>
             <label for="exclude">{t(
               @view,
               "Exclude a sample ingredient",
               "Sluit ’n voorbeeldbestanddeel uit"
             )}</label>
             <select id="exclude" name="exclude">
-              <option value="">{t(@view, "None", "Geen")}</option>
-              <option value="oats">{t(@view, "Oats", "Hawermout")}</option>
-              <option value="yogurt">{t(@view, "Yogurt", "Jogurt")}</option>
+              <option
+                :for={
+                  {value, en, af} <- [
+                    {"", "None", "Geen"},
+                    {"oats", "Oats", "Hawermout"},
+                    {"yogurt", "Yogurt", "Jogurt"}
+                  ]
+                }
+                value={value}
+                selected={get_in(@view, [:draft, :excluded]) == value}
+              >
+                {t(@view, en, af)}
+              </option>
+            </select>
+            <label for="stage">{t(@view, "Next step", "Volgende stap")}</label>
+            <select id="stage" name="stage">
+              <option value="submit">
+                {t(@view, "Check the sample", "Kontroleer die voorbeeld")}
+              </option>
+              <option value="save">{t(@view, "Save for later", "Stoor vir later")}</option>
             </select>
             <button type="submit">{t(@view, "Save choice", "Stoor keuse")}</button>
           </form>
@@ -552,11 +638,19 @@ defmodule FP005Lab.Screens do
   defp t(%{locale: :af}, _en, af), do: af
   defp t(_, en, _af), do: en
 
+  defp rating(view, "concern"),
+    do: t(view, "Safety change reported", "Veiligheidsverandering aangemeld")
+
+  defp rating(view, "good"), do: t(view, "Going well", "Dit gaan goed")
+  defp rating(view, "hard"), do: t(view, "Finding it hard", "Ek vind dit moeilik")
+
   defp status(view) do
     {en, af} =
       Map.fetch!(
         %{
           intake: {"Choose preferences", "Kies voorkeure"},
+          incomplete: {"More information needed", "Meer inligting nodig"},
+          professional_review: {"Waiting for review", "Wag op hersiening"},
           ready: {"Ready to generate", "Gereed om te skep"},
           wellness: {"Choose how to continue", "Kies hoe om voort te gaan"},
           delivered: {"Plan ready", "Plan gereed"},

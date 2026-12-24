@@ -28,12 +28,16 @@ defmodule FP005Lab.Workspace do
       editorial: %{workflow.editorial | actors: ctx.staff},
       titles: workflow.titles,
       status: :intake,
+      draft: nil,
+      reviews: [],
+      answer: nil,
       locale: :en,
       editor_locale: :en,
       unit: :kj,
       lifecycle: nil,
       decision: nil,
       protocol_version: 1,
+      review_intent: Ecto.UUID.generate(),
       excluded: [],
       meals: 3,
       superseded: [],
@@ -130,6 +134,23 @@ defmodule FP005Lab.Workspace do
     end)
   end
 
+  def view(ctx, :safety) do
+    WorkspaceStore.run(ctx, :read, fn s, v ->
+      if s.editorial.actors.safety == ctx.staff.safety do
+        {:ok,
+         %{
+           role: :safety,
+           version: v,
+           locale: s.editor_locale,
+           message: nil,
+           pending: s.status == :professional_review
+         }}
+      else
+        {:error, :denied}
+      end
+    end)
+  end
+
   def view(ctx, :commerce) do
     WorkspaceStore.run(ctx, :read, fn s, v ->
       {:ok,
@@ -148,6 +169,7 @@ defmodule FP005Lab.Workspace do
       base = %{
         role: :participant,
         request: s.request,
+        draft: nil,
         version: v,
         locale: s.locale,
         unit: s.unit,
@@ -163,9 +185,17 @@ defmodule FP005Lab.Workspace do
       }
 
       cond do
-        is_nil(s.lifecycle) or s.status == :safety_hold -> {:ok, base}
-        eligible(s, ctx, :purchased) == :ok -> {:ok, participant_plan(base, s)}
-        true -> {:ok, Map.put(%{base | status: :withdrawn}, :repair, repairable?(s))}
+        s.status in [:intake, :incomplete] and not is_nil(s.draft) ->
+          resume_draft(base, s, ctx)
+
+        is_nil(s.lifecycle) or s.status == :safety_hold ->
+          {:ok, base}
+
+        eligible(s, ctx, :purchased) == :ok ->
+          {:ok, participant_plan(base, s)}
+
+        true ->
+          {:ok, Map.put(%{base | status: :withdrawn}, :repair, repairable?(s))}
       end
     end)
   end
@@ -179,6 +209,15 @@ defmodule FP005Lab.Workspace do
         {:error, :denied}
       end
     end)
+  end
+
+  defp resume_draft(base, s, ctx) do
+    with {:ok, basis} <- FP004Lab.fixture_basis(ctx.subject, ctx.health),
+         true <- hash(basis) == s.basis do
+      {:ok, %{base | draft: s.draft}}
+    else
+      _ -> {:error, :denied}
+    end
   end
 
   defp participant_plan(base, s) do
@@ -205,7 +244,7 @@ defmodule FP005Lab.Workspace do
       title: s.titles[library.delivery.pin.shared][s.locale],
       previous: previous(s, s.locale),
       history_count: length(s.history),
-      safety_update: s.protocol_version == 1,
+      safety_update: s.protocol_version in [1, 2],
       credit: s.credit
     })
   end
@@ -234,9 +273,16 @@ defmodule FP005Lab.Workspace do
   def command(ctx, :commerce, v, %{"action" => "settle"}) when is_integer(v), do: settle(ctx, v)
 
   def command(ctx, role, v, %{"action" => action} = params)
-      when is_integer(v) and role in [:participant, :editor, :reviewer, :publisher] do
+      when is_integer(v) and role in [:participant, :editor, :reviewer, :publisher, :safety] do
     WorkspaceStore.run(ctx, v, fn s, _ ->
-      dispatch(role, action, s, ctx, params)
+      # Older disposable snapshots acquire an intent inside the same atomic command.
+      dispatch(
+        role,
+        action,
+        Map.put_new_lazy(s, :review_intent, &Ecto.UUID.generate/0),
+        ctx,
+        params
+      )
     end)
   end
 
@@ -255,6 +301,8 @@ defmodule FP005Lab.Workspace do
       do: {:ok, %{s | editor_locale: toggle(s.editor_locale)}},
       else: {:error, :denied}
   end
+
+  defp dispatch(:safety, "return_intake", s, ctx, _), do: FP005Lab.Intake.return_intake(s, ctx)
 
   defp dispatch(role, action, s, ctx, params) do
     actor = %{id: ctx.staff[role], role: role, scope: ctx.purchase_id}
@@ -275,44 +323,35 @@ defmodule FP005Lab.Workspace do
   defp toggle(:en), do: :af
   defp toggle(:af), do: :en
 
-  defp apply_command(%{status: :intake} = s, ctx, "intake", %{"choice" => choice} = params)
-       when choice in ["a", "b"] do
-    excluded = Map.get(params, "exclude", "")
-    kind = if choice == "a", do: :a, else: :b
-
-    meals = Map.get(params, "meals", "3")
-
-    with true <- meals in ["3", "4"],
-         true <- excluded in ["", "oats", "yogurt"],
-         {:ok, _} <-
-           FP004Lab.write(ctx.subject, ctx.health, Demo.observation_input("synthetic-" <> choice)),
-         {:ok, basis} <- FP004Lab.fixture_basis(ctx.subject, ctx.health),
-         {:ok, d} <-
-           Protocol.evaluate(s.scope, s.owner, 1, kind, :not_requested, s.decision) do
-      request = Ecto.UUID.generate()
-      status = if d.outcome == :eligible_automated, do: :ready, else: :wellness
-
-      {:ok,
-       %{
-         s
-         | status: status,
-           decision: d.id,
-           meals: String.to_integer(meals),
-           excluded: if(excluded == "", do: [], else: [excluded]),
-           basis: hash(basis),
-           request: request,
-           facts:
-             if(status == :ready, do: [fact(:request, request, request) | s.facts], else: s.facts)
-       }}
-    end
-  end
+  defp apply_command(%{status: status} = s, ctx, "intake", params)
+       when status in [:intake, :incomplete],
+       do: FP005Lab.Intake.submit(s, ctx, params)
 
   defp apply_command(%{status: :ready} = s, _, "revise", _) do
     old = Map.take(s, [:request, :basis, :decision, :excluded, :meals])
     {:ok, %{s | status: :intake, request: nil, superseded: [old | s.superseded]}}
   end
 
-  defp apply_command(%{status: :active, protocol_version: 1} = s, ctx, "safety_update", _) do
+  # Health owns the new observation. Take its lock before Protocol, then
+  # commit the referral, restriction and check-in in this same transaction.
+  defp apply_command(
+         %{status: :active, protocol_version: version} = s,
+         ctx,
+         "progress",
+         %{"rating" => "concern"} = p
+       )
+       when version in [1, 2] do
+    with {:ok, held} <- apply_command(s, ctx, "safety_update", %{}),
+         {:ok, %{outcome: :eligible_automated}} <-
+           Protocol.current_locked(s.scope, s.owner, version, s.decision) do
+      progress(held, ctx, p, held.changed_event)
+    else
+      _ -> {:error, :denied}
+    end
+  end
+
+  defp apply_command(%{status: :active, protocol_version: version} = s, ctx, "safety_update", _)
+       when version in [1, 2] do
     with {:ok, basis} <- FP004Lab.fixture_basis(ctx.subject, ctx.health),
          true <- hash(basis) == s.basis,
          {:ok, event} <-
@@ -321,7 +360,14 @@ defmodule FP005Lab.Workspace do
          {:ok, life} <-
            Lifecycle.apply_action(s.lifecycle, :pause, %{plan: s.lifecycle.continuity.current}) do
       {:ok,
-       %{s | status: :safety_hold, changed_event: event.id, basis: hash(basis), lifecycle: life}}
+       %{
+         s
+         | status: :safety_hold,
+           corrected: false,
+           changed_event: event.id,
+           basis: hash(basis),
+           lifecycle: life
+       }}
     end
   end
 
@@ -343,25 +389,28 @@ defmodule FP005Lab.Workspace do
   defp apply_command(%{status: :safety_hold, corrected: false}, _, "recheck", _),
     do: {:error, :correction_required}
 
-  # A distinct second TEST protocol decision is needed before manual resume.
+  # Every correction needs its own current TEST decision before manual resume.
   defp apply_command(%{status: :safety_hold} = s, ctx, "recheck", _) do
     with {:ok, basis} <- FP004Lab.fixture_basis(ctx.subject, ctx.health),
          true <- hash(basis) == s.basis,
          {:ok, events} <- FP004Lab.history(ctx.subject, ctx.health),
          %{kind: :correction, parent_id: parent, value: "synthetic-a"}
          when parent == s.changed_event <- List.last(events),
-         {:ok, _} <- Protocol.current_locked(s.scope, s.owner, 1, s.decision),
-         :ok <-
-           Protocol.approve(
-             s.scope,
-             s.owner,
-             2,
-             DateTime.add(DateTime.utc_now(), 3600)
-           ),
-         :ok <- Protocol.activate(s.scope, s.owner, 2),
          {:ok, %{outcome: :eligible_automated} = d} <-
-           Protocol.evaluate(s.scope, s.owner, 2, :a, :not_requested) do
-      {:ok, %{s | status: :paused, decision: d.id, protocol_version: 2}}
+           Protocol.reassess_fixture(
+             {ctx.subject, ctx.health},
+             {s.scope, s.owner, s.protocol_version},
+             {s.review_intent, s.decision, :a},
+             :recover
+           ) do
+      {:ok,
+       %{
+         s
+         | status: :paused,
+           decision: d.id,
+           protocol_version: d.version,
+           review_intent: Ecto.UUID.generate()
+       }}
     end
   end
 
@@ -545,30 +594,7 @@ defmodule FP005Lab.Workspace do
 
   defp transition(s, ctx, "progress", %{"rating" => rating} = input)
        when rating in ["good", "hard"] and s.status in [:active, :paused] do
-    {period, day} =
-      case Map.get(input, "period", "daily") do
-        "weekly" -> {:weekly, Date.beginning_of_week(Date.utc_today())}
-        "daily" -> {:daily, Date.utc_today()}
-        _ -> {:invalid, Date.utc_today()}
-      end
-
-    entry = %{id: "#{period}:#{Date.to_iso8601(day)}", period: period, value: rating}
-
-    params = %{
-      entry: entry,
-      actor: ctx.subject,
-      authority: %{right: ctx.health.right, purpose: true, access: true},
-      referral: :accepted
-    }
-
-    with {:ok, life} <- Lifecycle.apply_action(s.lifecycle, :progress, params) do
-      facts =
-        if life == s.lifecycle,
-          do: s.facts,
-          else: [fact(:action, s.request, Ecto.UUID.generate()) | s.facts]
-
-      {:ok, %{s | lifecycle: life, facts: facts}}
-    end
+    progress(s, ctx, input, nil)
   end
 
   defp transition(s, _, action, _) when action in ["activate", "pause", "resume"] do
@@ -620,5 +646,36 @@ defmodule FP005Lab.Workspace do
   end
 
   defp transition(_, _, _, _), do: {:error, :denied}
+
+  defp progress(s, ctx, %{"rating" => rating} = input, referral) do
+    {period, day} =
+      case Map.get(input, "period", "daily") do
+        "weekly" -> {:weekly, Date.beginning_of_week(Date.utc_today())}
+        "daily" -> {:daily, Date.utc_today()}
+        _ -> {:invalid, Date.utc_today()}
+      end
+
+    plan = Base.url_encode64(s.lifecycle.continuity.current, padding: false)
+    id = if referral, do: "referral:#{referral}", else: plan
+    entry = %{id: "#{id}:#{period}:#{Date.to_iso8601(day)}", period: period, value: rating}
+    entry = if referral, do: Map.put(entry, :health_fact, referral), else: entry
+
+    params = %{
+      entry: entry,
+      actor: ctx.subject,
+      authority: %{right: ctx.health.right, purpose: true, access: true},
+      referral: :accepted
+    }
+
+    with {:ok, life} <- Lifecycle.apply_action(s.lifecycle, :progress, params) do
+      facts =
+        if life == s.lifecycle,
+          do: s.facts,
+          else: [fact(:action, s.request, Ecto.UUID.generate()) | s.facts]
+
+      {:ok, %{s | lifecycle: life, facts: facts}}
+    end
+  end
+
   defp hash(value), do: :crypto.hash(:sha256, :erlang.term_to_binary(value, [:deterministic]))
 end

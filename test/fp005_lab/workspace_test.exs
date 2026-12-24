@@ -15,6 +15,122 @@ if System.get_env("FP005_WORKSPACE") == "1" do
         ctx = Demo.start()
 
         case System.get_env("FP005_CASE") do
+          "reassessments" ->
+            repeat_assessment(ctx)
+            retained_concern(ctx, 15)
+
+          "routes" ->
+            assert {:ok, 1} =
+                     Workspace.command(ctx, :participant, 0, %{
+                       "action" => "intake",
+                       "choice" => "d",
+                       "meals" => "4",
+                       "stage" => "save"
+                     })
+
+            assert {:ok, %{status: :intake, draft: %{choice: "d", meals: "4"}}} =
+                     Workspace.view(ctx, :participant)
+
+            assert {:error, _} =
+                     Workspace.command(ctx, :participant, 1, %{"action" => "generate"})
+
+            assert {:ok, 2} =
+                     Workspace.command(ctx, :participant, 1, %{
+                       "action" => "intake",
+                       "choice" => "d"
+                     })
+
+            assert {:ok, %{status: :incomplete, days: []}} = Workspace.view(ctx, :participant)
+            assert {:error, _} = Workspace.command(ctx, :participant, 2, %{"action" => "refund"})
+
+            assert {:ok, 3} =
+                     Workspace.command(ctx, :participant, 2, %{
+                       "action" => "intake",
+                       "choice" => "c"
+                     })
+
+            assert {:ok, %{status: :professional_review, days: []}} =
+                     Workspace.view(ctx, :participant)
+
+            assert {:error, _} =
+                     Workspace.command(ctx, :participant, 3, %{
+                       "action" => "intake",
+                       "choice" => "a"
+                     })
+
+            assert {:error, _} =
+                     Workspace.command(ctx, :reviewer, 3, %{"action" => "return_intake"})
+
+            assert {:ok, %{pending: true}} = Workspace.view(ctx, :safety)
+            assert {:ok, 4} = Workspace.command(ctx, :safety, 3, %{"action" => "return_intake"})
+
+            assert {:error, _} =
+                     Workspace.command(ctx, :participant, 4, %{"action" => "generate"})
+
+            assert {:ok, 0} = Ash.count(NewYou.Entitlements.LabFulfilment, authorize?: false)
+
+            assert {:ok, 5} =
+                     Workspace.command(ctx, :participant, 4, %{
+                       "action" => "intake",
+                       "choice" => "a",
+                       "meals" => "4"
+                     })
+
+            assert {:ok, 6} = Workspace.command(ctx, :participant, 5, %{"action" => "generate"})
+            assert {:ok, %{days: days}} = Workspace.view(ctx, :participant)
+            assert Enum.all?(days, &(length(&1.meals) == 4))
+            assert {:ok, 7} = Workspace.command(ctx, :participant, 6, %{"action" => "activate"})
+
+            concern = %{"action" => "progress", "rating" => "concern"}
+            assert {:ok, before_check} = NewYou.FP004Lab.history(ctx.subject, ctx.health)
+
+            assert {:error, :invalid_entry} =
+                     Workspace.command(
+                       ctx,
+                       :participant,
+                       7,
+                       Map.put(concern, "period", "invalid")
+                     )
+
+            assert {:ok, ^before_check} = NewYou.FP004Lab.history(ctx.subject, ctx.health)
+
+            assert {:ok, %{status: :active, entries: 0, version: 7}} =
+                     Workspace.view(ctx, :participant)
+
+            assert {:ok, 8} = Workspace.command(ctx, :participant, 7, concern)
+            assert {:error, :stale} = Workspace.command(ctx, :participant, 7, concern)
+
+            assert {:ok, %{status: :safety_hold, days: [], entries: 0}} =
+                     Workspace.view(ctx, :participant)
+
+            assert {:error, _} = Workspace.command(ctx, :participant, 8, %{"action" => "resume"})
+
+            assert {:ok, 9} =
+                     Workspace.command(ctx, :participant, 8, %{"action" => "correct_observation"})
+
+            assert {:ok, 10} = Workspace.command(ctx, :participant, 9, %{"action" => "recheck"})
+            assert {:ok, %{status: :paused, entries: 1}} = Workspace.view(ctx, :participant)
+            assert {:ok, 11} = Workspace.command(ctx, :participant, 10, %{"action" => "resume"})
+            assert {:ok, 12} = Workspace.command(ctx, :participant, 11, %{"action" => "reassess"})
+
+            assert {:ok, 13} =
+                     Workspace.command(ctx, :participant, 12, %{"action" => "regenerate"})
+
+            assert {:ok, 14} =
+                     Workspace.command(ctx, :participant, 13, %{
+                       "action" => "progress",
+                       "rating" => "good"
+                     })
+
+            assert {:ok, %{entries: 2, request: request}} = Workspace.view(ctx, :participant)
+
+            assert :ok =
+                     NewYou.FP004Lab.withdraw(ctx.subject, ctx.health_owner, ctx.health.purpose)
+
+            assert {:error, _} = Workspace.recover(ctx, request)
+            assert {:error, _} = Workspace.usage(ctx)
+            assert {:ok, %{days: [], entries: 0}} = Workspace.view(ctx, :participant)
+
           "publication" ->
             assert {:ok, 1} =
                      Workspace.command(ctx, :participant, 0, %{
@@ -377,6 +493,100 @@ if System.get_env("FP005_WORKSPACE") == "1" do
             exercise(ctx)
         end
       end)
+    end
+
+    # All operations are ordinary consecutive TEST requests with fictional choices.
+    # Inspect owner receipts, not the participant's screen label, for freshness.
+    defp repeat_assessment(ctx) do
+      submit = fn version, choice ->
+        Workspace.command(ctx, :participant, version, %{"action" => "intake", "choice" => choice})
+      end
+
+      assert {:ok, 1} = submit.(0, "d")
+      assert {:ok, 2} = submit.(1, "c")
+      assert {:ok, 3} = Workspace.command(ctx, :safety, 2, %{"action" => "return_intake"})
+      assert {:ok, 4} = submit.(3, "d")
+      assert {:ok, %{status: :incomplete}} = Workspace.view(ctx, :participant)
+      assert {:ok, 5} = submit.(4, "a")
+      assert {:ok, 6} = Workspace.command(ctx, :participant, 5, %{"action" => "generate"})
+      assert {:ok, 7} = Workspace.command(ctx, :participant, 6, %{"action" => "activate"})
+
+      for {v, period, count} <- [{7, "daily", 1}, {11, "weekly", 2}] do
+        assert {:ok, %{status: :active, safety_update: true}} = Workspace.view(ctx, :participant)
+
+        assert {:ok, concern} =
+                 Workspace.command(ctx, :participant, v, %{
+                   "action" => "progress",
+                   "rating" => "concern",
+                   "period" => period
+                 })
+
+        assert {:ok, %{status: :safety_hold, corrected: false}} =
+                 Workspace.view(ctx, :participant)
+
+        assert {:error, :correction_required} =
+                 Workspace.command(ctx, :participant, concern, %{"action" => "recheck"})
+
+        assert {:ok, corrected} =
+                 Workspace.command(ctx, :participant, concern, %{
+                   "action" => "correct_observation"
+                 })
+
+        assert {:ok, checked} =
+                 Workspace.command(ctx, :participant, corrected, %{"action" => "recheck"})
+
+        assert {:ok, %{status: :paused, entries: ^count}} = Workspace.view(ctx, :participant)
+
+        assert {:ok, resumed} =
+                 Workspace.command(ctx, :participant, checked, %{"action" => "resume"})
+
+        assert resumed == v + 4
+      end
+
+      assert {:ok, rows} = NewYou.FP004Lab.Protocol.history(ctx.scope, ctx.owner)
+
+      assert Enum.frequencies_by(rows, &{&1.version, &1.fixture_case}) ==
+               %{{1, :d} => 2, {1, :c} => 1, {1, :a} => 1, {2, :a} => 2}
+
+      assert length(Enum.uniq_by(rows, & &1.id)) == 6
+      assert length(Enum.uniq_by(rows, & &1.review_operation)) == 6
+    end
+
+    # The safety hold and fresh decision apply to a corrected purchase that
+    # remains usable after a different edition is published and withdrawn.
+    defp retained_concern(ctx, version) do
+      act = fn role, v, params ->
+        assert {:ok, next} = Workspace.command(ctx, role, v, params)
+        next
+      end
+
+      release(ctx, version, "correct", "Corrected", "Reggestel")
+      assert {:ok, %{status: :withdrawn, repair: true}} = Workspace.view(ctx, :participant)
+      repaired = act.(:participant, version + 4, %{"action" => "repair"})
+      release(ctx, repaired, "publish", "Unrelated", "Onverwant")
+      withdrawn = act.(:publisher, repaired + 4, %{"action" => "withdraw"})
+
+      assert {:ok, %{status: :active, title: "Corrected", entries: 2}} =
+               Workspace.view(ctx, :participant)
+
+      held = act.(:participant, withdrawn, %{"action" => "progress", "rating" => "concern"})
+      assert {:ok, %{status: :safety_hold, days: []}} = Workspace.view(ctx, :participant)
+
+      assert {:error, :denied} =
+               Workspace.command(ctx, :participant, held, %{"action" => "resume"})
+
+      corrected = act.(:participant, held, %{"action" => "correct_observation"})
+      checked = act.(:participant, corrected, %{"action" => "recheck"})
+      assert {:ok, %{status: :paused, entries: 3}} = Workspace.view(ctx, :participant)
+      act.(:participant, checked, %{"action" => "resume"})
+
+      assert {:ok, %{status: :active, title: "Corrected", days: days, history_count: 2}} =
+               Workspace.view(ctx, :participant)
+
+      assert length(days) == 7
+      assert {:ok, rows} = NewYou.FP004Lab.Protocol.history(ctx.scope, ctx.owner)
+      assert Enum.count(rows, &(&1.version == 2 and &1.fixture_case == :a)) == 3
+      assert length(Enum.uniq_by(rows, & &1.review_operation)) == 7
     end
 
     defp release(ctx, version, action, en, af) do
