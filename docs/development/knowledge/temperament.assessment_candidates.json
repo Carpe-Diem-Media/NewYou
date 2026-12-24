@@ -11,7 +11,7 @@
     "WELL-369"
   ],
   "implementation_revision": {
-    "git_sha": "46a35abea034637b1036380a7be04b406a65ca2e",
+    "git_sha": "c9c0dff44f3003a21d1f7a3e7e0d6814de4ab4d1",
     "semantics": "FP-003 VS-02 T01 through T03. Synthetic TEST only. The operator can inspect and act on exact versions. A disclosure admission records no participant use or delivery confirmation. WELL-365 also provides inert unit counting for pinned neutral packages, independent of operator and participant runtime. WELL-366 provides inert revision-checked editing of a pinned neutral package. WELL-369 provides an unmounted, in-memory bilingual wording preview; it grants no authority. The unmounted editor preserves untouched prompt and option bytes across native form newline normalization."
   },
   "authoritative_domain": "Temperament",
