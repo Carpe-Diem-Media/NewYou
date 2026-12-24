@@ -6,7 +6,7 @@
     "WELL-436"
   ],
   "implementation_revision": {
-    "git_sha": "e9dd617cc0e5538ba48f38bbee6bb1d3137de0c0",
+    "git_sha": "4fc03fda789b4fc493015f8836e0b36c88c5a633",
     "semantics": "Overlay and TEST fixtures only. The exact published #467 correction supplies neutral provenance; no ranked score chooses a recipe. The catalogue owns initial fixture selection. No changes to application code or production migrations."
   },
   "authoritative_domain": "Plans & Nutrition owns the plan. The disposable WorkspaceStore records the fixture journey.",
@@ -391,7 +391,7 @@
       "id": "review",
       "path": "test/fp345_lab/connected_test.exs",
       "symbol": "def attach(ctx, version, id, revision)",
-      "sha256": "47394cd71a01a5f2ceaab84ec20e46a1fa3cb50483d69db00964be743305f8e9"
+      "sha256": "d0bf9d65edb90bd3cc93016825334953dd3f90fa5bd24dfaa4105116870458ad"
     },
     {
       "id": "inputs",
@@ -451,7 +451,7 @@
       "id": "journeys",
       "path": "test/fp345_lab/connected_test.exs",
       "symbol": "defmodule FP345Lab.",
-      "sha256": "47394cd71a01a5f2ceaab84ec20e46a1fa3cb50483d69db00964be743305f8e9"
+      "sha256": "d0bf9d65edb90bd3cc93016825334953dd3f90fa5bd24dfaa4105116870458ad"
     }
   ]
 }
