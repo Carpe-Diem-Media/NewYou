@@ -6,11 +6,12 @@
   "implementing_tickets": [
     "WELL-336",
     "WELL-341",
-    "WELL-345"
+    "WELL-345",
+    "WELL-368"
   ],
   "implementation_revision": {
-    "git_sha": "464d279ba3a932fa6b69a75db32a65f5f66de52f",
-    "semantics": "FP-003 VS-03 T01\u2013T03. TEST only. DEC-330/331 preserve the original deadline and leave ordinary refunds open after first save."
+    "git_sha": "3338465131d7651480461257b6692e2e5da714c5",
+    "semantics": "FP-003 VS-03 T01\u2013T03. TEST only. DEC-330/331 preserve the original deadline and leave ordinary refunds open after first save. WELL-368 adds a structural selection check against the same pinned presentation; it is not submission."
   },
   "sources": [
     {
@@ -143,7 +144,7 @@
       "id": "progress",
       "path": "lib/new_you/temperament/progress.ex",
       "symbol": "def save",
-      "sha256": "491efc719b342efc05a37d96bced6cd158c5ff95776789a689199e7fbb0fc1be"
+      "sha256": "d796d5e1a38b339c9d5ec2e3f1cabf3b120559c5c074f675d7903b42e750c6a5"
     },
     {
       "id": "right",
@@ -246,6 +247,18 @@
       "path": "test/proof/well345_participant_disabled.exs",
       "symbol": "NewYouWeb.AssessmentJourneyLive",
       "sha256": "def3dbfebacf935f23572efbb1a15fa77b8c7371ee4a9b2bbc665022ef8683bd"
+    },
+    {
+      "id": "presented",
+      "path": "lib/new_you/temperament/presented_questions.ex",
+      "symbol": "def validate_complete",
+      "sha256": "bc9a9e0377c6ff43044857a8617d4851bb76b2299ebc7318d71adf713cad06d5"
+    },
+    {
+      "id": "presented_test",
+      "path": "test/new_you/temperament/presented_questions_test.exs",
+      "symbol": "the saved locale and exact owner binding",
+      "sha256": "0bf3a9b56a38cff220f882bb0943ab42be2662e6be102f0491860900edbddf9f"
     }
   ],
   "collaborating_domains": [
@@ -567,6 +580,34 @@
         "credit",
         "pin"
       ]
+    },
+    {
+      "module": "NewYou.Temperament.PresentedQuestions",
+      "function": "validate_complete",
+      "arity": 4,
+      "visibility": "internal",
+      "arguments": [
+        "Synthetic neutral package",
+        "Independently trusted owner binding",
+        "Owner-pinned locale",
+        "Server-read progress with its original binding, locale and answers"
+      ],
+      "returns": [
+        ":ok",
+        "{:error, :unavailable}"
+      ],
+      "side_effects": [
+        "None. No read, write, score, report, submission or delivery."
+      ],
+      "caller_constraints": [
+        "TEST only; a caller must separately recheck current owner authority. A matching presentation is not authorization or acceptance."
+      ],
+      "source_ids": [
+        "presented",
+        "progress",
+        "pin",
+        "presented_test"
+      ]
     }
   ],
   "tests": [
@@ -731,6 +772,22 @@
       "source_ids": [
         "participant_exclusion",
         "participant_route"
+      ]
+    },
+    {
+      "path": "test/new_you/temperament/presented_questions_test.exs",
+      "cases": [
+        "Exact semantic IDs and locale",
+        "Feedback separation and completeness",
+        "Wrong option, locale, binding, version or digest",
+        "Exact q2 then q1 order and all 16 fictional option ID and label pairs across EN and AF"
+      ],
+      "proves": "Progress checks the candidate ID and digest, then uses PresentedQuestions.render with the saved locale. The existing participant screen uses the same ordered projection. The pure test checks both languages and requires one valid fictional answer per scored question. No submission is accepted.",
+      "limits": "Pure structural preparation, no freeze or submission authority.",
+      "source_ids": [
+        "presented",
+        "presented_test",
+        "progress"
       ]
     }
   ],
@@ -1217,6 +1274,7 @@
     "FI-02/AC-002 and FI-03/AC-003 have participant evidence for stale tabs, replacement attempts, the gift payer and purpose denial. FI-06/AC-008 has independent database contention, lost reply and separate-BEAM browser resume. FI-07/AC-010 and FI-08/AC-012 have ordinary input rejection, the original claim and an absent final-submit route. FI-09/AC-023 and FI-12/AC-041 have original-deadline, expiry and repeated Home reads. FI-10/AC-034 uses the approved WELL-345 v0.2 table and the two browser locales. FI-13/AC-043 checks synthetic question and option identifiers in captured logs, Bandit participant request diagnostics and connected events on the initial and recovery BEAMs. The initial run includes validation, rejection, retry, unavailable reads and recovery. The fresh BEAM checks participant requests and Back before reporting by exit status. Chrome checks console text and request and navigation URLs. LiveView tests check missing and foreign choices alongside a valid save. These scoped checks do not cover external exporters or every possible payload. FI-18/AC-074 covers partial resume and the absent submission route.",
     "T03-07 checks HTTP and connected Home and direct entry for an unrelated account with no draft and the nonrecipient gift payer. Invalid owner sessions and a closed Account redirect to sign-in. The eligible owner can still resume after other sessions lose access. FI-11/AC-036 also checks both routes after synthetic completed-deletion suppression. The fixture establishes suppression only. Account deletion itself remains unverified.",
     "FI-04/AC-006 checks a stale Start after retirement and continued access to the original saved binding. FI-05/AC-007 checks that a selected declaration and plan alone expose no digital assessment or attempt and leave the profile and rights unchanged. FI-14/AC-061 checks that a verified recovery hold shows generic unavailability and preserves the saved attempt and claim. Ordinary expiry has distinct confirmed copy.",
-    "T02 attempts tests retain the owner proofs for retirement ordering and replay, malformed admission, withdrawal and suppression cleanup, recovery preservation and exact expiry. FI-01/AC-001, FI-15/AC-066, FI-16/AC-069 and FI-17/AC-070 retain their owner-level eligibility, feedback and inbox requirements. FI-19/AC-082 requires a separate independent receipt on the exact candidate."
+    "T02 attempts tests retain the owner proofs for retirement ordering and replay, malformed admission, withdrawal and suppression cleanup, recovery preservation and exact expiry. FI-01/AC-001, FI-15/AC-066, FI-16/AC-069 and FI-17/AC-070 retain their owner-level eligibility, feedback and inbox requirements. FI-19/AC-082 requires a separate independent receipt on the exact candidate.",
+    "WELL-368 checks a current pinned synthetic presentation, not a historical snapshot or proof of an accepted submission. The future owner must recheck attempt, revision, deadline, claim, purpose and access, and atomically freeze with the durable report obligation; no new route or official scoring is enabled."
   ]
 }
