@@ -24,6 +24,7 @@ defmodule NewYou.FP004Lab do
   """
   alias NewYou.FP004Lab.{
     Authority,
+    DeletionInventory,
     DeletionRequest,
     Event,
     ExportRequest,
@@ -865,12 +866,15 @@ defmodule NewYou.FP004Lab do
     with :ok <- revoke_exports(a.subject_id),
          {:ok, request} <- start_execution(request, now),
          {:ok, all} <- events(a.subject_id),
-         :ok <- delete_families(a.subject_id, all),
+         {:ok, registered} <- representations(a.subject_id),
+         {:ok, plan} <-
+           DeletionInventory.plan(request, all, registered, &policy(a.subject_id, &1)),
+         :ok <- delete_families(a.subject_id, plan),
          {:ok, verified} <- events(a.subject_id),
          {:ok, copies} <- representations(a.subject_id) do
       # Check persisted evidence, not the return value of a disposition command.
       if request.confirmed_version == request.inventory_version and
-           ids(verified) == request.event_ids and ids(copies) == request.copy_ids and
+           DeletionInventory.matches?(request, verified, copies) and
            Enum.all?(copies, &retired_copy?(&1, request)) and verified_families?(a, verified) do
         Ash.update!(request, %{state: :completed, completed_at: now},
           action: :change,
@@ -882,6 +886,9 @@ defmodule NewYou.FP004Lab do
       else
         {:ok, :pending}
       end
+    else
+      :pending -> {:ok, :pending}
+      {:error, _} = error -> error
     end
   end
 
@@ -944,11 +951,9 @@ defmodule NewYou.FP004Lab do
 
   defp start_execution(request, _), do: {:ok, request}
 
-  defp delete_families(subject, all) do
-    all
-    |> Enum.filter(&(&1.kind == :observation and is_nil(&1.parent_id)))
-    |> Enum.reduce_while(:ok, fn root, :ok ->
-      case delete_family(subject, root) do
+  defp delete_families(subject, plan) do
+    Enum.reduce_while(plan, :ok, fn {root, policy}, :ok ->
+      case delete_family(subject, root, policy) do
         :ok -> {:cont, :ok}
         {:ok, :deferred} -> {:cont, :ok}
         error -> {:halt, error}
@@ -956,19 +961,11 @@ defmodule NewYou.FP004Lab do
     end)
   end
 
-  # Never replay destructive work over an erased root. If final verification
-  # finds inconsistent descendants, leave the request pending. Controlled
-  # fixture repair must verify policy and holds, correct only the descendants
-  # without restoring erased values, then retry the same request.
-  defp delete_family(_, %Event{disposition: :disposed}), do: :ok
-
-  defp delete_family(subject, root) do
+  defp delete_family(subject, root, policy) do
     with {:ok, members} <- family(subject, root.id),
-         {:ok, %Policy{} = policy} <- policy(subject, root.id),
          {:ok, holds} <- holds(subject, root.id) do
       apply_disposition(members, policy, holds)
     else
-      {:ok, nil} -> {:ok, :deferred}
       _ -> {:error, :inventory_failed}
     end
   end
