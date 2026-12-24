@@ -15,6 +15,25 @@ let step = "launch";
       if(res.status()!==200) console.log("status=",res.status());
       assert.equal(res.status(),200);
     }
+    if(process.env.FP005_CASE==="browser_infeasible"){
+      await page.goto(participant);
+      await page.selectOption('#exclude','both');
+      await act(page,'intake');
+      await act(page,'generate');
+      assert.match(await page.locator('.status').textContent(),/No sample matches/);
+      assert.equal(await page.locator('.day, [data-action=generate]').count(),0);
+      await act(page,'switch_locale');
+      assert.match(await page.locator('.status').textContent(),/Geen voorbeeld pas/);
+      await act(page,'revise');
+      assert.equal(await page.inputValue('#exclude'),'both');
+      await page.selectOption('#exclude','oats');
+      await act(page,'intake');
+      await act(page,'generate');
+      assert.equal(await page.locator('.day').count(),7);
+      assert.equal(await page.locator('[data-action=refund]').count(),0);
+      console.log("PASS: bilingual infeasible selection, preserved choices and revised delivery");
+      return;
+    }
     if(process.env.FP005_CASE==="browser_routes"){
       await page.goto(participant);
       await page.selectOption('#choice','d');

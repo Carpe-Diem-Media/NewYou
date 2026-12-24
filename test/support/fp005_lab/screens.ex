@@ -345,7 +345,8 @@ defmodule FP005Lab.Screens do
                   {value, en, af} <- [
                     {"", "None", "Geen"},
                     {"oats", "Oats", "Hawermout"},
-                    {"yogurt", "Yogurt", "Jogurt"}
+                    {"yogurt", "Yogurt", "Jogurt"},
+                    {"both", "Oats and yogurt", "Hawermout en jogurt"}
                   ]
                 }
                 value={value}
@@ -365,7 +366,7 @@ defmodule FP005Lab.Screens do
           </form>
           <div class="actions">
             <.action
-              :if={@view.status == :ready}
+              :if={@view.status in [:ready, :delayed, :generation_error, :unfulfillable]}
               view={@view}
               action="revise"
               label={t(@view, "Change choices", "Verander keuses")}
@@ -442,7 +443,16 @@ defmodule FP005Lab.Screens do
               secondary={true}
             />
             <.action
-              :if={@view.status in [:ready, :wellness]}
+              :if={
+                @view.status in [
+                  :ready,
+                  :wellness,
+                  :generating,
+                  :delayed,
+                  :generation_error,
+                  :unfulfillable
+                ]
+              }
               view={@view}
               action="refund"
               label={t(@view, "Request refund", "Versoek terugbetaling")}
@@ -652,6 +662,16 @@ defmodule FP005Lab.Screens do
           incomplete: {"More information needed", "Meer inligting nodig"},
           professional_review: {"Waiting for review", "Wag op hersiening"},
           ready: {"Ready to generate", "Gereed om te skep"},
+          generating: {"Preparing your plan", "Jou plan word voorberei"},
+          delayed:
+            {"Your plan is delayed. Your purchase is still available.",
+             "Jou plan is vertraag. Jou aankoop is steeds beskikbaar."},
+          generation_error:
+            {"We couldn’t complete your plan. Your purchase is still available.",
+             "Ons kon nie jou plan voltooi nie. Jou aankoop is steeds beskikbaar."},
+          unfulfillable:
+            {"No sample matches your choices. Your purchase is still available.",
+             "Geen voorbeeld pas by jou keuses nie. Jou aankoop is steeds beskikbaar."},
           wellness: {"Choose how to continue", "Kies hoe om voort te gaan"},
           delivered: {"Plan ready", "Plan gereed"},
           active: {"Active", "Aktief"},
