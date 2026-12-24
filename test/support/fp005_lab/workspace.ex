@@ -39,7 +39,13 @@ defmodule FP005Lab.Workspace do
       basis: nil,
       entitlement: :held,
       request: nil,
+      facts: [],
       refund: nil,
+      election:
+        FP005Lab.EarlyElection.new(
+          ctx.grant,
+          {:plan_allocation, :zar, ctx.correction.fields.amount_minor}
+        ),
       menus: %{},
       history: [],
       credit: nil,
@@ -101,6 +107,30 @@ defmodule FP005Lab.Workspace do
     end)
   end
 
+  # Synthetic per-purchase counts only. No entry value or subject leaves this projection.
+  def usage(ctx) do
+    WorkspaceStore.run(ctx, :read, fn s, _ ->
+      with true <- s.status in [:delivered, :active, :paused],
+           :ok <- eligible(s, ctx, :purchased) do
+        FP005Lab.Evidence.export(s.facts, true, &counts/1)
+      end
+    end)
+  end
+
+  defp counts(report) do
+    {:ok,
+     %{
+       definition: report.definition,
+       numerator: report.numerator,
+       denominator: report.denominator,
+       attempts: length(report.attempts),
+       deliveries: length(report.delivered),
+       actions: length(report.actions)
+     }}
+  end
+
+  defp fact(kind, request, id), do: %{kind: kind, request: request, id: id, day: Date.utc_today()}
+
   def view(ctx, :commerce) do
     WorkspaceStore.run(ctx, :read, fn s, v ->
       {:ok,
@@ -137,6 +167,8 @@ defmodule FP005Lab.Workspace do
       unit: s.unit,
       status: if(participant, do: s.status, else: :editorial),
       days: [],
+      checkins: [],
+      deadline: if(participant and s.election.window != nil, do: elem(s.election.window, 1)),
       entries: 0,
       revision: s.editorial.revision,
       published: s.editorial.current != nil,
@@ -160,23 +192,42 @@ defmodule FP005Lab.Workspace do
       for d <- menu,
           do: %{day: d.day, meals: Enum.map(d.meals, & &1.name[s.locale]), energy: d.energy.value}
 
-    %{
-      base
-      | days: days,
-        entries: map_size(library.entries),
-        title: s.titles[library.delivery.pin.shared][s.locale],
-        previous: previous(s, s.locale),
-        history_count: length(s.history),
-        safety_update: s.protocol_version == 1,
-        credit: s.credit
-    }
+    Map.merge(base, %{
+      days: days,
+      checkins: library.entries |> Map.values() |> Enum.sort_by(& &1.id),
+      entries: map_size(library.entries),
+      title: s.titles[library.delivery.pin.shared][s.locale],
+      previous: previous(s, s.locale),
+      history_count: length(s.history),
+      safety_update: s.protocol_version == 1,
+      credit: s.credit
+    })
+  end
+
+  # Only the test clock can supply an instant. Browser parameters never set time.
+  def expire(ctx, version, instant) do
+    WorkspaceStore.run(ctx, version, fn
+      %{status: :wellness} = s, _ ->
+        case FP005Lab.EarlyElection.observe(s.election, ctx.grant, :prove_expiry, instant) do
+          {:ok, %{obligation: {:refund_original_plan_allocation, _, _}} = election} ->
+            refund(%{s | election: election}, ctx)
+
+          _ ->
+            {:error, :not_due}
+        end
+
+      _, _ ->
+        {:error, :denied}
+    end)
   end
 
   def command(ctx, :commerce, v, %{"action" => "settle"}) when is_integer(v), do: settle(ctx, v)
 
   def command(ctx, role, v, %{"action" => action} = params)
       when is_integer(v) and role in [:participant, :editor, :reviewer, :publisher] do
-    WorkspaceStore.run(ctx, v, fn s, _ -> dispatch(role, action, s, ctx, params) end)
+    WorkspaceStore.run(ctx, v, fn s, version ->
+      dispatch(role, action, s, Map.put(ctx, :write_version, version + 1), params)
+    end)
   end
 
   def command(_, _, _, _), do: {:error, :invalid}
@@ -194,11 +245,11 @@ defmodule FP005Lab.Workspace do
 
   defp dispatch(:editor, "save", s, _, params), do: edit(s, "save", params)
 
-  defp dispatch(:reviewer, action, s, _, params) when action in ["approve_en", "approve_af"],
-    do: edit(s, action, params)
+  defp dispatch(:reviewer, a, s, _, params) when a in ["approve_en", "approve_af"],
+    do: edit(s, a, params)
 
-  defp dispatch(:publisher, action, s, _, params) when action in ["publish", "withdraw"],
-    do: edit(s, action, params)
+  defp dispatch(:publisher, a, s, _, params) when a in ["publish", "withdraw"],
+    do: edit(s, a, params)
 
   defp dispatch(_, _, _, _, _), do: {:error, :denied}
 
@@ -272,6 +323,7 @@ defmodule FP005Lab.Workspace do
          {:ok, basis} <- FP004Lab.fixture_basis(ctx.subject, ctx.health),
          {:ok, d} <-
            Protocol.evaluate(s.scope, s.owner, 1, kind, :not_requested, s.decision) do
+      request = Ecto.UUID.generate()
       status = if d.outcome == :eligible_automated, do: :ready, else: :wellness
 
       {:ok,
@@ -281,7 +333,9 @@ defmodule FP005Lab.Workspace do
            decision: d.id,
            excluded: if(excluded == "", do: [], else: [excluded]),
            basis: hash(basis),
-           request: Ecto.UUID.generate()
+           request: request,
+           facts:
+             if(status == :ready, do: [fact(:request, request, request) | s.facts], else: s.facts)
        }}
     end
   end
@@ -341,23 +395,34 @@ defmodule FP005Lab.Workspace do
 
   defp apply_command(%{status: :safety_hold}, _, _, _), do: {:error, :denied}
 
-  defp apply_command(%{status: :wellness} = s, _, "retain", _), do: {:ok, %{s | status: :intake}}
+  defp apply_command(%{status: :wellness} = s, ctx, action, _)
+       when action in ["retain", "refund", "acknowledge"] do
+    event =
+      case action do
+        "acknowledge" -> {:notice, :authenticated_acknowledgement, true, true}
+        "retain" -> {:elect, :retain}
+        "refund" -> {:elect, :request_refund}
+      end
 
-  defp apply_command(%{status: status, entitlement: :held} = s, ctx, "refund", _)
-       when status in [:ready, :wellness] do
-    {:ok,
-     %{
-       s
-       | status: :refund_pending,
-         refund: %{
-           id: Ecto.UUID.generate(),
-           grant: ctx.grant,
-           component: :plan,
-           amount_minor: 39900,
-           currency: :zar
-         }
-     }}
+    with {:ok, election} <-
+           FP005Lab.EarlyElection.observe(
+             s.election,
+             ctx.grant,
+             event,
+             System.system_time(:second)
+           ) do
+      updated = %{s | election: election}
+
+      case action do
+        "acknowledge" -> {:ok, updated}
+        "retain" -> {:ok, %{updated | status: :intake}}
+        "refund" -> refund(updated, ctx)
+      end
+    end
   end
+
+  defp apply_command(%{status: :ready, entitlement: :held} = s, ctx, "refund", _),
+    do: refund(s, ctx)
 
   defp apply_command(%{status: :ready, entitlement: :held} = s, ctx, "generate", _) do
     with :ok <- eligible(s, ctx, :publication),
@@ -373,6 +438,10 @@ defmodule FP005Lab.Workspace do
          s
          | status: :delivered,
            generated_at: System.system_time(:second),
+           facts: [
+             fact(:attempt, s.request, Ecto.UUID.generate()),
+             Map.put(fact(:delivery, s.request, id), :version, ctx.write_version) | s.facts
+           ],
            lifecycle: life,
            entitlement: {:consumed, id},
            menus: %{delivery.plan => menus},
@@ -391,6 +460,21 @@ defmodule FP005Lab.Workspace do
   end
 
   defp apply_command(_, _, _, _), do: {:error, :denied}
+
+  defp refund(s, ctx) do
+    {:ok,
+     %{
+       s
+       | status: :refund_pending,
+         refund: %{
+           id: Ecto.UUID.generate(),
+           grant: ctx.grant,
+           component: :plan,
+           amount_minor: ctx.correction.fields.amount_minor,
+           currency: :zar
+         }
+     }}
+  end
 
   defp eligible(s, ctx, source) do
     with {:ok, basis} <- FP004Lab.fixture_basis(ctx.subject, ctx.health),
@@ -438,9 +522,16 @@ defmodule FP005Lab.Workspace do
     end
   end
 
-  defp transition(s, ctx, "progress", %{"rating" => rating})
+  defp transition(s, ctx, "progress", %{"rating" => rating} = input)
        when rating in ["good", "hard"] and s.status in [:active, :paused] do
-    entry = %{id: Date.to_iso8601(Date.utc_today()), period: :daily, value: rating}
+    {period, day} =
+      case Map.get(input, "period", "daily") do
+        "weekly" -> {:weekly, Date.beginning_of_week(Date.utc_today())}
+        "daily" -> {:daily, Date.utc_today()}
+        _ -> {:invalid, Date.utc_today()}
+      end
+
+    entry = %{id: "#{period}:#{Date.to_iso8601(day)}", period: period, value: rating}
 
     params = %{
       entry: entry,
@@ -449,8 +540,23 @@ defmodule FP005Lab.Workspace do
       referral: :accepted
     }
 
-    with {:ok, life} <- Lifecycle.apply_action(s.lifecycle, :progress, params),
-         do: {:ok, %{s | lifecycle: life}}
+    with {:ok, life} <- Lifecycle.apply_action(s.lifecycle, :progress, params) do
+      facts =
+        if life == s.lifecycle do
+          s.facts
+        else
+          # A credit replacement has no initial receipt. Never borrow the consumed right's ID.
+          action =
+            Map.merge(fact(:action, s.request, Ecto.UUID.generate()), %{
+              receipt_id: life.library.delivery[:receipt_id],
+              version: ctx.write_version
+            })
+
+          [action | s.facts]
+        end
+
+      {:ok, %{s | lifecycle: life, facts: facts}}
+    end
   end
 
   defp transition(s, _, action, _) when action in ["activate", "pause", "resume"] do
