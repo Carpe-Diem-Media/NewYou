@@ -129,7 +129,7 @@ defmodule FP005Lab.Editorial do
       not allowed?(state, actor, :publisher) ->
         {:error, :forbidden}
 
-      Map.get(state.withdrawals, command) == target ->
+      Map.fetch(state.withdrawals, command) == {:ok, target} ->
         {:ok, state}
 
       Map.has_key?(state.withdrawals, command) ->

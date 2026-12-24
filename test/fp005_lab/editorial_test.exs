@@ -95,6 +95,23 @@ defmodule FP005Lab.EditorialTest do
              ContentCompatibility.current_use(original, [published.cuts[original.shared]])
   end
 
+  test "an unrecorded withdrawal command without a target is stale while a cut is current" do
+    published = Editorial.example_state()
+
+    assert {:error, :stale} = Editorial.withdraw(published, nil, "unrecorded", @publisher)
+    assert {:error, :forbidden} = Editorial.withdraw(published, nil, "unrecorded", @editor)
+  end
+
+  test "an unrecorded withdrawal command without a target is stale after withdrawal" do
+    published = Editorial.example_state()
+    {:ok, withdrawn} = Editorial.withdraw(published, "shared-1", "w1", @publisher)
+
+    assert {:error, :stale} = Editorial.withdraw(withdrawn, nil, "unrecorded", @publisher)
+    assert {:ok, ^withdrawn} = Editorial.withdraw(withdrawn, "shared-1", "w1", @publisher)
+    assert {:error, :invalid} = Editorial.withdraw(withdrawn, "other", "w1", @publisher)
+    assert {:error, :invalid} = Editorial.withdraw(withdrawn, nil, "w1", @publisher)
+  end
+
   test "correction and withdrawal require exact current target and replay converges" do
     state = Editorial.example_state()
     assert {:error, :stale} = Editorial.withdraw(state, "wrong", "w1", @publisher)

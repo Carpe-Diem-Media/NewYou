@@ -6,7 +6,9 @@ defmodule NewYou.FP004Lab.AckBinding do
   # Synthetic approved variants only. No locale fallback or real guidance.
   @default_variant {:fixture_region_a, :en}
   @variants [@default_variant, {:fixture_region_a, :af}, {:fixture_region_b, :en}]
-  @first {:fixture_subject, :episode_one, :version_one, @default_variant}
+  # The last element distinguishes language visits within a version; region stays in the binding.
+  # It identifies a presentation context; only record_display/2 records it as shown.
+  @first {:fixture_subject, :episode_one, :version_one, @default_variant, 1}
 
   defstruct current: @first,
             fixture_index: 1,
@@ -19,9 +21,13 @@ defmodule NewYou.FP004Lab.AckBinding do
 
   def for_variant(variant), do: change_variant(new(), variant)
 
-  def change_variant(%__MODULE__{current: {subject, episode, version, _}} = state, variant)
+  def change_variant(
+        %__MODULE__{current: {subject, episode, version, {_, previous_language}, visit}} = state,
+        {_, language} = variant
+      )
       when variant in @variants do
-    {:ok, %{state | current: {subject, episode, version, variant}, variant: variant}}
+    next_visit = if language == previous_language, do: visit, else: visit + 1
+    {:ok, %{state | current: {subject, episode, version, variant, next_visit}, variant: variant}}
   end
 
   def change_variant(_, _), do: {:error, :unavailable}
@@ -50,7 +56,7 @@ defmodule NewYou.FP004Lab.AckBinding do
   # withdrawal policy. Old evidence stays historical and cannot satisfy it.
   def advance(%__MODULE__{fixture_index: 1, variant: variant} = state)
       when variant in @variants do
-    next = {:fixture_subject, :episode_one, :version_two, variant}
+    next = {:fixture_subject, :episode_one, :version_two, variant, 1}
     {:ok, %{state | current: next, fixture_index: 2}}
   end
 

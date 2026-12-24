@@ -82,4 +82,22 @@ defmodule FP005Lab.ContentCompatibilityTest do
     assert {:error, :not_found} = Witness.reconstruct(pin, [])
     assert :ineligible = Witness.current_use(pin, [])
   end
+
+  test "unavailable or incomplete snapshot collections cannot reconstruct a pin" do
+    original = fixture()
+    {:ok, pin} = Witness.pin(original)
+
+    for snapshots <- [nil, :unavailable, %{}, [original | :unavailable]] do
+      assert {:error, :not_found} = Witness.reconstruct(pin, snapshots)
+    end
+  end
+
+  test "unavailable or incomplete snapshot collections cannot grant current eligibility" do
+    original = fixture()
+    {:ok, pin} = Witness.pin(original)
+
+    for snapshots <- [nil, :unavailable, %{}, [original | :unavailable]] do
+      assert :ineligible = Witness.current_use(pin, snapshots)
+    end
+  end
 end
