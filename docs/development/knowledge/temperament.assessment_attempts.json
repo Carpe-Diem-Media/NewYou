@@ -10,7 +10,7 @@
     "WELL-368"
   ],
   "implementation_revision": {
-    "git_sha": "3338465131d7651480461257b6692e2e5da714c5",
+    "git_sha": "be475891f65a79b0769f0c99240156dadee14683",
     "semantics": "FP-003 VS-03 T01\u2013T03. TEST only. DEC-330/331 preserve the original deadline and leave ordinary refunds open after first save. WELL-368 adds a structural selection check against the same pinned presentation; it is not submission."
   },
   "sources": [
