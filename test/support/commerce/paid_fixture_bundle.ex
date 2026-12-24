@@ -17,13 +17,18 @@ defmodule NewYou.Commerce.PaidFixtureBundle do
 
   def with_paid_bundle(fun), do: paid_bundle(fun, fn -> publish!(:bundle) end)
 
+  def with_paid_bundle(fun, recipient),
+    do: paid_bundle(fun, fn -> publish!(:bundle) end, recipient)
+
   # The status endpoint admits only the exact approved S2 disclosure IDs, which
   # publish!/1 does not supply.
   def with_approved_paid_bundle(fun), do: paid_bundle(fun, &publish_approved_bundle/0)
 
-  defp paid_bundle(fun, publish) do
+  defp paid_bundle(fun, publish), do: paid_bundle(fun, publish, nil)
+
+  defp paid_bundle(fun, publish, recipient) do
     payer = verified_party()
-    recipient = verified_party()
+    recipient = recipient || verified_party()
     establish_clear_eligibility(recipient)
     transaction = large_provider_id()
     publish.()

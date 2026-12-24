@@ -5,11 +5,18 @@
   "implementing_tickets": [
     "WELL-328",
     "WELL-330",
-    "WELL-333"
+    "WELL-333",
+    "WELL-365",
+    "WELL-366",
+    "WELL-372",
+    "WELL-397",
+    "WELL-402",
+    "WELL-403",
+    "WELL-437"
   ],
   "implementation_revision": {
-    "git_sha": "833300dfdd8bd7458c631c1c9f3f73e3a5e647f6",
-    "semantics": "FP-003 VS-02 T01 through T03. Synthetic TEST only. The operator can inspect and act on exact versions. A disclosure admission records no participant use or delivery confirmation."
+    "git_sha": "127df9fe1f961d5958d3e36474f178dcf07eea72",
+    "semantics": "FP-003 VS-02 T01 through T03. Synthetic TEST only. The operator can inspect and act on exact versions. A disclosure admission records no participant use or delivery confirmation. WELL-365 also provides inert unit counting for pinned neutral packages, independent of operator and participant runtime. WELL-366 provides inert revision-checked editing of a pinned neutral package. WELL-372 projects the closed fictional policy's exact unreduced shares in TEST only. WELL-397 prepares an unaccepted, caller-supplied fictional input snapshot in TEST. WELL-437 covers the shared validator through that same preparation path. WELL-403 composes exact fictional saved inputs with neutral scoring; it freezes calculation provenance, not accepted participant state. WELL-402 separately projects exact ordered saved-answer labels for the unmounted fictional TEST preview."
   },
   "authoritative_domain": "Temperament",
   "sources": [
@@ -17,7 +24,7 @@
       "id": "owner",
       "path": "lib/new_you/temperament.ex",
       "symbol": "defdelegate create_candidate",
-      "sha256": "39d655556e80d7a5c49c624dcc28a0115c0edbced6f3aea9a7a104a7d50645ab"
+      "sha256": "dcc50830426a291f360b33bf0d53e180bde7bcd9bcc1cdb52f77b1eaac3a0542"
     },
     {
       "id": "actions",
@@ -29,7 +36,7 @@
       "id": "package",
       "path": "lib/new_you/temperament/candidate_package.ex",
       "symbol": "def validate(",
-      "sha256": "8e8ceb42dfac96cb753a9df949fbedc07e8034c76b07d6dfa510971ca95475ca"
+      "sha256": "895800c751c25e11777a8af2e41cf860dce3e64e5e7cbade2e692174e5b5b268"
     },
     {
       "id": "candidate",
@@ -209,7 +216,7 @@
       "id": "transport",
       "path": "lib/new_you_web/registration_boundary.ex",
       "symbol": "/operations/methodology/",
-      "sha256": "6a66d7ba948438147b3e65fc0b37523a327a551091ad8a08e150542dedc7bd49"
+      "sha256": "1eef5a33536c5a47b21d4d170430eb2dbb01db713678ce16291d5a7472a29b85"
     },
     {
       "id": "controller",
@@ -287,7 +294,73 @@
       "id": "timeout",
       "path": "assets/js/app.js",
       "symbol": "recovery.elements.intent",
-      "sha256": "6f486ae8005579504073972deedbc15d83dcebde77118381dba1b86de88b625d"
+      "sha256": "0ecc8b1c1fcea4726ab6898824c836d1c400054dbf9f0d2db1bb8650b7e3baa5"
+    },
+    {
+      "id": "unit_scoring",
+      "path": "lib/new_you/temperament/unit_scoring.ex",
+      "symbol": "def score(",
+      "sha256": "8adb767107a51974aee9df3511359a4d78a47c9e03d2cb344a3af87f8dbdc09a"
+    },
+    {
+      "id": "unit_scoring_tests",
+      "path": "test/new_you/temperament/unit_scoring_test.exs",
+      "symbol": "top ties and a four-way tie",
+      "sha256": "54232d2e9a721e51f5e985164be4dbc0edbe4f0dfb87f65767165bc7ce32d6ee"
+    },
+    {
+      "id": "assessment_draft",
+      "path": "lib/new_you/temperament/assessment_draft.ex",
+      "symbol": "def fork(",
+      "sha256": "fc8fb5416e7825e0bbedc47538e21764d10ae93d679b130e6fd91432e0f3f5dc"
+    },
+    {
+      "id": "assessment_draft_tests",
+      "path": "test/new_you/temperament/assessment_draft_test.exs",
+      "symbol": "changes both locale copies",
+      "sha256": "356c1d2fc86c5e5879c182f66edaff51c8df93918f8de6d837d001024d534d7d"
+    },
+    {
+      "id": "unit_distribution_tests",
+      "path": "test/new_you/temperament/unit_distribution_test.exs",
+      "symbol": "four unreduced fractions",
+      "sha256": "c2457ef5f98c3cc925f4a4b62cf04904e0063ac2471fbb00d284ddd389c40e90"
+    },
+    {
+      "id": "submission_input",
+      "path": "lib/new_you/temperament/submission_input.ex",
+      "symbol": "def prepare(",
+      "sha256": "3f3250e4c171599e0513f3ce742511161cd793ae41c2e439365e6e86e8997f9f"
+    },
+    {
+      "id": "submission_input_tests",
+      "path": "test/new_you/temperament/submission_input_test.exs",
+      "symbol": "test \"keeps only the method identity",
+      "sha256": "32067fbbe9cf6439e835ab1e2693f6630a140974856901c31d1174696a71c2a2"
+    },
+    {
+      "id": "complete_input_validator",
+      "path": "lib/new_you/temperament/presented_questions.ex",
+      "symbol": "def review(",
+      "sha256": "eb5c07fd003b9ab7ed48f98768a718f6f5ccc27f8eb4393e242d9afbd9e88c40"
+    },
+    {
+      "id": "container_regression",
+      "path": "test/new_you/temperament/submission_input_test.exs",
+      "symbol": "test \"struct containers in a candidate package",
+      "sha256": "32067fbbe9cf6439e835ab1e2693f6630a140974856901c31d1174696a71c2a2"
+    },
+    {
+      "id": "submission_score",
+      "path": "lib/new_you/temperament/submission_input.ex",
+      "symbol": "def score(",
+      "sha256": "3f3250e4c171599e0513f3ce742511161cd793ae41c2e439365e6e86e8997f9f"
+    },
+    {
+      "id": "submission_score_test",
+      "path": "test/new_you/temperament/submission_input_score_test.exs",
+      "symbol": "composes exact native input and scoring",
+      "sha256": "dda5123a671a1298c9293129ec1e6328398b77dd78ac70f5070727d0b6d72ac7"
     }
   ],
   "collaborating_domains": [
@@ -690,6 +763,174 @@
         "publication",
         "audit"
       ]
+    },
+    {
+      "module": "NewYou.Temperament.UnitScoring",
+      "function": "score",
+      "arity": 3,
+      "visibility": "internal",
+      "arguments": [
+        "Complete neutral unit package",
+        "Trusted exact version and digest",
+        "One stable option ID for each scored question ID"
+      ],
+      "returns": [
+        "{:ok, %{raw: counts, rank_groups: unordered_sets}}",
+        "{:error, :invalid_scoring_input}"
+      ],
+      "side_effects": [
+        "None: pure calculation; no record lookup, write, telemetry, or delivery."
+      ],
+      "caller_constraints": [
+        "A pin is input, not proof of authorization. No participant route, real question bank or production invocation."
+      ],
+      "source_ids": [
+        "package",
+        "unit_scoring"
+      ]
+    },
+    {
+      "module": "NewYou.Temperament.AssessmentDraft",
+      "function": "fork",
+      "arity": 2,
+      "visibility": "internal",
+      "arguments": [
+        "Neutral candidate package",
+        "Trusted exact source version and digest"
+      ],
+      "returns": [
+        "{:ok, draft}",
+        "{:error, :invalid_draft}"
+      ],
+      "side_effects": [
+        "None: caller owns the in-memory value; no database, audit, route or publishing."
+      ],
+      "caller_constraints": [
+        "Use only the server-trusted pin and current in-memory state. This helper does not authorize access, publish, reserve versions globally, or prove semantic accuracy."
+      ],
+      "source_ids": [
+        "package",
+        "assessment_draft"
+      ]
+    },
+    {
+      "module": "NewYou.Temperament.AssessmentDraft",
+      "function": "snapshot",
+      "arity": 1,
+      "visibility": "internal",
+      "arguments": [
+        "Current in-memory draft"
+      ],
+      "returns": [
+        "Editable bilingual form and supplied-state revision"
+      ],
+      "side_effects": [
+        "None: caller owns the in-memory value; no database, audit, route or publishing."
+      ],
+      "caller_constraints": [
+        "Use only the server-trusted pin and current in-memory state. This helper does not authorize access, publish, reserve versions globally, or prove semantic accuracy."
+      ],
+      "source_ids": [
+        "package",
+        "assessment_draft"
+      ]
+    },
+    {
+      "module": "NewYou.Temperament.AssessmentDraft",
+      "function": "save",
+      "arity": 3,
+      "visibility": "internal",
+      "arguments": [
+        "Current in-memory draft",
+        "Expected revision",
+        "Complete bilingual form (or empty banks)"
+      ],
+      "returns": [
+        "{:ok, draft}",
+        "{:error, :stale_draft | :invalid_draft}"
+      ],
+      "side_effects": [
+        "None: caller owns the in-memory value; no database, audit, route or publishing."
+      ],
+      "caller_constraints": [
+        "Use only the server-trusted pin and current in-memory state. This helper does not authorize access, publish, reserve versions globally, or prove semantic accuracy."
+      ],
+      "source_ids": [
+        "package",
+        "assessment_draft"
+      ]
+    },
+    {
+      "module": "NewYou.Temperament.AssessmentDraft",
+      "function": "prepare",
+      "arity": 3,
+      "visibility": "internal",
+      "arguments": [
+        "Current in-memory draft",
+        "Expected revision",
+        "Explicit version above source version"
+      ],
+      "returns": [
+        "{:ok, package and pins}",
+        "{:error, :stale_draft | :invalid_draft | :invalid_candidate}"
+      ],
+      "side_effects": [
+        "None: caller owns the in-memory value; no database, audit, route or publishing."
+      ],
+      "caller_constraints": [
+        "Use only the server-trusted pin and current in-memory state. This helper does not authorize access, publish, reserve versions globally, or prove semantic accuracy."
+      ],
+      "source_ids": [
+        "package",
+        "assessment_draft"
+      ]
+    },
+    {
+      "module": "NewYou.Temperament.UnitScoring",
+      "function": "distribution",
+      "arity": 3,
+      "visibility": "internal",
+      "arguments": [
+        "Closed synthetic unit package",
+        "Trusted version and digest",
+        "Complete stable question-to-option map"
+      ],
+      "returns": [
+        "{:ok, %{raw: counts, rank_groups: tied_sets, fractions: axis_to_integer_pair}}",
+        "{:error, :invalid_scoring_input}"
+      ],
+      "side_effects": [
+        "None; pure TEST-only computation."
+      ],
+      "caller_constraints": [
+        "Called by the TEST-only neutral submission adapter; no participant-facing runtime caller, input storage, official methodology or participant report. Zero totals have no scored projection."
+      ],
+      "source_ids": [
+        "package",
+        "unit_scoring"
+      ]
+    },
+    {
+      "module": "NewYou.Temperament.SubmissionInput.NeutralResult",
+      "function": "project",
+      "arity": 1,
+      "visibility": "internal",
+      "arguments": [
+        "Opaque result returned by the TEST-only exact input/scoring composition."
+      ],
+      "returns": [
+        "Method identity/version/digest, source revision, four raw counts, exact fractions, and unordered sets of tied axes only."
+      ],
+      "side_effects": [
+        "None; no rank, winner, participant display, persistence or acceptance decision."
+      ],
+      "caller_constraints": [
+        "Use the projection rather than reading the struct layout. Opaque type and redacted inspection do not grant or enforce access."
+      ],
+      "source_ids": [
+        "submission_score",
+        "submission_score_test"
+      ]
     }
   ],
   "persistence": [
@@ -954,6 +1195,14 @@
         "grant",
         "audit",
         "actions"
+      ]
+    },
+    {
+      "summary": "SubmissionInput.prepare/5 checks the supplied revision and uses PresentedQuestions.validate_complete/4. The separate SubmissionInput.review/5 checks the supplied revision and uses PresentedQuestions.review/4 to return ordered labels only to the unmounted TEST preview. Both share the nonblank method-ID guard and the complete pinned selection rules. Neither path reads current authority or accepts a submission.",
+      "source_ids": [
+        "submission_input",
+        "complete_input_validator",
+        "package"
       ]
     }
   ],
@@ -1313,10 +1562,122 @@
       "source_ids": [
         "operator_release"
       ]
+    },
+    {
+      "path": "test/new_you/temperament/unit_scoring_test.exs",
+      "cases": [
+        "returns every dimension including zero",
+        "top ties and a four-way tie",
+        "option contribution, not option ordinal",
+        "version and digest",
+        "future weights",
+        "maximum neutral bank",
+        "reversing the allowed edition presentation"
+      ],
+      "proves": "Synthetic worked totals, unresolved ties, deterministic repeat, reversed edition, locale semantic selection, exact pins, candidate and answer size limits, and opaque errors.",
+      "limits": "Does not certify any licensed methodology, real participant result, submission, presentation or clinical interpretation.",
+      "source_ids": [
+        "unit_scoring",
+        "unit_scoring_tests",
+        "package"
+      ]
+    },
+    {
+      "path": "test/new_you/temperament/assessment_draft_test.exs",
+      "cases": [
+        "changes both locale copies",
+        "checks the trusted version and digest",
+        "requires the supplied current revision",
+        "adds and reorders questions",
+        "meaning tags cannot silently change",
+        "option replacements",
+        "keeps question and option weight proposals",
+        "caps both current question size",
+        "an exact contribution remap changes a same-version successor digest",
+        "rejects a retired option ID mixed into otherwise valid edits"
+      ],
+      "proves": "Exact source pin; language copies; immutable old scoring; fresh revision and no-op; add, order and retire; distinct successor; semantic IDs and bounds; unsupported weights remain draft-only. Same-version draft remapping changes only successor digest and scoring; otherwise valid mixed edits cannot re-use a retired option.",
+      "limits": "Pure fictional data only; no persistent or cross-process edit history, human language equivalence, real source, participant reads or result publication.",
+      "source_ids": [
+        "assessment_draft",
+        "assessment_draft_tests",
+        "package",
+        "unit_scoring"
+      ]
+    },
+    {
+      "path": "test/new_you/temperament/unit_distribution_test.exs",
+      "cases": [
+        "exact policy reference vector",
+        "one common denominator",
+        "four-way ties",
+        "no result on empty"
+      ],
+      "proves": "Valid neutral unit counts become exact integer shares without rounding or arbitrary tie breaks, and unsupported inputs remain opaque.",
+      "limits": "No official normalization, real questions, display, persisted result or interpretation.",
+      "source_ids": [
+        "package",
+        "unit_scoring",
+        "unit_distribution_tests"
+      ]
+    },
+    {
+      "path": "test/new_you/temperament/submission_input_test.exs",
+      "cases": [
+        "struct containers in a candidate package yield the same opaque error"
+      ],
+      "proves": "Struct locale, label, option, question and contribution containers return {:error, :unavailable} through SubmissionInput.prepare/5. Each malformed term is pinned by its own digest, and a valid two-question package passes the same path.",
+      "limits": "Fictional TEST input preparation only. No accepted submission, scoring, persistence or participant caller.",
+      "source_ids": [
+        "container_regression",
+        "package"
+      ]
+    },
+    {
+      "path": "test/new_you/temperament/submission_input_test.exs",
+      "cases": [
+        "keeps only the method identity",
+        "a later supplied revision",
+        "even identical answer IDs",
+        "incomplete and invalid choices",
+        "Inspect does not print"
+      ],
+      "proves": "The prepared value retains only the method pin, locale, saved revision and scored IDs. Subsequent supplied revisions do not mutate an earlier value. Invalid input does not echo answers, and Inspect hides the selected IDs and pin.",
+      "limits": "Fictional TEST input preparation; no mounted route, current authority, durable acceptance, retry guarantee or scoring.",
+      "source_ids": [
+        "submission_input",
+        "complete_input_validator",
+        "submission_input_tests"
+      ]
+    },
+    {
+      "path": "test/new_you/temperament/submission_input_score_test.exs",
+      "cases": [
+        "composes exact native input and scoring",
+        "separate equal-score groups have no relative rank",
+        "the same option IDs score against their own question mappings",
+        "matching EN and AF semantic choices",
+        "a later bank version or saved revision",
+        "fictitious stale pins",
+        "separate future weight",
+        "returned value does not expose"
+      ],
+      "proves": "The existing exact saved-input preparation and neutral scorer compose without reinterpretation, silent ties, locale variation, feedback scoring, or private diagnostic fields. With identical option frequencies, swapping two responses across differently mapped questions changes the four raw counts as expected in both fixture locales. The returned neutral projection preserves equal-score groups without ordering them or adding a winner.",
+      "limits": "Fictional current projection and exact neutral unit bank only; no launch method, authoritative submission, state freeze or delivery proof. Fictional locale parity is not evidence of real bilingual wording equivalence.",
+      "source_ids": [
+        "submission_score",
+        "submission_score_test",
+        "unit_scoring"
+      ]
     }
   ],
   "proof_limitations": [
-    "Synthetic TEST only. Ordinary retirement retains version pins. Attempt continuation belongs to VS-03. Genuine source and specialist rights, real remedies, release and independent review remain separate."
+    "Synthetic TEST only. Ordinary retirement retains version pins. Attempt continuation belongs to VS-03. Genuine source and specialist rights, real remedies, release and independent review remain separate.",
+    "WELL-365 is a pure synthetic scoring foundation, not authority to use official methodology, expose results, or reinterpret existing attempts.",
+    "The digest uses the existing candidate-package encoding. This isolated check does not establish persisted pin compatibility across runtime upgrades.",
+    "WELL-366 versions and retirements are scoped to one supplied draft. No persisted revision, global allocation, option display order, semantic language judgment, publisher or runtime integration.",
+    "WELL-397 does not activate WELL-363. An unaccepted TEST snapshot of supplied progress is not evidence of a live submission, persisted result, right, official content, or participant release.",
+    "SubmissionInput.score/5 is internal TEST-only; the current map interface schema covers arities 0\u20134, so this operation is tracked through its source and test locators. WELL-403 does not clear official WELL-362, prove approved content or vectors, persist submission state or make a participant result available."
   ],
   "follow_up_tickets": []
 }
