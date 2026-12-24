@@ -6,7 +6,7 @@
     "WELL-436"
   ],
   "implementation_revision": {
-    "git_sha": "a8330e4a79e038ed5aebbfa73ace610670c4972c",
+    "git_sha": "e9dd617cc0e5538ba48f38bbee6bb1d3137de0c0",
     "semantics": "Overlay and TEST fixtures only. The exact published #467 correction supplies neutral provenance; no ranked score chooses a recipe. The catalogue owns initial fixture selection. No changes to application code or production migrations."
   },
   "authoritative_domain": "Plans & Nutrition owns the plan. The disposable WorkspaceStore records the fixture journey.",
@@ -120,7 +120,7 @@
   ],
   "request_flow": [
     {
-      "summary": "Assemble the draft sources, deliver a synthetic Bundle, save and review the recipient\u2019s answers, attach a scorable revision and complete expanded intake. Check the current basis and approved foods before storing a seven-day edition.",
+      "summary": "Assemble the draft sources, deliver a synthetic Bundle, save and review the recipient’s answers, attach a scorable revision and complete expanded intake. Check the current basis and approved foods before storing a seven-day edition.",
       "source_ids": [
         "assembly",
         "opening",
@@ -385,13 +385,13 @@
       "id": "opening",
       "path": "test/support/fp005_lab/demo.ex",
       "symbol": "def bundle(paid, scope, owner)",
-      "sha256": "c79e06267f04822c4ce4423b32623ac40c253cac875199d00ccd6fba45a28ecd"
+      "sha256": "6a48e57ec4ed7295cba4627a2d9eaf369077168019dc09d43adcf09899831306"
     },
     {
       "id": "review",
       "path": "test/fp345_lab/connected_test.exs",
       "symbol": "def attach(ctx, version, id, revision)",
-      "sha256": "72f92ecc14b27df4ee3fe8c6ae85ab73004aa5b4b2cb9af2c0395209d900a065"
+      "sha256": "47394cd71a01a5f2ceaab84ec20e46a1fa3cb50483d69db00964be743305f8e9"
     },
     {
       "id": "inputs",
@@ -403,37 +403,37 @@
       "id": "gate",
       "path": "test/support/fp005_lab/workspace.ex",
       "symbol": "defp current_basis(s, ctx)",
-      "sha256": "0d660bf4828a5fe1a8d221d518e1ca2c23256e0133a90b9a6410c3590fe24a38"
+      "sha256": "818239a881edd835525c89150313301f74acc7947bf02d2ba903a09036b58925"
     },
     {
       "id": "delivery",
       "path": "test/support/fp005_lab/workspace.ex",
       "symbol": "defp pin_assessment(provenance, assessment)",
-      "sha256": "0d660bf4828a5fe1a8d221d518e1ca2c23256e0133a90b9a6410c3590fe24a38"
+      "sha256": "818239a881edd835525c89150313301f74acc7947bf02d2ba903a09036b58925"
     },
     {
       "id": "request",
       "path": "test/support/fp005_lab/workspace.ex",
       "symbol": "def request_bundle_refund(ctx, version, credentials)",
-      "sha256": "0d660bf4828a5fe1a8d221d518e1ca2c23256e0133a90b9a6410c3590fe24a38"
+      "sha256": "818239a881edd835525c89150313301f74acc7947bf02d2ba903a09036b58925"
     },
     {
       "id": "refund",
       "path": "test/support/fp005_lab/workspace.ex",
       "symbol": "def settle(%{correction: nil}",
-      "sha256": "0d660bf4828a5fe1a8d221d518e1ca2c23256e0133a90b9a6410c3590fe24a38"
+      "sha256": "818239a881edd835525c89150313301f74acc7947bf02d2ba903a09036b58925"
     },
     {
       "id": "store",
       "path": "test/support/fp005_lab/workspace_store.ex",
       "symbol": "defp run_locked",
-      "sha256": "9a561bae544d0d84c905d0efccf6c72b9208617bd018298d354e6cf39b7d2d9b"
+      "sha256": "fcc78f4540fc171307f6af3b237e2513517ab984c0d1000e46fb74b208ae0567"
     },
     {
       "id": "schema",
       "path": "test/support/fp005_lab/workspace_store.ex",
       "symbol": "defmodule FP005Lab.WorkspaceMigration do",
-      "sha256": "9a561bae544d0d84c905d0efccf6c72b9208617bd018298d354e6cf39b7d2d9b"
+      "sha256": "fcc78f4540fc171307f6af3b237e2513517ab984c0d1000e46fb74b208ae0567"
     },
     {
       "id": "unit",
@@ -451,7 +451,7 @@
       "id": "journeys",
       "path": "test/fp345_lab/connected_test.exs",
       "symbol": "defmodule FP345Lab.",
-      "sha256": "72f92ecc14b27df4ee3fe8c6ae85ab73004aa5b4b2cb9af2c0395209d900a065"
+      "sha256": "47394cd71a01a5f2ceaab84ec20e46a1fa3cb50483d69db00964be743305f8e9"
     }
   ]
 }
