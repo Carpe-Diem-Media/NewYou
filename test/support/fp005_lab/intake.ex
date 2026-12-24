@@ -3,7 +3,7 @@ defmodule FP005Lab.Intake do
   Participant fixture choices select existing FP-004 test vectors. No answer
   or field here defines clinical routing, thresholds or eligibility.
   """
-  alias FP005Lab.Demo
+  alias FP005Lab.{Demo, FoodSource}
   alias NewYou.FP004Lab
   alias NewYou.FP004Lab.Protocol
 
@@ -58,8 +58,9 @@ defmodule FP005Lab.Intake do
              kind,
              :not_requested,
              s.decision
-           ) do
-      status = Map.fetch!(@routes, d.outcome)
+           ),
+         status = Map.fetch!(@routes, d.outcome),
+         {:ok, food_pins, food_approvals} <- food_basis(status) do
       request = if status == :ready, do: Ecto.UUID.generate()
 
       facts =
@@ -69,17 +70,25 @@ defmodule FP005Lab.Intake do
 
       {:ok,
        %{
-         s
+         Map.put(s, :food_approvals, food_approvals)
          | status: status,
            decision: d.id,
            meals: String.to_integer(s.draft.meals),
            excluded: exclusions(s.draft.excluded),
            generation: %{s.generation | failures: 0},
            request: request,
+           food_pins: food_pins,
            facts: facts
        }}
     end
   end
+
+  defp food_basis(:ready) do
+    pins = FoodSource.pins()
+    with {:ok, approvals} <- FoodSource.approval_pins(pins), do: {:ok, pins, approvals}
+  end
+
+  defp food_basis(_), do: {:ok, nil, nil}
 
   defp exclusions("both"), do: ["oats", "yogurt"]
   defp exclusions(""), do: []

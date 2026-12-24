@@ -1,0 +1,503 @@
+{
+  "schema_version": 1,
+  "capability_id": "proof.fp005_food",
+  "purpose": "Exercise paid plan composition from source observations in the disposable FP-004 and FP-005 workspace.",
+  "implementing_tickets": [
+    "WELL-435"
+  ],
+  "implementation_revision": {
+    "git_sha": "aeecb2d88cb8fd9592b4c32d430a862098fa144c",
+    "semantics": "TEST-only ingestion, review, calculated meals, product discovery and current-use checks above the paid recovery experiment."
+  },
+  "authoritative_domain": "Plans & Nutrition owns the plan snapshot. FP005Lab.FoodDomain holds disposable evidence only.",
+  "collaborating_domains": [
+    {
+      "domain": "Health Records and Safety & Eligibility",
+      "interface": "FP004Lab.fixture_basis and Protocol.current_locked",
+      "ownership": "Supply current assessment and eligibility.",
+      "source_ids": [
+        "current"
+      ]
+    },
+    {
+      "domain": "Content & Media",
+      "interface": "EditorialWorkflow.available? and ContentCompatibility.pin",
+      "ownership": "Current use and pinned bilingual content.",
+      "source_ids": [
+        "current",
+        "workspace"
+      ]
+    },
+    {
+      "domain": "Entitlements",
+      "interface": "LabFulfilment.consume",
+      "ownership": "One TEST fulfilment for the locked paid right.",
+      "source_ids": [
+        "paid",
+        "locking"
+      ]
+    }
+  ],
+  "ash": [
+    {
+      "domain": "FP005Lab.FoodDomain",
+      "resource": "FP005Lab.FoodSource",
+      "actions": [
+        "stage",
+        "read",
+        "decide"
+      ],
+      "caller_boundary": "The private fixture actions forbid ordinary access. Trusted TEST functions validate role and source before using internal Ash actions.",
+      "source_ids": [
+        "foods",
+        "console"
+      ]
+    }
+  ],
+  "interfaces": [
+    {
+      "module": "FP005Lab.FoodSource",
+      "function": "ingest",
+      "arity": 1,
+      "visibility": "internal",
+      "arguments": [
+        "Projection rows"
+      ],
+      "returns": [
+        "Success, conflict or unavailable."
+      ],
+      "side_effects": [
+        "Insert only new source identities."
+      ],
+      "caller_constraints": [
+        "Disposable TEST only. Mutating review actions require the fixture nutrition reviewer."
+      ],
+      "source_ids": [
+        "foods"
+      ]
+    },
+    {
+      "module": "FP005Lab.FoodSource",
+      "function": "review",
+      "arity": 4,
+      "visibility": "internal",
+      "arguments": [
+        "Synthetic reviewer",
+        "Source key",
+        "Expected revision",
+        "Approve or withdraw"
+      ],
+      "returns": [
+        "Updated row or refusal."
+      ],
+      "side_effects": [
+        "Lock and update a pinned menu decision."
+      ],
+      "caller_constraints": [
+        "Disposable TEST only. Mutating review actions require the fixture nutrition reviewer."
+      ],
+      "source_ids": [
+        "foods"
+      ]
+    },
+    {
+      "module": "FP005Lab.FoodSource",
+      "function": "match",
+      "arity": 3,
+      "visibility": "internal",
+      "arguments": [
+        "Synthetic reviewer",
+        "Product row key",
+        "Approved target key"
+      ],
+      "returns": [
+        "Updated product or refusal."
+      ],
+      "side_effects": [
+        "Record the product link with the exact approved target row and its review revision; later review changes do not repin the link or admit the discovery row for nutrition."
+      ],
+      "caller_constraints": [
+        "Disposable TEST only. Mutating review actions require the fixture nutrition reviewer."
+      ],
+      "source_ids": [
+        "foods"
+      ]
+    },
+    {
+      "module": "FP005Lab.FoodSource",
+      "function": "resolve",
+      "arity": 1,
+      "visibility": "internal",
+      "arguments": [
+        "Ingredient to source keys"
+      ],
+      "returns": [
+        "Currently approved observations or an error."
+      ],
+      "side_effects": [
+        "Hold shared locks to transaction end. Missing selections fail composition."
+      ],
+      "caller_constraints": [
+        "Disposable TEST only. Mutating review actions require the fixture nutrition reviewer."
+      ],
+      "source_ids": [
+        "foods"
+      ]
+    }
+  ],
+  "persistence": [
+    {
+      "migration": "test/support/fp005_lab/food_source.ex",
+      "tables": [
+        "fp005_food_sources"
+      ],
+      "constraints": [
+        "primary_key: true",
+        "fp005_food_text",
+        "fp005_food_za",
+        "references(:fp005_food_sources"
+      ],
+      "source_ids": [
+        "migration"
+      ]
+    }
+  ],
+  "request_flow": [
+    {
+      "summary": "Project local archives, load restartable batches and admit the reviewed SR rows. The operator can search and review on a separate listener. Intake pins keys. The locked workspace resolves approved records, calculates portions and both units and commits the menu with the receipt. A running TEST attempt cannot compose under a different published bilingual edition than the one it claimed. The TEST request also captures exact food approval revisions at admission. Nutrition evaluates those revisions only for the ingredients selected by the existing composition.",
+      "source_ids": [
+        "usda",
+        "off",
+        "manifest",
+        "foods",
+        "console",
+        "intake",
+        "compose",
+        "math",
+        "workspace",
+        "paid"
+      ]
+    }
+  ],
+  "lifecycle": {
+    "states": [
+      "staged",
+      "approved",
+      "withdrawn",
+      "linked"
+    ],
+    "transitions": [
+      {
+        "from_state": "staged",
+        "to_state": "approved",
+        "guards": [
+          "Exact menu observation and expected revision"
+        ],
+        "side_effects": [
+          "Record synthetic reviewer and increment revision."
+        ],
+        "terminal": false,
+        "source_ids": [
+          "foods"
+        ]
+      },
+      {
+        "from_state": "approved",
+        "to_state": "withdrawn",
+        "guards": [
+          "Review current revision"
+        ],
+        "side_effects": [
+          "Hide affected plans and fence new uses."
+        ],
+        "terminal": false,
+        "source_ids": [
+          "foods"
+        ]
+      },
+      {
+        "from_state": "withdrawn",
+        "to_state": "approved",
+        "guards": [
+          "Reapprove the exact revision"
+        ],
+        "side_effects": [
+          "Restore use without rewriting plan history."
+        ],
+        "terminal": false,
+        "source_ids": [
+          "foods"
+        ]
+      },
+      {
+        "from_state": "staged",
+        "to_state": "linked",
+        "guards": [
+          "Exact unlinked product and approved target"
+        ],
+        "side_effects": [
+          "Link for discovery only."
+        ],
+        "terminal": true,
+        "source_ids": [
+          "foods"
+        ]
+      }
+    ]
+  },
+  "security_invariants": [
+    {
+      "summary": "The nutrition listener receives no participant context. Listener keys, origin, current revision and synthetic role checks protect local commands. The operator controls every role.",
+      "source_ids": [
+        "local",
+        "console",
+        "foods"
+      ]
+    }
+  ],
+  "concurrency": [
+    {
+      "summary": "Workspace commands lock their aggregate. Ingredient reads take shared row locks while review locks the affected row for update.",
+      "source_ids": [
+        "locking",
+        "foods"
+      ]
+    }
+  ],
+  "idempotency_retry": [
+    {
+      "summary": "Dataset, release digest and native ID identify a row. A changed payload conflicts. Identical imports preserve decisions. Temporary unavailability may spend a bounded attempt but never fulfils the request. A selected material withdrawal or changed approval revision terminally invalidates that request, preserving the original held right for a newly authorised request or its existing remedy.",
+      "source_ids": [
+        "foods",
+        "workspace"
+      ]
+    }
+  ],
+  "failure_recovery": [
+    {
+      "summary": "Reimport after a partial file at batch boundaries. Review the failed input before retrying a conflict. A transaction failure cannot publish a partial paid plan. Recovery rechecks current availability and returns the original receipt.",
+      "source_ids": [
+        "foods",
+        "locking",
+        "workspace"
+      ]
+    }
+  ],
+  "tests": [
+    {
+      "path": "test/fp005_lab/food_source_test.exs",
+      "cases": [
+        "only a new request can use material reapproval; technical failure can retry",
+        "discovery never edits a reviewed source or resolves an ambiguous barcode automatically"
+      ],
+      "proves": "Technical unavailability preserves the same request; a selected material withdrawal and reapproval invalidate the old request without a receipt, fulfilment or additional retry. A new request can fulfil on the same held right after revalidation. Withdrawal of an excluded ingredient does not block that delivery. An already fulfilled edition retains its receipt across suppression and reapproval. Discovery links retain their original approval revision without becoming calculation inputs. A fresh request preserves the prior request\u2019s exact food IDs and approval revisions together and stale review commands remain refused.",
+      "limits": "Synthetic LAB only. Food and worker database scenarios require separate owned disposable runs; this does not establish native policy, release readiness, or concurrent interleavings.",
+      "source_ids": [
+        "food_source-test"
+      ]
+    },
+    {
+      "path": "test/fp005_lab/food_import_test.exs",
+      "cases": [
+        "new connections find imported source evidence and generate from the admitted set only"
+      ],
+      "proves": "The local USDA and Open Food Facts projections are searchable across checkouts and only reviewed inputs enter a seven-day delivery.",
+      "limits": "Synthetic LAB only. Database and browser scenarios require their explicit environment flags.",
+      "source_ids": [
+        "food_import-test"
+      ]
+    },
+    {
+      "path": "test/fp005_lab/recipe_math_test.exs",
+      "cases": [
+        "SR Legacy chicken and avocado retain unrounded batch nutrients and serving share"
+      ],
+      "proves": "Measured mass, portion scaling, missing versus zero and known macro totals.",
+      "limits": "Synthetic LAB only. Database and browser scenarios require their explicit environment flags.",
+      "source_ids": [
+        "recipe_math-test"
+      ]
+    },
+    {
+      "path": "test/fp005_lab/nutrition_test.exs",
+      "cases": [
+        "only selected rows are pinned and missing facts cannot fall back to the menu"
+      ],
+      "proves": "Digest changes bind source observations. Display projections share one calculation.",
+      "limits": "Synthetic LAB only. Database and browser scenarios require their explicit environment flags.",
+      "source_ids": [
+        "nutrition-test"
+      ]
+    },
+    {
+      "path": "test/fp005_lab/workspace_test.exs",
+      "cases": [
+        "a paid participant uses the same published plan through reload, pause and withdrawal"
+      ],
+      "proves": "The browser_food case drives product discovery, two-tab review and generation through separate loopback consoles.",
+      "limits": "Synthetic LAB only. Database and browser scenarios require their explicit environment flags.",
+      "source_ids": [
+        "workspace-test",
+        "browser"
+      ]
+    }
+  ],
+  "safe_extensions": [
+    {
+      "summary": "Review each new release mapping and its menu evidence together. Test measured portions against their named preparation.",
+      "source_ids": [
+        "usda",
+        "manifest",
+        "math"
+      ]
+    }
+  ],
+  "reuse": [
+    {
+      "summary": "Start with the food console and FoodSource, then trace workspace composition to RecipeMath and the paid proof.",
+      "source_ids": [
+        "console",
+        "foods",
+        "workspace",
+        "math",
+        "food_source-test"
+      ]
+    }
+  ],
+  "prohibited_shortcuts": [
+    {
+      "summary": "Never infer a match from a barcode, treat missing facts as zero, use brand text for nutrition or skip the current approval check.",
+      "source_ids": [
+        "foods",
+        "math",
+        "off"
+      ]
+    }
+  ],
+  "proof_limitations": [
+    "No production import route, human approval, clinical target selection or native entitlement consumption. Fixtures provide two recipe sets. Database lifetime is one disposable run."
+  ],
+  "follow_up_tickets": [],
+  "sources": [
+    {
+      "id": "foods",
+      "path": "test/support/fp005_lab/food_source.ex",
+      "symbol": "defmodule FP005Lab.FoodSource do",
+      "sha256": "c7d61002bf9d0bdfc6e50850dc43a0b75d1b1090c2d685961dfbbfc3197b42cd"
+    },
+    {
+      "id": "migration",
+      "path": "test/support/fp005_lab/food_source.ex",
+      "symbol": "defmodule FP005Lab.FoodMigration do",
+      "sha256": "c7d61002bf9d0bdfc6e50850dc43a0b75d1b1090c2d685961dfbbfc3197b42cd"
+    },
+    {
+      "id": "console",
+      "path": "test/support/fp005_lab/food_console.ex",
+      "symbol": "defmodule FP005Lab.FoodConsole do",
+      "sha256": "a7d88fa2948b3efc13c518dbbb035dab0340a9f1971892d0d66db38df84f1911"
+    },
+    {
+      "id": "local",
+      "path": "test/support/fp005_lab/local.ex",
+      "symbol": "defp with_servers",
+      "sha256": "fddfc4bda43652e9594ffd35bc90fd40f1d02d684efa497f39682fe4e377f163"
+    },
+    {
+      "id": "intake",
+      "path": "test/support/fp005_lab/intake.ex",
+      "symbol": "food_pins:",
+      "sha256": "62456dece1a40db7e70d6294f66af8e782c960e8921a8216be41a4de5abb453f"
+    },
+    {
+      "id": "compose",
+      "path": "test/support/fp005_lab/nutrition.ex",
+      "symbol": "def compose(input,",
+      "sha256": "78f1a93ef6d9800eb42acb4f64dfb373d9b79b3b5a4377fb9ed858789af6f527"
+    },
+    {
+      "id": "math",
+      "path": "test/support/fp005_lab/recipe_math.ex",
+      "symbol": "def batch(",
+      "sha256": "960162de60c70d572f2b306e5a810f64770f7b676d0acee0507e2f6531339b65"
+    },
+    {
+      "id": "workspace",
+      "path": "test/support/fp005_lab/workspace.ex",
+      "symbol": "defp compose(s, ctx, preferred, scope",
+      "sha256": "738a59c7552e06a1780637e92a54073cede6ef99746ac673e6b57b7e9eb5a066"
+    },
+    {
+      "id": "current",
+      "path": "test/support/fp005_lab/workspace.ex",
+      "symbol": "defp current_basis",
+      "sha256": "738a59c7552e06a1780637e92a54073cede6ef99746ac673e6b57b7e9eb5a066"
+    },
+    {
+      "id": "locking",
+      "path": "test/support/fp005_lab/workspace_store.ex",
+      "symbol": "defp run_locked",
+      "sha256": "019908ff53b4ef4480ce50460b15048876b41db7405fbc3797542347cb001058"
+    },
+    {
+      "id": "paid",
+      "path": "test/support/fp005_lab/fulfilment.ex",
+      "symbol": "def consume(",
+      "sha256": "4149e2cdd3305c984b2d40248609be072948073376e6708ddedf80ae459b70b9"
+    },
+    {
+      "id": "usda",
+      "path": "test/fp005_lab/extract_usda.py",
+      "symbol": "def project(",
+      "sha256": "5f2f3e7beb3c3f4912429b2c745887545f21fd93b2e4e003c75cb8788f542ec8"
+    },
+    {
+      "id": "off",
+      "path": "test/fp005_lab/extract_off.py",
+      "symbol": "def products(",
+      "sha256": "2cfa14b9d55ddd0ad07cb08160926ee5d884f55cd786e3047adceff58452597e"
+    },
+    {
+      "id": "manifest",
+      "path": "test/fp005_lab/usda_menu.json",
+      "symbol": "\"sr_legacy\"",
+      "sha256": "dc085f6f2e7d1b3a054116c885e4bbae6fc0118865d7341923cb5020d2960323"
+    },
+    {
+      "id": "browser",
+      "path": "test/fp005_lab/workspace_browser.cjs",
+      "symbol": "browser_food",
+      "sha256": "655b76290ba32c540c96a772d92ab0c85e29bbd19fd3001bf3a6beb84308ad1e"
+    },
+    {
+      "id": "food_source-test",
+      "path": "test/fp005_lab/food_source_test.exs",
+      "symbol": "only a new request can use material reapproval; technical failure can retry",
+      "sha256": "adfdd2592764dc5dfe8aade78eacc4abdab1cd5565f968b99d8d4bc7a5b111a5"
+    },
+    {
+      "id": "food_import-test",
+      "path": "test/fp005_lab/food_import_test.exs",
+      "symbol": "new connections find imported source evidence and generate from the admitted set only",
+      "sha256": "223f9641ebffc23137495c44b6470ce979faafc3572b598fd2f68f14910a5b0a"
+    },
+    {
+      "id": "recipe_math-test",
+      "path": "test/fp005_lab/recipe_math_test.exs",
+      "symbol": "SR Legacy chicken and avocado retain unrounded batch nutrients and serving share",
+      "sha256": "ef1f554d01475dfd8002542995d5a787b5184e3c14bbe1d56a69d40aaba4b904"
+    },
+    {
+      "id": "nutrition-test",
+      "path": "test/fp005_lab/nutrition_test.exs",
+      "symbol": "only selected rows are pinned and missing facts cannot fall back to the menu",
+      "sha256": "ac3bc531a5f52207d049586516960cd03091f076488401c4fc0746b89cd5c159"
+    },
+    {
+      "id": "workspace-test",
+      "path": "test/fp005_lab/workspace_test.exs",
+      "symbol": "a paid participant uses the same published plan through reload, pause and withdrawal",
+      "sha256": "07c77ecbf2b92f2b1f7059e339463cd11e3e8abdb24f259a895c713165040362"
+    }
+  ]
+}

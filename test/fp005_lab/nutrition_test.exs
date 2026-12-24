@@ -117,8 +117,14 @@ defmodule FP005Lab.NutritionTest do
       assert week.energy == %{unit: unit, value: Enum.sum_by(week.days, & &1.energy.value)}
 
       for day <- week.days do
-        values = if day.recipe == "recipe-a", do: [300, 350, 280], else: [260, 410, 310]
-        expected = if unit == :kj, do: Enum.map(values, &round(&1 * 4.184)), else: values
+        expected =
+          case {day.recipe, unit} do
+            {"recipe-a", :kcal} -> [169, 327, 221]
+            {"recipe-a", :kj} -> [709, 1368, 925]
+            {"recipe-b", :kcal} -> [143, 393, 267]
+            {"recipe-b", :kj} -> [597, 1644, 1117]
+          end
+
         assert Enum.map(day.meals, & &1.energy.value) == expected
 
         for meal <- day.meals do
@@ -131,5 +137,70 @@ defmodule FP005Lab.NutritionTest do
         end
       end
     end
+  end
+
+  test "only selected rows are pinned and missing facts cannot fall back to the menu" do
+    input = Catalogue.example(Editorial.example())
+    opts = %{unit: :kcal, excluded_ingredients: ["apple"]}
+    foods = FP005Lab.FoodSource.menu()
+    selected = Map.take(foods, ~w(yogurt pear chicken rice lentils carrots))
+    assert {:ok, week} = Nutrition.compose(input, opts, foods)
+    assert week.provenance.foods == selected
+    assert {:ok, ^week} = Nutrition.compose(input, opts, selected)
+    assert {:error, _} = Nutrition.compose(input, opts, Map.delete(selected, "rice"))
+
+    assert {:error, _} =
+             Nutrition.compose(input, opts, Map.put(selected, "chicken", foods["raw_chicken"]))
+
+    assert {:error, _} =
+             Nutrition.compose(input, opts, put_in(selected, ["rice", "nutrients", "fat"], nil))
+
+    assert {:ok, changed} =
+             Nutrition.compose(input, opts, put_in(selected, ["rice", "name"], "changed"))
+
+    refute changed.digest == week.digest
+  end
+
+  test "the soup splits one cooked batch and pins its serving share" do
+    input = Catalogue.example(Editorial.example())
+    assert {:ok, week} = Nutrition.compose(input, %{unit: :kcal, excluded_ingredients: ["oats"]})
+    soup = List.last(hd(week.days).meals)
+    assert soup.batch == %{portions: 2, cooked_grams: 600, serving_grams: 300}
+    assert Decimal.equal?(soup.nutrients.kcal, 267)
+    assert Enum.find(week.shopping, &(&1.id == "lentils")).grams == 1400
+  end
+
+  test "projection uses unrounded meal kcal and preserves exact day and week macros" do
+    input = Catalogue.example(Editorial.example())
+    opts = %{unit: :kcal, excluded_ingredients: ["apple"]}
+
+    foods =
+      Map.new(~w(yogurt pear chicken rice lentils carrots), fn id ->
+        {id,
+         %{
+           "ingredient" => id,
+           "nutrients" => %{
+             "kcal" => "1",
+             "protein" => "2",
+             "fat" => "0",
+             "carbs" => "3",
+             "kj" => "100"
+           }
+         }}
+      end)
+
+    assert {:ok, week} = Nutrition.compose(input, opts, foods)
+    day = hd(week.days)
+    meal = hd(day.meals)
+    assert Decimal.equal?(meal.nutrients.kcal, Decimal.new("2.4"))
+    assert Decimal.equal?(meal.nutrients.protein, Decimal.new("4.8"))
+    assert Decimal.equal?(day.nutrients.carbs, Decimal.new("24.3"))
+    assert Decimal.equal?(week.nutrients.protein, Decimal.new("113.4"))
+    assert Decimal.equal?(week.nutrients.fat, 0)
+    assert meal.energy.value == 2
+    kj = Nutrition.project(week, :kj)
+    assert hd(hd(kj.days).meals).energy.value == 10
+    assert kj.digest == week.digest
+    assert Nutrition.project(kj, :kcal) == week
   end
 end

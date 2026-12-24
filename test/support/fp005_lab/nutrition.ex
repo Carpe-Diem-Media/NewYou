@@ -1,9 +1,9 @@
 defmodule FP005Lab.Nutrition do
   @moduledoc """
-  Fictional meal fixtures for the FP-005 lab. Values are illustrative and do
-  not constitute dietary or clinical guidance.
+  Synthetic menus calculated from USDA observations. The disposable lab
+  does not establish clinical eligibility or dietary suitability.
   """
-  alias FP005Lab.Catalogue
+  alias FP005Lab.{Catalogue, FoodSource, RecipeMath}
 
   @meals %{
     "recipe-a" => [
@@ -13,14 +13,12 @@ defmodule FP005Lab.Nutrition do
           en: "Stir diced apple into prepared oats.",
           af: "Roer appelblokkies by die voorbereide hawermout."
         },
-        ingredients: ["oats", "apple"],
-        kcal: 300
+        ingredients: ["oats", "apple"]
       },
       %{
         name: %{en: "Rice and beans", af: "Rys en bone"},
         method: %{en: "Combine cooked rice and cooked beans.", af: "Meng gaar rys en gaar bone."},
-        ingredients: ["rice", "beans"],
-        kcal: 350
+        ingredients: ["rice", "beans"]
       },
       %{
         name: %{en: "Potato and carrots", af: "Aartappel en wortels"},
@@ -28,16 +26,14 @@ defmodule FP005Lab.Nutrition do
           en: "Serve the cooked carrots with the baked potato.",
           af: "Bedien die gaar wortels saam met die gebakte aartappel."
         },
-        ingredients: ["potato", "carrots"],
-        kcal: 280
+        ingredients: ["potato", "carrots"]
       }
     ],
     "recipe-b" => [
       %{
         name: %{en: "Yogurt and pear", af: "Jogurt en peer"},
         method: %{en: "Top the yogurt with sliced pear.", af: "Sit skyfies peer op die jogurt."},
-        ingredients: ["yogurt", "pear"],
-        kcal: 260
+        ingredients: ["yogurt", "pear"]
       },
       %{
         name: %{en: "Chicken and rice", af: "Hoender en rys"},
@@ -45,8 +41,7 @@ defmodule FP005Lab.Nutrition do
           en: "Serve fully cooked chicken over cooked rice.",
           af: "Bedien die deurgaar hoender op gaar rys."
         },
-        ingredients: ["chicken", "rice"],
-        kcal: 410
+        ingredients: ["chicken", "rice"]
       },
       %{
         name: %{en: "Lentil soup", af: "Lensiesop"},
@@ -57,7 +52,7 @@ defmodule FP005Lab.Nutrition do
             "Verwerk die gaar lensies, hul kookwater en die gaar wortels tot glad. Bedien in ’n bak."
         },
         ingredients: ["lentils", "carrots"],
-        kcal: 310
+        batch: %{portions: 2, cooked_grams: 600, serving_grams: 300}
       }
     ]
   }
@@ -66,14 +61,12 @@ defmodule FP005Lab.Nutrition do
     "recipe-a" => %{
       name: %{en: "Apple slices", af: "Appelskyfies"},
       method: %{en: "Slice the apple and serve.", af: "Sny die appel in skywe en bedien."},
-      ingredients: ["apple"],
-      kcal: 45
+      ingredients: ["apple"]
     },
     "recipe-b" => %{
       name: %{en: "Pear slices", af: "Peerskyfies"},
       method: %{en: "Slice the pear and serve.", af: "Sny die peer in skywe en bedien."},
-      ingredients: ["pear"],
-      kcal: 50
+      ingredients: ["pear"]
     }
   }
 
@@ -94,8 +87,12 @@ defmodule FP005Lab.Nutrition do
     }
   }
 
-  def compose(input, %{unit: unit, excluded_ingredients: excluded} = opts)
-      when unit in [:kj, :kcal] and is_list(excluded) do
+  def compose(input, opts), do: compose(input, opts, FoodSource.menu())
+
+  def compose(input, opts, foods), do: compose(input, opts, foods, %{})
+
+  def compose(input, %{unit: unit, excluded_ingredients: excluded} = opts, foods, refusals)
+      when unit in [:kj, :kcal] and is_list(excluded) and is_map(foods) and is_map(refusals) do
     count = Map.get(opts, :meals, 3)
 
     with true <- count in [3, 4] and Map.drop(opts, [:unit, :excluded_ingredients, :meals]) == %{},
@@ -107,20 +104,25 @@ defmodule FP005Lab.Nutrition do
       forbidden = Enum.uniq(input.composition.forbidden ++ blocked)
       constrained = put_in(input.composition.forbidden, forbidden)
 
-      with {:ok, result} <- Catalogue.compose(rotate(constrained)) do
-        days = Enum.map(result.result, &compose_day(&1, unit, sets))
+      with {:ok, result} <- Catalogue.compose(rotate(constrained)),
+           :ok <- check_selected_sources(result.result, sets, refusals),
+           {:ok, days} <- compose_days(result.result, sets, foods) do
+        shopping = shopping(days)
 
         provenance =
           %{original.provenance | result: result.result}
           |> Map.merge(%{
             excluded_ingredients: Enum.sort(excluded),
             meals: sets,
-            portions: @portions
+            portions: @portions,
+            foods: Map.take(foods, Enum.map(shopping, & &1.id)),
+            calculation: "edible-grams-per-100g-v1/kcal-4.184/meal-half-up"
           })
 
         {:ok,
          %{result | provenance: provenance, digest: Catalogue.digest(provenance)}
-         |> Map.merge(%{days: days, shopping: shopping(days), energy: total(days, unit)})}
+         |> Map.merge(%{days: days, shopping: shopping, nutrients: nutrients(days)})
+         |> project(unit)}
       end
     else
       false -> {:error, :invalid_fixture}
@@ -128,7 +130,21 @@ defmodule FP005Lab.Nutrition do
     end
   end
 
-  def compose(_, _), do: {:error, :invalid_fixture}
+  def compose(_, _, _, _), do: {:error, :invalid_fixture}
+
+  defp check_selected_sources(selections, sets, refusals) do
+    outcomes =
+      for %{option: option} <- selections,
+          meal <- Map.fetch!(sets, option),
+          name <- meal.ingredients,
+          do: refusals[name]
+
+    cond do
+      :invalidated in outcomes -> {:error, :invalidated}
+      :unavailable in outcomes -> {:error, :unavailable}
+      true -> :ok
+    end
+  end
 
   defp meal_sets(3), do: @meals
   defp meal_sets(4), do: Map.new(@meals, fn {id, meals} -> {id, meals ++ [@fourth[id]]} end)
@@ -159,28 +175,75 @@ defmodule FP005Lab.Nutrition do
     |> Enum.sort_by(& &1.id)
   end
 
-  defp compose_day(selection, unit, sets) do
-    meals =
-      Map.fetch!(sets, selection.option)
-      |> Enum.map(fn meal ->
-        energy = if unit == :kcal, do: meal.kcal, else: round(meal.kcal * 4.184)
+  defp compose_days(selections, sets, foods) do
+    Enum.reduce_while(selections, {:ok, []}, fn selection, {:ok, days} ->
+      case compose_meals(Map.fetch!(sets, selection.option), foods) do
+        {:ok, meals} ->
+          day = %{
+            day: selection.slot,
+            recipe: selection.option,
+            version: selection.version,
+            meals: meals,
+            nutrients: nutrients(meals)
+          }
 
-        %{
-          name: meal.name,
-          method: meal.method,
-          ingredients: meal.ingredients,
-          portions: Enum.map(meal.ingredients, &Map.put(Map.fetch!(@portions, &1), :id, &1)),
-          energy: %{value: energy, unit: unit}
-        }
+          {:cont, {:ok, days ++ [day]}}
+
+        error ->
+          {:halt, error}
+      end
+    end)
+  end
+
+  defp compose_meals(set, foods) do
+    Enum.reduce_while(set, {:ok, []}, fn meal, {:ok, meals} ->
+      portions = Enum.map(meal.ingredients, &Map.put(Map.fetch!(@portions, &1), :id, &1))
+
+      count = if meal[:batch], do: meal.batch.portions, else: 1
+
+      ingredients = Enum.map(portions, &ingredient(&1, foods, count))
+
+      case calculate(meal, ingredients) do
+        {:ok, facts} ->
+          calculated = Map.merge(meal, %{portions: portions, nutrients: facts})
+          {:cont, {:ok, meals ++ [calculated]}}
+
+        error ->
+          {:halt, error}
+      end
+    end)
+  end
+
+  defp ingredient(%{id: id, grams: grams}, foods, count) do
+    case foods[id] do
+      %{"ingredient" => ^id} = food -> {food, grams * count}
+      _ -> :invalid_food
+    end
+  end
+
+  # A serving is a share of the cooked batch. Shopping stays in per-person grams.
+  defp calculate(%{batch: batch}, ingredients) do
+    with {:ok, totals} <- RecipeMath.batch(ingredients) do
+      RecipeMath.serving(totals, batch.cooked_grams, batch.serving_grams)
+    end
+  end
+
+  defp calculate(_, ingredients), do: RecipeMath.batch(ingredients)
+
+  defp nutrients(items), do: RecipeMath.sum(Enum.map(items, & &1.nutrients))
+
+  def project(week, unit) when unit in [:kcal, :kj] do
+    days =
+      Enum.map(week.days, fn day ->
+        meals =
+          Enum.map(day.meals, fn meal ->
+            Map.put(meal, :energy, RecipeMath.display(meal.nutrients.kcal, unit))
+          end)
+
+        Map.merge(day, %{meals: meals, energy: total(meals, unit)})
       end)
 
-    %{
-      day: selection.slot,
-      recipe: selection.option,
-      version: selection.version,
-      meals: meals,
-      energy: total(meals, unit)
-    }
+    Map.merge(week, %{days: days, energy: total(days, unit)})
   end
 
   defp total(items, unit), do: %{value: Enum.sum_by(items, & &1.energy.value), unit: unit}

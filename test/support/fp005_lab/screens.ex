@@ -66,7 +66,7 @@ defmodule FP005Lab.Screens do
             </div>
             <div class="controls">
               <.action
-                :if={@view.role != :commerce}
+                :if={@view.role not in [:commerce, :nutrition]}
                 view={@view}
                 action="switch_locale"
                 label={t(@view, "Afrikaans", "English")}
@@ -123,12 +123,12 @@ defmodule FP005Lab.Screens do
               label={t(@view, "Request updated information", "Versoek bygewerkte inligting")}
             />
           </section>
-          <h1 :if={@view.role not in [:commerce, :safety]}>
+          <h1 :if={@view.role not in [:commerce, :safety, :nutrition]}>
             {if @view.role == :participant,
               do: t(@view, "Your sample plan", "Jou voorbeeldplan"),
               else: t(@view, "Content workshop", "Inhoudswerkswinkel")}
           </h1>
-          <p :if={@view.role not in [:commerce, :safety]} class="intro">
+          <p :if={@view.role not in [:commerce, :safety, :nutrition]} class="intro">
             {if @view.role == :participant,
               do:
                 t(
@@ -144,6 +144,7 @@ defmodule FP005Lab.Screens do
                 )}
           </p>
           <div :if={@view.message} class="notice" role="status">{@view.message}</div>
+          <FP005Lab.FoodConsole.panel :if={@view.role == :nutrition} view={@view} />
           <.participant :if={@view.role == :participant} view={@view} />
           <.editor :if={@view.role in [:editor, :reviewer, :publisher]} view={@view} />
         </main>
@@ -366,7 +367,9 @@ defmodule FP005Lab.Screens do
           </form>
           <div class="actions">
             <.action
-              :if={@view.status in [:ready, :delayed, :generation_error, :unfulfillable]}
+              :if={
+                @view.status in [:ready, :delayed, :generation_error, :invalidated, :unfulfillable]
+              }
               view={@view}
               action="revise"
               label={t(@view, "Change choices", "Verander keuses")}
@@ -450,6 +453,7 @@ defmodule FP005Lab.Screens do
                   :generating,
                   :delayed,
                   :generation_error,
+                  :invalidated,
                   :unfulfillable
                 ]
               }
@@ -653,6 +657,8 @@ defmodule FP005Lab.Screens do
 
   defp rating(view, "good"), do: t(view, "Going well", "Dit gaan goed")
   defp rating(view, "hard"), do: t(view, "Finding it hard", "Ek vind dit moeilik")
+
+  defp status(%{status: :invalidated} = view), do: status(%{view | status: :generation_error})
 
   defp status(view) do
     {en, af} =

@@ -6,7 +6,9 @@ defmodule FP005Lab.Catalogue do
 
   alias FP005Lab.{CompositionWell399, ContentCompatibility}
 
-  def example(snapshot) do
+  def example(snapshot), do: for_edition(snapshot)
+
+  def for_edition(snapshot) do
     catalogue = [
       %{id: "recipe-a", version: "recipe-a-1", locales: ["en", "af"]},
       %{id: "recipe-b", version: "recipe-b-1", locales: ["en", "af"]}
@@ -74,7 +76,7 @@ defmodule FP005Lab.Catalogue do
   # The fixture pins the only approved pair of versions and its directed
   # equivalence. Option order cannot grant or reverse that approval.
   defp exact_fixture?(input, basis) do
-    expected = example(input.snapshot)
+    expected = for_edition(input.snapshot)
     variable = [:recipes, :composition]
 
     Map.drop(input, variable) == Map.drop(expected, variable) and

@@ -62,7 +62,7 @@ defmodule FP005Lab.Lifecycle do
   def apply_action(_, _, _), do: {:error, :invalid_action}
 
   def history(state), do: state.continuity.history
-  def settlement(case_ref, receipts), do: Remedy.settlement(case_ref, receipts)
+  defdelegate settlement(qualification, commitment, receipts), to: Remedy
 
   defp advance(state, {:ok, continuity}, delivery),
     do: {:ok, %{state | continuity: continuity, library: %{state.library | delivery: delivery}}}
