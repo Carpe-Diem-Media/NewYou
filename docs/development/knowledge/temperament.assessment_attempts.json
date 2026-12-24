@@ -12,7 +12,7 @@
     "WELL-402"
   ],
   "implementation_revision": {
-    "git_sha": "dce2c6901a6f56c12493beedacc7e5958ad3842b",
+    "git_sha": "13452aee9e685838acd1519854f816bd25176b69",
     "semantics": "FP-003 VS-03 T01\u2013T03. TEST only. DEC-330/331 preserve the original deadline and leave ordinary refunds open after first save. WELL-368 adds a structural selection check against the same pinned presentation; it is not submission. WELL-397 captures bounded fictional inputs. WELL-402 uses the same complete pinned selections for an unmounted review; only the exact ordered labels render."
   },
   "sources": [
@@ -266,7 +266,7 @@
       "id": "submission_input",
       "path": "lib/new_you/temperament/submission_input.ex",
       "symbol": "def prepare",
-      "sha256": "ec8e7ad13f04b7cdb548e3b8ffd04bf43af8ab8cff6b0bec44fba2bbba448463"
+      "sha256": "3f3250e4c171599e0513f3ce742511161cd793ae41c2e439365e6e86e8997f9f"
     },
     {
       "id": "submission_input_test",
@@ -284,7 +284,7 @@
       "id": "saved_answer_review_test",
       "path": "test/new_you_web/saved_answer_review_test.exs",
       "symbol": "feedback does not change the readout",
-      "sha256": "1b8b730876306a0acd5c84cf87fb5c93db7b51cd2dee109048598783310b0873"
+      "sha256": "9abfa4f98684547088d758344da227c3e68a419286f8285d361703af9c228254"
     }
   ],
   "collaborating_domains": [
@@ -834,9 +834,10 @@
       "cases": [
         "Exact EN/AF choice labels, ordered and escaped",
         "No panel for incomplete, extra or invalid choices, or a mismatched supplied revision, pin, locale or package text",
-        "Feedback and internal state excluded"
+        "Feedback and internal state excluded",
+        "matching blank method IDs have no review panel in either locale"
       ],
-      "proves": "Native unmounted component renders only selected fictional labels in semantic question order. It renders no panel when the supplied progress has missing, extra or invalid choices, when its revision, pin or locale differs from the supplied expectation, or when the package does not match the pinned digest. These are structural comparisons of supplied values.",
+      "proves": "Native unmounted component renders only selected fictional labels in semantic question order. It renders no panel when the supplied progress has missing, extra or invalid choices, when its revision, pin or locale differs from the supplied expectation, or when the package does not match the pinned digest. These are structural comparisons of supplied values. Both locales render with a valid supplied pin but suppress the panel for matching blank or whitespace-only method IDs.",
       "limits": "No mounted browser route, owner authorization, final submission or official WELL-363 witnesses. The comparison does not identify a participant or attempt and does not establish ownership or currentness.",
       "source_ids": [
         "presented",
