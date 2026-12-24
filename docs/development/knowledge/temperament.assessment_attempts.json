@@ -7,11 +7,13 @@
     "WELL-336",
     "WELL-341",
     "WELL-345",
-    "WELL-368"
+    "WELL-368",
+    "WELL-397",
+    "WELL-402"
   ],
   "implementation_revision": {
-    "git_sha": "5dfc2556f63bd527cffdd967353e21710a366370",
-    "semantics": "FP-003 VS-03 T01\u2013T03. TEST only. DEC-330/331 preserve the original deadline and leave ordinary refunds open after first save. WELL-368 adds a structural selection check against the same pinned presentation; it is not submission."
+    "git_sha": "13452aee9e685838acd1519854f816bd25176b69",
+    "semantics": "FP-003 VS-03 T01\u2013T03. TEST only. DEC-330/331 preserve the original deadline and leave ordinary refunds open after first save. WELL-368 adds a structural selection check against the same pinned presentation; it is not submission. WELL-397 captures bounded fictional inputs. WELL-402 uses the same complete pinned selections for an unmounted review; only the exact ordered labels render."
   },
   "sources": [
     {
@@ -252,13 +254,37 @@
       "id": "presented",
       "path": "lib/new_you/temperament/presented_questions.ex",
       "symbol": "def validate_complete",
-      "sha256": "bc9a9e0377c6ff43044857a8617d4851bb76b2299ebc7318d71adf713cad06d5"
+      "sha256": "eb5c07fd003b9ab7ed48f98768a718f6f5ccc27f8eb4393e242d9afbd9e88c40"
     },
     {
       "id": "presented_test",
       "path": "test/new_you/temperament/presented_questions_test.exs",
       "symbol": "the saved locale and exact owner binding",
       "sha256": "0bf3a9b56a38cff220f882bb0943ab42be2662e6be102f0491860900edbddf9f"
+    },
+    {
+      "id": "submission_input",
+      "path": "lib/new_you/temperament/submission_input.ex",
+      "symbol": "def prepare",
+      "sha256": "3f3250e4c171599e0513f3ce742511161cd793ae41c2e439365e6e86e8997f9f"
+    },
+    {
+      "id": "submission_input_test",
+      "path": "test/new_you/temperament/submission_input_test.exs",
+      "symbol": "a later supplied revision does not change a previously built value",
+      "sha256": "32067fbbe9cf6439e835ab1e2693f6630a140974856901c31d1174696a71c2a2"
+    },
+    {
+      "id": "saved_answer_review",
+      "path": "lib/new_you_web/components/saved_answer_review.ex",
+      "symbol": "def saved_answer_review",
+      "sha256": "5868b1d9d123a9c8fb3e7a5174eab3c7b8455b771d81c7fcc19b3ccd05fe7101"
+    },
+    {
+      "id": "saved_answer_review_test",
+      "path": "test/new_you_web/saved_answer_review_test.exs",
+      "symbol": "feedback does not change the readout",
+      "sha256": "9abfa4f98684547088d758344da227c3e68a419286f8285d361703af9c228254"
     }
   ],
   "collaborating_domains": [
@@ -789,6 +815,36 @@
         "presented_test",
         "progress"
       ]
+    },
+    {
+      "path": "test/new_you/temperament/submission_input_test.exs",
+      "cases": [
+        "Exact fictional saved revision and scoped preparation"
+      ],
+      "proves": "Binds complete synthetic inputs without accepting a submission.",
+      "limits": "No freeze, result or release.",
+      "source_ids": [
+        "submission_input",
+        "submission_input_test",
+        "presented"
+      ]
+    },
+    {
+      "path": "test/new_you_web/saved_answer_review_test.exs",
+      "cases": [
+        "Exact EN/AF choice labels, ordered and escaped",
+        "No panel for incomplete, extra or invalid choices, or a mismatched supplied revision, pin, locale or package text",
+        "Feedback and internal state excluded",
+        "matching blank method IDs have no review panel in either locale"
+      ],
+      "proves": "Native unmounted component renders only selected fictional labels in semantic question order. It renders no panel when the supplied progress has missing, extra or invalid choices, when its revision, pin or locale differs from the supplied expectation, or when the package does not match the pinned digest. These are structural comparisons of supplied values. Both locales render with a valid supplied pin but suppress the panel for matching blank or whitespace-only method IDs.",
+      "limits": "No mounted browser route, owner authorization, final submission or official WELL-363 witnesses. The comparison does not identify a participant or attempt and does not establish ownership or currentness.",
+      "source_ids": [
+        "presented",
+        "submission_input",
+        "saved_answer_review",
+        "saved_answer_review_test"
+      ]
     }
   ],
   "persistence": [
@@ -1275,6 +1331,7 @@
     "T03-07 checks HTTP and connected Home and direct entry for an unrelated account with no draft and the nonrecipient gift payer. Invalid owner sessions and a closed Account redirect to sign-in. The eligible owner can still resume after other sessions lose access. FI-11/AC-036 also checks both routes after synthetic completed-deletion suppression. The fixture establishes suppression only. Account deletion itself remains unverified.",
     "FI-04/AC-006 checks a stale Start after retirement and continued access to the original saved binding. FI-05/AC-007 checks that a selected declaration and plan alone expose no digital assessment or attempt and leave the profile and rights unchanged. FI-14/AC-061 checks that a verified recovery hold shows generic unavailability and preserves the saved attempt and claim. Ordinary expiry has distinct confirmed copy.",
     "T02 attempts tests retain the owner proofs for retirement ordering and replay, malformed admission, withdrawal and suppression cleanup, recovery preservation and exact expiry. FI-01/AC-001, FI-15/AC-066, FI-16/AC-069 and FI-17/AC-070 retain their owner-level eligibility, feedback and inbox requirements. FI-19/AC-082 requires a separate independent receipt on the exact candidate.",
-    "WELL-368 checks a current pinned synthetic presentation, not a historical snapshot or proof of an accepted submission. The future owner must recheck attempt, revision, deadline, claim, purpose and access, and atomically freeze with the durable report obligation; no new route or official scoring is enabled."
+    "WELL-368 checks a current pinned synthetic presentation, not a historical snapshot or proof of an accepted submission. The future owner must recheck attempt, revision, deadline, claim, purpose and access, and atomically freeze with the durable report obligation; no new route or official scoring is enabled.",
+    "WELL-402 consumes only explicitly supplied fictional progress; no staff or participant surface, new read, action, submission, scoring, report or proof of authority is mounted."
   ]
 }
