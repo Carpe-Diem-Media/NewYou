@@ -136,7 +136,12 @@ let step = "launch";
     await staff.reload();
     await act(staff,'withdraw');
     await page.reload();
-    assert.equal(await page.locator('.day').count(),0);
-    console.log("PASS: bilingual publication, mobile journey, reload and withdrawal");
+    assert.equal(await page.locator('.day').count(),7);
+    assert.equal(await page.locator('#plan-heading').textContent(),'Voorbeeldweek');
+    await act(page,'pause');
+    await act(page,'resume');
+    await act(page,'switch_locale');
+    assert.equal(await page.locator('#plan-heading').textContent(),'Sample week');
+    console.log("PASS: purchased edition stays usable after unrelated successor withdrawal");
   } finally {await browser.close();}
 })().catch(error=>{console.error("Browser failure at",step,error.name);process.exitCode=1;});

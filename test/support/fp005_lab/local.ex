@@ -172,31 +172,37 @@ defmodule FP005Lab.Local do
     conn |> put_resp_content_type("text/html") |> send_resp(503, html)
   end
 
-  defp message(409, view) do
-    if view.locale == :af,
-      do: "Nie gestoor nie. Gaan die huidige weergawe na.",
-      else: "Changes weren’t saved. Check the current version."
+  # Commerce has no language control, so its notices carry both languages.
+  defp message(status, view) do
+    case {feedback(status), view} do
+      {nil, _} -> nil
+      {{en, af}, %{role: :commerce}} -> en <> " " <> af
+      {{_, af}, %{locale: :af}} -> af
+      {{en, _}, _} -> en
+    end
   end
 
-  defp message(:correction_required, view) do
-    if view.locale == :af,
-      do: "Korrigeer die waarneming voor die volgende beoordeling.",
-      else: "Correct the observation before reassessment."
+  defp feedback(409) do
+    {"Changes weren’t saved. Check the current version.",
+     "Nie gestoor nie. Gaan die huidige weergawe na."}
   end
 
-  defp message(422, view) do
-    if view.locale == :af,
-      do: "Die keuse is ongeldig of word nie toegelaat nie.",
-      else: "This choice is not allowed or invalid. Check your selection."
+  defp feedback(:correction_required) do
+    {"Correct the observation before reassessment.",
+     "Korrigeer die waarneming voor die volgende beoordeling."}
   end
 
-  defp message(503, view) do
-    if view.locale == :af,
-      do: "Tydelik onbeskikbaar. Gaan die huidige status na voor jy weer probeer.",
-      else: "Temporarily unavailable. Check the current status before retrying."
+  defp feedback(422) do
+    {"This choice is not allowed or invalid. Check your selection.",
+     "Die keuse is ongeldig of word nie toegelaat nie."}
   end
 
-  defp message(_status, _view), do: nil
+  defp feedback(503) do
+    {"Temporarily unavailable. Check the current status before retrying.",
+     "Tydelik onbeskikbaar. Gaan die huidige status na voor jy weer probeer."}
+  end
+
+  defp feedback(_), do: nil
 
   defp sign(key, v),
     do:
