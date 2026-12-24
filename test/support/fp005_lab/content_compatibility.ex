@@ -19,7 +19,7 @@ defmodule FP005Lab.ContentCompatibility do
 
   # Reconstruction establishes identity only; it does not authorize use.
   def reconstruct(pin, snapshots) do
-    if Enum.any?(snapshots, &(identity(&1) == {:ok, pin})) do
+    if matching_snapshots(snapshots, pin, []) != [] do
       {:ok, pin}
     else
       {:error, :not_found}
@@ -27,11 +27,21 @@ defmodule FP005Lab.ContentCompatibility do
   end
 
   def current_use(pin, snapshots) do
-    case Enum.filter(snapshots, &(identity(&1) == {:ok, pin})) do
+    case matching_snapshots(snapshots, pin, []) do
       [snapshot] -> if pin(snapshot) == {:ok, pin}, do: :eligible, else: :ineligible
       _ -> :ineligible
     end
   end
+
+  # Only a complete list is evidence; discard any match seen before a missing tail.
+  defp matching_snapshots([], _pin, matches), do: matches
+
+  defp matching_snapshots([snapshot | rest], pin, matches) do
+    matches = if identity(snapshot) == {:ok, pin}, do: [snapshot | matches], else: matches
+    matching_snapshots(rest, pin, matches)
+  end
+
+  defp matching_snapshots(_unavailable, _pin, _matches), do: []
 
   defp eligible_locale?(
          %{id: id, locale: locale, shared: shared, approved: true, current: true},

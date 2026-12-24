@@ -10,7 +10,7 @@ defmodule FP005Lab.CompositionWell399 do
     end
   end
 
-  def bound?(witness, input), do: compose(input) == {:ok, witness}
+  def bound?(witness, input), do: compose(input) === {:ok, witness}
 
   defp canonical_basis(
          %{

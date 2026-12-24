@@ -56,6 +56,52 @@ defmodule FP005Lab.CompositionWell399Test do
     assert {:ok, ^first} = Composition.compose(input)
   end
 
+  test "binding distinguishes an integer slot ordinal from its decimal presentation" do
+    input = basis()
+    assert {:ok, witness} = Composition.compose(input)
+    assert Composition.bound?(witness, input)
+
+    decimal_slot = put_in(witness, [:result, Access.at(0), :slot], 1.0)
+    refute Composition.bound?(decimal_slot, input)
+  end
+
+  test "nonempty preference and exclusion order do not alter the bound selection" do
+    input = %{basis() | forbidden: ["a", "b"], preferred: ["b", "c"]}
+    assert {:ok, witness} = Composition.compose(input)
+    assert Enum.all?(witness.result, &(&1.option == "c"))
+
+    for preferred <- [input.preferred, Enum.reverse(input.preferred)],
+        forbidden <- [input.forbidden, Enum.reverse(input.forbidden)] do
+      assert Composition.bound?(witness, %{input | preferred: preferred, forbidden: forbidden})
+    end
+  end
+
+  test "permuting approved locale lists preserves the exact bilingual selection" do
+    input = %{
+      basis()
+      | locale: "af",
+        preferred: ["a", "c"],
+        catalogue: [
+          %{id: "a", version: "a-1", locales: ["en"]},
+          %{id: "b", version: "b-1", locales: ["af", "en"]},
+          %{id: "c", version: "c-1", locales: ["en", "af"]}
+        ]
+    }
+
+    reordered = %{
+      input
+      | catalogue: Enum.map(input.catalogue, &%{&1 | locales: Enum.reverse(&1.locales)})
+    }
+
+    assert {:ok, witness} = Composition.compose(input)
+    assert witness.result == Enum.map(1..7, &%{slot: &1, option: "c", version: "c-1"})
+    assert {:ok, ^witness} = Composition.compose(reordered)
+    assert Composition.bound?(witness, reordered)
+
+    assert {:ok, english} = Composition.compose(%{input | locale: "en"})
+    assert english.result == Enum.map(1..7, &%{slot: &1, option: "a", version: "a-1"})
+  end
+
   test "binding includes exact inputs and selected content versions" do
     input = basis()
     assert {:ok, witness} = Composition.compose(input)
