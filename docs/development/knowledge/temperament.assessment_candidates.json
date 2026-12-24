@@ -13,7 +13,7 @@
     "WELL-437"
   ],
   "implementation_revision": {
-    "git_sha": "8d6901fa4e6edb5bdbdf0f83821534188962fbc2",
+    "git_sha": "298516a0ca94356fa4bae2885f32c0e2bcc8ddc7",
     "semantics": "FP-003 VS-02 T01 through T03. Synthetic TEST only. The operator can inspect and act on exact versions. A disclosure admission records no participant use or delivery confirmation. WELL-365 also provides inert unit counting for pinned neutral packages, independent of operator and participant runtime. WELL-366 provides inert revision-checked editing of a pinned neutral package. WELL-372 projects the closed fictional policy's exact unreduced shares in TEST only. WELL-397 prepares an unaccepted, caller-supplied fictional input snapshot in TEST. WELL-437 covers the shared validator through that same preparation path."
   },
   "authoritative_domain": "Temperament",
@@ -328,7 +328,7 @@
       "id": "submission_input",
       "path": "lib/new_you/temperament/submission_input.ex",
       "symbol": "def prepare(",
-      "sha256": "857b123bf6b931ab27903ad23532090afafd2ae59a6457c9e8b7a20c61360579"
+      "sha256": "68b7221439f31182f8760513e85f986a7b3ff7e45c99521c0acf8853da7ac16f"
     },
     {
       "id": "submission_input_tests",
@@ -339,8 +339,8 @@
     {
       "id": "complete_input_validator",
       "path": "lib/new_you/temperament/presented_questions.ex",
-      "symbol": "def validate_complete(",
-      "sha256": "bc9a9e0377c6ff43044857a8617d4851bb76b2299ebc7318d71adf713cad06d5"
+      "symbol": "def review(",
+      "sha256": "eb5c07fd003b9ab7ed48f98768a718f6f5ccc27f8eb4393e242d9afbd9e88c40"
     },
     {
       "id": "container_regression",
@@ -1162,7 +1162,7 @@
       ]
     },
     {
-      "summary": "SubmissionInput.prepare/5 reuses PresentedQuestions.validate_complete/4 for a supplied fictional package, expected binding, locale, saved revision and progress. It returns an input snapshot or :unavailable, without storage, reads of current authority or accepted submission.",
+      "summary": "SubmissionInput.prepare/5 calls SubmissionInput.review/5 for a supplied fictional package, expected binding, locale, saved revision and progress. review/5 compares the supplied revisions, then calls PresentedQuestions.review/4 to match the package digest, binding, locale and complete selections. prepare/5 discards the returned label rows. It returns an input snapshot or :unavailable, without storage, reads of current authority or accepted submission.",
       "source_ids": [
         "submission_input",
         "complete_input_validator",

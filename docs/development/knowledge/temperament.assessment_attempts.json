@@ -12,7 +12,7 @@
     "WELL-402"
   ],
   "implementation_revision": {
-    "git_sha": "240fb6cb4714fa4430f6532166479e0d3fd2ef24",
+    "git_sha": "298516a0ca94356fa4bae2885f32c0e2bcc8ddc7",
     "semantics": "FP-003 VS-03 T01\u2013T03. TEST only. DEC-330/331 preserve the original deadline and leave ordinary refunds open after first save. WELL-368 adds a structural selection check against the same pinned presentation; it is not submission. WELL-397 captures bounded fictional inputs. WELL-402 uses the same complete pinned selections for an unmounted review; only the exact ordered labels render."
   },
   "sources": [
@@ -833,11 +833,11 @@
       "path": "test/new_you_web/saved_answer_review_test.exs",
       "cases": [
         "Exact EN/AF choice labels, ordered and escaped",
-        "Complete and causal inputs only",
+        "No panel for incomplete, extra or invalid choices, or a mismatched supplied revision, pin, locale or package text",
         "Feedback and internal state excluded"
       ],
-      "proves": "Native unmounted component renders only selected fictional labels in semantic question order, never partial or foreign input.",
-      "limits": "No mounted browser route, owner authorization, final submission or official WELL-363 witnesses.",
+      "proves": "Native unmounted component renders only selected fictional labels in semantic question order. It renders no panel when the supplied progress has missing, extra or invalid choices, when its revision, pin or locale differs from the supplied expectation, or when the package does not match the pinned digest. These are structural comparisons of supplied values.",
+      "limits": "No mounted browser route, owner authorization, final submission or official WELL-363 witnesses. The comparison does not identify a participant or attempt and does not establish ownership or currentness.",
       "source_ids": [
         "presented",
         "submission_input",
