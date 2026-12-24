@@ -93,18 +93,27 @@ defmodule FP005Lab.Local do
          {:ok, _} <- unboxed(fn -> Workspace.command(ctx, role, n, params) end) do
       conn |> put_resp_header("location", "/") |> send_resp(303, "")
     else
-      _ -> render(conn, ctx, role, key, 409)
+      {:error, :delivery_unavailable} when role == :commerce ->
+        render(conn, ctx, role, key, :settlement_unconfirmed)
+
+      _ ->
+        render(conn, ctx, role, key, 409)
     end
   end
 
   defp render(conn, ctx, role, key, status \\ 200) do
     case unboxed(fn -> Workspace.view(ctx, role) end) do
+      {:ok, _} when status == :settlement_unconfirmed ->
+        settlement_recovery(conn)
+
       {:ok, view} ->
+        message = if status == 409, do: rejection(view)
+
         html =
           Screens.render(
             Map.merge(view, %{
               token: "#{view.version}.#{sign(key, view.version)}",
-              message: message(status, view)
+              message: message
             })
           )
 
@@ -115,13 +124,31 @@ defmodule FP005Lab.Local do
     end
   end
 
-  defp message(409, view) do
-    if view.locale == :af,
-      do: "Nie gestoor nie. Gaan die huidige weergawe na.",
-      else: "Changes weren’t saved. Check the current version."
-  end
+  defp rejection(%{role: :commerce}),
+    do:
+      "Changes weren’t saved. Check the current version. Nie gestoor nie. Gaan die huidige weergawe na."
 
-  defp message(_status, _view), do: nil
+  defp rejection(%{locale: :af}), do: "Nie gestoor nie. Gaan die huidige weergawe na."
+  defp rejection(_), do: "Changes weren’t saved. Check the current version."
+
+  defp settlement_recovery(conn) do
+    html = """
+    <!doctype html>
+    <html lang="en">
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width, initial-scale=1">
+      <title>NewYou | Test lab status</title>
+      <main>
+        <p role="status">Settlement could not be confirmed.
+          <span lang="af">Afhandeling kon nie bevestig word nie.</span>
+        </p>
+        <a href="/">Check current status <span lang="af">| Gaan die huidige status na</span></a>
+      </main>
+    </html>
+    """
+
+    conn |> put_resp_content_type("text/html") |> send_resp(503, html)
+  end
 
   defp sign(key, v),
     do:
