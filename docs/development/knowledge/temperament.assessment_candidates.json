@@ -20,7 +20,7 @@
       "id": "owner",
       "path": "lib/new_you/temperament.ex",
       "symbol": "defdelegate create_candidate",
-      "sha256": "7dc3813d270e4f0d1c8938ef954e5d7e95c3789be15e87a437c6bdd58f864697"
+      "sha256": "dcc50830426a291f360b33bf0d53e180bde7bcd9bcc1cdb52f77b1eaac3a0542"
     },
     {
       "id": "actions",
@@ -212,7 +212,7 @@
       "id": "transport",
       "path": "lib/new_you_web/registration_boundary.ex",
       "symbol": "/operations/methodology/",
-      "sha256": "de2c9630ccb51be16cc2e7772d11c3b0fbe89459bdef9b7c5ced6634646d126d"
+      "sha256": "52df43c934675266f3c6f6d9ce3e1c23323c37ccde007e926bc07641bfb76efa"
     },
     {
       "id": "controller",

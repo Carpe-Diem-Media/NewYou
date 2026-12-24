@@ -9,7 +9,7 @@
     "WELL-345"
   ],
   "implementation_revision": {
-    "git_sha": "4185015544ecddecc5dc4be5e5880f1b4742fe72",
+    "git_sha": "464d279ba3a932fa6b69a75db32a65f5f66de52f",
     "semantics": "FP-003 VS-03 T01\u2013T03. TEST only. DEC-330/331 preserve the original deadline and leave ordinary refunds open after first save."
   },
   "sources": [
@@ -17,7 +17,7 @@
       "id": "domain",
       "path": "lib/new_you/temperament.ex",
       "symbol": "defdelegate start_attempt",
-      "sha256": "7dc3813d270e4f0d1c8938ef954e5d7e95c3789be15e87a437c6bdd58f864697"
+      "sha256": "dcc50830426a291f360b33bf0d53e180bde7bcd9bcc1cdb52f77b1eaac3a0542"
     },
     {
       "id": "attempt",
@@ -29,7 +29,7 @@
       "id": "owner",
       "path": "lib/new_you/temperament/attempts.ex",
       "symbol": "def start_attempt",
-      "sha256": "4c4f914b1ddd510649a2d0268c805eb8fbd43fff837b48fe87c1b14e96747d30"
+      "sha256": "34980da4a7c0762a7da3c1529155082cd58f5bc6d21409fa9c4a54800376d950"
     },
     {
       "id": "pin",
@@ -101,7 +101,7 @@
       "id": "test",
       "path": "test/new_you/temperament/attempts_test.exs",
       "symbol": "RACE-01",
-      "sha256": "db3f8ca4123c6e92a13fce6d91d015283cd28ac11b091e1c576aa0f01b18bff0"
+      "sha256": "cbb84b11b1453163368fef29b6168213fac85272611a352899cae4bff7d1aef0"
     },
     {
       "id": "restart",
@@ -203,19 +203,19 @@
       "id": "participant_route",
       "path": "lib/new_you_web/registration_boundary.ex",
       "symbol": "protective_participant_request",
-      "sha256": "de2c9630ccb51be16cc2e7772d11c3b0fbe89459bdef9b7c5ced6634646d126d"
+      "sha256": "52df43c934675266f3c6f6d9ce3e1c23323c37ccde007e926bc07641bfb76efa"
     },
     {
       "id": "participant_transport",
       "path": "lib/new_you_web/assessment_journey_transport.ex",
       "symbol": "def choice(",
-      "sha256": "6455200c5e878006c61cdbce03e525ffa884e9e1ebff3fbba7ae2b3cdf1aaf1e"
+      "sha256": "6c1bf4b3646c2b5b93d351da7ad8a0dc12bb7ca712e80be6b44dc002c2aa1730"
     },
     {
       "id": "participant_live",
       "path": "lib/new_you_web/live/assessment_journey_live.ex",
       "symbol": "defp current_screen",
-      "sha256": "7c4262606859d1b1a5513aab434364909ed834e77aa1abb5cd4e5006c3878509"
+      "sha256": "3e7b70e81dbdbaa7c3bdc5f5c6d1b87e293ad639e67b3ee00b8725260ff806f9"
     },
     {
       "id": "participant_copy",
@@ -227,19 +227,25 @@
       "id": "participant_test",
       "path": "test/new_you_web/live/assessment_journey_live_test.exs",
       "symbol": "LiveView waits for the independent committed owner edit",
-      "sha256": "3fca92ddbc3e65ee63f6f466465fc8de90e7162de9dbf2f60cf7736eacf4c729"
+      "sha256": "8cdb6c0a4fc78381a51f40d504398ef7534b76df04cc53a1b32cc1ccd9bf9fa8"
     },
     {
       "id": "participant_browser",
       "path": "test/assets/assessment_journey_browser.mjs",
       "symbol": "save reply loss after durable write",
-      "sha256": "0cf14296a210e55224726d5832cfaa0ed049fd84d309b7403ed5f1f6e17fdf59"
+      "sha256": "33ad5016c702bc9e61a714d82867bf7ccd744a71eb41e0c34da1eeeac64dcff7"
     },
     {
       "id": "participant_driver",
       "path": "test/support/temperament/assessment_browser_proof.ex",
       "symbol": "def serve_recovery",
-      "sha256": "db22327756a523529642dad0765db28f9883504a42b9969fcfbb13ef0809b7df"
+      "sha256": "64f0678e15a0e56d5cf2a2568a6cb889af6d178601433913572191f1b32b2283"
+    },
+    {
+      "id": "participant_exclusion",
+      "path": "test/proof/well345_participant_disabled.exs",
+      "symbol": "NewYouWeb.AssessmentJourneyLive",
+      "sha256": "def3dbfebacf935f23572efbb1a15fa77b8c7371ee4a9b2bbc665022ef8683bd"
     }
   ],
   "collaborating_domains": [
@@ -677,6 +683,11 @@
       "path": "test/new_you_web/live/assessment_journey_live_test.exs",
       "cases": [
         "WELL-345 owner-only Home",
+        "T03-07 unrelated account and nonrecipient gift payer on Home and direct entry",
+        "revoked and expired sessions, closed account and synthetic suppression after save",
+        "AC006 retirement before Start and after a confirmed save",
+        "AC007 selected declaration with a plan alone",
+        "AC061 verified technical hold and generic unavailability",
         "fresh canonical Identity session",
         "same-attempt live authority",
         "first unanswered question",
@@ -684,14 +695,42 @@
         "opaque save diagnostics",
         "stale independent tabs",
         "PostgreSQL effective lock contention",
-        "no final-submit route"
+        "no final-submit route",
+        "confirmed expiry survives disconnected and connected mounts",
+        "unavailable owner recheck leaves recovery",
+        "authoritative recheck without Saved",
+        "confirmed second-cycle expiry without arbitrary terminal ordering",
+        "pending progress remains bound to the original attempt across replacement",
+        "rejected transport input before and after the first save",
+        "MG450-02/03 purpose denial, withdrawal, annual admission and concurrent Start recovery",
+        "MG450-04 one overdue settlement and consistent Home across mounts",
+        "successful mount, sign-in redirect and missing participant route return redacted requests",
+        "EN and AF valid, missing and foreign choices in save diagnostics",
+        "unavailable page reference rejects the edit and a fresh mount resumes the original deadline",
+        "ordinary empty submit in a stale tab",
+        "R3-450-1 owner rejection, retained valid selection and one successful retry in EN and AF",
+        "checking progress keeps a compatible unsaved selection and its Home warning",
+        "malformed and replayed saves alongside a valid edit cannot duplicate its effect"
       ],
-      "proves": "Actual TEST HTTP and connected LiveView compose the existing scoped owner projection and durable writes.",
+      "proves": "Actual TEST HTTP and connected LiveView compose the existing scoped owner projection and durable writes. Verifies the same exact credit and deadline after settled/repeated expiry, preserved deny boundaries, and explicit unresolved/authoritative progress check responses. Multipart proof covers exact second-cycle HTTP-to-connected context, generic ambiguous fresh discovery, and a same-login successor that cannot resolve an earlier pending check. Missing, malformed, oversized and foreign-page choice references in EN and AF show the linked validation alert, never Saved, and leave revision, answers and the credit claim unchanged before and after the first accepted save. The ordinary stale-tab empty submit asserts newer-version feedback and a recovery action, without claiming Saved or showing an answer validation alert. AC-067 pairs a valid second-session save with repeated stale and 1023\u20131025 byte malformed choices, then revokes the first session and checks the exact revision, answer and unchanged claim. R3-450-1 suspends the synthetic credit for the save and restores it on the subsequent owner read. A connected EN or AF form retains the selected answer at revision zero with no claim. Retry without reselecting advances to revision one. A stale tab cannot overwrite it. A new session reads the same attempt, deadline, answer and original held credit with one matching claim.",
       "limits": "Run in disposable TEST. This is not a production deployment, full accessibility certification or external provider proof.",
       "source_ids": [
         "participant_test",
+        "participant_driver",
         "participant_route",
         "participant_live"
+      ]
+    },
+    {
+      "path": "test/proof/well345_participant_disabled.exs",
+      "cases": [
+        "EN and AF Home and assessment return 404 in local DEV and PROD builds"
+      ],
+      "proves": "Compiled RegistrationBoundary rejects all four paths and the three TEST participant modules are absent.",
+      "limits": "Calls the compiled Plug without starting a database or deploying an application.",
+      "source_ids": [
+        "participant_exclusion",
+        "participant_route"
       ]
     }
   ],
@@ -833,7 +872,7 @@
       ]
     },
     {
-      "summary": "Signed-in TEST Home projects only Start, Continue or generic unavailable. Open the same owner-bound pinned Assessment without a browser ID. A fresh session uses the first unanswered question and the unchanged original deadline; acknowledged, failed, stale and uncertain saves are visibly distinct. Keyboard Back/Next moves focus to the new localized question heading.",
+      "summary": "Signed-in TEST Home settles overdue attempts before projecting Start, Continue or generic unavailable. Start requires owner-confirmed purpose, commercial clearance, a vacant right and annual admission. The command rechecks eligibility under lock. On denial, Home offers Continue only for a confirmed draft and otherwise shows generic unavailability. Open the same owner-bound pinned Assessment without a browser ID. A fresh session uses the first unanswered question and the unchanged original deadline; acknowledged, failed, stale and uncertain saves are visibly distinct. Keyboard Back/Next moves focus to the new localized question heading.",
       "source_ids": [
         "participant_route",
         "participant_transport",
@@ -946,11 +985,21 @@
       ]
     },
     {
-      "summary": "If the connection drops after a durable save but before the browser applies its reply, a fresh signed-in browser on a newly booted BEAM uses the same committed PostgreSQL answers and original deadline. No automatic client write replay. The reconnected browser keeps the approved uncertainty message until Check saved progress performs an owning read.",
+      "summary": "The pending marker is keyed by a purpose-specific opaque digest of login, locale and exact attempt. An unavailable or unauthorized check hides protected answers without clearing it. Under the transport's encrypted attempt context, an authoritative read of that same attempt may clear it, never says Saved, and never replays a write. A new attempt cannot resolve the prior marker. Fresh authorized resume follows the original committed answers and deadline. A save checks the page reference before calling the owner. A rejected reference offers a full reload. An accepted action checks the receipt against a fresh read of the same attempt. An unrelated validation error preserves prior uncertainty. A progress check preserves a new unsaved selection only on the same authorized revision. Home also warns while the protected screen is unavailable. With an open question and no socket, changing a choice hides the previous confirmation and offers a local warning with a native Home link. The browser stores no answer for recovery.",
       "source_ids": [
         "participant_live",
         "participant_browser",
         "participant_driver"
+      ]
+    },
+    {
+      "summary": "A fresh screen may rediscover only a unique terminal attempt on the exact held purchase. For an already authorized HTTP render, an encrypted login+locale+attempt reference carries the exact confirmed expiry to the connected mount, including a later cycle of that purchase. Both mounts and checks reauthorize the original right, Privacy, pin and owner. No expired scope masks an active draft, ambiguous fresh discovery stays unavailable, and settled reads cannot repeat release.",
+      "source_ids": [
+        "owner",
+        "credit",
+        "pin",
+        "participant_live",
+        "participant_test"
       ]
     }
   ],
@@ -1163,6 +1212,11 @@
   },
   "proof_limitations": [
     "Independent AC082, exact hosted CI and resulting-main review remain open. No release, real participants/providers, final submission, scoring or consumption.",
-    "The optional local Chrome proof covers both languages, real password sign-in, keyboard Back/Next focus, one narrow text-zoom check, a deliberately dropped post-commit reply, the reconnect notice and authoritative progress check, and a fresh browser on a separate BEAM. It does not claim complete accessibility certification or provider behavior."
+    "The local Chrome proof covers password sign-in, overdue Home settlement, Start denial and recovery, keyboard Back/Next focus, one narrow text-zoom check and fresh-browser resume on a separate BEAM in both languages. Chrome checks the visible localized UTC deadline at entry and after recovery. A rejected keyboard save leaves the answer checked and the approved retry enabled. Two empty saves on the same question each focus its linked validation error and leave durable progress unchanged. After a dropped acknowledgement, the same-tab hard reload preserves the existing uncertainty and Home warning even if the first owner read is unavailable. The unanchored fallback does not borrow a pending marker from another entry. With a matching marker, its approved leave warning, Keep editing and native Go to Home work independently of the WebSocket. No marker leaves native Home available. This display hint never selects an attempt or acknowledges a save. Keep editing and Go to Home preserve the pending notice. An authorized progress check clears it and restores direct Home navigation. The open form also exercises a disconnected edit, keyboard cancellation and native Home exit, plus a subsequent draft retained across an authorized recheck. This proof covers synthetic TEST only.",
+    "T03 author evidence uses FP-003_DELIVERY_v1.0.0.zip (SHA-256 7f235248296121c97610df2ab2a8479ad016b90a240222015a74b629bfac6389), member slices/FP-003-VS-03/tickets/FP-003-VS-03-T03_PROOF.md (SHA-256 cf431310ddde6405e57b736b527f41fbb2458234eab5f18cc70a2b7075f5d5a0). Its local rows are AC-050, AC-052 and AC-067. DEC-330 fixes the original deadline and DEC-331 retains ordinary refund eligibility after first save.",
+    "FI-02/AC-002 and FI-03/AC-003 have participant evidence for stale tabs, replacement attempts, the gift payer and purpose denial. FI-06/AC-008 has independent database contention, lost reply and separate-BEAM browser resume. FI-07/AC-010 and FI-08/AC-012 have ordinary input rejection, the original claim and an absent final-submit route. FI-09/AC-023 and FI-12/AC-041 have original-deadline, expiry and repeated Home reads. FI-10/AC-034 uses the approved WELL-345 v0.2 table and the two browser locales. FI-13/AC-043 checks synthetic question and option identifiers in captured logs, Bandit participant request diagnostics and connected events on the initial and recovery BEAMs. The initial run includes validation, rejection, retry, unavailable reads and recovery. The fresh BEAM checks participant requests and Back before reporting by exit status. Chrome checks console text and request and navigation URLs. LiveView tests check missing and foreign choices alongside a valid save. These scoped checks do not cover external exporters or every possible payload. FI-18/AC-074 covers partial resume and the absent submission route.",
+    "T03-07 checks HTTP and connected Home and direct entry for an unrelated account with no draft and the nonrecipient gift payer. Invalid owner sessions and a closed Account redirect to sign-in. The eligible owner can still resume after other sessions lose access. FI-11/AC-036 also checks both routes after synthetic completed-deletion suppression. The fixture establishes suppression only. Account deletion itself remains unverified.",
+    "FI-04/AC-006 checks a stale Start after retirement and continued access to the original saved binding. FI-05/AC-007 checks that a selected declaration and plan alone expose no digital assessment or attempt and leave the profile and rights unchanged. FI-14/AC-061 checks that a verified recovery hold shows generic unavailability and preserves the saved attempt and claim. Ordinary expiry has distinct confirmed copy.",
+    "T02 attempts tests retain the owner proofs for retirement ordering and replay, malformed admission, withdrawal and suppression cleanup, recovery preservation and exact expiry. FI-01/AC-001, FI-15/AC-066, FI-16/AC-069 and FI-17/AC-070 retain their owner-level eligibility, feedback and inbox requirements. FI-19/AC-082 requires a separate independent receipt on the exact candidate."
   ]
 }
