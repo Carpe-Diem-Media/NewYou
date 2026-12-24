@@ -301,14 +301,15 @@ if System.get_env("FP345_JOINT") == "1" do
           assert {:error, :denied} = Workspace.request_bundle_refund(ctx, 3, payer)
           assert {:ok, %{version: 3, status: :refund_pending}} = Workspace.view(ctx, :commerce)
 
-          for wrong <- [
-                %{ctx | session: payer},
-                %{ctx | session: stranger.credentials},
-                %{ctx | purchase_id: Ecto.UUID.generate()},
-                %{ctx | correction: %{signature: <<>>}}
+          # HeldRight deliberately reports an unavailable source to a different recipient.
+          for {wrong, refusal} <- [
+                {%{ctx | session: payer}, :unavailable},
+                {%{ctx | session: stranger.credentials}, :unavailable},
+                {%{ctx | purchase_id: Ecto.UUID.generate()}, :denied},
+                {%{ctx | correction: %{signature: <<>>}}, :denied}
               ] do
-            assert {:error, :denied} = Workspace.view(wrong, :commerce)
-            assert {:error, :denied} = Workspace.settle(wrong, 3)
+            assert {:error, ^refusal} = Workspace.view(wrong, :commerce)
+            assert {:error, ^refusal} = Workspace.settle(wrong, 3)
           end
 
           assert {:error, :denied} = Workspace.settle(ctx, :read)
