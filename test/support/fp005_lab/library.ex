@@ -48,8 +48,7 @@ defmodule FP005Lab.Library do
   end
 
   def record(state, actor, authority, %{id: id, period: period, value: value} = entry, owner)
-      when is_binary(id) and id != "" and period in [:daily, :weekly] and is_binary(value) and
-             value != "" and is_function(owner, 1) do
+      when token(id) and period in [:daily, :weekly] and token(value) and is_function(owner, 1) do
     cond do
       not allowed?(state, actor, authority) -> {:error, :denied}
       not valid_entry?(entry) -> {:error, :invalid_entry}
@@ -59,7 +58,9 @@ defmodule FP005Lab.Library do
 
   def record(_, _, _, _, _), do: {:error, :invalid_entry}
 
-  def restrict(state, :deleted), do: %{state | restriction: :deleted, entries: %{}}
+  def restrict(state, :deleted),
+    do: %{state | restriction: :deleted, entries: %{}, evidence: []}
+
   def restrict(%{restriction: :deleted} = state, :access), do: state
   def restrict(state, :access), do: %{state | restriction: :access}
 
