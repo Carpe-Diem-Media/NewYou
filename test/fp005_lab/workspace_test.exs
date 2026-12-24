@@ -351,13 +351,28 @@ if System.get_env("FP005_WORKSPACE") == "1" do
 
     defp recover_settlement(ctx) do
       request_refund(ctx)
-      form = commerce(ctx, :get)
-      rejected = commerce(ctx, :post, "invalid")
+      stale_form = commerce(ctx, :get)
+
+      assert {:ok, %{status: :refund_pending, version: 2} = requested} =
+               Workspace.view(ctx, :commerce)
+
+      denied = commerce(ctx, :post, "invalid")
+      assert {denied.status, denied.resp_body} == {403, ""}
+      assert {:ok, ^requested} = Workspace.view(ctx, :commerce)
+      assert effects(ctx) == []
+
+      # Commerce has no form before the refund request, so another tab advances the version.
+      assert {:ok, 3} = Workspace.command(ctx, :participant, 2, %{"action" => "switch_locale"})
+
+      rejected = commerce(ctx, :post, token(stale_form))
       assert rejected.status == 409
       assert rejected.resp_body =~ "Changes weren’t saved."
       assert rejected.resp_body =~ "Nie gestoor nie."
+      assert {:ok, %{status: :refund_pending, version: 3}} = Workspace.view(ctx, :commerce)
+      assert {:ok, :held} = HeldRight.observe(ctx.session, ctx.grant)
       assert effects(ctx) == []
 
+      form = commerce(ctx, :get)
       interrupted = commerce(Map.put(ctx, :interrupt_after_prepare, true), :post, token(form))
       assert interrupted.status == 503
       assert interrupted.resp_body =~ "Settlement could not be confirmed."
@@ -371,7 +386,7 @@ if System.get_env("FP005_WORKSPACE") == "1" do
       refute interrupted.resp_body =~ "Nie gestoor nie."
 
       assert [%{id: id, acknowledged_at: nil}] = effects(ctx)
-      assert {:ok, %{status: :settling, version: 3}} = Workspace.view(ctx, :commerce)
+      assert {:ok, %{status: :settling, version: 4}} = Workspace.view(ctx, :commerce)
       pending = commerce(ctx, :get)
       assert pending.resp_body =~ "Reconcile the pending correction"
       assert commerce(ctx, :post, token(pending)).status == 303
