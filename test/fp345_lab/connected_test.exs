@@ -299,7 +299,21 @@ if System.get_env("FP345_JOINT") == "1" do
           assert {:ok, ^before} = Temperament.resume_attempt(ctx.session, a.id)
           assert {:ok, 3} = Workspace.request_bundle_refund(ctx, 2, payer)
           assert {:error, :denied} = Workspace.request_bundle_refund(ctx, 3, payer)
+          assert {:ok, %{version: 3, status: :refund_pending}} = Workspace.view(ctx, :commerce)
+
+          for wrong <- [
+                %{ctx | session: payer},
+                %{ctx | session: stranger.credentials},
+                %{ctx | purchase_id: Ecto.UUID.generate()},
+                %{ctx | correction: %{signature: <<>>}}
+              ] do
+            assert {:error, :denied} = Workspace.view(wrong, :commerce)
+            assert {:error, :denied} = Workspace.settle(wrong, 3)
+          end
+
+          assert {:error, :denied} = Workspace.settle(ctx, :read)
           assert {:error, _} = Workspace.settle(ctx, 3)
+          assert {:ok, %{version: 3, status: :refund_pending}} = Workspace.view(ctx, :commerce)
           assert {:error, _} = command(ctx, 3, "generate")
           refund = approve_plan_refund(finance, paid)
           assert refund.amount_minor == paid.accepted.terms.components.plan.amount_minor

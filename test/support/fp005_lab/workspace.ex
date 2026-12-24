@@ -20,14 +20,23 @@ defmodule FP005Lab.Workspace do
   alias NewYou.FP004Lab
   alias NewYou.FP004Lab.Protocol
 
-  def open(ctx) do
+  def open(%{correction: nil} = ctx), do: open_fixture(ctx, :required, nil)
+
+  def open(%{correction: %{signature: signature}} = ctx)
+      when is_binary(signature) and byte_size(signature) > 0 do
+    open_fixture(ctx, nil, :crypto.hash(:sha256, signature))
+  end
+
+  def open(_), do: {:error, :denied}
+
+  defp open_fixture(ctx, assessment, correction_digest) do
     workflow = EditorialWorkflow.new(ctx.purchase_id)
 
     WorkspaceStore.open(ctx, %{
       scope: ctx.scope,
       owner: ctx.owner,
       purchase_id: ctx.purchase_id,
-      assessment: if(is_nil(ctx.correction), do: :required),
+      assessment: assessment,
       editorial: %{workflow.editorial | actors: ctx.staff},
       titles: workflow.titles,
       status: :intake,
@@ -51,6 +60,7 @@ defmodule FP005Lab.Workspace do
       facts: [],
       generation: Generation.new(),
       refund: nil,
+      correction_digest: correction_digest,
       election:
         FP005Lab.EarlyElection.new(
           ctx.grant,
@@ -88,7 +98,7 @@ defmodule FP005Lab.Workspace do
 
   # A hosted Bundle uses its own acknowledged Plan refund. Never send its
   # payment to the older Plan-only correction fixture.
-  def settle(%{correction: nil} = ctx, version) do
+  def settle(%{correction: nil} = ctx, version) when is_integer(version) do
     WorkspaceStore.commerce(ctx, version, fn
       %{status: :refund_pending, entitlement: :held} = s, _ ->
         with {:ok, source} <- NewYou.Commerce.locked_hosted_component_source(ctx.grant),
@@ -110,7 +120,7 @@ defmodule FP005Lab.Workspace do
 
   # The Commerce fixture requires its own commit before Entitlements delivery.
   # Retry after a lost reply resumes the same effect without a second correction.
-  def settle(ctx, version) do
+  def settle(ctx, version) when is_integer(version) do
     alias NewYou.Commerce.SyntheticCorrections
 
     with {:ok, v} <-
@@ -126,6 +136,8 @@ defmodule FP005Lab.Workspace do
       end)
     end
   end
+
+  def settle(_, _), do: {:error, :denied}
 
   defp prepare_settlement(%{status: :refund_pending, entitlement: :held} = s, ctx)
        when ctx.correction.fields.purchase_id == s.purchase_id and
@@ -644,6 +656,7 @@ defmodule FP005Lab.Workspace do
            grant: ctx.grant,
            component: :plan,
            amount_minor: amount,
+           correction_digest: s.correction_digest,
            currency: :zar
          }
      }}

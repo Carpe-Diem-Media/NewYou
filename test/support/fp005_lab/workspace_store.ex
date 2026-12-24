@@ -14,7 +14,9 @@ defmodule FP005Lab.WorkspaceStore do
     data_layer: AshPostgres.DataLayer,
     authorizers: [Ash.Policy.Authorizer]
 
-  alias NewYou.Entitlements.LabFulfilment
+  alias NewYou.Commerce.{SyntheticCorrection, SyntheticCorrections}
+  alias NewYou.Entitlements.{LabFulfilment, PlanRight}
+  alias NewYou.Proof.PlanPaymentObservation
   require Ash.Query
 
   postgres do
@@ -138,7 +140,6 @@ defmodule FP005Lab.WorkspaceStore do
     |> Ash.read_one(authorize?: false)
   end
 
-  defp allow_access(%{deleted: true, refund: %{}}, _, :commerce), do: :ok
   defp allow_access(%{deleted: true}, _, _), do: {:error, :denied}
   defp allow_access(_, _, :commerce), do: :ok
   defp allow_access(_, subject, :product), do: NewYou.FP004Lab.account_open(subject)
@@ -159,11 +160,7 @@ defmodule FP005Lab.WorkspaceStore do
     with {:ok, %__MODULE__{} = row} <- locked_workspace(ctx),
          :ok <- if(version == :read or row.version == version, do: :ok, else: :stale),
          state = :erlang.binary_to_term(row.snapshot, [:safe]),
-         {:ok, right_state} <- NewYou.FP004Lab.HeldRight.observe(ctx.session, ctx.grant),
-         :ok <- allow_access(state, ctx.subject, mode),
-         true <- state.purchase_id == ctx.purchase_id,
-         {:ok, consequence} <- LabFulfilment.resolve(ctx),
-         :ok <- allow_source(state, right_state, consequence),
+         :ok <- authorize_source(mode, state, ctx),
          {:ok, result} <- invoke(mode, state, row, version, handler) do
       save_result(version, row, result)
     else
@@ -172,6 +169,98 @@ defmodule FP005Lab.WorkspaceStore do
       _ -> {:error, :denied}
     end
   end
+
+  defp authorize_source(:commerce, %{refund: %{correction_digest: digest} = refund} = state, ctx)
+       when is_binary(digest),
+       do: authorize_signed_refund(state, refund, ctx)
+
+  defp authorize_source(
+         :commerce,
+         %{assessment: %{}, refund: %{correction_digest: nil} = refund} = state,
+         %{correction: nil} = ctx
+       ),
+       do: authorize_hosted_refund(state, refund, ctx)
+
+  # A mismatched Commerce request cannot fall back to the participant path.
+  defp authorize_source(:commerce, %{refund: %{}}, _), do: {:error, :denied}
+
+  defp authorize_source(mode, state, ctx), do: authorize_participant_source(mode, state, ctx)
+
+  # Only a recorded Plan-only obligation can use the signed Commerce observation
+  # instead of participant credentials. Lock the original purchase before the right.
+  defp authorize_signed_refund(state, refund, ctx) do
+    with true <- state.purchase_id == ctx.purchase_id,
+         %{grant: grant, component: :plan, amount_minor: amount, currency: :zar} <- refund,
+         true <- grant == ctx.grant,
+         {:ok, %{scope: :correction, component: :plan, amount_minor: ^amount} = fields} <-
+           PlanPaymentObservation.verify(Map.get(ctx, :correction)),
+         true <- :crypto.hash(:sha256, ctx.correction.signature) == refund.correction_digest,
+         true <- fields.purchase_id == state.purchase_id and fields.source_id == state.purchase_id,
+         true <- fields.recipient_id == ctx.subject,
+         {:ok, {:qualified, scope}} <- SyntheticCorrections.locked_p1_grant_scope(grant),
+         true <- scope.purchase_id == state.purchase_id and scope.recipient_id == ctx.subject,
+         true <- :plan in scope.components,
+         {:ok, nil} <- LabFulfilment.resolve(ctx) do
+      allow_refund(state, ctx, scope)
+    else
+      _ -> {:error, :denied}
+    end
+  end
+
+  # A hosted Bundle retains its recipient-session requirement. The hosted
+  # settlement handler independently verifies acknowledgement and Plan amount.
+  defp authorize_hosted_refund(state, refund, ctx) do
+    with %{grant: grant, component: :plan, currency: :zar} <- refund,
+         true <- grant == ctx.grant,
+         :ok <- authorize_participant_source(:commerce, state, ctx),
+         {:ok, %{purchase_id: purchase, recipient_id: recipient, components: components}} <-
+           NewYou.Commerce.locked_hosted_component_source(grant),
+         true <- purchase == ctx.purchase_id and recipient == ctx.subject,
+         true <- :plan in components and :assessment in components do
+      :ok
+    else
+      _ -> {:error, :denied}
+    end
+  end
+
+  defp authorize_participant_source(mode, state, ctx) do
+    with {:ok, session} <- Map.fetch(ctx, :session),
+         {:ok, right_state} <- NewYou.FP004Lab.HeldRight.observe(session, ctx.grant),
+         :ok <- allow_access(state, ctx.subject, mode),
+         true <- state.purchase_id == ctx.purchase_id,
+         {:ok, consequence} <- LabFulfilment.resolve(ctx) do
+      allow_source(state, right_state, consequence)
+    else
+      {:error, _} = error -> error
+      _ -> {:error, :denied}
+    end
+  end
+
+  defp allow_refund(%{status: :refund_pending, entitlement: :held}, ctx, scope) do
+    with false <- MapSet.member?(scope.ended_components, :plan),
+         {:ok, %{state: :held_unconsumed}} <-
+           Ash.get(PlanRight, ctx.health.right, authorize?: false) do
+      :ok
+    else
+      _ -> {:error, :denied}
+    end
+  end
+
+  defp allow_refund(%{status: status, refund: %{effect: id} = refund}, ctx, scope)
+       when status in [:settling, :refunded] do
+    with true <- MapSet.member?(scope.ended_components, :plan),
+         {:ok, %{kind: :component_end, component: :plan} = effect} <-
+           Ash.get(SyntheticCorrection, id, authorize?: false),
+         true <- effect.source_id == scope.purchase_id,
+         true <- effect.amount_minor == refund.amount_minor,
+         true <- effect.receipt_id == ctx.correction.fields.receipt_id do
+      :ok
+    else
+      _ -> {:error, :denied}
+    end
+  end
+
+  defp allow_refund(_, _, _), do: {:error, :denied}
 
   defp save_result(:read, _row, result), do: result
 
