@@ -11,7 +11,7 @@
     "WELL-372"
   ],
   "implementation_revision": {
-    "git_sha": "b6dcdad7919b3a2a67d24fc804b038f60f7908bf",
+    "git_sha": "677e3f24e26084a0c6e5bd461a18a4e938b770f7",
     "semantics": "FP-003 VS-02 T01 through T03. Synthetic TEST only. The operator can inspect and act on exact versions. A disclosure admission records no participant use or delivery confirmation. WELL-365 also provides inert unit counting for pinned neutral packages, independent of operator and participant runtime. WELL-366 provides inert revision-checked editing of a pinned neutral package. WELL-372 projects the closed fictional policy's exact unreduced shares in TEST only."
   },
   "authoritative_domain": "Temperament",
