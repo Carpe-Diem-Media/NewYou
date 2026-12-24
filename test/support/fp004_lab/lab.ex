@@ -399,7 +399,7 @@ defmodule NewYou.FP004Lab do
       when mode in [:remove, :restricted] and is_integer(expected) and expected >= 0 do
     owner_action(subject, owner, fn authority ->
       with true <- valid_basis?(mode, purpose),
-           {:ok, _} <- live_family(subject, family),
+           {:ok, members} <- live_family(subject, family),
            {:ok, current} <- policy(subject, family),
            ^expected <- policy_version(current) do
         Ash.create(
@@ -416,7 +416,7 @@ defmodule NewYou.FP004Lab do
           action: :set,
           authorize?: false
         )
-        |> issue_version()
+        |> issue_version(members)
       else
         _ -> {:error, :denied}
       end
@@ -428,8 +428,18 @@ defmodule NewYou.FP004Lab do
   defp policy_version(nil), do: 0
   defp policy_version(policy), do: policy.version
 
-  defp issue_version({:ok, policy}), do: {:ok, policy.version}
-  defp issue_version(_), do: {:error, :denied}
+  defp issue_version({:ok, policy}, members) do
+    if policy.mode == :restricted, do: protect(members)
+    {:ok, policy.version}
+  end
+
+  defp issue_version(_, _), do: {:error, :denied}
+
+  # Removal alone is pending. A hold or restriction closes ordinary access
+  # immediately. Release never reopens it or overwrites an applied disposition.
+  defp protect(members) do
+    members |> active() |> update_family(%{disposition: :protected})
+  end
 
   defp valid_basis?(:remove, nil), do: true
   defp valid_basis?(:restricted, id), do: match?({:ok, ^id}, Ecto.UUID.cast(id))
@@ -438,9 +448,11 @@ defmodule NewYou.FP004Lab do
   def place_hold(subject, owner, family, :fixture_review, id, %DateTime{} = review) do
     owner_action(subject, owner, fn authority ->
       with {:ok, ^id} <- Ecto.UUID.cast(id),
-           {:ok, _} <- live_family(subject, family),
-           {:ok, existing} <- Ash.get(Hold, id, authorize?: false, not_found_error?: false) do
-        ensure_hold(existing, authority, family, id, review)
+           {:ok, members} <- live_family(subject, family),
+           {:ok, existing} <- Ash.get(Hold, id, authorize?: false, not_found_error?: false),
+           {:ok, ^id} <- ensure_hold(existing, authority, family, id, review) do
+        protect(members)
+        {:ok, id}
       else
         _ -> {:error, :denied}
       end
@@ -569,14 +581,19 @@ defmodule NewYou.FP004Lab do
           }),
         else: attrs
 
+    update_family(members, attrs)
+    if state == :deferred, do: {:ok, :deferred}, else: :ok
+  end
+
+  defp update_family([], _attrs), do: :ok
+
+  defp update_family(members, attrs) do
     # Parent and child lineage keys must change in the same SQL statement.
     ids = Enum.map(members, & &1.id)
 
     Event
     |> Ash.Query.filter(id in ^ids)
     |> Ash.bulk_update!(:disposition, attrs, strategy: :atomic, authorize?: false)
-
-    if state == :deferred, do: {:ok, :deferred}, else: :ok
   end
 
   def restricted_history(subject, owner, root, version, purpose) do
@@ -1187,6 +1204,8 @@ defmodule NewYou.FP004Lab do
   defp export_projection(subject) do
     # Both allowed policy modes (:restricted and :remove) exclude a family
     # on commit. Later versions cannot restore eligibility in this fixture.
+    # Pending removal is excluded here while ordinary history stays active.
+    # A hold without a policy is excluded by the active filter instead.
     policies =
       Policy |> Ash.Query.filter(subject_id == ^subject) |> Ash.Query.select([:family_id])
 

@@ -177,7 +177,7 @@ defmodule NewYou.FP004Lab.Event do
     attribute :disposition, :atom,
       allow_nil?: false,
       default: :active,
-      constraints: [one_of: [:active, :deferred, :restricted, :disposed]],
+      constraints: [one_of: [:active, :protected, :deferred, :restricted, :disposed]],
       public?: false
 
     attribute :parent_id, :uuid, public?: false
