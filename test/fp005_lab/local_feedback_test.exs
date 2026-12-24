@@ -82,6 +82,39 @@ defmodule FP005Lab.LocalFeedbackTest do
     end
   end
 
+  test "Commerce rejections carry both languages for its fixed English view" do
+    commerce = view(:commerce)
+
+    for {reason, status, en, af} <- [
+          {:stale, 409, "Changes weren’t saved. Check the current version.",
+           "Nie gestoor nie. Gaan die huidige weergawe na."},
+          {:invalid, 422, "This choice is not allowed or invalid.",
+           "Die keuse is ongeldig of word nie toegelaat nie."},
+          {:unavailable, 503, "Check the current status before retrying.",
+           "Gaan die huidige status na voor jy weer probeer."}
+        ] do
+      response = submit(commerce, {:ok, commerce}, reason)
+      assert response.status == status
+      assert response.resp_body =~ en
+      assert response.resp_body =~ af
+      assert_received {:command, 7, "settle"}
+      refute_received {:command, _, _}
+    end
+  end
+
+  test "a malformed or unsigned token is denied without content or a command" do
+    for role <- [:editor, :commerce], token <- ["invalid", "seven.mac", "7.invalid"] do
+      body = URI.encode_query(%{"action" => "settle", "token" => token})
+
+      conn(:post, @url, body)
+      |> put_req_header("origin", @origin)
+      |> Local.call(options(role, {:ok, view(role)}, :stale))
+      |> assert_denial()
+
+      refute_received {:command, _, _}
+    end
+  end
+
   defp assert_status_link_only(response) do
     assert response.resp_body =~ ~s(href="/")
     refute response.resp_body =~ "<form"
