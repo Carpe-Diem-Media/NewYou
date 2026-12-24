@@ -1130,7 +1130,7 @@
       "id": "rights",
       "path": "lib/new_you/entitlements.ex",
       "symbol": "def fixture_commercial_right_status_locked",
-      "sha256": "806ddff3e23aaf6c01286b97da1d6397b884c244f9b30ceda585fa88543f86c8"
+      "sha256": "820708507cec3c5f8871ab949f983751e210b89e8a82e695a4c1e05ee6a2cb3e"
     },
     {
       "id": "migration",
@@ -1214,7 +1214,7 @@
       "id": "operator_boundary",
       "path": "lib/new_you_web/registration_boundary.ex",
       "symbol": "@operator_paths",
-      "sha256": "8864de3f4c0b8f45066bc869e9daf7b30ad98eae7004c6b7b60bc03a8643c9b5"
+      "sha256": "1eef5a33536c5a47b21d4d170430eb2dbb01db713678ce16291d5a7472a29b85"
     },
     {
       "id": "test_operator",
@@ -1328,13 +1328,13 @@
       "id": "operator_right_projection",
       "path": "lib/new_you/entitlements.ex",
       "symbol": "def fixture_commercial_operator_right_status_locked",
-      "sha256": "806ddff3e23aaf6c01286b97da1d6397b884c244f9b30ceda585fa88543f86c8"
+      "sha256": "820708507cec3c5f8871ab949f983751e210b89e8a82e695a4c1e05ee6a2cb3e"
     },
     {
       "id": "recipient_access_boundary",
       "path": "lib/new_you/entitlements.ex",
       "symbol": "defp fixture_rights",
-      "sha256": "806ddff3e23aaf6c01286b97da1d6397b884c244f9b30ceda585fa88543f86c8"
+      "sha256": "820708507cec3c5f8871ab949f983751e210b89e8a82e695a4c1e05ee6a2cb3e"
     },
     {
       "id": "operator_qualification_tests",
@@ -1376,7 +1376,7 @@
       "id": "checkout_bundle",
       "path": "test/support/commerce/paid_fixture_bundle.ex",
       "symbol": "def with_checkout_bundle",
-      "sha256": "4da0d7b46d120515730e36219878ae0187c6a1202bb0d1d1cbba78c6d8a2d40b"
+      "sha256": "47478871369df456ea221eece79c2c31f7de867734f90d83ea4589336229b19a"
     },
     {
       "id": "payer_refund_interface",

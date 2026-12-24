@@ -1754,7 +1754,7 @@
       "id": "phase9_web_route",
       "path": "lib/new_you_web/registration_boundary.ex",
       "symbol": "/primary-email-change/confirmation",
-      "sha256": "8864de3f4c0b8f45066bc869e9daf7b30ad98eae7004c6b7b60bc03a8643c9b5"
+      "sha256": "1eef5a33536c5a47b21d4d170430eb2dbb01db713678ce16291d5a7472a29b85"
     },
     {
       "id": "phase9_copy",

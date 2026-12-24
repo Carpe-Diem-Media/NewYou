@@ -33,7 +33,10 @@ defmodule NewYouWeb.PricingTransport do
 
   def credentials(_), do: nil
 
-  def call(conn, :index) do
+  def call(conn, :index), do: render_view(conn, PricingLive, %{})
+
+  @doc false
+  def render_view(conn, view, scope) do
     session = project(Plug.Conn.get_session(conn))
     private = %{phoenix_endpoint: Endpoint, plug_session: session, plug_session_fetch: :done}
 
@@ -49,13 +52,13 @@ defmodule NewYouWeb.PricingTransport do
       req_cookies: %{}
     }
 
-    case Phoenix.LiveView.Static.render(safe, PricingLive, []) do
+    case Phoenix.LiveView.Static.render(safe, view, session: scope) do
       {:ok, content, assigns} ->
         conn
         |> Phoenix.Controller.put_view(Phoenix.LiveView.Static)
         |> Phoenix.Controller.render(
           :template,
-          Map.merge(assigns, %{content: content, live_module: PricingLive})
+          Map.merge(assigns, %{content: content, live_module: view})
         )
 
       {:stop, _} ->
