@@ -8,7 +8,7 @@
     "WELL-333"
   ],
   "implementation_revision": {
-    "git_sha": "833300dfdd8bd7458c631c1c9f3f73e3a5e647f6",
+    "git_sha": "5461352b205963689839d4dbc8fdd6f3caa5ed3b",
     "semantics": "FP-003 VS-02 T01 through T03. Synthetic TEST only. The operator can inspect and act on exact versions. A disclosure admission records no participant use or delivery confirmation."
   },
   "authoritative_domain": "Temperament",
@@ -17,7 +17,7 @@
       "id": "owner",
       "path": "lib/new_you/temperament.ex",
       "symbol": "defdelegate create_candidate",
-      "sha256": "39d655556e80d7a5c49c624dcc28a0115c0edbced6f3aea9a7a104a7d50645ab"
+      "sha256": "dcc50830426a291f360b33bf0d53e180bde7bcd9bcc1cdb52f77b1eaac3a0542"
     },
     {
       "id": "actions",
@@ -209,7 +209,7 @@
       "id": "transport",
       "path": "lib/new_you_web/registration_boundary.ex",
       "symbol": "/operations/methodology/",
-      "sha256": "6a66d7ba948438147b3e65fc0b37523a327a551091ad8a08e150542dedc7bd49"
+      "sha256": "52df43c934675266f3c6f6d9ce3e1c23323c37ccde007e926bc07641bfb76efa"
     },
     {
       "id": "controller",
