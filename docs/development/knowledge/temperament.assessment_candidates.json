@@ -10,11 +10,12 @@
     "WELL-366",
     "WELL-372",
     "WELL-397",
+    "WELL-403",
     "WELL-437"
   ],
   "implementation_revision": {
-    "git_sha": "8d6901fa4e6edb5bdbdf0f83821534188962fbc2",
-    "semantics": "FP-003 VS-02 T01 through T03. Synthetic TEST only. The operator can inspect and act on exact versions. A disclosure admission records no participant use or delivery confirmation. WELL-365 also provides inert unit counting for pinned neutral packages, independent of operator and participant runtime. WELL-366 provides inert revision-checked editing of a pinned neutral package. WELL-372 projects the closed fictional policy's exact unreduced shares in TEST only. WELL-397 prepares an unaccepted, caller-supplied fictional input snapshot in TEST. WELL-437 covers the shared validator through that same preparation path."
+    "git_sha": "70d40858f2179fdab47ab2ffc540dafe34076b4a",
+    "semantics": "FP-003 VS-02 T01 through T03. Synthetic TEST only. The operator can inspect and act on exact versions. A disclosure admission records no participant use or delivery confirmation. WELL-365 also provides inert unit counting for pinned neutral packages, independent of operator and participant runtime. WELL-366 provides inert revision-checked editing of a pinned neutral package. WELL-372 projects the closed fictional policy's exact unreduced shares in TEST only. WELL-397 prepares an unaccepted, caller-supplied fictional input snapshot in TEST. WELL-437 covers the shared validator through that same preparation path. WELL-403 composes exact fictional saved inputs with neutral scoring; it freezes calculation provenance, not accepted participant state."
   },
   "authoritative_domain": "Temperament",
   "sources": [
@@ -328,7 +329,7 @@
       "id": "submission_input",
       "path": "lib/new_you/temperament/submission_input.ex",
       "symbol": "def prepare(",
-      "sha256": "857b123bf6b931ab27903ad23532090afafd2ae59a6457c9e8b7a20c61360579"
+      "sha256": "b9a7f270b07ee4fc405590397723f5ab5503a08cff018b51c169d61f89660b82"
     },
     {
       "id": "submission_input_tests",
@@ -347,6 +348,18 @@
       "path": "test/new_you/temperament/submission_input_test.exs",
       "symbol": "test \"struct containers in a candidate package",
       "sha256": "32067fbbe9cf6439e835ab1e2693f6630a140974856901c31d1174696a71c2a2"
+    },
+    {
+      "id": "submission_score",
+      "path": "lib/new_you/temperament/submission_input.ex",
+      "symbol": "def score(",
+      "sha256": "b9a7f270b07ee4fc405590397723f5ab5503a08cff018b51c169d61f89660b82"
+    },
+    {
+      "id": "submission_score_test",
+      "path": "test/new_you/temperament/submission_input_score_test.exs",
+      "symbol": "composes exact native input and scoring",
+      "sha256": "dda5123a671a1298c9293129ec1e6328398b77dd78ac70f5070727d0b6d72ac7"
     }
   ],
   "collaborating_domains": [
@@ -889,11 +902,33 @@
         "None; pure TEST-only computation."
       ],
       "caller_constraints": [
-        "No runtime caller, input storage, official methodology or participant report. Zero totals have no scored projection."
+        "Called by the TEST-only neutral submission adapter; no participant-facing runtime caller, input storage, official methodology or participant report. Zero totals have no scored projection."
       ],
       "source_ids": [
         "package",
         "unit_scoring"
+      ]
+    },
+    {
+      "module": "NewYou.Temperament.SubmissionInput.NeutralResult",
+      "function": "project",
+      "arity": 1,
+      "visibility": "internal",
+      "arguments": [
+        "Opaque result returned by the TEST-only exact input/scoring composition."
+      ],
+      "returns": [
+        "Method identity/version/digest, source revision, four raw counts, exact fractions, and unordered sets of tied axes only."
+      ],
+      "side_effects": [
+        "None; no rank, winner, participant display, persistence or acceptance decision."
+      ],
+      "caller_constraints": [
+        "Use the projection rather than reading the struct layout. Opaque type and redacted inspection do not grant or enforce access."
+      ],
+      "source_ids": [
+        "submission_score",
+        "submission_score_test"
       ]
     }
   ],
@@ -1481,7 +1516,7 @@
         "AC051",
         "AC081"
       ],
-      "proves": "Both PostgreSQL orderings for status and audited preview against withdrawal, post-wait denial, exact recovery across successors, evidence replay and restart on a fresh BEAM. A methodology review and Afrikaans approval survive lost confirmation when publication selects a different grant. The pinned request cannot confirm the other reviewer’s operation.",
+      "proves": "Both PostgreSQL orderings for status and audited preview against withdrawal, post-wait denial, exact recovery across successors, evidence replay and restart on a fresh BEAM. A methodology review and Afrikaans approval survive lost confirmation when publication selects a different grant. The pinned request cannot confirm the other reviewer\u2019s operation.",
       "limits": "Synthetic operator only. Browser proof is opt-in. No release certification.",
       "source_ids": [
         "operator_tests",
@@ -1613,6 +1648,26 @@
         "complete_input_validator",
         "submission_input_tests"
       ]
+    },
+    {
+      "path": "test/new_you/temperament/submission_input_score_test.exs",
+      "cases": [
+        "composes exact native input and scoring",
+        "separate equal-score groups have no relative rank",
+        "the same option IDs score against their own question mappings",
+        "matching EN and AF semantic choices",
+        "a later bank version or saved revision",
+        "fictitious stale pins",
+        "separate future weight",
+        "returned value does not expose"
+      ],
+      "proves": "The existing exact saved-input preparation and neutral scorer compose without reinterpretation, silent ties, locale variation, feedback scoring, or private diagnostic fields. With identical option frequencies, swapping two responses across differently mapped questions changes the four raw counts as expected in both fixture locales. The returned neutral projection preserves equal-score groups without ordering them or adding a winner.",
+      "limits": "Fictional current projection and exact neutral unit bank only; no launch method, authoritative submission, state freeze or delivery proof. Fictional locale parity is not evidence of real bilingual wording equivalence.",
+      "source_ids": [
+        "submission_score",
+        "submission_score_test",
+        "unit_scoring"
+      ]
     }
   ],
   "proof_limitations": [
@@ -1620,7 +1675,8 @@
     "WELL-365 is a pure synthetic scoring foundation, not authority to use official methodology, expose results, or reinterpret existing attempts.",
     "The digest uses the existing candidate-package encoding. This isolated check does not establish persisted pin compatibility across runtime upgrades.",
     "WELL-366 versions and retirements are scoped to one supplied draft. No persisted revision, global allocation, option display order, semantic language judgment, publisher or runtime integration.",
-    "WELL-397 does not activate WELL-363. An unaccepted TEST snapshot of supplied progress is not evidence of a live submission, persisted result, right, official content, or participant release."
+    "WELL-397 does not activate WELL-363. An unaccepted TEST snapshot of supplied progress is not evidence of a live submission, persisted result, right, official content, or participant release.",
+    "SubmissionInput.score/5 is internal TEST-only; the current map interface schema covers arities 0\u20134, so this operation is tracked through its source and test locators. WELL-403 does not clear official WELL-362, prove approved content or vectors, persist submission state or make a participant result available."
   ],
   "follow_up_tickets": []
 }
