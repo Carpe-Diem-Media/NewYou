@@ -6,7 +6,7 @@
     "WELL-435"
   ],
   "implementation_revision": {
-    "git_sha": "df420c450956ad14df3ee2879484c083dd1de14c",
+    "git_sha": "aeecb2d88cb8fd9592b4c32d430a862098fa144c",
     "semantics": "TEST-only ingestion, review, calculated meals, product discovery and current-use checks above the paid recovery experiment."
   },
   "authoritative_domain": "Plans & Nutrition owns the plan snapshot. FP005Lab.FoodDomain holds disposable evidence only.",
@@ -425,19 +425,19 @@
       "id": "workspace",
       "path": "test/support/fp005_lab/workspace.ex",
       "symbol": "defp compose(s, ctx, preferred, scope",
-      "sha256": "ba9b084afb171d753ed6479a404307f6bdd6718ddaff453bf89b23107d5821ae"
+      "sha256": "738a59c7552e06a1780637e92a54073cede6ef99746ac673e6b57b7e9eb5a066"
     },
     {
       "id": "current",
       "path": "test/support/fp005_lab/workspace.ex",
       "symbol": "defp current_basis",
-      "sha256": "ba9b084afb171d753ed6479a404307f6bdd6718ddaff453bf89b23107d5821ae"
+      "sha256": "738a59c7552e06a1780637e92a54073cede6ef99746ac673e6b57b7e9eb5a066"
     },
     {
       "id": "locking",
       "path": "test/support/fp005_lab/workspace_store.ex",
       "symbol": "defp run_locked",
-      "sha256": "2345a4623c0ec06ec933865b035ec6749aa64100c0d8744ceacc82843ca6a3e7"
+      "sha256": "019908ff53b4ef4480ce50460b15048876b41db7405fbc3797542347cb001058"
     },
     {
       "id": "paid",
