@@ -38,6 +38,114 @@ if Mix.env() == :test do
         else: @denied
     end
 
+    def participant_assessment(credentials, locale, view)
+        when locale in ["en", "af"] and view in [:home, :screen] do
+      if credentials?(credentials),
+        do: Repo.without_query_telemetry(fn -> discover(credentials, locale, view) end),
+        else: @denied
+    end
+
+    # A server-owned screen reference selects one attempt but grants no authority.
+    def participant_assessment(credentials, locale, {:screen, id}) when locale in ["en", "af"],
+      do: current(id, {{:participant, locale, :screen}, credentials})
+
+    def participant_assessment(_, _, _), do: @denied
+
+    def start_participant_assessment(credentials, locale, operation)
+        when locale in ["en", "af"] do
+      if credentials?(credentials) and uuid?(operation),
+        do:
+          Repo.without_query_telemetry(fn -> start_selected(credentials, locale, operation) end),
+        else: @denied
+    end
+
+    def start_participant_assessment(_, _, _), do: @denied
+
+    defp discover(credentials, locale, view) do
+      with {:ok, %{account_id: recipient}} <- Identity.authorize_canonical_session(credentials),
+           {:ok, active} <- active_id(recipient) do
+        participant_view(credentials, recipient, locale, view, active)
+      else
+        _ -> @denied
+      end
+    end
+
+    defp start_selected(credentials, locale, operation) do
+      with {:ok, source} <- start_source(credentials, locale) do
+        start_attempt(credentials, Map.put(source, :operation_id, operation))
+      end
+    end
+
+    defp active_id(recipient) do
+      Attempt
+      |> Ash.Query.filter(recipient_id == ^recipient and state == :active)
+      |> Ash.Query.select([:id])
+      |> Ash.read_one(authorize?: false)
+    end
+
+    defp participant_view(credentials, _, locale, view, %{id: id}) do
+      case current(id, {{:participant, locale, view}, credentials}) do
+        # Settlement must commit before Home checks the released right.
+        {:ok, %{state: :expired}} when view == :home -> start_projection(credentials, locale)
+        result -> result
+      end
+    end
+
+    defp participant_view(credentials, _, locale, :home, nil),
+      do: start_projection(credentials, locale)
+
+    defp participant_view(credentials, recipient, locale, :screen, nil) do
+      # With no active draft, only rediscover an unambiguous terminal attempt
+      # on the existing single held purchase. Never choose among old cycles.
+      with {:ok, purchase} <- Entitlements.assessment_purchase(credentials),
+           {:ok, %{id: id}} <- terminal_id(recipient, purchase) do
+        current(id, {{:participant, locale, :screen}, credentials})
+      else
+        _ -> @denied
+      end
+    end
+
+    defp terminal_id(recipient, purchase) do
+      Attempt
+      |> Ash.Query.filter(
+        recipient_id == ^recipient and purchase_id == ^purchase and state in [:expired, :closed]
+      )
+      |> Ash.Query.select([:id])
+      |> Ash.Query.limit(2)
+      |> Ash.read_one(authorize?: false)
+    end
+
+    defp start_projection(credentials, locale) do
+      case start_source(credentials, locale) do
+        {:ok, request} -> transaction(fn -> locked_start_projection(credentials, request) end)
+        _ -> {:ok, %{state: :unavailable}}
+      end
+    end
+
+    defp locked_start_projection(credentials, request) do
+      with {:ok, %{claim_id: nil} = right} <-
+             Entitlements.locked_attempt_source(request.purchase_id),
+           {:ok, nil, _} <- start_admission(credentials, request, right) do
+        %{state: :start}
+      else
+        _ -> %{state: :unavailable}
+      end
+    end
+
+    defp start_source(credentials, locale) do
+      # Only synthetic test setup can select this publisher. Neither a URL,
+      # socket parameter nor cookie can choose the Assessment publication.
+      author = Application.get_env(:new_you, :synthetic_participant_assessment_publisher)
+
+      with true <- uuid?(author),
+           {:ok, purchase} <- Entitlements.assessment_purchase(credentials),
+           {:ok, %{binding: binding}} <- Publications.eligible_version(author, locale) do
+        {:ok, %{purchase_id: purchase, author_id: author, locale: locale, binding: binding}}
+      else
+        _ -> @denied
+      end
+    end
+
     # A page cursor lets the TEST dispatcher advance past an unavailable
     # source without losing that obligation on the next sweep.
     def due(cursor) do
@@ -154,14 +262,14 @@ if Mix.env() == :test do
              Ash.read_one(Ash.Query.filter(query, operation_id == ^request.operation_id),
                authorize?: false
              ) do
-        recover_or_start(previous, credentials, request, right, query)
+        recover_or_start(previous, credentials, request, right)
       else
         _ -> @denied
       end
     end
 
     # Only the exact committed operation may use a retired pin.
-    defp recover_or_start(%Attempt{} = row, credentials, request, right, _) do
+    defp recover_or_start(%Attempt{} = row, credentials, request, right) do
       with true <-
              row.right_id == right.id and row.purchase_id == request.purchase_id and
                row.author_id == request.author_id and row.locale == request.locale,
@@ -173,25 +281,33 @@ if Mix.env() == :test do
       end
     end
 
-    defp recover_or_start(nil, credentials, request, right, query) do
+    defp recover_or_start(nil, credentials, request, right) do
+      with {:ok, active, at} <- start_admission(credentials, request, right),
+           :ok <- vacant(active, request.purchase_id, at),
+           true <- is_nil(right.claim_id) or (active != nil and active.claim_id == right.claim_id),
+           {:ok, row} <- insert_attempt(right, request, at) do
+        view(row, request.binding)
+      else
+        _ -> @denied
+      end
+    end
+
+    defp start_admission(credentials, request, right) do
       %{author_id: author, locale: locale, binding: binding} = request
 
       with {:ok, %{binding: ^binding}} <- Publications.eligible_version(author, locale),
            :ok <- authorize(credentials, right.recipient_id),
            {:ok, active} <-
-             query
-             |> Ash.Query.filter(state == :active)
+             Attempt
+             |> Ash.Query.filter(recipient_id == ^right.recipient_id and state == :active)
              |> Ash.Query.lock(:for_update)
              |> Ash.read_one(authorize?: false),
            {:ok, history} <- Temperament.latest_paid_assessment_delivery(right.recipient_id),
            :ok <- authorize(credentials, right.recipient_id),
            {:ok, %{binding: ^binding}} <- Publications.eligible_version(author, locale),
            at = now(),
-           true <- eligible?(history, at),
-           :ok <- vacant(active, request.purchase_id, at),
-           true <- is_nil(right.claim_id) or (active != nil and active.claim_id == right.claim_id),
-           {:ok, row} <- insert_attempt(right, request, at) do
-        view(row, binding)
+           true <- eligible?(history, at) do
+        {:ok, active, at}
       else
         _ -> @denied
       end
@@ -302,6 +418,45 @@ if Mix.env() == :test do
 
     defp access({_, credentials}, id), do: authorize(credentials, id)
 
+    defp perform({{:participant, locale, _}, _}, %{locale: original}, _, _, _)
+         when locale != original,
+         do: @denied
+
+    # Expiry kept the historical cycle on the attempt but released its
+    # exact original right. The locked source has already rechecked owner,
+    # publication, Privacy, and Commercial authority before this projection.
+    defp perform(
+           {{:participant, _, :screen}, _},
+           %{state: :expired, recovery_required: false} = row,
+           _,
+           at,
+           %{claim_id: nil}
+         ) do
+      with false <- DateTime.before?(at, row.deadline),
+           {:ok, nil} <- active_id(row.recipient_id) do
+        expiry_projection(:screen, row)
+      else
+        _ -> @denied
+      end
+    end
+
+    defp perform({{:participant, _, view}, _}, row, binding, at, right) do
+      cond do
+        right.claim_id != row.claim_id ->
+          @denied
+
+        open?(row, at) ->
+          participant_projection(row, binding, view)
+
+        row.state == :active and not row.recovery_required and
+            not DateTime.before?(at, row.deadline) ->
+          with :ok <- settle(row), do: expiry_projection(view, row)
+
+        true ->
+          @denied
+      end
+    end
+
     defp perform({operation, _}, row, binding, at, right) when operation != :status do
       if open?(row, at) and right.claim_id == row.claim_id do
         case operation do
@@ -320,6 +475,19 @@ if Mix.env() == :test do
         with :ok <- settle(row), do: view(%{row | state: :expired}, binding)
       else
         view(row, binding)
+      end
+    end
+
+    defp expiry_projection(:screen, row), do: %{state: :expired, id: row.id}
+    defp expiry_projection(:home, _), do: %{state: :expired}
+
+    defp participant_projection(_, _, :home), do: %{state: :continue}
+
+    defp participant_projection(row, binding, :screen) do
+      with {:ok, questions} <- Progress.presentation(row, binding) do
+        row
+        |> Progress.view(binding)
+        |> Map.merge(%{state: :editing, questions: questions})
       end
     end
 
