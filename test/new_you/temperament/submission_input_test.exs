@@ -100,6 +100,32 @@ defmodule NewYou.Temperament.SubmissionInputTest do
     assert {:error, :unavailable} = SubmissionInput.prepare(c.subject, c.pin, "af", 3, nil)
   end
 
+  test "struct containers in a candidate package yield the same opaque error", c do
+    two = two_questions(c.subject)
+    answers = %{"q1" => "o2", "q2" => "o3"}
+    points = ["questions", "q1", "options", "o1", "contributions"]
+
+    assert {:ok, %SubmissionInput{locale: "af", revision: 3, scored_answers: ^answers}} =
+             prepare_with_own_digest(two, c, answers)
+
+    # Each struct has the key count its position requires, so a size check alone admits it.
+    for {path, container} <- [
+          {["en"], MapSet.new()},
+          {["af"], MapSet.new()},
+          {["en", "q1", "options"], 1..4},
+          {["af", "q1", "options"], 1..4},
+          {points, 1..2},
+          {points, MapSet.new()},
+          {["questions"], MapSet.new()},
+          {["questions", "q1", "options"], 1..4}
+        ] do
+      malformed = put_in(two, path, container)
+
+      assert {path, prepare_with_own_digest(malformed, c, answers)} ==
+               {path, {:error, :unavailable}}
+    end
+  end
+
   test "Inspect does not print the selected IDs or method pin", c do
     assert {:ok, value} = SubmissionInput.prepare(c.subject, c.pin, "af", 3, c.progress)
     inspected = inspect(value)
@@ -107,5 +133,22 @@ defmodule NewYou.Temperament.SubmissionInputTest do
     for hidden <- ["q1", "o2", c.pin.id, c.pin.digest, "fixture-review", "fixture-attempt"] do
       refute String.contains?(inspected, hidden)
     end
+  end
+
+  defp two_questions(subject) do
+    Enum.reduce(["questions", "en", "af"], %{subject | "scored" => ["q1", "q2"]}, fn key, acc ->
+      Map.put(acc, key, %{"q1" => subject[key]["q1"], "q2" => subject[key]["q1"]})
+    end)
+  end
+
+  # Pin the exact term so a digest mismatch cannot hide a container failure.
+  defp prepare_with_own_digest(subject, c, answers) do
+    digest =
+      :crypto.hash(:sha256, :erlang.term_to_binary(subject, [:deterministic]))
+      |> Base.encode16(case: :lower)
+
+    pin = %{c.pin | digest: digest}
+    progress = Progress.view(%{c.source | answers: answers}, pin)
+    SubmissionInput.prepare(subject, pin, "af", 3, progress)
   end
 end
