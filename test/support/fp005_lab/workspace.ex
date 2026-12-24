@@ -16,11 +16,15 @@ defmodule FP005Lab.Workspace do
     ContentCompatibility
   }
 
+  alias NewYou.Commerce.SyntheticCorrections
   alias NewYou.FP004Lab
   alias NewYou.FP004Lab.Protocol
 
   def open(ctx) do
     WorkspaceStore.open(ctx, %{
+      purchase_id: ctx.purchase_id,
+      scope: ctx.scope,
+      owner: ctx.owner,
       editorial: Editorial.example_state(),
       titles: %{"shared-1" => %{en: "Your week", af: "Jou week"}},
       status: :intake,
@@ -54,24 +58,24 @@ defmodule FP005Lab.Workspace do
   # The Commerce fixture requires its own commit before Entitlements delivery.
   # Retry after a lost reply resumes the same effect without a second correction.
   def settle(ctx, version) do
-    alias NewYou.Commerce.SyntheticCorrections
-
-    with {:ok, v} <-
-           WorkspaceStore.run(ctx, version, fn s, _ -> prepare_settlement(s, ctx) end),
-         {:ok, id} <- WorkspaceStore.run(ctx, :read, fn s, _ -> {:ok, s.refund.effect} end),
-         {:ok, %{acknowledged_at: at}} when not is_nil(at) <- SyntheticCorrections.deliver(id) do
-      WorkspaceStore.run(ctx, v, fn
-        %{status: :settling, refund: %{effect: ^id}} = s, _ ->
-          {:ok, %{s | status: :refunded, entitlement: :closed}}
-
-        _, _ ->
-          {:error, :stale}
-      end)
+    with {:ok, prepared} <-
+           WorkspaceStore.run(ctx, version, fn s, _ -> prepare_settlement(s, ctx) end) do
+      confirm_settlement(ctx, prepared)
     end
   end
 
-  defp prepare_settlement(%{status: :refund_pending, entitlement: :held} = s, ctx) do
-    case NewYou.Commerce.SyntheticCorrections.observe_correction(ctx.correction) do
+  defp prepare_settlement(%{status: status, entitlement: :held} = s, ctx)
+       when status in [:refund_pending, :settling] and
+              ctx.correction.fields.purchase_id == s.purchase_id and
+              ctx.correction.fields.source_id == s.purchase_id and
+              ctx.grant == s.refund.grant do
+    if status == :settling, do: {:ok, s}, else: record_correction(s, ctx.correction)
+  end
+
+  defp prepare_settlement(_, _), do: {:error, :denied}
+
+  defp record_correction(s, correction) do
+    case SyntheticCorrections.observe_correction(correction) do
       {:ok, %{kind: :component_end, component: :plan, id: id, amount_minor: amount}}
       when amount == s.refund.amount_minor ->
         {:ok, %{s | status: :settling, refund: Map.put(s.refund, :effect, id)}}
@@ -81,14 +85,33 @@ defmodule FP005Lab.Workspace do
     end
   end
 
-  defp prepare_settlement(%{status: :settling} = s, _), do: {:ok, s}
-  defp prepare_settlement(_, _), do: {:error, :denied}
+  defp confirm_settlement(ctx, prepared) do
+    with {:ok, id} <- WorkspaceStore.run(ctx, :read, fn s, _ -> {:ok, s.refund.effect} end),
+         # Only the fixture can interrupt delivery. Request parameters never enter ctx.
+         false <- Map.get(ctx, :interrupt_after_prepare, false),
+         {:ok, %{acknowledged_at: at}} when not is_nil(at) <- SyntheticCorrections.deliver(id),
+         {:ok, _} = result <- close_refund(ctx, prepared, id) do
+      result
+    else
+      _ -> {:error, :delivery_unavailable}
+    end
+  end
+
+  defp close_refund(ctx, prepared, id) do
+    WorkspaceStore.run(ctx, prepared, fn
+      %{status: :settling, refund: %{effect: ^id}} = s, _ ->
+        {:ok, %{s | status: :refunded, entitlement: :closed}}
+
+      _, _ ->
+        {:error, :stale}
+    end)
+  end
 
   # Synthetic per-purchase counts only. No entry value or subject leaves this projection.
   def usage(ctx) do
     WorkspaceStore.run(ctx, :read, fn s, _ ->
       with true <- s.status in [:delivered, :active, :paused],
-           :ok <- eligible(s, ctx) do
+           :ok <- eligible(s, ctx, :purchased) do
         FP005Lab.Evidence.export(s.facts, true, &counts/1)
       end
     end)
@@ -128,7 +151,7 @@ defmodule FP005Lab.Workspace do
       cond do
         role != :participant -> {:ok, base}
         is_nil(s.lifecycle) or s.status == :safety_hold -> {:ok, base}
-        eligible(s, ctx) == :ok -> {:ok, participant_plan(base, s)}
+        eligible(s, ctx, :purchased) == :ok -> {:ok, participant_plan(base, s)}
         true -> {:ok, %{base | status: :withdrawn}}
       end
     end)
@@ -160,6 +183,7 @@ defmodule FP005Lab.Workspace do
     }
   end
 
+  # The purchased pin supplies the title after a later publication or withdrawal.
   defp participant_plan(base, s) do
     library = s.lifecycle.library
     menu = s.menus[s.lifecycle.continuity.current][s.unit]
@@ -298,7 +322,7 @@ defmodule FP005Lab.Workspace do
            FP004Lab.write(ctx.subject, ctx.health, Demo.observation_input("synthetic-" <> choice)),
          {:ok, basis} <- FP004Lab.fixture_basis(ctx.subject, ctx.health),
          {:ok, d} <-
-           Protocol.evaluate(:scope_impact, :owner_impact, 1, kind, :not_requested, s.decision) do
+           Protocol.evaluate(s.scope, s.owner, 1, kind, :not_requested, s.decision) do
       request = Ecto.UUID.generate()
       status = if d.outcome == :eligible_automated, do: :ready, else: :wellness
 
@@ -359,17 +383,12 @@ defmodule FP005Lab.Workspace do
          {:ok, events} <- FP004Lab.history(ctx.subject, ctx.health),
          %{kind: :correction, parent_id: parent, value: "synthetic-a"}
          when parent == s.changed_event <- List.last(events),
-         {:ok, _} <- Protocol.current_locked(:scope_impact, :owner_impact, 1, s.decision),
+         {:ok, _} <- Protocol.current_locked(s.scope, s.owner, 1, s.decision),
          :ok <-
-           Protocol.approve(
-             :scope_impact,
-             :owner_impact,
-             2,
-             DateTime.add(DateTime.utc_now(), 3600)
-           ),
-         :ok <- Protocol.activate(:scope_impact, :owner_impact, 2),
+           Protocol.approve(s.scope, s.owner, 2, DateTime.add(DateTime.utc_now(), 3600)),
+         :ok <- Protocol.activate(s.scope, s.owner, 2),
          {:ok, %{outcome: :eligible_automated} = d} <-
-           Protocol.evaluate(:scope_impact, :owner_impact, 2, :a, :not_requested) do
+           Protocol.evaluate(s.scope, s.owner, 2, :a, :not_requested) do
       {:ok, %{s | status: :paused, decision: d.id, protocol_version: 2}}
     end
   end
@@ -406,7 +425,7 @@ defmodule FP005Lab.Workspace do
     do: refund(s, ctx)
 
   defp apply_command(%{status: :ready, entitlement: :held} = s, ctx, "generate", _) do
-    with :ok <- eligible(s, ctx),
+    with :ok <- eligible(s, ctx, :publication),
          {:ok, delivery, menus} <- compose(s, ctx, "recipe-a"),
          {:ok, id} <-
            Receipt.record(
@@ -432,7 +451,10 @@ defmodule FP005Lab.Workspace do
   end
 
   defp apply_command(%{lifecycle: life} = s, ctx, action, p) when not is_nil(life) do
-    with :ok <- eligible(s, ctx) do
+    source =
+      if action in ["activate", "progress", "pause", "resume"], do: :purchased, else: :publication
+
+    with :ok <- eligible(s, ctx, source) do
       transition(s, ctx, action, p)
     end
   end
@@ -454,18 +476,22 @@ defmodule FP005Lab.Workspace do
      }}
   end
 
-  defp eligible(s, ctx) do
+  defp eligible(s, ctx, source) do
     with {:ok, basis} <- FP004Lab.fixture_basis(ctx.subject, ctx.health),
          true <- hash(basis) == s.basis,
          {:ok, %{outcome: :eligible_automated}} <-
-           Protocol.current_locked(:scope_impact, :owner_impact, s.protocol_version, s.decision),
-         {:ok, _} <- ContentCompatibility.pin(s.editorial.current),
-         true <- retained?(s) do
+           Protocol.current_locked(s.scope, s.owner, s.protocol_version, s.decision),
+         true <- available?(s, source) do
       :ok
     else
       _ -> {:error, :denied}
     end
   end
+
+  defp available?(s, :publication),
+    do: match?({:ok, _}, ContentCompatibility.pin(s.editorial.current)) and retained?(s)
+
+  defp available?(s, :purchased), do: not is_nil(s.lifecycle) and retained?(s)
 
   defp retained?(%{lifecycle: nil}), do: true
 

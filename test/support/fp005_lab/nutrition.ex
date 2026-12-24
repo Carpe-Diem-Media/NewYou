@@ -88,7 +88,10 @@ defmodule FP005Lab.Nutrition do
 
   defp valid_fixtures?(%{catalogue: catalogue, forbidden: forbidden})
        when is_list(catalogue) and is_list(forbidden) do
-    Enum.all?(catalogue, fn item -> is_map(item) and Map.has_key?(@meals, Map.get(item, :id)) end)
+    Enum.all?(catalogue, fn item ->
+      is_map(item) and Map.has_key?(@meals, Map.get(item, :id)) and
+        Map.get(item, :version) == item.id <> "-1"
+    end)
   end
 
   defp valid_fixtures?(_), do: false
