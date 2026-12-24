@@ -12,7 +12,7 @@ Open the five addresses printed by the test. The workspace closes after 30 minut
 
 1. Save fictional titles in Editor. Open Review and approve both languages. Open Publish and publish the reviewed edition.
 2. In Participant select A, optionally exclude an ingredient and generate. Expand a meal to see its preparation instructions. Start the plan, record daily and weekly check-ins, pause, resume and change language or units. Reload to restore the saved choices.
-3. Select the sample reassessment and regenerate once. Expand the previous plan. Simulate a safety change, correct the changed observation, run the second fixture assessment and manually resume. A successor publication preserves the pinned title. Withdrawal suppresses current use.
+3. Select the sample reassessment and regenerate once. Expand the previous plan. Simulate a safety change, correct the changed observation, run the second fixture assessment and manually resume. A successor publication preserves the pinned title. Withdrawing that successor leaves the still-eligible purchased edition usable; withdrawing the purchased edition suppresses its use.
 4. For the alternative journey, restart with a fresh disposable database. Choose B, request a refund and open Commerce to apply the synthetic correction. Reload Participant to see the acknowledged outcome.
 
 For two separate purchases, add `FP005_CASE=browser_pair` to the serve command. Use the first participant to generate and the second to request a refund. Settle it in the second Commerce console. Reload the first participant to continue the original plan. Each purchase uses a separate fictional publication and protocol scope.
@@ -24,7 +24,7 @@ Run each row against a fresh database. The protocol scopes have single-use histo
 ```bash
 bash tools/disposable_test.sh 55592 -- mix test test/fp004_lab test/fp005_lab --seed 0
 FP005_JOINT=1 bash tools/disposable_test.sh 55592 -- mix test test/fp005_lab/joint_journey_test.exs --seed 0
-for scenario in primary recovery health refund usage expiry race refund_race purchases browser browser_refund browser_pair; do
+for scenario in primary edition recovery scoped_recovery health refund purchases purchase_delivery_refund interruption usage replacement_usage expiry race refund_race browser browser_refund browser_stale_copy browser_pair; do
   browser=0
   case "$scenario" in browser*) browser=1;; esac
   FP005_WORKSPACE=1 FP005_CASE="$scenario" FP005_BROWSER="$browser" bash tools/disposable_test.sh 55592 -- mix test test/fp005_lab/workspace_test.exs --seed 0 || exit 1
@@ -32,3 +32,5 @@ done
 ```
 
 The purchase, FP-004 observations, initial receipt, snapshots and synthetic correction use disposable PostgreSQL. The LAB records successful consumption inside its own locked workspace. Native Entitlements still reports the source held after generation. The refund path uses the existing TEST Commercial correction and entitlement closure. Approval, nutrition, reassessment, profile differences and protocol outcomes are controlled fixtures. This harness supplies no production route or approved clinical methodology.
+
+Usage counts a new progress entry only when its current receipt matches the request's delivery and the locked workspace version proves it came later. Calendar dates do not establish order. Replacement entries without a receipt remain unknown. The report keeps earlier confirmed actions and marks both rate fields unknown while any observation is unresolved. These are synthetic counts only.

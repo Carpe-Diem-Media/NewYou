@@ -63,9 +63,19 @@ defmodule FP005Lab.Local do
     end
   end
 
-  def init(options), do: options
+  def init({ctx, role, key}) do
+    read_view = fn -> unboxed(fn -> Workspace.view(ctx, role) end) end
 
-  def call(conn, {ctx, role, key}) do
+    perform = fn version, params ->
+      unboxed(fn -> Workspace.command(ctx, role, version, params) end)
+    end
+
+    {role, key, read_view, perform}
+  end
+
+  def call(conn, {ctx, role, key}), do: call(conn, init({ctx, role, key}))
+
+  def call(conn, {role, key, read_view, perform}) do
     conn =
       conn
       |> put_resp_header("cache-control", "no-store")
@@ -82,44 +92,54 @@ defmodule FP005Lab.Local do
         send_resp(conn, 404, "")
 
       conn.method == "GET" ->
-        render(conn, ctx, role, key)
+        render(conn, read_view, key)
 
       conn.method == "POST" and get_req_header(conn, "origin") == [origin] ->
-        command(conn, ctx, role, key)
+        command(conn, role, read_view, key, perform)
 
       true ->
         send_resp(conn, 403, "")
     end
   end
 
-  defp command(conn, ctx, role, key) do
+  defp command(conn, role, read_view, key, perform) do
     with {:ok, body, conn} <- read_body(conn, length: 4096),
          %{"token" => token} = params <- URI.decode_query(body),
          [version, mac] <- String.split(token, ".", parts: 2),
          {n, ""} <- Integer.parse(version),
          true <- Plug.Crypto.secure_compare(mac, sign(key, n)),
-         {:ok, _} <- unboxed(fn -> Workspace.command(ctx, role, n, params) end) do
+         {:ok, _} <- perform.(n, params) do
       conn |> put_resp_header("location", "/") |> send_resp(303, "")
     else
       {:error, :stale} ->
-        render(conn, ctx, role, key, 409)
+        render(conn, read_view, key, 409)
 
       {:error, :correction_required} ->
-        render(conn, ctx, role, key, :correction_required)
+        render(conn, read_view, key, :correction_required)
+
+      {:error, :delivery_unavailable} when role == :commerce ->
+        render(conn, read_view, key, :settlement_unconfirmed)
 
       {:error, reason} when reason in [:unavailable, :write_failed] ->
-        render(conn, ctx, role, key, 503)
+        render(conn, read_view, key, 503)
 
       {:error, _} ->
-        render(conn, ctx, role, key, 422)
+        render(conn, read_view, key, 422)
 
       _ ->
         send_resp(conn, 403, "")
     end
   end
 
-  defp render(conn, ctx, role, key, status \\ 200) do
-    case unboxed(fn -> Workspace.view(ctx, role) end) do
+  defp render(conn, read_view, key, status \\ 200) do
+    case read_view.() do
+      {:ok, _view} when status == :settlement_unconfirmed ->
+        recovery_page(
+          conn,
+          "Settlement could not be confirmed.",
+          "Afhandeling kon nie bevestig word nie."
+        )
+
       {:ok, view} ->
         html =
           Screens.render(
@@ -133,36 +153,64 @@ defmodule FP005Lab.Local do
         |> put_resp_content_type("text/html")
         |> send_resp(if(status == :correction_required, do: 422, else: status), html)
 
+      {:error, :unavailable} when status in [200, 503, :settlement_unconfirmed] ->
+        recovery_page(conn, "Temporarily unavailable.", "Tydelik onbeskikbaar.")
+
       _ ->
         send_resp(conn, 403, "")
     end
   end
 
-  defp message(409, view) do
-    if view.locale == :af,
-      do: "Nie gestoor nie. Gaan die huidige weergawe na.",
-      else: "Changes weren’t saved. Check the current version."
+  # No workspace data or submission control is available from this response.
+  defp recovery_page(conn, en, af) do
+    html = """
+    <!doctype html>
+    <html lang="en">
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width, initial-scale=1">
+      <title>NewYou | Test lab status</title>
+      <main>
+        <h1>Test lab status <span lang="af">| Toetslaboratoriumstatus</span></h1>
+        <p role="status">#{en} <span lang="af">#{af}</span></p>
+        <a href="/">Check current status <span lang="af">| Gaan die huidige status na</span></a>
+      </main>
+    </html>
+    """
+
+    conn |> put_resp_content_type("text/html") |> send_resp(503, html)
   end
 
-  defp message(:correction_required, view) do
-    if view.locale == :af,
-      do: "Korrigeer die waarneming voor die volgende beoordeling.",
-      else: "Correct the observation before reassessment."
+  # Commerce has no language control, so its notices carry both languages.
+  defp message(status, view) do
+    case {feedback(status), view} do
+      {nil, _} -> nil
+      {{en, af}, %{role: :commerce}} -> en <> " " <> af
+      {{_, af}, %{locale: :af}} -> af
+      {{en, _}, _} -> en
+    end
   end
 
-  defp message(422, view) do
-    if view.locale == :af,
-      do: "Die keuse is ongeldig of word nie toegelaat nie.",
-      else: "This choice is not allowed or invalid. Check your selection."
+  defp feedback(409) do
+    {"Changes weren’t saved. Check the current version.",
+     "Nie gestoor nie. Gaan die huidige weergawe na."}
   end
 
-  defp message(503, view) do
-    if view.locale == :af,
-      do: "Tydelik onbeskikbaar. Gaan die huidige status na voor jy weer probeer.",
-      else: "Temporarily unavailable. Check the current status before retrying."
+  defp feedback(:correction_required) do
+    {"Correct the observation before reassessment.",
+     "Korrigeer die waarneming voor die volgende beoordeling."}
   end
 
-  defp message(_status, _view), do: nil
+  defp feedback(422) do
+    {"This choice is not allowed or invalid. Check your selection.",
+     "Die keuse is ongeldig of word nie toegelaat nie."}
+  end
+
+  defp feedback(503) do
+    {"Temporarily unavailable. Check the current status before retrying.",
+     "Tydelik onbeskikbaar. Gaan die huidige status na voor jy weer probeer."}
+  end
+
+  defp feedback(_), do: nil
 
   defp sign(key, v),
     do:
