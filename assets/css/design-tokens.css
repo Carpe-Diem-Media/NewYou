@@ -1,7 +1,7 @@
 /* Hallmark · theme: locked DESIGN.md · shape: app screen · genre: modern-minimal · scope: app · surface: absolute · v2.0.0 */
 /* Critique: the reference shows live tokens and reusable components within NewYou's existing design. */
 /* Hallmark · waive 7b · DESIGN.md locks the exact black and white swatches · the reference tokens keep NewYou's approved palette values */
-/* Hallmark · waive 37 · numeric weight tokens are not extra font families · the Development Platform registration and design guide retain the approved Inter family */
+/* Hallmark · waive 37 · numeric weight tokens are not extra font families · the approved families are Inter and Black Mango */
 /* Executable token values mapped from DESIGN.md. Edit here; canonical Tailwind consumers share these values. */
 :root {
   /* Brand source values are authored once; semantic roles retain their existing names. */
@@ -41,9 +41,9 @@
   --orb-aqua: var(--palette-orb-aqua-srgb);
   --orb-grass: var(--palette-orb-grass-srgb);
   --orb-ultraviolet: var(--palette-orb-ultraviolet-srgb);
-  /* Site-wide font selection. Change --font-body once; headings follow by default. */
+  /* Shared families for body text and headings. */
   --font-body: Inter, sans-serif;
-  --font-display: var(--font-body);
+  --font-display: "Black Mango", var(--font-body);
   /* Compatibility aliases carry no independent family values. */
   --ny-font-body: var(--font-body);
   --ny-font-display: var(--font-display);
@@ -392,6 +392,8 @@
   --design-choice-gap: var(--choice-gap, var(--design-field-gap));
   --design-choice-label-weight: var(--choice-label-weight, var(--weight-regular));
 }
+/* Allow twelve em for the longest word in the Afrikaans launch heading. */
+.ds-registration-intro:lang(af) { --design-grid-min: calc(12 * var(--text-display-sm)); }
 #registration-age-field { --choice-label-weight: var(--weight-medium); }
 #registration-privacy-field { --choice-gap: var(--content-gap); }
 #forms-local { --field-gap: var(--space-base); --choice-gap: var(--space-md); }
@@ -641,7 +643,19 @@
   --breakpoint-design-wide: 1441px;
 }
 
-/* Register the asset once. UI family selection belongs to the tokens above. */
+/* Register each asset once. UI family selection belongs to the tokens above. */
+@font-face {
+  font-family: "Black Mango";
+  /* Fit the 1.2em display line while preserving the original 110% − 42% baseline offset. */
+  ascent-override: 94%;
+  descent-override: 26%;
+  line-gap-override: 0%;
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("/fonts/black-mango/BlackMangoVariable.woff2") format("woff2");
+}
+
 @font-face {
   font-family: Inter;
   font-style: normal;
