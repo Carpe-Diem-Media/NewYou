@@ -1625,7 +1625,7 @@
       "id": "boundary",
       "path": "lib/new_you_web/registration_boundary.ex",
       "symbol": "defp dispatch_browser_request",
-      "sha256": "5b0f4109048770c93d52578b854cb860c48ae57409368654588dce469c305732"
+      "sha256": "fa993acf2876c93af81b91dfbcb07edfdcc8eec109613c6e2edecc279ccb1092"
     },
     {
       "id": "endpoint",
