@@ -19,6 +19,23 @@ defmodule NewYou.FP005Lab.RequestWitnessTest do
              W.complete(fulfilled, :attempt_one, put_elem(@evidence, 5, :other))
   end
 
+  test "successful retry records the original receipt and repeated completion preserves history" do
+    request = W.new(@binding)
+    {:ok, running} = W.start(request, :first)
+    {:ok, failed} = W.finish_attempt(running, :first, :technical_failure)
+    {:ok, retrying} = W.start(failed, :second)
+    assert retrying.right == :held_unconsumed
+
+    {:ok, fulfilled} = W.complete(retrying, :second, @evidence)
+    assert fulfilled.binding == request.binding
+    assert fulfilled.right == :consumed_witness
+    assert fulfilled.success == {:second, @evidence}
+    assert fulfilled.attempts == %{first: :technical_failure, second: :succeeded}
+
+    assert {:ok, ^fulfilled} = W.complete(fulfilled, :second, @evidence)
+    assert {:ok, ^fulfilled} = W.complete(fulfilled, :second, @evidence)
+  end
+
   test "only the original binding and current complete evidence can fulfil" do
     assert {:error, :unavailable} = W.new(put_elem(@binding, 1, :foreign_subject))
     {:ok, running} = W.start(W.new(@binding), :attempt_one)
@@ -53,6 +70,26 @@ defmodule NewYou.FP005Lab.RequestWitnessTest do
       assert {:error, :unavailable} = W.complete(closed, :attempt_one, @evidence)
       assert closed.right == :held_unconsumed
     end
+  end
+
+  test "cancellation keeps failed and in-flight attempts as historical evidence" do
+    {:ok, running} = W.start(W.new(@binding), :first)
+    {:ok, failed} = W.finish_attempt(running, :first, :technical_failure)
+    {:ok, retrying} = W.start(failed, :second)
+    assert {:ok, cancelled} = W.close(retrying, :cancelled)
+
+    # The attempt values describe the history at closure, not permission to continue.
+    assert %W{
+             status: :cancelled,
+             binding: @binding,
+             right: :held_unconsumed,
+             attempts: %{first: :technical_failure, second: :running},
+             success: nil
+           } = cancelled
+
+    assert {:error, :unavailable} = W.finish_attempt(cancelled, :second, :technical_failure)
+    assert {:error, :unavailable} = W.complete(cancelled, :second, @evidence)
+    assert {:error, :unavailable} = W.start(cancelled, :third)
   end
 
   test "technical failure preserves the right and records a distinct attempt" do

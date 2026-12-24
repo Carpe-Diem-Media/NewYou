@@ -12,6 +12,15 @@ defmodule NewYou.FP004Lab.Fixture do
     try do
       result = Ecto.Migrator.up(Repo, 20_261_218_000_001, FP004Lab.Migration, log: false)
       true = result in [:ok, :already_up]
+
+      # Old resolution rows have no origin receipt and are kept as history;
+      # never infer a new receipt from an old outcome.
+      result =
+        Ecto.Migrator.up(Repo, 20_261_222_000_399, FP004Lab.ObservationReceiptMigration,
+          log: false
+        )
+
+      true = result in [:ok, :already_up]
       :ok
     after
       Sandbox.mode(Repo, :manual)
