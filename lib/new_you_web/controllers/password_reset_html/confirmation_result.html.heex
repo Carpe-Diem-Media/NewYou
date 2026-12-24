@@ -6,14 +6,25 @@
   <p role="status" class="max-w-prose text-design-body-sm leading-design-body-sm">
     {Copy.text!(@result_body, @locale, :well136)}
   </p>
-  <a
-    :if={!@completed?}
-    href={"/password/reset?locale=#{@locale}"}
-    class="min-h-11 w-fit content-center text-design-body-xs leading-design-body-xs text-design-ink underline decoration-design-primary underline-offset-4 hover:text-design-primary active:text-design-primary-deep focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-design-primary"
-  >{Copy.text!("identity.password_reset.request.again.action", @locale, :well136)}</a>
-  <a
-    :if={@completed? or @uncertain?}
-    href={"/login?locale=#{@locale}"}
-    class="min-h-11 w-fit content-center text-design-body-xs leading-design-body-xs text-design-ink underline decoration-design-primary underline-offset-4 hover:text-design-primary active:text-design-primary-deep focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-design-primary"
-  >{Copy.text!("identity.login.submit", @locale, :well136)}</a>
+  <% login_path = "/login?locale=#{@locale}"
+  request_path = "/password/reset?locale=#{@locale}"
+  login = {login_path, "identity.login.submit"}
+  request = {request_path, "identity.password_reset.request.again.action"}
+
+  actions =
+    cond do
+      @completed? -> [login]
+      @uncertain? -> [login, request]
+      true -> [request]
+    end %>
+  <div
+    id="password-reset-result-actions"
+    class="grid w-full max-w-prose justify-items-start gap-design-xs"
+  >
+    <a
+      :for={{path, key} <- actions}
+      href={path}
+      class="min-h-11 w-fit max-w-full break-words content-center text-design-body-xs leading-design-body-xs text-design-ink underline decoration-design-primary underline-offset-4 hover:text-design-primary active:text-design-primary-deep focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-design-primary"
+    >{Copy.text!(key, @locale, :well136)}</a>
+  </div>
 </.auth_shell>
