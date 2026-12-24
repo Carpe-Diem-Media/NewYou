@@ -272,6 +272,62 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
       assert {:ok, _} = observe(input, :complete, after_admission: check)
     end
 
+    test "the exact late observation replays; a second genuine sample does not replace it" do
+      {_, request_id, _} = input = ready()
+
+      after_handoff = fn _attempt -> raise "observation reply interrupted" end
+
+      assert_raise RuntimeError, "observation reply interrupted", fn ->
+        observe(input, :partial, sample_completed_sink_again: true, after_handoff: after_handoff)
+      end
+
+      # Avoid dumping a mailbox containing either signed report if capture fails.
+      attempt =
+        receive do
+          {:synthetic_handoff, attempt, bytes} when bytes > 0 -> attempt
+        after
+          0 -> flunk("expected a completed synthetic handoff")
+        end
+
+      first = receive_sink_evidence(attempt)
+      another = receive_sink_evidence(attempt)
+      {first_id, :partial} = origin_observation(attempt, first)
+      {another_id, :partial} = origin_observation(attempt, another)
+      refute first_id == another_id
+      assert {:ok, %{outcome: :unknown} = initial} = FP004Lab.recover_unknown(attempt)
+      assert is_nil(initial.sink_receipt_id)
+
+      assert {:ok, %{outcome: :partial, sink_receipt_id: ^first_id} = resolution} =
+               ExportAudit.reconcile(attempt, first)
+
+      assert {:ok, ^resolution} = ExportAudit.reconcile(attempt, first)
+      assert {:error, :mismatch} = ExportAudit.reconcile(attempt, another)
+      assert {:ok, ^resolution} = ExportAudit.reconcile(attempt, first)
+      assert {:ok, ^initial} = ExportAudit.observation(attempt)
+      assert admission(attempt).phase == :reconciled
+      assert request(request_id).state == :released
+      refute_received {:synthetic_handoff, ^attempt, _}
+    end
+
+    defp receive_sink_evidence(attempt) do
+      receive do
+        {:sink_evidence, ^attempt, proof} when is_binary(proof) -> proof
+      after
+        0 -> flunk("expected an origin observation of the completed handoff")
+      end
+    end
+
+    defp origin_observation(attempt, proof) do
+      case Phoenix.Token.verify(NewYouWeb.Endpoint, "fp004-sink", proof, max_age: :infinity) do
+        {:ok, {^attempt, _, receipt, count, size}} ->
+          assert {:ok, ^receipt} = Ecto.UUID.cast(receipt)
+          {receipt, ExportAudit.outcome(count, size)}
+
+        _ ->
+          flunk("expected evidence issued by the synthetic sink")
+      end
+    end
+
     test "only the matching late sink report resolves unknown, without another handoff" do
       interrupted = fn attempt ->
         send(self(), {:stopped, attempt})
