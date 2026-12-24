@@ -8,11 +8,13 @@
     "WELL-333",
     "WELL-365",
     "WELL-366",
-    "WELL-372"
+    "WELL-372",
+    "WELL-397",
+    "WELL-437"
   ],
   "implementation_revision": {
-    "git_sha": "677e3f24e26084a0c6e5bd461a18a4e938b770f7",
-    "semantics": "FP-003 VS-02 T01 through T03. Synthetic TEST only. The operator can inspect and act on exact versions. A disclosure admission records no participant use or delivery confirmation. WELL-365 also provides inert unit counting for pinned neutral packages, independent of operator and participant runtime. WELL-366 provides inert revision-checked editing of a pinned neutral package. WELL-372 projects the closed fictional policy's exact unreduced shares in TEST only."
+    "git_sha": "8d6901fa4e6edb5bdbdf0f83821534188962fbc2",
+    "semantics": "FP-003 VS-02 T01 through T03. Synthetic TEST only. The operator can inspect and act on exact versions. A disclosure admission records no participant use or delivery confirmation. WELL-365 also provides inert unit counting for pinned neutral packages, independent of operator and participant runtime. WELL-366 provides inert revision-checked editing of a pinned neutral package. WELL-372 projects the closed fictional policy's exact unreduced shares in TEST only. WELL-397 prepares an unaccepted, caller-supplied fictional input snapshot in TEST. WELL-437 covers the shared validator through that same preparation path."
   },
   "authoritative_domain": "Temperament",
   "sources": [
@@ -321,6 +323,30 @@
       "path": "test/new_you/temperament/unit_distribution_test.exs",
       "symbol": "four unreduced fractions",
       "sha256": "c2457ef5f98c3cc925f4a4b62cf04904e0063ac2471fbb00d284ddd389c40e90"
+    },
+    {
+      "id": "submission_input",
+      "path": "lib/new_you/temperament/submission_input.ex",
+      "symbol": "def prepare(",
+      "sha256": "857b123bf6b931ab27903ad23532090afafd2ae59a6457c9e8b7a20c61360579"
+    },
+    {
+      "id": "submission_input_tests",
+      "path": "test/new_you/temperament/submission_input_test.exs",
+      "symbol": "test \"keeps only the method identity",
+      "sha256": "32067fbbe9cf6439e835ab1e2693f6630a140974856901c31d1174696a71c2a2"
+    },
+    {
+      "id": "complete_input_validator",
+      "path": "lib/new_you/temperament/presented_questions.ex",
+      "symbol": "def validate_complete(",
+      "sha256": "bc9a9e0377c6ff43044857a8617d4851bb76b2299ebc7318d71adf713cad06d5"
+    },
+    {
+      "id": "container_regression",
+      "path": "test/new_you/temperament/submission_input_test.exs",
+      "symbol": "test \"struct containers in a candidate package",
+      "sha256": "32067fbbe9cf6439e835ab1e2693f6630a140974856901c31d1174696a71c2a2"
     }
   ],
   "collaborating_domains": [
@@ -1134,6 +1160,14 @@
         "audit",
         "actions"
       ]
+    },
+    {
+      "summary": "SubmissionInput.prepare/5 reuses PresentedQuestions.validate_complete/4 for a supplied fictional package, expected binding, locale, saved revision and progress. It returns an input snapshot or :unavailable, without storage, reads of current authority or accepted submission.",
+      "source_ids": [
+        "submission_input",
+        "complete_input_validator",
+        "package"
+      ]
     }
   ],
   "prohibited_shortcuts": [
@@ -1447,7 +1481,7 @@
         "AC051",
         "AC081"
       ],
-      "proves": "Both PostgreSQL orderings for status and audited preview against withdrawal, post-wait denial, exact recovery across successors, evidence replay and restart on a fresh BEAM. A methodology review and Afrikaans approval survive lost confirmation when publication selects a different grant. The pinned request cannot confirm the other reviewer\u2019s operation.",
+      "proves": "Both PostgreSQL orderings for status and audited preview against withdrawal, post-wait denial, exact recovery across successors, evidence replay and restart on a fresh BEAM. A methodology review and Afrikaans approval survive lost confirmation when publication selects a different grant. The pinned request cannot confirm the other reviewer’s operation.",
       "limits": "Synthetic operator only. Browser proof is opt-in. No release certification.",
       "source_ids": [
         "operator_tests",
@@ -1550,13 +1584,43 @@
         "unit_scoring",
         "unit_distribution_tests"
       ]
+    },
+    {
+      "path": "test/new_you/temperament/submission_input_test.exs",
+      "cases": [
+        "struct containers in a candidate package yield the same opaque error"
+      ],
+      "proves": "Struct locale, label, option, question and contribution containers return {:error, :unavailable} through SubmissionInput.prepare/5. Each malformed term is pinned by its own digest, and a valid two-question package passes the same path.",
+      "limits": "Fictional TEST input preparation only. No accepted submission, scoring, persistence or participant caller.",
+      "source_ids": [
+        "container_regression",
+        "package"
+      ]
+    },
+    {
+      "path": "test/new_you/temperament/submission_input_test.exs",
+      "cases": [
+        "keeps only the method identity",
+        "a later supplied revision",
+        "even identical answer IDs",
+        "incomplete and invalid choices",
+        "Inspect does not print"
+      ],
+      "proves": "The prepared value retains only the method pin, locale, saved revision and scored IDs. Subsequent supplied revisions do not mutate an earlier value. Invalid input does not echo answers, and Inspect hides the selected IDs and pin.",
+      "limits": "Fictional TEST input preparation; no mounted route, current authority, durable acceptance, retry guarantee or scoring.",
+      "source_ids": [
+        "submission_input",
+        "complete_input_validator",
+        "submission_input_tests"
+      ]
     }
   ],
   "proof_limitations": [
     "Synthetic TEST only. Ordinary retirement retains version pins. Attempt continuation belongs to VS-03. Genuine source and specialist rights, real remedies, release and independent review remain separate.",
     "WELL-365 is a pure synthetic scoring foundation, not authority to use official methodology, expose results, or reinterpret existing attempts.",
     "The digest uses the existing candidate-package encoding. This isolated check does not establish persisted pin compatibility across runtime upgrades.",
-    "WELL-366 versions and retirements are scoped to one supplied draft. No persisted revision, global allocation, option display order, semantic language judgment, publisher or runtime integration."
+    "WELL-366 versions and retirements are scoped to one supplied draft. No persisted revision, global allocation, option display order, semantic language judgment, publisher or runtime integration.",
+    "WELL-397 does not activate WELL-363. An unaccepted TEST snapshot of supplied progress is not evidence of a live submission, persisted result, right, official content, or participant release."
   ],
   "follow_up_tickets": []
 }
