@@ -38,23 +38,26 @@ if Mix.env() == :test do
     position. Optional feedback is never a scored answer. Return no answer data.
     """
     @spec validate_complete(term(), term(), term(), term()) :: :ok | {:error, :unavailable}
-    def validate_complete(subject, binding, locale, %{
-          binding: binding,
-          locale: locale,
-          answers: answers
-        })
+    def validate_complete(subject, binding, locale, saved) do
+      with {:ok, _rows} <- review(subject, binding, locale, saved), do: :ok
+    end
+
+    @doc "Project only the ordered fictional question and selected choice labels."
+    @spec review(term(), term(), term(), term()) ::
+            {:ok, [{String.t(), String.t()}]} | {:error, :unavailable}
+    def review(subject, binding, locale, %{binding: binding, locale: locale, answers: answers})
         when is_map(answers) and not is_map_key(answers, :__struct__) and
                map_size(answers) in 1..128 do
       with {:ok, questions} <- render(subject, binding, locale),
            true <- length(questions) == map_size(answers),
-           true <- Enum.all?(questions, &selected?(&1, answers)) do
-        :ok
+           {:ok, rows} <- selection(questions, answers) do
+        {:ok, Enum.reverse(rows)}
       else
         _ -> @unavailable
       end
     end
 
-    def validate_complete(_, _, _, _), do: @unavailable
+    def review(_, _, _, _), do: @unavailable
 
     defp question(variants, id) do
       %{"text" => label, "options" => options} = Map.fetch!(variants, id)
@@ -67,9 +70,17 @@ if Mix.env() == :test do
       %{id: id, label: label, options: choices}
     end
 
-    defp selected?(%{id: question, options: options}, answers) do
-      selected = Map.get(answers, question)
-      Enum.any?(options, fn {id, _text} -> id === selected end)
+    defp selection(questions, answers) do
+      Enum.reduce_while(questions, {:ok, []}, &append_selection(&1, &2, answers))
+    end
+
+    defp append_selection(question, {:ok, rows}, answers) do
+      selected = Map.get(answers, question.id)
+
+      case Enum.find(question.options, fn {id, _text} -> id === selected end) do
+        {_, text} -> {:cont, {:ok, [{question.label, text} | rows]}}
+        nil -> {:halt, @unavailable}
+      end
     end
   end
 end
