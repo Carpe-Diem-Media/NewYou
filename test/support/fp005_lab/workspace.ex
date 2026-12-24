@@ -144,12 +144,26 @@ defmodule FP005Lab.Workspace do
     end)
   end
 
-  def view(ctx, role) when role in [:participant, :editor, :reviewer, :publisher] do
+  def view(ctx, :participant) do
     WorkspaceStore.run(ctx, :read, fn s, v ->
-      base = base_view(s, role, v)
+      base = %{
+        role: :participant,
+        version: v,
+        locale: s.locale,
+        unit: s.unit,
+        status: s.status,
+        published: s.editorial.current != nil,
+        deadline: s.election.window && elem(s.election.window, 1),
+        corrected: s.corrected,
+        days: [],
+        entries: 0,
+        history_count: 0,
+        message: nil,
+        safety_update: false,
+        credit: nil
+      }
 
       cond do
-        role != :participant -> {:ok, base}
         is_nil(s.lifecycle) or s.status == :safety_hold -> {:ok, base}
         eligible(s, ctx, :purchased) == :ok -> {:ok, participant_plan(base, s)}
         true -> {:ok, %{base | status: :withdrawn}}
@@ -157,30 +171,19 @@ defmodule FP005Lab.Workspace do
     end)
   end
 
-  defp base_view(s, role, version) do
-    participant = role == :participant
-
-    %{
-      version: version,
-      role: role,
-      locale: if(participant, do: s.locale, else: s.editor_locale),
-      unit: s.unit,
-      status: if(participant, do: s.status, else: :editorial),
-      days: [],
-      checkins: [],
-      deadline: if(participant and s.election.window != nil, do: elem(s.election.window, 1)),
-      entries: 0,
-      revision: s.editorial.revision,
-      published: s.editorial.current != nil,
-      draft: if(not participant, do: s.titles[target(s)]),
-      title: nil,
-      previous: [],
-      history_count: 0,
-      corrected: participant and s.corrected,
-      safety_update: false,
-      credit: nil,
-      message: nil
-    }
+  def view(ctx, role) when role in [:editor, :reviewer, :publisher] do
+    WorkspaceStore.run(ctx, :read, fn s, v ->
+      {:ok,
+       %{
+         role: role,
+         version: v,
+         locale: s.editor_locale,
+         revision: s.editorial.revision,
+         published: s.editorial.current != nil,
+         draft: s.titles[target(s)],
+         message: nil
+       }}
+    end)
   end
 
   # The purchased pin supplies the title after a later publication or withdrawal.
