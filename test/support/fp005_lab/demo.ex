@@ -16,6 +16,7 @@ defmodule FP005Lab.Demo do
 
   def start, do: start(:scope_impact, :owner_impact)
   def second_purchase, do: start(:scope_b, :owner_b)
+  def third_purchase, do: start(:scope_a, :owner_a)
 
   defp start(scope, owner) do
     System.fetch_env!("NEWYOU_DISPOSABLE_TEST_ID")

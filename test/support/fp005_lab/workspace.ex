@@ -50,6 +50,7 @@ defmodule FP005Lab.Workspace do
       facts: [],
       generation: Generation.new(),
       refund: nil,
+      correction_digest: :crypto.hash(:sha256, ctx.correction.signature),
       election:
         FP005Lab.EarlyElection.new(
           ctx.grant,
@@ -66,7 +67,7 @@ defmodule FP005Lab.Workspace do
 
   # The Commerce fixture requires its own commit before Entitlements delivery.
   # Retry after a lost reply resumes the same effect without a second correction.
-  def settle(ctx, version) do
+  def settle(ctx, version) when is_integer(version) do
     alias NewYou.Commerce.SyntheticCorrections
 
     with {:ok, v} <-
@@ -82,6 +83,8 @@ defmodule FP005Lab.Workspace do
       end)
     end
   end
+
+  def settle(_, _), do: {:error, :denied}
 
   defp prepare_settlement(%{status: :refund_pending, entitlement: :held} = s, ctx)
        when ctx.correction.fields.purchase_id == s.purchase_id and
@@ -583,6 +586,8 @@ defmodule FP005Lab.Workspace do
   defp refund(%{status: :generating} = s, ctx), do: refund(Generation.finish(s, :cancelled), ctx)
 
   defp refund(s, ctx) do
+    {:plan_allocation, :zar, amount} = s.election.allocation
+
     {:ok,
      %{
        s
@@ -591,7 +596,8 @@ defmodule FP005Lab.Workspace do
            id: Ecto.UUID.generate(),
            grant: ctx.grant,
            component: :plan,
-           amount_minor: ctx.correction.fields.amount_minor,
+           amount_minor: amount,
+           correction_digest: s.correction_digest,
            currency: :zar
          }
      }}
