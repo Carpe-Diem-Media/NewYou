@@ -100,6 +100,25 @@ defmodule NewYouWeb.SavedAnswerReviewTest do
     end
   end
 
+  test "matching blank method IDs have no review panel in either locale" do
+    for locale <- ~w(en af) do
+      input = fixture(locale)
+      doc = input |> render_review() |> LazyHTML.from_fragment()
+
+      assert doc |> LazyHTML.query("section") |> LazyHTML.attribute("lang") == [locale]
+
+      for id <- ["", " \t "] do
+        binding = %{input.binding | id: id}
+        saved = %{input.saved | binding: binding}
+
+        assert input
+               |> Map.merge(%{binding: binding, saved: saved})
+               |> render_review()
+               |> String.trim() == ""
+      end
+    end
+  end
+
   test "feedback does not change the readout" do
     input = fixture("af")
 
