@@ -10,6 +10,7 @@ defmodule NewYouWeb.Dashboard do
   attr :workspace, :string, required: true
   attr :title, :string, required: true
   attr :links, :list, required: true
+  attr :patch_links, :boolean, default: false
   attr :language, :string, default: "en"
   attr :static_navigation, :boolean, default: false
   slot :badge
@@ -57,7 +58,8 @@ defmodule NewYouWeb.Dashboard do
         <nav aria-label={@workspace}>
           <.link
             :for={{label, icon, path} <- @links}
-            href={path}
+            patch={if @patch_links, do: path}
+            href={unless @patch_links, do: path}
             title={label}
             aria-label={label}
             aria-current={label == @title && "page"}
@@ -111,38 +113,61 @@ defmodule NewYouWeb.Dashboard do
     """
   end
 
-  attr :query, :string, required: true
+  attr :query, :string, default: ""
+  attr :local_preview, :boolean, default: false
   attr :placeholder, :string, default: "Search"
   slot :inner_block
 
   def search(assigns) do
     ~H"""
-    <form id="queue-search" class="desk__row" phx-change="search" phx-submit="search">
+    <.dynamic_tag
+      tag_name={if @local_preview, do: "div", else: "form"}
+      id="queue-search"
+      class="desk__row"
+      phx-change={unless @local_preview, do: "search"}
+      phx-submit={unless @local_preview, do: "search"}
+    >
       <label class="desk__search">
         <.design_icon name="hero-magnifying-glass" />
         <input
           type="search"
-          name="q"
+          name={unless @local_preview, do: "q"}
+          data-preview-search={@local_preview}
           value={@query}
           maxlength="80"
           placeholder={@placeholder}
           aria-label={@placeholder}
-          phx-debounce="150"
+          phx-debounce={unless @local_preview, do: "150"}
         />
       </label>
       {render_slot(@inner_block)}
-    </form>
+    </.dynamic_tag>
     """
   end
 
   attr :headings, :list, required: true
   attr :rows, :list, required: true
   attr :caption, :string, required: true
+  attr :local_preview, :boolean, default: false
 
   def records(assigns) do
     ~H"""
-    <p :if={@rows == []} role="status">No matches. Try a different search or filter.</p>
-    <div :if={@rows != []} class="desk__table" tabindex="0" role="region" aria-label={@caption}>
+    <p
+      :if={@local_preview || @rows == []}
+      role="status"
+      data-preview-no-matches={@local_preview}
+      hidden={@rows != []}
+    >
+      No matches. Try a different search or filter.
+    </p>
+    <div
+      :if={@rows != []}
+      class="desk__table"
+      tabindex="0"
+      role="region"
+      aria-label={@caption}
+      data-preview-results={@local_preview}
+    >
       <table>
         <caption class="sr-only">{@caption}</caption>
         <thead>
