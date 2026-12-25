@@ -15,11 +15,12 @@
     "WELL-141",
     "WELL-142",
     "WELL-143",
-    "WELL-405"
+    "WELL-405",
+    "WELL-144"
   ],
   "implementation_revision": {
-    "git_sha": "dc2f11d539d8acc1db0150677999ade777e8632d",
-    "semantics": "WELL-131 replaces the starter entry with the existing governed registration composition, adds Content-owned current development eligibility to presentation and Identity acceptance, and proves the ordinary EN/AF journey. Existing durable registration, PMR, verification, Communications and Audit lifecycles are reused unchanged. Master Gate correction validates both complete approved legal-context lists, independent of order, rejecting unexpected scope, removed prohibitions, overlap, duplicates and malformed metadata. WELL-134 refreshes the shared browser-boundary source after global endpoint redaction, explicit legal dispatch, unknown-path denial and bounded parser-error handling. Domain registration/recovery ownership and durable lifecycle are unchanged. WELL-112 retains the registration and verification owner interfaces and exact semantic copy while using the shared native controls and approved font policy. The shared router/boundary also declares an isolated DEV-only design guide; no registration transaction, eligibility rule or Account lifecycle is changed. WELL-114 changes test observations only: fixture queries filter before hydration, registration inputs are unique, and global Session/token maintenance proofs use rollback to preserve retained data. Business ownership and lifecycle are unchanged. Source-linked proof and refreshed hashes do not certify runtime completion, merge or resulting main. WELL-136 refreshes shared source references after independent semantic review; this mapped capability remains unchanged. WELL-156 refreshes locators in shared source files. The new ordinary primary-email-change routes and context do not change this capability contract. WELL-143 extends shared TEST creation ownership to MessageIntent and Session identifiers. Magic request observations and full-row Token/Session fingerprints exclude independent fixtures while retaining unexpected owned consequences. Maintenance proof separately checks foreign expired rows are restored after actual global maintenance rollback. P815 retains reset operation and account identifiers before JTI-based delivery. Production lifecycle and fixed proof inventory are unchanged; this evidence does not clear the unresolved P809 canonical failure. WELL-189 refreshes shared source references. The mapped behavior is unchanged. WELL-405 aligns only the post-registration pending presentation with existing NewYou design and preserves exact approved EN/AF copy, explicit resend, and unverified/no-session behavior."
+    "git_sha": "94376a767dfce1122be2bbe7350b53ea80978a8f",
+    "semantics": "WELL-131 replaces the starter entry with the existing governed registration composition, adds Content-owned current development eligibility to presentation and Identity acceptance, and proves the ordinary EN/AF journey. Existing durable registration, PMR, verification, Communications and Audit lifecycles are reused unchanged. Master Gate correction validates both complete approved legal-context lists, independent of order, rejecting unexpected scope, removed prohibitions, overlap, duplicates and malformed metadata. WELL-134 refreshes the shared browser-boundary source after global endpoint redaction, explicit legal dispatch, unknown-path denial and bounded parser-error handling. Domain registration/recovery ownership and durable lifecycle are unchanged. WELL-112 retains the registration and verification owner interfaces and exact semantic copy while using the shared native controls and approved font policy. The shared router/boundary also declares an isolated DEV-only design guide; no registration transaction, eligibility rule or Account lifecycle is changed. WELL-114 changes test observations only: fixture queries filter before hydration, registration inputs are unique, and global Session/token maintenance proofs use rollback to preserve retained data. Business ownership and lifecycle are unchanged. Source-linked proof and refreshed hashes do not certify runtime completion, merge or resulting main. WELL-136 refreshes shared source references after independent semantic review; this mapped capability remains unchanged. WELL-156 refreshes locators in shared source files. The new ordinary primary-email-change routes and context do not change this capability contract. WELL-143 extends shared TEST creation ownership to MessageIntent and Session identifiers. Magic request observations and full-row Token/Session fingerprints exclude independent fixtures while retaining unexpected owned consequences. Maintenance proof separately checks foreign expired rows are restored after actual global maintenance rollback. P815 retains reset operation and account identifiers before JTI-based delivery. Production lifecycle and fixed proof inventory are unchanged; this evidence does not clear the unresolved P809 canonical failure. WELL-189 refreshes shared source references. The mapped behavior is unchanged. WELL-405 aligns only the post-registration pending presentation with existing NewYou design and preserves exact approved EN/AF copy, explicit resend, and unverified/no-session behavior. WELL-144 opts the existing first name, surname, email and password fields into the shared floating label variant on the governed DEV/TEST registration entry. Same localized copy, validation and transport; age/legal choices, CSRF, pending/resend and Identity owner writes remain unchanged. The route inventory describes current ownership and non-adoption limits; linked proof code is not a passing execution receipt."
   },
   "authoritative_domain": "NewYou.Identity",
   "collaborating_domains": [
@@ -485,14 +486,18 @@
       "path": "test/new_you_web/controllers/registration_controller_test.exs",
       "cases": [
         "Real new and canonical-duplicate registrations return the same normalized status, complete response body, messages, redirect/security headers and session result; only submitted email and per-session CSRF/resend tokens are normalized.",
-        "Registration response does not expose Account identifiers and keeps the neutral accepted copy."
+        "Registration response does not expose Account identifiers and keeps the neutral accepted copy.",
+        "WELL-144: both entry URLs use exactly four shared floating fields with exact EN/AF labels, inputs and native autocomplete semantics.",
+        "WELL-144: rejected synthetic registration renders localized error associations, preserves the safe surname, omits the password value and does not create its candidate Account."
       ],
-      "proves": "The existing registration HTTP path does not disclose canonical Account existence through deterministic response classes.",
+      "proves": "The existing registration HTTP path does not disclose canonical Account existence through deterministic response classes. The added cases cover the registration presentation and its existing rejected-form controller boundary.",
       "limits": "This compares deterministic observable classes; it makes no timing-equality or rate-limit claim.",
       "source_ids": [
         "public_response_test",
         "controller",
-        "identity"
+        "identity",
+        "registration_floating_consumer",
+        "registration_shared_field"
       ]
     },
     {
@@ -590,6 +595,36 @@
       "source_ids": [
         "password_reset_lifecycle_test"
       ]
+    },
+    {
+      "path": "test/assets/design_registration_focus_browser.mjs",
+      "cases": [
+        "Both governed entry URLs and EN/AF: native Tab and Shift+Tab, visible focus on the full wrapping label, four empty/focused/valued/cleared states, and 320/744/1440px reflow.",
+        "Long locale-specific labels and doubled root text at 320px, reduced motion, and no-script native input.",
+        "Explicitly opt-in synthetic disposable Chromium native autofill, verified independently of focus."
+      ],
+      "proves": "A browser witness for the actual registration consumer without a POST.",
+      "limits": "Source only until run; no missing Hallmark/OCR, all-engine, valid registration or release claim.",
+      "source_ids": [
+        "registration_floating_focus_browser",
+        "registration_floating_consumer",
+        "registration_shared_field",
+        "registration_route_inventory"
+      ]
+    },
+    {
+      "path": "test/assets/design_registration_invalid_browser.mjs",
+      "cases": [
+        "One explicitly guarded, deliberately invalid synthetic form POST per entry URL and locale; exact current server form response, unchanged labels, native error association, safe surname and no password repopulation."
+      ],
+      "proves": "Browser witness for the real server re-render, not just a mounted DOM fixture.",
+      "limits": "Source only until run; no valid registration, provider operation, retained-row evidence or release claim.",
+      "source_ids": [
+        "registration_rejection_browser",
+        "registration_floating_consumer",
+        "registration_shared_field",
+        "registration_route_inventory"
+      ]
     }
   ],
   "safe_extensions": [
@@ -664,7 +699,8 @@
     "Current-base WELL-114 proof: clean 9f4b8fd1975e0b1f67b12463e01156529ce7d57b incorporates main 2736a9c6925c8c126cbba007f404b2e38ec2080d with identical executable correction. Canonical passed 831/831, seed 813027, in 508.2 seconds; content compatibility passed 34/34 and routing/knowledge/smoke checks passed 71/71. Private per-row digest multisets preserve all preexisting rows across 15 tables, including membership in growing nonce and PMR sets, with no unexpected additions. DeliveryAttempt baseline was empty; permanent synthetic own/foreign coverage is separate. The focused plan records exact commands, hashes, observed counts, review limits and lost historical raw logs. Fresh OCR, final-head CI and independent integration/resulting-main certification remain separate requirements.",
     "WELL-112 incorporates independently integrated WELL-114 from main f72cf637453408896a5037dcb2f8d37f0d29e3af. Earlier proof notes describe their historical checkpoints; new complete branch gates, OCR and independent review remain required. The floating-label variant is opt-in and does not migrate registration or change owner lifecycles.",
     "WELL-405 changes only the pending and resend response markup. It introduces no mail guarantee, account clarification, new route, verification policy, or shortcut to Session. Existing registration, sign-in and final confirmation remain distinct.",
-    "WELL-405 historical Chromium evidence (earlier draft, not current-pair browser verification) covered EN/AF at 320px and 1440px widths and 100% and 200% root text size, ordered keyboard focus, >=44px public link targets, and explicit CSRF-protected resend without a Session. This is a local TEST-only browser observation, not cross-browser or production certification."
+    "WELL-405 historical Chromium evidence (earlier draft, not current-pair browser verification) covered EN/AF at 320px and 1440px widths and 100% and 200% root text size, ordered keyboard focus, >=44px public link targets, and explicit CSRF-protected resend without a Session. This is a local TEST-only browser observation, not cross-browser or production certification.",
+    "WELL-144 does not clear the historical WELL-112 Hallmark/OCR gaps or migrate other callers. Both proof scripts and the exact source-map refresh are pending live canonical, browser and independent integration verification."
   ],
   "follow_up_tickets": [
     "WELL-45",
@@ -761,7 +797,7 @@
       "id": "public_response_test",
       "path": "test/new_you_web/controllers/registration_controller_test.exs",
       "symbol": "duplicate canonical email receives the same neutral pending outcome",
-      "sha256": "9f3b40baf7972269d81b6ec94838c06b0b25f754684500c897ee646704194cf2"
+      "sha256": "16d5b4d8f125d83cfb3c753c8681308f3053869a117c94e8c6654848e01c4c23"
     },
     {
       "id": "entry_gate",
@@ -888,6 +924,36 @@
       "path": "assets/js/public_shell.js",
       "symbol": "data-registration-submitted",
       "sha256": "d72f29ad805129c7dd0b1cabb762607de9cc79c3e0999a064e66eee6b8aebdce"
+    },
+    {
+      "id": "registration_floating_consumer",
+      "path": "lib/new_you_web/controllers/registration_html/new.html.heex",
+      "symbol": "label_placement=\"floating\"",
+      "sha256": "afa200075f827c7f170e00c29e3b577ade8b5d0307b1ec024b4f0164a79d8ea0"
+    },
+    {
+      "id": "registration_shared_field",
+      "path": "lib/new_you_web/components/design/field.ex",
+      "symbol": "def design_field(assigns)",
+      "sha256": "08f49c451dcfae7182524aef0140c1ef3a21946b4455b667d39a51dbcc2ba439"
+    },
+    {
+      "id": "registration_floating_focus_browser",
+      "path": "test/assets/design_registration_focus_browser.mjs",
+      "symbol": "const waitLabel",
+      "sha256": "79630eea8f68762b0fbb84c149f35173cc5df9096760265a3edd9ccdc74a4915"
+    },
+    {
+      "id": "registration_rejection_browser",
+      "path": "test/assets/design_registration_invalid_browser.mjs",
+      "symbol": "function exactInvalidForm",
+      "sha256": "f40eba62f67969d44623231475e19bd64a3b413d626dacc3fbb9209be3e2adee"
+    },
+    {
+      "id": "registration_route_inventory",
+      "path": "docs/development/research/acss-4.0.3-inventory/well-144-frontend-routes.md",
+      "symbol": "# WELL-144: native form rollout inventory",
+      "sha256": "68da4e36dc39759bac726d03c7a6738edd5a2300ba8e2d2a74b1e0e96c4ae27d"
     }
   ]
 }
