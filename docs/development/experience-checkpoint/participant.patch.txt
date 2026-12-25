@@ -1,0 +1,8 @@
+--- NewYou-Operations.html
++++ NewYou-Participant.html
+@@ -1 +1 @@
+-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>NewYou · Operations</title>
++<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>NewYou · Participant preview</title>
+@@ -2181 +2181 @@
+-load();render()
++load();role='Operations';prefs=defaults();page='plans';tab='Journey';render()
