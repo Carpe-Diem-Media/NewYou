@@ -2,20 +2,15 @@ defmodule NewYouWeb.AccountWorkspaceHTML do
   use NewYouWeb, :html
   alias NewYouWeb.Dashboard
 
-  # Exact owner-approved menu labels: WELL-346, 0f3b30c2-ddd7-43a2-8783-29fb27951440.
-  @menu %{
-    "en" => %{workspace: "My account", profile: "Profile", security: "Security"},
-    "af" => %{workspace: "My rekening", profile: "Profiel", security: "Sekuriteit"}
-  }
-
   def show(assigns) do
-    menu = Map.fetch!(@menu, assigns.locale)
+    menu = assigns.navigation
     query = "?locale=" <> assigns.locale
 
     assigns =
       assigns
       |> Map.put(:workspace, menu.workspace)
       |> Map.put(:title, Map.fetch!(menu, assigns.section))
+      |> Map.put(:label, Map.fetch!(menu.actions, assigns.section))
       |> Map.put(:links, [
         {menu.profile, "hero-user", "/account/profile" <> query},
         {menu.security, "hero-shield-check", "/account/security" <> query}
