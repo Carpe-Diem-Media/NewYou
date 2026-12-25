@@ -260,6 +260,36 @@ defmodule NewYouWeb.RegistrationControllerTest do
       end
     end
 
+    test "both entry routes use the shared floating fields with exact localized labels" do
+      for route <- ["/", "/register"], locale <- ~w(en af) do
+        html = build_conn() |> get("#{route}?locale=#{locale}") |> html_response(200)
+        dom = LazyHTML.from_document(html)
+
+        assert Enum.count(LazyHTML.query(dom, "#registration-form .ds-floating-control")) == 4
+
+        for {field, id, type, autocomplete} <- [
+              {"first_name", "first-name", "text", "given-name"},
+              {"surname", "surname", "text", "family-name"},
+              {"email", "email", "email", "email"},
+              {"password", "password", "password", "new-password"}
+            ] do
+          id = "registration-#{id}"
+          input = LazyHTML.query(dom, "label.ds-floating-control[for='#{id}'] > input##{id}")
+
+          assert Enum.count(input) == 1
+          assert LazyHTML.attribute(input, "name") == ["registration[#{field}]"]
+          assert LazyHTML.attribute(input, "type") == [type]
+          assert LazyHTML.attribute(input, "autocomplete") == [autocomplete]
+          assert LazyHTML.attribute(input, "placeholder") == [" "]
+          assert LazyHTML.attribute(input, "required") != []
+          assert_registration_label_copy(html, id, "identity.registration.#{field}.label", locale)
+        end
+
+        assert LazyHTML.query(dom, "#registration-password") |> LazyHTML.attribute("value") == []
+        assert Enum.count(LazyHTML.query(dom, ".ds-floating-control input[type=checkbox]")) == 0
+      end
+    end
+
     test "the pilot consumes shared native choices without hidden fallback values", %{conn: conn} do
       for locale <- ~w(en af) do
         dom =
@@ -561,6 +591,41 @@ defmodule NewYouWeb.RegistrationControllerTest do
           end
 
         assert html =~ expected_copy(key, "en")
+        assert accounts_for(registration["email"]) == []
+      end
+    end
+
+    test "floating rejection preserves localized labels, safe values and native error associations" do
+      for locale <- ~w(en af) do
+        registration = valid_registration(locale) |> Map.put("first_name", "")
+
+        html =
+          build_conn()
+          |> post("/register", %{"registration" => registration})
+          |> html_response(200)
+
+        dom = LazyHTML.from_document(html)
+        assert Enum.count(LazyHTML.query(dom, "#registration-form .ds-floating-control")) == 4
+
+        input = LazyHTML.query(dom, "label.ds-floating-control > #registration-first-name")
+        assert LazyHTML.attribute(input, "aria-invalid") == ["true"]
+        assert LazyHTML.attribute(input, "aria-describedby") == ["registration-first-name-error"]
+
+        assert LazyHTML.query(dom, "#registration-first-name-error[role=alert]")
+               |> LazyHTML.text()
+               |> String.trim() == expected_copy("identity.registration.first_name.required", locale)
+
+        assert_registration_label_copy(
+          html,
+          "registration-first-name",
+          "identity.registration.first_name.label",
+          locale
+        )
+
+        assert LazyHTML.query(dom, "#registration-surname") |> LazyHTML.attribute("value") ==
+                 [registration["surname"]]
+
+        assert LazyHTML.query(dom, "#registration-password") |> LazyHTML.attribute("value") == []
         assert accounts_for(registration["email"]) == []
       end
     end
@@ -889,16 +954,9 @@ defmodule NewYouWeb.RegistrationControllerTest do
   defp copy_present?(_html, text_nodes, _key, copy), do: copy in text_nodes
 
   defp assert_registration_label_copy(html, field_id, key, locale) do
-    field_id = Regex.escape(field_id)
-
-    assert [label_text] =
-             Regex.run(
-               ~r/<label\b(?=[^>]*\bfor="#{field_id}")[^>]*>([^<]*)<\/label>/s,
-               html,
-               capture: :all_but_first
-             )
-
-    assert String.trim(label_text) == expected_rendered_copy(key, locale)
+    label = html |> LazyHTML.from_document() |> LazyHTML.query("label[for='#{field_id}']")
+    assert Enum.count(label) == 1
+    assert label |> LazyHTML.text() |> String.trim() == expected_copy(key, locale)
   end
 
   defp rendered_text_nodes(html) do
