@@ -6,8 +6,8 @@
     "WELL-436"
   ],
   "implementation_revision": {
-    "git_sha": "4fc03fda789b4fc493015f8836e0b36c88c5a633",
-    "semantics": "Overlay and TEST fixtures only. The exact published #467 correction supplies neutral provenance; no ranked score chooses a recipe. The catalogue owns initial fixture selection. No changes to application code or production migrations."
+    "git_sha": "d1ca12950f22d3178c0e93d3a5f49047a3f080f9",
+    "semantics": "Historical overlay and current-main disposable TEST fixtures only. The exact published #467 correction supplies neutral provenance; no ranked score chooses a recipe. The catalogue owns initial fixture selection. No changes to application code or production migrations."
   },
   "authoritative_domain": "Plans & Nutrition owns the plan. The disposable WorkspaceStore records the fixture journey.",
   "collaborating_domains": [
@@ -318,6 +318,21 @@
       "source_ids": [
         "journeys"
       ]
+    },
+    {
+      "path": "test/fp345_lab/connected_test.exs",
+      "cases": [
+        "replacement Health intake fences an in-flight Bundle worker until fresh intake",
+        "original Bundle purchaser refunds the unused Plan after a Health intake exclusion"
+      ],
+      "proves": "The displaced worker and request cannot deliver a Plan after a Health correction. After explicit LAB reconciliation and fresh intake only the new request can fulfil the exact same Bundle right. The separate purchaser-only case requires acknowledgement of the exact unused Plan refund, creates no Plan and preserves the Assessment.",
+      "limits": "Run each headless case separately in a fresh disposable TEST on a verified normal merge of current main and the named LAB draft. Not automatic worker recovery, concurrency stress, hosted provenance, a real provider, browser coverage or full unified qualification.",
+      "source_ids": [
+        "journeys",
+        "current_main_gate",
+        "refund",
+        "schema"
+      ]
     }
   ],
   "safe_extensions": [
@@ -353,7 +368,8 @@
   "proof_limitations": [
     "The overlay uses the published #467 correction ac084b34cdfcd0d9d728d1b5ecccc0310ddc4b20 and pinned #468; all historical pins remain recorded. Earlier hosted/connected results do not certify the current combination. LiveView and loopback browser use separate clients with the same recipient.",
     "Fictional scoring, safety routes and menu order do not validate a licensed method, clinical decisions or individual targets.",
-    "The TEST fulfilment records usage. Paid generation leaves the native Plan right held. No production submission, freeze, delivery or payment is performed."
+    "The TEST fulfilment records usage. Paid generation leaves the native Plan right held. No production submission, freeze, delivery or payment is performed.",
+    "The two current-main headless cases do not run in the historical overlay or stock CI. Each has its own exact composition and disposable cleanup receipt."
   ],
   "follow_up_tickets": [],
   "sources": [
@@ -391,7 +407,7 @@
       "id": "review",
       "path": "test/fp345_lab/connected_test.exs",
       "symbol": "def attach(ctx, version, id, revision)",
-      "sha256": "d0bf9d65edb90bd3cc93016825334953dd3f90fa5bd24dfaa4105116870458ad"
+      "sha256": "e1861aa42a893b8986582db9c7289865cb5f148001cbeb561ec1a05f05d24893"
     },
     {
       "id": "inputs",
@@ -451,7 +467,13 @@
       "id": "journeys",
       "path": "test/fp345_lab/connected_test.exs",
       "symbol": "defmodule FP345Lab.",
-      "sha256": "d0bf9d65edb90bd3cc93016825334953dd3f90fa5bd24dfaa4105116870458ad"
+      "sha256": "e1861aa42a893b8986582db9c7289865cb5f148001cbeb561ec1a05f05d24893"
+    },
+    {
+      "id": "current_main_gate",
+      "path": "test/fp345_lab/connected_test.exs",
+      "symbol": "current_main_modes =",
+      "sha256": "e1861aa42a893b8986582db9c7289865cb5f148001cbeb561ec1a05f05d24893"
     }
   ]
 }
