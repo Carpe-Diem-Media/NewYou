@@ -18,6 +18,42 @@ if System.get_env("FP005_WORKSPACE") == "1" do
         ctx = Demo.start()
 
         case System.get_env("FP005_CASE") do
+          "purchase_delivery_refund" ->
+            second = Demo.second_purchase()
+            refute ctx.subject == second.subject
+
+            assert {:ok, 1} =
+                     Workspace.command(ctx, :participant, 0, %{
+                       "action" => "intake",
+                       "choice" => "a"
+                     })
+
+            assert {:ok, 2} = Workspace.command(ctx, :participant, 1, %{"action" => "generate"})
+
+            assert {:ok, 1} =
+                     Workspace.command(second, :participant, 0, %{
+                       "action" => "intake",
+                       "choice" => "b"
+                     })
+
+            assert {:ok, 2} = Workspace.command(second, :participant, 1, %{"action" => "refund"})
+            assert {:error, _} = Workspace.view(%{ctx | session: second.session}, :participant)
+            assert {:error, _} = Workspace.view(%{ctx | health: second.health}, :participant)
+            assert {:error, :denied} = Workspace.settle(%{second | correction: ctx.correction}, 2)
+
+            assert {:ok, %{status: :refund_pending, version: 2}} =
+                     Workspace.view(second, :participant)
+
+            assert {:ok, _} = Workspace.settle(second, 2)
+
+            assert {:ok, :closed} =
+                     NewYou.FP004Lab.HeldRight.observe(second.session, second.grant)
+
+            assert {:ok, :held} = NewYou.FP004Lab.HeldRight.observe(ctx.session, ctx.grant)
+            assert {:ok, %{status: :delivered, days: days}} = Workspace.view(ctx, :participant)
+            assert length(days) == 7
+            assert {:ok, 3} = Workspace.command(ctx, :participant, 2, %{"action" => "activate"})
+
           race when race in ["race", "refund_race"] ->
             assert {:ok, 1} =
                      Workspace.command(ctx, :participant, 0, %{

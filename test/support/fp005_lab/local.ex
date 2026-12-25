@@ -9,6 +9,37 @@ defmodule FP005Lab.Local do
   def run(ctx) do
     System.fetch_env!("NEWYOU_DISPOSABLE_TEST_ID")
 
+    if System.get_env("FP005_CASE") == "browser_pair" do
+      other = FP005Lab.Demo.second_purchase()
+
+      with_servers(ctx, fn first ->
+        with_servers(other, fn second -> present([first, second]) end)
+      end)
+    else
+      with_servers(ctx, fn urls -> present([urls]) end)
+    end
+  end
+
+  defp present(groups) do
+    if System.get_env("FP005_BROWSER") == "1" do
+      {_, 0} =
+        System.cmd("node", ["test/fp005_lab/workspace_browser.cjs" | List.flatten(groups)],
+          stderr_to_stdout: true,
+          into: IO.stream(:stdio, :line)
+        )
+    else
+      for {[participant, editor, commerce, reviewer, publisher], number} <-
+            Enum.with_index(groups, 1) do
+        IO.puts(
+          "Purchase #{number} · Participant #{participant} · Editor #{editor} · Review #{reviewer} · Publish #{publisher} · Commerce #{commerce} · Disposable fictional data only. Closes in 30 minutes."
+        )
+      end
+
+      Process.sleep(:timer.minutes(30))
+    end
+  end
+
+  defp with_servers(ctx, fun) do
     servers =
       for role <- [:participant, :editor, :commerce, :reviewer, :publisher] do
         opts = {ctx, role, :crypto.strong_rand_bytes(32)}
@@ -26,30 +57,7 @@ defmodule FP005Lab.Local do
       end
 
     try do
-      [{_, participant}, {_, editor}, {_, commerce}, {_, reviewer}, {_, publisher}] = servers
-
-      if System.get_env("FP005_BROWSER") == "1" do
-        {_, 0} =
-          System.cmd(
-            "node",
-            [
-              "test/fp005_lab/workspace_browser.cjs",
-              participant,
-              editor,
-              commerce,
-              reviewer,
-              publisher
-            ],
-            stderr_to_stdout: true,
-            into: IO.stream(:stdio, :line)
-          )
-      else
-        IO.puts(
-          "Participant #{participant} · Editor #{editor} · Review #{reviewer} · Publish #{publisher} · Commerce #{commerce} · Disposable fictional data only. Closes in 30 minutes."
-        )
-
-        Process.sleep(:timer.minutes(30))
-      end
+      fun.(Enum.map(servers, &elem(&1, 1)))
     after
       for {pid, _} <- servers, do: Supervisor.stop(pid)
     end
