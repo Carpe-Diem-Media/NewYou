@@ -1,3 +1,53 @@
+current_main_modes =
+  Enum.count(~w(FP345_HEALTH_REVISION FP345_REVISED_REFUND), &(System.get_env(&1) == "1"))
+
+if current_main_modes > 0 do
+  disposable = System.get_env("NEWYOU_DISPOSABLE_TEST_ID", "")
+
+  unless current_main_modes == 1 and Mix.env() == :test and
+           System.get_env("FP345_JOINT") == "1" and System.get_env("FP005_BROWSER") != "1" and
+           System.get_env("FP005_SERVE") != "1" and
+           Regex.match?(~r/^[a-f0-9]{32}$/, disposable) and
+           System.get_env("TEST_DATABASE_HOST") == "127.0.0.1" do
+    raise "select exactly one current-main WELL-436 headless case in disposable TEST"
+  end
+
+  main = System.fetch_env!("FP345_WELL436_MAIN")
+  draft = System.fetch_env!("FP345_WELL436_DRAFT")
+  food = System.fetch_env!("FP345_WELL436_FOOD")
+  tree = System.fetch_env!("FP345_WELL436_TREE")
+
+  unless Enum.all?([main, draft, food, tree], &Regex.match?(~r/^[a-f0-9]{40}$/, &1)) do
+    raise "exact WELL-436 source and composition SHA pins are required"
+  end
+
+  git = fn args ->
+    System.cmd("git", args, env: [{"GIT_OPTIONAL_LOCKS", "0"}], stderr_to_stdout: true)
+  end
+
+  assessment_paths = [
+    "lib/new_you_web/live/assessment_journey_live.ex",
+    "lib/new_you/temperament/submission_input.ex"
+  ]
+
+  # Refuse the standalone LAB draft, historical overlays and changed source or lock bytes.
+  with {parents, 0} <- git.(["rev-list", "--parents", "-n", "1", "HEAD"]),
+       [_, ^main, ^draft] <- String.split(parents),
+       {actual_tree, 0} <- git.(["rev-parse", "HEAD^{tree}"]),
+       true <- String.trim(actual_tree) == tree,
+       {merged_tree, 0} <- git.(["merge-tree", "--write-tree", main, draft]),
+       true <- String.trim(merged_tree) == tree,
+       {"", 0} <- git.(["status", "--porcelain"]),
+       {"", 0} <- git.(["merge-base", "--is-ancestor", food, draft]),
+       true <-
+         Enum.all?(assessment_paths, &(git.(["cat-file", "-e", main <> ":" <> &1]) == {"", 0})),
+       {"", 0} <- git.(["diff", "--quiet", main, "HEAD", "--", "mix.lock" | assessment_paths]) do
+    :ok
+  else
+    _ -> raise "WELL-436 requires a clean normal merge of pinned current main and the LAB draft"
+  end
+end
+
 if System.get_env("FP345_JOINT") == "1" do
   System.fetch_env!("NEWYOU_DISPOSABLE_TEST_ID")
 
@@ -159,6 +209,129 @@ if System.get_env("FP345_JOINT") == "1" do
         assert {:error, :unavailable} = Workspace.recover(ctx, request)
         assert_receipts(ctx, 1)
       end)
+    end
+
+    # This dedicated headless proof uses the reviewed Bundle scope in a fresh
+    # disposable DB; the browser case with that fixed scope is excluded here.
+    if System.get_env("FP345_HEALTH_REVISION") == "1" and
+         System.get_env("FP005_BROWSER") != "1" do
+      @tag :well436_health_revision
+      test "replacement Health intake fences an in-flight Bundle worker until fresh intake" do
+        journey(:scope_bundle_browser, :owner_bundle_browser, "en", fn ctx, a, paid, _ ->
+          complete(ctx, a)
+          fill_health(ctx)
+          assert ctx.purchase_id == paid.accepted.purchase_id
+          assert {:ok, assessment} = Temperament.resume_attempt(ctx.session, a.id)
+          assert {:ok, 2} = Workspace.command(ctx, :participant, 1, intake("a"))
+          assert {:ok, %{status: :ready, request: original}} = Workspace.view(ctx, :participant)
+
+          assert {:ok,
+                  %{status: :complete, version: health_version, fields: %{allergy: "negative"}}} =
+                   FP004Lab.progress(ctx.subject, ctx.health, :expanded)
+
+          assert {:ok, history} = FP004Lab.history(ctx.subject, ctx.health)
+          assert {:resolved, %{id: parent}} = FP004Lab.Intake.resolve(history, :allergy)
+          worker = Ecto.UUID.generate()
+          assert {:ok, 3} = Workspace.claim(ctx, 2, worker)
+
+          assert {:ok, %{status: :generating, request: ^original, days: []}} =
+                   Workspace.view(ctx, :participant)
+
+          # A normal Health correction changes the active synthetic assertion after
+          # the worker's committed claim. No workspace or Plan state is injected.
+          correction =
+            Map.merge(Demo.observation_input("present"), %{
+              field: :allergy,
+              kind: :correction,
+              parent_id: parent
+            })
+
+          assert {:ok, %{version: replacement_version}} =
+                   FP004Lab.save_intake(ctx.subject, ctx.health, correction)
+
+          assert replacement_version == health_version + 1
+
+          assert {:ok,
+                  %{
+                    status: :complete,
+                    version: ^replacement_version,
+                    fields: %{allergy: "present"}
+                  }} =
+                   FP004Lab.progress(ctx.subject, ctx.health, :expanded)
+
+          assert {:error, :denied} = Workspace.finish_attempt(ctx, 3, worker, :compose)
+
+          assert {:ok,
+                  %{
+                    version: 3,
+                    status: :generating,
+                    request: ^original,
+                    history_count: 0,
+                    days: []
+                  }} =
+                   Workspace.view(ctx, :participant)
+
+          assert {:error, :denied} = Workspace.recover(ctx, original)
+          assert {:ok, :held} = FP004Lab.HeldRight.observe(ctx.session, ctx.grant)
+          assert_receipts(ctx, 0)
+          assert {:ok, ^assessment} = Temperament.resume_attempt(ctx.session, a.id)
+
+          # The current LAB requires the worker reconciliation seam before the
+          # recipient can revise. This does not prove automatic or UI recovery.
+          assert {:error, :denied} = command(ctx, 3, "revise")
+          assert {:ok, 4} = Workspace.finish_attempt(ctx, 3, worker, :interrupted)
+          assert {:error, :denied} = Workspace.claim(ctx, 4, Ecto.UUID.generate())
+          assert {:ok, 5} = command(ctx, 4, "revise")
+          assert {:ok, 6} = Workspace.command(ctx, :participant, 5, intake("a"))
+          assert {:ok, %{status: :ready, request: fresh}} = Workspace.view(ctx, :participant)
+          refute fresh == original
+
+          successor = Ecto.UUID.generate()
+          assert {:ok, 7} = Workspace.claim(ctx, 6, successor)
+          assert {:error, :denied} = Workspace.finish_attempt(ctx, 7, worker, :compose)
+          assert_receipts(ctx, 0)
+          assert {:ok, 8} = Workspace.finish_attempt(ctx, 7, successor, :compose)
+
+          assert {:ok, %{status: :delivered, request: ^fresh, days: days, history_count: 1}} =
+                   Workspace.view(ctx, :participant)
+
+          assert length(days) == 7
+
+          assert {:ok, %{receipt_id: receipt_id, plan: plan} = receipt} =
+                   Workspace.recover(ctx, fresh)
+
+          right = ctx.health.right
+          grant = ctx.grant
+
+          assert {:ok,
+                  %{
+                    request_id: ^fresh,
+                    receipt_id: ^receipt_id,
+                    plan: ^plan,
+                    right_id: ^right,
+                    grant_id: ^grant
+                  }} =
+                   WorkspaceStore.run(ctx, :read, fn _, _ ->
+                     NewYou.Entitlements.LabFulfilment.resolve(ctx)
+                   end)
+
+          edition = edition(ctx, receipt)
+          assert Enum.all?(edition.kj, &(&1.recipe == "recipe-b"))
+          refute Map.has_key?(edition.provenance.foods, "oats")
+
+          assert edition.provenance.assessment == %{
+                   attempt: a.id,
+                   revision: assessment.revision,
+                   method: Map.take(a.binding, [:id, :version, :digest])
+                 }
+
+          assert {:error, :denied} = Workspace.recover(ctx, original)
+          assert {:error, :denied} = Workspace.finish_attempt(ctx, 8, successor, :compose)
+          assert {:ok, ^receipt} = Workspace.recover(ctx, fresh)
+          assert_receipts(ctx, 1)
+          assert {:ok, ^assessment} = Temperament.resume_attempt(ctx.session, a.id)
+        end)
+      end
     end
 
     test "review, wellness and conflicting exclusions never consume the Plan" do
@@ -339,6 +512,137 @@ if System.get_env("FP345_JOINT") == "1" do
           assert_receipts(ctx, 0)
         end)
       end)
+    end
+
+    # Reuse the reviewed Bundle fixture in its own fresh headless allocation.
+    # The browser and separate Health revision witnesses use the same fixed scope.
+    if System.get_env("FP345_REVISED_REFUND") == "1" and
+         System.get_env("FP005_BROWSER") != "1" and
+         System.get_env("FP345_HEALTH_REVISION") != "1" do
+      @tag :well436_revised_refund
+      test "original Bundle purchaser refunds the unused Plan after a Health intake exclusion" do
+        alias NewYou.Commerce
+        alias NewYou.Commerce.FixtureRefunds
+
+        NewYou.Proof.P813HoldFixture.with_fixture(fn finance ->
+          with_recipient(:scope_bundle_browser, :owner_bundle_browser, "en", fn ctx, a, paid, _ ->
+            complete(ctx, a)
+            fill_health(ctx)
+            assert {:ok, assessment} = Temperament.resume_attempt(ctx.session, a.id)
+            assert {:ok, 2} = Workspace.command(ctx, :participant, 1, intake("a"))
+            assert {:ok, %{status: :ready, request: old}} = Workspace.view(ctx, :participant)
+            assert {:ok, []} = WorkspaceStore.run(ctx, :read, fn s, _ -> {:ok, s.excluded} end)
+
+            assert {:ok, history} = FP004Lab.history(ctx.subject, ctx.health)
+
+            assert {:resolved, %{id: parent, value: "negative"}} =
+                     FP004Lab.Intake.resolve(history, :allergy)
+
+            correction =
+              Map.merge(Demo.observation_input("present"), %{
+                field: :allergy,
+                kind: :correction,
+                parent_id: parent
+              })
+
+            assert {:ok, _} = FP004Lab.save_intake(ctx.subject, ctx.health, correction)
+
+            assert {:ok, %{status: :complete, fields: %{allergy: "present"}}} =
+                     FP004Lab.progress(ctx.subject, ctx.health, :expanded)
+
+            assert {:ok, 3} = command(ctx, 2, "revise")
+            assert {:ok, 4} = Workspace.command(ctx, :participant, 3, intake("a"))
+            assert {:ok, %{status: :ready, request: revised}} = Workspace.view(ctx, :participant)
+            refute revised == old
+            purchase = paid.accepted.purchase_id
+            payment = paid.payment.id
+            grant = paid.consequence
+            amount = paid.accepted.terms.components.plan.amount_minor
+
+            assert {:ok, %{purchase_id: ^purchase, request: ^revised, excluded: ["oats"]}} =
+                     WorkspaceStore.run(ctx, :read, fn s, _ ->
+                       {:ok, Map.take(s, [:purchase_id, :request, :excluded])}
+                     end)
+
+            assert {:error, :stale} = command(ctx, 2, "generate")
+            worker = Ecto.UUID.generate()
+            assert {:ok, 5} = Workspace.claim(ctx, 4, worker)
+
+            assert {:ok, %{status: :generating, request: ^revised, days: [], history_count: 0}} =
+                     Workspace.view(ctx, :participant)
+
+            assert {:ok, :held} = FP004Lab.HeldRight.observe(ctx.session, grant)
+            assert_receipts(ctx, 0)
+            assert {:error, :denied} = command(ctx, 5, "refund")
+            assert {:error, :denied} = Workspace.request_bundle_refund(ctx, 5, ctx.session)
+
+            stranger = OfferFixtures.verified_party()
+
+            assert {:error, :denied} =
+                     Workspace.request_bundle_refund(ctx, 5, stranger.credentials)
+
+            assert {:ok, %{status: :none, version: 5}} = Workspace.view(ctx, :commerce)
+
+            payer = paid.payer.credentials
+            assert {:ok, 6} = Workspace.request_bundle_refund(ctx, 5, payer)
+            assert {:error, :denied} = Workspace.request_bundle_refund(ctx, 6, payer)
+            assert {:error, :stale} = Workspace.finish_attempt(ctx, 5, worker, :compose)
+            assert {:error, :denied} = Workspace.finish_attempt(ctx, 6, worker, :compose)
+            assert {:error, :unavailable} = Workspace.settle(ctx, 6)
+
+            assert {:ok, %{status: :refund_pending, version: 6}} =
+                     Workspace.view(ctx, :commerce)
+
+            assert_receipts(ctx, 0)
+            assert {:ok, ^assessment} = Temperament.resume_attempt(ctx.session, a.id)
+
+            refund = approve_plan_refund(finance, paid)
+
+            assert %{
+                     purchase_id: ^purchase,
+                     payment_id: ^payment,
+                     allocation: :plan,
+                     amount_minor: ^amount
+                   } = refund
+
+            assert :ok = PaidFixtureBundle.settle!(paid, refund)
+            assert {:ok, 7} = Workspace.settle(ctx, 6)
+            assert {:error, :stale} = Workspace.settle(ctx, 6)
+            assert {:ok, %{status: :refunded, version: 7}} = Workspace.view(ctx, :commerce)
+            effect_id = refund.id
+
+            assert {:ok,
+                    {effect, %{id: ^effect_id, state: :processed, acknowledged_at: %DateTime{}},
+                     nil}} =
+                     WorkspaceStore.commerce(ctx, :read, fn s, _ ->
+                       with {:ok,
+                             %{
+                               purchase_id: ^purchase,
+                               payment_id: ^payment,
+                               consequence: %{id: ^grant, delivery_kind: :s1_fixture},
+                               components: components
+                             } = source} <- Commerce.locked_hosted_component_source(grant),
+                            {:ok, plan} <-
+                              FixtureRefunds.processed_component_refund(source, :plan),
+                            {:ok, sibling} <-
+                              FixtureRefunds.processed_component_refund(source, :assessment) do
+                         assert :plan in components and :assessment in components
+                         {:ok, {s.refund, plan, sibling}}
+                       end
+                     end)
+
+            assert %{grant: ^grant, component: :plan, amount_minor: ^amount, effect: ^effect_id} =
+                     effect
+
+            assert {:ok, :closed} = FP004Lab.HeldRight.observe(ctx.session, grant)
+            assert {:error, :denied} = command(ctx, 7, "generate")
+            assert {:error, :denied} = Workspace.recover(ctx, old)
+            assert {:error, :denied} = Workspace.recover(ctx, revised)
+            assert_receipts(ctx, 0)
+            assert {:ok, ^assessment} = Temperament.resume_attempt(ctx.session, a.id)
+          end)
+        end)
+      end
     end
 
     defp approve_plan_refund(f, paid) do

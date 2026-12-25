@@ -38,6 +38,58 @@ FP345_CONTENTION=1 bash tools/disposable_test.sh 55757 -- mix test test/fp345_la
 
 Run the [separate FP-005 scenarios](../fp005_lab/README.md#verification) from the same assembled directory. Each invocation needs its own fresh disposable database. The food import and reviewer browser cases also need the local projections described in that guide. Ordinary CI does not assemble the drafts or opt into these journeys.
 
+## Current-main headless proofs (separate from the historical overlay)
+
+Use a clean scratch clone only. Freeze and confirm the full current `main` SHA
+(`MAIN_SHA`), #504 evidence candidate SHA (`LAB_SHA`) and current named #503
+SHA (`FOOD_SHA`). #503 must already be an ancestor of the #504 candidate.
+The draft by itself lacks the Assessment journey and keeps its historical lock;
+do not use `assemble.py`, an exported overlay, or the standalone draft here.
+
+~~~bash
+set -euo pipefail
+git merge-base --is-ancestor "$FOOD_SHA" "$LAB_SHA"
+expected_tree="$(git merge-tree --write-tree "$MAIN_SHA" "$LAB_SHA")"
+git switch --detach "$MAIN_SHA"
+git merge --no-ff --no-edit "$LAB_SHA"
+test "$(git rev-parse 'HEAD^{tree}')" = "$expected_tree"
+git diff --exit-code "$MAIN_SHA" HEAD -- mix.lock
+export FP345_WELL436_MAIN="$MAIN_SHA" FP345_WELL436_DRAFT="$LAB_SHA"
+export FP345_WELL436_FOOD="$FOOD_SHA" FP345_WELL436_TREE="$expected_tree"
+~~~
+
+Verify the complete effective file/mode inventory, the exact inherited main
+lock, and the normal checkout before running. Use only verified sources and a
+fresh TEST build. Record main, draft, named base, actual merge parents/tree,
+lock and selectors in the receipt. If the Git merge conflicts or the pins
+change, stop and review a new composition; never replace files after merging.
+
+Choose **one** of the following per fresh owned disposable database. Use a
+free loopback port and keep other headless/browser/serve modes unset. Unlike
+the historical commands, each selector runs exactly one case.
+
+~~~bash
+FP345_JOINT=1 FP345_HEALTH_REVISION=1 bash tools/disposable_test.sh "$PORT" -- \
+  mix test test/fp345_lab/connected_test.exs --only well436_health_revision --seed 0
+~~~
+
+~~~bash
+FP345_JOINT=1 FP345_REVISED_REFUND=1 bash tools/disposable_test.sh "$PORT" -- \
+  mix test test/fp345_lab/connected_test.exs --only well436_revised_refund --seed 0
+~~~
+
+- The Health replacement case commits the old worker claim before changing
+  intake, proves it cannot deliver, then uses explicit LAB worker reconciliation
+  and fresh intake to deliver one exact Plan without replacing Assessment.
+- The revised-intake refund case witnesses only the original purchaser
+  initiating the exact unused Plan refund after the revised request is claimed.
+  It checks synthetic acknowledgement, no Plan effect, and unchanged Assessment.
+
+Keep their result and cleanup receipts separate from stock named-base CI, the
+historical overlay, and the bilingual browser witness. These headless cases
+exercise deterministic ordering, not concurrent stress, automatic recovery,
+a real provider or a full unified FP-003/004/005 run.
+
 ## What the tests establish
 
 - [Bundle admission](bundle_test.exs) distinguishes the recipient from the payer. [Unit tests](inputs_test.exs) cover the catalogue default, incomplete intake and the four hard food restrictions.
