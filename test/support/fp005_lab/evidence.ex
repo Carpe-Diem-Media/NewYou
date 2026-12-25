@@ -1,5 +1,9 @@
 defmodule FP005Lab.Evidence do
-  @moduledoc "Rebuild a synthetic usage report from scoped owner facts. No operational writes."
+  @moduledoc """
+  Rebuild a bounded TEST inventory from the supplied current, permitted source
+  observations. The legacy facts have no exact delivery/action receipt pair.
+  Reporting an observed source ID is not confirmation of qualifying Plan use.
+  """
 
   def export(facts, true, emit) do
     requests = ids(facts, :request)
@@ -11,24 +15,17 @@ defmodule FP005Lab.Evidence do
       )
 
     deliveries = Enum.filter(scoped, &(&1.kind == :delivery))
-
-    actions =
-      Enum.filter(scoped, fn event ->
-        event.kind == :action and
-          Enum.any?(deliveries, fn delivery ->
-            delivery.request == event.request and Date.compare(delivery.day, event.day) != :gt
-          end)
-      end)
+    unresolved = Enum.filter(scoped, &(&1.kind in [:action, :unknown]))
 
     emit.(%{
       definition: 1,
       requests: requests,
       attempts: ids(scoped, :attempt),
       delivered: distinct(deliveries, :request),
-      actions: ids(actions, :action),
-      unknown: ids(scoped, :unknown),
-      numerator: length(distinct(actions, :request)),
-      denominator: length(requests),
+      actions: [],
+      unknown: distinct(unresolved, :id),
+      numerator: :unknown,
+      denominator: :unknown,
       dates: distinct(scoped, :day)
     })
   end

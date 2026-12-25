@@ -33,13 +33,14 @@ defmodule FP005Lab.LifecycleTest do
 
     entry = %{id: "1", period: :daily, value: "done"}
 
-    {:ok, state} =
-      Lifecycle.apply_action(state, :progress, %{
-        actor: "person",
-        authority: %{right: "right", access: true, purpose: true},
-        entry: entry,
-        referral: :accepted
-      })
+    authority = %{right: "right", access: true, purpose: true}
+    progress = %{actor: "person", authority: authority, entry: entry, referral: :accepted}
+    mixed = %{progress | entry: Map.put(entry, :health_fact, "synthetic-health")}
+
+    assert {:error, :referral_failed} = Lifecycle.apply_action(state, :progress, mixed)
+    assert {:ok, []} = Library.progress(state.library, "person", authority)
+    assert {:ok, state} = Lifecycle.apply_action(state, :progress, progress)
+    assert {:ok, [^entry]} = Library.progress(state.library, "person", authority)
 
     successor = %{delivery | plan: "p2"}
 
@@ -147,7 +148,10 @@ defmodule FP005Lab.LifecycleTest do
     assert current.library.evidence == [{:progress_recorded, "1"}]
     assert current.continuity.current == second.plan
     assert current.continuity.benefit == :consumed
-    assert current.continuity.completed == %{id: credit.id, successor: first}
+
+    assert current.continuity.completed ==
+             %{id: credit.id, predecessor: original.plan, successor: first}
+
     assert Lifecycle.history(current) == %{"p1" => original, "p2" => first, "p3" => second}
     assert {:ok, ^current} = Lifecycle.apply_action(current, :deliver_credit, credit)
   end
