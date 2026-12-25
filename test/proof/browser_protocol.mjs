@@ -33,6 +33,16 @@ export async function completeNavigation(action, loaded) {
   await loaded;
 }
 
+// The restored URL can be visible before its document finishes loading. Keep
+// the caller's existing deadline and do not start a competing navigation.
+export async function waitForCompletedHistoryDocument(traverse, pathname) {
+  const complete = await traverse(
+    'location.pathname === ' + JSON.stringify(pathname) + " && document.readyState === 'complete'"
+  );
+  if (!complete) throw new Error('browser.navigation_timeout');
+  return true;
+}
+
 export function settleBrowserExit(pending) {
   for (const waiter of pending.values()) {
     clearTimeout(waiter.timer);
