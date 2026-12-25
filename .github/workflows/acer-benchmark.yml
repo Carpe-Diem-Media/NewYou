@@ -1,0 +1,17 @@
+name: Acer application benchmark
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  actions: read
+  contents: read
+concurrency:
+  group: acer-pilot-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  application-ci:
+    name: Application CI
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'ci/acer-benchmark-42e1d51e'
+    uses: ./.github/workflows/acer-application.yml
+    with:
+      deep_application_changes: true
