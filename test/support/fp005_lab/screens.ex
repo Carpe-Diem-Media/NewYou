@@ -125,7 +125,7 @@ defmodule FP005Lab.Screens do
           </p>
           <div :if={@view.message} class="notice" role="status">{@view.message}</div>
           <.participant :if={@view.role == :participant} view={@view} />
-          <.editor :if={@view.role == :editor} view={@view} />
+          <.editor :if={@view.role in [:editor, :reviewer, :publisher]} view={@view} />
         </main>
       </body>
     </html>
@@ -207,9 +207,45 @@ defmodule FP005Lab.Screens do
                 {t(@view, "Option B", "Opsie B")}
               </option></select>
             </div>
+            <label for="exclude">{t(
+              @view,
+              "Exclude a sample ingredient",
+              "Sluit ’n voorbeeldbestanddeel uit"
+            )}</label>
+            <select id="exclude" name="exclude">
+              <option value="">{t(@view, "None", "Geen")}</option>
+              <option value="oats">{t(@view, "Oats", "Hawermout")}</option>
+              <option value="yogurt">{t(@view, "Yogurt", "Jogurt")}</option>
+            </select>
             <button type="submit">{t(@view, "Save choice", "Stoor keuse")}</button>
           </form>
           <div class="actions">
+            <.action
+              :if={@view.status == :ready}
+              view={@view}
+              action="revise"
+              label={t(@view, "Change choices", "Verander keuses")}
+              secondary={true}
+            />
+            <.action
+              :if={@view.status == :active and Map.get(@view, :safety_update, false)}
+              view={@view}
+              action="safety_update"
+              label={t(@view, "Simulate a safety change", "Simuleer ’n veiligheidsverandering")}
+              secondary={true}
+            />
+            <.action
+              :if={@view.status == :safety_hold and not @view.corrected}
+              view={@view}
+              action="correct_observation"
+              label={t(@view, "Correct the sample observation", "Korrigeer die voorbeeldwaarneming")}
+            />
+            <.action
+              :if={@view.status == :safety_hold and @view.corrected}
+              view={@view}
+              action="recheck"
+              label={t(@view, "Run new fixture assessment", "Doen nuwe toetsassessering")}
+            />
             <.action
               :if={@view.status == :wellness}
               view={@view}
@@ -242,7 +278,10 @@ defmodule FP005Lab.Screens do
               label={t(@view, "Resume plan", "Hervat plan")}
             />
             <.action
-              :if={@view.status in [:delivered, :active, :paused] and is_nil(Map.get(@view, :credit))}
+              :if={
+                @view.published and @view.status in [:delivered, :active, :paused] and
+                  is_nil(Map.get(@view, :credit))
+              }
               view={@view}
               action="reassess"
               label={
@@ -255,7 +294,10 @@ defmodule FP005Lab.Screens do
               secondary={true}
             />
             <.action
-              :if={@view.status in [:delivered, :active, :paused] and is_map(Map.get(@view, :credit))}
+              :if={
+                @view.published and @view.status in [:delivered, :active, :paused] and
+                  is_map(Map.get(@view, :credit))
+              }
               view={@view}
               action="regenerate"
               label={t(@view, "Regenerate plan", "Skep plan weer")}
@@ -296,7 +338,11 @@ defmodule FP005Lab.Screens do
             "Gebruik slegs denkbeeldige titels. Stoor 'n weergawe voordat jy dit hersien."
           )}
         </p>
-        <form action="/" method="post" data-action="save">
+        <dl :if={@view.role != :editor}>
+          <dt>English</dt><dd>{@view.draft.en}</dd>
+          <dt>Afrikaans</dt><dd>{@view.draft.af}</dd>
+        </dl>
+        <form :if={@view.role == :editor} action="/" method="post" data-action="save">
           <input type="hidden" name="token" value={@view.token} /><input
             type="hidden"
             name="action"
@@ -335,20 +381,27 @@ defmodule FP005Lab.Screens do
         </p>
         <div class="actions">
           <.action
+            :if={@view.role == :reviewer}
             view={@view}
             action="approve_en"
             label={t(@view, "Approve English", "Keur Engels goed")}
             secondary={true}
           />
           <.action
+            :if={@view.role == :reviewer}
             view={@view}
             action="approve_af"
             label={t(@view, "Approve Afrikaans", "Keur Afrikaans goed")}
             secondary={true}
           />
-          <.action view={@view} action="publish" label={t(@view, "Publish", "Publiseer")} />
           <.action
-            :if={@view.published}
+            :if={@view.role == :publisher}
+            view={@view}
+            action="publish"
+            label={t(@view, "Publish", "Publiseer")}
+          />
+          <.action
+            :if={@view.role == :publisher and @view.published}
             view={@view}
             action="withdraw"
             label={t(@view, "Withdraw", "Onttrek")}
@@ -390,6 +443,7 @@ defmodule FP005Lab.Screens do
           delivered: {"Plan ready", "Plan gereed"},
           active: {"Active", "Aktief"},
           paused: {"Paused", "Onderbreek"},
+          safety_hold: {"Safety review needed", "Veiligheidshersiening nodig"},
           withdrawn: {"Withdrawn", "Onttrek"},
           settling: {"Processing refund", "Terugbetaling word verwerk"},
           refund_pending: {"Refund requested", "Terugbetaling aangevra"},

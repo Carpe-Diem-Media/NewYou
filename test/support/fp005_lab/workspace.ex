@@ -33,6 +33,9 @@ defmodule FP005Lab.Workspace do
       unit: :kj,
       lifecycle: nil,
       decision: nil,
+      protocol_version: 1,
+      excluded: [],
+      superseded: [],
       basis: nil,
       entitlement: :held,
       request: nil,
@@ -40,6 +43,8 @@ defmodule FP005Lab.Workspace do
       menus: %{},
       history: [],
       credit: nil,
+      changed_event: nil,
+      corrected: false,
       generated_at: nil
     })
   end
@@ -109,35 +114,46 @@ defmodule FP005Lab.Workspace do
     end)
   end
 
-  def view(ctx, role) when role in [:participant, :editor] do
+  def view(ctx, role) when role in [:participant, :editor, :reviewer, :publisher] do
     WorkspaceStore.run(ctx, :read, fn s, v ->
-      base = %{
-        version: v,
-        role: role,
-        locale: if(role == :participant, do: s.locale, else: s.editor_locale),
-        unit: s.unit,
-        status: s.status,
-        days: [],
-        entries: 0,
-        revision: s.editorial.revision,
-        published: s.editorial.current != nil,
-        draft: if(role == :editor, do: s.titles[target(s)]),
-        title: nil,
-        previous: [],
-        history_count: 0,
-        credit: nil,
-        message: nil
-      }
+      base = base_view(s, role, v)
 
       cond do
-        role == :editor or is_nil(s.lifecycle) -> {:ok, base}
-        eligible(s, ctx) == :ok -> {:ok, participant_plan(base, s)}
+        role != :participant -> {:ok, base}
+        is_nil(s.lifecycle) or s.status == :safety_hold -> {:ok, base}
+        eligible(s, ctx, :purchased) == :ok -> {:ok, participant_plan(base, s)}
         true -> {:ok, %{base | status: :withdrawn}}
       end
     end)
   end
 
+  defp base_view(s, role, version) do
+    participant = role == :participant
+
+    %{
+      version: version,
+      role: role,
+      locale: if(participant, do: s.locale, else: s.editor_locale),
+      unit: s.unit,
+      status: if(participant, do: s.status, else: :editorial),
+      days: [],
+      entries: 0,
+      revision: s.editorial.revision,
+      published: s.editorial.current != nil,
+      draft: if(not participant, do: s.titles[target(s)]),
+      title: nil,
+      previous: [],
+      history_count: 0,
+      corrected: participant and s.corrected,
+      safety_update: false,
+      credit: nil,
+      message: nil
+    }
+  end
+
+  # The purchased pin supplies the title after a later publication or withdrawal.
   defp participant_plan(base, s) do
+    library = s.lifecycle.library
     menu = s.menus[s.lifecycle.continuity.current][s.unit]
 
     days =
@@ -147,10 +163,11 @@ defmodule FP005Lab.Workspace do
     %{
       base
       | days: days,
-        entries: map_size(s.lifecycle.library.entries),
-        title: s.titles[s.editorial.current.shared][s.locale],
+        entries: map_size(library.entries),
+        title: s.titles[library.delivery.pin.shared][s.locale],
         previous: previous(s, s.locale),
         history_count: length(s.history),
+        safety_update: s.protocol_version == 1,
         credit: s.credit
     }
   end
@@ -158,28 +175,32 @@ defmodule FP005Lab.Workspace do
   def command(ctx, :commerce, v, %{"action" => "settle"}) when is_integer(v), do: settle(ctx, v)
 
   def command(ctx, role, v, %{"action" => action} = params)
-      when is_integer(v) and role in [:participant, :editor] do
-    WorkspaceStore.run(ctx, v, fn s, _ ->
-      case {role, action} do
-        {:editor, "switch_locale"} ->
-          {:ok, %{s | editor_locale: toggle(s.editor_locale)}}
-
-        {:editor, _} ->
-          edit(s, action, params)
-
-        {:participant, "switch_locale"} ->
-          {:ok, %{s | locale: toggle(s.locale)}}
-
-        {:participant, "switch_unit"} ->
-          {:ok, %{s | unit: if(s.unit == :kj, do: :kcal, else: :kj)}}
-
-        {:participant, _} ->
-          apply_command(s, ctx, action, params)
-      end
-    end)
+      when is_integer(v) and role in [:participant, :editor, :reviewer, :publisher] do
+    WorkspaceStore.run(ctx, v, fn s, _ -> dispatch(role, action, s, ctx, params) end)
   end
 
   def command(_, _, _, _), do: {:error, :invalid}
+
+  defp dispatch(:participant, "switch_locale", s, _, _),
+    do: {:ok, %{s | locale: toggle(s.locale)}}
+
+  defp dispatch(:participant, "switch_unit", s, _, _),
+    do: {:ok, %{s | unit: if(s.unit == :kj, do: :kcal, else: :kj)}}
+
+  defp dispatch(:participant, action, s, ctx, params), do: apply_command(s, ctx, action, params)
+
+  defp dispatch(_, "switch_locale", s, _, _),
+    do: {:ok, %{s | editor_locale: toggle(s.editor_locale)}}
+
+  defp dispatch(:editor, "save", s, _, params), do: edit(s, "save", params)
+
+  defp dispatch(:reviewer, action, s, _, params) when action in ["approve_en", "approve_af"],
+    do: edit(s, action, params)
+
+  defp dispatch(:publisher, action, s, _, params) when action in ["publish", "withdraw"],
+    do: edit(s, action, params)
+
+  defp dispatch(_, _, _, _, _), do: {:error, :denied}
 
   defp previous(s, locale) do
     for key <- tl(s.history),
@@ -240,11 +261,13 @@ defmodule FP005Lab.Workspace do
     with {:ok, editorial} <- result, do: {:ok, %{s | editorial: editorial}}
   end
 
-  defp apply_command(%{status: :intake} = s, ctx, "intake", %{"choice" => choice})
+  defp apply_command(%{status: :intake} = s, ctx, "intake", %{"choice" => choice} = params)
        when choice in ["a", "b"] do
+    excluded = Map.get(params, "exclude", "")
     kind = if choice == "a", do: :a, else: :b
 
-    with {:ok, _} <-
+    with true <- excluded in ["", "oats", "yogurt"],
+         {:ok, _} <-
            FP004Lab.write(ctx.subject, ctx.health, Demo.observation_input("synthetic-" <> choice)),
          {:ok, basis} <- FP004Lab.fixture_basis(ctx.subject, ctx.health),
          {:ok, d} <-
@@ -252,9 +275,71 @@ defmodule FP005Lab.Workspace do
       status = if d.outcome == :eligible_automated, do: :ready, else: :wellness
 
       {:ok,
-       %{s | status: status, decision: d.id, basis: hash(basis), request: Ecto.UUID.generate()}}
+       %{
+         s
+         | status: status,
+           decision: d.id,
+           excluded: if(excluded == "", do: [], else: [excluded]),
+           basis: hash(basis),
+           request: Ecto.UUID.generate()
+       }}
     end
   end
+
+  defp apply_command(%{status: :ready} = s, _, "revise", _) do
+    old = Map.take(s, [:request, :basis, :decision, :excluded])
+    {:ok, %{s | status: :intake, request: nil, superseded: [old | s.superseded]}}
+  end
+
+  defp apply_command(%{status: :active, protocol_version: 1} = s, ctx, "safety_update", _) do
+    with {:ok, basis} <- FP004Lab.fixture_basis(ctx.subject, ctx.health),
+         true <- hash(basis) == s.basis,
+         {:ok, event} <-
+           FP004Lab.write(ctx.subject, ctx.health, Demo.observation_input("synthetic-b")),
+         {:ok, basis} <- FP004Lab.fixture_basis(ctx.subject, ctx.health),
+         {:ok, life} <-
+           Lifecycle.apply_action(s.lifecycle, :pause, %{plan: s.lifecycle.continuity.current}) do
+      {:ok,
+       %{s | status: :safety_hold, changed_event: event.id, basis: hash(basis), lifecycle: life}}
+    end
+  end
+
+  defp apply_command(%{status: :safety_hold, corrected: false} = s, ctx, "correct_observation", _) do
+    input =
+      Map.merge(Demo.observation_input("synthetic-a"), %{
+        kind: :correction,
+        parent_id: s.changed_event
+      })
+
+    with {:ok, basis} <- FP004Lab.fixture_basis(ctx.subject, ctx.health),
+         true <- hash(basis) == s.basis,
+         {:ok, _} <- FP004Lab.write(ctx.subject, ctx.health, input),
+         {:ok, updated} <- FP004Lab.fixture_basis(ctx.subject, ctx.health) do
+      {:ok, %{s | basis: hash(updated), corrected: true}}
+    end
+  end
+
+  defp apply_command(%{status: :safety_hold, corrected: false}, _, "recheck", _),
+    do: {:error, :correction_required}
+
+  # A distinct second TEST protocol decision is needed before manual resume.
+  defp apply_command(%{status: :safety_hold} = s, ctx, "recheck", _) do
+    with {:ok, basis} <- FP004Lab.fixture_basis(ctx.subject, ctx.health),
+         true <- hash(basis) == s.basis,
+         {:ok, events} <- FP004Lab.history(ctx.subject, ctx.health),
+         %{kind: :correction, parent_id: parent, value: "synthetic-a"}
+         when parent == s.changed_event <- List.last(events),
+         {:ok, _} <- Protocol.current_locked(s.scope, s.owner, 1, s.decision),
+         :ok <-
+           Protocol.approve(s.scope, s.owner, 2, DateTime.add(DateTime.utc_now(), 3600)),
+         :ok <- Protocol.activate(s.scope, s.owner, 2),
+         {:ok, %{outcome: :eligible_automated} = d} <-
+           Protocol.evaluate(s.scope, s.owner, 2, :a, :not_requested) do
+      {:ok, %{s | status: :paused, decision: d.id, protocol_version: 2}}
+    end
+  end
+
+  defp apply_command(%{status: :safety_hold}, _, _, _), do: {:error, :denied}
 
   defp apply_command(%{status: :wellness} = s, _, "retain", _), do: {:ok, %{s | status: :intake}}
 
@@ -275,7 +360,7 @@ defmodule FP005Lab.Workspace do
   end
 
   defp apply_command(%{status: :ready, entitlement: :held} = s, ctx, "generate", _) do
-    with :ok <- eligible(s, ctx),
+    with :ok <- eligible(s, ctx, :publication),
          {:ok, delivery, menus} <- compose(s, ctx, "recipe-a"),
          {:ok, id} <-
            Receipt.record(
@@ -297,32 +382,48 @@ defmodule FP005Lab.Workspace do
   end
 
   defp apply_command(%{lifecycle: life} = s, ctx, action, p) when not is_nil(life) do
-    with :ok <- eligible(s, ctx) do
+    source =
+      if action in ["activate", "progress", "pause", "resume"], do: :purchased, else: :publication
+
+    with :ok <- eligible(s, ctx, source) do
       transition(s, ctx, action, p)
     end
   end
 
   defp apply_command(_, _, _, _), do: {:error, :denied}
 
-  defp eligible(s, ctx) do
+  defp eligible(s, ctx, source) do
     with {:ok, basis} <- FP004Lab.fixture_basis(ctx.subject, ctx.health),
          true <- hash(basis) == s.basis,
          {:ok, %{outcome: :eligible_automated}} <-
-           Protocol.current_locked(s.scope, s.owner, 1, s.decision),
-         {:ok, pin} <- ContentCompatibility.pin(s.editorial.current),
-         true <- is_nil(s.lifecycle) or s.lifecycle.library.delivery.pin == pin do
+           Protocol.current_locked(s.scope, s.owner, s.protocol_version, s.decision),
+         true <- available?(s, source) do
       :ok
     else
       _ -> {:error, :denied}
     end
   end
 
+  defp available?(s, :publication),
+    do: match?({:ok, _}, ContentCompatibility.pin(s.editorial.current)) and retained?(s)
+
+  defp available?(s, :purchased), do: not is_nil(s.lifecycle) and retained?(s)
+
+  defp retained?(%{lifecycle: nil}), do: true
+
+  defp retained?(s) do
+    pin = s.lifecycle.library.delivery.pin
+
+    pin.shared not in Map.values(s.editorial.withdrawals) and
+      ContentCompatibility.pin(s.editorial.cuts[pin.shared]) == {:ok, pin}
+  end
+
   defp compose(s, ctx, preferred) do
     input = Catalogue.example(s.editorial.current)
     input = put_in(input.composition.preferred, [preferred])
 
-    with {:ok, kj} <- Nutrition.compose(input, %{unit: :kj, excluded_ingredients: []}),
-         {:ok, kcal} <- Nutrition.compose(input, %{unit: :kcal, excluded_ingredients: []}) do
+    with {:ok, kj} <- Nutrition.compose(input, %{unit: :kj, excluded_ingredients: s.excluded}),
+         {:ok, kcal} <- Nutrition.compose(input, %{unit: :kcal, excluded_ingredients: s.excluded}) do
       plan = hash({kj.digest, kj.days, s.titles[kj.pin.shared]})
 
       delivery = %{

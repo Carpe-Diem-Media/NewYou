@@ -1,7 +1,7 @@
 // Disposable loopback browser journey. Never persist pages, form values or traces.
 const {chromium} = require("playwright");
 const assert = require("node:assert/strict");
-const [participant, editor, commerce] = process.argv.slice(2);
+const [participant, editor, commerce, reviewer, publisher] = process.argv.slice(2);
 let step = "launch";
 (async () => {
   const browser = await chromium.launch({headless:true});
@@ -31,7 +31,15 @@ let step = "launch";
     await staff.goto(editor);
     await staff.fill('#en','Sample week');
     await staff.fill('#af','Voorbeeldweek');
-    for(const action of ['save','approve_en','approve_af','publish']) await act(staff,action);
+    async function publish(){
+      await act(staff,'save');
+      await staff.goto(reviewer);
+      await act(staff,'approve_en');
+      await act(staff,'approve_af');
+      await staff.goto(publisher);
+      await act(staff,'publish');
+    }
+    await publish();
     step="participant";
     await page.goto(participant);
     await act(page,'intake');
@@ -49,10 +57,27 @@ let step = "launch";
     await act(page,'regenerate');
     assert.equal(await page.locator('details li').count(),7);
     assert.equal(await page.locator('form[data-action="regenerate"]').count(),0);
+    await act(page,'safety_update');
+    assert.equal(await page.locator('.day').count(),0);
+    await act(page,'correct_observation');
+    await act(page,'recheck');
+    await act(page,'resume');
+    await staff.goto(editor);
+    await staff.fill('#en','New edition');
+    await staff.fill('#af','Nuwe weergawe');
+    await publish();
+    await page.reload();
+    assert.equal(await page.locator('.day').count(),7);
+    assert.equal(await page.locator('#plan-heading').textContent(),'Voorbeeldweek');
     await staff.reload();
     await act(staff,'withdraw');
     await page.reload();
-    assert.equal(await page.locator('.day').count(),0);
-    console.log("PASS: bilingual publication, mobile journey, reload and withdrawal");
+    assert.equal(await page.locator('.day').count(),7);
+    assert.equal(await page.locator('#plan-heading').textContent(),'Voorbeeldweek');
+    await act(page,'pause');
+    await act(page,'resume');
+    await act(page,'switch_locale');
+    assert.equal(await page.locator('#plan-heading').textContent(),'Sample week');
+    console.log("PASS: purchased edition stays usable after unrelated successor withdrawal");
   } finally {await browser.close();}
 })().catch(error=>{console.error("Browser failure at",step,error.name);process.exitCode=1;});
