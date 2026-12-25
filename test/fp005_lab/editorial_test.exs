@@ -28,6 +28,16 @@ defmodule FP005Lab.EditorialTest do
     assert {:ok, ^state} = Editorial.execute(state, 10)
   end
 
+  test "revoking a published locale blocks current use without erasing the pinned identity" do
+    state = Editorial.example_state()
+    {:ok, pin} = ContentCompatibility.pin(state.current)
+    {:ok, revoked} = Editorial.revoke(state, pin.shared, :af, @reviewer)
+    assert {:ok, ^pin} = ContentCompatibility.reconstruct(pin, [revoked.current])
+    assert :ineligible = ContentCompatibility.current_use(pin, [revoked.current])
+    {:ok, restored} = Editorial.approve(revoked, pin.shared, :af, @reviewer)
+    assert :eligible = ContentCompatibility.current_use(pin, [restored.current])
+  end
+
   test "stale approval blocks scheduled activation without replacing current" do
     state = Editorial.example_state()
     assert {:ok, state} = Editorial.save(state, %{revision: 1}, @editor)

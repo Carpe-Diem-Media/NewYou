@@ -51,7 +51,8 @@ if System.get_env("FP005_JOINT") == "1" do
         :ok = Protocol.approve(scope, owner, 1, expiry)
         :ok = Protocol.activate(scope, owner, 1)
         {:ok, decision} = Protocol.evaluate(scope, owner, 1, :a, :not_requested)
-        input = Catalogue.example(Editorial.example())
+        publication = Editorial.example_state()
+        input = Catalogue.example(publication.current)
         context = %{subject: subject, health: health, session: payer.credentials, grant: grant}
         {:ok, request} = Journey.admit(context, decision.id, input)
         {:ok, candidate} = Catalogue.compose(input)
@@ -78,7 +79,14 @@ if System.get_env("FP005_JOINT") == "1" do
         assert {:error, :denied} =
                  Journey.finish(request, context, changed, available, consequence)
 
-        withdrawn = put_in(input.snapshot.locales.af.approved, false)
+        {:ok, revoked} =
+          Editorial.revoke(publication, input.snapshot.shared, :af, %{
+            id: "reviewer",
+            role: :reviewer,
+            scope: "item"
+          })
+
+        withdrawn = %{input | snapshot: revoked.current}
 
         assert {:error, :denied} =
                  Journey.finish(request, context, withdrawn, available, consequence)
@@ -107,6 +115,25 @@ if System.get_env("FP005_JOINT") == "1" do
                    input,
                    available,
                    consequence
+                 )
+
+        foreign = put_elem(binding, 3, Ecto.UUID.generate())
+        {_, observed} = request.handoff
+
+        forged = %{
+          request
+          | binding: foreign,
+            handoff: {foreign, observed},
+            request: %{request.request | binding: foreign}
+        }
+
+        assert {:error, :denied} =
+                 Journey.finish(
+                   forged,
+                   context,
+                   input,
+                   {:available, foreign},
+                   {:owner_consequence, foreign}
                  )
 
         {:ok, done} = Journey.finish(request, context, input, available, consequence)
@@ -139,6 +166,9 @@ if System.get_env("FP005_JOINT") == "1" do
           assert {:ok, %{delivery: ^delivery}} =
                    Library.read(history, subject, access, [input.snapshot], locale, unit)
         end
+
+        assert {:error, :ineligible} =
+                 Library.read(history, subject, access, [revoked.current], :en, :kj)
 
         {:ok, initial} = Continuity.new(delivery)
         {:ok, active} = Continuity.activate(initial, delivery.plan, true)
