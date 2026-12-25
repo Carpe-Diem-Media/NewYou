@@ -17,8 +17,8 @@ defmodule NewYou.FP004Lab.HeldRight do
       {:ok, status} when status in [:pending, :held, :closed] ->
         {:ok, status}
 
-      {:ok, :busy} when retry? ->
-        wait_and_recheck(credentials, id)
+      {:ok, {:busy, kind}} when retry? ->
+        wait_and_recheck(credentials, id, kind)
 
       _ ->
         {:error, :unavailable}
@@ -27,33 +27,56 @@ defmodule NewYou.FP004Lab.HeldRight do
 
   # Drop Identity locks before waiting behind a grant. Never reuse the
   # previous session or source decision after the wait.
-  defp wait_and_recheck(credentials, id) do
-    case Ash.transact(Purchase, fn -> SyntheticCorrections.locked_p1_grant_scope(id) end) do
+  defp wait_and_recheck(credentials, id, kind) do
+    case Ash.transact(Purchase, fn -> wait_for_source(kind, id) end) do
       {:ok, {:ok, _}} -> observe(credentials, id, false)
       _ -> {:error, :unavailable}
     end
   end
 
+  defp wait_for_source(:plan, id), do: SyntheticCorrections.locked_p1_grant_scope(id)
+  defp wait_for_source(:s1_fixture, id), do: Commerce.locked_hosted_component_source(id)
+  defp wait_for_source(_, _), do: {:error, :unavailable}
+
   # Purchase replay takes Account first, while grant delivery takes Purchase
   # first. Do not wait for either while holding the other's required lock.
   defp observe_locked(credentials, id) do
     with {:ok, %{account_id: account_id}} <- Identity.authorize_canonical_session(credentials),
-         {:ok, %{recipient_id: ^account_id, purchase_id: pid}} <- Commerce.paid_plan_source(id),
-         {:ok, %Purchase{}} <-
-           Purchase
-           |> Ash.Query.filter(id == ^pid)
-           |> Ash.Query.select([:id])
-           |> Ash.Query.lock("FOR UPDATE SKIP LOCKED")
-           |> Ash.read_one(authorize?: false) do
-      classify(account_id, credentials, id)
+         {:ok, %PaymentConsequence{purchase_id: pid, delivery_kind: kind}} <-
+           Ash.get(PaymentConsequence, id, authorize?: false) do
+      purchase =
+        Purchase
+        |> Ash.Query.filter(id == ^pid)
+        |> Ash.Query.select([:id])
+        |> Ash.Query.lock("FOR UPDATE SKIP LOCKED")
+        |> Ash.read_one(authorize?: false)
+
+      case purchase do
+        {:ok, %Purchase{}} -> classify(kind, account_id, credentials, id)
+        {:ok, nil} -> {:busy, kind}
+        _ -> {:error, :unavailable}
+      end
     else
-      {:ok, nil} -> :busy
       _ -> {:error, :unavailable}
     end
   end
 
-  defp classify(account_id, credentials, id) do
-    with {:ok, {:qualified, %{recipient_id: ^account_id} = scope}} <-
+  # Bundle eligibility belongs to the hosted component owners. An Assessment
+  # alone or a payment awaiting delivery cannot establish a held Plan.
+  defp classify(:s1_fixture, account_id, _, id) do
+    with {:ok, %{recipient_id: ^account_id, consequence: %{fulfilled_at: %DateTime{}}} = source} <-
+           Commerce.locked_hosted_component_source(id),
+         :ok <- bundle_component(source),
+         {:ok, :allowed} <- SyntheticSuppression.locked_status(account_id) do
+      bundle_status(source)
+    else
+      _ -> {:error, :unavailable}
+    end
+  end
+
+  defp classify(:plan, account_id, credentials, id) do
+    with {:ok, %{recipient_id: ^account_id}} <- Commerce.paid_plan_source(id),
+         {:ok, {:qualified, %{recipient_id: ^account_id} = scope}} <-
            SyntheticCorrections.locked_p1_grant_scope(id),
          true <- :plan in scope.components,
          {:ok, %PaymentConsequence{} = consequence} <-
@@ -71,6 +94,24 @@ defmodule NewYou.FP004Lab.HeldRight do
       end
     else
       _ -> {:error, :unavailable}
+    end
+  end
+
+  defp bundle_component(%{components: components}) do
+    if :plan in components and :assessment in components, do: :ok, else: :unavailable
+  end
+
+  defp bundle_status(%{recipient_id: recipient, purchase_id: purchase} = source) do
+    case stored_right(source) do
+      {:ok, %PlanRight{state: :ended}} ->
+        :closed
+
+      {:ok, %PlanRight{state: :held_unconsumed}} ->
+        with {:ok, {^recipient, :bundle}} <- Entitlements.locked_declaration_source(purchase),
+             do: :held
+
+      _ ->
+        {:error, :unavailable}
     end
   end
 

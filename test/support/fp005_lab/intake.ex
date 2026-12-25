@@ -24,10 +24,11 @@ defmodule FP005Lab.Intake do
     with true <-
            stage in ["save", "submit"] and meals in ["3", "4"] and
              excluded in ["", "oats", "yogurt", "both"],
+         :ok <- current_assessment(s, ctx),
          {:ok, event} <- save_answer(ctx, s.answer, choice),
          {:ok, basis} <- FP004Lab.fixture_basis(ctx.subject, ctx.health) do
       saved = %{s | draft: draft, answer: event.id, basis: digest(basis), status: :intake}
-      if stage == "save", do: {:ok, saved}, else: evaluate(saved)
+      if stage == "save", do: {:ok, saved}, else: evaluate(saved, ctx)
     else
       _ -> {:error, :denied}
     end
@@ -47,10 +48,42 @@ defmodule FP005Lab.Intake do
     FP004Lab.save_intake(ctx.subject, ctx.health, input)
   end
 
-  defp evaluate(s) do
-    kind = Map.fetch!(@cases, s.draft.choice)
+  # A Plan-only workspace has no requested Assessment context. A Bundle
+  # requires the same owner-authorized attempt revision through delivery.
+  def current_assessment(%{assessment: nil}, _ctx), do: :ok
 
-    with {:ok, d} <-
+  def current_assessment(%{assessment: %{attempt: id} = pin}, ctx) do
+    with {:ok, saved} <- NewYou.Temperament.resume_attempt(ctx.session, id),
+         true <- saved.revision == pin.revision and saved.locale == pin.locale,
+         true <- Map.take(saved.binding, [:id, :version, :digest]) == pin.method do
+      :ok
+    else
+      _ -> {:error, :denied}
+    end
+  end
+
+  def current_assessment(_, _), do: {:error, :denied}
+
+  defp inputs(%{assessment: nil}, _, kind), do: {:ok, kind, []}
+
+  defp inputs(_s, ctx, kind) do
+    with {:ok, progress} <- FP004Lab.progress(ctx.subject, ctx.health, :expanded) do
+      bundle_inputs(progress, kind)
+    end
+  end
+
+  def bundle_inputs(progress, kind) do
+    # FP-004 uses one fictional food for the hard exclusion fields.
+    # Bind it to oats here. A preference cannot undo a hard exclusion.
+    exclusions = [:allergy, :intolerance, :ethical_exclusion, :religious_exclusion]
+    blocked = Enum.any?(exclusions, &(progress.fields[&1] == "present"))
+    route = if progress.status == :partial, do: :d, else: kind
+    {:ok, route, if(blocked, do: ["oats"], else: [])}
+  end
+
+  defp evaluate(s, ctx) do
+    with {:ok, kind, blocked} <- inputs(s, ctx, Map.fetch!(@cases, s.draft.choice)),
+         {:ok, d} <-
            Protocol.evaluate(
              s.scope,
              s.owner,
@@ -74,7 +107,7 @@ defmodule FP005Lab.Intake do
          | status: status,
            decision: d.id,
            meals: String.to_integer(s.draft.meals),
-           excluded: exclusions(s.draft.excluded),
+           excluded: Enum.uniq(blocked ++ exclusions(s.draft.excluded)),
            generation: %{s.generation | failures: 0},
            request: request,
            food_pins: food_pins,

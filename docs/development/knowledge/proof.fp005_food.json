@@ -6,7 +6,7 @@
     "WELL-435"
   ],
   "implementation_revision": {
-    "git_sha": "aeecb2d88cb8fd9592b4c32d430a862098fa144c",
+    "git_sha": "e9dd617cc0e5538ba48f38bbee6bb1d3137de0c0",
     "semantics": "TEST-only ingestion, review, calculated meals, product discovery and current-use checks above the paid recovery experiment."
   },
   "authoritative_domain": "Plans & Nutrition owns the plan snapshot. FP005Lab.FoodDomain holds disposable evidence only.",
@@ -290,7 +290,7 @@
         "only a new request can use material reapproval; technical failure can retry",
         "discovery never edits a reviewed source or resolves an ambiguous barcode automatically"
       ],
-      "proves": "Technical unavailability preserves the same request; a selected material withdrawal and reapproval invalidate the old request without a receipt, fulfilment or additional retry. A new request can fulfil on the same held right after revalidation. Withdrawal of an excluded ingredient does not block that delivery. An already fulfilled edition retains its receipt across suppression and reapproval. Discovery links retain their original approval revision without becoming calculation inputs. A fresh request preserves the prior request\u2019s exact food IDs and approval revisions together and stale review commands remain refused.",
+      "proves": "Technical unavailability preserves the same request; a selected material withdrawal and reapproval invalidate the old request without a receipt, fulfilment or additional retry. A new request can fulfil on the same held right after revalidation. Withdrawal of an excluded ingredient does not block that delivery. An already fulfilled edition retains its receipt across suppression and reapproval. Discovery links retain their original approval revision without becoming calculation inputs. A fresh request preserves the prior request’s exact food IDs and approval revisions together and stale review commands remain refused.",
       "limits": "Synthetic LAB only. Food and worker database scenarios require separate owned disposable runs; this does not establish native policy, release readiness, or concurrent interleavings.",
       "source_ids": [
         "food_source-test"
@@ -407,7 +407,7 @@
       "id": "intake",
       "path": "test/support/fp005_lab/intake.ex",
       "symbol": "food_pins:",
-      "sha256": "62456dece1a40db7e70d6294f66af8e782c960e8921a8216be41a4de5abb453f"
+      "sha256": "f8c19cad1a743133459e66d384d5bec211f2dc1050c7d7bbf20e6f7824d52117"
     },
     {
       "id": "compose",
@@ -425,19 +425,19 @@
       "id": "workspace",
       "path": "test/support/fp005_lab/workspace.ex",
       "symbol": "defp compose(s, ctx, preferred, scope",
-      "sha256": "738a59c7552e06a1780637e92a54073cede6ef99746ac673e6b57b7e9eb5a066"
+      "sha256": "818239a881edd835525c89150313301f74acc7947bf02d2ba903a09036b58925"
     },
     {
       "id": "current",
       "path": "test/support/fp005_lab/workspace.ex",
       "symbol": "defp current_basis",
-      "sha256": "738a59c7552e06a1780637e92a54073cede6ef99746ac673e6b57b7e9eb5a066"
+      "sha256": "818239a881edd835525c89150313301f74acc7947bf02d2ba903a09036b58925"
     },
     {
       "id": "locking",
       "path": "test/support/fp005_lab/workspace_store.ex",
       "symbol": "defp run_locked",
-      "sha256": "019908ff53b4ef4480ce50460b15048876b41db7405fbc3797542347cb001058"
+      "sha256": "fcc78f4540fc171307f6af3b237e2513517ab984c0d1000e46fb74b208ae0567"
     },
     {
       "id": "paid",
