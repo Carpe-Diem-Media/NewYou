@@ -214,26 +214,7 @@ if System.get_env("FP005_GENERATION") == "1" do
     end
 
     defp fail_browser_write(ctx, version, lock) do
-      assert {:ok, :blocked} =
-               Repo.transact(fn ->
-                 Repo.query!(lock)
-
-                 worker =
-                   Task.async(fn ->
-                     Ecto.Adapters.SQL.Sandbox.unboxed_run(Repo, fn ->
-                       Repo.query!("SET lock_timeout = '120ms'")
-
-                       try do
-                         act(ctx, version, "generate")
-                       after
-                         Repo.query!("RESET lock_timeout")
-                       end
-                     end)
-                   end)
-
-                 assert {:error, :unavailable} = Task.await(worker)
-                 {:ok, :blocked}
-               end)
+      assert_blocked_write(lock, fn -> act(ctx, version, "generate") end)
     end
 
     defp assert_write_exhaustion(ctx, request) do
@@ -266,22 +247,26 @@ if System.get_env("FP005_GENERATION") == "1" do
 
     # A separate transaction permits reads but blocks the actual delivery insert.
     defp fail_write(ctx, version, id, lock) do
+      assert_blocked_write(lock, fn -> Workspace.finish_attempt(ctx, version, id, :compose) end)
+    end
+
+    defp assert_blocked_write(lock, write) do
       assert {:ok, :blocked} =
                Repo.transact(fn ->
                  Repo.query!(lock)
 
-                 worker = Task.async(fn -> finish_with_timeout(ctx, version, id) end)
+                 worker = Task.async(fn -> with_lock_timeout(write) end)
                  assert {:error, :unavailable} = Task.await(worker)
                  {:ok, :blocked}
                end)
     end
 
-    defp finish_with_timeout(ctx, version, id) do
+    defp with_lock_timeout(write) do
       Ecto.Adapters.SQL.Sandbox.unboxed_run(Repo, fn ->
         Repo.query!("SET lock_timeout = '120ms'")
 
         try do
-          Workspace.finish_attempt(ctx, version, id, :compose)
+          write.()
         after
           Repo.query!("RESET lock_timeout")
         end
