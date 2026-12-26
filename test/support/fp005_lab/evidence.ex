@@ -16,18 +16,15 @@ defmodule FP005Lab.Evidence do
 
     deliveries = Enum.filter(scoped, &(&1.kind == :delivery))
 
+    receipts = delivery_versions(deliveries)
+
     {actions, unresolved} =
       scoped
       |> Enum.filter(&(&1.kind in [:action, :unknown]))
-      |> Enum.split_with(&attributed?(&1, deliveries))
-
-    ordered_requests =
-      for %{request: request, id: id, version: version} <- deliveries,
-          is_binary(id) and id != "" and is_integer(version),
-          do: request
+      |> Enum.split_with(&attributed?(&1, receipts))
 
     {numerator, denominator} =
-      if unresolved == [] and Enum.all?(requests, &(&1 in ordered_requests)) and requests != [],
+      if unresolved == [] and complete?(requests, receipts),
         do: {length(distinct(actions, :request)), length(requests)},
         else: {:unknown, :unknown}
 
@@ -46,18 +43,36 @@ defmodule FP005Lab.Evidence do
 
   def export(_, _, _), do: {:error, :denied}
 
+  # Exact replays are harmless. A receipt with conflicting order is never authoritative.
+  defp delivery_versions(deliveries) do
+    Enum.reduce(deliveries, %{}, fn delivery, receipts ->
+      key = {delivery.request, delivery.id}
+      version = Map.get(delivery, :version)
+
+      Map.update(receipts, key, version, fn prior ->
+        if prior == version, do: prior, else: :unknown
+      end)
+    end)
+  end
+
+  defp complete?([], _), do: false
+
+  defp complete?(requests, receipts) do
+    ordered =
+      for {{request, id}, version} <- receipts,
+          is_binary(id) and id != "" and is_integer(version),
+          do: request
+
+    length(ordered) == map_size(receipts) and Enum.all?(requests, &(&1 in ordered))
+  end
+
   defp attributed?(
          %{kind: :action, request: request, receipt_id: id, version: version},
-         deliveries
+         receipts
        )
        when is_binary(id) and id != "" and is_integer(version) do
-    Enum.any?(deliveries, fn
-      %{request: ^request, id: ^id, version: delivered} when is_integer(delivered) ->
-        delivered < version
-
-      _ ->
-        false
-    end)
+    delivered = receipts[{request, id}]
+    is_integer(delivered) and delivered < version
   end
 
   defp attributed?(_, _), do: false

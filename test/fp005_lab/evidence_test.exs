@@ -118,6 +118,23 @@ defmodule FP005Lab.EvidenceTest do
              projection([request, delivery, other])
   end
 
+  test "conflicting versions of one delivery cannot certify usage in either order" do
+    day = ~D[2026-12-19]
+    request = fact("r", :request, "r", day)
+    delivery = Map.put(fact("r", :delivery, "d", day), :version, 2)
+    action = Map.merge(fact("r", :action, "use", day), %{receipt_id: "d", version: 4})
+
+    assert {:ok, %{numerator: 1, denominator: 1}} =
+             projection([request, delivery, delivery, action])
+
+    facts = [request, delivery, action, %{delivery | version: 5}]
+
+    for input <- [facts, Enum.reverse(facts)] do
+      assert {:ok, %{actions: [], unknown: ["use"], numerator: :unknown, denominator: :unknown}} =
+               projection(input)
+    end
+  end
+
   test "only a later owner observation for the same request and receipt qualifies" do
     day = ~D[2026-12-19]
     request = %{kind: :request, request: "r", id: "r", day: day}
