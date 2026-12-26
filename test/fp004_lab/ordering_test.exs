@@ -320,6 +320,61 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
       assert accepted.id == only.id and only.version == 1
     end
 
+    test "owner review invalidation denies a waiting first write until renewed review", c do
+      invalidate = fn -> FP004Lab.invalidate_review(c.subject, c.owner) end
+      write = fn -> save(c, c.input) end
+
+      assert {:ok, {:error, :denied}} = OrderedRace.run(Authority, invalidate, write)
+      assert {:error, :denied} = history(c)
+      assert {:error, :denied} = write.()
+      assert [] = stored(c.subject)
+
+      assert :ok = FP004Lab.review(c.subject, c.owner)
+      assert {:ok, []} = history(c)
+      assert {:ok, first} = write.()
+      assert first.version == 1 and first.reviewed_generation == 2
+      assert first.operation_id == c.input.operation_id
+      assert {:ok, [only]} = history(c)
+      assert only.id == first.id
+      assert {:ok, ^only} = write.()
+      assert {:ok, [^only]} = history(c)
+    end
+
+    test "a first write survives waiting owner review invalidation but replay needs review", c do
+      invalidate = fn -> FP004Lab.invalidate_review(c.subject, c.owner) end
+      write = fn -> save(c, c.input) end
+
+      assert {{:ok, first}, :ok} = OrderedRace.run(Authority, write, invalidate)
+      assert first.version == 1 and first.reviewed_generation == 1
+      assert {:error, :denied} = history(c)
+      assert {:error, :denied} = write.()
+      assert [only] = stored(c.subject)
+      assert only.id == first.id and only.operation_id == c.input.operation_id
+      assert only.reviewed_generation == 1 and only.recorded_at == first.recorded_at
+
+      assert :ok = FP004Lab.review(c.subject, c.owner)
+      assert {:ok, ^only} = write.()
+      assert {:ok, [^only]} = history(c)
+    end
+
+    test "stale review denials and event diagnostics omit protected values", c do
+      {event, log} =
+        ExUnit.CaptureLog.with_log(fn ->
+          assert {:ok, event} = save(c, c.input)
+          assert :ok = FP004Lab.invalidate_review(c.subject, c.owner)
+          assert {:error, :denied} = save(c, c.input)
+          assert {:error, :denied} = history(c)
+          event
+        end)
+
+      diagnostics = log <> inspect(event)
+      protected = [c.input.value, c.owner, event.session_ref, event.right_ref, event.purpose_ref]
+
+      for value <- protected ++ Map.values(c.credentials) do
+        refute String.contains?(diagnostics, value)
+      end
+    end
+
     test "an empty review cannot outlive an owner inventory change", c do
       assert {:ok, previous} = FP004Lab.review_empty(c.subject, c.owner)
       assert :ok = FP004Lab.invalidate_review(c.subject, c.owner)
