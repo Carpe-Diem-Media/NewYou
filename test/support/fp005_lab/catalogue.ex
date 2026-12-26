@@ -22,7 +22,16 @@ defmodule FP005Lab.Catalogue do
         %{id: "recipe-a", version: "recipe-a-1", content: snapshot.shared, approved: true},
         %{id: "recipe-b", version: "recipe-b-1", content: snapshot.shared, approved: true}
       ],
-      substitutions: [%{from: "recipe-a", to: "recipe-b", equivalent: true, approved: true}],
+      substitutions: [
+        %{
+          from: "recipe-a",
+          from_version: "recipe-a-1",
+          to: "recipe-b",
+          to_version: "recipe-b-1",
+          equivalent: true,
+          approved: true
+        }
+      ],
       composition: %{
         pins: %{
           input: "input-1",
