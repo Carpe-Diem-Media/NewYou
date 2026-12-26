@@ -286,7 +286,7 @@ defmodule NewYouWeb.RegistrationControllerTest do
         end
 
         assert LazyHTML.query(dom, "#registration-password") |> LazyHTML.attribute("value") == []
-        assert Enum.count(LazyHTML.query(dom, ".ds-floating-control input[type=checkbox]")) == 0
+        assert Enum.empty?(LazyHTML.query(dom, ".ds-floating-control input[type=checkbox]"))
       end
     end
 
