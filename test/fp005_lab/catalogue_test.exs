@@ -80,7 +80,9 @@ defmodule FP005Lab.CatalogueTest do
 
       # This table is pinned. Renewing only the relation cannot publish a new edition.
       renewed = Map.put(approval, field, version)
-      assert {:error, :invalid_catalogue} = Catalogue.compose(%{changed | substitutions: [renewed]})
+
+      assert {:error, :invalid_catalogue} =
+               Catalogue.compose(%{changed | substitutions: [renewed]})
 
       assert {:error, :invalid_catalogue} =
                Catalogue.compose(%{fallback | substitutions: [renewed]})
@@ -100,7 +102,10 @@ defmodule FP005Lab.CatalogueTest do
     }
 
     [slot | rest] = input.composition.slots
-    swapped = put_in(input.composition.slots, [%{slot | options: Enum.reverse(slot.options)} | rest])
+
+    swapped =
+      put_in(input.composition.slots, [%{slot | options: Enum.reverse(slot.options)} | rest])
+
     assert {:ok, first} = Catalogue.compose(input)
     assert {:ok, ^first} = Catalogue.compose(swapped)
     assert {:error, :invalid_catalogue} = Catalogue.compose(%{swapped | substitutions: [reverse]})

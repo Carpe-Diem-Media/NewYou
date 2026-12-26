@@ -46,7 +46,8 @@ defmodule FP005Lab.Lifecycle do
         authority: authority,
         entry: entry,
         referral: owner
-      }) when is_function(owner, 1) do
+      })
+      when is_function(owner, 1) do
     update(state, :library, Library.record(state.library, actor, authority, entry, owner))
   end
 

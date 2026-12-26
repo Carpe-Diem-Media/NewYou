@@ -136,7 +136,7 @@ defmodule FP005Lab.Editorial do
         {:error, :invalid}
 
       not is_nil(target) and target not in Map.values(state.withdrawals) and
-          Enum.any?(state.history, &(&1.shared == target)) and current_id(state) != target ->
+        Enum.any?(state.history, &(&1.shared == target)) and current_id(state) != target ->
         retired = %{Map.fetch!(state.cuts, target) | current: false}
 
         {:ok,
