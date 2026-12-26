@@ -67,11 +67,10 @@ try {
           const type = (request.headers()['content-type'] || '').split(';', 1)[0]
           if (armed && method === 'POST' && request.url() === endpoint &&
               type === 'application/x-www-form-urlencoded' && request.isNavigationRequest()) {
-            // Consume the single allowance before awaiting the exact body so
-            // another request cannot race the one permitted rejected attempt.
+            // Chrome can defer a second body fetch until interception ends.
+            // Validate the captured request synchronously and reject missing data.
             armed = false
-            if (typeof request.fetchPostData === 'function' &&
-                exactInvalidForm(await request.fetchPostData(), locale)) {
+            if (exactInvalidForm(request.postData(), locale)) {
               released++
               await request.continue()
               return
