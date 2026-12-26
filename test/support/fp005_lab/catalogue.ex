@@ -64,10 +64,10 @@ defmodule FP005Lab.Catalogue do
     with {:ok, pin} <- ContentCompatibility.pin(snapshot),
          true <- valid_locale_pins?(snapshot, pin),
          fixture = example(snapshot),
+         true <- exact_fixture?(input, fixture),
          {:ok, candidates, primaries} <-
            directed_slots(slots, fixture.composition.slots, substitutions),
-         {:ok, witness} <- CompositionWell399.compose(%{composition | slots: candidates}),
-         true <- exact_fixture?(input, fixture, witness.basis) do
+         {:ok, witness} <- CompositionWell399.compose(%{composition | slots: candidates}) do
       # The generic selector orders candidates; this witness keeps the
       # approved, versioned authoring identity independently of display.
       basis = authored_basis(witness.basis, primaries)
@@ -140,15 +140,23 @@ defmodule FP005Lab.Catalogue do
 
   # The selected id/version comes from this exact approved catalogue; the
   # directed relation cannot authorize that id at a different version.
-  defp exact_fixture?(input, expected, basis) do
+  defp exact_fixture?(input, expected) do
     variable = [:recipes, :composition]
 
     Map.drop(input, variable) == Map.drop(expected, variable) and
       Enum.sort(input.recipes) == Enum.sort(expected.recipes) and
-      basis.pins == expected.composition.pins and
-      basis.catalogue ==
-        Enum.map(expected.composition.catalogue, &%{&1 | locales: Enum.sort(&1.locales)})
+      Map.get(input.composition, :pins) == expected.composition.pins and
+      exact_catalogue?(Map.get(input.composition, :catalogue), expected.composition.catalogue)
   end
+
+  defp exact_catalogue?(items, expected) when is_list(items) do
+    Enum.all?(items, fn
+      %{locales: locales} -> locales in [["en", "af"], ["af", "en"]]
+      _ -> false
+    end) and Enum.sort(Enum.map(items, &%{&1 | locales: ["en", "af"]})) == Enum.sort(expected)
+  end
+
+  defp exact_catalogue?(_, _), do: false
 
   def digest(provenance) do
     :crypto.hash(:sha256, :erlang.term_to_binary(provenance, [:deterministic]))
