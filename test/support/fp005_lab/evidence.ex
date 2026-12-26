@@ -49,11 +49,12 @@ defmodule FP005Lab.Evidence do
       key = {delivery.request, delivery.id}
       version = Map.get(delivery, :version)
 
-      Map.update(receipts, key, version, fn prior ->
-        if prior == version, do: prior, else: :unknown
-      end)
+      Map.update(receipts, key, version, &reconcile_version(&1, version))
     end)
   end
+
+  defp reconcile_version(version, version), do: version
+  defp reconcile_version(_, _), do: :unknown
 
   defp complete?([], _), do: false
 
