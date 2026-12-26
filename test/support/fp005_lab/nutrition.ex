@@ -124,6 +124,7 @@ defmodule FP005Lab.Nutrition do
       end
     else
       false -> {:error, :invalid_fixture}
+      {:error, :invalid_catalogue} -> {:error, :invalid_fixture}
       {:error, _} = error -> error
     end
   end
