@@ -1,5 +1,26 @@
 defmodule NewYou.FP004Lab.Restart do
   @moduledoc false
+  require Ash.Query
+
+  def observe_work_receipt do
+    System.fetch_env!("NEWYOU_DISPOSABLE_TEST_ID")
+    alias NewYou.FP004Lab.{Protocol, WorkReceiptProof}
+    :ok = Ecto.Adapters.SQL.Sandbox.checkout(NewYou.Repo, sandbox: false)
+
+    [decision_id, id] = IO.gets("") |> Jason.decode!()
+
+    # Independent fixture read, not a Work API or a scope decision.
+    source =
+      Protocol.Impact
+      |> Ash.Query.filter(id == ^id and decision_id == ^decision_id)
+      |> Ash.Query.select([:id, :decision_id])
+      |> Ash.read_one(authorize?: false)
+
+    {:ok, :fixture_receipt_present} = WorkReceiptProof.observe({decision_id, id}, source)
+  catch
+    _, _ -> System.halt(1)
+  end
+
   def form do
     System.fetch_env!("NEWYOU_DISPOSABLE_TEST_ID")
     :ok = Ecto.Adapters.SQL.Sandbox.checkout(NewYou.Repo, sandbox: false)
