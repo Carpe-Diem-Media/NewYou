@@ -9,8 +9,10 @@ defmodule FP005Lab.Catalogue do
   def example(snapshot), do: for_edition(snapshot)
 
   def for_edition(snapshot) do
+    primary = %{id: "recipe-a", version: "recipe-a-1"}
+
     catalogue = [
-      %{id: "recipe-a", version: "recipe-a-1", locales: ["en", "af"]},
+      Map.put(primary, :locales, ["en", "af"]),
       %{id: "recipe-b", version: "recipe-b-1", locales: ["en", "af"]}
     ]
 
@@ -22,7 +24,16 @@ defmodule FP005Lab.Catalogue do
         %{id: "recipe-a", version: "recipe-a-1", content: snapshot.shared, approved: true},
         %{id: "recipe-b", version: "recipe-b-1", content: snapshot.shared, approved: true}
       ],
-      substitutions: [%{from: "recipe-a", to: "recipe-b", equivalent: true, approved: true}],
+      substitutions: [
+        %{
+          from: "recipe-a",
+          from_version: "recipe-a-1",
+          to: "recipe-b",
+          to_version: "recipe-b-1",
+          equivalent: true,
+          approved: true
+        }
+      ],
       composition: %{
         pins: %{
           input: "input-1",
@@ -37,21 +48,31 @@ defmodule FP005Lab.Catalogue do
         locale: "en",
         forbidden: [],
         preferred: ["recipe-a"],
-        slots: Enum.map(1..7, &%{id: &1, options: ["recipe-a", "recipe-b"]}),
+        slots: Enum.map(1..7, &%{id: &1, primary: primary, options: ["recipe-a", "recipe-b"]}),
         catalogue: catalogue
       }
     }
   end
 
-  def compose(%{snapshot: snapshot, composition: composition, recipes: recipes} = input)
-      when is_list(recipes) do
+  def compose(
+        %{
+          snapshot: snapshot,
+          composition: %{slots: slots} = composition,
+          recipes: recipes,
+          substitutions: substitutions
+        } = input
+      )
+      when is_list(recipes) and is_list(slots) and is_list(substitutions) do
     with {:ok, pin} <- ContentCompatibility.pin(snapshot),
-         true <- map_size(snapshot.locales) == 2 and pin.en != pin.af,
-         true <- Enum.all?(Map.values(pin), &(String.valid?(&1) and String.trim(&1) != "")),
-         {:ok, witness} <- CompositionWell399.compose(composition),
-         true <- exact_fixture?(input, witness.basis) do
-      # Both translations are required. Display language has no effect on selection.
-      basis = Map.delete(witness.basis, :locale)
+         true <- valid_locale_pins?(snapshot, pin),
+         fixture = example(snapshot),
+         {:ok, candidates, primaries} <-
+           directed_slots(slots, fixture.composition.slots, substitutions),
+         {:ok, witness} <- CompositionWell399.compose(%{composition | slots: candidates}),
+         true <- exact_fixture?(input, fixture, witness.basis) do
+      # The generic selector orders candidates; this witness keeps the
+      # approved, versioned authoring identity independently of display.
+      basis = authored_basis(witness.basis, primaries)
 
       provenance = %{
         pin: pin,
@@ -73,10 +94,55 @@ defmodule FP005Lab.Catalogue do
 
   def compose(_), do: {:error, :invalid_catalogue}
 
-  # The fixture pins the only approved pair of versions and its directed
-  # equivalence. Option order cannot grant or reverse that approval.
-  defp exact_fixture?(input, basis) do
-    expected = for_edition(input.snapshot)
+  defp valid_locale_pins?(snapshot, pin) do
+    map_size(snapshot.locales) == 2 and pin.en != pin.af and
+      Enum.all?(Map.values(pin), &(String.valid?(&1) and String.trim(&1) != ""))
+  end
+
+  # Check the authored primary and each option before canonical ordering or
+  # filtering. A pinned alternate never becomes a primary through preference.
+  defp directed_slots(slots, authored, substitutions) do
+    primaries = Map.new(authored, &{&1.id, &1.primary})
+
+    if Enum.all?(slots, &directed_slot?(&1, primaries, substitutions)) do
+      {:ok, Enum.map(slots, &Map.delete(&1, :primary)), primaries}
+    else
+      {:error, :invalid_catalogue}
+    end
+  end
+
+  defp directed_slot?(
+         %{id: id, primary: %{id: from} = primary, options: options} = slot,
+         primaries,
+         substitutions
+       )
+       when map_size(slot) == 3 and is_list(options) do
+    Map.get(primaries, id) == primary and
+      Enum.all?(options, &approved_option?(from, &1, substitutions))
+  end
+
+  defp directed_slot?(_, _, _), do: false
+
+  defp approved_option?(from, to, _substitutions) when from == to, do: true
+
+  defp approved_option?(from, to, substitutions) do
+    Enum.any?(substitutions, fn
+      %{from: ^from, to: ^to, equivalent: true, approved: true} -> true
+      _ -> false
+    end)
+  end
+
+  defp authored_basis(basis, primaries) do
+    basis
+    |> Map.delete(:locale)
+    |> Map.update!(:slots, fn slots ->
+      Enum.map(slots, &Map.put(&1, :primary, Map.fetch!(primaries, &1.id)))
+    end)
+  end
+
+  # The selected id/version comes from this exact approved catalogue; the
+  # directed relation cannot authorize that id at a different version.
+  defp exact_fixture?(input, expected, basis) do
     variable = [:recipes, :composition]
 
     Map.drop(input, variable) == Map.drop(expected, variable) and

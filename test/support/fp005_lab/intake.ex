@@ -84,13 +84,11 @@ defmodule FP005Lab.Intake do
   defp evaluate(s, ctx) do
     with {:ok, kind, blocked} <- inputs(s, ctx, Map.fetch!(@cases, s.draft.choice)),
          {:ok, d} <-
-           Protocol.evaluate(
-             s.scope,
-             s.owner,
-             s.protocol_version,
-             kind,
-             :not_requested,
-             s.decision
+           Protocol.reassess_fixture(
+             {ctx.subject, ctx.health},
+             {s.scope, s.owner, s.protocol_version},
+             {s.review_intent, s.decision, kind},
+             :keep
            ),
          status = Map.fetch!(@routes, d.outcome),
          {:ok, food_pins, food_approvals} <- food_basis(status) do
@@ -106,6 +104,7 @@ defmodule FP005Lab.Intake do
          Map.put(s, :food_approvals, food_approvals)
          | status: status,
            decision: d.id,
+           review_intent: Ecto.UUID.generate(),
            meals: String.to_integer(s.draft.meals),
            excluded: Enum.uniq(blocked ++ exclusions(s.draft.excluded)),
            generation: %{s.generation | failures: 0},

@@ -77,7 +77,7 @@ defmodule FP005Lab.Editorial do
       not allowed?(state, actor, :publisher) ->
         {:error, :forbidden}
 
-      current_id(state) != predecessor ->
+      current_id(state) != predecessor or (not is_nil(predecessor) and shared == predecessor) ->
         {:error, :stale}
 
       not eligible?(state, shared) ->
@@ -129,23 +129,35 @@ defmodule FP005Lab.Editorial do
       not allowed?(state, actor, :publisher) ->
         {:error, :forbidden}
 
-      Map.get(state.withdrawals, command) == target ->
+      Map.fetch(state.withdrawals, command) == {:ok, target} ->
         {:ok, state}
 
       Map.has_key?(state.withdrawals, command) ->
         {:error, :invalid}
 
+      not is_nil(target) and target not in Map.values(state.withdrawals) and
+          Enum.any?(state.history, &(&1.shared == target)) and current_id(state) != target ->
+        retired = %{Map.fetch!(state.cuts, target) | current: false}
+
+        {:ok,
+         %{
+           state
+           | cuts: Map.put(state.cuts, target, retired),
+             withdrawals: Map.put(state.withdrawals, command, target)
+         }}
+
       current_id(state) != target or is_nil(target) ->
         {:error, :stale}
 
       true ->
-        history = [%{state.current | current: false} | state.history]
+        retired = %{state.current | current: false}
 
         {:ok,
          %{
            state
            | current: nil,
-             history: history,
+             cuts: Map.put(state.cuts, target, retired),
+             history: [retired | state.history],
              withdrawals: Map.put(state.withdrawals, command, target)
          }}
     end

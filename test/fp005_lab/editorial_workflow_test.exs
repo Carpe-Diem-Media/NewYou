@@ -92,6 +92,19 @@ defmodule FP005Lab.EditorialWorkflowTest do
     assert {:error, :ineligible} = EditorialWorkflow.command(s, @publisher, "publish", %{}, 32)
   end
 
+  test "withdrawal of a retained edition leaves the successor available and audits the target" do
+    s = ready() |> run(@publisher, "publish")
+    target = %{"target" => "shared-1"}
+    assert EditorialWorkflow.available?(s, "shared-1", 10)
+    retired = run(s, @publisher, "withdraw", target)
+    refute EditorialWorkflow.available?(retired, "shared-1", 10)
+    assert EditorialWorkflow.available?(retired, "shared-2", 10)
+    assert retired.editorial.current == s.editorial.current
+    assert retired.editorial.history == s.editorial.history
+    assert [%{action: "withdraw", target: "shared-1"} | _] = retired.editorial.audit
+    assert ^retired = run(retired, @publisher, "withdraw", target)
+  end
+
   test "withdrawal fences the scheduled predecessor and cannot resurrect a pin" do
     s = ready() |> run(@publisher, "schedule", %{"due" => 20}) |> run(@publisher, "withdraw")
     refute EditorialWorkflow.available?(s, "shared-1", 20)
@@ -116,6 +129,50 @@ defmodule FP005Lab.EditorialWorkflowTest do
     refute EditorialWorkflow.available?(s, "shared-2", 11)
     s = run(s, @reviewer, "approve_en")
     assert EditorialWorkflow.available?(s, "shared-2", 12)
+  end
+
+  test "repair follows only correction links and rechecks the final edition" do
+    s =
+      ready()
+      |> run(@publisher, "correct")
+      |> run(@editor, "save", @draft)
+      |> run(@reviewer, "approve_en")
+      |> run(@reviewer, "approve_af", %{"expires_at" => 20})
+      |> run(@publisher, "correct")
+
+    assert Enum.map(s.editorial.history, & &1.shared) == ["shared-2", "shared-1"]
+    assert {:ok, %{shared: "shared-3"}} = EditorialWorkflow.repair_cut(s, "shared-1", 19)
+    assert EditorialWorkflow.repairable?(s, "shared-1", 19)
+    refute EditorialWorkflow.repairable?(s, "shared-1", 20)
+    refute EditorialWorkflow.repairable?(s, "shared-3", 19)
+
+    for {actor, action} <- [
+          {@publisher, "withdraw"},
+          {@publisher, "revoke_media"},
+          {@reviewer, "revoke_en"}
+        ] do
+      refute EditorialWorkflow.repairable?(run(s, actor, action), "shared-1", 19)
+    end
+
+    refute EditorialWorkflow.repairable?(run(ready(), @publisher, "publish"), "shared-1", 19)
+  end
+
+  test "ordinary publication leaves the linked correction available for repair" do
+    corrected = run(ready(), @publisher, "correct")
+
+    s =
+      corrected
+      |> run(@editor, "save", %{"en" => "Unrelated", "af" => "Onverwant"})
+      |> run(@reviewer, "approve_en")
+      |> run(@reviewer, "approve_af")
+      |> run(@publisher, "publish")
+
+    assert s.editorial.current.shared == "shared-3"
+    assert EditorialWorkflow.available?(s, "shared-2", 19)
+    assert EditorialWorkflow.repairable?(s, "shared-1", 19)
+    assert EditorialWorkflow.repair_cut(s, "shared-1", 19) == {:ok, corrected.editorial.current}
+    refute EditorialWorkflow.repairable?(s, "shared-2", 19)
+    refute EditorialWorkflow.repairable?(s, "shared-1", 30)
   end
 
   test "media rights are scoped, checked at activation and read, and recoverable" do
