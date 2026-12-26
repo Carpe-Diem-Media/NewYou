@@ -48,11 +48,14 @@ defmodule FP005Lab.Lifecycle do
         referral: referral
       })
       when referral in [:accepted, :rejected] do
-    update(
-      state,
-      :library,
-      Library.record(state.library, actor, authority, entry, fn _ -> referral end)
-    )
+    # A legacy fixture decision can represent ordinary progress only.
+    # Mixed progress still requires a receipt from its existing Health owner.
+    owner = fn
+      {{:progress, _, _, _, _}, _, _, nil} -> {:ok, nil}
+      _ -> {:error, :referral_failed}
+    end
+
+    update(state, :library, Library.record(state.library, actor, authority, entry, owner))
   end
 
   def apply_action(state, :restrict, %{restriction: restriction})
@@ -62,7 +65,9 @@ defmodule FP005Lab.Lifecycle do
   def apply_action(_, _, _), do: {:error, :invalid_action}
 
   def history(state), do: state.continuity.history
-  def settlement(case_ref, receipts), do: Remedy.settlement(case_ref, receipts)
+  defdelegate settlement(qualification, commitment, receipts), to: Remedy
+
+  defp advance(%{continuity: continuity} = state, {:ok, continuity}, _delivery), do: {:ok, state}
 
   defp advance(state, {:ok, continuity}, delivery),
     do: {:ok, %{state | continuity: continuity, library: %{state.library | delivery: delivery}}}

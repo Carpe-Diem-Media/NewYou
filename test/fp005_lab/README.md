@@ -24,7 +24,7 @@ Run each row against a fresh database. The protocol scopes have single-use histo
 ```bash
 bash tools/disposable_test.sh 55592 -- mix test test/fp004_lab test/fp005_lab --seed 0
 FP005_JOINT=1 bash tools/disposable_test.sh 55592 -- mix test test/fp005_lab/joint_journey_test.exs --seed 0
-for scenario in primary publication recovery health refund usage expiry race refund_race purchases browser browser_refund browser_pair; do
+for scenario in primary publication edition recovery scoped_recovery health refund fulfilment purchases purchase_delivery_refund interruption usage replacement_usage replacement_delivered replacement_paused expiry race refund_race browser browser_refund browser_stale_copy browser_four_meals browser_pair; do
   browser=0
   case "$scenario" in browser*) browser=1;; esac
   FP005_WORKSPACE=1 FP005_CASE="$scenario" FP005_BROWSER="$browser" bash tools/disposable_test.sh 55592 -- mix test test/fp005_lab/workspace_test.exs --seed 0 || exit 1
@@ -32,3 +32,5 @@ done
 ```
 
 The purchase, FP-004 observations, initial receipt, snapshots and synthetic correction use disposable PostgreSQL. The LAB records successful consumption inside its own locked workspace. Native Entitlements still reports the source held after generation. The refund path uses the existing TEST Commercial correction and entitlement closure. Approval, nutrition, reassessment, profile differences and protocol outcomes are controlled fixtures. This harness supplies no production route or approved clinical methodology.
+
+Usage counts a new progress entry only when its current receipt matches the request's delivery and the locked workspace version proves it came later. Replays of the same receipt agree on one version. Conflicting versions leave usage unknown. Calendar dates do not establish order. Replacement entries without a receipt remain unknown. The report keeps earlier confirmed actions and marks both rate fields unknown while any observation is unresolved. These are synthetic counts only.
