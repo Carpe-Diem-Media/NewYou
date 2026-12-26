@@ -15,8 +15,11 @@ defmodule FP005Lab.Coverage417Test do
     assert {:ok, ^open} =
              Remedy.event(open, @order, @payer, :check_no_response, 100 + @window - 1)
 
-    assert {:review, :commerce_closeout_evidence_required} =
+    assert {:ok, expired} =
              Remedy.event(open, @order, @payer, :check_no_response, 100 + @window)
+
+    assert expired.choice == {:expired, 100, 100 + @window}
+    assert expired.outcome == :commerce_closeout_evidence_required
   end
 
   test "only a usable notice opens the election once" do
@@ -49,12 +52,15 @@ defmodule FP005Lab.Coverage417Test do
   end
 
   test "matching obligation with a different component or amount remains owed" do
+    qualification = {:fp005_terminal_fixture, :case_a, @plan}
+    commitment = {:commerce_commit_fixture, :obligation_a, @plan}
+
     for plan <- [
           {:original_purchase_a, :other_plan_line, :zar, 7_000},
           {:original_purchase_a, :plan_line_a, :zar, 7_001}
         ] do
       receipt = {:commerce_settled_fixture, :obligation_a, plan}
-      assert Remedy.settlement(:case_a, [receipt]) == {:owed, @plan}
+      assert Remedy.settlement(qualification, commitment, [receipt]) == {:owed, @plan}
     end
   end
 end

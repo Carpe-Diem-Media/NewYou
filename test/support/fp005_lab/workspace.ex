@@ -15,6 +15,7 @@ defmodule FP005Lab.Workspace do
     ContentCompatibility
   }
 
+  alias NewYou.Commerce.SyntheticCorrections
   alias NewYou.FP004Lab
   alias NewYou.FP004Lab.Protocol
 
@@ -22,9 +23,9 @@ defmodule FP005Lab.Workspace do
     workflow = EditorialWorkflow.new(ctx.purchase_id)
 
     WorkspaceStore.open(ctx, %{
+      purchase_id: ctx.purchase_id,
       scope: ctx.scope,
       owner: ctx.owner,
-      purchase_id: ctx.purchase_id,
       editorial: %{workflow.editorial | actors: ctx.staff},
       titles: workflow.titles,
       status: :intake,
@@ -37,6 +38,7 @@ defmodule FP005Lab.Workspace do
       lifecycle: nil,
       decision: nil,
       protocol_version: 1,
+      review_intent: Ecto.UUID.generate(),
       excluded: [],
       meals: 3,
       superseded: [],
@@ -63,28 +65,26 @@ defmodule FP005Lab.Workspace do
   # The Commerce fixture requires its own commit before Entitlements delivery.
   # Retry after a lost reply resumes the same effect without a second correction.
   def settle(ctx, version) when is_integer(version) do
-    alias NewYou.Commerce.SyntheticCorrections
-
-    with {:ok, v} <-
-           WorkspaceStore.commerce(ctx, version, fn s, _ -> prepare_settlement(s, ctx) end),
-         {:ok, id} <- WorkspaceStore.commerce(ctx, :read, fn s, _ -> {:ok, s.refund.effect} end),
-         {:ok, %{acknowledged_at: at}} when not is_nil(at) <- SyntheticCorrections.deliver(id) do
-      WorkspaceStore.commerce(ctx, v, fn
-        %{status: :settling, refund: %{effect: ^id}} = s, _ ->
-          {:ok, %{s | status: :refunded, entitlement: :closed}}
-
-        _, _ ->
-          {:error, :stale}
-      end)
+    with {:ok, prepared} <-
+           WorkspaceStore.commerce(ctx, version, fn s, _ -> prepare_settlement(s, ctx) end) do
+      confirm_settlement(ctx, prepared)
     end
   end
 
   def settle(_, _), do: {:error, :denied}
 
-  defp prepare_settlement(%{status: :refund_pending, entitlement: :held} = s, ctx)
-       when ctx.correction.fields.purchase_id == s.purchase_id and
-              ctx.correction.fields.source_id == s.purchase_id do
-    case NewYou.Commerce.SyntheticCorrections.observe_correction(ctx.correction) do
+  defp prepare_settlement(%{status: status, entitlement: :held} = s, ctx)
+       when status in [:refund_pending, :settling] and
+              ctx.correction.fields.purchase_id == s.purchase_id and
+              ctx.correction.fields.source_id == s.purchase_id and
+              ctx.grant == s.refund.grant do
+    if status == :settling, do: {:ok, s}, else: record_correction(s, ctx.correction)
+  end
+
+  defp prepare_settlement(_, _), do: {:error, :denied}
+
+  defp record_correction(s, correction) do
+    case SyntheticCorrections.observe_correction(correction) do
       {:ok, %{kind: :component_end, component: :plan, id: id, amount_minor: amount}}
       when amount == s.refund.amount_minor ->
         {:ok, %{s | status: :settling, refund: Map.put(s.refund, :effect, id)}}
@@ -94,14 +94,33 @@ defmodule FP005Lab.Workspace do
     end
   end
 
-  defp prepare_settlement(%{status: :settling} = s, _), do: {:ok, s}
-  defp prepare_settlement(_, _), do: {:error, :denied}
+  defp confirm_settlement(ctx, prepared) do
+    with {:ok, id} <- WorkspaceStore.commerce(ctx, :read, fn s, _ -> {:ok, s.refund.effect} end),
+         # Only the fixture can interrupt delivery. Request parameters never enter ctx.
+         false <- Map.get(ctx, :interrupt_after_prepare, false),
+         {:ok, %{acknowledged_at: at}} when not is_nil(at) <- SyntheticCorrections.deliver(id),
+         {:ok, _} = result <- close_refund(ctx, prepared, id) do
+      result
+    else
+      _ -> {:error, :delivery_unavailable}
+    end
+  end
+
+  defp close_refund(ctx, prepared, id) do
+    WorkspaceStore.commerce(ctx, prepared, fn
+      %{status: :settling, refund: %{effect: ^id}} = s, _ ->
+        {:ok, %{s | status: :refunded, entitlement: :closed}}
+
+      _, _ ->
+        {:error, :stale}
+    end)
+  end
 
   # Synthetic per-purchase counts only. No entry value or subject leaves this projection.
   def usage(ctx) do
     WorkspaceStore.run(ctx, :read, fn s, _ ->
       with true <- s.status in [:delivered, :active, :paused],
-           :ok <- eligible(s, ctx) do
+           :ok <- eligible(s, ctx, :purchased) do
         FP005Lab.Evidence.export(s.facts, true, &counts/1)
       end
     end)
@@ -127,7 +146,7 @@ defmodule FP005Lab.Workspace do
     WorkspaceStore.run(ctx, :read, fn
       %{request: ^request, entitlement: {:consumed, id}} = s, _
       when s.status in [:delivered, :active, :paused] ->
-        with :ok <- eligible(s, ctx) do
+        with :ok <- eligible(s, ctx, :purchased) do
           {:ok, %{request_id: request, receipt_id: id, plan: List.last(s.history)}}
         end
 
@@ -176,6 +195,7 @@ defmodule FP005Lab.Workspace do
         locale: s.locale,
         unit: s.unit,
         status: s.status,
+        published: s.editorial.current != nil,
         deadline: s.election.window && elem(s.election.window, 1),
         corrected: s.corrected,
         days: [],
@@ -193,7 +213,7 @@ defmodule FP005Lab.Workspace do
         is_nil(s.lifecycle) or s.status == :safety_hold ->
           {:ok, base}
 
-        eligible(s, ctx) == :ok ->
+        eligible(s, ctx, :purchased) == :ok ->
           {:ok, participant_plan(base, s)}
 
         true ->
@@ -222,6 +242,7 @@ defmodule FP005Lab.Workspace do
     end
   end
 
+  # The purchased pin supplies the title after a later publication or withdrawal.
   defp participant_plan(base, s) do
     library = s.lifecycle.library
     edition = s.menus[s.lifecycle.continuity.current]
@@ -246,7 +267,7 @@ defmodule FP005Lab.Workspace do
       title: s.titles[library.delivery.pin.shared][s.locale],
       previous: previous(s, s.locale),
       history_count: length(s.history),
-      safety_update: s.protocol_version == 1,
+      safety_update: s.protocol_version in [1, 2],
       credit: s.credit
     })
   end
@@ -276,8 +297,15 @@ defmodule FP005Lab.Workspace do
 
   def command(ctx, role, v, %{"action" => action} = params)
       when is_integer(v) and role in [:participant, :editor, :reviewer, :publisher, :safety] do
-    WorkspaceStore.run(ctx, v, fn s, _ ->
-      dispatch(role, action, s, ctx, params)
+    WorkspaceStore.run(ctx, v, fn s, version ->
+      # Older disposable snapshots acquire an intent inside the same atomic command.
+      dispatch(
+        role,
+        action,
+        Map.put_new_lazy(s, :review_intent, &Ecto.UUID.generate/0),
+        Map.put(ctx, :write_version, version + 1),
+        params
+      )
     end)
   end
 
@@ -330,21 +358,23 @@ defmodule FP005Lab.Workspace do
   # Health owns the new observation. Take its lock before Protocol, then
   # commit the referral, restriction and check-in in this same transaction.
   defp apply_command(
-         %{status: :active, protocol_version: 1} = s,
+         %{status: :active, protocol_version: version} = s,
          ctx,
          "progress",
          %{"rating" => "concern"} = p
-       ) do
+       )
+       when version in [1, 2] do
     with {:ok, held} <- apply_command(s, ctx, "safety_update", %{}),
          {:ok, %{outcome: :eligible_automated}} <-
-           Protocol.current_locked(s.scope, s.owner, 1, s.decision) do
+           Protocol.current_locked(s.scope, s.owner, version, s.decision) do
       progress(held, ctx, p, held.changed_event)
     else
       _ -> {:error, :denied}
     end
   end
 
-  defp apply_command(%{status: :active, protocol_version: 1} = s, ctx, "safety_update", _) do
+  defp apply_command(%{status: :active, protocol_version: version} = s, ctx, "safety_update", _)
+       when version in [1, 2] do
     with {:ok, basis} <- FP004Lab.fixture_basis(ctx.subject, ctx.health),
          true <- hash(basis) == s.basis,
          {:ok, event} <-
@@ -353,7 +383,14 @@ defmodule FP005Lab.Workspace do
          {:ok, life} <-
            Lifecycle.apply_action(s.lifecycle, :pause, %{plan: s.lifecycle.continuity.current}) do
       {:ok,
-       %{s | status: :safety_hold, changed_event: event.id, basis: hash(basis), lifecycle: life}}
+       %{
+         s
+         | status: :safety_hold,
+           corrected: false,
+           changed_event: event.id,
+           basis: hash(basis),
+           lifecycle: life
+       }}
     end
   end
 
@@ -375,25 +412,28 @@ defmodule FP005Lab.Workspace do
   defp apply_command(%{status: :safety_hold, corrected: false}, _, "recheck", _),
     do: {:error, :correction_required}
 
-  # A distinct second TEST protocol decision is needed before manual resume.
+  # Every correction needs its own current TEST decision before manual resume.
   defp apply_command(%{status: :safety_hold} = s, ctx, "recheck", _) do
     with {:ok, basis} <- FP004Lab.fixture_basis(ctx.subject, ctx.health),
          true <- hash(basis) == s.basis,
          {:ok, events} <- FP004Lab.history(ctx.subject, ctx.health),
          %{kind: :correction, parent_id: parent, value: "synthetic-a"}
          when parent == s.changed_event <- List.last(events),
-         {:ok, _} <- Protocol.current_locked(s.scope, s.owner, 1, s.decision),
-         :ok <-
-           Protocol.approve(
-             s.scope,
-             s.owner,
-             2,
-             DateTime.add(DateTime.utc_now(), 3600)
-           ),
-         :ok <- Protocol.activate(s.scope, s.owner, 2),
          {:ok, %{outcome: :eligible_automated} = d} <-
-           Protocol.evaluate(s.scope, s.owner, 2, :a, :not_requested) do
-      {:ok, %{s | status: :paused, decision: d.id, protocol_version: 2}}
+           Protocol.reassess_fixture(
+             {ctx.subject, ctx.health},
+             {s.scope, s.owner, s.protocol_version},
+             {s.review_intent, s.decision, :a},
+             :recover
+           ) do
+      {:ok,
+       %{
+         s
+         | status: :paused,
+           decision: d.id,
+           protocol_version: d.version,
+           review_intent: Ecto.UUID.generate()
+       }}
     end
   end
 
@@ -429,8 +469,8 @@ defmodule FP005Lab.Workspace do
     do: refund(s, ctx)
 
   defp apply_command(%{status: :ready, entitlement: :held} = s, ctx, "generate", _) do
-    with :ok <- eligible(s, ctx),
-         {:ok, delivery, menus} <- compose(s, ctx, "recipe-a"),
+    with :ok <- eligible(s, ctx, :publication),
+         {:ok, delivery, menus} <- compose(s, ctx, s.editorial.current, "recipe-a"),
          {:ok, id} <-
            Receipt.record(
              {ctx.subject, ctx.health.right, ctx.grant, s.decision,
@@ -445,7 +485,7 @@ defmodule FP005Lab.Workspace do
            generated_at: System.system_time(:second),
            facts: [
              fact(:attempt, s.request, Ecto.UUID.generate()),
-             fact(:delivery, s.request, id) | s.facts
+             Map.put(fact(:delivery, s.request, id), :version, ctx.write_version) | s.facts
            ],
            lifecycle: life,
            entitlement: {:consumed, id},
@@ -456,9 +496,10 @@ defmodule FP005Lab.Workspace do
   end
 
   defp apply_command(%{lifecycle: life} = s, ctx, "repair", _) when not is_nil(life) do
-    with true <- repairable?(s),
-         :ok <- current_basis(s, ctx),
-         {:ok, next, menus} <- compose(s, ctx, hd(s.menus[life.continuity.current].kj).recipe),
+    with :ok <- eligible_basis(s, ctx),
+         {:ok, cut} <- repair_cut(s),
+         {:ok, next, menus} <-
+           compose(s, ctx, cut, hd(s.menus[life.continuity.current].kj).recipe),
          {:ok, repaired} <-
            Lifecycle.apply_action(life, :correct, %{
              predecessor: life.continuity.current,
@@ -478,7 +519,10 @@ defmodule FP005Lab.Workspace do
   end
 
   defp apply_command(%{lifecycle: life} = s, ctx, action, p) when not is_nil(life) do
-    with :ok <- eligible(s, ctx) do
+    source =
+      if action in ["activate", "progress", "pause", "resume"], do: :purchased, else: :publication
+
+    with :ok <- eligible(s, ctx, source) do
       transition(s, ctx, action, p)
     end
   end
@@ -503,27 +547,35 @@ defmodule FP005Lab.Workspace do
      }}
   end
 
-  defp repairable?(s) do
-    old = s.lifecycle.library.delivery.pin.shared
-    current = s.editorial.current
+  defp repairable?(s), do: match?({:ok, _}, repair_cut(s))
 
-    not is_nil(current) and s.editorial.corrections[old] == current.shared and
-      EditorialWorkflow.available?(s, current.shared, System.system_time(:second))
+  defp repair_cut(s) do
+    EditorialWorkflow.repair_cut(
+      s,
+      s.lifecycle.library.delivery.pin.shared,
+      System.system_time(:second)
+    )
   end
 
-  defp eligible(s, ctx) do
-    with :ok <- current_basis(s, ctx) do
-      if retained?(s), do: :ok, else: {:error, :denied}
+  defp available?(s, :purchased), do: not is_nil(s.lifecycle) and retained?(s)
+
+  defp available?(s, :publication) do
+    match?({:ok, _}, ContentCompatibility.pin(s.editorial.current)) and
+      EditorialWorkflow.available?(s, s.editorial.current.shared, System.system_time(:second)) and
+      retained?(s)
+  end
+
+  defp eligible(s, ctx, source) do
+    with :ok <- eligible_basis(s, ctx) do
+      if available?(s, source), do: :ok, else: {:error, :denied}
     end
   end
 
-  defp current_basis(s, ctx) do
+  defp eligible_basis(s, ctx) do
     with {:ok, basis} <- FP004Lab.fixture_basis(ctx.subject, ctx.health),
          true <- hash(basis) == s.basis,
          {:ok, %{outcome: :eligible_automated}} <-
-           Protocol.current_locked(s.scope, s.owner, s.protocol_version, s.decision),
-         {:ok, pin} <- ContentCompatibility.pin(s.editorial.current),
-         true <- EditorialWorkflow.available?(s, pin.shared, System.system_time(:second)) do
+           Protocol.current_locked(s.scope, s.owner, s.protocol_version, s.decision) do
       :ok
     else
       _ -> {:error, :denied}
@@ -539,8 +591,8 @@ defmodule FP005Lab.Workspace do
       ContentCompatibility.pin(s.editorial.cuts[pin.shared]) == {:ok, pin}
   end
 
-  defp compose(s, ctx, preferred) do
-    input = Catalogue.example(s.editorial.current)
+  defp compose(s, ctx, cut, preferred) do
+    input = Catalogue.example(cut)
     input = put_in(input.composition.preferred, [preferred])
 
     with {:ok, kj} <-
@@ -604,14 +656,14 @@ defmodule FP005Lab.Workspace do
              id: id,
              qualification: Map.put(q, :requested_at, System.system_time(:second))
            }),
-         {:ok, next, menus} <- compose(s, ctx, "recipe-b"),
+         {:ok, next, menus} <- compose(s, ctx, s.editorial.current, "recipe-b"),
          {:ok, life} <-
            Lifecycle.apply_action(life, :deliver_credit, %{id: id, successor: next, allowed: true}) do
       {:ok,
        %{
          s
          | lifecycle: life,
-           status: :active,
+           status: life.continuity.status,
            credit: :used,
            menus: Map.put(s.menus, next.plan, menus),
            history: [next.plan | s.history]
@@ -643,9 +695,18 @@ defmodule FP005Lab.Workspace do
 
     with {:ok, life} <- Lifecycle.apply_action(s.lifecycle, :progress, params) do
       facts =
-        if life == s.lifecycle,
-          do: s.facts,
-          else: [fact(:action, s.request, Ecto.UUID.generate()) | s.facts]
+        if life == s.lifecycle do
+          s.facts
+        else
+          # A credit replacement has no initial receipt. Never borrow the consumed right's ID.
+          action =
+            Map.merge(fact(:action, s.request, Ecto.UUID.generate()), %{
+              receipt_id: life.library.delivery[:receipt_id],
+              version: ctx.write_version
+            })
+
+          [action | s.facts]
+        end
 
       {:ok, %{s | lifecycle: life, facts: facts}}
     end
