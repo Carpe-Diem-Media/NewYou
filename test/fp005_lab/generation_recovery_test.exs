@@ -11,6 +11,7 @@ if System.get_env("FP005_GENERATION") == "1" do
       Demo.migrate()
     end
 
+    @tag generation: :worker
     test "worker loss, bounded retries and an infeasible catalogue cannot spend a held right" do
       NewYou.Proof.P805.with_credential_fixture(fn ->
         a = Demo.start()
@@ -135,6 +136,7 @@ if System.get_env("FP005_GENERATION") == "1" do
       end)
     end
 
+    @tag generation: :browser
     test "browser delivery failures retain attempts and permit operator recovery" do
       NewYou.Proof.P805.with_credential_fixture(fn ->
         ctx = Demo.start()
@@ -161,6 +163,22 @@ if System.get_env("FP005_GENERATION") == "1" do
       end)
     end
 
+    @tag generation: :first_failure
+    test "identical choices cannot erase the first unavailable attempt" do
+      NewYou.Proof.P805.with_credential_fixture(fn ->
+        ctx = Demo.start()
+        assert {:ok, 1} = submit(ctx, 0, "")
+        id = Ecto.UUID.generate()
+        assert {:ok, 2} = Workspace.claim(ctx, 1, id)
+        assert {:ok, 3} = Workspace.finish_attempt(ctx, 2, id, :unavailable)
+        assert {:ok, 4} = act(ctx, 3, "revise")
+        assert {:error, :denied} = submit(ctx, 4, "")
+        assert %{failures: 1} = generation(ctx)
+        assert {:ok, 5} = submit(ctx, 4, "oats")
+      end)
+    end
+
+    @tag generation: :revision
     test "revising delayed or unfulfillable inputs cannot evade their outcomes" do
       NewYou.Proof.P805.with_credential_fixture(fn ->
         delayed = Demo.start()
