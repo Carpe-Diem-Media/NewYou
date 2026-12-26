@@ -113,6 +113,7 @@ defmodule FP005Lab.EvidenceTest do
     assert {:ok, %{actions: [], numerator: 0, denominator: 1}} = projection([request, delivery])
 
     other = fact("other", :request, "other", day)
+
     assert {:ok, %{numerator: :unknown, denominator: :unknown}} =
              projection([request, delivery, other])
   end

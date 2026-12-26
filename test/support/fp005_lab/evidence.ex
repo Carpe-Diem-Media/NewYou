@@ -15,6 +15,7 @@ defmodule FP005Lab.Evidence do
       )
 
     deliveries = Enum.filter(scoped, &(&1.kind == :delivery))
+
     {actions, unresolved} =
       scoped
       |> Enum.filter(&(&1.kind in [:action, :unknown]))
