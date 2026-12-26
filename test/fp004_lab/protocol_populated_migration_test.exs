@@ -21,10 +21,6 @@ if System.get_env("FP004_POPULATED_RECEIPT") == "1" do
 
       assert marker == "newyou-disposable:" <> System.fetch_env!("NEWYOU_DISPOSABLE_TEST_ID")
       assert :ok = Ecto.Migrator.up(Repo, 20_261_218_000_002, Protocol.Migration, log: false)
-      :ok = Protocol.setup(:scope_b, :owner_b)
-      :ok = Protocol.approve(:scope_b, :owner_b, 1, DateTime.add(DateTime.utc_now(), 3600))
-      :ok = Protocol.activate(:scope_b, :owner_b, 1)
-
       id = Ecto.UUID.generate()
       raw = Ecto.UUID.dump!(id)
       assert {:ok, :seeded} = Repo.transact(fn -> insert_legacy_receipt(raw) end)
@@ -68,6 +64,24 @@ if System.get_env("FP004_POPULATED_RECEIPT") == "1" do
     # Seed the old storage shape, not the new resource whose projection includes
     # reassessment columns. No new ID is manufactured during the migration.
     defp insert_legacy_receipt(raw) do
+      assert %{num_rows: 1} =
+               Repo.query!(
+                 """
+                 INSERT INTO fp004_protocol_scopes (id, scope, owner, active_version, highest_version)
+                 VALUES ($1, 'scope_b', 'owner_b', 1, 1)
+                 """,
+                 [Ecto.UUID.bingenerate()]
+               )
+
+      assert %{num_rows: 1} =
+               Repo.query!(
+                 """
+                 INSERT INTO fp004_protocol_versions (id, scope, version, expires_at)
+                 VALUES ($1, 'scope_b', 1, timezone('UTC', now()) + interval '1 hour')
+                 """,
+                 [Ecto.UUID.bingenerate()]
+               )
+
       assert %{num_rows: 1} =
                Repo.query!(
                  "INSERT INTO fp004_protocol_decisions (id, scope, version, fixture_case, context, outcome) VALUES ($1, 'scope_b', 1, 'd', 'not_requested', 'insufficient_information')",

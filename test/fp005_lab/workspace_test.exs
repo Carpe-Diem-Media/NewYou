@@ -641,7 +641,7 @@ if System.get_env("FP005_WORKSPACE") == "1" do
       corrected = act.(:participant, held, %{"action" => "correct_observation"})
       checked = act.(:participant, corrected, %{"action" => "recheck"})
       assert {:ok, %{status: :paused, entries: 3}} = Workspace.view(ctx, :participant)
-      act.(:participant, checked, %{"action" => "resume"})
+      resumed = act.(:participant, checked, %{"action" => "resume"})
 
       assert {:ok, %{status: :active, title: "Corrected", days: days, history_count: 2}} =
                Workspace.view(ctx, :participant)
@@ -650,6 +650,22 @@ if System.get_env("FP005_WORKSPACE") == "1" do
       assert {:ok, rows} = NewYou.FP004Lab.Protocol.history(ctx.scope, ctx.owner)
       assert Enum.count(rows, &(&1.version == 2 and &1.fixture_case == :a)) == 3
       assert length(Enum.uniq_by(rows, & &1.review_operation)) == 7
+
+      revoked = act.(:publisher, resumed, %{"action" => "withdraw", "target" => "shared-2"})
+      assert {:ok, %{status: :withdrawn}} = Workspace.view(ctx, :participant)
+      assert {:ok, before_events} = NewYou.FP004Lab.history(ctx.subject, ctx.health)
+
+      entries = fn ->
+        FP005Lab.WorkspaceStore.run(ctx, :read, fn state, _ ->
+          {:ok, state.lifecycle.library.entries}
+        end)
+      end
+
+      assert {:ok, before_entries} = entries.()
+      concern = %{"action" => "progress", "rating" => "concern"}
+      assert {:error, :denied} = Workspace.command(ctx, :participant, revoked, concern)
+      assert {:ok, ^before_events} = NewYou.FP004Lab.history(ctx.subject, ctx.health)
+      assert {:ok, ^before_entries} = entries.()
     end
 
     defp release(ctx, version, action, en, af) do

@@ -364,7 +364,8 @@ defmodule FP005Lab.Workspace do
          %{"rating" => "concern"} = p
        )
        when version in [1, 2] do
-    with {:ok, held} <- apply_command(s, ctx, "safety_update", %{}),
+    with true <- available?(s, :purchased),
+         {:ok, held} <- apply_command(s, ctx, "safety_update", %{}),
          {:ok, %{outcome: :eligible_automated}} <-
            Protocol.current_locked(s.scope, s.owner, version, s.decision) do
       progress(held, ctx, p, held.changed_event)
