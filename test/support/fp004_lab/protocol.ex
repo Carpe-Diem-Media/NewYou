@@ -55,7 +55,8 @@ defmodule NewYou.FP004Lab.Protocol do
   defp create_scope(scope, owner, binding) do
     with {:ok, _} <-
            Ash.create(Scope, Map.merge(%{scope: scope, owner: owner}, binding),
-             action: :setup, authorize?: false
+             action: :setup,
+             authorize?: false
            ),
          do: :ok
   end
