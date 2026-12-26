@@ -80,8 +80,18 @@ class ExUnitEventTests(unittest.TestCase):
         expected, _, _ = ci.observe(declared, "discover", 17)
         files = {key[0]: "a" * 40 for key in expected}
         groups, predicted = ci.allocate({file: 1 for file in files})
-        binding = {"run": 1, "attempt": 2, "head": "head", "base": "base", "sha": "candidate",
-                   "tree": "tree", "repository": "owner/project"}
+        # Produce the real routed schema and let the production artifact verifier
+        # rebuild the same binding from the pinned receipt and checkout.
+        advertised, base, head, merge, tree = (ch * 40 for ch in "abcde")
+        repo = {"id": 2, "full_name": "owner/project"}
+        event = {"number": 3, "pull_request": {"number": 3,
+                 "base": {"repo": repo, "ref": "stack/parent", "sha": advertised},
+                 "head": {"repo": repo, "ref": "stack/child", "sha": head}}}
+        checkout = (merge, tree, [base, head])
+        run_env = dict(GITHUB_SHA=merge, GITHUB_REPOSITORY=repo["full_name"], GITHUB_REPOSITORY_ID="2",
+                       GITHUB_EVENT_NAME="pull_request", GITHUB_REF="refs/pull/3/merge",
+                       GITHUB_RUN_ID="1", GITHUB_RUN_ATTEMPT="2", CI_HEAD_REPOSITORY="2")
+        binding = ci.ci_pair.snapshot(event, run_env, checkout)
         jobs, artifacts = [], []
 
         with TemporaryDirectory() as directory:
@@ -90,7 +100,7 @@ class ExUnitEventTests(unittest.TestCase):
 
             def job(name, evidence=None, rows=None):
                 jobs.append({"name": ci.CAPACITY + name, "id": len(jobs) + 1,
-                             "conclusion": "success", "head_sha": "head", "run_id": 1,
+                             "conclusion": "success", "head_sha": head, "run_id": 1,
                              "run_attempt": 2, "runner_name": name, "created_at": stamp,
                              "started_at": stamp, "completed_at": stamp,
                              "steps": [{"name": "Prepare isolated test environment",
@@ -100,7 +110,7 @@ class ExUnitEventTests(unittest.TestCase):
                 path = root / f"{evidence}-attempt-2"
                 path.mkdir()
                 artifacts.append({"name": path.name, "expired": False, "created_at": stamp,
-                                  "workflow_run": {"id": 1, "head_sha": "head",
+                                  "workflow_run": {"id": 1, "head_sha": head,
                                                    "repository_id": 2, "head_repository_id": 2}})
                 env = {**binding, "runner": name, "seed": 17, "allocation": name,
                        "profile": {"image": "ubuntu-v1"}, "cache_key": "", "cache_result": "cold"}
@@ -143,11 +153,12 @@ class ExUnitEventTests(unittest.TestCase):
                 responses = [{"jobs": rows} for rows in job_snapshots or (jobs,)]
                 responses.append({"artifacts": artifacts})
                 output = StringIO()
-                with (patch.object(ci, "candidate", return_value=binding),
+                with (patch.object(ci.ci_pair, "event", return_value=event),
+                      patch.object(ci.ci_pair, "checkout", return_value=checkout),
                       patch.object(ci, "fingerprint", return_value=files),
                       patch.object(ci, "github", side_effect=responses) as api,
                       patch("time.sleep") as wait,
-                      patch.dict(os.environ, GITHUB_REPOSITORY_ID="2", CI_HEAD_REPOSITORY="2"),
+                      patch.dict(os.environ, {**run_env, "CI_PAIR": json.dumps(binding)}),
                       redirect_stdout(output)):
                     ci.verify(root, report)
                 return json.loads(report.read_text()), output.getvalue(), api, wait
@@ -155,6 +166,16 @@ class ExUnitEventTests(unittest.TestCase):
             complete, _, _, wait = verify()
             self.assertEqual(complete["tests"], 48)
             wait.assert_not_called()
+
+            # Each downloaded lane must refer to the very same routed pair.
+            metadata = root / "application-evidence-1-attempt-2/job.json"
+            original_shard = json.loads(metadata.read_text())
+            for field, value in (("run", True), ("kind", "draft-source-only"), ("tree", "different-tree")):
+                with self.subTest(field=field):
+                    metadata.write_text(json.dumps({**original_shard, field: value}))
+                    with self.assertRaisesRegex(ValueError, "wrong execution binding"):
+                        verify()
+            metadata.write_text(json.dumps(original_shard))
 
             workload_artifact = next(row for row in artifacts if row["name"] == "workload-proof-attempt-2")
             artifacts.remove(workload_artifact)

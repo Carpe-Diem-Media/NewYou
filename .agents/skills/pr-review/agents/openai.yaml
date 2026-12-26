@@ -1,0 +1,8 @@
+interface:
+  display_name: "PR Review"
+  short_description: "Review and coordinate bounded NewYou PR corrections"
+  default_prompt: "Use $pr-review to review a specific NewYou pull request by number or URL"
+policy:
+  products:
+    - CODEX
+  allow_implicit_invocation: true
