@@ -8,6 +8,8 @@ defmodule NewYouWeb.FrameSets.Participant do
          {:body, "Introduction", "p",
           "How’s your energy today? Pick up your lesson or check in with yourself."}
        ]},
+      {:member_stage_dashboard, "Member dashboard stages", "Participant", "hills",
+       [{:title, "Heading", "h2", "Member dashboard stages"}]},
       {:plan_today, "Your plan for today", "Participant", "hills",
        [
          {:title, "Heading", "h2", "Your plan for today"},
