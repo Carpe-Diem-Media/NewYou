@@ -316,7 +316,10 @@ defmodule FP005Lab.Screens do
               label={t(@view, "Resume plan", "Hervat plan")}
             />
             <.action
-              :if={@view.status in [:delivered, :active, :paused] and is_nil(Map.get(@view, :credit))}
+              :if={
+                @view.published and @view.status in [:delivered, :active, :paused] and
+                  is_nil(Map.get(@view, :credit))
+              }
               view={@view}
               action="reassess"
               label={
@@ -329,7 +332,10 @@ defmodule FP005Lab.Screens do
               secondary={true}
             />
             <.action
-              :if={@view.status in [:delivered, :active, :paused] and is_map(Map.get(@view, :credit))}
+              :if={
+                @view.published and @view.status in [:delivered, :active, :paused] and
+                  is_map(Map.get(@view, :credit))
+              }
               view={@view}
               action="regenerate"
               label={t(@view, "Regenerate plan", "Skep plan weer")}

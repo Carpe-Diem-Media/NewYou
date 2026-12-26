@@ -99,12 +99,17 @@ defmodule FP005Lab.Nutrition do
   # Vary only the two approved fixture sets. Validate original substitutions
   # before narrowing any slot so an invalid alternative cannot disappear.
   defp rotate(input) do
-    %{preferred: preferred, forbidden: forbidden} = input.composition
+    %{preferred: preferred, forbidden: forbidden, catalogue: catalogue, locale: locale} =
+      input.composition
+
     other = if preferred == ["recipe-b"], do: "recipe-a", else: "recipe-b"
+
+    eligible? =
+      other not in forbidden and Enum.any?(catalogue, &(&1.id == other and locale in &1.locales))
 
     slots =
       Enum.map(input.composition.slots, fn slot ->
-        if rem(slot.id, 2) == 0 and other in slot.options and other not in forbidden,
+        if eligible? and rem(slot.id, 2) == 0 and other in slot.options,
           do: %{slot | options: [other]},
           else: slot
       end)

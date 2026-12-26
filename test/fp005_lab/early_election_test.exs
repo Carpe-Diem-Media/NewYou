@@ -87,6 +87,34 @@ defmodule FP005Lab.EarlyElectionTest do
     assert {:ok, ^settled} = event(settled, {:settlement_observed, obligation}, 101 + @window)
   end
 
+  test "settlement evidence cannot predate the original obligation observation" do
+    {:ok, state} = event(new(), {:notice, :authenticated_acknowledgement, true, true}, 100)
+    obligation_at = 110 + @window
+    {:ok, owed} = event(state, :prove_expiry, obligation_at)
+    evidence = {:settlement_observed, owed.obligation}
+
+    # An older open fixture may not have the new observation key.
+    assert {:ok, ^owed} =
+             event(Map.delete(state, :obligation_observed_at), :prove_expiry, obligation_at)
+
+    assert {:review, :timing_uncertain} = event(owed, evidence, obligation_at - 1)
+    assert owed.settlement == :unobserved
+    assert owed.assessment == :preserved
+
+    assert owed.obligation_observed_at == obligation_at
+    assert {:ok, ^owed} = event(owed, :prove_expiry, obligation_at + 4)
+
+    assert {:review, :timing_uncertain} =
+             event(Map.delete(owed, :obligation_observed_at), evidence, obligation_at + 1)
+
+    assert {:ok, settled} = event(owed, evidence, obligation_at + 1)
+    assert settled.settlement == :observed
+    assert settled.obligation == owed.obligation
+    assert settled.assessment == :preserved
+    assert {:ok, ^settled} = event(settled, evidence, obligation_at + 1)
+    assert {:review, :timing_uncertain} = event(settled, evidence, obligation_at - 1)
+  end
+
   test "disputes and interrupted access require review without resolving expiry" do
     for reason <- [:disputed_evidence, :access_interrupted] do
       {:ok, state} = event(new(), reason, 1)

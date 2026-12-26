@@ -35,6 +35,43 @@ let step = "launch";
       console.log("PASS: two participants, independent assessment, delivery and refund");
       return;
     }
+    if (process.env.FP005_CASE === "browser_stale_copy") {
+      await page.goto(participant);
+      const stale = await browser.newPage();
+
+      for (const [locale, message, unitLabel] of [
+        ["en", "Changes weren’t saved. Check the current version.", "kJ"],
+        ["af", "Nie gestoor nie. Gaan die huidige weergawe na.", "kcal"],
+      ]) {
+        if (locale === "af") await act(page, "switch_locale");
+        await stale.goto(participant);
+        assert.equal(await stale.locator("html").getAttribute("lang"), locale);
+        await act(page, "switch_unit");
+
+        // A normal second tab still holds the previous rendered version.
+        step = "stale intake response " + locale;
+        await stale.selectOption("#choice", "b");
+        const [res] = await Promise.all([
+          stale.waitForNavigation(),
+          stale.locator('form[data-action="intake"] button').click(),
+        ]);
+        assert.equal(res.status(), 409);
+        assert.equal(await stale.locator("html").getAttribute("lang"), locale);
+        step = "exact stale intake copy " + locale;
+        assert.equal(await stale.getByRole("status").innerText(), message);
+        step = "unchanged intake after stale response " + locale;
+        assert.equal(await stale.locator('form[data-action="intake"]').count(), 1);
+        assert.equal(
+          await stale.locator('form[data-action="switch_unit"] button').innerText(),
+          unitLabel,
+        );
+        await page.reload();
+        assert.equal(await page.locator('form[data-action="intake"]').count(), 1);
+      }
+
+      console.log("PASS: exact English and Afrikaans stale notice without advancing intake");
+      return;
+    }
     if(process.env.FP005_CASE==="browser_refund"){
       await page.goto(participant);
       await page.selectOption('#choice','b');
@@ -119,7 +156,12 @@ let step = "launch";
     await staff.reload();
     await act(staff,'withdraw');
     await page.reload();
-    assert.equal(await page.locator('.day').count(),0);
-    console.log("PASS: bilingual publication, mobile journey, reload and withdrawal");
+    assert.equal(await page.locator('.day').count(),7);
+    assert.equal(await page.locator('#plan-heading').textContent(),'Voorbeeldweek');
+    await act(page,'pause');
+    await act(page,'resume');
+    await act(page,'switch_locale');
+    assert.equal(await page.locator('#plan-heading').textContent(),'Sample week');
+    console.log("PASS: purchased edition stays usable after unrelated successor withdrawal");
   } finally {await browser.close();}
 })().catch(error=>{console.error("Browser failure at",step,error.name);process.exitCode=1;});
