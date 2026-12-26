@@ -83,10 +83,11 @@ defmodule NewYou.FP004Lab.ExportAudit do
   defp recover_phase(_, _), do: {:error, :mismatch}
 
   def reconcile(id, proof) when is_binary(proof) do
-    with {:ok, {^id, binding, count, size}} <-
+    with {:ok, {^id, binding, receipt, count, size}} <-
            Phoenix.Token.verify(NewYouWeb.Endpoint, "fp004-sink", proof, max_age: :infinity),
+         {:ok, ^receipt} <- Ecto.UUID.cast(receipt),
          observed when observed in [:none, :partial, :complete] <- outcome(count, size) do
-      transaction(fn -> reconcile_locked(id, binding, observed) end)
+      transaction(fn -> reconcile_locked(id, binding, receipt, observed) end)
     else
       _ -> {:error, :mismatch}
     end
@@ -94,10 +95,10 @@ defmodule NewYou.FP004Lab.ExportAudit do
 
   def reconcile(_, _), do: {:error, :mismatch}
 
-  defp reconcile_locked(id, binding, outcome) do
+  defp reconcile_locked(id, binding, receipt, outcome) do
     with {:ok, %ExportAdmission{binding: ^binding} = attempt} <- locked(id),
          {:ok, %{outcome: :unknown}} <- observation(id) do
-      resolve(attempt, outcome)
+      resolve(attempt, receipt, outcome)
     else
       _ -> {:error, :mismatch}
     end
@@ -112,21 +113,21 @@ defmodule NewYou.FP004Lab.ExportAudit do
 
   def outcome(_, _), do: {:error, :mismatch}
 
-  defp resolve(%{phase: :unknown} = attempt, outcome),
-    do: append(attempt, :resolution, outcome, :reconciled)
+  defp resolve(%{phase: :unknown} = attempt, receipt, outcome),
+    do: append(attempt, :resolution, outcome, :reconciled, receipt)
 
-  defp resolve(%{phase: :reconciled, id: id}, outcome) do
+  defp resolve(%{phase: :reconciled, id: id}, receipt, outcome) do
     case read(id, :resolution) do
-      {:ok, %{outcome: ^outcome} = saved} -> {:ok, saved}
+      {:ok, %{sink_receipt_id: ^receipt, outcome: ^outcome} = saved} -> {:ok, saved}
       _ -> {:error, :mismatch}
     end
   end
 
-  defp append(attempt, kind, outcome, phase) do
+  defp append(attempt, kind, outcome, phase, receipt \\ nil) do
     with {:ok, record} <-
            Ash.create(
              ExportObservation,
-             %{admission_id: attempt.id, kind: kind, outcome: outcome},
+             %{admission_id: attempt.id, kind: kind, outcome: outcome, sink_receipt_id: receipt},
              action: :record,
              authorize?: false
            ),
