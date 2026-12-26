@@ -28,13 +28,16 @@ defmodule FP005Lab.Coverage421Test do
     {:ok, initial} = Library.new(delivery())
     authority = %{right: "right", access: true, purpose: true}
     entry = %{id: "entry", period: :daily, value: "helpful", health_fact: "fact-ref"}
-    {:ok, state} = Library.record(initial, "alice", authority, entry, fn _ -> :accepted end)
+    receipt = "8ec55995-6e65-4f5b-8133-288117478682"
+    operation = {:progress, "alice", "right", "digest", "entry"}
+    accept = fn {^operation, :daily, "helpful", "fact-ref"} -> {:ok, receipt} end
+    {:ok, state} = Library.record(initial, "alice", authority, entry, accept)
     denied = %{authority | purpose: false}
     caller = self()
 
-    owner = fn fact ->
-      send(caller, {:owner_called, fact})
-      :accepted
+    owner = fn referral ->
+      send(caller, {:owner_called, referral})
+      {:ok, receipt}
     end
 
     assert {:error, :denied} = Library.read(state, "alice", denied, [snapshot()], :en, :kj)
@@ -44,7 +47,7 @@ defmodule FP005Lab.Coverage421Test do
              Library.record(state, "alice", denied, %{entry | id: "another"}, owner)
 
     refute_received {:owner_called, _}
-    visible = Map.delete(entry, :health_fact)
+    visible = %{id: "entry", period: :daily, value: "helpful", health_receipt: receipt}
     assert {:ok, [^visible]} = Library.progress(state, "alice", authority)
     assert state.delivery == delivery()
   end

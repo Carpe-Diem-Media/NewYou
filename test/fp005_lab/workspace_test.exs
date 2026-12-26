@@ -114,6 +114,12 @@ if System.get_env("FP005_WORKSPACE") == "1" do
 
             assert {:error, _} = Workspace.usage(%{ctx | subject: Ecto.UUID.generate()})
 
+          "replacement_paused" ->
+            check_replacement(ctx, ~w(intake generate activate pause), :paused, "resume")
+
+          "replacement_delivered" ->
+            check_replacement(ctx, ~w(intake generate), :delivered, "activate")
+
           "replacement_usage" ->
             for {action, v} <-
                   Enum.with_index(~w(intake generate activate progress reassess regenerate)) do
@@ -403,6 +409,25 @@ if System.get_env("FP005_WORKSPACE") == "1" do
         |> Local.call({ctx, :commerce, "fictional lab key"})
       end)
       |> Task.await(:infinity)
+    end
+
+    defp check_replacement(ctx, setup, expected, next_action) do
+      actions = setup ++ ~w(reassess regenerate)
+
+      for {action, version} <- Enum.with_index(actions) do
+        assert {:ok, _} =
+                 Workspace.command(ctx, :participant, version, %{
+                   "action" => action,
+                   "choice" => "a"
+                 })
+      end
+
+      assert {:ok, %{status: ^expected, history_count: 2}} = Workspace.view(ctx, :participant)
+
+      assert {:ok, _} =
+               Workspace.command(ctx, :participant, length(actions), %{"action" => next_action})
+
+      assert {:ok, %{status: :active}} = Workspace.view(ctx, :participant)
     end
 
     defp exercise(ctx) do
