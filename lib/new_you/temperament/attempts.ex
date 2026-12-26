@@ -83,15 +83,16 @@ if Mix.env() == :test do
       |> Ash.read_one(authorize?: false)
     end
 
-    defp participant_view(credentials, _, locale, view, %{id: id}),
-      do: current(id, {{:participant, locale, view}, credentials})
-
-    defp participant_view(credentials, _, locale, :home, nil) do
-      case start_source(credentials, locale) do
-        {:ok, _} -> {:ok, %{state: :start}}
-        _ -> {:ok, %{state: :unavailable}}
+    defp participant_view(credentials, _, locale, view, %{id: id}) do
+      case current(id, {{:participant, locale, view}, credentials}) do
+        # Settlement must commit before Home checks the released right.
+        {:ok, %{state: :expired}} when view == :home -> start_projection(credentials, locale)
+        result -> result
       end
     end
+
+    defp participant_view(credentials, _, locale, :home, nil),
+      do: start_projection(credentials, locale)
 
     defp participant_view(credentials, recipient, locale, :screen, nil) do
       # With no active draft, only rediscover an unambiguous terminal attempt
@@ -112,6 +113,23 @@ if Mix.env() == :test do
       |> Ash.Query.select([:id])
       |> Ash.Query.limit(2)
       |> Ash.read_one(authorize?: false)
+    end
+
+    defp start_projection(credentials, locale) do
+      case start_source(credentials, locale) do
+        {:ok, request} -> transaction(fn -> locked_start_projection(credentials, request) end)
+        _ -> {:ok, %{state: :unavailable}}
+      end
+    end
+
+    defp locked_start_projection(credentials, request) do
+      with {:ok, %{claim_id: nil} = right} <-
+             Entitlements.locked_attempt_source(request.purchase_id),
+           {:ok, nil, _} <- start_admission(credentials, request, right) do
+        %{state: :start}
+      else
+        _ -> %{state: :unavailable}
+      end
     end
 
     defp start_source(credentials, locale) do
@@ -244,14 +262,14 @@ if Mix.env() == :test do
              Ash.read_one(Ash.Query.filter(query, operation_id == ^request.operation_id),
                authorize?: false
              ) do
-        recover_or_start(previous, credentials, request, right, query)
+        recover_or_start(previous, credentials, request, right)
       else
         _ -> @denied
       end
     end
 
     # Only the exact committed operation may use a retired pin.
-    defp recover_or_start(%Attempt{} = row, credentials, request, right, _) do
+    defp recover_or_start(%Attempt{} = row, credentials, request, right) do
       with true <-
              row.right_id == right.id and row.purchase_id == request.purchase_id and
                row.author_id == request.author_id and row.locale == request.locale,
@@ -263,25 +281,33 @@ if Mix.env() == :test do
       end
     end
 
-    defp recover_or_start(nil, credentials, request, right, query) do
+    defp recover_or_start(nil, credentials, request, right) do
+      with {:ok, active, at} <- start_admission(credentials, request, right),
+           :ok <- vacant(active, request.purchase_id, at),
+           true <- is_nil(right.claim_id) or (active != nil and active.claim_id == right.claim_id),
+           {:ok, row} <- insert_attempt(right, request, at) do
+        view(row, request.binding)
+      else
+        _ -> @denied
+      end
+    end
+
+    defp start_admission(credentials, request, right) do
       %{author_id: author, locale: locale, binding: binding} = request
 
       with {:ok, %{binding: ^binding}} <- Publications.eligible_version(author, locale),
            :ok <- authorize(credentials, right.recipient_id),
            {:ok, active} <-
-             query
-             |> Ash.Query.filter(state == :active)
+             Attempt
+             |> Ash.Query.filter(recipient_id == ^right.recipient_id and state == :active)
              |> Ash.Query.lock(:for_update)
              |> Ash.read_one(authorize?: false),
            {:ok, history} <- Temperament.latest_paid_assessment_delivery(right.recipient_id),
            :ok <- authorize(credentials, right.recipient_id),
            {:ok, %{binding: ^binding}} <- Publications.eligible_version(author, locale),
            at = now(),
-           true <- eligible?(history, at),
-           :ok <- vacant(active, request.purchase_id, at),
-           true <- is_nil(right.claim_id) or (active != nil and active.claim_id == right.claim_id),
-           {:ok, row} <- insert_attempt(right, request, at) do
-        view(row, binding)
+           true <- eligible?(history, at) do
+        {:ok, active, at}
       else
         _ -> @denied
       end

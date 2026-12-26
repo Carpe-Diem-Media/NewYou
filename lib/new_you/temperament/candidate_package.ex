@@ -29,6 +29,14 @@ defmodule NewYou.Temperament.CandidatePackage do
   @axes ~w(a b c d)
   @invalid {:error, :invalid_candidate}
 
+  # Candidate containers are document objects, not structs with custom Access/Enumerable behaviour.
+  defguardp document?(value) when is_map(value) and not is_map_key(value, :__struct__)
+
+  defguardp same_question_sets_size?(questions, en, af)
+            when document?(questions) and document?(en) and document?(af) and
+                   map_size(questions) in 1..128 and map_size(en) == map_size(questions) and
+                   map_size(af) == map_size(questions)
+
   if Mix.env() == :test do
     def neutral(version \\ 1) do
       options =
@@ -96,8 +104,7 @@ defmodule NewYou.Temperament.CandidatePackage do
         } = subject
       )
       when map_size(subject) == 10 and is_integer(version) and version in 1..2_147_483_647 and
-             map_size(questions) in 1..128 and map_size(en) == map_size(questions) and
-             map_size(af) == map_size(questions) do
+             same_question_sets_size?(questions, en, af) do
     with true <- policy === @policy or policy === @reversed,
          {:ok, remaining} <- consume(order, questions),
          {:ok, empty} when map_size(empty) == 0 <- consume(ties, remaining),
@@ -138,7 +145,7 @@ defmodule NewYou.Temperament.CandidatePackage do
   defp unit_question?(_), do: false
 
   defp question?(%{"weight" => weight, "options" => options} = q, en, af)
-       when map_size(q) == 2 and map_size(options) == 4 do
+       when map_size(q) == 2 and document?(options) and map_size(options) == 4 do
     weight?(weight) and Enum.all?(options, &option?/1) and
       length(Enum.uniq_by(options, fn {_, o} -> o["meaning"] end)) == 4 and variant?(en, options) and
       variant?(af, options)
@@ -149,7 +156,7 @@ defmodule NewYou.Temperament.CandidatePackage do
   defp option?(
          {id, %{"weight" => weight, "meaning" => meaning, "contributions" => points} = option}
        )
-       when map_size(option) == 3 and map_size(points) in 1..4 do
+       when map_size(option) == 3 and document?(points) and map_size(points) in 1..4 do
     identifier?(id) and identifier?(meaning) and weight?(weight) and
       Enum.all?(points, fn {axis, units} -> axis in @axes and weight?(units) end)
   end
@@ -158,7 +165,7 @@ defmodule NewYou.Temperament.CandidatePackage do
   defp weight?(n), do: is_integer(n) and n in 1..2_147_483_647
 
   defp variant?(%{"text" => text, "options" => labels} = variant, options)
-       when map_size(variant) == 2 and map_size(labels) == 4 do
+       when map_size(variant) == 2 and document?(labels) and map_size(labels) == 4 do
     text?(text) and
       Enum.all?(options, fn {id, %{"meaning" => meaning}} ->
         case labels[id] do
