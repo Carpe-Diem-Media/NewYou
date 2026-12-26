@@ -30,6 +30,9 @@ defmodule FP005Lab.Coverage413Test do
     fixture = put_in(fixture.composition.catalogue, catalogue)
 
     assert {:error, :invalid_catalogue} = Catalogue.compose(fixture)
-    assert {:error, :infeasible} = FP005Lab.CompositionWell399.compose(fixture.composition)
+    slots = Enum.map(fixture.composition.slots, &Map.delete(&1, :primary))
+
+    assert {:error, :infeasible} =
+             FP005Lab.CompositionWell399.compose(%{fixture.composition | slots: slots})
   end
 end
