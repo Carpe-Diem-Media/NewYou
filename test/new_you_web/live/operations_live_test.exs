@@ -87,4 +87,83 @@ defmodule NewYouWeb.OperationsLiveTest do
     refute has_element?(view, "dialog")
     assert has_element?(view, "tbody", "Care requests")
   end
+
+  test "centre shows only the selected sample team's queue and puts the All overview afterwards", %{
+    conn: conn
+  } do
+    {:ok, view, _} = live(conn, "/dev/operations")
+
+    assert_centre_queue(view, "All-teams", ~w(intake plans care))
+
+    assert has_element?(
+             view,
+             "#workspace > .desk__split + .desk__split .desk__grid",
+             "Delivered this week"
+           )
+
+    assert has_element?(view, "#workspace figure figcaption", "Plans delivered this week")
+
+    view |> element("button", "Nutrition team") |> render_click()
+    assert_patch(view, "/dev/operations")
+    assert_centre_queue(view, "Nutrition-team", ~w(plans))
+    refute has_element?(view, "#workspace .desk__grid, #workspace figure")
+
+    view |> element("button", "Care team") |> render_click()
+    assert_patch(view, "/dev/operations")
+    assert_centre_queue(view, "Care-team", ~w(intake care))
+    refute has_element?(view, "#workspace .desk__grid, #workspace figure")
+
+    view |> element("button", "All teams") |> render_click()
+    assert_patch(view, "/dev/operations")
+    assert_centre_queue(view, "All-teams", ~w(intake plans care))
+    assert has_element?(view, "#workspace .desk__grid", "Waiting for confirmation")
+    assert has_element?(view, "#workspace figure figcaption", "Plans delivered this week")
+  end
+
+  test "team changes clear context and centre inspection rejects a fixture outside the current queue", %{
+    conn: conn
+  } do
+    {:ok, view, _} = live(conn, "/dev/operations")
+
+    view |> element("button", "Nutrition team") |> render_click()
+    assert_patch(view, "/dev/operations")
+
+    assert has_element?(view, "#queue-search input[data-preview-search][value='']")
+    refute has_element?(view, "#queue-search input[name], #queue-search[phx-change]")
+
+    view |> element("#queue-search button", "Needs attention") |> render_click()
+    assert has_element?(view, "#queue-search button[aria-pressed='true']", "Needs attention")
+    assert_centre_queue(view, "Nutrition-team", ~w(plans))
+
+    view |> element(~s(tbody button[phx-value-id="plans"])) |> render_click()
+    assert has_element?(view, "dialog", "Recheck catalogue fit before generation")
+
+    render_click(view, "inspect", %{"id" => "care"})
+    refute has_element?(view, "dialog")
+    view |> element(~s(tbody button[phx-value-id="plans"])) |> render_click()
+    assert has_element?(view, "dialog")
+
+    view |> element("button", "Care team") |> render_click()
+    assert_patch(view, "/dev/operations")
+    refute has_element?(view, "dialog")
+    assert_centre_queue(view, "Care-team", ~w(intake care))
+    assert has_element?(view, "#queue-search input[data-preview-search][value='']")
+    assert has_element?(view, "#queue-search button[aria-pressed='true']", "All")
+    assert has_element?(view, "[data-preview-no-matches][hidden]")
+
+    render_click(view, "inspect", %{"id" => "plans"})
+    refute has_element?(view, "dialog")
+    view |> element(~s(tbody button[phx-value-id="care"])) |> render_click()
+    assert has_element?(view, "dialog", "Check scope and availability")
+  end
+
+  defp assert_centre_queue(view, team, ids) do
+    results = "#operations-results-centre-#{team}"
+    assert has_element?(view, results, "Work queue")
+
+    for id <- ~w(intake plans care) do
+      assert has_element?(view, ~s(#{results} tbody button[phx-value-id="#{id}"])) ==
+               (id in ids)
+    end
+  end
 end
