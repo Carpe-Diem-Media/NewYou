@@ -137,7 +137,7 @@ defmodule FP005Lab.Workspace do
     WorkspaceStore.run(ctx, :read, fn
       %{request: ^request, entitlement: {:consumed, id}} = s, _
       when s.status in [:delivered, :active, :paused] ->
-        with :ok <- eligible(s, ctx) do
+        with :ok <- eligible(s, ctx, :purchased) do
           {:ok, %{request_id: request, receipt_id: id, plan: List.last(s.history)}}
         end
 
