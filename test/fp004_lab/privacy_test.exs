@@ -36,6 +36,24 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
       assert event.id == first.id
     end
 
+    test "withdrawal accepts the original grant spelling and records the canonical UUID", c do
+      original = "ABCDEF01-2345-4678-9ABC-DEF012345678"
+      canonical = String.downcase(original)
+      previous = c.credentials.purpose
+      assert :ok = FP004Lab.withdraw(c.subject, c.owner, previous)
+      assert :ok = FP004Lab.grant(c.subject, c.owner, original)
+      assert {:error, :denied} = FP004Lab.withdraw(c.subject, Ecto.UUID.generate(), original)
+      assert {:error, :denied} = FP004Lab.withdraw(c.subject, c.owner, previous)
+      assert :ok = FP004Lab.withdraw(c.subject, c.owner, original)
+      assert {:error, :denied} = FP004Lab.withdraw(c.subject, c.owner, canonical)
+      assert {:error, :denied} = FP004Lab.grant(c.subject, c.owner, original)
+
+      row = authority(c)
+      refute row.purpose_active
+      assert row.purpose_id == canonical
+      assert row.used_purposes == [canonical, previous]
+    end
+
     test "rotation rejects current and historical purposes even in uppercase", c do
       old = c.credentials.purpose
       assert {:ok, fresh} = FP004Lab.rotate(c.subject, c.owner, :purpose)
@@ -114,6 +132,18 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
 
       assert {:error, :denied} = FP004Lab.recovery_receipt(c.subject, c.owner, true)
       assert {:error, :denied} = FP004Lab.recover(c.subject, c.owner, pending)
+    end
+
+    test "the same owner closure is denied while closed and accepted again after recovery", c do
+      close = fn -> FP004Lab.close(c.subject, c.owner) end
+      assert :ok = close.()
+      assert {:ok, receipt} = FP004Lab.recovery_receipt(c.subject, c.owner, true)
+      assert {:error, :denied} = close.()
+      assert {:ok, session} = FP004Lab.recover(c.subject, c.owner, receipt)
+
+      assert :ok = close.()
+      assert {:error, :denied} = FP004Lab.history(c.subject, %{c.credentials | session: session})
+      assert {:error, :denied} = FP004Lab.recover(c.subject, c.owner, receipt)
     end
 
     test "suppression prevents recovery", c do
