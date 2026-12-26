@@ -31,6 +31,7 @@ if System.get_env("FP005_REASSESSMENT") == "1" do
 
       other = Fixture.subject()
       assert {:ok, _} = FP004Lab.write(other.subject, other.credentials, other.input)
+
       assert {:error, :denied} =
                Protocol.reassess_fixture(
                  {other.subject, other.credentials},
@@ -38,6 +39,7 @@ if System.get_env("FP005_REASSESSMENT") == "1" do
                  {Ecto.UUID.generate(), nil, :d},
                  :keep
                )
+
       assert {:ok, []} = Protocol.history(:scope_b, :owner_b)
 
       op = Ecto.UUID.generate()
