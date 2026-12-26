@@ -200,10 +200,11 @@ BROWSER_TOOLS_ROOT=/path/to/browser-tools node test/assets/design_sections_brows
   Caller-localized content and native interaction remain authoritative. Radios,
   selects, textareas and a shared error-summary API remain deferred until a real
   consumer needs them. See [form contracts](research/acss-4.0.3-inventory/pass5-native-forms.md).
-- **Floating labels, guide candidate for application adoption:** the approved
-  opt-in variant is implemented for text/email/password. Registration still
-  uses stacked labels. Long EN/AF labels, native focus/value/autofill, reduced
-  motion and no-script behavior have browser proof. Source:
+- **Floating labels, registration consumer.** The DEV/TEST entry on `/` and
+  `/register` uses floating labels for first name, surname, email and password.
+  Other fields keep their existing presentation. The [route inventory](research/acss-4.0.3-inventory/well-144-frontend-routes.md)
+  distinguishes registration checks from guide-only proof and records the
+  remaining verification gates. See the shared
   [Field](../../lib/new_you_web/components/design/field.ex),
   [floating-label notes](design_system.md#opt-in-floating-labels).
   The later [composition correction](design_system.md#floating-field-composition-corrections)
