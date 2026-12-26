@@ -12,6 +12,10 @@ name: Application CI
 on:
   workflow_call:
     inputs:
+      pair:
+        description: Versioned integration receipt pinned by the routing job for this run and attempt.
+        required: true
+        type: string
       deep_application_changes:
         description: Whether the change affects application source, migrations, or dependency/toolchain inputs.
         required: false
@@ -30,10 +34,8 @@ env:
   TEST_DATABASE_NAME: new_you_test
   # Supported Blacksmith disposable runner profiles
   P815_BLACKSMITH_RUNNER: ${{ contains(fromJSON('["blacksmith-2vcpu-ubuntu-2404","blacksmith-4vcpu-ubuntu-2404"]'), vars.CI_RUNNER) }}
-  DESIGN_SYSTEM_BASE_SHA: ${{ github.event.pull_request.base.sha }}
-  CI_BASE: ${{ github.event.pull_request.base.sha }}
-  CI_HEAD: ${{ github.event.pull_request.head.sha }}
-  CI_PR: ${{ github.event.pull_request.number }}
+  DESIGN_SYSTEM_BASE_SHA: ${{ fromJSON(inputs.pair).base }}
+  CI_PAIR: ${{ inputs.pair }}
   CI_HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.id }}
 
 jobs:

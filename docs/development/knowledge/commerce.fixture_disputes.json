@@ -6,7 +6,7 @@
     "WELL-223"
   ],
   "implementation_revision": {
-    "git_sha": "833300dfdd8bd7458c631c1c9f3f73e3a5e647f6",
+    "git_sha": "4c3533b90a706a3cfd3fb26b2ca119e9b1db6894",
     "semantics": "Provider-disabled dispute intake, receipt and case recovery, source-specific correction, and local disclosure under independent revocable Finance and Audit grants."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -1156,7 +1156,7 @@
         "Disclosure grant provisioning and approval actions are absent in DEV, and Identity issue, revoke and require wrappers fail closed."
       ],
       "proves": "F-07 DEV compile and read denial for all five Commerce, Audit and Privacy dispute resources, with and without authorization.",
-      "limits": "Runs in DEV without starting Repo or the endpoint. Application CI executes it in the existing static job after compiling DEV and loading static project policies.",
+      "limits": "Runs in DEV without starting Repo or the endpoint. Application CI executes it in the dedicated DEV environment exclusion job after compiling DEV and loading static project policies.",
       "source_ids": [
         "non_test",
         "dispute",
@@ -1389,7 +1389,7 @@
       "id": "discovery",
       "path": "mix.exs",
       "symbol": "well223_dispute_restart",
-      "sha256": "76eb27c797defbd531e4abc66a92a2fc6cd258f26629b5d15a92b5196b700d4d"
+      "sha256": "e776c2a345381de13e7a0e009e9ffe3e81a053080d27159829bd070f58ff8b31"
     },
     {
       "id": "privacy_telemetry",
@@ -1437,7 +1437,7 @@
       "id": "application_ci",
       "path": ".github/workflows/application-ci.yml",
       "symbol": "Prove TEST fixtures are absent in DEV",
-      "sha256": "bd4a4132fa26e9a0a5b8d91b97034d2398ac52e2e0d8528e24b3e663a74ebaf2"
+      "sha256": "fdfdcbe4d640cd06ea5888bb8d760df5d8d513052533ce36905cb456286b4e43"
     },
     {
       "id": "receipt_restart_test",

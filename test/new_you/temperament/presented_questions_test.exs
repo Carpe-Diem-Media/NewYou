@@ -31,13 +31,61 @@ defmodule NewYou.Temperament.PresentedQuestionsTest do
   end
 
   test "the existing screen keeps the bound question order, option IDs and exact language", c do
-    for {locale, label, first} <- [{"af", "Toets", "Een"}, {"en", "Test", "One"}] do
-      assert {:ok, [%{id: "q2", label: ^label, options: opts}, %{id: "q1", options: others}]} =
-               PresentedQuestions.render(c.subject, c.pin, locale)
+    subject =
+      Enum.reduce(
+        [
+          {"en", "Garden", ~w(Flower Branch Leaf Root)},
+          {"af", "Tuin", ~w(Blom Tak Blaar Wortel)}
+        ],
+        c.subject,
+        fn {locale, prompt, labels}, subject ->
+          subject = put_in(subject, [locale, "q2", "text"], prompt)
 
-      assert [{"vo1", ^first}, {"vo2", _}, {"vo3", _}, {"vo4", _}] = opts
-      assert [{"o1", ^first}, {"o2", _}, {"o3", _}, {"o4", _}] = others
-    end
+          labels
+          |> Enum.with_index(1)
+          |> Enum.reduce(subject, fn {label, n}, acc ->
+            put_in(acc, [locale, "q2", "options", "vo#{n}", "text"], label)
+          end)
+        end
+      )
+
+    {:ok, digest} = CandidatePackage.validate(subject)
+    pin = %{c.pin | digest: digest}
+
+    assert PresentedQuestions.render(subject, pin, "en") ==
+             {:ok,
+              [
+                %{
+                  id: "q2",
+                  label: "Garden",
+                  options: [
+                    {"vo1", "Flower"},
+                    {"vo2", "Branch"},
+                    {"vo3", "Leaf"},
+                    {"vo4", "Root"}
+                  ]
+                },
+                %{
+                  id: "q1",
+                  label: "Test",
+                  options: [{"o1", "One"}, {"o2", "Two"}, {"o3", "Three"}, {"o4", "Four"}]
+                }
+              ]}
+
+    assert PresentedQuestions.render(subject, pin, "af") ==
+             {:ok,
+              [
+                %{
+                  id: "q2",
+                  label: "Tuin",
+                  options: [{"vo1", "Blom"}, {"vo2", "Tak"}, {"vo3", "Blaar"}, {"vo4", "Wortel"}]
+                },
+                %{
+                  id: "q1",
+                  label: "Toets",
+                  options: [{"o1", "Een"}, {"o2", "Twee"}, {"o3", "Drie"}, {"o4", "Vier"}]
+                }
+              ]}
   end
 
   test "complete means all rendered semantic question IDs have their own valid option; feedback is separate",
