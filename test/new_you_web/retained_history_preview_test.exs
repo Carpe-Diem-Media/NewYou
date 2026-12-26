@@ -38,6 +38,24 @@ defmodule NewYouWeb.RetainedHistoryPreviewTest do
     end
   end
 
+  test "first digital entry can be current in the named, keyboard-focusable history region" do
+    for {locale, caption, sources, choices} <- [
+          {"en", "Profile history", ["Digital assessment", "Declared profile"], ["Yes", "No"]},
+          {"af", "Profielgeskiedenis", ["Digitale assessering", "Verklaarde profiel"],
+           ["Ja", "Nee"]}
+        ] do
+      markup =
+        html(locale, [row(locale, :digital, "B", true), row(locale, :declared, "A", false)])
+
+      region = "[role=region][lang='#{locale}'][tabindex='0'][aria-label='#{caption}']"
+      assert [_region] = nodes(markup, "[role=region]")
+      assert texts(markup, "#{region} > table > caption") == [caption]
+      assert texts(markup, "#{region} tbody th[scope=row]") == ["B", "A"]
+      assert texts(markup, "#{region} tbody tr td:first-of-type") == sources
+      assert texts(markup, "#{region} tbody tr td:last-child") == choices
+    end
+  end
+
   test "no implicit choice is made even for one or several digital records" do
     first = row("en", :digital, "A", false)
 

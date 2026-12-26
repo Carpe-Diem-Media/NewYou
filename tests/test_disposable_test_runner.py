@@ -10,6 +10,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 CONTAINER_ID = "a" * 64
@@ -66,6 +67,15 @@ elif args[0] != "logs":
 """
 
 
+def free_loopback_port():
+    while True:
+        with socket.socket() as probe:
+            probe.bind(("127.0.0.1", 0))
+            port = probe.getsockname()[1]
+        if port >= 1024 and port not in (5432, 55432, 55433):
+            return port
+
+
 class DisposableTestRunnerTests(unittest.TestCase):
     def run_failure(self, mode, expected_status):
         with tempfile.TemporaryDirectory() as scratch:
@@ -77,9 +87,7 @@ class DisposableTestRunnerTests(unittest.TestCase):
             mise.write_text('#!/bin/sh\n[ "$*" = "exec -- mix check" ] || exit 92\necho "Result: 2 passed"\n')
             mise.chmod(0o700)
             observed = directory / "observed.json"
-            with socket.socket() as probe:
-                probe.bind(("127.0.0.1", 0))
-                port = probe.getsockname()[1]
+            port = free_loopback_port()
 
             handoff = ["--handoff-id", "b"*32] if mode in ("still-present", "unknown-cleanup") else []
             result = subprocess.run(
@@ -142,6 +150,16 @@ class DisposableTestRunnerTests(unittest.TestCase):
         self.assertEqual([CONTAINER_ID], removed)
 
     def test_failed_start_leaves_container_with_an_unverified_label_untouched(self):
-        expected, receipt, removed = self.run_failure("unknown-owner", 1)
-        self.assertEqual(expected + f"container={CONTAINER_ID}\n", receipt)
-        self.assertEqual([], removed)
+        getsockname = socket.socket.getsockname
+        for first_port in (None, 55432, 55433, 5432):
+            with self.subTest(first_port=first_port):
+                ports = [first_port] if first_port is not None else []
+
+                def candidate(probe):
+                    return ("127.0.0.1", ports.pop()) if ports else getsockname(probe)
+
+                with patch.object(socket.socket, "getsockname", candidate):
+                    expected, receipt, removed = self.run_failure("unknown-owner", 1)
+                self.assertFalse(ports)
+                self.assertEqual(expected + f"container={CONTAINER_ID}\n", receipt)
+                self.assertEqual([], removed)

@@ -12,37 +12,13 @@ if Mix.env() == :test do
     def call(conn, {locale, view}) do
       projected = PricingTransport.project(Plug.Conn.get_session(conn))
 
-      response =
-        conn
-        |> Plug.Conn.assign(:page_language, locale)
-        |> PricingTransport.render_view(AssessmentJourneyLive, %{
-          "assessment_locale" => locale,
-          "assessment_view" => view,
-          "assessment_anchor" => anchor(projected, locale, view)
-        })
-
-      # Preserve only the projected transport required by LiveView's runtime
-      # and diagnostics; never return original cookies, credentials or assigns.
-      %{
-        response
-        | assigns: %{live_module: AssessmentJourneyLive},
-          private: %{
-            phoenix_endpoint: Endpoint,
-            plug_session: projected,
-            plug_session_fetch: :done
-          },
-          params: %{},
-          body_params: %{},
-          query_params: %{},
-          query_string: "",
-          cookies: %{},
-          req_cookies: %{},
-          req_headers: [],
-          resp_cookies: %{},
-          resp_headers:
-            Enum.reject(response.resp_headers, fn {name, _} -> name == "set-cookie" end),
-          secret_key_base: nil
-      }
+      conn
+      |> Plug.Conn.assign(:page_language, locale)
+      |> PricingTransport.render_view(AssessmentJourneyLive, %{
+        "assessment_locale" => locale,
+        "assessment_view" => view,
+        "assessment_anchor" => anchor(projected, locale, view)
+      })
     end
 
     defp anchor(projected, locale, "assessment") do
@@ -66,6 +42,18 @@ if Mix.env() == :test do
     end
 
     def attempt(_, _, _), do: :error
+
+    # This discriminator only filters a tab's own display hint after a hard
+    # reload. It cannot identify an attempt or be used by any owner operation.
+    def notice_context(%{session_id: login}, locale) do
+      :hmac
+      |> :crypto.mac(
+        :sha256,
+        Endpoint.config(:secret_key_base),
+        "assessment-notice-page-v1:" <> login <> ":" <> locale
+      )
+      |> Base.url_encode64(padding: false)
+    end
 
     def notice_scope(%{session_id: login} = credentials, locale, sealed) do
       case attempt(credentials, locale, sealed) do

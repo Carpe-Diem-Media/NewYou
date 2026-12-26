@@ -42,9 +42,10 @@ defmodule NewYouWeb.AssessmentReportPreviewTest do
       readout = fragment(locale, :readout)
       ambiguous = fragment(locale, :ambiguous_readout)
 
-      assert text(readout, "section[lang='#{locale}'] h2, h3") == expected.headings
+      headings = "section[lang='#{locale}'] h2, section[lang='#{locale}'] h3"
+      assert text(readout, headings) == expected.headings
       assert text(readout, "section p") == []
-      assert text(ambiguous, "section[lang='#{locale}'] h2, h3") == expected.headings
+      assert text(ambiguous, headings) == expected.headings
       assert text(ambiguous, "section p") == [expected.ambiguous]
       assert text(ambiguous, "[role=status], [data-report-next-step]") == []
     end
