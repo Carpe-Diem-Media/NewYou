@@ -33,6 +33,50 @@ defmodule FP005Lab.NutritionTest do
     assert hd(kj.days).energy.value > hd(result.days).energy.value
   end
 
+  test "display units preserve the selected bilingual meals and round each fictional meal exactly" do
+    input = Catalogue.example(Editorial.example())
+    recipe_a = {"recipe-a", [300, 350, 280], [1255, 1464, 1172]}
+    recipe_b = {"recipe-b", [260, 410, 310], [1088, 1715, 1297]}
+
+    for locale <- ["en", "af"],
+        {excluded, odd, even} <- [
+          {[], recipe_a, recipe_b},
+          {["oats"], recipe_b, recipe_b}
+        ] do
+      localized = put_in(input.composition.locale, locale)
+
+      assert {:ok, kcal} =
+               Nutrition.compose(localized, %{unit: :kcal, excluded_ingredients: excluded})
+
+      assert {:ok, kj} =
+               Nutrition.compose(localized, %{unit: :kj, excluded_ingredients: excluded})
+
+      assert Map.delete(kcal, :days) === Map.delete(kj, :days)
+
+      assert Enum.map(kcal.days, & &1.day) == Enum.to_list(1..7)
+      assert Enum.map(kj.days, & &1.day) == Enum.to_list(1..7)
+
+      for {kcal_day, kj_day} <- Enum.zip(kcal.days, kj.days) do
+        {recipe, kcal_values, kj_values} = if rem(kcal_day.day, 2) == 0, do: even, else: odd
+
+        assert kcal_day.recipe == recipe
+        assert Map.drop(kcal_day, [:energy, :meals]) === Map.drop(kj_day, [:energy, :meals])
+
+        assert Enum.map(kcal_day.meals, &Map.delete(&1, :energy)) ===
+                 Enum.map(kj_day.meals, &Map.delete(&1, :energy))
+
+        assert Enum.map(kcal_day.meals, & &1.energy) ==
+                 Enum.map(kcal_values, &%{unit: :kcal, value: &1})
+
+        assert Enum.map(kj_day.meals, & &1.energy) ==
+                 Enum.map(kj_values, &%{unit: :kj, value: &1})
+
+        assert kcal_day.energy == %{unit: :kcal, value: Enum.sum(kcal_values)}
+        assert kj_day.energy == %{unit: :kj, value: Enum.sum(kj_values)}
+      end
+    end
+  end
+
   test "exclusions choose an approved substitute or report infeasibility" do
     input = Catalogue.example(Editorial.example())
 
@@ -65,6 +109,27 @@ defmodule FP005Lab.NutritionTest do
     end
 
     assert {:error, _} = Nutrition.compose(base, %{unit: :kj, excluded_ingredients: ["unknown"]})
+  end
+
+  for {locale, alternate_locale} <- [{"en", "af"}, {"af", "en"}] do
+    test "rotation keeps the original #{locale} week when the alternate is #{alternate_locale} only" do
+      base = Catalogue.example(Editorial.example())
+      [primary, alternate] = base.composition.catalogue
+
+      catalogue = [primary, %{alternate | locales: [unquote(alternate_locale)]}]
+
+      input =
+        put_in(base.composition, %{
+          base.composition
+          | locale: unquote(locale),
+            catalogue: catalogue
+        })
+
+      assert {:ok, original} = Catalogue.compose(input)
+      assert {:ok, week} = Nutrition.compose(input, %{unit: :kj, excluded_ingredients: []})
+      assert week.result == original.result
+      assert Enum.map(week.days, & &1.recipe) == List.duplicate(primary.id, 7)
+    end
   end
 
   test "seven days rotate approved meal sets, preserving exclusions and bilingual instructions" do
@@ -202,5 +267,44 @@ defmodule FP005Lab.NutritionTest do
     assert hd(hd(kj.days).meals).energy.value == 10
     assert kj.digest == week.digest
     assert Nutrition.project(kj, :kcal) == week
+  end
+
+  test "rotation preserves the authored primary and only delivers an exact approved recipe" do
+    fixture = Catalogue.example(Editorial.example())
+    primary = %{id: "recipe-a", version: "recipe-a-1"}
+    opts = %{unit: :kj, excluded_ingredients: [], meals: 4}
+
+    for preference <- [["recipe-a"], ["recipe-b"]] do
+      input = put_in(fixture.composition.preferred, preference)
+      assert {:ok, week} = Nutrition.compose(input, opts)
+
+      assert Enum.all?(week.provenance.basis.slots, &(Map.get(&1, :primary) == primary))
+
+      assert MapSet.new(Enum.map(week.days, &{&1.recipe, &1.version})) ==
+               MapSet.new([{"recipe-a", "recipe-a-1"}, {"recipe-b", "recipe-b-1"}])
+
+      reordered =
+        update_in(input.composition.slots, fn slots ->
+          Enum.map(Enum.reverse(slots), &%{&1 | options: Enum.reverse(&1.options)})
+        end)
+
+      assert {:ok, ^week} = Nutrition.compose(reordered, opts)
+    end
+  end
+
+  test "a matching recipe ID with another edition cannot use the nutrition table" do
+    base = Catalogue.example(Editorial.example())
+
+    candidate = %{
+      base
+      | recipes: Enum.map(base.recipes, &%{&1 | version: "other"}),
+        composition: %{
+          base.composition
+          | catalogue: Enum.map(base.composition.catalogue, &%{&1 | version: "other"})
+        }
+    }
+
+    assert {:error, :invalid_fixture} =
+             Nutrition.compose(candidate, %{unit: :kj, excluded_ingredients: []})
   end
 end

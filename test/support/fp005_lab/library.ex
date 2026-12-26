@@ -16,11 +16,9 @@ defmodule FP005Lab.Library do
           result: result
         } = delivery
       )
-      when token(subject) and token(right) and token(plan) and token(shared) and token(en) and
-             token(af) and is_list(result) and
-             result != [] do
-    {:ok,
-     %{delivery: delivery, restriction: :none, entries: %{}, fingerprints: %{}, evidence: []}}
+      when token(subject) and token(right) and token(plan) and token(shared) and
+             token(en) and token(af) and is_list(result) and result != [] do
+    {:ok, %{delivery: delivery, restriction: :none, entries: %{}, evidence: []}}
   end
 
   def new(_), do: {:error, :invalid_delivery}
@@ -53,17 +51,15 @@ defmodule FP005Lab.Library do
       when token(id) and period in [:daily, :weekly] and token(value) and is_function(owner, 1) do
     cond do
       not allowed?(state, actor, authority) -> {:error, :denied}
-      Map.get(state.fingerprints, id) == fingerprint(entry) -> {:ok, state}
-      Map.has_key?(state.entries, id) -> {:error, :conflict}
       not valid_entry?(entry) -> {:error, :invalid_entry}
-      true -> save(state, entry, owner)
+      true -> reconcile(state, entry, owner)
     end
   end
 
   def record(_, _, _, _, _), do: {:error, :invalid_entry}
 
   def restrict(state, :deleted),
-    do: %{state | restriction: :deleted, entries: %{}, fingerprints: %{}, evidence: []}
+    do: %{state | restriction: :deleted, entries: %{}, evidence: []}
 
   def restrict(%{restriction: :deleted} = state, :access), do: state
   def restrict(state, :access), do: %{state | restriction: :access}
@@ -86,32 +82,69 @@ defmodule FP005Lab.Library do
          (is_binary(entry.health_fact) and entry.health_fact != ""))
   end
 
-  defp save(state, entry, owner) do
-    case Map.fetch(entry, :health_fact) do
-      :error ->
-        put_entry(state, entry, false)
+  defp reconcile(state, %{health_fact: fact} = entry, owner) do
+    progress = Map.delete(entry, :health_fact)
 
-      {:ok, fact} ->
-        case owner.(fact) do
-          :accepted -> put_entry(state, entry, true)
-          _ -> {:error, :referral_failed}
-        end
+    case Map.get(state.entries, entry.id) do
+      nil ->
+        refer(state, progress, fact, owner, nil)
+
+      %{health_receipt: receipt} = saved ->
+        if Map.delete(saved, :health_receipt) == progress,
+          do: refer(state, progress, fact, owner, receipt),
+          else: {:error, :conflict}
+
+      _ ->
+        {:error, :conflict}
     end
   end
 
-  defp fingerprint(entry),
-    do: :crypto.hash(:sha256, :erlang.term_to_binary(entry, [:deterministic]))
+  defp reconcile(state, entry, owner) do
+    case Map.fetch(state.entries, entry.id) do
+      {:ok, ^entry} -> {:ok, state}
+      {:ok, _} -> {:error, :conflict}
+      :error -> refer(state, entry, nil, owner, nil)
+    end
+  end
+
+  # Only Health can compare the Health part of a retry. Progress never keeps the
+  # value or a derivative of it, and cannot treat a failed recheck as success.
+  defp refer(%{delivery: delivery} = state, entry, fact, owner, previous) do
+    operation = {:progress, delivery.subject, delivery.right, delivery.plan, entry.id}
+
+    case owner.({operation, entry.period, entry.value, fact}) do
+      {:ok, nil} when is_nil(fact) -> put_entry(state, entry, false)
+      {:ok, receipt} when is_binary(fact) -> accept_receipt(state, entry, receipt, previous)
+      {:error, :conflict} -> {:error, :conflict}
+      _ -> {:error, :referral_failed}
+    end
+  end
+
+  defp accept_receipt(state, entry, receipt, previous) do
+    case Ecto.UUID.cast(receipt) do
+      {:ok, ^receipt} when is_nil(previous) ->
+        put_entry(state, Map.put(entry, :health_receipt, receipt), true)
+
+      {:ok, ^receipt} when previous == receipt ->
+        {:ok, state}
+
+      {:ok, ^receipt} ->
+        {:error, :conflict}
+
+      _ ->
+        {:error, :referral_failed}
+    end
+  end
 
   defp put_entry(state, entry, referred?) do
     evidence =
       [{:progress_recorded, entry.id}] ++
-        if(referred?, do: [{:safety_referred, entry.id}], else: [])
+        if(referred?, do: [{:health_observation_accepted, entry.id}], else: [])
 
     {:ok,
      %{
        state
-       | entries: Map.put(state.entries, entry.id, Map.delete(entry, :health_fact)),
-         fingerprints: Map.put(state.fingerprints, entry.id, fingerprint(entry)),
+       | entries: Map.put(state.entries, entry.id, entry),
          evidence: state.evidence ++ evidence
      }}
   end

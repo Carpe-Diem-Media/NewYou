@@ -13,6 +13,7 @@ defmodule FP005Lab.EarlyElection do
       window: nil,
       review: nil,
       obligation: nil,
+      obligation_observed_at: nil,
       settlement: :unobserved,
       assessment: :preserved
     }
@@ -78,15 +79,26 @@ defmodule FP005Lab.EarlyElection do
          :prove_expiry,
          at
        )
-       when at >= expiry,
-       do:
-         {:ok,
-          %{state | obligation: {:refund_original_plan_allocation, state.order, state.allocation}}}
+       when at >= expiry do
+    obligation = {:refund_original_plan_allocation, state.order, state.allocation}
+    {:ok, Map.merge(state, %{obligation: obligation, obligation_observed_at: at})}
+  end
 
   defp transition(state, :prove_expiry, _), do: {:ok, state}
 
-  defp transition(%{obligation: obligation} = state, {:settlement_observed, obligation}, _)
-       when not is_nil(obligation), do: {:ok, %{state | settlement: :observed}}
+  defp transition(
+         %{obligation: obligation, obligation_observed_at: observed_at} = state,
+         {:settlement_observed, obligation},
+         at
+       )
+       when not is_nil(obligation) and is_integer(observed_at) and at >= observed_at,
+       do: {:ok, %{state | settlement: :observed}}
+
+  # Matching fixture identity cannot establish a settlement earlier than the
+  # first observed obligation or reconcile a historical missing timestamp.
+  defp transition(%{obligation: obligation}, {:settlement_observed, obligation}, _)
+       when not is_nil(obligation),
+       do: {:review, :timing_uncertain}
 
   defp transition(_, {:settlement_observed, _}, _), do: {:error, :foreign_or_missing_obligation}
   defp transition(_, _, _), do: {:error, :invalid_evidence}
