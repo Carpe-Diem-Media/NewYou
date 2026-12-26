@@ -22,13 +22,14 @@ defmodule FP005Lab.Coverage413Test do
     assert {:error, :infeasible} = Catalogue.compose(fixture)
   end
 
-  test "missing requested locale in both recipes is infeasible without fallback" do
+  test "missing requested locale rejects the catalogue and prevents fallback" do
     fixture = input()
     assert fixture.composition.locale == "en"
 
     catalogue = Enum.map(fixture.composition.catalogue, &%{&1 | locales: ["af"]})
     fixture = put_in(fixture.composition.catalogue, catalogue)
 
-    assert {:error, :infeasible} = Catalogue.compose(fixture)
+    assert {:error, :invalid_catalogue} = Catalogue.compose(fixture)
+    assert {:error, :infeasible} = FP005Lab.CompositionWell399.compose(fixture.composition)
   end
 end
