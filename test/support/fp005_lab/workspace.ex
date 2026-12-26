@@ -498,7 +498,8 @@ defmodule FP005Lab.Workspace do
   defp apply_command(%{status: status} = s, _, "revise", _)
        when status in [:ready, :invalidated, :unfulfillable, :generation_error, :delayed] do
     old =
-      Map.take(s, [
+      s
+      |> Map.take([
         :status,
         :request,
         :basis,
@@ -508,6 +509,7 @@ defmodule FP005Lab.Workspace do
         :food_pins,
         :food_approvals
       ])
+      |> Map.put(:failures, s.generation.failures)
 
     {:ok, %{s | status: :intake, request: nil, superseded: [old | s.superseded]}}
   end
@@ -521,7 +523,8 @@ defmodule FP005Lab.Workspace do
          %{"rating" => "concern"} = p
        )
        when version in [1, 2] do
-    with {:ok, held} <- apply_command(s, ctx, "safety_update", %{}),
+    with true <- available?(s, :purchased),
+         {:ok, held} <- apply_command(s, ctx, "safety_update", %{}),
          {:ok, %{outcome: :eligible_automated}} <-
            Protocol.current_locked(s.scope, s.owner, version, s.decision) do
       progress(held, ctx, p, held.changed_event)

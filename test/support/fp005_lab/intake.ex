@@ -38,7 +38,7 @@ defmodule FP005Lab.Intake do
 
   defp revised_inputs_allowed?(s, excluded) do
     not Enum.any?(s.superseded, fn previous ->
-      previous.status in [:delayed, :unfulfillable] and
+      (previous.status in [:delayed, :unfulfillable] or Map.get(previous, :failures, 0) > 0) and
         previous.meals == String.to_integer(s.draft.meals) and
         previous.excluded == excluded
     end)
