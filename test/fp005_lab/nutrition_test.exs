@@ -33,10 +33,10 @@ defmodule FP005Lab.NutritionTest do
     assert hd(kj.days).energy.value > hd(result.days).energy.value
   end
 
-  test "display units preserve the selected bilingual meals and round each fictional meal exactly" do
+  test "display units preserve the selected bilingual meals and round each USDA fixture meal exactly" do
     input = Catalogue.example(Editorial.example())
-    recipe_a = {"recipe-a", [300, 350, 280], [1255, 1464, 1172]}
-    recipe_b = {"recipe-b", [260, 410, 310], [1088, 1715, 1297]}
+    recipe_a = {"recipe-a", [169, 327, 221], [709, 1368, 925]}
+    recipe_b = {"recipe-b", [143, 393, 267], [597, 1644, 1117]}
 
     for locale <- ["en", "af"],
         {excluded, odd, even} <- [
