@@ -613,7 +613,8 @@ defmodule NewYouWeb.RegistrationControllerTest do
 
         assert LazyHTML.query(dom, "#registration-first-name-error[role=alert]")
                |> LazyHTML.text()
-               |> String.trim() == expected_copy("identity.registration.first_name.required", locale)
+               |> String.trim() ==
+                 expected_copy("identity.registration.first_name.required", locale)
 
         assert_registration_label_copy(
           html,
