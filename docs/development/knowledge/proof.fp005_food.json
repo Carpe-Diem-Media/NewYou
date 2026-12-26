@@ -6,7 +6,7 @@
     "WELL-435"
   ],
   "implementation_revision": {
-    "git_sha": "e9dd617cc0e5538ba48f38bbee6bb1d3137de0c0",
+    "git_sha": "918ccd0bea23bd79968be7caf28b3ab7c8b5fa9e",
     "semantics": "TEST-only ingestion, review, calculated meals, product discovery and current-use checks above the paid recovery experiment."
   },
   "authoritative_domain": "Plans & Nutrition owns the plan snapshot. FP005Lab.FoodDomain holds disposable evidence only.",
@@ -401,19 +401,19 @@
       "id": "local",
       "path": "test/support/fp005_lab/local.ex",
       "symbol": "defp with_servers",
-      "sha256": "fddfc4bda43652e9594ffd35bc90fd40f1d02d684efa497f39682fe4e377f163"
+      "sha256": "fe10ea80171a03f8c1154a47279e3ecb754fb94224ca25106699a2b18a2613ff"
     },
     {
       "id": "intake",
       "path": "test/support/fp005_lab/intake.ex",
       "symbol": "food_pins:",
-      "sha256": "f8c19cad1a743133459e66d384d5bec211f2dc1050c7d7bbf20e6f7824d52117"
+      "sha256": "87974b66b39519a88141b6d8d747ac2f5bd9f370404da58d8fa28ab13879160d"
     },
     {
       "id": "compose",
       "path": "test/support/fp005_lab/nutrition.ex",
       "symbol": "def compose(input,",
-      "sha256": "78f1a93ef6d9800eb42acb4f64dfb373d9b79b3b5a4377fb9ed858789af6f527"
+      "sha256": "ecb92df75df59c8ebec4d86697114a5c51ab995493292f159b6faad062a7bfa8"
     },
     {
       "id": "math",
@@ -424,14 +424,14 @@
     {
       "id": "workspace",
       "path": "test/support/fp005_lab/workspace.ex",
-      "symbol": "defp compose(s, ctx, preferred, scope",
-      "sha256": "818239a881edd835525c89150313301f74acc7947bf02d2ba903a09036b58925"
+      "symbol": "defp compose(s, ctx, cut, preferred, scope",
+      "sha256": "db9aef40ee61abc6d4d8b731ebdc4c09eec54564943a8502072ad625a9474b45"
     },
     {
       "id": "current",
       "path": "test/support/fp005_lab/workspace.ex",
-      "symbol": "defp current_basis",
-      "sha256": "818239a881edd835525c89150313301f74acc7947bf02d2ba903a09036b58925"
+      "symbol": "defp eligible_basis",
+      "sha256": "db9aef40ee61abc6d4d8b731ebdc4c09eec54564943a8502072ad625a9474b45"
     },
     {
       "id": "locking",
@@ -467,7 +467,7 @@
       "id": "browser",
       "path": "test/fp005_lab/workspace_browser.cjs",
       "symbol": "browser_food",
-      "sha256": "655b76290ba32c540c96a772d92ab0c85e29bbd19fd3001bf3a6beb84308ad1e"
+      "sha256": "55b2c1aeb8ba13446ee5c0149f50b6dffff45dc90d30dd9737f280af2e7f2442"
     },
     {
       "id": "food_source-test",
@@ -491,13 +491,13 @@
       "id": "nutrition-test",
       "path": "test/fp005_lab/nutrition_test.exs",
       "symbol": "only selected rows are pinned and missing facts cannot fall back to the menu",
-      "sha256": "ac3bc531a5f52207d049586516960cd03091f076488401c4fc0746b89cd5c159"
+      "sha256": "765dc17aa63e1c214473befca6c981da435b9999e0eb6e48f3e6d4ce8fc215d9"
     },
     {
       "id": "workspace-test",
       "path": "test/fp005_lab/workspace_test.exs",
       "symbol": "a paid participant uses the same published plan through reload, pause and withdrawal",
-      "sha256": "07c77ecbf2b92f2b1f7059e339463cd11e3e8abdb24f259a895c713165040362"
+      "sha256": "049d4eb7ef4c2534e365535e133b1726adcd7785acee5796bfefd6f4bde43e85"
     }
   ]
 }
