@@ -292,7 +292,7 @@ defmodule FP005Lab.EditorialWorkflow do
   end
 
   defp subject(s, "save", _, _), do: latest(s.editorial)
-  defp subject(_, "withdraw", _, e), do: current(e)
+  defp subject(_, "withdraw", params, e), do: Map.get(params, "target", current(e))
   defp subject(_, "execute", _, e), do: e.schedule.target
   defp subject(_, action, _, e) when action in ["restore_media", "revoke_media"], do: e.media.id
   defp subject(_, _, p, e), do: Map.get(p, "target", latest(e))
