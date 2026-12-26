@@ -92,6 +92,19 @@ defmodule FP005Lab.EditorialWorkflowTest do
     assert {:error, :ineligible} = EditorialWorkflow.command(s, @publisher, "publish", %{}, 32)
   end
 
+  test "withdrawal of a retained edition leaves the successor available and audits the target" do
+    s = ready() |> run(@publisher, "publish")
+    target = %{"target" => "shared-1"}
+    assert EditorialWorkflow.available?(s, "shared-1", 10)
+    retired = run(s, @publisher, "withdraw", target)
+    refute EditorialWorkflow.available?(retired, "shared-1", 10)
+    assert EditorialWorkflow.available?(retired, "shared-2", 10)
+    assert retired.editorial.current == s.editorial.current
+    assert retired.editorial.history == s.editorial.history
+    assert [%{action: "withdraw", target: "shared-1"} | _] = retired.editorial.audit
+    assert ^retired = run(retired, @publisher, "withdraw", target)
+  end
+
   test "withdrawal fences the scheduled predecessor and cannot resurrect a pin" do
     s = ready() |> run(@publisher, "schedule", %{"due" => 20}) |> run(@publisher, "withdraw")
     refute EditorialWorkflow.available?(s, "shared-1", 20)
