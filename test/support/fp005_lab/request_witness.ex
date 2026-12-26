@@ -45,10 +45,29 @@ defmodule NewYou.FP005Lab.RequestWitness do
   def close(_, _), do: {:error, :unavailable}
 
   def complete(
-        %__MODULE__{status: :open, attempts: attempts, binding: binding} = request,
+        %__MODULE__{binding: binding} = request,
         id,
-        {:success, binding, :current_authority, :plan, :available, :owner_consequence} = success
-      ) do
+        {:success, binding, :current_authority, :plan, :available, :owner_consequence} = evidence
+      )
+      when binding == @binding,
+      do: complete_bound(request, id, evidence)
+
+  def complete(
+        %__MODULE__{binding: {subject, right, grant, decision, digest} = binding} = request,
+        id,
+        {:success, binding, :current_authority, :plan, :available, :owner_consequence} = evidence
+      )
+      when is_binary(subject) and is_binary(right) and is_binary(grant) and is_binary(decision) and
+             is_binary(digest),
+      do: complete_bound(request, id, evidence)
+
+  def complete(_, _, _), do: {:error, :unavailable}
+
+  defp complete_bound(
+         %__MODULE__{status: :open, right: :held_unconsumed, attempts: attempts} = request,
+         id,
+         evidence
+       ) do
     case attempts do
       %{^id => :running} ->
         {:ok,
@@ -57,7 +76,7 @@ defmodule NewYou.FP005Lab.RequestWitness do
            | status: :fulfilled,
              right: :consumed_witness,
              attempts: Map.put(attempts, id, :succeeded),
-             success: {id, success}
+             success: {id, evidence}
          }}
 
       _ ->
@@ -65,8 +84,12 @@ defmodule NewYou.FP005Lab.RequestWitness do
     end
   end
 
-  def complete(%__MODULE__{status: :fulfilled, success: {id, success}} = request, id, success),
-    do: {:ok, request}
+  defp complete_bound(
+         %__MODULE__{status: :fulfilled, success: {id, evidence}} = request,
+         id,
+         evidence
+       ),
+       do: {:ok, request}
 
-  def complete(_, _, _), do: {:error, :unavailable}
+  defp complete_bound(_, _, _), do: {:error, :unavailable}
 end

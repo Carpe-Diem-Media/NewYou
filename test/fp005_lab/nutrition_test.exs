@@ -51,7 +51,9 @@ defmodule FP005Lab.NutritionTest do
       assert {:ok, kj} =
                Nutrition.compose(localized, %{unit: :kj, excluded_ingredients: excluded})
 
-      assert Map.delete(kcal, :days) === Map.delete(kj, :days)
+      assert Map.drop(kcal, [:days, :energy]) === Map.drop(kj, [:days, :energy])
+      assert kcal.energy == %{unit: :kcal, value: Enum.sum_by(kcal.days, & &1.energy.value)}
+      assert kj.energy == %{unit: :kj, value: Enum.sum_by(kj.days, & &1.energy.value)}
 
       assert Enum.map(kcal.days, & &1.day) == Enum.to_list(1..7)
       assert Enum.map(kj.days, & &1.day) == Enum.to_list(1..7)
@@ -125,9 +127,15 @@ defmodule FP005Lab.NutritionTest do
             catalogue: catalogue
         })
 
-      assert {:ok, original} = Catalogue.compose(input)
-      assert {:ok, week} = Nutrition.compose(input, %{unit: :kj, excluded_ingredients: []})
-      assert week.result == original.result
+      # Generic selection can omit the alternate. The paid catalogue still needs both locales.
+      slots = Enum.map(input.composition.slots, &Map.delete(&1, :primary))
+      assert {:ok, original} = FP005Lab.CompositionWell399.compose(%{input.composition | slots: slots})
+      assert Enum.map(original.result, & &1.option) == List.duplicate(primary.id, 7)
+      assert {:error, :invalid_catalogue} = Catalogue.compose(input)
+      assert {:error, :invalid_fixture} = Nutrition.compose(input, %{unit: :kj, excluded_ingredients: []})
+
+      approved = put_in(base.composition.forbidden, [alternate.id])
+      assert {:ok, week} = Nutrition.compose(approved, %{unit: :kj, excluded_ingredients: []})
       assert Enum.map(week.days, & &1.recipe) == List.duplicate(primary.id, 7)
     end
   end
