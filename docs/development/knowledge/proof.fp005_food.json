@@ -6,7 +6,7 @@
     "WELL-435"
   ],
   "implementation_revision": {
-    "git_sha": "e38b4196235af650e768ae269473b6f56fcbc69c",
+    "git_sha": "5fd3e8329a3b9f19fae77fc2d05766fbe930bc9e",
     "semantics": "TEST-only ingestion, review, calculated meals, product discovery and current-use checks above the paid recovery experiment."
   },
   "authoritative_domain": "Plans & Nutrition owns the plan snapshot. FP005Lab.FoodDomain holds disposable evidence only.",
@@ -407,7 +407,7 @@
       "id": "intake",
       "path": "test/support/fp005_lab/intake.ex",
       "symbol": "food_pins:",
-      "sha256": "c18401b0a441713b7971e296115de605c3bcf20790a4ff465aa5e061a87546b1"
+      "sha256": "a59d1f9cc47f5c6531965d1baa0d303adc353fbb9dbfebc93fbd83969f4e152b"
     },
     {
       "id": "compose",
@@ -425,13 +425,13 @@
       "id": "workspace",
       "path": "test/support/fp005_lab/workspace.ex",
       "symbol": "defp compose(s, ctx, cut, preferred, scope",
-      "sha256": "654fb84cb17755ce37793ca828bb11aebdbe276dc13d7e4a12a6274c2f9b8dc4"
+      "sha256": "37e94eddeead6eecc64eab1590e36af2f17e5913e7bedbb34147a3765267d09d"
     },
     {
       "id": "current",
       "path": "test/support/fp005_lab/workspace.ex",
       "symbol": "defp eligible_basis",
-      "sha256": "654fb84cb17755ce37793ca828bb11aebdbe276dc13d7e4a12a6274c2f9b8dc4"
+      "sha256": "37e94eddeead6eecc64eab1590e36af2f17e5913e7bedbb34147a3765267d09d"
     },
     {
       "id": "locking",
@@ -491,13 +491,13 @@
       "id": "nutrition-test",
       "path": "test/fp005_lab/nutrition_test.exs",
       "symbol": "only selected rows are pinned and missing facts cannot fall back to the menu",
-      "sha256": "765dc17aa63e1c214473befca6c981da435b9999e0eb6e48f3e6d4ce8fc215d9"
+      "sha256": "ffd97e3ae08fe17c20d1f9afbe46335ccb6c1049cd26a9eef33ca2023ee8ff33"
     },
     {
       "id": "workspace-test",
       "path": "test/fp005_lab/workspace_test.exs",
       "symbol": "a paid participant uses the same published plan through reload, pause and withdrawal",
-      "sha256": "049d4eb7ef4c2534e365535e133b1726adcd7785acee5796bfefd6f4bde43e85"
+      "sha256": "59b08fc8e0a5c23bbf9ffb5296169834d88c9a3810bc5503f465dbcac2256c74"
     }
   ]
 }
