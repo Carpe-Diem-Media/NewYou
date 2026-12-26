@@ -356,7 +356,8 @@ defmodule FP005Lab.Workspace do
       end)
 
     case result do
-      {:error, reason} when reason in [:unavailable, :write_failed, :conflict, :invalid_delivery] ->
+      {:error, reason}
+      when reason in [:unavailable, :write_failed, :conflict, :invalid_delivery] ->
         reconcile_browser_failure(ctx, version, id, reason)
 
       other ->

@@ -105,10 +105,12 @@ if System.get_env("FP005_WORKSPACE") == "1" do
             assert length(after_check) == length(before_check) + 1
             assert Enum.count(after_check, &(&1.value == "synthetic-b")) == 1
             event = Enum.find(after_check, &(&1.value == "synthetic-b"))
+
             assert {:ok, {entries, facts}} =
                      FP005Lab.WorkspaceStore.run(ctx, :read, fn state, _ ->
                        {:ok, {state.lifecycle.library.entries, state.facts}}
                      end)
+
             assert [%{health_receipt: receipt}] = Map.values(entries)
             assert receipt == event.id
             assert Enum.any?(facts, &(&1.kind == :action and &1.version == 8 and &1.receipt_id))

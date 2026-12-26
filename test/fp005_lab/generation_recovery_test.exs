@@ -144,21 +144,31 @@ if System.get_env("FP005_GENERATION") == "1" do
         assert {:ok, %{request: request}} = Workspace.view(ctx, :participant)
 
         fail_browser_write(ctx, 1, "LOCK TABLE fp005_initial_receipts IN SHARE MODE")
+
         assert {:ok, %{status: :ready, version: 2, request: ^request}} =
                  Workspace.view(ctx, :participant)
 
         fail_browser_write(ctx, 2, "LOCK TABLE fp005_fulfilments IN SHARE MODE")
+
         assert {:ok, %{status: :delayed, version: 3, request: ^request, days: []}} =
                  Workspace.view(ctx, :participant)
-        assert %{failures: 2, attempts: [%{outcome: :unavailable}, %{outcome: :unavailable}],
-                 alerts: [%{reason: :retry_exhausted, request: ^request}]} = generation(ctx)
+
+        assert %{
+                 failures: 2,
+                 attempts: [%{outcome: :unavailable}, %{outcome: :unavailable}],
+                 alerts: [%{reason: :retry_exhausted, request: ^request}]
+               } = generation(ctx)
+
         assert {:ok, :held} = HeldRight.observe(ctx.session, ctx.grant)
         assert {:ok, 0} = Ash.count(Receipt, authorize?: false)
         assert {:ok, 0} = Ash.count(NewYou.Entitlements.LabFulfilment, authorize?: false)
         assert {:ok, 4} = Workspace.resume_generation(ctx, 3, request)
         assert {:ok, 5} = act(ctx, 4, "generate")
         assert {:ok, %{status: :delivered, version: 5}} = Workspace.view(ctx, :participant)
-        assert {:ok, %{facts: facts}} = WorkspaceStore.run(ctx, :read, fn state, _ -> {:ok, state} end)
+
+        assert {:ok, %{facts: facts}} =
+                 WorkspaceStore.run(ctx, :read, fn state, _ -> {:ok, state} end)
+
         assert [%{version: 5, request: ^request}] = Enum.filter(facts, &(&1.kind == :delivery))
       end)
     end
@@ -207,16 +217,20 @@ if System.get_env("FP005_GENERATION") == "1" do
       assert {:ok, :blocked} =
                Repo.transact(fn ->
                  Repo.query!(lock)
-                 worker = Task.async(fn ->
-                   Ecto.Adapters.SQL.Sandbox.unboxed_run(Repo, fn ->
-                     Repo.query!("SET lock_timeout = '120ms'")
-                     try do
-                       act(ctx, version, "generate")
-                     after
-                       Repo.query!("RESET lock_timeout")
-                     end
+
+                 worker =
+                   Task.async(fn ->
+                     Ecto.Adapters.SQL.Sandbox.unboxed_run(Repo, fn ->
+                       Repo.query!("SET lock_timeout = '120ms'")
+
+                       try do
+                         act(ctx, version, "generate")
+                       after
+                         Repo.query!("RESET lock_timeout")
+                       end
+                     end)
                    end)
-                 end)
+
                  assert {:error, :unavailable} = Task.await(worker)
                  {:ok, :blocked}
                end)
