@@ -125,6 +125,18 @@ defmodule NewYou.FP004Lab.Protocol.ReassessmentMigration do
   end
 end
 
+defmodule NewYou.FP004Lab.Protocol.ScopeBindingMigration do
+  use Ecto.Migration
+
+  def change do
+    System.fetch_env!("NEWYOU_DISPOSABLE_TEST_ID")
+    alter table(:fp004_protocol_scopes) do
+      add :subject, :uuid
+      add :right, :uuid
+    end
+  end
+end
+
 defmodule NewYou.FP004Lab.Protocol.Fixture do
   alias Ecto.Adapters.SQL.Sandbox
   alias NewYou.{FP004Lab.Protocol, Repo}
@@ -139,6 +151,10 @@ defmodule NewYou.FP004Lab.Protocol.Fixture do
 
       result =
         Ecto.Migrator.up(Repo, 20_261_218_000_498, Protocol.ReassessmentMigration, log: false)
+
+      true = result in [:ok, :already_up]
+      result =
+        Ecto.Migrator.up(Repo, 20_261_226_000_498, Protocol.ScopeBindingMigration, log: false)
 
       true = result in [:ok, :already_up]
       :ok

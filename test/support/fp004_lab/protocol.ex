@@ -42,15 +42,30 @@ defmodule NewYou.FP004Lab.Protocol do
 
   def setup(scope, owner) do
     if @owners[scope] == owner and not is_nil(owner) do
-      transaction(fn -> create_scope(scope, owner) end)
+      transaction(fn -> create_scope(scope, owner, %{}) end)
     else
       {:error, :denied}
     end
   end
 
-  defp create_scope(scope, owner) do
+  # Workspace fixtures establish their subject/right association at setup.
+  def setup(scope, owner, {subject, right}) do
+    with true <- @owners[scope] == owner and not is_nil(owner),
+         {:ok, ^subject} <- Ecto.UUID.cast(subject),
+         {:ok, ^right} <- Ecto.UUID.cast(right) do
+      transaction(fn -> create_scope(scope, owner, %{subject: subject, right: right}) end)
+    else
+      _ -> {:error, :denied}
+    end
+  end
+
+  def setup(_, _, _), do: {:error, :denied}
+
+  defp create_scope(scope, owner, binding) do
     with {:ok, _} <-
-           Ash.create(Scope, %{scope: scope, owner: owner}, action: :setup, authorize?: false),
+           Ash.create(Scope, Map.merge(%{scope: scope, owner: owner}, binding),
+             action: :setup, authorize?: false
+           ),
          do: :ok
   end
 
@@ -193,12 +208,15 @@ defmodule NewYou.FP004Lab.Protocol do
   defp review_locked({subject, credentials}, {scope, owner, ver}, {op, previous, kind}, mode) do
     with {:ok, basis} <- FP004Lab.fixture_basis(subject, credentials),
          {:ok, s} <- locked(scope, owner),
+         true <- s.subject == subject and s.right == credentials.right,
          {:ok, existing} <- review_for(scope, op) do
       evidence = {op, subject, basis, scope, ver, previous, kind, mode}
       binding = :crypto.hash(:sha256, :erlang.term_to_binary(evidence, [:deterministic]))
       target = if mode == :recover, do: 2, else: ver
 
       complete_review(existing, s, {ver, target, owner, previous, mode}, {op, binding, kind})
+    else
+      error -> reject(error)
     end
   end
 

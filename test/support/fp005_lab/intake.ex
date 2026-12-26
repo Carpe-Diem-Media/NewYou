@@ -36,6 +36,14 @@ defmodule FP005Lab.Intake do
 
   def submit(_, _, _), do: {:error, :denied}
 
+  defp revised_inputs_allowed?(s, excluded) do
+    not Enum.any?(s.superseded, fn previous ->
+      previous.status in [:delayed, :unfulfillable] and
+        previous.meals == String.to_integer(s.draft.meals) and
+        previous.excluded == excluded
+    end)
+  end
+
   defp save_answer(ctx, parent, choice) do
     value = if choice == "d", do: "unknown", else: "present"
     observation = Map.put(Demo.observation_input(value), :field, :meals)
@@ -83,6 +91,8 @@ defmodule FP005Lab.Intake do
 
   defp evaluate(s, ctx) do
     with {:ok, kind, blocked} <- inputs(s, ctx, Map.fetch!(@cases, s.draft.choice)),
+         excluded = Enum.uniq(blocked ++ exclusions(s.draft.excluded)),
+         true <- revised_inputs_allowed?(s, excluded),
          {:ok, d} <-
            Protocol.reassess_fixture(
              {ctx.subject, ctx.health},
@@ -106,12 +116,15 @@ defmodule FP005Lab.Intake do
            decision: d.id,
            review_intent: Ecto.UUID.generate(),
            meals: String.to_integer(s.draft.meals),
-           excluded: Enum.uniq(blocked ++ exclusions(s.draft.excluded)),
+           excluded: excluded,
            generation: %{s.generation | failures: 0},
            request: request,
            food_pins: food_pins,
            facts: facts
        }}
+    else
+      false -> {:error, :denied}
+      {:error, _} = error -> error
     end
   end
 

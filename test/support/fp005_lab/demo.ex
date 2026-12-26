@@ -62,7 +62,7 @@ defmodule FP005Lab.Demo do
 
   defp open(recipient, right, grant, scope, owner, correction, amount) do
     {health, health_owner} = register_health(recipient.account_id, right.id)
-    :ok = Protocol.setup(scope, owner)
+    :ok = Protocol.setup(scope, owner, {recipient.account_id, right.id})
 
     :ok =
       Protocol.approve(scope, owner, 1, DateTime.add(DateTime.utc_now(), 7200))

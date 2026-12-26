@@ -135,6 +135,75 @@ if System.get_env("FP005_GENERATION") == "1" do
       end)
     end
 
+    test "browser delivery failures retain attempts and permit operator recovery" do
+      NewYou.Proof.P805.with_credential_fixture(fn ->
+        ctx = Demo.start()
+        assert {:ok, 1} = submit(ctx, 0, "")
+        assert {:ok, %{request: request}} = Workspace.view(ctx, :participant)
+
+        fail_browser_write(ctx, 1, "LOCK TABLE fp005_initial_receipts IN SHARE MODE")
+        assert {:ok, %{status: :ready, version: 2, request: ^request}} =
+                 Workspace.view(ctx, :participant)
+
+        fail_browser_write(ctx, 2, "LOCK TABLE fp005_fulfilments IN SHARE MODE")
+        assert {:ok, %{status: :delayed, version: 3, request: ^request, days: []}} =
+                 Workspace.view(ctx, :participant)
+        assert %{failures: 2, attempts: [%{outcome: :unavailable}, %{outcome: :unavailable}],
+                 alerts: [%{reason: :retry_exhausted, request: ^request}]} = generation(ctx)
+        assert {:ok, :held} = HeldRight.observe(ctx.session, ctx.grant)
+        assert {:ok, 0} = Ash.count(Receipt, authorize?: false)
+        assert {:ok, 0} = Ash.count(NewYou.Entitlements.LabFulfilment, authorize?: false)
+        assert {:ok, 4} = Workspace.resume_generation(ctx, 3, request)
+        assert {:ok, 5} = act(ctx, 4, "generate")
+        assert {:ok, %{status: :delivered, version: 5}} = Workspace.view(ctx, :participant)
+        assert {:ok, %{facts: facts}} = WorkspaceStore.run(ctx, :read, fn state, _ -> {:ok, state} end)
+        assert [%{version: 5, request: ^request}] = Enum.filter(facts, &(&1.kind == :delivery))
+      end)
+    end
+
+    test "revising delayed or unfulfillable inputs cannot evade their outcomes" do
+      NewYou.Proof.P805.with_credential_fixture(fn ->
+        delayed = Demo.start()
+        assert {:ok, 1} = submit(delayed, 0, "")
+        first = Ecto.UUID.generate()
+        second = Ecto.UUID.generate()
+        assert {:ok, 2} = Workspace.claim(delayed, 1, first)
+        assert {:ok, 3} = Workspace.finish_attempt(delayed, 2, first, :unavailable)
+        assert {:ok, 4} = Workspace.claim(delayed, 3, second)
+        assert {:ok, 5} = Workspace.finish_attempt(delayed, 4, second, :unavailable)
+        assert {:ok, 6} = act(delayed, 5, "revise")
+        assert {:error, :denied} = submit(delayed, 6, "")
+        assert {:ok, 7} = submit(delayed, 6, "oats")
+
+        infeasible = Demo.second_purchase()
+        assert {:ok, 1} = submit(infeasible, 0, "both")
+        assert {:ok, 2} = act(infeasible, 1, "generate")
+        assert {:ok, 3} = act(infeasible, 2, "revise")
+        assert {:error, :denied} = submit(infeasible, 3, "both")
+        assert {:ok, 4} = submit(infeasible, 3, "")
+        assert {:ok, 5} = act(infeasible, 4, "generate")
+      end)
+    end
+
+    defp fail_browser_write(ctx, version, lock) do
+      assert {:ok, :blocked} =
+               Repo.transact(fn ->
+                 Repo.query!(lock)
+                 worker = Task.async(fn ->
+                   Ecto.Adapters.SQL.Sandbox.unboxed_run(Repo, fn ->
+                     Repo.query!("SET lock_timeout = '120ms'")
+                     try do
+                       act(ctx, version, "generate")
+                     after
+                       Repo.query!("RESET lock_timeout")
+                     end
+                   end)
+                 end)
+                 assert {:error, :unavailable} = Task.await(worker)
+                 {:ok, :blocked}
+               end)
+    end
+
     defp assert_write_exhaustion(ctx, request) do
       first = Ecto.UUID.generate()
       second = Ecto.UUID.generate()
