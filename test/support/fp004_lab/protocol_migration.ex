@@ -86,6 +86,39 @@ defmodule NewYou.FP004Lab.Protocol.Migration do
   end
 end
 
+# Separate disposable migration: preserve already-migrated LAB receipts and
+# do not change the meaning of any original fixed-case row.
+defmodule NewYou.FP004Lab.Protocol.ReassessmentMigration do
+  use Ecto.Migration
+
+  def up do
+    System.fetch_env!("NEWYOU_DISPOSABLE_TEST_ID")
+
+    alter table(:fp004_protocol_decisions) do
+      add :review_operation, :text, null: false, default: "legacy"
+      add :review_binding, :binary
+    end
+
+    drop index(:fp004_protocol_decisions, [], name: :fp004_protocol_basis_index)
+
+    create unique_index(
+             :fp004_protocol_decisions,
+             [:scope, :version, :fixture_case, :context, :review_operation],
+             name: :fp004_protocol_basis_index
+           )
+
+    create unique_index(:fp004_protocol_decisions, [:scope, :review_operation],
+             name: :fp004_reassessment_operation,
+             where: "review_operation <> 'legacy'"
+           )
+
+    create constraint(:fp004_protocol_decisions, :fp004_reassessment_minimum,
+             check:
+               "(review_operation = 'legacy' AND review_binding IS NULL) OR (review_operation <> 'legacy' AND review_binding IS NOT NULL AND octet_length(review_binding) = 32)"
+           )
+  end
+end
+
 defmodule NewYou.FP004Lab.Protocol.Fixture do
   alias Ecto.Adapters.SQL.Sandbox
   alias NewYou.{FP004Lab.Protocol, Repo}
@@ -96,6 +129,11 @@ defmodule NewYou.FP004Lab.Protocol.Fixture do
 
     try do
       result = Ecto.Migrator.up(Repo, 20_261_218_000_002, Protocol.Migration, log: false)
+      true = result in [:ok, :already_up]
+
+      result =
+        Ecto.Migrator.up(Repo, 20_261_218_000_498, Protocol.ReassessmentMigration, log: false)
+
       true = result in [:ok, :already_up]
       :ok
     after

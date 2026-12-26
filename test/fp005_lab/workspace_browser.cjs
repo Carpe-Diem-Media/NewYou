@@ -34,6 +34,53 @@ let step = "launch";
       console.log("PASS: bilingual infeasible selection, preserved choices and revised delivery");
       return;
     }
+    if (process.env.FP005_CASE === "browser_repeat_concern") {
+      await page.goto(participant);
+      await page.selectOption("#choice", "a");
+      await act(page, "intake");
+      await act(page, "generate");
+      await act(page, "activate");
+
+      for (const [locale, period, count, label, receipt, hold, paused, active] of [
+        ["en", "daily", 1, "Day", "Safety change reported", "Safety review needed", "Paused", "Active"],
+        ["af", "weekly", 2, "Week", "Veiligheidsverandering aangemeld", "Veiligheidshersiening nodig", "Onderbreek", "Aktief"],
+      ]) {
+        if (locale === "af") await act(page, "switch_locale");
+        assert.equal(await page.locator("html").getAttribute("lang"), locale);
+        assert.equal(await page.locator(".status").innerText(), active);
+
+        await page.selectOption("#period", period);
+        await page.selectOption("#rating", "concern");
+        await act(page, "progress");
+        await page.reload();
+        step = "concern hold " + locale;
+        assert.equal(await page.locator(".status").innerText(), hold);
+        assert.equal(await page.locator(".day").count(), 0);
+
+        await act(page, "correct_observation");
+        await act(page, "recheck");
+        await page.reload();
+        step = "manual resume still required " + locale;
+        assert.equal(await page.locator(".status").innerText(), paused);
+        assert.equal(await page.locator('form[data-action="resume"]').count(), 1);
+
+        await act(page, "resume");
+        await page.reload();
+        step = "concern history " + locale;
+        assert.equal(await page.locator(".status").innerText(), active);
+        assert.equal(await page.locator(".day").count(), 7);
+        const rows = await page.locator('[aria-labelledby="progress-heading"] li').allTextContents();
+        assert.equal(rows.length, count);
+        const current = rows.map((row) => row.replace(/\s+/gu, " ").trim());
+        assert.equal(
+          current.filter((row) => row.startsWith(label + " ") && row.endsWith(receipt)).length,
+          1,
+        );
+      }
+
+      console.log("PASS: daily and weekly synthetic concern holds each require corrected manual resume");
+      return;
+    }
     if(process.env.FP005_CASE==="browser_routes"){
       await page.goto(participant);
       await page.selectOption('#choice','d');
@@ -88,6 +135,87 @@ let step = "launch";
       assert.equal(await page.locator('.day').count(),7);
       await act(page,'activate');
       console.log("PASS: two participants, independent assessment, delivery and refund");
+      return;
+    }
+    if (process.env.FP005_CASE === "browser_four_meals") {
+      await page.goto(participant);
+      await page.selectOption("#choice", "a");
+      await page.selectOption("#meals", "4");
+      await act(page, "intake");
+      await act(page, "generate");
+
+      // Exact synthetic quantities, asserted against both localized projections.
+      const shopping = [
+        [640, "diced apple", "appelblokkies"],
+        [400, "cooked beans", "gaar bone"],
+        [700, "cooked carrots", "gaar wortels"],
+        [360, "fully cooked chicken", "deurgaar hoender"],
+        [600, "cooked lentils in cooking water", "gaar lensies in kookwater"],
+        [720, "prepared oats", "voorbereide hawermout"],
+        [540, "sliced pear", "peerskyfies"],
+        [800, "baked potato", "gebakte aartappel"],
+        [1050, "cooked rice", "gaar rys"],
+        [450, "yogurt", "jogurt"],
+      ];
+
+      async function verifyWeek(locale, caption, labelColumn) {
+        step = "four-meal document language " + locale;
+        assert.equal(await page.locator("html").getAttribute("lang"), locale);
+        const days = await page.locator(".day").all();
+        assert.equal(days.length, 7);
+        step = "four meals per day " + locale;
+        for (const day of days) assert.equal(await day.locator("li").count(), 4);
+        step = "four-meal shopping list " + locale;
+        const summary = page.getByText(caption, { exact: true });
+        await summary.click();
+        assert.equal(
+          await summary.locator("xpath=..").locator("p").textContent(),
+          shopping.map((row) => row[0] + " g " + row[labelColumn]).join(", "),
+        );
+      }
+
+      await verifyWeek("en", "Shopping list", 1);
+      await act(page, "switch_locale");
+      await page.reload();
+      await verifyWeek("af", "Inkopielys", 2);
+      console.log("PASS: four meals per synthetic day and exact bilingual shopping quantities");
+      return;
+    }
+    if (process.env.FP005_CASE === "browser_stale_copy") {
+      await page.goto(participant);
+      const stale = await browser.newPage();
+
+      for (const [locale, message, unitLabel] of [
+        ["en", "Changes weren’t saved. Check the current version.", "kJ"],
+        ["af", "Nie gestoor nie. Gaan die huidige weergawe na.", "kcal"],
+      ]) {
+        if (locale === "af") await act(page, "switch_locale");
+        await stale.goto(participant);
+        assert.equal(await stale.locator("html").getAttribute("lang"), locale);
+        await act(page, "switch_unit");
+
+        // A normal second tab still holds the previous rendered version.
+        step = "stale intake response " + locale;
+        await stale.selectOption("#choice", "b");
+        const [res] = await Promise.all([
+          stale.waitForNavigation(),
+          stale.locator('form[data-action="intake"] button').click(),
+        ]);
+        assert.equal(res.status(), 409);
+        assert.equal(await stale.locator("html").getAttribute("lang"), locale);
+        step = "exact stale intake copy " + locale;
+        assert.equal(await stale.getByRole("status").innerText(), message);
+        step = "unchanged intake after stale response " + locale;
+        assert.equal(await stale.locator('form[data-action="intake"]').count(), 1);
+        assert.equal(
+          await stale.locator('form[data-action="switch_unit"] button').innerText(),
+          unitLabel,
+        );
+        await page.reload();
+        assert.equal(await page.locator('form[data-action="intake"]').count(), 1);
+      }
+
+      console.log("PASS: exact English and Afrikaans stale notice without advancing intake");
       return;
     }
     if(process.env.FP005_CASE==="browser_refund"){
@@ -181,7 +309,17 @@ let step = "launch";
     assert.equal(await page.locator('img').evaluate(img=>img.naturalWidth>0),true);
     await act(staff,'withdraw');
     await page.reload();
-    assert.equal(await page.locator('.day').count(),0);
-    console.log("PASS: bilingual publication, mobile journey, reload and withdrawal");
+    assert.equal(await page.locator('.day').count(),7);
+    assert.equal(await page.locator('#plan-heading').textContent(),'Voorbeeldweek');
+    await act(page,'pause');
+    await act(page,'resume');
+    await act(page,'switch_locale');
+    assert.equal(await page.locator('#plan-heading').textContent(),'Sample week');
+    console.log("PASS: purchased edition stays usable after unrelated successor withdrawal");
+    await staff.reload();
+    await act(staff,'revoke_media');
+    await page.reload();
+    assert.equal(await page.locator('.day, img').count(),0);
+    console.log("PASS: bilingual publication, retained purchase after withdrawal and loss of shared media rights");
   } finally {await browser.close();}
 })().catch(error=>{console.error("Browser failure at",step,error.name);process.exitCode=1;});

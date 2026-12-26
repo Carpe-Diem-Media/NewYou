@@ -122,6 +122,20 @@ defmodule NewYou.FP004Lab.Protocol.Decision do
       public? false
     end
 
+    create :reassess do
+      public? false
+
+      accept [
+        :scope,
+        :version,
+        :fixture_case,
+        :context,
+        :outcome,
+        :review_operation,
+        :review_binding
+      ]
+    end
+
     create :evaluate do
       public? false
       accept [:scope, :version, :fixture_case, :context, :outcome]
@@ -136,6 +150,8 @@ defmodule NewYou.FP004Lab.Protocol.Decision do
 
   attributes do
     uuid_primary_key :id
+    attribute :review_operation, :string, allow_nil?: false, default: "legacy", sensitive?: true
+    attribute :review_binding, :binary, sensitive?: true
     attribute :scope, :atom, allow_nil?: false
     attribute :version, :integer, allow_nil?: false
     attribute :fixture_case, :atom, allow_nil?: false
@@ -144,7 +160,7 @@ defmodule NewYou.FP004Lab.Protocol.Decision do
   end
 
   identities do
-    identity :basis, [:scope, :version, :fixture_case, :context]
+    identity :basis, [:scope, :version, :fixture_case, :context, :review_operation]
   end
 end
 
