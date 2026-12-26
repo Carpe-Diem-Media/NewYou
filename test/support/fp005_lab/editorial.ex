@@ -135,6 +135,17 @@ defmodule FP005Lab.Editorial do
       Map.has_key?(state.withdrawals, command) ->
         {:error, :invalid}
 
+      not is_nil(target) and target not in Map.values(state.withdrawals) and
+          Enum.any?(state.history, &(&1.shared == target)) and current_id(state) != target ->
+        retired = %{Map.fetch!(state.cuts, target) | current: false}
+
+        {:ok,
+         %{
+           state
+           | cuts: Map.put(state.cuts, target, retired),
+             withdrawals: Map.put(state.withdrawals, command, target)
+         }}
+
       current_id(state) != target or is_nil(target) ->
         {:error, :stale}
 

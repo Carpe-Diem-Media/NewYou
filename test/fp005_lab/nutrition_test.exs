@@ -129,13 +129,19 @@ defmodule FP005Lab.NutritionTest do
 
       # Generic selection can omit the alternate. The paid catalogue still needs both locales.
       slots = Enum.map(input.composition.slots, &Map.delete(&1, :primary))
-      assert {:ok, original} = FP005Lab.CompositionWell399.compose(%{input.composition | slots: slots})
+      assert {:ok, original} =
+               FP005Lab.CompositionWell399.compose(%{input.composition | slots: slots})
+
       assert Enum.map(original.result, & &1.option) == List.duplicate(primary.id, 7)
       assert {:error, :invalid_catalogue} = Catalogue.compose(input)
-      assert {:error, :invalid_fixture} = Nutrition.compose(input, %{unit: :kj, excluded_ingredients: []})
+
+      assert {:error, :invalid_fixture} =
+               Nutrition.compose(input, %{unit: :kj, excluded_ingredients: []})
 
       approved = put_in(base.composition.forbidden, [alternate.id])
+      approved = put_in(approved.composition.locale, unquote(locale))
       assert {:ok, week} = Nutrition.compose(approved, %{unit: :kj, excluded_ingredients: []})
+      assert week.result == original.result
       assert Enum.map(week.days, & &1.recipe) == List.duplicate(primary.id, 7)
     end
   end
