@@ -26,7 +26,7 @@ defmodule FP005Lab.Demo do
     {:ok, [grant]} = Commerce.open_plan_payment_consequences(purchase.id)
     {:ok, right} = Commerce.deliver_plan_payment_consequence(grant)
     {health, health_owner} = register_health(payer.account_id, right.id)
-    :ok = Protocol.setup(scope, owner)
+    :ok = Protocol.setup(scope, owner, {payer.account_id, right.id})
 
     :ok =
       Protocol.approve(scope, owner, 1, DateTime.add(DateTime.utc_now(), 7200))

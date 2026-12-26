@@ -16,7 +16,7 @@ if System.get_env("FP005_REASSESSMENT") == "1" do
       :ok = Sandbox.checkout(Repo, sandbox: false)
       subject = Fixture.subject()
       assert {:ok, _} = FP004Lab.write(subject.subject, subject.credentials, subject.input)
-      :ok = Protocol.setup(:scope_b, :owner_b)
+      :ok = Protocol.setup(:scope_b, :owner_b, {subject.subject, subject.credentials.right})
       :ok = Protocol.approve(:scope_b, :owner_b, 1, DateTime.add(DateTime.utc_now(), 3600))
       :ok = Protocol.activate(:scope_b, :owner_b, 1)
 
@@ -28,6 +28,17 @@ if System.get_env("FP005_REASSESSMENT") == "1" do
           :keep
         )
       end
+
+      other = Fixture.subject()
+      assert {:ok, _} = FP004Lab.write(other.subject, other.credentials, other.input)
+      assert {:error, :denied} =
+               Protocol.reassess_fixture(
+                 {other.subject, other.credentials},
+                 {:scope_b, :owner_b, 1},
+                 {Ecto.UUID.generate(), nil, :d},
+                 :keep
+               )
+      assert {:ok, []} = Protocol.history(:scope_b, :owner_b)
 
       op = Ecto.UUID.generate()
       assert {:ok, first} = review.(op, nil, :d)
