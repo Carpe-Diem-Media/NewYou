@@ -129,6 +129,7 @@ defmodule FP005Lab.NutritionTest do
 
       # Generic selection can omit the alternate. The paid catalogue still needs both locales.
       slots = Enum.map(input.composition.slots, &Map.delete(&1, :primary))
+
       assert {:ok, original} =
                FP005Lab.CompositionWell399.compose(%{input.composition | slots: slots})
 
