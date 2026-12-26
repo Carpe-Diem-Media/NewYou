@@ -776,14 +776,16 @@ defmodule FP005Lab.Workspace do
 
   defp transition(_, _, _, _), do: {:error, :denied}
 
-  defp progress(s, ctx, %{"rating" => rating} = input, referral) do
-    {period, day} =
-      case Map.get(input, "period", "daily") do
-        "weekly" -> {:weekly, Date.beginning_of_week(Date.utc_today())}
-        "daily" -> {:daily, Date.utc_today()}
-        _ -> {:invalid, Date.utc_today()}
-      end
+  defp progress_period(input) do
+    case Map.get(input, "period", "daily") do
+      "weekly" -> {:weekly, Date.beginning_of_week(Date.utc_today())}
+      "daily" -> {:daily, Date.utc_today()}
+      _ -> {:invalid, Date.utc_today()}
+    end
+  end
 
+  defp progress(s, ctx, %{"rating" => rating} = input, referral) do
+    {period, day} = progress_period(input)
     plan = Base.url_encode64(s.lifecycle.continuity.current, padding: false)
     id = if referral, do: "referral:#{referral}", else: plan
     entry = %{id: "#{id}:#{period}:#{Date.to_iso8601(day)}", period: period, value: rating}
