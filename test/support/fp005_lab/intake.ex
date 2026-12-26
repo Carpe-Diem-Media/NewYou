@@ -27,7 +27,7 @@ defmodule FP005Lab.Intake do
          {:ok, event} <- save_answer(ctx, s.answer, choice),
          {:ok, basis} <- FP004Lab.fixture_basis(ctx.subject, ctx.health) do
       saved = %{s | draft: draft, answer: event.id, basis: digest(basis), status: :intake}
-      if stage == "save", do: {:ok, saved}, else: evaluate(saved)
+      if stage == "save", do: {:ok, saved}, else: evaluate(saved, ctx)
     else
       _ -> {:error, :denied}
     end
@@ -47,17 +47,15 @@ defmodule FP005Lab.Intake do
     FP004Lab.save_intake(ctx.subject, ctx.health, input)
   end
 
-  defp evaluate(s) do
+  defp evaluate(s, ctx) do
     kind = Map.fetch!(@cases, s.draft.choice)
 
     with {:ok, d} <-
-           Protocol.evaluate(
-             s.scope,
-             s.owner,
-             s.protocol_version,
-             kind,
-             :not_requested,
-             s.decision
+           Protocol.reassess_fixture(
+             {ctx.subject, ctx.health},
+             {s.scope, s.owner, s.protocol_version},
+             {s.review_intent, s.decision, kind},
+             :keep
            ) do
       status = Map.fetch!(@routes, d.outcome)
       request = if status == :ready, do: Ecto.UUID.generate()
@@ -72,6 +70,7 @@ defmodule FP005Lab.Intake do
          s
          | status: status,
            decision: d.id,
+           review_intent: Ecto.UUID.generate(),
            meals: String.to_integer(s.draft.meals),
            excluded: if(s.draft.excluded == "", do: [], else: [s.draft.excluded]),
            request: request,
