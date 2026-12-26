@@ -602,7 +602,7 @@ defmodule FP005Lab.Workspace do
        %{
          s
          | lifecycle: life,
-           status: :active,
+           status: life.continuity.status,
            credit: :used,
            menus: Map.put(s.menus, next.plan, menus),
            history: [next.plan | s.history]
