@@ -13,7 +13,7 @@ const browser = await launch({ executablePath: process.env.CHROME_PATH || '/usr/
 let stage = 'login'
 try {
   for (const locale of ['en','af']) {
-    for (const [width, js] of [[320,false],[375,false],[1280,true]]) {
+    for (const [width, js] of [[320,false],[320,true],[375,false],[1280,true]]) {
       const ctx = await browser.createBrowserContext()
       try {
         stage = 'login'
@@ -21,12 +21,21 @@ try {
         await page.setViewport({width,height:800})
         await page.setJavaScriptEnabled(js)
         await page.setRequestInterception(true)
-        page.on('request', req => new URL(req.url()).origin === data.origin ? req.continue() : req.abort())
+        let signedIn = false, unexpectedWrites = 0
+        page.on('request', req => {
+          if (new URL(req.url()).origin !== data.origin) return req.abort()
+          if (signedIn && !['GET', 'HEAD'].includes(req.method())) {
+            unexpectedWrites++
+            return req.abort()
+          }
+          return req.continue()
+        })
         await page.goto(data.origin+'/login?locale='+locale)
         await page.type('input[name=email]', data.email)
         await page.type('input[name=password]', data.password)
         await Promise.all([page.waitForNavigation(),page.click('button[type=submit]')])
         assert.equal(page.url(), data.origin+'/session/protected')
+        signedIn = true
         stage = 'protected account link'
         const href = '/account/profile?locale='+locale
         const link = 'a[href="'+href+'"]'
@@ -117,6 +126,24 @@ try {
         await page.goForward()
         assert.equal(await page.$eval('nav [aria-current=page]', n => n.getAttribute('href')),'/account/security?locale='+locale)
         assert.equal(await page.$eval('main a', n => n.getAttribute('href')),'/session/manage?locale='+locale)
+
+        for (const [section, path] of [['profile', '/primary-email-change'], ['security', '/session/manage']]) {
+          stage = section + '-action-navigation'
+          const workspace = '/account/' + section + '?locale=' + locale
+          const destination = data.origin + path + '?locale=' + locale
+          const source = await page.goto(data.origin + workspace)
+          assert.equal(source.status(), 200)
+          assert.equal(page.url(), data.origin + workspace)
+          await assertAction(path)
+          const [arrival] = await Promise.all([page.waitForNavigation(), page.keyboard.press('Enter')])
+          assert.equal(arrival.status(), 200)
+          assert.equal(arrival.request().method(), 'GET')
+          assert.equal(arrival.request().redirectChain().length, 0)
+          assert.equal(arrival.url(), destination)
+          assert.equal(page.url(), destination)
+          assert.equal(await page.$eval('html', n => n.lang), locale)
+        }
+        assert.equal(unexpectedWrites, 0)
       } finally { await ctx.close() }
     }
   }
