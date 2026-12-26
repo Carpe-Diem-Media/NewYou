@@ -51,6 +51,16 @@ defmodule FP005Lab.ScreensTest do
     refute html =~ ~s(value="refund")
   end
 
+  test "a retained edition without a current publication offers ordinary use only" do
+    for credit <- [nil, %{id: "fictional-credit"}] do
+      html = FP005Lab.Screens.render(view(%{status: :active, published: false, credit: credit}))
+      assert html =~ ~s(value="progress")
+      assert html =~ ~s(value="pause")
+      refute html =~ ~s(value="reassess")
+      refute html =~ ~s(value="regenerate")
+    end
+  end
+
   test "editor exposes synthetic bilingual draft and publication actions" do
     html = FP005Lab.Screens.render(view(%{role: :editor, published: true, revision: 2}))
 

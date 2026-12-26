@@ -15,6 +15,7 @@ defmodule FP005Lab.Workspace do
     ContentCompatibility
   }
 
+  alias NewYou.Commerce.SyntheticCorrections
   alias NewYou.FP004Lab
   alias NewYou.FP004Lab.Protocol
 
@@ -22,9 +23,9 @@ defmodule FP005Lab.Workspace do
     workflow = EditorialWorkflow.new(ctx.purchase_id)
 
     WorkspaceStore.open(ctx, %{
+      purchase_id: ctx.purchase_id,
       scope: ctx.scope,
       owner: ctx.owner,
-      purchase_id: ctx.purchase_id,
       editorial: %{workflow.editorial | actors: ctx.staff},
       titles: workflow.titles,
       status: :intake,
@@ -63,26 +64,24 @@ defmodule FP005Lab.Workspace do
   # The Commerce fixture requires its own commit before Entitlements delivery.
   # Retry after a lost reply resumes the same effect without a second correction.
   def settle(ctx, version) do
-    alias NewYou.Commerce.SyntheticCorrections
-
-    with {:ok, v} <-
-           WorkspaceStore.run(ctx, version, fn s, _ -> prepare_settlement(s, ctx) end),
-         {:ok, id} <- WorkspaceStore.run(ctx, :read, fn s, _ -> {:ok, s.refund.effect} end),
-         {:ok, %{acknowledged_at: at}} when not is_nil(at) <- SyntheticCorrections.deliver(id) do
-      WorkspaceStore.run(ctx, v, fn
-        %{status: :settling, refund: %{effect: ^id}} = s, _ ->
-          {:ok, %{s | status: :refunded, entitlement: :closed}}
-
-        _, _ ->
-          {:error, :stale}
-      end)
+    with {:ok, prepared} <-
+           WorkspaceStore.run(ctx, version, fn s, _ -> prepare_settlement(s, ctx) end) do
+      confirm_settlement(ctx, prepared)
     end
   end
 
-  defp prepare_settlement(%{status: :refund_pending, entitlement: :held} = s, ctx)
-       when ctx.correction.fields.purchase_id == s.purchase_id and
-              ctx.correction.fields.source_id == s.purchase_id do
-    case NewYou.Commerce.SyntheticCorrections.observe_correction(ctx.correction) do
+  defp prepare_settlement(%{status: status, entitlement: :held} = s, ctx)
+       when status in [:refund_pending, :settling] and
+              ctx.correction.fields.purchase_id == s.purchase_id and
+              ctx.correction.fields.source_id == s.purchase_id and
+              ctx.grant == s.refund.grant do
+    if status == :settling, do: {:ok, s}, else: record_correction(s, ctx.correction)
+  end
+
+  defp prepare_settlement(_, _), do: {:error, :denied}
+
+  defp record_correction(s, correction) do
+    case SyntheticCorrections.observe_correction(correction) do
       {:ok, %{kind: :component_end, component: :plan, id: id, amount_minor: amount}}
       when amount == s.refund.amount_minor ->
         {:ok, %{s | status: :settling, refund: Map.put(s.refund, :effect, id)}}
@@ -92,8 +91,27 @@ defmodule FP005Lab.Workspace do
     end
   end
 
-  defp prepare_settlement(%{status: :settling} = s, _), do: {:ok, s}
-  defp prepare_settlement(_, _), do: {:error, :denied}
+  defp confirm_settlement(ctx, prepared) do
+    with {:ok, id} <- WorkspaceStore.run(ctx, :read, fn s, _ -> {:ok, s.refund.effect} end),
+         # Only the fixture can interrupt delivery. Request parameters never enter ctx.
+         false <- Map.get(ctx, :interrupt_after_prepare, false),
+         {:ok, %{acknowledged_at: at}} when not is_nil(at) <- SyntheticCorrections.deliver(id),
+         {:ok, _} = result <- close_refund(ctx, prepared, id) do
+      result
+    else
+      _ -> {:error, :delivery_unavailable}
+    end
+  end
+
+  defp close_refund(ctx, prepared, id) do
+    WorkspaceStore.run(ctx, prepared, fn
+      %{status: :settling, refund: %{effect: ^id}} = s, _ ->
+        {:ok, %{s | status: :refunded, entitlement: :closed}}
+
+      _, _ ->
+        {:error, :stale}
+    end)
+  end
 
   # Synthetic per-purchase counts only. No entry value or subject leaves this projection.
   def usage(ctx) do
@@ -174,6 +192,7 @@ defmodule FP005Lab.Workspace do
         locale: s.locale,
         unit: s.unit,
         status: s.status,
+        published: s.editorial.current != nil,
         deadline: s.election.window && elem(s.election.window, 1),
         corrected: s.corrected,
         days: [],
@@ -220,6 +239,7 @@ defmodule FP005Lab.Workspace do
     end
   end
 
+  # The purchased pin supplies the title after a later publication or withdrawal.
   defp participant_plan(base, s) do
     library = s.lifecycle.library
     edition = s.menus[s.lifecycle.continuity.current]
@@ -274,13 +294,13 @@ defmodule FP005Lab.Workspace do
 
   def command(ctx, role, v, %{"action" => action} = params)
       when is_integer(v) and role in [:participant, :editor, :reviewer, :publisher, :safety] do
-    WorkspaceStore.run(ctx, v, fn s, _ ->
+    WorkspaceStore.run(ctx, v, fn s, version ->
       # Older disposable snapshots acquire an intent inside the same atomic command.
       dispatch(
         role,
         action,
         Map.put_new_lazy(s, :review_intent, &Ecto.UUID.generate/0),
-        ctx,
+        Map.put(ctx, :write_version, version + 1),
         params
       )
     end)
@@ -462,7 +482,7 @@ defmodule FP005Lab.Workspace do
            generated_at: System.system_time(:second),
            facts: [
              fact(:attempt, s.request, Ecto.UUID.generate()),
-             fact(:delivery, s.request, id) | s.facts
+             Map.put(fact(:delivery, s.request, id), :version, ctx.write_version) | s.facts
            ],
            lifecycle: life,
            entitlement: {:consumed, id},
@@ -637,7 +657,7 @@ defmodule FP005Lab.Workspace do
        %{
          s
          | lifecycle: life,
-           status: :active,
+           status: life.continuity.status,
            credit: :used,
            menus: Map.put(s.menus, next.plan, menus),
            history: [next.plan | s.history]
@@ -669,9 +689,18 @@ defmodule FP005Lab.Workspace do
 
     with {:ok, life} <- Lifecycle.apply_action(s.lifecycle, :progress, params) do
       facts =
-        if life == s.lifecycle,
-          do: s.facts,
-          else: [fact(:action, s.request, Ecto.UUID.generate()) | s.facts]
+        if life == s.lifecycle do
+          s.facts
+        else
+          # A credit replacement has no initial receipt. Never borrow the consumed right's ID.
+          action =
+            Map.merge(fact(:action, s.request, Ecto.UUID.generate()), %{
+              receipt_id: life.library.delivery[:receipt_id],
+              version: ctx.write_version
+            })
+
+          [action | s.facts]
+        end
 
       {:ok, %{s | lifecycle: life, facts: facts}}
     end
