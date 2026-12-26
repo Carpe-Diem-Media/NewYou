@@ -383,15 +383,14 @@ defmodule FP005Lab.Workspace do
   defp reconcile_browser_failure(ctx, version, id, reason) do
     outcome = if reason in [:conflict, :invalid_delivery], do: :invariant, else: :unavailable
 
-    with {:ok, _} <-
-           WorkspaceStore.run(ctx, version, fn s, _ ->
-             with :ok <- eligible(s, ctx, :publication),
-                  {:ok, started} <- Generation.start(s, id) do
-               {:ok, Generation.finish(started, outcome)}
-             end
-           end) do
-      {:error, reason}
+    reconcile = fn s, _ ->
+      with :ok <- eligible(s, ctx, :publication),
+           {:ok, started} <- Generation.start(s, id) do
+        {:ok, Generation.finish(started, outcome)}
+      end
     end
+
+    with {:ok, _} <- WorkspaceStore.run(ctx, version, reconcile), do: {:error, reason}
   end
 
   defp dispatch(:participant, "switch_locale", s, _, _),
