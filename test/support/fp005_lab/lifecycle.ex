@@ -45,6 +45,15 @@ defmodule FP005Lab.Lifecycle do
         actor: actor,
         authority: authority,
         entry: entry,
+        referral: owner
+      }) when is_function(owner, 1) do
+    update(state, :library, Library.record(state.library, actor, authority, entry, owner))
+  end
+
+  def apply_action(state, :progress, %{
+        actor: actor,
+        authority: authority,
+        entry: entry,
         referral: referral
       })
       when referral in [:accepted, :rejected] do
