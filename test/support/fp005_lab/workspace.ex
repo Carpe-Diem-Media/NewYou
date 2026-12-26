@@ -342,6 +342,25 @@ defmodule FP005Lab.Workspace do
 
   def command(ctx, :commerce, v, %{"action" => "settle"}) when is_integer(v), do: settle(ctx, v)
 
+  def command(ctx, :participant, version, %{"action" => "generate"}) when is_integer(version) do
+    id = Ecto.UUID.generate()
+    write_ctx = Map.put(ctx, :write_version, version + 1)
+
+    result =
+      WorkspaceStore.run(ctx, version, fn s, _ ->
+        with {:ok, started} <- Generation.start(s, id),
+             do: execute(started, write_ctx, :compose)
+      end)
+
+    case result do
+      {:error, reason} when reason in [:unavailable, :write_failed, :conflict, :invalid_delivery] ->
+        reconcile_browser_failure(ctx, version, id, reason)
+
+      other ->
+        other
+    end
+  end
+
   def command(ctx, role, v, %{"action" => action} = params)
       when is_integer(v) and role in [:participant, :editor, :reviewer, :publisher, :safety] do
     WorkspaceStore.run(ctx, v, fn s, version ->
@@ -357,6 +376,22 @@ defmodule FP005Lab.Workspace do
   end
 
   def command(_, _, _, _), do: {:error, :invalid}
+
+  # The failed delivery rolled back its new attempt. Recreate it only at the
+  # same locked version and with current purchase and safety authority.
+  defp reconcile_browser_failure(ctx, version, id, reason) do
+    outcome = if reason in [:conflict, :invalid_delivery], do: :invariant, else: :unavailable
+
+    with {:ok, _} <-
+           WorkspaceStore.run(ctx, version, fn s, _ ->
+             with :ok <- eligible(s, ctx, :publication),
+                  {:ok, started} <- Generation.start(s, id) do
+               {:ok, Generation.finish(started, outcome)}
+             end
+           end) do
+      {:error, reason}
+    end
+  end
 
   defp dispatch(:participant, "switch_locale", s, _, _),
     do: {:ok, %{s | locale: toggle(s.locale)}}
@@ -516,12 +551,6 @@ defmodule FP005Lab.Workspace do
   defp apply_command(%{status: status, entitlement: :held} = s, ctx, "refund", _)
        when status in [:ready, :unfulfillable, :generation_error, :delayed, :generating],
        do: refund(s, ctx)
-
-  defp apply_command(%{status: :ready, entitlement: :held} = s, ctx, "generate", _) do
-    with {:ok, started} <- Generation.start(s, Ecto.UUID.generate()) do
-      execute(started, ctx, :compose)
-    end
-  end
 
   defp apply_command(%{lifecycle: life} = s, ctx, "repair", _) when not is_nil(life) do
     with :ok <- eligible_basis(s, ctx),

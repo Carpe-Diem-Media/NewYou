@@ -24,6 +24,7 @@ defmodule FP005Lab.Intake do
     with true <-
            stage in ["save", "submit"] and meals in ["3", "4"] and
              excluded in ["", "oats", "yogurt", "both"],
+         true <- stage == "save" or revised_inputs_allowed?(s, draft),
          {:ok, event} <- save_answer(ctx, s.answer, choice),
          {:ok, basis} <- FP004Lab.fixture_basis(ctx.subject, ctx.health) do
       saved = %{s | draft: draft, answer: event.id, basis: digest(basis), status: :intake}
@@ -34,6 +35,14 @@ defmodule FP005Lab.Intake do
   end
 
   def submit(_, _, _), do: {:error, :denied}
+
+  defp revised_inputs_allowed?(s, draft) do
+    not Enum.any?(s.superseded, fn previous ->
+      previous.status in [:delayed, :unfulfillable] and
+        previous.meals == String.to_integer(draft.meals) and
+        previous.excluded == exclusions(draft.excluded)
+    end)
+  end
 
   defp save_answer(ctx, parent, choice) do
     value = if choice == "d", do: "unknown", else: "present"
