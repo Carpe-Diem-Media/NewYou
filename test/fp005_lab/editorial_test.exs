@@ -131,7 +131,10 @@ defmodule FP005Lab.EditorialTest do
     assert retired.withdrawals["old-correction"] == "shared-1"
     assert {:ok, ^retired} = Editorial.withdraw(retired, "shared-1", "old-correction", @publisher)
     assert {:error, :stale} = Editorial.withdraw(retired, "shared-1", "another", @publisher)
-    assert {:error, :invalid} = Editorial.withdraw(retired, "shared-2", "old-correction", @publisher)
+
+    assert {:error, :invalid} =
+             Editorial.withdraw(retired, "shared-2", "old-correction", @publisher)
+
     assert state.current.shared == "shared-2"
     assert Enum.find(state.history, &(&1.shared == "shared-1")).current == false
   end
