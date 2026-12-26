@@ -112,7 +112,7 @@ defmodule FP005Lab.EditorialTest do
     assert {:error, :invalid} = Editorial.withdraw(withdrawn, nil, "w1", @publisher)
   end
 
-  test "correction and withdrawal require exact current target and replay converges" do
+  test "withdrawal targets an exact published edition and replay converges" do
     state = Editorial.example_state()
     assert {:error, :stale} = Editorial.withdraw(state, "wrong", "w1", @publisher)
     assert {:ok, withdrawn} = Editorial.withdraw(state, "shared-1", "w1", @publisher)
@@ -126,7 +126,12 @@ defmodule FP005Lab.EditorialTest do
     assert {:ok, state} = Editorial.approve(state, "shared-2", :af, @reviewer)
     assert {:ok, state} = Editorial.schedule(state, "shared-2", "shared-1", 20, @publisher)
     assert {:ok, state} = Editorial.execute(state, 20)
-    assert {:error, :stale} = Editorial.withdraw(state, "shared-1", "old-correction", @publisher)
+    assert {:ok, retired} = Editorial.withdraw(state, "shared-1", "old-correction", @publisher)
+    assert retired.current == state.current
+    assert retired.withdrawals["old-correction"] == "shared-1"
+    assert {:ok, ^retired} = Editorial.withdraw(retired, "shared-1", "old-correction", @publisher)
+    assert {:error, :stale} = Editorial.withdraw(retired, "shared-1", "another", @publisher)
+    assert {:error, :invalid} = Editorial.withdraw(retired, "shared-2", "old-correction", @publisher)
     assert state.current.shared == "shared-2"
     assert Enum.find(state.history, &(&1.shared == "shared-1")).current == false
   end
