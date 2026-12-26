@@ -28,7 +28,9 @@ FP005_JOINT=1 bash tools/disposable_test.sh 55592 -- mix test test/fp005_lab/joi
 FP005_WORKSPACE=1 FP005_CASE=fulfilment bash tools/disposable_test.sh 55592 -- mix test test/fp005_lab/fulfilment_postcommit_recovery_test.exs --seed 0
 FP005_PAID_BURST=1 bash tools/disposable_test.sh 55592 -- mix test test/fp005_lab/paid_burst_test.exs --seed 0
 FP005_DELETION=1 bash tools/disposable_test.sh 55592 -- mix test test/fp005_lab/paid_deletion_test.exs --seed 0
-FP005_GENERATION=1 bash tools/disposable_test.sh 55592 -- mix test test/fp005_lab/generation_recovery_test.exs --seed 0
+for proof in worker browser first_failure revision; do
+  FP005_GENERATION=1 bash tools/disposable_test.sh 55592 -- mix test test/fp005_lab/generation_recovery_test.exs --only "generation:$proof" --seed 0 || exit 1
+done
 FP004_POPULATED_RECEIPT=1 bash tools/disposable_test.sh 55592 -- mix test test/fp004_lab/protocol_populated_migration_test.exs --seed 0
 FP005_REASSESSMENT=1 bash tools/disposable_test.sh 55592 -- mix test test/fp004_lab/protocol_reassessment_test.exs --seed 0
 for scenario in primary routes reassessments publication edition recovery scoped_recovery health refund fulfilment purchases purchase_delivery_refund interruption usage replacement_usage replacement_delivered replacement_paused expiry race refund_race browser browser_infeasible browser_repeat_concern browser_routes browser_refund browser_stale_copy browser_four_meals browser_pair; do
