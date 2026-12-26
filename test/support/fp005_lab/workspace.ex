@@ -686,11 +686,26 @@ defmodule FP005Lab.Workspace do
     entry = %{id: "#{id}:#{period}:#{Date.to_iso8601(day)}", period: period, value: rating}
     entry = if referral, do: Map.put(entry, :health_fact, referral), else: entry
 
+    delivery_plan = s.lifecycle.library.delivery.plan
+
+    owner = fn
+      {{:progress, subject, right, ^delivery_plan, entry_id}, ^period, ^rating, ^referral}
+      when subject == ctx.subject and right == ctx.health.right and entry_id == entry.id and
+             not is_nil(referral) ->
+        {:ok, referral}
+
+      {{:progress, _, _, _, _}, _, _, nil} ->
+        {:ok, nil}
+
+      _ ->
+        {:error, :referral_failed}
+    end
+
     params = %{
       entry: entry,
       actor: ctx.subject,
       authority: %{right: ctx.health.right, purpose: true, access: true},
-      referral: :accepted
+      referral: owner
     }
 
     with {:ok, life} <- Lifecycle.apply_action(s.lifecycle, :progress, params) do

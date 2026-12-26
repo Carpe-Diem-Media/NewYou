@@ -31,7 +31,7 @@ defmodule NewYou.FP004Lab.Protocol.Scope do
 
     create :setup do
       public? false
-      accept [:scope, :owner]
+      accept [:scope, :owner, :subject, :right]
     end
 
     update :change do
@@ -50,6 +50,8 @@ defmodule NewYou.FP004Lab.Protocol.Scope do
     uuid_primary_key :id
     attribute :scope, :atom, allow_nil?: false
     attribute :owner, :atom, allow_nil?: false
+    attribute :subject, :uuid
+    attribute :right, :uuid
     attribute :withdrawals, :map, allow_nil?: false, default: %{}
     attribute :clock_floor, :utc_datetime_usec
     attribute :active_version, :integer
