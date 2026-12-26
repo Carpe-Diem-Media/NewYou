@@ -568,7 +568,7 @@ defmodule NewYou.FP004Lab.ExportObservation do
 
     create :record do
       public? false
-      accept [:admission_id, :kind, :outcome]
+      accept [:admission_id, :kind, :outcome, :sink_receipt_id]
     end
   end
 
@@ -581,6 +581,7 @@ defmodule NewYou.FP004Lab.ExportObservation do
   attributes do
     uuid_primary_key :id
     attribute :admission_id, :uuid, allow_nil?: false
+    attribute :sink_receipt_id, :uuid
     attribute :kind, :atom, allow_nil?: false, constraints: [one_of: [:initial, :resolution]]
 
     attribute :outcome, :atom,
