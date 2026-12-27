@@ -283,14 +283,11 @@ defmodule NewYou.FP004Lab do
           event -> event.version
         end
 
-      basis = {subject, a.generation, head, Enum.map(visible, & &1.id)}
-
-      token =
-        :sha256
-        |> :crypto.hash(:erlang.term_to_binary(basis))
-        |> Base.url_encode64(padding: false)
-
-      {:ok, visible, token, Enum.any?(history, &(&1.operation_id == operation))}
+      scope = digest({subject, a.generation, a.session_id, a.right_id, a.purpose_id})
+      revision = {head, Enum.map(visible, & &1.id)}
+      basis = Base.url_encode64(digest({scope, revision}), padding: false)
+      reserved? = Enum.any?(history, &(&1.operation_id == operation))
+      {:ok, visible, {basis, scope}, reserved?}
     else
       {:error, :denied} -> {:error, :denied}
       _ -> {:error, :unavailable}
