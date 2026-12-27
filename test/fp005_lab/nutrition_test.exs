@@ -111,7 +111,11 @@ defmodule FP005Lab.NutritionTest do
             catalogue: catalogue
         })
 
-      assert {:ok, original} = FP005Lab.CompositionWell399.compose(input.composition)
+      slots = Enum.map(input.composition.slots, &Map.delete(&1, :primary))
+
+      assert {:ok, original} =
+               FP005Lab.CompositionWell399.compose(%{input.composition | slots: slots})
+
       assert Enum.map(original.result, & &1.option) == List.duplicate(primary.id, 7)
       assert {:error, :invalid_catalogue} = Catalogue.compose(input)
 
