@@ -68,6 +68,33 @@ defmodule NewYou.FP004Lab.Migration do
              """
            )
 
+    create table(:fp004_lab_exports, primary_key: false) do
+      add :id, :uuid, primary_key: true
+      add :subject_id, :uuid, null: false
+      add :authority_id, references(:fp004_lab_authorities, type: :uuid), null: false
+      add :generation, :integer, null: false
+      add :credential_digest, :binary, null: false
+      add :expires_at, :utc_datetime_usec, null: false
+      add :state, :text, null: false
+      add :capability_digest, :binary
+      add :projection_digest, :binary
+      add :released_at, :utc_datetime_usec
+    end
+
+    create constraint(:fp004_lab_exports, :export_lifecycle,
+             check: """
+             CASE state
+               WHEN 'requested' THEN projection_digest IS NOT NULL AND capability_digest IS NULL AND released_at IS NULL
+               WHEN 'ready' THEN projection_digest IS NOT NULL AND capability_digest IS NOT NULL AND released_at IS NULL
+               WHEN 'released' THEN projection_digest IS NULL AND capability_digest IS NULL AND released_at IS NOT NULL
+               WHEN 'revoked' THEN projection_digest IS NULL AND capability_digest IS NULL AND released_at IS NULL
+               ELSE FALSE
+             END
+             AND (projection_digest IS NULL OR octet_length(projection_digest) = 32)
+             AND (capability_digest IS NULL OR octet_length(capability_digest) = 32)
+             """
+           )
+
     create table(:fp004_lab_representations, primary_key: false) do
       add :id, :uuid, primary_key: true
       add :subject_id, :uuid, null: false
@@ -192,7 +219,7 @@ defmodule NewYou.FP004Lab.Migration do
              source = 'synthetic_self_report' AND
              (activation_id IS NOT NULL) = (field IS NOT DISTINCT FROM 'conditional_detail') AND (
                (disposition = 'disposed' AND value IS NULL AND field IS NULL) OR
-               (disposition IN ('active', 'deferred', 'restricted') AND (
+               (disposition IN ('active', 'protected', 'deferred', 'restricted') AND (
                  (field IS NULL AND (value IS NULL OR value IN ('synthetic', 'synthetic-a', 'synthetic-b'))) OR
                  (field IS NOT NULL AND field IN (#{fields}) AND (
                    value IS NULL OR value IN ('negative', 'unknown', 'present') OR
@@ -206,7 +233,7 @@ defmodule NewYou.FP004Lab.Migration do
 
     create constraint(:fp004_lab_events, :fp004_lab_disposition,
              check: """
-             (disposition = 'active') = (disposition_version IS NULL) AND
+             (disposition IN ('active', 'protected')) = (disposition_version IS NULL) AND
              (disposition = 'disposed') = (disposed_at IS NOT NULL)
              """
            )

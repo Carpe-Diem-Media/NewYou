@@ -27,6 +27,40 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
       c
     end
 
+    for first <- [:hold, :policy] do
+      test "#{first} commits protection before the other decision and survives reply loss", c do
+        decisions = %{hold: fn -> hold(c) end, policy: fn -> set(c, :restricted, 1) end}
+        {first, rest} = Map.pop!(decisions, unquote(first))
+        [second] = Map.values(rest)
+        assert {:ok, [_]} = FP004Lab.history(c.subject, c.credentials)
+
+        assert {:reply_lost, :reply_lost} = OrderedRace.lose_replies(Authority, first, second)
+        assert %{disposition: :protected, value: "synthetic-a"} = stored(c)
+        assert {:ok, []} = FP004Lab.history(c.subject, c.credentials)
+        assert {:error, :denied} = FP004Lab.write(c.subject, c.credentials, c.input)
+        assert {:ok, :deferred} = FP004Lab.dispose(c.subject, c.owner, c.family, 2)
+        assert :ok = FP004Lab.release_hold(c.subject, c.owner, c.hold)
+        assert :ok = FP004Lab.dispose(c.subject, c.owner, c.family, 2)
+
+        assert {:ok, [_]} =
+                 FP004Lab.restricted_history(c.subject, c.owner, c.family, 2, c.purpose)
+      end
+    end
+
+    test "rolling back protection restores ordinary access and both owner decisions", c do
+      assert {:error, _} =
+               Ash.transact(Authority, fn ->
+                 assert {:ok, _} = hold(c)
+                 assert {:ok, 2} = set(c, :restricted, 1)
+                 assert {:ok, []} = FP004Lab.history(c.subject, c.credentials)
+                 {:error, "synthetic rollback"}
+               end)
+
+      assert {:ok, [_]} = FP004Lab.history(c.subject, c.credentials)
+      assert {:error, :denied} = FP004Lab.release_hold(c.subject, c.owner, c.hold)
+      assert :ok = dispose(c)
+    end
+
     test "a superseding policy ordered first denies the pending command and its replay", c do
       assert {{:ok, 2}, {:error, _}} =
                OrderedRace.run(Authority, fn -> set(c, :restricted, 1) end, fn -> dispose(c) end)

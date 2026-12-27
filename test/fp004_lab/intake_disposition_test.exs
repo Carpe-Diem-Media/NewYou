@@ -17,6 +17,28 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
       Map.merge(c, %{answer: answer, family: event.id, basis: Ecto.UUID.generate()})
     end
 
+    test "a hold without a policy excludes the answer before a waiting replay", c do
+      hold = fn ->
+        FP004Lab.place_hold(
+          c.subject,
+          c.owner,
+          c.family,
+          :fixture_review,
+          Ecto.UUID.generate(),
+          DateTime.add(DateTime.utc_now(), 1, :day)
+        )
+      end
+
+      assert {{:ok, id}, {:error, :denied}} =
+               OrderedRace.run(Authority, hold, fn -> save(c, c.answer) end)
+
+      assert {:ok, []} = FP004Lab.history(c.subject, c.credentials)
+      assert {:ok, %{fields: fields}} = FP004Lab.progress(c.subject, c.credentials, :standard)
+      assert fields.allergy == :missing
+      assert :ok = FP004Lab.release_hold(c.subject, c.owner, id)
+      assert {:error, :denied} = save(c, c.answer)
+    end
+
     test "a restricted answer cannot complete a resumed form or leak through a waiting retry",
          c do
       for field <- FP004Lab.Intake.required(:standard) -- [:allergy] do
@@ -35,6 +57,12 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
                  c.basis,
                  0
                )
+
+      assert {:ok, %{status: :partial, fields: fields}} =
+               FP004Lab.progress(c.subject, c.credentials, :standard)
+
+      assert fields.allergy == :missing
+      assert {:error, :denied} = save(c, c.answer)
 
       assert {:ok, {:error, _}} =
                OrderedRace.run(Authority, fn -> dispose(c) end, fn -> save(c, c.answer) end)
