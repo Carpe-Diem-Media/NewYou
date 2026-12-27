@@ -171,7 +171,9 @@ defmodule FP005Lab.Editorial do
   defp current_id(%{current: current}), do: current.shared
 
   defp eligible?(state, shared),
-    do: match?({:ok, _}, ContentCompatibility.pin(state.cuts[shared]))
+    do:
+      not Enum.any?(state.history, &(&1.shared == shared)) and
+        match?({:ok, _}, ContentCompatibility.pin(state.cuts[shared]))
 
   defp allowed?(state, %{id: id, role: role, scope: scope}, role),
     do: is_binary(id) and byte_size(id) > 0 and scope == state.item

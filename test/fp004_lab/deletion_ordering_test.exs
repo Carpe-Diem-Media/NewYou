@@ -132,6 +132,30 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
       assert {:ok, _} = write(c)
     end
 
+    test "cancelling deletion restores ordinary access only to the unheld sibling", c do
+      assert {:ok, held} = write(c)
+      other = %{c | input: %{c.input | operation_id: Ecto.UUID.generate()}}
+      assert {:ok, %{id: sibling}} = write(other)
+      assert {:ok, _} = request(c)
+      assert {:error, :denied} = FP004Lab.history(c.subject, c.credentials)
+
+      assert {:ok, _} =
+               FP004Lab.place_hold(
+                 c.subject,
+                 c.owner,
+                 held.id,
+                 :fixture_review,
+                 Ecto.UUID.generate(),
+                 DateTime.add(DateTime.utc_now(), 1, :day)
+               )
+
+      assert :ok = cancel(c)
+      assert %{state: :cancelled} = stored(c)
+      assert %{disposition: :protected, disposition_version: nil} = event(held.id)
+      assert {:ok, [%{id: ^sibling}]} = FP004Lab.history(c.subject, c.credentials)
+      assert {:error, :denied} = write(c)
+    end
+
     test "an execution ordered first after cutoff denies cancellation while work is pending", c do
       assert :ok = register(c)
       assert {:ok, _} = request(c)
