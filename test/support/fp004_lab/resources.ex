@@ -41,7 +41,11 @@ defmodule NewYou.FP004Lab.Authority do
         :reviewed_generation,
         :suppressed,
         :review_id,
-        :retired
+        :retired,
+        :purpose_active,
+        :used_purposes,
+        :closed_at,
+        :recovery_receipt
       ]
     end
   end
@@ -62,6 +66,16 @@ defmodule NewYou.FP004Lab.Authority do
     attribute :generation, :integer, allow_nil?: false, default: 1, public?: false
     attribute :reviewed_generation, :integer, allow_nil?: false, default: 0, public?: false
     attribute :review_id, :uuid, public?: false, sensitive?: true
+    attribute :purpose_active, :boolean, allow_nil?: false, default: true, public?: false
+
+    attribute :used_purposes, {:array, :uuid},
+      allow_nil?: false,
+      default: [],
+      public?: false,
+      sensitive?: true
+
+    attribute :closed_at, :utc_datetime_usec, public?: false
+    attribute :recovery_receipt, :uuid, public?: false, sensitive?: true
     attribute :retired, :boolean, allow_nil?: false, default: false, public?: false
     attribute :suppressed, :boolean, allow_nil?: false, default: false, public?: false
   end

@@ -14,6 +14,10 @@ defmodule NewYou.FP004Lab.Migration do
       add :generation, :integer, null: false
       add :reviewed_generation, :integer, null: false
       add :review_id, :uuid
+      add :purpose_active, :boolean, null: false
+      add :used_purposes, {:array, :uuid}, null: false
+      add :closed_at, :utc_datetime_usec
+      add :recovery_receipt, :uuid
       add :retired, :boolean, null: false
       add :suppressed, :boolean, null: false
     end
