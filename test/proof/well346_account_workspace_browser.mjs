@@ -56,10 +56,23 @@ try {
         assert.equal(await page.$eval('nav [aria-current=page]', n => n.getAttribute('href')),'/account/profile?locale='+locale)
         assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
         const assertAction = async path => {
-          if (width === 320) {
-            await page.evaluate(() => { document.documentElement.style.fontSize = '200%' })
-          }
           const selector = 'main a.ds-design-link'
+          if (width === 320) {
+            // The workspace uses pixel-based type tokens, independent of the root size.
+            const doubled = await page.$eval(selector + ' span', label => {
+              const size = node => parseFloat(getComputedStyle(node).fontSize)
+              const original = size(label)
+              const text = [...document.querySelectorAll('main p, main h1, main a span')]
+                .map(node => [node, size(node), parseFloat(getComputedStyle(node).lineHeight)])
+              document.documentElement.style.fontSize = '200%'
+              for (const [node, font, line] of text) {
+                node.style.fontSize = font * 2 + 'px'
+                if (Number.isFinite(line)) node.style.lineHeight = line * 2 + 'px'
+              }
+              return size(label) === original * 2
+            })
+            assert(doubled)
+          }
           const count = await page.$$eval('a[href],button,input,[tabindex]', nodes => nodes.length)
           for (let n = 0; n < count && !(await page.$eval(selector, el => el === document.activeElement)); n++) {
             await page.keyboard.press('Tab')
