@@ -76,6 +76,14 @@ defmodule FP005Lab.CatalogueTest do
       revise = fn item -> if item.id == id, do: %{item | version: version}, else: item end
       changed = update_in(fallback.recipes, &Enum.map(&1, revise))
       changed = update_in(changed.composition.catalogue, &Enum.map(&1, revise))
+
+      changed =
+        update_in(changed.composition.slots, fn slots ->
+          Enum.map(slots, fn slot ->
+            if slot.primary.id == id, do: put_in(slot.primary.version, version), else: slot
+          end)
+        end)
+
       assert {:error, :invalid_catalogue} = Catalogue.compose(changed)
 
       renewed = Map.put(approval, field, version)
@@ -88,30 +96,37 @@ defmodule FP005Lab.CatalogueTest do
     end
   end
 
-  test "the first option binds the primary even when preference selects the same recipe" do
+  test "authored primary remains fixed when unordered options are reversed" do
     input = Catalogue.example(snapshot())
-    [forward] = input.substitutions
-
-    reverse = %{
-      forward
-      | from: forward.to,
-        from_version: forward.to_version,
-        to: forward.from,
-        to_version: forward.from_version
-    }
-
     [slot | rest] = input.composition.slots
 
     swapped =
       put_in(input.composition.slots, [%{slot | options: Enum.reverse(slot.options)} | rest])
 
-    assert {:error, :invalid_catalogue} = Catalogue.compose(swapped)
+    assert {:ok, witness} = Catalogue.compose(input)
+    assert {:ok, ^witness} = Catalogue.compose(swapped)
 
-    approvals = [forward, reverse]
-    assert {:ok, first} = Catalogue.compose(%{input | substitutions: approvals})
-    assert {:ok, second} = Catalogue.compose(%{swapped | substitutions: approvals})
-    assert first.result == second.result
-    refute first.digest == second.digest
+    missing =
+      update_in(
+        input.composition.slots,
+        &List.update_at(&1, 0, fn slot ->
+          Map.delete(slot, :primary)
+        end)
+      )
+
+    assert {:error, :invalid_catalogue} = Catalogue.compose(missing)
+
+    [approval] = input.substitutions
+
+    reverse = %{
+      approval
+      | from: approval.to,
+        from_version: approval.to_version,
+        to: approval.from,
+        to_version: approval.from_version
+    }
+
+    assert {:error, :invalid_catalogue} = Catalogue.compose(%{swapped | substitutions: [reverse]})
   end
 
   test "hard exclusions take precedence and only approved equivalent substitutes are selectable" do
