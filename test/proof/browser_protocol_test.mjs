@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { completeNavigation } from './browser_protocol.mjs';
+import { runInNewContext } from 'node:vm';
+import { completeNavigation, waitForCompletedHistoryDocument } from './browser_protocol.mjs';
 
 test('a slow browser boot completes before the context command gets its normal deadline', async t => {
   const { createBrowserContext } = await import('./browser_protocol.mjs');
@@ -105,6 +106,48 @@ test('context loss without navigation still fails', async () => {
   await assert.rejects(
     completeNavigation(async () => { throw new Error('browser.context_lost'); }, loaded),
     { message: 'browser.navigation_timeout' }
+  );
+});
+
+function replayHistory(documents, observed) {
+  return async condition => {
+    for (const [pathname, readyState] of documents) {
+      observed.push([pathname, readyState]);
+      if (runInNewContext(condition, {location: {pathname}, document: {readyState}})) return true;
+    }
+    return false;
+  };
+}
+
+test('operator reconciliation waits for the restored privacy document before reopening', async () => {
+  const observed = [];
+  const frames = [
+    ['/dev/support/reconciliation', 'complete'],
+    ['/legal/privacy', 'interactive'],
+    ['/legal/privacy', 'complete'],
+  ];
+  assert.equal(await waitForCompletedHistoryDocument(replayHistory(frames, observed), '/legal/privacy'), true);
+  observed.push('reopened');
+  assert.deepEqual(observed, [...frames, 'reopened']);
+});
+
+test('operator reconciliation does not reopen after a wrong or unfinished history document', async () => {
+  const observed = [];
+  const frames = [
+    ['/legal/privacy', 'loading'],
+    ['/dev/support/reconciliation', 'complete'],
+  ];
+  await assert.rejects(async () => {
+    await waitForCompletedHistoryDocument(replayHistory(frames, observed), '/legal/privacy');
+    observed.push('reopened');
+  }, {message: 'browser.navigation_timeout'});
+  assert.deepEqual(observed, frames);
+});
+
+test('operator reconciliation keeps an existing protocol failure intact', async () => {
+  await assert.rejects(
+    waitForCompletedHistoryDocument(async () => { throw new Error('browser.protocol'); }, '/legal/privacy'),
+    {message: 'browser.protocol'}
   );
 });
 
