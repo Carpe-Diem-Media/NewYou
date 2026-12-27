@@ -43,6 +43,9 @@ defmodule FP005Lab.EvidenceTest do
 
     assert {:ok, ^expected} = projection(Enum.reverse(facts))
     assert {:error, :denied} = Evidence.export(facts, false, fn _ -> flunk() end)
+
+    assert {:ok, %{numerator: :unknown}} =
+             Evidence.export(Enum.reject(facts, &(&1.kind == :delivery)), true, &{:ok, &1})
   end
 
   test "records one delivery observation without turning payment or retry into Plan use" do
@@ -100,5 +103,65 @@ defmodule FP005Lab.EvidenceTest do
     assert {:ok, %{unknown: ["old"]}} = projection(observed)
     assert {:ok, %{unknown: [], actions: [], numerator: :unknown}} = projection(current)
     assert {:error, :denied} = Evidence.export(observed, false, fn _ -> flunk() end)
+  end
+
+  test "synthetic counts require an ordered delivery for every request" do
+    day = ~D[2026-12-19]
+    request = fact("r", :request, "r", day)
+    delivery = Map.put(fact("r", :delivery, "d", day), :version, 2)
+
+    assert {:ok, %{actions: [], numerator: 0, denominator: 1}} = projection([request, delivery])
+
+    other = fact("other", :request, "other", day)
+
+    assert {:ok, %{numerator: :unknown, denominator: :unknown}} =
+             projection([request, delivery, other])
+  end
+
+  test "conflicting versions of one delivery cannot certify usage in either order" do
+    day = ~D[2026-12-19]
+    request = fact("r", :request, "r", day)
+    delivery = Map.put(fact("r", :delivery, "d", day), :version, 2)
+    action = Map.merge(fact("r", :action, "use", day), %{receipt_id: "d", version: 4})
+
+    assert {:ok, %{numerator: 1, denominator: 1}} =
+             projection([request, delivery, delivery, action])
+
+    facts = [request, delivery, action, %{delivery | version: 5}]
+
+    for input <- [facts, Enum.reverse(facts)] do
+      assert {:ok, %{actions: [], unknown: ["use"], numerator: :unknown, denominator: :unknown}} =
+               projection(input)
+    end
+  end
+
+  test "only a later owner observation for the same request and receipt qualifies" do
+    day = ~D[2026-12-19]
+    request = %{kind: :request, request: "r", id: "r", day: day}
+    delivery = Map.merge(request, %{kind: :delivery, id: "d", version: 2})
+    action = Map.merge(request, %{kind: :action, id: "prior", receipt_id: "d", version: 4})
+    facts = [request, delivery, action, action]
+
+    assert {:ok, %{actions: ["prior"], unknown: [], numerator: 1, denominator: 1}} =
+             Evidence.export(facts, true, &{:ok, &1})
+
+    other = %{request | request: "other", id: "other"}
+    missing = %{action | id: "replacement", receipt_id: nil, day: Date.add(day, 1)}
+    unmatched = %{action | id: "wrong", receipt_id: "another"}
+    foreign = %{action | id: "foreign", request: "other"}
+    early = %{action | id: "early", version: 1}
+    undated = Map.delete(%{action | id: "unordered"}, :version)
+    all = [other, missing, missing, unmatched, foreign, early, undated | facts]
+
+    assert {:ok,
+            %{
+              actions: ["prior"],
+              unknown: ["early", "foreign", "replacement", "unordered", "wrong"],
+              numerator: :unknown,
+              denominator: :unknown
+            } = report} =
+             Evidence.export(all, true, &{:ok, &1})
+
+    assert {:ok, ^report} = Evidence.export(Enum.reverse(all), true, &{:ok, &1})
   end
 end

@@ -177,6 +177,10 @@ defmodule FP005Lab.Screens do
               value="progress"
             />
             <div class="field">
+              <label for="period">{t(@view, "Period", "Tydperk")}</label>
+              <select id="period" name="period"><option value="daily">
+                {t(@view, "Today", "Vandag")}
+              </option><option value="weekly">{t(@view, "This week", "Hierdie week")}</option></select>
               <label for="rating">{t(@view, "Your check-in", "Jou terugvoer")}</label><select
                 id="rating"
                 name="rating"
@@ -186,6 +190,14 @@ defmodule FP005Lab.Screens do
             </div>
             <button type="submit">{t(@view, "Save check-in", "Stoor terugvoer")}</button>
           </form>
+          <ul>
+            <li :for={entry <- Map.get(@view, :checkins, [])}>
+              {if entry.period == :daily, do: t(@view, "Day", "Dag"), else: t(@view, "Week", "Week")}
+              {List.last(String.split(entry.id, ":"))} · {if entry.value == "good",
+                do: t(@view, "Going well", "Dit gaan goed"),
+                else: t(@view, "Finding it hard", "Ek vind dit moeilik")}
+            </li>
+          </ul>
           <p class="meta">{t(@view, "Check-ins", "Terugvoerinskrywings")}: {@view.entries}</p>
         </section>
       </div>
@@ -193,6 +205,25 @@ defmodule FP005Lab.Screens do
         <section class="card" aria-labelledby="status-heading">
           <h2 id="status-heading">{t(@view, "Journey status", "Reisstatus")}</h2>
           <p><span class="status">{status(@view)}</span></p>
+          <div :if={@view.status == :wellness}>
+            <p>
+              {t(
+                @view,
+                "The sample decision offers general wellness only. Keep the unused plan right or request a plan refund. Acknowledging starts a single 336-hour window. When time runs out without a choice, a refund is due. The test clock and settlement run separately.",
+                "Die toetsbesluit bied slegs algemene welstand. Behou die ongebruikte planreg of versoek terugbetaling. Erkenning begin een tydperk van 336 uur. Sonder ’n keuse is terugbetaling by verstryking verskuldig. Die toetsklok en vereffening loop afsonderlik."
+              )}
+            </p>
+            <.action
+              :if={is_nil(Map.get(@view, :deadline))}
+              view={@view}
+              action="acknowledge"
+              label={t(@view, "Acknowledge options", "Erken keuses")}
+            />
+            <p :if={Map.get(@view, :deadline)}>
+              {t(@view, "Deadline", "Sperdatum")} {DateTime.from_unix!(@view.deadline)
+              |> DateTime.to_iso8601()}
+            </p>
+          </div>
           <form :if={@view.status == :intake} action="/" method="post" data-action="intake">
             <input type="hidden" name="token" value={@view.token} /><input
               type="hidden"
