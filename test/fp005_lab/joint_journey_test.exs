@@ -15,6 +15,22 @@ if System.get_env("FP005_JOINT") == "1" do
     setup_all do
       :ok = Fixture.migrate()
       :ok = Protocol.Fixture.migrate()
+      :ok = FP005Lab.ReceiptMigration.migrate()
+    end
+
+    test "two concurrent writers lose their replies and recover one initial receipt" do
+      Ecto.Adapters.SQL.Sandbox.unboxed_run(NewYou.Repo, fn ->
+        binding = {"subject", Ecto.UUID.generate(), "grant", "decision", "plan"}
+        record = fn -> FP005Lab.Receipt.record(binding) end
+
+        assert {:reply_lost, :reply_lost} =
+                 NewYou.FP004Lab.OrderedRace.lose_replies(FP005Lab.Receipt, record, record)
+
+        assert {:ok, id} = record.()
+        assert {:ok, ^id} = record.()
+        assert {:error, :conflict} = FP005Lab.Receipt.record(put_elem(binding, 4, "other"))
+        assert {:ok, ^id} = record.()
+      end)
     end
 
     test "one paid source crosses the current FP-004 handoff, composition and library" do
@@ -95,7 +111,21 @@ if System.get_env("FP005_JOINT") == "1" do
 
         {:ok, done} = Journey.finish(request, context, input, available, consequence)
         assert {:ok, ^done} = Journey.finish(done, context, input, available, consequence)
-        # A copied open value can finish again. This models no durable duplicate fence.
+        # Rebuild from the same evidence after losing the response.
+        {:ok, rebuilt} = Journey.admit(context, decision.id, input)
+        assert {:ok, recovered} = Journey.finish(rebuilt, context, input, available, consequence)
+        assert recovered.delivery.receipt_id == done.delivery.receipt_id
+        {:ok, rival} = Journey.admit(context, decision.id, changed)
+
+        assert {:error, :denied} =
+                 Journey.finish(
+                   rival,
+                   context,
+                   changed,
+                   {:available, rival.binding},
+                   {:owner_consequence, rival.binding}
+                 )
+
         assert {:ok, ^done} = Journey.finish(request, context, input, available, consequence)
         assert {:first, {:success, ^binding, _, _, _, _}} = done.request.success
         assert done.request.status == :fulfilled

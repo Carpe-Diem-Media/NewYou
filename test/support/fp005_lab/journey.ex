@@ -61,8 +61,10 @@ defmodule FP005Lab.Journey do
              state.request,
              :first,
              {:success, binding, :current_authority, :plan, :available, :owner_consequence}
-           ) do
+           ),
+         {:ok, receipt_id} <- FP005Lab.Receipt.record(binding) do
       delivery = %{
+        receipt_id: receipt_id,
         subject: subject,
         right: right,
         plan: digest,
