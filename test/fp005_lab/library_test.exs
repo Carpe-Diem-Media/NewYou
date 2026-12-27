@@ -94,6 +94,41 @@ defmodule FP005Lab.LibraryTest do
     assert {:ok, []} = Library.progress(state, "alice", authority())
   end
 
+  test "a changed Health fact reaches its owner and deletion clears the saved receipt" do
+    {:ok, original} = Library.new(delivery())
+    entry = %{id: "entry", period: :daily, value: "helpful", health_fact: "synthetic-a"}
+    receipt = "8ec55995-6e65-4f5b-8133-288117478682"
+    operation = {:progress, "alice", "right", "digest", "entry"}
+
+    owner = fn {^operation, :daily, "helpful", fact} ->
+      send(self(), {:owner_checked, fact})
+      if fact == "synthetic-a", do: {:ok, receipt}, else: {:error, :conflict}
+    end
+
+    assert {:ok, state} = Library.record(original, "alice", authority(), entry, owner)
+    assert_received {:owner_checked, "synthetic-a"}
+    saved = %{id: "entry", period: :daily, value: "helpful", health_receipt: receipt}
+
+    # The whole state is compared, so no Health value or digest can be retained.
+    assert state == %{
+             original
+             | entries: %{"entry" => saved},
+               evidence: [
+                 {:progress_recorded, "entry"},
+                 {:health_observation_accepted, "entry"}
+               ]
+           }
+
+    changed = %{entry | health_fact: "synthetic-b"}
+    assert {:error, :conflict} = Library.record(state, "alice", authority(), changed, owner)
+    assert_received {:owner_checked, "synthetic-b"}
+
+    deleted = Library.restrict(state, :deleted)
+    assert deleted == %{original | restriction: :deleted}
+    assert {:error, :denied} = Library.record(deleted, "alice", authority(), entry, owner)
+    refute_received {:owner_checked, _}
+  end
+
   test "restriction and deletion deny restored authority without creating access" do
     {:ok, state} = Library.new(delivery())
     restricted = Library.restrict(state, :access)

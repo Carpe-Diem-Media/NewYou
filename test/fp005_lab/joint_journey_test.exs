@@ -47,6 +47,8 @@ if System.get_env("FP005_JOINT") == "1" do
               nil,
               {:owner_consequence, put_elem(binding, 0, "foreign")},
               {:owner_consequence, put_elem(binding, 1, "sibling")},
+              {:owner_consequence, put_elem(binding, 2, "foreign-grant")},
+              {:owner_consequence, put_elem(binding, 3, "foreign-decision")},
               {:owner_consequence, put_elem(binding, 4, "other-plan")}
             ] do
           assert {:error, :denied} = Journey.finish(request, context, input, available, bad)
@@ -74,8 +76,28 @@ if System.get_env("FP005_JOINT") == "1" do
                    consequence
                  )
 
+        assert request.request.binding == binding
+
+        assert {:error, :denied} =
+                 Journey.finish(%{request | handoff: nil}, context, input, available, consequence)
+
+        assert {:error, :denied} =
+                 Journey.finish(
+                   %{
+                     request
+                     | request: %{request.request | binding: put_elem(binding, 2, "other")}
+                   },
+                   context,
+                   input,
+                   available,
+                   consequence
+                 )
+
         {:ok, done} = Journey.finish(request, context, input, available, consequence)
         assert {:ok, ^done} = Journey.finish(done, context, input, available, consequence)
+        # A copied open value can finish again. This models no durable duplicate fence.
+        assert {:ok, ^done} = Journey.finish(request, context, input, available, consequence)
+        assert {:first, {:success, ^binding, _, _, _, _}} = done.request.success
         assert done.request.status == :fulfilled
         delivery = done.delivery
         assert delivery.result == candidate.result and length(delivery.result) == 7

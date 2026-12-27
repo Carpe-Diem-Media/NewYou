@@ -12,9 +12,6 @@ defmodule FP005Lab.Journey do
 
   @scope :scope_impact
   @owner :owner_impact
-  @request {:request, :subject, :basis, :right, :receipt}
-  @success {:success, @request, :current_authority, :plan, :available, :owner_consequence}
-
   def admit(%{subject: subject, health: health, grant: grant} = context, decision, input) do
     ref = {:fixture_plans_reference, subject, :fixture_original_request}
 
@@ -24,14 +21,16 @@ defmodule FP005Lab.Journey do
          {:ok, probe} <-
            ContinuingHandoffProof.prepare(subject, health, @scope, @owner, 1, decision),
          {:ok, pending} <- PlanRequestWitness.admit(PlanRequestWitness.new(subject), ref),
-         {:ok, _} <- PlanRequestWitness.observe(pending, ref, :handoff, probe, health),
+         {:ok, observed} <- PlanRequestWitness.observe(pending, ref, :handoff, probe, health),
          {:ok, candidate} <- Catalogue.compose(input),
-         {:ok, request} <- RequestWitness.start(RequestWitness.new(@request), :first) do
+         binding = {subject, right, grant, decision, candidate.digest},
+         {:ok, request} <- RequestWitness.start(RequestWitness.new(binding), :first) do
       {:ok,
        %{
          request: request,
          probe: probe,
-         binding: {subject, right, grant, decision, candidate.digest},
+         binding: binding,
+         handoff: {binding, observed},
          delivery: nil
        }}
     else
@@ -48,11 +47,21 @@ defmodule FP005Lab.Journey do
       ) do
     {subject, right, grant, _, digest} = binding
 
-    with %{subject: ^subject, grant: ^grant} <- context,
+    with {^binding,
+          %PlanRequestWitness{
+            subject: ^subject,
+            refs: %{fixture_original_request: :handoff_observed}
+          }} <- state.handoff,
+         %{subject: ^subject, grant: ^grant} <- context,
          {:ok, ^right} <- held_source(context),
          {:ok, :fixture_match} <- state.probe.(subject, context.health),
          {:ok, %{digest: ^digest} = candidate} <- Catalogue.compose(input),
-         {:ok, request} <- RequestWitness.complete(state.request, :first, @success) do
+         {:ok, request} <-
+           RequestWitness.complete(
+             state.request,
+             :first,
+             {:success, binding, :current_authority, :plan, :available, :owner_consequence}
+           ) do
       delivery = %{
         subject: subject,
         right: right,

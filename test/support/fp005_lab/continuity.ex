@@ -77,7 +77,11 @@ defmodule FP005Lab.Continuity do
   def fail_benefit(_, _), do: {:error, :stale}
 
   def deliver_benefit(
-        %{benefit: :reserved, reservation: %{id: id, predecessor: predecessor}} = state,
+        %{
+          current: predecessor,
+          benefit: :reserved,
+          reservation: %{id: id, predecessor: predecessor}
+        } = state,
         id,
         successor,
         allowed
@@ -105,8 +109,7 @@ defmodule FP005Lab.Continuity do
 
   defp advance(state, predecessor, successor, allowed, operation) do
     cond do
-      not valid_delivery?(successor) or successor.subject != state.subject or
-          successor.right != state.right ->
+      not matching_delivery?(state, successor) ->
         {:error, :invalid_delivery}
 
       allowed != true ->
@@ -139,6 +142,11 @@ defmodule FP005Lab.Continuity do
              successors: Map.put(state.successors, predecessor, edge)
          }}
     end
+  end
+
+  defp matching_delivery?(state, successor) do
+    valid_delivery?(successor) and successor.subject == state.subject and
+      successor.right == state.right
   end
 
   defp eligible?(%{

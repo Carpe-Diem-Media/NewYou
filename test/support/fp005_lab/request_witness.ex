@@ -10,6 +10,12 @@ defmodule NewYou.FP005Lab.RequestWitness do
   defstruct binding: @binding, status: :open, right: :held_unconsumed, attempts: %{}, success: nil
 
   def new(@binding), do: %__MODULE__{}
+
+  def new({subject, right, grant, decision, digest} = binding)
+      when is_binary(subject) and is_binary(right) and is_binary(grant) and is_binary(decision) and
+             is_binary(digest),
+      do: %__MODULE__{binding: binding}
+
   def new(_), do: {:error, :unavailable}
 
   def start(%__MODULE__{status: :open, attempts: attempts} = request, id)
@@ -44,6 +50,15 @@ defmodule NewYou.FP005Lab.RequestWitness do
         {:success, binding, :current_authority, :plan, :available, :owner_consequence} = evidence
       )
       when binding == @binding,
+      do: complete_bound(request, id, evidence)
+
+  def complete(
+        %__MODULE__{binding: {subject, right, grant, decision, digest} = binding} = request,
+        id,
+        {:success, binding, :current_authority, :plan, :available, :owner_consequence} = evidence
+      )
+      when is_binary(subject) and is_binary(right) and is_binary(grant) and is_binary(decision) and
+             is_binary(digest),
       do: complete_bound(request, id, evidence)
 
   def complete(_, _, _), do: {:error, :unavailable}
