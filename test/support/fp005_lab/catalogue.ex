@@ -7,6 +7,8 @@ defmodule FP005Lab.Catalogue do
   alias FP005Lab.{CompositionWell399, ContentCompatibility}
 
   def example(snapshot) do
+    primary = %{id: "recipe-a", version: "recipe-a-1"}
+
     catalogue = [
       %{id: "recipe-a", version: "recipe-a-1", locales: ["en", "af"]},
       %{id: "recipe-b", version: "recipe-b-1", locales: ["en", "af"]}
@@ -44,7 +46,7 @@ defmodule FP005Lab.Catalogue do
         locale: "en",
         forbidden: [],
         preferred: ["recipe-a"],
-        slots: Enum.map(1..7, &%{id: &1, options: ["recipe-a", "recipe-b"]}),
+        slots: Enum.map(1..7, &%{id: &1, primary: primary, options: ["recipe-a", "recipe-b"]}),
         catalogue: catalogue
       }
     }
@@ -64,9 +66,13 @@ defmodule FP005Lab.Catalogue do
              byte_size(goal) > 0 do
     with {:ok, pin} <- ContentCompatibility.pin(snapshot),
          true <- valid_catalogue?(recipes, substitutions, composition, pin, version),
-         {:ok, witness} <- CompositionWell399.compose(composition) do
-      # The selector sorts all options, but the first authored option directs substitutions.
-      primaries = Map.new(composition.slots, &{&1.id, hd(&1.options)})
+         {:ok, witness} <-
+           CompositionWell399.compose(%{
+             composition
+             | slots: Enum.map(composition.slots, &Map.delete(&1, :primary))
+           }) do
+      # Primary identity is authored separately from the unordered candidate options.
+      primaries = Map.new(composition.slots, &{&1.id, &1.primary})
 
       canonical = %{
         input
@@ -101,7 +107,7 @@ defmodule FP005Lab.Catalogue do
        when is_list(recipes) and recipes != [] and is_list(substitutions) and is_list(catalogue) and
               is_list(slots) do
     valid_recipes?(recipes, pin) and valid_catalogue_items?(catalogue, recipes) and
-      valid_substitutions?(substitutions, recipes) and valid_slots?(slots, substitutions)
+      valid_substitutions?(substitutions, recipes) and valid_slots?(slots, substitutions, recipes)
   end
 
   defp valid_catalogue?(_, _, _, _, _), do: false
@@ -148,12 +154,17 @@ defmodule FP005Lab.Catalogue do
     end)
   end
 
-  defp valid_slots?(slots, substitutions) do
+  defp valid_slots?(slots, substitutions, recipes) do
+    versions = Map.new(recipes, &{&1.id, &1.version})
+
     Enum.all?(slots, fn
-      %{options: [primary | alternatives]} when is_list(alternatives) ->
-        Enum.all?(alternatives, fn alternative ->
-          Enum.any?(substitutions, &(&1.from == primary and &1.to == alternative))
-        end)
+      %{primary: %{id: primary, version: version} = authored, options: options} = slot
+      when map_size(slot) == 3 and map_size(authored) == 2 and is_list(options) ->
+        Map.fetch(versions, primary) == {:ok, version} and
+          Enum.all?(options, fn option ->
+            option == primary or
+              Enum.any?(substitutions, &(&1.from == primary and &1.to == option))
+          end)
 
       _ ->
         false
