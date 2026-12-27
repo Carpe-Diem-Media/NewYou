@@ -1,5 +1,15 @@
 defmodule NewYou.FP004Lab.Restart do
   @moduledoc false
+  def check_protocol do
+    System.fetch_env!("NEWYOU_DISPOSABLE_TEST_ID")
+    alias NewYou.FP004Lab.Protocol
+    :ok = Ecto.Adapters.SQL.Sandbox.checkout(NewYou.Repo, sandbox: false)
+    {:ok, %{state: :pending, id: id}} = Protocol.Audit.obligation(:scope_reverse, 2)
+    {:error, :denied} = Protocol.evaluate(:scope_reverse, :owner_reverse, 2, :a, :not_requested)
+    {:ok, %{obligation_id: ^id, event: :withdrawn}} = Protocol.Audit.reconcile(:scope_reverse, 2)
+    IO.puts("FP004_WITHDRAWAL_RESTART_OK")
+  end
+
   def check_export do
     System.fetch_env!("NEWYOU_DISPOSABLE_TEST_ID")
     alias NewYou.FP004Lab
