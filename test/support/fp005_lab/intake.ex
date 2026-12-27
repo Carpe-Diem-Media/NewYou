@@ -23,7 +23,8 @@ defmodule FP005Lab.Intake do
 
     with true <-
            stage in ["save", "submit"] and meals in ["3", "4"] and
-             excluded in ["", "oats", "yogurt"],
+             excluded in ["", "oats", "yogurt", "both"],
+         true <- stage == "save" or revised_inputs_allowed?(s, draft),
          {:ok, event} <- save_answer(ctx, s.answer, choice),
          {:ok, basis} <- FP004Lab.fixture_basis(ctx.subject, ctx.health) do
       saved = %{s | draft: draft, answer: event.id, basis: digest(basis), status: :intake}
@@ -34,6 +35,14 @@ defmodule FP005Lab.Intake do
   end
 
   def submit(_, _, _), do: {:error, :denied}
+
+  defp revised_inputs_allowed?(s, draft) do
+    not Enum.any?(s.superseded, fn previous ->
+      (previous.status in [:delayed, :unfulfillable] or Map.get(previous, :failures, 0) > 0) and
+        previous.meals == String.to_integer(draft.meals) and
+        previous.excluded == exclusions(draft.excluded)
+    end)
+  end
 
   defp save_answer(ctx, parent, choice) do
     value = if choice == "d", do: "unknown", else: "present"
@@ -72,12 +81,17 @@ defmodule FP005Lab.Intake do
            decision: d.id,
            review_intent: Ecto.UUID.generate(),
            meals: String.to_integer(s.draft.meals),
-           excluded: if(s.draft.excluded == "", do: [], else: [s.draft.excluded]),
+           excluded: exclusions(s.draft.excluded),
+           generation: %{s.generation | failures: 0},
            request: request,
            facts: facts
        }}
     end
   end
+
+  defp exclusions("both"), do: ["oats", "yogurt"]
+  defp exclusions(""), do: []
+  defp exclusions(value), do: [value]
 
   def return_intake(%{status: :professional_review} = s, ctx) do
     with true <- s.editorial.actors.safety == ctx.staff.safety,

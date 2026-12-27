@@ -28,9 +28,12 @@ FP005_JOINT=1 bash tools/disposable_test.sh 55592 -- mix test test/fp005_lab/joi
 FP005_WORKSPACE=1 FP005_CASE=fulfilment bash tools/disposable_test.sh 55592 -- mix test test/fp005_lab/fulfilment_postcommit_recovery_test.exs --seed 0
 FP005_PAID_BURST=1 bash tools/disposable_test.sh 55592 -- mix test test/fp005_lab/paid_burst_test.exs --seed 0
 FP005_DELETION=1 bash tools/disposable_test.sh 55592 -- mix test test/fp005_lab/paid_deletion_test.exs --seed 0
+for proof in worker browser first_failure revision; do
+  FP005_GENERATION=1 bash tools/disposable_test.sh 55592 -- mix test test/fp005_lab/generation_recovery_test.exs --only "generation:$proof" --seed 0 || exit 1
+done
 FP004_POPULATED_RECEIPT=1 bash tools/disposable_test.sh 55592 -- mix test test/fp004_lab/protocol_populated_migration_test.exs --seed 0
 FP005_REASSESSMENT=1 bash tools/disposable_test.sh 55592 -- mix test test/fp004_lab/protocol_reassessment_test.exs --seed 0
-for scenario in primary routes reassessments publication edition recovery scoped_recovery health refund fulfilment purchases purchase_delivery_refund interruption usage replacement_usage replacement_delivered replacement_paused expiry race refund_race browser browser_routes browser_refund browser_stale_copy browser_four_meals browser_pair; do
+for scenario in primary routes reassessments publication edition recovery scoped_recovery health refund fulfilment purchases purchase_delivery_refund interruption usage replacement_usage replacement_delivered replacement_paused expiry race refund_race browser browser_infeasible browser_repeat_concern browser_routes browser_refund browser_stale_copy browser_four_meals browser_pair; do
   browser=0
   case "$scenario" in browser*) browser=1;; esac
   FP005_WORKSPACE=1 FP005_CASE="$scenario" FP005_BROWSER="$browser" bash tools/disposable_test.sh 55592 -- mix test test/fp005_lab/workspace_test.exs --seed 0 || exit 1
@@ -44,3 +47,8 @@ The `reassessments` scenario revisits an earlier intake outcome and completes tw
 Usage counts a new progress entry only when its current receipt matches the request's delivery and the locked workspace version proves it came later. Replays of the same receipt agree on one version. Conflicting versions leave usage unknown. Calendar dates do not establish order. Replacement entries without a receipt remain unknown. The report keeps earlier confirmed actions and marks both rate fields unknown while any observation is unresolved. These are synthetic counts only.
 
 The burst test uses six workers and two purchases. Its timings describe this local run only. The deletion test exercises pending access refusal, cancellation, interrupted completion, replay and an owed refund. A completed deletion removes the private workspace snapshot. The disposable fixture retains a tombstone and separate receipt evidence. It does not define production retention periods or implement erasure across the full platform.
+
+
+To exercise infeasibility, select A and exclude both oats and yogurt. Neither fictional set can satisfy the request. No plan appears. Revise the choices to start a separate request or use the unused-right refund. The generation test interrupts one worker after its claim commits. A later worker completes real disposable fulfilment but exits without returning its reply; a separate reader reconciles the original persisted plan, receipt and entitlement consequence. Missing acknowledgement does not trigger a retry or another delivery. Two failed attempts exhaust the fixture budget and record an alert in the workspace. After a reset, the test blocks receipt and fulfilment inserts in turn. Each failed delivery rolls back before the worker records the failure against the same running claim. A second exhaustion keeps one alert for the request. Only the TEST worker interface can reconcile or resume processing. The test does not provision an operational queue, notification channel or real-world retry budget.
+
+Each TEST worker claim pins the shared content edition and both locale revisions. Publishing a different approved edition while a worker is away prevents that attempt from delivering it. This leaves the attempt unchanged for explicit reconciliation: the mismatch does not spend a retry, consume the held right, or create a delivery. A missing pin on a historical running claim cannot establish a match.

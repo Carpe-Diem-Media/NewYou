@@ -94,7 +94,9 @@ defmodule NewYou.Entitlements.LabFulfilment do
          {:ok, _} <- Ash.create(__MODULE__, attrs, action: :consume, authorize?: false) do
       :ok
     else
-      _ -> {:error, :conflict}
+      {:ok, %__MODULE__{}} -> {:error, :conflict}
+      {:error, :denied} -> {:error, :denied}
+      {:error, _} -> {:error, :unavailable}
     end
   end
 end
