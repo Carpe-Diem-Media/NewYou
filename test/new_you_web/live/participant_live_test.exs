@@ -4,7 +4,8 @@ defmodule NewYouWeb.ParticipantLiveTest do
 
   test "a direct visit renders the current English document title", %{conn: conn} do
     html = conn |> get("/dev/participant/health") |> html_response(200)
-    assert html =~ ~s(<html lang="en">)
+    document = LazyHTML.from_document(html)
+    assert document |> LazyHTML.query("html") |> LazyHTML.attribute("lang") == ["en"]
     assert html =~ ~r/<title[^>]*>Health profile<\/title>/
   end
 
