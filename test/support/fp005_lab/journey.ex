@@ -28,7 +28,10 @@ defmodule FP005Lab.Journey do
       {:ok,
        %{
          request: request,
-         probe: probe,
+         probe: fn
+           ^binding, credentials -> probe.(subject, credentials)
+           _, _ -> {:error, :denied}
+         end,
          binding: binding,
          handoff: {binding, observed},
          delivery: nil
@@ -54,7 +57,7 @@ defmodule FP005Lab.Journey do
           }} <- state.handoff,
          %{subject: ^subject, grant: ^grant} <- context,
          {:ok, ^right} <- held_source(context),
-         {:ok, :fixture_match} <- state.probe.(subject, context.health),
+         {:ok, :fixture_match} <- state.probe.(binding, context.health),
          {:ok, %{digest: ^digest} = candidate} <- Catalogue.compose(input),
          {:ok, request} <-
            RequestWitness.complete(
