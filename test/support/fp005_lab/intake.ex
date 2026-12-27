@@ -40,9 +40,19 @@ defmodule FP005Lab.Intake do
     not Enum.any?(s.superseded, fn previous ->
       (previous.status in [:delayed, :unfulfillable] or Map.get(previous, :failures, 0) > 0) and
         previous.meals == String.to_integer(s.draft.meals) and
-        previous.excluded == excluded
+        previous.excluded == excluded and not newer_assessment?(previous, s.assessment)
     end)
   end
+
+  # Only a fresh review of the same attempt can replace a failed ready request.
+  # Delayed and terminal outcomes still require different meal inputs.
+  defp newer_assessment?(
+         %{status: :ready, assessment: %{attempt: id, method: method, revision: prior}},
+         %{attempt: id, method: method, revision: current}
+       ),
+       do: current > prior
+
+  defp newer_assessment?(_, _), do: false
 
   defp save_answer(ctx, parent, choice) do
     value = if choice == "d", do: "unknown", else: "present"

@@ -190,6 +190,7 @@ if System.get_env("FP345_JOINT") == "1" do
         complete(ctx, a)
         fill_health(ctx)
         assert {:ok, 2} = Workspace.command(ctx, :participant, 1, intake("a"))
+        assert {:ok, %{request: original}} = Workspace.view(ctx, :participant)
         worker = Ecto.UUID.generate()
         assert {:ok, 3} = Workspace.claim(ctx, 2, worker)
         assert {:ok, _} = edit(ctx, a, 4, %{"q1" => "o2"})
@@ -198,11 +199,22 @@ if System.get_env("FP345_JOINT") == "1" do
         assert {:ok, 4} = Workspace.finish_attempt(ctx, 3, worker, :interrupted)
         assert {:ok, 5} = command(ctx, 4, "revise")
         assert {:error, _} = Workspace.command(ctx, :participant, 5, intake("a"))
+        assert {:error, _} = Assessment.attach(ctx, 5, a.id, 4)
         assert {:ok, 6} = Assessment.attach(ctx, 5, a.id, 5)
         assert {:ok, 7} = Workspace.command(ctx, :participant, 6, intake("a"))
         assert {:ok, 8} = command(ctx, 7, "generate")
         assert {:ok, %{days: [day | _], request: request}} = Workspace.view(ctx, :participant)
         assert length(day.meals) == 3
+        refute request == original
+        assert {:error, :denied} = Workspace.recover(ctx, original)
+        assert {:ok, receipt} = Workspace.recover(ctx, request)
+
+        assert edition(ctx, receipt).provenance.assessment == %{
+                 attempt: a.id,
+                 method: Map.take(a.binding, [:id, :version, :digest]),
+                 revision: 5
+               }
+
         assert {:ok, :withdrawn} = Temperament.withdraw_candidate(f.publisher, a.binding)
         # The owner rolls back the enclosing read when a pin has been withdrawn.
         assert {:error, :unavailable} = Workspace.view(ctx, :participant)
@@ -360,6 +372,9 @@ if System.get_env("FP345_JOINT") == "1" do
         assert {:ok, %{status: :unfulfillable, days: []}} = Workspace.view(ctx, :participant)
         assert_receipts(ctx, 0)
         assert {:ok, 8} = command(ctx, 7, "revise")
+        # The allergy already excludes oats. Naming both foods changes no effective input.
+        both = Map.put(intake("a"), "exclude", "both")
+        assert {:error, :denied} = Workspace.command(ctx, :participant, 8, both)
         assert {:ok, 9} = Workspace.command(ctx, :participant, 8, intake("a"))
         assert {:ok, 10} = command(ctx, 9, "generate")
         assert {:ok, %{request: request}} = Workspace.view(ctx, :participant)

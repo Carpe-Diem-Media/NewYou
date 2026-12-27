@@ -509,6 +509,7 @@ defmodule FP005Lab.Workspace do
         :food_pins,
         :food_approvals
       ])
+      |> pin_assessment(s.assessment)
       |> Map.put(:failures, s.generation.failures)
 
     {:ok, %{s | status: :intake, request: nil, superseded: [old | s.superseded]}}
