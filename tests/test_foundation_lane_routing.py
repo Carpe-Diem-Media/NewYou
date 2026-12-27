@@ -512,6 +512,22 @@ class TopologyTests(unittest.TestCase):
         self.assertEqual(["nightly-hardening.yml"], callers)
 
 
+    def test_foundation_full_provisions_pinned_beam_before_historical_tests(self):
+        workflow = (WORKFLOWS / "foundation-full.yml").read_text(encoding="utf-8")
+        setup_beam = (
+            "      - name: Set up Erlang and Elixir from .tool-versions\n"
+            "        uses: erlef/setup-beam@v1\n"
+            "        with:\n"
+            "          version-file: .tool-versions\n"
+            "          version-type: strict\n"
+        )
+        self.assertEqual(1, workflow.count(setup_beam))
+        self.assertLess(
+            workflow.index(setup_beam),
+            workflow.index("run: python tools/run_foundation_full_tests.py"),
+        )
+
+
 class NonExecutableDocumentationRoutingTests(unittest.TestCase):
     def test_exact_allowlist_and_pr236_regression(self):
         paths = ['AGENTS.md', '.devcore/README.md',
