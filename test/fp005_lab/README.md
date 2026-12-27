@@ -25,7 +25,7 @@ Run each row against a fresh database. The protocol scopes have single-use histo
 bash tools/disposable_test.sh 55592 -- mix test test/fp004_lab test/fp005_lab --seed 0
 FP005_JOINT=1 bash tools/disposable_test.sh 55592 -- mix test test/fp005_lab/joint_journey_test.exs --seed 0
 FP005_WORKSPACE=1 FP005_CASE=fulfilment bash tools/disposable_test.sh 55592 -- mix test test/fp005_lab/fulfilment_postcommit_recovery_test.exs --seed 0
-for scenario in primary edition recovery scoped_recovery health refund fulfilment purchases purchase_delivery_refund interruption usage replacement_usage replacement_delivered replacement_paused expiry race refund_race browser browser_refund browser_stale_copy browser_pair; do
+for scenario in primary edition recovery scoped_recovery health refund fulfilment purchases purchase_delivery_refund interruption usage replacement_usage replacement_delivered replacement_paused expiry race refund_race browser browser_refund browser_stale_copy browser_four_meals browser_pair; do
   browser=0
   case "$scenario" in browser*) browser=1;; esac
   FP005_WORKSPACE=1 FP005_CASE="$scenario" FP005_BROWSER="$browser" bash tools/disposable_test.sh 55592 -- mix test test/fp005_lab/workspace_test.exs --seed 0 || exit 1

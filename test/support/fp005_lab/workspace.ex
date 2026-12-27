@@ -35,6 +35,7 @@ defmodule FP005Lab.Workspace do
       decision: nil,
       protocol_version: 1,
       excluded: [],
+      meals: 3,
       superseded: [],
       basis: nil,
       entitlement: :held,
@@ -205,7 +206,8 @@ defmodule FP005Lab.Workspace do
   # The purchased pin supplies the title after a later publication or withdrawal.
   defp participant_plan(base, s) do
     library = s.lifecycle.library
-    menu = s.menus[s.lifecycle.continuity.current][s.unit]
+    edition = s.menus[s.lifecycle.continuity.current]
+    menu = edition[s.unit]
 
     days =
       for d <- menu,
@@ -213,11 +215,13 @@ defmodule FP005Lab.Workspace do
             day: d.day,
             meals: Enum.map(d.meals, & &1.name[s.locale]),
             methods: Enum.map(d.meals, & &1.method[s.locale]),
+            portions: Enum.map(d.meals, &quantities(&1.portions, s.locale)),
             energy: d.energy.value
           }
 
     Map.merge(base, %{
       days: days,
+      shopping: quantities(edition.shopping, s.locale),
       checkins: library.entries |> Map.values() |> Enum.sort_by(& &1.id),
       entries: map_size(library.entries),
       title: s.titles[library.delivery.pin.shared][s.locale],
@@ -226,6 +230,10 @@ defmodule FP005Lab.Workspace do
       safety_update: s.protocol_version == 1,
       credit: s.credit
     })
+  end
+
+  defp quantities(portions, locale) do
+    Enum.map_join(portions, ", ", fn p -> "#{p.grams} g #{p[locale]}" end)
   end
 
   # Only the test clock can supply an instant. Browser parameters never set time.
@@ -341,7 +349,10 @@ defmodule FP005Lab.Workspace do
     excluded = Map.get(params, "exclude", "")
     kind = if choice == "a", do: :a, else: :b
 
-    with true <- excluded in ["", "oats", "yogurt"],
+    meals = Map.get(params, "meals", "3")
+
+    with true <- meals in ["3", "4"],
+         true <- excluded in ["", "oats", "yogurt"],
          {:ok, _} <-
            FP004Lab.write(ctx.subject, ctx.health, Demo.observation_input("synthetic-" <> choice)),
          {:ok, basis} <- FP004Lab.fixture_basis(ctx.subject, ctx.health),
@@ -355,6 +366,7 @@ defmodule FP005Lab.Workspace do
          s
          | status: status,
            decision: d.id,
+           meals: String.to_integer(meals),
            excluded: if(excluded == "", do: [], else: [excluded]),
            basis: hash(basis),
            request: request,
@@ -365,7 +377,7 @@ defmodule FP005Lab.Workspace do
   end
 
   defp apply_command(%{status: :ready} = s, _, "revise", _) do
-    old = Map.take(s, [:request, :basis, :decision, :excluded])
+    old = Map.take(s, [:request, :basis, :decision, :excluded, :meals])
     {:ok, %{s | status: :intake, request: nil, superseded: [old | s.superseded]}}
   end
 
@@ -531,8 +543,14 @@ defmodule FP005Lab.Workspace do
     input = Catalogue.example(s.editorial.current)
     input = put_in(input.composition.preferred, [preferred])
 
-    with {:ok, kj} <- Nutrition.compose(input, %{unit: :kj, excluded_ingredients: s.excluded}),
-         {:ok, kcal} <- Nutrition.compose(input, %{unit: :kcal, excluded_ingredients: s.excluded}) do
+    with {:ok, kj} <-
+           Nutrition.compose(input, %{unit: :kj, excluded_ingredients: s.excluded, meals: s.meals}),
+         {:ok, kcal} <-
+           Nutrition.compose(input, %{
+             unit: :kcal,
+             excluded_ingredients: s.excluded,
+             meals: s.meals
+           }) do
       plan = hash({kj.digest, kj.days, s.titles[kj.pin.shared]})
 
       delivery = %{
@@ -543,7 +561,8 @@ defmodule FP005Lab.Workspace do
         result: kj.result
       }
 
-      {:ok, delivery, %{kj: kj.days, kcal: kcal.days}}
+      {:ok, delivery,
+       %{kj: kj.days, kcal: kcal.days, shopping: kj.shopping, provenance: kj.provenance}}
     end
   end
 

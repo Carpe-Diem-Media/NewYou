@@ -153,6 +153,7 @@ defmodule FP005Lab.Screens do
                 <li :for={{meal, index} <- Enum.with_index(day.meals)}>
                   <details :if={Map.has_key?(day, :methods)}>
                     <summary>{meal}</summary>
+                    <span :if={Map.has_key?(day, :portions)}>{Enum.at(day.portions, index)}</span>
                     <p>{Enum.at(day.methods, index)}</p>
                   </details>
                   <span :if={not Map.has_key?(day, :methods)}>{meal}</span>
@@ -162,6 +163,10 @@ defmodule FP005Lab.Screens do
             </article>
           </div>
         </section>
+        <details :if={Map.get(@view, :shopping)} class="card">
+          <summary>{t(@view, "Shopping list", "Inkopielys")}</summary>
+          <p>{@view.shopping}</p>
+        </details>
         <details :for={week <- Map.get(@view, :previous, [])} class="card">
           <summary>{t(@view, "Previous plan", "Vorige plan")}</summary>
           <ol>
@@ -245,6 +250,8 @@ defmodule FP005Lab.Screens do
                 {t(@view, "Option B", "Opsie B")}
               </option></select>
             </div>
+            <label for="meals">{t(@view, "Meals per day", "Maaltye per dag")}</label>
+            <select id="meals" name="meals"><option value="3">3</option><option value="4">4</option></select>
             <label for="exclude">{t(
               @view,
               "Exclude a sample ingredient",

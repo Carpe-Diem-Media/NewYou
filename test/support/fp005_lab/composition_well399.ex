@@ -91,7 +91,7 @@ defmodule FP005Lab.CompositionWell399 do
     do: Enum.all?(values, &token?/1) and length(values) == length(Enum.uniq(values))
 
   defp unique_tokens?(_), do: false
-  defp token?(value), do: is_binary(value) and value != "" and String.valid?(value)
+  defp token?(value), do: is_binary(value) and String.valid?(value) and String.trim(value) != ""
 
   defp select(basis) do
     catalogue = Map.new(basis.catalogue, &{&1.id, &1})
