@@ -41,6 +41,30 @@ defmodule NewYou.Temperament.UnitScoring do
 
   def score(_, _, _), do: @invalid
 
+  if Mix.env() == :test do
+    @doc """
+    Project the pinned neutral test policy's exact distribution. Each pair is
+    {axis units, total units}; keep the original denominator even for zero axes.
+    This is not a percentage of a participant or an interpretation.
+    """
+    @spec distribution(term(), term(), term()) ::
+            {:ok,
+             %{
+               raw: %{required(String.t()) => non_neg_integer()},
+               rank_groups: [MapSet.t(String.t())],
+               fractions: %{required(String.t()) => {non_neg_integer(), pos_integer()}}
+             }}
+            | {:error, :invalid_scoring_input}
+    def distribution(subject, pin, answers) do
+      with {:ok, %{raw: raw} = result} <- score(subject, pin, answers) do
+        # score/3 guarantees a complete, nonempty set of unit choices.
+        total = raw |> Map.values() |> Enum.sum()
+        shares = Map.new(raw, fn {axis, units} -> {axis, {units, total}} end)
+        {:ok, Map.put(result, :fractions, shares)}
+      end
+    end
+  end
+
   defp bounded_id?(id), do: is_binary(id) and byte_size(id) in 1..48
 
   defp count(questions, answers) do

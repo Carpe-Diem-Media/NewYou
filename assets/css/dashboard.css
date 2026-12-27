@@ -118,6 +118,7 @@ html:has(.desk__drawer[open]) { overflow: hidden; }
 }
 [data-theme=dark] .desk :focus-visible { outline-color: var(--surface); }
 
+.desk__split > :only-child { grid-column: 1 / -1; }
 .pricing-workspace {
   display: grid;
   min-width: 0;

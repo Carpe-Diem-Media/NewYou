@@ -10,7 +10,9 @@
     :if={@error_key}
     id="sign-in-error"
     role="alert"
-    class="max-w-prose text-design-body-sm leading-design-body-sm"
+    tabindex="-1"
+    autofocus
+    class="max-w-prose text-design-body-sm leading-design-body-sm focus:outline-2 focus:outline-offset-2 focus:outline-design-primary"
   >
     {Copy.text!(@error_key, @locale)}
   </p>
