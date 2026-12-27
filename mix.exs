@@ -112,7 +112,7 @@ defmodule NewYou.MixProject do
       {:ash_authentication, "== 5.0.0-rc.22"},
       {:tidewave, "== 0.9.2", only: [:dev]},
       {:ash_postgres, "== 2.16.0"},
-      {:ash, "== 3.42.1"},
+      {:ash, "== 3.43.0"},
       {:reactor, "== 1.0.8"},
       {:igniter, "~> 0.9.0", only: [:dev, :test]},
       {:usage_rules, "== 1.3.1", only: [:dev, :test], runtime: false},
