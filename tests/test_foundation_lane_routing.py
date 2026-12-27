@@ -31,9 +31,10 @@ class ApplicationAndEngineeringRoutingTests(unittest.TestCase):
 
     def test_acer_pilot_cannot_dispatch_from_a_push_or_run_recovery_on_acer(self):
         caller = (WORKFLOWS / "acer-benchmark.yml").read_text()
-        self.assertIn("on:\n  workflow_call:", caller)
-        self.assertNotIn("  pull_request:", caller)
-        self.assertIn("github.event_name == 'pull_request'", caller)
+        self.assertIn("on:\n  pull_request:\n    branches: [main]", caller)
+        self.assertNotIn("  workflow_call:", caller)
+        self.assertIn("    if: >-\n      false &&", caller)
+        self.assertIn("    name: Application CI\n", caller)
         pilot = (WORKFLOWS / "acer-application.yml").read_text()
         shards = pilot.split("  shards:\n", 1)[1].split("  coverage:\n", 1)[0]
         self.assertIn("runs-on: ubuntu-latest", shards)

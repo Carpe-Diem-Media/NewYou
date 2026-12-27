@@ -1,7 +1,7 @@
 name: Acer application benchmark
-# Parked pilot. A separately approved PR workflow must opt in.
 on:
-  workflow_call:
+  pull_request:
+    branches: [main]
 permissions:
   actions: read
   contents: read
@@ -11,9 +11,9 @@ concurrency:
 jobs:
   application-ci:
     name: Application CI
+    # Keep the pilot parked until a new trial is approved.
     if: >-
-      github.event_name == 'pull_request' && github.base_ref == 'main' &&
-      github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'ci/acer-benchmark-42e1d51e'
+      false && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'ci/acer-benchmark-42e1d51e'
     uses: ./.github/workflows/acer-application.yml
     with:
       deep_application_changes: true
