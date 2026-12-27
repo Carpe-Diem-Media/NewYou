@@ -36,6 +36,10 @@ class ApplicationAndEngineeringRoutingTests(unittest.TestCase):
         self.assertIn("    if: >-\n      false &&", caller)
         self.assertIn("    name: Application CI\n", caller)
         pilot = (WORKFLOWS / "acer-application.yml").read_text()
+        self.assertIn("python3 -m tools.ci_pair bind", caller)
+        self.assertIn("  application-ci:\n    needs: bind", caller)
+        self.assertIn("pair: ${{ needs.bind.outputs.pair }}", caller)
+        self.assertIn("CI_PAIR: ${{ inputs.pair }}", pilot)
         shards = pilot.split("  shards:\n", 1)[1].split("  coverage:\n", 1)[0]
         self.assertIn("runs-on: ubuntu-latest", shards)
         self.assertIn("uses: ./.github/actions/application-test-setup", shards)

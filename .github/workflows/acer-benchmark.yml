@@ -9,11 +9,30 @@ concurrency:
   group: acer-pilot-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 jobs:
-  application-ci:
-    name: Application CI
+  bind:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
     # Keep the pilot parked until a new trial is approved.
     if: >-
       false && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'ci/acer-benchmark-42e1d51e'
+    outputs:
+      pair: ${{ steps.binding.outputs.pair }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - id: binding
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -m tools.ci_pair bind >> "$GITHUB_OUTPUT"
+  application-ci:
+    needs: bind
+    name: Application CI
     uses: ./.github/workflows/acer-application.yml
     with:
+      pair: ${{ needs.bind.outputs.pair }}
       deep_application_changes: true
