@@ -1,0 +1,403 @@
+defmodule FP005Lab.Screens do
+  @moduledoc "Test-only, synthetic participant and editorial screens."
+  use Phoenix.Component
+
+  def render(view) do
+    %{view: view}
+    |> page()
+    |> Phoenix.HTML.Safe.to_iodata()
+    |> IO.iodata_to_binary()
+  end
+
+  defp page(assigns) do
+    ~H"""
+    <!doctype html>
+    <html lang={@view.locale}>
+      <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>NewYou | FP005 lab</title>
+        <style>
+          * { box-sizing: border-box; }
+          body { margin: 0; background: #f9f4f2; color: #141313; font: 16px/1.5 Inter, sans-serif; }
+          .lab-header { background: #fff; border-bottom: 1px solid #e2ded9; }
+          .lab-header-inner, main { width: min(1120px, calc(100% - 40px)); margin: auto; }
+          .lab-header-inner { min-height: 76px; display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding: 12px 0; }
+          .brand { color: #0061ef; font-size: 26px; font-weight: 700; letter-spacing: -1px; }
+          .brand small { color: #44423f; font-size: 12px; letter-spacing: 0; font-weight: 500; display: block; }
+          .controls, .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+          main { padding: 42px 0 64px; }
+          .eyebrow { color: #0061ef; text-transform: uppercase; letter-spacing: .1em; font-size: 12px; font-weight: 700; }
+          h1 { font-size: clamp(32px, 5vw, 52px); letter-spacing: -.03em; line-height: 1.08; margin: 8px 0 12px; }
+          h2 { font-size: 24px; line-height: 1.3; letter-spacing: -.025em; margin: 0 0 10px; }
+          h3 { font-size: 18px; margin: 0 0 8px; }
+          p { margin: 0 0 14px; }
+          .intro { color: #44423f; max-width: 62ch; }
+          .layout { display: grid; grid-template-columns: minmax(0, 2fr) minmax(250px, 1fr); align-items: start; gap: 20px; margin-top: 30px; }
+          .stack { display: grid; gap: 20px; }
+          .card { background: #fff; border: 1px solid #e2ded9; border-radius: 16px; padding: 24px; min-width: 0; }
+          .status { display: inline-block; background: #e9f1ff; color: #003f9d; border-radius: 99px; padding: 5px 12px; font-size: 14px; font-weight: 700; }
+          .muted { color: #44423f; } .meta { color: #63605d; font-size: 14px; }
+          .notice { margin-top: 24px; padding: 14px 18px; border-left: 4px solid #0061ef; background: #fff; border-radius: 8px; }
+          .days { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); gap: 12px; margin-top: 16px; }
+          .day { background: #f9f4f2; border-radius: 12px; padding: 16px; overflow-wrap: anywhere; }
+          ul { padding-left: 20px; margin: 8px 0; } li + li { margin-top: 4px; }
+          button, select, input { font: inherit; } button { cursor: pointer; }
+          button { border: 1px solid #0061ef; border-radius: 8px; background: #0061ef; color: white; font-weight: 700; padding: 10px 15px; }
+          button.secondary { background: #fff; color: #004bbd; }
+          button:hover { background: #0000ee; color: #fff; }
+          button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid #ffce00; outline-offset: 3px; }
+          label { display: block; font-weight: 700; margin: 0 0 6px; }
+          select, input[type=text] { width: 100%; border: 1px solid #63605d; border-radius: 8px; padding: 10px; background: #fff; color: #141313; }
+          .field { margin: 16px 0; } .field:first-child { margin-top: 0; }
+          .inline-form { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
+          .inline-form .field { flex: 1 1 180px; margin: 0; }
+          .divider { border: 0; border-top: 1px solid #e2ded9; margin: 22px 0; }
+          @media (max-width: 700px) { .layout { grid-template-columns: 1fr; } main { padding-top: 28px; } .card { padding: 20px; } }
+          @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; } }
+        </style>
+      </head>
+      <body>
+        <header class="lab-header">
+          <div class="lab-header-inner">
+            <div class="brand">
+              NewYou <small>{t(@view, "Synthetic test lab", "Sintetiese toetslaboratorium")}</small>
+            </div>
+            <div class="controls">
+              <.action
+                :if={@view.role != :commerce}
+                view={@view}
+                action="switch_locale"
+                label={t(@view, "Afrikaans", "English")}
+                secondary={true}
+              />
+              <.action
+                :if={@view.role == :participant}
+                view={@view}
+                action="switch_unit"
+                label={if @view.unit == :kj, do: "kcal", else: "kJ"}
+                secondary={true}
+              />
+            </div>
+          </div>
+        </header>
+        <main>
+          <div class="eyebrow">{t(@view, "Test data only", "Slegs toetsdata")}</div>
+          <h1 :if={@view.role == :commerce}>Synthetic settlement</h1>
+          <section :if={@view.role == :commerce} class="card">
+            <p>
+              {Map.fetch!(
+                %{
+                  none: "No request pending",
+                  refund_pending: "Plan refund requested",
+                  settling: "Reconcile the pending correction",
+                  refunded: "Correction acknowledged and right closed"
+                },
+                @view.status
+              )}
+            </p>
+            <.action
+              :if={@view.status in [:refund_pending, :settling]}
+              view={@view}
+              action="settle"
+              label="Apply synthetic settlement"
+            />
+          </section>
+          <h1 :if={@view.role != :commerce}>
+            {if @view.role == :participant,
+              do: t(@view, "Your sample plan", "Jou voorbeeldplan"),
+              else: t(@view, "Content workshop", "Inhoudswerkswinkel")}
+          </h1>
+          <p :if={@view.role != :commerce} class="intro">
+            {if @view.role == :participant,
+              do:
+                t(
+                  @view,
+                  "Explore a sample journey using fictional choices and meals.",
+                  "Verken 'n voorbeeldreis met denkbeeldige keuses en maaltye."
+                ),
+              else:
+                t(
+                  @view,
+                  "Prepare and review a fictional bilingual content item.",
+                  "Berei 'n denkbeeldige tweetalige inhouditem voor en hersien dit."
+                )}
+          </p>
+          <div :if={@view.message} class="notice" role="status">{@view.message}</div>
+          <.participant :if={@view.role == :participant} view={@view} />
+          <.editor :if={@view.role == :editor} view={@view} />
+        </main>
+      </body>
+    </html>
+    """
+  end
+
+  defp participant(assigns) do
+    ~H"""
+    <div class="layout">
+      <div class="stack">
+        <section class="card" aria-labelledby="plan-heading">
+          <h2 id="plan-heading">{Map.get(@view, :title) || t(@view, "Your week", "Jou week")}</h2>
+          <p :if={@view.days == []} class="muted">
+            {t(
+              @view,
+              "Your sample meals will appear here after you generate a plan.",
+              "Jou voorbeeldmaaltye sal hier verskyn nadat jy 'n plan geskep het."
+            )}
+          </p>
+          <div :if={@view.days != []} class="days">
+            <article :for={day <- @view.days} class="day">
+              <h3>{t(@view, "Day", "Dag")} {day.day}</h3>
+              <ul>
+                <li :for={meal <- day.meals}>{meal}</li>
+              </ul>
+              <p class="meta">{day.energy} {if @view.unit == :kj, do: "kJ", else: "kcal"}</p>
+            </article>
+          </div>
+        </section>
+        <details :for={week <- Map.get(@view, :previous, [])} class="card">
+          <summary>{t(@view, "Previous plan", "Vorige plan")}</summary>
+          <ol>
+            <li :for={meals <- week}>{meals}</li>
+          </ol>
+        </details>
+        <section
+          :if={@view.status in [:active, :paused]}
+          class="card"
+          aria-labelledby="progress-heading"
+        >
+          <h2 id="progress-heading">{t(@view, "Check in", "Meld aan")}</h2>
+          <p class="muted">
+            {t(@view, "How is the sample plan going?", "Hoe gaan dit met die voorbeeldplan?")}
+          </p>
+          <form action="/" method="post" class="inline-form" data-action="progress">
+            <input type="hidden" name="token" value={@view.token} /><input
+              type="hidden"
+              name="action"
+              value="progress"
+            />
+            <div class="field">
+              <label for="rating">{t(@view, "Your check-in", "Jou terugvoer")}</label><select
+                id="rating"
+                name="rating"
+              ><option value="good">{t(@view, "Going well", "Dit gaan goed")}</option><option value="hard">
+                {t(@view, "Finding it hard", "Ek vind dit moeilik")}
+              </option></select>
+            </div>
+            <button type="submit">{t(@view, "Save check-in", "Stoor terugvoer")}</button>
+          </form>
+          <p class="meta">{t(@view, "Check-ins", "Terugvoerinskrywings")}: {@view.entries}</p>
+        </section>
+      </div>
+      <aside class="stack">
+        <section class="card" aria-labelledby="status-heading">
+          <h2 id="status-heading">{t(@view, "Journey status", "Reisstatus")}</h2>
+          <p><span class="status">{status(@view)}</span></p>
+          <form :if={@view.status == :intake} action="/" method="post" data-action="intake">
+            <input type="hidden" name="token" value={@view.token} /><input
+              type="hidden"
+              name="action"
+              value="intake"
+            />
+            <div class="field">
+              <label for="choice">{t(@view, "Choose a sample preference", "Kies 'n voorbeeldvoorkeur")}</label><select
+                id="choice"
+                name="choice"
+              ><option value="a">{t(@view, "Option A", "Opsie A")}</option><option value="b">
+                {t(@view, "Option B", "Opsie B")}
+              </option></select>
+            </div>
+            <button type="submit">{t(@view, "Save choice", "Stoor keuse")}</button>
+          </form>
+          <div class="actions">
+            <.action
+              :if={@view.status == :wellness}
+              view={@view}
+              action="retain"
+              label={t(@view, "Keep plan", "Behou plan")}
+            />
+            <.action
+              :if={@view.status == :ready}
+              view={@view}
+              action="generate"
+              label={t(@view, "Generate plan", "Skep plan")}
+            />
+            <.action
+              :if={@view.status == :delivered}
+              view={@view}
+              action="activate"
+              label={t(@view, "Start plan", "Begin plan")}
+            />
+            <.action
+              :if={@view.status == :active}
+              view={@view}
+              action="pause"
+              label={t(@view, "Pause plan", "Onderbreek plan")}
+              secondary={true}
+            />
+            <.action
+              :if={@view.status == :paused}
+              view={@view}
+              action="resume"
+              label={t(@view, "Resume plan", "Hervat plan")}
+            />
+            <.action
+              :if={@view.status in [:delivered, :active, :paused] and is_nil(Map.get(@view, :credit))}
+              view={@view}
+              action="reassess"
+              label={
+                t(
+                  @view,
+                  "Use sample reassessment and select profile B",
+                  "Gebruik voorbeeldherevaluering en kies profiel B"
+                )
+              }
+              secondary={true}
+            />
+            <.action
+              :if={@view.status in [:delivered, :active, :paused] and is_map(Map.get(@view, :credit))}
+              view={@view}
+              action="regenerate"
+              label={t(@view, "Regenerate plan", "Skep plan weer")}
+              secondary={true}
+            />
+            <.action
+              :if={@view.status in [:ready, :wellness]}
+              view={@view}
+              action="refund"
+              label={t(@view, "Request refund", "Versoek terugbetaling")}
+              secondary={true}
+            />
+          </div>
+        </section>
+        <section class="card">
+          <h2>{t(@view, "About this lab", "Oor hierdie laboratorium")}</h2><p class="muted">
+            {t(
+              @view,
+              "Everything shown here is fictional test data.",
+              "Alles wat hier verskyn, is denkbeeldige toetsdata."
+            )}
+          </p>
+        </section>
+      </aside>
+    </div>
+    """
+  end
+
+  defp editor(assigns) do
+    ~H"""
+    <div class="layout">
+      <section class="card" aria-labelledby="draft-heading">
+        <h2 id="draft-heading">{t(@view, "Bilingual draft", "Tweetalige konsep")}</h2>
+        <p class="muted">
+          {t(
+            @view,
+            "Use fictional titles only. Save a revision before reviewing it.",
+            "Gebruik slegs denkbeeldige titels. Stoor 'n weergawe voordat jy dit hersien."
+          )}
+        </p>
+        <form action="/" method="post" data-action="save">
+          <input type="hidden" name="token" value={@view.token} /><input
+            type="hidden"
+            name="action"
+            value="save"
+          />
+          <div class="field">
+            <label for="en">English</label><input
+              id="en"
+              name="en"
+              value={get_in(@view, [:draft, :en])}
+              maxlength="120"
+              type="text"
+              required
+            />
+          </div>
+          <div class="field">
+            <label for="af">Afrikaans</label><input
+              id="af"
+              name="af"
+              value={get_in(@view, [:draft, :af])}
+              maxlength="120"
+              type="text"
+              required
+            />
+          </div>
+          <button type="submit">{t(@view, "Save draft", "Stoor konsep")}</button>
+        </form>
+      </section>
+      <aside class="card" aria-labelledby="review-heading">
+        <h2 id="review-heading">{t(@view, "Review and publish", "Hersien en publiseer")}</h2>
+        <p>{t(@view, "Revision", "Weergawe")}: {@view.revision}</p>
+        <p>
+          <span class="status">{if @view.published,
+            do: t(@view, "Published", "Gepubliseer"),
+            else: t(@view, "Not published", "Nie gepubliseer nie")}</span>
+        </p>
+        <div class="actions">
+          <.action
+            view={@view}
+            action="approve_en"
+            label={t(@view, "Approve English", "Keur Engels goed")}
+            secondary={true}
+          />
+          <.action
+            view={@view}
+            action="approve_af"
+            label={t(@view, "Approve Afrikaans", "Keur Afrikaans goed")}
+            secondary={true}
+          />
+          <.action view={@view} action="publish" label={t(@view, "Publish", "Publiseer")} />
+          <.action
+            :if={@view.published}
+            view={@view}
+            action="withdraw"
+            label={t(@view, "Withdraw", "Onttrek")}
+            secondary={true}
+          />
+        </div>
+      </aside>
+    </div>
+    """
+  end
+
+  attr :view, :map, required: true
+  attr :action, :string, required: true
+  attr :label, :string, required: true
+  attr :secondary, :boolean, default: false
+
+  defp action(assigns) do
+    ~H"""
+    <form action="/" method="post" data-action={@action}>
+      <input type="hidden" name="token" value={@view.token} /><input
+        type="hidden"
+        name="action"
+        value={@action}
+      /><button type="submit" class={if @secondary, do: "secondary"}>{@label}</button>
+    </form>
+    """
+  end
+
+  defp t(%{locale: :af}, _en, af), do: af
+  defp t(_, en, _af), do: en
+
+  defp status(view) do
+    {en, af} =
+      Map.fetch!(
+        %{
+          intake: {"Choose preferences", "Kies voorkeure"},
+          ready: {"Ready to generate", "Gereed om te skep"},
+          wellness: {"Choose how to continue", "Kies hoe om voort te gaan"},
+          delivered: {"Plan ready", "Plan gereed"},
+          active: {"Active", "Aktief"},
+          paused: {"Paused", "Onderbreek"},
+          withdrawn: {"Withdrawn", "Onttrek"},
+          settling: {"Processing refund", "Terugbetaling word verwerk"},
+          refund_pending: {"Refund requested", "Terugbetaling aangevra"},
+          refunded: {"Refunded", "Terugbetaal"}
+        },
+        view.status
+      )
+
+    t(view, en, af)
+  end
+end

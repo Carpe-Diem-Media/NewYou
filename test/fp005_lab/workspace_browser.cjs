@@ -1,0 +1,58 @@
+// Disposable loopback browser journey. Never persist pages, form values or traces.
+const {chromium} = require("playwright");
+const assert = require("node:assert/strict");
+const [participant, editor, commerce] = process.argv.slice(2);
+let step = "launch";
+(async () => {
+  const browser = await chromium.launch({headless:true});
+  try {
+    const page = await browser.newPage({viewport:{width:390,height:844}});
+    const staff = await browser.newPage();
+    async function act(tab, action) {
+      step = action;
+      const form = tab.locator('form[data-action="'+action+'"]');
+      const [res] = await Promise.all([tab.waitForNavigation(),form.locator('button').click()]);
+      if(res.status()!==200) console.log("status=",res.status());
+      assert.equal(res.status(),200);
+    }
+    if(process.env.FP005_CASE==="browser_refund"){
+      await page.goto(participant);
+      await page.selectOption('#choice','b');
+      await act(page,'intake');
+      await act(page,'refund');
+      await staff.goto(commerce);
+      await act(staff,'settle');
+      await page.reload();
+      assert.equal(await page.locator('.status').textContent(),'Refunded');
+      console.log("PASS: wellness, refund request, separate commercial correction and closure");
+      return;
+    }
+    step="editor";
+    await staff.goto(editor);
+    await staff.fill('#en','Sample week');
+    await staff.fill('#af','Voorbeeldweek');
+    for(const action of ['save','approve_en','approve_af','publish']) await act(staff,action);
+    step="participant";
+    await page.goto(participant);
+    await act(page,'intake');
+    await act(page,'generate');
+    assert.equal(await page.locator('.day').count(),7);
+    assert.equal(await page.locator('.day li').count(),21);
+    assert.equal(await page.locator('#plan-heading').textContent(),'Sample week');
+    assert(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth));
+    for (const action of ['activate','progress','pause','resume','switch_locale','switch_unit']) await act(page,action);
+    await page.reload();
+    assert.equal(await page.locator('html').getAttribute('lang'),'af');
+    assert.equal(await page.locator('#plan-heading').textContent(),'Voorbeeldweek');
+    assert.match(await page.locator('.day').first().textContent(),/kcal/);
+    await act(page,'reassess');
+    await act(page,'regenerate');
+    assert.equal(await page.locator('details li').count(),7);
+    assert.equal(await page.locator('form[data-action="regenerate"]').count(),0);
+    await staff.reload();
+    await act(staff,'withdraw');
+    await page.reload();
+    assert.equal(await page.locator('.day').count(),0);
+    console.log("PASS: bilingual publication, mobile journey, reload and withdrawal");
+  } finally {await browser.close();}
+})().catch(error=>{console.error("Browser failure at",step,error.name);process.exitCode=1;});

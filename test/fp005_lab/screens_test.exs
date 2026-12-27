@@ -1,0 +1,66 @@
+defmodule FP005Lab.ScreensTest do
+  use ExUnit.Case, async: true
+
+  defp view(overrides \\ %{}) do
+    Map.merge(
+      %{
+        role: :participant,
+        locale: :en,
+        unit: :kj,
+        token: "test-token",
+        message: nil,
+        status: :intake,
+        days: [],
+        entries: 0,
+        revision: 0,
+        published: false
+      },
+      overrides
+    )
+  end
+
+  test "participant journey uses localized, token-bound forms" do
+    html = FP005Lab.Screens.render(view())
+    assert html =~ "Your sample plan"
+    assert html =~ ~s(name="choice")
+    assert html =~ ~s(value="intake")
+    assert html =~ ~s(value="test-token")
+    assert html =~ ~s(lang="en")
+    af = FP005Lab.Screens.render(view(%{locale: :af, status: :ready}))
+    assert af =~ "Jou voorbeeldplan"
+    assert af =~ "Skep plan"
+    assert af =~ ~s(lang="af")
+  end
+
+  test "escapes supplied content and shows active controls and meals" do
+    html =
+      FP005Lab.Screens.render(
+        view(%{
+          status: :active,
+          message: "<script>alert(1)</script>",
+          token: "\"unsafe",
+          days: [%{day: 1, meals: ["<meal>"], energy: 200}]
+        })
+      )
+
+    assert html =~ "&lt;script&gt;"
+    assert html =~ "&lt;meal&gt;"
+    assert html =~ "&quot;unsafe"
+    assert html =~ ~s(value="pause")
+    assert html =~ ~s(value="progress")
+    refute html =~ ~s(value="refund")
+  end
+
+  test "editor exposes synthetic bilingual draft and publication actions" do
+    html = FP005Lab.Screens.render(view(%{role: :editor, published: true, revision: 2}))
+
+    for value <- ["save", "approve_en", "approve_af", "publish", "withdraw"] do
+      assert html =~ ~s(value="#{value}")
+    end
+
+    assert html =~ ~s(name="en")
+    assert html =~ ~s(name="af")
+    assert html =~ "Revision: 2"
+    refute html =~ ~s(value="switch_unit")
+  end
+end
