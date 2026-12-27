@@ -14,6 +14,7 @@ defmodule NewYou.FP004Lab.Migration do
       add :generation, :integer, null: false
       add :reviewed_generation, :integer, null: false
       add :review_id, :uuid
+      add :trigger_transition_id, :uuid
       add :purpose_active, :boolean, null: false
       add :used_purposes, {:array, :uuid}, null: false
       add :closed_at, :utc_datetime_usec
@@ -30,6 +31,33 @@ defmodule NewYou.FP004Lab.Migration do
              name: :fp004_lab_authorities_session_index
            )
 
+    create table(:fp004_lab_policies, primary_key: false) do
+      add :id, :uuid, primary_key: true
+      add :subject_id, :uuid, null: false
+      add :family_id, :uuid, null: false
+      add :version, :integer, null: false
+      add :mode, :text, null: false
+      add :reason, :text, null: false
+      add :authority_id, references(:fp004_lab_authorities, type: :uuid), null: false
+      add :issued_at, :utc_datetime_usec, null: false
+      add :purpose_id, :uuid
+    end
+
+    create unique_index(:fp004_lab_policies, [:subject_id, :family_id, :version],
+             name: :fp004_lab_policies_family_index
+           )
+
+    create table(:fp004_lab_holds, primary_key: false) do
+      add :id, :uuid, primary_key: true
+      add :subject_id, :uuid, null: false
+      add :family_id, :uuid, null: false
+      add :reason, :text, null: false
+      add :authority_id, references(:fp004_lab_authorities, type: :uuid), null: false
+      add :issued_at, :utc_datetime_usec, null: false
+      add :review_at, :utc_datetime_usec, null: false
+      add :released_at, :utc_datetime_usec
+    end
+
     create table(:fp004_lab_events, primary_key: false) do
       add :id, :uuid, primary_key: true
 
@@ -41,6 +69,9 @@ defmodule NewYou.FP004Lab.Migration do
       add :kind, :text, null: false
       add :source, :text, null: false
       add :value, :text
+      add :disposition_version, :integer
+      add :disposed_at, :utc_datetime_usec
+      add :disposition, :text, null: false, default: "active"
       add :effective_at, :utc_datetime_usec, null: false
       add :version, :integer, null: false
       add :operation_at, :utc_datetime_usec, null: false
@@ -52,9 +83,12 @@ defmodule NewYou.FP004Lab.Migration do
 
       # A withdrawal may reopen an earlier positive trigger. The locked owner
       # determines which transition currently permits a submission.
+      # Independently retained detail can still reference an erased trigger.
+      # Tombstones carry no category and never qualify as active evidence.
       add :trigger_id, :uuid,
         generated: """
-        ALWAYS AS (CASE WHEN field = 'conditional_trigger'
+        ALWAYS AS (CASE WHEN disposition = 'disposed' THEN id
+          WHEN field = 'conditional_trigger'
           AND (value = 'present' OR kind = 'retraction') THEN id END) STORED
         """
     end
@@ -100,20 +134,30 @@ defmodule NewYou.FP004Lab.Migration do
              check: """
              source = 'synthetic_self_report' AND
              (activation_id IS NOT NULL) = (field IS NOT DISTINCT FROM 'conditional_detail') AND (
-               (field IS NULL AND (value IS NULL OR value IN ('synthetic', 'synthetic-a', 'synthetic-b'))) OR
-               (field IS NOT NULL AND field IN (#{fields}) AND (
-                 value IS NULL OR value IN ('negative', 'unknown', 'present') OR
-                 (field = 'supplement' AND value = 'not_tested') OR
-                 (field IN ('allergy', 'intolerance', 'supplement') AND value = 'prefer_not_to_answer')
+               (disposition = 'disposed' AND value IS NULL AND field IS NULL) OR
+               (disposition IN ('active', 'deferred', 'restricted') AND (
+                 (field IS NULL AND (value IS NULL OR value IN ('synthetic', 'synthetic-a', 'synthetic-b'))) OR
+                 (field IS NOT NULL AND field IN (#{fields}) AND (
+                   value IS NULL OR value IN ('negative', 'unknown', 'present') OR
+                   (field = 'supplement' AND value = 'not_tested') OR
+                   (field IN ('allergy', 'intolerance', 'supplement') AND value = 'prefer_not_to_answer')
+                 ))
                ))
              )
+             """
+           )
+
+    create constraint(:fp004_lab_events, :fp004_lab_disposition,
+             check: """
+             (disposition = 'active') = (disposition_version IS NULL) AND
+             (disposition = 'disposed') = (disposed_at IS NOT NULL)
              """
            )
 
     create constraint(:fp004_lab_events, :fp004_lab_kind,
              check: """
              (kind = 'retraction' AND parent_id IS NOT NULL AND value IS NULL)
-             OR (kind IN ('observation', 'correction') AND value IS NOT NULL
+             OR (kind IN ('observation', 'correction') AND (value IS NOT NULL OR disposition = 'disposed')
                  AND (kind = 'observation') = (parent_id IS NULL))
              """
            )
