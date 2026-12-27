@@ -221,3 +221,16 @@ test('method-level timeout diagnostics remain bounded', async () => {
   assert.equal(boundedFailureCode(new Error('browser.protocol_timeout.synthetic-secret-canary')),
     'browser.unclassified');
 });
+
+test('Support lookup protocol operation labels use a closed vocabulary', async () => {
+  const { protocolError } = await import('./browser_protocol.mjs');
+  const raw = {code: -32000, message: 'synthetic-secret-canary'};
+  const failure = protocolError(raw, 'Page.navigateToHistoryEntry');
+  assert.equal(failure.message, 'browser.protocol');
+  assert.equal(failure.checkpoint, 'support_lookup.navigate_history');
+  assert.equal(JSON.stringify(failure).includes(raw.message), false);
+  assert.equal(protocolError(raw, 'Runtime.evaluate').checkpoint, 'support_lookup.evaluate');
+  assert.equal(protocolError(raw, raw.message).checkpoint, undefined);
+  assert.equal(protocolError(raw, 'constructor').checkpoint, undefined);
+  assert.equal(protocolError(raw).checkpoint, undefined);
+});
