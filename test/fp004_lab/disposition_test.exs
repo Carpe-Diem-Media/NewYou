@@ -256,7 +256,11 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
     test "PostgreSQL rejects missing disposition metadata", c do
       assert {:ok, event} = FP004Lab.write(c.subject, c.credentials, c.input)
 
-      for {state, version, value} <- [{"deferred", nil, event.value}, {"disposed", 1, nil}] do
+      for {state, version, value} <- [
+            {"protected", 1, event.value},
+            {"deferred", nil, event.value},
+            {"disposed", 1, nil}
+          ] do
         assert {:error,
                 %Postgrex.Error{
                   postgres: %{code: :check_violation, constraint: "fp004_lab_disposition"}
