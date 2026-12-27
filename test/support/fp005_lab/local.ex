@@ -1,6 +1,6 @@
 defmodule FP005Lab.Local do
   @moduledoc """
-  Five loopback-only synthetic consoles for the disposable test operator.
+  Six loopback-only synthetic consoles for the disposable test operator.
   Roles are fixed by listener. No listener is mounted in the application.
   """
   import Plug.Conn
@@ -28,10 +28,10 @@ defmodule FP005Lab.Local do
           into: IO.stream(:stdio, :line)
         )
     else
-      for {[participant, editor, commerce, reviewer, publisher], number} <-
+      for {[participant, editor, commerce, reviewer, publisher, safety], number} <-
             Enum.with_index(groups, 1) do
         IO.puts(
-          "Purchase #{number} · Participant #{participant} · Editor #{editor} · Review #{reviewer} · Publish #{publisher} · Commerce #{commerce} · Disposable fictional data only. Closes in 30 minutes."
+          "Purchase #{number} · Participant #{participant} · Editor #{editor} · Review #{reviewer} · Publish #{publisher} · Commerce #{commerce} · Safety #{safety} · Disposable fictional data only. Closes in 30 minutes."
         )
       end
 
@@ -41,7 +41,7 @@ defmodule FP005Lab.Local do
 
   defp with_servers(ctx, fun) do
     servers =
-      for role <- [:participant, :editor, :commerce, :reviewer, :publisher] do
+      for role <- [:participant, :editor, :commerce, :reviewer, :publisher, :safety] do
         opts = {ctx, role, :crypto.strong_rand_bytes(32)}
 
         {:ok, pid} =

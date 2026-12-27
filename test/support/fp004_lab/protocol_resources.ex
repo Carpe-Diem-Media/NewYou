@@ -31,7 +31,7 @@ defmodule NewYou.FP004Lab.Protocol.Scope do
 
     create :setup do
       public? false
-      accept [:scope, :owner]
+      accept [:scope, :owner, :subject, :right]
     end
 
     update :change do
@@ -50,6 +50,8 @@ defmodule NewYou.FP004Lab.Protocol.Scope do
     uuid_primary_key :id
     attribute :scope, :atom, allow_nil?: false
     attribute :owner, :atom, allow_nil?: false
+    attribute :subject, :uuid
+    attribute :right, :uuid
     attribute :withdrawals, :map, allow_nil?: false, default: %{}
     attribute :clock_floor, :utc_datetime_usec
     attribute :active_version, :integer
@@ -122,6 +124,20 @@ defmodule NewYou.FP004Lab.Protocol.Decision do
       public? false
     end
 
+    create :reassess do
+      public? false
+
+      accept [
+        :scope,
+        :version,
+        :fixture_case,
+        :context,
+        :outcome,
+        :review_operation,
+        :review_binding
+      ]
+    end
+
     create :evaluate do
       public? false
       accept [:scope, :version, :fixture_case, :context, :outcome]
@@ -136,6 +152,8 @@ defmodule NewYou.FP004Lab.Protocol.Decision do
 
   attributes do
     uuid_primary_key :id
+    attribute :review_operation, :string, allow_nil?: false, default: "legacy", sensitive?: true
+    attribute :review_binding, :binary, sensitive?: true
     attribute :scope, :atom, allow_nil?: false
     attribute :version, :integer, allow_nil?: false
     attribute :fixture_case, :atom, allow_nil?: false
@@ -144,7 +162,7 @@ defmodule NewYou.FP004Lab.Protocol.Decision do
   end
 
   identities do
-    identity :basis, [:scope, :version, :fixture_case, :context]
+    identity :basis, [:scope, :version, :fixture_case, :context, :review_operation]
   end
 end
 

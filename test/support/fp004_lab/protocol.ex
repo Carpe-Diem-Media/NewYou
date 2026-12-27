@@ -33,15 +33,31 @@ defmodule NewYou.FP004Lab.Protocol do
 
   def setup(scope, owner) do
     if @owners[scope] == owner and not is_nil(owner) do
-      transaction(fn -> create_scope(scope, owner) end)
+      transaction(fn -> create_scope(scope, owner, %{}) end)
     else
       {:error, :denied}
     end
   end
 
-  defp create_scope(scope, owner) do
+  # Workspace fixtures establish their subject/right association at setup.
+  def setup(scope, owner, {subject, right}) do
+    with true <- @owners[scope] == owner and not is_nil(owner),
+         {:ok, ^subject} <- Ecto.UUID.cast(subject),
+         {:ok, ^right} <- Ecto.UUID.cast(right) do
+      transaction(fn -> create_scope(scope, owner, %{subject: subject, right: right}) end)
+    else
+      _ -> {:error, :denied}
+    end
+  end
+
+  def setup(_, _, _), do: {:error, :denied}
+
+  defp create_scope(scope, owner, binding) do
     with {:ok, _} <-
-           Ash.create(Scope, %{scope: scope, owner: owner}, action: :setup, authorize?: false),
+           Ash.create(Scope, Map.merge(%{scope: scope, owner: owner}, binding),
+             action: :setup,
+             authorize?: false
+           ),
          do: :ok
   end
 
@@ -160,6 +176,109 @@ defmodule NewYou.FP004Lab.Protocol do
          {:ok, _} <-
            Ash.update(s, %{current_decision_id: decision.id}, action: :change, authorize?: false) do
       {:ok, decision}
+    end
+  end
+
+  @doc """
+  Record one closed TEST reassessment. The opaque operation is allocated by the
+  fixture before the command, not by its browser. Current Health evidence is
+  read under its owner lock before taking the Protocol lock. The operation-bound
+  fingerprint stores no raw Health material; the decision ID is the receipt.
+  Historical rows are immutable, but cannot be replayed as current authority.
+  """
+  def reassess_fixture({_, _} = health, {_, _, ver} = scope, {op, _, kind} = request, mode)
+      when ver in [1, 2] and is_map_key(@oracle, kind) and
+             (mode == :keep or (mode == :recover and kind == :a)) do
+    case Ecto.UUID.cast(op) do
+      {:ok, ^op} -> run_review(fn -> review_locked(health, scope, request, mode) end)
+      _ -> {:error, :denied}
+    end
+  end
+
+  def reassess_fixture(_, _, _, _), do: {:error, :denied}
+
+  defp review_locked({subject, credentials}, {scope, owner, ver}, {op, previous, kind}, mode) do
+    with {:ok, basis} <- FP004Lab.fixture_basis(subject, credentials),
+         {:ok, s} <- locked(scope, owner),
+         true <- s.subject == subject and s.right == credentials.right,
+         {:ok, existing} <- review_for(scope, op) do
+      evidence = {op, subject, basis, scope, ver, previous, kind, mode}
+      binding = :crypto.hash(:sha256, :erlang.term_to_binary(evidence, [:deterministic]))
+      target = if mode == :recover, do: 2, else: ver
+
+      complete_review(existing, s, {ver, target, owner, previous, mode}, {op, binding, kind})
+    else
+      error -> reject(error)
+    end
+  end
+
+  # Roll back both the optional, pre-existing v1→v2 transition and receipt if
+  # any write fails. Standalone owner calls share the same guarantee as Workspace.
+  defp run_review(fun) do
+    case Ash.DataLayer.transaction(Scope, fun, nil, %{type: :custom, metadata: %{}},
+           rollback_on_error?: true
+         ) do
+      {:ok, {:ok, %Decision{} = d}} -> {:ok, d}
+      {:error, :denied} -> {:error, :denied}
+      _ -> {:error, :technical_failure}
+    end
+  end
+
+  defp review_for(scope, op) do
+    Decision
+    |> Ash.Query.filter(scope == ^scope and review_operation == ^op)
+    |> Ash.read_one(authorize?: false)
+  end
+
+  defp complete_review(
+         %Decision{review_binding: binding} = d,
+         s,
+         {_, target, _, _, _},
+         {_, binding, _}
+       ) do
+    current_decision(s, target, d.id)
+  end
+
+  defp complete_review(%Decision{}, _, _, _), do: {:error, :denied}
+
+  defp complete_review(nil, s, {ver, target, owner, previous, mode}, {op, binding, kind}) do
+    with true <- s.active_version == ver and s.current_decision_id == previous,
+         {:ok, %Version{} = v} <- version(s.scope, ver),
+         true <- future?(s, v.expires_at),
+         :ok <- prepare_review_version(s, owner, ver, previous, mode),
+         attrs = %{
+           scope: s.scope,
+           version: target,
+           fixture_case: kind,
+           context: :not_requested,
+           outcome: Map.fetch!(@oracle, kind),
+           review_operation: op,
+           review_binding: binding
+         },
+         {:ok, d} <- Ash.create(Decision, attrs, action: :reassess, authorize?: false),
+         {:ok, _} <-
+           Ash.update(s, %{current_decision_id: d.id}, action: :change, authorize?: false) do
+      {:ok, d}
+    else
+      error -> reject(error)
+    end
+  end
+
+  defp prepare_review_version(_, _, _, _, :keep), do: :ok
+
+  defp prepare_review_version(s, _, 2, previous, :recover) do
+    case current_decision(s, 2, previous) do
+      {:ok, %Decision{outcome: :eligible_automated}} -> :ok
+      error -> reject(error)
+    end
+  end
+
+  defp prepare_review_version(s, owner, 1, previous, :recover) do
+    with {:ok, %Decision{outcome: :eligible_automated}} <- current_decision(s, 1, previous),
+         :ok <- approve(s.scope, owner, 2, DateTime.add(DateTime.utc_now(), 3600)) do
+      activate(s.scope, owner, 2)
+    else
+      error -> reject(error)
     end
   end
 
@@ -333,7 +452,7 @@ defmodule NewYou.FP004Lab.Protocol do
       Decision
       |> Ash.Query.filter(
         scope == ^scope and version == ^ver and fixture_case == ^fixture_case and
-          context == ^context
+          context == ^context and review_operation == "legacy"
       )
       |> Ash.read_one(authorize?: false)
 
