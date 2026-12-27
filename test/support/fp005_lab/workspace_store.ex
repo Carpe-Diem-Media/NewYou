@@ -132,11 +132,11 @@ defmodule FP005Lab.WorkspaceMigration do
     System.fetch_env!("NEWYOU_DISPOSABLE_TEST_ID")
 
     create table(:fp005_workspaces, primary_key: false) do
-      add :id, :uuid, primary_key: true
-      add :subject, :uuid, null: false
-      add :grant, :uuid, null: false
-      add :version, :integer, null: false, default: 0
-      add :snapshot, :binary, null: false
+      add(:id, :uuid, primary_key: true)
+      add(:subject, :uuid, null: false)
+      add(:grant, :uuid, null: false)
+      add(:version, :integer, null: false, default: 0)
+      add(:snapshot, :binary, null: false)
     end
   end
 
