@@ -17,6 +17,32 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
       Map.merge(c, %{basis: basis(c), op: Ecto.UUID.generate()})
     end
 
+    test "purpose replacement fences old receipts and a pending form", c do
+      assert {:ok, %{id: parent} = original} = save(c)
+      noop = %{c | basis: basis(c), op: Ecto.UUID.generate()}
+      assert {:ok, {:unchanged, ^parent}} = save(noop)
+      pending = %{c | basis: basis(c), op: Ecto.UUID.generate()}
+      before = rows(c)
+
+      assert :ok = FP004Lab.withdraw(c.subject, c.owner, c.credentials.purpose)
+      purpose = Ecto.UUID.generate()
+      assert :ok = FP004Lab.grant(c.subject, c.owner, purpose)
+      credentials = %{c.credentials | purpose: purpose}
+
+      assert {:error, :replay_mismatch} = save(%{c | credentials: credentials})
+      assert {:error, :replay_mismatch} = save(%{noop | credentials: credentials})
+      assert {:error, :invalid_lineage} = save(%{pending | credentials: credentials}, "present")
+      assert before == rows(c)
+
+      current = %{pending | credentials: credentials}
+      current = %{current | basis: basis(current)}
+      assert {:ok, child} = save(current, "present")
+      assert %{parent_id: ^parent, kind: :correction, version: 2, value: "present"} = child
+      assert {:ok, ^child} = save(current, "present")
+      assert {[^original, ^child], receipts} = rows(c)
+      assert length(receipts) == 3
+    end
+
     test "wrong-session replay is denied without consuming the committed receipt", c do
       assert {:ok, event} = save(c)
       before = rows(c)
