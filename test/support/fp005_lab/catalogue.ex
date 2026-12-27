@@ -6,7 +6,9 @@ defmodule FP005Lab.Catalogue do
 
   alias FP005Lab.{CompositionWell399, ContentCompatibility}
 
-  def example(snapshot) do
+  def example(snapshot), do: for_edition(snapshot)
+
+  def for_edition(snapshot) do
     primary = %{id: "recipe-a", version: "recipe-a-1"}
 
     catalogue = [

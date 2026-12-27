@@ -11,6 +11,7 @@ defmodule FP005Lab.Demo do
     :ok = Protocol.Fixture.migrate()
     :ok = FP005Lab.ReceiptMigration.migrate()
     :ok = FP005Lab.WorkspaceMigration.migrate()
+    :ok = FP005Lab.FoodMigration.migrate()
   end
 
   def start, do: start(:scope_impact, :owner_impact)

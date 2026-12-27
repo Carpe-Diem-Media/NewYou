@@ -66,7 +66,7 @@ defmodule FP005Lab.Generation do
 
   def resume(_, _), do: {:error, :denied}
 
-  defp result(s, outcome) when outcome in [:delivered, :unfulfillable, :cancelled],
+  defp result(s, outcome) when outcome in [:delivered, :invalidated, :unfulfillable, :cancelled],
     do: %{s | status: outcome}
 
   defp result(s, :invariant), do: alert(s, :invariant, :generation_error)
