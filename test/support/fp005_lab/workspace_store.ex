@@ -14,7 +14,9 @@ defmodule FP005Lab.WorkspaceStore do
     data_layer: AshPostgres.DataLayer,
     authorizers: [Ash.Policy.Authorizer]
 
-  alias NewYou.Entitlements.LabFulfilment
+  alias NewYou.Commerce.{SyntheticCorrection, SyntheticCorrections}
+  alias NewYou.Entitlements.{LabFulfilment, PlanRight}
+  alias NewYou.Proof.PlanPaymentObservation
   require Ash.Query
 
   postgres do
@@ -66,12 +68,57 @@ defmodule FP005Lab.WorkspaceStore do
     with {:ok, _} <- Ash.create(__MODULE__, attrs, action: :open, authorize?: false), do: :ok
   end
 
-  def run(ctx, version, handler) do
+  def run(ctx, version, handler),
+    do: transaction(fn -> run_locked(ctx, version, handler, :product) end)
+
+  # A pending refund belongs to Commerce even after ordinary product access ends.
+  def commerce(ctx, version, handler),
+    do: transaction(fn -> run_locked(ctx, version, handler, :commerce) end)
+
+  @doc "Finish the disposable Health and library deletion together. The clock is an owner test seam."
+  @spec complete_deletion(map(), String.t(), String.t(), (-> DateTime.t())) ::
+          {:ok, :pending | :completed} | {:error, atom()}
+  def complete_deletion(ctx, owner, id, clock \\ &DateTime.utc_now/0) do
+    transaction(fn ->
+      with {:ok, %__MODULE__{} = row} <- locked_workspace(ctx),
+           {:ok, status} <- NewYou.FP004Lab.execute_deletion(ctx.subject, owner, id, clock) do
+        complete(row, status)
+      else
+        _ -> {:error, :denied}
+      end
+    end)
+  end
+
+  defp complete(_, :pending), do: :pending
+
+  defp complete(row, :completed) do
+    case :erlang.binary_to_term(row.snapshot, [:safe]) do
+      %{deleted: true} ->
+        :completed
+
+      state ->
+        tombstone =
+          if state.refund do
+            state
+            |> Map.take([:purchase_id, :refund, :entitlement, :status])
+            |> Map.put(:deleted, true)
+          else
+            %{deleted: true}
+          end
+
+        case save_result(row.version, row, tombstone) do
+          {:error, _} = error -> error
+          _ -> :completed
+        end
+    end
+  end
+
+  defp transaction(fun) do
     System.fetch_env!("NEWYOU_DISPOSABLE_TEST_ID")
 
     Ash.DataLayer.transaction(
       __MODULE__,
-      fn -> run_locked(ctx, version, handler) end,
+      fun,
       nil,
       %{type: :custom, metadata: %{}},
       rollback_on_error?: true
@@ -84,21 +131,37 @@ defmodule FP005Lab.WorkspaceStore do
     end
   end
 
-  defp run_locked(ctx, version, handler) do
-    with {:ok, %__MODULE__{} = row} <-
-           __MODULE__
-           |> Ash.Query.filter(
-             id == ^ctx.health.right and subject == ^ctx.subject and grant == ^ctx.grant
-           )
-           |> Ash.Query.lock(:for_update)
-           |> Ash.read_one(authorize?: false),
+  defp locked_workspace(ctx) do
+    __MODULE__
+    |> Ash.Query.filter(
+      id == ^ctx.health.right and subject == ^ctx.subject and grant == ^ctx.grant
+    )
+    |> Ash.Query.lock(:for_update)
+    |> Ash.read_one(authorize?: false)
+  end
+
+  defp allow_access(%{deleted: true}, _, _), do: {:error, :denied}
+  defp allow_access(_, _, :commerce), do: :ok
+  defp allow_access(_, subject, :product), do: NewYou.FP004Lab.account_open(subject)
+
+  defp invoke(:product, state, row, _, handler), do: handler.(state, row.version)
+
+  defp invoke(:commerce, state, row, version, handler) do
+    keys = [:status, :refund, :entitlement, :purchase_id]
+
+    with {:ok, result} <- handler.(Map.take(state, keys), row.version) do
+      if version == :read,
+        do: {:ok, result},
+        else: {:ok, Map.merge(state, Map.take(result, [:status, :refund, :entitlement]))}
+    end
+  end
+
+  defp run_locked(ctx, version, handler, mode) do
+    with {:ok, %__MODULE__{} = row} <- locked_workspace(ctx),
          :ok <- if(version == :read or row.version == version, do: :ok, else: :stale),
          state = :erlang.binary_to_term(row.snapshot, [:safe]),
-         {:ok, right_state} <- NewYou.FP004Lab.HeldRight.observe(ctx.session, ctx.grant),
-         true <- state.purchase_id == ctx.purchase_id,
-         {:ok, consequence} <- LabFulfilment.resolve(ctx),
-         :ok <- allow_source(state, right_state, consequence),
-         {:ok, result} <- handler.(state, row.version) do
+         :ok <- authorize_source(mode, state, ctx),
+         {:ok, result} <- invoke(mode, state, row, version, handler) do
       save_result(version, row, result)
     else
       :stale -> :stale
@@ -106,6 +169,66 @@ defmodule FP005Lab.WorkspaceStore do
       _ -> {:error, :denied}
     end
   end
+
+  # Only a recorded obligation can use the signed Commerce observation instead
+  # of participant credentials. Lock the original purchase before the right.
+  defp authorize_source(:commerce, %{refund: %{} = refund} = state, ctx) do
+    with true <- state.purchase_id == ctx.purchase_id,
+         %{grant: grant, component: :plan, amount_minor: amount, currency: :zar} <- refund,
+         true <- grant == ctx.grant,
+         {:ok, %{scope: :correction, component: :plan, amount_minor: ^amount} = fields} <-
+           PlanPaymentObservation.verify(Map.get(ctx, :correction)),
+         true <- :crypto.hash(:sha256, ctx.correction.signature) == refund.correction_digest,
+         true <- fields.purchase_id == state.purchase_id and fields.source_id == state.purchase_id,
+         true <- fields.recipient_id == ctx.subject,
+         {:ok, {:qualified, scope}} <- SyntheticCorrections.locked_p1_grant_scope(grant),
+         true <- scope.purchase_id == state.purchase_id and scope.recipient_id == ctx.subject,
+         true <- :plan in scope.components,
+         {:ok, nil} <- LabFulfilment.resolve(ctx) do
+      allow_refund(state, ctx, scope)
+    else
+      _ -> {:error, :denied}
+    end
+  end
+
+  defp authorize_source(mode, state, ctx) do
+    with {:ok, session} <- Map.fetch(ctx, :session),
+         {:ok, right_state} <- NewYou.FP004Lab.HeldRight.observe(session, ctx.grant),
+         :ok <- allow_access(state, ctx.subject, mode),
+         true <- state.purchase_id == ctx.purchase_id,
+         {:ok, consequence} <- LabFulfilment.resolve(ctx) do
+      allow_source(state, right_state, consequence)
+    else
+      {:error, _} = error -> error
+      _ -> {:error, :denied}
+    end
+  end
+
+  defp allow_refund(%{status: :refund_pending, entitlement: :held}, ctx, scope) do
+    with false <- MapSet.member?(scope.ended_components, :plan),
+         {:ok, %{state: :held_unconsumed}} <-
+           Ash.get(PlanRight, ctx.health.right, authorize?: false) do
+      :ok
+    else
+      _ -> {:error, :denied}
+    end
+  end
+
+  defp allow_refund(%{status: status, refund: %{effect: id} = refund}, ctx, scope)
+       when status in [:settling, :refunded] do
+    with true <- MapSet.member?(scope.ended_components, :plan),
+         {:ok, %{kind: :component_end, component: :plan} = effect} <-
+           Ash.get(SyntheticCorrection, id, authorize?: false),
+         true <- effect.source_id == scope.purchase_id,
+         true <- effect.amount_minor == refund.amount_minor,
+         true <- effect.receipt_id == ctx.correction.fields.receipt_id do
+      :ok
+    else
+      _ -> {:error, :denied}
+    end
+  end
+
+  defp allow_refund(_, _, _), do: {:error, :denied}
 
   defp save_result(:read, _row, result), do: result
 

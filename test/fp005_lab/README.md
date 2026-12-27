@@ -26,6 +26,8 @@ Run each row against a fresh database. The protocol scopes have single-use histo
 bash tools/disposable_test.sh 55592 -- mix test test/fp004_lab test/fp005_lab --seed 0
 FP005_JOINT=1 bash tools/disposable_test.sh 55592 -- mix test test/fp005_lab/joint_journey_test.exs --seed 0
 FP005_WORKSPACE=1 FP005_CASE=fulfilment bash tools/disposable_test.sh 55592 -- mix test test/fp005_lab/fulfilment_postcommit_recovery_test.exs --seed 0
+FP005_PAID_BURST=1 bash tools/disposable_test.sh 55592 -- mix test test/fp005_lab/paid_burst_test.exs --seed 0
+FP005_DELETION=1 bash tools/disposable_test.sh 55592 -- mix test test/fp005_lab/paid_deletion_test.exs --seed 0
 FP004_POPULATED_RECEIPT=1 bash tools/disposable_test.sh 55592 -- mix test test/fp004_lab/protocol_populated_migration_test.exs --seed 0
 FP005_REASSESSMENT=1 bash tools/disposable_test.sh 55592 -- mix test test/fp004_lab/protocol_reassessment_test.exs --seed 0
 for scenario in primary routes reassessments publication edition recovery scoped_recovery health refund fulfilment purchases purchase_delivery_refund interruption usage replacement_usage replacement_delivered replacement_paused expiry race refund_race browser browser_routes browser_refund browser_stale_copy browser_four_meals browser_pair; do
@@ -40,3 +42,5 @@ The purchase, FP-004 observations, initial receipt, snapshots and synthetic corr
 The `reassessments` scenario revisits an earlier intake outcome and completes two consecutive concern/correction/manual-resume cycles. Each fresh assessment receives its own immutable Safety decision ID; an exact retry reuses the current receipt. The later episode stays on the existing second TEST protocol version.
 
 Usage counts a new progress entry only when its current receipt matches the request's delivery and the locked workspace version proves it came later. Replays of the same receipt agree on one version. Conflicting versions leave usage unknown. Calendar dates do not establish order. Replacement entries without a receipt remain unknown. The report keeps earlier confirmed actions and marks both rate fields unknown while any observation is unresolved. These are synthetic counts only.
+
+The burst test uses six workers and two purchases. Its timings describe this local run only. The deletion test exercises pending access refusal, cancellation, interrupted completion, replay and an owed refund. A completed deletion removes the private workspace snapshot. The disposable fixture retains a tombstone and separate receipt evidence. It does not define production retention periods or implement erasure across the full platform.
