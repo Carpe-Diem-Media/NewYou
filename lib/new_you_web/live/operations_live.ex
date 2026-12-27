@@ -134,13 +134,11 @@ defmodule NewYouWeb.OperationsLive do
           </section>
         </div>
         <div :if={@global_overview?} class="desk__split">
-          <.metrics
-            items={[
-              {"Intake", "12", "Waiting for confirmation"},
-              {"Meal plans", "38", "Delivered this week"},
-              {"Care requests", "4", "Awaiting a response"}
-            ]}
-          />
+          <.metrics items={[
+            {"Intake", "12", "Waiting for confirmation"},
+            {"Meal plans", "38", "Delivered this week"},
+            {"Care requests", "4", "Awaiting a response"}
+          ]} />
           <.chart
             title="Plans delivered this week"
             max={10}

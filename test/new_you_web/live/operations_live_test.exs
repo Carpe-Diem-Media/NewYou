@@ -88,9 +88,10 @@ defmodule NewYouWeb.OperationsLiveTest do
     assert has_element?(view, "tbody", "Care requests")
   end
 
-  test "centre shows only the selected sample team's queue and puts the All overview afterwards", %{
-    conn: conn
-  } do
+  test "centre shows only the selected sample team's queue and puts the All overview afterwards",
+       %{
+         conn: conn
+       } do
     {:ok, view, _} = live(conn, "/dev/operations")
 
     assert_centre_queue(view, "All-teams", ~w(intake plans care))
@@ -120,9 +121,10 @@ defmodule NewYouWeb.OperationsLiveTest do
     assert has_element?(view, "#workspace figure figcaption", "Plans delivered this week")
   end
 
-  test "team changes clear context and centre inspection rejects a fixture outside the current queue", %{
-    conn: conn
-  } do
+  test "team changes clear context and centre inspection rejects a fixture outside the current queue",
+       %{
+         conn: conn
+       } do
     {:ok, view, _} = live(conn, "/dev/operations")
 
     view |> element("button", "Nutrition team") |> render_click()
@@ -163,7 +165,7 @@ defmodule NewYouWeb.OperationsLiveTest do
 
     for id <- ~w(intake plans care) do
       assert has_element?(view, ~s(#{results} tbody button[phx-value-id="#{id}"])) ==
-               (id in ids)
+               id in ids
     end
   end
 end
