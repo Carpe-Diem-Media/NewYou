@@ -1,6 +1,7 @@
 defmodule NewYou.Temperament do
   @moduledoc """
   Temperament owns declared profiles, explicit selection and paid Assessment delivery provenance.
+  TEST-only publication binds a methodology to exact Content decisions.
   S1 exposes an authoritative history read backed by bounded TEST fixtures.
   """
 
@@ -12,8 +13,83 @@ defmodule NewYou.Temperament do
 
   resources do
     resource AssessmentDeliveryEvidence
+    resource NewYou.Temperament.Attempt
     resource Declaration
     resource ProfileSelection
+    resource NewYou.Temperament.Candidate
+    resource NewYou.Temperament.CandidateReview
+    resource NewYou.Temperament.CandidateApproval
+    resource NewYou.Temperament.AssessmentPublication
+  end
+
+  if Mix.env() == :test do
+    @doc "Start an exact, unclaimed synthetic Assessment for the current participant."
+    @spec start_attempt(map(), map()) :: {:ok, map()} | {:error, :unavailable}
+    defdelegate start_attempt(credentials, request), to: NewYou.Temperament.Attempts
+
+    @doc "Read the caller's current TEST attempt with its original publication pin."
+    @spec attempt_status(map(), Ecto.UUID.t()) :: {:ok, map()} | {:error, :unavailable}
+    defdelegate attempt_status(credentials, id), to: NewYou.Temperament.Attempts
+
+    @doc "Save one pinned scored selection or separate feedback against the current TEST revision."
+    @spec save_progress(map(), Ecto.UUID.t(), map()) :: {:ok, map()} | {:error, :unavailable}
+    defdelegate save_progress(credentials, id, input), to: NewYou.Temperament.Attempts
+
+    @doc "Discover the TEST participant attempt or reauthorize a server-selected screen reference."
+    @spec participant_assessment(map(), String.t(), :home | :screen | {:screen, Ecto.UUID.t()}) ::
+            {:ok, map()} | {:error, :unavailable}
+    defdelegate participant_assessment(credentials, locale, view), to: NewYou.Temperament.Attempts
+
+    @doc "Start from the single server-selected TEST purchase and synthetic publication."
+    @spec start_participant_assessment(map(), String.t(), Ecto.UUID.t()) ::
+            {:ok, map()} | {:error, :unavailable}
+    defdelegate start_participant_assessment(credentials, locale, operation),
+      to: NewYou.Temperament.Attempts
+
+    @doc "Retain the original TEST obligation on verified technical failure without extending admission."
+    @spec preserve_attempt(term()) :: {:ok, map()} | {:error, :unavailable}
+    defdelegate preserve_attempt(evidence), to: NewYou.Temperament.Attempts
+
+    @doc "Resume the current participant's open TEST attempt under live owner authority."
+    @spec resume_attempt(map(), Ecto.UUID.t()) :: {:ok, map()} | {:error, :unavailable}
+    defdelegate resume_attempt(credentials, id), to: NewYou.Temperament.Attempts
+
+    alias NewYou.Temperament.Candidates
+    alias NewYou.Temperament.Publications
+
+    @doc "Activate an exact, fully approved synthetic binding. Both language variants are required."
+    @spec publish_candidate(map(), map()) :: {:ok, map()} | {:error, :unavailable}
+    def publish_candidate(access, binding),
+      do: Publications.transition(access, binding, :published)
+
+    @doc "End new eligibility without invalidating existing historical pins."
+    @spec retire_candidate(map(), map()) :: {:ok, :retired} | {:error, :unavailable}
+    def retire_candidate(access, binding), do: Publications.transition(access, binding, :retired)
+
+    @doc "Suppress current use, including for a previously retired version."
+    @spec withdraw_candidate(map(), map()) :: {:ok, :withdrawn} | {:error, :unavailable}
+    def withdraw_candidate(access, binding),
+      do: Publications.transition(access, binding, :withdrawn)
+
+    @doc "Resolve a TEST binding at this instant. This is not admission or a reusable permit."
+    @spec eligible_version(Ecto.UUID.t(), String.t()) :: {:ok, map()} | {:error, :unavailable}
+    defdelegate eligible_version(author_id, locale), to: Publications
+
+    @typep decision :: {:ok, map()} | {:error, :unavailable}
+
+    @doc "Append a neutral, inert candidate to the synthetic author’s version stream."
+    @spec create_candidate(map(), map(), Ecto.UUID.t()) :: decision()
+    defdelegate create_candidate(access, subject, id), to: Candidates, as: :create
+
+    @doc "Record an independent methodology review against the supplied exact subject."
+    @spec review_candidate(map(), Ecto.UUID.t(), map(), Ecto.UUID.t()) :: decision()
+    def review_candidate(access, id, subject, request),
+      do: Candidates.review(access, id, subject, request)
+
+    @doc "Confirm the exact reviewed method without publishing or activating it."
+    @spec approve_candidate(map(), Ecto.UUID.t(), String.t()) :: decision()
+    def approve_candidate(access, request, digest),
+      do: Candidates.approve(access, request, digest)
   end
 
   @type colour :: :red | :yellow | :green | :blue
@@ -50,6 +126,17 @@ defmodule NewYou.Temperament do
     to: NewYou.Temperament.Declarations
 
   @doc """
+  Open or resume the synthetic declaration journey under the same current
+  authority as a declaration. Return the confirmed offer, the explicit choice
+  for this purchase and the latest other saved profile, without selecting it.
+  Missing authority returns no profile or commercial facts.
+  """
+  @spec declaration_journey(map(), Ecto.UUID.t()) ::
+          {:ok, %{product: :plan | :bundle, current: profile() | nil, saved: profile() | nil}}
+          | unavailable()
+  defdelegate declaration_journey(credentials, purchase), to: NewYou.Temperament.Declarations
+
+  @doc """
   Return only the current explicit choice for this authorized TEST recipient and
   purchase. Missing, foreign, unselected and ineligible choices are indistinguishable.
   """
@@ -57,6 +144,20 @@ defmodule NewYou.Temperament do
   defdelegate selected_profile(credentials, purchase), to: NewYou.Temperament.Declarations
 
   if Mix.env() == :test do
+    @doc "Erase all TEST attempts only under terminal Privacy authority."
+    @spec erase_attempts_locked(Ecto.UUID.t()) :: :ok | {:error, :profile_unavailable}
+    def erase_attempts_locked(id) do
+      with :erase <- NewYou.Privacy.SyntheticSuppression.attempt_status_locked(id),
+           %Ash.BulkResult{status: :success} <-
+             NewYou.Temperament.Attempt
+             |> Ash.Query.filter(recipient_id == ^id)
+             |> Ash.bulk_destroy(:erase, %{}, strategy: :atomic, authorize?: false) do
+        :ok
+      else
+        _ -> {:error, :profile_unavailable}
+      end
+    end
+
     @doc "Erase all TEST declarations and dependent choices only under terminal Privacy authority."
     @spec erase_declarations_locked(Ecto.UUID.t()) :: :ok | {:error, :profile_unavailable}
     def erase_declarations_locked(id) do
@@ -74,7 +175,7 @@ defmodule NewYou.Temperament do
 
   @doc """
   Review an Identity reconciliation pair for an empty Temperament scope. A
-  retained declaration or recorded Assessment observation requires separately governed reconciliation.
+  retained declaration, candidate authorship, review or recorded Assessment observation requires separately governed reconciliation.
   """
   @spec review_identity_reconciliation(Ecto.UUID.t(), Ecto.UUID.t()) ::
           {:ok, map()} | {:error, :temperament_scope_unavailable}
@@ -85,7 +186,29 @@ defmodule NewYou.Temperament do
 
     declarations = Ash.Query.filter(Declaration, recipient_id in ^[candidate_id, canonical_id])
 
-    with {:ok, false} <- Ash.exists(query, authorize?: false),
+    authors =
+      Ash.Query.filter(NewYou.Temperament.Candidate, author_id in ^[candidate_id, canonical_id])
+
+    reviewers =
+      Ash.Query.filter(
+        NewYou.Temperament.CandidateReview,
+        actor_id in ^[candidate_id, canonical_id]
+      )
+
+    publishers =
+      Ash.Query.filter(
+        NewYou.Temperament.AssessmentPublication,
+        actor_id in ^[candidate_id, canonical_id]
+      )
+
+    attempts =
+      Ash.Query.filter(NewYou.Temperament.Attempt, recipient_id in ^[candidate_id, canonical_id])
+
+    with {:ok, false} <- Ash.exists(attempts, authorize?: false),
+         {:ok, false} <- Ash.exists(publishers, authorize?: false),
+         {:ok, false} <- Ash.exists(authors, authorize?: false),
+         {:ok, false} <- Ash.exists(reviewers, authorize?: false),
+         {:ok, false} <- Ash.exists(query, authorize?: false),
          {:ok, false} <- Ash.exists(declarations, authorize?: false) do
       {:ok,
        %{

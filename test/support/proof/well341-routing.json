@@ -1,0 +1,761 @@
+[
+  {
+    "collector": "FP-003-VS-03-T02",
+    "pass": "09-B",
+    "kind": "local",
+    "record": "FP003-AC-001",
+    "acceptance_id": "FP003-AC-001",
+    "decision_tags_if_reliant": [
+      "D-052"
+    ],
+    "harness": [
+      "A",
+      "B-R if linked actual contender"
+    ],
+    "scope": "Use only the actual introduced assertion; linked conditional lanes are mandatory if the real surface has that contender/cut/measurement. A later stage is not pulled forward.",
+    "original_assertion_excerpt": "Foreign/stale/elevated attempt writes denied; no unauthorized right or record effect; scoped executor only. None Foreign/stale/elevated attempt writes denied; no unauthorized right or record effect; scoped executor only. Foreign/stale/elevated attempt writes denied; no unauthorized right or record effect; scoped executor only.",
+    "source_record_sha256": "0b4f559e7f6b0fd736b3f5a58ee9b577a026b441250b1e47ce7f87ffe928e99c",
+    "source_trace_path": "supporting/PASS_09_B_TRACE.json"
+  },
+  {
+    "collector": "FP-003-VS-03-T02",
+    "pass": "09-B",
+    "kind": "local",
+    "record": "FP003-AC-002",
+    "acceptance_id": "FP003-AC-002",
+    "decision_tags_if_reliant": [
+      "D-052"
+    ],
+    "harness": [
+      "A",
+      "B-R if linked actual contender"
+    ],
+    "scope": "Use only the actual introduced assertion; linked conditional lanes are mandatory if the real surface has that contender/cut/measurement. A later stage is not pulled forward.",
+    "original_assertion_excerpt": "Resume with revoked/stale session or guessed foreign ID denied non-enumerating; current own read positive. None Resume with revoked/stale session or guessed foreign ID denied non-enumerating; current own read positive. Resume with revoked/stale session or guessed foreign ID denied non-enumerating; current own read positive.",
+    "source_record_sha256": "01bd461aff1f9afbf7eb9868427c179f2b971dcacec8ad2649c6af4b95149dc5",
+    "source_trace_path": "supporting/PASS_09_B_TRACE.json",
+    "pass10_reconciliation_changes": [
+      "add B-R if linked actual contender"
+    ]
+  },
+  {
+    "collector": "FP-003-VS-03-T02",
+    "pass": "09-B",
+    "kind": "local",
+    "record": "FP003-AC-009",
+    "acceptance_id": "FP003-AC-009",
+    "decision_tags_if_reliant": [
+      "D-052"
+    ],
+    "harness": [
+      "A",
+      "B-R",
+      "B-D"
+    ],
+    "scope": "Use only the actual introduced assertion; linked conditional lanes are mandatory if the real surface has that contender/cut/measurement. A later stage is not pulled forward.",
+    "original_assertion_excerpt": "Same-right held/outstanding guard at admission; use authentic owner evidence even when previous A noneditable; actual submitted path V04. None Same-right held/outstanding guard at admission; use authentic owner evidence even when previous A noneditable; actual submitted path V04. Same-right held/outstanding guard at admission; use authentic owner e",
+    "source_record_sha256": "3ce39c6c39a736921c3f344b81a767b64a64f162168ad8b00bcbbef450fa9b86",
+    "source_trace_path": "supporting/PASS_09_B_TRACE.json",
+    "pass10_reconciliation_changes": [
+      "add B-R",
+      "add B-D"
+    ]
+  },
+  {
+    "collector": "FP-003-VS-03-T02",
+    "pass": "09-B",
+    "kind": "local",
+    "record": "FP003-AC-010",
+    "acceptance_id": "FP003-AC-010",
+    "decision_tags_if_reliant": [
+      "D-052"
+    ],
+    "harness": [
+      "A",
+      "B-D if linked durable cut"
+    ],
+    "scope": "Use only the actual introduced assertion; linked conditional lanes are mandatory if the real surface has that contender/cut/measurement. A later stage is not pulled forward.",
+    "original_assertion_excerpt": "Invalid/foreign/missing option, wrong method, optional feedback and rollback produce no claim/starter; valid first save one hold. None Invalid/foreign/missing option, wrong method, optional feedback and rollback produce no claim/starter; valid first save one hold. Invalid/foreign/missing option, wrong method, optional feedback and rollback produce ",
+    "source_record_sha256": "b945386a9e595c723e1696cd2c8f96c758c472717d8c9cd4c54f92cbe242de55",
+    "source_trace_path": "supporting/PASS_09_B_TRACE.json"
+  },
+  {
+    "collector": "FP-003-VS-03-T02",
+    "pass": "09-B",
+    "kind": "local",
+    "record": "FP003-AC-011",
+    "acceptance_id": "FP003-AC-011",
+    "decision_tags_if_reliant": [
+      "D-052"
+    ],
+    "harness": [
+      "A",
+      "B-D"
+    ],
+    "scope": "Use only the actual introduced assertion; linked conditional lanes are mandatory if the real surface has that contender/cut/measurement. A later stage is not pulled forward.",
+    "original_assertion_excerpt": "Precommit rollback and actual postcommit cuts; lost ACK; exact original claim; MG-005 both orderings after D-052 adoption, unknown refund blocks conflicting acceptance. None Precommit rollback and actual postcommit cuts; lost ACK; exact original claim; MG-005 both orderings after D-052 adoption, unknown refund blocks conflicting acceptance. Precomm",
+    "source_record_sha256": "9be26b13236efe2b0f224be19e5167363082f8fa959f26ea1f98ab140b743b0c",
+    "source_trace_path": "supporting/PASS_09_B_TRACE.json"
+  },
+  {
+    "collector": "FP-003-VS-03-T02",
+    "pass": "09-B",
+    "kind": "local",
+    "record": "FP003-AC-012",
+    "acceptance_id": "FP003-AC-012",
+    "decision_tags_if_reliant": [
+      "D-052"
+    ],
+    "harness": [
+      "A",
+      "B-R",
+      "B-D if linked durable cut"
+    ],
+    "scope": "Use only the actual introduced assertion; linked conditional lanes are mandatory if the real surface has that contender/cut/measurement. A later stage is not pulled forward.",
+    "original_assertion_excerpt": "Editable valid saves and no incomplete accepted submit exposed; V04 owns actual freeze/edit-submit race (MG-006). None Editable valid saves and no incomplete accepted submit exposed; V04 owns actual freeze/edit-submit race (MG-006). Editable valid saves and no incomplete accepted submit exposed; V04 owns actual freeze/edit-submit race (MG-006).",
+    "source_record_sha256": "fb8fd20ebe3e8de9292f9f18735b97cc6b9d524c1bddf314b1c39f56af4f4f7e",
+    "source_trace_path": "supporting/PASS_09_B_TRACE.json"
+  },
+  {
+    "collector": "FP-003-VS-03-T02",
+    "pass": "09-B",
+    "kind": "local",
+    "record": "FP003-AC-022",
+    "acceptance_id": "FP003-AC-022",
+    "decision_tags_if_reliant": [
+      "D-051",
+      "D-052"
+    ],
+    "harness": [
+      "A",
+      "B-R"
+    ],
+    "scope": "Use only the actual introduced assertion; linked conditional lanes are mandatory if the real surface has that contender/cut/measurement. A later stage is not pulled forward.",
+    "original_assertion_excerpt": "Expiry competes with current active save/claim; stale work cannot override valid earlier acceptance; final delivery race V04. None Expiry competes with current active save/claim; stale work cannot override valid earlier acceptance; final delivery race V04. Expiry competes with current active save/claim; stale work cannot override valid earlier acce",
+    "source_record_sha256": "acf1c2c2e3d2b1e7e09536eedac17eb1f538f1ca6d11f356ff78f7f77f65032a",
+    "source_trace_path": "supporting/PASS_09_B_TRACE.json"
+  },
+  {
+    "collector": "FP-003-VS-03-T02",
+    "pass": "09-B",
+    "kind": "local",
+    "record": "FP003-AC-024",
+    "acceptance_id": "FP003-AC-024",
+    "decision_tags_if_reliant": [
+      "D-051",
+      "D-052"
+    ],
+    "harness": [
+      "A",
+      "B-D"
+    ],
+    "scope": "Use only the actual introduced assertion; linked conditional lanes are mandatory if the real surface has that contender/cut/measurement. A later stage is not pulled forward.",
+    "original_assertion_excerpt": "Before claim no release; after claim one release original right, no replacement/refund/consume. None Before claim no release; after claim one release original right, no replacement/refund/consume. Before claim no release; after claim one release original right, no replacement/refund/consume.",
+    "source_record_sha256": "bb2d8d4b1c4df778976df04f59c173e668e142828dcc3f03ff2ae6db2e8743f5",
+    "source_trace_path": "supporting/PASS_09_B_TRACE.json",
+    "pass10_reconciliation_changes": [
+      "promote B-D"
+    ]
+  },
+  {
+    "collector": "FP-003-VS-03-T02",
+    "pass": "09-B",
+    "kind": "local",
+    "record": "FP003-AC-025",
+    "acceptance_id": "FP003-AC-025",
+    "decision_tags_if_reliant": [
+      "D-051",
+      "D-052"
+    ],
+    "harness": [
+      "A",
+      "B-R",
+      "B-D"
+    ],
+    "scope": "Use only the actual introduced assertion; linked conditional lanes are mandatory if the real surface has that contender/cut/measurement. A later stage is not pulled forward.",
+    "original_assertion_excerpt": "Claim cycle A release then B hold; old A replay cannot release/consume B; same original credit. None Claim cycle A release then B hold; old A replay cannot release/consume B; same original credit. Claim cycle A release then B hold; old A replay cannot release/consume B; same original credit.",
+    "source_record_sha256": "33279164c3805677dbb9c6cb3736bbc20f4fbb8037c8f3ebce11f8d22149b9d4",
+    "source_trace_path": "supporting/PASS_09_B_TRACE.json",
+    "pass10_reconciliation_changes": [
+      "promote B-R"
+    ]
+  },
+  {
+    "collector": "FP-003-VS-03-T02",
+    "pass": "09-B",
+    "kind": "local",
+    "record": "FP003-AC-029",
+    "acceptance_id": "FP003-AC-029",
+    "decision_tags_if_reliant": [
+      "D-052"
+    ],
+    "harness": [
+      "A",
+      "B-R",
+      "B-D"
+    ],
+    "scope": "Use only the actual introduced assertion; linked conditional lanes are mandatory if the real surface has that contender/cut/measurement. A later stage is not pulled forward.",
+    "original_assertion_excerpt": "MG-005 local actual first-save vs irreversible ordinary refund commitment; both orders, rollback and lost ACK; no private answers to Commerce. None MG-005 local actual first-save vs irreversible ordinary refund commitment; both orders, rollback and lost ACK; no private answers to Commerce. MG-005 local actual first-save vs irreversible ordinary ref",
+    "source_record_sha256": "d8906b3d5f3087233fc0e86f1d676b79c9e5175ecba8b0b92be2f7f55c673bf2",
+    "source_trace_path": "supporting/PASS_09_B_TRACE.json"
+  },
+  {
+    "collector": "FP-003-VS-03-T02",
+    "pass": "09-B",
+    "kind": "local",
+    "record": "FP003-AC-036",
+    "acceptance_id": "FP003-AC-036",
+    "decision_tags_if_reliant": [
+      "D-052"
+    ],
+    "harness": [
+      "A",
+      "B-D if linked durable cut",
+      "B-R if linked actual contender"
+    ],
+    "scope": "Use only the actual introduced assertion; linked conditional lanes are mandatory if the real surface has that contender/cut/measurement. A later stage is not pulled forward.",
+    "original_assertion_excerpt": "Current closure/deletion guard on attempt/save/resume; held evidence does not authorize normal access. None Current closure/deletion guard on attempt/save/resume; held evidence does not authorize normal access. Current closure/deletion guard on attempt/save/resume; held evidence does not authorize normal access.",
+    "source_record_sha256": "59156678e387da766703f6c050d4d0311e3536a97ef0a7f322cc0fd098564f27",
+    "source_trace_path": "supporting/PASS_09_B_TRACE.json",
+    "pass10_reconciliation_changes": [
+      "add B-D if linked durable cut",
+      "add B-R if linked actual contender"
+    ]
+  },
+  {
+    "collector": "FP-003-VS-03-T02",
+    "pass": "09-B",
+    "kind": "local",
+    "record": "FP003-AC-043",
+    "acceptance_id": "FP003-AC-043",
+    "decision_tags_if_reliant": [
+      "D-052"
+    ],
+    "harness": [
+      "A"
+    ],
+    "scope": "Use only the actual introduced assertion; linked conditional lanes are mandatory if the real surface has that contender/cut/measurement. A later stage is not pulled forward.",
+    "original_assertion_excerpt": "Redaction sentinels for invalid inputs, attempt errors/logs/traces; no sensitive payload/foreign existence. None Redaction sentinels for invalid inputs, attempt errors/logs/traces; no sensitive payload/foreign existence. Redaction sentinels for invalid inputs, attempt errors/logs/traces; no sensitive payload/foreign existence.",
+    "source_record_sha256": "25cd78500f48da1a2647bcad1d579193a4ebfd44b7e6278f44042d417b74a046",
+    "source_trace_path": "supporting/PASS_09_B_TRACE.json"
+  },
+  {
+    "collector": "FP-003-VS-03-T02",
+    "pass": "09-B",
+    "kind": "local",
+    "record": "FP003-AC-044",
+    "acceptance_id": "FP003-AC-044",
+    "decision_tags_if_reliant": [],
+    "harness": [
+      "A",
+      "B-D if linked durable cut"
+    ],
+    "scope": "Use only the actual introduced assertion; linked conditional lanes are mandatory if the real surface has that contender/cut/measurement. A later stage is not pulled forward.",
+    "original_assertion_excerpt": "First valid durable scored answer only starter fact; feedback/start/rollback/retry no duplication; metric contract later. None First valid durable scored answer only starter fact; feedback/start/rollback/retry no duplication; metric contract later. First valid durable scored answer only starter fact; feedback/start/rollback/retry no duplication; me",
+    "source_record_sha256": "a7bac78aacd3f6ff48423693d395458658531b5562706c84544e6ad8914a3770",
+    "source_trace_path": "supporting/PASS_09_B_TRACE.json",
+    "pass10_reconciliation_changes": [
+      "add B-D if linked durable cut",
+      "remove D-052"
+    ]
+  },
+  {
+    "collector": "FP-003-VS-03-T02",
+    "pass": "09-B",
+    "kind": "local",
+    "record": "FP003-AC-046",
+    "acceptance_id": "FP003-AC-046",
+    "decision_tags_if_reliant": [
+      "D-052"
+    ],
+    "harness": [
+      "A",
+      "B-D"
+    ],
+    "scope": "Use only the actual introduced assertion; linked conditional lanes are mandatory if the real surface has that contender/cut/measurement. A later stage is not pulled forward.",
+    "original_assertion_excerpt": "Recover required claim/release/warning after actual cuts; current authority and exact semantic identity; job uniqueness not enough. None Recover required claim/release/warning after actual cuts; current authority and exact semantic identity; job uniqueness not enough. Recover required claim/release/warning after actual cuts; current authority and e",
+    "source_record_sha256": "2379f9665c8b13961b61cc9180e6baae07421ba256059577b6d1d717b082ec71",
+    "source_trace_path": "supporting/PASS_09_B_TRACE.json",
+    "pass10_reconciliation_changes": [
+      "promote B-D"
+    ]
+  },
+  {
+    "collector": "FP-003-VS-03-T02",
+    "pass": "09-B",
+    "kind": "local",
+    "record": "FP003-AC-047",
+    "acceptance_id": "FP003-AC-047",
+    "decision_tags_if_reliant": [
+      "D-052"
+    ],
+    "harness": [
+      "A",
+      "B-R",
+      "B-C if actual local capacity assertion"
+    ],
+    "scope": "Use only the actual introduced assertion; linked conditional lanes are mandatory if the real surface has that contender/cut/measurement. A later stage is not pulled forward.",
+    "original_assertion_excerpt": "Bound admission/save workload, concurrency and shared-resource contention; correct under overload, no universal 100k test. None Bound admission/save workload, concurrency and shared-resource contention; correct under overload, no universal 100k test. Bound admission/save workload, concurrency and shared-resource contention; correct under overload, ",
+    "source_record_sha256": "87b56cfec95ad20947758fb983fca5d4d5415ff1e4bd6ec46b03ec7dee63d5e5",
+    "source_trace_path": "supporting/PASS_09_B_TRACE.json"
+  },
+  {
+    "collector": "FP-003-VS-03-T02",
+    "pass": "09-B",
+    "kind": "local",
+    "record": "FP003-AC-061",
+    "acceptance_id": "FP003-AC-061",
+    "decision_tags_if_reliant": [
+      "D-051",
+      "D-052"
+    ],
+    "harness": [
+      "A",
+      "B-D if linked durable cut"
+    ],
+    "scope": "Use only the actual introduced assertion; linked conditional lanes are mandatory if the real surface has that contender/cut/measurement. A later stage is not pulled forward.",
+    "original_assertion_excerpt": "Ordinary unfinished expiry distinct from submitted pending and technical failure; V03 guard, actual accepted submit V04. None Ordinary unfinished expiry distinct from submitted pending and technical failure; V03 guard, actual accepted submit V04. Ordinary unfinished expiry distinct from submitted pending and technical failure; V03 guard, actual acc",
+    "source_record_sha256": "fbc94a0304e5dadc1b14ec5e162020f4cb809b00eb6ed7f34d57b22603f849af",
+    "source_trace_path": "supporting/PASS_09_B_TRACE.json",
+    "pass10_reconciliation_changes": [
+      "add B-D if linked durable cut"
+    ]
+  },
+  {
+    "collector": "FP-003-VS-03-T02",
+    "pass": "09-B",
+    "kind": "local",
+    "record": "FP003-AC-062",
+    "acceptance_id": "FP003-AC-062",
+    "decision_tags_if_reliant": [
+      "D-052"
+    ],
+    "harness": [
+      "A",
+      "B-R"
+    ],
+    "scope": "Use only the actual introduced assertion; linked conditional lanes are mandatory if the real surface has that contender/cut/measurement. A later stage is not pulled forward.",
+    "original_assertion_excerpt": "Suspended or ended right cannot claim; unknown fail closed; no new global distinct-right policy. None Suspended or ended right cannot claim; unknown fail closed; no new global distinct-right policy. Suspended or ended right cannot claim; unknown fail closed; no new global distinct-right policy.",
+    "source_record_sha256": "1e6f991e94acad21c337d8b4db6dd4d442fb21b511e2becf0cbddf720f76c115",
+    "source_trace_path": "supporting/PASS_09_B_TRACE.json",
+    "pass10_reconciliation_changes": [
+      "add B-R"
+    ]
+  },
+  {
+    "collector": "FP-003-VS-03-T02",
+    "pass": "09-B",
+    "kind": "local",
+    "record": "FP003-AC-066",
+    "acceptance_id": "FP003-AC-066",
+    "decision_tags_if_reliant": [
+      "D-052"
+    ],
+    "harness": [
+      "A"
+    ],
+    "scope": "Use only the actual introduced assertion; linked conditional lanes are mandatory if the real surface has that contender/cut/measurement. A later stage is not pulled forward.",
+    "original_assertion_excerpt": "Required scored inputs validated; optional feedback separate; final tie/submission freeze V04. None Required scored inputs validated; optional feedback separate; final tie/submission freeze V04. Required scored inputs validated; optional feedback separate; final tie/submission freeze V04.",
+    "source_record_sha256": "3e05a0c67215ba60c3bf94f84e8aca4b142554d261173431772fe406bd0883b4",
+    "source_trace_path": "supporting/PASS_09_B_TRACE.json"
+  },
+  {
+    "collector": "FP-003-VS-03-T02",
+    "pass": "09-B",
+    "kind": "local",
+    "record": "FP003-AC-074",
+    "acceptance_id": "FP003-AC-074",
+    "decision_tags_if_reliant": [
+      "D-052"
+    ],
+    "harness": [
+      "A"
+    ],
+    "scope": "Use only the actual introduced assertion; linked conditional lanes are mandatory if the real surface has that contender/cut/measurement. A later stage is not pulled forward.",
+    "original_assertion_excerpt": "Primary collector: partial valid save, incomplete final submission rejected at available guard; do not expose final submit before V04. V04 completes real positive final submission contribution. None Primary collector: partial valid save, incomplete final submission rejected at available guard; do not expose final submit before V04. V04 completes re",
+    "source_record_sha256": "7ad738f69c6a311486a0c49c7a55231a2a013a8ba307e76037c117b8d319de79",
+    "source_trace_path": "supporting/PASS_09_B_TRACE.json"
+  },
+  {
+    "collector": "FP-003-VS-03-T02",
+    "pass": "09-B",
+    "kind": "local",
+    "record": "FP003-AC-075",
+    "acceptance_id": "FP003-AC-075",
+    "decision_tags_if_reliant": [
+      "D-051",
+      "D-052"
+    ],
+    "harness": [
+      "A",
+      "B-D"
+    ],
+    "scope": "Use only the actual introduced assertion; linked conditional lanes are mandatory if the real surface has that contender/cut/measurement. A later stage is not pulled forward.",
+    "original_assertion_excerpt": "Primary collector: warning, expire A, same X available, B eligible hold, old A replay cannot change B; V04 completes B delivery/consumption contribution. None Primary collector: warning, expire A, same X available, B eligible hold, old A replay cannot change B; V04 completes B delivery/consumption contribution. Primary collector: warning, expire A,",
+    "source_record_sha256": "18727bfd3ecb627c420dd4cabd86c151465b861230d98d5334ed520cf7f3bfea",
+    "source_trace_path": "supporting/PASS_09_B_TRACE.json"
+  },
+  {
+    "collector": "FP-003-VS-03-T02",
+    "pass": "09-B",
+    "kind": "local",
+    "record": "FP003-AC-084",
+    "acceptance_id": "FP003-AC-084",
+    "decision_tags_if_reliant": [
+      "D-052"
+    ],
+    "harness": [
+      "A",
+      "B-R if linked actual contender"
+    ],
+    "scope": "Use only the actual introduced assertion; linked conditional lanes are mandatory if the real surface has that contender/cut/measurement. A later stage is not pulled forward.",
+    "original_assertion_excerpt": "Applicable first attempt workload and local HIGH evidence; full ARC-326 hardening later, no fake measurements. None Applicable first attempt workload and local HIGH evidence; full ARC-326 hardening later, no fake measurements. Applicable first attempt workload and local HIGH evidence; full ARC-326 hardening later, no fake measurements.",
+    "source_record_sha256": "4043447eea3c11dc054766fa9509bfa69ad53a8e797c068ce5921c871820f72f",
+    "source_trace_path": "supporting/PASS_09_B_TRACE.json"
+  },
+  {
+    "collector": "FP-003-VS-03-T02",
+    "pass": "09-B",
+    "kind": "first_introduction",
+    "record": "FI-01/FP003-AC-003",
+    "acceptance_id": "FP003-AC-003",
+    "decision_tags_if_reliant": [
+      "D-052"
+    ],
+    "harness": [
+      "A"
+    ],
+    "scope": "Use only the actual introduced assertion; linked conditional lanes are mandatory if the real surface has that contender/cut/measurement. A later stage is not pulled forward.",
+    "original_assertion_excerpt": "Revalidate adult canonical actor on save/resume. Revalidate adult canonical actor on save/resume.",
+    "source_record_sha256": "1cc5d4d1b4ad7fc4ddd5d63e004095d1bf4429903ee7691d55fa7136aaa9881e",
+    "source_trace_path": "supporting/PASS_09_B_TRACE.json"
+  },
+  {
+    "collector": "FP-003-VS-03-T02",
+    "pass": "09-B",
+    "kind": "first_introduction",
+    "record": "FI-02/FP003-AC-006",
+    "acceptance_id": "FP003-AC-006",
+    "decision_tags_if_reliant": [
+      "D-052"
+    ],
+    "harness": [
+      "A",
+      "B-R if linked actual contender"
+    ],
+    "scope": "Use only the actual introduced assertion; linked conditional lanes are mandatory if the real surface has that contender/cut/measurement. A later stage is not pulled forward.",
+    "original_assertion_excerpt": "Retain exact original binding on subsequent valid save after ordinary retirement; no exceptional withdrawal bypass. Retain exact original binding on subsequent valid save after ordinary retirement; no exceptional withdrawal bypass.",
+    "source_record_sha256": "f66d3567527d2a47dab3021035286391744bbdc0c7b764ab043e56ee5d846088",
+    "source_trace_path": "supporting/PASS_09_B_TRACE.json"
+  },
+  {
+    "collector": "FP-003-VS-03-T02",
+    "pass": "09-B",
+    "kind": "first_introduction",
+    "record": "FI-03/FP003-AC-008",
+    "acceptance_id": "FP003-AC-008",
+    "decision_tags_if_reliant": [
+      "D-052"
+    ],
+    "harness": [
+      "A",
+      "B-R"
+    ],
+    "scope": "Use only the actual introduced assertion; linked conditional lanes are mandatory if the real surface has that contender/cut/measurement. A later stage is not pulled forward.",
+    "original_assertion_excerpt": "Concurrent first save on same active attempt retains one original right. Concurrent first save on same active attempt retains one original right.",
+    "source_record_sha256": "2b6d51117c94bff12c3710edf2eb8a21e04955734584b01a14fe0ac656040615",
+    "source_trace_path": "supporting/PASS_09_B_TRACE.json"
+  },
+  {
+    "collector": "FP-003-VS-03-T02",
+    "pass": "09-B",
+    "kind": "first_introduction",
+    "record": "FI-04/FP003-AC-019",
+    "acceptance_id": "FP003-AC-019",
+    "decision_tags_if_reliant": [
+      "D-052"
+    ],
+    "harness": [
+      "A",
+      "B-D if linked durable cut"
+    ],
+    "scope": "Use only the actual introduced assertion; linked conditional lanes are mandatory if the real surface has that contender/cut/measurement. A later stage is not pulled forward.",
+    "original_assertion_excerpt": "No consume on valid first save. No consume on valid first save.",
+    "source_record_sha256": "001255ee33cde9664b4685d70372e1da5acf3fe5874018330ce2d5adf328fbd4",
+    "source_trace_path": "supporting/PASS_09_B_TRACE.json"
+  },
+  {
+    "collector": "FP-003-VS-03-T02",
+    "pass": "09-B",
+    "kind": "first_introduction",
+    "record": "FI-05/FP003-AC-023",
+    "acceptance_id": "FP003-AC-023",
+    "decision_tags_if_reliant": [
+      "D-051",
+      "D-052"
+    ],
+    "harness": [
+      "A"
+    ],
+    "scope": "Use only the actual introduced assertion; linked conditional lanes are mandatory if the real surface has that contender/cut/measurement. A later stage is not pulled forward.",
+    "original_assertion_excerpt": "Claimed path effective D-051 boundary, no reset; worker delay does not extend admission. Claimed path effective D-051 boundary, no reset; worker delay does not extend admission.",
+    "source_record_sha256": "e84b3a67f704ea3a9ab0fcf2d81f1fdcc261602abaa2dbf7dbd41cfbcfcda481",
+    "source_trace_path": "supporting/PASS_09_B_TRACE.json"
+  },
+  {
+    "collector": "FP-003-VS-03-T02",
+    "pass": "09-B",
+    "kind": "first_introduction",
+    "record": "FI-06/FP003-AC-027",
+    "acceptance_id": "FP003-AC-027",
+    "decision_tags_if_reliant": [
+      "D-049",
+      "D-052"
+    ],
+    "harness": [
+      "A",
+      "B-R if linked actual contender"
+    ],
+    "scope": "Use only the actual introduced assertion; linked conditional lanes are mandatory if the real surface has that contender/cut/measurement. A later stage is not pulled forward.",
+    "original_assertion_excerpt": "Current known/unknown history guard when claim matters; no fixture promotion. Current known/unknown history guard when claim matters; no fixture promotion.",
+    "source_record_sha256": "a285b793c42ad5e7f3a6866eec2a4aa9062e7dd5336b12466bfbb1dbe7e4205a",
+    "source_trace_path": "supporting/PASS_09_B_TRACE.json"
+  },
+  {
+    "collector": "FP-003-VS-03-T02",
+    "pass": "09-B",
+    "kind": "first_introduction",
+    "record": "FI-07/FP003-AC-028",
+    "acceptance_id": "FP003-AC-028",
+    "decision_tags_if_reliant": [
+      "D-049",
+      "D-052"
+    ],
+    "harness": [
+      "A"
+    ],
+    "scope": "Use only the actual introduced assertion; linked conditional lanes are mandatory if the real surface has that contender/cut/measurement. A later stage is not pulled forward.",
+    "original_assertion_excerpt": "Recheck applicable annual eligibility at protected admission, no new anchor. Recheck applicable annual eligibility at protected admission, no new anchor.",
+    "source_record_sha256": "ed1fcb1041bfea4cc9abdd387a5debcbd02b53092180d7ca6ea428a38d0633ee",
+    "source_trace_path": "supporting/PASS_09_B_TRACE.json"
+  },
+  {
+    "collector": "FP-003-VS-03-T02",
+    "pass": "09-B",
+    "kind": "first_introduction",
+    "record": "FI-08/FP003-AC-034",
+    "acceptance_id": "FP003-AC-034",
+    "decision_tags_if_reliant": [
+      "D-052"
+    ],
+    "harness": [
+      "A"
+    ],
+    "scope": "Use only the actual introduced assertion; linked conditional lanes are mandatory if the real surface has that contender/cut/measurement. A later stage is not pulled forward.",
+    "original_assertion_excerpt": "Bounded partial semantic validation exact option identity and eligible locale. Bounded partial semantic validation exact option identity and eligible locale.",
+    "source_record_sha256": "3bfc371efcb6b35f6dc4a992361bf565b2291443b581d0eec8648c0c001aeae0",
+    "source_trace_path": "supporting/PASS_09_B_TRACE.json"
+  },
+  {
+    "collector": "FP-003-VS-03-T02",
+    "pass": "09-B",
+    "kind": "first_introduction",
+    "record": "FI-09/FP003-AC-041",
+    "acceptance_id": "FP003-AC-041",
+    "decision_tags_if_reliant": [
+      "D-051",
+      "D-052"
+    ],
+    "harness": [
+      "A",
+      "B-D if linked durable cut"
+    ],
+    "scope": "Use only the actual introduced assertion; linked conditional lanes are mandatory if the real surface has that contender/cut/measurement. A later stage is not pulled forward.",
+    "original_assertion_excerpt": "Warning still actionable/current while claimed; stale expiry and send suppressed. Warning still actionable/current while claimed; stale expiry and send suppressed.",
+    "source_record_sha256": "a4b99346ebc2a03440a60ae2cdd47efd430b145b88e85cc376b4d48f68e2e330",
+    "source_trace_path": "supporting/PASS_09_B_TRACE.json",
+    "pass10_reconciliation_changes": [
+      "add B-D if linked durable cut"
+    ]
+  },
+  {
+    "collector": "FP-003-VS-03-T02",
+    "pass": "09-B",
+    "kind": "first_introduction",
+    "record": "FI-10/FP003-AC-049",
+    "acceptance_id": "FP003-AC-049",
+    "decision_tags_if_reliant": [
+      "D-052"
+    ],
+    "harness": [
+      "A",
+      "B-D"
+    ],
+    "scope": "Use only the actual introduced assertion; linked conditional lanes are mandatory if the real surface has that contender/cut/measurement. A later stage is not pulled forward.",
+    "original_assertion_excerpt": "Any new right/claim/answer migration and constraints preserve exact identity and non-resurrection. Any new right/claim/answer migration and constraints preserve exact identity and non-resurrection.",
+    "source_record_sha256": "e73c4ec9f50a244bd87aa81457f41705b26034fb1fdf548c11f579c8a04fc094",
+    "source_trace_path": "supporting/PASS_09_B_TRACE.json"
+  },
+  {
+    "collector": "FP-003-VS-03-T02",
+    "pass": "09-B",
+    "kind": "first_introduction",
+    "record": "FI-11/FP003-AC-068",
+    "acceptance_id": "FP003-AC-068",
+    "decision_tags_if_reliant": [
+      "D-052"
+    ],
+    "harness": [
+      "A"
+    ],
+    "scope": "Use only the actual introduced assertion; linked conditional lanes are mandatory if the real surface has that contender/cut/measurement. A later stage is not pulled forward.",
+    "original_assertion_excerpt": "Extend actual nonempty owner review for answer/claim records. Extend actual nonempty owner review for answer/claim records.",
+    "source_record_sha256": "52550dda57ebff1c1c5a2c8b6af0eafb825294ca817033848d1fa2dbb1852832",
+    "source_trace_path": "supporting/PASS_09_B_TRACE.json"
+  },
+  {
+    "collector": "FP-003-VS-03-T02",
+    "pass": "09-B",
+    "kind": "first_introduction",
+    "record": "FI-12/FP003-AC-069",
+    "acceptance_id": "FP003-AC-069",
+    "decision_tags_if_reliant": [
+      "D-052"
+    ],
+    "harness": [
+      "A"
+    ],
+    "scope": "Use only the actual introduced assertion; linked conditional lanes are mandatory if the real surface has that contender/cut/measurement. A later stage is not pulled forward.",
+    "original_assertion_excerpt": "No sensitive payload or wrong recipient in warning/recovery. No sensitive payload or wrong recipient in warning/recovery.",
+    "source_record_sha256": "b96cb59d18c40abf5e2a2e50a7d5ad8f8987de1860f2d59f996cf149aaee44f3",
+    "source_trace_path": "supporting/PASS_09_B_TRACE.json"
+  },
+  {
+    "collector": "FP-003-VS-03-T02",
+    "pass": "09-B",
+    "kind": "first_introduction",
+    "record": "FI-13/FP003-AC-070",
+    "acceptance_id": "FP003-AC-070",
+    "decision_tags_if_reliant": [
+      "D-052"
+    ],
+    "harness": [
+      "A",
+      "B-D if linked durable cut"
+    ],
+    "scope": "Use only the actual introduced assertion; linked conditional lanes are mandatory if the real surface has that contender/cut/measurement. A later stage is not pulled forward.",
+    "original_assertion_excerpt": "Restored identity alone never grants or claims a new right. Restored identity alone never grants or claims a new right.",
+    "source_record_sha256": "b92d69529f28b0bfed2342df59d307e52f3ae20603c9d4627f4bf6cde50b3aba",
+    "source_trace_path": "supporting/PASS_09_B_TRACE.json"
+  },
+  {
+    "collector": "FP-003-VS-03-T02",
+    "pass": "09-B",
+    "kind": "first_introduction",
+    "record": "FI-14/FP003-AC-082",
+    "acceptance_id": "FP003-AC-082",
+    "decision_tags_if_reliant": [],
+    "harness": [
+      "RECEIPT"
+    ],
+    "scope": "Use only the actual introduced assertion; linked conditional lanes are mandatory if the real surface has that contender/cut/measurement. A later stage is not pulled forward.",
+    "original_assertion_excerpt": "Exact candidate HIGH proof and independent review. Exact candidate HIGH proof and independent review.",
+    "source_record_sha256": "3f609646e40d2656f43db254652fe84bfb59c2ea54e9af5f8e9f52ee24b56308",
+    "source_trace_path": "supporting/PASS_09_B_TRACE.json",
+    "pass10_reconciliation_changes": [
+      "route exact-head review to RECEIPT"
+    ]
+  },
+  {
+    "collector": "FP-003-VS-03-T02",
+    "pass": "09-B",
+    "kind": "race_matrix",
+    "record": "RACE-01",
+    "acceptance_id": null,
+    "decision_tags_if_reliant": [
+      "D-052"
+    ],
+    "harness": [
+      "A",
+      "B-R",
+      "B-D"
+    ],
+    "scope": "Use only the actual introduced assertion; linked conditional lanes are mandatory if the real surface has that contender/cut/measurement. A later stage is not pulled forward.",
+    "original_assertion_excerpt": "MG-005 first valid save vs actual irrevocable ordinary refund commitment (D-052 conditional) Save commit first: scored answer and hold same X/cutoff; conflicting ordinary commitment cannot succeed Commitment first: exact Commerce commitment wins; conflicting save/claim denied; rollback winner and re-evaluate loser At most one accepted conflict. No ",
+    "source_record_sha256": "70404ebfdb1971872a507c362d1bd55492bc7d93e4cdb6b1a5cfca9d64d957f0",
+    "source_trace_path": "supporting/PASS_09_B_TRACE.json"
+  },
+  {
+    "collector": "FP-003-VS-03-T02",
+    "pass": "09-B",
+    "kind": "race_matrix",
+    "record": "RACE-02",
+    "acceptance_id": null,
+    "decision_tags_if_reliant": [],
+    "harness": [
+      "A",
+      "B-R"
+    ],
+    "scope": "Use only the actual introduced assertion; linked conditional lanes are mandatory if the real surface has that contender/cut/measurement. A later stage is not pulled forward.",
+    "original_assertion_excerpt": "First valid save vs first valid save First accepted save claims X once; second valid edit only under current A Mirror order; duplicate same operation no second logical effect 1 X, 1 live claim A, 1 starter, no consumption.",
+    "source_record_sha256": "53e56973790c17dc4ee159afa931ac8acf5382dd7299210c81d336537b24fec5",
+    "source_trace_path": "supporting/PASS_09_B_TRACE.json"
+  },
+  {
+    "collector": "FP-003-VS-03-T02",
+    "pass": "09-B",
+    "kind": "race_matrix",
+    "record": "RACE-03",
+    "acceptance_id": null,
+    "decision_tags_if_reliant": [
+      "D-051"
+    ],
+    "harness": [
+      "A",
+      "B-R"
+    ],
+    "scope": "Use only the actual introduced assertion; linked conditional lanes are mandatory if the real surface has that contender/cut/measurement. A later stage is not pulled forward.",
+    "original_assertion_excerpt": "Ordinary expiry vs save (D-051 conditional) Timely save accepted; later actual ordinary terminal expiry if still unfinished releases X once Expiry first at effective deadline denies late save; rollback expiry only if valid time/authority remains Effective deadline independent of worker. Original A terminal; no expiry-only refund.",
+    "source_record_sha256": "ae0148a7cc581925e8709d109186f6f1596bc2fb9682ac196d2df3cfb6140aba",
+    "source_trace_path": "supporting/PASS_09_B_TRACE.json"
+  },
+  {
+    "collector": "FP-003-VS-03-T02",
+    "pass": "09-B",
+    "kind": "race_matrix",
+    "record": "RACE-04",
+    "acceptance_id": null,
+    "decision_tags_if_reliant": [
+      "D-051"
+    ],
+    "harness": [
+      "A",
+      "B-R",
+      "B-D"
+    ],
+    "scope": "Use only the actual introduced assertion; linked conditional lanes are mandatory if the real surface has that contender/cut/measurement. A later stage is not pulled forward.",
+    "original_assertion_excerpt": "Stale A expiry/release vs B claim A release then B claims same X; old A retry denied/no-op Interleave stale A retry and B claim, both orderings after A release One release A; one live claim B; X same ID, held, no A consuming/releasing B.",
+    "source_record_sha256": "6f5c3d609276638f0186864bcea17c5121e4c165685b4f52b4319240dea42681",
+    "source_trace_path": "supporting/PASS_09_B_TRACE.json",
+    "pass10_reconciliation_changes": [
+      "add B-D",
+      "add D-051"
+    ]
+  },
+  {
+    "collector": "FP-003-VS-03-T02",
+    "pass": "09-B",
+    "kind": "race_matrix",
+    "record": "RACE-05",
+    "acceptance_id": null,
+    "decision_tags_if_reliant": [],
+    "harness": [
+      "A",
+      "B-D"
+    ],
+    "scope": "Use only the actual introduced assertion; linked conditional lanes are mandatory if the real surface has that contender/cut/measurement. A later stage is not pulled forward.",
+    "original_assertion_excerpt": "Commit/ACK loss Fail before commit: no accepted save/hold; after commit before response: exact A/X effect durable Fresh BEAM retry with same causal identity; missing/exhausted job recovery; restrict source before retry No accepted save without coherent claim or durable compliant arrangement; no duplicate release/hold or starter.",
+    "source_record_sha256": "5fb2ea8fdaa0515995de4e0418e5d6a5a833561456d8fd5a297c1e798c901cc6",
+    "source_trace_path": "supporting/PASS_09_B_TRACE.json"
+  }
+]

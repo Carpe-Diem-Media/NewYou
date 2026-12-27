@@ -193,6 +193,12 @@ defmodule NewYouWeb.MagicLoginControllerTest do
       refute confirmation.resp_body =~ proof
       assert is_binary(get_session(confirmation, :identity_session_id))
       assert is_binary(get_session(confirmation, :identity_token))
+      protected = confirmation |> recycle() |> get("/session/protected")
+      assert html_response(protected, 200) =~ ~s(id="language-handoff")
+
+      refute protected |> recycle() |> get("/session/protected") |> html_response(200) =~
+               ~s(id="language-handoff")
+
       account_id = registration.account_id
 
       assert {:ok, %{account_id: ^account_id}} =

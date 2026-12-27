@@ -205,6 +205,11 @@ defmodule NewYou.Identity.Account do
   end
 
   actions do
+    update :set_preferred_language do
+      public? false
+      accept [:preferred_language]
+    end
+
     update :request_primary_email_change do
       public? false
 

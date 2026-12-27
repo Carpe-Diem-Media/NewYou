@@ -2401,7 +2401,7 @@ defmodule NewYou.Proof.DevelopmentCheckout do
         status
       end
 
-      401 = post.(raw <> " ", signature)
+      prove_webhook_denials(post, raw, signature)
       200 = post.(raw, signature)
       200 = post.(raw, signature)
 
@@ -2447,6 +2447,48 @@ defmodule NewYou.Proof.DevelopmentCheckout do
     {:error, _} = adapter.server_info(endpoint, :http)
     assert_quiet()
     IO.puts("DEV signed webhook reached the loopback listener and stopped cleanly")
+  end
+
+  defp prove_webhook_denials(post, raw, signature) do
+    event = Jason.decode!(raw)
+    ordered = Jason.decode!(raw, objects: :ordered_objects)
+    reordered = ordered |> Enum.reverse() |> Jason.OrderedObject.new() |> Jason.encode!()
+    true = reordered != raw and Jason.decode!(reordered) == event
+
+    changed = event |> update_in(["data", "id"], &(&1 + 1)) |> Jason.encode!()
+    {prefix, digit} = String.split_at(signature, -1)
+    invalid = prefix <> if(digit == "0", do: "1", else: "0")
+
+    baseline = webhook_state()
+
+    for {control, body, header} <- [
+          {"whitespace", raw <> " ", signature},
+          {"EV021-01 key order", reordered, signature},
+          {"EV021-02 transaction ID", changed, signature},
+          {"EV021-03 invalid v1 signature", raw, invalid}
+        ] do
+      401 = post.(body, header)
+      ^baseline = webhook_state()
+      IO.puts("DEV #{control}: HTTP 401, durable webhook and owner state unchanged")
+    end
+  end
+
+  # Compare every row across references in one snapshot. Keep row contents out of proof logs.
+  defp webhook_state do
+    tables = ~w(
+      commerce_hosted_payment_receipts commerce_paystack_refund_receipts
+      commerce_paystack_dispute_receipts commerce_paystack_dispute_exceptions
+      commerce_paystack_refund_unresolved_observations commerce_reconciliation_observations
+      commerce_hosted_dispatches commerce_verified_payments commerce_payment_consequences
+      entitlements_plan_rights entitlements_assessment_credit_evidence
+    )
+
+    sql =
+      Enum.map_join(tables, " UNION ALL ", fn table ->
+        "SELECT '#{table}', sha256(convert_to(to_jsonb(r)::text, 'UTF8')) FROM #{table} r"
+      end)
+
+    Repo.query!(sql <> " ORDER BY 1, 2", [], log: false).rows
   end
 
   defp assert_unconfigured_refund_webhook(post, raw, signature) do

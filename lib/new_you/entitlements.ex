@@ -203,17 +203,151 @@ defmodule NewYou.Entitlements do
 
   if Mix.env() == :test do
     @doc """
-    Lock a delivered TEST fixture purchase before Identity and Privacy, in grant order.
-    Return only its recipient when the exact Plan component can be exercised.
-    Visibility alone is insufficient. Withheld or ended rights deny use.
+    Resolve a single visible TEST Plan source for unbound declaration entry.
+    Inspect at most a pair (one may be contested). A third held right means
+    the evidence is incomplete, so no member of the prefix can be chosen.
+    The caller must still check exercise authority under the purchase lock.
     """
+    @spec declaration_purchase(map()) :: {:ok, Ecto.UUID.t()} | {:error, :rights_unavailable}
+    def declaration_purchase(credentials) do
+      case Ash.transact(PlanRight, fn -> recipient_rights(credentials, 3) end) do
+        {:ok, [%PlanRight{purchase_id: id}]} -> {:ok, id}
+        _ -> {:error, :rights_unavailable}
+      end
+    end
+
+    @doc """
+    Locate exactly one held TEST Assessment purchase for the current recipient.
+    This selection does not grant exercise authority: the attempt owner must
+    still verify the exact original component under its source lock.
+    """
+    @spec assessment_purchase(map()) :: {:ok, Ecto.UUID.t()} | {:error, :rights_unavailable}
+    def assessment_purchase(credentials) do
+      with {:ok, %{account_id: id}} <- Identity.authorize_canonical_session(credentials),
+           {:ok, true} <- scope_visible?(id),
+           {:ok, [%{purchase_id: purchase}]} <-
+             PlanRight
+             |> Ash.Query.filter(
+               recipient_id == ^id and component == :assessment and state == :held_unconsumed
+             )
+             |> Ash.Query.select([:purchase_id])
+             |> Ash.Query.limit(2)
+             |> Ash.read(authorize?: false) do
+        {:ok, purchase}
+      else
+        _ -> {:error, :rights_unavailable}
+      end
+    end
+
+    @doc "Return the exercisable Plan recipient under the caller’s TEST transaction."
     @spec locked_declaration_recipient(Ecto.UUID.t()) ::
             {:ok, Ecto.UUID.t()} | {:error, :rights_unavailable}
     def locked_declaration_recipient(id) do
+      with {:ok, {recipient, _}} <- locked_declaration_source(id), do: {:ok, recipient}
+    end
+
+    @doc "Lock the original reconciled TEST Assessment component and reject outstanding corrections."
+    @spec locked_attempt_source(Ecto.UUID.t()) ::
+            {:ok, PlanRight.t()} | {:error, :rights_unavailable | :obsolete}
+    def locked_attempt_source(id) do
+      with {:ok, %{state: :held_unconsumed, payment_id: payment} = right, effect}
+           when effect in [:available, :restore] <- locked_component(id, nil),
+           {:ok, %{status: status}} when status in [:none, :processed] <-
+             NewYou.Commerce.FixtureRefunds.payment_correction(payment),
+           {:ok, true} <- NewYou.Commerce.FixtureDisputes.refund_clear?(payment) do
+        {:ok, right}
+      else
+        {:error, :obsolete} -> {:error, :obsolete}
+        _ -> {:error, :rights_unavailable}
+      end
+    end
+
+    @doc "Protect an outstanding TEST claim without granting exercise during a restriction."
+    @spec locked_attempt_claim(Ecto.UUID.t(), {Ecto.UUID.t(), Ecto.UUID.t(), Ecto.UUID.t()}) ::
+            {:ok, :outstanding} | {:error, :rights_unavailable | :obsolete}
+    def locked_attempt_claim(id, {_, _, cycle} = expected) when not is_nil(cycle) do
+      with {:ok, _, _} <- locked_component(id, expected), do: {:ok, :outstanding}
+    end
+
+    defp locked_component(id, expected) do
       with true <- Ash.DataLayer.in_transaction?(PlanRight),
            {:ok, %{recipient_id: recipient} = purchase} <-
              NewYou.Commerce.FixtureCorrectionSource.lock_purchase(id),
-           {:ok, %{components: %{plan: _}}} <-
+           {:ok, %{product: product, components: %{assessment: _}}}
+           when product in [:assessment, :bundle] <-
+             NewYou.Commerce.OfferAdmission.accepted_terms(purchase),
+           {:ok, %{state: :reconciled, recipient_id: ^recipient, resolution_id: credit}} <-
+             Ash.get(NewYou.Commerce.AssessmentAdmission, id, authorize?: false),
+           {:ok,
+            %PlanRight{
+              component: :assessment,
+              recipient_id: ^recipient,
+              purchase_id: ^id,
+              payment_id: payment
+            } = right} <-
+             PlanRight
+             |> Ash.Query.filter(id == ^credit)
+             |> Ash.Query.lock(:for_update)
+             |> Ash.read_one(authorize?: false),
+           true <- is_nil(expected) or expected == {recipient, credit, right.claim_id},
+           state when state in [:held_unconsumed, :suspended] <- right.state,
+           {:ok, nil} <- NewYou.Commerce.SyntheticCorrections.assessment_end_for_locked_source(id),
+           {:ok, nil} <-
+             NewYou.Commerce.FixtureRefunds.processed_component_refund(right, :assessment),
+           {:ok, effect} when effect in [:available, :restore, :suspend, :withhold] <-
+             NewYou.Commerce.paystack_dispute_right_effect_locked(payment, :assessment) do
+        {:ok, right, effect}
+      else
+        :ended -> {:error, :obsolete}
+        {:ok, :end} -> {:error, :obsolete}
+        {:ok, %NewYou.Commerce.SyntheticCorrection{}} -> {:error, :obsolete}
+        {:ok, %NewYou.Commerce.FixtureRefund{}} -> {:error, :obsolete}
+        _ -> {:error, :rights_unavailable}
+      end
+    end
+
+    @doc "Claim the exact locked TEST credit once. No answers or participant data cross this boundary."
+    @spec claim_assessment(PlanRight.t(), Ecto.UUID.t()) :: :ok | {:error, :rights_unavailable}
+    def claim_assessment(right, cycle) do
+      with true <- Ash.DataLayer.in_transaction?(PlanRight),
+           {:ok, _} <- Ash.update(right, %{claim_id: cycle}, action: :claim, authorize?: false) do
+        :ok
+      else
+        _ -> {:error, :rights_unavailable}
+      end
+    end
+
+    @doc "Release only the matching original cycle. A correction always retains its commercial state."
+    @spec release_assessment(Ecto.UUID.t(), Ecto.UUID.t()) :: :ok | {:error, :rights_unavailable}
+    def release_assessment(id, cycle) do
+      with true <- Ash.DataLayer.in_transaction?(PlanRight),
+           {:ok, %PlanRight{component: :assessment, claim_id: ^cycle} = right} <-
+             Ash.get(PlanRight, id, lock: :for_update, authorize?: false) do
+        release_cycle(right, cycle)
+      else
+        _ -> {:error, :rights_unavailable}
+      end
+    end
+
+    defp release_cycle(%{state: :ended}, _), do: :ok
+
+    defp release_cycle(right, cycle) do
+      with {:ok, _} <- Ash.update(right, %{cycle: cycle}, action: :release, authorize?: false),
+           do: :ok
+    end
+
+    @doc """
+    Lock a delivered TEST fixture purchase before Identity and Privacy, in grant order.
+    Return its recipient and original offer only when the exact Plan component can be exercised.
+    Visibility alone is insufficient. Withheld or ended rights deny use.
+    """
+    @spec locked_declaration_source(Ecto.UUID.t()) ::
+            {:ok, {Ecto.UUID.t(), :plan | :bundle}} | {:error, :rights_unavailable}
+    def locked_declaration_source(id) do
+      with true <- Ash.DataLayer.in_transaction?(PlanRight),
+           {:ok, %{recipient_id: recipient} = purchase} <-
+             NewYou.Commerce.FixtureCorrectionSource.lock_purchase(id),
+           {:ok, %{product: product, components: %{plan: _}}} when product in [:plan, :bundle] <-
              NewYou.Commerce.OfferAdmission.accepted_terms(purchase),
            {:ok, %{payment_id: payment, outstanding?: false}} <-
              NewYou.Commerce.fixture_recipient_grant_source(id),
@@ -227,7 +361,7 @@ defmodule NewYou.Entitlements do
              |> Ash.read_one(authorize?: false),
            {:ok, false} <- NewYou.Commerce.FixtureRefunds.plan_ended?(right),
            {:ok, effect} when effect in [:available, :restore] <- visible_plan_effect(payment) do
-        {:ok, recipient}
+        {:ok, {recipient, product}}
       else
         _ -> {:error, :rights_unavailable}
       end
@@ -493,6 +627,10 @@ defmodule NewYou.Entitlements do
     defp fixture_effect_state(:suspend, _right), do: {:ok, :suspended}
     defp fixture_effect_state(_effect, %PlanRight{state: :suspended}), do: {:ok, :suspended}
 
+    defp fixture_effect_state(effect, %PlanRight{component: :assessment, claim_id: cycle})
+         when not is_nil(cycle) and effect in [:withhold, :restore, :available],
+         do: {:ok, :held_unconsumed}
+
     defp fixture_effect_state(effect, %PlanRight{component: :assessment, state: :held_unconsumed})
          when effect in [:withhold, :restore, :available], do: {:ok, :available_unused}
 
@@ -524,7 +662,7 @@ defmodule NewYou.Entitlements do
     end
   end
 
-  defp recipient_rights(credentials) do
+  defp recipient_rights(credentials, limit \\ nil) do
     with {:ok, %{account_id: recipient_id}} <-
            Identity.authorize_canonical_session(credentials),
          {:ok, true} <- scope_visible?(recipient_id),
@@ -533,8 +671,11 @@ defmodule NewYou.Entitlements do
            |> Ash.Query.filter(
              recipient_id == ^recipient_id and component == :plan and state == :held_unconsumed
            )
+           |> Ash.Query.limit(limit)
            |> Ash.read(authorize?: false) do
-      visible_plan_rights(rights)
+      if limit && length(rights) == limit,
+        do: {:error, :rights_unavailable},
+        else: visible_plan_rights(rights)
     else
       {:ok, false} -> []
       {:error, _} = error -> error

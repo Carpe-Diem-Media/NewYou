@@ -275,10 +275,45 @@ defmodule NewYou.Identity do
   def authenticate_password(email, password),
     do: NewYou.Identity.PasswordSession.authenticate(email, password)
 
+  @doc """
+  Password sign-in for the bounded browser journey (WELL-329).
+
+  Behaves like `authenticate_password/2`, except that a current correct password
+  for an Account that is open, normal, has an active credential and is blocked
+  only by an unverified email address returns `{:error, :verification_pending}`.
+  No Session, token or message is created for that outcome. Unknown email, wrong
+  password, restricted Accounts and every ambiguous failure keep the shared
+  `:authentication_unavailable` error.
+  """
+  @spec sign_in_with_password(term(), term()) ::
+          {:ok, session_credentials()}
+          | {:error, :verification_pending | :authentication_unavailable}
+  def sign_in_with_password(email, password),
+    do: NewYou.Identity.PasswordSession.sign_in(email, password)
+
   @doc "Revalidate current Session, token and Account authority and return only the Account ID."
   @spec authorize_session(term()) ::
           {:ok, %{account_id: String.t()}} | {:error, :authentication_unavailable}
   def authorize_session(credentials), do: NewYou.Identity.PasswordSession.authorize(credentials)
+
+  @doc """
+  Read the current Session holder's language for public navigation without extending
+  or expiring the Session. Missing credentials return `:public`; invalid or
+  unavailable authority returns `:unavailable`.
+  """
+  @spec public_navigation_status(term()) ::
+          :public | :unavailable | {:ok, %{preferred_language: :en | :af}}
+  def public_navigation_status(credentials),
+    do: NewYou.Identity.PasswordSession.public_navigation_status(credentials)
+
+  @doc """
+  Update the current Session holder's preferred language through Identity. The
+  Session is revalidated without extending it. Repeating the same selection is safe.
+  """
+  @spec update_preferred_language(term(), term()) ::
+          {:ok, :en | :af} | {:error, :authentication_unavailable}
+  def update_preferred_language(credentials, language),
+    do: NewYou.Identity.PasswordSession.update_preferred_language(credentials, language)
 
   @doc """
   Authorize a current verified session whose Account still owns an active

@@ -238,7 +238,7 @@ defmodule NewYou.Commerce.FixtureCommercialCases do
            ),
          {:ok, details} <-
            role_details(role, {source, listing}, purchase, correction, payment, source_kind),
-         {:ok, dispute_status} <- dispute_status(role, payment, source_kind),
+         {:ok, dispute_status} <- dispute_status(role, payment, source_kind, source),
          {:ok, consequence_status} <- consequence_status(role, payment, source_kind),
          {:ok, _} <- record_disclosure(purchase, actor, grant, role) do
       projection =
@@ -262,6 +262,18 @@ defmodule NewYou.Commerce.FixtureCommercialCases do
         if source == :operator and source_kind == :paystack and role in [:finance, :support],
           do: Map.put(projection, :stored_right_status, right_projection.stored_rights),
           else: projection
+
+      projection =
+        if Map.has_key?(projection, :dispute_match) do
+          Map.merge(projection, %{
+            price_version: purchase.price_version,
+            disclosure_id: terms.disclosure_id,
+            accepted_at: purchase.accepted_at,
+            verified_at: payment.verified_at
+          })
+        else
+          projection
+        end
 
       if source == :operator do
         {:ok,
@@ -973,13 +985,25 @@ defmodule NewYou.Commerce.FixtureCommercialCases do
     if Enum.all?(amounts, &is_integer/1), do: Enum.sum(amounts), else: nil
   end
 
-  defp dispute_status(:recipient, _, _), do: {:ok, %{}}
-  defp dispute_status(_, nil, _), do: {:ok, %{}}
+  defp dispute_status(:recipient, _, _, _), do: {:ok, %{}}
+  defp dispute_status(_, nil, _, _), do: {:ok, %{}}
 
-  defp dispute_status(role, %{id: payment_id, purchase_id: purchase_id}, :paystack) do
+  defp dispute_status(
+         role,
+         %{id: payment_id, purchase_id: purchase_id} = payment,
+         :paystack,
+         source
+       ) do
     with {:ok, primary} <- paystack_dispute_facts(payment_id, :plan),
          {:ok, additional} <- additional_dispute_facts(purchase_id) do
       details = disclosed_dispute_status(primary.statuses)
+
+      details =
+        if role == :finance and source == :operator and primary.statuses != [] do
+          Map.put(details, :dispute_match, dispute_match(primary.single_case, payment))
+        else
+          details
+        end
 
       if role in [:finance, :support] do
         {:ok,
@@ -993,7 +1017,7 @@ defmodule NewYou.Commerce.FixtureCommercialCases do
     end
   end
 
-  defp dispute_status(_, %{id: payment_id}, _source_kind) do
+  defp dispute_status(_, %{id: payment_id}, _source_kind, _) do
     disputes = Ash.Query.filter(FixtureDispute, payment_id == ^payment_id)
 
     receipts =
@@ -1020,7 +1044,15 @@ defmodule NewYou.Commerce.FixtureCommercialCases do
   defp paystack_dispute_facts(payment_id, component) do
     cases =
       Ash.Query.filter(PaystackDisputeCase, payment_id == ^payment_id)
-      |> Ash.Query.select([:state, :effect_version, :acknowledged_version])
+      |> Ash.Query.select([
+        :state,
+        :effect_version,
+        :acknowledged_version,
+        :dispute_id,
+        :inserted_at,
+        :integration,
+        :environment
+      ])
       |> Ash.Query.sort(:id)
       |> Ash.Query.limit(@case_projection_limit + 1)
 
@@ -1040,10 +1072,40 @@ defmodule NewYou.Commerce.FixtureCommercialCases do
 
       {:ok,
        %{
+         single_case: single_case(cases, pending?),
          statuses: Enum.sort(Enum.uniq(statuses)),
          qualified_access_effect: qualified_access_effect,
          effect_acknowledgement: effect_acknowledgement
        }}
+    end
+  end
+
+  defp single_case(
+         [%{integration: :voelgoedwinkel, environment: :test, state: state} = dispute],
+         false
+       )
+       when state in [:contested, :restored, :lost], do: dispute
+
+  defp single_case(_, _), do: nil
+
+  defp dispute_match(nil, _), do: :unresolved
+
+  # The operator compares this against the same three values from the authorised
+  # Dashboard record. Never substitute an amount or a date for a missing identifier.
+  defp dispute_match(dispute, payment) do
+    with {:ok, %{reference: reference}} when is_binary(reference) and reference != "" <-
+           Ash.get(NewYou.Commerce.HostedPaymentReceipt, payment.provider_receipt_id,
+             authorize?: false
+           ),
+         true <- dispute.dispute_id != "" and payment.provider_transaction_id != "" do
+      value = Enum.join([dispute.dispute_id, payment.provider_transaction_id, reference], ":")
+
+      %{
+        digest: Base.encode16(:crypto.hash(:sha256, value), case: :lower),
+        recorded_at: dispute.inserted_at
+      }
+    else
+      _ -> :unresolved
     end
   end
 

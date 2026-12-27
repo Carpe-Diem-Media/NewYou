@@ -30,7 +30,7 @@ defmodule NewYouWeb.Endpoint do
   end
 
   # Authenticate the raw TEST webhook before development plugs or telemetry.
-  if Mix.env() == :dev do
+  if Mix.env() in [:dev, :test] do
     plug NewYouWeb.PaystackTestWebhook
   end
 

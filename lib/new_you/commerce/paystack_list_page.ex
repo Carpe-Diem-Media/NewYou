@@ -80,25 +80,13 @@ if Mix.env() in [:dev, :test] do
     end
 
     defp compatibility_page(%Req.Response{status: 200, body: body}) when is_binary(body) do
-      case Jason.decode(body, objects: :ordered_objects) do
-        {:ok, object} -> page({:ok, unique_members(object)}, 0)
-        {:error, _} -> {:error, :invalid_page}
+      case NewYou.Commerce.PaystackResponse.decode_unique(body) do
+        {:ok, object} -> page({:ok, object}, 0)
+        :error -> {:error, :invalid_page}
       end
-    catch
-      :duplicate_member -> {:error, :invalid_page}
     end
 
     defp compatibility_page(response), do: decode(response, 0)
-
-    # Preserve every member until uniqueness is checked, including nested refund identities.
-    defp unique_members(%Jason.OrderedObject{values: pairs}) do
-      object = Map.new(pairs, fn {key, value} -> {key, unique_members(value)} end)
-      if map_size(object) != length(pairs), do: throw(:duplicate_member)
-      object
-    end
-
-    defp unique_members(list) when is_list(list), do: Enum.map(list, &unique_members/1)
-    defp unique_members(value), do: value
 
     defp refund_counts(window, rows) do
       refunds =

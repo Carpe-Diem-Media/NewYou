@@ -1,3 +1,5 @@
+import "./language_handoff"
+
 const button = document.getElementById("copy-member-reference");
 const reference = document.getElementById("member-reference-value");
 const status = document.getElementById("member-reference-copy-status");

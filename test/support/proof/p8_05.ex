@@ -16,7 +16,7 @@ defmodule NewYou.Proof.P805 do
   @privacy "NEWYOU-PRIVACY-EN-DEV-2026-10-27-001"
   @tables ~w(accounts tokens registration_operations resend_operations message_intents communications_protected_envelopes communications_envelope_nonces evidence_obligations oban_jobs identity_pmr_reservations identity_grants privacy_purpose_authorities privacy_purpose_events)
   @fault_tables @tables ++
-                  ~w(commerce_hosted_payment_receipts commerce_fixture_refund_receipts commerce_fixture_dispute_receipts commerce_fixture_disputes audit_fixture_dispute_disclosures privacy_fixture_dispute_purpose_events commerce_payment_consequences commerce_synthetic_collection_receipts entitlements_plan_rights commerce_assessment_admissions temperament_declarations temperament_profile_selections)
+                  ~w(commerce_hosted_payment_receipts commerce_fixture_refund_receipts commerce_fixture_dispute_receipts commerce_fixture_disputes audit_fixture_dispute_disclosures privacy_fixture_dispute_purpose_events commerce_payment_consequences commerce_synthetic_collection_receipts entitlements_plan_rights commerce_assessment_admissions communications_assessment_reminders temperament_attempts temperament_declarations temperament_profile_selections audit_candidate_events audit_assessment_disclosures audit_assessment_disclosure_outcomes audit_assessment_publications content_assessment_publications temperament_assessment_publications)
   @environment ~w(fp001_development_entry identity_registration_binding_keys identity_token_signing_secret identity_mfa_keyring communications_keyring p8_05_browser_development_fixtures p8_07_browser_development_fixtures p8_09_browser_development_fixtures p8_08_browser_development_fixtures p8_12_browser_development_fixtures p8_15_browser_development_fixtures identity_pmr_generator)a
 
   def run(case_id), do: with_credential_fixture(fn -> execute(case_id) end)
@@ -1504,7 +1504,31 @@ defmodule NewYou.Proof.P805 do
   """
   def with_rejected_insert(table, callback, occurrence \\ 1)
       when table in @fault_tables and is_integer(occurrence) and occurrence > 0 do
-    if Repo.in_transaction?(), do: raise("proof insertion cut requires no enclosing transaction")
+    with_rejected_write(table, callback, occurrence, "INSERT", "")
+  end
+
+  @doc "Reject the attempt update only after observing the matching Entitlements change."
+  def with_rejected_attempt_update(operation, callback) when operation in [:claim, :release] do
+    effect =
+      case operation do
+        :claim ->
+          "OLD.claim_id IS NULL AND r.claim_id = NEW.claim_id AND NEW.revision = OLD.revision + 1"
+
+        :release ->
+          "OLD.claim_id IS NOT NULL AND r.claim_id IS NULL AND NEW.state = 'expired'"
+      end
+
+    guard = """
+    IF NOT EXISTS (SELECT 1 FROM entitlements_plan_rights r WHERE r.id = OLD.right_id AND #{effect}) THEN
+      RETURN NEW;
+    END IF;
+    """
+
+    with_rejected_write("temperament_attempts", callback, 1, "UPDATE", guard)
+  end
+
+  defp with_rejected_write(table, callback, occurrence, event, guard) do
+    if Repo.in_transaction?(), do: raise("proof write cut requires no enclosing transaction")
 
     # Keep the SQL client checked out throughout the callback. DBConnection's
     # ownership proxy disconnects an active client on abrupt owner death, so
@@ -1525,6 +1549,7 @@ defmodule NewYou.Proof.P805 do
         Repo.query!("""
         CREATE FUNCTION pg_temp.#{name}() RETURNS trigger LANGUAGE plpgsql AS $$
         BEGIN
+          #{guard}
           IF nextval('pg_temp.#{name}') = #{occurrence} THEN
             RAISE EXCEPTION 'bounded proof insertion cut' USING ERRCODE = '23514';
           END IF;
@@ -1535,7 +1560,7 @@ defmodule NewYou.Proof.P805 do
         Repo.query!("SELECT set_config('newyou.proof_cut', $1, false)", [name])
 
         Repo.query!(
-          "CREATE TRIGGER #{name} BEFORE INSERT ON #{table} FOR EACH ROW WHEN (current_setting('newyou.proof_cut', true) = '#{name}') EXECUTE FUNCTION pg_temp.#{name}()"
+          "CREATE TRIGGER #{name} BEFORE #{event} ON #{table} FOR EACH ROW WHEN (current_setting('newyou.proof_cut', true) = '#{name}') EXECUTE FUNCTION pg_temp.#{name}()"
         )
 
         callback.(fn ->
@@ -1568,6 +1593,32 @@ defmodule NewYou.Proof.P805 do
 
     Process.delete({__MODULE__, :operations})
     Process.delete({__MODULE__, :emails})
+  end
+
+  defp cleanup_publications(emails) do
+    if scalar("SELECT to_regclass('audit_assessment_disclosure_outcomes') IS NOT NULL") do
+      Repo.query!(
+        "DELETE FROM audit_assessment_disclosure_outcomes WHERE disclosure_id IN (SELECT id FROM audit_assessment_disclosures WHERE author_id IN (SELECT id FROM accounts WHERE email = ANY($1::text[])))",
+        [emails]
+      )
+    end
+
+    if scalar("SELECT to_regclass('audit_assessment_disclosures') IS NOT NULL") do
+      Repo.query!(
+        "DELETE FROM audit_assessment_disclosures WHERE author_id IN (SELECT id FROM accounts WHERE email = ANY($1::text[]))",
+        [emails]
+      )
+    end
+
+    if scalar("SELECT to_regclass('temperament_assessment_publications') IS NOT NULL") do
+      for table <-
+            ~w(audit_assessment_publications content_assessment_publications temperament_assessment_publications) do
+        Repo.query!(
+          "DELETE FROM #{table} WHERE author_id IN (SELECT id FROM accounts WHERE email = ANY($1::text[]))",
+          [emails]
+        )
+      end
+    end
   end
 
   defp cleanup(operations, emails, projection_key, cleanup_hook, webhook_receipt_digests) do
@@ -1697,6 +1748,30 @@ defmodule NewYou.Proof.P805 do
     Repo.query!("DELETE FROM registration_operations WHERE operation_id = ANY($1::uuid[])", [
       operations
     ])
+
+    cleanup_publications(emails)
+
+    for table <- ~w(audit_candidate_events content_candidate_approvals) do
+      Repo.query!(
+        "DELETE FROM #{table} WHERE review_id IN (SELECT id FROM content_candidate_reviews WHERE author_id IN (SELECT id FROM accounts WHERE email = ANY($1::text[])))",
+        [emails]
+      )
+    end
+
+    for table <- ~w(audit_candidate_events temperament_candidate_approvals) do
+      Repo.query!(
+        "DELETE FROM #{table} WHERE review_id IN (SELECT id FROM temperament_candidate_reviews WHERE author_id IN (SELECT id FROM accounts WHERE email = ANY($1::text[])))",
+        [emails]
+      )
+    end
+
+    for table <-
+          ~w(content_candidate_reviews temperament_candidate_reviews temperament_candidates) do
+      Repo.query!(
+        "DELETE FROM #{table} WHERE author_id IN (SELECT id FROM accounts WHERE email = ANY($1::text[]))",
+        [emails]
+      )
+    end
 
     Repo.query!(
       "DELETE FROM identity_grants WHERE subject_account_id IN (SELECT id FROM accounts WHERE email = ANY($1::text[])) OR target_account_id IN (SELECT id FROM accounts WHERE email = ANY($1::text[])) OR approver_account_id IN (SELECT id FROM accounts WHERE email = ANY($1::text[]))",
@@ -1941,7 +2016,7 @@ defmodule NewYou.Proof.P805 do
     end
 
     for table <-
-          ~w(entitlements_assessment_credit_evidence temperament_assessment_delivery_evidence temperament_declarations) do
+          ~w(entitlements_assessment_credit_evidence temperament_assessment_delivery_evidence temperament_attempts temperament_declarations) do
       Repo.query!(
         "DELETE FROM #{table} WHERE recipient_id IN (SELECT id FROM accounts WHERE email = ANY($1::text[]))",
         [emails]
@@ -1988,6 +2063,11 @@ defmodule NewYou.Proof.P805 do
   defp cleanup_fixture_disputes([], []), do: :ok
 
   defp cleanup_fixture_disputes(operations, webhook_receipt_digests) do
+    Repo.query!(
+      "DELETE FROM commerce_paystack_dispute_exceptions WHERE digest = ANY($1::bytea[])",
+      [webhook_receipt_digests]
+    )
+
     for table <- ~w(privacy_fixture_dispute_purpose_events privacy_fixture_dispute_purposes) do
       Repo.query!("DELETE FROM #{table} WHERE source_operation_id = ANY($1::uuid[])", [operations])
     end

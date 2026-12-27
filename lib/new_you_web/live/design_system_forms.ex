@@ -190,8 +190,7 @@ defmodule NewYouWeb.DesignSystemForms do
           on the shared field component. Stacked labels
           remain the default. Edit <code>--field-label-size</code>, <code>--field-padding-inline</code>,
           <code>--field-padding-block</code>
-          and <code>--field-label-duration</code>
-          in canonical CSS.
+          and <code>--field-label-duration</code> in canonical CSS.
           Labels remain real labels; the blank placeholder only supplies an empty-value cue.
           Long labels grow the control. Reduced motion removes label transitions.
         </p>

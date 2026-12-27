@@ -3,7 +3,7 @@
 - **Status:** WORKING / NON-AUTHORITATIVE / EVIDENCE INDEX (WELL-254)
 - **Repository baseline:** `5f8968fe2882b4586c1f59a489646c0ed6f1dc96`
 - **Predecessor:** `NEWYOU_PAYSTACK_EVIDENCE_INDEX_WORKING_v1.0.2.md` (preserved unchanged)
-- **Stage dispositions:** `NEWYOU_PAYSTACK_EMPIRICAL_MANIFEST_WORKING_v1.0.3.md` is the authority for stage dispositions in this pack. This index does not set them.
+- **Stage dispositions:** `NEWYOU_PAYSTACK_EMPIRICAL_MANIFEST_WORKING_v1.0.4.md` is the authority for stage dispositions in this pack. This index does not set them.
 - **Supersession:** the v1.0.2 statement "EMPIRICALLY VERIFIED: None yet" is superseded by the scoped observations in §7. The manifest identifies which stages the independent receipts satisfy.
 
 Sanitised aliases (`RUN-nn`) identify each observation. Each row links to its Plane run or review receipt. Private custody payloads, provider identifiers and credentials are not reproduced.
@@ -96,7 +96,7 @@ The v1.0.2 stage-result recording patch adds no new Paystack documentary claim. 
 - **Execution Stage** — where the case can truthfully execute;
 - **Gate Effect** — what the result can block.
 
-`NEWYOU_PAYSTACK_EMPIRICAL_MANIFEST_WORKING_v1.0.3.md` is the current operational routing and result projection. It records the current disposition of each execution stage and does not collapse multi-stage cases into one status. `docs/delivery/jit/paystack_validation/deep/NEWYOU_PAYSTACK_VALIDATION_PREJIT_WORKING_v0.11.0.md` remains the case-definition source. A provider-only harness result cannot satisfy a `PHASE8_*` or `RELEASE_*` stage.
+`NEWYOU_PAYSTACK_EMPIRICAL_MANIFEST_WORKING_v1.0.4.md` is the current operational routing and result projection. It records the current disposition of each execution stage and does not collapse multi-stage cases into one status. `docs/delivery/jit/paystack_validation/deep/NEWYOU_PAYSTACK_VALIDATION_PREJIT_WORKING_v0.11.0.md` remains the case-definition source. A provider-only harness result cannot satisfy a `PHASE8_*` or `RELEASE_*` stage.
 
 ## 7. Run-level register (scoped observations)
 
@@ -143,6 +143,7 @@ Acceptance: "Accepted" below means Master Gate accepted the stated scope in a Pl
 | RUN-35 | 2026-11-27 05:14:36Z receipt | EV-001B admission review | No-go for provider execution under the reviewed candidate. | Readiness stop only | [receipt](https://app.plane.so/symphony-development/browse/WELL-176#comment-b9f6defc-30dc-4e82-a970-aed2b1153a21) |
 | RUN-36 | 2026-11-30 05:44:18Z rejection receipt | Controlled TEST payment adapter review at candidate `46fd67a3` | The controlled unknown payment event received HTTP 400 with no retained receipt. Master Gate rejected promotion because EV-052 requires minimal evidence retention and reconciliation without a business transition. | Exact EV-052 rejection after RUN-23 and before RUN-10 corrected scoped acceptance. Refund and dispute arms remain open. | [Independent rejection](https://app.plane.so/symphony-development/browse/WELL-191#comment-8277a88d-d3c1-4016-b3d0-51a95e8d89a2), [corrected scoped acceptance](https://app.plane.so/symphony-development/browse/WELL-191#comment-8573db92-01dc-4602-95bf-11dd687a85ca) |
 | RUN-37 | 2026-12-06 16:24:56Z | WELL-259 authorized TEST dispute discovery | One of three authorized GETs executed. HTTP 200 returned an empty list and total zero, with no redirect, retry or mutation. The conditional detail reads were not executed and the permission was closed. | Accepted empty-list observation. No dispute lifecycle, terminal outcome or provider stage credit. | [Execution](https://app.plane.so/symphony-development/browse/WELL-259#comment-bf1292c5-aa31-4705-9d58-08355026f719), [independent acceptance](https://app.plane.so/symphony-development/browse/WELL-259#comment-d7c8497e-dc58-49e3-a545-71953f6a06b8) |
+| RUN-38 | 2026-12-14 09:01:35Z | Support correspondence reviewed privately. No runner or fault injection applicable. | Zero provider operations. Paystack cannot simulate disputes in TEST. RUN-37 remains an empty list observation. | EV-013/032/046/049 positive sandbox only and EV-033 dispute arm only. No application, refund resend or release credit. | [Support confirmation](https://app.plane.so/symphony-development/browse/WELL-259#comment-f951fb53-4f83-46ab-bc1e-e63372b5c1f2), [Owner and Master Gate](https://app.plane.so/symphony-development/browse/WELL-259#comment-f3678a44-d87a-42f0-8f62-2ccc3c682e26) |
 
 The controlled [WELL-259](https://app.plane.so/symphony-development/browse/WELL-259) and [WELL-262 proof](https://github.com/Carpe-Diem-Media/NewYou/pull/368) supplies internal evidence only. The WELL-259 discovery acceptance identifies the existing provider-shaped fixture and restart proof. The [dispute capability map](../../../development/knowledge/commerce.paystack_disputes.json) records the TEST source binding and limits. The empty-list discovery does not qualify any of those controlled outcomes against Paystack.
 
@@ -171,3 +172,21 @@ G-01 is closed. DEC-314 and Product §21R.2 govern exact make-whole correction f
 - Compact contract `NEWYOU_PAYSTACK_PREJIT_CONTRACT_WORKING_v1.0.0.md` is unchanged.
 - The deep v0.11.0 ledger is unchanged. Its 59 `PAYSTACK-EV-` headings are checked by `tools/check_paystack_empirical_ledger.py`.
 - The evidence index v1.0.2, gap register v1.0.2 and manifest v1.0.2 are preserved as history.
+
+## 12. WELL-259 controlled evidence and operations
+
+On 14 December 2026 we checked the [webhook contract](https://paystack.com/docs/payments/webhooks/), [signing methods](https://support.paystack.com/en/articles/11633026), [Dispute API](https://paystack.com/docs/api/dispute/), [response procedure](https://paystack.com/docs/payments/manage-disputes/) and [notifications](https://support.paystack.com/en/articles/2125442). These sources describe the contract. RUN-38 establishes the TEST limitation. Neither establishes the behaviour of a real dispute on this integration.
+
+Finance uses the exact scoped record in `FixtureDisputeProjection.read_paystack/5` during controlled proof. Check the source and current case status separately from the newest 20 observations. Receipt time records arrival only. For an unresolved record, missing or invalid deadline, conflicting outcome or uncertain attribution, check the matching integration and dispute in the Paystack Dashboard immediately. Do not infer a deadline from reminder intervals or attribute a loss by amount. Only an authorized operator may respond manually through the Dashboard. Never attach participant health, safety, temperament, plan or support details. NewYou offers no submission or file builder. No response or real provider operation is authorized by this exercise.
+
+The following controlled proofs remain separate from stage credit. Test names refer to `test/new_you/commerce/paystack_refund_source_test.exs` unless specified.
+
+| Case | Controlled proof | Limit |
+|---|---|---|
+| EV-012 and EV-033 | `hosted_refund_test.exs` alternate signed charge success after a processed refund, plus stale signed charge success after dispute finality | Genuine refund resend remains open. |
+| EV-032 | Signed TEST ingress, crash after commit, replay, contradiction and stale read, plus AshOban recovery after restart | No provider chronology inferred. |
+| EV-046 | Both correction orderings and independent PostgreSQL contention between dispute receipt and refund claim | No provider balance observation. |
+| EV-049 | Partial amount equal to a standalone component price remains unresolved | No component inferred. |
+| EV-054 | Deadline attention, restricted exception projection and `fixture_dispute_projection_test.exs` denial, suppression and Audit rollback | Disclosure only. Outbound evidence remains disabled. |
+
+WELL-260 retains EV-030/031, conditional EV-013/049, account-specific timing, monitored Dashboard and email coverage, first natural event review and residual release risk. Production reception stays disabled. No deliberate chargeback or live test is permitted. This record does not close EV-055 or OQ-004.

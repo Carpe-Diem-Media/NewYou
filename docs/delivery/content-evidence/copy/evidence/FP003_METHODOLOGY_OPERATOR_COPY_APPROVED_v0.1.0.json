@@ -1,0 +1,928 @@
+{
+  "schema_version": 1,
+  "packet_id": "FP003_METHODOLOGY_OPERATOR_COPY_APPROVED",
+  "version": "0.1.0",
+  "ticket": "FP-003-VS-02-T03",
+  "plane_work_item": "WELL-333",
+  "status": "APPROVED_FOR_SCOPED_SYNTHETIC_TEST_DEVELOPMENT; CANONICAL_INTEGRATION_PENDING; NO_RUNTIME_OR_RELEASE_AUTHORITY",
+  "baseline_main_sha": "08ff913bccebfea5642cdd71f1f37ebbc12da5ce",
+  "source_candidate": {
+    "files_sha256": {
+      "FP-003-VS-02-T03_COPY_CANDIDATE_v0.1.0.json": "b18e1b7899bb7d4583b3c3bd6280e5f7ff965cc64a6997456da5a8429944fb90",
+      "FP-003-VS-02-T03_COPY_CANDIDATE_v0.1.0.md": "5b9d3458e8c0ecce440dac5a975e067fbc08ebed721b37a771696f3e97822b5c"
+    },
+    "planning_archive_sha256": "240ab622853cd8fc91a15826dd6e95f9acf07fd7258796e5471c4f280c615059",
+    "registry_blob": "7a25a11bedccead4bc59abbbf9da9d5b35ef3c28",
+    "candidate_flags": {
+      "development_eligible": false,
+      "production_eligible": false
+    }
+  },
+  "development_approval": {
+    "previous_state": "candidate",
+    "state": "development_approved",
+    "context": "WELL-333 isolated synthetic TEST operator UI only",
+    "canonical_integration_pending": true,
+    "canonical_integration_required_before_use": true,
+    "runtime_authority": false,
+    "production_eligible": false
+  },
+  "approval_source": {
+    "work_item_id": "3545f3a6-25bb-4746-b307-2346bd23b08d",
+    "comment_url_prefix": "https://app.plane.so/symphony-development/browse/WELL-333#comment-",
+    "attribution": "One owner self-attested four capacities in chat; separate Master Gate relay receipts, not independent specialist credential verification or direct owner-authored Plane events.",
+    "comment_digest_format": "SHA-256 of exact UTF-8 comment_stripped bytes, no added newline."
+  },
+  "approval_receipts": [
+    {
+      "capacity": "owner_capacity_attestation",
+      "decision": "attested",
+      "comment_id": "5eae6c3c-6540-4267-9e19-3211c107121f",
+      "actor": "2d75ac08-a11c-4fe1-9545-c1d885f83955",
+      "created_by": "2d75ac08-a11c-4fe1-9545-c1d885f83955",
+      "created_at": "2026-12-15T10:29:07.136239Z",
+      "updated_at": "2026-12-15T10:29:07.136254Z",
+      "edited_at": null,
+      "comment_sha256": "14b879251b52391254a91a45035375eeee49fbcfbfab26ac29d9b7870eaab89c",
+      "comment_stripped": "WELL-333 scoped copy decision — owner_capacity_attestation\nOwner stated in this conversation: I approve the exact WELL-333 bilingual copy candidate v0.1.0 in all four capacities: Content & Media, English language, Afrikaans language and Product/Temperament. Approval is restricted to isolated synthetic TEST development. It grants no genuine methodology, participant-processing, runtime or production authority.\nExact candidate JSON SHA256 b18e1b7899bb7d4583b3c3bd6280e5f7ff965cc64a6997456da5a8429944fb90; v0.1.0, 51 pairs / 102 locale strings. Isolated synthetic TEST development only; no real methodology, participant processing, runtime, production or release authority. This is a Master Gate relay of one user's self-attested capacities, not independent specialist credential verification or separate direct owner-authored Plane events. Preserve unchanged candidate bytes; canonical evidence and exact source binding must be integrated before use.",
+      "candidate_sha256": "b18e1b7899bb7d4583b3c3bd6280e5f7ff965cc64a6997456da5a8429944fb90"
+    },
+    {
+      "capacity": "content_media",
+      "decision": "approved_with_restrictions",
+      "comment_id": "f1f6b57d-3019-4e95-85bb-35e9d4af067c",
+      "actor": "2d75ac08-a11c-4fe1-9545-c1d885f83955",
+      "created_by": "2d75ac08-a11c-4fe1-9545-c1d885f83955",
+      "created_at": "2026-12-15T10:29:13.847612Z",
+      "updated_at": "2026-12-15T10:29:13.847621Z",
+      "edited_at": null,
+      "comment_sha256": "ebb0bef90f5da2db5b6031ef3dbefda9b90c8190ceca31bac024798283d7ed07",
+      "comment_stripped": "WELL-333 scoped copy decision — content_media\nContent & Media wording approval, relayed from the owner's explicit four-capacity decision. Exact semantic keys and both variants for bounded operator display only.\nExact candidate JSON SHA256 b18e1b7899bb7d4583b3c3bd6280e5f7ff965cc64a6997456da5a8429944fb90; v0.1.0, 51 pairs / 102 locale strings. Isolated synthetic TEST development only; no real methodology, participant processing, runtime, production or release authority. This is a Master Gate relay of one user's self-attested capacities, not independent specialist credential verification or separate direct owner-authored Plane events. Preserve unchanged candidate bytes; canonical evidence and exact source binding must be integrated before use.",
+      "candidate_sha256": "b18e1b7899bb7d4583b3c3bd6280e5f7ff965cc64a6997456da5a8429944fb90"
+    },
+    {
+      "capacity": "english_language",
+      "decision": "approved_with_restrictions",
+      "comment_id": "95885891-3aa6-4003-8c93-0113dbe060ba",
+      "actor": "2d75ac08-a11c-4fe1-9545-c1d885f83955",
+      "created_by": "2d75ac08-a11c-4fe1-9545-c1d885f83955",
+      "created_at": "2026-12-15T10:29:22.951107Z",
+      "updated_at": "2026-12-15T10:29:22.951120Z",
+      "edited_at": null,
+      "comment_sha256": "a34534a44a3bbd48ab2089c0f87a187984ece82ed13588cb2e8d924aee38196b",
+      "comment_stripped": "WELL-333 scoped copy decision — english_language\nEnglish language wording approval, relayed from the owner's explicit four-capacity decision. Exact EN variants only.\nExact candidate JSON SHA256 b18e1b7899bb7d4583b3c3bd6280e5f7ff965cc64a6997456da5a8429944fb90; v0.1.0, 51 pairs / 102 locale strings. Isolated synthetic TEST development only; no real methodology, participant processing, runtime, production or release authority. This is a Master Gate relay of one user's self-attested capacities, not independent specialist credential verification or separate direct owner-authored Plane events. Preserve unchanged candidate bytes; canonical evidence and exact source binding must be integrated before use.",
+      "candidate_sha256": "b18e1b7899bb7d4583b3c3bd6280e5f7ff965cc64a6997456da5a8429944fb90"
+    },
+    {
+      "capacity": "afrikaans_language",
+      "decision": "approved_with_restrictions",
+      "comment_id": "2ece416b-6195-433a-80d4-fa510d188e8b",
+      "actor": "2d75ac08-a11c-4fe1-9545-c1d885f83955",
+      "created_by": "2d75ac08-a11c-4fe1-9545-c1d885f83955",
+      "created_at": "2026-12-15T10:29:30.191922Z",
+      "updated_at": "2026-12-15T10:29:30.191933Z",
+      "edited_at": null,
+      "comment_sha256": "e480fa1d1cb20984c828edec0713262e1e27830989bb2494bb716bd75c8b8772",
+      "comment_stripped": "WELL-333 scoped copy decision — afrikaans_language\nAfrikaans language wording approval, relayed from the owner's explicit four-capacity decision. Exact AF variants only.\nExact candidate JSON SHA256 b18e1b7899bb7d4583b3c3bd6280e5f7ff965cc64a6997456da5a8429944fb90; v0.1.0, 51 pairs / 102 locale strings. Isolated synthetic TEST development only; no real methodology, participant processing, runtime, production or release authority. This is a Master Gate relay of one user's self-attested capacities, not independent specialist credential verification or separate direct owner-authored Plane events. Preserve unchanged candidate bytes; canonical evidence and exact source binding must be integrated before use.",
+      "candidate_sha256": "b18e1b7899bb7d4583b3c3bd6280e5f7ff965cc64a6997456da5a8429944fb90"
+    },
+    {
+      "capacity": "product_temperament",
+      "decision": "approved_with_restrictions",
+      "comment_id": "df3560b5-4aa1-4dc7-a28f-10b69ad7db26",
+      "actor": "2d75ac08-a11c-4fe1-9545-c1d885f83955",
+      "created_by": "2d75ac08-a11c-4fe1-9545-c1d885f83955",
+      "created_at": "2026-12-15T10:29:36.847046Z",
+      "updated_at": "2026-12-15T10:29:36.847055Z",
+      "edited_at": null,
+      "comment_sha256": "b48a6cb3e04ea1d48721146860057c7f9f006b4ce3ff55724c9bcd724ff29404",
+      "comment_stripped": "WELL-333 scoped copy decision — product_temperament\nProduct/Temperament wording approval, relayed from the owner's explicit four-capacity decision. Descriptions of synthetic operator workflow only, no methodology or business authority.\nExact candidate JSON SHA256 b18e1b7899bb7d4583b3c3bd6280e5f7ff965cc64a6997456da5a8429944fb90; v0.1.0, 51 pairs / 102 locale strings. Isolated synthetic TEST development only; no real methodology, participant processing, runtime, production or release authority. This is a Master Gate relay of one user's self-attested capacities, not independent specialist credential verification or separate direct owner-authored Plane events. Preserve unchanged candidate bytes; canonical evidence and exact source binding must be integrated before use.",
+      "candidate_sha256": "b18e1b7899bb7d4583b3c3bd6280e5f7ff965cc64a6997456da5a8429944fb90"
+    }
+  ],
+  "copy_items": [
+    {
+      "key": "operator.assessment_methodology.title",
+      "owner": "Content & Media",
+      "status": "candidate",
+      "context": "FP-003-VS-02-T03 isolated synthetic TEST operator UI only",
+      "en": {
+        "text": "Assessment methodology",
+        "sha256": "d565e725be2156fa063b41d80aae11015cd8f486b3adba2d4f8497b2da0c8d64"
+      },
+      "af": {
+        "text": "Assesseringsmetodologie",
+        "sha256": "73a6a8b7dbc724823f4dff843e9cd0b82a4c00ba7c4f29b4f17924ecc2010142"
+      },
+      "development_eligible": false,
+      "production_eligible": false
+    },
+    {
+      "key": "operator.assessment_methodology.test_notice",
+      "owner": "Content & Media",
+      "status": "candidate",
+      "context": "FP-003-VS-02-T03 isolated synthetic TEST operator UI only",
+      "en": {
+        "text": "For synthetic testing only. Not available to participants.",
+        "sha256": "951b9b4c1f60e445f7edad65bfb84c05f1a9576fdb5389d34c6205e94ae52afa"
+      },
+      "af": {
+        "text": "Slegs vir sintetiese toetse. Nie vir deelnemers beskikbaar nie.",
+        "sha256": "563d2c1e080c4befd9c01b55bb243cddaa980285b4937313ab94a74fb52ad16d"
+      },
+      "development_eligible": false,
+      "production_eligible": false
+    },
+    {
+      "key": "operator.assessment_methodology.version.label",
+      "owner": "Content & Media",
+      "status": "candidate",
+      "context": "FP-003-VS-02-T03 isolated synthetic TEST operator UI only",
+      "en": {
+        "text": "Version",
+        "sha256": "dd167905de0defcaf72de673ee44c07431770d129ccffab286bd2edfdaf62396"
+      },
+      "af": {
+        "text": "Weergawe",
+        "sha256": "df88f4fc0a3938dcb7fa59a83448ffcf84aadc2d4f0ff8ea302424a8b4628547"
+      },
+      "development_eligible": false,
+      "production_eligible": false
+    },
+    {
+      "key": "operator.assessment_methodology.candidate.label",
+      "owner": "Content & Media",
+      "status": "candidate",
+      "context": "FP-003-VS-02-T03 isolated synthetic TEST operator UI only",
+      "en": {
+        "text": "Candidate version",
+        "sha256": "ef22b165adcb2c43db6550a11361a4a2ead532f9f3e1c3f50c5d28a0aaa8e602"
+      },
+      "af": {
+        "text": "Kandidaatweergawe",
+        "sha256": "8daef052ed4ab8ac9f4ca704d0d95d856623ae8cb4f3059f851bcac707bfb5ab"
+      },
+      "development_eligible": false,
+      "production_eligible": false
+    },
+    {
+      "key": "operator.assessment_methodology.version_identity.label",
+      "owner": "Content & Media",
+      "status": "candidate",
+      "context": "FP-003-VS-02-T03 isolated synthetic TEST operator UI only",
+      "en": {
+        "text": "Version identifier",
+        "sha256": "10d88491dc87d1a2aed9fc842faa1653092553250fc2cb9bda2ddacb1a43cdf7"
+      },
+      "af": {
+        "text": "Weergawe-identifiseerder",
+        "sha256": "e244a12899097a753e1c1e5687a723e56654c05b78a85683652eb4e0578f312e"
+      },
+      "development_eligible": false,
+      "production_eligible": false
+    },
+    {
+      "key": "operator.assessment_methodology.digest.label",
+      "owner": "Content & Media",
+      "status": "candidate",
+      "context": "FP-003-VS-02-T03 isolated synthetic TEST operator UI only",
+      "en": {
+        "text": "Version fingerprint",
+        "sha256": "3c35cb24d02cc9c18483ce3ec0df48e1609803a53f41f4d7f80787b3554f592f"
+      },
+      "af": {
+        "text": "Weergawevingerafdruk",
+        "sha256": "07590ca40b44f3d0b2a501cb0bda54d5b88ccbe05aa1f6567c2cea29ad4897e8"
+      },
+      "development_eligible": false,
+      "production_eligible": false
+    },
+    {
+      "key": "operator.assessment_methodology.language.label",
+      "owner": "Content & Media",
+      "status": "candidate",
+      "context": "FP-003-VS-02-T03 isolated synthetic TEST operator UI only",
+      "en": {
+        "text": "Preview language",
+        "sha256": "f733b1b298ccd68aff086de03f4a0fd5266cc3f6d2403871b951f06c97b68831"
+      },
+      "af": {
+        "text": "Voorskoutaal",
+        "sha256": "ac73d5db2de1e58b035b112fe1c2033a94b7f2bebdb59d7b1dbf39374e6afb9f"
+      },
+      "development_eligible": false,
+      "production_eligible": false
+    },
+    {
+      "key": "operator.assessment_methodology.language.en",
+      "owner": "Content & Media",
+      "status": "candidate",
+      "context": "FP-003-VS-02-T03 isolated synthetic TEST operator UI only",
+      "en": {
+        "text": "English",
+        "sha256": "ba118bf7fc9c1aedc1edb28a0aa86e0b43b681f222af6616e13c43be87815b06"
+      },
+      "af": {
+        "text": "Engels",
+        "sha256": "79cb5279d893492c9a66aaed0e2eb526f3b0ba64088fcb7134b74b176367ec39"
+      },
+      "development_eligible": false,
+      "production_eligible": false
+    },
+    {
+      "key": "operator.assessment_methodology.language.af",
+      "owner": "Content & Media",
+      "status": "candidate",
+      "context": "FP-003-VS-02-T03 isolated synthetic TEST operator UI only",
+      "en": {
+        "text": "Afrikaans",
+        "sha256": "6884e4dc730055b5fa078865884341f1a6acbac2b0cde02bcfa9adbdc734be8f"
+      },
+      "af": {
+        "text": "Afrikaans",
+        "sha256": "6884e4dc730055b5fa078865884341f1a6acbac2b0cde02bcfa9adbdc734be8f"
+      },
+      "development_eligible": false,
+      "production_eligible": false
+    },
+    {
+      "key": "operator.assessment_methodology.candidate.open",
+      "owner": "Content & Media",
+      "status": "candidate",
+      "context": "FP-003-VS-02-T03 isolated synthetic TEST operator UI only",
+      "en": {
+        "text": "Open version",
+        "sha256": "ed9a70a9eab0035f891639e6a9f66d062ff51e5a015037dd29903d1e5c73fb8f"
+      },
+      "af": {
+        "text": "Maak weergawe oop",
+        "sha256": "bf654c0d4d243c413f511ed8edf1232b490ada96c9f54dec717c13aa93ae8c77"
+      },
+      "development_eligible": false,
+      "production_eligible": false
+    },
+    {
+      "key": "operator.assessment_methodology.candidate.create",
+      "owner": "Content & Media",
+      "status": "candidate",
+      "context": "FP-003-VS-02-T03 isolated synthetic TEST operator UI only",
+      "en": {
+        "text": "Create test candidate",
+        "sha256": "bea5b17759b4f7f9c4d13a70ef08b9d9dbb93ae62d078751d34b7bf3f512d420"
+      },
+      "af": {
+        "text": "Skep toetskandidaat",
+        "sha256": "f0d1f73f52738191deb77b173f21f9d09240cd56b249058195db8061c6e9861b"
+      },
+      "development_eligible": false,
+      "production_eligible": false
+    },
+    {
+      "key": "operator.assessment_methodology.candidate.successor",
+      "owner": "Content & Media",
+      "status": "candidate",
+      "context": "FP-003-VS-02-T03 isolated synthetic TEST operator UI only",
+      "en": {
+        "text": "Create a new version",
+        "sha256": "37a6204321c975c617f384ad4dbe2eae9a4baac6292c47ba0e147547496dc1f4"
+      },
+      "af": {
+        "text": "Skep ’n nuwe weergawe",
+        "sha256": "bff6b9007ee2fd43ef6e60b8abdcfee8eb34049ed07f38f1e058396a3b4ad71f"
+      },
+      "development_eligible": false,
+      "production_eligible": false
+    },
+    {
+      "key": "operator.assessment_methodology.candidate.immutable",
+      "owner": "Content & Media",
+      "status": "candidate",
+      "context": "FP-003-VS-02-T03 isolated synthetic TEST operator UI only",
+      "en": {
+        "text": "Saved versions cannot be edited. Create a new version for changes.",
+        "sha256": "6313510806ba2a3f8dee3ec274d825a8564f66b5346171c2cfed5dc11b976bc9"
+      },
+      "af": {
+        "text": "Gestoorde weergawes kan nie gewysig word nie. Skep ’n nuwe weergawe vir veranderinge.",
+        "sha256": "d12b391c42a088e0ba985725f36bd5efc52093eec9c0f10684dea78eae748f44"
+      },
+      "development_eligible": false,
+      "production_eligible": false
+    },
+    {
+      "key": "operator.assessment_methodology.review.title",
+      "owner": "Content & Media",
+      "status": "candidate",
+      "context": "FP-003-VS-02-T03 isolated synthetic TEST operator UI only",
+      "en": {
+        "text": "Review and approvals",
+        "sha256": "04e791c23feefb927148b33d9ac866cb6b69c8220ed34a7efeb41753e6b347cb"
+      },
+      "af": {
+        "text": "Hersiening en goedkeurings",
+        "sha256": "5c6addb8f48ed7013f806a25da6b7a9efb4a2ed89bf3bb0d71f55aa490a8ffe0"
+      },
+      "development_eligible": false,
+      "production_eligible": false
+    },
+    {
+      "key": "operator.assessment_methodology.review.methodology",
+      "owner": "Content & Media",
+      "status": "candidate",
+      "context": "FP-003-VS-02-T03 isolated synthetic TEST operator UI only",
+      "en": {
+        "text": "Methodology approval",
+        "sha256": "8d4ec13f8d1dc8e886be371b218234a936ae92c95f4312bf54da71a3b856e1bd"
+      },
+      "af": {
+        "text": "Metodologiegoedkeuring",
+        "sha256": "9972995561f1e7927501845936bcdd3a39730e6ea2acd52b60fafda3c6560d60"
+      },
+      "development_eligible": false,
+      "production_eligible": false
+    },
+    {
+      "key": "operator.assessment_methodology.review.content",
+      "owner": "Content & Media",
+      "status": "candidate",
+      "context": "FP-003-VS-02-T03 isolated synthetic TEST operator UI only",
+      "en": {
+        "text": "Content approval",
+        "sha256": "70daed36ce574bcd6519255972b106849477901bcbf3597e0a204543e1a3828a"
+      },
+      "af": {
+        "text": "Inhoudgoedkeuring",
+        "sha256": "d75fc22794c52d950d34e2e977eb2aa9019dc64630372fcfa5396b8ff7a33ddf"
+      },
+      "development_eligible": false,
+      "production_eligible": false
+    },
+    {
+      "key": "operator.assessment_methodology.review.en",
+      "owner": "Content & Media",
+      "status": "candidate",
+      "context": "FP-003-VS-02-T03 isolated synthetic TEST operator UI only",
+      "en": {
+        "text": "English language approval",
+        "sha256": "4522eab98a82368f72d5c162db9f7d1085fb00024ba71270a4039b5becfd9750"
+      },
+      "af": {
+        "text": "Engelse taalgoedkeuring",
+        "sha256": "8e4cf6e4511ec597d1014d48406f203071076610fd772429c7c43a9181801194"
+      },
+      "development_eligible": false,
+      "production_eligible": false
+    },
+    {
+      "key": "operator.assessment_methodology.review.af",
+      "owner": "Content & Media",
+      "status": "candidate",
+      "context": "FP-003-VS-02-T03 isolated synthetic TEST operator UI only",
+      "en": {
+        "text": "Afrikaans language approval",
+        "sha256": "a8cd1635d5d2cf2656cb574c6af8654b408b579a6ad56a1d0530a183a0a5842f"
+      },
+      "af": {
+        "text": "Afrikaanse taalgoedkeuring",
+        "sha256": "c656d6219c8159da56df93c4f5dcf00f6ab1d38a709dafa27ccd322b17138680"
+      },
+      "development_eligible": false,
+      "production_eligible": false
+    },
+    {
+      "key": "operator.assessment_methodology.review.editorial",
+      "owner": "Content & Media",
+      "status": "candidate",
+      "context": "FP-003-VS-02-T03 isolated synthetic TEST operator UI only",
+      "en": {
+        "text": "Editorial approval",
+        "sha256": "633902542a19c8febb67616dc74b932c3f2ea04ee2e12881ec93ad9ed0ef7a99"
+      },
+      "af": {
+        "text": "Redaksionele goedkeuring",
+        "sha256": "692ecb019b3f4952cd63c054b8ea02c732cbf93890d41d9a4d8618e2462954cd"
+      },
+      "development_eligible": false,
+      "production_eligible": false
+    },
+    {
+      "key": "operator.assessment_methodology.review.record",
+      "owner": "Content & Media",
+      "status": "candidate",
+      "context": "FP-003-VS-02-T03 isolated synthetic TEST operator UI only",
+      "en": {
+        "text": "Record review",
+        "sha256": "353e7858598c707ce3eb921260cb9f825e6bd0138d5fe84d6462ac40298d51bb"
+      },
+      "af": {
+        "text": "Teken hersiening aan",
+        "sha256": "99efc5a40177f28d735f814b3bcf661de53d864a1267b17019c2cefba19641c3"
+      },
+      "development_eligible": false,
+      "production_eligible": false
+    },
+    {
+      "key": "operator.assessment_methodology.review.approve",
+      "owner": "Content & Media",
+      "status": "candidate",
+      "context": "FP-003-VS-02-T03 isolated synthetic TEST operator UI only",
+      "en": {
+        "text": "Approve this exact version",
+        "sha256": "b7b03c24bc2b5b3c08fdfc6aabf62a94430f128475644c44ab1121445233668e"
+      },
+      "af": {
+        "text": "Keur hierdie presiese weergawe goed",
+        "sha256": "8142533b094f4a17a3d6bb11a5d75f9b2a998e02975146f5e26159071bd939dc"
+      },
+      "development_eligible": false,
+      "production_eligible": false
+    },
+    {
+      "key": "operator.assessment_methodology.review.recorded",
+      "owner": "Content & Media",
+      "status": "candidate",
+      "context": "FP-003-VS-02-T03 isolated synthetic TEST operator UI only",
+      "en": {
+        "text": "Review recorded",
+        "sha256": "6eda713822f161093a858e2be2b904b4b8c7a0f08081dbc03999c66f4cac1e55"
+      },
+      "af": {
+        "text": "Hersiening aangeteken",
+        "sha256": "62f7082af7532a39774fbdb601056af2bc860fef7f33e884d7290bac073f51eb"
+      },
+      "development_eligible": false,
+      "production_eligible": false
+    },
+    {
+      "key": "operator.assessment_methodology.review.missing",
+      "owner": "Content & Media",
+      "status": "candidate",
+      "context": "FP-003-VS-02-T03 isolated synthetic TEST operator UI only",
+      "en": {
+        "text": "Required approval missing",
+        "sha256": "bc91e145a0d975ce1e50a6acd4a23448c335cff89df5af58436253112c86a245"
+      },
+      "af": {
+        "text": "Vereiste goedkeuring ontbreek",
+        "sha256": "de0e1eb4939da68ec736ea7141e5db358d72c23a71a519f8aac6d3d7313f56d6"
+      },
+      "development_eligible": false,
+      "production_eligible": false
+    },
+    {
+      "key": "operator.assessment_methodology.review.approved",
+      "owner": "Content & Media",
+      "status": "candidate",
+      "context": "FP-003-VS-02-T03 isolated synthetic TEST operator UI only",
+      "en": {
+        "text": "Approval recorded",
+        "sha256": "bc2c78de6779c98d071df5615704386be0fccb88932c3e94e03b12a1acd5f077"
+      },
+      "af": {
+        "text": "Goedkeuring aangeteken",
+        "sha256": "2041ca46f5190dfd722b8e5e38ea0fdeeddd3adfd57f4d217eab5c75d3ec49e0"
+      },
+      "development_eligible": false,
+      "production_eligible": false
+    },
+    {
+      "key": "operator.assessment_methodology.review.not_current",
+      "owner": "Content & Media",
+      "status": "candidate",
+      "context": "FP-003-VS-02-T03 isolated synthetic TEST operator UI only",
+      "en": {
+        "text": "Approval is no longer eligible for current use.",
+        "sha256": "f34123039cef9248961cbab8e7d02b5c5b0248981912f580f97f62ddcbb39600"
+      },
+      "af": {
+        "text": "Goedkeuring kwalifiseer nie meer vir huidige gebruik nie.",
+        "sha256": "b7adc3c3e25eb3781e2c26d3630dd8b010bf751b2e6d368ae0eca27c5530c1f5"
+      },
+      "development_eligible": false,
+      "production_eligible": false
+    },
+    {
+      "key": "operator.assessment_methodology.review.scope_help",
+      "owner": "Content & Media",
+      "status": "candidate",
+      "context": "FP-003-VS-02-T03 isolated synthetic TEST operator UI only",
+      "en": {
+        "text": "Review and approval apply only to this version and your authorised scope.",
+        "sha256": "305035d1ab0c1987454b31c23435715eed5a9b5b643277d8de079630e793a826"
+      },
+      "af": {
+        "text": "Hersiening en goedkeuring geld slegs vir hierdie weergawe en jou gemagtigde omvang.",
+        "sha256": "5b05a52858e75d4dcfb734c7913e11a083342b0fe6de503cbd880778b912894a"
+      },
+      "development_eligible": false,
+      "production_eligible": false
+    },
+    {
+      "key": "operator.assessment_methodology.preview.title",
+      "owner": "Content & Media",
+      "status": "candidate",
+      "context": "FP-003-VS-02-T03 isolated synthetic TEST operator UI only",
+      "en": {
+        "text": "Approved preview",
+        "sha256": "48037e7dd2c761de27916290d7698f3cf39c869f5dce0a36fa8933225cf83b9b"
+      },
+      "af": {
+        "text": "Goedgekeurde voorskou",
+        "sha256": "a9552aab6b5ec7a0f3e424b9fbbecc47ad4894b58c9b31b5ca92b5349c3afe9a"
+      },
+      "development_eligible": false,
+      "production_eligible": false
+    },
+    {
+      "key": "operator.assessment_methodology.preview.unavailable",
+      "owner": "Content & Media",
+      "status": "candidate",
+      "context": "FP-003-VS-02-T03 isolated synthetic TEST operator UI only",
+      "en": {
+        "text": "The approved preview is unavailable in the selected language.",
+        "sha256": "0d6cb5f478a1cb5d533a8a8ccc5d2f3047b99d54353ae70f0f95584021856a07"
+      },
+      "af": {
+        "text": "Die goedgekeurde voorskou is nie in die gekose taal beskikbaar nie.",
+        "sha256": "6ccee9d092088d3f7d6cc63541cdb2352a6d154a91081b2bf1443571e495f52b"
+      },
+      "development_eligible": false,
+      "production_eligible": false
+    },
+    {
+      "key": "operator.assessment_methodology.preview.question",
+      "owner": "Content & Media",
+      "status": "candidate",
+      "context": "FP-003-VS-02-T03 isolated synthetic TEST operator UI only",
+      "en": {
+        "text": "Question",
+        "sha256": "289aff12b04274cb04b8f7dbf486ba8b3528c6fd16b60b9a31d31ce23b339236"
+      },
+      "af": {
+        "text": "Vraag",
+        "sha256": "e2ac34dd72d79b8fc7e92b0a45515491bca70dfe4da274ce7007bc7aac7c3b02"
+      },
+      "development_eligible": false,
+      "production_eligible": false
+    },
+    {
+      "key": "operator.assessment_methodology.preview.answers",
+      "owner": "Content & Media",
+      "status": "candidate",
+      "context": "FP-003-VS-02-T03 isolated synthetic TEST operator UI only",
+      "en": {
+        "text": "Answer options",
+        "sha256": "f3f32cc3f49b447f30e94b51e752ba1f7e64c4159444acce9ca406606c625655"
+      },
+      "af": {
+        "text": "Antwoordopsies",
+        "sha256": "3e47da0346348daf1b090a382f25bebab2bad06bb38ea4760c5da64520037a56"
+      },
+      "development_eligible": false,
+      "production_eligible": false
+    },
+    {
+      "key": "operator.assessment_methodology.publication.title",
+      "owner": "Content & Media",
+      "status": "candidate",
+      "context": "FP-003-VS-02-T03 isolated synthetic TEST operator UI only",
+      "en": {
+        "text": "Publication and current eligibility",
+        "sha256": "a3bc94c5a6237b19bdb4ca88a8d4cf1da6d995ecc0e04d560f139d4cdbf992a3"
+      },
+      "af": {
+        "text": "Publikasie en huidige beskikbaarheid",
+        "sha256": "7291f8b4fc9b86f40b1bb918a871de30c76368ea5183e5af329ec5e2484d2d60"
+      },
+      "development_eligible": false,
+      "production_eligible": false
+    },
+    {
+      "key": "operator.assessment_methodology.publication.unpublished",
+      "owner": "Content & Media",
+      "status": "candidate",
+      "context": "FP-003-VS-02-T03 isolated synthetic TEST operator UI only",
+      "en": {
+        "text": "Not published",
+        "sha256": "c652001687f159239efc391b65f949221c5032c8f648e7326c3992fe2f73e976"
+      },
+      "af": {
+        "text": "Nie gepubliseer nie",
+        "sha256": "19b0585abaaafb3c7bf6f4eafdb7b1a3770b237d84f600bad76da39fc38f411a"
+      },
+      "development_eligible": false,
+      "production_eligible": false
+    },
+    {
+      "key": "operator.assessment_methodology.publication.eligible",
+      "owner": "Content & Media",
+      "status": "candidate",
+      "context": "FP-003-VS-02-T03 isolated synthetic TEST operator UI only",
+      "en": {
+        "text": "Eligible for synthetic test use",
+        "sha256": "f987cef73aa74cbfb2e4ef4d1422079406e5bbe558bcdee36c4384fd92921e25"
+      },
+      "af": {
+        "text": "Geskik vir sintetiese toetsgebruik",
+        "sha256": "8e3ed45f4ef6e9a1ca39664391c207627e105f0758f56a95a8ab0f28542abdc3"
+      },
+      "development_eligible": false,
+      "production_eligible": false
+    },
+    {
+      "key": "operator.assessment_methodology.publication.ineligible",
+      "owner": "Content & Media",
+      "status": "candidate",
+      "context": "FP-003-VS-02-T03 isolated synthetic TEST operator UI only",
+      "en": {
+        "text": "Not eligible for current use",
+        "sha256": "36848e35a78ee15a4f08207254529f1246539cab580a92e3ec0593f2eea65dde"
+      },
+      "af": {
+        "text": "Nie geskik vir huidige gebruik nie",
+        "sha256": "fa1e887d51e6f0045b2eb23fe9a4793c1b9915332fbc9b053cece7971b47995a"
+      },
+      "development_eligible": false,
+      "production_eligible": false
+    },
+    {
+      "key": "operator.assessment_methodology.publication.publish",
+      "owner": "Content & Media",
+      "status": "candidate",
+      "context": "FP-003-VS-02-T03 isolated synthetic TEST operator UI only",
+      "en": {
+        "text": "Publish this test version",
+        "sha256": "f18e03f7b0e60cc7e0c3dccdd8388d9d07d8edd4b5abdb57b81c08be8c83f35f"
+      },
+      "af": {
+        "text": "Publiseer hierdie toetsweergawe",
+        "sha256": "4f819e461cbda3322aa2f595caf17c71dbf8564d4a7dacdc2ef51c0c8d2b81ce"
+      },
+      "development_eligible": false,
+      "production_eligible": false
+    },
+    {
+      "key": "operator.assessment_methodology.publication.published",
+      "owner": "Content & Media",
+      "status": "candidate",
+      "context": "FP-003-VS-02-T03 isolated synthetic TEST operator UI only",
+      "en": {
+        "text": "Publication recorded",
+        "sha256": "b15576e7b6c958646116dd7c95dea867c5d607e045b50b3b2249f6de87067205"
+      },
+      "af": {
+        "text": "Publikasie aangeteken",
+        "sha256": "c0f440ef26bf3d62d06dae229ce6ba20854aeedfcf21797da9777558d4c1e682"
+      },
+      "development_eligible": false,
+      "production_eligible": false
+    },
+    {
+      "key": "operator.assessment_methodology.publication.retire",
+      "owner": "Content & Media",
+      "status": "candidate",
+      "context": "FP-003-VS-02-T03 isolated synthetic TEST operator UI only",
+      "en": {
+        "text": "Retire this version",
+        "sha256": "4d55c14a69253631d2c6e95b9842db0b2a40949198b6b2c93283c2ce61d35d11"
+      },
+      "af": {
+        "text": "Stel hierdie weergawe buite gebruik",
+        "sha256": "8feea3c29a52fdc0ff8ba39a55e971bcbd5152ac0a91e34e6ffd15dad57ce2ec"
+      },
+      "development_eligible": false,
+      "production_eligible": false
+    },
+    {
+      "key": "operator.assessment_methodology.publication.retire_help",
+      "owner": "Content & Media",
+      "status": "candidate",
+      "context": "FP-003-VS-02-T03 isolated synthetic TEST operator UI only",
+      "en": {
+        "text": "Retirement prevents new admissions. Historical version records are retained.",
+        "sha256": "b284bacb18d258bb124dd12a093c91d40ff696140de434936d0a07c4f906ec78"
+      },
+      "af": {
+        "text": "Uitfasering verhoed nuwe toelatings. Historiese weergawe-rekords word behou.",
+        "sha256": "2392fcf02f0956a60260c742e0ecb69efcd138cacd66d57857a6b3fcf05c25f3"
+      },
+      "development_eligible": false,
+      "production_eligible": false
+    },
+    {
+      "key": "operator.assessment_methodology.publication.retired",
+      "owner": "Content & Media",
+      "status": "candidate",
+      "context": "FP-003-VS-02-T03 isolated synthetic TEST operator UI only",
+      "en": {
+        "text": "Retired",
+        "sha256": "a9f71bc2404c91936d123fb820e9e9b75a47d292eed38e776df0dcf7a07b6ef2"
+      },
+      "af": {
+        "text": "Uitgefaseer",
+        "sha256": "8ed6e0e3e4d4423e2c70d84ce6110f6ee58f602079ffd22cd8590411c885f254"
+      },
+      "development_eligible": false,
+      "production_eligible": false
+    },
+    {
+      "key": "operator.assessment_methodology.publication.withdraw",
+      "owner": "Content & Media",
+      "status": "candidate",
+      "context": "FP-003-VS-02-T03 isolated synthetic TEST operator UI only",
+      "en": {
+        "text": "Withdraw this version",
+        "sha256": "e5dddaae16d18acdf947729ccd32e6236f8f970113b385625416286ae20aec71"
+      },
+      "af": {
+        "text": "Trek hierdie weergawe terug",
+        "sha256": "9a071222b8b52419cc4bbf56082f18db9e7cbf20af4f9c6edb4b8e21cbba64fb"
+      },
+      "development_eligible": false,
+      "production_eligible": false
+    },
+    {
+      "key": "operator.assessment_methodology.publication.withdraw_help",
+      "owner": "Content & Media",
+      "status": "candidate",
+      "context": "FP-003-VS-02-T03 isolated synthetic TEST operator UI only",
+      "en": {
+        "text": "Withdrawal stops affected current use. Historical evidence is retained where permitted.",
+        "sha256": "ce2d53c411f55bccf2ce8b35a7ad593151e09907ce989ef63a634418c6f10935"
+      },
+      "af": {
+        "text": "Terugtrekking beëindig die geraakte huidige gebruik. Historiese bewyse word behou waar dit toegelaat word.",
+        "sha256": "d0fe4460c18e9240d3cf9c8ce9c573261f70bf5dabf3d1e9fdfd2d1d0e839904"
+      },
+      "development_eligible": false,
+      "production_eligible": false
+    },
+    {
+      "key": "operator.assessment_methodology.publication.withdrawn",
+      "owner": "Content & Media",
+      "status": "candidate",
+      "context": "FP-003-VS-02-T03 isolated synthetic TEST operator UI only",
+      "en": {
+        "text": "Withdrawn",
+        "sha256": "00c0b03fcfa2ac02fc0be8f640ccb282dc899197395335c38f2051f36f25d98b"
+      },
+      "af": {
+        "text": "Teruggetrek",
+        "sha256": "565f61f041cee5e05bbbfcc2a1e3cd3517a55948eb5abd6632d242385e5507b3"
+      },
+      "development_eligible": false,
+      "production_eligible": false
+    },
+    {
+      "key": "operator.assessment_methodology.status.refresh",
+      "owner": "Content & Media",
+      "status": "candidate",
+      "context": "FP-003-VS-02-T03 isolated synthetic TEST operator UI only",
+      "en": {
+        "text": "Refresh status",
+        "sha256": "442c4b893915d8df437b1c70debb798401d590321131f7da73ec7da82b97bd6a"
+      },
+      "af": {
+        "text": "Verfris status",
+        "sha256": "ade49f9e7661b7dbb3682ef3a70f54bbd756348bfb1ea95f944ab2e09487694c"
+      },
+      "development_eligible": false,
+      "production_eligible": false
+    },
+    {
+      "key": "operator.assessment_methodology.status.unavailable",
+      "owner": "Content & Media",
+      "status": "candidate",
+      "context": "FP-003-VS-02-T03 isolated synthetic TEST operator UI only",
+      "en": {
+        "text": "This operation is unavailable.",
+        "sha256": "052cc4082b802008c6e868f1fad5e27e49e6c7394036896d55a3226ae5e3fd4d"
+      },
+      "af": {
+        "text": "Hierdie handeling is nie beskikbaar nie.",
+        "sha256": "55b5d3d6f1277ef6c2e9459c7af682b60480f506efe4d8884338159d660a9e6f"
+      },
+      "development_eligible": false,
+      "production_eligible": false
+    },
+    {
+      "key": "operator.assessment_methodology.status.blocked",
+      "owner": "Content & Media",
+      "status": "candidate",
+      "context": "FP-003-VS-02-T03 isolated synthetic TEST operator UI only",
+      "en": {
+        "text": "This action cannot proceed. Refresh the current status.",
+        "sha256": "a1fdd592cf06241358e82ed3bea1c4f42a50567d18f0b5f9f632a378f67f058c"
+      },
+      "af": {
+        "text": "Hierdie handeling kan nie voortgaan nie. Verfris die huidige status.",
+        "sha256": "d225eb593fa3102b76db4bdaa3aa9597fd2c8f89a1f52a086f950a578f34bf66"
+      },
+      "development_eligible": false,
+      "production_eligible": false
+    },
+    {
+      "key": "operator.assessment_methodology.status.failed",
+      "owner": "Content & Media",
+      "status": "candidate",
+      "context": "FP-003-VS-02-T03 isolated synthetic TEST operator UI only",
+      "en": {
+        "text": "The action failed. Check the current status before trying again.",
+        "sha256": "037a587a6504bd208ef56160aedca7c34e85c065daf11293e35b470eb441f1f9"
+      },
+      "af": {
+        "text": "Die handeling het misluk. Gaan die huidige status na voordat jy weer probeer.",
+        "sha256": "b2a6b90cc28fa60e9ce0cdddbd8bfc584d6d49b3eecbd46b6c3861214ac2ac0f"
+      },
+      "development_eligible": false,
+      "production_eligible": false
+    },
+    {
+      "key": "operator.assessment_methodology.status.unknown",
+      "owner": "Content & Media",
+      "status": "candidate",
+      "context": "FP-003-VS-02-T03 isolated synthetic TEST operator UI only",
+      "en": {
+        "text": "The outcome has not been confirmed. Check the current status before trying again.",
+        "sha256": "4ad8125cfc92187f1faa59817042e2e7ef5109072ef00a85638319a76af77f87"
+      },
+      "af": {
+        "text": "Die uitkoms is nog nie bevestig nie. Gaan die huidige status na voordat jy weer probeer.",
+        "sha256": "9cee7ef5ced3e38e81e3da1401e4945f6e090f7f07c1bc469f7bc86af318419e"
+      },
+      "development_eligible": false,
+      "production_eligible": false
+    },
+    {
+      "key": "operator.assessment_methodology.status.pending",
+      "owner": "Content & Media",
+      "status": "candidate",
+      "context": "FP-003-VS-02-T03 isolated synthetic TEST operator UI only",
+      "en": {
+        "text": "Waiting for confirmation",
+        "sha256": "6382ba0c66ca9866d0b00854de67a0d89cc03d3bc56d2302c151cd16c47e8be6"
+      },
+      "af": {
+        "text": "Wag op bevestiging",
+        "sha256": "c584a846bd02f904ec8a2d4b176900c19991192a690fe3b790d3611bf27432c2"
+      },
+      "development_eligible": false,
+      "production_eligible": false
+    },
+    {
+      "key": "operator.assessment_methodology.status.no_versions",
+      "owner": "Content & Media",
+      "status": "candidate",
+      "context": "FP-003-VS-02-T03 isolated synthetic TEST operator UI only",
+      "en": {
+        "text": "No versions are available in this scope.",
+        "sha256": "427bb1cf3e3b78ff1257836ed081b9447a4d244d31e340c7c5e681584eaad5ff"
+      },
+      "af": {
+        "text": "Geen weergawes is binne hierdie omvang beskikbaar nie.",
+        "sha256": "7e5726d4d0530a88de73372e5ad058cf9ad358734113ddd6d8963036bd11f6dd"
+      },
+      "development_eligible": false,
+      "production_eligible": false
+    },
+    {
+      "key": "operator.assessment_methodology.action.cancel",
+      "owner": "Content & Media",
+      "status": "candidate",
+      "context": "FP-003-VS-02-T03 isolated synthetic TEST operator UI only",
+      "en": {
+        "text": "Cancel",
+        "sha256": "19766ed6ccb2f4a32778eed80d1928d2c87a18d7c275ccb163ec6709d3eb2e27"
+      },
+      "af": {
+        "text": "Kanselleer",
+        "sha256": "3fa3af02ca18bc9990514bd16ee396a488788de5ba550a6c3bbc807dbc9f9a3e"
+      },
+      "development_eligible": false,
+      "production_eligible": false
+    },
+    {
+      "key": "operator.assessment_methodology.action.confirm",
+      "owner": "Content & Media",
+      "status": "candidate",
+      "context": "FP-003-VS-02-T03 isolated synthetic TEST operator UI only",
+      "en": {
+        "text": "Confirm",
+        "sha256": "eebdd24a77d9ad32222660c07777163bf5f6732df2b172351f3f8d5783e4f529"
+      },
+      "af": {
+        "text": "Bevestig",
+        "sha256": "e26d82bf77d53f371718eec65a3e6791cbc3c13ae82a41e0d10e4ce5b1652f9c"
+      },
+      "development_eligible": false,
+      "production_eligible": false
+    }
+  ],
+  "restrictions": [
+    "Preserve original candidate bytes and false flags as historical evidence; approval is separate scoped evidence.",
+    "Integrate exact source and approval evidence before browser use in branch; no silent fallback or modification of the prior pinned registry.",
+    "Any new governed wording requires separate approval; ordinary internal copy remains JIT where permitted.",
+    "No real processing, genuine methodology/IP rights, specialist approval, runtime/release or production authority; no donor transfer.",
+    "All protected actions and reads require current owner authority."
+  ]
+}

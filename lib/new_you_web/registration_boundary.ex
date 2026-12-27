@@ -28,6 +28,30 @@ defmodule NewYouWeb.RegistrationBoundary do
                         else: []
                       )
 
+    def call(%{request_path: path} = conn, opts) when path in ["/en", "/af", "/language"] do
+      conn =
+        conn
+        |> Plug.Conn.put_resp_header("cache-control", "private, no-store")
+        |> Plug.Conn.put_resp_header("referrer-policy", "no-referrer")
+
+      cond do
+        conn.query_string != "" ->
+          fail_closed_response(conn, 404)
+
+        path == "/language" and conn.method == "POST" ->
+          NewYou.Repo.without_query_telemetry(fn ->
+            parse_and_dispatch(conn, opts, parsers: [:urlencoded], length: 2048)
+          end)
+
+        path in ["/en", "/af"] and conn.method in ["GET", "HEAD"] ->
+          NewYou.Repo.without_query_telemetry(fn -> parse_and_dispatch(conn, opts) end)
+
+        true ->
+          fail_closed_response(conn, 404)
+      end
+      |> scrub_support_response()
+    end
+
     def call(%{request_path: path} = conn, opts) when path in @operator_paths do
       conn =
         conn
@@ -43,17 +67,135 @@ defmodule NewYouWeb.RegistrationBoundary do
     end
   end
 
+  if Mix.env() == :test do
+    # Check the original method before Plug.Head rewrites it to GET. Prefetch
+    # must not count as intentional Session activity.
+    def call(%{request_path: "/account/" <> _} = conn, _opts) do
+      conn =
+        conn
+        |> Plug.Conn.put_resp_header("cache-control", "no-store")
+        |> Plug.Conn.put_resp_header("referrer-policy", "no-referrer")
+        |> Plug.Conn.put_resp_header(
+          "content-security-policy",
+          "default-src 'none'; style-src 'self'; font-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'"
+        )
+
+      if conn.method == "GET" and conn.request_path in ["/account/profile", "/account/security"] and
+           conn.query_string in ["locale=en", "locale=af"] and
+           Enum.all?(
+             ["purpose", "sec-purpose", "x-moz"],
+             &(Plug.Conn.get_req_header(conn, &1) == [])
+           ) do
+        NewYou.Repo.without_query_telemetry(fn ->
+          dispatch_browser_request(conn, :show, NewYouWeb.AccountWorkspaceController)
+        end)
+      else
+        fail_closed_response(conn, 404)
+      end
+      |> scrub_support_response()
+    end
+
+    def call(%{path_info: ["operations", "methodology" | _]} = conn, opts),
+      do: protected_form(conn, opts, "/operations/methodology", 8192)
+
+    def call(%{path_info: ["participant" | _]} = conn, opts),
+      do: protective_participant_request(conn, opts)
+
+    def call(%{path_info: ["temperament" | _]} = conn, opts),
+      do: protected_form(conn, opts, "/temperament", 1_000_000)
+  end
+
   def call(conn, opts), do: parse_and_dispatch(conn, opts)
 
-  defp parse_and_dispatch(conn, opts) do
+  if Mix.env() == :test do
+    defp protective_participant_request(conn, opts) do
+      conn =
+        conn
+        |> Plug.Conn.put_resp_header("cache-control", "private, no-store")
+        |> Plug.Conn.put_resp_header("referrer-policy", "no-referrer")
+
+      # This read-only surface accepts no body. Keep the advanced connection on
+      # rejection too, as the HTTP adapter returns it with request-stop metadata.
+      response =
+        case Plug.Conn.read_body(conn, length: 2048) do
+          {:ok, "", conn} when conn.method in ["GET", "HEAD"] and conn.query_string == "" ->
+            NewYou.Repo.without_query_telemetry(fn -> parse_and_dispatch(conn, opts) end)
+
+          {:ok, _, conn} ->
+            fail_closed_response(conn, 404)
+
+          {:more, _, conn} ->
+            fail_closed_response(conn, 413)
+
+          {:error, _} ->
+            fail_closed_response(conn, 400)
+        end
+
+      # Send the real response first. Only a successful mount needs projected
+      # session data for LiveView. Diagnostics on rejected paths use a fixed label.
+      scrubbed = scrub_support_response(response)
+
+      case response do
+        %{status: 200, assigns: %{live_module: NewYouWeb.AssessmentJourneyLive}} ->
+          %{
+            scrubbed
+            | assigns: %{live_module: NewYouWeb.AssessmentJourneyLive},
+              private: %{
+                phoenix_endpoint: NewYouWeb.Endpoint,
+                plug_session: NewYouWeb.PricingTransport.project(Plug.Conn.get_session(response)),
+                plug_session_fetch: :done
+              }
+          }
+
+        _ ->
+          %{scrubbed | request_path: "/participant", path_info: ["participant"]}
+      end
+    end
+
+    defp protected_form(conn, opts, path, limit) do
+      conn =
+        conn
+        |> Plug.Conn.put_resp_header("cache-control", "no-store")
+        |> Plug.Conn.put_resp_header("referrer-policy", "no-referrer")
+
+      # Retain the advanced transport even when parsing raises. Reusing the
+      # original connection can leave the raw body in Bandit's stop event.
+      response =
+        case Plug.Conn.read_body(conn, length: limit) do
+          {:ok, body, conn} when conn.query_string == "" and conn.method in ["GET", "POST"] ->
+            NewYou.Repo.without_query_telemetry(fn ->
+              parse_and_dispatch(conn, opts,
+                parsers: [:urlencoded, :json],
+                body_reader: {__MODULE__, :declaration_body, [body]}
+              )
+            end)
+
+          {:ok, _, conn} ->
+            fail_closed_response(conn, 404)
+
+          {:more, _, conn} ->
+            fail_closed_response(conn, 413)
+
+          {:error, _} ->
+            fail_closed_response(conn, 400)
+        end
+
+      # Session and CSRF callbacks have already sent the real response.
+      scrubbed = scrub_support_response(response)
+      %{scrubbed | request_path: path, path_info: Path.split(path) |> tl()}
+    end
+
+    @doc false
+    def declaration_body(conn, _options, body), do: {:ok, body, conn}
+  end
+
+  defp parse_and_dispatch(
+         conn,
+         opts,
+         parsers \\ [parsers: [:urlencoded, :multipart, :json], pass: ["*/*"]]
+       ) do
     conn
-    |> Plug.Parsers.call(
-      Plug.Parsers.init(
-        parsers: [:urlencoded, :multipart, :json],
-        pass: ["*/*"],
-        json_decoder: Phoenix.json_library()
-      )
-    )
+    |> Plug.Parsers.call(Plug.Parsers.init([json_decoder: Phoenix.json_library()] ++ parsers))
     |> Plug.MethodOverride.call(Plug.MethodOverride.init([]))
     |> Plug.Head.call(Plug.Head.init([]))
     |> dispatch(opts)
@@ -225,6 +367,13 @@ defmodule NewYouWeb.RegistrationBoundary do
     do: dispatch_browser_request(conn, :privacy)
 
   if Mix.env() in [:dev, :test] do
+    defp dispatch(%Plug.Conn{method: "GET", request_path: path} = conn, _)
+         when path in ["/en", "/af"],
+         do: dispatch_browser_request(conn, :show, NewYouWeb.PublicHomeController)
+
+    defp dispatch(%Plug.Conn{method: "POST", request_path: "/language"} = conn, _),
+      do: dispatch_browser_request(conn, :language, NewYouWeb.PublicHomeController)
+
     defp dispatch(
            %Plug.Conn{method: method, request_path: "/dev/support/account-access"} = conn,
            _opts
@@ -280,6 +429,59 @@ defmodule NewYouWeb.RegistrationBoundary do
   end
 
   if Mix.env() == :test do
+    defp dispatch(
+           %Plug.Conn{
+             method: method,
+             request_path: "/operations/methodology/" <> locale,
+             query_string: ""
+           } = conn,
+           _
+         )
+         when locale in ["en", "af"] and method in ["GET", "POST"] do
+      conn
+      |> Plug.Conn.assign(:page_language, locale)
+      |> dispatch_browser_request(
+        if(method == "GET", do: :index, else: :submit),
+        NewYouWeb.MethodologyController
+      )
+    end
+
+    defp dispatch(
+           %Plug.Conn{
+             method: method,
+             request_path: "/temperament/" <> <<locale::binary-size(2), rest::binary>>,
+             query_string: ""
+           } = conn,
+           _
+         )
+         when locale in ["en", "af"] and
+                ((method == "GET" and rest in ["", "/pause"]) or
+                   (method == "POST" and rest in ["", "/continue"])) do
+      action =
+        case {method, rest} do
+          {"POST", _} -> :submit
+          {"GET", "/pause"} -> :pause
+          _ -> :show
+        end
+
+      conn
+      |> Plug.Conn.assign(:page_language, locale)
+      |> dispatch_browser_request(action, NewYouWeb.DeclaredProfileController)
+    end
+
+    defp dispatch(
+           %Plug.Conn{
+             method: "GET",
+             request_path: "/participant/" <> <<locale::binary-size(2), rest::binary>>,
+             query_string: ""
+           } = conn,
+           _
+         )
+         when locale in ["en", "af"] and rest in ["", "/assessment"] do
+      view = if rest == "", do: "home", else: "assessment"
+      dispatch_browser_request(conn, {locale, view}, NewYouWeb.AssessmentJourneyTransport)
+    end
+
     defp dispatch(
            %Plug.Conn{method: "GET", request_path: "/operations/pricing", query_string: ""} = conn,
            _

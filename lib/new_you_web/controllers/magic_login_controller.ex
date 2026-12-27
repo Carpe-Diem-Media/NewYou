@@ -51,6 +51,7 @@ defmodule NewYouWeb.MagicLoginController do
         |> put_session(:identity_session_id, id)
         |> put_session(:identity_token, token)
         |> put_session(:identity_locale, locale)
+        |> put_session(:language_handoff, true)
         |> security_headers()
         |> put_status(:see_other)
         |> redirect(to: "/session/protected")

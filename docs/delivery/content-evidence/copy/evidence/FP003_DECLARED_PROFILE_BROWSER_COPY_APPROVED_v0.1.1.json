@@ -1,0 +1,591 @@
+{
+  "schema_version": 1,
+  "packet_id": "FP003_DECLARED_PROFILE_BROWSER_COPY_APPROVED",
+  "version": "0.1.1",
+  "ticket": "FP-003-VS-01-T02",
+  "plane_work_item": "WELL-326",
+  "status": "APPROVED_FOR_SCOPED_SYNTHETIC_TEST_DEVELOPMENT; CANONICAL_INTEGRATION_PENDING; NO_RUNTIME_OR_RELEASE_AUTHORITY",
+  "source_candidate": {
+    "archive": "FP-003-VS-01-T02_COPY_CANDIDATE_v0.1.1.zip",
+    "archive_sha256": "88dc1a848a83486b4d46b0ef01b52752f8f2ee2ecf7643fbdc170d1de20ed201",
+    "files_sha256": {
+      "FP-003-VS-01-T02_COPY_CANDIDATE_v0.1.1.md": "cc9905d80e91b8e0d471e647f8c48e52174785f9b185c21ed920ea2e9c9662ee",
+      "FP-003-VS-01-T02_COPY_CANDIDATE_v0.1.1.en.json": "1e804570087e3b285e01d9b8dd2cb7955df935d5ed57739fc61ff67b2a0de13f",
+      "FP-003-VS-01-T02_COPY_CANDIDATE_v0.1.1.af.json": "f1ad75eea5bf7818a1a6f7ae5b853756ac1364e7efc8258749487530b2152288",
+      "FP-003-VS-01-T02_COPY_CANDIDATE_v0.1.1.index.json": "c6fb91590e8bc47d87c8be5603c2db66797297441bc050c0020bdb112ab66c70"
+    },
+    "registry_sha256": "744f1a34ad80c0158c86395f3f66227622714969526f5e9d69ee62314fd48635",
+    "registry_blob": "7a25a11bedccead4bc59abbbf9da9d5b35ef3c28",
+    "candidate_flags": {
+      "development_eligible": false,
+      "production_eligible": false
+    }
+  },
+  "baseline_main_sha": "d854c6b583341bf81979c0e1ac60ab4dfdde12f1",
+  "development_approval": {
+    "previous_state": "candidate",
+    "state": "development_approved",
+    "context": "T02 isolated synthetic TEST, provider-disabled, self_reported/book_derived × Plan-only/bundle",
+    "canonical_integration_required_before_main_use": true,
+    "canonical_integration_pending": true,
+    "requires_independent_ready_check": true,
+    "runtime_authority": false,
+    "production_eligible": false
+  },
+  "approval_source": {
+    "work_item_id": "3b3432a1-8686-42ff-b641-f7f02f686398",
+    "comment_url_prefix": "https://app.plane.so/symphony-development/browse/WELL-326#comment-",
+    "owner_wording_decision": "Approved",
+    "owner_wording_receipt": "5729fc45-d799-42e9-b11f-bcd2670a84f1",
+    "owner_capacity_statement": "I approve as all the different roles",
+    "attribution": "One accountable owner self-attested all four capacities in response to the named roles; separate Master Gate relay comments, not independent specialist credential verification or direct owner-authored Plane submissions. No proprietary methodology delegation or release approval inferred.",
+    "comment_digest_format": "SHA-256 of exact UTF-8 Plane comment_stripped bytes. No added newline."
+  },
+  "approval_receipts": [
+    {
+      "capacity": "owner_capacity_attestation",
+      "decision": "attested",
+      "comment_id": "09c90c56-25ed-4f7d-b060-2575d1a89f07",
+      "actor": "2d75ac08-a11c-4fe1-9545-c1d885f83955",
+      "created_by": "2d75ac08-a11c-4fe1-9545-c1d885f83955",
+      "created_at": "2026-12-14T09:42:44.345833Z",
+      "updated_at": "2026-12-14T09:42:44.345843Z",
+      "edited_at": null,
+      "comment_sha256": "177cf46eca749dce45d0fdae3b9c482bf83e7a19161a63584a18179f8de5c0b7",
+      "candidate_sha256": "cc9905d80e91b8e0d471e647f8c48e52174785f9b185c21ed920ea2e9c9662ee"
+    },
+    {
+      "capacity": "content_media",
+      "decision": "approved_with_restrictions",
+      "comment_id": "e3ab4707-94af-43c4-9196-f90aa179f1a3",
+      "actor": "2d75ac08-a11c-4fe1-9545-c1d885f83955",
+      "created_by": "2d75ac08-a11c-4fe1-9545-c1d885f83955",
+      "created_at": "2026-12-14T09:42:46.170602Z",
+      "updated_at": "2026-12-14T09:42:46.170612Z",
+      "edited_at": null,
+      "comment_sha256": "798848cc84cb15f2b003b0d77eb3bb56c804b35a18a5d1615b4854d3c7aabaa2",
+      "candidate_sha256": "cc9905d80e91b8e0d471e647f8c48e52174785f9b185c21ed920ea2e9c9662ee"
+    },
+    {
+      "capacity": "english_language",
+      "decision": "approved_with_restrictions",
+      "comment_id": "6d2e5405-34ec-4455-baf2-7b67dc869c69",
+      "actor": "2d75ac08-a11c-4fe1-9545-c1d885f83955",
+      "created_by": "2d75ac08-a11c-4fe1-9545-c1d885f83955",
+      "created_at": "2026-12-14T09:42:48.013249Z",
+      "updated_at": "2026-12-14T09:42:48.013257Z",
+      "edited_at": null,
+      "comment_sha256": "153005ad72cdbde58f5b802621b46eee16a688479b0476d6cd5dd053bc9a9299",
+      "candidate_sha256": "cc9905d80e91b8e0d471e647f8c48e52174785f9b185c21ed920ea2e9c9662ee"
+    },
+    {
+      "capacity": "afrikaans_language",
+      "decision": "approved_with_restrictions",
+      "comment_id": "1399b899-f795-4218-9af2-20312b31d727",
+      "actor": "2d75ac08-a11c-4fe1-9545-c1d885f83955",
+      "created_by": "2d75ac08-a11c-4fe1-9545-c1d885f83955",
+      "created_at": "2026-12-14T09:42:49.558412Z",
+      "updated_at": "2026-12-14T09:42:49.558422Z",
+      "edited_at": null,
+      "comment_sha256": "f8e99f59f40636017abd6afbb8f909979394800a201cd202c81cf84386149503",
+      "candidate_sha256": "cc9905d80e91b8e0d471e647f8c48e52174785f9b185c21ed920ea2e9c9662ee"
+    },
+    {
+      "capacity": "product_temperament",
+      "decision": "approved_with_restrictions",
+      "comment_id": "458517de-3293-4c90-abbe-ad8fc30b1c45",
+      "actor": "2d75ac08-a11c-4fe1-9545-c1d885f83955",
+      "created_by": "2d75ac08-a11c-4fe1-9545-c1d885f83955",
+      "created_at": "2026-12-14T09:42:51.169619Z",
+      "updated_at": "2026-12-14T09:42:51.169629Z",
+      "edited_at": null,
+      "comment_sha256": "32d64fe8cfafcf79f7b15de01af4bbe00190cdafd4aa5ff21697419b4ddc5c89",
+      "candidate_sha256": "cc9905d80e91b8e0d471e647f8c48e52174785f9b185c21ed920ea2e9c9662ee"
+    }
+  ],
+  "authority": [
+    "Roadmap v1.3.0 §3.2",
+    "Product Law v1.22.0 §§21A.2, 21B.9, 21R.4–6",
+    "DEC-302, DEC-309",
+    "Copy governance §6, §8, §9",
+    "DGS v1.6.0 §§3–4",
+    "WELL23 Master Gate receipt 73321e91-911e-4811-8c28-70c213ff55bc"
+  ],
+  "copy_items": [
+    {
+      "key": "shared.language.change",
+      "class": "B",
+      "owner": "content_media",
+      "en": {
+        "text": "Change language",
+        "sha256": "009ed110badf6e7bb1d9dc5e70d1dbf1d3dcb8283c23508477ee7cb2b730f07d"
+      },
+      "af": {
+        "text": "Verander taal",
+        "sha256": "613c677eca1c1b3a3420f3341a1742455881a0031eb35f085846b7f53c8b4b97"
+      }
+    },
+    {
+      "key": "shared.language.english",
+      "class": "B",
+      "owner": "content_media",
+      "en": {
+        "text": "English",
+        "sha256": "ba118bf7fc9c1aedc1edb28a0aa86e0b43b681f222af6616e13c43be87815b06"
+      },
+      "af": {
+        "text": "Engels",
+        "sha256": "79cb5279d893492c9a66aaed0e2eb526f3b0ba64088fcb7134b74b176367ec39"
+      }
+    },
+    {
+      "key": "shared.language.afrikaans",
+      "class": "B",
+      "owner": "content_media",
+      "en": {
+        "text": "Afrikaans",
+        "sha256": "6884e4dc730055b5fa078865884341f1a6acbac2b0cde02bcfa9adbdc734be8f"
+      },
+      "af": {
+        "text": "Afrikaans",
+        "sha256": "6884e4dc730055b5fa078865884341f1a6acbac2b0cde02bcfa9adbdc734be8f"
+      }
+    },
+    {
+      "key": "temperament.declaration.title",
+      "class": "A",
+      "owner": "temperament",
+      "en": {
+        "text": "Your temperament profile",
+        "sha256": "3130e5a82ddffcaa7db226a78efa7f8741ac75e13d90e77d4299c1ddd46ed42a"
+      },
+      "af": {
+        "text": "Jou temperamentprofiel",
+        "sha256": "8f968158140623b10a87d01af83fe22b0311f6b063e5d535c58bda758e5a3abe"
+      }
+    },
+    {
+      "key": "temperament.declaration.intro",
+      "class": "A",
+      "owner": "temperament",
+      "en": {
+        "text": "Already know your temperament? Save what you know, then choose which profile to use. Saving a profile won’t change your current choice.",
+        "sha256": "cef0694d81c0e9829d6e8797f3dfbe2f086bf0ce7167c12de8ccc1a4e2c0fe86"
+      },
+      "af": {
+        "text": "Ken jy reeds jou temperament? Stoor wat jy weet en kies dan watter profiel jy wil gebruik. As jy ’n profiel stoor, bly jou huidige keuse dieselfde.",
+        "sha256": "2a13955abced78578b5711495c728481a344b87503777dfde6d3e92ff002f176"
+      }
+    },
+    {
+      "key": "temperament.declaration.difference",
+      "class": "A",
+      "owner": "temperament",
+      "en": {
+        "text": "This profile is based on what you tell us. It gives you no digital scores or report and uses no assessment credit.",
+        "sha256": "2c182e8d8f300127981ca54b574995e6944681c35e4683fc7765253336e80004"
+      },
+      "af": {
+        "text": "Hierdie profiel is gegrond op wat jy vir ons sê. Jy kry geen digitale tellings of verslag nie en jy gebruik geen assesseringskrediet nie.",
+        "sha256": "8047019ade4cb4132d1b83c9686f733e961c223f7f6314ebeba400be0b44157e"
+      }
+    },
+    {
+      "key": "temperament.declaration.plan_only",
+      "class": "A",
+      "owner": "temperament",
+      "en": {
+        "text": "This Plan purchase doesn’t include a digital assessment.",
+        "sha256": "c8370d9a0f3aa00671392dc7af345f8017cd3b3f9751b2f603aa265c06b9472e"
+      },
+      "af": {
+        "text": "Hierdie Plan-aankoop sluit nie ’n digitale assessering in nie.",
+        "sha256": "88cb12ea63c27477e587973283b136d0c5a6cc1bedd9584b4ab075679b58e6c6"
+      }
+    },
+    {
+      "key": "temperament.declaration.bundle",
+      "class": "A",
+      "owner": "temperament",
+      "en": {
+        "text": "Saving or choosing a profile does not use the assessment credit included in your bundle. If that credit is still available, you can use it later when you’re eligible.",
+        "sha256": "a90e2f9804138c4213ba6fab21aff0619beda7aca7ed2b1b0c6b79a07e6f07f7"
+      },
+      "af": {
+        "text": "As jy ’n profiel stoor of kies, gebruik jy nie die assesseringskrediet wat by jou pakket ingesluit is nie. As dié krediet nog beskikbaar is, kan jy dit later gebruik wanneer jy daarvoor kwalifiseer.",
+        "sha256": "902aea73fc65c84dc858e41a01b26b23fdffa98c14ecc4c6519a498e151c439c"
+      }
+    },
+    {
+      "key": "temperament.declaration.later",
+      "class": "A",
+      "owner": "temperament",
+      "en": {
+        "text": "Once you’ve chosen a profile, you can continue without taking a digital assessment now. If you’re eligible later, you can complete a digital assessment for your scores and report.",
+        "sha256": "8d8897a5bd25c2c9b8f93bf1546afae0be6c90530b19eadaf37afb26f10fd377"
+      },
+      "af": {
+        "text": "Sodra jy ’n profiel gekies het, kan jy voortgaan sonder om nou ’n digitale assessering te doen. As jy later kwalifiseer, kan jy ’n digitale assessering doen om jou tellings en verslag te kry.",
+        "sha256": "e3ba02def269d215d867d097ad3b07f43b87dbc06a81276e3f3591c671f1f625"
+      }
+    },
+    {
+      "key": "temperament.declaration.origin",
+      "class": "A",
+      "owner": "temperament",
+      "en": {
+        "text": "How do you know your temperament?",
+        "sha256": "b3833b5a88ba11e8bfdd253b6bd939ae8fb848fec20e6f0f0811544ecbb847b5"
+      },
+      "af": {
+        "text": "Hoe weet jy wat jou temperament is?",
+        "sha256": "16be2afb9484e554cc0086dad36188d8f87d4159ed6e7447a2625f18df1bd288"
+      }
+    },
+    {
+      "key": "temperament.declaration.self_reported",
+      "class": "A",
+      "owner": "temperament",
+      "en": {
+        "text": "My own description",
+        "sha256": "adbefbf945f871b0fc2bdac573daeaade01568f34c6cd87b5e5e4c480b1de592"
+      },
+      "af": {
+        "text": "My eie beskrywing",
+        "sha256": "19f85cb334d6315f0d454c66ccb991e8a73c9ac9606130a257d2b5d108d35a03"
+      }
+    },
+    {
+      "key": "temperament.declaration.book_derived",
+      "class": "A",
+      "owner": "temperament",
+      "en": {
+        "text": "My result from the printed book",
+        "sha256": "d54b889342757f29fd111c88ef5930f26d444c650d582b575eaa7d99e7200605"
+      },
+      "af": {
+        "text": "My uitslag uit die gedrukte boek",
+        "sha256": "029846fb05c1db61e0a2516b67142a4c34b40719d36fc831c4695608b934fc4b"
+      }
+    },
+    {
+      "key": "temperament.declaration.primary",
+      "class": "A",
+      "owner": "temperament",
+      "en": {
+        "text": "Primary colour",
+        "sha256": "2ccfbde3affb8c61e3729d4a35061e595f35ed4a8407da31b727f9880e9d5c47"
+      },
+      "af": {
+        "text": "Primêre kleur",
+        "sha256": "12a0af4d89de549c19a79eaebd8d1c11f2c5780444f8e713088611591493091a"
+      }
+    },
+    {
+      "key": "temperament.declaration.secondary",
+      "class": "A",
+      "owner": "temperament",
+      "en": {
+        "text": "Secondary colour (optional)",
+        "sha256": "3c9d0815d64bd78ebc977e2b492caad6fb37ae0ca83df3874f25d4fd487cf52a"
+      },
+      "af": {
+        "text": "Sekondêre kleur (opsioneel)",
+        "sha256": "3872d722e0b1fe6be1f9dd1fb95ce9bd3e1a7d6390fcf13d55d0cefdeb25a41e"
+      }
+    },
+    {
+      "key": "temperament.declaration.none",
+      "class": "A",
+      "owner": "temperament",
+      "en": {
+        "text": "No secondary colour",
+        "sha256": "ab36d94da95d5e14281a20b96344724c65ad7bbb6cb4ab4f6e4c0e7c675ab0ce"
+      },
+      "af": {
+        "text": "Geen sekondêre kleur nie",
+        "sha256": "140e67c527f7e756212f382e96b13bd6f4237624432262bc3c424da0991facb5"
+      }
+    },
+    {
+      "key": "temperament.declaration.red",
+      "class": "A",
+      "owner": "temperament",
+      "en": {
+        "text": "Red",
+        "sha256": "ba19e9c3d5f49882ddaafed4f286a8a81491150426d321179270e27e74a89097"
+      },
+      "af": {
+        "text": "Rooi",
+        "sha256": "ce8f88b648ef1de48432788cd5fc3c75fac16f13b9521c81b4bd2cfbd8195474"
+      }
+    },
+    {
+      "key": "temperament.declaration.yellow",
+      "class": "A",
+      "owner": "temperament",
+      "en": {
+        "text": "Yellow",
+        "sha256": "19dd83f117525b931fccdafe808aaa6939af792ee549f359eff13fac0d622f5d"
+      },
+      "af": {
+        "text": "Geel",
+        "sha256": "7e80575c49f949711d1e9024fc6e8d323f25226c5f12c8a950fef14677ef6e6a"
+      }
+    },
+    {
+      "key": "temperament.declaration.green",
+      "class": "A",
+      "owner": "temperament",
+      "en": {
+        "text": "Green",
+        "sha256": "d486dfbd5fb578340bccbdd0a662527eab38550648d5f44517e5ac71b8824703"
+      },
+      "af": {
+        "text": "Groen",
+        "sha256": "f65563753a672e07d6725badc90f6bf883c95967205a9caee410a4be96c2f4e5"
+      }
+    },
+    {
+      "key": "temperament.declaration.blue",
+      "class": "A",
+      "owner": "temperament",
+      "en": {
+        "text": "Blue",
+        "sha256": "ec7d56a01607001e6401366417c5e2eb00ffa0df17ca1a9a831e0b32c8f11bf7"
+      },
+      "af": {
+        "text": "Blou",
+        "sha256": "2f82421318be3dada46e2f91969cc71eba77e2ea811ba76f6aebefd03b2555f6"
+      }
+    },
+    {
+      "key": "temperament.declaration.origin_required",
+      "class": "A",
+      "owner": "temperament",
+      "en": {
+        "text": "Choose where your profile comes from.",
+        "sha256": "ca0ff671b05ffe59a083249e430801bc6af30296b3a71d13b1a31b7b7433e5c5"
+      },
+      "af": {
+        "text": "Kies waar jou profiel vandaan kom.",
+        "sha256": "1c9d458949a7e7eb68b36c187dc5d59f32e94922d9d847bd39cbfeae593b2a64"
+      }
+    },
+    {
+      "key": "temperament.declaration.primary_required",
+      "class": "A",
+      "owner": "temperament",
+      "en": {
+        "text": "Choose your primary colour.",
+        "sha256": "1007eae39ac8896046e87b2825d475236157e2d4b840df42c812e7a51b0dad6b"
+      },
+      "af": {
+        "text": "Kies jou primêre kleur.",
+        "sha256": "a178f919c56892248d00dc7d82f2ecd84caa9d0c1630df869ef2788a72fc7fd2"
+      }
+    },
+    {
+      "key": "temperament.declaration.secondary_invalid",
+      "class": "A",
+      "owner": "temperament",
+      "en": {
+        "text": "Choose a different secondary colour or leave it out.",
+        "sha256": "621f5dc7272bccc5823d49ec1cbd299080ec78f6dfb4581921d294e08016407a"
+      },
+      "af": {
+        "text": "Kies ’n ander sekondêre kleur of laat dit uit.",
+        "sha256": "4e2cd01a3f5c44476fb9de977164b1e32859a2cee1ba87152bad26e7b7274470"
+      }
+    },
+    {
+      "key": "temperament.declaration.save",
+      "class": "A",
+      "owner": "temperament",
+      "en": {
+        "text": "Save profile",
+        "sha256": "0c8209e72ec87d9d0b456224c042220820ef51fc5fc31a716159491806aa443e"
+      },
+      "af": {
+        "text": "Stoor profiel",
+        "sha256": "87a9e30471d04f8b02297abbf258f2c1154a5c7d1df44c4a983200d3fcbff3cd"
+      }
+    },
+    {
+      "key": "shared.form.saving",
+      "class": "B",
+      "owner": "content_media",
+      "en": {
+        "text": "Saving…",
+        "sha256": "23e39291d6135814ed7c936e278974544b0df5fbf0eb0427b6700979b7472a93"
+      },
+      "af": {
+        "text": "Besig om te stoor…",
+        "sha256": "ce1a44101c49ad9c32f3c71360969318ef25ff8e1da1af9dfde139656924f370"
+      }
+    },
+    {
+      "key": "temperament.declaration.saved",
+      "class": "A",
+      "owner": "temperament",
+      "en": {
+        "text": "Saved profile",
+        "sha256": "52c48ed49e091da20e9d5e2790ae56910fe2a713ac4b4ce90a9210a8ba06f0c7"
+      },
+      "af": {
+        "text": "Gestoorde profiel",
+        "sha256": "9ee10e0beb69f61b7b8a1d4480736c013963160927864b48693ac1253d9416f0"
+      }
+    },
+    {
+      "key": "temperament.declaration.choose",
+      "class": "A",
+      "owner": "temperament",
+      "en": {
+        "text": "Make this my current profile",
+        "sha256": "5edb0cdafedffec1f64f287f5fe71ab0084fb810d7da4b23d7a2a61802044634"
+      },
+      "af": {
+        "text": "Maak dit my huidige profiel",
+        "sha256": "af49552aacb3490eab4cc70aed7bfa8516af167912d36e5660cb30bb64c45158"
+      }
+    },
+    {
+      "key": "shared.action.cancel",
+      "class": "B",
+      "owner": "content_media",
+      "en": {
+        "text": "Cancel",
+        "sha256": "19766ed6ccb2f4a32778eed80d1928d2c87a18d7c275ccb163ec6709d3eb2e27"
+      },
+      "af": {
+        "text": "Kanselleer",
+        "sha256": "3fa3af02ca18bc9990514bd16ee396a488788de5ba550a6c3bbc807dbc9f9a3e"
+      }
+    },
+    {
+      "key": "shared.action.resume",
+      "class": "B",
+      "owner": "content_media",
+      "en": {
+        "text": "Resume",
+        "sha256": "d640c7421da066618a39daf4266da5f61f66a9b1afcd626481b831a17064965d"
+      },
+      "af": {
+        "text": "Hervat",
+        "sha256": "6e6d763a52d38b992062ae4687d3b0f7d48da1ed9662ac946eed31c27efa2e71"
+      }
+    },
+    {
+      "key": "temperament.declaration.current",
+      "class": "A",
+      "owner": "temperament",
+      "en": {
+        "text": "Your current profile",
+        "sha256": "f6d9f3b82585627eb48ee69c7395766f5a8ed195060846a3e0009b68eb8bf506"
+      },
+      "af": {
+        "text": "Jou huidige profiel",
+        "sha256": "a55508c81c1b382e95e4835c6dcba8b5740590f6dc17c6842f22c9f8047cfec7"
+      }
+    },
+    {
+      "key": "temperament.declaration.guidance",
+      "class": "A",
+      "owner": "temperament",
+      "en": {
+        "text": "A tip to help you remember",
+        "sha256": "4a9eb1a70fe306e5e56279d8403e32929caa7fff316e40596865bebc9fdd5ded"
+      },
+      "af": {
+        "text": "’n Wenk om jou te help onthou",
+        "sha256": "7beaef620d7bd938f986b73077ceac45ac955fbfa18aebf189c8d719bf307e30"
+      }
+    },
+    {
+      "key": "temperament.declaration.tip",
+      "class": "A",
+      "owner": "temperament",
+      "en": {
+        "text": "Try writing a reminder in your own words. Would a short sentence or a list of steps suit you better?",
+        "sha256": "4861ea02490b9dcc7ad70b104dd6509c2b7fcc2ea3b78d3e73fdf92a967c2a51"
+      },
+      "af": {
+        "text": "Probeer ’n herinnering in jou eie woorde skryf. Sal ’n kort sin of ’n lys stappe jou beter pas?",
+        "sha256": "0c17f428341292ce5a9411140efcf6987652987953db12f2c1a39ef03a9c6063"
+      }
+    },
+    {
+      "key": "shared.action.continue",
+      "class": "B",
+      "owner": "content_media",
+      "en": {
+        "text": "Continue",
+        "sha256": "31fbef162594de01bab0cd525c51f74de7bcb15063029fa1a54b2cf5944c80d8"
+      },
+      "af": {
+        "text": "Gaan voort",
+        "sha256": "e3192bb4620f2af597cb1bf96cb05b484ff29a47d17a20f97f2c26be8834734d"
+      }
+    },
+    {
+      "key": "temperament.declaration.unconfirmed",
+      "class": "A",
+      "owner": "temperament",
+      "en": {
+        "text": "We couldn’t confirm the change. Check your saved and current profiles before trying again.",
+        "sha256": "714f9ae440e28ccb63b05276fb6f01446da24bdef89b2fa2a48ff88186f264e5"
+      },
+      "af": {
+        "text": "Ons kon die verandering nie bevestig nie. Gaan jou gestoorde en huidige profiele na voordat jy weer probeer.",
+        "sha256": "c3064116f179f454b956a793973e10f1b7f563d33178be408a906d9dd07f6892"
+      }
+    },
+    {
+      "key": "shared.action.retry",
+      "class": "B",
+      "owner": "content_media",
+      "en": {
+        "text": "Try again",
+        "sha256": "d8b8392e2c542950ca64867168e4ef87d4ad606882d5898f826b51c6d553988f"
+      },
+      "af": {
+        "text": "Probeer weer",
+        "sha256": "18b7178ef7bba8c82b0c9ffa7059df56d5bd9c18a8f2530a8b4bc2be266ffedd"
+      }
+    },
+    {
+      "key": "temperament.declaration.unavailable",
+      "class": "A",
+      "owner": "temperament",
+      "en": {
+        "text": "We can’t show this step right now.",
+        "sha256": "a29f1d54a4fce56254fde75eed3cb073883fb58d8245e01ff4183818967f61b6"
+      },
+      "af": {
+        "text": "Ons kan nie nou hierdie stap wys nie.",
+        "sha256": "11115669c3ef966f44181318a951f76d50c677e74264721308e8c27abbb535f1"
+      }
+    },
+    {
+      "key": "shared.language.required_unavailable",
+      "class": "B",
+      "owner": "content_media",
+      "en": {
+        "text": "Required content is unavailable in your selected language. Please try again later.",
+        "sha256": "ebd3182d2f066ccb8c49d90389fcc55db9e820be7b3fbde08dc4d4348e3e9729"
+      },
+      "af": {
+        "text": "Vereiste inhoud is nie in jou gekose taal beskikbaar nie. Probeer asseblief later weer.",
+        "sha256": "b4c445ecf4c29e7ef0dd4d525b9aea1a332fdcd536d37441dec301997be67d8b"
+      }
+    }
+  ],
+  "restrictions": [
+    "All exact candidate rendering conditions apply; preserve immutable candidate files and historical flags; separate approval evidence records the scoped transition.",
+    "No silent fallback, no globally eligible shared keys; use separately eligible shell for language-gap message or withhold.",
+    "Current protected owner evidence controls entry, save, selection, recovery and handoff. No declaration or credit effect inferred from browser state.",
+    "No proprietary methodology, donor code transfer without rights, real participant processing, production eligibility, provider egress, paid output, credit or Plan mutation, or FP004/005 activation.",
+    "Integrate scoped copy evidence and source binding before browser implementation in the T02 branch; exact review and protected merge required before main exposure. No separate Product/Architecture/Domain/Roadmap amendment."
+  ]
+}

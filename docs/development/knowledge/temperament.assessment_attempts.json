@@ -1,0 +1,1337 @@
+{
+  "schema_version": 1,
+  "capability_id": "temperament.assessment_attempts",
+  "purpose": "Start, save, return and resume a synthetic bilingual Assessment with its original credit, deadline and private answers.",
+  "authoritative_domain": "Temperament",
+  "implementing_tickets": [
+    "WELL-336",
+    "WELL-341",
+    "WELL-345",
+    "WELL-368",
+    "WELL-397",
+    "WELL-402"
+  ],
+  "implementation_revision": {
+    "git_sha": "dc2f11d539d8acc1db0150677999ade777e8632d",
+    "semantics": "FP-003 VS-03 T01\u2013T03. TEST only. DEC-330/331 preserve the original deadline and leave ordinary refunds open after first save. WELL-368 adds a structural selection check against the same pinned presentation; it is not submission. WELL-397 captures bounded fictional inputs. WELL-402 uses the same complete pinned selections for an unmounted review; only the exact ordered labels render."
+  },
+  "sources": [
+    {
+      "id": "domain",
+      "path": "lib/new_you/temperament.ex",
+      "symbol": "defdelegate start_attempt",
+      "sha256": "dcc50830426a291f360b33bf0d53e180bde7bcd9bcc1cdb52f77b1eaac3a0542"
+    },
+    {
+      "id": "attempt",
+      "path": "lib/new_you/temperament/attempt.ex",
+      "symbol": "create :start",
+      "sha256": "a42d7a2fc54b05e518286905d5496bac6fdad0ae2b8e9db7ea53f83631c080f9"
+    },
+    {
+      "id": "owner",
+      "path": "lib/new_you/temperament/attempts.ex",
+      "symbol": "def start_attempt",
+      "sha256": "34980da4a7c0762a7da3c1529155082cd58f5bc6d21409fa9c4a54800376d950"
+    },
+    {
+      "id": "pin",
+      "path": "lib/new_you/temperament/publications.ex",
+      "symbol": "def pinned",
+      "sha256": "b7c17f410641b6c2ddafb50935b3445afee10a365797d702abf15f800276a2a1"
+    },
+    {
+      "id": "proof",
+      "path": "test/support/proof/well336-routing.json",
+      "symbol": "RACE-03",
+      "sha256": "640f67bc285e47432a3e85aa36b7ae5a768279b418d27a1e3aa7649056495a1a"
+    },
+    {
+      "id": "race",
+      "path": "test/support/proof/declaration_fixtures.ex",
+      "symbol": "pg_blocking_pids",
+      "sha256": "2a57326eb2f1bd7ee9ac25c98ad623da9578c61a0ad38ce66778f4c40da7a356"
+    },
+    {
+      "id": "session",
+      "path": "lib/new_you/identity.ex",
+      "symbol": "def authorize_canonical_session",
+      "sha256": "2b39c403d8fd2b022528d87f9e6de9c1b39ca37e58833e05056949250f24eff2"
+    },
+    {
+      "id": "purpose",
+      "path": "test/support/privacy/synthetic_suppression.ex",
+      "symbol": "def attempt_status_locked",
+      "sha256": "0b2b5b4b30bcdeaa0ead4bdcaa3a9376ed23fe0e6ba3ccce6a6eb69b3ad5272c"
+    },
+    {
+      "id": "credit",
+      "path": "lib/new_you/entitlements.ex",
+      "symbol": "def locked_attempt_source",
+      "sha256": "820708507cec3c5f8871ab949f983751e210b89e8a82e695a4c1e05ee6a2cb3e"
+    },
+    {
+      "id": "purchase",
+      "path": "test/support/commerce/fixture_correction_source.ex",
+      "symbol": "def lock_purchase",
+      "sha256": "996acbe595e14aa3c76b20d11b5d775301e17773c3e9972300bbe877e9509d6d"
+    },
+    {
+      "id": "copy",
+      "path": "lib/new_you/content/assessment_warning.ex",
+      "symbol": "def render",
+      "sha256": "b9b4fe9e9ae808ecba0311a86c5d3e8ca59cf12f5d1f74110509bcde4878d702"
+    },
+    {
+      "id": "inbox",
+      "path": "lib/new_you/communications.ex",
+      "symbol": "def run_assessment_reminders",
+      "sha256": "5b3d42a214f43fc36472f576fcf63eafa4210b1e9fd4f12b69716cd66089527e"
+    },
+    {
+      "id": "unclaimed",
+      "path": "priv/repo/migrations/20261215191150_well336_unclaimed.exs",
+      "symbol": "temperament_attempts",
+      "sha256": "e821e85299ee03181e816f9f416068fea4a36325954b89e6ff22fe566fb15d01"
+    },
+    {
+      "id": "attempts",
+      "path": "priv/repo/migrations/20261215191110_well336_attempts.exs",
+      "symbol": "privacy_synthetic_deletion_scopes",
+      "sha256": "4c2f0354d4ba5e4820abe602e742d5c578a825c5061337b75d6e4de850b1d9ef"
+    },
+    {
+      "id": "test",
+      "path": "test/new_you/temperament/attempts_test.exs",
+      "symbol": "RACE-01",
+      "sha256": "cbb84b11b1453163368fef29b6168213fac85272611a352899cae4bff7d1aef0"
+    },
+    {
+      "id": "restart",
+      "path": "test/proof/well336_restart.exs",
+      "symbol": "S1_COMPLETED",
+      "sha256": "ac8863fa9a65c7c7e7761d329157f69c9dd8efc2106504f7bc4759ab0f7fe3fd"
+    },
+    {
+      "id": "migration",
+      "path": "test/proof/well336_migration.exs",
+      "symbol": "Ecto.Migrator.down",
+      "sha256": "afd9f6e72d5cebb6883b1a2304392de791d2fecfba2cc88386cde5b789ebded2"
+    },
+    {
+      "id": "release",
+      "path": "test/proof/well336_release.exs",
+      "symbol": "function_exported?",
+      "sha256": "95cba793445fae838d312d527fda47a427f303838cfdf08dc50351fc5a98f156"
+    },
+    {
+      "id": "delivery",
+      "path": "lib/new_you/communications/assessment_inbox.ex",
+      "symbol": "def execute",
+      "sha256": "f33a1a0e7c7ffb1fcb3fada0b4e19339c96777a177e7923b596d2c451adbff70"
+    },
+    {
+      "id": "receipt",
+      "path": "lib/new_you/communications/assessment_reminder.ex",
+      "symbol": "create :resolve",
+      "sha256": "180d2755f032aeb962fbd3c9370a777525ae988c6d609d266d7d1aa92699487b"
+    },
+    {
+      "id": "transfer",
+      "path": "priv/repo/migrations/20261216051839_well336_reminder_owner.exs",
+      "symbol": "communications_assessment_reminders",
+      "sha256": "0405d9efcbb5c1098e89e8bfa13c11a6f18d21dc4b940e6e4f5fa1c4123fd6a8"
+    },
+    {
+      "id": "progress",
+      "path": "lib/new_you/temperament/progress.ex",
+      "symbol": "def save",
+      "sha256": "d796d5e1a38b339c9d5ec2e3f1cabf3b120559c5c074f675d7903b42e750c6a5"
+    },
+    {
+      "id": "right",
+      "path": "lib/new_you/entitlements/plan_right.ex",
+      "symbol": "update :claim",
+      "sha256": "e993a85a4497c4f195b18ecc391d862a728a01c8648a097d0fbae8b6cb1f2990"
+    },
+    {
+      "id": "obligation",
+      "path": "test/support/commerce/fixture_commercial_decisions.ex",
+      "symbol": "defp apply_bound",
+      "sha256": "154a3408b2fae8597c37a0072e13e1a125804c3234cdc0da86f455ab6a5c4afc"
+    },
+    {
+      "id": "progress_schema",
+      "path": "priv/repo/migrations/20261216165804_well341_progress.exs",
+      "symbol": "attempt_starter",
+      "sha256": "3cc5f9e13274d3bfbf36753a344fe1a5da3647e718aaab8df36305e971438625"
+    },
+    {
+      "id": "routes",
+      "path": "test/support/proof/well341-routing.json",
+      "symbol": "RACE-05",
+      "sha256": "1df74af18ae5fc8850937bf473ad12753cc8451770fb8de3f962029ed87e2312"
+    },
+    {
+      "id": "cuts",
+      "path": "test/proof/well341_restart.exs",
+      "symbol": "P815_INTERRUPT_READY",
+      "sha256": "ccbaa7867057906f2c9cfe7b9dadf3a5fec974362182dfd5234557adb1639ee0"
+    },
+    {
+      "id": "populated",
+      "path": "test/proof/well341_migration.exs",
+      "symbol": "Ecto.Migrator.down",
+      "sha256": "61e4c485b0239cbc4b1f3cf159dd421bbd4f39e596fa4029948de837d35f9c9e"
+    },
+    {
+      "id": "recovery_schema",
+      "path": "priv/repo/migrations/20261216180653_well341_replay_recovery.exs",
+      "symbol": "add :last_edit",
+      "sha256": "b9dd31242ed689cd03e1c86d0e5fe44e2604649ab6a70d9558ae165a7f9cd732"
+    },
+    {
+      "id": "fault",
+      "path": "test/support/proof/p8_05.ex",
+      "symbol": "def with_rejected_attempt_update",
+      "sha256": "67018d77661b1779ecc6a7aec152e49032da94feafa1c838c3051ae39eaac8f3"
+    },
+    {
+      "id": "claim_status",
+      "path": "lib/new_you/entitlements.ex",
+      "symbol": "def locked_attempt_claim",
+      "sha256": "820708507cec3c5f8871ab949f983751e210b89e8a82e695a4c1e05ee6a2cb3e"
+    },
+    {
+      "id": "participant_route",
+      "path": "lib/new_you_web/registration_boundary.ex",
+      "symbol": "protective_participant_request",
+      "sha256": "9b14166a6b90e3b9a179a68a71a18e1fde8823ba81a4f44fcd3105e1ab8bbde6"
+    },
+    {
+      "id": "participant_transport",
+      "path": "lib/new_you_web/assessment_journey_transport.ex",
+      "symbol": "def choice(",
+      "sha256": "6c1bf4b3646c2b5b93d351da7ad8a0dc12bb7ca712e80be6b44dc002c2aa1730"
+    },
+    {
+      "id": "participant_live",
+      "path": "lib/new_you_web/live/assessment_journey_live.ex",
+      "symbol": "defp current_screen",
+      "sha256": "3e7b70e81dbdbaa7c3bdc5f5c6d1b87e293ad639e67b3ee00b8725260ff806f9"
+    },
+    {
+      "id": "participant_copy",
+      "path": "lib/new_you_web/assessment_journey_copy.ex",
+      "symbol": "WELL-345 v0.2 scoped synthetic copy",
+      "sha256": "be7442647dd06f5c185b3b84781d793f29fcee57cfa98f0a4f3fd5a9a1dcb7f3"
+    },
+    {
+      "id": "participant_test",
+      "path": "test/new_you_web/live/assessment_journey_live_test.exs",
+      "symbol": "LiveView waits for the independent committed owner edit",
+      "sha256": "8cdb6c0a4fc78381a51f40d504398ef7534b76df04cc53a1b32cc1ccd9bf9fa8"
+    },
+    {
+      "id": "participant_browser",
+      "path": "test/assets/assessment_journey_browser.mjs",
+      "symbol": "save reply loss after durable write",
+      "sha256": "33ad5016c702bc9e61a714d82867bf7ccd744a71eb41e0c34da1eeeac64dcff7"
+    },
+    {
+      "id": "participant_driver",
+      "path": "test/support/temperament/assessment_browser_proof.ex",
+      "symbol": "def serve_recovery",
+      "sha256": "64f0678e15a0e56d5cf2a2568a6cb889af6d178601433913572191f1b32b2283"
+    },
+    {
+      "id": "participant_exclusion",
+      "path": "test/proof/well345_participant_disabled.exs",
+      "symbol": "NewYouWeb.AssessmentJourneyLive",
+      "sha256": "def3dbfebacf935f23572efbb1a15fa77b8c7371ee4a9b2bbc665022ef8683bd"
+    },
+    {
+      "id": "presented",
+      "path": "lib/new_you/temperament/presented_questions.ex",
+      "symbol": "def validate_complete",
+      "sha256": "eb5c07fd003b9ab7ed48f98768a718f6f5ccc27f8eb4393e242d9afbd9e88c40"
+    },
+    {
+      "id": "presented_test",
+      "path": "test/new_you/temperament/presented_questions_test.exs",
+      "symbol": "the saved locale and exact owner binding",
+      "sha256": "0bf3a9b56a38cff220f882bb0943ab42be2662e6be102f0491860900edbddf9f"
+    },
+    {
+      "id": "submission_input",
+      "path": "lib/new_you/temperament/submission_input.ex",
+      "symbol": "def prepare",
+      "sha256": "3f3250e4c171599e0513f3ce742511161cd793ae41c2e439365e6e86e8997f9f"
+    },
+    {
+      "id": "submission_input_test",
+      "path": "test/new_you/temperament/submission_input_test.exs",
+      "symbol": "a later supplied revision does not change a previously built value",
+      "sha256": "32067fbbe9cf6439e835ab1e2693f6630a140974856901c31d1174696a71c2a2"
+    },
+    {
+      "id": "saved_answer_review",
+      "path": "lib/new_you_web/components/saved_answer_review.ex",
+      "symbol": "def saved_answer_review",
+      "sha256": "5868b1d9d123a9c8fb3e7a5174eab3c7b8455b771d81c7fcc19b3ccd05fe7101"
+    },
+    {
+      "id": "saved_answer_review_test",
+      "path": "test/new_you_web/saved_answer_review_test.exs",
+      "symbol": "feedback does not change the readout",
+      "sha256": "9abfa4f98684547088d758344da227c3e68a419286f8285d361703af9c228254"
+    }
+  ],
+  "collaborating_domains": [
+    {
+      "domain": "Identity",
+      "interface": "authorize_canonical_session",
+      "ownership": "Canonical verified session. A locked recipient check replaces presentation only for background posting.",
+      "source_ids": [
+        "session"
+      ]
+    },
+    {
+      "domain": "Privacy",
+      "interface": "attempt_status_locked",
+      "ownership": "Signed isolated purpose. Withdrawal and suppression erase the attempt under the same lock.",
+      "source_ids": [
+        "purpose"
+      ]
+    },
+    {
+      "domain": "Entitlements",
+      "interface": "locked_attempt_source",
+      "ownership": "Own the claim cycle on the original right. A null cycle on an exercisable Assessment means available_unused. Suspension preserves the cycle. Ending always wins.",
+      "source_ids": [
+        "credit",
+        "right"
+      ]
+    },
+    {
+      "domain": "Commerce",
+      "interface": "lock_purchase",
+      "ownership": "Serialize commitment and exercise on the original purchase. A proposal or approval alone creates no refund. Applied obligations restrict exercise while settlement is pending.",
+      "source_ids": [
+        "purchase",
+        "obligation"
+      ]
+    },
+    {
+      "domain": "Content",
+      "interface": "render",
+      "ownership": "Compile against exact candidate and separate approval. Format the original SAST deadline.",
+      "source_ids": [
+        "copy"
+      ]
+    },
+    {
+      "domain": "Communications",
+      "interface": "run_assessment_reminders",
+      "ownership": "Own the inbox item and reconcile posting or suppression. Erase it with its originating attempt. No external delivery.",
+      "source_ids": [
+        "inbox",
+        "delivery",
+        "receipt",
+        "transfer"
+      ]
+    },
+    {
+      "domain": "Entitlements",
+      "interface": "locked_attempt_claim",
+      "ownership": "Distinguish the exact outstanding claim from terminal closure under purchase and original right locks. This check grants no exercise.",
+      "source_ids": [
+        "claim_status",
+        "right"
+      ]
+    }
+  ],
+  "interfaces": [
+    {
+      "module": "NewYou.Temperament",
+      "function": "start_attempt",
+      "arity": 2,
+      "visibility": "internal",
+      "arguments": [
+        "Current credentials",
+        "Purchase, author, operation, locale and exact publication binding"
+      ],
+      "returns": [
+        "{:ok, result}",
+        "{:error, reason}"
+      ],
+      "side_effects": [
+        "Create once with warning due 48 hours before expiry."
+      ],
+      "caller_constraints": [
+        "Isolated synthetic TEST only."
+      ],
+      "source_ids": [
+        "owner",
+        "domain",
+        "credit",
+        "pin"
+      ]
+    },
+    {
+      "module": "NewYou.Temperament",
+      "function": "attempt_status",
+      "arity": 2,
+      "visibility": "internal",
+      "arguments": [
+        "Current credentials",
+        "Attempt ID"
+      ],
+      "returns": [
+        "{:ok, result}",
+        "{:error, reason}"
+      ],
+      "side_effects": [
+        "Read the authorized pin and settle overdue work."
+      ],
+      "caller_constraints": [
+        "Isolated synthetic TEST only."
+      ],
+      "source_ids": [
+        "owner",
+        "domain"
+      ]
+    },
+    {
+      "module": "NewYou.Communications",
+      "function": "assessment_warning",
+      "arity": 2,
+      "visibility": "internal",
+      "arguments": [
+        "Current credentials",
+        "Attempt ID"
+      ],
+      "returns": [
+        "{:ok, result}",
+        "{:error, reason}"
+      ],
+      "side_effects": [
+        "Render the current posted reminder only."
+      ],
+      "caller_constraints": [
+        "Isolated synthetic TEST only."
+      ],
+      "source_ids": [
+        "inbox",
+        "copy"
+      ]
+    },
+    {
+      "module": "NewYou.Communications",
+      "function": "run_assessment_reminders",
+      "arity": 1,
+      "visibility": "internal",
+      "arguments": [
+        "Nil or timestamp and ID cursor"
+      ],
+      "returns": [
+        "{:ok, result}",
+        "{:error, reason}"
+      ],
+      "side_effects": [
+        "Resolve at most 16 due items, one transaction per item."
+      ],
+      "caller_constraints": [
+        "Isolated synthetic TEST only."
+      ],
+      "source_ids": [
+        "inbox",
+        "owner"
+      ]
+    },
+    {
+      "module": "NewYou.Communications",
+      "function": "execute_assessment_warning",
+      "arity": 1,
+      "visibility": "internal",
+      "arguments": [
+        "Attempt ID"
+      ],
+      "returns": [
+        "{:ok, :posted}",
+        "{:error, :unavailable}"
+      ],
+      "side_effects": [
+        "Resolve a due item once. Suppression discloses no source detail."
+      ],
+      "caller_constraints": [
+        "Synthetic TEST only."
+      ],
+      "source_ids": [
+        "inbox",
+        "delivery"
+      ]
+    },
+    {
+      "module": "NewYou.Temperament",
+      "function": "save_progress",
+      "arity": 3,
+      "visibility": "internal",
+      "arguments": [
+        "Current credentials",
+        "Attempt ID",
+        "Pinned binding, locale, expected revision and one selection or feedback"
+      ],
+      "returns": [
+        "{:ok, result}",
+        "{:error, reason}"
+      ],
+      "side_effects": [
+        "Write a valid edit and its first scored claim atomically."
+      ],
+      "caller_constraints": [
+        "Isolated synthetic TEST only."
+      ],
+      "source_ids": [
+        "domain",
+        "owner",
+        "progress",
+        "credit"
+      ]
+    },
+    {
+      "module": "NewYou.Temperament",
+      "function": "resume_attempt",
+      "arity": 2,
+      "visibility": "internal",
+      "arguments": [
+        "Current credentials",
+        "Attempt ID"
+      ],
+      "returns": [
+        "{:ok, result}",
+        "{:error, reason}"
+      ],
+      "side_effects": [
+        "Return only open, authorized progress."
+      ],
+      "caller_constraints": [
+        "Isolated synthetic TEST only."
+      ],
+      "source_ids": [
+        "domain",
+        "owner",
+        "progress",
+        "credit"
+      ]
+    },
+    {
+      "module": "NewYou.Temperament",
+      "function": "preserve_attempt",
+      "arity": 1,
+      "visibility": "internal",
+      "arguments": [
+        "Signed synthetic technical failure for the exact claimed cycle"
+      ],
+      "returns": [
+        "{:ok, result}",
+        "{:error, reason}"
+      ],
+      "side_effects": [
+        "Keep the original work and claim past the fixed deadline during suspension or an unsettled refund. Leave Commerce unchanged and continue to deny exercise."
+      ],
+      "caller_constraints": [
+        "Isolated synthetic TEST only."
+      ],
+      "source_ids": [
+        "domain",
+        "owner",
+        "progress",
+        "credit",
+        "claim_status"
+      ]
+    },
+    {
+      "module": "NewYou.Temperament",
+      "function": "participant_assessment",
+      "arity": 3,
+      "visibility": "internal",
+      "arguments": [
+        "Current browser bearer",
+        "Exact EN/AF locale",
+        "Home summary or assessment screen"
+      ],
+      "returns": [
+        "{:ok, scoped projection}",
+        "{:error, :unavailable}"
+      ],
+      "side_effects": [
+        "Discovery performs a scoped owner read; an authorized due attempt settles through the existing owner expiry interlock."
+      ],
+      "caller_constraints": [
+        "Isolated synthetic TEST only.",
+        "Discover only from the verified owner, not a browser-provided attempt ID."
+      ],
+      "source_ids": [
+        "domain",
+        "owner",
+        "progress",
+        "participant_live"
+      ]
+    },
+    {
+      "module": "NewYou.Temperament",
+      "function": "start_participant_assessment",
+      "arity": 3,
+      "visibility": "internal",
+      "arguments": [
+        "Current browser bearer",
+        "Exact EN/AF locale",
+        "Server-generated operation ID"
+      ],
+      "returns": [
+        "{:ok, attempt}",
+        "{:error, :unavailable}"
+      ],
+      "side_effects": [
+        "Create or replay through the existing start authority; no hold or consumption on start."
+      ],
+      "caller_constraints": [
+        "Isolated synthetic TEST only.",
+        "Exactly one owner-visible Assessment credit and an explicitly configured eligible synthetic publisher; the URL or form cannot select either."
+      ],
+      "source_ids": [
+        "domain",
+        "owner",
+        "credit",
+        "pin"
+      ]
+    },
+    {
+      "module": "NewYou.Temperament.PresentedQuestions",
+      "function": "validate_complete",
+      "arity": 4,
+      "visibility": "internal",
+      "arguments": [
+        "Synthetic neutral package",
+        "Independently trusted owner binding",
+        "Owner-pinned locale",
+        "Server-read progress with its original binding, locale and answers"
+      ],
+      "returns": [
+        ":ok",
+        "{:error, :unavailable}"
+      ],
+      "side_effects": [
+        "None. No read, write, score, report, submission or delivery."
+      ],
+      "caller_constraints": [
+        "TEST only; a caller must separately recheck current owner authority. A matching presentation is not authorization or acceptance."
+      ],
+      "source_ids": [
+        "presented",
+        "progress",
+        "pin",
+        "presented_test"
+      ]
+    }
+  ],
+  "tests": [
+    {
+      "path": "test/new_you/temperament/attempts_test.exs",
+      "cases": [
+        "AC003/008/019/034",
+        "RACE-01",
+        "RACE-02/03",
+        "AC041/069/023",
+        "AC001/002/007/009/034/043/067/068/069",
+        "AC036/070",
+        "AC019/028/041/046/075",
+        "AC022/023/024/061",
+        "AC027/028",
+        "AC009/062",
+        "AC043/047/067/084",
+        "MG-336-01",
+        "MG-336-02",
+        "MG-336-03",
+        "MG-336-04",
+        "WELL-341 AC010",
+        "WELL-341 RACE-01",
+        "WELL-341 RACE-02/03/04",
+        "WELL-341 AC022",
+        "WELL-341 AC061",
+        "WELL-341 AC047",
+        "WELL-341 RACE-05",
+        "WELL-341 AC034",
+        "WELL-341 AC034/074 foreign and missing resumes have the same denial",
+        "MG-341-01",
+        "MG-341-02A",
+        "MG-341-03"
+      ],
+      "proves": "Retired exact retry, terminal and reversible decisions, receipt rollback, grant expiry across PostgreSQL waits, deadline microseconds, isolated reconciliation, first-write withdrawal races and continuation past 16 unavailable items. O023/024/025 cover editable partial answers, separate feedback and resume. Foreign and missing resumes return the same denial while the owner can still resume unchanged saved progress; the failed reads do not alter the attempt or its claim. AC043 checks that a valid saved synthetic answer is absent from captured logs and query telemetry, with positive controls for the telemetry detector. O026/081 prove the first claim and Commerce arbitration. O030 preserves technical recovery. O084 proves exact-cycle release and reclaim. Mixed edit retries, both preservation orders, later admission, second-owner write failures, competing Commerce rollback and an unresolved refund. O030 distinguishes an owed refund, suspension or Commerce :withhold effect from terminal settlement and rejects a prior claim after reclaim. MG-341-05 holds purchase A and ended right X in reconciliation order while purchase B admits, then proves denial without deadlock, unchanged A, X and Y, original-source expiry and later B admission.",
+      "limits": "The 40 historical routes retain their IDs and lanes. DEC-331 supersedes every first-save cutoff expectation including AC011, AC029 and RACE-01. No FLOW-03 or AC082 certification.",
+      "source_ids": [
+        "test",
+        "proof",
+        "routes",
+        "obligation",
+        "cuts",
+        "fault"
+      ]
+    },
+    {
+      "path": "test/proof/well336_restart.exs",
+      "cases": [
+        "pending",
+        "posted"
+      ],
+      "proves": "Reopen the same committed database in a fresh BEAM before and after inbox posting.",
+      "limits": "Bounded T01 proof only. No paid release or FLOW-03 certification.",
+      "source_ids": [
+        "restart",
+        "proof"
+      ]
+    },
+    {
+      "path": "test/proof/well336_migration.exs",
+      "cases": [
+        "AC049"
+      ],
+      "proves": "Preserve existing rights, attempts and all three legacy reminder states. Reject destructive rollback with retained work.",
+      "limits": "Bounded T01 proof only. No paid release or FLOW-03 certification.",
+      "source_ids": [
+        "migration",
+        "proof"
+      ]
+    },
+    {
+      "path": "test/proof/well336_release.exs",
+      "cases": [
+        "production"
+      ],
+      "proves": "Compiled production entry points absent.",
+      "limits": "Compile inspection only. No production activation.",
+      "source_ids": [
+        "release",
+        "proof"
+      ]
+    },
+    {
+      "path": "test/proof/well341_restart.exs",
+      "cases": [
+        "before",
+        "after",
+        "retry",
+        "release",
+        "mixed",
+        "reconcile",
+        "preserve"
+      ],
+      "proves": "Interrupt the TEST BEAM before and after commit and retry on a fresh connection. Verify causal acknowledgement and repeat settled recovery in a fresh BEAM. Retry preservation past the deadline while owed or suspended and reject ordinary release.",
+      "limits": "Isolated synthetic PostgreSQL only.",
+      "source_ids": [
+        "cuts",
+        "routes"
+      ]
+    },
+    {
+      "path": "test/proof/well341_migration.exs",
+      "cases": [
+        "AC049"
+      ],
+      "proves": "Preserve populated attempts, absent work and original commercial states. Refuse destructive rollback with progress. Preserve legacy progress without inventing a last edit. Refuse the replay rollback with a last edit, including one committed by a concurrent writer, or a closed obligation, preserving version, schema and rows. Roll back and forward again when no causal evidence exists.",
+      "limits": "Isolated synthetic PostgreSQL only.",
+      "source_ids": [
+        "populated",
+        "routes"
+      ]
+    },
+    {
+      "path": "test/new_you_web/live/assessment_journey_live_test.exs",
+      "cases": [
+        "WELL-345 owner-only Home",
+        "T03-07 unrelated account and nonrecipient gift payer on Home and direct entry",
+        "revoked and expired sessions, closed account and synthetic suppression after save",
+        "AC006 retirement before Start and after a confirmed save",
+        "AC007 selected declaration with a plan alone",
+        "AC061 verified technical hold and generic unavailability",
+        "fresh canonical Identity session",
+        "same-attempt live authority",
+        "first unanswered question",
+        "confirmed expiry",
+        "opaque save diagnostics",
+        "stale independent tabs",
+        "PostgreSQL effective lock contention",
+        "no final-submit route",
+        "confirmed expiry survives disconnected and connected mounts",
+        "unavailable owner recheck leaves recovery",
+        "authoritative recheck without Saved",
+        "confirmed second-cycle expiry without arbitrary terminal ordering",
+        "pending progress remains bound to the original attempt across replacement",
+        "rejected transport input before and after the first save",
+        "MG450-02/03 purpose denial, withdrawal, annual admission and concurrent Start recovery",
+        "MG450-04 one overdue settlement and consistent Home across mounts",
+        "successful mount, sign-in redirect and missing participant route return redacted requests",
+        "EN and AF valid, missing and foreign choices in save diagnostics",
+        "unavailable page reference rejects the edit and a fresh mount resumes the original deadline",
+        "ordinary empty submit in a stale tab",
+        "R3-450-1 owner rejection, retained valid selection and one successful retry in EN and AF",
+        "checking progress keeps a compatible unsaved selection and its Home warning",
+        "malformed and replayed saves alongside a valid edit cannot duplicate its effect"
+      ],
+      "proves": "Actual TEST HTTP and connected LiveView compose the existing scoped owner projection and durable writes. Verifies the same exact credit and deadline after settled/repeated expiry, preserved deny boundaries, and explicit unresolved/authoritative progress check responses. Multipart proof covers exact second-cycle HTTP-to-connected context, generic ambiguous fresh discovery, and a same-login successor that cannot resolve an earlier pending check. Missing, malformed, oversized and foreign-page choice references in EN and AF show the linked validation alert, never Saved, and leave revision, answers and the credit claim unchanged before and after the first accepted save. The ordinary stale-tab empty submit asserts newer-version feedback and a recovery action, without claiming Saved or showing an answer validation alert. AC-067 pairs a valid second-session save with repeated stale and 1023\u20131025 byte malformed choices, then revokes the first session and checks the exact revision, answer and unchanged claim. R3-450-1 suspends the synthetic credit for the save and restores it on the subsequent owner read. A connected EN or AF form retains the selected answer at revision zero with no claim. Retry without reselecting advances to revision one. A stale tab cannot overwrite it. A new session reads the same attempt, deadline, answer and original held credit with one matching claim.",
+      "limits": "Run in disposable TEST. This is not a production deployment, full accessibility certification or external provider proof.",
+      "source_ids": [
+        "participant_test",
+        "participant_driver",
+        "participant_route",
+        "participant_live"
+      ]
+    },
+    {
+      "path": "test/proof/well345_participant_disabled.exs",
+      "cases": [
+        "EN and AF Home and assessment return 404 in local DEV and PROD builds"
+      ],
+      "proves": "Compiled RegistrationBoundary rejects all four paths and the three TEST participant modules are absent.",
+      "limits": "Calls the compiled Plug without starting a database or deploying an application.",
+      "source_ids": [
+        "participant_exclusion",
+        "participant_route"
+      ]
+    },
+    {
+      "path": "test/new_you/temperament/presented_questions_test.exs",
+      "cases": [
+        "Exact semantic IDs and locale",
+        "Feedback separation and completeness",
+        "Wrong option, locale, binding, version or digest",
+        "Exact q2 then q1 order and all 16 fictional option ID and label pairs across EN and AF"
+      ],
+      "proves": "Progress checks the candidate ID and digest, then uses PresentedQuestions.render with the saved locale. The existing participant screen uses the same ordered projection. The pure test checks both languages and requires one valid fictional answer per scored question. No submission is accepted.",
+      "limits": "Pure structural preparation, no freeze or submission authority.",
+      "source_ids": [
+        "presented",
+        "presented_test",
+        "progress"
+      ]
+    },
+    {
+      "path": "test/new_you/temperament/submission_input_test.exs",
+      "cases": [
+        "Exact fictional saved revision and scoped preparation"
+      ],
+      "proves": "Binds complete synthetic inputs without accepting a submission.",
+      "limits": "No freeze, result or release.",
+      "source_ids": [
+        "submission_input",
+        "submission_input_test",
+        "presented"
+      ]
+    },
+    {
+      "path": "test/new_you_web/saved_answer_review_test.exs",
+      "cases": [
+        "Exact EN/AF choice labels, ordered and escaped",
+        "No panel for incomplete, extra or invalid choices, or a mismatched supplied revision, pin, locale or package text",
+        "Feedback and internal state excluded",
+        "matching blank method IDs have no review panel in either locale"
+      ],
+      "proves": "Native unmounted component renders only selected fictional labels in semantic question order. It renders no panel when the supplied progress has missing, extra or invalid choices, when its revision, pin or locale differs from the supplied expectation, or when the package does not match the pinned digest. These are structural comparisons of supplied values. Both locales render with a valid supplied pin but suppress the panel for matching blank or whitespace-only method IDs.",
+      "limits": "No mounted browser route, owner authorization, final submission or official WELL-363 witnesses. The comparison does not identify a participant or attempt and does not establish ownership or currentness.",
+      "source_ids": [
+        "presented",
+        "submission_input",
+        "saved_answer_review",
+        "saved_answer_review_test"
+      ]
+    }
+  ],
+  "persistence": [
+    {
+      "migration": "priv/repo/migrations/20261215191150_well336_unclaimed.exs",
+      "tables": [
+        "temperament_attempts"
+      ],
+      "constraints": [
+        "attempt_elapsed_clock",
+        "attempt_unclaimed",
+        "temperament_attempts_operation_index"
+      ],
+      "source_ids": [
+        "unclaimed"
+      ]
+    },
+    {
+      "migration": "priv/repo/migrations/20261215191110_well336_attempts.exs",
+      "tables": [
+        "privacy_synthetic_deletion_scopes"
+      ],
+      "constraints": [
+        "attempt_purpose"
+      ],
+      "source_ids": [
+        "attempts"
+      ]
+    },
+    {
+      "migration": "priv/repo/migrations/20261216051839_well336_reminder_owner.exs",
+      "tables": [
+        "communications_assessment_reminders",
+        "temperament_attempts"
+      ],
+      "constraints": [
+        "assessment_reminder_outcome",
+        "communications_assessment_reminders_attempt_id_fkey"
+      ],
+      "source_ids": [
+        "transfer"
+      ]
+    },
+    {
+      "migration": "priv/repo/migrations/20261216165804_well341_progress.exs",
+      "tables": [
+        "temperament_attempts",
+        "entitlements_plan_rights"
+      ],
+      "constraints": [
+        "attempt_starter",
+        "assessment_claim_only"
+      ],
+      "source_ids": [
+        "progress_schema",
+        "populated"
+      ]
+    },
+    {
+      "migration": "priv/repo/migrations/20261216180653_well341_replay_recovery.exs",
+      "tables": [
+        "temperament_attempts"
+      ],
+      "constraints": [
+        "attempt_unclaimed"
+      ],
+      "source_ids": [
+        "recovery_schema",
+        "populated"
+      ]
+    }
+  ],
+  "follow_up_tickets": [],
+  "ash": [
+    {
+      "domain": "Temperament",
+      "resource": "NewYou.Temperament.Attempt",
+      "actions": [
+        "read",
+        "start",
+        "expire",
+        "erase",
+        "save_progress",
+        "preserve",
+        "close_obligation"
+      ],
+      "caller_boundary": "Deny direct caller access. Only the TEST owner exposes mutations.",
+      "source_ids": [
+        "attempt",
+        "owner"
+      ]
+    },
+    {
+      "domain": "Communications",
+      "resource": "NewYou.Communications.AssessmentReminder",
+      "actions": [
+        "read",
+        "resolve"
+      ],
+      "caller_boundary": "Only the TEST inbox records a terminal decision, keyed by attempt.",
+      "source_ids": [
+        "delivery",
+        "receipt"
+      ]
+    },
+    {
+      "domain": "Entitlements",
+      "resource": "NewYou.Entitlements.PlanRight",
+      "actions": [
+        "claim",
+        "release"
+      ],
+      "caller_boundary": "Private Assessment actions in the owning TEST transaction.",
+      "source_ids": [
+        "credit",
+        "right"
+      ]
+    }
+  ],
+  "request_flow": [
+    {
+      "summary": "Check exact source, neutral publication, verified participant, scoped permission and annual history before creating the unclaimed row.",
+      "source_ids": [
+        "owner",
+        "credit",
+        "pin",
+        "session",
+        "purpose"
+      ]
+    },
+    {
+      "summary": "Revalidate the current participant, purpose, history, exact pin and deadline after lock waits. Validate the option in the pinned scored set. Only the first scored edit creates a starter timestamp and cycle. No provider calls.",
+      "source_ids": [
+        "owner",
+        "progress",
+        "pin",
+        "credit"
+      ]
+    },
+    {
+      "summary": "Signed-in TEST Home settles overdue attempts before projecting Start, Continue or generic unavailable. Start requires owner-confirmed purpose, commercial clearance, a vacant right and annual admission. The command rechecks eligibility under lock. On denial, Home offers Continue only for a confirmed draft and otherwise shows generic unavailability. Open the same owner-bound pinned Assessment without a browser ID. A fresh session uses the first unanswered question and the unchanged original deadline; acknowledged, failed, stale and uncertain saves are visibly distinct. Keyboard Back/Next moves focus to the new localized question heading.",
+      "source_ids": [
+        "participant_route",
+        "participant_transport",
+        "participant_live",
+        "participant_copy",
+        "owner",
+        "progress"
+      ]
+    }
+  ],
+  "security_invariants": [
+    {
+      "summary": "Reauthorize reads and inbox eligibility. Deny nonempty reconciliation. Keep original locale and suppress exceptional withdrawal.",
+      "source_ids": [
+        "domain",
+        "owner",
+        "pin"
+      ]
+    },
+    {
+      "summary": "Answers, feedback and the last edited field stay on the private attempt. Erasure removes them and the reminder, leaving only an opaque commercial cycle. Identity restoration cannot recreate erased work.",
+      "source_ids": [
+        "attempt",
+        "owner",
+        "right",
+        "purpose"
+      ]
+    },
+    {
+      "summary": "Normal participant Home renders no answers or attempt identifier. Protected events refresh the same current authority; explicit denial clears the sealed screen. Plaintext answers stay out of LiveView params and assigns in diagnostics; option references are encrypted and default LiveView event logging is disabled. A same-login, same-tab notice stores only whether confirmation is pending; it holds no answer or attempt identifier.",
+      "source_ids": [
+        "participant_route",
+        "participant_transport",
+        "participant_live",
+        "owner"
+      ]
+    }
+  ],
+  "concurrency": [
+    {
+      "summary": "Purchase, publication, account and Privacy locks order owner changes. The unique active recipient index arbitrates competing starts.",
+      "source_ids": [
+        "credit",
+        "pin",
+        "owner",
+        "unclaimed",
+        "race"
+      ]
+    },
+    {
+      "summary": "Purchase then original right locks serialize with Commerce. A binding refund blocks conflicting exercise. Saving first permits a later valid refund. Expiry can clear only the matching cycle and never restore an ended right. Admission settles only a due attempt from its own locked purchase. Another purchase's due attempt is denied and settles through expiry under its original purchase lock.",
+      "source_ids": [
+        "purchase",
+        "credit",
+        "owner",
+        "obligation",
+        "right"
+      ]
+    },
+    {
+      "summary": "A separate committed owner write still arbitrates stale LiveView edits. The stale browser re-reads the authoritative revision rather than overwriting the first accepted choice.",
+      "source_ids": [
+        "progress",
+        "participant_live",
+        "participant_test"
+      ]
+    }
+  ],
+  "idempotency_retry": [
+    {
+      "summary": "Only an exact active operation can recover across retirement. Recheck the pin and recipient after lock waits. Duplicate posts reuse the same inbox item.",
+      "source_ids": [
+        "owner",
+        "pin",
+        "delivery",
+        "receipt"
+      ]
+    },
+    {
+      "summary": "Accept the expected revision. After reauthorization, acknowledge a one-revision retry only for the last edited field and its saved value. Older rows without a field marker require resume. No duplicate answer history.",
+      "source_ids": [
+        "progress",
+        "cuts"
+      ]
+    }
+  ],
+  "failure_recovery": [
+    {
+      "summary": "The attempt carries its due time atomically. Unavailable authority, reversible restriction or failed posting leaves it retryable. Ended rights and withdrawn versions suppress delivery. Resume with the last warning time and ID.",
+      "source_ids": [
+        "owner",
+        "credit",
+        "pin",
+        "delivery",
+        "inbox",
+        "restart"
+      ]
+    },
+    {
+      "summary": "A rejected attempt update rolls back the claim or release. A verified technical failure preserves the exact outstanding cycle even under reversible restrictions. The 16-row sweep rechecks holds without posting or releasing. Unknown or mismatched evidence cannot establish closure. Only verified terminal closure removes the recovery fence without changing credit or deadline.",
+      "source_ids": [
+        "owner",
+        "progress",
+        "right",
+        "cuts",
+        "credit",
+        "delivery",
+        "fault",
+        "claim_status"
+      ]
+    },
+    {
+      "summary": "The pending marker is keyed by a purpose-specific opaque digest of login, locale and exact attempt. An unavailable or unauthorized check hides protected answers without clearing it. Under the transport's encrypted attempt context, an authoritative read of that same attempt may clear it, never says Saved, and never replays a write. A new attempt cannot resolve the prior marker. Fresh authorized resume follows the original committed answers and deadline. A save checks the page reference before calling the owner. A rejected reference offers a full reload. An accepted action checks the receipt against a fresh read of the same attempt. An unrelated validation error preserves prior uncertainty. A progress check preserves a new unsaved selection only on the same authorized revision. Home also warns while the protected screen is unavailable. With an open question and no socket, changing a choice hides the previous confirmation and offers a local warning with a native Home link. The browser stores no answer for recovery.",
+      "source_ids": [
+        "participant_live",
+        "participant_browser",
+        "participant_driver"
+      ]
+    },
+    {
+      "summary": "A fresh screen may rediscover only a unique terminal attempt on the exact held purchase. For an already authorized HTTP render, an encrypted login+locale+attempt reference carries the exact confirmed expiry to the connected mount, including a later cycle of that purchase. Both mounts and checks reauthorize the original right, Privacy, pin and owner. No expired scope masks an active draft, ambiguous fresh discovery stays unavailable, and settled reads cannot repeat release.",
+      "source_ids": [
+        "owner",
+        "credit",
+        "pin",
+        "participant_live",
+        "participant_test"
+      ]
+    }
+  ],
+  "safe_extensions": [
+    {
+      "summary": "Keep final submission, cutoff arbitration, scoring, delivery and consumption outside this lifecycle.",
+      "source_ids": [
+        "attempt"
+      ]
+    }
+  ],
+  "reuse": [
+    {
+      "summary": "Use the existing Johannesburg anniversary and explicit negative history. Never infer eligibility from missing observations.",
+      "source_ids": [
+        "domain",
+        "owner"
+      ]
+    }
+  ],
+  "prohibited_shortcuts": [
+    {
+      "summary": "Never grant, claim or replace a credit on admission. Do not route the reminder through an Identity message.",
+      "source_ids": [
+        "credit",
+        "owner",
+        "inbox"
+      ]
+    }
+  ],
+  "lifecycle": {
+    "states": [
+      "absent",
+      "active",
+      "expired",
+      "erased",
+      "recovery_required",
+      "closed"
+    ],
+    "transitions": [
+      {
+        "from_state": "absent",
+        "to_state": "active",
+        "guards": [
+          "All current admission guards pass"
+        ],
+        "side_effects": [
+          "Pin candidate and locale with a fixed 720-hour deadline."
+        ],
+        "terminal": false,
+        "source_ids": [
+          "owner",
+          "purpose",
+          "attempt"
+        ]
+      },
+      {
+        "from_state": "active",
+        "to_state": "active",
+        "guards": [
+          "Due, before deadline and current owner decision available"
+        ],
+        "side_effects": [
+          "Communications posts once or records terminal obsolescence."
+        ],
+        "terminal": false,
+        "source_ids": [
+          "owner",
+          "delivery",
+          "receipt"
+        ]
+      },
+      {
+        "from_state": "active",
+        "to_state": "expired",
+        "guards": [
+          "Deadline reached without technical recovery"
+        ],
+        "side_effects": [
+          "Close inbox access and release only the matching live cycle. Leave unclaimed and ended rights unchanged."
+        ],
+        "terminal": true,
+        "source_ids": [
+          "owner",
+          "credit",
+          "right"
+        ]
+      },
+      {
+        "from_state": "active",
+        "to_state": "erased",
+        "guards": [
+          "Withdrawal or deletion"
+        ],
+        "side_effects": [
+          "Erase private work."
+        ],
+        "terminal": true,
+        "source_ids": [
+          "owner",
+          "purpose",
+          "attempt"
+        ]
+      },
+      {
+        "from_state": "expired",
+        "to_state": "erased",
+        "guards": [
+          "Withdrawal or deletion"
+        ],
+        "side_effects": [
+          "Erase retained work."
+        ],
+        "terminal": true,
+        "source_ids": [
+          "owner",
+          "purpose",
+          "attempt"
+        ]
+      },
+      {
+        "from_state": "active",
+        "to_state": "active",
+        "guards": [
+          "Authorized valid edit before deadline"
+        ],
+        "side_effects": [
+          "Keep original deadline and pin. Claim once on first scored save."
+        ],
+        "terminal": false,
+        "source_ids": [
+          "owner",
+          "progress",
+          "right",
+          "purpose"
+        ]
+      },
+      {
+        "from_state": "active",
+        "to_state": "recovery_required",
+        "guards": [
+          "Verified failure on the exact outstanding recipient, purchase, original right and cycle under purchase, right and attempt locks. A reversible restriction still permits protection."
+        ],
+        "side_effects": [
+          "Preserve work and paid obligation. Block ordinary expiry and edits."
+        ],
+        "terminal": false,
+        "source_ids": [
+          "owner",
+          "progress",
+          "right",
+          "purpose",
+          "credit",
+          "claim_status"
+        ]
+      },
+      {
+        "from_state": "recovery_required",
+        "to_state": "erased",
+        "guards": [
+          "Withdrawal or deletion"
+        ],
+        "side_effects": [
+          "Erase private work without issuing a commercial release."
+        ],
+        "terminal": true,
+        "source_ids": [
+          "owner",
+          "progress",
+          "right",
+          "purpose"
+        ]
+      },
+      {
+        "from_state": "recovery_required",
+        "to_state": "closed",
+        "guards": [
+          "Commercial authority confirms terminal closure of the same original claim"
+        ],
+        "side_effects": [
+          "Clear the active fence and keep private progress. No release, replacement or deadline change."
+        ],
+        "terminal": true,
+        "source_ids": [
+          "owner",
+          "credit",
+          "attempt",
+          "recovery_schema",
+          "claim_status"
+        ]
+      },
+      {
+        "from_state": "closed",
+        "to_state": "erased",
+        "guards": [
+          "Withdrawal or deletion"
+        ],
+        "side_effects": [
+          "Erase private work without issuing a commercial release."
+        ],
+        "terminal": true,
+        "source_ids": [
+          "owner",
+          "progress",
+          "right",
+          "purpose"
+        ]
+      }
+    ]
+  },
+  "proof_limitations": [
+    "Independent AC082, exact hosted CI and resulting-main review remain open. No release, real participants/providers, final submission, scoring or consumption.",
+    "The local Chrome proof covers password sign-in, overdue Home settlement, Start denial and recovery, keyboard Back/Next focus, one narrow text-zoom check and fresh-browser resume on a separate BEAM in both languages. Chrome checks the visible localized UTC deadline at entry and after recovery. A rejected keyboard save leaves the answer checked and the approved retry enabled. Two empty saves on the same question each focus its linked validation error and leave durable progress unchanged. After a dropped acknowledgement, the same-tab hard reload preserves the existing uncertainty and Home warning even if the first owner read is unavailable. The unanchored fallback does not borrow a pending marker from another entry. With a matching marker, its approved leave warning, Keep editing and native Go to Home work independently of the WebSocket. No marker leaves native Home available. This display hint never selects an attempt or acknowledges a save. Keep editing and Go to Home preserve the pending notice. An authorized progress check clears it and restores direct Home navigation. The open form also exercises a disconnected edit, keyboard cancellation and native Home exit, plus a subsequent draft retained across an authorized recheck. This proof covers synthetic TEST only.",
+    "T03 author evidence uses FP-003_DELIVERY_v1.0.0.zip (SHA-256 7f235248296121c97610df2ab2a8479ad016b90a240222015a74b629bfac6389), member slices/FP-003-VS-03/tickets/FP-003-VS-03-T03_PROOF.md (SHA-256 cf431310ddde6405e57b736b527f41fbb2458234eab5f18cc70a2b7075f5d5a0). Its local rows are AC-050, AC-052 and AC-067. DEC-330 fixes the original deadline and DEC-331 retains ordinary refund eligibility after first save.",
+    "FI-02/AC-002 and FI-03/AC-003 have participant evidence for stale tabs, replacement attempts, the gift payer and purpose denial. FI-06/AC-008 has independent database contention, lost reply and separate-BEAM browser resume. FI-07/AC-010 and FI-08/AC-012 have ordinary input rejection, the original claim and an absent final-submit route. FI-09/AC-023 and FI-12/AC-041 have original-deadline, expiry and repeated Home reads. FI-10/AC-034 uses the approved WELL-345 v0.2 table and the two browser locales. FI-13/AC-043 checks synthetic question and option identifiers in captured logs, Bandit participant request diagnostics and connected events on the initial and recovery BEAMs. The initial run includes validation, rejection, retry, unavailable reads and recovery. The fresh BEAM checks participant requests and Back before reporting by exit status. Chrome checks console text and request and navigation URLs. LiveView tests check missing and foreign choices alongside a valid save. These scoped checks do not cover external exporters or every possible payload. FI-18/AC-074 covers partial resume and the absent submission route.",
+    "T03-07 checks HTTP and connected Home and direct entry for an unrelated account with no draft and the nonrecipient gift payer. Invalid owner sessions and a closed Account redirect to sign-in. The eligible owner can still resume after other sessions lose access. FI-11/AC-036 also checks both routes after synthetic completed-deletion suppression. The fixture establishes suppression only. Account deletion itself remains unverified.",
+    "FI-04/AC-006 checks a stale Start after retirement and continued access to the original saved binding. FI-05/AC-007 checks that a selected declaration and plan alone expose no digital assessment or attempt and leave the profile and rights unchanged. FI-14/AC-061 checks that a verified recovery hold shows generic unavailability and preserves the saved attempt and claim. Ordinary expiry has distinct confirmed copy.",
+    "T02 attempts tests retain the owner proofs for retirement ordering and replay, malformed admission, withdrawal and suppression cleanup, recovery preservation and exact expiry. FI-01/AC-001, FI-15/AC-066, FI-16/AC-069 and FI-17/AC-070 retain their owner-level eligibility, feedback and inbox requirements. FI-19/AC-082 requires a separate independent receipt on the exact candidate.",
+    "WELL-368 checks a current pinned synthetic presentation, not a historical snapshot or proof of an accepted submission. The future owner must recheck attempt, revision, deadline, claim, purpose and access, and atomically freeze with the durable report obligation; no new route or official scoring is enabled.",
+    "WELL-402 consumes only explicitly supplied fictional progress; no staff or participant surface, new read, action, submission, scoring, report or proof of authority is mounted."
+  ]
+}

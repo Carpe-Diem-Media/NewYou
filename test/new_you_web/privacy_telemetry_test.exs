@@ -36,6 +36,9 @@ defmodule NewYouWeb.PrivacyTelemetryTest do
     try do
       for path <- [
             "/",
+            "/en",
+            "/af",
+            "/language",
             "/login",
             "/session/protected",
             "/legal/terms",
@@ -135,15 +138,31 @@ defmodule NewYouWeb.PrivacyTelemetryTest do
       ])
 
     try do
-      for method <- [:get, :post, :put, :patch, :delete, :options],
-          path <- ["/support", "/assessment", "/unknown", "/legal/terms/", "/legal/privacy/"] do
+      unknown = [
+        "/support",
+        "/assessment",
+        "/unknown",
+        "/legal/terms/",
+        "/legal/privacy/",
+        "/dev/operations/unknown",
+        "/dev/operations/food/unknown",
+        "/dev/operations/"
+      ]
+
+      for {methods, paths} <- [
+            {[:get, :head, :post, :put, :patch, :delete, :options], unknown},
+            {[:post, :put, :patch, :delete, :options],
+             ["/dev/operations", "/dev/operations/food"]}
+          ],
+          method <- methods,
+          path <- paths do
         conn =
           Plug.Test.conn(method, path <> "?proof=synthetic-query-proof")
           |> Plug.Test.init_test_session(%{identity_token: "synthetic-session-bearer"})
           |> put_req_header("cookie", "synthetic-session-transport")
           |> put_private(:phoenix_endpoint, NewYouWeb.Endpoint)
 
-        assert NewYouWeb.RegistrationBoundary.call(conn, []).status == 404
+        assert %{status: 404, resp_body: ""} = NewYouWeb.RegistrationBoundary.call(conn, [])
         assert observed_events() == []
       end
     after
@@ -240,6 +259,8 @@ defmodule NewYouWeb.PrivacyTelemetryTest do
         {:ok, view, _html} = live(result)
         assert_guide_metadata(observed_metadata(), [:mount, :handle_params])
 
+        if path == "/dev/operations", do: assert_operations_privacy(view)
+
         if path == "/dev/design-system" do
           view
           |> element("#grid-controls")
@@ -253,6 +274,44 @@ defmodule NewYouWeb.PrivacyTelemetryTest do
     after
       :telemetry.detach(handler)
     end
+  end
+
+  defp assert_operations_privacy(view) do
+    view |> element("button", "Nutrition team") |> render_click()
+    assert_patch(view, "/dev/operations")
+    refute has_element?(view, "nav a", "Professional care")
+    assert_guide_metadata(observed_metadata(), [:handle_event, :handle_params])
+
+    view |> element("nav a", "Food library") |> render_click()
+    assert_patch(view, "/dev/operations/food")
+    assert_guide_metadata(observed_metadata(), [:handle_params])
+
+    assert has_element?(view, "#queue-search input[data-preview-search]")
+
+    refute has_element?(
+             view,
+             "#queue-search input[name], #queue-search[phx-change], #queue-search[phx-submit]"
+           )
+
+    assert has_element?(view, "tbody", "Avocado")
+    assert observed_metadata() == []
+
+    view |> element("tbody button", "Avocado") |> render_click()
+    assert has_element?(view, "dialog", "14.66")
+    assert_guide_metadata(observed_metadata(), [:handle_event])
+
+    view |> element("#close-detail") |> render_click()
+    refute has_element?(view, "dialog")
+    assert_guide_metadata(observed_metadata(), [:handle_event])
+
+    view |> element("nav a", "Plan Studio") |> render_click()
+    assert_patch(view, "/dev/operations/plans")
+    assert_guide_metadata(observed_metadata(), [:handle_params])
+
+    view |> element("button", "Needs attention") |> render_click()
+    assert has_element?(view, "tbody", "Awaiting intake")
+    refute has_element?(view, "tbody", "Delivered")
+    assert_guide_metadata(observed_metadata(), [:handle_event])
   end
 
   test "the dedicated guide transport never reads the browser session" do
@@ -351,7 +410,9 @@ defmodule NewYouWeb.PrivacyTelemetryTest do
     boundary = Module.concat(NewYouWeb, "DesignSystemProductionBoundary")
     endpoint = Module.concat(NewYouWeb, "DesignSystemProductionEndpoint")
 
-    for path <- ["/operations/pricing" | @preview_paths] do
+    assert boundary.call(Phoenix.ConnTest.build_conn(:post, "/language"), []).status == 404
+
+    for path <- ["/en", "/af", "/operations/pricing" | @preview_paths] do
       conn = Phoenix.ConnTest.build_conn(:get, path)
       assert boundary.call(conn, []).status == 404
     end

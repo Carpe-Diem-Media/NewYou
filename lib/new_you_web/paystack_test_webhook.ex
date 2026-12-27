@@ -1,4 +1,4 @@
-if Mix.env() == :dev do
+if Mix.env() in [:dev, :test] do
   defmodule NewYouWeb.PaystackTestWebhook do
     @moduledoc false
     @behaviour Plug
@@ -19,7 +19,7 @@ if Mix.env() == :dev do
     def call(conn, _opts), do: conn
 
     defp accept(%{method: "POST", query_string: ""} = conn) do
-      with {:ok, _} <- NewYou.Commerce.PaystackTestIntegration.webhook_settings(),
+      with {:ok, _} <- settings(conn),
            [content_type] <- get_req_header(conn, "content-type"),
            {:ok, "application", "json", _} <- Plug.Conn.Utils.media_type(content_type) do
         case read_body(conn, length: @limit, read_length: @limit + 1, read_timeout: 1_000) do
@@ -38,6 +38,19 @@ if Mix.env() == :dev do
     end
 
     defp accept(conn), do: {404, conn}
+
+    if Mix.env() == :test do
+      defp settings(conn) do
+        with %{address: {127, _, _, _}} <- get_peer_data(conn),
+             <<_::256>> <- Application.get_env(:new_you, :fixture_webhook_key) do
+          {:ok, :synthetic}
+        else
+          _ -> :disabled
+        end
+      end
+    else
+      defp settings(_), do: NewYou.Commerce.PaystackTestIntegration.webhook_settings()
+    end
 
     defp ingest(raw, conn) do
       result =

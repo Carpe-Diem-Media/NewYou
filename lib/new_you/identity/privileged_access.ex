@@ -19,7 +19,11 @@ defmodule NewYou.Identity.PrivilegedAccess do
               :approve_manual_recovery,
               :complete_manual_recovery,
               :lookup_identity
-            ] ++ if(Mix.env() == :test, do: [:commercial_case, :pricing], else: [])
+            ] ++
+              if(Mix.env() == :test,
+                do: [:commercial_case, :pricing, :assessment_review],
+                else: []
+              )
   @typep capability ::
            :place_security_hold
            | :review_security_hold
@@ -32,6 +36,7 @@ defmodule NewYou.Identity.PrivilegedAccess do
            | :lookup_identity
            | :commercial_case
            | :pricing
+           | :assessment_review
   @typep authority :: %{
            actor: Account.t(),
            target: Account.t(),
@@ -131,7 +136,8 @@ defmodule NewYou.Identity.PrivilegedAccess do
          {:ok, %{session: session, token: token}} <-
            lock_session_after_account(credentials, actor, claims["sub"], claims["jti"]),
          {:ok, grant} <- lock_grant(grant_id),
-         true <- capability != :pricing or session_current?(session, token),
+         true <-
+           capability not in [:pricing, :assessment_review] or session_current?(session, token),
          true <- valid_step_up?(session, actor, capability),
          true <- valid_grant?(grant, actor, target, capability),
          {:ok, %{"sub" => subject, "jti" => jti}, Account} <-
@@ -188,6 +194,133 @@ defmodule NewYou.Identity.PrivilegedAccess do
     case Ash.transact([Account, Token, Session], fn -> lock_current_session(credentials) end) do
       {:ok, {:ok, %{actor: actor}}} -> actor.id
       _ -> nil
+    end
+  end
+
+  if Mix.env() == :test do
+    @doc false
+    def assessment_scopes(credentials) do
+      case authenticated_actor_id(credentials) do
+        actor when is_binary(actor) ->
+          scopes = [:author, :methodology, :content, :en, :af, :editorial, :publish]
+
+          grants =
+            IdentityGrant
+            |> Ash.Query.filter(
+              subject_account_id == ^actor and state == :active and scope in ^scopes
+            )
+            |> Ash.Query.sort(:id)
+            |> Ash.Query.limit(16)
+            |> Ash.read!(authorize?: false)
+
+          for grant <- grants,
+              key = %{grant_id: grant.id, author_id: grant.target_account_id, scope: grant.scope},
+              access = Map.put(key, :credentials, credentials),
+              {:ok, {:ok, _}} <- [
+                Ash.transact(Account, fn -> assessment_authority(access, :inspect, []) end)
+              ] do
+            key
+          end
+
+        _ ->
+          []
+      end
+    end
+
+    @doc false
+    def assessment_authority(access), do: assessment_authority(access, :review, [])
+
+    # Include all immutable decision actors in the same ordered Account lock
+    # set as the caller, before session or grant locks. Only the invoking
+    # publisher needs a current session. Narrowing requires no target consent.
+    def assessment_authority(
+          %{credentials: credentials, grant_id: grant_id, author_id: author_id},
+          stage,
+          reviewer_ids
+        ) do
+      with {:ok, %{target: author, grant: grant, actor: actor, accounts: accounts}} <-
+             authorize_locked(credentials, grant_id, author_id, :assessment_review, reviewer_ids),
+           true <-
+             eligible?(author) or
+               (grant.scope == :publish and stage in [:retired, :withdrawn, :inspect]) do
+        auth = %{
+          actor_id: actor.id,
+          author_id: author.id,
+          scope: grant.scope,
+          grant_id: grant.id,
+          grant_version: grant.version
+        }
+
+        if stage in [:published, :inspect],
+          do: {:ok, Map.put(auth, :accounts, eligible_accounts(accounts))},
+          else: {:ok, auth}
+      else
+        _ -> unavailable()
+      end
+    end
+
+    @doc false
+    def lock_assessment_stream(ids) do
+      with true <- Ash.DataLayer.in_transaction?(Account),
+           {:ok, accounts} <- lock_accounts(ids) do
+        {:ok, eligible_accounts(accounts)}
+      else
+        _ -> unavailable()
+      end
+    end
+
+    # Keep Account data inside Identity. Only eligible, locked IDs can
+    # support a recorded decision in this transaction.
+    defp eligible_accounts(accounts) do
+      for {id, account} <- accounts,
+          eligible?(account),
+          into: %{},
+          do: {id, Map.take(account, [:id])}
+    end
+
+    @doc false
+    def current_assessment_grants?(decisions, accounts) do
+      # Evaluate time only after the last lock wait, including when an earlier
+      # delegation expires while another grant is being revoked.
+      ids = Enum.map(decisions, & &1.grant_id)
+
+      query =
+        IdentityGrant
+        |> Ash.Query.filter(id in ^ids)
+        |> Ash.Query.sort(:id)
+        |> Ash.Query.lock(:for_update)
+
+      with true <- Ash.DataLayer.in_transaction?(Account),
+           {:ok, grants} <- Ash.read(query, authorize?: false) do
+        by_id = Map.new(grants, &{&1.id, &1})
+
+        Enum.all?(decisions, &current_decision?(&1, by_id, accounts))
+      else
+        _ -> false
+      end
+    end
+
+    defp current_decision?(decision, grants, accounts) do
+      with %{id: _} = actor <- accounts[decision.actor_id],
+           %{id: _} = author <- accounts[decision.author_id],
+           %IdentityGrant{} = grant <- grants[decision.grant_id] do
+        grant.version == decision.grant_version and
+          grant.scope == decision.scope and valid_grant?(grant, actor, author, :assessment_review)
+      else
+        _ -> false
+      end
+    end
+
+    # The author account is already locked by authorize_locked. Replacing a
+    # delegation cannot make a subject created under a revoked grant current.
+    def current_authorship?(id, version, author_id) do
+      case lock_grant(id) do
+        {:ok, %{version: ^version, scope: :author} = grant} ->
+          valid_grant?(grant, %{id: author_id}, %{id: author_id}, :assessment_review)
+
+        _ ->
+          false
+      end
     end
   end
 

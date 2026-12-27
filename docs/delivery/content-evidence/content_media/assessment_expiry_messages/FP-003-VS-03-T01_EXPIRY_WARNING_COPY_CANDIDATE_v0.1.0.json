@@ -1,0 +1,55 @@
+{
+  "packet_id": "FP-003-VS-03-T01_EXPIRY_WARNING_COPY_CANDIDATE",
+  "version": "0.1.0",
+  "status": "PROPOSED_NOT_APPROVED",
+  "ticket": "WELL-336",
+  "baseline_main_sha": "2a70e5cf35aa140cc2cdc7ebea1307e07d2b81bf",
+  "scope": "Isolated synthetic TEST only; proposed Class A EN/AF actionable advance warning wording, not runtime or release authority.",
+  "authority": [
+    "Product Law v1.22.0 §21B.3",
+    "DEC-330",
+    "FP003-O-028",
+    "FP003-AC-041",
+    "FP003-AC-069"
+  ],
+  "render_inputs": {
+    "deadline": {
+      "source": "Temperament authoritative effective deadline",
+      "meaning": "Locale-formatted exact date and time including explicit time-zone label; no reset, relative-only time, inferred or user-supplied deadline.",
+      "type": "bounded immutable non-secret display value"
+    }
+  },
+  "copy_items": [
+    {
+      "key": "assessment.warning.expiry.subject",
+      "class": "A",
+      "en": {
+        "text": "Assessment reminder",
+        "sha256": "26682bcdc1864cf6a39e445fec90672690465121ac9b247c412f60dd58a8b7a9"
+      },
+      "af": {
+        "text": "Herinnering aan jou assessering",
+        "sha256": "cdbf5159be79742084d94d218897173e88a1ffc7cc46a606e40fc2fad7ef08b5"
+      }
+    },
+    {
+      "key": "assessment.warning.expiry.body",
+      "class": "A",
+      "en": {
+        "text": "Your unfinished assessment expires at {{deadline}}. Complete and submit it before this deadline.",
+        "sha256": "bea89347771b52ab8dc230b5fffe7a1660f1168d0e04b214031829a66282d601"
+      },
+      "af": {
+        "text": "Jou onvoltooide assessering verval op {{deadline}}. Voltooi en dien dit voor hierdie sperdatum in.",
+        "sha256": "e92681d83cf1e35a3fdfeb6dae2492e5918b2f8df9a84fad9d23e0ac0a6b145f"
+      }
+    }
+  ],
+  "restrictions": [
+    "Before actual expiry only; current eligible intended participant, exact approved locale, current scoped Privacy purpose and source authority.",
+    "No private answers, scores, financial details, payer delivery, actual provider dispatch or production eligibility.",
+    "No channel or warning lead selected; no new route or link promised. Subject used only if the selected controlled TEST channel requires one.",
+    "Suppress obsolete or ineligible intent; no claims about delivery success, refund, entitlement or deadline extension.",
+    "Subject and body are proposed wording only; separate attributable Content, EN, AF and Product/Temperament decisions and applicable Communications/Privacy scoped development determination remain outstanding."
+  ]
+}

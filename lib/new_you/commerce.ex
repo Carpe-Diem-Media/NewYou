@@ -42,6 +42,7 @@ defmodule NewYou.Commerce do
     resource NewYou.Commerce.PaystackRefundReceipt
     resource NewYou.Commerce.PaystackRefundUnresolvedObservation
     resource NewYou.Commerce.PaystackDisputeReceipt
+    resource NewYou.Commerce.PaystackDisputeException
     resource NewYou.Commerce.PaystackDisputeCase
   end
 
