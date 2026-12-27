@@ -134,7 +134,7 @@ defmodule FP005Lab.Workspace do
   @doc "TEST proof: open the current first day without recording participant use."
   def proof_first_day(ctx) do
     WorkspaceStore.run(ctx, :read, fn s, revision ->
-      with :ok <- eligible(s, ctx),
+      with :ok <- eligible(s, ctx, :purchased),
            {:ok, shown, occurrence} <- FP005Lab.FirstDayEvidence.inspect_source(s) do
         {:ok, %{shown: shown, occurrence: occurrence, revision: revision}}
       end
@@ -161,7 +161,7 @@ defmodule FP005Lab.Workspace do
   defp save_first_day(ctx, shown, revision) do
     result =
       WorkspaceStore.run(ctx, revision, fn state, current ->
-        with :ok <- eligible(state, ctx) do
+        with :ok <- eligible(state, ctx, :purchased) do
           FP005Lab.FirstDayEvidence.confirm(state, shown, current + 1)
         end
       end)

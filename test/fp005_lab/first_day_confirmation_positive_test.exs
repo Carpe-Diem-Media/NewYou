@@ -40,6 +40,21 @@ if System.get_env("FP005_FIRST_DAY_POSITIVE") == "1" do
 
         assert {:ok, %{shown: ^shown, occurrence: ^receipt, revision: 4}} =
                  Workspace.proof_first_day(ctx)
+
+        # Withdrawing a successor does not withdraw the purchased edition.
+        assert {:ok, 5} =
+                 Workspace.command(ctx, :editor, 4, %{
+                   "action" => "save",
+                   "en" => "Later edition",
+                   "af" => "Latere uitgawe"
+                 })
+
+        assert {:ok, 6} = Workspace.command(ctx, :reviewer, 5, %{"action" => "approve_en"})
+        assert {:ok, 7} = Workspace.command(ctx, :reviewer, 6, %{"action" => "approve_af"})
+        assert {:ok, 8} = Workspace.command(ctx, :publisher, 7, %{"action" => "publish"})
+        assert {:ok, 9} = Workspace.command(ctx, :publisher, 8, %{"action" => "withdraw"})
+        assert {:ok, ^receipt} = Workspace.proof_confirm_first_day(ctx, shown)
+        assert {:ok, %{occurrence: ^receipt, revision: 9}} = Workspace.proof_first_day(ctx)
       end)
     end
   end
