@@ -11,7 +11,7 @@ FP005_WORKSPACE=1 FP005_SERVE=1 bash tools/disposable_test.sh 55592 -- mix test 
 Open the five addresses printed by the test. The workspace closes after 30 minutes. The wrapper removes its own database on exit. Refresh a tab after using a different role. Old forms are rejected.
 
 1. Save fictional titles in Editor. Open Review and approve both languages. Open Publish and publish the reviewed edition.
-2. In Participant select A, optionally exclude an ingredient and generate. Start the plan, record daily and weekly check-ins, pause, resume and change language or units. Reload to restore the saved choices.
+2. In Participant select A, optionally exclude an ingredient and generate. Expand a meal to see its preparation instructions. Start the plan, record daily and weekly check-ins, pause, resume and change language or units. Reload to restore the saved choices.
 3. Select the sample reassessment and regenerate once. Expand the previous plan. Simulate a safety change, correct the changed observation, run the second fixture assessment and manually resume. A successor publication preserves the pinned title. Withdrawing that successor leaves the still-eligible purchased edition usable; withdrawing the purchased edition suppresses its use.
 4. For the alternative journey, restart with a fresh disposable database. Choose B, request a refund and open Commerce to apply the synthetic correction. Reload Participant to see the acknowledged outcome.
 
