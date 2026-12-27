@@ -135,6 +135,16 @@ defmodule FP005Lab.Editorial do
       Map.has_key?(state.withdrawals, command) ->
         {:error, :invalid}
 
+      retained_edition?(state, target) ->
+        retired = %{Map.fetch!(state.cuts, target) | current: false}
+
+        {:ok,
+         %{
+           state
+           | cuts: Map.put(state.cuts, target, retired),
+             withdrawals: Map.put(state.withdrawals, command, target)
+         }}
+
       current_id(state) != target or is_nil(target) ->
         {:error, :stale}
 
@@ -150,6 +160,11 @@ defmodule FP005Lab.Editorial do
              withdrawals: Map.put(state.withdrawals, command, target)
          }}
     end
+  end
+
+  defp retained_edition?(state, target) do
+    not is_nil(target) and target not in Map.values(state.withdrawals) and
+      Enum.any?(state.history, &(&1.shared == target)) and current_id(state) != target
   end
 
   def example, do: example_state().current

@@ -47,6 +47,7 @@ defmodule FP005Lab.Demo do
 
     ctx = %{
       purchase_id: purchase.id,
+      staff: Map.new([:editor, :reviewer, :publisher], &{&1, Ecto.UUID.generate()}),
       scope: scope,
       owner: owner,
       correction: correction,
