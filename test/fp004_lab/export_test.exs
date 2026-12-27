@@ -180,8 +180,10 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
 
       assert {:error, :denied} = release(c, id, token)
 
-      assert %{state: :revoked, capability_digest: nil} =
-               Ash.get!(FP004Lab.ExportRequest, id, authorize?: false)
+      for export <- [queued, id] do
+        assert %{state: :revoked, capability_digest: nil} =
+                 Ash.get!(FP004Lab.ExportRequest, export, authorize?: false)
+      end
 
       assert :ok = FP004Lab.release_hold(c.subject, c.owner, hold)
       assert {:ok, history} = FP004Lab.history(c.subject, c.credentials)
