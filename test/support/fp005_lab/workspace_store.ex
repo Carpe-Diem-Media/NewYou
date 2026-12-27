@@ -68,10 +68,17 @@ defmodule FP005Lab.WorkspaceStore do
   def run(ctx, version, handler) do
     System.fetch_env!("NEWYOU_DISPOSABLE_TEST_ID")
 
-    Ash.transact(__MODULE__, fn -> run_locked(ctx, version, handler) end)
+    Ash.DataLayer.transaction(
+      __MODULE__,
+      fn -> run_locked(ctx, version, handler) end,
+      nil,
+      %{type: :custom, metadata: %{}},
+      rollback_on_error?: true
+    )
     |> case do
       {:ok, :stale} -> {:error, :stale}
-      {:error, _} -> {:error, :denied}
+      {:error, reason} when is_atom(reason) -> {:error, reason}
+      {:error, _} -> {:error, :unavailable}
       result -> result
     end
   end
@@ -84,14 +91,14 @@ defmodule FP005Lab.WorkspaceStore do
            )
            |> Ash.Query.lock(:for_update)
            |> Ash.read_one(authorize?: false),
-         true <- version == :read or row.version == version,
+         :ok <- if(version == :read or row.version == version, do: :ok, else: :stale),
          state = :erlang.binary_to_term(row.snapshot, [:safe]),
          {:ok, right_state} <- NewYou.FP004Lab.HeldRight.observe(ctx.session, ctx.grant),
          :ok <- allow_source(state, right_state),
          {:ok, result} <- handler.(state, row.version) do
       save_result(version, row, result)
     else
-      false -> :stale
+      :stale -> :stale
       {:error, reason} when is_atom(reason) -> {:error, reason}
       _ -> {:error, :denied}
     end

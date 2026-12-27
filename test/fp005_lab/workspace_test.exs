@@ -18,6 +18,47 @@ if System.get_env("FP005_WORKSPACE") == "1" do
         ctx = Demo.start()
 
         case System.get_env("FP005_CASE") do
+          "edition" ->
+            assert {:ok, 1} =
+                     Workspace.command(ctx, :participant, 0, %{
+                       "action" => "intake",
+                       "choice" => "a"
+                     })
+
+            assert {:ok, 2} = Workspace.command(ctx, :participant, 1, %{"action" => "generate"})
+            assert {:ok, %{days: days, title: title}} = Workspace.view(ctx, :participant)
+            assert length(days) == 7
+
+            assert {:ok, 3} =
+                     Workspace.command(ctx, :editor, 2, %{
+                       "action" => "save",
+                       "en" => "Later edition",
+                       "af" => "Latere uitgawe"
+                     })
+
+            assert {:ok, 4} = Workspace.command(ctx, :reviewer, 3, %{"action" => "approve_en"})
+            assert {:ok, 5} = Workspace.command(ctx, :reviewer, 4, %{"action" => "approve_af"})
+            assert {:ok, 6} = Workspace.command(ctx, :publisher, 5, %{"action" => "publish"})
+            assert {:ok, 7} = Workspace.command(ctx, :participant, 6, %{"action" => "reassess"})
+            assert {:ok, 8} = Workspace.command(ctx, :publisher, 7, %{"action" => "withdraw"})
+
+            assert {:ok, %{status: :delivered, days: ^days, title: ^title, published: false}} =
+                     Workspace.view(ctx, :participant)
+
+            assert {:error, :denied} =
+                     Workspace.command(ctx, :participant, 8, %{"action" => "regenerate"})
+
+            assert {:ok, 9} = Workspace.command(ctx, :participant, 8, %{"action" => "activate"})
+
+            assert {:ok, %{status: :active, days: ^days, title: ^title}} =
+                     Workspace.view(ctx, :participant)
+
+          "recovery" ->
+            recover_safety(ctx)
+
+          "scoped_recovery" ->
+            isolate_recovery(ctx, Demo.second_purchase())
+
           "purchases" ->
             isolate_purchases(ctx, Demo.second_purchase())
 
@@ -41,7 +82,7 @@ if System.get_env("FP005_WORKSPACE") == "1" do
             assert {:ok, _} = Workspace.settle(ctx, 2)
             assert {:ok, %{status: :refunded, days: []}} = Workspace.view(ctx, :participant)
             assert {:ok, :closed} = NewYou.FP004Lab.HeldRight.observe(ctx.session, ctx.grant)
-            assert {:error, _} = Workspace.settle(ctx, 2)
+            assert {:error, :stale} = Workspace.settle(ctx, 2)
 
           "health" ->
             assert {:ok, 1} =
@@ -66,6 +107,66 @@ if System.get_env("FP005_WORKSPACE") == "1" do
             exercise(ctx)
         end
       end)
+    end
+
+    defp recover_safety(ctx) do
+      assert {:ok, 1} =
+               Workspace.command(ctx, :participant, 0, %{
+                 "action" => "intake",
+                 "choice" => "a"
+               })
+
+      assert {:ok, 2} = Workspace.command(ctx, :participant, 1, %{"action" => "revise"})
+
+      assert {:ok, 3} =
+               Workspace.command(ctx, :participant, 2, %{
+                 "action" => "intake",
+                 "choice" => "a",
+                 "exclude" => "oats"
+               })
+
+      assert {:error, :stale} =
+               Workspace.command(ctx, :participant, 1, %{"action" => "generate"})
+
+      assert {:ok, 4} = Workspace.command(ctx, :participant, 3, %{"action" => "generate"})
+      assert {:ok, %{days: days}} = Workspace.view(ctx, :participant)
+      refute Enum.any?(days, fn d -> "Oats and apple" in d.meals end)
+      assert {:ok, 5} = Workspace.command(ctx, :participant, 4, %{"action" => "activate"})
+
+      assert {:ok, 6} =
+               Workspace.command(ctx, :participant, 5, %{"action" => "safety_update"})
+
+      assert {:ok, %{status: :safety_hold, days: []}} = Workspace.view(ctx, :participant)
+      assert {:error, _} = Workspace.command(ctx, :participant, 6, %{"action" => "resume"})
+
+      assert {:error, :correction_required} =
+               Workspace.command(ctx, :participant, 6, %{"action" => "recheck"})
+
+      assert {:error, :denied} =
+               Workspace.command(ctx, :participant, 6, %{"action" => "refund"})
+
+      assert {:ok, 7} =
+               Workspace.command(ctx, :participant, 6, %{"action" => "correct_observation"})
+
+      assert {:ok, 8} = Workspace.command(ctx, :participant, 7, %{"action" => "recheck"})
+      assert {:ok, %{status: :paused}} = Workspace.view(ctx, :participant)
+      assert {:ok, 9} = Workspace.command(ctx, :participant, 8, %{"action" => "resume"})
+    end
+
+    # Recovery may advance only the protocol scope owned by its own purchase.
+    defp isolate_recovery(ctx, other) do
+      refute {ctx.scope, ctx.owner} == {other.scope, other.owner}
+
+      assert {:ok, 1} =
+               Workspace.command(ctx, :participant, 0, %{"action" => "intake", "choice" => "a"})
+
+      assert {:ok, 2} = Workspace.command(ctx, :participant, 1, %{"action" => "generate"})
+      assert {:ok, %{status: :delivered} = untouched} = Workspace.view(ctx, :participant)
+
+      recover_safety(other)
+
+      assert {:ok, ^untouched} = Workspace.view(ctx, :participant)
+      assert {:ok, 3} = Workspace.command(ctx, :participant, 2, %{"action" => "activate"})
     end
 
     defp request_refund(ctx) do
@@ -198,7 +299,7 @@ if System.get_env("FP005_WORKSPACE") == "1" do
         assert {:ok, %{history_count: 2, days: new_days}} = Workspace.view(ctx, :participant)
         refute hd(new_days).meals == hd(days).meals
         assert {:error, _} = Workspace.command(ctx, :participant, 10, %{"action" => "regenerate"})
-        assert {:ok, _} = Workspace.command(ctx, :editor, 10, %{"action" => "withdraw"})
+        assert {:ok, _} = Workspace.command(ctx, :publisher, 10, %{"action" => "withdraw"})
         assert {:ok, %{status: :withdrawn, days: []}} = Workspace.view(ctx, :participant)
 
         assert {:error, _} =
