@@ -103,10 +103,16 @@ try {
     assert.equal(await page.$eval('html', element => element.lang), input.locale);
     await capture('offers');
     const selector = `form:has(input[name="product"][value="${input.product}"])`;
+    const offer = await page.$eval(selector, form => ({
+      product: form.querySelector('button').textContent.trim(),
+      amount: form.closest('li').querySelector('p').textContent.trim()
+    }));
     const operation = await page.$eval(`${selector} input[name="operation"]`, field => field.value);
     // Report only an opaque operation ID so the caller can clean up on any later failure.
     result.operation = operation;
     result.stage = "review";
+    // Both locales exercise the native review form without page scripts.
+    if (input.product === 'bundle') await page.setJavaScriptEnabled(false);
     await submit(`${selector} button[type=submit]`);
     assert(await page.$('input[name="review"]'));
     assert.equal(
@@ -116,20 +122,39 @@ try {
     );
     await capture('review');
     result.stage = 'disclosure_before_accept';
+    const af = input.locale === 'af';
+    const parties = af ? ['Betaler: Jy', 'Aankoop vir: Jy'] : ['Payer: You', 'Purchase for: You'];
+    const total = (af ? 'Totaal: ' : 'Total: ') + offer.amount;
+    const allocation = af ? ['ZAR 200,00', 'ZAR 349,00'] : ['ZAR 200.00', 'ZAR 349.00'];
     const viewport = page.viewport();
     for (const width of [1440, 320]) {
       await page.setViewport({...viewport, width});
-      assert(await page.evaluate(width => {
-        const heading = document.querySelector('#checkout-review-heading');
-        const columns = getComputedStyle(heading.closest('.grid')).gridTemplateColumns;
-        const summary = document.querySelector('[aria-labelledby="checkout-review-product"]');
-        const disclosure = summary.querySelector('p:last-of-type');
-        const action = document.querySelector('form[action$="/accept"] button');
-        return columns.split(' ').length === (width === 320 ? 1 : 2)
-          && Boolean(disclosure.compareDocumentPosition(action) & Node.DOCUMENT_POSITION_FOLLOWING)
-          && disclosure.getBoundingClientRect().bottom <= action.getBoundingClientRect().top
-          && document.documentElement.scrollWidth <= innerWidth;
-      }, width));
+      const review = await page.evaluate(() => {
+        const summaries = document.querySelectorAll('main [data-checkout-review-summary]');
+        const actions = document.querySelectorAll('main button, main input[type=submit]');
+        if (summaries.length !== 1 || actions.length !== 1) return null;
+        const [summary] = summaries, [action] = actions;
+        const details = [...summary.querySelectorAll('p, #checkout-review-product')];
+        const before = details.every(node =>
+          node.getClientRects().length && node.innerText.trim() &&
+          (node.compareDocumentPosition(action) & Node.DOCUMENT_POSITION_FOLLOWING) &&
+          node.getBoundingClientRect().bottom <= action.getBoundingClientRect().top);
+        if (!before || !summary.contains(action) || !action.matches('form[action$="/accept"] button[type=submit]:enabled')) return null;
+        return {
+          columns: getComputedStyle(summary).gridTemplateColumns.split(' ').length,
+          fits: document.documentElement.scrollWidth <= innerWidth,
+          lines: details.map(node => node.innerText.trim()),
+          action: action.innerText.trim()
+        };
+      });
+      assert(review?.fits);
+      assert.equal(review.columns, width === 320 ? 1 : 2);
+      assert.deepEqual(review.lines.slice(0, 4), [...parties, offer.product, total]);
+      assert.equal(review.action, af ? 'Aanvaar bestelling en gaan voort na betaling' : 'Accept order and continue to payment');
+      if (input.product === 'bundle') {
+        assert.equal(review.lines.length, 8);
+        assert(review.lines[6].endsWith(allocation[0]) && review.lines[7].endsWith(allocation[1]));
+      }
       if (process.env.WELL198_REVIEW_SHOTS) {
         await page.evaluate(() => document.fonts.ready);
         await page.screenshot({path: join(process.env.WELL198_REVIEW_SHOTS, `${input.product}-${input.locale}-${width}.png`), fullPage: true});
@@ -156,7 +181,13 @@ try {
     result.stage = 'lost_accept_acknowledgement';
     // Drop the response after Phoenix has processed the POST, then replay from the
     // original browser session. Intercepting the request would skip admission.
-    const session = await page.createCDPSession();
+    const otherTab = await browser.newPage();
+    await otherTab.setRequestInterception(true);
+    otherTab.on('request', request => new URL(request.url()).origin === input.origin
+      ? request.continue() : request.abort());
+    await otherTab.goto(`${input.origin}/checkout/${input.locale}`);
+    await page.bringToFront();
+    const session = await otherTab.createCDPSession();
     await session.send('Fetch.enable', {
       patterns: [{urlPattern: '*checkout/*/accept', requestStage: 'Response'}]
     });
@@ -170,7 +201,7 @@ try {
         requestId: event.requestId, errorReason: 'ConnectionClosed'
       });
     });
-    const lost = await page.evaluate(async ({path, fields}) => {
+    const lost = await otherTab.evaluate(async ({path, fields}) => {
       try {
         await fetch(path, {method: 'POST', body: new URLSearchParams(fields)});
         return false;
@@ -182,15 +213,8 @@ try {
     assert(lost);
     assert.equal(droppedResponse.status, 302);
     result.stage = 'concurrent_accept_replay';
-    const otherTab = await browser.newPage();
-    await otherTab.setRequestInterception(true);
-    otherTab.on('request', request => new URL(request.url()).origin === input.origin
-      ? request.continue() : request.abort());
-    await otherTab.goto(`${input.origin}/checkout/${input.locale}`);
-    await page.bringToFront();
-
     const [, replay] = await Promise.all([
-      submit('button[type=submit]'),
+      Promise.all([page.waitForNavigation(), page.keyboard.press('Enter')]),
       otherTab.evaluate(async ({path, fields}) => {
         const response = await fetch(path, {method: 'POST', body: new URLSearchParams(fields)});
         return {status: response.status, path: new URL(response.url).pathname};
