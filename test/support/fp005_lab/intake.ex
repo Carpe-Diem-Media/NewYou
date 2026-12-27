@@ -24,7 +24,7 @@ defmodule FP005Lab.Intake do
     with true <-
            stage in ["save", "submit"] and meals in ["3", "4"] and
              excluded in ["", "oats", "yogurt", "both"],
-         true <- stage == "save" or revised_inputs_allowed?(s, draft),
+         :ok <- current_assessment(s, ctx),
          {:ok, event} <- save_answer(ctx, s.answer, choice),
          {:ok, basis} <- FP004Lab.fixture_basis(ctx.subject, ctx.health) do
       saved = %{s | draft: draft, answer: event.id, basis: digest(basis), status: :intake}
@@ -36,13 +36,23 @@ defmodule FP005Lab.Intake do
 
   def submit(_, _, _), do: {:error, :denied}
 
-  defp revised_inputs_allowed?(s, draft) do
+  defp revised_inputs_allowed?(s, excluded) do
     not Enum.any?(s.superseded, fn previous ->
       (previous.status in [:delayed, :unfulfillable] or Map.get(previous, :failures, 0) > 0) and
-        previous.meals == String.to_integer(draft.meals) and
-        previous.excluded == exclusions(draft.excluded)
+        previous.meals == String.to_integer(s.draft.meals) and
+        previous.excluded == excluded and not newer_assessment?(previous, s.assessment)
     end)
   end
+
+  # Only a fresh review of the same attempt can replace a failed ready request.
+  # Delayed and terminal outcomes still require different meal inputs.
+  defp newer_assessment?(
+         %{status: :ready, assessment: %{attempt: id, method: method, revision: prior}},
+         %{attempt: id, method: method, revision: current}
+       ),
+       do: current > prior
+
+  defp newer_assessment?(_, _), do: false
 
   defp save_answer(ctx, parent, choice) do
     value = if choice == "d", do: "unknown", else: "present"
@@ -56,10 +66,44 @@ defmodule FP005Lab.Intake do
     FP004Lab.save_intake(ctx.subject, ctx.health, input)
   end
 
-  defp evaluate(s, ctx) do
-    kind = Map.fetch!(@cases, s.draft.choice)
+  # A Plan-only workspace has no requested Assessment context. A Bundle
+  # requires the same owner-authorized attempt revision through delivery.
+  def current_assessment(%{assessment: nil}, _ctx), do: :ok
 
-    with {:ok, d} <-
+  def current_assessment(%{assessment: %{attempt: id} = pin}, ctx) do
+    with {:ok, saved} <- NewYou.Temperament.resume_attempt(ctx.session, id),
+         true <- saved.revision == pin.revision and saved.locale == pin.locale,
+         true <- Map.take(saved.binding, [:id, :version, :digest]) == pin.method do
+      :ok
+    else
+      _ -> {:error, :denied}
+    end
+  end
+
+  def current_assessment(_, _), do: {:error, :denied}
+
+  defp inputs(%{assessment: nil}, _, kind), do: {:ok, kind, []}
+
+  defp inputs(_s, ctx, kind) do
+    with {:ok, progress} <- FP004Lab.progress(ctx.subject, ctx.health, :expanded) do
+      bundle_inputs(progress, kind)
+    end
+  end
+
+  def bundle_inputs(progress, kind) do
+    # FP-004 uses one fictional food for the hard exclusion fields.
+    # Bind it to oats here. A preference cannot undo a hard exclusion.
+    exclusions = [:allergy, :intolerance, :ethical_exclusion, :religious_exclusion]
+    blocked = Enum.any?(exclusions, &(progress.fields[&1] == "present"))
+    route = if progress.status == :partial, do: :d, else: kind
+    {:ok, route, if(blocked, do: ["oats"], else: [])}
+  end
+
+  defp evaluate(s, ctx) do
+    with {:ok, kind, blocked} <- inputs(s, ctx, Map.fetch!(@cases, s.draft.choice)),
+         excluded = Enum.uniq(blocked ++ exclusions(s.draft.excluded)),
+         true <- revised_inputs_allowed?(s, excluded),
+         {:ok, d} <-
            Protocol.reassess_fixture(
              {ctx.subject, ctx.health},
              {s.scope, s.owner, s.protocol_version},
@@ -82,12 +126,15 @@ defmodule FP005Lab.Intake do
            decision: d.id,
            review_intent: Ecto.UUID.generate(),
            meals: String.to_integer(s.draft.meals),
-           excluded: exclusions(s.draft.excluded),
+           excluded: excluded,
            generation: %{s.generation | failures: 0},
            request: request,
            food_pins: food_pins,
            facts: facts
        }}
+    else
+      false -> {:error, :denied}
+      {:error, _} = error -> error
     end
   end
 

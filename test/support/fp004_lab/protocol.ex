@@ -19,6 +19,12 @@ defmodule NewYou.FP004Lab.Protocol do
     d: :insufficient_information
   }
   @owners %{
+    scope_bundle_replay: :owner_bundle_replay,
+    scope_bundle_stale: :owner_bundle_stale,
+    scope_bundle_exclusions: :owner_bundle_exclusions,
+    scope_bundle_conditional: :owner_bundle_conditional,
+    scope_bundle_browser: :owner_bundle_browser,
+    scope_bundle_refund: :owner_bundle_refund,
     scope_a: :owner_a,
     scope_b: :owner_b,
     scope_orders: :owner_orders,
@@ -30,6 +36,9 @@ defmodule NewYou.FP004Lab.Protocol do
     scope_min_obs: :owner_min_obs,
     scope_min_obs_rotate: :owner_min_obs_rotate
   }
+
+  # The disposable schema uses the same closed pairs as the runtime.
+  def fixture_owners, do: @owners
 
   def setup(scope, owner) do
     if @owners[scope] == owner and not is_nil(owner) do

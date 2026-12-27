@@ -35,10 +35,17 @@ defmodule NewYou.FP004Lab.Protocol.Migration do
 
     create unique_index(:fp004_protocol_scopes, [:scope])
 
-    create constraint(:fp004_protocol_scopes, :fp004_protocol_closed_scope,
-             check:
-               "(scope = 'scope_a' AND owner = 'owner_a') OR (scope = 'scope_b' AND owner = 'owner_b') OR (scope = 'scope_orders' AND owner = 'owner_orders') OR (scope = 'scope_label' AND owner = 'owner_label') OR (scope = 'scope_clock' AND owner = 'owner_clock') OR (scope = 'scope_reverse' AND owner = 'owner_reverse') OR (scope = 'scope_impact' AND owner = 'owner_impact') OR (scope = 'scope_impact_protocol' AND owner = 'owner_impact_protocol') OR (scope = 'scope_min_obs' AND owner = 'owner_min_obs') OR (scope = 'scope_min_obs_rotate' AND owner = 'owner_min_obs_rotate')"
-           )
+    # Only fixed atoms from the protocol can enter these TEST constraints.
+    pairs = NewYou.FP004Lab.Protocol.fixture_owners()
+    scope_names = Enum.map_join(pairs, ", ", fn {scope, _} -> "'#{scope}'" end)
+    valid_version = "scope IN (#{scope_names}) AND version IN (1, 2)"
+
+    owners =
+      Enum.map_join(pairs, " OR ", fn {scope, owner} ->
+        "(scope = '#{scope}' AND owner = '#{owner}')"
+      end)
+
+    create constraint(:fp004_protocol_scopes, :fp004_protocol_closed_scope, check: owners)
 
     create table(:fp004_protocol_versions, primary_key: false) do
       add :id, :uuid, primary_key: true
@@ -50,8 +57,7 @@ defmodule NewYou.FP004Lab.Protocol.Migration do
     create unique_index(:fp004_protocol_versions, [:scope, :version])
 
     create constraint(:fp004_protocol_versions, :fp004_protocol_closed_version,
-             check:
-               "scope IN ('scope_a', 'scope_b', 'scope_orders', 'scope_reverse', 'scope_clock', 'scope_label', 'scope_impact', 'scope_impact_protocol', 'scope_min_obs', 'scope_min_obs_rotate') AND version IN (1, 2)"
+             check: valid_version
            )
 
     create table(:fp004_protocol_decisions, primary_key: false) do
@@ -69,7 +75,7 @@ defmodule NewYou.FP004Lab.Protocol.Migration do
 
     create constraint(:fp004_protocol_decisions, :fp004_protocol_closed_decision,
              check:
-               "scope IN ('scope_a', 'scope_b', 'scope_orders', 'scope_reverse', 'scope_clock', 'scope_label', 'scope_impact', 'scope_impact_protocol', 'scope_min_obs', 'scope_min_obs_rotate') AND version IN (1, 2) AND fixture_case IN ('a', 'b', 'c', 'd') AND context = 'not_requested' AND outcome IN ('eligible_automated', 'general_wellness_only', 'professional_review_required', 'insufficient_information')"
+               "#{valid_version} AND fixture_case IN ('a', 'b', 'c', 'd') AND context = 'not_requested' AND outcome IN ('eligible_automated', 'general_wellness_only', 'professional_review_required', 'insufficient_information')"
            )
 
     create table(:fp004_protocol_impacts, primary_key: false) do

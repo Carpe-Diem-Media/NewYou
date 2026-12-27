@@ -170,9 +170,25 @@ defmodule FP005Lab.WorkspaceStore do
     end
   end
 
-  # Only a recorded obligation can use the signed Commerce observation instead
-  # of participant credentials. Lock the original purchase before the right.
-  defp authorize_source(:commerce, %{refund: %{} = refund} = state, ctx) do
+  defp authorize_source(:commerce, %{refund: %{correction_digest: digest} = refund} = state, ctx)
+       when is_binary(digest),
+       do: authorize_signed_refund(state, refund, ctx)
+
+  defp authorize_source(
+         :commerce,
+         %{assessment: %{}, refund: %{correction_digest: nil} = refund} = state,
+         %{correction: nil} = ctx
+       ),
+       do: authorize_hosted_refund(state, refund, ctx)
+
+  # A mismatched Commerce request cannot fall back to the participant path.
+  defp authorize_source(:commerce, %{refund: %{}}, _), do: {:error, :denied}
+
+  defp authorize_source(mode, state, ctx), do: authorize_participant_source(mode, state, ctx)
+
+  # Only a recorded Plan-only obligation can use the signed Commerce observation
+  # instead of participant credentials. Lock the original purchase before the right.
+  defp authorize_signed_refund(state, refund, ctx) do
     with true <- state.purchase_id == ctx.purchase_id,
          %{grant: grant, component: :plan, amount_minor: amount, currency: :zar} <- refund,
          true <- grant == ctx.grant,
@@ -191,7 +207,23 @@ defmodule FP005Lab.WorkspaceStore do
     end
   end
 
-  defp authorize_source(mode, state, ctx) do
+  # A hosted Bundle retains its recipient-session requirement. The hosted
+  # settlement handler independently verifies acknowledgement and Plan amount.
+  defp authorize_hosted_refund(state, refund, ctx) do
+    with %{grant: grant, component: :plan, currency: :zar} <- refund,
+         true <- grant == ctx.grant,
+         :ok <- authorize_participant_source(:commerce, state, ctx),
+         {:ok, %{purchase_id: purchase, recipient_id: recipient, components: components}} <-
+           NewYou.Commerce.locked_hosted_component_source(grant),
+         true <- purchase == ctx.purchase_id and recipient == ctx.subject,
+         true <- :plan in components and :assessment in components do
+      :ok
+    else
+      _ -> {:error, :denied}
+    end
+  end
+
+  defp authorize_participant_source(mode, state, ctx) do
     with {:ok, session} <- Map.fetch(ctx, :session),
          {:ok, right_state} <- NewYou.FP004Lab.HeldRight.observe(session, ctx.grant),
          :ok <- allow_access(state, ctx.subject, mode),
@@ -241,6 +273,9 @@ defmodule FP005Lab.WorkspaceStore do
       _ -> {:error, :write_failed}
     end
   end
+
+  defp allow_source(%{status: :refund_pending, assessment: pin}, :closed, nil)
+       when is_map(pin), do: :ok
 
   defp allow_source(%{status: status}, :closed, nil) when status in [:settling, :refunded],
     do: :ok

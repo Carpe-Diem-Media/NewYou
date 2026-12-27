@@ -65,6 +65,14 @@ if System.get_env("FP005_DELETION") == "1" do
         assert {:ok, 1} = Ash.count(NewYou.Entitlements.LabFulfilment, authorize?: false)
         assert {:ok, :held} = HeldRight.observe(delivered.session, delivered.grant)
         assert {:ok, %{status: :refund_pending}} = Workspace.view(refund, :participant)
+        assert {:ok, %{version: 2, status: :refund_pending}} = Workspace.view(refund, :commerce)
+
+        # A valid participant session cannot replace the recorded signed observation.
+        wrong_method = %{refund | correction: nil}
+        assert {:error, :denied} = Workspace.view(wrong_method, :commerce)
+        assert {:error, :denied} = Workspace.settle(wrong_method, 2)
+        assert {:ok, %{version: 2, status: :refund_pending}} = Workspace.view(refund, :commerce)
+
         assert {:error, _} = Workspace.settle(delivered, 3)
         race_refund(refund, retry, :deletion_first)
         race_refund(retry, delivered, :settlement_first)
@@ -125,6 +133,7 @@ if System.get_env("FP005_DELETION") == "1" do
             %{commerce | correction: NewYou.Proof.PlanPaymentObservation.produce(changed)},
             %{commerce | correction: other.correction},
             %{commerce | correction: %{ctx.correction | signature: <<>>}},
+            %{commerce | correction: nil},
             %{commerce | purchase_id: other.purchase_id},
             %{commerce | grant: other.grant},
             %{commerce | subject: other.subject},

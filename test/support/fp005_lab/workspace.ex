@@ -21,13 +21,23 @@ defmodule FP005Lab.Workspace do
   alias NewYou.FP004Lab
   alias NewYou.FP004Lab.Protocol
 
-  def open(ctx) do
+  def open(%{correction: nil} = ctx), do: open_fixture(ctx, :required, nil)
+
+  def open(%{correction: %{signature: signature}} = ctx)
+      when is_binary(signature) and byte_size(signature) > 0 do
+    open_fixture(ctx, nil, :crypto.hash(:sha256, signature))
+  end
+
+  def open(_), do: {:error, :denied}
+
+  defp open_fixture(ctx, assessment, correction_digest) do
     workflow = EditorialWorkflow.new(ctx.purchase_id)
 
     WorkspaceStore.open(ctx, %{
       purchase_id: ctx.purchase_id,
       scope: ctx.scope,
       owner: ctx.owner,
+      assessment: assessment,
       editorial: %{workflow.editorial | actors: ctx.staff},
       titles: workflow.titles,
       status: :intake,
@@ -52,11 +62,11 @@ defmodule FP005Lab.Workspace do
       facts: [],
       generation: Generation.new(),
       refund: nil,
-      correction_digest: :crypto.hash(:sha256, ctx.correction.signature),
+      correction_digest: correction_digest,
       election:
         FP005Lab.EarlyElection.new(
           ctx.grant,
-          {:plan_allocation, :zar, ctx.correction.fields.amount_minor}
+          {:plan_allocation, :zar, ctx.plan_amount}
         ),
       menus: %{},
       history: [],
@@ -65,6 +75,49 @@ defmodule FP005Lab.Workspace do
       corrected: false,
       generated_at: nil
     })
+  end
+
+  # The harness supplies the recipient workspace. Only Commerce authenticates
+  # the separate requester against the original purchase.
+  def request_bundle_refund(ctx, version, credentials) when is_integer(version) do
+    WorkspaceStore.run(ctx, version, fn s, _ ->
+      with true <- is_map(s.assessment),
+           {:ok, :verified} <-
+             NewYou.Commerce.fixture_purchase_payment_status(credentials, s.purchase_id) do
+        apply_command(s, ctx, "refund", %{})
+      else
+        _ -> {:error, :denied}
+      end
+    end)
+    |> case do
+      # Commerce can roll back the shared transaction before the callback returns.
+      {:error, :purchase_unavailable} -> {:error, :denied}
+      result -> result
+    end
+  end
+
+  def request_bundle_refund(_, _, _), do: {:error, :denied}
+
+  # A hosted Bundle uses its own acknowledged Plan refund. Never send its
+  # payment to the older Plan-only correction fixture.
+  def settle(%{correction: nil} = ctx, version) when is_integer(version) do
+    WorkspaceStore.commerce(ctx, version, fn
+      %{status: :refund_pending, entitlement: :held} = s, _ ->
+        with {:ok, source} <- NewYou.Commerce.locked_hosted_component_source(ctx.grant),
+             true <- source.purchase_id == s.purchase_id,
+             {:ok, %{acknowledged_at: %DateTime{}, amount_minor: amount, id: id}}
+             when amount == s.refund.amount_minor <-
+               NewYou.Commerce.FixtureRefunds.processed_component_refund(source, :plan),
+             {:ok, :closed} <- NewYou.FP004Lab.HeldRight.observe(ctx.session, ctx.grant) do
+          {:ok,
+           %{s | status: :refunded, entitlement: :closed, refund: Map.put(s.refund, :effect, id)}}
+        else
+          _ -> {:error, :unavailable}
+        end
+
+      _, _ ->
+        {:error, :denied}
+    end)
   end
 
   # The Commerce fixture requires its own commit before Entitlements delivery.
@@ -194,6 +247,7 @@ defmodule FP005Lab.Workspace do
     WorkspaceStore.run(ctx, :read, fn s, v ->
       base = %{
         role: :participant,
+        bundle: not is_nil(s.assessment),
         request: s.request,
         draft: nil,
         version: v,
@@ -402,6 +456,11 @@ defmodule FP005Lab.Workspace do
   defp dispatch(:participant, "switch_unit", s, _, _),
     do: {:ok, %{s | unit: if(s.unit == :kj, do: :kcal, else: :kj)}}
 
+  # A gift recipient can retain the Plan. Only the payer can request a refund.
+  defp dispatch(:participant, action, %{assessment: assessment}, _, _)
+       when not is_nil(assessment) and action in ["refund", "acknowledge"],
+       do: {:error, :denied}
+
   defp dispatch(:participant, action, s, ctx, params), do: apply_command(s, ctx, action, params)
 
   defp dispatch(role, "switch_locale", s, ctx, _) do
@@ -450,6 +509,7 @@ defmodule FP005Lab.Workspace do
         :food_pins,
         :food_approvals
       ])
+      |> pin_assessment(s.assessment)
       |> Map.put(:failures, s.generation.failures)
 
     {:ok, %{s | status: :intake, request: nil, superseded: [old | s.superseded]}}
@@ -619,7 +679,7 @@ defmodule FP005Lab.Workspace do
          :ok <- Generation.check_publication(s) do
       input = if outcome == :invalid_fixture, do: %{s | meals: 0}, else: s
 
-      case compose(input, ctx, s.editorial.current, "recipe-a", :request) do
+      case compose(input, ctx, s.editorial.current, :catalogue_default, :request) do
         {:ok, delivery, menus} ->
           deliver(s, ctx, delivery, menus)
 
@@ -706,7 +766,8 @@ defmodule FP005Lab.Workspace do
   end
 
   defp eligible_basis(s, ctx) do
-    with {:ok, basis} <- FP004Lab.fixture_basis(ctx.subject, ctx.health),
+    with :ok <- FP005Lab.Intake.current_assessment(s, ctx),
+         {:ok, basis} <- FP004Lab.fixture_basis(ctx.subject, ctx.health),
          true <- hash(basis) == s.basis,
          {:ok, %{outcome: :eligible_automated}} <-
            Protocol.current_locked(s.scope, s.owner, s.protocol_version, s.decision) do
@@ -728,14 +789,20 @@ defmodule FP005Lab.Workspace do
 
   defp compose(s, ctx, cut, preferred, scope \\ :current_use) do
     input = Catalogue.for_edition(cut)
-    input = put_in(input.composition.preferred, [preferred])
+    # Initial generation uses the edition's existing, synthetic catalogue order.
+    # Explicit correction/regeneration selections still use their original basis.
+    input =
+      if preferred == :catalogue_default,
+        do: input,
+        else: put_in(input.composition.preferred, [preferred])
 
     opts = %{unit: :kj, excluded_ingredients: s.excluded, meals: s.meals}
 
     with {:ok, foods, refusals} <- sources(s, scope),
          {:ok, kj} <- Nutrition.compose(input, opts, foods, refusals) do
       kcal = Nutrition.project(kj, :kcal)
-      plan = hash({kj.digest, kj.days, s.titles[kj.pin.shared]})
+      provenance = pin_assessment(kj.provenance, s.assessment)
+      plan = hash({Catalogue.digest(provenance), kj.days, s.titles[kj.pin.shared]})
 
       delivery = %{
         subject: ctx.subject,
@@ -746,9 +813,14 @@ defmodule FP005Lab.Workspace do
       }
 
       {:ok, delivery,
-       %{kj: kj.days, kcal: kcal.days, shopping: kj.shopping, provenance: kj.provenance}}
+       %{kj: kj.days, kcal: kcal.days, shopping: kj.shopping, provenance: provenance}}
     end
   end
+
+  defp pin_assessment(provenance, nil), do: provenance
+
+  defp pin_assessment(provenance, assessment),
+    do: Map.put(provenance, :assessment, Map.take(assessment, [:attempt, :method, :revision]))
 
   defp sources(s, :request) do
     FoodSource.generation_inputs(s.food_pins, Map.get(s, :food_approvals) || %{})
