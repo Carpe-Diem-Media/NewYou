@@ -512,26 +512,40 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
         raise "observer stopped"
       end
 
-      assert_raise RuntimeError, "observer stopped", fn ->
-        FP004Lab.export_observe(
-          c.subject,
-          c.owner,
-          c.credentials,
-          request,
-          token,
-          :complete,
-          after_handoff: callback
-        )
-      end
+      attempt =
+        Repo.checkout(fn ->
+          assert_raise RuntimeError, "observer stopped", fn ->
+            FP004Lab.export_observe(
+              c.subject,
+              c.owner,
+              c.credentials,
+              request,
+              token,
+              :complete,
+              after_handoff: callback
+            )
+          end
 
-      assert_received {:admitted, attempt}
-      assert {:ok, %{outcome: :unknown}} = FP004Lab.recover_unknown(attempt)
-      assert {:ok, %{outcome: :unknown}} = FP004Lab.recover_unknown(attempt)
+          assert_received {:admitted, attempt}
+
+          Task.async(fn ->
+            assert %{request_id: ^request, phase: :pending} = admission(attempt)
+            assert {:ok, nil} = ExportAudit.observation(attempt)
+          end)
+          |> Task.await()
+
+          attempt
+        end)
+
+      assert {:ok, %{outcome: :unknown} = history} = FP004Lab.recover_unknown(attempt)
+      assert {:ok, ^history} = FP004Lab.recover_unknown(attempt)
       assert_received {:synthetic_handoff, ^attempt, _}
       assert_received {:synthetic_handoff, ^attempt, _}
 
       assert {:error, :denied} =
                FP004Lab.export_release(c.subject, c.owner, c.credentials, request, token)
+
+      refute_received {:synthetic_handoff, ^attempt, _}
     end
 
     test "unavailable admission storage prevents release and preserves the unspent request" do
