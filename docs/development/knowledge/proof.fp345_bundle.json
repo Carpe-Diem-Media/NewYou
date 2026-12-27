@@ -6,7 +6,7 @@
     "WELL-436"
   ],
   "implementation_revision": {
-    "git_sha": "0572a51f10bc837e014cc11657fa54e8cf2b024e",
+    "git_sha": "e682c333baa8d489945d1b6ddc1e9bb210a01995",
     "semantics": "Historical overlay and current-main disposable TEST fixtures only. The exact published #467 correction supplies neutral provenance; no ranked score chooses a recipe. The catalogue owns initial fixture selection. No changes to application code or production migrations."
   },
   "authoritative_domain": "Plans & Nutrition owns the plan. The disposable WorkspaceStore records the fixture journey.",
@@ -407,37 +407,37 @@
       "id": "review",
       "path": "test/fp345_lab/connected_test.exs",
       "symbol": "def attach(ctx, version, id, revision)",
-      "sha256": "e1861aa42a893b8986582db9c7289865cb5f148001cbeb561ec1a05f05d24893"
+      "sha256": "ca2b396b9bdce2214df924e641f1964fdf1e60b773ed94b28de3c0cf052d170d"
     },
     {
       "id": "inputs",
       "path": "test/support/fp005_lab/intake.ex",
       "symbol": "def bundle_inputs(progress, kind)",
-      "sha256": "a3e0c67b3bf06c5b2783b463ff4be1e1ee7242b94b2b922b5e642a9f1df12216"
+      "sha256": "2c0fe204da109f0b38a46ed6c1f2e229af5f1d37bf1e1f7afb528abcd84b55d2"
     },
     {
       "id": "gate",
       "path": "test/support/fp005_lab/workspace.ex",
       "symbol": "defp eligible_basis(s, ctx)",
-      "sha256": "44e64f16e48f3d54617b32324e76d72611a1515992f8de4aa77844679cb5a3d1"
+      "sha256": "9be842fc08439fe47ef4f7fee40b72d4bf15178180755371f604e818b8b97f56"
     },
     {
       "id": "delivery",
       "path": "test/support/fp005_lab/workspace.ex",
       "symbol": "defp pin_assessment(provenance, assessment)",
-      "sha256": "44e64f16e48f3d54617b32324e76d72611a1515992f8de4aa77844679cb5a3d1"
+      "sha256": "9be842fc08439fe47ef4f7fee40b72d4bf15178180755371f604e818b8b97f56"
     },
     {
       "id": "request",
       "path": "test/support/fp005_lab/workspace.ex",
       "symbol": "def request_bundle_refund(ctx, version, credentials)",
-      "sha256": "44e64f16e48f3d54617b32324e76d72611a1515992f8de4aa77844679cb5a3d1"
+      "sha256": "9be842fc08439fe47ef4f7fee40b72d4bf15178180755371f604e818b8b97f56"
     },
     {
       "id": "refund",
       "path": "test/support/fp005_lab/workspace.ex",
       "symbol": "def settle(%{correction: nil}",
-      "sha256": "44e64f16e48f3d54617b32324e76d72611a1515992f8de4aa77844679cb5a3d1"
+      "sha256": "9be842fc08439fe47ef4f7fee40b72d4bf15178180755371f604e818b8b97f56"
     },
     {
       "id": "store",
@@ -467,13 +467,13 @@
       "id": "journeys",
       "path": "test/fp345_lab/connected_test.exs",
       "symbol": "defmodule FP345Lab.",
-      "sha256": "e1861aa42a893b8986582db9c7289865cb5f148001cbeb561ec1a05f05d24893"
+      "sha256": "ca2b396b9bdce2214df924e641f1964fdf1e60b773ed94b28de3c0cf052d170d"
     },
     {
       "id": "current_main_gate",
       "path": "test/fp345_lab/connected_test.exs",
       "symbol": "current_main_modes =",
-      "sha256": "e1861aa42a893b8986582db9c7289865cb5f148001cbeb561ec1a05f05d24893"
+      "sha256": "ca2b396b9bdce2214df924e641f1964fdf1e60b773ed94b28de3c0cf052d170d"
     }
   ]
 }
