@@ -22,7 +22,7 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
       assert {:ok, saved} = save(c, c.credentials)
       assert {:ok, %{status: :partial}} = progress(c, c.credentials)
       assert :ok = withdraw(c)
-      assert :ok = FP004Lab.close(c.subject, c.owner)
+      assert :ok = FP004Lab.close(c.subject, c.owner, c.credentials.session)
       assert {:ok, receipt} = FP004Lab.recovery_receipt(c.subject, c.owner, true)
       assert {:ok, session} = FP004Lab.recover(c.subject, c.owner, receipt)
       recovered = %{c.credentials | session: session}
@@ -111,7 +111,7 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
     test "a waiting old session cannot append an answer after recovery", c do
       assert {:ok, first} = save(c, c.credentials)
       second = save_second(c)
-      :ok = FP004Lab.close(c.subject, c.owner)
+      :ok = FP004Lab.close(c.subject, c.owner, c.credentials.session)
       {:ok, receipt} = FP004Lab.recovery_receipt(c.subject, c.owner, true)
       recover = fn -> FP004Lab.recover(c.subject, c.owner, receipt) end
       answer = %{c.answer | field: :condition, operation_id: Ecto.UUID.generate()}

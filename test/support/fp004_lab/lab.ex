@@ -112,9 +112,12 @@ defmodule NewYou.FP004Lab do
     end)
   end
 
-  def close(subject, owner) do
+  @doc "Bind the closure to the issuing session so recovery fences a delayed request."
+  def close(subject, owner, session) do
     change_authority(subject, owner, fn a ->
-      if open?(a), do: %{closed_at: DateTime.utc_now(), recovery_receipt: nil, review_id: nil}
+      if open?(a) and a.session_id == session do
+        %{closed_at: DateTime.utc_now(), recovery_receipt: nil, review_id: nil}
+      end
     end)
   end
 

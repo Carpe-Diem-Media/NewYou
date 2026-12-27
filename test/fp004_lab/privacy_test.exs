@@ -78,7 +78,7 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
 
     test "a recovered session requires new empty-estate review", c do
       assert {:ok, old} = FP004Lab.review_empty(c.subject, c.owner)
-      assert :ok = FP004Lab.close(c.subject, c.owner)
+      assert :ok = FP004Lab.close(c.subject, c.owner, c.credentials.session)
       assert {:ok, receipt} = FP004Lab.recovery_receipt(c.subject, c.owner, true)
       assert {:ok, _session} = FP004Lab.recover(c.subject, c.owner, receipt)
       assert {:error, _} = FP004Lab.apply_empty(c.subject, c.owner, old)
@@ -96,7 +96,7 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
     test "closure invalidates old session after owner verified recovery without regrant", c do
       assert {:ok, _} = FP004Lab.write(c.subject, c.credentials, c.input)
       assert :ok = FP004Lab.withdraw(c.subject, c.owner, c.credentials.purpose)
-      assert :ok = FP004Lab.close(c.subject, c.owner)
+      assert :ok = FP004Lab.close(c.subject, c.owner, c.credentials.session)
       assert {:error, :denied} = FP004Lab.recovery_receipt(c.subject, c.owner, false)
       assert {:ok, receipt} = FP004Lab.recovery_receipt(c.subject, c.owner, true)
       assert {:error, :denied} = FP004Lab.recover(c.subject, Ecto.UUID.generate(), receipt)
@@ -112,13 +112,13 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
 
     test "recovery rotates a previously valid session and expires after 30 days", c do
       assert {:ok, _} = FP004Lab.write(c.subject, c.credentials, c.input)
-      assert :ok = FP004Lab.close(c.subject, c.owner)
+      assert :ok = FP004Lab.close(c.subject, c.owner, c.credentials.session)
       assert {:error, :denied} = FP004Lab.history(c.subject, c.credentials)
       assert {:ok, receipt} = FP004Lab.recovery_receipt(c.subject, c.owner, true)
       assert {:ok, session} = FP004Lab.recover(c.subject, c.owner, receipt)
       assert {:error, :denied} = FP004Lab.history(c.subject, c.credentials)
       assert {:ok, [_]} = FP004Lab.history(c.subject, %{c.credentials | session: session})
-      assert :ok = FP004Lab.close(c.subject, c.owner)
+      assert :ok = FP004Lab.close(c.subject, c.owner, session)
       assert {:ok, pending} = FP004Lab.recovery_receipt(c.subject, c.owner, true)
       authority = authority(c)
 
@@ -134,20 +134,22 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
       assert {:error, :denied} = FP004Lab.recover(c.subject, c.owner, pending)
     end
 
-    test "the same owner closure is denied while closed and accepted again after recovery", c do
-      close = fn -> FP004Lab.close(c.subject, c.owner) end
+    test "delayed closure cannot close a recovered session", c do
+      close = fn -> FP004Lab.close(c.subject, c.owner, c.credentials.session) end
       assert :ok = close.()
       assert {:ok, receipt} = FP004Lab.recovery_receipt(c.subject, c.owner, true)
       assert {:error, :denied} = close.()
       assert {:ok, session} = FP004Lab.recover(c.subject, c.owner, receipt)
 
-      assert :ok = close.()
+      assert {:error, :denied} = close.()
+      assert {:ok, []} = FP004Lab.history(c.subject, %{c.credentials | session: session})
+      assert :ok = FP004Lab.close(c.subject, c.owner, session)
       assert {:error, :denied} = FP004Lab.history(c.subject, %{c.credentials | session: session})
       assert {:error, :denied} = FP004Lab.recover(c.subject, c.owner, receipt)
     end
 
     test "suppression prevents recovery", c do
-      assert :ok = FP004Lab.close(c.subject, c.owner)
+      assert :ok = FP004Lab.close(c.subject, c.owner, c.credentials.session)
       assert {:ok, receipt} = FP004Lab.recovery_receipt(c.subject, c.owner, true)
       assert :ok = FP004Lab.suppress(c.subject, c.owner)
       assert {:error, :denied} = FP004Lab.recover(c.subject, c.owner, receipt)
@@ -155,17 +157,18 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
 
     test "only the latest receipt on this owner's closed subject can rotate the session", c do
       other = Ecto.UUID.generate()
+      other_session = Ecto.UUID.generate()
 
       :ok =
         FP004Lab.register(
           other,
-          Ecto.UUID.generate(),
+          other_session,
           c.credentials.right,
           c.credentials.purpose,
           c.owner
         )
 
-      :ok = FP004Lab.close(other, c.owner)
+      :ok = FP004Lab.close(other, c.owner, other_session)
       {:ok, foreign} = FP004Lab.recovery_receipt(other, c.owner, true)
       first = close_with_receipt(c)
       {:ok, latest} = FP004Lab.recovery_receipt(c.subject, c.owner, true)
@@ -317,7 +320,7 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
       {:ok, session} = FP004Lab.recover(c.subject, c.owner, receipt)
       {:ok, approval} = FP004Lab.review_empty(c.subject, c.owner)
       :ok = FP004Lab.apply_empty(c.subject, c.owner, approval)
-      assert {:error, :denied} = FP004Lab.close(c.subject, c.owner)
+      assert {:error, :denied} = FP004Lab.close(c.subject, c.owner, session)
       assert {:error, :denied} = FP004Lab.recovery_receipt(c.subject, c.owner, true)
       assert {:error, :denied} = FP004Lab.recover(c.subject, c.owner, receipt)
       assert authority(c).session_id == session
@@ -348,7 +351,7 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
     end
 
     defp close_with_receipt(c) do
-      :ok = FP004Lab.close(c.subject, c.owner)
+      :ok = FP004Lab.close(c.subject, c.owner, c.credentials.session)
       {:ok, receipt} = FP004Lab.recovery_receipt(c.subject, c.owner, true)
       receipt
     end
@@ -362,7 +365,7 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
       Sandbox.unboxed_run(Repo, fn ->
         for closure_first <- [true, false] do
           c = FP004Lab.Fixture.subject()
-          close = fn -> FP004Lab.close(c.subject, c.owner) end
+          close = fn -> FP004Lab.close(c.subject, c.owner, c.credentials.session) end
           withdraw = fn -> FP004Lab.withdraw(c.subject, c.owner, c.credentials.purpose) end
           {first, second} = if closure_first, do: {close, withdraw}, else: {withdraw, close}
           assert {:ok, :ok} = OrderedRace.run(Authority, first, second)
