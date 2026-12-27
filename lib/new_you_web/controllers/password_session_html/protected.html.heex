@@ -48,6 +48,11 @@
     <p id="member-reference-copy-status" role="status" class="text-design-body-sm"></p>
   </div>
   <a
+    :if={@account_navigation}
+    href={"/account/profile?locale=#{@locale}"}
+    class="min-h-11 w-fit content-center text-design-body-sm underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-design-primary"
+  >{@account_navigation.workspace}</a>
+  <a
     :if={@email_change_copy}
     href={"/primary-email-change?locale=#{@locale}"}
     class="min-h-11 w-fit content-center text-design-body-sm underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-design-primary"

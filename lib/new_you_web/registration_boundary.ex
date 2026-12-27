@@ -68,8 +68,38 @@ defmodule NewYouWeb.RegistrationBoundary do
   end
 
   if Mix.env() == :test do
+    # Check the original method before Plug.Head rewrites it to GET. Prefetch
+    # must not count as intentional Session activity.
+    def call(%{request_path: "/account/" <> _} = conn, _opts) do
+      conn =
+        conn
+        |> Plug.Conn.put_resp_header("cache-control", "no-store")
+        |> Plug.Conn.put_resp_header("referrer-policy", "no-referrer")
+        |> Plug.Conn.put_resp_header(
+          "content-security-policy",
+          "default-src 'none'; style-src 'self'; font-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'"
+        )
+
+      if conn.method == "GET" and conn.request_path in ["/account/profile", "/account/security"] and
+           conn.query_string in ["locale=en", "locale=af"] and
+           Enum.all?(
+             ["purpose", "sec-purpose", "x-moz"],
+             &(Plug.Conn.get_req_header(conn, &1) == [])
+           ) do
+        NewYou.Repo.without_query_telemetry(fn ->
+          dispatch_browser_request(conn, :show, NewYouWeb.AccountWorkspaceController)
+        end)
+      else
+        fail_closed_response(conn, 404)
+      end
+      |> scrub_support_response()
+    end
+
     def call(%{path_info: ["operations", "methodology" | _]} = conn, opts),
       do: protected_form(conn, opts, "/operations/methodology", 8192)
+
+    def call(%{path_info: ["participant" | _]} = conn, opts),
+      do: protective_participant_request(conn, opts)
 
     def call(%{path_info: ["temperament" | _]} = conn, opts),
       do: protected_form(conn, opts, "/temperament", 1_000_000)
@@ -78,6 +108,50 @@ defmodule NewYouWeb.RegistrationBoundary do
   def call(conn, opts), do: parse_and_dispatch(conn, opts)
 
   if Mix.env() == :test do
+    defp protective_participant_request(conn, opts) do
+      conn =
+        conn
+        |> Plug.Conn.put_resp_header("cache-control", "private, no-store")
+        |> Plug.Conn.put_resp_header("referrer-policy", "no-referrer")
+
+      # This read-only surface accepts no body. Keep the advanced connection on
+      # rejection too, as the HTTP adapter returns it with request-stop metadata.
+      response =
+        case Plug.Conn.read_body(conn, length: 2048) do
+          {:ok, "", conn} when conn.method in ["GET", "HEAD"] and conn.query_string == "" ->
+            NewYou.Repo.without_query_telemetry(fn -> parse_and_dispatch(conn, opts) end)
+
+          {:ok, _, conn} ->
+            fail_closed_response(conn, 404)
+
+          {:more, _, conn} ->
+            fail_closed_response(conn, 413)
+
+          {:error, _} ->
+            fail_closed_response(conn, 400)
+        end
+
+      # Send the real response first. Only a successful mount needs projected
+      # session data for LiveView. Diagnostics on rejected paths use a fixed label.
+      scrubbed = scrub_support_response(response)
+
+      case response do
+        %{status: 200, assigns: %{live_module: NewYouWeb.AssessmentJourneyLive}} ->
+          %{
+            scrubbed
+            | assigns: %{live_module: NewYouWeb.AssessmentJourneyLive},
+              private: %{
+                phoenix_endpoint: NewYouWeb.Endpoint,
+                plug_session: NewYouWeb.PricingTransport.project(Plug.Conn.get_session(response)),
+                plug_session_fetch: :done
+              }
+          }
+
+        _ ->
+          %{scrubbed | request_path: "/participant", path_info: ["participant"]}
+      end
+    end
+
     defp protected_form(conn, opts, path, limit) do
       conn =
         conn
@@ -332,6 +406,15 @@ defmodule NewYouWeb.RegistrationBoundary do
                 "/dev/design-system",
                 "/dev/design-system/preview",
                 "/dev/dashboard",
+                "/dev/operations",
+                "/dev/operations/participants",
+                "/dev/operations/health",
+                "/dev/operations/food",
+                "/dev/operations/recipes",
+                "/dev/operations/nutrition",
+                "/dev/operations/plans",
+                "/dev/operations/safety",
+                "/dev/operations/care",
                 "/dev/frames",
                 "/dev/frames/preview"
               ] do
@@ -378,6 +461,19 @@ defmodule NewYouWeb.RegistrationBoundary do
       conn
       |> Plug.Conn.assign(:page_language, locale)
       |> dispatch_browser_request(action, NewYouWeb.DeclaredProfileController)
+    end
+
+    defp dispatch(
+           %Plug.Conn{
+             method: "GET",
+             request_path: "/participant/" <> <<locale::binary-size(2), rest::binary>>,
+             query_string: ""
+           } = conn,
+           _
+         )
+         when locale in ["en", "af"] and rest in ["", "/assessment"] do
+      view = if rest == "", do: "home", else: "assessment"
+      dispatch_browser_request(conn, {locale, view}, NewYouWeb.AssessmentJourneyTransport)
     end
 
     defp dispatch(

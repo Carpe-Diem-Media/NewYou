@@ -9,6 +9,11 @@ import shutil
 import subprocess
 import tempfile
 
+if __package__:
+    from . import ci_pair
+else:  # The historical generate/check CLI also supports python tools/knowledge_capture.py.
+    import ci_pair
+
 ROOT = Path(__file__).resolve().parents[1]
 HELPER = Path(__file__).with_name('knowledge_symbols.exs')
 HISTORY = 'docs/development/knowledge/history'
@@ -205,14 +210,25 @@ def _tickets(tickets):
     return sorted(set(tickets))
 
 
-def parser_needed(repo, metadata):
-    changed = metadata.get('changed_files', metadata.get('files', []))
-    if not isinstance(changed, list):
-        changed = []
-    if not changed:
+def parser_needed(repo, metadata, *, integration=False):
+    if integration:
+        # Smoke runs independently of routing. It can only select/skip parser
+        # tests from the same immutable checkout identity used by that route;
+        # it neither issues a pair receipt nor certifies live named refs here.
+        try:
+            pair = ci_pair.snapshot(metadata, os.environ, ci_pair.checkout(repo))
+        except (KeyError, TypeError, ValueError, OSError, subprocess.CalledProcessError):
+            return True
+        base_sha, head_sha = pair['base'], pair['head']
+        changed = []  # An advertised file list cannot override the checked pair.
+    else:
         pr_event = metadata.get('pull_request') or metadata
         base_sha = (pr_event.get('base') or {}).get('sha')
         head_sha = (pr_event.get('head') or {}).get('sha')
+        changed = metadata.get('changed_files', metadata.get('files', []))
+        if not isinstance(changed, list):
+            changed = []
+    if not changed:
         if base_sha and head_sha:
             try:
                 merge_base = _merge_base(repo, base_sha, head_sha)
@@ -373,9 +389,10 @@ def snapshot(repo, metadata, output, summary):
     record = extract(repo, base, head, pr, (), metadata, exclude_own_history=False)
     record.pop('tickets')
     record['head_sha'] = head
+    record['comparison_source'] = 'informational-pr-event-range'
     destinations[0].write_text(json.dumps(record, indent=2, sort_keys=True) + '\n')
     lines = ['## Informational PR knowledge snapshot', '',
-             f"PR #{pr}: `{head}` against base `{base}` (merge base `{record['range_base_sha']}`).",
+             f"PR #{pr}: `{head}` against event-reported base `{base}` (merge base `{record['range_base_sha']}`).",
              f"{len(record['files'])} changed files, {len(record['symbols'])} declaration changes, "
              f"{len(record['tests'])} test paths, {len(record['migrations'])} migration paths.", '']
     for item in record['files'][:30]:
@@ -383,7 +400,7 @@ def snapshot(repo, metadata, output, summary):
         lines.append(f"- {item['status']}: `{path}`")
     if len(record['files']) > 30:
         lines.append(f"- ... {len(record['files']) - 30} more files in the artifact")
-    lines.append('\nInformational only; GitHub and reviewed source remain authoritative.\n')
+    lines.append('\nEvent-range information only, not the tested integration pair or merge evidence.\n')
     with destinations[1].open('a') as stream:
         stream.write('\n'.join(lines))
     return record
@@ -559,6 +576,7 @@ def main():
     needs = sub.add_parser('needs-parser')
     needs.add_argument('--metadata-json', required=True)
     needs.add_argument('--github-output')
+    needs.add_argument('--integration-checkout', action='store_true')
     snap = sub.add_parser('snapshot')
     snap.add_argument('--metadata-json', required=True)
     snap.add_argument('--output', required=True)
@@ -591,7 +609,7 @@ def main():
         result = generate(args.repo, base, head or 'HEAD', pr, args.ticket, metadata, args.command == 'check')
     elif args.command == 'needs-parser':
         metadata = _loads(Path(args.metadata_json).read_text())
-        parser_required = parser_needed(args.repo, metadata)
+        parser_required = parser_needed(args.repo, metadata, integration=args.integration_checkout)
         line = f'parser_required={str(parser_required).lower()}\n'
         github_output = args.github_output or os.environ.get('GITHUB_OUTPUT')
         if github_output:

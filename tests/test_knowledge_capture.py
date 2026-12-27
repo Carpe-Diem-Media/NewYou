@@ -1,4 +1,5 @@
 import json
+import os
 import subprocess
 import tempfile
 import unittest
@@ -46,10 +47,12 @@ class KnowledgeCaptureTests(unittest.TestCase):
             out, summary = Path(output) / 'snapshot.json', Path(output) / 'summary.md'
             first = capture.snapshot(self.repo, self.event(common, head), out, summary)
             self.assertEqual(first['head_sha'], head)
+            self.assertEqual(first['comparison_source'], 'informational-pr-event-range')
             self.assertEqual(first['range_base_sha'], common)
             self.assertNotIn('tickets', first)
             self.assertEqual(json.loads(out.read_text()), first)
-            self.assertIn('Informational', summary.read_text())
+            self.assertIn('event-reported base', summary.read_text())
+            self.assertIn('not the tested integration', summary.read_text())
             self.git('checkout', '-q', main)
             (self.repo / 'main.txt').write_text('main')
             base = self.commit('advance main')
@@ -78,6 +81,46 @@ class KnowledgeCaptureTests(unittest.TestCase):
             self.assertEqual(self.git('rev-parse', 'HEAD'), merged)
             with self.assertRaises(ValueError):
                 capture.snapshot(self.repo, self.event(next_base, merged), self.repo / 'bad.json', summary)
+
+    def test_mandatory_parser_uses_the_immutable_merge_checkout_not_stale_event_range(self):
+        (self.repo / 'base.md').write_text('base')
+        common = self.commit('base')
+        original = self.git('branch', '--show-current')
+        self.git('checkout', '-qb', 'feature')
+        (self.repo / 'lib' / 'change.ex').write_text('defmodule Change do\nend\n')
+        advertised = self.commit('source already present at advertised tip')
+        (self.repo / 'readme.md').write_text('doc')
+        head = self.commit('feature docs')
+        self.git('checkout', '-q', original)
+        (self.repo / 'other.md').write_text('target')
+        target = self.commit('actual target')
+        self.git('merge', '--no-ff', '-qm', 'integration', 'feature')
+        merge = self.git('rev-parse', 'HEAD')
+
+        def mandatory(event_base, event_head, action_sha, **metadata):
+            msg = self.event(event_base, event_head)
+            name = msg['repository']['full_name']
+            for side, ref in [('base', original), ('head', 'feature')]:
+                msg['pull_request'][side].update(ref=ref, repo={'id': 2, 'full_name': name})
+            env = dict(GITHUB_REPOSITORY=name, GITHUB_REPOSITORY_ID='2', GITHUB_EVENT_NAME='pull_request',
+                       GITHUB_REF='refs/pull/224/merge', GITHUB_SHA=action_sha, GITHUB_RUN_ID='3',
+                       GITHUB_RUN_ATTEMPT='1')
+            with patch.dict(os.environ, env):
+                return capture.parser_needed(self.repo, {**msg, **metadata}, integration=True)
+
+        self.assertFalse(capture.parser_needed(self.repo, self.event(advertised, head)))
+        self.assertTrue(mandatory(advertised, head, merge))
+        self.assertTrue(mandatory(target, head, merge, files=['readme.md']))
+        self.assertTrue(mandatory(target, head, common))  # unverifiable checkout: never skip
+        self.assertTrue(capture.parser_needed(self.repo, {}, integration=True))
+
+        self.git('checkout', '-qb', 'docs', head)
+        (self.repo / 'guide.md').write_text('more')
+        docs = self.commit('docs')
+        self.git('checkout', '-q', 'feature')
+        self.git('merge', '--no-ff', '-qm', 'docs integration', 'docs')
+        self.assertTrue(capture.parser_needed(self.repo, self.event(common, docs)))
+        self.assertFalse(mandatory(common, docs, self.git('rev-parse', 'HEAD'), files=['lib/change.ex']))
 
     def test_snapshot_rejects_invalid_event_identity(self):
         (self.repo / 'base.txt').write_text('base')

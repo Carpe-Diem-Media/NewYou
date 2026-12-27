@@ -1,7 +1,8 @@
 if Mix.env() == :test do
   defmodule NewYou.Temperament.Progress do
     @moduledoc false
-    alias NewYou.{Entitlements, Temperament.Candidate}
+    alias NewYou.Entitlements
+    alias NewYou.Temperament.{Candidate, PresentedQuestions}
     @denied {:error, :unavailable}
 
     def valid?(%{binding: binding, locale: locale, revision: n, change: change} = input)
@@ -26,6 +27,15 @@ if Mix.env() == :test do
         :binding,
         binding
       )
+    end
+
+    def presentation(row, binding) do
+      with {:ok, candidate} <- Ash.get(Candidate, row.candidate_id, authorize?: false),
+           true <- candidate.id == binding.id and candidate.digest == binding.digest do
+        PresentedQuestions.render(candidate.subject, binding, row.locale)
+      else
+        _ -> @denied
+      end
     end
 
     def save(row, right, binding, input, at) do

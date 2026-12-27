@@ -216,6 +216,29 @@ defmodule NewYou.Entitlements do
       end
     end
 
+    @doc """
+    Locate exactly one held TEST Assessment purchase for the current recipient.
+    This selection does not grant exercise authority: the attempt owner must
+    still verify the exact original component under its source lock.
+    """
+    @spec assessment_purchase(map()) :: {:ok, Ecto.UUID.t()} | {:error, :rights_unavailable}
+    def assessment_purchase(credentials) do
+      with {:ok, %{account_id: id}} <- Identity.authorize_canonical_session(credentials),
+           {:ok, true} <- scope_visible?(id),
+           {:ok, [%{purchase_id: purchase}]} <-
+             PlanRight
+             |> Ash.Query.filter(
+               recipient_id == ^id and component == :assessment and state == :held_unconsumed
+             )
+             |> Ash.Query.select([:purchase_id])
+             |> Ash.Query.limit(2)
+             |> Ash.read(authorize?: false) do
+        {:ok, purchase}
+      else
+        _ -> {:error, :rights_unavailable}
+      end
+    end
+
     @doc "Return the exercisable Plan recipient under the caller’s TEST transaction."
     @spec locked_declaration_recipient(Ecto.UUID.t()) ::
             {:ok, Ecto.UUID.t()} | {:error, :rights_unavailable}
