@@ -131,6 +131,21 @@ defmodule FP005Lab.Workspace do
 
   defp fact(kind, request, id), do: %{kind: kind, request: request, id: id, day: Date.utc_today()}
 
+  @doc "Recovers the original receipt after a lost reply, subject to current access."
+  @spec recover(map(), String.t()) :: {:ok, map()} | {:error, atom()}
+  def recover(ctx, request) do
+    WorkspaceStore.run(ctx, :read, fn
+      %{request: ^request, entitlement: {:consumed, id}} = s, _
+      when s.status in [:delivered, :active, :paused] ->
+        with :ok <- eligible(s, ctx, :purchased) do
+          {:ok, %{request_id: request, receipt_id: id, plan: List.last(s.history)}}
+        end
+
+      _, _ ->
+        {:error, :denied}
+    end)
+  end
+
   def view(ctx, :commerce) do
     WorkspaceStore.run(ctx, :read, fn s, v ->
       {:ok,
@@ -148,6 +163,7 @@ defmodule FP005Lab.Workspace do
     WorkspaceStore.run(ctx, :read, fn s, v ->
       base = %{
         role: :participant,
+        request: s.request,
         version: v,
         locale: s.locale,
         unit: s.unit,
@@ -440,7 +456,8 @@ defmodule FP005Lab.Workspace do
              {ctx.subject, ctx.health.right, ctx.grant, s.decision,
               hash({s.request, s.basis, delivery.plan})}
            ),
-         {:ok, life} <- Lifecycle.new(Map.put(delivery, :receipt_id, id)) do
+         {:ok, life} <- Lifecycle.new(Map.put(delivery, :receipt_id, id)),
+         :ok <- NewYou.Entitlements.LabFulfilment.consume(ctx, s, id, delivery.plan) do
       {:ok,
        %{
          s
