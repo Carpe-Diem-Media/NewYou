@@ -29,6 +29,18 @@ def _route(paths: list[str]) -> dict[str, bool]:
 class ApplicationAndEngineeringRoutingTests(unittest.TestCase):
     """Application and engineering changes retain the fast route."""
 
+    def test_acer_pilot_cannot_dispatch_from_a_push_or_run_recovery_on_acer(self):
+        caller = (WORKFLOWS / "acer-benchmark.yml").read_text()
+        self.assertIn("on:\n  workflow_call:", caller)
+        self.assertNotIn("  pull_request:", caller)
+        self.assertIn("github.event_name == 'pull_request'", caller)
+        pilot = (WORKFLOWS / "acer-application.yml").read_text()
+        shards = pilot.split("  shards:\n", 1)[1].split("  coverage:\n", 1)[0]
+        self.assertIn("runs-on: ubuntu-latest", shards)
+        self.assertIn("uses: ./.github/actions/application-test-setup", shards)
+        self.assertIn("matrix: ${{ fromJSON(needs.discover.outputs.matrix) }}", shards)
+        self.assertIn('tools.exunit_ci execute application-evidence "$SEED" "$FILES"', shards)
+
     def test_application_ci_builds_browser_assets_before_fast_gate(self):
         workflow = (WORKFLOWS / 'application-ci.yml').read_text()
         setup = (WORKFLOWS.parent / "actions/application-test-setup/action.yml").read_text()
