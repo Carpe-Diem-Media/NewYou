@@ -8,7 +8,7 @@ defmodule NewYou.FP004Lab.IntakeBrowserDraft do
   alias NewYou.FP004Lab.{Authority, FormReceipt, Intake}
 
   def read(subject, credentials) do
-    with_snapshot(subject, credentials, nil, fn history, basis, _ ->
+    with_snapshot(subject, credentials, nil, fn history, {basis, _scope}, _ ->
       with {:ok, progress} <- FP004Lab.progress(subject, credentials, :standard) do
         {:ok, Map.merge(progress, %{form_basis: basis, current_event_id: resolved_id(history)})}
       end
@@ -23,11 +23,18 @@ defmodule NewYou.FP004Lab.IntakeBrowserDraft do
   end
 
   def save(subject, credentials, operation, value, expected) do
-    with_snapshot(subject, credentials, operation, fn history, basis, reserved? ->
-      receipt = FormReceipt.for_operation(subject, operation)
+    with_snapshot(subject, credentials, operation, fn history, {basis, scope}, reserved? ->
+      receipt = FormReceipt.for_operation(subject, operation) |> Ash.read_one(authorize?: false)
 
-      case command(Ash.read_one(receipt, authorize?: false), reserved?, basis, expected) do
-        :accept -> accept(subject, credentials, operation, history, value, basis)
+      # A successful edit advances history. Replay checks the original form
+      # against current authority without requiring the old history to be current.
+      receipt_basis =
+        :sha256
+        |> :crypto.hash(:erlang.term_to_binary({scope, expected}))
+        |> Base.url_encode64(padding: false)
+
+      case command(receipt, reserved?, basis == expected, receipt_basis) do
+        :accept -> accept(subject, credentials, operation, history, value, receipt_basis)
         {:replay, id, unchanged} -> replay(history, id, value, unchanged)
         error -> error
       end
@@ -35,7 +42,7 @@ defmodule NewYou.FP004Lab.IntakeBrowserDraft do
   end
 
   defp command({:ok, nil}, true, _, _), do: {:error, :replay_mismatch}
-  defp command({:ok, nil}, false, basis, basis), do: :accept
+  defp command({:ok, nil}, false, true, _), do: :accept
   defp command({:ok, nil}, false, _, _), do: {:error, :invalid_lineage}
 
   defp command({:ok, %{basis: basis, event_id: id, unchanged: noop}}, _, _, basis),
