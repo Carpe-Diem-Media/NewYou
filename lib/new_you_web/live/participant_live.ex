@@ -31,11 +31,17 @@ defmodule NewYouWeb.ParticipantLive do
   end
 
   @impl true
-  def handle_params(_, _, socket), do: {:noreply, assign(socket, detail: nil)}
+  def handle_params(_, _, socket) do
+    title = page_title(socket.assigns.live_action, socket.assigns.language)
+    {:noreply, assign(socket, detail: nil, page_title: title)}
+  end
 
   @impl true
-  def handle_event("language", _, socket),
-    do: {:noreply, update(socket, :language, &translate(&1, "af", "en"))}
+  def handle_event("language", _, socket) do
+    language = translate(socket.assigns.language, "af", "en")
+    title = page_title(socket.assigns.live_action, language)
+    {:noreply, assign(socket, language: language, page_title: title)}
+  end
 
   def handle_event("day", %{"day" => day}, socket) when day in ~w(0 1 2 3 4 5 6),
     do: {:noreply, assign(socket, day: String.to_integer(day))}
@@ -70,6 +76,12 @@ defmodule NewYouWeb.ParticipantLive do
      end)}
   end
 
+  @doc false
+  def page_title(action, language) do
+    {^action, en, af, _icon} = List.keyfind(@pages, action, 0)
+    translate(language, en, af)
+  end
+
   defp translate("af", _, af), do: af
   defp translate(_, en, _), do: en
 
@@ -90,12 +102,10 @@ defmodule NewYouWeb.ParticipantLive do
   def render(assigns) do
     t = &translate(assigns.language, &1, &2)
     links = for {page, en, af, icon} <- @pages, do: {t.(en, af), icon, path(page)}
-    {title, _, _} = List.keyfind(links, path(assigns.live_action), 2)
 
     assigns =
       assign(assigns,
         t: t,
-        title: title,
         links: links,
         days: t.(@days, @dae),
         menu: menu(t, assigns.day)
@@ -104,13 +114,15 @@ defmodule NewYouWeb.ParticipantLive do
     ~H"""
     <div
       id="dashboard-preview"
+      lang={@language}
+      phx-hook=".ParticipantLanguage"
       data-live-socket="/dev/design-system/live"
       data-live-url={path(@live_action)}
     >
       <.shell
         patch_links
         workspace={@t.("My wellness", "My welstand")}
-        title={@title}
+        title={@page_title}
         links={@links}
         language={@language}
       >
@@ -345,6 +357,12 @@ defmodule NewYouWeb.ParticipantLive do
           </p>
         </.drawer>
       </.shell>
+      <script :type={Phoenix.LiveView.ColocatedHook} name=".ParticipantLanguage">
+        export default {
+          mounted() { document.documentElement.lang = this.el.lang },
+          updated() { document.documentElement.lang = this.el.lang },
+        }
+      </script>
     </div>
     """
   end

@@ -8,7 +8,7 @@ defmodule NewYouWeb.DesignSystemBoundary do
   # The real request sends the response but never enters a LiveView socket.
   @spec render(Plug.Conn.t()) :: Plug.Conn.t()
   def render(conn) do
-    %{phoenix_live_view: {view, _action, options, live_session}} =
+    %{phoenix_live_view: {view, action, options, live_session}} =
       Phoenix.Router.route_info(Router, "GET", conn.request_path, conn.host)
 
     {title, params} =
@@ -21,7 +21,7 @@ defmodule NewYouWeb.DesignSystemBoundary do
           {"Operations preview", %{}}
 
         NewYouWeb.ParticipantLive ->
-          {"Participant preview", %{}}
+          {NewYouWeb.ParticipantLive.page_title(action, "en"), %{}}
 
         NewYouWeb.DashboardLive ->
           {"Dashboard preview", %{}}
