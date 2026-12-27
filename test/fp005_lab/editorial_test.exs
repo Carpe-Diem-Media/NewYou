@@ -45,6 +45,12 @@ defmodule FP005Lab.EditorialTest do
     assert published.current.shared == "shared-2"
     assert [%{shared: ^current, current: false}] = published.history
     assert {:ok, ^published} = Editorial.execute(published, 20)
+
+    assert {:error, :ineligible} =
+             Editorial.schedule(published, current, "shared-2", 30, @publisher)
+
+    assert {:ok, pin} = ContentCompatibility.pin(state.current)
+    assert {:ok, ^pin} = ContentCompatibility.reconstruct(pin, published.history)
   end
 
   test "revoking a published locale blocks current use without erasing the pinned identity" do
