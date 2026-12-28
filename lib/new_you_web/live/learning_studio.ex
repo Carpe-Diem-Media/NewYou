@@ -1,6 +1,6 @@
 defmodule NewYouWeb.LearningStudio do
   use NewYouWeb, :html
-  alias NewYou.Learning.Editor
+  alias NewYou.Learning.{Course, Editor}
   import NewYou.Learning.Text, only: [t: 3]
 
   @labels %{
@@ -73,12 +73,15 @@ defmodule NewYouWeb.LearningStudio do
 
   def editor(assigns) do
     {item, kind, topic} = Editor.selection(assigns.course, assigns.ui)
+    drafts = Editor.drafts(assigns.course, Map.get(assigns, :courses, []))
 
     assigns =
       assign(assigns,
         item: item,
         kind: kind,
         topic: topic,
+        drafts: drafts,
+        questions: Editor.questions(drafts),
         fields: form_values(item, assigns.ui["pending"])
       )
 
@@ -91,15 +94,22 @@ defmodule NewYouWeb.LearningStudio do
             "Creator Studio",
             "Skepperstudio"
           )}</button>
-          <h1>{@course["title"]}</h1>
+          <h2 class="studio-title">{@course["title"]}</h2>
         </div>
         <div class="learn-row">
+          <button class="learn-secondary" phx-click="schedule">{t(
+            @lang,
+            "Schedule & review",
+            "Skedule en hersiening"
+          )}</button>
           <button class="learn-secondary" phx-click="preview">{t(@lang, "Preview", "Voorskou")}</button>
           <button class="learn-btn" phx-click="publish">{t(@lang, "Publish", "Publiseer")}</button>
         </div>
       </header>
       <div class="studio-grid">
         <nav
+          id="learning-outline"
+          phx-hook="LearningOutline"
           class="learn-card studio-outline"
           aria-label={t(@lang, "Course outline", "Kursusraamwerk")}
         >
@@ -112,30 +122,73 @@ defmodule NewYouWeb.LearningStudio do
           >
             <.icon name="hero-cog-6-tooth" class="size-5" /> {label(@lang, "course")}
           </button>
-          <section :for={mod <- @course["modules"]}>
-            <.row item={mod} items={@course["modules"]} selected={@item} lang={@lang} />
-            <div class="studio-indent">
-              <div :for={lesson <- mod["lessons"]}>
-                <.row item={lesson} items={mod["lessons"]} selected={@item} lang={@lang} />
-                <div class="studio-indent">
+          <section :for={mod <- @course["modules"]} id={"studio-module-#{mod["id"]}"}>
+            <.row
+              item={mod}
+              items={@course["modules"]}
+              selected={@item}
+              lang={@lang}
+              kind="modules"
+              parent={@course}
+              destinations={[]}
+            />
+            <details
+              class="studio-section"
+              open={mod == hd(@course["modules"]) || selected_module?(mod, @item, @topic)}
+            >
+              <summary>{t(@lang, "Lessons", "Lesse")} ({length(mod["lessons"])})</summary>
+              <div
+                :for={lesson <- mod["lessons"]}
+                class="studio-indent"
+                id={"studio-lesson-#{lesson["id"]}"}
+              >
+                <.row
+                  item={lesson}
+                  items={mod["lessons"]}
+                  selected={@item}
+                  lang={@lang}
+                  kind="lessons"
+                  parent={mod}
+                  destinations={
+                    if @item == lesson, do: List.delete(@course["modules"], mod), else: []
+                  }
+                />
+                <details class="studio-section" open={@topic in lesson["topics"]}>
+                  <summary>{t(@lang, "Topics", "Onderwerpe")} ({length(lesson["topics"])})</summary>
                   <.row
                     :for={topic <- lesson["topics"]}
                     item={topic}
                     items={lesson["topics"]}
                     selected={@item}
                     lang={@lang}
+                    kind="topics"
+                    parent={lesson}
+                    destinations={
+                      if @item == topic, do: List.delete(Course.lessons(@course), lesson), else: []
+                    }
                   />
                   <.add parent={lesson} text={t(@lang, "Topic", "Onderwerp")} />
-                </div>
+                </details>
               </div>
               <.add parent={mod} text={t(@lang, "Lesson", "Les")} />
-            </div>
+            </details>
           </section>
           <.add parent={@course} text={t(@lang, "Module", "Module")} />
         </nav>
         <div class="learn-stack">
           <div class="learn-card learn-stack">
             <p class="learn-kicker">{label(@lang, @item["type"] || @kind)}</p>
+            <span
+              :if={@ui["saved"] && !@ui["pending"] && !@error}
+              id="studio-saved"
+              class="learn-muted"
+              role="status"
+            >
+              {t(@lang, "Draft saved", "Konsep gestoor")}
+            </span>
+            <span :if={@ui["pending"] && !@error} class="learn-muted" role="status">
+              {t(@lang, "Saving changes…", "Stoor tans wysigings…")}
+            </span>
             <form
               id={"studio-form-#{@item["id"]}-#{@ui["reset"] || 0}"}
               phx-change="editor-input"
@@ -157,8 +210,19 @@ defmodule NewYouWeb.LearningStudio do
                   <label class="learn-field">{t(@lang, "Cover image URL", "Voorbladbeeld se URL")}<input
                     required
                     name="cover"
+                    list="studio-cover-options"
                     value={@fields["cover"]}
                   /></label>
+                  <datalist id="studio-cover-options">
+                    <option :for={url <- Editor.media_urls(@drafts, "image")} value={url} />
+                  </datalist>
+                  <p class="learn-muted">
+                    {t(
+                      @lang,
+                      "Choose a suggested URL or enter your own.",
+                      "Kies ’n voorgestelde URL of voer jou eie in."
+                    )}
+                  </p>
                   <.choice
                     lang={@lang}
                     name="mode"
@@ -197,7 +261,7 @@ defmodule NewYouWeb.LearningStudio do
                     value={@fields["day"]}
                   /></label>
                 <% "blocks" -> %>
-                  <.block_fields item={@fields} lang={@lang} />
+                  <.block_fields item={@fields} lang={@lang} drafts={@drafts} />
                 <% _ -> %>
               <% end %>
               <div class="studio-bar">
@@ -246,6 +310,9 @@ defmodule NewYouWeb.LearningStudio do
               items={@topic["blocks"]}
               selected={@item}
               lang={@lang}
+              kind="blocks"
+              parent={@topic}
+              destinations={[]}
             />
           </section>
         </div>
@@ -272,6 +339,29 @@ defmodule NewYouWeb.LearningStudio do
               <span aria-hidden="true">+</span> {label(@lang, type)}
             </button>
           </div>
+          <details :if={@topic} class="studio-reuse">
+            <summary>{t(@lang, "Reuse a quiz question", "Hergebruik ’n vasvravraag")}</summary>
+            <p :if={@questions == []} class="learn-muted">
+              {t(
+                @lang,
+                "No quiz questions in drafts yet.",
+                "Daar is nog geen vasvravrae in konsepte nie."
+              )}
+            </p>
+            <div :for={{source, question} <- @questions} class="studio-reuse-item">
+              <span>{source["title"]} · {if question["title"] == "",
+                do: question["body"],
+                else: question["title"]}</span>
+              <button
+                type="button"
+                class="studio-link"
+                phx-click="reuse-question"
+                phx-value-topic_id={@topic["id"]}
+                phx-value-source_course_id={source["id"]}
+                phx-value-source_block_id={question["id"]}
+              >{t(@lang, "Copy", "Kopieer")}</button>
+            </div>
+          </details>
         </aside>
       </div>
     </div>
@@ -297,6 +387,10 @@ defmodule NewYouWeb.LearningStudio do
     """
   end
 
+  defp selected_module?(mod, item, topic) do
+    mod == item or Enum.any?(mod["lessons"], &(&1 == item or topic in &1["topics"]))
+  end
+
   defp row(assigns) do
     assigns =
       assign(
@@ -309,7 +403,21 @@ defmodule NewYouWeb.LearningStudio do
       )
 
     ~H"""
-    <div class="studio-row" id={"studio-row-" <> @item["id"]}>
+    <div
+      class="studio-row"
+      id={"studio-row-" <> @item["id"]}
+      data-outline-kind={@kind}
+      data-outline-id={@item["id"]}
+      data-outline-parent={@parent["id"]}
+      data-outline-position={Enum.find_index(@items, &(&1["id"] == @item["id"]))}
+    >
+      <span
+        :if={@kind != "blocks"}
+        class="studio-drag"
+        data-outline-handle
+        aria-hidden="true"
+        title={t(@lang, "Drag to reorder", "Sleep om te herrangskik")}
+      >⋮⋮</span>
       <button
         class="studio-select"
         aria-current={@item["id"] == @selected["id"] && "true"}
@@ -319,18 +427,40 @@ defmodule NewYouWeb.LearningStudio do
         <small :if={@item["type"]}>{label(@lang, @item["type"])}</small>
         {@title}
       </button>
-      <button
-        disabled={hd(@items) == @item}
-        phx-click="editor-up"
-        phx-value-id={@item["id"]}
-        aria-label={t(@lang,"Move up: ","Skuif op: ") <> @title}
-      >↑</button>
-      <button
-        disabled={List.last(@items) == @item}
-        phx-click="editor-down"
-        phx-value-id={@item["id"]}
-        aria-label={t(@lang,"Move down: ","Skuif af: ") <> @title}
-      >↓</button>
+      <div :if={@item == @selected} class="studio-order">
+        <button
+          disabled={hd(@items) == @item}
+          phx-click="editor-up"
+          phx-value-id={@item["id"]}
+          aria-label={t(@lang,"Move up: ","Skuif op: ") <> @title}
+        >↑</button>
+        <button
+          disabled={List.last(@items) == @item}
+          phx-click="editor-down"
+          phx-value-id={@item["id"]}
+          aria-label={t(@lang,"Move down: ","Skuif af: ") <> @title}
+        >↓</button>
+        <button
+          phx-click="editor-duplicate"
+          phx-value-id={@item["id"]}
+          aria-label={t(@lang, "Duplicate: ", "Dupliseer: ") <> @title}
+        ><.icon name="hero-document-duplicate" class="size-4" /></button>
+      </div>
+      <form
+        :if={@destinations != [] && length(@items) > 1}
+        class="studio-move"
+        phx-submit="editor-move"
+      >
+        <input type="hidden" name="item_id" value={@item["id"]} />
+        <input type="hidden" name="position" value="end" />
+        <label class="sr-only" for={"destination-" <> @item["id"]}>{t(@lang, "Move to", "Skuif na")} {@title}</label>
+        <select id={"destination-" <> @item["id"]} name="target_id">
+          <option :for={destination <- @destinations} value={destination["id"]}>
+            {destination["title"]}
+          </option>
+        </select>
+        <button type="submit">{t(@lang, "Move to", "Skuif na")}</button>
+      </form>
     </div>
     """
   end
@@ -339,7 +469,15 @@ defmodule NewYouWeb.LearningStudio do
     ~H"""
     <label :if={@item["type"] in ~w(image video audio download)} class="learn-field">
       {t(@lang, "Media URL (HTTPS or /images/guide/)", "Media-URL (HTTPS of /images/guide/)")}
-      <input required name="url" value={@item["url"]} />
+      <input required name="url" list="studio-media-options" value={@item["url"]} />
+      <datalist id="studio-media-options">
+        <option :for={url <- Editor.media_urls(@drafts, @item["type"])} value={url} />
+      </datalist>
+      <small>{t(
+        @lang,
+        "Choose a suggested URL or enter your own.",
+        "Kies ’n voorgestelde URL of voer jou eie in."
+      )}</small>
     </label>
     <label class="learn-field">
       {body_label(@lang, @item["type"])}

@@ -8,6 +8,13 @@ defmodule NewYou.Learning.Course do
   def types, do: @types
   def id, do: Base.url_encode64(:crypto.strong_rand_bytes(18), padding: false)
 
+  @defaults %{
+    "pass_percent" => 100,
+    "award" => %{"title" => "", "issuer" => "", "message" => "", "template" => "classic"}
+  }
+
+  def defaults(course), do: Map.merge(@defaults, course)
+
   def new do
     %{
       "id" => id(),
@@ -19,6 +26,7 @@ defmodule NewYou.Learning.Course do
       "certificate" => false,
       "modules" => [module()]
     }
+    |> defaults()
   end
 
   def module, do: %{"id" => id(), "title" => "Untitled module", "lessons" => [lesson()]}
@@ -84,14 +92,14 @@ defmodule NewYou.Learning.Course do
       Enum.all?(lesson["topics"], fn topic -> Enum.all?(topic["blocks"], &ready_block?/1) end)
   end
 
-  defp reachable?(%{"mode" => mode, "duration" => duration}, lesson, access_days)
-       when mode in ~w(scheduled relative hybrid) do
+  def reachable?(%{"mode" => mode, "duration" => duration}, lesson, access_days)
+      when mode in ~w(scheduled relative hybrid) do
     Enum.all?([duration, access_days], &(&1 == 0 or lesson["day"] <= &1))
   end
 
-  defp reachable?(_, _, _), do: true
+  def reachable?(_, _, _), do: true
 
-  defp ready_block?(block) do
+  def ready_block?(block) do
     present?(block["body"]) and
       case block["type"] do
         "form" ->
@@ -118,13 +126,18 @@ defmodule NewYou.Learning.Course do
   def import_json(text) when is_binary(text) do
     with {:ok, course} <- Jason.decode(text),
          true <- valid?(course) do
-      {:ok, renew_ids(course, :course)}
+      {:ok, renew_ids(defaults(course), :course)}
     else
       _ -> {:error, :invalid_course}
     end
   end
 
   def import_json(_), do: {:error, :invalid_course}
+
+  defp validate(course, :course)
+       when is_map(course) and not is_map_key(course, "award") and
+              not is_map_key(course, "pass_percent"),
+       do: validate(defaults(course), :course)
 
   defp validate(map, kind) when is_map(map) do
     {keys, children, child_kind} = schema(kind)
@@ -149,7 +162,9 @@ defmodule NewYou.Learning.Course do
   end
 
   defp schema(:course),
-    do: {~w(id title summary cover mode duration certificate modules), "modules", :module}
+    do:
+      {~w(id title summary cover mode duration certificate pass_percent award modules), "modules",
+       :module}
 
   defp schema(:module), do: {~w(id title lessons), "lessons", :lesson}
   defp schema(:lesson), do: {~w(id title day layout topics), "topics", :topic}
@@ -163,7 +178,8 @@ defmodule NewYou.Learning.Course do
   defp fields_for?(m, :course),
     do:
       is_binary(m["summary"]) and safe_url?(m["cover"]) and m["mode"] in @modes and
-        is_integer(m["duration"]) and m["duration"] >= 0 and is_boolean(m["certificate"])
+        is_integer(m["duration"]) and m["duration"] >= 0 and is_boolean(m["certificate"]) and
+        m["pass_percent"] in 1..100 and valid_award?(m["award"])
 
   defp fields_for?(_, :module), do: true
 
@@ -177,6 +193,15 @@ defmodule NewYou.Learning.Course do
       m["type"] in @types and is_binary(m["body"]) and safe_url?(m["url"]) and
         is_list(m["options"]) and Enum.all?(m["options"], &is_binary/1) and
         is_integer(m["answer"]) and m["answer"] >= 0 and is_binary(m["feedback"])
+
+  defp valid_award?(%{"template" => template} = award) do
+    map_size(award) == 4 and template in ~w(classic modern) and
+      Enum.all?([{"title", 100}, {"issuer", 100}, {"message", 300}], fn {key, limit} ->
+        is_binary(award[key]) and String.length(award[key]) <= limit
+      end)
+  end
+
+  defp valid_award?(_), do: false
 
   defp renew_ids(map, kind) do
     {_, children, child_kind} = schema(kind)

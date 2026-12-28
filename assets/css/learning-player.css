@@ -196,7 +196,7 @@
   border: calc(2 * var(--design-border-width)) solid var(--primary);
   border-radius: var(--radius);
   text-align: center;
-  background: var(--on-primary);
+  background: var(--surface);
 }
 .learn .learn-certificate-name {
   font-size: var(--text-heading-md);
@@ -253,4 +253,23 @@
   height: var(--space-base);
   flex-shrink: 0;
   accent-color: var(--primary);
+}
+.learn .learn-certificate[data-template="classic"] {
+  border: calc(5 * var(--design-border-width)) double var(--primary);
+  border-radius: 0;
+}
+.learn .learn-certificate-name {
+  color: var(--primary);
+  border-bottom: var(--design-border-width) solid var(--hairline);
+  padding: var(--space-sm) var(--space-lg);
+}
+.learn .learn-certificate[data-template="modern"] {
+  text-align: start;
+  justify-items: start;
+  border: var(--design-border-width) solid var(--hairline);
+  border-inline-start: var(--space-base) solid var(--primary);
+}
+.learn .learn-certificate[data-template="modern"] .learn-certificate-name {
+  padding-inline: 0;
+  border-bottom: 0;
 }

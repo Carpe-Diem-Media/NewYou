@@ -2,21 +2,29 @@ defmodule NewYouWeb.LearningManagement do
   @moduledoc false
   use NewYouWeb, :html
   alias NewYou.Learning.{Management, Progress}
-  import NewYou.Learning.Text, only: [t: 3, learner_label: 1]
+  import NewYou.Learning.Text, only: [course_label: 2, t: 3, learner_label: 1]
 
   def manage(assigns) do
     course = Enum.find(assigns.data["courses"], &(&1["id"] == assigns.ui["publish"]))
-    assigns = assign(assigns, :draft, course)
+    section = Map.get(assigns, :section, "manage")
+
+    assigns =
+      assign(assigns,
+        section: section,
+        draft: course,
+        reuse: Enum.find(assigns.data["editions"], &(&1["id"] == assigns.ui["reuse"])),
+        summaries:
+          Enum.map(assigns.data["editions"], &Management.summary(&1, assigns.data["attempts"])),
+        publishing: section in ["manage", "editions"],
+        enrolling: section in ["manage", "enrolments"]
+      )
 
     ~H"""
     <div class="learn-stack learn-management" id="learning-management">
-      <header>
-        <p class="learn-kicker">{t(@lang, "Administration", "Administrasie")}</p>
-        <h1>{t(@lang, "Editions and learners", "Uitgawes en leerders")}</h1>
-      </header>
       <p :if={@error} class="learn-error" role="alert">{error_message(@lang, @error)}</p>
       <.publication
-        :if={@draft}
+        :if={@publishing && @draft}
+        reuse={@reuse}
         draft={@draft}
         people={@data["people"]}
         person={@person}
@@ -24,20 +32,24 @@ defmodule NewYouWeb.LearningManagement do
         lang={@lang}
       />
       <form
-        :if={!@draft && @data["courses"] != []}
+        :if={@publishing && !@draft && @data["courses"] != []}
         class="learn-card learn-row"
         phx-submit="manage-publish"
       >
         <label class="learn-field">
           {t(@lang, "Course draft", "Kursuskonsep")}
           <select name="id">
-            <option :for={course <- @data["courses"]} value={course["id"]}>{course["title"]}</option>
+            <option :for={course <- @data["courses"]} value={course["id"]}>
+              {course_label(@lang, course)}
+            </option>
           </select>
         </label>
         <button class="learn-btn">{t(@lang, "New edition", "Nuwe uitgawe")}</button>
       </form>
-      <.roster people={@data["people"]} preview={@ui["preview"]} lang={@lang} />
-      <h2>{t(@lang, "Progress and submissions", "Vordering en indienings")}</h2>
+      <.roster :if={@enrolling} people={@data["people"]} preview={@ui["preview"]} lang={@lang} />
+      <h2 :if={@section == "manage"}>
+        {t(@lang, "Progress and submissions", "Vordering en indienings")}
+      </h2>
       <p :if={@data["editions"] == []} class="learn-muted">
         {t(
           @lang,
@@ -45,8 +57,74 @@ defmodule NewYouWeb.LearningManagement do
           "Publiseer ’n uitgawe om leerders se vordering hier te sien."
         )}
       </p>
-      <.report :for={edition <- @data["editions"]} edition={edition} data={@data} lang={@lang} />
+      <.comparison
+        :if={@section in ["reports", "manage"] && @summaries != []}
+        summaries={@summaries}
+        lang={@lang}
+      />
+      <form
+        :if={@enrolling && @summaries != []}
+        class="learn-manage-fields"
+        id="manage-filter"
+        phx-change="manage-filter"
+        phx-submit="manage-filter"
+      >
+        <label class="learn-field">
+          {t(@lang, "Search enrolments", "Soek inskrywings")}
+          <input type="search" name="query" phx-debounce="200" value={@ui["query"]} />
+        </label>
+        <label class="learn-field">
+          {t(@lang, "Filter learners", "Filtreer leerders")}
+          <select name="status">
+            <option :for={{key, label} <- filters(@lang)} value={key} selected={@ui["status"] == key}>
+              {label}
+            </option>
+          </select>
+        </label>
+      </form>
+      <.report
+        :for={row <- @summaries}
+        edition={row.edition}
+        row={row}
+        data={@data}
+        lang={@lang}
+        ui={@ui}
+        enrolling={@enrolling}
+        publishing={@publishing}
+        section={@section}
+      />
     </div>
+    """
+  end
+
+  defp filters(lang) do
+    [
+      {"all", t(lang, "All learners", "Alle leerders")},
+      {"active", t(lang, "Active", "Aktief")},
+      {"suspended", t(lang, "Suspended", "Opgeskort")},
+      {"completed", t(lang, "Completed", "Voltooi")}
+    ]
+  end
+
+  defp comparison(assigns) do
+    ~H"""
+    <section class="learn-card learn-stack">
+      <div class="learn-row">
+        <h2>{t(@lang, "Edition comparison", "Vergelyk uitgawes")}</h2>
+        <a
+          class="learn-secondary"
+          download="learning.csv"
+          href={"data:text/csv;charset=utf-8;base64," <> Base.encode64(Management.csv(@summaries, @lang))}
+        >
+          {t(@lang, "Download CSV", "Laai CSV af")}
+        </a>
+      </div>
+      <div :for={row <- @summaries} class="learn-manage-comparison">
+        <strong>{row.edition["name"]} · v{row.edition["version"]}</strong>
+        <progress class="learn-progress" value={row.rate} max="100" aria-label={row.edition["name"]}>{row.rate}%</progress>
+        <span>{row.completed}/{row.enrolled} {t(@lang, "completed", "voltooi")} · {row.rate}%</span>
+      </div>
+    </section>
     """
   end
 
@@ -81,7 +159,7 @@ defmodule NewYouWeb.LearningManagement do
   defp publication(assigns) do
     ~H"""
     <form
-      id={"manage-create-#{@draft["id"]}"}
+      id={"manage-create-#{@draft["id"]}#{@reuse && @reuse["id"]}"}
       class="learn-card learn-stack"
       phx-submit="manage-create"
     >
@@ -99,15 +177,15 @@ defmodule NewYouWeb.LearningManagement do
       <div class="learn-manage-fields">
         <label class="learn-field">
           {t(@lang, "Edition name", "Uitgawenaam")}
-          <input name="name" maxlength="100" required value={@draft["title"]} />
+          <input name="name" maxlength="100" required value={@reuse["name"] || @draft["title"]} />
         </label>
         <label class="learn-field">
           {t(@lang, "Start date", "Begindatum")}
-          <input type="date" name="start" value={Date.to_iso8601(@today)} required />
+          <input type="date" name="start" value={@reuse["start"] || Date.to_iso8601(@today)} required />
         </label>
         <label class="learn-field">
           {t(@lang, "Access days (0 for unlimited)", "Toegangsdae (0 vir onbeperk)")}
-          <input type="number" name="access_days" min="0" value="0" required />
+          <input type="number" name="access_days" min="0" value={@reuse["access_days"] || 0} required />
         </label>
       </div>
       <fieldset>
@@ -118,7 +196,7 @@ defmodule NewYouWeb.LearningManagement do
               type="checkbox"
               name="members[]"
               value={person["id"]}
-              checked={person["id"] == @person["id"]}
+              checked={!@reuse && person["id"] == @person["id"]}
             />
             <span>{person["name"]}<small>{person["email"]}</small></span>
           </label>
@@ -230,18 +308,31 @@ defmodule NewYouWeb.LearningManagement do
   defp report(assigns) do
     edition = assigns.edition
 
-    attempts =
-      for a <- assigns.data["attempts"],
-          a["edition_id"] == edition["id"],
-          a["person_id"] in edition["members"],
-          into: %{},
-          do: {a["person_id"], a}
+    members = Enum.filter(assigns.data["people"], &(&1["id"] in edition["members"]))
+
+    query =
+      if assigns.enrolling, do: String.downcase(String.trim(assigns.ui["query"] || "")), else: ""
+
+    status = if assigns.enrolling, do: assigns.ui["status"]
+
+    rows =
+      for person <- members,
+          id = person["id"],
+          attempt <- [assigns.row.attempts[id]],
+          String.contains?(String.downcase(learner_label(person)), query),
+          matches?(status, edition, id, attempt),
+          images = images(assigns.section, edition, attempt),
+          assigns.section != "submissions" or images != [] do
+        %{person: person, attempt: attempt, images: images}
+      end
 
     assigns =
       assign(assigns,
-        available: Enum.reject(assigns.data["people"], &(&1["id"] in edition["members"])),
-        attempts: attempts,
-        completed: Enum.count(attempts, fn {_, a} -> a["completed"] != nil end)
+        available: assigns.data["people"] -- members,
+        rows: rows,
+        filtered: query != "" or status in ["active", "suspended", "completed"],
+        reusable: Enum.any?(assigns.data["courses"], &(&1["id"] == edition["course"]["id"])),
+        paused: Map.get(edition, "paused", false)
       )
 
     ~H"""
@@ -263,15 +354,36 @@ defmodule NewYouWeb.LearningManagement do
         </p>
       </header>
       <div class="learn-row">
-        <span class="learn-pill">{length(@edition["members"])} {t(@lang, "enrolled", "ingeskryf")}</span>
-        <span class="learn-pill">{Enum.count(@attempts, fn {_, a} -> a["current"] != nil end)} {t(
+        <span class="learn-pill">{@row.enrolled} {t(@lang, "enrolled", "ingeskryf")}</span>
+        <span class="learn-pill">{@row.started} {t(
           @lang,
           "started",
           "begin"
         )}</span>
-        <span class="learn-pill">{@completed} {t(@lang, "completed", "voltooi")}</span>
+        <span class="learn-pill">{@row.completed} {t(@lang, "completed", "voltooi")}</span>
       </div>
-      <details :if={@available != []}>
+      <div class="learn-row">
+        <strong :if={@paused}>{t(@lang, "Access paused", "Toegang onderbreek")}</strong>
+        <button
+          :if={@publishing}
+          class="learn-secondary"
+          phx-click={if @paused, do: "manage-resume", else: "manage-pause"}
+          phx-value-edition={@edition["id"]}
+        >
+          {if @paused,
+            do: t(@lang, "Resume access", "Hervat toegang"),
+            else: t(@lang, "Pause access", "Onderbreek toegang")}
+        </button>
+        <button
+          :if={@publishing && @reusable}
+          class="learn-secondary"
+          phx-click="manage-reuse"
+          phx-value-edition={@edition["id"]}
+        >
+          {t(@lang, "Reuse settings", "Hergebruik instellings")}
+        </button>
+      </div>
+      <details :if={@enrolling && @available != []}>
         <summary>{t(@lang, "Enrol more learners", "Skryf nog leerders in")}</summary>
         <form class="learn-stack" phx-submit="manage-enrol">
           <input type="hidden" name="edition" value={@edition["id"]} />
@@ -281,25 +393,53 @@ defmodule NewYouWeb.LearningManagement do
           <button class="learn-btn">{t(@lang, "Enrol selected learners", "Skryf gekose leerders in")}</button>
         </form>
       </details>
+      <details
+        :if={@section in ["manage", "reports", "enrolments"]}
+        open={@filtered || @section == "manage"}
+      >
+        <summary>{t(@lang, "Learner progress", "Vordering van leerders")} ({length(@rows)})</summary>
+        <p :if={@rows == []} role="status">
+          {t(@lang, "No matching learners", "Geen ooreenstemmende leerders nie")}
+        </p>
+        <.member :for={row <- @rows} row={row} edition={@edition} lang={@lang} enrolling={@enrolling} />
+      </details>
+      <p :if={@section == "submissions" && @rows == []} class="learn-muted">
+        {t(@lang, "No submissions yet", "Nog geen indienings nie")}
+      </p>
       <.member
-        :for={person <- @data["people"]}
-        :if={person["id"] in @edition["members"]}
-        person={person}
-        attempt={@attempts[person["id"]]}
+        :for={row <- @rows}
+        :if={@section == "submissions"}
+        row={row}
         edition={@edition}
         lang={@lang}
+        enrolling={false}
       />
     </article>
     """
   end
 
+  defp matches?("active", edition, id, _), do: Management.active?(edition, id)
+  defp matches?("suspended", edition, id, _), do: id in Map.get(edition, "suspended", [])
+  defp matches?("completed", _, _, attempt), do: attempt["completed"] != nil
+  defp matches?(_, _, _, _), do: true
+
+  defp images(section, edition, attempt)
+       when section in ["manage", "submissions"] and is_map(attempt) do
+    Management.submissions(edition, attempt) |> Enum.sort_by(&(&1.feedback != nil))
+  end
+
+  defp images(_, _, _), do: []
+
   defp member(assigns) do
-    attempt = assigns.attempt
+    %{person: person, attempt: attempt, images: images} = assigns.row
 
     assigns =
       assign(assigns,
-        percent: if(attempt, do: Progress.percent(assigns.edition, attempt), else: 0),
-        images: if(attempt, do: Management.submissions(assigns.edition, attempt), else: [])
+        person: person,
+        attempt: attempt,
+        images: images,
+        suspended: person["id"] in Map.get(assigns.edition, "suspended", []),
+        percent: if(attempt, do: Progress.percent(assigns.edition, attempt), else: 0)
       )
 
     ~H"""
@@ -313,6 +453,19 @@ defmodule NewYouWeb.LearningManagement do
           aria-label={learner_label(@person)}
         >{@percent}%</progress>
         <span>{if @attempt, do: "#{@percent}%", else: t(@lang, "Not started", "Nog nie begin nie")}</span>
+      </div>
+      <div :if={@enrolling} class="learn-row">
+        <span :if={@suspended} class="learn-pill">{t(@lang, "Suspended", "Opgeskort")}</span>
+        <button
+          class="learn-secondary"
+          phx-value-person={@person["id"]}
+          phx-value-edition={@edition["id"]}
+          phx-click={if @suspended, do: "manage-restore", else: "manage-suspend"}
+        >
+          {if @suspended,
+            do: t(@lang, "Restore access", "Herstel toegang"),
+            else: t(@lang, "Suspend access", "Skort toegang op")}
+        </button>
       </div>
       <form
         :for={image <- @images}
@@ -328,6 +481,9 @@ defmodule NewYouWeb.LearningManagement do
           loading="lazy"
         />
         <div class="learn-stack">
+          <span class="learn-pill">{if image.feedback,
+            do: t(@lang, "Reviewed", "Nagesien"),
+            else: t(@lang, "Pending review", "Wag op nasien")}</span>
           <strong>{image.lesson} · {image.title}</strong>
           <label class="learn-field">
             {t(@lang, "Feedback for ", "Terugvoer vir ")}{learner_label(@person)}

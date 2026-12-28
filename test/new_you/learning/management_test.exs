@@ -136,6 +136,15 @@ defmodule NewYou.Learning.ManagementTest do
 
     assert html =~ image
     assert html =~ "Good work"
+    assert html =~ "Nagesien"
+    opts = [data: data, ui: ui, person: @person, today: @today, lang: "en", error: nil]
+    queue = render_component(&LearningManagement.manage/1, [section: "submissions"] ++ opts)
+    assert queue =~ "Pending review"
+    assert queue =~ image
+    refute queue =~ "private answer"
+    reports = render_component(&LearningManagement.manage/1, [section: "reports"] ++ opts)
+    refute reports =~ image
+    refute reports =~ "private answer"
     assert html =~ "Vordering"
     refute html =~ "private answer"
     refute html =~ "private note"
@@ -224,6 +233,69 @@ defmodule NewYou.Learning.ManagementTest do
     assert hd(updated["editions"])["members"] == ["one", id]
     assert {:error, _} = change(updated, %{}, "manage-enrol", join)
     assert {:error, _} = change(data, %{}, "manage-enrol", %{join | "members" => ["unknown"]})
+  end
+
+  test "edition pause and learner suspension are independent and preserve attempts" do
+    edition = %{"id" => "ed", "members" => ["one"]}
+    data = %{@data | "editions" => [edition], "attempts" => [%{"done" => ["lesson"]}]}
+    params = %{"edition" => "ed", "person" => "one"}
+    assert Management.active?(edition, "one")
+    refute Management.active?(edition, "other")
+    assert {:error, _} = change(data, %{}, "manage-suspend", %{params | "person" => "other"})
+    assert {:ok, suspended, _} = change(data, %{}, "manage-suspend", params)
+    refute Management.active?(hd(suspended["editions"]), "one")
+    assert {:ok, paused, _} = change(suspended, %{}, "manage-pause", params)
+    assert {:ok, restored, _} = change(paused, %{}, "manage-restore", params)
+    refute Management.active?(hd(restored["editions"]), "one")
+    assert {:ok, resumed, _} = change(restored, %{}, "manage-resume", params)
+    assert Management.active?(hd(resumed["editions"]), "one")
+    assert resumed["attempts"] == data["attempts"]
+  end
+
+  test "reuse keeps settings without checking learners and reports exclude private fields" do
+    draft = course()
+
+    edition = %{
+      "id" => "ed",
+      "course" => draft,
+      "members" => ["one"],
+      "name" => "=SUM(1,2)",
+      "version" => 1,
+      "start" => "2026-12-28",
+      "access_days" => 27
+    }
+
+    data = %{
+      @data
+      | "editions" => [edition],
+        "courses" => [draft],
+        "notes" => %{"one" => "private"}
+    }
+
+    assert {:ok, ^data, ui} = change(data, %{}, "manage-reuse", %{"edition" => "ed"})
+    opts = [data: data, ui: ui, person: @person, today: @today, lang: "en", error: nil]
+    html = render_component(&LearningManagement.manage/1, [section: "editions"] ++ opts)
+    assert html =~ ~s(value="27")
+    refute html =~ "checked"
+    reports = render_component(&LearningManagement.manage/1, [section: "reports"] ++ opts)
+    assert reports =~ "one@example.test"
+    refute reports =~ "manage-create"
+    [_, encoded] = Regex.run(~r/data:text\/csv;charset=utf-8;base64,([A-Za-z0-9+\/=]+)/, reports)
+    csv = Base.decode64!(encoded)
+    assert csv =~ "'=SUM(1,2)"
+    refute csv =~ "private"
+    refute csv =~ "@example.test"
+
+    assert {:ok, ^data, filters} =
+             change(data, %{}, "manage-filter", %{"query" => "unknown", "status" => "all"})
+
+    filtered =
+      render_component(
+        &LearningManagement.manage/1,
+        Keyword.merge(opts, section: "enrolments", ui: filters)
+      )
+
+    assert filtered =~ "No matching learners"
   end
 
   defp course do

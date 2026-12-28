@@ -1,0 +1,42 @@
+/* Learner dashboard and course path. Uses the workspace design tokens. */
+.journey-home, .journey-path { display: grid; gap: var(--space-xl); min-width: 0; }
+.journey-greeting h1, .journey-path-header h1 { margin: var(--space-xs) 0; }
+.journey-greeting > p:last-child, .journey-path-header p, .journey-calendar > p { color: var(--ink-muted); }
+.journey-eyebrow { color: var(--primary); font-size: var(--text-caption); font-weight: var(--weight-bold); letter-spacing: var(--tracking-caption); }
+.journey-dashboard { display: grid; grid-template-columns: minmax(0, 2fr) minmax(15rem, 1fr); gap: var(--space-base); }
+.journey-feature { display: flex; justify-content: space-between; min-width: 0; overflow: hidden; border-radius: var(--radius); background: var(--primary); color: var(--on-primary); }
+.journey-feature-copy { position: relative; z-index: 1; padding: var(--space-xl); max-width: 35rem; }
+.journey-feature .journey-eyebrow { color: inherit; }
+.journey-feature h2 { margin: var(--space-sm) 0; font-size: var(--text-heading-md); line-height: var(--leading-heading-md); letter-spacing: var(--tracking-heading-md); }
+.journey-feature-copy > p:not(.journey-eyebrow) { margin-top: var(--space-sm); }
+.journey-feature .learn-btn { background: var(--on-primary); color: var(--primary-hover); }
+.journey-feature-art { object-fit: cover; width: 32%; min-width: 0; align-self: stretch; }
+.journey-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-base); margin-top: var(--space-lg); }
+.journey-text-button { color: var(--on-primary); font-weight: var(--weight-bold); min-height: var(--space-button-height); text-align: left; }
+.journey-progress, .journey-calendar, .journey-empty { padding: var(--space-lg); background: var(--surface); border: var(--design-border-width) solid var(--hairline); border-radius: var(--radius); }
+.journey-progress { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-md); }
+.journey-progress h2 { font-size: var(--text-body-md); line-height: var(--leading-body-lg); }
+.journey-percent { color: var(--primary); font-size: var(--text-display-lg); line-height: var(--leading-display-lg); letter-spacing: var(--tracking-display-lg); }
+.journey-progress progress, .journey-path-progress progress { width: 100%; height: var(--space-sm); accent-color: var(--primary); }
+.journey-heading { display: flex; justify-content: space-between; align-items: end; gap: var(--space-base); }
+.journey-heading h2, .journey-outline h2, .journey-calendar h2 { margin-top: var(--space-xs); }
+.journey-path-link { justify-self: start; color: var(--primary); font-weight: var(--weight-bold); min-height: var(--space-button-height); }
+.journey-back { justify-self: start; min-height: var(--space-button-height); }
+.journey-path-header { display: flex; align-items: end; justify-content: space-between; gap: var(--space-xl); padding: var(--space-xl); background: color-mix(in srgb, var(--orb-aqua) 12%, var(--surface)); border-radius: var(--radius); }
+.journey-path-header > div:first-child { max-width: 48rem; }
+.journey-day { font-weight: var(--weight-bold); margin-top: var(--space-md); }
+.journey-path-progress { display: grid; gap: var(--space-xxs); flex: 0 0 10rem; }
+.journey-path-progress strong { font-size: var(--text-display-md); line-height: var(--leading-display-lg); color: var(--primary); }
+.journey-path-layout { display: grid; grid-template-columns: minmax(0, 2fr) minmax(16rem, 1fr); gap: var(--space-xl); align-items: start; }
+.journey-outline, .journey-calendar { min-width: 0; }
+.journey-module { margin-top: var(--space-lg); }
+.journey-module h3 { display: flex; gap: var(--space-md); align-items: baseline; margin-bottom: var(--space-md); font-size: var(--text-body-sm); }
+.journey-module h3 span { color: var(--primary); font-size: var(--text-button-md); }
+.journey-calendar-list { display: grid; gap: 0; margin-top: var(--space-base); }
+.journey-calendar-list li { display: grid; gap: var(--space-xxs); padding: var(--space-base) 0 var(--space-base) var(--space-base); border-left: calc(2 * var(--design-border-width)) solid var(--hairline); }
+.journey-calendar-list time, .journey-calendar-list li > span, .journey-calendar-list small { color: var(--ink-muted); font-size: var(--text-button-md); }
+.journey-calendar-list strong { line-height: var(--leading-body-lg); }
+.journey-home .learn-trail, .journey-path .learn-trail { min-width: 0; }
+.journey-home button:focus-visible, .journey-path button:focus-visible { outline: calc(3 * var(--design-border-width)) solid var(--ink-strong); outline-offset: 3px; }
+@media (width < theme(--breakpoint-design-desktop)) { .journey-dashboard, .journey-path-layout { grid-template-columns: minmax(0, 1fr); } .journey-path-header { align-items: start; } }
+@media (width < theme(--breakpoint-design-tablet)) { .journey-feature-art { display: none; } .journey-path-header { flex-direction: column; } .journey-path-progress { flex-basis: auto; width: 100%; } .journey-heading { align-items: start; flex-direction: column; } .journey-actions { align-items: stretch; flex-direction: column; } .journey-actions .learn-btn { justify-content: center; } }

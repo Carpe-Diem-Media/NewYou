@@ -3,17 +3,44 @@ defmodule NewYouWeb.LearningLive do
   use Phoenix.LiveView, log: false
   import NewYouWeb.CoreComponents, only: [icon: 1]
   alias NewYou.Learning
-  alias NewYou.Learning.{Course, Editor, Examples, Management, Progress, SubmissionImage}
-  alias NewYouWeb.{LearningStudio, LearningManagement, LearningPlayer}
-  import NewYou.Learning.Text, only: [t: 3, learner_label: 1, edition_label: 2]
 
-  @sections ~w(home library resources certificates progress studio manage)
+  alias NewYou.Learning.{
+    Assessment,
+    Challenge,
+    Course,
+    Editor,
+    Examples,
+    Management,
+    Progress,
+    Schedule,
+    Study,
+    SubmissionImage
+  }
+
+  alias NewYouWeb.{
+    LearningAssessment,
+    LearningJourney,
+    LearningManagement,
+    LearningNavigation,
+    LearningOverview,
+    LearningPlayer,
+    LearningSchedule,
+    LearningStudio
+  }
+
+  import NewYou.Learning.Text, only: [t: 3, edition_label: 2]
+
+  @management ~w(manage editions enrolments reports submissions)
+  @sections ~w(home library resources certificates progress overview studio catalog quizzes awards) ++
+              @management
+  @catalog Course.types() ++ ~w(layout-reading layout-video layout-exercise)
   @impl true
   def mount(_, %{"workspace" => id}, socket) do
     today = today()
 
     case Learning.fetch(id) do
       {:ok, workspace} ->
+        if connected?(socket), do: Phoenix.PubSub.subscribe(NewYou.PubSub, "learning:#{id}")
         data = if workspace, do: workspace.data, else: Examples.seed(today)
 
         socket =
@@ -32,7 +59,7 @@ defmodule NewYouWeb.LearningLive do
             attempt: nil,
             edition: nil,
             preview: false,
-            screen: "home",
+            screen: if(socket.assigns.live_action == :studio, do: "overview", else: "home"),
             ui: %{}
           )
           |> allow_upload(:submission,
@@ -48,6 +75,46 @@ defmodule NewYouWeb.LearningLive do
     end
   end
 
+  # An access change in Studio also applies to learner tabs in this signed workspace.
+  # Never replace a pending draft or promote a stale edit to a newer lock version.
+  @impl true
+  def handle_info(:learning_access_changed, %{assigns: a} = socket) do
+    case Learning.fetch(a.workspace_id) do
+      {:ok, %{data: data} = row} ->
+        person = find(data["people"], a.person["id"]) || hd(data["people"])
+        socket = assign(socket, data: data, person: person)
+
+        socket = if can_refresh?(a, data), do: assign(socket, workspace: row), else: socket
+
+        if a.screen in ~w(player path certificate) and not a.preview and
+             !find(enrolled(data, person), a.edition["id"]) do
+          {:noreply, socket |> clear_uploads() |> page("library") |> unavailable()}
+        else
+          {:noreply, socket}
+        end
+
+      _ ->
+        {:noreply, assign(socket, screen: "unavailable")}
+    end
+  end
+
+  def handle_info(
+        {:autosave, ref},
+        %{assigns: %{screen: "editor", ui: %{"pending" => params, "autosave" => ref}}} = socket
+      ) do
+    {:noreply, change("editor-save", params, socket.assigns, socket)}
+  end
+
+  def handle_info({:autosave, _}, socket), do: {:noreply, socket}
+
+  defp can_refresh?(%{screen: screen}, _)
+       when screen in ~w(home library progress resources certificates), do: true
+
+  defp can_refresh?(%{workspace: nil}, _), do: false
+
+  defp can_refresh?(%{workspace: row}, data),
+    do: Map.delete(data, "editions") == Map.delete(row.data, "editions")
+
   # The synthetic edition calendar uses South African local dates.
   defp today, do: DateTime.utc_now() |> DateTime.add(2, :hour) |> DateTime.to_date()
   defp find(list, id), do: Enum.find(list, &(&1["id"] == id))
@@ -55,7 +122,8 @@ defmodule NewYouWeb.LearningLive do
   defp attempts(data, person),
     do: Enum.filter(data["attempts"], &(&1["person_id"] == person["id"]))
 
-  defp enrolled(data, person), do: Enum.filter(data["editions"], &(person["id"] in &1["members"]))
+  defp enrolled(data, person),
+    do: Enum.filter(data["editions"], &Management.active?(&1, person["id"]))
 
   defp current(data, person, edition, today) do
     Enum.find(attempts(data, person), &(&1["edition_id"] == edition["id"])) ||
@@ -66,7 +134,11 @@ defmodule NewYouWeb.LearningLive do
   def handle_event(_, _, %{assigns: %{screen: "unavailable"}} = socket), do: {:noreply, socket}
 
   def handle_event(event, params, socket) do
-    socket = assign(socket, today: today(), error: nil, notice: nil)
+    socket =
+      if event == "study-playback",
+        do: assign(socket, today: today()),
+        else: assign(socket, today: today(), error: nil, notice: nil)
+
     result = change(event, params, socket.assigns, socket)
 
     if socket.assigns.screen == "player" and
@@ -78,12 +150,14 @@ defmodule NewYouWeb.LearningLive do
   end
 
   defp change("editor-input", params, %{screen: "editor"} = a, socket) do
-    assign(socket, ui: Map.put(a.ui, "pending", params))
+    ref = make_ref()
+    Process.send_after(self(), {:autosave, ref}, 900)
+    assign(socket, ui: Map.merge(a.ui, %{"pending" => params, "autosave" => ref}))
   end
 
   defp change("editor-discard", _, %{screen: "editor"} = a, socket) do
     # Remount the form so the browser also drops its edited field values.
-    ui = a.ui |> Map.delete("pending") |> Map.update("reset", 1, &(&1 + 1))
+    ui = a.ui |> Map.drop(~w(pending autosave saved)) |> Map.update("reset", 1, &(&1 + 1))
     assign(socket, ui: ui)
   end
 
@@ -94,6 +168,8 @@ defmodule NewYouWeb.LearningLive do
     saved = change("editor-save", pending, a, socket)
     if saved.assigns.error, do: saved, else: change(event, params, saved.assigns, saved)
   end
+
+  defp change("operations", _, _, socket), do: redirect(socket, to: "/dev/operations")
 
   defp change("navigate", %{"screen" => screen}, _, socket) when screen in @sections,
     do: page(socket, screen)
@@ -118,7 +194,48 @@ defmodule NewYouWeb.LearningLive do
     end
   end
 
-  defp change("new-course", _, %{screen: "studio"}, socket), do: add_course(socket, Course.new())
+  defp change("new-course", _, %{screen: screen}, socket) when screen in ~w(studio overview),
+    do: add_course(socket, Course.new())
+
+  defp change("challenge", _, %{screen: screen, lang: lang}, socket)
+       when screen in ~w(studio overview),
+       do: add_course(socket, Challenge.course(lang))
+
+  defp change("catalog-select", %{"type" => type}, %{screen: "catalog"}, socket)
+       when type in @catalog, do: assign(socket, ui: %{"component" => type})
+
+  defp change("component-course", %{"type" => type}, %{screen: "catalog"}, socket)
+       when type in @catalog do
+    course = Course.new()
+    [lesson] = Course.lessons(course)
+
+    {lesson, selected} =
+      case type do
+        "layout-" <> layout ->
+          {%{lesson | "layout" => layout}, lesson["id"]}
+
+        type ->
+          block = Course.block(type)
+          {put_in(lesson, ["topics", Access.at(0), "blocks"], [block]), block["id"]}
+      end
+
+    add_course(socket, put_in(course, ["modules", Access.at(0), "lessons"], [lesson]), selected)
+  end
+
+  defp change("assessment-" <> _ = event, params, %{screen: section} = a, socket)
+       when section in ~w(awards quizzes) do
+    case Assessment.change(a.data, a.ui, event, params) do
+      {:ok, data, ui} ->
+        notice =
+          if event in ~w(assessment-quiz assessment-award),
+            do: t(a.lang, "Draft settings saved.", "Konsepinstellings gestoor.")
+
+        persist(socket, data, ui: ui, notice: notice)
+
+      {:error, _} ->
+        error(socket, "Check the course and settings.", "Gaan die kursus en instellings na.")
+    end
+  end
 
   defp change("import", %{"json" => text}, %{screen: "studio"}, socket)
        when is_binary(text) and byte_size(text) < 1_000_000 do
@@ -144,29 +261,36 @@ defmodule NewYouWeb.LearningLive do
     end
   end
 
-  defp change("edit", %{"id" => id}, a, socket) do
+  defp change("edit", %{"id" => id} = params, a, socket) do
     case find(a.data["courses"], id) do
-      nil -> unavailable(socket)
-      course -> assign(page(socket, "editor"), course: course)
+      nil ->
+        unavailable(socket)
+
+      course ->
+        assign(page(socket, "editor"), course: course, ui: %{"selected" => params["item"]})
     end
+  end
+
+  defp change("schedule", _, %{screen: "editor"}, socket), do: page(socket, "schedule")
+
+  defp change("schedule-" <> _ = event, params, %{screen: "schedule"} = a, socket) do
+    save_edit(socket, Schedule.change(a.course, a.ui, event, params))
+  end
+
+  defp change("reuse-question", params, %{screen: "editor"} = a, socket) do
+    save_edit(socket, Editor.copy_question(a.course, a.ui, a.data["courses"], params))
   end
 
   defp change("editor-" <> _ = event, params, %{screen: "editor"} = a, socket) do
-    case Editor.change(a.course, a.ui, event, params) do
-      {:ok, course, ui} ->
-        data = Map.update!(a.data, "courses", fn courses -> replace(courses, course) end)
-        persist(socket, data, course: course, ui: Map.delete(ui, "pending"))
-
-      {:error, msg} ->
-        assign(socket, error: LearningStudio.error_message(a.lang, msg))
-    end
+    save_edit(socket, Editor.change(a.course, a.ui, event, params))
   end
 
-  defp change("publish", _, %{screen: "editor"} = a, socket) do
-    assign(page(socket, "manage"), ui: %{"publish" => a.course["id"]})
+  defp change("publish", _, %{screen: screen} = a, socket) when screen in ~w(editor schedule) do
+    assign(page(socket, "editions"), ui: %{"publish" => a.course["id"]})
   end
 
-  defp change("manage-" <> _ = event, params, %{screen: "manage"} = a, socket) do
+  defp change("manage-" <> _ = event, params, %{screen: section} = a, socket)
+       when section in @management do
     case Management.change(a.data, a.ui, event, params, a.today) do
       {:ok, data, ui} ->
         notice =
@@ -185,7 +309,7 @@ defmodule NewYouWeb.LearningLive do
     end
   end
 
-  defp change("preview", _, %{screen: "editor"} = a, socket) do
+  defp change("preview", _, %{screen: screen} = a, socket) when screen in ~w(editor schedule) do
     if Course.valid?(a.course) do
       edition = %{
         "id" => "preview",
@@ -211,7 +335,7 @@ defmodule NewYouWeb.LearningLive do
   end
 
   defp change(event, %{"edition" => id} = params, a, socket)
-       when event in ["start", "open", "certificate"] do
+       when event in ["start", "open", "certificate", "path"] do
     case find(enrolled(a.data, a.person), id) do
       nil ->
         unavailable(socket)
@@ -223,7 +347,7 @@ defmodule NewYouWeb.LearningLive do
   end
 
   defp change(event, params, %{screen: "player", preview: false} = a, socket)
-       when event in ~w(respond complete bookmark attach validate-upload) do
+       when event in ~w(respond complete bookmark attach validate-upload study-note study-topic study-playback) do
     case Progress.status(a.edition, a.attempt, a.lesson, a.today) do
       state when state in [:available, :done] -> interact(event, params, a, socket)
       _ -> unavailable(page(socket, "library"))
@@ -231,6 +355,22 @@ defmodule NewYouWeb.LearningLive do
   end
 
   defp change(_, _, _, socket), do: unavailable(socket)
+
+  defp save_edit(socket, {:ok, course, ui}) do
+    data = Map.update!(socket.assigns.data, "courses", &replace(&1, course))
+
+    ui =
+      ui
+      |> Map.drop(~w(pending autosave))
+      |> Map.put("saved", course != socket.assigns.course || Map.has_key?(ui, "pending"))
+
+    persist(socket, data, course: course, ui: ui, error: nil)
+  end
+
+  defp save_edit(socket, {:error, reason}),
+    do: assign(socket, error: LearningStudio.error_message(socket.assigns.lang, reason))
+
+  defp visit("path", _, edition, _, socket), do: assign(page(socket, "path"), edition: edition)
 
   defp visit("certificate", _, edition, attempt, socket) do
     if attempt["completed"] && edition["course"]["certificate"] do
@@ -250,6 +390,13 @@ defmodule NewYouWeb.LearningLive do
         Enum.find(Course.lessons(edition["course"]), &(&1["id"] in attempt["done"]))
 
     open(socket, edition, attempt, lesson)
+  end
+
+  defp interact("study-" <> _ = event, params, a, socket) do
+    case Study.change(a.attempt, a.lesson, event, params) do
+      {:ok, attempt} -> store_attempt(socket, attempt, [])
+      {:error, :invalid} -> unavailable(socket)
+    end
   end
 
   defp interact("bookmark", _, a, socket) do
@@ -400,9 +547,9 @@ defmodule NewYouWeb.LearningLive do
   defp unavailable(socket),
     do: error(socket, "That item is unavailable.", "Daardie item is nie beskikbaar nie.")
 
-  defp add_course(socket, course) do
+  defp add_course(socket, course, selected \\ nil) do
     data = Map.update!(socket.assigns.data, "courses", &[course | &1])
-    persist(socket, data, course: course, screen: "editor", ui: %{})
+    persist(socket, data, course: course, screen: "editor", ui: %{"selected" => selected})
   end
 
   defp replace(items, item),
@@ -429,6 +576,15 @@ defmodule NewYouWeb.LearningLive do
 
     case result do
       {:ok, row} ->
+        if data["editions"] != a.data["editions"] do
+          Phoenix.PubSub.broadcast_from(
+            NewYou.PubSub,
+            self(),
+            "learning:#{a.workspace_id}",
+            :learning_access_changed
+          )
+        end
+
         assign(socket, [workspace: row, data: row.data] ++ opts)
 
       {:error, _} ->
@@ -442,18 +598,6 @@ defmodule NewYouWeb.LearningLive do
 
   defp cover(%{"cover" => ""}), do: "/images/guide/hills.jpg"
   defp cover(course), do: course["cover"]
-
-  defp links(lang) do
-    [
-      {"home", "hero-home", t(lang, "Today", "Vandag")},
-      {"library", "hero-book-open", t(lang, "My learning", "My kursusse")},
-      {"progress", "hero-chart-bar", t(lang, "Progress", "Vordering")},
-      {"resources", "hero-bookmark", t(lang, "Saved lessons", "Gestoorde lesse")},
-      {"certificates", "hero-trophy", t(lang, "Certificates", "Sertifikate")},
-      {"studio", "hero-square-3-stack-3d", t(lang, "Creator Studio", "Skepperstudio")},
-      {"manage", "hero-user-group", t(lang, "Manage", "Bestuur")}
-    ]
-  end
 
   defp journeys(data, person, today) do
     for e <- enrolled(data, person) do
@@ -471,57 +615,4 @@ defmodule NewYouWeb.LearningLive do
       }
     end
   end
-
-  defp action_label(lang, j) do
-    cond do
-      not j.can_open -> t(lang, "Unavailable", "Nie beskikbaar nie")
-      !j.next -> t(lang, "Review lessons", "Hersien lesse")
-      j.attempt["current"] -> t(lang, "Continue learning", "Leer verder")
-      true -> t(lang, "Start course", "Begin kursus")
-    end
-  end
-
-  defp path(assigns) do
-    ~H"""
-    <ol class="learn-trail">
-      <li :for={{l, i} <- Enum.with_index(@journey.lessons, 1)}>
-        <% state = Progress.status(@journey.edition, @journey.attempt, l, @today) %>
-        <button
-          class="learn-stop"
-          data-active={to_string(@journey.next == l)}
-          disabled={state not in [:done, :available]}
-          phx-click="open"
-          phx-value-edition={@journey.edition["id"]}
-          phx-value-lesson={l["id"]}
-        >
-          <span class="learn-step" data-done={to_string(state == :done)}>
-            <%= if state==:done do %>
-              <.icon name="hero-check" class="size-6" />
-            <% else %>
-              {i}
-            <% end %>
-          </span>
-          <span class="learn-stop-title"><small>{t(@lang, "Lesson", "Les")} {i}</small><strong>{l[
-            "title"
-          ]}</strong></span>
-          <span class="learn-pill">{state_label(@lang, state, l)}</span>
-          <.icon
-            name={if state in [:available, :done], do: "hero-chevron-right", else: "hero-lock-closed"}
-            class="size-5"
-          />
-        </button>
-      </li>
-    </ol>
-    """
-  end
-
-  defp state_label(lang, :done, _), do: t(lang, "Completed", "Voltooi")
-  defp state_label(lang, :available, _), do: t(lang, "Available", "Beskikbaar")
-  defp state_label(lang, :expired, _), do: t(lang, "Access ended", "Toegang beëindig")
-
-  defp state_label(lang, :prerequisite, _),
-    do: t(lang, "Finish previous lessons", "Voltooi vorige lesse")
-
-  defp state_label(lang, :future, l),
-    do: t(lang, "Opens on day ", "Open op dag ") <> to_string(l["day"])
 end

@@ -1,0 +1,14 @@
+.schedule-grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(16rem, 1fr); gap: var(--space-lg); align-items: start; }
+.schedule-bulk { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-base); }
+.schedule-bulk .learn-field { flex: 1 1 9rem; }
+.schedule-module { border-top: var(--design-border-width) solid var(--hairline); padding: var(--space-base) 0; }
+.schedule-module summary { cursor: pointer; font-weight: var(--weight-bold); }
+.schedule-module summary span { font-weight: var(--weight-regular); }
+.schedule-lesson { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-md); padding: var(--space-md) 0 var(--space-md) var(--space-base); }
+.schedule-lesson-title { text-align: left; overflow-wrap: anywhere; }
+.schedule-day { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm); }
+.schedule-day input { width: 6rem; }
+.schedule-review { position: sticky; top: 1rem; }
+.schedule-issues { padding-left: var(--space-lg); }
+.schedule-issues li + li { margin-top: var(--space-sm); }
+@media (width < theme(--breakpoint-design-desktop)) { .schedule-grid { grid-template-columns: minmax(0, 1fr); } .schedule-review { position: static; } }

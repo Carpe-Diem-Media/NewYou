@@ -31,7 +31,7 @@
 }
 .learn .studio-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 2rem 2rem;
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
   margin-block: var(--space-xxs);
 }
@@ -113,4 +113,78 @@
     max-height: 40vh;
     overflow: auto;
   }
+}
+.learn .studio-section > summary {
+  cursor: pointer;
+  padding: var(--space-sm);
+  font-weight: var(--weight-bold);
+  overflow-wrap: anywhere;
+}
+.learn .studio-section > summary:focus-visible {
+  outline: calc(3 * var(--design-border-width)) solid var(--primary);
+  outline-offset: 2px;
+}
+.learn .studio-title {
+  font-size: var(--text-heading-sm);
+  margin-top: var(--space-xs);
+}
+.learn .studio-outline {
+  padding: var(--space-base);
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+@media (width >= theme(--breakpoint-design-tablet)) {
+  .learn .studio-outline {
+    position: sticky;
+    top: var(--space-base);
+    max-height: calc(100dvh - var(--space-xl));
+  }
+}
+.learn .studio-order {
+  grid-column: 2 / -1;
+  display: flex;
+  justify-content: end;
+}
+.learn .studio-order button { min-width: var(--space-button-height); }
+.learn .studio-section > summary {
+  color: var(--ink-muted);
+  font-size: var(--text-button-md);
+  padding-inline-start: var(--space-lg);
+}
+.learn .studio-drag {
+  cursor: grab;
+  touch-action: none;
+  padding: var(--space-md) var(--space-xs);
+  color: var(--ink-muted);
+}
+.learn .studio-drag.is-dragging { cursor: grabbing; }
+.learn .studio-row:not(:has(.studio-drag))::before { content: ''; }
+.learn .studio-move {
+  grid-column: 2 / -1;
+  display: flex;
+  gap: var(--space-xxs);
+  padding-block: var(--space-xxs);
+}
+.learn .studio-move select { min-width: 0; flex: 1; }
+.learn .studio-move button { padding-inline: var(--space-sm); }
+.learn .studio-reuse {
+  border-top: var(--design-border-width) solid var(--hairline);
+  padding-top: var(--space-sm);
+}
+.learn .studio-reuse summary {
+  cursor: pointer;
+  font-weight: var(--weight-bold);
+  padding-block: var(--space-sm);
+}
+.learn .studio-reuse summary:focus-visible {
+  outline: calc(3 * var(--design-border-width)) solid var(--primary);
+  outline-offset: 2px;
+}
+.learn .studio-reuse-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  border-top: var(--design-border-width) solid var(--hairline);
+  padding-block: var(--space-xxs);
 }

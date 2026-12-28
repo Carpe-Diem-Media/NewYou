@@ -11,9 +11,46 @@ defmodule NewYou.Learning.Management do
           {:ok, map(), map()} | {:error, String.t()}
   def change(data, ui, "manage-publish", %{"id" => id}, _) do
     if Enum.any?(data["courses"], &(&1["id"] == id)) do
-      {:ok, data, Map.put(ui, "publish", id)}
+      {:ok, data, ui |> Map.delete("reuse") |> Map.put("publish", id)}
     else
       @invalid
+    end
+  end
+
+  def change(data, ui, "manage-filter", %{"query" => query, "status" => status}, _)
+      when is_binary(query) and status in ["all", "active", "suspended", "completed"] do
+    {:ok, data, Map.merge(ui, %{"query" => query, "status" => status})}
+  end
+
+  def change(data, ui, "manage-reuse", %{"edition" => id}, _) do
+    with %{} = edition <- Enum.find(data["editions"], &(&1["id"] == id)),
+         course_id = edition["course"]["id"],
+         true <- Enum.any?(data["courses"], &(&1["id"] == course_id)) do
+      {:ok, data, Map.merge(ui, %{"publish" => course_id, "reuse" => id})}
+    else
+      _ -> @invalid
+    end
+  end
+
+  def change(data, ui, event, %{"edition" => id} = params, _)
+      when event in ["manage-pause", "manage-resume", "manage-suspend", "manage-restore"] do
+    with %{} = edition <- Enum.find(data["editions"], &(&1["id"] == id)),
+         true <-
+           event in ["manage-pause", "manage-resume"] or params["person"] in edition["members"] do
+      suspended = Map.get(edition, "suspended", [])
+      person = params["person"]
+
+      updated =
+        case event do
+          "manage-pause" -> Map.put(edition, "paused", true)
+          "manage-resume" -> Map.put(edition, "paused", false)
+          "manage-suspend" -> Map.put(edition, "suspended", Enum.uniq([person | suspended]))
+          "manage-restore" -> Map.put(edition, "suspended", List.delete(suspended, person))
+        end
+
+      {:ok, %{data | "editions" => replace(data["editions"], edition, updated)}, ui}
+    else
+      _ -> @invalid
     end
   end
 
@@ -48,7 +85,7 @@ defmodule NewYou.Learning.Management do
       updated = %{data | "editions" => [edition | data["editions"]]}
 
       {:ok, start_relative(updated, edition, edition["members"], today),
-       Map.delete(ui, "publish")}
+       Map.drop(ui, ["publish", "reuse"])}
     else
       {:error, _} = error ->
         error
@@ -118,7 +155,7 @@ defmodule NewYou.Learning.Management do
   end
 
   def change(data, ui, "manage-cancel", %{"key" => key}, _) when key in ["publish", "preview"] do
-    {:ok, data, Map.delete(ui, key)}
+    {:ok, data, Map.drop(ui, if(key == "publish", do: [key, "reuse"], else: [key]))}
   end
 
   def change(
@@ -145,6 +182,59 @@ defmodule NewYou.Learning.Management do
   end
 
   def change(_, _, _, _, _), do: @invalid
+
+  @doc "Membership access independent of lesson release and expiry dates."
+  @spec active?(map(), String.t()) :: boolean()
+  def active?(edition, person_id) do
+    person_id in edition["members"] and not Map.get(edition, "paused", false) and
+      person_id not in Map.get(edition, "suspended", [])
+  end
+
+  def summary(edition, attempts) do
+    members = MapSet.new(edition["members"])
+    enrolled = MapSet.size(members)
+
+    records =
+      for attempt <- attempts,
+          attempt["edition_id"] == edition["id"],
+          MapSet.member?(members, attempt["person_id"]),
+          into: %{},
+          do: {attempt["person_id"], attempt}
+
+    completed = Enum.count(records, fn {_, a} -> a["completed"] != nil end)
+    started = Enum.count(records, fn {_, a} -> a["current"] != nil or a["completed"] != nil end)
+
+    %{
+      edition: edition,
+      attempts: records,
+      enrolled: enrolled,
+      completed: completed,
+      started: started,
+      rate: div(100 * completed, max(enrolled, 1))
+    }
+  end
+
+  @doc "Aggregate counts only, with quoted cells and spreadsheet formula protection."
+  def csv(summaries, lang) do
+    header =
+      if lang == "af",
+        do: "Uitgawe,Weergawe,Ingeskryf,Begin,Voltooi,Voltooiing (%)",
+        else: "Edition,Version,Enrolled,Started,Completed,Completion (%)"
+
+    rows =
+      for row <- summaries do
+        name = String.trim(row.edition["name"])
+        safe = if String.starts_with?(name, ["=", "+", "-", "@"]), do: "'" <> name, else: name
+        quoted = ~s("#{String.replace(safe, ~s("), ~s(""))}")
+
+        Enum.join(
+          [quoted, row.edition["version"], row.enrolled, row.started, row.completed, row.rate],
+          ","
+        )
+      end
+
+    Enum.join([header | rows], "\r\n")
+  end
 
   @doc "Projects only image submissions from this member's published edition."
   @spec submissions(map(), map()) :: [map()]

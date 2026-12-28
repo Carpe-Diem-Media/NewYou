@@ -1,0 +1,55 @@
+/* Learning administration and component catalog. */
+.learning-overview { gap: var(--space-xl); }
+.lo-intro, .lo-panel, .lo-catalog-intro {
+  background: var(--surface);
+  border: var(--design-border-width) solid var(--hairline);
+  border-radius: var(--radius);
+  padding: var(--space-xl);
+}
+.lo-intro { display: flex; align-items: end; justify-content: space-between; gap: var(--space-xl); background: color-mix(in srgb, var(--primary) 6%, var(--surface)); }
+.lo-intro h2, .lo-panel h2, .lo-catalog-intro h2 { font-size: var(--text-heading-sm); line-height: var(--leading-heading-sm); font-weight: var(--weight-bold); margin: var(--space-xs) 0; }
+.lo-intro p, .lo-catalog-intro > p:last-child { color: var(--ink-muted); max-width: 45rem; }
+.lo-actions { display: flex; flex-wrap: wrap; gap: var(--space-sm); }
+.lo-columns { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: var(--space-lg); }
+.lo-heading { display: flex; justify-content: space-between; align-items: center; gap: var(--space-base); margin-bottom: var(--space-base); }
+.lo-link { color: var(--primary); font-weight: var(--weight-bold); min-height: var(--space-button-height); text-align: start; }
+.lo-courses { display: grid; }
+.lo-course { display: grid; grid-template-columns: 5rem minmax(0, 1fr) auto; align-items: center; gap: var(--space-base); text-align: start; padding: var(--space-base) 0; border-top: var(--design-border-width) solid var(--hairline); }
+.lo-course img { width: 5rem; height: var(--space-input-height); object-fit: cover; border-radius: var(--radius); background: var(--canvas); }
+.lo-course strong, .lo-course small { display: block; }
+.lo-course small { color: var(--ink-muted); margin-top: var(--space-xs); }
+.lo-course:hover strong, .lo-link:hover { text-decoration: underline; }
+.lo-activity { display: grid; gap: var(--space-xs); padding: var(--space-base) 0; }
+.lo-activity strong, .lo-review strong { font-size: var(--text-heading-sm); }
+.lo-activity span, .lo-review span { color: var(--ink-muted); }
+.lo-activity progress { width: 100%; accent-color: var(--primary); }
+.lo-edition { display: flex; justify-content: space-between; gap: var(--space-base); padding: var(--space-sm) 0; border-top: var(--design-border-width) solid var(--hairline); }
+.lo-review { border-top: var(--design-border-width) solid var(--hairline); padding-top: var(--space-base); display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-base); }
+.lo-review strong, .lo-review span { display: block; }
+.lo-shortcuts { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: var(--space-sm); }
+.lo-shortcuts button, .lo-component { display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm); min-height: var(--space-button-height); padding: var(--space-base); text-align: start; border: var(--design-border-width) solid var(--hairline); border-radius: var(--radius); font-weight: var(--weight-medium); }
+.lo-shortcuts button:hover, .lo-component:hover { background: var(--canvas); }
+.lo-catalog-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(18rem, 1fr); gap: var(--space-lg); align-items: start; }
+.lo-component-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-sm); }
+.lo-component { background: var(--surface); justify-content: start; }
+.lo-component span:last-child { margin-inline-start: auto; }
+.lo-component[aria-pressed="true"] { border-color: var(--primary); color: var(--primary); background: color-mix(in srgb, var(--primary) 6%, var(--surface)); }
+.lo-preview { display: grid; gap: var(--space-base); }
+.lo-preview > button { justify-self: start; }
+.lo-example { background: var(--canvas); border-radius: var(--radius); padding: var(--space-xl); min-height: calc(12 * var(--space-base)); overflow: auto; }
+.lo-example p { margin-top: var(--space-sm); }
+.lo-example img { width: 100%; max-height: 18rem; object-fit: cover; border-radius: var(--radius); }
+.lo-example table { width: 100%; text-align: start; border-collapse: collapse; }
+.lo-example th, .lo-example td { padding: var(--space-sm); border-bottom: var(--design-border-width) solid var(--hairline); text-align: start; }
+.lo-example-line { border: var(--design-border-width) solid var(--hairline); background: var(--surface); border-radius: var(--radius); min-height: var(--space-button-height); padding: var(--space-sm); margin-top: var(--space-base); }
+.lo-media { min-height: calc(10 * var(--space-base)); display: grid; place-content: center; justify-items: center; gap: var(--space-sm); background: var(--secondary); color: var(--surface); border-radius: var(--radius); }
+.lo-media span { font-size: var(--text-heading-sm); }
+@media (width < theme(--breakpoint-design-desktop)) {
+  .lo-intro { align-items: start; flex-direction: column; }
+  .lo-columns, .lo-catalog-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (width < theme(--breakpoint-design-tablet)) {
+  .lo-intro, .lo-panel, .lo-catalog-intro { padding: var(--space-base); }
+  .lo-component-list { grid-template-columns: minmax(0, 1fr); }
+  .lo-actions, .lo-actions button { width: 100%; }
+}

@@ -36,6 +36,8 @@ import {PhotoGallery} from "./photo_gallery"
 import {ArticleGuide, ContactPreview} from "./journal_frames"
 import {MediaViewer} from "./media_viewer"
 import {DashboardDetail, DashboardPreviewSearch} from "./dashboard"
+import {StudyPlayback} from "./learning_study"
+import {LearningOutline, LearningWorkspace} from "./learning_outline"
 import "./public_shell"
 import topbar from "../vendor/topbar"
 
@@ -49,7 +51,7 @@ const liveSocket = new LiveSocket(preview ? preview.dataset.liveSocket : "/live"
   longPollFallbackMs: 2500,
   params: {_csrf_token: csrfToken},
   hooks: {
-    ...colocatedHooks, FramePreview,
+    ...colocatedHooks, LearningOutline, LearningWorkspace, StudyPlayback, FramePreview,
     ...navigationFrames, ...discoveryFrames, ...eventsFrames, ...participantFrames, ...commerceFrames, ...supportFrames,
     DesignSystem, DashboardDetail, DashboardPreviewSearch, PhotoGallery, MediaViewer, EmailPreview,
     ArticleGuide, ContactPreview, FrameLibrary, AccountPreview, FrameSlider, BravoTimeline: FrameSlider, RomeoCards,

@@ -86,10 +86,21 @@ defmodule NewYouWeb.LearningPlayerTest do
     assert html =~ "Practice"
     assert html =~ "Private answer"
     assert html =~ "Try again"
+    assert html =~ "0/1"
+    assert html =~ "100%"
     assert html =~ ~s(name="response[q]")
     assert html =~ ~s(value="0")
     assert html =~ ~s(phx-submit="complete")
     assert html =~ "Complete the previous"
+  end
+
+  test "table content appears once without pipe-separated source text" do
+    fields = assigns()
+    table = %{NewYou.Learning.Course.block("table") | "body" => "Day|Action\nOne|Read"}
+    lesson = put_in(fields.lesson, ["topics", Access.at(0), "blocks"], [table])
+    html = render_component(&LearningPlayer.player/1, %{fields | lesson: lesson})
+    assert html =~ "<td>Read</td>"
+    refute html =~ "Day|Action"
   end
 
   test "preview is read only and allows draft navigation" do
@@ -157,6 +168,30 @@ defmodule NewYouWeb.LearningPlayerTest do
       assert before =~ ~s(id="topic-intro")
       assert after_video =~ ~r/Transcript.*Follow along.*id="topic-t".*response\[q\]/s
       refute html =~ "Release day"
+    end
+  end
+
+  test "the published certificate keeps its template and reference in both languages" do
+    award = %{
+      "title" => "Merit",
+      "issuer" => "School",
+      "message" => "Bravo",
+      "template" => "modern"
+    }
+
+    attrs =
+      assigns()
+      |> put_in([:attempt, "completed"], "2026-01-02")
+      |> put_in([:attempt, "id"], "ref-123")
+      |> put_in([:edition, "course", "award"], award)
+
+    for {lang, label} <- [{"af", "Oefensertifikaat"}, {"en", "Practice certificate"}] do
+      html = render_component(&LearningPlayer.certificate/1, %{attrs | lang: lang})
+      assert html =~ ~s(data-template="modern")
+      assert html =~ "Merit"
+      assert html =~ "School"
+      assert html =~ "Bravo"
+      assert html =~ "#{label} · ref-123"
     end
   end
 

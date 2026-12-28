@@ -1,0 +1,17 @@
+.learn-award-layout {
+  display: grid;
+  gap: var(--space-lg);
+  align-items: start;
+  grid-template-columns: minmax(0, 1fr);
+}
+@media (width >= theme(--breakpoint-design-desktop)) {
+  .learn-award-layout {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  }
+}
+.learn .learn-award-layout .learn-certificate {
+  margin: 0;
+}
+.learn .learn-award-layout .learn-certificate .diploma-title {
+  font-size: var(--text-heading-md);
+}

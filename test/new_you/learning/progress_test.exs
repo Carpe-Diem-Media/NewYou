@@ -43,6 +43,18 @@ defmodule NewYou.Learning.ProgressTest do
     assert :available == Progress.status(put_in(e, ["course", "mode"], "free"), a, l, @today)
   end
 
+  test "paused editions and suspended learners cannot update or finish lessons", %{
+    ed: ed,
+    a: attempt,
+    first: lesson
+  } do
+    for locked <- [Map.put(ed, "paused", true), Map.put(ed, "suspended", ["p"])] do
+      assert :expired == Progress.status(locked, attempt, lesson, @today)
+      assert {:error, :locked} = Progress.update(locked, attempt, lesson["id"], %{}, @today)
+      assert {:error, :locked} = Progress.complete(locked, attempt, lesson["id"], @today)
+    end
+  end
+
   test "a late joiner keeps the shared day but relative release uses their own start", %{
     ed: e,
     second: l
