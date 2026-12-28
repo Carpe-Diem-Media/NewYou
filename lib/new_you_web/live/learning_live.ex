@@ -264,7 +264,7 @@ defmodule NewYouWeb.LearningLive do
          uploaded_entries(socket, :submission) |> elem(1) == [] do
       case consume_uploaded_entries(socket, :submission, &consume_image/2) do
         [url] when is_binary(url) ->
-          store_attempt(socket, put_in(a.attempt, ["responses", id], url), [])
+          store_attempt(socket, replace_submission(a.attempt, id, url), [])
 
         _ ->
           error(socket, "Choose a JPEG or PNG up to 1.5 MB.", "Kies ’n JPEG of PNG tot 1.5 MB.")
@@ -289,6 +289,16 @@ defmodule NewYouWeb.LearningLive do
   end
 
   defp interact(_, _, _, socket), do: unavailable(socket)
+
+  defp replace_submission(attempt, id, url) do
+    if attempt["responses"][id] == url do
+      attempt
+    else
+      attempt
+      |> put_in(["responses", id], url)
+      |> Map.update!("feedback", &Map.delete(&1, id))
+    end
+  end
 
   defp clear_uploads(socket) do
     Enum.reduce(socket.assigns.uploads.submission.entries, socket, fn entry, acc ->

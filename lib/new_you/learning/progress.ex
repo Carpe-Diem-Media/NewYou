@@ -23,7 +23,8 @@ defmodule NewYou.Learning.Progress do
   end
 
   def status(edition, attempt, lesson, today) do
-    start = Date.from_iso8601!(edition["start"])
+    course = edition["course"]
+    start = access_start(edition, attempt)
     day = Date.diff(today, start) + 1
 
     cond do
@@ -40,20 +41,21 @@ defmodule NewYou.Learning.Progress do
         :done
 
       true ->
-        release_status(edition["course"], attempt, lesson, day, today)
+        release_status(course, attempt, lesson, day)
     end
   end
 
-  defp release_status(course, attempt, lesson, day, today) do
+  defp access_start(%{"course" => %{"mode" => "relative"}} = edition, attempt) do
+    Enum.max([Date.from_iso8601!(edition["start"]), Date.from_iso8601!(attempt["started"])], Date)
+  end
+
+  defp access_start(edition, _attempt), do: Date.from_iso8601!(edition["start"])
+
+  defp release_status(course, attempt, lesson, day) do
     mode = course["mode"]
 
-    release =
-      if mode == "relative",
-        do: Date.diff(today, Date.from_iso8601!(attempt["started"])) + 1,
-        else: day
-
     cond do
-      mode in ["scheduled", "relative", "hybrid"] and release < lesson["day"] ->
+      mode in ["scheduled", "relative", "hybrid"] and day < lesson["day"] ->
         :future
 
       mode in ["linear", "hybrid"] and previous_incomplete?(course, attempt, lesson) ->

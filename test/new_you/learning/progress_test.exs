@@ -38,7 +38,19 @@ defmodule NewYou.Learning.ProgressTest do
     day = Date.add(@today, 1)
     a = Progress.attempt(e, "p", day)
     assert :available == Progress.status(put_in(e, ["course", "mode"], "scheduled"), a, l, day)
-    assert :future == Progress.status(put_in(e, ["course", "mode"], "relative"), a, l, day)
+    relative = put_in(e, ["course", "mode"], "relative")
+    assert :future == Progress.status(relative, a, l, day)
+    final = %{l | "day" => 3}
+    assert :available == Progress.status(relative, a, final, Date.add(day, 2))
+    assert :expired == Progress.status(relative, a, final, Date.add(day, 3))
+
+    assert :expired ==
+             Progress.status(
+               put_in(e, ["course", "mode"], "scheduled"),
+               a,
+               final,
+               Date.add(day, 2)
+             )
   end
 
   test "wrong answers are retained, successful retries never duplicate progress", %{

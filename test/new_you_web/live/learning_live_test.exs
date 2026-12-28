@@ -86,5 +86,21 @@ defmodule NewYouWeb.LearningLiveTest do
     view |> form("form[phx-submit=manage-feedback]", feedback: "Nice sample") |> render_submit()
     render_click(view, "navigate", %{"screen" => "home"})
     assert view |> element("#learn-resume") |> render_click() =~ "Nice sample"
+
+    view |> form(form, block_id: id) |> render_change()
+
+    replacement =
+      file_input(view, form, :submission, [
+        %{
+          name: "new.jpg",
+          type: "image/jpeg",
+          content: File.read!("priv/static/images/guide/meadow.jpg")
+        }
+      ])
+
+    render_upload(replacement, "new.jpg")
+    view |> form(form) |> render_submit()
+    assert has_element?(view, ".learn-upload h3", "Photo 2")
+    refute has_element?(view, ".learn-upload", "Nice sample")
   end
 end
