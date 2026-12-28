@@ -1,5 +1,6 @@
 from contextlib import chdir
 import hashlib
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -237,6 +238,29 @@ class ParallelAdmissionTests(unittest.TestCase):
         for changed, message in cases:
             with self.subTest(message=message), self.assertRaisesRegex(admission.AdmissionError, message):
                 admission.check_execution_start(first, immediate, changed)
+
+    def test_trial_checks_actual_admission_before_preparation(self):
+        first, immediate = self.samples()[::24]
+        with (TemporaryDirectory() as directory,
+              patch.object(admission, "state_directory", return_value=Path(directory)),
+              patch.object(admission, "sample", return_value=immediate),
+              admission.exclusive() as fd):
+            request = dict(generation="trial", source={"head": "h", "tree": "t"}, seed=17,
+                           deep=False, evidence=str(Path(directory) / "evidence"))
+            identity = admission.process_identity(os.getpid())
+            admission.bind_launch(fd, request["source"], 17, False, first, immediate, trial=True)
+            with patch.object(admission.os, "getppid", return_value=os.getpid()), \
+                 patch.object(admission, "process_stat", return_value=["S", os.getpid(), *range(18)]), \
+                 patch.object(admission, "process_identity", return_value=identity):
+                for count, generation in [(2, "trial"), (4, "stale"), (4, "trial")]:
+                    record = dict(generation=generation, source=request["source"], state="preparing",
+                                  allocations=[{}] * count)
+                    (Path(directory) / "state.json").write_text(json.dumps(record))
+                    if count == 4 and generation == "trial":
+                        admission.authorize_execution_start(request)
+                    else:
+                        with self.assertRaisesRegex(admission.AdmissionError, "exactly four"):
+                            admission.authorize_execution_start(request)
 
     def test_adapter_describe_checks_post_admission_before_returning_cache_settings(self):
         request = dict(protocol=1, generation="generation", source={"head": "h", "tree": "t"},

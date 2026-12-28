@@ -213,9 +213,9 @@ def process_identity(pid):
     return [boot, pid, process_stat(pid)[19]]
 
 
-def bind_launch(fd, source, seed, deep, first, immediate):
+def bind_launch(fd, source, seed, deep, first, immediate, *, trial=False):
     record = dict(fd=fd, handoff=process_identity(os.getpid()), source=source, seed=seed,
-                  deep=deep, first=first, immediate=immediate)
+                  deep=deep, first=first, immediate=immediate, trial=trial)
     payload = json.dumps(record).encode()
     if os.pwrite(fd, payload, 0) != len(payload):
         raise AdmissionError("could not bind parallel preflight to DevCore")
@@ -235,6 +235,13 @@ def authorize_execution_start(request):
                     or not os.path.samestat(os.fstat(descriptor.fileno()), inherited.stat())
                     or any(approval[key] != request[key] for key in ("source", "seed", "deep"))):
                 raise AdmissionError("parallel preflight does not belong to this invocation")
+            if approval.get("trial"):
+                # DevCore treats --workers as a ceiling. Refuse a reduced allocation
+                # here, before prepare_cache or any disposable database creation.
+                state = json.loads((Path(request["evidence"]).parent / "state.json").read_text())
+                if (state["generation"] != request["generation"] or state["source"] != request["source"]
+                        or state["state"] != "preparing" or len(state["allocations"]) != 4):
+                    raise AdmissionError("WELL-462 requires exactly four workers in this generation")
     except AdmissionError:
         raise
     except (OSError, ValueError, TypeError, KeyError, IndexError) as exc:

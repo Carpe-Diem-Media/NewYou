@@ -392,6 +392,8 @@ Both PostgreSQL roles must remain `NOCREATEDB`.
 
 Use the code-change-verification handoff executor for full local verification. Serial is the canonical default. For an owner-approved opt-in invocation, follow the [DevCore verification instructions](.devcore/README.md#parallel-verification). The handoff permits one parallel invocation per user across NewYou worktrees and caps it at two workers. Diagnose any failed or deferred invocation before running another check.
 
+On this isolated WELL-462 candidate only, the owner has authorized one four-worker trial through the [experimental handoff](.devcore/README.md#well-462-trial). Keep the two-worker cap for all ordinary invocations.
+
 Focused tests continue through Mise and the normal DevCore TEST profile.
 
 ## Local Elixir toolchain execution

@@ -72,6 +72,10 @@ For explicit serial rollback, select `--verification serial` and omit `--approve
 
 Automatic or default parallel adoption requires three comparable passing pairs with at least 20% end-to-end improvement, real two-agent operational acceptance and independent cutover approval.
 
+### WELL-462 trial
+
+Only the isolated experimental candidate permits one individually approved trial. Use the same canonical parallel command with `--approve-parallel --well-462-trial <approved-full-head-sha>` and omit `--workers`. Use seed 793668 and the same focused tests as the two-worker reference. The user-wide lock and all normal checks still apply. Once the lock is held, the attempt is consumed even on deferral or failure. Do not reset the marker or retry. Admission must provide exactly four workers before build preparation and database creation. Receipt validation also requires four. This exception does not authorize a default change.
+
 ## Owner-pinned campaign DEV binding
 
 The owner supplies `NEWYOU_CAMPAIGN_RECORD` as an absolute path to a private

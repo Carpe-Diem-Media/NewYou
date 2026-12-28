@@ -483,14 +483,27 @@ def run_disposable(argv, output):
 
 
 def local(state_path, binding, paths, focused, deep=False, *,
-          verification=DEFAULT_VERIFICATION, seed=None, workers=None, parallel_approved=False, disposable_port=None):
+          verification=DEFAULT_VERIFICATION, seed=None, workers=None, parallel_approved=False, disposable_port=None,
+          trial_head=None):
     parallel = verification == 'parallel'
     if disposable_port is not None:
         require(verification == 'serial' and 1024 <= disposable_port <= 65535
                 and disposable_port not in (5432, 55432, 55433), 'select an unreserved serial disposable TEST port')
     require(parallel_approved == parallel, 'use --approve-parallel with explicit parallel selection and owner approval')
     require(workers is None or (parallel and workers in (1, 2)), '--workers requires parallel verification with one or two workers')
+    if trial_head is not None:
+        require(parallel and workers is None and trial_head == binding['head'],
+                'WELL-462 requires parallel selection, exact HEAD and no --workers override')
     with parallel_admission.exclusive() if parallel else nullcontext() as lease:
+        if trial_head is not None:
+            # One user-wide attempt, consumed even if observation later defers.
+            marker = parallel_admission.state_directory() / 'well-462-trial.json'
+            try:
+                with private_output(marker, exclusive=True) as output:
+                    json.dump(binding, output)
+            except FileExistsError as exc:
+                raise GateError('WELL-462 trial already consumed') from exc
+            workers = 4
         return run_local(state_path, binding, paths, focused, deep, seed, workers, lease, disposable_port)
 
 
@@ -563,7 +576,7 @@ def run_local(state_path, binding, paths, focused, deep, seed, workers, lease, d
             try:
                 immediate = parallel_admission.recheck(samples)
                 source = {key: binding[key] for key in ('head', 'tree')}
-                parallel_admission.bind_launch(lease, source, seed, deep, samples[0], immediate)
+                parallel_admission.bind_launch(lease, source, seed, deep, samples[0], immediate, trial=workers == 4)
             except (ValueError, OSError) as exc:
                 write_state(preflight, dict(binding=binding, status='deferred', samples=samples, reason=str(exc)))
                 raise
@@ -602,6 +615,8 @@ def run_local(state_path, binding, paths, focused, deep, seed, workers, lease, d
             result['parallel'] = local_verification.validate_receipt(record, verdict, source,
                                                                      binding['base'], seed, deep)
             require(result['parallel']['workers'] <= (workers or 2), 'DevCore exceeded the approved worker limit')
+            if workers == 4:
+                require(result['parallel']['workers'] == 4, 'WELL-462 requires exactly four workers')
             result['parallel']['evidence'] = str(run)
             result['parallel']['preflight'] = str(preflight)
             verify_base(binding)
@@ -641,6 +656,7 @@ def main():
     parser.add_argument('--disposable-port', type=int, help='serial only: fresh disposable TEST per Mix command')
     parser.add_argument('--seed', type=int, help='explicit ExUnit seed for local verification')
     parser.add_argument('--workers', type=int, choices=(1, 2), help='upper bound for local parallel admission, default 2')
+    parser.add_argument('--well-462-trial', metavar='HEAD', help='one approved four-worker trial on this exact HEAD')
     parser.add_argument('--approve-parallel', action='store_true',
                         help='confirm owner approval for this opt-in invocation')
     parser.add_argument('--deep', action='store_true', help='also run check.deep for locally applicable scope')
@@ -655,6 +671,7 @@ def main():
         require(not any(os.environ.get(k, '').lower() not in ('', '0', 'false') for k in ('CI', 'GITHUB_ACTIONS')),
                 'local developer machine only; subscription-backed OCR is forbidden in CI')
         require(args.disposable_port is None or args.stage == 'local', '--disposable-port requires local verification')
+        require(args.well_462_trial is None or args.stage == 'local', 'WELL-462 requires local verification')
         require(not args.approve_parallel or args.stage == 'local', '--approve-parallel requires local verification')
         ROOT = Path(command('git', 'rev-parse', '--show-toplevel'))
         binding, paths = worktree()
@@ -682,7 +699,8 @@ def main():
                 require(args.seed is None or 0 <= args.seed <= 1_000_000, 'invalid ExUnit seed')
                 local(state_path, binding, paths, args.focused, args.deep,
                       verification=args.verification, seed=args.seed, workers=args.workers,
-                      parallel_approved=args.approve_parallel, disposable_port=args.disposable_port)
+                      parallel_approved=args.approve_parallel, disposable_port=args.disposable_port,
+                      trial_head=args.well_462_trial)
                 return 0
             state = decode(state_path.read_text()) if state_path.exists() else {}
             if args.stage == 'preview':
