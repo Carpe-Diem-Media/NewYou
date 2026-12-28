@@ -2,7 +2,7 @@
 // No screenshots, traces, page bodies, credentials or raw browser diagnostics
 // leave this process. Only fixed facts, allow-listed error codes and opaque
 // operation IDs are returned.
-import { boundedProtocol, createBrowserContext, completeNavigation, settleBrowserExit, settleContextLoss, protocolError, boundedFailureCode } from './browser_protocol.mjs';
+import { boundedProtocol, createBrowserContext, completeNavigation, waitForCompletedHistoryDocument, settleBrowserExit, settleContextLoss, protocolError, boundedFailureCode } from './browser_protocol.mjs';
 import { createHash, randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { existsSync, readFileSync, mkdtempSync, rmSync } from 'node:fs';
@@ -590,7 +590,9 @@ try {
       return false;
     };
     checks.back_blank = await traverse(firstEntry, "!!document.querySelector('#detect button:enabled') && !document.querySelector('#case-reference')");
-    checks.forward = await traverse(neutralEntry, "location.pathname === '/legal/privacy'");
+    checks.forward = await waitForCompletedHistoryDocument(
+      condition => traverse(neutralEntry, condition), '/legal/privacy'
+    );
     await open(path);
     checks.resumed_applied = await submit('resume', {...authority, case_id: reference}, result('Applied'));
   } else if (input.mode === 'support_lookup') {
