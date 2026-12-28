@@ -147,8 +147,8 @@ defmodule NewYouWeb.LearningPlayer do
           <p>
             {t(
               @lang,
-              "The reviewer can see this image. Use a sample JPEG or PNG up to 1.5 MB.",
-              "Die beoordelaar kan die beeld sien. Gebruik ’n voorbeeld van hoogstens 1.5 MB in JPEG- of PNG-formaat."
+              "The reviewer can see this image. Use a sample JPEG or PNG up to 1.5 MB and 16 megapixels.",
+              "Die beoordelaar kan die beeld sien. Gebruik ’n voorbeeld van hoogstens 1.5 MB en 16 megapiksels in JPEG- of PNG-formaat."
             )}
           </p>
           <form

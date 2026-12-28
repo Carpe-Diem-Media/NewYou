@@ -74,7 +74,7 @@ defmodule NewYou.Learning.Course do
   end
 
   def ready?(course, access_days) do
-    valid?(course) and present?(course["title"]) and
+    valid?(course) and present?(course["title"]) and present?(course["cover"]) and
       Enum.all?(course["modules"], &present?(&1["title"])) and
       Enum.all?(lessons(course), &ready_lesson?(&1, course, access_days))
   end

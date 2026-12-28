@@ -175,7 +175,7 @@ defmodule NewYou.Learning.Management do
       do: :ok,
       else:
         {:error,
-         "Complete each block and check that release days fit the course and access period."}
+         "Check the cover image, complete each block and make sure release days fit the course and access period."}
   end
 
   defp start_relative(data, %{"course" => %{"mode" => "relative"}} = edition, members, today) do

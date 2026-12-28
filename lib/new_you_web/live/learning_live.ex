@@ -3,7 +3,7 @@ defmodule NewYouWeb.LearningLive do
   use Phoenix.LiveView, log: false
   import NewYouWeb.CoreComponents, only: [icon: 1]
   alias NewYou.Learning
-  alias NewYou.Learning.{Course, Editor, Examples, Management, Progress}
+  alias NewYou.Learning.{Course, Editor, Examples, Management, Progress, SubmissionImage}
   alias NewYouWeb.{LearningStudio, LearningManagement, LearningPlayer}
   import NewYou.Learning.Text, only: [t: 3, learner_label: 1, edition_label: 2]
 
@@ -38,7 +38,7 @@ defmodule NewYouWeb.LearningLive do
           |> allow_upload(:submission,
             accept: ~w(.png .jpg .jpeg),
             max_entries: 1,
-            max_file_size: 1_500_000
+            max_file_size: SubmissionImage.max_bytes()
           )
 
         {:ok, socket}
@@ -285,7 +285,11 @@ defmodule NewYouWeb.LearningLive do
           store_attempt(socket, replace_submission(a.attempt, id, url), [])
 
         _ ->
-          error(socket, "Choose a JPEG or PNG up to 1.5 MB.", "Kies ’n JPEG of PNG tot 1.5 MB.")
+          error(
+            socket,
+            "Choose a readable JPEG or PNG up to 1.5 MB and 16 megapixels.",
+            "Kies ’n leesbare JPEG of PNG van hoogstens 1.5 MB en 16 megapiksels."
+          )
       end
     else
       unavailable(socket)
@@ -329,18 +333,10 @@ defmodule NewYouWeb.LearningLive do
   # sobelow_skip ["Traversal.FileModule"]
   defp consume_image(%{path: path}, _entry) do
     case File.read(path) do
-      {:ok, bytes} -> {:ok, image_data(bytes)}
+      {:ok, bytes} -> {:ok, SubmissionImage.data_url(bytes)}
       {:error, _} -> {:ok, nil}
     end
   end
-
-  defp image_data(<<137, 80, 78, 71, 13, 10, 26, 10, _::binary>> = bytes),
-    do: "data:image/png;base64," <> Base.encode64(bytes)
-
-  defp image_data(<<255, 216, 255, _::binary>> = bytes),
-    do: "data:image/jpeg;base64," <> Base.encode64(bytes)
-
-  defp image_data(_), do: nil
 
   defp finish(socket, attempt) do
     a = socket.assigns

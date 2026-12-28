@@ -22,6 +22,18 @@ defmodule NewYou.Learning.ProgressTest do
     %{ed: ed, a: Progress.attempt(ed, "p", @today), first: first, second: second, quiz: quiz}
   end
 
+  test "a previously stored unreadable image cannot satisfy a required submission", %{
+    ed: edition,
+    a: attempt,
+    first: lesson
+  } do
+    block = Course.block("submission")
+    edition = with_first_activity(edition, block)
+    attempt = put_in(attempt, ["responses", block["id"]], "data:image/png;base64,iVBORw0KGgo=")
+    assert {:error, [missing]} = Progress.complete(edition, attempt, lesson["id"], @today)
+    assert missing == block["id"]
+  end
+
   test "calendar, prerequisite, membership and expiry are independent", %{ed: e, a: a, second: l} do
     assert :future == Progress.status(e, a, l, @today)
     assert :prerequisite == Progress.status(e, a, l, Date.add(@today, 1))
@@ -81,21 +93,7 @@ defmodule NewYou.Learning.ProgressTest do
     form = %{Course.block("form") | "body" => "Practice", "options" => ["What?", "When?"]}
     id = form["id"]
 
-    ed =
-      put_in(
-        ed,
-        [
-          "course",
-          "modules",
-          Access.at(0),
-          "lessons",
-          Access.at(0),
-          "topics",
-          Access.at(0),
-          "blocks"
-        ],
-        [form]
-      )
+    ed = with_first_activity(ed, form)
 
     {:ok, draft} =
       Progress.update(ed, a, lesson["id"], %{id => %{"0" => "Read", "1" => ""}}, @today)
@@ -107,5 +105,22 @@ defmodule NewYou.Learning.ProgressTest do
       Progress.update(ed, draft, lesson["id"], %{id => %{"0" => "Read", "1" => "Today"}}, @today)
 
     assert {:ok, _} = Progress.complete(ed, filled, lesson["id"], @today)
+  end
+
+  defp with_first_activity(ed, block) do
+    put_in(
+      ed,
+      [
+        "course",
+        "modules",
+        Access.at(0),
+        "lessons",
+        Access.at(0),
+        "topics",
+        Access.at(0),
+        "blocks"
+      ],
+      [block]
+    )
   end
 end

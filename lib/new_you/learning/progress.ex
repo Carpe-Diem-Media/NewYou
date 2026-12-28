@@ -1,6 +1,6 @@
 defmodule NewYou.Learning.Progress do
   @moduledoc "Release, availability and completion for a synthetic learning attempt."
-  alias NewYou.Learning.Course
+  alias NewYou.Learning.{Course, SubmissionImage}
 
   def attempt(edition, person_id, today) do
     %{
@@ -168,7 +168,7 @@ defmodule NewYou.Learning.Progress do
   defp satisfied?(%{"type" => "action"}, val), do: val == "yes"
 
   defp satisfied?(%{"type" => "submission"}, val),
-    do: is_binary(val) and String.starts_with?(val, "data:image/")
+    do: SubmissionImage.valid?(val)
 
   defp satisfied?(_, _), do: true
 end

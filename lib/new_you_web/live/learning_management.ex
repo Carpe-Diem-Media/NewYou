@@ -53,8 +53,8 @@ defmodule NewYouWeb.LearningManagement do
   defp error_message(lang, message) do
     translation =
       case message do
-        "Complete each block and check that release days fit the course and access period." ->
-          "Voltooi elke komponent en maak seker die vrystellingsdae pas by die kursus en toegangstydperk."
+        "Check the cover image, complete each block and make sure release days fit the course and access period." ->
+          "Gaan die voorbladbeeld na, voltooi elke komponent en maak seker die vrystellingsdae pas by die kursus en toegangstydperk."
 
         "That learner is already on the list." ->
           "Daardie leerder is reeds op die lys."

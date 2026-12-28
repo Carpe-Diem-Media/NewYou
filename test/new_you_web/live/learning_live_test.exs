@@ -1,6 +1,28 @@
 defmodule NewYouWeb.LearningLiveTest do
   use NewYouWeb.ConnCase, async: true
   import Phoenix.LiveViewTest
+  alias NewYou.Learning.Course
+
+  test "an imported draft without a cover cannot create an edition until corrected", %{conn: conn} do
+    draft = draft_with([%{Course.block("text") | "body" => "Read this"}])
+    {:ok, view, _} = live(conn, "/dev/learn")
+    render_click(view, "navigate", %{"screen" => "studio"})
+    render_submit(view, "import", %{"json" => Course.export_json(%{draft | "cover" => ""})})
+    assert has_element?(view, "#learn-editor")
+    render_click(view, "publish")
+    view |> form("form[phx-submit=manage-create]", name: "Missing cover") |> render_submit()
+    assert has_element?(view, "[role=alert]", "cover")
+    render_click(view, "navigate", %{"screen" => "library"})
+    refute has_element?(view, ".learn-kicker", "Missing cover")
+
+    render_click(view, "navigate", %{"screen" => "studio"})
+    view |> element(".learn-grid article:first-child [phx-click=edit]") |> render_click()
+    view |> form("form[phx-submit=editor-save]", cover: draft["cover"]) |> render_submit()
+    render_click(view, "publish")
+    view |> form("form[phx-submit=manage-create]", name: "Corrected cover") |> render_submit()
+    render_click(view, "navigate", %{"screen" => "library"})
+    assert has_element?(view, ".learn-kicker", "Corrected cover")
+  end
 
   test "reviewing a finished lesson preserves the saved unfinished lesson after reload", %{
     conn: conn
@@ -110,44 +132,52 @@ defmodule NewYouWeb.LearningLiveTest do
     refute render_click(other, "navigate", %{"screen" => "certificates"}) =~ "Nuwe Jy"
   end
 
+  test "unreadable uploads cannot complete the only required activity or earn a certificate", %{
+    conn: conn
+  } do
+    draft = draft_with([%{Course.block("submission") | "body" => "Upload a picture"}])
+    {:ok, view, _} = live(conn, "/dev/learn")
+    open_image_lesson(view, draft)
+
+    png =
+      Base.decode64!(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+      )
+
+    for {name, type, bytes} <- [
+          {"no-end.png", "image/png", binary_part(png, 0, byte_size(png) - 12)},
+          {"damaged.png", "image/png", :binary.replace(png, <<99, 100>>, <<99, 98>>)},
+          {"broken.png", "image/png", <<137, 80, 78, 71, 13, 10, 26, 10, 0>>},
+          {"broken.jpg", "image/jpeg", <<255, 216, 255, 0, 255, 217>>}
+        ] do
+      attach(view, name, type, bytes)
+      assert has_element?(view, ".learn-error[role=alert]", "JPEG or PNG")
+      refute has_element?(view, ".learn-submitted-image")
+      view |> form("form[phx-submit=complete]") |> render_submit()
+      assert has_element?(view, "[role=alert]", "required activities")
+      refute has_element?(view, "#learn-print")
+    end
+
+    attach(view, "valid.png", "image/png", png)
+    view |> form("form[phx-submit=complete]") |> render_submit()
+    assert has_element?(view, "#learn-print")
+  end
+
   test "a second image activity stays selected during upload and feedback is visible on replay",
        %{conn: conn} do
-    alias NewYou.Learning.Course
-
     photos =
       for n <- 1..2,
           do: %{Course.block("submission") | "title" => "Photo #{n}", "body" => "Choose a sample"}
 
-    draft =
-      put_in(
-        Course.new(),
-        ["modules", Access.at(0), "lessons", Access.at(0), "topics", Access.at(0), "blocks"],
-        photos
-      )
-
     {:ok, view, _} = live(conn, "/dev/learn")
-    render_click(view, "navigate", %{"screen" => "studio"})
-    render_submit(view, "import", %{"json" => Course.export_json(draft)})
-    render_click(view, "publish")
-    view |> form("form[phx-submit=manage-create]", name: "Pictures") |> render_submit()
-    render_click(view, "navigate", %{"screen" => "home"})
-    html = view |> element("#learn-resume") |> render_click()
+    html = open_image_lesson(view, draft_with(photos))
     [_, id] = Regex.run(~r/<option value="([^"]+)">\s*Photo 2\s*<\/option>/, html)
     form = "form[phx-submit=attach]"
     view |> form(form, block_id: id) |> render_change()
     assert has_element?(view, "select[name=block_id] option[selected]", "Photo 2")
 
-    file =
-      file_input(view, form, :submission, [
-        %{
-          name: "sample.jpg",
-          type: "image/jpeg",
-          content: File.read!("priv/static/images/guide/journal.jpg")
-        }
-      ])
-
-    render_upload(file, "sample.jpg")
-    view |> form(form) |> render_submit()
+    original = File.read!("priv/static/images/guide/journal.jpg")
+    attach(view, "sample.jpg", "image/jpeg", original)
     assert has_element?(view, ".learn-upload h3", "Photo 2")
     render_click(view, "navigate", %{"screen" => "manage"})
     view |> form("form[phx-submit=manage-feedback]", feedback: "Nice sample") |> render_submit()
@@ -156,18 +186,47 @@ defmodule NewYouWeb.LearningLiveTest do
 
     view |> form(form, block_id: id) |> render_change()
 
-    replacement =
-      file_input(view, form, :submission, [
-        %{
-          name: "new.jpg",
-          type: "image/jpeg",
-          content: File.read!("priv/static/images/guide/meadow.jpg")
-        }
-      ])
+    attach(
+      view,
+      "partial.jpg",
+      "image/jpeg",
+      binary_part(original, 0, div(byte_size(original), 2))
+    )
 
-    render_upload(replacement, "new.jpg")
-    view |> form(form) |> render_submit()
+    assert has_element?(view, ".learn-error[role=alert]", "JPEG or PNG")
+    render_click(view, "navigate", %{"screen" => "home"})
+    view |> element("#learn-resume") |> render_click()
+    assert has_element?(view, ".learn-upload", "Nice sample")
+
+    assert render(element(view, ".learn-submitted-image")) =~ Base.encode64(original)
+
+    view |> form(form, block_id: id) |> render_change()
+    attach(view, "new.jpg", "image/jpeg", File.read!("priv/static/images/guide/meadow.jpg"))
     assert has_element?(view, ".learn-upload h3", "Photo 2")
     refute has_element?(view, ".learn-upload", "Nice sample")
+  end
+
+  defp draft_with(blocks) do
+    put_in(
+      %{Course.new() | "certificate" => true},
+      ["modules", Access.at(0), "lessons", Access.at(0), "topics", Access.at(0), "blocks"],
+      blocks
+    )
+  end
+
+  defp open_image_lesson(view, draft) do
+    render_click(view, "navigate", %{"screen" => "studio"})
+    render_submit(view, "import", %{"json" => Course.export_json(draft)})
+    render_click(view, "publish")
+    view |> form("form[phx-submit=manage-create]", name: "Pictures") |> render_submit()
+    render_click(view, "navigate", %{"screen" => "home"})
+    view |> element("#learn-resume") |> render_click()
+  end
+
+  defp attach(view, name, type, bytes) do
+    selector = "form[phx-submit=attach]"
+    file = file_input(view, selector, :submission, [%{name: name, type: type, content: bytes}])
+    render_upload(file, name)
+    view |> form(selector) |> render_submit()
   end
 end
