@@ -10,6 +10,7 @@ import re
 import shutil
 import subprocess
 import sys
+from tempfile import TemporaryDirectory
 
 from tools import exunit_ci as ci
 from tools import parallel_admission
@@ -18,6 +19,8 @@ ADAPTER = ".devcore/verify"
 VERSION = "1.3.1"
 RELEASE = "41765e14e55a37fea8d4ed2d0c52034f698df84d"
 SHA256 = "7ec4597f8f4ddbc1c82a17f8bea43c8c71d97fae86931ee3b8d51b50e2009406"
+TAILWIND_VERSION = "4.3.3"
+TAILWIND_SHA256 = "dc61b3ac6b8c9ca874c0cc4c57b2409791a64c5540404ca5f5367360babc313a"
 PROTOCOL = 1
 REGISTRY = Path(".local/state/devcore-verification-v1")
 PORTS = range(55434, 55438)
@@ -124,6 +127,24 @@ def base():
     return ci.git("-C", str(origin), "rev-parse", "refs/remotes/origin/main")
 
 
+def install_tailwind():
+    # Use the same HTTPS and digest checks as application-test-setup. The Hex
+    # installer caps TLS depth at two and fails on the GitHub release chain.
+    build = Path("_build")
+    build.mkdir(exist_ok=True)
+    url = f"https://github.com/tailwindlabs/tailwindcss/releases/download/v{TAILWIND_VERSION}/tailwindcss-linux-x64"
+    with TemporaryDirectory(dir=build) as tmp:
+        binary = Path(tmp) / "tailwind"
+        with binary.open("wb") as output:
+            subprocess.run(["curl", "-q", "--fail", "--silent", "--show-error", "--location",
+                            "--proto", "=https", "--proto-redir", "=https", url], stdout=output, check=True)
+        with binary.open("rb") as source:
+            ci.require(hashlib.file_digest(source, "sha256").hexdigest() == TAILWIND_SHA256,
+                       "Tailwind release checksum mismatch")
+        binary.chmod(0o755)
+        binary.replace(build / f"tailwind-linux-x64-{TAILWIND_VERSION}")
+
+
 def mix(args, env=None):
     # Proof fixtures can create synthetic Git commits. The private worker has
     # no access to the workstation signing agent, and makes no delivery commits.
@@ -154,6 +175,7 @@ def adapter(phase, request):
                       "tools/local_verification.py", "assets"], role=DATABASE, database=DATABASE,
                       marker="newyou-disposable")
     elif phase == "prepare":
+        install_tailwind()
         mix(["do", "deps.get", "--check-locked", "+", "deps.compile", "--warnings-as-errors", "+", "assets.setup"])
         result["status"] = "prepared"
     elif phase == "discover":
