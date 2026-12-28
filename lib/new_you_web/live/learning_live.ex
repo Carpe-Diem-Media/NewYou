@@ -296,7 +296,15 @@ defmodule NewYouWeb.LearningLive do
     end)
   end
 
-  defp consume_image(%{path: path}, _entry), do: {:ok, image_data(File.read!(path))}
+  # LiveView's UploadTmpFileWriter allocates this path with Plug.Upload.random_file/1.
+  # The browser supplies the file bytes, never the server path or filename.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp consume_image(%{path: path}, _entry) do
+    case File.read(path) do
+      {:ok, bytes} -> {:ok, image_data(bytes)}
+      {:error, _} -> {:ok, nil}
+    end
+  end
 
   defp image_data(<<137, 80, 78, 71, 13, 10, 26, 10, _::binary>> = bytes),
     do: "data:image/png;base64," <> Base.encode64(bytes)
