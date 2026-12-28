@@ -44,6 +44,23 @@ try {
   await click('a[href="/dev/learn/studio"]')
   await wait(".phx-connected .learning-overview")
   await checkLayout()
+  await click("[data-phx-theme=dark]")
+  await page.waitForSelector("html[data-theme=dark]")
+  const contrast = await page.evaluate(() => {
+    const ctx = document.createElement("canvas").getContext("2d", {willReadFrequently: true})
+    const luminance = color => {
+      ctx.fillStyle = color
+      ctx.fillRect(0, 0, 1, 1)
+      const channels = Array.from(ctx.getImageData(0, 0, 1, 1).data, n => n / 255)
+      const [r, g, b] = channels.map(n => n <= 0.04045 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4)
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b
+    }
+    const panel = luminance(getComputedStyle(document.querySelector(".lo-panel")).backgroundColor)
+    const text = luminance(getComputedStyle(document.querySelector(".lo-panel strong")).color)
+    return (Math.max(panel, text) + 0.05) / (Math.min(panel, text) + 0.05)
+  })
+  assert.ok(contrast >= 4.5, `Dark Studio course text contrast was ${contrast}`)
+  await click("[data-phx-theme=light]")
   await go("studio")
   await click("#learn-challenge")
   await wait("#learn-editor")

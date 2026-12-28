@@ -35,3 +35,40 @@
   .learning-tools select { max-width: 42vw; }
   .learning-tools .learn-avatar { display: none; }
 }
+
+/* Extend the Operations dark surfaces to the Studio panels inside its shell. */
+[data-theme=dark] .learn .desk :is(
+  .learn-card, .lo-intro, .lo-panel, .lo-catalog-intro, .lo-component,
+  .lo-shortcuts button, .learn-secondary, .learn-certificate,
+  input:not([type=checkbox], [type=radio]), textarea
+) {
+  background: var(--secondary);
+  color: var(--surface);
+  border-color: var(--ink-muted);
+}
+[data-theme=dark] .learn .desk :is(
+  .learn-muted, .learn-kicker, .studio-section > summary, .studio-drag,
+  .lo-intro p, .lo-catalog-intro > p:last-child, .lo-activity span,
+  .lo-review span, .learn-manage-member small
+) {
+  color: var(--hairline-cool);
+}
+[data-theme=dark] .learn .desk :is(
+  .learn-management summary, .learn-link, .lo-link, .studio-link, .learn-certificate-name,
+  .desk__rail button[aria-current], .learn-language:hover,
+  .studio button[aria-current], .studio-row button:enabled:hover,
+  .studio-library button:enabled:hover, .lo-component[aria-pressed=true]
+) {
+  color: color-mix(in srgb, var(--primary) 40%, var(--surface));
+}
+[data-theme=dark] .learn .desk :is(
+  .desk__rail button:hover, .studio button[aria-current], .studio-link:hover,
+  .studio-row button:enabled:hover, .studio-library button:enabled:hover,
+  .lo-example, .lo-shortcuts button:hover, .lo-component:hover,
+  .lo-component[aria-pressed=true], .learn-secondary:hover, .learn-manage-review
+) {
+  background: var(--ink-strong);
+}
+[data-theme=dark] .learn .desk :is(.learn-notice, .learn-error, .learn-pill, .lo-example-line) {
+  color: var(--ink-strong);
+}
