@@ -112,6 +112,9 @@ defmodule NewYouWeb.LearningOperationsTest do
     {:ok, view, _} = live(conn, @studio)
     view |> element("[phx-click=challenge]") |> render_click()
 
+    visit(view, "overview")
+    view |> element("[phx-click=challenge]") |> render_click()
+
     for {screen, selector} <- [
           {"quizzes", "#assessment-course"},
           {"awards", "#assessment-course"},
@@ -120,6 +123,15 @@ defmodule NewYouWeb.LearningOperationsTest do
       visit(view, screen)
       assert has_element?(view, selector <> " option", "Nuwe Jy 50-dae uitdaging · 50 lessons")
       assert has_element?(view, selector <> " option", "Nuwe Jy 50-dae uitdaging · 3 lessons")
+
+      choices =
+        render(view)
+        |> LazyHTML.from_fragment()
+        |> LazyHTML.query(selector <> " option")
+        |> Enum.map(&LazyHTML.text/1)
+
+      assert length(choices) == 4
+      assert Enum.uniq(choices) == choices
     end
   end
 

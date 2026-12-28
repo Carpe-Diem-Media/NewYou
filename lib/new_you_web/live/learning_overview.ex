@@ -113,7 +113,11 @@ defmodule NewYouWeb.LearningOverview do
                 @lang,
                 "lessons",
                 "lesse"
-              )} · {t(@lang, "Edit course", "Wysig kursus")}</small></span>
+              )} · {NewYou.Learning.Text.draft_label(@lang, course)} · {t(
+                @lang,
+                "Edit course",
+                "Wysig kursus"
+              )}</small></span>
               <span aria-hidden="true">↗</span>
             </button>
           </div>

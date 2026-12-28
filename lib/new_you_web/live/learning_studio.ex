@@ -94,6 +94,7 @@ defmodule NewYouWeb.LearningStudio do
             "Creator Studio",
             "Skepperstudio"
           )}</button>
+          <span class="learn-muted">{NewYou.Learning.Text.draft_label(@lang, @course)}</span>
           <h2 class="studio-title">{@course["title"]}</h2>
         </div>
         <div class="learn-row">

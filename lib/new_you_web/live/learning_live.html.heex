@@ -161,6 +161,7 @@
           <div class="learn-grid">
             <article :for={c <- @data["courses"]} class="learn-card learn-stack">
               <img class="learn-cover" src={cover(c)} alt="" />
+              <p class="learn-kicker">{NewYou.Learning.Text.draft_label(@lang, c)}</p>
               <h2>{c["title"]}</h2>
               <p class="learn-muted">
                 {length(c["modules"])} {t(@lang, "modules", "modules")} · {length(
