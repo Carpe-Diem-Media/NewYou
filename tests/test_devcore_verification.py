@@ -1,5 +1,6 @@
 from contextlib import chdir
 import hashlib
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -238,16 +239,44 @@ class ParallelAdmissionTests(unittest.TestCase):
             with self.subTest(message=message), self.assertRaisesRegex(admission.AdmissionError, message):
                 admission.check_execution_start(first, immediate, changed)
 
+    def test_four_or_two_checks_actual_admission_before_preparation(self):
+        first, immediate = self.samples()[::24]
+        with (TemporaryDirectory() as directory,
+              patch.object(admission, "state_directory", return_value=Path(directory)),
+              patch.object(admission, "sample", return_value=immediate),
+              admission.exclusive() as fd):
+            request = dict(generation="trial", source={"head": "h", "tree": "t"}, seed=17,
+                           deep=False, evidence=str(Path(directory) / "evidence"))
+            identity = admission.process_identity(os.getpid())
+            admission.bind_launch(fd, request["source"], 17, False, first, immediate, four_or_two=True)
+            with patch.object(admission.os, "getppid", return_value=os.getpid()), \
+                 patch.object(admission, "process_stat", return_value=["S", os.getpid(), *range(18)]), \
+                 patch.object(admission, "process_identity", return_value=identity):
+                for count, generation in [(1, "trial"), (2, "trial"), (3, "trial"), (4, "stale"), (4, "trial")]:
+                    record = dict(generation=generation, source=request["source"], state="preparing",
+                                  allocations=[{}] * count)
+                    (Path(directory) / "state.json").write_text(json.dumps(record))
+                    if count in (2, 4) and generation == "trial":
+                        admission.authorize_execution_start(request)
+                    else:
+                        message = "deferred" if count == 1 else "invalid admission"
+                        with self.assertRaisesRegex(admission.AdmissionError, message):
+                            admission.authorize_execution_start(request)
+
     def test_adapter_describe_checks_post_admission_before_returning_cache_settings(self):
         request = dict(protocol=1, generation="generation", source={"head": "h", "tree": "t"},
                        seed=17, evidence="/unused", deep=False)
         with patch.dict("os.environ", DEVCORE_VERIFY_GENERATION="generation"), \
-             patch.object(local_verification.ci, "git", side_effect=["h", "t"]), \
+             patch.object(local_verification.ci, "git", side_effect=["h", "t"] * 2), \
              patch.object(admission, "authorize_execution_start", create=True,
                           side_effect=admission.AdmissionError("preflight expired")) as gate:
             with self.assertRaisesRegex(admission.AdmissionError, "preflight expired"):
                 local_verification.adapter("describe", request)
             gate.assert_called_once_with(request)
+            gate.side_effect = admission.CapacityDeferred("insufficient capacity")
+            with patch("sys.stderr"), self.assertRaises(SystemExit) as stopped:
+                local_verification.adapter("describe", request)
+            self.assertEqual(stopped.exception.code, os.EX_TEMPFAIL)
 
     def test_lock_excludes_other_worktrees_until_engine_descriptor_closes(self):
         with TemporaryDirectory() as directory:

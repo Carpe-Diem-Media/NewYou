@@ -170,7 +170,11 @@ def adapter(phase, request):
     if phase in ("discover", "gates", "shard"):
         database_environment(request["allocation"])
     if phase == "describe":
-        parallel_admission.authorize_execution_start(request)
+        try:
+            parallel_admission.authorize_execution_start(request)
+        except parallel_admission.CapacityDeferred as error:
+            print(error, file=sys.stderr)
+            raise SystemExit(os.EX_TEMPFAIL) from error
         result.update(cache_paths=["deps", "_build"], cache_inputs=[ADAPTER,
                       "tools/local_verification.py", "assets"], role=DATABASE, database=DATABASE,
                       marker="newyou-disposable")

@@ -213,13 +213,17 @@ def process_identity(pid):
     return [boot, pid, process_stat(pid)[19]]
 
 
-def bind_launch(fd, source, seed, deep, first, immediate):
+def bind_launch(fd, source, seed, deep, first, immediate, *, four_or_two=False):
     record = dict(fd=fd, handoff=process_identity(os.getpid()), source=source, seed=seed,
-                  deep=deep, first=first, immediate=immediate)
+                  deep=deep, first=first, immediate=immediate, four_or_two=four_or_two)
     payload = json.dumps(record).encode()
     if os.pwrite(fd, payload, 0) != len(payload):
         raise AdmissionError("could not bind parallel preflight to DevCore")
     os.ftruncate(fd, len(payload))
+
+
+class CapacityDeferred(AdmissionError):
+    """DevCore reserved fewer workers than the selected policy permits."""
 
 
 def authorize_execution_start(request):
@@ -235,6 +239,17 @@ def authorize_execution_start(request):
                     or not os.path.samestat(os.fstat(descriptor.fileno()), inherited.stat())
                     or any(approval[key] != request[key] for key in ("source", "seed", "deep"))):
                 raise AdmissionError("parallel preflight does not belong to this invocation")
+            if approval["four_or_two"]:
+                # DevCore treats --workers as a ceiling. Inspect the actual reservation
+                # during describe, before cache preparation or database creation.
+                state = json.loads((Path(request["evidence"]).parent / "state.json").read_text())
+                allocations = state["allocations"]
+                if (state["generation"] != request["generation"] or state["source"] != request["source"]
+                        or state["state"] != "preparing" or not isinstance(allocations, list)
+                        or len(allocations) not in (1, 2, 4)):
+                    raise AdmissionError("invalid admission for four-or-two verification")
+                if len(allocations) == 1:
+                    raise CapacityDeferred("parallel verification deferred: fewer than two workers available")
     except AdmissionError:
         raise
     except (OSError, ValueError, TypeError, KeyError, IndexError) as exc:
