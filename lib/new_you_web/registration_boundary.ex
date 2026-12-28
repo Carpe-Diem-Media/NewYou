@@ -401,6 +401,25 @@ defmodule NewYouWeb.RegistrationBoundary do
       end
     end
 
+    defp dispatch(
+           %Plug.Conn{method: "GET", request_path: "/dev/learn", query_string: ""} = conn,
+           _opts
+         ) do
+      conn = Plug.Conn.fetch_cookies(conn, signed: ~w(learning_workspace))
+      id = conn.cookies["learning_workspace"] || Ash.UUID.generate()
+
+      conn
+      |> Plug.Conn.put_resp_cookie("learning_workspace", id,
+        sign: true,
+        http_only: true,
+        path: "/dev/learn",
+        same_site: "Strict",
+        max_age: 2_592_000
+      )
+      |> Plug.Conn.put_resp_header("referrer-policy", "no-referrer")
+      |> NewYouWeb.DesignSystemBoundary.render(%{"workspace" => id})
+    end
+
     defp dispatch(%Plug.Conn{method: "GET", request_path: path} = conn, _opts)
          when path in [
                 "/dev/design-system",

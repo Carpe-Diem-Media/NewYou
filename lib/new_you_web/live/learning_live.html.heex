@@ -1,0 +1,335 @@
+<div
+  id="learning"
+  data-live-socket="/dev/design-system/live"
+  data-live-url="/dev/learn"
+  class="learn"
+>
+  <div :if={@screen == "unavailable"} role="alert" class="learn-card">
+    Unable to open your practice workspace. <a href="/dev/learn">Reload</a>
+  </div>
+  <%= if @screen != "unavailable" do %>
+    <% courses = journeys(@data, @person, @today) %>
+    <div class="learn-shell" lang={@lang}>
+      <aside class="learn-nav learn-no-print">
+        <button class="learn-logo" phx-click="navigate" phx-value-screen="home"><.icon
+          name="hero-academic-cap-solid"
+          class="size-8"
+        />NewYou<span>Learn</span></button>
+        <form id="learn-mobile-nav" phx-change="navigate">
+          <select name="screen" aria-label={t(@lang, "Learning menu", "Leerkieslys")}>
+            <option
+              :if={@screen in ["editor", "player", "certificate"]}
+              selected
+              disabled
+              value=""
+            >
+              {t(@lang, "Menu", "Kieslys")}
+            </option>
+            <option :for={{key, _, name} <- links(@lang)} selected={@screen == key} value={key}>
+              {name}
+            </option>
+          </select>
+        </form>
+        <nav aria-label={t(@lang, "Learning", "Leer")}>
+          <button
+            :for={{key, icon, name} <- links(@lang)}
+            phx-click="navigate"
+            phx-value-screen={key}
+            aria-current={if @screen == key, do: "page"}
+          >
+            <.icon name={icon} class="size-5" />{name}
+          </button>
+        </nav>
+        <div class="learn-dev">
+          <strong>{t(@lang, "Practice workspace", "Oefenruimte")}</strong>
+          <p>
+            {t(
+              @lang,
+              "Use fictional learners and sample files only.",
+              "Gebruik slegs fiktiewe leerders en voorbeeldlêers."
+            )}
+          </p>
+        </div>
+      </aside>
+      <div class="learn-body">
+        <header class="learn-top learn-no-print">
+          <span class="learn-muted">{t(@lang, "Learning workspace", "Leerwerkruimte")}</span>
+          <button
+            class="learn-language"
+            phx-click="language"
+            lang={if @lang == "en", do: "af", else: "en"}
+          ><.icon name="hero-language" class="size-5" />{if @lang == "en",
+            do: "Afrikaans",
+            else: "English"}</button>
+          <form phx-change="person" id="learn-person">
+            <span class="learn-avatar">{String.first(@person["name"])}</span>
+            <select name="id" aria-label={t(@lang, "View as learner", "Kyk as leerder")}>
+              <option
+                :for={p <- @data["people"]}
+                value={p["id"]}
+                selected={@person["id"] == p["id"]}
+              >
+                {p["name"]}
+              </option>
+            </select>
+          </form>
+        </header>
+        <div class="learn-content">
+          <p :if={@notice} class="learn-notice learn-no-print" role="status">{@notice}</p>
+          <p :if={@error && @screen not in ["player", "manage"]} class="learn-error" role="alert">
+            {@error}
+          </p>
+          <%= case @screen do %>
+            <% "home" -> %>
+              <h1>
+                {t(@lang, "Welcome back", "Welkom terug")}, {@person["name"]
+                |> String.split()
+                |> hd()}.
+              </h1>
+              <%= if courses != [] do %>
+                <% active = Enum.find(courses, & &1.next) || hd(courses) %>
+                <div class="learn-overview">
+                  <div class="learn-feature">
+                    <img src={cover(active.course)} alt="" />
+                    <div>
+                      <span class="learn-feature-tag"><.icon
+                        name="hero-sparkles-solid"
+                        class="size-4"
+                      />{t(@lang, "Up next", "Volgende")}</span>
+                      <h2>
+                        {if active.next, do: active.next["title"], else: active.course["title"]}
+                      </h2>
+                      <p>
+                        {active.edition["name"]} · {length(active.attempt["done"])} / {length(
+                          active.lessons
+                        )} {t(@lang, "lessons complete", "lesse voltooi")}
+                      </p>
+                      <button
+                        id="learn-resume"
+                        class="learn-btn"
+                        phx-click="start"
+                        phx-value-edition={active.edition["id"]}
+                        disabled={!active.can_open}
+                      >
+                        {action_label(@lang, active)}
+                        <.icon name="hero-arrow-right" class="size-5" />
+                      </button>
+                    </div>
+                  </div>
+                  <section class="learn-card learn-stats">
+                    <div class="learn-row">
+                      <.icon name="hero-chart-pie" class="size-5" /><h2>
+                        {t(@lang, "Your progress", "Jou vordering")}
+                      </h2>
+                    </div>
+                    <div class="learn-donut">
+                      <svg viewBox="0 0 42 42" aria-hidden="true">
+                        <circle cx="21" cy="21" r="17" pathLength="100" />
+                        <circle
+                          cx="21"
+                          cy="21"
+                          r="17"
+                          pathLength="100"
+                          stroke-dasharray={"#{active.pct} 100"}
+                        />
+                      </svg>
+                      <strong>{active.pct}%</strong>
+                    </div>
+                    <p class="learn-muted">{active.course["title"]}</p>
+                    <button class="learn-link" phx-click="navigate" phx-value-screen="progress">{t(
+                      @lang,
+                      "View progress",
+                      "Sien vordering"
+                    )} →</button>
+                  </section>
+                </div>
+                <div class="learn-section-title">
+                  <h2>{t(@lang, "Your learning path", "Jou leerpad")}</h2>
+                  <button class="learn-link" phx-click="navigate" phx-value-screen="library">{t(
+                    @lang,
+                    "All courses",
+                    "Alle kursusse"
+                  )} →</button>
+                </div>
+                <.path journey={active} lang={@lang} today={@today} />
+              <% else %>
+                <p>
+                  {t(
+                    @lang,
+                    "No editions assigned yet. Choose a learner or add an edition in Manage.",
+                    "Geen uitgawes toegeken nie. Kies ’n leerder of voeg ’n uitgawe in Bestuur by."
+                  )}
+                </p>
+              <% end %>
+            <% "library" -> %>
+              <h1>{t(@lang, "My learning", "My kursusse")}</h1>
+              <div class="learn-grid">
+                <article :for={j <- courses} class="learn-card learn-stack">
+                  <img class="learn-cover" alt="" src={cover(j.course)} />
+                  <p class="learn-kicker">{j.edition["name"]}</p>
+                  <h2>{j.course["title"]}</h2><p>{j.course["summary"]}</p>
+                  <progress
+                    class="learn-progress"
+                    max="100"
+                    value={j.pct}
+                    aria-label={j.course["title"]}
+                  ></progress>
+                  <button
+                    class="learn-btn"
+                    phx-click="start"
+                    phx-value-edition={j.edition["id"]}
+                    disabled={!j.can_open}
+                  >{action_label(@lang, j)}</button>
+                </article>
+              </div>
+              <p :if={courses == []}>
+                {t(@lang, "No assigned courses.", "Geen toegekende kursusse nie.")}
+              </p>
+            <% "progress" -> %>
+              <h1>{t(@lang, "My progress", "My vordering")}</h1>
+              <div :for={j <- courses} class="learn-stack">
+                <h2>{j.course["title"]} · {j.pct}%</h2>
+                <.path journey={j} lang={@lang} today={@today} />
+              </div>
+              <p :if={courses == []}>
+                {t(@lang, "Progress will appear here.", "Vordering sal hier verskyn.")}
+              </p>
+            <% "resources" -> %>
+              <h1>{t(@lang, "Saved lessons", "Gestoorde lesse")}</h1>
+              <% saved =
+                for j <- courses,
+                    l <- j.lessons,
+                    l["id"] in j.attempt["bookmarks"],
+                    Progress.status(j.edition, j.attempt, l, @today) in [:available, :done],
+                    do: {j, l} %>
+              <p :if={saved == []}>
+                {t(
+                  @lang,
+                  "Bookmark a lesson to find it here.",
+                  "Boekmerk ’n les om dit hier te vind."
+                )}
+              </p>
+              <button
+                :for={{j, l} <- saved}
+                class="learn-card learn-row"
+                phx-click="open"
+                phx-value-edition={j.edition["id"]}
+                phx-value-lesson={l["id"]}
+              >
+                <.icon name="hero-bookmark-solid" class="size-5" />{l["title"]}<span class="learn-muted">{j.course[
+                  "title"
+                ]}</span>
+              </button>
+            <% "certificates" -> %>
+              <h1>{t(@lang, "Certificates", "Sertifikate")}</h1>
+              <% awards =
+                Enum.filter(courses, &(&1.attempt["completed"] && &1.course["certificate"])) %>
+              <p :if={awards == []}>
+                {t(
+                  @lang,
+                  "Finish an eligible course to earn your first certificate.",
+                  "Voltooi ’n kwalifiserende kursus vir jou eerste sertifikaat."
+                )}
+              </p>
+              <button
+                :for={j <- awards}
+                class="learn-card learn-row"
+                phx-click="certificate"
+                phx-value-edition={j.edition["id"]}
+              >
+                <.icon name="hero-trophy" class="size-6" />{j.course["title"]} · {j.attempt[
+                  "completed"
+                ]}
+              </button>
+            <% "studio" -> %>
+              <div class="learn-section-title">
+                <h1>{t(@lang, "Creator Studio", "Skepperstudio")}</h1>
+                <button class="learn-btn" id="learn-create" phx-click="new-course"><.icon
+                  name="hero-plus"
+                  class="size-5"
+                />{t(@lang, "New course", "Nuwe kursus")}</button>
+              </div>
+              <div class="learn-grid">
+                <article :for={c <- @data["courses"]} class="learn-card learn-stack">
+                  <img class="learn-cover" src={cover(c)} alt="" />
+                  <h2>{c["title"]}</h2>
+                  <p class="learn-muted">
+                    {length(c["modules"])} {t(@lang, "modules", "modules")} · {length(
+                      Course.lessons(c)
+                    )} {t(@lang, "lessons", "lesse")}
+                  </p>
+                  <div class="learn-row">
+                    <button class="learn-btn" phx-click="edit" phx-value-id={c["id"]}>{t(
+                      @lang,
+                      "Edit",
+                      "Wysig"
+                    )}</button>
+                    <button class="learn-secondary" phx-click="duplicate" phx-value-id={c["id"]}>{t(
+                      @lang,
+                      "Duplicate",
+                      "Dupliseer"
+                    )}</button>
+                    <a
+                      class="learn-link"
+                      download="course.json"
+                      href={
+                        ("data:application/json;charset=utf-8," <>
+                           URI.encode_www_form(Course.export_json(c)))
+                        |> String.replace("+", "%20")
+                      }
+                    >{t(@lang, "Export", "Voer uit")}</a>
+                  </div>
+                </article>
+              </div>
+              <details class="learn-card">
+                <summary>{t(@lang, "Import a course draft", "Voer ’n kursuskonsep in")}</summary>
+                <form phx-submit="import" class="learn-stack">
+                  <label class="learn-field">JSON<textarea required name="json" rows="6"></textarea></label>
+                  <button class="learn-btn">{t(@lang, "Import draft", "Voer konsep in")}</button>
+                </form>
+              </details>
+            <% "editor" -> %>
+              <LearningStudio.editor
+                course={@course}
+                ui={@ui}
+                lang={@lang}
+                error={@error}
+                uploads={@uploads}
+              />
+            <% "manage" -> %>
+              <LearningManagement.manage
+                data={@data}
+                ui={@ui}
+                today={@today}
+                lang={@lang}
+                person={@person}
+                error={@error}
+              />
+            <% "player" -> %>
+              <div id="learn-player">
+                <LearningPlayer.player
+                  lang={@lang}
+                  person={@person}
+                  today={@today}
+                  edition={@edition}
+                  attempt={@attempt}
+                  lesson={@lesson}
+                  uploads={@uploads}
+                  ui={@ui}
+                  error={@error}
+                  preview={@preview}
+                />
+              </div>
+            <% "certificate" -> %>
+              <LearningPlayer.certificate
+                lang={@lang}
+                person={@person}
+                edition={@edition}
+                attempt={@attempt}
+              />
+          <% end %>
+        </div>
+      </div>
+    </div>
+  <% end %>
+</div>

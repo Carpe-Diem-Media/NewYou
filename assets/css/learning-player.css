@@ -1,0 +1,199 @@
+.learn .learn-player {
+  display: grid;
+  grid-template-columns: minmax(15rem, 20rem) minmax(0, 1fr);
+  gap: var(--space-xl);
+  align-items: start;
+}
+.learn .learn-player-path {
+  position: sticky;
+  top: 1rem;
+  max-height: calc(100svh - 2rem);
+  overflow-y: auto;
+  padding: var(--space-lg);
+}
+.learn .learn-player-progress {
+  display: grid;
+  gap: var(--space-sm);
+  margin: var(--space-base) 0;
+  font-weight: var(--weight-bold);
+}
+.learn .learn-player-progress progress {
+  width: 100%;
+}
+.learn .learn-path-module {
+  margin-top: var(--space-lg);
+}
+.learn .learn-path-list {
+  list-style: none;
+  margin: var(--space-md) 0 0;
+  padding: 0;
+}
+.learn .learn-path-step {
+  display: flex;
+  gap: var(--space-md);
+  width: 100%;
+  padding: var(--space-md);
+  border: 0;
+  border-radius: var(--radius);
+  text-align: left;
+  background: transparent;
+  color: var(--ink-strong);
+}
+.learn .learn-path-step[aria-current] {
+  background: color-mix(in srgb, var(--primary) 8%, var(--surface));
+}
+.learn .learn-path-step:disabled {
+  opacity: 0.7;
+  cursor: not-allowed;
+}
+.learn .learn-path-step small {
+  display: block;
+  margin-top: var(--space-xxs);
+}
+.learn .learn-path-number {
+  display: grid;
+  place-items: center;
+  flex: 0 0 2rem;
+  height: var(--space-xl);
+  border-radius: var(--radius-full);
+  color: var(--on-primary);
+  background: var(--primary);
+  font-weight: var(--weight-bold);
+}
+.learn .learn-player-main {
+  min-width: 0;
+}
+.learn .learn-player-top,
+.learn .learn-player-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-base);
+}
+.learn .learn-player-heading {
+  margin: var(--space-xl) 0;
+}
+.learn .learn-topic,
+.learn .learn-upload,
+.learn .learn-completion {
+  padding: var(--space-xl);
+  margin-bottom: var(--space-lg);
+}
+.learn .learn-block + .learn-block {
+  margin-top: var(--space-xl);
+  padding-top: var(--space-xl);
+  border-top: var(--design-border-width) solid var(--hairline);
+}
+.learn .learn-block-copy {
+  white-space: pre-line;
+}
+.learn .learn-block[data-type="table"] > .learn-block-copy {
+  display: none;
+}
+.learn .learn-block-media,
+.learn .learn-submitted-image {
+  max-width: 100%;
+  max-height: 32rem;
+  border-radius: var(--radius);
+}
+.learn .learn-table-wrap {
+  overflow-x: auto;
+}
+.learn .learn-table-wrap table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.learn .learn-table-wrap td {
+  border: var(--design-border-width) solid var(--hairline);
+  padding: var(--space-md);
+}
+.learn .learn-quiz {
+  border: 0;
+  padding: 0;
+}
+.learn .learn-choice {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-sm);
+  margin: var(--space-md) 0;
+}
+.learn .learn-field textarea {
+  display: block;
+  width: 100%;
+  min-height: calc(8 * var(--space-base));
+}
+.learn .learn-upload form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-base);
+}
+.learn .learn-certificate-wrap {
+  max-width: 60rem;
+  @apply mx-auto;
+}
+.learn .learn-certificate {
+  margin-top: var(--space-xl);
+  padding: var(--space-2xl);
+  border: calc(2 * var(--design-border-width)) solid var(--primary);
+  border-radius: var(--radius);
+  text-align: center;
+  background: var(--on-primary);
+}
+.learn .learn-certificate-name {
+  font-size: var(--text-heading-md);
+  font-weight: var(--weight-bold);
+}
+.learn .learn-player button:focus-visible,
+.learn .learn-player input:focus-visible,
+.learn .learn-player textarea:focus-visible,
+.learn .learn-certificate-wrap button:focus-visible {
+  outline: calc(3 * var(--design-border-width)) solid var(--primary);
+  outline-offset: 3px;
+}
+@media (width < theme(--breakpoint-design-desktop)) {
+  .learn .learn-player {
+    grid-template-columns: 1fr;
+  }
+  .learn .learn-player-path {
+    position: static;
+    order: 2;
+    max-height: none;
+  }
+}
+@media print {
+  .learn .learn-no-print {
+    display: none !important;
+  }
+  .learn .learn-certificate {
+    border: calc(2 * var(--design-border-width)) solid var(--primary);
+    break-inside: avoid;
+  }
+}
+
+.learn .learn-player-main :is(h2, h3, legend) {
+  margin-bottom: var(--space-md);
+}
+.learn
+  .learn-player-main
+  :is(figure, video, audio, img, table, fieldset, textarea, .learn-field) {
+  margin-top: var(--space-base);
+  max-width: 100%;
+}
+.learn .learn-player-main fieldset {
+  min-width: 0;
+}
+.learn .learn-upload input {
+  min-width: 0;
+}
+.learn .learn-block[data-type="video"] video {
+  width: 100%;
+  background: var(--ink-strong);
+}
+.learn .learn-choice :is(input[type="checkbox"], input[type="radio"]) {
+  width: 1rem;
+  height: var(--space-base);
+  flex-shrink: 0;
+  accent-color: var(--primary);
+}

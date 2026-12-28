@@ -1,0 +1,116 @@
+.learn .studio-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-base);
+  flex-wrap: wrap;
+}
+.learn .studio-grid {
+  display: grid;
+  grid-template-columns: minmax(18rem, 1fr) minmax(0, 1.65fr) minmax(
+      13rem,
+      0.8fr
+    );
+  gap: var(--space-base);
+  align-items: start;
+}
+.learn .studio-grid > * {
+  min-width: 0;
+}
+.learn .studio {
+  overflow-wrap: anywhere;
+}
+.learn .studio-outline section {
+  border-top: var(--design-border-width) solid var(--hairline);
+  padding-block: var(--space-sm);
+}
+.learn .studio-indent {
+  border-inline-start: var(--design-border-width) solid var(--hairline);
+  padding-inline-start: 0.5rem;
+  margin-inline-start: 0.35rem;
+}
+.learn .studio-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 2rem 2rem;
+  align-items: center;
+  margin-block: var(--space-xxs);
+}
+.learn .studio-row button,
+.learn .studio-select,
+.learn .studio-link {
+  border-radius: var(--radius-sm);
+  min-height: var(--space-button-height);
+}
+.learn .studio-select {
+  padding: var(--space-sm);
+  text-align: start;
+  width: 100%;
+  font-weight: var(--weight-bold);
+  overflow-wrap: anywhere;
+}
+.learn .studio-select small {
+  display: block;
+  color: var(--ink-muted);
+}
+.learn .studio-link {
+  color: var(--primary-hover);
+  padding-inline: var(--space-sm);
+  font-weight: var(--weight-bold);
+}
+.learn .studio-library {
+  display: grid;
+  gap: var(--space-sm);
+}
+.learn .studio-library button {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  padding: var(--space-sm) var(--space-md);
+  border-radius: var(--radius);
+  text-align: start;
+  border: var(--design-border-width) solid var(--hairline);
+}
+.learn .studio-library span {
+  display: grid;
+  place-items: center;
+  background: var(--primary);
+  color: var(--surface);
+  border-radius: var(--radius-full);
+  width: 1.6rem;
+  aspect-ratio: 1;
+}
+.learn .studio button[aria-current="true"],
+.learn .studio-row button:enabled:hover,
+.learn .studio-library button:enabled:hover,
+.learn .studio-link:hover {
+  background: color-mix(in srgb, var(--primary) 9%, var(--surface));
+  color: var(--primary-hover);
+}
+.learn .studio :focus-visible {
+  outline: calc(3 * var(--design-border-width)) solid var(--primary);
+  outline-offset: 2px;
+}
+.learn .studio button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+@media (width < theme(--breakpoint-design-desktop)) {
+  .learn .studio-grid {
+    grid-template-columns: minmax(16rem, 1fr) minmax(0, 1.5fr);
+  }
+  .learn .studio-grid aside {
+    grid-column: 1 / -1;
+  }
+  .learn .studio-library {
+    grid-template-columns: repeat(auto-fit, minmax(min(10rem, 100%), 1fr));
+  }
+}
+@media (width < theme(--breakpoint-design-tablet)) {
+  .learn .studio-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .learn .studio-outline {
+    max-height: 40vh;
+    overflow: auto;
+  }
+}

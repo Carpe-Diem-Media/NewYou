@@ -1,0 +1,90 @@
+defmodule NewYouWeb.LearningLiveTest do
+  use NewYouWeb.ConnCase, async: true
+  import Phoenix.LiveViewTest
+
+  test "learner workspace opens the current step, and the creator starts a persistent draft", %{
+    conn: conn
+  } do
+    {:ok, view, html} = live(conn, "/dev/learn")
+    assert html =~ "Nuwe Jy"
+    view |> element("#learn-resume") |> render_click()
+    assert has_element?(view, "#learn-player")
+    render_click(view, "navigate", %{"screen" => "studio"})
+    view |> element("#learn-create") |> render_click()
+    assert has_element?(view, "#learn-editor")
+  end
+
+  test "saved work survives reload, retries produce one certificate and another browser is isolated",
+       %{conn: conn} do
+    first = get(conn, "/dev/learn")
+    {:ok, view, _} = live(first)
+    html = view |> element("#learn-resume") |> render_click()
+    [_, lesson] = Regex.run(~r/name="lesson_id" value="([^"]+)"/, html)
+    [_, action] = Regex.run(~r/name="response\[([^\]]+)\]" value="yes"/, html)
+    params = %{"lesson_id" => lesson, "response" => %{action => "yes"}}
+    render_change(view, "respond", params)
+    {:ok, view, _} = live(recycle(first), "/dev/learn")
+    view |> element("#learn-resume") |> render_click()
+    assert has_element?(view, "input[type=checkbox][checked]")
+    quiz_html = render_submit(view, "complete", params)
+    [_, next] = Regex.run(~r/name="lesson_id" value="([^"]+)"/, quiz_html)
+    [_, quiz] = Regex.run(~r/name="response\[([^\]]+)\]" value="0"/, quiz_html)
+    refute render_submit(view, "complete", params) =~ "Certificate of completion"
+
+    answer = fn choice ->
+      render_submit(view, "complete", %{"lesson_id" => next, "response" => %{quiz => choice}})
+    end
+
+    assert answer.("0") =~ "A specific, manageable action"
+    assert answer.("1") =~ "Certificate of completion"
+    {:ok, returning, _} = live(recycle(first), "/dev/learn")
+    assert render_click(returning, "navigate", %{"screen" => "certificates"}) =~ "Nuwe Jy"
+    {:ok, other, _} = live(build_conn(), "/dev/learn")
+    refute render_click(other, "navigate", %{"screen" => "certificates"}) =~ "Nuwe Jy"
+  end
+
+  test "a second image activity stays selected during upload and feedback is visible on replay",
+       %{conn: conn} do
+    alias NewYou.Learning.Course
+
+    photos =
+      for n <- 1..2,
+          do: %{Course.block("submission") | "title" => "Photo #{n}", "body" => "Choose a sample"}
+
+    draft =
+      put_in(
+        Course.new(),
+        ["modules", Access.at(0), "lessons", Access.at(0), "topics", Access.at(0), "blocks"],
+        photos
+      )
+
+    {:ok, view, _} = live(conn, "/dev/learn")
+    render_click(view, "navigate", %{"screen" => "studio"})
+    render_submit(view, "import", %{"json" => Course.export_json(draft)})
+    render_click(view, "publish")
+    view |> form("form[phx-submit=manage-create]", name: "Pictures") |> render_submit()
+    render_click(view, "navigate", %{"screen" => "home"})
+    html = view |> element("#learn-resume") |> render_click()
+    [_, id] = Regex.run(~r/<option value="([^"]+)">\s*Photo 2\s*<\/option>/, html)
+    form = "form[phx-submit=attach]"
+    view |> form(form, block_id: id) |> render_change()
+    assert has_element?(view, "select[name=block_id] option[selected]", "Photo 2")
+
+    file =
+      file_input(view, form, :submission, [
+        %{
+          name: "sample.jpg",
+          type: "image/jpeg",
+          content: File.read!("priv/static/images/guide/journal.jpg")
+        }
+      ])
+
+    render_upload(file, "sample.jpg")
+    view |> form(form) |> render_submit()
+    assert has_element?(view, ".learn-upload h3", "Photo 2")
+    render_click(view, "navigate", %{"screen" => "manage"})
+    view |> form("form[phx-submit=manage-feedback]", feedback: "Nice sample") |> render_submit()
+    render_click(view, "navigate", %{"screen" => "home"})
+    assert view |> element("#learn-resume") |> render_click() =~ "Nice sample"
+  end
+end

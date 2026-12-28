@@ -1,0 +1,110 @@
+defmodule NewYouWeb.LearningPlayerTest do
+  use ExUnit.Case, async: true
+  import Phoenix.LiveViewTest
+  alias NewYouWeb.LearningPlayer
+
+  defp assigns do
+    blocks = [
+      %{
+        "id" => "q",
+        "type" => "quiz",
+        "title" => "Question",
+        "body" => "Pick one",
+        "options" => ["One", "Two"],
+        "answer" => 1,
+        "feedback" => "Try again",
+        "url" => ""
+      },
+      %{
+        "id" => "r",
+        "type" => "reflection",
+        "title" => "Reflection",
+        "body" => "Write",
+        "options" => [],
+        "answer" => 0,
+        "feedback" => "",
+        "url" => ""
+      }
+    ]
+
+    lesson = %{
+      "id" => "l1",
+      "title" => "First",
+      "day" => 1,
+      "layout" => "exercise",
+      "topics" => [%{"id" => "t", "title" => "Practice", "blocks" => blocks}]
+    }
+
+    next = %{lesson | "id" => "l2", "title" => "Next", "day" => 2}
+
+    course = %{
+      "id" => "c",
+      "title" => "Course",
+      "certificate" => true,
+      "mode" => "linear",
+      "modules" => [%{"id" => "m", "title" => "Module", "lessons" => [lesson, next]}]
+    }
+
+    edition = %{
+      "id" => "e",
+      "name" => "Edition",
+      "course" => course,
+      "start" => "2026-01-01",
+      "access_days" => 0,
+      "members" => ["p"]
+    }
+
+    attempt = %{
+      "id" => "a",
+      "edition_id" => "e",
+      "person_id" => "p",
+      "started" => "2026-01-01",
+      "current" => "l1",
+      "done" => [],
+      "responses" => %{"q" => "0", "r" => "Private answer"},
+      "completed" => nil,
+      "bookmarks" => []
+    }
+
+    %{
+      lang: "en",
+      person: %{"name" => "Learner"},
+      today: ~D[2026-01-01],
+      edition: edition,
+      attempt: attempt,
+      lesson: lesson,
+      uploads: %{},
+      ui: %{"incorrect" => ["q"]},
+      error: nil,
+      preview: false
+    }
+  end
+
+  test "renders progress, saved responses, and quiz feedback with a single lesson form" do
+    html = render_component(&LearningPlayer.player/1, assigns())
+    assert html =~ "First"
+    assert html =~ "Practice"
+    assert html =~ "Private answer"
+    assert html =~ "Try again"
+    assert html =~ ~s(name="response[q]")
+    assert html =~ ~s(value="0")
+    assert html =~ ~s(phx-submit="complete")
+    assert html =~ "Complete the previous"
+  end
+
+  test "preview is read only and allows draft navigation" do
+    html = render_component(&LearningPlayer.player/1, %{assigns() | preview: true})
+    assert html =~ ~s(phx-click="preview-lesson")
+    refute html =~ ~s(phx-submit="complete")
+    refute html =~ ~s(phx-click="bookmark")
+  end
+
+  test "certificate identifies learner and course and offers printing" do
+    attrs = assigns() |> put_in([:attempt, "completed"], "2026-01-02")
+    html = render_component(&LearningPlayer.certificate/1, attrs)
+    assert html =~ "Learner"
+    assert html =~ "Course"
+    assert html =~ "2026-01-02"
+    assert html =~ ~s(id="learn-print")
+  end
+end
