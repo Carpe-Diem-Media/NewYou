@@ -168,8 +168,9 @@ defmodule NewYouWeb.LearningStudio do
                   />
                   <label class="learn-field">{t(@lang, "Duration in days", "Duur in dae")}<input
                     required
-                    type="number"
-                    min="0"
+                    type="text"
+                    inputmode="numeric"
+                    pattern="[0-9]+"
                     name="duration"
                     value={@fields["duration"]}
                   /></label>
@@ -189,9 +190,10 @@ defmodule NewYouWeb.LearningStudio do
                   />
                   <label class="learn-field">{t(@lang, "Release day", "Vrystellingsdag")}<input
                     required
-                    type="number"
+                    type="text"
+                    inputmode="numeric"
+                    pattern="[0-9]+"
                     name="day"
-                    min="1"
                     value={@fields["day"]}
                   /></label>
                 <% "blocks" -> %>
@@ -355,8 +357,9 @@ defmodule NewYouWeb.LearningStudio do
       >{@item["options"]}</textarea></label>
       <label class="learn-field">{t(@lang, "Correct choice number", "Nommer van die regte keuse")}<input
         required
-        type="number"
-        min="1"
+        type="text"
+        inputmode="numeric"
+        pattern="[0-9]+"
         name="answer"
         value={@item["answer"]}
       /></label>

@@ -32,6 +32,20 @@ defmodule NewYouWeb.LearningLiveTest do
     assert has_element?(view, "article h2", "Nuwe Jy 50-dae uitdaging")
   end
 
+  test "preview and publish keep incomplete numbers and empty covers in the editor", %{conn: conn} do
+    {:ok, view, _} = live(conn, "/dev/learn")
+    render_click(view, "navigate", %{"screen" => "studio"})
+    view |> element("#learn-create") |> render_click()
+
+    for {field, value} <- [cover: "", duration: "2e"], action <- ~w(preview publish) do
+      view |> form("form[phx-submit=editor-save]", [{field, value}]) |> render_change()
+      view |> element("[phx-click=#{action}]") |> render_click()
+      assert has_element?(view, ~s(#learn-editor input[name=#{field}][value="#{value}"]))
+      assert has_element?(view, ".learn-error[role=alert]")
+      view |> element("[phx-click=editor-discard]") |> render_click()
+    end
+  end
+
   test "an invalid pending change blocks navigation and can be discarded in Afrikaans", %{
     conn: conn
   } do

@@ -122,7 +122,7 @@ defmodule NewYou.Learning.Editor do
        when mode in ~w(free linear scheduled relative hybrid) and is_binary(summary) and
               is_binary(cover) do
     with n when is_integer(n) <- if(duration == "0", do: 0, else: positive(duration)),
-         true <- Course.safe_url?(cover) do
+         true <- present?(cover) and Course.safe_url?(cover) do
       {:ok,
        %{
          "mode" => mode,
@@ -191,7 +191,7 @@ defmodule NewYou.Learning.Editor do
 
   defp present?(value), do: is_binary(value) and String.trim(value) != ""
 
-  defp positive(value) when is_binary(value) and byte_size(value) <= 9 do
+  defp positive(<<first, _::binary>> = value) when first in ?0..?9 and byte_size(value) <= 9 do
     case Integer.parse(value) do
       {n, ""} when n > 0 -> n
       _ -> nil
