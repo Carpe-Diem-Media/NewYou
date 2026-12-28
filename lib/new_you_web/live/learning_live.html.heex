@@ -61,18 +61,27 @@
           ><.icon name="hero-language" class="size-5" />{if @lang == "en",
             do: "Afrikaans",
             else: "English"}</button>
-          <form phx-change="person" id="learn-person">
-            <span class="learn-avatar">{String.first(@person["name"])}</span>
-            <select name="id" aria-label={t(@lang, "View as learner", "Kyk as leerder")}>
-              <option
-                :for={p <- @data["people"]}
-                value={p["id"]}
-                selected={@person["id"] == p["id"]}
-              >
-                {p["name"]}
-              </option>
-            </select>
-          </form>
+          <% name_counts = Enum.frequencies_by(@data["people"], & &1["name"]) %>
+          <div class="min-w-0">
+            <form phx-change="person" id="learn-person">
+              <span class="learn-avatar">{String.first(@person["name"])}</span>
+              <select name="id" aria-label={t(@lang, "View as learner", "Kyk as leerder")}>
+                <option
+                  :for={p <- @data["people"]}
+                  value={p["id"]}
+                  selected={@person["id"] == p["id"]}
+                >
+                  {if name_counts[p["name"]] > 1, do: learner_label(p), else: p["name"]}
+                </option>
+              </select>
+            </form>
+            <p
+              :if={name_counts[@person["name"]] > 1}
+              class="learn-selected-email learn-muted"
+            >
+              {@person["email"]}
+            </p>
+          </div>
         </header>
         <div class="learn-content">
           <p :if={@notice} class="learn-notice learn-no-print" role="status">{@notice}</p>
@@ -166,7 +175,7 @@
               <div class="learn-grid">
                 <article :for={j <- courses} class="learn-card learn-stack">
                   <img class="learn-cover" alt="" src={cover(j.course)} />
-                  <p class="learn-kicker">{j.edition["name"]}</p>
+                  <p class="learn-kicker">{edition_label(@lang, j.edition)}</p>
                   <h2>{j.course["title"]}</h2><p>{j.course["summary"]}</p>
                   <progress
                     class="learn-progress"
@@ -188,7 +197,7 @@
             <% "progress" -> %>
               <h1>{t(@lang, "My progress", "My vordering")}</h1>
               <div :for={j <- courses} class="learn-stack">
-                <h2>{j.course["title"]} · {j.pct}%</h2>
+                <h2>{j.course["title"]} · {edition_label(@lang, j.edition)} · {j.pct}%</h2>
                 <.path journey={j} lang={@lang} today={@today} />
               </div>
               <p :if={courses == []}>
@@ -218,7 +227,7 @@
               >
                 <.icon name="hero-bookmark-solid" class="size-5" />{l["title"]}<span class="learn-muted">{j.course[
                   "title"
-                ]}</span>
+                ]} · {edition_label(@lang, j.edition)}</span>
               </button>
             <% "certificates" -> %>
               <h1>{t(@lang, "Certificates", "Sertifikate")}</h1>
@@ -237,7 +246,10 @@
                 phx-click="certificate"
                 phx-value-edition={j.edition["id"]}
               >
-                <.icon name="hero-trophy" class="size-6" />{j.course["title"]} · {j.attempt[
+                <.icon name="hero-trophy" class="size-6" />{j.course["title"]} · {edition_label(
+                  @lang,
+                  j.edition
+                )} · {j.attempt[
                   "completed"
                 ]}
               </button>

@@ -2,7 +2,7 @@ defmodule NewYouWeb.LearningManagement do
   @moduledoc false
   use NewYouWeb, :html
   alias NewYou.Learning.{Management, Progress}
-  import NewYou.Learning.Text, only: [t: 3]
+  import NewYou.Learning.Text, only: [t: 3, learner_label: 1]
 
   def manage(assigns) do
     course = Enum.find(assigns.data["courses"], &(&1["id"] == assigns.ui["publish"]))
@@ -276,7 +276,7 @@ defmodule NewYouWeb.LearningManagement do
         <form class="learn-stack" phx-submit="manage-enrol">
           <input type="hidden" name="edition" value={@edition["id"]} />
           <label :for={p <- @available} class="learn-choice">
-            <input type="checkbox" name="members[]" value={p["id"]} /> {p["name"]} · {p["email"]}
+            <input type="checkbox" name="members[]" value={p["id"]} /> {learner_label(p)}
           </label>
           <button class="learn-btn">{t(@lang, "Enrol selected learners", "Skryf gekose leerders in")}</button>
         </form>
@@ -305,8 +305,13 @@ defmodule NewYouWeb.LearningManagement do
     ~H"""
     <section class="learn-manage-result learn-stack">
       <div class="learn-manage-fields">
-        <strong>{@person["name"]}</strong>
-        <progress class="learn-progress" value={@percent} max="100" aria-label={@person["name"]}>{@percent}%</progress>
+        <strong>{learner_label(@person)}</strong>
+        <progress
+          class="learn-progress"
+          value={@percent}
+          max="100"
+          aria-label={learner_label(@person)}
+        >{@percent}%</progress>
         <span>{if @attempt, do: "#{@percent}%", else: t(@lang, "Not started", "Nog nie begin nie")}</span>
       </div>
       <form
@@ -319,13 +324,13 @@ defmodule NewYouWeb.LearningManagement do
         <input type="hidden" name="block" value={image.id} />
         <img
           src={image.image}
-          alt={t(@lang, "Image submitted by ", "Beeld ingedien deur ") <> @person["name"]}
+          alt={t(@lang, "Image submitted by ", "Beeld ingedien deur ") <> learner_label(@person)}
           loading="lazy"
         />
         <div class="learn-stack">
           <strong>{image.lesson} · {image.title}</strong>
           <label class="learn-field">
-            {t(@lang, "Feedback for ", "Terugvoer vir ")}{@person["name"]}
+            {t(@lang, "Feedback for ", "Terugvoer vir ")}{learner_label(@person)}
             <textarea name="feedback" required maxlength="1000">{image.feedback}</textarea>
           </label>
           <div>

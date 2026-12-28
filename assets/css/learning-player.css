@@ -97,6 +97,63 @@
   max-height: 32rem;
   border-radius: var(--radius);
 }
+.learn [data-layout="reading"] .learn-topic {
+  width: 100%;
+  max-width: calc(var(--measure) + 2 * var(--space-xl));
+  @apply mx-auto;
+  line-height: var(--leading-body-md);
+}
+.learn [data-layout="video"] .learn-topic {
+  padding-inline: 0;
+  border: 0;
+  background: transparent;
+}
+.learn [data-layout="video"] .learn-block video {
+  display: block;
+  aspect-ratio: 16 / 9;
+  max-height: none;
+  object-fit: contain;
+}
+.learn .learn-transcript {
+  margin-top: var(--space-base);
+  padding: var(--space-base);
+  border-inline-start: calc(3 * var(--design-border-width)) solid var(--primary);
+  background: var(--surface);
+}
+.learn .learn-transcript summary {
+  cursor: pointer;
+  font-weight: var(--weight-bold);
+}
+.learn .learn-transcript p {
+  max-width: var(--measure);
+  margin-top: var(--space-sm);
+}
+.learn [data-layout="exercise"] .learn-block:has(> :is(fieldset, label)) {
+  padding: var(--space-base);
+  background: var(--canvas);
+  border: 0;
+  border-radius: var(--radius);
+}
+@media (width >= theme(--breakpoint-design-tablet)) {
+  .learn [data-layout="exercise"] .learn-block:has(> :is(fieldset, label)) {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    column-gap: var(--space-lg);
+    align-content: start;
+    grid-template-rows: auto 1fr;
+  }
+  .learn [data-layout="exercise"] .learn-block > :is(fieldset, label) {
+    grid-column: 2;
+    grid-row: 1 / 3;
+    margin-top: 0;
+    min-width: 0;
+  }
+}
+@media (width < theme(--breakpoint-design-tablet)) {
+  .learn .learn-topic {
+    padding: var(--space-base);
+  }
+}
 .learn .learn-table-wrap {
   overflow-x: auto;
 }
@@ -154,7 +211,7 @@
 }
 @media (width < theme(--breakpoint-design-desktop)) {
   .learn .learn-player {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .learn .learn-player-path {
     position: static;

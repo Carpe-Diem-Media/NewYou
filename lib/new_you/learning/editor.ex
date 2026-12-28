@@ -9,7 +9,7 @@ defmodule NewYou.Learning.Editor do
     "topics" => "blocks"
   }
   @types Course.types()
-  @invalid {:error, "Check the fields and try again."}
+  @invalid {:error, :invalid}
 
   def types, do: @types
 
@@ -32,7 +32,7 @@ defmodule NewYou.Learning.Editor do
 
   def change(course, ui, event, %{"id" => id} = params) when is_binary(id) do
     case locate(course, "course", id, []) do
-      nil -> {:error, "This item is no longer available."}
+      nil -> {:error, :unavailable}
       {item, kind, path} -> apply_event(event, course, ui, item, kind, path, params)
     end
   end
@@ -79,7 +79,7 @@ defmodule NewYou.Learning.Editor do
       updated = item |> Map.merge(fields) |> Map.put("title", String.trim(params["title"]))
       selected(if(path == [], do: updated, else: put_in(course, path, updated)), ui, updated)
     else
-      false -> {:error, "Enter a title."}
+      false -> {:error, :title}
       error -> error
     end
   end
@@ -93,7 +93,7 @@ defmodule NewYou.Learning.Editor do
 
     cond do
       event == "editor-remove" and length(siblings) == 1 ->
-        {:error, "Keep at least one item in each section."}
+        {:error, :last_item}
 
       event == "editor-remove" ->
         parent = parent_item(course, Enum.drop(path, -2))
@@ -132,14 +132,14 @@ defmodule NewYou.Learning.Editor do
          "certificate" => p["certificate"] == "true"
        }}
     else
-      _ -> {:error, "Check the duration and cover URL."}
+      _ -> {:error, :course}
     end
   end
 
   defp fields("lessons", _, %{"layout" => layout, "day" => day})
        when layout in ~w(reading video exercise) do
     case positive(day) do
-      nil -> {:error, "Enter a release day starting at 1."}
+      nil -> {:error, :day}
       n -> {:ok, %{"layout" => layout, "day" => n}}
     end
   end
@@ -152,7 +152,7 @@ defmodule NewYou.Learning.Editor do
 
     if labels != [] and present?(body),
       do: {:ok, %{"body" => body, "options" => labels}},
-      else: {:error, "Enter instructions and at least one form field."}
+      else: {:error, :form}
   end
 
   defp fields("blocks", %{"type" => "quiz"}, %{
@@ -169,7 +169,7 @@ defmodule NewYou.Learning.Editor do
          Enum.all?(choices, &present?/1) and is_integer(n) and n <= length(choices) do
       {:ok, %{"options" => choices, "answer" => n - 1, "feedback" => feedback, "body" => body}}
     else
-      {:error, "Enter a question, at least two choices, a matching answer number and feedback."}
+      {:error, :quiz}
     end
   end
 
@@ -177,14 +177,14 @@ defmodule NewYou.Learning.Editor do
        when type in ~w(image video audio download) and is_binary(url) do
     if present?(body) and present?(url) and Course.safe_url?(url),
       do: {:ok, %{"body" => body, "url" => url}},
-      else: {:error, "Provide accessible text and a valid media URL."}
+      else: {:error, :media}
   end
 
   defp fields("blocks", %{"type" => type}, %{"body" => body})
        when type in ~w(text table reflection action submission) do
     if present?(body),
       do: {:ok, %{"body" => body}},
-      else: {:error, "Enter content for this block."}
+      else: {:error, :content}
   end
 
   defp fields(_, _, _), do: @invalid

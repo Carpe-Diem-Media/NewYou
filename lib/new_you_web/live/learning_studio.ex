@@ -32,9 +32,55 @@ defmodule NewYouWeb.LearningStudio do
     t(lang, en, af)
   end
 
+  @errors %{
+    invalid: {"Check the fields and try again.", "Gaan die velde na en probeer weer."},
+    unavailable:
+      {"This item is no longer available.", "Hierdie item is nie meer beskikbaar nie."},
+    title: {"Enter a title.", "Voer ’n titel in."},
+    last_item:
+      {"Keep at least one item in each section.", "Hou minstens een item in elke afdeling."},
+    course: {"Check the duration and cover URL.", "Gaan die duur en voorbladbeeld se URL na."},
+    day: {"Enter a release day starting at 1.", "Voer ’n vrystellingsdag van 1 of meer in."},
+    form:
+      {"Enter instructions and at least one form field.",
+       "Voer instruksies en minstens een vormveld in."},
+    quiz:
+      {"Enter a question, at least two choices, a matching answer number and feedback.",
+       "Voer ’n vraag, minstens twee keuses, die nommer van die regte antwoord en terugvoer in."},
+    media:
+      {"Provide accessible text and a valid media URL.",
+       "Verskaf toeganklike teks en ’n geldige media-URL."},
+    content: {"Enter content for this block.", "Voer inhoud vir hierdie blok in."}
+  }
+
+  def error_message(lang, reason) do
+    {en, af} = Map.fetch!(@errors, reason)
+    t(lang, en, af)
+  end
+
+  # Preserve raw input (including invalid values) until the author saves or discards it.
+  defp form_values(item, nil) when is_map_key(item, "options") do
+    %{item | "options" => Enum.join(item["options"], "\n"), "answer" => item["answer"] + 1}
+  end
+
+  defp form_values(item, nil), do: item
+
+  defp form_values(item, params) do
+    params
+    |> Map.put("type", item["type"])
+    |> Map.put("certificate", params["certificate"] == "true")
+  end
+
   def editor(assigns) do
     {item, kind, topic} = Editor.selection(assigns.course, assigns.ui)
-    assigns = assign(assigns, item: item, kind: kind, topic: topic)
+
+    assigns =
+      assign(assigns,
+        item: item,
+        kind: kind,
+        topic: topic,
+        fields: form_values(item, assigns.ui["pending"])
+      )
 
     ~H"""
     <div class="studio learn-stack" id="learn-editor">
@@ -90,43 +136,48 @@ defmodule NewYouWeb.LearningStudio do
         <div class="learn-stack">
           <div class="learn-card learn-stack">
             <p class="learn-kicker">{label(@lang, @item["type"] || @kind)}</p>
-            <form id={"studio-form-" <> @item["id"]} phx-submit="editor-save" class="learn-stack">
+            <form
+              id={"studio-form-#{@item["id"]}-#{@ui["reset"] || 0}"}
+              phx-change="editor-input"
+              phx-submit="editor-save"
+              class="learn-stack"
+            >
               <input type="hidden" name="item_id" value={@item["id"]} />
               <label class="learn-field">{t(@lang, "Title", "Titel")}<input
                 required
                 name="title"
-                value={@item["title"]}
+                value={@fields["title"]}
               /></label>
               <%= case @kind do %>
                 <% "course" -> %>
                   <label class="learn-field">{t(@lang, "Summary", "Opsomming")}<textarea
                     name="summary"
                     rows="3"
-                  >{@item["summary"]}</textarea></label>
+                  >{@fields["summary"]}</textarea></label>
                   <label class="learn-field">{t(@lang, "Cover image URL", "Voorbladbeeld se URL")}<input
                     required
                     name="cover"
-                    value={@item["cover"]}
+                    value={@fields["cover"]}
                   /></label>
                   <.choice
                     lang={@lang}
                     name="mode"
                     text={t(@lang, "Lesson access", "Lestoegang")}
                     values={~w(free linear scheduled relative hybrid)}
-                    item={@item}
+                    item={@fields}
                   />
                   <label class="learn-field">{t(@lang, "Duration in days", "Duur in dae")}<input
                     required
                     type="number"
                     min="0"
                     name="duration"
-                    value={@item["duration"]}
+                    value={@fields["duration"]}
                   /></label>
                   <label><input
                     type="checkbox"
                     value="true"
                     name="certificate"
-                    checked={@item["certificate"]}
+                    checked={@fields["certificate"]}
                   /> {t(@lang, "Award a completion certificate", "Ken ’n voltooiingsertifikaat toe")}</label>
                 <% "lessons" -> %>
                   <.choice
@@ -134,17 +185,17 @@ defmodule NewYouWeb.LearningStudio do
                     name="layout"
                     text={t(@lang, "Lesson layout", "Lesuitleg")}
                     values={~w(reading video exercise)}
-                    item={@item}
+                    item={@fields}
                   />
                   <label class="learn-field">{t(@lang, "Release day", "Vrystellingsdag")}<input
                     required
                     type="number"
                     name="day"
                     min="1"
-                    value={@item["day"]}
+                    value={@fields["day"]}
                   /></label>
                 <% "blocks" -> %>
-                  <.block_fields item={@item} lang={@lang} />
+                  <.block_fields item={@fields} lang={@lang} />
                 <% _ -> %>
               <% end %>
               <div class="studio-bar">
@@ -153,6 +204,14 @@ defmodule NewYouWeb.LearningStudio do
                   class="learn-btn"
                   phx-disable-with={t(@lang, "Saving…", "Stoor tans…")}
                 >{t(@lang, "Save changes", "Stoor wysigings")}</button>
+                <button
+                  :if={@ui["pending"]}
+                  type="button"
+                  class="studio-link"
+                  phx-click="editor-discard"
+                >
+                  {t(@lang, "Discard changes", "Verwerp wysigings")}
+                </button>
                 <button
                   :if={@kind != "course"}
                   type="button"
@@ -286,20 +345,20 @@ defmodule NewYouWeb.LearningStudio do
     </label>
     <label :if={@item["type"] == "form"} class="learn-field">
       {t(@lang, "Required field labels, one per line", "Vereiste veldname, een per reël")}
-      <textarea name="options" required rows="4">{Enum.join(@item["options"],"\n")}</textarea>
+      <textarea name="options" required rows="4">{@item["options"]}</textarea>
     </label>
     <div :if={@item["type"] == "quiz"} class="learn-stack">
       <label class="learn-field">{t(@lang, "Choices, one per line", "Keuses, een per reël")}<textarea
         required
         name="options"
         rows="4"
-      >{Enum.join(@item["options"],"\n")}</textarea></label>
+      >{@item["options"]}</textarea></label>
       <label class="learn-field">{t(@lang, "Correct choice number", "Nommer van die regte keuse")}<input
         required
         type="number"
         min="1"
         name="answer"
-        value={@item["answer"] + 1}
+        value={@item["answer"]}
       /></label>
       <label class="learn-field">{t(@lang, "Feedback", "Terugvoer")}<textarea required name="feedback">{@item["feedback"]}</textarea></label>
     </div>

@@ -2,6 +2,59 @@ defmodule NewYouWeb.LearningLiveTest do
   use NewYouWeb.ConnCase, async: true
   import Phoenix.LiveViewTest
 
+  test "reviewing a finished lesson preserves the saved unfinished lesson after reload", %{
+    conn: conn
+  } do
+    first = get(conn, "/dev/learn")
+    {:ok, view, _} = live(first)
+    view |> element(".learn-trail li:nth-child(3) button") |> render_click()
+    view |> element(".learn-path-list li:first-child button") |> render_click()
+    assert has_element?(view, ".learn-player-heading h1", "Notice one detail")
+    {:ok, returning, _} = live(recycle(first), "/dev/learn")
+    returning |> element("#learn-resume") |> render_click()
+    assert has_element?(returning, ".learn-player-heading h1", "Learn from a simple example")
+  end
+
+  test "preview and publication apply the current edit to the draft before leaving", %{conn: conn} do
+    {:ok, view, _} = live(conn, "/dev/learn")
+    render_click(view, "navigate", %{"screen" => "studio"})
+    view |> element(".learn-grid article:first-child [phx-click=edit]") |> render_click()
+    view |> form("form[phx-submit=editor-save]", title: "Preview this edit") |> render_change()
+    view |> element("[phx-click=preview]") |> render_click()
+    assert has_element?(view, ".learn-player-path h2", "Preview this edit")
+    view |> element("[phx-click=edit]") |> render_click()
+    view |> form("form[phx-submit=editor-save]", title: "Publish this edit") |> render_change()
+    view |> element("[phx-click=publish]") |> render_click()
+    assert has_element?(view, "form[phx-submit=manage-create] h2", "Publish this edit")
+    view |> form("form[phx-submit=manage-create]", name: "Test edition") |> render_submit()
+    render_click(view, "navigate", %{"screen" => "library"})
+    assert has_element?(view, "article h2", "Publish this edit")
+    assert has_element?(view, "article h2", "Nuwe Jy 50-dae uitdaging")
+  end
+
+  test "an invalid pending change blocks navigation and can be discarded in Afrikaans", %{
+    conn: conn
+  } do
+    {:ok, view, _} = live(conn, "/dev/learn")
+    render_click(view, "language")
+    render_click(view, "navigate", %{"screen" => "studio"})
+    view |> element("#learn-create") |> render_click()
+
+    view
+    |> form("form[phx-submit=editor-save]", title: "Gewysig", cover: "bad url")
+    |> render_change()
+
+    view |> element("[phx-click=publish]") |> render_click()
+    assert has_element?(view, "#learn-editor")
+    assert has_element?(view, ~s(input[name=title][value="Gewysig"]))
+    assert has_element?(view, ~s(input[name=cover][value="bad url"]))
+    assert has_element?(view, "[role=alert]", "Gaan die duur en voorbladbeeld se URL na.")
+    view |> element("[phx-click=editor-discard]") |> render_click()
+    assert has_element?(view, ~s(input[name=title][value="Untitled course"]))
+    view |> element("[phx-click=preview]") |> render_click()
+    assert has_element?(view, "#learn-player")
+  end
+
   test "learner workspace opens the current step, and the creator starts a persistent draft", %{
     conn: conn
   } do

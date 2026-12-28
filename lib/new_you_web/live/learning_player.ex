@@ -5,9 +5,19 @@ defmodule NewYouWeb.LearningPlayer do
   alias NewYou.Learning.{Course, Progress, Text}
 
   def player(assigns) do
+    course = assigns.edition["course"]
+
+    numbers =
+      course
+      |> Course.lessons()
+      |> Enum.with_index(1)
+      |> Map.new(fn {lesson, n} -> {lesson["id"], n} end)
+
     assigns =
       assigns
-      |> assign(:course, assigns.edition["course"])
+      |> assign(:course, course)
+      |> assign(:numbers, numbers)
+      |> assign(:scheduled, course["mode"] in ["scheduled", "relative", "hybrid"])
       |> assign(:responses, assigns.attempt["responses"] || %{})
       |> assign(:submissions, submission_blocks(assigns.lesson))
       |> assign(:incorrect, assigns.ui["incorrect"] || [])
@@ -44,23 +54,25 @@ defmodule NewYouWeb.LearningPlayer do
                   disabled={status in [:future, :prerequisite, :expired]}
                   aria-current={if lesson["id"] == @lesson["id"], do: "step"}
                 >
-                  <span class="learn-path-number" aria-hidden="true">{if status == :done,
-                    do: "✓",
-                    else: lesson["day"]}</span>
-                  <span><strong>{lesson["title"]}</strong><small :if={
-                    status in [:future, :prerequisite, :expired]
-                  }>{lock_reason(@lang, status)}</small><small :if={status == :done}>{t(
-                    @lang,
-                    "Completed",
-                    "Voltooi"
-                  )}</small></span>
+                  <span class="learn-path-number">{@numbers[lesson["id"]]}</span>
+                  <span>
+                    <strong>{lesson["title"]}</strong>
+                    <small :if={@scheduled}>{t(@lang, "Release day", "Vrystellingsdag")} {lesson[
+                      "day"
+                    ]}</small>
+                    <small :if={status in [:future, :prerequisite, :expired]}>{lock_reason(
+                      @lang,
+                      status
+                    )}</small>
+                    <small :if={status == :done}>✓ {t(@lang, "Completed", "Voltooi")}</small>
+                  </span>
                 </button>
               </li>
             </ol>
           </div>
         </nav>
       </aside>
-      <main class="learn-player-main">
+      <main class="learn-player-main" data-layout={@lesson["layout"]}>
         <div class="learn-player-top">
           <button
             type="button"
@@ -83,7 +95,10 @@ defmodule NewYouWeb.LearningPlayer do
           </button>
         </div>
         <header class="learn-player-heading">
-          <p class="learn-kicker">{t(@lang, "Lesson", "Les")} {@lesson["day"]}</p>
+          <p class="learn-kicker">
+            {t(@lang, "Lesson", "Les")} {@numbers[@lesson["id"]]}
+            <span :if={@scheduled}> · {t(@lang, "Release day", "Vrystellingsdag")} {@lesson["day"]}</span>
+          </p>
           <h1>{@lesson["title"]}</h1>
           <p :if={@lesson["layout"] == "exercise"} class="learn-muted">
             {t(
@@ -203,7 +218,10 @@ defmodule NewYouWeb.LearningPlayer do
     ~H"""
     <article class="learn-block" data-type={@block["type"]}>
       <h3 :if={@block["title"] != ""}>{@block["title"]}</h3>
-      <p :if={@block["body"] != "" and @block["type"] != "image"} class="learn-block-copy">
+      <p
+        :if={@block["body"] != "" and @block["type"] not in ["image", "video"]}
+        class="learn-block-copy"
+      >
         {@block["body"]}
       </p>
       <img
@@ -222,6 +240,10 @@ defmodule NewYouWeb.LearningPlayer do
         "Your browser cannot play this video.",
         "Jou blaaier kan nie hierdie video speel nie."
       )}</video>
+      <details :if={@block["type"] == "video" && @block["body"] != ""} class="learn-transcript" open>
+        <summary>{t(@lang, "Transcript", "Transkripsie")}</summary>
+        <p class="learn-block-copy">{@block["body"]}</p>
+      </details>
       <audio :if={@block["type"] == "audio" && safe_url?(@block["url"])} src={@block["url"]} controls>{t(
         @lang,
         "Your browser cannot play this audio.",

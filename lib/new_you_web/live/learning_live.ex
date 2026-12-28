@@ -5,7 +5,7 @@ defmodule NewYouWeb.LearningLive do
   alias NewYou.Learning
   alias NewYou.Learning.{Course, Editor, Examples, Management, Progress}
   alias NewYouWeb.{LearningStudio, LearningManagement, LearningPlayer}
-  import NewYou.Learning.Text, only: [t: 3]
+  import NewYou.Learning.Text, only: [t: 3, learner_label: 1, edition_label: 2]
 
   @sections ~w(home library resources certificates progress studio manage)
   @impl true
@@ -77,6 +77,24 @@ defmodule NewYouWeb.LearningLive do
     end
   end
 
+  defp change("editor-input", params, %{screen: "editor"} = a, socket) do
+    assign(socket, ui: Map.put(a.ui, "pending", params))
+  end
+
+  defp change("editor-discard", _, %{screen: "editor"} = a, socket) do
+    # Remount the form so the browser also drops its edited field values.
+    ui = a.ui |> Map.delete("pending") |> Map.update("reset", 1, &(&1 + 1))
+    assign(socket, ui: ui)
+  end
+
+  # Apply the current form before changing selection, previewing or publishing.
+  # A validation or persistence failure leaves the edit available for correction.
+  defp change(event, params, %{screen: "editor", ui: %{"pending" => pending}} = a, socket)
+       when event != "editor-save" do
+    saved = change("editor-save", pending, a, socket)
+    if saved.assigns.error, do: saved, else: change(event, params, saved.assigns, saved)
+  end
+
   defp change("navigate", %{"screen" => screen}, _, socket) when screen in @sections,
     do: page(socket, screen)
 
@@ -137,10 +155,10 @@ defmodule NewYouWeb.LearningLive do
     case Editor.change(a.course, a.ui, event, params) do
       {:ok, course, ui} ->
         data = Map.update!(a.data, "courses", fn courses -> replace(courses, course) end)
-        persist(socket, data, course: course, ui: ui)
+        persist(socket, data, course: course, ui: Map.delete(ui, "pending"))
 
       {:error, msg} ->
-        assign(socket, error: msg)
+        assign(socket, error: LearningStudio.error_message(a.lang, msg))
     end
   end
 
@@ -362,9 +380,13 @@ defmodule NewYouWeb.LearningLive do
   end
 
   defp open(socket, edition, attempt, lesson) do
-    if lesson &&
-         Progress.status(edition, attempt, lesson, socket.assigns.today) in [:done, :available] do
-      store_attempt(socket, %{attempt | "current" => lesson["id"]},
+    status = lesson && Progress.status(edition, attempt, lesson, socket.assigns.today)
+
+    if status in [:done, :available] do
+      # Reviewing completed work must not replace the last unfinished step.
+      attempt = if status == :done, do: attempt, else: %{attempt | "current" => lesson["id"]}
+
+      store_attempt(socket, attempt,
         screen: "player",
         preview: false,
         ui: %{},

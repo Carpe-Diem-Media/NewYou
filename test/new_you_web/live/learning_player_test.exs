@@ -99,6 +99,67 @@ defmodule NewYouWeb.LearningPlayerTest do
     refute html =~ ~s(phx-click="bookmark")
   end
 
+  test "outline numbers continue across modules independently of release days" do
+    attrs = assigns()
+    first = attrs.lesson
+    second = %{first | "id" => "l2", "title" => "Second"}
+    third = %{first | "id" => "l3", "title" => "Third", "day" => 7}
+
+    modules = [
+      %{"title" => "Start", "lessons" => [first]},
+      %{"title" => "More", "lessons" => [second, third]}
+    ]
+
+    attrs =
+      attrs
+      |> put_in([:edition, "course", "modules"], modules)
+      |> put_in([:edition, "course", "mode"], "scheduled")
+      |> put_in([:attempt, "done"], ["l1"])
+
+    for {lang, label, day} <- [{"en", "Lesson", "Release day"}, {"af", "Les", "Vrystellingsdag"}] do
+      html = render_component(&LearningPlayer.player/1, %{attrs | lesson: second, lang: lang})
+      assert html =~ "#{label} 2"
+      assert html =~ "#{day} 1"
+      assert html =~ "#{day} 7"
+
+      assert Regex.scan(~r/class="learn-path-number"[^>]*>(\d+)</, html, capture: :all_but_first) ==
+               [["1"], ["2"], ["3"]]
+    end
+  end
+
+  test "preview and playback keep one video and transcript in topic order in each layout" do
+    attrs = assigns()
+    [topic] = attrs.lesson["topics"]
+
+    video = %{
+      "id" => "v",
+      "type" => "video",
+      "title" => "Demo",
+      "url" => "https://example.org/demo.mp4",
+      "body" => "Follow along"
+    }
+
+    for layout <- ~w(reading video exercise), preview <- [true, false] do
+      lesson = %{
+        attrs.lesson
+        | "layout" => layout,
+          "topics" => [
+            %{"id" => "intro", "title" => "Intro", "blocks" => [video]},
+            topic
+          ]
+      }
+
+      html =
+        render_component(&LearningPlayer.player/1, %{attrs | lesson: lesson, preview: preview})
+
+      assert html =~ ~s(data-layout="#{layout}")
+      assert [before, after_video] = String.split(html, "<video")
+      assert before =~ ~s(id="topic-intro")
+      assert after_video =~ ~r/Transcript.*Follow along.*id="topic-t".*response\[q\]/s
+      refute html =~ "Release day"
+    end
+  end
+
   test "certificate identifies learner and course and offers printing" do
     attrs = assigns() |> put_in([:attempt, "completed"], "2026-01-02")
     html = render_component(&LearningPlayer.certificate/1, attrs)
