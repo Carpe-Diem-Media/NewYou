@@ -33,10 +33,36 @@ export async function completeNavigation(action, loaded) {
   await loaded;
 }
 
-export function settleBrowserExit(pending) {
+// The restored URL can be visible before its document finishes loading. Keep
+// the caller's existing deadline and do not start a competing navigation.
+export async function waitForCompletedHistoryDocument(traverse, pathname) {
+  const complete = await traverse(
+    'location.pathname === ' + JSON.stringify(pathname) + " && document.readyState === 'complete'"
+  );
+  if (!complete) throw new Error('browser.navigation_timeout');
+  return true;
+}
+
+// Chromium may refuse to start when the existing host cannot provide a
+// usable sandbox. Return a fixed code only; never emit raw Chromium stderr.
+export function createSandboxStartupClassifier() {
+  let tail = '';
+  let refused = false;
+  return {
+    observe(chunk) {
+      if (refused) return;
+      const next = tail + String(chunk);
+      refused = /No usable sandbox!|SUID sandbox helper binary was found, but is not configured correctly|Running as root without --no-sandbox is not supported|Failed to move to new namespace.*Operation not permitted/i.test(next);
+      tail = refused ? '' : next.slice(-512);
+    },
+    code() { return refused ? 'browser.sandbox_unavailable' : 'browser.stopped'; }
+  };
+}
+
+export function settleBrowserExit(pending, code = 'browser.stopped') {
   for (const waiter of pending.values()) {
     clearTimeout(waiter.timer);
-    waiter.reject(new Error('browser.stopped'));
+    waiter.reject(new Error(code));
   }
   pending.clear();
 }
@@ -53,7 +79,7 @@ export function boundedFailureCode(error) {
   const codes = new Set([
     'browser.unavailable', 'browser.protocol', 'browser.protocol_timeout',
     'browser.context_lost', 'browser.evaluation', 'browser.navigation_timeout',
-    'browser.stopped'
+    'browser.stopped', 'browser.sandbox_unavailable'
   ]);
   const methods = [
     'Browser.getVersion',
