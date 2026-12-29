@@ -86,6 +86,29 @@ defmodule NewYou.Identity.PrivilegedAccess do
     end
   end
 
+  if Mix.env() == :test do
+    def step_up(credentials, password, code, purpose)
+        when purpose in [:studio_authoring, :studio_management] do
+      alias NewYou.Audit.StudioEvent
+      actor = authenticated_actor_id(credentials)
+
+      with true <- NewYou.Identity.Studio.enabled?(),
+           true <- valid_code_shape?(code),
+           {:ok, event} <- StudioEvent.start(purpose, actor, nil, nil, nil) do
+        result = elevate_studio(event, credentials, password, code, purpose)
+
+        if result == {:ok, :ok} do
+          result
+        else
+          StudioEvent.record(event, :denied)
+          unavailable()
+        end
+      else
+        _ -> unavailable()
+      end
+    end
+  end
+
   def step_up(credentials, password, code, purpose) do
     with true <- purpose in @purposes,
          true <- valid_code_shape?(code),
@@ -198,6 +221,50 @@ defmodule NewYou.Identity.PrivilegedAccess do
   end
 
   if Mix.env() == :test do
+    defp elevate_studio(event, credentials, password, code, purpose) do
+      transact_session(credentials, fn account, token, session ->
+        with true <- staff_current?(session),
+             :ok <- step_up_locked(account, session, password, code, purpose) do
+          confirm_studio_step_up(event, credentials, session, token)
+        else
+          false -> {:error, :unavailable}
+          failure -> failure
+        end
+      end)
+    end
+
+    defp confirm_studio_step_up(event, credentials, session, token) do
+      with :ok <- NewYou.Audit.StudioEvent.record(event, :succeeded),
+           true <- session_current?(session, token),
+           {:ok, _} <- studio_session(credentials, event.operation) do
+        :ok
+      else
+        _ -> {:error, :unavailable}
+      end
+    end
+
+    # Synthetic staff sessions are shorter than the participant 30-minute idle / 24-hour absolute limits.
+    defp staff_current?(session) do
+      now = NewYou.Identity.Studio.now()
+
+      NewYou.Identity.Studio.enabled?() and
+        DateTime.before?(now, DateTime.add(session.last_seen_at, 900)) and
+        DateTime.before?(now, DateTime.add(session.created_at, 3600))
+    end
+
+    @doc false
+    def studio_session(credentials, purpose)
+        when purpose in [:studio_management, :studio_authoring] do
+      with true <- Ash.DataLayer.in_transaction?(Account),
+           {:ok, %{actor: actor, session: session}} <- lock_current_session(credentials),
+           true <- staff_current?(session) and valid_step_up?(session, actor, purpose),
+           true <- DateTime.before?(NewYou.Identity.Studio.now(), session.step_up_expires_at) do
+        {:ok, actor.id}
+      else
+        _ -> unavailable()
+      end
+    end
+
     @doc false
     def assessment_scopes(credentials) do
       case authenticated_actor_id(credentials) do

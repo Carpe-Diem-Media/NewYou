@@ -43,6 +43,7 @@ defmodule NewYou.Identity do
     resource NewYou.Identity.ResendOperation
     resource NewYou.Identity.Session
     resource IdentityGrant
+    resource NewYou.Identity.StudioDecision
     resource NewYou.Identity.ReconciliationCase
     resource NewYou.Identity.RecoveryCase
   end
