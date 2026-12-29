@@ -40,7 +40,7 @@ jobs:
       - name: Check out the signed experiment
         uses: actions/checkout@v7
         with:
-          fetch-depth: 2
+          fetch-depth: 5
           persist-credentials: false
       - name: Pin application under test; isolate benchmark helper
         run: |
@@ -80,7 +80,7 @@ jobs:
       - name: Check out the signed experiment
         uses: actions/checkout@v7
         with:
-          fetch-depth: 2
+          fetch-depth: 5
           persist-credentials: false
       - name: Pin application under test; isolate benchmark helper
         run: |
@@ -107,7 +107,7 @@ jobs:
       - name: Check out the signed experiment
         uses: actions/checkout@v7
         with:
-          fetch-depth: 2
+          fetch-depth: 5
           persist-credentials: false
       - name: Pin application under test; isolate benchmark helper
         run: |
@@ -144,7 +144,7 @@ jobs:
       - name: Check out the signed experiment
         uses: actions/checkout@v7
         with:
-          fetch-depth: 2
+          fetch-depth: 5
           persist-credentials: false
       - name: Pin application under test; isolate benchmark helper
         run: |
@@ -180,7 +180,7 @@ jobs:
       - name: Check out the signed experiment
         uses: actions/checkout@v7
         with:
-          fetch-depth: 2
+          fetch-depth: 5
           persist-credentials: false
       - name: Pin application under test; isolate benchmark helper
         run: |
@@ -218,7 +218,7 @@ jobs:
       - name: Check out the signed experiment
         uses: actions/checkout@v7
         with:
-          fetch-depth: 2
+          fetch-depth: 5
           persist-credentials: false
       - name: Pin application under test; isolate benchmark helper
         run: |
@@ -256,7 +256,7 @@ jobs:
       - name: Check out the signed experiment
         uses: actions/checkout@v7
         with:
-          fetch-depth: 2
+          fetch-depth: 5
           persist-credentials: false
       - name: Pin application under test; isolate benchmark helper
         run: |
@@ -294,7 +294,7 @@ jobs:
       - name: Check out the signed experiment
         uses: actions/checkout@v7
         with:
-          fetch-depth: 2
+          fetch-depth: 5
           persist-credentials: false
       - name: Pin application under test; isolate benchmark helper
         run: |
@@ -330,7 +330,7 @@ jobs:
       - name: Check out the signed experiment
         uses: actions/checkout@v7
         with:
-          fetch-depth: 2
+          fetch-depth: 5
           persist-credentials: false
       - name: Pin application under test; isolate benchmark helper
         run: |
@@ -366,7 +366,7 @@ jobs:
       - name: Check out the signed experiment
         uses: actions/checkout@v7
         with:
-          fetch-depth: 2
+          fetch-depth: 5
           persist-credentials: false
       - name: Pin application under test; isolate benchmark helper
         run: |
@@ -405,7 +405,7 @@ jobs:
       - name: Check out the signed experiment
         uses: actions/checkout@v7
         with:
-          fetch-depth: 2
+          fetch-depth: 5
           persist-credentials: false
       - name: Pin application under test; isolate benchmark helper
         run: |

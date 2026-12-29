@@ -1,19 +1,70 @@
 name: Hosted shard benchmark (non-required)
 on:
-  push:
-    branches:
-      - bench/hosted-shards-20261229
-      - bench/hosted-shards-20261229-20
+  pull_request:
+    branches: [bench/hosted-shards-20261229]
+    types: [opened, edited]
 permissions:
   actions: read
   contents: read
 concurrency:
-  group: newyou-isolated-shard-benchmark
+  group: temporary-shard-pilot-${{ github.event.pull_request.number }}
   cancel-in-progress: false
 jobs:
+  fixture:
+    name: Validate real PR recovery fixture
+    if: >-
+      github.event.repository.id == 1332946467 && github.actor_id == '355419376' &&
+      github.event.pull_request.head.repo.id == 1332946467 &&
+      github.event.pull_request.head.ref == 'bench/hosted-shards-doc-20261229' &&
+      github.event.pull_request.draft && github.event.pull_request.user.id == 355419376 &&
+      github.run_attempt == '1' &&
+      (github.event.action == 'opened' || (github.event.changes.title && startsWith(github.event.pull_request.title, '[TRIAL 20]')))
+    timeout-minutes: 12
+    runs-on: ubuntu-latest
+    env:
+      MIX_ENV: test
+      TEST_DATABASE_HOST: 127.0.0.1
+      TEST_DATABASE_PORT: '55433'
+      TEST_DATABASE_USERNAME: new_you_test
+      TEST_DATABASE_NAME: new_you_test
+      P815_BLACKSMITH_RUNNER: 'false'
+      DESIGN_SYSTEM_BASE_SHA: 7b943d2a2870a813391a7119d4364b0e11bcf40d
+    services:
+      postgres:
+        image: postgres:18.6-alpine
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 55433:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -p 5432 -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: 7b943d2a2870a813391a7119d4364b0e11bcf40d
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Confirm native trusted event and application revision
+        run: |
+          test "$GITHUB_EVENT_NAME" = pull_request
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$(git rev-parse HEAD)" = 7b943d2a2870a813391a7119d4364b0e11bcf40d
+      - name: Prepare isolated test environment
+        uses: ./.github/actions/application-test-setup
+        with:
+          postgres: ${{ job.services.postgres.id }}
+          cache: restore
+      - name: Execute previously rejected fixture on exact source
+        shell: bash
+        run: |
+          set -euo pipefail
+          mix test --seed 319773 --trace test/new_you/identity/recovery_concurrency_test.exs:565 | tee "$RUNNER_TEMP/preflight.log"
+          grep -F 'the first request in a fresh BEAM after application readiness loads no further code' "$RUNNER_TEMP/preflight.log"
   twelve:
     name: Twelve
-    if: github.event.created && github.run_attempt == '1' && github.ref_name == 'bench/hosted-shards-20261229'
+    needs: fixture
+    if: github.event.action == 'opened'
     uses: ./.github/workflows/temporary-shard-leg.yml
     with:
       width: 12
@@ -25,7 +76,8 @@ jobs:
       width: 8
   twenty:
     name: Optional twenty
-    if: github.event.created && github.run_attempt == '1' && github.ref_name == 'bench/hosted-shards-20261229-20'
+    needs: fixture
+    if: github.event.action == 'edited' && github.event.changes.title && startsWith(github.event.pull_request.title, '[TRIAL 20]')
     uses: ./.github/workflows/temporary-shard-leg.yml
     with:
       width: 20
