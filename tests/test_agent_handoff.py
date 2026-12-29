@@ -65,6 +65,52 @@ class HandoffTests(unittest.TestCase):
     def setUp(self):
         self.assertIsNotNone(gate, 'the local handoff gate is not implemented')
 
+        # Existing tests isolate the handoff from local asset/tool availability.
+        self.serial_tailwind = self.enterContext(patch.object(
+            gate.local_verification, 'supports_serial_tailwind', return_value=False))
+
+    def test_serial_tailwind_preflight_first_and_fail_closed(self):
+        self.serial_tailwind.return_value = True
+        for fail in (False, True):
+            with self.subTest(fail=fail), tempfile.TemporaryDirectory() as dirname:
+                root = Path(dirname)
+                test = root / 'test/new_you/local_config_test.exs'
+                test.parent.mkdir(parents=True)
+                test.touch()
+                state = root / 'state.json'
+                state.write_text(json.dumps(dict(binding=BINDING, local=[dict(exit_code=0)])))
+                events = []
+
+                def asset(argv, **options):
+                    self.assertEqual(argv[1:], ['-m', 'tools.local_verification', 'prepare-serial-tailwind'])
+                    self.assertFalse(state.exists())
+                    events.append('prepare')
+                    options['stdout'].write('synthetic asset evidence\n')
+                    return SimpleNamespace(returncode=1 if fail else 0)
+
+                def run(argv, output):
+                    self.assertEqual(argv[:4], ['bash', 'tools/disposable_test.sh', '55434', '--handoff-id'])
+                    events.append(argv[7])
+                    output.write(f'Result: 2 passed\nDisposable TEST cleaned: {argv[4]} 55434 {argv[4]*2}\n')
+                    return 0
+
+                with patch.object(gate, 'ROOT', root), patch.object(gate, 'worktree', return_value=(BINDING, [])), \
+                     patch.object(gate, 'verify_base'), patch.object(gate, 'run_disposable', side_effect=run), \
+                     patch.object(gate.subprocess, 'run', side_effect=asset), patch('builtins.print'):
+                    focused = 'mise exec -- devcore-project run test -- mix test test/new_you/local_config_test.exs:12'
+                    if fail:
+                        with self.assertRaisesRegex(gate.GateError, 'no tests started'):
+                            gate.local(state, BINDING, ['mix.exs'], [focused], disposable_port=55434)
+                        self.assertFalse(state.exists())
+                        self.assertEqual(events, ['prepare'])
+                    else:
+                        receipt = gate.local(state, BINDING, ['mix.exs'], [focused], disposable_port=55434)
+                        self.assertEqual(events, ['prepare', 'test', 'check', 'check.deep'])
+                        self.assertEqual(receipt['serial_tailwind']['exit_code'], 0)
+                        self.assertTrue(receipt['serial_tailwind']['log'].endswith('/serial-tailwind.log'))
+                        self.assertEqual(len(receipt['local']), 3)
+                        gate.require_local(receipt, BINDING)
+
     def test_insecure_existing_evidence_directory_stops_before_writes(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
