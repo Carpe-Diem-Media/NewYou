@@ -6,7 +6,7 @@
     "WELL-558"
   ],
   "implementation_revision": {
-    "git_sha": "3e647682751757914f8831011e488de20011f3f5",
+    "git_sha": "3b85688ab2763c58f1047872c6f965f341923c83",
     "semantics": "Committed source and disposable proof, before this map update."
   },
   "authoritative_domain": "Programmes & Challenges",
@@ -255,7 +255,7 @@
   ],
   "request_flow": [
     {
-      "summary": "Start with studio_proof_test.exs under the disposable wrapper. Establish A and B through Programmes. Identity provisions separate management scopes, elevates staff, approves and issues. Programmes locks the selected row before each protected operation. Audit commits admission before elevation or activation and outcomes with the effect. No external delivery.",
+      "summary": "Start with studio_proof_test.exs under the disposable wrapper. Establish A and B through Programmes. Identity records provision_approve and provision_revoke separately, elevates staff, approves and issues. Programmes locks the selected row before each protected operation. Audit commits admission before elevation or activation and outcomes with the effect. No external delivery.",
       "source_ids": [
         "studio_proof",
         "owner",
@@ -279,7 +279,7 @@
           "Independent approver with current scope"
         ],
         "side_effects": [
-          "Record immutable decision bindings."
+          "Supersede earlier pending decisions for this subject and Programme across approvers. Record immutable decision bindings."
         ],
         "terminal": false,
         "source_ids": [
@@ -383,7 +383,7 @@
   ],
   "failure_recovery": [
     {
-      "summary": "Roll back failed protected outcomes and record denial outside the transaction. Materialise open E2 obligations independently. Disable entry and recover forward. Down migrations refuse to discard retained history.",
+      "summary": "Roll back failed protected outcomes and record denial outside the transaction. On denial capture failure, append denial_due and recover the denial by original attempt without replaying the effect. Materialise open E2 obligations independently. Disable entry and recover forward. Down migrations refuse to discard retained history.",
       "source_ids": [
         "owner",
         "audit",
@@ -408,6 +408,10 @@
       "path": "test/new_you/programmes/studio_proof_test.exs",
       "cases": [
         "S4: setup is stable and does not permit anonymous reads or writes",
+        "S2: no earlier pending decision survives another approver's assignment and narrowing",
+        "S2: matching actor with alternate operation or target cannot approve, issue, revoke or replay",
+        "S5: a missing denial outcome is recoverable without repeating either protected operation",
+        "S5: manager provisioning binds the requested scope before assignment and on denial",
         "S3/S5: withdrawal, lost acknowledgement, independent reissue and single recovery",
         "S4: PostgreSQL orders the owner write and revocation in both directions",
         "S4: manager scope and Programme state change under a blocked request",
@@ -463,7 +467,7 @@
       "id": "owner",
       "path": "lib/new_you/programmes.ex",
       "symbol": "def rename(",
-      "sha256": "12a3269c2b36cd8c73e0bd942edaeae0f35869468959b0c640bc8386274850bc"
+      "sha256": "a9e8a62754e7a4dc4864c0cd047722a4a8d92ae73eb39586f13e1454555966a7"
     },
     {
       "id": "programme",
@@ -481,7 +485,7 @@
       "id": "identity",
       "path": "lib/new_you/identity/studio.ex",
       "symbol": "def issue(",
-      "sha256": "bdcbc0991fa871943f17c1649874e8ebac8a90b9bc665939a7d87fbed3601b19"
+      "sha256": "858ad529d6c8d9806f00fdd053ed4d08a66605fd90a393a4b6e7bc54e000a012"
     },
     {
       "id": "grant",
@@ -499,7 +503,7 @@
       "id": "elevation",
       "path": "lib/new_you/identity/privileged_access.ex",
       "symbol": "def studio_session(",
-      "sha256": "56798b093b4020167339dbcc87b5d084e6d222ecd6e332e9cb3fb963e9960d0a"
+      "sha256": "18616534fde6b67cf95a45d89c3f7c3a413ab966b277ddb0b3a45824d359fe5f"
     },
     {
       "id": "narrow",
@@ -511,7 +515,7 @@
       "id": "audit",
       "path": "lib/new_you/audit/studio_event.ex",
       "symbol": "def start(",
-      "sha256": "c3dbed8f9054b521103f1fe033b0ca1b816ac013d401f16220f3437fa08b693a"
+      "sha256": "238a13cca09acd3411bd4d5e0ba15a6b6d9fc0565818a161c8630c1764180f6f"
     },
     {
       "id": "db_programmes",
@@ -547,7 +551,7 @@
       "id": "studio_proof",
       "path": "test/new_you/programmes/studio_proof_test.exs",
       "symbol": "S4: setup is stable and does not permit anonymous reads or writes",
-      "sha256": "72c4d5596179a1257b5495471ccb5cc70910c5d624537f8fccd9cc6460c1e490"
+      "sha256": "0b0768e3eec3b53d21d73918f01ee87c68c993b9d33528523333d23143738fe6"
     }
   ]
 }

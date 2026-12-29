@@ -7,7 +7,7 @@
     "WELL-192"
   ],
   "implementation_revision": {
-    "git_sha": "3e647682751757914f8831011e488de20011f3f5",
+    "git_sha": "3b85688ab2763c58f1047872c6f965f341923c83",
     "semantics": "WELL-192 E2a with immutable receipt binding, fail-closed grants, terminal convergence under suppression, and rejected and unresolved correction evidence. WELL-197 preserves P1 and E2a while evolving the Purchase constraints and isolating S1 payment consequences from P1 delivery. The migration entries for WELL-189 describe the original schema. WELL-197 MG-01 reuses E2a's acknowledged Assessment end as the original S1 claim's terminal evidence. Existing P1 and E2a effect identities remain valid."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -1113,13 +1113,13 @@
       "id": "identity",
       "path": "lib/new_you/identity.ex",
       "symbol": "def authorize_canonical_session",
-      "sha256": "3049517c11827d04c0ad13497d9c892263ad70cbaced29860015b269bb1f2d3e"
+      "sha256": "c17ef992292dc731864070d69c7b65f79bf7aea5a6d2f1e3343a174014e9c2a7"
     },
     {
       "id": "review",
       "path": "lib/new_you/identity/reconciliation.ex",
       "symbol": "defp owner_reviews",
-      "sha256": "ca730455e61fb0052bee4f308dce94484dbb8ba7f240617f27ace5a9e4f92bf3"
+      "sha256": "8bb5151837ec9bf7f8e77892d366801bb2fd7d7af9292a1f44f8cb907c18426a"
     },
     {
       "id": "fixture",
@@ -1329,7 +1329,7 @@
       "id": "plan_recipient",
       "path": "lib/new_you/identity.ex",
       "symbol": "def locked_plan_recipient",
-      "sha256": "3049517c11827d04c0ad13497d9c892263ad70cbaced29860015b269bb1f2d3e"
+      "sha256": "c17ef992292dc731864070d69c7b65f79bf7aea5a6d2f1e3343a174014e9c2a7"
     },
     {
       "id": "original_hold_test",
