@@ -41,24 +41,39 @@ Reject fixture authority outside that boundary. No real appointments.
   A relationship may narrow the grant. Team, login, creator status,
   bootstrap, administration and possession of another grant confer nothing.
   No personal permission, delegation by possession or copied grant ledger.
-- **Sensitivity decision required.** Route this private structural scope to
-  Product and Programmes under §15.1A. §15.5 identifies the role but does
-  not designate its approver. Require independent approval for this exercise.
-  For Domain-sensitive authority require the designated owner role. For an
-  ordinary operational classification require explicit delegation catalogue
-  coverage and an authorised delegator. Neither administrator substitutes
-  for a specialist. Stop on ambiguity. Exercise the resolved rule with a
-  distinct synthetic approver. Verify current approver role and scope,
-  decision, subject, target, action, validity, time and evidence reference
-  before issuance. Reject missing, mismatched, withdrawn or self-approval.
-  Preserve governed bootstrap and privileged recovery separation.
-- **Use and revoke.** Resolve the authenticated actor server-side. Require
-  current Account, Token and Session, mandatory staff MFA, fresh applicable
-  purpose-bound step-up, active unexpired assignment and effective approval
-  under the resolved rule. Never accept a browser decision. Extend IdentityGrant :revoke with current scoped revoker checks.
-  Revocation terminates use and invalidates dependent access. Expiry ends
-  effectiveness even without cleanup. Repeated revoke has one effect.
-  Reassignment requires a fresh valid grant and preserves prior history.
+- **Authority.** Under Product §15.1A and DEC-317, this synthetic
+  programme-author grant for assigned Studio reads and private working-name
+  changes is Domain-sensitive because it controls another owner's write.
+  Programmes & Challenges designates the Programme Grant Approver role.
+  Establish synthetic role holders separately. Require explicit current
+  scope for the exact Programme and operation, approve or revoke. One
+  actor may hold both scopes but must differ from the author subject.
+  Approval gives no authorship. No administrator or ordinary delegator
+  qualifies by position. Preserve bootstrap and privileged recovery
+  separation without changing general provisioning.
+- **Decision.** Identity checks current approval authority at approval and
+  again at issuance. Under §§15.1B and 21J.11 bind immutable evidence to
+  approver and authority reference, subject, Programme, role, actions,
+  environment, reason, decision and time, start, expiry or review date
+  and applicable relationship. Require an active assignment and effective
+  approval at every use. Deny missing, mismatched, withdrawn, superseded
+  or expired authority. Expiry applies before cleanup. Preserve history
+  and require a fresh independent decision and new grant for reissue.
+- **Assurance.** Apply §§21J.4–5 and FP-001 Identity §§F.8 and K.4 to
+  protected Studio use, approval, issuance, revocation and replay. Resolve
+  the actor server-side. Verify current Account, Token and Session, staff
+  inactivity and absolute expiry, active staff MFA and fresh Identity
+  step-up for the applicable purpose. Separate authoring from grant
+  management. Independently check exact action and target. Never borrow
+  assessment, participant or device assurance. Repeat applicable checks
+  after waits and through commit.
+- **Revoke.** Any currently scoped revoker may act without the original
+  approver. Require current revocation authority and exact target even on
+  replay. Preserve `identity/identity_grant.ex:230` and
+  `identity/changes/invalidate_grant_assurance.ex`. Revoke once, invalidate
+  subject assurance and clear elevated Sessions. Other grants survive
+  but require fresh applicable elevation. Replay leaves renewed assurance
+  and replacement grants untouched.
 
 ### Programmes & Challenges
 
@@ -118,7 +133,12 @@ Apply routed Privacy & Consent and FP-001 Audit & Evidence §§4–6.
 Minimise processing to the authorised purpose. Record approval, issue,
 revocation and protected decisions with actor, scope, target reference,
 time, outcome, reason category and correlation under governed access and
-retention. Bind required success evidence to commit and preserve required
+retention. Identity owns grants. Require E1 admission before privileged
+activation or elevation and link the actual outcome. For revocation or
+expiry, establish a durable E2 obligation in the same transaction as the
+narrowing. Never wait for central materialisation. Roll back an incomplete
+transition if its obligation fails. Expiry still denies use by time.
+Bind required success evidence to commit and preserve required
 denial/security evidence across rollback. No names, credentials, tokens,
 MFA values or raw payloads in diagnostics or evidence. No new retention
 authority. Require security and privacy review of these new event paths.
@@ -134,10 +154,10 @@ consumers to preserve. Each last column requires fresh evidence.
 | ID / WELL-472 | Existing evidence and limit | Required test and observable outcome |
 | --- | --- | --- |
 | S1 / AC1–2 | `lib/new_you_web/live/operations_live.ex:25–48` filters samples by team. Preserve `test/new_you_web/live/operations_live_test.exs`. | LiveView and browser show ordinary learner navigation, permitted overview and only assigned courses/actions. Try direct reads, forged selection, reconnect and events before and after access loss. Deny without disclosure, including counts and stale details. |
-| S2 / AC2–4 | `identity/identity_grant.ex:270–331,386–398`, `priv/repo/migrations/20261214185802_well330_assessment_publications.exs:147` bind assessment authors to their own Account. Preserve `identity/identity_grant_test.exs` and `temperament/candidates_test.exs`. | Prove issue, authorised and denied revocation, independent approval, duplicate prevention, wrong purpose and target, missing and self-approval denial. Assessment authority alone fails. Assign A, deny B, then assign B through the same interface. Both coexist independently. Deny another actor. |
-| S3 / AC2–3 | `identity/privileged_access.ex:128–151` locks Account targets. Retain `identity/privileged_access_test.exs`, `identity/mfa_enrollment_test.exs` and `identity/grant_revocation_test.exs`. | Reject missing MFA, stale or wrong step-up, expired grant, stale or revoked Session and in-session grant revocation on the next restricted use. Retry and reconnect stay denied. Fresh authorised recovery restores only valid scope. Revoking A leaves B intact. Reject replay of the old grant after reassignment. |
-| S4 / AC2, AC4 | `temperament/candidates.ex:214–219` illustrates a second check. No Programme mutation is proved. | Deny a direct owner call without authority and reject invalid or extra fields. On PostgreSQL TEST commit and independently reload A and B through Programmes. Verify isolation, private name only, stable identity and no publication. Race revoke against rename in both orders with controlled waits. Expire authority while waiting and change Programme eligibility. Assert exact state and evidence after each outcome. |
-| S5 / AC4 | No existing cross-owner retry or rollback evidence. | Inject rollback after mutation and required evidence failure. Check denial evidence, unchanged state and safe restart after lost acknowledgement. Replay before and after revocation and later changes. Disable entry and writes, deny outstanding requests and preserve rows, history, old constraints and callers through compatible schema rollback or forward recovery. |
+| S2 / AC2–4 | `identity/identity_grant.ex:270–331,386–398`, `priv/repo/migrations/20261214185802_well330_assessment_publications.exs:147` bind assessment authors to their own Account. Preserve `identity/identity_grant_test.exs` and `temperament/candidates_test.exs`. | Verify independent approval, immutable bindings at issue and duplicate prevention. Deny self-approval, self-revocation, missing, mismatched, withdrawn, superseded or expired evidence. Try wrong Programme and wrong operation separately at approval, issue, revoke and replay. No grant change. Assessment alone and approval alone cannot author. Assign A, deny B, then assign B through the same interface. Both coexist independently. Deny another actor. |
+| S3 / AC2–3 | `identity/privileged_access.ex:128–151` locks Account targets. Retain `identity/privileged_access_test.exs`, `identity/mfa_enrollment_test.exs` and `identity/grant_revocation_test.exs:51`. | At each staff operation deny missing MFA, stale or swapped step-up, expired grant and stale, expired or revoked Session. Withdraw approval and deny the next use, retry and reconnect. With both assignments active, revoke A mid-session through a different scoped revoker while the original approver is unavailable. Assert one assurance invalidation, unchanged B grant and denial of both until fresh Studio step-up. Then read and rename B, still deny A. Replay authorised revocation without clearing renewed assurance or repeating effects. Deny replay after loss of revoker scope. Fresh recovery restores only valid scope. Reassign only by fresh decision and reject the old grant. |
+| S4 / AC2, AC4 | `temperament/candidates.ex:214–219` illustrates a second check. No Programme mutation is proved. | Deny a direct owner call without authority and reject invalid or extra fields. On PostgreSQL TEST commit and independently reload A and B through Programmes. Verify isolation, private name only, stable identity and no publication. Race revoke against rename in both orders with controlled waits. During waits remove approver scope before issue, remove revoker scope before revoke, withdraw approval before rename, expire grant or elevation and change Programme eligibility. Deny each affected operation without mutation. Assert exact state and evidence after each outcome. |
+| S5 / AC4 | No existing cross-owner retry or rollback evidence. | Fail E1 admission and observe no activation or elevation. Fail E2 establishment and verify atomic rollback without permitting expired use. Delay central materialisation and prove narrowing commits with one durable obligation, then recovers once. Inject rollback after rename and required evidence failure. Check minimised denial evidence, unchanged state and safe restart after lost acknowledgement. Replay before and after revocation and later changes. Disable entry and writes, deny outstanding requests and preserve rows, history, old constraints and callers through compatible schema rollback or forward recovery. |
 | S6 / AC1, AC3–4 | `identity.ex:291,297,538` and `identity/{password_session,registration_orchestration,recovery,support_lookup}_test.exs` cover shared callers. WELL-556 proof applies only to unchanged return. | Rerun these consumers, R1–R7 against integrated WELL-471 and assessment regressions. Check permitted and denied lookup. Exercise both locales, missing source denial, accessibility and recovery from 7B. Inspect redaction and verify no external effect or production fixture path. |
 
 ### Architectural obligation and conditional design
