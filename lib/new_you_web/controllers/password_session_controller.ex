@@ -61,8 +61,10 @@ defmodule NewYouWeb.PasswordSessionController do
 
   @doc "Checks current Session authority for the selected entry on every request."
   @spec entry(Plug.Conn.t(), map()) :: Plug.Conn.t()
-  def entry(conn, %{"locale" => locale}) do
-    with ^locale <- get_session(conn, :restricted_locale),
+  def entry(conn, %{"locale" => requested_locale}) do
+    locale = get_session(conn, :restricted_locale)
+
+    with ^locale <- requested_locale,
          ^locale <- get_session(conn, :identity_locale),
          {:ok, _} <- Identity.authorize_session(credentials(conn)) do
       render_page(conn, :entry, locale, %{})

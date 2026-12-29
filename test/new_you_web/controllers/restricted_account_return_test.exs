@@ -125,7 +125,15 @@ defmodule NewYouWeb.RestrictedAccountReturnTest do
         assert post(recycle(signed), path, %{locale: "af"}).status == 404
       end
 
-      assert get(recycle(signed), "/entry/nuwe-jy?locale=en").status == 401
+      stale = get(recycle(signed), "/entry/nuwe-jy?locale=en")
+      assert stale.status == 401
+      refute stale.resp_body =~ "Nuwe Jy"
+      document = LazyHTML.from_document(stale.resp_body)
+      assert document |> LazyHTML.query("html") |> LazyHTML.attribute("lang") == ["af"]
+      form = LazyHTML.query(document, "#password-login")
+      [locale] = form |> LazyHTML.query("input[name=locale]") |> LazyHTML.attribute("value")
+      [csrf] = form |> LazyHTML.query("input[name=_csrf_token]") |> LazyHTML.attribute("value")
+      assert locale == "af"
       assert head(recycle(signed), redirected_to(signed)).status == 404
       Application.put_env(:new_you, :restricted_account_entries, ["demo-b"])
       assert get(recycle(signed), redirected_to(signed)).status == 404
@@ -153,6 +161,20 @@ defmodule NewYouWeb.RestrictedAccountReturnTest do
       expired = get(recycle(signed), redirected_to(signed))
       assert expired.status == 401
       refute expired.resp_body =~ "Nuwe Jy"
+
+      fresh =
+        stale
+        |> recycle()
+        |> put_private(:plug_skip_csrf_protection, false)
+        |> post("/login", %{
+          email: request.email,
+          password: request.password,
+          locale: locale,
+          _csrf_token: csrf
+        })
+
+      assert redirected_to(fresh) == "/entry/nuwe-jy?locale=af"
+      assert get(recycle(fresh), redirected_to(fresh)).status == 200
     end)
   end
 
