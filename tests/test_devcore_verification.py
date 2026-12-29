@@ -1,3 +1,6 @@
+from contextlib import chdir
+import hashlib
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -9,6 +12,111 @@ from tools import local_verification, parallel_admission as admission
 
 
 class DevCoreVerificationTests(unittest.TestCase):
+    def test_prepare_installs_verified_tailwind_before_mix(self):
+        request = dict(protocol=1, generation="abc", source=dict(head="sha", tree="sha"),
+                       seed=17, evidence="evidence")
+        binary = Path("_build/tailwind-linux-x64-4.3.3")
+
+        def fetch(args, *, stdout, check):
+            self.assertTrue(check)
+            self.assertEqual(args[:2], ["curl", "-q"])
+            for option in ("--proto", "--proto-redir"):
+                self.assertEqual(args[args.index(option) + 1], "=https")
+            self.assertIn("--fail", args)
+            self.assertNotIn("--insecure", args)
+            self.assertNotIn("-k", args)
+            self.assertEqual(args[-1], "https://github.com/tailwindlabs/tailwindcss/releases/download/"
+                                       "v4.3.3/tailwindcss-linux-x64")
+            stdout.write(b"verified")
+
+        def assets(args):
+            self.assertIn("assets.setup", args)
+            self.assertEqual(binary.read_bytes(), b"verified")
+            self.assertTrue(os.access(binary, os.X_OK))
+
+        with (TemporaryDirectory() as tmp, chdir(tmp),
+              patch.dict(os.environ, DEVCORE_VERIFY_GENERATION="abc"),
+              patch.object(local_verification.ci, "git", return_value="sha"),
+              patch.object(local_verification, "mix", side_effect=assets) as mix,
+              patch.object(local_verification.subprocess, "run", side_effect=fetch),
+              patch.object(local_verification, "TAILWIND_SHA256", hashlib.sha256(b"verified").hexdigest())):
+            local_verification.adapter("prepare", request)
+            mix.assert_called_once()
+
+    def test_cold_warm_corrupt_symlink_and_failure_through_cli(self):
+        good = b"verified test fixture"
+        digest = hashlib.sha256(good).hexdigest()
+        target = Path("_build/tailwind-linux-x64-4.3.3")
+        with (TemporaryDirectory() as d, chdir(d),
+              patch.object(local_verification, "TAILWIND_SHA256", digest),
+              patch.object(sys, "argv", ["local_verification", "prepare-serial-tailwind"]),
+              patch.object(local_verification.platform, "system", return_value="Linux"),
+              patch.object(local_verification.platform, "machine", return_value="x86_64"),
+              patch('builtins.print')):
+            for setup, expected, body in (
+                ("cold", ["curl"], good), ("warm", [], good),
+                ("corrupt", ["curl"], good), ("symlink", ["curl"], good),
+                ("bad_body", ["curl"], b"bad"), ("failed_transfer", ["curl"], good),
+                ("unsafe_build", [], good)):
+                with self.subTest(setup=setup):
+                    if setup in ("corrupt", "bad_body", "failed_transfer"):
+                        target.write_bytes(b"wrong")
+                    if setup == "symlink":
+                        Path("outside").write_bytes(good)
+                        Path("outside").chmod(0o700)
+                        target.unlink()
+                        target.symlink_to(Path("outside").absolute())
+                    if setup == "unsafe_build":
+                        target.unlink()
+                        target.parent.rmdir()
+                        Path("other").mkdir()
+                        target.parent.symlink_to(Path("other").absolute())
+                    calls = []
+
+                    def run(cmd, **kw):
+                        calls.append(cmd[0])
+                        self.assertTrue(kw["check"])
+                        if cmd[0] == "curl":
+                            self.assertEqual(cmd[1], "-q")
+                            for arg in ("--proto", "--proto-redir"):
+                                self.assertEqual(cmd[cmd.index(arg) + 1], "=https")
+                            self.assertNotIn("-k", cmd)
+                            kw["stdout"].write(body)
+                            if setup == "failed_transfer":
+                                raise subprocess.CalledProcessError(60, cmd)
+
+                    with patch.object(local_verification.subprocess, "run", side_effect=run):
+                        if setup in ("bad_body", "unsafe_build"):
+                            with self.assertRaisesRegex(ValueError, "checksum|directory"):
+                                local_verification.main()
+                        elif setup == "failed_transfer":
+                            with self.assertRaises(subprocess.CalledProcessError):
+                                local_verification.main()
+                        else:
+                            local_verification.main()
+                    self.assertEqual(calls, expected)
+                    if setup in ("cold", "warm", "corrupt", "symlink"):
+                        self.assertFalse(target.is_symlink())
+                        self.assertEqual(target.read_bytes(), good)
+                        self.assertTrue(target.stat().st_mode & 0o100)
+                    if setup in ("bad_body", "failed_transfer"):
+                        self.assertEqual(target.read_bytes(), b"wrong")
+                        self.assertEqual(list(target.parent.iterdir()), [target])
+
+    def test_tailwind_pins_match_hosted_setup(self):
+        root = Path(__file__).resolve().parents[1]
+        setup = (root / ".github/actions/application-test-setup/action.yml").read_text()
+        self.assertIn(f"version={local_verification.TAILWIND_VERSION}\n", setup)
+        self.assertIn(f"sha256={local_verification.TAILWIND_SHA256}\n", setup)
+
+    def test_failed_tailwind_download_or_checksum_leaves_no_binary(self):
+        for error in (subprocess.CalledProcessError(60, "curl"), None):
+            with (self.subTest(error=error), TemporaryDirectory() as tmp, chdir(tmp),
+                  patch.object(local_verification.subprocess, "run", side_effect=error)):
+                with self.assertRaises(subprocess.CalledProcessError if error else ValueError):
+                    local_verification.install_tailwind()
+                self.assertEqual(list(Path("_build").iterdir()), [])
+
     def test_rejects_wrong_candidate_even_with_a_green_engine_state(self):
         source = {"head": "head", "tree": "tree"}
         record = {"source": {"head": "stale", "tree": "tree"}, "state": "completed", "cleanup": "clean"}
@@ -82,8 +190,6 @@ class DevCoreVerificationTests(unittest.TestCase):
                     local_verification.executable()
 
     def test_short_temp_is_visible_to_children_and_keeps_worker_ownership(self):
-        import os
-
         with TemporaryDirectory() as temporary:
             worker = Path(temporary) / ('long-worker-directory-' * 8)
             worker.mkdir()
@@ -104,8 +210,6 @@ class DevCoreVerificationTests(unittest.TestCase):
             local_verification.validate_receipt(state, {}, source, "base", 17, False)
 
     def test_mix_does_not_require_host_signing_for_private_proof_fixtures(self):
-        import os
-
         with patch.object(local_verification.subprocess, "run") as run:
             local_verification.mix(["test"], {"MIX_ENV": "test"})
         env = run.call_args.kwargs["env"]

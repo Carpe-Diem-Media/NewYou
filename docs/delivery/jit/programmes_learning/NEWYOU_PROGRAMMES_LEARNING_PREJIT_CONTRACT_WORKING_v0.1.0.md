@@ -193,7 +193,7 @@ Preserve:
 - `facilitated_cohort` does not by itself authorise facilitator-controlled manual unlock/release; that capability remains YAGNI unless a concrete Programme contract requires it;
 - Nuwe Jy Edition activation validates the configured Content/translations, release calendar, live/Safety/facilitation, product/access, Community and Communications readiness that its governed contract requires; that flagship checklist is not automatically a universal activation contract for every Programme.
 
-Do not universalise Nuwe Jy's 60-day rhythm, Today view, daily drip, shared Cohort, Community, Live sessions or flagship operational roles. FP-014's second lens established those as composition, not the reusable Programme core.
+Do not universalise Nuwe Jy's 50-day rhythm, Today view, daily drip, shared Cohort, Community, Live sessions or flagship operational roles. FP-014's second lens established those as composition, not the reusable Programme core.
 
 # 5. Entitlements and current access
 
@@ -402,7 +402,7 @@ Recovery preserves:
 - ordinary delay as non-punitive;
 - pre-enrolment backlog for an approved late joiner as catch-up, not participant failure;
 - missed/catch-up backlog as derived guidance rather than a new requirement type or durable authority;
-- the shared Nuwe Jy Edition calendar — recovery does not create a private shifted 60-day schedule;
+- the shared Nuwe Jy Edition calendar — recovery does not create a private shifted schedule;
 - current-authority revalidation on resume/protected action rather than stale pre-pause state;
 - Entitlement ownership — recovery cannot mint/extend rights;
 - Safety authority — recovery cannot bypass current restriction or turn safety-blocked work into ordinary overdue work;
@@ -588,7 +588,7 @@ Nuwe Jy is the first concrete Programme acceptance test, not the generic archite
 
 FP-014's second lens demonstrated that reusable primitives must support a wider Programme without forcing:
 
-- 60-day rhythm;
+- 50-day rhythm;
 - shared Cohort;
 - Today;
 - daily drip;

@@ -17,6 +17,8 @@ Do not automatically rerun already-valid focused proof or broad gates merely bec
 
 Serial is the canonical default. Shared TEST remains the default environment. To isolate serial verification, select [`local --verification serial --disposable-port PORT`](../../../.devcore/README.md#disposable-test-on-demand) and supply the usual validated `--focused` commands. Each Mix command gets a fresh owned database. The handoff requires successful cleanup before issuing a receipt. Do not import standalone logs.
 
+On Linux x64, serial handoff verifies the pinned Tailwind executable in the worktree before any focused or broad test. It reuses matching executable bytes without downloading; a missing or invalid binary is replaced atomically only after the HTTPS fetch and release checksum pass. A failure stops before test execution or disposable allocation. See the separate private `serial-tailwind.log`; asset preparation does not substitute for an application check.
+
 For an owner-approved opt-in invocation, use `local --verification parallel --approve-parallel` as documented in the [DevCore contract](../../../.devcore/README.md#parallel-verification). The handoff checks the installed executable, requires a stable workstation preflight, and issues a receipt after candidate-bound coverage, required gates and cleanup pass. Use `local --verification serial` for explicit rollback. Preserve failed or deferred evidence and diagnose it before choosing another invocation. Default adoption requires independent approval after three comparable passing serial/parallel pairs, at least 20% end-to-end improvement and real two-agent acceptance.
 
 ## Final candidate checks
