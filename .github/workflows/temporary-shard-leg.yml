@@ -1,0 +1,432 @@
+name: Non-required NewYou application shard trial
+on:
+  workflow_call:
+    inputs:
+      width:
+        required: true
+        type: number
+permissions:
+  contents: read
+  actions: read
+env:
+  MIX_ENV: test
+  TEST_DATABASE_HOST: 127.0.0.1
+  TEST_DATABASE_PORT: "55433"
+  TEST_DATABASE_USERNAME: new_you_test
+  TEST_DATABASE_NAME: new_you_test
+  WIDTH: ${{ inputs.width }}
+  P815_BLACKSMITH_RUNNER: 'false'
+  DESIGN_SYSTEM_BASE_SHA: 7b943d2a2870a813391a7119d4364b0e11bcf40d
+jobs:
+  discover:
+    name: Discover application tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    services: &isolated_services
+      postgres:
+        image: postgres:18.6-alpine
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 55433:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -p 5432 -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - name: Check out the signed experiment
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Pin application under test; isolate benchmark helper
+        run: |
+          set -eu
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git show "HEAD:.github/bench-shards/probe.py" > "$RUNNER_TEMP/bench-probe.py"
+          git switch --detach 7b943d2a2870a813391a7119d4364b0e11bcf40d
+          test "$(git rev-parse HEAD)" = 7b943d2a2870a813391a7119d4364b0e11bcf40d
+      - name: Prepare isolated test environment
+        uses: ./.github/actions/application-test-setup
+        with:
+          postgres: ${{ job.services.postgres.id }}
+          cache: restore
+          assets: "false"
+      - name: Retrieve pinned trusted main weights
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          gh run download 52516091613 --repo Carpe-Diem-Media/NewYou -n application-timing-registry-attempt-1 -D "$RUNNER_TEMP/weights"
+          cp "$RUNNER_TEMP/weights/registry.json" "$RUNNER_TEMP/pinned-application-timing.json"
+      - name: Independently discover full ExUnit inventory and allocate
+        id: plan
+        run: python3 "$RUNNER_TEMP/bench-probe.py" discover
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bench-${{ inputs.width }}-plan
+          path: ${{ runner.temp }}/bench-evidence/
+          if-no-files-found: error
+          retention-days: 3
+  static:
+    name: Static application checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services: *isolated_services
+    steps:
+      - name: Check out the signed experiment
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Pin application under test; isolate benchmark helper
+        run: |
+          set -eu
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git show "HEAD:.github/bench-shards/probe.py" > "$RUNNER_TEMP/bench-probe.py"
+          git switch --detach 7b943d2a2870a813391a7119d4364b0e11bcf40d
+          test "$(git rev-parse HEAD)" = 7b943d2a2870a813391a7119d4364b0e11bcf40d
+      - name: Prepare isolated test environment
+        uses: ./.github/actions/application-test-setup
+        with:
+          postgres: ${{ job.services.postgres.id }}
+          cache: restore
+      - name: Run canonical static obligations
+        run: mix check.static
+      - name: Verify actual pinned ExUnit event contract
+        run: python3 -m unittest tests.test_exunit_ci_events tests.test_exunit_timing tests.test_paystack_proof_topology
+  dev-exclusion:
+    name: DEV environment exclusion
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services: *isolated_services
+    steps:
+      - name: Check out the signed experiment
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Pin application under test; isolate benchmark helper
+        run: |
+          set -eu
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git show "HEAD:.github/bench-shards/probe.py" > "$RUNNER_TEMP/bench-probe.py"
+          git switch --detach 7b943d2a2870a813391a7119d4364b0e11bcf40d
+          test "$(git rev-parse HEAD)" = 7b943d2a2870a813391a7119d4364b0e11bcf40d
+      - name: Prepare isolated test environment
+        uses: ./.github/actions/application-test-setup
+        with:
+          postgres: ${{ job.services.postgres.id }}
+          cache: restore
+          assets: "false"
+      - name: Prove TEST fixtures are absent in DEV
+        env:
+          MIX_ENV: dev
+        run: |
+          mix compile
+          # The proof needs the DEV build and static policies, without loading database runtime config.
+          elixir -pa '_build/dev/lib/*/ebin' -e '
+            Mix.start()
+            Application.put_all_env(Config.Reader.read!("config/config.exs", env: Mix.env(), target: Mix.target()))
+            Code.require_file("test/proof/well223_provider_disabled.exs")
+            Code.require_file("test/proof/well218_provider_disabled.exs")
+            Code.require_file("test/proof/well237_provider_disabled.exs")
+          '
+  prod-exclusion:
+    name: PROD environment exclusion
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services: *isolated_services
+    steps:
+      - name: Check out the signed experiment
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Pin application under test; isolate benchmark helper
+        run: |
+          set -eu
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git show "HEAD:.github/bench-shards/probe.py" > "$RUNNER_TEMP/bench-probe.py"
+          git switch --detach 7b943d2a2870a813391a7119d4364b0e11bcf40d
+          test "$(git rev-parse HEAD)" = 7b943d2a2870a813391a7119d4364b0e11bcf40d
+      - name: Prepare isolated test environment
+        uses: ./.github/actions/application-test-setup
+        with:
+          postgres: ${{ job.services.postgres.id }}
+          cache: restore
+          assets: "false"
+      - name: Prove production checkout remains disabled
+        env:
+          MIX_ENV: prod
+        run: |
+          mix compile
+          elixir -pa '_build/prod/lib/*/ebin' -e '
+            Mix.start()
+            Code.require_file("test/proof/well218_provider_disabled.exs")
+            Code.require_file("test/proof/well237_provider_disabled.exs")
+          '
+  paystack-fast:
+    name: Paystack fast proof
+    env:
+      PAYSTACK_PROOF_LANE: fast
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services: *isolated_services
+    steps:
+      - name: Check out the signed experiment
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Pin application under test; isolate benchmark helper
+        run: |
+          set -eu
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git show "HEAD:.github/bench-shards/probe.py" > "$RUNNER_TEMP/bench-probe.py"
+          git switch --detach 7b943d2a2870a813391a7119d4364b0e11bcf40d
+          test "$(git rev-parse HEAD)" = 7b943d2a2870a813391a7119d4364b0e11bcf40d
+      - name: Prepare isolated test environment
+        uses: ./.github/actions/application-test-setup
+        with:
+          postgres: ${{ job.services.postgres.id }}
+          cache: restore
+          assets: "false"
+      - name: Compile DEV candidate
+        env:
+          MIX_ENV: dev
+        run: mix compile
+      - name: Run isolated Paystack proof
+        run: |
+          if ! command -v socat >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y socat
+          fi
+          mix ecto.migrate --quiet
+          python3 "$RUNNER_TEMP/bench-probe.py" paystack
+  paystack-worker:
+    name: Paystack worker recovery
+    env:
+      PAYSTACK_PROOF_LANE: worker
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services: *isolated_services
+    steps:
+      - name: Check out the signed experiment
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Pin application under test; isolate benchmark helper
+        run: |
+          set -eu
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git show "HEAD:.github/bench-shards/probe.py" > "$RUNNER_TEMP/bench-probe.py"
+          git switch --detach 7b943d2a2870a813391a7119d4364b0e11bcf40d
+          test "$(git rev-parse HEAD)" = 7b943d2a2870a813391a7119d4364b0e11bcf40d
+      - name: Prepare isolated test environment
+        uses: ./.github/actions/application-test-setup
+        with:
+          postgres: ${{ job.services.postgres.id }}
+          cache: restore
+          assets: "false"
+      - name: Compile DEV candidate
+        env:
+          MIX_ENV: dev
+        run: mix compile
+      - name: Run isolated Paystack proof
+        run: |
+          if ! command -v socat >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y socat
+          fi
+          mix ecto.migrate --quiet
+          python3 "$RUNNER_TEMP/bench-probe.py" paystack
+  paystack-postgres:
+    name: Paystack PostgreSQL recovery
+    env:
+      PAYSTACK_PROOF_LANE: postgres
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services: *isolated_services
+    steps:
+      - name: Check out the signed experiment
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Pin application under test; isolate benchmark helper
+        run: |
+          set -eu
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git show "HEAD:.github/bench-shards/probe.py" > "$RUNNER_TEMP/bench-probe.py"
+          git switch --detach 7b943d2a2870a813391a7119d4364b0e11bcf40d
+          test "$(git rev-parse HEAD)" = 7b943d2a2870a813391a7119d4364b0e11bcf40d
+      - name: Prepare isolated test environment
+        uses: ./.github/actions/application-test-setup
+        with:
+          postgres: ${{ job.services.postgres.id }}
+          cache: restore
+          assets: "false"
+      - name: Compile DEV candidate
+        env:
+          MIX_ENV: dev
+        run: mix compile
+      - name: Run isolated Paystack proof
+        run: |
+          if ! command -v socat >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y socat
+          fi
+          mix ecto.migrate --quiet
+          python3 "$RUNNER_TEMP/bench-probe.py" paystack
+  paystack-repo-exit:
+    name: Paystack unexpected Repo recovery
+    env:
+      PAYSTACK_PROOF_LANE: repo-exit
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services: *isolated_services
+    steps:
+      - name: Check out the signed experiment
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Pin application under test; isolate benchmark helper
+        run: |
+          set -eu
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git show "HEAD:.github/bench-shards/probe.py" > "$RUNNER_TEMP/bench-probe.py"
+          git switch --detach 7b943d2a2870a813391a7119d4364b0e11bcf40d
+          test "$(git rev-parse HEAD)" = 7b943d2a2870a813391a7119d4364b0e11bcf40d
+      - name: Prepare isolated test environment
+        uses: ./.github/actions/application-test-setup
+        with:
+          postgres: ${{ job.services.postgres.id }}
+          cache: restore
+          assets: "false"
+      - name: Compile DEV candidate
+        env:
+          MIX_ENV: dev
+        run: mix compile
+      - name: Run isolated Paystack proof
+        run: |
+          if ! command -v socat >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y socat
+          fi
+          mix ecto.migrate --quiet
+          python3 "$RUNNER_TEMP/bench-probe.py" paystack
+  workload:
+    name: Integrated workload proof
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services: *isolated_services
+    steps:
+      - name: Check out the signed experiment
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Pin application under test; isolate benchmark helper
+        run: |
+          set -eu
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git show "HEAD:.github/bench-shards/probe.py" > "$RUNNER_TEMP/bench-probe.py"
+          git switch --detach 7b943d2a2870a813391a7119d4364b0e11bcf40d
+          test "$(git rev-parse HEAD)" = 7b943d2a2870a813391a7119d4364b0e11bcf40d
+      - name: Prepare isolated test environment
+        uses: ./.github/actions/application-test-setup
+        with:
+          postgres: ${{ job.services.postgres.id }}
+          cache: restore
+          assets: "false"
+      - name: Run isolated workload proof
+        run: |
+          if ! command -v socat >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y socat
+          fi
+          mix ecto.migrate --quiet
+          python3 "$RUNNER_TEMP/bench-probe.py" workload
+  shards:
+    name: Test shard ${{ matrix.shard }}
+    needs: discover
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.discover.outputs.matrix) }}
+    services: *isolated_services
+    steps:
+      - name: Check out the signed experiment
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Pin application under test; isolate benchmark helper
+        run: |
+          set -eu
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git show "HEAD:.github/bench-shards/probe.py" > "$RUNNER_TEMP/bench-probe.py"
+          git switch --detach 7b943d2a2870a813391a7119d4364b0e11bcf40d
+          test "$(git rev-parse HEAD)" = 7b943d2a2870a813391a7119d4364b0e11bcf40d
+      - name: Prepare isolated test environment
+        uses: ./.github/actions/application-test-setup
+        with:
+          postgres: ${{ job.services.postgres.id }}
+          cache: restore
+      - name: Run exact shard assignment
+        env:
+          NUMBER: ${{ matrix.shard }}
+          BENCH_FILES: ${{ toJSON(matrix.files) }}
+        run: python3 "$RUNNER_TEMP/bench-probe.py" shard
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bench-${{ inputs.width }}-shard-${{ matrix.shard }}
+          path: ${{ runner.temp }}/bench-evidence/
+          if-no-files-found: error
+          retention-days: 3
+  aggregate:
+    name: Diagnostic complete-once application coverage
+    needs: [discover, shards, static, dev-exclusion, prod-exclusion, paystack-fast, paystack-worker, paystack-postgres, paystack-repo-exit, workload]
+    if: always()
+    timeout-minutes: 5
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require all shadow application gates
+        env:
+          RESULTS: ${{ toJSON(needs.*.result) }}
+        run: jq -e 'length == 10 and all(. == "success")' <<< "$RESULTS"
+      - name: Check out the signed experiment
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Pin application under test; isolate benchmark helper
+        run: |
+          set -eu
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git show "HEAD:.github/bench-shards/probe.py" > "$RUNNER_TEMP/bench-probe.py"
+          git switch --detach 7b943d2a2870a813391a7119d4364b0e11bcf40d
+          test "$(git rev-parse HEAD)" = 7b943d2a2870a813391a7119d4364b0e11bcf40d
+      - name: Download immutable evidence for this leg
+        uses: actions/download-artifact@v4
+        with:
+          pattern: bench-${{ inputs.width }}-*
+          path: ${{ runner.temp }}/all-evidence
+      - name: Verify independent inventory and all per-shard events
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 "$RUNNER_TEMP/bench-probe.py" aggregate | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: result-${{ inputs.width }}
+          path: ${{ runner.temp }}/bench-evidence/meta.json
+          if-no-files-found: error
+          retention-days: 3

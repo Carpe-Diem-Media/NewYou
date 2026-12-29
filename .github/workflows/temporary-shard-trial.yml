@@ -1,0 +1,31 @@
+name: Hosted shard benchmark (non-required)
+on:
+  push:
+    branches:
+      - bench/hosted-shards-20261229
+      - bench/hosted-shards-20261229-20
+permissions:
+  actions: read
+  contents: read
+concurrency:
+  group: newyou-isolated-shard-benchmark
+  cancel-in-progress: false
+jobs:
+  twelve:
+    name: Twelve
+    if: github.event.created && github.run_attempt == '1' && github.ref_name == 'bench/hosted-shards-20261229'
+    uses: ./.github/workflows/temporary-shard-leg.yml
+    with:
+      width: 12
+  eight:
+    name: Matched eight
+    needs: twelve
+    uses: ./.github/workflows/temporary-shard-leg.yml
+    with:
+      width: 8
+  twenty:
+    name: Optional twenty
+    if: github.event.created && github.run_attempt == '1' && github.ref_name == 'bench/hosted-shards-20261229-20'
+    uses: ./.github/workflows/temporary-shard-leg.yml
+    with:
+      width: 20
