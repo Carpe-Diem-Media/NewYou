@@ -5,9 +5,11 @@ from contextlib import contextmanager
 import hashlib
 import json
 import os
+import platform
 from pathlib import Path
 import re
 import shutil
+import stat
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -127,11 +129,30 @@ def base():
     return ci.git("-C", str(origin), "rev-parse", "refs/remotes/origin/main")
 
 
-def install_tailwind():
+def reusable_tailwind(path):
+    # Only an executable ordinary file matching the release pin is reusable.
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except OSError:
+        return False
+    with os.fdopen(fd, "rb") as source:
+        info = os.fstat(source.fileno())
+        return (stat.S_ISREG(info.st_mode) and info.st_uid == os.getuid()
+                and bool(info.st_mode & stat.S_IXUSR)
+                and hashlib.file_digest(source, "sha256").hexdigest() == TAILWIND_SHA256)
+
+
+def install_tailwind(*, reuse=False):
     # Use the same HTTPS and digest checks as application-test-setup. The Hex
     # installer caps TLS depth at two and fails on the GitHub release chain.
     build = Path("_build")
     build.mkdir(exist_ok=True)
+    target = build / f"tailwind-linux-x64-{TAILWIND_VERSION}"
+    if reuse:
+        ci.require(build.resolve() == Path.cwd() / build and build.stat().st_uid == os.getuid(),
+                   "Tailwind build directory must be local and user-owned")
+        if reusable_tailwind(target):
+            return "reused"
     url = f"https://github.com/tailwindlabs/tailwindcss/releases/download/v{TAILWIND_VERSION}/tailwindcss-linux-x64"
     with TemporaryDirectory(dir=build) as tmp:
         binary = Path(tmp) / "tailwind"
@@ -142,7 +163,20 @@ def install_tailwind():
             ci.require(hashlib.file_digest(source, "sha256").hexdigest() == TAILWIND_SHA256,
                        "Tailwind release checksum mismatch")
         binary.chmod(0o755)
-        binary.replace(build / f"tailwind-linux-x64-{TAILWIND_VERSION}")
+        binary.replace(target)
+    return "installed"
+
+
+def supports_serial_tailwind():
+    return platform.system() == "Linux" and platform.machine() == "x86_64"
+
+
+def prepare_serial_tailwind():
+    """Pre-stage only the verified asset dependency; never touch a TEST database."""
+    ci.require(supports_serial_tailwind(),
+               "verified serial Tailwind setup requires the pinned Linux x64 release")
+    status = install_tailwind(reuse=True)
+    print(f"Tailwind {TAILWIND_VERSION}: {status} (digest verified)", flush=True)
 
 
 def mix(args, env=None):
@@ -235,6 +269,8 @@ def short_browser_temp():
 def main():
     if sys.argv[1:] == ["check-install"]:
         print(f"DevCore {VERSION} verified at {executable()}")
+    elif sys.argv[1:] == ["prepare-serial-tailwind"]:
+        prepare_serial_tailwind()
     else:
         with short_browser_temp():
             print(json.dumps(adapter(sys.argv[1], json.load(sys.stdin))))
