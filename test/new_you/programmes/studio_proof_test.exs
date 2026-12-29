@@ -530,6 +530,49 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
       end)
     end
 
+    test "S3: losing structural eligibility bars access but never prevents narrowing" do
+      Sandbox.unboxed_run(Repo, fn ->
+        for operation <- [:revoke, :withdraw, :expire] do
+          f = setup_assignment(60)
+          {:ok, grant} = issue(f)
+          {:ok, _} = Programmes.change_eligibility(f.id, false)
+          assert [%{state: :active}] = fresh_grants([grant])
+          assert [] == fresh(fn -> obligations(grant) end)
+          assert {:error, :forbidden} = Programmes.read_assigned(f.writer.credentials, f.id)
+          assert {:error, :forbidden} = rename(f, Ecto.UUID.generate(), "Ineligible")
+
+          assert {:error, :forbidden} =
+                   Studio.approve(f.manager.credentials, f.approve, f.revoker.id, f.id, f.expiry)
+
+          case operation do
+            :revoke ->
+              assert {:ok, ^grant} = revoke(f, grant)
+
+            :withdraw ->
+              assert {:ok, _} =
+                       Studio.withdraw(f.manager.credentials, f.approve, f.decision, f.id)
+
+            :expire ->
+              Process.put(:studio_time, f.expiry)
+              assert {:ok, ^grant} = Studio.expire(f.revoker.credentials, f.revoke, grant, f.id)
+          end
+
+          target = if operation == :withdraw, do: f.decision, else: grant
+          assert [%{outcome: :succeeded, reference_id: ^target}] = events(f.id, operation)
+          assert [%{state: :revoked}] = fresh_grants([grant])
+          assert [%{state: :open, grant_id: ^grant}] = fresh(fn -> obligations(grant) end)
+          assert {:ok, %{empty: false, working_name: nil}} = state(f)
+          Process.delete(:studio_time)
+          {:ok, _} = Programmes.change_eligibility(f.id, true)
+          {:ok, :ok} = elevate(f.writer, :studio_authoring)
+          assert {:error, :forbidden} = Programmes.read_assigned(f.writer.credentials, f.id)
+          assert {:error, :forbidden} = rename(f, Ecto.UUID.generate(), "Old assignment")
+          assert {:ok, %{empty: true, working_name: nil}} = state(f)
+          assert [%{state: :revoked}] = fresh_grants([grant])
+        end
+      end)
+    end
+
     test "S4/S5: final boundary denies elapsed assignment, elevation or disabled entry" do
       Sandbox.unboxed_run(Repo, fn ->
         for {condition, seconds} <- [grant: 60, elevation: 600, disabled: 600] do

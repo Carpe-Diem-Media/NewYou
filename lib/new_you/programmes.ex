@@ -75,7 +75,8 @@ defmodule NewYou.Programmes do
       # Repeat time-sensitive checks after the last potentially blocking insert.
       result =
         Ash.transact(Programme, fn ->
-          with {:ok, %Programme{empty: true, published: false} = programme} <- lock(id),
+          with {:ok, %Programme{} = programme} <- lock(id),
+               true <- eligible?(programme, event.operation),
                :ok <- NewYou.Proof.AuditSeam.checkpoint(:studio_locked),
                {:ok, value} <- fun.(programme),
                :ok <- StudioEvent.record(outcome_event(event, value), :succeeded),
@@ -98,6 +99,10 @@ defmodule NewYou.Programmes do
          do: %{event | reference_id: value}
 
     defp outcome_event(event, _), do: event
+
+    # Losing edit eligibility must never prevent Identity from narrowing a grant.
+    defp eligible?(_, operation) when operation in [:revoke, :withdraw, :expire], do: true
+    defp eligible?(programme, _), do: programme.empty and not programme.published
 
     defp lock(id) do
       Programme
