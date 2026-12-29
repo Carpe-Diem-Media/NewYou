@@ -163,6 +163,8 @@ class FoundationSmokeTests(unittest.TestCase):
         root = Path(directory)
         shutil.copy2(ROOT / "AGENTS.md", root / "AGENTS.md")
         shutil.copy2(ROOT / "DESIGN.md", root / "DESIGN.md")
+        (root / "assets/css").mkdir(parents=True, exist_ok=True)
+        shutil.copy2(ROOT / "assets/css/design-tokens.css", root / "assets/css/design-tokens.css")
         (root / ".hallmark").mkdir()
         for record in ("log.json", "preflight.json"):
             shutil.copy2(ROOT / ".hallmark" / record, root / ".hallmark" / record)
