@@ -162,6 +162,66 @@ defmodule NewYouWeb.RestrictedRecoveryTest do
     end)
   end
 
+  test "a deliberate language switch preserves the case language until fresh sign-in" do
+    P805.with_credential_fixture(fn ->
+      request = registered_account()
+
+      prior =
+        login(
+          recycle(get(build_conn(), "/start/nuwe-jy?locale=af")),
+          request.email,
+          request.password
+        )
+
+      {confirmation, proof} = begin_recovery(prior, request.email, "en")
+      assert field(confirmation, "locale") == "af"
+      assert confirmation.resp_body =~ ~s(lang="af")
+
+      wrong =
+        submit(confirmation, "/recovery/confirm", %{
+          operation_id: field(confirmation, "operation_id"),
+          proof: proof,
+          locale: "en"
+        })
+
+      assert wrong.status == 200
+      assert link(wrong, "/recovery") == "/recovery?locale=en"
+      refute wrong.resp_body =~ ~s(autocomplete="new-password")
+      assert get(recycle(wrong), "/entry/nuwe-jy?locale=en").status == 401
+
+      credential = confirm(confirmation, field(confirmation, "proof"))
+      assert field(credential, "locale") == "af"
+      assert credential.resp_body =~ ~s(autocomplete="new-password")
+      operation = field(credential, "operation_id")
+      P805.track_operation(operation)
+
+      completed =
+        submit(credential, "/recovery/complete", %{
+          operation_id: operation,
+          proof: field(credential, "proof"),
+          locale: field(credential, "locale"),
+          password: @replacement
+        })
+
+      assert completed.status == 200
+      refute get_session(completed, :identity_session_id)
+      refute get_session(completed, :identity_token)
+      assert get_session(completed, :restricted_locale) == "en"
+      assert link(completed, "/login") == "/login?locale=en"
+      login_page = get(recycle(completed), link(completed, "/login"))
+      assert field(login_page, "locale") == "en"
+
+      signed =
+        submit(login_page, "/login", %{email: request.email, password: @replacement, locale: "en"})
+
+      assert redirected_to(signed) == "/entry/nuwe-jy?locale=en"
+      entry = get(recycle(signed), redirected_to(signed))
+      assert entry.status == 200
+      assert entry.resp_body =~ ~s(lang="en")
+      assert entry.resp_body =~ "Nuwe Jy"
+    end)
+  end
+
   test "nil configuration leaves ordinary sign-in unchanged" do
     P805.with_credential_fixture(fn ->
       Application.delete_env(:new_you, :restricted_account_entries)
@@ -179,7 +239,7 @@ defmodule NewYouWeb.RestrictedRecoveryTest do
     request
   end
 
-  defp begin_recovery(conn, email) do
+  defp begin_recovery(conn, email, switch_to \\ nil) do
     start = get(recycle(conn), "/start/nuwe-jy?locale=af")
     assert redirected_to(start) == "/login?locale=af"
     login_page = get(recycle(start), redirected_to(start))
@@ -200,8 +260,11 @@ defmodule NewYouWeb.RestrictedRecoveryTest do
                Identity.recovery_delivery(intent.source_reference, email, "af")
              end)
 
+    browser =
+      if switch_to, do: get(recycle(recovery), "/login?locale=#{switch_to}"), else: recovery
+
     confirmation =
-      get(recycle(recovery), "/recovery/confirm?locale=af&proof=" <> URI.encode_www_form(proof))
+      get(recycle(browser), "/recovery/confirm?locale=af&proof=" <> URI.encode_www_form(proof))
 
     {confirmation, proof}
   end
@@ -209,7 +272,12 @@ defmodule NewYouWeb.RestrictedRecoveryTest do
   defp confirm(page, proof) do
     operation = field(page, "operation_id")
     P805.track_operation(operation)
-    submit(page, "/recovery/confirm", %{proof: proof, locale: "af", operation_id: operation})
+
+    submit(page, "/recovery/confirm", %{
+      proof: proof,
+      locale: field(page, "locale"),
+      operation_id: operation
+    })
   end
 
   defp login(conn, email, password) do

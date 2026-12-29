@@ -150,6 +150,11 @@ defmodule NewYouWeb.RecoveryController do
         %{
           stage: stage,
           locale: locale,
+          navigation_locale:
+            if(conn.assigns[:restricted_entry],
+              do: get_session(conn, :restricted_locale),
+              else: locale
+            ),
           copy: conn.assigns[:recovery_copy],
           proof: "",
           operation_id: Ecto.UUID.generate()

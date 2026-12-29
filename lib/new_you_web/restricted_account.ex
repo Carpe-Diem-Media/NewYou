@@ -99,8 +99,12 @@ defmodule NewYouWeb.RestrictedAccount do
     end
   end
 
-  # Only an explicit localized page changes the journey language. A proof
-  # link may have been issued in the Account's earlier language.
+  # Identity binds these operations to the original Recovery case locale.
+  # A later navigation choice applies only when leaving the case.
+  defp language(conn, path, _params)
+       when path in ~w(/recovery/confirm /recovery/complete /recovery/cancel),
+       do: conn
+
   defp language(%{method: "GET"} = conn, path, %{"locale" => locale})
        when path in @pages or path in @starts do
     put_session(conn, :restricted_locale, locale)
