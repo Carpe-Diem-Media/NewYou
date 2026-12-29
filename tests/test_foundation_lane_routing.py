@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import hashlib
 import subprocess
 import tempfile
+import textwrap
 import unittest
 from contextlib import redirect_stderr
 from io import StringIO
@@ -35,6 +37,35 @@ class ApplicationAndEngineeringRoutingTests(unittest.TestCase):
         shards = workflow.split("  shards:\n", 1)[1].split("  coverage:\n", 1)[0]
         self.assertIn("run: mix assets.build", setup)
         self.assertLess(shards.index("application-test-setup"), shards.index("tools.exunit_ci execute"))
+
+    def test_tailwind_download_is_verified_before_install(self):
+        setup = (WORKFLOWS.parent / "actions/application-test-setup/action.yml").read_text()
+        before_build = setup.split("    - name: Build browser assets", 1)[0]
+        self.assertIn("    - name: Install verified Tailwind", before_build)
+        step = before_build.split("    - name: Install verified Tailwind", 1)[1]
+        self.assertIn("if: inputs.assets == 'true'", step)
+        script = textwrap.dedent(step.split("run: |\n", 1)[1])
+        self.assertIn('config :tailwind,\n  version: "4.3.3"', (ROOT / "config/config.exs").read_text())
+        digest = "dc61b3ac6b8c9ca874c0cc4c57b2409791a64c5540404ca5f5367360babc313a"
+        self.assertIn(digest, script)
+        # Exercise the actual installer offline, replacing only the published digest.
+        script = script.replace(digest, hashlib.sha256(b"fixture").hexdigest())
+        for payload, status, success in [("fixture", 0, True), ("wrong", 0, False), ("fixture", 60, False)]:
+            with self.subTest(payload=payload, status=status), tempfile.TemporaryDirectory() as tmp:
+                stub = f'curl() {{ echo "$@" > args; printf %s {payload}; return {status}; }}\n'
+                result = subprocess.run(["bash", "-c", stub + script], cwd=tmp, capture_output=True)
+                self.assertEqual(result.returncode == 0, success, result.stderr)
+                args = (Path(tmp) / "args").read_text().split()
+                self.assertEqual(args[args.index("--proto") + 1], "=https")
+                self.assertEqual(args[args.index("--proto-redir") + 1], "=https")
+                self.assertNotIn("--insecure", args)
+                self.assertNotIn("-k", args)
+                self.assertIn("https://github.com/tailwindlabs/tailwindcss/releases/download/v4.3.3/tailwindcss-linux-x64", args)
+                binary = Path(tmp) / "_build/tailwind-linux-x64-4.3.3"
+                self.assertEqual(binary.exists(), success)
+                if success:
+                    self.assertEqual(binary.read_bytes(), b"fixture")
+                    self.assertTrue(binary.stat().st_mode & 0o100)
 
     def test_application_source_runs_application_ci_without_full(self):
         decision = _route(["lib/new_you/accounts.ex"])
