@@ -6,7 +6,7 @@
     "WELL-558"
   ],
   "implementation_revision": {
-    "git_sha": "3b85688ab2763c58f1047872c6f965f341923c83",
+    "git_sha": "80ea05a2803eceee6c96e9229bd43832d622d647",
     "semantics": "Committed source and disposable proof, before this map update."
   },
   "authoritative_domain": "Programmes & Challenges",
@@ -340,7 +340,7 @@
           "Withdrawal, elapsed validity or revocation"
         ],
         "side_effects": [
-          "Time bars use immediately. Scoped reconciliation or revocation invalidates assurance once and records E2. Reissue requires a new decision."
+          "Structural ineligibility never prevents narrowing. Time bars use immediately. Scoped reconciliation or revocation invalidates assurance once and records E2. Reissue requires a new decision."
         ],
         "terminal": true,
         "source_ids": [
@@ -415,6 +415,7 @@
         "S3/S5: withdrawal, lost acknowledgement, independent reissue and single recovery",
         "S4: PostgreSQL orders the owner write and revocation in both directions",
         "S4: manager scope and Programme state change under a blocked request",
+        "S3: losing structural eligibility bars access but never prevents narrowing",
         "S4/S5: final boundary denies elapsed assignment, elevation or disabled entry",
         "S2/S3: superseded decisions, self approval, self revocation and lost management scope",
         "S3: no staff privilege from another session, inactive MFA, old step-up or stale session",
@@ -467,7 +468,7 @@
       "id": "owner",
       "path": "lib/new_you/programmes.ex",
       "symbol": "def rename(",
-      "sha256": "a9e8a62754e7a4dc4864c0cd047722a4a8d92ae73eb39586f13e1454555966a7"
+      "sha256": "37427e632a8f093980f73f97ae45685eed84c962c8128dda248e06a2a942f48b"
     },
     {
       "id": "programme",
@@ -551,7 +552,7 @@
       "id": "studio_proof",
       "path": "test/new_you/programmes/studio_proof_test.exs",
       "symbol": "S4: setup is stable and does not permit anonymous reads or writes",
-      "sha256": "0b0768e3eec3b53d21d73918f01ee87c68c993b9d33528523333d23143738fe6"
+      "sha256": "1a52f2b53304646d5a88c036b65bce6ead459bdbf7a25df02ae922a818d84799"
     }
   ]
 }
