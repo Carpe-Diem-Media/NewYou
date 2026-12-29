@@ -221,3 +221,17 @@ Local verification stages and failure diagnosis belong to [AGENTS.md](../../AGEN
 **Foundation Integrity** still tests the immutable GitHub pull-request merge commit. On a new run the route reads the named target and source refs plus the PR's head and merge refs. The route and final aggregate also read the open PR's repository IDs, branch names, and head from authenticated PR metadata, so even a retarget between same-tip branches is stale. Their tokens have only contents and pull-request read access; the PR metadata's advertised base SHA is never the source of the current target tip. It requires that the checkout is the workflow SHA, with exactly two ordered parents: the current target followed by the current source. A stack uses its own target branch, not necessarily main. The reported event base is retained for diagnosis; it does not override the observed target. Only when all four references agree does the route emit a new `integration-pair-v1` receipt (PR, repository, branch identities, both parents, merge SHA, tree, workflow run and attempt). Routing and the design-system diff use its target; application proof jobs and coverage accept only that same receipt and exact checkout. Existing artifacts cannot be relabeled.
 
 The required aggregate rechecks the named refs after its jobs finish. If a ref moved, the PR merge ref is absent, or any evidence differs, the result is stale, not green. Wait for a fresh candidate and run the complete verification on it; rerunning failed jobs does not make an old merge SHA or an earlier attempt current. The independent native gate still rechecks the live protected-main candidate before merge, and verifies the resulting main parents and tree afterward. This change neither triggers runs on base-only changes nor backports the workflow into historical stacked branches.
+
+## Temporary hosted shard experiment (not a merge gate)
+
+The December 29 non-required pilot measures whether twelve standard GitHub-hosted
+shards shorten the *complete application gate* relative to eight on the same
+published NewYou tree. It uses a fixed seed and one verified file-timing registry.
+A genuinely isolated pull-request fixture must pass before independent inventory,
+assigned file execution and complete-once aggregation run. All recovery checks
+and disposable database restrictions remain active. Compare queue, setup, shard
+tail, non-shard proofs and total runner-minutes, not just the fastest shard.
+
+Keep the ordinary eight-shard gate in place. Consider twenty only after a clean
+matched comparison indicates additional shards could reduce time to green.
+This temporary draft and its base are diagnostic only and must not be merged.
