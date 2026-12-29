@@ -64,6 +64,13 @@
       "contract_type": "feature_contract"
     },
     {
+      "document_id": "WELL556_RESTRICTED_ACCOUNT_RETURN_PROOF",
+      "canonical_filename": "RESTRICTED_ACCOUNT_RETURN_PROOF_v0.1.0.md",
+      "repository_path": "docs/delivery/proof/fp-008/RESTRICTED_ACCOUNT_RETURN_PROOF_v0.1.0.md",
+      "sha256": "0b359057833ecaa3b45fc3509890af1a28adf7d05677094616fde7fca31e3d4c",
+      "contract_type": "proof"
+    },
+    {
       "document_id": "DELIVERY_ATLAS",
       "canonical_filename": "DELIVERY_ATLAS_WORKING_v0.4.32.md",
       "repository_path": "docs/delivery/execution/DELIVERY_ATLAS_WORKING_v0.4.32.md",
