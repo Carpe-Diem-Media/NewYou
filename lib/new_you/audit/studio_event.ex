@@ -57,7 +57,8 @@ defmodule NewYou.Audit.StudioEvent do
           :rename,
           :studio_authoring,
           :studio_management,
-          :provision,
+          :provision_approve,
+          :provision_revoke,
           :expire
         ]
       ]
@@ -69,7 +70,7 @@ defmodule NewYou.Audit.StudioEvent do
 
     attribute :outcome, :atom,
       allow_nil?: false,
-      constraints: [one_of: [:admitted, :succeeded, :denied]]
+      constraints: [one_of: [:admitted, :succeeded, :denied, :denial_due]]
 
     attribute :reason, :atom,
       allow_nil?: false,
@@ -95,7 +96,13 @@ defmodule NewYou.Audit.StudioEvent do
         reference_id: reference
       }
 
-      if operation in [:issue, :provision, :studio_authoring, :studio_management] do
+      if operation in [
+           :issue,
+           :provision_approve,
+           :provision_revoke,
+           :studio_authoring,
+           :studio_management
+         ] do
         with false <- Ash.DataLayer.in_transaction?(__MODULE__),
              true <- is_binary(actor),
              :ok <- record(event, :admitted) do
@@ -108,16 +115,46 @@ defmodule NewYou.Audit.StudioEvent do
       end
     end
 
+    require Ash.Query
+    @binding [:attempt_id, :operation, :actor_id, :programme_id, :authority_id, :reference_id]
+
+    @doc "Retain a known rejection when the denial assertion cannot be delivered."
+    def deny(event) do
+      case record(event, :denied) do
+        :ok ->
+          :ok
+
+        {:error, _} ->
+          with :ok <- record(event, :denial_due), do: {:error, :evidence_unavailable}
+      end
+    end
+
+    @doc "Append only the missing rejection. This cannot invoke a protected operation."
+    @spec recover_denial(Ecto.UUID.t()) :: :ok | {:error, :evidence_unavailable}
+    def recover_denial(attempt) do
+      query = Ash.Query.filter(__MODULE__, attempt_id == ^attempt)
+
+      with {:ok, records} <- Ash.read(query, authorize?: false),
+           %__MODULE__{} = due <- Enum.find(records, &(&1.outcome == :denial_due)) do
+        if Enum.any?(records, &(&1.outcome == :denied)),
+          do: :ok,
+          else: record(Map.take(due, @binding), :denied)
+      else
+        _ -> {:error, :evidence_unavailable}
+      end
+    end
+
     def record(event, outcome) do
       NewYou.Proof.AuditSeam.checkpoint(
         case outcome do
           :admitted -> :studio_admission
           :succeeded -> :studio_outcome
           :denied -> :studio_denial
+          :denial_due -> :studio_denial_due
         end
       )
 
-      reason = if outcome == :denied, do: :access_denied, else: :security_review
+      reason = if outcome in [:denied, :denial_due], do: :access_denied, else: :security_review
       attrs = Map.merge(event, %{outcome: outcome, reason: reason})
 
       case Ash.create(__MODULE__, attrs, action: :record, authorize?: false) do

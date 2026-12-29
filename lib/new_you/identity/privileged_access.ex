@@ -100,8 +100,7 @@ defmodule NewYou.Identity.PrivilegedAccess do
         if result == {:ok, :ok} do
           result
         else
-          StudioEvent.record(event, :denied)
-          unavailable()
+          studio_denial(event)
         end
       else
         _ -> unavailable()
@@ -221,6 +220,13 @@ defmodule NewYou.Identity.PrivilegedAccess do
   end
 
   if Mix.env() == :test do
+    defp studio_denial(event) do
+      case NewYou.Audit.StudioEvent.deny(event) do
+        :ok -> unavailable()
+        error -> error
+      end
+    end
+
     defp elevate_studio(event, credentials, password, code, purpose) do
       transact_session(credentials, fn account, token, session ->
         with true <- staff_current?(session),

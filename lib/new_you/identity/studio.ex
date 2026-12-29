@@ -16,7 +16,8 @@ defmodule NewYou.Identity.Studio do
     def now, do: Process.get(:studio_time, DateTime.utc_now())
 
     @doc false
-    def final_check(%{operation: :provision}, _, _), do: true
+    def final_check(%{operation: op}, _, _) when op in [:provision_approve, :provision_revoke],
+      do: true
 
     def final_check(%{operation: op, programme_id: id}, credentials, _)
         when op in [:rename, :read],
@@ -39,9 +40,11 @@ defmodule NewYou.Identity.Studio do
 
     @doc "Establish a separate synthetic manager assignment for one Programme and operation."
     @spec provision(Ecto.UUID.t(), Ecto.UUID.t(), Ecto.UUID.t(), :approve | :revoke) ::
-            {:ok, Ecto.UUID.t()} | {:error, :forbidden}
+            {:ok, Ecto.UUID.t()} | {:error, :forbidden | :evidence_unavailable}
     def provision(actor, root, programme, scope) when scope in [:approve, :revoke] do
-      Programmes.with_programme(programme, :provision, root, nil, actor, fn _ ->
+      operation = if scope == :approve, do: :provision_approve, else: :provision_revoke
+
+      Programmes.with_programme(programme, operation, root, nil, actor, fn _ ->
         assign(
           actor,
           root,
@@ -57,12 +60,12 @@ defmodule NewYou.Identity.Studio do
 
     @doc "Bind one independent decision to the exact author, Programme and validity period."
     @spec approve(map(), Ecto.UUID.t(), Ecto.UUID.t(), Ecto.UUID.t(), DateTime.t()) ::
-            {:ok, Ecto.UUID.t()} | {:error, :forbidden}
+            {:ok, Ecto.UUID.t()} | {:error, :forbidden | :evidence_unavailable}
     def approve(credentials, authority, subject, programme, expires) do
       Programmes.with_programme(programme, :approve, credentials, authority, subject, fn _ ->
         with {:ok, actor} <- manager(credentials, authority, programme, :approve),
              true <- actor != subject and match?(%DateTime{}, expires) and future?(expires),
-             :ok <- supersede_pending(actor, subject, programme),
+             :ok <- supersede_pending(subject, programme),
              {:ok, decision} <-
                Ash.create(
                  StudioDecision,
@@ -86,11 +89,11 @@ defmodule NewYou.Identity.Studio do
 
     # The Programme lock serializes competing decisions. An issued decision
     # remains historical and can never be used for a replacement grant.
-    defp supersede_pending(actor, subject, programme) do
+    defp supersede_pending(subject, programme) do
       pending =
         StudioDecision
         |> Ash.Query.filter(
-          approver_id == ^actor and subject_id == ^subject and programme_id == ^programme and
+          subject_id == ^subject and programme_id == ^programme and
             is_nil(withdrawn_at)
         )
         |> Ash.read!(authorize?: false)
@@ -112,7 +115,7 @@ defmodule NewYou.Identity.Studio do
 
     @doc "Activate an approved assignment under current management scope."
     @spec issue(map(), Ecto.UUID.t(), Ecto.UUID.t(), Ecto.UUID.t()) ::
-            {:ok, Ecto.UUID.t()} | {:error, :forbidden}
+            {:ok, Ecto.UUID.t()} | {:error, :forbidden | :evidence_unavailable}
     def issue(credentials, authority, id, programme) do
       Programmes.with_programme(programme, :issue, credentials, authority, id, fn _ ->
         with {:ok, actor} <- manager(credentials, authority, programme, :approve),
@@ -142,7 +145,7 @@ defmodule NewYou.Identity.Studio do
 
     @doc "Withdraw the current decision and narrow any active grant in the same transaction."
     @spec withdraw(map(), Ecto.UUID.t(), Ecto.UUID.t(), Ecto.UUID.t()) ::
-            {:ok, Ecto.UUID.t()} | {:error, :forbidden}
+            {:ok, Ecto.UUID.t()} | {:error, :forbidden | :evidence_unavailable}
     def withdraw(credentials, authority, id, programme) do
       Programmes.with_programme(programme, :withdraw, credentials, authority, id, fn _ ->
         with {:ok, actor} <- manager(credentials, authority, programme, :approve),
@@ -175,13 +178,13 @@ defmodule NewYou.Identity.Studio do
 
     @doc "Require live revocation scope even for a previously completed revocation."
     @spec revoke(map(), Ecto.UUID.t(), Ecto.UUID.t(), Ecto.UUID.t()) ::
-            {:ok, Ecto.UUID.t()} | {:error, :forbidden}
+            {:ok, Ecto.UUID.t()} | {:error, :forbidden | :evidence_unavailable}
     def revoke(credentials, authority, grant_id, programme),
       do: end_grant(:revoke, credentials, authority, grant_id, programme)
 
     @doc "Reconcile an elapsed grant under revoker scope. Time already bars its use."
     @spec expire(map(), Ecto.UUID.t(), Ecto.UUID.t(), Ecto.UUID.t()) ::
-            {:ok, Ecto.UUID.t()} | {:error, :forbidden}
+            {:ok, Ecto.UUID.t()} | {:error, :forbidden | :evidence_unavailable}
     def expire(credentials, authority, grant_id, programme),
       do: end_grant(:expire, credentials, authority, grant_id, programme)
 
@@ -245,7 +248,8 @@ defmodule NewYou.Identity.Studio do
     end
 
     @doc "Return candidate references only. Programmes repeats current authorization for every result."
-    @spec assigned_ids(map()) :: {:ok, [Ecto.UUID.t()]} | {:error, :forbidden}
+    @spec assigned_ids(map()) ::
+            {:ok, [Ecto.UUID.t()]} | {:error, :forbidden | :evidence_unavailable}
     def assigned_ids(credentials) do
       result =
         Ash.transact(IdentityGrant, fn ->

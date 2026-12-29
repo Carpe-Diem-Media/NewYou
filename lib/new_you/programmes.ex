@@ -48,7 +48,7 @@ defmodule NewYou.Programmes do
 
     defp run(id, operation, credentials, authority, reference, fun) do
       actor =
-        if operation == :provision,
+        if operation in [:provision_approve, :provision_revoke],
           do: credentials,
           else: PrivilegedAccess.authenticated_actor_id(credentials)
 
@@ -67,7 +67,7 @@ defmodule NewYou.Programmes do
     end
 
     defp denial(event) do
-      with :ok <- StudioEvent.record(event, :denied), do: {:error, :forbidden}
+      with :ok <- StudioEvent.deny(event), do: {:error, :forbidden}
     end
 
     defp locked(id, event, credentials, fun) do
@@ -94,7 +94,7 @@ defmodule NewYou.Programmes do
     end
 
     defp outcome_event(%{operation: operation} = event, value)
-         when operation in [:approve, :issue, :provision],
+         when operation in [:approve, :issue, :provision_approve, :provision_revoke],
          do: %{event | reference_id: value}
 
     defp outcome_event(event, _), do: event

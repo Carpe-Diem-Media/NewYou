@@ -530,8 +530,12 @@ defmodule NewYou.Identity do
   @doc "Bind fresh password and TOTP assurance to the current Session for one Support capability."
   @spec step_up_privileged(term(), term(), term(), term()) ::
           {:ok, :ok} | {:error, :privileged_access_unavailable}
-  def step_up_privileged(credentials, password, code, purpose),
-    do: NewYou.Identity.PrivilegedAccess.step_up(credentials, password, code, purpose)
+  def step_up_privileged(credentials, password, code, purpose) do
+    case NewYou.Identity.PrivilegedAccess.step_up(credentials, password, code, purpose) do
+      {:error, :evidence_unavailable} -> {:error, :privileged_access_unavailable}
+      result -> result
+    end
+  end
 
   @doc "Look up one grant-bound Account by its canonical email and return only minimum Identity context."
   @spec lookup_support_identity(term(), term(), term(), term()) ::
