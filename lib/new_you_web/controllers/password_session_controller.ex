@@ -32,14 +32,12 @@ defmodule NewYouWeb.PasswordSessionController do
     case Identity.sign_in_with_password(email, password) do
       {:ok, %{session_id: id, token: token}} ->
         conn
-        |> configure_session(renew: true)
-        |> clear_session()
+        |> NewYouWeb.RestrictedAccount.renew()
         |> put_session(:identity_session_id, id)
         |> put_session(:identity_token, token)
         |> put_session(:identity_locale, locale)
-        |> put_session(:language_handoff, true)
         |> put_resp_header("cache-control", "no-store")
-        |> redirect(to: "/session/protected")
+        |> NewYouWeb.RestrictedAccount.signed_in()
 
       {:error, :verification_pending} ->
         verification_pending(conn, locale, email)
@@ -50,6 +48,31 @@ defmodule NewYouWeb.PasswordSessionController do
   end
 
   def create(conn, _), do: send_resp(conn, 404, "")
+
+  @doc "Starts an admitted account journey without issuing a Session."
+  @spec start(Plug.Conn.t(), map()) :: Plug.Conn.t()
+  def start(conn, %{"locale" => locale}) do
+    conn
+    |> put_resp_header("cache-control", "no-store")
+    |> put_resp_header("referrer-policy", "no-referrer")
+    |> put_session(:restricted_entry, conn.assigns.restricted_entry.key)
+    |> redirect(to: "/login?locale=#{locale}")
+  end
+
+  @doc "Checks current Session authority for the selected entry on every request."
+  @spec entry(Plug.Conn.t(), map()) :: Plug.Conn.t()
+  def entry(conn, %{"locale" => locale}) do
+    with ^locale <- get_session(conn, :restricted_locale),
+         ^locale <- get_session(conn, :identity_locale),
+         {:ok, _} <- Identity.authorize_session(credentials(conn)) do
+      render_page(conn, :entry, locale, %{})
+    else
+      _ ->
+        conn
+        |> put_status(:unauthorized)
+        |> page(locale, "identity.session.reauthentication_required")
+    end
+  end
 
   def protected(conn, params) do
     case locale(conn, params) do
@@ -97,8 +120,7 @@ defmodule NewYouWeb.PasswordSessionController do
         case Identity.logout(credentials(conn)) do
           :ok ->
             conn
-            |> clear_session()
-            |> configure_session(drop: true)
+            |> end_session()
             |> render_page(:logout, locale, %{confirmed?: true})
 
           _ ->
@@ -108,6 +130,11 @@ defmodule NewYouWeb.PasswordSessionController do
         end
     end
   end
+
+  defp end_session(%{assigns: %{restricted_entry: _}} = conn),
+    do: NewYouWeb.RestrictedAccount.renew(conn)
+
+  defp end_session(conn), do: conn |> clear_session() |> configure_session(drop: true)
 
   defp take_language_handoff(conn, locale) do
     if get_session(conn, :language_handoff) do

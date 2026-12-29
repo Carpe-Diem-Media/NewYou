@@ -13,6 +13,16 @@ defmodule NewYouWeb.Endpoint do
     secure: true
   ]
 
+  if Mix.env() in [:dev, :test] do
+    # Phoenix inserts socket_dispatch before the endpoint plug list.
+    def call(conn, opts) do
+      case NewYouWeb.RestrictedAccount.admit(conn) do
+        %{halted: true} = denied -> denied
+        admitted -> super(admitted, opts)
+      end
+    end
+  end
+
   @live_session if Mix.env() == :test,
                   do: Keyword.put(@session_options, :store, NewYouWeb.PricingTransport),
                   else: @session_options

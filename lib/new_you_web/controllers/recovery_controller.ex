@@ -73,7 +73,7 @@ defmodule NewYouWeb.RecoveryController do
            conn.assigns.recovery_context
          ) do
       {:ok, outcome} when outcome in [:completed, :already_completed] ->
-        conn |> configure_session(renew: true) |> clear_session() |> result(params, :completed)
+        conn |> NewYouWeb.RestrictedAccount.renew() |> result(params, :completed)
 
       _ ->
         result(conn, params, :unavailable)
