@@ -2,7 +2,7 @@
 // No screenshots, traces, page bodies, credentials or raw browser diagnostics
 // leave this process. Only fixed facts, allow-listed error codes and opaque
 // operation IDs are returned.
-import { boundedProtocol, createBrowserContext, completeNavigation, waitForCompletedHistoryDocument, settleBrowserExit, settleContextLoss, protocolError, boundedFailureCode } from './browser_protocol.mjs';
+import { boundedProtocol, createBrowserContext, completeNavigation, waitForCompletedHistoryDocument, settleBrowserExit, settleContextLoss, protocolError, boundedFailureCode, createSandboxStartupClassifier } from './browser_protocol.mjs';
 import { createHash, randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { existsSync, readFileSync, mkdtempSync, rmSync } from 'node:fs';
@@ -31,12 +31,21 @@ const operations = [];
 const checks = {};
 try {
   if (!executable) throw new Error('browser.unavailable');
-  browser = spawn(executable, ['--headless=new', '--no-sandbox', '--disable-gpu', '--disable-background-networking', '--disable-component-update', '--no-first-run', '--remote-debugging-pipe', `--user-data-dir=${profile}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });
+  browser = spawn(executable, ['--headless=new', '--disable-gpu', '--disable-background-networking', '--disable-component-update', '--no-first-run', '--remote-debugging-pipe', `--user-data-dir=${profile}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe', 'pipe', 'pipe'] });
   let sequence = 0;
   let buffer = '';
   const pending = new Map();
   const events = new Map();
-  browserStopped = new Promise(resolve => browser.once('exit', () => { settleBrowserExit(pending); resolve(); }));
+  const startup = createSandboxStartupClassifier();
+  browser.stderr.on('data', chunk => { if (!browserReady) startup.observe(chunk); });
+  browserStopped = new Promise(resolve => browser.once('close', () => {
+    settleBrowserExit(pending, browserReady ? undefined : startup.code());
+    resolve();
+  }));
+  browser.on('error', () => settleBrowserExit(pending, 'browser.unavailable'));
+  // The process close handler reports the bounded startup failure if the pipe
+  // closes as Chromium rejects its sandbox configuration.
+  browser.stdio[3].on('error', () => {});
   browser.stdio[4].on('data', chunk => {
     buffer += chunk.toString();
     let end;
@@ -1299,14 +1308,14 @@ try {
   checks.browser_completed = false;
 } finally {
   try {
-    if (browser && browser.exitCode === null) {
+    if (browser && browser.exitCode === null && browser.signalCode === null && browser.pid) {
       // Browser.close completes the normal Chromium shutdown path before the
       // profile is removed. Abrupt parent termination races child profile writes.
       try { await closeBrowser(); } catch { browser.kill('SIGTERM'); }
       await browserStopped;
     }
     rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-    cleanup = !existsSync(profile) && (!browser || browser.exitCode !== null);
+    cleanup = !existsSync(profile) && (!browser || !browser.pid || browser.exitCode !== null || browser.signalCode !== null);
   } catch {
     cleanup = false;
   }

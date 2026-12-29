@@ -222,6 +222,27 @@ test('method-level timeout diagnostics remain bounded', async () => {
     'browser.unclassified');
 });
 
+test('sandbox refusal becomes a fixed early startup diagnostic across chunks', async () => {
+  const { boundedFailureCode, createSandboxStartupClassifier, settleBrowserExit } =
+    await import('./browser_protocol.mjs');
+  const startup = createSandboxStartupClassifier();
+  startup.observe('private diagnostic prefix. No usa');
+  assert.equal(startup.code(), 'browser.stopped');
+  startup.observe('ble sandbox! More private details');
+  let rejected;
+  const pending = new Map([[1, { reject: error => { rejected = error; } }]]);
+  settleBrowserExit(pending, startup.code());
+  assert.equal(boundedFailureCode(rejected), 'browser.sandbox_unavailable');
+  assert.equal(pending.size, 0);
+});
+
+test('unrecognized Chrome diagnostics remain bounded and are not reported as sandbox refusal', async () => {
+  const { createSandboxStartupClassifier } = await import('./browser_protocol.mjs');
+  const startup = createSandboxStartupClassifier();
+  startup.observe('Private URL or failure output without a known sandbox diagnostic.');
+  assert.equal(startup.code(), 'browser.stopped');
+});
+
 test('Support lookup protocol operation labels use a closed vocabulary', async () => {
   const { protocolError } = await import('./browser_protocol.mjs');
   const raw = {code: -32000, message: 'synthetic-secret-canary'};

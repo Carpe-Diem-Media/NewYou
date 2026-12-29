@@ -15,7 +15,7 @@
     "WELL-437"
   ],
   "implementation_revision": {
-    "git_sha": "b52dd14e3f635671251759bfe244b836c9786e0a",
+    "git_sha": "dc2f11d539d8acc1db0150677999ade777e8632d",
     "semantics": "FP-003 VS-02 T01 through T03. Synthetic TEST only. The operator can inspect and act on exact versions. A disclosure admission records no participant use or delivery confirmation. WELL-365 also provides inert unit counting for pinned neutral packages, independent of operator and participant runtime. WELL-366 provides inert revision-checked editing of a pinned neutral package. WELL-372 projects the closed fictional policy's exact unreduced shares in TEST only. WELL-397 prepares an unaccepted, caller-supplied fictional input snapshot in TEST. WELL-437 covers the shared validator through that same preparation path. WELL-403 composes exact fictional saved inputs with neutral scoring; it freezes calculation provenance, not accepted participant state. WELL-402 separately projects exact ordered saved-answer labels for the unmounted fictional TEST preview."
   },
   "authoritative_domain": "Temperament",
@@ -246,7 +246,7 @@
       "id": "operator_tests",
       "path": "test/new_you_web/controllers/methodology_controller_test.exs",
       "symbol": "AC042/049",
-      "sha256": "6f661dcb30efc9a7f654c8115c55910d94127e6e93c09398d78ace21a9e98f8f"
+      "sha256": "d099b6762c1f5509f19d3d0930d220f9daa2285528b721870ff1816a3edf4e25"
     },
     {
       "id": "browser",
