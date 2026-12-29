@@ -7,7 +7,7 @@
     "WELL-173"
   ],
   "implementation_revision": {
-    "git_sha": "fa7788eef22e20b58bc536f96033315924596b7a",
+    "git_sha": "1169ac92f2c2304853587e6b00a60d6ef36c8f99",
     "semantics": "WELL-173 adds the private DEV/TEST operator browser workflow around the existing Identity lookup. The owning interface, grant lifecycle and standard Audit selection are preserved. The review correction clears form values and diagnostics on pagehide and navigate-replaces persisted restorations with an authorized GET. WELL-174 wraps private parsing and dispatch so response scrubbing covers parser failures and removes Set-Cookie from returned telemetry metadata. WELL-189 refreshes shared source references. The mapped behavior is unchanged. WELL-210 refreshes the shared browser proof source reference after the Recovery packet path moved to v0.3.0. The mapped behavior is unchanged. FP-003 E01 (PR #373) refreshes the shared browser proof reference after it reads the v0.4.0 Recovery packet path. The mapped behavior is unchanged."
   },
   "authoritative_domain": "NewYou.Identity",
@@ -419,7 +419,7 @@
       "id": "web_scenarios",
       "path": "test/support/proof/web_scenarios.ex",
       "symbol": "defmodule NewYou.Proof.WebScenarios",
-      "sha256": "131be082a85b19c41ce854114292bebc96b6ccf6cabed74976ed61dff55eebfa"
+      "sha256": "85f29fc11d3f1e13b4eabe1a174a85648f9b75681d13b01a5d5753bdad069d55"
     },
     {
       "id": "browser_dispatch",
@@ -455,7 +455,7 @@
       "id": "chromium",
       "path": "test/proof/p8_05_browser.mjs",
       "symbol": "input.mode === 'support_lookup'",
-      "sha256": "98d4fa3eb37b71bd8fa2c2e1b9817e6a04e50e54bc29b060a2611801f4a5b40c"
+      "sha256": "832a433238d7d2b6f25bdcd20c1c26480880155356534a381ad57a551e4839f4"
     },
     {
       "id": "privilege_test",
