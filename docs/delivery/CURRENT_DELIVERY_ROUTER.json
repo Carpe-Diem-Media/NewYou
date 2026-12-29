@@ -64,6 +64,13 @@
       "contract_type": "feature_contract"
     },
     {
+      "document_id": "WELL557_STUDIO_PROGRAMME_AUTHORITY_PROOF",
+      "canonical_filename": "STUDIO_PROGRAMME_AUTHORITY_PROOF_v0.1.0.md",
+      "repository_path": "docs/delivery/proof/fp-008/STUDIO_PROGRAMME_AUTHORITY_PROOF_v0.1.0.md",
+      "sha256": "d9f077d82de994cbeffafe6a28653bf57f07912a4e924a8164bba47e73ad8509",
+      "contract_type": "proof"
+    },
+    {
       "document_id": "WELL556_RESTRICTED_ACCOUNT_RETURN",
       "canonical_filename": "RESTRICTED_ACCOUNT_RETURN_v0.1.0.md",
       "repository_path": "docs/delivery/feature-contracts/fp-008/RESTRICTED_ACCOUNT_RETURN_v0.1.0.md",
