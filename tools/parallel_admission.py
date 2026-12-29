@@ -19,7 +19,7 @@ SAMPLE_SECONDS = 5
 ADMISSION_WAIT_SECONDS = 1
 MAX_MEMORY_SPREAD = 1536 * MIB
 MAX_WORKLOAD_SPREAD = 512 * MIB
-MAX_AGENT_SPREAD = 1024 * MIB
+MAX_INTERACTIVE_SPREAD = 1024 * MIB
 PSI_LIMITS = {"cpu": ("some", 1.0), "memory": ("full", 0.10), "io": ("full", 0.50)}
 
 
@@ -141,7 +141,7 @@ def check_resources(first, current):
 
 
 def workload_limit(group):
-    return MAX_AGENT_SPREAD if group == "agent" else MAX_WORKLOAD_SPREAD
+    return MAX_INTERACTIVE_SPREAD if group in ("agent", "browser") else MAX_WORKLOAD_SPREAD
 
 
 def check_window(samples):
