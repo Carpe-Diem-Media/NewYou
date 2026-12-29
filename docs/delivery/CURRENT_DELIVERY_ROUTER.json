@@ -57,6 +57,13 @@
       "status": "COMPLETE; CERTIFIED; CURRENT; NO_DEVELOPMENT_OR_RELEASE_AUTHORITY"
     },
     {
+      "document_id": "WELL556_RESTRICTED_ACCOUNT_RETURN",
+      "canonical_filename": "RESTRICTED_ACCOUNT_RETURN_v0.1.0.md",
+      "repository_path": "docs/delivery/feature-contracts/fp-008/RESTRICTED_ACCOUNT_RETURN_v0.1.0.md",
+      "sha256": "09e88985ecdfbdd73a056abbb6b1f2ece6c34cde9e3bca3cf2262128f74429e4",
+      "contract_type": "feature_contract"
+    },
+    {
       "document_id": "DELIVERY_ATLAS",
       "canonical_filename": "DELIVERY_ATLAS_WORKING_v0.4.32.md",
       "repository_path": "docs/delivery/execution/DELIVERY_ATLAS_WORKING_v0.4.32.md",
