@@ -550,6 +550,16 @@ def run_local(state_path, binding, paths, focused, deep, seed, workers, lease, d
         if deep:
             commands.append([*TEST_MIX, 'check.deep'])
             kinds.append('deep')
+    assets = None
+    if lease is None and local_verification.supports_serial_tailwind():
+        argv = [sys.executable, '-m', 'tools.local_verification', 'prepare-serial-tailwind']
+        log = state_path.parent / 'serial-tailwind.log'
+        print(f'Running {shlex.join(argv)}; log {log}', flush=True)
+        with private_output(log) as output:
+            status = subprocess.run(argv, cwd=ROOT, stdout=output, stderr=subprocess.STDOUT).returncode
+        require(status == 0, f'serial Tailwind preparation failed; inspect {log}; no tests started')
+        require(worktree()[0] == binding, 'worktree changed during serial Tailwind preparation')
+        assets = dict(command=argv, exit_code=0, log=str(log))
     results = []
     for index, argv in enumerate(commands):
         disposable = disposable_port is not None and kinds[index] in ('mix-test', 'serial', 'deep')
@@ -609,6 +619,8 @@ def run_local(state_path, binding, paths, focused, deep, seed, workers, lease, d
     if disposable_port is not None:
         verify_base(binding)
     state = dict(binding=binding, local=results, ocr_history=prior)
+    if assets is not None:
+        state['serial_tailwind'] = assets
     write_state(state_path, state)
     return state
 

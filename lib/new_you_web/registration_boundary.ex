@@ -198,7 +198,11 @@ defmodule NewYouWeb.RegistrationBoundary do
     |> Plug.Parsers.call(Plug.Parsers.init([json_decoder: Phoenix.json_library()] ++ parsers))
     |> Plug.MethodOverride.call(Plug.MethodOverride.init([]))
     |> Plug.Head.call(Plug.Head.init([]))
-    |> dispatch(opts)
+    |> NewYouWeb.RestrictedAccount.resolve()
+    |> case do
+      %{halted: true} = denied -> denied
+      admitted -> dispatch(admitted, opts)
+    end
   rescue
     error ->
       log_browser_failure(error.__struct__)
@@ -208,6 +212,18 @@ defmodule NewYouWeb.RegistrationBoundary do
       log_browser_failure(kind)
       fail_closed_response(conn, 500)
   end
+
+  defp dispatch(
+         %{method: "GET", request_path: "/start/" <> _, assigns: %{restricted_entry: _}} = conn,
+         _opts
+       ),
+       do: dispatch_browser_request(conn, :start, PasswordSessionController)
+
+  defp dispatch(
+         %{method: "GET", request_path: "/entry/" <> _, assigns: %{restricted_entry: _}} = conn,
+         _opts
+       ),
+       do: dispatch_browser_request(conn, :entry, PasswordSessionController)
 
   defp dispatch(%Plug.Conn{method: "GET", request_path: "/"} = conn, _opts) do
     dispatch_browser_request(conn, :new)
