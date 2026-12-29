@@ -57,6 +57,13 @@
       "status": "COMPLETE; CERTIFIED; CURRENT; NO_DEVELOPMENT_OR_RELEASE_AUTHORITY"
     },
     {
+      "document_id": "WELL557_STUDIO_PROGRAMME_AUTHORITY",
+      "canonical_filename": "STUDIO_PROGRAMME_AUTHORITY_v0.1.0.md",
+      "repository_path": "docs/delivery/feature-contracts/fp-008/STUDIO_PROGRAMME_AUTHORITY_v0.1.0.md",
+      "sha256": "2b1a8b2b229b1528c5df13a1c1b06f35ad5780c0abad255a5fc609d033ff4106",
+      "contract_type": "feature_contract"
+    },
+    {
       "document_id": "WELL556_RESTRICTED_ACCOUNT_RETURN",
       "canonical_filename": "RESTRICTED_ACCOUNT_RETURN_v0.1.0.md",
       "repository_path": "docs/delivery/feature-contracts/fp-008/RESTRICTED_ACCOUNT_RETURN_v0.1.0.md",
