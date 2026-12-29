@@ -60,7 +60,7 @@
       "document_id": "DELIVERY_ATLAS",
       "canonical_filename": "DELIVERY_ATLAS_WORKING_v0.4.32.md",
       "repository_path": "docs/delivery/execution/DELIVERY_ATLAS_WORKING_v0.4.32.md",
-      "sha256": "c5a9d723cab8555e28087fe1866c0929cc5e1eec4cc45cdb909ecf1df9b55603",
+      "sha256": "a65e22f755d3fbf2d9dc40b039f52762b625aedae4ef7532a5c3893abbd7b3a1",
       "contract_type": "execution"
     },
     {
@@ -165,7 +165,7 @@
       "document_id": "PROGRAMMES_LEARNING_JIT",
       "canonical_filename": "NEWYOU_PROGRAMMES_LEARNING_PREJIT_CONTRACT_WORKING_v0.1.0.md",
       "repository_path": "docs/delivery/jit/programmes_learning/NEWYOU_PROGRAMMES_LEARNING_PREJIT_CONTRACT_WORKING_v0.1.0.md",
-      "sha256": "2f5059b3e32ca612c6c0918ed96d277b0a5bb0c879ced0d82ee0c6e77179052a",
+      "sha256": "ac8588a315374c27022b61e932df2f49adf14675125e5fb5a92e227246d8096d",
       "contract_type": "jit"
     },
     {

@@ -91,10 +91,10 @@ The current sources that establish this chain are:
 
 | Authority level | Current source | Atlas relationship |
 |---|---|---|
-| Product Law | `docs/governance/product/PROJECT_NORTH_STAR_AND_MVP_v1.3.0.md`; `docs/governance/product/00_PLATFORM_v1.15.0.md`; `docs/governance/product/01_DECISIONS_v1.15.0.md` | Defines product purpose, approved outcomes, policy, MVP boundaries, non-negotiables and formal gates. |
+| Product Law | `docs/governance/product/PROJECT_NORTH_STAR_AND_MVP_v1.5.0.md`; `docs/governance/product/00_PLATFORM_v1.22.0.md`; `docs/governance/product/01_DECISIONS_v1.22.0.md`; `docs/governance/product/NUWE_JY_PRODUCT_AMENDMENT_v1.0.0.md` | Defines product purpose, approved outcomes, policy, MVP boundaries, non-negotiables and formal gates. |
 | Architecture Law | `docs/governance/architecture/03_ARCHITECTURE_v1.1.1.md` and the accepted Architecture Law represented by it (`docs/governance/architecture/references/ARCHITECTURE_LAW_WORKING_v0.36.0.md`) | Defines architectural authority, state authority, interaction rules, failure behaviour, performance doctrine and deferred mechanisms. |
 | Domain Law | `docs/governance/domain/04_DOMAIN_MAP_v1.2.0.md` | Defines who owns durable business truth and the domain-level dependency direction (20 Domains). |
-| Roadmap | `docs/governance/roadmap/05_ROADMAP_v1.3.0.md` | Defines approved delivery phases, Feature Pack outcomes, dependencies, gates and sequencing (17 Feature Packs). |
+| Roadmap | `docs/governance/roadmap/05_ROADMAP_v1.4.0.md` | Defines approved delivery phases, Feature Pack outcomes, dependencies, gates and sequencing (17 Feature Packs). |
 | Frozen planning snapshot | `docs/history/02_OPEN_WORK_v1.2.90.md` | Preserves pre-Plane planning evidence. Plane project `WELL` owns live execution state. |
 | Supporting cross-cutting contract | `docs/governance/supporting/PLATFORM_OPERATING_MODEL_v1.3.0.md` | Supplies stable operating workflow guidance beneath the four upstream law levels. |
 | Supporting cross-cutting contract | `docs/governance/supporting/FRONTEND_EXPERIENCE_SYSTEM_v1.0.1.md` | Supplies frontend, interaction, accessibility, public-experience and measurement guidance beneath the four upstream law levels. |
@@ -554,7 +554,7 @@ These labels describe delivery involvement. They do not move ownership. Gate sta
 | FP-005 | Deliver the first safe paid plan, purchased library and feedback value. | Phase 2, position 5, foundational | Seven-day plan or approved General Wellness pathway. |
 | FP-006 | Make the core journey operable and ready for staged paid release. | Phase 3, position 6, foundational | Controlled pilot and release decisions. |
 | FP-007 | Prove governed live-session and replay value. | Phase 4, position 7, expansion | Protected live and replay experience. |
-| FP-008 | Prove the first native Nuwe Jy flagship edition. | Phase 4, position 8, expansion | Operable 60-day Nuwe Jy cohort. |
+| FP-008 | Prove the first native Nuwe Jy flagship edition. | Phase 4, position 8, expansion | Operable 50-day Nuwe Jy cohort. |
 | FP-009 | Validate genuine recurring value before Basic Membership sale. | Phase 4, position 9, expansion | Operational Basic Membership. |
 | FP-010 | Add governed recurring review and plan adjustment. | Phase 4, position 10, expansion | Safe monthly review or adjusted plan. |
 | FP-011 | Package proven recurring capabilities as Premium. | Phase 4, position 11, expansion | Versioned Premium bundle. |
@@ -914,7 +914,7 @@ This Feature Pack makes Nuwe Jy the first concrete test of native programme deli
 
 ### Intended Outcome
 
-The first native Nuwe Jy edition can operate as an approved 60-calendar-day scheduled cohort with a Today experience, daily releases, habits, check-ins, progress and recovery, temperament-aware delivery, central safety and plan integration, governed cohort community, live/replay, support, communications and compassionate completion evidence.
+The first native Nuwe Jy edition can operate as an approved 50-calendar-day scheduled cohort with configurable duration, a Today experience, scheduled releases independent of lesson count, habits, check-ins, progress and recovery, temperament-aware delivery, central safety and plan integration, governed cohort community, live/replay, support, communications and compassionate completion evidence.
 
 ### Roadmap Position
 
@@ -952,7 +952,7 @@ The first native Nuwe Jy edition can operate as an approved 60-calendar-day sche
 
 ### Release Significance
 
-This is the first native flagship edition and the concrete acceptance path for reusable programme, edition and cohort capability. It is an expansion outcome after the paid core has been proven and operated.
+This is the first native flagship edition and the concrete acceptance path for reusable programme, edition and cohort capability. It is an expansion outcome after the paid core has been proven and operated. Roadmap §3.2 permits only a bounded internal synthetic proof ahead of these dependencies and gives no integrated or release credit.
 
 ### Authority Anchors
 
