@@ -43,6 +43,66 @@ class DevCoreVerificationTests(unittest.TestCase):
             local_verification.adapter("prepare", request)
             mix.assert_called_once()
 
+    def test_cold_warm_corrupt_symlink_and_failure_through_cli(self):
+        good = b"verified test fixture"
+        digest = hashlib.sha256(good).hexdigest()
+        target = Path("_build/tailwind-linux-x64-4.3.3")
+        with (TemporaryDirectory() as d, chdir(d),
+              patch.object(local_verification, "TAILWIND_SHA256", digest),
+              patch.object(sys, "argv", ["local_verification", "prepare-serial-tailwind"]),
+              patch.object(local_verification.platform, "system", return_value="Linux"),
+              patch.object(local_verification.platform, "machine", return_value="x86_64"),
+              patch('builtins.print')):
+            for setup, expected, body in (
+                ("cold", ["curl"], good), ("warm", [], good),
+                ("corrupt", ["curl"], good), ("symlink", ["curl"], good),
+                ("bad_body", ["curl"], b"bad"), ("failed_transfer", ["curl"], good),
+                ("unsafe_build", [], good)):
+                with self.subTest(setup=setup):
+                    if setup in ("corrupt", "bad_body", "failed_transfer"):
+                        target.write_bytes(b"wrong")
+                    if setup == "symlink":
+                        Path("outside").write_bytes(good)
+                        Path("outside").chmod(0o700)
+                        target.unlink()
+                        target.symlink_to(Path("outside").absolute())
+                    if setup == "unsafe_build":
+                        target.unlink()
+                        target.parent.rmdir()
+                        Path("other").mkdir()
+                        target.parent.symlink_to(Path("other").absolute())
+                    calls = []
+
+                    def run(cmd, **kw):
+                        calls.append(cmd[0])
+                        self.assertTrue(kw["check"])
+                        if cmd[0] == "curl":
+                            self.assertEqual(cmd[1], "-q")
+                            for arg in ("--proto", "--proto-redir"):
+                                self.assertEqual(cmd[cmd.index(arg) + 1], "=https")
+                            self.assertNotIn("-k", cmd)
+                            kw["stdout"].write(body)
+                            if setup == "failed_transfer":
+                                raise subprocess.CalledProcessError(60, cmd)
+
+                    with patch.object(local_verification.subprocess, "run", side_effect=run):
+                        if setup in ("bad_body", "unsafe_build"):
+                            with self.assertRaisesRegex(ValueError, "checksum|directory"):
+                                local_verification.main()
+                        elif setup == "failed_transfer":
+                            with self.assertRaises(subprocess.CalledProcessError):
+                                local_verification.main()
+                        else:
+                            local_verification.main()
+                    self.assertEqual(calls, expected)
+                    if setup in ("cold", "warm", "corrupt", "symlink"):
+                        self.assertFalse(target.is_symlink())
+                        self.assertEqual(target.read_bytes(), good)
+                        self.assertTrue(target.stat().st_mode & 0o100)
+                    if setup in ("bad_body", "failed_transfer"):
+                        self.assertEqual(target.read_bytes(), b"wrong")
+                        self.assertEqual(list(target.parent.iterdir()), [target])
+
     def test_tailwind_pins_match_hosted_setup(self):
         root = Path(__file__).resolve().parents[1]
         setup = (root / ".github/actions/application-test-setup/action.yml").read_text()
