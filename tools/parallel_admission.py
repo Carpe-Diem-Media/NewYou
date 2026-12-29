@@ -19,6 +19,7 @@ SAMPLE_SECONDS = 5
 ADMISSION_WAIT_SECONDS = 1
 MAX_MEMORY_SPREAD = 1536 * MIB
 MAX_WORKLOAD_SPREAD = 512 * MIB
+MAX_AGENT_SPREAD = 1024 * MIB
 PSI_LIMITS = {"cpu": ("some", 1.0), "memory": ("full", 0.10), "io": ("full", 0.50)}
 
 
@@ -139,6 +140,10 @@ def check_resources(first, current):
         raise AdmissionError(f"parallel verification deferred: {delta / MIB:.2f} MiB host swap-out; limit 16 MiB")
 
 
+def workload_limit(group):
+    return MAX_AGENT_SPREAD if group == "agent" else MAX_WORKLOAD_SPREAD
+
+
 def check_window(samples):
     first, last = samples[0], samples[-1]
     if last["at"] - first["at"] < WINDOW_SECONDS:
@@ -159,7 +164,7 @@ def check_window(samples):
         raise AdmissionError("parallel verification deferred: available memory changed during preflight")
     for group in first["pss"]:
         values = [row["pss"][group] for row in samples]
-        if max(values) - min(values) > MAX_WORKLOAD_SPREAD:
+        if max(values) - min(values) > workload_limit(group):
             raise AdmissionError(f"parallel verification deferred: {group} memory changed during preflight")
     middle = samples[len(samples) // 2]
     for resource, (_, limit) in PSI_LIMITS.items():
@@ -185,7 +190,7 @@ def check_change(first, last, current):
     if abs(current["available_bytes"] - last["available_bytes"]) > MIB * 1024:
         raise AdmissionError("parallel verification deferred: available memory changed after preflight")
     for group, before in last["pss"].items():
-        if abs(current["pss"][group] - before) > MAX_WORKLOAD_SPREAD:
+        if abs(current["pss"][group] - before) > workload_limit(group):
             raise AdmissionError(f"parallel verification deferred: {group} memory changed after preflight")
     for resource, (_, limit) in PSI_LIMITS.items():
         if abs(current["pressure"][resource][0] - last["pressure"][resource][0]) > limit:

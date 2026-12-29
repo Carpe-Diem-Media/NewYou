@@ -192,6 +192,24 @@ class ParallelAdmissionTests(unittest.TestCase):
         with self.assertRaisesRegex(admission.AdmissionError, "sustained"):
             admission.check_window(rows)
 
+    def test_agent_spread_allows_one_gib_at_each_admission_check(self):
+        rows = self.samples()
+        rows[len(rows) // 2]["pss"]["agent"] = 1024 * admission.MIB
+        admission.check_window(rows)
+        rows[len(rows) // 2]["pss"]["agent"] += 1
+        with self.assertRaisesRegex(admission.AdmissionError, "agent memory changed"):
+            admission.check_window(rows)
+        now = dict(rows[-1], pss=dict(rows[-1]["pss"], agent=1024 * admission.MIB))
+        with patch.object(admission, "sample", return_value=now):
+            self.assertEqual(admission.recheck(rows), now)
+        admission.check_execution_start(rows[0], rows[-1], now)
+        now["pss"]["agent"] += 1
+        with patch.object(admission, "sample", return_value=now):
+            with self.assertRaisesRegex(admission.AdmissionError, "agent memory changed"):
+                admission.recheck(rows)
+        with self.assertRaisesRegex(admission.AdmissionError, "agent memory changed"):
+            admission.check_execution_start(rows[0], rows[-1], now)
+
     def test_window_rejects_workload_and_psi_drift(self):
         rows = self.samples()
         rows[-1]["pss"]["browser"] = admission.MAX_WORKLOAD_SPREAD + 4096
