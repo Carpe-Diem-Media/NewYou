@@ -1,0 +1,9 @@
+<.auth_shell title={@restricted_entry.label} locale={@locale}>
+  <p role="status" class="max-w-prose text-design-body-sm leading-design-body-sm">
+    {Copy.text!("identity.session.protected.status", @locale)}
+  </p>
+  <.form for={%{}} action="/session/logout" method="post" id="session-logout">
+    <input type="hidden" name="locale" value={@locale} />
+    <.primary_button type="submit">{Copy.text!("shared.navigation.logout", @locale)}</.primary_button>
+  </.form>
+</.auth_shell>
