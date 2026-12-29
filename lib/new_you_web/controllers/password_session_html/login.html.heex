@@ -54,7 +54,7 @@
   </.form>
   <a
     :if={
-      NewYouWeb.DevelopmentEntry.enabled?() and
+      is_nil(assigns[:restricted_entry]) and NewYouWeb.DevelopmentEntry.enabled?() and
         NewYou.Content.PasswordResetBrowserCopy.available?()
     }
     href={"/password/reset?locale=#{@locale}"}

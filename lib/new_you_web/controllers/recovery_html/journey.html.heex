@@ -83,14 +83,14 @@
         </.form>
         <a
           :if={@stage == :unavailable}
-          href={"/recovery?locale=" <> @locale}
+          href={"/recovery?locale=" <> @navigation_locale}
           class="text-design-body-sm underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-design-primary"
         >
           {text(@copy, "identity.recovery.request.action", @locale)}
         </a>
         <a
           :if={@stage == :completed}
-          href={"/login?locale=" <> @locale}
+          href={"/login?locale=" <> @navigation_locale}
           class="text-design-body-sm underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-design-primary"
         >
           {text(@copy, "shared.navigation.login", @locale)}
