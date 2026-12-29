@@ -33,6 +33,22 @@ defmodule NewYou.Learning.EditorTest do
     assert {:error, _} = Editor.change(course, ui, "editor-remove", %{"id" => topic["id"]})
   end
 
+  test "authors ungraded choices without a correct answer or feedback" do
+    course = Course.new()
+    topic = hd(hd(Course.lessons(course))["topics"])
+    params = %{"id" => topic["id"], "type" => "choice"}
+    assert {:ok, added, ui} = Editor.change(course, %{}, "editor-add", params)
+    fields = %{"id" => ui["selected"], "title" => "Cue", "body" => "Pick one", "options" => "A"}
+    assert {:error, :choice} = Editor.change(added, ui, "editor-save", fields)
+    fields = %{fields | "options" => " A\r\nB "}
+    assert {:ok, edited, _} = Editor.change(added, ui, "editor-save", fields)
+    choice = List.last(hd(hd(Course.lessons(edited))["topics"])["blocks"])
+    assert choice["options"] == ["A", "B"]
+    assert Course.ready_block?(choice)
+    refute Course.ready_block?(%{choice | "options" => ["A"]})
+    refute Course.ready_block?(%{choice | "options" => ["A", " "]})
+  end
+
   test "rejects unknown targets, malformed params and unsupported blocks" do
     course = Course.new()
 

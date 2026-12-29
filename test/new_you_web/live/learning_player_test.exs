@@ -94,6 +94,39 @@ defmodule NewYouWeb.LearningPlayerTest do
     assert html =~ "Complete the previous"
   end
 
+  test "a required personal choice restores the selection without quiz scores or grading" do
+    fields = assigns()
+
+    choice = %{
+      NewYou.Learning.Course.block("choice")
+      | "id" => "c",
+        "body" => "Reminder",
+        "options" => ["Note", "Alarm"]
+    }
+
+    lesson = put_in(fields.lesson, ["topics", Access.at(0), "blocks"], [choice])
+
+    fields = %{
+      fields
+      | lesson: lesson,
+        ui: %{},
+        attempt: Map.put(fields.attempt, "responses", %{"c" => "1"})
+    }
+
+    html = render_component(&LearningPlayer.player/1, fields)
+    doc = LazyHTML.from_fragment(html)
+
+    assert Enum.count(LazyHTML.query(doc, ~s(input[name="response[c]"][type=radio][required]))) ==
+             2
+
+    assert Enum.count(LazyHTML.query(doc, ~s(input[value="1"][checked]))) == 1
+    refute html =~ "Quiz score"
+    refute html =~ "Try again"
+    preview = render_component(&LearningPlayer.player/1, %{fields | preview: true, lang: "af"})
+    assert preview =~ "Kies een opsie"
+    assert Enum.count(LazyHTML.query(LazyHTML.from_fragment(preview), "fieldset[disabled]")) == 1
+  end
+
   test "table content appears once without pipe-separated source text" do
     fields = assigns()
     table = %{NewYou.Learning.Course.block("table") | "body" => "Day|Action\nOne|Read"}

@@ -1,7 +1,7 @@
 defmodule NewYou.Learning.Course do
   @moduledoc "Pure course authoring data and JSON interchange for the learning workspace."
 
-  @types ~w(text image video audio table quiz form reflection action submission download)
+  @types ~w(text image video audio table quiz choice form reflection action submission download)
   @modes ~w(free linear scheduled relative hybrid)
   @layouts ~w(reading video exercise)
 
@@ -103,13 +103,15 @@ defmodule NewYou.Learning.Course do
     present?(block["body"]) and
       case block["type"] do
         "form" ->
-          block["options"] != [] and Enum.all?(block["options"], &present?/1)
+          ready_options?(block["options"], 1)
+
+        "choice" ->
+          ready_options?(block["options"], 2)
 
         "quiz" ->
           options = block["options"]
 
-          length(options) >= 2 and block["answer"] < length(options) and
-            Enum.all?(options, &present?/1)
+          ready_options?(options, 2) and block["answer"] < length(options)
 
         media when media in ~w(image audio video download) ->
           block["url"] != ""
@@ -118,6 +120,9 @@ defmodule NewYou.Learning.Course do
           true
       end
   end
+
+  defp ready_options?(options, minimum),
+    do: length(options) >= minimum and Enum.all?(options, &present?/1)
 
   defp present?(text), do: String.trim(text) != ""
 

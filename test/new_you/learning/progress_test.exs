@@ -97,6 +97,33 @@ defmodule NewYou.Learning.ProgressTest do
     assert 100 == Progress.percent(e, finished)
   end
 
+  test "a choice requires one valid selection and never counts as a quiz", %{
+    ed: ed,
+    a: attempt,
+    first: lesson
+  } do
+    choice = %{Course.block("choice") | "body" => "Pick one", "options" => ["A", "B"]}
+    id = choice["id"]
+    ed = with_first_activity(ed, choice)
+    lesson_id = lesson["id"]
+    assert {:error, [^id]} = Progress.complete(ed, attempt, lesson_id, @today)
+
+    for invalid <- ["2", "-1", "01", %{"0" => "A"}] do
+      assert {:ok, draft} = Progress.update(ed, attempt, lesson_id, %{id => invalid}, @today)
+      refute Map.has_key?(draft["responses"], id)
+      stale = put_in(attempt, ["responses", id], invalid)
+      assert {:error, [^id]} = Progress.complete(ed, stale, lesson_id, @today)
+    end
+
+    for value <- ["0", "1"] do
+      assert {:ok, draft} = Progress.update(ed, attempt, lesson_id, %{id => value}, @today)
+      assert draft["responses"][id] == value
+      assert {:ok, _} = Progress.complete(ed, draft, lesson_id, @today)
+      first = hd(Course.lessons(ed["course"]))
+      assert %{total: 0, percent: 100} = Progress.score(ed["course"], first, draft["responses"])
+    end
+  end
+
   test "form fields save independently of completion and require a response to each prompt", %{
     ed: ed,
     a: a,

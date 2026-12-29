@@ -93,6 +93,18 @@ defmodule NewYouWeb.LearningOverviewTest do
     assert html =~ "Quiz"
   end
 
+  test "the catalog previews an ungraded choice in Afrikaans" do
+    html =
+      render_component(&LearningOverview.catalog/1, %{
+        assigns()
+        | lang: "af",
+          ui: %{"component" => "choice"}
+      })
+
+    assert html =~ "Enkelkeuse"
+    assert html =~ "Kies een"
+  end
+
   test "empty overview and Afrikaans labels are usable" do
     data = %{"courses" => [], "editions" => [], "attempts" => [], "people" => []}
     html = render_component(&LearningOverview.overview/1, %{assigns() | data: data, lang: "af"})

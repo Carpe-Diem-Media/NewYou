@@ -315,7 +315,11 @@ defmodule NewYouWeb.LearningPlayer do
         </legend>
         <label :for={{prompt, i} <- Enum.with_index(@block["options"])} class="learn-field">
           {prompt}
+          <%!-- An earlier autosave can arrive after focus has moved to the next field.
+                Initialise from the attempt on mount, then let the browser own the edit. --%>
           <input
+            id={"answer-#{@attempt["id"]}-#{@block["id"]}-#{i}"}
+            phx-update="ignore"
             type="text"
             name={"response[#{@block["id"]}][#{i}]"}
             maxlength="500"
@@ -325,15 +329,20 @@ defmodule NewYouWeb.LearningPlayer do
           />
         </label>
       </fieldset>
-      <fieldset :if={@block["type"] == "quiz"} disabled={@preview} class="learn-quiz">
-        <legend>{t(@lang, "Choose an answer", "Kies 'n antwoord")}</legend>
+      <fieldset :if={@block["type"] in ~w(quiz choice)} disabled={@preview} class="learn-quiz">
+        <legend>
+          {if @block["type"] == "choice",
+            do: t(@lang, "Choose one option", "Kies een opsie"),
+            else: t(@lang, "Choose an answer", "Kies 'n antwoord")}
+        </legend>
         <label :for={{option, index} <- Enum.with_index(@block["options"])} class="learn-choice"><input
           type="radio"
+          required={@block["type"] == "choice"}
           name={"response[#{@block["id"]}]"}
           value={index}
           checked={@value == Integer.to_string(index)}
         /> {option}</label>
-        <p :if={@incorrect} class="learn-error" role="alert">
+        <p :if={@incorrect && @block["type"] == "quiz"} class="learn-error" role="alert">
           {if @block["feedback"] == "",
             do: t(@lang, "Try again.", "Probeer weer."),
             else: @block["feedback"]}
@@ -344,6 +353,8 @@ defmodule NewYouWeb.LearningPlayer do
         "Your private response",
         "Jou privaat antwoord"
       )}<textarea
+        id={"reflection-#{@attempt["id"]}-#{@block["id"]}-#{@preview}"}
+        phx-update="ignore"
         name={"response[#{@block["id"]}]"}
         maxlength="2000"
         phx-debounce="350"

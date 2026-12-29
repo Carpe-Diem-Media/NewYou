@@ -14,6 +14,7 @@ defmodule NewYouWeb.LearningStudio do
     "audio" => {"Audio", "Klank"},
     "table" => {"Table", "Tabel"},
     "quiz" => {"Quiz", "Vasvra"},
+    "choice" => {"Single choice", "Enkelkeuse"},
     "form" => {"Form", "Vorm"},
     "reflection" => {"Reflection", "Besinning"},
     "action" => {"Action", "Aksie"},
@@ -44,6 +45,8 @@ defmodule NewYouWeb.LearningStudio do
     form:
       {"Enter instructions and at least one form field.",
        "Voer instruksies en minstens een vormveld in."},
+    choice:
+      {"Enter a prompt and at least two choices.", "Voer ’n opdrag en minstens twee keuses in."},
     quiz:
       {"Enter a question, at least two choices, a matching answer number and feedback.",
        "Voer ’n vraag, minstens twee keuses, die nommer van die regte antwoord en terugvoer in."},
@@ -488,12 +491,14 @@ defmodule NewYouWeb.LearningStudio do
       {t(@lang, "Required field labels, one per line", "Vereiste veldname, een per reël")}
       <textarea name="options" required rows="4">{@item["options"]}</textarea>
     </label>
-    <div :if={@item["type"] == "quiz"} class="learn-stack">
+    <div :if={@item["type"] in ~w(quiz choice)} class="learn-stack">
       <label class="learn-field">{t(@lang, "Choices, one per line", "Keuses, een per reël")}<textarea
         required
         name="options"
         rows="4"
       >{@item["options"]}</textarea></label>
+    </div>
+    <div :if={@item["type"] == "quiz"} class="learn-stack">
       <label class="learn-field">{t(@lang, "Correct choice number", "Nommer van die regte keuse")}<input
         required
         type="text"
@@ -516,6 +521,7 @@ defmodule NewYouWeb.LearningStudio do
     do:
       t(lang, "One row per line, separate columns with |", "Een ry per reël, skei kolomme met |")
 
+  defp body_label(lang, "choice"), do: t(lang, "Prompt", "Opdrag")
   defp body_label(lang, "quiz"), do: t(lang, "Question", "Vraag")
   defp body_label(lang, _), do: t(lang, "Content", "Inhoud")
 end

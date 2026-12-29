@@ -111,7 +111,7 @@ try {
   await checkLayout()
   await page.type("textarea[name=note]", "Practice reminder")
   await click(".learn-study-topic button")
-  await page.waitForFunction(() => document.querySelector(".learn-study-topic").innerText.includes("Mark incomplete"))
+  await wait('.learn-study-topic button[aria-pressed="true"]')
   await go("resources")
   await wait("#study-library button")
   assert.ok(await page.$eval("#study-library", el => el.innerText.includes("Practice reminder")))

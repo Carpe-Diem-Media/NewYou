@@ -80,15 +80,69 @@ defmodule NewYouWeb.LearningOperationsTest do
     view |> element("#learn-resume") |> render_click()
     view |> form("form[phx-change=study-note]", note: "A private test note") |> render_change()
     view |> element(".learn-study-topic button") |> render_click()
+    assert has_element?(view, ".learn-study-topic button[aria-pressed=true]")
     visit(view, "resources")
     assert has_element?(view, "#study-library", "A private test note")
     view |> element("#study-library button") |> render_click()
-    assert has_element?(view, ".learn-study-topic button", "Mark incomplete")
+    assert has_element?(view, ".learn-study-topic button[aria-pressed=true]")
+    view |> element(".learn-study-topic button") |> render_click()
+    assert has_element?(view, ".learn-study-topic button[aria-pressed=false]")
 
     for screen <- ~w(overview reports submissions enrolments) do
       visit(view, screen)
       refute render(view) =~ "A private test note"
     end
+  end
+
+  test "topic checks remain optional on completed lessons and persist when reopened", %{
+    conn: conn
+  } do
+    {:ok, view, _} = live(conn, "/dev/learn")
+    view |> element("#learn-resume") |> render_click()
+
+    html = render(view)
+    [_, lesson_id] = Regex.run(~r/name="lesson_id" value="([^"]+)"/, html)
+    [_, action_id] = Regex.run(~r/name="response\[([^\]]+)\]" value="yes"/, html)
+
+    assert has_element?(view, ".learn-study-topic button[aria-pressed=false]")
+    assert has_element?(view, ".learn-study-topic", "Optional")
+    assert has_element?(view, ".learn-study-topic", "does not affect lesson completion")
+
+    view
+    |> form("form[phx-submit=complete]", %{
+      "lesson_id" => lesson_id,
+      "response" => %{action_id => "yes"}
+    })
+    |> render_submit()
+
+    assert has_element?(
+             view,
+             "#learn-player .learn-path-step[aria-current=step]",
+             "Learn from a simple example"
+           )
+
+    view
+    |> element("#learn-player [phx-click=open]", "Choose one small action")
+    |> render_click()
+
+    assert has_element?(view, ".learn-path-step[aria-current=step] small", "Completed")
+    assert has_element?(view, ".learn-study-topic button[aria-pressed=false]")
+    assert has_element?(view, ".learn-study-topic button", "☐")
+    refute render(view) =~ "Activity not completed"
+
+    view |> element(".learn-study-topic button") |> render_click()
+    assert has_element?(view, ".learn-study-topic button[aria-pressed=true]")
+    assert has_element?(view, ".learn-study-topic button", "☑")
+
+    view
+    |> element("#learn-player [phx-click=open]", "Learn from a simple example")
+    |> render_click()
+
+    view
+    |> element("#learn-player [phx-click=open]", "Choose one small action")
+    |> render_click()
+
+    assert has_element?(view, ".learn-study-topic button[aria-pressed=true]")
   end
 
   test "pausing an edition closes its lesson in another tab, and restoring it preserves progress",

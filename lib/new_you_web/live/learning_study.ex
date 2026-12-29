@@ -25,18 +25,20 @@ defmodule NewYouWeb.LearningStudy do
   end
 
   def topic(assigns) do
+    checked = Study.topic_completed?(assigns.attempt, assigns.lesson["id"], assigns.topic["id"])
+
     assigns =
-      assign(
-        assigns,
-        :completed,
-        Study.topic_completed?(assigns.attempt, assigns.lesson["id"], assigns.topic["id"])
-      )
+      assign(assigns, checked: checked, hint_id: "study-topic-hint-#{assigns.topic["id"]}")
 
     ~H"""
     <div class="learn-study-topic">
-      <span>{if @completed,
-        do: Text.t(@lang, "Activity completed", "Aktiwiteit voltooi"),
-        else: Text.t(@lang, "Activity not completed", "Aktiwiteit nie voltooi nie")}</span>
+      <span id={@hint_id} class="learn-muted">
+        {Text.t(
+          @lang,
+          "Optional. This mark is just for you and does not affect lesson completion.",
+          "Opsioneel. Dié merk is net vir jou en beïnvloed nie jou lesvordering nie."
+        )}
+      </span>
       <button
         type="button"
         class="learn-secondary"
@@ -44,11 +46,12 @@ defmodule NewYouWeb.LearningStudy do
         phx-value-attempt_id={@attempt["id"]}
         phx-value-lesson_id={@lesson["id"]}
         phx-value-topic_id={@topic["id"]}
-        phx-value-completed={to_string(!@completed)}
+        phx-value-completed={to_string(!@checked)}
+        aria-pressed={to_string(@checked)}
+        aria-describedby={@hint_id}
       >
-        {if @completed,
-          do: Text.t(@lang, "Mark incomplete", "Merk as onvoltooid"),
-          else: Text.t(@lang, "Mark activity complete", "Merk aktiwiteit as voltooi")}
+        <span aria-hidden="true">{if @checked, do: "☑", else: "☐"}</span>
+        {Text.t(@lang, "Topic reviewed", "Onderwerp hersien")}
       </button>
     </div>
     """

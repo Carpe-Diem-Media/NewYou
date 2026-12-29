@@ -276,6 +276,14 @@ defmodule NewYou.Learning.Editor do
       else: {:error, :form}
   end
 
+  defp fields("blocks", %{"type" => "choice"} = block, %{"options" => options, "body" => body})
+       when is_binary(options) do
+    choices = options |> String.split("\n") |> Enum.map(&String.trim/1)
+    fields = %{"body" => body, "options" => choices}
+
+    if Course.ready_block?(Map.merge(block, fields)), do: {:ok, fields}, else: {:error, :choice}
+  end
+
   defp fields("blocks", %{"type" => "quiz"}, %{
          "options" => options,
          "answer" => answer,

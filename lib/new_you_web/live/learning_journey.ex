@@ -97,7 +97,7 @@ defmodule NewYouWeb.LearningJourney do
             "Alle kursusse"
           )} →</button>
         </div>
-        <.trail journey={@active} lessons={window(@active)} today={@today} lang={@lang} />
+        <.trail journey={@active} lessons={window(@active, @today)} today={@today} lang={@lang} />
         <button class="journey-path-link" phx-click="path" phx-value-edition={@active.edition["id"]}>{t(
           @lang,
           "See the full course path",
@@ -235,7 +235,24 @@ defmodule NewYouWeb.LearningJourney do
     """
   end
 
-  defp window(journey) do
+  defp window(%{course: %{"mode" => mode}} = journey, today)
+       when mode in ~w(scheduled relative hybrid) do
+    lessons = Enum.sort_by(journey.lessons, & &1["day"])
+    day = Date.diff(today, start_date(journey)) + 1
+
+    # Prefer the saved or catch-up step. Between releases, keep the last
+    # released lesson alongside the next opening, even with several per day.
+    first =
+      if journey.next do
+        Enum.find_index(lessons, &(&1["id"] == journey.next["id"]))
+      else
+        (Enum.find_index(lessons, &(&1["day"] > day)) || length(lessons)) - 1
+      end
+
+    Enum.slice(lessons, max(0, min(first, length(lessons) - 3)), 3)
+  end
+
+  defp window(journey, _today) do
     count = length(journey.lessons)
     index = if journey.next, do: lesson_number(journey, journey.next) - 1, else: count
     Enum.slice(journey.lessons, max(0, min(index - 1, count - 3)), 3)

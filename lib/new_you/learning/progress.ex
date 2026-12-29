@@ -107,7 +107,7 @@ defmodule NewYou.Learning.Progress do
     if accepted?(block, value), do: Map.put(answers, block["id"], value), else: answers
   end
 
-  defp accepted?(%{"type" => "quiz", "options" => options}, value),
+  defp accepted?(%{"type" => type, "options" => options}, value) when type in ~w(quiz choice),
     do: value in Enum.map(Enum.with_index(options), fn {_, i} -> Integer.to_string(i) end)
 
   defp accepted?(%{"type" => "form", "options" => labels}, values) when is_map(values) do
@@ -184,6 +184,8 @@ defmodule NewYou.Learning.Progress do
       _ -> {:error, :locked}
     end
   end
+
+  defp satisfied?(%{"type" => "choice"} = block, value), do: accepted?(block, value)
 
   defp satisfied?(%{"type" => "form"} = block, values) do
     accepted?(block, values) and Enum.all?(Map.values(values), &(String.trim(&1) != ""))

@@ -35,7 +35,12 @@ defmodule NewYou.Learning.ChallengeTest do
       assert length(quizzes) in 5..10
       assert Enum.all?(quizzes, &(&1["feedback"] != ""))
       assert Enum.all?(quizzes, &(&1["answer"] in 0..(length(&1["options"]) - 1)))
-      assert Enum.any?(blocks, &(&1["type"] == "form"))
+
+      choice_days =
+        for lesson <- lessons, %{"type" => "choice"} <- Progress.blocks(lesson), do: lesson["day"]
+
+      assert choice_days == [7, 16, 23, 34, 41, 47]
+      refute Enum.any?(blocks, &(&1["type"] == "form"))
       assert Enum.any?(blocks, &(&1["type"] == "table"))
       assert Enum.any?(blocks, &(&1["type"] == "reflection"))
       assert Enum.all?(blocks, &(String.trim(&1["body"]) != ""))
@@ -107,6 +112,7 @@ defmodule NewYou.Learning.ChallengeTest do
   end
 
   defp answer(%{"type" => "quiz", "answer" => answer}), do: to_string(answer)
+  defp answer(%{"type" => "choice"}), do: "1"
   defp answer(%{"type" => "action"}), do: "yes"
 
   defp answer(%{"type" => "form", "options" => options}),

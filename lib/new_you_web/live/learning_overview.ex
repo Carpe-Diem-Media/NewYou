@@ -13,6 +13,7 @@ defmodule NewYouWeb.LearningOverview do
     {"audio", "Audio", "Klank", "hero-speaker-wave"},
     {"table", "Table", "Tabel", "hero-table-cells"},
     {"quiz", "Quiz", "Vasvra", "hero-question-mark-circle"},
+    {"choice", "Single choice", "Enkelkeuse", "hero-list-bullet"},
     {"form", "Form", "Vorm", "hero-clipboard-document-list"},
     {"reflection", "Reflection", "Besinning", "hero-chat-bubble-left-right"},
     {"action", "Action", "Aksie", "hero-check-circle"},
@@ -296,6 +297,10 @@ defmodule NewYouWeb.LearningOverview do
           <strong>{t(@lang, "What did you notice today?", "Wat het jy vandag opgemerk?")}</strong><p>
             ○ {t(@lang, "A colour", "'n Kleur")}
           </p><p>○ {t(@lang, "A sound", "'n Klank")}</p>
+        <% "choice" -> %>
+          <strong>{t(@lang, "Choose one reminder", "Kies een herinnering")}</strong>
+          <p>○ {t(@lang, "A note", "'n Nota")}</p>
+          <p>○ {t(@lang, "An alarm", "'n Wekker")}</p>
         <% "form" -> %>
           <strong>{t(@lang, "Your plan", "Jou plan")}</strong><p>
             {t(@lang, "What would you like to try?", "Wat wil jy probeer?")}

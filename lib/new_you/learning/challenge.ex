@@ -128,7 +128,7 @@ defmodule NewYou.Learning.Challenge do
          "Kies een herinnering vir 'n taak wat jy wil onthou, of besluit dat jy nie een nodig het nie."},
       layout: "exercise",
       extra:
-        {:form, {"What kind of reminder fits?", "Watter soort herinnering pas?"},
+        {:choice, {"What kind of reminder fits?", "Watter soort herinnering pas?"},
          {"Choose an option that would be simple to notice in your usual day.",
           "Kies iets wat jy maklik in jou gewone dag sal raaksien."},
          [
@@ -266,7 +266,7 @@ defmodule NewYou.Learning.Challenge do
          "Koppel een klein taak aan 'n tyd of aktiwiteit wat reeds deel van jou dag is."},
       layout: "exercise",
       extra:
-        {:form, {"Which cue feels natural?", "Watter wenk voel natuurlik?"},
+        {:choice, {"Which cue feels natural?", "Watter wenk voel natuurlik?"},
          {"Pick the kind of cue you would be most likely to notice.",
           "Kies die soort wenk wat jy waarskynlik die maklikste sal raaksien."},
          [
@@ -380,7 +380,7 @@ defmodule NewYou.Learning.Challenge do
          "Noem een taak en maak 'n weergawe van twee minute wat steeds 'n nuttige begin is."},
       layout: "exercise",
       extra:
-        {:form, {"What could make it smaller?", "Hoe kan jy dit kleiner maak?"},
+        {:choice, {"What could make it smaller?", "Hoe kan jy dit kleiner maak?"},
          {"Choose one adjustment that would keep the first step simple.",
           "Kies een aanpassing wat die eerste stap eenvoudig sal hou."},
          [
@@ -558,7 +558,7 @@ defmodule NewYou.Learning.Challenge do
          "Kies een gewone taak wat gedeel kan word. Noem een deel wat jy iemand anders kan vra om te doen, as hulle bereid is."},
       layout: "exercise",
       extra:
-        {:form, {"What would make the hand-off clear?", "Wat sal die oordrag duidelik maak?"},
+        {:choice, {"What would make the hand-off clear?", "Wat sal die oordrag duidelik maak?"},
          {"Pick one detail that would help both people know what happens next.",
           "Kies een besonderheid wat albei mense sal help weet wat volgende gebeur."},
          [
@@ -671,7 +671,7 @@ defmodule NewYou.Learning.Challenge do
          "Kies een gewone besonderheid wat nuttig is om te onthou. Skryf net die deel neer wat jy gemaklik voel om te hou."},
       layout: "exercise",
       extra:
-        {:form, {"How would you like to keep the note?", "Hoe wil jy die nota hou?"},
+        {:choice, {"How would you like to keep the note?", "Hoe wil jy die nota hou?"},
          {"Choose a simple option that respects your preference for privacy.",
           "Kies 'n eenvoudige opsie wat jou voorkeur vir privaatheid respekteer."},
          [
@@ -773,7 +773,7 @@ defmodule NewYou.Learning.Challenge do
          "Kies een alledaagse roetine waaraan jy volgende week 'n bietjie aandag wil gee."},
       layout: "exercise",
       extra:
-        {:form, {"What will you focus on?", "Waarop sal jy fokus?"},
+        {:choice, {"What will you focus on?", "Waarop sal jy fokus?"},
          {"Choose one area that would make an ordinary day a little easier to organise.",
           "Kies een gebied wat 'n gewone dag makliker sal maak om te orden."},
          [
@@ -913,9 +913,9 @@ defmodule NewYou.Learning.Challenge do
     [block("reflection", localize(title, language), localize(body, language))]
   end
 
-  defp extra_blocks({:form, title, body, options}, language) do
+  defp extra_blocks({:choice, title, body, options}, language) do
     [
-      block("form", localize(title, language), localize(body, language))
+      block("choice", localize(title, language), localize(body, language))
       |> Map.put("options", Enum.map(options, &localize(&1, language)))
     ]
   end
