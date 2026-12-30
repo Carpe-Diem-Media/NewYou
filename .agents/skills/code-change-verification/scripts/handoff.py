@@ -174,14 +174,15 @@ def validate_ci(evidence, binding, *, application, deep, hex_audit):
                 f'missing or unsuccessful required check: {name}')
 
 
-def collect_ci(binding, paths, override):
+def collect_ci(binding, paths, override, *, witnessed_base=False):
     """Read hosted exact-head proof. ci_attestation checks logs and candidate tree.
 
     collect does not require or create approval. The reviewed_head argument only
     binds the candidate being inspected, before independent Master Gate review.
     """
     pr = discover_pr(binding['head'], override)
-    require(pr['base']['sha'] == binding['base'], 'stale local origin/main or PR base')
+    if not witnessed_base:
+        require(pr['base']['sha'] == binding['base'], 'stale local origin/main or PR base')
     runs = api(f'actions/workflows/foundation-integrity.yml/runs?event=pull_request&head_sha={binding["head"]}&per_page=100')
     require(runs.get('total_count', 101) <= 100, 'workflow list unavailable or truncated')
     matching = [r for r in runs.get('workflow_runs', [])
@@ -194,6 +195,10 @@ def collect_ci(binding, paths, override):
         evidence = ci_attestation.collect(pr['number'], binding['head'], run['id'], trust_mode='public-protected')
     except ci_attestation.AttestationError as exc:
         raise GateError(f'hosted candidate verification failed: {exc}') from exc
+    if witnessed_base:
+        # This exception applies only to the informational PR base snapshot,
+        # not named main/candidate parents or the local binding.
+        ci_attestation._check_reported_base(pr, binding['base'], evidence.get('named_ref_witnesses') is True)
     route = classify_changed_paths(paths, pr_number=pr['number'])
     validate_ci(evidence, binding, application=route['application_changes'],
                 deep=classify_deep_application_changes(paths), hex_audit=classify_hex_audit_changes(paths))
@@ -766,7 +771,9 @@ def main():
             try:
                 pr = discover_pr(binding['head'], args.pr)
                 hosted_verification.ordinary_paths(paths, pr['number'])
-                proof = collect_ci(binding, paths, pr['number'])['evidence']
+                changes = hosted_verification.change_modes(command('git', 'diff', '--raw', '--no-abbrev',
+                    '--no-renames', '-z', f'{binding["merge_base"]}..{binding["head"]}'), paths)
+                proof = collect_ci(binding, paths, pr['number'], witnessed_base=True)['evidence']
                 tracked = {}
                 for line in command('git', 'ls-tree', '-r', binding['head'], 'test').splitlines():
                     meta, path = line.split('\t', 1)
@@ -774,7 +781,7 @@ def main():
                     if kind == 'blob' and mode in ('100644', '100755'):
                         tracked[path] = blob
                 report = hosted_verification.finish(binding=binding, paths=paths, ticket=args.ticket,
-                    pr=pr, ci=proof, review_id=args.scope_review, api=api, blobs=tracked, fresh_binding=worktree)
+                    pr=pr, ci=proof, changes=changes, review_id=args.scope_review, api=api, blobs=tracked, fresh_binding=worktree)
             except (KeyError, TypeError, AttributeError, IndexError, OverflowError) as exc:
                 raise GateError('malformed hosted verification evidence; no handoff') from exc
             print(json.dumps(report, indent=2))

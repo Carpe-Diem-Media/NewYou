@@ -1,5 +1,6 @@
 """Deterministic handoff proofs. No network, OCR subscription, or database calls."""
 import copy
+from collections import Counter
 import importlib.util
 import json
 import os
@@ -1219,7 +1220,7 @@ class HostedFirstTests(unittest.TestCase):
         self.author = dict(login=gate.newyou_attest.AGENT_LOGIN, id=gate.newyou_attest.AGENT_ID)
         self.reviewer = dict(login=gate.newyou_attest.FOUNDER_LOGIN, id=gate.newyou_attest.FOUNDER_ID)
         self.repo = dict(id=self.hosted.REPO_ID, full_name=self.hosted.REPO)
-        self.pr = dict(number=71, user=self.author, draft=True, state="open", merge_commit_sha=self.candidate,
+        self.pr = dict(number=71, user=self.author, draft=True, state="open", merged=False, merge_commit_sha=self.candidate,
                        base=dict(sha=self.base, ref="main", repo=self.repo),
                        head=dict(sha=self.head, ref="well/71", repo=self.repo))
         self.facts = dict(head=self.head, base=self.base, candidate=self.candidate, tree=self.tree, run=701, attempt=1)
@@ -1256,18 +1257,20 @@ class HostedFirstTests(unittest.TestCase):
                            files={f:dict(blob=b,us=1) for f,b in self.files.items()},
                            shards=[dict(shard=n,job=self.jobs[f"Application CI / Test shard {n}"]["id"]) for n in range(1,9)])
         self.metadata = metadata
+        self.paths = [next(iter(self.files))]
+        self.changes = {self.paths[0]: {"mode":"100644", "blob":self.files[self.paths[0]], "action":"M"}}
 
     def scope_review(self, scope=None, review=None, run=None):
         row = dict(self.review if review is None else review, body=json.dumps(self.scope if scope is None else scope))
         return self.hosted.scope_review(row,self.pr,"WELL-71",self.facts,self.run if run is None else run)
 
-    def check_coverage(self, plan=None, report=None, events=None, requirements=None, metadata=None):
+    def check_coverage(self, plan=None, report=None, events=None, requirements=None, metadata=None, changes=None):
         raw = {"job.json":json.dumps(self.metadata if metadata is None else metadata).encode(),
                "plan.json":json.dumps(self.plan if plan is None else plan).encode(),
                "events.jsonl":"\n".join(json.dumps(r) for r in (self.events if events is None else events)).encode()}
         proof = {"report.json":json.dumps(self.report if report is None else report).encode()}
         return self.hosted.coverage(raw,proof,self.pr,self.ci,self.jobs,self.files,
-                                    self.requirements if requirements is None else requirements)
+                                    self.requirements if requirements is None else requirements, self.changes if changes is None else changes)
 
     def test_conservative_ordinary_scope_and_known_disposable_gap(self):
         self.assertEqual(self.hosted.ordinary_paths(["mix.lock"],71), (True,True))
@@ -1279,9 +1282,58 @@ class HostedFirstTests(unittest.TestCase):
                      "lib/new_you/identity/token.ex","lib/new_you/audit/record.ex",
                      "lib/new_you/local_config.ex","test/support/ci_exunit_formatter.ex",
                      "docs/development/knowledge/capability.schema.json","unknown.py",
+                     "docs/development/knowledge/identity.recovery.json",
+                     "docs/development/knowledge/programmes.studio_authority.json",
+                     "docs/development/knowledge/audit.example.json",
+                     "priv/repo/migrations/20261229183222_well558_receipts.exs",
+                     "priv/repo/migrations/20261229183311_well558_events.exs",
+                     "priv/repo/migrations/20261229182811_well558_programmes.exs",
+                     "priv/repo/migrations/20261229183005_well558_studio.exs",
+                     "priv/repo/migrations/20261230044322_well558_studio_rejections.exs",
+                     "priv/repo/migrations/20261230050000_unrelated_name.exs",
+                     "lib/new_you/commerce/README.md","lib/new_you/commerce/unknown.py",
+                     "test/assets/operations_search_test.mjs",
                      "lib/new_you/commerce/../programmes/one.ex",".tool-versions"):
             with self.subTest(path=path), self.assertRaises(ValueError):
                 self.hosted.ordinary_paths([path],71)
+
+
+    def test_raw_scope_rejects_symlink_gitlink_mode_change_and_deleted_test(self):
+        p = self.paths[0]
+        def raw(old="100644",new="100644",old_blob="a"*40,new_blob=None,status="M",path=p):
+            return f":{old} {new} {old_blob} {new_blob or self.files[p]} {status}\0{path}\0"
+        self.assertEqual(self.hosted.change_modes(raw(),[p]),self.changes)
+        for invalid in (raw(new="120000",status="T"), raw(old="120000",status="T"),
+                        raw(new="160000",status="T"),raw(old="100755"),raw(new="100755"),
+                        raw(new="000000",new_blob="0"*40,status="D"),raw(status="R100"),
+                        raw(path="unlisted"),raw()+raw()):
+            with self.subTest(raw_case=invalid[:21]),self.assertRaises(ValueError):
+                self.hosted.change_modes(invalid,[p])
+
+    def test_every_changed_test_must_be_present_even_if_mapped_other_test_is_covered(self):
+        absent_path="test/new_you/commerce/conditionally_missing_test.exs"
+        for changes in ({absent_path:dict(mode="100644",blob="e"*40,action="M")},
+                        {self.paths[0]:dict(mode="100644",blob="e"*40,action="M")},
+                        {self.paths[0]:dict(mode="000000",blob="0"*40,action="D")}):
+            with self.subTest(changes=changes),self.assertRaisesRegex(ValueError,"changed test absent"):
+                self.check_coverage(changes=changes)
+
+    def test_only_hosted_collector_can_accept_stale_informational_base_with_witness(self):
+        pr=dict(PR,base=dict(PR["base"],sha="e"*40))
+        paths=["test/new_you/commerce/quote_test.exs"]
+        run=dict(id=701,status="completed",conclusion="success",pull_requests=[dict(number=232)])
+        evidence=ci_evidence(*FOUNDATION_JOBS,*APPLICATION_JOBS)
+        with patch.object(gate,"discover_pr",return_value=pr), \
+             patch.object(gate,"api",return_value=dict(total_count=1,workflow_runs=[run])), \
+             patch.object(gate.ci_attestation,"collect",return_value=dict(evidence,named_ref_witnesses=True)):
+            with self.assertRaisesRegex(ValueError,"stale local origin"):
+                gate.collect_ci(BINDING,paths,232)
+            self.assertEqual(gate.collect_ci(BINDING,paths,232,witnessed_base=True)["pr"],232)
+        with patch.object(gate,"discover_pr",return_value=pr), \
+             patch.object(gate,"api",return_value=dict(total_count=1,workflow_runs=[run])), \
+             patch.object(gate.ci_attestation,"collect",return_value=evidence):
+            with self.assertRaisesRegex(ValueError,"base discrepancy"):
+                gate.collect_ci(BINDING,paths,232,witnessed_base=True)
 
     def test_independent_scope_is_exact_positive_not_generic_override(self):
         self.assertEqual(self.scope_review(),self.scope)
@@ -1403,12 +1455,135 @@ class HostedFirstTests(unittest.TestCase):
             with patch.dict(a[0],changes),self.assertRaises(ValueError):
                 self.hosted.run_artifacts(lambda _:items,self.pr,self.ci,self.jobs)
 
+
+    def test_complete_hosted_finish_provider_contract_and_final_drift(self):
+        import hashlib, io, zipfile
+        hosted=self.hosted
+        paths=[*self.paths,"mix.lock"]
+        changes=dict(self.changes,**{"mix.lock":{"mode":"100644","blob":"f"*40,"action":"M"}})
+        review=dict(self.review,body=json.dumps(self.scope))
+        # Match the established provider rules exactly, not a mocked PASS.
+        repository=dict(self.repo,private=False,visibility="public",default_branch="main")
+        branch=dict(name="main",protected=True)
+        pull_parameters=dict(allowed_merge_methods=["merge"],required_approving_review_count=1,
+            require_code_owner_review=True,dismiss_stale_reviews_on_push=True,require_last_push_approval=True,
+            required_review_thread_resolution=True)
+        rules=[dict(type="required_status_checks",parameters=dict(strict_required_status_checks_policy=True,
+                    required_status_checks=[dict(context="Foundation Integrity")])),
+               dict(type="non_fast_forward"),dict(type="deletion"),dict(type="pull_request",parameters=pull_parameters)]
+        ruleset=dict(id=24191860,source=hosted.REPO,source_type="Repository",target="branch",enforcement="active",
+                     current_user_can_bypass="never",bypass_actors=[],
+                     conditions=dict(ref_name=dict(include=["~DEFAULT_BRANCH"],exclude=[])),rules=rules)
+        effective=[dict(row,ruleset_id=24191860,ruleset_source=hosted.REPO,ruleset_source_type="Repository") for row in rules]
+        jobs=copy.deepcopy(self.jobs)
+        def steps(job,*labels):
+            if job not in jobs:
+                jobs[job]=dict(jobs[self.hosted.DISCOVERY],id=len(jobs)+100,name=job)
+            jobs[job]["steps"]=[dict(name=label,status="completed",conclusion="success") for label in labels]
+        steps(hosted.DISCOVERY,"Discover independent inventory and schedule files","Preserve declared inventory")
+        steps(hosted.COVERAGE,"Require complete and successful prerequisites","Verify independent inventory and publish measurements")
+        steps("Application CI / Static application checks","Run canonical static obligations")
+        steps("Application CI / mix check.deep","Run slower engineering gate")
+        steps("Hex security audit / Fresh Hex advisory and retirement audit","Audit committed lock with isolated pinned Hex")
+        for name,label in hosted.STEP_PROOFS:
+            if name not in jobs:
+                steps(name,label)
+        for n in range(1,9):
+            steps(f"Application CI / Test shard {n}","Run complete assigned files")
+        for name in ("Route CI lanes","Foundation Smoke","Foundation Integrity"):
+            steps(name,"actual provider step")
+        ci=dict(self.ci,repository=repository,ruleset=ruleset,effective_rules=effective,
+                jobs=[{k:row[k] for k in ("id","name","status","conclusion")} for row in jobs.values()])
+        artifacts=[]
+        archives={}
+        def artifact(label,payload,ident):
+            buffer=io.BytesIO()
+            with zipfile.ZipFile(buffer,"w") as archive:
+                for name,value in payload.items(): archive.writestr(name,value)
+            body=buffer.getvalue()
+            archives[ident]=body
+            artifacts.append(dict(id=ident,name=label+"-attempt-1",expired=False,size_in_bytes=len(body),
+                digest="sha256:"+hashlib.sha256(body).hexdigest(),created_at="2026-12-30T09:00:30Z",
+                workflow_run=dict(id=701,repository_id=hosted.REPO_ID,head_repository_id=hosted.REPO_ID,
+                                  head_sha=self.head,head_branch="well/71")))
+        artifact("application-evidence-plan",{"plan.json":json.dumps(self.plan),"job.json":json.dumps(self.metadata),
+                    "events.jsonl":"\n".join(json.dumps(row) for row in self.events)},11)
+        artifact("application-timings",{"report.json":json.dumps(self.report)},12)
+        # PR base.sha may be informationally stale, but named main/preview,
+        # ordered candidate parents and authentic same-attempt witnesses agree.
+        pr=dict(self.pr,base=dict(self.pr["base"],sha="e"*40))
+        signed=dict(sha=self.head,committer=self.author,commit=dict(tree=dict(sha=self.tree),
+                    verification=dict(verified=True,reason="valid")))
+        def execute(case="ok"):
+            seen=Counter()
+            def api(path):
+                seen[path]+=1
+                if path=="pulls/71": return pr
+                if path==f"commits/{self.head}": return signed
+                if path=="pulls/71/reviews/17":
+                    return dict(review,body="changed") if case=="review" and seen[path]>1 else review
+                if path=="pulls/71/reviews?per_page=100": return [review]
+                if path=="actions/runs/701":
+                    if case=="run" and seen[path]>1: return dict(self.run,run_attempt=2)
+                    return self.run
+                if path=="actions/runs/701/attempts/1/jobs?per_page=100":
+                    rows=copy.deepcopy(list(jobs.values()))
+                    if case=="deep":
+                        next(row for row in rows if row["name"]=="Application CI / mix check.deep")["steps"][0]["conclusion"]="skipped"
+                    if case=="audit":
+                        next(row for row in rows if row["name"].startswith("Hex security audit"))["steps"][0]["conclusion"]="skipped"
+                    return dict(total_count=len(rows),jobs=rows)
+                if path=="actions/runs/701/artifacts?per_page=100":
+                    rows=copy.deepcopy(artifacts)
+                    if case=="artifact" and seen[path]>1: rows[0]["digest"]="sha256:"+"0"*64
+                    return dict(total_count=len(rows),artifacts=rows)
+                if path.startswith("actions/workflows/foundation-integrity.yml/runs?"):
+                    return dict(total_count=1,workflow_runs=[dict(self.run,id=702) if case=="superseded" else self.run])
+                if path=="rulesets/24191860":
+                    return dict(ruleset,enforcement="disabled") if case=="rules" else ruleset
+                if path=="rules/branches/main": return effective
+                if path=="branches/main": return branch
+                if path=="git/ref/heads/main":
+                    return dict(ref="refs/heads/main",object=dict(type="commit",sha="f"*40 if case=="base" else self.base))
+                if path=="git/ref/heads/well/71": return dict(ref="refs/heads/well/71",object=dict(type="commit",sha=self.head))
+                if path=="commits/refs/pull/71/head": return dict(sha=self.head)
+                if path=="commits/refs/pull/71/merge": return dict(sha="f"*40 if case=="preview" else self.candidate)
+                raise AssertionError(path)
+            def native_api(path):
+                prefix=f"repos/{hosted.REPO}"
+                if path=="user": return self.author
+                if path==prefix: return repository
+                self.assertTrue(path.startswith(prefix+"/"))
+                return api(path[len(prefix)+1:])
+            def download(argv,**kwargs):
+                data=archives[int(argv[-1].split("/")[-2])]
+                return SimpleNamespace(stdout=data+b"x" if case=="digest" else data)
+            def fresh():
+                return (dict(self.binding,tree="e"*40),paths) if case=="source" else (self.binding,paths)
+            with patch.object(hosted.ci_attestation,"_api",side_effect=native_api), \
+                 patch.object(hosted.subprocess,"run",side_effect=download):
+                return hosted.finish(binding=self.binding,paths=paths,changes=changes,ticket="WELL-71",
+                    pr=pr,ci=dict(ci,named_ref_witnesses=case!="unwitnessed"),review_id=17,api=api,
+                    blobs=self.files,fresh_binding=fresh)
+        output=execute()
+        self.assertEqual(output["verification"],"HOSTED_VERIFIED")
+        self.assertEqual(output["local"],"NOT_RUN_BY_THIS_ROUTE")
+        self.assertEqual(output["binding"],self.facts)
+        self.assertEqual(output["coverage"]["tests"],8)
+        self.assertEqual(output["status"],"awaiting independent Master Gate")
+        self.assertFalse("requirements" in output)
+        for case in ("source","base","preview","run","review","rules","artifact","digest",
+                     "superseded","deep","audit","unwitnessed"):
+            with self.subTest(case=case),self.assertRaises(ValueError):
+                execute(case)
+
     def test_hosted_cli_path_does_not_read_or_write_local_state(self):
         paths=["test/new_you/commerce/item_1_test.exs"]
         with patch("sys.argv",["handoff","hosted-finish","--ticket","WELL-71","--scope-review","17"]), \
              patch.dict(os.environ,{"CI":"false","GITHUB_ACTIONS":"false"}), \
              patch.object(gate,"worktree",return_value=(self.binding,paths)), \
-             patch.object(gate,"command",side_effect=[str(Path.cwd()),f"100644 blob {self.files[paths[0]]}\t{paths[0]}"]), \
+             patch.object(gate,"command",side_effect=[str(Path.cwd()), f":100644 100644 {'a'*40} {self.files[paths[0]]} M\0{paths[0]}\0",
+                                                           f"100644 blob {self.files[paths[0]]}\t{paths[0]}"]), \
              patch.object(gate,"discover_pr",return_value=self.pr), \
              patch.object(gate,"collect_ci",return_value={"evidence":self.ci}), \
              patch.object(self.hosted,"finish",return_value={"verification":"HOSTED_VERIFIED","local":"NOT_RUN_BY_THIS_ROUTE"}) as finish, \

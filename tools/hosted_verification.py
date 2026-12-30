@@ -29,9 +29,16 @@ UUID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 MAX_ARTIFACT = 8 * 1024 * 1024
 # Ordinary paths only. A clean hosted check cannot authorize changes to its own
 # verifier, routing, toolchain, infrastructure, policy or committed-state proof.
-PREFIXES = ("lib/new_you/", "lib/new_you_web/", "test/new_you/", "test/new_you_web/",
-            "test/assets/", "assets/css/", "assets/js/", "priv/repo/migrations/",
-            "priv/gettext/")
+PREFIXES = {
+    "lib/new_you/": (".ex",), "lib/new_you_web/": (".ex", ".heex"),
+    "test/new_you/": ("_test.exs",), "test/new_you_web/": ("_test.exs",),
+    "assets/css/": (".css",), "assets/js/": (".js",), "priv/gettext/": (".po", ".pot"),
+}
+# All migration/resource-snapshot changes can affect committed-state proof and
+# stay local. Do not infer safety from filenames: WELL-558 includes separately
+# named receipts/events migrations, not only things named Studio.
+LOCAL_TOKEN = re.compile(r"(?:^|[/_.-])(?:studio|programme|programmes|identity|audit|privileged|security|campaign)(?:[/_.-]|$)", re.ASCII)
+REGULAR_MODES = {"100644", "100755"}
 LOCAL_PREFIXES = (
     "lib/new_you/programmes", "lib/new_you/identity", "lib/new_you/audit",
     "lib/new_you/local_config", "lib/new_you/application", "lib/new_you/repo",
@@ -42,6 +49,9 @@ LOCAL_PREFIXES = (
     "test/new_you/local_config", "test/new_you/bootstrap", "test/new_you/campaign_",
     "test/new_you/persistence", "test/new_you/proof", "test/new_you/security",
     "test/new_you_web/security",
+    "docs/development/knowledge/identity.", "docs/development/knowledge/programmes.",
+    "docs/development/knowledge/audit.", "docs/development/knowledge/proof.",
+    "lib/new_you/proof", "lib/new_you_web/fixture_webhook", "lib/new_you_web/paystack_test_webhook",
 )
 # Extra required coverage is admitted only through actual successful, narrowly
 # named steps of the unchanged, reviewed CI workflow; a job label alone cannot
@@ -86,13 +96,16 @@ def ordinary_paths(paths, pr_number):
             "unknown or duplicate hosted scope paths")
     for path in paths:
         require(isinstance(path, str) and path == str(PurePosixPath(path)) and
-                not path.startswith("/") and ".." not in PurePosixPath(path).parts,
+                not path.startswith("/") and ".." not in PurePosixPath(path).parts
+                and re.fullmatch(r"[a-z0-9_./-]+", path),
                 "invalid hosted scope path")
-        require(not path.startswith(LOCAL_PREFIXES), "scope requires local proof; consider affected committed-state contracts")
+        require(not path.startswith(LOCAL_PREFIXES) and not LOCAL_TOKEN.search(path),
+                "scope requires local proof; consider affected committed-state contracts")
         knowledge = (path != "docs/development/knowledge/capability.schema.json"
                      and bool(re.fullmatch(r"docs/development/knowledge/[a-z0-9_]+(?:\.[a-z0-9_]+)+\.json", path)))
-        require(path == "mix.lock" or knowledge or path.startswith(PREFIXES),
-                "scope outside ordinary CI-covered paths; use local verification")
+        require(path == "mix.lock" or knowledge or
+                any(path.startswith(prefix) and path.endswith(extensions) for prefix, extensions in PREFIXES.items()),
+                "scope outside ordinary CI-covered paths or file types; use local verification")
     route = classify_changed_paths(paths, pr_number=pr_number)
     require(route["application_changes"] is True, "ordinary hosted scope has no required Application CI")
     # Architecture rule and verifier changes are not accepted by this route.
@@ -101,6 +114,37 @@ def ordinary_paths(paths, pr_number):
     audit = classify_hex_audit_changes(paths)
     require("mix.lock" not in paths or (deep and audit), "dependency change lacks deep/audit routing")
     return deep, audit
+
+
+
+def change_modes(raw, paths):
+    """Read no-rename raw Git diff, reject unusual object modes and paths.
+
+    No path allowlist may accept an executable symlink, gitlink, mode-only
+    transition, or deleted test. Compare the complete raw path set with the
+    independently bound ordinary diff before requesting hosted CI.
+    """
+    require(isinstance(raw, str) and raw.endswith("\0"), "unavailable raw hosted change scope")
+    entries = raw[:-1].split("\0")
+    require(entries and len(entries) % 2 == 0, "malformed raw hosted change scope")
+    result = {}
+    for meta, path in zip(entries[::2], entries[1::2]):
+        match = re.fullmatch(r":([0-9]{6}) ([0-9]{6}) ([0-9a-f]{40}) ([0-9a-f]{40}) ([AMD])", meta)
+        require(match is not None and path not in result, "unknown mode/change or duplicate raw path")
+        before, after, old_blob, new_blob, action = match.groups()
+        require(before in REGULAR_MODES | {"000000"} and after in REGULAR_MODES | {"000000"}
+                and (before == "000000") == (old_blob == "0"*40)
+                and (after == "000000") == (new_blob == "0"*40),
+                "non-regular Git object in hosted scope")
+        require((action == "A" and before == "000000" and after in REGULAR_MODES)
+                or (action == "D" and before in REGULAR_MODES and after == "000000")
+                or (action == "M" and before == after and after in REGULAR_MODES and old_blob != new_blob),
+                "unsupported raw mode or unsupported change type")
+        require(not exunit_ci.test_file(path) or action != "D",
+                "deleted test cannot be proven by hosted discovery; use scoped local proof")
+        result[path] = {"mode": after, "blob": new_blob, "action": action}
+    require(set(result) == set(paths), "raw Git changes differ from candidate diff")
+    return result
 
 
 def exact_binding(binding, ci, pr):
@@ -272,7 +316,7 @@ def artifact_binding(pr, ci):
             "head_repository": REPO, "head_ref": pr["head"]["ref"], "run": ci["run_id"], "attempt": ci["run_attempt"]}
 
 
-def coverage(plan_bytes, report_bytes, pr, ci, jobs, tracked_blobs, requirements):
+def coverage(plan_bytes, report_bytes, pr, ci, jobs, tracked_blobs, requirements, changes):
     """Use the exact CI coverage verifier plus independent plan/report checks.
 
     The trusted unchanged coverage job validates every executed identity,
@@ -290,8 +334,8 @@ def coverage(plan_bytes, report_bytes, pr, ci, jobs, tracked_blobs, requirements
                 "coverage artifact candidate binding differs")
     require(metadata.get("runner") == jobs[DISCOVERY]["runner_name"], "discovery artifact runner differs")
     seed = plan.get("seed")
-    require(type(seed) is int and seed >= 0 and seed == metadata.get("seed") == report.get("seed")
-            and report.get("verdict") == "complete" and type(report.get("version")) is int
+    require(type(seed) is int and seed >= 0 and type(metadata.get("seed")) is int and type(report.get("seed")) is int
+            and seed == metadata["seed"] == report["seed"] and report.get("verdict") == "complete" and type(report.get("version")) is int
             and report["version"] == 1, "coverage is partial or uses different seed/schema")
     events = [decode(line) for line in plan_bytes["events.jsonl"].splitlines()]
     inventory, _, _ = exunit_ci.observe(events, "discover", seed)
@@ -307,6 +351,12 @@ def coverage(plan_bytes, report_bytes, pr, ci, jobs, tracked_blobs, requirements
             and isinstance(groups, list) and len(groups) == SHARDS and all(isinstance(g, list) and g for g in groups)
             and Counter(file for group in groups for file in group) == Counter(files.keys()),
             "missing or duplicated hosted file assignment or stale source blob")
+    # A mapped unrelated test cannot hide an edited test that never registered.
+    # Conditional/absent/deleted tests require explicit scoped local proof.
+    for path, change in changes.items():
+        if exunit_ci.test_file(path):
+            require(change["action"] != "D" and path in files and files[path] == change["blob"],
+                    "changed test absent from exact hosted discovery; local proof required")
     report_files = report["files"]
     require(isinstance(report_files, dict) and set(report_files) == set(files)
             and all(report_files[file]["blob"] == blob for file, blob in files.items())
@@ -334,11 +384,12 @@ def coverage(plan_bytes, report_bytes, pr, ci, jobs, tracked_blobs, requirements
             "criteria": len(requirements)}
 
 
-def finish(*, binding, paths, ticket, pr, ci, review_id, api, blobs, fresh_binding):
+def finish(*, binding, paths, changes, ticket, pr, ci, review_id, api, blobs, fresh_binding):
     """Read actual GitHub proof; never write or convert local evidence."""
     require(type(review_id) is int and review_id > 0, "exact independent hosted-scope review is required")
     newyou_attest.pr_account(ci_attestation._api("user"))
     deep, audit = ordinary_paths(paths, pr["number"])
+    require(set(changes) == set(paths), "raw Git scope missing or mismatched")
     facts = exact_binding(binding, ci, pr)
     author = signed_author(api, pr, binding)
     require(pr.get("draft") is True, "hosted author handoff requires an open draft")
@@ -365,15 +416,19 @@ def finish(*, binding, paths, ticket, pr, ci, review_id, api, blobs, fresh_bindi
                     "Audit committed lock with isolated pinned Hex")
     planner, report = run_artifacts(api, pr, ci, jobs)
     result = coverage(archive_data(planner, ("plan.json", "job.json", "events.jsonl")),
-                      archive_data(report, ("report.json",)), pr, ci, jobs, blobs, record["requirements"])
+                      archive_data(report, ("report.json",)), pr, ci, jobs, blobs, record["requirements"], changes)
     # Re-read exact identities after the artifact work. No cached verification
     # or caller-provided local approval can replace these current observations.
     fresh, fresh_paths = fresh_binding()
     require(fresh == binding and fresh_paths == paths, "local source or base changed during hosted verification")
     current = api(f'pulls/{pr["number"]}')
-    require(current["head"]["sha"] == facts["head"] and current["base"]["sha"] == facts["base"]
+    require(current["head"]["sha"] == facts["head"]
             and current["merge_commit_sha"] == facts["candidate"] and current["state"] == "open"
             and current.get("draft") is True, "open draft candidate changed during hosted verification")
+    # PR API's informational base can be stale. Only authenticated same-attempt
+    # named-ref witnesses (already required above) and the exact tested ordered
+    # current pair allow this. The named main/branch/preview are re-read below.
+    ci_attestation._check_reported_base(current, facts["base"], ci.get("named_ref_witnesses") is True)
     ci_attestation._verify_pr_refs(REPO, pr["number"], current, facts["head"], facts["base"],
                                   facts["candidate"], False, ci_attestation._source_identity(pr))
     final_run, _ = exact_run_jobs(api, current, ci)
