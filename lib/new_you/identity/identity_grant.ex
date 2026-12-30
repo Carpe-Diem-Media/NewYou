@@ -11,8 +11,9 @@ defmodule NewYou.Identity.IdentityGrant do
     table "identity_grants"
     repo NewYou.Repo
 
-    identity_wheres_to_sql one_active_assignment:
-                             "state = 'active' AND dispute_id IS NULL AND commercial_case_id IS NULL",
+    identity_wheres_to_sql one_active_programme: "state = 'active' AND programme_id IS NOT NULL",
+                           one_active_assignment:
+                             "state = 'active' AND dispute_id IS NULL AND commercial_case_id IS NULL AND programme_id IS NULL",
                            one_active_disclosure: "state = 'active' AND dispute_id IS NOT NULL",
                            one_active_commercial_scope:
                              "state = 'active' AND commercial_case_id IS NOT NULL"
@@ -20,11 +21,12 @@ defmodule NewYou.Identity.IdentityGrant do
     check_constraints do
       check_constraint :role, "identity_grants_role",
         check: """
-        role IN ('support', 'finance', 'audit_reader', 'finance_disclosure_approver', 'audit_access_approver', 'commercial_grant_approver', 'pricing', 'pricing_grant_approver', 'assessment_author', 'methodology_reviewer', 'content_reviewer', 'language_reviewer', 'editorial_reviewer', 'assessment_publisher')
+        role IN ('programme_author', 'programme_grant_approver', 'support', 'finance', 'audit_reader', 'finance_disclosure_approver', 'audit_access_approver', 'commercial_grant_approver', 'pricing', 'pricing_grant_approver', 'assessment_author', 'methodology_reviewer', 'content_reviewer', 'language_reviewer', 'editorial_reviewer', 'assessment_publisher')
         """
 
       check_constraint :scope, "identity_grants_scope",
         check: """
+        (programme_id IS NULL AND studio_decision_id IS NULL AND (
         (
           commercial_case_id IS NULL AND dispute_id IS NULL AND source_operation_id IS NULL AND approval_grant_id IS NULL
           AND (
@@ -60,6 +62,14 @@ defmodule NewYou.Identity.IdentityGrant do
           commercial_case_id IS NULL AND dispute_id IS NULL AND source_operation_id IS NULL
           AND ((role = 'pricing_grant_approver' AND scope IN ('approve_pricing_read', 'approve_pricing_draft', 'approve_pricing_approve', 'approve_pricing_allocation_approve', 'approve_pricing_withdraw') AND approval_grant_id IS NULL)
             OR (role = 'pricing' AND scope IN ('pricing_read', 'pricing_draft', 'pricing_approve', 'pricing_allocation_approve', 'pricing_withdraw') AND approval_grant_id IS NOT NULL))
+        )
+        )) OR (
+          programme_id IS NOT NULL AND target_account_id = subject_account_id
+          AND commercial_case_id IS NULL AND dispute_id IS NULL AND source_operation_id IS NULL
+          AND ((role = 'programme_grant_approver' AND scope IN ('approve', 'revoke')
+                AND approval_grant_id IS NULL AND studio_decision_id IS NULL)
+            OR (role = 'programme_author' AND scope = 'studio_authoring'
+                AND approval_grant_id IS NOT NULL AND studio_decision_id IS NOT NULL))
         )
         """
 
@@ -104,6 +114,26 @@ defmodule NewYou.Identity.IdentityGrant do
     end
 
     if Mix.env() == :test do
+      create :assign_programme do
+        public? false
+
+        accept [
+          :subject_account_id,
+          :target_account_id,
+          :approver_account_id,
+          :programme_id,
+          :approval_grant_id,
+          :studio_decision_id,
+          :starts_at,
+          :expires_at,
+          :role,
+          :scope
+        ]
+
+        change set_attribute(:reason_code, :security_review)
+        validate one_of(:role, [:programme_author, :programme_grant_approver])
+      end
+
       create :provision_fixture_assessment do
         public? false
 
@@ -268,6 +298,8 @@ defmodule NewYou.Identity.IdentityGrant do
       allow_nil? false
 
       constraints one_of: [
+                    :programme_author,
+                    :programme_grant_approver,
                     :support,
                     :finance,
                     :audit_reader,
@@ -291,6 +323,9 @@ defmodule NewYou.Identity.IdentityGrant do
       allow_nil? false
 
       constraints one_of: [
+                    :approve,
+                    :revoke,
+                    :studio_authoring,
                     :security_hold_restriction,
                     :security_hold_review,
                     :security_hold_release,
@@ -355,6 +390,9 @@ defmodule NewYou.Identity.IdentityGrant do
   end
 
   relationships do
+    belongs_to :programme, NewYou.Programmes.Programme, attribute_writable?: true
+    belongs_to :studio_decision, NewYou.Identity.StudioDecision, attribute_writable?: true
+
     belongs_to :subject, NewYou.Identity.Account do
       source_attribute :subject_account_id
       allow_nil? false
@@ -384,9 +422,18 @@ defmodule NewYou.Identity.IdentityGrant do
   end
 
   identities do
+    identity :one_active_programme, [:subject_account_id, :role, :scope, :programme_id],
+      where: expr(state == :active and not is_nil(programme_id))
+
+    identity :one_decision, [:studio_decision_id]
+
     identity :one_active_assignment,
              [:subject_account_id, :role, :scope, :target_account_id],
-             where: expr(state == :active and is_nil(dispute_id) and is_nil(commercial_case_id))
+             where:
+               expr(
+                 state == :active and is_nil(dispute_id) and is_nil(commercial_case_id) and
+                   is_nil(programme_id)
+               )
 
     identity :one_active_disclosure,
              [:subject_account_id, :role, :scope, :dispute_id, :source_operation_id],
