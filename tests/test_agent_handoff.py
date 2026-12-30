@@ -78,7 +78,7 @@ class HandoffTests(unittest.TestCase):
             with gate.parallel_admission.exclusive() as fd:
                 yield SimpleNamespace(fd=fd, begin=lambda *_a, **_k: None,
                                       complete=lambda **_k: None, expect_success=lambda: None,
-                                      environment=lambda **_k: dict(os.environ))
+                                      environment=lambda **_k: dict(os.environ), record_launch=lambda *_a: None)
         self.enterContext(patch.object(gate.full_verification_lease, 'acquire', side_effect=lease_fixture))
         self.enterContext(patch.object(gate.full_verification_lease, 'require_ordinary_shared'))
 
@@ -109,7 +109,7 @@ class HandoffTests(unittest.TestCase):
 
                 with patch.object(gate, 'ROOT', root), patch.object(gate, 'worktree', return_value=(BINDING, [])), \
                      patch.object(gate, 'verify_base'), patch.object(gate, 'run_disposable', side_effect=run), \
-                     patch.object(gate.subprocess, 'run', side_effect=asset), patch('builtins.print'):
+                     patch.object(gate, 'run_owned', side_effect=asset), patch('builtins.print'):
                     focused = 'mise exec -- devcore-project run test -- mix test test/new_you/local_config_test.exs:12'
                     if fail:
                         with self.assertRaisesRegex(gate.GateError, 'no tests started'):
@@ -217,7 +217,7 @@ class HandoffTests(unittest.TestCase):
                     return SimpleNamespace(returncode=0)
                 with self.subTest(report=report), patch.object(gate, 'ROOT', root), \
                      patch.object(gate, 'worktree', return_value=(BINDING, [])), \
-                     patch.object(gate.subprocess, 'run', side_effect=passed), \
+                     patch.object(gate, 'run_owned', side_effect=passed), \
                      patch('builtins.print'), self.assertRaisesRegex(gate.GateError, 'no tests'):
                     gate.local(root/'state.json', BINDING, [], ['python3 -m unittest tests.test_skipped -q'])
                 self.assertFalse((root/'state.json').exists())
@@ -254,7 +254,7 @@ class HandoffTests(unittest.TestCase):
                 return SimpleNamespace(returncode=0)
             with patch.object(gate, 'ROOT', root), \
                  patch.object(gate, 'worktree', return_value=(BINDING, [])), \
-                 patch.object(gate.subprocess, 'run', side_effect=passed), patch('builtins.print'):
+                 patch.object(gate, 'run_owned', side_effect=passed), patch('builtins.print'):
                 gate.local(root/'state.json', BINDING, [], ['python3 -m unittest tests.test_mixed -q'])
             saved = json.loads((root/'state.json').read_text())
             self.assertEqual([item['exit_code'] for item in saved['local']], [0, 0])
@@ -487,7 +487,7 @@ class HandoffTests(unittest.TestCase):
             path = Path(directory)/'state.json'
             with patch.object(gate, 'ROOT', Path(directory)), \
                  patch.object(gate, 'worktree', return_value=(BINDING, [])), \
-                 patch.object(gate.subprocess, 'run', return_value=SimpleNamespace(returncode=0)), \
+                 patch.object(gate, 'run_owned', return_value=SimpleNamespace(returncode=0)), \
                  patch('builtins.print'), self.assertRaisesRegex(gate.GateError, 'focused'):
                 gate.local(path, BINDING, [], ['true'])
             self.assertFalse(path.exists())
@@ -500,7 +500,7 @@ class HandoffTests(unittest.TestCase):
                 return SimpleNamespace(returncode=0)
             with patch.object(gate, 'ROOT', root), patch('builtins.print'), \
                  patch.object(gate, 'worktree', return_value=(BINDING, [])), \
-                 patch.object(gate.subprocess, 'run', side_effect=empty_run), \
+                 patch.object(gate, 'run_owned', side_effect=empty_run), \
                  self.assertRaisesRegex(gate.GateError, 'no tests'):
                 gate.local(root/'state.json', BINDING, [], ['python3 -m unittest tests.test_empty -q'])
             self.assertFalse((root/'state.json').exists())
@@ -525,7 +525,7 @@ class HandoffTests(unittest.TestCase):
                 return SimpleNamespace(returncode=0)
             with patch.object(gate, 'ROOT', root), patch('builtins.print'), \
                  patch.object(gate, 'worktree', return_value=(BINDING, [])), \
-                 patch.object(gate.subprocess, 'run', side_effect=passed) as invoke, \
+                 patch.object(gate, 'run_owned', side_effect=passed) as invoke, \
                  self.assertRaisesRegex(gate.GateError, 'focused'):
                 gate.local(root/'state.json', BINDING, [], [gate.shlex.join(argv)])
             invoke.assert_not_called()
@@ -561,7 +561,7 @@ class HandoffTests(unittest.TestCase):
                             ['test/inside_test.exs', '--dry-run'], ['test/inside_test.exs.bak']]:
                 with self.subTest(targets=targets), patch.object(gate, 'ROOT', root), \
                      patch.object(gate, 'worktree', return_value=(BINDING, [])), \
-                     patch.object(gate.subprocess, 'run', side_effect=passed) as invoke, \
+                     patch.object(gate, 'run_owned', side_effect=passed) as invoke, \
                      patch('builtins.print'), self.assertRaises(gate.GateError):
                     gate.local(root/'state.json', BINDING, [], [gate.shlex.join(prefix+targets)])
                 invoke.assert_not_called()
@@ -697,8 +697,11 @@ class HandoffTests(unittest.TestCase):
             self.assertIn('cleaned', output.read())
 
     def test_disposable_port_does_not_allow_unsafe_targets_or_parallel(self):
-        with tempfile.TemporaryDirectory() as directory, patch.object(gate.subprocess, 'run') as invoke:
-            for port, options, target in [(55433, {}, 'test/new_you/local_config_test.exs'),
+        with tempfile.TemporaryDirectory() as directory, patch.object(gate, 'run_owned') as invoke:
+            for port, options, target in [(5432, {}, 'test/new_you/local_config_test.exs'),
+                                          (55432, {}, 'test/new_you/local_config_test.exs'),
+                                          (55433, {}, 'test/new_you/local_config_test.exs'),
+                                          (55438, {}, 'test/new_you/local_config_test.exs'),
                                           (55434, {}, '--dry-run'),
                                           (55434, dict(verification='parallel', parallel_approved=True),
                                            'test/new_you/local_config_test.exs')]:
@@ -707,6 +710,39 @@ class HandoffTests(unittest.TestCase):
                                ['mise exec -- devcore-project run test -- mix test ' + target],
                                disposable_port=port, **options)
             invoke.assert_not_called()
+
+    def test_cli_refuses_protected_disposable_ports_before_git_or_evidence(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for port in (5432, 55432, 55433, 55438):
+                with (self.subTest(port=port),
+                      patch('sys.argv', ['handoff', 'local', '--disposable-port', str(port)]),
+                      patch.dict('os.environ', {'CI': 'false', 'GITHUB_ACTIONS': 'false'}),
+                      patch.object(gate, 'ROOT', root), patch('sys.stderr') as stderr,
+                      patch.object(gate, 'command') as command,
+                      patch.object(gate, 'worktree') as worktree,
+                      patch.object(Path, 'mkdir') as mkdir,
+                      patch.object(gate, 'private_output') as output,
+                      patch.object(gate, 'local') as local):
+                    self.assertEqual(gate.main(), 1)
+                    self.assertIn('select an unreserved serial disposable TEST port',
+                                  ''.join(call.args[0] for call in stderr.write.call_args_list))
+                    for untouched in (command, worktree, mkdir, output, local):
+                        untouched.assert_not_called()
+                    self.assertEqual(list(root.iterdir()), [])
+
+    def test_disposable_serial_accepts_eligible_ports(self):
+        focused = ["mise exec -- devcore-project run test -- mix test test/new_you/local_config_test.exs"]
+        with tempfile.TemporaryDirectory() as directory:
+            state = Path(directory) / "state.json"
+            for port in (55434, 55439):
+                with self.subTest(port=port), patch.object(gate, "run_local", return_value={}) as run:
+                    gate.local(state, BINDING, [], focused, disposable_port=port)
+                    run.assert_called_once()
+                    self.assertEqual(run.call_args.args[:7], (state, BINDING, [], focused, False, None, None))
+                    self.assertIsInstance(run.call_args.args[7].fd, int)
+                    self.assertEqual(run.call_args.args[8], port)
+                    self.assertEqual(run.call_args.kwargs, {"verification": "serial"})
 
     def test_serial_zero_exit_requires_a_complete_exunit_result(self):
         focused = "python3 -m unittest tests.test_devcore_verification"
@@ -724,7 +760,7 @@ class HandoffTests(unittest.TestCase):
 
                 with patch.object(gate, "ROOT", root), patch("builtins.print"), \
                      patch.object(gate, "worktree", return_value=(BINDING, [])), \
-                     patch.object(gate.subprocess, "run", side_effect=run):
+                     patch.object(gate, "run_owned", side_effect=run):
                     if summary == "Result: 2 passed\n":
                         gate.local(state, BINDING, [], [focused])
                         self.assertTrue(state.exists())
@@ -735,7 +771,7 @@ class HandoffTests(unittest.TestCase):
 
     def test_parallel_requires_approval_and_caps_workers_before_any_commands(self):
         focused = ["python3 -m unittest tests.test_devcore_verification"]
-        with tempfile.TemporaryDirectory() as directory, patch.object(gate.subprocess, "run") as invoke:
+        with tempfile.TemporaryDirectory() as directory, patch.object(gate, "run_owned") as invoke:
             state = Path(directory) / "state.json"
             with self.assertRaisesRegex(gate.GateError, "approve-parallel"):
                 gate.local(state, BINDING, [], focused, verification="parallel")
@@ -767,7 +803,7 @@ class HandoffTests(unittest.TestCase):
             with patch.object(gate.parallel_admission, "exclusive", return_value=nullcontext(7)), \
                  patch.object(gate.parallel_admission, "observe", side_effect=ValueError("swap-out exceeded")), \
                  patch.object(gate.local_verification, "executable", return_value="/reviewed/devcore-project"), \
-                 patch.object(gate.subprocess, "run") as invoke:
+                 patch.object(gate, "run_owned") as invoke:
                 with self.assertRaisesRegex(ValueError, "swap-out exceeded"):
                     gate.local(state, BINDING, [], focused, verification="parallel", parallel_approved=True)
                 invoke.assert_not_called()
@@ -779,7 +815,7 @@ class HandoffTests(unittest.TestCase):
         focused = ["python3 -m unittest tests.test_devcore_verification"]
         with tempfile.TemporaryDirectory() as directory, patch('builtins.print'):
             root = Path(directory)
-            def pass_focused(argv, *, cwd, stdout, stderr):
+            def pass_focused(argv, *, cwd, stdout, stderr, **options):
                 self.assertEqual(argv, focused[0].split())
                 stdout.write("Ran 1 test in 0.01s\n\nOK\n")
                 return SimpleNamespace(returncode=0)
@@ -791,7 +827,7 @@ class HandoffTests(unittest.TestCase):
                  patch.object(gate.parallel_admission, "preflight_age", return_value=0), \
                  patch.object(gate.parallel_admission, "recheck", side_effect=ValueError("pressure changed")), \
                  patch.object(gate.local_verification, "executable", return_value="/reviewed/devcore-project"), \
-                 patch.object(gate.subprocess, "run", side_effect=pass_focused) as invoke:
+                 patch.object(gate, "run_owned", side_effect=pass_focused) as invoke:
                 with self.assertRaisesRegex(ValueError, "pressure changed"):
                     gate.local(root/"state.json", BINDING, [], focused,
                                verification="parallel", parallel_approved=True)
@@ -905,7 +941,7 @@ class HandoffTests(unittest.TestCase):
                      patch.object(gate.local_verification, "evidence_directory", return_value=(execution, {})), \
                      patch.object(gate.local_verification, "response", return_value={}), \
                      patch.object(gate.local_verification, "validate_receipt", return_value={"workers": 2}), \
-                     patch.object(gate.subprocess, "run", side_effect=run):
+                     patch.object(gate, "run_owned", side_effect=run):
                     if failure:
                         with self.assertRaises(ValueError):
                             gate.local(state, BINDING, [], [focused], verification="parallel", parallel_approved=True)
@@ -980,7 +1016,7 @@ class HandoffTests(unittest.TestCase):
                      patch.object(gate.local_verification, "executable", return_value="/reviewed/devcore-project"), \
                      patch.object(gate.local_verification, "evidence_directory",
                                   side_effect=ValueError("stale evidence")), \
-                     patch.object(gate.subprocess, "run", side_effect=run) as invoke:
+                     patch.object(gate, "run_owned", side_effect=run) as invoke:
                     if case in ("one worker", "timeout"):
                         expected_error, message = gate.GateError, "verification deferred"
                     elif code:
@@ -1026,7 +1062,7 @@ class HandoffTests(unittest.TestCase):
                      patch.object(gate.local_verification, "evidence_directory", return_value=(execution, record)), \
                      patch.object(gate.local_verification, "response", return_value=verdict), \
                      patch.object(gate.local_verification, "validate_receipt", return_value={"workers": workers}) as validator, \
-                     patch.object(gate.subprocess, "run", side_effect=run):
+                     patch.object(gate, "run_owned", side_effect=run):
                     if workers not in ((2, 4) if adaptive else (1, 2)):
                         with self.assertRaisesRegex(gate.GateError, "approved worker"):
                             gate.local(state, BINDING, [], focused, verification="parallel", parallel_approved=True, four_or_two=adaptive)
@@ -1201,6 +1237,34 @@ if __name__ == '__main__':
 
 class FullLeaseHandoffFailureTests(unittest.TestCase):
     """Actual private journal, stubbed application commands; no live backend."""
+    def test_owned_process_records_exact_launch_and_guarded_effective_argv(self):
+        events = []
+        parent = SimpleNamespace(fd=7, row={"lease": "a"*32},
+                                 record_launch=lambda pid: events.append(("record", pid)))
+        argv = [*gate.TEST_MIX, "check"]
+        with patch.object(gate.subprocess, "Popen") as popen:
+            child = popen.return_value.__enter__.return_value
+            child.pid = 12345
+            def wait():
+                self.assertEqual(events, [("record", child.pid)])
+                return 0
+            child.wait.side_effect = wait
+            result = gate.run_owned(argv, lease=parent, env={}, pass_fds=(parent.fd,))
+        expected = gate.full_verification_lease.guarded_shared_command(argv)
+        self.assertEqual(result.args, expected)
+        self.assertEqual(result.returncode, 0)
+        self.assertEqual(popen.call_args.args, (expected,))
+        self.assertEqual(popen.call_args.kwargs["env"], {
+            gate.full_verification_lease.FD: "7", gate.full_verification_lease.LEASE: "a"*32})
+        self.assertEqual(popen.call_args.kwargs["pass_fds"], (7,))
+
+    def test_git_identity_commands_disable_optional_lock_writes(self):
+        with patch.object(gate.subprocess, "run", return_value=SimpleNamespace(stdout="")) as invoke:
+            gate.command("git", "status", "--porcelain")
+            self.assertEqual(invoke.call_args.kwargs["env"]["GIT_OPTIONAL_LOCKS"], "0")
+            gate.command("git", "rev-parse", "HEAD")
+            self.assertEqual(invoke.call_args.kwargs["env"]["GIT_OPTIONAL_LOCKS"], "0")
+
     def test_actual_cli_contends_before_any_evidence_directory_or_lock_mutation(self):
         for mode in ("serial", "parallel"):
             for existing in (False, True):
@@ -1253,7 +1317,7 @@ class FullLeaseHandoffFailureTests(unittest.TestCase):
                 if kind == "asset" or (kind == "focused" and argv[8] == "test") or (kind == "shared" and argv[-1] == "check"):
                     return SimpleNamespace(returncode=code)
                 return SimpleNamespace(returncode=0)
-            with patch.object(gate, "ROOT", root), patch("builtins.print"),                  patch.object(gate, "worktree", return_value=(binding, [])),                  patch.object(gate.parallel_admission, "state_directory", return_value=root/"lease"),                  patch.object(gate.full_verification_lease, "require_ordinary_shared"),                  patch.object(gate.local_verification, "supports_serial_tailwind", return_value=kind=="asset"),                  patch.object(gate.subprocess, "run", side_effect=run):
+            with patch.object(gate, "ROOT", root), patch("builtins.print"),                  patch.object(gate, "worktree", return_value=(binding, [])),                  patch.object(gate.parallel_admission, "state_directory", return_value=root/"lease"),                  patch.object(gate.full_verification_lease, "require_ordinary_shared"),                  patch.object(gate.local_verification, "supports_serial_tailwind", return_value=kind=="asset"),                  patch.object(gate, "run_owned", side_effect=run):
                 with self.assertRaises(gate.GateError):
                     gate.local(state, binding, [], [focus])
                 self.assertFalse(state.exists())
@@ -1280,7 +1344,7 @@ class FullLeaseHandoffFailureTests(unittest.TestCase):
             def run(argv, *, cwd, stdout, stderr, **options):
                 stdout.write("Result: 1 passed\n" if argv[0] == "mise" else "Ran 1 test in 0.01s\n\nOK\n")
                 return SimpleNamespace(returncode=0)
-            with patch.object(gate, "ROOT", root), patch("builtins.print"),                  patch.object(gate, "worktree", return_value=(BINDING, [])),                  patch.object(gate.parallel_admission, "state_directory", return_value=root/"lease"),                  patch.object(gate.full_verification_lease, "require_ordinary_shared"),                  patch.object(gate.local_verification, "supports_serial_tailwind", return_value=False),                  patch.object(gate.full_verification_lease, "surviving_children", side_effect=[[], [], [123]]),                  patch.object(gate.subprocess, "run", side_effect=run):
+            with patch.object(gate, "ROOT", root), patch("builtins.print"),                  patch.object(gate, "worktree", return_value=(BINDING, [])),                  patch.object(gate.parallel_admission, "state_directory", return_value=root/"lease"),                  patch.object(gate.full_verification_lease, "require_ordinary_shared"),                  patch.object(gate.local_verification, "supports_serial_tailwind", return_value=False),                  patch.object(gate.full_verification_lease, "surviving_children", side_effect=[[], [], [123]]),                  patch.object(gate, "run_owned", side_effect=run):
                 with self.assertRaisesRegex(gate.parallel_admission.AdmissionError, "no success receipt"):
                     gate.local(state, BINDING, [], ['python3 -m unittest tests.test_foundation_lane_routing'])
                 self.assertFalse(state.exists())

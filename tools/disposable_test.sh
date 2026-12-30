@@ -23,7 +23,7 @@ if ! [[ $port =~ ^[1-9][0-9]{3,4}$ ]] || (( port < 1024 || port > 65535 )); then
   die 'Specify a loopback port between 1024 and 65535.'
 fi
 case $port in
-  5432|55432|55433) die 'The selected port is reserved for existing PostgreSQL services.' ;;
+  5432|55432|55433|55438) die 'The selected port is reserved for existing PostgreSQL services.' ;;
 esac
 
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
@@ -56,14 +56,9 @@ case ${2:-} in
     done
     if [[ $target_found == false || $value_expected == true ]]; then broad=true; fi ;;
   do)
-    task_boundary=true
-    for word in "${@:3}"; do
-      if [[ $word == + ]]; then task_boundary=true; continue; fi
-      if [[ $task_boundary == true ]]; then
-        case ${word%,} in test|check|check.deep) broad=true ;; esac
-      fi
-      if [[ $word == *, ]]; then task_boundary=true; else task_boundary=false; fi
-    done ;;
+    # Compound grammar (including leading --app) cannot establish targeted
+    # standalone focus. Coordinate every Mix do invocation before any work.
+    broad=true ;;
 esac
 if [[ -v NEWYOU_FULL_LEASE_FD || -v NEWYOU_FULL_LEASE_ID || -v NEWYOU_FULL_LEASE_EXECUTION ]]; then
   managed=true

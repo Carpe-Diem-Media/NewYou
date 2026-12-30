@@ -57,6 +57,10 @@ def unique(pairs):
     return result
 
 
+def boot_identity():
+    return Path("/proc/sys/kernel/random/boot_id").read_text().strip()
+
+
 def identity(pid):
     try:
         proc = Path(f"/proc/{pid}")
@@ -64,7 +68,7 @@ def identity(pid):
             return None
         fields = (proc / "stat").read_text().rpartition(")")[2].split()
         if fields[0] != "Z":
-            return [Path("/proc/sys/kernel/random/boot_id").read_text().strip(), pid, fields[19]]
+            return [boot_identity(), pid, fields[19]]
     except (FileNotFoundError, ProcessLookupError):
         pass
     return None
@@ -105,7 +109,9 @@ def validate(row):
     op = row.get("operation")
     if op is not None:
         require(isinstance(op, dict) and identifier(op.get("id")) and op.get("kind") in KINDS
-                and op.get("phase") in PHASES, "invalid verification operation")
+                and op.get("phase") in PHASES
+                and (op.get("launch") is None or valid_identity(op["launch"]))
+                and type(op.get("processes_drained", False)) is bool, "invalid verification operation")
         if op["kind"] == "disposable":
             require(identifier(op.get("execution")) and type(op.get("port")) is int
                     and 1024 <= op["port"] <= 65535 and op.get("name") == "newyou-test-" + op["execution"]
@@ -202,14 +208,23 @@ def child_pids():
 
 def surviving_children():
     """The dedicated lease owner is a subreaper; reap only our exited children."""
-    survivors = []
-    for pid in child_pids():
-        try:
-            if os.waitpid(pid, os.WNOHANG)[0] == 0:
-                survivors.append(pid)
-        except ChildProcessError:
-            continue
-    return survivors
+    # Reaping one exiting parent can expose a previously unseen adopted
+    # child. A single snapshot is insufficient. Return as soon as any live
+    # child is seen, or require a fresh empty snapshot after reaping.
+    for _ in range(64):
+        pids = child_pids()
+        if not pids:
+            return []
+        survivors = []
+        for pid in pids:
+            try:
+                if os.waitpid(pid, os.WNOHANG)[0] == 0:
+                    survivors.append(pid)
+            except ChildProcessError as error:
+                raise admission.AdmissionError("verification child identity changed during reconciliation") from error
+        if survivors:
+            return survivors
+    raise admission.AdmissionError("verification child reconciliation did not stabilize")
 
 
 @contextmanager
@@ -245,12 +260,31 @@ class Lease:
         row = self.load()
         require(row["status"] == "active" and (row["operation"] is None or row["operation"]["phase"] == "clean"),
                 "previous full-verification operation is unresolved")
-        op = dict(id=uuid4().hex, kind=kind, phase="launch-intent")
+        op = dict(id=uuid4().hex, kind=kind, phase="launch-intent", launch=None, processes_drained=False)
         if kind == "disposable":
             op.update(execution=execution, name="newyou-test-" + execution, port=port, container=None, wrapper=None)
         row["operation"] = op
         save(self.root, row)
         return op
+
+    def record_launch(self, pid):
+        """Bind the actual spawned ordinary/parallel PID and birth when observable.
+
+        Intent already exists before Popen. An exited-before-observation or
+        interrupted launch remains unknown, never proof of absence.
+        Disposable wrapper claims bind its own exact identity instead; do not
+        race its journal transitions with a second writer.
+        """
+        row = self.load()
+        op = row["operation"]
+        require(op is not None and op["kind"] != "disposable" and op["phase"] == "launch-intent"
+                and op["launch"] is None, "invalid verification launch binding")
+        launch = identity(pid)
+        if launch is not None:
+            require(valid_identity(launch) and launch[1] == pid and launch[0] == row["owner"][0],
+                    "invalid verification launch identity")
+            op["launch"] = launch
+            save(self.root, row)
 
     def environment(self, *, disposable=False):
         env = dict(os.environ)
@@ -269,6 +303,8 @@ class Lease:
         row = self.load()
         op = row["operation"]
         require(op is not None, "no verification operation recorded")
+        require(op.get("launch") is None or identity(op["launch"][1]) != op["launch"],
+                "owned launch remains live")
         if disposable:
             require(op["kind"] == "disposable" and op["phase"] == "clean", "disposable cleanup not proven in full lease")
             require(not list(tagged(op["id"], (row["owner"], op.get("wrapper")))), "owned disposable subprocess still remains")
@@ -281,7 +317,14 @@ class Lease:
     def finish(self):
         row = self.load()
         op = row["operation"]
-        clean = not surviving_children() and (op is None or (op["phase"] == "clean" and not list(tagged(op["id"], (row["owner"], op.get("wrapper"))))))
+        drained = not surviving_children() and (op is None or (
+            (op.get("launch") is None or identity(op["launch"][1]) != op["launch"])
+            and not list(tagged(op["id"], (row["owner"], op.get("wrapper"), op.get("launch"))))))
+        if op is not None:
+            # Only the still-live dedicated supervisor may record authoritative
+            # descendant drain. A dead owner's later empty tag scan cannot.
+            op["processes_drained"] = drained
+        clean = drained and (op is None or op["phase"] == "clean")
         row["status"] = "clean" if clean else "quarantined"
         save(self.root, row)
         return clean
@@ -338,6 +381,42 @@ def require_ordinary_shared(checkout):
                 "managed shared TEST is not a full-verification backend; select disposable or ordinary TEST")
 
 
+
+def guarded_shared_command(argv):
+    """Run the same backend only after checking the actual Mise environment."""
+    expected = ["mise", "exec", "--", "devcore-project", "run", "test", "--", "mix"]
+    if argv[:len(expected)] != expected:
+        return argv
+    return [*argv[:3], "python3", "-m", "tools.full_verification_lease", "ordinary-shared", "--", *argv[3:]]
+
+
+def ordinary_shared(argv):
+    require(argv[:5] == ["devcore-project", "run", "test", "--", "mix"] and len(argv) > 5,
+            "unsupported ordinary shared TEST command")
+    # This internal helper is not a new standalone shared entrypoint.
+    # It must still hold the same live parent's actual descriptor/operation.
+    root = admission.state_directory()
+    try:
+        fd = int(os.environ[FD])
+        held_fd(root, fd)
+        row = read(root)
+        op = row.get("operation") if row is not None else None
+        require(fd >= 3 and row is not None and row["status"] == "active"
+                and row["mode"] in ("serial", "parallel") and row["lease"] == os.environ[LEASE]
+                and row["checkout"] == str(Path.cwd().resolve())
+                and op is not None and op["kind"] in ("shared", "focused")
+                and op["phase"] == "launch-intent" and op["id"] == os.environ[TAG]
+                and ancestor(row["owner"], os.getpid()), "ordinary shared command has no live full-verification lease")
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        raise admission.AdmissionError("ordinary shared command has no live full-verification lease") from error
+    # This process is already inside Mise's environment. Reject its actual
+    # effective overrides immediately before exec, without a shell reparse.
+    require_ordinary_shared(Path.cwd().resolve())
+    os.environ.pop(FD, None)
+    os.environ.pop(LEASE, None)
+    os.execvp(argv[0], argv)
+
+
 def targeted_test(args):
     """An explicit relative test file, with a small known option grammar."""
     files = 0
@@ -364,11 +443,10 @@ def broad_tasks(argv):
         return False
     if argv[1] == "test":
         return not targeted_test(argv[2:])
-    tasks = [argv[1]]
-    if argv[1] == "do":
-        tasks = [argv[2].removesuffix(",")] if len(argv) > 2 else []
-        tasks += [argv[i+1].removesuffix(",") for i, value in enumerate(argv[2:-1], 2) if value == "+" or value.endswith(",")]
-    return bool(set(tasks) & {"test", "check", "check.deep"})
+    # Mix do accepts option-leading/umbrella task syntax, and its grammar
+    # can reinterpret apparent argument boundaries. Treat every compound
+    # invocation as coordinated; only explicit single-task focus is exempt.
+    return argv[1] in {"do", "check", "check.deep"}
 
 
 def nested(root, execution, port):
@@ -540,15 +618,25 @@ def recover(expected, *, reviewed_drained, evidence_ref):
                 and identity(row["owner"][1]) != row["owner"], "lease is active, missing or no longer the reviewed lease")
         op = row["operation"]
         if op is not None:
-            require(not list(tagged(op["id"], (row["owner"], op.get("wrapper")))), "owned verification operation remains live")
+            require(not list(tagged(op["id"], (row["owner"], op.get("wrapper"), op.get("launch"))))
+                    and (op.get("launch") is None or identity(op["launch"][1]) != op["launch"]),
+                    "owned verification operation remains live")
             if op["kind"] == "disposable":
                 require(op.get("wrapper") is None or identity(op["wrapper"][1]) != op["wrapper"], "wrapper remains live")
                 prove_absent(op)
             elif op["kind"] == "parallel":
                 canonical_registry_clean(row)
-            # Other backends require reviewed identity/process/registry reconciliation
-            # before the operator supplies the exact confirmation. Never claim custody
-            # of a shared TEST DB or synthesize an upstream DevCore receipt.
+            else:
+                # Same-boot ordinary launch with no durable drain proof is
+                # fundamentally uncertain: a child may have dropped both tag
+                # and OFD before its supervisor died. An evidence string is not
+                # enough to reconstruct that process ancestry. A distinct boot
+                # rules out that process population; a live-owner drain record
+                # is the other authoritative process reconciliation path.
+                require(op.get("processes_drained") is True or boot_identity() != row["owner"][0],
+                        "ordinary launch lacks authoritative same-boot process drain proof")
+            # The reviewed assertion also attests to underlying backend drain;
+            # never claim custody of shared TEST or synthesize a DevCore receipt.
             op["phase"] = "clean"
         row["status"] = "clean"
         row["recovered"] = {"reviewed_drained": expected, "evidence": evidence_ref}
@@ -557,6 +645,9 @@ def recover(expected, *, reviewed_drained, evidence_ref):
 
 def main(argv):
     try:
+        if argv[0] == "ordinary-shared" and len(argv) > 2 and argv[1] == "--":
+            ordinary_shared(argv[2:])
+            return 0
         if argv[0] == "direct" and argv[3] == "--":
             return direct(int(argv[1]), argv[2], argv[4:])
         if argv[0] == "recover" and len(argv) == 6 and argv[2] == "--reviewed-drained" and argv[4] == "--evidence":

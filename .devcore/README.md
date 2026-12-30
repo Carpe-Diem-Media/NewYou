@@ -23,7 +23,7 @@ Never print or commit credentials or rendered environment files. Do not start, s
 
 ## Disposable TEST on demand
 
-Use ordinary DevCore TEST unless a proof needs an independently owned database. For that case, choose a free loopback port other than the reserved PostgreSQL ports and run from the checkout:
+Use ordinary DevCore TEST unless a proof needs an independently owned database. For that case, choose a free loopback port other than the reserved PostgreSQL ports 5432, 55432, 55433 and 55438. Port 55438 belongs to the owner-pinned campaign DEV allocation even when unbound. Run from the checkout:
 
 ```sh
 bash tools/disposable_test.sh 55434 -- mix test test/new_you/local_config_test.exs
@@ -58,7 +58,7 @@ explicit parallel profiles take the same owner-private, user-wide
 Serial remains the default and does not run parallel pressure admission.
 The documented direct disposable `mix check`, `mix check.deep` and
 `mix do check + check.deep` paths, unscoped or ambiguous `mix test`,
-and `mix do` chains containing a test also join this lease before port probing,
+and every compound `mix do` invocation also join this lease before port probing,
 database creation or commands. A nested canonical disposable wrapper keeps
 the actual inherited lock descriptor and matching operation/candidate binding;
 it never reacquires or unlocks its parent's lease. Ordinary standalone focused
@@ -69,15 +69,17 @@ and `check.deep` commands are backends of canonical handoff, not independent
 full-proof entrypoints. Canonical shared verification and ordinary Mix focus
 inside a handoff require the reviewed tracked legacy TEST configuration.
 Managed/nested slot mode or an alternate project configuration has a different
-authoritative cleanup contract and is not accepted as a full backend; choose
-disposable TEST or the ordinary configuration. Standalone focused managed
+authoritative cleanup contract and is not accepted as a full backend. The
+backend guard also checks the actual environment inside Mise immediately before
+DevCore execution; choose disposable TEST or the ordinary configuration. Standalone focused managed
 development is unaffected. Hosted CI and arbitrary nonconsenting shell commands
 are outside this cooperative local lease; no guarantee is made for old
 checkout executors or raw commands that do not participate.
 
 An owner-private, atomically persisted full-lease journal records an intent
-before each launch, including exact disposable execution/name/port before
-Docker creation and the returned full ID when known. A child inherits the
+before each launch, recording the actual ordinary child boot/PID/birth when
+observable. Disposable operations record execution/name/port before Docker
+creation and the returned full ID when known. A child inherits the
 same open-file-description lock so closing the parent descriptor cannot
 release a running child. Dedicated Linux child supervision also checks
 for descendants that drop inherited markers or descriptors. Unreadable
@@ -103,7 +105,13 @@ python3 -m tools.full_verification_lease recover LEASE_ID --reviewed-drained LEA
 ```
 
 The repeated exact ID and reference attest to independently reviewed drain
-and absence, not a way to waive them. Keep the journal quarantined if owner,
+and absence, not a way to waive them. For an interrupted ordinary or asset
+launch, same-boot recovery additionally requires a durable descendant-drain
+record from the original live supervisor. If the supervisor died before it
+could prove drain, require a distinct boot; an empty marker scan or free-form
+reference cannot disprove unknown markerless descendants. This is conservative
+by design, and independently reviewed backend drain is still required. Keep
+the journal quarantined if owner,
 allocation, Docker request outcome or resource absence is uncertain. Do not
 remove the lock or journal manually. The receipt remains separate from
 recovery, and no parallel default or profile activation follows from this

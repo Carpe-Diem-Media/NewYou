@@ -115,6 +115,132 @@ class FullVerificationLeaseTests(unittest.TestCase):
             with self.assertRaisesRegex(admission.AdmissionError, "managed shared"):
                 lease.require_ordinary_shared(self.scratch)
 
+    def test_effective_mise_environment_guard_refuses_managed_and_alternate_before_backend(self):
+        # Pure fake Mise/DevCore executables: no shared database, no real tool.
+        for mode in ("ordinary", "managed", "alternate"):
+            with self.subTest(mode=mode):
+                scratch = self.scratch / mode
+                scratch.mkdir()
+                state = scratch / "lease-state"
+                shim = scratch / "python3"
+                shim.write_text(f"#!{sys.executable}\n" + f"""import os,sys
+from pathlib import Path
+sys.path.insert(0,os.getcwd())
+from tools import full_verification_lease, parallel_admission
+parallel_admission.state_directory=lambda: Path({str(state)!r})
+assert sys.argv[1:3] == ['-m','tools.full_verification_lease']
+raise SystemExit(full_verification_lease.main(sys.argv[3:]))
+""")
+                shim.chmod(0o700)
+                mise = scratch / "mise"
+                mise.write_text("""#!/bin/sh
+[ "$1" = exec ] && [ "$2" = -- ] || exit 97
+shift 2
+case $FAKE_MISE_MODE in
+  managed) export DEVCORE_SLOT_JOB=synthetic ;;
+  alternate) export DEVCORE_PROJECT_CONF="$FAKE_ALTERNATE" ;;
+esac
+exec "$@"
+""")
+                mise.chmod(0o700)
+                backend = scratch / "devcore-project"
+                marker = scratch / "backend-invoked"
+                backend.write_text('#!/bin/sh\nprintf called > "$FAKE_BACKEND_MARKER"\n')
+                backend.chmod(0o700)
+                alternate = scratch / "alternate.conf"
+                alternate.write_text("SLOT_POOL=managed\n")
+                argv = ["mise","exec","--","devcore-project","run","test","--","mix","check"]
+                actual = lease.guarded_shared_command(argv)
+                self.assertEqual(actual[:3], argv[:3])
+                env = {key: value for key, value in os.environ.items()
+                       if not key.startswith("DEVCORE_SLOT_") and key != "DEVCORE_PROJECT_CONF"}
+                env.update(PATH=str(scratch)+os.pathsep+env["PATH"], FAKE_MISE_MODE=mode,
+                           FAKE_ALTERNATE=str(alternate), FAKE_BACKEND_MARKER=str(marker))
+                with patch.dict(os.environ, env, clear=True), patch.object(admission, "state_directory", return_value=state):
+                    with lease.acquire("serial", BINDING, ROOT) as current:
+                        # Outer environment is ordinary in all cases; only Mise
+                        # introduces the unsupported actual child environment.
+                        lease.require_ordinary_shared(ROOT)
+                        current.begin("shared")
+                        effective_env = current.environment()
+                        effective_env.update({lease.FD: str(current.fd), lease.LEASE: current.row["lease"]})
+                        with subprocess.Popen(actual, cwd=ROOT, env=effective_env, pass_fds=(current.fd,),
+                                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) as child:
+                            current.record_launch(child.pid)
+                            _stdout, errors = child.communicate(timeout=10)
+                        if mode == "ordinary":
+                            self.assertEqual(child.returncode, 0, errors)
+                            self.assertTrue(marker.exists())
+                            current.complete()
+                        else:
+                            self.assertNotEqual(child.returncode, 0)
+                            self.assertIn("managed nested" if mode == "managed" else "alternate", errors)
+                            self.assertFalse(marker.exists())
+                    row = lease.read(state)
+                    self.assertEqual(row["status"], "clean" if mode == "ordinary" else "quarantined")
+                    if mode != "ordinary":
+                        self.assertTrue(row["operation"]["processes_drained"])
+                # No inherited lease: internal ordinary guard is not a raw route.
+                if mode == "ordinary":
+                    marker.unlink()
+                    result = subprocess.run(actual, cwd=ROOT, env=env, capture_output=True, text=True, timeout=10)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertFalse(marker.exists())
+
+    def test_reap_rescans_for_adopted_descendants_and_fails_on_uncertainty(self):
+        # Deterministic adoption race: an exiting direct child can leave a
+        # previously invisible markerless descendant adopted by our subreaper.
+        with patch.object(lease, "child_pids", side_effect=[[11], [12]]), \
+             patch.object(lease.os, "waitpid", side_effect=[(11, 0), (0, 0)]) as wait:
+            self.assertEqual(lease.surviving_children(), [12])
+            self.assertEqual([call.args[0] for call in wait.call_args_list], [11, 12])
+        with patch.object(lease, "child_pids", side_effect=[[11], [12], []]), \
+             patch.object(lease.os, "waitpid", side_effect=[(11, 0), (12, 0)]):
+            self.assertEqual(lease.surviving_children(), [])
+        with patch.object(lease, "child_pids", return_value=[11]), \
+             patch.object(lease.os, "waitpid", side_effect=ChildProcessError):
+            with self.assertRaisesRegex(admission.AdmissionError, "identity changed"):
+                lease.surviving_children()
+
+    def test_unknown_ordinary_same_boot_drain_requires_authoritative_proof(self):
+        for mode in ("owner-drained", "owner-dead"):
+            with self.subTest(mode=mode):
+                state = self.scratch / mode
+                with patch.object(admission, "state_directory", return_value=state):
+                    with lease.acquire("serial", BINDING) as current:
+                        current.begin("shared")
+                        boot = current.row["owner"][0]
+                        launch = [boot, 48123, "7"]
+                        with patch.object(lease, "identity", return_value=launch):
+                            current.record_launch(launch[1])
+                        self.assertEqual(lease.read(state)["operation"]["launch"], launch)
+                        expected = current.row["lease"]
+                    row = lease.read(state)
+                    self.assertTrue(row["operation"]["processes_drained"])
+                    self.assertEqual(row["status"], "quarantined")
+                    if mode == "owner-dead":
+                        # Simulate durable intent before original supervisor
+                        # death: no completed authoritative drain was written.
+                        row["status"] = "active"
+                        row["operation"]["processes_drained"] = False
+                        lease.save(state, row)
+                    with patch.object(lease, "identity", return_value=None), \
+                         patch.object(lease, "tagged", return_value=[]), \
+                         patch.object(lease, "boot_identity", return_value=boot):
+                        if mode == "owner-dead":
+                            with self.assertRaisesRegex(admission.AdmissionError, "same-boot process drain"):
+                                lease.recover(expected, reviewed_drained=expected, evidence_ref="reviewed reference")
+                            self.assertEqual(lease.read(state)["status"], "active")
+                        else:
+                            lease.recover(expected, reviewed_drained=expected, evidence_ref="reviewed reference")
+                            self.assertEqual(lease.read(state)["status"], "clean")
+                    if mode == "owner-dead":
+                        with patch.object(lease, "identity", return_value=None), \
+                             patch.object(lease, "tagged", return_value=[]), \
+                             patch.object(lease, "boot_identity", return_value="distinct-boot"):
+                            lease.recover(expected, reviewed_drained=expected, evidence_ref="reviewed after reboot")
+                        self.assertEqual(lease.read(state)["status"], "clean")
+
     def test_failed_command_cannot_publish_clean_even_without_tagged_process(self):
         with lease.acquire("serial", BINDING) as current:
             current.begin("shared")
@@ -141,10 +267,12 @@ class FullVerificationLeaseTests(unittest.TestCase):
         for args in (["mix", "check"], ["mix", "check.deep"], ["mix", "do", "check", "+", "check.deep"],
                      ["mix", "do", "format,", "check.deep"], ["mix", "test"], ["mix", "test", "--seed", "7"],
                      ["mix", "test", "check"], ["mix", "do", "test", "+", "format"],
-                     ["mix", "test", "test/../other_test.exs"], ["mix", "test", "test/focus_test.exs", "--unknown"]):
+                     ["mix", "test", "test/../other_test.exs"], ["mix", "test", "test/focus_test.exs", "--unknown"],
+                     ["mix", "do", "--app", "synthetic", "test"], ["mix", "do", "--unknown", "check"],
+                     ["mix", "do", "format", "+", "compile"]):
             self.assertTrue(lease.broad_tasks(args), args)
         for args in (["mix", "test", "test/focus_test.exs"], ["mix", "check.architecture"],
-                     ["mix", "test", "test/focus_test.exs:9", "--seed", "123"], ["mix", "do", "format", "+", "compile"]):
+                     ["mix", "test", "test/focus_test.exs:9", "--seed", "123"]):
             self.assertFalse(lease.broad_tasks(args), args)
 
     def test_unknown_create_preserves_quarantine_and_requires_reviewed_drained_exact_absence(self):
@@ -208,6 +336,7 @@ admission.state_directory=lambda: Path(sys.argv[1])
 with lease.acquire('serial',dict(head='a'*40,tree='b'*40,base='c'*40,merge_base='d'*40)) as current:
     current.begin('shared')
     child=subprocess.Popen([sys.executable,'-c','import time; time.sleep(60)'],pass_fds=(current.fd,))
+    current.record_launch(child.pid)
     print(child.pid,flush=True)
     sys.stdin.read()
 """
@@ -217,7 +346,9 @@ with lease.acquire('serial',dict(head='a'*40,tree='b'*40,base='c'*40,merge_base=
         try:
             child = int(parent.stdout.readline().strip())
             child_fd = os.pidfd_open(child)
+            self.assertEqual(lease.read(self.state)["operation"]["launch"], lease.identity(child))
             parent.kill(); parent.wait(timeout=5)
+            self.assertFalse(lease.read(self.state)["operation"]["processes_drained"])
             with self.assertRaises(admission.AdmissionError):
                 with admission.exclusive():
                     self.fail("dead parent released the running child descriptor")

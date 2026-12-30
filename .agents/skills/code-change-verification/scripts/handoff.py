@@ -54,8 +54,9 @@ def require(condition, message):
 def command(*args, timeout=60):
     """Execute argv without a shell. Never include captured diagnostics in errors."""
     try:
+        options = {"env": {**os.environ, "GIT_OPTIONAL_LOCKS": "0"}} if args[0] == 'git' else {}
         return subprocess.run(args, cwd=ROOT, check=True, capture_output=True,
-                              text=True, timeout=timeout).stdout.strip()
+                              text=True, timeout=timeout, **options).stdout.strip()
     except (OSError, subprocess.SubprocessError) as exc:
         raise GateError(f'{args[0]} failed or unavailable; no evidence accepted') from exc
 
@@ -141,6 +142,10 @@ def require_local(state, binding):
             'local verification failed or is missing')
     for result in results:
         argv = result.get('command', [])
+        effective = full_verification_lease.guarded_shared_command(argv)
+        if effective != argv or 'effective_command' in result:
+            require(result.get('effective_command') == effective,
+                    'missing or invalid effective shared TEST command evidence')
         if argv[:2] == DISPOSABLE or 'disposable' in result:
             require(argv[:2] == DISPOSABLE and result.get('disposable') == disposable_evidence(argv, Path(result['log'])),
                     'invalid disposable allocation receipt')
@@ -446,6 +451,19 @@ def focused_kind(argv):
     raise GateError('unsupported focused command; use ticket-scoped unittest or Mise/DevCore mix test')
 
 
+def run_owned(argv, *, lease, **options):
+    """Record actual child identity before waiting; intent was durable before Popen."""
+    effective = full_verification_lease.guarded_shared_command(argv)
+    if effective != argv:
+        # The internal effective-environment guard must verify the actual
+        # inherited OFD. Its environment-only binding is removed before exec.
+        options["env"].update({full_verification_lease.FD: str(lease.fd),
+                               full_verification_lease.LEASE: lease.row["lease"]})
+    with subprocess.Popen(effective, **options) as child:
+        lease.record_launch(child.pid)
+        return subprocess.CompletedProcess(effective, child.wait())
+
+
 def run_disposable(argv, output, **options):
     # Raising inside Popen can lose the handle after the new session starts.
     # Latch both signals until we own the child and throughout its EXIT trap.
@@ -482,13 +500,19 @@ def run_disposable(argv, output, **options):
     return process.returncode
 
 
+def validate_disposable_port(verification, disposable_port):
+    """Reject shared and retained DEV endpoints before any local work."""
+    if disposable_port is not None:
+        require(verification == 'serial' and 1024 <= disposable_port <= 65535
+                and disposable_port not in (5432, 55432, 55433, 55438),
+                'select an unreserved serial disposable TEST port')
+
+
 def local(state_path, binding, paths, focused, deep=False, *,
           verification=DEFAULT_VERIFICATION, seed=None, workers=None, parallel_approved=False,
           disposable_port=None, four_or_two=False, lock_evidence=False):
     parallel = verification == 'parallel'
-    if disposable_port is not None:
-        require(verification == 'serial' and 1024 <= disposable_port <= 65535
-                and disposable_port not in (5432, 55432, 55433), 'select an unreserved serial disposable TEST port')
+    validate_disposable_port(verification, disposable_port)
     require(parallel_approved == parallel, 'use --approve-parallel with explicit parallel selection and owner approval')
     require(workers is None or (parallel and workers in (1, 2)), '--workers requires parallel verification with one or two workers')
     if four_or_two:
@@ -581,8 +605,8 @@ def run_local(state_path, binding, paths, focused, deep, seed, workers, lease, d
         print(f'Running {shlex.join(argv)}; log {log}', flush=True)
         lease.begin("asset")
         with private_output(log) as output:
-            status = subprocess.run(argv, cwd=ROOT, stdout=output, stderr=subprocess.STDOUT,
-                                    pass_fds=(lease.fd,), env=lease.environment()).returncode
+            status = run_owned(argv, lease=lease, cwd=ROOT, stdout=output, stderr=subprocess.STDOUT,
+                               pass_fds=(lease.fd,), env=lease.environment()).returncode
         if status == 0:
             lease.complete(exit_code=status)
         require(status == 0, f'serial Tailwind preparation failed; inspect {log}; no tests started')
@@ -661,7 +685,7 @@ def run_local(state_path, binding, paths, focused, deep, seed, workers, lease, d
             if disposable:
                 status = run_disposable(argv, output, **options)
             else:
-                status = subprocess.run(argv, cwd=ROOT, stdout=output, stderr=subprocess.STDOUT, **options).returncode
+                status = run_owned(argv, lease=lease, cwd=ROOT, stdout=output, stderr=subprocess.STDOUT, **options).returncode
         if disposable:
             if status == 0:
                 lease.complete(disposable=True, exit_code=status)
@@ -689,6 +713,9 @@ def run_local(state_path, binding, paths, focused, deep, seed, workers, lease, d
                         f'focused command reported no tests; inspect {log}')
         require(worktree()[0] == binding, 'worktree changed during local verification')
         result = dict(command=argv, exit_code=0, log=str(log))
+        effective = full_verification_lease.guarded_shared_command(argv)
+        if effective != argv:
+            result['effective_command'] = effective
         if disposable:
             result['disposable'] = disposable_evidence(argv, log)
         if kinds[index] == 'serial':
@@ -787,6 +814,7 @@ def main():
         require(args.disposable_port is None or args.stage == 'local', '--disposable-port requires local verification')
         require(not args.four_or_two or args.stage == 'local', '--four-or-two requires local verification')
         require(not args.approve_parallel or args.stage == 'local', '--approve-parallel requires local verification')
+        validate_disposable_port(args.verification, args.disposable_port)
         ROOT = Path(command('git', 'rev-parse', '--show-toplevel'))
         binding, paths = worktree()
         if args.stage in ('discover', 'discover-pr'):
