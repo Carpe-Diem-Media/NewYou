@@ -513,14 +513,14 @@ class SmokeJobConditionTests(unittest.TestCase):
             root = self._fixture(directory)
             workflow = root / '.github/workflows/application-ci.yml'
             original = workflow.read_text()
-            workflow.write_text(original.replace('paystack-fast, paystack-worker, paystack-postgres, paystack-repo-exit, workload]',
-                                                 'paystack-fast, paystack-postgres, workload]'))
+            workflow.write_text(original.replace('paystack-fast, paystack-worker, paystack-postgres, paystack-repo-exit, workload, studio]',
+                                                 'paystack-fast, paystack-postgres, workload, studio]'))
             report = run_smoke_audit(root)
             topology = next(check for check in report['checks'] if check['name'] == 'smoke_merge_gate_topology')
             self.assertEqual('FAIL', topology['status'])
 
     def test_missing_coverage_prerequisite_or_guard_fails_topology(self):
-        for token in (', workload]', ' || "$WORKLOAD" != success', ' || "$REPO_EXIT" != success'):
+        for token in (', studio]', ' || "$STUDIO" != success', ' || "$WORKLOAD" != success', ' || "$REPO_EXIT" != success'):
             with self.subTest(token=token), tempfile.TemporaryDirectory() as directory:
                 root = self._fixture(directory)
                 workflow = root / ".github/workflows/application-ci.yml"

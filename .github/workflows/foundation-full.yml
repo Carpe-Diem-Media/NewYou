@@ -32,6 +32,16 @@ jobs:
         uses: actions/setup-python@v7
         with:
           python-version: "3.12"
+      - name: Set Blacksmith BEAM image
+        run: |
+          if [[ "$RUNNER_ENVIRONMENT" == self-hosted && "$RUNNER_NAME" == blacksmith-* ]]; then
+            echo "ImageOS=ubuntu24" >> "$GITHUB_ENV"
+          fi
+      - name: Set up Erlang and Elixir from .tool-versions
+        uses: erlef/setup-beam@v1
+        with:
+          version-file: .tool-versions
+          version-type: strict
       - name: Run full historical governance and provenance unit tests
         run: python tools/run_foundation_full_tests.py
       - name: Run frozen manifest-backed historical foundation audit
