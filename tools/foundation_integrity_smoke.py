@@ -37,6 +37,7 @@ EXPECTED_GOVERNING_IDS = frozenset(
         "NORTH_STAR_AND_MVP",
         "PLATFORM_PRODUCT_LAW",
         "PRODUCT_DECISIONS",
+        "NUWE_JY_PRODUCT_AMENDMENT",
         "ARCHITECTURE_LAW",
         "DOMAIN_LAW",
         "GOVERNING_ROADMAP",
@@ -742,9 +743,11 @@ def run_smoke_audit(
     coverage = coverage_match.group(1) if coverage_match else ""
     application_needs = re.search(r"(?m)^    needs: \[([^\]]+)\]$", coverage)
     required_application = {"discover", "static", "shards", "dev-exclusion", "prod-exclusion",
-                            "paystack-fast", "paystack-worker", "paystack-postgres", "paystack-repo-exit", "workload"}
+                            "paystack-fast", "paystack-worker", "paystack-postgres", "paystack-repo-exit", "workload", "studio"}
     actual_application = ({item.strip() for item in application_needs.group(1).split(",")}
                           if application_needs else set())
+    studio_match = re.search(r"(?ms)^  studio:\n(.*?)(?=^  [a-zA-Z0-9_-]+:\n|\Z)", application)
+    studio = studio_match.group(1) if studio_match else ""
     topology_ok = (
         smoke_match is not None
         and re.search(r"(?m)^    if:", smoke_match.group(1)) is None
@@ -755,8 +758,15 @@ def run_smoke_audit(
         and "application-ci:" in workflow
         and aggregate_needs == {"route", "foundation-smoke", "application-ci", "hex-security-audit"}
         and actual_application == required_application
+        and "name: Studio committed-state proof" in studio
+        and "runs-on: ubuntu-latest" in studio
+        and 'TEST_DATABASE_PORT: "56569"' in studio
+        and "python3 -m tools.ci.studio_hosted_test studio-evidence" in studio
+        and "services:" not in studio and "application-test-setup" not in studio
+        and "name: studio-proof-attempt-${{ github.run_attempt }}" in studio
+        and "name: studio-proof-attempt-${{ github.run_attempt }}" in coverage
         and all(f'"${name}" != success' in coverage
-                for name in ("DISCOVERY", "STATIC", "SHARDS", "DEV", "PROD", "FAST", "WORKER", "POSTGRES", "REPO_EXIT", "WORKLOAD"))
+                for name in ("DISCOVERY", "STATIC", "SHARDS", "DEV", "PROD", "FAST", "WORKER", "POSTGRES", "REPO_EXIT", "WORKLOAD", "STUDIO"))
         and "python3 -m tools.exunit_ci verify evidence report.json" in coverage
         and "workflow_call:" in full
         and "workflow_dispatch:" not in full

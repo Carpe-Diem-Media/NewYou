@@ -290,6 +290,73 @@ defmodule NewYouWeb.RegistrationControllerTest do
       end
     end
 
+    test "restricted entry retains localized floating registration and rejects invalid submission" do
+      keys = [:fp001_development_entry, :restricted_account_entries]
+      previous = Enum.map(keys, &{&1, Application.fetch_env(:new_you, &1)})
+
+      on_exit(fn ->
+        Enum.each(previous, fn
+          {key, {:ok, value}} -> Application.put_env(:new_you, key, value)
+          {key, :error} -> Application.delete_env(:new_you, key)
+        end)
+      end)
+
+      Application.put_env(:new_you, :fp001_development_entry, true)
+      Application.put_env(:new_you, :restricted_account_entries, ["nuwe-jy", "demo-b"])
+
+      for entry <- ~w(nuwe-jy demo-b), locale <- ~w(en af) do
+        started = get(build_conn(), "/start/#{entry}?locale=#{locale}")
+        assert redirected_to(started) == "/login?locale=#{locale}"
+
+        form = started |> recycle() |> get("/register?locale=#{locale}")
+        form_html = html_response(form, 200)
+        refute get_session(form, :identity_session_id)
+
+        registration = valid_registration(locale) |> Map.put("first_name", "")
+        rejected = form |> recycle() |> post("/register", %{"registration" => registration})
+        rejected_html = html_response(rejected, 200)
+        assert get_session(rejected, :restricted_entry) == entry
+        assert get_session(rejected, :restricted_locale) == locale
+        refute get_session(rejected, :identity_session_id)
+        assert accounts_for(registration["email"]) == []
+
+        for html <- [form_html, rejected_html] do
+          dom = LazyHTML.from_document(html)
+          assert Enum.count(LazyHTML.query(dom, "#registration-form .ds-floating-control")) == 4
+
+          for {field, suffix} <- [
+                {"first_name", "first-name"},
+                {"surname", "surname"},
+                {"email", "email"},
+                {"password", "password"}
+              ] do
+            id = "registration-#{suffix}"
+            input = LazyHTML.query(dom, "label.ds-floating-control[for='#{id}'] > input##{id}")
+            assert Enum.count(input) == 1
+            assert LazyHTML.attribute(input, "name") == ["registration[#{field}]"]
+            assert_registration_label_copy(html, id, "identity.registration.#{field}.label", locale)
+          end
+
+          assert LazyHTML.query(dom, "#registration-password") |> LazyHTML.attribute("value") == []
+          assert LazyHTML.query(dom, "input[name='registration[preferred_language]']")
+                 |> LazyHTML.attribute("value") == [locale]
+        end
+
+        dom = LazyHTML.from_document(rejected_html)
+        input = LazyHTML.query(dom, "#registration-first-name")
+        assert LazyHTML.attribute(input, "aria-invalid") == ["true"]
+        assert LazyHTML.attribute(input, "aria-describedby") == ["registration-first-name-error"]
+
+        assert LazyHTML.query(dom, "#registration-first-name-error[role=alert]")
+               |> LazyHTML.text()
+               |> String.trim() ==
+                 expected_copy("identity.registration.first_name.required", locale)
+
+        assert LazyHTML.query(dom, "#registration-surname") |> LazyHTML.attribute("value") ==
+                 [registration["surname"]]
+      end
+    end
+
     test "the pilot consumes shared native choices without hidden fallback values", %{conn: conn} do
       for locale <- ~w(en af) do
         dom =

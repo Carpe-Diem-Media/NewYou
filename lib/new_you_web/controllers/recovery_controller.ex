@@ -73,7 +73,7 @@ defmodule NewYouWeb.RecoveryController do
            conn.assigns.recovery_context
          ) do
       {:ok, outcome} when outcome in [:completed, :already_completed] ->
-        conn |> configure_session(renew: true) |> clear_session() |> result(params, :completed)
+        conn |> NewYouWeb.RestrictedAccount.renew() |> result(params, :completed)
 
       _ ->
         result(conn, params, :unavailable)
@@ -150,6 +150,11 @@ defmodule NewYouWeb.RecoveryController do
         %{
           stage: stage,
           locale: locale,
+          navigation_locale:
+            if(conn.assigns[:restricted_entry],
+              do: get_session(conn, :restricted_locale),
+              else: locale
+            ),
           copy: conn.assigns[:recovery_copy],
           proof: "",
           operation_id: Ecto.UUID.generate()

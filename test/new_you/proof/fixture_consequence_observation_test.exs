@@ -132,6 +132,7 @@ defmodule NewYou.Proof.FixtureConsequenceObservationTest do
         assert_receive {^reference, :owner_committed}, 5_000
         Process.exit(worker, :kill)
         assert_receive {:DOWN, ^monitor, :process, ^worker, :killed}, 5_000
+        assert :ok = NewYou.Proof.Scenario.request(scenario, {:await_owned_down, [worker], 5_000})
       after
         if Process.alive?(worker), do: Process.exit(worker, :kill)
         assert {:error, [:worker_failed]} = NewYou.Proof.Scenario.stop(scenario)

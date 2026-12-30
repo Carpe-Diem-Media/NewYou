@@ -16,11 +16,12 @@
     "WELL-142",
     "WELL-143",
     "WELL-405",
+    "WELL-471",
     "WELL-144"
   ],
   "implementation_revision": {
-    "git_sha": "f7e5963a5d0637fee09ec51b96fd3ffaab96d672",
-    "semantics": "WELL-131 replaces the starter entry with the existing governed registration composition, adds Content-owned current development eligibility to presentation and Identity acceptance, and proves the ordinary EN/AF journey. Existing durable registration, PMR, verification, Communications and Audit lifecycles are reused unchanged. Master Gate correction validates both complete approved legal-context lists, independent of order, rejecting unexpected scope, removed prohibitions, overlap, duplicates and malformed metadata. WELL-134 refreshes the shared browser-boundary source after global endpoint redaction, explicit legal dispatch, unknown-path denial and bounded parser-error handling. Domain registration/recovery ownership and durable lifecycle are unchanged. WELL-112 retains the registration and verification owner interfaces and exact semantic copy while using the shared native controls and approved font policy. The shared router/boundary also declares an isolated DEV-only design guide; no registration transaction, eligibility rule or Account lifecycle is changed. WELL-114 changes test observations only: fixture queries filter before hydration, registration inputs are unique, and global Session/token maintenance proofs use rollback to preserve retained data. Business ownership and lifecycle are unchanged. Source-linked proof and refreshed hashes do not certify runtime completion, merge or resulting main. WELL-136 refreshes shared source references after independent semantic review; this mapped capability remains unchanged. WELL-156 refreshes locators in shared source files. The new ordinary primary-email-change routes and context do not change this capability contract. WELL-143 extends shared TEST creation ownership to MessageIntent and Session identifiers. Magic request observations and full-row Token/Session fingerprints exclude independent fixtures while retaining unexpected owned consequences. Maintenance proof separately checks foreign expired rows are restored after actual global maintenance rollback. P815 retains reset operation and account identifiers before JTI-based delivery. Production lifecycle and fixed proof inventory are unchanged; this evidence does not clear the unresolved P809 canonical failure. WELL-189 refreshes shared source references. The mapped behavior is unchanged. WELL-405 aligns only the post-registration pending presentation with existing NewYou design and preserves exact approved EN/AF copy, explicit resend, and unverified/no-session behavior. WELL-144 opts the existing first name, surname, email and password fields into the shared floating label variant on the governed DEV/TEST registration entry. Same localized copy, validation and transport; age/legal choices, CSRF, pending/resend and Identity owner writes remain unchanged. The route inventory describes current ownership and non-adoption limits; linked proof code is not a passing execution receipt."
+    "git_sha": "90fb88097755e4f6d287bec27d377ece527fab50",
+    "semantics": "WELL-131 replaces the starter entry with the existing governed registration composition, adds Content-owned current development eligibility to presentation and Identity acceptance, and proves the ordinary EN/AF journey. Existing durable registration, PMR, verification, Communications and Audit lifecycles are reused unchanged. Master Gate correction validates both complete approved legal-context lists, independent of order, rejecting unexpected scope, removed prohibitions, overlap, duplicates and malformed metadata. WELL-134 refreshes the shared browser-boundary source after global endpoint redaction, explicit legal dispatch, unknown-path denial and bounded parser-error handling. Domain registration/recovery ownership and durable lifecycle are unchanged. WELL-112 retains the registration and verification owner interfaces and exact semantic copy while using the shared native controls and approved font policy. The shared router/boundary also declares an isolated DEV-only design guide; no registration transaction, eligibility rule or Account lifecycle is changed. WELL-114 changes test observations only: fixture queries filter before hydration, registration inputs are unique, and global Session/token maintenance proofs use rollback to preserve retained data. Business ownership and lifecycle are unchanged. Source-linked proof and refreshed hashes do not certify runtime completion, merge or resulting main. WELL-136 refreshes shared source references after independent semantic review; this mapped capability remains unchanged. WELL-156 refreshes locators in shared source files. The new ordinary primary-email-change routes and context do not change this capability contract. WELL-143 extends shared TEST creation ownership to MessageIntent and Session identifiers. Magic request observations and full-row Token/Session fingerprints exclude independent fixtures while retaining unexpected owned consequences. Maintenance proof separately checks foreign expired rows are restored after actual global maintenance rollback. P815 retains reset operation and account identifiers before JTI-based delivery. Production lifecycle and fixed proof inventory are unchanged; this evidence does not clear the unresolved P809 canonical failure. WELL-189 refreshes shared source references. The mapped behavior is unchanged. WELL-405 aligns only the post-registration pending presentation with existing NewYou design and preserves exact approved EN/AF copy, explicit resend, and unverified/no-session behavior. WELL-471 adds restricted synthetic navigation through existing Identity actions. WELL-144 opts the existing first name, surname, email and password fields into the shared floating label variant on the governed DEV/TEST registration entry. Same localized copy, validation and transport; age/legal choices, CSRF, pending/resend and Identity owner writes remain unchanged. The route inventory describes current ownership and non-adoption limits; linked proof code is not a passing execution receipt. The admitted WELL-471 restricted registration routes reuse the same four-field presentation; the restricted entry, selected locale, legal gates and Identity authority are unchanged."
   },
   "authoritative_domain": "NewYou.Identity",
   "collaborating_domains": [
@@ -295,12 +296,21 @@
       ]
     },
     {
-      "summary": "Neutral pending keeps its locale on public-entry links and explicit resend. Communications delivers the protected proof through its owner. Passive confirmation renders exact temporary EN/AF copy; explicit CSRF POST calls Identity.verify_email/1 and renders verified or common unavailable without authenticating.",
+      "summary": "Ordinary entry. Neutral pending keeps its locale on public-entry links and explicit resend. Communications delivers the protected proof through its owner. Passive confirmation renders exact temporary EN/AF copy; explicit CSRF POST calls Identity.verify_email/1 and renders verified or common unavailable without authenticating.",
       "source_ids": [
         "pending",
         "verification_controller",
         "verification_copy",
         "journey"
+      ]
+    },
+    {
+      "summary": "In the restricted DEV/TEST journey the same registration and legal checks apply. Pending hides public navigation and retains explicit resend. The existing synthetic verification path remains unbranded and issues no Session. Fresh authentication is required for return.",
+      "source_ids": [
+        "restricted_account",
+        "pending",
+        "boundary",
+        "verification_controller"
       ]
     }
   ],
@@ -488,16 +498,19 @@
         "Real new and canonical-duplicate registrations return the same normalized status, complete response body, messages, redirect/security headers and session result; only submitted email and per-session CSRF/resend tokens are normalized.",
         "Registration response does not expose Account identifiers and keeps the neutral accepted copy.",
         "WELL-144: both entry URLs use exactly four shared floating fields with exact EN/AF labels, inputs and native autocomplete semantics.",
-        "WELL-144: rejected synthetic registration renders localized error associations, preserves the safe surname, omits the password value and does not create its candidate Account."
+        "WELL-144: rejected synthetic registration renders localized error associations, preserves the safe surname, omits the password value and does not create its candidate Account.",
+        "WELL-144 current-main reconciliation: both WELL-471 restricted entries and EN/AF preserve the four wrapping labels on registration GET and invalid rejection, retaining the selected entry and locale, with linked error, safe surname, omitted password, no Account and no authenticated Session."
       ],
-      "proves": "The existing registration HTTP path does not disclose canonical Account existence through deterministic response classes. The added cases cover the registration presentation and its existing rejected-form controller boundary.",
+      "proves": "The existing registration HTTP path does not disclose canonical Account existence through deterministic response classes. The added cases cover the registration presentation and its existing rejected-form controller boundary. The restricted variant asserts the same presentation through its existing selected navigation boundary without changing its owning lifecycle.",
       "limits": "This compares deterministic observable classes; it makes no timing-equality or rate-limit claim.",
       "source_ids": [
         "public_response_test",
         "controller",
         "identity",
         "registration_floating_consumer",
-        "registration_shared_field"
+        "registration_shared_field",
+        "restricted_account",
+        "restricted_test"
       ]
     },
     {
@@ -594,6 +607,20 @@
       "limits": "Historical registration error provenance remains unknown; this is a deterministic fault-leak regression.",
       "source_ids": [
         "password_reset_lifecycle_test"
+      ]
+    },
+    {
+      "path": "test/new_you_web/controllers/restricted_registration_test.exs",
+      "cases": [
+        "restricted registration enforces age and legal gates and retries without duplicate effects",
+        "pending sign-in and explicit resend preserve restricted intent without issuing a session",
+        "verification stays explicit and fresh login returns to the selected entry for the same identity",
+        "configuration disables entry and nil keeps ordinary login"
+      ],
+      "proves": "In the restricted DEV/TEST journey the same registration and legal checks apply. Pending hides public navigation and retains explicit resend. The existing synthetic verification path remains unbranded and issues no Session. Fresh authentication is required for return.",
+      "limits": "Isolated synthetic TEST only. No programme rights, external delivery or release evidence.",
+      "source_ids": [
+        "restricted_test"
       ]
     },
     {
@@ -713,7 +740,7 @@
       "id": "identity",
       "path": "lib/new_you/identity.ex",
       "symbol": "def register(request)",
-      "sha256": "2b39c403d8fd2b022528d87f9e6de9c1b39ca37e58833e05056949250f24eff2"
+      "sha256": "a63f62bab9efe3f99f93f8e234ece03a494a52e3d8d2336a8a0fd3aa04ceb45c"
     },
     {
       "id": "accept",
@@ -743,7 +770,7 @@
       "id": "audit",
       "path": "lib/new_you/audit.ex",
       "symbol": ":establish_registration_obligation",
-      "sha256": "d36729dcc95db71646f829fb70a9a99471045c5f8fd4b15ddc6faa33369bc472"
+      "sha256": "398fb7606b9194506718a2ef0e7acb77882a02321aa723b5c794f68605b399b0"
     },
     {
       "id": "expiry",
@@ -767,7 +794,7 @@
       "id": "primitives_test",
       "path": "test/new_you/identity/registration_primitives_test.exs",
       "symbol": "defmodule",
-      "sha256": "affbadb692b5706aae8b5f7c1fd09cc9a65b9297d9886fbaded35fd16751efc4"
+      "sha256": "bfa099a1bbcb9945a4d136fe2d7f245a83c5520d72b4e89cb81a4b558111d251"
     },
     {
       "id": "orchestration_test",
@@ -797,7 +824,7 @@
       "id": "public_response_test",
       "path": "test/new_you_web/controllers/registration_controller_test.exs",
       "symbol": "duplicate canonical email receives the same neutral pending outcome",
-      "sha256": "d3591b349a9126e2d200d4211d86212c7b26e7d372186da005125f9369e43ef3"
+      "sha256": "f576748e30d0bde290111418f3be3c2b07f647d6e0aab7fdaa18f2f4f6a8365a"
     },
     {
       "id": "entry_gate",
@@ -875,13 +902,13 @@
       "id": "pending",
       "path": "lib/new_you_web/controllers/registration_html/pending.html.heex",
       "symbol": "identity.verification.pending.home",
-      "sha256": "90b1a80d9e8ea009d1c74e4d53199a7e1e49879ffe3dbfa980bb82795fc0618e"
+      "sha256": "a183574c8699b4fea169af4746ae42063e548159fc40a33c5163f9c0944753b3"
     },
     {
       "id": "boundary",
       "path": "lib/new_you_web/registration_boundary.ex",
       "symbol": "defmodule",
-      "sha256": "9b14166a6b90e3b9a179a68a71a18e1fde8823ba81a4f44fcd3105e1ab8bbde6"
+      "sha256": "0bb28d8f1d03152ba1823ad7d14842863dedb79c78b796e74ed7152f548d8a5d"
     },
     {
       "id": "telemetry",
@@ -899,7 +926,7 @@
       "id": "fixture_consequence_observation_test",
       "path": "test/new_you/proof/fixture_consequence_observation_test.exs",
       "symbol": "defmodule NewYou.Proof.FixtureConsequenceObservationTest",
-      "sha256": "78ff68a0c618bfac0c53f9d638880bc61413643744a53bfc0034bd0c8d9c833d"
+      "sha256": "277c65c829cee84638f0655486a7f9a7e69ed76e3b650817689219fe90a80937"
     },
     {
       "id": "fault_injection_test",
@@ -924,6 +951,18 @@
       "path": "assets/js/public_shell.js",
       "symbol": "data-registration-submitted",
       "sha256": "d72f29ad805129c7dd0b1cabb762607de9cc79c3e0999a064e66eee6b8aebdce"
+    },
+    {
+      "id": "restricted_account",
+      "path": "lib/new_you_web/restricted_account.ex",
+      "symbol": "def resolve(",
+      "sha256": "59cf3e78a6c35e51f983cc3d7d189e9a86d9205479eb7f79f181b369912d96a6"
+    },
+    {
+      "id": "restricted_test",
+      "path": "test/new_you_web/controllers/restricted_registration_test.exs",
+      "symbol": "restricted registration enforces age and legal gates and retries without duplicate effects",
+      "sha256": "0908a079e3bc297c527f053bf12d95a627bffee2e738c0d47699526a06214a6d"
     },
     {
       "id": "registration_floating_consumer",
@@ -953,7 +992,7 @@
       "id": "registration_route_inventory",
       "path": "docs/development/research/acss-4.0.3-inventory/well-144-frontend-routes.md",
       "symbol": "# WELL-144: native form rollout inventory",
-      "sha256": "68da4e36dc39759bac726d03c7a6738edd5a2300ba8e2d2a74b1e0e96c4ae27d"
+      "sha256": "f88718c2d2b475b4fbc2ee1c9409e4cbebc4c8a25ee1ce0262895d2fc54c5741"
     }
   ]
 }

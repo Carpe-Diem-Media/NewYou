@@ -1,6 +1,6 @@
 # WELL-144: native form rollout inventory
 
-Scope checkpoint: protected main `d3b5683134373dd5c0f44e37f18fe64be89de7e6`
+Scope checkpoint: protected main `747afa3a6badb3362870a7e47a7ab13f820d8cb4`
 plus the registration-only source in this branch. The actual
 [`Endpoint`](../../../../lib/new_you_web/endpoint.ex) and
 [`RegistrationBoundary`](../../../../lib/new_you_web/registration_boundary.ex)
@@ -19,6 +19,7 @@ domain owners keep all request validation, authorization and writes.
 | Mounted route family and current boundary | Rendering and styling owner | Disposition and bounded next action |
 | --- | --- | --- |
 | `/` and `/register`, including the rejected registration POST; DEV/TEST under existing Content eligibility | `RegistrationController` / `RegistrationHTML.new`. Shared `Design.Field`, `Design.Card` and the registration/pilot composition in `design-pilot.css`, field visuals in `design-forms.css`. | Four text/email/password fields only: first name, surname, email, password. Verify both EN/AF entry URLs and actual server rejection. Retain age/legal checkboxes, language fieldset, exact copy, CSRF, attempt ID and CTA. |
+| `/start/:entry` and `/entry/:entry`, restricted DEV/TEST account return; selected `nuwe-jy` or `demo-b` and exact locale under `RestrictedAccount` | `PasswordSessionController` owns entry/login and protected return; the admitted `/register` shares `RegistrationHTML.new` and its existing form. `Endpoint` / `RegistrationBoundary` enforce the restricted profile. | The shared four-field opt-in also renders here; no new route, branding, session, Identity write or authorization. Verify both entries and EN/AF registration GET plus invalid re-render, with no Account or Session creation. Retain WELL-471 pending/resend, exact-locale and authenticated return boundaries. |
 | Registration pending, `/verification/resend`, `/verification/confirm`; existing pre-session verification guards | `RegistrationHTML.pending` and `EmailVerificationHTML`, with shared design card, status and explicit POST controls. | No adoption. Keep pending and final confirmation distinct. Preserve the landed pending/resend status, link target and CSRF tests. |
 | `/en`, `/af`, `POST /language`; DEV/TEST public Home | `PublicHomeHTML`, `PublicShell`, `PublicHomeSections`; `public-shell.css` / `public-home.css`. | No registration-field migration here. Retain the language choice and governed get-started/legal links. |
 | `/legal/terms`, `/legal/privacy`; existing eligible DEV/TEST baseline only | `RegistrationController` hands off exact Content-owned HTML artifacts. | Do not restyle or rewrite governed artifacts through this consumer. A new legal presentation requires its own approval. |
@@ -45,6 +46,9 @@ visual page families. No unseen or lab-only page is implied by this list.
   checks exact labels on both entry routes, actual localized invalid
   re-render, safe retention and associated native errors. The existing
   pending/resend scenarios are left intact.
+  Current-main restricted entry also checks the four localized fields through
+  both selected entries, invalid server re-render, unchanged selection/locale,
+  no password repopulation, no Account and no authenticated Session.
 - The [read-only registration browser witness](../../../../test/assets/design_registration_focus_browser.mjs)
   checks native Tab in both directions, actual label focus/filled/empty
   states, and 320/744/1440px layouts. The narrow 320px checks add long
