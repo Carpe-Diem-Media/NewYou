@@ -68,6 +68,33 @@ defmodule NewYouWeb.RegistrationBoundary do
   end
 
   if Mix.env() == :test do
+    # Check the original method before Plug.Head rewrites it to GET. Prefetch
+    # must not count as intentional Session activity.
+    def call(%{request_path: "/account/" <> _} = conn, _opts) do
+      conn =
+        conn
+        |> Plug.Conn.put_resp_header("cache-control", "no-store")
+        |> Plug.Conn.put_resp_header("referrer-policy", "no-referrer")
+        |> Plug.Conn.put_resp_header(
+          "content-security-policy",
+          "default-src 'none'; style-src 'self'; font-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'"
+        )
+
+      if conn.method == "GET" and conn.request_path in ["/account/profile", "/account/security"] and
+           conn.query_string in ["locale=en", "locale=af"] and
+           Enum.all?(
+             ["purpose", "sec-purpose", "x-moz"],
+             &(Plug.Conn.get_req_header(conn, &1) == [])
+           ) do
+        NewYou.Repo.without_query_telemetry(fn ->
+          dispatch_browser_request(conn, :show, NewYouWeb.AccountWorkspaceController)
+        end)
+      else
+        fail_closed_response(conn, 404)
+      end
+      |> scrub_support_response()
+    end
+
     def call(%{path_info: ["operations", "methodology" | _]} = conn, opts),
       do: protected_form(conn, opts, "/operations/methodology", 8192)
 
@@ -171,7 +198,11 @@ defmodule NewYouWeb.RegistrationBoundary do
     |> Plug.Parsers.call(Plug.Parsers.init([json_decoder: Phoenix.json_library()] ++ parsers))
     |> Plug.MethodOverride.call(Plug.MethodOverride.init([]))
     |> Plug.Head.call(Plug.Head.init([]))
-    |> dispatch(opts)
+    |> NewYouWeb.RestrictedAccount.resolve()
+    |> case do
+      %{halted: true} = denied -> denied
+      admitted -> dispatch(admitted, opts)
+    end
   rescue
     error ->
       log_browser_failure(error.__struct__)
@@ -181,6 +212,18 @@ defmodule NewYouWeb.RegistrationBoundary do
       log_browser_failure(kind)
       fail_closed_response(conn, 500)
   end
+
+  defp dispatch(
+         %{method: "GET", request_path: "/start/" <> _, assigns: %{restricted_entry: _}} = conn,
+         _opts
+       ),
+       do: dispatch_browser_request(conn, :start, PasswordSessionController)
+
+  defp dispatch(
+         %{method: "GET", request_path: "/entry/" <> _, assigns: %{restricted_entry: _}} = conn,
+         _opts
+       ),
+       do: dispatch_browser_request(conn, :entry, PasswordSessionController)
 
   defp dispatch(%Plug.Conn{method: "GET", request_path: "/"} = conn, _opts) do
     dispatch_browser_request(conn, :new)
@@ -379,6 +422,15 @@ defmodule NewYouWeb.RegistrationBoundary do
                 "/dev/design-system",
                 "/dev/design-system/preview",
                 "/dev/dashboard",
+                "/dev/operations",
+                "/dev/operations/participants",
+                "/dev/operations/health",
+                "/dev/operations/food",
+                "/dev/operations/recipes",
+                "/dev/operations/nutrition",
+                "/dev/operations/plans",
+                "/dev/operations/safety",
+                "/dev/operations/care",
                 "/dev/frames",
                 "/dev/frames/preview"
               ] do

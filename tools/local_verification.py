@@ -5,11 +5,14 @@ from contextlib import contextmanager
 import hashlib
 import json
 import os
+import platform
 from pathlib import Path
 import re
 import shutil
+import stat
 import subprocess
 import sys
+from tempfile import TemporaryDirectory
 
 from tools import exunit_ci as ci
 from tools import parallel_admission
@@ -18,6 +21,8 @@ ADAPTER = ".devcore/verify"
 VERSION = "1.3.1"
 RELEASE = "41765e14e55a37fea8d4ed2d0c52034f698df84d"
 SHA256 = "7ec4597f8f4ddbc1c82a17f8bea43c8c71d97fae86931ee3b8d51b50e2009406"
+TAILWIND_VERSION = "4.3.3"
+TAILWIND_SHA256 = "dc61b3ac6b8c9ca874c0cc4c57b2409791a64c5540404ca5f5367360babc313a"
 PROTOCOL = 1
 REGISTRY = Path(".local/state/devcore-verification-v1")
 PORTS = range(55434, 55438)
@@ -124,6 +129,56 @@ def base():
     return ci.git("-C", str(origin), "rev-parse", "refs/remotes/origin/main")
 
 
+def reusable_tailwind(path):
+    # Only an executable ordinary file matching the release pin is reusable.
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except OSError:
+        return False
+    with os.fdopen(fd, "rb") as source:
+        info = os.fstat(source.fileno())
+        return (stat.S_ISREG(info.st_mode) and info.st_uid == os.getuid()
+                and bool(info.st_mode & stat.S_IXUSR)
+                and hashlib.file_digest(source, "sha256").hexdigest() == TAILWIND_SHA256)
+
+
+def install_tailwind(*, reuse=False):
+    # Use the same HTTPS and digest checks as application-test-setup. The Hex
+    # installer caps TLS depth at two and fails on the GitHub release chain.
+    build = Path("_build")
+    build.mkdir(exist_ok=True)
+    target = build / f"tailwind-linux-x64-{TAILWIND_VERSION}"
+    if reuse:
+        ci.require(build.resolve() == Path.cwd() / build and build.stat().st_uid == os.getuid(),
+                   "Tailwind build directory must be local and user-owned")
+        if reusable_tailwind(target):
+            return "reused"
+    url = f"https://github.com/tailwindlabs/tailwindcss/releases/download/v{TAILWIND_VERSION}/tailwindcss-linux-x64"
+    with TemporaryDirectory(dir=build) as tmp:
+        binary = Path(tmp) / "tailwind"
+        with binary.open("wb") as output:
+            subprocess.run(["curl", "-q", "--fail", "--silent", "--show-error", "--location",
+                            "--proto", "=https", "--proto-redir", "=https", url], stdout=output, check=True)
+        with binary.open("rb") as source:
+            ci.require(hashlib.file_digest(source, "sha256").hexdigest() == TAILWIND_SHA256,
+                       "Tailwind release checksum mismatch")
+        binary.chmod(0o755)
+        binary.replace(target)
+    return "installed"
+
+
+def supports_serial_tailwind():
+    return platform.system() == "Linux" and platform.machine() == "x86_64"
+
+
+def prepare_serial_tailwind():
+    """Pre-stage only the verified asset dependency; never touch a TEST database."""
+    ci.require(supports_serial_tailwind(),
+               "verified serial Tailwind setup requires the pinned Linux x64 release")
+    status = install_tailwind(reuse=True)
+    print(f"Tailwind {TAILWIND_VERSION}: {status} (digest verified)", flush=True)
+
+
 def mix(args, env=None):
     # Proof fixtures can create synthetic Git commits. The private worker has
     # no access to the workstation signing agent, and makes no delivery commits.
@@ -149,11 +204,16 @@ def adapter(phase, request):
     if phase in ("discover", "gates", "shard"):
         database_environment(request["allocation"])
     if phase == "describe":
-        parallel_admission.authorize_execution_start(request)
+        try:
+            parallel_admission.authorize_execution_start(request)
+        except parallel_admission.CapacityDeferred as error:
+            print(error, file=sys.stderr)
+            raise SystemExit(os.EX_TEMPFAIL) from error
         result.update(cache_paths=["deps", "_build"], cache_inputs=[ADAPTER,
                       "tools/local_verification.py", "assets"], role=DATABASE, database=DATABASE,
                       marker="newyou-disposable")
     elif phase == "prepare":
+        install_tailwind()
         mix(["do", "deps.get", "--check-locked", "+", "deps.compile", "--warnings-as-errors", "+", "assets.setup"])
         result["status"] = "prepared"
     elif phase == "discover":
@@ -213,6 +273,8 @@ def short_browser_temp():
 def main():
     if sys.argv[1:] == ["check-install"]:
         print(f"DevCore {VERSION} verified at {executable()}")
+    elif sys.argv[1:] == ["prepare-serial-tailwind"]:
+        prepare_serial_tailwind()
     else:
         with short_browser_temp():
             print(json.dumps(adapter(sys.argv[1], json.load(sys.stdin))))

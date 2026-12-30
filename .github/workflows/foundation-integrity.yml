@@ -98,7 +98,9 @@ jobs:
           python -m unittest tests.test_agent_instruction_contract -v
           python -m unittest tests.test_disposable_test_runner -v
       - name: Verify local handoff state machine without subscription calls
-        run: python -m unittest tests.test_agent_handoff -v
+        run: |
+          python -m unittest tests.test_agent_handoff -v
+          python -m unittest tests.test_full_verification_lease -v
       - name: Run dependency cache recovery tests
         run: python -m unittest discover -s tests -p 'test_ci_cache_recovery.py' -v
       - name: Run Hex security audit regression tests
