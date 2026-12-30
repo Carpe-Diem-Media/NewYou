@@ -151,6 +151,22 @@ defmodule NewYouWeb.LearningLive do
     end
   end
 
+  # Preview and Publish submit the selected form itself. Do not depend on a
+  # preceding phx-change having reached the server, or navigate on failed saves.
+  defp change("editor-save", %{"intent" => intent} = params, %{screen: "editor"} = a, socket) do
+    {item, _kind, _topic} = Editor.selection(a.course, a.ui)
+
+    if intent in ~w(preview publish) and params["item_id"] == item["id"] and
+         params["editor_generation"] == Integer.to_string(a.ui["reset"] || 0) do
+      pending = Map.drop(params, ["intent", "editor_generation"])
+      socket = assign(socket, ui: Map.put(a.ui, "pending", pending))
+      saved = change("editor-save", pending, socket.assigns, socket)
+      if saved.assigns.error, do: saved, else: change(intent, %{}, saved.assigns, saved)
+    else
+      unavailable(socket)
+    end
+  end
+
   defp change("editor-" <> _ = event, params, %{screen: "editor"} = a, socket) do
     case Editor.change(a.course, a.ui, event, params) do
       {:ok, course, ui} ->

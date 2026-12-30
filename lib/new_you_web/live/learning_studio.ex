@@ -79,11 +79,14 @@ defmodule NewYouWeb.LearningStudio do
         item: item,
         kind: kind,
         topic: topic,
+        form_id: "studio-form-#{item["id"]}-#{assigns.ui["reset"] || 0}",
         fields: form_values(item, assigns.ui["pending"])
       )
 
     ~H"""
     <div class="studio learn-stack" id="learn-editor">
+      <%!-- Keep the implicit Enter action as Save, before the two header submitters. --%>
+      <button type="submit" form={@form_id} hidden>{t(@lang, "Save changes", "Stoor wysigings")}</button>
       <header class="studio-bar">
         <div>
           <button class="studio-link" phx-click="navigate" phx-value-screen="studio">← {t(
@@ -94,8 +97,26 @@ defmodule NewYouWeb.LearningStudio do
           <h1>{@course["title"]}</h1>
         </div>
         <div class="learn-row">
-          <button class="learn-secondary" phx-click="preview">{t(@lang, "Preview", "Voorskou")}</button>
-          <button class="learn-btn" phx-click="publish">{t(@lang, "Publish", "Publiseer")}</button>
+          <button
+            class="learn-secondary"
+            type="submit"
+            form={@form_id}
+            name="intent"
+            value="preview"
+            formnovalidate
+          >
+            {t(@lang, "Preview", "Voorskou")}
+          </button>
+          <button
+            class="learn-btn"
+            type="submit"
+            form={@form_id}
+            name="intent"
+            value="publish"
+            formnovalidate
+          >
+            {t(@lang, "Publish", "Publiseer")}
+          </button>
         </div>
       </header>
       <div class="studio-grid">
@@ -137,12 +158,13 @@ defmodule NewYouWeb.LearningStudio do
           <div class="learn-card learn-stack">
             <p class="learn-kicker">{label(@lang, @item["type"] || @kind)}</p>
             <form
-              id={"studio-form-#{@item["id"]}-#{@ui["reset"] || 0}"}
+              id={@form_id}
               phx-change="editor-input"
               phx-submit="editor-save"
               class="learn-stack"
             >
               <input type="hidden" name="item_id" value={@item["id"]} />
+              <input type="hidden" name="editor_generation" value={@ui["reset"] || 0} />
               <label class="learn-field">{t(@lang, "Title", "Titel")}<input
                 required
                 name="title"

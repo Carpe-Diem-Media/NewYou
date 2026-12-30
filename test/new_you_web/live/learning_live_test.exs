@@ -203,12 +203,10 @@ defmodule NewYouWeb.LearningLiveTest do
     {:ok, view, _} = live(conn, "/dev/learn")
     render_click(view, "navigate", %{"screen" => "studio"})
     view |> element(".learn-grid article:first-child [phx-click=edit]") |> render_click()
-    view |> form("form[phx-submit=editor-save]", title: "Preview this edit") |> render_change()
-    view |> element("[phx-click=preview]") |> render_click()
+    studio_action(view, "preview", title: "Preview this edit")
     assert has_element?(view, ".learn-player-path h2", "Preview this edit")
     view |> element("[phx-click=edit]") |> render_click()
-    view |> form("form[phx-submit=editor-save]", title: "Publish this edit") |> render_change()
-    view |> element("[phx-click=publish]") |> render_click()
+    studio_action(view, "publish", title: "Publish this edit")
     assert has_element?(view, "form[phx-submit=manage-create] h2", "Publish this edit")
     view |> form("form[phx-submit=manage-create]", name: "Test edition") |> render_submit()
     render_click(view, "navigate", %{"screen" => "library"})
@@ -216,17 +214,34 @@ defmodule NewYouWeb.LearningLiveTest do
     assert has_element?(view, "article h2", "Nuwe Jy 50-dae uitdaging")
   end
 
-  test "preview and publish keep incomplete numbers and empty covers in the editor", %{conn: conn} do
-    {:ok, view, _} = live(conn, "/dev/learn")
-    render_click(view, "navigate", %{"screen" => "studio"})
-    view |> element("#learn-create") |> render_click()
+  test "preview and publish keep incomplete numbers and empty covers in the editor" do
+    for {lang, course_error, title_error} <- [
+          {"en", "Check the duration and cover URL.", "Enter a title."},
+          {"af", "Gaan die duur en voorbladbeeld se URL na.", "Voer ’n titel in."}
+        ] do
+      {:ok, view, _} = live(build_conn(), "/dev/learn")
+      if lang == "af", do: render_click(view, "language")
+      render_click(view, "navigate", %{"screen" => "studio"})
+      view |> element("#learn-create") |> render_click()
 
-    for {field, value} <- [cover: "", duration: "2e"], action <- ~w(preview publish) do
-      view |> form("form[phx-submit=editor-save]", [{field, value}]) |> render_change()
-      view |> element("[phx-click=#{action}]") |> render_click()
-      assert has_element?(view, ~s(#learn-editor input[name=#{field}][value="#{value}"]))
-      assert has_element?(view, ".learn-error[role=alert]")
-      view |> element("[phx-click=editor-discard]") |> render_click()
+      for {field, value, error} <- [
+            {:cover, "", course_error},
+            {:duration, "2e", course_error},
+            {:title, "", title_error}
+          ],
+          action <- ~w(preview publish) do
+        # The actual submit carries the edit; no preceding render_change is required.
+        studio_action(view, action, [{field, value}])
+        assert has_element?(view, ~s(#learn-editor input[name=#{field}][value="#{value}"]))
+        assert_editor_error(view, error)
+        view |> element("[phx-click=editor-discard]") |> render_click()
+      end
+
+      studio_action(view, "preview", title: "Corrected #{lang}")
+      assert has_element?(view, ".learn-player-path h2", "Corrected #{lang}")
+      view |> element("[phx-click=edit]") |> render_click()
+      studio_action(view, "publish", title: "Published #{lang}")
+      assert has_element?(view, "form[phx-submit=manage-create] h2", "Published #{lang}")
     end
   end
 
@@ -242,15 +257,112 @@ defmodule NewYouWeb.LearningLiveTest do
     |> form("form[phx-submit=editor-save]", title: "Gewysig", cover: "bad url")
     |> render_change()
 
-    view |> element("[phx-click=publish]") |> render_click()
+    view |> element(".studio-outline .studio-select", "Untitled module") |> render_click()
     assert has_element?(view, "#learn-editor")
     assert has_element?(view, ~s(input[name=title][value="Gewysig"]))
     assert has_element?(view, ~s(input[name=cover][value="bad url"]))
     assert has_element?(view, "[role=alert]", "Gaan die duur en voorbladbeeld se URL na.")
     view |> element("[phx-click=editor-discard]") |> render_click()
     assert has_element?(view, ~s(input[name=title][value="Untitled course"]))
-    view |> element("[phx-click=preview]") |> render_click()
+    studio_action(view, "preview")
     assert has_element?(view, "#learn-player")
+  end
+
+  test "form actions validate the selected editor item and reject stale or unknown submissions",
+       %{conn: conn} do
+    {:ok, view, _} = live(conn, "/dev/learn")
+    render_click(view, "navigate", %{"screen" => "studio"})
+    view |> element("#learn-create") |> render_click()
+
+    for metadata <- [
+          %{"intent" => "other"},
+          %{"intent" => "preview", "item_id" => "different-item"},
+          %{"intent" => "publish", "editor_generation" => "99"}
+        ] do
+      view
+      |> form("form[phx-submit=editor-save]", title: "Must not save")
+      |> render_submit(metadata)
+
+      assert_editor_error(view, "That item is unavailable.")
+      assert has_element?(view, "#learn-editor h1", "Untitled course")
+    end
+
+    # Ordinary Save and its subsequent action still work.
+    view |> form("form[phx-submit=editor-save]", title: "Ordinary save") |> render_submit()
+    assert has_element?(view, "#learn-editor h1", "Ordinary save")
+    studio_action(view, "preview")
+    assert has_element?(view, ".learn-player-path h2", "Ordinary save")
+  end
+
+  test "form-associated actions validate selected lesson and block fields in both languages" do
+    for lang <- ~w(en af) do
+      {:ok, view, _} = live(build_conn(), "/dev/learn")
+      if lang == "af", do: render_click(view, "language")
+      render_click(view, "navigate", %{"screen" => "studio"})
+      render_submit(view, "import", %{"json" => Course.export_json(action_draft())})
+
+      for {item, fields, reason} <- [
+            {"Untitled module", [title: ""], :title},
+            {"Untitled lesson", [day: "0"], :day},
+            {"Untitled topic", [title: ""], :title},
+            {"Form proof", [options: ""], :form},
+            {"Quiz proof", [feedback: ""], :quiz},
+            {"Image proof", [url: "bad url"], :media},
+            {"Text proof", [body: ""], :content}
+          ],
+          action <- ~w(preview publish) do
+        # Blocks are reached from the selected topic; outline rows stay available.
+        if item in ["Form proof", "Quiz proof", "Image proof", "Text proof"],
+          do:
+            view |> element(".studio-outline .studio-select", "Untitled topic") |> render_click()
+
+        view |> element(".studio-select", item) |> render_click()
+        studio_action(view, action, fields)
+        assert_editor_error(view, NewYouWeb.LearningStudio.error_message(lang, reason))
+        view |> element("[phx-click=editor-discard]") |> render_click()
+      end
+
+      view |> element(".studio-outline .studio-select", "Untitled topic") |> render_click()
+      view |> element(".studio-select", "Quiz proof") |> render_click()
+      studio_action(view, "preview", feedback: "Corrected #{lang}")
+      assert has_element?(view, "#learn-player")
+      view |> element("[phx-click=edit]") |> render_click()
+      view |> element(".studio-outline .studio-select", "Untitled topic") |> render_click()
+      view |> element(".studio-select", "Quiz proof") |> render_click()
+      assert has_element?(view, "textarea[name=feedback]", "Corrected #{lang}")
+      studio_action(view, "publish", feedback: "Published #{lang}")
+      assert has_element?(view, "form[phx-submit=manage-create]")
+    end
+  end
+
+  test "form action preserves current fields when a stale workspace save fails" do
+    for {lang, error} <- [
+          {"en", "Couldn’t save. Reload to get the latest version."},
+          {"af", "Kon nie stoor nie. Herlaai vir die nuutste weergawe."}
+        ] do
+      first = get(build_conn(), "/dev/learn")
+      {:ok, winner, _} = live(first)
+      if lang == "af", do: render_click(winner, "language")
+      render_click(winner, "navigate", %{"screen" => "studio"})
+      winner |> element("#learn-create") |> render_click()
+
+      {:ok, stale, _} = live(recycle(first), "/dev/learn")
+      render_click(stale, "navigate", %{"screen" => "studio"})
+      stale |> element(".learn-grid article:first-child [phx-click=edit]") |> render_click()
+      studio_action(winner, "preview", title: "Winning Studio #{lang}")
+      assert has_element?(winner, "#learn-player")
+
+      studio_action(stale, "publish", title: "Stale Studio #{lang}")
+      assert_editor_error(stale, error)
+      assert has_element?(stale, ~s(input[name=title][value="Stale Studio #{lang}"]))
+
+      {:ok, current, _} = live(recycle(first), "/dev/learn")
+      render_click(current, "navigate", %{"screen" => "studio"})
+      current |> element(".learn-grid article:first-child [phx-click=edit]") |> render_click()
+      assert has_element?(current, "#learn-editor h1", "Winning Studio #{lang}")
+      studio_action(current, "publish", title: "Retried Studio #{lang}")
+      assert has_element?(current, "form[phx-submit=manage-create] h2", "Retried Studio #{lang}")
+    end
   end
 
   test "learner workspace opens the current step, and the creator starts a persistent draft", %{
@@ -374,6 +486,55 @@ defmodule NewYouWeb.LearningLiveTest do
 
   defp add_learner(view, name, email) do
     view |> form("form[phx-submit=manage-add]", name: name, email: email) |> render_submit()
+  end
+
+  defp studio_action(view, intent, fields \\ %{}) do
+    [form_id] =
+      render(view)
+      |> LazyHTML.from_fragment()
+      |> LazyHTML.query("#learn-editor form[phx-submit=editor-save]")
+      |> LazyHTML.attribute("id")
+
+    assert has_element?(
+             view,
+             ~s(button[type=submit][form="#{form_id}"][name=intent][value="#{intent}"][formnovalidate])
+           )
+
+    view
+    |> form("#learn-editor form[phx-submit=editor-save]", fields)
+    |> render_submit(%{"intent" => intent})
+  end
+
+  defp assert_editor_error(view, error) do
+    assert has_element?(view, "#learn-editor")
+    assert has_element?(view, ".learn-error[role=alert]", error)
+    refute has_element?(view, "#learn-player")
+    refute has_element?(view, "form[phx-submit=manage-create]")
+  end
+
+  defp action_draft do
+    draft_with([
+      %{
+        Course.block("form")
+        | "title" => "Form proof",
+          "body" => "Write a response",
+          "options" => ["Field"]
+      },
+      %{
+        Course.block("quiz")
+        | "title" => "Quiz proof",
+          "body" => "Choose one",
+          "options" => ["A", "B"],
+          "feedback" => "Try again"
+      },
+      %{
+        Course.block("image")
+        | "title" => "Image proof",
+          "body" => "Hills",
+          "url" => "/images/guide/hills.jpg"
+      },
+      %{Course.block("text") | "title" => "Text proof", "body" => "Read this"}
+    ])
   end
 
   defp draft_with(blocks) do
