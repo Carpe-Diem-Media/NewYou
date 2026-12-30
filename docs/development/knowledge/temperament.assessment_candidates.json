@@ -16,7 +16,7 @@
     "WELL-395"
   ],
   "implementation_revision": {
-    "git_sha": "90fb88097755e4f6d287bec27d377ece527fab50",
+    "git_sha": "3286c713bf8bd840541db36ae1b3ccf557519d64",
     "semantics": "FP-003 VS-02 T01 through T03. Synthetic TEST only. The operator can inspect and act on exact versions. A disclosure admission records no participant use or delivery confirmation. WELL-365 also provides inert unit counting for pinned neutral packages, independent of operator and participant runtime. WELL-366 provides inert revision-checked editing of a pinned neutral package. WELL-372 projects the closed fictional policy's exact unreduced shares in TEST only. WELL-397 prepares an unaccepted, caller-supplied fictional input snapshot in TEST. WELL-437 covers the shared validator through that same preparation path. WELL-403 composes exact fictional saved inputs with neutral scoring; it freezes calculation provenance, not accepted participant state. WELL-402 separately projects exact ordered saved-answer labels for the unmounted fictional TEST preview. WELL-395 projects only the known TEST outcome for the exact admission, never delivery."
   },
   "authoritative_domain": "Temperament",
@@ -79,7 +79,7 @@
       "id": "audit",
       "path": "lib/new_you/audit.ex",
       "symbol": "def record_candidate_event",
-      "sha256": "398fb7606b9194506718a2ef0e7acb77882a02321aa723b5c794f68605b399b0"
+      "sha256": "13204f5cbf48dadf565843b77abadee315a552f355d1225c787186aeb5f85d1d"
     },
     {
       "id": "events",
@@ -247,7 +247,7 @@
       "id": "operator_tests",
       "path": "test/new_you_web/controllers/methodology_controller_test.exs",
       "symbol": "AC042/049",
-      "sha256": "6f661dcb30efc9a7f654c8115c55910d94127e6e93c09398d78ace21a9e98f8f"
+      "sha256": "9dba2c643d91cd7e4bf568f9663db471509b914b7449111a68c1eb33d730dd47"
     },
     {
       "id": "browser",
@@ -1530,7 +1530,7 @@
         "AC051",
         "AC081"
       ],
-      "proves": "Both PostgreSQL orderings for status and audited preview against withdrawal, post-wait denial, exact recovery across successors, evidence replay and restart on a fresh BEAM. A methodology review and Afrikaans approval survive lost confirmation when publication selects a different grant. The pinned request cannot confirm the other reviewer\u2019s operation.",
+      "proves": "Both PostgreSQL orderings for status and audited preview against withdrawal, post-wait denial, exact recovery across successors, evidence replay and restart on a fresh BEAM. A methodology review and Afrikaans approval survive lost confirmation when publication selects a different grant. The pinned request cannot confirm the other reviewer’s operation.",
       "limits": "Synthetic operator only. Browser proof is opt-in. No release certification.",
       "source_ids": [
         "operator_tests",
@@ -1705,7 +1705,7 @@
     "The digest uses the existing candidate-package encoding. This isolated check does not establish persisted pin compatibility across runtime upgrades.",
     "WELL-366 versions and retirements are scoped to one supplied draft. No persisted revision, global allocation, option display order, semantic language judgment, publisher or runtime integration.",
     "WELL-397 does not activate WELL-363. An unaccepted TEST snapshot of supplied progress is not evidence of a live submission, persisted result, right, official content, or participant release.",
-    "SubmissionInput.score/5 is internal TEST-only; the current map interface schema covers arities 0\u20134, so this operation is tracked through its source and test locators. WELL-403 does not clear official WELL-362, prove approved content or vectors, persist submission state or make a participant result available.",
+    "SubmissionInput.score/5 is internal TEST-only; the current map interface schema covers arities 0–4, so this operation is tracked through its source and test locators. WELL-403 does not clear official WELL-362, prove approved content or vectors, persist submission state or make a participant result available.",
     "WELL-395 does not select new Assessment events or certify release. Explicit successful no-outcome is pending only within an already verified TEST admission; malformed, mismatched or failed input is unavailable. The existing TEST settlement continues to return only a stored outcome receipt."
   ],
   "follow_up_tickets": []
