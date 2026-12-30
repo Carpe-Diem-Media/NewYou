@@ -732,6 +732,20 @@ class HandoffTests(unittest.TestCase):
             invoke.assert_not_called()
             self.assertFalse(state.exists())
 
+    def test_four_or_two_requires_approved_parallel_on_kubuntu_without_override(self):
+        with patch.object(gate, "run_local") as run:
+            for options, message in [
+                ({}, "four-or-two"),
+                (dict(verification="parallel"), "approve-parallel"),
+                (dict(verification="parallel", parallel_approved=True, workers=2), "four-or-two"),
+            ]:
+                with self.assertRaisesRegex(gate.GateError, message):
+                    gate.local(None, BINDING, [], [], four_or_two=True, **options)
+            with patch.object(gate.parallel_admission, "gethostname", return_value="another-machine"), \
+                 self.assertRaisesRegex(gate.GateError, "jc-kubuntu"):
+                gate.local(None, BINDING, [], [], verification="parallel", parallel_approved=True, four_or_two=True)
+            run.assert_not_called()
+
     def test_parallel_preflight_defers_before_focused_or_engine_commands(self):
         focused = ["python3 -m unittest tests.test_devcore_verification"]
         with tempfile.TemporaryDirectory() as directory, patch('builtins.print'):
@@ -770,10 +784,14 @@ class HandoffTests(unittest.TestCase):
                 invoke.assert_called_once()
             self.assertFalse((root/"state.json").exists())
 
-    def test_parallel_failure_does_not_fall_back_or_leave_a_receipt(self):
+    @patch.object(gate.parallel_admission, "gethostname", return_value="jc-kubuntu")
+    def test_parallel_failure_does_not_fall_back_or_leave_a_receipt(self, _host):
         focused = "python3 -m unittest tests.test_devcore_verification"
-        for case, code in (("worker failure", 1), ("cancelled", -15), ("rejected evidence", 0)):
-            with self.subTest(case=case), tempfile.TemporaryDirectory() as directory:
+        for case, code, adaptive in (("worker failure", 1, False), ("cancelled", -15, False),
+                                     ("rejected evidence", 0, False), ("worker failure", 1, True),
+                                     ("cancelled", -15, True), ("rejected evidence", 0, True),
+                                     ("one worker", 1, True), ("timeout", 1, True), ("unclean", 1, True)):
+            with self.subTest(case=case, adaptive=adaptive), tempfile.TemporaryDirectory() as directory:
                 root = Path(directory)
                 state = root / "state.json"
                 state.write_text(json.dumps(dict(binding=BINDING, local=[dict(exit_code=0)])))
@@ -784,7 +802,13 @@ class HandoffTests(unittest.TestCase):
                         return SimpleNamespace(returncode=0)
                     self.assertEqual(options, {"pass_fds": (7,)})
                     self.assertEqual(argv, ["/reviewed/devcore-project", "verify", "--adapter",
-                                            ".devcore/verify", "--seed", "123", "--wait", "1", "--workers", "2"])
+                                            ".devcore/verify", "--seed", "123", "--wait", "1",
+                                            "--workers", "4" if adaptive else "2"])
+                    if case in ("one worker", "unclean"):
+                        terminal = "failed" if case == "one worker" else "incomplete"
+                        stdout.write(f"Verification {terminal}: describe adapter exited 75; see describe. Evidence: /run\n")
+                    if case == "timeout":
+                        stdout.write("Verification failed: resource admission timed out. Evidence: /run\n")
                     return SimpleNamespace(returncode=code)
 
                 with patch.object(gate, "ROOT", root), patch("builtins.print"), \
@@ -798,20 +822,24 @@ class HandoffTests(unittest.TestCase):
                      patch.object(gate.local_verification, "evidence_directory",
                                   side_effect=ValueError("stale evidence")), \
                      patch.object(gate.subprocess, "run", side_effect=run) as invoke:
-                    if code:
+                    if case in ("one worker", "timeout"):
+                        expected_error, message = gate.GateError, "verification deferred"
+                    elif code:
                         expected_error, message = gate.GateError, "local verification failed"
                     else:
                         expected_error, message = ValueError, "stale evidence"
                     with self.assertRaisesRegex(expected_error, message):
-                        gate.local(state, BINDING, [], [focused], verification="parallel", seed=123, parallel_approved=True)
+                        gate.local(state, BINDING, [], [focused], verification="parallel", seed=123,
+                                   parallel_approved=True, four_or_two=adaptive)
 
                 self.assertEqual(invoke.call_count, 2)
                 self.assertFalse(state.exists())
 
-    def test_parallel_receipt_preserves_admission_and_verifies_the_exact_candidate(self):
+    @patch.object(gate.parallel_admission, "gethostname", return_value="jc-kubuntu")
+    def test_parallel_receipt_preserves_admission_and_verifies_the_exact_candidate(self, _host):
         focused = ["python3 -m unittest tests.test_devcore_verification"]
-        for workers in (2, 4):
-            with self.subTest(workers=workers), tempfile.TemporaryDirectory() as directory:
+        for adaptive, workers in [(False, 2), (False, 4), (True, 2), (True, 4), (True, 1), (True, 3)]:
+            with self.subTest(workers=workers, adaptive=adaptive), tempfile.TemporaryDirectory() as directory:
                 root = Path(directory)
                 state = root / "state.json"
                 execution = root / "owned-generation"
@@ -819,7 +847,7 @@ class HandoffTests(unittest.TestCase):
                 def run(argv, *, cwd, stdout, stderr, **options):
                     if options:
                         self.assertEqual(options, {"pass_fds": (7,)})
-                        self.assertEqual(argv[-4:], ["--wait", "1", "--workers", "2"])
+                        self.assertEqual(argv[-4:], ["--wait", "1", "--workers", "4" if adaptive else "2"])
                     else:
                         self.assertEqual(argv, focused[0].split())
                         stdout.write("Ran 1 test in 0.01s\n\nOK\n")
@@ -838,13 +866,13 @@ class HandoffTests(unittest.TestCase):
                      patch.object(gate.local_verification, "response", return_value=verdict), \
                      patch.object(gate.local_verification, "validate_receipt", return_value={"workers": workers}) as validator, \
                      patch.object(gate.subprocess, "run", side_effect=run):
-                    if workers == 4:
-                        with self.assertRaisesRegex(gate.GateError, "exceeded the approved worker"):
-                            gate.local(state, BINDING, [], focused, verification="parallel", parallel_approved=True)
+                    if workers not in ((2, 4) if adaptive else (1, 2)):
+                        with self.assertRaisesRegex(gate.GateError, "approved worker"):
+                            gate.local(state, BINDING, [], focused, verification="parallel", parallel_approved=True, four_or_two=adaptive)
                         self.assertFalse(state.exists())
                     else:
                         receipt = gate.local(state, BINDING, [], focused,
-                                             verification="parallel", parallel_approved=True)
+                                             verification="parallel", parallel_approved=True, four_or_two=adaptive)
                         self.assertTrue(state.exists())
                         saved = Path(receipt["local"][-1]["parallel"]["preflight"])
                         self.assertEqual(json.loads(saved.read_text())["status"], "admitted")
