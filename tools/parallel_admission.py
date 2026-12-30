@@ -28,8 +28,10 @@ MAX_WORKLOAD_SPREAD = 512 * MIB
 MAX_INTERACTIVE_SPREAD = 1024 * MIB
 PSI_LIMITS = {"cpu": ("some", 1.0), "memory": ("full", 0.10), "io": ("full", 0.50)}
 
-# Explicit eight-worker qualification only.  The immutable upstream source
-# must also be published as the reviewed 1.4.0 release before installation.
+# Explicit eight-worker qualification only. Independently verified public
+# v1.4.0 release tag and asset bind this exact source and executable digest.
+# Installation and activation remain separately governed; the pinned bytes,
+# not a mutable tag/latest URL, are the runtime identity.
 EIGHT_VERSION = "1.4.0"
 EIGHT_RELEASE = "da319b73fb19bb43d2b70e63ff35fda7795f1a07"
 EIGHT_SHA256 = "0b9c7971fa488032dfecaf9de2c3a63dc89f4d3b802019b5fadaa98a5e5dc3b8"

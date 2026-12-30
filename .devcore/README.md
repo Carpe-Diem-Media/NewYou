@@ -70,9 +70,12 @@ For rollout evidence record the actual worker count from the receipt. Compare th
 
 WELL-562 adds a separately reviewed, owner-approved **exact eight or defer**
 profile on `jc-kubuntu`. The coordinated full-verification lease from
-WELL-566 and the approved upstream release/install/rollback are hard
-prerequisites for publication and execution. Source preparation, the earlier
-private lab, or a merged upstream commit alone does not authorize activation.
+WELL-566's landed common lease and the approved upstream release contract
+are hard prerequisites for publication. Before installing or executing the
+new profile, review the protected consumer implementation and mixed-version
+controls, establish rollback readiness and obtain separate owner installation
+and qualification approval. Source preparation, upstream release publication
+or private lab evidence does not authorize installation or activation.
 
 ```sh
 python3 .agents/skills/code-change-verification/scripts/handoff.py local \
@@ -132,7 +135,15 @@ Before focused checks or DevCore preparation, the handoff samples host resources
 
 DevCore owns disposable PostgreSQL, cache compatibility, scheduling and cleanup. Its 1 GiB runtime swap-out guard, 2 GiB runtime memory floor and aggregate four-worker limit continue to apply. The NewYou adapter owns independent ExUnit coverage, migrations, static checks and applicable deep checks. The handoff verifies the candidate, evidence and cleanup before writing the canonical receipt.
 
-The legacy reviewed DevCore release is 1.3.1 at `41765e14e55a37fea8d4ed2d0c52034f698df84d`, executable SHA-256 `7ec4597f8f4ddbc1c82a17f8bea43c8c71d97fae86931ee3b8d51b50e2009406`. The separate exact-eight 1.4.0 pin is the landed upstream source `da319b73fb19bb43d2b70e63ff35fda7795f1a07`, executable SHA-256 `0b9c7971fa488032dfecaf9de2c3a63dc89f4d3b802019b5fadaa98a5e5dc3b8`. That artifact must be separately published, its release identity and bytes verified, and its installation authorized; these source pins do not themselves publish or install it. The consumer recognizes only these exact version/byte/source identities. The old release remains eligible for ordinary profiles, but it cannot start exact eight even if old stock is installed. Normal 1/2/4 receipts record whichever approved executable actually ran. A missing, incompatible, changed or shadowed executable blocks before coordinated verification; the approved executable is rooted in the effective UID’s passwd home, never an alternate HOME.
+The legacy reviewed DevCore release is 1.3.1 at `41765e14e55a37fea8d4ed2d0c52034f698df84d`, executable SHA-256 `7ec4597f8f4ddbc1c82a17f8bea43c8c71d97fae86931ee3b8d51b50e2009406`. The separately published [DevCore v1.4.0 release](https://github.com/Carpe-Diem-Media/devcore-project/releases/tag/v1.4.0) (release ID `503840668`, published 2026-12-30) binds the exact-eight contract to source commit `da319b73fb19bb43d2b70e63ff35fda7795f1a07`. The Git tag resolved directly to that commit and the [landed-source hosted checks](https://github.com/Carpe-Diem-Media/devcore-project/actions/runs/52732573404) passed.
+
+| Released asset | Asset ID | Bytes | SHA-256 |
+| --- | --- | ---: | --- |
+| `devcore-project` | `971323185` | 200130 | `0b9c7971fa488032dfecaf9de2c3a63dc89f4d3b802019b5fadaa98a5e5dc3b8` |
+| `devcore-project.sha256` | `971323187` | 82 | `2acd9dbd9130262b11e3891185890abfa92e6dfc4093a3308fbf77d6829546e2` |
+
+Both published asset digests were checked against independently downloaded bytes; the manifest has the exact executable name and SHA-256 above. GitHub reports the release as **not immutable**, so the mutable tag, release label or latest URL alone never establishes trust. For an authorized later install, re-resolve the exact tag/source and compare both versioned asset digests and the manifest's executable binding against these pinned values. The official source and release provenance checks do not install anything and cannot replace consumer compatibility, rollback or separate owner approval.
+The consumer recognizes only these exact version/byte/source identities. The old release remains eligible for ordinary profiles, but it cannot start exact eight even if old stock is installed. Normal 1/2/4 receipts record whichever approved executable actually ran. A missing, incompatible, changed or shadowed executable blocks before coordinated verification; the approved executable is rooted in the effective UID’s passwd home, never an alternate HOME.
 
 Before an authorized downgrade/upgrade, quiesce and acquire the shared full-verification lease, finish and preserve any live receipt consumers, and use the upstream reviewed `verify --archive-clean-profiles` procedure to recheck independently clean extended records, all owned resources, complete retained manifests and the shared compatibility marker. Keep the canonical registry; never move an active or quarantined row, edit its evidence or clear the marker manually. An older executable is refused while the marker or any extended live row remains. Then follow the separately authorized, digest-verified central installer/rollback; verify the resulting installed pin. No implicit new default, install, fallback binary or alternate verification registry.
 
