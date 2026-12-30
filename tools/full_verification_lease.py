@@ -408,6 +408,10 @@ class Lease:
                 and not surviving_children() and not list(tagged(operation_id, (row["owner"],))),
                 "parallel not-submitted disposition lacks live-owner no-launch proof")
         op.update(phase="clean", launch_disposition="not-submitted", processes_drained=True)
+        # The still-held OFD remains the exclusion boundary. Persist both
+        # clean dispositions atomically so a crash before context finish
+        # cannot strand an affirmatively unsubmitted operation.
+        row["status"] = "clean"
         save(self.root, row)
         self._pending_parallel_launch = None
 

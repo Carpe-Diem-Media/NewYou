@@ -592,6 +592,26 @@ exec "$@"
         with self.assertRaises(admission.AdmissionError):
             with lease.acquire("serial",BINDING):self.fail("unknown attempted launch admitted")
 
+    def test_unsubmitted_durable_terminal_save_survives_loss_before_context_finish(self):
+        operation="a"*32
+        with patch.object(lease.Lease,"finish",side_effect=RuntimeError("synthetic owner loss before finish")):
+            with self.assertRaisesRegex(RuntimeError,"synthetic owner loss"):
+                with lease.acquire("parallel",BINDING) as current:
+                    current.begin("parallel",engine_pin=lease.local_verification.legacy_pin(),operation_id=operation)
+                    current.parallel_not_started(operation)
+                    durable=lease.read(self.state)
+                    self.assertEqual(durable["status"],"clean")
+                    self.assertEqual(durable["operation"]["launch_disposition"],"not-submitted")
+                    self.assertTrue(durable["operation"]["processes_drained"])
+                    with self.assertRaises(admission.AdmissionError):current.expect_success()
+                    with self.assertRaises(admission.AdmissionError):current.begin("parallel")
+                    # Clean metadata does not unlock the still-live owner.
+                    with self.assertRaises(admission.AdmissionError):
+                        with admission.exclusive():self.fail("held OFD was released by terminal metadata")
+        # No recovery guess, generation fabrication or success receipt is needed.
+        self.assertEqual(lease.read(self.state)["status"],"clean")
+        with lease.acquire("serial",BINDING):pass
+
     def test_parallel_recovery_requires_same_recorded_pin_in_both_directions(self):
         old=lease.local_verification.legacy_pin(); new=admission.eight_pin()
         for recorded,actual in ((old,new),(new,old),(old,old),(new,new),(None,old),(None,new)):
