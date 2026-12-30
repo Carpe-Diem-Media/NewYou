@@ -6,8 +6,8 @@
     "WELL-465"
   ],
   "implementation_revision": {
-    "git_sha": "257ebaf2eb09bd2b10aa8c816d7eab56de65d8f3",
-    "semantics": "Inspected signed current-main-composed source and bounded current-form action correction before this evidence-map commit. Existing synthetic application and scoped publication/management recovery only. This descriptive map establishes source locations and intended executable witnesses; it does not attest current runtime/browser/human acceptance, CI, approval, integration or release."
+    "git_sha": "b427621dfb70ee9bd377958c78e9c26ab6b522b5",
+    "semantics": "Inspected signed current-main-composed source and bounded current-form action correction, plus the actual Manage browser harness witness correction, before this evidence-map commit. Existing synthetic application and scoped publication/management recovery only. This descriptive map establishes source locations and intended executable witnesses; it does not attest current runtime/browser/human acceptance, CI, approval, integration or release."
   },
   "authoritative_domain": "NewYou.Learning owns only this synthetic practice-workspace state. It is not a business-domain authority for real enrolment, Programme, Identity, entitlement, health or clinical records.",
   "collaborating_domains": [
@@ -936,10 +936,13 @@
       "cases": [
         "Studio preserved incomplete numbers and blank covers on Preview and Publish",
         "Afrikaans Manage validation and stale recovery preserve the exact message and committed roster",
-        "Studio header actions submit current fields in English and Afrikaans; implicit Enter stays in Save"
+        "Studio header actions submit current fields in English and Afrikaans; implicit Enter stays in Save",
+        "Manage input witness",
+        "Manage submit witness",
+        "Manage stale substep"
       ],
-      "proves": "Sandboxed loopback Chrome regression script checks the actual cleared/edited form and submitter intent, immediate Preview/Publish, implicit Save, exclusive resulting screen/error and two-tab recovery without waiting for pending-change acknowledgement.",
-      "limits": "Current successor execution pending. The predecessor invalid-cover browser assertion failed and its exact cause was not established; these source changes do not certify its resolution. Actual human keyboard/screen-reader checks still required.",
+      "proves": "Sandboxed loopback Chrome regression script checks actual edited Studio fields and real submitter intent, immediate Preview/Publish without pending-change wait, implicit Save and exclusive resulting screen/error; Manage verifies prior unlock, exact entered fields and native validity, actual submitter, exact acknowledged roster/error and email multiplicity across invalid/valid/winner/stale/reload/retry, with distinct navigation/substep evidence.",
+      "limits": "Current exact successor execution pending. Earlier invalid-cover browser assertion failed with exact cause unestablished; the later private exact Studio witness passed but Manage valid retry/stale qualification did not pass. No source change certifies these historical causes or replaces human keyboard/screen-reader checks.",
       "source_ids": [
         "browser_test",
         "live",
@@ -1020,7 +1023,7 @@
     }
   ],
   "proof_limitations": [
-    "This map is descriptive implementation evidence only. Its source/test locators describe existing and added executable witnesses. Current exact successor local, deep, browser, hosted and independent Master Gate results remain pending; predecessor local proof cannot transfer and its invalid-cover browser assertion failed with exact cause unproven. No runtime test result claimed by authoring the map.",
+    "This map is descriptive source and test-locator evidence only. Exact current successor local/deep/browser/hosted and independent Master Gate results remain pending; predecessor local proof cannot transfer. Earlier invalid-cover browser failure cause remains unproven; a later private Studio stage passed but Manage retry/stale browser proof remained red. No runtime result claimed by authoring this map.",
     "Native FP-008/Programmes authority, rights and real learner enrolment/release remain outside WELL-465; synthetic workspace and browser-scope identities do not confer runtime business capabilities. WELL-466 is separate and held until resulting-main base proof.",
     "Three-lesson 50-day-labelled synthetic example is not a completed 50-day course. No actual provider, health, payment, consent, regulated identity, or clinical outcome proof; external HTTPS sample media may be rendered by a browser.",
     "Current Frontend Experience System \u00a79 meaningful workflow human keyboard/screen-reader/interaction checks are not replaced by automation; exact-candidate human evidence remains pending.",
@@ -1232,7 +1235,7 @@
       "id": "browser_test",
       "path": "test/assets/learning_studio_browser.mjs",
       "symbol": "Afrikaans Manage validation and stale recovery preserve the exact message and committed roster",
-      "sha256": "86716fdaa370f837f19f8af1991faad0e9cbde0848d5d0d7f17cfe98643f539c"
+      "sha256": "9513f66c93b41aec2e4310bca29d56b9c91169a8ce9bd21e46a50bb63ccf610a"
     }
   ]
 }
