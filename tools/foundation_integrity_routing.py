@@ -97,6 +97,7 @@ APPLICATION_FILES = frozenset(
         "tools/ci_pair.py",
         ".github/workflows/draft-source.yml",
         "tools/local_verification.py",
+        "tools/hosted_verification.py",
         "tools/parallel_admission.py",
         "tools/disposable_test.sh",
         "tools/exunit_timing.py",
