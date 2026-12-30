@@ -81,8 +81,11 @@ defmodule NewYou.Learning.Course do
 
   defp ready_lesson?(lesson, course, access_days) do
     present?(lesson["title"]) and reachable?(course, lesson, access_days) and
-      Enum.all?(lesson["topics"], fn topic -> Enum.all?(topic["blocks"], &ready_block?/1) end)
+      Enum.all?(lesson["topics"], &ready_topic?/1)
   end
+
+  defp ready_topic?(topic),
+    do: present?(topic["title"]) and Enum.all?(topic["blocks"], &ready_block?/1)
 
   defp reachable?(%{"mode" => mode, "duration" => duration}, lesson, access_days)
        when mode in ~w(scheduled relative hybrid) do
@@ -102,6 +105,9 @@ defmodule NewYou.Learning.Course do
 
           length(options) >= 2 and block["answer"] < length(options) and
             Enum.all?(options, &present?/1) and present?(block["feedback"])
+
+        "submission" ->
+          present?(block["title"])
 
         media when media in ~w(image audio video download) ->
           block["url"] != ""

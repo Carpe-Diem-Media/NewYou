@@ -62,6 +62,87 @@ defmodule NewYouWeb.LearningLiveTest do
     refute has_element?(view, ".learn-kicker", "Missing feedback")
   end
 
+  test "Manage rejects malformed and impossible start dates with bilingual actionable feedback" do
+    for {lang, error} <- [
+          {"en",
+           "Check the draft, edition name, start date and access days. Select at least one learner."},
+          {"af",
+           "Gaan die konsep, uitgawenaam, begindatum en toegangsdae na. Kies minstens een leerder."}
+        ] do
+      {:ok, view, _} = live(build_conn(), "/dev/learn")
+      if lang == "af", do: render_click(view, "language")
+      render_click(view, "navigate", %{"screen" => "studio"})
+      draft = draft_with([%{Course.block("text") | "body" => "Read this"}])
+      render_submit(view, "import", %{"json" => Course.export_json(draft)})
+      render_click(view, "publish")
+
+      [member] =
+        render(view)
+        |> LazyHTML.from_fragment()
+        |> LazyHTML.query(~s(form[phx-submit="manage-create"] input[name="members[]"][checked]))
+        |> LazyHTML.attribute("value")
+
+      params = %{"name" => "Invalid start date", "access_days" => "0", "members" => [member]}
+
+      for invalid <- ["bad", "2026-02-30"] do
+        render_submit(view, "manage-create", Map.put(params, "start", invalid))
+        assert has_element?(view, "#learning-management [role=alert]", error)
+        assert has_element?(view, "form[phx-submit=manage-create]")
+        refute has_element?(view, "article[id^=manage-edition] h3", "Invalid start date")
+      end
+
+      render_submit(
+        view,
+        "manage-create",
+        Map.merge(params, %{"name" => "Corrected start date", "start" => "2026-12-28"})
+      )
+
+      assert has_element?(view, "article[id^=manage-edition] h3", "Corrected start date")
+      refute has_element?(view, "#learning-management [role=alert]")
+      refute has_element?(view, "article[id^=manage-edition] h3", "Invalid start date")
+    end
+  end
+
+  test "publication rejects unnamed topic and image controls until names are supplied", %{
+    conn: conn
+  } do
+    topics = ["modules", Access.at(0), "lessons", Access.at(0), "topics"]
+    image = %{Course.block("submission") | "title" => "Sample photo", "body" => "Choose a sample"}
+
+    first = %{
+      Course.topic()
+      | "title" => "Read first",
+        "blocks" => [%{Course.block("text") | "body" => "Read"}]
+    }
+
+    second = %{Course.topic() | "title" => "Share a sample", "blocks" => [image]}
+    complete = put_in(draft_with([image]), topics, [first, second])
+    {:ok, view, _} = live(conn, "/dev/learn")
+
+    for {path, edition} <- [
+          {topics ++ [Access.at(1), "title"], "Missing topic"},
+          {topics ++ [Access.at(1), "blocks", Access.at(0), "title"], "Missing activity"}
+        ] do
+      render_click(view, "navigate", %{"screen" => "studio"})
+      invalid = put_in(complete, path, "  ")
+      render_submit(view, "import", %{"json" => Course.export_json(invalid)})
+      assert has_element?(view, "#learn-editor")
+      render_click(view, "publish")
+      view |> form("form[phx-submit=manage-create]", name: edition) |> render_submit()
+      assert has_element?(view, "#learning-management [role=alert]", "complete each block")
+      refute has_element?(view, "article[id^=manage-edition] h3", edition)
+    end
+
+    open_image_lesson(view, complete)
+    assert has_element?(view, ~s(nav[aria-label="Topics"] a), "Read first")
+    assert has_element?(view, ~s(nav[aria-label="Topics"] a), "Share a sample")
+    assert has_element?(view, "select[name=block_id] option", "Sample photo")
+    render_click(view, "navigate", %{"screen" => "library"})
+    refute has_element?(view, ".learn-kicker", "Missing topic")
+    refute has_element?(view, ".learn-kicker", "Missing activity")
+    assert has_element?(view, ".learn-kicker", "Pictures")
+  end
+
   test "Manage validation and stale workspace recovery keep their precise EN/AF messages" do
     for {lang, invalid, duplicate, recovery} <- [
           {"en", "Enter a fictional name and an address ending in @example.test.",
@@ -216,7 +297,11 @@ defmodule NewYouWeb.LearningLiveTest do
   test "unreadable uploads cannot complete the only required activity or earn a certificate", %{
     conn: conn
   } do
-    draft = draft_with([%{Course.block("submission") | "body" => "Upload a picture"}])
+    draft =
+      draft_with([
+        %{Course.block("submission") | "title" => "Sample picture", "body" => "Upload a picture"}
+      ])
+
     {:ok, view, _} = live(conn, "/dev/learn")
     open_image_lesson(view, draft)
 

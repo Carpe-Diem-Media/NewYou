@@ -54,11 +54,14 @@ defmodule NewYou.Learning.ManagementTest do
 
     for invalid <- [
           %{"start" => "bad"},
+          %{"start" => "2026-02-30"},
           %{"access_days" => "-1"},
           %{"members" => ["other"]},
           %{"members" => "one"}
         ] do
-      assert {:error, _} = change(data, ui, "manage-create", Map.merge(params, invalid))
+      assert {:error,
+              "Check the draft, edition name, start date and access days. Select at least one learner."} =
+               change(data, ui, "manage-create", Map.merge(params, invalid))
     end
 
     assert {:ok, first, _} = change(data, ui, "manage-create", params)

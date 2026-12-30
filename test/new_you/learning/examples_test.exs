@@ -15,6 +15,8 @@ defmodule NewYou.Learning.ExamplesTest do
 
     assert Course.valid?(challenge)
     assert Course.valid?(journal)
+    assert Course.ready?(challenge, 0)
+    assert Course.ready?(journal, 0)
     assert challenge["cover"] == "/images/guide/hills.jpg"
     assert challenge["duration"] == 50
     assert challenge["mode"] == "scheduled"
