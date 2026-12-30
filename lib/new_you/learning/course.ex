@@ -101,10 +101,7 @@ defmodule NewYou.Learning.Course do
           block["options"] != [] and Enum.all?(block["options"], &present?/1)
 
         "quiz" ->
-          options = block["options"]
-
-          length(options) >= 2 and block["answer"] < length(options) and
-            Enum.all?(options, &present?/1) and present?(block["feedback"])
+          ready_quiz?(block)
 
         "submission" ->
           present?(block["title"])
@@ -115,6 +112,13 @@ defmodule NewYou.Learning.Course do
         _ ->
           true
       end
+  end
+
+  defp ready_quiz?(block) do
+    options = block["options"]
+
+    length(options) >= 2 and block["answer"] < length(options) and
+      Enum.all?(options, &present?/1) and present?(block["feedback"])
   end
 
   defp present?(text), do: String.trim(text) != ""
