@@ -28,13 +28,18 @@ MAX_WORKLOAD_SPREAD = 512 * MIB
 MAX_INTERACTIVE_SPREAD = 1024 * MIB
 PSI_LIMITS = {"cpu": ("some", 1.0), "memory": ("full", 0.10), "io": ("full", 0.50)}
 
-# Explicit eight-worker qualification only. Independently verified public
-# v1.4.0 release tag and asset bind this exact source and executable digest.
+# Historical expanded-format release: ordinary execution and recorded exact
+# recovery only, never a new exact-eight launch under the successor policy.
+EIGHT_PREVIOUS_VERSION = "1.4.0"
+EIGHT_PREVIOUS_RELEASE = "da319b73fb19bb43d2b70e63ff35fda7795f1a07"
+EIGHT_PREVIOUS_SHA256 = "0b9c7971fa488032dfecaf9de2c3a63dc89f4d3b802019b5fadaa98a5e5dc3b8"
+# Explicit exact-eight qualification only. Independently verified published
+# WELL-570 v1.4.1 tag, source, executable and manifest bind this release.
 # Installation and activation remain separately governed; the pinned bytes,
 # not a mutable tag/latest URL, are the runtime identity.
-EIGHT_VERSION = "1.4.0"
-EIGHT_RELEASE = "da319b73fb19bb43d2b70e63ff35fda7795f1a07"
-EIGHT_SHA256 = "0b9c7971fa488032dfecaf9de2c3a63dc89f4d3b802019b5fadaa98a5e5dc3b8"
+EIGHT_VERSION = "1.4.1"
+EIGHT_RELEASE = "2b2883049279d913c38e6e7d1bbfe0d138b80b54"
+EIGHT_SHA256 = "ec3f58c2653a1a43ec5f11ef9fa993510c4d67f03c06256e65ab3efd9b78ba4e"
 EXACT_EIGHT = "exact-eight"
 EIGHT_PORTS = (55680, 55681, 55682, 55683, 55684, 55685, 55686, 55687)
 EIGHT_MIN_AVAILABLE = 19 * 1024 ** 3
@@ -45,7 +50,17 @@ ALLOCATION = re.compile(r"[0-9a-f]{32}")
 
 
 def eight_pin():
+    """The single approved pin for a new exact-eight request."""
     return dict(version=EIGHT_VERSION, release=EIGHT_RELEASE, sha256=EIGHT_SHA256)
+
+
+def previous_eight_pin():
+    return dict(version=EIGHT_PREVIOUS_VERSION, release=EIGHT_PREVIOUS_RELEASE, sha256=EIGHT_PREVIOUS_SHA256)
+
+
+def reviewed_eight_pins():
+    """Expanded-format pins for ordinary execution and historical recovery."""
+    return (previous_eight_pin(), eight_pin())
 
 
 def eight_profile():

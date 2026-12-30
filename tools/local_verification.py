@@ -45,7 +45,7 @@ def legacy_pin():
 
 
 def reviewed_pin(pin):
-    ci.require(type(pin) is dict and pin in (legacy_pin(), parallel_admission.eight_pin())
+    ci.require(type(pin) is dict and pin in (legacy_pin(), *parallel_admission.reviewed_eight_pins())
                and all(type(value) is str for value in pin.values()),
                "unreviewed DevCore release identity")
     return pin
@@ -95,16 +95,16 @@ def select_executable(*, exact_workers=None):
                    and info.st_nlink == 1 and info.st_mode & 0o022 == 0,
                    "installed DevCore executable is not privately controlled")
         digest = hashlib.file_digest(handle, "sha256").hexdigest()
-    pins = (legacy_pin(), parallel_admission.eight_pin())
+    pins = (legacy_pin(), *parallel_admission.reviewed_eight_pins())
     pin = next((value for value in pins if digest == value["sha256"]), None)
     ci.require(pin is not None, "installed DevCore digest differs from reviewed releases")
     ci.require(exact_workers is None or pin == parallel_admission.eight_pin(),
-               "exact-eight requires reviewed DevCore 1.4.0; legacy cannot admit eight")
+               f"exact-eight requires reviewed DevCore {parallel_admission.EIGHT_VERSION}; older releases cannot admit eight")
     version = subprocess.check_output([path, "--version"], text=True, timeout=10)
     ci.require(version.strip() == f"devcore-project {pin['version']}", "required DevCore version is unavailable")
     help_text = subprocess.check_output([path, "verify", "--help"], text=True, timeout=10)
     ci.require(help_text.startswith("usage: devcore-project verify "), "required DevCore capability is unavailable")
-    if pin == parallel_admission.eight_pin():
+    if pin in parallel_admission.reviewed_eight_pins():
         ci.require("--exact-workers {8}" in help_text, "reviewed exact-eight capability is unavailable")
     else:
         require_legacy_compatible()

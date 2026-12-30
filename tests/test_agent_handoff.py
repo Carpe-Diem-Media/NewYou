@@ -1117,7 +1117,7 @@ class HandoffTests(unittest.TestCase):
                                                       exact_workers=None, run=execution, witness=None)
 
     @patch.object(gate.parallel_admission, "gethostname", return_value="jc-kubuntu")
-    def test_exact_eight_rejects_legacy_before_focus_and_disallows_other_worker_modes(self, _host):
+    def test_exact_eight_rejects_older_pin_before_focus_and_disallows_other_worker_modes(self, _host):
         focused = ["python3 -m unittest tests.test_devcore_verification"]
         with tempfile.TemporaryDirectory() as directory:
             state = Path(directory) / "state.json"
@@ -1129,7 +1129,7 @@ class HandoffTests(unittest.TestCase):
                     invoke.assert_not_called()
             with (patch.object(gate.parallel_admission, "exclusive", return_value=nullcontext(7)),
                   patch.object(gate.local_verification, "select_executable",
-                               side_effect=ValueError("exact-eight requires reviewed DevCore 1.4.0")) as select,
+                               side_effect=ValueError(f"exact-eight requires reviewed DevCore {gate.parallel_admission.EIGHT_VERSION}")) as select,
                   patch.object(gate.parallel_admission, "observe") as observe,
                   patch.object(gate.subprocess, "run") as invoke):
                 with self.assertRaisesRegex(ValueError, "requires reviewed DevCore"):

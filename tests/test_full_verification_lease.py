@@ -635,27 +635,84 @@ exec "$@"
                         with lease.acquire("serial",BINDING):self.fail("unexpected residue admitted")
 
     def test_parallel_recovery_requires_same_recorded_pin_in_both_directions(self):
-        old=lease.local_verification.legacy_pin(); new=admission.eight_pin()
-        for recorded,actual in ((old,new),(new,old),(old,old),(new,new),(None,old),(None,new)):
-            with self.subTest(recorded=recorded,actual=actual), tempfile.TemporaryDirectory() as tmp:
-                state=Path(tmp)/"state"
-                with patch.object(admission,"state_directory",return_value=state):
-                    with lease.acquire("parallel",BINDING) as current:
-                        current.begin("parallel",engine_pin=recorded)
-                        launch=[current.row["owner"][0],48123,"7"]
-                        with patch.object(lease,"identity",return_value=launch):current.record_launch(launch[1])
-                        expected=current.row["lease"]
-                    with patch.object(lease,"identity",return_value=None),patch.object(lease,"tagged",return_value=[]), \
-                         patch.object(lease.local_verification,"select_executable",return_value=lease.local_verification.EngineSelection("/reviewed",actual)), \
-                         patch.object(lease,"canonical_registry_clean") as registry,patch.object(lease,"docker_absent") as docker,patch.object(lease.socket,"socket") as probe:
-                        if recorded is not None and actual!=recorded:
-                            with self.assertRaisesRegex(admission.AdmissionError,"recorded recovery launcher pin"):
-                                lease.recover(expected,reviewed_drained=expected,evidence_ref="synthetic reviewed drain")
-                            registry.assert_not_called();self.assertEqual(lease.read(state)["status"],"quarantined")
-                        else:
+        old=lease.local_verification.legacy_pin(); previous=admission.previous_eight_pin(); new=admission.eight_pin()
+        for recorded in (None,old,previous,new):
+            for actual in (old,previous,new):
+                self.assert_ordinary_recovery_pin(recorded,actual)
+
+    def assert_ordinary_recovery_pin(self,recorded,actual):
+        with self.subTest(recorded=recorded,actual=actual), tempfile.TemporaryDirectory() as tmp:
+            state=Path(tmp)/"state"
+            with patch.object(admission,"state_directory",return_value=state):
+                with lease.acquire("parallel",BINDING) as current:
+                    current.begin("parallel",engine_pin=recorded)
+                    launch=[current.row["owner"][0],48123,"7"]
+                    with patch.object(lease,"identity",return_value=launch):current.record_launch(launch[1])
+                    expected=current.row["lease"]
+                with patch.object(lease,"identity",return_value=None),patch.object(lease,"tagged",return_value=[]), \
+                     patch.object(lease.local_verification,"select_executable",return_value=lease.local_verification.EngineSelection("/reviewed",actual)), \
+                     patch.object(lease,"canonical_registry_clean") as registry,patch.object(lease,"docker_absent") as docker,patch.object(lease.socket,"socket") as probe:
+                    if recorded is not None and actual!=recorded:
+                        with self.assertRaisesRegex(admission.AdmissionError,"recorded recovery launcher pin"):
                             lease.recover(expected,reviewed_drained=expected,evidence_ref="synthetic reviewed drain")
-                            registry.assert_called_once();self.assertEqual(lease.read(state)["status"],"clean")
-                        docker.assert_not_called();probe.assert_not_called()
+                        registry.assert_not_called();self.assertEqual(lease.read(state)["status"],"quarantined")
+                    else:
+                        lease.recover(expected,reviewed_drained=expected,evidence_ref="synthetic reviewed drain")
+                        registry.assert_called_once();self.assertEqual(lease.read(state)["status"],"clean")
+                    docker.assert_not_called();probe.assert_not_called()
+
+    def historical_exact_row(self,pin,status="quarantined"):
+        owner=[lease.boot_identity(),48123,"7"]
+        launcher=[owner[0],48124,"8"]
+        return dict(schema=1,mode="parallel",lease="a"*32,owner=owner,
+                    checkout=str(self.scratch.resolve()),binding=BINDING,status=status,
+                    operation=dict(id="b"*32,kind="parallel",launch=launcher,
+                        phase="clean" if status=="clean" else "launch-intent",
+                        processes_drained=True,profile=admission.EXACT_EIGHT,engine_pin=pin))
+
+    def test_historical_exact_recovery_requires_matching_recorded_expanded_pin(self):
+        prior=admission.previous_eight_pin(); current=admission.eight_pin()
+        for recorded in (prior,current):
+            for actual in (lease.local_verification.legacy_pin(),prior,current):
+                with self.subTest(recorded=recorded,actual=actual),tempfile.TemporaryDirectory() as tmp:
+                    state=Path(tmp)/"state";state.mkdir(mode=0o700)
+                    row=self.historical_exact_row(recorded)
+                    with patch.object(admission,"state_directory",return_value=state):
+                        lease.save(state,row)
+                        self.assertEqual(lease.read(state),row)
+                        with patch.object(lease,"identity",return_value=None),patch.object(lease,"tagged",return_value=[]), \
+                             patch.object(lease.local_verification,"select_executable",return_value=lease.local_verification.EngineSelection("/reviewed",actual)) as select, \
+                             patch.object(lease,"canonical_registry_clean") as registry,patch.object(lease,"docker_absent") as docker,patch.object(lease.socket,"socket") as probe:
+                            if actual!=recorded:
+                                with self.assertRaisesRegex(admission.AdmissionError,"recorded recovery launcher pin"):
+                                    lease.recover(row["lease"],reviewed_drained=row["lease"],evidence_ref="synthetic exact recorded recovery")
+                                registry.assert_not_called()
+                                self.assertEqual(lease.read(state),row)
+                            else:
+                                lease.recover(row["lease"],reviewed_drained=row["lease"],evidence_ref="synthetic exact recorded recovery")
+                                registry.assert_called_once()
+                                self.assertEqual(registry.call_args.args[0]["lease"],row["lease"])
+                                self.assertEqual(lease.read(state)["status"],"clean")
+                            select.assert_called_once_with()
+                            docker.assert_not_called();probe.assert_not_called()
+
+    def test_historical_clean_exact_journal_accepts_new_acquire_but_not_old_exact_launch(self):
+        # A clean historical operation may reference an archived generation.
+        # Reading it and acquiring a fresh lease must not attempt to recover
+        # that archived row. New exact begin still requires current pin.
+        self.state.mkdir(mode=0o700)
+        previous=self.historical_exact_row(admission.previous_eight_pin(),status="clean")
+        lease.save(self.state,previous)
+        with patch.object(lease,"canonical_registry_clean") as registry:
+            self.assertEqual(lease.read(self.state),previous)
+            with lease.acquire("parallel",BINDING) as current:
+                with self.assertRaisesRegex(admission.AdmissionError,"unsupported common lease profile"):
+                    current.begin("parallel",profile=admission.EXACT_EIGHT,engine_pin=admission.previous_eight_pin())
+                self.assertIsNone(lease.read(self.state)["operation"])
+                op=current.begin("parallel",profile=admission.EXACT_EIGHT,engine_pin=admission.eight_pin())
+                current.parallel_not_started(op["id"])
+            self.assertEqual(lease.read(self.state)["status"],"clean")
+            registry.assert_not_called()
 
     def test_exact_eight_peer_requires_real_common_descriptor_and_durable_launch(self):
         with lease.acquire("parallel", BINDING, self.scratch) as current:
@@ -694,6 +751,10 @@ exec "$@"
         path=self.write_canonical(self.state,generation,owner,checkout,source,allocations,profile=admission.EXACT_EIGHT,seed=17,deep=True,schedulers=2)
         with patch.object(lease,"identity",return_value=None), patch.object(admission,"require_clean_cache_publication"), patch.object(lease,"docker_absent",return_value=True) as docker, patch.object(lease.socket,"socket") as probe:
             lease.canonical_registry_clean(row)
+            self.assertEqual(docker.call_count,25)
+            self.assertEqual([call.args[0][1] for call in probe.return_value.__enter__.return_value.bind.call_args_list],list(admission.EIGHT_PORTS))
+            docker.reset_mock();probe.reset_mock()
+            lease.canonical_registry_clean(dict(row,operation=dict(row["operation"],engine_pin=admission.previous_eight_pin())))
             self.assertEqual(docker.call_count,25)
             self.assertEqual([call.args[0][1] for call in probe.return_value.__enter__.return_value.bind.call_args_list],list(admission.EIGHT_PORTS))
             for bad in (dict(row,operation=dict(row["operation"],profile=None)),dict(row,operation=dict(row["operation"],engine_pin=lease.local_verification.legacy_pin()))):

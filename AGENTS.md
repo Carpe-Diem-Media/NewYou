@@ -397,12 +397,15 @@ Focused tests continue through Mise and the normal DevCore TEST profile.
 Separately owner-approved exact-eight qualification on `jc-kubuntu` uses
 `local --verification parallel --approve-parallel --exact-workers 8`,
 without `--workers` or `--four-or-two`, **only after the shared
-full-verification lease (WELL-566) and reviewed 1.4.0 release/install/rollback
+full-verification lease (WELL-566) and reviewed 1.4.1 release/install/rollback
 prerequisites are independently satisfied**. Use the exact profile or defer;
 preserve both fresh overlapping pressure observations, unchanged proof and
 cleanup gates and exact installed executable identity. Serial remains the
-default. Older reviewed 1.3.1 can run ordinary profiles, never exact eight or
-any unresolved extended record. No private lab evidence or automatic fallback
+default. Older reviewed 1.3.1 and 1.4.0 can run ordinary profiles, never
+new exact eight. Only 1.3.1 lacks expanded-format support and must refuse an
+extended live record or compatibility marker. Historical recorded recovery
+requires the original reviewed installed pin, not a version change. No private
+lab evidence or automatic fallback
 substitutes for qualifying the canonical profile.
 
 ## Local Elixir toolchain execution

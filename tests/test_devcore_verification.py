@@ -142,6 +142,9 @@ class DevCoreVerificationTests(unittest.TestCase):
         self.assertEqual(newer["workers"], 2)
         self.assertEqual(newer["devcore_release"], admission.EIGHT_RELEASE)
         self.assertEqual(newer["devcore_sha256"], admission.EIGHT_SHA256)
+        previous=local_verification.validate_receipt(record,verdict,source,"base",17,False,pin=admission.previous_eight_pin())
+        self.assertEqual((previous["workers"],previous["devcore_version"],previous["devcore_release"],previous["devcore_sha256"]),
+                         (2,admission.EIGHT_PREVIOUS_VERSION,admission.EIGHT_PREVIOUS_RELEASE,admission.EIGHT_PREVIOUS_SHA256))
         for change in (dict(id=allocations[0]["id"]), dict(port=55433), dict(creation="uncertain")):
             with self.subTest(change=change), self.assertRaisesRegex(ValueError, "allocation"):
                 changed = dict(record, allocations=[allocations[0], dict(allocations[1], **change)])
@@ -584,7 +587,8 @@ class ExactEightConsumerTests(unittest.TestCase):
                 admission.engine_metric(dict(metric, **{key:value}), metric)
 
     def test_only_reviewed_binary_versions_and_capability_are_selected(self):
-        for kind in ("legacy", "eight", "wrong-digest", "wrong-version", "wrong-capability"):
+        for kind in ("legacy", "previous-eight", "eight", "wrong-digest", "wrong-version",
+                     "wrong-capability", "previous-wrong-capability"):
             with self.subTest(kind=kind), TemporaryDirectory() as temporary:
                 home = Path(temporary)
                 binary = home/".local/bin/devcore-project"
@@ -592,32 +596,73 @@ class ExactEightConsumerTests(unittest.TestCase):
                 binary.write_bytes(b"test artifact")
                 binary.chmod(0o700)
                 digest = hashlib.sha256(binary.read_bytes()).hexdigest()
-                eight = kind != "legacy"
-                expected = "1.4.0" if eight else "1.3.1"
-                version = "1.4.1" if kind == "wrong-version" else expected
+                legacy = kind == "legacy"
+                previous = kind.startswith("previous-")
+                expected = (local_verification.legacy_pin() if legacy else
+                            admission.previous_eight_pin() if previous else admission.eight_pin())
+                version = "9.9.9" if kind == "wrong-version" else expected["version"]
                 help_text = "usage: devcore-project verify "
-                if eight and kind != "wrong-capability":
+                if not legacy and not kind.endswith("wrong-capability"):
                     help_text += "[--exact-workers {8}]"
-                patch_module = admission if eight else local_verification
-                pin_name = "EIGHT_SHA256" if eight else "SHA256"
+                patch_module = local_verification if legacy else admission
+                pin_name = ("SHA256" if legacy else "EIGHT_PREVIOUS_SHA256" if previous else "EIGHT_SHA256")
                 with (patch.object(local_verification.pwd, "getpwuid", return_value=SimpleNamespace(pw_dir=str(home))),
                       patch.object(local_verification.shutil, "which", return_value=str(binary)),
                       patch.object(patch_module, pin_name, digest if kind != "wrong-digest" else "0"*64),
-                      patch.object(local_verification, "require_legacy_compatible"),
+                      patch.object(local_verification, "require_legacy_compatible") as barrier,
                       patch.object(local_verification.subprocess, "check_output",
                                    side_effect=[f"devcore-project {version}\n", help_text] * 2) as invoke):
-                    if kind.startswith("wrong"):
+                    if kind.startswith("wrong") or kind == "previous-wrong-capability":
                         with self.assertRaises(ValueError):
-                            local_verification.select_executable(exact_workers=8)
-                    elif kind == "legacy":
+                            local_verification.select_executable()
+                        barrier.assert_not_called()
+                    elif legacy or previous:
                         result = local_verification.select_executable()
-                        self.assertEqual(result.pin, local_verification.legacy_pin())
-                        with self.assertRaisesRegex(ValueError, "legacy cannot admit eight"):
+                        self.assertEqual(result.pin, local_verification.legacy_pin() if legacy else admission.previous_eight_pin())
+                        with self.assertRaisesRegex(ValueError, "older releases cannot admit eight"):
                             local_verification.select_executable(exact_workers=8)
                         self.assertEqual(invoke.call_count, 2)
+                        if legacy:
+                            barrier.assert_called_once()
+                        else:
+                            barrier.assert_not_called()
                     else:
                         self.assertEqual(local_verification.select_executable().pin, admission.eight_pin())
                         self.assertEqual(local_verification.select_executable(exact_workers=8).pin, admission.eight_pin())
+                        barrier.assert_not_called()
+
+    def test_expanded_prior_pin_ordinary_selection_preserves_marker_but_refuses_exact_launch(self):
+        # Actual synthetic registry marker remains intact.  Only legacy 1.3.1
+        # is unable to read the expanded format; older expanded 1.4.0 can run
+        # ordinary jobs with the marker but cannot start a new exact profile.
+        with TemporaryDirectory() as temporary:
+            home = Path(temporary)
+            binary = home/".local/bin/devcore-project"
+            binary.parent.mkdir(parents=True)
+            binary.write_bytes(b"test artifact")
+            binary.chmod(0o700)
+            digest = hashlib.sha256(binary.read_bytes()).hexdigest()
+            registry=home/"registry"
+            registry.mkdir(mode=0o700)
+            marker=registry/"exact-profile-reservations.json"
+            self.write(marker, {"schema":1,"exact_profile_records":True})
+            original=marker.read_bytes()
+            with (patch.object(local_verification.pwd,"getpwuid",return_value=SimpleNamespace(pw_dir=str(home))),
+                  patch.object(local_verification.shutil,"which",return_value=str(binary)),
+                  patch.object(admission,"registry_directory",return_value=registry)):
+                with (patch.object(local_verification,"SHA256",digest),
+                      patch.object(local_verification.subprocess,"check_output",
+                                   side_effect=["devcore-project 1.3.1\n","usage: devcore-project verify "])):
+                    with self.assertRaisesRegex(ValueError,"archive"):
+                        local_verification.select_executable()
+                with (patch.object(admission,"EIGHT_PREVIOUS_SHA256",digest),
+                      patch.object(local_verification.subprocess,"check_output",
+                                   side_effect=["devcore-project 1.4.0\n","usage: devcore-project verify [--exact-workers {8}]"]) as invoke):
+                    self.assertEqual(local_verification.select_executable().pin,admission.previous_eight_pin())
+                    with self.assertRaisesRegex(ValueError,"older releases cannot admit eight"):
+                        local_verification.select_executable(exact_workers=8)
+                    self.assertEqual(invoke.call_count,2)
+            self.assertEqual(marker.read_bytes(),original)
 
     def test_older_executable_cannot_bypass_live_records_or_rollback_marker(self):
         with TemporaryDirectory() as temp:
@@ -884,6 +929,10 @@ class ExactEightConsumerTests(unittest.TestCase):
                 result=validate()
                 self.assertEqual((result["workers"], result["tests"], result["devcore_release"]),
                                  (8, 8, admission.EIGHT_RELEASE))
+                cleanup.assert_called_once()
+                with self.assertRaisesRegex(ValueError,"exact-eight"):
+                    local_verification.validate_receipt(record,verdict,self.source,self.base,17,True,
+                        pin=admission.previous_eight_pin(),exact_workers=8,run=run,witness=witness)
                 cleanup.assert_called_once()
                 for name in ("resources.json","postgres.json"):
                     path=evidence/name; original=path.read_bytes();path.unlink()

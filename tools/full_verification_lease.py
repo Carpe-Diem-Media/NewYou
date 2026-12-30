@@ -132,7 +132,9 @@ def validate(row):
         if op["kind"] == "parallel" and ("profile" in op or "engine_pin" in op):
             require(op.get("profile") in (None, admission.EXACT_EIGHT), "unsupported common lease profile")
             pin = local_verification.reviewed_pin(op.get("engine_pin"))
-            require(op.get("profile") is None or pin == admission.eight_pin(), "unreviewed exact-eight lease pin")
+            # Historical already-recorded expanded operations remain readable.
+            # New begin/peer/witness gates still require only the current pin.
+            require(op.get("profile") is None or pin in admission.reviewed_eight_pins(), "unreviewed exact-eight lease pin")
         if op["kind"] == "disposable":
             require(identifier(op.get("execution")) and valid_disposable_port(op.get("port"))
                     and op.get("name") == "newyou-test-" + op["execution"]
@@ -816,7 +818,7 @@ def canonical_registry_clean(lease_row):
     op = lease_row["operation"]
     require(state.get("profile") == op.get("profile"), "canonical registry profile differs from durable launch")
     if op.get("profile") == admission.EXACT_EIGHT:
-        require(op.get("engine_pin") == admission.eight_pin(), "unreviewed exact-eight recovery pin")
+        require(op.get("engine_pin") in admission.reviewed_eight_pins(), "unreviewed exact-eight recovery pin")
         admission.require_clean_cache_publication()
         require(strict_stat(run / "work") is None and not any(path.name.endswith(".admin") for path in run.iterdir()),
                 "exact-eight recovery private workspace/admin residue remains")
@@ -879,7 +881,11 @@ def recover(expected, *, reviewed_drained, evidence_ref):
             elif op["kind"] == "parallel":
                 # Canonical registry cleanup alone does not prove markerless
                 # descendants after a same-boot supervisor/engine death.
-                selection = local_verification.select_executable(exact_workers=8 if op.get("profile") == admission.EXACT_EIGHT else None)
+                # Recovery is not a new exact request. Inspect the actual
+                # reviewed executable (including its expanded-format help
+                # when applicable), then require the original recorded pin.
+                # A version change is not authority to recover an old launch.
+                selection = local_verification.select_executable()
                 require(op.get("engine_pin") is None or selection.pin == op["engine_pin"],
                         "installed DevCore differs from the recorded recovery launcher pin")
                 canonical_registry_clean(row)
