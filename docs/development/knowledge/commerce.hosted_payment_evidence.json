@@ -9,11 +9,12 @@
     "WELL-198",
     "WELL-262",
     "WELL-288",
-    "WELL-289"
+    "WELL-289",
+    "WELL-449"
   ],
   "implementation_revision": {
-    "git_sha": "1ff265073d7c4b54195d176cfed90c8cb1dc5091",
-    "semantics": "WELL-219 fixture receipt, WELL-191 DEV-only Voelgoedwinkel Paystack TEST recovery, and WELL-224 bounded failure diagnostics. WELL-198 adds three-product local TEST checkout, exact component recovery and scoped browser status. The live TEST checkout adapts draft PR #339\u2019s responsive review and status layout and uses the canonical approval packet. A current unexpired Verify reservation supplies the active verification phase. The Chromium proof runs the owning scheduled Verify after handoff and reconnects to the original result. The payer projection classifies a transient Verify read failure without issuing a new payment request. The proof covers actor and session denial, ambiguous handoff, receipt-correction messages, Chromium accessibility semantics and bounded status reads. Master Gate corrections bind the display reason to the current Verify reservation, gate all checkout status and actions on the approved accepted fixture, and allow localized handoff without changing accepted disclosure identity. The founder-approved review places the complete disclosure before acceptance in document and visual order. Signed DEV Paystack dispute events are rejected as unsupported before persistence; they create no dispute receipt, case, effect or job. Controlled TEST dispute fixtures use the durable receipt path before acknowledgement. The verified checkout status page can also show a separate payer refund-history section supplied by the commercial authority capability (WELL-277); its S2 status, copy packet and disclosure identities are unchanged. For bundle purchases the status read includes that refund-history read, whose bounded qualification and disclosure evidence add 12 statements and whose two access revalidation reads add 24, and the post-observation snapshot re-read, which authenticates the session and applies current party Privacy, adds 12 in place of the earlier 7-statement session recheck, so the bundle status budget rose from 57 to 105; Assessment and Plan status reads do not call it. The stale-review 409 page shares the status template with no refund section. WELL-289. The TEST Phoenix Resume action and external redirect require a retained URL. A claimed attempt without a URL stays on its original status page. Bounded Verify retains the original claim across abandonment, timeout and miss through qualified late success."
+    "git_sha": "f95346f819342ad9c1774c846787e026043876ce",
+    "semantics": "WELL-219 fixture receipt, WELL-191 DEV-only Voelgoedwinkel Paystack TEST recovery, and WELL-224 bounded failure diagnostics. WELL-198 adds three-product local TEST checkout, exact component recovery and scoped browser status. The live TEST checkout adapts draft PR #339\u2019s responsive review and status layout and uses the canonical approval packet. A current unexpired Verify reservation supplies the active verification phase. The Chromium proof runs the owning scheduled Verify after handoff and reconnects to the original result. The payer projection classifies a transient Verify read failure without issuing a new payment request. The proof covers actor and session denial, ambiguous handoff, receipt-correction messages, Chromium accessibility semantics and bounded status reads. Master Gate corrections bind the display reason to the current Verify reservation, gate all checkout status and actions on the approved accepted fixture, and allow localized handoff without changing accepted disclosure identity. The founder-approved review places the complete disclosure before acceptance in document and visual order. Signed DEV Paystack dispute events are rejected as unsupported before persistence; they create no dispute receipt, case, effect or job. Controlled TEST dispute fixtures use the durable receipt path before acknowledgement. The verified checkout status page can also show a separate payer refund-history section supplied by the commercial authority capability (WELL-277); its S2 status, copy packet and disclosure identities are unchanged. For bundle purchases the status read includes that refund-history read, whose bounded qualification and disclosure evidence add 12 statements and whose two access revalidation reads add 24, and the post-observation snapshot re-read, which authenticates the session and applies current party Privacy, adds 12 in place of the earlier 7-statement session recheck, so the bundle status budget rose from 57 to 105; Assessment and Plan status reads do not call it. The stale-review 409 page shares the status template with no refund section. WELL-289. The TEST Phoenix Resume action and external redirect require a retained URL. A claimed attempt without a URL stays on its original status page. Bounded Verify retains the original claim across abandonment, timeout and miss through qualified late success. WELL-449 groups the existing TEST review disclosure and single accept action within one named main-content region; the product and accept action are essential review content rather than a complementary landmark. No amount, quote, eligibility or provider behavior changes."
   },
   "authoritative_domain": "NewYou.Commerce",
   "collaborating_domains": [
@@ -655,10 +656,11 @@
         "Status denies wrong disclosure, terms and source scope",
         "Both handoff language switches",
         "Selected product, payer, recipient, total and bundle allocation before one accept action at 320px and 1440px",
-        "Native keyboard replay of the EN and AF bundle form with page scripts disabled"
+        "Native keyboard replay of the EN and AF bundle form with page scripts disabled",
+        "Named review region contains its review heading, selected product heading and single localized accept control in the main landmark rather than complementary content"
       ],
-      "proves": "One verified primary payment and the accepted component set per original TEST source. Browser selection, sign in, handoff and rights use real Phoenix and PostgreSQL. Chromium replays the first accepted purchase after dropping its acknowledgement and confirms protected status on the original source. Phoenix rejects expired review bindings and withholds provider redirect capabilities from a foreign session. Revoked and expired Identity sessions fail closed. The browser accessibility tree exposes the status landmark and named control. Qualified Verify transport failures show approved degraded guidance. An ambiguous Initialize keeps the original reference without exposing a handoff action or issuing another Initialize.",
-      "limits": "The opt-in local Chromium proof uses loopback and intercepts the reserved .invalid provider host. Remaining browser cases, Hallmark and hosted CI are tracked in the proof matrix.",
+      "proves": "One verified primary payment and the accepted component set per original TEST source. Browser selection, sign in, handoff and rights use real Phoenix and PostgreSQL. Chromium replays the first accepted purchase after dropping its acknowledgement and confirms protected status on the original source. Phoenix rejects expired review bindings and withholds provider redirect capabilities from a foreign session. Revoked and expired Identity sessions fail closed. The browser accessibility tree checks the status landmark and named control, and the checkout review region containing its essential headings and localized accept control. Qualified Verify transport failures show approved degraded guidance. An ambiguous Initialize keeps the original reference without exposing a handoff action or issuing another Initialize.",
+      "limits": "The opt-in local Chromium proof uses loopback and intercepts the reserved .invalid provider host. The automated accessibility tree is not a human screen-reader or actual browser-zoom assessment; those checks remain separate. Remaining browser cases, Hallmark and hosted CI are tracked in the proof matrix.",
       "source_ids": [
         "test",
         "s2_browser",
@@ -1096,7 +1098,7 @@
       "id": "s2_browser",
       "path": "test/proof/well198_checkout_browser.mjs",
       "symbol": "const capture =",
-      "sha256": "37a377d07560620548d0c6dcc55a5b25aee3fb59ad88bbd6f90cfccafbac98b8"
+      "sha256": "bb321bab3281b85980cca30091509fb2b26721331771a6471a0c0785dcdb94a1"
     },
     {
       "id": "s2_matrix",
@@ -1120,7 +1122,7 @@
       "id": "s2_review_layout",
       "path": "lib/new_you_web/controllers/checkout_status_html/review.html.heex",
       "symbol": "data-checkout-review",
-      "sha256": "b594bac5e27b13fffa8ae4404c353eb64bfbc657da8b379b46920cc8b00ff5ef"
+      "sha256": "c8d00017d2a791626aac1758152db803fb702ad57e5469f3a106320365146068"
     },
     {
       "id": "paystack_qualification_tests",
