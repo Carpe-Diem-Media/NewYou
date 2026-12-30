@@ -101,7 +101,7 @@ defmodule NewYou.Learning.Course do
           options = block["options"]
 
           length(options) >= 2 and block["answer"] < length(options) and
-            Enum.all?(options, &present?/1)
+            Enum.all?(options, &present?/1) and present?(block["feedback"])
 
         media when media in ~w(image audio video download) ->
           block["url"] != ""

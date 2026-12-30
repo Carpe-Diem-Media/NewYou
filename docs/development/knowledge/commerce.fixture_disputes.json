@@ -6,7 +6,7 @@
     "WELL-223"
   ],
   "implementation_revision": {
-    "git_sha": "fbce41220e185f9235ca629eb378dc5cf23b3c92",
+    "git_sha": "53716ac194b90a4e281f9d322643a3a9dcc4fb65",
     "semantics": "Provider-disabled dispute intake, receipt and case recovery, source-specific correction, and local disclosure under independent revocable Finance and Audit grants."
   },
   "authoritative_domain": "NewYou.Commerce",
@@ -1317,7 +1317,7 @@
       "id": "identity",
       "path": "lib/new_you/identity.ex",
       "symbol": "def locked_fixture_recipient",
-      "sha256": "2b39c403d8fd2b022528d87f9e6de9c1b39ca37e58833e05056949250f24eff2"
+      "sha256": "a63f62bab9efe3f99f93f8e234ece03a494a52e3d8d2336a8a0fd3aa04ceb45c"
     },
     {
       "id": "privacy",
@@ -1389,7 +1389,7 @@
       "id": "discovery",
       "path": "mix.exs",
       "symbol": "well223_dispute_restart",
-      "sha256": "bb5c87b923ec409163a6e4f2b189264b85526c4a201bd21ca0c2b0e817b0ae88"
+      "sha256": "098defd7c62ea4a8dd2f6006c9a105fedd34b6f04c47761fe79419f047e0f455"
     },
     {
       "id": "privacy_telemetry",
@@ -1437,7 +1437,7 @@
       "id": "application_ci",
       "path": ".github/workflows/application-ci.yml",
       "symbol": "Prove TEST fixtures are absent in DEV",
-      "sha256": "fdfdcbe4d640cd06ea5888bb8d760df5d8d513052533ce36905cb456286b4e43"
+      "sha256": "0269bbb9152533c72201cea02b3cead093580823dc35cacb491f6955000206e2"
     },
     {
       "id": "receipt_restart_test",
@@ -1473,7 +1473,7 @@
       "id": "disclosure_identity",
       "path": "lib/new_you/identity.ex",
       "symbol": "def issue_fixture_dispute_grant",
-      "sha256": "2b39c403d8fd2b022528d87f9e6de9c1b39ca37e58833e05056949250f24eff2"
+      "sha256": "a63f62bab9efe3f99f93f8e234ece03a494a52e3d8d2336a8a0fd3aa04ceb45c"
     },
     {
       "id": "disclosure_grants",
@@ -1485,7 +1485,7 @@
       "id": "grant_resource",
       "path": "lib/new_you/identity/identity_grant.ex",
       "symbol": "create :approve_fixture_dispute_disclosure",
-      "sha256": "1d35dffa8a3bbcd5882983fb9a563735f5ff4f26b1625d86c733c1afdce5ab76"
+      "sha256": "379341268edc60ab26a4f10a2877e19c958038b7646d578d91c0d1b5d5016ca5"
     },
     {
       "id": "grant_migration",
@@ -1503,7 +1503,7 @@
       "id": "plan_recipient",
       "path": "lib/new_you/identity.ex",
       "symbol": "def locked_plan_recipient",
-      "sha256": "2b39c403d8fd2b022528d87f9e6de9c1b39ca37e58833e05056949250f24eff2"
+      "sha256": "a63f62bab9efe3f99f93f8e234ece03a494a52e3d8d2336a8a0fd3aa04ceb45c"
     },
     {
       "id": "original_hold_test",

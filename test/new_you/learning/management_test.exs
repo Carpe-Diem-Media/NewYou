@@ -152,7 +152,13 @@ defmodule NewYou.Learning.ManagementTest do
     for block <- [
           Course.block("quiz"),
           Course.block("image"),
-          %{Course.block("quiz") | "body" => "Choose", "options" => ["A", "B"], "answer" => 2}
+          %{
+            Course.block("quiz")
+            | "body" => "Choose",
+              "options" => ["A", "B"],
+              "answer" => 2,
+              "feedback" => "Good choice"
+          }
         ] do
       draft =
         put_in(
@@ -184,6 +190,41 @@ defmodule NewYou.Learning.ManagementTest do
                "manage-create",
                params
              )
+  end
+
+  test "publication cannot snapshot an imported quiz until its feedback is corrected" do
+    path = ["modules", Access.at(0), "lessons", Access.at(0), "topics", Access.at(0), "blocks"]
+
+    quiz = %{
+      Course.block("quiz")
+      | "title" => "Quiz",
+        "body" => "Choose one",
+        "options" => ["A", "B"],
+        "answer" => 0,
+        "feedback" => " \t "
+    }
+
+    draft = put_in(course(), path, [quiz])
+    assert {:ok, imported} = draft |> Course.export_json() |> Course.import_json()
+    data = %{@data | "courses" => [imported]}
+    ui = %{"publish" => imported["id"]}
+
+    params = %{
+      "name" => "Feedback proof",
+      "start" => "2026-12-28",
+      "access_days" => "0",
+      "members" => ["one"]
+    }
+
+    assert {:error, message} = change(data, ui, "manage-create", params)
+    assert message =~ "complete each block"
+
+    corrected = update_in(imported, path ++ [Access.at(0), "feedback"], fn _ -> "Good choice" end)
+
+    assert {:ok, published, %{}} =
+             change(%{data | "courses" => [corrected]}, ui, "manage-create", params)
+
+    assert [%{"course" => ^corrected, "version" => 1}] = published["editions"]
   end
 
   test "relative drip starts on enrolment even if the first lesson opens later" do

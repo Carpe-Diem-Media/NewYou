@@ -181,7 +181,7 @@ defmodule NewYouWeb.LearningLive do
         persist(socket, data, ui: ui, notice: notice)
 
       {:error, msg} ->
-        assign(socket, error: msg)
+        assign(socket, error: LearningManagement.error_message(a.lang, msg))
     end
   end
 

@@ -24,6 +24,87 @@ defmodule NewYouWeb.LearningLiveTest do
     assert has_element?(view, ".learn-kicker", "Corrected cover")
   end
 
+  test "an imported quiz lacking feedback cannot create an edition until corrected", %{conn: conn} do
+    quiz = %{
+      Course.block("quiz")
+      | "title" => "Quiz for proof",
+        "body" => "Choose one",
+        "options" => ["A", "B"],
+        "answer" => 0,
+        "feedback" => "  "
+    }
+
+    {:ok, view, _} = live(conn, "/dev/learn")
+    render_click(view, "navigate", %{"screen" => "studio"})
+    render_submit(view, "import", %{"json" => Course.export_json(draft_with([quiz]))})
+    assert has_element?(view, "#learn-editor")
+
+    render_click(view, "publish")
+    view |> form("form[phx-submit=manage-create]", name: "Missing feedback") |> render_submit()
+    assert has_element?(view, "#learning-management [role=alert]", "complete each block")
+    render_click(view, "navigate", %{"screen" => "library"})
+    refute has_element?(view, ".learn-kicker", "Missing feedback")
+
+    render_click(view, "navigate", %{"screen" => "studio"})
+    view |> element(".learn-grid article:first-child [phx-click=edit]") |> render_click()
+    view |> element(".studio-outline .studio-select", "Untitled topic") |> render_click()
+    view |> element(".studio-row .studio-select", "Quiz for proof") |> render_click()
+
+    view
+    |> form("form[phx-submit=editor-save]", feedback: "A manageable first step")
+    |> render_submit()
+
+    refute has_element?(view, "[role=alert]")
+    render_click(view, "publish")
+    view |> form("form[phx-submit=manage-create]", name: "Corrected feedback") |> render_submit()
+    render_click(view, "navigate", %{"screen" => "library"})
+    assert has_element?(view, ".learn-kicker", "Corrected feedback")
+    refute has_element?(view, ".learn-kicker", "Missing feedback")
+  end
+
+  test "Manage validation and stale workspace recovery keep their precise EN/AF messages" do
+    for {lang, invalid, duplicate, recovery} <- [
+          {"en", "Enter a fictional name and an address ending in @example.test.",
+           "That learner is already on the list.",
+           "Couldn’t save. Reload to get the latest version."},
+          {"af", "Voer ’n denkbeeldige naam en ’n adres wat op @example.test eindig in.",
+           "Daardie leerder is reeds op die lys.",
+           "Kon nie stoor nie. Herlaai vir die nuutste weergawe."}
+        ] do
+      first = get(build_conn(), "/dev/learn")
+      {:ok, winner, _} = live(first)
+      if lang == "af", do: render_click(winner, "language")
+      render_click(winner, "navigate", %{"screen" => "manage"})
+      assert has_element?(winner, ~s(.learn-shell[lang="#{lang}"]))
+
+      add_learner(winner, "Invalid address", "sample@example.invalid")
+      assert has_element?(winner, "#learning-management [role=alert]", invalid)
+
+      add_learner(winner, "Before", "before@example.test")
+      refute has_element?(winner, "#learning-management [role=alert]")
+      add_learner(winner, "Before again", "before@example.test")
+      assert has_element?(winner, "#learning-management [role=alert]", duplicate)
+
+      {:ok, stale, _} = live(recycle(first), "/dev/learn")
+      render_click(stale, "navigate", %{"screen" => "manage"})
+      assert has_element?(stale, ~s(.learn-shell[lang="#{lang}"]))
+      add_learner(winner, "Winning change", "winner@example.test")
+      assert has_element?(winner, "#learning-management li", "winner@example.test")
+
+      add_learner(stale, "Stale change", "stale@example.test")
+      assert has_element?(stale, "#learning-management [role=alert]", recovery)
+      refute has_element?(stale, "#learning-management li", "stale@example.test")
+
+      {:ok, refreshed, _} = live(recycle(first), "/dev/learn")
+      render_click(refreshed, "navigate", %{"screen" => "manage"})
+      assert has_element?(refreshed, "#learning-management li", "winner@example.test")
+      refute has_element?(refreshed, "#learning-management li", "stale@example.test")
+      add_learner(refreshed, "Retried change", "stale@example.test")
+      assert has_element?(refreshed, "#learning-management li", "stale@example.test")
+      refute has_element?(refreshed, "#learning-management [role=alert]")
+    end
+  end
+
   test "reviewing a finished lesson preserves the saved unfinished lesson after reload", %{
     conn: conn
   } do
@@ -204,6 +285,10 @@ defmodule NewYouWeb.LearningLiveTest do
     attach(view, "new.jpg", "image/jpeg", File.read!("priv/static/images/guide/meadow.jpg"))
     assert has_element?(view, ".learn-upload h3", "Photo 2")
     refute has_element?(view, ".learn-upload", "Nice sample")
+  end
+
+  defp add_learner(view, name, email) do
+    view |> form("form[phx-submit=manage-add]", name: name, email: email) |> render_submit()
   end
 
   defp draft_with(blocks) do

@@ -14,7 +14,7 @@ defmodule NewYouWeb.LearningManagement do
         <p class="learn-kicker">{t(@lang, "Administration", "Administrasie")}</p>
         <h1>{t(@lang, "Editions and learners", "Uitgawes en leerders")}</h1>
       </header>
-      <p :if={@error} class="learn-error" role="alert">{error_message(@lang, @error)}</p>
+      <p :if={@error} class="learn-error" role="alert">{@error}</p>
       <.publication
         :if={@draft}
         draft={@draft}
@@ -50,7 +50,9 @@ defmodule NewYouWeb.LearningManagement do
     """
   end
 
-  defp error_message(lang, message) do
+  @doc "Localizes a management validation error before it is assigned to the workspace."
+  @spec error_message(String.t(), String.t()) :: String.t()
+  def error_message(lang, message) do
     translation =
       case message do
         "Check the cover image, complete each block and make sure release days fit the course and access period." ->

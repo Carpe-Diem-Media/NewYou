@@ -46,6 +46,30 @@ defmodule NewYou.Learning.CourseTest do
     assert {:error, _} = Course.import_json("{")
   end
 
+  test "a structurally valid quiz draft may import, but publication requires nonblank feedback" do
+    path = ["modules", Access.at(0), "lessons", Access.at(0), "topics", Access.at(0), "blocks"]
+
+    quiz = %{
+      Course.block("quiz")
+      | "title" => "Quiz for proof",
+        "body" => "Choose one",
+        "options" => ["A", "B"],
+        "answer" => 0
+    }
+
+    for feedback <- ["", "  \n\t "] do
+      draft = put_in(Course.new(), path, [%{quiz | "feedback" => feedback}])
+      assert Course.valid?(draft)
+      assert {:ok, imported} = draft |> Course.export_json() |> Course.import_json()
+      refute Course.ready?(imported, 0)
+
+      corrected =
+        update_in(imported, path ++ [Access.at(0), "feedback"], fn _ -> "Good choice" end)
+
+      assert Course.ready?(corrected, 0)
+    end
+  end
+
   test "URL allowlist rejects script schemes and local traversal" do
     assert Course.safe_url?("")
     assert Course.safe_url?("/images/guide/hills.jpg")

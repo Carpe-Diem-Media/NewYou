@@ -163,6 +163,8 @@ class FoundationSmokeTests(unittest.TestCase):
         root = Path(directory)
         shutil.copy2(ROOT / "AGENTS.md", root / "AGENTS.md")
         shutil.copy2(ROOT / "DESIGN.md", root / "DESIGN.md")
+        (root / "assets/css").mkdir(parents=True, exist_ok=True)
+        shutil.copy2(ROOT / "assets/css/design-tokens.css", root / "assets/css/design-tokens.css")
         (root / ".hallmark").mkdir()
         for record in ("log.json", "preflight.json"):
             shutil.copy2(ROOT / ".hallmark" / record, root / ".hallmark" / record)
@@ -209,6 +211,23 @@ class FoundationSmokeTests(unittest.TestCase):
         report = run_smoke_audit(ROOT)
         self.assertEqual("PASS", report["status"], report["findings"])
         self.assertGreater(report["assertion_count"], 0)
+
+    def test_nuwe_jy_requires_separate_product_evidence(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = self._fixture(directory)
+            router = json.loads((root / GOVERNANCE_ROUTER).read_bytes())
+            rows = router["governing_documents"]
+            amendment = next(row for row in rows if row["document_id"] == "NUWE_JY_PRODUCT_AMENDMENT")
+            path = root / amendment["repository_path"]
+            original = path.read_bytes()
+            path.unlink()
+            self.assertEqual("FAIL", run_smoke_audit(root)["status"])
+            path.write_bytes(original + b"changed")
+            self.assertEqual("FAIL", run_smoke_audit(root)["status"])
+            path.write_bytes(original)
+            rows.remove(amendment)
+            (root / GOVERNANCE_ROUTER).write_text(json.dumps(router))
+            self.assertEqual("FAIL", run_smoke_audit(root)["status"])
 
     def test_smoke_rejects_missing_delivery_router(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -494,14 +513,14 @@ class SmokeJobConditionTests(unittest.TestCase):
             root = self._fixture(directory)
             workflow = root / '.github/workflows/application-ci.yml'
             original = workflow.read_text()
-            workflow.write_text(original.replace('paystack-fast, paystack-worker, paystack-postgres, paystack-repo-exit, workload]',
-                                                 'paystack-fast, paystack-postgres, workload]'))
+            workflow.write_text(original.replace('paystack-fast, paystack-worker, paystack-postgres, paystack-repo-exit, workload, studio]',
+                                                 'paystack-fast, paystack-postgres, workload, studio]'))
             report = run_smoke_audit(root)
             topology = next(check for check in report['checks'] if check['name'] == 'smoke_merge_gate_topology')
             self.assertEqual('FAIL', topology['status'])
 
     def test_missing_coverage_prerequisite_or_guard_fails_topology(self):
-        for token in (', workload]', ' || "$WORKLOAD" != success', ' || "$REPO_EXIT" != success'):
+        for token in (', studio]', ' || "$STUDIO" != success', ' || "$WORKLOAD" != success', ' || "$REPO_EXIT" != success'):
             with self.subTest(token=token), tempfile.TemporaryDirectory() as directory:
                 root = self._fixture(directory)
                 workflow = root / ".github/workflows/application-ci.yml"
