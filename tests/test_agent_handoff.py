@@ -1211,5 +1211,215 @@ class HandoffTests(unittest.TestCase):
                     gate.worktree()
 
 
+class HostedFirstTests(unittest.TestCase):
+    """Pure source/JSON contracts: no GitHub, local DB, OCR or test runner."""
+    def setUp(self):
+        self.hosted = gate.hosted_verification
+        self.head, self.base, self.tree, self.candidate = "a"*40, "b"*40, "c"*40, "d"*40
+        self.author = dict(login=gate.newyou_attest.AGENT_LOGIN, id=gate.newyou_attest.AGENT_ID)
+        self.reviewer = dict(login=gate.newyou_attest.FOUNDER_LOGIN, id=gate.newyou_attest.FOUNDER_ID)
+        self.repo = dict(id=self.hosted.REPO_ID, full_name=self.hosted.REPO)
+        self.pr = dict(number=71, user=self.author, draft=True, state="open", merge_commit_sha=self.candidate,
+                       base=dict(sha=self.base, ref="main", repo=self.repo),
+                       head=dict(sha=self.head, ref="well/71", repo=self.repo))
+        self.facts = dict(head=self.head, base=self.base, candidate=self.candidate, tree=self.tree, run=701, attempt=1)
+        self.binding = dict(head=self.head, base=self.base, merge_base=self.base, tree=self.tree)
+        self.ci = dict(pr=71, head=self.head, base=self.base, tree=self.tree, candidate=self.candidate,
+                       run_id=701, run_attempt=1, run_event="pull_request", candidate_parents=[self.base, self.head],
+                       repository=self.repo, check_suite_id=801, named_ref_witnesses=True)
+        self.files = {f"test/new_you/commerce/item_{n}_test.exs": str(n)*40 for n in range(1,9)}
+        self.identities = [[file, "Elixir.NewYou.ExampleTest", f"test {n}", ""] for n,file in enumerate(self.files)]
+        self.requirements = [dict(criterion="AC-01", tests=[self.identities[0]], steps=[])]
+        self.scope = dict(schema=self.hosted.SCHEMA, ticket="WELL-71", plane_decision="1"*8+"-"+"1"*4+"-"+"1"*4+"-"+"1"*4+"-"+"1"*12,
+                          binding=self.facts, decision="eligible", local_required=False, unresolved_holds=False,
+                          unknown_or_manual_required=False, local_studio_gap_unaffected=True, requirements=self.requirements)
+        self.run = dict(id=701, run_attempt=1, status="completed", conclusion="success", event="pull_request",
+                        head_sha=self.head, check_suite_id=801, path=".github/workflows/foundation-integrity.yml",
+                        actor=self.author, updated_at="2026-12-30T09:01:00Z",
+                        pull_requests=[dict(number=71, base=self.pr["base"], head=self.pr["head"])])
+        self.review = dict(id=17, user=self.reviewer, state="COMMENTED", commit_id=self.head,
+                           submitted_at="2026-12-30T09:02:00Z",
+                           html_url=f"https://github.com/{self.hosted.REPO}/pull/71#pullrequestreview-17")
+        self.jobs = {}
+        for n,name in enumerate((self.hosted.DISCOVERY, self.hosted.COVERAGE,
+                                 *(f"Application CI / Test shard {n}" for n in range(1,9))),1):
+            self.jobs[name] = dict(id=n, name=name, status="completed", conclusion="success",
+                                   run_id=701, run_attempt=1, head_sha=self.head, runner_name="GitHub Actions synthetic",
+                                   runner_group_name="GitHub Actions", started_at="2026-12-30T09:00:00Z",
+                                   completed_at="2026-12-30T09:01:00Z", steps=[])
+        self.ci["jobs"] = [{k:row[k] for k in ("id","name","status","conclusion")} for row in self.jobs.values()]
+        metadata = dict(self.hosted.artifact_binding(self.pr,self.ci), seed=123, runner=self.jobs[self.hosted.DISCOVERY]["runner_name"])
+        self.plan = dict(seed=123, files=self.files, identities=self.identities, shards=[[f] for f in self.files])
+        self.events = [dict(kind="declared", identity=row) for row in self.identities] + [
+            dict(kind="suite", mode="discover", seed=123, max_cases=1)]
+        self.report = dict(metadata, verdict="complete", version=1, tests=8,
+                           files={f:dict(blob=b,us=1) for f,b in self.files.items()},
+                           shards=[dict(shard=n,job=self.jobs[f"Application CI / Test shard {n}"]["id"]) for n in range(1,9)])
+        self.metadata = metadata
+
+    def scope_review(self, scope=None, review=None, run=None):
+        row = dict(self.review if review is None else review, body=json.dumps(self.scope if scope is None else scope))
+        return self.hosted.scope_review(row,self.pr,"WELL-71",self.facts,self.run if run is None else run)
+
+    def check_coverage(self, plan=None, report=None, events=None, requirements=None, metadata=None):
+        raw = {"job.json":json.dumps(self.metadata if metadata is None else metadata).encode(),
+               "plan.json":json.dumps(self.plan if plan is None else plan).encode(),
+               "events.jsonl":"\n".join(json.dumps(r) for r in (self.events if events is None else events)).encode()}
+        proof = {"report.json":json.dumps(self.report if report is None else report).encode()}
+        return self.hosted.coverage(raw,proof,self.pr,self.ci,self.jobs,self.files,
+                                    self.requirements if requirements is None else requirements)
+
+    def test_conservative_ordinary_scope_and_known_disposable_gap(self):
+        self.assertEqual(self.hosted.ordinary_paths(["mix.lock"],71), (True,True))
+        self.assertEqual(self.hosted.ordinary_paths(["lib/new_you/commerce/quote.ex",
+            "test/new_you/commerce/quote_test.exs","docs/development/knowledge/commerce.quote.json"],71),(True,True))
+        for path in ("tools/architecture/guard.exs","tools/hosted_verification.py",
+                     ".github/workflows/application-ci.yml",".devcore/verify",
+                     "lib/new_you/programmes.ex","test/new_you/programmes/studio_proof_test.exs",
+                     "lib/new_you/identity/token.ex","lib/new_you/audit/record.ex",
+                     "lib/new_you/local_config.ex","test/support/ci_exunit_formatter.ex",
+                     "docs/development/knowledge/capability.schema.json","unknown.py",
+                     "lib/new_you/commerce/../programmes/one.ex",".tool-versions"):
+            with self.subTest(path=path), self.assertRaises(ValueError):
+                self.hosted.ordinary_paths([path],71)
+
+    def test_independent_scope_is_exact_positive_not_generic_override(self):
+        self.assertEqual(self.scope_review(),self.scope)
+        for changes in (dict(local_required=True),dict(unresolved_holds=True),dict(unknown_or_manual_required=True),
+                        dict(local_studio_gap_unaffected=False),dict(decision="unknown"),dict(requirements=[]),
+                        dict(binding=dict(self.facts,base="f"*40)),dict(binding=dict(self.facts,attempt=True)),
+                        dict(plane_decision="quoted green"),dict(ticket="WELL-99")):
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                self.scope_review(dict(self.scope,**changes))
+        for review in (dict(self.review,user=self.author),dict(self.review,state="APPROVED"),
+                       dict(self.review,commit_id="e"*40),dict(self.review,submitted_at="2026-12-30T09:00:00Z")):
+            with self.subTest(review=review), self.assertRaises(ValueError):
+                self.scope_review(review=review)
+        with self.assertRaises(ValueError):
+            self.hosted.scope_review(dict(self.review,body='green CI'),self.pr,"WELL-71",self.facts,self.run)
+
+
+    def test_newer_independent_review_cannot_be_hidden_by_old_scope_id(self):
+        review = dict(self.review, body=json.dumps(self.scope))
+        self.hosted.require_scope_current(lambda _: [review], self.pr, review)
+        for later in (dict(review,id=18,state="CHANGES_REQUESTED"),
+                      dict(review,id=18,state="DISMISSED"),
+                      dict(review,id=18,body=self.hosted.SCHEMA+" revised")):
+            with self.subTest(state=later["state"]), self.assertRaises(ValueError):
+                self.hosted.require_scope_current(lambda _: [review,later], self.pr, review)
+        with self.assertRaises(ValueError):
+            self.hosted.require_scope_current(lambda _: [], self.pr, review)
+
+    def test_exact_signed_head_and_current_preview(self):
+        self.assertEqual(self.hosted.exact_binding(self.binding,self.ci,self.pr),self.facts)
+        for binding in (dict(self.binding,merge_base="f"*40),dict(self.binding,tree="f"*40)):
+            with self.assertRaises(ValueError):
+                self.hosted.exact_binding(binding,self.ci,self.pr)
+        with self.assertRaises(ValueError):
+            self.hosted.exact_binding(self.binding,dict(self.ci,run_event="push"),self.pr)
+        signed = dict(sha=self.head,committer=self.author,
+                      commit=dict(tree=dict(sha=self.tree),verification=dict(verified=True,reason="valid")))
+        self.assertEqual(self.hosted.signed_author(lambda _:signed,self.pr,self.binding),self.author["login"])
+        signed["commit"]["verification"]["verified"]=False
+        with self.assertRaises(ValueError):
+            self.hosted.signed_author(lambda _:signed,self.pr,self.binding)
+
+    def test_actual_run_attempt_and_required_step_must_be_current(self):
+        response = dict(total_count=len(self.jobs),jobs=list(self.jobs.values()))
+        def api(path):
+            return self.run if path.endswith("/701") else response
+        self.assertEqual(self.hosted.exact_run_jobs(api,self.pr,self.ci)[1],self.jobs)
+        for field,value in (("status","in_progress"),("conclusion","failure"),
+                            ("run_attempt",2),("event","push"),("head_sha","f"*40)):
+            with self.subTest(field=field), patch.dict(self.run,{field:value}), self.assertRaises(ValueError):
+                self.hosted.exact_run_jobs(api,self.pr,self.ci)
+        with patch.dict(response,total_count=99), self.assertRaises(ValueError):
+            self.hosted.exact_run_jobs(api,self.pr,self.ci)
+        with patch.dict(self.jobs[self.hosted.DISCOVERY],runner_group_name="self-hosted"), self.assertRaises(ValueError):
+            self.hosted.exact_run_jobs(api,self.pr,self.ci)
+
+    def test_exact_artifact_coverage_and_mapped_identity(self):
+        self.assertEqual(self.check_coverage(),dict(tests=8,files=8,shards=8,seed=123,criteria=1))
+        bad_plans = (
+            dict(self.plan,identities=self.identities[:-1]),
+            dict(self.plan,identities=self.identities+[self.identities[0]]),
+            dict(self.plan,shards=self.plan["shards"][:-1]+self.plan["shards"][:1]),
+            dict(self.plan,files=dict(self.files,**{next(iter(self.files)):"f"*40})),
+        )
+        for plan in bad_plans:
+            with self.subTest(plan_index=bad_plans.index(plan)), self.assertRaises(ValueError):
+                self.check_coverage(plan=plan)
+        for changes in (dict(tests=7),dict(verdict="partial"),dict(tree="f"*40),dict(run=99),dict(attempt=2),
+                        dict(shards=self.report["shards"][:-1]+self.report["shards"][:1])):
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                self.check_coverage(report=dict(self.report,**changes))
+        with self.assertRaises(ValueError):
+            self.check_coverage(metadata=dict(self.metadata,head="f"*40))
+        with self.assertRaises(ValueError):
+            self.check_coverage(events=self.events[:-1])
+        absent = [["test/new_you/programmes/studio_proof_test.exs","Elixir.NewYou.StudioProof","test actual absent",""]]
+        with self.assertRaisesRegex(ValueError,"absent"):
+            self.check_coverage(requirements=[dict(criterion="AC",tests=absent,steps=[])])
+        with self.assertRaises(ValueError):
+            self.check_coverage(requirements=[dict(criterion="AC",tests=[self.identities[0]]*2,steps=[])])
+
+    def test_mapped_required_step_cannot_be_missing_or_skipped(self):
+        name, step = "Application CI / mix check.deep","Run slower engineering gate"
+        self.jobs[name] = dict(status="completed",conclusion="success",
+                               steps=[dict(name=step,status="completed",conclusion="success")])
+        requirement = [dict(criterion="AC",tests=[],steps=[[name,step]])]
+        self.assertEqual(self.check_coverage(requirements=requirement)["criteria"],1)
+        with patch.dict(self.jobs[name]["steps"][0],conclusion="skipped"),self.assertRaises(ValueError):
+            self.check_coverage(requirements=requirement)
+        with self.assertRaises(ValueError):
+            self.check_coverage(requirements=[dict(criterion="AC",tests=[],steps=[[name,"quoted green"]])])
+
+    def test_authenticated_artifact_role_origin_attempt_and_digest(self):
+        import hashlib, io, zipfile
+        from unittest.mock import patch
+        def make(label,job):
+            data=io.BytesIO()
+            names=("plan.json","job.json","events.jsonl") if "plan" in label else ("report.json",)
+            with zipfile.ZipFile(data,"w") as archive:
+                for name in names: archive.writestr(name,"{}")
+            body=data.getvalue()
+            return (dict(id=11 if "plan" in label else 12,name=label+"-attempt-1",expired=False,
+                         size_in_bytes=len(body),digest="sha256:"+hashlib.sha256(body).hexdigest(),
+                         workflow_run=dict(id=701,repository_id=self.hosted.REPO_ID,
+                                           head_repository_id=self.hosted.REPO_ID,head_sha=self.head,head_branch="well/71"),
+                         created_at="2026-12-30T09:00:30Z"),body,names)
+        a,b=make("application-evidence-plan",self.hosted.DISCOVERY),make("application-timings",self.hosted.COVERAGE)
+        items=dict(total_count=2,artifacts=[a[0],b[0]])
+        self.assertEqual(self.hosted.run_artifacts(lambda _:items,self.pr,self.ci,self.jobs),[a[0],b[0]])
+        with patch.object(self.hosted.subprocess,"run",return_value=SimpleNamespace(stdout=a[1])):
+            self.assertEqual(set(self.hosted.archive_data(a[0],a[2])),set(a[2]))
+            with self.assertRaises(ValueError):
+                self.hosted.archive_data(dict(a[0],digest="sha256:"+"0"*64),a[2])
+            with self.assertRaises(ValueError):
+                self.hosted.archive_data(a[0],("unexpected.json",))
+        for changes in (dict(expired=True),dict(created_at="2026-12-30T08:59:00Z"),
+                        dict(name="application-evidence-plan-attempt-2"),
+                        dict(workflow_run=dict(a[0]["workflow_run"],id=700))):
+            with patch.dict(a[0],changes),self.assertRaises(ValueError):
+                self.hosted.run_artifacts(lambda _:items,self.pr,self.ci,self.jobs)
+
+    def test_hosted_cli_path_does_not_read_or_write_local_state(self):
+        paths=["test/new_you/commerce/item_1_test.exs"]
+        with patch("sys.argv",["handoff","hosted-finish","--ticket","WELL-71","--scope-review","17"]), \
+             patch.dict(os.environ,{"CI":"false","GITHUB_ACTIONS":"false"}), \
+             patch.object(gate,"worktree",return_value=(self.binding,paths)), \
+             patch.object(gate,"command",side_effect=[str(Path.cwd()),f"100644 blob {self.files[paths[0]]}\t{paths[0]}"]), \
+             patch.object(gate,"discover_pr",return_value=self.pr), \
+             patch.object(gate,"collect_ci",return_value={"evidence":self.ci}), \
+             patch.object(self.hosted,"finish",return_value={"verification":"HOSTED_VERIFIED","local":"NOT_RUN_BY_THIS_ROUTE"}) as finish, \
+             patch.object(gate,"private_output") as local_file, patch.object(gate,"local") as local, \
+             patch.object(gate,"require_local") as require_local, patch("builtins.print"):
+            self.assertEqual(gate.main(),0)
+            finish.assert_called_once()
+            local_file.assert_not_called()
+            local.assert_not_called()
+            require_local.assert_not_called()
+
+
 if __name__ == '__main__':
     unittest.main()
