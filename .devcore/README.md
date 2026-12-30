@@ -56,14 +56,15 @@ Canonical `handoff.py local` serial (shared or disposable TEST) and all
 explicit parallel profiles take the same owner-private, user-wide
 `parallel.lock` before focused commands, assets, admission or broad execution.
 Serial remains the default and does not run parallel pressure admission.
-The documented direct disposable `mix check`, `mix check.deep` and
-`mix do check + check.deep` paths, unscoped or ambiguous `mix test`,
-and every compound `mix do` invocation also join this lease before port probing,
-database creation or commands. A nested canonical disposable wrapper keeps
-the actual inherited lock descriptor and matching operation/candidate binding;
-it never reacquires or unlocks its parent's lease. Ordinary standalone focused
-`mix test test/FILE_test.exs` (explicit relative test files with known
-options) and normal Mise-pinned targeted development remain independent.
+The documented direct disposable wrapper coordinates the `mix check` and `mix check.deep` aliases.
+It also coordinates compound and unscoped or
+ambiguous test invocations before port probing, database creation or
+commands, including every invocation of the Mix do task. A nested canonical
+disposable wrapper keeps the actual inherited lock descriptor and matching
+operation/candidate binding; it never reacquires or unlocks its parent's lease.
+Ordinary standalone focused development with explicitly targeted relative test
+files and known options, through the documented wrapper or normal Mise-pinned
+TEST profile, remains independent.
 The raw underlying shared `mise exec -- devcore-project run test -- mix check`
 and `check.deep` commands are backends of canonical handoff, not independent
 full-proof entrypoints. Canonical shared verification and ordinary Mix focus
