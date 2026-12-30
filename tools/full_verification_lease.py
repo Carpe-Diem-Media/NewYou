@@ -18,7 +18,7 @@ import sys
 import tempfile
 from uuid import uuid4
 
-from tools import parallel_admission as admission
+from tools import local_verification, parallel_admission as admission
 
 JOURNAL = "full-lease.json"
 FD = "NEWYOU_FULL_LEASE_FD"
@@ -412,9 +412,18 @@ def ordinary_shared(argv):
     # This process is already inside Mise's environment. Reject its actual
     # effective overrides immediately before exec, without a shell reparse.
     require_ordinary_shared(Path.cwd().resolve())
+    # Reuse the existing pinned release/path/digest/capability contract in
+    # the actual Mise environment. Do not search PATH again after validation.
+    try:
+        checked = local_verification.executable()
+        approved = Path.home() / ".local/bin/devcore-project"
+        require(Path(checked).resolve(strict=True) == approved,
+                "reviewed user-local DevCore executable changed")
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
+        raise admission.AdmissionError("reviewed DevCore executable is missing, shadowed or incompatible") from error
     os.environ.pop(FD, None)
     os.environ.pop(LEASE, None)
-    os.execvp(argv[0], argv)
+    os.execv(str(approved), [str(approved), *argv[1:]])
 
 
 def targeted_test(args):
@@ -602,6 +611,15 @@ def canonical_registry_clean(lease_row):
         require(docker_absent("label=io.devcore.verify.generation=" + generation), "canonical generation still present")
 
 
+def require_process_drain(row, op):
+    # Same-boot unknown descendants may have dropped both their markers and
+    # OFD before the supervisor died. Neither a DB inventory nor an evidence
+    # string reconstructs that process ancestry. A distinct boot rules out
+    # that process population; a durable live-owner drain is the other path.
+    require(op.get("processes_drained") is True or boot_identity() != row["owner"][0],
+            f'{op["kind"]} launch lacks authoritative same-boot process drain proof')
+
+
 def recover(expected, *, reviewed_drained, evidence_ref):
     """Explicit absence-only recovery after separate operator reconciliation.
 
@@ -623,18 +641,14 @@ def recover(expected, *, reviewed_drained, evidence_ref):
                     "owned verification operation remains live")
             if op["kind"] == "disposable":
                 require(op.get("wrapper") is None or identity(op["wrapper"][1]) != op["wrapper"], "wrapper remains live")
+                require_process_drain(row, op)
                 prove_absent(op)
             elif op["kind"] == "parallel":
+                # Canonical DevCore has its own authoritative generation/
+                # cleanup registry and exact allocation evidence.
                 canonical_registry_clean(row)
             else:
-                # Same-boot ordinary launch with no durable drain proof is
-                # fundamentally uncertain: a child may have dropped both tag
-                # and OFD before its supervisor died. An evidence string is not
-                # enough to reconstruct that process ancestry. A distinct boot
-                # rules out that process population; a live-owner drain record
-                # is the other authoritative process reconciliation path.
-                require(op.get("processes_drained") is True or boot_identity() != row["owner"][0],
-                        "ordinary launch lacks authoritative same-boot process drain proof")
+                require_process_drain(row, op)
             # The reviewed assertion also attests to underlying backend drain;
             # never claim custody of shared TEST or synthesize a DevCore receipt.
             op["phase"] = "clean"

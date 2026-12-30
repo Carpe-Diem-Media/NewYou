@@ -71,8 +71,10 @@ inside a handoff require the reviewed tracked legacy TEST configuration.
 Managed/nested slot mode or an alternate project configuration has a different
 authoritative cleanup contract and is not accepted as a full backend. The
 backend guard also checks the actual environment inside Mise immediately before
-DevCore execution; choose disposable TEST or the ordinary configuration. Standalone focused managed
-development is unaffected. Hosted CI and arbitrary nonconsenting shell commands
+DevCore execution and uses the existing pinned user-local DevCore release,
+digest and capability checks. It executes that approved absolute executable,
+not a second PATH lookup; choose disposable TEST or the ordinary configuration.
+Standalone focused managed development is unaffected. Hosted CI and arbitrary nonconsenting shell commands
 are outside this cooperative local lease; no guarantee is made for old
 checkout executors or raw commands that do not participate.
 
@@ -105,11 +107,14 @@ python3 -m tools.full_verification_lease recover LEASE_ID --reviewed-drained LEA
 ```
 
 The repeated exact ID and reference attest to independently reviewed drain
-and absence, not a way to waive them. For an interrupted ordinary or asset
-launch, same-boot recovery additionally requires a durable descendant-drain
-record from the original live supervisor. If the supervisor died before it
-could prove drain, require a distinct boot; an empty marker scan or free-form
-reference cannot disprove unknown markerless descendants. This is conservative
+and absence, not a way to waive them. For an interrupted ordinary, asset or
+disposable launch, same-boot recovery additionally requires a durable
+descendant-drain record from the original live supervisor. If the supervisor
+died before it could prove drain, require a distinct boot; an empty marker scan,
+Docker inventory or free-form reference cannot disprove unknown markerless
+descendants. Disposable recovery also retains exact resource-absence and
+unknown-create reconciliation; parallel recovery uses the canonical DevCore
+generation/cleanup registry and exact allocation evidence. This is conservative
 by design, and independently reviewed backend drain is still required. Keep
 the journal quarantined if owner,
 allocation, Docker request outcome or resource absence is uncertain. Do not

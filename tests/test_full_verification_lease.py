@@ -1,5 +1,6 @@
 """Synthetic source-owned lease and recovery contracts. No live database access."""
 import fcntl
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -117,17 +118,32 @@ class FullVerificationLeaseTests(unittest.TestCase):
 
     def test_effective_mise_environment_guard_refuses_managed_and_alternate_before_backend(self):
         # Pure fake Mise/DevCore executables: no shared database, no real tool.
-        for mode in ("ordinary", "managed", "alternate"):
+        for mode in ("ordinary", "managed", "alternate", "shadow", "wrong-digest"):
             with self.subTest(mode=mode):
                 scratch = self.scratch / mode
                 scratch.mkdir()
                 state = scratch / "lease-state"
+                backend = scratch / ".local/bin/devcore-project"
+                backend.parent.mkdir(parents=True)
+                marker = scratch / "backend-invoked"
+                backend.write_text("""#!/bin/sh
+if [ "$1" = --version ]; then echo 'devcore-project 1.3.1'; exit 0; fi
+if [ "$*" = 'verify --help' ]; then echo 'usage: devcore-project verify options'; exit 0; fi
+printf called > "$FAKE_BACKEND_MARKER"
+""")
+                backend.chmod(0o700)
+                digest = hashlib.sha256(backend.read_bytes()).hexdigest() if mode != "wrong-digest" else "0"*64
+                if mode == "shadow":
+                    shadow = scratch / "devcore-project"
+                    shadow.write_text('#!/bin/sh\nprintf shadow > "$FAKE_BACKEND_MARKER"\n')
+                    shadow.chmod(0o700)
                 shim = scratch / "python3"
                 shim.write_text(f"#!{sys.executable}\n" + f"""import os,sys
 from pathlib import Path
 sys.path.insert(0,os.getcwd())
-from tools import full_verification_lease, parallel_admission
+from tools import full_verification_lease, parallel_admission, local_verification
 parallel_admission.state_directory=lambda: Path({str(state)!r})
+local_verification.SHA256={digest!r}
 assert sys.argv[1:3] == ['-m','tools.full_verification_lease']
 raise SystemExit(full_verification_lease.main(sys.argv[3:]))
 """)
@@ -143,10 +159,6 @@ esac
 exec "$@"
 """)
                 mise.chmod(0o700)
-                backend = scratch / "devcore-project"
-                marker = scratch / "backend-invoked"
-                backend.write_text('#!/bin/sh\nprintf called > "$FAKE_BACKEND_MARKER"\n')
-                backend.chmod(0o700)
                 alternate = scratch / "alternate.conf"
                 alternate.write_text("SLOT_POOL=managed\n")
                 argv = ["mise","exec","--","devcore-project","run","test","--","mix","check"]
@@ -154,8 +166,8 @@ exec "$@"
                 self.assertEqual(actual[:3], argv[:3])
                 env = {key: value for key, value in os.environ.items()
                        if not key.startswith("DEVCORE_SLOT_") and key != "DEVCORE_PROJECT_CONF"}
-                env.update(PATH=str(scratch)+os.pathsep+env["PATH"], FAKE_MISE_MODE=mode,
-                           FAKE_ALTERNATE=str(alternate), FAKE_BACKEND_MARKER=str(marker))
+                env.update(HOME=str(scratch), PATH=os.pathsep.join((str(scratch), str(backend.parent), env["PATH"])),
+                           FAKE_MISE_MODE=mode, FAKE_ALTERNATE=str(alternate), FAKE_BACKEND_MARKER=str(marker))
                 with patch.dict(os.environ, env, clear=True), patch.object(admission, "state_directory", return_value=state):
                     with lease.acquire("serial", BINDING, ROOT) as current:
                         # Outer environment is ordinary in all cases; only Mise
@@ -174,7 +186,9 @@ exec "$@"
                             current.complete()
                         else:
                             self.assertNotEqual(child.returncode, 0)
-                            self.assertIn("managed nested" if mode == "managed" else "alternate", errors)
+                            expected_error = {"managed": "managed nested", "alternate": "alternate",
+                                              "shadow": "reviewed DevCore executable", "wrong-digest": "reviewed DevCore executable"}
+                            self.assertIn(expected_error[mode], errors)
                             self.assertFalse(marker.exists())
                     row = lease.read(state)
                     self.assertEqual(row["status"], "clean" if mode == "ordinary" else "quarantined")
@@ -300,6 +314,46 @@ exec "$@"
             verify.assert_called_once()
         with lease.acquire("direct-disposable"):
             pass
+
+    def test_disposable_same_boot_unknown_descendant_cannot_clear_on_database_absence(self):
+        for phase in ("create-uncertain", "known-id"):
+            with self.subTest(phase=phase):
+                state = self.scratch / phase
+                with patch.object(admission, "state_directory", return_value=state):
+                    with lease.acquire("serial", BINDING) as current:
+                        current.begin("disposable", execution="d"*32, port=56519)
+                        row = lease.read(state)
+                        boot = row["owner"][0]
+                        row["operation"].update(phase=phase, wrapper=[boot, 48123, "1"],
+                                                container=None if phase == "create-uncertain" else "a"*64)
+                        lease.save(state, row)
+                        expected = row["lease"]
+                    # Simulate supervisor loss before original live drain
+                    # disposition, with no marker or known wrapper remaining.
+                    row = lease.read(state)
+                    row["status"] = "active"
+                    row["operation"]["processes_drained"] = False
+                    lease.save(state, row)
+                    with patch.object(lease, "identity", return_value=None), \
+                         patch.object(lease, "tagged", return_value=[]), \
+                         patch.object(lease, "boot_identity", return_value=boot), \
+                         patch.object(lease, "prove_absent") as verify:
+                        with self.assertRaisesRegex(admission.AdmissionError, "same-boot process drain"):
+                            lease.recover(expected, reviewed_drained=expected, evidence_ref="reviewed exact absence")
+                        verify.assert_not_called()
+                        self.assertEqual(lease.read(state)["status"], "active")
+                    # A distinct boot rules out the earlier process population,
+                    # but exact database absence must still pass independently.
+                    with patch.object(lease, "identity", return_value=None), \
+                         patch.object(lease, "tagged", return_value=[]), \
+                         patch.object(lease, "boot_identity", return_value="distinct-boot"), \
+                         patch.object(lease, "prove_absent", side_effect=[ValueError("Docker unresolved"), None]) as verify:
+                        with self.assertRaisesRegex(ValueError, "Docker unresolved"):
+                            lease.recover(expected, reviewed_drained=expected, evidence_ref="reviewed after reboot")
+                        self.assertEqual(lease.read(state)["status"], "active")
+                        lease.recover(expected, reviewed_drained=expected, evidence_ref="reviewed after reboot")
+                        self.assertEqual(verify.call_count, 2)
+                    self.assertEqual(lease.read(state)["status"], "clean")
 
     def test_exact_absence_checks_id_name_label_and_port_without_removal(self):
         op = dict(container="a"*64, name="newyou-test-"+"b"*32, execution="b"*32, port=56519)
