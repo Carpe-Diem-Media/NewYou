@@ -28,11 +28,22 @@ TAG = "NEWYOU_FULL_OPERATION"
 MODES = {"serial", "parallel", "direct-disposable"}
 KINDS = {"asset", "focused", "shared", "parallel", "disposable"}
 PHASES = {"launch-intent", "wrapper-started", "create-uncertain", "known-id", "clean"}
+PROTECTED_DISPOSABLE_PORTS = frozenset({5432, 55432, 55433, 55438})
+STOCK_PARALLEL_PORTS = frozenset(range(55434, 55438))
+BOOT_ID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 
 
 def require(condition, message):
     if not condition:
         raise admission.AdmissionError(message)
+
+
+def valid_disposable_port(port):
+    return type(port) is int and 1024 <= port <= 65535 and port not in PROTECTED_DISPOSABLE_PORTS
+
+
+def require_disposable_port(port):
+    require(valid_disposable_port(port), "select an unreserved serial disposable TEST port")
 
 
 def identifier(value):
@@ -58,7 +69,9 @@ def unique(pairs):
 
 
 def boot_identity():
-    return Path("/proc/sys/kernel/random/boot_id").read_text().strip()
+    boot = Path("/proc/sys/kernel/random/boot_id").read_text().strip()
+    require(BOOT_ID.fullmatch(boot) is not None, "current verification boot identity unavailable")
+    return boot
 
 
 def identity(pid):
@@ -76,7 +89,7 @@ def identity(pid):
 
 def valid_identity(value):
     return (isinstance(value, list) and len(value) == 3 and isinstance(value[0], str)
-            and type(value[1]) is int and value[1] > 0 and isinstance(value[2], str)
+            and BOOT_ID.fullmatch(value[0]) is not None and type(value[1]) is int and value[1] > 0 and isinstance(value[2], str)
             and value[2].isdigit())
 
 
@@ -113,14 +126,27 @@ def validate(row):
                 and (op.get("launch") is None or valid_identity(op["launch"]))
                 and type(op.get("processes_drained", False)) is bool, "invalid verification operation")
         if op["kind"] == "disposable":
-            require(identifier(op.get("execution")) and type(op.get("port")) is int
-                    and 1024 <= op["port"] <= 65535 and op.get("name") == "newyou-test-" + op["execution"]
+            require(identifier(op.get("execution")) and valid_disposable_port(op.get("port"))
+                    and op.get("name") == "newyou-test-" + op["execution"]
                     and (op.get("container") is None or (isinstance(op["container"], str)
                          and re.fullmatch(r"[0-9a-f]{64}", op["container"])))
                     and (op.get("wrapper") is None or valid_identity(op["wrapper"])),
                     "invalid disposable verification operation")
     require(row["status"] != "clean" or op is None or op["phase"] == "clean", "unclean terminal lease")
     return row
+
+
+def precheck_journal(root):
+    """Read-only sanity guard before an acquire/recovery could modify the lock.
+
+    Revalidate the actual journal under the exclusive lock as usual; this
+    early check is only to reject a malformed/protected record without work.
+    """
+    info = strict_stat(root)
+    if info is not None:
+        require(stat.S_ISDIR(info.st_mode) and root.resolve() == root and info.st_uid == os.getuid()
+                and info.st_mode & 0o077 == 0, "unsafe full-verification directory")
+    return read(root)
 
 
 def read(root):
@@ -334,6 +360,7 @@ class Lease:
 def acquire(mode, binding=None, checkout=None):
     require(mode in MODES, "invalid full-verification mode")
     root = admission.state_directory()
+    precheck_journal(root)
     with admission.exclusive() as fd, supervise_children():
         previous = read(root)
         require(previous is None or previous["status"] == "clean", "full-verification quarantine; reconcile exact prior operation before continuing")
@@ -479,6 +506,7 @@ def nested(root, execution, port):
 
 
 def transition(action, execution, port, container=None):
+    require_disposable_port(port)
     root = admission.state_directory()
     row, op, caller = nested(root, execution, port)
     if action == "claim":
@@ -517,6 +545,7 @@ def docker_absent(selector):
 
 
 def prove_absent(op):
+    require_disposable_port(op.get("port"))
     exact = op.get("container")
     require((exact is None or docker_absent("id=" + exact))
             and docker_absent("name=^/" + op["name"] + "$")
@@ -529,6 +558,7 @@ def prove_absent(op):
 
 
 def direct(port, handoff, argv):
+    require_disposable_port(port)
     require(broad_tasks(argv), "only documented broad disposable tasks require a direct full lease")
     execution = handoff or uuid4().hex
     with acquire("direct-disposable") as lease:
@@ -570,45 +600,99 @@ def direct(port, handoff, argv):
         return child.returncode if child.returncode >= 0 else 128 - child.returncode
 
 
+def canonical_run_record(run):
+    """Strict read-only stock 1.3.1 registry parser, including historical rows."""
+    info = run.lstat()
+    require(re.fullmatch(r"run-[0-9a-f]{32}", run.name) is not None
+            and stat.S_ISDIR(info.st_mode) and run.resolve() == run
+            and info.st_uid == os.getuid() and info.st_mode & 0o077 == 0,
+            "unsafe DevCore run record")
+    path = run / "state.json"
+    metadata = strict_stat(path)
+    if metadata is None:
+        # Stock creates the private directory before its first atomic record.
+        # No DB request can occur before that record. Empty prepublication
+        # directories are not evidence of a particular matching generation.
+        require(not list(run.iterdir()), "unknown DevCore run record")
+        return None
+    require(private_file(metadata), "unsafe DevCore run metadata")
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(fd, "r") as stream:
+        require(os.path.samestat(metadata, os.fstat(stream.fileno())), "DevCore metadata changed")
+        state = json.load(stream, object_pairs_hook=unique)
+    require(isinstance(state, dict), "invalid canonical DevCore run metadata")
+    generation, owner, checkout, source, allocations = (state.get(key) for key in
+        ("generation", "owner", "checkout", "source", "allocations"))
+    require(identifier(generation) and run.name == "run-" + generation
+            and valid_identity(owner)
+            and isinstance(checkout, str) and Path(checkout).is_absolute() and str(Path(checkout)) == checkout
+            and isinstance(source, dict) and set(source) == {"head", "tree"}
+            and all(isinstance(value, str) and re.fullmatch(r"[0-9a-f]{40}", value) for value in source.values())
+            and state.get("cleanup") == "clean" and state.get("state") in ("completed", "failed", "cancelled", "incomplete")
+            and identity(owner[1]) != owner and isinstance(allocations, list) and len(allocations) in (0, 1, 2, 4),
+            "canonical DevCore verification must be reconciled before lease recovery")
+    ports, labels, ids = set(), set(), set()
+    for allocation in allocations:
+        require(isinstance(allocation, dict), "invalid canonical allocation")
+        port, aid, name, cid = (allocation.get(key) for key in ("port", "identity", "name", "id"))
+        require("id" in allocation and type(port) is int and port in STOCK_PARALLEL_PORTS and port not in ports
+                and identifier(aid) and aid not in labels and name == f"dc-verify-{generation}-{port}"
+                and (cid is None or (isinstance(cid, str) and re.fullmatch(r"[0-9a-f]{64}", cid) and cid not in ids))
+                and ("creation" not in allocation or allocation["creation"] in ("absent", "not-submitted"))
+                and (allocation.get("creation") != "not-submitted" or cid is None),
+                "unsupported, malformed or duplicate canonical allocation")
+        ports.add(port)
+        labels.add(aid)
+        if cid is not None:
+            ids.add(cid)
+    return state
+
+
 def canonical_registry_clean(lease_row):
     root = admission.state_directory().parent / "devcore-verification-v1"
     info = strict_stat(root)
-    if info is None:
-        return
-    require(stat.S_ISDIR(info.st_mode) and root.resolve() == root and info.st_uid == os.getuid()
-            and info.st_mode & 0o077 == 0, "unsafe canonical DevCore registry")
-    for run in root.iterdir():
-        if not run.name.startswith("run-"):
+    require(info is not None and stat.S_ISDIR(info.st_mode) and root.resolve() == root
+            and info.st_uid == os.getuid() and info.st_mode & 0o077 == 0,
+            "missing or unsafe canonical DevCore registry")
+    runs = sorted(path for path in root.iterdir() if path.name.startswith("run-"))
+    source = {key: lease_row["binding"][key] for key in ("head", "tree")}
+    launch = lease_row["operation"].get("launch")
+    matched = []
+    for run in runs:
+        state = canonical_run_record(run)
+        if state is None:
             continue
-        require(re.fullmatch(r"run-[0-9a-f]{32}", run.name) and run.is_dir() and not run.is_symlink(),
-                "unsafe DevCore run record")
-        metadata = strict_stat(run / "state.json")
-        if metadata is None:
-            require(not list(run.iterdir()), "unknown DevCore run record")
-            continue
-        require(private_file(metadata), "unsafe DevCore run metadata")
-        state = json.loads((run / "state.json").read_text(), object_pairs_hook=unique)
-        require(state.get("cleanup") == "clean" and valid_identity(state.get("owner"))
-                and identity(state["owner"][1]) != state["owner"],
-                "canonical DevCore verification must be reconciled before lease recovery")
-        source = {key: lease_row["binding"][key] for key in ("head", "tree")}
-        if state.get("checkout") != lease_row["checkout"] or state.get("source") != source:
-            continue
-        generation = state.get("generation")
-        require(identifier(generation) and run.name == "run-" + generation, "invalid canonical DevCore generation")
-        for allocation in state["allocations"]:
-            port, aid, name = allocation["port"], allocation["identity"], allocation["name"]
-            cid = allocation["id"]
-            require(type(port) is int and identifier(aid) and name == f"dc-verify-{generation}-{port}"
-                    and (cid is None or isinstance(cid, str) and re.fullmatch(r"[0-9a-f]{64}", cid))
-                    and allocation.get("creation") in ("absent", "not-submitted"), "unresolved canonical allocation")
-            require((cid is None or docker_absent("id=" + cid)) and docker_absent("name=^/" + name + "$")
-                    and docker_absent("label=io.devcore.verify.allocation=" + aid), "canonical allocation still present")
-            with socket.socket() as probe:
-                probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-                probe.bind(("127.0.0.1", port))
-                probe.listen(1)
-        require(docker_absent("label=io.devcore.verify.generation=" + generation), "canonical generation still present")
+        same_source = state["checkout"] == lease_row["checkout"] and state["source"] == source
+        # Pinned stock verify execs its engine in the launcher PID. When
+        # recorded, its exact boot/PID/birth must bind this generation.
+        if launch is not None and state["owner"] == launch:
+            require(same_source, "canonical launch owner binds a different candidate")
+        if same_source and (launch is None or state["owner"] == launch):
+            matched.append((run, state))
+    # A launch lost before PID observation may be reconciled only if there is
+    # one exact unambiguous candidate record. Missing/ambiguous registry
+    # evidence is not permission to clear unknown work.
+    require(len(matched) == 1, "exact canonical DevCore generation is missing or ambiguous")
+    run, state = matched[0]
+    generation = state["generation"]
+    # Old clean historical rows may omit the creation field. They are not
+    # accepted as the selected current generation's physical drain proof.
+    require(all(a.get("creation") in ("absent", "not-submitted") for a in state["allocations"]),
+            "unresolved canonical allocation")
+    # Validate the entire registry before making any Docker/socket query, and
+    # never probe a port outside the pinned stock allocation pool.
+    for allocation in state["allocations"]:
+        port, aid, name, cid = (allocation[key] for key in ("port", "identity", "name", "id"))
+        require((cid is None or docker_absent("id=" + cid)) and docker_absent("name=^/" + name + "$")
+                and docker_absent("label=io.devcore.verify.allocation=" + aid), "canonical allocation still present")
+        with socket.socket() as probe:
+            probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            probe.bind(("127.0.0.1", port))
+            probe.listen(1)
+    require(docker_absent("label=io.devcore.verify.generation=" + generation), "canonical generation still present")
+    require(canonical_run_record(run) == state
+            and sorted(path for path in root.iterdir() if path.name.startswith("run-")) == runs,
+            "canonical registry changed during recovery")
 
 
 def require_process_drain(row, op):
@@ -630,6 +714,9 @@ def recover(expected, *, reviewed_drained, evidence_ref):
             and 1 <= len(evidence_ref.strip()) <= 500 and "\n" not in evidence_ref,
             "exact reviewed drained lease and evidence reference required")
     root = admission.state_directory()
+    previous = precheck_journal(root)
+    require(previous is not None and previous["lease"] == expected and previous["status"] != "clean",
+            "lease is missing or no longer the reviewed lease")
     with admission.exclusive():
         row = read(root)
         require(row is not None and row["lease"] == expected and row["status"] != "clean"
@@ -639,16 +726,14 @@ def recover(expected, *, reviewed_drained, evidence_ref):
             require(not list(tagged(op["id"], (row["owner"], op.get("wrapper"), op.get("launch"))))
                     and (op.get("launch") is None or identity(op["launch"][1]) != op["launch"]),
                     "owned verification operation remains live")
+            require_process_drain(row, op)
             if op["kind"] == "disposable":
                 require(op.get("wrapper") is None or identity(op["wrapper"][1]) != op["wrapper"], "wrapper remains live")
-                require_process_drain(row, op)
                 prove_absent(op)
             elif op["kind"] == "parallel":
-                # Canonical DevCore has its own authoritative generation/
-                # cleanup registry and exact allocation evidence.
+                # Canonical registry cleanup alone does not prove markerless
+                # descendants after a same-boot supervisor/engine death.
                 canonical_registry_clean(row)
-            else:
-                require_process_drain(row, op)
             # The reviewed assertion also attests to underlying backend drain;
             # never claim custody of shared TEST or synthesize a DevCore receipt.
             op["phase"] = "clean"

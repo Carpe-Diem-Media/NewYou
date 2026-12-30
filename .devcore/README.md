@@ -107,14 +107,17 @@ python3 -m tools.full_verification_lease recover LEASE_ID --reviewed-drained LEA
 ```
 
 The repeated exact ID and reference attest to independently reviewed drain
-and absence, not a way to waive them. For an interrupted ordinary, asset or
-disposable launch, same-boot recovery additionally requires a durable
-descendant-drain record from the original live supervisor. If the supervisor
-died before it could prove drain, require a distinct boot; an empty marker scan,
-Docker inventory or free-form reference cannot disprove unknown markerless
-descendants. Disposable recovery also retains exact resource-absence and
-unknown-create reconciliation; parallel recovery uses the canonical DevCore
-generation/cleanup registry and exact allocation evidence. This is conservative
+and absence, not a way to waive them. For every interrupted launch (ordinary,
+asset, disposable or parallel), same-boot recovery additionally requires a
+durable descendant-drain record from the original live supervisor. If the
+supervisor died before it could prove drain, require a distinct boot; an empty
+marker scan, a clean recovered engine row, Docker inventory or free-form
+reference cannot disprove unknown markerless descendants. Disposable recovery
+also retains exact resource-absence and unknown-create reconciliation; parallel
+recovery additionally requires a unique exact canonical stock DevCore
+generation matching the candidate and the recorded launch identity when
+known, plus verified terminal cleanup and physical absence in the stock
+55434–55437 pool. A missing or ambiguous generation remains quarantined. This is conservative
 by design, and independently reviewed backend drain is still required. Keep
 the journal quarantined if owner,
 allocation, Docker request outcome or resource absence is uncertain. Do not
