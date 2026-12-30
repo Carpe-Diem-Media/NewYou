@@ -18,6 +18,9 @@ WINDOW_SECONDS = 120
 SAMPLE_SECONDS = 5
 ADMISSION_WAIT_SECONDS = 1
 MAX_MEMORY_SPREAD = 1536 * MIB
+HIGH_HEADROOM = 15 * 1024 * MIB
+HIGH_HEADROOM_SPREAD = 2048 * MIB
+MAX_IMMEDIATE_MEMORY_CHANGE = 1024 * MIB
 MAX_WORKLOAD_SPREAD = 512 * MIB
 MAX_INTERACTIVE_SPREAD = 1024 * MIB
 PSI_LIMITS = {"cpu": ("some", 1.0), "memory": ("full", 0.10), "io": ("full", 0.50)}
@@ -144,6 +147,23 @@ def workload_limit(group):
     return MAX_INTERACTIVE_SPREAD if group in ("agent", "browser") else MAX_WORKLOAD_SPREAD
 
 
+def available_bounds(samples):
+    available = [row["available_bytes"] for row in samples]
+    return min(available), max(available)
+
+
+def check_available_spread(bounds, phase):
+    low, high = bounds
+    limit = HIGH_HEADROOM_SPREAD if low >= HIGH_HEADROOM else MAX_MEMORY_SPREAD
+    if high - low > limit:
+        raise AdmissionError(f"parallel verification deferred: available memory changed {phase}")
+
+
+def extend_available_bounds(bounds, current):
+    available = current["available_bytes"]
+    return min(bounds[0], available), max(bounds[1], available)
+
+
 def check_window(samples):
     first, last = samples[0], samples[-1]
     if last["at"] - first["at"] < WINDOW_SECONDS:
@@ -159,9 +179,7 @@ def check_window(samples):
         if len(increments) == 3 and all(increments):
             raise AdmissionError("parallel verification deferred: sustained host swap-out")
         previous = current
-    available = [row["available_bytes"] for row in samples]
-    if max(available) - min(available) > MAX_MEMORY_SPREAD:
-        raise AdmissionError("parallel verification deferred: available memory changed during preflight")
+    check_available_spread(available_bounds(samples), "during preflight")
     for group in first["pss"]:
         values = [row["pss"][group] for row in samples]
         if max(values) - min(values) > workload_limit(group):
@@ -183,12 +201,13 @@ def observe(samples):
     check_window(samples)
 
 
-def check_change(first, last, current):
+def check_change(first, last, current, bounds):
     check_resources(first, current)
     if current["swap_out_bytes"] != last["swap_out_bytes"]:
         raise AdmissionError("parallel verification deferred: host swapped out after preflight")
-    if abs(current["available_bytes"] - last["available_bytes"]) > MIB * 1024:
+    if abs(current["available_bytes"] - last["available_bytes"]) > MAX_IMMEDIATE_MEMORY_CHANGE:
         raise AdmissionError("parallel verification deferred: available memory changed after preflight")
+    check_available_spread(extend_available_bounds(bounds, current), "after preflight")
     for group, before in last["pss"].items():
         if abs(current["pss"][group] - before) > workload_limit(group):
             raise AdmissionError(f"parallel verification deferred: {group} memory changed after preflight")
@@ -199,14 +218,14 @@ def check_change(first, last, current):
 
 def recheck(samples):
     current = sample()
-    check_change(samples[0], samples[-1], current)
+    check_change(samples[0], samples[-1], current, available_bounds(samples))
     return current
 
 
-def check_execution_start(first, immediate, current):
+def check_execution_start(first, immediate, current, bounds):
     if not 0 <= current["at"] - immediate["at"] <= SAMPLE_SECONDS:
         raise AdmissionError("parallel preflight expired before preparation")
-    check_change(first, immediate, current)
+    check_change(first, immediate, current, bounds)
 
 
 def process_stat(pid):
@@ -218,9 +237,10 @@ def process_identity(pid):
     return [boot, pid, process_stat(pid)[19]]
 
 
-def bind_launch(fd, source, seed, deep, first, immediate, *, four_or_two=False):
+def bind_launch(fd, source, seed, deep, samples, immediate, *, four_or_two=False):
     record = dict(fd=fd, handoff=process_identity(os.getpid()), source=source, seed=seed,
-                  deep=deep, first=first, immediate=immediate, four_or_two=four_or_two)
+                  deep=deep, first=samples[0], immediate=immediate, four_or_two=four_or_two,
+                  bounds=extend_available_bounds(available_bounds(samples), immediate))
     payload = json.dumps(record).encode()
     if os.pwrite(fd, payload, 0) != len(payload):
         raise AdmissionError("could not bind parallel preflight to DevCore")
@@ -255,8 +275,8 @@ def authorize_execution_start(request):
                     raise AdmissionError("invalid admission for four-or-two verification")
                 if len(allocations) == 1:
                     raise CapacityDeferred("parallel verification deferred: fewer than two workers available")
+        check_execution_start(approval["first"], approval["immediate"], sample(), approval["bounds"])
     except AdmissionError:
         raise
     except (OSError, ValueError, TypeError, KeyError, IndexError) as exc:
         raise AdmissionError("parallel verification requires a bound canonical handoff preflight") from exc
-    check_execution_start(approval["first"], approval["immediate"], sample())

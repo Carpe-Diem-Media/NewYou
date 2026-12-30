@@ -579,7 +579,7 @@ def run_local(state_path, binding, paths, focused, deep, seed, workers, lease, d
             try:
                 immediate = parallel_admission.recheck(samples)
                 source = {key: binding[key] for key in ('head', 'tree')}
-                parallel_admission.bind_launch(lease, source, seed, deep, samples[0], immediate,
+                parallel_admission.bind_launch(lease, source, seed, deep, samples, immediate,
                                                four_or_two=workers == 4)
             except (ValueError, OSError) as exc:
                 write_state(preflight, dict(binding=binding, status='deferred', samples=samples, reason=str(exc)))

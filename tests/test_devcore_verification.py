@@ -264,13 +264,50 @@ class ParallelAdmissionTests(unittest.TestCase):
                 now = dict(rows[-1], pss=dict(rows[-1]["pss"], **{group: 1024 * admission.MIB}))
                 with patch.object(admission, "sample", return_value=now):
                     self.assertEqual(admission.recheck(rows), now)
-                admission.check_execution_start(rows[0], rows[-1], now)
+                admission.check_execution_start(rows[0], rows[-1], now, admission.available_bounds(rows))
                 now["pss"][group] += 1
                 with patch.object(admission, "sample", return_value=now):
                     with self.assertRaisesRegex(admission.AdmissionError, f"{group} memory changed"):
                         admission.recheck(rows)
                 with self.assertRaisesRegex(admission.AdmissionError, f"{group} memory changed"):
-                    admission.check_execution_start(rows[0], rows[-1], now)
+                    admission.check_execution_start(rows[0], rows[-1], now, admission.available_bounds(rows))
+
+    def test_available_spread_selects_band_from_full_window_minimum(self):
+        gib = 1024 * admission.MIB
+        for low, spread, allowed in (
+            (15 * gib, 2 * gib, True),
+            (15 * gib, 2 * gib + 1, False),
+            (15 * gib - 1, 2 * gib, False),
+            (10 * gib, 1536 * admission.MIB, True),
+            (10 * gib, 1536 * admission.MIB + 1, False),
+            (7 * gib - 1, 0, False),
+        ):
+            for recovered in (True, False):
+                with self.subTest(low=low, spread=spread, recovered=recovered):
+                    rows = self.samples()
+                    for row in rows:
+                        row["available_bytes"] = low + (0 if recovered else spread)
+                    rows[len(rows) // 2]["available_bytes"] = low + (spread if recovered else 0)
+                    if allowed:
+                        admission.check_window(rows)
+                    else:
+                        with self.assertRaisesRegex(admission.AdmissionError, "available"):
+                            admission.check_window(rows)
+
+    def test_later_samples_extend_original_available_range(self):
+        gib = 1024 * admission.MIB
+        rows = self.samples()
+        for row in rows:
+            row["available_bytes"] = 15 * gib
+        rows[10]["available_bytes"] = 17 * gib
+        admission.check_window(rows)
+        for available in (15 * gib - 1, 16 * gib + 1):
+            now = dict(rows[-1], available_bytes=available)
+            with self.subTest(available=available), patch.object(admission, "sample", return_value=now):
+                with self.assertRaisesRegex(admission.AdmissionError, "available"):
+                    admission.recheck(rows)
+                with self.assertRaisesRegex(admission.AdmissionError, "available"):
+                    admission.check_execution_start(rows[0], rows[-1], now, admission.available_bounds(rows))
 
     def test_window_rejects_workload_and_psi_drift(self):
         rows = self.samples()
@@ -309,7 +346,7 @@ class ParallelAdmissionTests(unittest.TestCase):
     def test_post_admission_check_rejects_stale_or_changed_resources(self):
         first, immediate = self.samples()[::24]
         current = dict(immediate, at=121)
-        admission.check_execution_start(first, immediate, current)
+        admission.check_execution_start(first, immediate, current, admission.available_bounds([first, immediate]))
         cases = (
             (dict(current, at=126), "expired"),
             (dict(current, swap_out_bytes=4096), "swapped out"),
@@ -317,7 +354,7 @@ class ParallelAdmissionTests(unittest.TestCase):
         )
         for changed, message in cases:
             with self.subTest(message=message), self.assertRaisesRegex(admission.AdmissionError, message):
-                admission.check_execution_start(first, immediate, changed)
+                admission.check_execution_start(first, immediate, changed, admission.available_bounds([first, immediate]))
 
     def test_four_or_two_checks_actual_admission_before_preparation(self):
         first, immediate = self.samples()[::24]
@@ -328,7 +365,7 @@ class ParallelAdmissionTests(unittest.TestCase):
             request = dict(generation="trial", source={"head": "h", "tree": "t"}, seed=17,
                            deep=False, evidence=str(Path(directory) / "evidence"))
             identity = admission.process_identity(os.getpid())
-            admission.bind_launch(fd, request["source"], 17, False, first, immediate, four_or_two=True)
+            admission.bind_launch(fd, request["source"], 17, False, [first, immediate], immediate, four_or_two=True)
             with patch.object(admission.os, "getppid", return_value=os.getpid()), \
                  patch.object(admission, "process_stat", return_value=["S", os.getpid(), *range(18)]), \
                  patch.object(admission, "process_identity", return_value=identity):
