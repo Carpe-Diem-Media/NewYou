@@ -7,6 +7,7 @@ from pathlib import Path
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
@@ -188,7 +189,7 @@ class DevCoreVerificationTests(unittest.TestCase):
             executable.parent.mkdir(parents=True)
             executable.write_bytes(b"test binary")
             digest = sha256(executable.read_bytes()).hexdigest()
-            with patch.object(Path, "home", return_value=Path(home)), \
+            with patch.object(local_verification.pwd, "getpwuid", return_value=SimpleNamespace(pw_dir=home)), \
                  patch.object(local_verification.shutil, "which", return_value=str(executable)), \
                  patch.object(local_verification, "SHA256", digest), \
                  patch.object(local_verification.subprocess, "check_output",
@@ -460,18 +461,43 @@ class ExactEightConsumerTests(unittest.TestCase):
         return dict(profile=admission.EXACT_EIGHT, source=self.source, generation=self.generation,
                     seed=17, deep=True, schedulers=2, owner=self.engine, allocations=self.allocation_rows(complete=complete),
                     state="completed" if complete else "preparing", cleanup="clean" if complete else "pending",
-                    cache="hit", admission={"available": 21*1024**3, "swap_out": 0})
+                    cache="hit", admission=self.metric())
+
+    def metric(self, at=None):
+        value = dict(available=21*1024**3, swap_out=0, cpus=24, affinity=list(range(24)),
+                     cpu_limits=[["max", "100000"]], load=1.0, disk_free=40*1024**3,
+                     io={name:["some avg10=0.0 avg60=0.0 total=0", "full avg10=0.0 avg60=0.0 total=0"]
+                         for name in ("memory", "io")})
+        if at is not None:
+            value["observed_at"] = at
+        return value
+
+    def preflight(self, witness, *, aged=False):
+        initial = [self.sample(i) for i in range(0, 121, 5)]
+        value = dict(binding=dict(self.source, base=self.base), status="engine-observing",
+                     samples=initial, immediate=self.sample(121),
+                     exact_eight_witness=str(witness))
+        if aged:
+            value.update(initial_samples=initial, samples=[self.sample(i) for i in range(200, 321, 5)],
+                         immediate=self.sample(321),
+                         refresh=dict(reason="aged after focused verification", age_seconds=80,
+                                      limit_seconds=60, post_refresh_age_seconds=1))
+        return value
 
     def make_screen(self, root, run, record, *, start=True):
         witness = root / ("exact-eight-launch-" + "e"*32 + ".json")
+        preflight = self.preflight(witness)
+        self.write(root / ("parallel-preflight-" + "f"*32 + ".json"), preflight)
+        initial = preflight["samples"][0]
+        launch = preflight["immediate"]
         proof = dict(status="accepted", generation=self.generation, source=self.source, seed=17, deep=True,
                      execution_profile=admission.eight_profile(), engine_pin=admission.eight_pin(),
-                     engine=self.engine, handoff=self.handoff, first=self.sample(0), launch=self.sample(99),
-                     samples=[self.sample(i) for i in range(100, 221, 5)], immediate=self.sample(221))
+                     engine=self.engine, handoff=self.handoff, first=initial, launch=launch,
+                     prelaunch=admission.prelaunch_observation(preflight, self.source, initial, launch),
+                     samples=[self.sample(i) for i in range(122, 243, 5)], immediate=self.sample(243))
         self.write(witness, proof)
         self.write(run/"exact-profile-preflight.json", dict(profile=admission.EXACT_EIGHT, requested=8,
-               samples=[dict(observed_at=i, swap_out=0, available=21*1024**3, cpus=24)
-                        for i in range(100, 221, 5)]))
+               samples=[self.metric(i) for i in range(122, 243, 5)]))
         for phase in ("before-execution", "post-describe", "before-databases"):
             self.write(run/"evidence"/f"exact-profile-{phase}.json",
                        dict(profile=admission.EXACT_EIGHT, requested=8, generation=self.generation,
@@ -481,8 +507,59 @@ class ExactEightConsumerTests(unittest.TestCase):
                        dict(generation=self.generation, source=self.source, seed=17, deep=True,
                             execution_profile=admission.eight_profile(), engine_pin=admission.eight_pin(),
                             handoff=self.handoff, engine=self.engine, fd=7, lease_identity=[1, 2],
-                            observed=self.sample(222), witness_sha256=hashlib.sha256(witness.read_bytes()).hexdigest()))
+                            observed=self.sample(244), witness_sha256=hashlib.sha256(witness.read_bytes()).hexdigest()))
+            self.make_process_proofs(run, record)
         return witness, proof
+
+    def make_process_proofs(self, run, record, *, cleanup=True):
+        identity = dict(generation=self.generation, source=self.source, engine=self.engine, handoff=self.handoff)
+        (run/"evidence").mkdir(exist_ok=True, mode=0o700)
+        self.write(run/"evidence/newyou-exact-eight-processes.json",
+                   dict(identity, status="exited", exit_code=0, observed_descendants=[]))
+        if cleanup:
+            self.write(run/"evidence/newyou-exact-eight-cleanup.json",
+                       dict(identity, status="absent", engine_exited=True, handoff_active=True,
+                            observed_descendants=[], tagged_processes=[], work_absent=True, admin_absent=True,
+                            pending_cache_absent=True, allocations=local_verification.exact_immutable_allocations(record["allocations"])))
+
+    def test_alternate_home_does_not_authorize_shadow_engine(self):
+        with TemporaryDirectory() as actual, TemporaryDirectory() as alternate:
+            binary = Path(alternate)/".local/bin/devcore-project"
+            binary.parent.mkdir(parents=True)
+            binary.write_bytes(b"foreign home")
+            with (patch.dict(os.environ, HOME=alternate),
+                  patch.object(local_verification.pwd, "getpwuid", return_value=SimpleNamespace(pw_dir=actual)),
+                  patch.object(local_verification.shutil, "which", return_value=str(binary)),
+                  patch.object(local_verification.subprocess, "check_output") as invoke):
+                with self.assertRaisesRegex(ValueError, "shadowed"):
+                    local_verification.select_executable(exact_workers=8)
+                invoke.assert_not_called()
+
+    def test_aged_prelaunch_replay_refuses_missing_refresh_swap_or_stale_launch(self):
+        witness = Path("/fixture/witness.json")
+        approved = self.preflight(witness, aged=True)
+        first, launch = approved["initial_samples"][0], approved["immediate"]
+        admission.prelaunch_observation(approved, self.source, first, launch)
+        for case in ("missing-refresh", "gap-swap", "age", "first", "launch"):
+            changed = deepcopy(approved)
+            if case == "missing-refresh": changed.pop("refresh")
+            elif case == "gap-swap":
+                for row in [*changed["samples"], changed["immediate"]]: row["swap_out_bytes"]=4096
+            elif case == "age": changed["refresh"]["age_seconds"]=60
+            elif case == "first": changed["initial_samples"][0]["available_bytes"]+=1
+            elif case == "launch": changed["immediate"]["at"]=381
+            with self.subTest(case=case), self.assertRaises(ValueError):
+                admission.prelaunch_observation(changed, self.source, first, changed["immediate"] if case in ("gap-swap","launch") else launch)
+
+    def test_engine_metric_replays_all_pinned_guard_values(self):
+        metric = self.metric()
+        admission.engine_metric(metric, metric)
+        alternatives = dict(cpus=17, affinity=list(range(23)), cpu_limits=[["1700000","100000"]],
+                            load=10.0, disk_free=14*1024**3, available=18*1024**3,
+                            swap_out=4096, io={"memory":["some avg10=0", "full avg10=1.2"],"io":["some avg10=0","full avg10=0"]})
+        for key, value in alternatives.items():
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                admission.engine_metric(dict(metric, **{key:value}), metric)
 
     def test_only_reviewed_binary_versions_and_capability_are_selected(self):
         for kind in ("legacy", "eight", "wrong-digest", "wrong-version", "wrong-capability"):
@@ -501,7 +578,7 @@ class ExactEightConsumerTests(unittest.TestCase):
                     help_text += "[--exact-workers {8}]"
                 patch_module = admission if eight else local_verification
                 pin_name = "EIGHT_SHA256" if eight else "SHA256"
-                with (patch.object(Path, "home", return_value=home),
+                with (patch.object(local_verification.pwd, "getpwuid", return_value=SimpleNamespace(pw_dir=str(home))),
                       patch.object(local_verification.shutil, "which", return_value=str(binary)),
                       patch.object(patch_module, pin_name, digest if kind != "wrong-digest" else "0"*64),
                       patch.object(local_verification, "require_legacy_compatible"),
@@ -620,7 +697,8 @@ class ExactEightConsumerTests(unittest.TestCase):
                 path = Path(temp)/("exact-eight-launch-"+"a"*32+".json")
                 process = Mock(pid=42)
                 process.poll.return_value = 1 if case == "early-exit" else None
-                samples = [self.sample(i) for i in range(100, 221, 5)] + [self.sample(221)]
+                samples = [self.sample(i) for i in range(122, 243, 5)] + [self.sample(243)]
+                preflight = self.preflight(path)
                 if case == "swap":
                     samples[3]["swap_out_bytes"] = 4096
                 generation = Mock(return_value=self.generation)
@@ -632,19 +710,20 @@ class ExactEightConsumerTests(unittest.TestCase):
                       patch.object(admission, "engine_generation", generation)):
                     if case == "pass":
                         result = admission.observe_eight_engine(process, path, self.source, 17, True,
-                                                               self.sample(0), self.sample(99))
+                                                               self.sample(0), self.sample(121), preflight=preflight)
                         self.assertEqual(result["generation"], self.generation)
                         self.assertEqual(len(result["samples"]), 25)
                     else:
                         with self.assertRaises(ValueError):
                             admission.observe_eight_engine(process, path, self.source, 17, True,
-                                                         self.sample(0), self.sample(99))
+                                                         self.sample(0), self.sample(121), preflight=preflight)
                 recorded = admission.private_json(path)
                 self.assertEqual(recorded["status"], "accepted" if case == "pass" else "deferred")
 
     def test_adapter_requires_fresh_overlap_and_actual_lease_engine_generation(self):
         for case in ("pass", "missing-witness", "deferred", "wrong-engine", "stale", "swap-gap",
-                     "missing-engine-screen", "wrong-window", "wrong-generation", "ownership-lost", "legacy-approval"):
+                     "missing-engine-screen", "wrong-window", "wrong-generation", "ownership-lost", "legacy-approval",
+                     "slow-fsync", "late-owner", "changed-prelaunch"):
             with self.subTest(case=case), TemporaryDirectory() as temp:
                 root = Path(temp)
                 registry = root/"registry"; registry.mkdir(mode=0o700)
@@ -655,10 +734,11 @@ class ExactEightConsumerTests(unittest.TestCase):
                 witness, proof = self.make_screen(root, run, record, start=False)
                 approval = dict(exact_workers=8, four_or_two=False, engine_pin=admission.eight_pin(),
                                 handoff=self.handoff, eight_witness=str(witness), fd=7,
-                                first=self.sample(0), immediate=self.sample(99), checkout="/fixture")
+                                first=self.sample(0), immediate=self.sample(121), checkout="/fixture",
+                                preflight=str(root / ("parallel-preflight-"+"f"*32+".json")))
                 request = dict(protocol=1, execution_profile=admission.eight_profile(), generation=self.generation,
                                source=self.source, seed=17, deep=True, evidence=str(run/"evidence"))
-                current = self.sample(227 if case=="stale" else 222)
+                current = self.sample(249 if case=="stale" else 244)
                 if case == "legacy-approval":
                     approval.pop("exact_workers")
                 if case == "missing-witness": witness.unlink()
@@ -672,45 +752,61 @@ class ExactEightConsumerTests(unittest.TestCase):
                     engine_screen=admission.private_json(run/"exact-profile-preflight.json")
                     for row in engine_screen["samples"]: row["observed_at"]-=20
                     self.write(run/"exact-profile-preflight.json", engine_screen)
+                if case == "changed-prelaunch":
+                    path = Path(approval["preflight"]); value=admission.private_json(path)
+                    value["samples"][1]["available_bytes"]+=1; self.write(path, value)
+                clock = [0, 21] if case=="missing-witness" else [244, 250] if case=="slow-fsync" else lambda:244
                 with (patch.object(admission, "registry_directory", return_value=registry),
                       patch.object(admission, "handoff_directory", return_value=root),
-                      patch.object(admission.time, "monotonic", side_effect=[0, 21] if case=="missing-witness" else lambda:222)):
+                      patch.object(admission.time, "monotonic", side_effect=clock)):
                     if case == "pass":
                         admission.verify_eight_witness(approval, request, self.engine,
                                                        lease_identity=[1, 2], ownership_check=lambda:None, current=current)
-                        admission.completed_eight_witness(witness, run, record)
+                        admission.completed_eight_witness(witness, run, dict(record, state="completed", cleanup="clean"))
                     else:
-                        ownership = Mock(side_effect=admission.AdmissionError("ownership lost")) if case=="ownership-lost" else Mock()
+                        ownership = (Mock(side_effect=admission.AdmissionError("ownership lost")) if case=="ownership-lost" else
+                                     Mock(side_effect=[None, None, admission.AdmissionError("ownership lost")]) if case=="late-owner" else Mock())
                         with self.assertRaises((ValueError, FileNotFoundError)):
                             admission.verify_eight_witness(approval, request, self.engine,
                                                            lease_identity=[1, 2], ownership_check=ownership, current=current)
-                self.assertEqual((run/"evidence/newyou-exact-eight-start.json").exists(), case=="pass")
+                self.assertEqual((run/"evidence/newyou-exact-eight-start.json").exists(), case in ("pass","slow-fsync","late-owner"))
 
     def test_exact_physical_cleanup_refuses_remaining_identity_or_occupied_port(self):
         row = self.row()
-        with TemporaryDirectory() as directory:
-            run = Path(directory)
-            for case in ("pass", "container", "port", "work"):
-                with self.subTest(case=case):
-                    probe = Mock()
-                    if case == "port":
-                        probe.bind.side_effect = OSError("occupied")
-                    if case == "work":
-                        (run/"work").mkdir()
-                    try:
-                        with (patch.object(local_verification.subprocess, "check_output",
-                                           return_value="remaining-id" if case=="container" else "") as inspect,
-                              patch.object(local_verification.socket, "socket", return_value=probe)):
-                            if case == "pass":
-                                local_verification.exact_physical_cleanup(run, row)
-                                self.assertEqual(inspect.call_count, 25)
-                                self.assertEqual(probe.bind.call_count, 8)
-                            else:
-                                with self.assertRaises((ValueError, OSError)):
-                                    local_verification.exact_physical_cleanup(run, row)
-                    finally:
-                        if case == "work":
-                            (run/"work").rmdir()
+        for case in ("pass", "container", "port", "work", "admin", "engine", "tagged", "descendant", "pending", "owner"):
+            with self.subTest(case=case), TemporaryDirectory() as directory:
+                run = Path(directory)
+                witness = run/"witness.json"
+                self.write(witness, {"handoff":self.handoff})
+                self.make_process_proofs(run, row, cleanup=False)
+                child = [self.engine[0], 43, "12"]
+                record = run/"evidence/newyou-exact-eight-processes.json"
+                if case == "descendant":
+                    self.write(record, dict(admission.private_json(record), observed_descendants=[child]))
+                probe = Mock()
+                if case == "port": probe.bind.side_effect = OSError("occupied")
+                if case == "work": (run/"work").mkdir()
+                if case == "admin": (run/(row["allocations"][0]["name"]+".admin")).touch()
+                def alive(identity):
+                    if identity == self.handoff: return case != "owner"
+                    return (case=="engine" and identity==self.engine) or (case=="descendant" and identity==child)
+                with (patch.object(admission, "process_identity", return_value=self.handoff),
+                      patch.object(admission, "process_is_alive", side_effect=alive),
+                      patch.object(admission, "tagged_processes", return_value=[child] if case=="tagged" else []),
+                      patch.object(admission, "require_clean_cache_publication",
+                                   side_effect=ValueError("pending") if case=="pending" else None),
+                      patch.object(local_verification.subprocess, "check_output",
+                                   return_value="remaining-id" if case=="container" else "") as inspect,
+                      patch.object(local_verification.socket, "socket", return_value=probe)):
+                    if case == "pass":
+                        local_verification.exact_physical_cleanup(run, row, witness)
+                        self.assertEqual(inspect.call_count, 25)
+                        self.assertEqual(probe.bind.call_count, 8)
+                        local_verification.validate_cleanup_proof(run, row, witness)
+                    else:
+                        with self.assertRaises((ValueError, OSError)):
+                            local_verification.exact_physical_cleanup(run, row, witness)
+                        self.assertFalse((run/"evidence/newyou-exact-eight-cleanup.json").exists())
 
     def test_exact_receipt_rechecks_full_eight_independent_identities_and_fails_on_stale_fragments(self):
         with TemporaryDirectory() as temp:
@@ -772,14 +868,17 @@ class ExactEightConsumerTests(unittest.TestCase):
                     ("plan.json", lambda data: dict(data, allocations=data["allocations"][:-1])),
                     ("shard-8/output.json", lambda data: dict(data, allocation=ids[0])),
                     ("discover/output.json", lambda data: dict(data, events=data["events"][1:])),
-                    ("verify/request.json", lambda data: dict(data, seed=18))):
+                    ("verify/request.json", lambda data: dict(data, seed=18)),
+                    ("exact-profile-post-describe.json", lambda data: dict(data, current=dict(data["current"], disk_free=1))),
+                    ("exact-profile-before-databases.json", lambda data: dict(data, current=dict(data["current"], load=23))),
+                    ("newyou-exact-eight-cleanup.json", lambda data: dict(data, pending_cache_absent=False))):
                     target=evidence/filename
                     original=target.read_bytes()
                     self.write(target, transform(json.loads(original)))
                     with self.subTest(filename=filename), self.assertRaises(ValueError):
                         validate()
                     target.write_bytes(original)
-                cleanup.assert_called_once()
+                self.assertEqual(cleanup.call_count, 2)
             with patch.object(admission, "registry_directory", return_value=registry):
                 marker=f"Verification completed with 8 worker(s). Evidence: {run}"
                 self.assertEqual(local_verification.evidence_directory(marker, checkout, exact_workers=8)[0], run)

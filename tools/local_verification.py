@@ -7,6 +7,7 @@ import hashlib
 import json
 import os
 import platform
+import pwd
 from pathlib import Path
 import re
 import shutil
@@ -82,7 +83,7 @@ def select_executable(*, exact_workers=None):
     ci.require(exact_workers is None or (type(exact_workers) is int and exact_workers == 8),
                "unsupported exact DevCore profile")
     path = shutil.which("devcore-project")
-    target = Path.home().resolve() / ".local/bin/devcore-project"
+    target = Path(pwd.getpwuid(os.getuid()).pw_dir).resolve() / ".local/bin/devcore-project"
     ci.require(path is not None and Path(path).absolute() == target and target.resolve() == target,
                "reviewed user-local DevCore is missing or shadowed")
     fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
@@ -249,7 +250,8 @@ def exact_eight_manifest(run, record, witness):
     if record["cache"] != "hit":
         phases.append("prepare")
     paths = [run / "state.json", run / "exact-profile-preflight.json", evidence / "plan.json",
-             evidence / "newyou-exact-eight-start.json",
+             evidence / "newyou-exact-eight-start.json", evidence / "newyou-exact-eight-processes.json",
+             evidence / "newyou-exact-eight-cleanup.json",
              *(evidence / f"exact-profile-{name}.json" for name in
                ("before-execution", "post-describe", "before-databases")),
              *(evidence / phase / name for phase in phases for name in ("request.json", "output.json"))]
@@ -262,10 +264,37 @@ def exact_eight_manifest(run, record, witness):
     return hashlib.sha256(json.dumps(manifest, sort_keys=True).encode()).hexdigest()
 
 
-def exact_physical_cleanup(run, record):
+def exact_physical_cleanup(run, record, witness):
     """Independently check actual disposable resources before returning a receipt."""
-    ci.require(not (run / "work").exists() and not (run / "work").is_symlink(),
-               "exact-eight private workspace remains")
+    witness = parallel_admission.private_json(Path(witness))
+    evidence = run / "evidence"
+    process_proof = parallel_admission.private_json(evidence / "newyou-exact-eight-processes.json")
+    expected = dict(generation=record["generation"], engine=record["owner"], handoff=witness["handoff"],
+                    source=record["source"])
+    ci.require(all(process_proof.get(key) == value for key, value in expected.items())
+               and process_proof.get("status") == "exited" and process_proof.get("exit_code") == 0,
+               "exact-eight engine termination is not bound")
+    descendants = process_proof["observed_descendants"]
+    ci.require(type(descendants) is list, "exact-eight descendant inventory is invalid")
+    for identity in [record["owner"], witness["handoff"], *descendants]:
+        parallel_admission.exact_process_identity(identity)
+    ci.require(len({tuple(identity) for identity in descendants}) == len(descendants)
+               and record["owner"] not in descendants and witness["handoff"] not in descendants
+               and witness["handoff"] == parallel_admission.process_identity(os.getpid())
+               and parallel_admission.process_is_alive(witness["handoff"])
+               and not parallel_admission.process_is_alive(record["owner"])
+               and not any(parallel_admission.process_is_alive(identity) for identity in descendants)
+               and not list(parallel_admission.tagged_processes(record["generation"])),
+               "exact-eight process cleanup or live owning handoff is not proven")
+    parallel_admission.require_clean_cache_publication()
+    for path in (run / "work", *(run / (row["name"] + ".admin") for row in record["allocations"])):
+        try:
+            path.lstat()
+        except FileNotFoundError:
+            continue
+        raise ValueError("exact-eight private workspace or owned admin residue remains")
+    ci.require(not any(path.name.endswith(".admin") for path in run.iterdir()),
+               "unexpected private admin residue remains")
     def absent(selector):
         output = subprocess.check_output(
             ["docker", "--host", "unix:///var/run/docker.sock", "container", "ls", "-aq",
@@ -287,6 +316,36 @@ def exact_physical_cleanup(run, record):
     finally:
         for probe in probes:
             probe.close()
+    proof = dict(expected, status="absent", engine_exited=True, handoff_active=True,
+                 observed_descendants=descendants, tagged_processes=[], work_absent=True,
+                 admin_absent=True, pending_cache_absent=True,
+                 allocations=exact_immutable_allocations(record["allocations"]))
+    parallel_admission.save_private_observation(evidence / "newyou-exact-eight-cleanup.json", proof)
+
+
+def validate_cleanup_proof(run, record, witness):
+    """Replay the immutable physical readback, without probing another active lease."""
+    observation = parallel_admission.private_json(Path(witness))
+    evidence = run / "evidence"
+    process = parallel_admission.private_json(evidence / "newyou-exact-eight-processes.json")
+    proof = parallel_admission.private_json(evidence / "newyou-exact-eight-cleanup.json")
+    identity = dict(generation=record["generation"], engine=record["owner"], handoff=observation["handoff"],
+                    source=record["source"])
+    expected = dict(identity, status="exited", exit_code=0)
+    ci.require(all(process.get(key) == value and type(process[key]) is type(value) for key, value in expected.items()),
+               "retained exact-eight termination differs")
+    descendants = process["observed_descendants"]
+    ci.require(type(descendants) is list, "retained exact-eight descendant inventory differs")
+    for value in [record["owner"], observation["handoff"], *descendants]:
+        parallel_admission.exact_process_identity(value)
+    ci.require(len({tuple(value) for value in descendants}) == len(descendants)
+               and not any(value in descendants for value in (record["owner"], observation["handoff"])),
+               "retained exact-eight descendant identities differ")
+    expected = dict(identity, status="absent", engine_exited=True, handoff_active=True,
+                    observed_descendants=descendants, tagged_processes=[], work_absent=True, admin_absent=True,
+                    pending_cache_absent=True, allocations=exact_immutable_allocations(record["allocations"]))
+    ci.require(proof == expected and all(type(proof[key]) is type(value) for key, value in expected.items()),
+               "retained exact-eight physical cleanup differs")
 
 
 def validate_receipt(record, verdict, source, base, seed, deep, *, pin=None, exact_workers=None,
@@ -333,7 +392,8 @@ def validate_receipt(record, verdict, source, base, seed, deep, *, pin=None, exa
                    "exact-eight independent inventory differs")
         parallel_admission.completed_eight_witness(Path(witness), run, record)
         if verify_cleanup:
-            exact_physical_cleanup(run, record)
+            exact_physical_cleanup(run, record, witness)
+        validate_cleanup_proof(run, record, witness)
         receipt.update(profile=parallel_admission.EXACT_EIGHT,
                        exact_worker_ports=list(parallel_admission.EIGHT_PORTS),
                        schedulers=2, witness=str(witness),
@@ -389,6 +449,9 @@ def validate_retained_eight_receipt(receipt, binding, log, checkout):
                and approval.get("observer_generation") == record["generation"],
                "retained exact-eight preflight belongs to a different invocation")
     source = {key: binding[key] for key in ("head", "tree")}
+    observation = parallel_admission.private_json(witness)
+    ci.require(parallel_admission.prelaunch_observation(approval, source, observation["first"], observation["launch"])
+               == observation["prelaunch"], "retained exact-eight prelaunch refresh differs from witness")
     verdict = response(run / "evidence", "verify", exact=True)
     # Physical absence was checked under the original lease.  Other authorized
     # future jobs may occupy these ports; replay immutable evidence, not a new

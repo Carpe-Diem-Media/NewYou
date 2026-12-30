@@ -68,6 +68,18 @@ class HandoffTests(unittest.TestCase):
         # Existing tests isolate the handoff from local asset/tool availability.
         self.serial_tailwind = self.enterContext(patch.object(
             gate.local_verification, 'supports_serial_tailwind', return_value=False))
+        self.select_engine = self.enterContext(patch.object(
+            gate.local_verification, 'select_executable',
+            return_value=gate.local_verification.EngineSelection('/reviewed/devcore-project', gate.local_verification.legacy_pin())))
+
+    def test_serial_selection_refuses_old_engine_marker_before_focus(self):
+        with tempfile.TemporaryDirectory() as dirname:
+            path = Path(dirname)/"state.json"
+            self.select_engine.side_effect = ValueError("archive independently clean exact profiles")
+            with patch.object(gate.subprocess, "run") as run, self.assertRaisesRegex(ValueError, "archive"):
+                gate.local(path, BINDING, [], ["python3 -m unittest tests.test_devcore_verification"])
+            run.assert_not_called()
+            self.assertFalse(path.exists())
 
     def test_serial_tailwind_preflight_first_and_fail_closed(self):
         self.serial_tailwind.return_value = True
@@ -1105,7 +1117,7 @@ class HandoffTests(unittest.TestCase):
                 self.assertEqual(argv, focused[0].split())
                 stdout.write("Ran 1 test in 0.01s\n\nOK\n")
                 return SimpleNamespace(returncode=0)
-            def engine(argv, output, options, witness, *_):
+            def engine(argv, output, options, witness, *_, **metadata):
                 self.assertEqual(argv[-4:], ["--wait", "1", "--exact-workers", "8"])
                 self.assertEqual(options, {"pass_fds": (7,)})
                 self.assertTrue(witness.name.startswith("exact-eight-launch-"))
@@ -1138,19 +1150,23 @@ class HandoffTests(unittest.TestCase):
     def test_exact_eight_observer_failure_stops_only_its_engine_without_retry(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            process = unittest.mock.Mock()
+            process = unittest.mock.Mock(pid=42)
             process.poll.return_value = None
             process.wait.return_value = 1
             with (patch.object(gate, "ROOT", root), patch.object(gate.subprocess, "Popen", return_value=process) as launch,
+                  patch.object(gate.parallel_admission, "require_clean_cache_publication"),
+                  patch.object(gate.parallel_admission, "process_identity", return_value=["boot",42,"1"]),
+                  patch.object(gate.os, "pidfd_open", return_value=99), patch.object(gate.os, "close"),
+                  patch.object(gate.signal, "pidfd_send_signal") as forward,
                   patch.object(gate.parallel_admission, "observe_eight_engine",
                                side_effect=ValueError("observer failed")) as observe):
                 with self.assertRaisesRegex(ValueError, "observer failed"):
                     gate.run_exact_eight(["pinned-engine"], None, {"pass_fds": (7,)},
                                          root / "witness.json", {"head": HEAD, "tree": BINDING["tree"]},
-                                         17, False, {}, {})
+                                         17, False, {}, {}, preflight={})
             launch.assert_called_once()
             observe.assert_called_once()
-            process.terminate.assert_called_once()
+            forward.assert_called_once_with(99, signal.SIGTERM)
             process.wait.assert_called_once_with(timeout=90)
 
     def test_cli_rejects_shared_ci_before_any_tool_call(self):

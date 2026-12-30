@@ -99,7 +99,12 @@ runs, not a second engine request. It binds the immutable witness to
 the exact engine PID/birth, generation, profile, source, seed and deep
 selection. The adapter before cache or database work acknowledges both
 overlapping screens, checks the actual eight ordered unused allocations,
-and checks a fresh consumer sample at most five seconds old. A failed,
+and checks a fresh consumer sample at most five seconds old, including
+after durable acknowledgement and final live lease-owner readback.
+The retained original/aged-refresh observations and prelaunch swap gap
+are replayed; 1.4.0 checkpoint metrics retain the admitted/rechecked
+values and phase identity, not precise checkpoint timestamps. The pinned
+engine enforces its freshness internally; no extra timestamps are inferred. A failed,
 late, missing, stale or mismatched witness blocks preparation and does
 not retry or fall back. This preserves both safety screens; account for
 the additional engine-screen time when comparing end-to-end throughput.
@@ -107,7 +112,12 @@ the additional engine-screen time when comparing end-to-end throughput.
 The eight receipt revalidates all 8 real allocations, exact source/base,
 seed, deep, independently discovered test identities, each executed shard,
 request/response and resource-screen binding, and actual cleanup under
-the same original lease. Immutable evidence and observation hashes are
+the same original lease. Physical readback binds the engine exit, live owning
+handoff, observed exact descendants, generation tags, private work/admin
+residue, unowned pending cache publication, and all eight container/port
+identities. The pinned engine also independently drains adopted children;
+unknown residue stays unresolved rather than being removed by the consumer.
+Immutable evidence and observation hashes are
 retained for exact preview/finish. This is not a separate native CI gate,
 a cache of test results, or authority to claim a prior private lab run
 as canonical. A missing or changed receipt defers the handoff.
@@ -122,7 +132,7 @@ Before focused checks or DevCore preparation, the handoff samples host resources
 
 DevCore owns disposable PostgreSQL, cache compatibility, scheduling and cleanup. Its 1 GiB runtime swap-out guard, 2 GiB runtime memory floor and aggregate four-worker limit continue to apply. The NewYou adapter owns independent ExUnit coverage, migrations, static checks and applicable deep checks. The handoff verifies the candidate, evidence and cleanup before writing the canonical receipt.
 
-The legacy reviewed DevCore release is 1.3.1 at `41765e14e55a37fea8d4ed2d0c52034f698df84d`, executable SHA-256 `7ec4597f8f4ddbc1c82a17f8bea43c8c71d97fae86931ee3b8d51b50e2009406`. The separate exact-eight 1.4.0 pin is the landed upstream source `da319b73fb19bb43d2b70e63ff35fda7795f1a07`, executable SHA-256 `0b9c7971fa488032dfecaf9de2c3a63dc89f4d3b802019b5fadaa98a5e5dc3b8`. That artifact must be separately published, its release identity and bytes verified, and its installation authorized; these source pins do not themselves publish or install it. The consumer recognizes only these exact version/byte/source identities. The old release remains eligible for ordinary profiles, but it cannot start exact eight even if old stock is installed. Normal 1/2/4 receipts record whichever approved executable actually ran. A missing, incompatible, changed or shadowed executable blocks before focused verification.
+The legacy reviewed DevCore release is 1.3.1 at `41765e14e55a37fea8d4ed2d0c52034f698df84d`, executable SHA-256 `7ec4597f8f4ddbc1c82a17f8bea43c8c71d97fae86931ee3b8d51b50e2009406`. The separate exact-eight 1.4.0 pin is the landed upstream source `da319b73fb19bb43d2b70e63ff35fda7795f1a07`, executable SHA-256 `0b9c7971fa488032dfecaf9de2c3a63dc89f4d3b802019b5fadaa98a5e5dc3b8`. That artifact must be separately published, its release identity and bytes verified, and its installation authorized; these source pins do not themselves publish or install it. The consumer recognizes only these exact version/byte/source identities. The old release remains eligible for ordinary profiles, but it cannot start exact eight even if old stock is installed. Normal 1/2/4 receipts record whichever approved executable actually ran. A missing, incompatible, changed or shadowed executable blocks before coordinated verification; the approved executable is rooted in the effective UID’s passwd home, never an alternate HOME.
 
 Before an authorized downgrade/upgrade, quiesce and acquire the shared full-verification lease, finish and preserve any live receipt consumers, and use the upstream reviewed `verify --archive-clean-profiles` procedure to recheck independently clean extended records, all owned resources, complete retained manifests and the shared compatibility marker. Keep the canonical registry; never move an active or quarantined row, edit its evidence or clear the marker manually. An older executable is refused while the marker or any extended live row remains. Then follow the separately authorized, digest-verified central installer/rollback; verify the resulting installed pin. No implicit new default, install, fallback binary or alternate verification registry.
 

@@ -20,6 +20,7 @@ import signal
 import stat
 import subprocess
 import sys
+import time
 from uuid import uuid4
 
 # Make repository modules importable when this skill script is run by path.
@@ -499,31 +500,93 @@ def validate_disposable_port(verification, disposable_port):
 
 
 def run_exact_eight(argv, output, options, witness, source, seed, deep, first, immediate, *,
-                    record_launch=None):
-    """Run one engine while the parent takes its overlapping consumer screen.
+                    preflight, record_launch=None):
+    """One engine, overlapping observer and exact PID-bound cancellation.
 
-    The engine's describe phase cannot approve preparation before the immutable
-    observer witness exists.  Signal only our exact child on failure; its
-    inherited common lease remains held until it has actually exited.
+    The integrated WELL-566 lease owns durable begin/launch/terminal records.
+    No replacement engine, group-wide kill, or cleanup certification on failure.
     """
-    process = subprocess.Popen(argv, cwd=ROOT, stdout=output, stderr=subprocess.STDOUT, **options)
+    cancelled = False
+    process = None
+    pidfd = None
+    descendants = set()
+    next_observation = 0
+
+    def cancel(signum, frame):
+        nonlocal cancelled
+        cancelled = True
+
+    def cancellation():
+        nonlocal next_observation
+        now = time.monotonic()
+        if not cancelled and now >= next_observation:
+            descendants.update(tuple(owned) for owned in parallel_admission.owned_descendants(engine))
+            next_observation = now + parallel_admission.SAMPLE_SECONDS
+        return cancelled
+
+    def stop_exact():
+        if process is None or process.poll() is not None:
+            return
+        # pidfd ties forwarding to the exact child, never a reused PID.
+        require(pidfd is not None, 'exact-eight engine identity unresolved; preserve lease for recovery')
+        try:
+            signal.pidfd_send_signal(pidfd, signal.SIGTERM)
+        except ProcessLookupError:
+            pass
+        try:
+            process.wait(timeout=90)
+        except subprocess.TimeoutExpired as cleanup:
+            raise GateError('exact-eight engine cleanup is not proven; retain inherited lease and recover before retry') from cleanup
+
+    previous_int = signal.signal(signal.SIGINT, cancel)
     try:
-        # WELL-566's durable lease launcher records this exact Popen identity.
-        if record_launch is not None:
-            record_launch(process.pid)
-        proof = parallel_admission.observe_eight_engine(process, witness, source, seed, deep, first, immediate)
-        return process.wait(), proof
-    except BaseException:
-        if process.poll() is None:
-            try:
-                process.terminate()
-            except ProcessLookupError:
-                pass
-            try:
-                process.wait(timeout=90)
-            except subprocess.TimeoutExpired as cleanup:
-                raise GateError('exact-eight engine cleanup is not proven; retain inherited lease and recover before retry') from cleanup
-        raise
+        previous_term = signal.signal(signal.SIGTERM, cancel)
+        try:
+            parallel_admission.require_clean_cache_publication()
+            if cancelled:
+                raise KeyboardInterrupt
+            process = subprocess.Popen(argv, cwd=ROOT, stdout=output, stderr=subprocess.STDOUT,
+                                       start_new_session=True, **options)
+            # WELL-566 supplies mandatory durable launch recording in the final
+            # integrated branch; previous-base source prep is not publishable.
+            pidfd = os.pidfd_open(process.pid)
+            engine = parallel_admission.process_identity(process.pid)
+            if record_launch is not None:
+                record_launch(process.pid)
+            proof = parallel_admission.observe_eight_engine(process, witness, source, seed, deep, first, immediate,
+                                                           preflight=preflight, cancellation=cancellation)
+            while process.poll() is None and not cancellation():
+                try:
+                    process.wait(timeout=1)
+                except subprocess.TimeoutExpired:
+                    continue
+            if cancelled:
+                stop_exact()
+                raise KeyboardInterrupt
+            status = process.wait()
+            if status == 0:
+                require(re.fullmatch(r"[0-9a-f]{32}", proof["generation"]), 'exact-eight completion generation differs')
+                run = parallel_admission.registry_directory() / f"run-{proof['generation']}"
+                parallel_admission.private_path(run, directory=True)
+                row = parallel_admission.private_json(run / "state.json")
+                require(row["owner"] == engine and row["source"] == source
+                        and row["generation"] == proof["generation"] and row["state"] == "completed"
+                        and row["cleanup"] == "clean" and not parallel_admission.process_is_alive(engine),
+                        'exact-eight completed engine does not match its recorded exit')
+                parallel_admission.save_private_observation(
+                    run / "evidence" / "newyou-exact-eight-processes.json",
+                    dict(generation=proof["generation"], source=source, engine=engine, handoff=proof["handoff"],
+                         status="exited", exit_code=0, observed_descendants=[list(i) for i in sorted(descendants)]))
+            return status, proof
+        except BaseException:
+            stop_exact()
+            raise
+        finally:
+            if pidfd is not None:
+                os.close(pidfd)
+            signal.signal(signal.SIGTERM, previous_term)
+    finally:
+        signal.signal(signal.SIGINT, previous_int)
 
 
 def local(state_path, binding, paths, focused, deep=False, *,
@@ -575,9 +638,9 @@ def run_local(state_path, binding, paths, focused, deep, seed, workers, lease, d
     kinds = [focused_kind(c) for c in commands]
     require(any(k.endswith('-test') for k in kinds), 'focused verification requires an explicit repository test command')
     deep = deep or classify_deep_application_changes(paths)
+    selection = local_verification.select_executable(exact_workers=exact_workers)
     if lease is not None:
         seed = 17 if seed is None else seed
-        selection = local_verification.select_executable(exact_workers=exact_workers)
         verify = [selection.path, 'verify', '--adapter', local_verification.ADAPTER,
                   '--seed', str(seed), '--wait', str(parallel_admission.ADMISSION_WAIT_SECONDS),
                   *(('--exact-workers', '8') if exact_workers == 8 else ('--workers', str(workers or 2)))]
@@ -682,7 +745,8 @@ def run_local(state_path, binding, paths, focused, deep, seed, workers, lease, d
                     witness = state_path.with_name(f'exact-eight-launch-{uuid4().hex}.json').resolve()
                 parallel_admission.bind_launch(lease, source, seed, deep, original_first, immediate,
                                                four_or_two=workers == 4, exact_workers=exact_workers,
-                                               witness=witness, engine_pin=selection.pin, checkout=ROOT)
+                                               witness=witness, engine_pin=selection.pin, checkout=ROOT,
+                                               preflight=preflight.resolve() if exact_workers == 8 else None)
             except (ValueError, OSError) as exc:
                 details = dict(reason=str(exc))
                 rejected = getattr(exc, 'rejected_sample', immediate)
@@ -701,7 +765,8 @@ def run_local(state_path, binding, paths, focused, deep, seed, workers, lease, d
             elif kinds[index] == 'parallel' and exact_workers == 8:
                 try:
                     status, proof = run_exact_eight(argv, output, options, witness, source, seed, deep,
-                                                     original_first, immediate)
+                                                     original_first, immediate,
+                                                     preflight=parallel_admission.private_json(preflight))
                 except (ValueError, OSError, KeyboardInterrupt) as exc:
                     save_preflight('deferred', immediate=immediate, exact_eight_witness=str(witness),
                                    reason=str(exc) if isinstance(exc, ValueError) else type(exc).__name__)
