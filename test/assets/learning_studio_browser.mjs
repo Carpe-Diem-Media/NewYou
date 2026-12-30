@@ -10,6 +10,7 @@ assert.ok(["localhost", "127.0.0.1"].includes(new URL(base).hostname))
 const browser = await puppeteer.launch({
   executablePath: process.env.CHROME_PATH || "/usr/bin/google-chrome",
   headless: true,
+  protocolTimeout: 20000,
 })
 
 try {
@@ -148,47 +149,151 @@ try {
     await current.click('nav [phx-value-screen="manage"]')
     await current.waitForSelector("#learning-management")
   }
-  const addLearner = async (current, name, email) => {
-    const form = 'form[phx-submit="manage-add"]'
+  const addForm = 'form[phx-submit="manage-add"]'
+  const rosterRow = '#learning-management form[phx-submit="manage-add"] + details li'
+  const manageAlert = "#learning-management [role=alert]"
+  const manageMessages = {
+    invalid: "Voer ’n denkbeeldige naam en ’n adres wat op @example.test eindig in.",
+    duplicate: "Daardie leerder is reeds op die lys.",
+    stale: "Kon nie stoor nie. Herlaai vir die nuutste weergawe."
+  }
+  const waitManageReady = current => current.waitForFunction(selector => {
+    const form = document.querySelector(selector)
+    return Boolean(form && !form.classList.contains("phx-submit-loading") &&
+      [...form.elements].every(control => !control.disabled && !control.readOnly))
+  }, {}, addForm)
+  const hasRosterRow = (current, name, email) => current.$$eval(
+    rosterRow, (rows, expected) => rows.some(row => row.textContent.trim() === expected), `${name} · ${email}`)
+  const rosterEmailCount = (current, email) => current.$$eval(
+    rosterRow, (rows, email) => rows.filter(row => row.textContent.trim().endsWith(` · ${email}`)).length, email)
+  const assertRoster = async (current, name, email, present) => {
+    assert.equal(await hasRosterRow(current, name, email), present)
+    assert.equal(await rosterEmailCount(current, email), present ? 1 : 0)
+  }
+
+  const addLearner = async (current, stage, name, email, expected) => {
+    // Wait only for the *prior* submit to unlock the form. Never skip a validation,
+    // stale-write or retry outcome and never wait for a Studio pending-change event.
+    console.log("Manage stage", JSON.stringify({stage, phase: "prior-unlock"}))
+    await waitManageReady(current)
+    const formId = await current.$eval(addForm, form => form.id)
     for (const [key, value] of [["name", name], ["email", email]]) {
-      const selector = `${form} [name="${key}"]`
-      await current.click(selector, {clickCount: 3})
+      const selector = `${addForm} [name="${key}"]`
+      await current.click(selector)
+      await current.keyboard.down("Control")
+      await current.keyboard.press("a")
+      await current.keyboard.up("Control")
       await current.keyboard.press("Backspace")
       await current.keyboard.type(value)
+      assert.equal(await current.$eval(selector, el => el.value === value && el.validity.valid, value),
+        true, `Manage ${stage} actual ${key} input must match and be natively valid`)
     }
-    await current.click(`${form} button`)
+    const before = await current.$eval(addForm, (form, name, email) => ({
+      nameMatches: form.elements.namedItem("name")?.value === name,
+      emailMatches: form.elements.namedItem("email")?.value === email,
+      valid: form.matches(":valid"),
+      unlocked: !form.classList.contains("phx-submit-loading") &&
+        [...form.elements].every(control => !control.disabled && !control.readOnly)
+    }), name, email)
+    console.log("Manage input witness", JSON.stringify({stage, before}))
+    assert.deepEqual(before, {nameMatches: true, emailMatches: true, valid: true, unlocked: true})
+    await current.$eval(addForm, (form, name, email) => {
+      window.__learningManageSubmit = null
+      form.addEventListener("submit", event => {
+        // Store booleans only; neither raw input values nor workspace contents.
+        window.__learningManageSubmit = {
+          nameMatches: form.elements.namedItem("name")?.value === name,
+          emailMatches: form.elements.namedItem("email")?.value === email,
+          valid: form.matches(":valid"),
+          addSubmitter: event.submitter === form.querySelector("button")
+        }
+      }, {capture: true, once: true})
+    }, name, email)
+    await current.click(`${addForm} button`)
+    let waitFailed = false
+    try {
+      await current.waitForFunction((formSelector, rowSelector, alertSelector, name, email, expected, messages) => {
+        const form = document.querySelector(formSelector)
+        const rows = [...document.querySelectorAll(rowSelector)].map(element => element.textContent.trim())
+        const row = rows.includes(`${name} · ${email}`)
+        const emailCount = rows.filter(text => text.endsWith(` · ${email}`)).length
+        const error = document.querySelector(alertSelector)?.textContent.trim()
+        const ready = form && !form.classList.contains("phx-submit-loading") &&
+          [...form.elements].every(control => !control.disabled && !control.readOnly)
+        return Boolean(window.__learningManageSubmit && ready &&
+          (expected === "added" ? row && emailCount === 1 && !error :
+            emailCount === 0 && error === messages[expected]))
+      }, {}, addForm, rosterRow, manageAlert, name, email, expected, manageMessages)
+    } catch (_) {
+      waitFailed = true
+    }
+    const result = await current.evaluate((formSelector, rowSelector, alertSelector, name, email, formId, messages) => {
+      const form = document.querySelector(formSelector)
+      const error = document.querySelector(alertSelector)?.textContent.trim()
+      const rows = [...document.querySelectorAll(rowSelector)].map(element => element.textContent.trim())
+      const row = rows.includes(`${name} · ${email}`)
+      const emailCount = rows.filter(text => text.endsWith(` · ${email}`)).length
+      const unlocked = Boolean(form && !form.classList.contains("phx-submit-loading") &&
+        [...form.elements].every(control => !control.disabled && !control.readOnly))
+      return {
+        submit: window.__learningManageSubmit,
+        outcome: {
+          row, emailCount, unlocked, formChanged: Boolean(form && form.id !== formId),
+          error: !error ? "none" : Object.keys(messages).find(key => messages[key] === error) || "other"
+        }
+      }
+    }, addForm, rosterRow, manageAlert, name, email, formId, manageMessages)
+    console.log("Manage submit witness", JSON.stringify({stage, expected, waitFailed, result}))
+    assert.deepEqual(result.submit, {nameMatches: true, emailMatches: true, valid: true, addSubmitter: true},
+      `Manage ${stage} actual submit must carry both intended inputs and submitter`)
+    assert.deepEqual(result.outcome, expected === "added" ?
+      {row: true, emailCount: 1, unlocked: true, formChanged: true, error: "none"} :
+      {row: false, emailCount: 0, unlocked: true, formChanged: false, error: expected},
+      `Manage ${stage} must reach the exact expected acknowledged roster/error state`)
+    assert.equal(waitFailed, false, `Manage ${stage} must reach its result before the existing timeout`)
   }
-  const manageText = async (current, selector, text) => current.waitForFunction(
-    (selector, text) => [...document.querySelectorAll(`#learning-management ${selector}`)]
-      .some(element => element.textContent.includes(text)), {}, selector, text)
 
   await navigateManage(page)
   await page.waitForSelector('.learn-shell[lang="af"]')
-  await addLearner(page, "Invalid address", "sample@example.invalid")
-  await manageText(page, "[role=alert]", "Voer ’n denkbeeldige naam en ’n adres wat op @example.test eindig in.")
-  await addLearner(page, "Before", "before@example.test")
-  await manageText(page, "li", "before@example.test")
+  await addLearner(page, "invalid-address", "Invalid address", "sample@example.invalid", "invalid")
+  await addLearner(page, "valid-after-rejection", "Before", "before@example.test", "added")
 
-  // The second browser tab intentionally retains an older workspace version.
+  // A second tab in the same browser intentionally retains an older committed
+  // workspace version. Explicitly witness each substep rather than classifying
+  // a generic timeout as evidence of a stale-write rejection.
+  console.log("Manage stale substep", JSON.stringify({phase: "new-tab"}))
   const stale = await browser.newPage()
-  stale.setDefaultTimeout(5000)
-  await stale.goto(`${base}/dev/learn`)
-  await stale.waitForSelector(".phx-connected")
-  await navigateManage(stale)
-  await stale.waitForSelector('.learn-shell[lang="af"]')
-  await addLearner(page, "Winning change", "winner@example.test")
-  await manageText(page, "li", "winner@example.test")
-  await addLearner(stale, "Stale change", "stale@example.test")
-  await manageText(stale, "[role=alert]", "Kon nie stoor nie. Herlaai vir die nuutste weergawe.")
-  assert.ok(!(await stale.$eval("#learning-management", el => el.textContent)).includes("stale@example.test"))
-  await stale.reload()
-  await stale.waitForSelector(".phx-connected")
-  await navigateManage(stale)
-  await manageText(stale, "li", "winner@example.test")
-  assert.ok(!(await stale.$eval("#learning-management", el => el.textContent)).includes("stale@example.test"))
-  await addLearner(stale, "Retried change", "stale@example.test")
-  await manageText(stale, "li", "stale@example.test")
-  await stale.close()
+  try {
+    stale.setDefaultTimeout(5000)
+    console.log("Manage stale substep", JSON.stringify({phase: "navigate-entry"}))
+    await stale.goto(`${base}/dev/learn`)
+    await stale.waitForSelector(".phx-connected")
+    console.log("Manage stale substep", JSON.stringify({phase: "navigate-management"}))
+    await navigateManage(stale)
+    await stale.waitForSelector('.learn-shell[lang="af"]')
+    await waitManageReady(stale)
+    await assertRoster(stale, "Before", "before@example.test", true)
+    await assertRoster(stale, "Winning change", "winner@example.test", false)
+    console.log("Manage stale substep", JSON.stringify({phase: "winner-write"}))
+    await addLearner(page, "winning-change", "Winning change", "winner@example.test", "added")
+    await assertRoster(stale, "Winning change", "winner@example.test", false)
+    console.log("Manage stale substep", JSON.stringify({phase: "stale-write"}))
+    await addLearner(stale, "stale-rejected", "Stale change", "stale@example.test", "stale")
+    await assertRoster(page, "Winning change", "winner@example.test", true)
+    await assertRoster(page, "Stale change", "stale@example.test", false)
+    console.log("Manage stale substep", JSON.stringify({phase: "reload"}))
+    await stale.reload()
+    await stale.waitForSelector(".phx-connected")
+    await navigateManage(stale)
+    await stale.waitForSelector('.learn-shell[lang="af"]')
+    await waitManageReady(stale)
+    await assertRoster(stale, "Winning change", "winner@example.test", true)
+    await assertRoster(stale, "Stale change", "stale@example.test", false)
+    console.log("Manage stale substep", JSON.stringify({phase: "retry"}))
+    await addLearner(stale, "retry-after-reload", "Retried change", "stale@example.test", "added")
+  } finally {
+    await stale.close()
+  }
   console.log("Afrikaans Manage validation and stale recovery preserve the exact message and committed roster")
 } finally {
   await browser.close()
