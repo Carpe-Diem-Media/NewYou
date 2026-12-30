@@ -685,7 +685,10 @@ class HandoffTests(unittest.TestCase):
 
     def test_disposable_port_does_not_allow_unsafe_targets_or_parallel(self):
         with tempfile.TemporaryDirectory() as directory, patch.object(gate.subprocess, 'run') as invoke:
-            for port, options, target in [(55433, {}, 'test/new_you/local_config_test.exs'),
+            for port, options, target in [(5432, {}, 'test/new_you/local_config_test.exs'),
+                                          (55432, {}, 'test/new_you/local_config_test.exs'),
+                                          (55433, {}, 'test/new_you/local_config_test.exs'),
+                                          (55438, {}, 'test/new_you/local_config_test.exs'),
                                           (55434, {}, '--dry-run'),
                                           (55434, dict(verification='parallel', parallel_approved=True),
                                            'test/new_you/local_config_test.exs')]:
@@ -694,6 +697,15 @@ class HandoffTests(unittest.TestCase):
                                ['mise exec -- devcore-project run test -- mix test ' + target],
                                disposable_port=port, **options)
             invoke.assert_not_called()
+
+    def test_disposable_serial_accepts_eligible_ports(self):
+        focused = ["mise exec -- devcore-project run test -- mix test test/new_you/local_config_test.exs"]
+        with tempfile.TemporaryDirectory() as directory:
+            state = Path(directory) / "state.json"
+            for port in (55434, 55439):
+                with self.subTest(port=port), patch.object(gate, "run_local") as run:
+                    gate.local(state, BINDING, [], focused, disposable_port=port)
+                    run.assert_called_once_with(state, BINDING, [], focused, False, None, None, None, port)
 
     def test_serial_zero_exit_requires_a_complete_exunit_result(self):
         focused = "python3 -m unittest tests.test_devcore_verification"

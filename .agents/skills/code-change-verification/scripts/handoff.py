@@ -488,7 +488,7 @@ def local(state_path, binding, paths, focused, deep=False, *,
     parallel = verification == 'parallel'
     if disposable_port is not None:
         require(verification == 'serial' and 1024 <= disposable_port <= 65535
-                and disposable_port not in (5432, 55432, 55433), 'select an unreserved serial disposable TEST port')
+                and disposable_port not in (5432, 55432, 55433, 55438), 'select an unreserved serial disposable TEST port')
     require(parallel_approved == parallel, 'use --approve-parallel with explicit parallel selection and owner approval')
     require(workers is None or (parallel and workers in (1, 2)), '--workers requires parallel verification with one or two workers')
     if four_or_two:

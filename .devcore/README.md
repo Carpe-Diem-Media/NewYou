@@ -23,7 +23,7 @@ Never print or commit credentials or rendered environment files. Do not start, s
 
 ## Disposable TEST on demand
 
-Use ordinary DevCore TEST unless a proof needs an independently owned database. For that case, choose a free loopback port other than the reserved PostgreSQL ports and run from the checkout:
+Use ordinary DevCore TEST unless a proof needs an independently owned database. For that case, choose a free loopback port other than the reserved PostgreSQL ports 5432, 55432, 55433 and 55438. Port 55438 belongs to the owner-pinned campaign DEV allocation even when unbound. Run from the checkout:
 
 ```sh
 bash tools/disposable_test.sh 55434 -- mix test test/new_you/local_config_test.exs

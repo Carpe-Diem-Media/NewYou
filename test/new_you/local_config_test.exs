@@ -79,6 +79,10 @@ defmodule NewYou.LocalConfigTest do
     }
 
     assert LocalConfig.repo(:test, environment(settings))[:port] == 55434
+
+    other = Map.put(settings, "TEST_DATABASE_PORT", "55439")
+    assert LocalConfig.repo(:test, environment(other))[:port] == 55439
+
     assert LocalConfig.repo(:dev, environment(settings))[:port] == 55432
 
     for overrides <- [
@@ -92,6 +96,19 @@ defmodule NewYou.LocalConfigTest do
         ] do
       assert_raise ArgumentError, fn ->
         LocalConfig.repo(:test, environment(Map.merge(settings, overrides)))
+      end
+    end
+  end
+
+  test "disposable TEST rejects reserved PostgreSQL endpoints even with a valid execution identity" do
+    for port <- [5432, 55432, 55433, 55438] do
+      settings = %{
+        "NEWYOU_DISPOSABLE_TEST_ID" => String.duplicate("a", 32),
+        "TEST_DATABASE_PORT" => Integer.to_string(port)
+      }
+
+      assert_raise ArgumentError, ~r/Disposable TEST database identity could not be verified/, fn ->
+        LocalConfig.repo(:test, environment(settings))
       end
     end
   end
