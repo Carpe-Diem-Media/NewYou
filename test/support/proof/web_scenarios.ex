@@ -22,6 +22,22 @@ defmodule NewYou.Proof.WebScenarios do
         |> Ash.Query.filter(account_id == ^registered.account_id)
         |> Ash.read_one!(authorize?: false)
 
+      if is_nil(recovery), do: flunk("scanner fixture missing committed recovery case")
+      assert recovery.operation_id == id
+      assert recovery.state == :proof_pending
+      assert is_binary(recovery.proof_jti)
+
+      proof = Ash.get!(Token, recovery.proof_jti, authorize?: false)
+      assert proof.account_id == registered.account_id
+      assert proof.recovery_case_id == recovery.id
+      assert proof.purpose == "recovery"
+
+      intents = P805.intents(id)
+
+      assert Enum.count(intents, fn intent ->
+               intent.role == :account_recovery and intent.source_reference == proof.jti
+             end) == 1
+
       {:ok, {:ok, bearer}} =
         Ash.transact([Account, Token], fn ->
           Identity.recovery_delivery(recovery.proof_jti, request.email, "af")

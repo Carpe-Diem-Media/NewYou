@@ -422,12 +422,16 @@ with lease.acquire('serial',dict(head='a'*40,tree='b'*40,base='c'*40,merge_base=
                 with lease.acquire("parallel", BINDING):
                     self.fail("durable launch intent lost on parent death")
         finally:
-            if parent.poll() is None:
-                parent.kill(); parent.wait(timeout=5)
-            if child_fd is not None:
-                try:
-                    signal.pidfd_send_signal(child_fd, signal.SIGTERM)
-                except ProcessLookupError:
-                    pass
-                finally:
-                    os.close(child_fd)
+            try:
+                if parent.poll() is None:
+                    parent.kill(); parent.wait(timeout=5)
+                if child_fd is not None:
+                    try:
+                        signal.pidfd_send_signal(child_fd, signal.SIGTERM)
+                    except ProcessLookupError:
+                        pass
+                    finally:
+                        os.close(child_fd)
+            finally:
+                parent.stdin.close()
+                parent.stdout.close()

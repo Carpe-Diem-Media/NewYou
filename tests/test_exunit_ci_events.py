@@ -144,6 +144,27 @@ class ExUnitEventTests(unittest.TestCase):
                 {"kind": "suite", "mode": "execute", "seed": 288, "max_cases": 1},
             ]
             workload = job(ci.WORKLOAD_JOB, "workload-proof", workload_rows)
+            studio = job(ci.STUDIO_JOB, "studio-proof", [])
+            identities = sorted(ci.studio_identities())
+            studio_discover = [{"kind": "declared", "identity": row} for row in identities]
+            studio_execute = [*studio_discover,
+                *({"kind": "finished", "identity": row, "status": "passed", "us": 1} for row in identities),
+                {"kind": "module", "status": "passed", "file": ci.STUDIO_FILE, "us": 17}]
+            studio_discover.append({"kind": "suite", "mode": "discover", "seed": ci.STUDIO_SEED, "max_cases": 1})
+            studio_execute.append({"kind": "suite", "mode": "execute", "seed": ci.STUDIO_SEED, "max_cases": 1})
+            for name, rows in (("discover.jsonl", studio_discover), ("execute.jsonl", studio_execute)):
+                (studio / name).write_text("\n".join(map(json.dumps, rows)))
+            studio_meta = json.loads((studio / "job.json").read_text())
+            studio_blob = "c" * 40
+            studio_meta.update(seed=ci.STUDIO_SEED, allocation="1"*64, container="2"*64,
+                port=ci.STUDIO_PORT, postgres_version=180006, file=ci.STUDIO_FILE, blob=studio_blob,
+                controls=ci.STUDIO_CONTROLS,
+                inventory_sha256=ci.studio_inventory(studio_discover, studio_execute))
+            (studio / "job.json").write_text(json.dumps(studio_meta))
+            studio_cleanup = {"allocation": studio_meta["allocation"], "container": studio_meta["container"],
+                 "port": ci.STUDIO_PORT, "database_identity_verified": True, "owned_id_absent": True, "allocation_label_absent": True,
+                 "owned_name_absent": True, "loopback_port_free": True}
+            (studio / "cleanup.json").write_text(json.dumps(studio_cleanup))
             for index, group in enumerate(groups, 1):
                 subset = [row for row in completed[:-1]
                           if (row["identity"][0] if "identity" in row else row["file"]) in group]
@@ -155,7 +176,8 @@ class ExUnitEventTests(unittest.TestCase):
                 output = StringIO()
                 with (patch.object(ci.ci_pair, "event", return_value=event),
                       patch.object(ci.ci_pair, "checkout", return_value=checkout),
-                      patch.object(ci, "fingerprint", return_value=files),
+                      patch.object(ci, "fingerprint", side_effect=lambda paths: {ci.STUDIO_FILE: studio_blob}
+                                   if set(paths) == {ci.STUDIO_FILE} else files),
                       patch.object(ci, "github", side_effect=responses) as api,
                       patch("time.sleep") as wait,
                       patch.dict(os.environ, {**run_env, "CI_PAIR": json.dumps(binding)}),
@@ -165,6 +187,25 @@ class ExUnitEventTests(unittest.TestCase):
 
             complete, _, _, wait = verify()
             self.assertEqual(complete["tests"], 48)
+            self.assertEqual(complete["studio"]["tests"], 17)
+            self.assertNotIn(ci.STUDIO_FILE, complete["files"])
+            studio_artifact = next(row for row in artifacts if row["name"] == "studio-proof-attempt-2")
+            artifacts.remove(studio_artifact)
+            with self.assertRaisesRegex(ValueError, "wrong Studio artifact set"):
+                verify()
+            artifacts.append(studio_artifact)
+            studio_job = next(row for row in jobs if row["name"] == ci.CAPACITY + ci.STUDIO_JOB)
+            with self.assertRaisesRegex(ValueError, "incomplete exact-attempt job metadata"):
+                verify(*([[row for row in jobs if row is not studio_job]] * 4))
+            for field, changed in (("run", True), ("attempt", 1), ("head", "stale")):
+                (studio / "job.json").write_text(json.dumps({**studio_meta, field: changed}))
+                with self.assertRaisesRegex(ValueError, "wrong execution binding"):
+                    verify()
+            (studio / "job.json").write_text(json.dumps(studio_meta))
+            (studio / "cleanup.json").write_text(json.dumps({**studio_cleanup, "loopback_port_free": False}))
+            with self.assertRaisesRegex(ValueError, "Studio disposable cleanup"):
+                verify()
+            (studio / "cleanup.json").write_text(json.dumps(studio_cleanup))
             wait.assert_not_called()
 
             # Each downloaded lane must refer to the very same routed pair.
