@@ -1,5 +1,27 @@
 // Test-only coordination for the existing Chromium proof driver. No page data
 // or raw protocol errors cross this boundary.
+// The Support lookup proof reports only these fixed CDP operation names.
+function supportLookupCheckpoint(method) {
+  const labels = {
+    'Browser.getVersion': 'support_lookup.browser_get_version',
+    'Target.createBrowserContext': 'support_lookup.create_context',
+    'Target.createTarget': 'support_lookup.create_target',
+    'Target.attachToTarget': 'support_lookup.attach_target',
+    'Page.enable': 'support_lookup.page_enable',
+    'Runtime.enable': 'support_lookup.runtime_enable',
+    'Runtime.evaluate': 'support_lookup.evaluate',
+    'Page.navigate': 'support_lookup.navigate',
+    'Input.dispatchKeyEvent': 'support_lookup.key_event',
+    'Emulation.setDeviceMetricsOverride': 'support_lookup.set_metrics',
+    'Emulation.clearDeviceMetricsOverride': 'support_lookup.clear_metrics',
+    'Page.getNavigationHistory': 'support_lookup.get_history',
+    'Page.navigateToHistoryEntry': 'support_lookup.navigate_history',
+    'Page.getFrameTree': 'support_lookup.get_frame_tree',
+    'Target.disposeBrowserContext': 'support_lookup.dispose_context'
+  };
+  return Object.hasOwn(labels, method) ? labels[method] : undefined;
+}
+
 export function boundedProtocol(call, {now = () => performance.now()} = {}) {
   const started = now();
   return (method, params = {}, sessionId, timeout = 20000) => {
@@ -67,12 +89,15 @@ export function settleBrowserExit(pending, code = 'browser.stopped') {
   pending.clear();
 }
 
-export function protocolError(error) {
+export function protocolError(error, supportMethod) {
   const lostContext = error.code === -32000 && [
     'Execution context was destroyed.',
     'Cannot find context with specified id'
   ].includes(error.message);
-  return new Error(lostContext ? 'browser.context_lost' : 'browser.protocol');
+  if (lostContext) return new Error('browser.context_lost');
+  const failure = new Error('browser.protocol');
+  if (supportMethod) failure.checkpoint = supportLookupCheckpoint(supportMethod);
+  return failure;
 }
 
 export function boundedFailureCode(error) {
