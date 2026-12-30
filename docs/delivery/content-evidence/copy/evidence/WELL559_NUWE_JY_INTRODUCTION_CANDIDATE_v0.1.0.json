@@ -1,0 +1,172 @@
+{
+  "project": "nuwe-jy",
+  "version": "0.1.0",
+  "owner": "Content & Media",
+  "status": "CANDIDATE_ONLY",
+  "development_eligible": false,
+  "production_eligible": false,
+  "placement": "One isolated DEV/TEST visitor introduction. Noninteractive NewYou platform name in the header. Decorative mark beside the visible project heading, then introduction and one account action. Language selector in header, English legal documents in footer.",
+  "name_source": "Nuwe Jy Product amendment v1.0.0 lines 12–13, short identifier only",
+  "name_scope": "Request separate visitor-use approval. Prior internal label permission does not transfer.",
+  "wording_source": "Original paired candidate for WELL-559. The three lessons describe only the synthetic example. No translated or copied third-party assets.",
+  "terminology": {
+    "en": {
+      "singular": "programme",
+      "plural": "programmes"
+    },
+    "af": {
+      "singular": "program",
+      "plural": "programme"
+    }
+  },
+  "copy": {
+    "en": {
+      "heading": {
+        "text": "Nuwe Jy",
+        "sha256": "391ce4750afbc47acfc9a2642b1cffe6a16eeae1ff3f7f055aa7d7edf994b33c"
+      },
+      "introduction": {
+        "text": "This demonstration introduces a programme with three lessons. You can log in with a test account.",
+        "sha256": "0cca334afa85999c10b27c3c4b2a2f43a0104b9973d0333e6317d7e2bed5aa96"
+      }
+    },
+    "af": {
+      "heading": {
+        "text": "Nuwe Jy",
+        "sha256": "391ce4750afbc47acfc9a2642b1cffe6a16eeae1ff3f7f055aa7d7edf994b33c"
+      },
+      "introduction": {
+        "text": "Hierdie demonstrasie stel ’n program met drie lesse bekend. Jy kan met ’n toetsrekening aanmeld.",
+        "sha256": "812753ae8c1cbe4f597235cb43524fb8ab26a6913fe09bac4a1cd113f1a61e5d"
+      }
+    }
+  },
+  "mark": {
+    "viewbox": [
+      0,
+      0,
+      32,
+      32
+    ],
+    "stroke": "--color-design-primary",
+    "stroke_width": 3,
+    "linecap": "round",
+    "linejoin": "round",
+    "fill": "none",
+    "geometry": {
+      "name": "three rays",
+      "segments": [
+        [
+          4,
+          16,
+          12,
+          8
+        ],
+        [
+          12,
+          16,
+          20,
+          8
+        ],
+        [
+          20,
+          16,
+          28,
+          8
+        ]
+      ],
+      "baseline": [
+        4,
+        24,
+        28,
+        24
+      ]
+    }
+  },
+  "mark_sha256": "11b8076f914a9c0033176be642b94e7fc1e875044d7702f7d817993064090585",
+  "palette": {
+    "surface": "--color-design-surface",
+    "text": "--color-design-ink",
+    "mark": "--color-design-primary",
+    "action": "--color-design-primary",
+    "action_text": "--color-design-on-primary",
+    "focus": "--color-design-primary-deep"
+  },
+  "sources": [
+    {
+      "path": "assets/css/design-tokens.css",
+      "sha256": "2da102167221aa60c7dd45bafe415f46b50b0dc22123d55a5c9e189dbe69d2b4"
+    },
+    {
+      "path": "DESIGN.md",
+      "sha256": "74700d2c94a02c4c78ae8c6293d8cdc99ec55ed08e7fdd5622c571dbcb4b5678"
+    },
+    {
+      "path": "docs/delivery/content-evidence/copy/GLOSSARY.md",
+      "sha256": "a94a37f99cdee6a25174750bce29775fb83f5fd20c07a70ff492e2adf7ab9309"
+    },
+    {
+      "path": "docs/delivery/content-evidence/copy/STYLE_GUIDE.md",
+      "sha256": "d999dfe860829ab69a7016fd792f19a62bd8a63406d9e87bac3fb762cc49a8f9"
+    },
+    {
+      "path": "docs/governance/product/NUWE_JY_PRODUCT_AMENDMENT_v1.0.0.md",
+      "sha256": "a399b68aeb1bbc48b806948e965fd20a330e1a13c69852a27e0578bc53c9ccaa"
+    }
+  ],
+  "shared_wording_references": [
+    {
+      "path": "docs/delivery/content-evidence/copy/evidence/SHARED_UI_NAVIGATION_LANGUAGE_ACCESSIBILITY_BROWSER_COPY_APPROVED_v0.1.0.json",
+      "sha256": "bfe81c50912a323f6ca1456b60d5cb76fff6969e6bccec592dc99cb320ce2f41",
+      "keys": [
+        "shared.accessibility.skip",
+        "shared.language.english",
+        "shared.language.afrikaans",
+        "shared.language.change",
+        "shared.navigation.login"
+      ]
+    },
+    {
+      "path": "docs/delivery/content-evidence/copy/evidence/FP001_PUBLIC_SHELL_HEADER_FOOTER_BROWSER_COPY_APPROVED_v0.1.1.json",
+      "sha256": "32dc444c5dcf2a6838b02ac62294453f853abc327262a42170b45256d718f6b4",
+      "keys": [
+        "public.shell.footer.legal.title",
+        "public.shell.footer.terms.link",
+        "public.shell.footer.privacy.link",
+        "public.shell.footer.legal.language_notice"
+      ]
+    }
+  ],
+  "action": {
+    "key": "shared.navigation.login",
+    "target": {
+      "en": "/start/nuwe-jy?locale=en",
+      "af": "/start/nuwe-jy?locale=af"
+    }
+  },
+  "legal": {
+    "terms": "/legal/terms",
+    "privacy": "/legal/privacy",
+    "body_language": "en",
+    "notice_on": "af",
+    "reader": "NewYou.Content.Registration.legal_document/1"
+  },
+  "rights": {
+    "origin": "Original geometric drawing specification and candidate text prepared for this demonstration in WELL-559. No imported artwork, fonts, or external assets. Shared wording and token references retain their source scopes.",
+    "requested_use": "This project revision and placement only, internal synthetic DEV/TEST, no public distribution or licence claim.",
+    "holder_verification": null,
+    "permission_receipt": null,
+    "withdrawal": "Withhold the whole affected revision on any missing, changed, superseded, expired or withdrawn required input."
+  },
+  "required_decisions": {
+    "name_and_mark_rights": "PENDING",
+    "content_owner": "PENDING",
+    "english": "PENDING",
+    "afrikaans": "PENDING",
+    "legal_and_identity_placement": "PENDING",
+    "accessibility_and_tokens": "PENDING",
+    "privacy_and_isolation": "PENDING"
+  },
+  "exclusions": "No new legal body, credential text, clinical or commercial claim, offer, grant, hosting or release. Reassess changes before use.",
+  "revision_sha256": "1b2c6b7f5f46f24aa86810f1d02891aa226774de7a9a7eb18c5cb6b6b66fb2f3"
+}
