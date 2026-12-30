@@ -649,6 +649,11 @@ def canonical_run_record(run):
 
 
 def canonical_registry_clean(lease_row):
+    # Exact generation provenance must survive a failed launch. A same-head
+    # historical run is not evidence of this operation, even after reboot.
+    launch = lease_row["operation"].get("launch")
+    require(valid_identity(launch),
+            "canonical launch identity unavailable; cannot establish exact generation ownership")
     root = admission.state_directory().parent / "devcore-verification-v1"
     info = strict_stat(root)
     require(info is not None and stat.S_ISDIR(info.st_mode) and root.resolve() == root
@@ -656,22 +661,18 @@ def canonical_registry_clean(lease_row):
             "missing or unsafe canonical DevCore registry")
     runs = sorted(path for path in root.iterdir() if path.name.startswith("run-"))
     source = {key: lease_row["binding"][key] for key in ("head", "tree")}
-    launch = lease_row["operation"].get("launch")
     matched = []
     for run in runs:
         state = canonical_run_record(run)
         if state is None:
             continue
         same_source = state["checkout"] == lease_row["checkout"] and state["source"] == source
-        # Pinned stock verify execs its engine in the launcher PID. When
-        # recorded, its exact boot/PID/birth must bind this generation.
-        if launch is not None and state["owner"] == launch:
+        # Pinned stock verify execs its engine in the launcher PID. Its
+        # recorded exact boot/PID/birth must bind this generation and source.
+        if state["owner"] == launch:
             require(same_source, "canonical launch owner binds a different candidate")
-        if same_source and (launch is None or state["owner"] == launch):
             matched.append((run, state))
-    # A launch lost before PID observation may be reconciled only if there is
-    # one exact unambiguous candidate record. Missing/ambiguous registry
-    # evidence is not permission to clear unknown work.
+    # A missing/ambiguous registry row is not permission to clear unknown work.
     require(len(matched) == 1, "exact canonical DevCore generation is missing or ambiguous")
     run, state = matched[0]
     generation = state["generation"]

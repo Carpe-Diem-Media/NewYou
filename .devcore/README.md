@@ -115,9 +115,11 @@ marker scan, a clean recovered engine row, Docker inventory or free-form
 reference cannot disprove unknown markerless descendants. Disposable recovery
 also retains exact resource-absence and unknown-create reconciliation; parallel
 recovery additionally requires a unique exact canonical stock DevCore
-generation matching the candidate and the recorded launch identity when
-known, plus verified terminal cleanup and physical absence in the stock
-55434–55437 pool. A missing or ambiguous generation remains quarantined. This is conservative
+generation matching both the candidate and the durable recorded launch
+identity, plus verified terminal cleanup and physical absence in the stock
+55434–55437 pool. A launch with unknown identity or a missing/ambiguous
+generation remains quarantined even after reboot; an old clean run of the
+same candidate supplies no provenance for the current operation. This is conservative
 by design, and independently reviewed backend drain is still required. Keep
 the journal quarantined if owner,
 allocation, Docker request outcome or resource absence is uncertain. Do not

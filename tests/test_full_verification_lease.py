@@ -489,7 +489,7 @@ exec "$@"
                      "unsafe-unrelated", "invalid-source"):
             with self.subTest(case=case), patch.object(lease, "identity", return_value=None):
                 state = self.scratch / case / "lease"
-                row = dict(binding=BINDING, checkout=str(checkout), operation=dict(launch=None if case=="ambiguous" else launch))
+                row = dict(binding=BINDING, checkout=str(checkout), operation=dict(launch=launch))
                 generation = "a"*32
                 if case != "missing-registry":
                     owner = [boot,48124,"8"] if case=="wrong-owner" else launch
@@ -498,7 +498,7 @@ exec "$@"
                                          [self.stock_allocation(generation,creation=creation)])
                 if case in ("ambiguous","protected-unrelated","duplicate-unrelated","duplicate-label","unsafe-unrelated","invalid-source"):
                     other = "c"*32
-                    other_owner = [boot,48125,"9"]
+                    other_owner = launch if case=="ambiguous" else [boot,48125,"9"]
                     other_source = source if case=="ambiguous" else {"head":"f"*40,"tree":"d"*40}
                     allocations = [self.stock_allocation(other,port=55438 if case=="protected-unrelated" else 55435)]
                     if case=="duplicate-unrelated":
@@ -517,13 +517,14 @@ exec "$@"
                     docker.assert_not_called()
                     probe.assert_not_called()
 
-    def test_parallel_registry_legacy_unrelated_clean_row_and_unique_unknown_launch(self):
+    def test_parallel_registry_legacy_unrelated_clean_row_and_known_exact_launch(self):
         state = self.scratch / "unique" / "lease"
         source = {"head":BINDING["head"],"tree":BINDING["tree"]}
         checkout = self.scratch.resolve()
         boot = lease.boot_identity()
-        row = dict(binding=BINDING, checkout=str(checkout), operation=dict(launch=None))
-        self.write_canonical(state,"a"*32,[boot,48123,"7"],checkout,source,
+        launch = [boot,48123,"7"]
+        row = dict(binding=BINDING, checkout=str(checkout), operation=dict(launch=launch))
+        self.write_canonical(state,"a"*32,launch,checkout,source,
                              [self.stock_allocation("a"*32)])
         # Actual historical stock rows lack creation but are structurally
         # private and clean; they must never be used as current exact proof.
@@ -536,6 +537,33 @@ exec "$@"
             lease.canonical_registry_clean(row)
             probe.return_value.__enter__.return_value.bind.assert_called_once_with(("127.0.0.1",55434))
             self.assertTrue(all("c"*32 not in call.args[0] for call in docker.call_args_list))
+
+    def test_unknown_parallel_launch_cannot_reuse_stale_matching_generation_after_reboot(self):
+        checkout = self.scratch.resolve()
+        source = {"head":BINDING["head"],"tree":BINDING["tree"]}
+        boot = lease.boot_identity()
+        previous_owner = [boot,48124,"8"]
+        # An exact same-candidate historical clean run existed before the
+        # current launch. It cannot stand in for our missing launch identity.
+        self.write_canonical(self.state,"a"*32,previous_owner,checkout,source,
+                             [self.stock_allocation("a"*32)])
+        with lease.acquire("parallel", BINDING, checkout) as current:
+            current.begin("parallel")
+            expected = current.row["lease"]
+        row = lease.read(self.state)
+        row["status"] = "active"
+        row["operation"]["processes_drained"] = False
+        self.assertIsNone(row["operation"]["launch"])
+        lease.save(self.state,row)
+        with patch.object(lease,"identity",return_value=None), \
+             patch.object(lease,"tagged",return_value=[]), \
+             patch.object(lease,"boot_identity",return_value="22222222-2222-2222-2222-222222222222"), \
+             patch.object(lease,"docker_absent") as docker, patch.object(lease.socket,"socket") as probe:
+            with self.assertRaisesRegex(admission.AdmissionError,"launch identity unavailable"):
+                lease.recover(expected,reviewed_drained=expected,evidence_ref="reviewed prior same-candidate row")
+            docker.assert_not_called()
+            probe.assert_not_called()
+        self.assertEqual(lease.read(self.state)["status"],"active")
 
     def test_exact_absence_checks_id_name_label_and_port_without_removal(self):
         op = dict(container="a"*64, name="newyou-test-"+"b"*32, execution="b"*32, port=56519)
