@@ -483,13 +483,18 @@ def run_disposable(argv, output):
 
 
 def local(state_path, binding, paths, focused, deep=False, *,
-          verification=DEFAULT_VERIFICATION, seed=None, workers=None, parallel_approved=False, disposable_port=None):
+          verification=DEFAULT_VERIFICATION, seed=None, workers=None, parallel_approved=False,
+          disposable_port=None, four_or_two=False):
     parallel = verification == 'parallel'
     if disposable_port is not None:
         require(verification == 'serial' and 1024 <= disposable_port <= 65535
                 and disposable_port not in (5432, 55432, 55433), 'select an unreserved serial disposable TEST port')
     require(parallel_approved == parallel, 'use --approve-parallel with explicit parallel selection and owner approval')
     require(workers is None or (parallel and workers in (1, 2)), '--workers requires parallel verification with one or two workers')
+    if four_or_two:
+        require(parallel and workers is None, '--four-or-two requires parallel verification without --workers')
+        require(parallel_admission.is_kubuntu_host(), '--four-or-two is restricted to jc-kubuntu')
+        workers = 4
     with parallel_admission.exclusive() if parallel else nullcontext() as lease:
         return run_local(state_path, binding, paths, focused, deep, seed, workers, lease, disposable_port)
 
@@ -573,7 +578,8 @@ def run_local(state_path, binding, paths, focused, deep, seed, workers, lease, d
             try:
                 immediate = parallel_admission.recheck(samples)
                 source = {key: binding[key] for key in ('head', 'tree')}
-                parallel_admission.bind_launch(lease, source, seed, deep, samples[0], immediate)
+                parallel_admission.bind_launch(lease, source, seed, deep, samples[0], immediate,
+                                               four_or_two=workers == 4)
             except (ValueError, OSError) as exc:
                 write_state(preflight, dict(binding=binding, status='deferred', samples=samples, reason=str(exc)))
                 raise
@@ -584,6 +590,13 @@ def run_local(state_path, binding, paths, focused, deep, seed, workers, lease, d
                 status = run_disposable(argv, output)
             else:
                 status = subprocess.run(argv, cwd=ROOT, stdout=output, stderr=subprocess.STDOUT, **options).returncode
+        if status == 1 and kinds[index] == 'parallel' and workers == 4:
+            # Pinned DevCore reports a distinct terminal state for uncertain cleanup.
+            reason = rf'(?:resource admission timed out|describe adapter exited {os.EX_TEMPFAIL}; see describe)'
+            if re.search(rf'(?m)^Verification failed: {reason}\. Evidence: ', log.read_text()):
+                write_state(preflight, dict(binding=binding, status='deferred', samples=samples,
+                                            immediate=immediate, reason='insufficient worker capacity'))
+                raise GateError(f'parallel verification deferred: four or two workers unavailable; inspect {log}')
         require(status == 0, f'local verification failed; inspect {log}; stop before OCR/hosted CI')
         if kinds[index].endswith('-test'):
             report = log.read_text()
@@ -611,7 +624,11 @@ def run_local(state_path, binding, paths, focused, deep, seed, workers, lease, d
             source = {key: binding[key] for key in ('head', 'tree')}
             result['parallel'] = local_verification.validate_receipt(record, verdict, source,
                                                                      binding['base'], seed, deep)
-            require(result['parallel']['workers'] <= (workers or 2), 'DevCore exceeded the approved worker limit')
+            actual = result['parallel']['workers']
+            if workers == 4:
+                require(actual in (2, 4), 'DevCore returned an unapproved worker count')
+            else:
+                require(actual <= (workers or 2), 'DevCore exceeded the approved worker limit')
             result['parallel']['evidence'] = str(run)
             result['parallel']['preflight'] = str(preflight)
             verify_base(binding)
@@ -653,6 +670,8 @@ def main():
     parser.add_argument('--disposable-port', type=int, help='serial only: fresh disposable TEST per Mix command')
     parser.add_argument('--seed', type=int, help='explicit ExUnit seed for local verification')
     parser.add_argument('--workers', type=int, choices=(1, 2), help='upper bound for local parallel admission, default 2')
+    parser.add_argument('--four-or-two', action='store_true',
+                        help='Kubuntu qualification only: request four workers, accept two or defer')
     parser.add_argument('--approve-parallel', action='store_true',
                         help='confirm owner approval for this opt-in invocation')
     parser.add_argument('--deep', action='store_true', help='also run check.deep for locally applicable scope')
@@ -667,6 +686,7 @@ def main():
         require(not any(os.environ.get(k, '').lower() not in ('', '0', 'false') for k in ('CI', 'GITHUB_ACTIONS')),
                 'local developer machine only; subscription-backed OCR is forbidden in CI')
         require(args.disposable_port is None or args.stage == 'local', '--disposable-port requires local verification')
+        require(not args.four_or_two or args.stage == 'local', '--four-or-two requires local verification')
         require(not args.approve_parallel or args.stage == 'local', '--approve-parallel requires local verification')
         ROOT = Path(command('git', 'rev-parse', '--show-toplevel'))
         binding, paths = worktree()
@@ -694,7 +714,8 @@ def main():
                 require(args.seed is None or 0 <= args.seed <= 1_000_000, 'invalid ExUnit seed')
                 local(state_path, binding, paths, args.focused, args.deep,
                       verification=args.verification, seed=args.seed, workers=args.workers,
-                      parallel_approved=args.approve_parallel, disposable_port=args.disposable_port)
+                      parallel_approved=args.approve_parallel, disposable_port=args.disposable_port,
+                      four_or_two=args.four_or_two)
                 return 0
             state = decode(state_path.read_text()) if state_path.exists() else {}
             if args.stage == 'preview':
