@@ -93,6 +93,139 @@ def capture_workload(directory):
         "allocation": os.environ["CI_TEST_DATABASE_ID"]}))
 
 
+STUDIO_JOB = "Studio committed-state proof"
+STUDIO_FILE = "test/new_you/programmes/studio_proof_test.exs"
+STUDIO_MODULE = "NewYou.StudioProof"
+STUDIO_PORT = 56569
+STUDIO_SEED = 569
+# Explicit accepted S2-S5 identities, not merely a matching test count.
+STUDIO_NAMES = (
+    "S4: setup is stable and does not permit anonymous reads or writes",
+    "S2: an unused decision binds its original approver and expires before issuance",
+    "S2: no earlier pending decision survives another approver's assignment and narrowing",
+    "S2: matching actor with alternate operation or target cannot approve, issue, revoke or replay",
+    "S5: a sustained Audit outage preserves known E1 rejections and leaves uncertainty open",
+    "S5: a missing denial outcome is recoverable without repeating either protected operation",
+    "S5: manager provisioning binds the requested scope before assignment and on denial",
+    "S3/S5: withdrawal, lost acknowledgement, independent reissue and single recovery",
+    "S4: PostgreSQL orders the owner write and revocation in both directions",
+    "S4: manager scope and Programme state change under a blocked request",
+    "S3: losing structural eligibility bars access but never prevents narrowing",
+    "S4/S5: final boundary denies elapsed assignment, elevation or disabled entry",
+    "S2/S3: superseded decisions, self approval, self revocation and lost management scope",
+    "S3: every protected operation requires its own current staff authority",
+    "S3: no staff privilege from another session, inactive MFA, old step-up or stale session",
+    "S4: actual lock wait crosses the grant and step-up boundaries",
+    "S2: approval alone cannot author and assignment is scoped to one Programme",
+)
+STUDIO_CONTROLS = {
+    "wrong_marker_rejected": True, "protected_port_rejected": True, "marker_absent_disabled": True,
+}
+
+
+def studio_identities():
+    return Counter((STUDIO_FILE, STUDIO_MODULE, f"test {name}", "") for name in STUDIO_NAMES)
+
+
+def studio_inventory(discovery, execution):
+    expected = studio_identities()
+    declared, _, _ = observe(discovery, "discover", STUDIO_SEED)
+    executed, _, _ = observe(execution, "execute", STUDIO_SEED)
+    require(declared == executed == expected and len(expected) == 17,
+            "Studio proof did not discover and pass every expected committed-state identity exactly once")
+    return hashlib.sha256(json.dumps(sorted(expected), separators=(",", ":")).encode()).hexdigest()
+
+
+def studio_controls():
+    # The child sees its verified, dedicated fixture only. LocalConfig remains
+    # the production TEST boundary; we exercise it, not another marker parser.
+    marker = os.environ["NEWYOU_DISPOSABLE_TEST_ID"]
+    command = ["mix", "run", "--no-compile", "--no-start", "-e"]
+    unexpected = 'raise "Studio negative control accepted"'
+    invalid_marker = "0" * 32 if marker != "0" * 32 else "1" * 32
+    for change in ({"NEWYOU_DISPOSABLE_TEST_ID": invalid_marker}, {"TEST_DATABASE_PORT": "55433"}):
+        result = subprocess.run([*command, "NewYou.LocalConfig.verify_disposable_test!(NewYou.LocalConfig.repo(:test)); " + unexpected],
+                                env={**os.environ, **change}, text=True, capture_output=True, timeout=60)
+        require(result.returncode != 0
+                and "Disposable TEST database identity could not be verified" in result.stderr + result.stdout
+                and "Studio negative control accepted" not in result.stderr + result.stdout,
+                "Studio negative database-identity control did not reject")
+    subprocess.run([*command, """
+      :ok = NewYou.LocalConfig.verify_disposable_test!(NewYou.LocalConfig.repo(:test))
+      Application.put_env(:new_you, :studio_proof_enabled, true)
+      true = NewYou.Identity.Studio.enabled?()
+      System.delete_env("NEWYOU_DISPOSABLE_TEST_ID")
+      false = NewYou.Identity.Studio.enabled?()
+    """], check=True, timeout=60)
+    return dict(STUDIO_CONTROLS)
+
+
+def exact_studio_source(binding):
+    require(ci_pair.same_json(candidate(), binding), "Studio integration checkout changed")
+    blob = fingerprint([STUDIO_FILE])[STUDIO_FILE]
+    require(git("hash-object", "--no-filters", "--", STUDIO_FILE) == blob, "Studio executed source differs from the exact tracked blob")
+    return blob
+
+
+def capture_studio(directory):
+    binding = candidate()
+    marker = os.environ.get("NEWYOU_DISPOSABLE_TEST_ID", "")
+    allocation = os.environ.get("CI_STUDIO_ALLOCATION", "")
+    container = os.environ.get("CI_STUDIO_CONTAINER", "")
+    require(os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted"
+            and os.environ.get("GITHUB_EVENT_NAME") == "pull_request"
+            and os.environ.get("GITHUB_JOB") == "studio" and os.environ.get("MIX_ENV") == "test"
+            and os.environ.get("TEST_DATABASE_PORT") == str(STUDIO_PORT)
+            and os.environ.get("TEST_DATABASE_HOST") == "127.0.0.1"
+            and os.environ.get("TEST_DATABASE_USERNAME") == os.environ.get("TEST_DATABASE_NAME") == "new_you_test"
+            and not os.environ.get("P815_JOB_DATABASE") and not os.environ.get("MIX_TEST_PARTITION")
+            and re.fullmatch(r"[0-9a-f]{32}", marker)
+            and allocation == hashlib.sha256(marker.encode()).hexdigest()
+            and re.fullmatch(r"[0-9a-f]{64}", container), "Studio requires its genuinely provisioned hosted allocation")
+    blob = exact_studio_source(binding)
+    directory.mkdir()
+    discovery, execution = directory / "discover.jsonl", directory / "execute.jsonl"
+    args, env = event_command(discovery.resolve(), "discover", STUDIO_SEED, [STUDIO_FILE])
+    subprocess.run(["mix", *args], env=env, check=True)
+    declared, _, _ = observe(read_events(discovery), "discover", STUDIO_SEED)
+    require(declared == studio_identities(), "Studio discovery differs from its accepted inventory")
+    controls = studio_controls()
+    args, env = event_command(execution.resolve(), "execute", STUDIO_SEED, [STUDIO_FILE])
+    subprocess.run(["mix", *args], env=env, check=True)
+    inventory = studio_inventory(read_events(discovery), read_events(execution))
+    require(exact_studio_source(binding) == blob, "Studio source changed during actual execution")
+    (directory / "job.json").write_text(json.dumps({
+        **binding, "runner": os.environ["RUNNER_NAME"], "seed": STUDIO_SEED, "allocation": allocation,
+        "container": container, "port": STUDIO_PORT, "postgres_version": 180006,
+        "file": STUDIO_FILE, "blob": blob, "inventory_sha256": inventory, "controls": controls,
+    }, sort_keys=True))
+
+
+def verify_studio(path, evidence, existing_allocations):
+    inventory = studio_inventory(read_events(path / "discover.jsonl"), read_events(path / "execute.jsonl"))
+    expected_blob = fingerprint([STUDIO_FILE])[STUDIO_FILE]
+    require(type(evidence.get("seed")) is int and evidence["seed"] == STUDIO_SEED
+            and type(evidence.get("port")) is int and evidence["port"] == STUDIO_PORT
+            and type(evidence.get("postgres_version")) is int and evidence["postgres_version"] == 180006
+            and evidence.get("file") == STUDIO_FILE and evidence.get("blob") == expected_blob
+            and evidence.get("inventory_sha256") == inventory
+            and ci_pair.same_json(evidence.get("controls"), STUDIO_CONTROLS)
+            and isinstance(evidence.get("allocation"), str) and re.fullmatch(r"[0-9a-f]{64}", evidence["allocation"])
+            and isinstance(evidence.get("container"), str) and re.fullmatch(r"[0-9a-f]{64}", evidence["container"])
+            and evidence["allocation"] not in existing_allocations,
+            "Studio receipt is stale, invalid or reuses another database allocation")
+    cleanup = json.loads((path / "cleanup.json").read_text())
+    expected_cleanup = {
+        "allocation": evidence["allocation"], "container": evidence["container"], "port": STUDIO_PORT,
+        "database_identity_verified": True,
+        "owned_id_absent": True, "allocation_label_absent": True, "owned_name_absent": True,
+        "loopback_port_free": True,
+    }
+    require(ci_pair.same_json(cleanup, expected_cleanup), "Studio disposable cleanup was not independently completed")
+    return {"tests": 17, "file": STUDIO_FILE, "blob": expected_blob, "seed": STUDIO_SEED,
+            "inventory_sha256": inventory, "allocation": evidence["allocation"], "cleanup": True}
+
+
 def require(condition, message):
     if not condition:
         raise ValueError(message)
@@ -285,7 +418,7 @@ def format_seconds(value):
 def exact_attempt_jobs(api, binding):
     """Wait briefly for missing job fields using complete snapshots of one attempt."""
     endpoint = f"{api}/attempts/{binding['attempt']}/jobs?per_page=100"
-    proof_jobs = {*PAYSTACK_JOBS.values(), WORKLOAD_JOB, "Discover application tests",
+    proof_jobs = {*PAYSTACK_JOBS.values(), WORKLOAD_JOB, STUDIO_JOB, "Discover application tests",
                   *(f"Test shard {n}" for n in range(1, SHARDS + 1))}
     required_jobs = proof_jobs | {"Static application checks", "DEV environment exclusion",
                                   "PROD environment exclusion"}
@@ -403,12 +536,22 @@ def verify(directory, report):
     require(env["allocation"] not in proof_allocations, "reused workload database allocation")
     proof_allocations.add(env["allocation"])
     verify_workload_events(path / "events.jsonl")
-    path, discovery, _ = verified_job(directory, jobs, artifacts, "Discover application tests",
+    studio_artifact = "studio-proof" + suffix
+    require({name for name in artifacts if name.startswith("studio-proof-") and name.endswith(suffix)}
+            == {studio_artifact}, "wrong Studio artifact set")
+    path, _, env = verified_job(directory, jobs, artifacts, STUDIO_JOB, studio_artifact, binding)
+    studio = verify_studio(path, env, proof_allocations)
+    proof_allocations.add(studio["allocation"])
+    path, discovery, discovery_env = verified_job(directory, jobs, artifacts, "Discover application tests",
                                       "application-evidence-plan" + suffix, binding)
     manifest = json.loads((path / "plan.json").read_text())
     seed = manifest["seed"]
     expected, _, _ = observe(read_events(path / "events.jsonl"), "discover", seed)
     require(expected == Counter(map(tuple, manifest["identities"])), "planner inventory drift")
+    require(all(identity[0] != STUDIO_FILE for identity in expected),
+            "ordinary hosted discovery must retain the marker-free Studio boundary")
+    require(discovery_env["allocation"] not in proof_allocations, "reused discovery database allocation")
+    proof_allocations.add(discovery_env["allocation"])
     require(fingerprint({key[0] for key in expected}) == manifest["files"], "wrong file inventory")
     groups = manifest["shards"]
     require(len(groups) == SHARDS and all(groups)
@@ -449,13 +592,14 @@ def verify(directory, report):
               "timing_generated_at": manifest["timing_generated_at"],
               "files": {file: {"blob": blob, "us": max(1, micros[file])}
                         for file, blob in manifest["files"].items()},
-              "shards": summaries, "paystack": proof_timings,
+              "shards": summaries, "paystack": proof_timings, "studio": studio,
               "fastest_seconds": min(elapsed), "slowest_seconds": max(elapsed),
               "runner_minutes": round(sum(elapsed) / 60, 2),
               "discovery_seconds": seconds(discovery["started_at"], discovery["completed_at"])}
     report.write_text(json.dumps(result, sort_keys=True))
     lines = [
         f"Complete coverage: {len(expected)} tests in {len(micros)} files.",
+        "Studio committed-state proof: 17 separately verified identities (owned disposable TEST).",
         f"Timing source: {manifest['source']}. Snapshot date: {manifest['timing_generated_at']}.",
         f"Scheduling files: {manifest['weight_counts']}.",
         f"Runner seconds: {min(elapsed):.0f}–{max(elapsed):.0f} "
@@ -481,6 +625,8 @@ def main():
     check = sub.add_parser("verify")
     check.add_argument("directory", type=Path)
     check.add_argument("report", type=Path)
+    studio = sub.add_parser("studio")
+    studio.add_argument("directory", type=Path)
     workload = sub.add_parser("workload")
     workload.add_argument("directory", type=Path)
     proof = sub.add_parser("paystack")
@@ -491,6 +637,8 @@ def main():
         plan(args.directory, args.seed)
     elif args.command == "execute":
         capture(args.directory, "execute", args.seed, args.files)
+    elif args.command == "studio":
+        capture_studio(args.directory)
     elif args.command == "workload":
         capture_workload(args.directory)
     elif args.command == "paystack":
