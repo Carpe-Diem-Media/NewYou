@@ -685,7 +685,10 @@ class HandoffTests(unittest.TestCase):
 
     def test_disposable_port_does_not_allow_unsafe_targets_or_parallel(self):
         with tempfile.TemporaryDirectory() as directory, patch.object(gate.subprocess, 'run') as invoke:
-            for port, options, target in [(55433, {}, 'test/new_you/local_config_test.exs'),
+            for port, options, target in [(5432, {}, 'test/new_you/local_config_test.exs'),
+                                          (55432, {}, 'test/new_you/local_config_test.exs'),
+                                          (55433, {}, 'test/new_you/local_config_test.exs'),
+                                          (55438, {}, 'test/new_you/local_config_test.exs'),
                                           (55434, {}, '--dry-run'),
                                           (55434, dict(verification='parallel', parallel_approved=True),
                                            'test/new_you/local_config_test.exs')]:
@@ -694,6 +697,35 @@ class HandoffTests(unittest.TestCase):
                                ['mise exec -- devcore-project run test -- mix test ' + target],
                                disposable_port=port, **options)
             invoke.assert_not_called()
+
+    def test_cli_refuses_protected_disposable_ports_before_git_or_evidence(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for port in (5432, 55432, 55433, 55438):
+                with (self.subTest(port=port),
+                      patch('sys.argv', ['handoff', 'local', '--disposable-port', str(port)]),
+                      patch.dict('os.environ', {'CI': 'false', 'GITHUB_ACTIONS': 'false'}),
+                      patch.object(gate, 'ROOT', root), patch('sys.stderr') as stderr,
+                      patch.object(gate, 'command') as command,
+                      patch.object(gate, 'worktree') as worktree,
+                      patch.object(Path, 'mkdir') as mkdir,
+                      patch.object(gate, 'private_output') as output,
+                      patch.object(gate, 'local') as local):
+                    self.assertEqual(gate.main(), 1)
+                    self.assertIn('select an unreserved serial disposable TEST port',
+                                  ''.join(call.args[0] for call in stderr.write.call_args_list))
+                    for untouched in (command, worktree, mkdir, output, local):
+                        untouched.assert_not_called()
+                    self.assertEqual(list(root.iterdir()), [])
+
+    def test_disposable_serial_accepts_eligible_ports(self):
+        focused = ["mise exec -- devcore-project run test -- mix test test/new_you/local_config_test.exs"]
+        with tempfile.TemporaryDirectory() as directory:
+            state = Path(directory) / "state.json"
+            for port in (55434, 55439):
+                with self.subTest(port=port), patch.object(gate, "run_local") as run:
+                    gate.local(state, BINDING, [], focused, disposable_port=port)
+                    run.assert_called_once_with(state, BINDING, [], focused, False, None, None, None, port)
 
     def test_serial_zero_exit_requires_a_complete_exunit_result(self):
         focused = "python3 -m unittest tests.test_devcore_verification"
