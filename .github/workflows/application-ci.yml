@@ -106,7 +106,7 @@ jobs:
       - name: Run canonical static obligations
         run: mix check.static
       - name: Verify actual pinned ExUnit event contract
-        run: python3 -m unittest tests.test_exunit_ci_events tests.test_exunit_timing tests.test_paystack_proof_topology
+        run: python3 -m unittest tests.test_exunit_ci_events tests.test_exunit_timing tests.test_paystack_proof_topology tests.test_studio_hosted_proof
 
   dev-exclusion:
     name: DEV environment exclusion
@@ -330,6 +330,55 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  studio:
+    name: Studio committed-state proof
+    # This lane owns its own fresh loopback container and never uses the
+    # ordinary 55433/P815 service, a self-hosted runner, or retained TEST.
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      TEST_DATABASE_PORT: "56569"
+    steps:
+      - uses: actions/checkout@v7
+        with: *candidate_checkout
+      - name: Prepare pinned Studio toolchain
+        uses: erlef/setup-beam@v1
+        with:
+          version-file: .tool-versions
+          version-type: strict
+      - name: Identify runner image
+        id: platform
+        run: |
+          if [[ -n "${ImageVersion:-}" ]]; then
+            echo "image=${RUNNER_ENVIRONMENT}-${ImageOS}-${ImageVersion}" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Restore exact trusted-main cache
+        id: cache
+        if: steps.platform.outputs.image != ''
+        continue-on-error: true
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            deps
+            _build/test/lib
+            _build/ci-dependency-cache.json
+          key: app-deps-v4-${{ runner.os }}-${{ runner.arch }}-${{ steps.platform.outputs.image }}-test-${{ hashFiles('.tool-versions', 'mix.lock', 'mix.exs', 'config/**/*.exs', 'tools/ci/cache_manifest.py', 'tools/ci/prepare_cached_dependencies.sh') }}
+      - name: Prepare locked dependencies
+        env:
+          CACHE_RESTORE_OUTCOME: ${{ steps.cache.outcome }}
+          CACHE_HIT: ${{ steps.cache.outputs.cache-hit }}
+        run: bash tools/ci/prepare_cached_dependencies.sh
+      - name: Reject unused dependency locks
+        run: mix deps.unlock --check-unused
+      - name: Run Studio in owned disposable TEST
+        run: python3 -m tools.ci.studio_hosted_test studio-evidence
+      - uses: actions/upload-artifact@v4
+        with:
+          name: studio-proof-attempt-${{ github.run_attempt }}
+          path: studio-evidence/
+          if-no-files-found: error
+          retention-days: 14
+
   shards:
     name: Test shard ${{ matrix.shard }}
     needs: discover
@@ -363,7 +412,7 @@ jobs:
 
   coverage:
     name: Verify application coverage
-    needs: [discover, static, shards, dev-exclusion, prod-exclusion, paystack-fast, paystack-worker, paystack-postgres, paystack-repo-exit, workload]
+    needs: [discover, static, shards, dev-exclusion, prod-exclusion, paystack-fast, paystack-worker, paystack-postgres, paystack-repo-exit, workload, studio]
     if: always()
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
@@ -380,9 +429,10 @@ jobs:
           POSTGRES: ${{ needs.paystack-postgres.result }}
           REPO_EXIT: ${{ needs.paystack-repo-exit.result }}
           WORKLOAD: ${{ needs.workload.result }}
+          STUDIO: ${{ needs.studio.result }}
         run: |
-          if [[ "$DISCOVERY" != success || "$STATIC" != success || "$SHARDS" != success || "$DEV" != success || "$PROD" != success || "$FAST" != success || "$WORKER" != success || "$POSTGRES" != success || "$REPO_EXIT" != success || "$WORKLOAD" != success ]]; then
-            echo "Coverage rejected: discovery=$DISCOVERY static=$STATIC shards=$SHARDS dev=$DEV prod=$PROD fast=$FAST worker=$WORKER postgres=$POSTGRES repo_exit=$REPO_EXIT workload=$WORKLOAD" | tee -a "$GITHUB_STEP_SUMMARY"
+          if [[ "$DISCOVERY" != success || "$STATIC" != success || "$SHARDS" != success || "$DEV" != success || "$PROD" != success || "$FAST" != success || "$WORKER" != success || "$POSTGRES" != success || "$REPO_EXIT" != success || "$WORKLOAD" != success || "$STUDIO" != success ]]; then
+            echo "Coverage rejected: discovery=$DISCOVERY static=$STATIC shards=$SHARDS dev=$DEV prod=$PROD fast=$FAST worker=$WORKER postgres=$POSTGRES repo_exit=$REPO_EXIT workload=$WORKLOAD studio=$STUDIO" | tee -a "$GITHUB_STEP_SUMMARY"
             exit 1
           fi
       - uses: actions/checkout@v7
@@ -402,6 +452,11 @@ jobs:
         with:
           name: workload-proof-attempt-${{ github.run_attempt }}
           path: evidence/workload-proof-attempt-${{ github.run_attempt }}
+      - name: Download same-attempt Studio evidence
+        uses: actions/download-artifact@v4
+        with:
+          name: studio-proof-attempt-${{ github.run_attempt }}
+          path: evidence/studio-proof-attempt-${{ github.run_attempt }}
       - name: Verify independent inventory and publish measurements
         env:
           GH_TOKEN: ${{ github.token }}
