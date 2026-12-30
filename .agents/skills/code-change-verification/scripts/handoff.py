@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 from contextlib import nullcontext
 import fcntl
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -144,6 +145,13 @@ def require_local(state, binding):
         if argv[:2] == DISPOSABLE or 'disposable' in result:
             require(argv[:2] == DISPOSABLE and result.get('disposable') == disposable_evidence(argv, Path(result['log'])),
                     'invalid disposable allocation receipt')
+        parallel = result.get('parallel', {})
+        if ('--exact-workers' in argv or parallel.get('profile') == parallel_admission.EXACT_EIGHT
+                or parallel.get('workers') == 8):
+            require(argv.count('--exact-workers') == 1 and argv[argv.index('--exact-workers') + 1:] in (['8'], ['8', '--deep'])
+                    and parallel.get('profile') == parallel_admission.EXACT_EIGHT and parallel.get('workers') == 8,
+                    'exact-eight receipt is not bound to its explicitly approved command')
+            local_verification.validate_retained_eight_receipt(parallel, binding, Path(result['log']), ROOT)
 
 
 def validate_ci(evidence, binding, *, application, deep, hex_audit):
@@ -490,22 +498,56 @@ def validate_disposable_port(verification, disposable_port):
                 'select an unreserved serial disposable TEST port')
 
 
+def run_exact_eight(argv, output, options, witness, source, seed, deep, first, immediate, *,
+                    record_launch=None):
+    """Run one engine while the parent takes its overlapping consumer screen.
+
+    The engine's describe phase cannot approve preparation before the immutable
+    observer witness exists.  Signal only our exact child on failure; its
+    inherited common lease remains held until it has actually exited.
+    """
+    process = subprocess.Popen(argv, cwd=ROOT, stdout=output, stderr=subprocess.STDOUT, **options)
+    try:
+        # WELL-566's durable lease launcher records this exact Popen identity.
+        if record_launch is not None:
+            record_launch(process.pid)
+        proof = parallel_admission.observe_eight_engine(process, witness, source, seed, deep, first, immediate)
+        return process.wait(), proof
+    except BaseException:
+        if process.poll() is None:
+            try:
+                process.terminate()
+            except ProcessLookupError:
+                pass
+            try:
+                process.wait(timeout=90)
+            except subprocess.TimeoutExpired as cleanup:
+                raise GateError('exact-eight engine cleanup is not proven; retain inherited lease and recover before retry') from cleanup
+        raise
+
+
 def local(state_path, binding, paths, focused, deep=False, *,
           verification=DEFAULT_VERIFICATION, seed=None, workers=None, parallel_approved=False,
-          disposable_port=None, four_or_two=False):
+          disposable_port=None, four_or_two=False, exact_workers=None):
     parallel = verification == 'parallel'
     validate_disposable_port(verification, disposable_port)
     require(parallel_approved == parallel, 'use --approve-parallel with explicit parallel selection and owner approval')
     require(workers is None or (parallel and workers in (1, 2)), '--workers requires parallel verification with one or two workers')
+    if exact_workers is not None:
+        require(type(exact_workers) is int and exact_workers == 8 and parallel and workers is None
+                and not four_or_two, '--exact-workers 8 requires explicit approved parallel without other worker options')
+        require(parallel_admission.is_kubuntu_host(), 'exact-eight qualification is restricted to jc-kubuntu')
     if four_or_two:
         require(parallel and workers is None, '--four-or-two requires parallel verification without --workers')
         require(parallel_admission.is_kubuntu_host(), '--four-or-two is restricted to jc-kubuntu')
         workers = 4
     with parallel_admission.exclusive() if parallel else nullcontext() as lease:
-        return run_local(state_path, binding, paths, focused, deep, seed, workers, lease, disposable_port)
+        return run_local(state_path, binding, paths, focused, deep, seed, workers, lease, disposable_port,
+                         exact_workers=exact_workers)
 
 
-def run_local(state_path, binding, paths, focused, deep, seed, workers, lease, disposable_port):
+def run_local(state_path, binding, paths, focused, deep, seed, workers, lease, disposable_port, *,
+              exact_workers=None):
     """Invalidate old receipts first; record only observed successful local runs."""
     prior = []
     history_path = state_path.with_name('ocr-history.json')
@@ -535,9 +577,10 @@ def run_local(state_path, binding, paths, focused, deep, seed, workers, lease, d
     deep = deep or classify_deep_application_changes(paths)
     if lease is not None:
         seed = 17 if seed is None else seed
-        verify = [local_verification.executable(), 'verify', '--adapter', local_verification.ADAPTER,
+        selection = local_verification.select_executable(exact_workers=exact_workers)
+        verify = [selection.path, 'verify', '--adapter', local_verification.ADAPTER,
                   '--seed', str(seed), '--wait', str(parallel_admission.ADMISSION_WAIT_SECONDS),
-                  '--workers', str(workers or 2)]
+                  *(('--exact-workers', '8') if exact_workers == 8 else ('--workers', str(workers or 2)))]
         if deep:
             verify.append('--deep')
         commands.append(verify)
@@ -553,6 +596,8 @@ def run_local(state_path, binding, paths, focused, deep, seed, workers, lease, d
         print(f'Observing workstation pressure for 120 seconds; evidence {preflight}', flush=True)
         try:
             parallel_admission.observe(samples)
+            if exact_workers == 8:
+                parallel_admission.check_eight_window(samples)
         except (ValueError, OSError) as exc:
             save_preflight('deferred', reason=str(exc))
             raise
@@ -587,8 +632,11 @@ def run_local(state_path, binding, paths, focused, deep, seed, workers, lease, d
         options = {}
         if kinds[index] == 'parallel':
             immediate = None
+            witness = None
             try:
                 verify_base(binding)
+                require(local_verification.select_executable(exact_workers=exact_workers) == selection,
+                        'installed DevCore changed before verification launch')
                 age = parallel_admission.preflight_age(samples)
                 original_first = samples[0]
                 if age > parallel_admission.MAX_PRELAUNCH_WINDOW_AGE_SECONDS:
@@ -603,6 +651,8 @@ def run_local(state_path, binding, paths, focused, deep, seed, workers, lease, d
                     save_preflight('refreshing')
                     print(f'Refreshing aged 120-second preflight before launch; evidence {preflight}', flush=True)
                     parallel_admission.observe(samples)
+                    if exact_workers == 8:
+                        parallel_admission.check_eight_window(samples, original_first)
                     # Preserve the cumulative hard swap-out budget across
                     # both windows and the zero-swap guard across the unsampled gap.
                     original_last = preflight_context["initial_samples"][-1]
@@ -627,8 +677,12 @@ def run_local(state_path, binding, paths, focused, deep, seed, workers, lease, d
                 else:
                     immediate = parallel_admission.recheck(samples)
                 source = {key: binding[key] for key in ('head', 'tree')}
+                if exact_workers == 8:
+                    parallel_admission.check_eight_immediate(original_first, samples[-1], immediate)
+                    witness = state_path.with_name(f'exact-eight-launch-{uuid4().hex}.json').resolve()
                 parallel_admission.bind_launch(lease, source, seed, deep, original_first, immediate,
-                                               four_or_two=workers == 4)
+                                               four_or_two=workers == 4, exact_workers=exact_workers,
+                                               witness=witness, engine_pin=selection.pin, checkout=ROOT)
             except (ValueError, OSError) as exc:
                 details = dict(reason=str(exc))
                 rejected = getattr(exc, 'rejected_sample', immediate)
@@ -636,13 +690,32 @@ def run_local(state_path, binding, paths, focused, deep, seed, workers, lease, d
                     details['rejected_sample'] = rejected
                 save_preflight('deferred', **details)
                 raise
-            save_preflight('admitted', immediate=immediate)
+            if exact_workers == 8:
+                save_preflight('engine-observing', immediate=immediate, exact_eight_witness=str(witness))
+            else:
+                save_preflight('admitted', immediate=immediate)
             options['pass_fds'] = (lease,)
         with private_output(log) as output:
             if disposable:
                 status = run_disposable(argv, output)
+            elif kinds[index] == 'parallel' and exact_workers == 8:
+                try:
+                    status, proof = run_exact_eight(argv, output, options, witness, source, seed, deep,
+                                                     original_first, immediate)
+                except (ValueError, OSError, KeyboardInterrupt) as exc:
+                    save_preflight('deferred', immediate=immediate, exact_eight_witness=str(witness),
+                                   reason=str(exc) if isinstance(exc, ValueError) else type(exc).__name__)
+                    raise
+                save_preflight('admitted', immediate=immediate, exact_eight_witness=str(witness),
+                               observer_generation=proof['generation'])
             else:
                 status = subprocess.run(argv, cwd=ROOT, stdout=output, stderr=subprocess.STDOUT, **options).returncode
+        if status != 0 and kinds[index] == 'parallel' and exact_workers == 8:
+            reason = rf'(?:resource admission timed out|describe adapter exited {os.EX_TEMPFAIL}; see describe)'
+            if re.search(rf'(?m)^Verification failed: {reason}\. Evidence: ', log.read_text()):
+                save_preflight('deferred', immediate=immediate, exact_eight_witness=str(witness),
+                               reason='exact-eight engine did not admit the approved profile')
+                raise GateError(f'exact-eight verification deferred; inspect {log}; no fallback')
         if status == 1 and kinds[index] == 'parallel' and workers == 4:
             # Pinned DevCore reports a distinct terminal state for uncertain cleanup.
             reason = rf'(?:resource admission timed out|describe adapter exited {os.EX_TEMPFAIL}; see describe)'
@@ -671,18 +744,26 @@ def run_local(state_path, binding, paths, focused, deep, seed, workers, lease, d
             require(re.search(r'(?m)^Result: [1-9][0-9]* passed$', log.read_text()),
                     f'serial verification did not report a complete ExUnit result; inspect {log}')
         if kinds[index] == 'parallel':
-            run, record = local_verification.evidence_directory(log.read_text(), ROOT)
-            verdict = local_verification.response(run / 'evidence', 'verify')
+            require(local_verification.select_executable(exact_workers=exact_workers) == selection,
+                    'installed DevCore changed during verification')
+            run, record = local_verification.evidence_directory(log.read_text(), ROOT, exact_workers=exact_workers)
+            verdict = local_verification.response(run / 'evidence', 'verify', exact=exact_workers == 8)
             source = {key: binding[key] for key in ('head', 'tree')}
             result['parallel'] = local_verification.validate_receipt(record, verdict, source,
-                                                                     binding['base'], seed, deep)
+                                                                     binding['base'], seed, deep,
+                                                                     pin=selection.pin, exact_workers=exact_workers,
+                                                                     run=run, witness=witness)
             actual = result['parallel']['workers']
-            if workers == 4:
+            if exact_workers == 8:
+                require(actual == 8, 'DevCore did not return exactly eight approved workers')
+            elif workers == 4:
                 require(actual in (2, 4), 'DevCore returned an unapproved worker count')
             else:
                 require(actual <= (workers or 2), 'DevCore exceeded the approved worker limit')
             result['parallel']['evidence'] = str(run)
             result['parallel']['preflight'] = str(preflight)
+            if exact_workers == 8:
+                result['parallel']['preflight_sha256'] = hashlib.sha256(preflight.read_bytes()).hexdigest()
             verify_base(binding)
         results.append(result)
     if disposable_port is not None:
@@ -724,6 +805,8 @@ def main():
     parser.add_argument('--workers', type=int, choices=(1, 2), help='upper bound for local parallel admission, default 2')
     parser.add_argument('--four-or-two', action='store_true',
                         help='Kubuntu qualification only: request four workers, accept two or defer')
+    parser.add_argument('--exact-workers', type=int, choices=(8,),
+                        help='Kubuntu qualification only: explicit exact eight or defer')
     parser.add_argument('--approve-parallel', action='store_true',
                         help='confirm owner approval for this opt-in invocation')
     parser.add_argument('--deep', action='store_true', help='also run check.deep for locally applicable scope')
@@ -739,6 +822,12 @@ def main():
                 'local developer machine only; subscription-backed OCR is forbidden in CI')
         require(args.disposable_port is None or args.stage == 'local', '--disposable-port requires local verification')
         require(not args.four_or_two or args.stage == 'local', '--four-or-two requires local verification')
+        require(args.exact_workers is None or args.stage == 'local', '--exact-workers requires local verification')
+        if args.exact_workers is not None:
+            require(args.verification == 'parallel' and args.approve_parallel and args.workers is None
+                    and not args.four_or_two and args.disposable_port is None
+                    and parallel_admission.is_kubuntu_host(),
+                    '--exact-workers 8 requires explicit Kubuntu parallel qualification without other worker options')
         require(not args.approve_parallel or args.stage == 'local', '--approve-parallel requires local verification')
         validate_disposable_port(args.verification, args.disposable_port)
         ROOT = Path(command('git', 'rev-parse', '--show-toplevel'))
@@ -768,7 +857,7 @@ def main():
                 local(state_path, binding, paths, args.focused, args.deep,
                       verification=args.verification, seed=args.seed, workers=args.workers,
                       parallel_approved=args.approve_parallel, disposable_port=args.disposable_port,
-                      four_or_two=args.four_or_two)
+                      four_or_two=args.four_or_two, exact_workers=args.exact_workers)
                 return 0
             state = decode(state_path.read_text()) if state_path.exists() else {}
             if args.stage == 'preview':

@@ -1,4 +1,5 @@
 from contextlib import chdir
+from copy import deepcopy
 import hashlib
 import json
 import os
@@ -7,7 +8,7 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from tools import local_verification, parallel_admission as admission
 
@@ -135,6 +136,11 @@ class DevCoreVerificationTests(unittest.TestCase):
                        allocations=[row["identity"] for row in allocations])
         receipt = local_verification.validate_receipt(record, verdict, source, "base", 17, False)
         self.assertEqual(receipt["workers"], 2)
+        newer = local_verification.validate_receipt(record, verdict, source, "base", 17, False,
+                                                       pin=admission.eight_pin())
+        self.assertEqual(newer["workers"], 2)
+        self.assertEqual(newer["devcore_release"], admission.EIGHT_RELEASE)
+        self.assertEqual(newer["devcore_sha256"], admission.EIGHT_SHA256)
         for change in (dict(id=allocations[0]["id"]), dict(port=55433), dict(creation="uncertain")):
             with self.subTest(change=change), self.assertRaisesRegex(ValueError, "allocation"):
                 changed = dict(record, allocations=[allocations[0], dict(allocations[1], **change)])
@@ -422,3 +428,362 @@ class ParallelAdmissionTests(unittest.TestCase):
                     child.communicate(timeout=5)
                 with admission.exclusive():
                     pass
+
+
+class ExactEightConsumerTests(unittest.TestCase):
+    source = {"head": "a" * 40, "tree": "b" * 40}
+    base = "c" * 40
+    generation = "d" * 32
+    engine = ["12345678-1234-1234-1234-123456789abc", 42, "11"]
+    handoff = ["12345678-1234-1234-1234-123456789abc", 41, "10"]
+
+    def sample(self, at):
+        return dict(at=at, available_bytes=21 * 1024**3, swap_out_bytes=0,
+                    pss={"agent": 0, "browser": 0, "BEAM": 0},
+                    pressure={name: [0, at*1000] for name in admission.PSI_LIMITS})
+
+    @staticmethod
+    def write(path, value):
+        path.write_text(json.dumps(value))
+        path.chmod(0o600)
+
+    def allocation_rows(self, *, complete=True):
+        result = []
+        for index, port in enumerate(admission.EIGHT_PORTS, 1):
+            result.append(dict(port=port, identity=f"{index:032x}",
+                               id=f"{index:064x}" if complete else None,
+                               name=f"dc-verify-{self.generation}-{port}",
+                               creation="absent" if complete else "not-submitted"))
+        return result
+
+    def row(self, *, complete=True):
+        return dict(profile=admission.EXACT_EIGHT, source=self.source, generation=self.generation,
+                    seed=17, deep=True, schedulers=2, owner=self.engine, allocations=self.allocation_rows(complete=complete),
+                    state="completed" if complete else "preparing", cleanup="clean" if complete else "pending",
+                    cache="hit", admission={"available": 21*1024**3, "swap_out": 0})
+
+    def make_screen(self, root, run, record, *, start=True):
+        witness = root / ("exact-eight-launch-" + "e"*32 + ".json")
+        proof = dict(status="accepted", generation=self.generation, source=self.source, seed=17, deep=True,
+                     execution_profile=admission.eight_profile(), engine_pin=admission.eight_pin(),
+                     engine=self.engine, handoff=self.handoff, first=self.sample(0), launch=self.sample(99),
+                     samples=[self.sample(i) for i in range(100, 221, 5)], immediate=self.sample(221))
+        self.write(witness, proof)
+        self.write(run/"exact-profile-preflight.json", dict(profile=admission.EXACT_EIGHT, requested=8,
+               samples=[dict(observed_at=i, swap_out=0, available=21*1024**3, cpus=24)
+                        for i in range(100, 221, 5)]))
+        for phase in ("before-execution", "post-describe", "before-databases"):
+            self.write(run/"evidence"/f"exact-profile-{phase}.json",
+                       dict(profile=admission.EXACT_EIGHT, requested=8, generation=self.generation,
+                            phase=phase, accepted=True, admitted=record["admission"], current=record["admission"]))
+        if start:
+            self.write(run/"evidence/newyou-exact-eight-start.json",
+                       dict(generation=self.generation, source=self.source, seed=17, deep=True,
+                            execution_profile=admission.eight_profile(), engine_pin=admission.eight_pin(),
+                            handoff=self.handoff, engine=self.engine, fd=7, lease_identity=[1, 2],
+                            observed=self.sample(222), witness_sha256=hashlib.sha256(witness.read_bytes()).hexdigest()))
+        return witness, proof
+
+    def test_only_reviewed_binary_versions_and_capability_are_selected(self):
+        for kind in ("legacy", "eight", "wrong-digest", "wrong-version", "wrong-capability"):
+            with self.subTest(kind=kind), TemporaryDirectory() as temporary:
+                home = Path(temporary)
+                binary = home/".local/bin/devcore-project"
+                binary.parent.mkdir(parents=True)
+                binary.write_bytes(b"test artifact")
+                binary.chmod(0o700)
+                digest = hashlib.sha256(binary.read_bytes()).hexdigest()
+                eight = kind != "legacy"
+                expected = "1.4.0" if eight else "1.3.1"
+                version = "1.4.1" if kind == "wrong-version" else expected
+                help_text = "usage: devcore-project verify "
+                if eight and kind != "wrong-capability":
+                    help_text += "[--exact-workers {8}]"
+                patch_module = admission if eight else local_verification
+                pin_name = "EIGHT_SHA256" if eight else "SHA256"
+                with (patch.object(Path, "home", return_value=home),
+                      patch.object(local_verification.shutil, "which", return_value=str(binary)),
+                      patch.object(patch_module, pin_name, digest if kind != "wrong-digest" else "0"*64),
+                      patch.object(local_verification, "require_legacy_compatible"),
+                      patch.object(local_verification.subprocess, "check_output",
+                                   side_effect=[f"devcore-project {version}\n", help_text] * 2) as invoke):
+                    if kind.startswith("wrong"):
+                        with self.assertRaises(ValueError):
+                            local_verification.select_executable(exact_workers=8)
+                    elif kind == "legacy":
+                        result = local_verification.select_executable()
+                        self.assertEqual(result.pin, local_verification.legacy_pin())
+                        with self.assertRaisesRegex(ValueError, "legacy cannot admit eight"):
+                            local_verification.select_executable(exact_workers=8)
+                        self.assertEqual(invoke.call_count, 2)
+                    else:
+                        self.assertEqual(local_verification.select_executable().pin, admission.eight_pin())
+                        self.assertEqual(local_verification.select_executable(exact_workers=8).pin, admission.eight_pin())
+
+    def test_older_executable_cannot_bypass_live_records_or_rollback_marker(self):
+        with TemporaryDirectory() as temp:
+            state = Path(temp)
+            run = state / f"run-{self.generation}"
+            run.mkdir(mode=0o700)
+            marker = state / "exact-profile-reservations.json"
+            with patch.object(admission, "registry_directory", return_value=state):
+                self.write(run/"state.json", self.row())
+                with self.assertRaisesRegex(ValueError, "extended live"):
+                    local_verification.require_legacy_compatible()
+                self.write(marker, {"schema": 1, "exact_profile_records": True})
+                with self.assertRaisesRegex(ValueError, "archive"):
+                    local_verification.require_legacy_compatible()
+                # Synthetic model of the upstream independently validated
+                # clean archival: retained row+byte manifest, then barrier removal.
+                archive = state/"archived-exact-profiles-v1"
+                archive.mkdir(mode=0o700)
+                raw = (run/"state.json").read_bytes()
+                run.rename(archive/run.name)
+                self.write(archive/(run.name+".manifest.json"),
+                           {"schema":1,"generation":self.generation,"files":{"state.json":{
+                            "bytes":len(raw),"sha256":hashlib.sha256(raw).hexdigest()}}})
+                marker.unlink()
+                local_verification.require_legacy_compatible()
+                marker.symlink_to(state/"missing-marker-target")
+                with self.assertRaisesRegex(ValueError, "archive"):
+                    local_verification.require_legacy_compatible()
+                marker.unlink()
+                run.mkdir(mode=0o700)
+                self.write(run/"state.json", {"allocations": [{"port": 55434}]})
+                local_verification.require_legacy_compatible()
+
+    def test_exact_profile_and_ordered_ids_reject_loopholes(self):
+        for changed in (None, {"name": "exact-twelve"},
+                        dict(admission.eight_profile(), workers=8.0),
+                        dict(admission.eight_profile(), ports=[55438, *admission.EIGHT_PORTS[1:]])):
+            with self.subTest(changed=changed), self.assertRaises(ValueError):
+                admission.request_profile({"execution_profile": changed})
+        self.assertIsNone(admission.request_profile({}))
+        self.assertEqual(admission.request_profile({"execution_profile": admission.eight_profile()}),
+                         admission.EXACT_EIGHT)
+        row = self.row()
+        admission.eight_allocations(row, source=self.source, generation=self.generation, seed=17, deep=True,
+                                     creation="absent")
+        for change in ("short", "duplicate", "protected", "wrong-deep", "wrong-scheduler", "missing-id"):
+            altered = deepcopy(row)
+            if change == "short": altered["allocations"].pop()
+            elif change == "duplicate": altered["allocations"][1]["id"] = altered["allocations"][0]["id"]
+            elif change == "protected": altered["allocations"][0]["port"] = 55438
+            elif change == "wrong-deep": altered["deep"] = 1
+            elif change == "wrong-scheduler": altered["schedulers"] = 4
+            else: altered["allocations"][0]["id"] = None
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                admission.eight_allocations(altered, source=self.source, generation=self.generation,
+                                             seed=17, deep=True, creation="absent")
+
+    def test_exact_describe_ack_matches_profile_but_preserves_ordinary_cache_inputs(self):
+        request = dict(protocol=1, source=self.source, generation=self.generation, seed=17, deep=True,
+                       execution_profile=admission.eight_profile(), evidence="/fixture/evidence")
+        row = self.row(complete=False)
+        with (patch.dict(os.environ, DEVCORE_VERIFY_GENERATION=self.generation),
+              patch.object(local_verification.ci, "git", side_effect=[self.source["head"], self.source["tree"]] * 2),
+              patch.object(admission, "exact_run", return_value=(Path("/fixture"), row, row["allocations"])),
+              patch.object(admission, "process_identity", return_value=self.engine),
+              patch.object(admission, "authorize_execution_start") as authorize,
+              patch.object(local_verification, "select_executable",
+                           return_value=local_verification.EngineSelection("/pinned", admission.eight_pin()))):
+            exact = local_verification.adapter("describe", request)
+            ordinary = local_verification.adapter("describe", {k:v for k,v in request.items() if k!="execution_profile"})
+        self.assertEqual(exact["execution_profile"], admission.eight_profile())
+        for key in ("source", "generation", "seed", "deep"):
+            self.assertEqual(exact[key], request[key])
+        self.assertNotIn("execution_profile", ordinary)
+        for key in ("cache_inputs", "cache_paths", "role", "database", "marker"):
+            self.assertEqual(exact[key], ordinary[key])
+        self.assertEqual(authorize.call_count, 2)
+
+    def test_exact_database_environment_needs_assigned_port_not_just_free_port(self):
+        allocation = "e" * 32
+        selected = admission.EIGHT_PORTS[2]
+        env = {"DEVCORE_VERIFY_DB_HOST": "127.0.0.1", "DEVCORE_VERIFY_DB_PORT": str(selected),
+               "DEVCORE_VERIFY_DB_ROLE": "new_you_test", "DEVCORE_VERIFY_DB_NAME": "new_you_test",
+               "DEVCORE_VERIFY_DB_PASSWORD": "synthetic", "DEVCORE_VERIFY_DB_ID": allocation}
+        with patch.dict(os.environ, env, clear=True):
+            local_verification.database_environment(allocation, port=selected)
+            self.assertEqual(os.environ["TEST_DATABASE_PORT"], str(selected))
+            for wrong in (55438, admission.EIGHT_PORTS[1], 55434):
+                with patch.dict(os.environ, DEVCORE_VERIFY_DB_PORT=str(wrong)), self.assertRaises(ValueError):
+                    local_verification.database_environment(allocation, port=selected)
+            with self.assertRaises(ValueError):
+                local_verification.database_environment(allocation)
+            with patch.dict(os.environ, DEVCORE_VERIFY_DB_PORT="55438"), self.assertRaises(ValueError):
+                local_verification.database_environment(allocation, port=55438)
+
+    def test_concurrent_observer_binds_generation_and_fails_closed_on_exit_or_swap(self):
+        for case in ("pass", "early-exit", "swap", "missing-generation"):
+            with self.subTest(case=case), TemporaryDirectory() as temp:
+                path = Path(temp)/("exact-eight-launch-"+"a"*32+".json")
+                process = Mock(pid=42)
+                process.poll.return_value = 1 if case == "early-exit" else None
+                samples = [self.sample(i) for i in range(100, 221, 5)] + [self.sample(221)]
+                if case == "swap":
+                    samples[3]["swap_out_bytes"] = 4096
+                generation = Mock(return_value=self.generation)
+                if case == "missing-generation":
+                    generation.side_effect = admission.AdmissionError("could not bind generation")
+                with (patch.object(admission, "sample", side_effect=samples),
+                      patch.object(admission.time, "sleep"),
+                      patch.object(admission, "process_identity", side_effect=lambda pid: self.engine if pid == 42 else self.handoff),
+                      patch.object(admission, "engine_generation", generation)):
+                    if case == "pass":
+                        result = admission.observe_eight_engine(process, path, self.source, 17, True,
+                                                               self.sample(0), self.sample(99))
+                        self.assertEqual(result["generation"], self.generation)
+                        self.assertEqual(len(result["samples"]), 25)
+                    else:
+                        with self.assertRaises(ValueError):
+                            admission.observe_eight_engine(process, path, self.source, 17, True,
+                                                         self.sample(0), self.sample(99))
+                recorded = admission.private_json(path)
+                self.assertEqual(recorded["status"], "accepted" if case == "pass" else "deferred")
+
+    def test_adapter_requires_fresh_overlap_and_actual_lease_engine_generation(self):
+        for case in ("pass", "missing-witness", "deferred", "wrong-engine", "stale", "swap-gap",
+                     "missing-engine-screen", "wrong-window", "wrong-generation", "ownership-lost", "legacy-approval"):
+            with self.subTest(case=case), TemporaryDirectory() as temp:
+                root = Path(temp)
+                registry = root/"registry"; registry.mkdir(mode=0o700)
+                run = registry/f"run-{self.generation}"; run.mkdir(mode=0o700)
+                (run/"evidence").mkdir(mode=0o700)
+                record = dict(self.row(complete=False), checkout="/fixture")
+                self.write(run/"state.json", record)
+                witness, proof = self.make_screen(root, run, record, start=False)
+                approval = dict(exact_workers=8, four_or_two=False, engine_pin=admission.eight_pin(),
+                                handoff=self.handoff, eight_witness=str(witness), fd=7,
+                                first=self.sample(0), immediate=self.sample(99), checkout="/fixture")
+                request = dict(protocol=1, execution_profile=admission.eight_profile(), generation=self.generation,
+                               source=self.source, seed=17, deep=True, evidence=str(run/"evidence"))
+                current = self.sample(227 if case=="stale" else 222)
+                if case == "legacy-approval":
+                    approval.pop("exact_workers")
+                if case == "missing-witness": witness.unlink()
+                elif case == "deferred": proof["status"]="deferred"; self.write(witness, proof)
+                elif case == "wrong-engine": proof["engine"]=self.handoff; self.write(witness, proof)
+                elif case == "wrong-generation": proof["generation"]="f"*32; self.write(witness, proof)
+                elif case == "swap-gap":
+                    proof["samples"][0]["swap_out_bytes"]=4096; self.write(witness, proof)
+                elif case == "missing-engine-screen": (run/"exact-profile-preflight.json").unlink()
+                elif case == "wrong-window":
+                    engine_screen=admission.private_json(run/"exact-profile-preflight.json")
+                    for row in engine_screen["samples"]: row["observed_at"]-=20
+                    self.write(run/"exact-profile-preflight.json", engine_screen)
+                with (patch.object(admission, "registry_directory", return_value=registry),
+                      patch.object(admission, "handoff_directory", return_value=root),
+                      patch.object(admission.time, "monotonic", side_effect=[0, 21] if case=="missing-witness" else lambda:222)):
+                    if case == "pass":
+                        admission.verify_eight_witness(approval, request, self.engine,
+                                                       lease_identity=[1, 2], ownership_check=lambda:None, current=current)
+                        admission.completed_eight_witness(witness, run, record)
+                    else:
+                        ownership = Mock(side_effect=admission.AdmissionError("ownership lost")) if case=="ownership-lost" else Mock()
+                        with self.assertRaises((ValueError, FileNotFoundError)):
+                            admission.verify_eight_witness(approval, request, self.engine,
+                                                           lease_identity=[1, 2], ownership_check=ownership, current=current)
+                self.assertEqual((run/"evidence/newyou-exact-eight-start.json").exists(), case=="pass")
+
+    def test_exact_physical_cleanup_refuses_remaining_identity_or_occupied_port(self):
+        row = self.row()
+        with TemporaryDirectory() as directory:
+            run = Path(directory)
+            for case in ("pass", "container", "port", "work"):
+                with self.subTest(case=case):
+                    probe = Mock()
+                    if case == "port":
+                        probe.bind.side_effect = OSError("occupied")
+                    if case == "work":
+                        (run/"work").mkdir()
+                    try:
+                        with (patch.object(local_verification.subprocess, "check_output",
+                                           return_value="remaining-id" if case=="container" else "") as inspect,
+                              patch.object(local_verification.socket, "socket", return_value=probe)):
+                            if case == "pass":
+                                local_verification.exact_physical_cleanup(run, row)
+                                self.assertEqual(inspect.call_count, 25)
+                                self.assertEqual(probe.bind.call_count, 8)
+                            else:
+                                with self.assertRaises((ValueError, OSError)):
+                                    local_verification.exact_physical_cleanup(run, row)
+                    finally:
+                        if case == "work":
+                            (run/"work").rmdir()
+
+    def test_exact_receipt_rechecks_full_eight_independent_identities_and_fails_on_stale_fragments(self):
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            registry = root/"registry"; registry.mkdir(mode=0o700)
+            run = registry/f"run-{self.generation}"; run.mkdir(mode=0o700)
+            evidence = run/"evidence"; evidence.mkdir(mode=0o700)
+            record = self.row()
+            checkout = root/"checkout"
+            record["checkout"] = str(checkout)
+            self.write(run/"state.json", record)
+            witness, _ = self.make_screen(root, run, record)
+            common = dict(protocol=1, source=self.source, generation=self.generation,
+                          seed=17, deep=True, execution_profile=admission.eight_profile())
+            request = dict(common, evidence=str(evidence))
+            ids = [row["identity"] for row in record["allocations"]]
+            files = [f"test/new_you/eight_{i}_test.exs" for i in range(8)]
+            units = {file:"f"*40 for file in files}
+            suites = {mode:dict(kind="suite", mode=mode, seed=17, max_cases=1) for mode in ("discover","execute")}
+            declared = [dict(kind="declared", identity=[file, f"Exact{i}", f"test {i}", ""])
+                        for i,file in enumerate(files)]
+            shards = [[file] for file in files]
+            def phase(name, req, result):
+                dest = evidence/name
+                dest.mkdir(mode=0o700)
+                self.write(dest/"request.json", req)
+                self.write(dest/"output.json", result)
+            phase("describe", request, common)
+            phase("discover", dict(request, allocation=ids[0]),
+                  dict(common, allocation=ids[0], units=units, events=[*declared, suites["discover"]]))
+            phase("gates", dict(request, allocation=ids[0]),
+                  dict(common, allocation=ids[0], status="passed", base=self.base))
+            for num,file in enumerate(files,1):
+                allocation=ids[num-1]
+                events=[declared[num-1], dict(kind="finished", identity=declared[num-1]["identity"], status="passed", us=1),
+                        dict(kind="module", file=file, status="passed", us=2), suites["execute"]]
+                fields=dict(shard=num, allocation=allocation, units=[file])
+                phase(f"shard-{num}", dict(request, **fields), dict(common, **fields, status="executed", events=events))
+            verdict=dict(common, base=self.base, status="complete", allocations=ids,
+                         tests=8, durations_us={file:2 for file in files})
+            phase("verify", dict(request, units=units, shards=shards, allocations=ids), verdict)
+            plan=dict(source=self.source, shards=shards, allocations=[
+                dict(row, creation="verified") for row in record["allocations"]])
+            self.write(evidence/"plan.json", plan)
+            def validate(current=verdict):
+                return local_verification.validate_receipt(record, current, self.source, self.base, 17, True,
+                     pin=admission.eight_pin(), exact_workers=8, run=run, witness=witness)
+            with (patch.object(local_verification.ci, "fingerprint", return_value=units),
+                  patch.object(local_verification, "exact_physical_cleanup") as cleanup):
+                result=validate()
+                self.assertEqual((result["workers"], result["tests"], result["devcore_release"]),
+                                 (8, 8, admission.EIGHT_RELEASE))
+                cleanup.assert_called_once()
+                with self.assertRaises(ValueError):
+                    local_verification.validate_receipt(record, verdict, self.source, self.base, 17, True)
+                with self.assertRaises(ValueError):
+                    validate(dict(verdict, tests=7))
+                for filename, transform in (
+                    ("plan.json", lambda data: dict(data, allocations=data["allocations"][:-1])),
+                    ("shard-8/output.json", lambda data: dict(data, allocation=ids[0])),
+                    ("discover/output.json", lambda data: dict(data, events=data["events"][1:])),
+                    ("verify/request.json", lambda data: dict(data, seed=18))):
+                    target=evidence/filename
+                    original=target.read_bytes()
+                    self.write(target, transform(json.loads(original)))
+                    with self.subTest(filename=filename), self.assertRaises(ValueError):
+                        validate()
+                    target.write_bytes(original)
+                cleanup.assert_called_once()
+            with patch.object(admission, "registry_directory", return_value=registry):
+                marker=f"Verification completed with 8 worker(s). Evidence: {run}"
+                self.assertEqual(local_verification.evidence_directory(marker, checkout, exact_workers=8)[0], run)
+                for log, exact in ((marker, None), (marker+"\n"+marker, 8),
+                                   (marker.replace("8 worker","4 worker"), 8)):
+                    with self.assertRaises(ValueError):
+                        local_verification.evidence_directory(log, checkout, exact_workers=exact)

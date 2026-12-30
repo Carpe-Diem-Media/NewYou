@@ -3,11 +3,14 @@
 from collections import defaultdict, deque
 from contextlib import contextmanager
 import fcntl
+import hashlib
 import json
+import math
 import os
 from pathlib import Path
 import pwd
 import re
+import subprocess
 from socket import gethostname
 import stat
 import time
@@ -24,6 +27,26 @@ MAX_MEMORY_SPREAD = 1536 * MIB
 MAX_WORKLOAD_SPREAD = 512 * MIB
 MAX_INTERACTIVE_SPREAD = 1024 * MIB
 PSI_LIMITS = {"cpu": ("some", 1.0), "memory": ("full", 0.10), "io": ("full", 0.50)}
+
+# Explicit eight-worker qualification only.  The immutable upstream source
+# must also be published as the reviewed 1.4.0 release before installation.
+EIGHT_VERSION = "1.4.0"
+EIGHT_RELEASE = "da319b73fb19bb43d2b70e63ff35fda7795f1a07"
+EIGHT_SHA256 = "0b9c7971fa488032dfecaf9de2c3a63dc89f4d3b802019b5fadaa98a5e5dc3b8"
+EXACT_EIGHT = "exact-eight"
+EIGHT_PORTS = (55680, 55681, 55682, 55683, 55684, 55685, 55686, 55687)
+EIGHT_MIN_AVAILABLE = 19 * 1024 ** 3
+EIGHT_WITNESS_WAIT_SECONDS = 20
+PROTECTED_PORTS = frozenset((5432, 55432, 55433, 55438, *range(4220, 4241)))
+ALLOCATION = re.compile(r"[0-9a-f]{32}")
+
+
+def eight_pin():
+    return dict(version=EIGHT_VERSION, release=EIGHT_RELEASE, sha256=EIGHT_SHA256)
+
+
+def eight_profile():
+    return dict(name=EXACT_EIGHT, workers=8, schedulers=2, ports=list(EIGHT_PORTS))
 
 
 class AdmissionError(ValueError):
@@ -245,13 +268,352 @@ def process_identity(pid):
     return [boot, pid, process_stat(pid)[19]]
 
 
-def bind_launch(fd, source, seed, deep, first, immediate, *, four_or_two=False):
+def bind_launch(fd, source, seed, deep, first, immediate, *, four_or_two=False,
+                exact_workers=None, witness=None, engine_pin=None, checkout=None):
     record = dict(fd=fd, handoff=process_identity(os.getpid()), source=source, seed=seed,
                   deep=deep, first=first, immediate=immediate, four_or_two=four_or_two)
+    if engine_pin is not None:
+        record["engine_pin"] = engine_pin
+    if exact_workers is not None:
+        if type(exact_workers) is not int or exact_workers != 8 or four_or_two or engine_pin != eight_pin():
+            raise AdmissionError("invalid exact-eight launch selection")
+        checkout = Path(checkout)
+        if not checkout.is_absolute() or checkout.resolve() != checkout:
+            raise AdmissionError("exact-eight checkout path is not canonical")
+        record.update(exact_workers=8, eight_witness=str(witness_path(witness)), checkout=str(checkout))
+    elif witness is not None:
+        raise AdmissionError("observation witness requires an explicit exact-eight profile")
     payload = json.dumps(record).encode()
     if os.pwrite(fd, payload, 0) != len(payload):
         raise AdmissionError("could not bind parallel preflight to DevCore")
     os.ftruncate(fd, len(payload))
+
+
+
+def request_profile(request):
+    """An old request has no profile; an explicit/malformed profile is not old."""
+    if "execution_profile" not in request:
+        return None
+    value = request["execution_profile"]
+    if (type(value) is not dict or value != eight_profile()
+            or type(value.get("workers")) is not int
+            or type(value.get("schedulers")) is not int
+            or type(value.get("ports")) is not list
+            or any(type(port) is not int for port in value["ports"])):
+        raise AdmissionError("unrecognized or malformed exact verification profile")
+    return EXACT_EIGHT
+
+
+def registry_directory():
+    return Path(pwd.getpwuid(os.getuid()).pw_dir).resolve() / ".local/state/devcore-verification-v1"
+
+
+def private_path(path, *, directory=False):
+    """Read only canonical, private, locally owned evidence, never a link."""
+    info = path.lstat()
+    valid_type = stat.S_ISDIR(info.st_mode) if directory else stat.S_ISREG(info.st_mode) and info.st_nlink == 1
+    if not valid_type or path.resolve() != path or info.st_uid != os.getuid() or info.st_mode & 0o077:
+        raise AdmissionError("verification evidence is not private and owned")
+    return info
+
+
+def private_json(path):
+    private_path(path)
+    def unique(pairs):
+        result = dict(pairs)
+        if len(result) != len(pairs):
+            raise AdmissionError("duplicate field in verification evidence")
+        return result
+    return json.loads(path.read_text(), object_pairs_hook=unique)
+
+
+def eight_allocations(record, *, source, generation, seed, deep, creation=None):
+    """Exact profile, ordered ports and complete unique allocation identity."""
+    if (type(source) is not dict or set(source) != {"head", "tree"}
+            or any(not isinstance(sha, str) or not re.fullmatch(r"[0-9a-f]{40}", sha) for sha in source.values())
+            or record.get("profile") != EXACT_EIGHT or record.get("source") != source
+            or record.get("generation") != generation or not ALLOCATION.fullmatch(generation or "")
+            or type(record.get("seed")) is not int or record["seed"] != seed
+            or type(record.get("deep")) is not bool or record["deep"] is not deep
+            or type(record.get("schedulers")) is not int or record["schedulers"] != 2):
+        raise AdmissionError("exact-eight candidate, seed, deep or scheduler binding differs")
+    rows = record.get("allocations")
+    if type(rows) is not list or len(rows) != 8 or any(type(row) is not dict for row in rows):
+        raise AdmissionError("exact-eight requires exactly eight allocations")
+    if (tuple(row.get("port") for row in rows) != EIGHT_PORTS
+            or any(type(row["port"]) is not int or row["port"] in PROTECTED_PORTS
+                   or not ALLOCATION.fullmatch(row.get("identity") or "")
+                   or row.get("name") != f"dc-verify-{generation}-{row['port']}"
+                   for row in rows)
+            or len({row["identity"] for row in rows}) != 8):
+        raise AdmissionError("exact-eight allocation identities or ports differ")
+    if creation is not None:
+        if any(row.get("creation") != creation for row in rows):
+            raise AdmissionError("exact-eight allocation lifecycle differs")
+        if creation == "not-submitted":
+            if any(row.get("id") is not None for row in rows):
+                raise AdmissionError("exact-eight allocation was prematurely created")
+        elif (any(not re.fullmatch(r"[0-9a-f]{64}", row.get("id") or "") for row in rows)
+              or len({row["id"] for row in rows}) != 8):
+            raise AdmissionError("exact-eight container identities missing or duplicated")
+    return rows
+
+
+def exact_run(request, *, state=None, creation=None):
+    if request_profile(request) != EXACT_EIGHT:
+        raise AdmissionError("explicit exact-eight request required")
+    generation = request["generation"]
+    run = registry_directory() / f"run-{generation}"
+    evidence = Path(request["evidence"])
+    if not ALLOCATION.fullmatch(generation or "") or evidence != run / "evidence":
+        raise AdmissionError("unexpected exact-eight evidence directory")
+    for path in (registry_directory(), run, evidence):
+        private_path(path, directory=True)
+    record = private_json(run / "state.json")
+    if state is not None and record.get("state") != state:
+        raise AdmissionError("unexpected exact-eight execution phase")
+    rows = eight_allocations(record, source=request["source"], generation=generation,
+                             seed=request["seed"], deep=request["deep"], creation=creation)
+    return run, record, rows
+
+
+def require_eight_times(rows, field):
+    if (type(rows) is not list or len(rows) != WINDOW_SECONDS // SAMPLE_SECONDS + 1
+            or any(type(row.get(field)) not in (int, float) or not math.isfinite(row[field]) for row in rows)
+            or any(not 0 < b[field] - a[field] <= 2 * SAMPLE_SECONDS for a, b in zip(rows, rows[1:]))):
+        raise AdmissionError("exact-eight observation sample cadence differs")
+
+
+def check_eight_window(samples, first=None, launch=None):
+    """Keep the existing PSS/PSI gates and apply higher exact-profile headroom."""
+    require_eight_times(samples, "at")
+    check_window(samples)
+    reference = samples[0] if launch is None else launch
+    original = samples[0] if first is None else first
+    if launch is not None:
+        if not 0 <= samples[0]["at"] - launch["at"] <= SAMPLE_SECONDS:
+            raise AdmissionError("exact-eight concurrent screen did not start with the launch")
+        check_change(original, launch, samples[0])
+    for row in samples:
+        check_resources(original, row)
+        if row["available_bytes"] < EIGHT_MIN_AVAILABLE or row["swap_out_bytes"] != reference["swap_out_bytes"]:
+            raise AdmissionError("exact-eight requires 19 GiB available and zero swap-out across its screen")
+
+
+def check_eight_immediate(first, last, current):
+    check_change(first, last, current)
+    if current["available_bytes"] < EIGHT_MIN_AVAILABLE:
+        raise AdmissionError("exact-eight requires at least 19 GiB available")
+
+
+def witness_path(path):
+    if (not path.is_absolute() or not re.fullmatch(r"exact-eight-launch-[0-9a-f]{32}\.json", path.name)
+            or path.resolve() != path):
+        raise AdmissionError("invalid exact-eight observation evidence path")
+    private_path(path.parent, directory=True)
+    return path
+
+
+def save_private_observation(path, value):
+    """Publish a single immutable, private observation, never partial JSON."""
+    private_path(path.parent, directory=True)
+    if path.exists() or path.is_symlink():
+        raise AdmissionError("exact-eight observation already published")
+    pending = path.with_suffix(".tmp")
+    fd = os.open(pending, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    try:
+        with os.fdopen(fd, "w") as output:
+            json.dump(value, output, sort_keys=True)
+            output.write("\n")
+            output.flush()
+            os.fsync(output.fileno())
+        pending.replace(path)
+        directory = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            os.fsync(directory)
+        finally:
+            os.close(directory)
+    finally:
+        pending.unlink(missing_ok=True)
+
+
+
+def save_eight_witness(path, value):
+    save_private_observation(witness_path(path), value)
+
+
+def engine_generation(engine, source, seed, deep):
+    """Find the sole live generation belonging to the exact launched process."""
+    registry = registry_directory()
+    private_path(registry, directory=True)
+    matches = []
+    for run in registry.iterdir():
+        if not re.fullmatch(r"run-[0-9a-f]{32}", run.name):
+            continue
+        private_path(run, directory=True)
+        try:
+            record = private_json(run / "state.json")
+        except FileNotFoundError:
+            if list(run.iterdir()):
+                raise AdmissionError("incomplete verification registry row")
+            continue
+        if record.get("owner") == engine:
+            if (record.get("source") != source or record.get("profile") != EXACT_EIGHT
+                    or record.get("generation") != run.name.removeprefix("run-")
+                    or type(record.get("seed")) is not int or record["seed"] != seed
+                    or type(record.get("deep")) is not bool or record["deep"] is not deep
+                    or record.get("state") not in ("planned", "waiting", "admitted", "preparing")):
+                raise AdmissionError("exact-eight engine generation differs")
+            matches.append(record["generation"])
+    if len(matches) != 1:
+        raise AdmissionError("could not bind exact-eight observer to one active generation")
+    return matches[0]
+
+
+def observe_eight_engine(process, path, source, seed, deep, first, launch):
+    """One concurrent consumer screen while the pinned engine screens itself."""
+    samples = []
+    handoff = process_identity(os.getpid())
+    engine = None
+    proof = dict(source=source, seed=seed, deep=deep, execution_profile=eight_profile(),
+                 engine_pin=eight_pin(), handoff=handoff, launch=launch, first=first)
+    try:
+        engine = process_identity(process.pid)
+        proof["engine"] = engine
+        started = None
+        for offset in range(0, WINDOW_SECONDS + 1, SAMPLE_SECONDS):
+            if process.poll() is not None:
+                raise AdmissionError("exact-eight engine exited before the concurrent screen completed")
+            if started is not None:
+                time.sleep(max(0, started + offset - time.monotonic()))
+            if process.poll() is not None:
+                raise AdmissionError("exact-eight engine exited before the concurrent screen completed")
+            current = sample()
+            samples.append(current)
+            if started is None:
+                started = current["at"]
+                if not 0 <= started - launch["at"] <= SAMPLE_SECONDS:
+                    raise AdmissionError("exact-eight concurrent screen did not start with the launch")
+                check_change(first, launch, current)
+            check_resources(first, current)
+            if current["available_bytes"] < EIGHT_MIN_AVAILABLE or current["swap_out_bytes"] != launch["swap_out_bytes"]:
+                raise CapacityDeferred("exact-eight concurrent screen lost memory headroom or observed swap-out")
+        check_eight_window(samples, first, launch)
+        immediate = recheck(samples, original_first=first)
+        check_eight_immediate(first, samples[-1], immediate)
+        if process.poll() is not None or process_identity(process.pid) != engine:
+            raise AdmissionError("exact-eight engine exited or changed before acknowledgement")
+        generation = engine_generation(engine, source, seed, deep)
+        proof.update(status="accepted", samples=samples, immediate=immediate, generation=generation)
+        save_eight_witness(path, proof)
+        return proof
+    except (AdmissionError, OSError, ValueError, KeyError, TypeError, KeyboardInterrupt) as error:
+        proof.update(status="deferred", samples=samples, reason=str(error) if isinstance(error, ValueError)
+                     else type(error).__name__)
+        if not path.exists() and not path.is_symlink():
+            save_eight_witness(path, proof)
+        raise
+
+
+def validate_engine_screen(run, record, witness):
+    """Replay both retained observation windows without inventing freshness."""
+    samples = witness["samples"]
+    check_eight_window(samples, witness["first"], witness["launch"])
+    check_execution_start(witness["first"], samples[-1], witness["immediate"])
+    check_eight_immediate(witness["first"], samples[-1], witness["immediate"])
+    engine_window = private_json(run / "exact-profile-preflight.json")
+    observations = engine_window["samples"]
+    require_eight_times(observations, "observed_at")
+    if (engine_window.get("profile") != EXACT_EIGHT or engine_window.get("requested") != 8
+            or len(observations) != 25
+            or observations[-1]["observed_at"] - observations[0]["observed_at"] < WINDOW_SECONDS - 0.1
+            or abs(samples[0]["at"] - observations[0]["observed_at"]) > SAMPLE_SECONDS
+            or abs(samples[-1]["at"] - observations[-1]["observed_at"]) > SAMPLE_SECONDS
+            or any(x["swap_out"] != witness["launch"]["swap_out_bytes"]
+                   or x["available"] < EIGHT_MIN_AVAILABLE or x["cpus"] < 18 for x in observations)):
+        raise AdmissionError("engine and consumer exact-eight screens do not overlap with stable capacity")
+    before = private_json(run / "evidence" / "exact-profile-before-execution.json")
+    if (before.get("profile") != EXACT_EIGHT or before.get("requested") != 8
+            or before.get("generation") != record["generation"] or before.get("phase") != "before-execution"
+            or before.get("accepted") is not True or before.get("admitted") != record.get("admission")):
+        raise AdmissionError("exact-eight before-execution capacity recheck is missing")
+
+
+def handoff_directory(checkout):
+    directory = Path(subprocess.check_output(
+        ["git", "-C", checkout, "rev-parse", "--path-format=absolute", "--git-path", "agent-handoff"],
+        text=True, timeout=10).strip())
+    if not directory.is_absolute() or directory.resolve() != directory:
+        raise AdmissionError("exact-eight handoff evidence directory differs")
+    private_path(directory, directory=True)
+    return directory
+
+
+def verify_eight_witness(approval, request, engine, *, lease_identity, ownership_check, current=None):
+    """Bind both real 120s screens and reject stale/failed observer evidence."""
+    run, record, _ = exact_run(request, state="preparing", creation="not-submitted")
+    if (approval.get("exact_workers") != 8 or type(approval.get("exact_workers")) is not int
+            or approval.get("engine_pin") != eight_pin() or approval.get("four_or_two")
+            or record.get("owner") != engine or record.get("checkout") != approval.get("checkout")):
+        raise AdmissionError("exact-eight profile, engine or lease binding differs")
+    path = witness_path(Path(approval["eight_witness"]))
+    if path.parent != handoff_directory(record["checkout"]):
+        raise AdmissionError("exact-eight witness is outside the owning handoff")
+    deadline = time.monotonic() + EIGHT_WITNESS_WAIT_SECONDS
+    while True:
+        try:
+            witness = private_json(path)
+            break
+        except FileNotFoundError:
+            if time.monotonic() >= deadline:
+                raise CapacityDeferred("exact-eight concurrent screen acknowledgement timed out")
+            time.sleep(0.1)
+    expected = dict(source=request["source"], generation=request["generation"], seed=request["seed"],
+                    deep=request["deep"], execution_profile=eight_profile(), engine_pin=eight_pin(),
+                    engine=engine, handoff=approval["handoff"], first=approval["first"],
+                    launch=approval["immediate"])
+    if witness.get("status") != "accepted":
+        raise CapacityDeferred("exact-eight concurrent screen did not pass")
+    if any(type(witness.get(k)) is not type(v) or witness[k] != v for k, v in expected.items()):
+        raise AdmissionError("exact-eight observer belongs to another invocation")
+    validate_engine_screen(run, record, witness)
+    ownership_check()
+    now = sample() if current is None else current
+    check_execution_start(approval["first"], witness["immediate"], now)
+    check_eight_immediate(approval["first"], witness["immediate"], now)
+    ownership_check()
+    save_private_observation(run / "evidence" / "newyou-exact-eight-start.json",
+                             dict(generation=request["generation"], source=request["source"],
+                                  seed=request["seed"], deep=request["deep"],
+                                  execution_profile=eight_profile(), engine_pin=eight_pin(),
+                                  handoff=approval["handoff"], engine=engine, fd=approval["fd"],
+                                  lease_identity=lease_identity, observed=now,
+                                  witness_sha256=hashlib.sha256(path.read_bytes()).hexdigest()))
+    return witness
+
+
+def completed_eight_witness(path, run, record):
+    """Re-read the accepted observer and the actual adapter execution-start sample."""
+    path = witness_path(path)
+    witness = private_json(path)
+    expected = dict(generation=record["generation"], source=record["source"], seed=record["seed"],
+                    deep=record["deep"], execution_profile=eight_profile(), engine_pin=eight_pin(),
+                    engine=record["owner"])
+    if (witness.get("status") != "accepted"
+            or any(type(witness.get(k)) is not type(v) or witness[k] != v for k, v in expected.items())):
+        raise AdmissionError("retained exact-eight observer is stale")
+    validate_engine_screen(run, record, witness)
+    start = private_json(run / "evidence" / "newyou-exact-eight-start.json")
+    expected.update(handoff=witness["handoff"],
+                    witness_sha256=hashlib.sha256(path.read_bytes()).hexdigest())
+    if (any(type(start.get(k)) is not type(v) or start[k] != v for k, v in expected.items())
+            or type(start.get("fd")) is not int or start["fd"] < 3
+            or type(start.get("lease_identity")) is not list or len(start["lease_identity"]) != 2
+            or any(type(n) is not int or n < 0 for n in start["lease_identity"])):
+        raise AdmissionError("retained exact-eight execution-start identity differs")
+    check_execution_start(witness["first"], witness["immediate"], start["observed"])
+    check_eight_immediate(witness["first"], witness["immediate"], start["observed"])
+    return witness
 
 
 class CapacityDeferred(AdmissionError):
@@ -265,12 +627,25 @@ def authorize_execution_start(request):
         with lock.open() as descriptor:
             approval = json.load(descriptor)
             engine = os.getppid()
-            handoff = int(process_stat(engine)[1])
+            engine_identity = process_identity(engine)
             inherited = Path(f"/proc/{engine}/fd/{approval['fd']}")
-            if (approval["handoff"] != process_identity(handoff)
-                    or not os.path.samestat(os.fstat(descriptor.fileno()), inherited.stat())
-                    or any(approval[key] != request[key] for key in ("source", "seed", "deep"))):
-                raise AdmissionError("parallel preflight does not belong to this invocation")
+            def ownership_check():
+                handoff = int(process_stat(engine)[1])
+                if (os.getppid() != engine or process_identity(engine) != engine_identity
+                        or approval["handoff"] != process_identity(handoff)
+                        or not os.path.samestat(os.fstat(descriptor.fileno()), inherited.stat())
+                        or any(approval[key] != request[key] for key in ("source", "seed", "deep"))):
+                    raise AdmissionError("parallel preflight does not belong to this invocation")
+            ownership_check()
+            profile = request_profile(request)
+            if profile == EXACT_EIGHT:
+                lock_info = os.fstat(descriptor.fileno())
+                verify_eight_witness(approval, request, engine_identity,
+                                     lease_identity=[lock_info.st_dev, lock_info.st_ino],
+                                     ownership_check=ownership_check)
+                return
+            if approval.get("exact_workers") is not None:
+                raise AdmissionError("exact-eight launch cannot admit an ordinary profile")
             if approval["four_or_two"]:
                 # DevCore treats --workers as a ceiling. Inspect the actual reservation
                 # during describe, before cache preparation or database creation.
@@ -284,6 +659,6 @@ def authorize_execution_start(request):
                     raise CapacityDeferred("parallel verification deferred: fewer than two workers available")
     except AdmissionError:
         raise
-    except (OSError, ValueError, TypeError, KeyError, IndexError) as exc:
+    except (OSError, ValueError, TypeError, KeyError, IndexError, subprocess.SubprocessError) as exc:
         raise AdmissionError("parallel verification requires a bound canonical handoff preflight") from exc
     check_execution_start(approval["first"], approval["immediate"], sample())

@@ -66,11 +66,65 @@ For a separately owner-approved qualification run on `jc-kubuntu`, add `--four-o
 
 For rollout evidence record the actual worker count from the receipt. Compare three passing serial and parallel pairs with matching head, base, tree, seed, toolchain, cache and workstation conditions. Demonstrate both allocations, deferral and safe contention with another agent before independent cutover review.
 
+### Explicit exact-eight qualification
+
+WELL-562 adds a separately reviewed, owner-approved **exact eight or defer**
+profile on `jc-kubuntu`. The coordinated full-verification lease from
+WELL-566 and the approved upstream release/install/rollback are hard
+prerequisites for publication and execution. Source preparation, the earlier
+private lab, or a merged upstream commit alone does not authorize activation.
+
+```sh
+python3 .agents/skills/code-change-verification/scripts/handoff.py local \
+  --verification parallel --approve-parallel --exact-workers 8 \
+  --focused 'python3 -m unittest tests.test_devcore_verification'
+```
+
+Do not combine this with `--workers`, `--four-or-two` or a disposable
+serial port. It uses the same canonical handoff and lease (not another
+runner), exactly eight two-scheduler workers and the ordered explicit
+loopback pool 55680–55687. No extension of the 55434–55437 pool is allowed;
+55438, 5432, 55432, 55433 and managed ports stay protected even when unbound.
+The runtime identity, database marker, cleanup and independent ExUnit
+inventory requirements remain unchanged.
+
+The consumer retains the pre-focus 120-second screen, planned aged refresh
+and immediate recheck. Eight additionally requires at least 19 GiB
+throughout the screen, zero swap-out within each fresh screen (including
+the launch gap), and the existing cumulative budget and PSS/PSI bounds.
+DevCore 1.4.0 takes its own 120-second effective-capacity observation
+before adapter description. The handoff takes one real overlapping
+consumer observation on the **same** lease while that engine screen
+runs, not a second engine request. It binds the immutable witness to
+the exact engine PID/birth, generation, profile, source, seed and deep
+selection. The adapter before cache or database work acknowledges both
+overlapping screens, checks the actual eight ordered unused allocations,
+and checks a fresh consumer sample at most five seconds old. A failed,
+late, missing, stale or mismatched witness blocks preparation and does
+not retry or fall back. This preserves both safety screens; account for
+the additional engine-screen time when comparing end-to-end throughput.
+
+The eight receipt revalidates all 8 real allocations, exact source/base,
+seed, deep, independently discovered test identities, each executed shard,
+request/response and resource-screen binding, and actual cleanup under
+the same original lease. Immutable evidence and observation hashes are
+retained for exact preview/finish. This is not a separate native CI gate,
+a cache of test results, or authority to claim a prior private lab run
+as canonical. A missing or changed receipt defers the handoff.
+
+The explicit profile is not a default change. Qualification compares
+matched warm four and eight on identical application tree/base, runtime,
+seed, scope and independently verified cache inputs; measure end-to-end
+wall time including every screen, observed agent co-existence, unique
+coverage, contention and cleanup before deciding daily usage.
+
 Before focused checks or DevCore preparation, the handoff samples host resources for 120 seconds. It requires at least 7 GiB effective available memory, a stable workload and pressure, and at most 16 MiB of host swap-out. Effective memory uses the smallest headroom reported by the host and the calling cgroup's memory limits and high thresholds, including its ancestors. Three consecutive intervals with swap-out also defer execution. On `jc-kubuntu` only, the workload spread limit is 1 GiB each for aggregate agent and browser PSS; every other host retains 512 MiB for those groups. BEAM PSS remains limited to 512 MiB everywhere. The same host-specific limits apply during the preflight window and both point-to-point launch rechecks. Before the first DevCore request, if the last pre-focus window sample is more than 60 seconds old (half of the 120-second window), the handoff takes one fresh full window under the same lease. Focused commands are not re-executed. Both windows and the measured age remain in private evidence, and the cumulative hard swap-out budget still starts at the original first sample. Any swap-out or counter rollback across the unsampled focused gap defers the invocation. A long focused stage is the reason for this planned freshness refresh, not a failed pressure check: a failed first or refreshed window or final recheck defers without an engine request or another observation. The handoff records the actual aggregate sample when a final recheck rejects it. The handoff rechecks conditions before launching DevCore and limits admission waiting to one second. After admission, the adapter verifies the launch binding, a sample at most five seconds old, and current pressure before cache preparation or database startup. A busy lock, expired preflight, or unsuitable conditions defer the invocation. Private preflight evidence is saved in the worktree's handoff directory. Diagnose any deferral or failure before explicitly selecting another invocation.
 
 DevCore owns disposable PostgreSQL, cache compatibility, scheduling and cleanup. Its 1 GiB runtime swap-out guard, 2 GiB runtime memory floor and aggregate four-worker limit continue to apply. The NewYou adapter owns independent ExUnit coverage, migrations, static checks and applicable deep checks. The handoff verifies the candidate, evidence and cleanup before writing the canonical receipt.
 
-The reviewed DevCore release is 1.3.1 at `41765e14e55a37fea8d4ed2d0c52034f698df84d`. The approved executable SHA-256 is `7ec4597f8f4ddbc1c82a17f8bea43c8c71d97fae86931ee3b8d51b50e2009406`. A missing, incompatible or shadowed executable blocks parallel verification. Install the reviewed release through the centrally governed DevCore installer.
+The legacy reviewed DevCore release is 1.3.1 at `41765e14e55a37fea8d4ed2d0c52034f698df84d`, executable SHA-256 `7ec4597f8f4ddbc1c82a17f8bea43c8c71d97fae86931ee3b8d51b50e2009406`. The separate exact-eight 1.4.0 pin is the landed upstream source `da319b73fb19bb43d2b70e63ff35fda7795f1a07`, executable SHA-256 `0b9c7971fa488032dfecaf9de2c3a63dc89f4d3b802019b5fadaa98a5e5dc3b8`. That artifact must be separately published, its release identity and bytes verified, and its installation authorized; these source pins do not themselves publish or install it. The consumer recognizes only these exact version/byte/source identities. The old release remains eligible for ordinary profiles, but it cannot start exact eight even if old stock is installed. Normal 1/2/4 receipts record whichever approved executable actually ran. A missing, incompatible, changed or shadowed executable blocks before focused verification.
+
+Before an authorized downgrade/upgrade, quiesce and acquire the shared full-verification lease, finish and preserve any live receipt consumers, and use the upstream reviewed `verify --archive-clean-profiles` procedure to recheck independently clean extended records, all owned resources, complete retained manifests and the shared compatibility marker. Keep the canonical registry; never move an active or quarantined row, edit its evidence or clear the marker manually. An older executable is refused while the marker or any extended live row remains. Then follow the separately authorized, digest-verified central installer/rollback; verify the resulting installed pin. No implicit new default, install, fallback binary or alternate verification registry.
 
 For explicit serial rollback, select `--verification serial` and omit `--approve-parallel`, `--four-or-two` and `--workers`. Keep using the normal DevCore TEST profile for focused development. Hosted CI retains its independent evidence rules.
 

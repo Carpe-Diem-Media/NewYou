@@ -2,6 +2,7 @@
 
 from collections import Counter
 from contextlib import contextmanager
+from dataclasses import dataclass
 import hashlib
 import json
 import os
@@ -9,6 +10,7 @@ import platform
 from pathlib import Path
 import re
 import shutil
+import socket
 import stat
 import subprocess
 import sys
@@ -30,24 +32,94 @@ DATABASE = "new_you_test"
 ALLOCATION = re.compile("[0-9a-f]{32}")
 
 
-def executable():
+@dataclass(frozen=True)
+class EngineSelection:
+    path: str
+    pin: dict
+
+
+def legacy_pin():
+    return dict(version=VERSION, release=RELEASE, sha256=SHA256)
+
+
+def reviewed_pin(pin):
+    ci.require(type(pin) is dict and pin in (legacy_pin(), parallel_admission.eight_pin())
+               and all(type(value) is str for value in pin.values()),
+               "unreviewed DevCore release identity")
+    return pin
+
+
+def require_legacy_compatible():
+    # The older parser cannot safely consume extended records.  Do not begin
+    # focused work on it while the upstream rollback barrier remains.
+    registry = parallel_admission.registry_directory()
+    marker = registry / "exact-profile-reservations.json"
+    try:
+        marker.lstat()
+    except FileNotFoundError:
+        pass
+    else:
+        raise ValueError("archive independently clean exact profiles before using legacy DevCore")
+    try:
+        registry.lstat()
+    except FileNotFoundError:
+        return
+    parallel_admission.private_path(registry, directory=True)
+    for run in registry.iterdir():
+        if not re.fullmatch(r"run-[0-9a-f]{32}", run.name):
+            continue
+        parallel_admission.private_path(run, directory=True)
+        try:
+            row = parallel_admission.private_json(run / "state.json")
+        except FileNotFoundError:
+            ci.require(not list(run.iterdir()), "incomplete verification registry row")
+            continue
+        ci.require(row.get("profile") is None and all(type(a.get("port")) is int and a["port"] in PORTS
+                   for a in row["allocations"]), "extended live verification records cannot use legacy DevCore")
+
+
+def select_executable(*, exact_workers=None):
+    ci.require(exact_workers is None or (type(exact_workers) is int and exact_workers == 8),
+               "unsupported exact DevCore profile")
     path = shutil.which("devcore-project")
-    ci.require(path is not None and Path(path).resolve() == Path.home() / ".local/bin/devcore-project",
+    target = Path.home().resolve() / ".local/bin/devcore-project"
+    ci.require(path is not None and Path(path).absolute() == target and target.resolve() == target,
                "reviewed user-local DevCore is missing or shadowed")
-    with open(path, "rb") as handle:
-        ci.require(hashlib.file_digest(handle, "sha256").hexdigest() == SHA256,
-                   f"installed DevCore digest differs from reviewed v{VERSION}")
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(fd, "rb") as handle:
+        info = os.fstat(handle.fileno())
+        ci.require(stat.S_ISREG(info.st_mode) and info.st_uid == os.getuid()
+                   and info.st_nlink == 1 and info.st_mode & 0o022 == 0,
+                   "installed DevCore executable is not privately controlled")
+        digest = hashlib.file_digest(handle, "sha256").hexdigest()
+    pins = (legacy_pin(), parallel_admission.eight_pin())
+    pin = next((value for value in pins if digest == value["sha256"]), None)
+    ci.require(pin is not None, "installed DevCore digest differs from reviewed releases")
+    ci.require(exact_workers is None or pin == parallel_admission.eight_pin(),
+               "exact-eight requires reviewed DevCore 1.4.0; legacy cannot admit eight")
     version = subprocess.check_output([path, "--version"], text=True, timeout=10)
-    ci.require(version.strip() == f"devcore-project {VERSION}", "required DevCore version is unavailable")
+    ci.require(version.strip() == f"devcore-project {pin['version']}", "required DevCore version is unavailable")
     help_text = subprocess.check_output([path, "verify", "--help"], text=True, timeout=10)
     ci.require(help_text.startswith("usage: devcore-project verify "), "required DevCore capability is unavailable")
-    return path
+    if pin == parallel_admission.eight_pin():
+        ci.require("--exact-workers {8}" in help_text, "reviewed exact-eight capability is unavailable")
+    else:
+        require_legacy_compatible()
+    return EngineSelection(path, pin)
 
 
-def database_environment(allocation):
+def executable():
+    """Compatibility helper for existing install checks."""
+    return select_executable().path
+
+
+def database_environment(allocation, *, port=None):
+    ci.require(port is None or (type(port) is int and port in parallel_admission.EIGHT_PORTS),
+               "unapproved exact-eight disposable database port")
     value = {name: os.environ.get("DEVCORE_VERIFY_DB_" + name)
              for name in ("HOST", "PORT", "ROLE", "NAME", "PASSWORD", "ID")}
-    ci.require(value["HOST"] == "127.0.0.1" and value["PORT"] in set(map(str, PORTS))
+    allowed_ports = set(map(str, PORTS)) if port is None else {str(port)}
+    ci.require(value["HOST"] == "127.0.0.1" and value["PORT"] in allowed_ports
                and value["ROLE"] == value["NAME"] == DATABASE and value["PASSWORD"]
                and value["ID"] == allocation and ALLOCATION.fullmatch(allocation or ""),
                "invalid DevCore disposable database allocation")
@@ -56,24 +128,33 @@ def database_environment(allocation):
                       TEST_DATABASE_PASSWORD=value["PASSWORD"], NEWYOU_DISPOSABLE_TEST_ID=allocation)
 
 
-def response(evidence, phase):
+def response(evidence, phase, *, exact=False):
+    if exact:
+        parallel_admission.private_path(evidence / phase, directory=True)
+        return parallel_admission.private_json(evidence / phase / "output.json")
     return json.loads((evidence / phase / "output.json").read_text())
 
 
-def verify_inventory(discovery, shards, allocations, units, results, source, generation, seed):
+def verify_inventory(discovery, shards, allocations, units, results, source, generation, seed, *,
+                     exact=False, deep=None):
     expected, _, _ = ci.observe(discovery, "discover", seed)
+    counts = (8,) if exact else (1, 2, 4)
     ci.require({identity[0] for identity in expected} == set(units)
                and Counter(file for files in shards for file in files) == Counter(units.keys())
                and len(shards) == len(allocations) == len(results)
-               and len(shards) in (1, 2, 4) and all(shards)
-               and len(set(allocations)) == len(allocations), "incorrect local inventory or allocation")
+               and len(shards) in counts and all(shards)
+               and len(set(allocations)) == len(allocations)
+               and (not exact or all(ALLOCATION.fullmatch(a or "") for a in allocations)),
+               "incorrect local inventory or allocation")
     observed = Counter()
     timings = {}
     for index, (files, allocation, result) in enumerate(zip(shards, allocations, results), 1):
         binding = dict(protocol=PROTOCOL, source=source, generation=generation, seed=seed,
                        shard=index, allocation=allocation, units=files, status="executed")
-        ci.require(all(result.get(key) == value for key, value in binding.items()),
-                   "stale or mismatched shard evidence")
+        if exact:
+            binding.update(execution_profile=parallel_admission.eight_profile(), deep=deep)
+        ci.require(all(result.get(key) == value and (not exact or type(result[key]) is type(value))
+                       for key, value in binding.items()), "stale or mismatched shard evidence")
         completed, durations, _ = ci.observe_shard(result["events"], seed, expected, files, index)
         observed.update(completed)
         timings.update({file: max(1, duration) for file, duration in durations.items()})
@@ -81,46 +162,243 @@ def verify_inventory(discovery, shards, allocations, units, results, source, gen
     return len(observed), timings
 
 
-def validate_receipt(record, verdict, source, base, seed, deep):
+def exact_immutable_allocations(rows):
+    return [{key: row[key] for key in ("identity", "id", "port", "name")} for row in rows]
+
+
+def exact_request(evidence, phase, expected, **fields):
+    parallel_admission.private_path(evidence / phase, directory=True)
+    request = parallel_admission.private_json(evidence / phase / "request.json")
+    expected = dict(expected, **fields)
+    ci.require(set(request) == set(expected) and all(type(request[k]) is type(v) and request[k] == v
+                                                     for k, v in expected.items()),
+               "exact-eight request binding is stale or incomplete")
+    ci.require(parallel_admission.request_profile(request) == parallel_admission.EXACT_EIGHT,
+               "exact-eight request profile differs")
+    return request
+
+
+def exact_eight_proof(run, record, verdict, source, base, seed, deep):
+    """Revalidate the retained independent coverage rather than trusting a count."""
+    evidence = run / "evidence"
+    parallel_admission.private_path(evidence, directory=True)
+    generation = record["generation"]
+    rows = parallel_admission.eight_allocations(record, source=source, generation=generation,
+                                                seed=seed, deep=deep, creation="absent")
+    ids = [row["identity"] for row in rows]
+    common = dict(protocol=PROTOCOL, source=source, generation=generation, seed=seed, deep=deep,
+                  execution_profile=parallel_admission.eight_profile())
+    request = dict(common, evidence=str(evidence))
+    exact_request(evidence, "describe", request)
+    description = response(evidence, "describe", exact=True)
+    ci.require(all(description.get(k) == v and type(description[k]) is type(v) for k, v in common.items()),
+               "exact-eight descriptor did not acknowledge the invocation")
+    ci.require(parallel_admission.request_profile(description) == parallel_admission.EXACT_EIGHT,
+               "exact-eight descriptor profile changed")
+    ci.require(record.get("cache") in ("hit", "cold", "miss"), "invalid exact-eight cache provenance")
+    if record["cache"] != "hit":
+        exact_request(evidence, "prepare", request)
+        prepared = response(evidence, "prepare", exact=True)
+        ci.require(all(prepared.get(k) == v and type(prepared[k]) is type(v)
+                       for k, v in dict(common, status="prepared").items()),
+                   "exact-eight preparation did not bind this invocation")
+    else:
+        ci.require(not (evidence / "prepare").exists() and not (evidence / "prepare").is_symlink(),
+                   "unexpected preparation evidence on an exact-eight cache hit")
+    exact_request(evidence, "discover", request, allocation=ids[0])
+    exact_request(evidence, "gates", request, allocation=ids[0])
+    discovery, gates = (response(evidence, phase, exact=True) for phase in ("discover", "gates"))
+    for proof, expected in ((discovery, dict(common, allocation=ids[0])),
+                            (gates, dict(common, allocation=ids[0], status="passed", base=base))):
+        ci.require(all(proof.get(k) == v and type(proof[k]) is type(v) for k, v in expected.items()),
+                   "exact-eight discovery or gate evidence differs")
+    plan = parallel_admission.private_json(evidence / "plan.json")
+    ci.require(plan.get("source") == source and len(plan.get("allocations", [])) == 8
+               and exact_immutable_allocations(plan["allocations"]) == exact_immutable_allocations(rows)
+               and all(a["creation"] == "verified" for a in plan["allocations"]),
+               "exact-eight plan does not bind every actual disposable database")
+    shards, units = plan["shards"], discovery["units"]
+    ci.require(type(shards) is list and len(shards) == 8 and all(type(shard) is list and shard for shard in shards)
+               and type(units) is dict and units and units == ci.fingerprint(set(units)),
+               "exact-eight plan coverage or exact source fingerprint differs")
+    results = []
+    for number, (shard, identity) in enumerate(zip(shards, ids), 1):
+        phase = f"shard-{number}"
+        exact_request(evidence, phase, request, shard=number, allocation=identity, units=shard)
+        results.append(response(evidence, phase, exact=True))
+    exact_request(evidence, "verify", request, units=units, shards=shards, allocations=ids)
+    count, durations = verify_inventory(discovery["events"], shards, ids, units, results,
+                                        source, generation, seed, exact=True, deep=deep)
+    ci.require(verdict.get("tests") == count and verdict.get("durations_us") == durations,
+               "exact-eight verdict differs from independent coverage")
+    for phase in ("before-execution", "post-describe", "before-databases"):
+        proof = parallel_admission.private_json(evidence / f"exact-profile-{phase}.json")
+        ci.require(proof.get("profile") == parallel_admission.EXACT_EIGHT and proof.get("requested") == 8
+                   and proof.get("generation") == generation and proof.get("phase") == phase
+                   and proof.get("accepted") is True and proof.get("admitted") == record.get("admission")
+                   and proof["current"]["available"] >= parallel_admission.EIGHT_MIN_AVAILABLE
+                   and proof["current"]["swap_out"] == record["admission"]["swap_out"],
+                   "exact-eight capacity recheck evidence differs")
+    return count
+
+
+def exact_eight_manifest(run, record, witness):
+    """Seal the bound retained coverage and admission bytes, not raw app logs."""
+    evidence = run / "evidence"
+    phases = ["describe", "discover", "gates", *(f"shard-{n}" for n in range(1, 9)), "verify"]
+    if record["cache"] != "hit":
+        phases.append("prepare")
+    paths = [run / "state.json", run / "exact-profile-preflight.json", evidence / "plan.json",
+             evidence / "newyou-exact-eight-start.json",
+             *(evidence / f"exact-profile-{name}.json" for name in
+               ("before-execution", "post-describe", "before-databases")),
+             *(evidence / phase / name for phase in phases for name in ("request.json", "output.json"))]
+    manifest = {}
+    for path in paths:
+        parallel_admission.private_path(path)
+        manifest[str(path.relative_to(run))] = hashlib.sha256(path.read_bytes()).hexdigest()
+    parallel_admission.private_path(Path(witness))
+    manifest["newyou-overlapping-observation"] = hashlib.sha256(Path(witness).read_bytes()).hexdigest()
+    return hashlib.sha256(json.dumps(manifest, sort_keys=True).encode()).hexdigest()
+
+
+def exact_physical_cleanup(run, record):
+    """Independently check actual disposable resources before returning a receipt."""
+    ci.require(not (run / "work").exists() and not (run / "work").is_symlink(),
+               "exact-eight private workspace remains")
+    def absent(selector):
+        output = subprocess.check_output(
+            ["docker", "--host", "unix:///var/run/docker.sock", "container", "ls", "-aq",
+             "--no-trunc", "--filter", selector], text=True, timeout=20)
+        ci.require(not output.strip(), "exact-eight Docker allocation remains")
+    generation = record["generation"]
+    absent(f"label=io.devcore.verify.generation={generation}")
+    probes = []
+    try:
+        for row in record["allocations"]:
+            absent(f"id={row['id']}")
+            absent(f"label=io.devcore.verify.allocation={row['identity']}")
+            absent(f"name=^/{row['name']}$")
+            probe = socket.socket()
+            probes.append(probe)
+            probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            probe.bind(("127.0.0.1", row["port"]))
+            probe.listen(1)
+    finally:
+        for probe in probes:
+            probe.close()
+
+
+def validate_receipt(record, verdict, source, base, seed, deep, *, pin=None, exact_workers=None,
+                     run=None, witness=None, verify_cleanup=True):
+    pin = reviewed_pin(legacy_pin() if pin is None else pin)
     ci.require(record.get("source") == source, "DevCore candidate differs from handoff")
     ci.require(record.get("state") == "completed" and record.get("cleanup") == "clean",
                "DevCore execution or cleanup incomplete")
     generation = record.get("generation", "")
     allocations = record.get("allocations", [])
-    ci.require(ALLOCATION.fullmatch(generation) and len(allocations) in (1, 2, 4)
-               and len({row["port"] for row in allocations}) == len(allocations)
-               and len({row["identity"] for row in allocations}) == len(allocations)
-               and len({row["id"] for row in allocations}) == len(allocations)
-               and all(row["port"] in PORTS and row["creation"] == "absent"
-                       and ALLOCATION.fullmatch(row["identity"])
-                       and re.fullmatch("[0-9a-f]{64}", row["id"]) for row in allocations),
-               "DevCore allocation evidence incomplete")
+    if exact_workers is not None:
+        ci.require(type(exact_workers) is int and exact_workers == 8 and pin == parallel_admission.eight_pin()
+                   and run is not None and witness is not None,
+                   "exact-eight receipt requires its reviewed release and retained evidence")
+        parallel_admission.eight_allocations(record, source=source, generation=generation, seed=seed,
+                                             deep=deep, creation="absent")
+    else:
+        ci.require(record.get("profile") is None and ALLOCATION.fullmatch(generation)
+                   and len(allocations) in (1, 2, 4)
+                   and len({row["port"] for row in allocations}) == len(allocations)
+                   and len({row["identity"] for row in allocations}) == len(allocations)
+                   and len({row["id"] for row in allocations}) == len(allocations)
+                   and all(type(row["port"]) is int and row["port"] in PORTS and row["creation"] == "absent"
+                           and ALLOCATION.fullmatch(row["identity"])
+                           and re.fullmatch("[0-9a-f]{64}", row["id"]) for row in allocations),
+                   "DevCore allocation evidence incomplete")
     expected = dict(protocol=PROTOCOL, status="complete", source=source, base=base,
                     generation=generation, seed=seed, deep=deep,
                     allocations=[row["identity"] for row in allocations])
-    ci.require(all(verdict.get(key) == value for key, value in expected.items())
+    if exact_workers == 8:
+        expected["execution_profile"] = parallel_admission.eight_profile()
+    ci.require(all(verdict.get(key) == value and type(verdict[key]) is type(value)
+                   for key, value in expected.items())
                and type(verdict.get("tests")) is int and verdict["tests"] > 0,
                "NewYou verification evidence missing or stale")
-    return {"generation": generation, "workers": len(allocations), "tests": verdict["tests"],
-            "seed": seed, "deep": deep, "devcore_release": RELEASE, "devcore_sha256": SHA256}
+    receipt = {"generation": generation, "workers": len(allocations), "tests": verdict["tests"],
+               "seed": seed, "deep": deep, "devcore_version": pin["version"],
+               "devcore_release": pin["release"], "devcore_sha256": pin["sha256"]}
+    if exact_workers == 8:
+        run = Path(run)
+        ci.require(run.name == f"run-{generation}" and parallel_admission.private_json(run / "state.json") == record,
+                   "exact-eight receipt registry identity differs")
+        ci.require(exact_eight_proof(run, record, verdict, source, base, seed, deep) == verdict["tests"],
+                   "exact-eight independent inventory differs")
+        parallel_admission.completed_eight_witness(Path(witness), run, record)
+        if verify_cleanup:
+            exact_physical_cleanup(run, record)
+        receipt.update(profile=parallel_admission.EXACT_EIGHT,
+                       exact_worker_ports=list(parallel_admission.EIGHT_PORTS),
+                       schedulers=2, witness=str(witness),
+                       witness_sha256=hashlib.sha256(Path(witness).read_bytes()).hexdigest(),
+                       verdict_sha256=hashlib.sha256((run / "evidence/verify/output.json").read_bytes()).hexdigest(),
+                       registry_sha256=hashlib.sha256((run / "state.json").read_bytes()).hexdigest(),
+                       proof_manifest_sha256=exact_eight_manifest(run, record, witness))
+    return receipt
 
 
-def evidence_directory(log, checkout):
-    matches = re.findall(r"(?m)^Verification completed with [124] worker\(s\)\. Evidence: (.+)$", log)
-    ci.require(len(matches) == 1, "DevCore did not report one completed execution")
-    run = Path(matches[0])
-    registry = Path.home().resolve() / REGISTRY
+def evidence_directory(log, checkout, *, exact_workers=None):
+    matches = re.findall(r"(?m)^Verification completed with ([0-9]+) worker\(s\)\. Evidence: (.+)$", log)
+    ci.require(len(matches) == 1 and int(matches[0][0]) in ((8,) if exact_workers == 8 else (1, 2, 4)),
+               "DevCore did not report one completed execution for the approved profile")
+    count, location = matches[0]
+    run = Path(location)
+    registry = parallel_admission.registry_directory()
     ci.require(run.parent == registry and run.resolve() == run and
                re.fullmatch("run-[0-9a-f]{32}", run.name), "unexpected DevCore evidence location")
-    for path in (run, run / "evidence", run / "state.json", run / "evidence/verify",
-                 run / "evidence/verify/output.json"):
-        info = path.lstat()
-        ci.require(not path.is_symlink() and info.st_uid == os.getuid()
-                   and info.st_mode & 0o077 == 0, "DevCore evidence is not private")
-    record = json.loads((run / "state.json").read_text())
-    ci.require(record.get("checkout") == str(checkout) and run.name == f"run-{record.get('generation')}",
+    for path in (registry, run, run / "evidence", run / "evidence/verify"):
+        parallel_admission.private_path(path, directory=True)
+    for path in (run / "state.json", run / "evidence/verify/output.json"):
+        parallel_admission.private_path(path)
+    record = parallel_admission.private_json(run / "state.json")
+    ci.require(record.get("checkout") == str(checkout) and run.name == f"run-{record.get('generation')}"
+               and len(record.get("allocations", [])) == int(count),
                "DevCore evidence belongs to a different invocation")
     return run, record
+
+
+def validate_retained_eight_receipt(receipt, binding, log, checkout):
+    """Finish/preview must replay the same immutable exact head, not relabel a receipt."""
+    ci.require(type(receipt.get("seed")) is int and type(receipt.get("deep")) is bool,
+               "invalid retained exact-eight seed or deep binding")
+    pin = dict(version=receipt.get("devcore_version"), release=receipt.get("devcore_release"),
+               sha256=receipt.get("devcore_sha256"))
+    own = parallel_admission.handoff_directory(str(checkout))
+    preflight = Path(receipt["preflight"])
+    witness = Path(receipt["witness"])
+    ci.require(log.parent == preflight.parent == witness.parent == own
+               and re.fullmatch(r"local-[0-9]+\.log", log.name)
+               and re.fullmatch(r"parallel-preflight-[0-9a-f]{32}\.json", preflight.name),
+               "retained exact-eight evidence is outside its own handoff")
+    parallel_admission.private_path(log)
+    run, record = evidence_directory(log.read_text(), checkout, exact_workers=8)
+    ci.require(str(run) == receipt.get("evidence"), "retained exact-eight generation differs")
+    parallel_admission.private_path(preflight)
+    ci.require(hashlib.sha256(preflight.read_bytes()).hexdigest() == receipt.get("preflight_sha256"),
+               "retained exact-eight preflight changed")
+    approval = parallel_admission.private_json(preflight)
+    ci.require(approval.get("binding") == binding and approval.get("status") == "admitted"
+               and approval.get("exact_eight_witness") == receipt["witness"]
+               and approval.get("observer_generation") == record["generation"],
+               "retained exact-eight preflight belongs to a different invocation")
+    source = {key: binding[key] for key in ("head", "tree")}
+    verdict = response(run / "evidence", "verify", exact=True)
+    # Physical absence was checked under the original lease.  Other authorized
+    # future jobs may occupy these ports; replay immutable evidence, not a new
+    # claim about current port availability (archive/rollback must wait for finish).
+    actual = validate_receipt(record, verdict, source, binding["base"], receipt["seed"], receipt["deep"],
+                              pin=pin, exact_workers=8, run=run, witness=receipt["witness"],
+                              verify_cleanup=False)
+    actual.update(evidence=str(run), preflight=str(preflight), preflight_sha256=receipt["preflight_sha256"])
+    ci.require(actual == receipt, "retained exact-eight receipt differs from verified evidence")
+    return actual
 
 
 def base():
@@ -201,10 +479,35 @@ def adapter(phase, request):
                and request["source"] == dict(head=ci.git("rev-parse", "HEAD"), tree=ci.git("rev-parse", "HEAD^{tree}")),
                "wrong DevCore protocol or candidate")
     result = {"protocol": PROTOCOL}
+    exact = parallel_admission.request_profile(request) == parallel_admission.EXACT_EIGHT
+    allocation_rows = None
+    if exact:
+        state = {"describe": "preparing", "prepare": "preparing", "discover": "preparing",
+                 "gates": "preparing", "shard": "running", "verify": "verifying"}.get(phase)
+        ci.require(state is not None, "unsupported exact-eight adapter phase")
+        creation = "not-submitted" if phase in ("describe", "prepare") else "verified"
+        _, record, allocation_rows = parallel_admission.exact_run(request, state=state, creation=creation)
+        ci.require(record["owner"] == parallel_admission.process_identity(os.getppid()),
+                   "exact-eight adapter does not belong to the owning engine")
+        result.update(source=source, generation=generation, seed=seed, deep=request["deep"],
+                      execution_profile=parallel_admission.eight_profile())
     if phase in ("discover", "gates", "shard"):
-        database_environment(request["allocation"])
+        if exact:
+            if phase == "shard":
+                index = request["shard"]
+                ci.require(type(index) is int and 1 <= index <= 8, "invalid exact-eight shard")
+                allocation = allocation_rows[index - 1]
+            else:
+                allocation = allocation_rows[0]
+            ci.require(request["allocation"] == allocation["identity"], "exact-eight adapter allocation differs")
+            database_environment(request["allocation"], port=allocation["port"])
+        else:
+            database_environment(request["allocation"])
     if phase == "describe":
         try:
+            if exact:
+                ci.require(select_executable(exact_workers=8).pin == parallel_admission.eight_pin(),
+                           "exact-eight adapter executable differs")
             parallel_admission.authorize_execution_start(request)
         except parallel_admission.CapacityDeferred as error:
             print(error, file=sys.stderr)
@@ -239,16 +542,22 @@ def adapter(phase, request):
         result.update(status="executed", events=rows)
     elif phase == "verify":
         units, shards, allocations = (request[k] for k in ("units", "shards", "allocations"))
-        discovery, gates = (response(evidence, name) for name in ("discover", "gates"))
+        if exact:
+            ci.require(allocations == [row["identity"] for row in allocation_rows] and len(shards) == 8,
+                       "exact-eight verify allocations differ from the owned registry")
+        discovery, gates = (response(evidence, name, exact=True) for name in ("discover", "gates"))
         current_base = base()
         common = dict(protocol=PROTOCOL, source=source, generation=generation, allocation=allocations[0])
+        if exact:
+            common.update(seed=seed, deep=request["deep"], execution_profile=parallel_admission.eight_profile())
         for proof, expected in ((discovery, dict(common, seed=seed, units=units)),
                                 (gates, dict(common, status="passed", base=current_base, deep=request["deep"]))):
-            ci.require(all(proof.get(key) == value for key, value in expected.items()),
-                       "discovery or gate evidence is stale")
-        results = [response(evidence, f"shard-{index}") for index in range(1, len(shards) + 1)]
+            ci.require(all(proof.get(key) == value and (not exact or type(proof[key]) is type(value))
+                           for key, value in expected.items()), "discovery or gate evidence is stale")
+        results = [response(evidence, f"shard-{index}", exact=True) if exact
+                   else response(evidence, f"shard-{index}") for index in range(1, len(shards) + 1)]
         count, durations = verify_inventory(discovery["events"], shards, allocations, units, results,
-                                            source, generation, seed)
+                                            source, generation, seed, exact=exact, deep=request["deep"] if exact else None)
         result.update(status="complete", source=source, base=current_base, generation=generation,
                       seed=seed, deep=request["deep"], allocations=allocations, tests=count,
                       durations_us=durations)
@@ -272,7 +581,8 @@ def short_browser_temp():
 
 def main():
     if sys.argv[1:] == ["check-install"]:
-        print(f"DevCore {VERSION} verified at {executable()}")
+        selection = select_executable()
+        print(f"DevCore {selection.pin['version']} verified at {selection.path}")
     elif sys.argv[1:] == ["prepare-serial-tailwind"]:
         prepare_serial_tailwind()
     else:
