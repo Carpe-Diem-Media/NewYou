@@ -23,7 +23,7 @@ if ! [[ $port =~ ^[1-9][0-9]{3,4}$ ]] || (( port < 1024 || port > 65535 )); then
   die 'Specify a loopback port between 1024 and 65535.'
 fi
 case $port in
-  5432|55432|55433|55438) die 'The selected port is reserved for existing PostgreSQL services.' ;;
+  5432|55432|55433|55438|5568[0-7]) die 'The selected port is reserved for existing PostgreSQL services.' ;;
 esac
 
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."

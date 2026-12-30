@@ -74,7 +74,7 @@ def free_loopback_port():
         with socket.socket() as probe:
             probe.bind(("127.0.0.1", 0))
             port = probe.getsockname()[1]
-        if port >= 1024 and port not in (5432, 55432, 55433, 55438):
+        if port >= 1024 and port not in (5432, 55432, 55433, 55438, *range(55680, 55688)):
             return port
 
 
@@ -162,7 +162,7 @@ class DisposableTestRunnerTests(unittest.TestCase):
                 "PATH": str(directory) + os.pathsep + os.environ["PATH"],
                 "PORT_PROBE_OBSERVED": str(observed),
             }
-            for port in (5432, 55432, 55433, 55438):
+            for port in (5432, 55432, 55433, 55438, *range(55680, 55688)):
                 with self.subTest(port=port):
                     result = subprocess.run(
                         ["bash", str(ROOT / "tools/disposable_test.sh"), str(port), "--", "mix", "check"],
@@ -178,7 +178,7 @@ class DisposableTestRunnerTests(unittest.TestCase):
             with self.subTest(eligible=eligible), patch.object(socket, "socket") as make:
                 probe = make.return_value.__enter__.return_value
                 probe.getsockname.side_effect = [
-                    ("127.0.0.1", port) for port in (5432, 55432, 55433, 55438, eligible)
+                    ("127.0.0.1", port) for port in (5432, 55432, 55433, 55438, *range(55680, 55688), eligible)
                 ]
                 self.assertEqual(eligible, free_loopback_port())
                 self.assertEqual(5, probe.bind.call_count)
@@ -294,7 +294,7 @@ class DisposableTestRunnerTests(unittest.TestCase):
 
     def test_failed_start_leaves_container_with_an_unverified_label_untouched(self):
         getsockname = socket.socket.getsockname
-        for first_port in (None, 55432, 55433, 5432, 55438):
+        for first_port in (None, 55432, 55433, 5432, 55438, *range(55680, 55688)):
             with self.subTest(first_port=first_port):
                 ports = [first_port] if first_port is not None else []
 

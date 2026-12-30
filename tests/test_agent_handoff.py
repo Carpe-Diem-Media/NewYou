@@ -75,13 +75,41 @@ class HandoffTests(unittest.TestCase):
         scratch = self.enterContext(tempfile.TemporaryDirectory())
         self.enterContext(patch.object(gate.parallel_admission, 'state_directory', return_value=Path(scratch)/'state'))
         @contextmanager
-        def lease_fixture(*_args, **_kwargs):
+        def lease_fixture(mode, binding, checkout):
+            # Pure mock of the durable API; its actual Linux lifecycle is
+            # independently covered by test_full_verification_lease.
+            owner = ["12345678-1234-1234-1234-123456789abc", 41, "10"]
+            engine = [owner[0], 42, "11"]
+            row = dict(schema=1, lease="a"*32, owner=owner, mode=mode, checkout=str(checkout),
+                       binding=binding, status="active", operation=None)
+            def begin(kind, **options):
+                op = dict(id="b"*32, kind=kind, phase="launch-intent", launch=None, processes_drained=False, **options)
+                row["operation"] = op
+                return op
+            def complete(**_options):
+                if row["operation"] is not None:
+                    row["operation"].update(phase="clean", processes_drained=True)
+            def record_launch(_pid):
+                row["operation"]["launch"] = engine
             with gate.parallel_admission.exclusive() as fd:
-                yield SimpleNamespace(fd=fd, begin=lambda *_a, **_k: None,
-                                      complete=lambda **_k: None, expect_success=lambda: None,
-                                      environment=lambda **_k: dict(os.environ), record_launch=lambda *_a: None)
+                yield SimpleNamespace(fd=fd, row=row, begin=begin, load=lambda:row,
+                                      complete=complete, expect_success=lambda: None,
+                                      environment=lambda **_k: dict(os.environ), record_launch=record_launch)
+                row["status"] = "clean"
         self.enterContext(patch.object(gate.full_verification_lease, 'acquire', side_effect=lease_fixture))
         self.enterContext(patch.object(gate.full_verification_lease, 'require_ordinary_shared'))
+        self.select_engine = self.enterContext(patch.object(
+            gate.local_verification, 'select_executable',
+            return_value=gate.local_verification.EngineSelection('/reviewed/devcore-project', gate.local_verification.legacy_pin())))
+
+    def test_serial_selection_refuses_old_engine_marker_before_focus(self):
+        with tempfile.TemporaryDirectory() as dirname:
+            path = Path(dirname)/"state.json"
+            self.select_engine.side_effect = ValueError("archive independently clean exact profiles")
+            with patch.object(gate.subprocess, "run") as run, self.assertRaisesRegex(ValueError, "archive"):
+                gate.local(path, BINDING, [], ["python3 -m unittest tests.test_devcore_verification"])
+            run.assert_not_called()
+            self.assertFalse(path.exists())
 
     def test_serial_tailwind_preflight_first_and_fail_closed(self):
         self.serial_tailwind.return_value = True
@@ -715,7 +743,7 @@ class HandoffTests(unittest.TestCase):
     def test_cli_refuses_protected_disposable_ports_before_git_or_evidence(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            for port in (5432, 55432, 55433, 55438):
+            for port in (5432, 55432, 55433, 55438, *gate.parallel_admission.EIGHT_PORTS):
                 with (self.subTest(port=port),
                       patch('sys.argv', ['handoff', 'local', '--disposable-port', str(port)]),
                       patch.dict('os.environ', {'CI': 'false', 'GITHUB_ACTIONS': 'false'}),
@@ -743,7 +771,7 @@ class HandoffTests(unittest.TestCase):
                     self.assertEqual(run.call_args.args[:7], (state, BINDING, [], focused, False, None, None))
                     self.assertIsInstance(run.call_args.args[7].fd, int)
                     self.assertEqual(run.call_args.args[8], port)
-                    self.assertEqual(run.call_args.kwargs, {"verification": "serial"})
+                    self.assertEqual(run.call_args.kwargs, {"verification": "serial", "exact_workers": None})
 
     def test_serial_zero_exit_requires_a_complete_exunit_result(self):
         focused = "python3 -m unittest tests.test_devcore_verification"
@@ -803,7 +831,7 @@ class HandoffTests(unittest.TestCase):
             state.write_text(json.dumps(dict(binding=BINDING)))
             with patch.object(gate.parallel_admission, "exclusive", return_value=nullcontext(7)), \
                  patch.object(gate.parallel_admission, "observe", side_effect=ValueError("swap-out exceeded")), \
-                 patch.object(gate.local_verification, "executable", return_value="/reviewed/devcore-project"), \
+                 patch.object(gate.local_verification, "select_executable", return_value=gate.local_verification.EngineSelection("/reviewed/devcore-project", gate.local_verification.legacy_pin())), \
                  patch.object(gate, "run_owned") as invoke:
                 with self.assertRaisesRegex(ValueError, "swap-out exceeded"):
                     gate.local(state, BINDING, [], focused, verification="parallel", parallel_approved=True)
@@ -827,7 +855,7 @@ class HandoffTests(unittest.TestCase):
                  patch.object(gate.parallel_admission, "observe", side_effect=lambda samples: samples.append({})), \
                  patch.object(gate.parallel_admission, "preflight_age", return_value=0), \
                  patch.object(gate.parallel_admission, "recheck", side_effect=ValueError("pressure changed")), \
-                 patch.object(gate.local_verification, "executable", return_value="/reviewed/devcore-project"), \
+                 patch.object(gate.local_verification, "select_executable", return_value=gate.local_verification.EngineSelection("/reviewed/devcore-project", gate.local_verification.legacy_pin())), \
                  patch.object(gate, "run_owned", side_effect=pass_focused) as invoke:
                 with self.assertRaisesRegex(ValueError, "pressure changed"):
                     gate.local(root/"state.json", BINDING, [], focused,
@@ -938,7 +966,9 @@ class HandoffTests(unittest.TestCase):
                      patch.object(gate.parallel_admission, "preflight_age", side_effect=[age, 61 if failure == "age" else 1]), \
                      patch.object(gate.parallel_admission, "recheck", side_effect=recheck), \
                      patch.object(gate.parallel_admission, "bind_launch", side_effect=bind), \
-                     patch.object(gate.local_verification, "executable", return_value="/reviewed/devcore-project"), \
+                     patch.object(gate.local_verification, "select_executable",
+                                  return_value=gate.local_verification.EngineSelection(
+                                      "/reviewed/devcore-project", gate.local_verification.legacy_pin())), \
                      patch.object(gate.local_verification, "evidence_directory", return_value=(execution, {})), \
                      patch.object(gate.local_verification, "response", return_value={}), \
                      patch.object(gate.local_verification, "validate_receipt", return_value={"workers": 2}), \
@@ -1014,7 +1044,9 @@ class HandoffTests(unittest.TestCase):
                      patch.object(gate.parallel_admission, "preflight_age", return_value=0), \
                      patch.object(gate.parallel_admission, "bind_launch"), \
                      patch.object(gate.parallel_admission, "recheck", return_value={}), \
-                     patch.object(gate.local_verification, "executable", return_value="/reviewed/devcore-project"), \
+                     patch.object(gate.local_verification, "select_executable",
+                                  return_value=gate.local_verification.EngineSelection(
+                                      "/reviewed/devcore-project", gate.local_verification.legacy_pin())), \
                      patch.object(gate.local_verification, "evidence_directory",
                                   side_effect=ValueError("stale evidence")), \
                      patch.object(gate, "run_owned", side_effect=run) as invoke:
@@ -1059,7 +1091,9 @@ class HandoffTests(unittest.TestCase):
                      patch.object(gate.parallel_admission, "preflight_age", return_value=0), \
                      patch.object(gate.parallel_admission, "bind_launch"), \
                      patch.object(gate.parallel_admission, "recheck", return_value={"available_bytes": 9*1024**3}), \
-                     patch.object(gate.local_verification, "executable", return_value="/reviewed/devcore-project"), \
+                     patch.object(gate.local_verification, "select_executable",
+                                  return_value=gate.local_verification.EngineSelection(
+                                      "/reviewed/devcore-project", gate.local_verification.legacy_pin())), \
                      patch.object(gate.local_verification, "evidence_directory", return_value=(execution, record)), \
                      patch.object(gate.local_verification, "response", return_value=verdict), \
                      patch.object(gate.local_verification, "validate_receipt", return_value={"workers": workers}) as validator, \
@@ -1075,7 +1109,114 @@ class HandoffTests(unittest.TestCase):
                         saved = Path(receipt["local"][-1]["parallel"]["preflight"])
                         self.assertEqual(json.loads(saved.read_text())["status"], "admitted")
                     validator.assert_called_once_with(record, verdict, {"head": HEAD, "tree": BINDING["tree"]},
-                                                      BASE, 17, False)
+                                                      BASE, 17, False, pin=gate.local_verification.legacy_pin(),
+                                                      exact_workers=None, run=execution, witness=None)
+
+    @patch.object(gate.parallel_admission, "gethostname", return_value="jc-kubuntu")
+    def test_exact_eight_rejects_legacy_before_focus_and_disallows_other_worker_modes(self, _host):
+        focused = ["python3 -m unittest tests.test_devcore_verification"]
+        with tempfile.TemporaryDirectory() as directory:
+            state = Path(directory) / "state.json"
+            for options in ({}, {"verification": "parallel"}, {"verification": "parallel", "parallel_approved": True,
+                            "workers": 2}, {"verification": "parallel", "parallel_approved": True, "four_or_two": True}):
+                with self.subTest(options=options), patch.object(gate.subprocess, "run") as invoke:
+                    with self.assertRaises(ValueError):
+                        gate.local(state, BINDING, [], focused, exact_workers=8, **options)
+                    invoke.assert_not_called()
+            with (patch.object(gate.parallel_admission, "exclusive", return_value=nullcontext(7)),
+                  patch.object(gate.local_verification, "select_executable",
+                               side_effect=ValueError("exact-eight requires reviewed DevCore 1.4.0")) as select,
+                  patch.object(gate.parallel_admission, "observe") as observe,
+                  patch.object(gate.subprocess, "run") as invoke):
+                with self.assertRaisesRegex(ValueError, "requires reviewed DevCore"):
+                    gate.local(state, BINDING, [], focused, verification="parallel", parallel_approved=True,
+                               exact_workers=8)
+                select.assert_called_once_with(exact_workers=8)
+                observe.assert_not_called()
+                invoke.assert_not_called()
+                self.assertFalse(state.exists())
+
+    @patch.object(gate.parallel_admission, "gethostname", return_value="jc-kubuntu")
+    def test_exact_eight_requests_only_eight_and_retains_observer_and_pin(self, _host):
+        focused = ["python3 -m unittest tests.test_devcore_verification"]
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            state = root / "state.json"
+            execution = root / "owned-generation"
+            setup = gate.local_verification.EngineSelection("/reviewed/devcore-project",
+                                                            gate.parallel_admission.eight_pin())
+            immediate = {"available_bytes": 22 * 1024**3}
+            def focus(argv, *, cwd, stdout, stderr, **options):
+                self.assertEqual(argv, focused[0].split())
+                stdout.write("Ran 1 test in 0.01s\n\nOK\n")
+                return SimpleNamespace(returncode=0)
+            def engine(argv, output, options, witness, *_, **metadata):
+                self.assertEqual(argv[-4:], ["--wait", "1", "--exact-workers", "8"])
+                self.assertEqual(options["pass_fds"], (7,))
+                self.assertIn("env", options)
+                self.assertTrue(witness.name.startswith("exact-eight-launch-"))
+                lease = metadata["lease"]
+                self.assertEqual(lease.row["operation"]["profile"], gate.parallel_admission.EXACT_EIGHT)
+                lease.record_launch(42)
+                proof = dict(handoff=lease.row["owner"], engine=lease.row["operation"]["launch"],
+                             lease_binding={"lease":lease.row["lease"], "operation":lease.row["operation"]["id"]}, generation="a"*32)
+                gate.parallel_admission.save_private_observation(witness, proof)
+                return 0, proof
+            with (patch.object(gate, "ROOT", root), patch("builtins.print"),
+                  patch.object(gate, "worktree", return_value=(BINDING, [])), patch.object(gate, "verify_base"),
+                  patch.object(gate.parallel_admission, "exclusive", return_value=nullcontext(7)),
+                  patch.object(gate.parallel_admission, "observe", side_effect=lambda rows: rows.append({})),
+                  patch.object(gate.parallel_admission, "check_eight_window"),
+                  patch.object(gate.parallel_admission, "check_eight_immediate"),
+                  patch.object(gate.parallel_admission, "preflight_age", return_value=0),
+                  patch.object(gate.parallel_admission, "recheck", return_value=immediate),
+                  patch.object(gate.parallel_admission, "bind_launch") as bind,
+                  patch.object(gate.local_verification, "select_executable", return_value=setup),
+                  patch.object(gate.local_verification, "evidence_directory", return_value=(execution, {})),
+                  patch.object(gate.local_verification, "response", return_value={}),
+                  patch.object(gate.local_verification, "validate_receipt", side_effect=lambda *a,**k: {"workers":8,"witness":str(k["witness"])}) as validate,
+                  patch.object(gate, "run_owned", side_effect=focus),
+                  patch.object(gate, "run_exact_eight", side_effect=engine) as launch):
+                receipt = gate.local(state, BINDING, [], focused, verification="parallel", parallel_approved=True,
+                                     exact_workers=8)
+            launch.assert_called_once()
+            self.assertEqual(bind.call_args.kwargs["exact_workers"], 8)
+            self.assertEqual(bind.call_args.kwargs["engine_pin"], gate.parallel_admission.eight_pin())
+            self.assertEqual(validate.call_args.kwargs["exact_workers"], 8)
+            self.assertEqual(validate.call_args.kwargs["pin"], gate.parallel_admission.eight_pin())
+            saved = Path(receipt["local"][-1]["parallel"]["preflight"])
+            self.assertEqual(json.loads(saved.read_text())["observer_generation"], "a" * 32)
+            terminal = receipt["local"][-1]["parallel"]["terminal_lease"]
+            self.assertEqual(terminal["status"], "clean")
+            self.assertEqual(terminal["operation"]["launch"][1], 42)
+            self.assertTrue(terminal["operation"]["processes_drained"])
+
+    def test_exact_eight_observer_failure_stops_only_its_engine_without_retry(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            process = unittest.mock.Mock(pid=42)
+            process.poll.return_value = None
+            process.wait.return_value = 1
+            engine_identity = ["boot",42,"1"]
+            op = dict(id="b"*32, kind="parallel", profile=gate.parallel_admission.EXACT_EIGHT,
+                      engine_pin=gate.parallel_admission.eight_pin(), launch=engine_identity)
+            mock_lease = SimpleNamespace(row={"lease":"a"*32}, record_launch=unittest.mock.Mock(), load=lambda:{"operation":op})
+            with (patch.object(gate, "ROOT", root), patch.object(gate.subprocess, "Popen", return_value=process) as launch,
+                  patch.object(gate.parallel_admission, "require_clean_cache_publication"),
+                  patch.object(gate.parallel_admission, "process_identity", return_value=["boot",42,"1"]),
+                  patch.object(gate.os, "pidfd_open", return_value=99), patch.object(gate.os, "close"),
+                  patch.object(gate.signal, "pidfd_send_signal") as forward,
+                  patch.object(gate.parallel_admission, "observe_eight_engine",
+                               side_effect=ValueError("observer failed")) as observe):
+                with self.assertRaisesRegex(ValueError, "observer failed"):
+                    gate.run_exact_eight(["pinned-engine"], None, {"pass_fds": (7,)},
+                                         root / "witness.json", {"head": HEAD, "tree": BINDING["tree"]},
+                                         17, False, {}, {}, preflight={}, lease=mock_lease)
+            launch.assert_called_once()
+            mock_lease.record_launch.assert_called_once_with(42)
+            observe.assert_called_once()
+            forward.assert_called_once_with(99, signal.SIGTERM)
+            process.wait.assert_called_once_with(timeout=90)
 
     def test_cli_rejects_shared_ci_before_any_tool_call(self):
         with patch.dict('os.environ', {'GITHUB_ACTIONS': 'true'}), \
@@ -1696,6 +1837,10 @@ if __name__ == '__main__':
 
 class FullLeaseHandoffFailureTests(unittest.TestCase):
     """Actual private journal, stubbed application commands; no live backend."""
+    def setUp(self):
+        self.enterContext(patch.object(gate.local_verification, "select_executable", return_value=
+            gate.local_verification.EngineSelection("/reviewed/devcore-project", gate.local_verification.legacy_pin())))
+
     def test_owned_process_records_exact_launch_and_guarded_effective_argv(self):
         events = []
         parent = SimpleNamespace(fd=7, row={"lease": "a"*32},
