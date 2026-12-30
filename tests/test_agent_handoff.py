@@ -1748,7 +1748,15 @@ class FullLeaseHandoffFailureTests(unittest.TestCase):
                         if argv == ('git','rev-parse','--path-format=absolute','--git-path','agent-handoff'):
                             return str(evidence)
                         self.fail(f"unexpected command before common lease: {argv[0]}")
-                    with patch.object(gate, "ROOT", root), patch("sys.argv", args), patch("sys.stderr"),                          patch.object(gate.parallel_admission, "state_directory", return_value=root/"common"),                          patch.object(gate, "command", side_effect=command),                          patch.object(gate, "worktree", return_value=(BINDING, [])) as identity,                          patch.object(gate, "verify_base") as base, patch.object(gate, "run_local") as run,                          patch.object(gate, "private_output") as output, patch.object(gate, "write_state") as write:
+                    # Exercise the local contention path even when this unit test itself runs in CI.
+                    # The separate CLI CI-refusal regression keeps the real hosted guard active.
+                    with (patch.dict(os.environ, {"CI": "false", "GITHUB_ACTIONS": "false"}),
+                          patch.object(gate, "ROOT", root), patch("sys.argv", args), patch("sys.stderr"),
+                          patch.object(gate.parallel_admission, "state_directory", return_value=root/"common"),
+                          patch.object(gate, "command", side_effect=command),
+                          patch.object(gate, "worktree", return_value=(BINDING, [])) as identity,
+                          patch.object(gate, "verify_base") as base, patch.object(gate, "run_local") as run,
+                          patch.object(gate, "private_output") as output, patch.object(gate, "write_state") as write):
                         with gate.parallel_admission.exclusive():
                             self.assertEqual(gate.main(), 1)
                         identity.assert_called_once()
