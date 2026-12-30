@@ -99,6 +99,7 @@ APPLICATION_FILES = frozenset(
         "tools/local_verification.py",
         "tools/hosted_verification.py",
         "tools/parallel_admission.py",
+        "tools/full_verification_lease.py",
         "tools/disposable_test.sh",
         "tools/exunit_timing.py",
         "tools/ci/exunit-bootstrap.json",
