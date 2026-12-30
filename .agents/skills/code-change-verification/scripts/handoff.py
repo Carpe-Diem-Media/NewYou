@@ -8,6 +8,7 @@ OCR v1 schema verified against alibaba/open-code-review 7e5ce06, v1.13.10.
 from __future__ import annotations
 
 import argparse
+from contextlib import ExitStack, contextmanager
 import fcntl
 import json
 import os
@@ -483,7 +484,7 @@ def run_disposable(argv, output, **options):
 
 def local(state_path, binding, paths, focused, deep=False, *,
           verification=DEFAULT_VERIFICATION, seed=None, workers=None, parallel_approved=False,
-          disposable_port=None, four_or_two=False):
+          disposable_port=None, four_or_two=False, lock_evidence=False):
     parallel = verification == 'parallel'
     if disposable_port is not None:
         require(verification == 'serial' and 1024 <= disposable_port <= 65535
@@ -494,9 +495,19 @@ def local(state_path, binding, paths, focused, deep=False, *,
         require(parallel and workers is None, '--four-or-two requires parallel verification without --workers')
         require(parallel_admission.is_kubuntu_host(), '--four-or-two is restricted to jc-kubuntu')
         workers = 4
-    with full_verification_lease.acquire(verification, binding, ROOT) as lease:
-        return run_local(state_path, binding, paths, focused, deep, seed, workers, lease, disposable_port,
-                         verification=verification)
+    # ExitStack itself has no side effects. Acquire the common full lease
+    # before creating/truncating *any* per-worktree evidence. Retain the
+    # eventual worktree lock through terminal-clean receipt publication.
+    with ExitStack() as evidence_lock:
+        with full_verification_lease.acquire(verification, binding, ROOT) as lease:
+            if lock_evidence:
+                evidence_lock.enter_context(handoff_directory(state_path.parent))
+            state = run_local(state_path, binding, paths, focused, deep, seed, workers, lease, disposable_port,
+                              verification=verification)
+            lease.expect_success()
+        # Publish only after the lease has made a terminal clean disposition.
+        write_state(state_path, state)
+        return state
 
 
 def run_local(state_path, binding, paths, focused, deep, seed, workers, lease, disposable_port, *, verification):
@@ -527,6 +538,8 @@ def run_local(state_path, binding, paths, focused, deep, seed, workers, lease, d
     kinds = [focused_kind(c) for c in commands]
     require(any(k.endswith('-test') for k in kinds), 'focused verification requires an explicit repository test command')
     deep = deep or classify_deep_application_changes(paths)
+    if disposable_port is None and (verification == "serial" or "mix-test" in kinds):
+        full_verification_lease.require_ordinary_shared(ROOT)
     if verification == "parallel":
         seed = 17 if seed is None else seed
         verify = [local_verification.executable(), 'verify', '--adapter', local_verification.ADAPTER,
@@ -570,7 +583,8 @@ def run_local(state_path, binding, paths, focused, deep, seed, workers, lease, d
         with private_output(log) as output:
             status = subprocess.run(argv, cwd=ROOT, stdout=output, stderr=subprocess.STDOUT,
                                     pass_fds=(lease.fd,), env=lease.environment()).returncode
-        lease.complete()
+        if status == 0:
+            lease.complete(exit_code=status)
         require(status == 0, f'serial Tailwind preparation failed; inspect {log}; no tests started')
         require(worktree()[0] == binding, 'worktree changed during serial Tailwind preparation')
         assets = dict(command=argv, exit_code=0, log=str(log))
@@ -650,9 +664,9 @@ def run_local(state_path, binding, paths, focused, deep, seed, workers, lease, d
                 status = subprocess.run(argv, cwd=ROOT, stdout=output, stderr=subprocess.STDOUT, **options).returncode
         if disposable:
             if status == 0:
-                lease.complete(disposable=True)
-        elif kinds[index] != 'parallel':
-            lease.complete()
+                lease.complete(disposable=True, exit_code=status)
+        elif kinds[index] != 'parallel' and status == 0:
+            lease.complete(exit_code=status)
         if status == 1 and kinds[index] == 'parallel' and workers == 4:
             # Pinned DevCore reports a distinct terminal state for uncertain cleanup.
             reason = rf'(?:resource admission timed out|describe adapter exited {os.EX_TEMPFAIL}; see describe)'
@@ -694,14 +708,13 @@ def run_local(state_path, binding, paths, focused, deep, seed, workers, lease, d
             result['parallel']['evidence'] = str(run)
             result['parallel']['preflight'] = str(preflight)
             verify_base(binding)
-            lease.complete()
+            lease.complete(exit_code=status)
         results.append(result)
     if disposable_port is not None:
         verify_base(binding)
     state = dict(binding=binding, local=results, ocr_history=prior)
     if assets is not None:
         state['serial_tailwind'] = assets
-    write_state(state_path, state)
     return state
 
 
@@ -721,6 +734,29 @@ def private_output(path, *, exclusive=False):
     except BaseException:
         os.close(descriptor)
         raise
+
+
+@contextmanager
+def handoff_directory(directory):
+    directory.mkdir(mode=0o700, exist_ok=True)
+    info = directory.lstat()
+    require(stat.S_ISDIR(info.st_mode) and info.st_uid == os.getuid()
+            and info.st_mode & 0o077 == 0 and directory.resolve() == directory,
+            'handoff directory permissions are not private')
+    path = directory / 'lock'
+    fd = os.open(path, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
+    try:
+        info = os.fstat(fd)
+        require(stat.S_ISREG(info.st_mode) and info.st_uid == os.getuid() and info.st_nlink == 1
+                and info.st_mode & 0o077 == 0 and os.path.samestat(info, path.lstat()),
+                'handoff lock must be private and owned')
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as exc:
+            raise GateError('another handoff command owns this worktree') from exc
+        yield
+    finally:
+        os.close(fd)
 
 
 def main():
@@ -762,24 +798,18 @@ def main():
             print(json.dumps(result, indent=2))
             return 0
         directory = Path(command('git', 'rev-parse', '--path-format=absolute', '--git-path', 'agent-handoff'))
-        directory.mkdir(mode=0o700, exist_ok=True)
-        info = directory.lstat()
-        require(stat.S_ISDIR(info.st_mode) and info.st_uid == os.getuid()
-                and info.st_mode & 0o077 == 0, 'handoff directory permissions are not private')
-        with private_output(directory / 'lock') as lock:
-            try:
-                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            except BlockingIOError as exc:
-                raise GateError('another handoff command owns this worktree') from exc
-            state_path = directory / 'state.json'
-            if args.stage == 'local':
-                verify_base(binding)
-                require(args.seed is None or 0 <= args.seed <= 1_000_000, 'invalid ExUnit seed')
-                local(state_path, binding, paths, args.focused, args.deep,
-                      verification=args.verification, seed=args.seed, workers=args.workers,
-                      parallel_approved=args.approve_parallel, disposable_port=args.disposable_port,
-                      four_or_two=args.four_or_two)
-                return 0
+        state_path = directory / 'state.json'
+        if args.stage == 'local':
+            # Read-only exact source binding may precede the lease; all local
+            # evidence writes and work commands are inside local's common lease.
+            verify_base(binding)
+            require(args.seed is None or 0 <= args.seed <= 1_000_000, 'invalid ExUnit seed')
+            local(state_path, binding, paths, args.focused, args.deep,
+                  verification=args.verification, seed=args.seed, workers=args.workers,
+                  parallel_approved=args.approve_parallel, disposable_port=args.disposable_port,
+                  four_or_two=args.four_or_two, lock_evidence=True)
+            return 0
+        with handoff_directory(directory):
             state = decode(state_path.read_text()) if state_path.exists() else {}
             if args.stage == 'preview':
                 state.pop('prepared', None)

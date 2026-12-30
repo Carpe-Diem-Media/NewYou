@@ -5,7 +5,7 @@ private journal survives loss of its descriptor holders. Recovery verifies
 absence, never removes a container or terminates a process.
 """
 from contextlib import contextmanager
-import fcntl
+import ctypes
 import json
 import os
 from pathlib import Path
@@ -159,40 +159,80 @@ def held_fd(root, fd):
             and directory.st_mode & 0o077 == 0, "unsafe full-verification directory")
     info = path.lstat()
     require(private_file(info) and os.path.samestat(info, os.fstat(fd)), "wrong full-verification descriptor")
-    probe = os.open(path, os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK)
-    try:
-        require(os.path.samestat(info, os.fstat(probe)), "full-verification lock inode changed")
-        try:
-            fcntl.flock(probe, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
-            pass
-        else:
-            raise admission.AdmissionError("full-verification descriptor was not already locked")
-        try:
-            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError as error:
-            raise admission.AdmissionError("descriptor is not the held full-verification lease") from error
-    finally:
-        # Never unlock the inherited OFD; only close this independently opened probe.
-        os.close(probe)
+    # Linux fdinfo describes locks belonging to this descriptor's actual
+    # open file description. Never call flock on it to "verify" an existing
+    # lock: that could acquire a new lock after the original owner releases.
+    locks = []
+    for line in Path(f"/proc/self/fdinfo/{fd}").read_text().splitlines():
+        fields = line.split()
+        if len(fields) != 9 or fields[:1] != ["lock:"]:
+            continue
+        if fields[2:5] != ["FLOCK", "ADVISORY", "WRITE"] or fields[7:] != ["0", "EOF"]:
+            continue
+        device = fields[6].split(":")
+        if len(device) == 3 and (int(device[0], 16), int(device[1], 16), int(device[2])) == (
+                os.major(info.st_dev), os.minor(info.st_dev), info.st_ino):
+            locks.append(fields)
+    require(len(locks) == 1 and os.path.samestat(info, path.lstat())
+            and os.path.samestat(info, os.fstat(fd)), "descriptor is not the existing held full-verification lease")
 
 
-def tagged(operation):
+def tagged(operation, owners=()):
     marker = f"{TAG}={operation}".encode()
     for proc in Path("/proc").iterdir():
         if not proc.name.isdecimal():
             continue
+        pid = int(proc.name)
         try:
-            pid = int(proc.name)
             if identity(pid) is not None and marker in (proc / "environ").read_bytes().split(b"\0"):
                 yield pid
-        except (FileNotFoundError, ProcessLookupError, PermissionError):
+        except (FileNotFoundError, ProcessLookupError):
             continue
+        except PermissionError as error:
+            # The operation's known identity/ancestry is not optional proof.
+            # Other unrelated unreadable process environments are not evidence
+            # of absence; live-child proof or reviewed recovery is separate.
+            if any(pid == owner[1] or ancestor(owner, pid) for owner in owners if owner is not None):
+                raise admission.AdmissionError("known operation process is unreadable") from error
+
+
+def child_pids():
+    return [int(value) for value in Path("/proc/thread-self/children").read_text().split()]
+
+
+def surviving_children():
+    """The dedicated lease owner is a subreaper; reap only our exited children."""
+    survivors = []
+    for pid in child_pids():
+        try:
+            if os.waitpid(pid, os.WNOHANG)[0] == 0:
+                survivors.append(pid)
+        except ChildProcessError:
+            continue
+    return survivors
+
+
+@contextmanager
+def supervise_children():
+    """Catch descendants even if they drop inherited descriptors or env tags."""
+    require(not child_pids(), "full verification requires a dedicated command supervisor")
+    libc = ctypes.CDLL(None, use_errno=True)
+    old = ctypes.c_int()
+    require(libc.prctl(37, ctypes.byref(old), 0, 0, 0) == 0 and
+            libc.prctl(36, 1, 0, 0, 0) == 0, "Linux child supervision unavailable")
+    try:
+        yield
+    finally:
+        require(libc.prctl(36, old.value, 0, 0, 0) == 0, "cannot restore child supervision state")
 
 
 class Lease:
     def __init__(self, root, fd, row):
         self.root, self.fd, self.row = root, fd, row
+        self.success_expected = False
+
+    def expect_success(self):
+        self.success_expected = True
 
     def load(self):
         row = read(self.root)
@@ -223,32 +263,35 @@ class Lease:
             env.update({FD: str(self.fd), LEASE: self.row["lease"], EXEC: op["execution"]})
         return env
 
-    def complete(self, *, disposable=False):
+    def complete(self, *, disposable=False, exit_code=0):
+        require(type(exit_code) is int and exit_code == 0, "failed or interrupted command requires reconciliation")
+        require(not surviving_children(), "owned verification descendants remain")
         row = self.load()
         op = row["operation"]
         require(op is not None, "no verification operation recorded")
         if disposable:
             require(op["kind"] == "disposable" and op["phase"] == "clean", "disposable cleanup not proven in full lease")
-            require(not list(tagged(op["id"])), "owned disposable subprocess still remains")
+            require(not list(tagged(op["id"], (row["owner"], op.get("wrapper")))), "owned disposable subprocess still remains")
         else:
             require(op["kind"] != "disposable", "disposable cleanup requires wrapper evidence")
-            require(not list(tagged(op["id"])), "owned verification subprocess still remains")
+            require(not list(tagged(op["id"], (row["owner"], op.get("wrapper")))), "owned verification subprocess still remains")
             op["phase"] = "clean"
         save(self.root, row)
 
     def finish(self):
         row = self.load()
         op = row["operation"]
-        clean = op is None or (op["phase"] == "clean" and not list(tagged(op["id"])))
+        clean = not surviving_children() and (op is None or (op["phase"] == "clean" and not list(tagged(op["id"], (row["owner"], op.get("wrapper"))))))
         row["status"] = "clean" if clean else "quarantined"
         save(self.root, row)
+        return clean
 
 
 @contextmanager
 def acquire(mode, binding=None, checkout=None):
     require(mode in MODES, "invalid full-verification mode")
     root = admission.state_directory()
-    with admission.exclusive() as fd:
+    with admission.exclusive() as fd, supervise_children():
         previous = read(root)
         require(previous is None or previous["status"] == "clean", "full-verification quarantine; reconcile exact prior operation before continuing")
         owner = identity(os.getpid())
@@ -261,18 +304,71 @@ def acquire(mode, binding=None, checkout=None):
         try:
             yield lease
         finally:
-            lease.finish()
+            clean = lease.finish()
+            require(not lease.success_expected or clean, "verification cleanup remains quarantined; no success receipt")
+
+
+def require_ordinary_shared(checkout):
+    """The reviewed legacy shared TEST path execs the requested command.
+
+    Managed slot mode has a separate authoritative supervision/release
+    contract, and nesting may reuse someone else's retained job. Until a
+    consumer binds that receipt, do not admit managed or alternate-config
+    shared work into this full-verification lease.
+    """
+    require(not any(key.startswith("DEVCORE_SLOT_") for key in os.environ),
+            "managed nested shared TEST is not a full-verification backend; select disposable or ordinary TEST")
+    config = checkout / ".devcore/project.conf"
+    supplied = os.environ.get("DEVCORE_PROJECT_CONF", "")
+    if supplied:
+        chosen = Path(supplied)
+        if not chosen.is_absolute():
+            chosen = checkout / chosen
+        require(chosen.resolve(strict=True) == config and not chosen.is_symlink(),
+                "alternate shared TEST project configuration is unsupported for full verification")
+    info = config.lstat()
+    require(stat.S_ISREG(info.st_mode) and config.resolve() == config and info.st_uid == os.getuid(),
+            "ordinary shared TEST project configuration is unavailable")
+    for line in config.read_text().splitlines():
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#") or "=" not in stripped:
+            continue
+        key, value = stripped.split("=", 1)
+        require(key.strip() != "SLOT_POOL" or not value.strip(),
+                "managed shared TEST is not a full-verification backend; select disposable or ordinary TEST")
+
+
+def targeted_test(args):
+    """An explicit relative test file, with a small known option grammar."""
+    files = 0
+    i = 0
+    while i < len(args):
+        value = args[i]
+        if re.fullmatch(r"test/(?:[A-Za-z0-9_.-]+/)*[A-Za-z0-9_.-]+_test\.exs(?::[1-9][0-9]*)*", value):
+            if ".." in Path(value.split(":", 1)[0]).parts:
+                return False
+            files += 1
+        elif value in ("--seed", "--timeout", "--max-cases"):
+            i += 1
+            if i >= len(args) or not re.fullmatch(r"[0-9]+", args[i]):
+                return False
+        elif value not in ("--trace", "--warnings-as-errors"):
+            return False
+        i += 1
+    return files > 0
 
 
 def broad_tasks(argv):
-    """Classify exact Mix task boundaries, not arbitrary argument substrings."""
+    """Classify actual task boundaries; ambiguous test scopes are coordinated."""
     if not argv or argv[0] != "mix" or len(argv) < 2:
         return False
+    if argv[1] == "test":
+        return not targeted_test(argv[2:])
     tasks = [argv[1]]
     if argv[1] == "do":
         tasks = [argv[2].removesuffix(",")] if len(argv) > 2 else []
         tasks += [argv[i+1].removesuffix(",") for i, value in enumerate(argv[2:-1], 2) if value == "+" or value.endswith(",")]
-    return bool(set(tasks) & {"check", "check.deep"})
+    return bool(set(tasks) & {"test", "check", "check.deep"})
 
 
 def nested(root, execution, port):
@@ -379,8 +475,9 @@ def direct(port, handoff, argv):
                 signal.signal(signal.SIGTERM, old_term)
         finally:
             signal.signal(signal.SIGINT, old_int)
-        if child.returncode == 0:
-            lease.complete(disposable=True)
+        if child.returncode == 0 and not cancelled:
+            lease.complete(disposable=True, exit_code=0)
+            lease.expect_success()
         if cancelled:
             return 130
         return child.returncode if child.returncode >= 0 else 128 - child.returncode
@@ -443,7 +540,7 @@ def recover(expected, *, reviewed_drained, evidence_ref):
                 and identity(row["owner"][1]) != row["owner"], "lease is active, missing or no longer the reviewed lease")
         op = row["operation"]
         if op is not None:
-            require(not list(tagged(op["id"])), "owned verification operation remains live")
+            require(not list(tagged(op["id"], (row["owner"], op.get("wrapper")))), "owned verification operation remains live")
             if op["kind"] == "disposable":
                 require(op.get("wrapper") is None or identity(op["wrapper"][1]) != op["wrapper"], "wrapper remains live")
                 prove_absent(op)

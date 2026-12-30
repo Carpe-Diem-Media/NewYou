@@ -57,14 +57,21 @@ explicit parallel profiles take the same owner-private, user-wide
 `parallel.lock` before focused commands, assets, admission or broad execution.
 Serial remains the default and does not run parallel pressure admission.
 The documented direct disposable `mix check`, `mix check.deep` and
-`mix do check + check.deep` paths join this lease before port probing,
+`mix do check + check.deep` paths, unscoped or ambiguous `mix test`,
+and `mix do` chains containing a test also join this lease before port probing,
 database creation or commands. A nested canonical disposable wrapper keeps
 the actual inherited lock descriptor and matching operation/candidate binding;
 it never reacquires or unlocks its parent's lease. Ordinary standalone focused
-`mix test PATH` and normal Mise-pinned targeted development remain independent.
+`mix test test/FILE_test.exs` (explicit relative test files with known
+options) and normal Mise-pinned targeted development remain independent.
 The raw underlying shared `mise exec -- devcore-project run test -- mix check`
 and `check.deep` commands are backends of canonical handoff, not independent
-full-proof entrypoints. Hosted CI and arbitrary nonconsenting shell commands
+full-proof entrypoints. Canonical shared verification and ordinary Mix focus
+inside a handoff require the reviewed tracked legacy TEST configuration.
+Managed/nested slot mode or an alternate project configuration has a different
+authoritative cleanup contract and is not accepted as a full backend; choose
+disposable TEST or the ordinary configuration. Standalone focused managed
+development is unaffected. Hosted CI and arbitrary nonconsenting shell commands
 are outside this cooperative local lease; no guarantee is made for old
 checkout executors or raw commands that do not participate.
 
@@ -72,10 +79,15 @@ An owner-private, atomically persisted full-lease journal records an intent
 before each launch, including exact disposable execution/name/port before
 Docker creation and the returned full ID when known. A child inherits the
 same open-file-description lock so closing the parent descriptor cannot
-release a running child. If the child or owner disappears and the journal
+release a running child. Dedicated Linux child supervision also checks
+for descendants that drop inherited markers or descriptors. Unreadable
+known operation processes are unresolved; a tag scan alone is never proof
+of no descendants. If the child or owner disappears and the journal
 cannot prove clean, the next full verification defers even after the lock is
 free. A failure after verified physical cleanup remains failed evidence,
-not a successful handoff receipt. An unresolved Docker create is never
+not a successful handoff receipt. Nonzero or interrupted ordinary/asset
+commands retain unresolved intent unless reconciled; a normal return alone
+never creates a success receipt before final terminal-clean disposition. An unresolved Docker create is never
 cleared from an empty inventory snapshot alone.
 
 Recover only after independent operator reconciliation. Let the exact owned

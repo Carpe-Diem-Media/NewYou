@@ -77,9 +77,10 @@ class HandoffTests(unittest.TestCase):
         def lease_fixture(*_args, **_kwargs):
             with gate.parallel_admission.exclusive() as fd:
                 yield SimpleNamespace(fd=fd, begin=lambda *_a, **_k: None,
-                                      complete=lambda **_k: None,
+                                      complete=lambda **_k: None, expect_success=lambda: None,
                                       environment=lambda **_k: dict(os.environ))
         self.enterContext(patch.object(gate.full_verification_lease, 'acquire', side_effect=lease_fixture))
+        self.enterContext(patch.object(gate.full_verification_lease, 'require_ordinary_shared'))
 
     def test_serial_tailwind_preflight_first_and_fail_closed(self):
         self.serial_tailwind.return_value = True
@@ -1196,3 +1197,91 @@ class HandoffTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class FullLeaseHandoffFailureTests(unittest.TestCase):
+    """Actual private journal, stubbed application commands; no live backend."""
+    def test_actual_cli_contends_before_any_evidence_directory_or_lock_mutation(self):
+        for mode in ("serial", "parallel"):
+            for existing in (False, True):
+                with self.subTest(mode=mode, existing=existing), tempfile.TemporaryDirectory() as directory:
+                    root = Path(directory)
+                    evidence = root / "agent-handoff"
+                    if existing:
+                        evidence.mkdir(mode=0o700)
+                        (evidence/"lock").write_bytes(b"original lock bytes")
+                        (evidence/"lock").chmod(0o600)
+                        (evidence/"state.json").write_bytes(b"existing evidence")
+                        (evidence/"state.json").chmod(0o600)
+                    args = ['handoff', 'local', '--verification', mode, '--focused',
+                            'python3 -m unittest tests.test_foundation_lane_routing']
+                    if mode == "parallel":
+                        args += ['--approve-parallel']
+                    commands = []
+                    def command(*argv):
+                        commands.append(argv)
+                        if argv == ('git','rev-parse','--show-toplevel'):
+                            return str(root)
+                        if argv == ('git','rev-parse','--path-format=absolute','--git-path','agent-handoff'):
+                            return str(evidence)
+                        self.fail(f"unexpected command before common lease: {argv[0]}")
+                    with patch.object(gate, "ROOT", root), patch("sys.argv", args), patch("sys.stderr"),                          patch.object(gate.parallel_admission, "state_directory", return_value=root/"common"),                          patch.object(gate, "command", side_effect=command),                          patch.object(gate, "worktree", return_value=(BINDING, [])) as identity,                          patch.object(gate, "verify_base") as base, patch.object(gate, "run_local") as run,                          patch.object(gate, "private_output") as output, patch.object(gate, "write_state") as write:
+                        with gate.parallel_admission.exclusive():
+                            self.assertEqual(gate.main(), 1)
+                        identity.assert_called_once()
+                        base.assert_called_once_with(BINDING)
+                        run.assert_not_called(); output.assert_not_called(); write.assert_not_called()
+                    self.assertEqual(len(commands), 2)
+                    if existing:
+                        self.assertEqual((evidence/"lock").read_bytes(), b"original lock bytes")
+                        self.assertEqual((evidence/"state.json").read_bytes(), b"existing evidence")
+                    else:
+                        self.assertFalse(evidence.exists())
+
+    def exercise(self, kind, code):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            test_path = root / "test/focus_test.exs"
+            test_path.parent.mkdir()
+            test_path.touch()
+            state = root / "state.json"
+            binding = BINDING
+            focus = ('mise exec -- devcore-project run test -- mix test test/focus_test.exs'
+                     if kind == 'focused' else 'python3 -m unittest tests.test_foundation_lane_routing')
+            def run(argv, *, cwd, stdout, stderr, **options):
+                stdout.write("Result: 1 passed\n" if argv[0] == "mise" else "Ran 1 test in 0.01s\n\nOK\n")
+                if kind == "asset" or (kind == "focused" and argv[8] == "test") or (kind == "shared" and argv[-1] == "check"):
+                    return SimpleNamespace(returncode=code)
+                return SimpleNamespace(returncode=0)
+            with patch.object(gate, "ROOT", root), patch("builtins.print"),                  patch.object(gate, "worktree", return_value=(binding, [])),                  patch.object(gate.parallel_admission, "state_directory", return_value=root/"lease"),                  patch.object(gate.full_verification_lease, "require_ordinary_shared"),                  patch.object(gate.local_verification, "supports_serial_tailwind", return_value=kind=="asset"),                  patch.object(gate.subprocess, "run", side_effect=run):
+                with self.assertRaises(gate.GateError):
+                    gate.local(state, binding, [], [focus])
+                self.assertFalse(state.exists())
+                row = gate.full_verification_lease.read(root/"lease")
+                self.assertEqual(row["status"], "quarantined")
+                self.assertEqual(row["operation"]["kind"], kind)
+                self.assertEqual(row["operation"]["phase"], "launch-intent")
+            with patch.object(gate.parallel_admission, "state_directory", return_value=root/"lease"):
+                with self.assertRaisesRegex(gate.parallel_admission.AdmissionError, "quarantine"):
+                    with gate.full_verification_lease.acquire("parallel", binding):
+                        self.fail("failed ordinary backend was treated as clean")
+
+    def test_failed_shared_and_interrupted_focused_mix_remain_quarantined(self):
+        self.exercise("shared", 1)
+        self.exercise("focused", -15)
+
+    def test_failed_asset_preparation_remains_unresolved(self):
+        self.exercise("asset", 1)
+
+    def test_final_quarantine_cannot_publish_success_receipt(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            state = root / "state.json"
+            def run(argv, *, cwd, stdout, stderr, **options):
+                stdout.write("Result: 1 passed\n" if argv[0] == "mise" else "Ran 1 test in 0.01s\n\nOK\n")
+                return SimpleNamespace(returncode=0)
+            with patch.object(gate, "ROOT", root), patch("builtins.print"),                  patch.object(gate, "worktree", return_value=(BINDING, [])),                  patch.object(gate.parallel_admission, "state_directory", return_value=root/"lease"),                  patch.object(gate.full_verification_lease, "require_ordinary_shared"),                  patch.object(gate.local_verification, "supports_serial_tailwind", return_value=False),                  patch.object(gate.full_verification_lease, "surviving_children", side_effect=[[], [], [123]]),                  patch.object(gate.subprocess, "run", side_effect=run):
+                with self.assertRaisesRegex(gate.parallel_admission.AdmissionError, "no success receipt"):
+                    gate.local(state, BINDING, [], ['python3 -m unittest tests.test_foundation_lane_routing'])
+                self.assertFalse(state.exists())
+                self.assertEqual(gate.full_verification_lease.read(root/"lease")["status"], "quarantined")

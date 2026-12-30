@@ -511,7 +511,7 @@ Handoffs describe implementation at a recorded Git SHA. Future agents must verif
 
 ## Verification, review and merge
 
-The `mix check` alias is the canonical fast engineering gate. `mix check.deep` is the slower engineering gate. Both can run through ordinary Mise-pinned DevCore TEST or the supported [disposable TEST wrapper](.devcore/README.md#disposable-test-on-demand). Use the documented wrapper when isolation is needed. The selected environment does not change the required checks. For a canonical serial receipt on disposable TEST, pass `--disposable-port PORT` to the handoff's `local` stage with the usual focused commands. Omit it to use shared serial TEST.
+The `mix check` alias is the canonical fast engineering gate. `mix check.deep` is the slower engineering gate. Canonical full shared TEST uses the coordinated local handoff (which invokes the ordinary Mise-pinned DevCore TEST backend); the documented [disposable TEST wrapper](.devcore/README.md#disposable-test-on-demand) also supports directly coordinated broad checks. Only explicitly file-targeted standalone focused development is independent of the common full-verification lease. Use the documented wrapper when isolation is needed. The selected environment does not change the required checks. For a canonical serial receipt on disposable TEST, pass `--disposable-port PORT` to the handoff's `local` stage with the usual focused commands. Omit it to use shared serial TEST.
 
 Foundation Smoke runs on every PR and validates current routing and merge-gate topology.
 

@@ -38,7 +38,7 @@ class FullVerificationLeaseTests(unittest.TestCase):
             lease.held_fd(self.state, current.fd)
             separately_opened = os.open(self.state / "parallel.lock", os.O_RDWR)
             try:
-                with self.assertRaisesRegex(admission.AdmissionError, "not the held"):
+                with self.assertRaisesRegex(admission.AdmissionError, "not the existing held"):
                     lease.held_fd(self.state, separately_opened)
             finally:
                 os.close(separately_opened)
@@ -53,7 +53,7 @@ class FullVerificationLeaseTests(unittest.TestCase):
                     self.fail("nested close released parent lock")
         fd = os.open(self.state / "parallel.lock", os.O_RDWR)
         try:
-            with self.assertRaisesRegex(admission.AdmissionError, "not already locked"):
+            with self.assertRaisesRegex(admission.AdmissionError, "not the existing held"):
                 lease.held_fd(self.state, fd)
         finally:
             os.close(fd)
@@ -96,12 +96,55 @@ class FullVerificationLeaseTests(unittest.TestCase):
                     self.fail("nested wrapper unlocked parent")
         self.assertEqual(lease.read(self.state)["status"], "clean")
 
+    def test_managed_or_alternate_shared_backend_fails_before_any_ordinary_run(self):
+        config = self.scratch / ".devcore/project.conf"
+        config.parent.mkdir()
+        config.write_text("PROJECT_KEY=new_you\n")
+        with patch.dict(os.environ, {}, clear=True):
+            lease.require_ordinary_shared(self.scratch)
+        with patch.dict(os.environ, {"DEVCORE_SLOT_JOB": "synthetic"}, clear=True):
+            with self.assertRaisesRegex(admission.AdmissionError, "managed nested"):
+                lease.require_ordinary_shared(self.scratch)
+        alternate = self.scratch / "alternate.conf"
+        alternate.write_text("SLOT_POOL=managed\n")
+        with patch.dict(os.environ, {"DEVCORE_PROJECT_CONF": str(alternate)}, clear=True):
+            with self.assertRaisesRegex(admission.AdmissionError, "alternate"):
+                lease.require_ordinary_shared(self.scratch)
+        config.write_text("PROJECT_KEY=new_you\nSLOT_POOL=managed\n")
+        with patch.dict(os.environ, {}, clear=True):
+            with self.assertRaisesRegex(admission.AdmissionError, "managed shared"):
+                lease.require_ordinary_shared(self.scratch)
+
+    def test_failed_command_cannot_publish_clean_even_without_tagged_process(self):
+        with lease.acquire("serial", BINDING) as current:
+            current.begin("shared")
+            with patch.object(lease, "tagged", return_value=[]), self.assertRaisesRegex(admission.AdmissionError, "failed or interrupted"):
+                current.complete(exit_code=-15)
+        row = lease.read(self.state)
+        self.assertEqual(row["status"], "quarantined")
+        self.assertEqual(row["operation"]["phase"], "launch-intent")
+
+    def test_successful_return_does_not_hide_live_descendant_without_environment_or_fd(self):
+        with lease.acquire("serial", BINDING) as current:
+            current.begin("shared")
+            # Real isolated child intentionally has no shared lease descriptor
+            # or operation env marker; only subreaping/child identity can see it.
+            child = subprocess.Popen([sys.executable,"-c","import time; time.sleep(30)"], env={})
+            try:
+                with patch.object(lease, "tagged", return_value=[]), self.assertRaisesRegex(admission.AdmissionError, "descendants remain"):
+                    current.complete(exit_code=0)
+            finally:
+                child.terminate(); child.wait(timeout=5)
+        self.assertEqual(lease.read(self.state)["status"], "quarantined")
+
     def test_ordinary_disposable_check_task_classification(self):
         for args in (["mix", "check"], ["mix", "check.deep"], ["mix", "do", "check", "+", "check.deep"],
-                     ["mix", "do", "format,", "check.deep"]):
+                     ["mix", "do", "format,", "check.deep"], ["mix", "test"], ["mix", "test", "--seed", "7"],
+                     ["mix", "test", "check"], ["mix", "do", "test", "+", "format"],
+                     ["mix", "test", "test/../other_test.exs"], ["mix", "test", "test/focus_test.exs", "--unknown"]):
             self.assertTrue(lease.broad_tasks(args), args)
         for args in (["mix", "test", "test/focus_test.exs"], ["mix", "check.architecture"],
-                     ["mix", "test", "check"], ["mix", "do", "format", "+", "test", "test/focus_test.exs"]):
+                     ["mix", "test", "test/focus_test.exs:9", "--seed", "123"], ["mix", "do", "format", "+", "compile"]):
             self.assertFalse(lease.broad_tasks(args), args)
 
     def test_unknown_create_preserves_quarantine_and_requires_reviewed_drained_exact_absence(self):

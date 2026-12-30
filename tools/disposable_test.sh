@@ -36,12 +36,31 @@ managed=false
 broad=false
 case ${2:-} in
   check|check.deep) broad=true ;;
+  test)
+    # Only proven explicit file targets are standalone development focus.
+    target_found=false
+    value_expected=false
+    for word in "${@:3}"; do
+      if [[ $value_expected == true ]]; then
+        [[ $word =~ ^[0-9]+$ ]] || broad=true
+        value_expected=false
+      elif [[ $word == --seed || $word == --timeout || $word == --max-cases ]]; then
+        value_expected=true
+      elif [[ $word == --trace || $word == --warnings-as-errors ]]; then
+        :
+      elif [[ $word =~ ^test/([A-Za-z0-9_.-]+/)*[A-Za-z0-9_.-]+_test\.exs(:[1-9][0-9]*)*$ && $word != */../* ]]; then
+        target_found=true
+      else
+        broad=true
+      fi
+    done
+    if [[ $target_found == false || $value_expected == true ]]; then broad=true; fi ;;
   do)
     task_boundary=true
     for word in "${@:3}"; do
       if [[ $word == + ]]; then task_boundary=true; continue; fi
       if [[ $task_boundary == true ]]; then
-        case ${word%,} in check|check.deep) broad=true ;; esac
+        case ${word%,} in test|check|check.deep) broad=true ;; esac
       fi
       if [[ $word == *, ]]; then task_boundary=true; else task_boundary=false; fi
     done ;;

@@ -114,7 +114,8 @@ class DisposableTestRunnerTests(unittest.TestCase):
             with patch.object(admission, "state_directory", return_value=directory/"lease-state"):
                 for mode in ("serial", "parallel"):
                     with full_lease.acquire(mode, binding):
-                        for tasks in (["check"], ["check.deep"], ["do", "check", "+", "check.deep"]):
+                        for tasks in (["check"], ["check.deep"], ["do", "check", "+", "check.deep"],
+                                      ["test"], ["do", "test", "+", "format"]):
                             with self.subTest(mode=mode, tasks=tasks):
                                 blocked = subprocess.run([*base, *tasks], cwd=ROOT, env=env, capture_output=True,
                                                          text=True, timeout=15)
