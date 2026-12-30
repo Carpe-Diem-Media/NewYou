@@ -8,8 +8,7 @@ const puppeteer = require("puppeteer-core")
 const base = process.env.DESIGN_SYSTEM_URL ?? "http://127.0.0.1:4237"
 const browser = await puppeteer.launch({
   executablePath: process.env.CHROME_PATH ?? "/usr/bin/google-chrome",
-  headless: true,
-  args: ["--no-sandbox"]
+  headless: true
 })
 
 try {

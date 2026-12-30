@@ -86,6 +86,28 @@ defmodule NewYou.Identity.PrivilegedAccess do
     end
   end
 
+  if Mix.env() == :test do
+    def step_up(credentials, password, code, purpose)
+        when purpose in [:studio_authoring, :studio_management] do
+      alias NewYou.Audit.StudioEvent
+      actor = authenticated_actor_id(credentials)
+
+      with true <- NewYou.Identity.Studio.enabled?(),
+           true <- valid_code_shape?(code),
+           {:ok, event} <- StudioEvent.start(purpose, actor, nil, nil, nil) do
+        result = elevate_studio(event, credentials, password, code, purpose)
+
+        if result == {:ok, :ok} do
+          result
+        else
+          studio_denial(event)
+        end
+      else
+        _ -> unavailable()
+      end
+    end
+  end
+
   def step_up(credentials, password, code, purpose) do
     with true <- purpose in @purposes,
          true <- valid_code_shape?(code),
@@ -198,6 +220,56 @@ defmodule NewYou.Identity.PrivilegedAccess do
   end
 
   if Mix.env() == :test do
+    defp studio_denial(event) do
+      case NewYou.Audit.StudioEvent.deny(event) do
+        :ok -> unavailable()
+        error -> error
+      end
+    end
+
+    defp elevate_studio(event, credentials, password, code, purpose) do
+      transact_session(credentials, fn account, token, session ->
+        with true <- staff_current?(session),
+             :ok <- step_up_locked(account, session, password, code, purpose) do
+          confirm_studio_step_up(event, credentials, session, token)
+        else
+          false -> {:error, :unavailable}
+          failure -> failure
+        end
+      end)
+    end
+
+    defp confirm_studio_step_up(event, credentials, session, token) do
+      with :ok <- NewYou.Audit.StudioEvent.record(event, :succeeded),
+           true <- session_current?(session, token),
+           {:ok, _} <- studio_session(credentials, event.operation) do
+        :ok
+      else
+        _ -> {:error, :unavailable}
+      end
+    end
+
+    # Synthetic staff sessions are shorter than the participant 30-minute idle / 24-hour absolute limits.
+    defp staff_current?(session) do
+      now = NewYou.Identity.Studio.now()
+
+      NewYou.Identity.Studio.enabled?() and
+        DateTime.before?(now, DateTime.add(session.last_seen_at, 900)) and
+        DateTime.before?(now, DateTime.add(session.created_at, 3600))
+    end
+
+    @doc false
+    def studio_session(credentials, purpose)
+        when purpose in [:studio_management, :studio_authoring] do
+      with true <- Ash.DataLayer.in_transaction?(Account),
+           {:ok, %{actor: actor, session: session}} <- lock_current_session(credentials),
+           true <- staff_current?(session) and valid_step_up?(session, actor, purpose) do
+        {:ok, actor.id}
+      else
+        _ -> unavailable()
+      end
+    end
+
     @doc false
     def assessment_scopes(credentials) do
       case authenticated_actor_id(credentials) do
@@ -529,7 +601,7 @@ defmodule NewYou.Identity.PrivilegedAccess do
   end
 
   defp set_step_up(session, account, purpose) do
-    now = now_usec()
+    now = step_up_time(purpose)
 
     Ash.update(
       session,
@@ -736,7 +808,7 @@ defmodule NewYou.Identity.PrivilegedAccess do
     do: account.mfa_enrollment_state == :active and current_step_up?(session, account, purpose)
 
   defp current_step_up?(session, account, purpose) do
-    now = now_usec()
+    now = step_up_time(purpose)
 
     session.step_up_purpose == purpose and not is_nil(session.step_up_at) and
       not is_nil(session.step_up_expires_at) and
@@ -770,6 +842,14 @@ defmodule NewYou.Identity.PrivilegedAccess do
     do: NimbleTOTP.valid?(secret, code, time: period * 30)
 
   defp current_period, do: div(totp_timestamp(), 30)
+
+  if Mix.env() == :test do
+    defp step_up_time(purpose) when purpose in [:studio_management, :studio_authoring],
+      do: NewYou.Identity.Studio.now()
+  end
+
+  defp step_up_time(_), do: now_usec()
+
   defp now_usec, do: DateTime.utc_now() |> DateTime.truncate(:microsecond)
   defp before?(datetime), do: DateTime.compare(now_usec(), datetime) == :lt
 

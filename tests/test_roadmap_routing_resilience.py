@@ -199,6 +199,8 @@ class RoadmapRoutingResilienceTests(unittest.TestCase):
         router = current_governance_router_data(ROOT)
         self.assertIn(current_route, {entry["canonical_filename"] for entry in router["governing_documents"]})
         self.assertIn(current_route, self.atlas)
+        self.assertIn("Operable 50-day Nuwe Jy cohort", self.atlas)
+        self.assertIn("approved 50-calendar-day scheduled cohort", self.atlas)
         self.assertIn("Plane project `WELL` remains the live execution authority", LIVE_README.read_text(encoding="utf-8"))
 
         stale_current = re.compile(r"(?<!archive/)05_ROADMAP_v1\.1\.4\.md")
@@ -261,6 +263,13 @@ class RoadmapRoutingResilienceTests(unittest.TestCase):
                     "Only bounded development entry may precede integrated FP-002 certification under §3.2.",
                     1,
                 )
+            if pack_id == "FP-008":
+                expected = expected.replace(
+                    "60-calendar-day scheduled cohort with a Today experience, daily releases",
+                    "50-calendar-day scheduled cohort with configurable duration, a Today experience, "
+                    "scheduled releases independent of lesson count",
+                    1,
+                ).replace("all 60 days", "the complete approved 50-day calendar and every required release", 1)
             if pack_id == "FP-009":
                 expected = expected.replace(
                     "`00_PLATFORM_v1.6.0.md §§8, 21G, 21L.8, 21L.11–21L.18, 21T.9`; `DEC-039...DEC-043`, `DEC-170...DEC-190`, `DEC-275`, `DEC-278`, `DEC-283...DEC-285`, `DEC-312`.",
