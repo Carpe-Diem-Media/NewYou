@@ -185,7 +185,7 @@ try {
       await current.keyboard.up("Control")
       await current.keyboard.press("Backspace")
       await current.keyboard.type(value)
-      assert.equal(await current.$eval(selector, el => el.value === value && el.validity.valid, value),
+      assert.equal(await current.$eval(selector, (el, expectedValue) => el.value === expectedValue && el.validity.valid, value),
         true, `Manage ${stage} actual ${key} input must match and be natively valid`)
     }
     const before = await current.$eval(addForm, (form, name, email) => ({
