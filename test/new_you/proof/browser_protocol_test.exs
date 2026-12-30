@@ -26,6 +26,25 @@ defmodule NewYou.Proof.BrowserProtocolTest do
     refute message =~ "private-value"
   end
 
+  test "Support lookup protocol operation is reported without private diagnostics" do
+    message =
+      browser_failure(%{
+        "failure" => "browser.protocol",
+        "checkpoint" => "support_lookup.navigate_history",
+        "raw_error" => "sensitive browser error",
+        "checks" => %{"private-value" => "sensitive fixture value"}
+      })
+
+    assert message ==
+             "proof browser failed with bounded diagnostic: browser.protocol; checkpoint: support_lookup.navigate_history"
+
+    assert NewYou.Proof.P805Browser.failure_detail(message) ==
+             "browser.protocol; checkpoint: support_lookup.navigate_history"
+
+    refute message =~ "sensitive"
+    refute message =~ "private-value"
+  end
+
   test "unapproved checkpoint text never enters browser failure messages" do
     message =
       browser_failure(%{

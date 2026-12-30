@@ -6,7 +6,7 @@ defmodule NewYou.Proof.P805Browser do
 
   @failure_codes ~w(
     browser.unavailable browser.protocol browser.protocol_timeout browser.context_lost
-    browser.evaluation browser.navigation_timeout browser.stopped browser.unclassified
+    browser.evaluation browser.navigation_timeout browser.stopped browser.sandbox_unavailable browser.unclassified
     browser.protocol_timeout.Browser.getVersion
     browser.protocol_timeout.Target.createBrowserContext browser.protocol_timeout.Target.createTarget
     browser.protocol_timeout.Target.attachToTarget browser.protocol_timeout.Page.enable
@@ -24,6 +24,12 @@ defmodule NewYou.Proof.P805Browser do
     session_management.other_login session_management.initiator_login session_management.list session_management.cancel session_management.confirm
     session_management.initiator_reload
     trusted_devices.consent trusted_devices.granted trusted_devices.rename trusted_devices.remove trusted_devices.removed
+
+    support_lookup.browser_get_version support_lookup.create_context support_lookup.create_target
+    support_lookup.attach_target support_lookup.page_enable support_lookup.runtime_enable
+    support_lookup.evaluate support_lookup.navigate support_lookup.key_event support_lookup.set_metrics
+    support_lookup.clear_metrics support_lookup.get_history support_lookup.navigate_history
+    support_lookup.get_frame_tree support_lookup.dispose_context
 
     reset.public_entry reset.prior_login reset.request_entry reset.request_layout
     reset.request_csrf reset.request_submit reset.delivery reset.confirm_entry

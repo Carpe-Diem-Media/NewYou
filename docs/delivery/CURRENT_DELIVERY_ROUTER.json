@@ -57,10 +57,69 @@
       "status": "COMPLETE; CERTIFIED; CURRENT; NO_DEVELOPMENT_OR_RELEASE_AUTHORITY"
     },
     {
+      "document_id": "WELL557_STUDIO_PROGRAMME_AUTHORITY",
+      "canonical_filename": "STUDIO_PROGRAMME_AUTHORITY_v0.1.0.md",
+      "repository_path": "docs/delivery/feature-contracts/fp-008/STUDIO_PROGRAMME_AUTHORITY_v0.1.0.md",
+      "sha256": "abb7a765f2c8c4b73dc7c85e4cd2946015602c3c70745dcd81c9b28a369b7c9d",
+      "contract_type": "feature_contract"
+    },
+    {
+      "document_id": "WELL557_STUDIO_PROGRAMME_AUTHORITY_PROOF",
+      "canonical_filename": "STUDIO_PROGRAMME_AUTHORITY_PROOF_v0.1.0.md",
+      "repository_path": "docs/delivery/proof/fp-008/STUDIO_PROGRAMME_AUTHORITY_PROOF_v0.1.0.md",
+      "sha256": "d9f077d82de994cbeffafe6a28653bf57f07912a4e924a8164bba47e73ad8509",
+      "contract_type": "proof"
+    },
+    {
+      "document_id": "WELL556_RESTRICTED_ACCOUNT_RETURN",
+      "canonical_filename": "RESTRICTED_ACCOUNT_RETURN_v0.1.0.md",
+      "repository_path": "docs/delivery/feature-contracts/fp-008/RESTRICTED_ACCOUNT_RETURN_v0.1.0.md",
+      "sha256": "09e88985ecdfbdd73a056abbb6b1f2ece6c34cde9e3bca3cf2262128f74429e4",
+      "contract_type": "feature_contract"
+    },
+    {
+      "document_id": "WELL556_RESTRICTED_ACCOUNT_RETURN_PROOF",
+      "canonical_filename": "RESTRICTED_ACCOUNT_RETURN_PROOF_v0.1.0.md",
+      "repository_path": "docs/delivery/proof/fp-008/RESTRICTED_ACCOUNT_RETURN_PROOF_v0.1.0.md",
+      "sha256": "0b359057833ecaa3b45fc3509890af1a28adf7d05677094616fde7fca31e3d4c",
+      "contract_type": "proof"
+    },
+    {
+      "document_id": "WELL559_VISITOR_DECISIONS",
+      "canonical_filename": "ISOLATED_VISITOR_DECISIONS_v0.1.0.md",
+      "repository_path": "docs/delivery/proof/fp-008/ISOLATED_VISITOR_DECISIONS_v0.1.0.md",
+      "sha256": "e828586e7804a85c41ea3aeeb9e3f1e7f37812e72c5f1445c19fc5f7c683fb8a",
+      "contract_type": "proof"
+    },
+    {
+      "document_id": "WELL559_VISITOR_INTRODUCTION",
+      "canonical_filename": "ISOLATED_VISITOR_INTRODUCTION_v0.1.0.md",
+      "repository_path": "docs/delivery/feature-contracts/fp-008/ISOLATED_VISITOR_INTRODUCTION_v0.1.0.md",
+      "sha256": "5544dfdd3fa856ec9db5dbe527e32101ce94dcb5e318de138d77c1b68da0ba6d",
+      "contract_type": "feature_contract",
+      "status": "CANDIDATE_FOR_EXACT_SOURCE_REVIEW; NO_DEVELOPMENT_OR_RELEASE_AUTHORITY"
+    },
+    {
+      "document_id": "WELL559_NUWE_JY_INTRODUCTION",
+      "canonical_filename": "WELL559_NUWE_JY_INTRODUCTION_CANDIDATE_v0.1.0.json",
+      "repository_path": "docs/delivery/content-evidence/copy/evidence/WELL559_NUWE_JY_INTRODUCTION_CANDIDATE_v0.1.0.json",
+      "sha256": "22eb25a373688db83a60948df61ec22d6d27377f03e6c9c28aec017a68c66192",
+      "contract_type": "content_evidence",
+      "status": "CANDIDATE_FOR_EXACT_SOURCE_REVIEW; NO_DEVELOPMENT_OR_RELEASE_AUTHORITY"
+    },
+    {
+      "document_id": "WELL559_DEMO_B_INTRODUCTION",
+      "canonical_filename": "WELL559_DEMO_B_INTRODUCTION_CANDIDATE_v0.1.0.json",
+      "repository_path": "docs/delivery/content-evidence/copy/evidence/WELL559_DEMO_B_INTRODUCTION_CANDIDATE_v0.1.0.json",
+      "sha256": "9639e5aa092a51b8c162d5168e9c9a0a6b1f681f6458c12099955be799d2e0f7",
+      "contract_type": "content_evidence",
+      "status": "CANDIDATE_FOR_EXACT_SOURCE_REVIEW; NO_DEVELOPMENT_OR_RELEASE_AUTHORITY"
+    },
+    {
       "document_id": "DELIVERY_ATLAS",
-      "canonical_filename": "DELIVERY_ATLAS_WORKING_v0.4.32.md",
-      "repository_path": "docs/delivery/execution/DELIVERY_ATLAS_WORKING_v0.4.32.md",
-      "sha256": "c5a9d723cab8555e28087fe1866c0929cc5e1eec4cc45cdb909ecf1df9b55603",
+      "canonical_filename": "DELIVERY_ATLAS_WORKING_v0.4.33.md",
+      "repository_path": "docs/delivery/execution/DELIVERY_ATLAS_WORKING_v0.4.33.md",
+      "sha256": "14b88f3c7191719ecc72f4f7a34c1e295286921ec9a4e970ca63cf318ddedab9",
       "contract_type": "execution"
     },
     {
@@ -165,7 +224,7 @@
       "document_id": "PROGRAMMES_LEARNING_JIT",
       "canonical_filename": "NEWYOU_PROGRAMMES_LEARNING_PREJIT_CONTRACT_WORKING_v0.1.0.md",
       "repository_path": "docs/delivery/jit/programmes_learning/NEWYOU_PROGRAMMES_LEARNING_PREJIT_CONTRACT_WORKING_v0.1.0.md",
-      "sha256": "2f5059b3e32ca612c6c0918ed96d277b0a5bb0c879ced0d82ee0c6e77179052a",
+      "sha256": "ac8588a315374c27022b61e932df2f49adf14675125e5fb5a92e227246d8096d",
       "contract_type": "jit"
     },
     {
