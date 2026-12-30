@@ -6,8 +6,8 @@
     "WELL-465"
   ],
   "implementation_revision": {
-    "git_sha": "b427621dfb70ee9bd377958c78e9c26ab6b522b5",
-    "semantics": "Inspected signed current-main-composed source and bounded current-form action correction, plus the actual Manage browser harness witness correction, before this evidence-map commit. Existing synthetic application and scoped publication/management recovery only. This descriptive map establishes source locations and intended executable witnesses; it does not attest current runtime/browser/human acceptance, CI, approval, integration or release."
+    "git_sha": "7753f73de21a1e03353d383467eb4c2192a6e2d8",
+    "semantics": "Inspected signed current-main-composed source and bounded current-form action correction, plus the actual Manage browser harness and explicit serialized callback argument binding, before this evidence-map commit. Existing synthetic application and scoped publication/management recovery only. This descriptive map establishes source locations and intended executable witnesses; it does not attest current runtime/browser/human acceptance, CI, approval, integration or release."
   },
   "authoritative_domain": "NewYou.Learning owns only this synthetic practice-workspace state. It is not a business-domain authority for real enrolment, Programme, Identity, entitlement, health or clinical records.",
   "collaborating_domains": [
@@ -942,7 +942,7 @@
         "Manage stale substep"
       ],
       "proves": "Sandboxed loopback Chrome regression script checks actual edited Studio fields and real submitter intent, immediate Preview/Publish without pending-change wait, implicit Save and exclusive resulting screen/error; Manage verifies prior unlock, exact entered fields and native validity, actual submitter, exact acknowledged roster/error and email multiplicity across invalid/valid/winner/stale/reload/retry, with distinct navigation/substep evidence.",
-      "limits": "Current exact successor execution pending. Earlier invalid-cover browser assertion failed with exact cause unestablished; the later private exact Studio witness passed but Manage valid retry/stale qualification did not pass. No source change certifies these historical causes or replaces human keyboard/screen-reader checks.",
+      "limits": "Current exact successor execution pending. Earlier invalid-cover browser assertion failed with exact cause unestablished; later private exact Studio stages passed but Manage valid retry/stale qualification did not pass. A subsequent identified test callback serialization defect is corrected in the harness; source changes and mock checks do not establish historical application causes or replace human keyboard/screen-reader checks.",
       "source_ids": [
         "browser_test",
         "live",
@@ -1235,7 +1235,7 @@
       "id": "browser_test",
       "path": "test/assets/learning_studio_browser.mjs",
       "symbol": "Afrikaans Manage validation and stale recovery preserve the exact message and committed roster",
-      "sha256": "9513f66c93b41aec2e4310bca29d56b9c91169a8ce9bd21e46a50bb63ccf610a"
+      "sha256": "3a7bf0e59016d7564a9842aa9a621112e4471bbb248a5b4de2c0172a7991c746"
     }
   ]
 }
