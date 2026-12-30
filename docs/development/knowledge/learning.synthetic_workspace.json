@@ -6,8 +6,8 @@
     "WELL-465"
   ],
   "implementation_revision": {
-    "git_sha": "b0378e1403c3a78df18d820e39aedfc73487ebf7",
-    "semantics": "Inspected signed current-main-composed source before this evidence-map commit. Existing synthetic application and scoped publication/management recovery corrections only. This descriptive map establishes source locations and intended executable witnesses; it does not attest current runtime/browser/human acceptance, CI, approval, integration or release."
+    "git_sha": "257ebaf2eb09bd2b10aa8c816d7eab56de65d8f3",
+    "semantics": "Inspected signed current-main-composed source and bounded current-form action correction before this evidence-map commit. Existing synthetic application and scoped publication/management recovery only. This descriptive map establishes source locations and intended executable witnesses; it does not attest current runtime/browser/human acceptance, CI, approval, integration or release."
   },
   "authoritative_domain": "NewYou.Learning owns only this synthetic practice-workspace state. It is not a business-domain authority for real enrolment, Programme, Identity, entitlement, health or clinical records.",
   "collaborating_domains": [
@@ -391,7 +391,7 @@
       ]
     },
     {
-      "summary": "Creator imports a structurally valid incomplete course with regenerated IDs or creates a draft. Editor changes are scoped to a located item and explicit fields. Pending edit must save successfully before navigation, preview or publication. Preview is read-only and not a published learner attempt.",
+      "summary": "Creator imports a structurally valid incomplete course with regenerated IDs or creates a draft. Editor changes are scoped to a located item and explicit fields. Header Preview and Publish submit the actual selected form through the existing save validator with an allowlisted intent and matching selected item/reset generation, retaining invalid raw fields and preventing navigation on failure; implicit Enter remains ordinary Save. Other pending editor changes must save successfully before navigation. Preview is read-only and not a published learner attempt.",
       "source_ids": [
         "course",
         "editor",
@@ -699,14 +699,15 @@
   ],
   "failure_recovery": [
     {
-      "summary": "Invalid import, unavailable target, bad editor values, malformed/impossible dates, incorrect roster/membership or publication-readiness failures return bounded bilingual actionable errors and do not create an edition. Pending editor edits remain until corrected or discarded.",
+      "summary": "Invalid import, unavailable or stale editor target/context, bad editor or current action-submission values, malformed/impossible dates, incorrect roster/membership or publication-readiness failures return bounded bilingual actionable errors and do not create an edition. Current submitted editor fields remain available until corrected or discarded; failed validation or persistence cannot navigate via Preview or Publish.",
       "source_ids": [
         "course",
         "editor",
         "management",
         "manage_ui",
         "live",
-        "live_test"
+        "live_test",
+        "studio"
       ]
     },
     {
@@ -853,15 +854,22 @@
         "reviewing a finished lesson preserves the saved unfinished lesson after reload",
         "saved work survives reload, retries produce one certificate and another browser is isolated",
         "unreadable uploads cannot complete the only required activity or earn a certificate",
-        "a second image activity stays selected during upload and feedback is visible on replay"
+        "a second image activity stays selected during upload and feedback is visible on replay",
+        "preview and publication apply the current edit to the draft before leaving",
+        "preview and publish keep incomplete numbers and empty covers in the editor",
+        "an invalid pending change blocks navigation and can be discarded in Afrikaans",
+        "form actions validate the selected editor item and reject stale or unknown submissions",
+        "form-associated actions validate selected lesson and block fields in both languages",
+        "form action preserves current fields when a stale workspace save fails"
       ],
-      "proves": "Actual UI event, publication, independent browser scope, recovery, named controls and image/certificate behavior.",
+      "proves": "Source-linked regression witnesses for UI event, direct selected-current-form actions and localized validation without prior change acknowledgement, failed save/reload, publication, independent browser scope, recovery, named controls and image/certificate behavior.",
       "limits": "Current revision runtime and human accessibility verification remain pending; LiveView automation is not actual human acceptance.",
       "source_ids": [
         "live_test",
         "live",
         "player",
-        "manage_ui"
+        "manage_ui",
+        "studio"
       ]
     },
     {
@@ -927,10 +935,11 @@
       "path": "test/assets/learning_studio_browser.mjs",
       "cases": [
         "Studio preserved incomplete numbers and blank covers on Preview and Publish",
-        "Afrikaans Manage validation and stale recovery preserve the exact message and committed roster"
+        "Afrikaans Manage validation and stale recovery preserve the exact message and committed roster",
+        "Studio header actions submit current fields in English and Afrikaans; implicit Enter stays in Save"
       ],
-      "proves": "Sandboxed loopback Chrome script verifies pending edit and two-tab recovery paths.",
-      "limits": "Current execution pending; actual human keyboard/screen-reader checks still required.",
+      "proves": "Sandboxed loopback Chrome regression script checks the actual cleared/edited form and submitter intent, immediate Preview/Publish, implicit Save, exclusive resulting screen/error and two-tab recovery without waiting for pending-change acknowledgement.",
+      "limits": "Current successor execution pending. The predecessor invalid-cover browser assertion failed and its exact cause was not established; these source changes do not certify its resolution. Actual human keyboard/screen-reader checks still required.",
       "source_ids": [
         "browser_test",
         "live",
@@ -1011,7 +1020,7 @@
     }
   ],
   "proof_limitations": [
-    "This map is descriptive implementation evidence only. Its source/test locators describe existing and added executable witnesses. Current exact candidate local, deep, browser, hosted and independent Master Gate results remain pending at this revision; no test run claimed by authoring the map.",
+    "This map is descriptive implementation evidence only. Its source/test locators describe existing and added executable witnesses. Current exact successor local, deep, browser, hosted and independent Master Gate results remain pending; predecessor local proof cannot transfer and its invalid-cover browser assertion failed with exact cause unproven. No runtime test result claimed by authoring the map.",
     "Native FP-008/Programmes authority, rights and real learner enrolment/release remain outside WELL-465; synthetic workspace and browser-scope identities do not confer runtime business capabilities. WELL-466 is separate and held until resulting-main base proof.",
     "Three-lesson 50-day-labelled synthetic example is not a completed 50-day course. No actual provider, health, payment, consent, regulated identity, or clinical outcome proof; external HTTPS sample media may be rendered by a browser.",
     "Current Frontend Experience System \u00a79 meaningful workflow human keyboard/screen-reader/interaction checks are not replaced by automation; exact-candidate human evidence remains pending.",
@@ -1121,7 +1130,7 @@
       "id": "live",
       "path": "lib/new_you_web/live/learning_live.ex",
       "symbol": "defmodule NewYouWeb.LearningLive do",
-      "sha256": "883c26243c54b4f95320a3b868611b4f5b8b42ad1edd627dc41c6ee2c6b0d327"
+      "sha256": "d322b01552b6a291781d3f6ed3b0557b9792c930870a6376b16114cf99e93e32"
     },
     {
       "id": "template",
@@ -1133,7 +1142,7 @@
       "id": "studio",
       "path": "lib/new_you_web/live/learning_studio.ex",
       "symbol": "def editor(assigns) do",
-      "sha256": "a0c7f4cc6dc19a6ad269aafdc9c108e95982d0baacfe038b23b843659c4378f5"
+      "sha256": "13a8f09f1b1ae4f16199271563a729ddef56831c4b9ef3f2eadc16f612811dd5"
     },
     {
       "id": "manage_ui",
@@ -1193,7 +1202,7 @@
       "id": "live_test",
       "path": "test/new_you_web/live/learning_live_test.exs",
       "symbol": "Manage validation and stale workspace recovery keep their precise EN/AF messages",
-      "sha256": "1e1e7cf346cb5421c6c76675b0cf7a6f093af45b9e2457db43e56443faab66f3"
+      "sha256": "d833ee285050d04ec49c99ee8e90db7530a4b8d5307d54e3c89cf1844d6d6c86"
     },
     {
       "id": "labels_test",
@@ -1223,7 +1232,7 @@
       "id": "browser_test",
       "path": "test/assets/learning_studio_browser.mjs",
       "symbol": "Afrikaans Manage validation and stale recovery preserve the exact message and committed roster",
-      "sha256": "f4eed21e259ffa97f4f1d3e0a9f7dab861adc47716536621b666a507389b3287"
+      "sha256": "86716fdaa370f837f19f8af1991faad0e9cbde0848d5d0d7f17cfe98643f539c"
     }
   ]
 }
