@@ -612,6 +612,28 @@ exec "$@"
         self.assertEqual(lease.read(self.state)["status"],"clean")
         with lease.acquire("serial",BINDING):pass
 
+    def test_unsubmitted_terminal_disposition_fails_closed_if_final_drain_is_unexpected(self):
+        for surprise in ([48123],admission.AdmissionError("final drain unreadable")):
+            with self.subTest(surprise=surprise),tempfile.TemporaryDirectory() as tmp:
+                state=Path(tmp)/"state"
+                with patch.object(admission,"state_directory",return_value=state), \
+                     patch.object(lease,"surviving_children",side_effect=[[],surprise]):
+                    if isinstance(surprise,Exception):
+                        with self.assertRaisesRegex(admission.AdmissionError,"final drain unreadable"):
+                            with lease.acquire("parallel",BINDING) as current:
+                                op=current.begin("parallel",engine_pin=lease.local_verification.legacy_pin())
+                                current.parallel_not_started(op["id"])
+                    else:
+                        with lease.acquire("parallel",BINDING) as current:
+                            op=current.begin("parallel",engine_pin=lease.local_verification.legacy_pin())
+                            current.parallel_not_started(op["id"])
+                    retained=lease.read(state)
+                    self.assertEqual(retained["status"],"quarantined")
+                    self.assertNotIn("launch_disposition",retained["operation"])
+                    self.assertFalse(retained["operation"]["processes_drained"])
+                    with self.assertRaises(admission.AdmissionError):
+                        with lease.acquire("serial",BINDING):self.fail("unexpected residue admitted")
+
     def test_parallel_recovery_requires_same_recorded_pin_in_both_directions(self):
         old=lease.local_verification.legacy_pin(); new=admission.eight_pin()
         for recorded,actual in ((old,new),(new,old),(old,old),(new,new),(None,old),(None,new)):

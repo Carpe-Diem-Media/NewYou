@@ -214,6 +214,13 @@ def validate_exact_runtime_evidence(run, record):
                        and sample.get("phase") in ("admitted","preparing","running","verifying")
                        and all(type(sample.get(k)) is int and sample[k] >= 0 for k in ("owned_processes","owned_rss_bytes")),
                        "exact-eight retained runtime sample lacks phase or process evidence")
+            # Pinned engine hard bounds apply to observed runtime samples,
+            # not the initial baseline or invented inter-sample values.
+            ci.require(sample["available"] >= 8 * 1024**3 and sample["disk_free"] >= 5 * 1024**3
+                       and 0 <= sample["swap_out"] - resources["baseline"]["swap_out"] < 64 * 1024**2,
+                       "exact-eight retained sample contradicts pinned hard runtime bounds")
+    ci.require(resources["samples"][-1]["phase"] == "verifying",
+               "exact-eight retained runtime telemetry lacks final verifying sample")
     postgres = parallel_admission.private_json(evidence / "postgres.json")
     ci.require(type(postgres) is dict and set(postgres) == {"units", "rows"}
                and postgres["units"] == ["backends", "blocks_read", "blocks_hit"]

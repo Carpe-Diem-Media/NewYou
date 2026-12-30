@@ -906,6 +906,10 @@ class ExactEightConsumerTests(unittest.TestCase):
                     ("newyou-exact-eight-cleanup.json", lambda data: dict(data, pending_cache_absent=False)),
                     ("resources.json", lambda data: dict(data, samples=[])),
                     ("resources.json", lambda data: dict(data, samples=[dict(data["samples"][0],cpus=8)])),
+                    ("resources.json", lambda data: dict(data, samples=[dict(data["samples"][0],phase="admitted")])),
+                    ("resources.json", lambda data: dict(data, samples=[dict(data["samples"][-1],available=0)])),
+                    ("resources.json", lambda data: dict(data, samples=[dict(data["samples"][-1],disk_free=0)])),
+                    ("resources.json", lambda data: dict(data, samples=[dict(data["samples"][-1],swap_out=data["baseline"]["swap_out"]+64*1024**2)])),
                     ("postgres.json", lambda data: dict(data, rows=data["rows"][:-1])),
                     ("postgres.json", lambda data: dict(data, rows=["not a counter"]*8))):
                     target=evidence/filename

@@ -447,9 +447,26 @@ class Lease:
     def finish(self):
         row = self.load()
         op = row["operation"]
-        drained = not surviving_children() and (op is None or (
-            (op.get("launch") is None or identity(op["launch"][1]) != op["launch"])
-            and not list(tagged(op["id"], (row["owner"], op.get("wrapper"), op.get("launch"))))))
+        def revoke_unsubmitted():
+            # This should be unreachable after an affirmatively uncalled
+            # launch. If final readback discovers unexpected residue or is
+            # uncertain, do not let the earlier clean disposition survive.
+            if op is not None and op.get("launch_disposition") == "not-submitted":
+                op.pop("launch_disposition")
+                op.update(phase="launch-intent", processes_drained=False)
+                row["status"] = "quarantined"
+
+        try:
+            drained = not surviving_children() and (op is None or (
+                (op.get("launch") is None or identity(op["launch"][1]) != op["launch"])
+                and not list(tagged(op["id"], (row["owner"], op.get("wrapper"), op.get("launch"))))))
+        except (OSError, ValueError):
+            if op is not None and op.get("launch_disposition") == "not-submitted":
+                revoke_unsubmitted()
+                save(self.root, row)
+            raise
+        if not drained:
+            revoke_unsubmitted()
         if op is not None:
             # Only the still-live dedicated supervisor may record authoritative
             # descendant drain. A dead owner's later empty tag scan cannot.
