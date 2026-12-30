@@ -5,6 +5,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 import hashlib
 import json
+import math
 import os
 import platform
 import pwd
@@ -180,6 +181,47 @@ def exact_request(evidence, phase, expected, **fields):
     return request
 
 
+def validate_exact_runtime_evidence(run, record):
+    """Seal actual pinned engine telemetry, not a per-worker utilization claim.
+
+    The upstream files contain no standalone generation/source fields; they
+    are written inside this validated private run's evidence directory and PG
+    rows follow the exact ordered allocation plan. The manifest binds their
+    bytes together with the canonical state, plan and per-phase envelopes.
+    """
+    evidence = run / "evidence"
+    resources = parallel_admission.private_json(evidence / "resources.json")
+    ci.require(type(resources) is dict and set(resources) == {"baseline", "samples", "profile"}
+               and resources["profile"] == parallel_admission.EXACT_EIGHT
+               and type(resources["samples"]) is list and resources["samples"],
+               "exact-eight retained runtime telemetry missing or malformed")
+    reference = record["admission"]
+    for index, sample in enumerate([resources["baseline"], *resources["samples"]]):
+        ci.require(type(sample) is dict and all(sample.get(key) == reference[key]
+                   and type(sample[key]) is type(reference[key]) for key in ("cpus", "affinity", "cpu_limits"))
+                   and all(type(sample.get(key)) is int and sample[key] >= 0
+                           for key in ("available", "swap_out", "swap_used", "disk_free", "iowait_ticks"))
+                   and type(sample.get("load")) in (int, float) and math.isfinite(sample["load"]) and sample["load"] >= 0
+                   and type(sample.get("cpu")) is list and len(sample["cpu"]) == 8
+                   and all(type(n) is int and n >= 0 for n in sample["cpu"])
+                   and sample["iowait_ticks"] == sample["cpu"][4]
+                   and type(sample.get("io")) is dict and all(type(sample["io"].get(kind)) is list
+                           and len(sample["io"][kind]) == 2 and all(isinstance(v,str) for v in sample["io"][kind])
+                           for kind in ("memory", "io")),
+                   "exact-eight retained runtime metric shape or affinity differs")
+        if index:
+            ci.require(type(sample.get("at")) in (int,float) and math.isfinite(sample["at"]) and sample["at"] >= 0
+                       and sample.get("phase") in ("admitted","preparing","running","verifying")
+                       and all(type(sample.get(k)) is int and sample[k] >= 0 for k in ("owned_processes","owned_rss_bytes")),
+                       "exact-eight retained runtime sample lacks phase or process evidence")
+    postgres = parallel_admission.private_json(evidence / "postgres.json")
+    ci.require(type(postgres) is dict and set(postgres) == {"units", "rows"}
+               and postgres["units"] == ["backends", "blocks_read", "blocks_hit"]
+               and type(postgres["rows"]) is list and len(postgres["rows"]) == len(record["allocations"]) == 8
+               and all(isinstance(row,str) and re.fullmatch(r"[0-9]+\|[0-9]+\|[0-9]+", row) for row in postgres["rows"]),
+               "exact-eight retained PostgreSQL observations differ from ordered allocations")
+
+
 def exact_eight_proof(run, record, verdict, source, base, seed, deep):
     """Revalidate the retained independent coverage rather than trusting a count."""
     evidence = run / "evidence"
@@ -241,6 +283,7 @@ def exact_eight_proof(run, record, verdict, source, base, seed, deep):
                    and proof["current"]["available"] >= parallel_admission.EIGHT_MIN_AVAILABLE
                    and proof["current"]["swap_out"] == record["admission"]["swap_out"],
                    "exact-eight capacity recheck evidence differs")
+    validate_exact_runtime_evidence(run, record)
     return count
 
 
@@ -252,7 +295,7 @@ def exact_eight_manifest(run, record, witness):
         phases.append("prepare")
     paths = [run / "state.json", run / "exact-profile-preflight.json", evidence / "plan.json",
              evidence / "newyou-exact-eight-start.json", evidence / "newyou-exact-eight-processes.json",
-             evidence / "newyou-exact-eight-cleanup.json",
+             evidence / "newyou-exact-eight-cleanup.json", evidence / "resources.json", evidence / "postgres.json",
              *(evidence / f"exact-profile-{name}.json" for name in
                ("before-execution", "post-describe", "before-databases")),
              *(evidence / phase / name for phase in phases for name in ("request.json", "output.json"))]

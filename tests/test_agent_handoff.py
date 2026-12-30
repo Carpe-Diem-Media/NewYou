@@ -74,6 +74,7 @@ class HandoffTests(unittest.TestCase):
         # protocol independently in test_full_verification_lease.
         scratch = self.enterContext(tempfile.TemporaryDirectory())
         self.enterContext(patch.object(gate.parallel_admission, 'state_directory', return_value=Path(scratch)/'state'))
+        self.mock_begins = []
         @contextmanager
         def lease_fixture(mode, binding, checkout):
             # Pure mock of the durable API; its actual Linux lifecycle is
@@ -83,7 +84,8 @@ class HandoffTests(unittest.TestCase):
             row = dict(schema=1, lease="a"*32, owner=owner, mode=mode, checkout=str(checkout),
                        binding=binding, status="active", operation=None)
             def begin(kind, **options):
-                op = dict(id="b"*32, kind=kind, phase="launch-intent", launch=None, processes_drained=False, **options)
+                self.mock_begins.append(kind)
+                op = dict(id=options.pop("operation_id", None) or "b"*32, kind=kind, phase="launch-intent", launch=None, processes_drained=False, **options)
                 row["operation"] = op
                 return op
             def complete(**_options):
@@ -94,7 +96,9 @@ class HandoffTests(unittest.TestCase):
             with gate.parallel_admission.exclusive() as fd:
                 yield SimpleNamespace(fd=fd, row=row, begin=begin, load=lambda:row,
                                       complete=complete, expect_success=lambda: None,
-                                      environment=lambda **_k: dict(os.environ), record_launch=record_launch)
+                                      environment=lambda **_k: dict(os.environ), record_launch=record_launch,
+                                      planned_parallel_environment=lambda _id: dict(os.environ),
+                                      parallel_launch_attempted=lambda _id: None)
                 row["status"] = "clean"
         self.enterContext(patch.object(gate.full_verification_lease, 'acquire', side_effect=lease_fixture))
         self.enterContext(patch.object(gate.full_verification_lease, 'require_ordinary_shared'))
@@ -1156,7 +1160,9 @@ class HandoffTests(unittest.TestCase):
                 self.assertIn("env", options)
                 self.assertTrue(witness.name.startswith("exact-eight-launch-"))
                 lease = metadata["lease"]
-                self.assertEqual(lease.row["operation"]["profile"], gate.parallel_admission.EXACT_EIGHT)
+                self.assertEqual(lease.row["operation"]["kind"],"focused")
+                lease.begin("parallel", profile=gate.parallel_admission.EXACT_EIGHT,
+                            engine_pin=gate.parallel_admission.eight_pin(), operation_id=metadata["operation_id"])
                 lease.record_launch(42)
                 proof = dict(handoff=lease.row["owner"], engine=lease.row["operation"]["launch"],
                              lease_binding={"lease":lease.row["lease"], "operation":lease.row["operation"]["id"]}, generation="a"*32)
@@ -1200,7 +1206,9 @@ class HandoffTests(unittest.TestCase):
             engine_identity = ["boot",42,"1"]
             op = dict(id="b"*32, kind="parallel", profile=gate.parallel_admission.EXACT_EIGHT,
                       engine_pin=gate.parallel_admission.eight_pin(), launch=engine_identity)
-            mock_lease = SimpleNamespace(row={"lease":"a"*32}, record_launch=unittest.mock.Mock(), load=lambda:{"operation":op})
+            mock_lease = SimpleNamespace(row={"lease":"a"*32}, begin=unittest.mock.Mock(),
+                                         parallel_launch_attempted=unittest.mock.Mock(), record_launch=unittest.mock.Mock(),
+                                         parallel_not_started=unittest.mock.Mock(), load=lambda:{"operation":op})
             with (patch.object(gate, "ROOT", root), patch.object(gate.subprocess, "Popen", return_value=process) as launch,
                   patch.object(gate.parallel_admission, "require_clean_cache_publication"),
                   patch.object(gate.parallel_admission, "process_identity", return_value=["boot",42,"1"]),
@@ -1211,12 +1219,72 @@ class HandoffTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "observer failed"):
                     gate.run_exact_eight(["pinned-engine"], None, {"pass_fds": (7,)},
                                          root / "witness.json", {"head": HEAD, "tree": BINDING["tree"]},
-                                         17, False, {}, {}, preflight={}, lease=mock_lease)
+                                         17, False, {}, {}, preflight={}, lease=mock_lease, operation_id=op["id"])
             launch.assert_called_once()
+            mock_lease.begin.assert_called_once()
+            mock_lease.parallel_launch_attempted.assert_called_once_with(op["id"])
             mock_lease.record_launch.assert_called_once_with(42)
+            mock_lease.parallel_not_started.assert_not_called()
             observe.assert_called_once()
             forward.assert_called_once_with(99, signal.SIGTERM)
             process.wait.assert_called_once_with(timeout=90)
+
+    @patch.object(gate.parallel_admission, "gethostname", return_value="jc-kubuntu")
+    def test_known_bind_and_preflight_output_failures_never_record_parallel_launch_intent(self, _host):
+        focused=["python3 -m unittest tests.test_devcore_verification"]
+        for exact in (None,8):
+            for failure in ("bind", "write"):
+                with self.subTest(exact=exact,failure=failure), tempfile.TemporaryDirectory() as directory:
+                    root=Path(directory); state=root/"state.json"
+                    setup=gate.local_verification.EngineSelection("/reviewed/devcore-project", gate.parallel_admission.eight_pin() if exact else gate.local_verification.legacy_pin())
+                    self.mock_begins.clear()
+                    real_write=gate.write_state
+                    def write(path,value):
+                        if failure=="write" and value.get("status") in ("admitted","engine-observing"):
+                            raise OSError("prelaunch write failed")
+                        return real_write(path,value)
+                    def focus(argv, *, stdout, **kwargs):
+                        stdout.write("Ran 1 test in 0.01s\n\nOK\n")
+                        return SimpleNamespace(returncode=0)
+                    with (patch.object(gate,"ROOT",root),patch("builtins.print"),
+                          patch.object(gate,"worktree",return_value=(BINDING,[])),patch.object(gate,"verify_base"),
+                          patch.object(gate.local_verification,"select_executable",return_value=setup),
+                          patch.object(gate.parallel_admission,"observe",side_effect=lambda rows:rows.append({})),
+                          patch.object(gate.parallel_admission,"check_eight_window"),patch.object(gate.parallel_admission,"check_eight_immediate"),
+                          patch.object(gate.parallel_admission,"preflight_age",return_value=0),
+                          patch.object(gate.parallel_admission,"recheck",return_value={}),
+                          patch.object(gate.parallel_admission,"bind_launch",side_effect=ValueError("prelaunch bind failed") if failure=="bind" else None),
+                          patch.object(gate,"write_state",side_effect=write),patch.object(gate,"run_owned",side_effect=focus) as ran,
+                          patch.object(gate,"run_exact_eight") as engine):
+                        with self.assertRaisesRegex((ValueError,OSError),"prelaunch"):
+                            gate.local(state,BINDING,[],focused,verification="parallel",parallel_approved=True,exact_workers=exact)
+                    self.assertEqual(self.mock_begins,["focused"])
+                    ran.assert_called_once();engine.assert_not_called();self.assertFalse(state.exists())
+
+    def test_exact_engine_deterministic_prelaunch_failures_never_call_popen(self):
+        for failure in ("cache", "cancel-before-intent", "cancel-after-intent"):
+            with self.subTest(failure=failure), tempfile.TemporaryDirectory() as directory:
+                root=Path(directory); handlers={}
+                def register(sig,handler):
+                    old=handlers.get(sig,signal.SIG_DFL);handlers[sig]=handler;return old
+                def check():
+                    if failure=="cache": raise ValueError("pending cache")
+                    if failure=="cancel-before-intent": handlers[signal.SIGTERM](signal.SIGTERM,None)
+                def begin(*args,**kwargs):
+                    if failure=="cancel-after-intent":handlers[signal.SIGTERM](signal.SIGTERM,None)
+                fake=SimpleNamespace(begin=unittest.mock.Mock(side_effect=begin),parallel_not_started=unittest.mock.Mock(),parallel_launch_attempted=unittest.mock.Mock())
+                operation="b"*32
+                with (patch.object(gate,"ROOT",root),patch.object(gate.signal,"signal",side_effect=register),
+                      patch.object(gate.parallel_admission,"require_clean_cache_publication",side_effect=check),
+                      patch.object(gate.subprocess,"Popen") as popen):
+                    with self.assertRaises((ValueError,KeyboardInterrupt)):
+                        gate.run_exact_eight(["engine"],None,{},root/"witness.json",{},17,False,{}, {},
+                                             preflight={},lease=fake,operation_id=operation)
+                if failure=="cancel-after-intent":
+                    fake.begin.assert_called_once();fake.parallel_not_started.assert_called_once_with(operation)
+                else:
+                    fake.begin.assert_not_called();fake.parallel_not_started.assert_not_called()
+                fake.parallel_launch_attempted.assert_not_called();popen.assert_not_called()
 
     def test_cli_rejects_shared_ci_before_any_tool_call(self):
         with patch.dict('os.environ', {'GITHUB_ACTIONS': 'true'}), \

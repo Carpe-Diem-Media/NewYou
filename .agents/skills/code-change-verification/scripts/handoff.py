@@ -465,7 +465,7 @@ def focused_kind(argv):
     raise GateError('unsupported focused command; use ticket-scoped unittest or Mise/DevCore mix test')
 
 
-def run_owned(argv, *, lease, **options):
+def run_owned(argv, *, lease, parallel_operation_id=None, **options):
     """Record actual child identity before waiting; intent was durable before Popen."""
     effective = full_verification_lease.guarded_shared_command(argv)
     if effective != argv:
@@ -473,6 +473,8 @@ def run_owned(argv, *, lease, **options):
         # inherited OFD. Its environment-only binding is removed before exec.
         options["env"].update({full_verification_lease.FD: str(lease.fd),
                                full_verification_lease.LEASE: lease.row["lease"]})
+    if parallel_operation_id is not None:
+        lease.parallel_launch_attempted(parallel_operation_id)
     with subprocess.Popen(effective, **options) as child:
         lease.record_launch(child.pid)
         return subprocess.CompletedProcess(effective, child.wait())
@@ -523,7 +525,7 @@ def validate_disposable_port(verification, disposable_port):
 
 
 def run_exact_eight(argv, output, options, witness, source, seed, deep, first, immediate, *,
-                    preflight, lease):
+                    preflight, lease, operation_id):
     """One engine, overlapping observer and exact PID-bound cancellation.
 
     The integrated WELL-566 lease owns durable begin/launch/terminal records.
@@ -568,6 +570,15 @@ def run_exact_eight(argv, output, options, witness, source, seed, deep, first, i
             parallel_admission.require_clean_cache_publication()
             if cancelled:
                 raise KeyboardInterrupt
+            lease.begin("parallel", profile=parallel_admission.EXACT_EIGHT,
+                        engine_pin=parallel_admission.eight_pin(), operation_id=operation_id)
+            # Signal handlers only latch here. This explicit branch certifies
+            # that Popen was never invoked; any attempted launch stays unknown
+            # on exception and must retain the durable quarantine.
+            if cancelled:
+                lease.parallel_not_started(operation_id)
+                raise KeyboardInterrupt
+            lease.parallel_launch_attempted(operation_id)
             process = subprocess.Popen(argv, cwd=ROOT, stdout=output, stderr=subprocess.STDOUT,
                                        start_new_session=True, **options)
             # The durable operation exists before launch and actual exact
@@ -791,13 +802,12 @@ def run_local(state_path, binding, paths, focused, deep, seed, workers, lease, d
                 if exact_workers == 8:
                     parallel_admission.check_eight_immediate(original_first, samples[-1], immediate)
                     witness = state_path.with_name(f'exact-eight-launch-{uuid4().hex}.json').resolve()
-                op = lease.begin("parallel", profile=parallel_admission.EXACT_EIGHT if exact_workers == 8 else None,
-                                 engine_pin=selection.pin)
+                operation_id = uuid4().hex
                 parallel_admission.bind_launch(lease.fd, source, seed, deep, original_first, immediate,
                                                four_or_two=workers == 4, exact_workers=exact_workers,
                                                witness=witness, engine_pin=selection.pin, checkout=ROOT,
                                                preflight=preflight.resolve() if exact_workers == 8 else None,
-                                               lease_binding={"lease": lease.row["lease"], "operation": op["id"]})
+                                               lease_binding={"lease": lease.row["lease"], "operation": operation_id})
             except (ValueError, OSError) as exc:
                 details = dict(reason=str(exc))
                 rejected = getattr(exc, 'rejected_sample', immediate)
@@ -815,7 +825,8 @@ def run_local(state_path, binding, paths, focused, deep, seed, workers, lease, d
             lease.begin("shared")
         elif kinds[index] != 'parallel':
             lease.begin("focused")
-        options.update(pass_fds=(lease.fd,), env=lease.environment(disposable=disposable))
+        options.update(pass_fds=(lease.fd,), env=lease.planned_parallel_environment(operation_id)
+                       if kinds[index] == 'parallel' else lease.environment(disposable=disposable))
         with private_output(log) as output:
             if disposable:
                 status = run_disposable(argv, output, **options)
@@ -823,7 +834,8 @@ def run_local(state_path, binding, paths, focused, deep, seed, workers, lease, d
                 try:
                     status, proof = run_exact_eight(argv, output, options, witness, source, seed, deep,
                                                      original_first, immediate,
-                                                     preflight=parallel_admission.private_json(preflight), lease=lease)
+                                                     preflight=parallel_admission.private_json(preflight), lease=lease,
+                                                     operation_id=operation_id)
                 except (ValueError, OSError, KeyboardInterrupt) as exc:
                     save_preflight('deferred', immediate=immediate, exact_eight_witness=str(witness),
                                    reason=str(exc) if isinstance(exc, ValueError) else type(exc).__name__)
@@ -831,7 +843,10 @@ def run_local(state_path, binding, paths, focused, deep, seed, workers, lease, d
                 save_preflight('admitted', immediate=immediate, exact_eight_witness=str(witness),
                                observer_generation=proof['generation'])
             else:
-                status = run_owned(argv, lease=lease, cwd=ROOT, stdout=output, stderr=subprocess.STDOUT, **options).returncode
+                if kinds[index] == 'parallel':
+                    lease.begin("parallel", engine_pin=selection.pin, operation_id=operation_id)
+                status = run_owned(argv, lease=lease, cwd=ROOT, stdout=output, stderr=subprocess.STDOUT,
+                                   parallel_operation_id=operation_id if kinds[index] == 'parallel' else None, **options).returncode
         if disposable:
             if status == 0:
                 lease.complete(disposable=True, exit_code=status)

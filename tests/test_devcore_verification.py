@@ -510,6 +510,11 @@ class ExactEightConsumerTests(unittest.TestCase):
                             handoff=self.handoff, engine=self.engine, fd=7, lease_identity=[1, 2], lease_binding=self.lease_binding,
                             observed=self.sample(244), witness_sha256=hashlib.sha256(witness.read_bytes()).hexdigest()))
             self.make_process_proofs(run, record)
+            baseline=dict(self.metric(),swap_used=0,cpu=[1]*8,iowait_ticks=1)
+            self.write(run/"evidence/resources.json",dict(profile=admission.EXACT_EIGHT,baseline=baseline,
+                samples=[dict(baseline,at=200,phase="running",owned_processes=8,owned_rss_bytes=100),
+                         dict(baseline,at=300,phase="verifying",owned_processes=1,owned_rss_bytes=50)]))
+            self.write(run/"evidence/postgres.json",dict(units=["backends","blocks_read","blocks_hit"],rows=["0|1|2"]*8))
         return witness, proof
 
     def make_process_proofs(self, run, record, *, cleanup=True):
@@ -871,15 +876,22 @@ class ExactEightConsumerTests(unittest.TestCase):
             plan=dict(source=self.source, shards=shards, allocations=[
                 dict(row, creation="verified") for row in record["allocations"]])
             self.write(evidence/"plan.json", plan)
-            def validate(current=verdict):
+            def validate(current=verdict, *, verify_cleanup=True):
                 return local_verification.validate_receipt(record, current, self.source, self.base, 17, True,
-                     pin=admission.eight_pin(), exact_workers=8, run=run, witness=witness)
+                     pin=admission.eight_pin(), exact_workers=8, run=run, witness=witness, verify_cleanup=verify_cleanup)
             with (patch.object(local_verification.ci, "fingerprint", return_value=units),
                   patch.object(local_verification, "exact_physical_cleanup") as cleanup):
                 result=validate()
                 self.assertEqual((result["workers"], result["tests"], result["devcore_release"]),
                                  (8, 8, admission.EIGHT_RELEASE))
                 cleanup.assert_called_once()
+                for name in ("resources.json","postgres.json"):
+                    path=evidence/name; original=path.read_bytes();path.unlink()
+                    with self.assertRaises((ValueError,FileNotFoundError)):validate()
+                    path.write_bytes(original);path.chmod(0o600)
+                stats=evidence/"postgres.json";old=stats.read_bytes();changed=json.loads(old);changed["rows"][0]="0|1|3";self.write(stats,changed)
+                self.assertNotEqual(validate(verify_cleanup=False)["proof_manifest_sha256"],result["proof_manifest_sha256"])
+                stats.write_bytes(old);stats.chmod(0o600)
                 with self.assertRaises(ValueError):
                     local_verification.validate_receipt(record, verdict, self.source, self.base, 17, True)
                 with self.assertRaises(ValueError):
@@ -891,7 +903,11 @@ class ExactEightConsumerTests(unittest.TestCase):
                     ("verify/request.json", lambda data: dict(data, seed=18)),
                     ("exact-profile-post-describe.json", lambda data: dict(data, current=dict(data["current"], disk_free=1))),
                     ("exact-profile-before-databases.json", lambda data: dict(data, current=dict(data["current"], load=23))),
-                    ("newyou-exact-eight-cleanup.json", lambda data: dict(data, pending_cache_absent=False))):
+                    ("newyou-exact-eight-cleanup.json", lambda data: dict(data, pending_cache_absent=False)),
+                    ("resources.json", lambda data: dict(data, samples=[])),
+                    ("resources.json", lambda data: dict(data, samples=[dict(data["samples"][0],cpus=8)])),
+                    ("postgres.json", lambda data: dict(data, rows=data["rows"][:-1])),
+                    ("postgres.json", lambda data: dict(data, rows=["not a counter"]*8))):
                     target=evidence/filename
                     original=target.read_bytes()
                     self.write(target, transform(json.loads(original)))
