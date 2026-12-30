@@ -1293,6 +1293,8 @@ class HostedFirstTests(unittest.TestCase):
                      "priv/repo/migrations/20261230050000_unrelated_name.exs",
                      "lib/new_you/commerce/README.md","lib/new_you/commerce/unknown.py",
                      "test/assets/operations_search_test.mjs",
+                     "test/new_you/_test.exs","test/new_you/commerce/_test.exs",
+                     "test/new_you_web/_test.exs","test/new_you_web/controllers/_test.exs",
                      "lib/new_you/commerce/../programmes/one.ex",".tool-versions"):
             with self.subTest(path=path), self.assertRaises(ValueError):
                 self.hosted.ordinary_paths([path],71)

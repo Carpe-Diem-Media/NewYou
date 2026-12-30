@@ -106,6 +106,8 @@ def ordinary_paths(paths, pr_number):
         require(path == "mix.lock" or knowledge or
                 any(path.startswith(prefix) and path.endswith(extensions) for prefix, extensions in PREFIXES.items()),
                 "scope outside ordinary CI-covered paths or file types; use local verification")
+        require(not path.startswith(("test/new_you/", "test/new_you_web/")) or exunit_ci.test_file(path),
+                "test path is not in the trusted ExUnit discovery grammar; use local verification")
     route = classify_changed_paths(paths, pr_number=pr_number)
     require(route["application_changes"] is True, "ordinary hosted scope has no required Application CI")
     # Architecture rule and verifier changes are not accepted by this route.
