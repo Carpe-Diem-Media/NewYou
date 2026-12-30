@@ -698,6 +698,26 @@ class HandoffTests(unittest.TestCase):
                                disposable_port=port, **options)
             invoke.assert_not_called()
 
+    def test_cli_refuses_protected_disposable_ports_before_git_or_evidence(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for port in (5432, 55432, 55433, 55438):
+                with (self.subTest(port=port),
+                      patch('sys.argv', ['handoff', 'local', '--disposable-port', str(port)]),
+                      patch.dict('os.environ', {'CI': 'false', 'GITHUB_ACTIONS': 'false'}),
+                      patch.object(gate, 'ROOT', root), patch('sys.stderr') as stderr,
+                      patch.object(gate, 'command') as command,
+                      patch.object(gate, 'worktree') as worktree,
+                      patch.object(Path, 'mkdir') as mkdir,
+                      patch.object(gate, 'private_output') as output,
+                      patch.object(gate, 'local') as local):
+                    self.assertEqual(gate.main(), 1)
+                    self.assertIn('select an unreserved serial disposable TEST port',
+                                  ''.join(call.args[0] for call in stderr.write.call_args_list))
+                    for untouched in (command, worktree, mkdir, output, local):
+                        untouched.assert_not_called()
+                    self.assertEqual(list(root.iterdir()), [])
+
     def test_disposable_serial_accepts_eligible_ports(self):
         focused = ["mise exec -- devcore-project run test -- mix test test/new_you/local_config_test.exs"]
         with tempfile.TemporaryDirectory() as directory:

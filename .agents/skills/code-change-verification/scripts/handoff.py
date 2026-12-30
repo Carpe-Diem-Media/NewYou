@@ -482,13 +482,19 @@ def run_disposable(argv, output):
     return process.returncode
 
 
+def validate_disposable_port(verification, disposable_port):
+    """Reject shared and retained DEV endpoints before any local work."""
+    if disposable_port is not None:
+        require(verification == 'serial' and 1024 <= disposable_port <= 65535
+                and disposable_port not in (5432, 55432, 55433, 55438),
+                'select an unreserved serial disposable TEST port')
+
+
 def local(state_path, binding, paths, focused, deep=False, *,
           verification=DEFAULT_VERIFICATION, seed=None, workers=None, parallel_approved=False,
           disposable_port=None, four_or_two=False):
     parallel = verification == 'parallel'
-    if disposable_port is not None:
-        require(verification == 'serial' and 1024 <= disposable_port <= 65535
-                and disposable_port not in (5432, 55432, 55433, 55438), 'select an unreserved serial disposable TEST port')
+    validate_disposable_port(verification, disposable_port)
     require(parallel_approved == parallel, 'use --approve-parallel with explicit parallel selection and owner approval')
     require(workers is None or (parallel and workers in (1, 2)), '--workers requires parallel verification with one or two workers')
     if four_or_two:
@@ -688,6 +694,7 @@ def main():
         require(args.disposable_port is None or args.stage == 'local', '--disposable-port requires local verification')
         require(not args.four_or_two or args.stage == 'local', '--four-or-two requires local verification')
         require(not args.approve_parallel or args.stage == 'local', '--approve-parallel requires local verification')
+        validate_disposable_port(args.verification, args.disposable_port)
         ROOT = Path(command('git', 'rev-parse', '--show-toplevel'))
         binding, paths = worktree()
         if args.stage in ('discover', 'discover-pr'):
