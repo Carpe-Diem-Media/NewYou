@@ -543,14 +543,20 @@ def run_local(state_path, binding, paths, focused, deep, seed, workers, lease, d
         commands.append(verify)
         kinds.append('parallel')
         samples = []
+        preflight_context = {}
         preflight = state_path.with_name(f'parallel-preflight-{uuid4().hex}.json')
+
+        def save_preflight(status, **details):
+            write_state(preflight, dict(binding=binding, status=status, samples=samples,
+                                       **preflight_context, **details))
+
         print(f'Observing workstation pressure for 120 seconds; evidence {preflight}', flush=True)
         try:
             parallel_admission.observe(samples)
         except (ValueError, OSError) as exc:
-            write_state(preflight, dict(binding=binding, status='deferred', samples=samples, reason=str(exc)))
+            save_preflight('deferred', reason=str(exc))
             raise
-        write_state(preflight, dict(binding=binding, status='observed', samples=samples))
+        save_preflight('observed')
         require(worktree()[0] == binding, 'worktree changed during parallel preflight')
     else:
         serial = [*TEST_MIX, 'check']
@@ -580,16 +586,57 @@ def run_local(state_path, binding, paths, focused, deep, seed, workers, lease, d
         print(f'Running {shlex.join(argv)}; log {log}', flush=True)
         options = {}
         if kinds[index] == 'parallel':
-            verify_base(binding)
+            immediate = None
             try:
-                immediate = parallel_admission.recheck(samples)
+                verify_base(binding)
+                age = parallel_admission.preflight_age(samples)
+                original_first = samples[0]
+                if age > parallel_admission.MAX_PRELAUNCH_WINDOW_AGE_SECONDS:
+                    # This is one planned freshness refresh before any DevCore
+                    # request, never a recovery from a rejected admission check.
+                    preflight_context.update(
+                        initial_samples=samples,
+                        refresh=dict(reason='aged after focused verification',
+                                     age_seconds=age,
+                                     limit_seconds=parallel_admission.MAX_PRELAUNCH_WINDOW_AGE_SECONDS))
+                    samples = []
+                    save_preflight('refreshing')
+                    print(f'Refreshing aged 120-second preflight before launch; evidence {preflight}', flush=True)
+                    parallel_admission.observe(samples)
+                    # Preserve the cumulative hard swap-out budget across
+                    # both windows and the zero-swap guard across the unsampled gap.
+                    original_last = preflight_context["initial_samples"][-1]
+                    for sample_index, row in enumerate(samples):
+                        try:
+                            parallel_admission.check_resources(original_first, row)
+                            parallel_admission.check_resources(original_last, row)
+                            if sample_index == 0 and row["swap_out_bytes"] != original_last["swap_out_bytes"]:
+                                raise parallel_admission.AdmissionError(
+                                    "parallel verification deferred: host swapped out between preflight windows")
+                        except parallel_admission.AdmissionError as exc:
+                            exc.rejected_sample = row
+                            raise
+                    save_preflight('observed')
+                    require(worktree()[0] == binding, 'worktree changed during parallel preflight refresh')
+                    verify_base(binding)
+                    refreshed_age = parallel_admission.preflight_age(samples)
+                    preflight_context['refresh']['post_refresh_age_seconds'] = refreshed_age
+                    require(refreshed_age <= parallel_admission.MAX_PRELAUNCH_WINDOW_AGE_SECONDS,
+                            'refreshed parallel preflight expired before launch')
+                    immediate = parallel_admission.recheck(samples, original_first=original_first)
+                else:
+                    immediate = parallel_admission.recheck(samples)
                 source = {key: binding[key] for key in ('head', 'tree')}
-                parallel_admission.bind_launch(lease, source, seed, deep, samples[0], immediate,
+                parallel_admission.bind_launch(lease, source, seed, deep, original_first, immediate,
                                                four_or_two=workers == 4)
             except (ValueError, OSError) as exc:
-                write_state(preflight, dict(binding=binding, status='deferred', samples=samples, reason=str(exc)))
+                details = dict(reason=str(exc))
+                rejected = getattr(exc, 'rejected_sample', immediate)
+                if rejected is not None:
+                    details['rejected_sample'] = rejected
+                save_preflight('deferred', **details)
                 raise
-            write_state(preflight, dict(binding=binding, status='admitted', samples=samples, immediate=immediate))
+            save_preflight('admitted', immediate=immediate)
             options['pass_fds'] = (lease,)
         with private_output(log) as output:
             if disposable:
@@ -600,8 +647,7 @@ def run_local(state_path, binding, paths, focused, deep, seed, workers, lease, d
             # Pinned DevCore reports a distinct terminal state for uncertain cleanup.
             reason = rf'(?:resource admission timed out|describe adapter exited {os.EX_TEMPFAIL}; see describe)'
             if re.search(rf'(?m)^Verification failed: {reason}\. Evidence: ', log.read_text()):
-                write_state(preflight, dict(binding=binding, status='deferred', samples=samples,
-                                            immediate=immediate, reason='insufficient worker capacity'))
+                save_preflight('deferred', immediate=immediate, reason='insufficient worker capacity')
                 raise GateError(f'parallel verification deferred: four or two workers unavailable; inspect {log}')
         require(status == 0, f'local verification failed; inspect {log}; stop before OCR/hosted CI')
         if kinds[index].endswith('-test'):

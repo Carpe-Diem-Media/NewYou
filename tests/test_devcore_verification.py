@@ -236,6 +236,38 @@ class ParallelAdmissionTests(unittest.TestCase):
             with self.assertRaisesRegex(admission.AdmissionError, "after preflight"):
                 admission.recheck(rows)
 
+    def test_preflight_age_uses_monotonic_clock_and_rejects_missing_or_reversed_time(self):
+        rows = self.samples()
+        with patch.object(admission.time, "monotonic", return_value=180):
+            self.assertEqual(admission.MAX_PRELAUNCH_WINDOW_AGE_SECONDS, 60)
+            self.assertEqual(admission.preflight_age(rows), 60)
+            with self.assertRaisesRegex(admission.AdmissionError, "no samples"):
+                admission.preflight_age([])
+        with patch.object(admission.time, "monotonic", return_value=119):
+            with self.assertRaisesRegex(admission.AdmissionError, "clock moved backwards"):
+                admission.preflight_age(rows)
+
+    def test_recheck_preserves_actual_rejected_sample_and_original_swap_budget(self):
+        rows = self.samples()
+        current = dict(rows[-1], pressure=dict(rows[-1]["pressure"], cpu=(1.01, 120000)))
+        with patch.object(admission, "sample", return_value=current):
+            with self.assertRaisesRegex(admission.AdmissionError, "cpu PSI changed") as failed:
+                admission.recheck(rows)
+            self.assertEqual(failed.exception.rejected_sample, current)
+
+        original_first = self.samples()[0]
+        for extra in (0, 1):
+            for row in rows:
+                row["swap_out_bytes"] = admission.MAX_SWAP_OUT + extra
+            current = dict(rows[-1], at=121)
+            with patch.object(admission, "sample", return_value=current):
+                if not extra:
+                    self.assertEqual(admission.recheck(rows, original_first=original_first), current)
+                else:
+                    with self.assertRaisesRegex(admission.AdmissionError, "limit 16 MiB") as failed:
+                        admission.recheck(rows, original_first=original_first)
+                    self.assertEqual(failed.exception.rejected_sample, current)
+
     def test_window_rejects_short_memory_and_swap_failures(self):
         with self.assertRaisesRegex(admission.AdmissionError, "120 seconds"):
             admission.check_window(self.samples()[:-1])
