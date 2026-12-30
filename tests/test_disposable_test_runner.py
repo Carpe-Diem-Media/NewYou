@@ -72,11 +72,82 @@ def free_loopback_port():
         with socket.socket() as probe:
             probe.bind(("127.0.0.1", 0))
             port = probe.getsockname()[1]
-        if port >= 1024 and port not in (5432, 55432, 55433):
+        if port >= 1024 and port not in (5432, 55432, 55433, 55438):
             return port
 
 
 class DisposableTestRunnerTests(unittest.TestCase):
+    def test_reserved_ports_fail_before_probe_or_docker_even_when_unbound(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            directory = Path(scratch)
+            observed = directory / "unexpected-command"
+            # An otherwise successful, unbound socket probe is deliberately mocked.
+            probe = directory / "python3"
+            probe.write_text('#!/bin/sh\necho socket >> "$PORT_PROBE_OBSERVED"\nexit 0\n')
+            probe.chmod(0o700)
+            for name in ("docker", "mktemp", "openssl", "mise"):
+                shim = directory / name
+                shim.write_text('#!/bin/sh\necho command >> "$PORT_PROBE_OBSERVED"\nexit 97\n')
+                shim.chmod(0o700)
+            env = {
+                **os.environ,
+                "PATH": str(directory) + os.pathsep + os.environ["PATH"],
+                "PORT_PROBE_OBSERVED": str(observed),
+            }
+            for port in (5432, 55432, 55433, 55438):
+                with self.subTest(port=port):
+                    result = subprocess.run(
+                        ["bash", str(ROOT / "tools/disposable_test.sh"), str(port), "--", "mix", "check"],
+                        cwd=ROOT, env=env, capture_output=True, text=True, timeout=15, check=False,
+                    )
+                    self.assertEqual(1, result.returncode)
+                    self.assertIn("selected port is reserved", result.stderr)
+                    self.assertEqual("", result.stdout)
+                    self.assertFalse(observed.exists())
+
+    def test_free_port_probe_skips_each_protected_ephemeral_choice(self):
+        for eligible in (55434, 55439):
+            with self.subTest(eligible=eligible), patch.object(socket, "socket") as make:
+                probe = make.return_value.__enter__.return_value
+                probe.getsockname.side_effect = [
+                    ("127.0.0.1", port) for port in (5432, 55432, 55433, 55438, eligible)
+                ]
+                self.assertEqual(eligible, free_loopback_port())
+                self.assertEqual(5, probe.bind.call_count)
+
+    def test_eligible_ports_still_reach_exact_disposable_cleanup(self):
+        for port in (55434, 55439):
+            with self.subTest(port=port), tempfile.TemporaryDirectory() as scratch:
+                directory = Path(scratch)
+                shim = directory / "docker"
+                shim.write_text(f"#!{sys.executable}\n" + DOCKER_SHIM)
+                shim.chmod(0o700)
+                probe = directory / "python3"
+                probe.write_text('#!/bin/sh\nexit 0\n')
+                probe.chmod(0o700)
+                mise = directory / "mise"
+                mise.write_text('#!/bin/sh\n[ "$*" = "exec -- mix check" ] || exit 92\necho "Result: 2 passed"\n')
+                mise.chmod(0o700)
+                observed = directory / "observed.json"
+                run_id = "b" * 32
+                result = subprocess.run(
+                    ["bash", str(ROOT / "tools/disposable_test.sh"), str(port), "--handoff-id", run_id,
+                     "--", "mix", "check"],
+                    cwd=ROOT,
+                    env={
+                        **os.environ,
+                        "PATH": str(directory) + os.pathsep + os.environ["PATH"],
+                        "DISPOSABLE_TEST_MODE": "success",
+                        "DISPOSABLE_TEST_OBSERVATION": str(observed),
+                    },
+                    capture_output=True, text=True, timeout=15, check=False,
+                )
+                self.assertEqual(0, result.returncode, result.stderr)
+                self.assertIn(f"Disposable TEST cleaned: {run_id} {port} {CONTAINER_ID}", result.stdout)
+                state = json.loads(observed.read_text())
+                self.assertEqual(f"127.0.0.1:{port}:5432", state["publish"])
+                self.assertEqual([CONTAINER_ID], state["removed"])
+
     def run_failure(self, mode, expected_status):
         with tempfile.TemporaryDirectory() as scratch:
             directory = Path(scratch)
@@ -151,7 +222,7 @@ class DisposableTestRunnerTests(unittest.TestCase):
 
     def test_failed_start_leaves_container_with_an_unverified_label_untouched(self):
         getsockname = socket.socket.getsockname
-        for first_port in (None, 55432, 55433, 5432):
+        for first_port in (None, 55432, 55433, 5432, 55438):
             with self.subTest(first_port=first_port):
                 ports = [first_port] if first_port is not None else []
 

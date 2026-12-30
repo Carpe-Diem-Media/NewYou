@@ -71,6 +71,7 @@ config :spark,
 config :new_you,
   ecto_repos: [NewYou.Repo],
   ash_domains: [
+    NewYou.Programmes,
     NewYou.Analytics,
     NewYou.Communications,
     NewYou.Commerce,
