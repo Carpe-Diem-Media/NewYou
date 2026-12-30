@@ -1233,7 +1233,7 @@ class HostedFirstTests(unittest.TestCase):
         self.requirements = [dict(criterion="AC-01", tests=[self.identities[0]], steps=[])]
         self.scope = dict(schema=self.hosted.SCHEMA, ticket="WELL-71", plane_decision="1"*8+"-"+"1"*4+"-"+"1"*4+"-"+"1"*4+"-"+"1"*12,
                           binding=self.facts, decision="eligible", local_required=False, unresolved_holds=False,
-                          unknown_or_manual_required=False, local_studio_gap_unaffected=True, requirements=self.requirements)
+                          unknown_or_manual_required=False, local_only_coverage_unaffected=True, requirements=self.requirements)
         self.run = dict(id=701, run_attempt=1, status="completed", conclusion="success", event="pull_request",
                         head_sha=self.head, check_suite_id=801, path=".github/workflows/foundation-integrity.yml",
                         actor=self.author, updated_at="2026-12-30T09:01:00Z",
@@ -1242,14 +1242,15 @@ class HostedFirstTests(unittest.TestCase):
                            submitted_at="2026-12-30T09:02:00Z",
                            html_url=f"https://github.com/{self.hosted.REPO}/pull/71#pullrequestreview-17")
         self.jobs = {}
-        for n,name in enumerate((self.hosted.DISCOVERY, self.hosted.COVERAGE,
+        for n,name in enumerate((self.hosted.DISCOVERY, self.hosted.COVERAGE, self.hosted.STUDIO,
                                  *(f"Application CI / Test shard {n}" for n in range(1,9))),1):
             self.jobs[name] = dict(id=n, name=name, status="completed", conclusion="success",
                                    run_id=701, run_attempt=1, head_sha=self.head, runner_name="GitHub Actions synthetic",
                                    runner_group_name="GitHub Actions", started_at="2026-12-30T09:00:00Z",
                                    completed_at="2026-12-30T09:01:00Z", steps=[])
         self.ci["jobs"] = [{k:row[k] for k in ("id","name","status","conclusion")} for row in self.jobs.values()]
-        metadata = dict(self.hosted.artifact_binding(self.pr,self.ci), seed=123, runner=self.jobs[self.hosted.DISCOVERY]["runner_name"])
+        metadata = dict(self.hosted.artifact_binding(self.pr,self.ci), seed=123, allocation="d"*64,
+                        runner=self.jobs[self.hosted.DISCOVERY]["runner_name"])
         self.plan = dict(seed=123, files=self.files, identities=self.identities, shards=[[f] for f in self.files])
         self.events = [dict(kind="declared", identity=row) for row in self.identities] + [
             dict(kind="suite", mode="discover", seed=123, max_cases=1)]
@@ -1257,6 +1258,29 @@ class HostedFirstTests(unittest.TestCase):
                            files={f:dict(blob=b,us=1) for f,b in self.files.items()},
                            shards=[dict(shard=n,job=self.jobs[f"Application CI / Test shard {n}"]["id"]) for n in range(1,9)])
         self.metadata = metadata
+        studio_ci = self.hosted.exunit_ci
+        self.studio_ids = [list(row) for row in sorted(studio_ci.studio_identities())]
+        registered = [dict(kind="declared", identity=row) for row in self.studio_ids]
+        self.studio_discovery = registered + [dict(kind="suite",mode="discover",seed=studio_ci.STUDIO_SEED,max_cases=1)]
+        self.studio_execution = registered + [dict(kind="finished",identity=row,status="passed",us=1) for row in self.studio_ids] + [
+            dict(kind="module",file=studio_ci.STUDIO_FILE,status="passed",us=17),
+            dict(kind="suite",mode="execute",seed=studio_ci.STUDIO_SEED,max_cases=1)]
+        studio_hash = studio_ci.studio_inventory(self.studio_discovery,self.studio_execution)
+        self.tracked = dict(self.files,**{studio_ci.STUDIO_FILE:"a"*40})
+        self.studio_metadata = dict(self.hosted.artifact_binding(self.pr,self.ci),
+            runner=self.jobs[self.hosted.STUDIO]["runner_name"],seed=studio_ci.STUDIO_SEED,
+            port=studio_ci.STUDIO_PORT,postgres_version=180006,file=studio_ci.STUDIO_FILE,blob="a"*40,
+            allocation="e"*64,container="f"*64,controls=studio_ci.STUDIO_CONTROLS,inventory_sha256=studio_hash)
+        self.studio_cleanup = dict(allocation="e"*64,container="f"*64,port=studio_ci.STUDIO_PORT,
+            database_identity_verified=True,owned_id_absent=True,allocation_label_absent=True,
+            owned_name_absent=True,loopback_port_free=True)
+        self.report["studio"] = dict(tests=17,file=studio_ci.STUDIO_FILE,blob="a"*40,seed=studio_ci.STUDIO_SEED,
+                                     inventory_sha256=studio_hash,allocation="e"*64,cleanup=True)
+        self.studio_summary = dict(tests=17,inventory_sha256=studio_hash,cleanup=True)
+        self.studio_raw = {"job.json":json.dumps(self.studio_metadata).encode(),
+                           "cleanup.json":json.dumps(self.studio_cleanup).encode(),
+                           "discover.jsonl":"\n".join(json.dumps(r) for r in self.studio_discovery).encode(),
+                           "execute.jsonl":"\n".join(json.dumps(r) for r in self.studio_execution).encode()}
         self.paths = [next(iter(self.files))]
         self.changes = {self.paths[0]: {"mode":"100644", "blob":self.files[self.paths[0]], "action":"M"}}
 
@@ -1264,12 +1288,13 @@ class HostedFirstTests(unittest.TestCase):
         row = dict(self.review if review is None else review, body=json.dumps(self.scope if scope is None else scope))
         return self.hosted.scope_review(row,self.pr,"WELL-71",self.facts,self.run if run is None else run)
 
-    def check_coverage(self, plan=None, report=None, events=None, requirements=None, metadata=None, changes=None):
+    def check_coverage(self, plan=None, report=None, events=None, requirements=None, metadata=None, changes=None, studio=None):
         raw = {"job.json":json.dumps(self.metadata if metadata is None else metadata).encode(),
                "plan.json":json.dumps(self.plan if plan is None else plan).encode(),
                "events.jsonl":"\n".join(json.dumps(r) for r in (self.events if events is None else events)).encode()}
         proof = {"report.json":json.dumps(self.report if report is None else report).encode()}
-        return self.hosted.coverage(raw,proof,self.pr,self.ci,self.jobs,self.files,
+        return self.hosted.coverage(raw,proof,self.studio_raw if studio is None else studio,
+                                    self.pr,self.ci,self.jobs,self.tracked,
                                     self.requirements if requirements is None else requirements, self.changes if changes is None else changes)
 
     def test_conservative_ordinary_scope_and_known_disposable_gap(self):
@@ -1340,7 +1365,7 @@ class HostedFirstTests(unittest.TestCase):
     def test_independent_scope_is_exact_positive_not_generic_override(self):
         self.assertEqual(self.scope_review(),self.scope)
         for changes in (dict(local_required=True),dict(unresolved_holds=True),dict(unknown_or_manual_required=True),
-                        dict(local_studio_gap_unaffected=False),dict(decision="unknown"),dict(requirements=[]),
+                        dict(local_only_coverage_unaffected=False),dict(decision="unknown"),dict(requirements=[]),
                         dict(binding=dict(self.facts,base="f"*40)),dict(binding=dict(self.facts,attempt=True)),
                         dict(plane_decision="quoted green"),dict(ticket="WELL-99")):
             with self.subTest(changes=changes), self.assertRaises(ValueError):
@@ -1393,7 +1418,7 @@ class HostedFirstTests(unittest.TestCase):
             self.hosted.exact_run_jobs(api,self.pr,self.ci)
 
     def test_exact_artifact_coverage_and_mapped_identity(self):
-        self.assertEqual(self.check_coverage(),dict(tests=8,files=8,shards=8,seed=123,criteria=1))
+        self.assertEqual(self.check_coverage(),dict(tests=8,files=8,shards=8,seed=123,studio=self.studio_summary,criteria=1))
         bad_plans = (
             dict(self.plan,identities=self.identities[:-1]),
             dict(self.plan,identities=self.identities+[self.identities[0]]),
@@ -1417,6 +1442,34 @@ class HostedFirstTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.check_coverage(requirements=[dict(criterion="AC",tests=[self.identities[0]]*2,steps=[])])
 
+
+    def test_studio_required_separate_owned_coverage_and_mapped_identity(self):
+        self.assertEqual(self.check_coverage()["studio"],self.studio_summary)
+        mapped = [dict(criterion="AC",tests=[self.studio_ids[0]],steps=[])]
+        self.assertEqual(self.check_coverage(requirements=mapped)["criteria"],1)
+        for altered in (dict(self.studio_metadata,blob="b"*40),dict(self.studio_metadata,attempt=2),
+                        dict(self.studio_metadata,allocation=self.metadata["allocation"]),
+                        dict(self.studio_metadata,controls=dict(self.studio_metadata["controls"],wrong_marker_rejected=False)),
+                        dict(self.studio_metadata,port=55433),dict(self.studio_metadata,seed=123)):
+            with self.subTest(metadata=altered),self.assertRaises(ValueError):
+                self.check_coverage(studio=dict(self.studio_raw,**{"job.json":json.dumps(altered).encode()}))
+        with self.assertRaises(ValueError):
+            self.check_coverage(studio=dict(self.studio_raw,**{"cleanup.json":json.dumps(dict(self.studio_cleanup,loopback_port_free=False)).encode()}))
+        with self.assertRaises(ValueError):
+            self.check_coverage(studio=dict(self.studio_raw,**{"execute.jsonl":"\n".join(json.dumps(r) for r in self.studio_execution[:-1]).encode()}))
+        with self.assertRaises(ValueError):
+            self.check_coverage(studio=dict(self.studio_raw,**{"discover.jsonl":"\n".join(json.dumps(r) for r in
+                [self.studio_discovery[0],*self.studio_discovery]).encode()}))
+        for report in (dict(self.report,studio=None),dict(self.report,studio=dict(self.report["studio"],cleanup=False)),
+                       dict(self.report,studio=dict(self.report["studio"],tests=16))):
+            with self.assertRaises(ValueError):
+                self.check_coverage(report=report)
+        # A successful separate Studio case never licenses a direct changed
+        # test scope that otherwise lacks ordinary exact discovery.
+        with self.assertRaisesRegex(ValueError,"changed test absent"):
+            self.check_coverage(changes={self.hosted.exunit_ci.STUDIO_FILE:
+                dict(action="M",blob=self.tracked[self.hosted.exunit_ci.STUDIO_FILE],mode="100644")})
+
     def test_mapped_required_step_cannot_be_missing_or_skipped(self):
         name, step = "Application CI / mix check.deep","Run slower engineering gate"
         self.jobs[name] = dict(status="completed",conclusion="success",
@@ -1433,18 +1486,21 @@ class HostedFirstTests(unittest.TestCase):
         from unittest.mock import patch
         def make(label,job):
             data=io.BytesIO()
-            names=("plan.json","job.json","events.jsonl") if "plan" in label else ("report.json",)
+            names=(("plan.json","job.json","events.jsonl") if "plan" in label else
+                   self.hosted.STUDIO_ENTRIES if "studio" in label else ("report.json",))
             with zipfile.ZipFile(data,"w") as archive:
                 for name in names: archive.writestr(name,"{}")
             body=data.getvalue()
-            return (dict(id=11 if "plan" in label else 12,name=label+"-attempt-1",expired=False,
+            return (dict(id=11 if "plan" in label else 13 if "studio" in label else 12,name=label+"-attempt-1",expired=False,
                          size_in_bytes=len(body),digest="sha256:"+hashlib.sha256(body).hexdigest(),
                          workflow_run=dict(id=701,repository_id=self.hosted.REPO_ID,
                                            head_repository_id=self.hosted.REPO_ID,head_sha=self.head,head_branch="well/71"),
                          created_at="2026-12-30T09:00:30Z"),body,names)
-        a,b=make("application-evidence-plan",self.hosted.DISCOVERY),make("application-timings",self.hosted.COVERAGE)
-        items=dict(total_count=2,artifacts=[a[0],b[0]])
-        self.assertEqual(self.hosted.run_artifacts(lambda _:items,self.pr,self.ci,self.jobs),[a[0],b[0]])
+        a,b,c=make("application-evidence-plan",self.hosted.DISCOVERY),make("application-timings",self.hosted.COVERAGE),make("studio-proof",self.hosted.STUDIO)
+        items=dict(total_count=3,artifacts=[a[0],b[0],c[0]])
+        self.assertEqual(self.hosted.run_artifacts(lambda _:items,self.pr,self.ci,self.jobs),[a[0],b[0],c[0]])
+        with self.assertRaises(ValueError):
+            self.hosted.run_artifacts(lambda _:dict(total_count=2,artifacts=[a[0],b[0]]),self.pr,self.ci,self.jobs)
         with patch.object(self.hosted.subprocess,"run",return_value=SimpleNamespace(stdout=a[1])):
             self.assertEqual(set(self.hosted.archive_data(a[0],a[2])),set(a[2]))
             with self.assertRaises(ValueError):
@@ -1483,7 +1539,9 @@ class HostedFirstTests(unittest.TestCase):
                 jobs[job]=dict(jobs[self.hosted.DISCOVERY],id=len(jobs)+100,name=job)
             jobs[job]["steps"]=[dict(name=label,status="completed",conclusion="success") for label in labels]
         steps(hosted.DISCOVERY,"Discover independent inventory and schedule files","Preserve declared inventory")
-        steps(hosted.COVERAGE,"Require complete and successful prerequisites","Verify independent inventory and publish measurements")
+        steps(hosted.COVERAGE,"Require complete and successful prerequisites","Download same-attempt Studio evidence",
+              "Verify independent inventory and publish measurements")
+        steps(hosted.STUDIO,hosted.STUDIO_STEP)
         steps("Application CI / Static application checks","Run canonical static obligations")
         steps("Application CI / mix check.deep","Run slower engineering gate")
         steps("Hex security audit / Fresh Hex advisory and retirement audit","Audit committed lock with isolated pinned Hex")
@@ -1511,6 +1569,7 @@ class HostedFirstTests(unittest.TestCase):
         artifact("application-evidence-plan",{"plan.json":json.dumps(self.plan),"job.json":json.dumps(self.metadata),
                     "events.jsonl":"\n".join(json.dumps(row) for row in self.events)},11)
         artifact("application-timings",{"report.json":json.dumps(self.report)},12)
+        artifact("studio-proof",self.studio_raw,13)
         # PR base.sha may be informationally stale, but named main/preview,
         # ordered candidate parents and authentic same-attempt witnesses agree.
         pr=dict(self.pr,base=dict(self.pr["base"],sha="e"*40))
@@ -1534,10 +1593,15 @@ class HostedFirstTests(unittest.TestCase):
                         next(row for row in rows if row["name"]=="Application CI / mix check.deep")["steps"][0]["conclusion"]="skipped"
                     if case=="audit":
                         next(row for row in rows if row["name"].startswith("Hex security audit"))["steps"][0]["conclusion"]="skipped"
+                    if case=="studio-step":
+                        next(row for row in rows if row["name"]==hosted.STUDIO)["steps"][0]["conclusion"]="skipped"
+                    if case=="studio-job":
+                        rows=[row for row in rows if row["name"]!=hosted.STUDIO]
                     return dict(total_count=len(rows),jobs=rows)
                 if path=="actions/runs/701/artifacts?per_page=100":
                     rows=copy.deepcopy(artifacts)
                     if case=="artifact" and seen[path]>1: rows[0]["digest"]="sha256:"+"0"*64
+                    if case=="studio-artifact": rows=rows[:-1]
                     return dict(total_count=len(rows),artifacts=rows)
                 if path.startswith("actions/workflows/foundation-integrity.yml/runs?"):
                     return dict(total_count=1,workflow_runs=[dict(self.run,id=702) if case=="superseded" else self.run])
@@ -1566,16 +1630,18 @@ class HostedFirstTests(unittest.TestCase):
                  patch.object(hosted.subprocess,"run",side_effect=download):
                 return hosted.finish(binding=self.binding,paths=paths,changes=changes,ticket="WELL-71",
                     pr=pr,ci=dict(ci,named_ref_witnesses=case!="unwitnessed"),review_id=17,api=api,
-                    blobs=self.files,fresh_binding=fresh)
+                    blobs=self.tracked,fresh_binding=fresh)
         output=execute()
         self.assertEqual(output["verification"],"HOSTED_VERIFIED")
         self.assertEqual(output["local"],"NOT_RUN_BY_THIS_ROUTE")
         self.assertEqual(output["binding"],self.facts)
         self.assertEqual(output["coverage"]["tests"],8)
+        self.assertEqual(output["coverage"]["studio"],self.studio_summary)
+        self.assertEqual(len(output["artifacts"]),3)
         self.assertEqual(output["status"],"awaiting independent Master Gate")
         self.assertFalse("requirements" in output)
         for case in ("source","base","preview","run","review","rules","artifact","digest",
-                     "superseded","deep","audit","unwitnessed"):
+                     "superseded","deep","audit","unwitnessed","studio-step","studio-job","studio-artifact"):
             with self.subTest(case=case),self.assertRaises(ValueError):
                 execute(case)
 

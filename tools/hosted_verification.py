@@ -13,7 +13,7 @@ import re
 import subprocess
 import zipfile
 
-from tools import ci_attestation, exunit_ci, newyou_attest
+from tools import ci_attestation, ci_pair, exunit_ci, newyou_attest
 from tools.foundation_integrity_routing import (
     classify_changed_paths, classify_deep_application_changes, classify_hex_audit_changes,
 )
@@ -62,12 +62,16 @@ STEP_PROOFS = {
     (CAPACITY + "DEV environment exclusion", "Prove TEST fixtures are absent in DEV"),
     (CAPACITY + "PROD environment exclusion", "Prove production checkout remains disabled"),
     (CAPACITY + "Integrated workload proof", "Run isolated workload proof"),
+    (CAPACITY + exunit_ci.STUDIO_JOB, "Run Studio in owned disposable TEST"),
     *((CAPACITY + name, "Run isolated Paystack proof") for name in exunit_ci.PAYSTACK_JOBS.values()),
     (CAPACITY + "mix check.deep", "Run slower engineering gate"),
     ("Hex security audit / Fresh Hex advisory and retirement audit", "Audit committed lock with isolated pinned Hex"),
 }
 DISCOVERY = CAPACITY + "Discover application tests"
 COVERAGE = CAPACITY + "Verify application coverage"
+STUDIO = CAPACITY + exunit_ci.STUDIO_JOB
+STUDIO_STEP = "Run Studio in owned disposable TEST"
+STUDIO_ENTRIES = ("job.json", "cleanup.json", "discover.jsonl", "execute.jsonl")
 
 
 def require(condition, message):
@@ -220,7 +224,7 @@ def scope_review(review, pr, ticket, facts, run):
     record = decode(body)
     require(isinstance(record, dict) and set(record) == {
         "schema", "ticket", "plane_decision", "binding", "decision", "local_required",
-        "unresolved_holds", "unknown_or_manual_required", "local_studio_gap_unaffected", "requirements"},
+        "unresolved_holds", "unknown_or_manual_required", "local_only_coverage_unaffected", "requirements"},
         "invalid hosted scope record")
     require(record["schema"] == SCHEMA and record["ticket"] == ticket and
             isinstance(record["plane_decision"], str) and UUID.fullmatch(record["plane_decision"])
@@ -228,7 +232,7 @@ def scope_review(review, pr, ticket, facts, run):
             and all(type(record["binding"][key]) is type(value) and record["binding"][key] == value
                     for key, value in facts.items()) and record["decision"] == "eligible"
             and record["local_required"] is False and record["unresolved_holds"] is False
-            and record["unknown_or_manual_required"] is False and record["local_studio_gap_unaffected"] is True,
+            and record["unknown_or_manual_required"] is False and record["local_only_coverage_unaffected"] is True,
             "scope is stale, held, uncertain or requires local/manual proof")
     requirements = record["requirements"]
     require(isinstance(requirements, list) and 0 < len(requirements) <= 100,
@@ -294,7 +298,8 @@ def run_artifacts(api, pr, ci, jobs):
     require(response.get("total_count") == len(artifacts) and
             len({a["id"] for a in artifacts.values()}) == len(artifacts), "incomplete hosted artifact list")
     found = []
-    for label, job_name in (("application-evidence-plan", DISCOVERY), ("application-timings", COVERAGE)):
+    for label, job_name in (("application-evidence-plan", DISCOVERY), ("application-timings", COVERAGE),
+                            ("studio-proof", STUDIO)):
         name = f'{label}-attempt-{ci["run_attempt"]}'
         a = artifacts.get(name, {})
         origin = a.get("workflow_run", {})
@@ -318,7 +323,50 @@ def artifact_binding(pr, ci):
             "head_repository": REPO, "head_ref": pr["head"]["ref"], "run": ci["run_id"], "attempt": ci["run_attempt"]}
 
 
-def coverage(plan_bytes, report_bytes, pr, ci, jobs, tracked_blobs, requirements, changes):
+
+def studio_coverage(studio_bytes, report, discovery_metadata, pr, ci, jobs, tracked_blobs):
+    """Require the actual independently verified WELL-569 owned-DB lane.
+
+    Reuse its landed identity inventory validator on the authenticated bytes.
+    No database command, synthetic marker, ZIP extraction or local evidence is
+    used here. The coverage job also validates allocations across all proofs.
+    """
+    metadata = decode(studio_bytes["job.json"])
+    cleanup = decode(studio_bytes["cleanup.json"])
+    expected = artifact_binding(pr, ci)
+    require(isinstance(metadata, dict) and all(type(metadata.get(k)) is type(v) and metadata[k] == v
+                                                for k, v in expected.items())
+            and metadata.get("runner") == jobs[STUDIO]["runner_name"],
+            "Studio artifact candidate or runner binding differs")
+    discovery = [decode(line) for line in studio_bytes["discover.jsonl"].splitlines()]
+    execution = [decode(line) for line in studio_bytes["execute.jsonl"].splitlines()]
+    inventory = exunit_ci.studio_inventory(discovery, execution)
+    blob = tracked_blobs.get(exunit_ci.STUDIO_FILE)
+    allocation = metadata.get("allocation")
+    container = metadata.get("container")
+    discovery_allocation = discovery_metadata.get("allocation")
+    require(isinstance(blob, str) and SHA.fullmatch(blob) and metadata.get("file") == exunit_ci.STUDIO_FILE
+            and metadata.get("blob") == blob and metadata.get("inventory_sha256") == inventory
+            and type(metadata.get("seed")) is int and metadata["seed"] == exunit_ci.STUDIO_SEED
+            and type(metadata.get("port")) is int and metadata["port"] == exunit_ci.STUDIO_PORT
+            and type(metadata.get("postgres_version")) is int and metadata["postgres_version"] == 180006
+            and ci_pair.same_json(metadata.get("controls"), exunit_ci.STUDIO_CONTROLS)
+            and all(isinstance(value, str) and DIGEST.fullmatch(value)
+                    for value in (allocation, container, discovery_allocation))
+            and allocation != discovery_allocation,
+            "Studio source, identity, controls or isolated allocation proof differs")
+    expected_cleanup = {"allocation": allocation, "container": container, "port": exunit_ci.STUDIO_PORT,
+                        "database_identity_verified": True, "owned_id_absent": True,
+                        "allocation_label_absent": True, "owned_name_absent": True, "loopback_port_free": True}
+    require(ci_pair.same_json(cleanup, expected_cleanup), "Studio owned disposable cleanup not proven")
+    summary = {"tests": len(exunit_ci.studio_identities()), "file": exunit_ci.STUDIO_FILE, "blob": blob,
+               "seed": exunit_ci.STUDIO_SEED, "inventory_sha256": inventory, "allocation": allocation, "cleanup": True}
+    require(ci_pair.same_json(report.get("studio"), summary), "aggregate Studio receipt missing or misbound")
+    # Do not expose allocation identifiers or raw test events in the handoff.
+    return {"tests": summary["tests"], "inventory_sha256": inventory, "cleanup": True}
+
+
+def coverage(plan_bytes, report_bytes, studio_bytes, pr, ci, jobs, tracked_blobs, requirements, changes):
     """Use the exact CI coverage verifier plus independent plan/report checks.
 
     The trusted unchanged coverage job validates every executed identity,
@@ -341,6 +389,8 @@ def coverage(plan_bytes, report_bytes, pr, ci, jobs, tracked_blobs, requirements
             and report["version"] == 1, "coverage is partial or uses different seed/schema")
     events = [decode(line) for line in plan_bytes["events.jsonl"].splitlines()]
     inventory, _, _ = exunit_ci.observe(events, "discover", seed)
+    require(all(identity[0] != exunit_ci.STUDIO_FILE for identity in inventory),
+            "ordinary discovery must remain marker-free; Studio proof is separate")
     rows = plan["identities"]
     require(isinstance(rows, list) and all(isinstance(row, list) and len(row) == 4 for row in rows)
             and Counter(map(tuple, rows)) == inventory and all(count == 1 for count in inventory.values()),
@@ -368,13 +418,18 @@ def coverage(plan_bytes, report_bytes, pr, ci, jobs, tracked_blobs, requirements
     require(set(shards) == set(range(1, SHARDS + 1))
             and all(type(n) is int and shards[n]["job"] == jobs[CAPACITY + f"Test shard {n}"]["id"] for n in shards),
             "wrong or duplicate hosted shard disposition")
+    studio = studio_coverage(studio_bytes, report, metadata, pr, ci, jobs, tracked_blobs)
+    # Only the already-verified curated separate identities may be mapped by a
+    # scope reviewer. This does not expand the conservative changed-path scope.
+    verified_identities = inventory + exunit_ci.studio_identities()
+    require(all(count == 1 for count in verified_identities.values()), "overlapping hosted test identities")
     for criterion in requirements:
         targets = criterion["tests"]
         step_targets = criterion["steps"]
         require(all(isinstance(row, list) and len(row) == 4 and all(isinstance(v, str) for v in row)
                     for row in targets) and len({tuple(t) for t in targets}) == len(targets),
                 "invalid or duplicate mapped test identity")
-        require(all(tuple(target) in inventory for target in targets),
+        require(all(tuple(target) in verified_identities for target in targets),
                 "acceptance test absent from authenticated hosted inventory; local proof required")
         require(all(isinstance(row, list) and len(row) == 2 and all(isinstance(v, str) for v in row)
                     for row in step_targets) and len({tuple(t) for t in step_targets}) == len(step_targets),
@@ -383,7 +438,7 @@ def coverage(plan_bytes, report_bytes, pr, ci, jobs, tracked_blobs, requirements
             require((job, step) in STEP_PROOFS, "unrecognized acceptance proof step")
             step_passed(jobs, job, step)
     return {"tests": len(inventory), "files": len(files), "shards": len(shards), "seed": seed,
-            "criteria": len(requirements)}
+            "studio": studio, "criteria": len(requirements)}
 
 
 def finish(*, binding, paths, changes, ticket, pr, ci, review_id, api, blobs, fresh_binding):
@@ -407,7 +462,9 @@ def finish(*, binding, paths, changes, ticket, pr, ci, review_id, api, blobs, fr
         (DISCOVERY, "Preserve declared inventory"),
         (CAPACITY + "Static application checks", "Run canonical static obligations"),
         *((CAPACITY + f"Test shard {n}", "Run complete assigned files") for n in range(1, SHARDS + 1)),
+        (STUDIO, STUDIO_STEP),
         (COVERAGE, "Require complete and successful prerequisites"),
+        (COVERAGE, "Download same-attempt Studio evidence"),
         (COVERAGE, "Verify independent inventory and publish measurements"),
     ):
         step_passed(jobs, name, label)
@@ -416,9 +473,10 @@ def finish(*, binding, paths, changes, ticket, pr, ci, review_id, api, blobs, fr
     if audit:
         step_passed(jobs, "Hex security audit / Fresh Hex advisory and retirement audit",
                     "Audit committed lock with isolated pinned Hex")
-    planner, report = run_artifacts(api, pr, ci, jobs)
+    planner, report, studio = run_artifacts(api, pr, ci, jobs)
     result = coverage(archive_data(planner, ("plan.json", "job.json", "events.jsonl")),
-                      archive_data(report, ("report.json",)), pr, ci, jobs, blobs, record["requirements"], changes)
+                      archive_data(report, ("report.json",)), archive_data(studio, STUDIO_ENTRIES),
+                      pr, ci, jobs, blobs, record["requirements"], changes)
     # Re-read exact identities after the artifact work. No cached verification
     # or caller-provided local approval can replace these current observations.
     fresh, fresh_paths = fresh_binding()
@@ -443,7 +501,7 @@ def finish(*, binding, paths, changes, ticket, pr, ci, review_id, api, blobs, fr
     require(api(f'pulls/{pr["number"]}/reviews/{review_id}') == review,
             "scope review changed during verification")
     require_scope_current(api, current, review)
-    require(run_artifacts(api, current, ci, jobs) == [planner, report], "hosted artifacts changed during verification")
+    require(run_artifacts(api, current, ci, jobs) == [planner, report, studio], "hosted artifacts changed during verification")
     ruleset, rules = api("rulesets/24191860"), api("rules/branches/main")
     ci_attestation.verify_trust_mode("public-protected", ci_attestation._api(f"repos/{REPO}"), api("branches/main"), ruleset, rules)
     require(ruleset == ci["ruleset"] and rules == ci["effective_rules"], "protected merge rules changed during verification")
@@ -451,6 +509,6 @@ def finish(*, binding, paths, changes, ticket, pr, ci, review_id, api, blobs, fr
     ci_attestation.verify_native_review_rules(rules)
     return {"ticket": ticket, "route": "hosted", "verification": "HOSTED_VERIFIED", "binding": facts,
             "author": author, "scope_review": review_id, "plane_decision": record["plane_decision"],
-            "coverage": result, "artifacts": [{"id": a["id"], "sha256": a["digest"][7:]} for a in (planner, report)],
+            "coverage": result, "artifacts": [{"id": a["id"], "sha256": a["digest"][7:]} for a in (planner, report, studio)],
             "local": "NOT_RUN_BY_THIS_ROUTE", "ocr": "NOT_RUN", "status": "awaiting independent Master Gate",
             "limitation": "Live Plane eligibility and complete diff must be rechecked before independent approval; not merge authority."}
