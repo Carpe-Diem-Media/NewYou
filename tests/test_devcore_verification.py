@@ -252,25 +252,33 @@ class ParallelAdmissionTests(unittest.TestCase):
         with self.assertRaisesRegex(admission.AdmissionError, "sustained"):
             admission.check_window(rows)
 
-    def test_interactive_spread_allows_one_gib_at_each_admission_check(self):
-        for group in ("agent", "browser"):
-            with self.subTest(group=group):
-                rows = self.samples()
-                rows[len(rows) // 2]["pss"][group] = 1024 * admission.MIB
-                admission.check_window(rows)
-                rows[len(rows) // 2]["pss"][group] += 1
-                with self.assertRaisesRegex(admission.AdmissionError, f"{group} memory changed"):
+    def test_workload_spread_boundaries_are_host_specific_at_each_admission_check(self):
+        for host in ("jc-kubuntu", "acer-server", "dell-server", "jc-kubuntu.example"):
+            for group in ("agent", "browser", "BEAM"):
+                limit = (1024 if host == "jc-kubuntu" and group != "BEAM" else 512) * admission.MIB
+                with self.subTest(host=host, group=group, limit=limit), \
+                     patch.object(admission, "gethostname", return_value=host):
+                    self.assertEqual(admission.is_kubuntu_host(), host == "jc-kubuntu")
+                    rows = self.samples()
+                    middle = rows[len(rows) // 2]
+                    middle["pss"][group] = limit
                     admission.check_window(rows)
-                now = dict(rows[-1], pss=dict(rows[-1]["pss"], **{group: 1024 * admission.MIB}))
-                with patch.object(admission, "sample", return_value=now):
-                    self.assertEqual(admission.recheck(rows), now)
-                admission.check_execution_start(rows[0], rows[-1], now)
-                now["pss"][group] += 1
-                with patch.object(admission, "sample", return_value=now):
+                    middle["pss"][group] += 1
                     with self.assertRaisesRegex(admission.AdmissionError, f"{group} memory changed"):
-                        admission.recheck(rows)
-                with self.assertRaisesRegex(admission.AdmissionError, f"{group} memory changed"):
+                        admission.check_window(rows)
+                    middle["pss"][group] -= 1
+
+                    now = dict(rows[-1], at=rows[-1]["at"] + 1,
+                               pss=dict(rows[-1]["pss"], **{group: limit}))
+                    with patch.object(admission, "sample", return_value=now):
+                        self.assertEqual(admission.recheck(rows), now)
                     admission.check_execution_start(rows[0], rows[-1], now)
+                    now["pss"][group] += 1
+                    with patch.object(admission, "sample", return_value=now):
+                        with self.assertRaisesRegex(admission.AdmissionError, f"{group} memory changed"):
+                            admission.recheck(rows)
+                    with self.assertRaisesRegex(admission.AdmissionError, f"{group} memory changed"):
+                        admission.check_execution_start(rows[0], rows[-1], now)
 
     def test_window_rejects_workload_and_psi_drift(self):
         rows = self.samples()

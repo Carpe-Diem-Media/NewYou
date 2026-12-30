@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import pwd
 import re
+from socket import gethostname
 import stat
 import time
 
@@ -140,8 +141,15 @@ def check_resources(first, current):
         raise AdmissionError(f"parallel verification deferred: {delta / MIB:.2f} MiB host swap-out; limit 16 MiB")
 
 
+def is_kubuntu_host():
+    """Use the kernel hostname for the initial Kubuntu-only rollout."""
+    return gethostname() == "jc-kubuntu"
+
+
 def workload_limit(group):
-    return MAX_INTERACTIVE_SPREAD if group in ("agent", "browser") else MAX_WORKLOAD_SPREAD
+    if is_kubuntu_host() and group in ("agent", "browser"):
+        return MAX_INTERACTIVE_SPREAD
+    return MAX_WORKLOAD_SPREAD
 
 
 def check_window(samples):

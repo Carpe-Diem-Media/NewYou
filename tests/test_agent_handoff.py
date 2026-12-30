@@ -741,7 +741,7 @@ class HandoffTests(unittest.TestCase):
             ]:
                 with self.assertRaisesRegex(gate.GateError, message):
                     gate.local(None, BINDING, [], [], four_or_two=True, **options)
-            with patch.object(gate, "gethostname", return_value="another-machine"), \
+            with patch.object(gate.parallel_admission, "gethostname", return_value="another-machine"), \
                  self.assertRaisesRegex(gate.GateError, "jc-kubuntu"):
                 gate.local(None, BINDING, [], [], verification="parallel", parallel_approved=True, four_or_two=True)
             run.assert_not_called()
@@ -784,7 +784,7 @@ class HandoffTests(unittest.TestCase):
                 invoke.assert_called_once()
             self.assertFalse((root/"state.json").exists())
 
-    @patch.object(gate, "gethostname", return_value="jc-kubuntu")
+    @patch.object(gate.parallel_admission, "gethostname", return_value="jc-kubuntu")
     def test_parallel_failure_does_not_fall_back_or_leave_a_receipt(self, _host):
         focused = "python3 -m unittest tests.test_devcore_verification"
         for case, code, adaptive in (("worker failure", 1, False), ("cancelled", -15, False),
@@ -835,7 +835,7 @@ class HandoffTests(unittest.TestCase):
                 self.assertEqual(invoke.call_count, 2)
                 self.assertFalse(state.exists())
 
-    @patch.object(gate, "gethostname", return_value="jc-kubuntu")
+    @patch.object(gate.parallel_admission, "gethostname", return_value="jc-kubuntu")
     def test_parallel_receipt_preserves_admission_and_verifies_the_exact_candidate(self, _host):
         focused = ["python3 -m unittest tests.test_devcore_verification"]
         for adaptive, workers in [(False, 2), (False, 4), (True, 2), (True, 4), (True, 1), (True, 3)]:

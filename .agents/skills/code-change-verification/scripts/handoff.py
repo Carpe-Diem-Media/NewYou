@@ -16,7 +16,6 @@ from pathlib import Path
 import re
 import shlex
 import signal
-from socket import gethostname
 import stat
 import subprocess
 import sys
@@ -494,7 +493,7 @@ def local(state_path, binding, paths, focused, deep=False, *,
     require(workers is None or (parallel and workers in (1, 2)), '--workers requires parallel verification with one or two workers')
     if four_or_two:
         require(parallel and workers is None, '--four-or-two requires parallel verification without --workers')
-        require(gethostname() == 'jc-kubuntu', '--four-or-two is restricted to jc-kubuntu')
+        require(parallel_admission.is_kubuntu_host(), '--four-or-two is restricted to jc-kubuntu')
         workers = 4
     with parallel_admission.exclusive() if parallel else nullcontext() as lease:
         return run_local(state_path, binding, paths, focused, deep, seed, workers, lease, disposable_port)
