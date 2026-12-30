@@ -85,6 +85,8 @@ defmodule NewYou.Audit.StudioEvent do
   end
 
   if Mix.env() == :test do
+    @e1 [:issue, :provision_approve, :provision_revoke, :studio_authoring, :studio_management]
+
     @doc "Commit E1 before elevation or activation. Other calls only allocate correlation."
     def start(operation, actor, programme, authority, reference) do
       event = %{
@@ -96,13 +98,7 @@ defmodule NewYou.Audit.StudioEvent do
         reference_id: reference
       }
 
-      if operation in [
-           :issue,
-           :provision_approve,
-           :provision_revoke,
-           :studio_authoring,
-           :studio_management
-         ] do
+      if operation in @e1 do
         with false <- Ash.DataLayer.in_transaction?(__MODULE__),
              true <- is_binary(actor),
              :ok <- record(event, :admitted) do
@@ -125,22 +121,60 @@ defmodule NewYou.Audit.StudioEvent do
           :ok
 
         {:error, _} ->
-          with :ok <- record(event, :denial_due), do: {:error, :evidence_unavailable}
+          if record(event, :denial_due) != :ok and event.operation in @e1 do
+            # If the source store is also unavailable the admission stays unresolved.
+            NewYou.Identity.StudioRejection.confirm(event.attempt_id)
+          end
+
+          {:error, :evidence_unavailable}
       end
     end
 
-    @doc "Append only the missing rejection. This cannot invoke a protected operation."
-    @spec recover_denial(Ecto.UUID.t()) :: :ok | {:error, :evidence_unavailable}
+    @doc "Page through outstanding admissions. A missing result never establishes rejection."
+    def incomplete_admissions(actor, after_id \\ nil) do
+      query =
+        __MODULE__
+        |> Ash.Query.filter(
+          actor_id == ^actor and outcome == :admitted and
+            not exists(
+              NewYou.Audit.StudioEvent,
+              attempt_id == parent(attempt_id) and outcome in [:denied, :succeeded]
+            )
+        )
+        |> Ash.Query.select([:id, :attempt_id])
+        |> Ash.Query.sort(:id)
+        |> Ash.Query.limit(50)
+
+      query = if after_id, do: Ash.Query.filter(query, id > ^after_id), else: query
+
+      with {:ok, rows} <- Ash.read(query, authorize?: false) do
+        {:ok, Enum.map(rows, &Map.take(&1, [:id, :attempt_id]))}
+      end
+    end
+
+    @doc "Reconcile confirmed denials without invoking the protected operation."
     def recover_denial(attempt) do
       query = Ash.Query.filter(__MODULE__, attempt_id == ^attempt)
 
-      with {:ok, records} <- Ash.read(query, authorize?: false),
-           %__MODULE__{} = due <- Enum.find(records, &(&1.outcome == :denial_due)) do
-        if Enum.any?(records, &(&1.outcome == :denied)),
-          do: :ok,
-          else: record(Map.take(due, @binding), :denied)
-      else
-        _ -> {:error, :evidence_unavailable}
+      with {:ok, records} <- Ash.read(query, authorize?: false) do
+        by_outcome = Map.new(records, &{&1.outcome, &1})
+
+        cond do
+          by_outcome[:succeeded] ->
+            {:error, :already_succeeded}
+
+          by_outcome[:denied] ->
+            :ok
+
+          by_outcome[:denial_due] ->
+            record(Map.take(by_outcome.denial_due, @binding), :denied)
+
+          by_outcome[:admitted] && NewYou.Identity.StudioRejection.confirmed?(attempt) ->
+            record(Map.take(by_outcome.admitted, @binding), :denied)
+
+          true ->
+            {:error, :unresolved}
+        end
       end
     end
 

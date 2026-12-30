@@ -712,6 +712,7 @@ defmodule NewYou.Identity.RegistrationPrimitivesTest do
                NewYou.Identity.ResendOperation,
                NewYou.Identity.IdentityGrant,
                NewYou.Identity.StudioDecision,
+               NewYou.Identity.StudioRejection,
                NewYou.Identity.ReconciliationCase,
                NewYou.Identity.RecoveryCase
              ])

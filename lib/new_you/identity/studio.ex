@@ -41,7 +41,10 @@ defmodule NewYou.Identity.Studio do
     @doc "Establish a separate synthetic manager assignment for one Programme and operation."
     @spec provision(Ecto.UUID.t(), Ecto.UUID.t(), Ecto.UUID.t(), :approve | :revoke) ::
             {:ok, Ecto.UUID.t()} | {:error, :forbidden | :evidence_unavailable}
-    def provision(actor, root, programme, scope) when scope in [:approve, :revoke] do
+    @spec provision(Ecto.UUID.t(), Ecto.UUID.t(), Ecto.UUID.t(), :approve | :revoke, 1..3600) ::
+            {:ok, Ecto.UUID.t()} | {:error, :forbidden | :evidence_unavailable}
+    def provision(actor, root, programme, scope, seconds \\ 3600)
+        when scope in [:approve, :revoke] and seconds in 1..3600 do
       operation = if scope == :approve, do: :provision_approve, else: :provision_revoke
 
       Programmes.with_programme(programme, operation, root, nil, actor, fn _ ->
@@ -51,7 +54,7 @@ defmodule NewYou.Identity.Studio do
           programme,
           :programme_grant_approver,
           scope,
-          DateTime.add(DateTime.utc_now(), 3600),
+          DateTime.add(DateTime.utc_now(), seconds),
           nil,
           nil
         )

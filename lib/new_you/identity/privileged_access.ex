@@ -263,8 +263,7 @@ defmodule NewYou.Identity.PrivilegedAccess do
         when purpose in [:studio_management, :studio_authoring] do
       with true <- Ash.DataLayer.in_transaction?(Account),
            {:ok, %{actor: actor, session: session}} <- lock_current_session(credentials),
-           true <- staff_current?(session) and valid_step_up?(session, actor, purpose),
-           true <- DateTime.before?(NewYou.Identity.Studio.now(), session.step_up_expires_at) do
+           true <- staff_current?(session) and valid_step_up?(session, actor, purpose) do
         {:ok, actor.id}
       else
         _ -> unavailable()
@@ -602,7 +601,7 @@ defmodule NewYou.Identity.PrivilegedAccess do
   end
 
   defp set_step_up(session, account, purpose) do
-    now = now_usec()
+    now = step_up_time(purpose)
 
     Ash.update(
       session,
@@ -809,7 +808,7 @@ defmodule NewYou.Identity.PrivilegedAccess do
     do: account.mfa_enrollment_state == :active and current_step_up?(session, account, purpose)
 
   defp current_step_up?(session, account, purpose) do
-    now = now_usec()
+    now = step_up_time(purpose)
 
     session.step_up_purpose == purpose and not is_nil(session.step_up_at) and
       not is_nil(session.step_up_expires_at) and
@@ -843,6 +842,14 @@ defmodule NewYou.Identity.PrivilegedAccess do
     do: NimbleTOTP.valid?(secret, code, time: period * 30)
 
   defp current_period, do: div(totp_timestamp(), 30)
+
+  if Mix.env() == :test do
+    defp step_up_time(purpose) when purpose in [:studio_management, :studio_authoring],
+      do: NewYou.Identity.Studio.now()
+  end
+
+  defp step_up_time(_), do: now_usec()
+
   defp now_usec, do: DateTime.utc_now() |> DateTime.truncate(:microsecond)
   defp before?(datetime), do: DateTime.compare(now_usec(), datetime) == :lt
 

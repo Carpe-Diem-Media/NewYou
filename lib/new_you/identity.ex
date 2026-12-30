@@ -44,6 +44,7 @@ defmodule NewYou.Identity do
     resource NewYou.Identity.Session
     resource IdentityGrant
     resource NewYou.Identity.StudioDecision
+    resource NewYou.Identity.StudioRejection
     resource NewYou.Identity.ReconciliationCase
     resource NewYou.Identity.RecoveryCase
   end

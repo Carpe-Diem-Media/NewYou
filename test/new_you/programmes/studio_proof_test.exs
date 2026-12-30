@@ -70,12 +70,12 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
     alias NewYou.Audit.{EvidenceObligation, EvidenceRecord, StudioEvent}
     require Ash.Query
 
-    defp setup_assignment(seconds \\ 600) do
+    defp setup_assignment(seconds \\ 600, management_seconds \\ 3600) do
       {:ok, id} = Programmes.establish_fixture(Ecto.UUID.generate())
       [writer, manager, revoker] = for _ <- 1..3, do: P813HoldFixture.factor_member()
       root = P813HoldFixture.member()
-      {:ok, approve} = Studio.provision(manager.id, root.id, id, :approve)
-      {:ok, revoke} = Studio.provision(revoker.id, root.id, id, :revoke)
+      {:ok, approve} = Studio.provision(manager.id, root.id, id, :approve, management_seconds)
+      {:ok, revoke} = Studio.provision(revoker.id, root.id, id, :revoke, management_seconds)
       {:ok, :ok} = elevate(writer, :studio_authoring)
       {:ok, :ok} = elevate(manager, :studio_management)
       {:ok, :ok} = elevate(revoker, :studio_management)
@@ -127,6 +127,51 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
         |> Ash.Query.filter(subject_account_id == ^subject and role == :programme_author)
         |> Ash.Query.sort(:id)
         |> Ash.read!(authorize?: false)
+      end)
+    end
+
+    defp decision(id),
+      do: fresh(fn -> Ash.get!(Identity.StudioDecision, id, authorize?: false) end)
+
+    defp receipt(id) do
+      fresh(fn ->
+        Ash.get!(Programmes.RenameReceipt, id, authorize?: false, not_found_error?: false)
+      end)
+    end
+
+    test "S2: an unused decision binds its original approver and expires before issuance" do
+      Sandbox.unboxed_run(Repo, fn ->
+        f = setup_assignment(60)
+        {:ok, other} = Studio.provision(f.revoker.id, f.root, f.id, :approve)
+        original = decision(f.decision)
+        scopes = fresh_grants([f.approve, other])
+
+        for condition <- [:other_approver, :expired] do
+          actor =
+            if condition == :other_approver,
+              do: %{f | manager: f.revoker, approve: other},
+              else: f
+
+          if condition == :expired, do: Process.put(:studio_time, f.expiry)
+          assert {:error, :forbidden} = issue(actor)
+          assert original == decision(f.decision)
+          assert [] == author_rows(f.writer.id)
+          assert scopes == fresh_grants([f.approve, other])
+
+          assert %{outcome: :denied, actor_id: id, authority_id: scope, reference_id: ref} =
+                   List.last(events(f.id, :issue))
+
+          assert {id, scope, ref} == {actor.manager.id, actor.approve, f.decision}
+
+          assert {:ok, _} =
+                   Studio.approve(
+                     actor.manager.credentials,
+                     actor.approve,
+                     f.root,
+                     f.id,
+                     DateTime.add(f.expiry, 60)
+                   )
+        end
       end)
     end
 
@@ -199,6 +244,104 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
         end
 
         assert [_] = fresh(fn -> obligations(grant) end)
+      end)
+    end
+
+    test "S5: a sustained Audit outage preserves known E1 rejections and leaves uncertainty open" do
+      Sandbox.unboxed_run(Repo, fn ->
+        f = setup_assignment()
+        actor = f.manager.id
+        session = f.manager.credentials.session_id
+        prior = fresh(fn -> Ash.get!(Identity.Session, session, authorize?: false).step_up_at end)
+
+        [%{outcome: :admitted, attempt_id: completed}, %{outcome: :succeeded}] =
+          events(f.id, :provision_approve)
+
+        {:ok, unknown} = StudioEvent.start(:issue, actor, f.id, f.approve, f.decision)
+
+        Process.put(AuditSeam, fn
+          point when point in [:studio_denial, :studio_denial_due] ->
+            send(self(), point)
+            raise "capture offline"
+
+          _ ->
+            :ok
+        end)
+
+        assert {:error, :evidence_unavailable} =
+                 Studio.issue(f.manager.credentials, f.approve, Ecto.UUID.generate(), f.id)
+
+        assert {:error, :evidence_unavailable} =
+                 Identity.PrivilegedAccess.step_up(
+                   f.manager.credentials,
+                   "",
+                   "000000",
+                   :studio_management
+                 )
+
+        Process.delete(AuditSeam)
+
+        for _ <- 1..2 do
+          assert_received :studio_denial
+          assert_received :studio_denial_due
+        end
+
+        assert [] == author_rows(f.writer.id)
+
+        assert prior ==
+                 fresh(fn ->
+                   Ash.get!(Identity.Session, session, authorize?: false).step_up_at
+                 end)
+
+        {:ok, pending} = fresh(fn -> StudioEvent.incomplete_admissions(actor) end)
+
+        assert {:ok, tail} =
+                 fresh(fn -> StudioEvent.incomplete_admissions(actor, hd(pending).id) end)
+
+        assert tail == tl(pending)
+        assert Enum.any?(pending, &(&1.attempt_id == unknown.attempt_id))
+        known = Enum.reject(pending, &(&1.attempt_id == unknown.attempt_id))
+        assert length(known) == 2
+
+        assert {:error, :unresolved} ==
+                 fresh(fn -> StudioEvent.recover_denial(unknown.attempt_id) end)
+
+        assert {:error, :already_succeeded} ==
+                 fresh(fn -> StudioEvent.recover_denial(completed) end)
+
+        assert [:admitted, :succeeded] == outcomes(completed)
+
+        for event <- known do
+          assert [:admitted] == outcomes(event.attempt_id)
+
+          for _ <- 1..2 do
+            assert :ok == fresh(fn -> StudioEvent.recover_denial(event.attempt_id) end)
+          end
+
+          assert [:admitted, :denied] == outcomes(event.attempt_id)
+        end
+
+        assert {:ok, [%{attempt_id: attempt}]} =
+                 fresh(fn -> StudioEvent.incomplete_admissions(actor) end)
+
+        assert attempt == unknown.attempt_id
+        assert [:admitted] == outcomes(attempt)
+        assert [] == author_rows(f.writer.id)
+
+        assert prior ==
+                 fresh(fn ->
+                   Ash.get!(Identity.Session, session, authorize?: false).step_up_at
+                 end)
+      end)
+    end
+
+    defp outcomes(attempt) do
+      fresh(fn ->
+        StudioEvent
+        |> Ash.Query.filter(attempt_id == ^attempt)
+        |> Ash.read!(authorize?: false)
+        |> Enum.map(& &1.outcome)
+        |> Enum.sort()
       end)
     end
 
@@ -579,6 +722,11 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
           f = setup_assignment(seconds)
           {:ok, grant} = issue(f)
           key = Ecto.UUID.generate()
+          original = Ecto.UUID.generate()
+          assert {:ok, _} = rename(f, original, "Committed")
+          assert %{grant_id: ^grant} = saved = receipt(original)
+          assert [success] = events(f.id, :rename)
+          assert success.outcome == :succeeded
 
           Process.put(AuditSeam, fn
             :studio_outcome ->
@@ -595,8 +743,12 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
           assert {:error, _} = rename(f, key, "Too late")
           Process.delete(AuditSeam)
           assert {:error, _} = Programmes.read_assigned(f.writer.credentials, f.id)
-          assert {:ok, %{working_name: nil}} = state(f)
-          assert [%{outcome: :denied, reference_id: ^key}] = events(f.id, :rename)
+          assert {:ok, %{working_name: "Committed"}} = state(f)
+          assert saved == receipt(original)
+          assert is_nil(receipt(key))
+
+          assert [^success, %{outcome: :denied, reference_id: ^key} = denial] =
+                   events(f.id, :rename)
 
           if condition == :grant do
             Process.put(AuditSeam, fn
@@ -618,9 +770,31 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
                    ] = events(f.id, :expire)
           end
 
+          if condition == :disabled do
+            assert {:error, :forbidden} = rename(f, key, "Too late")
+            assert {:error, :forbidden} = rename(f, original, "Committed")
+            assert [^success, ^denial] = events(f.id, :rename)
+          end
+
           Application.put_env(:new_you, :studio_proof_enabled, true)
           Process.delete(:studio_time)
-          if condition == :disabled, do: assert({:ok, _} = rename(f, key, "Recovered"))
+
+          if condition == :disabled do
+            assert {:ok, %{working_name: "Committed"}} = rename(f, original, "Committed")
+            assert {:ok, _} = rename(f, Ecto.UUID.generate(), "Recovered")
+            assert {:ok, %{working_name: "Recovered"}} = rename(f, original, "Committed")
+            assert saved == receipt(original)
+            assert is_nil(receipt(key))
+            assert {:ok, %{working_name: "Recovered"}} = state(f)
+
+            assert [
+                     ^success,
+                     ^denial,
+                     %{outcome: :succeeded},
+                     %{outcome: :succeeded},
+                     %{outcome: :succeeded}
+                   ] = events(f.id, :rename)
+          end
         end
       end)
     end
@@ -644,8 +818,12 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
           _ -> :ok
         end)
 
+        previous = events(f.id, :issue)
         assert {:error, _} = issue(current)
         Process.delete(AuditSeam)
+        assert [] == author_rows(f.writer.id)
+        assert previous == events(f.id, :issue)
+        assert is_nil(decision(next).withdrawn_at)
         {:ok, grant} = issue(current)
         {:ok, self_scope} = Studio.provision(f.writer.id, f.root, f.id, :revoke)
         {:ok, :ok} = elevate(f.writer, :studio_management)
@@ -658,6 +836,161 @@ if System.get_env("NEWYOU_DISPOSABLE_TEST_ID") do
         assert {:error, _} = revoke(f, grant)
         assert [_] = obligations(grant)
       end)
+    end
+
+    defp session(member),
+      do: Ash.get!(Identity.Session, member.credentials.session_id, authorize?: false)
+
+    test "S3: every protected operation requires its own current staff authority" do
+      Sandbox.unboxed_run(Repo, fn ->
+        for fault <- [
+              :missing_mfa,
+              :wrong_purpose,
+              :stale_step_up,
+              :expired_scope,
+              :revoked_session,
+              :idle,
+              :absolute
+            ] do
+          ttl = if fault == :expired_scope, do: 60, else: 3600
+          f = setup_assignment(7200, ttl)
+          {:ok, old} = issue(f)
+          {:ok, ^old} = revoke(f, old)
+          {:ok, :ok} = elevate(f.writer, :studio_authoring)
+
+          expires =
+            if fault == :expired_scope, do: DateTime.add(DateTime.utc_now(), 60), else: f.expiry
+
+          {:ok, active} =
+            Studio.approve(f.manager.credentials, f.approve, f.writer.id, f.id, expires)
+
+          {:ok, grant} = issue(%{f | decision: active})
+          key = Ecto.UUID.generate()
+          {:ok, _} = rename(f, key, "Original")
+
+          {:ok, pending} =
+            Studio.approve(f.manager.credentials, f.approve, f.root, f.id, f.expiry)
+
+          short = P813HoldFixture.member()
+          deadline = DateTime.add(DateTime.utc_now(), 60)
+
+          {:ok, brief} =
+            Studio.approve(f.manager.credentials, f.approve, short.id, f.id, deadline)
+
+          {:ok, elapsed} = issue(%{f | decision: brief})
+          target = %{f | decision: pending}
+          before = protected_state(target, active, grant, old, key)
+
+          deny_staff(f.writer, :studio_authoring, fault)
+          assert {:error, :forbidden} = Programmes.read_assigned(f.writer.credentials, f.id)
+          assert {:error, :forbidden} = rename(f, key, "Original")
+          assert {:error, :forbidden} = rename(f, Ecto.UUID.generate(), "Denied")
+
+          deny_staff(f.manager, :studio_management, fault)
+
+          assert DateTime.after?(fresh(fn -> grant!(f.approve).expires_at end), Studio.now()) ==
+                   (fault != :expired_scope)
+
+          assert {:error, :forbidden} =
+                   Studio.approve(f.manager.credentials, f.approve, f.root, f.id, f.expiry)
+
+          assert {:error, :forbidden} = issue(target)
+
+          assert {:error, :forbidden} =
+                   Studio.withdraw(f.manager.credentials, f.approve, pending, f.id)
+
+          deny_staff(f.revoker, :studio_management, fault)
+
+          assert DateTime.after?(fresh(fn -> grant!(f.revoke).expires_at end), Studio.now()) ==
+                   (fault != :expired_scope)
+
+          assert {:error, :forbidden} = revoke(f, grant)
+          assert {:error, :forbidden} = revoke(f, old)
+          if DateTime.before?(Studio.now(), deadline), do: Process.put(:studio_time, deadline)
+
+          assert {:error, :forbidden} =
+                   Studio.expire(f.revoker.credentials, f.revoke, elapsed, f.id)
+
+          assert [%{id: ^elapsed, state: :active}] = author_rows(short.id)
+          assert [] == fresh(fn -> obligations(elapsed) end)
+          assert before == protected_state(target, active, grant, old, key)
+          Process.delete(:studio_time)
+        end
+      end)
+    end
+
+    defp protected_state(f, active, grant, old, key) do
+      {state(f), receipt(key), decision(active), decision(f.decision), author_rows(f.root),
+       author_rows(f.writer.id), fresh_grants([f.approve, f.revoke]),
+       fresh(fn ->
+         {obligations(grant), obligations(old), P805.account!(f.writer.id).security_version}
+       end)}
+    end
+
+    defp deny_staff(member, purpose, fault) do
+      Process.delete(:studio_time)
+
+      case fault do
+        :missing_mfa ->
+          Ash.update!(P805.account!(member.id), %{mfa_enrollment_state: :disabled},
+            action: :update_privileged_mfa,
+            authorize?: false
+          )
+
+        :wrong_purpose ->
+          other =
+            if purpose == :studio_management, do: :studio_authoring, else: :studio_management
+
+          assert {:ok, :ok} = elevate(member, other)
+
+        :stale_step_up ->
+          Process.put(:studio_time, session(member).step_up_expires_at)
+
+        :expired_scope ->
+          Process.put(:studio_time, DateTime.add(DateTime.utc_now(), 65))
+
+        :revoked_session ->
+          Ash.update!(session(member), %{}, action: :revoke, authorize?: false)
+          assert :revoked == fresh(fn -> session(member).state end)
+          assert {:error, _} = elevate(member, purpose)
+
+        limit ->
+          cross_staff_limit(member, purpose, limit)
+      end
+    end
+
+    defp cross_staff_limit(member, purpose, limit) do
+      initial = session(member)
+
+      boundary =
+        case limit do
+          :idle ->
+            DateTime.add(initial.last_seen_at, 900)
+
+          :absolute ->
+            for elapsed <- [720, 1440, 2160, 2880, 3540] do
+              seen = DateTime.add(initial.created_at, elapsed) |> DateTime.truncate(:second)
+
+              Ash.update!(
+                session(member),
+                %{last_seen_at: seen, idle_expires_at: DateTime.add(seen, 1800)},
+                action: :touch,
+                authorize?: false
+              )
+            end
+
+            DateTime.add(initial.created_at, 3600)
+        end
+
+      Process.put(:studio_time, DateTime.add(boundary, -1))
+      assert {:ok, :ok} = elevate(member, purpose)
+      current = fresh(fn -> session(member) end)
+      assert DateTime.after?(current.step_up_expires_at, boundary)
+      assert DateTime.after?(current.idle_expires_at, boundary)
+      if limit == :absolute, do: assert(DateTime.diff(boundary, current.last_seen_at) < 900)
+      Process.put(:studio_time, boundary)
+      assert {:error, _} = elevate(member, purpose)
+      assert current == fresh(fn -> session(member) end)
     end
 
     test "S3: no staff privilege from another session, inactive MFA, old step-up or stale session" do
