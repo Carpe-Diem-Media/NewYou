@@ -13,10 +13,10 @@
   "governing_documents": [
     {
       "document_id": "NORTH_STAR_AND_MVP",
-      "canonical_filename": "PROJECT_NORTH_STAR_AND_MVP_v1.5.0.md",
-      "repository_path": "docs/governance/product/PROJECT_NORTH_STAR_AND_MVP_v1.5.0.md",
-      "sha256": "95f6f430fb6fee16106ea1239ea1c1232c4b1551bca57b2e7fd99e8674a38961",
-      "semver": "1.5.0"
+      "canonical_filename": "PROJECT_NORTH_STAR_AND_MVP_v1.5.1.md",
+      "repository_path": "docs/governance/product/PROJECT_NORTH_STAR_AND_MVP_v1.5.1.md",
+      "sha256": "3bf70425d43dc60c70eedf2614ba6ea871c0c8ac860548768b5c223c68070188",
+      "semver": "1.5.1"
     },
     {
       "document_id": "PLATFORM_PRODUCT_LAW",
@@ -34,10 +34,10 @@
     },
     {
       "document_id": "NUWE_JY_PRODUCT_AMENDMENT",
-      "canonical_filename": "NUWE_JY_PRODUCT_AMENDMENT_v1.0.0.md",
-      "repository_path": "docs/governance/product/NUWE_JY_PRODUCT_AMENDMENT_v1.0.0.md",
-      "sha256": "a399b68aeb1bbc48b806948e965fd20a330e1a13c69852a27e0578bc53c9ccaa",
-      "semver": "1.0.0"
+      "canonical_filename": "NUWE_JY_PRODUCT_AMENDMENT_v1.1.0.md",
+      "repository_path": "docs/governance/product/NUWE_JY_PRODUCT_AMENDMENT_v1.1.0.md",
+      "sha256": "b3e3a6b095630bb71fa33177580c65038360813b859ee0802a536dadcf4da949",
+      "semver": "1.1.0"
     },
     {
       "document_id": "ARCHITECTURE_LAW",
@@ -55,10 +55,10 @@
     },
     {
       "document_id": "GOVERNING_ROADMAP",
-      "canonical_filename": "05_ROADMAP_v1.4.0.md",
-      "repository_path": "docs/governance/roadmap/05_ROADMAP_v1.4.0.md",
-      "sha256": "254ca592d8981f06928d8058eaf1538a48b39531f390d51674bb4570e62f2dd5",
-      "semver": "1.4.0"
+      "canonical_filename": "05_ROADMAP_v1.5.0.md",
+      "repository_path": "docs/governance/roadmap/05_ROADMAP_v1.5.0.md",
+      "sha256": "f9f273cc722eaddb07a1ad0dbe460a8c292e9ad7a0c4f743219e838319a568c5",
+      "semver": "1.5.0"
     }
   ],
   "architecture_references": [
