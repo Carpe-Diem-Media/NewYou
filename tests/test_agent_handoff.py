@@ -9,7 +9,7 @@ import stat
 import subprocess
 import tempfile
 import unittest
-from contextlib import nullcontext
+from contextlib import contextmanager, nullcontext
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -774,7 +774,8 @@ class HandoffTests(unittest.TestCase):
             with patch.object(gate, "ROOT", root), patch.object(gate, "verify_base"), \
                  patch.object(gate, "worktree", return_value=(BINDING, [])), \
                  patch.object(gate.parallel_admission, "exclusive", return_value=nullcontext(7)), \
-                 patch.object(gate.parallel_admission, "observe"), \
+                 patch.object(gate.parallel_admission, "observe", side_effect=lambda samples: samples.append({})), \
+                 patch.object(gate.parallel_admission, "preflight_age", return_value=0), \
                  patch.object(gate.parallel_admission, "recheck", side_effect=ValueError("pressure changed")), \
                  patch.object(gate.local_verification, "executable", return_value="/reviewed/devcore-project"), \
                  patch.object(gate.subprocess, "run", side_effect=pass_focused) as invoke:
@@ -783,6 +784,148 @@ class HandoffTests(unittest.TestCase):
                                verification="parallel", parallel_approved=True)
                 invoke.assert_called_once()
             self.assertFalse((root/"state.json").exists())
+
+    def test_aged_parallel_preflight_is_refreshed_once_before_the_first_engine_request(self):
+        real_focus = ("python3 -m unittest tests.test_foundation_lane_routing "
+                      "tests.test_knowledge_capture tests.test_exunit_ci_events")
+        cases = (
+            ("boundary", 60, None, False),
+            ("long", 74, None, False),
+            ("mixed", 74, None, True),
+            ("observed fresh swap", 74, None, False),
+            ("first window fails", 74, "first", False),
+            ("focus fails", 74, "focus", False),
+            ("refresh fails", 74, "refresh", False),
+            ("refresh too old", 74, "age", False),
+            ("quick recheck fails", 60, "recheck", False),
+            ("fresh recheck fails", 74, "recheck", False),
+            ("cumulative swap fails", 74, "swap", False),
+            ("unsampled gap swap", 74, "gap swap", False),
+            ("swap counter rollback", 74, "rollback", False),
+        )
+        for name, age, failure, mix_focus in cases:
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                state = root/"state.json"
+                state.write_text(json.dumps(dict(binding=BINDING, local=[dict(exit_code=0)])))
+                events = []
+                def window(start):
+                    return [dict(at=start+i, available_bytes=9*1024**3, swap_out_bytes=0,
+                                 pss={"BEAM": 0, "browser": 0, "agent": 0},
+                                 pressure={resource: (0, i*1000) for resource in gate.parallel_admission.PSI_LIMITS})
+                            for i in range(0, 121, 5)]
+
+                original, fresh = window(0), window(194)
+                if failure == "swap":
+                    for row in fresh:
+                        row["swap_out_bytes"] = gate.parallel_admission.MAX_SWAP_OUT + 1
+                if failure == "rollback":
+                    original[-1]["swap_out_bytes"] = 4096
+                if failure == "gap swap":
+                    for row in fresh:
+                        row["swap_out_bytes"] = 4096
+                if name == "observed fresh swap":
+                    fresh[-1]["swap_out_bytes"] = 4096
+
+                @contextmanager
+                def held():
+                    events.append("lease acquired")
+                    try:
+                        yield 7
+                    finally:
+                        events.append("lease released")
+
+                def observe(rows):
+                    phase = "first" if "first" not in events else "refresh"
+                    events.append(phase)
+                    if failure == phase:
+                        raise gate.parallel_admission.AdmissionError(f"{phase} failed")
+                    rows.extend(original if phase == "first" else fresh)
+
+                last = fresh[-1] if age > 60 else original[-1]
+                immediate = dict(last, at=last["at"]+1)
+                rejected = dict(immediate, pressure=dict(immediate["pressure"], cpu=(2.0, 0)))
+
+                def recheck(rows, **options):
+                    events.append("recheck")
+                    self.assertEqual(rows, fresh if age > 60 else original)
+                    self.assertEqual(options, {"original_first": original[0]} if age > 60 else {})
+                    if failure == "recheck":
+                        error = gate.parallel_admission.AdmissionError("cpu PSI changed after preflight")
+                        error.rejected_sample = rejected
+                        raise error
+                    return immediate
+
+                def bind(fd, source, seed, deep, first, current, **options):
+                    events.append("bind")
+                    self.assertEqual(fd, 7)
+                    self.assertEqual(first, original[0])
+                    self.assertEqual(current, immediate)
+
+                focused = real_focus
+                if mix_focus:
+                    test = root/"test/preview_test.exs"
+                    test.parent.mkdir()
+                    test.touch()
+                    focused = "mise exec -- devcore-project run test -- mix test test/preview_test.exs"
+
+                def run(argv, *, cwd, stdout, stderr, **options):
+                    if options:
+                        events.append("engine")
+                        self.assertEqual(options, {"pass_fds": (7,)})
+                        return SimpleNamespace(returncode=0)
+                    events.append("focus")
+                    self.assertEqual(argv, focused.split())
+                    stdout.write("Result: 1 passed\n" if mix_focus else "Ran 1 test in 0.01s\n\nOK\n")
+                    return SimpleNamespace(returncode=1 if failure == "focus" else 0)
+
+                execution = root/"owned-generation"
+                with patch.object(gate, "ROOT", root), patch("builtins.print"), \
+                     patch.object(gate, "worktree", return_value=(BINDING, [])), patch.object(gate, "verify_base"), \
+                     patch.object(gate.parallel_admission, "exclusive", side_effect=held), \
+                     patch.object(gate.parallel_admission, "observe", side_effect=observe), \
+                     patch.object(gate.parallel_admission, "preflight_age", side_effect=[age, 61 if failure == "age" else 1]), \
+                     patch.object(gate.parallel_admission, "recheck", side_effect=recheck), \
+                     patch.object(gate.parallel_admission, "bind_launch", side_effect=bind), \
+                     patch.object(gate.local_verification, "executable", return_value="/reviewed/devcore-project"), \
+                     patch.object(gate.local_verification, "evidence_directory", return_value=(execution, {})), \
+                     patch.object(gate.local_verification, "response", return_value={}), \
+                     patch.object(gate.local_verification, "validate_receipt", return_value={"workers": 2}), \
+                     patch.object(gate.subprocess, "run", side_effect=run):
+                    if failure:
+                        with self.assertRaises(ValueError):
+                            gate.local(state, BINDING, [], [focused], verification="parallel", parallel_approved=True)
+                    else:
+                        gate.local(state, BINDING, [], [focused], verification="parallel", parallel_approved=True)
+
+                evidence = json.loads(next(root.glob("parallel-preflight-*.json")).read_text())
+                expected = ["lease acquired", "first"]
+                if failure != "first":
+                    expected.append("focus")
+                    if failure != "focus":
+                        if age > 60:
+                            expected.append("refresh")
+                        if failure not in ("refresh", "age", "swap", "rollback", "gap swap"):
+                            expected.append("recheck")
+                            if not failure:
+                                expected += ["bind", "engine"]
+                self.assertEqual(events, expected+["lease released"])
+                self.assertEqual(state.exists(), failure is None)
+                if failure not in ("first", "focus") and age > 60:
+                    self.assertEqual(json.loads(json.dumps(original)), evidence["initial_samples"])
+                    self.assertEqual(age, evidence["refresh"]["age_seconds"])
+                else:
+                    self.assertNotIn("refresh", evidence)
+                if failure == "recheck":
+                    self.assertEqual(json.loads(json.dumps(rejected)), evidence["rejected_sample"])
+                if failure in ("swap", "rollback", "gap swap"):
+                    self.assertEqual(json.loads(json.dumps(fresh[0])), evidence["rejected_sample"])
+                if failure == "gap swap":
+                    self.assertIn("host swapped out between preflight windows", evidence["reason"])
+                if not failure:
+                    self.assertEqual(evidence["status"], "admitted")
+                elif failure != "focus":
+                    self.assertEqual(evidence["status"], "deferred")
 
     @patch.object(gate.parallel_admission, "gethostname", return_value="jc-kubuntu")
     def test_parallel_failure_does_not_fall_back_or_leave_a_receipt(self, _host):
@@ -816,6 +959,7 @@ class HandoffTests(unittest.TestCase):
                      patch.object(gate, "verify_base"), \
                      patch.object(gate.parallel_admission, "exclusive", return_value=nullcontext(7)), \
                      patch.object(gate.parallel_admission, "observe", side_effect=lambda samples: samples.append({})), \
+                     patch.object(gate.parallel_admission, "preflight_age", return_value=0), \
                      patch.object(gate.parallel_admission, "bind_launch"), \
                      patch.object(gate.parallel_admission, "recheck", return_value={}), \
                      patch.object(gate.local_verification, "executable", return_value="/reviewed/devcore-project"), \
@@ -859,6 +1003,7 @@ class HandoffTests(unittest.TestCase):
                      patch.object(gate, "worktree", return_value=(BINDING, [])), patch.object(gate, "verify_base"), \
                      patch.object(gate.parallel_admission, "exclusive", return_value=nullcontext(7)), \
                      patch.object(gate.parallel_admission, "observe", side_effect=lambda samples: samples.append({})), \
+                     patch.object(gate.parallel_admission, "preflight_age", return_value=0), \
                      patch.object(gate.parallel_admission, "bind_launch"), \
                      patch.object(gate.parallel_admission, "recheck", return_value={"available_bytes": 9*1024**3}), \
                      patch.object(gate.local_verification, "executable", return_value="/reviewed/devcore-project"), \
