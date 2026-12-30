@@ -14,10 +14,7 @@
       </div>
     </div>
 
-    <aside
-      aria-labelledby="checkout-review-product"
-      class="min-w-0 space-y-design-base border-t border-design-hairline px-design-base py-design-lg design-tablet:border-l design-tablet:border-t-0 design-tablet:px-design-lg"
-    >
+    <div class="min-w-0 space-y-design-base border-t border-design-hairline px-design-base py-design-lg design-tablet:border-l design-tablet:border-t-0 design-tablet:px-design-lg">
       <h2 id="checkout-review-product" class="text-design-heading-sm font-design-bold">
         {@product}
       </h2>
@@ -32,6 +29,6 @@
         <input type="hidden" name="review" value={@token} />
         <.primary_button type="submit" adaptive>{@accept}</.primary_button>
       </.form>
-    </aside>
+    </div>
   </section>
 </.checkout_frame>

@@ -35,11 +35,11 @@ try {
     return request.abort();
   });
 
-  const exposedAccessibilityRoles = async () => {
+  const exposedAccessibilityRoles = async ({includeIgnored = false} = {}) => {
     const session = await page.createCDPSession();
     try {
       const {nodes} = await session.send('Accessibility.getFullAXTree');
-      return nodes.filter(node => !node.ignored);
+      return includeIgnored ? nodes : nodes.filter(node => !node.ignored);
     } finally {
       await session.detach();
     }
@@ -160,6 +160,42 @@ try {
         await page.screenshot({path: join(process.env.WELL198_REVIEW_SHOTS, `${input.product}-${input.locale}-${width}.png`), fullPage: true});
       }
     }
+    // The product and the only accept control are essential review content,
+    // not complementary/secondary content. Inspect the actual Chromium AX tree
+    // as well as DOM order; this complements rather than replaces human AT review.
+    result.stage = 'review_accessibility_landmarks';
+    const heading = await page.$eval('#checkout-review-heading', node => node.innerText.trim());
+    const actionLabel = af ? 'Aanvaar bestelling en gaan voort na betaling' : 'Accept order and continue to payment';
+    const nodes = await exposedAccessibilityRoles({includeIgnored: true});
+    const byId = new Map(nodes.map(node => [node.nodeId, node]));
+    const exposed = nodes.filter(node => !node.ignored);
+    const ancestors = node => {
+      const seen = new Set();
+      const chain = [];
+      for (let parent = byId.get(node.parentId); parent && !seen.has(parent.nodeId); parent = byId.get(parent.parentId)) {
+        seen.add(parent.nodeId);
+        chain.push(parent);
+      }
+      return chain;
+    };
+    const matching = (role, name) => exposed.filter(node => node.role?.value === role &&
+      (name === undefined || node.name?.value?.trim() === name));
+    const regions = matching('region', heading);
+    const headings = matching('heading', heading);
+    const products = matching('heading', offer.product);
+    const actions = matching('button', actionLabel);
+    assert.equal(regions.length, 1);
+    assert.equal(headings.length, 1);
+    assert.equal(products.length, 1);
+    assert.equal(actions.length, 1);
+    const [region] = regions;
+    assert(ancestors(region).some(node => node.role?.value === 'main'));
+    for (const entry of [headings[0], products[0], actions[0]]) {
+      assert(ancestors(entry).some(node => node.nodeId === region.nodeId));
+      assert(!ancestors(entry).some(node => node.role?.value === 'complementary'));
+    }
+    assert(!exposed.some(node => node.role?.value === 'complementary' &&
+      ancestors(node).some(parent => parent.nodeId === region.nodeId)));
     await page.setViewport(viewport);
     result.stage = 'review_keyboard_focus';
     for (let step = 0; step < 8; step++) {
