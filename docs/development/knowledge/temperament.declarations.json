@@ -7,7 +7,7 @@
     "WELL-326"
   ],
   "implementation_revision": {
-    "git_sha": "b913c289012ebaf31d496554758d3b20cb7ce5f7",
+    "git_sha": "68fedfe4baaa5f7407676053744da23ea93186ad",
     "semantics": "FP-003 VS-01 T01 and T02. Only settled fixture Plan sources, current synthetic permission and scoped v0.1.1 copy allow the TEST journey."
   },
   "authoritative_domain": "Temperament",
@@ -574,7 +574,7 @@
       "id": "dispatch",
       "path": "lib/new_you_web/registration_boundary.ex",
       "symbol": "NewYouWeb.DeclaredProfileController",
-      "sha256": "0bb28d8f1d03152ba1823ad7d14842863dedb79c78b796e74ed7152f548d8a5d"
+      "sha256": "d26f933effaaf98b7b08fa5b18633b596cc68d82280b20e09d6aa3b76e286e35"
     },
     {
       "id": "view",
@@ -622,7 +622,7 @@
       "id": "transport",
       "path": "lib/new_you_web/registration_boundary.ex",
       "symbol": "def declaration_body",
-      "sha256": "0bb28d8f1d03152ba1823ad7d14842863dedb79c78b796e74ed7152f548d8a5d"
+      "sha256": "d26f933effaaf98b7b08fa5b18633b596cc68d82280b20e09d6aa3b76e286e35"
     },
     {
       "id": "stop_test",
